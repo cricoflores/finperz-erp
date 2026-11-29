@@ -8,10 +8,12 @@ La versión 1 se construye para **Raus** (cafetería en Córdoba). Meta de la v1
 Hoy ese cierre se hace con planillas de Google y procesos manuales: ventas y gastos exportados de **Fudo** → libro diario (planilla MOVIMIENTOS) → controles contra Fudo/matriz; sueldos (devengado y conciliación por empleado); pasivos (tarjetas, préstamos en USD, servicios como EPEC).
 
 ## Equipo (cúpula) — ver docs/equipo.md
+- **Cristian**: decide.
 - **CPO / Director de Producto**: qué se construye y en qué orden.
 - **Arquitecto / CTO**: cómo se construye.
 - **Experto Funcional Contable**: la contabilidad e impuestos argentinos traducidos a requisitos.
-- **Silvestre**: jefe de gabinete de Cristian; coordina al equipo y le resume.
+- **CEO**: lleva el proyecto y es el único interlocutor de Cristian para el ERP; coordina al equipo.
+- **Silvestre**: consejero personal de Cristian; no está en la línea de mando.
 
 ## Estado actual: FASE 0 — Análisis de referencias
 Todavía **no se escribe código ni especificaciones**. Cristian va a pasar webs y repositorios de referencia.
