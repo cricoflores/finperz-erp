@@ -28,7 +28,7 @@ Un archivo por referencia: `docs/referencias/<nombre-corto>.md`. Plantilla:
 | SOS Contador | Producto | Propietaria | Media | [sos-contador.md](sos-contador.md) |
 | Tango | Producto | Propietaria | Media | [tango.md](tango.md) |
 | Aconpy | Producto | Propietaria | Baja-media | [aconpy.md](aconpy.md) |
-| La Pyme | Producto | Propietaria | Baja (media en IA/UX) | [la-pyme.md](la-pyme.md) |
+| La Pyme (LaPyme) | Producto + empresa del SDK | Propietaria (su SDK es Apache-2.0) | Baja (media-alta como aliado AI first) | [la-pyme.md](la-pyme.md) |
 | Bejerman | Producto | Propietaria | Baja | [bejerman.md](bejerman.md) |
 | Comparativa argentina | Síntesis | — | — | [argentina-comparativa.md](argentina-comparativa.md) |
 | Resumen tanda 1 | Síntesis (CEO) | — | — | [resumen-tanda-1.md](resumen-tanda-1.md) |
