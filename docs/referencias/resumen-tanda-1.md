@@ -5,9 +5,9 @@
 ## En una frase
 Nadie ofrece un **cierre mensual guiado, con la IA en el centro, pensado para Argentina y 100 % abierto**. Ese es el hueco de FINPERS.
 
-## Lo que coinciden los tres equipos (producto, técnica, contable)
+## En qué coinciden los tres equipos (producto, técnica, contable)
 1. **Bandeja de revisión** (QuickBooks): todo lo que entra (Fudo, banco, tarjetas, facturas) llega con una propuesta de la IA y el usuario confirma, corrige o enseña una regla.
-2. **La IA prepara y la persona aprueba**, con registro de qué hizo la IA. Lo dicen las tres equipos por separado.
+2. **La IA prepara y la persona aprueba**, con registro de qué hizo la IA. Lo dicen los tres equipos por separado.
 3. **Controles explícitos de cierre**: "el mayor de X cierra contra la fuente Y" (contra Fudo, contra el banco, por empleado). No lo tiene ningún producto argentino.
 4. **Nada se borra, se revierte** (ERPNext), y **el período cerrado se bloquea** (Bigcapital).
 5. **Montos en centavos enteros** y resultados explícitos al hablar con ARCA: autorizado / rechazado / no se sabe / conflicto (Facturas SDK).
