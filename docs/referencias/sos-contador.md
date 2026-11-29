@@ -38,7 +38,7 @@ Para **estudios contables**. Su gracia es tomar lo que ya está en ARCA y transf
 ## Qué tomar (ideas, módulos, patrones, UX)
 - **ARCA como fuente de datos**: bajar de noche los comprobantes emitidos y recibidos y avisar lo que falta. Para Raus sirve como control cruzado: lo que dice ARCA contra lo que se cargó.
 - **Ajuste por inflación explicado paso a paso**: el sistema muestra cómo llegó al número. Coincide con lo que queremos de una IA auditable.
-- **Freemium por CUIT**: un modelo de entrada interesante para cuando FINPERS sea open source / SaaS.
+- **Freemium por CUIT**: un modelo de entrada interesante para cuando FINPERZ sea open source / SaaS.
 
 ## Qué no tomar / riesgos
 - Llega tarde: registra lo que ya pasó, mirando desde el lado fiscal. No ve la caja, ni Fudo, ni la operación.

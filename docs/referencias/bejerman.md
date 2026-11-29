@@ -38,7 +38,7 @@ Para una **pyme mediana** con área administrativa propia y presupuesto para imp
 - Conciliación automática como módulo propio dentro de finanzas.
 
 ## Qué no tomar / riesgos
-- El modelo de **implementación pesada con distribuidor**: lo opuesto a lo que quiere FINPERS.
+- El modelo de **implementación pesada con distribuidor**: lo opuesto a lo que quiere FINPERZ.
 - Es un producto cerrado con poca documentación pública, así que cuesta aprender de él en detalle.
 
 ## Relevancia para la v1 de Raus: **baja**
