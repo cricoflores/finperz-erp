@@ -20,7 +20,7 @@ Referencias: ✅ lo tiene (confirmado) · 🟡 probable, a confirmar · ❌ no l
 | Conciliación de tarjetas de crédito | ❌ | ❌ | ❌ | ❌ | 🟡 | 🟡 |
 | Integración con Fudo / POS gastronómico | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ (tiene POS propio: Restó) |
 | IA dentro del producto | ✅ (extractos) | ✅ (según proveedor) | ✅ (compras desde PDF, acceso desde LLMs) | ✅ (BOT Contador) | ✅ (según proveedor) | ❌ |
-| Relevancia para la v1 de Raus | Media | Baja-media | Baja (media en IA/UX) | Media | Baja | Media |
+| Relevancia para la v1 de Raus | Media | Baja-media | Baja (media-alta como aliado AI first) | Media | Baja | Media |
 
 ## Lectura rápida
 - **Ninguno integra Fudo**, y **ninguno tiene un cierre mensual guiado con controles** del tipo "el mayor de X cierra contra la fuente Y". Esos son justo los dos pilares del cierre de Raus.
