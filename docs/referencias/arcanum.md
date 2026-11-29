@@ -10,7 +10,7 @@ Un "traductor" entre cualquier sistema y los Web Services de ARCA. ARCA habla un
 Hace: factura electrónica (A, B, C, M, E), padrón (A5 y A13), constatación de comprobantes y apócrifos, e-Ventanilla, contingencia cuando ARCA se cae (cola + CAEA) y **bajada diaria de "Mis Comprobantes"** (emitidos y recibidos) operando el portal con un navegador automático (otro proyecto del mismo autor, Fisherboy).
 
 ## Licencia: qué significa para nosotros
-- **MIT es la licencia más permisiva que hay.** Podemos usarlo, copiar código, modificarlo y meterlo en FINPERS ERP, sea cual sea la licencia que elijamos después (incluso cerrada). La única obligación: **conservar el aviso de copyright y el texto de la licencia** en lo que copiemos.
+- **MIT es la licencia más permisiva que hay.** Podemos usarlo, copiar código, modificarlo y meterlo en FINPERZ ERP, sea cual sea la licencia que elijamos después (incluso cerrada). La única obligación: **conservar el aviso de copyright y el texto de la licencia** en lo que copiemos.
 - Si copiamos `apoc.js` (consulta de apócrifos) se suma Apache-2.0: mantener su aviso y marcar qué cambiamos. Compatible con todo lo que vayamos a elegir.
 - Conclusión: **podemos reutilizar código**, no solo inspirarnos.
 

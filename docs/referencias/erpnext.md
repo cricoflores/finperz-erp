@@ -45,7 +45,7 @@ Es el ERP open source más completo que existe fuera de Odoo. Lo hace Frappe Tec
 - El flujo central (cargar, conciliar, cerrar) sigue siendo formulario por formulario.
 
 ## (e) Licencia
-Ver arriba: **GPL v3** (ERPNext) y **MIT** (Frappe Framework). Si en el futuro elegimos para FINPERS una licencia más permisiva (MIT/Apache), no podemos copiar código de ERPNext, solo inspirarnos en ideas y diseño.
+Ver arriba: **GPL v3** (ERPNext) y **MIT** (Frappe Framework). Si en el futuro elegimos para FINPERZ una licencia más permisiva (MIT/Apache), no podemos copiar código de ERPNext, solo inspirarnos en ideas y diseño.
 
 ## (f) Localización argentina
 - **Existe, pero es chica y de la comunidad.** Hay una app "Argentina Compliance" en el marketplace de Frappe Cloud (campos para factura electrónica, QR, alícuotas de IVA) y una charla de diciembre de 2025 de un partner (Finbyz) que mostró la obtención del CAE desde ERPNext.
@@ -56,7 +56,7 @@ Ver arriba: **GPL v3** (ERPNext) y **MIT** (Frappe Framework). Si en el futuro e
 - **Documentos con estados y reversas en lugar de borrados.** Da trazabilidad, y es lo que un contador espera.
 - **Un mismo patrón de pantalla para todo** (lista → formulario → acciones), que hace al sistema predecible.
 - **Todo incluido y sin módulos pagos escondidos**, como postura open source.
-- Que el framework sea separable del ERP es una buena idea para cuando FINPERS crezca.
+- Que el framework sea separable del ERP es una buena idea para cuando FINPERZ crezca.
 
 ## Qué no tomar / riesgos
 - **La amplitud.** Mostrar 20 módulos a una cafetería es la forma más rápida de espantarla.

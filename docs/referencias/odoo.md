@@ -50,7 +50,7 @@ Es el ERP de pymes más usado del mundo dentro del mundo "abierto". Lo hace Odoo
 ## (e) Licencia
 - **Community: LGPL v3.** Se puede usar, modificar y redistribuir. Si se modifican sus archivos, esas modificaciones tienen que quedar abiertas.
 - **Enterprise: propietaria.** No se puede copiar, reutilizar ni redistribuir. Además, la licencia de Enterprise **prohíbe usar su código para desarrollar productos que compitan**, así que nuestro equipo no tiene que leer código de Enterprise.
-- *Implicancia para FINPERS:* podemos estudiar Community y la documentación pública. Las funciones Enterprise las miramos solo como producto (qué hace la pantalla), nunca como código.
+- *Implicancia para FINPERZ:* podemos estudiar Community y la documentación pública. Las funciones Enterprise las miramos solo como producto (qué hace la pantalla), nunca como código.
 
 ## (f) Localización argentina
 - **Es la más madura de los tres, lejos.** La oficial de Odoo incluye plan de cuentas, tipos de responsabilidad ARCA, factura electrónica por web service (A, B, C, M, E de exportación, FCE MiPyME), retenciones en pagos y comercio electrónico. La documentación oficial ya usa "ARCA" en lugar de "AFIP".
@@ -60,14 +60,14 @@ Es el ERP de pymes más usado del mundo dentro del mundo "abierto". Lo hace Odoo
 
 ## Qué tomar
 - **Activar de a poco:** el usuario ve solo lo que usa. Para Raus, la v1 tendría que mostrar 5 o 6 cosas, no 40.
-- **"Subí la foto o el PDF y se carga solo"** para facturas de proveedor. Es exactamente el tipo de experiencia AI first que buscamos, y en FINPERS tendría que ser parte del núcleo, no un extra pago.
+- **"Subí la foto o el PDF y se carga solo"** para facturas de proveedor. Es exactamente el tipo de experiencia AI first que buscamos, y en FINPERZ tendría que ser parte del núcleo, no un extra pago.
 - **Una conciliación que aprende** de decisiones anteriores y propone el match.
 - **El estándar visual:** si nuestro ERP se ve peor que Odoo, perdemos antes de empezar.
 - La estructura de su localización argentina como **mapa de requisitos**, a nivel ideas y no código.
 
 ## Qué no tomar / riesgos
 - **El modelo open core con lo importante del lado cerrado.** Contradice nuestra propuesta: si somos open source, el cierre del mes tiene que funcionar con la versión libre.
-- **Cobrar la IA aparte o solo en el plan caro.** En FINPERS la IA es el producto, no un adicional.
+- **Cobrar la IA aparte o solo en el plan caro.** En FINPERZ la IA es el producto, no un adicional.
 - **Que cada versión obligue a migrar.** Hay que cuidar la compatibilidad hacia atrás desde el día uno.
 - **Riesgo legal:** no mirar código Enterprise.
 

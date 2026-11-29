@@ -43,8 +43,8 @@ Juntando el ERP y el SDK, LaPyme es **el jugador argentino con el enfoque AI fir
 Desde lo contable, ese último punto es lo que más me interesa. Un resultado `indeterminate` obliga a **conciliar contra ARCA** antes de dar el comprobante por bueno o por malo. Es el mismo criterio que queremos para el cierre: nada se da por cerrado sin control contra la fuente.
 
 ## Qué tomar (ideas, módulos, patrones, UX)
-- **Carga de compras desde el PDF del proveedor con IA**: es justo la automatización que FINPERS quiere para las facturas de proveedores de Raus.
-- **Acceso a los datos desde los LLMs** (probablemente un conector tipo MCP) y **skill + `llms.txt`** en el código. Es el modelo a seguir para documentar FINPERS para agentes (el Arquitecto ya lo marcó).
+- **Carga de compras desde el PDF del proveedor con IA**: es justo la automatización que FINPERZ quiere para las facturas de proveedores de Raus.
+- **Acceso a los datos desde los LLMs** (probablemente un conector tipo MCP) y **skill + `llms.txt`** en el código. Es el modelo a seguir para documentar FINPERZ para agentes (el Arquitecto ya lo marcó).
 - **Resultados explícitos e idempotencia** en toda operación contra terceros (ARCA, bancos, Fudo).
 - Hace de la experiencia de uso un diferencial, frente a ERPs viejos y pesados.
 
@@ -52,15 +52,15 @@ Desde lo contable, ese último punto es lo que más me interesa. Un resultado `i
 - El ERP no tiene contabilidad. Tomarlo como modelo contable sería un error.
 - Es una empresa chica y un producto nuevo, con poca información pública verificable sobre el ERP.
 - El SDK todavía no llegó a la 1.0: la API cambia entre versiones (ver [facturas-sdk.md](facturas-sdk.md)).
-- **Pueden pasar de aliado a competidor**: si LaPyme suma contabilidad a su ERP, compite con FINPERS por la misma pyme.
+- **Pueden pasar de aliado a competidor**: si LaPyme suma contabilidad a su ERP, compite con FINPERZ por la misma pyme.
 
 ## ¿Conviene seguirlos de cerca como posible aliado? **Sí**
-- **Se complementan bien.** Ellos resuelven la operación comercial y la facturación ARCA; FINPERS quiere resolver la **contabilidad y el cierre mensual**, que es lo que a ellos les falta. Para un comercio que use La Pyme, FINPERS podría ser el que convierte sus ventas y compras en asientos, IVA y balance.
-- **Ya compartimos código.** Si FINPERS adopta Facturas SDK para cuando facture, conviene tener contacto con quien lo mantiene: reportar errores, aportar mejoras y conocer su hoja de ruta antes de la 1.0.
+- **Se complementan bien.** Ellos resuelven la operación comercial y la facturación ARCA; FINPERZ quiere resolver la **contabilidad y el cierre mensual**, que es lo que a ellos les falta. Para un comercio que use La Pyme, FINPERZ podría ser el que convierte sus ventas y compras en asientos, IVA y balance.
+- **Ya compartimos código.** Si FINPERZ adopta Facturas SDK para cuando facture, conviene tener contacto con quien lo mantiene: reportar errores, aportar mejoras y conocer su hoja de ruta antes de la 1.0.
 - **Comparten el enfoque AI first y open source**, así que es natural pensar en estándares comunes para agentes: skills, `llms.txt`, conectores.
 - **Qué vigilar:** si agregan contabilidad al ERP, si cambian la licencia del SDK y cuándo sale la 1.0.
 
-La decisión de contactarlos la toman Cristian y el CEO. Mi recomendación es seguirlos de cerca: mirar el repo y sus versiones, y armar un contacto informal cuando FINPERS tenga algo para mostrar.
+La decisión de contactarlos la toman Cristian y el CEO. Mi recomendación es seguirlos de cerca: mirar el repo y sus versiones, y armar un contacto informal cuando FINPERZ tenga algo para mostrar.
 
 ## Relevancia para la v1 de Raus
 - **Para el cierre mensual de Raus: baja.** No cambia: Raus es gastronomía, factura por Fudo, y el ERP de LaPyme no tiene contabilidad.

@@ -37,7 +37,7 @@ Es el software contable de pymes más usado de Estados Unidos, de Intuit. **No e
 - **Suscripción mensual por plan**, con límite de usuarios. Precios de lista en EE. UU. después del aumento de 2026 (según terceros, sin verificar contra Intuit): **Simple Start ≈ US$ 38**, **Essentials ≈ US$ 85**, **Plus ≈ US$ 140**, **Advanced ≈ US$ 340** por mes.
 - Promociones agresivas de entrada (por ejemplo, 50 % durante 3 meses).
 - Ingresos extra por sueldos, cobros con tarjeta y servicios financieros.
-- **Canal contador:** el estudio contable tiene acceso gratis y recomienda el producto a sus clientes. Es su gran motor de crecimiento, y para FINPERS es una idea muy relevante.
+- **Canal contador:** el estudio contable tiene acceso gratis y recomienda el producto a sus clientes. Es su gran motor de crecimiento, y para FINPERZ es una idea muy relevante.
 
 ## (d) ¿Qué tan "AI first" es hoy?
 **Es el más avanzado de los tres en IA aplicada a la tarea, aunque sigue siendo un producto clásico con IA agregada.**
@@ -62,7 +62,7 @@ Es el software contable de pymes más usado de Estados Unidos, de Intuit. **No e
 - **Tratar la tarjeta de crédito como una cuenta más** con su propio "extracto" a conciliar.
 
 ## Qué no tomar / riesgos
-- **La automatización sin revisión,** que ensucia los libros. En FINPERS el cierre tiene que tener controles explícitos (contra Fudo, contra banco, por empleado) antes de darse por cerrado.
+- **La automatización sin revisión,** que ensucia los libros. En FINPERZ el cierre tiene que tener controles explícitos (contra Fudo, contra banco, por empleado) antes de darse por cerrado.
 - **Esconder tanto la contabilidad** que el contador no pueda auditar. Nuestro usuario principal *es* contador.
 - **La IA solo en inglés y los precios que suben.** Ahí hay una oportunidad para nosotros: español, Argentina, abierto.
 - **No copiar textos ni pantallas** de un producto propietario: inspirarse en el patrón, no en el diseño exacto.

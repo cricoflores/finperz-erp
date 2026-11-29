@@ -1,6 +1,6 @@
-# Cómo contribuir a FINPERS ERP
+# Cómo contribuir a FINPERZ ERP
 
-¡Gracias por querer sumar! FINPERS ERP es un ERP de código abierto, AI first, pensado para pymes argentinas.
+¡Gracias por querer sumar! FINPERZ ERP es un ERP de código abierto, AI first, pensado para pymes argentinas.
 
 ## Antes de empezar
 - **Licencia:** el proyecto se publica bajo **AGPL-3.0** (ver [`LICENSE`](LICENSE)). Todo lo que aportes se publica bajo esa licencia.

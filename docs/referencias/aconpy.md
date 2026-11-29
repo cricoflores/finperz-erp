@@ -34,9 +34,9 @@ No tiene. No es su público.
 Para **estudios contables**, sobre todo los que liquidan sueldos de muchos clientes. No sirve como sistema de gestión diario para una pyme.
 
 ## Qué tomar (ideas, módulos, patrones, UX)
-- **Sueldos de punta a punta**: liquidación, cargas, cuarta categoría, libro de sueldos digital. Es el piso de lo que tiene que saber hacer el módulo de sueldos de FINPERS, aunque en la v1 de Raus quizá solo haga falta el devengado.
-- **Agenda de vencimientos del estudio** (Estudio Pro). Sirve para una futura "vista contador" de FINPERS.
-- Avisa que "IA dentro del proceso" ya es un argumento de venta en el mercado argentino. FINPERS no va a ser el único que lo diga, así que tiene que mostrarlo funcionando.
+- **Sueldos de punta a punta**: liquidación, cargas, cuarta categoría, libro de sueldos digital. Es el piso de lo que tiene que saber hacer el módulo de sueldos de FINPERZ, aunque en la v1 de Raus quizá solo haga falta el devengado.
+- **Agenda de vencimientos del estudio** (Estudio Pro). Sirve para una futura "vista contador" de FINPERZ.
+- Avisa que "IA dentro del proceso" ya es un argumento de venta en el mercado argentino. FINPERZ no va a ser el único que lo diga, así que tiene que mostrarlo funcionando.
 
 ## Qué no tomar / riesgos
 - Está pensado para el contador que procesa datos de terceros después de que pasaron, no para el que opera el negocio en el día a día.

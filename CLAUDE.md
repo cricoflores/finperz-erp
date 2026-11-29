@@ -1,7 +1,7 @@
-# FINPERS ERP
+# FINPERZ ERP
 
 ERP de código abierto, **AI first**, hecho por un contador argentino. Stack previsto: **Vercel + Supabase** (a confirmar por Arquitectura).
-Dueño y decisor final: **Cristian** (contador; dueño de la cafetería Raus y de FINPERS).
+Dueño y decisor final: **Cristian** (contador; dueño de la cafetería Raus y de FINPERZ).
 
 ## Primer cliente: Raus
 La versión 1 se construye para **Raus** (cafetería en Córdoba). Meta de la v1: **cerrar un mes completo de Raus dentro del ERP, sin planillas**.
@@ -22,6 +22,6 @@ Cada referencia se analiza en `docs/referencias/` con la plantilla de `docs/refe
 ## Reglas
 - Escribir en español rioplatense, claro y directo.
 - Toda decisión importante se propone y la aprueba Cristian antes de ejecutarse.
-- Al analizar código ajeno, **revisar siempre la licencia** (FINPERS ERP es AGPL-3.0: se puede usar código MIT, Apache o AGPL/GPL compatible, pero el núcleo lo escribimos nosotros, sin copiar Bigcapital ni ERPNext; ver `docs/decisiones.md`).
+- Al analizar código ajeno, **revisar siempre la licencia** (FINPERZ ERP es AGPL-3.0: se puede usar código MIT, Apache o AGPL/GPL compatible, pero el núcleo lo escribimos nosotros, sin copiar Bigcapital ni ERPNext; ver `docs/decisiones.md`).
 - Nada de datos reales de Raus ni de clientes en este repositorio (montos, CUIT, nombres de empleados). Usar ejemplos inventados.
 - Trabajar en ramas y abrir pull request; no pushear directo a `main` salvo pedido de Cristian.

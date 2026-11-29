@@ -8,7 +8,7 @@
 Un software contable y de stock de código abierto para pymes, de origen egipcio/libio, en inglés. Partida doble real: plan de cuentas, asientos, facturas de venta y compra, cobros y pagos, bancos con conciliación y reglas, stock, sucursales, depósitos, presupuestos, multimoneda, bloqueo de períodos, estados contables y **un asistente de IA**. Funciona además como "contabilidad sin pantalla" (headless): otro sistema le manda operaciones por API y él arma los asientos.
 
 ## Licencia: qué significa para nosotros (lo más importante)
-- **AGPL es "copyleft fuerte"**: si copiamos aunque sea una parte de su código en FINPERS ERP, **todo nuestro ERP pasa a ser AGPL**. Y como el ERP se usa por internet, **estamos obligados a publicar el código completo** a cualquiera que lo use, incluidas nuestras modificaciones.
+- **AGPL es "copyleft fuerte"**: si copiamos aunque sea una parte de su código en FINPERZ ERP, **todo nuestro ERP pasa a ser AGPL**. Y como el ERP se usa por internet, **estamos obligados a publicar el código completo** a cualquiera que lo use, incluidas nuestras modificaciones.
 - Si elegimos AGPL como licencia propia, copiar sería posible (respetando avisos). Si elegimos otra licencia (MIT, Apache, o una con parte paga), **no podemos copiar ni una línea**.
 - Los **módulos `EE/`** tienen una situación ambigua: no tocarlos bajo ningún concepto.
 - Lo que sí podemos hacer siempre: **inspirarnos**. Las ideas, el diseño del modelo de datos y los procesos contables no tienen derechos de autor; el código sí.

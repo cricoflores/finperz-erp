@@ -3,7 +3,7 @@
 - **Fuentes:** los 12 análisis de esta carpeta y la [comparativa argentina](argentina-comparativa.md).
 
 ## En una frase
-Nadie ofrece un **cierre mensual guiado, con la IA en el centro, pensado para Argentina y 100 % abierto**. Ese es el hueco de FINPERS.
+Nadie ofrece un **cierre mensual guiado, con la IA en el centro, pensado para Argentina y 100 % abierto**. Ese es el hueco de FINPERZ.
 
 ## En qué coinciden los tres equipos (producto, técnica, contable)
 1. **Bandeja de revisión** (QuickBooks): todo lo que entra (Fudo, banco, tarjetas, facturas) llega con una propuesta de la IA y el usuario confirma, corrige o enseña una regla.
@@ -26,8 +26,8 @@ Ninguno integra **Fudo**. Ninguno resuelve lo que no deja comprobante en ARCA: *
 |---|---|---|
 | Arcanum | MIT | Usar y copiar código, dejando el aviso de autoría |
 | Facturas SDK | Apache-2.0 | Usarla como pieza del ERP o copiar código, dejando el aviso |
-| Bigcapital | AGPL-3.0 | Solo inspirarnos, salvo que FINPERS también sea AGPL |
-| ERPNext | GPL v3 | Solo inspirarnos, salvo que FINPERS sea GPL/AGPL |
+| Bigcapital | AGPL-3.0 | Solo inspirarnos, salvo que FINPERZ también sea AGPL |
+| ERPNext | GPL v3 | Solo inspirarnos, salvo que FINPERZ sea GPL/AGPL |
 | Odoo Enterprise | Propietaria | Nada: su código ni se mira |
 | Productos comerciales | Propietaria | Solo como referencia de producto |
 

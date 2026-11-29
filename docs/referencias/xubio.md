@@ -36,7 +36,7 @@ Es un sistema de gestión contable en la nube para pymes, emprendedores y estudi
 Para dos públicos: la pyme chica que factura y el estudio que lleva muchos CUIT. Su fuerte es la cadena factura → IVA → asiento.
 
 ## Qué tomar (ideas, módulos, patrones, UX)
-- La regla de oro: **un comprobante dispara a la vez el asiento, el libro IVA y el saldo de la cuenta corriente**. FINPERS tiene que hacer lo mismo.
+- La regla de oro: **un comprobante dispara a la vez el asiento, el libro IVA y el saldo de la cuenta corriente**. FINPERZ tiene que hacer lo mismo.
 - Importar el extracto en PDF con IA y sugerir coincidencias. Es lo mismo que Cristian hace hoy a mano con los extractos.
 - Separar el producto en "Empresa" y "Estudio" (el contador que ve varios CUIT) es una buena idea para más adelante.
 
