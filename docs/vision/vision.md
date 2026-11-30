@@ -124,7 +124,14 @@ El reemplazo de Fudo en Raus puede esperar: mientras la integración funcione, R
 | 5 | **¿Para quién diseñamos primero?** | (A) El contador que lleva la pyme. (B) El dueño. | **A** en la v1 (es Cristian con Raus), dejando al dueño un resumen simple. Lo personal ya es para el dueño. |
 
 ## (g) Aportes del equipo
-- **Experto Contable:** *pendiente* (datos entre módulos, núcleo contable, riesgos de mezclar lo personal con lo del negocio).
+- **Experto Contable** (recibido el 30/11, falta integrarlo; el detalle está en `docs/funcional/mapa-modulos.md`, PR #13):
+  - Cada persona o empresa es un **sujeto contable** con CUIT, condición fiscal y libro propio. **El dueño y el negocio nunca comparten libro.**
+  - La mezcla de plata (retiros, aportes, consumos personales con la tarjeta del negocio) pasa siempre por la **cuenta particular del dueño**. Con el módulo personal activo, se generan operaciones espejo en los dos libros, con control de saldos recíprocos.
+  - En las tarjetas, cada consumo se clasifica como del negocio o personal: la IA propone y la persona confirma. El IVA de lo personal no es crédito fiscal.
+  - Regla de oro: **cada operación nace una vez** en su módulo y genera su asiento por plantilla.
+  - El POS (propio o Fudo) entra a la contabilidad como **asiento resumen diario por medio de pago**, no ticket por ticket.
+  - Para la v1 de Raus: núcleo, negocio y contabilidad, sí. Del módulo personal, **solo la cuenta particular**. POS, no (se sigue con Fudo y vale D-001). Los impuestos arrancan como **reportes de control**.
+  - El diferencial frente al mercado es el **cierre mensual guiado con controles**.
 - **Arquitecto** (recibido el 30/11, falta integrarlo al cuerpo del documento):
   - El núcleo no es un módulo y siempre está prendido. Incluye **entidades** (persona, empresa u hogar), usuarios con permisos por entidad (la misma cuenta puede ser titular de sus finanzas personales y dueña de un negocio), monedas y tipos de cambio, y **un libro mayor único**, siempre en partida doble y en centavos enteros.
   - Los módulos se prenden **por entidad, no por usuario**, y todos escriben en el mismo mayor: no hay dos verdades.
