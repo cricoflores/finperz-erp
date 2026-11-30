@@ -20,7 +20,7 @@ Un software contable y de stock de código abierto para pymes, de origen egipcio
 | Servidor | NestJS (TypeScript), servidor que corre siempre | Funciones en Vercel + Supabase |
 | Base de datos | **MySQL** con Knex/Objection | **PostgreSQL** (Supabase) |
 | Colas / tareas | Redis + Bull | A definir (Supabase cron / colas) |
-| Pantallas | React + Vite + Blueprint | A definir (con el sistema de diseño de finpers) |
+| Pantallas | React + Vite + Blueprint | A definir (con el sistema de diseño de finperz) |
 | PDF | Gotenberg (servicio aparte) | A definir |
 | Multi-empresa | **Una base de datos separada por empresa** | Una base con separación por filas (seguridad de Supabase, RLS) — a decidir |
 | IA | Vercel AI SDK + OpenAI | A definir |
