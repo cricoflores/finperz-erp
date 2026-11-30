@@ -25,3 +25,4 @@ Cada referencia se analiza en `docs/referencias/` con la plantilla de `docs/refe
 - Al analizar código ajeno, **revisar siempre la licencia** (FINPERZ ERP es AGPL-3.0: se puede usar código MIT, Apache o AGPL/GPL compatible, pero el núcleo lo escribimos nosotros, sin copiar Bigcapital ni ERPNext; ver `docs/decisiones.md`).
 - Nada de datos reales de Raus ni de clientes en este repositorio (montos, CUIT, nombres de empleados). Usar ejemplos inventados.
 - Trabajar en ramas y abrir pull request; no pushear directo a `main` salvo pedido de Cristian.
+- **Método de trabajo:** seguir [`docs/metodo.md`](docs/metodo.md) (criterios como tareas de una persona, nadie aprueba su propio trabajo, garantías y cierre de fase en cinco partes).

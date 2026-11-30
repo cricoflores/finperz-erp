@@ -1,6 +1,6 @@
 # Método de trabajo de FINPERZ ERP
 
-> Adaptación del método con el que se construyó **Quilla** (github.com/adrianalonsodev/quilla, licencia MIT). Análisis de la fuente en [`referencias/quilla.md`](referencias/quilla.md). Aprobado por Cristian el 30/11/2026.
+> Adaptación del método con el que se construyó **Quilla** (github.com/adrianalonsodev/quilla, licencia MIT). Análisis de la fuente en [`referencias/quilla.md`](referencias/quilla.md). Aprobado por Cristian el 30/11/2026. Ajustado a [las 5 patas](vision/las-5-patas.md) y a las decisiones D-004 y D-005 ([`decisiones.md`](decisiones.md)).
 > **Todavía no estamos en fase de código.** Este es el método que vamos a usar cuando arranquemos; hasta entonces, rige para los documentos.
 
 ## 1. La idea en una línea
@@ -24,8 +24,13 @@
 5. Se corrige, se cierra la fase con las cinco partes (sección 7) y el CEO mergea.
 
 ## 3. Fases construidas por recorridos
+FINPERZ tiene [5 patas](vision/las-5-patas.md) (finanzas personales, finanzas del negocio, contabilidad e impuestos, punto de venta y estudios contables) **sobre un mismo núcleo** y **un mismo motor lógico** que se usa desde la app y desde asistentes de IA por MCP. El método se aplica así:
+- **Cada fase pertenece a una pata o al núcleo**, y lo dice en el issue. Un cambio en el núcleo se revisa pensando en las 5 patas, aunque hoy se construya una sola.
+- **Se construye solo lo que pide el recorrido en curso.** El núcleo se diseña para las 5 patas, pero no se programa por adelantado lo que ninguna fase usa.
+- **Una pata apagada no existe para ese usuario:** ni en la app, ni en la API, ni por MCP.
+
 Cada fase entrega **un recorrido completo que una persona puede hacer**, no "pantallas". El orden general:
-1. **Base:** el núcleo (entidades, usuarios y permisos, plan de cuentas, libro mayor, monedas) y sus garantías, **revisado antes de hacer pantallas**.
+1. **Base:** el núcleo (personas y empresas, usuarios y permisos, plan de cuentas, libro mayor, monedas) y sus garantías, **revisado antes de hacer pantallas**.
 2. **Un recorrido de punta a punta** del cierre de Raus (por ejemplo, la caja).
 3. **Configuración:** lo que el usuario ajusta sin programar (cuentas, reglas de importación).
 4. **Errores:** archivos mal formados, importaciones repetidas, cortes a mitad de camino, dos personas editando.
@@ -38,6 +43,9 @@ Se escriben **antes** del código y se pueden comprobar. Ejemplos (con datos inv
 - "Cristian bloquea marzo y **nadie puede cargar ni modificar** un asiento con fecha de marzo; para corregir, carga una reversa en abril."
 - "Cristian carga una cuota de un préstamo en USD con el tipo de cambio del día y **el saldo en dólares y en pesos** coincide con el resumen del banco."
 - "Un usuario de la empresa A **no puede ver ni tocar** nada de la empresa B, aunque arme la URL a mano."
+- "Cristian le pide a su asistente de IA, por MCP, el saldo de caja de noviembre y **recibe el mismo número que ve en la app**; si le pide cargar un asiento en un mes cerrado, **recibe el mismo rechazo**."
+- "Un estudio contable ve **solo** a los clientes que lo invitaron; si un cliente le saca el acceso, **deja de verlo en el momento**."
+- "Cristian importa un resumen de tarjeta con un formato conocido y **se procesa sin usar IA**; uno con formato nuevo pasa por IA y **queda en la bandeja de revisión** hasta que alguien lo confirma."
 
 "La pantalla existe" o "el endpoint responde" **no** son criterios.
 
@@ -65,14 +73,30 @@ Son las reglas que **nunca** se rompen. Cada una tiene que tener una prueba auto
 | G5 | **Permisos en el servidor** | Lo que cada usuario puede ver o hacer lo controla el servidor (y la base, con seguridad por fila), nunca solo la pantalla. | Usuario de la empresa A pide un dato de la empresa B por la API → rechazo. |
 | G6 | **Importes en centavos enteros** | Todo monto se guarda como número entero de centavos, con su moneda; nunca con decimales "flotantes". Los redondeos son explícitos. | Sumas y conversiones de prueba cuadran al centavo; el debe y el haber de cada asiento suman lo mismo. |
 
+| G7 | **Un solo motor: app, API y MCP pasan por las mismas reglas** | La IA no tiene una "puerta trasera": lo que un asistente hace por MCP pasa por los mismos controles, permisos y garantías que la app. | La misma operación prohibida, intentada desde la app, la API y el MCP → los tres rechazan igual. |
+| G8 | **Código primero, IA como respaldo** | Los formatos conocidos (Fudo, extractos, tarjetas) se procesan con programas propios, que dan siempre el mismo resultado. Lo que propone la IA **no se registra solo**: queda en revisión hasta que una persona lo confirma. | El mismo archivo procesado dos veces da exactamente el mismo resultado; una propuesta de la IA sin confirmar no aparece en el mayor. |
+
 Además: **dentro de una operación atómica no se llama a servicios externos** (ARCA, bancos, IA); primero se trae el dato, después se registra.
+
+## 5 bis. Piloto en planes gratis (D-004)
+El piloto con amigos corre en los planes gratis de Vercel y Supabase. Eso agrega criterios propios:
+- **Copias de seguridad propias y probadas.** Supabase gratis no hace copias automáticas, así que las hacemos nosotros. Una copia que nunca se restauró no cuenta: criterio de aceptación tipo "**Cristian restaura la copia de ayer en una base vacía y el mayor de Raus da los mismos saldos**", y se repite periódicamente.
+- **Límites del plan gratis a la vista:** espacio, tiempo de ejecución, pausa por inactividad. Cada fase anota si se acerca a alguno.
+- **Sin cobrar en Vercel gratis** (es solo para uso no comercial). Pasar a planes pagos es una decisión de Cristian.
+- **Datos reales del piloto solo en la base del piloto**, nunca en el repositorio, en issues, en capturas ni en los mensajes a los agentes.
+
+## 5 ter. Pantallas (D-005)
+- Toda pantalla sigue el **manual de marca de finperz** (`.claude/skills/finperz-ui`); para lo que el manual no define, la skill `frontend-design`. Si chocan, gana el manual ([`diseno/README.md`](diseno/README.md)).
+- **Antes de tocar pantallas, se muestra qué se va a cambiar y Cristian lo aprueba.**
+- La revisión de una pantalla se hace con **capturas reales** (escritorio y celular, lista vacía y con textos largos), no con una descripción, y la hace alguien distinto de quien la diseñó.
 
 ## 6. Plantilla de revisión
 ```text
 Revisá {{alcance}} con estos archivos, pruebas y capturas reales.
 No supongas que funciona lo que no te adjuntaron.
 Buscá primero: permisos, escrituras a medias, duplicados,
-asientos o períodos cerrados alterados y montos que no cuadran.
+asientos o períodos cerrados alterados, montos que no cuadran,
+y diferencias entre lo que permite la app y lo que permite el MCP.
 Para cada hallazgo: evidencia, consecuencia y gravedad.
 Separá bloqueos, mejoras y opcionales.
 Decí qué leíste, qué viste y qué ejecutaste.
@@ -92,7 +116,7 @@ Todo PR que cierra una fase termina con:
 **Definir** (criterios) → **implementar** → **revisar** (otro) → **buscar el contraejemplo** → **comprobar** → **registrar** (PR + cierre en cinco partes; decisiones nuevas en `docs/decisiones.md`).
 
 ## 9. Prueba del "agente nuevo"
-Al cerrar cada recorrido importante, un agente **sin contexto previo** recibe solo el README y una lista de tareas (por ejemplo: "instalá el sistema, creá una empresa de prueba, importá este archivo de caja inventado y cerrá el mes"). Anota cada traba, duda de lenguaje y resultado, sin pedir ayuda ni leer el código. Sirve para encontrar lo que la documentación da por sabido.
+Al cerrar cada recorrido importante, un agente **sin contexto previo** recibe solo el README y una lista de tareas (por ejemplo: "instalá el sistema, respondé las preguntas de entrada como dueño de un negocio, importá este archivo de caja inventado y cerrá el mes"). Como el motor también se usa por MCP, hay una segunda variante: un asistente de IA **conectado solo por MCP** intenta hacer las mismas tareas desde una conversación. Anota cada traba, duda de lenguaje y resultado, sin pedir ayuda ni leer el código. Sirve para encontrar lo que la documentación da por sabido.
 **Límite:** no reemplaza a Cristian probando con un mes real.
 
 ## 10. Orden en la documentación
