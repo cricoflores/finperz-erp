@@ -1,0 +1,6 @@
+{
+  "name": "@finperz/importadores",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts"
+}
