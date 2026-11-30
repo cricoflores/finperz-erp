@@ -27,4 +27,4 @@ Todos pueden escribir análisis en `docs/referencias/`, cada uno desde su mirada
 4. El CEO revisa, junta y le trae a Cristian lo que necesita aprobación.
 
 ## Más adelante
-Diseño (UX/UI, con el sistema visual de finpers), Desarrollo por módulo, QA, Comunidad / Open Source.
+Diseño (UX/UI, con el sistema visual de finperz), Desarrollo por módulo, QA, Comunidad / Open Source.
