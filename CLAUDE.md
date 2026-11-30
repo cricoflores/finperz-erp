@@ -1,6 +1,6 @@
 # FINPERZ ERP
 
-ERP de código abierto, **AI first**, hecho por un contador argentino. Stack previsto: **Vercel + Supabase** (a confirmar por Arquitectura).
+ERP de código abierto, **AI first**, hecho por un contador argentino. Stack confirmado: **TypeScript + Next.js en Vercel + Supabase** (Postgres, Auth, seguridad por fila, Storage); ver `docs/arquitectura/propuesta-v1.md`.
 Dueño y decisor final: **Cristian** (contador; dueño de la cafetería Raus y de FINPERZ).
 
 ## Primer cliente: Raus
@@ -15,9 +15,11 @@ Hoy ese cierre se hace con planillas de Google y procesos manuales: ventas y gas
 - **CEO**: lleva el proyecto y es el único interlocutor de Cristian para el ERP; coordina al equipo.
 - **Silvestre**: consejero personal de Cristian; no está en la línea de mando.
 
-## Estado actual: FASE 0 — Análisis de referencias
-Todavía **no se escribe código ni especificaciones**. Cristian va a pasar webs y repositorios de referencia.
-Cada referencia se analiza en `docs/referencias/` con la plantilla de `docs/referencias/README.md`.
+## Estado actual: FASE 1 — Construcción del núcleo
+- El alcance de la v1 está aprobado (`docs/vision/v1.md`, D-006) y la arquitectura también (`docs/arquitectura/propuesta-v1.md`).
+- **Programan los bots** de Cristian (Codex en Orca, OpenBot); el equipo Claude define, escribe las tareas como issues de GitHub y revisa (D-007). Las instrucciones para los bots están en `AGENTS.md`.
+- La fase 1 son las fichas F1-01 a F1-08 de la propuesta de arquitectura.
+- Las referencias nuevas se siguen analizando en `docs/referencias/` con la plantilla de `docs/referencias/README.md`.
 
 ## Reglas
 - Escribir en español rioplatense, claro y directo.
