@@ -32,7 +32,7 @@ Sin esto, las patas no pueden compartir una contabilidad consistente. Es lo prim
 | **Usuarios, roles y permisos por sujeto** | Quién ve y quién opera cada sujeto: dueño, empleado, contador, estudio | Es clave para la pata 5 y para que el contador del negocio no vea lo personal si el dueño no quiere. |
 | **Terceros** | Clientes, proveedores, empleados, bancos, procesadores de pago | Con CUIT, condición frente a IVA e IIBB y padrones (alícuotas de percepción y retención). **Un mismo tercero puede servir a varios sujetos.** |
 | **Plan de cuentas** | Uno por sujeto, a partir de modelos base (persona, pyme de servicios, gastronomía) | Cuentas imputables y de rubro, con marcas de IVA, IIBB, moneda y centro de costo. |
-| **Monedas y tipos de cambio** | Pesos, USD y otras | Cada movimiento se guarda en su moneda, con su tipo de cambio y la **fuente y fecha** de ese tipo de cambio. La fuente por defecto va en la configuración **[S3]**. |
+| **Monedas y tipos de cambio** | Pesos, USD y otras | Cada movimiento se guarda en su moneda, con su tipo de cambio y la **fuente y fecha** de ese tipo de cambio. Las cotizaciones se traen **solas de APIs abiertas**: BCRA para el oficial; DolarApi o ArgentinaDatos para el MEP y la historia. Por defecto se usa el **BNA vendedor**, configurable por préstamo **[S3]**. |
 | **Períodos y bloqueo** | Abrir y cerrar meses y ejercicios | Un período cerrado no se toca: se corrige con un asiento de ajuste en el período abierto. Quién puede cerrar depende del rol. |
 | **Plantillas de asiento** | Cómo cada tipo de operación de cada pata se transforma en asiento | Configurables por sujeto. El usuario ve su operación y el contador ve el asiento. |
 | **Tablas normativas con vigencia** | Alícuotas, topes, categorías de monotributo, índices de inflación, vencimientos | Se actualizan sin tocar código. |
@@ -143,7 +143,8 @@ La pata 1 lleva **el libro del sujeto persona**. Con el negocio se conecta solo 
   - Datos para el **F.931**.
   - La liquidación puede venir de afuera; para la v1 alcanza con el devengado y la conciliación.
 - **Stock y costo (gastronomía)**
-  - Para la v1 alcanza con el **costo de mercadería vendida por diferencia de inventario** (inicial + compras − final).
+  - **Entra en la v1 (definición de Cristian): costo de mercadería vendida mensual** por diferencia de inventario (inicial + compras − final). Hace falta un **inventario final cada mes**, con conteo o estimación, valuado según un criterio fijo (por ejemplo, el último precio de compra). **(criterio a definir con Cristian)**
+  - El control del cierre compara el margen bruto del mes con el de meses anteriores y avisa si salta.
   - El costo por receta queda para más adelante, junto con el POS.
 
 ### Qué le pasa a la contabilidad
@@ -157,6 +158,7 @@ Cada área usa **plantillas de asiento** del núcleo. Al cierre del mes, cada á
 ### Contabilidad
 - **Libro diario** en partida doble, con asientos generados por las patas (con su trazabilidad a la operación de origen) y asientos manuales con motivo.
 - **Cierre mensual guiado** (el diferencial que ningún competidor tiene, ver la comparativa): una lista de controles por área, cada uno con estado (✅ cierra / ⚠️ diferencia / ⏳ falta información) y la diferencia explicada.
+- **Quién cierra (definición de Cristian):** la IA puede **ejecutar** el cierre: correr los controles, proponer asientos y explicar las diferencias. Pero **en las primeras versiones una persona lo revisa y lo aprueba antes del bloqueo del período**. El bloqueo siempre queda registrado con el nombre de quien aprobó.
 - Mayores, sumas y saldos y resultado del mes **por centro de costo** si hace falta (por ejemplo, salón y delivery).
 - **Ajuste por inflación contable** (normas técnicas de la FACPCE), con índices cargados por tabla. **(validar norma vigente: RT 6 / RT 54)**
 - **Cierre del ejercicio:** refundición, asiento de cierre y de apertura, y estados contables comparativos.
@@ -179,7 +181,7 @@ Cada área usa **plantillas de asiento** del núcleo. Al cierre del mes, cada á
   - De la persona: ver la pata 1.
   - Acciones y participaciones: la sociedad lo ingresa como responsable sustituto.
 - **Agenda de vencimientos** por CUIT (según terminación) y por impuesto.
-- **Alcance en la v1:** **los impuestos quedan afuera** **[S4]**. Raus hoy es monotributista, no discrimina IVA y no tiene base de IIBB que calcular. Después de la v1 entra primero el monotributo (ver "Orden después de la v1").
+- **Alcance en la v1:** **los impuestos quedan afuera** **[S4]**, con una excepción: el **semáforo de topes del monotributo** entra en la v1 como un control más del cierre de cada mes. No es una presentación. Raus hoy es monotributista, no discrimina IVA y no tiene base de IIBB que calcular. Después de la v1 entra primero el monotributo (ver "Orden después de la v1").
 
 ### Lo que alimenta y lo que recibe
 - **Recibe** los asientos de las patas 2 y 4, y los espejo de la pata 1.
@@ -254,8 +256,8 @@ La pata 5 **no tiene libro propio para sus clientes**: trabaja sobre el libro de
 | 0. Núcleo común | **Sí, desde el día 1** | Sin sujetos, plan de cuentas, monedas y períodos no hay contabilidad. |
 | 1. Plata del dueño (cuenta particular) | **Sí** | Sin esto no se pueden registrar bien las tarjetas ni los retiros de Raus. |
 | Pata 1. Finanzas personales | Solo la cuenta particular dentro del negocio **[S2]** | La v1 es cerrar el mes del negocio. El libro personal del dueño puede venir después. |
-| Pata 2. Finanzas del negocio | **Sí**: tesorería, tarjetas, préstamos en USD, servicios, sueldos (devengado), importación de Fudo | Es el cierre de hoy en planillas. |
-| Pata 3. Contabilidad e impuestos | **Sí**: diario, mayores, cierre mensual con controles. **Impuestos afuera** **[S4]** | Es la meta de la v1. |
+| Pata 2. Finanzas del negocio | **Sí**: tesorería, tarjetas, préstamos en USD, servicios, sueldos (devengado), importación de Fudo, **costo de mercadería mensual** | Es el cierre de hoy en planillas. |
+| Pata 3. Contabilidad e impuestos | **Sí**: diario, mayores, cierre mensual con controles (la IA ejecuta, una persona revisa antes del bloqueo). **Impuestos afuera** **[S4]**, salvo el **semáforo de topes del monotributo**, que se corre todos los meses | Es la meta de la v1. |
 | Pata 4. Punto de venta | No (Fudo + D-001) | Se importan las ventas de Fudo con la misma estructura de asiento resumen. |
 | Pata 5. Estudios contables | **Mínima: el rol "contador"** | Cristian es el contador de Raus: necesita revisar, hacer ajustes y cerrar el período. El tablero multi-cliente viene después. |
 
@@ -272,10 +274,13 @@ Cristian confirmó que hoy Raus es una **persona humana monotributista** y que, 
 ### IIBB Córdoba
 - Córdoba está adherida al **Monotributo Unificado**: el IIBB del régimen simplificado se paga como un fijo dentro de la cuota de ARCA, sin DDJJ mensual. **(validar categorías y montos vigentes)**
 - En el cierre casi no pesa: la cuota es un gasto fijo mensual.
-- Ojo con las **retenciones bancarias (SIRCREB) y las percepciones de IIBB**: a un monotributista unificado no deberían aplicarle, o se pueden pedir de vuelta. **(validar)** Hace falta un control "retenciones o percepciones de IIBB sufridas en el mes", que las registre como **crédito a recuperar** y avise.
+- Ojo con las **retenciones bancarias (SIRCREB) y las percepciones de IIBB**: a un monotributista unificado no deberían aplicarle, o se pueden pedir de vuelta. **(validar)** **Ya en la v1**, la retención o percepción de IIBB sufrida se registra como **crédito a recuperar**, con un aviso.
 - La tasa municipal de Córdoba puede tener su propio régimen fijo para pequeños contribuyentes. **(validar)**
 
 ### Migración futura a SAS
+
+> En la v1 esto **no se construye**: queda como criterio 21 de `docs/vision/v1.md`, para probar que el modelo aguanta el cambio.
+
 - La SAS es un **sujeto nuevo**, con CUIT nuevo. **No puede ser monotributista**: arranca como responsable inscripto en IVA, así que desde ese día aplica todo lo de IVA del mapa. **(validar)**
 - **Fecha de corte:**
   - El libro "Negocio Raus" de la persona se cierra.
@@ -284,8 +289,8 @@ Cristian confirmó que hoy Raus es una **persona humana monotributista** y que, 
 - Las tarjetas y los préstamos que siguen a nombre de la persona, si los usa la SAS, quedan como **deuda o crédito con el socio**, con la misma lógica de cuenta particular y operaciones espejo del punto 1.
 - El histórico queda consultable en el libro viejo. En Fudo y con los proveedores cambia el CUIT.
 
-### Control de topes del monotributo (primer paso después de la v1)
-Un semáforo dentro del cierre mensual:
+### Control de topes del monotributo (v1, todos los meses)
+Un semáforo que se corre **en cada cierre mensual** (definición de Cristian):
 - **Ingresos brutos de los últimos 12 meses**, sumados mes a mes, contra el tope de la categoría actual y el de la máxima. La fuente son las ventas facturadas. Si en Fudo o en los cobros por QR y tarjeta aparecen **ventas no facturadas**, el sistema lo muestra.
 - **Otros parámetros de la categoría**, también en suma de 12 meses: energía eléctrica consumida (los kWh de EPEC, que ya entran al cierre como servicio), alquileres devengados y superficie afectada (dato fijo). **(validar la lista vigente)**
 - **Causales de exclusión** que se pueden vigilar con datos del sistema: compras y gastos, depósitos bancarios contra los topes. **(validar)**
@@ -294,14 +299,16 @@ Un semáforo dentro del cierre mensual:
 - Categorías, topes y parámetros salen de la **tabla normativa con vigencia** del núcleo.
 
 ## Orden después de la v1 (definición de Cristian)
-1. **Monotributo:** control de topes, categoría y recategorización, y la cuota mensual.
-2. **Factura C para monotributistas** (con Facturas SDK, ver D-001).
-3. **Responsables inscriptos más adelante:** IVA (débito y crédito, libro IVA digital, control contra Mis Comprobantes), IIBB por régimen general o Convenio Multilateral, percepciones y retenciones, y factura A/B. Es también lo que necesita Raus el día que pase a SAS.
+En la v1 **no entra ningún impuesto, ni siquiera un control de IVA**. La única excepción es el **semáforo de topes del monotributo**, que entra en la v1 como control mensual. En las primeras versiones después de la v1 entran **solo** estas dos cosas (numeración según `docs/vision/v1.md`):
+1. **v2 – El resto del monotributo:** gestión de la categoría y de la recategorización (el semáforo ya está en la v1) y la cuota mensual. La cuota se registra **toda como gasto del negocio, mostrando sus partes** (D8, recomendación del Experto).
+2. **v3 – Factura C para monotributistas** (con Facturas SDK, ver D-001).
+
+**Los responsables inscriptos no entran en las primeras versiones.** Cuando entren, harán falta IVA (débito y crédito, libro IVA digital, control contra Mis Comprobantes), IIBB por régimen general o Convenio Multilateral, percepciones y retenciones, y factura A/B. Es también lo que necesita Raus el día que pase a SAS.
 
 ## Respuestas de Cristian y supuestos que quedan
 | # | Pregunta | Estado |
 |---|---|---|
 | **S1** | ¿Cuál es la forma jurídica y la condición fiscal de Raus? | **Respondida:** persona humana monotributista. Si arranca en serio, pasa a SAS (responsable inscripto). Ver el apartado sobre Raus. |
 | **S2** | En la v1, ¿la pata 1 es solo la cuenta particular, o se quiere ya el libro del dueño? | **Supuesto:** solo la **cuenta del titular** en el libro "Negocio Raus". El libro "Personal" y las operaciones espejo quedan diseñados pero apagados. |
-| **S3** | ¿Qué tipo de cambio se usa hoy para los préstamos en USD? | **Supuesto, adoptado en `docs/vision/v1.md`:** se configura por sujeto. Por defecto, el **oficial vendedor del BNA al cierre**, con la fuente guardada en cada asiento. |
-| **S4** | ¿Los impuestos en la v1 son solo reportes de control, o hay que generar las presentaciones? | **Resuelta (D4):** **los impuestos quedan afuera de la v1**, porque Raus es monotributista y no discrimina IVA. Después de la v1 entra primero el monotributo (ver "Orden después de la v1"). |
+| **S3** | ¿Qué tipo de cambio se usa hoy para los préstamos en USD? | **Resuelta (Cristian):** cotización **automática desde APIs abiertas** (BCRA para el oficial; DolarApi o ArgentinaDatos para el MEP y la historia). Por defecto, el **BNA vendedor**, configurable **por préstamo**, guardando la **fuente de cada cotización**. |
+| **S4** | ¿Los impuestos en la v1 son solo reportes de control, o hay que generar las presentaciones? | **Resuelta (D4):** **los impuestos quedan afuera de la v1**, porque Raus es monotributista y no discrimina IVA. **Excepción:** el semáforo de topes del monotributo entra en la v1, todos los meses. Después de la v1 entra primero el monotributo (ver "Orden después de la v1"). |
