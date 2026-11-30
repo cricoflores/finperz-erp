@@ -278,6 +278,7 @@ Cristian confirmó que hoy Raus es una **persona humana monotributista** y que, 
 ### Migración futura a SAS
 
 > En la v1 esto **no se construye**: queda como criterio 21 de `docs/vision/v1.md`, para probar que el modelo aguanta el cambio.
+
 - La SAS es un **sujeto nuevo**, con CUIT nuevo. **No puede ser monotributista**: arranca como responsable inscripto en IVA, así que desde ese día aplica todo lo de IVA del mapa. **(validar)**
 - **Fecha de corte:**
   - El libro "Negocio Raus" de la persona se cierra.
