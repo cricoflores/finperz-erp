@@ -28,7 +28,7 @@ Sin esto, las patas no pueden compartir una contabilidad consistente. Es lo prim
 
 | Pieza | Para qué | Notas contables |
 |---|---|---|
-| **Sujetos contables** | Cada persona humana y cada empresa, con CUIT/CUIL, condición fiscal (monotributo, responsable inscripto, exento), jurisdicciones y fecha de cierre de ejercicio | Cada sujeto tiene **su propio libro**. El dueño y su negocio son dos sujetos distintos. |
+| **Sujetos contables** | Cada persona humana y cada empresa, con CUIT/CUIL, condición fiscal (monotributo, responsable inscripto, exento), jurisdicciones y fecha de cierre de ejercicio | Cada sujeto tiene **su propio libro**. El dueño y su sociedad son dos sujetos distintos. Excepción: la **persona humana con actividad** (unipersonal o monotributista) es un solo sujeto fiscal con **dos libros**, "Negocio" y "Personal" (ver el apartado sobre Raus). |
 | **Usuarios, roles y permisos por sujeto** | Quién ve y quién opera cada sujeto: dueño, empleado, contador, estudio | Es clave para la pata 5 y para que el contador del negocio no vea lo personal si el dueño no quiere. |
 | **Terceros** | Clientes, proveedores, empleados, bancos, procesadores de pago | Con CUIT, condición frente a IVA e IIBB y padrones (alícuotas de percepción y retención). **Un mismo tercero puede servir a varios sujetos.** |
 | **Plan de cuentas** | Uno por sujeto, a partir de modelos base (persona, pyme de servicios, gastronomía) | Cuentas imputables y de rubro, con marcas de IVA, IIBB, moneda y centro de costo. |
@@ -179,7 +179,7 @@ Cada área usa **plantillas de asiento** del núcleo. Al cierre del mes, cada á
   - De la persona: ver la pata 1.
   - Acciones y participaciones: la sociedad lo ingresa como responsable sustituto.
 - **Agenda de vencimientos** por CUIT (según terminación) y por impuesto.
-- **Alcance en la v1:** reportes de control, no presentaciones **[S4]**.
+- **Alcance en la v1:** **los impuestos quedan afuera** **[S4]**. Raus hoy es monotributista, no discrimina IVA y no tiene base de IIBB que calcular. Después de la v1 entra primero el monotributo (ver "Orden después de la v1").
 
 ### Lo que alimenta y lo que recibe
 - **Recibe** los asientos de las patas 2 y 4, y los espejo de la pata 1.
@@ -255,16 +255,53 @@ La pata 5 **no tiene libro propio para sus clientes**: trabaja sobre el libro de
 | 1. Plata del dueño (cuenta particular) | **Sí** | Sin esto no se pueden registrar bien las tarjetas ni los retiros de Raus. |
 | Pata 1. Finanzas personales | Solo la cuenta particular dentro del negocio **[S2]** | La v1 es cerrar el mes del negocio. El libro personal del dueño puede venir después. |
 | Pata 2. Finanzas del negocio | **Sí**: tesorería, tarjetas, préstamos en USD, servicios, sueldos (devengado), importación de Fudo | Es el cierre de hoy en planillas. |
-| Pata 3. Contabilidad e impuestos | **Sí**: diario, mayores, cierre mensual con controles; impuestos como **reportes** **[S4]** | Es la meta de la v1. |
+| Pata 3. Contabilidad e impuestos | **Sí**: diario, mayores, cierre mensual con controles. **Impuestos afuera** **[S4]** | Es la meta de la v1. |
 | Pata 4. Punto de venta | No (Fudo + D-001) | Se importan las ventas de Fudo con la misma estructura de asiento resumen. |
 | Pata 5. Estudios contables | **Mínima: el rol "contador"** | Cristian es el contador de Raus: necesita revisar, hacer ajustes y cerrar el período. El tablero multi-cliente viene después. |
 
-## Supuestos usados mientras Cristian responde
-El CEO ya le pasó estas preguntas a Cristian. Mientras tanto, el documento trabaja con estos supuestos:
+## Raus hoy: persona humana monotributista **[S1]**
+Cristian confirmó que hoy Raus es una **persona humana monotributista** y que, si arranca en serio, pasa a una **SAS**. El modelo queda así.
 
-| # | Pregunta | Supuesto de trabajo |
+### Cómo se modela
+- **Un solo sujeto fiscal** (la persona, con un solo CUIT) con **dos libros**: "Negocio Raus" y "Personal". En la v1 solo se usa el del negocio **[S2]**.
+- La cuenta particular se llama **Cuenta del titular** y funciona igual que en el punto 1: retiros, aportes y gastos mixtos de tarjeta. En las tarjetas se sigue clasificando negocio/personal.
+- **El sueldo del dueño no existe**: es el caso (c) de la tabla, todo lo que el dueño saca es retiro.
+- **Sin IVA:** cada gasto se registra por el **total** de la factura, porque el IVA es costo. Igual se guardan el neto y el IVA cuando vienen (Mis Comprobantes los trae), para el paso a SAS.
+- **La cuota mensual del monotributo** tiene una parte del negocio (impositivo, y IIBB si es unificado) y una parte personal (jubilación y obra social del titular). Propuesta: todo como gasto del negocio, con la parte personal mostrada aparte. **(lo decide Cristian)**
+
+### IIBB Córdoba
+- Córdoba está adherida al **Monotributo Unificado**: el IIBB del régimen simplificado se paga como un fijo dentro de la cuota de ARCA, sin DDJJ mensual. **(validar categorías y montos vigentes)**
+- En el cierre casi no pesa: la cuota es un gasto fijo mensual.
+- Ojo con las **retenciones bancarias (SIRCREB) y las percepciones de IIBB**: a un monotributista unificado no deberían aplicarle, o se pueden pedir de vuelta. **(validar)** Hace falta un control "retenciones o percepciones de IIBB sufridas en el mes", que las registre como **crédito a recuperar** y avise.
+- La tasa municipal de Córdoba puede tener su propio régimen fijo para pequeños contribuyentes. **(validar)**
+
+### Migración futura a SAS
+- La SAS es un **sujeto nuevo**, con CUIT nuevo. **No puede ser monotributista**: arranca como responsable inscripto en IVA, así que desde ese día aplica todo lo de IVA del mapa. **(validar)**
+- **Fecha de corte:**
+  - El libro "Negocio Raus" de la persona se cierra.
+  - La SAS abre con un **asiento de apertura** por lo que se aporta o se le vende: equipamiento, mercadería, caja.
+  - En la persona, esos bienes se dan de baja contra la **participación en la SAS**.
+- Las tarjetas y los préstamos que siguen a nombre de la persona, si los usa la SAS, quedan como **deuda o crédito con el socio**, con la misma lógica de cuenta particular y operaciones espejo del punto 1.
+- El histórico queda consultable en el libro viejo. En Fudo y con los proveedores cambia el CUIT.
+
+### Control de topes del monotributo (primer paso después de la v1)
+Un semáforo dentro del cierre mensual:
+- **Ingresos brutos de los últimos 12 meses**, sumados mes a mes, contra el tope de la categoría actual y el de la máxima. La fuente son las ventas facturadas. Si en Fudo o en los cobros por QR y tarjeta aparecen **ventas no facturadas**, el sistema lo muestra.
+- **Otros parámetros de la categoría**, también en suma de 12 meses: energía eléctrica consumida (los kWh de EPEC, que ya entran al cierre como servicio), alquileres devengados y superficie afectada (dato fijo). **(validar la lista vigente)**
+- **Causales de exclusión** que se pueden vigilar con datos del sistema: compras y gastos, depósitos bancarios contra los topes. **(validar)**
+- **Alertas** configurables (por ejemplo al 80% y al 95%) y una **proyección**: "a este ritmo, superás la categoría en X meses".
+- Recordatorio de la **recategorización semestral** (enero y julio) con la categoría que corresponde.
+- Categorías, topes y parámetros salen de la **tabla normativa con vigencia** del núcleo.
+
+## Orden después de la v1 (definición de Cristian)
+1. **Monotributo:** control de topes, categoría y recategorización, y la cuota mensual.
+2. **Factura C para monotributistas** (con Facturas SDK, ver D-001).
+3. **Responsables inscriptos más adelante:** IVA (débito y crédito, libro IVA digital, control contra Mis Comprobantes), IIBB por régimen general o Convenio Multilateral, percepciones y retenciones, y factura A/B. Es también lo que necesita Raus el día que pase a SAS.
+
+## Respuestas de Cristian y supuestos que quedan
+| # | Pregunta | Estado |
 |---|---|---|
-| **S1** | ¿Cuál es la forma jurídica y la condición fiscal de Raus? (Solo la categoría; nada de datos al repo.) | El sistema soporta las tres figuras (unipersonal, SAS/SRL, SA). Para Raus se asume que **es responsable inscripto** y que hay **retiros sin sueldo del dueño** (caso c de la tabla). |
-| **S2** | En la v1, ¿la pata 1 es solo la cuenta particular, o se quiere ya el libro del dueño? | Solo la **cuenta particular**. Las operaciones espejo quedan diseñadas pero apagadas. |
-| **S3** | ¿Qué tipo de cambio se usa hoy para los préstamos en USD? | Se configura por sujeto. Por defecto, el **oficial vendedor del BNA al cierre**, con la fuente guardada en cada asiento. |
-| **S4** | ¿Los impuestos en la v1 son solo reportes de control, o hay que generar las presentaciones? | **Solo reportes de control** (IVA, IIBB). Las presentaciones van por fuera, como hoy. |
+| **S1** | ¿Cuál es la forma jurídica y la condición fiscal de Raus? | **Respondida:** persona humana monotributista. Si arranca en serio, pasa a SAS (responsable inscripto). Ver el apartado sobre Raus. |
+| **S2** | En la v1, ¿la pata 1 es solo la cuenta particular, o se quiere ya el libro del dueño? | **Supuesto:** solo la **cuenta del titular** en el libro "Negocio Raus". El libro "Personal" y las operaciones espejo quedan diseñados pero apagados. |
+| **S3** | ¿Qué tipo de cambio se usa hoy para los préstamos en USD? | **Supuesto, adoptado en `docs/vision/v1.md`:** se configura por sujeto. Por defecto, el **oficial vendedor del BNA al cierre**, con la fuente guardada en cada asiento. |
+| **S4** | ¿Los impuestos en la v1 son solo reportes de control, o hay que generar las presentaciones? | **Resuelta (D4):** **los impuestos quedan afuera de la v1**, porque Raus es monotributista y no discrimina IVA. Después de la v1 entra primero el monotributo (ver "Orden después de la v1"). |
