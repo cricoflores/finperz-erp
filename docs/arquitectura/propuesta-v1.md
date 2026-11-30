@@ -1,6 +1,6 @@
 # Propuesta de arquitectura para la v1
 - **Autor:** Arquitecto / CTO — 30/11/2026
-- **Estado:** **propuesta para que Cristian apruebe.** Nada de esto se programa hasta que se apruebe (sección 6).
+- **Estado:** **aprobada por Cristian el 30/11/2026, con ajustes** (sección 6). Es la base de la fase 1, "construcción del núcleo".
 - **Se apoya en:** [v1](../vision/v1.md) (D-006), [método](../metodo.md) (garantías G1 a G8), [las 5 patas](../vision/las-5-patas.md), [mapa contable](../funcional/mapa-modulos.md) y las decisiones D-002 (AGPL), D-004 (planes gratis), D-005 (diseño) y D-007 (programan los bots).
 - **Ejemplos:** todos inventados ("Café Ejemplo").
 
@@ -79,7 +79,8 @@ flowchart TB
 | **sujetos** | Cada persona humana o sociedad, con su CUIT/CUIL. | Raus es **un** sujeto (la persona). Una futura SAS sería **otro** sujeto. |
 | **condiciones_fiscales** | Monotributo (categoría), responsable inscripto, etc. | Con **fecha desde/hasta**: se sabe qué condición tenía en cada mes. |
 | **libros** | Los libros de cada sujeto: "Negocio" y "Personal". | En la v1 se usa solo el de Negocio. Cada libro tiene su moneda base (ARS) y su fecha de arranque. |
-| **usuarios** y **membresias** | Quién entra y qué puede hacer en cada sujeto: **dueño**, **contador**, **solo lectura**. | Los permisos van **por sujeto** (y se pueden limitar a un libro). Base para la pata Estudios. |
+| **usuarios** y **membresias** | Quién entra y qué puede hacer en cada sujeto: **dueño**, **contador vinculado** o **solo lectura**. | Los permisos van **por sujeto** (y se pueden limitar a un libro). Base para la pata Estudios. Ver "Contador vinculado" abajo. |
+| **configuracion_libro** | Ajustes de cada libro; entre ellos, la **llave de confirmación de la IA**. | Valores: **"modo aprobación"** (por defecto: la IA prepara y una persona confirma) o **"confirmación automática por reglas aprobadas"**. Solo la cambia el dueño, y el cambio queda en auditoría. |
 | **terceros** | Proveedores, empleados, titulares de tarjetas, bancos. | Por sujeto en la v1. |
 | **cuentas** | El plan de cuentas de cada libro, armado desde un modelo base. | Árbol (rubro → cuenta imputable), tipo (activo, pasivo, patrimonio, resultado), moneda. Una cuenta con movimientos no se borra: se desactiva. |
 | **instrumentos** | Caja, cada banco, billetera, tarjeta (con titular) y préstamo (con su fuente de cotización). | Cada uno apunta a su cuenta contable. Es lo que el usuario ve; el contador ve la cuenta. |
@@ -94,6 +95,16 @@ flowchart TB
 | **controles** y **resultados_control** | Los controles del cierre ("el mayor de Caja contra Fudo") y su resultado por mes: ✅ / ⚠️ / ⏳. | La diferencia en centavos, de dónde viene y, si se acepta, el motivo y quién la aceptó. |
 | **tablas_normativas** | Topes y parámetros del monotributo, y otros valores de la norma. | Con **vigencia**: cada mes usa el valor vigente en ese mes. Las carga y valida el Experto. |
 | **auditoria** | Quién hizo qué, cuándo y por qué puerta. | **Actor** (persona, IA o proceso), **en nombre de quién** (la IA siempre actúa en nombre de un usuario), **canal** (app, API, MCP, tarea programada) y qué cambió. Solo se agrega; nunca se modifica. |
+
+### Contador vinculado (definición de Cristian, 30/11)
+- El **dueño invita a su contador** por correo. El contador entra con **usuario propio y segundo factor obligatorio**; nunca usa el usuario del dueño.
+- El dueño elige qué puede hacer el contador, con tres permisos que se suman:
+  1. **Ver** (siempre incluido): saldos, mayores, tablero de cierre.
+  2. **Confirmar propuestas** de la bandeja (y cargar asientos manuales y reversas).
+  3. **Aprobar el cierre del mes.**
+- El cierre lo pueden aprobar **el dueño o el contador habilitado** para eso. Siempre queda quién aprobó.
+- El dueño puede cambiar o sacar los permisos en cualquier momento; el cambio vale **en el momento** y queda en auditoría.
+- En la base: cada membresía tiene un **rol** (dueño, contador, lectura) y una lista de **permisos** (`ver`, `confirmar_propuestas`, `aprobar_cierre`). El dueño los tiene todos. Así se arma después la pata Estudios sin cambiar el modelo.
 
 Lo propio de cada pata de la v1 (cuotas de tarjetas, cronograma de préstamos, conteos de stock, planillas de sueldos, servicios recurrentes) va en tablas de esa pata que **siempre generan sus asientos a través del núcleo**. Se definen en la fase 2, con el Experto.
 
@@ -111,16 +122,16 @@ Regla general: **cada garantía se defiende en el motor** (para dar un mensaje c
 | # | Garantía | Cómo se implementa | Cómo se prueba |
 |---|---|---|---|
 | **G1** | Asiento registrado inmutable; se corrige con reversa | La base **no permite** `UPDATE` ni `DELETE` en asientos y renglones (permisos + trigger que rechaza). Corregir = función `revertir_asiento`, que crea el asiento espejo y lo vincula; un asiento se revierte una sola vez. | Intentar editar y borrar desde el motor y directo en SQL → rechazo y base sin cambios. Control negativo: deshabilitar el trigger dentro de la prueba → la prueba tiene que fallar. |
-| **G2** | Período bloqueado | Trigger al insertar asientos: si la fecha cae en un mes **cerrado**, rechaza. Cerrar un mes es una función que exige: todos los controles en ✅ o aceptados con motivo, **y la aprobación de una persona** (la IA puede dejarlo "listo para cerrar", no cerrarlo). | Cargar en un mes cerrado por app, API y MCP → los tres rechazan. La IA intenta aprobar el cierre → rechazo. |
+| **G2** | Período bloqueado | Trigger al insertar asientos: si la fecha cae en un mes **cerrado**, rechaza. Cerrar un mes es una función que exige: todos los controles en ✅ o aceptados con motivo, **y la aprobación de una persona con el permiso `aprobar_cierre`** (el dueño o el contador habilitado). La IA puede dejarlo "listo para cerrar", nunca cerrarlo, **aunque la llave de confirmación automática esté prendida**. La aprobación se hace en la app o con un enlace que la IA entrega y la persona abre en la app (D-D). | Cargar en un mes cerrado por app, API y MCP → los tres rechazan. La IA intenta aprobar el cierre → rechazo. Un contador sin `aprobar_cierre` intenta cerrar → rechazo. |
 | **G3** | Operaciones atómicas | Cada comando del motor corre en **una sola transacción**. La partida doble se verifica **al final de la transacción** (si debe ≠ haber, se deshace todo). Primero se lee y valida el archivo; recién después se abre la transacción. **Nunca hay llamadas a internet dentro de una transacción.** | Forzar un error en el renglón 500 de una importación de 1.000 → no queda ningún renglón. Asiento descuadrado por $0,01 → rechazado. |
 | **G4** | Idempotencia | Importaciones: única por (libro, formato, huella del archivo). API y MCP: **clave de idempotencia** obligatoria en todo lo que modifica, guardada con la huella del pedido. | Importar dos veces el mismo archivo → mismo resultado, ningún asiento extra. Misma clave con otro monto → conflicto. |
-| **G5** | Permisos en el servidor | **Seguridad por fila (RLS) en todas las tablas**, según la membresía del usuario en el sujeto. El motor se conecta **como el usuario**, nunca con la llave maestra; la llave maestra queda solo para migraciones y copias de seguridad. Los permisos por rol (dueño, contador, lectura) se revisan además en el motor. | Usuario de "Otro Negocio de Prueba" pide datos de Café Ejemplo por app, API, MCP y SQL directo → nada. El dueño no contador intenta cerrar un mes → rechazo. Control negativo: desactivar RLS en una tabla dentro de la prueba → tiene que fallar. |
+| **G5** | Permisos en el servidor | **Seguridad por fila (RLS) en todas las tablas**, según la membresía del usuario en el sujeto. El motor se conecta **como el usuario**, nunca con la llave maestra; la llave maestra queda solo para migraciones y copias de seguridad. Los permisos (`ver`, `confirmar_propuestas`, `aprobar_cierre`) se revisan en la base y en el motor. | Usuario de "Otro Negocio de Prueba" pide datos de Café Ejemplo por app, API, MCP y SQL directo → nada. Un contador con solo `ver` intenta confirmar una propuesta o cerrar un mes → rechazo. El dueño le saca un permiso al contador → deja de poder usarlo en el momento. Control negativo: desactivar RLS en una tabla dentro de la prueba → tiene que fallar. |
 | **G6** | Importes en centavos enteros | Columnas de importes como **enteros grandes** (`bigint`), con restricciones (no negativos en debe/haber, uno de los dos en cero). En el motor, un tipo **Dinero** que no acepta decimales; las conversiones de moneda usan aritmética entera con **redondeo explícito y documentado**. Las cotizaciones se guardan como enteros escalados (millonésimas). Lint que prohíbe `parseFloat` y `Number` sobre importes en el motor. | Sumas y conversiones de prueba cuadran al centavo; USD 1.000 × cotización inventada = exactamente el monto esperado en pesos. |
 | **G7** | Un solo motor: app, API y MCP | Un paquete `motor` con **comandos** (registrar, revertir, importar, confirmar propuesta, cerrar mes…) y **consultas**. La app, la API REST y el servidor MCP son adaptadores finos que **solo** llaman al motor; no tocan la base directamente. Una prueba de arquitectura falla si un adaptador importa el acceso a datos. | **Matriz de pruebas:** cada operación prohibida se intenta por las tres puertas y las tres tienen que rechazar igual, con el mismo mensaje. |
-| **G8** | Código primero, IA como respaldo | Los importadores son **funciones puras**: archivo → lista de propuestas, sin base ni internet. La IA solo puede **crear propuestas** (nunca asientos). Confirmar una propuesta exige un actor **persona**. Todo lo que hizo la IA queda en auditoría (D6, criterio 22). | El mismo archivo procesado dos veces da exactamente las mismas propuestas (pruebas con archivos inventados). Una propuesta de la IA sin confirmar no aparece en ningún mayor. |
+| **G8** | Código primero, IA como respaldo | Los importadores son **funciones puras**: archivo → lista de propuestas, sin base ni internet. La IA solo puede **crear propuestas** (nunca asientos directos). Quién confirma depende de la **llave del libro** (D-F): en **"modo aprobación"** (por defecto) confirma una persona con `confirmar_propuestas`, de a una o en lote; con la llave **prendida**, la IA puede confirmar **solo** propuestas que salen de una **regla ya aprobada por una persona**; lo demás sigue esperando. Todo queda en auditoría: quién propuso, quién o qué regla confirmó y quién prendió la llave (D6, criterio 22). | El mismo archivo procesado dos veces da exactamente las mismas propuestas. Una propuesta sin confirmar no aparece en ningún mayor. Con la llave apagada, la IA intenta confirmar → rechazo. Con la llave prendida, la IA intenta confirmar una propuesta que no sale de una regla aprobada → rechazo. |
 
 ### Copias de seguridad probadas (D-004)
-- **Todos los días:** una tarea de GitHub Actions hace una copia completa de la base del piloto (`pg_dump`) y de los archivos, **la cifra** y la guarda fuera de Supabase (dónde: decisión D-E). Se guardan 30 diarias y 12 mensuales.
+- **Todos los días:** una tarea de GitHub Actions hace una copia completa de la base del piloto (`pg_dump`) y de los archivos, **la cifra** y la guarda fuera de Supabase (en Cloudflare R2 o Backblaze B2 mientras estemos en el plan gratis: decisión D-E). Se guardan 30 diarias y 12 mensuales.
 - **Todas las semanas:** otra tarea **restaura la última copia** en una base vacía y desechable, corre los controles y compara los saldos de todas las cuentas contra los de la base real. Si algo no coincide, avisa. Una copia que nunca se restauró no cuenta.
 - Las tareas usan una llave que **solo tiene Cristian** (guardada como secreto de GitHub); los bots no la ven.
 
@@ -154,7 +165,7 @@ Dependencias permitidas: `apps/web` → `motor` → `db`. `importadores` no depe
 ---
 
 ## 5. Fichas propuestas para la fase 1: "núcleo"
-**Todavía no están creadas en GitHub.** Se crean cuando Cristian apruebe esta propuesta. Van en orden: cada una se apoya en la anterior. Implementa un bot; revisa el Arquitecto más otro bot.
+**Las crea el CEO como issues** después de mergear esta propuesta; el texto de cada issue es el de su ficha. Van en orden: cada una se apoya en la anterior. Implementa un bot; revisa el Arquitecto más otro bot.
 
 ### F1-01 · Esqueleto del repo, CI y AGENTS.md
 ```text
@@ -173,11 +184,13 @@ Implementa: bot — Revisa: Arquitecto + otro bot.
 
 ### F1-02 · Sujetos, libros, usuarios y permisos
 ```text
-Objetivo: Cristian crea "Café Ejemplo" (persona monotributista, libros Negocio y Personal) y solo él y su contador lo ven.
-Quién: Cristian como dueño y como contador; un usuario de otro negocio.
+Objetivo: Cristian crea "Café Ejemplo" (persona monotributista, libros Negocio y Personal), invita a su contador y solo ellos lo ven.
+Quién: Cristian como dueño; un contador vinculado; un usuario de otro negocio.
 Datos de entrada: dos sujetos inventados con usuarios distintos.
 Criterios de aceptación:
-- El dueño invita a un contador; el contador ve Café Ejemplo; un tercero no.
+- El dueño invita a su contador por correo; el contador entra con usuario propio y segundo factor, y ve Café Ejemplo; un tercero no.
+- El dueño le da al contador solo "ver" y el contador no puede confirmar propuestas ni cerrar; le suma "confirmar propuestas" y "aprobar cierre" y puede, en el momento.
+- El dueño le saca los permisos al contador y deja de ver Café Ejemplo en el momento; el cambio queda en auditoría.
 - La condición fiscal tiene vigencia: se consulta "qué era en marzo".
 - Toda acción queda en auditoría con actor y canal.
 Contraejemplos: el usuario de "Otro Negocio de Prueba" consulta Café Ejemplo por SQL directo, API y armando el identificador a mano → nada.
@@ -220,12 +233,13 @@ Implementa: bot — Revisa: Arquitecto + otro bot.
 ### F1-05 · Períodos, bloqueo y aprobación del cierre
 ```text
 Objetivo: Cristian cierra octubre de Café Ejemplo y nadie puede tocar octubre; corrige con una reversa en noviembre.
-Quién: Cristian como contador; el dueño no contador; la IA en nombre de Cristian.
+Quién: el dueño; un contador con y sin permiso de aprobar el cierre; un usuario de solo lectura; la IA en nombre del dueño.
 Datos de entrada: dos meses inventados con asientos.
 Criterios de aceptación:
 - Con un control en ⚠️ no se puede cerrar salvo aceptando la diferencia con motivo.
-- La IA puede dejar el mes "listo para cerrar", pero el cierre lo aprueba una persona y queda su nombre.
-- El dueño no contador ve los resultados pero no puede cerrar.
+- La IA puede dejar el mes "listo para cerrar", pero el cierre lo aprueba una persona y queda su nombre, aunque la llave de confirmación automática esté prendida.
+- Pueden aprobar el dueño y el contador habilitado; el contador sin ese permiso y el usuario de solo lectura ven los resultados, pero no pueden cerrar.
+- La IA entrega un enlace de aprobación; al abrirlo, la persona aprueba en la app (logueada y con segundo factor).
 Contraejemplos: cargar con fecha de octubre cerrado por app, API y MCP → rechazo en las tres.
 Garantías: G2, G5.
 Fuera de alcance: controles específicos de cada área (fase 2); se usa un control de ejemplo.
@@ -242,8 +256,10 @@ Criterios de aceptación:
 - Un archivo cortado por la mitad no deja ninguna propuesta ni asiento.
 - La regla enseñada clasifica bien el mismo concepto en la importación siguiente.
 - Una propuesta sin confirmar no aparece en ningún mayor.
-Contraejemplos: la IA intenta confirmar una propuesta → rechazo.
-Garantías: G3, G4, G8.
+- La llave del libro arranca en "modo aprobación": se confirma de a una o en lote, por una persona con permiso.
+- Con la llave prendida por el dueño, la IA confirma sola lo que sale de una regla aprobada; lo demás sigue en la bandeja.
+Contraejemplos: con la llave apagada, la IA intenta confirmar → rechazo; con la llave prendida, la IA intenta confirmar una propuesta sin regla aprobada → rechazo; un contador sin permiso intenta prender la llave → rechazo.
+Garantías: G3, G4, G5, G8.
 Fuera de alcance: formatos reales (Fudo, bancos, tarjetas): fase 2.
 Implementa: bot — Revisa: Arquitecto + otro bot.
 ```
@@ -282,17 +298,18 @@ Implementa: bot — Revisa: Arquitecto + otro bot. La llave de cifrado la carga 
 
 ---
 
-## 6. Decisiones para Cristian
+## 6. Decisiones aprobadas por Cristian (30/11/2026)
 
-| # | Decisión | Opciones | Recomiendo | Por qué |
-|---|---|---|---|---|
-| **D-A** | Dónde viven las reglas contables | (1) Motor en TypeScript **más** defensas en la base · (2) Todo en funciones SQL dentro de la base · (3) Solo en TypeScript | **(1)** | Los bots programan mejor TypeScript, se prueba fácil y la base igual frena lo grave (G1, G2, G3, G5) aunque el código tenga un error. |
-| **D-B** | Framework de la app | Next.js · SvelteKit · Remix/React Router | **Next.js** | Es el nativo de Vercel y el que más conocen los bots: menos errores y menos revisión. |
-| **D-C** | Login | Correo + contraseña · enlace al correo · y **segundo factor** para quien puede cerrar meses | **Correo + contraseña o enlace, con segundo factor obligatorio para dueño y contador** | Es plata y contabilidad: un segundo factor cuesta poco y protege mucho. |
-| **D-D** | Cuando la IA pide cerrar el mes, ¿dónde se aprueba? | (1) En la app, con un botón · (2) La IA da un **enlace de aprobación** que Cristian abre y confirma en la app · (3) Respondiendo "sí" en la conversación | **(1) y (2)** | Con (3) no se puede distinguir si respondió Cristian o la propia IA. Con el enlace, la aprobación pasa siempre por una persona logueada. |
-| **D-E** | Dónde guardar las copias de seguridad | Cloudflare R2 (gratis hasta 10 GB) · Backblaze B2 (gratis hasta 10 GB) · Google Drive de Cristian · artefactos de GitHub | **Cloudflare R2 o Backblaze B2, cifradas** | Fuera de Supabase y de GitHub, gratis para nuestro tamaño y automatizable. Drive sirve, pero es más frágil de automatizar. |
-| **D-F** | ¿La IA puede confirmar propuestas de formatos conocidos? | (1) No: Cristian confirma, de a una o en lote · (2) Sí, si salen de una regla ya aprobada | **(1) en la v1** | G8 y D6 piden que una persona confirme. Con confirmación en lote no se vuelve pesado. Se revisa después de los dos meses en paralelo. |
-| **D-G** | Región de Supabase | São Paulo · Estados Unidos | **São Paulo** | Más cerca de Córdoba: la app responde más rápido. |
-| **D-H** | Repo público o privado mientras se construye | Público ya · privado hasta revisar el CLA | **Privado hasta que legales revise el CLA** (D-002) | Así no recibimos aportes antes de tener el acuerdo. Se publica cuando esté listo. |
+| # | Decisión | Resultado |
+|---|---|---|
+| **D-A** | Dónde viven las reglas contables | **Motor en TypeScript más defensas en la base de datos.** |
+| **D-B** | Framework de la app | **Next.js.** |
+| **D-C** | Login | **Correo + contraseña o enlace, con segundo factor obligatorio** para el dueño y para el contador. |
+| **D-D** | Dónde se aprueba el cierre que pide la IA | **En la app, o con un enlace de aprobación** que la IA entrega y la persona abre en la app. Un "sí" en la conversación no alcanza. |
+| **D-E** | Dónde guardar las copias de seguridad | **Cloudflare R2 o Backblaze B2, cifradas, mientras estemos en el plan gratis.** Al pasar a Supabase pago se decide si quedan como respaldo extra. |
+| **D-F** | ¿La IA puede confirmar propuestas? | **Llave configurable por libro.** Arranca en **"modo aprobación"**: la IA prepara y una persona confirma, de a una o en lote. Más adelante Cristian la puede prender para que la IA confirme sola **lo que sale de reglas ya aprobadas**. **El cierre del mes siempre lo aprueba una persona.** |
+| **D-G** | Región de Supabase | **São Paulo.** |
+| **D-H** | Repo público o privado | **Privado hasta lanzar al público la primera versión libre.** |
+| **Nuevo** | Contador vinculado | El dueño invita a su contador, que entra con **usuario propio y segundo factor**. El dueño elige sus permisos: **solo ver, confirmar propuestas o aprobar el cierre**. Aprueban el cierre el dueño o el contador habilitado. Ver sección 2. |
 
-Si Cristian aprueba, el CEO registra las decisiones, el Arquitecto escribe `AGENTS.md` y se crean las fichas F1-01 a F1-08 como issues.
+Próximos pasos: el CEO registra estas decisiones en `docs/decisiones.md` y crea las fichas F1-01 a F1-08 como issues. `AGENTS.md` ya está en la raíz del repo.
