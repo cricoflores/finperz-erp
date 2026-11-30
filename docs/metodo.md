@@ -1,7 +1,9 @@
 # Método de trabajo de FINPERZ ERP
 
 > Adaptación del método con el que se construyó **Quilla** (github.com/adrianalonsodev/quilla, licencia MIT). Análisis de la fuente en [`referencias/quilla.md`](referencias/quilla.md). Aprobado por Cristian el 30/11/2026. Ajustado a [las 5 patas](vision/las-5-patas.md) y a las decisiones D-004 y D-005 ([`decisiones.md`](decisiones.md)).
-> **Todavía no estamos en fase de código.** Este es el método que vamos a usar cuando arranquemos; hasta entonces, rige para los documentos.
+> **Estado: FASE 1, construcción del núcleo (30/11/2026).** Este método rige para todo el código y los documentos.
+>
+> **Ojo con GitHub:** los bots (Codex y Gemini) usan la misma cuenta de GitHub de Cristian. Para GitHub, la revisión de Gemini no cuenta como aprobación independiente. La separación entre quien programa y quien revisa la controlamos nosotros: en cada PR tiene que constar qué modelo implementó y quién revisó, y el CEO no mergea si fueron el mismo.
 
 ## 1. La idea en una línea
 **La persona decide; los agentes proponen, construyen y se revisan entre ellos; nadie aprueba su propio trabajo; y nada está "hecho" hasta que Cristian puede hacer una tarea real y el resultado se comprueba.**
