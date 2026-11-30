@@ -143,7 +143,7 @@ La pata 1 lleva **el libro del sujeto persona**. Con el negocio se conecta solo 
   - Datos para el **F.931**.
   - La liquidación puede venir de afuera; para la v1 alcanza con el devengado y la conciliación.
 - **Stock y costo (gastronomía)**
-  - **Entra en la v1 (definición de Cristian): costo de mercadería vendida mensual** por diferencia de inventario (inicial + compras − final). Hace falta un **inventario final cada mes**, con conteo o estimación, valuado según un criterio fijo (por ejemplo, el último precio de compra). **(criterio a definir con Cristian)**
+  - **Entra en la v1 (definición de Cristian): costo de mercadería vendida mensual** por diferencia de inventario (inicial + compras − final). Hace falta un **inventario final cada mes**, con **conteo a mano**, valuado según un criterio fijo (por ejemplo, el último precio de compra). **(criterio a definir con Cristian)**
   - El control del cierre compara el margen bruto del mes con el de meses anteriores y avisa si salta.
   - El costo por receta queda para más adelante, junto con el POS.
 
@@ -158,7 +158,7 @@ Cada área usa **plantillas de asiento** del núcleo. Al cierre del mes, cada á
 ### Contabilidad
 - **Libro diario** en partida doble, con asientos generados por las patas (con su trazabilidad a la operación de origen) y asientos manuales con motivo.
 - **Cierre mensual guiado** (el diferencial que ningún competidor tiene, ver la comparativa): una lista de controles por área, cada uno con estado (✅ cierra / ⚠️ diferencia / ⏳ falta información) y la diferencia explicada.
-- **Quién cierra (definición de Cristian):** la IA puede **ejecutar** el cierre: correr los controles, proponer asientos y explicar las diferencias. Pero **en las primeras versiones una persona lo revisa y lo aprueba antes del bloqueo del período**. El bloqueo siempre queda registrado con el nombre de quien aprobó.
+- **Quién cierra (D6, definición de Cristian):** la IA puede **ejecutar** el cierre: correr los controles, proponer asientos y explicar las diferencias. Pero **en las primeras versiones una persona lo revisa y lo aprueba antes del bloqueo del período**. El bloqueo siempre queda registrado con el nombre de quien aprobó.
 - Mayores, sumas y saldos y resultado del mes **por centro de costo** si hace falta (por ejemplo, salón y delivery).
 - **Ajuste por inflación contable** (normas técnicas de la FACPCE), con índices cargados por tabla. **(validar norma vigente: RT 6 / RT 54)**
 - **Cierre del ejercicio:** refundición, asiento de cierre y de apertura, y estados contables comparativos.
@@ -279,7 +279,7 @@ Cristian confirmó que hoy Raus es una **persona humana monotributista** y que, 
 
 ### Migración futura a SAS
 
-> En la v1 esto **no se construye**: queda como criterio 21 de `docs/vision/v1.md`, para probar que el modelo aguanta el cambio.
+> En la v1 esto **no se construye**: queda como criterio 23 de `docs/vision/v1.md`, para probar que el modelo aguanta el cambio.
 
 - La SAS es un **sujeto nuevo**, con CUIT nuevo. **No puede ser monotributista**: arranca como responsable inscripto en IVA, así que desde ese día aplica todo lo de IVA del mapa. **(validar)**
 - **Fecha de corte:**
@@ -290,17 +290,24 @@ Cristian confirmó que hoy Raus es una **persona humana monotributista** y que, 
 - El histórico queda consultable en el libro viejo. En Fudo y con los proveedores cambia el CUIT.
 
 ### Control de topes del monotributo (v1, todos los meses)
-Un semáforo que se corre **en cada cierre mensual** (definición de Cristian):
-- **Ingresos brutos de los últimos 12 meses**, sumados mes a mes, contra el tope de la categoría actual y el de la máxima. La fuente son las ventas facturadas. Si en Fudo o en los cobros por QR y tarjeta aparecen **ventas no facturadas**, el sistema lo muestra.
+Un semáforo que se corre **en cada cierre mensual**, porque Cristian lo controla todos los meses.
+
+**En la v1:**
+- **Carga inicial:** la categoría vigente y los **12 meses anteriores** de ingresos, para que el semáforo arranque con datos.
+- **Ingresos brutos de los últimos 12 meses**, sumados mes a mes, contra el tope de la categoría actual y el de la máxima. La fuente son las ventas facturadas.
 - **Otros parámetros de la categoría**, también en suma de 12 meses: energía eléctrica consumida (los kWh de EPEC, que ya entran al cierre como servicio), alquileres devengados y superficie afectada (dato fijo). **(validar la lista vigente)**
-- **Causales de exclusión** que se pueden vigilar con datos del sistema: compras y gastos, depósitos bancarios contra los topes. **(validar)**
 - **Alertas** configurables (por ejemplo al 80% y al 95%) y una **proyección**: "a este ritmo, superás la categoría en X meses".
-- Recordatorio de la **recategorización semestral** (enero y julio) con la categoría que corresponde.
 - Categorías, topes y parámetros salen de la **tabla normativa con vigencia** del núcleo.
+
+**En la v2:**
+- **Recategorización asistida** (enero y julio) con la categoría que corresponde.
+- **Cuota mensual** (D8).
+- **Ventas sin facturar:** mostrar lo que aparece en Fudo o en los cobros por QR y tarjeta sin factura.
+- **Causales de exclusión** que se pueden vigilar con datos del sistema: compras y gastos, depósitos bancarios contra los topes. **(validar)**
 
 ## Orden después de la v1 (definición de Cristian)
 En la v1 **no entra ningún impuesto, ni siquiera un control de IVA**. La única excepción es el **semáforo de topes del monotributo**, que entra en la v1 como control mensual. En las primeras versiones después de la v1 entran **solo** estas dos cosas (numeración según `docs/vision/v1.md`):
-1. **v2 – El resto del monotributo:** gestión de la categoría y de la recategorización (el semáforo ya está en la v1) y la cuota mensual. La cuota se registra **toda como gasto del negocio, mostrando sus partes** (D8, recomendación del Experto).
+1. **v2 – El resto del monotributo:** recategorización asistida, cuota mensual, ventas sin facturar y causales de exclusión (el semáforo con alertas y proyección ya está en la v1). La cuota se registra **toda como gasto del negocio, mostrando sus partes** (D8, recomendación del Experto).
 2. **v3 – Factura C para monotributistas** (con Facturas SDK, ver D-001).
 
 **Los responsables inscriptos no entran en las primeras versiones.** Cuando entren, harán falta IVA (débito y crédito, libro IVA digital, control contra Mis Comprobantes), IIBB por régimen general o Convenio Multilateral, percepciones y retenciones, y factura A/B. Es también lo que necesita Raus el día que pase a SAS.
