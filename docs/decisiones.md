@@ -7,6 +7,8 @@ Decisiones importantes aprobadas por Cristian. Cada una tiene número, fecha y p
 | D-001 | 29/11/2026 | **La facturación electrónica (ARCA) queda fuera de la v1.** | Raus ya factura desde Fudo y la meta de la v1 es cerrar el mes. Para cuando se sume, la candidata es Facturas SDK (Apache-2.0); ver `referencias/facturas-sdk.md`. |
 | D-002 | 29/11/2026 | **Licencia de FINPERZ ERP: AGPL-3.0, con dos resguardos:** (a) el núcleo lo escribimos nosotros, sin copiar código de Bigcapital ni de ERPNext; (b) quien contribuya código firma un acuerdo de cesión (CLA). | Nadie puede tomar FINPERZ y ofrecerlo cerrado en la nube. Con los resguardos, el código sigue siendo de FINPERZ y queda abierta la opción de una edición comercial más adelante. Antes de publicar el repositorio, que lo revise alguien de legales. |
 | D-003 | 29/11/2026 | **El ERP y toda la marca pasan a llamarse FINPERZ.** | Decisión de Cristian (las piezas de diseño ya están actualizadas). El repositorio en GitHub sigue como `finpers-erp` hasta que se renombre. |
+| D-004 | 30/11/2026 | **Piloto con amigos, sin cobrar, en los planes gratis de Vercel y Supabase**, con copias de seguridad automáticas hechas por nosotros. | Costo cero para arrancar. Se pasa a los planes pagos (unos US$ 45 por mes) cuando haya que cobrar o el uso lo pida. Vercel gratis es solo para uso no comercial y Supabase gratis no hace copias automáticas. |
+| D-005 | 30/11/2026 | **Diseño: manda el manual de marca de finperz**, apoyado en la skill `frontend-design` para que las pantallas no queden con "cara de IA". | Pedido de Cristian. Ver `docs/diseno/README.md`. |
 
 ## En espera
-- **Rumbo de la v1** (cierre mensual guiado con bandeja de revisión y controles): Cristian quiere ver algo antes de aprobarlo.
+- Nada por ahora. La visión (5 patas) está en `docs/vision/las-5-patas.md` y la v1 está en definición.

@@ -1,0 +1,14 @@
+# Diseño
+
+## Qué manda
+1. **Manual de marca de finperz**: skill `.claude/skills/finperz-ui/SKILL.md`. Define tokens, tipografía, componentes y textos de UI. **Siempre manda.**
+2. **`frontend-design`** (skill de Anthropic, Apache-2.0, copiada en `.claude/skills/frontend-design/`): criterio general para que las pantallas no queden genéricas, con "cara de IA". Se usa para todo lo que el manual no define (composición, jerarquía, movimiento, textos). Si choca con el manual, gana el manual.
+
+## Choques conocidos entre las dos
+`frontend-design` señala como "típico de IA" el fondo crema con acento naranja y las etiquetas en mayúscula. La marca de finperz usa fondo piedra, un solo naranja (`--fuego`) y etiquetas mono en mayúscula **a propósito**: es identidad, no un default. Para que no se lea como genérica:
+- Usar `--fuego` con mucha disciplina (un botón fuego por pantalla, la serie importante del gráfico).
+- Etiquetas mono solo donde rotulan un dato (`/ SALDO :`), no como adorno sobre cada bloque.
+- Lo editorial (fotos B&N, glitch, humor seco) solo en login, onboarding, estados vacíos y errores.
+
+## Regla de trabajo
+Antes de cambiar pantallas o código de UI, se muestra qué se va a tocar y Cristian lo aprueba.
