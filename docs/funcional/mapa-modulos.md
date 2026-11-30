@@ -179,7 +179,7 @@ Cada área usa **plantillas de asiento** del núcleo. Al cierre del mes, cada á
   - De la persona: ver la pata 1.
   - Acciones y participaciones: la sociedad lo ingresa como responsable sustituto.
 - **Agenda de vencimientos** por CUIT (según terminación) y por impuesto.
-- **Alcance en la v1:** reportes de control, no presentaciones **[S4]**.
+- **Alcance en la v1:** solo un **control de IVA mínimo dentro del cierre**: débito según Fudo y crédito según Mis Comprobantes, contra el mayor. Sin percepciones, sin IIBB y sin presentaciones **[S4]**.
 
 ### Lo que alimenta y lo que recibe
 - **Recibe** los asientos de las patas 2 y 4, y los espejo de la pata 1.
@@ -255,7 +255,7 @@ La pata 5 **no tiene libro propio para sus clientes**: trabaja sobre el libro de
 | 1. Plata del dueño (cuenta particular) | **Sí** | Sin esto no se pueden registrar bien las tarjetas ni los retiros de Raus. |
 | Pata 1. Finanzas personales | Solo la cuenta particular dentro del negocio **[S2]** | La v1 es cerrar el mes del negocio. El libro personal del dueño puede venir después. |
 | Pata 2. Finanzas del negocio | **Sí**: tesorería, tarjetas, préstamos en USD, servicios, sueldos (devengado), importación de Fudo | Es el cierre de hoy en planillas. |
-| Pata 3. Contabilidad e impuestos | **Sí**: diario, mayores, cierre mensual con controles; impuestos como **reportes** **[S4]** | Es la meta de la v1. |
+| Pata 3. Contabilidad e impuestos | **Sí**: diario, mayores, cierre mensual con controles; control de IVA mínimo **[S4]** | Es la meta de la v1. |
 | Pata 4. Punto de venta | No (Fudo + D-001) | Se importan las ventas de Fudo con la misma estructura de asiento resumen. |
 | Pata 5. Estudios contables | **Mínima: el rol "contador"** | Cristian es el contador de Raus: necesita revisar, hacer ajustes y cerrar el período. El tablero multi-cliente viene después. |
 
@@ -267,4 +267,4 @@ El CEO ya le pasó estas preguntas a Cristian. Mientras tanto, el documento trab
 | **S1** | ¿Cuál es la forma jurídica y la condición fiscal de Raus? (Solo la categoría; nada de datos al repo.) | El sistema soporta las tres figuras (unipersonal, SAS/SRL, SA). Para Raus se asume que **es responsable inscripto** y que hay **retiros sin sueldo del dueño** (caso c de la tabla). |
 | **S2** | En la v1, ¿la pata 1 es solo la cuenta particular, o se quiere ya el libro del dueño? | Solo la **cuenta particular**. Las operaciones espejo quedan diseñadas pero apagadas. |
 | **S3** | ¿Qué tipo de cambio se usa hoy para los préstamos en USD? | Se configura por sujeto. Por defecto, el **oficial vendedor del BNA al cierre**, con la fuente guardada en cada asiento. |
-| **S4** | ¿Los impuestos en la v1 son solo reportes de control, o hay que generar las presentaciones? | **Solo reportes de control** (IVA, IIBB). Las presentaciones van por fuera, como hoy. |
+| **S4** | ¿Los impuestos en la v1 son solo reportes de control, o hay que generar las presentaciones? | **Control de IVA mínimo** dentro del cierre (Fudo contra Mis Comprobantes contra el mayor), alineado con la D4 del CPO en `docs/vision/v1.md`. Aplica solo si la planilla MOVIMIENTOS ya separa el IVA de las compras y Raus es responsable inscripto. IIBB, percepciones y presentaciones quedan afuera. |
