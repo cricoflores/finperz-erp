@@ -27,6 +27,7 @@ Al entrar, la app pregunta y, según las respuestas, prende o apaga patas:
 Si un cliente del estudio ya está en FINPERZ (y paga lo suyo), **al estudio no se le cobra el lugar de ese cliente**. El cliente trae al estudio y el estudio trae a sus otros clientes.
 
 ## Principios que surgieron
+- **El motor lógico es el producto, y la IA lo usa por MCP:** las reglas contables, los controles y el cierre viven en un motor central. La gente lo usa desde la app, y ese mismo motor queda abierto a asistentes de IA (Claude, ChatGPT u otros) por **MCP**, un "enchufe" estándar que les permite consultar y operar FINPERZ desde una conversación (por ejemplo: "cerrame la caja de noviembre"). La IA no es un botón dentro de la app: es otra forma de usar el mismo motor, con las mismas reglas y permisos.
 - **Código primero, IA como respaldo:** los formatos conocidos (extractos bancarios, resúmenes de tarjeta, exportaciones de Fudo) se procesan con programas propios, que son gratis por documento y dan siempre el mismo resultado. La IA queda para lo nuevo o lo raro, y lo que aprende se pasa a código.
 - **No castigar al que crece:** nada de topes arbitrarios de comprobantes. Se cobra por pata y por lo que de verdad cuesta, como el uso de IA.
 - **Costo de infraestructura bajo:** estimado grueso de US$ 65 a 150 por mes para un piloto con 10 clientes, y US$ 2 a 6 por cliente por mes con 100 clientes (a confirmar por Arquitectura).
