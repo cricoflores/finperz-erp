@@ -125,7 +125,12 @@ El reemplazo de Fudo en Raus puede esperar: mientras la integración funcione, R
 
 ## (g) Aportes del equipo
 - **Experto Contable:** *pendiente* (datos entre módulos, núcleo contable, riesgos de mezclar lo personal con lo del negocio).
-- **Arquitecto:** *pendiente* (cómo se activan los módulos, qué va en el núcleo, riesgos técnicos y si cambian el orden).
+- **Arquitecto** (recibido el 30/11, falta integrarlo al cuerpo del documento):
+  - El núcleo no es un módulo y siempre está prendido. Incluye **entidades** (persona, empresa u hogar), usuarios con permisos por entidad (la misma cuenta puede ser titular de sus finanzas personales y dueña de un negocio), monedas y tipos de cambio, y **un libro mayor único**, siempre en partida doble y en centavos enteros.
+  - Los módulos se prenden **por entidad, no por usuario**, y todos escriben en el mismo mayor: no hay dos verdades.
+  - **Finanzas personales usa el mismo motor contable**, con una interfaz que oculta el debe y el haber. Así "mi plata" y "la del negocio" quedan separadas pero vinculadas (aportes, retiros, préstamos del socio).
+  - El aislamiento entre entidades lo controla la base de datos (seguridad por fila de Supabase), no la pantalla.
+  - Riesgos: el POS tiene que andar sin internet y con hardware, así que probablemente sea una app aparte que sincroniza, y él también lo deja para después de la v1. Un núcleo demasiado genérico demora la v1: hay que diseñarlo pensando en los 4 módulos pero construir solo lo que pide Raus. Mezclar datos personales y de empresa exige más privacidad (Ley 25.326). Conviene pocas dependencias entre módulos, todas a través del núcleo.
 
 ---
 *Fuentes externas usadas en esta visión (consultadas en noviembre de 2026, a confirmar): páginas de precios de Odoo, QuickBooks y Zoho; notas de La Nación, Ámbito e iProfesional sobre apps de finanzas personales; web de Fudo y Forbes Argentina (Maxirest) sobre POS gastronómicos. El resto sale de los análisis de `docs/referencias/`.*
