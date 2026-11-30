@@ -124,7 +124,7 @@ El reemplazo de Fudo en Raus puede esperar: mientras la integración funcione, R
 | 5 | **¿Para quién diseñamos primero?** | (A) El contador que lleva la pyme. (B) El dueño. | **A** en la v1 (es Cristian con Raus), dejando al dueño un resumen simple. Lo personal ya es para el dueño. |
 
 ## (g) Aportes del equipo
-- **Experto Contable** (recibido el 30/11, falta integrarlo; el detalle está en `docs/funcional/mapa-modulos.md`, PR #13):
+- **Experto Contable** (borrador en espera, no aprobado; recibido el 30/11, falta integrarlo; el detalle está en la rama `funcional/mapa-modulos`, el PR #13 está cerrado):
   - Cada persona o empresa es un **sujeto contable** con CUIT, condición fiscal y libro propio. **El dueño y el negocio nunca comparten libro.**
   - La mezcla de plata (retiros, aportes, consumos personales con la tarjeta del negocio) pasa siempre por la **cuenta particular del dueño**. Con el módulo personal activo, se generan operaciones espejo en los dos libros, con control de saldos recíprocos.
   - En las tarjetas, cada consumo se clasifica como del negocio o personal: la IA propone y la persona confirma. El IVA de lo personal no es crédito fiscal.
