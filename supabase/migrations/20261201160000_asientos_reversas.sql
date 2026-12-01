@@ -86,6 +86,54 @@ $$;
 create trigger asientos_aprobador_habilitado before insert on public.asientos
   for each row execute function finperz_privado.verificar_aprobador();
 
+-- Ningún asiento antes del arranque del libro.
+create function finperz_privado.verificar_fecha_desde_arranque()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_arranque date;
+begin
+  select fecha_arranque into v_arranque from public.libros where id = new.libro_id;
+  if new.fecha < v_arranque then
+    raise check_violation using constraint = 'asientos_desde_arranque',
+      message = format('La fecha es anterior al inicio del libro (%s)', to_char(v_arranque, 'DD/MM/YYYY'));
+  end if;
+  return new;
+end;
+$$;
+
+create trigger asientos_desde_arranque before insert on public.asientos
+  for each row execute function finperz_privado.verificar_fecha_desde_arranque();
+
+-- Una sola apertura vigente por libro, con la fecha de arranque. Si la apertura se revirtió, se carga otra.
+-- Se llama "regla" para correr después de asientos_preparar, que ya bloqueó el libro.
+create function finperz_privado.verificar_apertura()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_arranque date;
+  v_vigente integer;
+begin
+  if new.tipo = 'apertura' then
+    select fecha_arranque into v_arranque from public.libros where id = new.libro_id for no key update;
+    if new.fecha <> v_arranque then
+      raise check_violation using constraint = 'asientos_apertura_en_arranque',
+        message = format('La apertura va con la fecha de inicio del libro (%s)', to_char(v_arranque, 'DD/MM/YYYY'));
+    end if;
+    select a.numero into v_vigente from public.asientos a
+      where a.libro_id = new.libro_id and a.tipo = 'apertura'
+        and not exists (select 1 from public.asientos r where r.revierte_a = a.id)
+      limit 1;
+    if found then
+      raise check_violation using constraint = 'asientos_apertura_unica',
+        message = format('El libro ya tiene un asiento de apertura (n.º %s). Para corregirlo, revertilo primero', v_vigente);
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger asientos_regla_apertura before insert on public.asientos
+  for each row execute function finperz_privado.verificar_apertura();
+
 -- G1: un asiento registrado no se edita ni se borra, ni por la API ni con SQL directo.
 create function finperz_privado.rechazar_cambio_asiento()
 returns trigger language plpgsql set search_path = '' as $$
@@ -222,8 +270,13 @@ begin
     raise sqlstate 'FZ400' using message = 'El asiento lleva entre 2 y 1000 renglones.';
   end if;
 
+  p_fecha := coalesce(p_fecha, finperz_privado.hoy_en_argentina());
+  if p_fecha < v_libro.fecha_arranque then
+    raise sqlstate 'FZ400' using message = format('La fecha es anterior al inicio del libro (%s)', to_char(v_libro.fecha_arranque, 'DD/MM/YYYY'));
+  end if;
+
   insert into public.asientos (libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal)
-  values (p_libro, coalesce(p_fecha, finperz_privado.hoy_en_argentina()), p_tipo, trim(p_motivo), auth.uid(), p_actor_tipo, p_canal)
+  values (p_libro, p_fecha, p_tipo, trim(p_motivo), auth.uid(), p_actor_tipo, p_canal)
   returning * into v_asiento;
 
   for v_renglon in
@@ -311,6 +364,7 @@ declare
   v_sujeto uuid;
   v_reversa public.asientos;
   v_fecha date;
+  v_arranque date;
 begin
   select * into v_original from public.asientos a
     where a.id = p_asiento and exists (
@@ -329,6 +383,10 @@ begin
     raise sqlstate 'FZ409' using message = format('El asiento %s ya se revirtió con el asiento %s.', v_original.numero, v_reversa.numero);
   end if;
   v_fecha := coalesce(p_fecha, finperz_privado.hoy_en_argentina());
+  select fecha_arranque into v_arranque from public.libros where id = v_original.libro_id;
+  if v_fecha < v_arranque then
+    raise sqlstate 'FZ400' using message = format('La fecha es anterior al inicio del libro (%s)', to_char(v_arranque, 'DD/MM/YYYY'));
+  end if;
   if v_fecha < v_original.fecha then
     raise sqlstate 'FZ400' using message = format('La reversa no puede ser anterior al asiento que revierte (%s).', to_char(v_original.fecha, 'DD/MM/YYYY'));
   end if;

@@ -144,6 +144,43 @@ test('Cristian carga el balance de apertura: cuadra, es el número 1 y el USD gu
   });
 });
 
+test('ningún asiento antes del arranque del libro y una sola apertura vigente, con la fecha de arranque', async () => {
+  const antes = await fotografia();
+  const anterior = { error: 'La fecha es anterior al inicio del libro (01/01/2026)' };
+  expect(await conEstado(registrarComo(dueno, cuerpo('Gasto inventado de 2025', [
+    { cuenta: '5.3.07', debe: '10' }, { cuenta: '1.1.01', haber: '10' },
+  ], { fecha: '2025-06-30' })), 400)).toEqual(anterior);
+  expect(await conEstado(revertirComo(dueno, apertura.id, { fecha: '2025-12-31' }), 400)).toEqual(anterior);
+
+  const datos = (fecha: string) => cuerpo('Balance de apertura (saldos inventados)', [
+    { cuenta: '1.1.01', debe: '150000' }, { cuenta: '3.1.01', haber: '150000' },
+  ], { fecha, tipo: 'apertura' });
+  expect(await conEstado(registrarComo(dueno, datos('2026-01-01')), 409)).toEqual({
+    error: `El libro ya tiene un asiento de apertura (n.º ${apertura.numero}). Para corregirlo, revertilo primero`,
+  });
+  expect(await conEstado(registrarComo(dueno, datos('2026-01-02')), 400)).toEqual({
+    error: 'La apertura va con la fecha de inicio del libro (01/01/2026)',
+  });
+  expect(await fotografia()).toEqual(antes);
+
+  // Revertida la apertura, se carga otra con los mismos saldos inventados.
+  const original = await conEstado(ver(dueno, apertura.id), 200);
+  await conEstado(revertirComo(dueno, apertura.id, { fecha: '2026-01-01', motivo: 'Apertura con un error de ejemplo' }), 201);
+  const nueva = await conEstado(registrarComo(dueno, {
+    fecha: '2026-01-01', tipo: 'apertura', motivo: 'Balance de apertura corregido (saldos inventados)',
+    renglones: original.renglones.map(({ cuenta_id, debe_centavos, haber_centavos, moneda, importe_original_centavos, cotizacion_id }: Record<string, string>) => {
+      const centavos = moneda === 'USD' ? importe_original_centavos : debe_centavos !== '0' ? debe_centavos : haber_centavos;
+      const importe = `${centavos.slice(0, -2) || '0'},${centavos.slice(-2).padStart(2, '0')}`;
+      return { cuenta_id, [debe_centavos !== '0' ? 'debe' : 'haber']: importe, ...(cotizacion_id ? { cotizacion_id } : {}) };
+    }),
+  }), 201);
+  expect(nueva.numero).toBe(antes.length + 2);
+  expect(await conEstado(registrarComo(dueno, datos('2026-01-01')), 409)).toEqual({
+    error: `El libro ya tiene un asiento de apertura (n.º ${nueva.numero}). Para corregirlo, revertilo primero`,
+  });
+  apertura = nueva;
+});
+
 test('un asiento descuadrado por $0,01 no se registra ni consume número', async () => {
   const antes = await fotografia();
   const rechazo = await conEstado(registrarComo(dueno, cuerpo('Venta inventada', [
@@ -374,10 +411,12 @@ async function comprobarSinEscrituraDirecta(tx: TransaccionPrueba) {
     values (${libroId}, '2026-01-05', 'manual', 'Directo', ${dueno.id}, 'persona', 'api')`, { code: '42501' });
 }
 
-async function asientoNuevo(tx: TransaccionPrueba, extra: { actor_tipo?: string; aprobado_por?: string | null; numero?: number } = {}) {
+async function asientoNuevo(tx: TransaccionPrueba, extra: {
+  actor_tipo?: string; aprobado_por?: string | null; numero?: number; fecha?: string; tipo?: string;
+} = {}) {
   const [asiento] = await tx<{ id: string; numero: number }[]>`insert into public.asientos
     (libro_id, numero, fecha, tipo, motivo, registrado_por, actor_tipo, canal, aprobado_por)
-    values (${libroId}, ${extra.numero ?? null}, '2026-01-05', 'manual', 'Prueba inventada', ${dueno.id},
+    values (${libroId}, ${extra.numero ?? null}, ${extra.fecha ?? '2026-01-05'}, ${extra.tipo ?? 'manual'}, 'Prueba inventada', ${dueno.id},
       ${extra.actor_tipo ?? 'persona'}, 'api', ${extra.aprobado_por ?? null})
     returning id, numero`;
   return asiento;
@@ -526,6 +565,22 @@ const protecciones: {
       await rechaza(tx, (sp) => usd(sp, 1, 123_456_790, cotizaciones.apertura), { code: '23514', constraint_name: 'renglones_equivalente_en_pesos' });
       await rechaza(tx, (sp) => usd(sp, 2, 123_456_789, null), { code: '23514', constraint_name: 'renglones_equivalente_en_pesos' });
       await usd(tx, 3, 123_456_789, cotizaciones.apertura);
+    },
+  },
+  {
+    nombre: 'Fecha · ningún asiento antes del arranque del libro',
+    quitar: quitarTrigger('asientos', 'asientos_desde_arranque'),
+    comprobar: (tx: TransaccionPrueba) => rechaza(tx, (sp) => asientoNuevo(sp, { fecha: '2025-06-30' }),
+      { code: '23514', constraint_name: 'asientos_desde_arranque', message: 'La fecha es anterior al inicio del libro (01/01/2026)' }),
+  },
+  {
+    nombre: 'Apertura · una sola vigente por libro y con la fecha de arranque',
+    quitar: quitarTrigger('asientos', 'asientos_regla_apertura'),
+    comprobar: async (tx: TransaccionPrueba) => {
+      await rechaza(tx, (sp) => asientoNuevo(sp, { tipo: 'apertura', fecha: '2026-01-01' }),
+        { code: '23514', constraint_name: 'asientos_apertura_unica' });
+      await rechaza(tx, (sp) => asientoNuevo(sp, { tipo: 'apertura', fecha: '2026-01-02' }),
+        { code: '23514', constraint_name: 'asientos_apertura_en_arranque' });
     },
   },
   {

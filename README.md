@@ -63,7 +63,7 @@ El alta de sujetos acepta el CUIT con o sin guiones, lo guarda como once dígito
 
 ## Asientos y reversas
 
-Los asientos se cargan por libro y se numeran correlativamente, sin saltos. Un asiento que no llega a registrarse no consume número. Registra asientos quien tiene el permiso `confirmar_propuestas` en el sujeto: el dueño o el contador habilitado.
+Los asientos se cargan por libro y se numeran correlativamente, sin saltos. Un asiento que no llega a registrarse no consume número. Ningún asiento, tampoco una reversa, puede tener fecha anterior al inicio del libro. Cada libro tiene como máximo un asiento de apertura vigente, con la fecha de inicio del libro. Para corregirlo, se revierte y se carga otro. Registra asientos quien tiene el permiso `confirmar_propuestas` en el sujeto: el dueño o el contador habilitado.
 
 - `POST /api/v1/libros/{id}/asientos` recibe `tipo` (`apertura` o `manual`), `motivo`, `fecha` opcional y `renglones`. Cada renglón lleva `cuenta_id` y un importe en `debe` o en `haber`, como texto con coma decimal, hasta dos decimales y sin separadores de miles (`"1734932,36"`). Un renglón en una cuenta en USD lleva el importe en dólares y `cotizacion_id`. Si no mandás `fecha`, se usa el día en hora argentina.
 - `GET /api/v1/libros/{id}/asientos` lista los asientos del libro. `GET /api/v1/asientos/{id}` muestra uno. Cada asiento indica quién lo registró (`registrado_por`), si actuó una persona o la IA (`actor_tipo`), el canal (`canal`) y, si vino de la IA, qué persona lo aprobó (`aprobado_por`). Los importes salen en centavos como texto (`debe_centavos`, `haber_centavos`). Un renglón en USD muestra además `importe_original_centavos`, `cotizacion_id` y `cotizacion_millonesimas`.

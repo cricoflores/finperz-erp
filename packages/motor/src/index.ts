@@ -87,7 +87,10 @@ function traducirErrorDb(error: unknown, comando?: keyof typeof datosComando): n
     throw new ErrorOperacion('conflicto', mensaje);
   }
   if (restriccion === 'asientos_una_reversa') throw new ErrorOperacion('conflicto', 'El asiento ya se revirtió.');
-  if (restriccion === 'asientos_cuadran') throw new ErrorOperacion('entrada', mensaje);
+  if (restriccion === 'asientos_cuadran' || restriccion === 'asientos_desde_arranque' || restriccion === 'asientos_apertura_en_arranque') {
+    throw new ErrorOperacion('entrada', mensaje);
+  }
+  if (restriccion === 'asientos_apertura_unica') throw new ErrorOperacion('conflicto', mensaje);
   if (codigo === 'P0002') {
     const entidad = comando === 'cambiar_permisos_contador' ? 'la membresía'
       : comando === 'revertir_asiento' ? 'el asiento' : 'la cuenta';
