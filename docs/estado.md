@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 01/12/2026, por el CEO.
+- **Actualizado:** 01/12/2026 (tarde), por el CEO.
 - **Para qué sirve:** una sesión nueva (de cualquier rol o cuenta) lee **esto primero** y retoma sin el historial de chat. Después lee `CLAUDE.md`, `docs/decisiones.md` y `docs/metodo.md`.
 
 ## Dónde estamos
@@ -18,12 +18,13 @@
 | F2-01 Cotizaciones reales (ArgentinaDatos + BCRA) | #37 | — | fase 2; definido: BNA vendedor **billete**, configurable |
 
 ## El circuito de una ficha
-1. Cristian (o el CTO-notificador de OpenBot) le pasa el issue a **Codex** (`gpt-6.2-sol`, razonamiento alto).
-2. Codex abre el PR con `Closes #NN` y el cierre en cinco partes.
-3. **Gemini** revisa con la plantilla de `docs/metodo.md`.
-4. El **Arquitecto** revisa ejecutando los controles negativos; el **Experto Contable** revisa lo contable cuando aplica. Publican su revisión **directo en el PR**. Si hay más de un revisor, el CEO publica una **revisión unificada**, que es la que manda.
-5. Codex corrige en la misma rama.
-6. El **CEO** mergea (squash) cuando el Arquitecto dice "mergeable", y pasa a la ficha siguiente. Nunca mergea si implementó y revisó el mismo modelo.
+1. El CTO-notificador de OpenBot le pasa el issue al programador que toca. Se alternan **Codex** (`gpt-6.2-sol`) y **dos Claude** (por ejemplo, "Programador Claude Complejo").
+2. El programador abre el PR con `Closes #NN` y el cierre en cinco partes.
+3. **Gemini** revisa con la plantilla de `docs/metodo.md`, y el CTO-notificador verifica en el código y avisa en el issue.
+4. El **Arquitecto** revisa con controles negativos (a fondo en las fichas críticas: dinero, asientos, cierre, permisos, API/MCP) y el **Experto Contable** revisa lo contable. Publican **directo en el PR**. Si hay más de un revisor, el CEO publica una **revisión unificada**, que es la que manda.
+5. El programador corrige en la misma rama y los revisores vuelven a revisar.
+6. **Regla de modelos:** si programó un Claude, además de la re-revisión del Arquitecto (que también es Claude) **Gemini mira el último commit**. Si programó Codex, no hace falta.
+7. El **CEO** mergea (squash) con CI verde y el "mergeable" de los revisores, actualiza este archivo y avisa para arrancar la ficha siguiente.
 
 Los bots comparten la cuenta de GitHub de Cristian: la separación entre quien programa y quien revisa la controla el equipo, no GitHub.
 
