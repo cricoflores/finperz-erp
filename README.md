@@ -16,7 +16,7 @@ pnpm test
 pnpm db:stop
 ```
 
-`pnpm db:start` levanta el Postgres local de Supabase. Dejá libre el puerto 54322. Las pruebas usan `127.0.0.1:54322` y datos inventados como «Café Ejemplo». Si ya tenés un Postgres de prueba local en otro puerto, podés configurar `FINPERZ_TEST_DATABASE_URL` con su URL de loopback.
+`pnpm db:start` levanta Postgres, Auth y el buzón de prueba de Supabase. Dejá libres los puertos 54321, 54322 y 54324. Las pruebas usan `127.0.0.1:54322` y datos inventados como «Café Ejemplo». Si ya tenés un Postgres de prueba local en otro puerto, podés configurar `FINPERZ_TEST_DATABASE_URL` con su URL de loopback.
 
 Para correr las mismas verificaciones que GitHub Actions, mantené la base de prueba levantada mientras corrés:
 
@@ -27,6 +27,21 @@ pnpm test
 pnpm build
 ```
 
-`pnpm test:garantias` corre por separado la prueba de dependencias. Las pruebas contables se incorporan con las fichas que implementan cada garantía.
+`pnpm test:garantias` corre por separado la prueba de dependencias y las verificaciones de permisos G5. Las pruebas contables se incorporan con las fichas que implementan cada garantía.
 
 Leé [AGENTS.md](AGENTS.md) para ver la estructura, las reglas de dependencias y cómo entregar un cambio.
+
+## Sujetos y acceso local
+
+La prueba [G5](tests/garantias/g5.test.ts) recorre la API, verifica los códigos de correo en el buzón local y autentica a cada usuario con un segundo factor TOTP. Podés repetirla con `pnpm test:garantias` mientras Supabase está levantado. La prueba usa cuentas ficticias y provisiona una contraseña temporal del rol `finperz_motor`.
+
+Para usar la API manualmente con una base local separada, habilitá `LOGIN` para `finperz_motor` y asignale una contraseña desde una sesión local de Postgres. Configurá `FINPERZ_DATABASE_URL` con la conexión de ese rol, `FINPERZ_SUPABASE_URL` con la URL local de Auth y `FINPERZ_SUPABASE_PUBLIC_KEY` con la clave publicable local. Levantá la app con `pnpm --filter @finperz/web exec next dev --hostname 127.0.0.1`. Usá el código del [buzón local](http://127.0.0.1:54324) y verificá TOTP con Supabase Auth para obtener el token de sesión. Mandalo como `Authorization: Bearer <token>`. Los cambios requieren `Idempotency-Key` con un UUID.
+
+| Operación | Ruta |
+| --- | --- |
+| Crear y listar sujetos visibles | `POST /api/v1/sujetos`, `GET /api/v1/sujetos` |
+| Consultar la condición fiscal a una fecha y cambiar su vigencia | `GET /api/v1/sujetos/{id}?fecha=YYYY-MM-DD`, `PATCH /api/v1/sujetos/{id}` |
+| Invitar por correo y luego listar o aceptar la invitación | `POST /api/v1/sujetos/{id}/invitaciones`, `GET /api/v1/invitaciones`, `POST /api/v1/invitaciones` |
+| Chequear, cambiar o revocar permisos del contador | `GET /api/v1/sujetos/{id}/permisos?permiso=ver`, `PATCH /api/v1/sujetos/{id}/permisos` |
+
+El alta de la invitación queda registrada antes de pedirle a Auth que envíe el correo. Si el envío falla, reenviá con una clave de idempotencia nueva. Una repetición con la misma clave conserva el identificador y evita pedir otro correo.

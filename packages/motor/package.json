@@ -2,5 +2,10 @@
   "name": "@finperz/motor",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts"
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@finperz/db": "workspace:*",
+    "@supabase/supabase-js": "2.120.0",
+    "zod": "4.6.7"
+  }
 }

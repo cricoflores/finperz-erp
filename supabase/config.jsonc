@@ -6,7 +6,35 @@
     "major_version": 17,
     "seed": {
       "enabled": true,
-      "sql_paths": ["./seed/*.sql"]
+      "sql_paths": [
+        "./seed/*.sql"
+      ]
     }
+  },
+  "auth": {
+    "site_url": "http://127.0.0.1:3000",
+    "email": {
+      "enable_confirmations": true,
+      "template": {
+        "confirmation": {
+          "subject": "Acceso a FINPERZ",
+          "content_path": "./supabase/templates/codigo.html"
+        },
+        "magic_link": {
+          "subject": "Acceso a FINPERZ",
+          "content_path": "./supabase/templates/codigo.html"
+        }
+      }
+    },
+    "mfa": {
+      "totp": {
+        "enroll_enabled": true,
+        "verify_enabled": true
+      }
+    }
+  },
+  "local_smtp": {
+    "enabled": true,
+    "port": 54324
   }
 }

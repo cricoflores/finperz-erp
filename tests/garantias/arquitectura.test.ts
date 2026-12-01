@@ -10,6 +10,7 @@ const dependenciasPermitidas: Readonly<Record<string, readonly string[]>> = {
   'apps/web': ['packages/motor'],
   'packages/motor': ['packages/db'],
 };
+const driversDeBase = new Set(['pg', 'postgres', 'kysely', 'kysely-postgres-js']);
 const tiposDeDependencia = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'] as const;
 
 function espaciosDeTrabajo(raiz: string) {
@@ -28,8 +29,17 @@ function espaciosDeTrabajo(raiz: string) {
 
 function referencias(archivo: ts.SourceFile) {
   const nombres: string[] = [];
+  let usaLlaveMaestra = false;
 
   function recorrer(nodo: ts.Node) {
+    if (ts.isIdentifier(nodo) || ts.isStringLiteralLike(nodo)) {
+      const nombre = nodo.text.replace(/[_-]/g, '').toLowerCase();
+      usaLlaveMaestra ||= nombre === 'servicerolekey'
+        || nombre.includes('supabaseservicerolekey')
+        || nombre.includes('supabasesecretkey')
+        || nodo.text.startsWith('sb_secret_');
+    }
+
     let referencia: ts.Node | undefined;
     if (ts.isImportDeclaration(nodo) || ts.isExportDeclaration(nodo)) {
       referencia = nodo.moduleSpecifier;
@@ -49,7 +59,7 @@ function referencias(archivo: ts.SourceFile) {
   }
 
   recorrer(archivo);
-  return nombres;
+  return { nombres, usaLlaveMaestra };
 }
 
 function contiene(carpeta: string, archivo: string) {
@@ -62,6 +72,7 @@ function detectarInfracciones(raiz: string) {
   const infracciones: string[] = [];
 
   for (const origen of espacios) {
+    const esWeb = origen.ruta === 'apps/web';
     const permitidas = dependenciasPermitidas[origen.ruta] ?? [];
     const prohibidos = espacios.filter((destino) => destino !== origen && !permitidas.includes(destino.ruta));
     const configLocal = join(origen.carpeta, 'tsconfig.json');
@@ -76,7 +87,7 @@ function detectarInfracciones(raiz: string) {
     for (const tipo of tiposDeDependencia) {
       for (const [nombre, version] of Object.entries(origen.manifiesto[tipo] ?? {})) {
         const paquete = version.match(/^(?:workspace:|npm:)(.+)@[^@]+$/)?.[1] ?? nombre;
-        if (prohibidos.some((destino) => destino.manifiesto.name === paquete)) {
+        if (prohibidos.some((destino) => destino.manifiesto.name === paquete) || (esWeb && driversDeBase.has(paquete))) {
           infracciones.push(`${origen.ruta}/package.json → ${paquete}`);
         }
       }
@@ -89,7 +100,14 @@ function detectarInfracciones(raiz: string) {
     );
     for (const ruta of archivos) {
       const fuente = ts.createSourceFile(ruta, readFileSync(ruta, 'utf8'), ts.ScriptTarget.Latest);
-      for (const nombre of referencias(fuente)) {
+      const { nombres, usaLlaveMaestra } = referencias(fuente);
+      if (esWeb && usaLlaveMaestra) {
+        infracciones.push(`${relative(raiz, ruta)} → llave maestra de Supabase`);
+      }
+      for (const nombre of nombres) {
+        if (esWeb && driversDeBase.has(nombre.split('/')[0])) {
+          infracciones.push(`${relative(raiz, ruta)} → driver de base (${nombre})`);
+        }
         const archivoResuelto = ts.resolveModuleName(nombre, ruta, opciones ?? {}, ts.sys).resolvedModule?.resolvedFileName;
         const destino = prohibidos.find(({ carpeta, manifiesto }) => (
           nombre === manifiesto.name || nombre.startsWith(`${manifiesto.name}/`) ||
@@ -174,5 +192,28 @@ describe('detector de dependencias en un repositorio de prueba', () => {
     }));
 
     expect(detectarInfracciones(raizTemporal)).toEqual([]);
+  });
+
+  test('detecta drivers de base y acceso a la llave maestra desde web', () => {
+    escribirArchivo(raizTemporal, 'apps/web/acceso.ts', [
+      "import 'pg';",
+      "import 'postgres';",
+      "void import('kysely');",
+      "console.log(process.env['SUPABASE_SERVICE_ROLE_KEY']);",
+    ].join('\n'));
+    escribirArchivo(raizTemporal, 'apps/web/package.json', JSON.stringify({
+      name: '@finperz/web',
+      dependencies: { alias: 'npm:postgres@4.2.0' },
+    }));
+    escribirArchivo(raizTemporal, 'packages/db/index.ts', "import 'postgres';");
+
+    const ruta = join('apps', 'web', 'acceso.ts');
+    expect(detectarInfracciones(raizTemporal).sort()).toEqual([
+      'apps/web/package.json → postgres',
+      `${ruta} → driver de base (pg)`,
+      `${ruta} → driver de base (postgres)`,
+      `${ruta} → driver de base (kysely)`,
+      `${ruta} → llave maestra de Supabase`,
+    ].sort());
   });
 });
