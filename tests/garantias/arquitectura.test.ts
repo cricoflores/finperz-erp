@@ -8,7 +8,8 @@ import { beforeEach, describe, expect, test } from 'vitest';
 const raiz = fileURLToPath(new URL('../../', import.meta.url));
 const dependenciasPermitidas: Readonly<Record<string, readonly string[]>> = {
   'apps/web': ['packages/motor'],
-  'packages/motor': ['packages/db'],
+  // El motor orquesta los importadores; los importadores siguen sin depender de nadie.
+  'packages/motor': ['packages/db', 'packages/importadores'],
 };
 const driversDeBase = new Set(['pg', 'postgres', 'kysely', 'kysely-postgres-js']);
 const extensionesCodigo = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];

@@ -5,6 +5,7 @@
   "exports": "./src/index.ts",
   "dependencies": {
     "@finperz/db": "workspace:*",
+    "@finperz/importadores": "workspace:*",
     "@supabase/supabase-js": "2.120.0",
     "zod": "4.6.7"
   }

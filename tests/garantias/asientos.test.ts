@@ -467,7 +467,11 @@ const protecciones: {
       await quitarTrigger('asientos', 'asientos_inmutables_truncate')(tx);
       await quitarTrigger('renglones', 'renglones_inmutables_truncate')(tx);
     },
-    comprobar: (tx: TransaccionPrueba) => rechaza(tx, (sp) => sp`truncate public.asientos, public.renglones`, { code: '23001' }),
+    // Desde F1-06 las propuestas también apuntan a los asientos: el vaciado de asientos va con cascade.
+    comprobar: async (tx: TransaccionPrueba) => {
+      await rechaza(tx, (sp) => sp`truncate public.renglones`, { code: '23001' });
+      await rechaza(tx, (sp) => sp`truncate public.asientos cascade`, { code: '23001' });
+    },
   },
   {
     nombre: 'G1 · un asiento confirmado no recibe renglones nuevos, aunque cuadren',

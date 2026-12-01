@@ -27,7 +27,7 @@ pnpm test
 pnpm build
 ```
 
-`pnpm test:garantias` corre por separado la prueba de dependencias, los permisos G5, los importes G6 y los asientos (G1 y G3). Cada protección tiene su control negativo dentro de la prueba. Los archivos de prueba corren de a uno porque comparten el rol `finperz_motor` de la base de prueba.
+`pnpm test:garantias` corre por separado la prueba de dependencias, los permisos G5, los importes G6, los asientos (G1 y G3), los períodos (G2) y la importación con su bandeja (G3, G4 y G8). Cada protección tiene su control negativo dentro de la prueba. Los archivos de prueba corren de a uno porque comparten el rol `finperz_motor` de la base de prueba.
 
 Leé [AGENTS.md](AGENTS.md) para ver la estructura, las reglas de dependencias y cómo entregar un cambio.
 
@@ -103,4 +103,36 @@ El enlace identifica el pedido. El dueño o un contador con `aprobar_cierre` aut
 La IA puede dejar el pedido listo en nombre del dueño. El pedido y la auditoría guardan el tipo de actor y el canal. Postgres exige un actor de tipo `persona` y una sesión `aal2` al aprobar.
 
 Las altas de Auth por correo registran el tipo de actor en los metadatos administrados de la cuenta. Las cuentas preexistentes requieren que se les asigne su tipo de actor explícitamente y renueven el token. El adaptador fija el canal y Postgres exige ambos datos para ejecutar un comando.
+
+## Importación y bandeja de revisión
+
+Un archivo importado no crea asientos. Crea **propuestas** en la bandeja del libro, que no aparecen en ningún mayor hasta que alguien las confirma. Los formatos reales (Fudo, bancos, tarjetas) llegan en la fase 2. Por ahora hay un formato CSV genérico inventado, `csv_generico`:
+
+```text
+fecha;concepto;importe
+02/03/2026;Venta salón;15000,50
+03/03/2026;Compra de insumos;-3200
+fin;2;11800,50
+```
+
+- La fecha va como DD/MM/AAAA. El importe va en pesos, con coma decimal, hasta dos decimales y sin separador de miles. Un importe positivo entra a la cuenta de origen y uno negativo sale.
+- La última línea es de control, con la cantidad de movimientos y su suma. Si falta o no coincide, el archivo está cortado o alterado y se rechaza entero.
+- El archivo lo lee un importador determinista (`packages/importadores`), fuera de la base y sin IA. El mismo archivo da siempre las mismas propuestas.
+
+| Operación | Ruta |
+| --- | --- |
+| Importar un archivo en el libro | `POST /api/v1/libros/{id}/importaciones` con `formato`, `cuenta_id` (cuenta de origen), `nombre_archivo` y `contenido` |
+| Ver la bandeja | `GET /api/v1/libros/{id}/propuestas?estado=pendiente` |
+| Corregir la cuenta de una propuesta y, si querés, enseñar una regla | `PATCH /api/v1/propuestas/{id}` con `contrapartida_id` y `ensenar_regla` opcional |
+| Confirmar de a una o en lote | `POST /api/v1/libros/{id}/propuestas/confirmacion` con `propuestas` (hasta 500 identificadores) |
+| Cambiar la llave de la IA del libro | `PATCH /api/v1/libros/{id}/llave-ia` con `modo` |
+
+- **Importación idempotente.** Importar el mismo archivo otra vez en el mismo libro no crea nada. Responde `repetida: true` con un aviso. El archivo se identifica por su huella SHA-256 y la base no acepta dos importaciones con la misma huella en el mismo libro.
+- **Todo o nada.** Si una fila falla, por formato o porque la base la rechaza (por ejemplo, una fecha anterior al inicio del libro), no queda ninguna propuesta. La base además verifica, al confirmar la transacción, que cada importación tenga todas sus propuestas.
+- **Reglas.** Al corregir una propuesta podés enseñar una regla: un texto que, si aparece en el concepto, clasifica la propuesta en esa cuenta. La importación siguiente usa las reglas vigentes. Si hay varias, gana la de texto más largo y, si empatan, la más antigua. Una regla la aprueba siempre una persona con permiso para confirmar propuestas. No se cambia: si enseñás el mismo texto con otra cuenta, la anterior queda desactivada.
+- **Confirmación.** Confirmar genera un asiento por propuesta, de tipo `automatico`, con las mismas garantías de cualquier asiento: período abierto, cuadre y cuentas activas. Un lote se confirma entero o no se confirma. Una propuesta confirmada no se cambia: se corrige revirtiendo su asiento.
+- **Llave de la IA (G8).** Cada libro arranca en `modo_aprobacion`: confirma una persona con el permiso `confirmar_propuestas` y la IA no confirma nada.
+  - Solo el dueño, como persona, puede pasar la llave a `reglas_aprobadas`.
+  - Con la llave prendida, la IA confirma solo propuestas que salen de una regla vigente aprobada por una persona, y nunca más de lo que permiten los permisos del usuario en cuyo nombre actúa. El asiento queda con `actor_tipo = 'ia'` y, como aprobador, la persona que aprobó la regla.
+  - Lo demás sigue en la bandeja. Estas condiciones las exige la base, no solo el motor.
 
