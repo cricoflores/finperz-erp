@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 01/12/2026, por el CEO.
+- **Actualizado:** 01/12/2026 (tarde), por el CEO.
 - **Para qué sirve:** una sesión nueva (de cualquier rol o cuenta) lee **esto primero** y retoma sin el historial de chat. Después lee `CLAUDE.md`, `docs/decisiones.md` y `docs/metodo.md`.
 
 ## Dónde estamos
@@ -9,26 +9,26 @@
 |---|---|---|---|
 | F1-01 Esqueleto y CI | #26 | #35 | ✅ mergeado |
 | F1-02 Sujetos, libros, usuarios y permisos | #27 | #36 | ✅ mergeado |
-| F1-03 Dinero, monedas, cotizaciones y plan de cuentas | #28 | #38 | 🔧 el bot está aplicando la revisión unificada (6 correcciones, comentario 7311337788 del PR #38) |
-| F1-04 Asientos, reversas y auditoría | #29 | — | en espera; tiene notas del Experto en el issue |
-| F1-05 Períodos, bloqueo y aprobación del cierre | #30 | — | en espera |
-| F1-06 Importación idempotente y bandeja | #31 | — | en espera |
+| F1-03 Dinero, monedas, cotizaciones y plan de cuentas | #28 | #38 | ✅ mergeado |
+| F1-04 Asientos, reversas y auditoría | #29 | #40 | ✅ mergeado (mejoras pendientes: redondeo floor(n/2), reversa con cuenta desactivada, separar pruebas, prueba de aperturas simultáneas) |
+| F1-05 Períodos, bloqueo y aprobación del cierre | #30 | #41 | ✅ mergeado (más adelante: reapertura controlada, control vencido entre listo y cerrado) |
+| F1-06 Importación idempotente y bandeja | #31 | — | 🔧 en la fábrica (Claude) |
 | F1-07 API REST y MCP | #32 | — | en espera; tiene nota sobre `auditar()` con canal IA |
 | F1-08 Copias de seguridad probadas | #33 | — | en espera; tiene la checklist manual del piloto |
-| F2-01 Cotizaciones reales (ArgentinaDatos + BCRA) | #37 | — | fase 2; falta definir billete o divisa |
+| F2-01 Cotizaciones reales (ArgentinaDatos + BCRA) | #37 | — | fase 2; definido: BNA vendedor **billete**, configurable |
 
 ## El circuito de una ficha
-1. Cristian (o el CTO-notificador de OpenBot) le pasa el issue a **Codex** (`gpt-6.2-sol`, razonamiento alto).
-2. Codex abre el PR con `Closes #NN` y el cierre en cinco partes.
-3. **Gemini** revisa con la plantilla de `docs/metodo.md`.
-4. El **Arquitecto** revisa ejecutando los controles negativos; el **Experto Contable** revisa lo contable cuando aplica. Publican su revisión **directo en el PR**. Si hay más de un revisor, el CEO publica una **revisión unificada**, que es la que manda.
-5. Codex corrige en la misma rama.
-6. El **CEO** mergea (squash) cuando el Arquitecto dice "mergeable", y pasa a la ficha siguiente. Nunca mergea si implementó y revisó el mismo modelo.
+1. El CTO-notificador de OpenBot le pasa el issue al programador que toca. Se alternan **Codex** (`gpt-6.2-sol`) y **dos Claude** (por ejemplo, "Programador Claude Complejo").
+2. El programador abre el PR con `Closes #NN` y el cierre en cinco partes.
+3. **Gemini** revisa con la plantilla de `docs/metodo.md`, y el CTO-notificador verifica en el código y avisa en el issue.
+4. El **Arquitecto** revisa con controles negativos (a fondo en las fichas críticas: dinero, asientos, cierre, permisos, API/MCP) y el **Experto Contable** revisa lo contable. Publican **directo en el PR**. Si hay más de un revisor, el CEO publica una **revisión unificada**, que es la que manda.
+5. El programador corrige en la misma rama y los revisores vuelven a revisar.
+6. **Regla de modelos:** si programó un Claude, además de la re-revisión del Arquitecto (que también es Claude) **Gemini mira el último commit**. Si programó Codex, no hace falta.
+7. El **CEO** mergea (squash) con CI verde y el "mergeable" de los revisores, actualiza este archivo y avisa para arrancar la ficha siguiente.
 
 Los bots comparten la cuenta de GitHub de Cristian: la separación entre quien programa y quien revisa la controla el equipo, no GitHub.
 
 ## Pendientes de Cristian
-- **Dólar BNA vendedor: ¿billete o divisa** para los préstamos en USD? Frena el #37.
 - Al crear el proyecto de Supabase del piloto: **apagar la API de datos** y seguir la checklist del issue #33.
 - (Para ahorrar tokens) Docker en el servidor de los bots, para que ellos corran los controles negativos.
 
