@@ -1,0 +1,27 @@
+{
+  "name": "finperz-erp",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "db:start": "supabase db start",
+    "db:stop": "supabase stop",
+    "test": "vitest run",
+    "test:garantias": "vitest run tests/garantias",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "build": "pnpm --filter @finperz/web build"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "supabase": "3.4.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

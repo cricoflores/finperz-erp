@@ -1,0 +1,12 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "finperz-erp",
+  "db": {
+    "port": 54322,
+    "major_version": 17,
+    "seed": {
+      "enabled": true,
+      "sql_paths": ["./seed/*.sql"]
+    }
+  }
+}

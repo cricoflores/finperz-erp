@@ -1,0 +1,178 @@
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import { beforeEach, describe, expect, test } from 'vitest';
+
+const raiz = fileURLToPath(new URL('../../', import.meta.url));
+const dependenciasPermitidas: Readonly<Record<string, readonly string[]>> = {
+  'apps/web': ['packages/motor'],
+  'packages/motor': ['packages/db'],
+};
+const tiposDeDependencia = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'] as const;
+
+function espaciosDeTrabajo(raiz: string) {
+  return ['apps', 'packages'].flatMap((grupo) => {
+    return readdirSync(join(raiz, grupo), { withFileTypes: true })
+      .filter((entrada) => entrada.isDirectory())
+      .map((entrada) => {
+        const ruta = `${grupo}/${entrada.name}`;
+        const carpeta = join(raiz, ruta);
+        const manifiesto: { name: string } & Partial<Record<(typeof tiposDeDependencia)[number], Record<string, string>>> =
+          JSON.parse(readFileSync(join(carpeta, 'package.json'), 'utf8'));
+        return { ruta, carpeta, manifiesto };
+      });
+  });
+}
+
+function referencias(archivo: ts.SourceFile) {
+  const nombres: string[] = [];
+
+  function recorrer(nodo: ts.Node) {
+    let referencia: ts.Node | undefined;
+    if (ts.isImportDeclaration(nodo) || ts.isExportDeclaration(nodo)) {
+      referencia = nodo.moduleSpecifier;
+    } else if (ts.isExternalModuleReference(nodo)) {
+      referencia = nodo.expression;
+    } else if (ts.isImportTypeNode(nodo) && ts.isLiteralTypeNode(nodo.argument)) {
+      referencia = nodo.argument.literal;
+    } else if (ts.isCallExpression(nodo) && (
+      nodo.expression.kind === ts.SyntaxKind.ImportKeyword ||
+      (ts.isIdentifier(nodo.expression) && nodo.expression.text === 'require')
+    )) {
+      referencia = nodo.arguments[0];
+    }
+
+    if (referencia && ts.isStringLiteralLike(referencia)) nombres.push(referencia.text);
+    ts.forEachChild(nodo, recorrer);
+  }
+
+  recorrer(archivo);
+  return nombres;
+}
+
+function contiene(carpeta: string, archivo: string) {
+  const ruta = relative(carpeta, archivo);
+  return ruta !== '..' && !ruta.startsWith(`..${sep}`) && !isAbsolute(ruta);
+}
+
+function detectarInfracciones(raiz: string) {
+  const espacios = espaciosDeTrabajo(raiz);
+  const infracciones: string[] = [];
+
+  for (const origen of espacios) {
+    const permitidas = dependenciasPermitidas[origen.ruta] ?? [];
+    const prohibidos = espacios.filter((destino) => destino !== origen && !permitidas.includes(destino.ruta));
+    const configLocal = join(origen.carpeta, 'tsconfig.json');
+    const config = ts.sys.fileExists(configLocal) ? configLocal : join(raiz, 'tsconfig.json');
+    const opciones = ts.getParsedCommandLineOfConfigFile(config, {}, {
+      ...ts.sys,
+      onUnRecoverableConfigFileDiagnostic: (error) => {
+        throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
+      },
+    })?.options;
+
+    for (const tipo of tiposDeDependencia) {
+      for (const [nombre, version] of Object.entries(origen.manifiesto[tipo] ?? {})) {
+        const paquete = version.match(/^(?:workspace:|npm:)(.+)@[^@]+$/)?.[1] ?? nombre;
+        if (prohibidos.some((destino) => destino.manifiesto.name === paquete)) {
+          infracciones.push(`${origen.ruta}/package.json → ${paquete}`);
+        }
+      }
+    }
+
+    const archivos = ts.sys.readDirectory(
+      origen.carpeta,
+      ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'],
+      ['**/node_modules/**', '**/.next/**', '**/next-env.d.ts', '**/dist/**', '**/coverage/**'],
+    );
+    for (const ruta of archivos) {
+      const fuente = ts.createSourceFile(ruta, readFileSync(ruta, 'utf8'), ts.ScriptTarget.Latest);
+      for (const nombre of referencias(fuente)) {
+        const archivoResuelto = ts.resolveModuleName(nombre, ruta, opciones ?? {}, ts.sys).resolvedModule?.resolvedFileName;
+        const destino = prohibidos.find(({ carpeta, manifiesto }) => (
+          nombre === manifiesto.name || nombre.startsWith(`${manifiesto.name}/`) ||
+          (archivoResuelto && contiene(carpeta, archivoResuelto)) ||
+          (nombre.startsWith('.') && contiene(carpeta, resolve(ruta, '..', nombre)))
+        ));
+        if (destino) infracciones.push(`${relative(raiz, ruta)} → ${destino.ruta} (${nombre})`);
+      }
+    }
+  }
+
+  return infracciones;
+}
+
+test('web solo depende del motor, el motor solo de db y los demás paquetes son independientes', () => {
+  expect(detectarInfracciones(raiz), 'Dependencias internas prohibidas').toEqual([]);
+});
+
+function escribirArchivo(raiz: string, ruta: string, contenido: string) {
+  const archivo = join(raiz, ruta);
+  mkdirSync(dirname(archivo), { recursive: true });
+  writeFileSync(archivo, contenido);
+}
+
+describe('detector de dependencias en un repositorio de prueba', () => {
+  let raizTemporal: string;
+
+  beforeEach(({ onTestFinished }) => {
+    const carpeta = mkdtempSync(join(tmpdir(), 'finperz-arquitectura-'));
+    onTestFinished(() => rmSync(carpeta, { recursive: true, force: true }));
+    raizTemporal = carpeta;
+
+    escribirArchivo(carpeta, 'tsconfig.json', JSON.stringify({
+      compilerOptions: { module: 'ESNext', moduleResolution: 'Bundler' },
+    }));
+    for (const [ruta, name] of [
+      ['apps/web', '@finperz/web'],
+      ['packages/db', '@finperz/db'],
+      ['packages/importadores', '@finperz/importadores'],
+      ['packages/motor', '@finperz/motor'],
+    ]) {
+      escribirArchivo(carpeta, `${ruta}/package.json`, JSON.stringify({ name }));
+    }
+    escribirArchivo(carpeta, 'packages/db/index.ts', 'export {};');
+  });
+
+  test('detecta tres imports de db desde web: por nombre, relativo y dinámico', () => {
+    escribirArchivo(raizTemporal, 'apps/web/nombre.ts', "import '@finperz/db';");
+    escribirArchivo(raizTemporal, 'apps/web/relativa.ts', "import '../../packages/db/index';");
+    escribirArchivo(raizTemporal, 'apps/web/dinamica.ts', "void import('@finperz/db');");
+
+    expect(detectarInfracciones(raizTemporal).sort()).toEqual([
+      `${join('apps', 'web', 'dinamica.ts')} → packages/db (@finperz/db)`,
+      `${join('apps', 'web', 'nombre.ts')} → packages/db (@finperz/db)`,
+      `${join('apps', 'web', 'relativa.ts')} → packages/db (../../packages/db/index)`,
+    ]);
+  });
+
+  test('detecta un import del motor desde importadores', () => {
+    escribirArchivo(raizTemporal, 'packages/importadores/index.ts', "import '@finperz/motor';");
+
+    expect(detectarInfracciones(raizTemporal)).toEqual([
+      `${join('packages', 'importadores', 'index.ts')} → packages/motor (@finperz/motor)`,
+    ]);
+  });
+
+  test('detecta una dependencia prohibida declarada en package.json', () => {
+    escribirArchivo(raizTemporal, 'apps/web/package.json', JSON.stringify({
+      name: '@finperz/web',
+      dependencies: { '@finperz/db': 'workspace:*' },
+    }));
+
+    expect(detectarInfracciones(raizTemporal)).toEqual(['apps/web/package.json → @finperz/db']);
+  });
+
+  test('devuelve una lista vacía con las dependencias permitidas', () => {
+    escribirArchivo(raizTemporal, 'apps/web/index.ts', "import '@finperz/motor';");
+    escribirArchivo(raizTemporal, 'packages/motor/index.ts', "import '../db/index';");
+    escribirArchivo(raizTemporal, 'packages/motor/package.json', JSON.stringify({
+      name: '@finperz/motor',
+      dependencies: { '@finperz/db': 'workspace:*' },
+    }));
+
+    expect(detectarInfracciones(raizTemporal)).toEqual([]);
+  });
+});

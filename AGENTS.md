@@ -51,14 +51,17 @@ fixtures/               Archivos de ejemplo inventados.
 Cada garantía que toques necesita una prueba que **intente romperla** y un **control negativo**: dentro de la prueba se saca la protección y la prueba tiene que ponerse en rojo. Una prueba verde que no puede fallar no demuestra nada.
 
 ## Comandos
+
+Seguí los requisitos del [README](README.md) desde la raíz del clon.
+
 ```sh
 pnpm install --frozen-lockfile
 pnpm db:start            # Postgres local de prueba (Supabase CLI)
 pnpm test                # lógica e integración
-pnpm test:garantias      # G1 a G8 con controles negativos
+pnpm test:garantias      # prueba de dependencias; G1 a G8 se suman en las fichas siguientes
 pnpm typecheck && pnpm lint && pnpm build
+pnpm db:stop             # apagá el Postgres de prueba cuando termines
 ```
-*(Los comandos los crea la ficha F1-01; hasta entonces, esta lista es la meta.)*
 
 ## Cómo entregás
 1. Rama desde `main`: `f1/NN-nombre-corto` (NN = número de la ficha).
