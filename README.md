@@ -98,3 +98,5 @@ El cierre es por libro y mes. Postgres bloquea altas, cambios y bajas de asiento
 
 El enlace identifica el pedido. El dueño o un contador con `aprobar_cierre` autoriza por separado el cierre con su código del momento. El cierre guarda la identidad y el nombre del perfil del aprobador, o su correo verificado si el perfil todavía no tiene nombre. Cada `POST` lleva una `Idempotency-Key` UUID. Si ya se aprobó con esa clave, repetir el mismo pedido devuelve la aprobación guardada. El código del autenticador se verifica en Auth y queda fuera del registro de auditoría y de idempotencia.
 
+La IA puede dejar el pedido listo en nombre del dueño. El pedido y la auditoría guardan el tipo de actor y el canal. Postgres exige un actor de tipo `persona` y una sesión `aal2` al aprobar.
+

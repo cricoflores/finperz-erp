@@ -39,6 +39,8 @@ const nombreContador = 'Contador de Ejemplo';
 const motivoAceptado = 'Diferencia inventada explicada al revisar el control.';
 const mensajeAdvertencia = 'Hay un control con advertencia. Aceptá la diferencia con un motivo para cerrar.';
 const mensajeOctubre = 'El período 10/2026 está cerrado. Para corregir, registrá una reversa en un mes abierto.';
+const mensajeActor = 'Solo una persona puede aprobar el cierre.';
+const cierreSoloPersona = { code: '42501', constraint_name: 'cierre_actor_persona', message: mensajeActor };
 
 function asiento(fecha: string) {
   return {
@@ -194,6 +196,34 @@ test('el contador habilitado aprueba y la revocación se aplica con la misma ses
   await conEstado(cambiarPermisoContador(['ver']), 200);
 });
 
+test('la IA con una sesión firmada a nombre de la dueña puede preparar, pero Postgres le rechaza la aprobación por API', async () => {
+  // Auth local emite la sesión del mismo dueño con el tipo de actor en metadatos administrados.
+  const tokenIa = await conPostgres(async (bd) => {
+    await bd`update auth.users set raw_app_meta_data = raw_app_meta_data || '{"actor_tipo":"ia"}'::jsonb where id = ${dueno.id}`;
+    try {
+      return await dueno.renovarToken();
+    } finally {
+      await bd`update auth.users set raw_app_meta_data = raw_app_meta_data - 'actor_tipo' where id = ${dueno.id}`;
+    }
+  });
+  const sesionIa = { ...dueno, token: tokenIa };
+  const { id } = await conEstado(prepararMes('2026-08', 'ok', randomUUID(), sesionIa), 201);
+  expect(await conEstado(solicitarAprobacion(tokenIa, id, { segundo_factor: dueno.segundoFactor() }), 403))
+    .toEqual({ error: mensajeActor });
+  await conEstado(registrar(
+    solicitud(tokenIa, `/libros/${libroId}/asientos`, 'POST', asiento('2026-08-01')), contexto(libroId),
+  ), 403);
+  expect(await conEstado(verPeriodo('2026-08'), 200)).toMatchObject({
+    id, estado: 'listo_para_cerrar', preparado_por: dueno.id, preparado_actor_tipo: 'ia', preparado_canal: 'api',
+    aprobado_por: null,
+  });
+  await conPostgres(async (bd) => {
+    expect(await bd`select accion, actor_id, actor_tipo, canal from public.auditoria
+      where sujeto_id = ${sujetoId} and detalle->>'periodo_id' = ${id}`)
+      .toEqual([{ accion: 'preparar_cierre', actor_id: dueno.id, actor_tipo: 'ia', canal: 'api' }]);
+  });
+});
+
 async function comprobarSegundoFactor(id: string) {
   const segundo_factor = { ...dueno.segundoFactor(), codigo: dueno.codigoIncorrecto() };
   await conEstado(solicitarAprobacion(dueno.token, id, { segundo_factor }), 403);
@@ -233,13 +263,30 @@ function aprobarPorSQL(tx: TransaccionPrueba, id: string, motivo: string | null)
   return tx`select public.aprobar_cierre(${randomUUID()}::uuid, ${id}::uuid, ${motivo})`;
 }
 
-async function comoAprobadorSQL(tx: TransaccionPrueba, actor = dueno) {
+async function comoAprobadorSQL(
+  tx: TransaccionPrueba, actor = dueno, contexto: { aal?: string; actor_tipo?: string; canal?: string } = {
+    actor_tipo: 'persona', canal: 'api',
+  },
+) {
   await tx`reset role`;
   // Postgres local nativo administra el rol, pero no puede asumirlo hasta esta concesión temporal.
-  await tx`grant finperz_aprobador to current_user with inherit false, set true`;
-  await comoUsuarioSQL(tx, actor.id);
+  const [rol] = await tx<{ puede: boolean }[]>`select pg_has_role(current_user, 'finperz_aprobador', 'SET') as puede`;
+  if (!rol.puede) await tx`grant finperz_aprobador to current_user with inherit false, set true`;
+  const { aal, ...contextoActor } = contexto;
+  await comoUsuarioSQL(tx, actor.id, aal, contextoActor);
   await tx`set local role finperz_aprobador`;
 }
+
+test('Postgres requiere un actor humano explícito y AAL2 incluso con el rol de aprobación', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    for (const actor_tipo of ['proceso', undefined]) {
+      await comoAprobadorSQL(tx, dueno, { actor_tipo, canal: 'api' });
+      await rechaza(tx, (sp) => aprobarPorSQL(sp, pendienteId, motivoAceptado), cierreSoloPersona);
+    }
+    await comoAprobadorSQL(tx, dueno, { actor_tipo: 'persona', canal: 'api', aal: 'aal1' });
+    await rechaza(tx, (sp) => aprobarPorSQL(sp, pendienteId, motivoAceptado), { code: '42501', constraint_name: 'cierre_aal2' });
+  });
+});
 
 test('una transacción con una instantánea anterior debe reintentar después del cierre', async () => {
   const { id } = await conEstado(prepararMes('2026-05', 'ok'), 201);
@@ -284,15 +331,18 @@ const protecciones: {
     comprobar: (tx) => rechaza(tx, (sp) => cargarPorSQL(sp, '2026-10-31'), octubreCerrado),
   },
   {
-    nombre: 'G2 · cambio de un asiento cerrado o de uno abierto hacia un mes cerrado',
+    nombre: 'G2 · cambio de un asiento cerrado',
     aislar: quitarTrigger('asientos', 'asientos_inmutables'),
     quitar: quitarTrigger('asientos', 'asientos_fecha_periodo_abierto'),
-    comprobar: async (tx) => {
-      await rechaza(tx, (sp) => sp`update public.asientos set motivo = 'Cambio inventado'
-        where id = ${asientoOctubreSinReversa}`, octubreCerrado);
-      await rechaza(tx, (sp) => sp`update public.asientos set fecha = '2026-10-31'
-        where id = ${asientoAbierto}`, octubreCerrado);
-    },
+    comprobar: (tx) => rechaza(tx, (sp) => sp`update public.asientos set motivo = 'Cambio inventado'
+      where id = ${asientoOctubreSinReversa}`, octubreCerrado),
+  },
+  {
+    nombre: 'G2 · mover un asiento abierto a un mes cerrado',
+    aislar: quitarTrigger('asientos', 'asientos_inmutables'),
+    quitar: quitarTrigger('asientos', 'asientos_fecha_periodo_abierto'),
+    comprobar: (tx) => rechaza(tx, (sp) => sp`update public.asientos set fecha = '2026-10-31'
+      where id = ${asientoAbierto}`, octubreCerrado),
   },
   {
     nombre: 'G2 · baja de un asiento en un mes cerrado',
@@ -311,15 +361,18 @@ const protecciones: {
       values (${asientoOctubreSinReversa}, 50, ${cajaId}, 10, 'ARS')`, octubreCerrado),
   },
   {
-    nombre: 'G2 · cambio de un renglón cerrado o de uno abierto hacia un mes cerrado',
+    nombre: 'G2 · cambio de un renglón cerrado',
     aislar: quitarTrigger('renglones', 'renglones_inmutables'),
     quitar: quitarTrigger('renglones', 'renglones_fecha_periodo_abierto'),
-    comprobar: async (tx) => {
-      await rechaza(tx, (sp) => sp`update public.renglones set debe = debe + 1
-        where asiento_id = ${asientoOctubreSinReversa} and orden = 1`, octubreCerrado);
-      await rechaza(tx, (sp) => sp`update public.renglones set asiento_id = ${asientoOctubreSinReversa}, orden = 50
-        where asiento_id = ${asientoAbierto} and orden = 1`, octubreCerrado);
-    },
+    comprobar: (tx) => rechaza(tx, (sp) => sp`update public.renglones set debe = debe + 1
+      where asiento_id = ${asientoOctubreSinReversa} and orden = 1`, octubreCerrado),
+  },
+  {
+    nombre: 'G2 · mover un renglón abierto a un mes cerrado',
+    aislar: quitarTrigger('renglones', 'renglones_inmutables'),
+    quitar: quitarTrigger('renglones', 'renglones_fecha_periodo_abierto'),
+    comprobar: (tx) => rechaza(tx, (sp) => sp`update public.renglones set asiento_id = ${asientoOctubreSinReversa}, orden = 50
+      where asiento_id = ${asientoAbierto} and orden = 1`, octubreCerrado),
   },
   {
     nombre: 'G2 · baja de renglón en un mes cerrado',
@@ -329,15 +382,17 @@ const protecciones: {
       where asiento_id = ${asientoOctubreSinReversa}`, octubreCerrado),
   },
   {
-    nombre: 'G2 · el período cerrado no se reabre ni se borra',
+    nombre: 'G2 · el período cerrado no se reabre',
     quitar: quitarTrigger('periodos', 'periodos_cerrados_inmutables'),
-    comprobar: async (tx) => {
-      const cerrado = { code: 'FZ409', constraint_name: 'periodos_cerrados_inmutables' };
-      await rechaza(tx, (sp) => sp`update public.periodos
-        set aprobado_por = null, nombre_aprobador = null, aprobado_en = null, motivo_diferencia = null
-        where id = ${octubreId}`, cerrado);
-      await rechaza(tx, (sp) => sp`delete from public.periodos where id = ${octubreId}`, cerrado);
-    },
+    comprobar: (tx) => rechaza(tx, (sp) => sp`update public.periodos
+      set aprobado_por = null, nombre_aprobador = null, aprobado_en = null, motivo_diferencia = null
+      where id = ${octubreId}`, { code: 'FZ409', constraint_name: 'periodos_cerrados_inmutables' }),
+  },
+  {
+    nombre: 'G2 · el período cerrado no se borra',
+    quitar: quitarTrigger('periodos', 'periodos_cerrados_inmutables'),
+    comprobar: (tx) => rechaza(tx, (sp) => sp`delete from public.periodos where id = ${octubreId}`,
+      { code: 'FZ409', constraint_name: 'periodos_cerrados_inmutables' }),
   },
   {
     nombre: 'G2 · no se vacía la tabla de períodos cerrados',
@@ -358,8 +413,24 @@ const protecciones: {
     nombre: 'G2 · authenticated no puede invocar la aprobación reservada al rol del motor',
     quitar: (tx) => tx`grant execute on function public.aprobar_cierre(uuid, uuid, text) to authenticated`,
     comprobar: async (tx) => {
-      await comoUsuarioSQL(tx, dueno.id);
-      await rechaza(tx, (sp) => aprobarPorSQL(sp, pendienteId, motivoAceptado), { code: '42501' });
+      await comoUsuarioSQL(tx, dueno.id, 'aal2', { actor_tipo: 'persona', canal: 'api' });
+      await rechaza(tx, (sp) => aprobarPorSQL(sp, pendienteId, motivoAceptado),
+        { code: '42501', message: expect.stringContaining('permission denied for function aprobar_cierre') });
+    },
+  },
+  {
+    nombre: 'G2 · la IA que actúa con la identidad del dueño no puede aprobar el cierre',
+    quitar: (tx) => tx`create or replace function finperz_privado.exigir_actor_cierre()
+      returns void language plpgsql set search_path = '' as $$
+      begin
+        if auth.jwt()->>'aal' is distinct from 'aal2' then
+          raise insufficient_privilege using constraint = 'cierre_aal2';
+        end if;
+      end;
+      $$`,
+    comprobar: async (tx) => {
+      await comoAprobadorSQL(tx, dueno, { actor_tipo: 'ia', canal: 'api' });
+      await rechaza(tx, (sp) => aprobarPorSQL(sp, pendienteId, motivoAceptado), cierreSoloPersona);
     },
   },
   {

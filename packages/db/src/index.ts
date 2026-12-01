@@ -2,12 +2,18 @@ import { Kysely, sql, type Transaction } from 'kysely';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 import postgres from 'postgres';
 
+export type ContextoActor = Readonly<{
+  actor_tipo: 'persona' | 'ia' | 'proceso';
+  canal: 'app' | 'api' | 'mcp' | 'tarea_programada';
+}>;
+
 export interface Modelo {
   sujetos: { id: string; nombre: string; tipo: string; cuit: string };
   libros: { id: string; sujeto_id: string; nombre: string; moneda_base: string; fecha_arranque: Date };
   periodos: {
     id: string; libro_id: string; mes: Date; estado: 'listo_para_cerrar' | 'cerrado';
     resultado_control: 'ok' | 'advertencia'; preparado_por: string; preparado_en: Date;
+    preparado_actor_tipo: ContextoActor['actor_tipo']; preparado_canal: ContextoActor['canal'];
     aprobado_por: string | null; nombre_aprobador: string | null; aprobado_en: Date | null; motivo_diferencia: string | null;
   };
   cuentas: {
@@ -29,6 +35,7 @@ async function conIdentidad<T>(
   usuarioId: string,
   rol: 'authenticated' | 'finperz_cotizador' | 'finperz_aprobador',
   operacion: (tx: Transaction<Modelo>) => Promise<T>,
+  contexto?: ContextoActor,
 ) {
   if (!conexion) {
     const valor = process.env.FINPERZ_DATABASE_URL;
@@ -44,14 +51,16 @@ async function conIdentidad<T>(
 
   return conexion.transaction().execute(async (tx) => {
     await sql`set local role ${sql.id(rol)}`.execute(tx);
-    const identidad = JSON.stringify({ sub: usuarioId, role: 'authenticated', aal: 'aal2' });
+    const identidad = JSON.stringify({
+      sub: usuarioId, role: 'authenticated', aal: 'aal2', actor_tipo: contexto?.actor_tipo, canal: contexto?.canal,
+    });
     await sql`select set_config('request.jwt.claims', ${identidad}, true)`.execute(tx);
     return operacion(tx);
   });
 }
 
-export function comoUsuario<T>(usuarioId: string, operacion: (tx: Transaction<Modelo>) => Promise<T>) {
-  return conIdentidad(usuarioId, 'authenticated', operacion);
+export function comoUsuario<T>(usuarioId: string, operacion: (tx: Transaction<Modelo>) => Promise<T>, contexto?: ContextoActor) {
+  return conIdentidad(usuarioId, 'authenticated', operacion, contexto);
 }
 
 export function guardarCotizacionAutomatica(
@@ -73,13 +82,15 @@ export function guardarCotizacionAutomatica(
 
 export type CierreAprobado = { id: string; estado: 'cerrado'; aprobado_por: string; nombre_aprobador: string };
 
-export function guardarAprobacionDeCierre(usuarioId: string, clave: string, periodoId: string, motivo: string | null) {
+export function guardarAprobacionDeCierre(
+  usuarioId: string, clave: string, periodoId: string, motivo: string | null, contexto: ContextoActor,
+) {
   return conIdentidad(usuarioId, 'finperz_aprobador', async (tx) => {
     const resultado = await sql<{ cierre: CierreAprobado }>`
       select public.aprobar_cierre(${clave}::uuid, ${periodoId}::uuid, ${motivo}) as cierre
     `.execute(tx);
     return resultado.rows[0].cierre;
-  });
+  }, contexto);
 }
 
 export async function cerrarConexion() {

@@ -88,8 +88,9 @@ function validar<T>(forma: z.ZodType<T>, valor: unknown): T {
 function traducirErrorDb(error: unknown, comando?: keyof typeof datosComando | 'aprobar_cierre'): never {
   const codigo = error instanceof Error && 'code' in error ? error.code : undefined;
   const restriccion = error instanceof Error && 'constraint_name' in error ? error.constraint_name : undefined;
-  if (codigo === '42501') throw new ErrorOperacion('prohibido', 'No tenés permiso para esta operación.');
   const mensaje = error instanceof Error ? error.message : '';
+  if (restriccion === 'cierre_actor_persona' || restriccion === 'cierre_aal2') throw new ErrorOperacion('prohibido', mensaje);
+  if (codigo === '42501') throw new ErrorOperacion('prohibido', 'No tenés permiso para esta operación.');
   if (codigo === 'FZ400') throw new ErrorOperacion('entrada', mensaje);
   if (codigo === 'FZ409') throw new ErrorOperacion('conflicto', mensaje);
   if (restriccion === 'periodos_advertencia_con_motivo') {
@@ -147,7 +148,7 @@ export async function ejecutarComando(
         select * from public.ejecutar_comando(${idempotencia}::uuid, ${comando}, ${JSON.stringify(datos)}::text::jsonb)
       `.execute(tx);
       return consulta.rows[0];
-    });
+    }, usuario.contexto);
   } catch (error) {
     traducirErrorDb(error, comando);
   }
@@ -342,7 +343,8 @@ export async function prepararCierre(usuario: UsuarioAutenticado, clave: unknown
 function leerPeriodos(tx: Parameters<Parameters<typeof comoUsuario>[1]>[0]) {
   return tx.selectFrom('periodos').select([
     'id', 'libro_id', sql<string>`to_char(mes, 'YYYY-MM')`.as('mes'), 'estado',
-    'resultado_control', 'preparado_por', 'preparado_en', 'aprobado_por', 'nombre_aprobador', 'aprobado_en', 'motivo_diferencia',
+    'resultado_control', 'preparado_por', 'preparado_en', 'preparado_actor_tipo', 'preparado_canal',
+    'aprobado_por', 'nombre_aprobador', 'aprobado_en', 'motivo_diferencia',
   ]);
 }
 
@@ -376,13 +378,13 @@ export async function aprobarCierre(usuario: UsuarioAutenticado, clave: unknown,
       select public.consultar_aprobacion_cierre(${idempotencia}::uuid, ${periodoId}::uuid, ${motivo_diferencia}) as cierre
     `.execute(tx);
     return consulta.rows[0].cierre;
-  }).catch((error: unknown) => traducirErrorDb(error, 'aprobar_cierre'));
+  }, usuario.contexto).catch((error: unknown) => traducirErrorDb(error, 'aprobar_cierre'));
   if (anterior) return anterior;
   if (!segundo_factor) throw new ErrorOperacion('prohibido', 'Confirmá la aprobación con el código de tu autenticador.');
 
   // Auth se consulta antes de abrir la transacción de escritura.
   await usuario.confirmarSegundoFactor(segundo_factor.factor_id, segundo_factor.codigo);
-  return guardarAprobacionDeCierre(usuario.id, idempotencia, periodoId, motivo_diferencia)
+  return guardarAprobacionDeCierre(usuario.id, idempotencia, periodoId, motivo_diferencia, usuario.contexto)
     .catch((error: unknown) => traducirErrorDb(error, 'aprobar_cierre'));
 }
 

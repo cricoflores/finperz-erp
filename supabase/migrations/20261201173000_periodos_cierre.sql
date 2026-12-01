@@ -8,6 +8,8 @@ create table public.periodos (
   resultado_control text not null check (resultado_control in ('ok', 'advertencia')),
   preparado_por uuid not null references public.usuarios,
   preparado_en timestamptz not null default now(),
+  preparado_actor_tipo text not null default 'persona' check (preparado_actor_tipo in ('persona', 'ia', 'proceso')),
+  preparado_canal text not null default 'api' check (preparado_canal in ('app', 'api', 'mcp', 'tarea_programada')),
   aprobado_por uuid references public.usuarios,
   nombre_aprobador text,
   aprobado_en timestamptz,
@@ -95,7 +97,7 @@ $$;
 create trigger renglones_fecha_periodo_abierto before insert or update or delete on public.renglones
   for each row execute function finperz_privado.verificar_periodo_renglon();
 
-create function finperz_privado.preparar_cierre(p_libro uuid, p_mes date, p_resultado text)
+create function finperz_privado.preparar_cierre(p_libro uuid, p_mes date, p_resultado text, p_actor_tipo text, p_canal text)
 returns uuid language plpgsql set search_path = '' as $$
 declare
   v_libro public.libros;
@@ -115,11 +117,27 @@ begin
     raise sqlstate 'FZ409' using message = 'El período ya tiene un pedido de cierre.';
   end if;
 
-  insert into public.periodos (libro_id, mes, resultado_control, preparado_por)
-  values (p_libro, p_mes, p_resultado, auth.uid()) returning id into v_id;
-  perform finperz_privado.auditar(v_libro.sujeto_id, 'preparar_cierre',
+  insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo, preparado_canal)
+  values (p_libro, p_mes, p_resultado, auth.uid(), p_actor_tipo, p_canal) returning id into v_id;
+  insert into public.auditoria (sujeto_id, actor_id, actor_tipo, canal, accion, detalle)
+  values (v_libro.sujeto_id, auth.uid(), p_actor_tipo, p_canal, 'preparar_cierre',
     jsonb_build_object('periodo_id', v_id, 'libro_id', p_libro, 'mes', p_mes, 'control_de_ejemplo', p_resultado));
   return v_id;
+end;
+$$;
+
+-- El motor transmite actor_tipo y canal por el contexto autenticado de la transacción.
+create function finperz_privado.exigir_actor_cierre()
+returns void language plpgsql set search_path = '' as $$
+begin
+  if auth.jwt()->>'aal' is distinct from 'aal2' then
+    raise insufficient_privilege using constraint = 'cierre_aal2',
+      message = 'Verificá el segundo factor para aprobar el cierre.';
+  end if;
+  if auth.jwt()->>'actor_tipo' is distinct from 'persona' then
+    raise insufficient_privilege using constraint = 'cierre_actor_persona',
+      message = 'Solo una persona puede aprobar el cierre.';
+  end if;
 end;
 $$;
 
@@ -160,6 +178,7 @@ declare
   v_periodo public.periodos;
   v_respuesta jsonb;
 begin
+  perform finperz_privado.exigir_actor_cierre();
   select p.* into v_periodo from public.periodos p join public.libros l on l.id = p.libro_id
     where p.id = p_periodo and public.tiene_permiso(l.sujeto_id, 'ver');
   if not found then raise no_data_found; end if;
@@ -200,6 +219,7 @@ declare
   v_nombre text;
   v_respuesta jsonb;
 begin
+  perform finperz_privado.exigir_actor_cierre();
   select l.* into v_libro from public.periodos p join public.libros l on l.id = p.libro_id
     where p.id = p_periodo and public.tiene_permiso(l.sujeto_id, 'ver');
   if not found then raise no_data_found; end if;
@@ -232,7 +252,8 @@ begin
   update public.libros set revision_periodos = revision_periodos + 1 where id = v_libro.id;
   v_respuesta := jsonb_build_object('id', p_periodo, 'estado', v_periodo.estado, 'aprobado_por', v_periodo.aprobado_por,
     'nombre_aprobador', v_periodo.nombre_aprobador);
-  perform finperz_privado.auditar(v_libro.sujeto_id, 'aprobar_cierre',
+  insert into public.auditoria (sujeto_id, actor_id, actor_tipo, canal, accion, detalle)
+  values (v_libro.sujeto_id, auth.uid(), 'persona', auth.jwt()->>'canal', 'aprobar_cierre',
     jsonb_build_object('periodo_id', p_periodo, 'libro_id', v_libro.id, 'mes', v_periodo.mes,
       'motivo_diferencia', p_motivo, 'nombre_aprobador', v_periodo.nombre_aprobador));
   update finperz_privado.claves_idempotencia set respuesta = v_respuesta
@@ -253,8 +274,10 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_pedido finperz_privado.claves_idempotencia;
   v_sujeto uuid := (p_datos->>'sujeto_id')::uuid;
+  v_actor_tipo text := coalesce(auth.jwt()->>'actor_tipo', 'persona');
 begin
   if public.correo_verificado() is null then raise insufficient_privilege; end if;
+  if v_actor_tipo <> 'persona' and p_operacion is distinct from 'preparar_cierre' then raise insufficient_privilege; end if;
   if p_operacion = 'guardar_cotizacion_manual' and (p_datos ? 'origen' or p_datos ? 'fuente') then
     raise invalid_parameter_value;
   end if;
@@ -295,7 +318,8 @@ begin
       respuesta := '{}';
     when 'preparar_cierre' then
       respuesta := jsonb_build_object('id', finperz_privado.preparar_cierre(
-        (p_datos->>'libro_id')::uuid, (p_datos->>'mes')::date, p_datos->>'resultado_control'));
+        (p_datos->>'libro_id')::uuid, (p_datos->>'mes')::date, p_datos->>'resultado_control',
+        v_actor_tipo, coalesce(auth.jwt()->>'canal', 'api')));
     when 'cargar_plan_gastronomia' then
       perform finperz_privado.cargar_plan_gastronomia((p_datos->>'libro_id')::uuid);
       respuesta := '{}';

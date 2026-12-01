@@ -9,5 +9,6 @@ export function GET(request: Request, { params }: Contexto) {
 }
 
 export function POST(request: Request, { params }: Contexto) {
-  return responder(request, async (actor) => aprobarCierre(actor, clave(request), (await params).id, await datos(request)));
+  return responder(request, async (actor) => aprobarCierre(actor, clave(request), (await params).id, await datos(request)),
+    200, { permiteActorNoHumano: true });
 }

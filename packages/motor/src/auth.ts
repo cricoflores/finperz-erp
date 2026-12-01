@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import type { ContextoActor } from '@finperz/db';
 import { ErrorOperacion } from './errores';
 
 function authSupabase(token?: string) {
@@ -21,17 +22,23 @@ function authSupabase(token?: string) {
 export class UsuarioAutenticado {
   readonly #id: string;
   readonly #token: string;
+  readonly #contexto: ContextoActor;
 
-  private constructor(id: string, token: string) {
+  private constructor(id: string, token: string, contexto: ContextoActor) {
     this.#id = id;
     this.#token = token;
+    this.#contexto = Object.freeze(contexto);
   }
 
   get id() {
     return this.#id;
   }
 
-  static async desdeToken(token: string | undefined) {
+  get contexto() {
+    return this.#contexto;
+  }
+
+  static async desdeToken(token: string | undefined, canal: ContextoActor['canal'] = 'api') {
     if (!token) throw new ErrorOperacion('sin_sesion', 'Necesitás iniciar sesión.');
     const { data, error } = await authSupabase().getUser(token);
     if (error || !data.user?.email_confirmed_at) {
@@ -43,7 +50,12 @@ export class UsuarioAutenticado {
     if (claims.sub !== data.user.id || claims.aal !== 'aal2') {
       throw new ErrorOperacion('prohibido', 'Verificá el segundo factor para continuar.');
     }
-    return new UsuarioAutenticado(data.user.id, token);
+    // El adaptador fija el canal y Auth firma el tipo de actor en app_metadata.
+    const actor_tipo: unknown = claims.app_metadata?.actor_tipo ?? 'persona';
+    if (actor_tipo !== 'persona' && actor_tipo !== 'ia' && actor_tipo !== 'proceso') {
+      throw new ErrorOperacion('prohibido', 'El tipo de actor de la sesión no es válido.');
+    }
+    return new UsuarioAutenticado(data.user.id, token, { actor_tipo, canal });
   }
 
   async confirmarSegundoFactor(factorId: string, codigo: string) {
