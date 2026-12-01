@@ -49,3 +49,14 @@ El alta de la invitación queda registrada antes de pedirle a Auth que envíe el
 ## Piloto
 
 En el proyecto de Supabase del piloto, la API de datos (PostgREST) va desactivada. La app accede al núcleo por el motor y Supabase Auth se usa para iniciar sesión.
+
+## Dinero, cotizaciones y plan de cuentas
+
+El motor representa los importes en centavos enteros `bigint` con su moneda (`ARS` o `USD`). Guarda cada cotización como un entero en millonésimas de peso por dólar. Para pasar de USD a ARS, multiplica los centavos por la cotización y divide por un millón. Redondea una sola vez al centavo más cercano. Cuando quedan exactamente medio centavo, redondea alejándose de cero. Con una cotización inventada de `1234,567890`, USD 1.000 da ARS 1.234.567,89.
+
+- `GET /api/v1/sujetos/{id}/cotizaciones` usa el día argentino y el tipo `BNA vendedor` por defecto. Acepta `fecha` y `tipo` para consultar el historial de revisiones, de la más reciente a la más antigua.
+- `POST /api/v1/sujetos/{id}/cotizaciones` recibe `fecha`, `origen` y un `tipo` opcional. Para `origen: "manual"`, mandá `valor` como texto con coma decimal, hasta seis decimales y sin separadores de miles. Para `origen: "automatica"`, mandá solo los datos de la consulta y el motor pide el valor y la fuente al adaptador. Hasta conectar una fuente real, devuelve el aviso de carga manual. Las pruebas usan una fuente simulada. Cada registro conserva fecha, tipo, fuente y origen.
+- `POST /api/v1/libros/{id}/cuentas` carga el modelo inventado de gastronomía en un libro vacío. `GET` en la misma ruta lista rubros y cuentas. Las cuentas con padre y sin hijas son las únicas imputables: llevan moneda y aceptan renglones. Si quitás la última hija de un subrubro, el subrubro vuelve a ser imputable con la moneda base del libro. `PATCH /api/v1/libros/{id}/cuentas/{cuentaId}` desactiva una cuenta. `DELETE` la borra si no tiene renglones ni cuentas hijas. Los renglones conservan su referencia aunque la cuenta se desactive.
+- Los cambios requieren la clave de idempotencia del recorrido de sujetos y los ejecuta el dueño del sujeto. Los miembros con permiso de lectura pueden consultar el plan y las cotizaciones.
+
+El alta de sujetos acepta el CUIT con o sin guiones, lo guarda como once dígitos y valida el dígito verificador y el prefijo según el tipo de sujeto. La migración aplica esas reglas a las nuevas escrituras y conserva los CUIT que ya estaban guardados para su revisión.

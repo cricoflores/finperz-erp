@@ -5,6 +5,14 @@ import postgres from 'postgres';
 export interface Modelo {
   sujetos: { id: string; nombre: string; tipo: string; cuit: string };
   libros: { id: string; sujeto_id: string; nombre: string; moneda_base: string; fecha_arranque: Date };
+  cuentas: {
+    id: string; libro_id: string; padre_id: string | null; codigo: string; nombre: string; tipo: string;
+    naturaleza: 'deudora' | 'acreedora'; moneda: string | null; activa: boolean; imputable: boolean;
+  };
+  cotizaciones: {
+    id: string; sujeto_id: string; moneda_origen: string; moneda_destino: string; tipo: string; fecha: Date;
+    fuente: string; origen: 'automatica' | 'manual'; valor_millonesimas: string; registrada_en: Date;
+  };
   condiciones_fiscales: { sujeto_id: string; condicion: string; categoria: string | null; desde: Date; hasta: Date | null };
   membresias: { sujeto_id: string; usuario_id: string; rol: string; permisos: string[] };
   invitaciones: { id: string; sujeto_id: string; correo: string; aceptada_por: string | null };
@@ -12,7 +20,11 @@ export interface Modelo {
 
 let conexion: Kysely<Modelo> | undefined;
 
-export async function comoUsuario<T>(usuarioId: string, operacion: (tx: Transaction<Modelo>) => Promise<T>) {
+async function conIdentidad<T>(
+  usuarioId: string,
+  rol: 'authenticated' | 'finperz_cotizador',
+  operacion: (tx: Transaction<Modelo>) => Promise<T>,
+) {
   if (!conexion) {
     const valor = process.env.FINPERZ_DATABASE_URL;
     if (!valor) throw new Error('Falta FINPERZ_DATABASE_URL.');
@@ -26,10 +38,31 @@ export async function comoUsuario<T>(usuarioId: string, operacion: (tx: Transact
   }
 
   return conexion.transaction().execute(async (tx) => {
-    await sql`set local role authenticated`.execute(tx);
+    await sql`set local role ${sql.id(rol)}`.execute(tx);
     const identidad = JSON.stringify({ sub: usuarioId, role: 'authenticated', aal: 'aal2' });
     await sql`select set_config('request.jwt.claims', ${identidad}, true)`.execute(tx);
     return operacion(tx);
+  });
+}
+
+export function comoUsuario<T>(usuarioId: string, operacion: (tx: Transaction<Modelo>) => Promise<T>) {
+  return conIdentidad(usuarioId, 'authenticated', operacion);
+}
+
+export function guardarCotizacionAutomatica(
+  usuarioId: string,
+  clave: string,
+  pedido: { sujeto_id: string; fecha: string; tipo: string },
+  dato: { fuente: string; valorMillonesimas: bigint },
+) {
+  return conIdentidad(usuarioId, 'finperz_cotizador', async (tx) => {
+    const resultado = await sql<{ id: string }>`
+      select public.guardar_cotizacion_automatica(
+        ${clave}::uuid, ${pedido.sujeto_id}::uuid, ${pedido.fecha}::date,
+        ${pedido.tipo}, ${dato.fuente}, ${dato.valorMillonesimas.toString()}
+      ) as id
+    `.execute(tx);
+    return resultado.rows[0].id;
   });
 }
 

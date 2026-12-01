@@ -1,15 +1,30 @@
-import { comoUsuario, sql } from '@finperz/db';
+import { comoUsuario, guardarCotizacionAutomatica, sql } from '@finperz/db';
 import { z } from 'zod';
 
 import { enviarAccesoPorCorreo, type UsuarioAutenticado } from './auth';
+import { consultarFuente, tipoCotizacionPredeterminado, type FuenteCotizaciones } from './cotizaciones';
+import { tasaDesdeDecimal } from './dinero';
 import { ErrorOperacion } from './errores';
 import { hoyEnArgentina } from './fecha';
 
 export { UsuarioAutenticado } from './auth';
 export { ErrorOperacion } from './errores';
+export { Dinero, type Moneda } from './dinero';
+export { type FuenteCotizaciones } from './cotizaciones';
 
 const permiso = z.enum(['ver', 'confirmar_propuestas', 'aprobar_cierre']);
 const identificador = z.uuid();
+const cuentaEnLibro = z.object({ libro_id: identificador, cuenta_id: identificador });
+const tipoCotizacion = z.string().trim().min(1).max(80).default(tipoCotizacionPredeterminado);
+const pedidoCotizacion = z.strictObject({ sujeto_id: identificador, fecha: z.iso.date(), tipo: tipoCotizacion });
+const solicitudCotizacion = z.discriminatedUnion('origen', [
+  pedidoCotizacion.extend({ origen: z.literal('manual'), valor: z.string().trim().max(20) }),
+  pedidoCotizacion.extend({ origen: z.literal('automatica') }),
+]);
+const avisoCotizacion = {
+  estado: 'requiere_carga_manual',
+  aviso: 'La fuente de cotizaciones no está disponible. Podés cargar la cotización manualmente.',
+} as const;
 const condicionFiscal = z.object({
   condicion: z.string().trim().min(1).max(80),
   categoria: z.string().trim().min(1).max(40).nullable().default(null),
@@ -17,10 +32,16 @@ const condicionFiscal = z.object({
 });
 
 const datosComando = {
+  cargar_plan_gastronomia: z.object({ libro_id: identificador }),
+  desactivar_cuenta: cuentaEnLibro,
+  borrar_cuenta: cuentaEnLibro,
+  guardar_cotizacion_manual: pedidoCotizacion.extend({
+    valor_millonesimas: z.string().regex(/^\d{1,19}$/),
+  }),
   crear_sujeto: condicionFiscal.extend({
     nombre: z.string().trim().min(1).max(160),
     tipo: z.enum(['persona_humana', 'persona_juridica']),
-    cuit: z.string().regex(/^\d{11}$/),
+    cuit: z.string().trim().regex(/^(?:\d{11}|\d{2}-\d{8}-\d)$/).transform((cuit) => cuit.replaceAll('-', '')),
   }),
   cambiar_condicion_fiscal: condicionFiscal.extend({ sujeto_id: identificador }),
   invitar_contador: z.object({ sujeto_id: identificador, correo: z.email().max(254).trim().toLowerCase() }),
@@ -34,12 +55,42 @@ function validar<T>(forma: z.ZodType<T>, valor: unknown): T {
   return resultado.data;
 }
 
+function traducirErrorDb(error: unknown, comando?: keyof typeof datosComando): never {
+  const codigo = error instanceof Error && 'code' in error ? error.code : undefined;
+  const restriccion = error instanceof Error && 'constraint_name' in error ? error.constraint_name : undefined;
+  if (codigo === '42501') throw new ErrorOperacion('prohibido', 'No tenés permiso para esta operación.');
+  if (codigo === 'P0002') {
+    const entidad = comando === 'cambiar_permisos_contador' ? 'la membresía' : 'la cuenta';
+    throw new ErrorOperacion('no_encontrado', `No se encontró ${entidad}.`);
+  }
+  if (restriccion === 'renglones_cuenta_fk') {
+    throw new ErrorOperacion('conflicto', 'La cuenta tiene movimientos. Podés desactivarla.');
+  }
+  if (restriccion === 'sujetos_cuit_digito_valido') {
+    throw new ErrorOperacion('entrada', 'El dígito verificador del CUIT no es válido.');
+  }
+  if (restriccion === 'sujetos_cuit_prefijo_valido') {
+    throw new ErrorOperacion('entrada', 'El prefijo del CUIT no corresponde al tipo de sujeto.');
+  }
+  if (codigo === '23505' && comando === 'invitar_contador') {
+    throw new ErrorOperacion('conflicto', 'La invitación ya se aceptó o la clave se usó con otros datos.');
+  }
+  if (codigo === '23505' || codigo === '23503') {
+    throw new ErrorOperacion('conflicto', 'La operación entra en conflicto con datos existentes o con un pedido anterior.');
+  }
+  if (['22023', '22007', '22008', '22003', '23502', '23514'].includes(String(codigo))) {
+    throw new ErrorOperacion('entrada', 'Revisá los datos de la solicitud.');
+  }
+  throw error;
+}
+
 export async function ejecutarComando(
   usuario: UsuarioAutenticado,
   comando: keyof typeof datosComando,
   clave: unknown,
   entrada: unknown,
 ) {
+  if (!Object.hasOwn(datosComando, comando)) throw new ErrorOperacion('entrada', 'Revisá los datos de la solicitud.');
   const idempotencia = validar(identificador, clave);
   const datos = validar(datosComando[comando] as z.ZodType<object>, entrada);
   let resultado: { respuesta: Record<string, string>; repetido: boolean };
@@ -51,14 +102,7 @@ export async function ejecutarComando(
       return consulta.rows[0];
     });
   } catch (error) {
-    const codigo = error instanceof Error && 'code' in error ? error.code : undefined;
-    if (codigo === '42501') throw new ErrorOperacion('prohibido', 'No tenés permiso para esta operación.');
-    if (codigo === 'P0002') throw new ErrorOperacion('no_encontrado', 'No se encontró la membresía.');
-    if (codigo === '23505') throw new ErrorOperacion('conflicto', 'La invitación ya se aceptó o la clave se usó con otros datos.');
-    if (['22023', '22007', '22008', '23502', '23514'].includes(String(codigo))) {
-      throw new ErrorOperacion('entrada', 'Revisá los datos de la solicitud.');
-    }
-    throw error;
+    traducirErrorDb(error, comando);
   }
 
   if (comando === 'invitar_contador' && !resultado.repetido) {
@@ -110,4 +154,70 @@ export function consultarPermiso(usuario: UsuarioAutenticado, id: string, operac
 export function listarInvitaciones(usuario: UsuarioAutenticado) {
   return comoUsuario(usuario.id, (tx) => tx.selectFrom('invitaciones').select(['id', 'sujeto_id'])
     .where('aceptada_por', 'is', null).where('correo', '=', sql<string>`public.correo_verificado()`).execute());
+}
+
+export function listarCuentas(usuario: UsuarioAutenticado, id: string) {
+  const libroId = validar(identificador, id);
+  return comoUsuario(usuario.id, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    return tx.selectFrom('cuentas').select([
+      'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'tipo', 'naturaleza', 'moneda', 'activa', 'imputable',
+    ]).where('libro_id', '=', libroId).orderBy('codigo').execute();
+  });
+}
+
+export function consultarCotizaciones(usuario: UsuarioAutenticado, id: string, fecha: string | null, tipo: string | null) {
+  const pedido = validar(pedidoCotizacion, { sujeto_id: id, fecha: fecha ?? hoyEnArgentina(), tipo: tipo ?? undefined });
+  return comoUsuario(usuario.id, async (tx) => {
+    const sujeto = await tx.selectFrom('sujetos').select('id').where('id', '=', pedido.sujeto_id).executeTakeFirst();
+    if (!sujeto) throw new ErrorOperacion('no_encontrado', 'No se encontró el sujeto.');
+
+    const cotizaciones = await tx.selectFrom('cotizaciones').select([
+      sql<string>`id::text`.as('id'), 'moneda_origen', 'moneda_destino', 'tipo',
+      sql<string>`fecha::text`.as('fecha'), 'fuente', 'origen', sql<string>`valor_millonesimas::text`.as('valor_millonesimas'),
+      'registrada_en',
+    ]).where('sujeto_id', '=', pedido.sujeto_id).where('tipo', '=', pedido.tipo)
+      .where(sql<boolean>`fecha = ${pedido.fecha}::date`).orderBy('cotizaciones.id', 'desc').execute();
+    return { ...pedido, cotizaciones, ...(cotizaciones.length ? { estado: 'disponible' } : avisoCotizacion) };
+  });
+}
+
+export async function registrarCotizacion(
+  usuario: UsuarioAutenticado,
+  clave: unknown,
+  entrada: unknown,
+  fuente?: FuenteCotizaciones,
+) {
+  const idempotencia = validar(identificador, clave);
+  const pedido = validar(solicitudCotizacion, entrada);
+  const { sujeto_id, fecha, tipo } = pedido;
+
+  if (pedido.origen === 'manual') {
+    let valor: bigint;
+    try {
+      valor = tasaDesdeDecimal(pedido.valor);
+    } catch (error) {
+      if (error instanceof RangeError) throw new ErrorOperacion('entrada', error.message);
+      throw error;
+    }
+    const { id } = await ejecutarComando(usuario, 'guardar_cotizacion_manual', idempotencia, {
+      sujeto_id, fecha, tipo, valor_millonesimas: valor.toString(),
+    });
+    return { estado: 'registrada', id };
+  }
+
+  const anterior = await comoUsuario(usuario.id, async (tx) => {
+    const resultado = await sql<{ id: string | null }>`
+      select public.cotizacion_automatica_del_pedido(${idempotencia}::uuid, ${sujeto_id}::uuid, ${fecha}::date, ${tipo}) as id
+    `.execute(tx);
+    return resultado.rows[0].id;
+  }).catch(traducirErrorDb);
+  if (anterior) return { estado: 'registrada', id: anterior };
+
+  const dato = await consultarFuente(fuente, { fecha, tipo });
+  if (!dato) return { ...avisoCotizacion, sujeto_id, fecha, tipo };
+
+  const id = await guardarCotizacionAutomatica(usuario.id, idempotencia, { sujeto_id, fecha, tipo }, dato).catch(traducirErrorDb);
+  return { estado: 'registrada', id };
 }
