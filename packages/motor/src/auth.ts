@@ -38,7 +38,7 @@ export class UsuarioAutenticado {
     return this.#contexto;
   }
 
-  static async desdeToken(token: string | undefined, canal: ContextoActor['canal'] = 'api') {
+  static async desdeToken(token: string | undefined, canal: ContextoActor['canal']) {
     if (!token) throw new ErrorOperacion('sin_sesion', 'Necesitás iniciar sesión.');
     const { data, error } = await authSupabase().getUser(token);
     if (error || !data.user?.email_confirmed_at) {
@@ -51,7 +51,7 @@ export class UsuarioAutenticado {
       throw new ErrorOperacion('prohibido', 'Verificá el segundo factor para continuar.');
     }
     // El adaptador fija el canal y Auth firma el tipo de actor en app_metadata.
-    const actor_tipo: unknown = claims.app_metadata?.actor_tipo ?? 'persona';
+    const actor_tipo: unknown = claims.app_metadata?.actor_tipo;
     if (actor_tipo !== 'persona' && actor_tipo !== 'ia' && actor_tipo !== 'proceso') {
       throw new ErrorOperacion('prohibido', 'El tipo de actor de la sesión no es válido.');
     }

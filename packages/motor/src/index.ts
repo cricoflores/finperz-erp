@@ -89,7 +89,9 @@ function traducirErrorDb(error: unknown, comando?: keyof typeof datosComando | '
   const codigo = error instanceof Error && 'code' in error ? error.code : undefined;
   const restriccion = error instanceof Error && 'constraint_name' in error ? error.constraint_name : undefined;
   const mensaje = error instanceof Error ? error.message : '';
-  if (restriccion === 'cierre_actor_persona' || restriccion === 'cierre_aal2') throw new ErrorOperacion('prohibido', mensaje);
+  if (restriccion === 'cierre_actor_persona' || restriccion === 'cierre_aal2' || restriccion === 'contexto_actor_requerido') {
+    throw new ErrorOperacion('prohibido', mensaje);
+  }
   if (codigo === '42501') throw new ErrorOperacion('prohibido', 'No tenés permiso para esta operación.');
   if (codigo === 'FZ400') throw new ErrorOperacion('entrada', mensaje);
   if (codigo === 'FZ409') throw new ErrorOperacion('conflicto', mensaje);
@@ -143,12 +145,12 @@ export async function ejecutarComando(
   const datos = validar(datosComando[comando] as z.ZodType<object>, entrada);
   let resultado: { respuesta: Record<string, string | number>; repetido: boolean };
   try {
-    resultado = await comoUsuario(usuario.id, async (tx) => {
+    resultado = await comoUsuario(usuario, async (tx) => {
       const consulta = await sql<typeof resultado>`
         select * from public.ejecutar_comando(${idempotencia}::uuid, ${comando}, ${JSON.stringify(datos)}::text::jsonb)
       `.execute(tx);
       return consulta.rows[0];
-    }, usuario.contexto);
+    });
   } catch (error) {
     traducirErrorDb(error, comando);
   }
@@ -160,13 +162,13 @@ export async function ejecutarComando(
 }
 
 export function listarSujetos(usuario: UsuarioAutenticado) {
-  return comoUsuario(usuario.id, (tx) => tx.selectFrom('sujetos').selectAll().orderBy('nombre').execute());
+  return comoUsuario(usuario, (tx) => tx.selectFrom('sujetos').selectAll().orderBy('nombre').execute());
 }
 
 export function consultarSujeto(usuario: UsuarioAutenticado, id: string, enFecha: string | null) {
   const sujetoId = validar(identificador, id);
   const fecha = enFecha === null ? hoyEnArgentina() : validar(z.iso.date(), enFecha);
-  return comoUsuario(usuario.id, async (tx) => {
+  return comoUsuario(usuario, async (tx) => {
     const sujeto = await tx.selectFrom('sujetos').selectAll().where('id', '=', sujetoId).executeTakeFirst();
     if (!sujeto) throw new ErrorOperacion('no_encontrado', 'No se encontró el sujeto.');
 
@@ -190,7 +192,7 @@ export function consultarSujeto(usuario: UsuarioAutenticado, id: string, enFecha
 export function consultarPermiso(usuario: UsuarioAutenticado, id: string, operacion: string | null) {
   const sujetoId = validar(identificador, id);
   const permisoSolicitado = validar(permiso, operacion);
-  return comoUsuario(usuario.id, async (tx) => {
+  return comoUsuario(usuario, async (tx) => {
     const resultado = await sql<{ permitido: boolean }>`
       select public.tiene_permiso(${sujetoId}::uuid, ${permisoSolicitado}) as permitido
     `.execute(tx);
@@ -200,13 +202,13 @@ export function consultarPermiso(usuario: UsuarioAutenticado, id: string, operac
 }
 
 export function listarInvitaciones(usuario: UsuarioAutenticado) {
-  return comoUsuario(usuario.id, (tx) => tx.selectFrom('invitaciones').select(['id', 'sujeto_id'])
+  return comoUsuario(usuario, (tx) => tx.selectFrom('invitaciones').select(['id', 'sujeto_id'])
     .where('aceptada_por', 'is', null).where('correo', '=', sql<string>`public.correo_verificado()`).execute());
 }
 
 export function listarCuentas(usuario: UsuarioAutenticado, id: string) {
   const libroId = validar(identificador, id);
-  return comoUsuario(usuario.id, async (tx) => {
+  return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     return tx.selectFrom('cuentas').select([
@@ -217,7 +219,7 @@ export function listarCuentas(usuario: UsuarioAutenticado, id: string) {
 
 export function consultarCotizaciones(usuario: UsuarioAutenticado, id: string, fecha: string | null, tipo: string | null) {
   const pedido = validar(pedidoCotizacion, { sujeto_id: id, fecha: fecha ?? hoyEnArgentina(), tipo: tipo ?? undefined });
-  return comoUsuario(usuario.id, async (tx) => {
+  return comoUsuario(usuario, async (tx) => {
     const sujeto = await tx.selectFrom('sujetos').select('id').where('id', '=', pedido.sujeto_id).executeTakeFirst();
     if (!sujeto) throw new ErrorOperacion('no_encontrado', 'No se encontró el sujeto.');
 
@@ -255,7 +257,7 @@ export async function registrarCotizacion(
     return { estado: 'registrada', id };
   }
 
-  const anterior = await comoUsuario(usuario.id, async (tx) => {
+  const anterior = await comoUsuario(usuario, async (tx) => {
     const resultado = await sql<{ id: string | null }>`
       select public.cotizacion_automatica_del_pedido(${idempotencia}::uuid, ${sujeto_id}::uuid, ${fecha}::date, ${tipo}) as id
     `.execute(tx);
@@ -266,7 +268,7 @@ export async function registrarCotizacion(
   const dato = await consultarFuente(fuente, { fecha, tipo });
   if (!dato) return { ...avisoCotizacion, sujeto_id, fecha, tipo };
 
-  const id = await guardarCotizacionAutomatica(usuario.id, idempotencia, { sujeto_id, fecha, tipo }, dato).catch(traducirErrorDb);
+  const id = await guardarCotizacionAutomatica(usuario, idempotencia, { sujeto_id, fecha, tipo }, dato).catch(traducirErrorDb);
   return { estado: 'registrada', id };
 }
 
@@ -314,7 +316,7 @@ function leerAsientos(tx: Parameters<Parameters<typeof comoUsuario>[1]>[0], filt
 
 export function listarAsientos(usuario: UsuarioAutenticado, id: string) {
   const libroId = validar(identificador, id);
-  return comoUsuario(usuario.id, async (tx) => {
+  return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     return (await leerAsientos(tx, { libro: libroId })).rows;
@@ -323,7 +325,7 @@ export function listarAsientos(usuario: UsuarioAutenticado, id: string) {
 
 export function consultarAsiento(usuario: UsuarioAutenticado, id: string) {
   const asientoId = validar(identificador, id);
-  return comoUsuario(usuario.id, async (tx) => {
+  return comoUsuario(usuario, async (tx) => {
     const [asiento] = (await leerAsientos(tx, { asiento: asientoId })).rows;
     if (!asiento) throw new ErrorOperacion('no_encontrado', 'No se encontró el asiento.');
     return asiento;
@@ -351,7 +353,7 @@ function leerPeriodos(tx: Parameters<Parameters<typeof comoUsuario>[1]>[0]) {
 export function consultarPeriodo(usuario: UsuarioAutenticado, id: string, mes: string) {
   const libroId = validar(identificador, id);
   const periodo = validar(mesContable, mes);
-  return comoUsuario(usuario.id, async (tx) => {
+  return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     return await leerPeriodos(tx).where('libro_id', '=', libroId)
@@ -362,7 +364,7 @@ export function consultarPeriodo(usuario: UsuarioAutenticado, id: string, mes: s
 
 export function consultarPedidoCierre(usuario: UsuarioAutenticado, id: string) {
   const periodoId = validar(identificador, id);
-  return comoUsuario(usuario.id, async (tx) => {
+  return comoUsuario(usuario, async (tx) => {
     const periodo = await leerPeriodos(tx).where('id', '=', periodoId).executeTakeFirst();
     if (!periodo) throw new ErrorOperacion('no_encontrado', 'No se encontró el pedido de cierre.');
     return periodo;
@@ -373,18 +375,18 @@ export async function aprobarCierre(usuario: UsuarioAutenticado, clave: unknown,
   const idempotencia = validar(identificador, clave);
   const periodoId = validar(identificador, id);
   const { motivo_diferencia = null, segundo_factor } = validar(datosAprobacion, entrada);
-  const anterior = await comoUsuario(usuario.id, async (tx) => {
+  const anterior = await comoUsuario(usuario, async (tx) => {
     const consulta = await sql<{ cierre: CierreAprobado | null }>`
       select public.consultar_aprobacion_cierre(${idempotencia}::uuid, ${periodoId}::uuid, ${motivo_diferencia}) as cierre
     `.execute(tx);
     return consulta.rows[0].cierre;
-  }, usuario.contexto).catch((error: unknown) => traducirErrorDb(error, 'aprobar_cierre'));
+  }).catch((error: unknown) => traducirErrorDb(error, 'aprobar_cierre'));
   if (anterior) return anterior;
   if (!segundo_factor) throw new ErrorOperacion('prohibido', 'Confirmá la aprobación con el código de tu autenticador.');
 
   // Auth se consulta antes de abrir la transacción de escritura.
   await usuario.confirmarSegundoFactor(segundo_factor.factor_id, segundo_factor.codigo);
-  return guardarAprobacionDeCierre(usuario.id, idempotencia, periodoId, motivo_diferencia, usuario.contexto)
+  return guardarAprobacionDeCierre(usuario, idempotencia, periodoId, motivo_diferencia)
     .catch((error: unknown) => traducirErrorDb(error, 'aprobar_cierre'));
 }
 

@@ -32,7 +32,9 @@ let asientoOctubre: string;
 let asientoOctubreSinReversa: string;
 let asientoAbierto: string;
 let octubreId: string;
+let noviembreId: string;
 let pendienteId: string;
+let pendienteOrdenId: string;
 
 const nombreDueno = 'Dueña de Ejemplo';
 const nombreContador = 'Contador de Ejemplo';
@@ -41,6 +43,7 @@ const mensajeAdvertencia = 'Hay un control con advertencia. Aceptá la diferenci
 const mensajeOctubre = 'El período 10/2026 está cerrado. Para corregir, registrá una reversa en un mes abierto.';
 const mensajeActor = 'Solo una persona puede aprobar el cierre.';
 const cierreSoloPersona = { code: '42501', constraint_name: 'cierre_actor_persona', message: mensajeActor };
+const mensajeOrden = (mes: string) => `Cerrá primero el período ${mes} de este libro.`;
 
 function asiento(fecha: string) {
   return {
@@ -53,8 +56,8 @@ function registrarComo(fecha: string) {
   return registrar(solicitud(dueno.token, `/libros/${libroId}/asientos`, 'POST', asiento(fecha)), contexto(libroId));
 }
 
-function prepararMes(mes: string, resultado_control: string, clave = randomUUID(), actor = dueno) {
-  return preparar(solicitud(actor.token, `/libros/${libroId}/periodos`, 'POST', { mes, resultado_control }, clave), contexto(libroId));
+function prepararMes(mes: string, resultado_control: string, clave = randomUUID(), actor = dueno, libro = libroId) {
+  return preparar(solicitud(actor.token, `/libros/${libro}/periodos`, 'POST', { mes, resultado_control }, clave), contexto(libro));
 }
 
 function verPeriodo(mes: string, actor = dueno, libro = libroId) {
@@ -78,7 +81,7 @@ beforeAll(async () => {
   lector = await entrar(correo('lector'), true);
   ajeno = await entrar(correo('ajeno'), true);
   ({ id: sujetoId } = await conEstado(crear(solicitud(dueno.token, '/sujetos', 'POST', {
-    nombre: 'Café Ejemplo', tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', desde: '2026-01-01',
+    nombre: 'Café Ejemplo', tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', desde: '2026-10-01',
   })), 201));
   const { libros } = await conEstado(sujeto(solicitud(dueno.token, `/sujetos/${sujetoId}`), contexto(sujetoId)), 200);
   libroId = libros.find(({ nombre }: { nombre: string }) => nombre === 'Negocio').id;
@@ -92,6 +95,7 @@ beforeAll(async () => {
   await conEstado(aceptar(solicitud(contador.token, '/invitaciones', 'POST', { invitacion_id: invitacion })), 201);
 
   await conPostgres(async (bd) => {
+    await bd`update public.libros set fecha_arranque = '2026-10-15' where id = ${libroPersonal}`;
     await bd`insert into public.usuarios (id) values (${lector.id})`;
     await bd`insert into public.membresias (sujeto_id, usuario_id, rol, permisos)
       values (${sujetoId}, ${lector.id}, 'lectura', array['ver'])`;
@@ -109,10 +113,23 @@ beforeAll(async () => {
   ({ id: asientoOctubreSinReversa } = await conEstado(registrarComo('2026-10-31'), 201));
   await conEstado(registrarComo('2026-11-01'), 201);
   ({ id: asientoAbierto } = await conEstado(registrarComo('2026-12-01'), 201));
-  ({ id: pendienteId } = await conEstado(prepararMes('2026-09', 'advertencia'), 201));
+  ({ id: noviembreId } = await conEstado(prepararMes('2026-11', 'ok'), 201));
+  ({ id: pendienteId } = await conEstado(prepararMes('2026-12', 'advertencia'), 201));
 }, 60_000);
 
 afterAll(liberarMotor);
+
+test('noviembre queda pendiente mientras octubre está abierto, por API y SQL con el rol de aprobación', async () => {
+  expect(await conEstado(solicitarAprobacion(dueno.token, noviembreId, { segundo_factor: dueno.segundoFactor() }), 409))
+    .toEqual({ error: mensajeOrden('10/2026') });
+  await enTransaccionDePrueba(async (tx) => {
+    await comoAprobadorSQL(tx);
+    await rechaza(tx, (sp) => aprobarPorSQL(sp, noviembreId, null), {
+      code: 'FZ409', constraint_name: 'periodos_cierre_en_orden', message: mensajeOrden('10/2026'),
+    });
+  });
+  expect(await conEstado(verPeriodo('2026-11'), 200)).toMatchObject({ estado: 'listo_para_cerrar', aprobado_por: null });
+});
 
 test('el pedido deja octubre listo, protege el enlace y guarda quién aprobó la diferencia', async () => {
   expect(await conEstado(verPeriodo('2026-10'), 200)).toMatchObject({ mes: '2026-10', estado: 'abierto' });
@@ -137,7 +154,7 @@ test('el pedido deja octubre listo, protege el enlace y guarda quién aprobó la
   await conEstado(solicitarAprobacion(dueno.aal1, octubreId, motivo), 403);
   await conEstado(solicitarAprobacion(contador.token, octubreId, motivo), 403);
   await conEstado(solicitarAprobacion(lector.token, octubreId, motivo), 403);
-  await conEstado(prepararMes('2026-07', 'ok', randomUUID(), lector), 403);
+  await conEstado(prepararMes('2027-01', 'ok', randomUUID(), lector), 403);
   expect(await conEstado(solicitarAprobacion(dueno.token, octubreId, {}), 409)).toEqual({ error: mensajeAdvertencia });
   expect(await conEstado(solicitarAprobacion(dueno.token, octubreId, motivo), 403)).toEqual({
     error: 'Confirmá la aprobación con el código de tu autenticador.',
@@ -166,7 +183,7 @@ test('el pedido deja octubre listo, protege el enlace y guarda quién aprobó la
 
 test('octubre cerrado bloquea cargas y reversas por el motor y la API, pero la reversa entra en noviembre', async () => {
   expect(await conEstado(verPeriodo('2026-10', dueno, libroPersonal), 200)).toMatchObject({ estado: 'abierto' });
-  const actor = await UsuarioAutenticado.desdeToken(dueno.token);
+  const actor = await UsuarioAutenticado.desdeToken(dueno.token, 'api');
   for (const fecha of ['2026-10-01', '2026-10-31']) {
     expect(await conEstado(registrarComo(fecha), 409)).toEqual({ error: mensajeOctubre });
     await expect(registrarAsiento(actor, randomUUID(), { ...asiento(fecha), libro_id: libroId }))
@@ -186,7 +203,13 @@ test('octubre cerrado bloquea cargas y reversas por el motor y la API, pero la r
 });
 
 test('el contador habilitado aprueba y la revocación se aplica con la misma sesión', async () => {
-  const { id } = await conEstado(prepararMes('2026-11', 'ok'), 201);
+  const id = noviembreId;
+  await enTransaccionDePrueba(async (tx) => {
+    await comoAprobadorSQL(tx);
+    expect(await aprobarPorSQL(tx, id, null)).toEqual([{ cierre: {
+      id, estado: 'cerrado', aprobado_por: dueno.id, nombre_aprobador: nombreDueno,
+    } }]);
+  });
   await conEstado(cambiarPermisoContador(['ver', 'aprobar_cierre']), 200);
   await conEstado(cambiarPermisoContador(['ver']), 200);
   await conEstado(solicitarAprobacion(contador.token, id, { segundo_factor: contador.segundoFactor() }), 403);
@@ -203,17 +226,17 @@ test('la IA con una sesión firmada a nombre de la dueña puede preparar, pero P
     try {
       return await dueno.renovarToken();
     } finally {
-      await bd`update auth.users set raw_app_meta_data = raw_app_meta_data - 'actor_tipo' where id = ${dueno.id}`;
+      await bd`update auth.users set raw_app_meta_data = raw_app_meta_data || '{"actor_tipo":"persona"}'::jsonb where id = ${dueno.id}`;
     }
   });
   const sesionIa = { ...dueno, token: tokenIa };
-  const { id } = await conEstado(prepararMes('2026-08', 'ok', randomUUID(), sesionIa), 201);
+  const { id } = await conEstado(prepararMes('2027-01', 'ok', randomUUID(), sesionIa), 201);
   expect(await conEstado(solicitarAprobacion(tokenIa, id, { segundo_factor: dueno.segundoFactor() }), 403))
     .toEqual({ error: mensajeActor });
   await conEstado(registrar(
-    solicitud(tokenIa, `/libros/${libroId}/asientos`, 'POST', asiento('2026-08-01')), contexto(libroId),
+    solicitud(tokenIa, `/libros/${libroId}/asientos`, 'POST', asiento('2027-01-01')), contexto(libroId),
   ), 403);
-  expect(await conEstado(verPeriodo('2026-08'), 200)).toMatchObject({
+  expect(await conEstado(verPeriodo('2027-01'), 200)).toMatchObject({
     id, estado: 'listo_para_cerrar', preparado_por: dueno.id, preparado_actor_tipo: 'ia', preparado_canal: 'api',
     aprobado_por: null,
   });
@@ -230,9 +253,9 @@ async function comprobarSegundoFactor(id: string) {
 }
 
 test('control negativo de MFA: una sesión AAL2 con código inválido solo cierra si se omite la verificación', async () => {
-  const { id } = await conEstado(prepararMes('2026-07', 'ok'), 201);
+  const { id } = await conEstado(prepararMes('2026-10', 'ok', randomUUID(), dueno, libroPersonal), 201);
   await comprobarSegundoFactor(id);
-  expect(await conEstado(verPeriodo('2026-07'), 200)).toMatchObject({ estado: 'listo_para_cerrar' });
+  expect(await conEstado(verPeriodo('2026-10', dueno, libroPersonal), 200)).toMatchObject({ estado: 'listo_para_cerrar' });
   const sinVerificar = vi.spyOn(UsuarioAutenticado.prototype, 'confirmarSegundoFactor').mockResolvedValue(undefined);
   try {
     await expect(comprobarSegundoFactor(id)).rejects.toThrow('expected 200 to be 403');
@@ -240,8 +263,8 @@ test('control negativo de MFA: una sesión AAL2 con código inválido solo cierr
   } finally {
     sinVerificar.mockRestore();
   }
-  expect(await conEstado(verPeriodo('2026-07'), 200)).toMatchObject({ estado: 'cerrado' });
-  const { id: otroPedido } = await conEstado(prepararMes('2026-06', 'ok'), 201);
+  expect(await conEstado(verPeriodo('2026-10', dueno, libroPersonal), 200)).toMatchObject({ estado: 'cerrado' });
+  const { id: otroPedido } = await conEstado(prepararMes('2026-11', 'ok', randomUUID(), dueno, libroPersonal), 201);
   await comprobarSegundoFactor(otroPedido);
 });
 
@@ -254,13 +277,13 @@ const quitarRestriccion = (tabla: string, restriccion: string) => (tx: Transacci
   tx`alter table ${tx(`public.${tabla}`)} drop constraint ${tx(restriccion)}`;
 const octubreCerrado = { code: 'FZ409', constraint_name: 'periodo_cerrado', message: mensajeOctubre };
 
-function cargarPorSQL(tx: TransaccionPrueba, fecha: string) {
+function cargarPorSQL(tx: TransaccionPrueba, fecha: string, libro = libroId) {
   return tx`insert into public.asientos (libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal)
-    values (${libroId}, ${fecha}, 'manual', 'Asiento directo de prueba', ${dueno.id}, 'persona', 'api')`;
+    values (${libro}, ${fecha}, 'manual', 'Asiento directo de prueba', ${dueno.id}, 'persona', 'api')`;
 }
 
 function aprobarPorSQL(tx: TransaccionPrueba, id: string, motivo: string | null) {
-  return tx`select public.aprobar_cierre(${randomUUID()}::uuid, ${id}::uuid, ${motivo})`;
+  return tx`select public.aprobar_cierre(${randomUUID()}::uuid, ${id}::uuid, ${motivo}) as cierre`;
 }
 
 async function comoAprobadorSQL(
@@ -273,7 +296,7 @@ async function comoAprobadorSQL(
   const [rol] = await tx<{ puede: boolean }[]>`select pg_has_role(current_user, 'finperz_aprobador', 'SET') as puede`;
   if (!rol.puede) await tx`grant finperz_aprobador to current_user with inherit false, set true`;
   const { aal, ...contextoActor } = contexto;
-  await comoUsuarioSQL(tx, actor.id, aal, contextoActor);
+  await comoUsuarioSQL(tx, actor.id, contextoActor, aal);
   await tx`set local role finperz_aprobador`;
 }
 
@@ -289,16 +312,18 @@ test('Postgres requiere un actor humano explícito y AAL2 incluso con el rol de 
 });
 
 test('una transacción con una instantánea anterior debe reintentar después del cierre', async () => {
-  const { id } = await conEstado(prepararMes('2026-05', 'ok'), 201);
+  const { id } = await conEstado(verPeriodo('2026-11', dueno, libroPersonal), 200);
   await conPostgres(async (bd) => {
     await expect(bd.begin('isolation level repeatable read', async (tx) => {
-      await tx`select revision_periodos from public.libros where id = ${libroId}`;
+      await tx`select revision_periodos from public.libros where id = ${libroPersonal}`;
       await conEstado(solicitarAprobacion(dueno.token, id, { segundo_factor: dueno.segundoFactor() }), 200);
-      await cargarPorSQL(tx, '2026-05-05');
+      await cargarPorSQL(tx, '2026-11-05', libroPersonal);
     })).rejects.toMatchObject({ code: '40001' });
   });
-  const rechazo = await conEstado(registrarComo('2026-05-05'), 409);
-  expect(rechazo.error).toContain('El período 05/2026 está cerrado.');
+  await enTransaccionDePrueba((tx) => rechaza(tx, (sp) => cargarPorSQL(sp, '2026-11-05', libroPersonal), {
+    code: 'FZ409', constraint_name: 'periodo_cerrado', message: expect.stringContaining('El período 11/2026 está cerrado.'),
+  }));
+  ({ id: pendienteOrdenId } = await conEstado(prepararMes('2027-01', 'ok', randomUUID(), dueno, libroPersonal), 201));
 });
 
 test('el comando general tampoco admite aprobar y authenticated no puede asumir el rol', async () => {
@@ -306,15 +331,46 @@ test('el comando general tampoco admite aprobar y authenticated no puede asumir 
     expect(await tx`select rolcanlogin, pg_has_role('authenticated', 'finperz_aprobador', 'SET') as authenticated,
       pg_has_role('finperz_motor', 'finperz_aprobador', 'SET') as motor
       from pg_roles where rolname = 'finperz_aprobador'`).toEqual([{ rolcanlogin: false, authenticated: false, motor: true }]);
-    await comoUsuarioSQL(tx, dueno.id);
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
     const datos = { periodo_id: pendienteId, motivo_diferencia: motivoAceptado };
     await rechaza(tx, (sp) => sp`select * from public.ejecutar_comando(
       ${randomUUID()}::uuid, 'aprobar_cierre', ${JSON.stringify(datos)}::text::jsonb)`, { code: '22023' });
-    await rechaza(tx, (sp) => sp`insert into public.periodos (libro_id, mes, resultado_control, preparado_por)
-      values (${libroId}, '2026-04-01', 'ok', ${dueno.id})`, { code: '42501' });
+    await rechaza(tx, (sp) => sp`insert into public.periodos
+      (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo, preparado_canal)
+      values (${libroId}, '2027-02-01', 'ok', ${dueno.id}, 'persona', 'api')`, { code: '42501' });
     await rechaza(tx, (sp) => sp`update public.periodos set resultado_control = 'ok' where id = ${pendienteId}`, { code: '42501' });
     await rechaza(tx, (sp) => sp`delete from public.periodos where id = ${pendienteId}`, { code: '42501' });
   });
+});
+
+function prepararPorSQL(tx: TransaccionPrueba) {
+  const datos = { libro_id: libroId, mes: '2027-03-01', resultado_control: 'ok' };
+  return tx<{ respuesta: { id: string } }[]>`select * from public.ejecutar_comando(
+    ${randomUUID()}::uuid, 'preparar_cierre', ${JSON.stringify(datos)}::text::jsonb)`;
+}
+
+test('el comando conserva el actor y canal explícitos en el pedido y la auditoría', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'app' });
+    const [{ respuesta: { id } }] = await prepararPorSQL(tx);
+    expect(await tx`select preparado_actor_tipo, preparado_canal from public.periodos where id = ${id}`)
+      .toEqual([{ preparado_actor_tipo: 'persona', preparado_canal: 'app' }]);
+    expect(await tx`select actor_tipo, canal from public.auditoria where detalle->>'periodo_id' = ${id}`)
+      .toEqual([{ actor_tipo: 'persona', canal: 'app' }]);
+  });
+});
+
+test('el motor rechaza una sesión real sin el tipo de actor firmado por Auth', async () => {
+  const token = await conPostgres(async (bd) => {
+    await bd`update auth.users set raw_app_meta_data = raw_app_meta_data - 'actor_tipo' where id = ${dueno.id}`;
+    try {
+      return await dueno.renovarToken();
+    } finally {
+      await bd`update auth.users set raw_app_meta_data = raw_app_meta_data || '{"actor_tipo":"persona"}'::jsonb where id = ${dueno.id}`;
+    }
+  });
+  expect(await conEstado(prepararMes('2027-03', 'ok', randomUUID(), { ...dueno, token }), 403))
+    .toEqual({ error: 'El tipo de actor de la sesión no es válido.' });
 });
 
 // Si G1 rechaza antes, se la suspende en ambas corridas para comprobar G2 de forma independiente.
@@ -413,7 +469,7 @@ const protecciones: {
     nombre: 'G2 · authenticated no puede invocar la aprobación reservada al rol del motor',
     quitar: (tx) => tx`grant execute on function public.aprobar_cierre(uuid, uuid, text) to authenticated`,
     comprobar: async (tx) => {
-      await comoUsuarioSQL(tx, dueno.id, 'aal2', { actor_tipo: 'persona', canal: 'api' });
+      await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
       await rechaza(tx, (sp) => aprobarPorSQL(sp, pendienteId, motivoAceptado),
         { code: '42501', message: expect.stringContaining('permission denied for function aprobar_cierre') });
     },
@@ -433,6 +489,30 @@ const protecciones: {
       await rechaza(tx, (sp) => aprobarPorSQL(sp, pendienteId, motivoAceptado), cierreSoloPersona);
     },
   },
+  {
+    nombre: 'G2 · el rol de aprobación no saltea un mes sin cerrar',
+    quitar: (tx) => tx`create or replace function finperz_privado.exigir_cierres_anteriores(
+      p_libro uuid, p_arranque date, p_mes date
+    ) returns void language plpgsql set search_path = '' as $$ begin return; end; $$`,
+    comprobar: async (tx) => {
+      await comoAprobadorSQL(tx);
+      await rechaza(tx, (sp) => aprobarPorSQL(sp, pendienteOrdenId, null), {
+        code: 'FZ409', constraint_name: 'periodos_cierre_en_orden', message: mensajeOrden('12/2026'),
+      });
+    },
+  },
+  ...(['actor_tipo', 'canal'] as const).map((campo) => ({
+    nombre: `el comando exige ${campo} en el JWT de Postgres`,
+    quitar: (tx: TransaccionPrueba) => tx`create or replace function finperz_privado.contexto_actor()
+      returns table (actor_tipo text, canal text) language sql stable set search_path = '' as $$
+        select coalesce(auth.jwt()->>'actor_tipo', 'persona'), coalesce(auth.jwt()->>'canal', 'api');
+      $$`,
+    comprobar: async (tx: TransaccionPrueba) => {
+      const incompleto = campo === 'actor_tipo' ? { canal: 'api' } : { actor_tipo: 'persona' };
+      await comoUsuarioSQL(tx, dueno.id, incompleto);
+      await rechaza(tx, prepararPorSQL, { code: '42501', constraint_name: 'contexto_actor_requerido' });
+    },
+  })),
   {
     nombre: 'G2 · la base comprueba aprobar_cierre aunque la llamada venga del rol del motor',
     quitar: (tx) => tx`create or replace function finperz_privado.exigir_permiso_cierre(p_sujeto uuid)

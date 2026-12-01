@@ -1,6 +1,44 @@
 -- F1-05: el pedido pendiente y la aprobación humana viven en el mismo período del libro.
 alter table public.libros add column revision_periodos bigint not null default 0;
 
+-- Las altas por correo son interactivas. Auth registra el tipo al crear la cuenta y firma ese dato.
+create function finperz_privado.identificar_alta_por_correo()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if new.raw_app_meta_data->>'provider' = 'email' and not (new.raw_app_meta_data ? 'actor_tipo') then
+    new.raw_app_meta_data := new.raw_app_meta_data || '{"actor_tipo":"persona"}'::jsonb;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger identificar_alta_por_correo before insert on auth.users
+  for each row execute function finperz_privado.identificar_alta_por_correo();
+
+create function finperz_privado.contexto_actor()
+returns table (actor_tipo text, canal text)
+language plpgsql stable set search_path = '' as $$
+begin
+  actor_tipo := auth.jwt()->>'actor_tipo';
+  canal := auth.jwt()->>'canal';
+  if actor_tipo is null or actor_tipo not in ('persona', 'ia', 'proceso')
+    or canal is null or canal not in ('app', 'api', 'mcp', 'tarea_programada') then
+    raise insufficient_privilege using constraint = 'contexto_actor_requerido',
+      message = 'La operación requiere un tipo de actor y un canal válidos.';
+  end if;
+  return next;
+end;
+$$;
+
+alter table public.auditoria alter column actor_tipo drop default, alter column canal drop default;
+
+create or replace function finperz_privado.auditar(p_sujeto uuid, p_accion text, p_detalle jsonb)
+returns void language sql set search_path = '' as $$
+  insert into public.auditoria (sujeto_id, actor_id, actor_tipo, canal, accion, detalle)
+  select p_sujeto, auth.uid(), contexto.actor_tipo, contexto.canal, p_accion, p_detalle
+  from finperz_privado.contexto_actor() contexto;
+$$;
+
 create table public.periodos (
   id uuid primary key default gen_random_uuid(),
   libro_id uuid not null references public.libros,
@@ -8,8 +46,8 @@ create table public.periodos (
   resultado_control text not null check (resultado_control in ('ok', 'advertencia')),
   preparado_por uuid not null references public.usuarios,
   preparado_en timestamptz not null default now(),
-  preparado_actor_tipo text not null default 'persona' check (preparado_actor_tipo in ('persona', 'ia', 'proceso')),
-  preparado_canal text not null default 'api' check (preparado_canal in ('app', 'api', 'mcp', 'tarea_programada')),
+  preparado_actor_tipo text not null check (preparado_actor_tipo in ('persona', 'ia', 'proceso')),
+  preparado_canal text not null check (preparado_canal in ('app', 'api', 'mcp', 'tarea_programada')),
   aprobado_por uuid references public.usuarios,
   nombre_aprobador text,
   aprobado_en timestamptz,
@@ -119,8 +157,7 @@ begin
 
   insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo, preparado_canal)
   values (p_libro, p_mes, p_resultado, auth.uid(), p_actor_tipo, p_canal) returning id into v_id;
-  insert into public.auditoria (sujeto_id, actor_id, actor_tipo, canal, accion, detalle)
-  values (v_libro.sujeto_id, auth.uid(), p_actor_tipo, p_canal, 'preparar_cierre',
+  perform finperz_privado.auditar(v_libro.sujeto_id, 'preparar_cierre',
     jsonb_build_object('periodo_id', v_id, 'libro_id', p_libro, 'mes', p_mes, 'control_de_ejemplo', p_resultado));
   return v_id;
 end;
@@ -138,6 +175,7 @@ begin
     raise insufficient_privilege using constraint = 'cierre_actor_persona',
       message = 'Solo una persona puede aprobar el cierre.';
   end if;
+  perform finperz_privado.contexto_actor();
 end;
 $$;
 
@@ -170,11 +208,31 @@ begin
 end;
 $$;
 
+create function finperz_privado.exigir_cierres_anteriores(p_libro uuid, p_arranque date, p_mes date)
+returns void language plpgsql set search_path = '' as $$
+declare
+  v_mes_abierto date;
+begin
+  select serie.mes::date into v_mes_abierto
+    from generate_series(date_trunc('month', p_arranque::timestamp),
+      p_mes::timestamp - interval '1 month', interval '1 month') as serie(mes)
+    where not exists (
+      select 1 from public.periodos p
+        where p.libro_id = p_libro and p.mes = serie.mes::date and p.aprobado_por is not null
+    )
+    order by serie.mes limit 1;
+  if found then
+    raise sqlstate 'FZ409' using constraint = 'periodos_cierre_en_orden',
+      message = format('Cerrá primero el período %s de este libro.', to_char(v_mes_abierto, 'MM/YYYY'));
+  end if;
+end;
+$$;
+
 -- La API puede recuperar una respuesta idempotente antes de pedir otro código de segundo factor.
 create function public.consultar_aprobacion_cierre(p_clave uuid, p_periodo uuid, p_motivo text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  v_sujeto uuid;
+  v_libro public.libros;
   v_periodo public.periodos;
   v_respuesta jsonb;
 begin
@@ -182,14 +240,15 @@ begin
   select p.* into v_periodo from public.periodos p join public.libros l on l.id = p.libro_id
     where p.id = p_periodo and public.tiene_permiso(l.sujeto_id, 'ver');
   if not found then raise no_data_found; end if;
-  select sujeto_id into strict v_sujeto from public.libros where id = v_periodo.libro_id;
-  perform finperz_privado.exigir_permiso_cierre(v_sujeto);
+  select * into strict v_libro from public.libros where id = v_periodo.libro_id;
+  perform finperz_privado.exigir_permiso_cierre(v_libro.sujeto_id);
   p_motivo := nullif(trim(p_motivo), '');
   v_respuesta := finperz_privado.respuesta_aprobacion(p_clave, p_periodo, p_motivo);
   if v_respuesta is not null then return v_respuesta; end if;
   if v_periodo.aprobado_por is not null then
     raise sqlstate 'FZ409' using message = 'El período está cerrado.';
   end if;
+  perform finperz_privado.exigir_cierres_anteriores(v_libro.id, v_libro.fecha_arranque, v_periodo.mes);
   if v_periodo.resultado_control = 'advertencia' and p_motivo is null then
     raise sqlstate 'FZ409' using message = 'Hay un control con advertencia. Aceptá la diferencia con un motivo para cerrar.';
   end if;
@@ -229,7 +288,7 @@ begin
   on conflict do nothing;
   -- Si otra operación usó la clave concurrentemente, validá la firma después de que termine.
   perform 1 from finperz_privado.claves_idempotencia where usuario_id = auth.uid() and clave = p_clave for update;
-  perform 1 from public.libros where id = v_libro.id for no key update;
+  select * into strict v_libro from public.libros where id = v_libro.id for no key update;
   perform finperz_privado.exigir_permiso_cierre(v_libro.sujeto_id);
   v_respuesta := finperz_privado.respuesta_aprobacion(p_clave, p_periodo, p_motivo);
   if v_respuesta is not null then return v_respuesta; end if;
@@ -238,6 +297,7 @@ begin
   if v_periodo.aprobado_por is not null then
     raise sqlstate 'FZ409' using message = 'El período está cerrado.';
   end if;
+  perform finperz_privado.exigir_cierres_anteriores(v_libro.id, v_libro.fecha_arranque, v_periodo.mes);
   if v_periodo.resultado_control = 'ok' and p_motivo is not null then
     raise sqlstate 'FZ400' using message = 'El control no tiene una diferencia para aceptar.';
   end if;
@@ -252,8 +312,7 @@ begin
   update public.libros set revision_periodos = revision_periodos + 1 where id = v_libro.id;
   v_respuesta := jsonb_build_object('id', p_periodo, 'estado', v_periodo.estado, 'aprobado_por', v_periodo.aprobado_por,
     'nombre_aprobador', v_periodo.nombre_aprobador);
-  insert into public.auditoria (sujeto_id, actor_id, actor_tipo, canal, accion, detalle)
-  values (v_libro.sujeto_id, auth.uid(), 'persona', auth.jwt()->>'canal', 'aprobar_cierre',
+  perform finperz_privado.auditar(v_libro.sujeto_id, 'aprobar_cierre',
     jsonb_build_object('periodo_id', p_periodo, 'libro_id', v_libro.id, 'mes', v_periodo.mes,
       'motivo_diferencia', p_motivo, 'nombre_aprobador', v_periodo.nombre_aprobador));
   update finperz_privado.claves_idempotencia set respuesta = v_respuesta
@@ -274,9 +333,11 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_pedido finperz_privado.claves_idempotencia;
   v_sujeto uuid := (p_datos->>'sujeto_id')::uuid;
-  v_actor_tipo text := coalesce(auth.jwt()->>'actor_tipo', 'persona');
+  v_actor_tipo text;
+  v_canal text;
 begin
   if public.correo_verificado() is null then raise insufficient_privilege; end if;
+  select actor_tipo, canal into v_actor_tipo, v_canal from finperz_privado.contexto_actor();
   if v_actor_tipo <> 'persona' and p_operacion is distinct from 'preparar_cierre' then raise insufficient_privilege; end if;
   if p_operacion = 'guardar_cotizacion_manual' and (p_datos ? 'origen' or p_datos ? 'fuente') then
     raise invalid_parameter_value;
@@ -319,7 +380,7 @@ begin
     when 'preparar_cierre' then
       respuesta := jsonb_build_object('id', finperz_privado.preparar_cierre(
         (p_datos->>'libro_id')::uuid, (p_datos->>'mes')::date, p_datos->>'resultado_control',
-        v_actor_tipo, coalesce(auth.jwt()->>'canal', 'api')));
+        v_actor_tipo, v_canal));
     when 'cargar_plan_gastronomia' then
       perform finperz_privado.cargar_plan_gastronomia((p_datos->>'libro_id')::uuid);
       respuesta := '{}';
@@ -330,13 +391,12 @@ begin
     when 'guardar_cotizacion_manual' then
       respuesta := jsonb_build_object('id', finperz_privado.guardar_cotizacion_manual(
         v_sujeto, (p_datos->>'fecha')::date, p_datos->>'tipo', p_datos->>'valor_millonesimas'));
-    -- Hasta F1-07, la única puerta es la API y actúa una persona.
     when 'registrar_asiento' then
       respuesta := finperz_privado.registrar_asiento((p_datos->>'libro_id')::uuid, (p_datos->>'fecha')::date,
-        p_datos->>'tipo', p_datos->>'motivo', p_datos->'renglones', 'persona', 'api');
+        p_datos->>'tipo', p_datos->>'motivo', p_datos->'renglones', v_actor_tipo, v_canal);
     when 'revertir_asiento' then
       respuesta := finperz_privado.revertir_asiento((p_datos->>'asiento_id')::uuid, (p_datos->>'fecha')::date,
-        p_datos->>'motivo', 'persona', 'api');
+        p_datos->>'motivo', v_actor_tipo, v_canal);
     else
       raise invalid_parameter_value;
   end case;

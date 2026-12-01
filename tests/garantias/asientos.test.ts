@@ -404,7 +404,7 @@ async function rechaza(tx: TransaccionPrueba, consulta: (sp: TransaccionPrueba) 
 }
 
 async function comprobarSinEscrituraDirecta(tx: TransaccionPrueba) {
-  await comoUsuarioSQL(tx, dueno.id);
+  await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
   await rechaza(tx, (sp) => sp`update public.asientos set motivo = 'Editado' where id = ${apertura.id}`, { code: '42501' });
   await rechaza(tx, (sp) => sp`delete from public.renglones where asiento_id = ${apertura.id}`, { code: '42501' });
   await rechaza(tx, (sp) => sp`insert into public.asientos (libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal)

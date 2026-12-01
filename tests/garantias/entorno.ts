@@ -159,7 +159,7 @@ export async function enTransaccionDePrueba(probar: (tx: TransaccionPrueba) => P
 }
 
 export async function comoUsuarioSQL(
-  tx: TransaccionPrueba, usuarioId: string, aal = 'aal2', contexto: { actor_tipo?: string; canal?: string } = {},
+  tx: TransaccionPrueba, usuarioId: string, contexto: { actor_tipo?: string; canal?: string }, aal = 'aal2',
 ) {
   await tx`set local role authenticated`;
   await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: usuarioId, role: 'authenticated', aal, ...contexto })}, true)`;

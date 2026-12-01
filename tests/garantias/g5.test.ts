@@ -15,7 +15,7 @@ import { GET as sujeto, PATCH as cambiarCondicion } from '../../apps/web/app/api
 import { GET as sujetos, POST as crear } from '../../apps/web/app/api/v1/sujetos/route';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import {
-  api, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion,
+  api, comoUsuarioSQL, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion,
 } from './entorno';
 
 const claveInvitacion = randomUUID();
@@ -156,8 +156,7 @@ test('el historial fiscal distingue marzo y el día del cambio', async () => {
 });
 
 async function comoTercero(bd: TransaccionPrueba, aal = 'aal2') {
-  await bd`set local role authenticated`;
-  await bd`select set_config('request.jwt.claims', ${JSON.stringify({ sub: tercero.id, role: 'authenticated', aal })}, true)`;
+  await comoUsuarioSQL(bd, tercero.id, { actor_tipo: 'persona', canal: 'api' }, aal);
 }
 
 async function verificarAislamiento(bd: TransaccionPrueba) {
@@ -362,7 +361,7 @@ test('avisa si no hay fuente y registra cotizaciones manuales y simuladas conser
       .toEqual({ error: 'Usá coma para los decimales, sin puntos de miles' });
   }
 
-  const actor = await UsuarioAutenticado.desdeToken(dueno.token);
+  const actor = await UsuarioAutenticado.desdeToken(dueno.token, 'api');
   const pedido = { sujeto_id: cafeId, fecha, origen: 'automatica' };
   const noResponde = { consultar: vi.fn().mockRejectedValue(new Error('caída de prueba')) };
   await expect(registrarCotizacion(actor, randomUUID(), pedido, noResponde)).resolves.toMatchObject({
@@ -396,7 +395,7 @@ test('avisa si no hay fuente y registra cotizaciones manuales y simuladas conser
 });
 
 test('dos pedidos automáticos concurrentes con la misma clave guardan una sola cotización', async () => {
-  const actor = await UsuarioAutenticado.desdeToken(dueno.token);
+  const actor = await UsuarioAutenticado.desdeToken(dueno.token, 'api');
   const clave = randomUUID();
   const fecha = '2026-03-07';
   const solicitud = { sujeto_id: cafeId, fecha, origen: 'automatica' };
@@ -414,9 +413,7 @@ test('dos pedidos automáticos concurrentes con la misma clave guardan una sola 
 });
 
 async function comoDuenoSQL(tx: TransaccionPrueba) {
-  await tx`set local role authenticated`;
-  await tx`select set_config('request.jwt.claims',
-    ${JSON.stringify({ sub: dueno.id, role: 'authenticated', aal: 'aal2' })}, true)`;
+  await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
 }
 
 const fechaSinCotizaciones = '2026-03-06';
@@ -452,7 +449,7 @@ test('solo el rol del adaptador puede guardar cotizaciones automáticas', async 
     }
   });
 
-  const actor = await UsuarioAutenticado.desdeToken(dueno.token);
+  const actor = await UsuarioAutenticado.desdeToken(dueno.token, 'api');
   // @ts-expect-error El comando automático no forma parte del despachador del motor.
   await expect(ejecutarComando(actor, 'guardar_cotizacion_automatica', randomUUID(), entrada))
     .rejects.toMatchObject({ codigo: 'entrada' });
@@ -597,8 +594,7 @@ test('normaliza el CUIT y valida dígito y prefijo por la API y en SQL', async (
 test('la base rechaza una cotización fraccionaria antes de convertirla a bigint', async () => {
   await conPostgres(async (bd) => {
     await expect(bd.begin(async (tx) => {
-      await tx`set local role authenticated`;
-      await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: dueno.id, role: 'authenticated', aal: 'aal2' })}, true)`;
+      await comoDuenoSQL(tx);
       const entrada = { sujeto_id: cafeId, fecha: '2026-03-04', tipo: 'BNA vendedor', valor_millonesimas: '100.5' };
       await tx`select * from public.ejecutar_comando(${randomUUID()}::uuid, 'guardar_cotizacion_manual', ${JSON.stringify(entrada)}::text::jsonb)`;
     })).rejects.toMatchObject({ code: '22023' });
