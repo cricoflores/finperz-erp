@@ -258,6 +258,10 @@ test('las dos puertas humanas rechazan fzia_ y MCP rechaza el JWT humano', async
     name: 'consultar_sujeto', arguments: { datos, actor_tipo: 'persona', canal: 'app' },
   });
   expect(falsificado.cuerpo.result.isError).toBe(true);
+  const preparado = { mes: '2027-01', resultado_control: 'ok', actor_tipo: 'ia', canal: 'mcp' };
+  await conEstado(delApp('preparar_cierre', { ...preparado, libro_id: cafe.libro }), 400);
+  await conEstado(preparar(solicitud(dueno.token, `/libros/${cafe.libro}/periodos`, 'POST', preparado),
+    contexto(cafe.libro)), 400);
 });
 
 test('una credencial sigue aislada aunque su creador vea ambos sujetos', async () => {
@@ -392,9 +396,8 @@ test('F1-05 y F1-06 · aunque la llave esté prendida, MCP no aprueba cierres ni
   expect(await delMcp('aprobar_cierre', { periodo_id: noviembreId, motivo_diferencia: 'Diferencia inventada' },
     credencialDueno.token, randomUUID()))
     .toEqual({ estado: 403, error: 'Solo una persona puede aprobar el cierre.' });
-  expect(await delMcp('cambiar_llave_ia', { libro_id: cafe.libro, modo: 'modo_aprobacion' },
-    credencialDueno.token, randomUUID()))
-    .toEqual({ estado: 403, error: 'Solo el dueño, como persona, cambia la llave de confirmación de la IA.' });
+  await mismoRechazo('cambiar_llave_ia', { libro_id: cafe.libro, modo: 'modo_aprobacion' },
+    cambiarLlave('modo_aprobacion', contador), 403, contador, credencialContador);
   expect(await delMcp('corregir_propuesta', { propuesta_id: sinRegla.id, contrapartida_id: ventas, ensenar_regla: 'otro' },
     credencialDueno.token, randomUUID()))
     .toEqual({ estado: 403, error: 'Una regla la aprueba una persona con permiso para confirmar propuestas.' });
@@ -504,6 +507,22 @@ const protecciones: {
     falla: 'revocación',
   },
   {
+    nombre: 'el canje comprueba que el creador siga siendo miembro',
+    aislar: (tx) => tx`delete from public.membresias where sujeto_id = ${cafe.id} and usuario_id = ${contador.id}`,
+    quitar: async (tx) => {
+      const [{ cuerpo }] = await tx<{ cuerpo: string }[]>`select
+        pg_get_functiondef('public.canjear_credencial_mcp(text)'::regprocedure) as cuerpo`;
+      const mutacion = cuerpo.replace(/^ {6}and exists \(select 1 from public\.membresias [^\n]*\)\n/m, '');
+      expect(mutacion === cuerpo).toBe(false);
+      await tx.unsafe(mutacion);
+    },
+    comprobar: async (tx) => {
+      await comoRolDePrueba(tx, 'finperz_mcp');
+      expect(await canjearPorSql(tx, credencialContador), 'membresía vigente').toHaveLength(0);
+    },
+    falla: 'membresía vigente',
+  },
+  {
     nombre: 'el canje queda reservado al rol MCP',
     quitar: (tx) => tx`grant execute on function public.canjear_credencial_mcp(text) to authenticated`,
     comprobar: async (tx) => {
@@ -548,6 +567,29 @@ const protecciones: {
       await comoRolDePrueba(tx, 'finperz_aprobador');
       await expect(tx.savepoint((sp) => sp`select public.aprobar_cierre(${randomUUID()}::uuid, ${noviembreId}::uuid,
         'Diferencia inventada')`)).rejects.toMatchObject({ code: '42501', constraint_name: 'cierre_actor_persona' });
+    },
+    falla: 'promise resolved',
+  },
+  {
+    nombre: 'la base impide cambiar la llave a una credencial cuyo creador es dueño',
+    quitar: (tx) => tx`alter table public.libros disable trigger libros_llave_ia_solo_dueno`,
+    comprobar: async (tx) => {
+      await comoAsistenteSql(tx);
+      await tx`reset role`;
+      await expect(tx.savepoint((sp) => sp`update public.libros set llave_ia = 'modo_aprobacion' where id = ${cafe.libro}`))
+        .rejects.toMatchObject({ code: '42501', constraint_name: 'llave_ia_solo_dueno' });
+    },
+    falla: 'promise resolved',
+  },
+  {
+    nombre: 'la base impide que la credencial apruebe una regla',
+    quitar: (tx) => tx`alter table public.reglas disable trigger reglas_aprobadas_por_persona`,
+    comprobar: async (tx) => {
+      await comoAsistenteSql(tx);
+      await tx`reset role`;
+      await expect(tx.savepoint((sp) => sp`insert into public.reglas (libro_id, patron, contrapartida_id, aprobada_por)
+        values (${cafe.libro}, 'regla inventada sin aprobación', ${ventas}, ${dueno.id})`))
+        .rejects.toMatchObject({ code: '42501', constraint_name: 'reglas_aprobadas_por_persona' });
     },
     falla: 'promise resolved',
   },
