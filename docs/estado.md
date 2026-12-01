@@ -10,8 +10,8 @@
 | F1-01 Esqueleto y CI | #26 | #35 | ✅ mergeado |
 | F1-02 Sujetos, libros, usuarios y permisos | #27 | #36 | ✅ mergeado |
 | F1-03 Dinero, monedas, cotizaciones y plan de cuentas | #28 | #38 | ✅ mergeado |
-| F1-04 Asientos, reversas y auditoría | #29 | — | 🔧 en la fábrica; tiene notas del Experto en el issue |
-| F1-05 Períodos, bloqueo y aprobación del cierre | #30 | — | en espera |
+| F1-04 Asientos, reversas y auditoría | #29 | #40 | ✅ mergeado (mejoras pendientes: redondeo floor(n/2), reversa con cuenta desactivada, separar pruebas, prueba de aperturas simultáneas) |
+| F1-05 Períodos, bloqueo y aprobación del cierre | #30 | — | 🔧 en la fábrica (Codex) |
 | F1-06 Importación idempotente y bandeja | #31 | — | en espera |
 | F1-07 API REST y MCP | #32 | — | en espera; tiene nota sobre `auditar()` con canal IA |
 | F1-08 Copias de seguridad probadas | #33 | — | en espera; tiene la checklist manual del piloto |
