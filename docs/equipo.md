@@ -26,5 +26,8 @@ Todos pueden escribir análisis en `docs/referencias/`, cada uno desde su mirada
 3. Cada uno trabaja en una rama y abre un pull request.
 4. El CEO revisa, junta y le trae a Cristian lo que necesita aprobación.
 
+
+**Al retomar en una sesión nueva:** leer primero `docs/estado.md`. Los IDs de sesión de la tabla pueden cambiar si el equipo se muda de cuenta.
+
 ## Más adelante
 Diseño (UX/UI, con el sistema visual de finperz), Desarrollo por módulo, QA, Comunidad / Open Source.
