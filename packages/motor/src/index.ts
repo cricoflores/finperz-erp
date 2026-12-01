@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import { comoUsuario, guardarAprobacionDeCierre, guardarCotizacionAutomatica, sql, type CierreAprobado } from '@finperz/db';
+import { ErrorDeFormato, leerCsvGenerico } from '@finperz/importadores';
 import { z } from 'zod';
 
 import { enviarAccesoPorCorreo, type UsuarioAutenticado } from './auth';
@@ -56,7 +58,30 @@ const cabeceraAsiento = z.strictObject({
   motivo,
 });
 
+const movimientoImportado = z.strictObject({
+  linea: z.int().min(2).max(5002),
+  fecha: z.iso.date(),
+  concepto: z.string().min(1).max(200),
+  sentido: z.enum(['entrada', 'salida']),
+  importe: centavos,
+});
+const pedidoImportacion = z.strictObject({
+  libro_id: identificador,
+  cuenta_id: identificador,
+  formato: z.literal('csv_generico'),
+  nombre_archivo: z.string().trim().min(1).max(200),
+});
+const patronDeRegla = z.string().trim().toLowerCase().min(2).max(120);
+
 const datosComando = {
+  importar_archivo: pedidoImportacion.extend({
+    huella: z.string().regex(/^[0-9a-f]{64}$/), filas: z.array(movimientoImportado).min(1).max(5000),
+  }),
+  corregir_propuesta: z.strictObject({
+    propuesta_id: identificador, contrapartida_id: identificador, ensenar_regla: patronDeRegla.optional(),
+  }),
+  confirmar_propuestas: z.strictObject({ libro_id: identificador, propuestas: z.array(identificador).min(1).max(500) }),
+  cambiar_llave_ia: z.strictObject({ libro_id: identificador, modo: z.enum(['modo_aprobacion', 'reglas_aprobadas']) }),
   preparar_cierre: z.strictObject({
     libro_id: identificador, mes: z.iso.date().refine((fecha) => fecha.endsWith('-01')), resultado_control: resultadoControl,
   }),
@@ -89,7 +114,10 @@ function traducirErrorDb(error: unknown, comando?: keyof typeof datosComando | '
   const codigo = error instanceof Error && 'code' in error ? error.code : undefined;
   const restriccion = error instanceof Error && 'constraint_name' in error ? error.constraint_name : undefined;
   const mensaje = error instanceof Error ? error.message : '';
-  if (restriccion === 'cierre_actor_persona' || restriccion === 'cierre_aal2' || restriccion === 'contexto_actor_requerido') {
+  if ([
+    'cierre_actor_persona', 'cierre_aal2', 'contexto_actor_requerido', 'propuestas_permiso_confirmar', 'ia_llave_apagada',
+    'ia_sin_regla_aprobada', 'propuestas_actor_confirmar', 'llave_ia_solo_dueno', 'reglas_aprobadas_por_persona',
+  ].includes(String(restriccion))) {
     throw new ErrorOperacion('prohibido', mensaje);
   }
   if (codigo === '42501') throw new ErrorOperacion('prohibido', 'No tenés permiso para esta operación.');
@@ -98,7 +126,9 @@ function traducirErrorDb(error: unknown, comando?: keyof typeof datosComando | '
   if (restriccion === 'periodos_advertencia_con_motivo') {
     throw new ErrorOperacion('conflicto', 'Hay un control con advertencia. Aceptá la diferencia con un motivo para cerrar.');
   }
-  if (restriccion === 'asientos_inmutables' || restriccion === 'cuentas_saldo_cero_al_desactivar') {
+  if (restriccion === 'importaciones_completas') throw new ErrorOperacion('entrada', mensaje);
+  if (restriccion === 'asientos_inmutables' || restriccion === 'cuentas_saldo_cero_al_desactivar'
+    || restriccion === 'propuestas_confirmadas_inmutables' || restriccion === 'importaciones_inmutables') {
     throw new ErrorOperacion('conflicto', mensaje);
   }
   if (restriccion === 'asientos_una_reversa') throw new ErrorOperacion('conflicto', 'El asiento ya se revirtió.');
@@ -108,7 +138,12 @@ function traducirErrorDb(error: unknown, comando?: keyof typeof datosComando | '
   if (restriccion === 'asientos_apertura_unica') throw new ErrorOperacion('conflicto', mensaje);
   if (codigo === 'P0002') {
     if (comando === 'aprobar_cierre') throw new ErrorOperacion('no_encontrado', 'No se encontró el pedido de cierre.');
-    if (comando === 'preparar_cierre') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'cambiar_llave_ia') {
+      throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    }
+    if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas') {
+      throw new ErrorOperacion('no_encontrado', 'No se encontró la propuesta en el libro.');
+    }
     const entidad = comando === 'cambiar_permisos_contador' ? 'la membresía'
       : comando === 'revertir_asiento' ? 'el asiento' : 'la cuenta';
     throw new ErrorOperacion('no_encontrado', `No se encontró ${entidad}.`);
@@ -400,4 +435,44 @@ export async function rechazarCambioDeAsiento(usuario: UsuarioAutenticado, id: s
     throw new ErrorOperacion('conflicto', 'Un asiento registrado no se edita ni se borra. Este asiento ya se revirtió.');
   }
   throw new ErrorOperacion('conflicto', 'Un asiento registrado no se edita ni se borra. Para corregirlo, registrá su reversa.');
+}
+
+// G8, código primero: el archivo se lee con un importador determinista fuera de la base y fuera de
+// cualquier transacción; la base solo recibe los movimientos ya validados y la huella del archivo.
+export function importarArchivo(usuario: UsuarioAutenticado, clave: unknown, entrada: unknown) {
+  const idempotencia = validar(identificador, clave);
+  const { contenido, ...pedido } = validar(pedidoImportacion.extend({ contenido: z.string().max(1_000_000) }), entrada);
+  let movimientos: ReturnType<typeof leerCsvGenerico>;
+  try {
+    movimientos = leerCsvGenerico(contenido);
+  } catch (error) {
+    if (error instanceof ErrorDeFormato) throw new ErrorOperacion('entrada', error.message);
+    throw error;
+  }
+  return ejecutarComando(usuario, 'importar_archivo', idempotencia, {
+    ...pedido,
+    huella: createHash('sha256').update(contenido, 'utf8').digest('hex'),
+    filas: movimientos.map(({ importe, ...movimiento }) => ({ ...movimiento, importe: importe.toString() })),
+  });
+}
+
+export function listarPropuestas(usuario: UsuarioAutenticado, id: string, estado: string | null) {
+  const libroId = validar(identificador, id);
+  const filtro = estado === null ? null : validar(z.enum(['pendiente', 'confirmada']), estado);
+  return comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const resultado = await sql<Record<string, unknown>>`
+      select p.id, p.importacion_id, p.linea, p.fecha::text as fecha, p.concepto, p.sentido,
+        p.importe::text as importe_centavos, p.cuenta_origen_id, p.contrapartida_id, c.codigo as contrapartida_codigo,
+        p.regla_id, r.patron as regla_patron, r.aprobada_por as regla_aprobada_por,
+        p.corregida_por, p.estado, p.asiento_id
+      from public.propuestas p
+        left join public.cuentas c on c.id = p.contrapartida_id
+        left join public.reglas r on r.id = p.regla_id
+      where p.libro_id = ${libroId}::uuid and (${filtro}::text is null or p.estado = ${filtro}::text)
+      order by p.fecha, p.importacion_id, p.linea
+    `.execute(tx);
+    return resultado.rows;
+  });
 }

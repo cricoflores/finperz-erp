@@ -5,6 +5,8 @@ import { DELETE as borrarCuenta, PATCH as desactivarCuenta } from '../../apps/we
 import { GET as listarCuentas, POST as cargarPlan } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
 import { POST as registrarAsiento } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
 import { POST as prepararCierre } from '../../apps/web/app/api/v1/libros/[id]/periodos/route';
+import { POST as importar } from '../../apps/web/app/api/v1/libros/[id]/importaciones/route';
+import { PATCH as corregirPropuesta } from '../../apps/web/app/api/v1/propuestas/[id]/route';
 import { POST as revertirAsiento } from '../../apps/web/app/api/v1/asientos/[id]/reversa/route';
 import { GET as cotizaciones, POST as guardarCotizacion } from '../../apps/web/app/api/v1/sujetos/[id]/cotizaciones/route';
 import { ejecutarComando, registrarCotizacion, UsuarioAutenticado } from '../../packages/motor/src';
@@ -75,6 +77,18 @@ beforeAll(async () => {
   await conEstado(prepararCierre(solicitud(dueno.token, `/libros/${libroCafeId}/periodos`, 'POST', {
     mes: '2026-10', resultado_control: 'advertencia',
   }), contexto(libroCafeId)), 201);
+  // Una importación pendiente en la bandeja y una regla enseñada, para el aislamiento de sus tablas.
+  const ventas = plan.find(({ codigo }: { codigo: string }) => codigo === '4.1.01').id;
+  const billetera = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.03').id;
+  const { id: importacionId } = await conEstado(importar(solicitud(dueno.token, `/libros/${libroCafeId}/importaciones`, 'POST', {
+    formato: 'csv_generico', cuenta_id: billetera, nombre_archivo: 'billetera-inventada.csv',
+    contenido: 'fecha;concepto;importe\n02/03/2026;Venta inventada;100\nfin;1;100\n',
+  }), contexto(libroCafeId)), 201);
+  const [{ id: propuestaId }] = await conPostgres((bd) => bd<{ id: string }[]>`
+    select id from public.propuestas where importacion_id = ${importacionId}`);
+  await conEstado(corregirPropuesta(solicitud(dueno.token, `/propuestas/${propuestaId}`, 'PATCH', {
+    contrapartida_id: ventas, ensenar_regla: 'venta',
+  }), contexto(propuestaId)), 200);
 }, 45_000);
 
 afterAll(liberarMotor);
@@ -177,6 +191,12 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.renglones').toHaveLength(0);
   expect(await bd`select id from public.asientos where libro_id = ${libroCafeId}`,
     'aislamiento de public.asientos').toHaveLength(0);
+  expect(await bd`select id from public.importaciones where libro_id = ${libroCafeId}`,
+    'aislamiento de public.importaciones').toHaveLength(0);
+  expect(await bd`select id from public.propuestas where libro_id = ${libroCafeId}`,
+    'aislamiento de public.propuestas').toHaveLength(0);
+  expect(await bd`select id from public.reglas where libro_id = ${libroCafeId}`,
+    'aislamiento de public.reglas').toHaveLength(0);
   expect(await bd`select id from public.periodos where libro_id = ${libroCafeId}`,
     'aislamiento de public.periodos').toHaveLength(0);
   expect(await bd`select id from public.cotizaciones where sujeto_id = ${cafeId}`,
