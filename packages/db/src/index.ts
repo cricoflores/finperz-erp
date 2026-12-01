@@ -5,6 +5,7 @@ import postgres from 'postgres';
 export type ContextoActor = Readonly<{
   actor_tipo: 'persona' | 'ia' | 'proceso';
   canal: 'app' | 'api' | 'mcp' | 'tarea_programada';
+  credencial_id?: string;
 }>;
 type Identidad = Readonly<{ id: string; contexto: ContextoActor }>;
 
@@ -32,9 +33,8 @@ export interface Modelo {
 
 let conexion: Kysely<Modelo> | undefined;
 
-async function conIdentidad<T>(
-  usuario: Identidad,
-  rol: 'authenticated' | 'finperz_cotizador' | 'finperz_aprobador',
+async function conRol<T>(
+  rol: 'authenticated' | 'finperz_cotizador' | 'finperz_aprobador' | 'finperz_mcp',
   operacion: (tx: Transaction<Modelo>) => Promise<T>,
 ) {
   if (!conexion) {
@@ -51,8 +51,18 @@ async function conIdentidad<T>(
 
   return conexion.transaction().execute(async (tx) => {
     await sql`set local role ${sql.id(rol)}`.execute(tx);
-    const { actor_tipo, canal } = usuario.contexto;
-    const identidad = JSON.stringify({ sub: usuario.id, role: 'authenticated', aal: 'aal2', actor_tipo, canal });
+    return operacion(tx);
+  });
+}
+
+function conIdentidad<T>(
+  usuario: Identidad,
+  rol: 'authenticated' | 'finperz_cotizador' | 'finperz_aprobador',
+  operacion: (tx: Transaction<Modelo>) => Promise<T>,
+) {
+  return conRol(rol, async (tx) => {
+    const { actor_tipo, canal, credencial_id } = usuario.contexto;
+    const identidad = JSON.stringify({ sub: usuario.id, role: 'authenticated', aal: 'aal2', actor_tipo, canal, credencial_id });
     await sql`select set_config('request.jwt.claims', ${identidad}, true)`.execute(tx);
     return operacion(tx);
   });
@@ -89,6 +99,28 @@ export function guardarAprobacionDeCierre(
       select public.aprobar_cierre(${clave}::uuid, ${periodoId}::uuid, ${motivo}) as cierre
     `.execute(tx);
     return resultado.rows[0].cierre;
+  });
+}
+
+export type CredencialAsistente = { id: string; nombre: string; sujeto_id: string; creada_en: string; vence_en: string };
+
+export function guardarCredencialAsistente(
+  usuario: Identidad, clave: string, sujetoId: string, nombre: string, dias: number, hash: string,
+) {
+  return conIdentidad(usuario, 'finperz_aprobador', async (tx) => {
+    const resultado = await sql<{ respuesta: CredencialAsistente; repetido: boolean }>`
+      select * from public.crear_credencial_mcp(${clave}::uuid, ${sujetoId}::uuid, ${nombre}, ${dias}, ${hash})
+    `.execute(tx);
+    return resultado.rows[0];
+  });
+}
+
+export function canjearHashAsistente(hash: string) {
+  return conRol('finperz_mcp', async (tx) => {
+    const resultado = await sql<{ usuario_id: string; sujeto_id: string; credencial_id: string }>`
+      select * from public.canjear_credencial_mcp(${hash})
+    `.execute(tx);
+    return resultado.rows[0];
   });
 }
 

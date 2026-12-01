@@ -1,15 +1,15 @@
-import { createHash } from 'node:crypto';
-import { comoUsuario, guardarAprobacionDeCierre, guardarCotizacionAutomatica, sql, type CierreAprobado } from '@finperz/db';
+import { createHash, randomBytes } from 'node:crypto';
+import { comoUsuario, guardarAprobacionDeCierre, guardarCotizacionAutomatica, guardarCredencialAsistente, sql, type CierreAprobado, type CredencialAsistente } from '@finperz/db';
 import { ErrorDeFormato, leerCsvGenerico } from '@finperz/importadores';
 import { z } from 'zod';
 
-import { enviarAccesoPorCorreo, type UsuarioAutenticado } from './auth';
+import { enviarAccesoPorCorreo, type ActorOperacion } from './auth';
 import { consultarFuente, tipoCotizacionPredeterminado, type FuenteCotizaciones } from './cotizaciones';
 import { centavosDesdeDecimal, tasaDesdeDecimal } from './dinero';
 import { ErrorOperacion } from './errores';
 import { hoyEnArgentina } from './fecha';
 
-export { UsuarioAutenticado } from './auth';
+export { UsuarioAutenticado, type ActorOperacion } from './auth';
 export { ErrorOperacion } from './errores';
 export { Dinero, type Moneda } from './dinero';
 export { type FuenteCotizaciones } from './cotizaciones';
@@ -138,6 +138,7 @@ function traducirErrorDb(error: unknown, comando?: keyof typeof datosComando | '
   if (restriccion === 'asientos_apertura_unica') throw new ErrorOperacion('conflicto', mensaje);
   if (codigo === 'P0002') {
     if (comando === 'aprobar_cierre') throw new ErrorOperacion('no_encontrado', 'No se encontró el pedido de cierre.');
+    if (comando === 'registrar_asiento') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'cambiar_llave_ia') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
@@ -170,7 +171,7 @@ function traducirErrorDb(error: unknown, comando?: keyof typeof datosComando | '
 }
 
 export async function ejecutarComando(
-  usuario: UsuarioAutenticado,
+  usuario: ActorOperacion,
   comando: keyof typeof datosComando,
   clave: unknown,
   entrada: unknown,
@@ -196,11 +197,11 @@ export async function ejecutarComando(
   return resultado.respuesta;
 }
 
-export function listarSujetos(usuario: UsuarioAutenticado) {
+export function listarSujetos(usuario: ActorOperacion) {
   return comoUsuario(usuario, (tx) => tx.selectFrom('sujetos').selectAll().orderBy('nombre').execute());
 }
 
-export function consultarSujeto(usuario: UsuarioAutenticado, id: string, enFecha: string | null) {
+export function consultarSujeto(usuario: ActorOperacion, id: string, enFecha: string | null) {
   const sujetoId = validar(identificador, id);
   const fecha = enFecha === null ? hoyEnArgentina() : validar(z.iso.date(), enFecha);
   return comoUsuario(usuario, async (tx) => {
@@ -224,7 +225,7 @@ export function consultarSujeto(usuario: UsuarioAutenticado, id: string, enFecha
   });
 }
 
-export function consultarPermiso(usuario: UsuarioAutenticado, id: string, operacion: string | null) {
+export function consultarPermiso(usuario: ActorOperacion, id: string, operacion: string | null) {
   const sujetoId = validar(identificador, id);
   const permisoSolicitado = validar(permiso, operacion);
   return comoUsuario(usuario, async (tx) => {
@@ -236,12 +237,12 @@ export function consultarPermiso(usuario: UsuarioAutenticado, id: string, operac
   });
 }
 
-export function listarInvitaciones(usuario: UsuarioAutenticado) {
+export function listarInvitaciones(usuario: ActorOperacion) {
   return comoUsuario(usuario, (tx) => tx.selectFrom('invitaciones').select(['id', 'sujeto_id'])
     .where('aceptada_por', 'is', null).where('correo', '=', sql<string>`public.correo_verificado()`).execute());
 }
 
-export function listarCuentas(usuario: UsuarioAutenticado, id: string) {
+export function listarCuentas(usuario: ActorOperacion, id: string) {
   const libroId = validar(identificador, id);
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
@@ -252,7 +253,7 @@ export function listarCuentas(usuario: UsuarioAutenticado, id: string) {
   });
 }
 
-export function consultarCotizaciones(usuario: UsuarioAutenticado, id: string, fecha: string | null, tipo: string | null) {
+export function consultarCotizaciones(usuario: ActorOperacion, id: string, fecha: string | null, tipo: string | null) {
   const pedido = validar(pedidoCotizacion, { sujeto_id: id, fecha: fecha ?? hoyEnArgentina(), tipo: tipo ?? undefined });
   return comoUsuario(usuario, async (tx) => {
     const sujeto = await tx.selectFrom('sujetos').select('id').where('id', '=', pedido.sujeto_id).executeTakeFirst();
@@ -269,7 +270,7 @@ export function consultarCotizaciones(usuario: UsuarioAutenticado, id: string, f
 }
 
 export async function registrarCotizacion(
-  usuario: UsuarioAutenticado,
+  usuario: ActorOperacion,
   clave: unknown,
   entrada: unknown,
   fuente?: FuenteCotizaciones,
@@ -308,7 +309,7 @@ export async function registrarCotizacion(
 }
 
 // Los importes llegan con coma decimal y viajan a la base como centavos enteros en texto.
-export function registrarAsiento(usuario: UsuarioAutenticado, clave: unknown, entrada: unknown) {
+export function registrarAsiento(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
   const idempotencia = validar(identificador, clave);
   const pedido = validar(cabeceraAsiento.extend({ renglones: z.array(renglonEscrito).min(2).max(1000) }), entrada);
   const renglones = pedido.renglones.map((renglon, indice) => {
@@ -349,7 +350,7 @@ function leerAsientos(tx: Parameters<Parameters<typeof comoUsuario>[1]>[0], filt
   `.execute(tx);
 }
 
-export function listarAsientos(usuario: UsuarioAutenticado, id: string) {
+export function listarAsientos(usuario: ActorOperacion, id: string) {
   const libroId = validar(identificador, id);
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
@@ -358,7 +359,7 @@ export function listarAsientos(usuario: UsuarioAutenticado, id: string) {
   });
 }
 
-export function consultarAsiento(usuario: UsuarioAutenticado, id: string) {
+export function consultarAsiento(usuario: ActorOperacion, id: string) {
   const asientoId = validar(identificador, id);
   return comoUsuario(usuario, async (tx) => {
     const [asiento] = (await leerAsientos(tx, { asiento: asientoId })).rows;
@@ -371,7 +372,7 @@ function enlaceAprobacion(id: string | number) {
   return `/api/v1/cierres/${id}`;
 }
 
-export async function prepararCierre(usuario: UsuarioAutenticado, clave: unknown, entrada: unknown) {
+export async function prepararCierre(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
   const pedido = validar(z.strictObject({ libro_id: identificador, mes: mesContable, resultado_control: resultadoControl }), entrada);
   const { id } = await ejecutarComando(usuario, 'preparar_cierre', clave, { ...pedido, mes: `${pedido.mes}-01` });
   return { id, enlace_aprobacion: enlaceAprobacion(id) };
@@ -385,7 +386,7 @@ function leerPeriodos(tx: Parameters<Parameters<typeof comoUsuario>[1]>[0]) {
   ]);
 }
 
-export function consultarPeriodo(usuario: UsuarioAutenticado, id: string, mes: string) {
+export function consultarPeriodo(usuario: ActorOperacion, id: string, mes: string) {
   const libroId = validar(identificador, id);
   const periodo = validar(mesContable, mes);
   return comoUsuario(usuario, async (tx) => {
@@ -397,7 +398,7 @@ export function consultarPeriodo(usuario: UsuarioAutenticado, id: string, mes: s
   });
 }
 
-export function consultarPedidoCierre(usuario: UsuarioAutenticado, id: string) {
+export function consultarPedidoCierre(usuario: ActorOperacion, id: string) {
   const periodoId = validar(identificador, id);
   return comoUsuario(usuario, async (tx) => {
     const periodo = await leerPeriodos(tx).where('id', '=', periodoId).executeTakeFirst();
@@ -406,7 +407,7 @@ export function consultarPedidoCierre(usuario: UsuarioAutenticado, id: string) {
   });
 }
 
-export async function aprobarCierre(usuario: UsuarioAutenticado, clave: unknown, id: string, entrada: unknown) {
+export async function aprobarCierre(usuario: ActorOperacion, clave: unknown, id: string, entrada: unknown) {
   const idempotencia = validar(identificador, clave);
   const periodoId = validar(identificador, id);
   const { motivo_diferencia = null, segundo_factor } = validar(datosAprobacion, entrada);
@@ -426,7 +427,7 @@ export async function aprobarCierre(usuario: UsuarioAutenticado, clave: unknown,
 }
 
 // G1: editar o borrar no existe como operación; se responde con la reversa como camino.
-export async function rechazarCambioDeAsiento(usuario: UsuarioAutenticado, id: string): Promise<never> {
+export async function rechazarCambioDeAsiento(usuario: ActorOperacion, id: string): Promise<never> {
   const asiento = await consultarAsiento(usuario, id);
   if (asiento.tipo === 'reversa') {
     throw new ErrorOperacion('conflicto', 'Un asiento registrado no se edita ni se borra. Una reversa no se revierte: registrá un asiento nuevo con la corrección.');
@@ -439,7 +440,7 @@ export async function rechazarCambioDeAsiento(usuario: UsuarioAutenticado, id: s
 
 // G8, código primero: el archivo se lee con un importador determinista fuera de la base y fuera de
 // cualquier transacción; la base solo recibe los movimientos ya validados y la huella del archivo.
-export function importarArchivo(usuario: UsuarioAutenticado, clave: unknown, entrada: unknown) {
+export function importarArchivo(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
   const idempotencia = validar(identificador, clave);
   const { contenido, ...pedido } = validar(pedidoImportacion.extend({ contenido: z.string().max(1_000_000) }), entrada);
   let movimientos: ReturnType<typeof leerCsvGenerico>;
@@ -456,7 +457,7 @@ export function importarArchivo(usuario: UsuarioAutenticado, clave: unknown, ent
   });
 }
 
-export function listarPropuestas(usuario: UsuarioAutenticado, id: string, estado: string | null) {
+export function listarPropuestas(usuario: ActorOperacion, id: string, estado: string | null) {
   const libroId = validar(identificador, id);
   const filtro = estado === null ? null : validar(z.enum(['pendiente', 'confirmada']), estado);
   return comoUsuario(usuario, async (tx) => {
@@ -475,4 +476,90 @@ export function listarPropuestas(usuario: UsuarioAutenticado, id: string, estado
     `.execute(tx);
     return resultado.rows;
   });
+}
+
+const nombreCredencial = z.string().trim().min(1).max(120);
+const diasCredencial = z.int().min(1).max(90).default(30);
+const datosCredencial = z.strictObject({
+  sujeto_id: identificador, nombre: nombreCredencial, dias: diasCredencial,
+  segundo_factor: datosAprobacion.shape.segundo_factor,
+});
+
+export async function crearCredencialAsistente(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validar(identificador, clave);
+  const { sujeto_id, nombre, dias, segundo_factor } = validar(datosCredencial, entrada);
+  const anterior = await comoUsuario(usuario, async (tx) => {
+    const consulta = await sql<{ respuesta: CredencialAsistente | null }>`
+      select public.repeticion_credencial_mcp(${idempotencia}::uuid, ${sujeto_id}::uuid, ${nombre}, ${dias}) as respuesta
+    `.execute(tx);
+    return consulta.rows[0].respuesta;
+  }).catch(traducirErrorDb);
+  if (anterior) return anterior;
+  if (!segundo_factor) throw new ErrorOperacion('prohibido', 'Confirmá la creación con el código de tu autenticador.');
+  await usuario.confirmarSegundoFactor(segundo_factor.factor_id, segundo_factor.codigo);
+
+  const token = `fzia_${randomBytes(32).toString('base64url')}`;
+  const hash = createHash('sha256').update(token).digest('hex');
+  const { repetido, respuesta } = await guardarCredencialAsistente(usuario, idempotencia, sujeto_id, nombre, dias, hash)
+    .catch(traducirErrorDb);
+  return repetido ? respuesta : { ...respuesta, token };
+}
+
+export function revocarCredencialAsistente(usuario: ActorOperacion, clave: unknown, sujeto: string, id: string) {
+  const idempotencia = validar(identificador, clave);
+  const [sujetoId, credencialId] = [validar(identificador, sujeto), validar(identificador, id)];
+  return comoUsuario(usuario, async (tx) => {
+    const resultado = await sql<{ respuesta: { id: string; revocada_en: string } }>`
+      select public.revocar_credencial_mcp(${idempotencia}::uuid, ${sujetoId}::uuid, ${credencialId}::uuid) as respuesta
+    `.execute(tx);
+    return resultado.rows[0].respuesta;
+  }).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'P0002') {
+      throw new ErrorOperacion('no_encontrado', 'No se encontró la credencial del asistente.');
+    }
+    traducirErrorDb(error);
+  });
+}
+
+export function listarCredencialesAsistente(usuario: ActorOperacion, sujeto: string) {
+  const sujetoId = validar(identificador, sujeto);
+  return comoUsuario(usuario, async (tx) => {
+    const resultado = await sql<Omit<CredencialAsistente, 'sujeto_id'> & {
+      creador_id: string; ultimo_uso_en: Date | null; revocada_en: Date | null;
+    }>`select * from public.listar_credenciales_mcp(${sujetoId}::uuid)`.execute(tx);
+    return resultado.rows;
+  }).catch(traducirErrorDb);
+}
+
+export function consultarSaldo(usuario: ActorOperacion, libro: string, cuenta: string, fecha: string | null) {
+  const [libroId, cuentaId] = [validar(identificador, libro), validar(identificador, cuenta)];
+  const hasta = fecha === null ? hoyEnArgentina() : validar(z.iso.date(), fecha);
+  return comoUsuario(usuario, async (tx) => {
+    const registro = await tx.selectFrom('cuentas').select(['id', 'nombre', 'moneda', 'imputable'])
+      .where('libro_id', '=', libroId).where('id', '=', cuentaId).executeTakeFirst();
+    if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró la cuenta.');
+    if (!registro.imputable) throw new ErrorOperacion('entrada', 'Elegí una cuenta imputable para consultar su saldo.');
+    const resultado = await sql<{ debe_centavos: string; haber_centavos: string; saldo_centavos: string }>`
+      with importes as (
+        select coalesce(sum(case when r.debe > 0 then coalesce(r.importe_original, r.debe) else 0 end), 0) as debe,
+          coalesce(sum(case when r.haber > 0 then coalesce(r.importe_original, r.haber) else 0 end), 0) as haber
+        from public.renglones r join public.asientos a on a.id = r.asiento_id
+        where a.libro_id = ${libroId}::uuid and r.cuenta_id = ${cuentaId}::uuid and a.fecha <= ${hasta}::date
+      )
+      select debe::text as debe_centavos, haber::text as haber_centavos, (debe - haber)::text as saldo_centavos from importes
+    `.execute(tx);
+    return { cuenta_id: registro.id, nombre: registro.nombre, moneda: registro.moneda, hasta, ...resultado.rows[0] };
+  });
+}
+
+export function consultarPendientesCierre(usuario: ActorOperacion, libro: string, mes: string) {
+  const libroId = validar(identificador, libro);
+  const periodo = validar(mesContable, mes);
+  return comoUsuario(usuario, async (tx) => {
+    const consulta = await sql<{ resumen: {
+      estado: string; libro_id: string; mes: string; resultado_control: string | null;
+      primer_mes_anterior_pendiente: string | null; propuestas_pendientes: number; faltantes: string[];
+    } }>`select public.consultar_pendientes_cierre(${libroId}::uuid, ${`${periodo}-01`}::date) as resumen`.execute(tx);
+    return consulta.rows[0].resumen;
+  }).catch((error: unknown) => traducirErrorDb(error, 'preparar_cierre'));
 }

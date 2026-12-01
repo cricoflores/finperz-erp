@@ -22,6 +22,11 @@ const archivosGenerados = [
 const operacionReservada = 'ops/**';
 const nombreLlaveMaestra = /^(?:.*supabase(?:servicerole|service|secret)|servicerole)key$/i;
 const tiposDeDependencia = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'] as const;
+const puertasDeCanje = new Set([
+  join('apps', 'web', 'app', 'api', 'mcp', 'route.ts'),
+  join('packages', 'motor', 'src', 'mcp.ts'),
+  join('packages', 'db', 'src', 'index.ts'),
+]);
 
 function espaciosDeTrabajo(raiz: string) {
   return ['apps', 'packages'].flatMap((grupo) => {
@@ -40,11 +45,13 @@ function espaciosDeTrabajo(raiz: string) {
 function referencias(archivo: ts.SourceFile) {
   const nombres: string[] = [];
   let usaLlaveMaestra = false;
+  let usaCanje = false;
 
   function recorrer(nodo: ts.Node) {
     if (ts.isIdentifier(nodo) || ts.isStringLiteralLike(nodo)) {
       const nombre = nodo.text.replace(/[_-]/g, '').toLowerCase();
       usaLlaveMaestra ||= nombreLlaveMaestra.test(nombre) || /^sb_secret_[a-z0-9_-]+$/i.test(nodo.text);
+      usaCanje ||= ['canjearHashAsistente', 'canjearCredencialAsistente', 'canjear_credencial_mcp'].includes(nodo.text);
     }
 
     let referencia: ts.Node | undefined;
@@ -66,7 +73,7 @@ function referencias(archivo: ts.SourceFile) {
   }
 
   recorrer(archivo);
-  return { nombres, usaLlaveMaestra };
+  return { nombres, usaLlaveMaestra, usaCanje };
 }
 
 function contiene(carpeta: string, archivo: string) {
@@ -116,7 +123,14 @@ function detectarInfracciones(raiz: string) {
       }
     }
 
-    for (const { ruta, nombres } of fuentes.filter((fuente) => contiene(origen.carpeta, fuente.ruta))) {
+    for (const { ruta, nombres, usaCanje } of fuentes.filter((fuente) => contiene(origen.carpeta, fuente.ruta))) {
+      const rutaRelativa = relative(raiz, ruta);
+      const moduloCanje = join(raiz, 'packages', 'motor', 'src', 'mcp.ts');
+      const importaCanje = nombres.some((nombre) => nombre === '@finperz/motor/mcp' ||
+        ts.resolveModuleName(nombre, ruta, opciones ?? {}, ts.sys).resolvedModule?.resolvedFileName === moduloCanje);
+      if ((usaCanje || importaCanje) && !puertasDeCanje.has(rutaRelativa)) {
+        infracciones.push(`${rutaRelativa} → el canje de credenciales es exclusivo del adaptador MCP`);
+      }
       for (const nombre of nombres) {
         if (esWeb && driversDeBase.has(nombre.split('/')[0])) {
           infracciones.push(`${relative(raiz, ruta)} → driver de base (${nombre})`);
@@ -177,6 +191,15 @@ describe('detector de dependencias en un repositorio de prueba', () => {
       `${join('apps', 'web', 'nombre.ts')} → packages/db (@finperz/db)`,
       `${join('apps', 'web', 'relativa.ts')} → packages/db (../../packages/db/index)`,
     ]);
+  });
+
+  test('detecta un canje importado desde REST y permite el adaptador MCP', () => {
+    const codigo = "import { canjearCredencialAsistente as verificar } from '@finperz/motor/mcp'; void verificar;";
+    escribirArchivo(raizTemporal, 'apps/web/app/api/mcp/route.ts', codigo);
+    expect(detectarInfracciones(raizTemporal)).toEqual([]);
+    escribirArchivo(raizTemporal, 'apps/web/app/api/v1/route.ts', codigo);
+    expect(detectarInfracciones(raizTemporal))
+      .toEqual([`${join('apps', 'web', 'app', 'api', 'v1', 'route.ts')} → el canje de credenciales es exclusivo del adaptador MCP`]);
   });
 
   test('detecta un import del motor desde importadores', () => {

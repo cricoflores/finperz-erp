@@ -1,6 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 import type { ContextoActor } from '@finperz/db';
 import { ErrorOperacion } from './errores';
+import { tienePrefijoDeAsistente } from './formato-credencial';
+
+export type ActorOperacion = {
+  readonly id: string;
+  readonly contexto: ContextoActor;
+  confirmarSegundoFactor(factorId: string, codigo: string): Promise<void>;
+};
 
 function authSupabase(token?: string) {
   const url = process.env.FINPERZ_SUPABASE_URL ?? 'http://127.0.0.1:54321';
@@ -38,8 +45,11 @@ export class UsuarioAutenticado {
     return this.#contexto;
   }
 
-  static async desdeToken(token: string | undefined, canal: ContextoActor['canal']) {
+  static async desdeToken(token: string | undefined, canal: 'app' | 'api') {
     if (!token) throw new ErrorOperacion('sin_sesion', 'Necesitás iniciar sesión.');
+    if (tienePrefijoDeAsistente(token)) {
+      throw new ErrorOperacion('sin_sesion', 'Esta credencial es solo para el asistente de IA');
+    }
     const { data, error } = await authSupabase().getUser(token);
     if (error || !data.user?.email_confirmed_at) {
       throw new ErrorOperacion('sin_sesion', 'Necesitás una sesión válida y un correo verificado.');

@@ -104,6 +104,22 @@ La IA puede dejar el pedido listo en nombre del dueño. El pedido y la auditorí
 
 Las altas de Auth por correo registran el tipo de actor en los metadatos administrados de la cuenta. Las cuentas preexistentes requieren que se les asigne su tipo de actor explícitamente y renueven el token. El adaptador fija el canal y Postgres exige ambos datos para ejecutar un comando.
 
+## Asistente por MCP
+
+El servidor HTTP sin estado está en `/api/mcp`. Usá una credencial `fzia_` en el encabezado `Authorization: Bearer <credencial>`. La credencial actúa en nombre de su creador, para un solo sujeto, con los permisos vigentes de ese usuario. El servidor registra el actor `ia`, el canal `mcp` y la credencial en las mutaciones.
+
+| Operación | Ruta |
+| --- | --- |
+| Crear una credencial | `POST /api/v1/sujetos/{id}/credenciales` con `nombre`, `dias` opcional y `segundo_factor` (`factor_id` y `codigo`) |
+| Ver vigencia y último uso | `GET /api/v1/sujetos/{id}/credenciales` |
+| Revocar una credencial | `DELETE /api/v1/sujetos/{id}/credenciales/{credencialId}` |
+| Consultar saldo en centavos | `GET /api/v1/libros/{id}/cuentas/{cuentaId}/saldo?fecha=YYYY-MM-DD` |
+| Consultar qué falta para cerrar | `GET /api/v1/libros/{id}/periodos/{mes}/pendientes` con `mes` en formato `YYYY-MM` |
+
+La vigencia predeterminada es de 30 días y el máximo es 90. El secreto se entrega en la primera respuesta exitosa. Un reintento con la misma clave devuelve los mismos datos de la credencial y omite el secreto. El creador o el dueño puede revocar la credencial. La revocación y los cambios de permisos valen en el siguiente pedido.
+
+Las herramientas `saldo` y `pendientes_cierre` reciben sus parámetros en `datos`. El saldo se expresa en la moneda de la cuenta como debe menos haber. `preparar_cierre` y `confirmar_propuestas` llevan también `clave_idempotencia`. En la app, el adaptador HTTP del servidor `POST /app/operaciones/{operacion}` recibe los mismos datos y usa `Idempotency-Key` para cambios. La app y REST usan el token de sesión humano.
+
 ## Importación y bandeja de revisión
 
 Un archivo importado no crea asientos. Crea **propuestas** en la bandeja del libro, que no aparecen en ningún mayor hasta que alguien las confirma. Los formatos reales (Fudo, bancos, tarjetas) llegan en la fase 2. Por ahora hay un formato CSV genérico inventado, `csv_generico`:
