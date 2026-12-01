@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { DELETE as borrarCuenta, PATCH as desactivarCuenta } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/route';
 import { GET as listarCuentas, POST as cargarPlan } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
 import { POST as registrarAsiento } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
+import { POST as prepararCierre } from '../../apps/web/app/api/v1/libros/[id]/periodos/route';
 import { POST as revertirAsiento } from '../../apps/web/app/api/v1/asientos/[id]/reversa/route';
 import { GET as cotizaciones, POST as guardarCotizacion } from '../../apps/web/app/api/v1/sujetos/[id]/cotizaciones/route';
 import { ejecutarComando, registrarCotizacion, UsuarioAutenticado } from '../../packages/motor/src';
@@ -71,6 +72,9 @@ beforeAll(async () => {
   await conEstado(guardarCotizacion(solicitud(dueno.token, `/sujetos/${cafeId}/cotizaciones`, 'POST', {
     origen: 'manual', valor: '1000,000001', fecha: '2026-03-02',
   }), contexto(cafeId)), 200);
+  await conEstado(prepararCierre(solicitud(dueno.token, `/libros/${libroCafeId}/periodos`, 'POST', {
+    mes: '2026-10', resultado_control: 'advertencia',
+  }), contexto(libroCafeId)), 201);
 }, 45_000);
 
 afterAll(liberarMotor);
@@ -174,6 +178,8 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.renglones').toHaveLength(0);
   expect(await bd`select id from public.asientos where libro_id = ${libroCafeId}`,
     'aislamiento de public.asientos').toHaveLength(0);
+  expect(await bd`select id from public.periodos where libro_id = ${libroCafeId}`,
+    'aislamiento de public.periodos').toHaveLength(0);
   expect(await bd`select id from public.cotizaciones where sujeto_id = ${cafeId}`,
     'aislamiento de public.cotizaciones').toHaveLength(0);
   expect((await bd<{ codigo: string }[]>`select codigo from public.monedas order by codigo`).map(({ codigo }) => codigo))

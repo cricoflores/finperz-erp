@@ -5,6 +5,11 @@ import postgres from 'postgres';
 export interface Modelo {
   sujetos: { id: string; nombre: string; tipo: string; cuit: string };
   libros: { id: string; sujeto_id: string; nombre: string; moneda_base: string; fecha_arranque: Date };
+  periodos: {
+    id: string; libro_id: string; mes: Date; estado: 'listo_para_cerrar' | 'cerrado';
+    resultado_control: 'ok' | 'advertencia'; preparado_por: string; preparado_en: Date;
+    aprobado_por: string | null; nombre_aprobador: string | null; aprobado_en: Date | null; motivo_diferencia: string | null;
+  };
   cuentas: {
     id: string; libro_id: string; padre_id: string | null; codigo: string; nombre: string; tipo: string;
     naturaleza: 'deudora' | 'acreedora'; moneda: string | null; activa: boolean; imputable: boolean;
@@ -22,7 +27,7 @@ let conexion: Kysely<Modelo> | undefined;
 
 async function conIdentidad<T>(
   usuarioId: string,
-  rol: 'authenticated' | 'finperz_cotizador',
+  rol: 'authenticated' | 'finperz_cotizador' | 'finperz_aprobador',
   operacion: (tx: Transaction<Modelo>) => Promise<T>,
 ) {
   if (!conexion) {
@@ -63,6 +68,17 @@ export function guardarCotizacionAutomatica(
       ) as id
     `.execute(tx);
     return resultado.rows[0].id;
+  });
+}
+
+export type CierreAprobado = { id: string; estado: 'cerrado'; aprobado_por: string; nombre_aprobador: string };
+
+export function guardarAprobacionDeCierre(usuarioId: string, clave: string, periodoId: string, motivo: string | null) {
+  return conIdentidad(usuarioId, 'finperz_aprobador', async (tx) => {
+    const resultado = await sql<{ cierre: CierreAprobado }>`
+      select public.aprobar_cierre(${clave}::uuid, ${periodoId}::uuid, ${motivo}) as cierre
+    `.execute(tx);
+    return resultado.rows[0].cierre;
   });
 }
 
