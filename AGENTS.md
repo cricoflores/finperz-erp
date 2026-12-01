@@ -63,6 +63,8 @@ pnpm typecheck && pnpm lint && pnpm build
 pnpm db:stop             # apagá el Postgres de prueba cuando termines
 ```
 
+Las fechas de negocio se calculan en hora argentina. Los instantes se guardan como `timestamptz`.
+
 ## Cómo entregás
 1. Rama desde `main`: `f1/NN-nombre-corto` (NN = número de la ficha).
 2. Antes de programar, copiá los **criterios de aceptación** del issue al PR; si falta alguno para que la tarea sea comprobable, decilo.

@@ -1,6 +1,9 @@
 {
   "$schema": "https://supabase.com/schemas/config/v1.json",
   "project_id": "finperz-erp",
+  "api": {
+    "enabled": false
+  },
   "db": {
     "port": 54322,
     "major_version": 17,

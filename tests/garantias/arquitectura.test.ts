@@ -11,6 +11,15 @@ const dependenciasPermitidas: Readonly<Record<string, readonly string[]>> = {
   'packages/motor': ['packages/db'],
 };
 const driversDeBase = new Set(['pg', 'postgres', 'kysely', 'kysely-postgres-js']);
+const extensionesCodigo = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
+const extensionesOperacion = ['.sh', '.py', '.sql', '.json', '.jsonc', '.yaml', '.yml', '.toml'];
+const archivosGenerados = [
+  '**/node_modules/**', '**/.git/**', '**/.next/**', '**/next-env.d.ts',
+  '**/.cache/**', '**/dist/**', '**/coverage/**', '**/supabase/.temp/**',
+];
+// Solo la carpeta ops en la raíz queda reservada para operaciones y copias de F1-08.
+const operacionReservada = 'ops/**';
+const nombreLlaveMaestra = /^(?:.*supabase(?:servicerole|service|secret)|servicerole)key$/i;
 const tiposDeDependencia = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'] as const;
 
 function espaciosDeTrabajo(raiz: string) {
@@ -34,10 +43,7 @@ function referencias(archivo: ts.SourceFile) {
   function recorrer(nodo: ts.Node) {
     if (ts.isIdentifier(nodo) || ts.isStringLiteralLike(nodo)) {
       const nombre = nodo.text.replace(/[_-]/g, '').toLowerCase();
-      usaLlaveMaestra ||= nombre === 'servicerolekey'
-        || nombre.includes('supabaseservicerolekey')
-        || nombre.includes('supabasesecretkey')
-        || nodo.text.startsWith('sb_secret_');
+      usaLlaveMaestra ||= nombreLlaveMaestra.test(nombre) || /^sb_secret_[a-z0-9_-]+$/i.test(nodo.text);
     }
 
     let referencia: ts.Node | undefined;
@@ -70,6 +76,22 @@ function contiene(carpeta: string, archivo: string) {
 function detectarInfracciones(raiz: string) {
   const espacios = espaciosDeTrabajo(raiz);
   const infracciones: string[] = [];
+  const fuentes = ts.sys.readDirectory(raiz, extensionesCodigo, archivosGenerados).map((ruta) => {
+    const archivo = ts.createSourceFile(ruta, readFileSync(ruta, 'utf8'), ts.ScriptTarget.Latest);
+    return { ruta, ...referencias(archivo) };
+  });
+  const operaciones = join(raiz, 'ops');
+  for (const fuente of fuentes) {
+    if (fuente.usaLlaveMaestra && !contiene(operaciones, fuente.ruta)) {
+      infracciones.push(`${relative(raiz, fuente.ruta)} → llave maestra de Supabase`);
+    }
+  }
+  for (const ruta of ts.sys.readDirectory(raiz, extensionesOperacion, [...archivosGenerados, operacionReservada])) {
+    const texto = readFileSync(ruta, 'utf8');
+    if (/\b(?:SUPABASE_(?:SERVICE_ROLE|SERVICE|SECRET)_KEY|SERVICE_ROLE_KEY|sb_secret_[a-z0-9_-]+)\b/i.test(texto)) {
+      infracciones.push(`${relative(raiz, ruta)} → llave maestra de Supabase`);
+    }
+  }
 
   for (const origen of espacios) {
     const esWeb = origen.ruta === 'apps/web';
@@ -93,17 +115,7 @@ function detectarInfracciones(raiz: string) {
       }
     }
 
-    const archivos = ts.sys.readDirectory(
-      origen.carpeta,
-      ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'],
-      ['**/node_modules/**', '**/.next/**', '**/next-env.d.ts', '**/dist/**', '**/coverage/**'],
-    );
-    for (const ruta of archivos) {
-      const fuente = ts.createSourceFile(ruta, readFileSync(ruta, 'utf8'), ts.ScriptTarget.Latest);
-      const { nombres, usaLlaveMaestra } = referencias(fuente);
-      if (esWeb && usaLlaveMaestra) {
-        infracciones.push(`${relative(raiz, ruta)} → llave maestra de Supabase`);
-      }
+    for (const { ruta, nombres } of fuentes.filter((fuente) => contiene(origen.carpeta, fuente.ruta))) {
       for (const nombre of nombres) {
         if (esWeb && driversDeBase.has(nombre.split('/')[0])) {
           infracciones.push(`${relative(raiz, ruta)} → driver de base (${nombre})`);
@@ -214,6 +226,22 @@ describe('detector de dependencias en un repositorio de prueba', () => {
       `${ruta} → driver de base (postgres)`,
       `${ruta} → driver de base (kysely)`,
       `${ruta} → llave maestra de Supabase`,
+    ].sort());
+  });
+
+  test('detecta la llave maestra en el motor, otras apps y scripts fuera de ops', () => {
+    const acceso = 'export const llave = process.env.SUPABASE_SECRET_KEY;';
+    escribirArchivo(raizTemporal, 'packages/motor/acceso.ts', acceso);
+    escribirArchivo(raizTemporal, 'apps/otra/package.json', '{"name":"@finperz/otra"}');
+    escribirArchivo(raizTemporal, 'apps/otra/ops/acceso.ts', acceso);
+    escribirArchivo(raizTemporal, 'scripts/acceso.sh', 'printf "%s" "$SUPABASE_SERVICE_ROLE_KEY"');
+    escribirArchivo(raizTemporal, 'ops/respaldo.ts', acceso);
+    escribirArchivo(raizTemporal, 'ops/respaldo.sh', 'printf "%s" "$SUPABASE_SERVICE_ROLE_KEY"');
+
+    expect(detectarInfracciones(raizTemporal).sort()).toEqual([
+      `${join('apps', 'otra', 'ops', 'acceso.ts')} → llave maestra de Supabase`,
+      `${join('packages', 'motor', 'acceso.ts')} → llave maestra de Supabase`,
+      `${join('scripts', 'acceso.sh')} → llave maestra de Supabase`,
     ].sort());
   });
 });

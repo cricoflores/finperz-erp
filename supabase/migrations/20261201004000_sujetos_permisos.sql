@@ -271,6 +271,8 @@ create table finperz_privado.claves_idempotencia (
 );
 
 alter table finperz_privado.claves_idempotencia enable row level security;
+create policy claves_solo_por_comando on finperz_privado.claves_idempotencia
+  as restrictive for all to authenticated using (false) with check (false);
 
 -- Una fila bloqueada por pedido evita que dos solicitudes concurrentes muten dos veces.
 create function public.ejecutar_comando(p_clave uuid, p_operacion text, p_datos jsonb)

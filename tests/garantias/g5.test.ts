@@ -23,6 +23,7 @@ function urlLocal(valor: string) {
 
 const api = urlLocal(process.env.FINPERZ_TEST_SUPABASE_URL ?? 'http://127.0.0.1:54321');
 const buzon = urlLocal(process.env.FINPERZ_TEST_MAIL_URL ?? 'http://127.0.0.1:54324');
+const claveInvitacion = randomUUID();
 const correoContador = `contador-${randomUUID()}@example.com`;
 
 function clavePublicaLocal() {
@@ -111,7 +112,12 @@ let dueno: Awaited<ReturnType<typeof entrar>>;
 let tercero: Awaited<ReturnType<typeof entrar>>;
 let cafeId: string;
 let otroId: string;
+let invitacionId: string;
 let rolPreparado = false;
+
+function pedidoInvitacion() {
+  return solicitud(dueno.token, `/sujetos/${cafeId}/invitaciones`, 'POST', { correo: correoContador }, claveInvitacion);
+}
 
 beforeAll(async () => {
   vi.stubEnv('FINPERZ_SUPABASE_URL', api);
@@ -139,6 +145,7 @@ beforeAll(async () => {
   ({ id: otroId } = await conEstado(crear(solicitud(tercero.token, '/sujetos', 'POST', {
     ...cafe, nombre: 'Otro Negocio de Prueba', cuit: '00000000002',
   })), 201));
+  ({ id: invitacionId } = await conEstado(invitar(pedidoInvitacion(), contexto(cafeId)), 201));
 }, 45_000);
 
 afterAll(async () => {
@@ -159,10 +166,8 @@ test('el contador entra con segundo factor y sus permisos cambian con la misma s
   await conEstado(sujetos(solicitud(dueno.aal1, '/sujetos')), 403);
   await conEstado(invitar(solicitud(tercero.token, `${ruta}/invitaciones`, 'POST', { correo: correoContador }), contexto(cafeId)), 403);
 
-  const clave = randomUUID();
-  const entradaInvitacion = () => solicitud(dueno.token, `${ruta}/invitaciones`, 'POST', { correo: correoContador }, clave);
-  const { id } = await conEstado(invitar(entradaInvitacion(), contexto(cafeId)), 201);
-  expect(await conEstado(invitar(entradaInvitacion(), contexto(cafeId)), 201)).toEqual({ id });
+  const id = invitacionId;
+  expect(await conEstado(invitar(pedidoInvitacion(), contexto(cafeId)), 201)).toEqual({ id });
   const contador = await entrar(correoContador, false);
 
   await conEstado(invitaciones(solicitud(contador.aal1, '/invitaciones')), 403);
@@ -238,12 +243,17 @@ async function comoTercero(bd: TransaccionPrueba, aal = 'aal2') {
 
 async function verificarAislamiento(bd: TransaccionPrueba) {
   const visibles = await bd<{ id: string }[]>`select id from public.sujetos order by id`;
-  expect(visibles.map(({ id }) => id), 'un tercero solo ve su sujeto por SQL').toEqual([otroId]);
+  expect(visibles.map(({ id }) => id), 'aislamiento de public.sujetos').toEqual([otroId]);
   expect(await bd`select id from public.sujetos where id = ${cafeId}`).toHaveLength(0);
-  expect(await bd`select id from public.libros where sujeto_id = ${cafeId}`).toHaveLength(0);
-  expect(await bd`select desde from public.condiciones_fiscales where sujeto_id = ${cafeId}`).toHaveLength(0);
-  expect(await bd`select usuario_id from public.membresias where sujeto_id = ${cafeId}`).toHaveLength(0);
-  expect(await bd`select id from public.auditoria where sujeto_id = ${cafeId}`).toHaveLength(0);
+  expect(await bd`select id from public.libros where sujeto_id = ${cafeId}`, 'aislamiento de public.libros').toHaveLength(0);
+  expect(await bd`select desde from public.condiciones_fiscales where sujeto_id = ${cafeId}`,
+    'aislamiento de public.condiciones_fiscales').toHaveLength(0);
+  expect(await bd`select usuario_id from public.membresias where sujeto_id = ${cafeId}`, 'aislamiento de public.membresias').toHaveLength(0);
+  expect(await bd`select id from public.auditoria where sujeto_id = ${cafeId}`, 'aislamiento de public.auditoria').toHaveLength(0);
+  expect(await bd`select id from public.invitaciones where sujeto_id = ${cafeId}`, 'aislamiento de public.invitaciones').toHaveLength(0);
+
+  const usuarios = await bd<{ id: string }[]>`select id from public.usuarios order by id`;
+  expect(usuarios.map(({ id }) => id), 'aislamiento de public.usuarios').toEqual([tercero.id]);
 }
 
 test('G5 aísla a Otro Negocio por SQL y por API con un identificador ajeno', async () => {
@@ -264,16 +274,53 @@ test('G5 aísla a Otro Negocio por SQL y por API con un identificador ajeno', as
       await comoTercero(tx);
       await tx`update public.sujetos set nombre = 'Intento de prueba' where id = ${cafeId}`;
     })).rejects.toMatchObject({ code: '42501' });
+    await expect(bd.begin(async (tx) => {
+      await comoTercero(tx);
+      await tx`select clave from finperz_privado.claves_idempotencia where usuario_id = ${dueno.id}`;
+    })).rejects.toMatchObject({ code: '42501' });
   });
 });
 
-test('control negativo de G5: el mismo chequeo pierde el aislamiento al sacar RLS', async () => {
+// Los esquemas propios se descubren en el catálogo. Estos pertenecen a Postgres o Supabase.
+const esquemasAdministrados = [
+  'information_schema', 'auth', 'storage', 'realtime', '_realtime', 'supabase_migrations', 'supabase_functions',
+  'extensions', 'vault', 'cron', 'net', 'pgsodium', 'pgsodium_masks', 'graphql', 'graphql_public', 'pgbouncer',
+];
+const tablas = await conPostgres((bd) => bd<{
+  esquema: string;
+  tabla: string;
+  rls: boolean;
+  politica: boolean;
+  escritura: boolean;
+}[]>`
+  select n.nspname as esquema, c.relname as tabla, c.relrowsecurity as rls,
+    exists (
+      select 1 from pg_catalog.pg_policies p where p.schemaname = n.nspname and p.tablename = c.relname
+    ) as politica,
+    has_table_privilege('authenticated', c.oid, 'INSERT, UPDATE, DELETE')
+      or has_any_column_privilege('authenticated', c.oid, 'INSERT, UPDATE') as escritura
+  from pg_catalog.pg_class c
+  join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+  where c.relkind in ('r', 'p') and n.nspname !~ '^pg_'
+    and n.nspname <> all(${esquemasAdministrados}::text[])
+  order by n.nspname, c.relname
+`);
+const tablasPublicas = tablas.filter(({ esquema }) => esquema === 'public');
+
+test('todas las tablas de la aplicación tienen RLS y política y prohíben cambios directos', () => {
+  expect(tablasPublicas.length).toBeGreaterThan(0);
+  for (const { esquema, tabla, rls, politica, escritura } of tablas) {
+    expect({ rls, politica, escritura }, `${esquema}.${tabla}`).toEqual({ rls: true, politica: true, escritura: false });
+  }
+});
+
+test.each(tablasPublicas)('control negativo de G5 en public.$tabla', async ({ tabla }) => {
   const deshacer = new Error('rollback del control negativo');
   await conPostgres(async (bd) => {
     await expect(bd.begin(async (tx) => {
-      await tx`alter table public.sujetos disable row level security`;
+      await tx`alter table public.${tx(tabla)} disable row level security`;
       await comoTercero(tx);
-      await expect(verificarAislamiento(tx)).rejects.toThrow('un tercero solo ve su sujeto por SQL');
+      await expect(verificarAislamiento(tx)).rejects.toThrow(`aislamiento de public.${tabla}`);
       throw deshacer;
     })).rejects.toBe(deshacer);
     await bd.begin(async (tx) => {
@@ -281,4 +328,32 @@ test('control negativo de G5: el mismo chequeo pierde el aislamiento al sacar RL
       await verificarAislamiento(tx);
     });
   });
+});
+
+test('el gateway de Supabase no expone datos ni comandos con un token aal2 válido', async () => {
+  await conEstado(sujetos(solicitud(dueno.token, '/sujetos')), 200);
+  const headers = {
+    apikey: process.env.FINPERZ_SUPABASE_PUBLIC_KEY!,
+    authorization: `Bearer ${dueno.token}`,
+    'content-type': 'application/json',
+  };
+  const solicitudes = [
+    { metodo: 'GET', ruta: '/rest/v1/' },
+    { metodo: 'GET', ruta: '/rest/v1/sujetos?select=id' },
+    {
+      metodo: 'POST',
+      ruta: '/rest/v1/rpc/ejecutar_comando',
+      body: JSON.stringify({
+        p_clave: claveInvitacion,
+        p_operacion: 'invitar_contador',
+        p_datos: { sujeto_id: cafeId, correo: correoContador },
+      }),
+    },
+  ];
+  for (const { metodo, ruta, body } of solicitudes) {
+    const respuesta = await fetch(new URL(ruta, api), { method: metodo, headers, body, redirect: 'error' });
+    expect([404, 502, 503], `${metodo} ${ruta} devolvió ${respuesta.status}`).toContain(respuesta.status);
+    console.info(`${metodo} ${ruta} → HTTP ${respuesta.status}`);
+    await respuesta.body?.cancel();
+  }
 });

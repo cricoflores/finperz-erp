@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { enviarAccesoPorCorreo, type UsuarioAutenticado } from './auth';
 import { ErrorOperacion } from './errores';
+import { hoyEnArgentina } from './fecha';
 
 export { UsuarioAutenticado } from './auth';
 export { ErrorOperacion } from './errores';
@@ -72,7 +73,7 @@ export function listarSujetos(usuario: UsuarioAutenticado) {
 
 export function consultarSujeto(usuario: UsuarioAutenticado, id: string, enFecha: string | null) {
   const sujetoId = validar(identificador, id);
-  const fecha = enFecha === null ? new Date().toISOString().slice(0, 10) : validar(z.iso.date(), enFecha);
+  const fecha = enFecha === null ? hoyEnArgentina() : validar(z.iso.date(), enFecha);
   return comoUsuario(usuario.id, async (tx) => {
     const sujeto = await tx.selectFrom('sujetos').selectAll().where('id', '=', sujetoId).executeTakeFirst();
     if (!sujeto) throw new ErrorOperacion('no_encontrado', 'No se encontró el sujeto.');

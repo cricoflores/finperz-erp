@@ -45,3 +45,7 @@ Para usar la API manualmente con una base local separada, habilitá `LOGIN` para
 | Chequear, cambiar o revocar permisos del contador | `GET /api/v1/sujetos/{id}/permisos?permiso=ver`, `PATCH /api/v1/sujetos/{id}/permisos` |
 
 El alta de la invitación queda registrada antes de pedirle a Auth que envíe el correo. Si el envío falla, reenviá con una clave de idempotencia nueva. Una repetición con la misma clave conserva el identificador y evita pedir otro correo.
+
+## Piloto
+
+En el proyecto de Supabase del piloto, la API de datos (PostgREST) va desactivada. La app accede al núcleo por el motor y Supabase Auth se usa para iniciar sesión.

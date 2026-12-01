@@ -10,10 +10,10 @@ export function urlPostgresDePrueba() {
   return url;
 }
 
-export async function conPostgres(prueba: (cliente: Sql) => Promise<void>) {
+export async function conPostgres<T>(prueba: (cliente: Sql) => Promise<T>) {
   const cliente = postgres(urlPostgresDePrueba().href, { max: 1, connect_timeout: 3 });
   try {
-    await prueba(cliente);
+    return await prueba(cliente);
   } finally {
     await cliente.end();
   }
