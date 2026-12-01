@@ -6,14 +6,20 @@ export default [
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['packages/motor/src/{dinero,cotizaciones,index}.ts'],
+    files: ['packages/{motor,importadores,db}/src/**/*.ts'],
+    ignores: ['**/*.test.ts'],
     rules: {
-      'no-restricted-globals': ['error', 'parseFloat', 'Number'],
+      'no-restricted-globals': ['error', 'parseFloat', 'Number', 'Math'],
       'no-restricted-properties': [
         'error',
         { object: 'globalThis', property: 'parseFloat' },
         { object: 'globalThis', property: 'Number' },
+        { object: 'globalThis', property: 'Math' },
       ],
+      'no-restricted-syntax': ['error', {
+        selector: "UnaryExpression[operator='+']",
+        message: 'No conviertas importes a números flotantes.',
+      }],
     },
   },
 ];

@@ -1,3 +1,4 @@
+import { ESLint } from 'eslint';
 import { expect, test, vi } from 'vitest';
 
 import { consultarFuente } from '../../packages/motor/src/cotizaciones';
@@ -22,8 +23,49 @@ test('Dinero rechaza importes flotantes en tipos y ejecución y controla el rang
   // @ts-expect-error Un number no puede representar centavos.
   expect(() => Dinero.desdeCentavos(1.5, 'USD')).toThrow('bigint');
   expect(() => Dinero.desdeCentavos(9_223_372_036_854_775_808n, 'ARS')).toThrow('bigint');
-  expect(() => tasaDesdeDecimal('1.1234567')).toThrow('seis decimales');
+  expect(() => tasaDesdeDecimal('1,1234567')).toThrow('seis decimales');
   expect(() => tasaDesdeDecimal('0')).toThrow('positiva');
+});
+
+test('la cotización manual usa coma decimal y rechaza el punto', () => {
+  for (const valor of ['1.450', '1.450,50']) {
+    expect(() => tasaDesdeDecimal(valor)).toThrow('Usá coma para los decimales, sin puntos de miles');
+  }
+  expect(tasaDesdeDecimal('1450,5')).toBe(1_450_500_000n);
+});
+
+const conversionesFlotantes = `
+export const convertir = (texto: string) => [
+  parseFloat(texto), Number.parseFloat(texto), Number(texto), +texto, Math.round(1.5),
+  globalThis.parseFloat(texto), globalThis.Number(texto), globalThis.Math.abs(1.5),
+];
+`;
+
+async function comprobarLintDeImportes(eslint: ESLint) {
+  for (const paquete of ['motor', 'importadores', 'db']) {
+    const filePath = `packages/${paquete}/src/ejemplo/nuevo.ts`;
+    const [archivo] = await eslint.lintText(conversionesFlotantes, { filePath });
+    expect(archivo.messages.map(({ ruleId, severity }) => [ruleId, severity]), filePath).toEqual([
+      ['no-restricted-globals', 2], ['no-restricted-globals', 2],
+      ['no-restricted-globals', 2], ['no-restricted-syntax', 2], ['no-restricted-globals', 2],
+      ['no-restricted-properties', 2], ['no-restricted-properties', 2], ['no-restricted-properties', 2],
+    ]);
+    const [prueba] = await eslint.lintText(conversionesFlotantes, { filePath: filePath.replace('.ts', '.test.ts') });
+    expect(prueba.messages).toEqual([]);
+  }
+}
+
+test('ESLint rechaza conversiones flotantes en archivos nuevos, salvo en *.test.ts', async () => {
+  await comprobarLintDeImportes(new ESLint());
+});
+
+test('control negativo de ESLint: sin las reglas, el mismo chequeo de importes falla', async () => {
+  const sinProteccion = new ESLint({ overrideConfig: { rules: {
+    'no-restricted-globals': 'off',
+    'no-restricted-properties': 'off',
+    'no-restricted-syntax': 'off',
+  } } });
+  await expect(comprobarLintDeImportes(sinProteccion)).rejects.toThrow('packages/motor/src/ejemplo/nuevo.ts');
 });
 
 test('la fuente simulada que deja de responder ofrece carga manual al agotar el plazo', async () => {

@@ -38,7 +38,10 @@ export function tasaValida(valor: unknown): valor is bigint {
 }
 
 export function tasaDesdeDecimal(texto: string) {
-  const partes = typeof texto === 'string' && /^(\d{1,13})(?:[.,](\d{1,6}))?$/.exec(texto);
+  if (typeof texto === 'string' && texto.includes('.')) {
+    throw new RangeError('Usá coma para los decimales, sin puntos de miles');
+  }
+  const partes = typeof texto === 'string' && /^(\d{1,13})(?:,(\d{1,6}))?$/.exec(texto);
   if (!partes) throw new RangeError('Ingresá la cotización con hasta seis decimales.');
   const tasa = BigInt(partes[1]) * millon + BigInt((partes[2] ?? '').padEnd(6, '0'));
   if (!tasaValida(tasa)) throw new RangeError('La cotización tiene que ser positiva y entrar en bigint.');
