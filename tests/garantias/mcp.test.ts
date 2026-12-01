@@ -379,6 +379,14 @@ test('matriz G7 · F1-04 rechaza editar y borrar asientos confirmados', async ()
     borrarAsiento(solicitud(dueno.token, `/asientos/${asiento}`, 'DELETE'), contexto(asiento)), 409);
 });
 
+test('matriz G7 · F1-04 rechaza un renglón con decimales de más', async () => {
+  const entrada = { ...entradaAsiento('2026-11-04'), renglones: [
+    { cuenta_id: caja, debe: '150,251' }, { cuenta_id: ventas, haber: '150,25' },
+  ] };
+  await mismoRechazo('registrar_asiento', { ...entrada, libro_id: cafe.libro },
+    registrar(solicitud(dueno.token, `/libros/${cafe.libro}/asientos`, 'POST', entrada), contexto(cafe.libro)), 400);
+});
+
 test('matriz G7 · F1-05 rechaza un asiento y una propuesta fechados en octubre cerrado', async () => {
   await conEstado(cambiarLlave('reglas_aprobadas'), 200);
   const entrada = entradaAsiento('2026-10-04');
@@ -393,9 +401,23 @@ test('matriz G7 · F1-05 rechaza un asiento y una propuesta fechados en octubre 
 
 test('F1-05 y F1-06 · aunque la llave esté prendida, MCP no aprueba cierres ni reglas ni cambia la llave', async () => {
   await conEstado(cambiarLlave('reglas_aprobadas'), 200);
-  expect(await delMcp('aprobar_cierre', { periodo_id: noviembreId, motivo_diferencia: 'Diferencia inventada' },
-    credencialDueno.token, randomUUID()))
-    .toEqual({ estado: 403, error: 'Solo una persona puede aprobar el cierre.' });
+  // Auth local firma un actor IA para comparar las tres puertas con el mismo usuario y permiso.
+  const tokenIa = await conPostgres(async (bd) => {
+    await bd`update auth.users set raw_app_meta_data = raw_app_meta_data || '{"actor_tipo":"ia"}'::jsonb where id = ${dueno.id}`;
+    try {
+      return await dueno.renovarToken();
+    } finally {
+      await bd`update auth.users set raw_app_meta_data = raw_app_meta_data || '{"actor_tipo":"persona"}'::jsonb where id = ${dueno.id}`;
+    }
+  });
+  const motivo = { motivo_diferencia: 'Diferencia inventada' };
+  const rechazo = { error: 'Solo una persona puede aprobar el cierre.' };
+  const aprobacion = { ...motivo, segundo_factor: dueno.segundoFactor() };
+  expect(await conEstado(aprobar(solicitud(tokenIa, `/cierres/${noviembreId}`, 'POST', aprobacion), contexto(noviembreId)), 403))
+    .toEqual(rechazo);
+  expect(await conEstado(delApp('aprobar_cierre', { ...aprobacion, periodo_id: noviembreId }, tokenIa), 403)).toEqual(rechazo);
+  expect(await delMcp('aprobar_cierre', { ...motivo, periodo_id: noviembreId }, credencialDueno.token, randomUUID()))
+    .toEqual({ estado: 403, ...rechazo });
   await mismoRechazo('cambiar_llave_ia', { libro_id: cafe.libro, modo: 'modo_aprobacion' },
     cambiarLlave('modo_aprobacion', contador), 403, contador, credencialContador);
   expect(await delMcp('corregir_propuesta', { propuesta_id: sinRegla.id, contrapartida_id: ventas, ensenar_regla: 'otro' },
