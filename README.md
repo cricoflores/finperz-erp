@@ -85,3 +85,22 @@ Si se redondea cada renglón por separado, la suma en pesos puede diferir en 1 c
 
 El renglón de redondeo se agrega al final, en el debe o en el haber según haga falta. Cualquier otra diferencia rechaza el asiento. Por ejemplo, con la cotización inventada `1450,5`, USD 10,01 da ARS 14.519,51. Dos renglones de USD 10,01 en el debe suman ARS 29.039,02. Un renglón de USD 20,02 en el haber da ARS 29.039,01. Se agrega 1 centavo al haber de 5.6.02.
 
+## Períodos y aprobación del cierre
+
+El cierre es por libro y mes. Postgres bloquea altas, cambios y bajas de asientos y renglones de un mes cerrado. Para corregir un asiento de octubre cerrado, mandá una fecha de noviembre abierto al pedir la reversa. Las fechas de negocio se interpretan en hora argentina.
+
+Los cierres se aprueban en orden desde el mes de la fecha de arranque de cada libro. Si falta algún cierre, la API indica el primer mes pendiente, incluso cuando ese mes no tuvo asientos.
+
+| Operación | Ruta y datos |
+| --- | --- |
+| Consultar el estado del mes | `GET /api/v1/libros/{id}/periodos/{mes}` con `mes` en formato `YYYY-MM` |
+| Dejar el mes listo para cerrar | `POST /api/v1/libros/{id}/periodos` con `mes` y el resultado del control de ejemplo (`resultado_control`: `ok` o `advertencia`). Devuelve un `enlace_aprobacion`. |
+| Ver el pedido y su resultado | `GET` al `enlace_aprobacion` con una sesión con segundo factor y permiso de lectura |
+| Aprobar el pedido | `POST` al mismo enlace, con `segundo_factor` (`factor_id` del autenticador ya verificado en Supabase Auth y su `codigo` TOTP de seis dígitos). Si hay una advertencia, mandá también `motivo_diferencia`. |
+
+El enlace identifica el pedido. El dueño o un contador con `aprobar_cierre` autoriza por separado el cierre con su código del momento. El cierre guarda la identidad y el nombre del perfil del aprobador, o su correo verificado si el perfil todavía no tiene nombre. Cada `POST` lleva una `Idempotency-Key` UUID. Si ya se aprobó con esa clave, repetir el mismo pedido devuelve la aprobación guardada. El código del autenticador se verifica en Auth y queda fuera del registro de auditoría y de idempotencia.
+
+La IA puede dejar el pedido listo en nombre del dueño. El pedido y la auditoría guardan el tipo de actor y el canal. Postgres exige un actor de tipo `persona` y una sesión `aal2` al aprobar.
+
+Las altas de Auth por correo registran el tipo de actor en los metadatos administrados de la cuenta. Las cuentas preexistentes requieren que se les asigne su tipo de actor explícitamente y renueven el token. El adaptador fija el canal y Postgres exige ambos datos para ejecutar un comando.
+

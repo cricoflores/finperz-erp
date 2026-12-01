@@ -13,11 +13,16 @@ export async function responder(
   request: Request,
   operacion: (usuario: UsuarioAutenticado) => Promise<unknown>,
   exito = 200,
+  opciones: { permiteActorNoHumano?: boolean } = {},
 ) {
   const headers = { 'cache-control': 'no-store' };
   try {
     const token = /^Bearer (\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
-    return Response.json(await operacion(await UsuarioAutenticado.desdeToken(token)), { status: exito, headers });
+    const actor = await UsuarioAutenticado.desdeToken(token, 'api');
+    if (!opciones.permiteActorNoHumano && actor.contexto.actor_tipo !== 'persona') {
+      throw new ErrorOperacion('prohibido', 'No tenés permiso para esta operación.');
+    }
+    return Response.json(await operacion(actor), { status: exito, headers });
   } catch (error) {
     if (error instanceof ErrorOperacion) {
       return Response.json({ error: error.message }, { status: estado[error.codigo], headers });

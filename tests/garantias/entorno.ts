@@ -79,6 +79,19 @@ export async function entrar(correo: string, pedirCorreo: boolean) {
     id: verificacion.data.user.id,
     aal1: verificacion.data.session.access_token,
     token: segundo.data.access_token,
+    renovarToken: async () => {
+      const renovacion = await auth.refreshSession();
+      if (renovacion.error || !renovacion.data.session) {
+        throw new Error(`Auth local no renovó la sesión (${renovacion.error?.code ?? renovacion.error?.status}).`);
+      }
+      return renovacion.data.session.access_token;
+    },
+    segundoFactor: () => ({ factor_id: factor.data.id, codigo: generador.generate() }),
+    codigoIncorrecto: () => {
+      const ahora = Date.now();
+      const vigentes = [-30_000, 0, 30_000].map((diferencia) => generador.generate({ timestamp: ahora + diferencia }));
+      return ['000000', '000001', '000002', '000003'].find((codigo) => !vigentes.includes(codigo))!;
+    },
   };
 }
 
@@ -145,7 +158,9 @@ export async function enTransaccionDePrueba(probar: (tx: TransaccionPrueba) => P
   });
 }
 
-export async function comoUsuarioSQL(tx: TransaccionPrueba, usuarioId: string, aal = 'aal2') {
+export async function comoUsuarioSQL(
+  tx: TransaccionPrueba, usuarioId: string, contexto: { actor_tipo?: string; canal?: string }, aal = 'aal2',
+) {
   await tx`set local role authenticated`;
-  await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: usuarioId, role: 'authenticated', aal })}, true)`;
+  await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: usuarioId, role: 'authenticated', aal, ...contexto })}, true)`;
 }
