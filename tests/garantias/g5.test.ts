@@ -1,12 +1,10 @@
-import { execFileSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
-import { setTimeout } from 'node:timers/promises';
-import { createClient } from '@supabase/supabase-js';
-import { Secret, TOTP } from 'otpauth';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 
 import { DELETE as borrarCuenta, PATCH as desactivarCuenta } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/route';
 import { GET as listarCuentas, POST as cargarPlan } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
+import { POST as registrarAsiento } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
+import { POST as revertirAsiento } from '../../apps/web/app/api/v1/asientos/[id]/reversa/route';
 import { GET as cotizaciones, POST as guardarCotizacion } from '../../apps/web/app/api/v1/sujetos/[id]/cotizaciones/route';
 import { ejecutarComando, registrarCotizacion, UsuarioAutenticado } from '../../packages/motor/src';
 import { GET as invitaciones, POST as aceptar } from '../../apps/web/app/api/v1/invitaciones/route';
@@ -14,134 +12,34 @@ import { POST as invitar } from '../../apps/web/app/api/v1/sujetos/[id]/invitaci
 import { GET as permiso, PATCH as cambiarPermisos } from '../../apps/web/app/api/v1/sujetos/[id]/permisos/route';
 import { GET as sujeto, PATCH as cambiarCondicion } from '../../apps/web/app/api/v1/sujetos/[id]/route';
 import { GET as sujetos, POST as crear } from '../../apps/web/app/api/v1/sujetos/route';
-import { cerrarConexion } from '../../packages/db/src';
-import { conPostgres, urlPostgresDePrueba, type TransaccionPrueba } from '../../packages/db/test/postgres';
+import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
+import {
+  api, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion,
+} from './entorno';
 
-function urlLocal(valor: string) {
-  const url = new URL(valor);
-  if (url.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)) {
-    throw new Error('Auth y el buzón de prueba tienen que estar en localhost.');
-  }
-  return url.origin;
-}
-
-const api = urlLocal(process.env.FINPERZ_TEST_SUPABASE_URL ?? 'http://127.0.0.1:54321');
-const buzon = urlLocal(process.env.FINPERZ_TEST_MAIL_URL ?? 'http://127.0.0.1:54324');
 const claveInvitacion = randomUUID();
 const correoContador = `contador-${randomUUID()}@example.com`;
-
-function clavePublicaLocal() {
-  const propia = process.env.FINPERZ_TEST_SUPABASE_PUBLIC_KEY;
-  if (propia) return propia;
-  const estado = execFileSync('supabase', ['status', '--output', 'env'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  const clave = /^(?:PUBLISHABLE_KEY|ANON_KEY)="?([^"\r\n]+)"?$/m.exec(estado)?.[1];
-  if (!clave) throw new Error('No se encontró la llave pública de la instancia de prueba.');
-  return clave;
-}
-
-async function enlaceDeCorreo(correo: string) {
-  const url = new URL('/view/latest.html', buzon);
-  url.searchParams.set('query', `to:${correo}`);
-  for (let intento = 0; intento < 25; intento += 1) {
-    const resultado = await fetch(url, { redirect: 'error' });
-    if (resultado.ok) {
-      const html = await resultado.text();
-      for (const [, href] of html.matchAll(/href=["']([^"']+)["']/gi)) {
-        const enlace = new URL(href.replaceAll('&amp;', '&'), api);
-        const tipo = enlace.searchParams.get('type');
-        const token = enlace.searchParams.get('token');
-        if (enlace.pathname === '/auth/v1/verify' && token && (tipo === 'signup' || tipo === 'magiclink' || tipo === 'email')) {
-          return { token_hash: token, type: tipo };
-        }
-      }
-      throw new Error('El correo local no contiene un enlace de acceso.');
-    }
-    if (resultado.status !== 404) throw new Error('No se pudo consultar el buzón local.');
-    await setTimeout(200);
-  }
-  throw new Error('No llegó el correo de prueba.');
-}
-
-function authDePrueba(clavePublica: string) {
-  return createClient(api, clavePublica, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  }).auth;
-}
-
-async function entrar(correo: string, pedirCorreo: boolean) {
-  const auth = authDePrueba(process.env.FINPERZ_SUPABASE_PUBLIC_KEY!);
-  if (pedirCorreo) {
-    const envio = await auth.signInWithOtp({ email: correo });
-    if (envio.error) throw new Error(`Auth local no envió el enlace (${envio.error.code ?? envio.error.status}).`);
-  }
-
-  const verificacion = await auth.verifyOtp(await enlaceDeCorreo(correo));
-  if (verificacion.error || !verificacion.data.session || !verificacion.data.user) {
-    throw new Error(`Auth local no verificó el correo (${verificacion.error?.code ?? verificacion.error?.status}).`);
-  }
-  const factor = await auth.mfa.enroll({ factorType: 'totp' });
-  if (factor.error) throw new Error(`Auth local no registró el segundo factor (${factor.error.code ?? factor.error.status}).`);
-  const generador = new TOTP({ secret: Secret.fromBase32(factor.data.totp.secret) });
-  const segundo = await auth.mfa.challengeAndVerify({ factorId: factor.data.id, code: generador.generate() });
-  if (segundo.error) throw new Error(`Auth local no verificó el segundo factor (${segundo.error.code ?? segundo.error.status}).`);
-
-  return {
-    id: verificacion.data.user.id,
-    aal1: verificacion.data.session.access_token,
-    token: segundo.data.access_token,
-  };
-}
-
-function solicitud(token: string, ruta: string, metodo = 'GET', contenido?: object, clave = randomUUID()) {
-  return new Request(`http://127.0.0.1:3000/api/v1${ruta}`, {
-    method: metodo,
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'idempotency-key': clave },
-    body: contenido && JSON.stringify(contenido),
-  });
-}
-
-async function conEstado(respuesta: Promise<Response>, esperado: number) {
-  const res = await respuesta;
-  const cuerpo = await res.json();
-  expect(res.status, JSON.stringify(cuerpo)).toBe(esperado);
-  return cuerpo;
-}
 
 const cafe = {
   nombre: 'Café Ejemplo', tipo: 'persona_humana', cuit: '20123456786',
   condicion: 'monotributo', categoria: 'A de prueba', desde: '2026-01-01',
 };
 
-let dueno: Awaited<ReturnType<typeof entrar>>;
-let tercero: Awaited<ReturnType<typeof entrar>>;
+let dueno: Sesion;
+let tercero: Sesion;
 let cafeId: string;
 let otroId: string;
 let libroCafeId: string;
 let cuentaConMovimientos: string;
 let cuentaSinMovimientos: string;
 let invitacionId: string;
-let rolPreparado = false;
 
 function pedidoInvitacion() {
   return solicitud(dueno.token, `/sujetos/${cafeId}/invitaciones`, 'POST', { correo: correoContador }, claveInvitacion);
 }
 
 beforeAll(async () => {
-  vi.stubEnv('FINPERZ_SUPABASE_URL', api);
-  vi.stubEnv('FINPERZ_SUPABASE_PUBLIC_KEY', clavePublicaLocal());
-  const contraseña = randomBytes(24).toString('hex');
-  const url = urlPostgresDePrueba();
-  url.username = 'finperz_motor';
-  url.password = contraseña;
-
-  await conPostgres(async (bd) => {
-    const [rol] = await bd<{ rolcanlogin: boolean }[]>`select rolcanlogin from pg_roles where rolname = 'finperz_motor'`;
-    if (!rol || rol.rolcanlogin) throw new Error('Usá una instancia de prueba sin credenciales de motor provisionadas.');
-    await bd.unsafe(`alter role finperz_motor login password '${contraseña}'`);
-    rolPreparado = true;
-  });
-  vi.stubEnv('FINPERZ_DATABASE_URL', url.href);
-
+  await prepararMotor();
   dueno = await entrar(`dueno-${randomUUID()}@example.com`, true);
   tercero = await entrar(`tercero-${randomUUID()}@example.com`, true);
 
@@ -161,26 +59,21 @@ beforeAll(async () => {
   const plan = await conEstado(listarCuentas(solicitud(dueno.token, ruta), contexto(libroCafeId)), 200);
   cuentaConMovimientos = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.01').id;
   cuentaSinMovimientos = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.02').id;
-  await conPostgres(async (bd) => {
-    await bd`insert into public.renglones (cuenta_id) values (${cuentaConMovimientos})`;
-  });
+  // Caja queda con movimientos y saldo cero: un asiento y su reversa (datos inventados).
+  const capital = plan.find(({ codigo }: { codigo: string }) => codigo === '3.1.01').id;
+  const movimiento = await conEstado(registrarAsiento(solicitud(dueno.token, `/libros/${libroCafeId}/asientos`, 'POST', {
+    fecha: '2026-01-02', tipo: 'manual', motivo: 'Aporte inventado',
+    renglones: [{ cuenta_id: cuentaConMovimientos, debe: '1000' }, { cuenta_id: capital, haber: '1000' }],
+  }), contexto(libroCafeId)), 201);
+  await conEstado(revertirAsiento(solicitud(dueno.token, `/asientos/${movimiento.id}/reversa`, 'POST', {
+    fecha: '2026-01-02',
+  }), contexto(movimiento.id)), 201);
   await conEstado(guardarCotizacion(solicitud(dueno.token, `/sujetos/${cafeId}/cotizaciones`, 'POST', {
     origen: 'manual', valor: '1000,000001', fecha: '2026-03-02',
   }), contexto(cafeId)), 200);
 }, 45_000);
 
-afterAll(async () => {
-  try {
-    await cerrarConexion();
-    if (rolPreparado) await conPostgres(async (bd) => { await bd`alter role finperz_motor nologin password null`; });
-  } finally {
-    vi.unstubAllEnvs();
-  }
-});
-
-function contexto(id: string) {
-  return { params: Promise.resolve({ id }) };
-}
+afterAll(liberarMotor);
 
 test('el contador entra con segundo factor y sus permisos cambian con la misma sesión', async () => {
   const ruta = `/sujetos/${cafeId}`;
@@ -279,6 +172,8 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
   expect(await bd`select id from public.cuentas where libro_id = ${libroCafeId}`, 'aislamiento de public.cuentas').toHaveLength(0);
   expect(await bd`select id from public.renglones where cuenta_id = ${cuentaConMovimientos}`,
     'aislamiento de public.renglones').toHaveLength(0);
+  expect(await bd`select id from public.asientos where libro_id = ${libroCafeId}`,
+    'aislamiento de public.asientos').toHaveLength(0);
   expect(await bd`select id from public.cotizaciones where sujeto_id = ${cafeId}`,
     'aislamiento de public.cotizaciones').toHaveLength(0);
   expect((await bd<{ codigo: string }[]>`select codigo from public.monedas order by codigo`).map(({ codigo }) => codigo))
@@ -438,7 +333,7 @@ test('carga el modelo completo de gastronomía y protege la cuenta con movimient
   expect(luego).toContainEqual(expect.objectContaining({ id: caja.id, activa: false }));
   expect(luego).not.toContainEqual(expect.objectContaining({ id: cuentaSinMovimientos }));
   await conPostgres(async (bd) => {
-    expect(await bd`select id from public.renglones where cuenta_id = ${caja.id}`).toHaveLength(1);
+    expect(await bd`select id from public.renglones where cuenta_id = ${caja.id}`).toHaveLength(2);
   });
 });
 
@@ -511,16 +406,6 @@ test('dos pedidos automáticos concurrentes con la misma clave guardan una sola 
       .toEqual([{ id: primera.id }]);
   });
 });
-
-async function enTransaccionDePrueba(probar: (tx: TransaccionPrueba) => Promise<void>) {
-  const deshacer = new Error('revertir los cambios de prueba');
-  await conPostgres(async (bd) => {
-    await expect(bd.begin(async (tx) => {
-      await probar(tx);
-      throw deshacer;
-    })).rejects.toBe(deshacer);
-  });
-}
 
 async function comoDuenoSQL(tx: TransaccionPrueba) {
   await tx`set local role authenticated`;
@@ -657,8 +542,12 @@ const reglasDelArbol = [
     quitar: (tx: TransaccionPrueba) => tx`alter table public.renglones drop constraint renglones_cuenta_fk`,
     comprobar: async (tx: TransaccionPrueba) => {
       const [raiz] = await crearCuentaDePrueba(tx, '9', null);
+      const [asiento] = await tx<{ id: string }[]>`insert into public.asientos
+        (libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal)
+        values (${libroCafeId}, '2026-01-05', 'manual', 'Prueba inventada', ${dueno.id}, 'persona', 'api') returning id`;
       await expect(tx.savepoint(async (intento) => {
-        await intento`insert into public.renglones (cuenta_id) values (${raiz.id})`;
+        await intento`insert into public.renglones (asiento_id, orden, cuenta_id, debe, moneda)
+          values (${asiento.id}, 1, ${raiz.id}, 100, 'ARS')`;
       })).rejects.toMatchObject({ constraint_name: 'renglones_cuenta_fk' });
     },
   },

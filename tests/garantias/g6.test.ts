@@ -2,7 +2,7 @@ import { ESLint } from 'eslint';
 import { expect, test, vi } from 'vitest';
 
 import { consultarFuente } from '../../packages/motor/src/cotizaciones';
-import { Dinero, tasaDesdeDecimal } from '../../packages/motor/src/dinero';
+import { centavosDesdeDecimal, Dinero, tasaDesdeDecimal } from '../../packages/motor/src/dinero';
 
 test('USD 1.000 a la tasa ficticia 1.234,567890 da el centavo exacto', () => {
   const dolares = Dinero.desdeCentavos(100_000n, 'USD');
@@ -32,6 +32,20 @@ test('la cotización manual usa coma decimal y rechaza el punto', () => {
     expect(() => tasaDesdeDecimal(valor)).toThrow('Usá coma para los decimales, sin puntos de miles');
   }
   expect(tasaDesdeDecimal('1450,5')).toBe(1_450_500_000n);
+});
+
+test('los importes de un asiento pasan de texto con coma a centavos enteros sin flotantes', () => {
+  expect(centavosDesdeDecimal('1734932,36')).toBe(173_493_236n);
+  expect(centavosDesdeDecimal('820000,5')).toBe(82_000_050n);
+  expect(centavosDesdeDecimal('0,01')).toBe(1n);
+  expect(centavosDesdeDecimal('9999999999999999,99')).toBe(999_999_999_999_999_999n);
+  expect(() => centavosDesdeDecimal('1.500,00')).toThrow('Usá coma para los decimales, sin puntos de miles');
+  for (const valor of ['15,005', '-15', '1e3', '', '99999999999999999']) {
+    expect(() => centavosDesdeDecimal(valor), valor).toThrow('hasta dos decimales');
+  }
+  expect(() => centavosDesdeDecimal('0,00')).toThrow('mayor que cero');
+  // @ts-expect-error Un number no representa centavos.
+  expect(() => centavosDesdeDecimal(15.5)).toThrow('hasta dos decimales');
 });
 
 const conversionesFlotantes = `
