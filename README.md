@@ -27,7 +27,7 @@ pnpm test
 pnpm build
 ```
 
-`pnpm test:garantias` corre por separado la prueba de dependencias y las verificaciones de permisos G5. Las pruebas contables se incorporan con las fichas que implementan cada garantía.
+`pnpm test:garantias` corre por separado la prueba de dependencias, los permisos G5, los importes G6 y los asientos (G1 y G3). Cada protección tiene su control negativo dentro de la prueba. Los archivos de prueba corren de a uno porque comparten el rol `finperz_motor` de la base de prueba.
 
 Leé [AGENTS.md](AGENTS.md) para ver la estructura, las reglas de dependencias y cómo entregar un cambio.
 
@@ -60,3 +60,28 @@ El motor representa los importes en centavos enteros `bigint` con su moneda (`AR
 - Los cambios requieren la clave de idempotencia del recorrido de sujetos y los ejecuta el dueño del sujeto. Los miembros con permiso de lectura pueden consultar el plan y las cotizaciones.
 
 El alta de sujetos acepta el CUIT con o sin guiones, lo guarda como once dígitos y valida el dígito verificador y el prefijo según el tipo de sujeto. La migración aplica esas reglas a las nuevas escrituras y conserva los CUIT que ya estaban guardados para su revisión.
+
+## Asientos y reversas
+
+Los asientos se cargan por libro y se numeran correlativamente, sin saltos. Un asiento que no llega a registrarse no consume número. Registra asientos quien tiene el permiso `confirmar_propuestas` en el sujeto: el dueño o el contador habilitado.
+
+- `POST /api/v1/libros/{id}/asientos` recibe `tipo` (`apertura` o `manual`), `motivo`, `fecha` opcional y `renglones`. Cada renglón lleva `cuenta_id` y un importe en `debe` o en `haber`, como texto con coma decimal, hasta dos decimales y sin separadores de miles (`"1734932,36"`). Un renglón en una cuenta en USD lleva el importe en dólares y `cotizacion_id`. Si no mandás `fecha`, se usa el día en hora argentina.
+- `GET /api/v1/libros/{id}/asientos` lista los asientos del libro. `GET /api/v1/asientos/{id}` muestra uno. Cada asiento indica quién lo registró (`registrado_por`), si actuó una persona o la IA (`actor_tipo`), el canal (`canal`) y, si vino de la IA, qué persona lo aprobó (`aprobado_por`). Los importes salen en centavos como texto (`debe_centavos`, `haber_centavos`). Un renglón en USD muestra además `importe_original_centavos`, `cotizacion_id` y `cotizacion_millonesimas`.
+- Un asiento registrado no se edita ni se borra. `PATCH` y `DELETE` en `/api/v1/asientos/{id}` responden 409 y ofrecen la reversa. La base rechaza `UPDATE`, `DELETE` y `TRUNCATE` también por SQL directo, y no acepta renglones nuevos en un asiento ya registrado.
+- `POST /api/v1/asientos/{id}/reversa` registra el asiento espejo, con `fecha` y `motivo` opcionales. Un asiento se revierte una sola vez, una reversa no se revierte y la reversa no puede tener fecha anterior al asiento que revierte. La reversa usa las mismas cuentas, importes y cotizaciones.
+- Todo el asiento se registra en una sola transacción. Un error en cualquier renglón rechaza el asiento entero. Al confirmar, la base verifica que cada asiento tenga al menos dos renglones y que el debe sea igual al haber en pesos. Un descuadre de $0,01 se rechaza.
+- Desactivar una cuenta con saldo distinto de cero, en pesos o en su moneda, se rechaza. Una cuenta desactivada no recibe renglones nuevos, tampoco de reversas.
+
+### Pesos equivalentes y redondeo
+
+Cada renglón en USD guarda el importe en dólares, la cotización usada y el equivalente en pesos. El equivalente se calcula con la regla de `Dinero.aPesos`: centavos de dólar × millonésimas de la cotización ÷ 1.000.000, redondeado una vez al centavo más cercano, con los empates alejándose de cero. La base verifica ese cálculo en cada renglón.
+
+Si se redondea cada renglón por separado, la suma en pesos puede diferir en 1 centavo aunque el asiento cuadre en dólares. Esa diferencia va a la cuenta `5.6.02 Diferencias de redondeo` solo si se cumplen estas condiciones:
+
+1. Hay al menos dos renglones convertidos y todos usan la misma cotización.
+2. Los renglones convertidos cuadran en dólares.
+3. Los renglones en pesos cuadran entre sí.
+4. La diferencia es de exactamente 1 centavo.
+
+El renglón de redondeo se agrega al final, en el debe o en el haber según haga falta. Cualquier otra diferencia rechaza el asiento. Por ejemplo, con la cotización inventada `1450,5`, USD 10,01 da ARS 14.519,51. Dos renglones de USD 10,01 en el debe suman ARS 29.039,02. Un renglón de USD 20,02 en el haber da ARS 29.039,01. Se agrega 1 centavo al haber de 5.6.02.
+

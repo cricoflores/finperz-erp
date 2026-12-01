@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { enviarAccesoPorCorreo, type UsuarioAutenticado } from './auth';
 import { consultarFuente, tipoCotizacionPredeterminado, type FuenteCotizaciones } from './cotizaciones';
-import { tasaDesdeDecimal } from './dinero';
+import { centavosDesdeDecimal, tasaDesdeDecimal } from './dinero';
 import { ErrorOperacion } from './errores';
 import { hoyEnArgentina } from './fecha';
 
@@ -31,7 +31,28 @@ const condicionFiscal = z.object({
   desde: z.iso.date(),
 });
 
+const centavos = z.string().regex(/^\d{1,18}$/);
+const cotizacionUsada = z.string().regex(/^\d{1,18}$/).optional();
+const renglonEnCentavos = z.union([
+  z.strictObject({ cuenta_id: identificador, debe: centavos, cotizacion_id: cotizacionUsada }),
+  z.strictObject({ cuenta_id: identificador, haber: centavos, cotizacion_id: cotizacionUsada }),
+]);
+const importe = z.string().trim().max(24);
+const renglonEscrito = z.union([
+  z.strictObject({ cuenta_id: identificador, debe: importe, cotizacion_id: cotizacionUsada }),
+  z.strictObject({ cuenta_id: identificador, haber: importe, cotizacion_id: cotizacionUsada }),
+]);
+const motivo = z.string().trim().min(1).max(300);
+const cabeceraAsiento = z.strictObject({
+  libro_id: identificador,
+  fecha: z.iso.date().optional(),
+  tipo: z.enum(['apertura', 'manual']),
+  motivo,
+});
+
 const datosComando = {
+  registrar_asiento: cabeceraAsiento.extend({ renglones: z.array(renglonEnCentavos).min(2).max(1000) }),
+  revertir_asiento: z.strictObject({ asiento_id: identificador, fecha: z.iso.date().optional(), motivo: motivo.optional() }),
   cargar_plan_gastronomia: z.object({ libro_id: identificador }),
   desactivar_cuenta: cuentaEnLibro,
   borrar_cuenta: cuentaEnLibro,
@@ -59,8 +80,17 @@ function traducirErrorDb(error: unknown, comando?: keyof typeof datosComando): n
   const codigo = error instanceof Error && 'code' in error ? error.code : undefined;
   const restriccion = error instanceof Error && 'constraint_name' in error ? error.constraint_name : undefined;
   if (codigo === '42501') throw new ErrorOperacion('prohibido', 'No tenés permiso para esta operación.');
+  const mensaje = error instanceof Error ? error.message : '';
+  if (codigo === 'FZ400') throw new ErrorOperacion('entrada', mensaje);
+  if (codigo === 'FZ409') throw new ErrorOperacion('conflicto', mensaje);
+  if (restriccion === 'asientos_inmutables' || restriccion === 'cuentas_saldo_cero_al_desactivar') {
+    throw new ErrorOperacion('conflicto', mensaje);
+  }
+  if (restriccion === 'asientos_una_reversa') throw new ErrorOperacion('conflicto', 'El asiento ya se revirtió.');
+  if (restriccion === 'asientos_cuadran') throw new ErrorOperacion('entrada', mensaje);
   if (codigo === 'P0002') {
-    const entidad = comando === 'cambiar_permisos_contador' ? 'la membresía' : 'la cuenta';
+    const entidad = comando === 'cambiar_permisos_contador' ? 'la membresía'
+      : comando === 'revertir_asiento' ? 'el asiento' : 'la cuenta';
     throw new ErrorOperacion('no_encontrado', `No se encontró ${entidad}.`);
   }
   if (restriccion === 'renglones_cuenta_fk') {
@@ -93,7 +123,7 @@ export async function ejecutarComando(
   if (!Object.hasOwn(datosComando, comando)) throw new ErrorOperacion('entrada', 'Revisá los datos de la solicitud.');
   const idempotencia = validar(identificador, clave);
   const datos = validar(datosComando[comando] as z.ZodType<object>, entrada);
-  let resultado: { respuesta: Record<string, string>; repetido: boolean };
+  let resultado: { respuesta: Record<string, string | number>; repetido: boolean };
   try {
     resultado = await comoUsuario(usuario.id, async (tx) => {
       const consulta = await sql<typeof resultado>`
@@ -220,4 +250,76 @@ export async function registrarCotizacion(
 
   const id = await guardarCotizacionAutomatica(usuario.id, idempotencia, { sujeto_id, fecha, tipo }, dato).catch(traducirErrorDb);
   return { estado: 'registrada', id };
+}
+
+// Los importes llegan con coma decimal y viajan a la base como centavos enteros en texto.
+export function registrarAsiento(usuario: UsuarioAutenticado, clave: unknown, entrada: unknown) {
+  const idempotencia = validar(identificador, clave);
+  const pedido = validar(cabeceraAsiento.extend({ renglones: z.array(renglonEscrito).min(2).max(1000) }), entrada);
+  const renglones = pedido.renglones.map((renglon, indice) => {
+    const lado = 'debe' in renglon ? 'debe' : 'haber';
+    const texto = 'debe' in renglon ? renglon.debe : renglon.haber;
+    try {
+      return { ...renglon, [lado]: centavosDesdeDecimal(texto).toString() };
+    } catch (error) {
+      if (error instanceof RangeError) throw new ErrorOperacion('entrada', `Renglón ${indice + 1}: ${error.message}`);
+      throw error;
+    }
+  });
+  return ejecutarComando(usuario, 'registrar_asiento', idempotencia, { ...pedido, renglones });
+}
+
+type AsientoLeido = {
+  id: string; libro_id: string; numero: number; fecha: string; tipo: string; motivo: string;
+  revierte_a: string | null; revertido_por: string | null; registrado_por: string; actor_tipo: string;
+  canal: string; aprobado_por: string | null; registrado_en: Date; renglones: unknown[];
+};
+
+function leerAsientos(tx: Parameters<Parameters<typeof comoUsuario>[1]>[0], filtro: { libro: string } | { asiento: string }) {
+  const condicion = 'libro' in filtro ? sql`a.libro_id = ${filtro.libro}::uuid` : sql`a.id = ${filtro.asiento}::uuid`;
+  return sql<AsientoLeido>`
+    select a.id, a.libro_id, a.numero, a.fecha::text as fecha, a.tipo, a.motivo, a.revierte_a,
+      (select b.id from public.asientos b where b.revierte_a = a.id) as revertido_por,
+      a.registrado_por, a.actor_tipo, a.canal, a.aprobado_por, a.registrado_en,
+      (select jsonb_agg(jsonb_build_object(
+          'orden', r.orden, 'cuenta_id', r.cuenta_id, 'codigo', c.codigo, 'cuenta', c.nombre,
+          'debe_centavos', r.debe::text, 'haber_centavos', r.haber::text, 'moneda', r.moneda,
+          'importe_original_centavos', r.importe_original::text, 'cotizacion_id', r.cotizacion_id::text,
+          'cotizacion_millonesimas', r.cotizacion_millonesimas::text
+        ) order by r.orden)
+        from public.renglones r join public.cuentas c on c.id = r.cuenta_id where r.asiento_id = a.id) as renglones
+    from public.asientos a
+    where ${condicion}
+    order by a.numero
+  `.execute(tx);
+}
+
+export function listarAsientos(usuario: UsuarioAutenticado, id: string) {
+  const libroId = validar(identificador, id);
+  return comoUsuario(usuario.id, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    return (await leerAsientos(tx, { libro: libroId })).rows;
+  });
+}
+
+export function consultarAsiento(usuario: UsuarioAutenticado, id: string) {
+  const asientoId = validar(identificador, id);
+  return comoUsuario(usuario.id, async (tx) => {
+    const [asiento] = (await leerAsientos(tx, { asiento: asientoId })).rows;
+    if (!asiento) throw new ErrorOperacion('no_encontrado', 'No se encontró el asiento.');
+    return asiento;
+  });
+}
+
+// G1: editar o borrar no existe como operación; se responde con la reversa como camino.
+export async function rechazarCambioDeAsiento(usuario: UsuarioAutenticado, id: string): Promise<never> {
+  const asiento = await consultarAsiento(usuario, id);
+  if (asiento.tipo === 'reversa') {
+    throw new ErrorOperacion('conflicto', 'Un asiento registrado no se edita ni se borra. Una reversa no se revierte: registrá un asiento nuevo con la corrección.');
+  }
+  if (asiento.revertido_por) {
+    throw new ErrorOperacion('conflicto', 'Un asiento registrado no se edita ni se borra. Este asiento ya se revirtió.');
+  }
+  throw new ErrorOperacion('conflicto', 'Un asiento registrado no se edita ni se borra. Para corregirlo, registrá su reversa.');
 }
