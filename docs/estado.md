@@ -9,8 +9,8 @@
 |---|---|---|---|
 | F1-01 Esqueleto y CI | #26 | #35 | ✅ mergeado |
 | F1-02 Sujetos, libros, usuarios y permisos | #27 | #36 | ✅ mergeado |
-| F1-03 Dinero, monedas, cotizaciones y plan de cuentas | #28 | #38 | 🔧 el bot está aplicando la revisión unificada (6 correcciones, comentario 7311337788 del PR #38) |
-| F1-04 Asientos, reversas y auditoría | #29 | — | en espera; tiene notas del Experto en el issue |
+| F1-03 Dinero, monedas, cotizaciones y plan de cuentas | #28 | #38 | ✅ mergeado |
+| F1-04 Asientos, reversas y auditoría | #29 | — | 🔧 en la fábrica; tiene notas del Experto en el issue |
 | F1-05 Períodos, bloqueo y aprobación del cierre | #30 | — | en espera |
 | F1-06 Importación idempotente y bandeja | #31 | — | en espera |
 | F1-07 API REST y MCP | #32 | — | en espera; tiene nota sobre `auditar()` con canal IA |
