@@ -1,8 +1,9 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 
 const raiz = fileURLToPath(new URL('../../', import.meta.url));
 const dependenciasPermitidas: Readonly<Record<string, readonly string[]>> = {
@@ -11,7 +12,7 @@ const dependenciasPermitidas: Readonly<Record<string, readonly string[]>> = {
 };
 const tiposDeDependencia = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'] as const;
 
-function espaciosDeTrabajo() {
+function espaciosDeTrabajo(raiz: string) {
   return ['apps', 'packages'].flatMap((grupo) => {
     return readdirSync(join(raiz, grupo), { withFileTypes: true })
       .filter((entrada) => entrada.isDirectory())
@@ -56,8 +57,8 @@ function contiene(carpeta: string, archivo: string) {
   return ruta !== '..' && !ruta.startsWith(`..${sep}`) && !isAbsolute(ruta);
 }
 
-test('web solo depende del motor, el motor solo de db y los demás paquetes son independientes', () => {
-  const espacios = espaciosDeTrabajo();
+function detectarInfracciones(raiz: string) {
+  const espacios = espaciosDeTrabajo(raiz);
   const infracciones: string[] = [];
 
   for (const origen of espacios) {
@@ -100,5 +101,78 @@ test('web solo depende del motor, el motor solo de db y los demás paquetes son 
     }
   }
 
-  expect(infracciones, 'Dependencias internas prohibidas').toEqual([]);
+  return infracciones;
+}
+
+test('web solo depende del motor, el motor solo de db y los demás paquetes son independientes', () => {
+  expect(detectarInfracciones(raiz), 'Dependencias internas prohibidas').toEqual([]);
+});
+
+function escribirArchivo(raiz: string, ruta: string, contenido: string) {
+  const archivo = join(raiz, ruta);
+  mkdirSync(dirname(archivo), { recursive: true });
+  writeFileSync(archivo, contenido);
+}
+
+describe('detector de dependencias en un repositorio de prueba', () => {
+  let raizTemporal: string;
+
+  beforeEach(({ onTestFinished }) => {
+    const carpeta = mkdtempSync(join(tmpdir(), 'finperz-arquitectura-'));
+    onTestFinished(() => rmSync(carpeta, { recursive: true, force: true }));
+    raizTemporal = carpeta;
+
+    escribirArchivo(carpeta, 'tsconfig.json', JSON.stringify({
+      compilerOptions: { module: 'ESNext', moduleResolution: 'Bundler' },
+    }));
+    for (const [ruta, name] of [
+      ['apps/web', '@finperz/web'],
+      ['packages/db', '@finperz/db'],
+      ['packages/importadores', '@finperz/importadores'],
+      ['packages/motor', '@finperz/motor'],
+    ]) {
+      escribirArchivo(carpeta, `${ruta}/package.json`, JSON.stringify({ name }));
+    }
+    escribirArchivo(carpeta, 'packages/db/index.ts', 'export {};');
+  });
+
+  test('detecta tres imports de db desde web: por nombre, relativo y dinámico', () => {
+    escribirArchivo(raizTemporal, 'apps/web/nombre.ts', "import '@finperz/db';");
+    escribirArchivo(raizTemporal, 'apps/web/relativa.ts', "import '../../packages/db/index';");
+    escribirArchivo(raizTemporal, 'apps/web/dinamica.ts', "void import('@finperz/db');");
+
+    expect(detectarInfracciones(raizTemporal).sort()).toEqual([
+      `${join('apps', 'web', 'dinamica.ts')} → packages/db (@finperz/db)`,
+      `${join('apps', 'web', 'nombre.ts')} → packages/db (@finperz/db)`,
+      `${join('apps', 'web', 'relativa.ts')} → packages/db (../../packages/db/index)`,
+    ]);
+  });
+
+  test('detecta un import del motor desde importadores', () => {
+    escribirArchivo(raizTemporal, 'packages/importadores/index.ts', "import '@finperz/motor';");
+
+    expect(detectarInfracciones(raizTemporal)).toEqual([
+      `${join('packages', 'importadores', 'index.ts')} → packages/motor (@finperz/motor)`,
+    ]);
+  });
+
+  test('detecta una dependencia prohibida declarada en package.json', () => {
+    escribirArchivo(raizTemporal, 'apps/web/package.json', JSON.stringify({
+      name: '@finperz/web',
+      dependencies: { '@finperz/db': 'workspace:*' },
+    }));
+
+    expect(detectarInfracciones(raizTemporal)).toEqual(['apps/web/package.json → @finperz/db']);
+  });
+
+  test('devuelve una lista vacía con las dependencias permitidas', () => {
+    escribirArchivo(raizTemporal, 'apps/web/index.ts', "import '@finperz/motor';");
+    escribirArchivo(raizTemporal, 'packages/motor/index.ts', "import '../db/index';");
+    escribirArchivo(raizTemporal, 'packages/motor/package.json', JSON.stringify({
+      name: '@finperz/motor',
+      dependencies: { '@finperz/db': 'workspace:*' },
+    }));
+
+    expect(detectarInfracciones(raizTemporal)).toEqual([]);
+  });
 });

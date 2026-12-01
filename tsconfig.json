@@ -10,6 +10,14 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["apps/**/*.ts", "apps/**/*.tsx", "packages/**/*.ts", "supabase/**/*.ts", "fixtures/**/*.ts", "tests/**/*.ts"],
+  "include": [
+    "apps/**/*.ts",
+    "apps/**/*.tsx",
+    "packages/**/*.ts",
+    "packages/**/*.tsx",
+    "supabase/**/*.ts",
+    "fixtures/**/*.ts",
+    "tests/**/*.ts"
+  ],
   "exclude": ["**/node_modules", "**/.next"]
 }
