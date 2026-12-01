@@ -5,6 +5,14 @@ import postgres from 'postgres';
 export interface Modelo {
   sujetos: { id: string; nombre: string; tipo: string; cuit: string };
   libros: { id: string; sujeto_id: string; nombre: string; moneda_base: string; fecha_arranque: Date };
+  cuentas: {
+    id: string; libro_id: string; padre_id: string | null; codigo: string; nombre: string; tipo: string;
+    moneda: string | null; activa: boolean; imputable: boolean;
+  };
+  cotizaciones: {
+    id: string; sujeto_id: string; moneda_origen: string; moneda_destino: string; tipo: string; fecha: Date;
+    fuente: string; origen: 'automatica' | 'manual'; valor_millonesimas: string; registrada_en: Date;
+  };
   condiciones_fiscales: { sujeto_id: string; condicion: string; categoria: string | null; desde: Date; hasta: Date | null };
   membresias: { sujeto_id: string; usuario_id: string; rol: string; permisos: string[] };
   invitaciones: { id: string; sujeto_id: string; correo: string; aceptada_por: string | null };

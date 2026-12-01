@@ -5,6 +5,10 @@ import { createClient } from '@supabase/supabase-js';
 import { Secret, TOTP } from 'otpauth';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 
+import { DELETE as borrarCuenta, PATCH as desactivarCuenta } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/route';
+import { GET as listarCuentas, POST as cargarPlan } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
+import { GET as cotizaciones, POST as guardarCotizacion } from '../../apps/web/app/api/v1/sujetos/[id]/cotizaciones/route';
+import { registrarCotizacion, UsuarioAutenticado } from '../../packages/motor/src';
 import { GET as invitaciones, POST as aceptar } from '../../apps/web/app/api/v1/invitaciones/route';
 import { POST as invitar } from '../../apps/web/app/api/v1/sujetos/[id]/invitaciones/route';
 import { GET as permiso, PATCH as cambiarPermisos } from '../../apps/web/app/api/v1/sujetos/[id]/permisos/route';
@@ -104,7 +108,7 @@ async function conEstado(respuesta: Promise<Response>, esperado: number) {
 }
 
 const cafe = {
-  nombre: 'Café Ejemplo', tipo: 'persona_humana', cuit: '00000000001',
+  nombre: 'Café Ejemplo', tipo: 'persona_humana', cuit: '00000000019',
   condicion: 'monotributo', categoria: 'A de prueba', desde: '2026-01-01',
 };
 
@@ -112,6 +116,9 @@ let dueno: Awaited<ReturnType<typeof entrar>>;
 let tercero: Awaited<ReturnType<typeof entrar>>;
 let cafeId: string;
 let otroId: string;
+let libroCafeId: string;
+let cuentaConMovimientos: string;
+let cuentaSinMovimientos: string;
 let invitacionId: string;
 let rolPreparado = false;
 
@@ -143,9 +150,23 @@ beforeAll(async () => {
   expect(await conEstado(crear(solicitud(dueno.token, '/sujetos', 'POST', cafe, clave)), 201)).toEqual({ id: cafeId });
   await conEstado(crear(solicitud(dueno.token, '/sujetos', 'POST', { ...cafe, categoria: 'Otra' }, clave)), 409);
   ({ id: otroId } = await conEstado(crear(solicitud(tercero.token, '/sujetos', 'POST', {
-    ...cafe, nombre: 'Otro Negocio de Prueba', cuit: '00000000002',
+    ...cafe, nombre: 'Otro Negocio de Prueba', cuit: '00000000027',
   })), 201));
   ({ id: invitacionId } = await conEstado(invitar(pedidoInvitacion(), contexto(cafeId)), 201));
+
+  const detalle = await conEstado(sujeto(solicitud(dueno.token, `/sujetos/${cafeId}`), contexto(cafeId)), 200);
+  libroCafeId = detalle.libros.find(({ nombre }: { nombre: string }) => nombre === 'Negocio').id;
+  const ruta = `/libros/${libroCafeId}/cuentas`;
+  await conEstado(cargarPlan(solicitud(dueno.token, ruta, 'POST'), contexto(libroCafeId)), 201);
+  const plan = await conEstado(listarCuentas(solicitud(dueno.token, ruta), contexto(libroCafeId)), 200);
+  cuentaConMovimientos = plan.find(({ codigo }: { codigo: string }) => codigo === '1.01').id;
+  cuentaSinMovimientos = plan.find(({ codigo }: { codigo: string }) => codigo === '1.02').id;
+  await conPostgres(async (bd) => {
+    await bd`insert into public.renglones (cuenta_id) values (${cuentaConMovimientos})`;
+  });
+  await conEstado(guardarCotizacion(solicitud(dueno.token, `/sujetos/${cafeId}/cotizaciones`, 'POST', {
+    origen: 'manual', valor: '1000,000001', fecha: '2026-03-02',
+  }), contexto(cafeId)), 200);
 }, 45_000);
 
 afterAll(async () => {
@@ -207,7 +228,8 @@ test('el contador entra con segundo factor y sus permisos cambian con la misma s
 
   await conPostgres(async (bd) => {
     const filas = await bd`select actor_id, actor_tipo, canal, accion, detalle from auditoria
-      where sujeto_id = ${cafeId} and accion <> 'cambiar_condicion_fiscal' order by id`;
+      where sujeto_id = ${cafeId}
+        and accion in ('crear_sujeto', 'invitar_contador', 'aceptar_invitacion', 'cambiar_permisos_contador') order by id`;
     expect(filas.map(({ actor_id, actor_tipo, canal, accion }) => [actor_id, actor_tipo, canal, accion])).toEqual([
       [dueno.id, 'persona', 'api', 'crear_sujeto'],
       [dueno.id, 'persona', 'api', 'invitar_contador'],
@@ -254,6 +276,15 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
 
   const usuarios = await bd<{ id: string }[]>`select id from public.usuarios order by id`;
   expect(usuarios.map(({ id }) => id), 'aislamiento de public.usuarios').toEqual([tercero.id]);
+  expect(await bd`select id from public.cuentas where libro_id = ${libroCafeId}`, 'aislamiento de public.cuentas').toHaveLength(0);
+  expect(await bd`select id from public.renglones where cuenta_id = ${cuentaConMovimientos}`,
+    'aislamiento de public.renglones').toHaveLength(0);
+  expect(await bd`select id from public.cotizaciones where sujeto_id = ${cafeId}`,
+    'aislamiento de public.cotizaciones').toHaveLength(0);
+  expect((await bd<{ codigo: string }[]>`select codigo from public.monedas order by codigo`).map(({ codigo }) => codigo))
+    .toEqual(['ARS', 'USD']);
+  await comoTercero(bd, 'aal1');
+  expect(await bd`select codigo from public.monedas`, 'aislamiento de public.monedas').toHaveLength(0);
 }
 
 test('G5 aísla a Otro Negocio por SQL y por API con un identificador ajeno', async () => {
@@ -356,4 +387,119 @@ test('el gateway de Supabase no expone datos ni comandos con un token aal2 váli
     console.info(`${metodo} ${ruta} → HTTP ${respuesta.status}`);
     await respuesta.body?.cancel();
   }
+});
+
+test('arma el plan de gastronomía y protege la cuenta con movimientos', async () => {
+  const uri = `/libros/${libroCafeId}/cuentas`;
+  const consultar = (token = dueno.token) => listarCuentas(solicitud(token, uri), contexto(libroCafeId));
+  const plan = await conEstado(consultar(), 200);
+  const rubro = plan.find(({ codigo }: { codigo: string }) => codigo === '1');
+  expect(rubro).toMatchObject({ nombre: 'Activo', imputable: false, moneda: null });
+  const caja = plan.find(({ id }: { id: string }) => id === cuentaConMovimientos);
+  expect(caja).toMatchObject({ nombre: 'Caja del café', padre_id: rubro.id, imputable: true, moneda: 'ARS' });
+  await conEstado(consultar(tercero.token), 404);
+  await conEstado(cargarPlan(solicitud(tercero.token, uri, 'POST'), contexto(libroCafeId)), 403);
+  await conEstado(cargarPlan(solicitud(dueno.token, uri, 'POST'), contexto(libroCafeId)), 409);
+
+  const paramsCuenta = (cuentaId: string) => ({ params: Promise.resolve({ id: libroCafeId, cuentaId }) });
+  const protegida = `${uri}/${caja.id}`;
+  const rechazo = await conEstado(borrarCuenta(solicitud(dueno.token, protegida, 'DELETE'), paramsCuenta(caja.id)), 409);
+  expect(rechazo.error).toContain('movimientos');
+  await conEstado(desactivarCuenta(solicitud(dueno.token, protegida, 'PATCH'), paramsCuenta(caja.id)), 200);
+  await conEstado(borrarCuenta(solicitud(dueno.token, protegida, 'DELETE'), paramsCuenta(caja.id)), 409);
+  await conEstado(borrarCuenta(solicitud(dueno.token, `${uri}/${cuentaSinMovimientos}`, 'DELETE'), paramsCuenta(cuentaSinMovimientos)), 200);
+
+  const luego = await conEstado(consultar(), 200);
+  expect(luego).toContainEqual(expect.objectContaining({ id: caja.id, activa: false }));
+  expect(luego).not.toContainEqual(expect.objectContaining({ id: cuentaSinMovimientos }));
+  await conPostgres(async (bd) => {
+    expect(await bd`select id from public.renglones where cuenta_id = ${caja.id}`).toHaveLength(1);
+  });
+});
+
+test('avisa si no hay fuente y registra cotizaciones manuales y simuladas conservando revisiones', async () => {
+  const uri = `/sujetos/${cafeId}/cotizaciones`;
+  const fecha = '2026-03-03';
+  const consulta = `${uri}?fecha=${fecha}`;
+  const leer = () => cotizaciones(solicitud(dueno.token, consulta), contexto(cafeId));
+  const cargar = (datos: object, clave = randomUUID()) => guardarCotizacion(
+    solicitud(dueno.token, uri, 'POST', { fecha, ...datos }, clave), contexto(cafeId),
+  );
+  const tipo = 'BNA vendedor';
+  expect(await conEstado(leer(), 200)).toMatchObject({ estado: 'requiere_carga_manual', tipo, cotizaciones: [] });
+  expect(await conEstado(cargar({ origen: 'automatica' }), 200)).toMatchObject({ estado: 'requiere_carga_manual', tipo });
+  await conEstado(cargar({ origen: 'manual', valor: 1234.56789 }), 400);
+  await conEstado(cargar({ origen: 'manual', valor: '0' }), 400);
+  await conEstado(cargar({ origen: 'manual', valor: '1234.5678901' }), 400);
+
+  const actor = await UsuarioAutenticado.desdeToken(dueno.token);
+  const pedido = { sujeto_id: cafeId, fecha, origen: 'automatica' };
+  const noResponde = { consultar: vi.fn().mockRejectedValue(new Error('caída de prueba')) };
+  await expect(registrarCotizacion(actor, randomUUID(), pedido, noResponde)).resolves.toMatchObject({
+    estado: 'requiere_carga_manual', tipo, aviso: expect.stringContaining('manualmente'),
+  });
+  expect(noResponde.consultar).toHaveBeenCalledOnce();
+
+  const simulada = { consultar: vi.fn().mockResolvedValue({ fuente: 'Proveedor ficticio', valorMillonesimas: 1_234_567_890n }) };
+  const clave = randomUUID();
+  const original = await registrarCotizacion(actor, clave, pedido, simulada);
+  expect(original).toMatchObject({ estado: 'registrada' });
+  expect(await registrarCotizacion(actor, clave, pedido, noResponde)).toEqual(original);
+  expect(noResponde.consultar).toHaveBeenCalledOnce();
+  expect(simulada.consultar).toHaveBeenCalledWith({ fecha, tipo }, expect.any(AbortSignal));
+  await expect(registrarCotizacion(actor, clave, { ...pedido, tipo: 'MEP' }, simulada)).rejects.toMatchObject({ codigo: 'conflicto' });
+
+  const manual = await conEstado(cargar({ origen: 'manual', valor: '1234,567891' }), 200);
+  const historial = await conEstado(leer(), 200);
+  expect(historial.cotizaciones).toEqual([
+    expect.objectContaining({ id: manual.id, tipo, fecha, origen: 'manual', fuente: 'manual', valor_millonesimas: '1234567891' }),
+    expect.objectContaining({ tipo, fecha, origen: 'automatica', fuente: 'Proveedor ficticio', valor_millonesimas: '1234567890' }),
+  ]);
+  await conEstado(cotizaciones(solicitud(tercero.token, consulta), contexto(cafeId)), 404);
+});
+
+test('rechaza el dígito de CUIT inválido por la API y por la restricción SQL', async () => {
+  const cuit = '00000000018';
+  const respuesta = await conEstado(crear(solicitud(dueno.token, '/sujetos', 'POST', { ...cafe, cuit })), 400);
+  expect(respuesta.error).toContain('dígito verificador');
+
+  await conPostgres(async (bd) => {
+    await expect(bd`insert into public.sujetos (nombre, tipo, cuit) values ('Ejemplo inválido', 'persona_humana', ${cuit})`)
+      .rejects.toMatchObject({ code: '23514', constraint_name: 'sujetos_cuit_digito_valido' });
+  });
+});
+
+test('la base rechaza una cotización fraccionaria antes de convertirla a bigint', async () => {
+  await conPostgres(async (bd) => {
+    await expect(bd.begin(async (tx) => {
+      await tx`set local role authenticated`;
+      await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: dueno.id, role: 'authenticated', aal: 'aal2' })}, true)`;
+      const entrada = { sujeto_id: cafeId, fecha: '2026-03-04', origen: 'manual', fuente: 'manual', tipo: 'BNA vendedor', valor_millonesimas: '100.5' };
+      await tx`select * from public.ejecutar_comando(${randomUUID()}::uuid, 'guardar_cotizacion', ${JSON.stringify(entrada)}::text::jsonb)`;
+    })).rejects.toMatchObject({ code: '22023' });
+  });
+});
+
+test('sin el respaldo de la base entraría el CUIT inválido y se borraría la cuenta con movimientos', async () => {
+  const deshacer = new Error('rollback del control negativo de restricciones');
+  await conPostgres(async (bd) => {
+    await expect(bd.begin(async (tx) => {
+      await tx`alter table public.sujetos drop constraint sujetos_cuit_digito_valido`;
+      await tx`alter table public.renglones drop constraint renglones_cuenta_fk`;
+      const comprobarCuit = async () => {
+        await expect(tx`insert into public.sujetos (nombre, tipo, cuit)
+          values ('Ejemplo inválido', 'persona_humana', '00000000018')`).rejects.toMatchObject({ code: '23514' });
+      };
+      const comprobarCuenta = async () => {
+        await expect(tx`delete from public.cuentas where id = ${cuentaConMovimientos}`).rejects.toMatchObject({ code: '23503' });
+      };
+
+      await expect(comprobarCuit()).rejects.toThrow('promise resolved');
+      await expect(comprobarCuenta()).rejects.toThrow('promise resolved');
+      throw deshacer;
+    })).rejects.toBe(deshacer);
+
+    expect(await bd`select id from public.sujetos where cuit = '00000000018'`).toHaveLength(0);
+    expect(await bd`select id from public.cuentas where id = ${cuentaConMovimientos}`).toHaveLength(1);
+  });
 });
