@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
+import type { ContextoActor } from '@finperz/db';
 import { ErrorOperacion } from './errores';
 
-function authSupabase() {
+function authSupabase(token?: string) {
   const url = process.env.FINPERZ_SUPABASE_URL ?? 'http://127.0.0.1:54321';
   const clave = process.env.FINPERZ_SUPABASE_PUBLIC_KEY;
   if (!clave) throw new Error('Falta FINPERZ_SUPABASE_PUBLIC_KEY.');
@@ -12,21 +13,32 @@ function authSupabase() {
     if (!datos || datos.role !== 'anon') throw new Error('La autenticación requiere una llave pública.');
   }
 
-  return createClient(url, clave, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }).auth;
+  return createClient(url, clave, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    ...(token ? { global: { headers: { Authorization: `Bearer ${token}` } } } : {}),
+  }).auth;
 }
 
 export class UsuarioAutenticado {
   readonly #id: string;
+  readonly #token: string;
+  readonly #contexto: ContextoActor;
 
-  private constructor(id: string) {
+  private constructor(id: string, token: string, contexto: ContextoActor) {
     this.#id = id;
+    this.#token = token;
+    this.#contexto = Object.freeze(contexto);
   }
 
   get id() {
     return this.#id;
   }
 
-  static async desdeToken(token: string | undefined) {
+  get contexto() {
+    return this.#contexto;
+  }
+
+  static async desdeToken(token: string | undefined, canal: ContextoActor['canal']) {
     if (!token) throw new ErrorOperacion('sin_sesion', 'Necesitás iniciar sesión.');
     const { data, error } = await authSupabase().getUser(token);
     if (error || !data.user?.email_confirmed_at) {
@@ -38,7 +50,25 @@ export class UsuarioAutenticado {
     if (claims.sub !== data.user.id || claims.aal !== 'aal2') {
       throw new ErrorOperacion('prohibido', 'Verificá el segundo factor para continuar.');
     }
-    return new UsuarioAutenticado(data.user.id);
+    // El adaptador fija el canal y Auth firma el tipo de actor en app_metadata.
+    const actor_tipo: unknown = claims.app_metadata?.actor_tipo;
+    if (actor_tipo !== 'persona' && actor_tipo !== 'ia' && actor_tipo !== 'proceso') {
+      throw new ErrorOperacion('prohibido', 'El tipo de actor de la sesión no es válido.');
+    }
+    return new UsuarioAutenticado(data.user.id, token, { actor_tipo, canal });
+  }
+
+  async confirmarSegundoFactor(factorId: string, codigo: string) {
+    const auth = authSupabase(this.#token);
+    const { data: usuario, error: errorDeSesion } = await auth.getUser(this.#token);
+    if (errorDeSesion || usuario.user?.id !== this.id || !usuario.user.factors?.some((factor) =>
+      factor.id === factorId && factor.factor_type === 'totp' && factor.status === 'verified')) {
+      throw new ErrorOperacion('prohibido', 'Usá un autenticador verificado para aprobar el cierre.');
+    }
+    const { data, error } = await auth.mfa.challengeAndVerify({ factorId, code: codigo });
+    if (error || data.user.id !== this.id) {
+      throw new ErrorOperacion('prohibido', 'El código del autenticador no es válido para aprobar el cierre.');
+    }
   }
 }
 

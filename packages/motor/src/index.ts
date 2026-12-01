@@ -1,26 +1,77 @@
-import { comoUsuario, sql } from '@finperz/db';
+import { comoUsuario, guardarAprobacionDeCierre, guardarCotizacionAutomatica, sql, type CierreAprobado } from '@finperz/db';
 import { z } from 'zod';
 
 import { enviarAccesoPorCorreo, type UsuarioAutenticado } from './auth';
+import { consultarFuente, tipoCotizacionPredeterminado, type FuenteCotizaciones } from './cotizaciones';
+import { centavosDesdeDecimal, tasaDesdeDecimal } from './dinero';
 import { ErrorOperacion } from './errores';
 import { hoyEnArgentina } from './fecha';
 
 export { UsuarioAutenticado } from './auth';
 export { ErrorOperacion } from './errores';
+export { Dinero, type Moneda } from './dinero';
+export { type FuenteCotizaciones } from './cotizaciones';
 
 const permiso = z.enum(['ver', 'confirmar_propuestas', 'aprobar_cierre']);
 const identificador = z.uuid();
+const cuentaEnLibro = z.object({ libro_id: identificador, cuenta_id: identificador });
+const tipoCotizacion = z.string().trim().min(1).max(80).default(tipoCotizacionPredeterminado);
+const pedidoCotizacion = z.strictObject({ sujeto_id: identificador, fecha: z.iso.date(), tipo: tipoCotizacion });
+const solicitudCotizacion = z.discriminatedUnion('origen', [
+  pedidoCotizacion.extend({ origen: z.literal('manual'), valor: z.string().trim().max(20) }),
+  pedidoCotizacion.extend({ origen: z.literal('automatica') }),
+]);
+const avisoCotizacion = {
+  estado: 'requiere_carga_manual',
+  aviso: 'La fuente de cotizaciones no está disponible. Podés cargar la cotización manualmente.',
+} as const;
 const condicionFiscal = z.object({
   condicion: z.string().trim().min(1).max(80),
   categoria: z.string().trim().min(1).max(40).nullable().default(null),
   desde: z.iso.date(),
 });
 
+const centavos = z.string().regex(/^\d{1,18}$/);
+const cotizacionUsada = z.string().regex(/^\d{1,18}$/).optional();
+const renglonEnCentavos = z.union([
+  z.strictObject({ cuenta_id: identificador, debe: centavos, cotizacion_id: cotizacionUsada }),
+  z.strictObject({ cuenta_id: identificador, haber: centavos, cotizacion_id: cotizacionUsada }),
+]);
+const importe = z.string().trim().max(24);
+const renglonEscrito = z.union([
+  z.strictObject({ cuenta_id: identificador, debe: importe, cotizacion_id: cotizacionUsada }),
+  z.strictObject({ cuenta_id: identificador, haber: importe, cotizacion_id: cotizacionUsada }),
+]);
+const motivo = z.string().trim().min(1).max(300);
+const mesContable = z.string().regex(/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/);
+const resultadoControl = z.enum(['ok', 'advertencia']);
+const datosAprobacion = z.strictObject({
+  motivo_diferencia: motivo.optional(),
+  segundo_factor: z.strictObject({ factor_id: identificador, codigo: z.string().regex(/^\d{6}$/) }).optional(),
+});
+const cabeceraAsiento = z.strictObject({
+  libro_id: identificador,
+  fecha: z.iso.date().optional(),
+  tipo: z.enum(['apertura', 'manual']),
+  motivo,
+});
+
 const datosComando = {
+  preparar_cierre: z.strictObject({
+    libro_id: identificador, mes: z.iso.date().refine((fecha) => fecha.endsWith('-01')), resultado_control: resultadoControl,
+  }),
+  registrar_asiento: cabeceraAsiento.extend({ renglones: z.array(renglonEnCentavos).min(2).max(1000) }),
+  revertir_asiento: z.strictObject({ asiento_id: identificador, fecha: z.iso.date().optional(), motivo: motivo.optional() }),
+  cargar_plan_gastronomia: z.object({ libro_id: identificador }),
+  desactivar_cuenta: cuentaEnLibro,
+  borrar_cuenta: cuentaEnLibro,
+  guardar_cotizacion_manual: pedidoCotizacion.extend({
+    valor_millonesimas: z.string().regex(/^\d{1,19}$/),
+  }),
   crear_sujeto: condicionFiscal.extend({
     nombre: z.string().trim().min(1).max(160),
     tipo: z.enum(['persona_humana', 'persona_juridica']),
-    cuit: z.string().regex(/^\d{11}$/),
+    cuit: z.string().trim().regex(/^(?:\d{11}|\d{2}-\d{8}-\d)$/).transform((cuit) => cuit.replaceAll('-', '')),
   }),
   cambiar_condicion_fiscal: condicionFiscal.extend({ sujeto_id: identificador }),
   invitar_contador: z.object({ sujeto_id: identificador, correo: z.email().max(254).trim().toLowerCase() }),
@@ -34,31 +85,74 @@ function validar<T>(forma: z.ZodType<T>, valor: unknown): T {
   return resultado.data;
 }
 
+function traducirErrorDb(error: unknown, comando?: keyof typeof datosComando | 'aprobar_cierre'): never {
+  const codigo = error instanceof Error && 'code' in error ? error.code : undefined;
+  const restriccion = error instanceof Error && 'constraint_name' in error ? error.constraint_name : undefined;
+  const mensaje = error instanceof Error ? error.message : '';
+  if (restriccion === 'cierre_actor_persona' || restriccion === 'cierre_aal2' || restriccion === 'contexto_actor_requerido') {
+    throw new ErrorOperacion('prohibido', mensaje);
+  }
+  if (codigo === '42501') throw new ErrorOperacion('prohibido', 'No tenés permiso para esta operación.');
+  if (codigo === 'FZ400') throw new ErrorOperacion('entrada', mensaje);
+  if (codigo === 'FZ409') throw new ErrorOperacion('conflicto', mensaje);
+  if (restriccion === 'periodos_advertencia_con_motivo') {
+    throw new ErrorOperacion('conflicto', 'Hay un control con advertencia. Aceptá la diferencia con un motivo para cerrar.');
+  }
+  if (restriccion === 'asientos_inmutables' || restriccion === 'cuentas_saldo_cero_al_desactivar') {
+    throw new ErrorOperacion('conflicto', mensaje);
+  }
+  if (restriccion === 'asientos_una_reversa') throw new ErrorOperacion('conflicto', 'El asiento ya se revirtió.');
+  if (restriccion === 'asientos_cuadran' || restriccion === 'asientos_desde_arranque' || restriccion === 'asientos_apertura_en_arranque') {
+    throw new ErrorOperacion('entrada', mensaje);
+  }
+  if (restriccion === 'asientos_apertura_unica') throw new ErrorOperacion('conflicto', mensaje);
+  if (codigo === 'P0002') {
+    if (comando === 'aprobar_cierre') throw new ErrorOperacion('no_encontrado', 'No se encontró el pedido de cierre.');
+    if (comando === 'preparar_cierre') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const entidad = comando === 'cambiar_permisos_contador' ? 'la membresía'
+      : comando === 'revertir_asiento' ? 'el asiento' : 'la cuenta';
+    throw new ErrorOperacion('no_encontrado', `No se encontró ${entidad}.`);
+  }
+  if (restriccion === 'renglones_cuenta_fk') {
+    throw new ErrorOperacion('conflicto', 'La cuenta tiene movimientos. Podés desactivarla.');
+  }
+  if (restriccion === 'sujetos_cuit_digito_valido') {
+    throw new ErrorOperacion('entrada', 'El dígito verificador del CUIT no es válido.');
+  }
+  if (restriccion === 'sujetos_cuit_prefijo_valido') {
+    throw new ErrorOperacion('entrada', 'El prefijo del CUIT no corresponde al tipo de sujeto.');
+  }
+  if (codigo === '23505' && comando === 'invitar_contador') {
+    throw new ErrorOperacion('conflicto', 'La invitación ya se aceptó o la clave se usó con otros datos.');
+  }
+  if (codigo === '23505' || codigo === '23503') {
+    throw new ErrorOperacion('conflicto', 'La operación entra en conflicto con datos existentes o con un pedido anterior.');
+  }
+  if (['22023', '22007', '22008', '22003', '23502', '23514'].includes(String(codigo))) {
+    throw new ErrorOperacion('entrada', 'Revisá los datos de la solicitud.');
+  }
+  throw error;
+}
+
 export async function ejecutarComando(
   usuario: UsuarioAutenticado,
   comando: keyof typeof datosComando,
   clave: unknown,
   entrada: unknown,
 ) {
+  if (!Object.hasOwn(datosComando, comando)) throw new ErrorOperacion('entrada', 'Revisá los datos de la solicitud.');
   const idempotencia = validar(identificador, clave);
   const datos = validar(datosComando[comando] as z.ZodType<object>, entrada);
-  let resultado: { respuesta: Record<string, string>; repetido: boolean };
+  let resultado: { respuesta: Record<string, string | number>; repetido: boolean };
   try {
-    resultado = await comoUsuario(usuario.id, async (tx) => {
+    resultado = await comoUsuario(usuario, async (tx) => {
       const consulta = await sql<typeof resultado>`
         select * from public.ejecutar_comando(${idempotencia}::uuid, ${comando}, ${JSON.stringify(datos)}::text::jsonb)
       `.execute(tx);
       return consulta.rows[0];
     });
   } catch (error) {
-    const codigo = error instanceof Error && 'code' in error ? error.code : undefined;
-    if (codigo === '42501') throw new ErrorOperacion('prohibido', 'No tenés permiso para esta operación.');
-    if (codigo === 'P0002') throw new ErrorOperacion('no_encontrado', 'No se encontró la membresía.');
-    if (codigo === '23505') throw new ErrorOperacion('conflicto', 'La invitación ya se aceptó o la clave se usó con otros datos.');
-    if (['22023', '22007', '22008', '23502', '23514'].includes(String(codigo))) {
-      throw new ErrorOperacion('entrada', 'Revisá los datos de la solicitud.');
-    }
-    throw error;
+    traducirErrorDb(error, comando);
   }
 
   if (comando === 'invitar_contador' && !resultado.repetido) {
@@ -68,13 +162,13 @@ export async function ejecutarComando(
 }
 
 export function listarSujetos(usuario: UsuarioAutenticado) {
-  return comoUsuario(usuario.id, (tx) => tx.selectFrom('sujetos').selectAll().orderBy('nombre').execute());
+  return comoUsuario(usuario, (tx) => tx.selectFrom('sujetos').selectAll().orderBy('nombre').execute());
 }
 
 export function consultarSujeto(usuario: UsuarioAutenticado, id: string, enFecha: string | null) {
   const sujetoId = validar(identificador, id);
   const fecha = enFecha === null ? hoyEnArgentina() : validar(z.iso.date(), enFecha);
-  return comoUsuario(usuario.id, async (tx) => {
+  return comoUsuario(usuario, async (tx) => {
     const sujeto = await tx.selectFrom('sujetos').selectAll().where('id', '=', sujetoId).executeTakeFirst();
     if (!sujeto) throw new ErrorOperacion('no_encontrado', 'No se encontró el sujeto.');
 
@@ -98,7 +192,7 @@ export function consultarSujeto(usuario: UsuarioAutenticado, id: string, enFecha
 export function consultarPermiso(usuario: UsuarioAutenticado, id: string, operacion: string | null) {
   const sujetoId = validar(identificador, id);
   const permisoSolicitado = validar(permiso, operacion);
-  return comoUsuario(usuario.id, async (tx) => {
+  return comoUsuario(usuario, async (tx) => {
     const resultado = await sql<{ permitido: boolean }>`
       select public.tiene_permiso(${sujetoId}::uuid, ${permisoSolicitado}) as permitido
     `.execute(tx);
@@ -108,6 +202,202 @@ export function consultarPermiso(usuario: UsuarioAutenticado, id: string, operac
 }
 
 export function listarInvitaciones(usuario: UsuarioAutenticado) {
-  return comoUsuario(usuario.id, (tx) => tx.selectFrom('invitaciones').select(['id', 'sujeto_id'])
+  return comoUsuario(usuario, (tx) => tx.selectFrom('invitaciones').select(['id', 'sujeto_id'])
     .where('aceptada_por', 'is', null).where('correo', '=', sql<string>`public.correo_verificado()`).execute());
+}
+
+export function listarCuentas(usuario: UsuarioAutenticado, id: string) {
+  const libroId = validar(identificador, id);
+  return comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    return tx.selectFrom('cuentas').select([
+      'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'tipo', 'naturaleza', 'moneda', 'activa', 'imputable',
+    ]).where('libro_id', '=', libroId).orderBy('codigo').execute();
+  });
+}
+
+export function consultarCotizaciones(usuario: UsuarioAutenticado, id: string, fecha: string | null, tipo: string | null) {
+  const pedido = validar(pedidoCotizacion, { sujeto_id: id, fecha: fecha ?? hoyEnArgentina(), tipo: tipo ?? undefined });
+  return comoUsuario(usuario, async (tx) => {
+    const sujeto = await tx.selectFrom('sujetos').select('id').where('id', '=', pedido.sujeto_id).executeTakeFirst();
+    if (!sujeto) throw new ErrorOperacion('no_encontrado', 'No se encontró el sujeto.');
+
+    const cotizaciones = await tx.selectFrom('cotizaciones').select([
+      sql<string>`id::text`.as('id'), 'moneda_origen', 'moneda_destino', 'tipo',
+      sql<string>`fecha::text`.as('fecha'), 'fuente', 'origen', sql<string>`valor_millonesimas::text`.as('valor_millonesimas'),
+      'registrada_en',
+    ]).where('sujeto_id', '=', pedido.sujeto_id).where('tipo', '=', pedido.tipo)
+      .where(sql<boolean>`fecha = ${pedido.fecha}::date`).orderBy('cotizaciones.id', 'desc').execute();
+    return { ...pedido, cotizaciones, ...(cotizaciones.length ? { estado: 'disponible' } : avisoCotizacion) };
+  });
+}
+
+export async function registrarCotizacion(
+  usuario: UsuarioAutenticado,
+  clave: unknown,
+  entrada: unknown,
+  fuente?: FuenteCotizaciones,
+) {
+  const idempotencia = validar(identificador, clave);
+  const pedido = validar(solicitudCotizacion, entrada);
+  const { sujeto_id, fecha, tipo } = pedido;
+
+  if (pedido.origen === 'manual') {
+    let valor: bigint;
+    try {
+      valor = tasaDesdeDecimal(pedido.valor);
+    } catch (error) {
+      if (error instanceof RangeError) throw new ErrorOperacion('entrada', error.message);
+      throw error;
+    }
+    const { id } = await ejecutarComando(usuario, 'guardar_cotizacion_manual', idempotencia, {
+      sujeto_id, fecha, tipo, valor_millonesimas: valor.toString(),
+    });
+    return { estado: 'registrada', id };
+  }
+
+  const anterior = await comoUsuario(usuario, async (tx) => {
+    const resultado = await sql<{ id: string | null }>`
+      select public.cotizacion_automatica_del_pedido(${idempotencia}::uuid, ${sujeto_id}::uuid, ${fecha}::date, ${tipo}) as id
+    `.execute(tx);
+    return resultado.rows[0].id;
+  }).catch(traducirErrorDb);
+  if (anterior) return { estado: 'registrada', id: anterior };
+
+  const dato = await consultarFuente(fuente, { fecha, tipo });
+  if (!dato) return { ...avisoCotizacion, sujeto_id, fecha, tipo };
+
+  const id = await guardarCotizacionAutomatica(usuario, idempotencia, { sujeto_id, fecha, tipo }, dato).catch(traducirErrorDb);
+  return { estado: 'registrada', id };
+}
+
+// Los importes llegan con coma decimal y viajan a la base como centavos enteros en texto.
+export function registrarAsiento(usuario: UsuarioAutenticado, clave: unknown, entrada: unknown) {
+  const idempotencia = validar(identificador, clave);
+  const pedido = validar(cabeceraAsiento.extend({ renglones: z.array(renglonEscrito).min(2).max(1000) }), entrada);
+  const renglones = pedido.renglones.map((renglon, indice) => {
+    const lado = 'debe' in renglon ? 'debe' : 'haber';
+    const texto = 'debe' in renglon ? renglon.debe : renglon.haber;
+    try {
+      return { ...renglon, [lado]: centavosDesdeDecimal(texto).toString() };
+    } catch (error) {
+      if (error instanceof RangeError) throw new ErrorOperacion('entrada', `Renglón ${indice + 1}: ${error.message}`);
+      throw error;
+    }
+  });
+  return ejecutarComando(usuario, 'registrar_asiento', idempotencia, { ...pedido, renglones });
+}
+
+type AsientoLeido = {
+  id: string; libro_id: string; numero: number; fecha: string; tipo: string; motivo: string;
+  revierte_a: string | null; revertido_por: string | null; registrado_por: string; actor_tipo: string;
+  canal: string; aprobado_por: string | null; registrado_en: Date; renglones: unknown[];
+};
+
+function leerAsientos(tx: Parameters<Parameters<typeof comoUsuario>[1]>[0], filtro: { libro: string } | { asiento: string }) {
+  const condicion = 'libro' in filtro ? sql`a.libro_id = ${filtro.libro}::uuid` : sql`a.id = ${filtro.asiento}::uuid`;
+  return sql<AsientoLeido>`
+    select a.id, a.libro_id, a.numero, a.fecha::text as fecha, a.tipo, a.motivo, a.revierte_a,
+      (select b.id from public.asientos b where b.revierte_a = a.id) as revertido_por,
+      a.registrado_por, a.actor_tipo, a.canal, a.aprobado_por, a.registrado_en,
+      (select jsonb_agg(jsonb_build_object(
+          'orden', r.orden, 'cuenta_id', r.cuenta_id, 'codigo', c.codigo, 'cuenta', c.nombre,
+          'debe_centavos', r.debe::text, 'haber_centavos', r.haber::text, 'moneda', r.moneda,
+          'importe_original_centavos', r.importe_original::text, 'cotizacion_id', r.cotizacion_id::text,
+          'cotizacion_millonesimas', r.cotizacion_millonesimas::text
+        ) order by r.orden)
+        from public.renglones r join public.cuentas c on c.id = r.cuenta_id where r.asiento_id = a.id) as renglones
+    from public.asientos a
+    where ${condicion}
+    order by a.numero
+  `.execute(tx);
+}
+
+export function listarAsientos(usuario: UsuarioAutenticado, id: string) {
+  const libroId = validar(identificador, id);
+  return comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    return (await leerAsientos(tx, { libro: libroId })).rows;
+  });
+}
+
+export function consultarAsiento(usuario: UsuarioAutenticado, id: string) {
+  const asientoId = validar(identificador, id);
+  return comoUsuario(usuario, async (tx) => {
+    const [asiento] = (await leerAsientos(tx, { asiento: asientoId })).rows;
+    if (!asiento) throw new ErrorOperacion('no_encontrado', 'No se encontró el asiento.');
+    return asiento;
+  });
+}
+
+function enlaceAprobacion(id: string | number) {
+  return `/api/v1/cierres/${id}`;
+}
+
+export async function prepararCierre(usuario: UsuarioAutenticado, clave: unknown, entrada: unknown) {
+  const pedido = validar(z.strictObject({ libro_id: identificador, mes: mesContable, resultado_control: resultadoControl }), entrada);
+  const { id } = await ejecutarComando(usuario, 'preparar_cierre', clave, { ...pedido, mes: `${pedido.mes}-01` });
+  return { id, enlace_aprobacion: enlaceAprobacion(id) };
+}
+
+function leerPeriodos(tx: Parameters<Parameters<typeof comoUsuario>[1]>[0]) {
+  return tx.selectFrom('periodos').select([
+    'id', 'libro_id', sql<string>`to_char(mes, 'YYYY-MM')`.as('mes'), 'estado',
+    'resultado_control', 'preparado_por', 'preparado_en', 'preparado_actor_tipo', 'preparado_canal',
+    'aprobado_por', 'nombre_aprobador', 'aprobado_en', 'motivo_diferencia',
+  ]);
+}
+
+export function consultarPeriodo(usuario: UsuarioAutenticado, id: string, mes: string) {
+  const libroId = validar(identificador, id);
+  const periodo = validar(mesContable, mes);
+  return comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    return await leerPeriodos(tx).where('libro_id', '=', libroId)
+      .where(sql<boolean>`mes = ${`${periodo}-01`}::date`).executeTakeFirst()
+      ?? { libro_id: libroId, mes: periodo, estado: 'abierto' };
+  });
+}
+
+export function consultarPedidoCierre(usuario: UsuarioAutenticado, id: string) {
+  const periodoId = validar(identificador, id);
+  return comoUsuario(usuario, async (tx) => {
+    const periodo = await leerPeriodos(tx).where('id', '=', periodoId).executeTakeFirst();
+    if (!periodo) throw new ErrorOperacion('no_encontrado', 'No se encontró el pedido de cierre.');
+    return periodo;
+  });
+}
+
+export async function aprobarCierre(usuario: UsuarioAutenticado, clave: unknown, id: string, entrada: unknown) {
+  const idempotencia = validar(identificador, clave);
+  const periodoId = validar(identificador, id);
+  const { motivo_diferencia = null, segundo_factor } = validar(datosAprobacion, entrada);
+  const anterior = await comoUsuario(usuario, async (tx) => {
+    const consulta = await sql<{ cierre: CierreAprobado | null }>`
+      select public.consultar_aprobacion_cierre(${idempotencia}::uuid, ${periodoId}::uuid, ${motivo_diferencia}) as cierre
+    `.execute(tx);
+    return consulta.rows[0].cierre;
+  }).catch((error: unknown) => traducirErrorDb(error, 'aprobar_cierre'));
+  if (anterior) return anterior;
+  if (!segundo_factor) throw new ErrorOperacion('prohibido', 'Confirmá la aprobación con el código de tu autenticador.');
+
+  // Auth se consulta antes de abrir la transacción de escritura.
+  await usuario.confirmarSegundoFactor(segundo_factor.factor_id, segundo_factor.codigo);
+  return guardarAprobacionDeCierre(usuario, idempotencia, periodoId, motivo_diferencia)
+    .catch((error: unknown) => traducirErrorDb(error, 'aprobar_cierre'));
+}
+
+// G1: editar o borrar no existe como operación; se responde con la reversa como camino.
+export async function rechazarCambioDeAsiento(usuario: UsuarioAutenticado, id: string): Promise<never> {
+  const asiento = await consultarAsiento(usuario, id);
+  if (asiento.tipo === 'reversa') {
+    throw new ErrorOperacion('conflicto', 'Un asiento registrado no se edita ni se borra. Una reversa no se revierte: registrá un asiento nuevo con la corrección.');
+  }
+  if (asiento.revertido_por) {
+    throw new ErrorOperacion('conflicto', 'Un asiento registrado no se edita ni se borra. Este asiento ya se revirtió.');
+  }
+  throw new ErrorOperacion('conflicto', 'Un asiento registrado no se edita ni se borra. Para corregirlo, registrá su reversa.');
 }
