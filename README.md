@@ -106,7 +106,7 @@ Las altas de Auth por correo registran el tipo de actor en los metadatos adminis
 
 ## Asistente por MCP
 
-El servidor HTTP sin estado está en `/api/mcp`. Usá una credencial `fzia_` en el encabezado `Authorization: Bearer <credencial>`. La credencial actúa en nombre de su creador, para un solo sujeto, con los permisos vigentes de ese usuario. El servidor registra el actor `ia`, el canal `mcp` y la credencial en las mutaciones.
+El servidor HTTP sin estado está en `/api/mcp`. Usá una credencial `fzia_` en el encabezado `Authorization: Bearer <credencial>`. La credencial actúa en nombre de su creador, para un solo sujeto, con los permisos vigentes de ese usuario. En cada mutación, la auditoría registra «IA en nombre de … por MCP» junto con el usuario y la credencial.
 
 | Operación | Ruta |
 | --- | --- |

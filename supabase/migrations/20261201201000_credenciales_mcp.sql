@@ -92,12 +92,21 @@ $$;
 
 create or replace function finperz_privado.auditar(p_sujeto uuid, p_accion text, p_detalle jsonb)
 returns void language plpgsql set search_path = '' as $$
+declare
+  v_contexto record;
+  v_nombre text;
 begin
   if finperz_privado.en_ambito_mcp(p_sujeto) is distinct from true then raise insufficient_privilege; end if;
+  select * into v_contexto from finperz_privado.contexto_actor();
+  if v_contexto.canal = 'mcp' then
+    select coalesce(nullif(trim(raw_user_meta_data->>'nombre'), ''),
+      nullif(trim(raw_user_meta_data->>'full_name'), ''), auth.uid()::text)
+      into strict v_nombre from auth.users where id = auth.uid();
+    p_detalle := p_detalle || jsonb_build_object('actuacion', format('IA en nombre de %s por MCP', v_nombre));
+  end if;
   insert into public.auditoria (sujeto_id, actor_id, actor_tipo, canal, accion, detalle, credencial_id)
-  select p_sujeto, auth.uid(), contexto.actor_tipo, contexto.canal, p_accion, p_detalle,
-    nullif(auth.jwt()->>'credencial_id', '')::uuid
-  from finperz_privado.contexto_actor() contexto;
+  values (p_sujeto, auth.uid(), v_contexto.actor_tipo, v_contexto.canal, p_accion, p_detalle,
+    nullif(auth.jwt()->>'credencial_id', '')::uuid);
 end;
 $$;
 

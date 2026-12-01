@@ -142,6 +142,10 @@ beforeAll(async () => {
   await once(servidor, 'listening');
   urlMcp = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}/api/mcp`;
   dueno = await entrar(`dueno-mcp-${randomUUID()}@example.com`, true);
+  await conPostgres(async (bd) => {
+    await bd`update auth.users set raw_user_meta_data = raw_user_meta_data || '{"nombre":"Dueño de Ejemplo"}'::jsonb
+      where id = ${dueno.id}`;
+  });
   cafe = await altaSujeto('Café Ejemplo', '20123456786');
   otro = await altaSujeto('Otro Negocio de Prueba', '20111111112');
 
@@ -346,9 +350,10 @@ test('audita una mutación como IA por MCP y actualiza último uso', async () =>
   expect(registro).toMatchObject({ ultimo_uso_en: expect.any(String) });
   expect(Object.hasOwn(registro, 'hash')).toBe(false);
   await conPostgres(async (bd) => {
-    expect(await bd`select actor_id, actor_tipo, canal, credencial_id from public.auditoria
+    expect(await bd`select actor_id, actor_tipo, canal, credencial_id, detalle->>'actuacion' as actuacion from public.auditoria
       where accion = 'preparar_cierre' and detalle->>'periodo_id' = ${salida.id}`)
-      .toEqual([{ actor_id: dueno.id, actor_tipo: 'ia', canal: 'mcp', credencial_id: credencialDueno.id }]);
+      .toEqual([{ actor_id: dueno.id, actor_tipo: 'ia', canal: 'mcp', credencial_id: credencialDueno.id,
+        actuacion: 'IA en nombre de Dueño de Ejemplo por MCP' }]);
   });
 });
 
