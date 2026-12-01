@@ -15,7 +15,7 @@
 | F1-06 Importación idempotente y bandeja | #31 | — | en espera |
 | F1-07 API REST y MCP | #32 | — | en espera; tiene nota sobre `auditar()` con canal IA |
 | F1-08 Copias de seguridad probadas | #33 | — | en espera; tiene la checklist manual del piloto |
-| F2-01 Cotizaciones reales (ArgentinaDatos + BCRA) | #37 | — | fase 2; falta definir billete o divisa |
+| F2-01 Cotizaciones reales (ArgentinaDatos + BCRA) | #37 | — | fase 2; definido: BNA vendedor **billete**, configurable |
 
 ## El circuito de una ficha
 1. Cristian (o el CTO-notificador de OpenBot) le pasa el issue a **Codex** (`gpt-6.2-sol`, razonamiento alto).
@@ -28,7 +28,6 @@
 Los bots comparten la cuenta de GitHub de Cristian: la separación entre quien programa y quien revisa la controla el equipo, no GitHub.
 
 ## Pendientes de Cristian
-- **Dólar BNA vendedor: ¿billete o divisa** para los préstamos en USD? Frena el #37.
 - Al crear el proyecto de Supabase del piloto: **apagar la API de datos** y seguir la checklist del issue #33.
 - (Para ahorrar tokens) Docker en el servidor de los bots, para que ellos corran los controles negativos.
 
