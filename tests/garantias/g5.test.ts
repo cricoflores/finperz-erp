@@ -34,15 +34,22 @@ function clavePublicaLocal() {
   return clave;
 }
 
-async function codigoDeCorreo(correo: string) {
+async function enlaceDeCorreo(correo: string) {
   const url = new URL('/view/latest.html', buzon);
   url.searchParams.set('query', `to:${correo}`);
   for (let intento = 0; intento < 25; intento += 1) {
     const resultado = await fetch(url, { redirect: 'error' });
     if (resultado.ok) {
-      const codigo = /id=["']codigo["']>\s*(\d{6,10})/i.exec(await resultado.text())?.[1];
-      if (codigo) return codigo;
-      throw new Error('El correo local no contiene un código de acceso.');
+      const html = await resultado.text();
+      for (const [, href] of html.matchAll(/href=["']([^"']+)["']/gi)) {
+        const enlace = new URL(href.replaceAll('&amp;', '&'), api);
+        const tipo = enlace.searchParams.get('type');
+        const token = enlace.searchParams.get('token');
+        if (enlace.pathname === '/auth/v1/verify' && token && (tipo === 'signup' || tipo === 'magiclink' || tipo === 'email')) {
+          return { token_hash: token, type: tipo };
+        }
+      }
+      throw new Error('El correo local no contiene un enlace de acceso.');
     }
     if (resultado.status !== 404) throw new Error('No se pudo consultar el buzón local.');
     await setTimeout(200);
@@ -60,10 +67,10 @@ async function entrar(correo: string, pedirCorreo: boolean) {
   const auth = authDePrueba(process.env.FINPERZ_SUPABASE_PUBLIC_KEY!);
   if (pedirCorreo) {
     const envio = await auth.signInWithOtp({ email: correo });
-    if (envio.error) throw new Error(`Auth local no envió el código (${envio.error.code ?? envio.error.status}).`);
+    if (envio.error) throw new Error(`Auth local no envió el enlace (${envio.error.code ?? envio.error.status}).`);
   }
 
-  const verificacion = await auth.verifyOtp({ email: correo, token: await codigoDeCorreo(correo), type: 'email' });
+  const verificacion = await auth.verifyOtp(await enlaceDeCorreo(correo));
   if (verificacion.error || !verificacion.data.session || !verificacion.data.user) {
     throw new Error(`Auth local no verificó el correo (${verificacion.error?.code ?? verificacion.error?.status}).`);
   }

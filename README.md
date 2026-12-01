@@ -33,9 +33,9 @@ Leé [AGENTS.md](AGENTS.md) para ver la estructura, las reglas de dependencias y
 
 ## Sujetos y acceso local
 
-La prueba [G5](tests/garantias/g5.test.ts) recorre la API, verifica los códigos de correo en el buzón local y autentica a cada usuario con un segundo factor TOTP. Podés repetirla con `pnpm test:garantias` mientras Supabase está levantado. La prueba usa cuentas ficticias y provisiona una contraseña temporal del rol `finperz_motor`.
+La prueba [G5](tests/garantias/g5.test.ts) recorre la API, verifica los enlaces de correo en el buzón local y autentica a cada usuario con un segundo factor TOTP. Podés repetirla con `pnpm test:garantias` mientras Supabase está levantado. La prueba usa cuentas ficticias y provisiona una contraseña temporal del rol `finperz_motor`.
 
-Para usar la API manualmente con una base local separada, habilitá `LOGIN` para `finperz_motor` y asignale una contraseña desde una sesión local de Postgres. Configurá `FINPERZ_DATABASE_URL` con la conexión de ese rol, `FINPERZ_SUPABASE_URL` con la URL local de Auth y `FINPERZ_SUPABASE_PUBLIC_KEY` con la clave publicable local. Levantá la app con `pnpm --filter @finperz/web exec next dev --hostname 127.0.0.1`. Usá el código del [buzón local](http://127.0.0.1:54324) y verificá TOTP con Supabase Auth para obtener el token de sesión. Mandalo como `Authorization: Bearer <token>`. Los cambios requieren `Idempotency-Key` con un UUID.
+Para usar la API manualmente con una base local separada, habilitá `LOGIN` para `finperz_motor` y asignale una contraseña desde una sesión local de Postgres. Configurá `FINPERZ_DATABASE_URL` con la conexión de ese rol, `FINPERZ_SUPABASE_URL` con la URL local de Auth y `FINPERZ_SUPABASE_PUBLIC_KEY` con la clave publicable local. Levantá la app con `pnpm --filter @finperz/web exec next dev --hostname 127.0.0.1`. Usá el enlace del [buzón local](http://127.0.0.1:54324) y verificá TOTP con Supabase Auth para obtener el token de sesión. Mandalo como `Authorization: Bearer <token>`. Los cambios requieren `Idempotency-Key` con un UUID.
 
 | Operación | Ruta |
 | --- | --- |

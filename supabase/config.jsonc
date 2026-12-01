@@ -14,17 +14,7 @@
   "auth": {
     "site_url": "http://127.0.0.1:3000",
     "email": {
-      "enable_confirmations": true,
-      "template": {
-        "confirmation": {
-          "subject": "Acceso a FINPERZ",
-          "content_path": "./supabase/templates/codigo.html"
-        },
-        "magic_link": {
-          "subject": "Acceso a FINPERZ",
-          "content_path": "./supabase/templates/codigo.html"
-        }
-      }
+      "enable_confirmations": true
     },
     "mfa": {
       "totp": {
