@@ -9,8 +9,8 @@ test('se puede cargar la entrada pública de db', async () => {
 
 test('el cliente ejecuta consultas parametrizadas contra Postgres', async () => {
   await conPostgres(async (cliente) => {
-    const resultado = await cliente.query('select $1::text as nombre', [cafe.nombre]);
+    const filas = await cliente`select ${cafe.nombre}::text as nombre`;
 
-    expect(resultado.rows).toEqual([cafe]);
+    expect([...filas]).toEqual([cafe]);
   });
 });

@@ -8,7 +8,7 @@ test('el SQL de ejemplo devuelve el nombre inventado en Postgres', async () => {
   const sql = readFileSync(new URL('./ejemplo.sql', import.meta.url), 'utf8');
 
   await conPostgres(async (cliente) => {
-    const resultado = await cliente.query(sql);
-    expect(resultado.rows).toEqual([cafe]);
+    const filas = await cliente.unsafe(sql);
+    expect([...filas]).toEqual([cafe]);
   });
 });
