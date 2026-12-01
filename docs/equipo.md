@@ -2,10 +2,15 @@
 
 ```
 Cristian (decide)
- ├── CEO del ERP  ← único interlocutor de Cristian para el ERP
- │    ├── CPO / Producto
- │    ├── Arquitecto / CTO
- │    └── Experto Funcional Contable
+ ├── CEO del ERP · Opus 5.5, medio  ← único interlocutor de Cristian para el ERP
+ │    ├── Arquitecto / CTO · Opus 5.5        → revisa a fondo lo crítico
+ │    ├── Experto Funcional Contable · Opus 5.5 → revisa lo contable
+ │    ├── CPO / Producto · Opus 5.5           → pausado hasta la fase 2
+ │    └── CTO de OpenBot · Opus 5.5           → reparte las fichas y verifica
+ │         ├── Codex · gpt-6.2-sol, alto              → programa
+ │         ├── Claude Potente · Opus 5.5, alto        → programa
+ │         ├── Claude Tanqui · Sonnet 5.5, medio      → programa
+ │         └── Revisador Neon · gemini-4-neon, medio  → revisa
  └── Silvestre ← consejero personal de Cristian (fuera de la línea de mando)
 ```
 
@@ -22,10 +27,10 @@ Todos pueden escribir análisis en `docs/referencias/`, cada uno desde su mirada
 
 ## Cómo se trabaja
 1. Cristian le pide algo al CEO.
-2. El CEO reparte al equipo por mensajes entre sesiones.
-3. Cada uno trabaja en una rama y abre un pull request.
-4. El CEO revisa, junta y le trae a Cristian lo que necesita aprobación.
-
+2. El CEO reparte al equipo Claude por mensajes entre sesiones, y le pasa las fichas al CTO de OpenBot.
+3. **Circuito de una ficha:** el CTO de OpenBot se la da a Codex, Claude Potente o Claude Tanqui → el Revisador Neon revisa → el Arquitecto y el Experto revisan lo crítico y lo contable, directo en el PR → el CEO publica la revisión unificada si hace falta, mergea y avisa.
+4. **Regla de modelos:** nadie aprueba su propio trabajo. Si programó un Claude, el Revisador Neon revisa además el último commit (el Arquitecto también es Claude).
+5. El CEO le trae a Cristian solo decisiones y avances.
 
 **Al retomar en una sesión nueva:** leer primero `docs/estado.md`. Los IDs de sesión de la tabla pueden cambiar si el equipo se muda de cuenta.
 
