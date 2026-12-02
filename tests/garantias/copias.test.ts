@@ -272,7 +272,10 @@ test.each(contraejemplos)('control negativo de $chequeo: sin ese chequeo, la pru
 // Secretos de copias: viven en el environment copias-piloto (solo main) y cada tarea ve solo los suyos.
 const environmentDeCopias = 'copias-piloto';
 const tareasDeCopias = { 'copia-diaria.yml': 'FINPERZ_COPIAS_', 'restauracion-semanal.yml': 'FINPERZ_RESTAURACION_' } as const;
-const usaSecretoDeCopias = /secrets\s*(?:\.\s*|\[\s*['"])(FINPERZ_(?:COPIAS|RESTAURACION)_[A-Z0-9_]+)/g;
+// En GitHub Actions los nombres de secretos, funciones y environments no distinguen mayúsculas: todo va con /i.
+const usaSecretoDeCopias = /secrets\s*(?:\.\s*|\[\s*['"])(FINPERZ_(?:COPIAS|RESTAURACION)_[A-Z0-9_]+)/gi;
+const heredaSecretos = /^\s*secrets:\s*['"]?inherit['"]?\s*$/im;
+const declaraEnvironmentDeCopias = /environment:\s*(?:\n\s*name:\s*)?['"]?copias-piloto['"]?\s*$/im;
 
 function jobs(texto: string) {
   const bloque = texto.split(/^jobs:\s*$/m)[1] ?? '';
@@ -283,10 +286,14 @@ function jobs(texto: string) {
 export function revisarWorkflows(archivos: Record<string, string>) {
   const problemas: string[] = [];
   for (const [archivo, texto] of Object.entries(archivos)) {
-    if (/toJSON\(\s*secrets\s*\)/.test(texto)) problemas.push(`${archivo} expone todos los secretos con toJSON(secrets)`);
+    if (/toJSON\(\s*secrets\s*\)/i.test(texto)) problemas.push(`${archivo} expone todos los secretos con toJSON(secrets)`);
+    if (heredaSecretos.test(texto)) problemas.push(`${archivo} pasa todos los secretos con secrets: inherit`);
     const prefijo = tareasDeCopias[archivo as keyof typeof tareasDeCopias];
     if (!prefijo) {
-      for (const [, nombre] of texto.matchAll(usaSecretoDeCopias)) problemas.push(`${archivo} usa secrets.${nombre}`);
+      for (const [, nombre] of texto.matchAll(usaSecretoDeCopias)) problemas.push(`${archivo} usa secrets.${nombre.toUpperCase()}`);
+      if (declaraEnvironmentDeCopias.test(texto)) {
+        problemas.push(`${archivo} declara environment: ${environmentDeCopias}, que es solo para las copias`);
+      }
       continue;
     }
     const lista = jobs(texto);
@@ -296,8 +303,10 @@ export function revisarWorkflows(archivos: Record<string, string>) {
       if (!environment.test(cuerpo)) problemas.push(`${archivo}: el job ${nombre} no declara environment: ${environmentDeCopias}`);
     }
     const ajeno = prefijo === 'FINPERZ_COPIAS_' ? 'FINPERZ_RESTAURACION_' : 'FINPERZ_COPIAS_';
-    for (const [nombre] of texto.matchAll(new RegExp(`${ajeno}[A-Z0-9_]+`, 'g'))) problemas.push(`${archivo} usa ${nombre}, que es de la otra tarea`);
-    if (prefijo === 'FINPERZ_COPIAS_' && /AGE_IDENTITY/.test(texto)) problemas.push(`${archivo} recibe la llave privada de age`);
+    for (const [nombre] of texto.matchAll(new RegExp(`${ajeno}[A-Z0-9_]+`, 'gi'))) {
+      problemas.push(`${archivo} usa ${nombre.toUpperCase()}, que es de la otra tarea`);
+    }
+    if (prefijo === 'FINPERZ_COPIAS_' && /AGE_IDENTITY/i.test(texto)) problemas.push(`${archivo} recibe la llave privada de age`);
   }
   for (const archivo of Object.keys(tareasDeCopias)) if (!(archivo in archivos)) problemas.push(`falta ${archivo}`);
   return problemas;
@@ -345,6 +354,34 @@ const workflowsRotos: [string, () => Record<string, string>, string][] = [
     'FINPERZ_RESTAURACION_DATABASE_URL: ${{ secrets.FINPERZ_COPIAS_DATABASE_URL }}'),
   'restauracion-semanal.yml usa FINPERZ_COPIAS_DATABASE_URL, que es de la otra tarea'],
 ];
+
+// Mejoras de la revisión de Gemini: mayúsculas indistintas, secrets: inherit y el environment reservado.
+const llamadaReutilizable = (archivo: string, extra: string) => reemplazar(archivo, /^jobs:\s*$/m,
+  `jobs:\n  reutilizado:\n    uses: ./.github/workflows/otro.yml\n${extra}`);
+workflowsRotos.push(
+  ['ci.yml con el secreto de la base de copias en minúsculas', () => reemplazar('ci.yml', 'run: pnpm test',
+    'run: pnpm test\n        env:\n          BASE: ${{ secrets.finperz_copias_database_url }}'),
+  'ci.yml usa secrets.FINPERZ_COPIAS_DATABASE_URL'],
+  ['un workflow nuevo que vuelca todos los secretos con toJson', () => ({ ...workflows, 'otro.yml': 'jobs:\n  x:\n    steps:\n      - run: echo "${{ toJson(secrets) }}"\n' }),
+    'otro.yml expone todos los secretos con toJSON(secrets)'],
+  ['la copia diaria con la llave privada de age en minúsculas', () => reemplazar('copia-diaria.yml',
+    'FINPERZ_COPIAS_AGE_RECIPIENT: ${{ secrets.FINPERZ_COPIAS_AGE_RECIPIENT }}',
+    'FINPERZ_COPIAS_AGE_RECIPIENT: ${{ secrets.finperz_copias_age_identity }}'),
+  'copia-diaria.yml recibe la llave privada de age'],
+  ['la restauración con la llave S3 de escritura en minúsculas', () => reemplazar('restauracion-semanal.yml',
+    'FINPERZ_RESTAURACION_S3_SECRET_ACCESS_KEY: ${{ secrets.FINPERZ_RESTAURACION_S3_SECRET_ACCESS_KEY }}',
+    'FINPERZ_RESTAURACION_S3_SECRET_ACCESS_KEY: ${{ secrets.finperz_copias_s3_secret_access_key }}'),
+  'restauracion-semanal.yml usa FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY, que es de la otra tarea'],
+  ['ci.yml con secrets: inherit', () => llamadaReutilizable('ci.yml', '    secrets: inherit\n'),
+    'ci.yml pasa todos los secretos con secrets: inherit'],
+  ['la restauración semanal con secrets: inherit', () => llamadaReutilizable('restauracion-semanal.yml', '    secrets: INHERIT\n'),
+    'restauracion-semanal.yml pasa todos los secretos con secrets: inherit'],
+  ['ci.yml con environment: copias-piloto', () => reemplazar('ci.yml', /^( {4})runs-on:/m, '$1environment: copias-piloto\n$1runs-on:'),
+    'ci.yml declara environment: copias-piloto, que es solo para las copias'],
+  ['un workflow nuevo con el environment de copias en mayúsculas y con name', () => ({
+    ...workflows, 'otro.yml': 'jobs:\n  x:\n    environment:\n      name: Copias-Piloto\n    runs-on: ubuntu-latest\n',
+  }), 'otro.yml declara environment: copias-piloto, que es solo para las copias'],
+);
 
 test.each(workflowsRotos)('control negativo de los workflows: %s → la revisión falla', (_, romper, problema) => {
   expect(revisarWorkflows(romper())).toContain(problema);
