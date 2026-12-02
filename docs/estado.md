@@ -13,8 +13,8 @@
 | F1-04 Asientos, reversas y auditoría | #29 | #40 | ✅ mergeado (mejoras pendientes: redondeo floor(n/2), reversa con cuenta desactivada, separar pruebas, prueba de aperturas simultáneas) |
 | F1-05 Períodos, bloqueo y aprobación del cierre | #30 | #41 | ✅ mergeado (más adelante: reapertura controlada, control vencido entre listo y cerrado) |
 | F1-06 Importación idempotente y bandeja | #31 | #44 | ✅ mergeado (mejora: separar 3 pruebas que comprueban dos cosas juntas) |
-| F1-07 API REST y MCP | #32 | — | 🔧 en la fábrica (Codex); tiene nota sobre `auditar()` con canal IA |
-| F1-08 Copias de seguridad probadas | #33 | — | en espera; tiene la checklist manual del piloto |
+| F1-07 API REST y MCP | #32 | #46 | ✅ mergeado (clave de asistente fzia_; OAuth en fase 2; mejoras: pruebas que dependen del orden, texto del TOTP) |
+| F1-08 Copias de seguridad probadas | #33 | — | 🔧 en la fábrica (Claude); tiene la checklist manual del piloto |
 | F2-01 Cotizaciones reales (ArgentinaDatos + BCRA) | #37 | — | fase 2; definido: BNA vendedor **billete**, configurable |
 
 ## El circuito de una ficha
