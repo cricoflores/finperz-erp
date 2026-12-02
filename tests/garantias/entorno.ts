@@ -97,7 +97,7 @@ export async function entrar(correo: string, pedirCorreo: boolean) {
 
 export type Sesion = Awaited<ReturnType<typeof entrar>>;
 
-export function solicitud(token: string, ruta: string, metodo = 'GET', contenido?: object, clave = randomUUID()) {
+export function solicitud(token: string, ruta: string, metodo = 'GET', contenido?: object, clave: string = randomUUID()) {
   return new Request(`http://127.0.0.1:3000/api/v1${ruta}`, {
     method: metodo,
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'idempotency-key': clave },
@@ -159,7 +159,7 @@ export async function enTransaccionDePrueba(probar: (tx: TransaccionPrueba) => P
 }
 
 export async function comoUsuarioSQL(
-  tx: TransaccionPrueba, usuarioId: string, contexto: { actor_tipo?: string; canal?: string }, aal = 'aal2',
+  tx: TransaccionPrueba, usuarioId: string, contexto: { actor_tipo?: string; canal?: string; credencial_id?: string }, aal = 'aal2',
 ) {
   await tx`set local role authenticated`;
   await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: usuarioId, role: 'authenticated', aal, ...contexto })}, true)`;

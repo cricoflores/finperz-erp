@@ -1,0 +1,110 @@
+import {
+  aprobarCierre, consultarPendientesCierre, consultarSaldo, consultarSujeto, crearCredencialAsistente,
+  ejecutarComando, ErrorOperacion, importarArchivo, listarCredencialesAsistente, listarPropuestas,
+  prepararCierre, rechazarCambioDeAsiento, registrarAsiento, registrarCotizacion, revocarCredencialAsistente,
+  type ActorOperacion,
+} from '@finperz/motor';
+import { z } from 'zod';
+
+const id = z.uuid();
+const libro = { libro_id: id };
+const segundoFactor = z.strictObject({ factor_id: id, codigo: z.string().regex(/^\d{6}$/) });
+
+function operacion<S extends z.ZodObject>(
+  esquema: S,
+  ejecutar: (actor: ActorOperacion, datos: z.output<S>, clave: unknown) => unknown,
+  escritura = false,
+) {
+  return {
+    esquema,
+    escritura,
+    ejecutar(actor: ActorOperacion, datos: unknown, clave?: unknown) {
+      const resultado = esquema.safeParse(datos);
+      if (!resultado.success || (escritura && !id.safeParse(clave).success)) {
+        throw new ErrorOperacion('entrada', 'Revisá los datos de la solicitud.');
+      }
+      return ejecutar(actor, resultado.data, clave);
+    },
+  };
+}
+
+const operacionesMcp = {
+  saldo: operacion(z.strictObject({ ...libro, cuenta_id: id, fecha: z.iso.date().optional() }),
+    (actor, d) => consultarSaldo(actor, d.libro_id, d.cuenta_id, d.fecha ?? null)),
+  pendientes_cierre: operacion(z.strictObject({ ...libro, mes: z.string() }),
+    (actor, d) => consultarPendientesCierre(actor, d.libro_id, d.mes)),
+  consultar_sujeto: operacion(z.strictObject({ sujeto_id: id, fecha: z.iso.date().optional() }),
+    (actor, d) => consultarSujeto(actor, d.sujeto_id, d.fecha ?? null)),
+  listar_propuestas: operacion(z.strictObject({ ...libro, estado: z.enum(['pendiente', 'confirmada']).optional() }),
+    (actor, d) => listarPropuestas(actor, d.libro_id, d.estado ?? null)),
+  preparar_cierre: operacion(z.strictObject({ ...libro, mes: z.string(), resultado_control: z.enum(['ok', 'advertencia']) }),
+    (actor, d, clave) => prepararCierre(actor, clave, d), true),
+  confirmar_propuestas: operacion(z.strictObject({ ...libro, propuestas: z.array(id).min(1).max(500) }),
+    (actor, d, clave) => ejecutarComando(actor, 'confirmar_propuestas', clave, d), true),
+  aprobar_cierre: operacion(z.strictObject({
+    periodo_id: id, motivo_diferencia: z.string().optional(), segundo_factor: segundoFactor.optional(),
+  }), (actor, { periodo_id, ...d }, clave) => aprobarCierre(actor, clave, periodo_id, d), true),
+  cambiar_llave_ia: operacion(z.strictObject({ ...libro, modo: z.enum(['modo_aprobacion', 'reglas_aprobadas']) }),
+    (actor, d, clave) => ejecutarComando(actor, 'cambiar_llave_ia', clave, d), true),
+  corregir_propuesta: operacion(z.strictObject({
+    propuesta_id: id, contrapartida_id: id, ensenar_regla: z.string().optional(),
+  }), (actor, d, clave) => ejecutarComando(actor, 'corregir_propuesta', clave, d), true),
+  registrar_asiento: operacion(z.strictObject({
+    ...libro, fecha: z.iso.date().optional(), tipo: z.enum(['apertura', 'manual']), motivo: z.string(),
+    renglones: z.array(z.union([
+      z.strictObject({ cuenta_id: id, debe: z.string(), cotizacion_id: z.string().optional() }),
+      z.strictObject({ cuenta_id: id, haber: z.string(), cotizacion_id: z.string().optional() }),
+    ])).min(2).max(1000),
+  }), (actor, d, clave) => registrarAsiento(actor, clave, d), true),
+  editar_asiento: operacion(z.strictObject({ asiento_id: id }),
+    (actor, d) => rechazarCambioDeAsiento(actor, d.asiento_id), true),
+  borrar_asiento: operacion(z.strictObject({ asiento_id: id }),
+    (actor, d) => rechazarCambioDeAsiento(actor, d.asiento_id), true),
+  registrar_cotizacion: operacion(z.strictObject({
+    sujeto_id: id, fecha: z.iso.date(), tipo: z.string().optional(),
+    origen: z.enum(['manual', 'automatica']), valor: z.string().optional(),
+  }), (actor, d, clave) => registrarCotizacion(actor, clave, d), true),
+  importar_archivo: operacion(z.strictObject({
+    ...libro, cuenta_id: id, formato: z.literal('csv_generico'), nombre_archivo: z.string(),
+    contenido: z.string().max(1_000_000),
+  }), (actor, d, clave) => importarArchivo(actor, clave, d), true),
+};
+
+export const herramientasMcp = {
+  saldo: 'Consultá el saldo de una cuenta del sujeto en centavos.',
+  pendientes_cierre: 'Consultá el estado y los pasos pendientes del cierre de un mes.',
+  consultar_sujeto: 'Consultá los datos del sujeto asociado a la credencial.',
+  listar_propuestas: 'Consultá la bandeja de propuestas del libro.',
+  preparar_cierre: 'Dejá el pedido de cierre listo para que lo apruebe una persona.',
+  confirmar_propuestas: 'Confirmá propuestas que salgan de reglas aprobadas, si el libro lo permite.',
+  aprobar_cierre: 'La aprobación del cierre está reservada a una persona.',
+  cambiar_llave_ia: 'El cambio de la llave está reservado a la persona dueña del sujeto.',
+  corregir_propuesta: 'Las correcciones y la aprobación de reglas están reservadas a personas.',
+  registrar_asiento: 'El registro manual de asientos está reservado a personas.',
+  editar_asiento: 'Consultá el rechazo que protege un asiento registrado al intentar editarlo.',
+  borrar_asiento: 'Consultá el rechazo que protege un asiento registrado al intentar borrarlo.',
+  registrar_cotizacion: 'La registración de una cotización está reservada a personas.',
+  importar_archivo: 'La importación de un archivo está reservada a personas.',
+} satisfies Record<keyof typeof operacionesMcp, string>;
+
+export function operacionMcp(nombre: keyof typeof herramientasMcp) {
+  return operacionesMcp[nombre];
+}
+
+const operacionesApp = {
+  ...operacionesMcp,
+  crear_credencial_asistente: operacion(z.strictObject({
+    sujeto_id: id, nombre: z.string(), dias: z.int().optional(), segundo_factor: segundoFactor.optional(),
+  }), (actor, d, clave) => crearCredencialAsistente(actor, clave, d), true),
+  listar_credenciales_asistente: operacion(z.strictObject({ sujeto_id: id }),
+    (actor, d) => listarCredencialesAsistente(actor, d.sujeto_id)),
+  revocar_credencial_asistente: operacion(z.strictObject({ sujeto_id: id, credencial_id: id }),
+    (actor, d, clave) => revocarCredencialAsistente(actor, clave, d.sujeto_id, d.credencial_id), true),
+};
+
+export function operarEnApp(actor: ActorOperacion, nombre: string, datos: unknown, clave: unknown) {
+  if (!Object.hasOwn(operacionesApp, nombre)) {
+    throw new ErrorOperacion('no_encontrado', 'No se encontró la operación.');
+  }
+  return operacionesApp[nombre as keyof typeof operacionesApp].ejecutar(actor, datos, clave);
+}
