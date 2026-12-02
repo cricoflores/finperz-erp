@@ -1,0 +1,59 @@
+name: Copia diaria
+
+# D-004: copia cifrada de la base del piloto, guardada fuera de Supabase (R2 o B2, D-E).
+# Queda inactiva, sin conectarse a nada, mientras falte algún secreto. Ver docs/operacion/copias.md.
+on:
+  schedule:
+    - cron: '0 6 * * *' # 03:00 en Argentina
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: copias
+  cancel-in-progress: false
+
+jobs:
+  copia:
+    name: Copia cifrada fuera de Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Configurar Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Revisar los secretos
+        id: secretos
+        run: node ops/copias/secretos.ts copia
+        env:
+          FINPERZ_COPIAS_DATABASE_URL: ${{ secrets.FINPERZ_COPIAS_DATABASE_URL }}
+          FINPERZ_COPIAS_AGE_RECIPIENT: ${{ secrets.FINPERZ_COPIAS_AGE_RECIPIENT }}
+          FINPERZ_COPIAS_S3_ENDPOINT: ${{ secrets.FINPERZ_COPIAS_S3_ENDPOINT }}
+          FINPERZ_COPIAS_S3_REGION: ${{ secrets.FINPERZ_COPIAS_S3_REGION }}
+          FINPERZ_COPIAS_S3_BUCKET: ${{ secrets.FINPERZ_COPIAS_S3_BUCKET }}
+          FINPERZ_COPIAS_S3_ACCESS_KEY_ID: ${{ secrets.FINPERZ_COPIAS_S3_ACCESS_KEY_ID }}
+          FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY: ${{ secrets.FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY }}
+      - name: Instalar pg_dump 17 y age
+        if: steps.secretos.outputs.activo == 'true'
+        run: bash ops/copias/instalar-herramientas.sh
+      - name: Instalar dependencias
+        if: steps.secretos.outputs.activo == 'true'
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Copiar, cifrar, guardar y aplicar la retención
+        if: steps.secretos.outputs.activo == 'true'
+        run: node ops/copias/cli.ts copia
+        env:
+          FINPERZ_COPIAS_DATABASE_URL: ${{ secrets.FINPERZ_COPIAS_DATABASE_URL }}
+          FINPERZ_COPIAS_AGE_RECIPIENT: ${{ secrets.FINPERZ_COPIAS_AGE_RECIPIENT }}
+          FINPERZ_COPIAS_S3_ENDPOINT: ${{ secrets.FINPERZ_COPIAS_S3_ENDPOINT }}
+          FINPERZ_COPIAS_S3_REGION: ${{ secrets.FINPERZ_COPIAS_S3_REGION }}
+          FINPERZ_COPIAS_S3_BUCKET: ${{ secrets.FINPERZ_COPIAS_S3_BUCKET }}
+          FINPERZ_COPIAS_S3_ACCESS_KEY_ID: ${{ secrets.FINPERZ_COPIAS_S3_ACCESS_KEY_ID }}
+          FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY: ${{ secrets.FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY }}

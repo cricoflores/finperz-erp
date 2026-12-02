@@ -6,9 +6,12 @@
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
     "resolveJsonModule": true,
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true
   },
   "include": [
     "apps/**/*.ts",
@@ -17,7 +20,11 @@
     "packages/**/*.tsx",
     "supabase/**/*.ts",
     "fixtures/**/*.ts",
-    "tests/**/*.ts"
+    "tests/**/*.ts",
+    "ops/**/*.ts"
   ],
-  "exclude": ["**/node_modules", "**/.next"]
+  "exclude": [
+    "**/node_modules",
+    "**/.next"
+  ]
 }

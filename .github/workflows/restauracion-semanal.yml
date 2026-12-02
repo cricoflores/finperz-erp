@@ -1,0 +1,75 @@
+name: Restauración semanal de prueba
+
+# D-004: restaura la última copia en una base vacía y desechable, corre los controles y compara los
+# saldos de todas las cuentas con la base real en el instante de la copia. Si algo no coincide, falla
+# y GitHub avisa por correo. Queda inactiva, sin conectarse a nada, mientras falte algún secreto.
+on:
+  schedule:
+    - cron: '0 9 * * 1' # lunes 06:00 en Argentina
+  workflow_dispatch:
+    inputs:
+      fecha:
+        description: 'Fecha de la copia a probar (AAAA-MM-DD). Vacío: la última.'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: copias
+  cancel-in-progress: false
+
+jobs:
+  restauracion:
+    name: Restaurar y comparar saldos
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      base-vacia:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: desechable-solo-en-este-runner
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Configurar Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Revisar los secretos
+        id: secretos
+        run: node ops/copias/secretos.ts restauracion
+        env:
+          FINPERZ_COPIAS_DATABASE_URL: ${{ secrets.FINPERZ_COPIAS_DATABASE_URL }}
+          FINPERZ_COPIAS_AGE_IDENTITY: ${{ secrets.FINPERZ_COPIAS_AGE_IDENTITY }}
+          FINPERZ_COPIAS_S3_ENDPOINT: ${{ secrets.FINPERZ_COPIAS_S3_ENDPOINT }}
+          FINPERZ_COPIAS_S3_REGION: ${{ secrets.FINPERZ_COPIAS_S3_REGION }}
+          FINPERZ_COPIAS_S3_BUCKET: ${{ secrets.FINPERZ_COPIAS_S3_BUCKET }}
+          FINPERZ_COPIAS_S3_ACCESS_KEY_ID: ${{ secrets.FINPERZ_COPIAS_S3_ACCESS_KEY_ID }}
+          FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY: ${{ secrets.FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY }}
+      - name: Instalar pg_dump 17 y age
+        if: steps.secretos.outputs.activo == 'true'
+        run: bash ops/copias/instalar-herramientas.sh
+      - name: Instalar dependencias
+        if: steps.secretos.outputs.activo == 'true'
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Restaurar la copia y comparar
+        if: steps.secretos.outputs.activo == 'true'
+        run: node ops/copias/cli.ts restauracion ${FECHA:+--fecha "$FECHA"}
+        env:
+          FECHA: ${{ inputs.fecha }}
+          FINPERZ_COPIAS_BASE_VACIA_URL: postgresql://postgres:desechable-solo-en-este-runner@127.0.0.1:5432/postgres
+          FINPERZ_COPIAS_DATABASE_URL: ${{ secrets.FINPERZ_COPIAS_DATABASE_URL }}
+          FINPERZ_COPIAS_AGE_IDENTITY: ${{ secrets.FINPERZ_COPIAS_AGE_IDENTITY }}
+          FINPERZ_COPIAS_S3_ENDPOINT: ${{ secrets.FINPERZ_COPIAS_S3_ENDPOINT }}
+          FINPERZ_COPIAS_S3_REGION: ${{ secrets.FINPERZ_COPIAS_S3_REGION }}
+          FINPERZ_COPIAS_S3_BUCKET: ${{ secrets.FINPERZ_COPIAS_S3_BUCKET }}
+          FINPERZ_COPIAS_S3_ACCESS_KEY_ID: ${{ secrets.FINPERZ_COPIAS_S3_ACCESS_KEY_ID }}
+          FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY: ${{ secrets.FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY }}

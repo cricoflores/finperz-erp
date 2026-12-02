@@ -1,0 +1,269 @@
+// F1-08: copias de seguridad probadas (D-004). Todo en localhost: la base de prueba hace de "base real",
+// cada restauración va a una base nueva y desechable del mismo servidor y el destino es una carpeta local.
+// Requiere pg_dump/pg_restore/psql 17 (FINPERZ_PG_BIN) y age en el PATH.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import postgres, { type Sql } from 'postgres';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+
+import { archivoCopia, archivoManifiesto, crearCopia, huellaDe, type Manifiesto } from '../../ops/copias/copia';
+import { DestinoArchivos } from '../../ops/copias/destino';
+import { restaurarYVerificar, chequeos, type Chequeo } from '../../ops/copias/restauracion';
+import { fechaArgentina } from '../../ops/copias/retencion';
+import { conPostgres, urlPostgresDePrueba } from '../../packages/db/test/postgres';
+import { POST as registrar } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
+import { GET as plan, POST as cargarPlan } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
+import { POST as guardarCotizacion } from '../../apps/web/app/api/v1/sujetos/[id]/cotizaciones/route';
+import { GET as verSujeto } from '../../apps/web/app/api/v1/sujetos/[id]/route';
+import { POST as crearSujeto } from '../../apps/web/app/api/v1/sujetos/route';
+import { conEstado, contexto, entrar, liberarMotor, prepararMotor, solicitud } from './entorno';
+
+const baseReal = urlPostgresDePrueba().href;
+const ayer = new Date(Date.now() - 24 * 60 * 60 * 1000);
+const fechaAyer = fechaArgentina(ayer);
+let carpeta: string;
+let identidad: string;
+let destinatario: string;
+let copiaDeAyer: string;
+let libroId: string;
+let cajaId: string;
+const basesCreadas: string[] = [];
+
+async function baseVacia() {
+  const nombre = `finperz_restauracion_${randomBytes(6).toString('hex')}`;
+  await conPostgres((bd) => bd.unsafe(`create database ${nombre}`));
+  basesCreadas.push(nombre);
+  const url = urlPostgresDePrueba();
+  url.pathname = `/${nombre}`;
+  return url.href;
+}
+
+async function copiaDeTrabajo() {
+  const destino = await mkdtemp(join(carpeta, 'destino-'));
+  await cp(copiaDeAyer, destino, { recursive: true });
+  return destino;
+}
+
+function age(...argumentos: string[]) {
+  execFileSync('age', argumentos, { stdio: ['ignore', 'ignore', 'pipe'] });
+}
+
+// Reemplaza la copia por otra válidamente cifrada y reescribe el manifiesto para que la huella coincida.
+async function reemplazarCopia(destino: string, cambiar: (contenido: Buffer) => Buffer, sinCifrar = false) {
+  const base = join(destino, 'diarias', fechaAyer);
+  const plano = join(carpeta, `plano-${randomUUID()}`);
+  age('--decrypt', '--identity', identidad, '--output', plano, join(base, archivoCopia));
+  await writeFile(plano, cambiar(await readFile(plano)));
+  if (sinCifrar) await writeFile(join(base, archivoCopia), cambiar(await readFile(join(base, archivoCopia))));
+  else age('--encrypt', '--recipient', destinatario, '--output', join(base, archivoCopia), plano);
+  const manifiesto = join(carpeta, `manifiesto-${randomUUID()}.json`);
+  age('--decrypt', '--identity', identidad, '--output', manifiesto, join(base, archivoManifiesto));
+  const datos: Manifiesto = JSON.parse(await readFile(manifiesto, 'utf8'));
+  await writeFile(manifiesto, JSON.stringify({ ...datos, huella: await huellaDe(join(base, archivoCopia)) }));
+  age('--encrypt', '--recipient', destinatario, '--output', join(base, archivoManifiesto), manifiesto);
+}
+
+async function restaurar(destino: string, opciones: {
+  chequeos?: readonly Chequeo[]; antesDeComparar?: (sql: Sql) => Promise<void>;
+} = {}) {
+  const vacia = await baseVacia();
+  const resultado = await restaurarYVerificar({
+    destino: new DestinoArchivos(destino), identidad: await readFile(identidad, 'utf8'), baseVacia: vacia, baseReal, ...opciones,
+  });
+  return { ...resultado, vacia };
+}
+
+beforeAll(async () => {
+  for (const programa of ['pg_dump', 'pg_restore', 'psql']) {
+    const ruta = process.env.FINPERZ_PG_BIN ? join(process.env.FINPERZ_PG_BIN, programa) : programa;
+    const version = spawnSync(ruta, ['--version'], { encoding: 'utf8' });
+    if (version.status !== 0 || !/ 1[7-9]\./.test(version.stdout)) throw new Error(`Falta ${programa} 17 o posterior (FINPERZ_PG_BIN).`);
+  }
+  if (spawnSync('age', ['--version']).status !== 0) throw new Error('Falta age en el PATH.');
+
+  carpeta = await mkdtemp(join(tmpdir(), 'finperz-copias-'));
+  // Llave efímera solo para esta prueba: se borra al terminar. La llave real la genera y guarda Cristian.
+  identidad = join(carpeta, 'identidad-de-prueba.txt');
+  execFileSync('age-keygen', ['-o', identidad], { stdio: 'ignore' });
+  destinatario = execFileSync('age-keygen', ['-y', identidad], { encoding: 'utf8' }).trim();
+
+  // Café Ejemplo con un balance de apertura inventado, con un renglón en USD.
+  await prepararMotor();
+  const dueno = await entrar(`dueno-${randomUUID()}@example.com`, true);
+  const { id: sujetoId } = await conEstado(crearSujeto(solicitud(dueno.token, '/sujetos', 'POST', {
+    nombre: 'Café Ejemplo', tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'A de prueba', desde: '2026-01-01',
+  })), 201);
+  const detalle = await conEstado(verSujeto(solicitud(dueno.token, `/sujetos/${sujetoId}`), contexto(sujetoId)), 200);
+  libroId = detalle.libros.find(({ nombre }: { nombre: string }) => nombre === 'Negocio').id;
+  await conEstado(cargarPlan(solicitud(dueno.token, `/libros/${libroId}/cuentas`, 'POST'), contexto(libroId)), 201);
+  const cuentas = new Map<string, string>((await conEstado(plan(solicitud(dueno.token, `/libros/${libroId}/cuentas`), contexto(libroId)), 200))
+    .map(({ codigo, id }: { codigo: string; id: string }) => [codigo, id]));
+  cajaId = cuentas.get('1.1.01')!;
+  const { id: cotizacion } = await conEstado(guardarCotizacion(solicitud(dueno.token, `/sujetos/${sujetoId}/cotizaciones`, 'POST', {
+    origen: 'manual', fecha: '2026-01-01', valor: '1234,56789',
+  }), contexto(sujetoId)), 200);
+  await conEstado(registrar(solicitud(dueno.token, `/libros/${libroId}/asientos`, 'POST', {
+    fecha: '2026-01-01', tipo: 'apertura', motivo: 'Balance de apertura (saldos inventados)',
+    renglones: [
+      { cuenta_id: cajaId, debe: '150000' }, { cuenta_id: cuentas.get('1.3.01'), debe: '2000000' },
+      { cuenta_id: cuentas.get('2.4.01'), haber: '1000', cotizacion_id: cotizacion },
+      { cuenta_id: cuentas.get('3.1.01'), haber: '915432,11' },
+    ],
+  }), contexto(libroId)), 201);
+  await liberarMotor();
+
+  copiaDeAyer = await mkdtemp(join(carpeta, 'ayer-'));
+  await crearCopia({ baseUrl: baseReal, destino: new DestinoArchivos(copiaDeAyer), destinatario, ahora: ayer });
+}, 90_000);
+
+afterAll(async () => {
+  await conPostgres(async (bd) => {
+    for (const nombre of basesCreadas) await bd.unsafe(`drop database if exists ${nombre} with (force)`);
+  });
+  if (carpeta) await rm(carpeta, { recursive: true, force: true });
+}, 120_000);
+
+test('Cristian restaura la copia de ayer en una base vacía y los saldos de Café Ejemplo dan igual', async () => {
+  const destino = new DestinoArchivos(copiaDeAyer);
+  expect(await destino.listar('')).toEqual([
+    `diarias/${fechaAyer}/${archivoCopia}`, `diarias/${fechaAyer}/${archivoManifiesto}`,
+    `mensuales/${fechaAyer.slice(0, 7)}/${archivoCopia}`, `mensuales/${fechaAyer.slice(0, 7)}/${archivoManifiesto}`,
+  ]);
+  const cifrada = await readFile(join(copiaDeAyer, 'diarias', fechaAyer, archivoCopia));
+  expect(cifrada.subarray(0, 21).toString()).toBe('age-encryption.org/v1');
+  expect(cifrada.includes('Café Ejemplo')).toBe(false);
+  expect(cifrada.includes('Balance de apertura')).toBe(false);
+
+  const resultado = await restaurar(copiaDeAyer);
+  expect(resultado).toMatchObject({ fecha: fechaAyer, ok: true, avisos: [] });
+
+  const saldoDeCaja = async (url: string) => {
+    const sql = postgres(url, { max: 1, onnotice: () => undefined });
+    try {
+      return await sql`select sum(r.debe)::text as debe, sum(r.haber)::text as haber, count(*)::int as renglones
+        from public.renglones r join public.asientos a on a.id = r.asiento_id where r.cuenta_id = ${cajaId}`;
+    } finally {
+      await sql.end();
+    }
+  };
+  const real = await saldoDeCaja(baseReal);
+  expect([...real]).toEqual([{ debe: '15000000', haber: '0', renglones: 1 }]);
+  expect([...await saldoDeCaja(resultado.vacia)]).toEqual([...real]);
+}, 60_000);
+
+test('una copia nueva respeta la retención: 30 diarias y 12 mensuales', async () => {
+  const destino = await mkdtemp(join(carpeta, 'retencion-'));
+  const dia = (n: number) => new Date(Date.UTC(2025, 0, 1 + n)).toISOString().slice(0, 10);
+  for (let n = 0; n < 35; n += 1) await cp(join(copiaDeAyer, 'diarias', fechaAyer), join(destino, 'diarias', dia(n)), { recursive: true });
+  for (let mes = 1; mes <= 12; mes += 1) {
+    await cp(join(copiaDeAyer, 'diarias', fechaAyer), join(destino, 'mensuales', `2025-${String(mes).padStart(2, '0')}`), { recursive: true });
+  }
+  const { borradas } = await crearCopia({ baseUrl: baseReal, destino: new DestinoArchivos(destino), destinatario });
+  const quedan = await new DestinoArchivos(destino).listar('');
+  const grupos = (tipo: string) => new Set(quedan.filter((clave) => clave.startsWith(tipo)).map((clave) => clave.split('/')[1]));
+  expect(grupos('diarias/').size).toBe(30);
+  expect(grupos('mensuales/').size).toBe(12);
+  expect(grupos('mensuales/').has('2025-01')).toBe(false);
+  expect(borradas).toHaveLength((6 + 1) * 2);
+}, 60_000);
+
+test('sin secretos, las tareas programadas quedan inactivas, avisan y no se conectan', async () => {
+  const destino = join(carpeta, 'no-se-crea');
+  for (const tarea of ['copia', 'restauracion']) {
+    const resultado = spawnSync(process.execPath, ['ops/copias/cli.ts', tarea], {
+      encoding: 'utf8', env: { NODE_ENV: 'test', PATH: '/nonexistent', GITHUB_STEP_SUMMARY: join(carpeta, `resumen-${tarea}.md`) },
+    });
+    expect(resultado.status, resultado.stderr).toBe(0);
+    expect(resultado.stdout).toMatch(/^::notice title=Copias inactivas::La tarea de .* está inactiva: faltan los secretos FINPERZ_COPIAS_DATABASE_URL, /);
+    expect(resultado.stdout).toContain('No se conectó a ninguna base ni destino.');
+    expect(await readFile(join(carpeta, `resumen-${tarea}.md`), 'utf8')).toContain('está inactiva');
+  }
+  const salida = join(carpeta, 'github-output.txt');
+  spawnSync(process.execPath, ['ops/copias/secretos.ts', 'copia'], { env: { NODE_ENV: 'test', PATH: '/nonexistent', GITHUB_OUTPUT: salida } });
+  expect(await readFile(salida, 'utf8')).toBe('activo=false\n');
+  await expect(readFile(destino)).rejects.toThrow();
+});
+
+// Contraejemplos: cada uno daña la copia o la restauración y espera el aviso de su chequeo. El control
+// negativo corre lo mismo sin ese chequeo y verifica que la prueba falla.
+const contraejemplos: {
+  chequeo: Chequeo; nombre: string; preparar?: (destino: string) => Promise<void>;
+  antesDeComparar?: (sql: Sql) => Promise<void>; sinRestaurar?: boolean;
+}[] = [
+  {
+    chequeo: 'huella', nombre: 'una copia corrupta a propósito no se restaura', sinRestaurar: true,
+    preparar: async (destino) => {
+      const archivo = join(destino, 'diarias', fechaAyer, archivoCopia);
+      const bytes = await readFile(archivo);
+      bytes[bytes.length >> 1] ^= 0xff;
+      await writeFile(archivo, bytes);
+    },
+  },
+  {
+    chequeo: 'descifrado', nombre: 'una copia dañada con su manifiesto rehecho no se descifra', sinRestaurar: true,
+    preparar: (destino) => reemplazarCopia(destino, (bytes) => {
+      bytes[bytes.length >> 1] ^= 0xff;
+      return bytes;
+    }, true),
+  },
+  {
+    chequeo: 'restauracion', nombre: 'una copia cortada a la mitad y bien cifrada no se restaura',
+    preparar: (destino) => reemplazarCopia(destino, (bytes) => bytes.subarray(0, bytes.length >> 1)),
+  },
+  {
+    chequeo: 'conteos', nombre: 'falta una fila en la base restaurada',
+    antesDeComparar: async (sql) => {
+      await sql`alter table public.auditoria disable trigger user`;
+      await sql`delete from public.auditoria where id = (select max(id) from public.auditoria)`;
+    },
+  },
+  {
+    chequeo: 'cuadre', nombre: 'un asiento restaurado que no cuadra',
+    antesDeComparar: async (sql) => {
+      await sql`alter table public.renglones disable trigger user`;
+      await sql`update public.renglones set debe = debe + 1
+        where id = (select id from public.renglones where debe > 0 and moneda = 'ARS' limit 1)`;
+    },
+  },
+  ...(['saldos_copia', 'saldos_base_real'] as const).map((chequeo) => ({
+    chequeo, nombre: 'una diferencia de saldo inyectada que igual cuadra',
+    antesDeComparar: async (sql: Sql) => {
+      await sql`alter table public.renglones disable trigger user`;
+      // Suma $1 al debe de Caja y $1 al haber de Capital del mismo asiento: cuadra, pero los saldos cambian.
+      await sql`update public.renglones
+        set debe = debe + case when debe > 0 then 100 else 0 end, haber = haber + case when haber > 0 then 100 else 0 end
+        where asiento_id = (select a.id from public.asientos a where a.libro_id = ${libroId} and a.tipo = 'apertura')
+          and orden in (1, 4)`;
+    },
+  })),
+];
+
+async function comprobar({ chequeo, preparar, antesDeComparar, sinRestaurar }: (typeof contraejemplos)[number], activos: readonly Chequeo[]) {
+  const destino = await copiaDeTrabajo();
+  await preparar?.(destino);
+  const resultado = await restaurar(destino, { chequeos: activos, antesDeComparar });
+  // Si el chequeo falta y nada más lo nota, la copia dañada pasa como buena: el mensaje nombra el chequeo.
+  expect(resultado.avisos.map(({ chequeo: nombre }) => nombre), `sin aviso de ${chequeo}: ${JSON.stringify(resultado.avisos)}`).toContain(chequeo);
+  expect(resultado.ok).toBe(false);
+  if (sinRestaurar) {
+    const sql = postgres(resultado.vacia, { max: 1, onnotice: () => undefined });
+    try {
+      expect(await sql`select 1 from pg_catalog.pg_tables where schemaname = 'public'`).toHaveLength(0);
+    } finally {
+      await sql.end();
+    }
+  }
+}
+
+test.each(contraejemplos)('$chequeo: $nombre → la restauración de prueba avisa', async (caso) => {
+  await comprobar(caso, chequeos);
+}, 60_000);
+
+test.each(contraejemplos)('control negativo de $chequeo: sin ese chequeo, la prueba se pone roja', async (caso) => {
+  await expect(comprobar(caso, chequeos.filter((nombre) => nombre !== caso.chequeo)), 'sin el chequeo, la prueba tiene que fallar')
+    .rejects.toThrow(caso.chequeo);
+  await comprobar(caso, chequeos);
+}, 60_000);
