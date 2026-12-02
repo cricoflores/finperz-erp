@@ -3,6 +3,7 @@ name: Restauración semanal de prueba
 # D-004: restaura la última copia en una base vacía y desechable, corre los controles y compara los
 # saldos de todas las cuentas con la base real en el instante de la copia. Si algo no coincide, falla
 # y GitHub avisa por correo. Queda inactiva, sin conectarse a nada, mientras falte algún secreto.
+# Usa solo FINPERZ_RESTAURACION_*: la llave S3 de solo lectura, la base real para leer saldos y la llave privada de age.
 on:
   schedule:
     - cron: '0 9 * * 1' # lunes 06:00 en Argentina
@@ -22,6 +23,8 @@ concurrency:
 jobs:
   restauracion:
     name: Restaurar y comparar saldos
+    # Los secretos viven en el environment copias-piloto (solo main), nunca a nivel repositorio.
+    environment: copias-piloto
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -45,13 +48,13 @@ jobs:
         id: secretos
         run: node ops/copias/secretos.ts restauracion
         env:
-          FINPERZ_COPIAS_DATABASE_URL: ${{ secrets.FINPERZ_COPIAS_DATABASE_URL }}
-          FINPERZ_COPIAS_AGE_IDENTITY: ${{ secrets.FINPERZ_COPIAS_AGE_IDENTITY }}
-          FINPERZ_COPIAS_S3_ENDPOINT: ${{ secrets.FINPERZ_COPIAS_S3_ENDPOINT }}
-          FINPERZ_COPIAS_S3_REGION: ${{ secrets.FINPERZ_COPIAS_S3_REGION }}
-          FINPERZ_COPIAS_S3_BUCKET: ${{ secrets.FINPERZ_COPIAS_S3_BUCKET }}
-          FINPERZ_COPIAS_S3_ACCESS_KEY_ID: ${{ secrets.FINPERZ_COPIAS_S3_ACCESS_KEY_ID }}
-          FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY: ${{ secrets.FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY }}
+          FINPERZ_RESTAURACION_DATABASE_URL: ${{ secrets.FINPERZ_RESTAURACION_DATABASE_URL }}
+          FINPERZ_RESTAURACION_AGE_IDENTITY: ${{ secrets.FINPERZ_RESTAURACION_AGE_IDENTITY }}
+          FINPERZ_RESTAURACION_S3_ENDPOINT: ${{ secrets.FINPERZ_RESTAURACION_S3_ENDPOINT }}
+          FINPERZ_RESTAURACION_S3_REGION: ${{ secrets.FINPERZ_RESTAURACION_S3_REGION }}
+          FINPERZ_RESTAURACION_S3_BUCKET: ${{ secrets.FINPERZ_RESTAURACION_S3_BUCKET }}
+          FINPERZ_RESTAURACION_S3_ACCESS_KEY_ID: ${{ secrets.FINPERZ_RESTAURACION_S3_ACCESS_KEY_ID }}
+          FINPERZ_RESTAURACION_S3_SECRET_ACCESS_KEY: ${{ secrets.FINPERZ_RESTAURACION_S3_SECRET_ACCESS_KEY }}
       - name: Instalar pg_dump 17 y age
         if: steps.secretos.outputs.activo == 'true'
         run: bash ops/copias/instalar-herramientas.sh
@@ -65,11 +68,11 @@ jobs:
         run: node ops/copias/cli.ts restauracion ${FECHA:+--fecha "$FECHA"}
         env:
           FECHA: ${{ inputs.fecha }}
-          FINPERZ_COPIAS_BASE_VACIA_URL: postgresql://postgres:desechable-solo-en-este-runner@127.0.0.1:5432/postgres
-          FINPERZ_COPIAS_DATABASE_URL: ${{ secrets.FINPERZ_COPIAS_DATABASE_URL }}
-          FINPERZ_COPIAS_AGE_IDENTITY: ${{ secrets.FINPERZ_COPIAS_AGE_IDENTITY }}
-          FINPERZ_COPIAS_S3_ENDPOINT: ${{ secrets.FINPERZ_COPIAS_S3_ENDPOINT }}
-          FINPERZ_COPIAS_S3_REGION: ${{ secrets.FINPERZ_COPIAS_S3_REGION }}
-          FINPERZ_COPIAS_S3_BUCKET: ${{ secrets.FINPERZ_COPIAS_S3_BUCKET }}
-          FINPERZ_COPIAS_S3_ACCESS_KEY_ID: ${{ secrets.FINPERZ_COPIAS_S3_ACCESS_KEY_ID }}
-          FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY: ${{ secrets.FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY }}
+          FINPERZ_RESTAURACION_BASE_VACIA_URL: postgresql://postgres:desechable-solo-en-este-runner@127.0.0.1:5432/postgres
+          FINPERZ_RESTAURACION_DATABASE_URL: ${{ secrets.FINPERZ_RESTAURACION_DATABASE_URL }}
+          FINPERZ_RESTAURACION_AGE_IDENTITY: ${{ secrets.FINPERZ_RESTAURACION_AGE_IDENTITY }}
+          FINPERZ_RESTAURACION_S3_ENDPOINT: ${{ secrets.FINPERZ_RESTAURACION_S3_ENDPOINT }}
+          FINPERZ_RESTAURACION_S3_REGION: ${{ secrets.FINPERZ_RESTAURACION_S3_REGION }}
+          FINPERZ_RESTAURACION_S3_BUCKET: ${{ secrets.FINPERZ_RESTAURACION_S3_BUCKET }}
+          FINPERZ_RESTAURACION_S3_ACCESS_KEY_ID: ${{ secrets.FINPERZ_RESTAURACION_S3_ACCESS_KEY_ID }}
+          FINPERZ_RESTAURACION_S3_SECRET_ACCESS_KEY: ${{ secrets.FINPERZ_RESTAURACION_S3_SECRET_ACCESS_KEY }}

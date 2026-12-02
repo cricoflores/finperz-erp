@@ -2,6 +2,7 @@ name: Copia diaria
 
 # D-004: copia cifrada de la base del piloto, guardada fuera de Supabase (R2 o B2, D-E).
 # Queda inactiva, sin conectarse a nada, mientras falte algún secreto. Ver docs/operacion/copias.md.
+# Usa solo FINPERZ_COPIAS_*: la llave S3 de escritura y la llave pública de age, nunca la privada.
 on:
   schedule:
     - cron: '0 6 * * *' # 03:00 en Argentina
@@ -17,6 +18,8 @@ concurrency:
 jobs:
   copia:
     name: Copia cifrada fuera de Supabase
+    # Los secretos viven en el environment copias-piloto (solo main), nunca a nivel repositorio.
+    environment: copias-piloto
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

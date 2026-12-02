@@ -3,6 +3,7 @@
 // Requiere pg_dump/pg_restore/psql 17 (FINPERZ_PG_BIN) y age en el PATH.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -177,7 +178,7 @@ test('sin secretos, las tareas programadas quedan inactivas, avisan y no se cone
       encoding: 'utf8', env: { NODE_ENV: 'test', PATH: '/nonexistent', GITHUB_STEP_SUMMARY: join(carpeta, `resumen-${tarea}.md`) },
     });
     expect(resultado.status, resultado.stderr).toBe(0);
-    expect(resultado.stdout).toMatch(/^::notice title=Copias inactivas::La tarea de .* está inactiva: faltan los secretos FINPERZ_COPIAS_DATABASE_URL, /);
+    expect(resultado.stdout).toMatch(/^::notice title=Copias inactivas::La tarea de .* está inactiva: faltan los secretos FINPERZ_(COPIAS|RESTAURACION)_DATABASE_URL, /);
     expect(resultado.stdout).toContain('No se conectó a ninguna base ni destino.');
     expect(await readFile(join(carpeta, `resumen-${tarea}.md`), 'utf8')).toContain('está inactiva');
   }
@@ -267,3 +268,84 @@ test.each(contraejemplos)('control negativo de $chequeo: sin ese chequeo, la pru
     .rejects.toThrow(caso.chequeo);
   await comprobar(caso, chequeos);
 }, 60_000);
+
+// Secretos de copias: viven en el environment copias-piloto (solo main) y cada tarea ve solo los suyos.
+const environmentDeCopias = 'copias-piloto';
+const tareasDeCopias = { 'copia-diaria.yml': 'FINPERZ_COPIAS_', 'restauracion-semanal.yml': 'FINPERZ_RESTAURACION_' } as const;
+const usaSecretoDeCopias = /secrets\s*(?:\.\s*|\[\s*['"])(FINPERZ_(?:COPIAS|RESTAURACION)_[A-Z0-9_]+)/g;
+
+function jobs(texto: string) {
+  const bloque = texto.split(/^jobs:\s*$/m)[1] ?? '';
+  return [...bloque.matchAll(/^ {2}([\w-]+):\s*$([\s\S]*?)(?=^ {2}[\w-]+:\s*$|(?![\s\S]))/gm)]
+    .map(([, nombre, cuerpo]) => ({ nombre, cuerpo }));
+}
+
+export function revisarWorkflows(archivos: Record<string, string>) {
+  const problemas: string[] = [];
+  for (const [archivo, texto] of Object.entries(archivos)) {
+    if (/toJSON\(\s*secrets\s*\)/.test(texto)) problemas.push(`${archivo} expone todos los secretos con toJSON(secrets)`);
+    const prefijo = tareasDeCopias[archivo as keyof typeof tareasDeCopias];
+    if (!prefijo) {
+      for (const [, nombre] of texto.matchAll(usaSecretoDeCopias)) problemas.push(`${archivo} usa secrets.${nombre}`);
+      continue;
+    }
+    const lista = jobs(texto);
+    if (!lista.length) problemas.push(`${archivo} no tiene jobs`);
+    for (const { nombre, cuerpo } of lista) {
+      const environment = new RegExp(`^ {4}environment:\\s*(?:${environmentDeCopias}|\\n {6}name:\\s*${environmentDeCopias})\\s*$`, 'm');
+      if (!environment.test(cuerpo)) problemas.push(`${archivo}: el job ${nombre} no declara environment: ${environmentDeCopias}`);
+    }
+    const ajeno = prefijo === 'FINPERZ_COPIAS_' ? 'FINPERZ_RESTAURACION_' : 'FINPERZ_COPIAS_';
+    for (const [nombre] of texto.matchAll(new RegExp(`${ajeno}[A-Z0-9_]+`, 'g'))) problemas.push(`${archivo} usa ${nombre}, que es de la otra tarea`);
+    if (prefijo === 'FINPERZ_COPIAS_' && /AGE_IDENTITY/.test(texto)) problemas.push(`${archivo} recibe la llave privada de age`);
+  }
+  for (const archivo of Object.keys(tareasDeCopias)) if (!(archivo in archivos)) problemas.push(`falta ${archivo}`);
+  return problemas;
+}
+
+const carpetaWorkflows = new URL('../../.github/workflows/', import.meta.url);
+const workflows = Object.fromEntries(readdirSync(carpetaWorkflows).filter((nombre) => /\.ya?ml$/.test(nombre))
+  .map((nombre) => [nombre, readFileSync(new URL(nombre, carpetaWorkflows), 'utf8')]));
+
+test('los secretos de copias están en el environment copias-piloto y cada tarea ve solo los suyos', () => {
+  expect(Object.keys(workflows)).toEqual(expect.arrayContaining(['ci.yml', 'copia-diaria.yml', 'restauracion-semanal.yml']));
+  expect(revisarWorkflows(workflows)).toEqual([]);
+  expect(workflows['copia-diaria.yml']).toContain('secrets.FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY');
+  expect(workflows['restauracion-semanal.yml']).toContain('secrets.FINPERZ_RESTAURACION_AGE_IDENTITY');
+});
+
+const reemplazar = (archivo: string, de: string | RegExp, a: string) => {
+  const original = workflows[archivo];
+  const cambiado = original.replace(de, a);
+  if (cambiado === original) throw new Error(`El ejemplo no cambió ${archivo}.`);
+  return { ...workflows, [archivo]: cambiado };
+};
+const workflowsRotos: [string, () => Record<string, string>, string][] = [
+  ['ci.yml con el secreto de la base de copias', () => reemplazar('ci.yml', 'run: pnpm test',
+    'run: pnpm test\n        env:\n          FINPERZ_COPIAS_DATABASE_URL: ${{ secrets.FINPERZ_COPIAS_DATABASE_URL }}'),
+  'ci.yml usa secrets.FINPERZ_COPIAS_DATABASE_URL'],
+  ['ci.yml con la llave privada de la restauración', () => reemplazar('ci.yml', 'run: pnpm test',
+    "run: pnpm test\n        env:\n          LLAVE: ${{ secrets['FINPERZ_RESTAURACION_AGE_IDENTITY'] }}"),
+  'ci.yml usa secrets.FINPERZ_RESTAURACION_AGE_IDENTITY'],
+  ['un workflow nuevo que vuelca todos los secretos', () => ({ ...workflows, 'otro.yml': 'jobs:\n  x:\n    steps:\n      - run: echo "${{ toJSON(secrets) }}"\n' }),
+    'otro.yml expone todos los secretos con toJSON(secrets)'],
+  ['la copia diaria sin environment', () => reemplazar('copia-diaria.yml', /^ {4}environment: copias-piloto\n/m, ''),
+    'copia-diaria.yml: el job copia no declara environment: copias-piloto'],
+  ['la restauración semanal sin environment', () => reemplazar('restauracion-semanal.yml', /^ {4}environment: copias-piloto\n/m, ''),
+    'restauracion-semanal.yml: el job restauracion no declara environment: copias-piloto'],
+  ['la copia diaria con la llave privada de age', () => reemplazar('copia-diaria.yml', 'FINPERZ_COPIAS_AGE_RECIPIENT: ${{ secrets.FINPERZ_COPIAS_AGE_RECIPIENT }}',
+    'FINPERZ_COPIAS_AGE_IDENTITY: ${{ secrets.FINPERZ_COPIAS_AGE_IDENTITY }}'),
+  'copia-diaria.yml recibe la llave privada de age'],
+  ['la restauración con la llave S3 de escritura', () => reemplazar('restauracion-semanal.yml',
+    'FINPERZ_RESTAURACION_S3_SECRET_ACCESS_KEY: ${{ secrets.FINPERZ_RESTAURACION_S3_SECRET_ACCESS_KEY }}',
+    'FINPERZ_RESTAURACION_S3_SECRET_ACCESS_KEY: ${{ secrets.FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY }}'),
+  'restauracion-semanal.yml usa FINPERZ_COPIAS_S3_SECRET_ACCESS_KEY, que es de la otra tarea'],
+  ['la restauración con la base de la copia', () => reemplazar('restauracion-semanal.yml',
+    'FINPERZ_RESTAURACION_DATABASE_URL: ${{ secrets.FINPERZ_RESTAURACION_DATABASE_URL }}',
+    'FINPERZ_RESTAURACION_DATABASE_URL: ${{ secrets.FINPERZ_COPIAS_DATABASE_URL }}'),
+  'restauracion-semanal.yml usa FINPERZ_COPIAS_DATABASE_URL, que es de la otra tarea'],
+];
+
+test.each(workflowsRotos)('control negativo de los workflows: %s → la revisión falla', (_, romper, problema) => {
+  expect(revisarWorkflows(romper())).toContain(problema);
+});

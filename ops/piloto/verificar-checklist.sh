@@ -5,7 +5,9 @@
 #   FINPERZ_SUPABASE_PUBLIC_KEY   la llave pública (publishable/anon) del proyecto
 #   FINPERZ_PILOTO_TOKEN          token de sesión (aal2) de un usuario de prueba del piloto
 #   FINPERZ_COPIAS_DATABASE_URL   la conexión de las copias (Session pooler)
-# Requiere curl y psql. Sale con código 1 si algún punto falla.
+#   FINPERZ_REPO                  owner/repo de GitHub (por defecto cricoflores/finperz-erp)
+# Requiere curl, psql y gh con sesión de un administrador del repo (para leer los nombres de los
+# secretos, nunca sus valores). Sale con código 1 si algún punto falla.
 set -uo pipefail
 fallas=0
 ok() { printf '  ✓ %s\n' "$1"; }
@@ -30,9 +32,35 @@ for rol in finperz_motor finperz_cotizador finperz_aprobador finperz_mcp; do
   else mal "$rol: esperado ${esperado#*:}, encontrado ${linea#*:}"; fi
 done
 
-echo "4. Segundo factor (TOTP)"
+echo "4. Environment copias-piloto: solo main, con los secretos de copias, y ninguno a nivel repositorio"
+repo="${FINPERZ_REPO:-cricoflores/finperz-erp}"
+if ! politica=$(gh api "repos/${repo}/environments/copias-piloto" --jq '.deployment_branch_policy
+    | if . == null then "todas" elif .custom_branch_policies then "elegidas" else "protegidas" end' 2>/dev/null); then
+  mal "no existe el environment copias-piloto en ${repo}"
+else
+  ramas=$(gh api "repos/${repo}/environments/copias-piloto/deployment-branch-policies" \
+    --jq '[.branch_policies[] | .type + ":" + .name] | sort | join(",")' 2>/dev/null)
+  if [[ "$politica" == "elegidas" && "$ramas" == "branch:main" ]]; then ok "copias-piloto solo admite main"
+  else mal "copias-piloto admite ramas «${politica}» (${ramas:-sin lista}); tiene que ser solo main"; fi
+  cargados=$(gh api "repos/${repo}/environments/copias-piloto/secrets" --paginate --jq '.secrets[].name' 2>/dev/null)
+  for secreto in FINPERZ_COPIAS_{DATABASE_URL,AGE_RECIPIENT,S3_ENDPOINT,S3_REGION,S3_BUCKET,S3_ACCESS_KEY_ID,S3_SECRET_ACCESS_KEY} \
+    FINPERZ_RESTAURACION_{DATABASE_URL,AGE_IDENTITY,S3_ENDPOINT,S3_REGION,S3_BUCKET,S3_ACCESS_KEY_ID,S3_SECRET_ACCESS_KEY}; do
+    grep -qx "$secreto" <<< "$cargados" || faltantes="${faltantes:-}${faltantes:+, }$secreto"
+  done
+  if [[ -z "${faltantes:-}" ]]; then ok "los 14 secretos de copias están en el environment"
+  else mal "faltan en el environment: ${faltantes}"; fi
+fi
+if ! secretos_repo=$(gh api "repos/${repo}/actions/secrets" --paginate --jq '.secrets[].name' 2>/dev/null); then
+  mal "no se pudieron leer los secretos del repositorio (gh con permisos de administrador)"
+elif sueltos=$(grep -E '^FINPERZ_(COPIAS|RESTAURACION)_' <<< "$secretos_repo"); then
+  mal "hay secretos de copias a nivel repositorio: $(tr '\n' ' ' <<< "$sueltos")— borralos y rotalos"
+else
+  ok "no hay secretos FINPERZ_COPIAS_* ni FINPERZ_RESTAURACION_* a nivel repositorio"
+fi
+
+echo "5. Segundo factor (TOTP)"
 echo "  · Revisalo en el panel: Authentication → Multi-Factor → TOTP habilitado. No se puede verificar desde acá."
 
 echo
 if (( fallas )); then echo "Fallaron $fallas puntos."; exit 1; fi
-echo "Checklist automática en verde. Falta confirmar el punto 4 en el panel."
+echo "Checklist automática en verde. Falta confirmar el punto 5 en el panel."
