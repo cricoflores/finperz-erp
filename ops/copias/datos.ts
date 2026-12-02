@@ -43,6 +43,13 @@ export async function saldosPorCuenta(sql: Consulta, instante?: string) {
     order by 1, 2`];
 }
 
+// En la base real, la restauración no lee tablas: llama a la función que expone solo los saldos
+// (migración 20261202010000), con el rol finperz_lectura_saldos.
+export async function saldosDeBaseReal(sql: Consulta, instante: string) {
+  return [...await sql<Saldo[]>`
+    select libro_id, cuenta, debe, haber, original from finperz_privado.saldos_para_restauracion(${instante})`];
+}
+
 export async function asientosQueNoCuadran(sql: Consulta) {
   const filas = await sql<{ id: string }[]>`
     select a.id::text from public.asientos a left join public.renglones r on r.asiento_id = a.id

@@ -22,7 +22,7 @@ declare
 begin
   foreach v_rol in array array[
     'anon', 'authenticated', 'service_role', 'supabase_auth_admin',
-    'finperz_motor', 'finperz_cotizador', 'finperz_aprobador', 'finperz_mcp'
+    'finperz_motor', 'finperz_cotizador', 'finperz_aprobador', 'finperz_mcp', 'finperz_lectura_saldos'
   ] loop
     if not exists (select 1 from pg_roles where rolname = v_rol) then
       execute format('create role %I nologin noinherit', v_rol);

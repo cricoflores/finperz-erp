@@ -96,20 +96,18 @@ Los dos servicios aceptan la API S3:
 En Supabase, abrí **Connect**, copiá la cadena **Session pooler** (puerto 5432) y agregale `?sslmode=require`. La copia necesita una sesión: el modo *transaction* no sirve.
 
 - **De la copia** (`FINPERZ_COPIAS_DATABASE_URL`): con el rol `postgres`, porque `pg_dump` tiene que leer toda la base. Es la llave maestra: según G5, se usa solo para migraciones y copias, y nunca la usa el motor.
-- **De la restauración** (`FINPERZ_RESTAURACION_DATABASE_URL`): esta conexión solo lee los saldos de la base real. Te recomiendo un rol de **solo lectura**, creado en el editor SQL de Supabase con una contraseña que elegís vos:
+- **De la restauración** (`FINPERZ_RESTAURACION_DATABASE_URL`): con el rol `finperz_lectura_saldos`, nunca con `postgres`.
+  - La migración `20261202010000_lectura_saldos_copias.sql` crea el rol sin login, sin herencia y sin privilegios administrativos, con las transacciones en solo lectura.
+  - No puede leer ninguna tabla. Solo puede ejecutar `finperz_privado.saldos_para_restauracion`, que devuelve los saldos de todas las cuentas en el instante de la copia.
+  - Esa función corre con los permisos del dueño de las tablas, así que el rol no necesita `bypassrls`.
+  - Vos solo le das login, en el editor SQL de Supabase, con una contraseña nueva que elegís vos:
 
   ```sql
-  create role finperz_lectura_saldos login password '<contraseña nueva>' bypassrls;
-  alter role finperz_lectura_saldos set default_transaction_read_only = on;
-  grant usage on schema public to finperz_lectura_saldos;
-  grant select on public.asientos, public.renglones, public.cuentas to finperz_lectura_saldos;
+  alter role finperz_lectura_saldos login password '<contraseña nueva>';
   ```
 
-  - Lee solo esas tres tablas y no puede escribir.
-  - `bypassrls` hace falta porque esas tablas tienen RLS y la comparación suma todos los libros.
   - En el pooler, el usuario se escribe `finperz_lectura_saldos.<referencia-del-proyecto>`.
-  - Lo probé en un Postgres local: lee los saldos y rechaza cualquier escritura. **Falta verificar en el proyecto real** que Supabase permita crear un rol con `bypassrls`.
-  - Si no lo permite, usá también el rol `postgres`, pero siempre en este secreto separado. Ese es un límite conocido.
+  - Las pruebas verifican que el rol ejecuta la función y obtiene los mismos saldos que el dueño de las tablas. También verifican que no puede leer `renglones` ni `asientos`, no puede escribir y no puede ejecutar otras funciones privadas.
 
 ### 4. Environment `copias-piloto` y secretos
 
@@ -218,7 +216,7 @@ El script comprueba:
 
 - `GET /rest/v1/` con un token válido no devuelve datos.
 - La conexión apunta a `sa-east-1`.
-- `finperz_motor` es el único rol de FINPERZ con login, y ninguno tiene privilegios administrativos.
+- Solo `finperz_motor` y `finperz_lectura_saldos` tienen login entre los roles de FINPERZ, y ninguno tiene privilegios administrativos.
 - El environment `copias-piloto` existe, solo admite `main` y tiene los 14 secretos. Lo consulta con `gh api`, que lee los nombres de los secretos, nunca sus valores.
 - No hay secretos de copias a nivel repositorio (`gh api repos/{owner}/{repo}/actions/secrets`).
 

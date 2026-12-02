@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import postgres, { type Sql } from 'postgres';
 
 import { archivoCopia, archivoManifiesto, huellaDe, type Manifiesto } from './copia.ts';
-import { asientosQueNoCuadran, contarFilas, diferenciasDeSaldos, saldosPorCuenta } from './datos.ts';
+import { asientosQueNoCuadran, contarFilas, diferenciasDeSaldos, saldosDeBaseReal, saldosPorCuenta } from './datos.ts';
 import type { Destino } from './destino.ts';
 import { ejecutar, entornoLibpq, rutaPostgres, type Ejecutor } from './herramientas.ts';
 
@@ -48,7 +48,7 @@ export async function verificarRestaurada(opciones: {
     } else {
       const real = postgres(opciones.baseReal, { max: 1, onnotice: () => undefined, connect_timeout: 10 });
       try {
-        avisar('saldos_base_real', diferenciasDeSaldos(await saldosPorCuenta(real, manifiesto.instante), restaurados));
+        avisar('saldos_base_real', diferenciasDeSaldos(await saldosDeBaseReal(real, manifiesto.instante), restaurados));
       } finally {
         await real.end({ timeout: 5 });
       }

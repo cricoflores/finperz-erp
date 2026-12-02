@@ -13,6 +13,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { archivoCopia, archivoManifiesto, crearCopia, huellaDe, type Manifiesto } from '../../ops/copias/copia';
 import { DestinoArchivos } from '../../ops/copias/destino';
 import { restaurarYVerificar, chequeos, type Chequeo } from '../../ops/copias/restauracion';
+import { saldosDeBaseReal, saldosPorCuenta } from '../../ops/copias/datos';
 import { fechaArgentina } from '../../ops/copias/retencion';
 import { conPostgres, urlPostgresDePrueba } from '../../packages/db/test/postgres';
 import { POST as registrar } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
@@ -23,6 +24,9 @@ import { POST as crearSujeto } from '../../apps/web/app/api/v1/sujetos/route';
 import { conEstado, contexto, entrar, liberarMotor, prepararMotor, solicitud } from './entorno';
 
 const baseReal = urlPostgresDePrueba().href;
+// La restauración compara contra la base real con el rol de solo lectura de saldos (contraseña temporal de la prueba).
+let baseRealLectura: string;
+let lecturaPreparada = false;
 const ayer = new Date(Date.now() - 24 * 60 * 60 * 1000);
 const fechaAyer = fechaArgentina(ayer);
 let carpeta: string;
@@ -72,7 +76,7 @@ async function restaurar(destino: string, opciones: {
 } = {}) {
   const vacia = await baseVacia();
   const resultado = await restaurarYVerificar({
-    destino: new DestinoArchivos(destino), identidad: await readFile(identidad, 'utf8'), baseVacia: vacia, baseReal, ...opciones,
+    destino: new DestinoArchivos(destino), identidad: await readFile(identidad, 'utf8'), baseVacia: vacia, baseReal: baseRealLectura, ...opciones,
   });
   return { ...resultado, vacia };
 }
@@ -84,6 +88,18 @@ beforeAll(async () => {
     if (version.status !== 0 || !/ 1[7-9]\./.test(version.stdout)) throw new Error(`Falta ${programa} 17 o posterior (FINPERZ_PG_BIN).`);
   }
   if (spawnSync('age', ['--version']).status !== 0) throw new Error('Falta age en el PATH.');
+
+  const contraseña = randomBytes(24).toString('hex');
+  await conPostgres(async (bd) => {
+    const [rol] = await bd<{ rolcanlogin: boolean }[]>`select rolcanlogin from pg_roles where rolname = 'finperz_lectura_saldos'`;
+    if (!rol || rol.rolcanlogin) throw new Error('Usá una instancia de prueba sin login para finperz_lectura_saldos.');
+    await bd.unsafe(`alter role finperz_lectura_saldos login password '${contraseña}'`);
+    lecturaPreparada = true;
+  });
+  const url = urlPostgresDePrueba();
+  url.username = 'finperz_lectura_saldos';
+  url.password = contraseña;
+  baseRealLectura = url.href;
 
   carpeta = await mkdtemp(join(tmpdir(), 'finperz-copias-'));
   // Llave efímera solo para esta prueba: se borra al terminar. La llave real la genera y guarda Cristian.
@@ -122,6 +138,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await conPostgres(async (bd) => {
+    if (lecturaPreparada) await bd`alter role finperz_lectura_saldos nologin password null`;
     for (const nombre of basesCreadas) await bd.unsafe(`drop database if exists ${nombre} with (force)`);
   });
   if (carpeta) await rm(carpeta, { recursive: true, force: true });
@@ -385,4 +402,65 @@ workflowsRotos.push(
 
 test.each(workflowsRotos)('control negativo de los workflows: %s → la revisión falla', (_, romper, problema) => {
   expect(revisarWorkflows(romper())).toContain(problema);
+});
+
+// Rol de la restauración en la base real: sin bypassrls ni lectura de tablas, solo la función de saldos.
+async function conLectura<T>(probar: (sql: Sql) => Promise<T>) {
+  const sql = postgres(baseRealLectura, { max: 1, onnotice: () => undefined });
+  try {
+    return await probar(sql);
+  } finally {
+    await sql.end();
+  }
+}
+
+test('el rol de lectura de saldos ejecuta la función y obtiene los mismos saldos que el dueño de las tablas', async () => {
+  const [{ instante }] = await conPostgres((bd) => bd<{ instante: string }[]>`select pg_catalog.pg_current_snapshot()::text as instante`);
+  const propios = await conPostgres((bd) => saldosPorCuenta(bd, instante));
+  expect(propios.length).toBeGreaterThan(0);
+  await conLectura(async (sql) => {
+    expect(await saldosDeBaseReal(sql, instante)).toEqual(propios);
+    const [{ solo_lectura }] = await sql<{ solo_lectura: string }[]>`select current_setting('default_transaction_read_only') as solo_lectura`;
+    expect(solo_lectura).toBe('on');
+  });
+  await conPostgres(async (bd) => {
+    expect(await bd`select rolsuper, rolbypassrls, rolinherit, rolcreaterole, rolcreatedb, rolreplication
+      from pg_roles where rolname = 'finperz_lectura_saldos'`).toEqual([{
+      rolsuper: false, rolbypassrls: false, rolinherit: false, rolcreaterole: false, rolcreatedb: false, rolreplication: false,
+    }]);
+  });
+});
+
+async function comprobarSinAccesoDirecto() {
+  await conLectura(async (sql) => {
+    for (const consulta of [
+      sql`select count(*) from public.renglones`,
+      sql`select count(*) from public.asientos`,
+      sql`select finperz_privado.hoy_en_argentina()`,
+      sql`select finperz_privado.auditar(${randomUUID()}::uuid, 'intento', '{}'::jsonb)`,
+    ]) {
+      await expect(consulta, 'el rol de lectura de saldos no tiene acceso directo').rejects.toMatchObject({ code: '42501' });
+    }
+    for (const escritura of [
+      sql`update public.cuentas set nombre = nombre where false`,
+      sql`begin read write; delete from public.renglones where false; commit`.simple(),
+    ]) {
+      await expect(escritura, 'el rol de lectura de saldos no escribe').rejects.toMatchObject({ code: expect.stringMatching(/^(42501|25006)$/) });
+    }
+  });
+}
+
+test('el rol de lectura de saldos no lee tablas, no escribe y no ejecuta otras funciones privadas', async () => {
+  await comprobarSinAccesoDirecto();
+});
+
+test('control negativo: con select sobre renglones, la prueba de sin acceso directo se pone roja', async () => {
+  await conPostgres((bd) => bd`grant select on public.renglones to finperz_lectura_saldos`);
+  try {
+    // Con select, la consulta a renglones deja de rechazarse: la comprobación falla.
+    await expect(comprobarSinAccesoDirecto()).rejects.toThrow('promise resolved');
+  } finally {
+    await conPostgres((bd) => bd`revoke select on public.renglones from finperz_lectura_saldos`);
+  }
+  await comprobarSinAccesoDirecto();
 });

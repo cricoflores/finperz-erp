@@ -24,11 +24,13 @@ if [[ "${FINPERZ_COPIAS_DATABASE_URL}" == *sa-east-1* ]]; then ok "la conexión 
 
 echo "3. Roles de FINPERZ en la base"
 roles=$("$psql_bin" "${FINPERZ_COPIAS_DATABASE_URL}" -XAtqc "select rolname || ':' || rolcanlogin || ':' || (rolsuper or rolbypassrls or rolinherit)
-  from pg_roles where rolname in ('finperz_motor', 'finperz_cotizador', 'finperz_aprobador', 'finperz_mcp') order by 1") || roles=""
-for rol in finperz_motor finperz_cotizador finperz_aprobador finperz_mcp; do
+  from pg_roles where rolname in ('finperz_motor', 'finperz_cotizador', 'finperz_aprobador', 'finperz_mcp', 'finperz_lectura_saldos') order by 1") || roles=""
+# finperz_motor y finperz_lectura_saldos tienen login; los demás no. Ninguno tiene privilegios administrativos.
+for rol in finperz_motor finperz_cotizador finperz_aprobador finperz_mcp finperz_lectura_saldos; do
   linea=$(grep "^${rol}:" <<< "$roles")
-  esperado="${rol}:$([[ $rol == finperz_motor ]] && echo true || echo false):false"
-  if [[ "$linea" == "$esperado" ]]; then ok "$rol: login $([[ $rol == finperz_motor ]] && echo habilitado || echo deshabilitado), sin privilegios administrativos"
+  con_login=$([[ $rol == finperz_motor || $rol == finperz_lectura_saldos ]] && echo true || echo false)
+  esperado="${rol}:${con_login}:false"
+  if [[ "$linea" == "$esperado" ]]; then ok "$rol: login $([[ $con_login == true ]] && echo habilitado || echo deshabilitado), sin privilegios administrativos"
   else mal "$rol: esperado ${esperado#*:}, encontrado ${linea#*:}"; fi
 done
 
