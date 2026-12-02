@@ -29,6 +29,8 @@ jobs:
         run: pnpm typecheck
       - name: Ejecutar lint
         run: pnpm lint
+      - name: Instalar pg_dump 17 y age para las pruebas de copias
+        run: bash ops/copias/instalar-herramientas.sh
       - name: Levantar Postgres, Auth y el buzón local de Supabase
         run: pnpm db:start > /dev/null
       - name: Probar con Postgres

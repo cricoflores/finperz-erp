@@ -4,7 +4,7 @@ ERP de código abierto (AGPL-3.0). La primera versión apunta a cerrar un mes co
 
 ## Probalo desde un clon nuevo
 
-Necesitás Git, Node.js 24 con Corepack y Docker en ejecución. Corepack usa la versión de pnpm fijada en `package.json`. La instalación y el primer arranque descargan dependencias e imágenes.
+Necesitás Git, Node.js 24 con Corepack, Docker en ejecución y, para las pruebas de copias, el cliente de PostgreSQL 17 (`pg_dump`, `pg_restore`, `psql`) y [age](https://github.com/FiloSottile/age). Si el cliente 17 no es el del `PATH`, indicá su carpeta en `FINPERZ_PG_BIN`. En Ubuntu x86-64, `bash ops/copias/instalar-herramientas.sh` instala los dos. Corepack usa la versión de pnpm fijada en `package.json`. La instalación y el primer arranque descargan dependencias e imágenes.
 
 Desde la raíz del clon, corré:
 
@@ -151,4 +151,8 @@ fin;2;11800,50
   - Solo el dueño, como persona, puede pasar la llave a `reglas_aprobadas`.
   - Con la llave prendida, la IA confirma solo propuestas que salen de una regla vigente aprobada por una persona, y nunca más de lo que permiten los permisos del usuario en cuyo nombre actúa. El asiento queda con `actor_tipo = 'ia'` y, como aprobador, la persona que aprobó la regla.
   - Lo demás sigue en la bandeja. Estas condiciones las exige la base, no solo el motor.
+
+## Copias de seguridad
+
+Una tarea diaria de GitHub Actions copia la base del piloto. La cifra con age y la guarda fuera de Supabase, en un bucket compatible con S3 (R2 o B2). Una tarea semanal la restaura en una base vacía y compara los saldos de todas las cuentas. Las dos quedan inactivas mientras no estén cargados los secretos. La puesta en marcha, los secretos, la restauración a mano y la checklist del piloto están en [docs/operacion/copias.md](docs/operacion/copias.md).
 
