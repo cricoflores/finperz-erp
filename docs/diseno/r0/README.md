@@ -95,6 +95,7 @@ El criterio general es que el cuestionario pregunte todo ahora. Lo que no es de 
   - Agregarla después es un cambio de estructura (`add column ... null`) que no reescribe filas ni dispara los triggers de inmutabilidad. Los asientos viejos quedan en "Central / común".
   - La regla de que sea obligatoria va en un trigger `before insert`, que mira solo los asientos nuevos.
   - Se diseña completa en la ficha de locales.
+  - **Matiz del Experto para esa ficha:** los asientos viejos sin local se leen como del **local original**, no como "Central / común". Al dar de alta el segundo local, el sistema pregunta cuál es el original. No se tocan los asientos, y el resultado por local de los meses anteriores sigue siendo comparable.
 
 **Venta online y apps** (criterio del Experto)
 - La pregunta es "¿Vendés online o por apps?", con Tiendanube, Mercado Libre, Shopify, PedidosYa, Rappi e Instagram o WhatsApp, cada uno con su placeholder de logo.
