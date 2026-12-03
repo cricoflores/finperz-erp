@@ -67,7 +67,11 @@ El criterio general es que el cuestionario pregunte todo ahora. Lo que no es de 
 - **Logos:** en la maqueta son placeholders, un círculo neutro con las iniciales.
   - Los logos reales son marcas de terceros: van **fuera del código AGPL** (un paquete de recursos aparte, con su licencia o permiso) y se usan solo de forma **nominativa**, para identificar el banco, sin sugerir patrocinio.
   - Los nombres de la lista son datos de hecho y no son código de terceros.
-  - **Lo valida el Arquitecto.**
+  - **Validado por el Arquitecto, con tres condiciones:**
+    - el paquete va fuera del repositorio AGPL, o en una carpeta excluida explícitamente, con su propio aviso: "marcas de sus titulares, uso solo para identificar, sin licencia AGPL";
+    - cada logo entra solo con permiso del titular o siguiendo su manual de marca publicado. Si no, se queda el placeholder con iniciales, que es el valor por defecto;
+    - no se modifican ni se ponen junto a la marca finperz de forma que sugiera respaldo.
+    - El Arquitecto aclara que no es asesoramiento legal: si se usa a escala, lo tiene que revisar un abogado.
 
 **Profesionales: cómo los nombramos**
 - **En la cara del usuario:** "Tu contador", o "Tus profesionales" cuando hay más de uno. La pregunta es "¿Tenés contador o estudio? Invitalo.".
@@ -87,7 +91,10 @@ El criterio general es que el cuestionario pregunte todo ahora. Lo que no es de 
   - el cierre es **único**, con controles por local;
   - el mapa muestra un camino por local.
 - **Aviso de monotributo:** si es monotributista y tiene más de 3 locales, se avisa del tope de unidades de explotación (a validar con la norma).
-- **Pedido al Arquitecto:** reservar ya la columna "local" (que admita vacío) en los renglones, porque agregarla después sobre asientos inmutables es caro.
+- **Columna "local" (decisión del Arquitecto):** no se reserva ahora.
+  - Agregarla después es un cambio de estructura (`add column ... null`) que no reescribe filas ni dispara los triggers de inmutabilidad. Los asientos viejos quedan en "Central / común".
+  - La regla de que sea obligatoria va en un trigger `before insert`, que mira solo los asientos nuevos.
+  - Se diseña completa en la ficha de locales.
 
 **Venta online y apps** (criterio del Experto)
 - La pregunta es "¿Vendés online o por apps?", con Tiendanube, Mercado Libre, Shopify, PedidosYa, Rappi e Instagram o WhatsApp, cada uno con su placeholder de logo.
