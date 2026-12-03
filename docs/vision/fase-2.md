@@ -1,6 +1,6 @@
 # Fase 2: los recorridos del cierre de Raus
 - **Autores:** CPO (orden y alcance) y Experto Contable (lo contable) — 03/12/2026
-- **Estado:** **propuesta para que Cristian la apruebe.**
+- **Estado:** **propuesta para que Cristian la apruebe.** El orden de los recorridos respeta las dependencias contables que marcó el Experto: puesta en marcha primero, Fudo antes que bancos, bancos antes que tarjetas, préstamos y sueldos, y stock y semáforo al final del mes.
 - **Se apoya en:** [v1.md](v1.md) (recorrido de 10 pasos y criterios 1 a 24), `docs/metodo.md` (fases por recorridos, criterios como tareas de una persona, garantías G1 a G6), `docs/estado.md` (núcleo de la fase 1 terminado) y el manual de finperz (`.claude/skills/finperz-ui/SKILL.md`, `docs/diseno/README.md`).
 - **Datos:** todos inventados, sobre "Café Ejemplo" (`fixtures/cafe-ejemplo.json`). Ningún dato real de Raus.
 
@@ -27,7 +27,7 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
 ## Cómo se lee cada recorrido
 - **Alcance:** qué entra y qué no.
 - **Pantallas:** qué ve y qué hace la persona. Se diseñan con el manual de finperz y Cristian las aprueba antes de programarlas (`docs/diseno/README.md`).
-- **Contable (Experto):** plantillas de asiento, controles y casos borde.
+- **Contable (Experto):** asientos con las cuentas del plan modelo "gastronomía" (F1-03), controles del cierre y casos borde.
 - **Criterios:** tareas de una persona, comprobables, con datos inventados. Se agregan a los de la v1, no los reemplazan.
 
 ---
@@ -40,19 +40,24 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
   2. plan de cuentas desde el modelo base, con la opción de renombrar o desactivar cuentas;
   3. cuentas de dinero: caja, bancos, billeteras, tarjetas con su titular y préstamos con su moneda;
   4. personas: titular, otros titulares de tarjeta y empleados;
-  5. saldos iniciales, con el balance de apertura y el control de que cuadra.
+  5. saldos iniciales, con el balance de apertura y el control de que cuadra;
+  6. stock inicial, y la categoría del monotributo con los 12 meses anteriores (los usa R6).
 - Invitar al contador vinculado y darle permisos (aprobar el cierre sí o no).
-- **Queda para R6:** stock inicial y los 12 meses del monotributo.
 - **Afuera:** las preguntas de entrada que prenden patas (con un solo cliente se configura a mano) y el ingreso con Google.
 
 **Pantallas:** login (pantalla especial del manual) · asistente de puesta en marcha · balance de apertura · usuarios y permisos · estado vacío del tablero ("todavía no abriste ningún mes. arrancá por el primero.").
 
-**Contable (Experto):** *a completar*: modelo base del plan de cuentas para una cafetería monotributista, cuentas mínimas obligatorias y cómo se arma el asiento de apertura.
+**Contable (Experto):** se usa el plan modelo "gastronomía" de F1-03.
+- **Asiento de apertura** con los saldos a la fecha de arranque, contra 3.1.01 Capital del titular; la diferencia del patrimonio, contra 3.2.01 Resultados acumulados.
+- **Control:** el balance de apertura cuadra, y cada cuenta de dinero, tarjeta y préstamo coincide con su comprobante (extracto, resumen, cronograma).
 
 **Criterios nuevos**
-- R0-a. Cristian pone en marcha Café Ejemplo **en menos de 30 minutos**, sin ayuda, con datos inventados, y el balance de apertura cuadra.
-- R0-b. Si los saldos iniciales no cuadran, **no lo deja terminar** y le muestra la diferencia y en qué lado está.
-- R0-c. Cristian invita a un contador sin permiso de aprobar el cierre. El contador entra, ve todo y **no puede aprobar el cierre**.
+- R0.1. Cristian pone en marcha Café Ejemplo **en menos de 30 minutos**, sin ayuda, con datos inventados, y el balance de apertura cuadra.
+- R0.2. Si los saldos iniciales no cuadran, **no lo deja terminar** y le muestra la diferencia y en qué lado está.
+- R0.3. Cristian invita a un contador sin permiso de aprobar el cierre. El contador entra, ve todo y **no puede aprobar el cierre**.
+- R0.4. El préstamo de USD 5.000 (inventado) entra en 2.4.01 con su equivalente en pesos a la cotización de la fecha de arranque, **guardando la fuente**.
+- R0.5. Una tarjeta con una compra en 6 cuotas, de las que faltan 4, abre con la deuda de **las 4 cuotas**, no solo la del próximo resumen.
+- R0.6. El stock inicial inventado ($ 1.200.000) queda en 1.3.01 y es el "inicial" del primer cálculo del costo de mercadería.
 
 ---
 
@@ -69,12 +74,19 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
 
 **Pantallas:** tablero de cierre del mes (la pantalla central de FINPERZ) · importar archivo · bandeja de revisión · mayor de una cuenta · resultado del mes · aprobación del cierre.
 
-**Contable (Experto):** *a completar*: plantilla del asiento diario de Fudo (ventas, medios de pago, propinas, diferencias de caja), plantilla de gastos de caja, retiros del titular desde la caja, y la regla exacta del control "Caja contra Fudo-matriz".
+**Contable (Experto):**
+- **Ventas** (resumen por día y por medio de pago): Caja (efectivo), 1.2.01 Tarjetas a acreditar y 1.2.02 QR a acreditar, al debe; 4.1.01 Ventas de salón o 4.1.02 Delivery y apps, al haber. **Las propinas van a 2.6.01 Propinas a distribuir, no a ventas.**
+- **Gastos de caja:** el gasto que corresponda contra 1.1.01 Caja.
+- **Retiro del titular:** 3.1.02 Cuenta particular contra Caja.
+- **Control:** el mayor de 1.1.01 Caja cierra contra el saldo de caja de Fudo, y las ventas del mes contra el total de ventas de Fudo.
 
 **Criterios:** los de la v1 (2–5, 15–17, 20–22), más:
-- R1-a. Con un mes de Fudo inventado, Cristian **deja el mes listo, lo aprueba y lo bloquea en menos de 15 minutos**. Hoy le lleva bastante más en planillas (a medir con Cristian).
-- R1-b. Un retiro del titular desde la caja, cargado en Fudo, **termina en la cuenta del titular**, no como gasto.
-- R1-c. En el tablero, Cristian toca un ⚠️ y **ve qué días y qué renglones explican la diferencia**.
+- R1.1. Con un mes de Fudo inventado, Cristian **deja el mes listo, lo aprueba y lo bloquea en menos de 15 minutos**. Hoy le lleva bastante más en planillas (a medir con Cristian).
+- R1.2. Un retiro del titular desde la caja, cargado en Fudo, **termina en la cuenta del titular**, no como gasto.
+- R1.3. En el tablero, Cristian toca un ⚠️ y **ve qué días y qué renglones explican la diferencia**.
+- R1.4. Una venta con propina de $ 1.000 (inventada) deja $ 1.000 en 2.6.01, y **no suma a ventas ni al semáforo del monotributo**.
+- R1.5. Una diferencia de arqueo de −$ 500 va a 5.6.01 Diferencias de caja, con motivo.
+- R1.6. Una anulación de venta en Fudo resta de la venta de ese día; no queda como gasto.
 
 ---
 
@@ -88,11 +100,19 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
 
 **Pantallas:** importar extracto · conciliación (extracto de un lado, libro del otro) · el control en el tablero.
 
-**Contable (Experto):** *a completar*: plantillas para el impuesto al cheque, las comisiones con IVA (que para el monotributista es costo), las acreditaciones con retenciones y la regla de SIRCREB.
+**Contable (Experto):**
+- **Acreditación de tarjetas o QR:** Banco y 5.3.05 Comisiones al debe; 1.2.01 o 1.2.02 al haber, por el bruto.
+- **Impuesto a los débitos y créditos y gastos bancarios:** 5.3.06.
+- **Retención de IIBB / SIRCREB:** 1.2.04 A recuperar, con aviso.
+- **Transferencia a proveedor:** 2.1.01 Proveedores.
+- **Controles:** el mayor de cada banco cierra contra el saldo final del extracto; los "a acreditar" (1.2.01 y 1.2.02) quedan solo con lo vendido en los últimos días del mes.
 
 **Criterios:** v1-6, más:
-- R2-a. La acreditación inventada de una liquidación de tarjeta, con comisión y retención, **cancela exactamente el "a cobrar" de Fudo** de esos días, y la diferencia queda explicada.
-- R2-b. Un movimiento que el sistema no reconoce **queda en la bandeja y el control queda en ⏳** hasta que alguien lo resuelve.
+- R2.1. La acreditación inventada de una liquidación de tarjeta, con comisión y retención, **cancela exactamente el "a cobrar" de Fudo** de esos días, y la diferencia queda explicada.
+- R2.2. Un movimiento que el sistema no reconoce **queda en la bandeja y el control queda en ⏳** hasta que alguien lo resuelve.
+- R2.3. Una liquidación de tarjeta de $ 100.000 brutos con $ 3.000 de comisión acredita $ 97.000 y deja 1.2.01 en cero para esas ventas.
+- R2.4. Si quedan "a acreditar" de **más de 30 días**, el tablero lo muestra en ⚠️: es una venta que nunca se cobró.
+- R2.5. Una transferencia entre dos cuentas propias no genera resultado: queda Banco A contra Banco B.
 
 ---
 
@@ -106,11 +126,16 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
 
 **Pantallas:** importar resumen · clasificar consumos (negocio o personal, de a muchos a la vez) · cuenta del titular.
 
-**Contable (Experto):** *a completar*: plantillas de consumo en cuotas, consumo en USD y pago del resumen, y el saldo con otro titular.
+**Contable (Experto):**
+- **Consumos del negocio:** el gasto contra 2.2.0x Tarjeta. **Personales del titular:** 3.1.02 Cuenta particular contra la tarjeta. **De otro titular:** un saldo con esa persona (crédito o deuda, según quién le debe a quién).
+- **Intereses, cargos e impuestos del resumen:** 5.5.02. **Pago del resumen:** tarjeta contra Banco.
+- **Control:** la deuda de cada tarjeta cierra contra el **saldo del resumen más las cuotas futuras**.
 
 **Criterios:** v1-7 y v1-8, más:
-- R3-a. Cristian marca 20 consumos inventados del mismo comercio como "negocio" **de una sola vez**, y el mes siguiente ese comercio llega ya clasificado.
-- R3-b. Un consumo en USD de un resumen inventado **queda en pesos al tipo del resumen**, y la diferencia con el pago queda explicada.
+- R3.1. Cristian marca 20 consumos inventados del mismo comercio como "negocio" **de una sola vez**, y el mes siguiente ese comercio llega ya clasificado.
+- R3.2. Un consumo en USD de un resumen inventado entra en pesos **a la cotización del resumen** (la que usa la tarjeta), no a la BNA del día, y la diferencia con el pago queda explicada.
+- R3.3. Un pago mínimo deja el saldo restante en la tarjeta, y los intereses del resumen siguiente van a 5.5.02.
+- R3.4. Un consumo personal ya marcado **no se vuelve a proponer como del negocio** si se repite el mes siguiente: la regla quedó aprendida.
 
 ---
 
@@ -123,10 +148,16 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
 
 **Pantallas:** cargar planilla · conciliación por empleado (quién está al día y a quién le falta cuánto).
 
-**Contable (Experto):** *a completar*: plantilla del devengado, provisiones de SAC y vacaciones, cargas sociales y empleados eventuales.
+**Contable (Experto):**
+- **Devengado por empleado:** sueldo 5.2.01 contra 2.3.01; cargas sociales 5.2.02 contra 2.3.02; provisión mensual de SAC y vacaciones 5.2.03 contra 2.3.03 y 2.3.04; personal eventual 5.2.04.
+- **Pagos:** contra 2.3.01, o contra 1.2.03 Adelantos al personal si se pagan antes del devengado.
+- **Control:** 2.3.01 Sueldos a pagar cierra **por empleado**, y 2.3.02 cierra contra el F.931 del mes cuando se paga.
 
 **Criterios:** v1-13, más:
-- R4-a. Un adelanto en efectivo cargado en Fudo (R1) **aparece imputado al empleado correcto** en la conciliación, sin volver a cargarlo.
+- R4.1. Un adelanto en efectivo cargado en Fudo (R1) **aparece imputado al empleado correcto** en la conciliación, sin volver a cargarlo.
+- R4.2. Un adelanto de $ 100.000 pagado el 15 queda en 1.2.03 y se compensa contra el sueldo del mes. Si queda saldo, el tablero muestra el empleado y el monto.
+- R4.3. Al pagar el SAC de junio, la provisión acumulada se cancela y **solo la diferencia** va a resultado.
+- R4.4. En las pruebas, los empleados son inventados. Los datos reales nunca van al repositorio.
 
 ---
 
@@ -138,23 +169,40 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
 
 **Pantallas:** préstamo con su cronograma · servicios del mes (cuáles están devengados y cuáles provisionados).
 
-**Contable (Experto):** *a completar*: plantillas de cuota, intereses devengados y diferencia de cambio, y provisión y cancelación de servicios.
+**Contable (Experto):**
+- **Pago de cuota:** 2.4.01 (en USD con su equivalente) y 5.5.01 Intereses, contra Banco. **Intereses devengados no pagados:** 5.5.01 contra 2.4.02.
+- **Revaluación al cierre** del saldo al tipo de cierre: 2.4.01 contra 5.5.03 Diferencia de cambio. Es un asiento propio del cierre.
+- **Servicios:** el gasto del mes (5.3.0x) contra 2.1.02 Servicios a pagar; la factura de un mes ya provisionado cancela la provisión.
+- **Controles:** el saldo en USD cierra contra el cronograma, y el saldo en pesos es igual al saldo en USD por la cotización de cierre (al centavo, con la regla de F1-03); cada servicio recurrente tiene su devengado del mes, con factura o con provisión.
 
-**Criterios:** v1-9, v1-10 y v1-14.
+**Criterios:** v1-9, v1-10 y v1-14, más:
+- R5.1. Con USD 4.000 de saldo, si la cotización de cierre sube de 1.000 a 1.100 (inventadas), la diferencia de cambio del mes es **$ 400.000 de pérdida** en 5.5.03, y el pasivo queda en $ 4.400.000.
+- R5.2. La revaluación no se confunde con la cuota, y **no necesita reversa** el mes siguiente: cada mes se revalúa contra el saldo anterior.
+- R5.3. El pago de la cuota usa la cotización del día del pago, y la diferencia contra el saldo revaluado va a 5.5.03.
+- R5.4. La provisión de luz por $ 50.000 y la factura real por $ 53.000 del mes siguiente: la diferencia de $ 3.000 va al gasto **del mes de la factura**, sin tocar el mes cerrado.
+- R5.5. Los kWh de la factura de luz se guardan como dato del servicio y **los usa el semáforo del monotributo**.
 
 ---
 
 ## R6 · Stock y semáforo del monotributo
 **Alcance**
-- Stock inicial (puesta en marcha) y conteo de fin de mes cargado a mano, valuado al último precio de compra (supuesto de la v1, configurable). Costo de la mercadería vendida = inicial + compras − final.
-- Monotributo: categoría y los 12 meses anteriores (se cargan una sola vez), semáforo con alertas al 80 % y al 95 % y proyección. Los parámetros salen de las tablas con vigencia.
+- Stock inicial (cargado en R0) y conteo de fin de mes cargado a mano, valuado al último precio de compra (supuesto de la v1, configurable). Costo de la mercadería vendida = inicial + compras − final.
+- Monotributo: con la categoría y los 12 meses anteriores cargados en R0, semáforo con alertas al 80 % y al 95 % y proyección. Los parámetros salen de las tablas con vigencia.
 - Controles: no se cierra sin conteo; semáforo visible en el tablero.
 
 **Pantallas:** conteo de stock (lista de productos con cantidad) · semáforo del monotributo.
 
-**Contable (Experto):** *a completar*: qué compras entran al costo y cuáles no, los parámetros vigentes del monotributo (validados) y qué cuenta como "ingreso" para el tope.
+**Contable (Experto):**
+- **Compras de mercadería:** 1.3.01 contra Proveedores, Caja o Tarjeta. **Al cierre:** 5.1.01 Costo de mercadería vendida contra 1.3.01, por inicial + compras − final.
+- **Controles:** sin conteo final, el mes queda en ⏳. Si el margen bruto del mes se aparta del promedio de los 3 meses anteriores más de lo configurado (por ejemplo, 10 puntos), queda en ⚠️.
+- **Semáforo:** no genera asientos. Toma los ingresos de los últimos 12 meses (ventas del libro, sin propinas) y los demás parámetros (energía, alquiler, superficie) contra la categoría vigente de la tabla normativa. **Es informativo:** un rojo no impide cerrar, pero queda registrado en el cierre.
 
-**Criterios:** v1-11 y v1-12.
+**Criterios:** v1-11 y v1-12, más:
+- R6.1. Con inicial $ 1.000.000, compras $ 600.000 y final $ 700.000, el costo de mercadería es exactamente $ 900.000.
+- R6.2. Un conteo final mayor que inicial + compras da un costo negativo y **se rechaza con un aviso**: "revisá el conteo o faltan compras".
+- R6.3. El criterio de valuación del conteo queda escrito en el libro y **es el mismo todos los meses**.
+- R6.4. Los meses anteriores al arranque salen de la carga inicial; los demás salen **del libro, no de un número cargado a mano**.
+- R6.5. El semáforo usa el tope **vigente en cada fecha** y muestra la fuente del dato.
 
 ---
 
@@ -169,10 +217,15 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
 
 **Pantallas:** tablero completo · sumas y saldos · resultado del mes · historial del cierre (qué hizo la IA y quién aprobó).
 
-**Contable (Experto):** *a completar*: el orden de los controles en el tablero, qué diferencias se pueden aceptar con motivo y cuáles no.
+**Contable (Experto):** el tablero junta los controles de R1 a R6 con su estado y la diferencia explicada. El cierre sigue las reglas de F1-05: en orden, aprobado por una persona y con motivo para cada ⚠️.
 
 **Criterios:** v1-23 y v1-24, más:
-- R7-a. Con un mes completo de Café Ejemplo, **la IA deja el mes listo en un solo pedido**, y Cristian lo revisa y lo aprueba **en menos de 30 minutos**.
+- R7.1. Con un mes completo de Café Ejemplo, **la IA deja el mes listo en un solo pedido**, y Cristian lo revisa y lo aprueba **en menos de 30 minutos**.
+- R7.2. El resultado del mes del tablero coincide con la variación del patrimonio menos los movimientos de 3.1.02 Cuenta particular.
+- R7.3. El resultado del ejercicio se arrastra solo de un mes al otro, sin asiento manual. La refundición queda para el cierre anual, fuera de la fase 2.
+- R7.4. **Antes de aprobar, se vuelven a correr los controles.** Si el libro cambió después de "listo para cerrar", la aprobación pide prepararlo de nuevo.
+
+**En todas las pantallas (mirada contable):** montos con punto de miles y coma decimal, con signo y no solo con color; cada renglón del mayor abre su asiento y muestra su origen (Fudo, extracto, resumen, IA o manual); toda diferencia del tablero lleva a los renglones que la explican.
 
 ---
 
@@ -185,4 +238,4 @@ Todo lo que la v1 deja afuera (impuestos salvo el semáforo, facturación, POS, 
 | F2-D1 | **Orden de los recorridos** | (A) El de arriba. (B) Otro orden. | **A**: primero un cierre entero con un solo control (caja), y después sumar controles por volumen de trabajo. |
 | F2-D2 | **Cuándo se diseña cada pantalla** | (A) Antes de cada recorrido, con aprobación de Cristian. (B) Todas juntas al principio. | **A**: cada recorrido enseña algo que cambia el siguiente. Antes de R0 se aprueba solo el "esqueleto": menú, tablero y bandeja. |
 | F2-D3 | **Archivos de muestra** | (A) Cristian pasa el **formato** (columnas, sin datos) de Fudo, sus bancos y sus tarjetas, y armamos archivos inventados con ese formato. (B) Trabajar con formatos genéricos. | **A**: sin el formato real, los importadores no sirven para Raus. Nunca se suben archivos reales. |
-| F2-D4 | **Medir el tiempo de cierre de hoy** | Que Cristian anote cuánto le lleva hoy cada paso del cierre | Sí: es la vara para los criterios con tiempo (R0-a, R1-a, R7-a). |
+| F2-D4 | **Medir el tiempo de cierre de hoy** | Que Cristian anote cuánto le lleva hoy cada paso del cierre | Sí: es la vara para los criterios con tiempo (R0.1, R1.1, R7.1). |
