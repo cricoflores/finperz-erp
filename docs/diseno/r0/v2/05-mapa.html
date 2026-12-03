@@ -61,10 +61,11 @@
   <li class="hecho"><span class="seg"></span><span class="nombre">Tus finanzas</span></li>
   <li class="hecho"><span class="seg"></span><span class="nombre">Tu negocio</span></li>
   <li class="actual" aria-current="step"><span class="seg"></span><span class="nombre">Tu mapa</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu stock</span></li>
   <li><span class="seg"></span><span class="nombre">Primer día</span></li>
 </ol>
 <main class="ancho">
-  <p class="label">Paso 4 de 5</p>
+  <p class="label">Paso 4 de 6</p>
   <h1>Por dónde entra la plata de <span id="negocio">Café Ejemplo</span></h1>
   <p class="bajada">Cada flecha es un paso donde la plata puede perderse o demorarse. Por eso cada flecha numerada es un control de tu cierre: finperz compara las dos puntas y te avisa si no coinciden.</p>
 
@@ -82,7 +83,7 @@
 
   <div class="acciones">
     <a class="btn btn-sec" href="04-negocio.html">Volver</a>
-    <a class="btn btn-ink" href="06-primer-dia.html">Está bien, seguir</a>
+    <a class="btn btn-ink" href="06-stock.html">Está bien, seguir</a>
   </div>
 </main>
 <script>
@@ -163,7 +164,7 @@
   });
 
   // Cuentas de uso mixto: un control por cuenta (bandeja "¿negocio o personal?" vacía)
-  (d.personal === "si" && d.forma === "humana" ? d.compartidas || [] : []).forEach(function (nombre) {
+  R0.mixtas(d).forEach(function (nombre) {
     n++;
     var box = el("section", "camino");
     box.appendChild(el("h3", null, "Uso mixto: " + nombre));
@@ -184,7 +185,13 @@
     li.appendChild(tx); lista.appendChild(li);
   });
 
-  if (!n) {
+  if (d.empresa !== "si") {
+    cont.innerHTML = "";
+    var e0 = el("div", "card");
+    e0.appendChild(el("h3", null, "No cargaste un negocio, así que no hay mapa de cobro."));
+    e0.appendChild(el("p", "small muted", "En esta versión finperz lleva el libro del negocio. Si tenés uno, volvé al paso anterior y contestá que sí."));
+    cont.appendChild(e0); n = 0; lista.innerHTML = "";
+  } else if (!n) {
     var v = el("div", "card");
     v.appendChild(el("h3", null, "Todavía no elegiste por dónde te pagan."));
     var p = el("p", "small muted", "Volvé al paso anterior y marcá al menos una forma de cobro. Con eso dibujamos el mapa.");

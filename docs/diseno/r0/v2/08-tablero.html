@@ -39,6 +39,7 @@
         <ul class="hecho-lista">
           <li><span>El libro arranca el <span id="fecha">01/12/2026</span>, con la apertura cuadrada.</span></li>
           <li><span><span id="ncontroles">7</span> controles armados a partir de tu mapa.</span></li>
+          <li id="li-stock" class="oculto"><span>Falta el stock inicial: podés cargar el mes, pero no cerrarlo sin él.</span></li>
           <li>Ya podés invitar a tu contador.</li>
         </ul>
         <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
@@ -64,8 +65,21 @@
   document.getElementById("negocio-label").textContent = "/ " + (d.negocio || "Tu negocio") + " :";
   var por = { efectivo: 2, tarjeta: 2, qr: 3, transferencia: 1 }, n = 0;
   (d.cobros || []).forEach(function (k) { n += por[k] || 0; });
-  if (d.personal === "si" && d.forma === "humana") n += (d.compartidas || []).length;
+  n += R0.mixtas(d).length;
   document.getElementById("ncontroles").textContent = n;
+  if (d.stockModo === "despues") document.getElementById("li-stock").classList.remove("oculto");
+  if (d.empresa !== "si") {
+    document.querySelector(".bloque-ink h1").textContent = "Guardamos tus respuestas.";
+    document.getElementById("negocio-label").textContent = "/ " + (d.nombre || "Vos") + " :";
+    var ul = document.querySelector(".hecho-lista");
+    ul.innerHTML = "";
+    [d.personal === "si" ? "Tus cuentas personales quedaron anotadas." : "No cargaste cuentas: podés hacerlo cuando quieras.",
+     "En esta versión finperz lleva el libro del negocio. Te avisamos cuando llegue el libro personal."].forEach(function (t) {
+      var li = document.createElement("li"); var sp = document.createElement("span"); sp.textContent = t; li.appendChild(sp); ul.appendChild(li);
+    });
+    var acc = document.getElementById("abrir-mes").parentNode;
+    acc.innerHTML = '<a class="btn btn-sec" href="04-negocio.html">Tengo un negocio: cargarlo</a>';
+  }
   R0Mov.pixel(document.getElementById("calendario"), [
     "...i.......i.....",
     "iiiiiiiiiiiiiiiii",

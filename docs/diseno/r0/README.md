@@ -39,6 +39,26 @@
   - lo personal va a 3.1.02 Cuenta particular del titular, no es venta y no suma al monotributo. Los ingresos personales también pasan por la bandeja y piden motivo;
   - en el mapa, cada cuenta de uso mixto suma un control: "todos sus movimientos clasificados; si queda uno sin clasificar, el mes no cierra". Con los datos de ejemplo salen 8 controles.
 
+## Versión 2: "No" a lo personal, coherencia entre respuestas y stock inicial
+- **Si responde "No" a las finanzas personales,** después no aparece nada personal.
+  - La pregunta de uso mixto igual está en "Tu negocio": deja agregar ahí mismo la cuenta, billetera o tarjeta personal que usa para el negocio, sin pasar por el paso personal.
+  - Las que se marcan o se agregan entran a la apertura (bancos y billeteras en lo que tenés, tarjetas en lo que debés, con la deuda total) y suman un control al mapa.
+- **Si responde "No" al negocio:** no hay mapa, stock ni apertura. Cada pantalla lo dice, y el final muestra "Guardamos tus respuestas", porque en esta versión finperz lleva el libro del negocio.
+- **La apertura se arma con las respuestas:**
+  - caja, cada banco y billetera del negocio (con cuenta nueva desde el segundo);
+  - tarjetas y QR a acreditar, según por dónde cobra;
+  - el stock;
+  - las cuentas de uso mixto.
+  - Para sociedades no hay uso mixto.
+- **Combinaciones probadas** (personal sí/no × negocio sí/no, persona humana y SRL, stock por detalle, por total y "después"): ninguna quedó incoherente. Con los datos de ejemplo la apertura da Capital $ 1.845.500,00.
+- **Stock inicial (paso 5 de 6, "Tu stock"), con el criterio del Experto:**
+  - **por detalle:** insumo, unidad (u, kg, g, l, ml), cantidad (hasta 3 decimales, sin negativos) y costo unitario. Cada renglón se redondea al centavo y el total es la suma de los renglones;
+  - **por total:** un solo número;
+  - **lo cargo después:** la apertura sale con 1.3.01 en cero y el tablero muestra "Falta el stock inicial". El primer mes no cierra. Al cargarlo se genera un asiento complementario de apertura, con la fecha de arranque y contra Capital, nunca contra resultado.
+  - **Valuación:** último costo de compra, con IVA incluido. Queda escrita en el libro y se usa en todos los conteos. Lo vencido o roto no entra, y los bienes de uso van a 1.4.01.
+  - **Relación con R6:** el total va a 1.3.01 de la apertura. Si se cargó el detalle, ese es el primer inventario de R6, y el detalle tiene que dar el saldo exacto de 1.3.01.
+- **Los pasos del cuestionario ahora son 6:** Vos, Tus finanzas, Tu negocio, Tu mapa, Tu stock y Primer día. Los archivos se renumeraron: `06-stock`, `07-primer-dia` y `08-tablero`.
+
 ## Versión 2: qué cambia
 - **Más color sin perder la sobriedad:** el tono "un poco snob" de la versión 1 se mantiene y el fuego va como acento medido:
   - en el mapa, las flechas;

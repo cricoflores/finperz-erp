@@ -23,6 +23,17 @@ var R0 = (function () {
     socios: [{ nombre: "Ana Ejemplo", cuit: "20-00000000-0", pct: 60 }, { nombre: "Socio Ejemplo SA", cuit: "30-00000000-0", pct: 40 }],
     beneficiarios: ["Persona B"],
     compartidas: ["Visa Banco Norte"],
+    mixtasPropias: [],
+    stockModo: "detalle",
+    stockTotal: 120000000,
+    stockItems: [
+      { insumo: "Café en grano", unidad: "kg", cantidad: 12, costo: 2800000 },
+      { insumo: "Leche", unidad: "l", cantidad: 60, costo: 120000 },
+      { insumo: "Harina 000", unidad: "kg", cantidad: 25, costo: 150000 },
+      { insumo: "Medialunas congeladas", unidad: "u", cantidad: 400, costo: 110000 },
+      { insumo: "Azúcar", unidad: "kg", cantidad: 20, costo: 140000 },
+      { insumo: "Vasos descartables", unidad: "u", cantidad: 1000, costo: 28650 }
+    ],
     pos: "fudo",
     bancos: ["Banco Norte", "Banco Sur"],
     billeteras: ["Billetera Ejemplo"],
@@ -169,7 +180,29 @@ var R0 = (function () {
     if (r) r.addEventListener("click", function (e) { e.preventDefault(); reiniciar(); location.reload(); });
   });
 
-  return { leer: leer, guardar: guardar, pesos: pesos };
+  // Cuentas de uso mixto vigentes: solo persona humana con negocio.
+  // Salen de las cuentas personales marcadas (si llevás finanzas personales)
+  // y de las que se agregan directo en "Tu negocio".
+  function mixtas(d) {
+    d = d || leer();
+    if (d.empresa !== "si" || d.forma !== "humana") return [];
+    var personales = d.personal === "si" ? [].concat(d.personalBancos || [], d.personalBilleteras || [], d.personalTarjetas || []) : [];
+    var r = [];
+    (d.compartidas || []).forEach(function (n) { if (personales.indexOf(n) >= 0 && r.indexOf(n) < 0) r.push(n); });
+    (d.mixtasPropias || []).forEach(function (n) { if (r.indexOf(n) < 0) r.push(n); });
+    return r;
+  }
+  // Total del stock inicial en centavos (0 si lo carga después)
+  function stockCentavos(d) {
+    d = d || leer();
+    if (d.stockModo === "despues") return 0;
+    if (d.stockModo === "total") return d.stockTotal || 0;
+    var t = 0;
+    (d.stockItems || []).forEach(function (i) { t += Math.round((i.cantidad || 0) * (i.costo || 0)); });
+    return t;
+  }
+
+  return { leer: leer, guardar: guardar, pesos: pesos, mixtas: mixtas, stockCentavos: stockCentavos };
 })();
 
 // Versión 2: transición al cambiar de paso (apagada con prefers-reduced-motion)

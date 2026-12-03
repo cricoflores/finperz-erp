@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tu stock · finperz (v2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+<style>
+  .items td { vertical-align: middle; }
+  .items input, .items select { height: 36px; font-size: 14px; }
+  .items input.txt { max-width: none; min-width: 160px; }
+  .items input.monto { width: 120px; }
+  .items select { width: 80px; }
+  .items .quitar { height: 32px; width: 32px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: transparent; color: var(--ink-muted); cursor: pointer; }
+  @media (max-width: 640px) {
+    .items thead { display: none; }
+    .items tr { display: grid; grid-template-columns: 72px 1fr 1fr 32px; gap: var(--space-2); padding: var(--space-3) 0; border-bottom: 1px solid var(--line); }
+    .items td { display: block; padding: 0; border: 0; min-width: 0; }
+    .items td:first-child { grid-column: 1 / -1; }
+    .items td:nth-child(5) { grid-column: 1 / -1; order: 9; text-align: right; }
+    .items input.txt, .items input.monto, .items select { width: 100%; min-width: 0; }
+    .total-stock { flex-direction: column; }
+  }
+  .total-stock { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--ink); }
+  .total-stock .kpi { font: 300 36px/1.1 var(--font-sans); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<ol class="pasos" aria-label="Pasos">
+  <li class="hecho"><span class="seg"></span><span class="nombre">Vos</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tus finanzas</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tu negocio</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tu mapa</span></li>
+  <li class="actual" aria-current="step"><span class="seg"></span><span class="nombre">Tu stock</span></li>
+  <li><span class="seg"></span><span class="nombre">Primer día</span></li>
+</ol>
+<main>
+  <p class="label">Paso 5 de 6</p>
+  <h1>¿Cuánta mercadería tenés?</h1>
+  <p class="bajada">Contá lo que había en el depósito el día de arranque (lo confirmás en el paso que sigue). Es tu stock inicial: entra en la apertura y es el punto de partida del costo de mercadería. No cuentes lo vencido o roto, ni la cafetera o la heladera: esas van como bienes de uso.</p>
+
+  <p class="aviso" data-si="empresa=no">No cargaste un negocio, así que no hay stock que cargar. <a href="04-negocio.html">Volver a Tu negocio</a>.</p>
+
+  <div data-si="empresa=si">
+    <fieldset class="campo">
+      <legend class="sr">Cómo cargás el stock</legend>
+      <div class="opciones">
+        <label class="opcion"><input type="radio" name="stockModo" value="detalle" data-campo="stockModo"><span class="caja"><strong>Por detalle</strong><small>Insumo, cantidad y costo. Es lo que después usa el conteo de fin de mes.</small></span></label>
+        <label class="opcion"><input type="radio" name="stockModo" value="total" data-campo="stockModo"><span class="caja"><strong>Por total</strong><small>Un solo número, si ya lo tenés calculado.</small></span></label>
+        <label class="opcion"><input type="radio" name="stockModo" value="despues" data-campo="stockModo"><span class="caja"><strong>Lo cargo después</strong><small>Arrancás igual, pero el primer mes no cierra sin él.</small></span></label>
+      </div>
+    </fieldset>
+
+    <section class="card" data-si="stockModo=detalle">
+      <div class="tabla-scroll">
+      <table class="items">
+        <thead><tr><th>Insumo</th><th>Unidad</th><th class="num">Cantidad</th><th class="num">Costo unitario</th><th class="num">Subtotal</th><th><span class="sr">Quitar</span></th></tr></thead>
+        <tbody id="items"></tbody>
+      </table>
+      </div>
+      <button type="button" class="btn btn-sec btn-chico" id="sumar-item" style="margin-top:var(--space-3)">Agregar insumo</button>
+      <div class="total-stock"><span class="label">/ Stock inicial :</span><span class="kpi" id="total-detalle"></span></div>
+      <p class="ayuda" id="error-items" aria-live="polite"></p>
+      <p class="ayuda"><strong>Cómo se valúa:</strong> último costo de compra de cada insumo, con IVA incluido (como monotributista no lo recuperás, así que es costo). Sale de la factura, no del precio de venta. Queda escrito en el libro y se usa igual en todos los conteos. Cantidades con hasta 3 decimales, en la unidad del insumo.</p>
+    </section>
+
+    <section class="card" data-si="stockModo=total">
+      <div class="campo" style="margin:0">
+        <label for="stock-total">Total del stock inicial</label>
+        <input id="stock-total" class="monto" inputmode="decimal" style="max-width:240px">
+        <p class="ayuda">A último costo de compra, con IVA incluido. Si después cargás el detalle, tiene que dar este total exacto, al centavo.</p>
+      </div>
+    </section>
+
+    <p class="aviso" data-si="stockModo=despues">La apertura sale con la mercadería en $ 0,00 y en el tablero queda pendiente "Falta el stock inicial". Podés cargar el mes, pero no cerrarlo: el costo de mercadería necesita el stock inicial. Cuando lo cargues, armamos un asiento complementario de la apertura, con la fecha de arranque y contra Capital, así no toca el resultado del mes. Contá lo que había el día de arranque; si no podés, conviene mover la fecha de arranque.</p>
+  </div>
+
+  <div class="acciones">
+    <a class="btn btn-sec" href="05-mapa.html">Volver</a>
+    <a class="btn btn-ink" id="seguir" href="07-primer-dia.html">Seguir</a>
+  </div>
+</main>
+<script>
+(function () {
+  function cent(txt) {
+    var s = String(txt).replace(/[^\d,.-]/g, "").replace(/\./g, "").replace(",", ".");
+    var n = Math.round(parseFloat(s) * 100); return isNaN(n) ? 0 : n;
+  }
+  function numAr(x) { return String(x).replace(".", ","); }
+  function montoAr(c) { return R0.pesos(c / 100).replace("$ ", ""); }
+  var tb = document.getElementById("items");
+  function pintar() {
+    var d = R0.leer(), items = d.stockItems || [];
+    tb.innerHTML = "";
+    items.forEach(function (it, i) {
+      var tr = document.createElement("tr");
+      function celda(el) { var td = document.createElement("td"); td.appendChild(el); tr.appendChild(td); return td; }
+      var n = document.createElement("input"); n.type = "text"; n.className = "txt"; n.value = it.insumo; n.setAttribute("aria-label", "Insumo " + (i + 1));
+      var u = document.createElement("select"); ["u", "kg", "g", "l", "ml"].forEach(function (o) { var op = document.createElement("option"); op.value = o; op.textContent = o; if (o === it.unidad) op.selected = true; u.appendChild(op); }); u.setAttribute("aria-label", "Unidad " + (i + 1));
+      var q = document.createElement("input"); q.type = "text"; q.className = "monto"; q.inputMode = "decimal"; q.value = numAr(it.cantidad); q.setAttribute("aria-label", "Cantidad " + (i + 1));
+      var c = document.createElement("input"); c.type = "text"; c.className = "monto"; c.inputMode = "decimal"; c.value = montoAr(it.costo); c.setAttribute("aria-label", "Costo unitario " + (i + 1));
+      var sub = document.createElement("span"); sub.className = "num";
+      var x = document.createElement("button"); x.type = "button"; x.className = "quitar"; x.textContent = "×"; x.setAttribute("aria-label", "Quitar insumo " + (i + 1));
+      celda(n); celda(u); celda(q).className = "num"; celda(c).className = "num"; celda(sub).className = "num"; celda(x);
+      function act() {
+        var qt = q.value.trim().replace(/\./g, "").replace(",", ".");
+        var mal = /^-/.test(qt) ? "negativa" : (/\.\d{4,}$/.test(qt) ? "decimales" : "");
+        q.setAttribute("aria-invalid", mal ? "true" : "false");
+        q.style.borderColor = mal ? "var(--negativo)" : "";
+        items[i] = { insumo: n.value, unidad: u.value, cantidad: mal ? 0 : (parseFloat(qt) || 0), costo: cent(c.value), error: mal };
+        sub.textContent = R0.pesos(Math.round(items[i].cantidad * items[i].costo) / 100);
+        R0.guardar({ stockItems: items }); total();
+      }
+      [n, q, c].forEach(function (e) { e.addEventListener("input", act); });
+      u.addEventListener("change", act);
+      c.addEventListener("blur", function () { c.value = montoAr(cent(c.value)); });
+      x.addEventListener("click", function () { items.splice(i, 1); R0.guardar({ stockItems: items }); pintar(); });
+      sub.textContent = R0.pesos(Math.round(it.cantidad * it.costo) / 100);
+      tb.appendChild(tr);
+    });
+    total();
+  }
+  function errores() {
+    var malos = (R0.leer().stockItems || []).filter(function (x) { return x.error; });
+    var e = document.getElementById("error-items"), sg = document.getElementById("seguir");
+    if (malos.length && R0.leer().stockModo === "detalle") {
+      e.textContent = "Revisá las cantidades marcadas: no pueden ser negativas ni tener más de 3 decimales.";
+      e.style.color = "var(--negativo)"; sg.setAttribute("aria-disabled", "true");
+    } else { e.textContent = ""; sg.removeAttribute("aria-disabled"); }
+  }
+  document.getElementById("seguir").addEventListener("click", function (ev) { if (this.getAttribute("aria-disabled") === "true") ev.preventDefault(); });
+  function total() {
+    errores(); document.getElementById("total-detalle").textContent = R0.pesos(R0.stockCentavos(Object.assign(R0.leer(), { stockModo: "detalle" })) / 100); }
+  document.getElementById("sumar-item").addEventListener("click", function () {
+    var items = R0.leer().stockItems || []; items.push({ insumo: "", unidad: "u", cantidad: 0, costo: 0 }); R0.guardar({ stockItems: items }); pintar();
+    var ins = tb.querySelectorAll("input.txt"); if (ins.length) ins[ins.length - 1].focus();
+  });
+  var tot = document.getElementById("stock-total");
+  tot.value = montoAr(R0.leer().stockTotal || 0);
+  tot.addEventListener("input", function () { R0.guardar({ stockTotal: cent(tot.value) }); });
+  tot.addEventListener("blur", function () { tot.value = montoAr(cent(tot.value)); });
+  document.addEventListener("DOMContentLoaded", pintar);
+})();
+</script>
+</body>
+</html>
