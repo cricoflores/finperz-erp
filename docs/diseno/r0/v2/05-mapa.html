@@ -163,7 +163,7 @@
   });
 
   // Cuentas de uso mixto: un control por cuenta (bandeja "¿negocio o personal?" vacía)
-  (d.personal === "si" ? d.compartidas || [] : []).forEach(function (nombre) {
+  (d.personal === "si" && d.forma === "humana" ? d.compartidas || [] : []).forEach(function (nombre) {
     n++;
     var box = el("section", "camino");
     box.appendChild(el("h3", null, "Uso mixto: " + nombre));

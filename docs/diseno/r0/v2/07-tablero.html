@@ -64,7 +64,7 @@
   document.getElementById("negocio-label").textContent = "/ " + (d.negocio || "Tu negocio") + " :";
   var por = { efectivo: 2, tarjeta: 2, qr: 3, transferencia: 1 }, n = 0;
   (d.cobros || []).forEach(function (k) { n += por[k] || 0; });
-  if (d.personal === "si") n += (d.compartidas || []).length;
+  if (d.personal === "si" && d.forma === "humana") n += (d.compartidas || []).length;
   document.getElementById("ncontroles").textContent = n;
   R0Mov.pixel(document.getElementById("calendario"), [
     "...i.......i.....",

@@ -18,7 +18,10 @@ var R0 = (function () {
     cuit: "20-00000000-0",
     condicion: "monotributo",
     categoria: "D",
-    socios: [{ nombre: "Ana Ejemplo", pct: 60 }, { nombre: "Socio Ejemplo", pct: 40 }],
+    iibb: "simplificado",
+    cierre: "12-31",
+    socios: [{ nombre: "Ana Ejemplo", cuit: "20-00000000-0", pct: 60 }, { nombre: "Socio Ejemplo SA", cuit: "30-00000000-0", pct: 40 }],
+    beneficiarios: ["Persona B"],
     compartidas: ["Visa Banco Norte"],
     pos: "fudo",
     bancos: ["Banco Norte", "Banco Sur"],
@@ -38,6 +41,7 @@ var R0 = (function () {
     var d = leer();
     for (var k in cambios) d[k] = cambios[k];
     try { localStorage.setItem(CLAVE, JSON.stringify(d)); } catch (e) {}
+    document.dispatchEvent(new Event("r0:guardado"));
     return d;
   }
   function reiniciar() {
