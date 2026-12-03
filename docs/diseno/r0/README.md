@@ -22,21 +22,21 @@
 
 ## Versión 2: preguntas nuevas del cuestionario (paso 3, "Tu negocio")
 - **Forma y datos fiscales** (criterio del Experto):
-  - la forma: persona humana, sociedad de hecho (Sección IV), SAS, SRL o SA;
-  - razón social y CUIT. El prefijo se valida contra la forma: 20/23/24/27 para personas humanas y 30/33/34 para sociedades;
+  - la forma: persona humana, sociedad de hecho (Sección IV), SAS, SRL, SA, SAU u otra (cooperativa, asociación);
+  - razón social y CUIT. El prefijo se valida contra la forma: 20/23/24/27 para personas humanas y 30/33/34 para sociedades. El ejemplo cambia con la forma y, si el prefijo no coincide, no deja seguir;
   - condición en IVA: monotributo con su categoría, que prende el semáforo; responsable inscripto, con el aviso "modelo con IVA todavía no disponible" y sin cuentas inventadas; o exento;
   - Ingresos Brutos: régimen simplificado de Córdoba, contribuyente local o Convenio Multilateral;
   - cierre del ejercicio: fijo el 31/12 para persona humana y elegible para sociedades;
-  - si se elige una sociedad monotributista, avisa que el monotributo es solo para personas humanas (a validar por el Experto).
+  - el monotributo aparece solo para persona humana: con una sociedad, esa opción se oculta.
 - **Socios** (solo para sociedades): nombre, CUIT o CUIL y porcentaje.
-  - Mínimo de socios: SAS 1; SRL, SA y sociedad de hecho 2.
+  - Mínimo de socios: SAS, SAU y otra, 1; SRL, SA y sociedad de hecho, 2. Si no se cumple, no deja seguir.
   - Los porcentajes tienen que sumar exactamente 100 %; si no, dice cuánto falta o sobra.
   - Cada socio tiene su cuenta de aportes y retiros, fuera del patrimonio.
 - **Otras personas que retiran** (solo persona humana): "¿Además de vos, alguien más retira plata del negocio?". No son socios: sus retiros van a la cuenta particular del titular, separados por persona. Si se carga alguien, aparece el aviso "Si comparten el resultado del negocio, consultá con tu contador la figura".
 - **Cuentas de uso mixto,** con el criterio del Experto:
   - solo para persona humana, se pregunta qué cuenta, billetera o tarjeta se usa para el negocio y para lo personal;
   - la que se marca entra **entera** al libro del negocio, con todo su saldo, y cada movimiento pasa por la bandeja "¿negocio o personal?";
-  - lo personal va a 3.1.02 Cuenta particular del titular, no es venta y no suma al monotributo;
+  - lo personal va a 3.1.02 Cuenta particular del titular, no es venta y no suma al monotributo. Los ingresos personales también pasan por la bandeja y piden motivo;
   - en el mapa, cada cuenta de uso mixto suma un control: "todos sus movimientos clasificados; si queda uno sin clasificar, el mes no cierra". Con los datos de ejemplo salen 8 controles.
 
 ## Versión 2: qué cambia

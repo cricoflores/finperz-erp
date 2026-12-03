@@ -50,6 +50,8 @@
           <label class="opcion"><input type="radio" name="forma" value="sas" data-campo="forma"><span class="caja"><strong>SAS</strong><small>Sociedad por acciones simplificada.</small></span></label>
           <label class="opcion"><input type="radio" name="forma" value="srl" data-campo="forma"><span class="caja"><strong>SRL</strong><small>Sociedad de responsabilidad limitada.</small></span></label>
           <label class="opcion"><input type="radio" name="forma" value="sa" data-campo="forma"><span class="caja"><strong>SA</strong><small>Sociedad anónima.</small></span></label>
+          <label class="opcion"><input type="radio" name="forma" value="sau" data-campo="forma"><span class="caja"><strong>SAU</strong><small>Sociedad anónima unipersonal.</small></span></label>
+          <label class="opcion"><input type="radio" name="forma" value="otra" data-campo="forma"><span class="caja"><strong>Otra</strong><small>Cooperativa, asociación u otra.</small></span></label>
         </div>
       </fieldset>
 
@@ -58,6 +60,7 @@
           <label for="razon">Razón social</label>
           <input id="razon" type="text" data-campo="razonSocial">
           <p class="ayuda" data-si="forma=humana">Si está a tu nombre, es tu nombre completo.</p>
+          <p class="ayuda" data-no="forma=humana">Como figura en el estatuto o el contrato.</p>
         </div>
         <div class="campo">
           <label for="cuit">CUIT</label>
@@ -69,7 +72,7 @@
       <fieldset class="campo">
         <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Condición en IVA</legend>
         <div class="opciones">
-          <label class="opcion"><input type="radio" name="condicion" value="monotributo" data-campo="condicion"><span class="caja"><strong>Monotributo</strong><small>Con su categoría.</small></span></label>
+          <label class="opcion" data-si="forma=humana"><input type="radio" name="condicion" value="monotributo" data-campo="condicion"><span class="caja"><strong>Monotributo</strong><small>Con su categoría.</small></span></label>
           <label class="opcion"><input type="radio" name="condicion" value="ri" data-campo="condicion"><span class="caja"><strong>Responsable inscripto</strong><small>Paga IVA.</small></span></label>
           <label class="opcion"><input type="radio" name="condicion" value="exento" data-campo="condicion"><span class="caja"><strong>Exento</strong><small>No paga IVA.</small></span></label>
         </div>
@@ -79,7 +82,6 @@
             <option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option>
             <option>G</option><option>H</option><option>I</option><option>J</option><option>K</option>
           </select>
-          <p class="aviso aviso-error" data-no="forma=humana" style="margin:var(--space-3) 0 0"><strong>Revisá la forma o la condición.</strong> Hoy el monotributo es solo para personas humanas: una sociedad no puede ser monotributista.</p>
           <p class="ayuda">Prendemos el semáforo del monotributo. Al final te pedimos lo que facturaste en los últimos 12 meses.</p>
         </div>
         <p class="aviso" data-si="condicion=ri" style="margin-top:var(--space-4)">Guardamos el dato, pero el modelo con IVA todavía no está disponible: por ahora no armamos cuentas de IVA.</p>
@@ -161,7 +163,7 @@
 
       <div class="campo" style="margin-bottom:0" data-si="forma=humana">
         <span class="leyenda">¿Usás alguna cuenta bancaria, billetera o tarjeta tanto para el negocio como para lo personal? ¿Cuáles?</span>
-        <p class="ayuda" style="margin:0 0 var(--space-3)">Pasa seguido. La que marques queda como de <strong>uso mixto</strong>: entra entera al libro del negocio, con todo su saldo, y cada movimiento pasa por la bandeja "¿negocio o personal?". Lo tuyo va a tu cuenta particular (cuenta particular del titular): no es gasto ni venta del negocio, y no suma al monotributo.</p>
+        <p class="ayuda" style="margin:0 0 var(--space-3)">Pasa seguido. La que marques queda como de <strong>uso mixto</strong>: entra entera al libro del negocio, con todo su saldo, y cada movimiento pasa por la bandeja "¿negocio o personal?". Lo tuyo va a tu cuenta particular (cuenta particular del titular): no es gasto ni venta del negocio, y no suma al monotributo. Los ingresos personales también pasan por la bandeja y te piden el motivo, porque ARCA cruza lo que entra al banco.</p>
         <div class="check-lista" id="compartidas"></div>
       </div>
 
@@ -170,7 +172,7 @@
 
   <div class="acciones">
     <a class="btn btn-sec" href="03-personal.html">Volver</a>
-    <a class="btn btn-ink" href="05-mapa.html">Ver mi mapa</a>
+    <a class="btn btn-ink" id="seguir" href="05-mapa.html">Ver mi mapa</a>
   </div>
 </main>
 <script>
@@ -185,7 +187,18 @@
   var cuitIn = document.getElementById("cuit"), cuitAy = document.getElementById("cuit-ayuda");
   function revisarCuit() {
     var d = R0.leer(), humana = d.forma === "humana";
-    if (prefijoOk(cuitIn.value, humana)) {
+    // El ejemplo acompaña a la forma
+    if (!humana && cuitIn.value === "20-00000000-0") { cuitIn.value = "30-00000000-0"; R0.guardar({ cuit: cuitIn.value }); }
+    if (humana && cuitIn.value === "30-00000000-0") { cuitIn.value = "20-00000000-0"; R0.guardar({ cuit: cuitIn.value }); }
+    cuitIn.placeholder = humana ? "20-00000000-0" : "30-00000000-0";
+    // El monotributo es solo para persona humana
+    if (!humana && d.condicion === "monotributo") {
+      R0.guardar({ condicion: "" });
+      document.querySelectorAll('[name="condicion"]').forEach(function (x) { x.checked = false; });
+    }
+    cuitOk = prefijoOk(cuitIn.value, humana);
+    bloquear();
+    if (cuitOk) {
       cuitAy.textContent = humana ? "Empieza con 20, 23, 24 o 27." : "Empieza con 30, 33 o 34.";
       cuitAy.style.color = ""; cuitIn.removeAttribute("aria-invalid");
     } else {
@@ -196,7 +209,8 @@
   cuitIn.addEventListener("input", revisarCuit);
 
   // Socios
-  var MINIMO = { hecho: 2, sas: 1, srl: 2, sa: 2 };
+  var MINIMO = { hecho: 2, sas: 1, srl: 2, sa: 2, sau: 1, otra: 1 };
+  var NOMBRE = { hecho: "sociedad de hecho", sas: "SAS", srl: "SRL", sa: "SA", sau: "SAU", otra: "sociedad" };
   var cont = document.getElementById("socios"), total = document.getElementById("socios-total");
   function pintarSocios() {
     var d = R0.leer(), socios = d.socios || [];
@@ -220,11 +234,18 @@
     var d = R0.leer(), min = MINIMO[d.forma] || 1;
     var t = 0; socios.forEach(function (s) { t += s.pct; }); t = Math.round(t * 100) / 100;
     var msgs = [];
-    if (socios.length < min) msgs.push("Una " + (d.forma === "hecho" ? "sociedad de hecho" : d.forma.toUpperCase()) + " necesita al menos " + min + " socios.");
+    if (socios.length < min) msgs.push("Una " + NOMBRE[d.forma] + " necesita al menos " + min + (min === 1 ? " socio." : " socios."));
     if (t !== 100) msgs.push("Suman " + num(t) + " %: " + (t < 100 ? "faltan " + num(100 - t) : "sobran " + num(t - 100)) + " puntos.");
     total.textContent = msgs.length ? msgs.join(" ") : "Suman 100 %. Se crea una cuenta de aportes y retiros por socio.";
     total.style.color = msgs.length ? "var(--negativo)" : "";
+    sociosOk = d.forma === "humana" || !msgs.length;
+    bloquear();
   }
+  var sociosOk = true, cuitOk = true, seguir = document.getElementById("seguir");
+  function bloquear() {
+    if (sociosOk && cuitOk) seguir.removeAttribute("aria-disabled"); else seguir.setAttribute("aria-disabled", "true");
+  }
+  seguir.addEventListener("click", function (e) { if (seguir.getAttribute("aria-disabled") === "true") e.preventDefault(); });
   document.getElementById("sumar-socio").addEventListener("click", function () {
     var socios = R0.leer().socios || []; socios.push({ nombre: "", cuit: "", pct: 0 }); R0.guardar({ socios: socios }); pintarSocios();
   });
