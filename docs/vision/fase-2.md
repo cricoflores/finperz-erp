@@ -57,7 +57,7 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
   - al debe, los activos: caja, bancos y billeteras, "a acreditar" pendientes, adelantos, IIBB a recuperar, **stock inicial** y bienes de uso;
   - al haber, los pasivos: proveedores, **cada tarjeta por su deuda total, incluidas las cuotas futuras**, sueldos y cargas a pagar, **el préstamo en USD con su equivalente en pesos** a la cotización de la fecha de arranque (con fuente) e intereses a pagar;
   - la diferencia va a 3.1.01 Capital del titular. Si Cristian quiere separar resultados anteriores, una parte va a 3.2.01.
-- **Ojo con el orden R0/R6:** el detalle del stock inicial y los 12 meses del monotributo pueden ir en R6, pero **el monto total del stock inicial tiene que entrar en el asiento de apertura de R0**. Si no, la apertura no refleja el patrimonio y el primer costo de mercadería sale mal. Propuesta: en R0 se carga el total; en R6, el detalle por producto, que tiene que sumar ese total.
+- **Stock inicial en la apertura:** el stock inicial se carga en R0 y su total entra en el asiento de apertura (1.3.01). Si no, la apertura no refleja el patrimonio y el primer costo de mercadería sale mal. Si en R6 se suma el detalle por producto, tiene que dar ese mismo total.
 - **Casos borde:**
   - una cuenta en USD con saldo pero sin cotización de esa fecha → no se registra hasta cargar la cotización (automática o manual, marcada);
   - una tarjeta de otro titular (no el dueño) → su deuda va igual a 2.2.0x, y el titular queda como dato de la tarjeta.
