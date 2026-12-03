@@ -91,16 +91,26 @@
   var d = R0.leer();
   var banco = d.bancos[0] || "tu banco";
   var billetera = d.billeteras[0] || "tu billetera";
-  var origen = d.pos === "fudo"
+  var origenBase = d.pos === "fudo"
     ? { t: "Venta en Fudo", c: "importada" }
     : { t: "Venta", c: "cargada a mano" };
   var fuente = d.pos === "fudo" ? "Fudo" : "lo que cargaste";
 
+  document.getElementById("negocio").textContent = d.negocio || "tu negocio";
+  var cont = document.getElementById("caminos");
+  var lista = document.getElementById("lista");
+  var n = 0, pieza = 0;
+
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+
   // Cada camino: nodos y, entre nodos, la flecha con su control.
-  var catalogo = {
-    efectivo: { titulo: "Efectivo", nodos: [origen, { t: "Caja", c: "1.1.01" }, { t: banco, c: "1.1.02" }],
+  function catalogoDe(loc, idx, multi) {
+  var caja = multi ? { t: "Caja · " + loc, c: "1.1.01.0" + (idx + 1) } : { t: "Caja", c: "1.1.01" };
+  var origen = multi ? { t: origenBase.t, c: loc } : origenBase;
+  return {
+    efectivo: { titulo: "Efectivo", nodos: [origen, caja, { t: banco, c: "1.1.02" }],
       flechas: [
-        { que: "cobro", control: "Caja contada contra el efectivo de " + fuente, cuando: "Desde R1 · caja" },
+        { que: "cobro", control: "Caja contada" + (multi ? " de " + loc : "") + " contra el efectivo de " + fuente, cuando: "Desde R1 · caja" },
         { que: "depósito", control: "Depósitos de caja contra el extracto de " + banco, cuando: "Desde R2 · bancos" }
       ] },
     tarjeta: { titulo: "Tarjetas", nodos: [origen, { t: "Tarjetas a acreditar", c: "1.2.01" }, { t: banco, c: "1.1.02" }],
@@ -119,17 +129,42 @@
         { que: "transferencia", control: "Transferencias de " + fuente + " contra el extracto de " + banco, cuando: "Desde R2 · bancos" }
       ] }
   };
+  }
+  var nLoc = Math.max(1, parseInt(d.locales, 10) || 1), multi = nLoc > 1;
+  var caminos = [];
+  for (var li0 = 0; li0 < nLoc; li0++) {
+    var loc = (d.nombresLocales || [])[li0] || ("Local " + (li0 + 1));
+    var catalogo = catalogoDe(loc, li0, multi);
+    ["efectivo", "tarjeta", "qr", "transferencia"].forEach(function (k) {
+      if (d.cobros.indexOf(k) < 0) return;
+      var c = catalogo[k]; if (multi) c.titulo = c.titulo + " · " + loc;
+      caminos.push(c);
+    });
+  }
+  // Venta online y apps (criterio del Experto): venta → plataforma a acreditar → liquidación → acreditación
+  var APPS = ["PedidosYa", "Rappi"];
+  if (d.vendeOnline === "si") (d.canales || []).forEach(function (canal, i) {
+    var app = APPS.indexOf(canal) >= 0;
+    var ml = canal === "Mercado Libre";
+    var destino = ml ? "Mercado Pago" : (d.billeteras[0] && !app ? d.billeteras[0] : banco);
+    var cuando = app ? "Desde R2 · liquidación a mano o CSV" : "Anotado · llega después";
+    caminos.push({ titulo: "Online · " + canal + (app ? "" : " (llega después)"),
+      nodos: [{ t: "Venta en " + canal, c: app ? "4.1.02 · bruto al cliente" : "4.1.03 · bruto al cliente" },
+              { t: (ml ? "Mercado Pago" : canal) + " a acreditar", c: ml ? "1.2.02" : "1.2.0" + (5 + i) + " · cuenta nueva" },
+              { t: "Liquidación", c: "comisión 5.3.05 · retenciones 1.2.04" },
+              { t: destino, c: destino === banco ? "1.1.02" : "billetera" }],
+      flechas: [
+        { que: "venta", control: "Ventas de " + canal + " en el libro contra el reporte de ventas de la plataforma", cuando: cuando },
+        { que: "liquidación", control: "Cada liquidación de " + canal + " cuadra: bruto − comisión − cargos − retenciones = neto. Y lo que queda a acreditar no tiene más de 30 días", cuando: cuando },
+        { que: "acreditación", control: "El neto liquidado por " + canal + " contra lo acreditado en " + destino, cuando: cuando }
+      ] });
+  });
 
-  document.getElementById("negocio").textContent = d.negocio || "tu negocio";
-  var cont = document.getElementById("caminos");
-  var lista = document.getElementById("lista");
-  var n = 0, pieza = 0;
-
-  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
-
-  ["efectivo", "tarjeta", "qr", "transferencia"].forEach(function (k) {
-    if (d.cobros.indexOf(k) < 0) return;
-    var cam = catalogo[k];
+  if (multi) {
+    var av = el("p", "aviso", "Varios locales llega después: así se va a ver tu mapa, con un camino por local y una caja por local. Por ahora lo anotamos.");
+    av.style.marginBottom = "var(--space-4)"; cont.appendChild(av);
+  }
+  caminos.forEach(function (cam) {
     var box = el("section", "camino");
     box.appendChild(el("h3", null, cam.titulo));
     var cad = el("div", "cadena");

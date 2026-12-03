@@ -59,6 +59,45 @@
   - **Relación con R6:** el total va a 1.3.01 de la apertura. Si se cargó el detalle, ese es el primer inventario de R6, y el detalle tiene que dar el saldo exacto de 1.3.01.
 - **Los pasos del cuestionario ahora son 6:** Vos, Tus finanzas, Tu negocio, Tu mapa, Tu stock y Primer día. Los archivos se renumeraron: `06-stock`, `07-primer-dia` y `08-tablero`.
 
+## Versión 2: bancos con logo, profesionales, locales y venta online
+El criterio general es que el cuestionario pregunte todo ahora. Lo que no es de Raus en la v1 queda "anotado, llega después", igual que el responsable inscripto.
+
+**Bancos y billeteras con logo**
+- En lugar de texto libre hay un buscador con la lista de bancos y billeteras argentinos, más "Otro: …" con texto libre. Funciona con el teclado (flechas, Enter y Escape).
+- **Logos:** en la maqueta son placeholders, un círculo neutro con las iniciales.
+  - Los logos reales son marcas de terceros: van **fuera del código AGPL** (un paquete de recursos aparte, con su licencia o permiso) y se usan solo de forma **nominativa**, para identificar el banco, sin sugerir patrocinio.
+  - Los nombres de la lista son datos de hecho y no son código de terceros.
+  - **Lo valida el Arquitecto.**
+
+**Profesionales: cómo los nombramos**
+- **En la cara del usuario:** "Tu contador", o "Tus profesionales" cuando hay más de uno. La pregunta es "¿Tenés contador o estudio? Invitalo.".
+- **Rol genérico en el sistema:** "profesional". Lo que hace puede ser contador, estudio contable, liquidador de sueldos o asesor.
+- **Permisos:**
+  - ver todo, siempre;
+  - confirmar propuestas (asientos que arma finperz y la bandeja), si el titular lo marca;
+  - aprobar el cierre del mes, si el titular lo marca. Este es el caso de R0.3: invitado sin aprobar el cierre.
+- La invitación sale cuando se abre el libro, y el tablero lo muestra.
+
+**Locales** (criterio del Experto; en la v1 queda anotado y llega después)
+- La pregunta es "¿Cuántos locales tenés?". Con más de uno se nombra cada local y se elige cómo repartir los gastos de todos: por ventas (recomendado), en partes iguales o con un % fijo que tiene que sumar 100 %.
+- **Diseño futuro:**
+  - una dimensión "local" en los renglones, obligatoria en las cuentas de resultado, más un valor "Central / común";
+  - una caja por local (1.1.01.01, 1.1.01.02…);
+  - el reparto **no genera asientos**: es de gestión, con el estado de resultados por local "antes y después del reparto";
+  - el cierre es **único**, con controles por local;
+  - el mapa muestra un camino por local.
+- **Aviso de monotributo:** si es monotributista y tiene más de 3 locales, se avisa del tope de unidades de explotación (a validar con la norma).
+- **Pedido al Arquitecto:** reservar ya la columna "local" (que admita vacío) en los renglones, porque agregarla después sobre asientos inmutables es caro.
+
+**Venta online y apps** (criterio del Experto)
+- La pregunta es "¿Vendés online o por apps?", con Tiendanube, Mercado Libre, Shopify, PedidosYa, Rappi e Instagram o WhatsApp, cada uno con su placeholder de logo.
+- **Cada canal suma un camino al mapa** con 3 controles:
+  - venta (4.1.02 o 4.1.03, por el bruto al cliente) → plataforma a acreditar (una cuenta por plataforma, 1.2.05…; Mercado Libre usa 1.2.02 Mercado Pago);
+  - → liquidación (comisión en 5.3.05 con IVA, retenciones de IIBB en 1.2.04; tiene que cumplirse bruto − comisión − cargos − retenciones = neto; si queda algo a acreditar, no puede tener más de 30 días);
+  - → acreditación del neto en el banco o la billetera.
+- **Qué entra en la v1:** las apps de delivery que use Raus (PedidosYa, Rappi), con la liquidación a mano o por CSV. **Hay que confirmar con Cristian cuáles usa.**
+- **Qué llega después:** la tienda propia y los marketplaces (Tiendanube, Shopify, Mercado Libre) y los importadores automáticos.
+
 ## Versión 2: qué cambia
 - **Más color sin perder la sobriedad:** el tono "un poco snob" de la versión 1 se mantiene y el fuego va como acento medido:
   - en el mapa, las flechas;

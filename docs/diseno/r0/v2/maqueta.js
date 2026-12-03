@@ -24,6 +24,13 @@ var R0 = (function () {
     beneficiarios: ["Persona B"],
     compartidas: ["Visa Banco Norte"],
     mixtasPropias: [],
+    tieneContador: "si",
+    profesionales: [{ nombre: "Estudio Ejemplo", email: "estudio@ejemplo.com", tipo: "estudio", confirmar: true, aprobar: false }],
+    locales: 1,
+    nombresLocales: ["Café Ejemplo Centro", "Café Ejemplo Norte", "Local 3", "Local 4", "Local 5"],
+    reparto: "ventas",
+    vendeOnline: "no",
+    canales: [],
     stockModo: "detalle",
     stockTotal: 120000000,
     stockItems: [
@@ -89,6 +96,75 @@ var R0 = (function () {
   }
 
   // Lista editable: <div data-lista="clave"> con .chips y un form .agregar
+  // Catálogos con los nombres de bancos, billeteras y canales de venta (uso nominativo).
+  // En la maqueta el "logo" es un círculo con iniciales en color neutro: los logos
+  // reales son marcas de terceros y van fuera del código AGPL (ver README).
+  var CATALOGO = {
+    bancos: ["Banco Nación", "Banco Provincia", "Banco Ciudad", "Bancor (Banco de Córdoba)", "Banco Galicia", "Galicia Más", "Santander",
+      "BBVA", "Banco Macro", "ICBC", "Banco Credicoop", "Banco Supervielle", "Banco Patagonia", "Banco Comafi", "Banco Hipotecario",
+      "Banco Santa Fe", "Banco Entre Ríos", "Banco San Juan", "Banco del Chubut", "Banco Columbia", "Banco Industrial (BIND)", "Brubank", "Banco del Sol", "Openbank"],
+    billeteras: ["Mercado Pago", "Ualá", "Naranja X", "MODO", "Cuenta DNI", "Personal Pay", "Prex", "Lemon", "Belo", "Claro Pay", "Bimo", "Viumi"],
+    canales: ["Tiendanube", "Mercado Libre", "Shopify", "PedidosYa", "Rappi", "Instagram o WhatsApp"]
+  };
+  function iniciales(nombre) {
+    var p = nombre.replace(/\(.*?\)/g, "").split(/\s+/).filter(function (w) { return w && !/^(banco|de|del|la|el|y|o)$/i.test(w); });
+    if (!p.length) p = nombre.split(/\s+/);
+    return (p.length === 1 ? p[0].slice(0, 2) : p[0][0] + p[1][0]).toUpperCase();
+  }
+  function logo(nombre) {
+    var e = document.createElement("span");
+    e.className = "logo-ph"; e.setAttribute("aria-hidden", "true"); e.textContent = iniciales(nombre);
+    return e;
+  }
+
+  // Buscador con sugerencias del catálogo y "Otro" con texto libre
+  function buscador(input, catalogo, alElegir) {
+    var lista = document.createElement("ul");
+    lista.className = "sugerencias oculto"; lista.setAttribute("role", "listbox");
+    lista.id = input.id + "-lista";
+    input.setAttribute("role", "combobox"); input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-expanded", "false"); input.setAttribute("aria-controls", lista.id);
+    input.setAttribute("autocomplete", "off");
+    input.parentNode.style.position = "relative";
+    input.parentNode.appendChild(lista);
+    var activo = -1, opciones = [];
+    function cerrar() { lista.classList.add("oculto"); input.setAttribute("aria-expanded", "false"); activo = -1; }
+    function abrir() {
+      var q = input.value.trim().toLowerCase();
+      var norm = function (t) { return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); };
+      opciones = catalogo.filter(function (n) { return !q || norm(n).indexOf(norm(q)) >= 0; }).slice(0, 8);
+      if (q && !catalogo.some(function (n) { return norm(n) === norm(q); })) opciones.push({ otro: input.value.trim() });
+      lista.innerHTML = "";
+      opciones.forEach(function (o, i) {
+        var li = document.createElement("li"); li.setAttribute("role", "option"); li.id = lista.id + "-" + i;
+        var nombre = o.otro ? o.otro : o;
+        li.appendChild(logo(nombre));
+        var t = document.createElement("span"); t.textContent = o.otro ? "Otro: " + o.otro : o; li.appendChild(t);
+        li.addEventListener("mousedown", function (e) { e.preventDefault(); elegir(i); });
+        lista.appendChild(li);
+      });
+      lista.classList.toggle("oculto", !opciones.length);
+      input.setAttribute("aria-expanded", opciones.length ? "true" : "false");
+    }
+    function marcar() {
+      lista.querySelectorAll("li").forEach(function (li, i) { li.setAttribute("aria-selected", i === activo ? "true" : "false"); });
+      if (activo >= 0) input.setAttribute("aria-activedescendant", lista.id + "-" + activo); else input.removeAttribute("aria-activedescendant");
+    }
+    function elegir(i) {
+      var o = opciones[i]; if (o == null) return;
+      alElegir(o.otro ? o.otro : o); input.value = ""; cerrar();
+    }
+    input.addEventListener("input", abrir);
+    input.addEventListener("focus", abrir);
+    input.addEventListener("blur", function () { setTimeout(cerrar, 100); });
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") { e.preventDefault(); if (lista.classList.contains("oculto")) abrir(); activo = Math.min(opciones.length - 1, activo + 1); marcar(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); activo = Math.max(0, activo - 1); marcar(); }
+      else if (e.key === "Enter") { if (activo >= 0) { e.preventDefault(); e.stopPropagation(); elegir(activo); } }
+      else if (e.key === "Escape") { cerrar(); }
+    });
+  }
+
   function listas() {
     var datos = leer();
     document.querySelectorAll("[data-lista]").forEach(function (cont) {
@@ -102,7 +178,8 @@ var R0 = (function () {
         items.forEach(function (t, i) {
           var c = document.createElement("span");
           c.className = "chip";
-          c.textContent = t;
+          if (cont.hasAttribute("data-catalogo")) c.appendChild(logo(t));
+          c.appendChild(document.createTextNode(t));
           var b = document.createElement("button");
           b.type = "button";
           b.setAttribute("aria-label", "Quitar " + t);
@@ -124,6 +201,8 @@ var R0 = (function () {
         var t = input.value.trim();
         if (t) { items.push(t); input.value = ""; guardarLista(); }
       });
+      var cat = cont.getAttribute("data-catalogo");
+      if (cat) buscador(input, CATALOGO[cat], function (n) { if (items.indexOf(n) < 0) items.push(n); guardarLista(); });
       pintar();
     });
   }
@@ -202,7 +281,7 @@ var R0 = (function () {
     return t;
   }
 
-  return { leer: leer, guardar: guardar, pesos: pesos, mixtas: mixtas, stockCentavos: stockCentavos };
+  return { leer: leer, guardar: guardar, pesos: pesos, mixtas: mixtas, stockCentavos: stockCentavos, logo: logo, buscador: buscador, CATALOGO: CATALOGO };
 })();
 
 // Versión 2: transición al cambiar de paso (apagada con prefers-reduced-motion)
