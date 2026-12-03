@@ -4,38 +4,301 @@ ERP de código abierto (AGPL-3.0). La primera versión apunta a cerrar un mes co
 
 ## Probalo desde un clon nuevo
 
-Necesitás Git, Node.js 24 con Corepack, Docker en ejecución y, para las pruebas de copias, el cliente de PostgreSQL 17 (`pg_dump`, `pg_restore`, `psql`) y [age](https://github.com/FiloSottile/age). Si el cliente 17 no es el del `PATH`, indicá su carpeta en `FINPERZ_PG_BIN`. En Ubuntu x86-64, `bash ops/copias/instalar-herramientas.sh` instala los dos. Corepack usa la versión de pnpm fijada en `package.json`. La instalación y el primer arranque descargan dependencias e imágenes.
+Necesitás Git, Node.js 24, Corepack y acceso a un Docker en ejecución. Para el recorrido de abajo también usás Bash, `curl` y `jq`. El primer arranque descarga imágenes y puede tardar unos minutos.
 
-Desde la raíz del clon, corré:
+```bash
+docker info --format '{{.ServerVersion}}'
+```
 
-```sh
-corepack enable
+Si el comando anterior da permiso denegado, usá un Docker que tu usuario pueda manejar. En Linux, podés usar [Docker sin root](https://docs.docker.com/engine/security/rootless/). Si ya tenés el contexto `rootless`, indicá su socket a la CLI de Supabase antes de arrancar:
+
+```bash
+export DOCKER_HOST="$(docker context inspect rootless --format '{{.Endpoints.docker.Host}}')"
+docker info --format '{{.ServerVersion}}'
+```
+
+Desde la raíz del clon, instalá la versión de pnpm que fija el proyecto en una carpeta del clon. Así también funciona cuando `corepack enable` no puede escribir en `/usr/bin`.
+
+```bash
+mkdir -p .cache/bin
+corepack enable --install-directory "$PWD/.cache/bin" pnpm
+export PATH="$PWD/.cache/bin:$PATH"
 pnpm install --frozen-lockfile
 pnpm db:start
-pnpm test
+```
+
+Supabase local usa los puertos 54321 (Auth), 54322 (Postgres) y 54324 (buzón de prueba, donde llegan los correos de esta instancia). Las pruebas escriben datos inventados en esa base y habilitan por turno el usuario de Postgres del motor. Corré las pruebas y el recorrido manual en momentos distintos. El recorrido crea su propio usuario y sujeto, aunque la base tenga datos de un ensayo anterior.
+
+### Pruebas del núcleo
+
+Con Supabase local levantado, corré `pnpm test`. Incluye la lógica, la integración con la base de prueba y las garantías G1 a G8. Las [garantías](AGENTS.md#garantías-que-nunca-se-rompen) son reglas que siempre deben cumplirse, como impedir cambios en un mes cerrado. `pnpm test:garantias` corre solo esas pruebas. Para la verificación de código corré también `pnpm typecheck`, `pnpm lint` y `pnpm build`.
+
+El núcleo corre en ARM64 con Docker sin root y en Linux x86-64. Usa las herramientas del clon y los servicios de Supabase local. Si ya levantaste una instancia de **prueba** en otros puertos de localhost, configurá juntas `FINPERZ_TEST_DATABASE_URL`, `FINPERZ_TEST_SUPABASE_URL`, `FINPERZ_TEST_SUPABASE_PUBLIC_KEY` y `FINPERZ_TEST_MAIL_URL` con los valores de esa instancia. La URL de Postgres sola no alcanza para las pruebas que inician sesión.
+
+### Pruebas de copias
+
+`pnpm test:copias` prueba el cifrado, la copia y la restauración en una base local desechable. Además de Supabase local, precisa el cliente de PostgreSQL 17 o posterior (`pg_dump`, `pg_restore`, `psql`) y `age` con `age-keygen`. Si falta alguna herramienta, la suite falla e indica qué instalar. GitHub Actions ejecuta el núcleo y esta suite.
+
+En Ubuntu LTS con sudo sin contraseña, `bash ops/copias/instalar-herramientas.sh` instala las herramientas para x86-64 o ARM64. Fuera del instalador, obtené el cliente de 17 para tu plataforma en [PostgreSQL](https://www.postgresql.org/download/) y los binarios de tu arquitectura en [age](https://github.com/FiloSottile/age/releases/tag/v1.4.0). Podés poner los dos binarios de age en una carpeta de tu usuario, agregarla al `PATH` y apuntar `FINPERZ_PG_BIN` a la carpeta de los tres binarios de PostgreSQL. En Ubuntu con el cliente 17 instalado por PGDG, esa carpeta es `/usr/lib/postgresql/17/bin`.
+
+```bash
+pnpm test:copias
+```
+
+Leé [AGENTS.md](AGENTS.md) para las reglas del proyecto. Si solo querías correr las pruebas, apagá Supabase con `pnpm db:stop`.
+
+## Recorrido guiado en localhost
+
+Usá únicamente la instancia local y datos inventados. Los identificadores de las respuestas cambian cada vez. Los comandos guardan esos valores en variables de la terminal.
+
+### 1. Levantá la app
+
+Con Supabase arriba, abrí una terminal en la raíz del clon. Habilitá el rol del motor solo en el contenedor local con el `psql` que trae adentro. El rol es el usuario de Postgres que usa la app y tiene una contraseña distinta de la de administración.
+
+```bash
+export PATH="$PWD/.cache/bin:$PATH"
+CLAVE_MOTOR=$(node -p "require('node:crypto').randomBytes(24).toString('hex')")
+docker exec -i supabase_db_finperz-erp psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 <<SQL
+ALTER ROLE finperz_motor LOGIN PASSWORD '$CLAVE_MOTOR';
+SQL
+
+export FINPERZ_DATABASE_URL="postgresql://finperz_motor:$CLAVE_MOTOR@127.0.0.1:54322/postgres"
+unset CLAVE_MOTOR
+export FINPERZ_SUPABASE_URL=http://127.0.0.1:54321
+FINPERZ_SUPABASE_PUBLIC_KEY=$(pnpm exec supabase status -o env | sed -n 's/^PUBLISHABLE_KEY="\(.*\)"$/\1/p')
+export FINPERZ_SUPABASE_PUBLIC_KEY
+test -n "$FINPERZ_SUPABASE_PUBLIC_KEY"
+pnpm --filter @finperz/web exec next dev --hostname 127.0.0.1 --port 3000
+```
+
+Esperá `ALTER ROLE` y que Next anuncie que está listo. La clave publicable es `PUBLISHABLE_KEY` del estado de Supabase local. Si usás Docker sin root, mantené `DOCKER_HOST` también en esta terminal y en la siguiente.
+
+### 2. Entrá por correo y verificá TOTP
+
+En otra terminal en la raíz del clon, ejecutá los bloques siguientes en orden. Auth es el servicio local que inicia sesión. TOTP es el código de seis dígitos que cambia cada 30 segundos en el autenticador.
+
+```bash
+export PATH="$PWD/.cache/bin:$PATH"
+AUTH=http://127.0.0.1:54321/auth/v1
+WEB=http://127.0.0.1:3000
+PUBLICABLE=$(pnpm exec supabase status -o env | sed -n 's/^PUBLISHABLE_KEY="\(.*\)"$/\1/p')
+test -n "$PUBLICABLE"
+uuid() { node -p "require('node:crypto').randomUUID()"; }
+auth() {
+  local ruta="$1"; shift
+  curl -sS --fail-with-body "$AUTH/$ruta" \
+    -H "apikey: $PUBLICABLE" -H 'Content-Type: application/json' "$@"
+}
+
+CORREO="recorrido-$(uuid)@example.com"
+auth otp -d "$(jq -nc --arg email "$CORREO" \
+  '{email:$email,create_user:true,data:{nombre:"Dueña de Ejemplo"}}')"
+```
+
+Auth responde `200` con `{}`. Buscá el correo en el [buzón local](http://127.0.0.1:54324) y copiá la dirección del enlace de confirmación sin abrirlo. El enlace se usa una vez. El siguiente bloque extrae del enlace el código de un solo uso y lo canjea por una sesión inicial (`aal1`).
+
+```bash
+read -r -p 'Pegá el enlace del buzón local: ' ENLACE
+VERIFICACION=$(printf '%s' "$ENLACE" | node --input-type=module -e '
+  let texto = "";
+  for await (const fragmento of process.stdin) texto += fragmento;
+  const enlace = new URL(texto.trim());
+  if (enlace.origin !== "http://127.0.0.1:54321" || enlace.pathname !== "/auth/v1/verify") {
+    throw new Error("Usá el enlace de confirmación del buzón local.");
+  }
+  console.log(JSON.stringify({ type: enlace.searchParams.get("type"), token_hash: enlace.searchParams.get("token") }));
+')
+TOKEN_AAL1=$(auth verify -d "$VERIFICACION" | jq -er '.access_token')
+unset ENLACE VERIFICACION
+```
+
+`verify` responde `200` con un `access_token`. Inscribí un factor TOTP y guardá su identificador. La respuesta `200` incluye `id` y `totp`, con un código QR y la semilla del autenticador. El ejemplo genera el código localmente con la dependencia de prueba del clon. También podés cargar la semilla en un autenticador y usar el código de seis dígitos que muestre en el momento.
+
+```bash
+ALTA_FACTOR=$(auth factors -H "Authorization: Bearer $TOKEN_AAL1" \
+  -d '{"factor_type":"totp","friendly_name":"Recorrido local"}')
+FACTOR=$(jq -er '.id' <<< "$ALTA_FACTOR")
+SEMILLA=$(jq -er '.totp.secret' <<< "$ALTA_FACTOR")
+unset ALTA_FACTOR
+
+codigo_totp() {
+  printf '%s' "$SEMILLA" | node --input-type=module -e '
+    import { Secret, TOTP } from "otpauth";
+    let semilla = "";
+    for await (const parte of process.stdin) semilla += parte;
+    console.log(new TOTP({ secret: Secret.fromBase32(semilla) }).generate());
+  '
+}
+DESAFIO=$(auth "factors/$FACTOR/challenge" -H "Authorization: Bearer $TOKEN_AAL1" -d '{}' | jq -er '.id')
+TOKEN=$(auth "factors/$FACTOR/verify" -H "Authorization: Bearer $TOKEN_AAL1" \
+  -d "$(jq -nc --arg id "$DESAFIO" --arg codigo "$(codigo_totp)" '{challenge_id:$id,code:$codigo}')" \
+  | jq -er '.access_token')
+unset TOKEN_AAL1 DESAFIO
+```
+
+Cada pedido responde `200`. El token final ya tiene el segundo factor verificado (`aal2`). Si el código venció, pedí otro desafío y usá el código vigente. No pegues tokens o semillas fuera de tu terminal.
+
+Los próximos pedidos usan este ayudante. Agrega el token y, para cada escritura, una clave de idempotencia nueva. Reenviar el mismo pedido con la misma clave evita que se duplique.
+
+```bash
+api() {
+  local metodo="$1" ruta="$2"; shift 2
+  local -a encabezados=()
+  if [[ "$metodo" != GET ]]; then encabezados=(-H "Idempotency-Key: $(uuid)"); fi
+  curl -sS --fail-with-body -w '%{stderr}HTTP %{http_code}\n' -X "$metodo" "$WEB/api/v1$ruta" \
+    -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' "${encabezados[@]}" "$@"
+}
+segundo_factor() { jq -nc --arg factor "$FACTOR" --arg codigo "$(codigo_totp)" \
+  '{segundo_factor:{factor_id:$factor,codigo:$codigo}}'; }
+```
+
+### 3. Creá el sujeto y cargá el plan de cuentas
+
+Un **sujeto** es la persona o entidad a la que pertenecen los datos. El alta crea automáticamente dos **libros**, Negocio y Personal. Cada libro tiene sus cuentas, asientos y cierres. Los seis campos del ejemplo muestran el nombre, tipo, CUIT, condición fiscal, categoría opcional y fecha de inicio.
+
+```bash
+ALTA=$(api POST /sujetos -d '{
+  "nombre":"Café Ejemplo","tipo":"persona_humana","cuit":"20-12345678-6",
+  "condicion":"monotributo","categoria":"A","desde":"2026-01-01"
+}')
+SUJETO=$(jq -er '.id' <<< "$ALTA")
+DETALLE=$(api GET "/sujetos/$SUJETO")
+jq '.libros' <<< "$DETALLE"
+LIBRO=$(jq -er '.libros[] | select(.nombre == "Negocio") | .id' <<< "$DETALLE")
+
+api POST "/libros/$LIBRO/cuentas"
+PLAN=$(api GET "/libros/$LIBRO/cuentas")
+jq -r '.[] | [.codigo,.nombre,(.moneda // "rubro")] | @tsv' <<< "$PLAN"
+cuenta() { jq -er --arg codigo "$1" '.[] | select(.codigo == $codigo and .imputable) | .id' <<< "$PLAN"; }
+CAJA=$(cuenta 1.1.01)
+VENTAS=$(cuenta 4.1.01)
+PRESTAMO_USD=$(cuenta 2.4.01)
+```
+
+El alta responde `201` con `{"id":"…"}`. El detalle responde `200` con los dos libros que arrancan el 1 de enero de 2026. Cargar el plan responde `201` con `{}`. El `GET` responde `200` y lista las cuentas de activo, pasivo, patrimonio, ingresos y egresos del modelo de gastronomía. Ahí encontrás Caja en ARS (1.1.01), Ventas (4.1.01) y Préstamos en USD (2.4.01). Una cuenta **imputable** admite movimientos. Un rubro agrupa cuentas.
+
+### 4. Cargá una venta en ARS y un préstamo en USD, y revertí la venta
+
+Cada **asiento** registra un hecho contable. Cada **renglón** indica cuánto va en el debe o en el haber de una cuenta. La suma del debe tiene que igualar la del haber. Enviá los importes como texto con coma decimal.
+
+```bash
+VENTA_JSON=$(jq -nc --arg caja "$CAJA" --arg ventas "$VENTAS" '{
+  fecha:"2026-01-05",tipo:"manual",motivo:"Venta de ejemplo",
+  renglones:[{cuenta_id:$caja,debe:"150,25"},{cuenta_id:$ventas,haber:"150,25"}]
+}')
+VENTA=$(api POST "/libros/$LIBRO/asientos" -d "$VENTA_JSON")
+jq . <<< "$VENTA"
+ASIENTO_VENTA=$(jq -er '.id' <<< "$VENTA")
+
+COTIZACION=$(api POST "/sujetos/$SUJETO/cotizaciones" \
+  -d '{"fecha":"2026-01-06","origen":"manual","valor":"1450,5"}' | jq -er '.id')
+api POST "/libros/$LIBRO/asientos" -d "$(jq -nc --arg caja "$CAJA" \
+  --arg prestamo "$PRESTAMO_USD" --arg tasa "$COTIZACION" '{
+    fecha:"2026-01-06",tipo:"manual",motivo:"Préstamo de ejemplo",
+    renglones:[{cuenta_id:$caja,debe:"14505,00"},{cuenta_id:$prestamo,haber:"10,00",cotizacion_id:$tasa}]
+  }')"
+
+api POST "/asientos/$ASIENTO_VENTA/reversa" \
+  -d '{"fecha":"2026-01-07","motivo":"Anular la venta de ejemplo"}'
+api GET "/libros/$LIBRO/asientos" | jq 'map({numero,tipo,renglones})'
+```
+
+La venta responde `201` con su `id` y `numero: 1`. La cotización responde `200` con `estado: "registrada"` y un ID **numérico en texto**. El préstamo responde `201` con `numero: 2`. El detalle conserva los 1.000 centavos USD del préstamo y su equivalente de 1.450.500 centavos ARS. La reversa responde `201` con `numero: 3` y `tipo: "reversa"`. Una reversa registra el asiento inverso y conserva el original.
+
+### 5. Cerrá enero y comprobá el bloqueo
+
+Primero dejá el mes listo y luego aprobalo como persona con un código TOTP vigente. El ejemplo arranca en enero para que no haya un cierre anterior pendiente. El `enlace_aprobacion` de la respuesta es una ruta de la API.
+
+```bash
+PEDIDO=$(api POST "/libros/$LIBRO/periodos" -d '{"mes":"2026-01","resultado_control":"ok"}')
+jq . <<< "$PEDIDO"
+APROBAR=$(jq -er '.enlace_aprobacion | sub("^/api/v1"; "")' <<< "$PEDIDO")
+api POST "$APROBAR" -d "$(segundo_factor)"
+
+api POST "/libros/$LIBRO/asientos" -d "$VENTA_JSON"
+```
+
+Preparar devuelve `201` con el ID y el enlace. Aprobar devuelve `200` con `estado: "cerrado"` y la persona que aprobó. El último pedido falla con `409` y «El período 01/2026 está cerrado. Para corregir, registrá una reversa en un mes abierto.». Usa otra clave para probar un alta nueva. Si el autenticador rechaza el código, esperá el próximo y volvé a ejecutar el pedido de aprobación.
+
+### 6. Importá el mismo CSV dos veces
+
+La importación recibe el CSV como **texto dentro del JSON**. Cada fila genera una propuesta para revisar antes de asentar. La fila `fin` declara cantidad y total con signo.
+
+```bash
+CSV=$(cat <<'CSV'
+fecha;concepto;importe
+03/02/2026;Venta inventada;125,50
+04/02/2026;Insumos inventados;-20,00
+fin;2;105,50
+CSV
+)
+IMPORTACION=$(jq -nc --arg cuenta "$CAJA" --arg csv "$CSV" '{
+  cuenta_id:$cuenta,formato:"csv_generico",nombre_archivo:"caja-ejemplo.csv",contenido:$csv
+}')
+api POST "/libros/$LIBRO/importaciones" -d "$IMPORTACION"
+api POST "/libros/$LIBRO/importaciones" -d "$IMPORTACION"
+api GET "/libros/$LIBRO/propuestas?estado=pendiente" | jq 'length'
+```
+
+Ambos pedidos responden `201` con el mismo `id`. El primero muestra `propuestas: 2` y `repetida: false`. El segundo muestra `repetida: true` y un aviso de que el archivo ya se importó. La lista sigue teniendo dos propuestas pendientes.
+
+### 7. Creá la clave del asistente y consultá Caja por MCP
+
+La credencial permite que un asistente consulte los datos del mismo sujeto en nombre de quien la creó. El alta pide un TOTP vigente y devuelve `201` con el token `fzia_` una sola vez. Guardalo solo en la terminal del recorrido.
+
+```bash
+CREDENCIAL=$(api POST "/sujetos/$SUJETO/credenciales" \
+  -d "$(segundo_factor | jq -c '. + {nombre:"Asistente de prueba"}')")
+ASISTENTE=$(jq -er '.token' <<< "$CREDENCIAL")
+CREDENCIAL_ID=$(jq -er '.id' <<< "$CREDENCIAL")
+unset CREDENCIAL
+
+mcp() {
+  curl -sS --fail-with-body "$WEB/api/mcp" -H "Authorization: Bearer $ASISTENTE" \
+    -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d "$1"
+}
+mcp '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+  "protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"recorrido-local","version":"1.0.0"}
+}}' | jq '.result.serverInfo'
+mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' | jq '.result.tools | map(.name)'
+mcp "$(jq -nc --arg sujeto "$SUJETO" --arg libro "$LIBRO" --arg caja "$CAJA" '{
+  jsonrpc:"2.0",id:3,method:"tools/call",params:{name:"saldo",arguments:{
+    sujeto_id:$sujeto,datos:{libro_id:$libro,cuenta_id:$caja,fecha:"2026-01-31"}
+  }}
+}')" | jq '.result.structuredContent'
+api GET "/libros/$LIBRO/cuentas/$CAJA/saldo?fecha=2026-01-31"
+```
+
+`initialize` identifica al servidor como `finperz`. `tools/list` incluye `saldo`. En `tools/call`, mandá `sujeto_id` en `arguments`, por fuera de `datos`. La respuesta MCP `200` trae el saldo en `result.structuredContent`. Coincide con REST y muestra `moneda: "ARS"` y `saldo_centavos: "1450500"`, es decir ARS 14.505,00. La venta y su reversa se compensan. Las propuestas pendientes todavía no afectan el saldo.
+
+### 8. Apagá todo
+
+Revocá la credencial (`200` con su ID y `revocada_en`) y borrá las variables de sesión de esta terminal.
+
+```bash
+api DELETE "/sujetos/$SUJETO/credenciales/$CREDENCIAL_ID"
+unset ASISTENTE TOKEN SEMILLA
+```
+
+En la terminal de Next presioná Ctrl+C. En esa misma terminal deshabilitá el login temporal y apagá Supabase. El volumen local conserva los datos de prueba. Si Next creó un `apps/web/AGENTS.md` sin seguimiento, dejalo fuera de tus commits.
+
+```bash
+docker exec supabase_db_finperz-erp psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 \
+  -c 'ALTER ROLE finperz_motor NOLOGIN PASSWORD NULL'
+unset FINPERZ_DATABASE_URL FINPERZ_SUPABASE_PUBLIC_KEY
 pnpm db:stop
 ```
 
-`pnpm db:start` levanta Postgres, Auth y el buzón de prueba de Supabase. Dejá libres los puertos 54321, 54322 y 54324. Las pruebas usan `127.0.0.1:54322` y datos inventados como «Café Ejemplo». Si ya tenés un Postgres de prueba local en otro puerto, podés configurar `FINPERZ_TEST_DATABASE_URL` con su URL de loopback.
+### Glosario corto
 
-Para correr las mismas verificaciones que GitHub Actions, mantené la base de prueba levantada mientras corrés:
+- **Motor y núcleo.** El motor aplica los permisos y las reglas contables para todas las vías de acceso. El núcleo incluye el motor y sus datos.
+- **Sujeto, libro y plan.** El sujeto es quien lleva las cuentas. El libro reúne sus registros contables y el plan lista las cuentas disponibles.
+- **Reversa y período.** Una reversa compensa un asiento previo. Un período es un mes. Cerrarlo impide cargar o cambiar movimientos de ese mes.
+- **Bandeja y propuesta.** Una propuesta de importación es un movimiento pendiente de revisión. Entra al libro al confirmarse.
+- **API, MCP y TOTP.** La API recibe pedidos HTTP. MCP es la vía de acceso de un asistente. TOTP es el código de seis dígitos del segundo factor.
 
-```sh
-pnpm typecheck
-pnpm lint
-pnpm test
-pnpm build
-```
-
-`pnpm test:garantias` corre por separado la prueba de dependencias, los permisos G5, los importes G6, los asientos (G1 y G3), los períodos (G2) y la importación con su bandeja (G3, G4 y G8). Cada protección tiene su control negativo dentro de la prueba. Los archivos de prueba corren de a uno porque comparten el rol `finperz_motor` de la base de prueba.
-
-Leé [AGENTS.md](AGENTS.md) para ver la estructura, las reglas de dependencias y cómo entregar un cambio.
 
 ## Sujetos y acceso local
-
-La prueba [G5](tests/garantias/g5.test.ts) recorre la API, verifica los enlaces de correo en el buzón local y autentica a cada usuario con un segundo factor TOTP. Podés repetirla con `pnpm test:garantias` mientras Supabase está levantado. La prueba usa cuentas ficticias y provisiona una contraseña temporal del rol `finperz_motor`.
-
-Para usar la API manualmente con una base local separada, habilitá `LOGIN` para `finperz_motor` y asignale una contraseña desde una sesión local de Postgres. Configurá `FINPERZ_DATABASE_URL` con la conexión de ese rol, `FINPERZ_SUPABASE_URL` con la URL local de Auth y `FINPERZ_SUPABASE_PUBLIC_KEY` con la clave publicable local. Levantá la app con `pnpm --filter @finperz/web exec next dev --hostname 127.0.0.1`. Usá el enlace del [buzón local](http://127.0.0.1:54324) y verificá TOTP con Supabase Auth para obtener el token de sesión. Mandalo como `Authorization: Bearer <token>`. Los cambios requieren `Idempotency-Key` con un UUID.
 
 | Operación | Ruta |
 | --- | --- |

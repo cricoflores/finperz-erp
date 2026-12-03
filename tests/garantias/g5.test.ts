@@ -22,6 +22,7 @@ import {
 
 const claveInvitacion = randomUUID();
 const correoContador = `contador-${randomUUID()}@example.com`;
+const correoDueno = `dueno-${randomUUID()}@example.com`;
 
 const cafe = {
   nombre: 'Café Ejemplo', tipo: 'persona_humana', cuit: '20123456786',
@@ -43,7 +44,7 @@ function pedidoInvitacion() {
 
 beforeAll(async () => {
   await prepararMotor();
-  dueno = await entrar(`dueno-${randomUUID()}@example.com`, true);
+  dueno = await entrar(correoDueno, true);
   tercero = await entrar(`tercero-${randomUUID()}@example.com`, true);
 
   const clave = randomUUID();
@@ -596,7 +597,7 @@ test('normaliza el CUIT y valida dígito y prefijo por la API y en SQL', async (
   const juridico = await conEstado(alta({ cuit: '30712345671', tipo: 'persona_juridica' }), 201);
   const cuit = '20123456780';
   const respuesta = await conEstado(crear(solicitud(dueno.token, '/sujetos', 'POST', { ...cafe, cuit })), 400);
-  expect(respuesta.error).toContain('dígito verificador');
+  expect(respuesta).toEqual({ error: 'El dígito verificador del CUIT no es válido.' });
   expect(await conEstado(alta({ cuit: '30712345671' }), 400))
     .toEqual({ error: 'El prefijo del CUIT no corresponde al tipo de sujeto.' });
 
@@ -609,6 +610,35 @@ test('normaliza el CUIT y valida dígito y prefijo por la API y en SQL', async (
     await expect(bd`insert into public.sujetos (nombre, tipo, cuit) values ('Ejemplo inválido', 'persona_humana', '30712345671')`)
       .rejects.toMatchObject({ code: '23514', constraint_name: 'sujetos_cuit_prefijo_valido' });
   });
+});
+
+test('REST identifica el campo faltante al crear un sujeto y los rechazos de negocio de Postgres', async () => {
+  const alta = (datos: object) => crear(solicitud(dueno.token, '/sujetos', 'POST', datos));
+  expect(await conEstado(alta({ ...cafe, condicion: undefined }), 400))
+    .toEqual({ error: 'condicion: es obligatorio.' });
+  expect(await conEstado(alta({ ...cafe, cuit: '123' }), 400))
+    .toEqual({ error: 'cuit: debe tener 11 dígitos, con o sin guiones.' });
+  expect(await conEstado(alta({ ...cafe, desde: '0000-01-01' }), 400))
+    .toEqual({ error: 'desde: la fecha no es válida o está fuera de rango.' });
+
+  expect(await conEstado(cambiarCondicion(solicitud(dueno.token, `/sujetos/${cafeId}`, 'PATCH', {
+    condicion: 'monotributo', desde: '2025-12-31',
+  }), contexto(cafeId)), 400)).toEqual({
+    error: 'desde: debe ser posterior a la fecha de inicio de la condición fiscal vigente.',
+  });
+  expect(await conEstado(invitar(solicitud(dueno.token, `/sujetos/${cafeId}/invitaciones`, 'POST', {
+    correo: correoDueno,
+  }), contexto(cafeId)), 400)).toEqual({ error: 'correo: indicá una dirección válida distinta de la tuya.' });
+});
+
+test.each([
+  ['0', 'valor: la cotización debe ser mayor que cero.'],
+  ['9999999999999999999', 'valor: el importe o su equivalente en pesos excede el máximo permitido.'],
+])('explica el rechazo de la base para una cotización fuera de rango', async (valor_millonesimas, mensaje) => {
+  const actor = await UsuarioAutenticado.desdeToken(dueno.token, 'api');
+  await expect(ejecutarComando(actor, 'guardar_cotizacion_manual', randomUUID(), {
+    sujeto_id: cafeId, fecha: '2026-03-04', valor_millonesimas,
+  })).rejects.toMatchObject({ codigo: 'entrada', message: mensaje });
 });
 
 test('la base rechaza una cotización fraccionaria antes de convertirla a bigint', async () => {
