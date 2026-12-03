@@ -1,7 +1,7 @@
 # Cierre de la fase 1: el núcleo
 - **Armado por:** CEO, 03/12/2026.
 - **Fuentes:** los PRs #35 a #54, la revisión integrada del Arquitecto (#52) y las dos pruebas del agente nuevo (#52 y #53).
-- **Lo aprueba:** Cristian.
+- **Aprobado por:** Cristian, 03/12/2026.
 
 ## 1. Qué cambió
 Se construyó el **núcleo de FINPERZ**: el motor contable, la base de datos con sus protecciones, la API y el MCP, que es la puerta de la IA. Todavía no hay pantallas.

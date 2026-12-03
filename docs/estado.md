@@ -3,7 +3,7 @@
 - **Para qué sirve:** una sesión nueva (de cualquier rol o cuenta) lee **esto primero** y retoma sin el historial de chat. Después lee `CLAUDE.md`, `docs/decisiones.md` y `docs/metodo.md`.
 
 ## Dónde estamos
-**FASE 1 terminada; cierre en `docs/cierres/fase-1.md`, esperando la aprobación de Cristian. Sigue la FASE 2 (`docs/vision/fase-2.md`), que arranca por R0.** La v1 (`docs/vision/v1.md`) y la arquitectura (`docs/arquitectura/propuesta-v1.md`) están aprobadas. Programan los bots de Cristian; el equipo Claude define, revisa y mergea (D-007).
+**FASE 1 cerrada (aprobada por Cristian el 03/12/2026; ver `docs/cierres/fase-1.md`). FASE 2 en curso (`docs/vision/fase-2.md`): R0, diseño de pantallas.** La v1 (`docs/vision/v1.md`) y la arquitectura (`docs/arquitectura/propuesta-v1.md`) están aprobadas. Programan los bots de Cristian; el equipo Claude define, revisa y mergea (D-007).
 
 | Ficha | Issue | PR | Estado |
 |---|---|---|---|
