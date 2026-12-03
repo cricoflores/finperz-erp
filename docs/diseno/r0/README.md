@@ -20,11 +20,12 @@
 7. **Tablero vacío** (`07`): "todavía no abriste ningún mes. arrancá por el primero.", con el resumen de lo armado y el botón para invitar al contador.
 
 ## Versión 2: qué cambia
-- **Más color, dentro del manual:**
-  - la bienvenida y el tablero vacío tienen un bloque fuego;
-  - el mapa tiene nodos y flechas en fuego, con los números de los controles en negro para que se lean;
-  - la opción elegida se pinta de fuego.
-  - Sigue habiendo un solo botón fuego por pantalla.
+- **Más color sin perder la sobriedad:** el tono "un poco snob" de la versión 1 se mantiene y el fuego va como acento medido:
+  - en el mapa, las flechas;
+  - en la opción elegida, un punto (borde negro);
+  - en la bienvenida, el vapor de la taza;
+  - en el tablero, una línea y el primer día del calendario.
+  - Los bloques grandes son negros, no naranjas, y sigue habiendo un solo botón fuego por pantalla.
 - **Lo editorial del onboarding:**
   - arte pixel propio, hecho en código con los colores del manual: una taza en la bienvenida y un calendario con el primer día marcado en el tablero;
   - un lugar bien marcado para la foto B&N surrealista. Falta una imagen propia o con licencia libre, y no se usó ninguna con derechos de terceros.
@@ -32,9 +33,10 @@
   - transición al cambiar de paso;
   - el mapa se dibuja pieza por pieza y flecha por flecha;
   - los totales de la apertura cuentan hasta su valor;
-  - la opción elegida responde con un pequeño pulso;
+  - la opción elegida responde con un pulso apenas visible;
   - la barra de pasos se llena y las etiquetas aparecen.
   - Con `prefers-reduced-motion` todo se apaga y los números se muestran directo.
+- **Botón de tema:** un ícono de luna o de sol, que muestra el modo al que se cambia, con `aria-label` ("Cambiar a modo oscuro" o "Cambiar a modo claro").
 - **Mayúscula inicial en todos los títulos,** también en el display ("Armemos tu finperz.", "Todavía no abriste ningún mes. Arrancá por el primero."). La marca sigue en minúscula.
 - **Para el manual:** si Cristian aprueba la versión 2, hay que actualizar el skill `finperz-ui`, que hoy pide minúscula con punto en el display.
 

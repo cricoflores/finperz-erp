@@ -49,6 +49,7 @@ a { color: inherit; }
   color: var(--ink-muted);
 }
 .tema {
+  display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0 !important;
   background: transparent; border: 1px solid var(--line); color: var(--ink);
   border-radius: var(--radius-pill); padding: 6px 12px; font: 400 14px/20px var(--font-sans); cursor: pointer;
 }
@@ -160,12 +161,13 @@ tr.total td { font-weight: 500; border-bottom: 0; border-top: 1px solid var(--in
 /* ===== Versión 2: más color (dentro del manual) y movimiento ===== */
 
 /* Opción elegida en fuego */
-.opcion input:checked + .caja { background: var(--fuego); border-color: var(--fuego); box-shadow: none; color: var(--on-fuego); }
-.opcion input:checked + .caja small { color: var(--on-fuego); }
+.opcion .caja { position: relative; }
+.opcion input:checked + .caja { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.opcion input:checked + .caja::after { content: ""; position: absolute; top: 14px; right: 14px; width: 8px; height: 8px; border-radius: 50%; background: var(--fuego); }
 .opcion .caja { transition: background-color .18s ease, border-color .18s ease, transform .18s ease; }
 .opcion:hover .caja { border-color: var(--ink); }
 .opcion input:checked + .caja { animation: elegir .26s ease-out; }
-@keyframes elegir { 0% { transform: scale(.97); } 60% { transform: scale(1.015); } 100% { transform: scale(1); } }
+@keyframes elegir { 0% { transform: scale(.985); } 100% { transform: scale(1); } }
 
 /* Chips: aparecen con un pequeño salto */
 .chip { animation: aparecer .22s ease-out both; }
@@ -180,7 +182,12 @@ main { animation: entrar .35s ease-out both; }
 @keyframes entrar { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 body.saliendo main { opacity: 0; transform: translateY(-6px); transition: opacity .15s ease-in, transform .15s ease-in; }
 
-/* Bloque fuego (bienvenida y tablero) */
+/* Bloque negro con acento fuego (bienvenida y tablero) */
+.bloque-ink { background: var(--ink); color: var(--piedra-raised); border-radius: var(--radius-lg); padding: var(--space-8); position: relative; overflow: hidden; }
+.bloque-ink .label { color: var(--piedra); opacity: .75; }
+.bloque-ink .btn-sec { border-color: var(--ink-muted); color: var(--piedra-raised); }
+.acento { display: block; width: 48px; height: 4px; border-radius: 2px; background: var(--fuego); transform-origin: left; animation: llenar .6s .2s ease-out both; }
+/* Bloque fuego (no se usa en v2 final; queda por si se quiere más color) */
 .bloque-fuego { background: var(--fuego); color: var(--on-fuego); border-radius: var(--radius-lg); padding: var(--space-8); position: relative; overflow: hidden; }
 .bloque-fuego .label { color: var(--on-fuego); opacity: .8; }
 .bloque-fuego .muted, .bloque-fuego .small { color: var(--on-fuego); }

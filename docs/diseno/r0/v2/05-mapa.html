@@ -14,21 +14,21 @@
   .camino + .camino { margin-top: var(--space-4); }
   .camino h3 { margin-bottom: var(--space-4); }
   .cadena { display: flex; align-items: stretch; flex-wrap: wrap; row-gap: var(--space-3); }
-  .nodo { border: 2px solid var(--fuego); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); min-width: 120px; background: var(--piedra); }
+  .nodo { border: 1px solid var(--ink); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); min-width: 120px; background: var(--piedra); }
   .nodo strong { display: block; font-weight: 500; font-size: 15px; line-height: 20px; }
   .nodo .cuenta { display: block; font-size: 12px; line-height: 16px; }
-  .nodo.origen { background: var(--fuego); color: var(--on-fuego); border-color: var(--fuego); }
-  .nodo.origen .cuenta { color: var(--on-fuego); }
+  .nodo.origen { background: var(--ink); color: var(--piedra-raised); border-color: var(--ink); }
+  .nodo.origen .cuenta { color: var(--piedra); opacity: .75; }
   .flecha { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 76px; padding: 0 var(--space-2); }
-  .flecha .linea { position: relative; width: 100%; height: 3px; background: var(--fuego); border-radius: 2px; }
+  .flecha .linea { position: relative; width: 100%; height: 2px; background: var(--fuego); }
   .flecha .linea::after { content: ""; position: absolute; right: -2px; top: -5px; border: 6px solid transparent; border-left: 9px solid var(--fuego); border-right: 0; }
   .flecha .n { font: 500 11px/16px var(--font-mono); letter-spacing: .04em; color: var(--piedra-raised); background: var(--ink); border-radius: var(--radius-pill); padding: 1px 7px; margin-bottom: 6px; }
   .flecha .que { font-size: 12px; line-height: 16px; color: var(--ink-muted); margin-top: 6px; text-align: center; }
   /* El mapa se dibuja de a una pieza */
-  .dibujar { animation: aparecer .3s ease-out both; animation-delay: calc(var(--i) * 140ms); }
-  .flecha.dibujar .linea { animation: trazo .3s ease-out both; animation-delay: calc(var(--i) * 140ms); }
+  .dibujar { animation: aparecer .3s ease-out both; animation-delay: calc(var(--i) * 90ms); }
+  .flecha.dibujar .linea { animation: trazo .3s ease-out both; animation-delay: calc(var(--i) * 90ms); }
   @keyframes trazo { from { clip-path: inset(-8px 100% -8px 0); } to { clip-path: inset(-8px -12px -8px 0); } }
-  .controles li { animation: aparecer .3s ease-out both; animation-delay: calc(var(--i) * 140ms); }
+  .controles li { animation: aparecer .3s ease-out both; animation-delay: calc(var(--i) * 90ms); }
   .controles { position: sticky; top: var(--space-4); }
   .controles ol { list-style: none; padding: 0; margin: 0; }
   .controles li { display: grid; grid-template-columns: 32px 1fr; gap: var(--space-2); padding: var(--space-3) 0; border-bottom: 1px solid var(--line); }
@@ -54,7 +54,7 @@
 <body>
 <header class="top">
   <a class="logo" href="index.html">finperz</a>
-  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button">Claro / oscuro</button></div>
+  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
 </header>
 <ol class="pasos" aria-label="Pasos">
   <li class="hecho"><span class="seg"></span><span class="nombre">Vos</span></li>

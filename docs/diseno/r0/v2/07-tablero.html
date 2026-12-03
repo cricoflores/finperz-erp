@@ -10,8 +10,8 @@
 <script src="maqueta.js"></script>
 <style>
   .vacio { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-4); align-items: stretch; }
-  .bloque-fuego { display: grid; align-content: space-between; gap: var(--space-8); min-height: 460px; }
-  .bloque-fuego .display { font-size: 64px; }
+  .bloque-ink { display: grid; align-content: space-between; gap: var(--space-8); min-height: 460px; }
+  .bloque-ink .display { font-size: 64px; }
   .hecho-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
   .hecho-lista li { display: flex; gap: var(--space-3); font-size: 15px; line-height: 22px; animation: aparecer .3s ease-out both; }
   .hecho-lista li:nth-child(2) { animation-delay: .1s; } .hecho-lista li:nth-child(3) { animation-delay: .2s; }
@@ -19,19 +19,20 @@
   .columna-arte { display: grid; gap: var(--space-4); grid-template-rows: auto 1fr; }
   .columna-arte .card { display: grid; place-items: center; }
   .columna-arte .pixel { width: min(220px, 70%); }
-  @media (max-width: 800px) { .vacio { grid-template-columns: 1fr; } .bloque-fuego { min-height: 0; } .bloque-fuego .display { font-size: 44px; } }
+  @media (max-width: 800px) { .vacio { grid-template-columns: 1fr; } .bloque-ink { min-height: 0; } .bloque-ink .display { font-size: 44px; } }
 </style>
 </head>
 <body>
 <header class="top">
   <a class="logo" href="index.html">finperz</a>
-  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button">Claro / oscuro</button></div>
+  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
 </header>
 <main class="ancho">
   <section class="vacio">
-    <div class="bloque-fuego">
+    <div class="bloque-ink">
       <div>
-        <p class="label" id="negocio-label">/ Café Ejemplo :</p>
+        <span class="acento"></span>
+        <p class="label" id="negocio-label" style="margin-top:var(--space-4)">/ Café Ejemplo :</p>
         <h1 class="display">Todavía no abriste ningún mes. Arrancá por el primero.</h1>
       </div>
       <div style="display:grid;gap:var(--space-6)">
@@ -41,7 +42,7 @@
           <li>Ya podés invitar a tu contador.</li>
         </ul>
         <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
-          <a class="btn btn-ink" id="abrir-mes" href="#">Abrir diciembre</a>
+          <a class="btn btn-fuego" id="abrir-mes" href="#">Abrir diciembre</a>
           <a class="btn btn-sec" href="#">Invitar a mi contador</a>
         </div>
       </div>
