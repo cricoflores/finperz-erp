@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tus finanzas · finperz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R0 · datos inventados</span><button class="tema" type="button">Claro / oscuro</button></div>
+</header>
+<ol class="pasos" aria-label="Pasos">
+  <li class="hecho"><span class="seg"></span><span class="nombre">Vos</span></li>
+  <li class="actual" aria-current="step"><span class="seg"></span><span class="nombre">Tus finanzas</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu negocio</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu mapa</span></li>
+  <li><span class="seg"></span><span class="nombre">Primer día</span></li>
+</ol>
+<main>
+  <p class="label">Paso 2 de 5</p>
+  <h1><span data-nombre>Ana</span>, ¿llevás tus finanzas personales?</h1>
+  <p class="bajada">Si tu negocio y tu bolsillo se mezclan (una tarjeta tuya que paga cosas del café, plata que sacás para vos), conviene que finperz sepa qué cuentas tenés.</p>
+
+  <fieldset class="campo">
+    <legend class="sr">Finanzas personales</legend>
+    <div class="opciones">
+      <label class="opcion"><input type="radio" name="personal" value="si" data-campo="personal"><span class="caja"><strong>Sí</strong><small>Te pregunto qué cuentas y tarjetas tenés.</small></span></label>
+      <label class="opcion"><input type="radio" name="personal" value="no" data-campo="personal"><span class="caja"><strong>Por ahora no</strong><small>Lo podés sumar cuando quieras.</small></span></label>
+    </div>
+  </fieldset>
+
+  <div data-si="personal=si">
+    <div class="card">
+      <div class="campo" data-lista="personalBancos">
+        <label for="pb">Bancos</label>
+        <div class="chips"></div>
+        <form class="agregar"><input id="pb" type="text" placeholder="Ej.: Banco Norte"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
+      </div>
+      <div class="campo" data-lista="personalBilleteras">
+        <label for="pw">Billeteras virtuales</label>
+        <div class="chips"></div>
+        <form class="agregar"><input id="pw" type="text" placeholder="Ej.: Billetera Ejemplo"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
+      </div>
+      <div class="campo" data-lista="personalInversiones">
+        <label for="pi">Cuentas de inversión</label>
+        <div class="chips"></div>
+        <form class="agregar"><input id="pi" type="text" placeholder="Ej.: Fondo común Ejemplo"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
+      </div>
+      <div class="campo" data-lista="personalTarjetas" style="margin-bottom:0">
+        <label for="pt">Tarjetas de crédito</label>
+        <div class="chips"></div>
+        <form class="agregar"><input id="pt" type="text" placeholder="Ej.: Visa Banco Norte"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
+        <p class="ayuda">Si alguna la usás para gastos del negocio, en el último paso cargás su deuda.</p>
+      </div>
+    </div>
+    <p class="aviso" style="margin-top:var(--space-4)">Por ahora guardamos estas cuentas y las usamos para tus tarjetas y para la plata que pasa entre vos y el negocio (cuenta particular del titular). El libro personal completo llega en una versión que viene.</p>
+  </div>
+
+  <div class="acciones">
+    <a class="btn btn-sec" href="02-vos.html">Volver</a>
+    <a class="btn btn-ink" href="04-negocio.html">Seguir</a>
+  </div>
+</main>
+</body>
+</html>
