@@ -1,9 +1,9 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 01/12/2026 (tarde), por el CEO.
+- **Actualizado:** 03/12/2026, por el CEO.
 - **Para qué sirve:** una sesión nueva (de cualquier rol o cuenta) lee **esto primero** y retoma sin el historial de chat. Después lee `CLAUDE.md`, `docs/decisiones.md` y `docs/metodo.md`.
 
 ## Dónde estamos
-**FASE 1: construcción del núcleo — las 8 fichas mergeadas; falta el cierre de fase en cinco partes y la aprobación de Cristian.** La v1 (`docs/vision/v1.md`) y la arquitectura (`docs/arquitectura/propuesta-v1.md`) están aprobadas. Programan los bots de Cristian; el equipo Claude define, revisa y mergea (D-007).
+**FASE 1 terminada; cierre en `docs/cierres/fase-1.md`, esperando la aprobación de Cristian. Sigue la FASE 2 (`docs/vision/fase-2.md`), que arranca por R0.** La v1 (`docs/vision/v1.md`) y la arquitectura (`docs/arquitectura/propuesta-v1.md`) están aprobadas. Programan los bots de Cristian; el equipo Claude define, revisa y mergea (D-007).
 
 | Ficha | Issue | PR | Estado |
 |---|---|---|---|
@@ -15,6 +15,7 @@
 | F1-06 Importación idempotente y bandeja | #31 | #44 | ✅ mergeado (mejora: separar 3 pruebas que comprueban dos cosas juntas) |
 | F1-07 API REST y MCP | #32 | #46 | ✅ mergeado (clave de asistente fzia_; OAuth en fase 2; mejoras: pruebas que dependen del orden, texto del TOTP) |
 | F1-08 Copias de seguridad probadas | #33 | #48 | ✅ mergeado (más adelante: prueba de segundo job sin environment y variantes de escritura en workflows) |
+| F1-09 Recorrido guiado, errores claros y pruebas portables | #53 | #54 | ✅ mergeado |
 | F2-01 Cotizaciones reales (ArgentinaDatos + BCRA) | #37 | — | fase 2; definido: BNA vendedor **billete**, configurable |
 
 ## El circuito de una ficha
