@@ -1,6 +1,6 @@
 # FINPERZ ERP
 
-ERP de código abierto (AGPL-3.0). La primera versión apunta a cerrar un mes completo de una cafetería monotributista dentro de FINPERZ, sin planillas. El repositorio tiene la base técnica para empezar la fase 1.
+ERP de código abierto (AGPL-3.0). La primera versión apunta a cerrar un mes completo de una cafetería monotributista dentro de FINPERZ, sin planillas. Este repositorio contiene el núcleo de la fase 1.
 
 ## Probalo desde un clon nuevo
 
@@ -175,7 +175,7 @@ VENTAS=$(cuenta 4.1.01)
 PRESTAMO_USD=$(cuenta 2.4.01)
 ```
 
-El alta responde `201` con `{"id":"…"}`. El detalle responde `200` con los dos libros que arrancan el 1 de enero de 2026. Cargar el plan responde `201` con `{}`. El `GET` responde `200` y lista las cuentas de activo, pasivo, patrimonio, ingresos y egresos del modelo de gastronomía. Ahí encontrás Caja en ARS (1.1.01), Ventas (4.1.01) y Préstamos en USD (2.4.01). Una cuenta **imputable** admite movimientos. Un rubro agrupa cuentas.
+El alta responde `201` con `{"id":"…"}`. El detalle responde `200` con los dos libros que arrancan el 1 de enero de 2026. Cargar el plan responde `201` con `{}`. El `GET` responde `200` y lista las cuentas de activo, pasivo, patrimonio, ingresos y egresos del modelo de gastronomía. Ahí encontrás Caja en ARS (1.1.01), Ventas de salón (4.1.01) y Préstamo en USD (ejemplo) (2.4.01). Una cuenta **imputable** admite movimientos. Un rubro agrupa cuentas.
 
 ### 4. Cargá una venta en ARS y un préstamo en USD, y revertí la venta
 
@@ -203,7 +203,7 @@ api POST "/asientos/$ASIENTO_VENTA/reversa" \
 api GET "/libros/$LIBRO/asientos" | jq 'map({numero,tipo,renglones})'
 ```
 
-La venta responde `201` con su `id` y `numero: 1`. La cotización responde `200` con `estado: "registrada"` y un ID **numérico en texto**. El préstamo responde `201` con `numero: 2`. El detalle conserva los 1.000 centavos USD del préstamo y su equivalente de 1.450.500 centavos ARS. La reversa responde `201` con `numero: 3` y `tipo: "reversa"`. Una reversa registra el asiento inverso y conserva el original.
+La venta responde `201` con su `id` y `numero: 1`. La cotización responde `200` con `estado: "registrada"` y un ID **numérico en texto**. El préstamo responde `201` con `numero: 2`. La reversa responde `201` con `numero: 3`. Al listar los asientos, el detalle conserva los 1.000 centavos USD del préstamo y su equivalente de 1.450.500 centavos ARS. El asiento 3 figura con `tipo: "reversa"` y compensa el original.
 
 ### 5. Cerrá enero y comprobá el bloqueo
 
