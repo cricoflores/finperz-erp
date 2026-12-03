@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquetas R0 · finperz (v2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+<style>
+  .indice { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); }
+  .indice li { border-bottom: 1px solid var(--line); }
+  .indice a { display: grid; grid-template-columns: 48px 1fr auto; gap: var(--space-3); padding: var(--space-4) 0; text-decoration: none; align-items: baseline; }
+  .indice a:hover strong { text-decoration: underline; }
+  .indice .n { font: 500 11px/16px var(--font-mono); letter-spacing: .08em; color: var(--ink-muted); }
+  .indice strong { font-weight: 500; }
+  .indice .crit { font: 500 11px/16px var(--font-mono); letter-spacing: .08em; color: var(--ink-muted); text-transform: uppercase; }
+  @media (max-width: 640px) { .indice a { grid-template-columns: 36px 1fr; } .indice .crit { grid-column: 2; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button">Claro / oscuro</button></div>
+</header>
+<main>
+  <p class="label">/ Versión 2 :</p>
+  <h1>R0 · Entrar y poner en marcha</h1>
+  <p class="bajada">Maquetas navegables para que Cristian las apruebe antes de programar. Todos los datos son inventados (Café Ejemplo). Las respuestas se guardan solo en tu navegador, y el mapa y el tablero se arman con lo que elijas.</p>
+  <div class="aviso" style="border-left-color:var(--fuego);margin-bottom:var(--space-8)"><strong>Qué cambia contra la <a href="../index.html">versión 1</a>:</strong> más fuego (bienvenida, tablero, mapa y opción elegida), arte pixel propio y un lugar marcado para la foto B&amp;N, movimiento sutil (cambio de paso, mapa que se dibuja, totales que cuentan, respuesta al elegir) y títulos con mayúscula inicial. Si tu sistema pide reducir el movimiento, las animaciones se apagan.</div>
+  <ol class="indice">
+    <li><a href="01-bienvenida.html"><span class="n">01</span><span><strong>Bienvenida</strong><br><span class="small muted">Qué va a pasar y cuánto tarda.</span></span><span class="crit">R0.1</span></a></li>
+    <li><a href="02-vos.html"><span class="n">02</span><span><strong>¿Cómo te llamás?</strong><br><span class="small muted">Pregunta 1 del cuestionario.</span></span><span class="crit"></span></a></li>
+    <li><a href="03-personal.html"><span class="n">03</span><span><strong>¿Llevás tus finanzas personales?</strong><br><span class="small muted">Bancos, billeteras, inversiones y tarjetas. Pregunta 2.</span></span><span class="crit"></span></a></li>
+    <li><a href="04-negocio.html"><span class="n">04</span><span><strong>¿Llevás tu negocio?</strong><br><span class="small muted">Punto de venta, bancos, billeteras y por dónde cobra. Pregunta 3.</span></span><span class="crit"></span></a></li>
+    <li><a href="05-mapa.html"><span class="n">05</span><span><strong>Mapa del flujo de cobro</strong><br><span class="small muted">Cada flecha numerada es un control del cierre. Pregunta 4.</span></span><span class="crit">R0.0</span></a></li>
+    <li><a href="06-primer-dia.html"><span class="n">06</span><span><strong>Fecha de arranque y apertura</strong><br><span class="small muted">Saldos, stock inicial, tarjeta con cuotas, préstamo en USD y cuadre. Pregunta 5.</span></span><span class="crit">R0.2 · R0.4 · R0.5 · R0.6</span></a></li>
+    <li><a href="07-tablero.html"><span class="n">07</span><span><strong>Tablero vacío</strong><br><span class="small muted">Lo que ve después de abrir el libro.</span></span><span class="crit"></span></a></li>
+  </ol>
+  <p class="ayuda" style="margin-top:var(--space-6)">La explicación del recorrido y lo que queda para la próxima tanda está en <code>README.md</code>, en la carpeta de arriba.</p>
+  <p class="small muted"><a href="#" data-reiniciar>Volver a los datos de ejemplo</a></p>
+</main>
+</body>
+</html>

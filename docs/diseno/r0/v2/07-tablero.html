@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tablero · finperz (v2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+<style>
+  .vacio { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-4); align-items: stretch; }
+  .bloque-fuego { display: grid; align-content: space-between; gap: var(--space-8); min-height: 460px; }
+  .bloque-fuego .display { font-size: 64px; }
+  .hecho-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
+  .hecho-lista li { display: flex; gap: var(--space-3); font-size: 15px; line-height: 22px; animation: aparecer .3s ease-out both; }
+  .hecho-lista li:nth-child(2) { animation-delay: .1s; } .hecho-lista li:nth-child(3) { animation-delay: .2s; }
+  .hecho-lista li::before { content: "✓"; font-family: var(--font-mono); }
+  .columna-arte { display: grid; gap: var(--space-4); grid-template-rows: auto 1fr; }
+  .columna-arte .card { display: grid; place-items: center; }
+  .columna-arte .pixel { width: min(220px, 70%); }
+  @media (max-width: 800px) { .vacio { grid-template-columns: 1fr; } .bloque-fuego { min-height: 0; } .bloque-fuego .display { font-size: 44px; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button">Claro / oscuro</button></div>
+</header>
+<main class="ancho">
+  <section class="vacio">
+    <div class="bloque-fuego">
+      <div>
+        <p class="label" id="negocio-label">/ Café Ejemplo :</p>
+        <h1 class="display">Todavía no abriste ningún mes. Arrancá por el primero.</h1>
+      </div>
+      <div style="display:grid;gap:var(--space-6)">
+        <ul class="hecho-lista">
+          <li><span>El libro arranca el <span id="fecha">01/12/2026</span>, con la apertura cuadrada.</span></li>
+          <li><span><span id="ncontroles">7</span> controles armados a partir de tu mapa.</span></li>
+          <li>Ya podés invitar a tu contador.</li>
+        </ul>
+        <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
+          <a class="btn btn-ink" id="abrir-mes" href="#">Abrir diciembre</a>
+          <a class="btn btn-sec" href="#">Invitar a mi contador</a>
+        </div>
+      </div>
+    </div>
+    <div class="columna-arte">
+      <div class="card"><div class="pixel" id="calendario"></div></div>
+      <div class="placeholder-foto">Lugar para foto B&amp;N surrealista<br>(placeholder: falta una imagen propia o con licencia libre)</div>
+    </div>
+  </section>
+  <p class="small muted" style="margin-top:var(--space-6)"><a href="index.html">Volver al índice de la maqueta</a> · <a href="#" data-reiniciar>Borrar mis respuestas de prueba</a></p>
+</main>
+<script>
+(function () {
+  var d = R0.leer();
+  var meses = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+  var f = (d.arranque || "2026-12-01").split("-");
+  document.getElementById("fecha").textContent = f[2] + "/" + f[1] + "/" + f[0];
+  document.getElementById("abrir-mes").textContent = "Abrir " + meses[parseInt(f[1], 10) - 1];
+  document.getElementById("negocio-label").textContent = "/ " + (d.negocio || "Tu negocio") + " :";
+  var por = { efectivo: 2, tarjeta: 2, qr: 3, transferencia: 1 }, n = 0;
+  (d.cobros || []).forEach(function (k) { n += por[k] || 0; });
+  document.getElementById("ncontroles").textContent = n;
+  R0Mov.pixel(document.getElementById("calendario"), [
+    "...i.......i.....",
+    "iiiiiiiiiiiiiiiii",
+    "iiiiiiiiiiiiiiiii",
+    "iiiiiiiiiiiiiiiii",
+    "ifffipppipppipppi",
+    "ifffipppipppipppi",
+    "ifffipppipppipppi",
+    "iiiiiiiiiiiiiiiii",
+    "ipppipppipppipppi",
+    "ipppipppipppipppi",
+    "ipppipppipppipppi",
+    "iiiiiiiiiiiiiiiii",
+    "ipppipppipppipppi",
+    "ipppipppipppipppi",
+    "ipppipppipppipppi",
+    "iiiiiiiiiiiiiiiii"
+  ], "Un calendario vacío con el primer día marcado, en arte pixel");
+})();
+</script>
+</body>
+</html>

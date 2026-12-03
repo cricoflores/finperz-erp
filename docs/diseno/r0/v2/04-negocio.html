@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tu negocio · finperz (v2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button">Claro / oscuro</button></div>
+</header>
+<ol class="pasos" aria-label="Pasos">
+  <li class="hecho"><span class="seg"></span><span class="nombre">Vos</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tus finanzas</span></li>
+  <li class="actual" aria-current="step"><span class="seg"></span><span class="nombre">Tu negocio</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu mapa</span></li>
+  <li><span class="seg"></span><span class="nombre">Primer día</span></li>
+</ol>
+<main>
+  <p class="label">Paso 3 de 5</p>
+  <h1>¿Llevás tu negocio?</h1>
+  <p class="bajada">Con estas respuestas dibujamos por dónde entra la plata y armamos los controles del cierre.</p>
+
+  <fieldset class="campo">
+    <legend class="sr">Negocio</legend>
+    <div class="opciones">
+      <label class="opcion"><input type="radio" name="empresa" value="si" data-campo="empresa"><span class="caja"><strong>Sí</strong><small>Tengo un comercio y quiero cerrar el mes acá.</small></span></label>
+      <label class="opcion"><input type="radio" name="empresa" value="no" data-campo="empresa"><span class="caja"><strong>No</strong><small>Solo mis finanzas personales.</small></span></label>
+    </div>
+  </fieldset>
+
+  <div data-si="empresa=si">
+    <div class="card">
+      <div class="campo">
+        <label for="negocio">¿Cómo se llama?</label>
+        <input id="negocio" type="text" data-campo="negocio">
+      </div>
+
+      <fieldset class="campo">
+        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Qué punto de venta usás?</legend>
+        <div class="opciones">
+          <label class="opcion"><input type="radio" name="pos" value="fudo" data-campo="pos"><span class="caja"><strong>Fudo</strong><small>Importamos ventas, gastos y movimientos de caja.</small></span></label>
+          <label class="opcion"><input type="radio" name="pos" value="cucina" data-campo="pos"><span class="caja"><strong>Cucina</strong><small>Lo anotamos. Por ahora cargás las ventas a mano.</small></span></label>
+          <label class="opcion"><input type="radio" name="pos" value="maxirest" data-campo="pos"><span class="caja"><strong>Maxirest</strong><small>Lo anotamos. Por ahora cargás las ventas a mano.</small></span></label>
+          <label class="opcion"><input type="radio" name="pos" value="otro" data-campo="pos"><span class="caja"><strong>Otro o ninguno</strong><small>Cargás las ventas a mano o con una planilla.</small></span></label>
+        </div>
+      </fieldset>
+
+      <div class="campo" data-lista="bancos">
+        <label for="b">¿Qué bancos tiene el negocio?</label>
+        <div class="chips"></div>
+        <form class="agregar"><input id="b" type="text" placeholder="Ej.: Banco Sur"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
+      </div>
+
+      <div class="campo" data-lista="billeteras">
+        <label for="w">¿Y billeteras virtuales?</label>
+        <div class="chips"></div>
+        <form class="agregar"><input id="w" type="text" placeholder="Ej.: Billetera Ejemplo"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
+        <p class="ayuda">Donde caen los cobros con QR.</p>
+      </div>
+
+      <fieldset class="campo" style="margin-bottom:0">
+        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Por dónde te pagan?</legend>
+        <div class="opciones">
+          <label class="opcion"><input type="checkbox" value="efectivo" data-campo="cobros"><span class="caja"><strong>Efectivo</strong></span></label>
+          <label class="opcion"><input type="checkbox" value="tarjeta" data-campo="cobros"><span class="caja"><strong>Tarjetas</strong><small>Débito y crédito, con posnet.</small></span></label>
+          <label class="opcion"><input type="checkbox" value="qr" data-campo="cobros"><span class="caja"><strong>QR</strong><small>Te cae en una billetera.</small></span></label>
+          <label class="opcion"><input type="checkbox" value="transferencia" data-campo="cobros"><span class="caja"><strong>Transferencias</strong><small>Directo al banco.</small></span></label>
+        </div>
+      </fieldset>
+    </div>
+  </div>
+
+  <div class="acciones">
+    <a class="btn btn-sec" href="03-personal.html">Volver</a>
+    <a class="btn btn-ink" href="05-mapa.html">Ver mi mapa</a>
+  </div>
+</main>
+</body>
+</html>

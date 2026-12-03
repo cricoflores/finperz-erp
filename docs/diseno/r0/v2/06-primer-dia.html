@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Primer día · finperz (v2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+<style>
+  .lado { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+  td input.monto { height: 36px; width: 160px; font-size: 14px; }
+  .detalle { font-size: 13px; line-height: 18px; color: var(--ink-muted); margin-top: 2px; }
+  .cuadre { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
+  .cuadre .kpi { font: 300 36px/1.1 var(--font-sans); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .separar { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+  .check { display: flex; gap: var(--space-2); align-items: center; font-size: 14px; cursor: pointer; }
+  .check input { width: 18px; height: 18px; accent-color: var(--ink); }
+  @media (max-width: 900px) { .lado { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) { .cuadre { grid-template-columns: 1fr; } td input.monto { width: 130px; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button">Claro / oscuro</button></div>
+</header>
+<ol class="pasos" aria-label="Pasos">
+  <li class="hecho"><span class="seg"></span><span class="nombre">Vos</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tus finanzas</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tu negocio</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tu mapa</span></li>
+  <li class="actual" aria-current="step"><span class="seg"></span><span class="nombre">Primer día</span></li>
+</ol>
+<main class="ancho">
+  <p class="label">Paso 5 de 5</p>
+  <h1>¿Desde qué día llevás finperz?</h1>
+  <p class="bajada">El libro arranca ese día. Cargá lo que tenías y lo que debías al terminar el día anterior: con eso armamos la apertura (asiento de apertura).</p>
+
+  <div class="campo">
+    <label for="arranque">Fecha de arranque</label>
+    <input id="arranque" type="date" data-campo="arranque" style="max-width:220px">
+    <p class="ayuda">Te conviene el primer día de un mes: así el primer cierre es un mes entero.</p>
+  </div>
+
+  <div class="lado">
+    <section class="card">
+      <h2>Lo que tenés</h2>
+      <div class="tabla-scroll">
+      <table>
+        <thead><tr><th>Cuenta</th><th class="num">Saldo</th></tr></thead>
+        <tbody id="activos">
+          <tr><td><label for="a1">Caja</label><div class="cuenta">1.1.01</div></td><td class="num"><input id="a1" class="monto" inputmode="decimal" value="180.000,00"></td></tr>
+          <tr><td><label for="a2">Banco Norte</label><div class="cuenta">1.1.02</div></td><td class="num"><input id="a2" class="monto" inputmode="decimal" value="6.450.000,00"></td></tr>
+          <tr><td><label for="a3">Banco Sur</label><div class="cuenta">1.1.04 · cuenta nueva</div></td><td class="num"><input id="a3" class="monto" inputmode="decimal" value="620.000,00"></td></tr>
+          <tr><td><label for="a4">Billetera Ejemplo</label><div class="cuenta">1.1.03</div></td><td class="num"><input id="a4" class="monto" inputmode="decimal" value="95.500,00"></td></tr>
+          <tr><td><label for="a5">Tarjetas a acreditar</label><div class="cuenta">1.2.01</div><div class="detalle">Ventas con tarjeta que todavía no te pagaron.</div></td><td class="num"><input id="a5" class="monto" inputmode="decimal" value="310.000,00"></td></tr>
+          <tr><td><label for="a6">Mercadería en stock</label><div class="cuenta">1.3.01</div><div class="detalle">Tu stock inicial. Es el punto de partida del costo de mercadería.</div></td><td class="num"><input id="a6" class="monto" inputmode="decimal" value="1.200.000,00"></td></tr>
+        </tbody>
+        <tfoot><tr class="total"><td>Total</td><td class="num" id="t-activos"></td></tr></tfoot>
+      </table>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:0">
+      <h2>Lo que debés</h2>
+      <div class="tabla-scroll">
+      <table>
+        <thead><tr><th>Cuenta</th><th class="num">Saldo</th></tr></thead>
+        <tbody id="pasivos">
+          <tr><td><label for="p1">Visa Banco Norte</label><div class="cuenta">2.2.01 · titular: <span data-nombre>Ana</span></div>
+            <div class="detalle">Próximo resumen $ 60.000,00 + 4 cuotas que faltan de $ 25.000,00. Va la deuda total, no solo el próximo resumen.</div></td>
+            <td class="num"><input id="p1" class="monto" inputmode="decimal" value="160.000,00"></td></tr>
+          <tr><td><label for="p2">Sueldos a pagar</label><div class="cuenta">2.3.01</div></td><td class="num"><input id="p2" class="monto" inputmode="decimal" value="850.000,00"></td></tr>
+          <tr><td><label for="p3">Préstamo en dólares</label><div class="cuenta">2.4.01</div>
+            <div class="detalle">USD 5.000,00 × $ 1.200,00 (BNA vendedor billete del día anterior al arranque; cotización de ejemplo). Guardamos la fuente.</div></td>
+            <td class="num"><span id="p3" data-fijo="6000000">$ 6.000.000,00</span></td></tr>
+        </tbody>
+        <tfoot><tr class="total"><td>Total</td><td class="num" id="t-pasivos"></td></tr></tfoot>
+      </table>
+      </div>
+    </section>
+  </div>
+
+  <section class="card-negra" style="margin-top:var(--space-4)">
+    <div class="cuadre">
+      <div><div class="label">/ Lo que tenés :</div><div class="kpi" id="k-act"></div></div>
+      <div><div class="label">/ Lo que debés :</div><div class="kpi" id="k-pas"></div></div>
+      <div><div class="label">/ Capital (lo que es tuyo) :</div><div class="kpi" id="k-cap"></div></div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top:var(--space-4)">
+    <h3>A dónde va la diferencia</h3>
+    <p class="small muted" style="margin:0">La diferencia entre lo que tenés y lo que debés va a Capital (3.1.01). Si querés, separá una parte como resultados de años anteriores.</p>
+    <div class="separar">
+      <label class="check"><input type="checkbox" id="separar"> Separar resultados de años anteriores (3.2.01)</label>
+      <div id="bloque-separar" class="oculto" style="margin-top:var(--space-4)">
+        <table>
+          <tbody>
+            <tr><td><label for="s1">Capital</label><div class="cuenta">3.1.01</div></td><td class="num"><input id="s1" class="monto" inputmode="decimal" value="1.500.000,00"></td></tr>
+            <tr><td><label for="s2">Resultados acumulados</label><div class="cuenta">3.2.01</div></td><td class="num"><input id="s2" class="monto" inputmode="decimal" value="345.500,00"></td></tr>
+          </tbody>
+        </table>
+        <p class="ayuda"><a href="#" id="probar-error">Mirá qué pasa si no cuadra</a></p>
+      </div>
+    </div>
+  </section>
+
+  <div id="error" class="aviso aviso-error oculto" role="alert" style="margin-top:var(--space-4)"></div>
+  <div id="ok" class="aviso" style="margin-top:var(--space-4);border-left-color:var(--fuego)">La apertura cuadra: lo que tenés es igual a lo que debés más tu capital.</div>
+
+  <div class="acciones">
+    <a class="btn btn-sec" href="05-mapa.html">Volver</a>
+    <a class="btn btn-fuego" id="abrir" href="07-tablero.html">Abrir el libro</a>
+  </div>
+</main>
+<script>
+(function () {
+  function cent(txt) {
+    var s = String(txt).replace(/[^\d,.-]/g, "").replace(/\./g, "").replace(",", ".");
+    var n = Math.round(parseFloat(s) * 100);
+    return isNaN(n) ? 0 : n;
+  }
+  function p(c) { return R0.pesos(c / 100); }
+  function suma(sel) {
+    var t = 0;
+    document.querySelectorAll(sel + " input.monto").forEach(function (i) { t += cent(i.value); });
+    document.querySelectorAll(sel + " [data-fijo]").forEach(function (e) { t += parseInt(e.getAttribute("data-fijo"), 10) * 100; });
+    return t;
+  }
+  var primera = true;
+  var sep = document.getElementById("separar");
+  var abrir = document.getElementById("abrir");
+
+  function calcular() {
+    var a = suma("#activos"), d = suma("#pasivos"), cap = a - d;
+    var vals = [["t-activos", a], ["t-pasivos", d], ["k-act", a], ["k-pas", d], ["k-cap", cap]];
+    vals.forEach(function (v) {
+      var e = document.getElementById(v[0]);
+      if (primera) R0Mov.contar(e, v[1], p); else e.textContent = p(v[1]);
+    });
+    primera = false;
+    document.getElementById("bloque-separar").classList.toggle("oculto", !sep.checked);
+
+    var asignado = sep.checked ? cent(document.getElementById("s1").value) + cent(document.getElementById("s2").value) : cap;
+    var dif = cap - asignado;
+    var err = document.getElementById("error");
+    if (dif !== 0) {
+      err.innerHTML = "";
+      var s = document.createElement("strong");
+      s.textContent = "La apertura no cuadra por " + p(Math.abs(dif)) + ".";
+      err.appendChild(s);
+      err.appendChild(document.createTextNode(dif > 0
+        ? " Al haber le falta: lo que asignaste entre Capital y Resultados es menor que la diferencia. Sumá " + p(dif) + " a alguna de las dos."
+        : " Al haber le sobra: lo que asignaste entre Capital y Resultados es mayor que la diferencia. Restá " + p(-dif) + " a alguna de las dos."));
+      err.classList.remove("oculto");
+      document.getElementById("ok").classList.add("oculto");
+      abrir.setAttribute("aria-disabled", "true");
+    } else {
+      err.classList.add("oculto");
+      document.getElementById("ok").classList.remove("oculto");
+      abrir.removeAttribute("aria-disabled");
+    }
+  }
+  abrir.addEventListener("click", function (e) { if (abrir.getAttribute("aria-disabled") === "true") e.preventDefault(); });
+  document.querySelectorAll("input.monto").forEach(function (i) {
+    i.addEventListener("input", calcular);
+    i.addEventListener("blur", function () { i.value = p(cent(i.value)).replace("$ ", "").replace("− ", "-"); calcular(); });
+  });
+  sep.addEventListener("change", calcular);
+  document.getElementById("probar-error").addEventListener("click", function (e) {
+    e.preventDefault(); document.getElementById("s2").value = "300.000,00"; calcular();
+  });
+  calcular();
+})();
+</script>
+</body>
+</html>

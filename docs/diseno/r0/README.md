@@ -1,6 +1,7 @@
 # R0 · Maquetas de la puesta en marcha
 
 - **Para qué:** que Cristian apruebe las pantallas de R0 antes de programar (F2-D2, `docs/vision/fase-2.md`).
+- **Dos versiones para comparar:** la versión 1 en esta carpeta (`index.html`) y la versión 2 en `v2/` (`v2/index.html`), con los cambios que pidió Cristian. La primera no se tocó.
 - **Cómo verlas:** abrir `index.html` en el navegador (descargando la carpeta o desde una vista previa del PR). No necesitan servidor. Las respuestas se guardan solo en ese navegador, así que el mapa y el tablero se arman con lo que se elige. En `index.html` hay un enlace para volver a los datos de ejemplo.
 - **Datos:** todos inventados (Café Ejemplo, Ana, Banco Norte, Banco Sur, Billetera Ejemplo). No hay nada de Raus.
 - **Diseño:** manual de finperz (skill `finperz-ui`): solo tokens, un botón fuego por pantalla, montos en mono, a la derecha y en formato argentino, claro y oscuro, y voseo.
@@ -17,6 +18,25 @@
    - **R0.6:** stock inicial de $ 1.200.000 en 1.3.01;
    - **R0.2:** si se separan resultados anteriores y no suman la diferencia, dice por cuánto y de qué lado, y el botón "Abrir el libro" queda bloqueado (el enlace "Mirá qué pasa si no cuadra" lo muestra).
 7. **Tablero vacío** (`07`): "todavía no abriste ningún mes. arrancá por el primero.", con el resumen de lo armado y el botón para invitar al contador.
+
+## Versión 2: qué cambia
+- **Más color, dentro del manual:**
+  - la bienvenida y el tablero vacío tienen un bloque fuego;
+  - el mapa tiene nodos y flechas en fuego, con los números de los controles en negro para que se lean;
+  - la opción elegida se pinta de fuego.
+  - Sigue habiendo un solo botón fuego por pantalla.
+- **Lo editorial del onboarding:**
+  - arte pixel propio, hecho en código con los colores del manual: una taza en la bienvenida y un calendario con el primer día marcado en el tablero;
+  - un lugar bien marcado para la foto B&N surrealista. Falta una imagen propia o con licencia libre, y no se usó ninguna con derechos de terceros.
+- **Movimiento sutil:**
+  - transición al cambiar de paso;
+  - el mapa se dibuja pieza por pieza y flecha por flecha;
+  - los totales de la apertura cuentan hasta su valor;
+  - la opción elegida responde con un pequeño pulso;
+  - la barra de pasos se llena y las etiquetas aparecen.
+  - Con `prefers-reduced-motion` todo se apaga y los números se muestran directo.
+- **Mayúscula inicial en todos los títulos,** también en el display ("Armemos tu finperz.", "Todavía no abriste ningún mes. Arrancá por el primero."). La marca sigue en minúscula.
+- **Para el manual:** si Cristian aprueba la versión 2, hay que actualizar el skill `finperz-ui`, que hoy pide minúscula con punto en el display.
 
 ## Decisiones de diseño que conviene mirar
 - **El mapa se dibuja como caminos en fila,** uno por forma de cobro, y no como un diagrama libre. Se lee igual en el celular (vertical) y deja claro qué se concilia en cada flecha.
