@@ -13,6 +13,13 @@ var R0 = (function () {
     personalTarjetas: ["Visa Banco Norte"],
     empresa: "si",
     negocio: "Café Ejemplo",
+    forma: "humana",
+    razonSocial: "Ana Ejemplo",
+    cuit: "20-00000000-0",
+    condicion: "monotributo",
+    categoria: "D",
+    socios: [{ nombre: "Ana Ejemplo", pct: 60 }, { nombre: "Socio Ejemplo", pct: 40 }],
+    compartidas: ["Visa Banco Norte"],
     pos: "fudo",
     bancos: ["Banco Norte", "Banco Sur"],
     billeteras: ["Billetera Ejemplo"],
@@ -136,6 +143,11 @@ var R0 = (function () {
       var p = el.getAttribute("data-si").split("=");
       el.classList.toggle("oculto", datos[p[0]] !== p[1]);
     });
+    document.querySelectorAll("[data-no]").forEach(function (el) {
+      var p = el.getAttribute("data-no").split("=");
+      el.classList.toggle("oculto", datos[p[0]] === p[1]);
+    });
+    document.dispatchEvent(new Event("r0:cambio"));
   }
 
   // Formato argentino: $ 1.284.350,00

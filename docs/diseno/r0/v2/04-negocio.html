@@ -39,7 +39,59 @@
       <div class="campo">
         <label for="negocio">¿Cómo se llama?</label>
         <input id="negocio" type="text" data-campo="negocio">
+        <p class="ayuda">El nombre con el que lo conoce la gente (nombre de fantasía).</p>
       </div>
+
+      <fieldset class="campo">
+        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿A nombre de quién está?</legend>
+        <div class="opciones">
+          <label class="opcion"><input type="radio" name="forma" value="humana" data-campo="forma"><span class="caja"><strong>A mi nombre</strong><small>Persona humana.</small></span></label>
+          <label class="opcion"><input type="radio" name="forma" value="sas" data-campo="forma"><span class="caja"><strong>SAS</strong><small>Sociedad por acciones simplificada.</small></span></label>
+          <label class="opcion"><input type="radio" name="forma" value="srl" data-campo="forma"><span class="caja"><strong>SRL</strong><small>Sociedad de responsabilidad limitada.</small></span></label>
+          <label class="opcion"><input type="radio" name="forma" value="otra" data-campo="forma"><span class="caja"><strong>Otra</strong><small>SA, sociedad de hecho u otra.</small></span></label>
+        </div>
+      </fieldset>
+
+      <div class="fila-campos">
+        <div class="campo">
+          <label for="razon">Razón social</label>
+          <input id="razon" type="text" data-campo="razonSocial">
+          <p class="ayuda" data-si="forma=humana">Si está a tu nombre, es tu nombre completo.</p>
+        </div>
+        <div class="campo">
+          <label for="cuit">CUIT</label>
+          <input id="cuit" type="text" inputmode="numeric" data-campo="cuit" placeholder="20-00000000-0">
+          <p class="ayuda">Lo usamos para leer tus comprobantes de ARCA más adelante.</p>
+        </div>
+      </div>
+
+      <fieldset class="campo">
+        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Condición fiscal</legend>
+        <div class="opciones">
+          <label class="opcion"><input type="radio" name="condicion" value="monotributo" data-campo="condicion"><span class="caja"><strong>Monotributo</strong><small>Con su categoría.</small></span></label>
+          <label class="opcion"><input type="radio" name="condicion" value="ri" data-campo="condicion"><span class="caja"><strong>Responsable inscripto</strong><small>IVA y ganancias.</small></span></label>
+          <label class="opcion"><input type="radio" name="condicion" value="exento" data-campo="condicion"><span class="caja"><strong>Exento</strong><small>Sin IVA.</small></span></label>
+        </div>
+        <div data-si="condicion=monotributo" style="margin-top:var(--space-4)">
+          <label for="cat" style="display:block;font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Categoría</label>
+          <select id="cat" data-campo="categoria">
+            <option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option>
+            <option>G</option><option>H</option><option>I</option><option>J</option><option>K</option>
+          </select>
+          <p class="ayuda">Al final de la puesta en marcha te pedimos lo que facturaste en los últimos 12 meses, para el semáforo del monotributo.</p>
+        </div>
+        <p class="ayuda" data-no="condicion=monotributo">En esta versión finperz no liquida IVA ni ganancias: lo anotamos para cuando llegue.</p>
+      </fieldset>
+
+      <div class="campo" data-no="forma=humana">
+        <span class="leyenda">Socios</span>
+        <p class="ayuda" style="margin:0 0 var(--space-3)">Nombre y porcentaje de cada uno. Tienen que sumar 100 %.</p>
+        <div id="socios"></div>
+        <button type="button" class="btn btn-sec btn-chico" id="sumar-socio">Agregar socio</button>
+        <p class="ayuda" id="socios-total" aria-live="polite"></p>
+      </div>
+
+      <h2 class="subtitulo">Tu plata</h2>
 
       <fieldset class="campo">
         <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Qué punto de venta usás?</legend>
@@ -64,7 +116,7 @@
         <p class="ayuda">Donde caen los cobros con QR.</p>
       </div>
 
-      <fieldset class="campo" style="margin-bottom:0">
+      <fieldset class="campo">
         <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Por dónde te pagan?</legend>
         <div class="opciones">
           <label class="opcion"><input type="checkbox" value="efectivo" data-campo="cobros"><span class="caja"><strong>Efectivo</strong></span></label>
@@ -73,6 +125,13 @@
           <label class="opcion"><input type="checkbox" value="transferencia" data-campo="cobros"><span class="caja"><strong>Transferencias</strong><small>Directo al banco.</small></span></label>
         </div>
       </fieldset>
+
+      <div class="campo" style="margin-bottom:0">
+        <span class="leyenda">¿Usás alguna cuenta bancaria, billetera o tarjeta tanto para el negocio como para lo personal? ¿Cuáles?</span>
+        <p class="ayuda" style="margin:0 0 var(--space-3)">Pasa seguido. La que marques queda como de <strong>uso mixto</strong>: entra entera al libro del negocio, con todo su saldo, y cada movimiento pasa por la bandeja "¿negocio o personal?". Lo tuyo va a tu cuenta particular (cuenta particular del titular): no es gasto ni venta del negocio, y no suma al monotributo.</p>
+        <div class="check-lista" id="compartidas"></div>
+      </div>
+
     </div>
   </div>
 
@@ -81,5 +140,60 @@
     <a class="btn btn-ink" href="05-mapa.html">Ver mi mapa</a>
   </div>
 </main>
+<script>
+(function () {
+  // Socios
+  var cont = document.getElementById("socios"), total = document.getElementById("socios-total");
+  function pintarSocios() {
+    var d = R0.leer(), socios = d.socios || [];
+    cont.innerHTML = "";
+    socios.forEach(function (so, i) {
+      var fila = document.createElement("div"); fila.className = "socio";
+      var n = document.createElement("input"); n.type = "text"; n.value = so.nombre; n.setAttribute("aria-label", "Nombre del socio " + (i + 1));
+      var p = document.createElement("input"); p.type = "text"; p.inputMode = "decimal"; p.className = "monto"; p.value = String(so.pct).replace(".", ",") + " %"; p.setAttribute("aria-label", "Porcentaje del socio " + (i + 1));
+      var q = document.createElement("button"); q.type = "button"; q.className = "quitar"; q.textContent = "×"; q.setAttribute("aria-label", "Quitar socio " + (i + 1));
+      n.addEventListener("input", function () { socios[i].nombre = n.value; R0.guardar({ socios: socios }); });
+      p.addEventListener("input", function () { socios[i].pct = parseFloat(p.value.replace(",", ".")) || 0; R0.guardar({ socios: socios }); sumar(socios); });
+      q.addEventListener("click", function () { socios.splice(i, 1); R0.guardar({ socios: socios }); pintarSocios(); });
+      fila.appendChild(n); fila.appendChild(p); fila.appendChild(q); cont.appendChild(fila);
+    });
+    sumar(socios);
+  }
+  function sumar(socios) {
+    var t = 0; socios.forEach(function (s) { t += s.pct; });
+    t = Math.round(t * 100) / 100;
+    if (t === 100) { total.textContent = "Suman 100 %."; total.style.color = ""; }
+    else { total.textContent = "Suman " + String(t).replace(".", ",") + " %: " + (t < 100 ? "faltan " + String(Math.round((100 - t) * 100) / 100).replace(".", ",") : "sobran " + String(Math.round((t - 100) * 100) / 100).replace(".", ",")) + " puntos."; total.style.color = "var(--negativo)"; }
+  }
+  document.getElementById("sumar-socio").addEventListener("click", function () {
+    var socios = R0.leer().socios || []; socios.push({ nombre: "", pct: 0 }); R0.guardar({ socios: socios }); pintarSocios();
+  });
+
+  // Cuentas y tarjetas compartidas
+  var lista = document.getElementById("compartidas");
+  function pintarCompartidas() {
+    var d = R0.leer();
+    var personales = d.personal === "si" ? [].concat(d.personalBancos || [], d.personalBilleteras || [], d.personalTarjetas || []) : [];
+    lista.innerHTML = "";
+    if (!personales.length) {
+      var v = document.createElement("p"); v.className = "small muted"; v.style.margin = "0";
+      v.textContent = "No cargaste cuentas personales. Si usás alguna para el negocio, sumala en el paso anterior.";
+      lista.appendChild(v); return;
+    }
+    personales.forEach(function (nombre) {
+      var l = document.createElement("label");
+      var c = document.createElement("input"); c.type = "checkbox"; c.checked = (d.compartidas || []).indexOf(nombre) >= 0;
+      c.addEventListener("change", function () {
+        var comp = (R0.leer().compartidas || []).filter(function (x) { return x !== nombre; });
+        if (c.checked) comp.push(nombre);
+        R0.guardar({ compartidas: comp });
+      });
+      var t = document.createElement("span"); t.textContent = nombre;
+      l.appendChild(c); l.appendChild(t); lista.appendChild(l);
+    });
+  }
+  document.addEventListener("DOMContentLoaded", function () { pintarSocios(); pintarCompartidas(); });
+})();
+</script>
 </body>
 </html>

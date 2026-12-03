@@ -1,7 +1,8 @@
 # R0 · Maquetas de la puesta en marcha
 
 - **Para qué:** que Cristian apruebe las pantallas de R0 antes de programar (F2-D2, `docs/vision/fase-2.md`).
-- **Dos versiones para comparar:** la versión 1 en esta carpeta (`index.html`) y la versión 2 en `v2/` (`v2/index.html`), con los cambios que pidió Cristian. La primera no se tocó.
+- **Base aprobada:** Cristian eligió la **versión 2 sobria** (03/12/2026). La versión 1 queda como referencia.
+- **Dos versiones:** la versión 1 en esta carpeta (`index.html`) y la versión 2 en `v2/` (`v2/index.html`), con los cambios que pidió Cristian. La primera no se tocó.
 - **Cómo verlas:** abrir `index.html` en el navegador (descargando la carpeta o desde una vista previa del PR). No necesitan servidor. Las respuestas se guardan solo en ese navegador, así que el mapa y el tablero se arman con lo que se elige. En `index.html` hay un enlace para volver a los datos de ejemplo.
 - **Datos:** todos inventados (Café Ejemplo, Ana, Banco Norte, Banco Sur, Billetera Ejemplo). No hay nada de Raus.
 - **Diseño:** manual de finperz (skill `finperz-ui`): solo tokens, un botón fuego por pantalla, montos en mono, a la derecha y en formato argentino, claro y oscuro, y voseo.
@@ -18,6 +19,18 @@
    - **R0.6:** stock inicial de $ 1.200.000 en 1.3.01;
    - **R0.2:** si se separan resultados anteriores y no suman la diferencia, dice por cuánto y de qué lado, y el botón "Abrir el libro" queda bloqueado (el enlace "Mirá qué pasa si no cuadra" lo muestra).
 7. **Tablero vacío** (`07`): "todavía no abriste ningún mes. arrancá por el primero.", con el resumen de lo armado y el botón para invitar al contador.
+
+## Versión 2: preguntas nuevas del cuestionario (paso 3, "Tu negocio")
+- **Forma y datos fiscales:**
+  - a nombre de quién está: persona humana, SAS, SRL u otra;
+  - razón social y CUIT (inventado: 20-00000000-0);
+  - condición fiscal: monotributo con su categoría, responsable inscripto o exento. Para RI y exento se avisa que en esta versión finperz no liquida IVA ni ganancias.
+- **Socios con su porcentaje:** aparece solo si no es persona humana, avisa si no suman 100 % y dice cuánto falta o sobra.
+- **Cuentas de uso mixto,** con el criterio del Experto:
+  - se pregunta qué cuenta, billetera o tarjeta se usa para el negocio y para lo personal;
+  - la que se marca entra **entera** al libro del negocio, con todo su saldo, y cada movimiento pasa por la bandeja "¿negocio o personal?";
+  - lo personal va a 3.1.02 Cuenta particular del titular, no es venta y no suma al monotributo;
+  - en el mapa, cada cuenta de uso mixto suma un control: "todos sus movimientos clasificados; si queda uno sin clasificar, el mes no cierra". Con los datos de ejemplo salen 8 controles.
 
 ## Versión 2: qué cambia
 - **Más color sin perder la sobriedad:** el tono "un poco snob" de la versión 1 se mantiene y el fuego va como acento medido:

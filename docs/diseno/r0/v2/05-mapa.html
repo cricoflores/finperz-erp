@@ -162,6 +162,28 @@
     cont.appendChild(box);
   });
 
+  // Cuentas de uso mixto: un control por cuenta (bandeja "¿negocio o personal?" vacía)
+  (d.personal === "si" ? d.compartidas || [] : []).forEach(function (nombre) {
+    n++;
+    var box = el("section", "camino");
+    box.appendChild(el("h3", null, "Uso mixto: " + nombre));
+    var cad = el("div", "cadena");
+    var a = el("div", "nodo dibujar"); a.style.setProperty("--i", pieza++);
+    a.appendChild(el("strong", null, nombre)); a.appendChild(el("span", "cuenta", "uso mixto")); cad.appendChild(a);
+    var fl = el("div", "flecha dibujar"); fl.style.setProperty("--i", pieza++);
+    fl.setAttribute("aria-label", "Control " + n + ": movimientos de " + nombre + " clasificados");
+    fl.appendChild(el("span", "n", String(n))); fl.appendChild(el("span", "linea")); fl.appendChild(el("span", "que", "¿negocio o personal?")); cad.appendChild(fl);
+    var b2 = el("div", "nodo dibujar"); b2.style.setProperty("--i", pieza++);
+    b2.appendChild(el("strong", null, "Negocio o tu cuenta particular")); b2.appendChild(el("span", "cuenta", "gasto o ingreso · 3.1.02")); cad.appendChild(b2);
+    box.appendChild(cad); cont.appendChild(box);
+    var li = el("li"); li.style.setProperty("--i", pieza - 1);
+    li.appendChild(el("span", "n", String(n)));
+    var tx = el("div");
+    tx.appendChild(el("span", "small", "Todos los movimientos de " + nombre + " clasificados como negocio o personal. Si queda uno sin clasificar, el mes no cierra."));
+    tx.appendChild(el("span", "cuando", "Desde R2 · bancos y tarjetas"));
+    li.appendChild(tx); lista.appendChild(li);
+  });
+
   if (!n) {
     var v = el("div", "card");
     v.appendChild(el("h3", null, "Todavía no elegiste por dónde te pagan."));
