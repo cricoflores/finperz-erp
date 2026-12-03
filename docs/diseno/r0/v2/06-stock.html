@@ -68,14 +68,14 @@
       <button type="button" class="btn btn-sec btn-chico" id="sumar-item" style="margin-top:var(--space-3)">Agregar insumo</button>
       <div class="total-stock"><span class="label">/ Stock inicial :</span><span class="kpi" id="total-detalle"></span></div>
       <p class="ayuda" id="error-items" aria-live="polite"></p>
-      <p class="ayuda"><strong>Cómo se valúa:</strong> último costo de compra de cada insumo, con IVA incluido (como monotributista no lo recuperás, así que es costo). Sale de la factura, no del precio de venta. Queda escrito en el libro y se usa igual en todos los conteos. Cantidades con hasta 3 decimales, en la unidad del insumo.</p>
+      <p class="ayuda"><strong>Cómo se valúa:</strong> último costo de compra de cada insumo, <span data-si="condicion=monotributo">con IVA incluido (como monotributista no lo recuperás, así que es costo).</span><span data-no="condicion=monotributo">sin IVA (lo recuperás como crédito fiscal).</span> Sale de la factura, no del precio de venta. Queda escrito en el libro y se usa igual en todos los conteos. Cantidades con hasta 3 decimales, en la unidad del insumo.</p>
     </section>
 
     <section class="card" data-si="stockModo=total">
       <div class="campo" style="margin:0">
         <label for="stock-total">Total del stock inicial</label>
         <input id="stock-total" class="monto" inputmode="decimal" style="max-width:240px">
-        <p class="ayuda">A último costo de compra, con IVA incluido. Si después cargás el detalle, tiene que dar este total exacto, al centavo.</p>
+        <p class="ayuda">A último costo de compra, <span data-si="condicion=monotributo">con IVA incluido.</span><span data-no="condicion=monotributo">sin IVA.</span> Si después cargás el detalle, tiene que dar este total exacto, al centavo.</p>
       </div>
     </section>
 
