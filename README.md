@@ -6,15 +6,14 @@ ERP de código abierto (AGPL-3.0). La primera versión apunta a cerrar un mes co
 
 Necesitás Git, Node.js 24, Corepack y acceso a un Docker en ejecución. Para el recorrido de abajo también usás Bash, `curl` y `jq`. El primer arranque descarga imágenes y puede tardar unos minutos.
 
-```bash
-docker info --format '{{.ServerVersion}}'
-```
+En Linux, `docker context ls` muestra si tenés un contexto llamado `rootless`. Para confirmar que el Docker al que estás conectado funciona sin root, buscá `name=rootless` en la salida de `docker info --format '{{json .SecurityOptions}}'`. [Docker sin root](https://docs.docker.com/engine/security/rootless/)
 
-Si el comando anterior da permiso denegado, usá un Docker que tu usuario pueda manejar. En Linux, podés usar [Docker sin root](https://docs.docker.com/engine/security/rootless/). Si ya tenés el contexto `rootless`, indicá su socket a la CLI de Supabase antes de arrancar:
+Si usás Docker sin root, exportá siempre estas dos variables antes de correr `pnpm db:start`, aunque el contexto `rootless` ya esté activo. Mantenelas en cada terminal que use Docker o la CLI de Supabase.
 
 ```bash
-export DOCKER_HOST="$(docker context inspect rootless --format '{{.Endpoints.docker.Host}}')"
-docker info --format '{{.ServerVersion}}'
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
+docker info --format '{{json .SecurityOptions}}'
 ```
 
 Desde la raíz del clon, instalá la versión de pnpm que fija el proyecto en una carpeta del clon. Así también funciona cuando `corepack enable` no puede escribir en `/usr/bin`.
@@ -32,6 +31,12 @@ Supabase local usa los puertos 54321 (Auth), 54322 (Postgres) y 54324 (buzón de
 ### Pruebas del núcleo
 
 Con Supabase local levantado, corré `pnpm test`. Incluye la lógica, la integración con la base de prueba y las garantías G1 a G8. Las [garantías](AGENTS.md#garantías-que-nunca-se-rompen) son reglas que siempre deben cumplirse, como impedir cambios en un mes cerrado. `pnpm test:garantias` corre solo esas pruebas. Para la verificación de código corré también `pnpm typecheck`, `pnpm lint` y `pnpm build`.
+
+Si aparece «Usá una instancia de prueba sin credenciales de motor provisionadas.», un recorrido anterior dejó `finperz_motor` con `LOGIN` en la base local. Con la app apagada y Supabase local levantado, deshabilitá ese login y volvé a correr `pnpm test`.
+
+```bash
+docker exec supabase_db_finperz-erp psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 -c 'ALTER ROLE finperz_motor NOLOGIN PASSWORD NULL'
+```
 
 El núcleo corre en ARM64 con Docker sin root y en Linux x86-64. Usa las herramientas del clon y los servicios de Supabase local. Si ya levantaste una instancia de **prueba** en otros puertos de localhost, configurá juntas `FINPERZ_TEST_DATABASE_URL`, `FINPERZ_TEST_SUPABASE_URL`, `FINPERZ_TEST_SUPABASE_PUBLIC_KEY` y `FINPERZ_TEST_MAIL_URL` con los valores de esa instancia. La URL de Postgres sola no alcanza para las pruebas que inician sesión.
 
@@ -71,11 +76,17 @@ test -n "$FINPERZ_SUPABASE_PUBLIC_KEY"
 pnpm --filter @finperz/web exec next dev --hostname 127.0.0.1 --port 3000
 ```
 
-Esperá `ALTER ROLE` y que Next anuncie que está listo. La clave publicable es `PUBLISHABLE_KEY` del estado de Supabase local. Si usás Docker sin root, mantené `DOCKER_HOST` también en esta terminal y en la siguiente.
+Esperá `ALTER ROLE` y que Next anuncie que está listo. La clave publicable es `PUBLISHABLE_KEY` del estado de Supabase local. Si usás Docker sin root, exportá `DOCKER_HOST` y `XDG_RUNTIME_DIR` también en esta terminal y en la siguiente.
 
 ### 2. Entrá por correo y verificá TOTP
 
 En otra terminal en la raíz del clon, ejecutá los bloques siguientes en orden. Auth es el servicio local que inicia sesión. TOTP es el código de seis dígitos que cambia cada 30 segundos en el autenticador.
+
+`pnpm test` puede dejar varios correos parecidos en el buzón de prueba. Si querés empezar con el buzón vacío, este comando borra todos los mensajes de Mailpit local. Usalo antes de pedir tu enlace.
+
+```bash
+curl -fsS -X DELETE http://127.0.0.1:54324/api/v1/messages
+```
 
 ```bash
 export PATH="$PWD/.cache/bin:$PATH"
@@ -95,10 +106,22 @@ auth otp -d "$(jq -nc --arg email "$CORREO" \
   '{email:$email,create_user:true,data:{nombre:"Dueña de Ejemplo"}}')"
 ```
 
-Auth responde `200` con `{}`. Buscá el correo en el [buzón local](http://127.0.0.1:54324) y copiá la dirección del enlace de confirmación sin abrirlo. El enlace se usa una vez. El siguiente bloque extrae del enlace el código de un solo uso y lo canjea por una sesión inicial (`aal1`).
+Auth responde `200` con `{}`. El correo llega al [buzón local Mailpit](http://127.0.0.1:54324). El enlace es de un solo uso. Estos comandos buscan el mensaje más reciente para `$CORREO` y guardan el enlace sin abrirlo. Si el mensaje todavía no llegó, esperá unos segundos y repetí el bloque.
 
 ```bash
-read -r -p 'Pegá el enlace del buzón local: ' ENLACE
+MAILPIT=http://127.0.0.1:54324
+MENSAJE=$(curl -fsS "$MAILPIT/api/v1/messages" | jq -er --arg correo "$CORREO" '
+  first(.messages[] | select(any(.To[]?; .Address == $correo)) | .ID)
+') &&
+ENLACE=$(curl -fsS "$MAILPIT/api/v1/message/$MENSAJE" | jq -er '
+  .HTML | capture("href=\"(?<url>http://127[.]0[.]0[.]1:54321/auth/v1/verify[?][^\"]+)\"").url
+  | gsub("&amp;"; "&")
+')
+```
+
+El siguiente bloque extrae el código del enlace y lo canjea por una sesión inicial (`aal1`).
+
+```bash
 VERIFICACION=$(printf '%s' "$ENLACE" | node --input-type=module -e '
   let texto = "";
   for await (const fragmento of process.stdin) texto += fragmento;
