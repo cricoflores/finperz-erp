@@ -15,6 +15,7 @@ import { DestinoArchivos } from '../../ops/copias/destino';
 import { restaurarYVerificar, chequeos, type Chequeo } from '../../ops/copias/restauracion';
 import { saldosDeBaseReal, saldosPorCuenta } from '../../ops/copias/datos';
 import { fechaArgentina } from '../../ops/copias/retencion';
+import { rutaPostgres } from '../../ops/copias/herramientas';
 import { conPostgres, urlPostgresDePrueba } from '../../packages/db/test/postgres';
 import { POST as registrar } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
 import { GET as plan, POST as cargarPlan } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
@@ -82,12 +83,20 @@ async function restaurar(destino: string, opciones: {
 }
 
 beforeAll(async () => {
-  for (const programa of ['pg_dump', 'pg_restore', 'psql']) {
-    const ruta = process.env.FINPERZ_PG_BIN ? join(process.env.FINPERZ_PG_BIN, programa) : programa;
-    const version = spawnSync(ruta, ['--version'], { encoding: 'utf8' });
-    if (version.status !== 0 || !/ 1[7-9]\./.test(version.stdout)) throw new Error(`Falta ${programa} 17 o posterior (FINPERZ_PG_BIN).`);
+  const faltantes: string[] = [];
+  for (const programa of ['pg_dump', 'pg_restore', 'psql'] as const) {
+    const version = spawnSync(rutaPostgres(programa), ['--version'], { encoding: 'utf8' });
+    const mayor = /\(PostgreSQL\) (\d+)\./.exec(version.stdout ?? '')?.[1];
+    if (version.status !== 0 || !mayor || parseInt(mayor, 10) < 17) faltantes.push(`${programa} 17 o posterior`);
   }
-  if (spawnSync('age', ['--version']).status !== 0) throw new Error('Falta age en el PATH.');
+  for (const programa of ['age', 'age-keygen']) {
+    if (spawnSync(programa, ['--version']).status !== 0) faltantes.push(programa);
+  }
+  if (faltantes.length) {
+    throw new Error(`Faltan herramientas para probar copias. Instalá ${faltantes.join(', ')}. `
+      + 'Agregá age y age-keygen al PATH. Si el cliente de PostgreSQL está en otra carpeta, indicá FINPERZ_PG_BIN. '
+      + 'Seguí «Pruebas de copias» en el README.');
+  }
 
   const contraseña = randomBytes(24).toString('hex');
   await conPostgres(async (bd) => {
@@ -137,10 +146,12 @@ beforeAll(async () => {
 }, 90_000);
 
 afterAll(async () => {
-  await conPostgres(async (bd) => {
-    if (lecturaPreparada) await bd`alter role finperz_lectura_saldos nologin password null`;
-    for (const nombre of basesCreadas) await bd.unsafe(`drop database if exists ${nombre} with (force)`);
-  });
+  if (lecturaPreparada || basesCreadas.length) {
+    await conPostgres(async (bd) => {
+      if (lecturaPreparada) await bd`alter role finperz_lectura_saldos nologin password null`;
+      for (const nombre of basesCreadas) await bd.unsafe(`drop database if exists ${nombre} with (force)`);
+    });
+  }
   if (carpeta) await rm(carpeta, { recursive: true, force: true });
 }, 120_000);
 

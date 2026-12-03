@@ -8,11 +8,13 @@ import { consultarFuente, tipoCotizacionPredeterminado, type FuenteCotizaciones 
 import { centavosDesdeDecimal, tasaDesdeDecimal } from './dinero';
 import { ErrorOperacion } from './errores';
 import { hoyEnArgentina } from './fecha';
+import { validarClaveIdempotencia, validarEntrada as validar } from './validacion';
 
 export { UsuarioAutenticado, type ActorOperacion } from './auth';
 export { ErrorOperacion } from './errores';
 export { Dinero, type Moneda } from './dinero';
 export { type FuenteCotizaciones } from './cotizaciones';
+export { validarClaveIdempotencia, validarEntrada } from './validacion';
 
 const permiso = z.enum(['ver', 'confirmar_propuestas', 'aprobar_cierre']);
 const identificador = z.uuid();
@@ -33,8 +35,8 @@ const condicionFiscal = z.object({
   desde: z.iso.date(),
 });
 
-const centavos = z.string().regex(/^\d{1,18}$/);
-const cotizacionUsada = z.string().regex(/^\d{1,18}$/).optional();
+const centavos = z.string().regex(/^\d{1,18}$/, 'debe ser un importe en centavos enteros de hasta 18 dígitos');
+const cotizacionUsada = z.string().regex(/^\d{1,18}$/, 'debe ser un identificador numérico de hasta 18 dígitos').optional();
 const renglonEnCentavos = z.union([
   z.strictObject({ cuenta_id: identificador, debe: centavos, cotizacion_id: cotizacionUsada }),
   z.strictObject({ cuenta_id: identificador, haber: centavos, cotizacion_id: cotizacionUsada }),
@@ -45,11 +47,13 @@ const renglonEscrito = z.union([
   z.strictObject({ cuenta_id: identificador, haber: importe, cotizacion_id: cotizacionUsada }),
 ]);
 const motivo = z.string().trim().min(1).max(300);
-const mesContable = z.string().regex(/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/);
+const mesContable = z.string().regex(/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/, 'debe ser un mes válido en formato AAAA-MM');
 const resultadoControl = z.enum(['ok', 'advertencia']);
 const datosAprobacion = z.strictObject({
   motivo_diferencia: motivo.optional(),
-  segundo_factor: z.strictObject({ factor_id: identificador, codigo: z.string().regex(/^\d{6}$/) }).optional(),
+  segundo_factor: z.strictObject({
+    factor_id: identificador, codigo: z.string().regex(/^\d{6}$/, 'debe tener 6 dígitos'),
+  }).optional(),
 });
 const cabeceraAsiento = z.strictObject({
   libro_id: identificador,
@@ -75,7 +79,8 @@ const patronDeRegla = z.string().trim().toLowerCase().min(2).max(120);
 
 const datosComando = {
   importar_archivo: pedidoImportacion.extend({
-    huella: z.string().regex(/^[0-9a-f]{64}$/), filas: z.array(movimientoImportado).min(1).max(5000),
+    huella: z.string().regex(/^[0-9a-f]{64}$/, 'debe tener 64 caracteres hexadecimales'),
+    filas: z.array(movimientoImportado).min(1).max(5000),
   }),
   corregir_propuesta: z.strictObject({
     propuesta_id: identificador, contrapartida_id: identificador, ensenar_regla: patronDeRegla.optional(),
@@ -83,7 +88,8 @@ const datosComando = {
   confirmar_propuestas: z.strictObject({ libro_id: identificador, propuestas: z.array(identificador).min(1).max(500) }),
   cambiar_llave_ia: z.strictObject({ libro_id: identificador, modo: z.enum(['modo_aprobacion', 'reglas_aprobadas']) }),
   preparar_cierre: z.strictObject({
-    libro_id: identificador, mes: z.iso.date().refine((fecha) => fecha.endsWith('-01')), resultado_control: resultadoControl,
+    libro_id: identificador, mes: z.iso.date().refine((fecha) => fecha.endsWith('-01'), 'debe ser el primer día del mes'),
+    resultado_control: resultadoControl,
   }),
   registrar_asiento: cabeceraAsiento.extend({ renglones: z.array(renglonEnCentavos).min(2).max(1000) }),
   revertir_asiento: z.strictObject({ asiento_id: identificador, fecha: z.iso.date().optional(), motivo: motivo.optional() }),
@@ -91,12 +97,13 @@ const datosComando = {
   desactivar_cuenta: cuentaEnLibro,
   borrar_cuenta: cuentaEnLibro,
   guardar_cotizacion_manual: pedidoCotizacion.extend({
-    valor_millonesimas: z.string().regex(/^\d{1,19}$/),
+    valor_millonesimas: z.string().regex(/^\d{1,19}$/, 'debe ser un entero en millonésimas de hasta 19 dígitos'),
   }),
   crear_sujeto: condicionFiscal.extend({
     nombre: z.string().trim().min(1).max(160),
     tipo: z.enum(['persona_humana', 'persona_juridica']),
-    cuit: z.string().trim().regex(/^(?:\d{11}|\d{2}-\d{8}-\d)$/).transform((cuit) => cuit.replaceAll('-', '')),
+    cuit: z.string().trim().regex(/^(?:\d{11}|\d{2}-\d{8}-\d)$/, 'debe tener 11 dígitos, con o sin guiones')
+      .transform((cuit) => cuit.replaceAll('-', '')),
   }),
   cambiar_condicion_fiscal: condicionFiscal.extend({ sujeto_id: identificador }),
   invitar_contador: z.object({ sujeto_id: identificador, correo: z.email().max(254).trim().toLowerCase() }),
@@ -104,13 +111,21 @@ const datosComando = {
   cambiar_permisos_contador: z.object({ sujeto_id: identificador, usuario_id: identificador, permisos: z.array(permiso).max(3) }),
 };
 
-function validar<T>(forma: z.ZodType<T>, valor: unknown): T {
-  const resultado = forma.safeParse(valor);
-  if (!resultado.success) throw new ErrorOperacion('entrada', 'Revisá los datos de la solicitud.');
-  return resultado.data;
-}
+const parametrosRechazados = {
+  cambiar_condicion_fiscal: 'desde: debe ser posterior a la fecha de inicio de la condición fiscal vigente.',
+  invitar_contador: 'correo: indicá una dirección válida distinta de la tuya.',
+  cambiar_permisos_contador: 'permisos: usá únicamente ver, confirmar_propuestas o aprobar_cierre.',
+  guardar_cotizacion_manual: 'valor_millonesimas: indicá una cotización válida de hasta 19 dígitos.',
+  registrar_asiento: 'tipo: debe ser «apertura» o «manual».',
+  preparar_cierre: 'mes: indicá un mes válido.',
+  cambiar_llave_ia: 'modo: debe ser «modo_aprobacion» o «reglas_aprobadas».',
+  crear_credencial_asistente: 'dias: debe estar entre 1 y 90.',
+} as const;
 
-function traducirErrorDb(error: unknown, comando?: keyof typeof datosComando | 'aprobar_cierre'): never {
+function traducirErrorDb(
+  error: unknown,
+  comando?: keyof typeof datosComando | 'aprobar_cierre' | 'crear_credencial_asistente' | 'cotizacion_automatica',
+): never {
   const codigo = error instanceof Error && 'code' in error ? error.code : undefined;
   const restriccion = error instanceof Error && 'constraint_name' in error ? error.constraint_name : undefined;
   const mensaje = error instanceof Error ? error.message : '';
@@ -158,14 +173,29 @@ function traducirErrorDb(error: unknown, comando?: keyof typeof datosComando | '
   if (restriccion === 'sujetos_cuit_prefijo_valido') {
     throw new ErrorOperacion('entrada', 'El prefijo del CUIT no corresponde al tipo de sujeto.');
   }
+  if (restriccion === 'cotizaciones_valor_millonesimas_check') {
+    throw new ErrorOperacion('entrada', 'valor: la cotización debe ser mayor que cero.');
+  }
   if (codigo === '23505' && comando === 'invitar_contador') {
     throw new ErrorOperacion('conflicto', 'La invitación ya se aceptó o la clave se usó con otros datos.');
   }
   if (codigo === '23505' || codigo === '23503') {
     throw new ErrorOperacion('conflicto', 'La operación entra en conflicto con datos existentes o con un pedido anterior.');
   }
-  if (['22023', '22007', '22008', '22003', '23502', '23514'].includes(String(codigo))) {
-    throw new ErrorOperacion('entrada', 'Revisá los datos de la solicitud.');
+  if (codigo === '22023' && comando && comando in parametrosRechazados) {
+    throw new ErrorOperacion('entrada', parametrosRechazados[comando as keyof typeof parametrosRechazados]);
+  }
+  if (codigo === '22007' || codigo === '22008') {
+    const campo = comando === 'crear_sujeto' || comando === 'cambiar_condicion_fiscal' ? 'desde'
+      : comando === 'preparar_cierre' ? 'mes' : 'fecha';
+    throw new ErrorOperacion('entrada', `${campo}: la fecha no es válida o está fuera de rango.`);
+  }
+  if (codigo === '22003') {
+    const campo = comando === 'guardar_cotizacion_manual' || comando === 'cotizacion_automatica' ? 'valor' : 'renglones';
+    throw new ErrorOperacion('entrada', `${campo}: el importe o su equivalente en pesos excede el máximo permitido.`);
+  }
+  if (codigo === '23502' && error instanceof Error && 'column_name' in error && typeof error.column_name === 'string') {
+    throw new ErrorOperacion('entrada', `${error.column_name}: es obligatorio.`);
   }
   throw error;
 }
@@ -176,8 +206,10 @@ export async function ejecutarComando(
   clave: unknown,
   entrada: unknown,
 ) {
-  if (!Object.hasOwn(datosComando, comando)) throw new ErrorOperacion('entrada', 'Revisá los datos de la solicitud.');
-  const idempotencia = validar(identificador, clave);
+  if (!Object.hasOwn(datosComando, comando)) {
+    throw new ErrorOperacion('entrada', 'comando: no se reconoce la operación solicitada.');
+  }
+  const idempotencia = validarClaveIdempotencia(clave);
   const datos = validar(datosComando[comando] as z.ZodType<object>, entrada);
   let resultado: { respuesta: Record<string, string | number>; repetido: boolean };
   try {
@@ -202,8 +234,8 @@ export function listarSujetos(usuario: ActorOperacion) {
 }
 
 export function consultarSujeto(usuario: ActorOperacion, id: string, enFecha: string | null) {
-  const sujetoId = validar(identificador, id);
-  const fecha = enFecha === null ? hoyEnArgentina() : validar(z.iso.date(), enFecha);
+  const sujetoId = validar(identificador, id, 'sujeto_id');
+  const fecha = enFecha === null ? hoyEnArgentina() : validar(z.iso.date(), enFecha, 'fecha');
   return comoUsuario(usuario, async (tx) => {
     const sujeto = await tx.selectFrom('sujetos').selectAll().where('id', '=', sujetoId).executeTakeFirst();
     if (!sujeto) throw new ErrorOperacion('no_encontrado', 'No se encontró el sujeto.');
@@ -226,8 +258,8 @@ export function consultarSujeto(usuario: ActorOperacion, id: string, enFecha: st
 }
 
 export function consultarPermiso(usuario: ActorOperacion, id: string, operacion: string | null) {
-  const sujetoId = validar(identificador, id);
-  const permisoSolicitado = validar(permiso, operacion);
+  const sujetoId = validar(identificador, id, 'sujeto_id');
+  const permisoSolicitado = validar(permiso, operacion, 'permiso');
   return comoUsuario(usuario, async (tx) => {
     const resultado = await sql<{ permitido: boolean }>`
       select public.tiene_permiso(${sujetoId}::uuid, ${permisoSolicitado}) as permitido
@@ -243,7 +275,7 @@ export function listarInvitaciones(usuario: ActorOperacion) {
 }
 
 export function listarCuentas(usuario: ActorOperacion, id: string) {
-  const libroId = validar(identificador, id);
+  const libroId = validar(identificador, id, 'libro_id');
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
@@ -275,7 +307,7 @@ export async function registrarCotizacion(
   entrada: unknown,
   fuente?: FuenteCotizaciones,
 ) {
-  const idempotencia = validar(identificador, clave);
+  const idempotencia = validarClaveIdempotencia(clave);
   const pedido = validar(solicitudCotizacion, entrada);
   const { sujeto_id, fecha, tipo } = pedido;
 
@@ -298,19 +330,20 @@ export async function registrarCotizacion(
       select public.cotizacion_automatica_del_pedido(${idempotencia}::uuid, ${sujeto_id}::uuid, ${fecha}::date, ${tipo}) as id
     `.execute(tx);
     return resultado.rows[0].id;
-  }).catch(traducirErrorDb);
+  }).catch((error: unknown) => traducirErrorDb(error, 'cotizacion_automatica'));
   if (anterior) return { estado: 'registrada', id: anterior };
 
   const dato = await consultarFuente(fuente, { fecha, tipo });
   if (!dato) return { ...avisoCotizacion, sujeto_id, fecha, tipo };
 
-  const id = await guardarCotizacionAutomatica(usuario, idempotencia, { sujeto_id, fecha, tipo }, dato).catch(traducirErrorDb);
+  const id = await guardarCotizacionAutomatica(usuario, idempotencia, { sujeto_id, fecha, tipo }, dato)
+    .catch((error: unknown) => traducirErrorDb(error, 'cotizacion_automatica'));
   return { estado: 'registrada', id };
 }
 
 // Los importes llegan con coma decimal y viajan a la base como centavos enteros en texto.
 export function registrarAsiento(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
-  const idempotencia = validar(identificador, clave);
+  const idempotencia = validarClaveIdempotencia(clave);
   const pedido = validar(cabeceraAsiento.extend({ renglones: z.array(renglonEscrito).min(2).max(1000) }), entrada);
   const renglones = pedido.renglones.map((renglon, indice) => {
     const lado = 'debe' in renglon ? 'debe' : 'haber';
@@ -351,7 +384,7 @@ function leerAsientos(tx: Parameters<Parameters<typeof comoUsuario>[1]>[0], filt
 }
 
 export function listarAsientos(usuario: ActorOperacion, id: string) {
-  const libroId = validar(identificador, id);
+  const libroId = validar(identificador, id, 'libro_id');
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
@@ -360,7 +393,7 @@ export function listarAsientos(usuario: ActorOperacion, id: string) {
 }
 
 export function consultarAsiento(usuario: ActorOperacion, id: string) {
-  const asientoId = validar(identificador, id);
+  const asientoId = validar(identificador, id, 'asiento_id');
   return comoUsuario(usuario, async (tx) => {
     const [asiento] = (await leerAsientos(tx, { asiento: asientoId })).rows;
     if (!asiento) throw new ErrorOperacion('no_encontrado', 'No se encontró el asiento.');
@@ -387,8 +420,8 @@ function leerPeriodos(tx: Parameters<Parameters<typeof comoUsuario>[1]>[0]) {
 }
 
 export function consultarPeriodo(usuario: ActorOperacion, id: string, mes: string) {
-  const libroId = validar(identificador, id);
-  const periodo = validar(mesContable, mes);
+  const libroId = validar(identificador, id, 'libro_id');
+  const periodo = validar(mesContable, mes, 'mes');
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
@@ -399,7 +432,7 @@ export function consultarPeriodo(usuario: ActorOperacion, id: string, mes: strin
 }
 
 export function consultarPedidoCierre(usuario: ActorOperacion, id: string) {
-  const periodoId = validar(identificador, id);
+  const periodoId = validar(identificador, id, 'periodo_id');
   return comoUsuario(usuario, async (tx) => {
     const periodo = await leerPeriodos(tx).where('id', '=', periodoId).executeTakeFirst();
     if (!periodo) throw new ErrorOperacion('no_encontrado', 'No se encontró el pedido de cierre.');
@@ -408,8 +441,8 @@ export function consultarPedidoCierre(usuario: ActorOperacion, id: string) {
 }
 
 export async function aprobarCierre(usuario: ActorOperacion, clave: unknown, id: string, entrada: unknown) {
-  const idempotencia = validar(identificador, clave);
-  const periodoId = validar(identificador, id);
+  const idempotencia = validarClaveIdempotencia(clave);
+  const periodoId = validar(identificador, id, 'periodo_id');
   const { motivo_diferencia = null, segundo_factor } = validar(datosAprobacion, entrada);
   const anterior = await comoUsuario(usuario, async (tx) => {
     const consulta = await sql<{ cierre: CierreAprobado | null }>`
@@ -441,7 +474,7 @@ export async function rechazarCambioDeAsiento(usuario: ActorOperacion, id: strin
 // G8, código primero: el archivo se lee con un importador determinista fuera de la base y fuera de
 // cualquier transacción; la base solo recibe los movimientos ya validados y la huella del archivo.
 export function importarArchivo(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
-  const idempotencia = validar(identificador, clave);
+  const idempotencia = validarClaveIdempotencia(clave);
   const { contenido, ...pedido } = validar(pedidoImportacion.extend({ contenido: z.string().max(1_000_000) }), entrada);
   let movimientos: ReturnType<typeof leerCsvGenerico>;
   try {
@@ -458,8 +491,8 @@ export function importarArchivo(usuario: ActorOperacion, clave: unknown, entrada
 }
 
 export function listarPropuestas(usuario: ActorOperacion, id: string, estado: string | null) {
-  const libroId = validar(identificador, id);
-  const filtro = estado === null ? null : validar(z.enum(['pendiente', 'confirmada']), estado);
+  const libroId = validar(identificador, id, 'libro_id');
+  const filtro = estado === null ? null : validar(z.enum(['pendiente', 'confirmada']), estado, 'estado');
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
@@ -486,7 +519,7 @@ const datosCredencial = z.strictObject({
 });
 
 export async function crearCredencialAsistente(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
-  const idempotencia = validar(identificador, clave);
+  const idempotencia = validarClaveIdempotencia(clave);
   const { sujeto_id, nombre, dias, segundo_factor } = validar(datosCredencial, entrada);
   const anterior = await comoUsuario(usuario, async (tx) => {
     const consulta = await sql<{ respuesta: CredencialAsistente | null }>`
@@ -501,13 +534,13 @@ export async function crearCredencialAsistente(usuario: ActorOperacion, clave: u
   const token = `fzia_${randomBytes(32).toString('base64url')}`;
   const hash = createHash('sha256').update(token).digest('hex');
   const { repetido, respuesta } = await guardarCredencialAsistente(usuario, idempotencia, sujeto_id, nombre, dias, hash)
-    .catch(traducirErrorDb);
+    .catch((error: unknown) => traducirErrorDb(error, 'crear_credencial_asistente'));
   return repetido ? respuesta : { ...respuesta, token };
 }
 
 export function revocarCredencialAsistente(usuario: ActorOperacion, clave: unknown, sujeto: string, id: string) {
-  const idempotencia = validar(identificador, clave);
-  const [sujetoId, credencialId] = [validar(identificador, sujeto), validar(identificador, id)];
+  const idempotencia = validarClaveIdempotencia(clave);
+  const [sujetoId, credencialId] = [validar(identificador, sujeto, 'sujeto_id'), validar(identificador, id, 'credencial_id')];
   return comoUsuario(usuario, async (tx) => {
     const resultado = await sql<{ respuesta: { id: string; revocada_en: string } }>`
       select public.revocar_credencial_mcp(${idempotencia}::uuid, ${sujetoId}::uuid, ${credencialId}::uuid) as respuesta
@@ -522,7 +555,7 @@ export function revocarCredencialAsistente(usuario: ActorOperacion, clave: unkno
 }
 
 export function listarCredencialesAsistente(usuario: ActorOperacion, sujeto: string) {
-  const sujetoId = validar(identificador, sujeto);
+  const sujetoId = validar(identificador, sujeto, 'sujeto_id');
   return comoUsuario(usuario, async (tx) => {
     const resultado = await sql<Omit<CredencialAsistente, 'sujeto_id'> & {
       creador_id: string; ultimo_uso_en: Date | null; revocada_en: Date | null;
@@ -532,8 +565,8 @@ export function listarCredencialesAsistente(usuario: ActorOperacion, sujeto: str
 }
 
 export function consultarSaldo(usuario: ActorOperacion, libro: string, cuenta: string, fecha: string | null) {
-  const [libroId, cuentaId] = [validar(identificador, libro), validar(identificador, cuenta)];
-  const hasta = fecha === null ? hoyEnArgentina() : validar(z.iso.date(), fecha);
+  const [libroId, cuentaId] = [validar(identificador, libro, 'libro_id'), validar(identificador, cuenta, 'cuenta_id')];
+  const hasta = fecha === null ? hoyEnArgentina() : validar(z.iso.date(), fecha, 'fecha');
   return comoUsuario(usuario, async (tx) => {
     const registro = await tx.selectFrom('cuentas').select(['id', 'nombre', 'moneda', 'imputable'])
       .where('libro_id', '=', libroId).where('id', '=', cuentaId).executeTakeFirst();
@@ -553,8 +586,8 @@ export function consultarSaldo(usuario: ActorOperacion, libro: string, cuenta: s
 }
 
 export function consultarPendientesCierre(usuario: ActorOperacion, libro: string, mes: string) {
-  const libroId = validar(identificador, libro);
-  const periodo = validar(mesContable, mes);
+  const libroId = validar(identificador, libro, 'libro_id');
+  const periodo = validar(mesContable, mes, 'mes');
   return comoUsuario(usuario, async (tx) => {
     const consulta = await sql<{ resumen: {
       estado: string; libro_id: string; mes: string; resultado_control: string | null;

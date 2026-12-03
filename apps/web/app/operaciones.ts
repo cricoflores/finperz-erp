@@ -2,13 +2,13 @@ import {
   aprobarCierre, consultarPendientesCierre, consultarSaldo, consultarSujeto, crearCredencialAsistente,
   ejecutarComando, ErrorOperacion, importarArchivo, listarCredencialesAsistente, listarPropuestas,
   prepararCierre, rechazarCambioDeAsiento, registrarAsiento, registrarCotizacion, revocarCredencialAsistente,
-  type ActorOperacion,
+  validarClaveIdempotencia, validarEntrada, type ActorOperacion,
 } from '@finperz/motor';
 import { z } from 'zod';
 
 const id = z.uuid();
 const libro = { libro_id: id };
-const segundoFactor = z.strictObject({ factor_id: id, codigo: z.string().regex(/^\d{6}$/) });
+const segundoFactor = z.strictObject({ factor_id: id, codigo: z.string().regex(/^\d{6}$/, 'debe tener 6 dígitos') });
 
 function operacion<S extends z.ZodObject>(
   esquema: S,
@@ -19,11 +19,8 @@ function operacion<S extends z.ZodObject>(
     esquema,
     escritura,
     ejecutar(actor: ActorOperacion, datos: unknown, clave?: unknown) {
-      const resultado = esquema.safeParse(datos);
-      if (!resultado.success || (escritura && !id.safeParse(clave).success)) {
-        throw new ErrorOperacion('entrada', 'Revisá los datos de la solicitud.');
-      }
-      return ejecutar(actor, resultado.data, clave);
+      if (escritura) validarClaveIdempotencia(clave);
+      return ejecutar(actor, validarEntrada(esquema, datos), clave);
     },
   };
 }
