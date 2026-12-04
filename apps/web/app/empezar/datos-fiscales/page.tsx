@@ -47,7 +47,8 @@ export default async function DatosFiscales({ searchParams }: { searchParams: Pr
         <p className="etiqueta">Datos fiscales</p>
         <h1 className="titulo">Completá los datos fiscales de {sujeto.nombre}</h1>
         <p className="bajada">Con el CUIT y la condición en IVA dejamos listo el seguimiento impositivo de tu contribuyente.</p>
-        <FormularioDatosFiscales sujetoId={sujeto.id} esSociedad={sujeto.tipo === 'persona_juridica'} avisoDeArca={cuestionario.arca.aviso} />
+        <FormularioDatosFiscales sujetoId={sujeto.id} esSociedad={sujeto.tipo === 'persona_juridica'}
+          cuitInicial={sujeto.cuit ?? ''} avisoDeArca={cuestionario.arca.aviso} />
       </VistaDeSesion>
     </Disposicion>
   );

@@ -1,8 +1,8 @@
 diff --git a/apps/web/app/empezar/estructura/formulario.tsx b/apps/web/app/empezar/estructura/formulario.tsx
 --- a/apps/web/app/empezar/estructura/formulario.tsx
 +++ b/apps/web/app/empezar/estructura/formulario.tsx
-@@ -300,3 +300,3 @@ export function FormularioEstructura({
-               nombre: nombresLocales[i]?.trim() || `Local ${i + 1}`,
--              ...(reparto === 'fijo' ? { porcentaje_centesimos: pct === null ? textoPct.trim() : pct } : {}),
-+              ...(reparto === 'fijo' ? { porcentaje_centesimos: pct ?? 0 } : {}),
-             };
+@@ -327,3 +327,3 @@ export function FormularioEstructura({
+                 nombre: nombresLocales[i]?.trim() || `Local ${i + 1}`,
+-                ...(reparto === 'fijo' ? { porcentaje_centesimos: pct === null ? textoPct.trim() : pct } : {}),
++                ...(reparto === 'fijo' ? { porcentaje_centesimos: pct ?? 0 } : {}),
+               };

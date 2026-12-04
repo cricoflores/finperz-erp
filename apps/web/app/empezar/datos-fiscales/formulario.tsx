@@ -10,15 +10,16 @@ const categorias = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'];
 const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 export function FormularioDatosFiscales({
-  sujetoId, esSociedad, avisoDeArca,
+  sujetoId, esSociedad, cuitInicial = '', avisoDeArca,
 }: {
   sujetoId: string;
   esSociedad: boolean;
+  cuitInicial?: string;
   avisoDeArca: string;
 }) {
   const [estado, enviar, pendiente] = useActionState(completarDatosFiscales, {});
   const base = useId();
-  const [cuit, escribirCuit] = useState('');
+  const [cuit, escribirCuit] = useState(cuitInicial);
   const [razon, escribirRazon] = useState('');
   const [condicion, elegirCondicion] = useState<Condicion | null>(null);
   const [categoria, elegirCategoria] = useState('A');

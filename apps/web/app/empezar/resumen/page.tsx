@@ -50,8 +50,10 @@ export default async function Resumen() {
   const avisos = [...(c.avisos ?? []), ...(estructura?.avisos ?? [])];
   const otros = await Promise.all(
     (c.otros_negocios ?? []).map(async (otro) => {
-      const detalle = (await consultarSujeto(persona, otro.sujeto_id, null)) as unknown as { cuit: string | null };
-      return { ...otro, faltanDatosFiscales: detalle.cuit === null };
+      const detalle = (await consultarSujeto(persona, otro.sujeto_id, null)) as unknown as {
+        cuit: string | null; condicion_fiscal: { condicion: string } | null;
+      };
+      return { ...otro, faltanDatosFiscales: detalle.cuit === null || detalle.condicion_fiscal === null };
     }),
   );
 

@@ -416,3 +416,81 @@ test('17 · Paso 4 y resumen: un canal de delivery guardado fuera de lista (Glov
   expect(vista.estructura.delivery).toContain('rappi');
   expect(vista.estructura.quiere_probar_punto_venta).toBe(true);
 });
+
+test('18 · Resumen: una empresa adicional con Otro CUIT y sin condición fiscal muestra su pendiente fiscal y enlace a datos fiscales', async ({ page }) => {
+  await hastaEstructura(page, { conDatosFiscales: true, conMixta: false });
+
+  await elegir(page, '¿Tenés más de una empresa?', 'Sí');
+  await page.getByLabel('¿Cuántas, contando esta?').selectOption('2');
+  await page.getByLabel('Nombre de la empresa 1').fill('Café Ejemplo');
+  await page.getByLabel('Nombre de la empresa 2').fill('Taller Ejemplo');
+  await page.getByLabel('Configurar primero la empresa 1').check();
+  await page.getByLabel('Contribuyente de la empresa 2').selectOption('otro');
+  await page.getByLabel('CUIT de la empresa 2').fill('20-11111111-2');
+  await page.getByRole('button', { name: 'Guardar estructura' }).click();
+  await expect(page).toHaveURL('/empezar/resumen');
+
+  const estado = await cuestionario(page);
+  expect(estado.pendientes).toEqual([]);
+  const tallerId = estado.otros_negocios[0].sujeto_id as string;
+
+  await page.getByRole('link', { name: 'Configurar ahora' }).click();
+  await expect(page).toHaveURL(`/empezar/negocio?sujeto=${tallerId}`);
+  await elegir(page, '¿Qué tipo de negocio es?', 'Gastronomía');
+  await elegir(page, '¿Cómo está armado tu negocio?', 'A mi nombre');
+  await elegir(page, '¿Querés cargar tus datos fiscales ahora?', 'Después');
+  await page.getByRole('button', { name: 'Seguir' }).click();
+  await expect(page).toHaveURL(`/empezar/estructura?sujeto=${tallerId}`);
+  await page.getByRole('button', { name: 'Guardar estructura' }).click();
+  await expect(page).toHaveURL('/empezar/resumen');
+
+  const seccionOtras = page.getByRole('region', { name: 'Otras empresas' });
+  await expect(seccionOtras, 'La empresa adicional con CUIT pero sin condición fiscal muestra el pendiente fiscal.').toContainText('Faltan tus datos fiscales');
+  const enlaceFiscal = seccionOtras.getByRole('link', { name: 'Completar datos fiscales' });
+  await expect(enlaceFiscal).toHaveAttribute('href', `/empezar/datos-fiscales?sujeto=${tallerId}`);
+
+  await enlaceFiscal.click();
+  await expect(page).toHaveURL(`/empezar/datos-fiscales?sujeto=${tallerId}`);
+  await expect(page.getByLabel('CUIT', { exact: true })).toHaveValue('20111111112');
+  await page.getByLabel('Razón social').fill('Ana Taller Ejemplo');
+  await elegir(page, 'Condición en IVA', 'Exento');
+  await page.getByLabel('Ingresos Brutos').selectOption('contribuyente_local');
+  await page.getByRole('button', { name: 'Guardar datos fiscales' }).click();
+  await expect(page).toHaveURL('/empezar/resumen');
+  await expect(page.getByRole('region', { name: 'Otras empresas' })).toContainText('Configurada');
+  await expect(page.getByRole('region', { name: 'Otras empresas' })).not.toContainText('Faltan tus datos fiscales');
+});
+
+test('19 · Paso 4: cantidad exacta de locales desde la pantalla rechaza "6.5" y "6,5", limita filas dibujadas y guarda 6', async ({ page }) => {
+  const sujetoId = await hastaEstructura(page, { conMixta: false });
+
+  await page.getByLabel('¿Cuántos?').selectOption('mas');
+  const campoCantidad = page.getByLabel('Cantidad exacta de locales');
+
+  // "6.5" no se trunca a 6 ni se guarda.
+  await campoCantidad.fill('6.5');
+  await page.getByRole('button', { name: 'Guardar estructura' }).click();
+  await expect(page.getByRole('main').getByRole('alert'), 'Una cantidad decimal de locales no se trunca ni se guarda.').toContainText(/Cantidad de locales/);
+  await expect(page.getByTestId('error-cantidad-locales')).toContainText(/número entero/);
+  expect((await verEstructura(page, sujetoId)).estructura).toBeNull();
+
+  // "6,5" tampoco se guarda.
+  await campoCantidad.fill('6,5');
+  await page.getByRole('button', { name: 'Guardar estructura' }).click();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(/Cantidad de locales/);
+  expect((await verEstructura(page, sujetoId)).estructura).toBeNull();
+
+  // Un número enorme no dibuja miles de filas.
+  await campoCantidad.fill('5000');
+  await expect(page.getByTestId('error-cantidad-locales')).toContainText(/50 locales/);
+  expect(await page.locator('.fila-local').count()).toBeLessThanOrEqual(50);
+
+  // Con un entero válido escrito en pantalla (6), guarda los 6 locales con sus nombres.
+  await campoCantidad.fill('6');
+  await page.getByLabel('Local 6').fill('Café Ejemplo Sexto');
+  await page.getByRole('button', { name: 'Guardar estructura' }).click();
+  await expect(page).toHaveURL('/empezar/resumen');
+  const vista = await verEstructura(page, sujetoId);
+  expect(vista.estructura.locales.cantidad).toBe(6);
+  expect(vista.estructura.locales.detalle[5].nombre).toBe('Café Ejemplo Sexto');
+});

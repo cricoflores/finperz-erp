@@ -75,6 +75,16 @@ function normalizar(texto: string) {
   return texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
+const maxLocalesEnPantalla = 50;
+
+// Entero positivo estricto: rechaza decimales como "6.5" o "6,5" en vez de truncarlos.
+function enteroPositivo(texto: string): number | null {
+  const limpio = texto.trim();
+  if (!/^\d+$/.test(limpio)) return null;
+  const valor = parseInt(limpio, 10);
+  return Number.isSafeInteger(valor) && valor >= 1 ? valor : null;
+}
+
 // Conversión a centésimos enteros sin punto flotante. Devuelve null ante texto vacío o inválido
 // para no convertirlo en 0 %; el servidor valida y rechaza cualquier valor inválido.
 function centesimos(texto: string): number | null {
@@ -207,19 +217,21 @@ export function FormularioEstructura({
   const base = useId();
 
   const localesIniciales = estructuraInicial?.locales.cantidad ?? 1;
+  const detalleInicial = estructuraInicial?.locales.detalle ?? [];
+  const limiteFilasLocales = Math.max(maxLocalesEnPantalla, localesIniciales, detalleInicial.length);
   const [tieneLocales, elegirTieneLocales] = useState<'si' | 'no'>(localesIniciales > 0 ? 'si' : 'no');
   const [cantidadLocales, elegirCantidadLocales] = useState<number>(localesIniciales > 0 ? localesIniciales : 1);
+  const [modoMasLocales, elegirModoMasLocales] = useState<boolean>(localesIniciales >= 5);
+  const [cantidadLocalesTexto, escribirCantidadLocalesTexto] = useState<string>(String(Math.max(5, localesIniciales || 5)));
   const [nombresLocales, cambiarNombresLocales] = useState<string[]>(() => {
-    const detalle = estructuraInicial?.locales.detalle ?? [];
-    const total = Math.max(localesIniciales, detalle.length, 1);
-    return Array.from({ length: total }, (_, i) => detalle[i]?.nombre ?? `Local ${i + 1}`);
+    const total = Math.max(localesIniciales, detalleInicial.length, 1);
+    return Array.from({ length: total }, (_, i) => detalleInicial[i]?.nombre ?? `Local ${i + 1}`);
   });
   const [reparto, elegirReparto] = useState<'ventas' | 'iguales' | 'fijo'>(estructuraInicial?.locales.reparto ?? 'ventas');
   const [porcentajesLocales, cambiarPorcentajesLocales] = useState<string[]>(() => {
-    const detalle = estructuraInicial?.locales.detalle ?? [];
-    const total = Math.max(localesIniciales, detalle.length, 2);
-    if (detalle.length > 1 && detalle.every((d) => typeof d.porcentaje_centesimos === 'number')) {
-      return Array.from({ length: total }, (_, i) => (detalle[i]?.porcentaje_centesimos !== undefined ? mostrarCentesimos(detalle[i].porcentaje_centesimos) : '0'));
+    const total = Math.max(localesIniciales, detalleInicial.length, 2);
+    if (detalleInicial.length > 1 && detalleInicial.every((d) => typeof d.porcentaje_centesimos === 'number')) {
+      return Array.from({ length: total }, (_, i) => (detalleInicial[i]?.porcentaje_centesimos !== undefined ? mostrarCentesimos(detalleInicial[i].porcentaje_centesimos) : '0'));
     }
     return repartirIguales(total);
   });
@@ -252,7 +264,12 @@ export function FormularioEstructura({
   const mixtasBilleteras = cuentasMixtas.filter((c) => c.tipo === 'billetera').map((c) => c.nombre);
   const mixtasTarjetas = cuentasMixtas.filter((c) => c.tipo === 'tarjeta').map((c) => c.nombre);
 
-  const valoresPorcentajes = Array.from({ length: cantidadLocales }, (_, i) => centesimos(porcentajesLocales[i] ?? ''));
+  const cantidadEscrita = modoMasLocales ? enteroPositivo(cantidadLocalesTexto) : cantidadLocales;
+  const cantidadLocalesInvalida = tieneLocales === 'si' && modoMasLocales && (cantidadEscrita === null || cantidadEscrita < 5);
+  const cantidadLocalesExcedeTope = tieneLocales === 'si' && modoMasLocales && cantidadEscrita !== null && cantidadEscrita > limiteFilasLocales;
+  const filasLocalesVisibles = Math.min(cantidadLocales, limiteFilasLocales);
+
+  const valoresPorcentajes = Array.from({ length: filasLocalesVisibles }, (_, i) => centesimos(porcentajesLocales[i] ?? ''));
   const hayPorcentajeInvalido = valoresPorcentajes.some((v) => v === null);
   const totalPorcentajes = valoresPorcentajes.reduce<number>((suma, v) => suma + (v ?? 0), 0);
 
@@ -261,7 +278,7 @@ export function FormularioEstructura({
   }
 
   function actualizarCantidadLocales(nueva: number) {
-    if (!Number.isInteger(nueva) || nueva < 1) return;
+    if (!Number.isInteger(nueva) || nueva < 1 || nueva > limiteFilasLocales) return;
     elegirCantidadLocales(nueva);
     cambiarNombresLocales((actuales) =>
       Array.from({ length: Math.max(actuales.length, nueva) }, (_, i) => actuales[i] ?? `Local ${i + 1}`));
@@ -287,22 +304,32 @@ export function FormularioEstructura({
   }
 
   function armarDatos() {
-    const cantidad = tieneLocales === 'si' ? cantidadLocales : 0;
+    const cantidadCruda: number | string = tieneLocales !== 'si'
+      ? 0
+      : !modoMasLocales
+        ? cantidadLocales
+        : cantidadEscrita !== null && cantidadEscrita >= 5
+          ? cantidadEscrita
+          : cantidadLocalesTexto.trim();
+    const cantidadValida = typeof cantidadCruda === 'number' ? cantidadCruda : 0;
+    const filas = Math.min(cantidadValida, limiteFilasLocales);
     const estructura = {
-      locales: cantidad > 1
-        ? {
-          cantidad,
-          reparto,
-          detalle: Array.from({ length: cantidad }, (_, i) => {
-            const textoPct = porcentajesLocales[i] ?? '';
-            const pct = centesimos(textoPct);
-            return {
-              nombre: nombresLocales[i]?.trim() || `Local ${i + 1}`,
-              ...(reparto === 'fijo' ? { porcentaje_centesimos: pct === null ? textoPct.trim() : pct } : {}),
-            };
-          }),
-        }
-        : { cantidad, detalle: [] },
+      locales: typeof cantidadCruda !== 'number'
+        ? { cantidad: cantidadCruda, detalle: [] }
+        : cantidadCruda > 1
+          ? {
+            cantidad: cantidadCruda,
+            reparto,
+            detalle: Array.from({ length: filas }, (_, i) => {
+              const textoPct = porcentajesLocales[i] ?? '';
+              const pct = centesimos(textoPct);
+              return {
+                nombre: nombresLocales[i]?.trim() || `Local ${i + 1}`,
+                ...(reparto === 'fijo' ? { porcentaje_centesimos: pct === null ? textoPct.trim() : pct } : {}),
+              };
+            }),
+          }
+          : { cantidad: cantidadCruda, detalle: [] },
       punto_venta: usaPos === 'si' ? pos : null,
       quiere_probar_punto_venta: quiereProbarPos,
       bancos,
@@ -345,10 +372,18 @@ export function FormularioEstructura({
         {tieneLocales === 'si' && (
           <div className="campo">
             <label htmlFor={`${base}-locales`}>¿Cuántos?</label>
-            <select id={`${base}-locales`} value={cantidadLocales >= 5 ? 'mas' : String(cantidadLocales)}
+            <select id={`${base}-locales`} value={modoMasLocales ? 'mas' : String(cantidadLocales)}
               onChange={(evento) => {
                 const valor = evento.target.value;
-                actualizarCantidadLocales(valor === 'mas' ? Math.max(5, cantidadLocales) : parseInt(valor, 10));
+                if (valor === 'mas') {
+                  const baseMas = Math.max(5, cantidadLocales);
+                  elegirModoMasLocales(true);
+                  escribirCantidadLocalesTexto(String(baseMas));
+                  actualizarCantidadLocales(baseMas);
+                } else {
+                  elegirModoMasLocales(false);
+                  actualizarCantidadLocales(parseInt(valor, 10));
+                }
               }}>
               <option value="1">1</option>
               <option value="2">2</option>
@@ -356,28 +391,38 @@ export function FormularioEstructura({
               <option value="4">4</option>
               <option value="mas">5 o más</option>
             </select>
-            {cantidadLocales >= 5 && (
+            {modoMasLocales && (
               <div className="campo">
                 <label htmlFor={`${base}-locales-exactos`}>Cantidad exacta de locales</label>
-                <input id={`${base}-locales-exactos`} type="number" min={5} step={1} value={cantidadLocales}
+                <input id={`${base}-locales-exactos`} type="text" inputMode="numeric" autoComplete="off" value={cantidadLocalesTexto}
                   onChange={(evento) => {
-                    const parsed = parseInt(evento.target.value, 10);
-                    if (Number.isInteger(parsed) && parsed >= 5) actualizarCantidadLocales(parsed);
+                    const texto = evento.target.value;
+                    escribirCantidadLocalesTexto(texto);
+                    const parsed = enteroPositivo(texto);
+                    if (parsed !== null && parsed >= 5 && parsed <= limiteFilasLocales) {
+                      actualizarCantidadLocales(parsed);
+                    }
                   }} />
+                {cantidadLocalesInvalida && (
+                  <p className="ayuda" data-testid="error-cantidad-locales">Indicá un número entero de 5 o más locales.</p>
+                )}
+                {cantidadLocalesExcedeTope && (
+                  <p className="ayuda" data-testid="error-cantidad-locales">Podés cargar hasta {limiteFilasLocales} locales en esta pantalla.</p>
+                )}
               </div>
             )}
-            {cantidadLocales > 1 && (
+            {filasLocalesVisibles > 1 && (
               <>
                 <p className="aviso">
                   <strong>Lo anotamos: varios locales llega después.</strong> Así se va a ver: cada local con su caja, su punto de venta y su parte del mapa. El cierre es uno solo, con los controles de cada local.
                 </p>
-                {cantidadLocales > 3 && esMonotributo && (
+                {filasLocalesVisibles > 3 && esMonotributo && (
                   <p className="aviso aviso--alerta">
                     <strong>Ojo con el monotributo.</strong> Tiene un tope de locales (unidades de explotación). Con más de 3 podrías quedar excluido. Consultalo con tu contador.
                   </p>
                 )}
                 <div className="lista-filas">
-                  {Array.from({ length: cantidadLocales }, (_, i) => (
+                  {Array.from({ length: filasLocalesVisibles }, (_, i) => (
                     <div className="fila-local" key={i}>
                       <label htmlFor={`${base}-local-${i}`}>Local {i + 1}</label>
                       <input id={`${base}-local-${i}`} type="text" maxLength={120} value={nombresLocales[i] ?? ''}
@@ -394,7 +439,7 @@ export function FormularioEstructura({
                   ]} />
                 {reparto === 'fijo' && (
                   <div className="lista-filas">
-                    {Array.from({ length: cantidadLocales }, (_, i) => (
+                    {Array.from({ length: filasLocalesVisibles }, (_, i) => (
                       <div className="fila-porcentaje" key={i}>
                         <label htmlFor={`${base}-pct-${i}`}>Porcentaje de {nombresLocales[i]?.trim() || `Local ${i + 1}`}</label>
                         <input id={`${base}-pct-${i}`} className="monto" type="text" inputMode="decimal" value={porcentajesLocales[i] ?? ''}

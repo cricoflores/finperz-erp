@@ -1,8 +1,9 @@
 diff --git a/apps/web/app/empezar/estructura/formulario.tsx b/apps/web/app/empezar/estructura/formulario.tsx
 --- a/apps/web/app/empezar/estructura/formulario.tsx
 +++ b/apps/web/app/empezar/estructura/formulario.tsx
-@@ -289,3 +289,3 @@ export function FormularioEstructura({
-   function armarDatos() {
--    const cantidad = tieneLocales === 'si' ? cantidadLocales : 0;
-+    const cantidad = tieneLocales === 'si' ? Math.min(5, cantidadLocales) : 0;
-     const estructura = {
+@@ -310,4 +310,4 @@ export function FormularioEstructura({
+         ? cantidadLocales
+         : cantidadEscrita !== null && cantidadEscrita >= 5
+-          ? cantidadEscrita
++          ? Math.min(5, cantidadEscrita)
+           : cantidadLocalesTexto.trim();
