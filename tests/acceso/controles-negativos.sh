@@ -77,4 +77,5 @@ JS
 probar_control aal2 '1 · La contraseña sola' 'La contraseña sola debe llevar al segundo factor.'
 probar_control fzia '5 · La clave de asistente' 'El formulario rechaza fzia_ como contraseña.'
 probar_control salir '4 · Salir borra la sesión' 'Salir borra las cookies de sesión.'
+probar_control recorrido '8 · Sin sesión' 'Sin sesión, el recorrido manda a entrar.'
 comprobar_arbol_limpio
