@@ -13,6 +13,8 @@ import { POST as invitar } from '../../apps/web/app/api/v1/sujetos/[id]/invitaci
 import { PATCH as cambiarPermisos } from '../../apps/web/app/api/v1/sujetos/[id]/permisos/route';
 import { GET as sujeto } from '../../apps/web/app/api/v1/sujetos/[id]/route';
 import { POST as crear } from '../../apps/web/app/api/v1/sujetos/route';
+import { POST as responderFinanzas } from '../../apps/web/app/api/v1/cuestionario/finanzas/route';
+import { POST as responderVos } from '../../apps/web/app/api/v1/cuestionario/vos/route';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import { registrarAsiento, UsuarioAutenticado } from '../../packages/motor/src';
 import {
@@ -85,7 +87,12 @@ beforeAll(async () => {
   })), 201));
   const { libros } = await conEstado(sujeto(solicitud(dueno.token, `/sujetos/${sujetoId}`), contexto(sujetoId)), 200);
   libroId = libros.find(({ nombre }: { nombre: string }) => nombre === 'Negocio').id;
-  libroPersonal = libros.find(({ nombre }: { nombre: string }) => nombre === 'Personal').id;
+  // Un libro por sujeto: el segundo libro de la dueña es el de su sujeto personal (cuestionario, paso 2).
+  await conEstado(responderVos(solicitud(dueno.token, '/cuestionario/vos', 'POST', { nombre: nombreDueno })), 200);
+  ({ personal_id: libroPersonal } = await conEstado(responderFinanzas(solicitud(dueno.token, '/cuestionario/finanzas', 'POST', {
+    lleva_finanzas_personales: true,
+  })), 200));
+  [{ id: libroPersonal }] = await conPostgres((bd) => bd<{ id: string }[]>`select id from public.libros where sujeto_id = ${libroPersonal}`);
 
   const correoContador = correo('contador');
   const { id: invitacion } = await conEstado(invitar(solicitud(dueno.token, `/sujetos/${sujetoId}/invitaciones`, 'POST', {

@@ -202,29 +202,65 @@ begin
 end;
 $$;
 
--- 4. Datos del sujeto que pide el paso 3. El CUIT es opcional: con "Después", el tablero muestra
--- "Faltan tus datos fiscales". Las reglas de prefijo y dígito siguen valiendo cuando hay CUIT.
+-- 4. Oficina, negocios y contribuyente (propuesta del Arquitecto aprobada por Cristian, PR #66).
+-- El sujeto sigue siendo lo que se comparte (membresías, RLS, credenciales, auditoría), pero ahora es un
+-- negocio o el libro personal de una persona. Los datos fiscales de un CUIT viven en su contribuyente,
+-- que puede tener varios negocios. La "oficina" no es una tabla: es lo que cada usuario ve.
+create table public.contribuyentes (
+  id uuid primary key default gen_random_uuid(),
+  cuit text check (cuit ~ '^[0-9]{11}$'),
+  tipo text not null check (tipo in ('persona_humana', 'persona_juridica')),
+  forma text check (forma in ('persona_humana', 'sociedad_de_hecho', 'sas', 'srl', 'sa', 'sau', 'otra')),
+  titular text check (length(btrim(titular)) between 1 and 80),
+  titular_id uuid references public.usuarios,
+  razon_social text check (length(btrim(razon_social)) between 1 and 160),
+  regimen_iibb text check (regimen_iibb in ('simplificado_cordoba', 'contribuyente_local', 'convenio_multilateral')),
+  cierre_ejercicio text check (cierre_ejercicio ~ '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'),
+  -- El semáforo del monotributo es solo un dato. Su cálculo, que suma todos los negocios del CUIT, llega después.
+  semaforo_monotributo boolean not null default false,
+  unique (id, tipo),
+  constraint contribuyentes_cuit_digito_valido check (finperz_privado.cuit_con_digito_valido(cuit)),
+  constraint contribuyentes_cuit_prefijo check (cuit is null
+    or (tipo = 'persona_humana' and left(cuit, 2) in ('20', '23', '24', '27'))
+    or (tipo = 'persona_juridica' and left(cuit, 2) in ('30', '33', '34'))),
+  constraint contribuyentes_forma_tipo check (forma is null or (forma = 'persona_humana') = (tipo = 'persona_humana')),
+  constraint contribuyentes_cierre_persona_humana check (
+    forma is distinct from 'persona_humana' or cierre_ejercicio is null or cierre_ejercicio = '12-31'),
+  constraint contribuyentes_semaforo_persona_humana check (not semaforo_monotributo or tipo = 'persona_humana'),
+  constraint contribuyentes_titular_persona_humana check (titular_id is null or tipo = 'persona_humana')
+);
+create unique index contribuyentes_un_cuit_por_titular on public.contribuyentes (titular_id, cuit)
+  where titular_id is not null and cuit is not null;
+
+-- El CUIT del sujeto pasa a ser opcional: con "Después", el negocio muestra "Faltan tus datos fiscales".
 alter table public.sujetos
   alter column cuit drop not null,
-  add column forma text check (forma in ('persona_humana', 'sociedad_de_hecho', 'sas', 'srl', 'sa', 'sau', 'otra')),
+  add column clase text not null default 'negocio' check (clase in ('negocio', 'personal')),
+  add column contribuyente_id uuid,
+  add column titular_id uuid references public.usuarios,
   add column tipo_negocio text check (tipo_negocio in ('gastronomia', 'comercio', 'servicios', 'otro')),
-  add column titular text check (length(btrim(titular)) between 1 and 80),
-  add column razon_social text check (length(btrim(razon_social)) between 1 and 160),
-  add column regimen_iibb text check (regimen_iibb in ('simplificado_cordoba', 'contribuyente_local', 'convenio_multilateral')),
-  add column cierre_ejercicio text check (cierre_ejercicio ~ '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'),
-  add constraint sujetos_forma_tipo check (forma is null or (forma = 'persona_humana') = (tipo = 'persona_humana')),
-  add constraint sujetos_cierre_persona_humana check (
-    forma is distinct from 'persona_humana' or cierre_ejercicio is null or cierre_ejercicio = '12-31'
-  );
+  add constraint sujetos_contribuyente_fk foreign key (contribuyente_id, tipo) references public.contribuyentes (id, tipo);
+create index sujetos_por_contribuyente on public.sujetos (contribuyente_id);
 
--- El semáforo del monotributo es solo un dato del libro: el cálculo llega en R6.
-alter table public.libros add column semaforo_monotributo boolean not null default false;
+-- Un negocio toma el tipo y el CUIT de su contribuyente: hay un solo lugar donde se cargan.
+create function finperz_privado.fijar_datos_del_contribuyente()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.clase = 'negocio' and new.contribuyente_id is not null then
+    select tipo, cuit into new.tipo, new.cuit from public.contribuyentes where id = new.contribuyente_id;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger sujetos_datos_del_contribuyente before insert or update of contribuyente_id, cuit, tipo, clase
+  on public.sujetos for each row execute function finperz_privado.fijar_datos_del_contribuyente();
 
 alter table public.condiciones_fiscales
   add column actividad text check (actividad in ('venta_de_bienes', 'servicios')),
   add constraint condiciones_actividad_monotributo check (condicion = 'monotributo' or actividad is null);
 
--- Una sociedad no puede ser monotributista.
+-- Una sociedad no puede ser monotributista (el tipo del negocio es el de su contribuyente).
 create function finperz_privado.verificar_monotributo_persona_humana()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
@@ -240,11 +276,11 @@ $$;
 create trigger condiciones_monotributo_persona_humana before insert or update of condicion, sujeto_id
   on public.condiciones_fiscales for each row execute function finperz_privado.verificar_monotributo_persona_humana();
 
--- 5. Socios, personas que retiran y cuentas de uso mixto: en la A solo se guardan, validados.
--- Las cuentas contables de cada uno se crean en la ficha E, con revisión del Experto Contable.
+-- 5. Socios (del contribuyente), personas que retiran y cuentas de uso mixto (del negocio).
+-- En la A solo se guardan, validados. Sus cuentas contables se crean en la ficha E, con el Experto Contable.
 create table public.socios (
   id uuid primary key default gen_random_uuid(),
-  sujeto_id uuid not null references public.sujetos,
+  contribuyente_id uuid not null references public.contribuyentes,
   orden integer not null check (orden between 1 and 50),
   nombre text not null check (length(btrim(nombre)) between 1 and 120),
   cuit text not null check (
@@ -253,8 +289,8 @@ create table public.socios (
   ),
   -- Porcentaje en centésimos de punto: 6000 = 60 %. Entero, sin flotantes.
   porcentaje_centesimos integer not null check (porcentaje_centesimos between 1 and 10000),
-  unique (sujeto_id, orden),
-  unique (sujeto_id, cuit)
+  unique (contribuyente_id, orden),
+  unique (contribuyente_id, cuit)
 );
 
 create table public.beneficiarios_retiros (
@@ -278,7 +314,7 @@ create table public.cuentas_uso_mixto (
 create function finperz_privado.exigir_sujeto_persona_humana()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
-  if not exists (select 1 from public.sujetos where id = new.sujeto_id and tipo = 'persona_humana') then
+  if not exists (select 1 from public.sujetos where id = new.sujeto_id and clase = 'negocio' and tipo = 'persona_humana') then
     raise check_violation using constraint = 'solo_persona_humana',
       message = case tg_table_name
         when 'cuentas_uso_mixto' then 'Las cuentas de uso mixto son solo para un negocio a tu nombre.'
@@ -316,28 +352,29 @@ $$;
 create function finperz_privado.verificar_socios()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
-  v_sujeto public.sujetos;
+  v_contribuyente public.contribuyentes;
   v_cantidad integer;
   v_total bigint;
 begin
-  if tg_table_name = 'sujetos' then
-    select * into v_sujeto from public.sujetos where id = new.id;
+  if tg_table_name = 'contribuyentes' then
+    select * into v_contribuyente from public.contribuyentes where id = new.id;
   elsif tg_op = 'DELETE' then
-    select * into v_sujeto from public.sujetos where id = old.sujeto_id;
+    select * into v_contribuyente from public.contribuyentes where id = old.contribuyente_id;
   else
-    select * into v_sujeto from public.sujetos where id = new.sujeto_id;
+    select * into v_contribuyente from public.contribuyentes where id = new.contribuyente_id;
   end if;
   if not found then return null; end if;
   select count(*), coalesce(sum(porcentaje_centesimos), 0) into v_cantidad, v_total
-    from public.socios where sujeto_id = v_sujeto.id;
-  if v_sujeto.tipo = 'persona_humana' and v_cantidad > 0 then
+    from public.socios where contribuyente_id = v_contribuyente.id;
+  if v_contribuyente.tipo = 'persona_humana' and v_cantidad > 0 then
     raise check_violation using constraint = 'socios_completos',
       message = 'Un negocio a tu nombre no tiene socios.';
   end if;
-  if v_sujeto.forma is not null and v_sujeto.forma <> 'persona_humana' then
-    if v_cantidad < finperz_privado.minimo_de_socios(v_sujeto.forma) then
+  if v_contribuyente.forma is not null and v_contribuyente.forma <> 'persona_humana' then
+    if v_cantidad < finperz_privado.minimo_de_socios(v_contribuyente.forma) then
       raise check_violation using constraint = 'socios_completos',
-        message = format('Una %s necesita al menos %s socios.', upper(v_sujeto.forma), finperz_privado.minimo_de_socios(v_sujeto.forma));
+        message = format('Una %s necesita al menos %s socios.', upper(v_contribuyente.forma),
+          finperz_privado.minimo_de_socios(v_contribuyente.forma));
     end if;
     if v_total <> 10000 then
       raise check_violation using constraint = 'socios_completos',
@@ -350,20 +387,128 @@ $$;
 
 create constraint trigger socios_completos after insert or update or delete on public.socios
   deferrable initially deferred for each row execute function finperz_privado.verificar_socios();
-create constraint trigger sujetos_socios_completos after insert on public.sujetos
+create constraint trigger contribuyentes_socios_completos after insert or update of forma on public.contribuyentes
   deferrable initially deferred for each row execute function finperz_privado.verificar_socios();
 
+alter table public.contribuyentes enable row level security;
 alter table public.socios enable row level security;
 alter table public.beneficiarios_retiros enable row level security;
 alter table public.cuentas_uso_mixto enable row level security;
-revoke all on public.socios, public.beneficiarios_retiros, public.cuentas_uso_mixto from public, anon, authenticated, service_role;
-grant select on public.socios, public.beneficiarios_retiros, public.cuentas_uso_mixto to authenticated;
+revoke all on public.contribuyentes, public.socios, public.beneficiarios_retiros, public.cuentas_uso_mixto
+  from public, anon, authenticated, service_role;
+grant select on public.contribuyentes, public.socios, public.beneficiarios_retiros, public.cuentas_uso_mixto to authenticated;
+-- El contribuyente y sus socios los ve quien ve alguno de sus negocios (la RLS de sujetos decide).
+create policy contribuyentes_visibles on public.contribuyentes for select to authenticated
+  using (exists (select 1 from public.sujetos s where s.contribuyente_id = contribuyentes.id));
 create policy socios_visibles on public.socios for select to authenticated
-  using (public.tiene_permiso(sujeto_id, 'ver'));
+  using (exists (select 1 from public.sujetos s where s.contribuyente_id = socios.contribuyente_id));
 create policy beneficiarios_visibles on public.beneficiarios_retiros for select to authenticated
   using (public.tiene_permiso(sujeto_id, 'ver'));
 create policy cuentas_uso_mixto_visibles on public.cuentas_uso_mixto for select to authenticated
   using (public.tiene_permiso(sujeto_id, 'ver'));
+
+-- Busca el contribuyente del CUIT entre los negocios de los que el usuario es dueño, para reusarlo.
+create function finperz_privado.contribuyente_del_dueno(p_usuario uuid, p_cuit text, p_tipo text)
+returns uuid language sql stable set search_path = '' as $$
+  select c.id from public.contribuyentes c
+  where p_cuit is not null and c.cuit = p_cuit and c.tipo = p_tipo and exists (
+    select 1 from public.sujetos s join public.membresias m on m.sujeto_id = s.id and m.rol = 'dueño'
+    where s.contribuyente_id = c.id and m.usuario_id = p_usuario)
+  order by c.id limit 1;
+$$;
+
+-- El alta de la fase 1 crea (o reusa) el contribuyente y el negocio, con un solo libro.
+create or replace function finperz_privado.crear_sujeto(p_nombre text, p_tipo text, p_cuit text, p_condicion text, p_categoria text, p_desde date)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare
+  v_contribuyente uuid;
+  v_sujeto uuid;
+begin
+  if public.correo_verificado() is null then raise insufficient_privilege; end if;
+
+  insert into public.usuarios (id) values (auth.uid()) on conflict do nothing;
+  v_contribuyente := finperz_privado.contribuyente_del_dueno(auth.uid(), p_cuit, p_tipo);
+  if v_contribuyente is null then
+    insert into public.contribuyentes (cuit, tipo, forma, titular_id)
+    values (p_cuit, p_tipo, case when p_tipo = 'persona_humana' then 'persona_humana' end,
+      case when p_tipo = 'persona_humana' then auth.uid() end)
+    returning id into v_contribuyente;
+  end if;
+  insert into public.sujetos (nombre, tipo, cuit, clase, contribuyente_id, titular_id)
+  values (trim(p_nombre), p_tipo, p_cuit, 'negocio', v_contribuyente, case when p_tipo = 'persona_humana' then auth.uid() end)
+  returning id into v_sujeto;
+  insert into public.membresias (sujeto_id, usuario_id, rol, permisos)
+  values (v_sujeto, auth.uid(), 'dueño', array['ver', 'confirmar_propuestas', 'aprobar_cierre']);
+  insert into public.libros (sujeto_id, nombre, fecha_arranque) values (v_sujeto, 'Negocio', p_desde);
+  insert into public.condiciones_fiscales (sujeto_id, condicion, categoria, desde)
+  values (v_sujeto, trim(p_condicion), trim(p_categoria), p_desde);
+
+  perform finperz_privado.auditar(v_sujeto, 'crear_sujeto',
+    jsonb_build_object('libros', array['Negocio'], 'contribuyente_id', v_contribuyente,
+      'condicion', p_condicion, 'categoria', p_categoria, 'desde', p_desde));
+  return v_sujeto;
+end;
+$$;
+
+-- Datos de la fase 1: un contribuyente por sujeto (o el mismo, si el dueño repite el CUIT), y cada libro
+-- Personal pasa a un sujeto personal de su dueño. Los asientos no se tocan (G1): solo cambia el sujeto
+-- del libro. Si el dueño ya tiene un libro personal, el segundo libro Personal se borra solo si está vacío
+-- (lo creaba el alta automáticamente); si tiene datos, la migración se detiene para revisarlo a mano.
+create function finperz_privado.migrar_datos_f1()
+returns void language plpgsql set search_path = '' as $$
+declare
+  v_sujeto public.sujetos;
+  v_libro public.libros;
+  v_dueno uuid;
+  v_contribuyente uuid;
+  v_personal uuid;
+begin
+  for v_sujeto in select * from public.sujetos where clase = 'negocio' and contribuyente_id is null order by id loop
+    select usuario_id into v_dueno from public.membresias
+      where sujeto_id = v_sujeto.id and rol = 'dueño' order by usuario_id limit 1;
+    v_contribuyente := finperz_privado.contribuyente_del_dueno(v_dueno, v_sujeto.cuit, v_sujeto.tipo);
+    if v_contribuyente is null then
+      insert into public.contribuyentes (cuit, tipo, forma, titular_id)
+      values (v_sujeto.cuit, v_sujeto.tipo, case when v_sujeto.tipo = 'persona_humana' then 'persona_humana' end,
+        case when v_sujeto.tipo = 'persona_humana' then v_dueno end)
+      returning id into v_contribuyente;
+    end if;
+    update public.sujetos set contribuyente_id = v_contribuyente,
+      titular_id = case when tipo = 'persona_humana' then v_dueno end
+      where id = v_sujeto.id;
+
+    for v_libro in select * from public.libros where sujeto_id = v_sujeto.id and nombre = 'Personal' loop
+      if v_dueno is null then
+        raise exception 'El sujeto % tiene un libro Personal sin dueño: revisalo a mano.', v_sujeto.id;
+      end if;
+      select id into v_personal from public.sujetos where clase = 'personal' and titular_id = v_dueno;
+      if found then
+        begin
+          delete from public.libros where id = v_libro.id;
+        exception when foreign_key_violation then
+          raise exception 'El libro Personal % tiene datos y su dueño ya tiene un libro personal: revisalo a mano.', v_libro.id;
+        end;
+      else
+        insert into public.sujetos (nombre, tipo, clase, titular_id)
+        values ('Finanzas personales', 'persona_humana', 'personal', v_dueno) returning id into v_personal;
+        insert into public.membresias (sujeto_id, usuario_id, rol, permisos)
+        values (v_personal, v_dueno, 'dueño', array['ver', 'confirmar_propuestas', 'aprobar_cierre']);
+        update public.libros set sujeto_id = v_personal where id = v_libro.id;
+      end if;
+    end loop;
+  end loop;
+end;
+$$;
+
+select finperz_privado.migrar_datos_f1();
+
+-- Con los datos acomodados: negocio con contribuyente, personal con titular, un libro por sujeto.
+alter table public.sujetos
+  add constraint sujetos_clase_contribuyente check ((clase = 'negocio') = (contribuyente_id is not null)),
+  add constraint sujetos_personal_titular check (
+    clase <> 'personal' or (titular_id is not null and tipo = 'persona_humana' and cuit is null));
+create unique index sujetos_un_personal_por_usuario on public.sujetos (titular_id) where clase = 'personal';
+alter table public.libros add constraint libros_un_libro_por_sujeto unique (sujeto_id);
 
 -- 6. Cuestionario de entrada: uno por usuario. Los pasos 1 y 2 pasan antes de que exista el sujeto.
 create table public.cuestionarios (
@@ -464,8 +609,9 @@ begin
 end;
 $$;
 
--- Paso 2: finanzas personales y cuentas de uso mixto. Con "No" no se guarda nada personal,
--- salvo las cuentas que también usa el negocio.
+-- Paso 2: finanzas personales y cuentas de uso mixto. Con "Sí" se crea el sujeto personal de la persona,
+-- con su libro (uno por usuario). Con "No" no se crea nada personal: solo quedan anotadas las cuentas de
+-- uso mixto, que entran al negocio en el paso 3.
 create function finperz_privado.responder_finanzas(p_datos jsonb)
 returns jsonb language plpgsql set search_path = '' as $$
 declare
@@ -476,6 +622,7 @@ declare
   v_mixtas jsonb := '[]';
   v_claves text[] := '{}';
   v_indice integer;
+  v_personal uuid;
 begin
   v_cuestionario := finperz_privado.cuestionario_abierto();
   if v_cuestionario.nombre is null then
@@ -519,8 +666,20 @@ begin
       'lleva_finanzas_personales', v_lleva, 'cuentas_personales', v_personales, 'uso_mixto', v_mixtas),
     actualizado_en = now()
   where usuario_id = auth.uid();
+
+  select id into v_personal from public.sujetos where clase = 'personal' and titular_id = auth.uid();
+  if v_lleva and v_personal is null then
+    insert into public.sujetos (nombre, tipo, clase, titular_id)
+    values (v_cuestionario.nombre, 'persona_humana', 'personal', auth.uid()) returning id into v_personal;
+    insert into public.membresias (sujeto_id, usuario_id, rol, permisos)
+    values (v_personal, auth.uid(), 'dueño', array['ver', 'confirmar_propuestas', 'aprobar_cierre']);
+    -- La fecha de arranque real la fija la puesta en marcha; hasta entonces queda la de hoy.
+    insert into public.libros (sujeto_id, nombre, fecha_arranque)
+    values (v_personal, 'Personal', finperz_privado.hoy_en_argentina());
+    perform finperz_privado.auditar(v_personal, 'crear_personal', jsonb_build_object('cuentas_personales', jsonb_array_length(v_personales)));
+  end if;
   return jsonb_build_object('paso', 'finanzas', 'cuentas_personales', jsonb_array_length(v_personales),
-    'uso_mixto', jsonb_array_length(v_mixtas));
+    'uso_mixto', jsonb_array_length(v_mixtas), 'personal_id', case when v_lleva then v_personal end);
 end;
 $$;
 
@@ -554,6 +713,9 @@ declare
   v_avisos jsonb := '[]';
   v_pendientes jsonb := '[]';
   v_invitaciones integer;
+  v_tipo text;
+  v_contribuyente uuid;
+  v_existente public.contribuyentes;
 begin
   if public.correo_verificado() is null then raise insufficient_privilege; end if;
   v_cuestionario := finperz_privado.cuestionario_abierto();
@@ -686,26 +848,50 @@ begin
     end if;
   end if;
 
-  -- Todo validado: se crea el sujeto con su libro, en la misma transacción.
-  insert into public.sujetos (nombre, tipo, cuit, forma, tipo_negocio, titular, razon_social, regimen_iibb, cierre_ejercicio)
-  values (btrim(p_datos->>'nombre'), case when v_humana then 'persona_humana' else 'persona_juridica' end,
-    v_fiscal->>'cuit', v_forma, p_datos->>'tipo_negocio', case when v_humana then v_cuestionario.nombre end,
-    btrim(v_fiscal->>'razon_social'), v_fiscal->>'regimen_iibb', v_cierre)
+  -- Todo validado. El contribuyente del CUIT se reusa si la persona ya es dueña de un negocio con ese
+  -- CUIT; si no, se crea. Después va el negocio con su único libro, todo en la misma transacción.
+  v_tipo := case when v_humana then 'persona_humana' else 'persona_juridica' end;
+  v_contribuyente := finperz_privado.contribuyente_del_dueno(auth.uid(), v_fiscal->>'cuit', v_tipo);
+  if v_contribuyente is null then
+    insert into public.contribuyentes
+      (cuit, tipo, forma, titular, titular_id, razon_social, regimen_iibb, cierre_ejercicio, semaforo_monotributo)
+    values (v_fiscal->>'cuit', v_tipo, v_forma, case when v_humana then v_cuestionario.nombre end,
+      case when v_humana then auth.uid() end, btrim(v_fiscal->>'razon_social'), v_fiscal->>'regimen_iibb', v_cierre,
+      coalesce(v_condicion = 'monotributo', false))
+    returning id into v_contribuyente;
+  else
+    -- Se completan los datos que falten (por ejemplo, de un alta de la fase 1) y se respetan los cargados.
+    select * into v_existente from public.contribuyentes where id = v_contribuyente for update;
+    if v_existente.forma is not null and v_existente.forma <> v_forma then
+      raise sqlstate 'FZ409' using message = 'forma: ese CUIT ya está cargado con otra forma.';
+    end if;
+    if jsonb_array_length(coalesce(p_datos->'socios', '[]')) > 0
+      and exists (select 1 from public.socios where contribuyente_id = v_contribuyente) then
+      raise sqlstate 'FZ409' using message = 'socios: ese CUIT ya tiene sus socios cargados.';
+    end if;
+    update public.contribuyentes set forma = coalesce(forma, v_forma),
+      titular = coalesce(titular, case when v_humana then v_cuestionario.nombre end),
+      razon_social = coalesce(razon_social, btrim(v_fiscal->>'razon_social')),
+      regimen_iibb = coalesce(regimen_iibb, v_fiscal->>'regimen_iibb'),
+      cierre_ejercicio = coalesce(cierre_ejercicio, v_cierre),
+      semaforo_monotributo = semaforo_monotributo or coalesce(v_condicion = 'monotributo', false)
+    where id = v_contribuyente;
+  end if;
+  insert into public.socios (contribuyente_id, orden, nombre, cuit, porcentaje_centesimos)
+  select v_contribuyente, orden::integer, btrim(socio->>'nombre'), socio->>'cuit', (socio->>'porcentaje_centesimos')::integer
+  from jsonb_array_elements(coalesce(p_datos->'socios', '[]')) with ordinality as s(socio, orden);
+
+  insert into public.sujetos (nombre, tipo, cuit, clase, contribuyente_id, titular_id, tipo_negocio)
+  values (btrim(p_datos->>'nombre'), v_tipo, v_fiscal->>'cuit', 'negocio', v_contribuyente,
+    case when v_humana then auth.uid() end, p_datos->>'tipo_negocio')
   returning id into v_sujeto;
   insert into public.membresias (sujeto_id, usuario_id, rol, permisos)
   values (v_sujeto, auth.uid(), 'dueño', array['ver', 'confirmar_propuestas', 'aprobar_cierre']);
-  insert into public.libros (sujeto_id, nombre, fecha_arranque, semaforo_monotributo)
-  values (v_sujeto, 'Negocio', v_hoy, coalesce(v_condicion = 'monotributo', false)) returning id into v_libro;
-  if (v_cuestionario.finanzas->>'lleva_finanzas_personales')::boolean then
-    insert into public.libros (sujeto_id, nombre, fecha_arranque) values (v_sujeto, 'Personal', v_hoy);
-  end if;
+  insert into public.libros (sujeto_id, nombre, fecha_arranque) values (v_sujeto, 'Negocio', v_hoy) returning id into v_libro;
   if v_fiscal is not null then
     insert into public.condiciones_fiscales (sujeto_id, condicion, categoria, actividad, desde)
     values (v_sujeto, v_condicion, v_fiscal->>'categoria', v_fiscal->>'actividad', v_hoy);
   end if;
-  insert into public.socios (sujeto_id, orden, nombre, cuit, porcentaje_centesimos)
-  select v_sujeto, orden::integer, btrim(socio->>'nombre'), socio->>'cuit', (socio->>'porcentaje_centesimos')::integer
-  from jsonb_array_elements(coalesce(p_datos->'socios', '[]')) with ordinality as s(socio, orden);
   insert into public.beneficiarios_retiros (sujeto_id, orden, nombre)
   select v_sujeto, orden::integer, btrim(persona->>'nombre')
   from jsonb_array_elements(coalesce(p_datos->'personas_que_retiran', '[]')) with ordinality as p(persona, orden);
@@ -740,11 +926,13 @@ begin
   end if;
 
   perform finperz_privado.auditar(v_sujeto, 'crear_sujeto_desde_cuestionario', jsonb_build_object(
-    'libro_id', v_libro, 'forma', v_forma, 'tipo_negocio', p_datos->>'tipo_negocio', 'datos_fiscales', p_datos->>'datos_fiscales',
+    'libro_id', v_libro, 'contribuyente_id', v_contribuyente, 'forma', v_forma, 'tipo_negocio', p_datos->>'tipo_negocio', 'datos_fiscales', p_datos->>'datos_fiscales',
     'socios', jsonb_array_length(coalesce(p_datos->'socios', '[]')), 'uso_mixto', jsonb_array_length(v_mixtas),
     'invitaciones_pendientes', v_invitaciones));
   return jsonb_build_object('paso', 'negocio', 'lleva_negocio', true, 'sujeto_id', v_sujeto, 'libro_id', v_libro,
-    'semaforo_monotributo', coalesce(v_condicion = 'monotributo', false), 'avisos', v_avisos, 'pendientes', v_pendientes);
+    'contribuyente_id', v_contribuyente,
+    'semaforo_monotributo', (select semaforo_monotributo from public.contribuyentes where id = v_contribuyente),
+    'avisos', v_avisos, 'pendientes', v_pendientes);
 end;
 $$;
 

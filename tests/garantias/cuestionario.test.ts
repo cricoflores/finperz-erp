@@ -14,6 +14,7 @@ import { GET as listarCuentas } from '../../apps/web/app/api/v1/libros/[id]/cuen
 import { POST as preparar } from '../../apps/web/app/api/v1/libros/[id]/periodos/route';
 import { POST as emitir } from '../../apps/web/app/api/v1/sujetos/[id]/invitaciones/emision/route';
 import { GET as verSujeto } from '../../apps/web/app/api/v1/sujetos/[id]/route';
+import { POST as crearSujeto } from '../../apps/web/app/api/v1/sujetos/route';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import {
   api, comoUsuarioSQL, conEstado, contexto, despacharCorreosDePrueba, enTransaccionDePrueba, entrar, liberarMotor,
@@ -34,6 +35,7 @@ let socia: Sesion;
 let anaSujeto: string;
 let anaLibro: string;
 let sociedadId: string;
+let conPersonal: Sesion;
 
 function vos(sesion: Sesion, datos: object) {
   return responderVos(solicitud(sesion.token, '/cuestionario/vos', 'POST', datos));
@@ -98,7 +100,7 @@ test('2 · "No" a las finanzas personales y "Sí" al uso mixto: queda la Tarjeta
   }), 400)).toEqual({ error: 'cuentas_personales: si no llevás tus finanzas personales, no cargues cuentas personales.' });
   expect(await conEstado(finanzas(ana, {
     lleva_finanzas_personales: false, uso_mixto: [{ tipo: 'tarjeta', nombre: 'Tarjeta Visa personal' }],
-  }), 200)).toEqual({ paso: 'finanzas', cuentas_personales: 0, uso_mixto: 1 });
+  }), 200)).toEqual({ paso: 'finanzas', cuentas_personales: 0, uso_mixto: 1, personal_id: null });
 });
 
 test('3 · A mi nombre, monotributo D y venta de bienes: plan gastronomía con 3.1.01 y 3.1.02 y semáforo prendido; con prefijo 30 se rechaza', async () => {
@@ -130,7 +132,8 @@ test('3 · A mi nombre, monotributo D y venta de bienes: plan gastronomía con 3
   });
   // 6 · Persona B no es socia: queda como alguien que retira, con el aviso de la figura.
   expect(vista.avisos).toEqual(['Si comparten el resultado del negocio, consultá con tu contador la figura.']);
-  // 2 · Con "No" a lo personal no se crea el libro Personal.
+  // 2 · Con "No" a lo personal no se crea el sujeto personal: el negocio tiene su único libro.
+  expect(vista.personal).toBeNull();
   const detalle = await conEstado(verSujeto(solicitud(ana.token, `/sujetos/${anaSujeto}`), contexto(anaSujeto)), 200);
   expect(detalle.libros.map(({ nombre }: { nombre: string }) => nombre)).toEqual(['Negocio']);
   // El cuestionario queda cerrado: los cambios se hacen desde la configuración.
@@ -249,6 +252,97 @@ test('8 y 9 · "Después" en los datos fiscales: sigue sin CUIT y queda "Faltan 
   expect(vista.arca).toEqual({ disponible: false, aviso: 'Traer de ARCA todavía no está disponible: cargá los datos fiscales a mano.' });
 });
 
+test('"Sí" a las finanzas personales crea el sujeto personal de la persona, con su único libro y solo para ella', async () => {
+  conPersonal = await entrar(correo('con-personal'), true);
+  await conEstado(vos(conPersonal, { nombre: 'Persona D' }), 200);
+  const primera = await conEstado(finanzas(conPersonal, {
+    lleva_finanzas_personales: true, cuentas_personales: [{ tipo: 'inversion', nombre: 'Cuenta de inversión inventada' }],
+  }), 200);
+  expect(primera).toMatchObject({ paso: 'finanzas', cuentas_personales: 1, personal_id: expect.any(String) });
+  // Volver a responder no crea otro: hay un solo sujeto personal por persona.
+  expect((await conEstado(finanzas(conPersonal, { lleva_finanzas_personales: true }), 200)).personal_id).toBe(primera.personal_id);
+  const detalle = await conEstado(verSujeto(solicitud(conPersonal.token, `/sujetos/${primera.personal_id}`), contexto(primera.personal_id)), 200);
+  expect(detalle.libros.map(({ nombre }: { nombre: string }) => nombre)).toEqual(['Personal']);
+  expect((await cuestionario(conPersonal)).personal).toMatchObject({ id: primera.personal_id, libro_id: detalle.libros[0].id });
+  await conPostgres(async (bd) => {
+    expect(await bd`select clase, titular_id, contribuyente_id, cuit from public.sujetos where id = ${primera.personal_id}`)
+      .toEqual([{ clase: 'personal', titular_id: conPersonal.id, contribuyente_id: null, cuit: null }]);
+  });
+  // El negocio que arma después tiene su propio sujeto y libro; el profesional de otro negocio no ve el personal.
+  const creado = await conEstado(negocio(conPersonal, {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Bar Ejemplo', forma: 'persona_humana', datos_fiscales: 'despues',
+  }), 200);
+  expect(creado.sujeto_id).not.toBe(primera.personal_id);
+  await conEstado(verSujeto(solicitud(contadorRegistrado.token, `/sujetos/${primera.personal_id}`), contexto(primera.personal_id)), 404);
+});
+
+test('el mismo CUIT reusa el contribuyente del titular, aunque el primer negocio venga del alta de la fase 1', async () => {
+  const persona = await entrar(correo('mismo-cuit'), true);
+  const { id: anterior } = await conEstado(crearSujeto(solicitud(persona.token, '/sujetos', 'POST', {
+    nombre: 'Café Anterior Ejemplo', tipo: 'persona_humana', cuit: cuitOtraPersona, condicion: 'monotributo', categoria: 'B', desde: '2026-01-01',
+  })), 201);
+  await conEstado(vos(persona, { nombre: 'Persona E' }), 200);
+  await conEstado(finanzas(persona, { lleva_finanzas_personales: false }), 200);
+  const nuevo = await conEstado(negocio(persona, {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Panadería Nueva Ejemplo', forma: 'persona_humana', datos_fiscales: 'ahora',
+    fiscal: { ...fiscalMonotributo, cuit: cuitOtraPersona, razon_social: 'Persona E' },
+  }), 200);
+  await conPostgres(async (bd) => {
+    const filas = await bd<{ id: string; contribuyente_id: string }[]>`
+      select id, contribuyente_id from public.sujetos where id in (${anterior}, ${nuevo.sujeto_id})`;
+    expect(new Set(filas.map(({ contribuyente_id }) => contribuyente_id)).size).toBe(1);
+    expect(await bd`select cuit, forma, titular, titular_id, razon_social, regimen_iibb, semaforo_monotributo
+      from public.contribuyentes where id = ${nuevo.contribuyente_id}`).toEqual([{
+      cuit: cuitOtraPersona, forma: 'persona_humana', titular: 'Persona E', titular_id: persona.id, razon_social: 'Persona E',
+      regimen_iibb: 'simplificado_cordoba', semaforo_monotributo: true,
+    }]);
+  });
+});
+
+test('datos de la fase 1: cada sujeto recibe su contribuyente y el libro Personal pasa a un sujeto personal del dueño', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    // Forma de la fase 1: un sujeto sin contribuyente y con dos libros (se sacan las reglas nuevas solo para armarlo).
+    await tx`alter table public.sujetos drop constraint sujetos_clase_contribuyente`;
+    await tx`alter table public.libros drop constraint libros_un_libro_por_sujeto`;
+    const sujetoViejo = async (nombre: string) => {
+      const [{ id }] = await tx<{ id: string }[]>`insert into public.sujetos (nombre, tipo, cuit)
+        values (${nombre}, 'persona_humana', ${cuitPersona}) returning id`;
+      await tx`insert into public.membresias (sujeto_id, usuario_id, rol, permisos)
+        values (${id}, ${socia.id}, 'dueño', array['ver', 'confirmar_propuestas', 'aprobar_cierre'])`;
+      const libros = await tx<{ id: string; nombre: string }[]>`insert into public.libros (sujeto_id, nombre, fecha_arranque)
+        values (${id}, 'Negocio', '2026-01-01'), (${id}, 'Personal', '2026-01-01') returning id, nombre`;
+      return { id, negocio: libros.find((l) => l.nombre === 'Negocio')!.id, personal: libros.find((l) => l.nombre === 'Personal')!.id };
+    };
+    const primero = await sujetoViejo('Café Viejo Ejemplo');
+    const segundo = await sujetoViejo('Bar Viejo Ejemplo');
+    await tx`select finperz_privado.migrar_datos_f1()`;
+
+    const sujetos = await tx<{ id: string; clase: string; contribuyente_id: string | null; titular_id: string }[]>`
+      select id, clase, contribuyente_id, titular_id from public.sujetos where id in (${primero.id}, ${segundo.id})`;
+    expect(sujetos.every(({ clase, titular_id }) => clase === 'negocio' && titular_id === socia.id)).toBe(true);
+    expect(new Set(sujetos.map(({ contribuyente_id }) => contribuyente_id)).size).toBe(1);
+    expect(await tx`select tipo, cuit, forma, titular_id from public.contribuyentes where id = ${sujetos[0].contribuyente_id}`)
+      .toEqual([{ tipo: 'persona_humana', cuit: cuitPersona, forma: 'persona_humana', titular_id: socia.id }]);
+
+    // Un libro Personal pasa al sujeto personal nuevo de la dueña; el otro, vacío, se borra.
+    const personales = await tx<{ id: string; libro_id: string }[]>`select s.id, l.id as libro_id
+      from public.sujetos s join public.libros l on l.sujeto_id = s.id
+      where s.clase = 'personal' and s.titular_id = ${socia.id}`;
+    expect(personales).toHaveLength(1);
+    expect([primero.personal, segundo.personal]).toContain(personales[0].libro_id);
+    expect(await tx`select usuario_id, rol from public.membresias where sujeto_id = ${personales[0].id}`)
+      .toEqual([{ usuario_id: socia.id, rol: 'dueño' }]);
+    expect(await tx`select id from public.libros where id in (${primero.personal}, ${segundo.personal})`).toHaveLength(1);
+    expect(await tx`select sujeto_id from public.libros where id in (${primero.negocio}, ${segundo.negocio}) order by sujeto_id`)
+      .toHaveLength(2);
+
+    // Un libro Personal con datos, cuando la dueña ya tiene uno personal, no se borra: la migración se detiene.
+    const tercero = await sujetoViejo('Kiosco Viejo Ejemplo');
+    await tx`insert into public.cuentas (libro_id, codigo, nombre, tipo, naturaleza) values (${tercero.personal}, '9', 'Cuenta inventada', 'activo', 'deudora')`;
+    await expect(tx.savepoint((sp) => sp`select finperz_privado.migrar_datos_f1()`)).rejects.toThrow('revisalo a mano');
+  });
+});
+
 test('"No" al negocio: guarda las respuestas y no crea sujeto', async () => {
   const persona = await nuevaPersona('sin-negocio');
   expect(await conEstado(negocio(persona, { lleva_negocio: false }), 200)).toEqual({
@@ -282,6 +376,11 @@ const quitarTrigger = (tabla: string, trigger: string) => (tx: TransaccionPrueba
 const quitarRestriccion = (tabla: string, restriccion: string) => (tx: TransaccionPrueba) =>
   tx`alter table ${tx(tabla)} drop constraint ${tx(restriccion)}`;
 
+async function contribuyenteDe(tx: TransaccionPrueba, sujetoId: string) {
+  const [{ contribuyente_id }] = await tx<{ contribuyente_id: string }[]>`select contribuyente_id from public.sujetos where id = ${sujetoId}`;
+  return contribuyente_id;
+}
+
 async function invitacionPendienteDePrueba(tx: TransaccionPrueba) {
   const [{ id }] = await tx<{ id: string }[]>`insert into public.invitaciones (sujeto_id, correo, invitada_por)
     values (${sociedadId}, ${correoContadorRegistrado}, ${socia.id}) returning id`;
@@ -293,10 +392,76 @@ const protecciones: {
   quitar: (tx: TransaccionPrueba) => Promise<unknown>; comprobar: (tx: TransaccionPrueba) => Promise<unknown>;
 }[] = [
   {
-    nombre: 'la forma coincide con el tipo de sujeto',
-    quitar: quitarRestriccion('public.sujetos', 'sujetos_forma_tipo'),
-    comprobar: (tx) => rechaza(tx, (sp) => sp`insert into public.sujetos (nombre, tipo, forma)
-      values ('Forma cruzada', 'persona_humana', 'srl')`, { code: '23514', constraint_name: 'sujetos_forma_tipo' }),
+    nombre: 'la forma coincide con el tipo del contribuyente',
+    quitar: quitarRestriccion('public.contribuyentes', 'contribuyentes_forma_tipo'),
+    comprobar: (tx) => rechaza(tx, (sp) => sp`insert into public.contribuyentes (tipo, forma)
+      values ('persona_humana', 'srl')`, { code: '23514', constraint_name: 'contribuyentes_forma_tipo' }),
+  },
+  {
+    nombre: 'el semáforo del monotributo solo se prende en una persona humana',
+    quitar: quitarRestriccion('public.contribuyentes', 'contribuyentes_semaforo_persona_humana'),
+    comprobar: (tx) => rechaza(tx, async (sp) => sp`update public.contribuyentes set semaforo_monotributo = true
+      where id = ${await contribuyenteDe(sp, sociedadId)}`, { code: '23514', constraint_name: 'contribuyentes_semaforo_persona_humana' }),
+  },
+  {
+    nombre: 'una persona humana cierra el ejercicio el 31 de diciembre',
+    quitar: quitarRestriccion('public.contribuyentes', 'contribuyentes_cierre_persona_humana'),
+    comprobar: (tx) => rechaza(tx, (sp) => sp`insert into public.contribuyentes (tipo, forma, cierre_ejercicio)
+      values ('persona_humana', 'persona_humana', '06-30')`, { code: '23514', constraint_name: 'contribuyentes_cierre_persona_humana' }),
+  },
+  {
+    nombre: 'solo una persona humana tiene titular',
+    quitar: quitarRestriccion('public.contribuyentes', 'contribuyentes_titular_persona_humana'),
+    comprobar: (tx) => rechaza(tx, (sp) => sp`insert into public.contribuyentes (tipo, titular_id)
+      values ('persona_juridica', ${socia.id})`, { code: '23514', constraint_name: 'contribuyentes_titular_persona_humana' }),
+  },
+  {
+    nombre: 'un titular tiene un solo contribuyente por CUIT',
+    quitar: (tx) => tx`drop index public.contribuyentes_un_cuit_por_titular`,
+    comprobar: (tx) => rechaza(tx, (sp) => sp`insert into public.contribuyentes (tipo, cuit, titular_id)
+      values ('persona_humana', ${cuitPersona}, ${ana.id})`, { code: '23505' }),
+  },
+  {
+    nombre: 'una sociedad nueva no queda sin sus socios',
+    quitar: quitarTrigger('public.contribuyentes', 'contribuyentes_socios_completos'),
+    comprobar: (tx) => rechaza(tx, async (sp) => {
+      await sp`insert into public.contribuyentes (tipo, forma) values ('persona_juridica', 'srl')`;
+      await sp`set constraints public.contribuyentes_socios_completos immediate`;
+    }, { code: '23514', constraint_name: 'socios_completos', message: 'Una SRL necesita al menos 2 socios.' }),
+  },
+  {
+    nombre: 'un sujeto personal es de una persona, sin CUIT',
+    quitar: quitarRestriccion('public.sujetos', 'sujetos_personal_titular'),
+    comprobar: (tx) => rechaza(tx, (sp) => sp`insert into public.sujetos (nombre, tipo, clase)
+      values ('Personal sin dueño', 'persona_humana', 'personal')`, { code: '23514', constraint_name: 'sujetos_personal_titular' }),
+  },
+  {
+    nombre: 'un negocio tiene contribuyente y un sujeto personal no',
+    quitar: quitarRestriccion('public.sujetos', 'sujetos_clase_contribuyente'),
+    comprobar: (tx) => rechaza(tx, (sp) => sp`insert into public.sujetos (nombre, tipo, clase)
+      values ('Negocio sin CUIT', 'persona_humana', 'negocio')`, { code: '23514', constraint_name: 'sujetos_clase_contribuyente' }),
+  },
+  {
+    nombre: 'cada persona tiene como máximo un sujeto personal',
+    quitar: (tx) => tx`drop index public.sujetos_un_personal_por_usuario`,
+    comprobar: (tx) => rechaza(tx, (sp) => sp`insert into public.sujetos (nombre, tipo, clase, titular_id)
+      values ('Otro personal', 'persona_humana', 'personal', ${conPersonal.id})`, { code: '23505' }),
+  },
+  {
+    nombre: 'cada sujeto tiene un solo libro',
+    quitar: quitarRestriccion('public.libros', 'libros_un_libro_por_sujeto'),
+    comprobar: (tx) => rechaza(tx, (sp) => sp`insert into public.libros (sujeto_id, nombre, fecha_arranque)
+      values (${anaSujeto}, 'Personal', '2026-01-01')`, { code: '23505', constraint_name: 'libros_un_libro_por_sujeto' }),
+  },
+  {
+    nombre: 'el negocio toma el tipo y el CUIT de su contribuyente',
+    errorSinProteccion: 'deeply equal',
+    quitar: quitarTrigger('public.sujetos', 'sujetos_datos_del_contribuyente'),
+    comprobar: async (tx) => {
+      const [nuevo] = await tx<{ cuit: string | null }[]>`insert into public.sujetos (nombre, tipo, cuit, clase, contribuyente_id)
+        values ('Otro local', 'persona_humana', ${cuitOtraPersona}, 'negocio', ${await contribuyenteDe(tx, anaSujeto)}) returning cuit`;
+      expect(nuevo).toEqual({ cuit: cuitPersona });
+    },
   },
   {
     nombre: 'una sociedad no es monotributista',
@@ -309,7 +474,8 @@ const protecciones: {
     nombre: 'los socios suman 100 % y cumplen el mínimo de la forma',
     quitar: quitarTrigger('public.socios', 'socios_completos'),
     comprobar: (tx) => rechaza(tx, async (sp) => {
-      await sp`update public.socios set porcentaje_centesimos = 3000 where sujeto_id = ${sociedadId} and orden = 2`;
+      await sp`update public.socios set porcentaje_centesimos = 3000
+        where contribuyente_id = ${await contribuyenteDe(sp, sociedadId)} and orden = 2`;
       await sp`set constraints public.socios_completos immediate`;
     }, { code: '23514', constraint_name: 'socios_completos', message: 'Los porcentajes de los socios suman 90 %: falta 10 %.' }),
   },

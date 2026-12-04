@@ -226,10 +226,10 @@ function traducirErrorDb(
   if (restriccion === 'renglones_cuenta_fk') {
     throw new ErrorOperacion('conflicto', 'La cuenta tiene movimientos. Podés desactivarla.');
   }
-  if (restriccion === 'sujetos_cuit_digito_valido') {
+  if (restriccion === 'sujetos_cuit_digito_valido' || restriccion === 'contribuyentes_cuit_digito_valido') {
     throw new ErrorOperacion('entrada', 'El dígito verificador del CUIT no es válido.');
   }
-  if (restriccion === 'sujetos_cuit_prefijo_valido') {
+  if (restriccion === 'sujetos_cuit_prefijo_valido' || restriccion === 'contribuyentes_cuit_prefijo') {
     throw new ErrorOperacion('entrada', 'El prefijo del CUIT no corresponde al tipo de sujeto.');
   }
   if (restriccion === 'cotizaciones_valor_millonesimas_check') {
@@ -684,29 +684,35 @@ export function consultarCuestionario(usuario: ActorOperacion) {
       nombre: string | null; profesionales: unknown[]; finanzas: Record<string, unknown> | null;
       negocio: Record<string, unknown> | null; sujeto_id: string | null;
     }>`select nombre, profesionales, finanzas, negocio, sujeto_id from public.cuestionarios`.execute(tx);
-    const base = { arca: { disponible: false, aviso: avisoArca } };
+    const { rows: [personal] } = await sql<{ id: string; libro_id: string }>`
+      select s.id, l.id as libro_id from public.sujetos s join public.libros l on l.sujeto_id = s.id
+      where s.clase = 'personal' and s.titular_id = auth.uid()`.execute(tx);
+    const base = { arca: { disponible: false, aviso: avisoArca }, personal: personal ?? null };
     if (!cuestionario) return { ...base, nombre: null, profesionales: [], finanzas: null, negocio: null, sujeto: null, pendientes: [] };
     if (!cuestionario.sujeto_id) {
       const siguiente = !cuestionario.nombre ? 'vos' : !cuestionario.finanzas ? 'finanzas' : 'negocio';
       return { ...base, ...cuestionario, sujeto: null, siguiente_paso: cuestionario.negocio ? null : siguiente, pendientes: [] };
     }
     const { rows: [sujeto] } = await sql<{
-      id: string; nombre: string; forma: string | null; tipo_negocio: string | null; titular: string | null;
+      id: string; nombre: string; contribuyente_id: string; forma: string | null; tipo_negocio: string | null; titular: string | null;
       cuit: string | null; razon_social: string | null; regimen_iibb: string | null; cierre_ejercicio: string | null;
       libro_id: string; fecha_arranque: string; semaforo_monotributo: boolean; condicion: string | null; categoria: string | null; actividad: string | null;
       invitaciones_pendientes: number; socios: unknown[]; personas_que_retiran: unknown[]; uso_mixto: unknown[];
     }>`
-      select s.id, s.nombre, s.forma, s.tipo_negocio, s.titular, s.cuit, s.razon_social, s.regimen_iibb, s.cierre_ejercicio,
-        l.id as libro_id, l.fecha_arranque::text as fecha_arranque, l.semaforo_monotributo, c.condicion, c.categoria, c.actividad,
+      select s.id, s.nombre, s.contribuyente_id, t.forma, s.tipo_negocio, t.titular, s.cuit, t.razon_social, t.regimen_iibb,
+        t.cierre_ejercicio, l.id as libro_id, l.fecha_arranque::text as fecha_arranque, t.semaforo_monotributo,
+        c.condicion, c.categoria, c.actividad,
         (select count(*)::int from public.invitaciones i where i.sujeto_id = s.id and i.enviada_en is null) as invitaciones_pendientes,
         coalesce((select jsonb_agg(jsonb_build_object('nombre', x.nombre, 'cuit', x.cuit,
-          'porcentaje_centesimos', x.porcentaje_centesimos) order by x.orden) from public.socios x where x.sujeto_id = s.id), '[]') as socios,
+          'porcentaje_centesimos', x.porcentaje_centesimos) order by x.orden) from public.socios x
+          where x.contribuyente_id = s.contribuyente_id), '[]') as socios,
         coalesce((select jsonb_agg(jsonb_build_object('nombre', b.nombre) order by b.orden)
           from public.beneficiarios_retiros b where b.sujeto_id = s.id), '[]') as personas_que_retiran,
         coalesce((select jsonb_agg(jsonb_build_object('tipo', u.tipo, 'nombre', u.nombre) order by u.orden)
           from public.cuentas_uso_mixto u where u.sujeto_id = s.id), '[]') as uso_mixto
       from public.sujetos s
-        join public.libros l on l.sujeto_id = s.id and l.nombre = 'Negocio'
+        join public.contribuyentes t on t.id = s.contribuyente_id
+        join public.libros l on l.sujeto_id = s.id
         left join public.condiciones_fiscales c on c.sujeto_id = s.id and c.hasta is null
       where s.id = ${cuestionario.sujeto_id}::uuid
     `.execute(tx);
