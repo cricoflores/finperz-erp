@@ -723,7 +723,7 @@ begin
       if respuesta->'avisos' ? 'Guardamos que sos responsable inscripto, pero el modelo con IVA todavía no está disponible: no armamos cuentas de IVA.' then
         respuesta := jsonb_set(respuesta, '{avisos}', (
           select jsonb_agg(case when aviso = 'Guardamos que sos responsable inscripto, pero el modelo con IVA todavía no está disponible: no armamos cuentas de IVA.'
-            then 'Guardamos que sos responsable inscripto. El modelo para liquidar IVA todavía no está disponible.' else aviso end order by orden)
+            then 'Guardamos que sos responsable inscripto, pero el modelo con IVA todavía no está disponible.' else aviso end order by orden)
           from jsonb_array_elements_text(respuesta->'avisos') with ordinality as x(aviso, orden)
         ));
       end if;

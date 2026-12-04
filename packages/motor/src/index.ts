@@ -796,7 +796,7 @@ export function consultarCuestionario(usuario: ActorOperacion) {
       ...(sujeto.tipo_negocio && sujeto.tipo_negocio !== 'gastronomia'
         ? ['Lo anotamos. Por ahora el plan modelo es de gastronomía: seguimos con ese plan y lo podés adaptar.'] : []),
       ...(sujeto.condicion === 'responsable_inscripto'
-        ? ['Guardamos que sos responsable inscripto. El modelo para liquidar IVA todavía no está disponible.'] : []),
+        ? ['Guardamos que sos responsable inscripto, pero el modelo con IVA todavía no está disponible.'] : []),
       ...(sujeto.personas_que_retiran.length ? ['Si comparten el resultado del negocio, consultá con tu contador la figura.'] : []),
     ];
     const { rows: otros_negocios } = await sql<{

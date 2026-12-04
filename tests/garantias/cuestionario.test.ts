@@ -231,7 +231,7 @@ test('5 y 7 · Responsable inscripto de comercio: guarda el dato y conserva solo
   }), 200);
   expect(creado.avisos).toEqual([
     'Lo anotamos. Por ahora el plan modelo es de gastronomía: seguimos con ese plan y lo podés adaptar.',
-    'Guardamos que sos responsable inscripto. El modelo para liquidar IVA todavía no está disponible.',
+    'Guardamos que sos responsable inscripto, pero el modelo con IVA todavía no está disponible.',
   ]);
   expect(creado.semaforo_monotributo).toBe(false);
   const plan: { codigo: string; nombre: string }[] = await conEstado(listarCuentas(solicitud(persona.token, `/libros/${creado.libro_id}/cuentas`), contexto(creado.libro_id)), 200);
