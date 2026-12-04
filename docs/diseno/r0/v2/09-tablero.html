@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tablero · finperz (v2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+<style>
+  .vacio { display: grid; gap: var(--space-4); }
+  .hecho-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
+  .hecho-lista li { display: flex; gap: var(--space-3); font-size: 15px; line-height: 22px; animation: aparecer .3s ease-out both; }
+  .hecho-lista li:nth-child(2) { animation-delay: .1s; } .hecho-lista li:nth-child(3) { animation-delay: .2s; }
+  .hecho-lista li::before { content: "✓"; font-family: var(--font-mono); }
+  .resumen-ink { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-6); align-items: end; }
+  @media (max-width: 800px) { .resumen-ink { grid-template-columns: 1fr; } .foto-bn .display { font-size: 44px; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<main class="ancho">
+  <section class="vacio">
+    <div class="foto-bn">
+      <span class="acento"></span>
+      <p class="label" id="negocio-label" style="margin-top:var(--space-4)">/ Café Ejemplo :</p>
+      <h1 class="display">Todavía no abriste ningún mes. Arrancá por el primero.</h1>
+      <span class="foto-nota">Foto B&amp;N surrealista · placeholder<br>Encuadre horizontal, sujeto a la derecha, vacío a la izquierda para el título · falta imagen propia o con licencia libre</span>
+    </div>
+    <div class="bloque-ink resumen-ink">
+      <ul class="hecho-lista">
+        <li><span>El libro arranca el <span id="fecha">01/12/2026</span>, con la apertura cuadrada.</span></li>
+        <li><span><span id="ncontroles">7</span> controles armados a partir de tu mapa.</span></li>
+        <li id="li-stock" class="oculto"><span>Falta el stock inicial: podés cargar el mes, pero no cerrarlo sin él.</span></li>
+        <li id="li-fiscal" class="oculto"><span>Faltan tus datos fiscales: sin ellos no prendemos el semáforo del monotributo.</span></li>
+        <li id="li-empresas" class="oculto"><span id="txt-empresas"></span></li>
+        <li id="li-contador"><span>Ya podés invitar a tu contador.</span></li>
+      </ul>
+      <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
+        <a class="btn btn-fuego" id="abrir-mes" href="#">Abrir diciembre</a>
+        <a class="btn btn-sec" href="#">Invitar a mi contador</a>
+      </div>
+    </div>
+  </section>
+  <p class="small muted" style="margin-top:var(--space-6)"><a href="index.html">Volver al índice de la maqueta</a> · <a href="#" data-reiniciar>Borrar mis respuestas de prueba</a></p>
+</main>
+<script>
+(function () {
+  var d = R0.leer();
+  var meses = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+  var f = (d.arranque || "2026-12-01").split("-");
+  document.getElementById("fecha").textContent = f[2] + "/" + f[1] + "/" + f[0];
+  document.getElementById("abrir-mes").textContent = "Abrir " + meses[parseInt(f[1], 10) - 1];
+  document.getElementById("negocio-label").textContent = "/ " + (d.negocio || "Tu negocio") + " :";
+  var n = R0.contarControles(d);
+  document.getElementById("ncontroles").textContent = n;
+  var prof = (d.tieneContador === "si" ? d.profesionales || [] : []).filter(function (x) { return x.email; });
+  if (prof.length) {
+    document.querySelector("#li-contador span").textContent = "Invitación lista para " + prof.map(function (x) { return x.email; }).join(" y ") + ": sale cuando abrís el mes.";
+    var bi = document.querySelector('.bloque-ink .btn-sec'); if (bi) bi.textContent = prof.length > 1 ? "Ver tus profesionales" : "Ver a tu contador";
+  }
+  if (d.empresa === "si" && d.masEmpresas === "si") {
+    var tot = parseInt(d.cantEmpresas, 10) || 2, ns = d.nombresEmpresas || [], pend = [];
+    for (var j = 0; j < tot; j++) if (j !== (d.empresaPrimera || 0)) pend.push(ns[j] || "Empresa " + (j + 1));
+    document.getElementById("txt-empresas").textContent = "Pendientes de configurar, cada una con su libro: " + pend.join(", ") + ".";
+    document.getElementById("li-empresas").classList.remove("oculto");
+  }
+  if (d.datosFiscales === "despues") document.getElementById("li-fiscal").classList.remove("oculto");
+  if (d.stockModo === "despues") document.getElementById("li-stock").classList.remove("oculto");
+  if (d.empresa !== "si") {
+    document.querySelector(".foto-bn h1").textContent = "Guardamos tus respuestas.";
+    document.getElementById("negocio-label").textContent = "/ " + (d.nombre || "Vos") + " :";
+    var ul = document.querySelector(".hecho-lista");
+    ul.innerHTML = "";
+    [d.personal === "si" ? "Tus cuentas personales quedaron anotadas." : "No cargaste cuentas: podés hacerlo cuando quieras.",
+     "En esta versión finperz lleva el libro del negocio. Te avisamos cuando llegue el libro personal."].forEach(function (t) {
+      var li = document.createElement("li"); var sp = document.createElement("span"); sp.textContent = t; li.appendChild(sp); ul.appendChild(li);
+    });
+    var acc = document.getElementById("abrir-mes").parentNode;
+    acc.innerHTML = '<a class="btn btn-sec" href="04-negocio.html">Tengo un negocio: cargarlo</a>';
+  }
+})();
+</script>
+</body>
+</html>

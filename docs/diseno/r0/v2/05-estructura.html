@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tu estructura · finperz (v2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+<style>
+  section.card + section.card { margin-top: var(--space-4); }
+  .opcion .caja.con-logo { display: flex; align-items: center; gap: var(--space-3); }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<ol class="pasos" aria-label="Pasos">
+  <li class="hecho"><span class="seg"></span><span class="nombre">Vos</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tus finanzas</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tu negocio</span></li>
+  <li class="actual" aria-current="step"><span class="seg"></span><span class="nombre">Tu estructura</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu mapa</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu stock</span></li>
+  <li><span class="seg"></span><span class="nombre">Primer día</span></li>
+</ol>
+<main>
+  <p class="label">Paso 4 de 7</p>
+  <h1>Tu estructura</h1>
+  <p class="bajada">Dónde vendés, con qué cobrás y dónde cae la plata. Con esto dibujamos tu mapa.</p>
+
+  <p class="aviso" data-si="empresa=no">No cargaste un negocio, así que no hay estructura que armar. <a href="04-negocio.html">Volver a Tu negocio</a>.</p>
+
+  <div data-si="empresa=si">
+  <section class="card">
+    <fieldset class="campo">
+    <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Tenés locales?</legend>
+    <div class="opciones">
+      <label class="opcion"><input type="radio" name="tieneLocales" value="si" data-campo="tieneLocales"><span class="caja"><strong>Sí</strong><small>Atiendo al público en uno o más locales.</small></span></label>
+      <label class="opcion"><input type="radio" name="tieneLocales" value="no" data-campo="tieneLocales"><span class="caja"><strong>No</strong><small>Vendo sin local (online, a domicilio, eventos).</small></span></label>
+    </div>
+  </fieldset>
+    <div data-si="tieneLocales=si" class="campo">
+      <label for="locales">¿Cuántos?</label>
+      <select id="locales" data-campo="locales">
+        <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 o más</option>
+      </select>
+      <div data-no="locales=1" style="margin-top:var(--space-4)">
+        <p class="aviso" style="margin:0 0 var(--space-3)"><strong>Lo anotamos: varios locales llega después.</strong> Así se va a ver: cada local con su caja, su punto de venta y su parte del mapa. El cierre es uno solo, con los controles de cada local.</p>
+        <p class="aviso aviso-error oculto" id="aviso-unidades" style="margin:0 0 var(--space-3)"><strong>Ojo con el monotributo.</strong> Tiene un tope de locales (unidades de explotación). Con más de 3 podrías quedar excluido. Consultalo con tu contador.</p>
+        <div id="nombres-locales" style="display:grid;gap:var(--space-2)"></div>
+        <fieldset class="campo" style="margin:var(--space-4) 0 0">
+          <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Los gastos de todos (alquiler central, sueldos de administración), ¿cómo los repartimos entre locales?</legend>
+          <div class="opciones">
+            <label class="opcion"><input type="radio" name="reparto" value="ventas" data-campo="reparto"><span class="caja"><strong>Según lo que vende cada uno</strong><small>Recomendado.</small></span></label>
+            <label class="opcion"><input type="radio" name="reparto" value="iguales" data-campo="reparto"><span class="caja"><strong>En partes iguales</strong></span></label>
+            <label class="opcion"><input type="radio" name="reparto" value="fijo" data-campo="reparto"><span class="caja"><strong>Con un porcentaje fijo</strong><small>Lo definís por local.</small></span></label>
+          </div>
+          <div data-si="reparto=fijo" id="pct-locales" style="display:grid;gap:var(--space-2);margin-top:var(--space-3)"></div>
+          <p class="ayuda" id="pct-total" aria-live="polite"></p>
+          <p class="ayuda">El reparto es para ver cuánto gana cada local: no se hacen asientos y el resultado del negocio no cambia.</p>
+        </fieldset>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <fieldset class="campo">
+      <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Tenés más de una empresa?</legend>
+      <div class="opciones">
+        <label class="opcion"><input type="radio" name="masEmpresas" value="si" data-campo="masEmpresas"><span class="caja"><strong>Sí</strong><small>Cada una lleva su propio libro.</small></span></label>
+        <label class="opcion"><input type="radio" name="masEmpresas" value="no" data-campo="masEmpresas"><span class="caja"><strong>No</strong><small>Solo esta.</small></span></label>
+      </div>
+    </fieldset>
+    <div data-si="masEmpresas=si">
+      <label for="cant-empresas" style="display:block;font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Cuántas, contando esta?</label>
+      <select id="cant-empresas" data-campo="cantEmpresas" style="max-width:120px"><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select>
+      <fieldset class="campo" style="margin:var(--space-4) 0 0">
+        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Cómo se llama cada una? Elegí cuál configuramos primero.</legend>
+        <div id="empresas" style="display:grid;gap:var(--space-2)"></div>
+      </fieldset>
+      <p class="ayuda">Cada empresa arma su propio libro con este mismo cuestionario. Configuramos primero la que elijas; las demás quedan pendientes en el tablero para cuando quieras.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <fieldset class="campo">
+    <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Usás punto de venta?</legend>
+    <div class="opciones">
+      <label class="opcion"><input type="radio" name="usaPOS" value="si" data-campo="usaPOS"><span class="caja"><strong>Sí</strong><small>Cobro con un sistema de punto de venta.</small></span></label>
+      <label class="opcion"><input type="radio" name="usaPOS" value="no" data-campo="usaPOS"><span class="caja"><strong>No</strong><small>Anoto las ventas de otra forma.</small></span></label>
+    </div>
+  </fieldset>
+    <div data-si="usaPOS=si">
+      <div class="opciones">
+        <label class="opcion"><input type="radio" name="pos" value="fudo" data-campo="pos"><span class="caja"><strong>Fudo</strong><small>Importamos ventas, gastos y movimientos de caja.</small></span></label>
+        <label class="opcion"><input type="radio" name="pos" value="cucina" data-campo="pos"><span class="caja"><strong>Cucina</strong><small>Lo anotamos. Por ahora cargás las ventas a mano.</small></span></label>
+        <label class="opcion"><input type="radio" name="pos" value="maxirest" data-campo="pos"><span class="caja"><strong>Maxirest</strong><small>Lo anotamos. Por ahora cargás las ventas a mano.</small></span></label>
+        <label class="opcion"><input type="radio" name="pos" value="otro" data-campo="pos"><span class="caja"><strong>Otro</strong><small>Cargás las ventas a mano o con una planilla.</small></span></label>
+      </div>
+    </div>
+    <div class="check-lista" style="margin-top:var(--space-4)">
+      <label><input type="checkbox" id="interes-pos"> <span><strong>Quiero probar el punto de venta de finperz.</strong> <span class="muted">Llega después: te avisamos. Ventas y caja quedan en el mismo lugar que tu contabilidad.</span></span></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="campo" data-lista="bancos" data-catalogo="bancos" data-mixtas="banco">
+      <label for="b">¿Qué bancos tiene tu negocio?</label>
+      <div class="chips"></div>
+      <form class="agregar"><input id="b" type="text" placeholder="Buscá tu banco"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
+    </div>
+    <div class="campo" data-lista="billeteras" data-catalogo="billeteras" data-mixtas="billetera">
+      <label for="w">¿Y billeteras virtuales?</label>
+      <div class="chips"></div>
+      <form class="agregar"><input id="w" type="text" placeholder="Buscá tu billetera"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
+    </div>
+    <div class="campo" data-lista="tarjetasNegocio" data-mixtas="tarjeta" style="margin-bottom:0">
+      <label for="tn">¿Tarjetas de crédito con las que pagás cosas del negocio?</label>
+      <div class="chips"></div>
+      <form class="agregar"><input id="tn" type="text" placeholder="Ej.: Visa Banco Sur"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
+      <p class="ayuda">Las de uso mixto que marcaste en Tus finanzas ya aparecen acá.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <fieldset class="campo" style="margin:0">
+      <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Por dónde cobrás?</legend>
+      <div class="opciones" id="cobros"></div>
+      <p class="ayuda">Después vemos otros procesadores.</p>
+    </fieldset>
+  </section>
+
+  <section class="card">
+    <fieldset class="campo">
+    <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Tenés e-commerce?</legend>
+    <div class="opciones">
+      <label class="opcion"><input type="radio" name="ecommerce" value="si" data-campo="ecommerce"><span class="caja"><strong>Sí</strong><small>Tienda online o marketplace.</small></span></label>
+      <label class="opcion"><input type="radio" name="ecommerce" value="no" data-campo="ecommerce"><span class="caja"><strong>No</strong></span></label>
+    </div>
+  </fieldset>
+    <div data-si="ecommerce=si">
+      <div class="opciones" id="ecommerce"></div>
+      <p class="aviso" style="margin-top:var(--space-3)"><strong>Lo anotamos: llega después.</strong> Cada tienda suma un camino a tu mapa (venta, comisión y retenciones, acreditación) cuando conectemos su importador.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <fieldset class="campo">
+    <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Tenés delivery?</legend>
+    <div class="opciones">
+      <label class="opcion"><input type="radio" name="delivery" value="si" data-campo="delivery"><span class="caja"><strong>Sí</strong><small>Vendo por apps de delivery.</small></span></label>
+      <label class="opcion"><input type="radio" name="delivery" value="no" data-campo="delivery"><span class="caja"><strong>No</strong></span></label>
+    </div>
+  </fieldset>
+    <div data-si="delivery=si">
+      <div class="opciones" id="delivery"></div>
+      <p class="ayuda">Entran ahora, con la liquidación de cada app cargada a mano o con su CSV. Cada una suma un camino a tu mapa: la venta por lo que pagó el cliente, la comisión y las retenciones de la app, y lo que te acredita.</p>
+    </div>
+  </section>
+  </div>
+
+  <div class="acciones">
+    <a class="btn btn-sec" href="04-negocio.html">Volver</a>
+    <a class="btn btn-ink" href="06-mapa.html">Ver mi mapa</a>
+  </div>
+</main>
+<script>
+(function () {
+  // Nombres de los locales
+  function pintarLocales() {
+    var d = R0.leer(), n = parseInt(d.locales, 10) || 1, nombres = d.nombresLocales || [];
+    var c = document.getElementById("nombres-locales"); c.innerHTML = "";
+    for (var i = 0; i < n && n > 1; i++) (function (i) {
+      var l = document.createElement("label"); l.style.display = "grid"; l.style.gridTemplateColumns = "90px 1fr"; l.style.alignItems = "center";
+      var t = document.createElement("span"); t.className = "label"; t.textContent = "Local " + (i + 1);
+      var inp = document.createElement("input"); inp.type = "text"; inp.value = nombres[i] || ("Local " + (i + 1)); inp.style.maxWidth = "none";
+      inp.addEventListener("input", function () { var ns = R0.leer().nombresLocales || []; ns[i] = inp.value; R0.guardar({ nombresLocales: ns }); });
+      l.appendChild(t); l.appendChild(inp); c.appendChild(l);
+    })(i);
+  }
+  function pintarPct() {
+    var d = R0.leer(), n = parseInt(d.locales, 10) || 1, nombres = d.nombresLocales || [], pct = d.pctLocales || [];
+    var c = document.getElementById("pct-locales"); c.innerHTML = "";
+    var tot = 0;
+    for (var i = 0; i < n && n > 1; i++) (function (i) {
+      var v = pct[i] != null ? pct[i] : Math.round(10000 / n) / 100; tot += v;
+      var l = document.createElement("label"); l.style.cssText = "display:grid;grid-template-columns:1fr 110px;gap:var(--space-2);align-items:center";
+      var t = document.createElement("span"); t.className = "small"; t.textContent = nombres[i] || ("Local " + (i + 1));
+      var inp = document.createElement("input"); inp.type = "text"; inp.className = "monto"; inp.value = String(v).replace(".", ",") + " %";
+      inp.addEventListener("input", function () { var p = R0.leer().pctLocales || []; p[i] = parseFloat(inp.value.replace(",", ".")) || 0; R0.guardar({ pctLocales: p }); sumarPct(); });
+      l.appendChild(t); l.appendChild(inp); c.appendChild(l);
+    })(i);
+    sumarPct();
+  }
+  function sumarPct() {
+    var d = R0.leer(), n = parseInt(d.locales, 10) || 1, pct = d.pctLocales || [], t = 0;
+    for (var i = 0; i < n; i++) t += pct[i] != null ? pct[i] : Math.round(10000 / n) / 100;
+    t = Math.round(t * 100) / 100;
+    var e = document.getElementById("pct-total");
+    if (d.reparto !== "fijo" || n < 2) { e.textContent = ""; return; }
+    e.textContent = t === 100 ? "Suman 100 %." : "Suman " + String(t).replace(".", ",") + " %: tienen que sumar exactamente 100 %.";
+    e.style.color = t === 100 ? "" : "var(--negativo)";
+  }
+  function avisoUnidades() {
+    var d = R0.leer();
+    document.getElementById("aviso-unidades").classList.toggle("oculto", !((parseInt(d.locales, 10) || 1) > 3 && d.forma === "humana" && d.condicion === "monotributo"));
+  }
+  document.addEventListener("r0:cambio", function () { pintarLocales(); pintarPct(); avisoUnidades(); });
+
+
+  document.addEventListener("DOMContentLoaded", function () { pintarLocales(); pintarPct(); avisoUnidades(); });
+
+  // Opciones con "logo" placeholder: cobros, e-commerce y delivery
+  function opciones(contId, campo, items) {
+    var c = document.getElementById(contId);
+    items.forEach(function (it) {
+      var valor = Array.isArray(it) ? it[0] : it, nombre = Array.isArray(it) ? it[1] : it.replace("Mercado Pago Delivery", "Mercado Pago"), sub = Array.isArray(it) ? it[2] : "";
+      var l = document.createElement("label"); l.className = "opcion";
+      var i = document.createElement("input"); i.type = "checkbox"; i.value = valor; i.setAttribute("data-campo", campo);
+      var caja = document.createElement("span"); caja.className = "caja con-logo";
+      if (valor !== "efectivo" && valor !== "transferencia") caja.appendChild(R0.logo(nombre));
+      var tx = document.createElement("span"); var st = document.createElement("strong"); st.textContent = nombre; tx.appendChild(st);
+      if (sub) { var sm = document.createElement("small"); sm.textContent = sub; tx.appendChild(sm); }
+      caja.appendChild(tx); l.appendChild(i); l.appendChild(caja); c.appendChild(l);
+    });
+  }
+  opciones("cobros", "cobros", R0.CATALOGO.cobros);
+  opciones("ecommerce", "ecommerceCanales", R0.CATALOGO.ecommerce);
+  opciones("delivery", "deliveryCanales", R0.CATALOGO.delivery);
+
+  // Varias empresas: nombres y cuál se configura primero
+  function pintarEmpresas() {
+    var d = R0.leer(), n = parseInt(d.cantEmpresas, 10) || 2, nombres = d.nombresEmpresas || [];
+    var c = document.getElementById("empresas"); c.innerHTML = "";
+    for (var i = 0; i < n; i++) (function (i) {
+      var fila = document.createElement("div"); fila.style.cssText = "display:grid;grid-template-columns:auto 1fr;gap:var(--space-3);align-items:center";
+      var r = document.createElement("input"); r.type = "radio"; r.name = "primera"; r.checked = (d.empresaPrimera || 0) === i;
+      r.setAttribute("aria-label", "Configurar primero la empresa " + (i + 1)); r.style.cssText = "width:18px;height:18px;accent-color:var(--ink)";
+      r.addEventListener("change", function () { R0.guardar({ empresaPrimera: i, negocio: R0.leer().nombresEmpresas[i] || R0.leer().negocio }); });
+      var t = document.createElement("input"); t.type = "text"; t.style.maxWidth = "none";
+      t.value = nombres[i] || (i === 0 ? (d.negocio || "Café Ejemplo") : "Empresa " + (i + 1));
+      t.setAttribute("aria-label", "Nombre de la empresa " + (i + 1));
+      t.addEventListener("input", function () { var ns = R0.leer().nombresEmpresas || []; ns[i] = t.value; R0.guardar({ nombresEmpresas: ns }); });
+      fila.appendChild(r); fila.appendChild(t); c.appendChild(fila);
+    })(i);
+  }
+  document.addEventListener("r0:cambio", pintarEmpresas);
+  document.getElementById("cant-empresas").addEventListener("change", function () { setTimeout(pintarEmpresas, 0); });
+
+  var ip = document.getElementById("interes-pos");
+  ip.checked = !!R0.leer().interesPOS;
+  ip.addEventListener("change", function () { R0.guardar({ interesPOS: ip.checked }); });
+})();
+</script>
+</body>
+</html>

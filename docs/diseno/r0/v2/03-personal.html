@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tus finanzas · finperz (v2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<ol class="pasos" aria-label="Pasos">
+  <li class="hecho"><span class="seg"></span><span class="nombre">Vos</span></li>
+  <li class="actual" aria-current="step"><span class="seg"></span><span class="nombre">Tus finanzas</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu negocio</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu estructura</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu mapa</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu stock</span></li>
+  <li><span class="seg"></span><span class="nombre">Primer día</span></li>
+</ol>
+<main>
+  <p class="label">Paso 2 de 7</p>
+  <h1><span data-nombre>Ana</span>, ¿llevás tus finanzas personales?</h1>
+  <p class="bajada">Si tu negocio y tu bolsillo se mezclan (una tarjeta tuya que paga cosas del café, plata que sacás para vos), conviene que finperz sepa qué cuentas tenés.</p>
+
+  <fieldset class="campo">
+    <legend class="sr">personal</legend>
+    <div class="opciones">
+      <label class="opcion"><input type="radio" name="personal" value="si" data-campo="personal"><span class="caja"><strong>Sí</strong><small>Te pregunto qué cuentas y tarjetas tenés.</small></span></label>
+      <label class="opcion"><input type="radio" name="personal" value="no" data-campo="personal"><span class="caja"><strong>Por ahora no</strong><small>Lo podés sumar cuando quieras.</small></span></label>
+    </div>
+  </fieldset>
+
+  <div data-si="personal=si">
+    <div class="card">
+      <div class="campo" data-lista="personalBancos" data-catalogo="bancos">
+        <label for="pb">Bancos</label>
+        <div class="chips"></div>
+        <form class="agregar"><input id="pb" type="text" placeholder="Buscá tu banco"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
+      </div>
+      <div class="campo" data-lista="personalBilleteras" data-catalogo="billeteras">
+        <label for="pw">Billeteras virtuales</label>
+        <div class="chips"></div>
+        <form class="agregar"><input id="pw" type="text" placeholder="Buscá tu billetera"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
+      </div>
+      <div class="campo" data-lista="personalInversiones">
+        <label for="pi">Cuentas de inversión</label>
+        <div class="chips"></div>
+        <form class="agregar"><input id="pi" type="text" placeholder="Ej.: Fondo común Ejemplo"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
+      </div>
+      <div class="campo" data-lista="personalTarjetas" style="margin-bottom:0">
+        <label for="pt">Tarjetas de crédito</label>
+        <div class="chips"></div>
+        <form class="agregar"><input id="pt" type="text" placeholder="Ej.: Visa Banco Norte"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
+      </div>
+    </div>
+    <p class="aviso" style="margin-top:var(--space-4)">Por ahora guardamos estas cuentas y las usamos para la plata que pasa entre vos y el negocio (cuenta particular del titular). El libro personal completo llega en una versión que viene.</p>
+  </div>
+
+  <h2 class="subtitulo">Lo tuyo y lo del negocio</h2>
+  <fieldset class="campo">
+    <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Usás alguna cuenta o tarjeta personal también para el negocio?</legend>
+    <div class="opciones">
+      <label class="opcion"><input type="radio" name="usaMixtas" value="si" data-campo="usaMixtas"><span class="caja"><strong>Sí</strong><small>Una cuenta, billetera o tarjeta mía paga o cobra cosas del negocio.</small></span></label>
+      <label class="opcion"><input type="radio" name="usaMixtas" value="no" data-campo="usaMixtas"><span class="caja"><strong>No</strong><small>Lo mío y lo del negocio van separados.</small></span></label>
+    </div>
+  </fieldset>
+  <div data-si="usaMixtas=si">
+    <div class="check-lista" id="compartidas"></div>
+    <form class="agregar" id="mixta-form" style="max-width:560px;margin-top:var(--space-3)">
+      <label for="mixta-tipo" class="sr">Tipo</label>
+      <select id="mixta-tipo" style="max-width:150px"><option>Tarjeta</option><option>Banco</option><option>Billetera</option></select>
+      <label for="mixta-nombre" class="sr">Nombre de la cuenta o tarjeta</label>
+      <input id="mixta-nombre" type="text" placeholder="Ej.: Visa personal">
+      <button class="btn btn-sec btn-chico" type="submit">Agregar</button>
+    </form>
+    <p class="ayuda" id="mixta-ayuda"></p>
+    <p class="ayuda">La que marques queda como de <strong>uso mixto</strong>: entra entera al libro del negocio, con todo su saldo, y ya te aparece cargada en los bancos, billeteras o tarjetas del negocio. Cada movimiento pasa por la bandeja "¿negocio o personal?". Lo tuyo va a tu cuenta particular: no es gasto ni venta del negocio, y no suma al monotributo. Los ingresos personales también pasan por la bandeja y te piden el motivo, porque ARCA cruza lo que entra al banco.</p>
+  </div>
+
+  <div class="acciones">
+    <a class="btn btn-sec" href="02-vos.html">Volver</a>
+    <a class="btn btn-ink" href="04-negocio.html">Seguir</a>
+  </div>
+</main>
+<script>
+(function () {
+  var lista = document.getElementById("compartidas");
+  function pintar() {
+    var d = R0.leer();
+    var personales = d.personal === "si" ? [].concat(d.personalBancos || [], d.personalBilleteras || [], d.personalTarjetas || []) : [];
+    var propias = d.mixtasPropias || [];
+    lista.innerHTML = "";
+    personales.forEach(function (nombre) {
+      var l = document.createElement("label");
+      var c = document.createElement("input"); c.type = "checkbox"; c.checked = (d.compartidas || []).indexOf(nombre) >= 0;
+      c.addEventListener("change", function () {
+        var comp = (R0.leer().compartidas || []).filter(function (x) { return x !== nombre; });
+        if (c.checked) comp.push(nombre);
+        R0.guardar({ compartidas: comp });
+      });
+      var t = document.createElement("span"); t.textContent = nombre;
+      l.appendChild(c); l.appendChild(t); lista.appendChild(l);
+    });
+    propias.forEach(function (nombre, i) {
+      var l = document.createElement("label");
+      var c = document.createElement("input"); c.type = "checkbox"; c.checked = true; c.disabled = true;
+      var t = document.createElement("span"); t.textContent = nombre; t.style.flex = "1";
+      var q = document.createElement("button"); q.type = "button"; q.textContent = "×";
+      q.style.cssText = "height:32px;width:32px;border:1px solid var(--line);border-radius:var(--radius-sm);background:transparent;color:var(--ink-muted);cursor:pointer";
+      q.setAttribute("aria-label", "Quitar " + nombre);
+      q.addEventListener("click", function (e) { e.preventDefault(); var p = R0.leer().mixtasPropias || []; p.splice(i, 1); R0.guardar({ mixtasPropias: p }); pintar(); });
+      l.appendChild(c); l.appendChild(t); l.appendChild(q); lista.appendChild(l);
+    });
+    document.getElementById("mixta-ayuda").textContent = personales.length ? "Marcá las que correspondan o agregá otra." : "Agregala acá: no hace falta que lleves tus finanzas personales.";
+  }
+  document.getElementById("mixta-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var n = document.getElementById("mixta-nombre"), t = document.getElementById("mixta-tipo").value;
+    var v = n.value.trim(); if (!v) return;
+    var nombre = /^(tarjeta|banco|billetera)\b/i.test(v) ? v : t + " " + v;
+    var p = R0.leer().mixtasPropias || []; if (p.indexOf(nombre) < 0) p.push(nombre);
+    R0.guardar({ mixtasPropias: p }); n.value = ""; pintar();
+  });
+  document.addEventListener("r0:cambio", pintar);
+  document.addEventListener("r0:guardado", pintar);
+  document.addEventListener("DOMContentLoaded", pintar);
+})();
+</script>
+</body>
+</html>

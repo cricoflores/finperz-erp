@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quién sos · finperz (v2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<ol class="pasos" aria-label="Pasos">
+  <li class="actual" aria-current="step"><span class="seg"></span><span class="nombre">Vos</span></li>
+  <li><span class="seg"></span><span class="nombre">Tus finanzas</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu negocio</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu estructura</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu mapa</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu stock</span></li>
+  <li><span class="seg"></span><span class="nombre">Primer día</span></li>
+</ol>
+<main>
+  <p class="label">Paso 1 de 7</p>
+  <h1>¿Cómo te llamás?</h1>
+  <p class="bajada">Así te saludamos y así figurás como titular en el libro. También contanos quién te ayuda con los números.</p>
+
+  <div class="campo">
+    <label for="nombre">Nombre</label>
+    <input id="nombre" type="text" data-campo="nombre" autocomplete="given-name">
+  </div>
+
+  <fieldset class="campo">
+    <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Tenés contador o estudio? Invitalo.</legend>
+    <div class="opciones">
+      <label class="opcion"><input type="radio" name="tieneContador" value="si" data-campo="tieneContador"><span class="caja"><strong>Sí</strong><small>Lo invito ahora.</small></span></label>
+      <label class="opcion"><input type="radio" name="tieneContador" value="no" data-campo="tieneContador"><span class="caja"><strong>No, por ahora</strong><small>Lo podés invitar cuando quieras.</small></span></label>
+    </div>
+  </fieldset>
+
+  <div data-si="tieneContador=si">
+    <div id="profesionales"></div>
+    <button type="button" class="btn btn-sec btn-chico" id="sumar-prof">Sumar otro profesional</button>
+    <p class="ayuda">Solo necesitamos su email. Le llega una invitación: si ya usa finperz, la acepta y tu negocio pasa a su lista de clientes; si no, crea su perfil de profesional. Arranca viendo todo; lo demás, solo si vos lo marcás. La invitación sale cuando abrís el libro.</p>
+  </div>
+
+  <p class="ayuda" style="margin-top:var(--space-6)">Después te preguntamos por tus finanzas personales y por tu negocio. Cada uno va en un libro separado.</p>
+
+  <div class="acciones">
+    <a class="btn btn-sec" href="01-bienvenida.html">Volver</a>
+    <a class="btn btn-ink" href="03-personal.html">Seguir</a>
+  </div>
+</main>
+<script>
+(function () {
+  var cont = document.getElementById("profesionales");
+  function pintar() {
+    var lista = R0.leer().profesionales || [];
+    cont.innerHTML = "";
+    lista.forEach(function (pr, i) {
+      var card = document.createElement("section"); card.className = "card"; card.style.marginBottom = "var(--space-3)";
+      card.innerHTML =
+        '<div class="campo"><label for="pe' + i + '">Email de tu contador o estudio</label><input type="text" inputmode="email" autocomplete="email" id="pe' + i + '" placeholder="nombre@estudio.com"><p class="ayuda" id="pm' + i + '"></p></div>' +
+        '<fieldset class="campo" style="margin:0"><legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Qué puede hacer</legend>' +
+        '<div class="check-lista">' +
+        '<label><input type="checkbox" checked disabled> Ver todo</label>' +
+        '<label><input type="checkbox" id="pc' + i + '"> Confirmar propuestas (asientos que arma finperz o la bandeja)</label>' +
+        '<label><input type="checkbox" id="pa' + i + '"> Aprobar el cierre del mes (con segundo factor)</label>' +
+        '</div></fieldset>' +
+        (lista.length > 1 ? '<button type="button" class="btn btn-sec btn-chico" style="margin-top:var(--space-3)" id="px' + i + '">Quitar</button>' : '');
+      cont.appendChild(card);
+      var e = card.querySelector("#pe" + i), c = card.querySelector("#pc" + i), a = card.querySelector("#pa" + i), m = card.querySelector("#pm" + i);
+      e.value = pr.email || ""; c.checked = !!pr.confirmar; a.checked = !!pr.aprobar;
+      function estado() {
+        // Mismo mensaje sea o no usuario de finperz: la pantalla no revela qué correos están registrados
+        var v = e.value.trim();
+        if (!v) m.textContent = "";
+        else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) m.textContent = "Revisá el email.";
+        else m.textContent = "Le mandamos una invitación a " + v + ". La acepta desde su cuenta de finperz o creando su perfil de profesional.";
+      }
+      function guardar() { lista[i] = { email: e.value, confirmar: c.checked, aprobar: a.checked }; R0.guardar({ profesionales: lista }); estado(); }
+      e.addEventListener("input", guardar); c.addEventListener("change", guardar); a.addEventListener("change", guardar);
+      var q = card.querySelector("#px" + i);
+      if (q) q.addEventListener("click", function () { lista.splice(i, 1); R0.guardar({ profesionales: lista }); pintar(); });
+      estado();
+    });
+  }
+  document.getElementById("sumar-prof").addEventListener("click", function () {
+    var l = R0.leer().profesionales || []; l.push({ email: "", confirmar: false, aprobar: false }); R0.guardar({ profesionales: l }); pintar();
+  });
+  document.addEventListener("DOMContentLoaded", pintar);
+})();
+</script>
+</body>
+</html>

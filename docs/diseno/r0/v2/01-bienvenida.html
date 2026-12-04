@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bienvenida · finperz (v2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+<style>
+  .que-pasa { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-4); counter-reset: paso; padding: 0; margin: var(--space-8) 0 var(--space-6); }
+  .que-pasa li { list-style: none; border-top: 1px solid var(--ink); padding-top: var(--space-3); animation: entrar .4s ease-out both; }
+  .que-pasa li:nth-child(2) { animation-delay: .08s; } .que-pasa li:nth-child(3) { animation-delay: .16s; } .que-pasa li:nth-child(4) { animation-delay: .24s; }
+  .que-pasa li::before { counter-increment: paso; content: "0" counter(paso); display: block; font: 500 11px/16px var(--font-mono); letter-spacing: .08em; color: var(--ink-muted); margin-bottom: var(--space-2); }
+  .foto-bn .display { margin-top: var(--space-6); }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<main class="ancho">
+  <section class="foto-bn" aria-label="Bienvenida">
+    <h1 class="display">Armemos tu finperz.</h1>
+    <p class="bajada" style="margin:var(--space-6) 0 0">Te hacemos unas preguntas cortas. Con eso dejamos listo tu libro, dibujamos por dónde entra tu plata y abrimos el primer mes. Te lleva menos de media hora y podés cambiar todo después.</p>
+    <span class="foto-nota">Foto B&amp;N surrealista · placeholder<br>Encuadre horizontal, sujeto a la derecha, vacío a la izquierda para el título · falta imagen propia o con licencia libre</span>
+  </section>
+  <ol class="que-pasa">
+    <li><h3>Quién sos</h3><p class="small muted">Tu nombre y si querés llevar tus finanzas personales.</p></li>
+    <li><h3>Tu negocio</h3><p class="small muted">Punto de venta, bancos y por dónde cobrás.</p></li>
+    <li><h3>Tu mapa</h3><p class="small muted">Por dónde entra la plata y qué se controla en cada paso.</p></li>
+    <li><h3>Tu primer día</h3><p class="small muted">Desde qué fecha arrancás y con qué saldos.</p></li>
+  </ol>
+  <div><a class="btn btn-fuego" href="02-vos.html">Empezar</a></div>
+</main>
+</body>
+</html>

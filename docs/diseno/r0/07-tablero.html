@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tablero · finperz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+<style>
+  .vacio { min-height: calc(100vh - 140px); display: grid; align-content: center; gap: var(--space-6); }
+  .hecho-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
+  .hecho-lista li { display: flex; gap: var(--space-3); font-size: 14px; line-height: 20px; }
+  .hecho-lista li::before { content: "✓"; font-family: var(--font-mono); }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R0 · datos inventados</span><button class="tema" type="button">Claro / oscuro</button></div>
+</header>
+<main>
+  <section class="vacio">
+    <p class="label" id="negocio-label">/ Café Ejemplo :</p>
+    <h1 class="display">todavía no abriste ningún mes. arrancá por el primero.</h1>
+    <ul class="hecho-lista">
+      <li>El libro arranca el <span id="fecha">01/12/2026</span>, con la apertura cuadrada.</li>
+      <li><span id="ncontroles">7</span> controles armados a partir de tu mapa.</li>
+      <li>Ya podés invitar a tu contador.</li>
+    </ul>
+    <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
+      <a class="btn btn-ink" href="#">Abrir diciembre</a>
+      <a class="btn btn-sec" href="#">Invitar a mi contador</a>
+    </div>
+    <p class="small muted"><a href="index.html">Volver al índice de la maqueta</a> · <a href="#" data-reiniciar>Borrar mis respuestas de prueba</a></p>
+  </section>
+</main>
+<script>
+(function () {
+  var d = R0.leer();
+  var meses = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+  var f = (d.arranque || "2026-12-01").split("-");
+  document.getElementById("fecha").textContent = f[2] + "/" + f[1] + "/" + f[0];
+  document.querySelector(".btn-ink").textContent = "Abrir " + meses[parseInt(f[1], 10) - 1];
+  document.getElementById("negocio-label").textContent = "/ " + (d.negocio || "Tu negocio") + " :";
+  var por = { efectivo: 2, tarjeta: 2, qr: 3, transferencia: 1 }, n = 0;
+  (d.cobros || []).forEach(function (k) { n += por[k] || 0; });
+  document.getElementById("ncontroles").textContent = n;
+})();
+</script>
+</body>
+</html>

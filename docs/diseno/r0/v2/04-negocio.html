@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tu negocio · finperz (v2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<ol class="pasos" aria-label="Pasos">
+  <li class="hecho"><span class="seg"></span><span class="nombre">Vos</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tus finanzas</span></li>
+  <li class="actual" aria-current="step"><span class="seg"></span><span class="nombre">Tu negocio</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu estructura</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu mapa</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu stock</span></li>
+  <li><span class="seg"></span><span class="nombre">Primer día</span></li>
+</ol>
+<main>
+  <p class="label">Paso 3 de 7</p>
+  <h1>¿Llevás tu negocio?</h1>
+  <p class="bajada">Contanos qué es y cómo está armado. Con eso elegimos el plan de cuentas y las preguntas que siguen.</p>
+
+  <fieldset class="campo">
+    <legend class="sr">empresa</legend>
+    <div class="opciones">
+      <label class="opcion"><input type="radio" name="empresa" value="si" data-campo="empresa"><span class="caja"><strong>Sí</strong><small>Tengo un comercio y quiero cerrar el mes acá.</small></span></label>
+      <label class="opcion"><input type="radio" name="empresa" value="no" data-campo="empresa"><span class="caja"><strong>No</strong><small>Solo mis finanzas personales.</small></span></label>
+    </div>
+  </fieldset>
+
+  <div data-si="empresa=si">
+    <div class="card">
+      <fieldset class="campo">
+        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Qué tipo de negocio es?</legend>
+        <div class="opciones">
+          <label class="opcion"><input type="radio" name="tipoNegocio" value="gastronomia" data-campo="tipoNegocio"><span class="caja"><strong>Gastronomía</strong><small>Café, bar, restaurante, panadería.</small></span></label>
+          <label class="opcion"><input type="radio" name="tipoNegocio" value="comercio" data-campo="tipoNegocio"><span class="caja"><strong>Comercio</strong><small>Vendés productos.</small></span></label>
+          <label class="opcion"><input type="radio" name="tipoNegocio" value="servicios" data-campo="tipoNegocio"><span class="caja"><strong>Servicios</strong><small>Vendés horas o trabajos.</small></span></label>
+          <label class="opcion"><input type="radio" name="tipoNegocio" value="otro" data-campo="tipoNegocio"><span class="caja"><strong>Otro</strong></span></label>
+        </div>
+        <p class="ayuda" data-si="tipoNegocio=gastronomia">Usamos el plan de cuentas de gastronomía y te preguntamos por punto de venta, delivery y mercadería.</p>
+        <p class="aviso" data-no="tipoNegocio=gastronomia" style="margin-top:var(--space-3)"><strong>Lo anotamos.</strong> Por ahora el plan modelo es de gastronomía: podés seguir y adaptarlo, o esperar al modelo de tu actividad.</p>
+      </fieldset>
+
+      <div class="campo">
+        <label for="negocio">¿Cómo se llama?</label>
+        <input id="negocio" type="text" data-campo="negocio">
+        <p class="ayuda">El nombre con el que lo conoce la gente (nombre de fantasía).</p>
+      </div>
+
+      <fieldset class="campo">
+        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Cómo está armado tu negocio?</legend>
+        <div class="opciones">
+          <label class="opcion"><input type="radio" name="formaTop" value="humana" id="top-humana"><span class="caja"><strong>A mi nombre</strong><small>Persona humana.</small></span></label>
+          <label class="opcion"><input type="radio" name="formaTop" value="sociedad" id="top-sociedad"><span class="caja"><strong>Sociedad</strong><small>SAS, SRL, SA u otra.</small></span></label>
+        </div>
+      </fieldset>
+
+      <div data-no="forma=humana">
+        <fieldset class="campo">
+          <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Qué tipo de sociedad?</legend>
+          <div class="opciones">
+            <label class="opcion"><input type="radio" name="forma" value="sas" data-campo="forma"><span class="caja"><strong>SAS</strong><small>Por acciones simplificada.</small></span></label>
+            <label class="opcion"><input type="radio" name="forma" value="srl" data-campo="forma"><span class="caja"><strong>SRL</strong><small>Responsabilidad limitada.</small></span></label>
+            <label class="opcion"><input type="radio" name="forma" value="sa" data-campo="forma"><span class="caja"><strong>SA</strong><small>Sociedad anónima.</small></span></label>
+            <label class="opcion"><input type="radio" name="forma" value="sau" data-campo="forma"><span class="caja"><strong>SAU</strong><small>Anónima unipersonal.</small></span></label>
+            <label class="opcion"><input type="radio" name="forma" value="hecho" data-campo="forma"><span class="caja"><strong>De hecho</strong><small>Sociedad de la Sección IV.</small></span></label>
+            <label class="opcion"><input type="radio" name="forma" value="otra" data-campo="forma"><span class="caja"><strong>Otra</strong><small>Cooperativa, asociación u otra.</small></span></label>
+          </div>
+        </fieldset>
+        <div class="campo">
+          <span class="leyenda">¿Quiénes son los socios y qué porcentaje tiene cada uno?</span>
+          <p class="ayuda" style="margin:0 0 var(--space-3)">Los porcentajes tienen que sumar 100 %. Cada socio tiene su cuenta de aportes y retiros (fuera del patrimonio: lo que le debe o le debemos).</p>
+          <div id="socios"></div>
+          <button type="button" class="btn btn-sec btn-chico" id="sumar-socio">Agregar socio</button>
+          <p class="ayuda" id="socios-total" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="campo" data-si="forma=humana">
+        <div data-lista="beneficiarios">
+          <label for="ben" style="display:block;font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Además de vos, alguien más retira plata del negocio? ¿Quién?</label>
+          <div class="chips"></div>
+          <form class="agregar"><input id="ben" type="text" placeholder="Ej.: Persona B"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
+        </div>
+        <p class="ayuda">No son socios: para ARCA el titular sos vos. Lo que retiran va a tu cuenta particular, separado por persona, para que veas cuánto retiró cada uno.</p>
+        <p class="aviso oculto" id="aviso-ben" style="margin-top:var(--space-3)">Si comparten el resultado del negocio, consultá con tu contador la figura.</p>
+      </div>
+
+      <h2 class="subtitulo">Datos fiscales</h2>
+      <fieldset class="campo">
+        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Querés cargar tus datos fiscales ahora?</legend>
+        <div class="opciones">
+          <label class="opcion"><input type="radio" name="datosFiscales" value="si" data-campo="datosFiscales"><span class="caja"><strong>Sí</strong><small>Te los proponemos desde ARCA con tu CUIT, o los cargás a mano.</small></span></label>
+          <label class="opcion"><input type="radio" name="datosFiscales" value="despues" data-campo="datosFiscales"><span class="caja"><strong>Después</strong><small>Te lo recordamos en el tablero.</small></span></label>
+        </div>
+      </fieldset>
+
+      <p class="aviso" data-si="datosFiscales=despues">Podés seguir. Sin la condición fiscal no prendemos el semáforo del monotributo y el plan arranca sin cuentas de impuestos: queda pendiente en el tablero.</p>
+
+      <div data-si="datosFiscales=si">
+        <div class="campo">
+          <label for="cuit">CUIT</label>
+          <div class="agregar" style="max-width:560px">
+            <input id="cuit" type="text" inputmode="numeric" data-campo="cuit" placeholder="20-00000000-0" aria-describedby="cuit-ayuda">
+            <button type="button" class="btn btn-sec btn-chico" id="arca">Traer de ARCA</button>
+          </div>
+          <p class="ayuda" id="cuit-ayuda" aria-live="polite"></p>
+          <p class="aviso oculto" id="arca-ok" role="status" style="margin-top:var(--space-3)"></p>
+        </div>
+
+        <div class="campo">
+          <label for="razon">Razón social</label>
+          <input id="razon" type="text" data-campo="razonSocial">
+        </div>
+
+        <fieldset class="campo">
+          <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Condición en IVA</legend>
+          <div class="opciones">
+            <label class="opcion" data-si="forma=humana"><input type="radio" name="condicion" value="monotributo" data-campo="condicion"><span class="caja"><strong>Monotributo</strong><small>Con su categoría.</small></span></label>
+            <label class="opcion"><input type="radio" name="condicion" value="ri" data-campo="condicion"><span class="caja"><strong>Responsable inscripto</strong><small>Paga IVA.</small></span></label>
+            <label class="opcion"><input type="radio" name="condicion" value="exento" data-campo="condicion"><span class="caja"><strong>Exento</strong><small>No paga IVA.</small></span></label>
+          </div>
+          <div data-si="condicion=monotributo" style="margin-top:var(--space-4)">
+            <label for="cat" style="display:block;font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Categoría</label>
+            <select id="cat" data-campo="categoria">
+              <option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option>
+              <option>G</option><option>H</option><option>I</option><option>J</option><option>K</option>
+            </select>
+            <label for="actividad" style="display:block;font:500 14px/20px var(--font-sans);margin:var(--space-4) 0 var(--space-2)">Actividad para el monotributo</label>
+            <select id="actividad" data-campo="actividad" style="max-width:260px"><option value="bienes">Venta de bienes</option><option value="servicios">Servicios</option></select>
+            <p class="ayuda">Prendemos el semáforo del monotributo. Al final te pedimos lo que facturaste en los últimos 12 meses.</p>
+          </div>
+          <p class="aviso" data-si="condicion=ri" style="margin-top:var(--space-4)">Guardamos el dato, pero el modelo con IVA todavía no está disponible: por ahora no armamos cuentas de IVA.</p>
+        </fieldset>
+
+        <fieldset class="campo">
+          <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Ingresos brutos</legend>
+          <div class="opciones">
+            <label class="opcion"><input type="radio" name="iibb" value="simplificado" data-campo="iibb"><span class="caja"><strong>Régimen simplificado</strong><small>Córdoba.</small></span></label>
+            <label class="opcion"><input type="radio" name="iibb" value="local" data-campo="iibb"><span class="caja"><strong>Contribuyente local</strong><small>Una sola provincia.</small></span></label>
+            <label class="opcion"><input type="radio" name="iibb" value="cm" data-campo="iibb"><span class="caja"><strong>Convenio Multilateral</strong><small>Varias provincias.</small></span></label>
+          </div>
+        </fieldset>
+
+        <div class="campo" style="margin-bottom:0">
+          <span class="leyenda">Cierre del ejercicio</span>
+          <p class="small" data-si="forma=humana" style="margin:0">31 de diciembre. <span class="muted">Si está a tu nombre, es fijo.</span></p>
+          <div data-no="forma=humana">
+            <label for="cierre" class="sr">Día y mes del cierre</label>
+            <select id="cierre" data-campo="cierre">
+              <option value="12-31">31 de diciembre</option><option value="06-30">30 de junio</option><option value="03-31">31 de marzo</option><option value="09-30">30 de septiembre</option><option value="otro">Otra fecha</option>
+            </select>
+            <p class="ayuda">El que dice el estatuto o el contrato.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div data-si="empresa=no" class="aviso" style="margin-top:var(--space-4)">En esta versión finperz lleva el libro del negocio. Si no tenés uno, guardamos tus respuestas y te avisamos cuando llegue el libro personal.</div>
+
+  <div class="acciones">
+    <a class="btn btn-sec" href="03-personal.html">Volver</a>
+    <a class="btn btn-ink" id="seguir" href="05-estructura.html" data-si="empresa=si">Seguir</a>
+    <a class="btn btn-ink" href="09-tablero.html" data-si="empresa=no">Guardar y terminar</a>
+  </div>
+</main>
+<script>
+(function () {
+  // "A mi nombre" o "Sociedad": la sociedad despliega su tipo
+  var th = document.getElementById("top-humana"), ts = document.getElementById("top-sociedad");
+  function marcarTop() { var f = R0.leer().forma; th.checked = f === "humana"; ts.checked = f !== "humana"; }
+  th.addEventListener("change", function () { if (th.checked) R0.guardar({ forma: "humana" }); R0.refrescar(); });
+  ts.addEventListener("change", function () { if (ts.checked && R0.leer().forma === "humana") R0.guardar({ forma: "sas" }); document.querySelectorAll('[name="forma"]').forEach(function (x) { x.checked = x.value === R0.leer().forma; }); R0.refrescar(); });
+  document.addEventListener("DOMContentLoaded", marcarTop);
+
+  // Traer de ARCA con el CUIT (simulado en la maqueta)
+  document.getElementById("arca").addEventListener("click", function () {
+    var b = this, ok = document.getElementById("arca-ok"), humana = R0.leer().forma === "humana";
+    b.textContent = "Buscando…"; b.setAttribute("aria-busy", "true");
+    setTimeout(function () {
+      var datos = humana ? { razonSocial: "Ana Ejemplo", condicion: "monotributo", categoria: "D", actividad: "bienes" } : { razonSocial: "Café Ejemplo SAS", condicion: "ri" };
+      R0.guardar(datos);
+      ok.textContent = "Propuesto desde ARCA (simulado en la maqueta): razón social, condición en IVA" + (humana ? ", categoría y actividad" : "") + ". Confirmalos. Ingresos brutos y el tipo de sociedad los elegís vos: ARCA no los informa.";
+      ok.classList.remove("oculto");
+      document.getElementById("razon").value = datos.razonSocial;
+      document.querySelectorAll('[name="condicion"]').forEach(function (x) { x.checked = x.value === datos.condicion; });
+      if (datos.categoria) document.getElementById("cat").value = datos.categoria;
+      R0.refrescar();
+      b.textContent = "Traer de ARCA"; b.removeAttribute("aria-busy");
+    }, R0Mov.quieto ? 0 : 600);
+  });
+
+  // CUIT: el prefijo tiene que coincidir con la forma
+  var HUMANA = ["20", "23", "24", "27"], JURIDICA = ["30", "33", "34"];
+  function prefijoOk(cuit, humana) {
+    var p = String(cuit || "").replace(/\D/g, "").slice(0, 2);
+    if (p.length < 2) return true;
+    return (humana ? HUMANA : JURIDICA).indexOf(p) >= 0;
+  }
+  var cuitIn = document.getElementById("cuit"), cuitAy = document.getElementById("cuit-ayuda");
+  function revisarCuit() {
+    var d = R0.leer(), humana = d.forma === "humana";
+    // El ejemplo acompaña a la forma
+    if (!humana && cuitIn.value === "20-00000000-0") { cuitIn.value = "30-00000000-0"; R0.guardar({ cuit: cuitIn.value }); }
+    if (humana && cuitIn.value === "30-00000000-0") { cuitIn.value = "20-00000000-0"; R0.guardar({ cuit: cuitIn.value }); }
+    cuitIn.placeholder = humana ? "20-00000000-0" : "30-00000000-0";
+    // El monotributo es solo para persona humana
+    if (!humana && d.condicion === "monotributo") {
+      R0.guardar({ condicion: "" });
+      document.querySelectorAll('[name="condicion"]').forEach(function (x) { x.checked = false; });
+    }
+    cuitOk = R0.leer().datosFiscales !== "si" || prefijoOk(cuitIn.value, humana);
+    bloquear();
+    if (cuitOk) {
+      cuitAy.textContent = humana ? "Empieza con 20, 23, 24 o 27." : "Empieza con 30, 33 o 34.";
+      cuitAy.style.color = ""; cuitIn.removeAttribute("aria-invalid");
+    } else {
+      cuitAy.textContent = humana ? "Ese CUIT es de una sociedad. Si está a tu nombre, empieza con 20, 23, 24 o 27." : "Ese CUIT es de una persona. Una sociedad empieza con 30, 33 o 34.";
+      cuitAy.style.color = "var(--negativo)"; cuitIn.setAttribute("aria-invalid", "true");
+    }
+  }
+  cuitIn.addEventListener("input", revisarCuit);
+
+  // Socios
+  var MINIMO = { hecho: 2, sas: 1, srl: 2, sa: 2, sau: 1, otra: 1 };
+  var NOMBRE = { hecho: "sociedad de hecho", sas: "SAS", srl: "SRL", sa: "SA", sau: "SAU", otra: "sociedad" };
+  var cont = document.getElementById("socios"), total = document.getElementById("socios-total");
+  function pintarSocios() {
+    var d = R0.leer(), socios = d.socios || [];
+    cont.innerHTML = "";
+    socios.forEach(function (so, i) {
+      var fila = document.createElement("div"); fila.className = "socio";
+      var n = document.createElement("input"); n.type = "text"; n.value = so.nombre; n.placeholder = "Nombre"; n.setAttribute("aria-label", "Nombre del socio " + (i + 1));
+      var c = document.createElement("input"); c.type = "text"; c.inputMode = "numeric"; c.value = so.cuit || ""; c.placeholder = "CUIT o CUIL"; c.setAttribute("aria-label", "CUIT o CUIL del socio " + (i + 1));
+      var p = document.createElement("input"); p.type = "text"; p.inputMode = "decimal"; p.className = "monto"; p.value = String(so.pct).replace(".", ",") + " %"; p.setAttribute("aria-label", "Porcentaje del socio " + (i + 1));
+      var q = document.createElement("button"); q.type = "button"; q.className = "quitar"; q.textContent = "×"; q.setAttribute("aria-label", "Quitar socio " + (i + 1));
+      n.addEventListener("input", function () { socios[i].nombre = n.value; R0.guardar({ socios: socios }); });
+      c.addEventListener("input", function () { socios[i].cuit = c.value; R0.guardar({ socios: socios }); });
+      p.addEventListener("input", function () { socios[i].pct = parseFloat(p.value.replace(",", ".")) || 0; R0.guardar({ socios: socios }); revisar(socios); });
+      q.addEventListener("click", function () { socios.splice(i, 1); R0.guardar({ socios: socios }); pintarSocios(); });
+      fila.appendChild(n); fila.appendChild(c); fila.appendChild(p); fila.appendChild(q); cont.appendChild(fila);
+    });
+    revisar(socios);
+  }
+  function num(x) { return String(Math.round(x * 100) / 100).replace(".", ","); }
+  function revisar(socios) {
+    var d = R0.leer(), min = MINIMO[d.forma] || 1;
+    var t = 0; socios.forEach(function (s) { t += s.pct; }); t = Math.round(t * 100) / 100;
+    var msgs = [];
+    if (socios.length < min) msgs.push("Una " + NOMBRE[d.forma] + " necesita al menos " + min + (min === 1 ? " socio." : " socios."));
+    if (t !== 100) msgs.push("Suman " + num(t) + " %: " + (t < 100 ? "faltan " + num(100 - t) : "sobran " + num(t - 100)) + " puntos.");
+    total.textContent = msgs.length ? msgs.join(" ") : "Suman 100 %. Se crea una cuenta de aportes y retiros por socio.";
+    total.style.color = msgs.length ? "var(--negativo)" : "";
+    sociosOk = d.forma === "humana" || !msgs.length;
+    bloquear();
+  }
+  var sociosOk = true, cuitOk = true, seguir = document.getElementById("seguir");
+  function bloquear() {
+    if (sociosOk && cuitOk) seguir.removeAttribute("aria-disabled"); else seguir.setAttribute("aria-disabled", "true");
+  }
+  seguir.addEventListener("click", function (e) { if (seguir.getAttribute("aria-disabled") === "true") e.preventDefault(); });
+  document.getElementById("sumar-socio").addEventListener("click", function () {
+    var socios = R0.leer().socios || []; socios.push({ nombre: "", cuit: "", pct: 0 }); R0.guardar({ socios: socios }); pintarSocios();
+  });
+  document.addEventListener("r0:cambio", function () { if (cuitIn) { revisarCuit(); pintarSocios(); } });
+
+  // Aviso de figura: si alguien más retira
+  function avisoBen() { document.getElementById("aviso-ben").classList.toggle("oculto", !(R0.leer().beneficiarios || []).length); }
+  document.addEventListener("r0:guardado", avisoBen);
+  document.addEventListener("DOMContentLoaded", avisoBen);
+
+
+  
+  document.addEventListener("DOMContentLoaded", function () { pintarSocios(); revisarCuit(); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tu mapa · finperz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+<style>
+  .mapa-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-6); align-items: start; }
+  .camino { background: var(--piedra-raised); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-4) var(--space-6) var(--space-6); }
+  .camino + .camino { margin-top: var(--space-4); }
+  .camino h3 { margin-bottom: var(--space-4); }
+  .cadena { display: flex; align-items: stretch; flex-wrap: wrap; row-gap: var(--space-3); }
+  .nodo { border: 1px solid var(--ink); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); min-width: 120px; background: var(--piedra); }
+  .nodo strong { display: block; font-weight: 500; font-size: 15px; line-height: 20px; }
+  .nodo .cuenta { display: block; font-size: 12px; line-height: 16px; }
+  .nodo.origen { background: var(--ink); color: var(--piedra-raised); border-color: var(--ink); }
+  .nodo.origen .cuenta { color: var(--piedra); opacity: .75; }
+  .flecha { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 76px; padding: 0 var(--space-2); }
+  .flecha .linea { position: relative; width: 100%; height: 2px; background: var(--ink); }
+  .flecha .linea::after { content: ""; position: absolute; right: -1px; top: -5px; border: 6px solid transparent; border-left: 8px solid var(--ink); border-right: 0; }
+  .flecha .n { font: 500 11px/16px var(--font-mono); letter-spacing: .04em; color: var(--on-fuego); background: var(--fuego); border-radius: var(--radius-pill); padding: 1px 7px; margin-bottom: 6px; }
+  .flecha .que { font-size: 12px; line-height: 16px; color: var(--ink-muted); margin-top: 6px; text-align: center; }
+  .controles { position: sticky; top: var(--space-4); }
+  .controles ol { list-style: none; padding: 0; margin: 0; }
+  .controles li { display: grid; grid-template-columns: 32px 1fr; gap: var(--space-2); padding: var(--space-3) 0; border-bottom: 1px solid var(--line); }
+  .controles li:last-child { border-bottom: 0; }
+  .controles .n { font: 500 11px/16px var(--font-mono); color: var(--on-fuego); background: var(--fuego); border-radius: var(--radius-pill); padding: 1px 0; text-align: center; height: 18px; margin-top: 2px; }
+  .controles .cuando { display: block; font: 500 11px/16px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); margin-top: 2px; }
+  .resumen { display: flex; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-4); }
+  .resumen .kpi { font: 300 48px/1 var(--font-sans); letter-spacing: -0.03em; }
+  @media (max-width: 900px) {
+    .mapa-grid { grid-template-columns: 1fr; }
+    .controles { position: static; }
+  }
+  @media (max-width: 640px) {
+    .cadena { flex-direction: column; }
+    .flecha { flex-direction: row; justify-content: flex-start; gap: var(--space-2); min-height: 44px; padding: 0 0 0 var(--space-4); }
+    .flecha .linea { width: 2px; height: 32px; flex: none; }
+    .flecha .linea::after { right: -5px; top: auto; bottom: -1px; border: 6px solid transparent; border-top: 8px solid var(--ink); border-bottom: 0; }
+    .flecha .n, .flecha .que { margin: 0; text-align: left; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R0 · datos inventados</span><button class="tema" type="button">Claro / oscuro</button></div>
+</header>
+<ol class="pasos" aria-label="Pasos">
+  <li class="hecho"><span class="seg"></span><span class="nombre">Vos</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tus finanzas</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tu negocio</span></li>
+  <li class="actual" aria-current="step"><span class="seg"></span><span class="nombre">Tu mapa</span></li>
+  <li><span class="seg"></span><span class="nombre">Primer día</span></li>
+</ol>
+<main class="ancho">
+  <p class="label">Paso 4 de 5</p>
+  <h1>Por dónde entra la plata de <span id="negocio">Café Ejemplo</span></h1>
+  <p class="bajada">Cada flecha es un paso donde la plata puede perderse o demorarse. Por eso cada flecha numerada es un control de tu cierre: finperz compara las dos puntas y te avisa si no coinciden.</p>
+
+  <div class="mapa-grid">
+    <div id="caminos"></div>
+    <aside class="controles card" aria-labelledby="t-controles">
+      <div class="resumen"><span class="kpi" id="cant">0</span><span class="small muted">controles en tu cierre</span></div>
+      <h3 id="t-controles" class="sr">Controles</h3>
+      <ol id="lista"></ol>
+      <p class="ayuda">Los controles se van prendiendo a medida que conectamos cada fuente: la caja con Fudo primero, y los bancos y billeteras después.</p>
+    </aside>
+  </div>
+
+  <p class="ayuda" style="margin-top:var(--space-6)">Lo que sale (proveedores, sueldos, tarjetas, préstamos) se suma al mapa cuando cargues esos pagos. ¿Falta un camino o sobra uno? <a href="04-negocio.html">Cambiá tus respuestas</a>.</p>
+
+  <div class="acciones">
+    <a class="btn btn-sec" href="04-negocio.html">Volver</a>
+    <a class="btn btn-ink" href="06-primer-dia.html">Está bien, seguir</a>
+  </div>
+</main>
+<script>
+(function () {
+  var d = R0.leer();
+  var banco = d.bancos[0] || "tu banco";
+  var billetera = d.billeteras[0] || "tu billetera";
+  var origen = d.pos === "fudo"
+    ? { t: "Venta en Fudo", c: "importada" }
+    : { t: "Venta", c: "cargada a mano" };
+  var fuente = d.pos === "fudo" ? "Fudo" : "lo que cargaste";
+
+  // Cada camino: nodos y, entre nodos, la flecha con su control.
+  var catalogo = {
+    efectivo: { titulo: "Efectivo", nodos: [origen, { t: "Caja", c: "1.1.01" }, { t: banco, c: "1.1.02" }],
+      flechas: [
+        { que: "cobro", control: "Caja contada contra el efectivo de " + fuente, cuando: "Desde R1 · caja" },
+        { que: "depósito", control: "Depósitos de caja contra el extracto de " + banco, cuando: "Desde R2 · bancos" }
+      ] },
+    tarjeta: { titulo: "Tarjetas", nodos: [origen, { t: "Tarjetas a acreditar", c: "1.2.01" }, { t: banco, c: "1.1.02" }],
+      flechas: [
+        { que: "cupón", control: "Ventas con tarjeta de " + fuente + " contra las liquidaciones de las tarjetas", cuando: "Desde R2 · bancos" },
+        { que: "liquidación", control: "Lo liquidado contra lo acreditado en " + banco + ", con comisiones y retenciones", cuando: "Desde R2 · bancos" }
+      ] },
+    qr: { titulo: "QR", nodos: [origen, { t: "QR a acreditar", c: "1.2.02" }, { t: billetera, c: "1.1.03" }, { t: banco, c: "1.1.02" }],
+      flechas: [
+        { que: "cobro QR", control: "Cobros con QR de " + fuente + " contra los ingresos de " + billetera, cuando: "Desde R2 · billeteras" },
+        { que: "acreditación", control: "Lo que quedó a acreditar contra el saldo de " + billetera, cuando: "Desde R2 · billeteras" },
+        { que: "transferencia", control: "Transferencias de " + billetera + " contra el extracto de " + banco, cuando: "Desde R2 · bancos" }
+      ] },
+    transferencia: { titulo: "Transferencias", nodos: [origen, { t: banco, c: "1.1.02" }],
+      flechas: [
+        { que: "transferencia", control: "Transferencias de " + fuente + " contra el extracto de " + banco, cuando: "Desde R2 · bancos" }
+      ] }
+  };
+
+  document.getElementById("negocio").textContent = d.negocio || "tu negocio";
+  var cont = document.getElementById("caminos");
+  var lista = document.getElementById("lista");
+  var n = 0;
+
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+
+  ["efectivo", "tarjeta", "qr", "transferencia"].forEach(function (k) {
+    if (d.cobros.indexOf(k) < 0) return;
+    var cam = catalogo[k];
+    var box = el("section", "camino");
+    box.appendChild(el("h3", null, cam.titulo));
+    var cad = el("div", "cadena");
+    cam.nodos.forEach(function (nodo, i) {
+      var nd = el("div", "nodo" + (i === 0 ? " origen" : ""));
+      nd.appendChild(el("strong", null, nodo.t));
+      nd.appendChild(el("span", "cuenta", nodo.c));
+      cad.appendChild(nd);
+      var f = cam.flechas[i];
+      if (f) {
+        n++;
+        var fl = el("div", "flecha");
+        fl.setAttribute("aria-label", "Control " + n + ": " + f.control);
+        fl.appendChild(el("span", "n", String(n)));
+        fl.appendChild(el("span", "linea"));
+        fl.appendChild(el("span", "que", f.que));
+        cad.appendChild(fl);
+        var li = el("li");
+        li.appendChild(el("span", "n", String(n)));
+        var tx = el("div");
+        tx.appendChild(el("span", "small", f.control));
+        tx.appendChild(el("span", "cuando", f.cuando));
+        li.appendChild(tx);
+        lista.appendChild(li);
+      }
+    });
+    box.appendChild(cad);
+    cont.appendChild(box);
+  });
+
+  if (!n) {
+    var v = el("div", "card");
+    v.appendChild(el("h3", null, "Todavía no elegiste por dónde te pagan."));
+    var p = el("p", "small muted", "Volvé al paso anterior y marcá al menos una forma de cobro. Con eso dibujamos el mapa.");
+    v.appendChild(p);
+    cont.appendChild(v);
+  }
+  document.getElementById("cant").textContent = n;
+})();
+</script>
+</body>
+</html>

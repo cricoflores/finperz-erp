@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Primer día · finperz (v2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+<style>
+  .lado { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+  td input.monto { height: 36px; width: 160px; font-size: 14px; }
+  .detalle { font-size: 13px; line-height: 18px; color: var(--ink-muted); margin-top: 2px; }
+  .cuadre { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
+  .cuadre .kpi { font: 300 36px/1.1 var(--font-sans); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .separar { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+  .check { display: flex; gap: var(--space-2); align-items: center; font-size: 14px; cursor: pointer; }
+  .check input { width: 18px; height: 18px; accent-color: var(--ink); }
+  @media (max-width: 900px) { .lado { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) { .cuadre { grid-template-columns: 1fr; } td input.monto { width: 130px; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<ol class="pasos" aria-label="Pasos">
+  <li class="hecho"><span class="seg"></span><span class="nombre">Vos</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tus finanzas</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tu negocio</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tu estructura</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tu mapa</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tu stock</span></li>
+  <li class="actual" aria-current="step"><span class="seg"></span><span class="nombre">Primer día</span></li>
+</ol>
+<main class="ancho">
+  <p class="label">Paso 7 de 7</p>
+  <p class="aviso" data-si="empresa=no" style="margin-bottom:var(--space-6)">No cargaste un negocio, así que no hay apertura que armar. <a href="04-negocio.html">Volver a Tu negocio</a>.</p>
+  <h1>¿Desde qué día llevás finperz?</h1>
+  <p class="bajada">El libro arranca ese día. Cargá lo que tenías y lo que debías al terminar el día anterior: con eso armamos la apertura (asiento de apertura).</p>
+
+  <div class="campo">
+    <label for="arranque">Fecha de arranque</label>
+    <input id="arranque" type="date" data-campo="arranque" style="max-width:220px">
+    <p class="ayuda">Te conviene el primer día de un mes: así el primer cierre es un mes entero.</p>
+  </div>
+
+  <div class="lado">
+    <section class="card">
+      <h2>Lo que tenés</h2>
+      <div class="tabla-scroll">
+      <table>
+        <thead><tr><th>Cuenta</th><th class="num">Saldo</th></tr></thead>
+        <tbody id="activos"></tbody>
+        <tfoot><tr class="total"><td>Total</td><td class="num" id="t-activos"></td></tr></tfoot>
+      </table>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:0">
+      <h2>Lo que debés</h2>
+      <div class="tabla-scroll">
+      <table>
+        <thead><tr><th>Cuenta</th><th class="num">Saldo</th></tr></thead>
+        <tbody id="pasivos"></tbody>
+        <tfoot><tr class="total"><td>Total</td><td class="num" id="t-pasivos"></td></tr></tfoot>
+      </table>
+      </div>
+    </section>
+  </div>
+
+  <section class="card-negra" style="margin-top:var(--space-4)">
+    <div class="cuadre">
+      <div><div class="label">/ Lo que tenés :</div><div class="kpi" id="k-act"></div></div>
+      <div><div class="label">/ Lo que debés :</div><div class="kpi" id="k-pas"></div></div>
+      <div><div class="label">/ Capital (lo que es tuyo) :</div><div class="kpi" id="k-cap"></div></div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top:var(--space-4)">
+    <h3>A dónde va la diferencia</h3>
+    <p class="small muted" style="margin:0">La diferencia entre lo que tenés y lo que debés va a Capital (3.1.01). Si querés, separá una parte como resultados de años anteriores.</p>
+    <div class="separar">
+      <label class="check"><input type="checkbox" id="separar"> Separar resultados de años anteriores (3.2.01)</label>
+      <div id="bloque-separar" class="oculto" style="margin-top:var(--space-4)">
+        <table>
+          <tbody>
+            <tr><td><label for="s1">Capital</label><div class="cuenta">3.1.01</div></td><td class="num"><input id="s1" class="monto" inputmode="decimal" value="1.500.000,00"></td></tr>
+            <tr><td><label for="s2">Resultados acumulados</label><div class="cuenta">3.2.01</div></td><td class="num"><input id="s2" class="monto" inputmode="decimal" value="345.500,00"></td></tr>
+          </tbody>
+        </table>
+        <p class="ayuda"><a href="#" id="probar-error">Mirá qué pasa si no cuadra</a></p>
+      </div>
+    </div>
+  </section>
+
+  <div id="error" class="aviso aviso-error oculto" role="alert" style="margin-top:var(--space-4)"></div>
+  <div id="ok" class="aviso" style="margin-top:var(--space-4)">La apertura cuadra: lo que tenés es igual a lo que debés más tu capital.</div>
+
+  <div class="acciones">
+    <a class="btn btn-sec" href="07-stock.html">Volver</a>
+    <a class="btn btn-fuego" id="abrir" href="09-tablero.html">Abrir el libro</a>
+  </div>
+</main>
+<script>
+// Arma las filas de la apertura con las respuestas del cuestionario
+(function () {
+  var d = R0.leer();
+  var EJ = { "Caja": "180.000,00", "Banco Norte": "6.450.000,00", "Banco Sur": "620.000,00", "Billetera Ejemplo": "95.500,00", "Mercado Pago": "95.500,00", "Tarjetas a acreditar": "310.000,00", "Visa Banco Norte": "160.000,00", "Sueldos a pagar": "850.000,00" };
+  var mixtas = R0.mixtas(d);
+  var personalesT = d.personalTarjetas || [], personalesW = d.personalBilleteras || [];
+  function tipo(n) {
+    if (personalesT.indexOf(n) >= 0 || /^(tarjeta|visa|master|amex)/i.test(n)) return "tarjeta";
+    if (personalesW.indexOf(n) >= 0 || /^billetera/i.test(n)) return "billetera";
+    return "banco";
+  }
+  var bancos = (d.bancos || []).slice(), billeteras = (d.billeteras || []).slice(), tarjetas = (d.tarjetasNegocio || []).slice();
+  mixtas.forEach(function (n) {
+    var t = tipo(n);
+    if (t === "tarjeta") { if (tarjetas.indexOf(n) < 0) tarjetas.push(n); }
+    else if (t === "billetera") { if (billeteras.indexOf(n) < 0) billeteras.push(n); }
+    else if (bancos.indexOf(n) < 0) bancos.push(n);
+  });
+  var k = 0;
+  function fila(tb, nombre, cuenta, detalle, valor, fijoC) {
+    var id = "m" + (k++);
+    var tr = document.createElement("tr");
+    var td = document.createElement("td");
+    var lb = document.createElement("label"); lb.setAttribute("for", id); lb.textContent = nombre; td.appendChild(lb);
+    var c = document.createElement("div"); c.className = "cuenta"; c.textContent = cuenta; td.appendChild(c);
+    if (detalle) { var de = document.createElement("div"); de.className = "detalle"; de.innerHTML = detalle; td.appendChild(de); }
+    var tv = document.createElement("td"); tv.className = "num";
+    if (fijoC != null) { var sp = document.createElement("span"); sp.id = id; sp.setAttribute("data-fijo", fijoC); sp.textContent = R0.pesos(fijoC / 100); tv.appendChild(sp); }
+    else { var i = document.createElement("input"); i.type = "text"; i.id = id; i.className = "monto"; i.inputMode = "decimal"; i.value = valor || "0,00"; tv.appendChild(i); }
+    tr.appendChild(td); tr.appendChild(tv); document.getElementById(tb).appendChild(tr);
+  }
+  var mix = function (n) { return mixtas.indexOf(n) >= 0 ? " · uso mixto" : ""; };
+  var txtMix = "Es de uso mixto: entra entera, con todo su saldo, y mes a mes lo tuyo va a tu cuenta particular.";
+  fila("activos", "Caja", "1.1.01", null, EJ["Caja"]);
+  var libres = [4, 5, 6, 7, 8, 9], usar = function () { return "1.1.0" + libres.shift() + " · cuenta nueva"; };
+  bancos.forEach(function (b, i) { fila("activos", b, (i === 0 ? "1.1.02" : usar()) + mix(b), mixtas.indexOf(b) >= 0 ? txtMix : null, EJ[b]); });
+  billeteras.forEach(function (w, i) { fila("activos", w, (i === 0 ? "1.1.03" : usar()) + mix(w), mixtas.indexOf(w) >= 0 ? txtMix : null, EJ[w]); });
+  var NP = { payway: "Payway", getnet: "Getnet", nave: "Nave" }, CODP = { payway: "1.2.01.01", getnet: "1.2.01.02", nave: "1.2.01.03" }, primeraT = true;
+  R0.PROCESADORES.forEach(function (k) {
+    if ((d.cobros || []).indexOf(k) < 0) return;
+    fila("activos", NP[k] + " a acreditar", CODP[k], "Ventas con tarjeta que " + NP[k] + " todavía no te pagó.", primeraT ? EJ["Tarjetas a acreditar"] : "0,00"); primeraT = false;
+  });
+  if ((d.cobros || []).indexOf("mercadopago") >= 0) fila("activos", "MP QR y Point a acreditar", "1.2.02", "Cobros con Mercado Pago todavía no liberados.", "0,00");
+  if (d.delivery === "si") (d.deliveryCanales || []).forEach(function (c) {
+    fila("activos", (c === "Mercado Pago Delivery" ? "MP Delivery" : c) + " a acreditar", c === "Mercado Pago Delivery" ? "1.2.05" : "1.2.0x · cuenta nueva", "Pedidos que la app todavía no te liquidó.", "0,00");
+  });
+  var st = R0.stockCentavos(d);
+  var stDet = d.stockModo === "despues"
+    ? "<strong>Pendiente.</strong> Elegiste cargarlo después: la apertura sale con la mercadería en cero y el primer mes no cierra hasta que lo cargues (va con un asiento complementario, contra Capital). <a href=\"07-stock.html\">Cargarlo ahora</a>"
+    : "Viene de <a href=\"07-stock.html\">Tu stock</a>" + (d.stockModo === "detalle" ? " (" + (d.stockItems || []).length + " insumos)" : " (por total)") + ". Es el punto de partida del costo de mercadería.";
+  fila("activos", "Mercadería en stock", "1.3.01", stDet, null, st);
+
+  tarjetas.forEach(function (t, i) {
+    var esMix = mixtas.indexOf(t) >= 0;
+    var det = (t === "Visa Banco Norte" ? "Próximo resumen $ 60.000,00 + 4 cuotas que faltan de $ 25.000,00. " : "") + "Va la deuda total, con las cuotas que faltan, no solo el próximo resumen." + (esMix ? " " + txtMix : "");
+    fila("pasivos", t, "2.2.0" + (i + 1) + " · titular: " + (d.nombre || "Ana") + (esMix ? " · uso mixto" : ""), det, EJ[t]);
+  });
+  fila("pasivos", "Sueldos a pagar", "2.3.01", null, EJ["Sueldos a pagar"]);
+  fila("pasivos", "Préstamo en dólares", "2.4.01", "USD 5.000,00 × $ 1.200,00 (BNA vendedor billete del día anterior al arranque; cotización de ejemplo). Guardamos la fuente.", null, 600000000);
+})();
+</script>
+<script>
+(function () {
+  function cent(txt) {
+    var s = String(txt).replace(/[^\d,.-]/g, "").replace(/\./g, "").replace(",", ".");
+    var n = Math.round(parseFloat(s) * 100);
+    return isNaN(n) ? 0 : n;
+  }
+  function p(c) { return R0.pesos(c / 100); }
+  function suma(sel) {
+    var t = 0;
+    document.querySelectorAll(sel + " input.monto").forEach(function (i) { t += cent(i.value); });
+    document.querySelectorAll(sel + " [data-fijo]").forEach(function (e) { t += parseInt(e.getAttribute("data-fijo"), 10); });
+    return t;
+  }
+  var primera = true;
+  var sep = document.getElementById("separar");
+  var abrir = document.getElementById("abrir");
+
+  function calcular() {
+    var a = suma("#activos"), d = suma("#pasivos"), cap = a - d;
+    var vals = [["t-activos", a], ["t-pasivos", d], ["k-act", a], ["k-pas", d], ["k-cap", cap]];
+    vals.forEach(function (v) {
+      var e = document.getElementById(v[0]);
+      if (primera) R0Mov.contar(e, v[1], p); else e.textContent = p(v[1]);
+    });
+    primera = false;
+    document.getElementById("bloque-separar").classList.toggle("oculto", !sep.checked);
+
+    var asignado = sep.checked ? cent(document.getElementById("s1").value) + cent(document.getElementById("s2").value) : cap;
+    var dif = cap - asignado;
+    var err = document.getElementById("error");
+    if (dif !== 0) {
+      err.innerHTML = "";
+      var s = document.createElement("strong");
+      s.textContent = "La apertura no cuadra por " + p(Math.abs(dif)) + ".";
+      err.appendChild(s);
+      err.appendChild(document.createTextNode(dif > 0
+        ? " Al haber le falta: lo que asignaste entre Capital y Resultados es menor que la diferencia. Sumá " + p(dif) + " a alguna de las dos."
+        : " Al haber le sobra: lo que asignaste entre Capital y Resultados es mayor que la diferencia. Restá " + p(-dif) + " a alguna de las dos."));
+      err.classList.remove("oculto");
+      document.getElementById("ok").classList.add("oculto");
+      abrir.setAttribute("aria-disabled", "true");
+    } else {
+      err.classList.add("oculto");
+      document.getElementById("ok").classList.remove("oculto");
+      abrir.removeAttribute("aria-disabled");
+    }
+  }
+  abrir.addEventListener("click", function (e) { if (abrir.getAttribute("aria-disabled") === "true") e.preventDefault(); });
+  document.querySelectorAll("input.monto").forEach(function (i) {
+    i.addEventListener("input", calcular);
+    i.addEventListener("blur", function () { i.value = p(cent(i.value)).replace("$ ", "").replace("− ", "-"); calcular(); });
+  });
+  sep.addEventListener("change", calcular);
+  document.getElementById("probar-error").addEventListener("click", function (e) {
+    e.preventDefault(); document.getElementById("s2").value = "300.000,00"; calcular();
+  });
+  calcular();
+})();
+</script>
+</body>
+</html>
