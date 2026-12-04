@@ -8,6 +8,7 @@ import { expect, vi } from 'vitest';
 
 import { cerrarConexion } from '../../packages/db/src';
 import { conPostgres, urlPostgresDePrueba, type TransaccionPrueba } from '../../packages/db/test/postgres';
+import { despacharCorreos, envioPorAuth } from '../../ops/correos/despachar';
 
 function urlLocal(valor: string) {
   const url = new URL(valor);
@@ -63,6 +64,9 @@ export async function entrar(correo: string, pedirCorreo: boolean) {
   if (pedirCorreo) {
     const envio = await auth.signInWithOtp({ email: correo });
     if (envio.error) throw new Error(`Auth local no envió el enlace (${envio.error.code ?? envio.error.status}).`);
+  } else {
+    // Una invitación deja el correo en la cola: el despachador, aparte del motor, lo manda.
+    await despacharCorreosDePrueba();
   }
 
   const verificacion = await auth.verifyOtp(await enlaceDeCorreo(correo));
@@ -117,6 +121,17 @@ export function contexto(id: string) {
 }
 
 let rolPreparado = false;
+let urlCorreos: string | undefined;
+
+export function urlDelDespachador() {
+  if (!urlCorreos) throw new Error('Llamá a prepararMotor antes de usar el rol del despachador.');
+  return urlCorreos;
+}
+
+export async function despacharCorreosDePrueba() {
+  if (!urlCorreos) throw new Error('Llamá a prepararMotor antes de despachar correos.');
+  return despacharCorreos({ baseUrl: urlCorreos, enviar: envioPorAuth(api, process.env.FINPERZ_SUPABASE_PUBLIC_KEY!) });
+}
 
 // Habilita el rol del motor con una contraseña temporal y apunta el motor a la base de prueba.
 // Los archivos de prueba corren de a uno (vitest.config.ts), así que no compiten por el rol.
@@ -132,16 +147,28 @@ export async function prepararMotor() {
     const [rol] = await bd<{ rolcanlogin: boolean }[]>`select rolcanlogin from pg_roles where rolname = 'finperz_motor'`;
     if (!rol || rol.rolcanlogin) throw new Error('Usá una instancia de prueba sin credenciales de motor provisionadas.');
     await bd.unsafe(`alter role finperz_motor login password '${contraseña}'`);
+    // El despachador de correos usa su propio rol mínimo, con otra contraseña temporal.
+    await bd.unsafe(`alter role finperz_correos login password '${contraseña}-correos'`);
     rolPreparado = true;
   });
   vi.stubEnv('FINPERZ_DATABASE_URL', url.href);
+  const correos = urlPostgresDePrueba();
+  correos.username = 'finperz_correos';
+  correos.password = `${contraseña}-correos`;
+  urlCorreos = correos.href;
 }
 
 export async function liberarMotor() {
   try {
     await cerrarConexion();
-    if (rolPreparado) await conPostgres(async (bd) => { await bd`alter role finperz_motor nologin password null`; });
+    if (rolPreparado) {
+      await conPostgres(async (bd) => {
+        await bd`alter role finperz_motor nologin password null`;
+        await bd`alter role finperz_correos nologin password null`;
+      });
+    }
     rolPreparado = false;
+    urlCorreos = undefined;
   } finally {
     vi.unstubAllEnvs();
   }

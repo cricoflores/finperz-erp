@@ -328,9 +328,9 @@ pnpm db:stop
 | Crear y listar sujetos visibles | `POST /api/v1/sujetos`, `GET /api/v1/sujetos` |
 | Consultar la condición fiscal a una fecha y cambiar su vigencia | `GET /api/v1/sujetos/{id}?fecha=YYYY-MM-DD`, `PATCH /api/v1/sujetos/{id}` |
 | Invitar por correo y luego listar o aceptar la invitación | `POST /api/v1/sujetos/{id}/invitaciones`, `GET /api/v1/invitaciones`, `POST /api/v1/invitaciones` |
-| Chequear, cambiar o revocar permisos del contador | `GET /api/v1/sujetos/{id}/permisos?permiso=ver`, `PATCH /api/v1/sujetos/{id}/permisos` |
+| Chequear, cambiar o revocar permisos del profesional | `GET /api/v1/sujetos/{id}/permisos?permiso=ver`, `PATCH /api/v1/sujetos/{id}/permisos` |
 
-El alta de la invitación queda registrada antes de pedirle a Auth que envíe el correo. Si el envío falla, reenviá con una clave de idempotencia nueva. Una repetición con la misma clave conserva el identificador y evita pedir otro correo.
+La invitación y su correo quedan registrados juntos, en la misma transacción. El correo queda en una cola: el motor nunca manda correos. Lo envía el despachador `ops/correos/despachar.ts` (ver «Cola de correos» más abajo). Si el envío falla, el correo vuelve a la cola. Una repetición con la misma clave de idempotencia conserva el identificador y no agrega otro correo. La persona invitada entra como `profesional`.
 
 ## Piloto
 
@@ -441,4 +441,42 @@ fin;2;11800,50
 ## Copias de seguridad
 
 Una tarea diaria de GitHub Actions copia la base del piloto. La cifra con age y la guarda fuera de Supabase, en un bucket compatible con S3 (R2 o B2). Una tarea semanal la restaura en una base vacía y compara los saldos de todas las cuentas. Las dos quedan inactivas mientras no estén cargados los secretos. La puesta en marcha, los secretos, la restauración a mano y la checklist del piloto están en [docs/operacion/copias.md](docs/operacion/copias.md).
+
+## Cuestionario de entrada (R0-A)
+
+Los pasos 1 a 3 de la puesta en marcha arman el sujeto a partir de las respuestas. Por ahora es solo la parte de atrás. Las pantallas van en otro PR, después del inicio de sesión (#64).
+
+| Paso | Ruta | Qué guarda |
+| --- | --- | --- |
+| Ver el cuestionario, sus pendientes y avisos | `GET /api/v1/cuestionario` | Lo responde y lo ve solo quien lo responde. |
+| 1 · Vos | `POST /api/v1/cuestionario/vos` | `nombre` y hasta 5 `profesionales`, cada uno con `correo`, `especialidad` (`contador`, `estudio_contable`, `liquidador_de_sueldos` o `asesor`), `confirmar_propuestas` y `aprobar_cierre`. |
+| 2 · Tus finanzas | `POST /api/v1/cuestionario/finanzas` | `lleva_finanzas_personales`, sus `cuentas_personales` y las cuentas de `uso_mixto` (`banco`, `billetera` o `tarjeta`). |
+| 3 · Tu negocio | `POST /api/v1/cuestionario/negocio` | `lleva_negocio`, `tipo_negocio`, `nombre`, `forma`, `socios`, `personas_que_retiran`, `datos_fiscales` (`ahora` o `despues`) y `fiscal`. |
+| Emitir las invitaciones del sujeto | `POST /api/v1/sujetos/{id}/invitaciones/emision` | La ficha E la usa al abrir el libro. |
+
+- **Paso 1.** La respuesta es la misma exista o no el correo del profesional como usuario: el sistema no lo busca. La invitación se crea pendiente al confirmar el paso 3. Mientras no se emite, el profesional no la ve ni la puede aceptar, y no tiene acceso. Si el dueño marca «aprobar el cierre», el profesional aprueba con el código de su autenticador.
+- **Paso 2.** Con «No» a las finanzas personales no se guarda nada personal, salvo las cuentas de uso mixto. Se pueden cargar ahí mismo, por ejemplo una «Tarjeta Visa personal». Quedan para la ficha B (tu estructura); sus cuentas se crean en la E.
+- **Paso 3.** Si lleva negocio, se crean el sujeto, su libro Negocio y el plan «gastronomía». El libro Personal solo se crea si lleva sus finanzas personales.
+  - **A mi nombre** (`persona_humana`): el CUIT empieza con 20, 23, 24 o 27, y el cierre del ejercicio es el 31/12. Puede haber `personas_que_retiran`: no son socias, y el sistema avisa que consulte la figura con su contador.
+  - **Sociedad** (`sociedad_de_hecho`, `sas`, `srl`, `sa`, `sau` u `otra`): el CUIT empieza con 30, 33 o 34. Lleva socios con CUIT o CUIL y porcentaje con coma decimal (`"60"`, `"33,33"`), que tienen que sumar 100 %; si no, dice cuánto falta o sobra. SRL, SA y sociedad de hecho llevan al menos 2 socios; SAS, SAU y otra, al menos 1. No puede ser monotributista ni tener cuentas de uso mixto.
+  - **Monotributo:** pide categoría (A a K) y actividad (`venta_de_bienes` o `servicios`) y prende el semáforo del monotributo. Es un dato del libro: el cálculo llega en R6.
+  - **Responsable inscripto:** guarda el dato y avisa que el modelo con IVA no está disponible. No se crean cuentas de IVA.
+  - **Otro tipo de negocio:** guarda el dato y avisa que por ahora el plan modelo es de gastronomía.
+  - **«Después» en los datos fiscales:** se sigue sin CUIT, y el cuestionario muestra el pendiente «Faltan tus datos fiscales».
+  - **«No» al negocio:** guarda las respuestas y no crea nada.
+  - **«Traer de ARCA»:** está apagado; la consulta lo informa.
+  - **Fecha de arranque:** la fija la ficha E al abrir el libro. Hasta entonces, el libro queda con la fecha del día en que se confirmó el paso 3.
+- **Socios, personas que retiran y uso mixto** quedan guardados y validados. Sus cuentas contables se crean en la ficha E, con revisión del Experto Contable.
+
+### Cola de correos
+
+La base deja cada correo de invitación en `finperz_privado.correos_salientes`, en la misma transacción que la invitación. El despachador lo envía como un enlace de acceso de Supabase Auth, igual exista o no el usuario:
+
+```sh
+FINPERZ_CORREOS_DATABASE_URL=<conexión con el rol finperz_correos> \
+FINPERZ_SUPABASE_URL=<URL de Auth> FINPERZ_SUPABASE_PUBLIC_KEY=<llave pública> \
+node ops/correos/despachar.ts
+```
+
+El rol `finperz_correos` no tiene privilegios administrativos ni lee tablas: solo ejecuta las tres funciones de la cola. El despachador usa la llave pública de Auth, nunca la maestra. Toma los correos de a lotes y manda cada uno fuera de cualquier transacción. Si un envío falla, el correo vuelve a la cola, con hasta 5 intentos. Dónde corre en producción queda por decidir: hoy se prueba en localhost con Mailpit.
 

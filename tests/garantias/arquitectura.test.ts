@@ -42,16 +42,22 @@ function espaciosDeTrabajo(raiz: string) {
   });
 }
 
+// R0-A: los correos salen por la cola (ops/correos); el motor y el acceso a datos nunca los mandan.
+const metodosDeCorreo = ['signInWithOtp', 'resetPasswordForEmail', 'inviteUserByEmail', 'createTransport', 'sendMail'];
+const sinCorreos = ['packages/motor', 'packages/db'];
+
 function referencias(archivo: ts.SourceFile) {
   const nombres: string[] = [];
   let usaLlaveMaestra = false;
   let usaCanje = false;
+  let mandaCorreo = false;
 
   function recorrer(nodo: ts.Node) {
     if (ts.isIdentifier(nodo) || ts.isStringLiteralLike(nodo)) {
       const nombre = nodo.text.replace(/[_-]/g, '').toLowerCase();
       usaLlaveMaestra ||= nombreLlaveMaestra.test(nombre) || /^sb_secret_[a-z0-9_-]+$/i.test(nodo.text);
       usaCanje ||= ['canjearHashAsistente', 'canjearCredencialAsistente', 'canjear_credencial_mcp'].includes(nodo.text);
+      mandaCorreo ||= metodosDeCorreo.includes(nodo.text);
     }
 
     let referencia: ts.Node | undefined;
@@ -73,7 +79,7 @@ function referencias(archivo: ts.SourceFile) {
   }
 
   recorrer(archivo);
-  return { nombres, usaLlaveMaestra, usaCanje };
+  return { nombres, usaLlaveMaestra, usaCanje, mandaCorreo };
 }
 
 function contiene(carpeta: string, archivo: string) {
@@ -90,6 +96,9 @@ function detectarInfracciones(raiz: string) {
   });
   const operaciones = join(raiz, 'ops');
   for (const fuente of fuentes) {
+    if (fuente.mandaCorreo && sinCorreos.some((carpeta) => contiene(join(raiz, carpeta), fuente.ruta))) {
+      infracciones.push(`${relative(raiz, fuente.ruta)} → manda correos fuera de la cola`);
+    }
     if (fuente.usaLlaveMaestra && !contiene(operaciones, fuente.ruta)) {
       infracciones.push(`${relative(raiz, fuente.ruta)} → llave maestra de Supabase`);
     }
@@ -250,6 +259,17 @@ describe('detector de dependencias en un repositorio de prueba', () => {
       `${ruta} → driver de base (postgres)`,
       `${ruta} → driver de base (kysely)`,
       `${ruta} → llave maestra de Supabase`,
+    ].sort());
+  });
+
+  test('detecta un correo mandado desde el motor o el acceso a datos, y lo permite en ops/correos', () => {
+    escribirArchivo(raizTemporal, 'packages/motor/invitar.ts', 'export const enviar = (auth: any) => auth.signInWithOtp({ email: "x" });');
+    escribirArchivo(raizTemporal, 'packages/db/correo.ts', 'export const enviar = (t: any) => t.sendMail({});');
+    escribirArchivo(raizTemporal, 'ops/correos/despachar.ts', 'export const enviar = (auth: any) => auth.signInWithOtp({ email: "x" });');
+
+    expect(detectarInfracciones(raizTemporal).sort()).toEqual([
+      `${join('packages', 'db', 'correo.ts')} → manda correos fuera de la cola`,
+      `${join('packages', 'motor', 'invitar.ts')} → manda correos fuera de la cola`,
     ].sort());
   });
 

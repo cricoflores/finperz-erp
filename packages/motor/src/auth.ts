@@ -81,10 +81,3 @@ export class UsuarioAutenticado {
     }
   }
 }
-
-export async function enviarAccesoPorCorreo(correo: string) {
-  const { error } = await authSupabase().signInWithOtp({ email: correo });
-  if (error) {
-    throw new ErrorOperacion('correo_pendiente', 'La invitación quedó pendiente. Para reenviar el correo, usá una clave de idempotencia nueva.');
-  }
-}

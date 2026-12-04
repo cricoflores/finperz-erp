@@ -15,6 +15,9 @@ import { POST as invitar } from '../../apps/web/app/api/v1/sujetos/[id]/invitaci
 import { GET as permiso, PATCH as cambiarPermisos } from '../../apps/web/app/api/v1/sujetos/[id]/permisos/route';
 import { GET as sujeto, PATCH as cambiarCondicion } from '../../apps/web/app/api/v1/sujetos/[id]/route';
 import { GET as sujetos, POST as crear } from '../../apps/web/app/api/v1/sujetos/route';
+import { POST as responderVos } from '../../apps/web/app/api/v1/cuestionario/vos/route';
+import { POST as responderFinanzas } from '../../apps/web/app/api/v1/cuestionario/finanzas/route';
+import { POST as responderNegocio } from '../../apps/web/app/api/v1/cuestionario/negocio/route';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import {
   api, comoUsuarioSQL, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion,
@@ -32,6 +35,8 @@ const cafe = {
 let dueno: Sesion;
 let tercero: Sesion;
 let cafeId: string;
+let sociedadId: string;
+let titularId: string;
 let otroId: string;
 let libroCafeId: string;
 let cuentaConMovimientos: string;
@@ -90,7 +95,30 @@ beforeAll(async () => {
   await conEstado(corregirPropuesta(solicitud(dueno.token, `/propuestas/${propuestaId}`, 'PATCH', {
     contrapartida_id: ventas, ensenar_regla: 'venta',
   }), contexto(propuestaId)), 200);
-}, 45_000);
+
+  // Cuestionarios de entrada (R0-A): la dueña arma una SRL con dos socios y otra persona, un negocio a su
+  // nombre con una tarjeta de uso mixto y alguien más que retira. Sirven para el aislamiento de sus tablas.
+  const cuestionario = async (sesion: Sesion, finanzas: object, negocio: object) => {
+    await conEstado(responderVos(solicitud(sesion.token, '/cuestionario/vos', 'POST', { nombre: 'Ana', profesionales: [] })), 200);
+    await conEstado(responderFinanzas(solicitud(sesion.token, '/cuestionario/finanzas', 'POST', {
+      lleva_finanzas_personales: false, ...finanzas,
+    })), 200);
+    const { sujeto_id } = await conEstado(responderNegocio(solicitud(sesion.token, '/cuestionario/negocio', 'POST', {
+      lleva_negocio: true, tipo_negocio: 'gastronomia', datos_fiscales: 'despues', ...negocio,
+    })), 200);
+    return sujeto_id as string;
+  };
+  sociedadId = await cuestionario(dueno, {}, {
+    nombre: 'Sociedad Ejemplo', forma: 'srl', socios: [
+      { nombre: 'Persona A', cuit: '20123456786', porcentaje: '60' },
+      { nombre: 'Persona B', cuit: '20111111112', porcentaje: '40' },
+    ],
+  });
+  const titular = await entrar(`titular-${randomUUID()}@example.com`, true);
+  titularId = await cuestionario(titular, { uso_mixto: [{ tipo: 'tarjeta', nombre: 'Tarjeta Visa personal' }] }, {
+    nombre: 'Kiosco Ejemplo', forma: 'persona_humana', personas_que_retiran: [{ nombre: 'Persona B' }],
+  });
+}, 60_000);
 
 afterAll(liberarMotor);
 
@@ -117,7 +145,7 @@ test('el contador entra con segundo factor y sus permisos cambian con la misma s
   const vinculada = vistaDelDueno.membresias.find(({ invitacion_id }: { invitacion_id: string }) => invitacion_id === id);
   expect(vinculada).toMatchObject({ usuario_id: contador.id, correo: correoContador, permisos: ['ver'] });
   expect(detalle.membresias).toEqual([{
-    usuario_id: contador.id, rol: 'contador', permisos: ['ver'], invitacion_id: null, correo: null,
+    usuario_id: contador.id, rol: 'profesional', permisos: ['ver'], invitacion_id: null, correo: null,
   }]);
 
   const comprobar = (nombre: string) => permiso(solicitud(contador.token, `${ruta}/permisos?permiso=${nombre}`), contexto(cafeId));
@@ -198,6 +226,13 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.propuestas').toHaveLength(0);
   expect(await bd`select id from public.reglas where libro_id = ${libroCafeId}`,
     'aislamiento de public.reglas').toHaveLength(0);
+  expect(await bd`select usuario_id from public.cuestionarios where usuario_id = ${dueno.id}`,
+    'aislamiento de public.cuestionarios').toHaveLength(0);
+  expect(await bd`select id from public.socios where sujeto_id = ${sociedadId}`, 'aislamiento de public.socios').toHaveLength(0);
+  expect(await bd`select id from public.beneficiarios_retiros where sujeto_id = ${titularId}`,
+    'aislamiento de public.beneficiarios_retiros').toHaveLength(0);
+  expect(await bd`select id from public.cuentas_uso_mixto where sujeto_id = ${titularId}`,
+    'aislamiento de public.cuentas_uso_mixto').toHaveLength(0);
   expect(await bd`select id from public.periodos where libro_id = ${libroCafeId}`,
     'aislamiento de public.periodos').toHaveLength(0);
   expect(await bd`select id from public.cotizaciones where sujeto_id = ${cafeId}`,
@@ -594,7 +629,8 @@ test('normaliza el CUIT y valida dígito y prefijo por la API y en SQL', async (
   const clave = randomUUID();
   const normalizado = await conEstado(alta({ cuit: '20-12345678-6' }, clave), 201);
   expect(await conEstado(alta({ cuit: '20123456786' }, clave), 201)).toEqual(normalizado);
-  const juridico = await conEstado(alta({ cuit: '30712345671', tipo: 'persona_juridica' }), 201);
+  // Una sociedad no es monotributista (R0-A): la alta jurídica va como responsable inscripta.
+  const juridico = await conEstado(alta({ cuit: '30712345671', tipo: 'persona_juridica', condicion: 'responsable_inscripto' }), 201);
   const cuit = '20123456780';
   const respuesta = await conEstado(crear(solicitud(dueno.token, '/sujetos', 'POST', { ...cafe, cuit })), 400);
   expect(respuesta).toEqual({ error: 'El dígito verificador del CUIT no es válido.' });
