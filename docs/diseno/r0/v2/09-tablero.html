@@ -37,6 +37,7 @@
         <li><span><span id="ncontroles">7</span> controles armados a partir de tu mapa.</span></li>
         <li id="li-stock" class="oculto"><span>Falta el stock inicial: podés cargar el mes, pero no cerrarlo sin él.</span></li>
         <li id="li-fiscal" class="oculto"><span>Faltan tus datos fiscales: sin ellos no prendemos el semáforo del monotributo.</span></li>
+        <li id="li-empresas" class="oculto"><span id="txt-empresas"></span></li>
         <li id="li-contador"><span>Ya podés invitar a tu contador.</span></li>
       </ul>
       <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
@@ -61,6 +62,12 @@
   if (prof.length) {
     document.querySelector("#li-contador span").textContent = "Invitación lista para " + prof.map(function (x) { return x.email; }).join(" y ") + ": sale cuando abrís el mes.";
     var bi = document.querySelector('.bloque-ink .btn-sec'); if (bi) bi.textContent = prof.length > 1 ? "Ver tus profesionales" : "Ver a tu contador";
+  }
+  if (d.empresa === "si" && d.masEmpresas === "si") {
+    var tot = parseInt(d.cantEmpresas, 10) || 2, ns = d.nombresEmpresas || [], pend = [];
+    for (var j = 0; j < tot; j++) if (j !== (d.empresaPrimera || 0)) pend.push(ns[j] || "Empresa " + (j + 1));
+    document.getElementById("txt-empresas").textContent = "Pendientes de configurar, cada una con su libro: " + pend.join(", ") + ".";
+    document.getElementById("li-empresas").classList.remove("oculto");
   }
   if (d.datosFiscales === "despues") document.getElementById("li-fiscal").classList.remove("oculto");
   if (d.stockModo === "despues") document.getElementById("li-stock").classList.remove("oculto");

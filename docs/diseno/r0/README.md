@@ -1,7 +1,7 @@
 # R0 · Maquetas de la puesta en marcha
 
 - **Para qué:** que Cristian apruebe las pantallas de R0 antes de programar (F2-D2, `docs/vision/fase-2.md`).
-- **Base aprobada:** Cristian eligió la **versión 2 sobria** (03/12/2026). La versión 1 queda como referencia.
+- **Aprobado:** Cristian aprobó R0 con la **versión 2 sobria** (04/12/2026). La versión 1 queda como referencia. La programación va en el issue de R0.
 - **Dos versiones:** la versión 1 en esta carpeta (`index.html`) y la versión 2 en `v2/` (`v2/index.html`), con los cambios que pidió Cristian. La primera no se tocó.
 - **Cómo verlas:** abrir `index.html` en el navegador (descargando la carpeta o desde una vista previa del PR). No necesitan servidor. Las respuestas se guardan solo en ese navegador, así que el mapa y el tablero se arman con lo que se elige. En `index.html` hay un enlace para volver a los datos de ejemplo.
 - **Datos:** todos inventados (Café Ejemplo, Ana, Banco Norte, Banco Sur, Billetera Ejemplo). No hay nada de Raus.
@@ -62,7 +62,8 @@ El cuestionario tiene ahora **7 pasos**: Vos, Tus finanzas, Tu negocio, Tu estru
      - el resultado es una propuesta que el usuario confirma;
      - en la v1 queda simulado y la carga es manual. La integración real va en una ficha de la fase 2.
 4. **Tu estructura (`05`, pestaña nueva en lugar de "Tu plata"):**
-   - locales (sí/no, cuántos y el reparto si hay más de uno), con la nota "si tenés más de una empresa, la cargás después";
+   - **"¿Tenés más de una empresa?"** (aprobado por Cristian, 04/12): con Sí se cargan cuántas y el nombre de cada una, y se elige cuál configurar primero. Cada empresa arma **su propio libro** con este mismo cuestionario, y las demás quedan pendientes en el tablero;
+   - locales (sí/no, cuántos y el reparto si hay más de uno);
    - punto de venta (sí/no: Fudo, Cucina, Maxirest u otro), con la oferta del punto de venta de finperz, que llega después;
    - bancos, billeteras y tarjetas del negocio. Las de uso mixto **ya aparecen cargadas**;
    - **"¿Por dónde cobrás?"**: efectivo, transferencia, Mercado Pago (QR y Point), Payway, Getnet y Nave, con "después vemos otros";
