@@ -133,7 +133,7 @@ test('1 · Paso 1: un email mal escrito se rechaza con el mensaje del servidor y
   await elegir(page, '¿Tenés contador o estudio? Invitalo.', 'Sí');
   await page.getByLabel('Email de tu contador o estudio').fill('esto-no-es-un-email');
   await page.getByRole('button', { name: 'Seguir' }).click();
-  await expect(page.getByRole('main').getByRole('alert')).toContainText('Profesional 1 · Email: revisá el email.');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Profesional 1 · Email: debe ser un correo electrónico válido.');
   await expect(page).toHaveURL('/empezar/vos');
   expect((await cuestionario(page)).nombre).toBeNull();
 });
