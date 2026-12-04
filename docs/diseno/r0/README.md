@@ -39,6 +39,56 @@
   - lo personal va a 3.1.02 Cuenta particular del titular, no es venta y no suma al monotributo. Los ingresos personales también pasan por la bandeja y piden motivo;
   - en el mapa, cada cuenta de uso mixto suma un control: "todos sus movimientos clasificados; si queda uno sin clasificar, el mes no cierra". Con los datos de ejemplo salen 8 controles.
 
+## Versión 2: el orden nuevo de Cristian (04/12)
+El cuestionario tiene ahora **7 pasos**: Vos, Tus finanzas, Tu negocio, Tu estructura, Tu mapa, Tu stock y Primer día. Los archivos van de `02-vos` a `09-tablero`.
+
+1. **Vos (`02`): nombre y contador.**
+   - Del contador se pide **solo el email**, más qué puede hacer (ver todo siempre; confirmar propuestas y aprobar el cierre si lo marcás) y "Sumar otro profesional".
+   - **Criterio del Arquitecto:**
+     - la pantalla responde **igual** sea o no usuario de finperz, para no revelar qué correos están registrados;
+     - si ya es usuario, le llega una **invitación** que él acepta: no tiene acceso automático;
+     - el correo sale por una cola aparte, no desde el motor;
+     - aprobar el cierre le pide segundo factor;
+     - el rol pasa de `contador` a `profesional`, con su especialidad (migración chica);
+     - un estudio con varias personas que comparten clientes queda fuera de la v1.
+2. **Tus finanzas (`03`):** las cuentas personales y, **antes de los bancos del negocio**, la pregunta "¿Usás alguna cuenta o tarjeta personal también para el negocio?". Se puede agregar una ahí mismo aunque no lleves tus finanzas personales.
+3. **Tu negocio (`04`):**
+   - **"¿Qué tipo de negocio es?"** Las opciones son gastronomía, comercio, servicios u otro. **Criterio del Experto:** en la v1 alcanza con gastronomía; los demás se anotan, se guarda el dato y se avisa "por ahora el plan modelo es de gastronomía". Servicios no tiene stock.
+   - **"¿Cómo está armado tu negocio?"** "A mi nombre" o "Sociedad". La sociedad despliega SAS, SRL, SA, SAU, de hecho u otra, y los socios.
+   - **"¿Querés cargar tus datos fiscales ahora?"** Con "Sí" se cargan CUIT, razón social, condición en IVA (con categoría y actividad para el monotributo), Ingresos brutos y cierre. Con "Después" queda pendiente en el tablero.
+   - **"Traer de ARCA"** está simulado en la maqueta. **Criterio del Arquitecto:**
+     - es factible con el padrón de ARCA (constancia de inscripción), con el certificado de FINPERZ, y no le pide nada al usuario;
+     - trae razón social, impuestos y categoría, pero **no Ingresos brutos** ni siempre la forma societaria;
+     - el resultado es una propuesta que el usuario confirma;
+     - en la v1 queda simulado y la carga es manual. La integración real va en una ficha de la fase 2.
+4. **Tu estructura (`05`, pestaña nueva en lugar de "Tu plata"):**
+   - locales (sí/no, cuántos y el reparto si hay más de uno), con la nota "si tenés más de una empresa, la cargás después";
+   - punto de venta (sí/no: Fudo, Cucina, Maxirest u otro), con la oferta del punto de venta de finperz, que llega después;
+   - bancos, billeteras y tarjetas del negocio. Las de uso mixto **ya aparecen cargadas**;
+   - **"¿Por dónde cobrás?"**: efectivo, transferencia, Mercado Pago (QR y Point), Payway, Getnet y Nave, con "después vemos otros";
+   - **"¿Tenés e-commerce?"**: Empretienda, Tiendanube, Wix, Mercado Libre y Shopify. Se anota y llega después;
+   - **"¿Tenés delivery?"**: Rappi, PedidosYa, Mercado Pago, Glovo y Uber Eats. Entra ahora.
+5. **Después vienen el mapa (`06`), el stock (`07`) y el primer día con la apertura (`08`).**
+
+**Procesadores de tarjetas (criterio del Experto)**
+- **Cuentas:** una "a acreditar" por procesador: 1.2.01.01 Payway, 1.2.01.02 Getnet y 1.2.01.03 Nave. La marca y el tipo de tarjeta van como dimensión.
+- **Mercado Pago:** Point queda en 1.2.02, junto con el QR; MP Delivery, en 1.2.05.
+- **Asiento:** uno por liquidación. El control en la v1 es **por lote y día** contra Fudo; el control por cupón llega después.
+- **Descuentos de la liquidación:**
+  - arancel y su IVA → 5.3.05;
+  - costo financiero de cuotas sin interés y de anticipos → **5.5.04**, una cuenta nueva;
+  - promociones que paga el comercio → restan de la venta;
+  - retenciones de IIBB → 1.2.04;
+  - retenciones de IVA o Ganancias → 1.2.07, con ⚠️ de constancia.
+- **Plazos:** son parámetros por procesador, tipo de tarjeta y plan. La antigüedad se controla contra la **fecha de pago esperada**.
+- **Cada procesador suma 3 controles al mapa:**
+  - lote contra Fudo, día por día;
+  - la liquidación cuadra y el arancel no supera el tope;
+  - el neto contra el extracto.
+- Algunos puntos están marcados **(validar)** con la norma vigente: retención de IIBB a un inscripto en el régimen simplificado de Córdoba, regímenes de IVA y Ganancias, y topes de aranceles.
+
+**Combinaciones probadas:** la de ejemplo; sin finanzas personales, con y sin uso mixto; sin negocio; SRL responsable inscripto; todos los cobros con e-commerce y delivery; dos locales; sin locales, sin punto de venta ni delivery y con los datos fiscales "después"; y el stock "después". En todas, la cantidad de controles del mapa coincide con la del tablero.
+
 ## Versión 2: "No" a lo personal, coherencia entre respuestas y stock inicial
 - **Si responde "No" a las finanzas personales,** después no aparece nada personal.
   - La pregunta de uso mixto igual está en "Tu negocio": deja agregar ahí mismo la cuenta, billetera o tarjeta personal que usa para el negocio, sin pasar por el paso personal.

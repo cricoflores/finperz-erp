@@ -18,17 +18,18 @@
   <li class="hecho"><span class="seg"></span><span class="nombre">Vos</span></li>
   <li class="hecho"><span class="seg"></span><span class="nombre">Tus finanzas</span></li>
   <li class="actual" aria-current="step"><span class="seg"></span><span class="nombre">Tu negocio</span></li>
+  <li><span class="seg"></span><span class="nombre">Tu estructura</span></li>
   <li><span class="seg"></span><span class="nombre">Tu mapa</span></li>
   <li><span class="seg"></span><span class="nombre">Tu stock</span></li>
   <li><span class="seg"></span><span class="nombre">Primer día</span></li>
 </ol>
 <main>
-  <p class="label">Paso 3 de 6</p>
+  <p class="label">Paso 3 de 7</p>
   <h1>¿Llevás tu negocio?</h1>
-  <p class="bajada">Con estas respuestas dibujamos por dónde entra la plata y armamos los controles del cierre.</p>
+  <p class="bajada">Contanos qué es y cómo está armado. Con eso elegimos el plan de cuentas y las preguntas que siguen.</p>
 
   <fieldset class="campo">
-    <legend class="sr">Negocio</legend>
+    <legend class="sr">empresa</legend>
     <div class="opciones">
       <label class="opcion"><input type="radio" name="empresa" value="si" data-campo="empresa"><span class="caja"><strong>Sí</strong><small>Tengo un comercio y quiero cerrar el mes acá.</small></span></label>
       <label class="opcion"><input type="radio" name="empresa" value="no" data-campo="empresa"><span class="caja"><strong>No</strong><small>Solo mis finanzas personales.</small></span></label>
@@ -37,6 +38,18 @@
 
   <div data-si="empresa=si">
     <div class="card">
+      <fieldset class="campo">
+        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Qué tipo de negocio es?</legend>
+        <div class="opciones">
+          <label class="opcion"><input type="radio" name="tipoNegocio" value="gastronomia" data-campo="tipoNegocio"><span class="caja"><strong>Gastronomía</strong><small>Café, bar, restaurante, panadería.</small></span></label>
+          <label class="opcion"><input type="radio" name="tipoNegocio" value="comercio" data-campo="tipoNegocio"><span class="caja"><strong>Comercio</strong><small>Vendés productos.</small></span></label>
+          <label class="opcion"><input type="radio" name="tipoNegocio" value="servicios" data-campo="tipoNegocio"><span class="caja"><strong>Servicios</strong><small>Vendés horas o trabajos.</small></span></label>
+          <label class="opcion"><input type="radio" name="tipoNegocio" value="otro" data-campo="tipoNegocio"><span class="caja"><strong>Otro</strong></span></label>
+        </div>
+        <p class="ayuda" data-si="tipoNegocio=gastronomia">Usamos el plan de cuentas de gastronomía y te preguntamos por punto de venta, delivery y mercadería.</p>
+        <p class="aviso" data-no="tipoNegocio=gastronomia" style="margin-top:var(--space-3)"><strong>Lo anotamos.</strong> Por ahora el plan modelo es de gastronomía: podés seguir y adaptarlo, o esperar al modelo de tu actividad.</p>
+      </fieldset>
+
       <div class="campo">
         <label for="negocio">¿Cómo se llama?</label>
         <input id="negocio" type="text" data-campo="negocio">
@@ -46,80 +59,35 @@
       <fieldset class="campo">
         <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Cómo está armado tu negocio?</legend>
         <div class="opciones">
-          <label class="opcion"><input type="radio" name="forma" value="humana" data-campo="forma"><span class="caja"><strong>A mi nombre</strong><small>Persona humana.</small></span></label>
-          <label class="opcion"><input type="radio" name="forma" value="hecho" data-campo="forma"><span class="caja"><strong>Sociedad de hecho</strong><small>Sociedad de la Sección IV.</small></span></label>
-          <label class="opcion"><input type="radio" name="forma" value="sas" data-campo="forma"><span class="caja"><strong>SAS</strong><small>Sociedad por acciones simplificada.</small></span></label>
-          <label class="opcion"><input type="radio" name="forma" value="srl" data-campo="forma"><span class="caja"><strong>SRL</strong><small>Sociedad de responsabilidad limitada.</small></span></label>
-          <label class="opcion"><input type="radio" name="forma" value="sa" data-campo="forma"><span class="caja"><strong>SA</strong><small>Sociedad anónima.</small></span></label>
-          <label class="opcion"><input type="radio" name="forma" value="sau" data-campo="forma"><span class="caja"><strong>SAU</strong><small>Sociedad anónima unipersonal.</small></span></label>
-          <label class="opcion"><input type="radio" name="forma" value="otra" data-campo="forma"><span class="caja"><strong>Otra</strong><small>Cooperativa, asociación u otra.</small></span></label>
+          <label class="opcion"><input type="radio" name="formaTop" value="humana" id="top-humana"><span class="caja"><strong>A mi nombre</strong><small>Persona humana.</small></span></label>
+          <label class="opcion"><input type="radio" name="formaTop" value="sociedad" id="top-sociedad"><span class="caja"><strong>Sociedad</strong><small>SAS, SRL, SA u otra.</small></span></label>
         </div>
       </fieldset>
 
-      <div class="fila-campos">
+      <div data-no="forma=humana">
+        <fieldset class="campo">
+          <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Qué tipo de sociedad?</legend>
+          <div class="opciones">
+            <label class="opcion"><input type="radio" name="forma" value="sas" data-campo="forma"><span class="caja"><strong>SAS</strong><small>Por acciones simplificada.</small></span></label>
+            <label class="opcion"><input type="radio" name="forma" value="srl" data-campo="forma"><span class="caja"><strong>SRL</strong><small>Responsabilidad limitada.</small></span></label>
+            <label class="opcion"><input type="radio" name="forma" value="sa" data-campo="forma"><span class="caja"><strong>SA</strong><small>Sociedad anónima.</small></span></label>
+            <label class="opcion"><input type="radio" name="forma" value="sau" data-campo="forma"><span class="caja"><strong>SAU</strong><small>Anónima unipersonal.</small></span></label>
+            <label class="opcion"><input type="radio" name="forma" value="hecho" data-campo="forma"><span class="caja"><strong>De hecho</strong><small>Sociedad de la Sección IV.</small></span></label>
+            <label class="opcion"><input type="radio" name="forma" value="otra" data-campo="forma"><span class="caja"><strong>Otra</strong><small>Cooperativa, asociación u otra.</small></span></label>
+          </div>
+        </fieldset>
         <div class="campo">
-          <label for="razon">Razón social</label>
-          <input id="razon" type="text" data-campo="razonSocial">
-          <p class="ayuda" data-si="forma=humana">Si está a tu nombre, es tu nombre completo.</p>
-          <p class="ayuda" data-no="forma=humana">Como figura en el estatuto o el contrato.</p>
+          <span class="leyenda">¿Quiénes son los socios y qué porcentaje tiene cada uno?</span>
+          <p class="ayuda" style="margin:0 0 var(--space-3)">Los porcentajes tienen que sumar 100 %. Cada socio tiene su cuenta de aportes y retiros (fuera del patrimonio: lo que le debe o le debemos).</p>
+          <div id="socios"></div>
+          <button type="button" class="btn btn-sec btn-chico" id="sumar-socio">Agregar socio</button>
+          <p class="ayuda" id="socios-total" aria-live="polite"></p>
         </div>
-        <div class="campo">
-          <label for="cuit">CUIT</label>
-          <input id="cuit" type="text" inputmode="numeric" data-campo="cuit" placeholder="20-00000000-0" aria-describedby="cuit-ayuda">
-          <p class="ayuda" id="cuit-ayuda" aria-live="polite"></p>
-        </div>
-      </div>
-
-      <fieldset class="campo">
-        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Condición en IVA</legend>
-        <div class="opciones">
-          <label class="opcion" data-si="forma=humana"><input type="radio" name="condicion" value="monotributo" data-campo="condicion"><span class="caja"><strong>Monotributo</strong><small>Con su categoría.</small></span></label>
-          <label class="opcion"><input type="radio" name="condicion" value="ri" data-campo="condicion"><span class="caja"><strong>Responsable inscripto</strong><small>Paga IVA.</small></span></label>
-          <label class="opcion"><input type="radio" name="condicion" value="exento" data-campo="condicion"><span class="caja"><strong>Exento</strong><small>No paga IVA.</small></span></label>
-        </div>
-        <div data-si="condicion=monotributo" style="margin-top:var(--space-4)">
-          <label for="cat" style="display:block;font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Categoría</label>
-          <select id="cat" data-campo="categoria">
-            <option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option>
-            <option>G</option><option>H</option><option>I</option><option>J</option><option>K</option>
-          </select>
-          <p class="ayuda">Prendemos el semáforo del monotributo. Al final te pedimos lo que facturaste en los últimos 12 meses.</p>
-        </div>
-        <p class="aviso" data-si="condicion=ri" style="margin-top:var(--space-4)">Guardamos el dato, pero el modelo con IVA todavía no está disponible: por ahora no armamos cuentas de IVA.</p>
-      </fieldset>
-
-      <fieldset class="campo">
-        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Ingresos brutos</legend>
-        <div class="opciones">
-          <label class="opcion"><input type="radio" name="iibb" value="simplificado" data-campo="iibb"><span class="caja"><strong>Régimen simplificado</strong><small>Córdoba.</small></span></label>
-          <label class="opcion"><input type="radio" name="iibb" value="local" data-campo="iibb"><span class="caja"><strong>Contribuyente local</strong><small>Una sola provincia.</small></span></label>
-          <label class="opcion"><input type="radio" name="iibb" value="cm" data-campo="iibb"><span class="caja"><strong>Convenio Multilateral</strong><small>Varias provincias.</small></span></label>
-        </div>
-      </fieldset>
-
-      <div class="campo">
-        <span class="leyenda">Cierre del ejercicio</span>
-        <p class="small" data-si="forma=humana" style="margin:0">31 de diciembre. <span class="muted">Si está a tu nombre, es fijo.</span></p>
-        <div data-no="forma=humana">
-          <label for="cierre" class="sr">Día y mes del cierre</label>
-          <select id="cierre" data-campo="cierre">
-            <option value="12-31">31 de diciembre</option><option value="06-30">30 de junio</option><option value="03-31">31 de marzo</option><option value="09-30">30 de septiembre</option><option value="otro">Otra fecha</option>
-          </select>
-          <p class="ayuda">El que dice el estatuto o el contrato.</p>
-        </div>
-      </div>
-
-      <div class="campo" data-no="forma=humana">
-        <span class="leyenda">¿Quiénes son los socios y qué porcentaje tiene cada uno?</span>
-        <p class="ayuda" style="margin:0 0 var(--space-3)">Los porcentajes tienen que sumar 100 %. Cada socio tiene su cuenta de aportes y retiros (fuera del patrimonio: lo que le debe o le debemos).</p>
-        <div id="socios"></div>
-        <button type="button" class="btn btn-sec btn-chico" id="sumar-socio">Agregar socio</button>
-        <p class="ayuda" id="socios-total" aria-live="polite"></p>
       </div>
 
       <div class="campo" data-si="forma=humana">
         <div data-lista="beneficiarios">
-          <label for="ben">¿Además de vos, alguien más retira plata del negocio? ¿Quién?</label>
+          <label for="ben" style="display:block;font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Además de vos, alguien más retira plata del negocio? ¿Quién?</label>
           <div class="chips"></div>
           <form class="agregar"><input id="ben" type="text" placeholder="Ej.: Persona B"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
         </div>
@@ -127,90 +95,74 @@
         <p class="aviso oculto" id="aviso-ben" style="margin-top:var(--space-3)">Si comparten el resultado del negocio, consultá con tu contador la figura.</p>
       </div>
 
-      <h2 class="subtitulo">Tu plata</h2>
-
-      <div class="campo">
-        <label for="locales">¿Cuántos locales tenés?</label>
-        <select id="locales" data-campo="locales">
-          <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 o más</option>
-        </select>
-        <div data-no="locales=1" style="margin-top:var(--space-4)">
-          <p class="aviso" style="margin:0 0 var(--space-3)"><strong>Lo anotamos: varios locales llega después.</strong> Así se va a ver: cada local con su caja (1.1.01.01, 1.1.01.02…), su punto de venta y su parte del mapa. Los gastos y las ventas llevan el local, y el cierre es uno solo, con los controles de cada local.</p>
-          <p class="aviso aviso-error" id="aviso-unidades" style="margin:0 0 var(--space-3)"><strong>Ojo con el monotributo.</strong> Tiene un tope de locales (unidades de explotación). Con más de 3 podrías quedar excluido. Consultalo con tu contador.</p>
-          <div id="nombres-locales" style="display:grid;gap:var(--space-2)"></div>
-          <fieldset class="campo" style="margin:var(--space-4) 0 0">
-            <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Los gastos de todos (alquiler central, sueldos de administración), ¿cómo los repartimos entre locales?</legend>
-            <div class="opciones">
-              <label class="opcion"><input type="radio" name="reparto" value="ventas" data-campo="reparto"><span class="caja"><strong>Según lo que vende cada uno</strong><small>Recomendado. El que vende más, absorbe más.</small></span></label>
-              <label class="opcion"><input type="radio" name="reparto" value="iguales" data-campo="reparto"><span class="caja"><strong>En partes iguales</strong></span></label>
-              <label class="opcion"><input type="radio" name="reparto" value="fijo" data-campo="reparto"><span class="caja"><strong>Con un porcentaje fijo</strong><small>Lo definís por local.</small></span></label>
-            </div>
-            <div data-si="reparto=fijo" id="pct-locales" style="display:grid;gap:var(--space-2);margin-top:var(--space-3)"></div>
-            <p class="ayuda" id="pct-total" aria-live="polite"></p>
-            <p class="ayuda" id="reparto-ayuda">Los gastos de todos se cargan en "Central / común" y se reparten solo para ver cuánto gana cada local: no se hacen asientos y el resultado del negocio no cambia. Cambiar el criterio pide motivo y rige desde el mes siguiente.</p>
-          </fieldset>
-        </div>
-      </div>
-
+      <h2 class="subtitulo">Datos fiscales</h2>
       <fieldset class="campo">
-        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Qué punto de venta usás?</legend>
+        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Querés cargar tus datos fiscales ahora?</legend>
         <div class="opciones">
-          <label class="opcion"><input type="radio" name="pos" value="fudo" data-campo="pos"><span class="caja"><strong>Fudo</strong><small>Importamos ventas, gastos y movimientos de caja.</small></span></label>
-          <label class="opcion"><input type="radio" name="pos" value="cucina" data-campo="pos"><span class="caja"><strong>Cucina</strong><small>Lo anotamos. Por ahora cargás las ventas a mano.</small></span></label>
-          <label class="opcion"><input type="radio" name="pos" value="maxirest" data-campo="pos"><span class="caja"><strong>Maxirest</strong><small>Lo anotamos. Por ahora cargás las ventas a mano.</small></span></label>
-          <label class="opcion"><input type="radio" name="pos" value="otro" data-campo="pos"><span class="caja"><strong>Otro o ninguno</strong><small>Cargás las ventas a mano o con una planilla.</small></span></label>
+          <label class="opcion"><input type="radio" name="datosFiscales" value="si" data-campo="datosFiscales"><span class="caja"><strong>Sí</strong><small>Te los proponemos desde ARCA con tu CUIT, o los cargás a mano.</small></span></label>
+          <label class="opcion"><input type="radio" name="datosFiscales" value="despues" data-campo="datosFiscales"><span class="caja"><strong>Después</strong><small>Te lo recordamos en el tablero.</small></span></label>
         </div>
       </fieldset>
 
-      <div class="campo" data-lista="bancos" data-catalogo="bancos">
-        <label for="b">¿Qué bancos tiene el negocio?</label>
-        <div class="chips"></div>
-        <form class="agregar"><input id="b" type="text" placeholder="Buscá tu banco"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
-      </div>
+      <p class="aviso" data-si="datosFiscales=despues">Podés seguir. Sin la condición fiscal no prendemos el semáforo del monotributo y el plan arranca sin cuentas de impuestos: queda pendiente en el tablero.</p>
 
-      <div class="campo" data-lista="billeteras" data-catalogo="billeteras">
-        <label for="w">¿Y billeteras virtuales?</label>
-        <div class="chips"></div>
-        <form class="agregar"><input id="w" type="text" placeholder="Buscá tu billetera"><button class="btn btn-sec btn-chico" type="submit">Agregar</button></form>
-        <p class="ayuda">Donde caen los cobros con QR.</p>
-      </div>
-
-      <fieldset class="campo">
-        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Por dónde te pagan?</legend>
-        <div class="opciones">
-          <label class="opcion"><input type="checkbox" value="efectivo" data-campo="cobros"><span class="caja"><strong>Efectivo</strong></span></label>
-          <label class="opcion"><input type="checkbox" value="tarjeta" data-campo="cobros"><span class="caja"><strong>Tarjetas</strong><small>Débito y crédito, con posnet.</small></span></label>
-          <label class="opcion"><input type="checkbox" value="qr" data-campo="cobros"><span class="caja"><strong>QR</strong><small>Te cae en una billetera.</small></span></label>
-          <label class="opcion"><input type="checkbox" value="transferencia" data-campo="cobros"><span class="caja"><strong>Transferencias</strong><small>Directo al banco.</small></span></label>
+      <div data-si="datosFiscales=si">
+        <div class="campo">
+          <label for="cuit">CUIT</label>
+          <div class="agregar" style="max-width:560px">
+            <input id="cuit" type="text" inputmode="numeric" data-campo="cuit" placeholder="20-00000000-0" aria-describedby="cuit-ayuda">
+            <button type="button" class="btn btn-sec btn-chico" id="arca">Traer de ARCA</button>
+          </div>
+          <p class="ayuda" id="cuit-ayuda" aria-live="polite"></p>
+          <p class="aviso oculto" id="arca-ok" role="status" style="margin-top:var(--space-3)"></p>
         </div>
-      </fieldset>
 
-      <fieldset class="campo">
-        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">¿Vendés online o por apps?</legend>
-        <div class="opciones">
-          <label class="opcion"><input type="radio" name="vendeOnline" value="si" data-campo="vendeOnline"><span class="caja"><strong>Sí</strong><small>Tienda online, marketplace o apps de delivery.</small></span></label>
-          <label class="opcion"><input type="radio" name="vendeOnline" value="no" data-campo="vendeOnline"><span class="caja"><strong>No</strong><small>Solo en el local.</small></span></label>
+        <div class="campo">
+          <label for="razon">Razón social</label>
+          <input id="razon" type="text" data-campo="razonSocial">
         </div>
-        <div data-si="vendeOnline=si" style="margin-top:var(--space-4)">
-          <div class="opciones" id="canales"></div>
-          <p class="ayuda">Cada canal suma un camino a tu mapa: la venta va por lo que pagó el cliente, la plataforma se queda su comisión y retenciones, y después te acredita el neto. Las apps de delivery (PedidosYa, Rappi, Uber Eats, Mercado Pago Delivery) entran ahora, con la liquidación cargada a mano o con su CSV. La tienda propia y los marketplaces (Tiendanube, Shopify, Mercado Libre) los anotamos y llegan después.</p>
-        </div>
-      </fieldset>
 
-      <div class="campo" style="margin-bottom:0" data-si="forma=humana">
-        <span class="leyenda">¿Usás alguna cuenta bancaria, billetera o tarjeta tanto para el negocio como para lo personal? ¿Cuáles?</span>
-        <p class="ayuda" style="margin:0 0 var(--space-3)">Pasa seguido. La que marques queda como de <strong>uso mixto</strong>: entra entera al libro del negocio, con todo su saldo, y cada movimiento pasa por la bandeja "¿negocio o personal?". Lo tuyo va a tu cuenta particular (cuenta particular del titular): no es gasto ni venta del negocio, y no suma al monotributo. Los ingresos personales también pasan por la bandeja y te piden el motivo, porque ARCA cruza lo que entra al banco.</p>
-        <div class="check-lista" id="compartidas"></div>
-        <form class="agregar" id="mixta-form" style="max-width:560px;margin-top:var(--space-3)">
-          <label for="mixta-tipo" class="sr">Tipo</label>
-          <select id="mixta-tipo" style="max-width:150px"><option>Tarjeta</option><option>Banco</option><option>Billetera</option></select>
-          <label for="mixta-nombre" class="sr">Nombre de la cuenta o tarjeta</label>
-          <input id="mixta-nombre" type="text" placeholder="Ej.: Visa personal">
-          <button class="btn btn-sec btn-chico" type="submit">Agregar</button>
-        </form>
-        <p class="ayuda" id="mixta-ayuda"></p>
+        <fieldset class="campo">
+          <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Condición en IVA</legend>
+          <div class="opciones">
+            <label class="opcion" data-si="forma=humana"><input type="radio" name="condicion" value="monotributo" data-campo="condicion"><span class="caja"><strong>Monotributo</strong><small>Con su categoría.</small></span></label>
+            <label class="opcion"><input type="radio" name="condicion" value="ri" data-campo="condicion"><span class="caja"><strong>Responsable inscripto</strong><small>Paga IVA.</small></span></label>
+            <label class="opcion"><input type="radio" name="condicion" value="exento" data-campo="condicion"><span class="caja"><strong>Exento</strong><small>No paga IVA.</small></span></label>
+          </div>
+          <div data-si="condicion=monotributo" style="margin-top:var(--space-4)">
+            <label for="cat" style="display:block;font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Categoría</label>
+            <select id="cat" data-campo="categoria">
+              <option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option>
+              <option>G</option><option>H</option><option>I</option><option>J</option><option>K</option>
+            </select>
+            <label for="actividad" style="display:block;font:500 14px/20px var(--font-sans);margin:var(--space-4) 0 var(--space-2)">Actividad para el monotributo</label>
+            <select id="actividad" data-campo="actividad" style="max-width:260px"><option value="bienes">Venta de bienes</option><option value="servicios">Servicios</option></select>
+            <p class="ayuda">Prendemos el semáforo del monotributo. Al final te pedimos lo que facturaste en los últimos 12 meses.</p>
+          </div>
+          <p class="aviso" data-si="condicion=ri" style="margin-top:var(--space-4)">Guardamos el dato, pero el modelo con IVA todavía no está disponible: por ahora no armamos cuentas de IVA.</p>
+        </fieldset>
+
+        <fieldset class="campo">
+          <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Ingresos brutos</legend>
+          <div class="opciones">
+            <label class="opcion"><input type="radio" name="iibb" value="simplificado" data-campo="iibb"><span class="caja"><strong>Régimen simplificado</strong><small>Córdoba.</small></span></label>
+            <label class="opcion"><input type="radio" name="iibb" value="local" data-campo="iibb"><span class="caja"><strong>Contribuyente local</strong><small>Una sola provincia.</small></span></label>
+            <label class="opcion"><input type="radio" name="iibb" value="cm" data-campo="iibb"><span class="caja"><strong>Convenio Multilateral</strong><small>Varias provincias.</small></span></label>
+          </div>
+        </fieldset>
+
+        <div class="campo" style="margin-bottom:0">
+          <span class="leyenda">Cierre del ejercicio</span>
+          <p class="small" data-si="forma=humana" style="margin:0">31 de diciembre. <span class="muted">Si está a tu nombre, es fijo.</span></p>
+          <div data-no="forma=humana">
+            <label for="cierre" class="sr">Día y mes del cierre</label>
+            <select id="cierre" data-campo="cierre">
+              <option value="12-31">31 de diciembre</option><option value="06-30">30 de junio</option><option value="03-31">31 de marzo</option><option value="09-30">30 de septiembre</option><option value="otro">Otra fecha</option>
+            </select>
+            <p class="ayuda">El que dice el estatuto o el contrato.</p>
+          </div>
+        </div>
       </div>
-
     </div>
   </div>
 
@@ -218,64 +170,35 @@
 
   <div class="acciones">
     <a class="btn btn-sec" href="03-personal.html">Volver</a>
-    <a class="btn btn-ink" id="seguir" href="05-mapa.html" data-si="empresa=si">Ver mi mapa</a>
-    <a class="btn btn-ink" href="08-tablero.html" data-si="empresa=no">Guardar y terminar</a>
+    <a class="btn btn-ink" id="seguir" href="05-estructura.html" data-si="empresa=si">Seguir</a>
+    <a class="btn btn-ink" href="09-tablero.html" data-si="empresa=no">Guardar y terminar</a>
   </div>
 </main>
 <script>
 (function () {
-  // Nombres de los locales
-  function pintarLocales() {
-    var d = R0.leer(), n = parseInt(d.locales, 10) || 1, nombres = d.nombresLocales || [];
-    var c = document.getElementById("nombres-locales"); c.innerHTML = "";
-    for (var i = 0; i < n && n > 1; i++) (function (i) {
-      var l = document.createElement("label"); l.style.display = "grid"; l.style.gridTemplateColumns = "90px 1fr"; l.style.alignItems = "center";
-      var t = document.createElement("span"); t.className = "label"; t.textContent = "Local " + (i + 1);
-      var inp = document.createElement("input"); inp.type = "text"; inp.value = nombres[i] || ("Local " + (i + 1)); inp.style.maxWidth = "none";
-      inp.addEventListener("input", function () { var ns = R0.leer().nombresLocales || []; ns[i] = inp.value; R0.guardar({ nombresLocales: ns }); });
-      l.appendChild(t); l.appendChild(inp); c.appendChild(l);
-    })(i);
-  }
-  function pintarPct() {
-    var d = R0.leer(), n = parseInt(d.locales, 10) || 1, nombres = d.nombresLocales || [], pct = d.pctLocales || [];
-    var c = document.getElementById("pct-locales"); c.innerHTML = "";
-    var tot = 0;
-    for (var i = 0; i < n && n > 1; i++) (function (i) {
-      var v = pct[i] != null ? pct[i] : Math.round(10000 / n) / 100; tot += v;
-      var l = document.createElement("label"); l.style.cssText = "display:grid;grid-template-columns:1fr 110px;gap:var(--space-2);align-items:center";
-      var t = document.createElement("span"); t.className = "small"; t.textContent = nombres[i] || ("Local " + (i + 1));
-      var inp = document.createElement("input"); inp.type = "text"; inp.className = "monto"; inp.value = String(v).replace(".", ",") + " %";
-      inp.addEventListener("input", function () { var p = R0.leer().pctLocales || []; p[i] = parseFloat(inp.value.replace(",", ".")) || 0; R0.guardar({ pctLocales: p }); sumarPct(); });
-      l.appendChild(t); l.appendChild(inp); c.appendChild(l);
-    })(i);
-    sumarPct();
-  }
-  function sumarPct() {
-    var d = R0.leer(), n = parseInt(d.locales, 10) || 1, pct = d.pctLocales || [], t = 0;
-    for (var i = 0; i < n; i++) t += pct[i] != null ? pct[i] : Math.round(10000 / n) / 100;
-    t = Math.round(t * 100) / 100;
-    var e = document.getElementById("pct-total");
-    if (d.reparto !== "fijo" || n < 2) { e.textContent = ""; return; }
-    e.textContent = t === 100 ? "Suman 100 %." : "Suman " + String(t).replace(".", ",") + " %: tienen que sumar exactamente 100 %.";
-    e.style.color = t === 100 ? "" : "var(--negativo)";
-  }
-  function avisoUnidades() {
-    var d = R0.leer();
-    document.getElementById("aviso-unidades").classList.toggle("oculto", !((parseInt(d.locales, 10) || 1) > 3 && d.forma === "humana" && d.condicion === "monotributo"));
-  }
-  document.addEventListener("r0:cambio", function () { pintarLocales(); pintarPct(); avisoUnidades(); });
+  // "A mi nombre" o "Sociedad": la sociedad despliega su tipo
+  var th = document.getElementById("top-humana"), ts = document.getElementById("top-sociedad");
+  function marcarTop() { var f = R0.leer().forma; th.checked = f === "humana"; ts.checked = f !== "humana"; }
+  th.addEventListener("change", function () { if (th.checked) R0.guardar({ forma: "humana" }); R0.refrescar(); });
+  ts.addEventListener("change", function () { if (ts.checked && R0.leer().forma === "humana") R0.guardar({ forma: "sas" }); document.querySelectorAll('[name="forma"]').forEach(function (x) { x.checked = x.value === R0.leer().forma; }); R0.refrescar(); });
+  document.addEventListener("DOMContentLoaded", marcarTop);
 
-  // Canales de venta online con su "logo" placeholder
-  (function () {
-    var c = document.getElementById("canales");
-    R0.CATALOGO.canales.forEach(function (n) {
-      var l = document.createElement("label"); l.className = "opcion";
-      var i = document.createElement("input"); i.type = "checkbox"; i.value = n; i.setAttribute("data-campo", "canales");
-      var caja = document.createElement("span"); caja.className = "caja"; caja.style.display = "flex"; caja.style.alignItems = "center"; caja.style.gap = "var(--space-3)";
-      caja.appendChild(R0.logo(n)); var st = document.createElement("strong"); st.textContent = n; caja.appendChild(st);
-      l.appendChild(i); l.appendChild(caja); c.appendChild(l);
-    });
-  })();
+  // Traer de ARCA con el CUIT (simulado en la maqueta)
+  document.getElementById("arca").addEventListener("click", function () {
+    var b = this, ok = document.getElementById("arca-ok"), humana = R0.leer().forma === "humana";
+    b.textContent = "Buscando…"; b.setAttribute("aria-busy", "true");
+    setTimeout(function () {
+      var datos = humana ? { razonSocial: "Ana Ejemplo", condicion: "monotributo", categoria: "D", actividad: "bienes" } : { razonSocial: "Café Ejemplo SAS", condicion: "ri" };
+      R0.guardar(datos);
+      ok.textContent = "Propuesto desde ARCA (simulado en la maqueta): razón social, condición en IVA" + (humana ? ", categoría y actividad" : "") + ". Confirmalos. Ingresos brutos y el tipo de sociedad los elegís vos: ARCA no los informa.";
+      ok.classList.remove("oculto");
+      document.getElementById("razon").value = datos.razonSocial;
+      document.querySelectorAll('[name="condicion"]').forEach(function (x) { x.checked = x.value === datos.condicion; });
+      if (datos.categoria) document.getElementById("cat").value = datos.categoria;
+      R0.refrescar();
+      b.textContent = "Traer de ARCA"; b.removeAttribute("aria-busy");
+    }, R0Mov.quieto ? 0 : 600);
+  });
 
   // CUIT: el prefijo tiene que coincidir con la forma
   var HUMANA = ["20", "23", "24", "27"], JURIDICA = ["30", "33", "34"];
@@ -296,7 +219,7 @@
       R0.guardar({ condicion: "" });
       document.querySelectorAll('[name="condicion"]').forEach(function (x) { x.checked = false; });
     }
-    cuitOk = prefijoOk(cuitIn.value, humana);
+    cuitOk = R0.leer().datosFiscales !== "si" || prefijoOk(cuitIn.value, humana);
     bloquear();
     if (cuitOk) {
       cuitAy.textContent = humana ? "Empieza con 20, 23, 24 o 27." : "Empieza con 30, 33 o 34.";
@@ -356,49 +279,9 @@
   document.addEventListener("r0:guardado", avisoBen);
   document.addEventListener("DOMContentLoaded", avisoBen);
 
-  // Cuentas de uso mixto: las personales que ya cargaste (si llevás tus finanzas)
-  // y las que agregás acá mismo, aunque hayas dicho que no a lo personal.
-  var lista = document.getElementById("compartidas");
-  function pintarCompartidas() {
-    var d = R0.leer();
-    var personales = d.personal === "si" ? [].concat(d.personalBancos || [], d.personalBilleteras || [], d.personalTarjetas || []) : [];
-    var propias = d.mixtasPropias || [];
-    lista.innerHTML = "";
-    personales.forEach(function (nombre) {
-      var l = document.createElement("label");
-      var c = document.createElement("input"); c.type = "checkbox"; c.checked = (d.compartidas || []).indexOf(nombre) >= 0;
-      c.addEventListener("change", function () {
-        var comp = (R0.leer().compartidas || []).filter(function (x) { return x !== nombre; });
-        if (c.checked) comp.push(nombre);
-        R0.guardar({ compartidas: comp });
-      });
-      var t = document.createElement("span"); t.textContent = nombre;
-      l.appendChild(c); l.appendChild(t); lista.appendChild(l);
-    });
-    propias.forEach(function (nombre, i) {
-      var l = document.createElement("label");
-      var c = document.createElement("input"); c.type = "checkbox"; c.checked = true; c.disabled = true;
-      var t = document.createElement("span"); t.textContent = nombre; t.style.flex = "1";
-      var q = document.createElement("button"); q.type = "button"; q.className = "quitar"; q.textContent = "×";
-      q.style.cssText = "height:32px;width:32px;border:1px solid var(--line);border-radius:var(--radius-sm);background:transparent;color:var(--ink-muted);cursor:pointer";
-      q.setAttribute("aria-label", "Quitar " + nombre);
-      q.addEventListener("click", function (e) { e.preventDefault(); var p = R0.leer().mixtasPropias || []; p.splice(i, 1); R0.guardar({ mixtasPropias: p }); pintarCompartidas(); });
-      l.appendChild(c); l.appendChild(t); l.appendChild(q); lista.appendChild(l);
-    });
-    document.getElementById("mixta-ayuda").textContent = personales.length
-      ? "Marcá las que correspondan o agregá otra."
-      : (propias.length ? "" : "Si ninguna, dejalo así. Si usás una, agregala acá: no hace falta que lleves tus finanzas personales.");
-  }
-  document.getElementById("mixta-form").addEventListener("submit", function (e) {
-    e.preventDefault();
-    var n = document.getElementById("mixta-nombre"), t = document.getElementById("mixta-tipo").value;
-    var v = n.value.trim(); if (!v) return;
-    var nombre = /^(tarjeta|banco|billetera)\b/i.test(v) ? v : t + " " + v;
-    var p = R0.leer().mixtasPropias || []; if (p.indexOf(nombre) < 0) p.push(nombre);
-    R0.guardar({ mixtasPropias: p }); n.value = ""; pintarCompartidas();
-  });
-  document.addEventListener("r0:cambio", function () { if (lista) pintarCompartidas(); });
-  document.addEventListener("DOMContentLoaded", function () { pintarSocios(); pintarCompartidas(); revisarCuit(); });
+
+  
+  document.addEventListener("DOMContentLoaded", function () { pintarSocios(); revisarCuit(); });
 })();
 </script>
 </body>

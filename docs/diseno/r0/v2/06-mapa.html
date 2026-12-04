@@ -60,12 +60,13 @@
   <li class="hecho"><span class="seg"></span><span class="nombre">Vos</span></li>
   <li class="hecho"><span class="seg"></span><span class="nombre">Tus finanzas</span></li>
   <li class="hecho"><span class="seg"></span><span class="nombre">Tu negocio</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tu estructura</span></li>
   <li class="actual" aria-current="step"><span class="seg"></span><span class="nombre">Tu mapa</span></li>
   <li><span class="seg"></span><span class="nombre">Tu stock</span></li>
   <li><span class="seg"></span><span class="nombre">Primer día</span></li>
 </ol>
 <main class="ancho">
-  <p class="label">Paso 4 de 6</p>
+  <p class="label">Paso 5 de 7</p>
   <h1>Por dónde entra la plata de <span id="negocio">Café Ejemplo</span></h1>
   <p class="bajada">Cada flecha es un paso donde la plata puede perderse o demorarse. Por eso cada flecha numerada es un control de tu cierre: finperz compara las dos puntas y te avisa si no coinciden.</p>
 
@@ -79,11 +80,11 @@
     </aside>
   </div>
 
-  <p class="ayuda" style="margin-top:var(--space-6)">Lo que sale (proveedores, sueldos, tarjetas, préstamos) se suma al mapa cuando cargues esos pagos. ¿Falta un camino o sobra uno? <a href="04-negocio.html">Cambiá tus respuestas</a>.</p>
+  <p class="ayuda" style="margin-top:var(--space-6)">Lo que sale (proveedores, sueldos, tarjetas, préstamos) se suma al mapa cuando cargues esos pagos. ¿Falta un camino o sobra uno? <a href="05-estructura.html">Cambiá tus respuestas</a>.</p>
 
   <div class="acciones">
-    <a class="btn btn-sec" href="04-negocio.html">Volver</a>
-    <a class="btn btn-ink" href="06-stock.html">Está bien, seguir</a>
+    <a class="btn btn-sec" href="05-estructura.html">Volver</a>
+    <a class="btn btn-ink" href="07-stock.html">Está bien, seguir</a>
   </div>
 </main>
 <script>
@@ -91,10 +92,11 @@
   var d = R0.leer();
   var banco = d.bancos[0] || "tu banco";
   var billetera = d.billeteras[0] || "tu billetera";
-  var origenBase = d.pos === "fudo"
+  var conFudo = d.usaPOS === "si" && d.pos === "fudo";
+  var origenBase = conFudo
     ? { t: "Venta en Fudo", c: "importada" }
     : { t: "Venta", c: "cargada a mano" };
-  var fuente = d.pos === "fudo" ? "Fudo" : "lo que cargaste";
+  var fuente = conFudo ? "Fudo" : "lo que cargaste";
 
   document.getElementById("negocio").textContent = d.negocio || "tu negocio";
   var cont = document.getElementById("caminos");
@@ -104,65 +106,74 @@
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
 
   // Cada camino: nodos y, entre nodos, la flecha con su control.
+  var NOMBRE_PROC = { payway: "Payway", getnet: "Getnet", nave: "Nave" };
+  var billeteraMP = d.billeteras.indexOf("Mercado Pago") >= 0 ? "Mercado Pago" : (billetera !== "tu billetera" ? billetera : "billetera Mercado Pago");
+  var prox = 1;
   function catalogoDe(loc, idx, multi) {
-  var caja = multi ? { t: "Caja · " + loc, c: "1.1.01.0" + (idx + 1) } : { t: "Caja", c: "1.1.01" };
-  var origen = multi ? { t: origenBase.t, c: loc } : origenBase;
-  return {
-    efectivo: { titulo: "Efectivo", nodos: [origen, caja, { t: banco, c: "1.1.02" }],
-      flechas: [
-        { que: "cobro", control: "Caja contada" + (multi ? " de " + loc : "") + " contra el efectivo de " + fuente, cuando: "Desde R1 · caja" },
-        { que: "depósito", control: "Depósitos de caja contra el extracto de " + banco, cuando: "Desde R2 · bancos" }
-      ] },
-    tarjeta: { titulo: "Tarjetas", nodos: [origen, { t: "Tarjetas a acreditar", c: "1.2.01" }, { t: banco, c: "1.1.02" }],
-      flechas: [
-        { que: "cupón", control: "Ventas con tarjeta de " + fuente + " contra las liquidaciones de las tarjetas", cuando: "Desde R2 · bancos" },
-        { que: "liquidación", control: "Lo liquidado contra lo acreditado en " + banco + ", con comisiones y retenciones", cuando: "Desde R2 · bancos" }
-      ] },
-    qr: { titulo: "QR", nodos: [origen, { t: "QR a acreditar", c: "1.2.02" }, { t: billetera, c: "1.1.03" }, { t: banco, c: "1.1.02" }],
-      flechas: [
-        { que: "cobro QR", control: "Cobros con QR de " + fuente + " contra los ingresos de " + billetera, cuando: "Desde R2 · billeteras" },
-        { que: "acreditación", control: "Lo que quedó a acreditar contra el saldo de " + billetera, cuando: "Desde R2 · billeteras" },
-        { que: "transferencia", control: "Transferencias de " + billetera + " contra el extracto de " + banco, cuando: "Desde R2 · bancos" }
-      ] },
-    transferencia: { titulo: "Transferencias", nodos: [origen, { t: banco, c: "1.1.02" }],
-      flechas: [
-        { que: "transferencia", control: "Transferencias de " + fuente + " contra el extracto de " + banco, cuando: "Desde R2 · bancos" }
-      ] }
-  };
+    var caja = multi ? { t: "Caja · " + loc, c: "1.1.01.0" + (idx + 1) } : { t: "Caja", c: "1.1.01" };
+    var origen = multi ? { t: origenBase.t, c: loc } : origenBase;
+    var de = multi ? " de " + loc : "";
+    var r = {
+      efectivo: { titulo: "Efectivo", nodos: [origen, caja, { t: banco, c: "1.1.02" }],
+        flechas: [
+          { que: "cobro", control: "Caja contada" + de + " contra el efectivo de " + fuente, cuando: "Desde R1 · caja" },
+          { que: "depósito", control: "Depósitos de caja contra el extracto de " + banco, cuando: "Desde R2 · bancos" }
+        ] },
+      transferencia: { titulo: "Transferencias", nodos: [origen, { t: banco, c: "1.1.02" }],
+        flechas: [{ que: "transferencia", control: "Transferencias de " + fuente + de + " contra el extracto de " + banco, cuando: "Desde R2 · bancos" }] },
+      mercadopago: { titulo: "Mercado Pago · QR y Point", nodos: [origen, { t: "MP QR y Point a acreditar", c: "1.2.02" }, { t: billeteraMP, c: "1.1.03" }, { t: banco, c: "1.1.02" }],
+        flechas: [
+          { que: "cobro", control: "Cobros con Mercado Pago de " + fuente + de + " contra los cobros con punto de venta del reporte de MP", cuando: "Desde R2 · billeteras" },
+          { que: "liberación", control: "Lo liberado por MP contra el saldo disponible de " + billeteraMP + "; lo que sigue a liberar queda en 1.2.02 (más de 30 días: aviso)", cuando: "Desde R2 · billeteras" },
+          { que: "retiro", control: "Retiros de " + billeteraMP + " contra el extracto de " + banco, cuando: "Desde R2 · bancos" }
+        ] }
+    };
+    var COD = { payway: "1.2.01.01", getnet: "1.2.01.02", nave: "1.2.01.03" };
+    R0.PROCESADORES.forEach(function (k) {
+      var nom = NOMBRE_PROC[k];
+      r[k] = { titulo: nom + " · tarjetas", nodos: [origen, { t: nom + " a acreditar", c: COD[k] }, { t: "Liquidación", c: "arancel 5.3.05 · costo financiero 5.5.04 · retenciones 1.2.04" }, { t: banco, c: "1.1.02" }],
+        flechas: [
+          { que: "lote", control: "Ventas con tarjeta por " + nom + de + " contra los lotes de " + fuente + ", día por día. Lo pendiente no pasa la fecha de pago esperada", cuando: "Desde R2 · bancos" },
+          { que: "liquidación", control: "Cada liquidación de " + nom + " cuadra: bruto − arancel − IVA − costo financiero − descuentos − retenciones = neto. Y el arancel no supera el tope que fijaste", cuando: "Desde R2 · bancos" },
+          { que: "acreditación", control: "El neto de " + nom + " contra lo acreditado en " + banco, cuando: "Desde R2 · bancos" }
+        ] };
+    });
+    return r;
   }
-  var nLoc = Math.max(1, parseInt(d.locales, 10) || 1), multi = nLoc > 1;
+  var nLoc = d.tieneLocales === "si" ? Math.max(1, parseInt(d.locales, 10) || 1) : 1, multi = nLoc > 1;
   var caminos = [];
+  var ORDEN = ["efectivo", "transferencia", "mercadopago"].concat(R0.PROCESADORES);
   for (var li0 = 0; li0 < nLoc; li0++) {
     var loc = (d.nombresLocales || [])[li0] || ("Local " + (li0 + 1));
     var catalogo = catalogoDe(loc, li0, multi);
-    ["efectivo", "tarjeta", "qr", "transferencia"].forEach(function (k) {
-      if (d.cobros.indexOf(k) < 0) return;
+    ORDEN.forEach(function (k) {
+      if ((d.cobros || []).indexOf(k) < 0) return;
       var c = catalogo[k]; if (multi) c.titulo = c.titulo + " · " + loc;
       caminos.push(c);
     });
   }
-  // Venta online y apps (criterio del Experto): venta → plataforma a acreditar → liquidación → acreditación
-  var APPS = ["PedidosYa", "Rappi", "Uber Eats", "Mercado Pago Delivery"];
-  var prox = 6;
-  if (d.vendeOnline === "si") (d.canales || []).forEach(function (canal, i) {
-    var app = APPS.indexOf(canal) >= 0;
-    var ml = canal === "Mercado Libre";
-    var mpd = canal === "Mercado Pago Delivery";
-    var destino = ml ? "Mercado Pago" : (mpd ? (d.billeteras.indexOf("Mercado Pago") >= 0 ? "Mercado Pago" : (d.billeteras[0] || "billetera Mercado Pago")) : (d.billeteras[0] && !app ? d.billeteras[0] : banco));
+
+  // Delivery (entra ahora) y e-commerce (llega después): venta → plataforma a acreditar → liquidación → acreditación
+  function canal(canal, app) {
+    var mpd = canal === "Mercado Pago Delivery", ml = canal === "Mercado Libre";
+    var destino = (mpd || ml) ? billeteraMP : banco;
+    var cuenta = mpd ? "1.2.05 · aparte de QR 1.2.02" : ml ? "1.2.02" : "1.2.0" + (5 + (prox++)) + " · cuenta nueva";
     var cuando = app ? "Desde R2 · liquidación a mano o CSV" : "Anotado · llega después";
-    caminos.push({ titulo: "Online · " + canal + (app ? "" : " (llega después)"),
-      nodos: [{ t: "Venta en " + canal, c: app ? "4.1.02 · bruto al cliente" : "4.1.03 · bruto al cliente" },
-              { t: (ml ? "Mercado Pago" : canal === "Mercado Pago Delivery" ? "MP Delivery" : canal) + " a acreditar", c: ml ? "1.2.02" : canal === "Mercado Pago Delivery" ? "1.2.05 · aparte de QR 1.2.02" : "1.2.0" + (prox++) + " · cuenta nueva" },
+    caminos.push({ titulo: (app ? "Delivery · " : "E-commerce · ") + (mpd ? "Mercado Pago" : canal) + (app ? "" : " (llega después)"),
+      nodos: [{ t: "Venta en " + (mpd ? "MP Delivery" : canal), c: (app ? "4.1.02" : "4.1.03") + " · bruto al cliente" },
+              { t: (mpd ? "MP Delivery" : ml ? "Mercado Pago" : canal) + " a acreditar", c: cuenta },
               { t: "Liquidación", c: "comisión 5.3.05 · retenciones 1.2.04" },
-              { t: destino, c: destino === banco ? "1.1.02" : "billetera" }],
+              { t: destino, c: destino === banco ? "1.1.02" : "1.1.03" }],
       flechas: [
-        { que: "venta", control: "Ventas de " + canal + " en el libro contra el reporte de ventas de la plataforma", cuando: cuando },
-        { que: "liquidación", control: "Cada liquidación de " + canal + " cuadra: bruto − comisión − cargos − retenciones = neto. Y lo que queda a acreditar no tiene más de 30 días", cuando: cuando },
+        { que: "venta", control: "Ventas de " + canal + " en el libro contra el reporte de la plataforma", cuando: cuando },
+        { que: "liquidación", control: "Cada liquidación de " + canal + " cuadra: bruto − comisión − cargos − retenciones = neto. Lo que queda a acreditar no tiene más de 30 días", cuando: cuando },
         { que: "acreditación", control: mpd
-            ? "Cada crédito en " + destino + " con un solo origen: con punto de venta es QR, con referencia de pedido es Delivery, sin ninguno va a la bandeja. Cada liquidación cancela solo lo de su canal, por el ID de la operación. La billetera cierra contra el saldo disponible de MP"
+            ? "Cada crédito en " + destino + " con un solo origen: con punto de venta es QR, con referencia de pedido es Delivery, sin ninguno va a la bandeja"
             : "El neto liquidado por " + canal + " contra lo acreditado en " + destino, cuando: cuando }
       ] });
-  });
+  }
+  if (d.delivery === "si") (d.deliveryCanales || []).forEach(function (c) { canal(c, true); });
+  if (d.ecommerce === "si") (d.ecommerceCanales || []).forEach(function (c) { canal(c, false); });
 
   if (multi) {
     var av = el("p", "aviso", "Varios locales llega después: así se va a ver tu mapa, con un camino por local y una caja por local. Por ahora lo anotamos.");

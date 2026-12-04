@@ -36,6 +36,7 @@
         <li><span>El libro arranca el <span id="fecha">01/12/2026</span>, con la apertura cuadrada.</span></li>
         <li><span><span id="ncontroles">7</span> controles armados a partir de tu mapa.</span></li>
         <li id="li-stock" class="oculto"><span>Falta el stock inicial: podés cargar el mes, pero no cerrarlo sin él.</span></li>
+        <li id="li-fiscal" class="oculto"><span>Faltan tus datos fiscales: sin ellos no prendemos el semáforo del monotributo.</span></li>
         <li id="li-contador"><span>Ya podés invitar a tu contador.</span></li>
       </ul>
       <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
@@ -54,16 +55,14 @@
   document.getElementById("fecha").textContent = f[2] + "/" + f[1] + "/" + f[0];
   document.getElementById("abrir-mes").textContent = "Abrir " + meses[parseInt(f[1], 10) - 1];
   document.getElementById("negocio-label").textContent = "/ " + (d.negocio || "Tu negocio") + " :";
-  var por = { efectivo: 2, tarjeta: 2, qr: 3, transferencia: 1 }, n = 0;
-  (d.cobros || []).forEach(function (k) { n += (por[k] || 0) * Math.max(1, parseInt(d.locales, 10) || 1); });
-  if (d.vendeOnline === "si") n += 3 * (d.canales || []).length;
-  n += R0.mixtas(d).length;
+  var n = R0.contarControles(d);
   document.getElementById("ncontroles").textContent = n;
-  var prof = (d.tieneContador === "si" ? d.profesionales || [] : []).filter(function (x) { return x.nombre || x.email; });
+  var prof = (d.tieneContador === "si" ? d.profesionales || [] : []).filter(function (x) { return x.email; });
   if (prof.length) {
-    document.querySelector("#li-contador span").textContent = "Invitación lista para " + prof.map(function (x) { return x.nombre || x.email; }).join(" y ") + ": sale cuando abrís el mes.";
+    document.querySelector("#li-contador span").textContent = "Invitación lista para " + prof.map(function (x) { return x.email; }).join(" y ") + ": sale cuando abrís el mes.";
     var bi = document.querySelector('.bloque-ink .btn-sec'); if (bi) bi.textContent = prof.length > 1 ? "Ver tus profesionales" : "Ver a tu contador";
   }
+  if (d.datosFiscales === "despues") document.getElementById("li-fiscal").classList.remove("oculto");
   if (d.stockModo === "despues") document.getElementById("li-stock").classList.remove("oculto");
   if (d.empresa !== "si") {
     document.querySelector(".foto-bn h1").textContent = "Guardamos tus respuestas.";

@@ -3,7 +3,7 @@
 // Todos los datos son inventados.
 
 var R0 = (function () {
-  var CLAVE = "finperz-r0-maqueta";
+  var CLAVE = "finperz-r0-maqueta-v3";
   var BASE = {
     nombre: "Ana",
     personal: "si",
@@ -18,19 +18,29 @@ var R0 = (function () {
     cuit: "20-00000000-0",
     condicion: "monotributo",
     categoria: "D",
+    actividad: "bienes",
     iibb: "simplificado",
     cierre: "12-31",
     socios: [{ nombre: "Ana Ejemplo", cuit: "20-00000000-0", pct: 60 }, { nombre: "Socio Ejemplo SA", cuit: "30-00000000-0", pct: 40 }],
     beneficiarios: ["Persona B"],
+    usaMixtas: "si",
     compartidas: ["Visa Banco Norte"],
     mixtasPropias: [],
     tieneContador: "si",
-    profesionales: [{ nombre: "Estudio Ejemplo", email: "estudio@ejemplo.com", tipo: "estudio", confirmar: true, aprobar: false }],
-    locales: 1,
+    profesionales: [{ email: "estudio@ejemplo.com", confirmar: true, aprobar: false }],
+    tipoNegocio: "gastronomia",
+    datosFiscales: "si",
+    tieneLocales: "si",
+    locales: "1",
     nombresLocales: ["Café Ejemplo Centro", "Café Ejemplo Norte", "Local 3", "Local 4", "Local 5"],
     reparto: "ventas",
-    vendeOnline: "no",
-    canales: [],
+    usaPOS: "si",
+    interesPOS: false,
+    tarjetasNegocio: [],
+    ecommerce: "no",
+    ecommerceCanales: [],
+    delivery: "si",
+    deliveryCanales: ["PedidosYa", "Mercado Pago Delivery"],
     stockModo: "detalle",
     stockTotal: 120000000,
     stockItems: [
@@ -43,8 +53,8 @@ var R0 = (function () {
     ],
     pos: "fudo",
     bancos: ["Banco Norte", "Banco Sur"],
-    billeteras: ["Billetera Ejemplo"],
-    cobros: ["efectivo", "tarjeta", "qr"],
+    billeteras: ["Mercado Pago"],
+    cobros: ["efectivo", "mercadopago", "payway"],
     arranque: "2026-12-01"
   };
 
@@ -104,7 +114,9 @@ var R0 = (function () {
       "BBVA", "Banco Macro", "ICBC", "Banco Credicoop", "Banco Supervielle", "Banco Patagonia", "Banco Comafi", "Banco Hipotecario",
       "Banco Santa Fe", "Banco Entre Ríos", "Banco San Juan", "Banco del Chubut", "Banco Columbia", "Banco Industrial (BIND)", "Brubank", "Banco del Sol", "Openbank"],
     billeteras: ["Mercado Pago", "Ualá", "Naranja X", "MODO", "Cuenta DNI", "Personal Pay", "Prex", "Lemon", "Belo", "Claro Pay", "Bimo", "Viumi"],
-    canales: ["PedidosYa", "Rappi", "Uber Eats", "Mercado Pago Delivery", "Tiendanube", "Mercado Libre", "Shopify", "Instagram o WhatsApp"]
+    cobros: [["efectivo", "Efectivo", ""], ["transferencia", "Transferencia", "Directo al banco."], ["mercadopago", "Mercado Pago", "QR y posnet."], ["payway", "Payway", "Posnet con tarjetas."], ["getnet", "Getnet", "Posnet con tarjetas."], ["nave", "Nave", "Posnet con tarjetas."]],
+    ecommerce: ["Empretienda", "Tiendanube", "Wix", "Mercado Libre", "Shopify"],
+    delivery: ["Rappi", "PedidosYa", "Mercado Pago Delivery", "Glovo", "Uber Eats"]
   };
   function iniciales(nombre) {
     var p = nombre.replace(/\(.*?\)/g, "").split(/\s+/).filter(function (w) { return w && !/^(banco|de|del|la|el|y|o)$/i.test(w); });
@@ -175,6 +187,14 @@ var R0 = (function () {
       var items = (datos[clave] || []).slice();
       function pintar() {
         chips.innerHTML = "";
+        var tipoMix = cont.getAttribute("data-mixtas");
+        if (tipoMix) mixtas(leer()).filter(function (n) { return tipoCuenta(n) === tipoMix; }).forEach(function (n) {
+          var c = document.createElement("span"); c.className = "chip chip-mixta";
+          if (cont.hasAttribute("data-catalogo")) c.appendChild(logo(n));
+          c.appendChild(document.createTextNode(n));
+          var tg = document.createElement("span"); tg.className = "label"; tg.textContent = "uso mixto"; tg.style.marginRight = "6px";
+          c.appendChild(tg); chips.appendChild(c);
+        });
         items.forEach(function (t, i) {
           var c = document.createElement("span");
           c.className = "chip";
@@ -188,7 +208,7 @@ var R0 = (function () {
           c.appendChild(b);
           chips.appendChild(c);
         });
-        if (!items.length) {
+        if (!items.length && !chips.children.length) {
           var v = document.createElement("span");
           v.className = "small muted";
           v.textContent = "Todavía no agregaste ninguno.";
@@ -264,12 +284,31 @@ var R0 = (function () {
   // y de las que se agregan directo en "Tu negocio".
   function mixtas(d) {
     d = d || leer();
-    if (d.empresa !== "si" || d.forma !== "humana") return [];
+    if (d.empresa !== "si" || d.forma !== "humana" || d.usaMixtas !== "si") return [];
     var personales = d.personal === "si" ? [].concat(d.personalBancos || [], d.personalBilleteras || [], d.personalTarjetas || []) : [];
     var r = [];
     (d.compartidas || []).forEach(function (n) { if (personales.indexOf(n) >= 0 && r.indexOf(n) < 0) r.push(n); });
     (d.mixtasPropias || []).forEach(function (n) { if (r.indexOf(n) < 0) r.push(n); });
     return r;
+  }
+  // Tipo de una cuenta por su nombre y las listas personales
+  function tipoCuenta(n, d) {
+    d = d || leer();
+    if ((d.personalTarjetas || []).indexOf(n) >= 0 || /^(tarjeta|visa|master|amex)/i.test(n)) return "tarjeta";
+    if ((d.personalBilleteras || []).indexOf(n) >= 0 || /^billetera/i.test(n) || CATALOGO.billeteras.indexOf(n) >= 0) return "billetera";
+    return "banco";
+  }
+  var PROCESADORES = ["payway", "getnet", "nave"];
+  var POR_COBRO = { efectivo: 2, transferencia: 1, mercadopago: 3, payway: 3, getnet: 3, nave: 3 };
+  // Cantidad de controles del mapa (misma lógica que 06-mapa.html)
+  function contarControles(d) {
+    d = d || leer();
+    if (d.empresa !== "si") return 0;
+    var locales = d.tieneLocales === "si" ? Math.max(1, parseInt(d.locales, 10) || 1) : 1, n = 0;
+    (d.cobros || []).forEach(function (k) { n += (POR_COBRO[k] || 0) * locales; });
+    if (d.ecommerce === "si") n += 3 * (d.ecommerceCanales || []).length;
+    if (d.delivery === "si") n += 3 * (d.deliveryCanales || []).length;
+    return n + mixtas(d).length;
   }
   // Total del stock inicial en centavos (0 si lo carga después)
   function stockCentavos(d) {
@@ -281,7 +320,7 @@ var R0 = (function () {
     return t;
   }
 
-  return { leer: leer, guardar: guardar, pesos: pesos, mixtas: mixtas, stockCentavos: stockCentavos, logo: logo, buscador: buscador, CATALOGO: CATALOGO };
+  return { leer: leer, guardar: guardar, pesos: pesos, mixtas: mixtas, stockCentavos: stockCentavos, logo: logo, buscador: buscador, CATALOGO: CATALOGO, tipoCuenta: tipoCuenta, contarControles: contarControles, PROCESADORES: PROCESADORES, refrescar: function () { mostrarSegun(); } };
 })();
 
 // Versión 2: transición al cambiar de paso (apagada con prefers-reduced-motion)

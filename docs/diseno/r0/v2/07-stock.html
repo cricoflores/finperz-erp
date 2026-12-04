@@ -37,16 +37,19 @@
   <li class="hecho"><span class="seg"></span><span class="nombre">Vos</span></li>
   <li class="hecho"><span class="seg"></span><span class="nombre">Tus finanzas</span></li>
   <li class="hecho"><span class="seg"></span><span class="nombre">Tu negocio</span></li>
+  <li class="hecho"><span class="seg"></span><span class="nombre">Tu estructura</span></li>
   <li class="hecho"><span class="seg"></span><span class="nombre">Tu mapa</span></li>
   <li class="actual" aria-current="step"><span class="seg"></span><span class="nombre">Tu stock</span></li>
   <li><span class="seg"></span><span class="nombre">Primer día</span></li>
 </ol>
 <main>
-  <p class="label">Paso 5 de 6</p>
+  <p class="label">Paso 6 de 7</p>
   <h1>¿Cuánta mercadería tenés?</h1>
   <p class="bajada">Contá lo que había en el depósito el día de arranque (lo confirmás en el paso que sigue). Es tu stock inicial: entra en la apertura y es el punto de partida del costo de mercadería. No cuentes lo vencido o roto, ni la cafetera o la heladera: esas van como bienes de uso.</p>
 
   <p class="aviso" data-si="empresa=no">No cargaste un negocio, así que no hay stock que cargar. <a href="04-negocio.html">Volver a Tu negocio</a>.</p>
+
+  <p class="aviso" data-si="tipoNegocio=servicios">En un negocio de servicios no hay mercadería: este paso no aplica. Podés seguir.</p>
 
   <div data-si="empresa=si">
     <fieldset class="campo">
@@ -83,8 +86,8 @@
   </div>
 
   <div class="acciones">
-    <a class="btn btn-sec" href="05-mapa.html">Volver</a>
-    <a class="btn btn-ink" id="seguir" href="07-primer-dia.html">Seguir</a>
+    <a class="btn btn-sec" href="06-mapa.html">Volver</a>
+    <a class="btn btn-ink" id="seguir" href="08-primer-dia.html">Seguir</a>
   </div>
 </main>
 <script>
