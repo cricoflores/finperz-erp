@@ -1,6 +1,6 @@
 import {
-  aprobarCierre, consultarCuestionario, consultarEstructura, consultarPendientesCierre, consultarSaldo, consultarSujeto, crearCredencialAsistente,
-  ejecutarComando, ErrorOperacion, importarArchivo, listarCredencialesAsistente, listarPropuestas,
+  aprobarCierre, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarPendientesCierre, consultarSaldo, consultarSujeto, crearCredencialAsistente,
+  ejecutarComando, ErrorOperacion, importarArchivo, importarCreditosMp, listarCredencialesAsistente, listarPropuestas,
   prepararCierre, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
   validarClaveIdempotencia, validarEntrada, type ActorOperacion,
 } from '@finperz/motor';
@@ -75,6 +75,13 @@ const operacionesMcp = {
     (actor, d, clave) => ejecutarComando(actor, 'cambiar_condicion_fiscal', clave, d), true),
   emitir_invitaciones: operacion(z.strictObject({ sujeto_id: id }),
     (actor, d, clave) => ejecutarComando(actor, 'emitir_invitaciones', clave, d), true),
+  consultar_mapa_cobro: operacion(z.strictObject(libro), (actor, d) => consultarMapaCobro(actor, d.libro_id)),
+  guardar_mapa_cobro: operacion(z.object({}).passthrough(),
+    (actor, d, clave) => ejecutarComando(actor, 'guardar_mapa_cobro', clave, d), true),
+  convertir_en_agrupadora: operacion(z.object({}).passthrough(),
+    (actor, d, clave) => ejecutarComando(actor, 'convertir_en_agrupadora', clave, d), true),
+  importar_creditos_mp: operacion(z.object({}).passthrough(),
+    (actor, d, clave) => importarCreditosMp(actor, clave, d), true),
   importar_archivo: operacion(z.strictObject({
     ...libro, cuenta_id: id, formato: z.literal('csv_generico'), nombre_archivo: z.string(),
     contenido: z.string().max(1_000_000),
@@ -100,6 +107,10 @@ export const herramientasMcp = {
   responder_vos: 'Responder el cuestionario de entrada está reservado a la persona titular.',
   responder_finanzas: 'Responder el cuestionario de entrada está reservado a la persona titular.',
   responder_negocio: 'Responder el cuestionario de entrada está reservado a la persona titular.',
+  consultar_mapa_cobro: 'Consultá los caminos de cobro y los controles pendientes del libro.',
+  guardar_mapa_cobro: 'Guardar el mapa y sus cuentas está reservado a la persona dueña del libro.',
+  convertir_en_agrupadora: 'Reclasificar el saldo de la cuenta de tarjetas está reservado a la persona dueña del libro.',
+  importar_creditos_mp: 'Preparar créditos de Mercado Pago para revisión está reservado a personas con permiso para confirmar propuestas.',
   consultar_estructura: 'Consultá los locales, cuentas y canales del negocio asociado a la credencial.',
   completar_datos_fiscales: 'Completar los datos fiscales está reservado a la persona dueña del negocio.',
   guardar_estructura: 'Guardar la estructura está reservado a la persona dueña del negocio.',

@@ -138,6 +138,7 @@ beforeAll(async () => {
     renglones: [{ cuenta_id: cuentaPanaderia('1.1.01'), debe: '900' }, { cuenta_id: cuentaPanaderia('3.1.01'), haber: '900' }],
   }), contexto(libroPanaderiaId)), 201);
   await conPostgres(async (bd) => {
+    await bd`insert into public.mapas_cobro (libro_id, caminos) values (${libroCafeId}, '[]')`;
     [{ contribuyente_id: cafeContribuyenteId }] = await bd<{ contribuyente_id: string }[]>`
       select contribuyente_id from public.sujetos where id = ${cafeId}`;
     [{ contribuyente_id: otroContribuyenteId }] = await bd<{ contribuyente_id: string }[]>`
@@ -246,6 +247,8 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
   const usuarios = await bd<{ id: string }[]>`select id from public.usuarios order by id`;
   expect(usuarios.map(({ id }) => id), 'aislamiento de public.usuarios').toEqual([tercero.id]);
   expect(await bd`select id from public.cuentas where libro_id = ${libroCafeId}`, 'aislamiento de public.cuentas').toHaveLength(0);
+  expect(await bd`select libro_id from public.mapas_cobro where libro_id = ${libroCafeId}`, 'aislamiento de public.mapas_cobro')
+    .toHaveLength(0);
   expect(await bd`select id from public.renglones where cuenta_id = ${cuentaConMovimientos}`,
     'aislamiento de public.renglones').toHaveLength(0);
   expect(await bd`select id from public.asientos where libro_id = ${libroCafeId}`,
@@ -388,9 +391,9 @@ test('carga el modelo completo de gastronomía y protege la cuenta con movimient
   const modelo = {
     '1.1': 3, '1.2': 4, '1.3': 1, '1.4': 2,
     '2.1': 2, '2.2': 1, '2.3': 4, '2.4': 2, '2.5': 2, '2.6': 1,
-    '3.1': 2, '3.2': 2, '4.1': 2, '5.1': 1, '5.2': 4, '5.3': 8, '5.4': 4, '5.5': 3, '5.6': 2,
+    '3.1': 2, '3.2': 2, '4.1': 2, '5.1': 1, '5.2': 4, '5.3': 8, '5.4': 4, '5.5': 4, '5.6': 2,
   };
-  const codigos = [...rubros.map((_, indice) => String(indice + 1))];
+  const codigos = ['1.2.07', ...rubros.map((_, indice) => String(indice + 1))];
   for (const [codigo, cantidad] of Object.entries(modelo)) {
     codigos.push(codigo);
     for (let n = 1; n <= cantidad; n += 1) codigos.push(`${codigo}.${String(n).padStart(2, '0')}`);
@@ -409,7 +412,7 @@ test('carga el modelo completo de gastronomía y protege la cuenta con movimient
       naturaleza: esAcreedora ? 'acreedora' : 'deudora',
     });
   }
-  expect(plan.some(({ nombre }) => /\biva\b/i.test(nombre))).toBe(false);
+  expect(plan.filter(({ nombre }) => /\biva\b/i.test(nombre)).map(({ codigo }) => codigo)).toEqual(['1.2.07']);
   expect(porCodigo.get('2.6.01')?.nombre).toBe('Propinas a distribuir');
   expect(porCodigo.get('1.4.02')?.nombre).toBe('Amortización acumulada');
   const caja = porCodigo.get('1.1.01')!;
@@ -596,15 +599,19 @@ const reglasDelArbol = [
     },
   },
   {
-    nombre: 'una cuenta con renglones no admite subcuentas',
+    nombre: 'una cuenta con saldo propio no puede quedar como agrupadora',
     errorSinProteccion: 'promise resolved',
-    quitar: (tx: TransaccionPrueba) => tx`alter table public.renglones drop constraint renglones_cuenta_fk`,
+    quitar: (tx: TransaccionPrueba) => tx`alter table public.cuentas disable trigger cuentas_saldo_propio_cero`,
     comprobar: async (tx: TransaccionPrueba) => {
+      const [padre] = await tx<{ id: string }[]>`select id from public.cuentas
+        where libro_id = ${libroPanaderiaId} and codigo = '1.1.01'`;
       await expect(tx.savepoint(async (intento) => {
-        await crearCuentaDePrueba(intento, '1.1.01.01', cuentaConMovimientos);
+        await intento`insert into public.cuentas (libro_id, codigo, padre_id, nombre, tipo, naturaleza, moneda)
+          values (${libroPanaderiaId}, '1.1.01.01', ${padre.id}, 'Caja inventada', 'activo', 'deudora', 'ARS')`;
+        await intento`set constraints public.cuentas_saldo_propio_cero immediate`;
       })).rejects.toMatchObject({
-        constraint_name: 'cuentas_sin_movimientos_al_crecer',
-        message: 'La cuenta tiene movimientos; creá la subcuenta en otro rubro o movelos primero',
+        constraint_name: 'cuentas_saldo_propio_cero',
+        message: 'La cuenta tiene saldo; reclasificalo a las subcuentas en la misma operación.',
       });
     },
   },
@@ -631,9 +638,9 @@ const reglasDelArbol = [
     },
   },
   {
-    nombre: 'un renglón solo referencia una cuenta imputable',
+    nombre: 'un renglón nuevo solo referencia una cuenta imputable',
     errorSinProteccion: 'promise resolved',
-    quitar: (tx: TransaccionPrueba) => tx`alter table public.renglones drop constraint renglones_cuenta_fk`,
+    quitar: (tx: TransaccionPrueba) => tx`alter table public.renglones disable trigger renglones_verificar_imputable`,
     comprobar: async (tx: TransaccionPrueba) => {
       const [raiz] = await crearCuentaDePrueba(tx, '9', null);
       const [asiento] = await tx<{ id: string }[]>`insert into public.asientos
@@ -642,7 +649,7 @@ const reglasDelArbol = [
       await expect(tx.savepoint(async (intento) => {
         await intento`insert into public.renglones (asiento_id, orden, cuenta_id, debe, moneda)
           values (${asiento.id}, 1, ${raiz.id}, 100, 'ARS')`;
-      })).rejects.toMatchObject({ constraint_name: 'renglones_cuenta_fk' });
+      })).rejects.toMatchObject({ constraint_name: 'renglones_cuenta_imputable' });
     },
   },
 ];

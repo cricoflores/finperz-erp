@@ -68,12 +68,12 @@ El cuestionario tiene ahora **7 pasos**: Vos, Tus finanzas, Tu negocio, Tu estru
    - bancos, billeteras y tarjetas del negocio. Las de uso mixto **ya aparecen cargadas**;
    - **"¿Por dónde cobrás?"**: efectivo, transferencia, Mercado Pago (QR y Point), Payway, Getnet y Nave, con "después vemos otros";
    - **"¿Tenés e-commerce?"**: Empretienda, Tiendanube, Wix, Mercado Libre y Shopify. Se anota y llega después;
-   - **"¿Tenés delivery?"**: Rappi, PedidosYa, Mercado Pago, Glovo y Uber Eats. Entra ahora.
+   - **"¿Tenés delivery?"**: Rappi, PedidosYa, Mercado Pago Delivery y Uber Eats. Glovo queda anotado para después.
 5. **Después vienen el mapa (`06`), el stock (`07`) y el primer día con la apertura (`08`).**
 
 **Procesadores de tarjetas (criterio del Experto)**
 - **Cuentas:** una "a acreditar" por procesador: 1.2.01.01 Payway, 1.2.01.02 Getnet y 1.2.01.03 Nave. La marca y el tipo de tarjeta van como dimensión.
-- **Mercado Pago:** Point queda en 1.2.02, junto con el QR; MP Delivery, en 1.2.05.
+- **Mercado Pago:** Point queda en 1.2.02, junto con el QR; MP Delivery, en 1.2.05.01.
 - **Asiento:** uno por liquidación. El control en la v1 es **por lote y día** contra Fudo; el control por cupón llega después.
 - **Descuentos de la liquidación:**
   - arancel y su IVA → 5.3.05;
@@ -151,13 +151,15 @@ El criterio general es que el cuestionario pregunte todo ahora. Lo que no es de 
 **Venta online y apps** (criterio del Experto)
 - La pregunta es "¿Vendés online o por apps?", con PedidosYa, Rappi, Uber Eats, Mercado Pago Delivery, Tiendanube, Mercado Libre, Shopify e Instagram o WhatsApp, cada uno con su placeholder de logo.
 - **Cada canal suma un camino al mapa** con 3 controles:
-  - venta (4.1.02 o 4.1.03, por el bruto al cliente) → plataforma a acreditar (una cuenta por plataforma, 1.2.05…; Mercado Libre usa 1.2.02 Mercado Pago);
+  - venta (4.1.02 o 4.1.03, por el bruto al cliente) → plataforma a acreditar (una cuenta por app elegida bajo 1.2.05, con código fijo);
   - → liquidación (comisión en 5.3.05 con IVA, retenciones de IIBB en 1.2.04; tiene que cumplirse bruto − comisión − cargos − retenciones = neto; si queda algo a acreditar, no puede tener más de 30 días);
   - → acreditación del neto en el banco o la billetera.
 - **Qué entra en la v1** (lo confirmó Cristian): **Rappi, Uber Eats, PedidosYa y Mercado Pago Delivery**, con la liquidación cargada a mano o por CSV.
+  - 1.2.05 agrupa las cuentas elegidas: 1.2.05.01 Mercado Pago Delivery, 1.2.05.02 PedidosYa, 1.2.05.03 Rappi y 1.2.05.04 Uber Eats.
+  - 1.2.07 Retenciones de IVA y Ganancias a recuperar va siempre en el plan modelo. 1.2.06 queda libre.
   - Mercado Pago es las dos cosas en Raus: el **QR del local** (camino QR → billetera) y una **app de delivery** con su propio camino (venta → MP Delivery a acreditar → liquidación → billetera MP).
   - **Criterio del Experto para separar los dos orígenes:**
-    - Cuentas aparte: 1.2.05 MP Delivery a acreditar y 1.2.02 QR a acreditar. Las ventas de QR van a 4.1.01 y las de Delivery a 4.1.02.
+    - Cuentas aparte: 1.2.05.01 Mercado Pago Delivery a acreditar y 1.2.02 QR y Point a acreditar. Las ventas de QR van a 4.1.01 y las de Delivery a 4.1.02.
     - Una sola billetera (1.1.03), que lleva el dinero **disponible**. Lo que está "a liberar" queda en la cuenta a acreditar de su canal.
     - Cada crédito tiene un solo origen:
       - con punto de venta o caja, es QR;

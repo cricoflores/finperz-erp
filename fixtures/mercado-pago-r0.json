@@ -1,0 +1,9 @@
+{
+  "nombre_archivo": "mercado-pago-ejemplo.json",
+  "filas": [
+    { "operacion_id": "mp-ejemplo-qr", "fecha": "2090-01-08", "punto_venta": "caja-ejemplo", "referencia_pedido": null, "importe": "6250" },
+    { "operacion_id": "mp-ejemplo-delivery", "fecha": "2090-01-08", "punto_venta": null, "referencia_pedido": "pedido-ejemplo", "importe": "3775" },
+    { "operacion_id": "mp-ejemplo-sin-origen", "fecha": "2090-01-08", "punto_venta": null, "referencia_pedido": null, "importe": "2010" },
+    { "operacion_id": "mp-ejemplo-dudoso", "fecha": "2090-01-08", "punto_venta": "caja-ejemplo", "referencia_pedido": "pedido-ejemplo", "importe": "915" }
+  ]
+}
