@@ -105,7 +105,16 @@ El criterio general es que el cuestionario pregunte todo ahora. Lo que no es de 
   - → acreditación del neto en el banco o la billetera.
 - **Qué entra en la v1** (lo confirmó Cristian): **Rappi, Uber Eats, PedidosYa y Mercado Pago Delivery**, con la liquidación cargada a mano o por CSV.
   - Mercado Pago es las dos cosas en Raus: el **QR del local** (camino QR → billetera) y una **app de delivery** con su propio camino (venta → MP Delivery a acreditar → liquidación → billetera MP).
-  - Las dos liquidaciones caen en la misma billetera, así que el control de acreditación separa los dos orígenes. El criterio para separarlos lo define el Experto.
+  - **Criterio del Experto para separar los dos orígenes:**
+    - Cuentas aparte: 1.2.05 MP Delivery a acreditar y 1.2.02 QR a acreditar. Las ventas de QR van a 4.1.01 y las de Delivery a 4.1.02.
+    - Una sola billetera (1.1.03), que lleva el dinero **disponible**. Lo que está "a liberar" queda en la cuenta a acreditar de su canal.
+    - Cada crédito tiene un solo origen:
+      - con punto de venta o caja, es QR;
+      - con referencia de pedido, es Delivery;
+      - sin ninguno de los dos, va a la bandeja.
+    - Cada liquidación cancela solo lo de su canal, por el ID de la operación. Nunca se imputa al otro canal "para que cierre".
+    - La billetera cierra contra el saldo disponible del reporte de MP, y eso no se acepta con motivo.
+    - Hay que confirmar los nombres de las columnas con un reporte real de MP, que mira Cristian en su máquina sin subirlo al repo.
 - **Qué llega después:** la tienda propia y los marketplaces (Tiendanube, Shopify, Mercado Libre) y los importadores automáticos.
 
 ## Versión 2: qué cambia
