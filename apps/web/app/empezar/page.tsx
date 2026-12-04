@@ -13,7 +13,7 @@ const momentos = [
 
 export default async function Bienvenida() {
   const { cuestionario } = await leerCuestionario();
-  if (cuestionario.sujeto) redirect('/empezar/resumen');
+  if (cuestionario.sujeto) redirect(cuestionario.siguiente_paso === 'estructura' ? '/empezar/estructura' : '/empezar/resumen');
   const siguiente = cuestionario.siguiente_paso ? rutaDelPaso[cuestionario.siguiente_paso] : null;
   const empezado = cuestionario.nombre !== null;
   return (

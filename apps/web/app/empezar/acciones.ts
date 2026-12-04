@@ -11,7 +11,9 @@ export type EstadoDePaso = { errores?: string[] };
 const pasos = {
   vos: { operacion: 'responder_vos', siguiente: '/empezar/finanzas' },
   finanzas: { operacion: 'responder_finanzas', siguiente: '/empezar/negocio' },
-  negocio: { operacion: 'responder_negocio', siguiente: '/empezar/resumen' },
+  negocio: { operacion: 'responder_negocio', siguiente: '/empezar/estructura' },
+  estructura: { operacion: 'guardar_estructura', siguiente: '/empezar/resumen' },
+  datos_fiscales: { operacion: 'completar_datos_fiscales', siguiente: '/empezar/resumen' },
 } as const;
 
 // Cada paso llama a la misma operación que la API: las reglas y los rechazos son los del motor.
@@ -36,6 +38,13 @@ async function responder(paso: keyof typeof pasos, campos: FormData): Promise<Es
     }
     return { errores: ['No pudimos guardar tus respuestas. Probá de nuevo en unos minutos.'] };
   }
+  if (paso === 'negocio') {
+    const registro = datos as Record<string, unknown>;
+    if (registro.lleva_negocio === false) redirect('/empezar/resumen');
+    if (typeof registro.sujeto_id === 'string' && registro.sujeto_id) {
+      redirect(`/empezar/estructura?sujeto=${encodeURIComponent(registro.sujeto_id)}`);
+    }
+  }
   redirect(pasos[paso].siguiente);
 }
 
@@ -47,4 +56,10 @@ export async function responderFinanzas(_: EstadoDePaso, campos: FormData) {
 }
 export async function responderNegocio(_: EstadoDePaso, campos: FormData) {
   return responder('negocio', campos);
+}
+export async function guardarEstructura(_: EstadoDePaso, campos: FormData) {
+  return responder('estructura', campos);
+}
+export async function completarDatosFiscales(_: EstadoDePaso, campos: FormData) {
+  return responder('datos_fiscales', campos);
 }

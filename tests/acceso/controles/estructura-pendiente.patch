@@ -1,0 +1,8 @@
+diff --git a/apps/web/app/empezar/cuestionario.ts b/apps/web/app/empezar/cuestionario.ts
+--- a/apps/web/app/empezar/cuestionario.ts
++++ b/apps/web/app/empezar/cuestionario.ts
+@@ -48,3 +48,3 @@ export async function leerCuestionario() {
+ export function estaCompleto(cuestionario: Cuestionario) {
+-  return cuestionario.negocio !== null && cuestionario.siguiente_paso !== 'estructura';
++  return cuestionario.negocio !== null;
+ }

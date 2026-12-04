@@ -16,6 +16,10 @@ export type Sujeto = {
   socios: Socio[]; personas_que_retiran: { nombre: string }[]; uso_mixto: Cuenta[];
 };
 
+export type OtroNegocio = {
+  sujeto_id: string; nombre: string; libro_id: string; siguiente_paso: 'negocio' | 'estructura' | null;
+};
+
 // Lo que devuelve la consulta del cuestionario, con los campos que usan las pantallas.
 export type Cuestionario = {
   nombre: string | null;
@@ -23,13 +27,16 @@ export type Cuestionario = {
   finanzas: Finanzas | null;
   negocio: { lleva_negocio: boolean } | null;
   sujeto: Sujeto | null;
-  siguiente_paso?: 'vos' | 'finanzas' | 'negocio' | null;
+  siguiente_paso?: 'vos' | 'finanzas' | 'negocio' | 'estructura' | null;
   pendientes: { codigo: string; texto: string }[];
   avisos?: string[];
+  otros_negocios?: OtroNegocio[];
   arca: { disponible: boolean; aviso: string };
 };
 
-export const rutaDelPaso = { vos: '/empezar/vos', finanzas: '/empezar/finanzas', negocio: '/empezar/negocio' } as const;
+export const rutaDelPaso = {
+  vos: '/empezar/vos', finanzas: '/empezar/finanzas', negocio: '/empezar/negocio', estructura: '/empezar/estructura',
+} as const;
 
 // La persona ya pasó por el segundo factor: el motor lo verifica. Sin sesión, vuelve al ingreso.
 export async function leerCuestionario() {
@@ -39,5 +46,5 @@ export async function leerCuestionario() {
 }
 
 export function estaCompleto(cuestionario: Cuestionario) {
-  return cuestionario.negocio !== null;
+  return cuestionario.negocio !== null && cuestionario.siguiente_paso !== 'estructura';
 }

@@ -61,25 +61,32 @@ export function ListaDeNombres({ id, etiqueta, ejemplo, valores, alCambiar, maxi
 const campos: Record<string, string> = {
   nombre: 'Nombre', correo: 'Email', especialidad: 'Qué hace', cuit: 'CUIT', razon_social: 'Razón social',
   condicion_iva: 'Condición en IVA', categoria: 'Categoría', actividad: 'Actividad', regimen_iibb: 'Ingresos Brutos',
-  cierre_ejercicio: 'Cierre del ejercicio', porcentaje: 'Porcentaje', tipo_negocio: 'Tipo de negocio', forma: 'Cómo está armado',
-  socios: 'Socios', personas_que_retiran: 'Personas que retiran', uso_mixto: 'Uso mixto', cuentas_personales: 'Cuentas personales',
+  cierre_ejercicio: 'Cierre del ejercicio', porcentaje: 'Porcentaje', porcentaje_centesimos: 'Porcentaje',
+  tipo_negocio: 'Tipo de negocio', forma: 'Cómo está armado', socios: 'Socios',
+  personas_que_retiran: 'Personas que retiran', uso_mixto: 'Uso mixto', cuentas_personales: 'Cuentas personales',
   datos_fiscales: 'Datos fiscales', fiscal: 'Datos fiscales', lleva_negocio: 'Negocio',
   lleva_finanzas_personales: 'Finanzas personales', profesionales: 'Profesionales',
+  locales: 'Locales', cantidad: 'Cantidad de locales', reparto: 'Reparto entre locales', detalle: 'Locales',
+  punto_venta: 'Punto de venta', bancos: 'Bancos', billeteras: 'Billeteras', tarjetas: 'Tarjetas',
+  cobros: 'Cobros', ecommerce: 'E-commerce', delivery: 'Delivery', empresas: 'Empresas', negocios: 'Empresas',
+  primera: 'Primera empresa', estructura: 'Estructura',
 };
 const elementos: Record<string, string> = {
   profesionales: 'Profesional', socios: 'Socio', uso_mixto: 'Uso mixto', cuentas_personales: 'Cuenta personal',
-  personas_que_retiran: 'Persona que retira',
+  personas_que_retiran: 'Persona que retira', detalle: 'Local', negocios: 'Empresa',
 };
 
-// El servidor nombra el campo como en la API (`socios[1].cuit: …`). La pantalla lo muestra con el nombre de la pregunta.
+// El servidor nombra el campo como en la API (`socios[1].cuit: …` o `empresas.negocios[1].cuit: …`).
+// La pantalla lo muestra con el nombre de la pregunta.
 export function textoDelError(mensaje: string) {
-  const partes = /^([a-z_]+(?:\[\d+\])?(?:\.[a-z_]+)*): ([\s\S]+)$/.exec(mensaje);
+  const partes = /^([a-z_]+(?:\[\d+\])?(?:\.[a-z_]+(?:\[\d+\])?)*): ([\s\S]+)$/.exec(mensaje);
   if (!partes) return mensaje;
   const trozos = partes[1].split('.');
   const hoja = trozos[trozos.length - 1];
-  const indice = /^([a-z_]+)\[(\d+)\]$/.exec(trozos[0]);
+  const conIndice = trozos.find((t) => /\[\d+\]$/.test(t));
+  const indice = conIndice ? /^([a-z_]+)\[(\d+)\]$/.exec(conIndice) : null;
   const elemento = indice ? `${elementos[indice[1]] ?? campos[indice[1]] ?? indice[1]} ${parseInt(indice[2], 10) + 1}` : null;
-  const etiqueta = elemento ? (trozos.length > 1 ? `${elemento} · ${campos[hoja] ?? hoja}` : elemento) : campos[hoja] ?? hoja;
+  const etiqueta = elemento ? (hoja !== conIndice ? `${elemento} · ${campos[hoja] ?? hoja}` : elemento) : campos[hoja] ?? hoja;
   return `${etiqueta}: ${partes[2]}`;
 }
 

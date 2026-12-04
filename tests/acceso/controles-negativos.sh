@@ -78,4 +78,6 @@ probar_control aal2 '1 · La contraseña sola' 'La contraseña sola debe llevar 
 probar_control fzia '5 · La clave de asistente' 'El formulario rechaza fzia_ como contraseña.'
 probar_control salir '4 · Salir borra la sesión' 'Salir borra las cookies de sesión.'
 probar_control recorrido '8 · Sin sesión' 'Sin sesión, el recorrido manda a entrar.'
+probar_control estructura-pendiente '9 · Paso 4' 'Sin estructura, el inicio lleva al paso 4.'
+probar_control estructura-orden '10 · Paso 4' 'Un negocio sin paso 3 vuelve a Tu negocio.'
 comprobar_arbol_limpio
