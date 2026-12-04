@@ -279,7 +279,7 @@ test('"Sí" a las finanzas personales crea el sujeto personal de la persona, con
 test('el mismo CUIT reusa el contribuyente del titular, aunque el primer negocio venga del alta de la fase 1', async () => {
   const persona = await entrar(correo('mismo-cuit'), true);
   const { id: anterior } = await conEstado(crearSujeto(solicitud(persona.token, '/sujetos', 'POST', {
-    nombre: 'Café Anterior Ejemplo', tipo: 'persona_humana', cuit: cuitOtraPersona, condicion: 'monotributo', categoria: 'B', desde: '2026-01-01',
+    nombre: 'Café Anterior Ejemplo', tipo: 'persona_humana', cuit: cuitOtraPersona, condicion: 'monotributo', categoria: 'D', desde: '2026-01-01',
   })), 201);
   await conEstado(vos(persona, { nombre: 'Persona E' }), 200);
   await conEstado(finanzas(persona, { lleva_finanzas_personales: false }), 200);
@@ -466,9 +466,9 @@ const protecciones: {
   {
     nombre: 'una sociedad no es monotributista',
     quitar: quitarTrigger('public.condiciones_fiscales', 'condiciones_monotributo_persona_humana'),
-    // Con hasta, para no chocar con la condición abierta de la sociedad: solo queda en juego esta protección.
-    comprobar: (tx) => rechaza(tx, (sp) => sp`insert into public.condiciones_fiscales (sujeto_id, condicion, categoria, desde, hasta)
-      values (${sociedadId}, 'monotributo', 'D', '2099-01-01', '2099-12-31')`, { code: '23514', constraint_name: 'condiciones_monotributo_persona_humana' }),
+    // La vigencia anterior no se solapa con la vigente de la sociedad.
+    comprobar: (tx) => rechaza(tx, async (sp) => sp`insert into public.condiciones_fiscales (contribuyente_id, condicion, categoria, desde, hasta)
+      values (${await contribuyenteDe(sp, sociedadId)}, 'monotributo', 'D', '1900-01-01', '1900-12-31')`, { code: '23514', constraint_name: 'condiciones_monotributo_persona_humana' }),
   },
   {
     nombre: 'los socios suman 100 % y cumplen el mínimo de la forma',

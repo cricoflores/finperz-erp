@@ -7,6 +7,7 @@ import { type ActorOperacion } from './auth';
 import { consultarFuente, tipoCotizacionPredeterminado, type FuenteCotizaciones } from './cotizaciones';
 import { centavosDesdeDecimal, tasaDesdeDecimal } from './dinero';
 import { ErrorOperacion } from './errores';
+import { catalogoEstructura, cuentasDeLaEstructura, datosEstructura, type Estructura } from './estructura';
 import { hoyEnArgentina } from './fecha';
 import { validarClaveIdempotencia, validarEntrada as validar } from './validacion';
 
@@ -94,6 +95,7 @@ const datosFiscales = z.strictObject({
   cierre_ejercicio: z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'debe tener el formato MM-DD').optional(),
 });
 const negocioBase = {
+  sujeto_id: identificador.optional(),
   lleva_negocio: z.boolean(),
   tipo_negocio: z.enum(['gastronomia', 'comercio', 'servicios', 'otro']).optional(),
   nombre: textoCorto(160).optional(),
@@ -135,6 +137,15 @@ const datosComando = {
     })).max(50).optional(),
   }),
   emitir_invitaciones: z.strictObject({ sujeto_id: identificador }),
+  completar_datos_fiscales: z.strictObject({ sujeto_id: identificador, fiscal: datosFiscales }),
+  guardar_estructura: z.strictObject({
+    sujeto_id: identificador,
+    estructura: datosEstructura,
+    empresas: z.strictObject({
+      primera: z.int().min(0).max(4),
+      negocios: z.array(z.strictObject({ nombre: textoCorto(160), cuit: cuitConOSinGuiones.nullish() })).min(2).max(5),
+    }).optional(),
+  }),
   importar_archivo: pedidoImportacion.extend({
     huella: z.string().regex(/^[0-9a-f]{64}$/, 'debe tener 64 caracteres hexadecimales'),
     filas: z.array(movimientoImportado).min(1).max(5000),
@@ -213,6 +224,9 @@ function traducirErrorDb(
   if (restriccion === 'asientos_apertura_unica') throw new ErrorOperacion('conflicto', mensaje);
   if (codigo === 'P0002') {
     if (comando === 'aprobar_cierre') throw new ErrorOperacion('no_encontrado', 'No se encontró el pedido de cierre.');
+    if (comando === 'completar_datos_fiscales' || comando === 'guardar_estructura' || comando === 'responder_negocio') {
+      throw new ErrorOperacion('no_encontrado', 'No se encontró el negocio.');
+    }
     if (comando === 'registrar_asiento') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'cambiar_llave_ia') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
@@ -301,9 +315,9 @@ export function consultarSujeto(usuario: ActorOperacion, id: string, enFecha: st
     const libros = await tx.selectFrom('libros').select([
       'id', 'nombre', 'moneda_base', sql<string>`fecha_arranque::text`.as('fecha_arranque'),
     ]).where('sujeto_id', '=', sujetoId).orderBy('nombre').execute();
-    const condicion = await tx.selectFrom('condiciones_fiscales').select([
+    const condicion = sujeto.contribuyente_id === null ? null : await tx.selectFrom('condiciones_fiscales').select([
       'condicion', 'categoria', sql<string>`desde::text`.as('desde'), sql<string | null>`hasta::text`.as('hasta'),
-    ]).where('sujeto_id', '=', sujetoId)
+    ]).where('contribuyente_id', '=', sujeto.contribuyente_id)
       .where(sql<boolean>`desde <= ${fecha}::date and (hasta is null or hasta > ${fecha}::date)`)
       .executeTakeFirst();
     const membresias = await tx.selectFrom('membresias as m')
@@ -680,6 +694,7 @@ const avisoArca = 'Traer de ARCA todavía no está disponible: cargá los datos 
 
 // El cuestionario del usuario, con lo que ya creó y lo que le falta. Solo lo ve quien lo responde.
 export function consultarCuestionario(usuario: ActorOperacion) {
+  const fecha = hoyEnArgentina();
   return comoUsuario(usuario, async (tx) => {
     const { rows: [cuestionario] } = await sql<{
       nombre: string | null; profesionales: unknown[]; finanzas: Record<string, unknown> | null;
@@ -699,10 +714,11 @@ export function consultarCuestionario(usuario: ActorOperacion) {
       cuit: string | null; razon_social: string | null; regimen_iibb: string | null; cierre_ejercicio: string | null;
       libro_id: string; fecha_arranque: string; semaforo_monotributo: boolean; condicion: string | null; categoria: string | null; actividad: string | null;
       invitaciones_pendientes: number; socios: unknown[]; personas_que_retiran: unknown[]; uso_mixto: unknown[];
+      estructura_guardada: boolean;
     }>`
       select s.id, s.nombre, s.contribuyente_id, t.forma, s.tipo_negocio, t.titular, s.cuit, t.razon_social, t.regimen_iibb,
         t.cierre_ejercicio, l.id as libro_id, l.fecha_arranque::text as fecha_arranque, t.semaforo_monotributo,
-        c.condicion, c.categoria, c.actividad,
+        c.condicion, c.categoria, c.actividad, e.estructura is not null as estructura_guardada,
         (select count(*)::int from public.invitaciones i where i.sujeto_id = s.id and i.enviada_en is null) as invitaciones_pendientes,
         coalesce((select jsonb_agg(jsonb_build_object('nombre', x.nombre, 'cuit', x.cuit,
           'porcentaje_centesimos', x.porcentaje_centesimos) order by x.orden) from public.socios x
@@ -714,7 +730,9 @@ export function consultarCuestionario(usuario: ActorOperacion) {
       from public.sujetos s
         join public.contribuyentes t on t.id = s.contribuyente_id
         join public.libros l on l.sujeto_id = s.id
-        left join public.condiciones_fiscales c on c.sujeto_id = s.id and c.hasta is null
+        left join public.estructuras_negocio e on e.sujeto_id = s.id
+        left join public.condiciones_fiscales c on c.contribuyente_id = s.contribuyente_id
+          and c.desde <= ${fecha}::date and (c.hasta is null or ${fecha}::date < c.hasta)
       where s.id = ${cuestionario.sujeto_id}::uuid
     `.execute(tx);
     if (!sujeto) throw new ErrorOperacion('no_encontrado', 'No se encontró el sujeto.');
@@ -731,6 +749,59 @@ export function consultarCuestionario(usuario: ActorOperacion) {
         ? ['Guardamos que sos responsable inscripto, pero el modelo con IVA todavía no está disponible: no armamos cuentas de IVA.'] : []),
       ...(sujeto.personas_que_retiran.length ? ['Si comparten el resultado del negocio, consultá con tu contador la figura.'] : []),
     ];
-    return { ...base, ...cuestionario, sujeto, siguiente_paso: null, pendientes, avisos };
+    const { rows: otros_negocios } = await sql<{
+      sujeto_id: string; nombre: string; libro_id: string; siguiente_paso: 'negocio' | 'estructura' | null;
+    }>`
+      select s.id as sujeto_id, s.nombre, l.id as libro_id,
+        case when not e.negocio_configurado then 'negocio' when e.estructura is null then 'estructura' end as siguiente_paso
+      from public.estructuras_negocio e join public.sujetos s on s.id = e.sujeto_id
+      join public.libros l on l.sujeto_id = s.id
+      where s.id <> ${cuestionario.sujeto_id}::uuid and public.es_dueno(s.id)
+      order by s.nombre, s.id
+    `.execute(tx);
+    return { ...base, ...cuestionario, sujeto, siguiente_paso: sujeto.estructura_guardada ? null : 'estructura',
+      pendientes, avisos, otros_negocios };
+  });
+}
+
+
+export function consultarEstructura(usuario: ActorOperacion, id: string) {
+  const sujetoId = validar(identificador, id, 'sujeto_id');
+  const fecha = hoyEnArgentina();
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [negocio] } = await sql<{
+      nombre: string; libro_id: string; estructura: Estructura | null; negocio_configurado: boolean | null;
+      condicion: string | null; mixtas: { tipo: 'banco' | 'billetera' | 'tarjeta'; nombre: string }[];
+    }>`
+      select s.nombre, l.id as libro_id, e.estructura, e.negocio_configurado, c.condicion,
+        coalesce((select jsonb_agg(jsonb_build_object('tipo', u.tipo, 'nombre', u.nombre) order by u.orden)
+          from public.cuentas_uso_mixto u where u.sujeto_id = s.id), '[]') as mixtas
+      from public.sujetos s join public.libros l on l.sujeto_id = s.id
+      left join public.estructuras_negocio e on e.sujeto_id = s.id
+      left join public.condiciones_fiscales c on c.contribuyente_id = s.contribuyente_id
+        and c.desde <= ${fecha}::date and (c.hasta is null or c.hasta > ${fecha}::date)
+      where s.id = ${sujetoId}::uuid and s.clase = 'negocio'
+    `.execute(tx);
+    if (!negocio) throw new ErrorOperacion('no_encontrado', 'No se encontró el negocio.');
+
+    const { mixtas, condicion, estructura, negocio_configurado, ...identidad } = negocio;
+    const avisos: string[] = [];
+    const cantidad = estructura?.locales.cantidad ?? 0;
+    if (cantidad > 1) avisos.push('Anotamos tus locales. El reparto por local llega después.');
+    if (cantidad > 3 && condicion === 'monotributo') {
+      avisos.push('Tenés más de tres locales. Consultá con tu contador el tope de unidades de explotación del monotributo.');
+    }
+    return {
+      sujeto_id: sujetoId,
+      ...identidad,
+      estructura,
+      siguiente_paso: negocio_configurado === false ? 'negocio' : estructura ? null : 'estructura',
+      catalogo: catalogoEstructura,
+      cuentas: cuentasDeLaEstructura(estructura, mixtas),
+      fuente_ventas: estructura && (estructura.punto_venta === 'fudo' ? 'fudo' : 'venta_manual'),
+      ecommerce_anotado: estructura?.ecommerce ?? [],
+      canales_del_mapa: { cobros: estructura?.cobros ?? [], delivery: estructura?.delivery ?? [] },
+      avisos,
+    };
   });
 }

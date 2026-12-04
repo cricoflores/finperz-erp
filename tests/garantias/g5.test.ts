@@ -43,6 +43,8 @@ let cafeContribuyenteId: string;
 let sociedadContribuyenteId: string;
 let otroId: string;
 let libroCafeId: string;
+let libroPanaderiaId: string;
+let otroContribuyenteId: string;
 let cuentaConMovimientos: string;
 let cuentaSinMovimientos: string;
 let invitacionId: string;
@@ -126,10 +128,20 @@ beforeAll(async () => {
   // Un segundo negocio de la dueña con el mismo CUIT que Café Ejemplo: comparte el contribuyente.
   ({ id: panaderiaId } = await conEstado(crear(solicitud(dueno.token, '/sujetos', 'POST', { ...cafe, nombre: 'Panadería Ejemplo' })), 201));
   const panaderia = await conEstado(sujeto(solicitud(dueno.token, `/sujetos/${panaderiaId}`), contexto(panaderiaId)), 200);
-  await conEstado(cargarPlan(solicitud(dueno.token, `/libros/${panaderia.libros[0].id}/cuentas`, 'POST'), contexto(panaderia.libros[0].id)), 201);
+  libroPanaderiaId = panaderia.libros[0].id;
+  const rutaPanaderia = `/libros/${libroPanaderiaId}`;
+  await conEstado(cargarPlan(solicitud(dueno.token, `${rutaPanaderia}/cuentas`, 'POST'), contexto(libroPanaderiaId)), 201);
+  const planPanaderia = await conEstado(listarCuentas(solicitud(dueno.token, `${rutaPanaderia}/cuentas`), contexto(libroPanaderiaId)), 200);
+  const cuentaPanaderia = (codigo: string) => planPanaderia.find((cuenta: { codigo: string }) => cuenta.codigo === codigo).id;
+  await conEstado(registrarAsiento(solicitud(dueno.token, `${rutaPanaderia}/asientos`, 'POST', {
+    fecha: '2026-01-02', tipo: 'manual', motivo: 'Aporte inventado a Panadería',
+    renglones: [{ cuenta_id: cuentaPanaderia('1.1.01'), debe: '900' }, { cuenta_id: cuentaPanaderia('3.1.01'), haber: '900' }],
+  }), contexto(libroPanaderiaId)), 201);
   await conPostgres(async (bd) => {
     [{ contribuyente_id: cafeContribuyenteId }] = await bd<{ contribuyente_id: string }[]>`
       select contribuyente_id from public.sujetos where id = ${cafeId}`;
+    [{ contribuyente_id: otroContribuyenteId }] = await bd<{ contribuyente_id: string }[]>`
+      select contribuyente_id from public.sujetos where id = ${otroId}`;
     [{ contribuyente_id: sociedadContribuyenteId }] = await bd<{ contribuyente_id: string }[]>`
       select contribuyente_id from public.sujetos where id = ${sociedadId}`;
     expect(await bd`select contribuyente_id from public.sujetos where id = ${panaderiaId}`)
@@ -225,7 +237,7 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
   expect(visibles.map(({ id }) => id), 'aislamiento de public.sujetos').toEqual([otroId]);
   expect(await bd`select id from public.sujetos where id = ${cafeId}`).toHaveLength(0);
   expect(await bd`select id from public.libros where sujeto_id = ${cafeId}`, 'aislamiento de public.libros').toHaveLength(0);
-  expect(await bd`select desde from public.condiciones_fiscales where sujeto_id = ${cafeId}`,
+  expect(await bd`select desde from public.condiciones_fiscales where contribuyente_id = ${cafeContribuyenteId}`,
     'aislamiento de public.condiciones_fiscales').toHaveLength(0);
   expect(await bd`select usuario_id from public.membresias where sujeto_id = ${cafeId}`, 'aislamiento de public.membresias').toHaveLength(0);
   expect(await bd`select id from public.auditoria where sujeto_id = ${cafeId}`, 'aislamiento de public.auditoria').toHaveLength(0);
@@ -250,6 +262,8 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.socios').toHaveLength(0);
   expect(await bd`select id from public.contribuyentes where id in (${cafeContribuyenteId}, ${sociedadContribuyenteId})`,
     'aislamiento de public.contribuyentes').toHaveLength(0);
+  expect(await bd`select sujeto_id from public.estructuras_negocio where sujeto_id = ${titularId}`,
+    'aislamiento de public.estructuras_negocio').toHaveLength(0);
   expect(await bd`select id from public.beneficiarios_retiros where sujeto_id = ${titularId}`,
     'aislamiento de public.beneficiarios_retiros').toHaveLength(0);
   expect(await bd`select id from public.cuentas_uso_mixto where sujeto_id = ${titularId}`,
@@ -646,7 +660,9 @@ test.each(reglasDelArbol)('control negativo del plan: $nombre', async ({ quitar,
 });
 
 test('normaliza el CUIT y valida dígito y prefijo por la API y en SQL', async () => {
-  const alta = (datos: object, clave = randomUUID()) => crear(solicitud(dueno.token, '/sujetos', 'POST', { ...cafe, ...datos }, clave));
+  const alta = (datos: object, clave = randomUUID()) => crear(solicitud(dueno.token, '/sujetos', 'POST', {
+    ...cafe, condicion: 'responsable_inscripto', categoria: undefined, ...datos,
+  }, clave));
   const clave = randomUUID();
   const normalizado = await conEstado(alta({ cuit: '20-12345678-6' }, clave), 201);
   expect(await conEstado(alta({ cuit: '20123456786' }, clave), 201)).toEqual(normalizado);
@@ -733,26 +749,50 @@ test('sin el respaldo de la base entraría el CUIT inválido y se borraría la c
   });
 });
 
-test('dos negocios del mismo CUIT compartidos con personas distintas: cada una ve solo el suyo y el contribuyente', async () => {
+async function comprobarAislamientoMismoCuit(tx: TransaccionPrueba) {
+  for (const [sesion, negocio, libro] of [[titular, cafeId, libroCafeId], [tercero, panaderiaId, libroPanaderiaId]] as const) {
+    await comoUsuarioSQL(tx, sesion.id, { actor_tipo: 'persona', canal: 'api' });
+    const [fila] = await tx`
+      select
+        array(select id::text from public.sujetos where id in (${cafeId}, ${panaderiaId}) order by id) as sujetos,
+        (select count(*)::int from public.libros where sujeto_id in (${cafeId}, ${panaderiaId})) as libros,
+        (select count(distinct l.sujeto_id)::int from public.cuentas c join public.libros l on l.id = c.libro_id
+          where l.sujeto_id in (${cafeId}, ${panaderiaId})) as cuentas,
+        (select count(*)::int from public.contribuyentes where id = ${cafeContribuyenteId}) as contribuyente,
+        array(select distinct libro_id::text from public.asientos
+          where libro_id in (${libroCafeId}, ${libroPanaderiaId})) as libros_con_asientos,
+        array(select distinct s.id::text from public.condiciones_fiscales f
+          join public.sujetos s on s.contribuyente_id = f.contribuyente_id
+          where s.id in (${cafeId}, ${panaderiaId})) as negocios_con_condicion,
+        array(select distinct contribuyente_id::text from public.condiciones_fiscales
+          where contribuyente_id in (${cafeContribuyenteId}, ${otroContribuyenteId})) as condiciones_fiscales
+    `;
+    await tx`reset role`;
+    expect(fila, 'aislamiento de asientos y vigencias por negocio').toMatchObject({
+      sujetos: [negocio], libros: 1, cuentas: 1, contribuyente: 1, libros_con_asientos: [libro],
+      negocios_con_condicion: [negocio],
+    });
+    const condicionesEsperadas = sesion === tercero ? [cafeContribuyenteId, otroContribuyenteId] : [cafeContribuyenteId];
+    expect(fila.condiciones_fiscales.sort(), 'aislamiento de condiciones fiscales de otros contribuyentes')
+      .toEqual(condicionesEsperadas.sort());
+  }
+}
+
+test.each([
+  { tabla: null, efecto: '' },
+  { tabla: 'asientos', efecto: 'aislamiento de asientos y vigencias por negocio' },
+  { tabla: 'condiciones_fiscales', efecto: 'aislamiento de condiciones fiscales de otros contribuyentes' },
+])('dos negocios del mismo CUIT: cada profesional ve su libro y la condición común (control: $tabla)', async ({ tabla, efecto }) => {
   await enTransaccionDePrueba(async (tx) => {
-    // La dueña comparte Café con una persona y Panadería con otra (membresías de prueba, se deshacen).
+    // La dueña comparte Café con una persona y Panadería con otra. Las membresías se deshacen.
     for (const [sesion, negocio] of [[titular, cafeId], [tercero, panaderiaId]] as const) {
       await tx`insert into public.membresias (sujeto_id, usuario_id, rol, permisos, especialidad)
         values (${negocio}, ${sesion.id}, 'profesional', array['ver'], 'contador')`;
     }
-    const vista = async (sesion: Sesion) => {
-      await comoUsuarioSQL(tx, sesion.id, { actor_tipo: 'persona', canal: 'api' });
-      const [fila] = await tx<{ sujetos: string[]; libros: number; cuentas: number; contribuyente: number }[]>`
-        select
-          array(select id::text from public.sujetos where id in (${cafeId}, ${panaderiaId}) order by id) as sujetos,
-          (select count(*)::int from public.libros where sujeto_id in (${cafeId}, ${panaderiaId})) as libros,
-          (select count(distinct l.sujeto_id)::int from public.cuentas c join public.libros l on l.id = c.libro_id
-            where l.sujeto_id in (${cafeId}, ${panaderiaId})) as cuentas,
-          (select count(*)::int from public.contribuyentes where id = ${cafeContribuyenteId}) as contribuyente`;
-      await tx`reset role`;
-      return fila;
-    };
-    expect(await vista(titular)).toEqual({ sujetos: [cafeId], libros: 1, cuentas: 1, contribuyente: 1 });
-    expect(await vista(tercero)).toEqual({ sujetos: [panaderiaId], libros: 1, cuentas: 1, contribuyente: 1 });
+    await comprobarAislamientoMismoCuit(tx);
+    if (tabla) {
+      await tx`alter table public.${tx(tabla)} disable row level security`;
+      await expect(comprobarAislamientoMismoCuit(tx)).rejects.toThrow(efecto);
+    }
   });
 });
