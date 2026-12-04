@@ -142,7 +142,7 @@
     });
   }
   // Venta online y apps (criterio del Experto): venta → plataforma a acreditar → liquidación → acreditación
-  var APPS = ["PedidosYa", "Rappi"];
+  var APPS = ["PedidosYa", "Rappi", "Uber Eats"];
   if (d.vendeOnline === "si") (d.canales || []).forEach(function (canal, i) {
     var app = APPS.indexOf(canal) >= 0;
     var ml = canal === "Mercado Libre";
