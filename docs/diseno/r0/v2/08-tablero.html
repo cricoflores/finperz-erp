@@ -9,17 +9,13 @@
 <link rel="stylesheet" href="estilos.css">
 <script src="maqueta.js"></script>
 <style>
-  .vacio { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-4); align-items: stretch; }
-  .bloque-ink { display: grid; align-content: space-between; gap: var(--space-8); min-height: 460px; }
-  .bloque-ink .display { font-size: 64px; }
+  .vacio { display: grid; gap: var(--space-4); }
   .hecho-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
   .hecho-lista li { display: flex; gap: var(--space-3); font-size: 15px; line-height: 22px; animation: aparecer .3s ease-out both; }
   .hecho-lista li:nth-child(2) { animation-delay: .1s; } .hecho-lista li:nth-child(3) { animation-delay: .2s; }
   .hecho-lista li::before { content: "✓"; font-family: var(--font-mono); }
-  .columna-arte { display: grid; gap: var(--space-4); grid-template-rows: auto 1fr; }
-  .columna-arte .card { display: grid; place-items: center; }
-  .columna-arte .pixel { width: min(220px, 70%); }
-  @media (max-width: 800px) { .vacio { grid-template-columns: 1fr; } .bloque-ink { min-height: 0; } .bloque-ink .display { font-size: 44px; } }
+  .resumen-ink { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-6); align-items: end; }
+  @media (max-width: 800px) { .resumen-ink { grid-template-columns: 1fr; } .foto-bn .display { font-size: 44px; } }
 </style>
 </head>
 <body>
@@ -29,28 +25,23 @@
 </header>
 <main class="ancho">
   <section class="vacio">
-    <div class="bloque-ink">
-      <div>
-        <span class="acento"></span>
-        <p class="label" id="negocio-label" style="margin-top:var(--space-4)">/ Café Ejemplo :</p>
-        <h1 class="display">Todavía no abriste ningún mes. Arrancá por el primero.</h1>
-      </div>
-      <div style="display:grid;gap:var(--space-6)">
-        <ul class="hecho-lista">
-          <li><span>El libro arranca el <span id="fecha">01/12/2026</span>, con la apertura cuadrada.</span></li>
-          <li><span><span id="ncontroles">7</span> controles armados a partir de tu mapa.</span></li>
-          <li id="li-stock" class="oculto"><span>Falta el stock inicial: podés cargar el mes, pero no cerrarlo sin él.</span></li>
-          <li id="li-contador"><span>Ya podés invitar a tu contador.</span></li>
-        </ul>
-        <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
-          <a class="btn btn-fuego" id="abrir-mes" href="#">Abrir diciembre</a>
-          <a class="btn btn-sec" href="#">Invitar a mi contador</a>
-        </div>
-      </div>
+    <div class="foto-bn">
+      <span class="acento"></span>
+      <p class="label" id="negocio-label" style="margin-top:var(--space-4)">/ Café Ejemplo :</p>
+      <h1 class="display">Todavía no abriste ningún mes. Arrancá por el primero.</h1>
+      <span class="foto-nota">Foto B&amp;N surrealista · placeholder<br>Encuadre horizontal, sujeto a la derecha, vacío a la izquierda para el título · falta imagen propia o con licencia libre</span>
     </div>
-    <div class="columna-arte">
-      <div class="card"><div class="pixel" id="calendario"></div></div>
-      <div class="placeholder-foto">Lugar para foto B&amp;N surrealista<br>(placeholder: falta una imagen propia o con licencia libre)</div>
+    <div class="bloque-ink resumen-ink">
+      <ul class="hecho-lista">
+        <li><span>El libro arranca el <span id="fecha">01/12/2026</span>, con la apertura cuadrada.</span></li>
+        <li><span><span id="ncontroles">7</span> controles armados a partir de tu mapa.</span></li>
+        <li id="li-stock" class="oculto"><span>Falta el stock inicial: podés cargar el mes, pero no cerrarlo sin él.</span></li>
+        <li id="li-contador"><span>Ya podés invitar a tu contador.</span></li>
+      </ul>
+      <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
+        <a class="btn btn-fuego" id="abrir-mes" href="#">Abrir diciembre</a>
+        <a class="btn btn-sec" href="#">Invitar a mi contador</a>
+      </div>
     </div>
   </section>
   <p class="small muted" style="margin-top:var(--space-6)"><a href="index.html">Volver al índice de la maqueta</a> · <a href="#" data-reiniciar>Borrar mis respuestas de prueba</a></p>
@@ -75,7 +66,7 @@
   }
   if (d.stockModo === "despues") document.getElementById("li-stock").classList.remove("oculto");
   if (d.empresa !== "si") {
-    document.querySelector(".bloque-ink h1").textContent = "Guardamos tus respuestas.";
+    document.querySelector(".foto-bn h1").textContent = "Guardamos tus respuestas.";
     document.getElementById("negocio-label").textContent = "/ " + (d.nombre || "Vos") + " :";
     var ul = document.querySelector(".hecho-lista");
     ul.innerHTML = "";
@@ -86,24 +77,6 @@
     var acc = document.getElementById("abrir-mes").parentNode;
     acc.innerHTML = '<a class="btn btn-sec" href="04-negocio.html">Tengo un negocio: cargarlo</a>';
   }
-  R0Mov.pixel(document.getElementById("calendario"), [
-    "...i.......i.....",
-    "iiiiiiiiiiiiiiiii",
-    "iiiiiiiiiiiiiiiii",
-    "iiiiiiiiiiiiiiiii",
-    "ifffipppipppipppi",
-    "ifffipppipppipppi",
-    "ifffipppipppipppi",
-    "iiiiiiiiiiiiiiiii",
-    "ipppipppipppipppi",
-    "ipppipppipppipppi",
-    "ipppipppipppipppi",
-    "iiiiiiiiiiiiiiiii",
-    "ipppipppipppipppi",
-    "ipppipppipppipppi",
-    "ipppipppipppipppi",
-    "iiiiiiiiiiiiiiiii"
-  ], "Un calendario vacío con el primer día marcado, en arte pixel");
 })();
 </script>
 </body>

@@ -9,16 +9,11 @@
 <link rel="stylesheet" href="estilos.css">
 <script src="maqueta.js"></script>
 <style>
-  .bienvenida { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-6); align-items: stretch; }
-  .bienvenida .texto { display: grid; align-content: center; gap: var(--space-6); }
-  .bloque-ink.arte { display: grid; place-items: center; min-height: 360px; }
-  .bloque-ink .pixel { width: min(260px, 80%); }
-  .bloque-ink .pie { position: absolute; left: var(--space-6); bottom: var(--space-4); }
   .que-pasa { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-4); counter-reset: paso; padding: 0; margin: var(--space-8) 0 var(--space-6); }
   .que-pasa li { list-style: none; border-top: 1px solid var(--ink); padding-top: var(--space-3); animation: entrar .4s ease-out both; }
   .que-pasa li:nth-child(2) { animation-delay: .08s; } .que-pasa li:nth-child(3) { animation-delay: .16s; } .que-pasa li:nth-child(4) { animation-delay: .24s; }
   .que-pasa li::before { counter-increment: paso; content: "0" counter(paso); display: block; font: 500 11px/16px var(--font-mono); letter-spacing: .08em; color: var(--ink-muted); margin-bottom: var(--space-2); }
-  @media (max-width: 800px) { .bienvenida { grid-template-columns: 1fr; } .bloque-ink.arte { min-height: 240px; } }
+  .foto-bn .display { margin-top: var(--space-6); }
 </style>
 </head>
 <body>
@@ -27,15 +22,10 @@
   <div class="top-right"><span class="maqueta">Maqueta R0 v2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
 </header>
 <main class="ancho">
-  <section class="bienvenida">
-    <div class="texto">
-      <h1 class="display">Armemos tu finperz.</h1>
-      <p class="bajada" style="margin:0">Te hacemos unas preguntas cortas. Con eso dejamos listo tu libro, dibujamos por dónde entra tu plata y abrimos el primer mes. Te lleva menos de media hora y podés cambiar todo después.</p>
-    </div>
-    <div class="bloque-ink arte">
-      <div class="pixel" id="taza"></div>
-      <span class="label pie">Arte pixel · finperz</span>
-    </div>
+  <section class="foto-bn" aria-label="Bienvenida">
+    <h1 class="display">Armemos tu finperz.</h1>
+    <p class="bajada" style="margin:var(--space-6) 0 0">Te hacemos unas preguntas cortas. Con eso dejamos listo tu libro, dibujamos por dónde entra tu plata y abrimos el primer mes. Te lleva menos de media hora y podés cambiar todo después.</p>
+    <span class="foto-nota">Foto B&amp;N surrealista · placeholder<br>Encuadre horizontal, sujeto a la derecha, vacío a la izquierda para el título · falta imagen propia o con licencia libre</span>
   </section>
   <ol class="que-pasa">
     <li><h3>Quién sos</h3><p class="small muted">Tu nombre y si querés llevar tus finanzas personales.</p></li>
@@ -45,25 +35,5 @@
   </ol>
   <div><a class="btn btn-fuego" href="02-vos.html">Empezar</a></div>
 </main>
-<script>
-R0Mov.pixel(document.getElementById("taza"), [
-  "......f...f...f.....",
-  ".....f...f...f......",
-  "......f...f...f.....",
-  ".....f...f...f......",
-  "....................",
-  "...ppppppppppppp....",
-  "...p...........pppp.",
-  "...p...........p..p.",
-  "...p...........p..p.",
-  "...p...........p..p.",
-  "...p...........p.p..",
-  "...p...........pp...",
-  "....p.........p.....",
-  "....ppppppppppp.....",
-  ".ppppppppppppppppp..",
-  "....................",
-], "Una taza de café humeante, en arte pixel");
-</script>
 </body>
 </html>

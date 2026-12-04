@@ -114,7 +114,7 @@ El criterio general es que el cuestionario pregunte todo ahora. Lo que no es de 
   - en el tablero, una línea y el primer día del calendario.
   - Los bloques grandes son negros, no naranjas, y sigue habiendo un solo botón fuego por pantalla.
 - **Lo editorial del onboarding:**
-  - arte pixel propio, hecho en código con los colores del manual: una taza en la bienvenida y un calendario con el primer día marcado en el tablero;
+  - ~~arte pixel~~ (Cristian lo descartó: la marca va por las fotos B&N surrealistas). En la bienvenida y en el tablero vacío hay un **espacio de foto B&N**: un placeholder marcado, con el encuadre del manual (horizontal, sujeto a la derecha y vacío a la izquierda, donde va el título display);
   - un lugar bien marcado para la foto B&N surrealista. Falta una imagen propia o con licencia libre, y no se usó ninguna con derechos de terceros.
 - **Movimiento sutil:**
   - transición al cambiar de paso;

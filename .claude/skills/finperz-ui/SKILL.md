@@ -5,7 +5,7 @@ description: "Aplicar el sistema de diseño de finperz al código y las pantalla
 
 # finperz — UI del ERP
 
-finperz es un ERP contable open source y web (self-hosted gratis, nube con pago por uso). La app es **clara y simple**; lo editorial (fotos, grabado, pixel art) va solo en login, onboarding, estados vacíos y errores.
+finperz es un ERP contable open source y web (self-hosted gratis, nube con pago por uso). La app es **clara y simple**; lo editorial (fotos B&N surrealistas y grabado) va solo en login, onboarding, estados vacíos y errores. En onboarding y estados vacíos, la foto B&N va con el sujeto a un lado y el título display en el vacío de la foto.
 
 Fuente de verdad: Design System https://claude.ai/artifact/NTFR4dgV14rUDrQz2jWKfV (`project/README.md`, `project/tokens.json`). Pantallas de referencia: https://claude.ai/artifact/RWEYCTChStGECTYhe1zxNF (Login, Error404).
 

@@ -209,12 +209,21 @@ body.saliendo main { opacity: 0; transform: translateY(-6px); transition: opacit
 .bloque-fuego .btn-ink { background: var(--on-fuego); color: var(--fuego); }
 .bloque-fuego .btn-sec { border-color: var(--on-fuego); color: var(--on-fuego); }
 
-/* Arte pixel (original de finperz, sin derechos de terceros) */
-.pixel svg { display: block; width: 100%; height: auto; image-rendering: pixelated; shape-rendering: crispEdges; }
-.pixel .px { animation: pixel .5s ease-out both; }
-@keyframes pixel { from { opacity: 0; } to { opacity: 1; } }
 
-/* Lugar reservado para la foto B&N surrealista */
+/* Foto B&N surrealista: placeholder con el encuadre que pide el manual.
+   El sujeto va a la derecha; el vacío de la izquierda es para el título display. */
+.foto-bn { position: relative; overflow: hidden; min-height: 520px; border-radius: var(--radius-lg); border: 2px dashed var(--ink); background: var(--piedra-raised); display: grid; align-content: start; padding: var(--space-8); }
+.foto-bn::before { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 46%; background: repeating-linear-gradient(135deg, transparent 0 12px, var(--line) 12px 13px); border-left: 1px dashed var(--ink-muted); }
+.foto-bn > * { position: relative; max-width: 50%; }
+.foto-bn .foto-nota { position: absolute; right: var(--space-4); bottom: var(--space-4); max-width: 40%; text-align: right; font: 500 11px/16px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); background: var(--piedra-raised); padding: var(--space-2) var(--space-3); border: 1px solid var(--ink); border-radius: var(--radius-sm); }
+@media (max-width: 800px) {
+  .foto-bn { min-height: 0; padding: var(--space-6) var(--space-4) 180px; }
+  .foto-bn::before { top: auto; left: 0; width: auto; height: 150px; border-left: 0; border-top: 1px dashed var(--ink-muted); }
+  .foto-bn > * { max-width: none; }
+  .foto-bn .foto-nota { max-width: none; left: var(--space-4); text-align: left; }
+}
+
+/* Lugar reservado para la foto B&N surrealista (versión chica) */
 .placeholder-foto {
   display: grid; place-items: center; text-align: center; min-height: 220px; padding: var(--space-6);
   border: 2px dashed var(--ink); border-radius: var(--radius-md);

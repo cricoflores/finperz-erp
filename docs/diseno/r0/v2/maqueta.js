@@ -297,36 +297,6 @@ var R0Mov = (function () {
   // Al volver con el botón "atrás" del navegador, sacar el estado de salida
   window.addEventListener("pageshow", function () { document.body.classList.remove("saliendo"); });
 
-  // Arte pixel a partir de una grilla de letras. Colores: solo tokens.
-  var COLOR = { i: "var(--ink)", f: "var(--fuego)", p: "var(--piedra-raised)", o: "var(--on-fuego)" };
-  function pixel(cont, filas, titulo) {
-    var ancho = 0; filas.forEach(function (f) { ancho = Math.max(ancho, f.length); });
-    var ns = "http://www.w3.org/2000/svg";
-    var svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("viewBox", "0 0 " + ancho + " " + filas.length);
-    svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", titulo);
-    // Un solo trazo por color: sin costuras entre píxeles
-    var trazos = {};
-    filas.forEach(function (fila, y) {
-      for (var x = 0; x < fila.length; x++) {
-        if (!COLOR[fila[x]]) continue;
-        var x0 = x, letra = fila[x];
-        while (x + 1 < fila.length && fila[x + 1] === letra) x++;
-        trazos[letra] = (trazos[letra] || "") + "M" + x0 + " " + y + "h" + (x - x0 + 1) + "v1h-" + (x - x0 + 1) + "z";
-      }
-    });
-    Object.keys(trazos).forEach(function (letra, k) {
-      var path = document.createElementNS(ns, "path");
-      path.setAttribute("d", trazos[letra]);
-      path.setAttribute("fill", COLOR[letra]);
-      path.setAttribute("class", "px");
-      if (!quieto) path.style.animationDelay = (k * 220) + "ms";
-      svg.appendChild(path);
-    });
-    cont.appendChild(svg);
-  }
-
   // Cuenta desde 0 hasta el valor (en centavos) y formatea
   function contar(el, centavos, fmt) {
     if (quieto) { el.textContent = fmt(centavos); return; }
@@ -339,5 +309,5 @@ var R0Mov = (function () {
     }
     requestAnimationFrame(paso);
   }
-  return { quieto: quieto, pixel: pixel, contar: contar };
+  return { quieto: quieto, contar: contar };
 })();
