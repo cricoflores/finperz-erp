@@ -1,0 +1,8 @@
+diff --git a/packages/motor/src/auth.ts b/packages/motor/src/auth.ts
+--- a/packages/motor/src/auth.ts
++++ b/packages/motor/src/auth.ts
+@@ -70,3 +70,3 @@
+     const claims = JSON.parse(Buffer.from(contenido, 'base64url').toString('utf8'));
+-    if (claims.sub !== data.user.id || claims.aal !== 'aal2') {
++    if (claims.sub !== data.user.id) {
+       throw new ErrorOperacion('prohibido', 'Verificá el segundo factor para continuar.');

@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+comprobar_arbol_limpio() {
+  local estado
+  estado=$(git status --porcelain)
+  if [[ -n "$estado" ]]; then
+    echo 'Los controles de acceso requieren un árbol de Git limpio.' >&2
+    return 1
+  fi
+}
+comprobar_arbol_limpio
+
+mkdir -p .cache
+temporal=$(mktemp -d "$PWD/.cache/controles-acceso.XXXXXXXX")
+compilacion=apps/web/.next
+compilacion_preparada=false
+parche_aplicado=false
+restaurar() {
+  if [[ "$parche_aplicado" == true ]]; then
+    git checkout -- .
+    parche_aplicado=false
+  fi
+}
+limpiar() {
+  restaurar
+  if [[ "$compilacion_preparada" == true && -d "$compilacion" ]]; then
+    mv "$compilacion" "$temporal/compilacion-del-control"
+  fi
+  if [[ -d "$temporal/compilacion-original" ]]; then
+    mv "$temporal/compilacion-original" "$compilacion"
+  fi
+  rm -rf -- "$temporal"
+}
+trap limpiar EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Conservá la compilación normal y las capturas de la suite completa.
+if [[ -d "$compilacion" ]]; then
+  mv "$compilacion" "$temporal/compilacion-original"
+fi
+compilacion_preparada=true
+
+probar_control() {
+  local parche=$1 titulo=$2 comprobacion=$3
+  local informe="$temporal/$parche.json"
+  echo "Control negativo: $titulo"
+  git apply "tests/acceso/controles/$parche.patch"
+  parche_aplicado=true
+  pnpm build
+
+  if PLAYWRIGHT_JSON_OUTPUT_FILE="$informe" pnpm exec playwright test -g "$titulo" \
+    --reporter=list,json --output="$temporal/resultados-$parche"; then
+    echo "La prueba siguió verde al aplicar $parche.patch." >&2
+    return 1
+  fi
+
+  # Un fallo de arranque, de compilación o de otra comprobación no demuestra la protección.
+  node --input-type=module - "$informe" "$comprobacion" <<'JS'
+import { readFileSync } from 'node:fs';
+
+const [, , ruta, comprobacion] = process.argv;
+const { errors, stats, suites } = JSON.parse(readFileSync(ruta, 'utf8'));
+const resultado = suites[0]?.specs[0]?.tests[0]?.results[0];
+if (errors.length || stats.unexpected !== 1 || stats.expected || stats.skipped || stats.flaky ||
+    resultado?.status !== 'failed' || !resultado.errors[0]?.message?.split('\n').includes('Error: ' + comprobacion)) {
+  throw new Error('Playwright no falló en la comprobación esperada: ' + comprobacion);
+}
+JS
+
+  restaurar
+  echo "ROJO esperado: $comprobacion"
+}
+
+probar_control aal2 '1 · La contraseña sola' 'La contraseña sola debe llevar al segundo factor.'
+probar_control fzia '5 · La clave de asistente' 'El formulario rechaza fzia_ como contraseña.'
+probar_control salir '4 · Salir borra la sesión' 'Salir borra las cookies de sesión.'
+comprobar_arbol_limpio

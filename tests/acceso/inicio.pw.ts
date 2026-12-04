@@ -101,8 +101,9 @@ test('1 · La contraseña sola no deja entrar ni consultar un libro', async ({ p
   const usuario = await cuentaInventada();
   await page.goto('/entrar');
   await ingresar(page, usuario.email, usuario.contrasena);
+  await expect(page.getByRole('heading', { name: 'Configurá tu autenticador.' }),
+    'La contraseña sola debe llevar al segundo factor.').toBeVisible();
   await expect(page).toHaveURL('/segundo-factor');
-  await expect(page.getByRole('heading', { name: 'Configurá tu autenticador.' })).toBeVisible();
 
   const token = await tokenDePrueba(page);
   await page.goto('/');
@@ -156,8 +157,9 @@ test('4 · Salir borra la sesión y Atrás no muestra datos de la cuenta', async
   const salida = page.waitForResponse((respuesta) => new URL(respuesta.url()).pathname === '/acceso/salir');
   await page.getByRole('button', { name: 'Salir' }).click();
   expect((await salida).status()).toBe(303);
+  await expect.poll(async () => (await page.context().cookies()).some(({ name }) => name.startsWith('finperz-sesion')),
+    { message: 'Salir borra las cookies de sesión.' }).toBe(false);
   await expect(page.getByRole('heading', { name: encabezadoDeIngreso })).toBeVisible();
-  expect((await page.context().cookies()).some(({ name }) => name.startsWith('finperz-sesion'))).toBe(false);
   await page.goBack();
   await expect(page.getByRole('heading', { name: encabezadoDeIngreso })).toBeVisible();
   await expect(page.getByText(saludo)).toHaveCount(0);
@@ -173,7 +175,8 @@ test('5 · La clave de asistente no sirve como contraseña ni en el adaptador ap
   const usuario = await cuentaInventada(nombre, credencial);
   await page.goto('/entrar');
   await ingresar(page, usuario.email, credencial);
-  await expect(page.getByRole('main').getByRole('alert')).toHaveText(mensajeDeIngreso);
+  await expect(page.getByRole('main').getByRole('alert'),
+    'El formulario rechaza fzia_ como contraseña.').toHaveText(mensajeDeIngreso);
   await expect(page).toHaveURL('/entrar');
   const resultado = await request.post('/app/operaciones/consultar_sujeto', {
     headers: { Authorization: 'Bearer ' + credencial },
