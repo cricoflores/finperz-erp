@@ -1,5 +1,5 @@
 import {
-  aprobarCierre, consultarCuestionario, consultarPendientesCierre, consultarSaldo, consultarSujeto, crearCredencialAsistente,
+  aprobarCierre, consultarCuestionario, consultarEstructura, consultarPendientesCierre, consultarSaldo, consultarSujeto, crearCredencialAsistente,
   ejecutarComando, ErrorOperacion, importarArchivo, listarCredencialesAsistente, listarPropuestas,
   prepararCierre, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
   validarClaveIdempotencia, validarEntrada, type ActorOperacion,
@@ -66,6 +66,13 @@ const operacionesMcp = {
   responder_finanzas: operacion(z.object({}).passthrough(),
     (actor, d, clave) => ejecutarComando(actor, 'responder_finanzas', clave, d), true),
   responder_negocio: operacion(z.object({}).passthrough(), (actor, d, clave) => responderNegocio(actor, clave, d), true),
+  consultar_estructura: operacion(z.strictObject({ sujeto_id: id }), (actor, d) => consultarEstructura(actor, d.sujeto_id)),
+  completar_datos_fiscales: operacion(z.object({}).passthrough(),
+    (actor, d, clave) => ejecutarComando(actor, 'completar_datos_fiscales', clave, d), true),
+  guardar_estructura: operacion(z.object({}).passthrough(),
+    (actor, d, clave) => ejecutarComando(actor, 'guardar_estructura', clave, d), true),
+  cambiar_condicion_fiscal: operacion(z.object({}).passthrough(),
+    (actor, d, clave) => ejecutarComando(actor, 'cambiar_condicion_fiscal', clave, d), true),
   emitir_invitaciones: operacion(z.strictObject({ sujeto_id: id }),
     (actor, d, clave) => ejecutarComando(actor, 'emitir_invitaciones', clave, d), true),
   importar_archivo: operacion(z.strictObject({
@@ -93,6 +100,10 @@ export const herramientasMcp = {
   responder_vos: 'Responder el cuestionario de entrada está reservado a la persona titular.',
   responder_finanzas: 'Responder el cuestionario de entrada está reservado a la persona titular.',
   responder_negocio: 'Responder el cuestionario de entrada está reservado a la persona titular.',
+  consultar_estructura: 'Consultá los locales, cuentas y canales del negocio asociado a la credencial.',
+  completar_datos_fiscales: 'Completar los datos fiscales está reservado a la persona dueña del negocio.',
+  guardar_estructura: 'Guardar la estructura está reservado a la persona dueña del negocio.',
+  cambiar_condicion_fiscal: 'Cambiar la condición fiscal está reservado a la persona dueña del contribuyente.',
   emitir_invitaciones: 'Emitir las invitaciones a profesionales está reservado a la persona dueña.',
 } satisfies Record<keyof typeof operacionesMcp, string>;
 

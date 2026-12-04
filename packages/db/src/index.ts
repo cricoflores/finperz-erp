@@ -10,7 +10,9 @@ export type ContextoActor = Readonly<{
 type Identidad = Readonly<{ id: string; contexto: ContextoActor }>;
 
 export interface Modelo {
-  sujetos: { id: string; nombre: string; tipo: string; cuit: string };
+  sujetos: {
+    id: string; nombre: string; tipo: string; cuit: string | null; contribuyente_id: string | null;
+  };
   libros: { id: string; sujeto_id: string; nombre: string; moneda_base: string; fecha_arranque: Date };
   periodos: {
     id: string; libro_id: string; mes: Date; estado: 'listo_para_cerrar' | 'cerrado';
@@ -26,7 +28,7 @@ export interface Modelo {
     id: string; sujeto_id: string; moneda_origen: string; moneda_destino: string; tipo: string; fecha: Date;
     fuente: string; origen: 'automatica' | 'manual'; valor_millonesimas: string; registrada_en: Date;
   };
-  condiciones_fiscales: { sujeto_id: string; condicion: string; categoria: string | null; desde: Date; hasta: Date | null };
+  condiciones_fiscales: { contribuyente_id: string; condicion: string; categoria: string | null; desde: Date; hasta: Date | null };
   membresias: { sujeto_id: string; usuario_id: string; rol: string; permisos: string[] };
   invitaciones: { id: string; sujeto_id: string; correo: string; aceptada_por: string | null };
 }
