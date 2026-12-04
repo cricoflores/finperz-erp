@@ -10,11 +10,12 @@ import { ErrorOperacion } from './errores';
 import { hoyEnArgentina } from './fecha';
 import { validarClaveIdempotencia, validarEntrada as validar } from './validacion';
 
-export { UsuarioAutenticado, type ActorOperacion } from './auth';
+export { configuracionAuthPublica, UsuarioAutenticado, type ActorOperacion } from './auth';
 export { ErrorOperacion } from './errores';
 export { Dinero, type Moneda } from './dinero';
 export { type FuenteCotizaciones } from './cotizaciones';
 export { validarClaveIdempotencia, validarEntrada } from './validacion';
+export { tienePrefijoDeAsistente } from './formato-credencial';
 
 const permiso = z.enum(['ver', 'confirmar_propuestas', 'aprobar_cierre']);
 const identificador = z.uuid();

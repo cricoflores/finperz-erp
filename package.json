@@ -14,13 +14,16 @@
     "test:copias": "vitest run --config vitest.copias.config.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "build": "pnpm --filter @finperz/web build"
+    "build": "pnpm --filter @finperz/web build",
+    "test:acceso": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.2",
     "@supabase/supabase-js": "2.120.0",
     "@types/node": "24.19.4",
     "eslint": "10.16.0",
+    "jsqr": "1.4.0",
     "otpauth": "9.6.0",
     "postgres": "4.2.0",
     "supabase": "3.4.0",
