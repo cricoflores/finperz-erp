@@ -142,11 +142,12 @@
     });
   }
   // Venta online y apps (criterio del Experto): venta → plataforma a acreditar → liquidación → acreditación
-  var APPS = ["PedidosYa", "Rappi", "Uber Eats"];
+  var APPS = ["PedidosYa", "Rappi", "Uber Eats", "Mercado Pago Delivery"];
   if (d.vendeOnline === "si") (d.canales || []).forEach(function (canal, i) {
     var app = APPS.indexOf(canal) >= 0;
     var ml = canal === "Mercado Libre";
-    var destino = ml ? "Mercado Pago" : (d.billeteras[0] && !app ? d.billeteras[0] : banco);
+    var mpd = canal === "Mercado Pago Delivery";
+    var destino = ml ? "Mercado Pago" : (mpd ? (d.billeteras.indexOf("Mercado Pago") >= 0 ? "Mercado Pago" : (d.billeteras[0] || "billetera Mercado Pago")) : (d.billeteras[0] && !app ? d.billeteras[0] : banco));
     var cuando = app ? "Desde R2 · liquidación a mano o CSV" : "Anotado · llega después";
     caminos.push({ titulo: "Online · " + canal + (app ? "" : " (llega después)"),
       nodos: [{ t: "Venta en " + canal, c: app ? "4.1.02 · bruto al cliente" : "4.1.03 · bruto al cliente" },
@@ -156,7 +157,9 @@
       flechas: [
         { que: "venta", control: "Ventas de " + canal + " en el libro contra el reporte de ventas de la plataforma", cuando: cuando },
         { que: "liquidación", control: "Cada liquidación de " + canal + " cuadra: bruto − comisión − cargos − retenciones = neto. Y lo que queda a acreditar no tiene más de 30 días", cuando: cuando },
-        { que: "acreditación", control: "El neto liquidado por " + canal + " contra lo acreditado en " + destino, cuando: cuando }
+        { que: "acreditación", control: mpd
+            ? "El neto de Mercado Pago Delivery contra lo acreditado en " + destino + ", separado de los cobros con QR del local (misma billetera, dos orígenes)"
+            : "El neto liquidado por " + canal + " contra lo acreditado en " + destino, cuando: cuando }
       ] });
   });
 

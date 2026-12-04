@@ -98,12 +98,14 @@ El criterio general es que el cuestionario pregunte todo ahora. Lo que no es de 
   - **Matiz del Experto para esa ficha:** los asientos viejos sin local se leen como del **local original**, no como "Central / común". Al dar de alta el segundo local, el sistema pregunta cuál es el original. No se tocan los asientos, y el resultado por local de los meses anteriores sigue siendo comparable. El Arquitecto lo toma así: el local original es un dato del libro (`local_original_id`), que se completa al dar de alta el segundo local y se puede corregir sin reversas. "Central / común" es un local aparte, que se elige a propósito.
 
 **Venta online y apps** (criterio del Experto)
-- La pregunta es "¿Vendés online o por apps?", con PedidosYa, Rappi, Uber Eats, Tiendanube, Mercado Libre, Shopify e Instagram o WhatsApp, cada uno con su placeholder de logo.
+- La pregunta es "¿Vendés online o por apps?", con PedidosYa, Rappi, Uber Eats, Mercado Pago Delivery, Tiendanube, Mercado Libre, Shopify e Instagram o WhatsApp, cada uno con su placeholder de logo.
 - **Cada canal suma un camino al mapa** con 3 controles:
   - venta (4.1.02 o 4.1.03, por el bruto al cliente) → plataforma a acreditar (una cuenta por plataforma, 1.2.05…; Mercado Libre usa 1.2.02 Mercado Pago);
   - → liquidación (comisión en 5.3.05 con IVA, retenciones de IIBB en 1.2.04; tiene que cumplirse bruto − comisión − cargos − retenciones = neto; si queda algo a acreditar, no puede tener más de 30 días);
   - → acreditación del neto en el banco o la billetera.
-- **Qué entra en la v1:** lo confirmó Cristian: **Rappi, Uber Eats y PedidosYa**, con la liquidación cargada a mano o por CSV. Mercado Pago también lo usa: falta saber si es app de pedidos, link de pago o QR (si es QR, ya está en el camino QR → billetera).
+- **Qué entra en la v1** (lo confirmó Cristian): **Rappi, Uber Eats, PedidosYa y Mercado Pago Delivery**, con la liquidación cargada a mano o por CSV.
+  - Mercado Pago es las dos cosas en Raus: el **QR del local** (camino QR → billetera) y una **app de delivery** con su propio camino (venta → MP Delivery a acreditar → liquidación → billetera MP).
+  - Las dos liquidaciones caen en la misma billetera, así que el control de acreditación separa los dos orígenes. El criterio para separarlos lo define el Experto.
 - **Qué llega después:** la tienda propia y los marketplaces (Tiendanube, Shopify, Mercado Libre) y los importadores automáticos.
 
 ## Versión 2: qué cambia

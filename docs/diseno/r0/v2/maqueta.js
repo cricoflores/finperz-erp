@@ -104,7 +104,7 @@ var R0 = (function () {
       "BBVA", "Banco Macro", "ICBC", "Banco Credicoop", "Banco Supervielle", "Banco Patagonia", "Banco Comafi", "Banco Hipotecario",
       "Banco Santa Fe", "Banco Entre Ríos", "Banco San Juan", "Banco del Chubut", "Banco Columbia", "Banco Industrial (BIND)", "Brubank", "Banco del Sol", "Openbank"],
     billeteras: ["Mercado Pago", "Ualá", "Naranja X", "MODO", "Cuenta DNI", "Personal Pay", "Prex", "Lemon", "Belo", "Claro Pay", "Bimo", "Viumi"],
-    canales: ["PedidosYa", "Rappi", "Uber Eats", "Tiendanube", "Mercado Libre", "Shopify", "Instagram o WhatsApp"]
+    canales: ["PedidosYa", "Rappi", "Uber Eats", "Mercado Pago Delivery", "Tiendanube", "Mercado Libre", "Shopify", "Instagram o WhatsApp"]
   };
   function iniciales(nombre) {
     var p = nombre.replace(/\(.*?\)/g, "").split(/\s+/).filter(function (w) { return w && !/^(banco|de|del|la|el|y|o)$/i.test(w); });
