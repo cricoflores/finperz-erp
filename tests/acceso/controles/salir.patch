@@ -1,0 +1,24 @@
+diff --git a/apps/web/app/acceso/salir/route.ts b/apps/web/app/acceso/salir/route.ts
+--- a/apps/web/app/acceso/salir/route.ts
++++ b/apps/web/app/acceso/salir/route.ts
+@@ -1,4 +1,2 @@
+-import { cookies } from 'next/headers';
+-import { esCookieSesion, sinCache } from '../../../auth/cliente';
+-import { authDeOperacion } from '../../../auth/sesion';
++import { sinCache } from '../../../auth/cliente';
+
+@@ -10,14 +8,2 @@
+
+-  const almacen = await cookies();
+-  if (almacen.getAll().some(({ name }) => esCookieSesion(name))) {
+-    try {
+-      const auth = await authDeOperacion();
+-      await auth.signOut({ scope: 'local' });
+-    } finally {
+-      // Una falla de red tampoco conserva una sesión activa en este navegador.
+-      for (const { name } of almacen.getAll()) {
+-        if (esCookieSesion(name)) almacen.delete(name);
+-      }
+-    }
+-  }
+   return new Response(null, { status: 303, headers: { location: '/entrar', 'cache-control': sinCache } });

@@ -9,7 +9,7 @@ export type ActorOperacion = {
   confirmarSegundoFactor(factorId: string, codigo: string): Promise<void>;
 };
 
-function authSupabase(token?: string) {
+export function configuracionAuthPublica() {
   const url = process.env.FINPERZ_SUPABASE_URL ?? 'http://127.0.0.1:54321';
   const clave = process.env.FINPERZ_SUPABASE_PUBLIC_KEY;
   if (!clave) throw new Error('Falta FINPERZ_SUPABASE_PUBLIC_KEY.');
@@ -20,6 +20,11 @@ function authSupabase(token?: string) {
     if (!datos || datos.role !== 'anon') throw new Error('La autenticación requiere una llave pública.');
   }
 
+  return { url, clave };
+}
+
+function authSupabase(token?: string) {
+  const { url, clave } = configuracionAuthPublica();
   return createClient(url, clave, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     ...(token ? { global: { headers: { Authorization: `Bearer ${token}` } } } : {}),
@@ -30,11 +35,13 @@ export class UsuarioAutenticado {
   readonly #id: string;
   readonly #token: string;
   readonly #contexto: ContextoActor;
+  readonly #nombre: string;
 
-  private constructor(id: string, token: string, contexto: ContextoActor) {
+  private constructor(id: string, token: string, contexto: ContextoActor, nombre: string) {
     this.#id = id;
     this.#token = token;
     this.#contexto = Object.freeze(contexto);
+    this.#nombre = nombre;
   }
 
   get id() {
@@ -43,6 +50,10 @@ export class UsuarioAutenticado {
 
   get contexto() {
     return this.#contexto;
+  }
+
+  get nombre() {
+    return this.#nombre;
   }
 
   static async desdeToken(token: string | undefined, canal: 'app' | 'api') {
@@ -65,7 +76,10 @@ export class UsuarioAutenticado {
     if (actor_tipo !== 'persona' && actor_tipo !== 'ia' && actor_tipo !== 'proceso') {
       throw new ErrorOperacion('prohibido', 'El tipo de actor de la sesión no es válido.');
     }
-    return new UsuarioAutenticado(data.user.id, token, { actor_tipo, canal });
+    const { nombre, full_name } = data.user.user_metadata;
+    const nombreVisible = [nombre, full_name].find((valor): valor is string => typeof valor === 'string' && !!valor.trim());
+    return new UsuarioAutenticado(data.user.id, token, { actor_tipo, canal },
+      nombreVisible?.trim() ?? data.user.email?.split('@')[0] ?? 'qué bueno verte');
   }
 
   async confirmarSegundoFactor(factorId: string, codigo: string) {

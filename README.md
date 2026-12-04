@@ -321,6 +321,19 @@ pnpm db:stop
 - **API, MCP y TOTP.** La API recibe pedidos HTTP. MCP es la vía de acceso de un asistente. TOTP es el código de seis dígitos del segundo factor.
 
 
+## Inicio de sesión de la app
+
+Con la app y Supabase local levantados como en el recorrido anterior, abrí [Entrar](http://127.0.0.1:3000/entrar) con una cuenta de prueba que ya tenga email confirmado y contraseña. La primera vez, agregá el autenticador con el QR y verificá sus seis dígitos. Después se pide el código del mismo autenticador al entrar.
+
+Para las pruebas de acceso, dejá Supabase local arriba y el puerto 3000 libre. Playwright inicia la app compilada y crea sus propias cuentas inventadas en Auth.
+
+```bash
+export FINPERZ_TEST_SUPABASE_PUBLIC_KEY="$(pnpm exec supabase status -o env | awk -F'"' '/^PUBLISHABLE_KEY=/{print $2; exit}')"
+pnpm build
+pnpm exec playwright install chromium
+pnpm test:acceso
+```
+
 ## Sujetos y acceso local
 
 | Operación | Ruta |

@@ -1,0 +1,13 @@
+diff --git a/apps/web/auth/acciones.ts b/apps/web/auth/acciones.ts
+--- a/apps/web/auth/acciones.ts
++++ b/apps/web/auth/acciones.ts
+@@ -2,3 +2,3 @@
+
+-import { ErrorOperacion, tienePrefijoDeAsistente } from '@finperz/motor';
++import { ErrorOperacion } from '@finperz/motor';
+ import { redirect } from 'next/navigation';
+@@ -17,3 +17,3 @@
+   const entrada = credenciales.safeParse({ email: campos.get('email'), contrasena: campos.get('contrasena') });
+-  if (!entrada.success || tienePrefijoDeAsistente(entrada.data.contrasena)) return { error: errorDeIngreso };
++  if (!entrada.success) return { error: errorDeIngreso };
+   const auth = await authDeOperacion();

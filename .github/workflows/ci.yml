@@ -39,6 +39,22 @@ jobs:
         run: pnpm test:copias
       - name: Compilar la app
         run: pnpm build
+      - name: Instalar Chromium para la prueba de acceso
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Probar el acceso desde el navegador
+        run: |
+          export FINPERZ_TEST_SUPABASE_PUBLIC_KEY="$(pnpm exec supabase status -o env | awk -F'"' '/^PUBLISHABLE_KEY=/{print $2; exit}')"
+          pnpm test:acceso
+      - name: Ejecutar los controles negativos del acceso
+        run: |
+          export FINPERZ_TEST_SUPABASE_PUBLIC_KEY="$(pnpm exec supabase status -o env | awk -F'"' '/^PUBLISHABLE_KEY=/{print $2; exit}')"
+          bash tests/acceso/controles-negativos.sh
+      - name: Guardar capturas de acceso
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: capturas-acceso
+          path: .cache/acceso-e2e/**/*.png
+          include-hidden-files: true
       - name: Apagar el Postgres de prueba
         if: always()
         run: pnpm db:stop
