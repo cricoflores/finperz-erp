@@ -1,4 +1,4 @@
-import { consultarEstructura } from '@finperz/motor';
+import { consultarEstructura, consultarSujeto } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Disposicion } from '../../disposicion';
@@ -22,8 +22,13 @@ const nombresEcommerce: Record<string, string> = {
   empretienda: 'Empretienda', tiendanube: 'Tiendanube', wix: 'Wix', mercado_libre: 'Mercado Libre', shopify: 'Shopify',
 };
 const nombresDelivery: Record<string, string> = {
-  rappi: 'Rappi', pedidosya: 'PedidosYa', mercado_pago_delivery: 'Mercado Pago Delivery', uber_eats: 'Uber Eats',
+  rappi: 'Rappi', pedidosya: 'PedidosYa', mercado_pago_delivery: 'Mercado Pago Delivery', uber_eats: 'Uber Eats', glovo: 'Glovo',
 };
+const deliveryActivos = new Set(['rappi', 'pedidosya', 'mercado_pago_delivery', 'uber_eats']);
+function mostrarDelivery(codigo: string) {
+  const nombre = nombresDelivery[codigo] ?? codigo.replaceAll('_', ' ');
+  return deliveryActivos.has(codigo) ? nombre : `${nombre} (fuera de la lista actual)`;
+}
 
 type VistaEstructura = {
   estructura: EstructuraGuardada | null;
@@ -43,7 +48,12 @@ export default async function Resumen() {
     : null;
   const estructuraGuardada = estructura?.estructura ?? null;
   const avisos = [...(c.avisos ?? []), ...(estructura?.avisos ?? [])];
-  const otros = c.otros_negocios ?? [];
+  const otros = await Promise.all(
+    (c.otros_negocios ?? []).map(async (otro) => {
+      const detalle = (await consultarSujeto(persona, otro.sujeto_id, null)) as unknown as { cuit: string | null };
+      return { ...otro, faltanDatosFiscales: detalle.cuit === null };
+    }),
+  );
 
   return (
     <Disposicion vista="recorrido">
@@ -111,7 +121,7 @@ export default async function Resumen() {
                   {estructura && estructura.canales_del_mapa.delivery.length > 0 && (
                     <div>
                       <dt>Delivery</dt>
-                      <dd>{estructura.canales_del_mapa.delivery.map((codigo) => nombresDelivery[codigo] ?? codigo).join(', ')}</dd>
+                      <dd>{estructura.canales_del_mapa.delivery.map(mostrarDelivery).join(', ')}</dd>
                     </div>
                   )}
                 </>
@@ -151,8 +161,17 @@ export default async function Resumen() {
                   {otro.siguiente_paso === 'estructura' && (
                     <> · Falta tu estructura · <Link className="enlace" href={`/empezar/estructura?sujeto=${encodeURIComponent(otro.sujeto_id)}`}>Cargar estructura</Link></>
                   )}
-                  {otro.siguiente_paso === null && (
+                  {otro.siguiente_paso === null && !otro.faltanDatosFiscales && (
                     <> · Configurada · <Link className="enlace" href={`/empezar/estructura?sujeto=${encodeURIComponent(otro.sujeto_id)}`}>Editar estructura</Link></>
+                  )}
+                  {otro.siguiente_paso !== 'negocio' && otro.faltanDatosFiscales && (
+                    <>
+                      {' · '}Faltan tus datos fiscales
+                      {' · '}<Link className="enlace" href={`/empezar/datos-fiscales?sujeto=${encodeURIComponent(otro.sujeto_id)}`}>Completar datos fiscales</Link>
+                      {otro.siguiente_paso === null && (
+                        <> · <Link className="enlace" href={`/empezar/estructura?sujeto=${encodeURIComponent(otro.sujeto_id)}`}>Editar estructura</Link></>
+                      )}
+                    </>
                   )}
                 </li>
               ))}

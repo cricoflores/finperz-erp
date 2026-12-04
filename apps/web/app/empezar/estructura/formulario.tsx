@@ -51,6 +51,18 @@ const opcionesDelivery = [
   { valor: 'uber_eats', titulo: 'Uber Eats' },
 ] as const;
 
+const nombresDeliveryGuardados: Record<string, string> = {
+  rappi: 'Rappi',
+  pedidosya: 'PedidosYa',
+  mercado_pago_delivery: 'Mercado Pago Delivery',
+  uber_eats: 'Uber Eats',
+  glovo: 'Glovo',
+};
+
+function nombreDelivery(codigo: string) {
+  return nombresDeliveryGuardados[codigo] ?? codigo.replaceAll('_', ' ');
+}
+
 function iniciales(nombre: string) {
   const sinParentesis = nombre.replace(/\(.*?\)/g, '');
   const palabras = sinParentesis.split(/\s+/).filter((p) => p && !/^(banco|de|del|la|el|y|o)$/i.test(p));
@@ -63,10 +75,13 @@ function normalizar(texto: string) {
   return texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
-// Conversión a centésimos enteros sin punto flotante. El servidor valida la suma exacta de 100 %.
-function centesimos(texto: string) {
-  const partes = /^(\d{1,3})(?:,(\d{1,2}))?$/.exec(texto.trim().replace(/%$/, '').trim());
-  return partes ? parseInt(partes[1], 10) * 100 + parseInt((partes[2] ?? '').padEnd(2, '0') || '0', 10) : 0;
+// Conversión a centésimos enteros sin punto flotante. Devuelve null ante texto vacío o inválido
+// para no convertirlo en 0 %; el servidor valida y rechaza cualquier valor inválido.
+function centesimos(texto: string): number | null {
+  const limpio = texto.trim().replace(/%$/, '').trim();
+  if (!limpio) return null;
+  const partes = /^(\d{1,3})(?:,(\d{1,2}))?$/.exec(limpio);
+  return partes ? parseInt(partes[1], 10) * 100 + parseInt((partes[2] ?? '').padEnd(2, '0') || '0', 10) : null;
 }
 
 function mostrarCentesimos(valor: number) {
@@ -193,18 +208,20 @@ export function FormularioEstructura({
 
   const localesIniciales = estructuraInicial?.locales.cantidad ?? 1;
   const [tieneLocales, elegirTieneLocales] = useState<'si' | 'no'>(localesIniciales > 0 ? 'si' : 'no');
-  const [cantidadLocales, elegirCantidadLocales] = useState<number>(Math.max(1, Math.min(5, localesIniciales || 1)));
+  const [cantidadLocales, elegirCantidadLocales] = useState<number>(localesIniciales > 0 ? localesIniciales : 1);
   const [nombresLocales, cambiarNombresLocales] = useState<string[]>(() => {
     const detalle = estructuraInicial?.locales.detalle ?? [];
-    return Array.from({ length: 5 }, (_, i) => detalle[i]?.nombre ?? `Local ${i + 1}`);
+    const total = Math.max(localesIniciales, detalle.length, 1);
+    return Array.from({ length: total }, (_, i) => detalle[i]?.nombre ?? `Local ${i + 1}`);
   });
   const [reparto, elegirReparto] = useState<'ventas' | 'iguales' | 'fijo'>(estructuraInicial?.locales.reparto ?? 'ventas');
   const [porcentajesLocales, cambiarPorcentajesLocales] = useState<string[]>(() => {
     const detalle = estructuraInicial?.locales.detalle ?? [];
+    const total = Math.max(localesIniciales, detalle.length, 2);
     if (detalle.length > 1 && detalle.every((d) => typeof d.porcentaje_centesimos === 'number')) {
-      return Array.from({ length: 5 }, (_, i) => (detalle[i]?.porcentaje_centesimos !== undefined ? mostrarCentesimos(detalle[i].porcentaje_centesimos) : '0'));
+      return Array.from({ length: total }, (_, i) => (detalle[i]?.porcentaje_centesimos !== undefined ? mostrarCentesimos(detalle[i].porcentaje_centesimos) : '0'));
     }
-    return [...repartirIguales(Math.max(2, Math.min(5, localesIniciales > 1 ? localesIniciales : 2))), '0', '0', '0'].slice(0, 5);
+    return repartirIguales(total);
   });
 
   const [masEmpresas, elegirMasEmpresas] = useState<'si' | 'no'>('no');
@@ -228,22 +245,30 @@ export function FormularioEstructura({
   const [tieneDelivery, elegirTieneDelivery] = useState<'si' | 'no'>((estructuraInicial?.delivery.length ?? 0) > 0 ? 'si' : 'no');
   const [delivery, cambiarDelivery] = useState<string[]>(() =>
     (estructuraInicial?.delivery ?? []).filter((codigo) => opcionesDelivery.some((o) => o.valor === codigo)));
+  const [deliveryAnteriores, cambiarDeliveryAnteriores] = useState<string[]>(() =>
+    (estructuraInicial?.delivery ?? []).filter((codigo) => !opcionesDelivery.some((o) => o.valor === codigo)));
 
   const mixtasBancos = cuentasMixtas.filter((c) => c.tipo === 'banco').map((c) => c.nombre);
   const mixtasBilleteras = cuentasMixtas.filter((c) => c.tipo === 'billetera').map((c) => c.nombre);
   const mixtasTarjetas = cuentasMixtas.filter((c) => c.tipo === 'tarjeta').map((c) => c.nombre);
 
-  const totalPorcentajes = porcentajesLocales.slice(0, cantidadLocales).reduce((suma, p) => suma + centesimos(p), 0);
+  const valoresPorcentajes = Array.from({ length: cantidadLocales }, (_, i) => centesimos(porcentajesLocales[i] ?? ''));
+  const hayPorcentajeInvalido = valoresPorcentajes.some((v) => v === null);
+  const totalPorcentajes = valoresPorcentajes.reduce<number>((suma, v) => suma + (v ?? 0), 0);
 
   function alternar(lista: string[], codigo: string, guardar: (nueva: string[]) => void) {
     guardar(lista.includes(codigo) ? lista.filter((c) => c !== codigo) : [...lista, codigo]);
   }
 
   function actualizarCantidadLocales(nueva: number) {
+    if (!Number.isInteger(nueva) || nueva < 1) return;
     elegirCantidadLocales(nueva);
+    cambiarNombresLocales((actuales) =>
+      Array.from({ length: Math.max(actuales.length, nueva) }, (_, i) => actuales[i] ?? `Local ${i + 1}`));
     if (nueva > 1) {
       const nuevos = repartirIguales(nueva);
-      cambiarPorcentajesLocales((actuales) => Array.from({ length: 5 }, (_, i) => (i < nueva ? nuevos[i] : actuales[i] ?? '0')));
+      cambiarPorcentajesLocales((actuales) =>
+        Array.from({ length: Math.max(actuales.length, nueva) }, (_, i) => (i < nueva ? nuevos[i] : actuales[i] ?? '0')));
     }
   }
 
@@ -263,15 +288,19 @@ export function FormularioEstructura({
 
   function armarDatos() {
     const cantidad = tieneLocales === 'si' ? cantidadLocales : 0;
-    const estructura: EstructuraGuardada = {
+    const estructura = {
       locales: cantidad > 1
         ? {
           cantidad,
           reparto,
-          detalle: Array.from({ length: cantidad }, (_, i) => ({
-            nombre: nombresLocales[i]?.trim() || `Local ${i + 1}`,
-            ...(reparto === 'fijo' ? { porcentaje_centesimos: centesimos(porcentajesLocales[i] ?? '0') } : {}),
-          })),
+          detalle: Array.from({ length: cantidad }, (_, i) => {
+            const textoPct = porcentajesLocales[i] ?? '';
+            const pct = centesimos(textoPct);
+            return {
+              nombre: nombresLocales[i]?.trim() || `Local ${i + 1}`,
+              ...(reparto === 'fijo' ? { porcentaje_centesimos: pct === null ? textoPct.trim() : pct } : {}),
+            };
+          }),
         }
         : { cantidad, detalle: [] },
       punto_venta: usaPos === 'si' ? pos : null,
@@ -281,7 +310,7 @@ export function FormularioEstructura({
       tarjetas,
       cobros,
       ecommerce: tieneEcommerce === 'si' ? ecommerce : [],
-      delivery: tieneDelivery === 'si' ? delivery : [],
+      delivery: tieneDelivery === 'si' ? [...delivery, ...deliveryAnteriores] : [],
     };
     const bloqueEmpresas = puedeAgregarEmpresas && masEmpresas === 'si'
       ? {
@@ -316,14 +345,27 @@ export function FormularioEstructura({
         {tieneLocales === 'si' && (
           <div className="campo">
             <label htmlFor={`${base}-locales`}>¿Cuántos?</label>
-            <select id={`${base}-locales`} value={String(cantidadLocales)}
-              onChange={(evento) => actualizarCantidadLocales(parseInt(evento.target.value, 10))}>
+            <select id={`${base}-locales`} value={cantidadLocales >= 5 ? 'mas' : String(cantidadLocales)}
+              onChange={(evento) => {
+                const valor = evento.target.value;
+                actualizarCantidadLocales(valor === 'mas' ? Math.max(5, cantidadLocales) : parseInt(valor, 10));
+              }}>
               <option value="1">1</option>
               <option value="2">2</option>
               <option value="3">3</option>
               <option value="4">4</option>
-              <option value="5">5 o más</option>
+              <option value="mas">5 o más</option>
             </select>
+            {cantidadLocales >= 5 && (
+              <div className="campo">
+                <label htmlFor={`${base}-locales-exactos`}>Cantidad exacta de locales</label>
+                <input id={`${base}-locales-exactos`} type="number" min={5} step={1} value={cantidadLocales}
+                  onChange={(evento) => {
+                    const parsed = parseInt(evento.target.value, 10);
+                    if (Number.isInteger(parsed) && parsed >= 5) actualizarCantidadLocales(parsed);
+                  }} />
+              </div>
+            )}
             {cantidadLocales > 1 && (
               <>
                 <p className="aviso">
@@ -360,9 +402,11 @@ export function FormularioEstructura({
                       </div>
                     ))}
                     <p className="ayuda monto" aria-live="polite" data-testid="total-locales">
-                      {totalPorcentajes === 10000
-                        ? 'Suman 100 %.'
-                        : `Suman ${mostrarCentesimos(totalPorcentajes)} %: tienen que sumar exactamente 100 %.`}
+                      {hayPorcentajeInvalido
+                        ? 'Revisá los porcentajes: usá números con coma decimal (por ejemplo, 50 o 60,25).'
+                        : totalPorcentajes === 10000
+                          ? 'Suman 100 %.'
+                          : `Suman ${mostrarCentesimos(totalPorcentajes)} %: tienen que sumar exactamente 100 %.`}
                     </p>
                   </div>
                 )}
@@ -582,6 +626,21 @@ export function FormularioEstructura({
             <p className="ayuda">
               Entran ahora, con la liquidación de cada app cargada a mano o con su CSV. Cada una suma un camino a tu mapa: la venta por lo que pagó el cliente, la comisión y las retenciones de la app, y lo que te acredita.
             </p>
+            {deliveryAnteriores.length > 0 && (
+              <div className="aviso" role="status">
+                <p style={{ margin: 0 }}>
+                  Tenías guardado <strong>{deliveryAnteriores.map(nombreDelivery).join(', ')}</strong>, que no está en la lista actual. Lo conservamos al guardar salvo que elijas quitarlo.
+                </p>
+                <div className="acciones" style={{ marginBlockStart: 'var(--space-2)' }}>
+                  {deliveryAnteriores.map((codigo) => (
+                    <button key={codigo} type="button" className="boton boton--secundario boton--chico"
+                      onClick={() => cambiarDeliveryAnteriores((actuales) => actuales.filter((c) => c !== codigo))}>
+                      Quitar {nombreDelivery(codigo)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </>
         )}
       </section>

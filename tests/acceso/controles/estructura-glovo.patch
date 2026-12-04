@@ -1,0 +1,8 @@
+diff --git a/apps/web/app/empezar/estructura/formulario.tsx b/apps/web/app/empezar/estructura/formulario.tsx
+--- a/apps/web/app/empezar/estructura/formulario.tsx
++++ b/apps/web/app/empezar/estructura/formulario.tsx
+@@ -312,3 +312,3 @@ export function FormularioEstructura({
+       ecommerce: tieneEcommerce === 'si' ? ecommerce : [],
+-      delivery: tieneDelivery === 'si' ? [...delivery, ...deliveryAnteriores] : [],
++      delivery: tieneDelivery === 'si' ? delivery : [],
+     };

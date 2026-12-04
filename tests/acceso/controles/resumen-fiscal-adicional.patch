@@ -1,0 +1,9 @@
+diff --git a/apps/web/app/empezar/resumen/page.tsx b/apps/web/app/empezar/resumen/page.tsx
+--- a/apps/web/app/empezar/resumen/page.tsx
++++ b/apps/web/app/empezar/resumen/page.tsx
+@@ -52,4 +52,4 @@ export default async function Resumen() {
+     (c.otros_negocios ?? []).map(async (otro) => {
+       const detalle = (await consultarSujeto(persona, otro.sujeto_id, null)) as unknown as { cuit: string | null };
+-      return { ...otro, faltanDatosFiscales: detalle.cuit === null };
++      return { ...otro, faltanDatosFiscales: detalle.cuit === 'nunca' };
+     }),

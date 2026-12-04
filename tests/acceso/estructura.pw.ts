@@ -285,3 +285,134 @@ test('13 · Paso 4: tema oscuro, contraste, movimiento reducido y celular sin de
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.screenshot({ path: informacion.outputPath('paso-4-celular.png'), animations: 'disabled', fullPage: true });
 });
+
+test('14 · Paso 4: con 6 locales guardados, editar otro campo conserva los 6 locales y sus nombres', async ({ page }) => {
+  const sujetoId = await hastaEstructura(page, { conMixta: false });
+  const nombres = ['Local Uno', 'Local Dos', 'Local Tres', 'Local Cuatro', 'Local Cinco', 'Local Seis'];
+  await operar(page, 'guardar_estructura', {
+    sujeto_id: sujetoId,
+    estructura: {
+      locales: { cantidad: 6, reparto: 'ventas', detalle: nombres.map((nombre) => ({ nombre })) },
+      punto_venta: null,
+      quiere_probar_punto_venta: false,
+      bancos: [], billeteras: [], tarjetas: [], cobros: [], ecommerce: [], delivery: [],
+    },
+  });
+
+  await page.goto('/empezar/estructura');
+  await expect(page.getByLabel('Cantidad exacta de locales')).toHaveValue('6');
+  await expect(page.getByLabel('Local 6')).toHaveValue('Local Seis');
+
+  // Editamos solo otro campo (punto de venta) sin tocar locales.
+  await elegir(page, '¿Usás punto de venta?', 'Sí');
+  await elegir(page, '¿Qué punto de venta usás?', 'Fudo');
+  await page.getByRole('button', { name: 'Guardar estructura' }).click();
+  await expect(page).toHaveURL('/empezar/resumen');
+
+  const vista = await verEstructura(page, sujetoId);
+  expect(vista.estructura.locales.cantidad, 'Al editar se conservan los 6 locales guardados.').toBe(6);
+  expect(vista.estructura.locales.detalle.map((d: { nombre: string }) => d.nombre)).toEqual(nombres);
+  expect(vista.estructura.punto_venta).toBe('fudo');
+});
+
+test('15 · Paso 4: un porcentaje inválido ("sin dato") no se guarda como 0 %; un 0 explícito sí se guarda', async ({ page }) => {
+  const sujetoId = await hastaEstructura(page, { conMixta: false });
+
+  await page.getByLabel('¿Cuántos?').selectOption('2');
+  await page.getByLabel('Local 1').fill('Café Ejemplo Centro');
+  await page.getByLabel('Local 2').fill('Café Ejemplo Norte');
+  await elegir(page, /cómo los repartimos entre locales/, 'Con un porcentaje fijo');
+  await page.getByLabel('Porcentaje de Café Ejemplo Centro').fill('100');
+  await page.getByLabel('Porcentaje de Café Ejemplo Norte').fill('sin dato');
+  await expect(page.getByTestId('total-locales')).toContainText(/Revisá los porcentajes/);
+
+  await page.getByRole('button', { name: 'Guardar estructura' }).click();
+  await expect(page.getByRole('main').getByRole('alert'), 'Un porcentaje inválido no se guarda.').toContainText(/Local 2 · Porcentaje/);
+  await expect(page).toHaveURL('/empezar/estructura');
+  expect((await verEstructura(page, sujetoId)).estructura).toBeNull();
+
+  // Con 0 explícito sí se guarda como [10000, 0].
+  await page.getByLabel('Porcentaje de Café Ejemplo Norte').fill('0');
+  await expect(page.getByTestId('total-locales')).toHaveText('Suman 100 %.');
+  await page.getByRole('button', { name: 'Guardar estructura' }).click();
+  await expect(page).toHaveURL('/empezar/resumen');
+  const vista = await verEstructura(page, sujetoId);
+  expect(vista.estructura.locales.detalle.map((d: { porcentaje_centesimos: number }) => d.porcentaje_centesimos)).toEqual([10000, 0]);
+});
+
+test('16 · Resumen: una empresa adicional sin CUIT muestra su pendiente fiscal y enlace a datos fiscales aunque la principal esté completa', async ({ page }) => {
+  await hastaEstructura(page, { conDatosFiscales: true, conMixta: false });
+
+  // Empresa principal ("Café Ejemplo") ya tiene CUIT; la segunda ("Panadería Ejemplo") queda con CUIT pendiente.
+  await elegir(page, '¿Tenés más de una empresa?', 'Sí');
+  await page.getByLabel('¿Cuántas, contando esta?').selectOption('2');
+  await page.getByLabel('Nombre de la empresa 1').fill('Café Ejemplo');
+  await page.getByLabel('Nombre de la empresa 2').fill('Panadería Ejemplo');
+  await page.getByLabel('Configurar primero la empresa 1').check();
+  await page.getByLabel('Contribuyente de la empresa 2').selectOption('despues');
+  await page.getByRole('button', { name: 'Guardar estructura' }).click();
+  await expect(page).toHaveURL('/empezar/resumen');
+
+  const estado = await cuestionario(page);
+  expect(estado.pendientes).toEqual([]);
+  const panaderiaId = estado.otros_negocios[0].sujeto_id as string;
+
+  // Completamos paso 3 de Panadería con "Después" en datos fiscales y su paso 4.
+  await page.getByRole('link', { name: 'Configurar ahora' }).click();
+  await expect(page).toHaveURL(`/empezar/negocio?sujeto=${panaderiaId}`);
+  await elegir(page, '¿Qué tipo de negocio es?', 'Gastronomía');
+  await elegir(page, '¿Cómo está armado tu negocio?', 'A mi nombre');
+  await elegir(page, '¿Querés cargar tus datos fiscales ahora?', 'Después');
+  await page.getByRole('button', { name: 'Seguir' }).click();
+  await expect(page).toHaveURL(`/empezar/estructura?sujeto=${panaderiaId}`);
+  await page.getByRole('button', { name: 'Guardar estructura' }).click();
+  await expect(page).toHaveURL('/empezar/resumen');
+
+  const seccionOtras = page.getByRole('region', { name: 'Otras empresas' });
+  await expect(seccionOtras, 'La empresa adicional sin CUIT muestra el pendiente fiscal.').toContainText('Faltan tus datos fiscales');
+  const enlaceFiscal = seccionOtras.getByRole('link', { name: 'Completar datos fiscales' });
+  await expect(enlaceFiscal).toHaveAttribute('href', `/empezar/datos-fiscales?sujeto=${panaderiaId}`);
+
+  await enlaceFiscal.click();
+  await expect(page).toHaveURL(`/empezar/datos-fiscales?sujeto=${panaderiaId}`);
+  await page.getByLabel('CUIT', { exact: true }).fill('20-11111111-2');
+  await page.getByLabel('Razón social').fill('Ana Panadería Ejemplo');
+  await elegir(page, 'Condición en IVA', 'Exento');
+  await page.getByLabel('Ingresos Brutos').selectOption('contribuyente_local');
+  await page.getByRole('button', { name: 'Guardar datos fiscales' }).click();
+  await expect(page).toHaveURL('/empezar/resumen');
+  await expect(page.getByRole('region', { name: 'Otras empresas' })).toContainText('Configurada');
+  await expect(page.getByRole('region', { name: 'Otras empresas' })).not.toContainText('Faltan tus datos fiscales');
+});
+
+test('17 · Paso 4 y resumen: un canal de delivery guardado fuera de lista (Glovo) muestra nombre legible, avisa al editar y no se descarta', async ({ page }) => {
+  const sujetoId = await hastaEstructura(page, { conMixta: false });
+  await operar(page, 'guardar_estructura', {
+    sujeto_id: sujetoId,
+    estructura: {
+      locales: { cantidad: 1, detalle: [] },
+      punto_venta: null,
+      quiere_probar_punto_venta: false,
+      bancos: [], billeteras: [], tarjetas: [], cobros: [], ecommerce: [],
+      delivery: ['rappi', 'glovo'],
+    },
+  });
+
+  await page.goto('/empezar/resumen');
+  const filaDelivery = page.locator('.resumen div').filter({ hasText: 'Delivery' }).locator('dd');
+  await expect(filaDelivery).toHaveText('Rappi, Glovo (fuera de la lista actual)');
+
+  await page.goto('/empezar/estructura');
+  await expect(page.getByRole('status')).toContainText('Glovo');
+  await expect(page.getByRole('status')).toContainText('no está en la lista actual');
+
+  // Editamos otro campo sin quitar Glovo y guardamos.
+  await page.getByLabel(/Quiero probar el punto de venta de finperz/).check();
+  await page.getByRole('button', { name: 'Guardar estructura' }).click();
+  await expect(page).toHaveURL('/empezar/resumen');
+
+  const vista = await verEstructura(page, sujetoId);
+  expect(vista.estructura.delivery, 'Un canal de delivery ya guardado no se descarta al editar otro campo.').toContain('glovo');
+  expect(vista.estructura.delivery).toContain('rappi');
+  expect(vista.estructura.quiere_probar_punto_venta).toBe(true);
+});
