@@ -3,7 +3,7 @@ import { comoUsuario, guardarAprobacionDeCierre, guardarCotizacionAutomatica, gu
 import { ErrorDeFormato, leerCsvGenerico } from '@finperz/importadores';
 import { z } from 'zod';
 
-import { enviarAccesoPorCorreo, type ActorOperacion } from './auth';
+import { type ActorOperacion } from './auth';
 import { consultarFuente, tipoCotizacionPredeterminado, type FuenteCotizaciones } from './cotizaciones';
 import { centavosDesdeDecimal, tasaDesdeDecimal } from './dinero';
 import { ErrorOperacion } from './errores';
@@ -78,7 +78,63 @@ const pedidoImportacion = z.strictObject({
 });
 const patronDeRegla = z.string().trim().toLowerCase().min(2).max(120);
 
+// R0-A · cuestionario de entrada. Los importes no aparecen; los porcentajes viajan en centésimos enteros.
+const textoCorto = (maximo: number) => z.string().trim().min(1).max(maximo);
+const especialidad = z.enum(['contador', 'estudio_contable', 'liquidador_de_sueldos', 'asesor']);
+const formaDelNegocio = z.enum(['persona_humana', 'sociedad_de_hecho', 'sas', 'srl', 'sa', 'sau', 'otra']);
+const cuitConOSinGuiones = z.string().trim().regex(/^(?:\d{11}|\d{2}-\d{8}-\d)$/, 'debe tener 11 dígitos, con o sin guiones')
+  .transform((cuit) => cuit.replaceAll('-', ''));
+const datosFiscales = z.strictObject({
+  cuit: cuitConOSinGuiones,
+  razon_social: textoCorto(160),
+  condicion_iva: z.enum(['monotributo', 'responsable_inscripto', 'exento']),
+  categoria: z.enum(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K']).optional(),
+  actividad: z.enum(['venta_de_bienes', 'servicios']).optional(),
+  regimen_iibb: z.enum(['simplificado_cordoba', 'contribuyente_local', 'convenio_multilateral']),
+  cierre_ejercicio: z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'debe tener el formato MM-DD').optional(),
+});
+const negocioBase = {
+  lleva_negocio: z.boolean(),
+  tipo_negocio: z.enum(['gastronomia', 'comercio', 'servicios', 'otro']).optional(),
+  nombre: textoCorto(160).optional(),
+  forma: formaDelNegocio.optional(),
+  personas_que_retiran: z.array(z.strictObject({ nombre: textoCorto(120) })).max(20).optional(),
+  datos_fiscales: z.enum(['ahora', 'despues']).optional(),
+  fiscal: datosFiscales.optional(),
+};
+const respuestaNegocio = z.strictObject({
+  ...negocioBase,
+  socios: z.array(z.strictObject({
+    nombre: textoCorto(120), cuit: cuitConOSinGuiones,
+    porcentaje: z.string().trim().regex(/^\d{1,3}(?:,\d{1,2})?$/, 'debe ser un porcentaje con coma decimal, por ejemplo 60 o 33,33'),
+  })).max(50).optional(),
+});
+
 const datosComando = {
+  responder_vos: z.strictObject({
+    nombre: textoCorto(80),
+    profesionales: z.array(z.strictObject({
+      correo: z.email().max(254).trim().toLowerCase(),
+      especialidad: especialidad.optional(),
+      confirmar_propuestas: z.boolean().optional(),
+      aprobar_cierre: z.boolean().optional(),
+    })).max(5).default([]),
+  }),
+  responder_finanzas: z.strictObject({
+    lleva_finanzas_personales: z.boolean(),
+    cuentas_personales: z.array(z.strictObject({
+      tipo: z.enum(['banco', 'billetera', 'inversion', 'tarjeta']), nombre: textoCorto(80),
+    })).max(30).default([]),
+    uso_mixto: z.array(z.strictObject({ tipo: z.enum(['banco', 'billetera', 'tarjeta']), nombre: textoCorto(80) })).max(20).default([]),
+  }),
+  responder_negocio: z.strictObject({
+    ...negocioBase,
+    socios: z.array(z.strictObject({
+      nombre: textoCorto(120), cuit: z.string().regex(/^\d{11}$/, 'debe tener 11 dígitos'),
+      porcentaje_centesimos: z.int().min(1).max(10000),
+    })).max(50).optional(),
+  }),
+  emitir_invitaciones: z.strictObject({ sujeto_id: identificador }),
   importar_archivo: pedidoImportacion.extend({
     huella: z.string().regex(/^[0-9a-f]{64}$/, 'debe tener 64 caracteres hexadecimales'),
     filas: z.array(movimientoImportado).min(1).max(5000),
@@ -143,6 +199,9 @@ function traducirErrorDb(
     throw new ErrorOperacion('conflicto', 'Hay un control con advertencia. Aceptá la diferencia con un motivo para cerrar.');
   }
   if (restriccion === 'importaciones_completas') throw new ErrorOperacion('entrada', mensaje);
+  if (['solo_persona_humana', 'socios_completos', 'condiciones_monotributo_persona_humana'].includes(String(restriccion))) {
+    throw new ErrorOperacion('entrada', mensaje);
+  }
   if (restriccion === 'asientos_inmutables' || restriccion === 'cuentas_saldo_cero_al_desactivar'
     || restriccion === 'propuestas_confirmadas_inmutables' || restriccion === 'importaciones_inmutables') {
     throw new ErrorOperacion('conflicto', mensaje);
@@ -168,10 +227,10 @@ function traducirErrorDb(
   if (restriccion === 'renglones_cuenta_fk') {
     throw new ErrorOperacion('conflicto', 'La cuenta tiene movimientos. Podés desactivarla.');
   }
-  if (restriccion === 'sujetos_cuit_digito_valido') {
+  if (restriccion === 'sujetos_cuit_digito_valido' || restriccion === 'contribuyentes_cuit_digito_valido') {
     throw new ErrorOperacion('entrada', 'El dígito verificador del CUIT no es válido.');
   }
-  if (restriccion === 'sujetos_cuit_prefijo_valido') {
+  if (restriccion === 'sujetos_cuit_prefijo_valido' || restriccion === 'contribuyentes_cuit_prefijo') {
     throw new ErrorOperacion('entrada', 'El prefijo del CUIT no corresponde al tipo de sujeto.');
   }
   if (restriccion === 'cotizaciones_valor_millonesimas_check') {
@@ -224,9 +283,7 @@ export async function ejecutarComando(
     traducirErrorDb(error, comando);
   }
 
-  if (comando === 'invitar_contador' && !resultado.repetido) {
-    await enviarAccesoPorCorreo((datos as z.infer<typeof datosComando.invitar_contador>).correo);
-  }
+  // El correo de una invitación lo deja la base en la cola; lo manda ops/correos, nunca el motor.
   return resultado.respuesta;
 }
 
@@ -596,4 +653,84 @@ export function consultarPendientesCierre(usuario: ActorOperacion, libro: string
     } }>`select public.consultar_pendientes_cierre(${libroId}::uuid, ${`${periodo}-01`}::date) as resumen`.execute(tx);
     return consulta.rows[0].resumen;
   }).catch((error: unknown) => traducirErrorDb(error, 'preparar_cierre'));
+}
+
+// Porcentaje con coma decimal (hasta dos decimales) → centésimos de punto, sin flotantes: "33,33" → 3333.
+export function centesimosDePorcentaje(texto: string) {
+  const [enteros, decimales = ''] = texto.split(',');
+  return BigInt(enteros) * 100n + BigInt(decimales.padEnd(2, '0'));
+}
+
+export function responderNegocio(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const { socios, ...datos } = validar(respuestaNegocio, entrada);
+  return ejecutarComando(usuario, 'responder_negocio', idempotencia, {
+    ...datos,
+    ...(socios ? { socios: socios.map(({ porcentaje, ...socio }, indice) => {
+      const centesimos = centesimosDePorcentaje(porcentaje);
+      if (centesimos < 1n || centesimos > 10000n) {
+        throw new ErrorOperacion('entrada', `socios[${indice}].porcentaje: tiene que ser mayor que 0 y hasta 100 %.`);
+      }
+      return { ...socio, porcentaje_centesimos: parseInt(centesimos.toString(), 10) };
+    }) } : {}),
+  });
+}
+
+const avisoArca = 'Traer de ARCA todavía no está disponible: cargá los datos fiscales a mano.';
+
+// El cuestionario del usuario, con lo que ya creó y lo que le falta. Solo lo ve quien lo responde.
+export function consultarCuestionario(usuario: ActorOperacion) {
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [cuestionario] } = await sql<{
+      nombre: string | null; profesionales: unknown[]; finanzas: Record<string, unknown> | null;
+      negocio: Record<string, unknown> | null; sujeto_id: string | null;
+    }>`select nombre, profesionales, finanzas, negocio, sujeto_id from public.cuestionarios`.execute(tx);
+    const { rows: [personal] } = await sql<{ id: string; libro_id: string }>`
+      select s.id, l.id as libro_id from public.sujetos s join public.libros l on l.sujeto_id = s.id
+      where s.clase = 'personal' and s.titular_id = auth.uid()`.execute(tx);
+    const base = { arca: { disponible: false, aviso: avisoArca }, personal: personal ?? null };
+    if (!cuestionario) return { ...base, nombre: null, profesionales: [], finanzas: null, negocio: null, sujeto: null, pendientes: [] };
+    if (!cuestionario.sujeto_id) {
+      const siguiente = !cuestionario.nombre ? 'vos' : !cuestionario.finanzas ? 'finanzas' : 'negocio';
+      return { ...base, ...cuestionario, sujeto: null, siguiente_paso: cuestionario.negocio ? null : siguiente, pendientes: [] };
+    }
+    const { rows: [sujeto] } = await sql<{
+      id: string; nombre: string; contribuyente_id: string; forma: string | null; tipo_negocio: string | null; titular: string | null;
+      cuit: string | null; razon_social: string | null; regimen_iibb: string | null; cierre_ejercicio: string | null;
+      libro_id: string; fecha_arranque: string; semaforo_monotributo: boolean; condicion: string | null; categoria: string | null; actividad: string | null;
+      invitaciones_pendientes: number; socios: unknown[]; personas_que_retiran: unknown[]; uso_mixto: unknown[];
+    }>`
+      select s.id, s.nombre, s.contribuyente_id, t.forma, s.tipo_negocio, t.titular, s.cuit, t.razon_social, t.regimen_iibb,
+        t.cierre_ejercicio, l.id as libro_id, l.fecha_arranque::text as fecha_arranque, t.semaforo_monotributo,
+        c.condicion, c.categoria, c.actividad,
+        (select count(*)::int from public.invitaciones i where i.sujeto_id = s.id and i.enviada_en is null) as invitaciones_pendientes,
+        coalesce((select jsonb_agg(jsonb_build_object('nombre', x.nombre, 'cuit', x.cuit,
+          'porcentaje_centesimos', x.porcentaje_centesimos) order by x.orden) from public.socios x
+          where x.contribuyente_id = s.contribuyente_id), '[]') as socios,
+        coalesce((select jsonb_agg(jsonb_build_object('nombre', b.nombre) order by b.orden)
+          from public.beneficiarios_retiros b where b.sujeto_id = s.id), '[]') as personas_que_retiran,
+        coalesce((select jsonb_agg(jsonb_build_object('tipo', u.tipo, 'nombre', u.nombre) order by u.orden)
+          from public.cuentas_uso_mixto u where u.sujeto_id = s.id), '[]') as uso_mixto
+      from public.sujetos s
+        join public.contribuyentes t on t.id = s.contribuyente_id
+        join public.libros l on l.sujeto_id = s.id
+        left join public.condiciones_fiscales c on c.sujeto_id = s.id and c.hasta is null
+      where s.id = ${cuestionario.sujeto_id}::uuid
+    `.execute(tx);
+    if (!sujeto) throw new ErrorOperacion('no_encontrado', 'No se encontró el sujeto.');
+    const pendientes = [
+      ...(sujeto.cuit ? [] : [{ codigo: 'datos_fiscales', texto: 'Faltan tus datos fiscales' }]),
+      ...(sujeto.invitaciones_pendientes ? [{
+        codigo: 'invitaciones', texto: 'La invitación a tu profesional sale cuando abras el libro',
+      }] : []),
+    ];
+    const avisos = [
+      ...(sujeto.tipo_negocio && sujeto.tipo_negocio !== 'gastronomia'
+        ? ['Lo anotamos. Por ahora el plan modelo es de gastronomía: seguimos con ese plan y lo podés adaptar.'] : []),
+      ...(sujeto.condicion === 'responsable_inscripto'
+        ? ['Guardamos que sos responsable inscripto, pero el modelo con IVA todavía no está disponible: no armamos cuentas de IVA.'] : []),
+      ...(sujeto.personas_que_retiran.length ? ['Si comparten el resultado del negocio, consultá con tu contador la figura.'] : []),
+    ];
+    return { ...base, ...cuestionario, sujeto, siguiente_paso: null, pendientes, avisos };
+  });
 }

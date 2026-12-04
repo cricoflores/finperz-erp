@@ -1,7 +1,7 @@
 import {
-  aprobarCierre, consultarPendientesCierre, consultarSaldo, consultarSujeto, crearCredencialAsistente,
+  aprobarCierre, consultarCuestionario, consultarPendientesCierre, consultarSaldo, consultarSujeto, crearCredencialAsistente,
   ejecutarComando, ErrorOperacion, importarArchivo, listarCredencialesAsistente, listarPropuestas,
-  prepararCierre, rechazarCambioDeAsiento, registrarAsiento, registrarCotizacion, revocarCredencialAsistente,
+  prepararCierre, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
   validarClaveIdempotencia, validarEntrada, type ActorOperacion,
 } from '@finperz/motor';
 import { z } from 'zod';
@@ -61,6 +61,13 @@ const operacionesMcp = {
     sujeto_id: id, fecha: z.iso.date(), tipo: z.string().optional(),
     origen: z.enum(['manual', 'automatica']), valor: z.string().optional(),
   }), (actor, d, clave) => registrarCotizacion(actor, clave, d), true),
+  consultar_cuestionario: operacion(z.strictObject({}), (actor) => consultarCuestionario(actor)),
+  responder_vos: operacion(z.object({}).passthrough(), (actor, d, clave) => ejecutarComando(actor, 'responder_vos', clave, d), true),
+  responder_finanzas: operacion(z.object({}).passthrough(),
+    (actor, d, clave) => ejecutarComando(actor, 'responder_finanzas', clave, d), true),
+  responder_negocio: operacion(z.object({}).passthrough(), (actor, d, clave) => responderNegocio(actor, clave, d), true),
+  emitir_invitaciones: operacion(z.strictObject({ sujeto_id: id }),
+    (actor, d, clave) => ejecutarComando(actor, 'emitir_invitaciones', clave, d), true),
   importar_archivo: operacion(z.strictObject({
     ...libro, cuenta_id: id, formato: z.literal('csv_generico'), nombre_archivo: z.string(),
     contenido: z.string().max(1_000_000),
@@ -82,6 +89,11 @@ export const herramientasMcp = {
   borrar_asiento: 'Consultá el rechazo que protege un asiento registrado al intentar borrarlo.',
   registrar_cotizacion: 'La registración de una cotización está reservada a personas.',
   importar_archivo: 'La importación de un archivo está reservada a personas.',
+  consultar_cuestionario: 'Consultá el cuestionario de entrada con el que se creó el sujeto, sus pendientes y avisos.',
+  responder_vos: 'Responder el cuestionario de entrada está reservado a la persona titular.',
+  responder_finanzas: 'Responder el cuestionario de entrada está reservado a la persona titular.',
+  responder_negocio: 'Responder el cuestionario de entrada está reservado a la persona titular.',
+  emitir_invitaciones: 'Emitir las invitaciones a profesionales está reservado a la persona dueña.',
 } satisfies Record<keyof typeof operacionesMcp, string>;
 
 export function operacionMcp(nombre: keyof typeof herramientasMcp) {

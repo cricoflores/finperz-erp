@@ -15,6 +15,9 @@ import { POST as invitar } from '../../apps/web/app/api/v1/sujetos/[id]/invitaci
 import { GET as permiso, PATCH as cambiarPermisos } from '../../apps/web/app/api/v1/sujetos/[id]/permisos/route';
 import { GET as sujeto, PATCH as cambiarCondicion } from '../../apps/web/app/api/v1/sujetos/[id]/route';
 import { GET as sujetos, POST as crear } from '../../apps/web/app/api/v1/sujetos/route';
+import { POST as responderVos } from '../../apps/web/app/api/v1/cuestionario/vos/route';
+import { POST as responderFinanzas } from '../../apps/web/app/api/v1/cuestionario/finanzas/route';
+import { POST as responderNegocio } from '../../apps/web/app/api/v1/cuestionario/negocio/route';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import {
   api, comoUsuarioSQL, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion,
@@ -32,6 +35,12 @@ const cafe = {
 let dueno: Sesion;
 let tercero: Sesion;
 let cafeId: string;
+let sociedadId: string;
+let titularId: string;
+let titular: Sesion;
+let panaderiaId: string;
+let cafeContribuyenteId: string;
+let sociedadContribuyenteId: string;
 let otroId: string;
 let libroCafeId: string;
 let cuentaConMovimientos: string;
@@ -90,7 +99,43 @@ beforeAll(async () => {
   await conEstado(corregirPropuesta(solicitud(dueno.token, `/propuestas/${propuestaId}`, 'PATCH', {
     contrapartida_id: ventas, ensenar_regla: 'venta',
   }), contexto(propuestaId)), 200);
-}, 45_000);
+
+  // Cuestionarios de entrada (R0-A): la dueña arma una SRL con dos socios y otra persona, un negocio a su
+  // nombre con una tarjeta de uso mixto y alguien más que retira. Sirven para el aislamiento de sus tablas.
+  const cuestionario = async (sesion: Sesion, finanzas: object, negocio: object) => {
+    await conEstado(responderVos(solicitud(sesion.token, '/cuestionario/vos', 'POST', { nombre: 'Ana', profesionales: [] })), 200);
+    await conEstado(responderFinanzas(solicitud(sesion.token, '/cuestionario/finanzas', 'POST', {
+      lleva_finanzas_personales: false, ...finanzas,
+    })), 200);
+    const { sujeto_id } = await conEstado(responderNegocio(solicitud(sesion.token, '/cuestionario/negocio', 'POST', {
+      lleva_negocio: true, tipo_negocio: 'gastronomia', datos_fiscales: 'despues', ...negocio,
+    })), 200);
+    return sujeto_id as string;
+  };
+  sociedadId = await cuestionario(dueno, {}, {
+    nombre: 'Sociedad Ejemplo', forma: 'srl', socios: [
+      { nombre: 'Persona A', cuit: '20123456786', porcentaje: '60' },
+      { nombre: 'Persona B', cuit: '20111111112', porcentaje: '40' },
+    ],
+  });
+  titular = await entrar(`titular-${randomUUID()}@example.com`, true);
+  titularId = await cuestionario(titular, { uso_mixto: [{ tipo: 'tarjeta', nombre: 'Tarjeta Visa personal' }] }, {
+    nombre: 'Kiosco Ejemplo', forma: 'persona_humana', personas_que_retiran: [{ nombre: 'Persona B' }],
+  });
+
+  // Un segundo negocio de la dueña con el mismo CUIT que Café Ejemplo: comparte el contribuyente.
+  ({ id: panaderiaId } = await conEstado(crear(solicitud(dueno.token, '/sujetos', 'POST', { ...cafe, nombre: 'Panadería Ejemplo' })), 201));
+  const panaderia = await conEstado(sujeto(solicitud(dueno.token, `/sujetos/${panaderiaId}`), contexto(panaderiaId)), 200);
+  await conEstado(cargarPlan(solicitud(dueno.token, `/libros/${panaderia.libros[0].id}/cuentas`, 'POST'), contexto(panaderia.libros[0].id)), 201);
+  await conPostgres(async (bd) => {
+    [{ contribuyente_id: cafeContribuyenteId }] = await bd<{ contribuyente_id: string }[]>`
+      select contribuyente_id from public.sujetos where id = ${cafeId}`;
+    [{ contribuyente_id: sociedadContribuyenteId }] = await bd<{ contribuyente_id: string }[]>`
+      select contribuyente_id from public.sujetos where id = ${sociedadId}`;
+    expect(await bd`select contribuyente_id from public.sujetos where id = ${panaderiaId}`)
+      .toEqual([{ contribuyente_id: cafeContribuyenteId }]);
+  });
+}, 60_000);
 
 afterAll(liberarMotor);
 
@@ -110,14 +155,15 @@ test('el contador entra con segundo factor y sus permisos cambian con la misma s
   await conEstado(sujeto(solicitud(contador.token, ruta), contexto(cafeId)), 404);
   await conEstado(aceptar(solicitud(contador.token, '/invitaciones', 'POST', { invitacion_id: id })), 201);
   const detalle = await conEstado(sujeto(solicitud(contador.token, `${ruta}?fecha=2026-03-01`), contexto(cafeId)), 200);
-  expect(detalle.libros.map(({ nombre }: { nombre: string }) => nombre)).toEqual(['Negocio', 'Personal']);
+  // Un libro por sujeto: el libro personal es otro sujeto, de la persona.
+  expect(detalle.libros.map(({ nombre }: { nombre: string }) => nombre)).toEqual(['Negocio']);
   expect(detalle.condicion_fiscal).toMatchObject({ condicion: 'monotributo', categoria: 'A de prueba' });
 
   const vistaDelDueno = await conEstado(sujeto(solicitud(dueno.token, ruta), contexto(cafeId)), 200);
   const vinculada = vistaDelDueno.membresias.find(({ invitacion_id }: { invitacion_id: string }) => invitacion_id === id);
   expect(vinculada).toMatchObject({ usuario_id: contador.id, correo: correoContador, permisos: ['ver'] });
   expect(detalle.membresias).toEqual([{
-    usuario_id: contador.id, rol: 'contador', permisos: ['ver'], invitacion_id: null, correo: null,
+    usuario_id: contador.id, rol: 'profesional', permisos: ['ver'], invitacion_id: null, correo: null,
   }]);
 
   const comprobar = (nombre: string) => permiso(solicitud(contador.token, `${ruta}/permisos?permiso=${nombre}`), contexto(cafeId));
@@ -198,6 +244,16 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.propuestas').toHaveLength(0);
   expect(await bd`select id from public.reglas where libro_id = ${libroCafeId}`,
     'aislamiento de public.reglas').toHaveLength(0);
+  expect(await bd`select usuario_id from public.cuestionarios where usuario_id = ${dueno.id}`,
+    'aislamiento de public.cuestionarios').toHaveLength(0);
+  expect(await bd`select id from public.socios where contribuyente_id = ${sociedadContribuyenteId}`,
+    'aislamiento de public.socios').toHaveLength(0);
+  expect(await bd`select id from public.contribuyentes where id in (${cafeContribuyenteId}, ${sociedadContribuyenteId})`,
+    'aislamiento de public.contribuyentes').toHaveLength(0);
+  expect(await bd`select id from public.beneficiarios_retiros where sujeto_id = ${titularId}`,
+    'aislamiento de public.beneficiarios_retiros').toHaveLength(0);
+  expect(await bd`select id from public.cuentas_uso_mixto where sujeto_id = ${titularId}`,
+    'aislamiento de public.cuentas_uso_mixto').toHaveLength(0);
   expect(await bd`select id from public.periodos where libro_id = ${libroCafeId}`,
     'aislamiento de public.periodos').toHaveLength(0);
   expect(await bd`select id from public.cotizaciones where sujeto_id = ${cafeId}`,
@@ -594,7 +650,8 @@ test('normaliza el CUIT y valida dígito y prefijo por la API y en SQL', async (
   const clave = randomUUID();
   const normalizado = await conEstado(alta({ cuit: '20-12345678-6' }, clave), 201);
   expect(await conEstado(alta({ cuit: '20123456786' }, clave), 201)).toEqual(normalizado);
-  const juridico = await conEstado(alta({ cuit: '30712345671', tipo: 'persona_juridica' }), 201);
+  // Una sociedad no es monotributista (R0-A): la alta jurídica va como responsable inscripta.
+  const juridico = await conEstado(alta({ cuit: '30712345671', tipo: 'persona_juridica', condicion: 'responsable_inscripto' }), 201);
   const cuit = '20123456780';
   const respuesta = await conEstado(crear(solicitud(dueno.token, '/sujetos', 'POST', { ...cafe, cuit })), 400);
   expect(respuesta).toEqual({ error: 'El dígito verificador del CUIT no es válido.' });
@@ -605,10 +662,11 @@ test('normaliza el CUIT y valida dígito y prefijo por la API y en SQL', async (
     expect(await bd`select cuit from public.sujetos where id = ${normalizado.id}`).toEqual([{ cuit: '20123456786' }]);
     expect(await bd`select cuit from public.sujetos where id = ${juridico.id}`).toEqual([{ cuit: '30712345671' }]);
     expect(await bd`select cuit from public.sujetos where id = ${otroId}`).toEqual([{ cuit: '20111111112' }]);
-    await expect(bd`insert into public.sujetos (nombre, tipo, cuit) values ('Ejemplo inválido', 'persona_humana', ${cuit})`)
-      .rejects.toMatchObject({ code: '23514', constraint_name: 'sujetos_cuit_digito_valido' });
-    await expect(bd`insert into public.sujetos (nombre, tipo, cuit) values ('Ejemplo inválido', 'persona_humana', '30712345671')`)
-      .rejects.toMatchObject({ code: '23514', constraint_name: 'sujetos_cuit_prefijo_valido' });
+    // El CUIT vive en el contribuyente; el negocio lo toma de ahí.
+    await expect(bd`insert into public.contribuyentes (tipo, cuit) values ('persona_humana', ${cuit})`)
+      .rejects.toMatchObject({ code: '23514', constraint_name: 'contribuyentes_cuit_digito_valido' });
+    await expect(bd`insert into public.contribuyentes (tipo, cuit) values ('persona_humana', '30712345671')`)
+      .rejects.toMatchObject({ code: '23514', constraint_name: 'contribuyentes_cuit_prefijo' });
   });
 });
 
@@ -655,11 +713,11 @@ test('sin el respaldo de la base entraría el CUIT inválido y se borraría la c
   const deshacer = new Error('rollback del control negativo de restricciones');
   await conPostgres(async (bd) => {
     await expect(bd.begin(async (tx) => {
-      await tx`alter table public.sujetos drop constraint sujetos_cuit_digito_valido`;
+      await tx`alter table public.contribuyentes drop constraint contribuyentes_cuit_digito_valido`;
       await tx`alter table public.renglones drop constraint renglones_cuenta_fk`;
       const comprobarCuit = async () => {
-        await expect(tx`insert into public.sujetos (nombre, tipo, cuit)
-          values ('Ejemplo inválido', 'persona_humana', '20123456780')`).rejects.toMatchObject({ code: '23514' });
+        await expect(tx`insert into public.contribuyentes (tipo, cuit)
+          values ('persona_humana', '20123456780')`).rejects.toMatchObject({ code: '23514' });
       };
       const comprobarCuenta = async () => {
         await expect(tx`delete from public.cuentas where id = ${cuentaConMovimientos}`).rejects.toMatchObject({ code: '23503' });
@@ -670,7 +728,31 @@ test('sin el respaldo de la base entraría el CUIT inválido y se borraría la c
       throw deshacer;
     })).rejects.toBe(deshacer);
 
-    expect(await bd`select id from public.sujetos where cuit = '20123456780'`).toHaveLength(0);
+    expect(await bd`select id from public.contribuyentes where cuit = '20123456780'`).toHaveLength(0);
     expect(await bd`select id from public.cuentas where id = ${cuentaConMovimientos}`).toHaveLength(1);
+  });
+});
+
+test('dos negocios del mismo CUIT compartidos con personas distintas: cada una ve solo el suyo y el contribuyente', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    // La dueña comparte Café con una persona y Panadería con otra (membresías de prueba, se deshacen).
+    for (const [sesion, negocio] of [[titular, cafeId], [tercero, panaderiaId]] as const) {
+      await tx`insert into public.membresias (sujeto_id, usuario_id, rol, permisos, especialidad)
+        values (${negocio}, ${sesion.id}, 'profesional', array['ver'], 'contador')`;
+    }
+    const vista = async (sesion: Sesion) => {
+      await comoUsuarioSQL(tx, sesion.id, { actor_tipo: 'persona', canal: 'api' });
+      const [fila] = await tx<{ sujetos: string[]; libros: number; cuentas: number; contribuyente: number }[]>`
+        select
+          array(select id::text from public.sujetos where id in (${cafeId}, ${panaderiaId}) order by id) as sujetos,
+          (select count(*)::int from public.libros where sujeto_id in (${cafeId}, ${panaderiaId})) as libros,
+          (select count(distinct l.sujeto_id)::int from public.cuentas c join public.libros l on l.id = c.libro_id
+            where l.sujeto_id in (${cafeId}, ${panaderiaId})) as cuentas,
+          (select count(*)::int from public.contribuyentes where id = ${cafeContribuyenteId}) as contribuyente`;
+      await tx`reset role`;
+      return fila;
+    };
+    expect(await vista(titular)).toEqual({ sujetos: [cafeId], libros: 1, cuentas: 1, contribuyente: 1 });
+    expect(await vista(tercero)).toEqual({ sujetos: [panaderiaId], libros: 1, cuentas: 1, contribuyente: 1 });
   });
 });
