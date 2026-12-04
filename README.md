@@ -457,7 +457,9 @@ Una tarea diaria de GitHub Actions copia la base del piloto. La cifra con age y 
 
 ## Cuestionario de entrada (R0-A)
 
-Los pasos 1 a 3 de la puesta en marcha arman el sujeto a partir de las respuestas. Por ahora es solo la parte de atrás. Las pantallas van en otro PR, después del inicio de sesión (#64).
+Los pasos 1 a 3 de la puesta en marcha arman el sujeto a partir de las respuestas.
+
+**Pantallas.** Después de iniciar sesión, `/` lleva a `/empezar` mientras el cuestionario esté incompleto. El recorrido tiene la bienvenida (`/empezar`), «Vos» (`/empezar/vos`), «Tus finanzas» (`/empezar/finanzas`), «Tu negocio» (`/empezar/negocio`) y un resumen provisorio (`/empezar/resumen`). Los pasos 4 a 7 llegan en las fichas siguientes. Cada pantalla llama a la misma operación que la API (`responder_vos`, `responder_finanzas` y `responder_negocio`): las validaciones y los rechazos son los del motor, y la pantalla muestra su mensaje. Con el negocio creado, los pasos 1 a 3 llevan al resumen. Las pruebas del navegador están en `tests/acceso/empezar.pw.ts` y corren con `pnpm test:acceso`, con Supabase levantado; habilitan el rol `finperz_motor` con una contraseña temporal y lo dejan sin acceso al terminar.
 
 | Paso | Ruta | Qué guarda |
 | --- | --- | --- |

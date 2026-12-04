@@ -7,7 +7,7 @@ export async function leerTema(): Promise<Tema> {
   return (await cookies()).get(cookieTema)?.value === 'dark' ? 'dark' : 'light';
 }
 
-export async function Disposicion({ children, vista }: { children: ReactNode; vista: 'acceso' | 'bienvenida' }) {
+export async function Disposicion({ children, vista }: { children: ReactNode; vista: 'acceso' | 'bienvenida' | 'recorrido' }) {
   const tema = await leerTema();
   return (
     <div className={`marco marco--${vista}`}>

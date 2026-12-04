@@ -1,101 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { setTimeout } from 'node:timers/promises';
-import { expect, test, type Page } from '@playwright/test';
-import { createClient } from '@supabase/supabase-js';
-import jsQR from 'jsqr';
-import { Secret, TOTP } from 'otpauth';
-import { authLocal, clavePublica, mailpitLocal } from './entorno';
+import { expect, test } from '@playwright/test';
+import {
+  completarIngreso, cuentaInventada, escanearQr, ingresar, nombre, responderCuestionarioSinNegocio, tokenDePrueba, verificar,
+} from './ayudas';
+import { authLocal, clavePublica } from './entorno';
 
 const encabezadoDeIngreso = 'Entrá a tu cuenta.';
 const mensajeDeIngreso = 'El email o la contraseña no son correctos. Revisalos y probá de nuevo.';
-const nombre = 'Luisa de Ejemplo';
-
-async function cuentaInventada(nombreVisible = nombre, contrasena = randomBytes(24).toString('base64url')) {
-  const email = 'acceso-' + randomUUID() + '@example.com';
-  const auth = createClient(authLocal, clavePublica, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  }).auth;
-  const alta = await auth.signUp({ email, password: contrasena, options: { data: { nombre: nombreVisible } } });
-  if (alta.error) throw new Error('Auth local no creó la cuenta de prueba (' + alta.error.code + ').');
-
-  const buzón = new URL('/view/latest.html', mailpitLocal);
-  buzón.searchParams.set('query', 'to:' + email);
-  for (let intento = 0; intento < 30; intento++) {
-    const correo = await fetch(buzón, { redirect: 'error' });
-    if (correo.ok) {
-      for (const [, href] of (await correo.text()).matchAll(/href=["']([^"']+)["']/g)) {
-        const enlace = new URL(href.replaceAll('&amp;', '&'), authLocal);
-        if (enlace.origin === authLocal && enlace.pathname === '/auth/v1/verify') {
-          const token_hash = enlace.searchParams.get('token');
-          if (!token_hash || enlace.searchParams.get('type') !== 'signup') continue;
-          const confirmacion = await auth.verifyOtp({ type: 'signup', token_hash });
-          if (confirmacion.error || !confirmacion.data.session) throw new Error('No se confirmó el correo de prueba.');
-          return { email, contrasena, primerFactor: confirmacion.data.session.access_token };
-        }
-      }
-    }
-    await setTimeout(150);
-  }
-  throw new Error('Mailpit no recibió el correo de prueba.');
-}
-
-async function ingresar(page: Page, email: string, contrasena: string) {
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Contraseña').fill(contrasena);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-}
-
-async function escanearQr(page: Page) {
-  await expect(page.getByRole('heading', { name: 'Configurá tu autenticador.' })).toBeVisible();
-  await expect(page.getByText(/Google Authenticator, Microsoft Authenticator/)).toBeVisible();
-  await page.getByRole('button', { name: 'Mostrar código QR' }).click();
-  const qr = page.getByRole('img', { name: /Código QR/ });
-  await expect(qr).toBeVisible();
-  await expect.poll(() => qr.evaluate((elemento: HTMLImageElement) => elemento.naturalWidth)).toBeGreaterThan(0);
-  const imagen = await qr.evaluate((elemento: HTMLImageElement) => {
-    const lienzo = document.createElement('canvas');
-    const lado = 416;
-    lienzo.width = lado;
-    lienzo.height = lado;
-    const contexto = lienzo.getContext('2d')!;
-    contexto.fillStyle = 'white';
-    contexto.fillRect(0, 0, lado, lado);
-    contexto.drawImage(elemento, 0, 0, lado, lado);
-    return { datos: Array.from(contexto.getImageData(0, 0, lado, lado).data), lado };
-  });
-  const qrLeido = jsQR(Uint8ClampedArray.from(imagen.datos), imagen.lado, imagen.lado);
-  if (!qrLeido) throw new Error('El autenticador no pudo escanear el QR.');
-  const alta = new URL(qrLeido.data);
-  const semilla = alta.searchParams.get('secret');
-  if (alta.protocol !== 'otpauth:' || alta.hostname !== 'totp' || !semilla) throw new Error('El QR no es de TOTP.');
-  return new TOTP({ secret: Secret.fromBase32(semilla) });
-}
-
-async function verificar(page: Page, generador: TOTP) {
-  await page.getByLabel('Código del autenticador').fill(generador.generate());
-  await page.getByRole('button', { name: 'Verificar código' }).click();
-  await expect(page).toHaveURL('/');
-}
-
-async function completarIngreso(page: Page, nombreVisible = nombre) {
-  const usuario = await cuentaInventada(nombreVisible);
-  await page.goto('/entrar');
-  await ingresar(page, usuario.email, usuario.contrasena);
-  const generador = await escanearQr(page);
-  await verificar(page, generador);
-  return { ...usuario, generador };
-}
-
-async function tokenDePrueba(page: Page) {
-  const partes = (await page.context().cookies())
-    .filter(({ name }) => /^finperz-sesion(?:\.\d+)?$/.test(name))
-    .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }));
-  expect(partes.length).toBeGreaterThan(0);
-  expect(partes.every(({ httpOnly }) => httpOnly)).toBe(true);
-  const valor = partes.map(({ value }) => value).join('');
-  const sesion = JSON.parse(Buffer.from(valor.slice('base64-'.length), 'base64url').toString('utf8'));
-  return sesion.access_token as string;
-}
 
 test('1 · La contraseña sola no deja entrar ni consultar un libro', async ({ page, request }) => {
   const usuario = await cuentaInventada();
@@ -129,6 +40,8 @@ test('2 · Escanea el QR real, rechaza un código inválido y entra con TOTP', a
   await page.getByRole('button', { name: 'Verificar código' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('El código no es válido o venció.');
   await verificar(page, generador);
+  await responderCuestionarioSinNegocio(page);
+  await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Hola, ' + nombre + '.' })).toBeVisible();
 });
 
@@ -146,6 +59,8 @@ test('3 · Un email inexistente y una contraseña incorrecta muestran el mismo m
 test('4 · Salir borra la sesión y Atrás no muestra datos de la cuenta', async ({ page }, informacion) => {
   const nombreLargo = 'Luisa de Ejemplo con un nombre largo para probar la bienvenida';
   const usuario = await completarIngreso(page, nombreLargo);
+  await responderCuestionarioSinNegocio(page);
+  await page.goto('/');
   const saludo = 'Hola, ' + nombreLargo + '.';
   await expect(page.getByRole('heading', { name: saludo })).toBeVisible();
   await page.screenshot({ path: informacion.outputPath('bienvenida-nombre-largo.png'), animations: 'disabled' });

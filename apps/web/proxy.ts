@@ -22,4 +22,4 @@ export async function proxy(pedido: NextRequest) {
   return respuesta;
 }
 
-export const config = { matcher: ['/', '/entrar', '/segundo-factor'] };
+export const config = { matcher: ['/', '/entrar', '/segundo-factor', '/empezar', '/empezar/:paso*'] };
