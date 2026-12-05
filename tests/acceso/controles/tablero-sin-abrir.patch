@@ -1,9 +1,9 @@
 diff --git a/apps/web/app/page.tsx b/apps/web/app/page.tsx
-index a99d21a..26d4764 100644
+index 8882cca..63278c6 100644
 --- a/apps/web/app/page.tsx
 +++ b/apps/web/app/page.tsx
 @@ -21,6 +21,6 @@ export default async function Inicio() {
-   if (cuestionario.siguiente_paso === 'estructura') redirect('/empezar');
+   if (!estaCompleto(cuestionario)) redirect('/empezar');
    const tablero = await cargarTablero(persona, cuestionario.sujeto.id, cuestionario);
    // Sin apertura todavía no hay tablero: las pantallas del paso 5 al 7 llegan en otra ficha.
 -  if (!tablero.abierto) redirect('/empezar/resumen');
