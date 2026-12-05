@@ -52,13 +52,12 @@ $$;
 create trigger cuentas_uso_mixto_en_su_negocio before insert or update of cuenta_id, sujeto_id, tipo
   on public.cuentas_uso_mixto for each row execute function finperz_privado.verificar_cuenta_uso_mixto();
 
--- 4. Una cuenta de aportes y retiros por socio en cada negocio de la sociedad, fuera del patrimonio.
-create table public.cuentas_socios (
-  libro_id uuid not null references public.libros,
-  socio_id uuid not null references public.socios,
-  cuenta_id uuid not null unique references public.cuentas,
-  primary key (libro_id, socio_id)
-);
+-- 4. Cuenta particular de cada socio (definición del Experto y del Arquitecto en #62): en cada negocio de
+-- una persona jurídica, 1.2.08.NN en el activo, con NN = socios.orden. Es deudora pero admite saldo
+-- acreedor (la base no controla el signo). Si un socio se da de baja, su cuenta queda (G1): la clave
+-- foránea impide borrarlo mientras tenga cuenta.
+alter table public.cuentas add column socio_id uuid references public.socios;
+alter table public.cuentas add constraint cuentas_un_socio_por_libro unique (libro_id, socio_id);
 
 create function finperz_privado.verificar_cuenta_socio()
 returns trigger language plpgsql security definer set search_path = '' as $$
@@ -66,24 +65,19 @@ begin
   if not exists (
     select 1 from public.libros l
       join public.sujetos s on s.id = l.sujeto_id
-      join public.socios x on x.contribuyente_id = s.contribuyente_id
-      join public.cuentas c on c.libro_id = l.id
-    where l.id = new.libro_id and x.id = new.socio_id and c.id = new.cuenta_id and c.imputable and c.tipo = 'activo'
+      join public.contribuyentes c on c.id = s.contribuyente_id
+      join public.socios x on x.contribuyente_id = c.id
+    where l.id = new.libro_id and x.id = new.socio_id and c.tipo = 'persona_juridica'
+      and new.tipo = 'activo' and new.codigo = '1.2.08.' || lpad(x.orden::text, 2, '0')
   ) then
-    raise check_violation using constraint = 'cuentas_socios_del_negocio',
-      message = 'La cuenta de un socio vive en un libro de un negocio de su sociedad, en el activo.';
+    raise check_violation using constraint = 'cuentas_socio_de_persona_juridica',
+      message = 'La cuenta particular de un socio va en 1.2.08.NN (NN es su orden), en un negocio de su persona jurídica.';
   end if;
   return new;
 end;
 $$;
-create trigger cuentas_socios_del_negocio before insert or update on public.cuentas_socios
-  for each row execute function finperz_privado.verificar_cuenta_socio();
-
-alter table public.cuentas_socios enable row level security;
-revoke all on public.cuentas_socios from public, anon, authenticated, service_role;
-grant select on public.cuentas_socios to authenticated;
-create policy cuentas_socios_visibles on public.cuentas_socios for select to authenticated
-  using (exists (select 1 from public.libros l where l.id = cuentas_socios.libro_id));
+create trigger cuentas_socio_de_persona_juridica before insert or update of socio_id, libro_id, codigo, tipo
+  on public.cuentas for each row when (new.socio_id is not null) execute function finperz_privado.verificar_cuenta_socio();
 
 -- 5. La apertura de cada libro, con el detalle de cada fila (por ejemplo, las cuotas de una tarjeta).
 create table public.aperturas (
@@ -100,6 +94,51 @@ revoke all on public.aperturas from public, anon, authenticated, service_role;
 grant select on public.aperturas to authenticated;
 create policy aperturas_visibles on public.aperturas for select to authenticated
   using (exists (select 1 from public.libros l where l.id = aperturas.libro_id));
+
+-- Deuda de apertura de cada tarjeta (definición del Experto en #62): último resumen cerrado si no se pagó,
+-- más los consumos en un pago posteriores, más todas las cuotas que no entraron en ningún resumen cerrado,
+-- cada una por su importe. Si solo se tiene el total, se acepta con motivo. Todo en bigint (G6).
+create function finperz_privado.cuotas_de_tarjeta_validas(p_cuotas jsonb)
+returns boolean language sql immutable set search_path = '' as $$
+  select jsonb_typeof(p_cuotas) = 'array' and jsonb_array_length(p_cuotas) <= 100 and not exists (
+    select 1 from jsonb_array_elements(p_cuotas) c
+    where jsonb_typeof(c) <> 'object' or jsonb_typeof(c->'importe_cuota_centavos') is distinct from 'string'
+      or c->>'importe_cuota_centavos' !~ '^[0-9]{1,18}$' or (c->>'importe_cuota_centavos')::numeric = 0
+      or jsonb_typeof(c->'faltan') is distinct from 'number' or c->>'faltan' !~ '^[0-9]{1,3}$'
+      or (c->>'faltan')::integer not between 1 and 120);
+$$;
+
+create function finperz_privado.total_tarjeta_apertura(
+  p_resumen bigint, p_pagado boolean, p_consumos bigint, p_cuotas jsonb, p_declarado bigint)
+returns bigint language sql immutable set search_path = '' as $$
+  select coalesce(p_declarado, (case when p_pagado then 0 else p_resumen end) + p_consumos
+    + coalesce((select sum((c->>'importe_cuota_centavos')::numeric * (c->>'faltan')::integer)
+        from jsonb_array_elements(p_cuotas) c), 0)::bigint);
+$$;
+
+create table public.aperturas_tarjeta (
+  libro_id uuid not null references public.aperturas,
+  cuenta_id uuid not null references public.cuentas,
+  resumen_saldo_centavos bigint check (resumen_saldo_centavos >= 0),
+  resumen_pagado boolean,
+  consumos_posteriores_centavos bigint check (consumos_posteriores_centavos >= 0),
+  cuotas jsonb not null default '[]' check (finperz_privado.cuotas_de_tarjeta_validas(cuotas)),
+  total_declarado_centavos bigint check (total_declarado_centavos >= 0),
+  motivo text check (length(btrim(motivo)) between 1 and 300),
+  total_centavos bigint not null generated always as (finperz_privado.total_tarjeta_apertura(
+    resumen_saldo_centavos, resumen_pagado, consumos_posteriores_centavos, cuotas, total_declarado_centavos)) stored,
+  primary key (libro_id, cuenta_id),
+  constraint aperturas_tarjeta_detalle_o_total check (
+    (total_declarado_centavos is not null and motivo is not null and cuotas = '[]'
+      and resumen_saldo_centavos is null and resumen_pagado is null and consumos_posteriores_centavos is null)
+    or (total_declarado_centavos is null and motivo is null and resumen_saldo_centavos is not null
+      and resumen_pagado is not null and consumos_posteriores_centavos is not null))
+);
+alter table public.aperturas_tarjeta enable row level security;
+revoke all on public.aperturas_tarjeta from public, anon, authenticated, service_role;
+grant select on public.aperturas_tarjeta to authenticated;
+create policy aperturas_tarjeta_visibles on public.aperturas_tarjeta for select to authenticated
+  using (exists (select 1 from public.libros l where l.id = aperturas_tarjeta.libro_id));
 
 -- 6. Nota del CEO: el stock se valúa con la condición fiscal vigente a la fecha de arranque del libro.
 -- Antes de abrir el libro, si la fecha provisoria no tiene condición (datos fiscales cargados después),
@@ -367,12 +406,12 @@ begin
       'stock_modo', v_stock.modo, 'fijo_centavos', coalesce(v_stock.total_centavos, 0)::text));
   end if;
 
-  -- Cuentas de aportes y retiros de cada socio, fuera del patrimonio (1.2.08).
+  -- Cuenta particular de cada socio de una persona jurídica (1.2.08.NN, NN = orden del socio).
   for v_item in
-    select x.id, x.orden, x.nombre from public.socios x where x.contribuyente_id = v_sujeto.contribuyente_id order by x.orden
+    select x.id, x.orden, x.nombre from public.socios x join public.contribuyentes c on c.id = x.contribuyente_id
+    where c.id = v_sujeto.contribuyente_id and c.tipo = 'persona_juridica' order by x.orden
   loop
-    v_cuenta := finperz_privado.cuenta_para_fila(p_libro, '1.2.08', null, left('Cuenta particular – ' || v_item.nombre, 120), v_usados);
-    v_usados := v_usados || (v_cuenta->>'codigo');
+    v_cuenta := finperz_privado.cuenta_por_codigo(p_libro, '1.2.08.' || lpad(v_item.orden::text, 2, '0'));
     v_filas := v_filas || jsonb_build_array(v_cuenta || jsonb_build_object(
       'clave', 'socio:' || v_item.orden, 'nombre', left('Cuenta particular – ' || v_item.nombre, 120), 'padre', '1.2.08',
       'carga', 'saldo', 'lado', 'debe', 'uso_mixto', false, 'socio_id', v_item.id));
@@ -384,9 +423,10 @@ end;
 $$;
 
 -- 8. La fecha real de arranque se fija en el paso 7, mientras el libro no tiene asientos. El cuestionario
--- registra la condición fiscal desde el día en que se responde: si es la única y empieza después del
--- arranque, rige desde el arranque (nota del CEO: el stock se valúa con la condición de ese día).
-create function finperz_privado.fijar_fecha_arranque(p_libro uuid, p_fecha date)
+-- registra la condición fiscal desde el día en que se responde. Si es la única y empieza después del
+-- arranque, su «desde» se corre al arranque solo si la persona confirma que era la misma ese día
+-- (definición del Experto en #62); queda auditado. Con más de una condición, se rechaza.
+create function finperz_privado.fijar_fecha_arranque(p_libro uuid, p_fecha date, p_confirma boolean)
 returns text[] language plpgsql set search_path = '' as $$
 declare
   v_libro public.libros;
@@ -418,15 +458,23 @@ begin
     if not found then
       select count(*) into v_cantidad from public.condiciones_fiscales where contribuyente_id = v_sujeto.contribuyente_id;
       if v_cantidad = 1 then
-        perform finperz_privado.exigir_dueno_del_contribuyente(v_sujeto.contribuyente_id);
-        update public.condiciones_fiscales set desde = p_fecha
-          where contribuyente_id = v_sujeto.contribuyente_id and desde > p_fecha and hasta is null
-          returning * into v_condicion;
+        select * into v_condicion from public.condiciones_fiscales
+          where contribuyente_id = v_sujeto.contribuyente_id and desde > p_fecha and hasta is null;
       end if;
       if v_cantidad > 0 and v_condicion.contribuyente_id is null then
         raise sqlstate 'FZ409' using message = 'Tu historia fiscal no cubre la fecha de arranque. Revisá tus datos fiscales.';
       end if;
       if v_cantidad > 0 then
+        if p_confirma is not true then
+          raise sqlstate 'FZ409' using constraint = 'condicion_desde_arranque_confirmada', message = format(
+            '¿Tu condición fiscal era la misma el %s? Confirmalo o cargá la condición anterior.', to_char(p_fecha, 'DD/MM/YYYY'));
+        end if;
+        perform finperz_privado.exigir_dueno_del_contribuyente(v_sujeto.contribuyente_id);
+        update public.condiciones_fiscales set desde = p_fecha
+          where contribuyente_id = v_condicion.contribuyente_id and desde = v_condicion.desde;
+        perform finperz_privado.auditar(v_sujeto.id, 'correr_condicion_fiscal', jsonb_build_object(
+          'contribuyente_id', v_condicion.contribuyente_id, 'condicion', v_condicion.condicion,
+          'desde_anterior', v_condicion.desde, 'desde_nuevo', p_fecha, 'confirmado', true));
         v_avisos := array_append(v_avisos, format('Tu condición fiscal rige desde la fecha de arranque (%s).',
           to_char(p_fecha, 'DD/MM/YYYY')));
       end if;
@@ -447,6 +495,7 @@ declare
   v_fecha date;
   v_stock public.stock_inicial;
   v_criterio text;
+  v_condicion text;
   v_avisos text[];
   v_filas jsonb;
   v_fila jsonb;
@@ -455,7 +504,9 @@ declare
   v_detalle jsonb := '{}';
   v_codigos text[];
   v_item record;
-  v_cuota record;
+  v_tarjeta jsonb;
+  v_lado text;
+  v_formato text;
   v_importe numeric;
   v_deuda numeric;
   v_cuenta public.cuentas;
@@ -503,16 +554,24 @@ begin
     raise sqlstate 'FZ400' using message = 'fecha_arranque: indicá la fecha en formato AAAA-MM-DD.';
   end if;
   v_fecha := (p_datos->>'fecha_arranque')::date;
-  v_avisos := finperz_privado.fijar_fecha_arranque(p_libro, v_fecha);
+  if p_datos ? 'confirma_condicion_desde_arranque'
+    and jsonb_typeof(p_datos->'confirma_condicion_desde_arranque') is distinct from 'boolean' then
+    raise sqlstate 'FZ400' using message = 'confirma_condicion_desde_arranque: va true o false.';
+  end if;
+  v_avisos := finperz_privado.fijar_fecha_arranque(p_libro, v_fecha,
+    coalesce((p_datos->>'confirma_condicion_desde_arranque')::boolean, false));
   if v_stock.modo is not null and v_stock.modo <> 'despues' then
     v_criterio := finperz_privado.criterio_de_valuacion(v_sujeto.id, v_fecha);
     if v_criterio is null then
       raise sqlstate 'FZ409' using message = 'Completá tus datos fiscales: el stock se valúa según tu condición a la fecha de arranque.';
     end if;
     if v_criterio is distinct from v_stock.criterio_valuacion then
+      select condicion into v_condicion from public.condiciones_fiscales
+        where contribuyente_id = v_sujeto.contribuyente_id and desde <= v_fecha and (hasta is null or hasta > v_fecha);
       raise sqlstate 'FZ409' using message = format(
-        'A la fecha de arranque (%s) el stock se valúa %s IVA. Fijá la fecha de arranque y volvé a guardar Tu stock.',
-        to_char(v_fecha, 'DD/MM/YYYY'), case when v_criterio = 'ultimo_costo_con_iva' then 'con' else 'sin' end);
+        'No se puede abrir el libro: el stock se valuó %s IVA y a la fecha de arranque (%s) eras %s. Fijá la fecha de arranque y volvé a guardar Tu stock.',
+        case when v_stock.criterio_valuacion = 'ultimo_costo_con_iva' then 'con' else 'sin' end, to_char(v_fecha, 'DD/MM/YYYY'),
+        case v_condicion when 'monotributo' then 'monotributista' else replace(v_condicion, '_', ' ') end);
     end if;
   end if;
 
@@ -520,7 +579,8 @@ begin
   select jsonb_object_agg(f->>'clave', f), array_agg(f->>'codigo') into v_por_clave, v_codigos
     from jsonb_array_elements(v_filas) as f;
 
-  -- Saldos de las filas: centavos enteros, sin negativos.
+  -- Saldos de las filas: centavos enteros, sin negativos. La cuenta particular de un socio admite saldo
+  -- acreedor: con signo menos va al haber.
   if jsonb_typeof(coalesce(p_datos->'saldos', '[]')) <> 'array' or jsonb_typeof(coalesce(p_datos->'tarjetas', '[]')) <> 'array'
     or jsonb_typeof(coalesce(p_datos->'otras', '[]')) <> 'array' then
     raise sqlstate 'FZ400' using message = 'saldos, tarjetas y otras van como listas.';
@@ -533,13 +593,17 @@ begin
     if v_importes ? (v_fila->>'clave') then
       raise sqlstate 'FZ400' using message = format('saldos[%s].fila: está repetida.', v_item.i);
     end if;
-    if jsonb_typeof(v_item.valor->'centavos') is distinct from 'string' or v_item.valor->>'centavos' !~ '^[0-9]{1,18}$' then
-      raise sqlstate 'FZ400' using message = format('saldos[%s].centavos: indicá centavos enteros no negativos.', v_item.i);
+    v_formato := '^[0-9]{1,18}$';
+    if v_fila ? 'socio_id' then v_formato := '^-?[0-9]{1,18}$'; end if;
+    if jsonb_typeof(v_item.valor->'centavos') is distinct from 'string' or v_item.valor->>'centavos' !~ v_formato then
+      raise sqlstate 'FZ400' using message = format(case when v_fila ? 'socio_id'
+        then 'saldos[%s].centavos: indicá centavos enteros (con signo menos si la sociedad le debe al socio).'
+        else 'saldos[%s].centavos: indicá centavos enteros no negativos.' end, v_item.i);
     end if;
     v_importes := v_importes || jsonb_build_object(v_fila->>'clave', v_item.valor->>'centavos');
   end loop;
 
-  -- Tarjetas: la deuda total, con las cuotas que faltan, no solo el próximo resumen.
+  -- Tarjetas: último resumen cerrado (si no se pagó) + consumos posteriores + cuotas que faltan, o el total con motivo.
   for v_item in select e.valor, e.i - 1 as i from jsonb_array_elements(coalesce(p_datos->'tarjetas', '[]')) with ordinality e(valor, i) loop
     v_fila := v_por_clave->(v_item.valor->>'fila');
     if v_fila is null or v_fila->>'carga' <> 'tarjeta' then
@@ -548,31 +612,50 @@ begin
     if v_importes ? (v_fila->>'clave') then
       raise sqlstate 'FZ400' using message = format('tarjetas[%s].fila: está repetida.', v_item.i);
     end if;
-    if jsonb_typeof(v_item.valor->'resumen_centavos') is distinct from 'string'
-      or v_item.valor->>'resumen_centavos' !~ '^[0-9]{1,18}$' then
-      raise sqlstate 'FZ400' using message = format('tarjetas[%s].resumen_centavos: indicá centavos enteros no negativos.', v_item.i);
-    end if;
-    if jsonb_typeof(coalesce(v_item.valor->'cuotas', '[]')) <> 'array' or jsonb_array_length(coalesce(v_item.valor->'cuotas', '[]')) > 100 then
-      raise sqlstate 'FZ400' using message = format('tarjetas[%s].cuotas: cargá hasta 100 compras en cuotas.', v_item.i);
-    end if;
-    v_deuda := (v_item.valor->>'resumen_centavos')::numeric;
-    for v_cuota in select c.valor, c.j - 1 as j from jsonb_array_elements(coalesce(v_item.valor->'cuotas', '[]')) with ordinality c(valor, j) loop
-      if jsonb_typeof(v_cuota.valor->'cuota_centavos') is distinct from 'string' or v_cuota.valor->>'cuota_centavos' !~ '^[0-9]{1,18}$'
-        or (v_cuota.valor->>'cuota_centavos')::numeric = 0 then
-        raise sqlstate 'FZ400' using message = format('tarjetas[%s].cuotas[%s].cuota_centavos: indicá el importe de la cuota en centavos.', v_item.i, v_cuota.j);
+    if v_item.valor ? 'total_declarado_centavos' then
+      if jsonb_typeof(v_item.valor->'total_declarado_centavos') is distinct from 'string'
+        or v_item.valor->>'total_declarado_centavos' !~ '^[0-9]{1,18}$' then
+        raise sqlstate 'FZ400' using message = format('tarjetas[%s].total_declarado_centavos: indicá centavos enteros no negativos.', v_item.i);
       end if;
-      if jsonb_typeof(v_cuota.valor->'cuotas_que_faltan') is distinct from 'number' or v_cuota.valor->>'cuotas_que_faltan' !~ '^[0-9]{1,3}$'
-        or (v_cuota.valor->>'cuotas_que_faltan')::integer not between 1 and 120 then
-        raise sqlstate 'FZ400' using message = format('tarjetas[%s].cuotas[%s].cuotas_que_faltan: indicá entre 1 y 120 cuotas.', v_item.i, v_cuota.j);
+      if jsonb_typeof(v_item.valor->'motivo') is distinct from 'string' or length(btrim(v_item.valor->>'motivo')) not between 1 and 300 then
+        raise sqlstate 'FZ400' using message = format('tarjetas[%s].motivo: si cargás solo el total, contá por qué (hasta 300 caracteres).', v_item.i);
       end if;
-      v_deuda := v_deuda + (v_cuota.valor->>'cuota_centavos')::numeric * (v_cuota.valor->>'cuotas_que_faltan')::integer;
-    end loop;
-    if v_deuda > 999999999999999999 then
+      if v_item.valor ?| array['resumen_saldo_centavos', 'resumen_pagado', 'consumos_posteriores_centavos', 'cuotas'] then
+        raise sqlstate 'FZ400' using message = format('tarjetas[%s]: cargá el total con motivo o el detalle, no los dos.', v_item.i);
+      end if;
+      v_tarjeta := jsonb_build_object('total_declarado_centavos', v_item.valor->>'total_declarado_centavos',
+        'motivo', btrim(v_item.valor->>'motivo'), 'cuotas', '[]'::jsonb);
+    else
+      if jsonb_typeof(v_item.valor->'resumen_saldo_centavos') is distinct from 'string'
+        or v_item.valor->>'resumen_saldo_centavos' !~ '^[0-9]{1,18}$' then
+        raise sqlstate 'FZ400' using message = format('tarjetas[%s].resumen_saldo_centavos: indicá el saldo del último resumen cerrado en centavos.', v_item.i);
+      end if;
+      if jsonb_typeof(v_item.valor->'resumen_pagado') is distinct from 'boolean' then
+        raise sqlstate 'FZ400' using message = format('tarjetas[%s].resumen_pagado: indicá si el último resumen cerrado ya se pagó.', v_item.i);
+      end if;
+      if jsonb_typeof(coalesce(v_item.valor->'consumos_posteriores_centavos', '"0"')) <> 'string'
+        or coalesce(v_item.valor->>'consumos_posteriores_centavos', '0') !~ '^[0-9]{1,18}$' then
+        raise sqlstate 'FZ400' using message = format('tarjetas[%s].consumos_posteriores_centavos: indicá centavos enteros no negativos.', v_item.i);
+      end if;
+      if not finperz_privado.cuotas_de_tarjeta_validas(coalesce(v_item.valor->'cuotas', '[]')) then
+        raise sqlstate 'FZ400' using message = format(
+          'tarjetas[%s].cuotas: hasta 100 compras, cada una con importe_cuota_centavos (mayor que cero) y faltan (de 1 a 120).', v_item.i);
+      end if;
+      v_tarjeta := jsonb_build_object('resumen_saldo_centavos', v_item.valor->>'resumen_saldo_centavos',
+        'resumen_pagado', v_item.valor->'resumen_pagado',
+        'consumos_posteriores_centavos', coalesce(v_item.valor->>'consumos_posteriores_centavos', '0'),
+        'cuotas', coalesce(v_item.valor->'cuotas', '[]'));
+    end if;
+    -- La misma cuenta que guarda la tabla: la base suma (G6).
+    begin
+      v_deuda := finperz_privado.total_tarjeta_apertura((v_tarjeta->>'resumen_saldo_centavos')::bigint,
+        (v_tarjeta->>'resumen_pagado')::boolean, (v_tarjeta->>'consumos_posteriores_centavos')::bigint,
+        v_tarjeta->'cuotas', (v_tarjeta->>'total_declarado_centavos')::bigint);
+    exception when numeric_value_out_of_range then
       raise sqlstate 'FZ400' using message = format('tarjetas[%s]: la deuda excede el máximo de 18 dígitos en centavos.', v_item.i);
-    end if;
+    end;
     v_importes := v_importes || jsonb_build_object(v_fila->>'clave', v_deuda::text);
-    v_detalle := v_detalle || jsonb_build_object(v_fila->>'clave', jsonb_build_object(
-      'resumen_centavos', v_item.valor->>'resumen_centavos', 'cuotas', coalesce(v_item.valor->'cuotas', '[]')));
+    v_detalle := v_detalle || jsonb_build_object(v_fila->>'clave', v_tarjeta);
   end loop;
   if v_por_clave ? 'stock' then
     v_importes := v_importes || jsonb_build_object('stock', v_por_clave->'stock'->>'fijo_centavos');
@@ -597,8 +680,9 @@ begin
       if not found then
         raise sqlstate 'FZ409' using message = format('Falta el rubro %s en el plan del libro.', v_fila->>'padre');
       end if;
-      insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
-      values (p_libro, v_padre.id, v_fila->>'codigo', v_fila->>'nombre', v_padre.tipo, v_padre.naturaleza, 'ARS')
+      insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, socio_id)
+      values (p_libro, v_padre.id, v_fila->>'codigo', v_fila->>'nombre', v_padre.tipo, v_padre.naturaleza, 'ARS',
+        (v_fila->>'socio_id')::uuid)
       returning id into v_cuenta_id;
       v_nuevas := v_nuevas || jsonb_build_array(jsonb_build_object('codigo', v_fila->>'codigo', 'nombre', v_fila->>'nombre',
         'tipo', v_padre.tipo, 'naturaleza', v_padre.naturaleza, 'moneda', 'ARS', 'agrupadora', false));
@@ -608,6 +692,9 @@ begin
       if not v_cuenta.imputable or not v_cuenta.activa or v_cuenta.moneda <> 'ARS' then
         raise sqlstate 'FZ409' using message = format('Revisá la cuenta %s: tiene que estar activa, ser imputable y estar en ARS.', v_cuenta.codigo);
       end if;
+      if v_fila ? 'socio_id' and v_cuenta.socio_id is distinct from (v_fila->>'socio_id')::uuid then
+        raise sqlstate 'FZ409' using message = format('La cuenta %s ya existe y no es la cuenta particular de ese socio.', v_cuenta.codigo);
+      end if;
       if (v_fila->>'renombrar')::boolean then
         update public.cuentas set nombre = v_fila->>'nombre' where id = v_cuenta_id;
         v_renombradas := v_renombradas || jsonb_build_array(jsonb_build_object(
@@ -616,14 +703,17 @@ begin
     end if;
     v_ids := v_ids || jsonb_build_object(v_fila->>'clave', v_cuenta_id);
 
+    -- Un importe negativo (solo en la cuenta de un socio) va del otro lado.
     v_importe := coalesce((v_importes->>(v_fila->>'clave'))::numeric, 0);
-    if v_importe > 0 then
+    if v_importe <> 0 then
+      v_lado := case when (v_importe > 0) = (v_fila->>'lado' = 'debe') then 'debe' else 'haber' end;
+      v_importe := abs(v_importe);
       v_orden := v_orden + 1;
-      v_saldo := v_saldo + case when v_fila->>'lado' = 'debe' then v_importe else -v_importe end;
+      v_saldo := v_saldo + case when v_lado = 'debe' then v_importe else -v_importe end;
       v_renglones := v_renglones || jsonb_build_array(jsonb_build_object('orden', v_orden, 'cuenta_id', v_cuenta_id,
-        'lado', v_fila->>'lado', 'pesos', v_importe::text));
+        'lado', v_lado, 'pesos', v_importe::text));
       v_lineas := v_lineas || jsonb_build_array(jsonb_build_object('fila', v_fila->>'clave', 'codigo', v_fila->>'codigo',
-        'nombre', v_fila->>'nombre', v_fila->>'lado' || '_centavos', v_importe::text, 'moneda', 'ARS', 'uso_mixto', v_fila->'uso_mixto')
+        'nombre', v_fila->>'nombre', v_lado || '_centavos', v_importe::text, 'moneda', 'ARS', 'uso_mixto', v_fila->'uso_mixto')
         || case when v_detalle ? (v_fila->>'clave') then jsonb_build_object('detalle', v_detalle->(v_fila->>'clave')) else '{}' end);
     end if;
   end loop;
@@ -728,17 +818,20 @@ begin
       (v_renglon->>'cotizacion_id')::bigint, (v_renglon->>'cotizacion')::bigint);
   end loop;
 
-  -- Cada cuenta de uso mixto queda vinculada a la cuenta donde vive; cada socio, a la suya.
+  -- Cada cuenta de uso mixto queda vinculada a la cuenta donde vive.
   update public.cuentas_uso_mixto u set cuenta_id = (v_ids->>(f->>'clave'))::uuid
     from jsonb_array_elements(v_filas) f
     where u.sujeto_id = v_sujeto.id and (f->>'clave') = u.tipo || ':' || (f->>'nombre')
       and lower(btrim(u.nombre)) = lower(f->>'nombre');
-  insert into public.cuentas_socios (libro_id, socio_id, cuenta_id)
-  select p_libro, (f->>'socio_id')::uuid, (v_ids->>(f->>'clave'))::uuid
-    from jsonb_array_elements(v_filas) f where f ? 'socio_id';
 
   insert into public.aperturas (libro_id, asiento_id, fecha_arranque, lineas, abierta_por)
   values (p_libro, v_asiento.id, v_fecha, v_lineas, auth.uid());
+  -- El detalle de cada tarjeta queda para el control del primer resumen (R3).
+  insert into public.aperturas_tarjeta (libro_id, cuenta_id, resumen_saldo_centavos, resumen_pagado,
+    consumos_posteriores_centavos, cuotas, total_declarado_centavos, motivo)
+  select p_libro, (v_ids->>d.clave)::uuid, (d.t->>'resumen_saldo_centavos')::bigint, (d.t->>'resumen_pagado')::boolean,
+    (d.t->>'consumos_posteriores_centavos')::bigint, d.t->'cuotas', (d.t->>'total_declarado_centavos')::bigint, d.t->>'motivo'
+  from jsonb_each(v_detalle) d(clave, t);
   v_invitaciones := finperz_privado.emitir_invitaciones(v_sujeto.id);
 
   perform finperz_privado.auditar(v_sujeto.id, 'abrir_libro', jsonb_build_object('libro_id', p_libro,
@@ -767,7 +860,13 @@ begin
   select * into v_apertura from public.aperturas where libro_id = p_libro;
   if found then
     return jsonb_build_object('libro_id', p_libro, 'abierto', true, 'fecha_arranque', v_apertura.fecha_arranque,
-      'asiento_id', v_apertura.asiento_id, 'lineas', v_apertura.lineas);
+      'asiento_id', v_apertura.asiento_id, 'lineas', v_apertura.lineas,
+      'tarjetas', coalesce((select jsonb_agg(jsonb_build_object('codigo', c.codigo, 'nombre', c.nombre,
+          'resumen_saldo_centavos', t.resumen_saldo_centavos::text, 'resumen_pagado', t.resumen_pagado,
+          'consumos_posteriores_centavos', t.consumos_posteriores_centavos::text, 'cuotas', t.cuotas,
+          'total_declarado_centavos', t.total_declarado_centavos::text, 'motivo', t.motivo,
+          'total_centavos', t.total_centavos::text) order by c.codigo)
+        from public.aperturas_tarjeta t join public.cuentas c on c.id = t.cuenta_id where t.libro_id = p_libro), '[]'));
   end if;
   if not exists (select 1 from public.estructuras_negocio where sujeto_id = v_sujeto.id and estructura is not null) then
     v_pendientes := array_append(v_pendientes, 'estructura');
@@ -792,7 +891,7 @@ revoke all on function finperz_privado.proteger_complemento_apertura(), finperz_
   finperz_privado.pesos_texto(numeric), finperz_privado.cuenta_para_fila(uuid, text, text, text, text[]),
   finperz_privado.cuenta_por_codigo(uuid, text),
   finperz_privado.filas_de_cuentas(uuid, uuid, jsonb, text, text, text, text[]),
-  finperz_privado.filas_de_apertura(uuid), finperz_privado.fijar_fecha_arranque(uuid, date),
+  finperz_privado.filas_de_apertura(uuid), finperz_privado.fijar_fecha_arranque(uuid, date, boolean),
   finperz_privado.abrir_libro(uuid, jsonb, text)
 from public, anon, authenticated, service_role, finperz_mcp;
 revoke all on function public.consultar_apertura(uuid) from public, anon, authenticated, service_role;
@@ -940,7 +1039,8 @@ begin
       respuesta := finperz_privado.guardar_estructura(v_sujeto, p_datos);
     when 'fijar_fecha_arranque' then
       respuesta := jsonb_build_object('libro_id', p_datos->>'libro_id', 'fecha_arranque', p_datos->>'fecha_arranque',
-        'avisos', to_jsonb(finperz_privado.fijar_fecha_arranque((p_datos->>'libro_id')::uuid, (p_datos->>'fecha_arranque')::date)));
+        'avisos', to_jsonb(finperz_privado.fijar_fecha_arranque((p_datos->>'libro_id')::uuid, (p_datos->>'fecha_arranque')::date,
+          coalesce(p_datos->'confirma_condicion_desde_arranque' = 'true'::jsonb, false))));
     when 'abrir_libro' then
       respuesta := finperz_privado.abrir_libro((p_datos->>'libro_id')::uuid, p_datos, v_canal);
     when 'emitir_invitaciones' then

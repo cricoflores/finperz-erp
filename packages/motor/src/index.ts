@@ -145,20 +145,29 @@ export const datosStockInicial = z.strictObject({
 const pendienteStock = { codigo: 'stock_inicial', texto: 'Falta el stock inicial' };
 
 // R0-E · apertura. Los importes viajan en centavos enteros como texto; las cuotas, en cantidad entera.
+// La cuenta particular de un socio admite saldo con signo (la base rechaza el signo en las demás filas).
 const filaDeApertura = textoCorto(120);
 const centavosConSigno = z.string().regex(/^-?\d{1,18}$/, 'debe ser un importe en centavos enteros de hasta 18 dígitos');
+const confirmaCondicion = z.boolean().optional();
+const tarjetaConDetalle = z.strictObject({
+  fila: filaDeApertura,
+  resumen_saldo_centavos: centavos,
+  resumen_pagado: z.boolean(),
+  consumos_posteriores_centavos: centavos.default('0'),
+  cuotas: z.array(z.strictObject({
+    importe_cuota_centavos: centavos.refine((valor) => !/^0+$/.test(valor), 'debe ser mayor que cero'),
+    faltan: z.int().min(1).max(120),
+  })).max(100).default([]),
+});
+const tarjetaConTotal = z.strictObject({
+  fila: filaDeApertura, total_declarado_centavos: centavos, motivo: textoCorto(300),
+});
 export const datosApertura = z.strictObject({
   libro_id: identificador,
   fecha_arranque: z.iso.date(),
-  saldos: z.array(z.strictObject({ fila: filaDeApertura, centavos })).max(200).default([]),
-  tarjetas: z.array(z.strictObject({
-    fila: filaDeApertura,
-    resumen_centavos: centavos,
-    cuotas: z.array(z.strictObject({
-      cuota_centavos: centavos.refine((valor) => !/^0+$/.test(valor), 'debe ser mayor que cero'),
-      cuotas_que_faltan: z.int().min(1).max(120),
-    })).max(100).default([]),
-  })).max(60).default([]),
+  confirma_condicion_desde_arranque: confirmaCondicion,
+  saldos: z.array(z.strictObject({ fila: filaDeApertura, centavos: centavosConSigno })).max(200).default([]),
+  tarjetas: z.array(z.union([tarjetaConDetalle, tarjetaConTotal])).max(60).default([]),
   otras: z.array(z.strictObject({ cuenta_codigo: textoCorto(24), centavos })).max(100).default([]),
   resultados_anteriores: z.strictObject({ capital_centavos: centavosConSigno, resultados_centavos: centavosConSigno }).optional(),
 });
@@ -189,7 +198,9 @@ const datosComando = {
   }),
   emitir_invitaciones: z.strictObject({ sujeto_id: identificador }),
   abrir_libro: datosApertura,
-  fijar_fecha_arranque: z.strictObject({ libro_id: identificador, fecha_arranque: z.iso.date() }),
+  fijar_fecha_arranque: z.strictObject({
+    libro_id: identificador, fecha_arranque: z.iso.date(), confirma_condicion_desde_arranque: confirmaCondicion,
+  }),
   completar_datos_fiscales: z.strictObject({ sujeto_id: identificador, fiscal: datosFiscales }),
   guardar_estructura: z.strictObject({
     sujeto_id: identificador,
@@ -272,7 +283,7 @@ function traducirErrorDb(
     throw new ErrorOperacion('conflicto', 'Hay un control con advertencia. Aceptá la diferencia con un motivo para cerrar.');
   }
   if (restriccion === 'importaciones_completas') throw new ErrorOperacion('entrada', mensaje);
-  if (['cuentas_uso_mixto_en_su_negocio', 'cuentas_socios_del_negocio'].includes(String(restriccion))) {
+  if (['cuentas_uso_mixto_en_su_negocio', 'cuentas_socio_de_persona_juridica', 'aperturas_tarjeta_detalle_o_total'].includes(String(restriccion))) {
     throw new ErrorOperacion('conflicto', mensaje);
   }
   if (['solo_persona_humana', 'socios_completos', 'condiciones_monotributo_persona_humana'].includes(String(restriccion))) {

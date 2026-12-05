@@ -492,13 +492,14 @@ Los pasos 1 a 4 de la puesta en marcha arman el sujeto y su estructura a partir 
 
 | Paso | Ruta | Qué hace |
 | --- | --- | --- |
-| 7 · Ver la apertura | `GET /api/v1/libros/{id}/apertura` | Antes de abrir: las filas que salen de las respuestas (caja, bancos, billeteras, cobros a acreditar, stock, cuentas particulares de socios, tarjetas, con su código y si la cuenta es nueva) y lo que falta completar. Después: la apertura registrada, línea por línea. |
-| 7 · Fijar la fecha de arranque | `PUT /api/v1/libros/{id}/fecha-arranque` | `fecha_arranque`. Solo mientras el libro no tenga asientos ni meses. Si la única condición fiscal empieza después, la corre a esa fecha y lo avisa. |
-| 7 · Abrir el libro | `POST /api/v1/libros/{id}/apertura` | `fecha_arranque`, `saldos` (`fila`, `centavos`), `tarjetas` (`fila`, `resumen_centavos`, `cuotas` con `cuota_centavos` y `cuotas_que_faltan`), `otras` (`cuenta_codigo`, `centavos`) y, si se separa, `resultados_anteriores` (`capital_centavos`, `resultados_centavos`). |
+| 7 · Ver la apertura | `GET /api/v1/libros/{id}/apertura` | Antes de abrir: las filas que salen de las respuestas (caja, bancos, billeteras, cobros a acreditar, stock, cuentas particulares de socios, tarjetas, con su código y si la cuenta es nueva) y lo que falta completar. Después: la apertura registrada, línea por línea, y el detalle de cada tarjeta. |
+| 7 · Fijar la fecha de arranque | `PUT /api/v1/libros/{id}/fecha-arranque` | `fecha_arranque` y `confirma_condicion_desde_arranque`. Solo mientras el libro no tenga asientos ni meses. Si la única condición fiscal empieza después, corre su «desde» a esa fecha solo con la confirmación, y queda auditado. |
+| 7 · Abrir el libro | `POST /api/v1/libros/{id}/apertura` | `fecha_arranque`, `confirma_condicion_desde_arranque`, `saldos` (`fila`, `centavos`; con signo menos solo en la cuenta de un socio), `tarjetas` (`fila` con `resumen_saldo_centavos`, `resumen_pagado`, `consumos_posteriores_centavos` y `cuotas` con `importe_cuota_centavos` y `faltan`, o `fila` con `total_declarado_centavos` y `motivo`), `otras` (`cuenta_codigo`, `centavos`) y, si se separa, `resultados_anteriores` (`capital_centavos`, `resultados_centavos`). |
 
 - **Un solo asiento.** Abrir el libro fija la fecha de arranque, crea las cuentas que faltan, registra el asiento de apertura (tipo `apertura`) y manda las invitaciones a los profesionales, todo en una transacción. La diferencia entre lo que hay y lo que se debe va a Capital (3.1.01) o, si se separa, entre Capital y Resultados acumulados (3.2.01); si no suman la diferencia, no abre y dice por cuánto falta o sobra.
 - **Moneda extranjera.** Una cuenta en USD se convierte con la cotización BNA vendedor del día anterior al arranque, que queda guardada con su fuente. Si falta, no abre.
-- **Tarjetas.** La deuda es el próximo resumen más cada cuota que todavía no entró en un resumen, por las cuotas que faltan.
+- **Tarjetas.** La deuda es el último resumen cerrado si no se pagó, más los consumos en un pago posteriores, más todas las cuotas que todavía no entraron en un resumen cerrado. Si solo se tiene el total, se acepta con motivo. El detalle queda en `aperturas_tarjeta`.
+- **Socios.** En una persona jurídica, cada socio tiene su cuenta particular 1.2.08.NN (NN es su orden), en el activo, que admite saldo acreedor. Un socio con cuenta no se borra.
 - **Stock.** El stock de Tu stock entra en 1.3.01 al arrancar y se valúa con la condición fiscal a la fecha de arranque, también si se carga después. Su asiento complementario no se revierte: se corrige con un asiento de ajuste.
 - Solo la persona dueña abre el libro y fija la fecha; la IA solo consulta `consultar_apertura`. Pruebas en `tests/garantias/apertura.test.ts`.
 

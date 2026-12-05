@@ -83,7 +83,9 @@ const operacionesMcp = {
   guardar_stock_inicial: operacion(datosStockInicial,
     (actor, d, clave) => ejecutarComando(actor, 'guardar_stock_inicial', clave, d), true),
   consultar_apertura: operacion(z.strictObject(libro), (actor, d) => consultarApertura(actor, d.libro_id)),
-  fijar_fecha_arranque: operacion(z.strictObject({ ...libro, fecha_arranque: z.iso.date() }),
+  fijar_fecha_arranque: operacion(z.strictObject({
+    ...libro, fecha_arranque: z.iso.date(), confirma_condicion_desde_arranque: z.boolean().optional(),
+  }),
     (actor, d, clave) => ejecutarComando(actor, 'fijar_fecha_arranque', clave, d), true),
   abrir_libro: operacion(datosApertura, (actor, d, clave) => ejecutarComando(actor, 'abrir_libro', clave, d), true),
   convertir_en_agrupadora: operacion(z.object({}).passthrough(),
