@@ -1,0 +1,8 @@
+diff --git a/apps/web/app/empezar/estructura/formulario.tsx b/apps/web/app/empezar/estructura/formulario.tsx
+--- a/apps/web/app/empezar/estructura/formulario.tsx
++++ b/apps/web/app/empezar/estructura/formulario.tsx
+@@ -82,4 +82,3 @@ function enteroPositivo(texto: string): number | null {
+   const limpio = texto.trim();
+-  if (!/^\d+$/.test(limpio)) return null;
+   const valor = parseInt(limpio, 10);
+   return Number.isSafeInteger(valor) && valor >= 1 ? valor : null;

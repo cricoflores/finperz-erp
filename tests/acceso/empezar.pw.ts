@@ -201,7 +201,8 @@ test('3 · Paso 3: a mi nombre, monotributo D, venta de bienes y "Persona B" que
   await page.screenshot({ path: informacion.outputPath('paso-3-escritorio.png'), animations: 'disabled', fullPage: true });
   await page.getByRole('button', { name: 'Seguir' }).click();
 
-  await expect(page).toHaveURL('/empezar/resumen');
+  await expect(page).toHaveURL('/empezar/estructura');
+  await page.goto('/empezar/resumen');
   await expect(page.getByRole('heading', { name: 'Guardamos tus respuestas y armamos tu base.' })).toBeVisible();
   await expect(page.getByText('Café Ejemplo')).toBeVisible();
   await expect(page.getByText('Monotributo, categoría D')).toBeVisible();
@@ -212,11 +213,12 @@ test('3 · Paso 3: a mi nombre, monotributo D, venta de bienes y "Persona B" que
   expect(guardado.sujeto.semaforo_monotributo).toBe(true);
   expect(guardado.sujeto.personas_que_retiran).toEqual([{ nombre: 'Persona B' }]);
 
-  // El negocio ya está creado: los pasos no se pueden repetir y llevan al resumen.
+  // El negocio ya está creado: los pasos 1 a 3 no se pueden repetir y llevan al resumen.
   await page.goto('/empezar/vos');
   await expect(page).toHaveURL('/empezar/resumen');
+  // Mientras falte la estructura, el inicio lleva al recorrido (paso 4).
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: /^Hola, / })).toBeVisible();
+  await expect(page).toHaveURL('/empezar/estructura');
 });
 
 test('3 · Paso 3: con prefijo 30 a mi nombre el servidor rechaza y dice por qué', async ({ page }) => {
@@ -266,7 +268,8 @@ test('3 · Paso 3: SRL con socios al 60 % y 30 % se rechaza y dice cuánto falta
   await page.getByRole('region', { name: 'Socio 2' }).getByLabel('Porcentaje').fill('40');
   await expect(page.getByTestId('total-socios')).toHaveText('Suman 100 %.');
   await page.getByRole('button', { name: 'Seguir' }).click();
-  await expect(page).toHaveURL('/empezar/resumen');
+  await expect(page).toHaveURL('/empezar/estructura');
+  await page.goto('/empezar/resumen');
   await expect(page.getByText('SRL')).toBeVisible();
   await expect(page.getByRole('term').filter({ hasText: 'Socios' })).toBeVisible();
   const guardado = await cuestionario(page);
@@ -290,7 +293,7 @@ test('3 · Paso 3: una SA con un solo socio se rechaza y una SAU con uno pasa', 
   await expect(page.getByRole('main').getByRole('alert')).toContainText(/al menos 2 socios/);
   await elegir(page, '¿Qué tipo de sociedad?', 'SAU');
   await page.getByRole('button', { name: 'Seguir' }).click();
-  await expect(page).toHaveURL('/empezar/resumen');
+  await expect(page).toHaveURL('/empezar/estructura');
 });
 
 test('3 · Paso 3: Comercio avisa del plan de gastronomía, y "Después" deja seguir con el pendiente de datos fiscales', async ({ page }) => {
@@ -303,7 +306,8 @@ test('3 · Paso 3: Comercio avisa del plan de gastronomía, y "Después" deja se
   await elegir(page, '¿Querés cargar tus datos fiscales ahora?', 'Después');
   await expect(page.getByText(/Podés seguir\. Sin la condición fiscal/)).toBeVisible();
   await page.getByRole('button', { name: 'Seguir' }).click();
-  await expect(page).toHaveURL('/empezar/resumen');
+  await expect(page).toHaveURL('/empezar/estructura');
+  await page.goto('/empezar/resumen');
   await expect(page.getByRole('region', { name: 'Pendientes' })).toContainText('Faltan tus datos fiscales');
   await expect(page.getByText(/Por ahora el plan modelo es de gastronomía: seguimos con ese plan/)).toBeVisible();
 });
@@ -320,7 +324,8 @@ test('3 · Paso 3: responsable inscripto guarda el dato y avisa que el modelo co
   await elegir(page, 'Condición en IVA', 'Responsable inscripto');
   await page.getByLabel('Ingresos Brutos').selectOption('convenio_multilateral');
   await page.getByRole('button', { name: 'Seguir' }).click();
-  await expect(page).toHaveURL('/empezar/resumen');
+  await expect(page).toHaveURL('/empezar/estructura');
+  await page.goto('/empezar/resumen');
   await expect(page.getByText(/el modelo con IVA todavía no está disponible/)).toBeVisible();
   expect((await cuestionario(page)).sujeto.semaforo_monotributo).toBe(false);
 });
@@ -363,7 +368,7 @@ test('Pasos 1 a 3: el tema oscuro, el movimiento reducido, el celular y el contr
 });
 
 test('8 · Sin sesión, el recorrido manda a entrar', async ({ page }) => {
-  for (const ruta of ['/empezar', '/empezar/vos', '/empezar/finanzas', '/empezar/negocio', '/empezar/resumen']) {
+  for (const ruta of ['/empezar', '/empezar/vos', '/empezar/finanzas', '/empezar/negocio', '/empezar/estructura', '/empezar/datos-fiscales', '/empezar/resumen']) {
     await page.goto(ruta);
     await expect(page, 'Sin sesión, el recorrido manda a entrar.').toHaveURL('/entrar');
     await expect(page.getByRole('heading', { name: 'Entrá a tu cuenta.' })).toBeVisible();

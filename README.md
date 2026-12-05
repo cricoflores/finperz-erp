@@ -455,18 +455,21 @@ fin;2;11800,50
 
 Una tarea diaria de GitHub Actions copia la base del piloto. La cifra con age y la guarda fuera de Supabase, en un bucket compatible con S3 (R2 o B2). Una tarea semanal la restaura en una base vacía y compara los saldos de todas las cuentas. Las dos quedan inactivas mientras no estén cargados los secretos. La puesta en marcha, los secretos, la restauración a mano y la checklist del piloto están en [docs/operacion/copias.md](docs/operacion/copias.md).
 
-## Cuestionario de entrada (R0-A)
+## Cuestionario de entrada (R0-A y R0-B)
 
-Los pasos 1 a 3 de la puesta en marcha arman el sujeto a partir de las respuestas.
+Los pasos 1 a 4 de la puesta en marcha arman el sujeto y su estructura a partir de las respuestas.
 
-**Pantallas.** Después de iniciar sesión, `/` lleva a `/empezar` mientras el cuestionario esté incompleto. El recorrido tiene la bienvenida (`/empezar`), «Vos» (`/empezar/vos`), «Tus finanzas» (`/empezar/finanzas`), «Tu negocio» (`/empezar/negocio`) y un resumen provisorio (`/empezar/resumen`). Los pasos 4 a 7 llegan en las fichas siguientes. Cada pantalla llama a la misma operación que la API (`responder_vos`, `responder_finanzas` y `responder_negocio`): las validaciones y los rechazos son los del motor, y la pantalla muestra su mensaje. Con el negocio creado, los pasos 1 a 3 llevan al resumen. Las pruebas del navegador están en `tests/acceso/empezar.pw.ts` y corren con `pnpm test:acceso`, con Supabase levantado; habilitan el rol `finperz_motor` con una contraseña temporal y lo dejan sin acceso al terminar.
+**Pantallas.** Después de iniciar sesión, `/` lleva a `/empezar` mientras el cuestionario esté incompleto (incluyendo el paso 4 si llevás un negocio). El recorrido tiene la bienvenida (`/empezar`), «Vos» (`/empezar/vos`), «Tus finanzas» (`/empezar/finanzas`), «Tu negocio» (`/empezar/negocio`), «Tu estructura» (`/empezar/estructura`), «Datos fiscales» (`/empezar/datos-fiscales` para completar datos dejados para después) y un resumen provisorio (`/empezar/resumen`). Los pasos 5 a 7 llegan en las fichas siguientes. Cada pantalla llama a la misma operación que la API (`responder_vos`, `responder_finanzas`, `responder_negocio`, `guardar_estructura` y `completar_datos_fiscales`): las validaciones, los permisos y los rechazos son los del motor, y la pantalla muestra su mensaje. Las pruebas del navegador están en `tests/acceso/empezar.pw.ts` y `tests/acceso/estructura.pw.ts` y corren con `pnpm test:acceso`, con Supabase levantado; habilitan el rol `finperz_motor` con una contraseña temporal y lo dejan sin acceso al terminar.
 
 | Paso | Ruta | Qué guarda |
 | --- | --- | --- |
 | Ver el cuestionario, sus pendientes y avisos | `GET /api/v1/cuestionario` | Lo responde y lo ve solo quien lo responde. |
 | 1 · Vos | `POST /api/v1/cuestionario/vos` | `nombre` y hasta 5 `profesionales`, cada uno con `correo`, `especialidad` (`contador`, `estudio_contable`, `liquidador_de_sueldos` o `asesor`), `confirmar_propuestas` y `aprobar_cierre`. |
 | 2 · Tus finanzas | `POST /api/v1/cuestionario/finanzas` | `lleva_finanzas_personales`, sus `cuentas_personales` y las cuentas de `uso_mixto` (`banco`, `billetera` o `tarjeta`). |
-| 3 · Tu negocio | `POST /api/v1/cuestionario/negocio` | `lleva_negocio`, `tipo_negocio`, `nombre`, `forma`, `socios`, `personas_que_retiran`, `datos_fiscales` (`ahora` o `despues`) y `fiscal`. |
+| 3 · Tu negocio | `POST /api/v1/cuestionario/negocio` | `lleva_negocio`, `tipo_negocio`, `nombre`, `forma`, `socios`, `personas_que_retiran`, `datos_fiscales` (`ahora` o `despues`) y `fiscal`. Con `sujeto_id` retoma una empresa adicional pendiente. |
+| 4 · Ver la estructura del negocio | `GET /api/v1/sujetos/{id}/estructura` | Devuelve la estructura guardada, el catálogo de bancos y billeteras, las cuentas con marca de `uso_mixto`, `fuente_ventas`, `ecommerce_anotado`, `canales_del_mapa` y los avisos del motor. |
+| 4 · Guardar la estructura | `PUT /api/v1/sujetos/{id}/estructura` | `estructura` (`locales`, `punto_venta`, `quiere_probar_punto_venta`, `bancos`, `billeteras`, `tarjetas`, `cobros`, `ecommerce`, `delivery`) y, en el primer guardado, `empresas` (`primera` y `negocios` para dar de alta más de una empresa). |
+| Completar datos fiscales pendientes | `PUT /api/v1/sujetos/{id}/datos-fiscales` | Completa `fiscal` (CUIT, razón social, condición en IVA, Ingresos Brutos y cierre) sobre el contribuyente del sujeto y propaga las copias. |
 | Emitir las invitaciones del sujeto | `POST /api/v1/sujetos/{id}/invitaciones/emision` | La ficha E la usa al abrir el libro. |
 
 - **Paso 1.** La respuesta es la misma exista o no el correo del profesional como usuario: el sistema no lo busca. La invitación se crea pendiente al confirmar el paso 3. Mientras no se emite, el profesional no la ve ni la puede aceptar, y no tiene acceso. Si el dueño marca «aprobar el cierre», el profesional aprueba con el código de su autenticador.
@@ -481,6 +484,7 @@ Los pasos 1 a 3 de la puesta en marcha arman el sujeto a partir de las respuesta
   - **«No» al negocio:** guarda las respuestas y no crea nada.
   - **«Traer de ARCA»:** está apagado; la consulta lo informa.
   - **Fecha de arranque:** la fija la ficha E al abrir el libro. Hasta entonces, el libro queda con la fecha del día en que se confirmó el paso 3.
+- **Paso 4 y datos fiscales.** `PUT /api/v1/sujetos/{id}/estructura` guarda locales (con reparto por ventas, partes iguales o porcentaje fijo que debe sumar 100 %, y aviso del tope de unidades de explotación si es monotributista con más de 3 locales), punto de venta (`fudo` como fuente del mapa o carga manual), bancos y billeteras del buscador (con placeholders de iniciales y las cuentas de uso mixto del paso 2 ya visibles), cobros, e-commerce anotado (llega después) y delivery (Mercado Pago Delivery, PedidosYa, Rappi y Uber Eats). Si en el primer guardado se cargan varias empresas, cada una queda con su sujeto y su libro, y las pendientes se retoman desde `/empezar/resumen` con el mismo cuestionario. `PUT /api/v1/sujetos/{id}/datos-fiscales` completa los datos fiscales pendientes del contribuyente. Ambas operaciones de escritura requieren clave de idempotencia y permiso de persona dueña (la IA solo puede consultar `consultar_estructura`).
 - **Datos de la fase 1.** La migración crea un contribuyente por cada sujeto anterior (o reusa el del mismo titular y CUIT) y pasa su libro Personal a un sujeto personal nuevo del dueño. Si el dueño ya tiene uno, borra el libro Personal vacío; si tiene datos, se detiene para revisarlo a mano. No toca asientos.
 - **Socios, personas que retiran y uso mixto** quedan guardados y validados. Sus cuentas contables se crean en la ficha E, con revisión del Experto Contable.
 

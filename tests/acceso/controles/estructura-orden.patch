@@ -1,0 +1,10 @@
+diff --git a/apps/web/app/empezar/estructura/page.tsx b/apps/web/app/empezar/estructura/page.tsx
+--- a/apps/web/app/empezar/estructura/page.tsx
++++ b/apps/web/app/empezar/estructura/page.tsx
+@@ -48,6 +48,2 @@ export default async function PasoEstructura({ searchParams }: { searchParams: P
+ 
+-  if (vista.siguiente_paso === 'negocio') {
+-    redirect(`/empezar/negocio?sujeto=${encodeURIComponent(sujetoId)}`);
+-  }
+-
+   const esPrincipal = sujetoId === cuestionario.sujeto.id;

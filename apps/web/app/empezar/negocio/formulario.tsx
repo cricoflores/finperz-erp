@@ -24,12 +24,16 @@ function mostrar(valor: number) {
   return decimales ? `${entero},${String(decimales).padStart(2, '0')}` : String(entero);
 }
 
-export function FormularioNegocio({ sinNegocio, avisoDeArca }: { sinNegocio: boolean; avisoDeArca: string }) {
+export function FormularioNegocio({
+  sinNegocio, avisoDeArca, sujetoId, nombreInicial,
+}: {
+  sinNegocio: boolean; avisoDeArca: string; sujetoId?: string; nombreInicial?: string;
+}) {
   const [estado, enviar, pendiente] = useActionState(responderNegocio, {});
   const base = useId();
-  const [lleva, elegirLleva] = useState<'si' | 'no' | null>(sinNegocio ? 'no' : null);
+  const [lleva, elegirLleva] = useState<'si' | 'no' | null>(sujetoId ? 'si' : sinNegocio ? 'no' : null);
   const [tipo, elegirTipo] = useState<Tipo | null>(null);
-  const [nombre, escribirNombre] = useState('');
+  const [nombre, escribirNombre] = useState(nombreInicial ?? '');
   const [armado, elegirArmado] = useState<Armado | null>(null);
   const [sociedad, elegirSociedad] = useState<Sociedad | null>(null);
   const [socios, cambiarSocios] = useState<Socio[]>([]);
@@ -58,6 +62,7 @@ export function FormularioNegocio({ sinNegocio, avisoDeArca }: { sinNegocio: boo
     if (lleva !== 'si') return { lleva_negocio: lleva === 'no' ? false : undefined };
     const ahora = fiscales === 'si';
     return {
+      ...(sujetoId ? { sujeto_id: sujetoId } : {}),
       lleva_negocio: true,
       tipo_negocio: tipo ?? undefined,
       nombre,
@@ -79,11 +84,13 @@ export function FormularioNegocio({ sinNegocio, avisoDeArca }: { sinNegocio: boo
   return (
     <form className="formulario" action={enviar} aria-busy={pendiente} noValidate>
       <input type="hidden" name="datos" value={JSON.stringify(armarDatos())} />
-      <Opciones leyenda="¿Llevás tu negocio?" oculta nombre="lleva-negocio" valor={lleva} alElegir={elegirLleva}
-        opciones={[
-          { valor: 'si', titulo: 'Sí', detalle: 'Tengo un comercio y quiero cerrar el mes acá.' },
-          { valor: 'no', titulo: 'No', detalle: 'Solo mis finanzas personales.' },
-        ]} />
+      {!sujetoId && (
+        <Opciones leyenda="¿Llevás tu negocio?" oculta nombre="lleva-negocio" valor={lleva} alElegir={elegirLleva}
+          opciones={[
+            { valor: 'si', titulo: 'Sí', detalle: 'Tengo un comercio y quiero cerrar el mes acá.' },
+            { valor: 'no', titulo: 'No', detalle: 'Solo mis finanzas personales.' },
+          ]} />
+      )}
 
       {lleva === 'no' && (
         <p className="aviso">No armamos mapa, stock ni apertura. Guardamos tus respuestas y te avisamos cuando llegue tu libro personal.</p>
@@ -252,7 +259,7 @@ export function FormularioNegocio({ sinNegocio, avisoDeArca }: { sinNegocio: boo
       )}
 
       <Errores mensajes={estado.errores} />
-      <Acciones atras="/empezar/finanzas" pendiente={pendiente} />
+      <Acciones atras={sujetoId ? '/empezar/resumen' : '/empezar/finanzas'} pendiente={pendiente} />
     </form>
   );
 }

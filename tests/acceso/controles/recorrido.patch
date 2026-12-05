@@ -1,12 +1,11 @@
 diff --git a/apps/web/app/empezar/cuestionario.ts b/apps/web/app/empezar/cuestionario.ts
-index fe88e6c..e91a602 100644
 --- a/apps/web/app/empezar/cuestionario.ts
 +++ b/apps/web/app/empezar/cuestionario.ts
 @@ -1,3 +1,2 @@
  import { consultarCuestionario } from '@finperz/motor';
 -import { redirect } from 'next/navigation';
  import { leerPersona } from '../../auth/sesion';
-@@ -36,3 +35,3 @@ export async function leerCuestionario() {
+@@ -43,3 +42,3 @@ export async function leerCuestionario() {
    const persona = await leerPersona();
 -  if (!persona) redirect('/entrar');
 +  if (!persona) throw new Error('Sin sesión.');

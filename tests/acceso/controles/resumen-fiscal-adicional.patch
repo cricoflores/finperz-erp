@@ -1,0 +1,8 @@
+diff --git a/apps/web/app/empezar/resumen/page.tsx b/apps/web/app/empezar/resumen/page.tsx
+--- a/apps/web/app/empezar/resumen/page.tsx
++++ b/apps/web/app/empezar/resumen/page.tsx
+@@ -55,3 +55,3 @@ export default async function Resumen() {
+       };
+-      return { ...otro, faltanDatosFiscales: detalle.cuit === null || detalle.condicion_fiscal === null };
++      return { ...otro, faltanDatosFiscales: detalle.cuit === 'nunca' };
+     }),
