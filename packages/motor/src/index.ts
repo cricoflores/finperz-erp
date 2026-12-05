@@ -121,6 +121,29 @@ const pedidoCreditosMp = z.strictObject({
   libro_id: identificador, nombre_archivo: textoCorto(200), filas: z.array(creditoMercadoPago).min(1).max(5000),
 });
 
+export const datosStockInicial = z.strictObject({
+  libro_id: identificador,
+  modo: z.enum(['detalle', 'total', 'despues']),
+  items: z.array(z.strictObject({
+    insumo: textoCorto(120),
+    unidad: z.enum(['u', 'kg', 'g', 'l', 'ml']),
+    cantidad: z.string().trim().regex(/^\d{1,12}(?:,\d{1,3})?$/, 'debe ser no negativa, con hasta 12 enteros y 3 decimales con coma'),
+    costo_unitario_centavos: centavos,
+  })).min(1).max(1000).optional(),
+  total_centavos: centavos.optional(),
+}).superRefine(({ modo, items, total_centavos }, contexto) => {
+  for (const [campo, presente, esperado] of [
+    ['items', items !== undefined, modo === 'detalle'],
+    ['total_centavos', total_centavos !== undefined, modo === 'total'],
+  ] as const) {
+    if (presente !== esperado) {
+      contexto.addIssue({ code: 'custom', path: [campo], message: esperado ? 'es obligatorio' : 'no se admite en este modo' });
+    }
+  }
+});
+
+const pendienteStock = { codigo: 'stock_inicial', texto: 'Falta el stock inicial' };
+
 const datosComando = {
   responder_vos: z.strictObject({
     nombre: textoCorto(80),
@@ -158,6 +181,7 @@ const datosComando = {
   guardar_mapa_cobro: z.strictObject({
     libro_id: identificador, destinos: z.record(z.string(), textoCorto(80)).default({}),
   }),
+  guardar_stock_inicial: datosStockInicial,
   convertir_en_agrupadora: z.strictObject({
     cuenta_id: identificador, fecha: z.iso.date(), motivo,
     subcuentas: z.array(z.strictObject({ codigo: textoCorto(20), nombre: textoCorto(100), importe: centavos })).min(1).max(3),
@@ -246,7 +270,8 @@ function traducirErrorDb(
       throw new ErrorOperacion('no_encontrado', 'No se encontró el negocio.');
     }
     if (comando === 'registrar_asiento') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'importar_creditos_mp' || comando === 'cambiar_llave_ia') {
+    if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'importar_creditos_mp'
+      || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
     if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas') {
@@ -453,6 +478,7 @@ export function registrarAsiento(usuario: ActorOperacion, clave: unknown, entrad
 
 type AsientoLeido = {
   id: string; libro_id: string; numero: number; fecha: string; tipo: string; motivo: string;
+  apertura_complementada_id: string | null;
   revierte_a: string | null; revertido_por: string | null; registrado_por: string; actor_tipo: string;
   canal: string; aprobado_por: string | null; registrado_en: Date; renglones: unknown[];
 };
@@ -460,7 +486,7 @@ type AsientoLeido = {
 function leerAsientos(tx: Parameters<Parameters<typeof comoUsuario>[1]>[0], filtro: { libro: string } | { asiento: string }) {
   const condicion = 'libro' in filtro ? sql`a.libro_id = ${filtro.libro}::uuid` : sql`a.id = ${filtro.asiento}::uuid`;
   return sql<AsientoLeido>`
-    select a.id, a.libro_id, a.numero, a.fecha::text as fecha, a.tipo, a.motivo, a.revierte_a,
+    select a.id, a.libro_id, a.numero, a.fecha::text as fecha, a.tipo, a.motivo, a.revierte_a, a.apertura_complementada_id,
       (select b.id from public.asientos b where b.revierte_a = a.id) as revertido_por,
       a.registrado_por, a.actor_tipo, a.canal, a.aprobado_por, a.registrado_en,
       (select jsonb_agg(jsonb_build_object(
@@ -703,6 +729,23 @@ export function consultarSaldo(usuario: ActorOperacion, libro: string, cuenta: s
   });
 }
 
+export function consultarStockInicial(usuario: ActorOperacion, libro: string) {
+  const libroId = validar(identificador, libro, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [registro] } = await sql<{
+      libro_id: string; modo: 'detalle' | 'total' | 'despues' | null; total_centavos: string | null;
+      criterio_valuacion: 'ultimo_costo_con_iva' | 'ultimo_costo_sin_iva' | null;
+      asiento_complementario_id: string | null;
+      items: { insumo: string; unidad: string; cantidad_milesimas: string; costo_unitario_centavos: string; subtotal_centavos: string }[] | null;
+    }>`
+      select l.id as libro_id, s.modo, s.total_centavos::text, s.criterio_valuacion, s.asiento_complementario_id, s.items
+      from public.libros l left join public.stock_inicial s on s.libro_id = l.id where l.id = ${libroId}::uuid
+    `.execute(tx);
+    if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    return registro;
+  });
+}
+
 export function consultarPendientesCierre(usuario: ActorOperacion, libro: string, mes: string) {
   const libroId = validar(identificador, libro, 'libro_id');
   const periodo = validar(mesContable, mes, 'mes');
@@ -710,11 +753,18 @@ export function consultarPendientesCierre(usuario: ActorOperacion, libro: string
     const consulta = await sql<{ resumen: {
       estado: string; libro_id: string; mes: string; resultado_control: string | null;
       primer_mes_anterior_pendiente: string | null; propuestas_pendientes: number; faltantes: string[];
-    }; caminos: CaminoCobro[] | null }>`
+    }; caminos: CaminoCobro[] | null; falta_stock: boolean }>`
       select public.consultar_pendientes_cierre(${libroId}::uuid, ${`${periodo}-01`}::date) as resumen,
-        (select caminos from public.mapas_cobro where libro_id = ${libroId}::uuid) as caminos
+        (select caminos from public.mapas_cobro where libro_id = ${libroId}::uuid) as caminos,
+        exists (select 1 from public.stock_inicial s join public.libros l on l.id = s.libro_id
+          where s.libro_id = ${libroId}::uuid and s.modo = 'despues'
+            and date_trunc('month', l.fecha_arranque::timestamp)::date = ${`${periodo}-01`}::date) as falta_stock
     `.execute(tx);
-    const { resumen, caminos } = consulta.rows[0];
+    const { resumen, caminos, falta_stock } = consulta.rows[0];
+    if (falta_stock) {
+      return { ...resumen, faltantes: [...resumen.faltantes, pendienteStock.codigo],
+        stock_inicial_pendiente: pendienteStock.texto, ...tableroDelMapa(caminos) };
+    }
     return { ...resumen, ...tableroDelMapa(caminos) };
   }).catch((error: unknown) => traducirErrorDb(error, 'preparar_cierre'));
 }
@@ -764,11 +814,12 @@ export function consultarCuestionario(usuario: ActorOperacion) {
       cuit: string | null; razon_social: string | null; regimen_iibb: string | null; cierre_ejercicio: string | null;
       libro_id: string; fecha_arranque: string; semaforo_monotributo: boolean; condicion: string | null; categoria: string | null; actividad: string | null;
       invitaciones_pendientes: number; socios: unknown[]; personas_que_retiran: unknown[]; uso_mixto: unknown[];
-      estructura_guardada: boolean;
+      estructura_guardada: boolean; falta_stock: boolean;
     }>`
       select s.id, s.nombre, s.contribuyente_id, t.forma, s.tipo_negocio, t.titular, s.cuit, t.razon_social, t.regimen_iibb,
         t.cierre_ejercicio, l.id as libro_id, l.fecha_arranque::text as fecha_arranque, t.semaforo_monotributo,
         c.condicion, c.categoria, c.actividad, e.estructura is not null as estructura_guardada,
+        exists (select 1 from public.stock_inicial si where si.libro_id = l.id and si.modo = 'despues') as falta_stock,
         (select count(*)::int from public.invitaciones i where i.sujeto_id = s.id and i.enviada_en is null) as invitaciones_pendientes,
         coalesce((select jsonb_agg(jsonb_build_object('nombre', x.nombre, 'cuit', x.cuit,
           'porcentaje_centesimos', x.porcentaje_centesimos) order by x.orden) from public.socios x
@@ -788,6 +839,7 @@ export function consultarCuestionario(usuario: ActorOperacion) {
     if (!sujeto) throw new ErrorOperacion('no_encontrado', 'No se encontró el sujeto.');
     const pendientes = [
       ...(sujeto.cuit ? [] : [{ codigo: 'datos_fiscales', texto: 'Faltan tus datos fiscales' }]),
+      ...(sujeto.falta_stock ? [pendienteStock] : []),
       ...(sujeto.invitaciones_pendientes ? [{
         codigo: 'invitaciones', texto: 'La invitación a tu profesional sale cuando abras el libro',
       }] : []),
