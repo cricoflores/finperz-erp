@@ -345,6 +345,21 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .fila-empresa__cuit { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .fila-empresa__cuit select, .fila-empresa__cuit input { flex: 1 1 11rem; }
 
+/* Tablero vacío (R0-F) */
+.bloque-tinta { display: grid; gap: var(--space-6); margin-block: var(--space-6); padding: var(--space-6); border-radius: var(--radius-lg); background: var(--ink); color: var(--piedra); }
+.hecho-lista { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.hecho-lista li { display: flex; gap: var(--space-3); font-size: .9375rem; line-height: 1.45; animation: entrar .3s ease-out both; }
+.hecho-lista li:nth-child(2) { animation-delay: .1s; }
+.hecho-lista li:nth-child(n+3) { animation-delay: .2s; }
+.hecho-lista li::before { content: "✓"; font-family: var(--font-mono); }
+.acciones--tinta { margin: 0; align-items: center; }
+.ayuda--tinta { color: inherit; opacity: .85; }
+.bloque-tinta .boton--secundario { color: var(--piedra); border-color: var(--piedra); }
+.bloque-tinta .boton--secundario:hover { background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.enlace--tinta { color: inherit; display: inline; min-block-size: 0; }
+.foto + .aviso, .aviso + .bloque-tinta { margin-block-start: var(--space-4); }
+.salir { margin-block-start: var(--space-2); }
+
 @media (max-width: 740px) {
   .fila-local, .fila-porcentaje { grid-template-columns: minmax(0, 1fr); }
   .pasos { grid-template-columns: repeat(7, minmax(0, 1fr)); }

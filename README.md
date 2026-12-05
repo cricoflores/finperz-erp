@@ -502,6 +502,17 @@ Los pasos 1 a 4 de la puesta en marcha arman el sujeto y su estructura a partir 
 - **Socios.** En una persona jurídica, cada socio tiene su cuenta particular 1.2.08.NN (NN es su orden), en el activo, que admite saldo acreedor. Un socio con cuenta no se borra.
 - **Stock.** El stock de Tu stock entra en 1.3.01 al arrancar y se valúa con la condición fiscal a la fecha de arranque, también si se carga después. Su asiento complementario no se revierte: se corrige con un asiento de ajuste.
 - Solo la persona dueña abre el libro y fija la fecha; la IA solo consulta `consultar_apertura`. Pruebas en `tests/garantias/apertura.test.ts`.
+- **Apertura sin reversa.** El asiento de apertura tampoco se revierte (trigger `asientos_apertura_sin_reversa`, `FZ409`): el libro quedaría trabado. Se corrige con un asiento de ajuste.
+
+### Tablero vacío (R0-F)
+
+La ruta `/` es el tablero de quien ya respondió el cuestionario. Todo sale de consultas del motor; la pantalla no calcula ni decide permisos.
+
+- **Sin negocio** («No» al negocio): «Guardamos tus respuestas.», qué cuentas quedaron anotadas y que el libro personal llega después, con el enlace para cargar un negocio.
+- **Con el libro sin abrir:** `/` lleva al resumen del recorrido (`/empezar/resumen`).
+- **Con el libro abierto y sin meses:** «Todavía no abriste ningún mes. Arrancá por el primero.», fecha de arranque, controles armados desde el mapa y los pendientes (stock para después, datos fiscales, otras empresas, invitar al contador). El botón «Abrir {mes}» sigue deshabilitado hasta que exista esa operación.
+- **Profesional:** ve el tablero del negocio con un aviso que dice si puede aprobar el cierre.
+- Pruebas: `tests/acceso/tablero.pw.ts`; controles negativos en `tests/acceso/controles/tablero-*.patch`.
 
 ### Cola de correos
 

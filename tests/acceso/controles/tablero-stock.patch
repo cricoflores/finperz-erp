@@ -1,0 +1,13 @@
+diff --git a/apps/web/app/tablero.ts b/apps/web/app/tablero.ts
+index bf36f74..1176f1e 100644
+--- a/apps/web/app/tablero.ts
++++ b/apps/web/app/tablero.ts
+@@ -61,7 +61,7 @@ export async function cargarTablero(persona: ActorOperacion, sujetoId: string, c
+   const mapa = (await consultarMapaCobro(persona, libroId)) as unknown as { cantidad_controles: number };
+   const stock = (await consultarStockInicial(persona, libroId)) as unknown as { modo: 'detalle' | 'total' | 'despues' | null };
+   const pendientes: PendienteDelTablero[] = [];
+-  if (stock.modo === 'despues') {
++  if (stock.modo === null) {
+     pendientes.push({ codigo: 'stock', texto: 'Falta el stock inicial: podés cargar el mes, pero no cerrarlo sin él.' });
+   }
+   if (!sujeto.cuit) {
