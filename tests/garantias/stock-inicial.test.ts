@@ -277,6 +277,17 @@ test('control negativo G6 · los empates se redondean por renglón y se guardan 
     '^[0-9]{1,12}(,[0-9]{1,3})?$', '^[0-9]{1,12}(,[0-9]{1,4})?$'));
 });
 
+test('control negativo G4 · una clave usada no puede aceptar otro total', async () => {
+  const n = await alta();
+  await falsoSinProteccion(async (tx) => {
+    const clave = randomUUID();
+    await guardarEnSql(tx, n, total, clave);
+    await expect(tx.savepoint((sp) => guardarEnSql(sp, n, { ...total, total_centavos: '1' }, clave)))
+      .rejects.toMatchObject({ code: '23505' });
+  }, (tx) => cambiarFuncion(tx, 'public.ejecutar_comando(uuid,text,jsonb)',
+    'v_pedido.operacion <> p_operacion or v_pedido.datos <> p_datos', 'v_pedido.operacion <> p_operacion'));
+});
+
 test('control negativo G2 · si se quita la exigencia de stock, se aprueba el mes con el pendiente', async () => {
   const n = await alta();
   await conEstado(registrarStock(n, pendiente), 200);
