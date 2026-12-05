@@ -45,6 +45,7 @@ let sociedadContribuyenteId: string;
 let otroId: string;
 let libroCafeId: string;
 let libroPanaderiaId: string;
+let libroSociedadId: string;
 let otroContribuyenteId: string;
 let cuentaConMovimientos: string;
 let cuentaSinMovimientos: string;
@@ -151,6 +152,15 @@ beforeAll(async () => {
       select contribuyente_id from public.sujetos where id = ${sociedadId}`;
     expect(await bd`select contribuyente_id from public.sujetos where id = ${panaderiaId}`)
       .toEqual([{ contribuyente_id: cafeContribuyenteId }]);
+    // Apertura (R0-E) y cuenta particular de un socio, cargadas directo para probar sólo el aislamiento.
+    await bd`insert into public.aperturas (libro_id, asiento_id, fecha_arranque, lineas, abierta_por)
+      values (${libroCafeId}, ${movimiento.id}, '2026-01-01', '[]', ${dueno.id})`;
+    [{ id: libroSociedadId }] = await bd<{ id: string }[]>`select id from public.libros where sujeto_id = ${sociedadId}`;
+    await bd`insert into public.cuentas_socios (libro_id, socio_id, cuenta_id)
+      select l.id, s.id, c.id from public.libros l
+      join public.socios s on s.contribuyente_id = ${sociedadContribuyenteId}
+      join public.cuentas c on c.libro_id = l.id and c.codigo = '1.1.01'
+      where l.sujeto_id = ${sociedadId} order by s.orden limit 1`;
   });
 }, 60_000);
 
@@ -279,6 +289,10 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.periodos').toHaveLength(0);
   expect(await bd`select libro_id from public.stock_inicial where libro_id = ${libroCafeId}`,
     'aislamiento de public.stock_inicial').toHaveLength(0);
+  expect(await bd`select libro_id from public.aperturas where libro_id = ${libroCafeId}`,
+    'aislamiento de public.aperturas').toHaveLength(0);
+  expect(await bd`select cuenta_id from public.cuentas_socios where libro_id = ${libroSociedadId}`,
+    'aislamiento de public.cuentas_socios').toHaveLength(0);
   expect(await bd`select id from public.cotizaciones where sujeto_id = ${cafeId}`,
     'aislamiento de public.cotizaciones').toHaveLength(0);
   expect((await bd<{ codigo: string }[]>`select codigo from public.monedas order by codigo`).map(({ codigo }) => codigo))

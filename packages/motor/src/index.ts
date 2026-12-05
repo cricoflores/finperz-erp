@@ -144,6 +144,25 @@ export const datosStockInicial = z.strictObject({
 
 const pendienteStock = { codigo: 'stock_inicial', texto: 'Falta el stock inicial' };
 
+// R0-E · apertura. Los importes viajan en centavos enteros como texto; las cuotas, en cantidad entera.
+const filaDeApertura = textoCorto(120);
+const centavosConSigno = z.string().regex(/^-?\d{1,18}$/, 'debe ser un importe en centavos enteros de hasta 18 dígitos');
+export const datosApertura = z.strictObject({
+  libro_id: identificador,
+  fecha_arranque: z.iso.date(),
+  saldos: z.array(z.strictObject({ fila: filaDeApertura, centavos })).max(200).default([]),
+  tarjetas: z.array(z.strictObject({
+    fila: filaDeApertura,
+    resumen_centavos: centavos,
+    cuotas: z.array(z.strictObject({
+      cuota_centavos: centavos.refine((valor) => !/^0+$/.test(valor), 'debe ser mayor que cero'),
+      cuotas_que_faltan: z.int().min(1).max(120),
+    })).max(100).default([]),
+  })).max(60).default([]),
+  otras: z.array(z.strictObject({ cuenta_codigo: textoCorto(24), centavos })).max(100).default([]),
+  resultados_anteriores: z.strictObject({ capital_centavos: centavosConSigno, resultados_centavos: centavosConSigno }).optional(),
+});
+
 const datosComando = {
   responder_vos: z.strictObject({
     nombre: textoCorto(80),
@@ -169,6 +188,8 @@ const datosComando = {
     })).max(50).optional(),
   }),
   emitir_invitaciones: z.strictObject({ sujeto_id: identificador }),
+  abrir_libro: datosApertura,
+  fijar_fecha_arranque: z.strictObject({ libro_id: identificador, fecha_arranque: z.iso.date() }),
   completar_datos_fiscales: z.strictObject({ sujeto_id: identificador, fiscal: datosFiscales }),
   guardar_estructura: z.strictObject({
     sujeto_id: identificador,
@@ -251,6 +272,9 @@ function traducirErrorDb(
     throw new ErrorOperacion('conflicto', 'Hay un control con advertencia. Aceptá la diferencia con un motivo para cerrar.');
   }
   if (restriccion === 'importaciones_completas') throw new ErrorOperacion('entrada', mensaje);
+  if (['cuentas_uso_mixto_en_su_negocio', 'cuentas_socios_del_negocio'].includes(String(restriccion))) {
+    throw new ErrorOperacion('conflicto', mensaje);
+  }
   if (['solo_persona_humana', 'socios_completos', 'condiciones_monotributo_persona_humana'].includes(String(restriccion))) {
     throw new ErrorOperacion('entrada', mensaje);
   }
@@ -271,7 +295,8 @@ function traducirErrorDb(
     }
     if (comando === 'registrar_asiento') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'importar_creditos_mp'
-      || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial') {
+      || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro'
+      || comando === 'fijar_fecha_arranque') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
     if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas') {
@@ -584,6 +609,9 @@ export async function rechazarCambioDeAsiento(usuario: ActorOperacion, id: strin
   if (asiento.tipo === 'reclasificacion') {
     throw new ErrorOperacion('conflicto', 'La reclasificación no se edita, se borra ni se revierte. Corregí el reparto con un asiento entre subcuentas.');
   }
+  if (asiento.tipo === 'complemento_apertura') {
+    throw new ErrorOperacion('conflicto', 'El complemento de stock de la apertura no se edita, se borra ni se revierte. Corregilo con un asiento de ajuste.');
+  }
   if (asiento.tipo === 'reversa') {
     throw new ErrorOperacion('conflicto', 'Un asiento registrado no se edita ni se borra. Una reversa no se revierte: registrá un asiento nuevo con la corrección.');
   }
@@ -744,6 +772,15 @@ export function consultarStockInicial(usuario: ActorOperacion, libro: string) {
     if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     return registro;
   });
+}
+
+export function consultarApertura(usuario: ActorOperacion, libro: string) {
+  const libroId = validar(identificador, libro, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [{ apertura }] } = await sql<{ apertura: Record<string, unknown> }>`
+      select public.consultar_apertura(${libroId}::uuid) as apertura`.execute(tx);
+    return apertura;
+  }).catch((error: unknown) => traducirErrorDb(error, 'abrir_libro'));
 }
 
 export function consultarPendientesCierre(usuario: ActorOperacion, libro: string, mes: string) {
