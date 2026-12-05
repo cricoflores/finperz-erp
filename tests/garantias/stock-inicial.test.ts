@@ -244,11 +244,6 @@ test('G5/G7/G8 · app y API guardan lo mismo, MCP lee con el mismo alcance y no 
   expect(await conEstado(consultarStock(n), 200)).toEqual(vista);
 
   await falsoSinProteccion(async (tx) => {
-    await comoUsuarioSQL(tx, otra.id, { actor_tipo: 'persona', canal: 'api' });
-    expect(await tx`select modo from public.stock_inicial where libro_id = ${n.libro}`, 'aislamiento de stock').toEqual([]);
-  }, (tx) => tx`alter table public.stock_inicial disable row level security`, 'aislamiento de stock');
-
-  await falsoSinProteccion(async (tx) => {
     await comoUsuarioSQL(tx, n.persona.id, { actor_tipo: 'ia', canal: 'mcp', credencial_id: habilitada.id });
     await expect(tx.savepoint((sp) => sp`select * from public.ejecutar_comando(
       ${randomUUID()}, 'guardar_stock_inicial', ${JSON.stringify({ libro_id: n.libro, ...total })}::text::jsonb)`))

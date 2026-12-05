@@ -5,6 +5,7 @@ import { DELETE as borrarCuenta, PATCH as desactivarCuenta } from '../../apps/we
 import { GET as listarCuentas, POST as cargarPlan } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
 import { POST as registrarAsiento } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
 import { POST as prepararCierre } from '../../apps/web/app/api/v1/libros/[id]/periodos/route';
+import { GET as consultarStock, PUT as guardarStock } from '../../apps/web/app/api/v1/libros/[id]/stock-inicial/route';
 import { POST as importar } from '../../apps/web/app/api/v1/libros/[id]/importaciones/route';
 import { PATCH as corregirPropuesta } from '../../apps/web/app/api/v1/propuestas/[id]/route';
 import { POST as revertirAsiento } from '../../apps/web/app/api/v1/asientos/[id]/reversa/route';
@@ -71,6 +72,9 @@ beforeAll(async () => {
   libroCafeId = detalle.libros.find(({ nombre }: { nombre: string }) => nombre === 'Negocio').id;
   const ruta = `/libros/${libroCafeId}/cuentas`;
   await conEstado(cargarPlan(solicitud(dueno.token, ruta, 'POST'), contexto(libroCafeId)), 201);
+  await conEstado(guardarStock(solicitud(dueno.token, `/libros/${libroCafeId}/stock-inicial`, 'PUT', {
+    modo: 'total', total_centavos: '25000',
+  }), contexto(libroCafeId)), 200);
   const plan = await conEstado(listarCuentas(solicitud(dueno.token, ruta), contexto(libroCafeId)), 200);
   cuentaConMovimientos = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.01').id;
   cuentaSinMovimientos = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.02').id;
@@ -273,6 +277,8 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.cuentas_uso_mixto').toHaveLength(0);
   expect(await bd`select id from public.periodos where libro_id = ${libroCafeId}`,
     'aislamiento de public.periodos').toHaveLength(0);
+  expect(await bd`select libro_id from public.stock_inicial where libro_id = ${libroCafeId}`,
+    'aislamiento de public.stock_inicial').toHaveLength(0);
   expect(await bd`select id from public.cotizaciones where sujeto_id = ${cafeId}`,
     'aislamiento de public.cotizaciones').toHaveLength(0);
   expect((await bd<{ codigo: string }[]>`select codigo from public.monedas order by codigo`).map(({ codigo }) => codigo))
@@ -285,6 +291,7 @@ test('G5 aísla a Otro Negocio por SQL y por API con un identificador ajeno', as
   const visibles = await conEstado(sujetos(solicitud(tercero.token, '/sujetos')), 200);
   expect(visibles.map(({ id }: { id: string }) => id)).toEqual([otroId]);
   await conEstado(sujeto(solicitud(tercero.token, `/sujetos/${cafeId}`), contexto(cafeId)), 404);
+  await conEstado(consultarStock(solicitud(tercero.token, `/libros/${libroCafeId}/stock-inicial`), contexto(libroCafeId)), 404);
 
   await conPostgres(async (bd) => {
     await bd.begin(async (tx) => {
