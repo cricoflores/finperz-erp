@@ -41,6 +41,10 @@ const arranque = (() => {
 })();
 const visperas = sumarDias(arranque, -1);
 const enArgentino = (fecha: string) => fecha.split('-').reverse().join('/');
+const diaDeSemana = (fecha: string) =>
+  ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][new Date(`${fecha}T12:00:00Z`).getUTCDay()];
+const faltaCotizacion = (fecha: string) => `Falta la cotización BNA vendedor para la cuenta 2.4.01 en USD: no hay ninguna entre el ${
+  enArgentino(sumarDias(fecha, -7))} y el ${enArgentino(sumarDias(fecha, -1))} (los 7 días antes del arranque). Cargala automática o manual y volvé a abrir el libro.`;
 
 const estructura = {
   locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
@@ -186,12 +190,10 @@ test('E.6 · las filas salen de las respuestas: caja, bancos y billeteras, a acr
   expect(vista.filas.some(({ clave }: { clave: string }) => clave.includes('glovo'))).toBe(false);
 });
 
-test('E.7 y R0.4 · el préstamo en USD necesita la cotización del día anterior al arranque, y guarda la fuente', async () => {
-  // Una cotización del mismo día del arranque no sirve: tiene que ser la del día anterior.
+test('E.7 y R0.4 · el préstamo en USD necesita una cotización de hasta el día anterior al arranque, y guarda la fuente', async () => {
+  // Una cotización del mismo día del arranque no sirve: tiene que ser anterior.
   await cotizacionManual(ana, arranque, '1300');
-  expect(await conEstado(abrirLibro(ana), 409)).toEqual({
-    error: `Falta la cotización BNA vendedor del ${enArgentino(visperas)} (el día anterior al arranque) para la cuenta 2.4.01 en USD. Cargala automática o manual y volvé a abrir el libro.`,
-  });
+  expect(await conEstado(abrirLibro(ana), 409)).toEqual({ error: faltaCotizacion(arranque) });
   expect(await conEstado(verApertura(ana), 200)).toMatchObject({ abierto: false });
   expect(await leerAsientos(ana)).toEqual([]);
   await cotizacionManual(ana, visperas, '1200');
@@ -240,7 +242,8 @@ test('R0.1, R0.4, R0.5, R0.6 y E.6 · abre el libro: la apertura cuadra y la dif
   expect(repetido).toEqual(abierto);
   expect(abierto).toMatchObject({
     fecha_arranque: arranque, numero: 1, invitaciones_emitidas: 1,
-    avisos: [`Tu condición fiscal rige desde la fecha de arranque (${enArgentino(arranque)}).`],
+    avisos: [`Tu condición fiscal rige desde la fecha de arranque (${enArgentino(arranque)}).`,
+      `La cuenta 2.4.01 se convirtió con la cotización BNA vendedor del ${diaDeSemana(visperas)} ${enArgentino(visperas)} (manual).`],
     cuentas_nuevas: [
       { codigo: '1.1.04', nombre: 'Banco Sur', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS' },
       { codigo: '1.1.05', nombre: 'Banco Personal Ejemplo', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS' },
@@ -477,6 +480,37 @@ test('nota 1 del CEO · si el stock se guardó con otro criterio que el de la fe
   await conEstado(abrirLibro(n, datos), 201);
 });
 
+test('cotización · un arranque en lunes toma la del viernes; con un hueco de más de 7 días, no abre', async () => {
+  // Fechas fijas inventadas: el lunes 02/11/2026 arranca; el viernes 30/10 es el último día con cotización.
+  const lunes = '2026-11-02';
+  const n = await negocioListo();
+  await cotizacionManual(n, '2026-10-29', '1100');
+  await cotizacionManual(n, '2026-10-30', '1250');
+  await cotizacionManual(n, lunes, '1300');
+  const abierto = await conEstado(abrirLibro(n, { ...pedido, fecha_arranque: lunes }), 201);
+  // USD 5.000 × 1.250 = $ 6.250.000, con la cotización del viernes, y se muestra su fecha y su fuente.
+  expect(abierto.lineas.find(({ codigo }: { codigo: string }) => codigo === '2.4.01')).toMatchObject({
+    haber_centavos: '625000000', importe_original_centavos: '500000',
+    cotizacion: { fecha: '2026-10-30', tipo: 'BNA vendedor', fuente: 'manual', valor_millonesimas: '1250000000' },
+  });
+  expect(abierto.avisos).toContain('La cuenta 2.4.01 se convirtió con la cotización BNA vendedor del viernes 30/10/2026 (manual).');
+  expect((await conEstado(verApertura(n), 200)).lineas.find(({ codigo }: { codigo: string }) => codigo === '2.4.01'))
+    .toMatchObject({ cotizacion: { fecha: '2026-10-30' } });
+
+  // La última cotización es de 8 días antes del arranque: se mantiene el bloqueo.
+  const viejo = await negocioListo();
+  await cotizacionManual(viejo, '2026-10-25', '1200');
+  expect(await conEstado(abrirLibro(viejo, { ...pedido, fecha_arranque: lunes }), 409)).toEqual({ error: faltaCotizacion(lunes) });
+  expect(await leerAsientos(viejo)).toEqual([]);
+  // Control negativo del tope: sin los 7 días, abriría con una cotización vieja.
+  await falsoSinProteccion(async (tx) => {
+    await comoDuena(tx, viejo);
+    await expect(tx.savepoint((sp) => comandoSql(sp, 'abrir_libro', { libro_id: viejo.libro, ...pedido, fecha_arranque: lunes })))
+      .rejects.toThrow('Falta la cotización BNA vendedor');
+  }, (tx) => cambiarFuncion(tx, 'finperz_privado.abrir_libro(uuid,jsonb,text)',
+    'and fecha <= v_fecha - 1 and fecha >= v_fecha - 7', 'and fecha <= v_fecha - 1'));
+});
+
 test('controles negativos · R0.2 y la cotización del día anterior', async () => {
   const n = await negocioListo();
   await cotizacionManual(n, visperas);
@@ -487,7 +521,7 @@ test('controles negativos · R0.2 y la cotización del día anterior', async () 
       .rejects.toThrow('La apertura no cuadra por $ 387.500,00.');
   }, (tx) => cambiarFuncion(tx, 'finperz_privado.abrir_libro(uuid,jsonb,text)', 'if v_falta <> 0 then', 'if false then'));
 
-  // Solo hay cotización del mismo día del arranque: sin la regla del día anterior, la usaría.
+  // Solo hay cotización del mismo día del arranque: sin la regla de «hasta el día anterior», la usaría.
   const otro = await negocioListo();
   await cotizacionManual(otro, arranque);
   await falsoSinProteccion(async (tx) => {
@@ -495,7 +529,7 @@ test('controles negativos · R0.2 y la cotización del día anterior', async () 
     await expect(tx.savepoint((sp) => comandoSql(sp, 'abrir_libro', { libro_id: otro.libro, ...pedido })))
       .rejects.toThrow('Falta la cotización BNA vendedor');
   }, (tx) => cambiarFuncion(tx, 'finperz_privado.abrir_libro(uuid,jsonb,text)',
-    "and tipo = 'BNA vendedor' and fecha = v_fecha - 1", "and tipo = 'BNA vendedor' and fecha <= v_fecha"),
+    'and fecha <= v_fecha - 1 and fecha >= v_fecha - 7', 'and fecha <= v_fecha and fecha >= v_fecha - 7'),
   'promise resolved');
 });
 

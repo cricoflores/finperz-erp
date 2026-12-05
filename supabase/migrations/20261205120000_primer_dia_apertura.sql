@@ -737,16 +737,21 @@ begin
     v_cotizacion := null;
     v_pesos := v_importe;
     if v_cuenta.moneda <> v_libro.moneda_base then
-      -- La cotización del día anterior al arranque, con su fuente. Sin cotización, la cuenta no se registra.
+      -- La última cotización BNA vendedor hasta el día anterior al arranque, de como mucho 7 días antes
+      -- (decisión del CEO en el PR #72: el día anterior puede no ser hábil). Se guardan su fecha y su
+      -- fuente. Sin cotización en esos 7 días, la cuenta no se registra.
       select * into v_cotizacion from public.cotizaciones
         where sujeto_id = v_sujeto.id and moneda_origen = v_cuenta.moneda and moneda_destino = v_libro.moneda_base
-          and tipo = 'BNA vendedor' and fecha = v_fecha - 1
-        order by id desc limit 1;
+          and tipo = 'BNA vendedor' and fecha <= v_fecha - 1 and fecha >= v_fecha - 7
+        order by fecha desc, id desc limit 1;
       if not found then
         raise sqlstate 'FZ409' using message = format(
-          'Falta la cotización BNA vendedor del %s (el día anterior al arranque) para la cuenta %s en %s. Cargala automática o manual y volvé a abrir el libro.',
-          to_char(v_fecha - 1, 'DD/MM/YYYY'), v_cuenta.codigo, v_cuenta.moneda);
+          'Falta la cotización BNA vendedor para la cuenta %s en %s: no hay ninguna entre el %s y el %s (los 7 días antes del arranque). Cargala automática o manual y volvé a abrir el libro.',
+          v_cuenta.codigo, v_cuenta.moneda, to_char(v_fecha - 7, 'DD/MM/YYYY'), to_char(v_fecha - 1, 'DD/MM/YYYY'));
       end if;
+      v_avisos := array_append(v_avisos, format('La cuenta %s se convirtió con la cotización BNA vendedor del %s %s (%s).',
+        v_cuenta.codigo, (array['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'])[extract(isodow from v_cotizacion.fecha)],
+        to_char(v_cotizacion.fecha, 'DD/MM/YYYY'), v_cotizacion.fuente));
       v_pesos := round(v_importe * v_cotizacion.valor_millonesimas / 1000000);
     end if;
     v_orden := v_orden + 1;
