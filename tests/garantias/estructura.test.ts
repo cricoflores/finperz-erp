@@ -149,7 +149,7 @@ test('B2 a B7 · guarda la estructura y sus canales sin alterar los libros ni cr
   const vista = await conEstado(ver(persona, id), 200);
   expect(vista.estructura).toEqual(estructura);
   expect(vista).toMatchObject({
-    fuente_ventas: 'fudo', ecommerce_anotado: ['tiendanube'], canales_del_mapa: { cobros, delivery },
+    fuente_ventas: 'fudo', ecommerce_anotado: ['tiendanube'], canales_del_mapa: { cobros, delivery: delivery.filter((app) => app !== 'glovo') }, delivery_anotado: ['glovo'],
     avisos: ['Anotamos tus locales. El reparto por local llega después.'],
   });
   expect(vista.catalogo.bancos).toContain('Banco Provincia');

@@ -223,7 +223,7 @@ test('4 · Sociedad: SRL 60/40 guarda los socios; 60/30 dice cuánto falta; SA c
   });
 }, 30_000);
 
-test('5 y 7 · Responsable inscripto de comercio: guarda el dato, avisa del IVA y del plan, sin cuentas de IVA', async () => {
+test('5 y 7 · Responsable inscripto de comercio: guarda el dato y conserva solo la cuenta general de retenciones de IVA y Ganancias', async () => {
   const persona = await nuevaPersona('inscripta');
   const creado = await conEstado(negocio(persona, {
     lleva_negocio: true, tipo_negocio: 'comercio', nombre: 'Comercio Ejemplo', forma: 'persona_humana', datos_fiscales: 'ahora',
@@ -231,12 +231,14 @@ test('5 y 7 · Responsable inscripto de comercio: guarda el dato, avisa del IVA 
   }), 200);
   expect(creado.avisos).toEqual([
     'Lo anotamos. Por ahora el plan modelo es de gastronomía: seguimos con ese plan y lo podés adaptar.',
-    'Guardamos que sos responsable inscripto, pero el modelo con IVA todavía no está disponible: no armamos cuentas de IVA.',
+    'Guardamos que sos responsable inscripto, pero el modelo con IVA todavía no está disponible.',
   ]);
   expect(creado.semaforo_monotributo).toBe(false);
-  const plan: { nombre: string }[] = await conEstado(listarCuentas(solicitud(persona.token, `/libros/${creado.libro_id}/cuentas`), contexto(creado.libro_id)), 200);
+  const plan: { codigo: string; nombre: string }[] = await conEstado(listarCuentas(solicitud(persona.token, `/libros/${creado.libro_id}/cuentas`), contexto(creado.libro_id)), 200);
   expect(plan.length).toBeGreaterThan(0);
-  expect(plan.filter(({ nombre }) => /\biva\b/i.test(nombre))).toEqual([]);
+  expect(plan.filter(({ nombre }) => /\biva\b/i.test(nombre))).toMatchObject([
+    { codigo: '1.2.07', nombre: 'Retenciones de IVA y Ganancias a recuperar' },
+  ]);
   expect((await cuestionario(persona)).sujeto).toMatchObject({ tipo_negocio: 'comercio', condicion: 'responsable_inscripto' });
 });
 

@@ -9,6 +9,7 @@ import { centavosDesdeDecimal, tasaDesdeDecimal } from './dinero';
 import { ErrorOperacion } from './errores';
 import { catalogoEstructura, cuentasDeLaEstructura, datosEstructura, type Estructura } from './estructura';
 import { hoyEnArgentina } from './fecha';
+import { tableroDelMapa, type CaminoCobro } from './mapa-cobro';
 import { validarClaveIdempotencia, validarEntrada as validar } from './validacion';
 
 export { configuracionAuthPublica, UsuarioAutenticado, type ActorOperacion } from './auth';
@@ -112,6 +113,14 @@ const respuestaNegocio = z.strictObject({
   })).max(50).optional(),
 });
 
+const creditoMercadoPago = z.strictObject({
+  operacion_id: textoCorto(120), fecha: z.iso.date(), importe: centavos,
+  punto_venta: textoCorto(120).nullish(), referencia_pedido: textoCorto(120).nullish(),
+});
+const pedidoCreditosMp = z.strictObject({
+  libro_id: identificador, nombre_archivo: textoCorto(200), filas: z.array(creditoMercadoPago).min(1).max(5000),
+});
+
 const datosComando = {
   responder_vos: z.strictObject({
     nombre: textoCorto(80),
@@ -146,6 +155,14 @@ const datosComando = {
       negocios: z.array(z.strictObject({ nombre: textoCorto(160), cuit: cuitConOSinGuiones.nullish() })).min(2).max(5),
     }).optional(),
   }),
+  guardar_mapa_cobro: z.strictObject({
+    libro_id: identificador, destinos: z.record(z.string(), textoCorto(80)).default({}),
+  }),
+  convertir_en_agrupadora: z.strictObject({
+    cuenta_id: identificador, fecha: z.iso.date(), motivo,
+    subcuentas: z.array(z.strictObject({ codigo: textoCorto(20), nombre: textoCorto(100), importe: centavos })).min(1).max(3),
+  }),
+  importar_creditos_mp: pedidoCreditosMp.extend({ huella: z.string().regex(/^[0-9a-f]{64}$/) }),
   importar_archivo: pedidoImportacion.extend({
     huella: z.string().regex(/^[0-9a-f]{64}$/, 'debe tener 64 caracteres hexadecimales'),
     filas: z.array(movimientoImportado).min(1).max(5000),
@@ -214,6 +231,7 @@ function traducirErrorDb(
     throw new ErrorOperacion('entrada', mensaje);
   }
   if (restriccion === 'asientos_inmutables' || restriccion === 'cuentas_saldo_cero_al_desactivar'
+    || restriccion === 'cuentas_saldo_propio_cero'
     || restriccion === 'propuestas_confirmadas_inmutables' || restriccion === 'importaciones_inmutables') {
     throw new ErrorOperacion('conflicto', mensaje);
   }
@@ -228,7 +246,7 @@ function traducirErrorDb(
       throw new ErrorOperacion('no_encontrado', 'No se encontró el negocio.');
     }
     if (comando === 'registrar_asiento') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'cambiar_llave_ia') {
+    if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'importar_creditos_mp' || comando === 'cambiar_llave_ia') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
     if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas') {
@@ -237,6 +255,9 @@ function traducirErrorDb(
     const entidad = comando === 'cambiar_permisos_contador' ? 'la membresía'
       : comando === 'revertir_asiento' ? 'el asiento' : 'la cuenta';
     throw new ErrorOperacion('no_encontrado', `No se encontró ${entidad}.`);
+  }
+  if (restriccion === 'propuestas_operacion_mp_unica') {
+    throw new ErrorOperacion('conflicto', 'El reporte incluye una operación de Mercado Pago que ya está en este libro.');
   }
   if (restriccion === 'renglones_cuenta_fk') {
     throw new ErrorOperacion('conflicto', 'La cuenta tiene movimientos. Podés desactivarla.');
@@ -534,6 +555,9 @@ export async function aprobarCierre(usuario: ActorOperacion, clave: unknown, id:
 // G1: editar o borrar no existe como operación; se responde con la reversa como camino.
 export async function rechazarCambioDeAsiento(usuario: ActorOperacion, id: string): Promise<never> {
   const asiento = await consultarAsiento(usuario, id);
+  if (asiento.tipo === 'reclasificacion') {
+    throw new ErrorOperacion('conflicto', 'La reclasificación no se edita, se borra ni se revierte. Corregí el reparto con un asiento entre subcuentas.');
+  }
   if (asiento.tipo === 'reversa') {
     throw new ErrorOperacion('conflicto', 'Un asiento registrado no se edita ni se borra. Una reversa no se revierte: registrá un asiento nuevo con la corrección.');
   }
@@ -572,14 +596,15 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
       select p.id, p.importacion_id, p.linea, p.fecha::text as fecha, p.concepto, p.sentido,
         p.importe::text as importe_centavos, p.cuenta_origen_id, p.contrapartida_id, c.codigo as contrapartida_codigo,
         p.regla_id, r.patron as regla_patron, r.aprobada_por as regla_aprobada_por,
-        p.corregida_por, p.estado, p.asiento_id
+        p.corregida_por, p.estado, p.asiento_id, p.operacion_mp, p.canal_mp
       from public.propuestas p
         left join public.cuentas c on c.id = p.contrapartida_id
         left join public.reglas r on r.id = p.regla_id
       where p.libro_id = ${libroId}::uuid and (${filtro}::text is null or p.estado = ${filtro}::text)
       order by p.fecha, p.importacion_id, p.linea
     `.execute(tx);
-    return resultado.rows;
+    return resultado.rows.map(({ operacion_mp, canal_mp, ...propuesta }) =>
+      operacion_mp === null ? propuesta : { ...propuesta, operacion_mp, canal_mp });
   });
 }
 
@@ -640,20 +665,41 @@ export function consultarSaldo(usuario: ActorOperacion, libro: string, cuenta: s
   const [libroId, cuentaId] = [validar(identificador, libro, 'libro_id'), validar(identificador, cuenta, 'cuenta_id')];
   const hasta = fecha === null ? hoyEnArgentina() : validar(z.iso.date(), fecha, 'fecha');
   return comoUsuario(usuario, async (tx) => {
-    const registro = await tx.selectFrom('cuentas').select(['id', 'nombre', 'moneda', 'imputable'])
+    const registro = await tx.selectFrom('cuentas').select(['id', 'codigo', 'nombre', 'moneda', 'imputable'])
       .where('libro_id', '=', libroId).where('id', '=', cuentaId).executeTakeFirst();
     if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró la cuenta.');
-    if (!registro.imputable) throw new ErrorOperacion('entrada', 'Elegí una cuenta imputable para consultar su saldo.');
-    const resultado = await sql<{ debe_centavos: string; haber_centavos: string; saldo_centavos: string }>`
-      with importes as (
-        select coalesce(sum(case when r.debe > 0 then coalesce(r.importe_original, r.debe) else 0 end), 0) as debe,
-          coalesce(sum(case when r.haber > 0 then coalesce(r.importe_original, r.haber) else 0 end), 0) as haber
-        from public.renglones r join public.asientos a on a.id = r.asiento_id
-        where a.libro_id = ${libroId}::uuid and r.cuenta_id = ${cuentaId}::uuid and a.fecha <= ${hasta}::date
+    const agrupadoraCobros = !registro.imputable && ['1.2.01', '1.2.05'].includes(registro.codigo);
+    if (!registro.imputable && !agrupadoraCobros) {
+      throw new ErrorOperacion('entrada', 'Elegí una cuenta imputable para consultar su saldo.');
+    }
+    const { rows: [{ saldo_propio_centavos, ...importes }] } = await sql<{
+      debe_centavos: string; haber_centavos: string; saldo_centavos: string; saldo_propio_centavos: string;
+    }>`
+      with recursive cuentas_del_saldo(id) as (
+        select ${cuentaId}::uuid
+        union all
+        select c.id from public.cuentas c join cuentas_del_saldo p on p.id = c.padre_id
+        where ${agrupadoraCobros}::boolean and c.libro_id = ${libroId}::uuid
+      ), importes as (
+        select
+          coalesce(sum(case when r.debe > 0 then
+            case when ${agrupadoraCobros}::boolean then r.debe else coalesce(r.importe_original, r.debe) end
+          else 0 end), 0) as debe,
+          coalesce(sum(case when r.haber > 0 then
+            case when ${agrupadoraCobros}::boolean then r.haber else coalesce(r.importe_original, r.haber) end
+          else 0 end), 0) as haber,
+          coalesce(sum(r.debe - r.haber) filter (where r.cuenta_id = ${cuentaId}::uuid), 0) as propio
+        from cuentas_del_saldo c join public.renglones r on r.cuenta_id = c.id
+        join public.asientos a on a.id = r.asiento_id
+        where a.libro_id = ${libroId}::uuid and a.fecha <= ${hasta}::date
       )
-      select debe::text as debe_centavos, haber::text as haber_centavos, (debe - haber)::text as saldo_centavos from importes
+      select debe::text as debe_centavos, haber::text as haber_centavos, (debe - haber)::text as saldo_centavos,
+        propio::text as saldo_propio_centavos from importes
     `.execute(tx);
-    return { cuenta_id: registro.id, nombre: registro.nombre, moneda: registro.moneda, hasta, ...resultado.rows[0] };
+    return {
+      cuenta_id: registro.id, nombre: registro.nombre, moneda: agrupadoraCobros ? 'ARS' : registro.moneda, hasta, ...importes,
+      ...(agrupadoraCobros ? { saldo_propio_centavos } : {}),
+    };
   });
 }
 
@@ -664,8 +710,12 @@ export function consultarPendientesCierre(usuario: ActorOperacion, libro: string
     const consulta = await sql<{ resumen: {
       estado: string; libro_id: string; mes: string; resultado_control: string | null;
       primer_mes_anterior_pendiente: string | null; propuestas_pendientes: number; faltantes: string[];
-    } }>`select public.consultar_pendientes_cierre(${libroId}::uuid, ${`${periodo}-01`}::date) as resumen`.execute(tx);
-    return consulta.rows[0].resumen;
+    }; caminos: CaminoCobro[] | null }>`
+      select public.consultar_pendientes_cierre(${libroId}::uuid, ${`${periodo}-01`}::date) as resumen,
+        (select caminos from public.mapas_cobro where libro_id = ${libroId}::uuid) as caminos
+    `.execute(tx);
+    const { resumen, caminos } = consulta.rows[0];
+    return { ...resumen, ...tableroDelMapa(caminos) };
   }).catch((error: unknown) => traducirErrorDb(error, 'preparar_cierre'));
 }
 
@@ -746,7 +796,7 @@ export function consultarCuestionario(usuario: ActorOperacion) {
       ...(sujeto.tipo_negocio && sujeto.tipo_negocio !== 'gastronomia'
         ? ['Lo anotamos. Por ahora el plan modelo es de gastronomía: seguimos con ese plan y lo podés adaptar.'] : []),
       ...(sujeto.condicion === 'responsable_inscripto'
-        ? ['Guardamos que sos responsable inscripto, pero el modelo con IVA todavía no está disponible: no armamos cuentas de IVA.'] : []),
+        ? ['Guardamos que sos responsable inscripto, pero el modelo con IVA todavía no está disponible.'] : []),
       ...(sujeto.personas_que_retiran.length ? ['Si comparten el resultado del negocio, consultá con tu contador la figura.'] : []),
     ];
     const { rows: otros_negocios } = await sql<{
@@ -800,8 +850,31 @@ export function consultarEstructura(usuario: ActorOperacion, id: string) {
       cuentas: cuentasDeLaEstructura(estructura, mixtas),
       fuente_ventas: estructura && (estructura.punto_venta === 'fudo' ? 'fudo' : 'venta_manual'),
       ecommerce_anotado: estructura?.ecommerce ?? [],
-      canales_del_mapa: { cobros: estructura?.cobros ?? [], delivery: estructura?.delivery ?? [] },
+      canales_del_mapa: { cobros: estructura?.cobros ?? [], delivery: estructura?.delivery.filter((app) => app !== 'glovo') ?? [] },
+      delivery_anotado: estructura?.delivery.filter((app) => app === 'glovo') ?? [],
       avisos,
     };
+  });
+}
+
+
+export function consultarMapaCobro(usuario: ActorOperacion, id: string) {
+  const libroId = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [vista] } = await sql<{ libro_id: string; caminos: CaminoCobro[] | null }>`
+      select l.id as libro_id, m.caminos from public.libros l
+        left join public.mapas_cobro m on m.libro_id = l.id where l.id = ${libroId}::uuid
+    `.execute(tx);
+    if (!vista) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    return { libro_id: vista.libro_id, caminos: vista.caminos ?? [], ...tableroDelMapa(vista.caminos) };
+  });
+}
+
+export function importarCreditosMp(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const { filas, ...pedido } = validar(pedidoCreditosMp, entrada);
+  const movimientos = filas.map((fila) => ({ ...fila, punto_venta: fila.punto_venta ?? null, referencia_pedido: fila.referencia_pedido ?? null }));
+  return ejecutarComando(usuario, 'importar_creditos_mp', idempotencia, {
+    ...pedido, filas: movimientos, huella: createHash('sha256').update(JSON.stringify(movimientos)).digest('hex'),
   });
 }
