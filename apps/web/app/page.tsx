@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { leerCuestionario } from './empezar/cuestionario';
+import { estaCompleto, leerCuestionario } from './empezar/cuestionario';
 import { cargarTablero, negociosVisibles } from './tablero';
 import { TableroSinNegocio, TableroVacio } from './vista-tablero';
 
@@ -18,7 +18,7 @@ export default async function Inicio() {
       llevaFinanzasPersonales={cuestionario.finanzas?.lleva_finanzas_personales ?? false} />;
   }
   // Mientras el cuestionario de entrada esté incompleto, el inicio es el recorrido.
-  if (cuestionario.siguiente_paso === 'estructura') redirect('/empezar');
+  if (!estaCompleto(cuestionario)) redirect('/empezar');
   const tablero = await cargarTablero(persona, cuestionario.sujeto.id, cuestionario);
   // Sin apertura todavía no hay tablero: las pantallas del paso 5 al 7 llegan en otra ficha.
   if (!tablero.abierto) redirect('/empezar/resumen');
