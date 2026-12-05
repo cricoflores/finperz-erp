@@ -400,11 +400,10 @@ test('17 · Paso 4 y resumen: un canal de delivery guardado fuera de lista (Glov
 
   await page.goto('/empezar/resumen');
   const filaDelivery = page.locator('.resumen div').filter({ hasText: 'Delivery' }).locator('dd');
-  await expect(filaDelivery).toHaveText('Rappi, Glovo (fuera de la lista actual)');
+  await expect(filaDelivery).toHaveText('Rappi, Glovo (anotado, llega después)');
 
   await page.goto('/empezar/estructura');
-  await expect(page.getByRole('status')).toContainText('Glovo');
-  await expect(page.getByRole('status')).toContainText('no está en la lista actual');
+  await expect(page.getByRole('status')).toContainText('Glovo (anotado, llega después)');
 
   // Editamos otro campo sin quitar Glovo y guardamos.
   await page.getByLabel(/Quiero probar el punto de venta de finperz/).check();
@@ -412,8 +411,8 @@ test('17 · Paso 4 y resumen: un canal de delivery guardado fuera de lista (Glov
   await expect(page).toHaveURL('/empezar/resumen');
 
   const vista = await verEstructura(page, sujetoId);
-  expect(vista.estructura.delivery, 'Un canal de delivery ya guardado no se descarta al editar otro campo.').toContain('glovo');
-  expect(vista.estructura.delivery).toContain('rappi');
+  expect(vista.delivery_anotado, 'Un canal de delivery ya guardado no se descarta al editar otro campo.').toContain('glovo');
+  expect(vista.canales_del_mapa.delivery).toContain('rappi');
   expect(vista.estructura.quiere_probar_punto_venta).toBe(true);
 });
 

@@ -202,7 +202,7 @@ function BuscadorDeCuentas({ id, etiqueta, ejemplo, catalogo, valores, mixtas, a
 }
 
 export function FormularioEstructura({
-  sujetoId, nombreNegocio, puedeAgregarEmpresas, esMonotributo, estructuraInicial, catalogo, cuentasMixtas, avisosServidor,
+  sujetoId, nombreNegocio, puedeAgregarEmpresas, esMonotributo, estructuraInicial, catalogo, cuentasMixtas, deliveryAnotado, avisosServidor,
 }: {
   sujetoId: string;
   nombreNegocio: string;
@@ -211,6 +211,7 @@ export function FormularioEstructura({
   estructuraInicial: EstructuraGuardada | null;
   catalogo: { bancos: string[]; billeteras: string[] };
   cuentasMixtas: CuentaMixta[];
+  deliveryAnotado: string[];
   avisosServidor: string[];
 }) {
   const [estado, enviar, pendiente] = useActionState(guardarEstructura, {});
@@ -258,7 +259,9 @@ export function FormularioEstructura({
   const [delivery, cambiarDelivery] = useState<string[]>(() =>
     (estructuraInicial?.delivery ?? []).filter((codigo) => opcionesDelivery.some((o) => o.valor === codigo)));
   const [deliveryAnteriores, cambiarDeliveryAnteriores] = useState<string[]>(() =>
-    (estructuraInicial?.delivery ?? []).filter((codigo) => !opcionesDelivery.some((o) => o.valor === codigo)));
+    deliveryAnotado.length
+      ? deliveryAnotado
+      : (estructuraInicial?.delivery ?? []).filter((codigo) => !opcionesDelivery.some((o) => o.valor === codigo)));
 
   const mixtasBancos = cuentasMixtas.filter((c) => c.tipo === 'banco').map((c) => c.nombre);
   const mixtasBilleteras = cuentasMixtas.filter((c) => c.tipo === 'billetera').map((c) => c.nombre);
@@ -674,7 +677,7 @@ export function FormularioEstructura({
             {deliveryAnteriores.length > 0 && (
               <div className="aviso" role="status">
                 <p style={{ margin: 0 }}>
-                  Tenías guardado <strong>{deliveryAnteriores.map(nombreDelivery).join(', ')}</strong>, que no está en la lista actual. Lo conservamos al guardar salvo que elijas quitarlo.
+                  Tenías guardado <strong>{deliveryAnteriores.map((c) => `${nombreDelivery(c)} (anotado, llega después)`).join(', ')}</strong>. Lo conservamos al guardar salvo que elijas quitarlo.
                 </p>
                 <div className="acciones" style={{ marginBlockStart: 'var(--space-2)' }}>
                   {deliveryAnteriores.map((codigo) => (

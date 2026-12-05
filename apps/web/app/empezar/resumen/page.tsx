@@ -24,10 +24,8 @@ const nombresEcommerce: Record<string, string> = {
 const nombresDelivery: Record<string, string> = {
   rappi: 'Rappi', pedidosya: 'PedidosYa', mercado_pago_delivery: 'Mercado Pago Delivery', uber_eats: 'Uber Eats', glovo: 'Glovo',
 };
-const deliveryActivos = new Set(['rappi', 'pedidosya', 'mercado_pago_delivery', 'uber_eats']);
-function mostrarDelivery(codigo: string) {
-  const nombre = nombresDelivery[codigo] ?? codigo.replaceAll('_', ' ');
-  return deliveryActivos.has(codigo) ? nombre : `${nombre} (fuera de la lista actual)`;
+function nombreDelivery(codigo: string) {
+  return nombresDelivery[codigo] ?? codigo.replaceAll('_', ' ');
 }
 
 type VistaEstructura = {
@@ -36,6 +34,7 @@ type VistaEstructura = {
   fuente_ventas: 'fudo' | 'venta_manual' | null;
   ecommerce_anotado: string[];
   canales_del_mapa: { cobros: string[]; delivery: string[] };
+  delivery_anotado: string[];
   avisos: string[];
 };
 
@@ -120,10 +119,15 @@ export default async function Resumen() {
                       <dd>{estructura.ecommerce_anotado.map((codigo) => nombresEcommerce[codigo] ?? codigo).join(', ')} (anotado, llega después)</dd>
                     </div>
                   )}
-                  {estructura && estructura.canales_del_mapa.delivery.length > 0 && (
+                  {estructura && (estructura.canales_del_mapa.delivery.length > 0 || estructura.delivery_anotado.length > 0) && (
                     <div>
                       <dt>Delivery</dt>
-                      <dd>{estructura.canales_del_mapa.delivery.map(mostrarDelivery).join(', ')}</dd>
+                      <dd>
+                        {[
+                          ...estructura.canales_del_mapa.delivery.map(nombreDelivery),
+                          ...estructura.delivery_anotado.map((codigo) => `${nombreDelivery(codigo)} (anotado, llega después)`),
+                        ].join(', ')}
+                      </dd>
                     </div>
                   )}
                 </>

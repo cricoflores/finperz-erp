@@ -14,6 +14,7 @@ type VistaEstructura = {
   siguiente_paso: 'negocio' | 'estructura' | null;
   catalogo: { bancos: string[]; billeteras: string[] };
   cuentas: (CuentaMixta & { uso_mixto: boolean })[];
+  delivery_anotado: string[];
   avisos: string[];
 };
 
@@ -68,6 +69,7 @@ export default async function PasoEstructura({ searchParams }: { searchParams: P
           estructuraInicial={vista.estructura}
           catalogo={vista.catalogo}
           cuentasMixtas={vista.cuentas.filter((c) => c.uso_mixto)}
+          deliveryAnotado={vista.delivery_anotado}
           avisosServidor={vista.avisos}
         />
       </VistaDeSesion>
