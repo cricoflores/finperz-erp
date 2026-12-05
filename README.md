@@ -486,7 +486,22 @@ Los pasos 1 a 4 de la puesta en marcha arman el sujeto y su estructura a partir 
   - **Fecha de arranque:** la fija la ficha E al abrir el libro. Hasta entonces, el libro queda con la fecha del día en que se confirmó el paso 3.
 - **Paso 4 y datos fiscales.** `PUT /api/v1/sujetos/{id}/estructura` guarda locales (con reparto por ventas, partes iguales o porcentaje fijo que debe sumar 100 %, y aviso del tope de unidades de explotación si es monotributista con más de 3 locales), punto de venta (`fudo` como fuente del mapa o carga manual), bancos y billeteras del buscador (con placeholders de iniciales y las cuentas de uso mixto del paso 2 ya visibles), cobros, e-commerce anotado (llega después) y delivery (Mercado Pago Delivery, PedidosYa, Rappi y Uber Eats). Si en el primer guardado se cargan varias empresas, cada una queda con su sujeto y su libro, y las pendientes se retoman desde `/empezar/resumen` con el mismo cuestionario. `PUT /api/v1/sujetos/{id}/datos-fiscales` completa los datos fiscales pendientes del contribuyente. Ambas operaciones de escritura requieren clave de idempotencia y permiso de persona dueña (la IA solo puede consultar `consultar_estructura`).
 - **Datos de la fase 1.** La migración crea un contribuyente por cada sujeto anterior (o reusa el del mismo titular y CUIT) y pasa su libro Personal a un sujeto personal nuevo del dueño. Si el dueño ya tiene uno, borra el libro Personal vacío; si tiene datos, se detiene para revisarlo a mano. No toca asientos.
-- **Socios, personas que retiran y uso mixto** quedan guardados y validados. Sus cuentas contables se crean en la ficha E, con revisión del Experto Contable.
+- **Socios, personas que retiran y uso mixto** quedan guardados y validados. Las cuentas de socios y de uso mixto se crean al abrir el libro (ficha E, abajo).
+
+### Primer día y apertura (R0-E)
+
+| Paso | Ruta | Qué hace |
+| --- | --- | --- |
+| 7 · Ver la apertura | `GET /api/v1/libros/{id}/apertura` | Antes de abrir: las filas que salen de las respuestas (caja, bancos, billeteras, cobros a acreditar, stock, cuentas particulares de socios, tarjetas, con su código y si la cuenta es nueva) y lo que falta completar. Después: la apertura registrada, línea por línea, y el detalle de cada tarjeta. |
+| 7 · Fijar la fecha de arranque | `PUT /api/v1/libros/{id}/fecha-arranque` | `fecha_arranque` y `confirma_condicion_desde_arranque`. Solo mientras el libro no tenga asientos ni meses. Si la única condición fiscal empieza después, corre su «desde» a esa fecha solo con la confirmación, y queda auditado. |
+| 7 · Abrir el libro | `POST /api/v1/libros/{id}/apertura` | `fecha_arranque`, `confirma_condicion_desde_arranque`, `saldos` (`fila`, `centavos`; con signo menos solo en la cuenta de un socio), `tarjetas` (`fila` con `resumen_saldo_centavos`, `resumen_pagado`, `consumos_posteriores_centavos` y `cuotas` con `importe_cuota_centavos` y `faltan`, o `fila` con `total_declarado_centavos` y `motivo`), `otras` (`cuenta_codigo`, `centavos`) y, si se separa, `resultados_anteriores` (`capital_centavos`, `resultados_centavos`). |
+
+- **Un solo asiento.** Abrir el libro fija la fecha de arranque, crea las cuentas que faltan, registra el asiento de apertura (tipo `apertura`) y manda las invitaciones a los profesionales, todo en una transacción. La diferencia entre lo que hay y lo que se debe va a Capital (3.1.01) o, si se separa, entre Capital y Resultados acumulados (3.2.01); si no suman la diferencia, no abre y dice por cuánto falta o sobra.
+- **Moneda extranjera.** Una cuenta en USD se convierte con la última cotización BNA vendedor hasta el día anterior al arranque, de como mucho 7 días antes (un arranque en lunes toma la del viernes). Queda guardada con su fecha y su fuente, y la apertura lo avisa. Si no hay ninguna en esos 7 días, no abre.
+- **Tarjetas.** La deuda es el último resumen cerrado si no se pagó, más los consumos en un pago posteriores, más todas las cuotas que todavía no entraron en un resumen cerrado. Si solo se tiene el total, se acepta con motivo. El detalle queda en `aperturas_tarjeta`.
+- **Socios.** En una persona jurídica, cada socio tiene su cuenta particular 1.2.08.NN (NN es su orden), en el activo, que admite saldo acreedor. Un socio con cuenta no se borra.
+- **Stock.** El stock de Tu stock entra en 1.3.01 al arrancar y se valúa con la condición fiscal a la fecha de arranque, también si se carga después. Su asiento complementario no se revierte: se corrige con un asiento de ajuste.
+- Solo la persona dueña abre el libro y fija la fecha; la IA solo consulta `consultar_apertura`. Pruebas en `tests/garantias/apertura.test.ts`.
 
 ### Cola de correos
 
