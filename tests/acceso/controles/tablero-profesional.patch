@@ -1,0 +1,13 @@
+diff --git a/apps/web/app/vista-tablero.tsx b/apps/web/app/vista-tablero.tsx
+index e7d6c90..39c278e 100644
+--- a/apps/web/app/vista-tablero.tsx
++++ b/apps/web/app/vista-tablero.tsx
+@@ -64,7 +64,7 @@ export function TableroVacio({ tablero }: { tablero: Tablero }) {
+     <Disposicion vista="recorrido">
+       <VistaDeSesion>
+         <Foto etiqueta={negocio} titulo="Todavía no abriste ningún mes. Arrancá por el primero." />
+-        {!esDueno && (
++        {false && (
+           <p className="aviso" role="note">
+             {apruebaCierre
+               ? `Entraste como profesional de ${negocio}: ves todo y podés aprobar el cierre del mes con tu segundo factor.`

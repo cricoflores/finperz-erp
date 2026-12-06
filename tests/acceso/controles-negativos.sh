@@ -89,4 +89,5 @@ probar_control estructura-cantidad-decimal '19 · Paso 4' 'Una cantidad decimal 
 probar_control tablero-sin-abrir '2 · Con el libro sin abrir' 'Con el libro sin abrir, el inicio lleva al resumen.'
 probar_control tablero-boton '3 · Libro abierto sin pendientes' 'Abrir el mes sigue deshabilitado: todavía no existe esa operación.'
 probar_control tablero-stock '4 · Con stock y datos fiscales' 'El stock para después aparece como pendiente.'
+probar_control tablero-profesional '7 · Profesional invitado' 'El profesional ve el aviso de que no aprueba el cierre.'
 comprobar_arbol_limpio

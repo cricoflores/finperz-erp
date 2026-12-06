@@ -1,7 +1,7 @@
 // R0-F · tablero vacío y textos. Datos inventados: Ana, Café Ejemplo, Panadería Ejemplo.
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { completarIngreso, responderCuestionarioSinNegocio, tokenDePrueba } from './ayudas';
+import { completarIngreso, cuentaInventada, entrarConUsuario, responderCuestionarioSinNegocio, tokenDePrueba } from './ayudas';
 
 async function operar(page: Page, operacion: string, datos: object) {
   const respuesta = await page.request.post('/app/operaciones/' + operacion, {
@@ -22,22 +22,23 @@ const fiscal = {
   actividad: 'venta_de_bienes', regimen_iibb: 'simplificado_cordoba',
 };
 
-async function negocioAbierto(page: Page, opciones: { fiscal: boolean; stock: boolean }) {
+const estructura = {
+  locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+  bancos: ['Banco Norte'], billeteras: ['Mercado Pago'], tarjetas: [], cobros: ['efectivo', 'mercado_pago_qr'],
+  ecommerce: [], delivery: [],
+};
+
+async function negocioAbierto(page: Page, opciones: { fiscal: boolean; stock: boolean; profesional?: string }) {
   await completarIngreso(page);
-  await operar(page, 'responder_vos', { nombre: 'Ana', profesionales: [] });
+  await operar(page, 'responder_vos', {
+    nombre: 'Ana', profesionales: opciones.profesional ? [{ correo: opciones.profesional, aprobar_cierre: false }] : [],
+  });
   await operar(page, 'responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
   const negocio = await operar(page, 'responder_negocio', {
     lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café Ejemplo', forma: 'persona_humana',
     datos_fiscales: opciones.fiscal ? 'ahora' : 'despues', ...(opciones.fiscal ? { fiscal } : {}),
   });
-  await operar(page, 'guardar_estructura', {
-    sujeto_id: negocio.sujeto_id,
-    estructura: {
-      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
-      bancos: ['Banco Norte'], billeteras: ['Mercado Pago'], tarjetas: [], cobros: ['efectivo', 'mercado_pago_qr'],
-      ecommerce: [], delivery: [],
-    },
-  });
+  await operar(page, 'guardar_estructura', { sujeto_id: negocio.sujeto_id, estructura });
   await operar(page, 'guardar_mapa_cobro', { libro_id: negocio.libro_id });
   await operar(page, 'guardar_stock_inicial', opciones.stock
     ? { libro_id: negocio.libro_id, modo: 'total', total_centavos: '120000000' }
@@ -114,4 +115,37 @@ test('6 · Salir desde el tablero cierra la sesión', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Salir' }).click();
   await expect(page.getByRole('heading', { name: /Todavía no abriste/ })).toHaveCount(0);
+});
+
+test('7 · Profesional invitado sin aprobar el cierre: entra al tablero, ve el aviso y no puede aprobar', async ({ page, browser }, informacion) => {
+  const profesional = await cuentaInventada('Beto Ejemplo');
+  const negocio = await negocioAbierto(page, { fiscal: true, stock: true, profesional: profesional.email });
+  await abrir(page, negocio.libro_id);
+
+  const contexto = await browser.newContext({ baseURL: 'http://127.0.0.1:3000' });
+  try {
+    const paginaProfesional = await contexto.newPage();
+    await entrarConUsuario(paginaProfesional, profesional);
+    const cabecera = { Authorization: 'Bearer ' + await tokenDePrueba(paginaProfesional) };
+    const pendientes = await paginaProfesional.request.get('/api/v1/invitaciones', { headers: cabecera });
+    expect(pendientes.status()).toBe(200);
+    const [invitacion] = await pendientes.json();
+    expect(invitacion.sujeto_id).toBe(negocio.sujeto_id);
+    const aceptada = await paginaProfesional.request.post('/api/v1/invitaciones', {
+      headers: { ...cabecera, 'Idempotency-Key': randomUUID() }, data: { invitacion_id: invitacion.id },
+    });
+    expect(aceptada.status()).toBe(201);
+
+    await paginaProfesional.goto('/');
+    await expect(paginaProfesional.getByRole('heading', { name: 'Todavía no abriste ningún mes. Arrancá por el primero.' }),
+      'El profesional invitado entra al tablero del negocio.').toBeVisible();
+    await expect(paginaProfesional.getByRole('note'), 'El profesional ve el aviso de que no aprueba el cierre.')
+      .toHaveText('Entraste como profesional de Café Ejemplo: ves todo, pero no podés aprobar el cierre del mes.');
+    await expect(paginaProfesional.getByRole('button', { name: /^Abrir / }),
+      'El profesional no tiene el botón de abrir ni el de aprobar el cierre.').toHaveCount(0);
+    await expect(paginaProfesional.getByText('El libro arranca el ' + enArgentino + ', con la apertura cuadrada.')).toBeVisible();
+    await paginaProfesional.screenshot({ path: informacion.outputPath('tablero-profesional.png'), animations: 'disabled', fullPage: true });
+  } finally {
+    await contexto.close();
+  }
 });
