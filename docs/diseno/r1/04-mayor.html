@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mayor de Caja · finperz (R1)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Maqueta R1 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-r1" aria-label="Cierre de noviembre">
+  <a href="01-tablero-cierre.html">Cierre</a>
+  <a href="02-importar.html">Importar Fudo</a>
+  <a href="03-bandeja.html">Bandeja</a>
+  <a href="04-mayor.html" aria-current="page">Mayor de Caja</a>
+  <a href="05-resultado.html">Resultado</a>
+  <a href="06-aprobar.html">Aprobar</a>
+</nav>
+<main class="ancho">
+  <p class="label">/ Mayor de una cuenta · <span class="cuenta" style="color:inherit">1.1.01</span> :</p>
+  <h1>Caja, noviembre 2026.</h1>
+  <p class="bajada">Lo que entra y lo que sale de la caja, con el saldo al cierre de cada día y el saldo de Fudo al lado. Tocá un día para ver sus renglones.</p>
+
+  <section class="kpis" aria-label="Resumen del mes">
+    <div class="card"><span class="label">/ Saldo al 01/11 :</span><p class="kpi kpi-chico" id="k-ini"></p></div>
+    <div class="card"><span class="label">/ Lo que entró :</span><p class="kpi kpi-chico" id="k-ent"></p></div>
+    <div class="card"><span class="label">/ Lo que salió :</span><p class="kpi kpi-chico neg" id="k-sal"></p></div>
+    <div class="card"><span class="label">/ Saldo al 30/11 :</span><p class="kpi kpi-chico" id="k-fin"></p></div>
+  </section>
+
+  <div class="aviso oculto" id="aviso-dif" style="border-left-color:var(--fuego);margin-bottom:var(--space-4)"></div>
+
+  <div class="card" style="padding:var(--space-2) var(--space-4)">
+    <div class="tabla-scroll">
+      <table id="mayor">
+        <thead><tr><th>Día</th><th class="num">Entradas (debe)</th><th class="num">Salidas (haber)</th><th class="num">Saldo</th><th class="num">Fudo</th><th class="num">Diferencia</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+  <p class="small muted" style="margin-top:var(--space-4)">Las ventas con tarjeta, QR y apps no pasan por la caja: van a sus cuentas a acreditar (1.2.01.01, 1.2.02 y 1.2.05) y se cancelan en R2.</p>
+  <p class="small muted" style="margin-top:var(--space-6)"><a href="index.html">Volver al índice de la maqueta</a> · <a href="01-tablero-cierre.html">Volver al cierre</a></p>
+</main>
+<script>
+(function () {
+  var P = R1.pesos, m = R1.mayor(), tb = document.querySelector("#mayor tbody"), ent = 0, sal = 0;
+  tb.insertAdjacentHTML("beforeend", '<tr><td>Saldo al 01/11</td><td></td><td></td><td class="num">' + P(R1.SALDO_INICIAL) + '</td><td class="num">' + P(R1.SALDO_INICIAL) + '</td><td class="num">$ 0,00</td></tr>');
+  m.forEach(function (x) {
+    ent += x.entradas; sal += x.salidas;
+    var id = "d" + x.dia;
+    if (x.cerrado) {
+      tb.insertAdjacentHTML("beforeend", '<tr class="dia-cerrado" id="' + id + '"><td>' + R1.diaSemana(x.dia) + ' ' + R1.fecha(x.dia) + '<br><span class="small">Sin movimientos: no hay asiento.</span></td><td></td><td></td><td class="num">' + P(x.saldo) + '</td><td class="num">' + P(x.fudo) + '</td><td class="num">$ 0,00</td></tr>');
+      return;
+    }
+    var marca = x.dif !== 0 ? ' <span class="dif-marca" aria-hidden="true">●</span>' : "";
+    tb.insertAdjacentHTML("beforeend",
+      '<tr id="' + id + '"><td><button class="dia-btn" type="button" aria-expanded="false">' + R1.diaSemana(x.dia) + ' ' + R1.fecha(x.dia) + '</button>' + marca + '</td>' +
+      R1.celda(x.entradas, true) + R1.celda(x.salidas) + '<td class="num">' + P(x.saldo) + '</td><td class="num">' + P(x.fudo) + '</td>' +
+      (x.dif ? '<td class="num dif-marca">' + P(x.dif, true) + '</td>' : '<td class="num">$ 0,00</td>') + '</tr>');
+    var tr = document.getElementById(id), btn = tr.querySelector("button"), filas = [];
+    btn.addEventListener("click", function () {
+      var abierto = btn.getAttribute("aria-expanded") === "true";
+      btn.setAttribute("aria-expanded", abierto ? "false" : "true");
+      if (abierto) { filas.forEach(function (f) { f.remove(); }); filas = []; return; }
+      var ref = tr;
+      x.todos.forEach(function (y) {
+        var falta = y.pend && !R1.confirmado(y.pend);
+        var f = document.createElement("tr"); f.className = "detalle-dia";
+        f.innerHTML = '<td colspan="1">' + y.det + '<br><span class="cuenta">' + y.cta + ' ' + R1.CUENTAS[y.cta] + '</span>' + (falta ? '<br><span class="dif-marca">Solo en Fudo: espera en la bandeja.</span>' : "") + '</td>' +
+          (y.m > 0 ? R1.celda(y.m, true) + '<td></td>' : '<td></td>' + R1.celda(y.m)) + '<td colspan="3" class="small muted">Fudo · ' + y.origen + '</td>';
+        ref.after(f); ref = f; filas.push(f);
+      });
+    });
+  });
+  tb.insertAdjacentHTML("beforeend", '<tr class="total"><td>Noviembre</td>' + R1.celda(ent, true) + R1.celda(sal) + '<td class="num">' + P(m[m.length - 1].saldo) + '</td><td class="num">' + P(m[m.length - 1].fudo) + '</td>' + R1.celda(m[m.length - 1].dif, true) + '</tr>');
+
+  R1Mov.contar(document.getElementById("k-ini"), R1.SALDO_INICIAL);
+  R1Mov.contar(document.getElementById("k-ent"), ent, function (c) { return R1.pesos(c, true); });
+  R1Mov.contar(document.getElementById("k-sal"), sal);
+  R1Mov.contar(document.getElementById("k-fin"), m[m.length - 1].saldo);
+
+  var sep = R1.primerDiaSeparado();
+  if (sep) {
+    var a = document.getElementById("aviso-dif");
+    a.innerHTML = "<strong>El libro y Fudo se separan desde el " + R1.diaSemana(sep.dia) + " " + R1.fecha(sep.dia) + ".</strong> Hay renglones de Fudo que esperan en la bandeja. <a href=\"03-bandeja.html\">Revisarlos</a>.";
+    a.classList.remove("oculto");
+  }
+  var h = location.hash.match(/^#d(\d+)$/);
+  if (h) { var b = document.querySelector("#d" + h[1] + " button"); if (b) { b.click(); b.focus(); } }
+})();
+</script>
+</body>
+</html>

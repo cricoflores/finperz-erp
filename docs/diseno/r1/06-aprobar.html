@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aprobar el cierre · finperz (R1)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Maqueta R1 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-r1" aria-label="Cierre de noviembre">
+  <a href="01-tablero-cierre.html">Cierre</a>
+  <a href="02-importar.html">Importar Fudo</a>
+  <a href="03-bandeja.html">Bandeja</a>
+  <a href="04-mayor.html">Mayor de Caja</a>
+  <a href="05-resultado.html">Resultado</a>
+  <a href="06-aprobar.html" aria-current="page">Aprobar</a>
+</nav>
+<main>
+  <p class="label">/ Aprobar el cierre :</p>
+  <h1 id="titulo">Aprobá y bloqueá noviembre.</h1>
+  <p class="bajada">Al aprobar, noviembre queda bloqueado: nadie puede cargar ni cambiar nada con fecha de noviembre, ni desde la pantalla ni por MCP. Si después aparece un error, se corrige con una reversa.</p>
+
+  <section id="falta" class="oculto">
+    <div class="aviso aviso-error">
+      <strong>Todavía no se puede aprobar.</strong> El cierre tiene que terminar en “Listo para aprobar”. Falta:
+      <ul id="falta-lista" style="margin:var(--space-2) 0 0;padding-left:var(--space-6)"></ul>
+      <p style="margin:var(--space-3) 0 0"><a href="01-tablero-cierre.html">Volver al cierre</a> · <a href="#" data-resolver>Ver la maqueta con todo resuelto</a></p>
+    </div>
+  </section>
+
+  <section id="listo" class="card resumen-aprobar">
+    <h3>Lo que vas a aprobar.</h3>
+    <table>
+      <tbody>
+        <tr><td>Controles del cierre</td><td class="num" id="ctrl"></td></tr>
+        <tr><td>Asientos de noviembre</td><td class="num">29 diarios de Fudo · 0 manuales</td></tr>
+        <tr><td>Caja del libro al 30/11</td><td class="num" id="caja"></td></tr>
+        <tr><td>Resultado de noviembre</td><td class="num"><a href="05-resultado.html">Ver el resultado</a></td></tr>
+        <tr><td>Lo dejó listo</td><td class="num">estudio@ejemplo.com · 05/12 18:20</td></tr>
+      </tbody>
+    </table>
+    <form id="form" style="margin-top:var(--space-6)">
+      <fieldset class="campo">
+        <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">Código de tu app de autenticación (segundo factor)</legend>
+        <div class="codigo" id="codigo">
+          <input type="text" inputmode="numeric" maxlength="1" aria-label="Dígito 1" autocomplete="one-time-code">
+          <input type="text" inputmode="numeric" maxlength="1" aria-label="Dígito 2">
+          <input type="text" inputmode="numeric" maxlength="1" aria-label="Dígito 3">
+          <input type="text" inputmode="numeric" maxlength="1" aria-label="Dígito 4">
+          <input type="text" inputmode="numeric" maxlength="1" aria-label="Dígito 5">
+          <input type="text" inputmode="numeric" maxlength="1" aria-label="Dígito 6">
+        </div>
+        <p class="ayuda">En la maqueta sirve cualquier número de 6 dígitos.</p>
+        <p class="ayuda oculto" id="error-codigo" style="color:var(--negativo)">Faltan dígitos. Escribí los 6 números que muestra tu app.</p>
+      </fieldset>
+      <button class="btn btn-fuego" type="submit" id="aprobar">Aprobar y bloquear noviembre</button>
+    </form>
+  </section>
+
+  <section id="bloqueado" class="bloque-ink oculto" aria-live="polite">
+    <div class="bloqueado">
+      <span class="candado" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></span>
+      <div>
+        <h2 style="margin:0 0 var(--space-2)">Noviembre está bloqueado.</h2>
+        <p style="margin:0">Aprobado por Ana Ejemplo el 06/12/2026 a las 11:05, con segundo factor.</p>
+        <p class="small" style="margin:var(--space-3) 0 0;opacity:.8">Diciembre sigue abierto. Si importás un archivo de Fudo con días de noviembre, esos días se rechazan con el aviso de período cerrado.</p>
+      </div>
+    </div>
+  </section>
+
+  <h2 class="subtitulo" style="font-size:28px;font-weight:400">Cómo se corrige un mes bloqueado.</h2>
+  <ol class="pasos-rev">
+    <li><span>No se edita ni se borra nada de noviembre. El asiento original queda como estaba.</span></li>
+    <li><span>finperz carga la <strong style="font-weight:500">reversa</strong>: el mismo asiento con debe y haber dados vuelta, con fecha del primer día abierto (01/12).</span></li>
+    <li><span>Se carga el asiento correcto, también el 01/12. Los tres quedan enlazados y con el motivo.</span></li>
+  </ol>
+  <p class="small muted">Ejemplo: un gasto del 18/11 que fue a 5.3.05 Gastos varios y era 5.3.03 Mantenimiento y arreglos.</p>
+  <button class="btn btn-sec btn-chico" type="button" id="ver-rev" aria-expanded="false" aria-controls="reversa">Ver el ejemplo de reversa</button>
+  <div id="reversa" class="card oculto" style="margin-top:var(--space-4);padding:var(--space-2) var(--space-4)">
+    <div class="tabla-scroll">
+    <table>
+      <thead><tr><th>Fecha</th><th>Asiento</th><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead>
+      <tbody>
+        <tr><td>18/11</td><td class="small">Original (bloqueado)</td><td><span class="cuenta">5.3.05</span> Gastos varios<br><span class="cuenta">1.1.01</span> Caja</td><td class="num">$ 34.000,00<br>&nbsp;</td><td class="num"><br>$ 34.000,00</td></tr>
+        <tr><td>01/12</td><td class="small">Reversa del 18/11<br><span class="muted">Motivo: cuenta mal elegida</span></td><td><span class="cuenta">1.1.01</span> Caja<br><span class="cuenta">5.3.05</span> Gastos varios</td><td class="num">$ 34.000,00<br>&nbsp;</td><td class="num"><br>$ 34.000,00</td></tr>
+        <tr><td>01/12</td><td class="small">Corrección</td><td><span class="cuenta">5.3.03</span> Mantenimiento y arreglos<br><span class="cuenta">1.1.01</span> Caja</td><td class="num">$ 34.000,00<br>&nbsp;</td><td class="num"><br>$ 34.000,00</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="small muted" style="margin:var(--space-3) 0">La caja no cambia, y el resultado de noviembre que aprobaste tampoco: la corrección se ve en diciembre.</p>
+  </div>
+
+  <p class="small muted" style="margin-top:var(--space-8)"><a href="index.html">Volver al índice de la maqueta</a> · <a href="#" data-reiniciar>Volver a los pendientes de ejemplo</a></p>
+</main>
+<script>
+(function () {
+  var d = R1.leer(), m = R1.mayor(), ult = m[m.length - 1];
+  var NOMBRES = { "gasto-hielo": "Un gasto del 14/11 para confirmar (la caja del libro no coincide con Fudo).", "retiro": "Un retiro del titular del 22/11 para confirmar.", "billetera": "Un medio de pago nuevo sin cuenta (el control de ventas está esperando)." };
+  var f = R1.faltan();
+  var malos = (f.indexOf("gasto-hielo") >= 0 || f.indexOf("retiro") >= 0 ? 1 : 0) + (f.indexOf("billetera") >= 0 ? 1 : 0) + (f.length ? 1 : 0);
+  document.getElementById("ctrl").textContent = (6 - malos) + " de 6 cierran";
+  document.getElementById("caja").textContent = R1.pesos(ult.saldo);
+  function mostrarBloqueado() {
+    document.getElementById("listo").classList.add("oculto");
+    document.getElementById("falta").classList.add("oculto");
+    document.getElementById("bloqueado").classList.remove("oculto");
+    document.getElementById("titulo").textContent = "Noviembre, cerrado.";
+  }
+  if (d.bloqueado && !f.length) mostrarBloqueado();
+  else if (f.length) {
+    document.getElementById("falta").classList.remove("oculto");
+    document.getElementById("falta-lista").innerHTML = f.map(function (k) { return "<li>" + NOMBRES[k] + "</li>"; }).join("");
+    var b = document.getElementById("aprobar"); b.disabled = true;
+    document.querySelectorAll("#codigo input").forEach(function (i) { i.disabled = true; });
+  }
+  // Código de 6 dígitos: avanza solo al siguiente casillero
+  var ins = document.querySelectorAll("#codigo input");
+  ins.forEach(function (inp, i) {
+    inp.addEventListener("input", function () {
+      inp.value = inp.value.replace(/\D/g, "").slice(0, 1);
+      if (inp.value && ins[i + 1]) ins[i + 1].focus();
+    });
+    inp.addEventListener("keydown", function (e) { if (e.key === "Backspace" && !inp.value && ins[i - 1]) ins[i - 1].focus(); });
+  });
+  document.getElementById("form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var cod = Array.prototype.map.call(ins, function (x) { return x.value; }).join("");
+    var err = document.getElementById("error-codigo");
+    if (cod.length < 6) { err.classList.remove("oculto"); return; }
+    err.classList.add("oculto");
+    var b = document.getElementById("aprobar"); b.disabled = true; b.textContent = "Bloqueando…";
+    R1Mov.esperar(800).then(function () { R1.guardar({ bloqueado: true }); mostrarBloqueado(); });
+  });
+  var vr = document.getElementById("ver-rev");
+  vr.addEventListener("click", function () {
+    var r = document.getElementById("reversa"), abrir = r.classList.contains("oculto");
+    r.classList.toggle("oculto", !abrir); vr.setAttribute("aria-expanded", abrir ? "true" : "false");
+    vr.textContent = abrir ? "Ocultar el ejemplo" : "Ver el ejemplo de reversa";
+  });
+})();
+</script>
+</body>
+</html>
