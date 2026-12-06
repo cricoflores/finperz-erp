@@ -1,0 +1,96 @@
+import {
+  consultarApertura, consultarMapaCobro, consultarPermiso, consultarStockInicial, consultarSujeto, ErrorOperacion, listarSujetos,
+  type ActorOperacion,
+} from '@finperz/motor';
+import type { Cuestionario } from './empezar/cuestionario';
+
+
+export type PendienteDelTablero = { codigo: 'stock' | 'datos_fiscales' | 'otras_empresas' | 'profesional'; texto: string; enlace?: { texto: string; ruta: string } };
+
+export type Tablero = {
+  sujetoId: string;
+  negocio: string;
+  fechaDeArranque: string;
+  mes: string;
+  controles: number;
+  pendientes: PendienteDelTablero[];
+  // Quien entra como profesional ve todo; solo aprueba el cierre si el dueño le dio ese permiso.
+  esDueno: boolean;
+  apruebaCierre: boolean;
+  abierto: boolean;
+};
+
+const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+// Las fechas de negocio viajan como AAAA-MM-DD: se parten como texto, sin pasar por Date.
+export function enArgentino(fecha: string) {
+  const [anio, mes, dia] = fecha.split('-');
+  return `${dia}/${mes}/${anio}`;
+}
+
+// Negocios que la persona ve con su propia identidad: los suyos y los de sus clientes si es profesional.
+export async function negociosVisibles(persona: ActorOperacion) {
+  const sujetos = (await listarSujetos(persona)) as unknown as { id: string; nombre: string; clase?: string }[];
+  return sujetos.filter((sujeto) => sujeto.clase === 'negocio');
+}
+
+async function puede(persona: ActorOperacion, sujetoId: string, permiso: 'aprobar_cierre') {
+  try {
+    await consultarPermiso(persona, sujetoId, permiso);
+    return true;
+  } catch (error) {
+    if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
+    throw error;
+  }
+}
+
+// Todo sale de las consultas del motor: la pantalla no calcula controles ni decide qué puede ver cada persona.
+export async function cargarTablero(persona: ActorOperacion, sujetoId: string, cuestionario: Cuestionario | null): Promise<Tablero> {
+  const sujeto = (await consultarSujeto(persona, sujetoId, null)) as unknown as {
+    id: string; nombre: string; cuit: string | null; tipo_negocio?: string | null; libros: { id: string }[];
+  };
+  const libroId = sujeto.libros[0].id;
+  const apertura = (await consultarApertura(persona, libroId)) as unknown as { abierto: boolean; fecha_arranque?: string };
+  const esDueno = cuestionario?.sujeto?.id === sujeto.id;
+  const base = {
+    sujetoId: sujeto.id, negocio: sujeto.nombre, esDueno, apruebaCierre: esDueno || await puede(persona, sujeto.id, 'aprobar_cierre'),
+  };
+  if (!apertura.abierto) return { ...base, abierto: false, fechaDeArranque: '', mes: '', controles: 0, pendientes: [] };
+
+  const fechaDeArranque = apertura.fecha_arranque!;
+  const mapa = (await consultarMapaCobro(persona, libroId)) as unknown as { cantidad_controles: number };
+  const stock = (await consultarStockInicial(persona, libroId)) as unknown as { modo: 'detalle' | 'total' | 'despues' | null };
+  const pendientes: PendienteDelTablero[] = [];
+  if (stock.modo === 'despues') {
+    pendientes.push({ codigo: 'stock', texto: 'Falta el stock inicial: podés cargar el mes, pero no cerrarlo sin él.' });
+  }
+  if (!sujeto.cuit) {
+    pendientes.push({
+      codigo: 'datos_fiscales',
+      texto: esDueno ? 'Faltan tus datos fiscales: sin ellos no prendemos el semáforo del monotributo.'
+        : 'Faltan los datos fiscales del negocio: sin ellos no se prende el semáforo del monotributo.',
+      ...(esDueno ? { enlace: { texto: 'Completar datos fiscales', ruta: '/empezar/datos-fiscales' } } : {}),
+    });
+  }
+  if (esDueno && cuestionario) {
+    const otras = (cuestionario.otros_negocios ?? []).filter((otro) => otro.siguiente_paso !== null);
+    if (otras.length) {
+      pendientes.push({
+        codigo: 'otras_empresas',
+        texto: `Pendientes de configurar, cada una con su libro: ${otras.map((otro) => otro.nombre).join(', ')}.`,
+        enlace: { texto: 'Configurarlas', ruta: '/empezar/resumen' },
+      });
+    }
+    pendientes.push({
+      codigo: 'profesional',
+      texto: cuestionario.profesionales.length
+        ? `Invitaste a ${cuestionario.profesionales.map((p) => p.correo).join(' y ')}: le mandamos la invitación al abrir el libro.`
+        : 'Ya podés invitar a tu contador.',
+    });
+  }
+  return {
+    ...base, abierto: true, fechaDeArranque, mes: meses[parseInt(fechaDeArranque.split('-')[1], 10) - 1],
+    controles: mapa.cantidad_controles, pendientes,
+  };
+}
+

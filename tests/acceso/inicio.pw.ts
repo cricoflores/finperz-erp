@@ -19,7 +19,7 @@ test('1 · La contraseña sola no deja entrar ni consultar un libro', async ({ p
   const token = await tokenDePrueba(page);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: encabezadoDeIngreso })).toBeVisible();
-  await expect(page.getByText('Hola, ' + nombre + '.')).toHaveCount(0);
+  await expect(page.getByText('Guardamos tus respuestas.')).toHaveCount(0);
 
   const contabilidad = await request.get('/api/v1/libros/' + randomUUID() + '/asientos', {
     headers: { Authorization: 'Bearer ' + token },
@@ -42,7 +42,7 @@ test('2 · Escanea el QR real, rechaza un código inválido y entra con TOTP', a
   await verificar(page, generador);
   await responderCuestionarioSinNegocio(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Hola, ' + nombre + '.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Guardamos tus respuestas.' })).toBeVisible();
 });
 
 test('3 · Un email inexistente y una contraseña incorrecta muestran el mismo mensaje', async ({ page }) => {
@@ -59,10 +59,11 @@ test('3 · Un email inexistente y una contraseña incorrecta muestran el mismo m
 test('4 · Salir borra la sesión y Atrás no muestra datos de la cuenta', async ({ page }, informacion) => {
   const nombreLargo = 'Luisa de Ejemplo con un nombre largo para probar la bienvenida';
   const usuario = await completarIngreso(page, nombreLargo);
-  await responderCuestionarioSinNegocio(page);
+  await responderCuestionarioSinNegocio(page, nombreLargo);
   await page.goto('/');
-  const saludo = 'Hola, ' + nombreLargo + '.';
+  const saludo = 'Guardamos tus respuestas.';
   await expect(page.getByRole('heading', { name: saludo })).toBeVisible();
+  await expect(page.getByText(nombreLargo).first()).toBeVisible();
   await page.screenshot({ path: informacion.outputPath('bienvenida-nombre-largo.png'), animations: 'disabled' });
 
   const inicio = await page.goto('/?visita=anterior');

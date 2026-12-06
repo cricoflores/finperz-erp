@@ -1,20 +1,26 @@
 import { redirect } from 'next/navigation';
-import { Disposicion } from './disposicion';
 import { estaCompleto, leerCuestionario } from './empezar/cuestionario';
-import { VistaDeSesion } from './historial';
+import { cargarTablero, negociosVisibles } from './tablero';
+import { TableroSinNegocio, TableroVacio } from './vista-tablero';
 
 export default async function Inicio() {
-  // Mientras el cuestionario de entrada esté incompleto, el inicio es el recorrido.
   const { persona, cuestionario } = await leerCuestionario();
+
+  // Quien no respondió el cuestionario pero ve un negocio de otra persona entra como profesional: ve su tablero.
+  if (cuestionario.negocio === null) {
+    const [visible] = await negociosVisibles(persona);
+    if (!visible) redirect('/empezar');
+    return <TableroVacio tablero={await cargarTablero(persona, visible.id, null)} />;
+  }
+  if (!cuestionario.sujeto) {
+    if (cuestionario.negocio.lleva_negocio) redirect('/empezar');
+    return <TableroSinNegocio nombre={cuestionario.nombre ?? persona.nombre}
+      llevaFinanzasPersonales={cuestionario.finanzas?.lleva_finanzas_personales ?? false} />;
+  }
+  // Mientras el cuestionario de entrada esté incompleto, el inicio es el recorrido.
   if (!estaCompleto(cuestionario)) redirect('/empezar');
-  return (
-    <Disposicion vista="bienvenida">
-      <VistaDeSesion>
-        <h1 className="titulo">Hola, {persona.nombre}.</h1>
-        <form method="post" action="/acceso/salir">
-          <button className="boton boton--secundario">Salir</button>
-        </form>
-      </VistaDeSesion>
-    </Disposicion>
-  );
+  const tablero = await cargarTablero(persona, cuestionario.sujeto.id, cuestionario);
+  // Sin apertura todavía no hay tablero: las pantallas del paso 5 al 7 llegan en otra ficha.
+  if (!tablero.abierto) redirect('/empezar/resumen');
+  return <TableroVacio tablero={tablero} />;
 }

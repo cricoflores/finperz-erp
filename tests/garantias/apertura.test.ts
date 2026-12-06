@@ -435,6 +435,23 @@ test('nota 2 del CEO · el complemento de stock no se revierte, para que el stoc
   }, (tx) => tx`alter table public.asientos disable trigger asientos_complemento_sin_reversa`);
 });
 
+test('nota del CEO (#63) · el asiento de apertura no se revierte, para que el libro no quede trabado', async () => {
+  const n = await negocioListo({ stock: { modo: 'despues' } });
+  const { asiento_id: apertura } = await conEstado(abrirLibro(n, { ...confirma, saldos: [{ fila: 'caja', centavos: '100000' }] }), 201);
+  const intento = () => revertir(solicitud(n.persona.token, `/asientos/${apertura}/reversa`, 'POST', {}), contexto(apertura));
+  expect(await conEstado(intento(), 409)).toEqual({
+    error: 'El asiento de apertura no se revierte: el libro quedaría trabado. Corregilo con un asiento de ajuste.',
+  });
+  const despues = await leerAsientos(n);
+  expect(despues.map(({ tipo }: { tipo: string }) => tipo)).toEqual(['apertura']);
+  expect(despues[0].revertido_por).toBeNull();
+  await falsoSinProteccion(async (tx) => {
+    await comoDuena(tx, n);
+    await expect(tx.savepoint((sp) => comandoSql(sp, 'revertir_asiento', { asiento_id: apertura })))
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'asientos_apertura_sin_reversa' });
+  }, (tx) => tx`alter table public.asientos disable trigger asientos_apertura_sin_reversa`);
+});
+
 test('nota 1 del CEO · el stock cargado después se valúa con la condición a la fecha de arranque, no la de hoy', async () => {
   const n = await negocioListo({ stock: { modo: 'despues' } });
   await conEstado(abrirLibro(n, { ...confirma, saldos: [{ fila: 'caja', centavos: '100000' }] }), 201);

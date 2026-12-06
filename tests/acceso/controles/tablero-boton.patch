@@ -1,0 +1,13 @@
+diff --git a/apps/web/app/vista-tablero.tsx b/apps/web/app/vista-tablero.tsx
+index e7d6c90..d0cc661 100644
+--- a/apps/web/app/vista-tablero.tsx
++++ b/apps/web/app/vista-tablero.tsx
+@@ -86,7 +86,7 @@ export function TableroVacio({ tablero }: { tablero: Tablero }) {
+           </ul>
+           {esDueno && (
+             <div className="acciones acciones--tinta">
+-              <button className="boton boton--fuego" disabled aria-describedby="abrir-mes-ayuda">Abrir {mes}</button>
++              <button className="boton boton--fuego" aria-describedby="abrir-mes-ayuda">Abrir {mes}</button>
+               <p className="ayuda ayuda--tinta" id="abrir-mes-ayuda">Abrir el mes llega con el próximo recorrido: la caja.</p>
+             </div>
+           )}

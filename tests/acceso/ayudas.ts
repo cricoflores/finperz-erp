@@ -69,20 +69,24 @@ export async function escanearQr(page: Page) {
   return new TOTP({ secret: Secret.fromBase32(semilla) });
 }
 
-export async function verificar(page: Page, generador: TOTP) {
+export async function verificar(page: Page, generador: TOTP, destino = '/empezar') {
   await page.getByLabel('Código del autenticador').fill(generador.generate());
   await page.getByRole('button', { name: 'Verificar código' }).click();
   // Un usuario nuevo todavía no respondió el cuestionario: el inicio lo lleva al recorrido.
-  await expect(page).toHaveURL('/empezar');
+  await expect(page).toHaveURL(destino);
 }
 
-export async function completarIngreso(page: Page, nombreVisible = nombre) {
-  const usuario = await cuentaInventada(nombreVisible);
+// Entra con una cuenta que ya existe (la primera vez configura el autenticador).
+export async function entrarConUsuario(page: Page, usuario: { email: string; contrasena: string }) {
   await page.goto('/entrar');
   await ingresar(page, usuario.email, usuario.contrasena);
   const generador = await escanearQr(page);
   await verificar(page, generador);
   return { ...usuario, generador };
+}
+
+export async function completarIngreso(page: Page, nombreVisible = nombre) {
+  return entrarConUsuario(page, await cuentaInventada(nombreVisible));
 }
 
 export async function tokenDePrueba(page: Page) {
@@ -98,10 +102,10 @@ export async function tokenDePrueba(page: Page) {
 
 
 // Responde el cuestionario con «No» a lo personal y al negocio, por la misma operación que usan las pantallas.
-export async function responderCuestionarioSinNegocio(page: Page) {
+export async function responderCuestionarioSinNegocio(page: Page, nombre = 'Luisa') {
   const token = await tokenDePrueba(page);
   for (const [operacion, datos] of [
-    ['responder_vos', { nombre: 'Luisa', profesionales: [] }],
+    ['responder_vos', { nombre, profesionales: [] }],
     ['responder_finanzas', { lleva_finanzas_personales: false }],
     ['responder_negocio', { lleva_negocio: false }],
   ] as const) {
