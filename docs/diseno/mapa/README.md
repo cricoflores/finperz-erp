@@ -11,9 +11,12 @@
 3. `03-tablero-completo.html`: todos los controles de R1 a R7, agrupados por ronda, con su estado, si se acepta con motivo o hay que corregir, y a qué pantalla lleva. Un selector muestra el tablero como queda en cada ronda.
 4. `04-recorridos.html`: diagrama del flujo mensual y de qué fuente sale cada control.
 5. `05-rondas.html`: línea de tiempo de R0 a R7.
+6. `06-estudio.html`: Mi estudio (solo para contadores): clientes con el estado del mes, responsable, filtros, equipo del estudio; vencimientos más adelante.
 
 ## Para validar con Cristian
 - **Menú de siete secciones fijas.** Las pantallas de cada control (conciliación de bancos, tarjetas, sueldos, préstamo, stock, semáforo) se abren desde el tablero y no tienen entrada propia en el menú.
 - **Apps de delivery en R2.** La fase 2 no las nombra en ninguna ronda; se proponen en R2 porque se cobran por liquidación, igual que las tarjetas y el QR.
 - **Semáforo por CUIT.** Si dos negocios comparten CUIT, suman al mismo tope del monotributo.
 - **Libro personal en la oficina,** visible pero apagado hasta después de la v1.
+- **Mi estudio solo para contadores.** Aparece si la persona lo declara al registrarse o acepta una invitación como profesional. Es un módulo, no un negocio: no tiene libro ni cierre; las cuentas del propio estudio van en Mi oficina como un negocio más.
+- **El cliente comparte con el estudio, no con personas.** Tres roles de ejemplo: titular del estudio, contador (aprueba) y auxiliar (prepara, no aprueba).

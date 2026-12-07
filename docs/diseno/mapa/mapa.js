@@ -17,7 +17,9 @@
     ok: '<circle cx="12" cy="12" r="9"/><path d="M7.8 12.3l2.8 2.8 5.6-5.9"/>',
     aviso: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4.5"/><path d="M12 17.3h.01"/>',
     espera: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
-    futuro: '<circle cx="12" cy="12" r="9" stroke-dasharray="2.5 3"/>'
+    futuro: '<circle cx="12" cy="12" r="9" stroke-dasharray="2.5 3"/>',
+    estudio: '<rect x="3" y="7.5" width="18" height="12.5" rx="2"/><path d="M9 7.5V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5v2"/><path d="M3 13h18"/><path d="M11 13v2h2v-2"/>',
+    calendario: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'
   };
   function sprite() {
     var s = '<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">';

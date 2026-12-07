@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mi estudio · finperz (mapa)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="mapa.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Ana Ejemplo</strong> · Estudio Ejemplo</span><span class="maqueta">Mapa general · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-mapa" aria-label="Mapa general">
+  <a href="01-oficina.html"><span class="n">01</span>Oficina</a>
+  <a href="02-menu-negocio.html"><span class="n">02</span>Menú del negocio</a>
+  <a href="03-tablero-completo.html"><span class="n">03</span>Tablero completo</a>
+  <a href="04-recorridos.html"><span class="n">04</span>Recorrido del mes</a>
+  <a href="05-rondas.html"><span class="n">05</span>Rondas</a>
+  <a href="06-estudio.html" aria-current="page"><span class="n">06</span>Estudio</a>
+</nav>
+<main>
+  <nav class="cambiador" aria-label="Cambiar de lugar">
+    <a href="01-oficina.html"><svg class="ico" aria-hidden="true"><use href="#i-casa"/></svg>Mi oficina</a>
+    <a href="06-estudio.html" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-estudio"/></svg>Mi estudio</a>
+  </nav>
+
+  <p class="label">/ Solo si sos contador :</p>
+  <h1>Mi estudio.</h1>
+  <p class="bajada">Tu lugar de trabajo como contador. Ves todos los clientes del estudio con el estado de su mes, quién del equipo lleva cada uno, y entrás al negocio desde acá.</p>
+
+  <div class="aviso"><strong>Cuándo aparece:</strong> "Mi estudio" se ve solo si la persona es contador o trabaja en un estudio. Lo declara al registrarse ("¿Sos contador o trabajás en un estudio?") o al aceptar una invitación como profesional. Si no lo es, solo tiene "Mi oficina". Si es las dos cosas, cambia entre "Mi oficina" y "Mi estudio" con el selector de arriba.</div>
+
+  <div class="resumen-estudio" id="resumen" aria-label="Resumen del mes"></div>
+
+  <div class="seccion-cab">
+    <h2>Clientes.</h2>
+    <span class="small muted">Noviembre 2026 · 8 clientes (inventados)</span>
+  </div>
+  <div class="filtros">
+    <div class="selector" id="f-estado" role="group" aria-label="Filtrar por estado"><span class="label">Estado</span></div>
+    <div class="selector" id="f-quien" role="group" aria-label="Filtrar por responsable"><span class="label">Responsable</span></div>
+  </div>
+  <ul class="clientes" id="clientes"></ul>
+  <p class="vacio-filtro" id="vacio" hidden>Ningún cliente con ese estado y ese responsable.</p>
+
+  <div class="seccion-cab">
+    <h2>Equipo del estudio.</h2>
+    <span class="small muted">El rol define qué puede hacer cada uno</span>
+  </div>
+  <div class="grilla equipo" id="equipo"></div>
+
+  <div class="seccion-cab">
+    <h2>Cómo llega un cliente al estudio.</h2>
+    <span class="ronda despues">Después de R1</span>
+  </div>
+  <div class="flujo-acceso">
+    <div class="card"><span class="label">Cliente</span><h3 style="margin-top:var(--space-2)">Comparte su negocio.</h3><p class="small muted" style="margin:0">Pablo Modelo comparte Café Inventado con Estudio Ejemplo, no con una persona.</p></div>
+    <span class="flecha-txt" aria-hidden="true">→</span>
+    <div class="card"><span class="label">Estudio</span><h3 style="margin-top:var(--space-2)">Lo recibe el estudio.</h3><p class="small muted" style="margin:0">El cliente entra a la lista y se le asigna un responsable.</p></div>
+    <span class="flecha-txt" aria-hidden="true">→</span>
+    <div class="card"><span class="label">Equipo</span><h3 style="margin-top:var(--space-2)">Lo ve el equipo.</h3><p class="small muted" style="margin:0">Cada uno, según su rol. Si el estudio suma o saca a alguien, el cliente no hace nada.</p></div>
+  </div>
+  <p class="small muted" style="margin-top:var(--space-3)">La parte de atrás (compartir con un estudio, invitaciones, roles y permisos) llega después de R1. En R1 se ve la estructura.</p>
+
+  <div class="seccion-cab">
+    <h2>Vencimientos e impuestos por cliente.</h2>
+    <span class="ronda despues">Más adelante</span>
+  </div>
+  <div class="card negocio apagado punteado">
+    <span style="display:flex;gap:var(--space-2);align-items:center"><svg class="ico"><use href="#i-calendario"/></svg><span class="label">Agenda del estudio</span></span>
+    <h3>Qué vence y de quién.</h3>
+    <p class="small" style="margin:0">Monotributo, IVA, ingresos brutos y F.931 de cada cliente, con su fecha y su estado. Se apoya en el semáforo del monotributo (R6) y llega después de la v1.</p>
+  </div>
+
+  <div class="aviso" style="margin-top:var(--space-8)"><strong>Mi estudio no es un negocio:</strong> es un módulo que se activa si sos contador. No tiene libro ni cierre. Si querés llevar las cuentas de tu propio estudio (honorarios, gastos, sueldos), lo sumás en "Mi oficina" como un negocio más, con su libro y su cierre.<br><span class="muted">Ejemplo inventado: Ana Ejemplo tiene en Mi oficina su libro personal, "Café Ejemplo" y "Estudio Ejemplo" como negocios. En Mi estudio, sus clientes.</span></div>
+</main>
+<script>
+(function () {
+  var ESTADOS = {
+    pendiente: { t: "Pendiente", c: "estado-espera", i: "espera" },
+    nocierra: { t: "Algo no cierra", c: "estado-aviso", i: "aviso" },
+    listo: { t: "Listo para aprobar", c: "estado-ok", i: "ok" },
+    cerrado: { t: "Cerrado", c: "estado-ok", i: "candado" }
+  };
+  var EQUIPO = [
+    { id: "ae", n: "Ana Ejemplo", rol: "Titular del estudio", p: "Ve todo, asigna clientes y aprueba cierres." },
+    { id: "mm", n: "Martín Modelo", rol: "Contador", p: "Lleva sus clientes y aprueba cierres." },
+    { id: "si", n: "Sofía Inventada", rol: "Auxiliar", p: "Prepara el mes; no aprueba." }
+  ];
+  // Clientes del estudio. Todo inventado.
+  var CLIENTES = [
+    { n: "Café Inventado", d: "Pablo Modelo · 4 de 6 controles cierran", e: "nocierra", q: "ae" },
+    { n: "Panadería Modelo", d: "Rosa Inventada · todavía no importó nada", e: "pendiente", q: "si" },
+    { n: "Verdulería Ejemplo", d: "Jorge Modelo · todos los controles cierran", e: "listo", q: "mm" },
+    { n: "Bar Ejemplo", d: "Luis Inventado · cerrado el 03/12", e: "cerrado", q: "mm" },
+    { n: "Heladería Ejemplo", d: "Clara Modelo · falta el extracto de Banco Sur", e: "pendiente", q: "si" },
+    { n: "Librería Modelo", d: "Tomás Ejemplo · la caja no cierra el 21/11", e: "nocierra", q: "si" },
+    { n: "Kiosco Inventado", d: "Elsa Ejemplo · cerrado el 02/12", e: "cerrado", q: "ae" },
+    { n: "Ferretería Ejemplo", d: "Hugo Inventado · todos los controles cierran", e: "listo", q: "ae" }
+  ];
+  function ini(n) { return n.split(" ").map(function (p) { return p[0]; }).join(""); }
+  function quien(id) { return EQUIPO.filter(function (x) { return x.id === id; })[0]; }
+  function estado(k) { var e = ESTADOS[k]; return '<span class="estado ' + e.c + '"><svg class="ico"><use href="#i-' + e.i + '"/></svg>' + e.t + '</span>'; }
+
+  var filtro = { e: "todos", q: "todos" };
+
+  function pintarResumen() {
+    var h = "";
+    Object.keys(ESTADOS).forEach(function (k) {
+      var n = CLIENTES.filter(function (c) { return c.e === k; }).length;
+      h += '<div class="card" style="padding:var(--space-4)">' + estado(k) + '<span class="cifra num" style="font:300 36px/1 var(--font-sans)">' + n + '</span></div>';
+    });
+    document.getElementById("resumen").innerHTML = h;
+  }
+  function pintarLista() {
+    var h = "";
+    CLIENTES.forEach(function (c) {
+      var p = quien(c.q);
+      h += '<li class="cliente" data-e="' + c.e + '" data-q="' + c.q + '">' +
+        '<span><span class="nombre">' + c.n + '</span><span class="detalle">' + c.d + '</span></span>' +
+        '<span class="quien"><span class="iniciales" aria-hidden="true">' + ini(p.n) + '</span>' + p.n + '</span>' +
+        estado(c.e) +
+        '<a class="btn btn-sec" href="02-menu-negocio.html">Entrar<span class="sr"> a ' + c.n + '</span></a></li>';
+    });
+    document.getElementById("clientes").innerHTML = h;
+  }
+  function aplicar() {
+    var visibles = 0;
+    document.querySelectorAll(".cliente").forEach(function (li) {
+      var ok = (filtro.e === "todos" || li.dataset.e === filtro.e) && (filtro.q === "todos" || li.dataset.q === filtro.q);
+      li.hidden = !ok; if (ok) visibles++;
+    });
+    document.getElementById("vacio").hidden = visibles > 0;
+    ["e", "q"].forEach(function (k) {
+      document.querySelectorAll('[data-f="' + k + '"]').forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.v === filtro[k] ? "true" : "false"); });
+    });
+  }
+  function botones(id, k, opciones) {
+    var cont = document.getElementById(id);
+    opciones.forEach(function (o) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "filtro"; b.dataset.f = k; b.dataset.v = o[0]; b.textContent = o[1];
+      b.addEventListener("click", function () { filtro[k] = o[0]; aplicar(); });
+      cont.appendChild(b);
+    });
+  }
+  function pintarEquipo() {
+    var h = "";
+    EQUIPO.forEach(function (p) {
+      var suyos = CLIENTES.filter(function (c) { return c.q === p.id; });
+      h += '<div class="card"><div class="persona"><span class="iniciales" aria-hidden="true">' + ini(p.n) + '</span><span><strong style="font-weight:500">' + p.n + '</strong><br><span class="label">' + p.rol + '</span></span></div>' +
+        '<p class="small muted" style="margin:0">' + p.p + '</p><ul>' +
+        suyos.map(function (c) { return '<li>' + c.n + '</li>'; }).join("") + '</ul></div>';
+    });
+    document.getElementById("equipo").innerHTML = h;
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    pintarResumen(); pintarLista(); pintarEquipo();
+    botones("f-estado", "e", [["todos", "Todos"]].concat(Object.keys(ESTADOS).map(function (k) { return [k, ESTADOS[k].t]; })));
+    botones("f-quien", "q", [["todos", "Todos"]].concat(EQUIPO.map(function (p) { return [p.id, p.n.split(" ")[0]]; })));
+    aplicar();
+  });
+})();
+</script>
+</body>
+</html>

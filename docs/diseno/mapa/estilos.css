@@ -249,3 +249,45 @@ a.negocio:hover h3 { text-decoration: underline; text-underline-offset: 3px; }
 .fuentes .ronda { justify-self: end; }
 @media (max-width: 800px) { .fuentes .ronda { grid-row: 1; grid-column: 2; align-self: start; } }
 .sub-lista .ronda, .lateral .ronda { align-self: center; height: 20px; }
+
+/* ---------- 06 · Mi estudio ---------- */
+.cambiador { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--piedra-raised); margin-bottom: var(--space-6); max-width: 100%; }
+.cambiador a { display: inline-flex; align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-pill); text-decoration: none; font: 500 14px/1 var(--font-sans); color: var(--ink-muted); white-space: nowrap; }
+.cambiador a:hover { color: var(--ink); }
+.cambiador a[aria-current="page"] { background: var(--ink); color: var(--piedra-raised); }
+.cambiador .ico { width: 18px; height: 18px; }
+.resumen-estudio { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); margin-top: var(--space-6); }
+.resumen-estudio .cifra { display: block; font: 300 36px/1 var(--font-sans); letter-spacing: -0.02em; margin-top: var(--space-2); }
+.filtros { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
+.filtros .selector { margin-bottom: 0; }
+.clientes { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ink); }
+.cliente { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 190px auto; gap: var(--space-4); align-items: center; padding: var(--space-4) 0; border-bottom: 1px solid var(--line); animation: aparecer .25s ease-out both; }
+.cliente[hidden] { display: none; }
+.cliente .nombre { font-weight: 500; display: block; }
+.cliente .detalle { display: block; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+.cliente .quien { display: flex; align-items: center; gap: var(--space-2); font-size: 14px; line-height: 20px; }
+.iniciales { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); font: 500 11px/1 var(--font-mono); color: var(--ink); background: var(--piedra); }
+.cliente .btn { height: 36px; font-size: 14px; }
+.vacio-filtro { padding: var(--space-6) 0; color: var(--ink-muted); border-bottom: 1px solid var(--line); }
+.equipo .card { display: grid; gap: var(--space-3); align-content: start; }
+.equipo .persona { display: flex; align-items: center; gap: var(--space-3); }
+.equipo .iniciales { width: 40px; height: 40px; font-size: 13px; }
+.equipo ul { list-style: none; margin: 0; padding: 0; font-size: 14px; line-height: 20px; }
+.equipo li { padding: var(--space-1) 0; border-top: 1px dashed var(--line); }
+.flujo-acceso { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: var(--space-3); align-items: center; }
+.flujo-acceso .card { padding: var(--space-4); }
+.flujo-acceso .flecha-txt { font-size: 18px; }
+@media (max-width: 800px) {
+  .resumen-estudio { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cliente { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2) var(--space-3); }
+  .cliente .quien { grid-column: 1; }
+  .cliente .estado { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; }
+  .cliente .btn { grid-column: 2; grid-row: 2; }
+  .flujo-acceso { grid-template-columns: 1fr; }
+  .flujo-acceso .flecha-txt { transform: rotate(90deg); justify-self: center; }
+}
+@media (max-width: 640px) {
+  .cliente .btn { width: auto; }
+  .cambiador { display: flex; }
+  .cambiador a { flex: 1; justify-content: center; padding: 0 var(--space-2); }
+}
