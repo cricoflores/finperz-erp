@@ -7,16 +7,19 @@
 
 ## Páginas
 1. `01-oficina.html`: la oficina de la persona: negocios como titular (mismo CUIT), negocios compartidos (vista del contador) y libro personal (después de la v1).
-2. `02-menu-negocio.html`: las diez secciones de un negocio (Inicio primero, Movimientos con el libro diario e Informes), con el chip de la ronda en que llega cada cosa.
+2. `02-menu-negocio.html`: las catorce secciones de un negocio, con Inicio arriba y dos bloques: **Gestión** (Ventas, Compras, Stock, Tesorería) y **Contabilidad** (Tablero de cierre, Importar, Bandeja, Movimientos, Libro, Informes); abajo, Configuración, Personas y Asistente. Con el chip de la ronda en que llega cada cosa.
 3. `03-tablero-completo.html`: todos los controles de R1 a R7, agrupados por ronda, con su estado, si se acepta con motivo o hay que corregir, y a qué pantalla lleva. Un selector muestra el tablero como queda en cada ronda.
 4. `04-recorridos.html`: diagrama del flujo mensual y de qué fuente sale cada control.
 5. `05-rondas.html`: línea de tiempo de R0 a R7.
 6. `06-estudio.html`: Mi estudio (solo para contadores): clientes con el estado del mes, responsable, filtros, equipo del estudio; vencimientos más adelante.
 7. `07-inicio.html`: Inicio del negocio, la primera pantalla al entrar: cómo viene la empresa en tarjetas de métricas (ventas, resultado, gastos por rubro, caja y bancos, ticket promedio, canales, últimos 12 meses). Se agregan desde un catálogo o pidiéndoselas al asistente, se quitan y se reordenan (la maqueta lo guarda en el navegador). Abajo, el acceso al cierre del mes.
 8. `08-informes.html`: estado de resultados (mes, comparativos y acumulado), flujo de fondos del mes con una proyección para más adelante, y balance.
+9. `09-gestion.html`: Compras (facturas de proveedores con estado a pagar, vencida o pagada, y el asiento que genera una) y Ventas (clientes con saldo, cobranzas y su asiento). Los saldos al 30/11 coinciden con el balance de 08 y las ventas del mes con 07.
 
 ## Para validar con Cristian
-- **Menú de diez secciones fijas.** Las pantallas de cada control (conciliación de bancos, tarjetas, sueldos, préstamo, stock, semáforo) se abren desde el tablero y no tienen entrada propia en el menú.
+- **Gestión y contabilidad en el mismo negocio.** finperz es una aplicación de gestión, no solo un libro: Ventas, Compras, Stock y Tesorería son el día a día, y cada operación (venta, compra, pago, cobranza) genera su asiento sola por el mismo motor. El contador no carga dos veces: la contabilidad es la consecuencia de la gestión.
+- **Facturación electrónica ARCA después de la v1;** listas de precios, órdenes de compra, carga de facturas por foto y recetas, más adelante.
+- **Menú de catorce secciones fijas.** Las pantallas de cada control (conciliación de bancos, tarjetas, sueldos, préstamo, stock, semáforo) se abren desde el tablero y no tienen entrada propia en el menú.
 - **Apps de delivery en R2.** La fase 2 no las nombra en ninguna ronda; se proponen en R2 porque se cobran por liquidación, igual que las tarjetas y el QR.
 - **Semáforo por CUIT.** Si dos negocios comparten CUIT, suman al mismo tope del monotributo.
 - **Libro personal en la oficina,** visible pero apagado hasta después de la v1.

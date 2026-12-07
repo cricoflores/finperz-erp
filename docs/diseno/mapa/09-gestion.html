@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestión · finperz (mapa)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="mapa.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Mapa general · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-mapa" aria-label="Mapa general">
+  <a href="01-oficina.html"><span class="n">01</span>Oficina</a>
+  <a href="02-menu-negocio.html"><span class="n">02</span>Menú del negocio</a>
+  <a href="03-tablero-completo.html"><span class="n">03</span>Tablero completo</a>
+  <a href="04-recorridos.html"><span class="n">04</span>Recorrido del mes</a>
+  <a href="05-rondas.html"><span class="n">05</span>Rondas</a>
+  <a href="06-estudio.html"><span class="n">06</span>Estudio</a>
+  <a href="07-inicio.html"><span class="n">07</span>Inicio del negocio</a>
+  <a href="08-informes.html"><span class="n">08</span>Informes</a>
+  <a href="09-gestion.html" aria-current="page"><span class="n">09</span>Gestión</a>
+</nav>
+<main>
+  <p class="label">/ Gestión de Café Ejemplo :</p>
+  <h1>Compras y ventas.</h1>
+  <p class="bajada">El día a día del negocio: a quién le compraste y qué le debés, a quién le vendiste y qué te deben. No es otra carga: cada factura, pago, venta o cobranza deja su asiento en el libro solo. Los saldos al 30/11 son los mismos del <a href="08-informes.html#balance">balance</a>.</p>
+  <nav class="saltos" aria-label="Ir a una parte">
+    <a href="#compras"><svg class="ico" aria-hidden="true"><use href="#i-compras"/></svg>Compras <span class="ronda sigue">R1</span></a>
+    <a href="#ventas"><svg class="ico" aria-hidden="true"><use href="#i-ventas"/></svg>Ventas <span class="ronda sigue">R1</span></a>
+    <a href="02-menu-negocio.html#gestion"><svg class="ico" aria-hidden="true"><use href="#i-tablero"/></svg>En el menú</a>
+  </nav>
+
+  <p class="aviso regla-motor"><strong style="font-weight:500">La contabilidad es la consecuencia de la gestión.</strong> Una venta, una compra, un pago o una cobranza generan su asiento por el mismo motor que la bandeja. El contador no carga dos veces: revisa.</p>
+
+  <section class="informe-sec" id="compras" aria-labelledby="t-compras">
+    <div class="seccion-cab"><h2 id="t-compras">Compras.</h2><span class="ronda sigue">R1</span></div>
+    <p class="bajada">Facturas de proveedores de noviembre, con su vencimiento. Los gastos pagados por caja hoy vienen de Fudo (R1); los vencimientos y los pagos por banco se controlan con los extractos (R2).</p>
+
+    <div class="gestion-resumen" id="resumen-compras"></div>
+
+    <div class="selector" role="group" aria-label="Filtrar facturas por estado" id="filtros-compras">
+      <span class="label">/ Ver :</span>
+      <button class="filtro" type="button" data-f="todas" aria-pressed="true">Todas</button>
+      <button class="filtro" type="button" data-f="a-pagar" aria-pressed="false">A pagar</button>
+      <button class="filtro" type="button" data-f="vencida" aria-pressed="false">Vencidas</button>
+      <button class="filtro" type="button" data-f="pagada" aria-pressed="false">Pagadas</button>
+    </div>
+    <div class="tabla-wrap"><table class="informe" id="tabla-compras"></table></div>
+    <p class="estado-linea small muted" id="aviso-filtro" role="status" aria-live="polite"></p>
+
+    <div class="asiento" id="asiento-compra">
+      <div class="cab"><h3 style="margin:0">El asiento que generó la factura de Distribuidora Sur.</h3><span class="ronda sigue">R1</span></div>
+      <p class="small muted" style="margin:0">Se cargó la factura y el libro se movió solo. Como Café Ejemplo es monotributista, el IVA de la factura no se descuenta: va al costo.</p>
+      <div class="tabla-wrap"><table class="informe angosta" id="tabla-asiento-compra"></table></div>
+      <p class="small muted" style="margin:0">Cuando se pague, el pago genera el suyo: debe <em>Proveedores a pagar</em>, haber <em>Banco Norte</em>. Así quedó el de Tostadero Ejemplo, pagado el 19/11:</p>
+      <div class="tabla-wrap"><table class="informe angosta" id="tabla-asiento-pago"></table></div>
+    </div>
+  </section>
+
+  <section class="informe-sec" id="ventas" aria-labelledby="t-ventas">
+    <div class="seccion-cab"><h2 id="t-ventas">Ventas.</h2><span class="ronda sigue">R1</span></div>
+    <p class="bajada">Lo vendido sale de Fudo, día por día (R1). Lo que falta cobrar está en las liquidaciones de tarjetas, QR y apps, y en los clientes con cuenta corriente; las cobranzas se controlan con los extractos (R2).</p>
+
+    <div class="gestion-resumen" id="resumen-ventas"></div>
+
+    <h3>Clientes con saldo al 30/11.</h3>
+    <div class="tabla-wrap"><table class="informe" id="tabla-clientes"></table></div>
+
+    <div class="seccion-cab"><h3 style="margin:0">Cobranzas de la última semana.</h3><span class="ronda">R2</span></div>
+    <div class="tabla-wrap"><table class="informe" id="tabla-cobranzas"></table></div>
+
+    <div class="asiento" id="asiento-cobranza">
+      <div class="cab"><h3 style="margin:0">El asiento que generó la cobranza de Coworking Ejemplo.</h3><span class="ronda">R2</span></div>
+      <p class="small muted" style="margin:0">La transferencia aparece en el extracto del Banco Sur, se aplica a la cuenta del cliente y baja lo que debe.</p>
+      <div class="tabla-wrap"><table class="informe angosta" id="tabla-asiento-cobranza"></table></div>
+    </div>
+
+    <div class="card negocio apagado punteado" style="margin-top:var(--space-8)">
+      <div style="display:flex;gap:var(--space-2);align-items:center;flex-wrap:wrap"><h3 style="margin:0">Facturar desde finperz.</h3><span class="ronda despues">Después de la v1</span></div>
+      <p class="small" style="margin:0">Emitir la factura electrónica de ARCA a un cliente con cuenta corriente sin salir de finperz. La factura y su asiento quedan juntos.</p>
+    </div>
+  </section>
+</main>
+<script>
+(function () {
+  // Todo inventado. Café Ejemplo, noviembre 2026. Coherente con 07 (ventas del mes) y 08 (balance y flujo).
+  function fmt(n) {
+    var p = Math.abs(n).toFixed(2).split(".");
+    return (n < 0 ? "− " : "") + "$ " + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "," + p[1];
+  }
+  function chip(r) { return r ? ' <span class="ronda' + (r === "R1" ? " sigue" : "") + '">' + r + "</span>" : ""; }
+  function tarjeta(label, valor, que, r) {
+    return '<div class="card"><span class="label">' + label + "</span>" + '<span class="cifra-grande">' + valor + "</span>" +
+      '<span class="small muted">' + que + chip(r) + "</span></div>";
+  }
+  var ESTADOS = { "a-pagar": "A pagar", vencida: "Vencida", pagada: "Pagada" };
+
+  // ---- Compras ----
+  var FACT = [
+    { p: "Tostadero Ejemplo", q: "Café en grano", c: "FB 0002-00004811", f: "05/11", v: "20/11", m: 486200, e: "pagada", n: "Pagada el 19/11 por Banco Norte" },
+    { p: "Limpieza Ejemplo", q: "Artículos de limpieza", c: "FC 0001-00000318", f: "10/11", v: "10/11", m: 96800, e: "pagada", n: "Pagada por caja; vino de Fudo" },
+    { p: "Lácteos Inventados", q: "Leche y crema", c: "FB 0004-00019230", f: "12/11", v: "27/11", m: 312400, e: "vencida", n: "Venció hace 3 días" },
+    { p: "Distribuidora Sur", q: "Bebidas", c: "FB 0001-00087412", f: "18/11", v: "03/12", m: 428700, e: "a-pagar", n: "Vence en 3 días", marca: true },
+    { p: "Descartables Modelo", q: "Vasos y tapas para llevar", c: "FB 0007-00002251", f: "24/11", v: "09/12", m: 184300, e: "a-pagar" },
+    { p: "Tostadero Ejemplo", q: "Café en grano", c: "FB 0002-00004902", f: "26/11", v: "11/12", m: 393500, e: "a-pagar" }
+  ];
+  function sumaEstado(lista, estados) { return lista.filter(function (x) { return estados.indexOf(x.e) >= 0; }).reduce(function (s, x) { return s + x.m; }, 0); }
+  var aPagar = sumaEstado(FACT, ["a-pagar", "vencida"]);
+  document.getElementById("resumen-compras").innerHTML =
+    tarjeta("A pagar al 30/11", fmt(aPagar), "Igual a Proveedores a pagar del balance.", "R1") +
+    tarjeta("Vencido", fmt(sumaEstado(FACT, ["vencida"])), "Una factura, de Lácteos Inventados.", "R2") +
+    tarjeta("Vence en 7 días", fmt(428700), "Distribuidora Sur, el 03/12.", "R2");
+
+  function tablaCompras(filtro) {
+    var h = '<thead><tr><th scope="col">Proveedor</th><th scope="col">Comprobante</th><th scope="col">Fecha</th><th scope="col">Vence</th><th scope="col" class="m">Importe</th><th scope="col">Estado</th></tr></thead><tbody>';
+    var vis = FACT.filter(function (x) { return filtro === "todas" || x.e === filtro; });
+    vis.forEach(function (x) {
+      h += '<tr' + (x.marca ? ' class="marcada"' : "") + '><td>' + x.p + '<span class="que">' + x.q + "</span></td><td class=\"num\">" + x.c + "</td><td class=\"num\">" + x.f + "</td><td class=\"num\">" + x.v + '</td><td class="m">' + fmt(x.m) +
+        '</td><td><span class="estado-chip ' + x.e + '">' + ESTADOS[x.e] + "</span>" + (x.n ? '<span class="que">' + x.n + "</span>" : "") + "</td></tr>";
+    });
+    var tot = vis.reduce(function (s, x) { return s + x.m; }, 0);
+    h += '<tr class="total"><td colspan="4">Total ' + (filtro === "todas" ? "de estas facturas" : ESTADOS[filtro].toLowerCase() + (filtro === "a-pagar" ? " (sin vencer)" : "s")) + '</td><td class="m">' + fmt(tot) + "</td><td></td></tr>";
+    document.getElementById("tabla-compras").innerHTML = h + "</tbody>";
+    document.getElementById("aviso-filtro").textContent = filtro === "todas" ? "" : vis.length + (vis.length === 1 ? " factura." : " facturas.");
+  }
+  tablaCompras("todas");
+  var botones = document.querySelectorAll("#filtros-compras .filtro");
+  Array.prototype.forEach.call(botones, function (b) {
+    b.addEventListener("click", function () {
+      Array.prototype.forEach.call(botones, function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+      tablaCompras(b.getAttribute("data-f"));
+    });
+  });
+
+  function asiento(id, fecha, origen, debe, haber) {
+    var h = '<thead><tr><th scope="col">' + fecha + " · " + origen + '</th><th scope="col" class="m">Debe</th><th scope="col" class="m">Haber</th></tr></thead><tbody>';
+    debe.forEach(function (x) { h += '<tr><td>' + x[0] + (x[2] ? '<span class="que">' + x[2] + "</span>" : "") + '</td><td class="m">' + fmt(x[1]) + '</td><td class="m gris"></td></tr>'; });
+    haber.forEach(function (x) { h += '<tr class="det"><td>' + x[0] + (x[2] ? '<span class="que">' + x[2] + "</span>" : "") + '</td><td class="m gris"></td><td class="m">' + fmt(x[1]) + "</td></tr>"; });
+    var d = debe.reduce(function (s, x) { return s + x[1]; }, 0), c = haber.reduce(function (s, x) { return s + x[1]; }, 0);
+    h += '<tr class="total"><td>Cuadra</td><td class="m">' + fmt(d) + '</td><td class="m">' + fmt(c) + "</td></tr>";
+    document.getElementById(id).innerHTML = h + "</tbody>";
+  }
+  asiento("tabla-asiento-compra", "18/11", "Factura de compra FB 0001-00087412",
+    [["Mercadería (compras)", 428700, "Bebidas. IVA incluido: va al costo."]],
+    [["Proveedores a pagar · Distribuidora Sur", 428700, "Vence el 03/12."]]);
+  asiento("tabla-asiento-pago", "19/11", "Pago a proveedor",
+    [["Proveedores a pagar · Tostadero Ejemplo", 486200, "Cancela la FB 0002-00004811."]],
+    [["Banco Norte", 486200, "Transferencia; se concilia con el extracto (R2)."]]);
+
+  // ---- Ventas ----
+  var CLIENTES = [
+    { c: "App Uno (delivery)", t: "Liquidación semanal, neta de comisión", s: 702300, prox: "Lunes 07/12" },
+    { c: "App Dos (delivery)", t: "Liquidación cada 15 días", s: 382300, prox: "Martes 15/12" },
+    { c: "Tarjetas de débito y crédito", t: "Procesadora, acredita en Banco Norte", s: 512400, prox: "Entre 48 h y 10 días" },
+    { c: "QR de la billetera virtual", t: "Acredita al día siguiente", s: 148900, prox: "Martes 01/12" },
+    { c: "Coworking Ejemplo", t: "Cuenta corriente: cafés de la oficina, se factura a mes vencido", s: 166400, prox: "Hasta el 10/12" }
+  ];
+  var totalCli = CLIENTES.reduce(function (s, x) { return s + x.s; }, 0);
+  document.getElementById("resumen-ventas").innerHTML =
+    tarjeta("Ventas de noviembre", fmt(18426300), "De Fudo, día por día. La misma cifra de Inicio.", "R1") +
+    tarjeta("A cobrar al 30/11", fmt(totalCli), "Igual al balance: clientes, tarjetas, QR y apps.", "R2") +
+    tarjeta("Cobrado en noviembre", fmt(17603850), "Lo que entró, según el flujo de fondos.", "R2");
+
+  var h = '<thead><tr><th scope="col">Cliente</th><th scope="col" class="m">Saldo</th><th scope="col">Próximo cobro</th></tr></thead><tbody>';
+  CLIENTES.forEach(function (x) { h += "<tr><td>" + x.c + '<span class="que">' + x.t + '</span></td><td class="m">' + fmt(x.s) + "</td><td>" + x.prox + "</td></tr>"; });
+  h += '<tr class="total"><td>Total a cobrar</td><td class="m">' + fmt(totalCli) + "</td><td></td></tr>";
+  document.getElementById("tabla-clientes").innerHTML = h + "</tbody>";
+
+  var COB = [
+    ["27/11", "App Uno (delivery)", "Liquidación del 16 al 22/11", "Banco Norte", 688150],
+    ["28/11", "Coworking Ejemplo", "Transferencia, consumo de octubre", "Banco Sur", 158000],
+    ["29/11", "Tarjetas de débito y crédito", "Lote de la semana", "Banco Norte", 1214380],
+    ["30/11", "QR de la billetera virtual", "Cobros del 29/11", "Billetera virtual", 96410]
+  ];
+  h = '<thead><tr><th scope="col">Fecha</th><th scope="col">Quién pagó</th><th scope="col">Dónde entró</th><th scope="col" class="m">Importe</th></tr></thead><tbody>';
+  COB.forEach(function (x) { h += '<tr><td class="num">' + x[0] + "</td><td>" + x[1] + '<span class="que">' + x[2] + "</span></td><td>" + x[3] + '</td><td class="m">' + fmt(x[4]) + "</td></tr>"; });
+  document.getElementById("tabla-cobranzas").innerHTML = h + "</tbody>";
+
+  asiento("tabla-asiento-cobranza", "28/11", "Cobranza de cliente",
+    [["Banco Sur", 158000, "Transferencia del extracto."]],
+    [["Clientes · Coworking Ejemplo", 158000, "Cancela el consumo de octubre."]]);
+})();
+</script>
+</body>
+</html>

@@ -23,6 +23,7 @@
   <a href="06-estudio.html"><span class="n">06</span>Estudio</a>
   <a href="07-inicio.html"><span class="n">07</span>Inicio del negocio</a>
   <a href="08-informes.html" aria-current="page"><span class="n">08</span>Informes</a>
+  <a href="09-gestion.html"><span class="n">09</span>Gestión</a>
 </nav>
 <main>
   <p class="label">/ Informes de Café Ejemplo :</p>
@@ -186,7 +187,7 @@
 
   // ---- Balance al 30/11 ----
   function tablaBal(caja) {
-    var ACT = [["Caja y bancos", caja], ["Tarjetas, QR y apps a cobrar", 1912300], ["Mercadería (stock contado)", 2480600], ["Muebles, equipos y mejoras", 9850000]];
+    var ACT = [["Caja y bancos", caja], ["Clientes, tarjetas, QR y apps a cobrar", 1912300], ["Mercadería (stock contado)", 2480600], ["Muebles, equipos y mejoras", 9850000]];
     var PAS = [["Proveedores a pagar", 1318900], ["Tarjetas de crédito a pagar", 1846320.40], ["Sueldos a pagar", 85000], ["Aguinaldo a pagar (provisión)", 1980000], ["Préstamo en USD (USD 4.000)", 5800000]];
     var ta = ACT.reduce(function (s, x) { return s + x[1]; }, 0), tp = PAS.reduce(function (s, x) { return s + x[1]; }, 0);
     function t(titulo, filas, total, extra) {

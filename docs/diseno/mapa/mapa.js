@@ -26,7 +26,11 @@
     cruz: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
     izq: '<path d="M14.5 6l-6 6 6 6"/>',
     der: '<path d="M9.5 6l6 6-6 6"/>',
-    enviar: '<path d="M4 12h15"/><path d="M13 6l6 6-6 6"/>'
+    enviar: '<path d="M4 12h15"/><path d="M13 6l6 6-6 6"/>',
+    ventas: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 11.5h6M9 15h3.5"/>',
+    compras: '<path d="M3 4h2.5l2.2 11h10.6l2-8H6.6"/><circle cx="9.5" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
+    stock: '<path d="M12 3l8.5 4.5v9L12 21l-8.5-4.5v-9z"/><path d="M3.5 7.5L12 12l8.5-4.5"/><path d="M12 12v9"/>',
+    tesoreria: '<rect x="3" y="6.5" width="18" height="13" rx="2"/><path d="M3 10.5h18"/><path d="M16 15h2"/><path d="M6 6.5l9-3 1.5 3"/>'
   };
   function sprite() {
     var s = '<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">';
