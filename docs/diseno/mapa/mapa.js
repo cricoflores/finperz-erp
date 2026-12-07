@@ -1,0 +1,67 @@
+// Mapa general de finperz (fase 2). Tema claro/oscuro, íconos de trazo y transición entre páginas.
+// Misma base que las maquetas de R1. Todos los datos son inventados. Nada sale de este navegador.
+(function () {
+  // ---- Íconos de trazo (1.6px, currentColor). Se usan con <svg class="ico"><use href="#i-nombre"/></svg> ----
+  var ICONOS = {
+    tablero: '<rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="15" width="7" height="6" rx="1.5"/>',
+    importar: '<path d="M12 3v11"/><path d="M7.5 9.5L12 14l4.5-4.5"/><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/>',
+    bandeja: '<path d="M3 13l2.6-7.2A2 2 0 0 1 7.5 4.5h9a2 2 0 0 1 1.9 1.3L21 13v5.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/>',
+    libro: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M8.5 8h7M8.5 11.5h5"/>',
+    config: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    personas: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
+    asistente: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.2A2.5 2.5 0 0 1 4 13.5z"/><path d="M8.5 9.5h.01M12 9.5h.01M15.5 9.5h.01"/>',
+    casa: '<path d="M3.5 11L12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/>',
+    negocio: '<path d="M3.5 9.5L5 4h14l1.5 5.5"/><path d="M3.5 9.5a2.8 2.8 0 0 0 5.6 0 2.8 2.8 0 0 0 5.8 0 2.8 2.8 0 0 0 5.6 0"/><path d="M5 12.5V20h14v-7.5"/><path d="M10 20v-4.5h4V20"/>',
+    compartido: '<circle cx="8" cy="9" r="3"/><path d="M3 19a5 5 0 0 1 10 0"/><path d="M15 8h6M18 5v6"/>',
+    candado: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+    ok: '<circle cx="12" cy="12" r="9"/><path d="M7.8 12.3l2.8 2.8 5.6-5.9"/>',
+    aviso: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4.5"/><path d="M12 17.3h.01"/>',
+    espera: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
+    futuro: '<circle cx="12" cy="12" r="9" stroke-dasharray="2.5 3"/>'
+  };
+  function sprite() {
+    var s = '<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">';
+    for (var k in ICONOS) s += '<symbol id="i-' + k + '" viewBox="0 0 24 24">' + ICONOS[k] + '</symbol>';
+    document.body.insertAdjacentHTML("afterbegin", s + "</svg>");
+  }
+
+  // ---- Tema claro / oscuro (igual que R1): muestra el ícono del modo al que se cambia ----
+  var SOL = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>';
+  var LUNA = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+  try { var g = localStorage.getItem("finperz-tema"); if (g) document.documentElement.setAttribute("data-theme", g); } catch (e) {}
+  function temaActual() {
+    var t = document.documentElement.getAttribute("data-theme");
+    if (t) return t;
+    return window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  function tema() {
+    var btn = document.querySelector(".tema");
+    if (!btn) return;
+    function pintar() {
+      var oscuro = temaActual() === "dark";
+      btn.innerHTML = oscuro ? SOL : LUNA;
+      btn.setAttribute("aria-label", oscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
+      btn.setAttribute("title", oscuro ? "Modo claro" : "Modo oscuro");
+    }
+    btn.addEventListener("click", function () {
+      var nuevo = temaActual() === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", nuevo);
+      try { localStorage.setItem("finperz-tema", nuevo); } catch (e) {}
+      pintar();
+    });
+    pintar();
+  }
+
+  // ---- Transición al cambiar de página (se apaga con prefers-reduced-motion) ----
+  var quieto = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a[href$='.html']");
+    if (!a || quieto || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    document.body.classList.add("saliendo");
+    setTimeout(function () { location.href = a.href; }, 160);
+  });
+  window.addEventListener("pageshow", function () { document.body.classList.remove("saliendo"); });
+
+  document.addEventListener("DOMContentLoaded", function () { sprite(); tema(); });
+})();

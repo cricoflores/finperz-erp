@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menú del negocio · finperz (mapa)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="mapa.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Mapa general · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-mapa" aria-label="Mapa general">
+  <a href="01-oficina.html"><span class="n">01</span>Oficina</a>
+  <a href="02-menu-negocio.html" aria-current="page"><span class="n">02</span>Menú del negocio</a>
+  <a href="03-tablero-completo.html"><span class="n">03</span>Tablero completo</a>
+  <a href="04-recorridos.html"><span class="n">04</span>Recorrido del mes</a>
+  <a href="05-rondas.html"><span class="n">05</span>Rondas</a>
+</nav>
+<main>
+  <p class="label">/ Adentro de un negocio :</p>
+  <h1>El menú del negocio.</h1>
+  <p class="bajada">Siete secciones, siempre las mismas. Lo que cambia de ronda a ronda es lo que hay adentro de cada una. El chip dice en qué ronda llega cada cosa: <span class="ronda hecha">R0</span> ya está, <span class="ronda sigue">R1</span> es lo que sigue, el resto viene después.</p>
+
+  <div class="marco">
+    <aside class="lateral" aria-label="Menú de Café Ejemplo (maqueta)">
+      <span class="negocio-sel"><span class="label">/ Negocio :</span><br><strong style="font-weight:500">Café Ejemplo</strong><br><a class="small muted" href="01-oficina.html" style="padding:0;display:inline">← Volver a tu oficina</a></span>
+      <ul>
+        <li><a href="#tablero" aria-current="true"><svg class="ico"><use href="#i-tablero"/></svg>Tablero de cierre<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#importar"><svg class="ico"><use href="#i-importar"/></svg>Importar<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#bandeja"><svg class="ico"><use href="#i-bandeja"/></svg>Bandeja<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#libro"><svg class="ico"><use href="#i-libro"/></svg>Libro<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#configuracion"><svg class="ico"><use href="#i-config"/></svg>Configuración<span class="ronda hecha">R0</span></a></li>
+        <li><a href="#personas"><svg class="ico"><use href="#i-personas"/></svg>Personas y permisos<span class="ronda hecha">R0</span></a></li>
+        <li><a href="#asistente"><svg class="ico"><use href="#i-asistente"/></svg>Asistente IA<span class="ronda sigue">R1</span></a></li>
+      </ul>
+    </aside>
+
+    <div class="secciones">
+      <section class="seccion" id="tablero">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-tablero"/></svg><h3>Tablero de cierre.</h3><span class="ronda sigue">R1</span><span class="small muted">crece hasta R7</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">La pantalla central. El mes, sus controles y el botón "Cerrar noviembre". Cada control abre su pantalla de detalle. <a href="03-tablero-completo.html">Ver el tablero completo</a>.</p>
+        <ul class="sub-lista">
+          <li><span>Cierre del mes, aprobar y bloquear<span class="que">Caja contra Fudo, ventas, arqueos, bandeja vacía.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Conciliación de bancos y billeteras<span class="que">Extracto de un lado, libro del otro.</span></span><span class="ronda">R2</span></li>
+          <li><span>Clasificar consumos de tarjetas<span class="que">Negocio o personal, de a muchos a la vez.</span></span><span class="ronda">R3</span></li>
+          <li><span>Sueldos por empleado<span class="que">Quién está al día y a quién le falta cuánto.</span></span><span class="ronda">R4</span></li>
+          <li><span>Préstamo en USD y servicios del mes<span class="que">Cronograma, revaluación, devengado o provisión.</span></span><span class="ronda">R5</span></li>
+          <li><span>Conteo de stock y semáforo del monotributo<span class="que">Lista de productos con cantidad; alertas al 80 % y al 95 %.</span></span><span class="ronda">R6</span></li>
+          <li><span>Historial del cierre<span class="que">Qué hizo la IA, qué se aceptó con motivo y quién aprobó.</span></span><span class="ronda">R7</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="importar">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-importar"/></svg><h3>Importar.</h3><span class="ronda sigue">R1</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">Un solo lugar para subir archivos. Cada fuente se suma en su ronda.</p>
+        <ul class="sub-lista">
+          <li><span>Fudo<span class="que">Ventas (Pagos y Adiciones), Gastos y Movimientos de caja.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Extractos de bancos y billeteras<span class="que">Incluye las liquidaciones de tarjetas, QR y apps.</span></span><span class="ronda">R2</span></li>
+          <li><span>Resúmenes de tarjetas de crédito</span><span class="ronda">R3</span></li>
+          <li><span>Planilla de sueldos</span><span class="ronda">R4</span></li>
+          <li><span>Facturas de servicios y cuotas del préstamo<span class="que">Las cotizaciones del dólar llegan solas.</span></span><span class="ronda">R5</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="bandeja">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-bandeja"/></svg><h3>Bandeja.</h3><span class="ronda sigue">R1</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">Todo lo importado espera acá con su propuesta: confirmás, corregís o le enseñás una regla. El motor ya está (fase 1); la pantalla llega en R1 y cada ronda le suma renglones nuevos.</p>
+      </section>
+
+      <section class="seccion" id="libro">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-libro"/></svg><h3>Libro.</h3><span class="ronda sigue">R1</span></div>
+        <ul class="sub-lista">
+          <li><span>Balance de apertura</span><span class="ronda hecha">R0</span></li>
+          <li><span>Mayor de una cuenta<span class="que">Cada renglón abre su asiento y su origen.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Resultado del mes (lo que entra y lo que sale)</span><span class="ronda sigue">R1</span></li>
+          <li><span>Cuenta del titular<span class="que">Cuánto puso y cuánto sacó en el mes.</span></span><span class="ronda">R3</span></li>
+          <li><span>Sumas y saldos, y balance</span><span class="ronda">R7</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="configuracion">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-config"/></svg><h3>Configuración.</h3><span class="ronda hecha">R0</span></div>
+        <ul class="sub-lista">
+          <li><span>Tu estructura<span class="que">Empresas, locales, punto de venta, bancos, cobros, delivery.</span></span><span class="ronda hecha">R0</span></li>
+          <li><span>Mapa de cobro<span class="que">Dónde entra la plata y adónde va. Cada flecha es un control.</span></span><span class="ronda hecha">R0</span></li>
+          <li><span>Plan de cuentas y cuentas de dinero</span><span class="ronda hecha">R0</span></li>
+          <li><span>Datos fiscales y categoría del monotributo</span><span class="ronda hecha">R0</span></li>
+          <li><span>Préstamos y servicios recurrentes</span><span class="ronda">R5</span></li>
+          <li><span>Criterio de valuación del stock</span><span class="ronda">R6</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="personas">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-personas"/></svg><h3>Personas y permisos.</h3><span class="ronda hecha">R0</span></div>
+        <ul class="sub-lista">
+          <li><span>Usuarios y permisos<span class="que">Invitar al contador; aprobar el cierre sí o no.</span></span><span class="ronda hecha">R0</span></li>
+          <li><span>Titulares de tarjetas</span><span class="ronda hecha">R0</span></li>
+          <li><span>Empleados<span class="que">Se cargan en R0; se concilian en R4.</span></span><span class="ronda hecha">R0</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="asistente">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-asistente"/></svg><h3>Asistente IA.</h3><span class="ronda sigue">R1</span><span class="small muted">por MCP</span></div>
+        <ul class="sub-lista">
+          <li><span>"Importá el Fudo de noviembre y decime qué no cierra"</span><span class="ronda sigue">R1</span></li>
+          <li><span>Pedidos de cada ronda nueva<span class="que">"Conciliame el banco", "clasificá la tarjeta".</span></span><span class="ronda">R2 a R6</span></li>
+          <li><span>"Cerrame noviembre" de punta a punta<span class="que">La IA deja el mes listo; vos aprobás.</span></span><span class="ronda">R7</span></li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</main>
+</body>
+</html>
