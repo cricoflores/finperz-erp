@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Informes · finperz (mapa)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="mapa.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Mapa general · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-mapa" aria-label="Mapa general">
+  <a href="01-oficina.html"><span class="n">01</span>Oficina</a>
+  <a href="02-menu-negocio.html"><span class="n">02</span>Menú del negocio</a>
+  <a href="03-tablero-completo.html"><span class="n">03</span>Tablero completo</a>
+  <a href="04-recorridos.html"><span class="n">04</span>Recorrido del mes</a>
+  <a href="05-rondas.html"><span class="n">05</span>Rondas</a>
+  <a href="06-estudio.html"><span class="n">06</span>Estudio</a>
+  <a href="07-inicio.html"><span class="n">07</span>Inicio del negocio</a>
+  <a href="08-informes.html" aria-current="page"><span class="n">08</span>Informes</a>
+</nav>
+<main>
+  <p class="label">/ Informes de Café Ejemplo :</p>
+  <h1>Informes.</h1>
+  <p class="bajada">Tres informes que salen solos del libro: cuánto ganaste, por dónde entró y salió la plata, y qué tiene y qué debe el negocio. Cada uno se completa a medida que llegan las fuentes: el chip dice en qué ronda.</p>
+  <nav class="saltos" aria-label="Ir a un informe">
+    <a href="#resultados"><svg class="ico" aria-hidden="true"><use href="#i-informe"/></svg>Estado de resultados <span class="ronda sigue">R1</span></a>
+    <a href="#flujo"><svg class="ico" aria-hidden="true"><use href="#i-informe"/></svg>Flujo de fondos <span class="ronda">R2</span></a>
+    <a href="#balance"><svg class="ico" aria-hidden="true"><use href="#i-informe"/></svg>Balance <span class="ronda">R7</span></a>
+  </nav>
+
+  <section class="informe-sec" id="resultados" aria-labelledby="t-res">
+    <div class="seccion-cab"><h2 id="t-res">Estado de resultados.</h2><span class="ronda sigue">R1 básico</span></div>
+    <p class="bajada">Lo que vendiste menos lo que costó vender. En R1 sale de ventas y gastos de Fudo. Suma las comisiones de cobro con los bancos (R2), los sueldos (R4), los intereses del préstamo (R5) y el costo real de la mercadería con el conteo de stock (R6); hasta entonces se usan las compras del mes. Los comparativos y el acumulado llegan en R7.</p>
+    <div class="tabla-wrap"><table class="informe" id="tabla-res"></table></div>
+    <p class="small muted" style="margin-top:var(--space-3)">Ejercicio de enero a diciembre (inventado). Las propinas no son ventas: van aparte.</p>
+  </section>
+
+  <section class="informe-sec" id="flujo" aria-labelledby="t-flujo">
+    <div class="seccion-cab"><h2 id="t-flujo">Flujo de fondos.</h2><span class="ronda">R2</span></div>
+    <p class="bajada">De dónde entró y adónde se fue la plata de noviembre, en caja, bancos y billetera. Necesita los extractos (R2): con Fudo solo se ve la caja del local. No es el resultado: acá cuenta cuándo se cobró y cuándo se pagó.</p>
+    <div class="tabla-wrap"><table class="informe angosta" id="tabla-flujo"></table></div>
+    <p class="chequeo"><svg class="ico" aria-hidden="true"><use href="#i-ok"/></svg><span>El saldo final coincide con caja y bancos del libro al 30/11.</span></p>
+
+    <div class="seccion-cab"><h3 style="margin:0">Las próximas semanas.</h3><span class="ronda despues">Más adelante</span></div>
+    <div class="card negocio apagado punteado">
+      <p class="small" style="margin:0">Una proyección con lo que ya se sabe: vencimientos de tarjetas, sueldos y aguinaldo, alquiler, cuota del préstamo, y un promedio de lo que se cobra cada semana. Llega después de la v1.</p>
+      <div class="tabla-wrap" style="border-top-color:var(--line)"><table class="informe" id="tabla-proy" style="min-width:560px"></table></div>
+    </div>
+  </section>
+
+  <section class="informe-sec" id="balance" aria-labelledby="t-bal">
+    <div class="seccion-cab"><h2 id="t-bal">Balance.</h2><span class="ronda">R7</span></div>
+    <p class="bajada">Qué tiene el negocio, qué debe y cuánto es suyo, al último día del mes. Llega con el cierre completo (R7), junto con sumas y saldos y el cuadre general del tablero.</p>
+    <div class="balance" id="balance-cuerpo"></div>
+    <p class="small muted" style="margin-top:var(--space-3)">El cuadre general controla que el resultado del mes coincida con la variación del patrimonio, menos lo que puso o sacó el titular.</p>
+  </section>
+</main>
+<script>
+(function () {
+  // Todo inventado. Café Ejemplo, noviembre 2026.
+  function fmt(n) {
+    var p = Math.abs(n).toFixed(2).split(".");
+    return (n < 0 ? "− " : "") + "$\u00a0" + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "," + p[1];
+  }
+  function pct(n) { return n.toFixed(1).replace(".", ",") + "\u00a0%"; }
+  function chip(r) { return r ? ' <span class="ronda' + (r === "R1" ? " sigue" : "") + '">' + r + "</span>" : ""; }
+  function suma(rows, k) { return rows.reduce(function (s, x) { return s + x.v[k]; }, 0); }
+
+  // ---- Estado de resultados: [noviembre 2026, octubre 2026, noviembre 2025, acumulado ene-nov 2026] ----
+  var VENTAS = [
+    { t: "Salón", v: [11424306, 10774796, 8152263, 102938941] },
+    { t: "Delivery propio", v: [2579682, 2394399, 1811614, 23244277] },
+    { t: "Apps de delivery", v: [4422312, 3933655, 2976223, 39847332] }
+  ];
+  var COSTO = { t: "Costo de mercadería vendida", r: "R6", q: "En R1: compras de mercadería del mes.", v: [6745180, 6420950, 4851300, 62118400] };
+  var GASTOS = [
+    { t: "Alquiler", v: [2100000, 2100000, 1450000, 21900000] },
+    { t: "Servicios (luz, gas, agua, internet)", v: [948700, 902350, 611200, 9684300] },
+    { t: "Comisiones de apps, tarjetas y QR", r: "R2", v: [1034900, 948210, 689400, 9412700] },
+    { t: "Mantenimiento y limpieza", v: [412300, 365800, 298100, 4012600] },
+    { t: "Otros gastos", v: [386150, 342900, 251700, 3789450] }
+  ];
+  var SUELDOS = { t: "Sueldos y cargas sociales", r: "R4", v: [4230000, 4230000, 2980000, 43210000] };
+  var PRESTAMO = { t: "Intereses y diferencia de cambio del préstamo", r: "R5", v: [318400, 296900, 184300, 3145800] };
+
+  function tablaRes() {
+    var cols = [0, 1, 2, 3], ventas = cols.map(function (k) { return suma(VENTAS, k); });
+    var bruto = cols.map(function (k) { return ventas[k] - COSTO.v[k]; });
+    var gastos = cols.map(function (k) { return suma(GASTOS, k); });
+    var res = cols.map(function (k) { return bruto[k] - gastos[k] - SUELDOS.v[k] - PRESTAMO.v[k]; });
+    function celdas(v, signo) {
+      var h = "";
+      cols.forEach(function (k) {
+        h += '<td class="m' + (k ? " gris" : "") + '">' + fmt(signo * v[k]) + "</td>";
+        if (k === 1) {
+          var d = (v[0] / v[1] - 1) * 100;
+          h += '<td class="m gris">' + (isFinite(d) ? (d < 0 ? "− " : "+ ") + pct(Math.abs(d)) : "") + "</td>";
+        }
+      });
+      return h;
+    }
+    function fila(cls, t, v, signo, r, q) {
+      return '<tr class="' + cls + '"><td>' + t + chip(r) + (q ? '<span class="que">' + q + "</span>" : "") + "</td>" + celdas(v, signo) + "</tr>";
+    }
+    var h = '<thead><tr><th scope="col">Concepto</th>' +
+      '<th scope="col" class="m">Noviembre 2026' + chip("R1") + "</th>" +
+      '<th scope="col" class="m">Octubre 2026' + chip("R7") + "</th>" +
+      '<th scope="col" class="m">Var.' + chip("R7") + "</th>" +
+      '<th scope="col" class="m">Noviembre 2025' + chip("R7") + "</th>" +
+      '<th scope="col" class="m">Acumulado ene-nov' + chip("R7") + "</th></tr></thead><tbody>";
+    h += '<tr class="grupo"><td colspan="6">Ventas</td></tr>';
+    VENTAS.forEach(function (x) { h += fila("det", x.t, x.v, 1); });
+    h += fila("sub", "Total ventas", ventas, 1);
+    h += fila("det", COSTO.t, COSTO.v, -1, COSTO.r, COSTO.q);
+    h += fila("sub", "Margen bruto", bruto, 1) ;
+    h += '<tr class="det"><td class="gris">Margen bruto sobre ventas</td>' + cols.map(function (k) {
+      var c = '<td class="m gris">' + pct(bruto[k] / ventas[k] * 100) + "</td>";
+      return k === 1 ? c + "<td></td>" : c;
+    }).join("") + "</tr>";
+    h += '<tr class="grupo"><td colspan="6">Gastos por rubro</td></tr>';
+    GASTOS.forEach(function (x) { h += fila("det", x.t, x.v, -1, x.r); });
+    h += fila("sub", "Total gastos", gastos, -1);
+    h += fila("det", SUELDOS.t, SUELDOS.v, -1, SUELDOS.r);
+    h += fila("det", PRESTAMO.t, PRESTAMO.v, -1, PRESTAMO.r);
+    h += fila("total", "Resultado del mes", res, 1);
+    h += '<tr class="det"><td class="gris">Resultado sobre ventas</td>' + cols.map(function (k) {
+      var c = '<td class="m gris">' + pct(res[k] / ventas[k] * 100) + "</td>";
+      return k === 1 ? c + "<td></td>" : c;
+    }).join("") + "</tr>";
+    document.getElementById("tabla-res").innerHTML = h + "</tbody>";
+  }
+
+  // ---- Flujo de fondos de noviembre ----
+  var INICIAL = 4318460.25;
+  var ENTRO = [
+    { t: "Salón, en efectivo", v: 2390000 },
+    { t: "Salón, tarjetas y QR (liquidaciones)", v: 8802140 },
+    { t: "Delivery propio", v: 2541300 },
+    { t: "Apps de delivery (liquidaciones, netas de comisión)", v: 3870410 }
+  ];
+  var SALIO = [
+    { t: "Proveedores de mercadería", v: 5864300 },
+    { t: "Alquiler y servicios", v: 3021300 },
+    { t: "Sueldos y cargas sociales", r: "R4", v: 4145000 },
+    { t: "Impuestos (monotributo, ingresos brutos, tasa municipal)", v: 612480 },
+    { t: "Resumen de tarjetas de crédito", r: "R3", v: 1240600 },
+    { t: "Cuota del préstamo en USD", r: "R5", v: 905200 },
+    { t: "Retiros del titular", r: "R3", v: 1000000 },
+    { t: "Mantenimiento y otros", v: 398700 }
+  ];
+  function tablaFlujo() {
+    var e = ENTRO.reduce(function (s, x) { return s + x.v; }, 0), s = SALIO.reduce(function (a, x) { return a + x.v; }, 0);
+    var h = '<thead><tr><th scope="col">Noviembre 2026</th><th scope="col" class="m">Monto</th></tr></thead><tbody>';
+    h += '<tr class="sub"><td>Saldo inicial al 01/11<span class="que">Caja del local, Banco Norte, Banco Sur y billetera.</span></td><td class="m">' + fmt(INICIAL) + "</td></tr>";
+    h += '<tr class="grupo"><td colspan="2">Entró (cobros por canal)</td></tr>';
+    ENTRO.forEach(function (x) { h += '<tr class="det"><td>' + x.t + chip(x.r) + '</td><td class="m">' + fmt(x.v) + "</td></tr>"; });
+    h += '<tr class="sub"><td>Total entró</td><td class="m">' + fmt(e) + "</td></tr>";
+    h += '<tr class="grupo"><td colspan="2">Salió (pagos)</td></tr>';
+    SALIO.forEach(function (x) { h += '<tr class="det"><td>' + x.t + chip(x.r) + '</td><td class="m">' + fmt(-x.v) + "</td></tr>"; });
+    h += '<tr class="sub"><td>Total salió</td><td class="m">' + fmt(-s) + "</td></tr>";
+    h += '<tr class="det"><td class="gris">Diferencia del mes</td><td class="m gris">' + fmt(e - s) + "</td></tr>";
+    h += '<tr class="total"><td>Saldo final al 30/11</td><td class="m">' + fmt(INICIAL + e - s) + "</td></tr>";
+    document.getElementById("tabla-flujo").innerHTML = h + "</tbody>";
+    return INICIAL + e - s;
+  }
+  function tablaProy(saldo) {
+    var S = [
+      ["Del 01 al 07/12", 4120000, 3803679.40, "Alquiler y cuota del préstamo"],
+      ["Del 08 al 14/12", 4310000, 3412000, "Vencen las dos tarjetas"],
+      ["Del 15 al 21/12", 4650000, 5980000, "Aguinaldo el 18/12"],
+      ["Del 22 al 28/12", 5240000, 2870000, "Semana de fiestas"]
+    ];
+    var h = '<thead><tr><th scope="col">Semana</th><th scope="col" class="m">Entra</th><th scope="col" class="m">Sale</th><th scope="col" class="m">Saldo al final</th></tr></thead><tbody>';
+    S.forEach(function (x) {
+      saldo += x[1] - x[2];
+      h += '<tr><td>' + x[0] + '<span class="que">' + x[3] + '</span></td><td class="m gris">' + fmt(x[1]) + '</td><td class="m gris">' + fmt(-x[2]) + '</td><td class="m">' + fmt(saldo) + "</td></tr>";
+    });
+    document.getElementById("tabla-proy").innerHTML = h + "</tbody>";
+  }
+
+  // ---- Balance al 30/11 ----
+  function tablaBal(caja) {
+    var ACT = [["Caja y bancos", caja], ["Tarjetas, QR y apps a cobrar", 1912300], ["Mercadería (stock contado)", 2480600], ["Muebles, equipos y mejoras", 9850000]];
+    var PAS = [["Proveedores a pagar", 1318900], ["Tarjetas de crédito a pagar", 1846320.40], ["Sueldos a pagar", 85000], ["Aguinaldo a pagar (provisión)", 1980000], ["Préstamo en USD (USD 4.000)", 5800000]];
+    var ta = ACT.reduce(function (s, x) { return s + x[1]; }, 0), tp = PAS.reduce(function (s, x) { return s + x[1]; }, 0);
+    function t(titulo, filas, total, extra) {
+      return '<div><table class="informe angosta"><thead><tr><th scope="col">' + titulo + '</th><th scope="col" class="m">Al 30/11</th></tr></thead><tbody>' +
+        filas.map(function (x) { return '<tr class="det"><td>' + x[0] + '</td><td class="m">' + fmt(x[1]) + "</td></tr>"; }).join("") +
+        '<tr class="sub"><td>Total ' + titulo.toLowerCase() + '</td><td class="m">' + fmt(total) + "</td></tr>" + (extra || "") + "</tbody></table></div>";
+    }
+    var pn = '<tr class="grupo"><td colspan="2">Patrimonio neto</td></tr><tr class="det"><td>Lo que es del titular</td><td class="m">' + fmt(ta - tp) + "</td></tr>" +
+      '<tr class="total"><td>Pasivo más patrimonio</td><td class="m">' + fmt(ta) + "</td></tr>";
+    document.getElementById("balance-cuerpo").innerHTML = '<div class="tabla-wrap">' + t("Activo", ACT, ta) + '</div><div class="tabla-wrap">' + t("Pasivo", PAS, tp, pn) + "</div>";
+  }
+
+  tablaRes();
+  var fin = tablaFlujo();
+  tablaProy(fin);
+  tablaBal(fin);
+})();
+</script>
+</body>
+</html>

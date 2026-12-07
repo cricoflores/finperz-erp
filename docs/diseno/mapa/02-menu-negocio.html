@@ -21,21 +21,25 @@
   <a href="04-recorridos.html"><span class="n">04</span>Recorrido del mes</a>
   <a href="05-rondas.html"><span class="n">05</span>Rondas</a>
   <a href="06-estudio.html"><span class="n">06</span>Estudio</a>
+  <a href="07-inicio.html"><span class="n">07</span>Inicio del negocio</a>
+  <a href="08-informes.html"><span class="n">08</span>Informes</a>
 </nav>
 <main>
   <p class="label">/ Adentro de un negocio :</p>
   <h1>El menú del negocio.</h1>
-  <p class="bajada">Ocho secciones, siempre las mismas. Lo que cambia de ronda a ronda es lo que hay adentro de cada una. El chip dice en qué ronda llega cada cosa: <span class="ronda hecha">R0</span> ya está, <span class="ronda sigue">R1</span> es lo que sigue, el resto viene después.</p>
+  <p class="bajada">Diez secciones, siempre las mismas: la primera es Inicio, cómo viene la empresa. Lo que cambia de ronda a ronda es lo que hay adentro de cada una. El chip dice en qué ronda llega cada cosa: <span class="ronda hecha">R0</span> ya está, <span class="ronda sigue">R1</span> es lo que sigue, el resto viene después.</p>
 
   <div class="marco">
     <aside class="lateral" aria-label="Menú de Café Ejemplo (maqueta)">
       <span class="negocio-sel"><span class="label">/ Negocio :</span><br><strong style="font-weight:500">Café Ejemplo</strong><br><a class="small muted" href="01-oficina.html" style="padding:0;display:inline">← Volver a tu oficina</a></span>
       <ul>
-        <li><a href="#tablero" aria-current="true"><svg class="ico"><use href="#i-tablero"/></svg>Tablero de cierre<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#inicio" aria-current="true"><svg class="ico"><use href="#i-inicio"/></svg>Inicio<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#tablero"><svg class="ico"><use href="#i-tablero"/></svg>Tablero de cierre<span class="ronda sigue">R1</span></a></li>
         <li><a href="#importar"><svg class="ico"><use href="#i-importar"/></svg>Importar<span class="ronda sigue">R1</span></a></li>
         <li><a href="#bandeja"><svg class="ico"><use href="#i-bandeja"/></svg>Bandeja<span class="ronda sigue">R1</span></a></li>
         <li><a href="#movimientos"><svg class="ico"><use href="#i-libro"/></svg>Movimientos<span class="ronda sigue">R1</span></a></li>
         <li><a href="#libro"><svg class="ico"><use href="#i-libro"/></svg>Libro<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#informes"><svg class="ico"><use href="#i-informe"/></svg>Informes<span class="ronda sigue">R1</span></a></li>
         <li><a href="#configuracion"><svg class="ico"><use href="#i-config"/></svg>Configuración<span class="ronda hecha">R0</span></a></li>
         <li><a href="#personas"><svg class="ico"><use href="#i-personas"/></svg>Personas y permisos<span class="ronda hecha">R0</span></a></li>
         <li><a href="#asistente"><svg class="ico"><use href="#i-asistente"/></svg>Asistente IA<span class="ronda sigue">R1</span></a></li>
@@ -43,6 +47,19 @@
     </aside>
 
     <div class="secciones">
+      <section class="seccion" id="inicio">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-inicio"/></svg><h3>Inicio.</h3><span class="ronda sigue">R1</span><span class="small muted">crece hasta R6</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">Lo primero al entrar al negocio: cómo viene la empresa. Tarjetas de métricas que la persona elige, ordena y le pide al asistente. No es el cierre: abajo tiene un acceso al tablero. <a href="07-inicio.html">Ver el inicio</a>.</p>
+        <ul class="sub-lista">
+          <li><span>Ventas, resultado, gastos por rubro, ticket promedio y canales<span class="que">Con el mes anterior y el mismo mes del año pasado.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Caja y bancos hoy, días de caja</span><span class="ronda">R2</span></li>
+          <li><span>Deuda de tarjetas</span><span class="ronda">R3</span></li>
+          <li><span>Sueldos sobre ventas</span><span class="ronda">R4</span></li>
+          <li><span>Mercadería sobre ventas y uso del tope del monotributo</span><span class="ronda">R6</span></li>
+          <li><span>Agregar una métrica o pedírsela al asistente<span class="que">"Quiero ver cuánto vendo por delivery cada semana."</span></span><span class="ronda sigue">R1</span></li>
+        </ul>
+      </section>
+
       <section class="seccion" id="tablero">
         <div class="seccion-titulo"><svg class="ico"><use href="#i-tablero"/></svg><h3>Tablero de cierre.</h3><span class="ronda sigue">R1</span><span class="small muted">crece hasta R7</span></div>
         <p class="small muted" style="margin:var(--space-2) 0 0">La pantalla central. El mes, sus controles y el botón "Cerrar noviembre". Cada control abre su pantalla de detalle. <a href="03-tablero-completo.html">Ver el tablero completo</a>.</p>
@@ -91,9 +108,19 @@
         <ul class="sub-lista">
           <li><span>Balance de apertura</span><span class="ronda hecha">R0</span></li>
           <li><span>Mayor de una cuenta<span class="que">Cada renglón abre su asiento y su origen.</span></span><span class="ronda sigue">R1</span></li>
-          <li><span>Resultado del mes (lo que entra y lo que sale)</span><span class="ronda sigue">R1</span></li>
           <li><span>Cuenta del titular<span class="que">Cuánto puso y cuánto sacó en el mes.</span></span><span class="ronda">R3</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="informes">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-informe"/></svg><h3>Informes.</h3><span class="ronda sigue">R1</span><span class="small muted">crece hasta R7</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">Salen solos del libro. <a href="08-informes.html">Ver los informes</a>.</p>
+        <ul class="sub-lista">
+          <li><span>Estado de resultados básico<span class="que">Ventas y gastos de Fudo. Sueldos en R4 y costo real de mercadería en R6.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Flujo de fondos<span class="que">De dónde entró y adónde se fue la plata. Necesita los bancos.</span></span><span class="ronda">R2</span></li>
+          <li><span>Comparativos y acumulado del ejercicio<span class="que">Contra el mes anterior y el mismo mes del año pasado.</span></span><span class="ronda">R7</span></li>
           <li><span>Sumas y saldos, y balance</span><span class="ronda">R7</span></li>
+          <li><span>Proyección de las próximas semanas</span><span class="ronda despues">Más adelante</span></li>
         </ul>
       </section>
 

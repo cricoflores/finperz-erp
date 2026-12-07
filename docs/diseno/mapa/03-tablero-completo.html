@@ -21,6 +21,8 @@
   <a href="04-recorridos.html"><span class="n">04</span>Recorrido del mes</a>
   <a href="05-rondas.html"><span class="n">05</span>Rondas</a>
   <a href="06-estudio.html"><span class="n">06</span>Estudio</a>
+  <a href="07-inicio.html"><span class="n">07</span>Inicio del negocio</a>
+  <a href="08-informes.html"><span class="n">08</span>Informes</a>
 </nav>
 <main>
   <p class="label">/ Cierre del mes :</p>
@@ -54,7 +56,7 @@
       { t: "Bandeja de revisión vacía", d: "Esperando: 3 renglones de Fudo para confirmar.", e: "espera", regla: CORREGIR, ir: ["Bandeja", "02-menu-negocio.html#bandeja"] },
       { t: "Caja del libro contra Fudo, día por día", d: "Se separan desde el sábado 14/11.", e: "aviso", regla: ACEPTA + " (arqueo)", ir: ["Mayor de Caja", "02-menu-negocio.html#libro"] },
       { t: "Ventas del libro = ventas de Fudo sin propinas", d: "Un medio de pago nuevo de Fudo todavía no tiene cuenta.", e: "espera", regla: CORREGIR, ir: ["Bandeja", "02-menu-negocio.html#bandeja"] },
-      { t: "Propinas fuera de las ventas", d: "En 2.6.01. No suman a ventas ni al monotributo.", e: "ok", ir: ["Resultado del mes", "02-menu-negocio.html#libro"] },
+      { t: "Propinas fuera de las ventas", d: "En 2.6.01. No suman a ventas ni al monotributo.", e: "ok", ir: ["Estado de resultados", "08-informes.html#resultados"] },
       { t: "Arqueos con motivo", d: "1 diferencia de − $ 500,00, con motivo.", e: "ok", ir: ["Mayor de Caja", "02-menu-negocio.html#libro"] },
       { t: "Anulaciones restadas del día", d: "2 anulaciones; ninguna quedó como gasto.", e: "ok", ir: ["Mayor de Caja", "02-menu-negocio.html#libro"] }
     ]},
@@ -79,11 +81,11 @@
     ]},
     { r: 6, nombre: "Stock y monotributo", controles: [
       { t: "Stock contado y costo de mercadería", d: "Falta el conteo de fin de mes.", e: "espera", regla: CORREGIR, ir: ["Conteo de stock", "02-menu-negocio.html#tablero"] },
-      { t: "Margen bruto contra los 3 meses anteriores", d: "Dentro del rango.", e: "ok", regla: ACEPTA, ir: ["Resultado del mes", "02-menu-negocio.html#libro"] },
+      { t: "Margen bruto contra los 3 meses anteriores", d: "Dentro del rango.", e: "ok", regla: ACEPTA, ir: ["Estado de resultados", "08-informes.html#resultados"] },
       { t: "Semáforo del monotributo", d: "82 % del tope de la categoría: amarillo.", e: "aviso", regla: INFO, ir: ["Semáforo", "02-menu-negocio.html#tablero"] }
     ]},
     { r: 7, nombre: "El cierre completo", controles: [
-      { t: "Cuadre general", d: "Sumas y saldos cuadra; el resultado coincide con la variación del patrimonio menos la cuenta del titular.", e: "ok", regla: CORREGIR, ir: ["Sumas y saldos", "02-menu-negocio.html#libro"] },
+      { t: "Cuadre general", d: "Sumas y saldos cuadra; el resultado coincide con la variación del patrimonio menos la cuenta del titular.", e: "ok", regla: CORREGIR, ir: ["Sumas y saldos y balance", "08-informes.html#balance"] },
       { t: "Controles corridos de nuevo antes de aprobar", d: "Si el libro cambió, pide prepararlo de nuevo.", e: "espera", regla: CORREGIR, ir: ["Historial del cierre", "02-menu-negocio.html#tablero"] }
     ]}
   ];
