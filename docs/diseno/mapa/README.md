@@ -7,14 +7,14 @@
 
 ## Páginas
 1. `01-oficina.html`: la oficina de la persona: negocios como titular (mismo CUIT), negocios compartidos (vista del contador) y libro personal (después de la v1).
-2. `02-menu-negocio.html`: las siete secciones de un negocio, con el chip de la ronda en que llega cada cosa.
+2. `02-menu-negocio.html`: las ocho secciones de un negocio (con Movimientos, el libro diario), con el chip de la ronda en que llega cada cosa.
 3. `03-tablero-completo.html`: todos los controles de R1 a R7, agrupados por ronda, con su estado, si se acepta con motivo o hay que corregir, y a qué pantalla lleva. Un selector muestra el tablero como queda en cada ronda.
 4. `04-recorridos.html`: diagrama del flujo mensual y de qué fuente sale cada control.
 5. `05-rondas.html`: línea de tiempo de R0 a R7.
 6. `06-estudio.html`: Mi estudio (solo para contadores): clientes con el estado del mes, responsable, filtros, equipo del estudio; vencimientos más adelante.
 
 ## Para validar con Cristian
-- **Menú de siete secciones fijas.** Las pantallas de cada control (conciliación de bancos, tarjetas, sueldos, préstamo, stock, semáforo) se abren desde el tablero y no tienen entrada propia en el menú.
+- **Menú de ocho secciones fijas.** Las pantallas de cada control (conciliación de bancos, tarjetas, sueldos, préstamo, stock, semáforo) se abren desde el tablero y no tienen entrada propia en el menú.
 - **Apps de delivery en R2.** La fase 2 no las nombra en ninguna ronda; se proponen en R2 porque se cobran por liquidación, igual que las tarjetas y el QR.
 - **Semáforo por CUIT.** Si dos negocios comparten CUIT, suman al mismo tope del monotributo.
 - **Libro personal en la oficina,** visible pero apagado hasta después de la v1.
