@@ -24,6 +24,7 @@
   <a href="07-inicio.html"><span class="n">07</span>Inicio del negocio</a>
   <a href="08-informes.html"><span class="n">08</span>Informes</a>
   <a href="09-gestion.html"><span class="n">09</span>Gestión</a>
+  <a href="10-agentes.html"><span class="n">10</span>Agentes</a>
 </nav>
 <main>
   <nav class="cambiador" aria-label="Cambiar de lugar">
@@ -159,6 +160,10 @@
         '<p class="small muted" style="margin:0">' + p.p + '</p><ul>' +
         suyos.map(function (c) { return '<li>' + c.n + '</li>'; }).join("") + '</ul></div>';
     });
+    // El agente: un miembro más, más adelante (ver 10-agentes.html). Datos inventados.
+    h += '<div class="card agente-card"><div class="persona"><svg class="tipito" role="img" aria-label="Tipito de Beto"><use href="#tipito"/></svg><span><strong style="font-weight:500">Beto</strong><br><span class="label">Auxiliar IA</span></span><span class="ronda despues" style="margin-left:auto">Más adelante</span></div>' +
+      '<p class="small muted" style="margin:0">Hace tareas en ARCA, bancos y plataformas con su propio navegador. Prepara; antes de presentar, pagar o emitir, te pide el OK.</p>' +
+      '<ul><li>Se le asignan tareas como a una persona</li><li><a href="10-agentes.html">Ver sus tareas</a></li></ul></div>';
     document.getElementById("equipo").innerHTML = h;
   }
   document.addEventListener("DOMContentLoaded", function () {

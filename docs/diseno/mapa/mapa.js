@@ -30,11 +30,25 @@
     ventas: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 11.5h6M9 15h3.5"/>',
     compras: '<path d="M3 4h2.5l2.2 11h10.6l2-8H6.6"/><circle cx="9.5" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
     stock: '<path d="M12 3l8.5 4.5v9L12 21l-8.5-4.5v-9z"/><path d="M3.5 7.5L12 12l8.5-4.5"/><path d="M12 12v9"/>',
+    receta: '<path d="M7 3h10a2 2 0 0 1 2 2v16l-3-1.8-3 1.8-3-1.8L7 21z" transform="translate(-1 0)"/><path d="M9.5 8h6M9.5 11.5h6M9.5 15h3"/>',
+    copiar: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
+    play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+    ojo: '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
     tesoreria: '<rect x="3" y="6.5" width="18" height="13" rx="2"/><path d="M3 10.5h18"/><path d="M16 15h2"/><path d="M6 6.5l9-3 1.5 3"/>'
   };
   function sprite() {
     var s = '<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">';
     for (var k in ICONOS) s += '<symbol id="i-' + k + '" viewBox="0 0 24 24">' + ICONOS[k] + '</symbol>';
+    // El "tipito" del agente (Auxiliar IA): avatar simple, con los colores del tema.
+    s += '<symbol id="tipito" viewBox="0 0 48 48">' +
+      '<circle cx="24" cy="24" r="23" style="fill:var(--piedra);stroke:var(--line);stroke-width:1"/>' +
+      '<path d="M11.5 41.5C13 35 17.8 31.5 24 31.5s11 3.5 12.5 10A22.5 22.5 0 0 1 11.5 41.5z" style="fill:var(--ink)"/>' +
+      '<path d="M24 9.5V6" style="fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round"/>' +
+      '<circle cx="24" cy="5" r="2.4" style="fill:var(--fuego)"/>' +
+      '<rect x="13.5" y="9.5" width="21" height="18.5" rx="7" style="fill:var(--piedra-raised);stroke:var(--ink);stroke-width:1.6"/>' +
+      '<circle cx="19.8" cy="17.5" r="1.9" style="fill:var(--ink)"/><circle cx="28.2" cy="17.5" r="1.9" style="fill:var(--ink)"/>' +
+      '<path d="M20.6 22.2q3.4 2.6 6.8 0" style="fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round"/>' +
+      '</symbol>';
     document.body.insertAdjacentHTML("afterbegin", s + "</svg>");
   }
 
