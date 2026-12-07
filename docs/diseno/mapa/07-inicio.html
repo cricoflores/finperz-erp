@@ -54,19 +54,13 @@
     <p class="respuesta" id="respuesta" role="status" aria-live="polite" hidden></p>
   </section>
 
-  <div class="seccion-cab">
-    <h2>El cierre del mes.</h2>
-    <span class="small muted">El control, aparte de cómo viene la empresa</span>
-  </div>
-  <section class="bloque-ink cierre-ink" aria-labelledby="cierre-ini">
-    <div>
-      <span class="label">/ Cierre de noviembre · tablero en R1 :</span>
-      <h2 id="cierre-ini">Todavía no cierra.</h2>
-      <p class="sub">3 de 6 controles cierran. La caja se separa de Fudo desde el sábado 14/11, y hay 3 renglones esperando en la bandeja.</p>
-      <div class="progreso" aria-hidden="true"><span class="lleno"></span><span class="lleno"></span><span class="lleno"></span><span></span><span></span><span></span></div>
-    </div>
-    <div><a class="btn btn-fuego" href="03-tablero-completo.html">Ir al tablero de cierre</a></div>
+  <section class="card cierre-compacto" aria-labelledby="cierre-ini">
+    <svg class="ico" aria-hidden="true"><use href="#i-tablero"/></svg>
+    <p id="cierre-ini" class="small" style="margin:0"><strong style="font-weight:500">Noviembre: 3 de 6 controles cierran</strong> <span class="muted">· la caja se separa de Fudo desde el 14/11</span> <span class="ronda sigue">R1</span></p>
+    <span class="progreso" aria-hidden="true"><span class="lleno"></span><span class="lleno"></span><span class="lleno"></span><span></span><span></span><span></span></span>
+    <a class="link-cierre" href="03-tablero-completo.html">Ver cierre</a>
   </section>
+  <p class="small muted" style="margin:var(--space-2) 0 0">El cierre del mes tiene que estar, pero no es lo principal: acá va como una línea compacta, debajo de cómo viene la empresa.</p>
 
   <dialog class="catalogo" id="catalogo" aria-labelledby="cat-titulo">
     <div class="catalogo-cab">
