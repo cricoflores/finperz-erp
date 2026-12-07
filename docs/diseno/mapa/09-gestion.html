@@ -33,6 +33,7 @@
   <nav class="saltos" aria-label="Ir a una parte">
     <a href="#compras"><svg class="ico" aria-hidden="true"><use href="#i-compras"/></svg>Compras <span class="ronda sigue">R1</span></a>
     <a href="#ventas"><svg class="ico" aria-hidden="true"><use href="#i-ventas"/></svg>Ventas <span class="ronda sigue">R1</span></a>
+    <a href="#cuentas"><svg class="ico" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuentas corrientes <span class="ronda">R2</span></a>
     <a href="02-menu-negocio.html#gestion"><svg class="ico" aria-hidden="true"><use href="#i-tablero"/></svg>En el menú</a>
   </nav>
 
@@ -84,6 +85,60 @@
     <div class="card negocio apagado punteado" style="margin-top:var(--space-8)">
       <div style="display:flex;gap:var(--space-2);align-items:center;flex-wrap:wrap"><h3 style="margin:0">Facturar desde finperz.</h3><span class="ronda despues">Después de la v1</span></div>
       <p class="small" style="margin:0">Emitir la factura electrónica de ARCA a un cliente con cuenta corriente sin salir de finperz. La factura y su asiento quedan juntos.</p>
+    </div>
+  </section>
+
+  <section class="informe-sec" id="cuentas" aria-labelledby="t-cuentas">
+    <div class="seccion-cab"><h2 id="t-cuentas">Cuentas corrientes.</h2><span class="ronda">R2</span></div>
+    <p class="bajada">Qué te debe cada cliente y qué le debés a cada proveedor, desde cuándo y con qué comprobantes. Las facturas entran desde Compras y Ventas (R1); los cobros y pagos se concilian con los extractos de los bancos (R2). Los saldos son los mismos de arriba y del balance.</p>
+
+    <div class="selector" role="group" aria-label="Ver cuentas de clientes o de proveedores" id="cc-lado">
+      <span class="label">/ Cuentas de :</span>
+      <button class="filtro" type="button" data-lado="clientes" aria-pressed="true">Clientes</button>
+      <button class="filtro" type="button" data-lado="proveedores" aria-pressed="false">Proveedores</button>
+    </div>
+
+    <div class="cc-resumen">
+      <div class="card"><span class="label" id="cc-total-label">Te deben al 30/11</span><span class="cifra-grande" id="cc-total"></span><span class="small muted" id="cc-total-que"></span></div>
+      <div class="card"><span class="label">Antigüedad de la deuda</span><ul class="filas cc-antig" id="cc-antig" aria-label="Antigüedad de la deuda, por tramos"></ul></div>
+    </div>
+
+    <div class="tabla-wrap"><table class="informe" id="tabla-cc"></table></div>
+    <p class="small muted" style="margin-top:var(--space-2)" id="cc-nota"></p>
+
+    <article class="card cc-ficha" id="cc-ficha" aria-labelledby="cc-nombre">
+      <div class="cc-ficha-cab">
+        <div><span class="label" id="cc-tipo">/ Ficha de la cuenta corriente :</span><h3 id="cc-nombre" tabindex="-1">Coworking Ejemplo.</h3><p class="small muted" id="cc-datos" style="margin:0"></p></div>
+        <div class="cc-saldo"><span class="small muted" id="cc-saldo-label">Saldo al 30/11</span><span class="cifra-grande" id="cc-saldo"></span></div>
+      </div>
+      <h4 class="cc-sub">Movimientos.</h4>
+      <div class="tabla-wrap"><table class="informe" id="tabla-mov"></table></div>
+      <div class="acciones cc-acciones">
+        <button class="btn btn-ink" type="button" id="cc-enviar"><svg class="ico" aria-hidden="true"><use href="#i-enviar"/></svg><span id="cc-enviar-txt">Enviar resumen de cuenta</span></button>
+        <span class="ronda">R2</span>
+      </div>
+      <p class="estado-linea small muted" id="cc-aviso" role="status" aria-live="polite"></p>
+
+      <div id="cc-imputar-bloque">
+        <div class="seccion-cab" style="margin-top:var(--space-6)"><h4 class="cc-sub" style="margin:0">Imputar el cobro del 28/11.</h4><span class="ronda">R2</span></div>
+        <p class="small muted" style="margin:0 0 var(--space-3)">Entraron $ 158.000,00 por transferencia al Banco Sur. finperz propone aplicarlo a lo más viejo primero; marcás qué cancela. Lo que sobre queda a cuenta del cliente.</p>
+        <fieldset class="cc-imputar">
+          <legend class="sr">Comprobantes pendientes de Coworking Ejemplo al 28/11</legend>
+          <div id="cc-pendientes"></div>
+        </fieldset>
+        <ul class="filas cc-imp-res" id="cc-imp-res" aria-live="polite"></ul>
+
+        <div class="asiento" id="asiento-cc">
+          <div class="cab"><h4 class="cc-sub" style="margin:0">El asiento que genera el cobro.</h4><span class="ronda">R2</span></div>
+          <p class="small muted" style="margin:0">Uno solo, aunque cancele dos comprobantes: la imputación queda guardada en la cuenta corriente, no en el libro.</p>
+          <div class="tabla-wrap"><table class="informe angosta" id="tabla-asiento-cc"></table></div>
+        </div>
+      </div>
+    </article>
+
+    <div class="card negocio apagado punteado" style="margin-top:var(--space-8)">
+      <div style="display:flex;gap:var(--space-2);align-items:center;flex-wrap:wrap"><h3 style="margin:0">Intereses por mora.</h3><span class="ronda despues">Más adelante</span></div>
+      <p class="small" style="margin:0">Calcular el interés de lo que un cliente pagó tarde (la factura de octubre de Coworking Ejemplo se cobró 18 días después del vencimiento) y emitirle una nota de débito. Del lado de proveedores, registrar el recargo que te cobren.</p>
     </div>
   </section>
 </main>
@@ -159,7 +214,7 @@
     { c: "App Dos (delivery)", t: "Liquidación cada 15 días", s: 382300, prox: "Martes 15/12" },
     { c: "Tarjetas de débito y crédito", t: "Procesadora, acredita en Banco Norte", s: 512400, prox: "Entre 48 h y 10 días" },
     { c: "QR de la billetera virtual", t: "Acredita al día siguiente", s: 148900, prox: "Martes 01/12" },
-    { c: "Coworking Ejemplo", t: "Cuenta corriente: cafés de la oficina, se factura a mes vencido", s: 166400, prox: "Hasta el 10/12" }
+    { c: "Clientes con cuenta corriente", t: 'Coworking Ejemplo, Inmobiliaria Ejemplo y Academia Ejemplo, a mes vencido. <a href="#cuentas">Ver sus cuentas corrientes</a>', s: 166400, prox: "Coworking, hasta el 10/12; hay 2 atrasados" }
   ];
   var totalCli = CLIENTES.reduce(function (s, x) { return s + x.s; }, 0);
   document.getElementById("resumen-ventas").innerHTML =
@@ -185,6 +240,151 @@
   asiento("tabla-asiento-cobranza", "28/11", "Cobranza de cliente",
     [["Banco Sur", 158000, "Transferencia del extracto."]],
     [["Clientes · Coworking Ejemplo", 158000, "Cancela el consumo de octubre."]]);
+  // ---- Cuentas corrientes (R2) ----
+  // Clientes: los tres con cuenta corriente suman los $ 166.400,00 de arriba. Proveedores: suman Proveedores a pagar del balance.
+  // Movimiento: [fecha, comprobante, detalle, cargo, abono]. Cliente: cargo = factura (debe), abono = NC o cobro. Proveedor: cargo = factura (le debés), abono = pago o NC.
+  // Tramos: 0 al día, 1 hasta 30 días, 2 de 31 a 60, 3 de 61 a 90, 4 más de 90 (por días de vencido al 30/11).
+  var TRAMOS = ["Al día", "1 a 30 días", "31 a 60 días", "61 a 90 días", "Más de 90 días"];
+  var CC = {
+    clientes: [
+      { n: "Coworking Ejemplo", datos: "CUIT 30-00000000-1 (inventado) · cafés de la oficina, se factura a mes vencido · vence a 10 días",
+        tr: [96400, 0, 0, 0, 0], mail: "administracion@coworking.ejemplo",
+        mov: [["31/10", "Saldo anterior", "FC 0002-00000141 · consumo de octubre, vencía el 10/11", 162000, 0],
+          ["05/11", "NC 0002-00000008", "Bonificación por un pedido que llegó incompleto", 0, 4000],
+          ["28/11", "Cobro", "Transferencia al Banco Sur · imputado a la FC 0002-00000141 y la NC 0002-00000008", 0, 158000],
+          ["30/11", "FC 0002-00000163", "Consumo de noviembre · vence el 10/12", 96400, 0]] },
+      { n: "Inmobiliaria Ejemplo", datos: "CUIT 30-00000000-4 (inventado) · desayunos para reuniones · vence a 10 días",
+        tr: [0, 42000, 0, 0, 0], mail: "pagos@inmobiliaria.ejemplo",
+        mov: [["31/10", "Saldo anterior", "FC 0002-00000140 · consumo de octubre, venció el 10/11 (hace 20 días)", 42000, 0]] },
+      { n: "Academia Ejemplo", datos: "CUIT 30-00000000-6 (inventado) · catering de cursos · vence a 10 días",
+        tr: [0, 0, 18000, 0, 10000], mail: "tesoreria@academia.ejemplo",
+        mov: [["20/07", "FC 0002-00000098", "Catering de julio · venció el 30/07 (hace 123 días)", 10000, 0],
+          ["30/09", "FC 0002-00000121", "Catering de septiembre · venció el 10/10 (hace 51 días)", 30000, 0],
+          ["15/10", "Cobro", "Efectivo en el local · pago parcial, imputado a la FC 0002-00000121", 0, 12000]] }
+    ],
+    proveedores: [
+      { n: "Tostadero Ejemplo", datos: "CUIT 30-00000000-7 (inventado) · café en grano · paga a 15 días",
+        tr: [393500, 0, 0, 0, 0],
+        mov: [["05/11", "FB 0002-00004811", "Café en grano · vencía el 20/11", 486200, 0],
+          ["19/11", "Pago", "Transferencia desde Banco Norte · imputado a la FB 0002-00004811", 0, 486200],
+          ["26/11", "FB 0002-00004902", "Café en grano · vence el 11/12", 393500, 0]] },
+      { n: "Distribuidora Sur", datos: "CUIT 30-00000000-8 (inventado) · bebidas · paga a 15 días",
+        tr: [428700, 0, 0, 0, 0],
+        mov: [["18/11", "FB 0001-00087412", "Bebidas · vence el 03/12", 428700, 0]] },
+      { n: "Lácteos Inventados", datos: "CUIT 30-00000000-9 (inventado) · leche y crema · paga a 15 días",
+        tr: [0, 312400, 0, 0, 0],
+        mov: [["12/11", "FB 0004-00019230", "Leche y crema · venció el 27/11 (hace 3 días)", 312400, 0]] },
+      { n: "Descartables Modelo", datos: "CUIT 30-00000000-2 (inventado) · vasos y tapas · paga a 15 días",
+        tr: [184300, 0, 0, 0, 0],
+        mov: [["24/11", "FB 0007-00002251", "Vasos y tapas para llevar · vence el 09/12", 184300, 0]] },
+      { n: "Limpieza Ejemplo", datos: "CUIT 20-00000000-5 (inventado) · artículos de limpieza · paga al contado",
+        tr: [0, 0, 0, 0, 0],
+        mov: [["10/11", "FC 0001-00000318", "Artículos de limpieza", 96800, 0],
+          ["10/11", "Pago", "Por caja; vino de Fudo · imputado a la FC 0001-00000318", 0, 96800]] }
+    ]
+  };
+  function saldoDe(c) { return c.mov.reduce(function (s, m) { return s + m[3] - m[4]; }, 0); }
+  var lado = "clientes", elegida = 0;
+
+  function pintarCC() {
+    var lista = CC[lado], esCli = lado === "clientes";
+    var tot = lista.reduce(function (s, c) { return s + saldoDe(c); }, 0);
+    var tramos = TRAMOS.map(function (_, i) { return lista.reduce(function (s, c) { return s + c.tr[i]; }, 0); });
+    document.getElementById("cc-total-label").textContent = esCli ? "Te deben al 30/11" : "Les debés al 30/11";
+    document.getElementById("cc-total").textContent = fmt(tot);
+    document.getElementById("cc-total-que").textContent = esCli
+      ? "Los 3 clientes con cuenta corriente. Las tarjetas, el QR y las apps se controlan con sus liquidaciones."
+      : "Igual a Proveedores a pagar del balance y a las facturas de Compras.";
+    var max = Math.max.apply(null, tramos) || 1;
+    document.getElementById("cc-antig").innerHTML = TRAMOS.map(function (t, i) {
+      var vencido = i > 0 && tramos[i] > 0;
+      return "<li><span>" + t + ' <span class="muted">' + (tot ? Math.round(tramos[i] / tot * 100) : 0) + " %</span></span>" +
+        '<span class="num">' + fmt(tramos[i]) + "</span>" +
+        '<span class="barra-h' + (vencido ? " fuego" : "") + '" aria-hidden="true"><span style="width:' + (tramos[i] / max * 100).toFixed(1) + '%"></span></span></li>';
+    }).join("");
+
+    var h = '<thead><tr><th scope="col">' + (esCli ? "Cliente" : "Proveedor") + '</th><th scope="col" class="m">Saldo</th>' +
+      TRAMOS.map(function (t) { return '<th scope="col" class="m">' + t + "</th>"; }).join("") + '<th scope="col"><span class="sr">Ficha</span></th></tr></thead><tbody>';
+    lista.forEach(function (c, i) {
+      h += "<tr" + (i === elegida ? ' class="marcada"' : "") + "><td>" + c.n + '</td><td class="m">' + fmt(saldoDe(c)) + "</td>" +
+        c.tr.map(function (v, k) { return '<td class="m' + (v ? (k > 0 ? " cc-vencido" : "") : " gris") + '">' + (v ? fmt(v) : "—") + "</td>"; }).join("") +
+        '<td><button class="btn btn-sec cc-ver" type="button" data-i="' + i + '"' + (i === elegida ? ' aria-current="true"' : "") + ">Ver ficha<span class=\"sr\"> de " + c.n + "</span></button></td></tr>";
+    });
+    h += '<tr class="total"><td>Total</td><td class="m">' + fmt(tot) + "</td>" + tramos.map(function (v) { return '<td class="m">' + fmt(v) + "</td>"; }).join("") + "<td></td></tr>";
+    document.getElementById("tabla-cc").innerHTML = h + "</tbody>";
+    document.getElementById("cc-nota").textContent = esCli
+      ? "Antigüedad contada desde el vencimiento de cada factura, al 30/11. Inmobiliaria Ejemplo y Academia Ejemplo están atrasados."
+      : "Antigüedad contada desde el vencimiento de cada factura, al 30/11. Solo la de Lácteos Inventados está vencida.";
+    pintarFicha();
+  }
+
+  function pintarFicha() {
+    var c = CC[lado][elegida], esCli = lado === "clientes", s = 0;
+    document.getElementById("cc-tipo").textContent = esCli ? "/ Cuenta corriente de un cliente :" : "/ Cuenta corriente de un proveedor :";
+    document.getElementById("cc-nombre").textContent = c.n + ".";
+    document.getElementById("cc-datos").textContent = c.datos;
+    document.getElementById("cc-saldo-label").textContent = esCli ? "Te debe al 30/11" : "Le debés al 30/11";
+    document.getElementById("cc-saldo").textContent = fmt(saldoDe(c));
+    var h = '<thead><tr><th scope="col">Fecha</th><th scope="col">Comprobante</th><th scope="col" class="m">' + (esCli ? "Debe" : "Haber") +
+      '<span class="que">' + (esCli ? "facturas" : "facturas") + '</span></th><th scope="col" class="m">' + (esCli ? "Haber" : "Debe") +
+      '<span class="que">' + (esCli ? "cobros y NC" : "pagos y NC") + '</span></th><th scope="col" class="m">Saldo</th></tr></thead><tbody>';
+    c.mov.forEach(function (m) {
+      s += m[3] - m[4];
+      h += '<tr><td class="num">' + m[0] + "</td><td>" + m[1] + '<span class="que">' + m[2] + '</span></td><td class="m' + (m[3] ? "" : " gris") + '">' + (m[3] ? fmt(m[3]) : "") +
+        '</td><td class="m' + (m[4] ? "" : " gris") + '">' + (m[4] ? fmt(m[4]) : "") + '</td><td class="m">' + fmt(s) + "</td></tr>";
+    });
+    h += '<tr class="total"><td colspan="4">Saldo al 30/11</td><td class="m">' + fmt(s) + "</td></tr>";
+    document.getElementById("tabla-mov").innerHTML = h + "</tbody>";
+    document.getElementById("cc-enviar-txt").textContent = esCli ? "Enviar resumen de cuenta" : "Pedirle su resumen de cuenta";
+    document.getElementById("cc-aviso").textContent = "";
+    document.getElementById("cc-imputar-bloque").hidden = !(esCli && elegida === 0);
+  }
+
+  // Imputación del cobro del 28/11 de Coworking Ejemplo: [comprobante, detalle, importe (NC en negativo)]
+  var PEND = [["FC 0002-00000141", "Consumo de octubre · vencía el 10/11", 162000], ["NC 0002-00000008", "Bonificación del 05/11", -4000]];
+  var COBRO = 158000;
+  document.getElementById("cc-pendientes").innerHTML = PEND.map(function (x, i) {
+    return '<label class="cc-pend"><input type="checkbox" data-p="' + i + '" checked><span>' + x[0] + '<span class="que">' + x[1] + '</span></span><span class="num">' + fmt(x[2]) + "</span></label>";
+  }).join("");
+  function imputar() {
+    var marcadas = PEND.filter(function (_, i) { return document.querySelector('[data-p="' + i + '"]').checked; });
+    var disponible = COBRO - marcadas.filter(function (x) { return x[2] < 0; }).reduce(function (s, x) { return s + x[2]; }, 0);
+    var aplicado = 0, queda = 0;
+    marcadas.filter(function (x) { return x[2] > 0; }).forEach(function (x) { var a = Math.min(x[2], disponible - aplicado); aplicado += a; queda += x[2] - a; });
+    var aCuenta = disponible - aplicado;
+    document.getElementById("cc-imp-res").innerHTML =
+      "<li><span>Cobro del 28/11</span><span class=\"num\">" + fmt(COBRO) + "</span></li>" +
+      "<li><span>Aplicado a facturas" + (disponible !== COBRO ? ", con la nota de crédito" : "") + '</span><span class="num">' + fmt(aplicado) + "</span></li>" +
+      "<li><span>Queda sin cancelar de la factura</span><span class=\"num" + (queda ? " cc-vencido" : "") + '">' + fmt(queda) + "</span></li>" +
+      '<li class="total"><span>Queda a cuenta del cliente</span><span class="num">' + fmt(aCuenta) + "</span></li>";
+  }
+  document.getElementById("cc-pendientes").addEventListener("change", imputar);
+  imputar();
+  asiento("tabla-asiento-cc", "28/11", "Cobro de Coworking Ejemplo",
+    [["Banco Sur", 158000, "Transferencia; se concilia con el extracto (R2)."]],
+    [["Clientes · Coworking Ejemplo", 158000, "Imputado a la FC 0002-00000141 ($ 162.000,00) menos la NC 0002-00000008 ($ 4.000,00)."]]);
+
+  var ladoBtns = document.querySelectorAll("#cc-lado .filtro");
+  Array.prototype.forEach.call(ladoBtns, function (b) {
+    b.addEventListener("click", function () {
+      Array.prototype.forEach.call(ladoBtns, function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+      lado = b.getAttribute("data-lado"); elegida = 0; pintarCC();
+    });
+  });
+  document.getElementById("tabla-cc").addEventListener("click", function (e) {
+    var b = e.target.closest(".cc-ver");
+    if (!b) return;
+    elegida = Number(b.getAttribute("data-i")); pintarCC();
+    var t = document.getElementById("cc-nombre"); t.focus();
+    document.getElementById("cc-ficha").scrollIntoView({ block: "start" });
+  });
+  document.getElementById("cc-enviar").addEventListener("click", function () {
+    var c = CC[lado][elegida], esCli = lado === "clientes";
+    document.getElementById("cc-aviso").textContent = esCli
+      ? "Listo (simulado): le mandamos a " + c.mail + " el resumen de cuenta al 30/11, con saldo de " + fmt(saldoDe(c)) + " y el detalle de cada comprobante. En la maqueta no sale nada."
+      : "Listo (simulado): le pedimos a " + c.n + " su resumen de cuenta para compararlo con el tuyo. En la maqueta no sale nada.";
+  });
+  pintarCC();
 })();
 </script>
 </body>

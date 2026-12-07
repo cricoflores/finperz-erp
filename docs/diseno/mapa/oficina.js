@@ -1,5 +1,5 @@
 // 01 · Tablero de la oficina: lo primero que ve una persona al entrar a finperz, antes de entrar a un negocio.
-// Cuatro perfiles de ejemplo. Personas, negocios, CUIT, clientes y montos inventados. Nada sale de este navegador.
+// Cinco perfiles de ejemplo. Personas, negocios, CUIT, clientes y montos inventados. Nada sale de este navegador.
 // Los íconos, el tema y la transición entre páginas vienen de mapa.js.
 (function () {
   "use strict";
@@ -77,6 +77,16 @@
       acceso: ["Diego Ejemplo", HERMANO],
       m: [["Producido en noviembre", txt("420 módulos"), "3 órdenes de producción"], ["Vendido", num(9264000), "386 módulos"], ["Insumos en stock", num(1870500), "2 insumos bajo el mínimo"]],
       cierre: { h: 3, t: 5, e: "aviso", txt: "Falta costear 1 orden" }
+    },
+    financiera: {
+      n: "Financiera Ejemplo", sub: "Préstamos personales · financiera", icono: "prestamo", titular: "Eduardo Ejemplo",
+      acceso: ["Eduardo Ejemplo"],
+      // Una financiera se mira distinto: cartera, cobranza contra lo esperado, mora por tramos y lo prestado en el mes.
+      m: [["Cartera vigente", num(186420000), "412 préstamos activos"],
+        ["Cobranza de noviembre", txt(pct(89.1)), fmt(31284000) + " de " + fmt(35120000) + " esperados"],
+        ["Mora", txt(pct(7.8)), fmt(14540760) + " · por tramos: 1-30 días $ 6,1 M · 31-60 $ 4,0 M · 61-90 $ 2,3 M · 90+ $ 2,1 M"],
+        ["Préstamos otorgados en noviembre", num(22800000), "38 préstamos, a 12 y 18 cuotas"]],
+      cierre: { h: 3, t: 5, e: "aviso", txt: "Falta devengar intereses" }
     }
   };
   var ESTADOS = {
@@ -221,6 +231,43 @@
           } }
         }
       }
+    },
+    {
+      id: "eduardo", n: "Eduardo Ejemplo", rol: "Financiera",
+      bajada: "Tu financiera presta a personas en cuotas: lo que importa es cuánto se cobra, cuánto está en mora y cuándo hay que devolverle a quien te fondea. Abajo, tus finanzas personales.",
+      hoy: [
+        { p: "hoy", t: "12 cuotas vencen hoy", d: "Préstamos personales · 9 se debitan solas, 3 se cobran por transferencia o en el local", monto: 1476000, neg: "Financiera Ejemplo", ic: "prestamo", a: "Ver las cuotas" },
+        { p: "hoy", t: "3 clientes pasaron a 60 días de mora", d: "Se les puede mandar el aviso o pasarlos a gestión de cobranza", monto: 864000, neg: "Financiera Ejemplo", ic: "prestamo", a: "Ver los clientes" },
+        { p: "semana", t: "Fondeo: vence el pago a un inversor", d: "Inversor Ejemplo · intereses de noviembre y una cuota de capital · vence el 10/12", monto: 2400000, neg: "Financiera Ejemplo", ic: "prestamo", a: "Ver el fondeo" },
+        { p: "semana", t: "Devengar los intereses de noviembre para cerrar el mes", d: "Los intereses se reconocen mes a mes, no cuando se cobran", neg: "Financiera Ejemplo", ic: "prestamo", a: "Devengar" },
+        { p: "semana", t: "Pagar la Visa Banco Norte: vence el 14/12", d: "Resumen de noviembre", monto: 398640, neg: "Personal", ic: "casa", a: "Ver el resumen" },
+        { p: "mes", t: "Vence el IVA de noviembre el 18/12", d: "Financiera Ejemplo", neg: "Impuestos", ic: "calendario", a: "Ver vencimientos" }
+      ],
+      negocios: ["financiera"],
+      mono: [],
+      noAplica: "Financiera Ejemplo es responsable inscripta (IVA): no tiene semáforo de monotributo.",
+      personal: {
+        cuentas: [["Banco Norte", 1120400], ["Billetera virtual", 254300]],
+        gastos: 1105000, presupuesto: 1300000, rubros: [["Casa y servicios", 412500], ["Súper", 380200], ["Salidas", 312300]],
+        tarjetas: [["Visa Banco Norte", 398640, "14/12"]]
+      },
+      metricas: {
+        defecto: ["mora", "cobranza", "plata"],
+        extra: {
+          mora: { t: "Mora por tramos", d: "Cuotas vencidas sin cobrar, según los días de atraso.", html: function () {
+            return cifra("Al 30/11 · " + pct(7.8) + " de la cartera", fmt(14540760)) +
+              barras([["1 a 30 días", 6120000], ["31 a 60 días", 3980000], ["61 a 90 días", 2310760], ["Más de 90 días", 2130000]], 14540760);
+          } },
+          cobranza: { t: "Cobranza del mes contra lo esperado", d: "Lo que se cobró de las cuotas que vencían en el mes.", html: function () {
+            return cifra("Noviembre", pct(89.1)) + '<ul class="filas">' + fila("Esperado (cuotas del mes)", num(35120000)) + fila("Cobrado", num(31284000)) +
+              fila("Falta cobrar", egreso(3836000)) + fila("Cobrado de cuotas atrasadas", num(2148000)) + "</ul>";
+          } },
+          otorgados: { t: "Préstamos otorgados", d: "Cuántos préstamos salieron en el mes y por cuánto.", html: function () {
+            return cifra("Noviembre", fmt(22800000)) + '<ul class="filas">' + fila("Préstamos", txt("38")) + fila("Monto promedio", num(600000)) +
+              fila("Plazo más pedido", txt("12 cuotas")) + fila("Solicitudes rechazadas", txt("11")) + "</ul>";
+          } }
+        }
+      }
     }
   ];
 
@@ -229,25 +276,29 @@
     ana: [["Honorarios del estudio", 690000], ["Software Ejemplo", 650000], ["Café Ejemplo", 214300]],
     bruno: [["Fotografía Ejemplo", 440000], ["Café Ejemplo (compartido)", 214300]],
     carla: [["Consultorio Ejemplo", 276000], ["Cosmética Ejemplo", 38600]],
-    diego: [["Gimnasio Ejemplo", 112000], ["Fábrica Ejemplo", 1932000]]
+    diego: [["Gimnasio Ejemplo", 112000], ["Fábrica Ejemplo", 1932000]],
+    eduardo: [["Cuotas vencidas (mora)", 14540760], ["Cuotas que vencen esta semana", 8240000]]
   };
   var PLATA = {
     ana: [["Café Ejemplo", 4206400], ["Software Ejemplo", 1874500], ["Personal", 4096830.5]],
     bruno: [["Fotografía Ejemplo", 612300], ["Personal", 973420.75]],
     carla: [["Consultorio Ejemplo", 418200], ["Cosmética Ejemplo", 96400], ["Personal", 689590.3]],
-    diego: [["Gimnasio Ejemplo", 2318900], ["Fábrica Ejemplo", 3104250], ["Personal", 2145440.9]]
+    diego: [["Gimnasio Ejemplo", 2318900], ["Fábrica Ejemplo", 3104250], ["Personal", 2145440.9]],
+    eduardo: [["Financiera Ejemplo", 9842300], ["Personal", 1374700]]
   };
   var FACTURADO = {
     ana: [["Café Ejemplo", 18426300], ["Software Ejemplo", 1950000], ["Honorarios del estudio", 1205000]],
     bruno: [["Fotografía Ejemplo", 1420000]],
     carla: [["Consultorio Ejemplo", 1088000], ["Cosmética Ejemplo", 684300]],
-    diego: [["Fábrica Ejemplo", 9264000], ["Gimnasio Ejemplo", 4984000]]
+    diego: [["Fábrica Ejemplo", 9264000], ["Gimnasio Ejemplo", 4984000]],
+    eduardo: [["Intereses devengados de Financiera Ejemplo", 9612000]]
   };
   var DEBES = {
     ana: [["Proveedores de Café Ejemplo", 1342800], ["Tarjetas personales", 898190.4]],
     bruno: [["Equipo de foto (cuota 4 de 6)", 120000], ["Tarjeta personal", 356420]],
     carla: [["Pedido del catálogo del ciclo", 182400], ["Tarjeta personal", 248930.2]],
-    diego: [["Insumos de Fábrica Ejemplo", 1480000], ["Alquiler del gimnasio", 950000], ["Tarjetas personales", 660950.6]]
+    diego: [["Insumos de Fábrica Ejemplo", 1480000], ["Alquiler del gimnasio", 950000], ["Tarjetas personales", 660950.6]],
+    eduardo: [["Pago a Inversor Ejemplo", 2400000], ["Tarjeta personal", 398640]]
   };
   function comunes(p) {
     return {

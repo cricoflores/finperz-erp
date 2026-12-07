@@ -671,3 +671,34 @@ select.campo { appearance: auto; }
 .cierre-compacto .progreso span { height: 4px; }
 .cierre-compacto .link-cierre { font: 500 14px/20px var(--font-sans); text-underline-offset: 3px; white-space: nowrap; }
 .cierre-compacto .link-cierre::after { content: " →"; color: var(--fuego-text); font-family: var(--font-mono); }
+
+/* 09 · cuentas corrientes */
+.cc-resumen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-4); margin-bottom: var(--space-6); }
+.cc-resumen .card { padding: var(--space-4); display: grid; gap: var(--space-2); align-content: start; }
+.cc-resumen .cifra-grande { margin-left: 0; text-align: left; }
+.cc-vencido { color: var(--fuego-text); }
+.informe .cc-ver { height: 32px; font-size: 13px; padding: 0 var(--space-3); white-space: nowrap; }
+.cc-ficha { margin-top: var(--space-6); display: grid; gap: var(--space-3); scroll-margin-top: var(--space-4); }
+.cc-ficha > *, .cc-resumen > * { min-width: 0; }
+.cc-ficha-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); flex-wrap: wrap; }
+.cc-ficha-cab h3 { margin: var(--space-1) 0 var(--space-1); }
+.cc-saldo { display: grid; justify-items: end; gap: var(--space-1); }
+.cc-saldo .cifra-grande { margin-left: 0; }
+.cc-sub { margin: var(--space-2) 0 0; font-size: 16px; font-weight: 500; }
+.cc-acciones { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
+.cc-imputar { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: var(--space-2); }
+.cc-pend { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-3); align-items: baseline; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; font-size: 14px; line-height: 20px; }
+.cc-pend input { accent-color: var(--ink); width: 18px; height: 18px; margin: 0; align-self: center; }
+.cc-pend .que { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.cc-pend .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.cc-imp-res { margin-top: var(--space-3); }
+@media (max-width: 800px) { .cc-resumen { grid-template-columns: 1fr; } .cc-saldo { justify-items: start; } }
+@media (max-width: 640px) { .cc-ficha { padding: var(--space-4); } }
+
+/* 08 · oficial, presupuesto o comparado */
+.vista-informe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
+.vista-informe .selector { margin-bottom: 0; }
+.vista-informe .btn { height: 36px; font-size: 14px; }
+.informe .desfav { color: var(--fuego-text); }
+.informe .fav { color: var(--ink); }
+.tabla-wrap { position: relative; } /* que los textos solo para lectores (.sr) de una tabla no estiren la página */

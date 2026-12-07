@@ -29,7 +29,7 @@
 <main>
   <p class="label">/ Adentro de un negocio :</p>
   <h1>El menú del negocio.</h1>
-  <p class="bajada">Catorce secciones, siempre las mismas, en dos bloques: <strong style="font-weight:500">Gestión</strong> (ventas, compras, stock y tesorería: el día a día del negocio) y <strong style="font-weight:500">Contabilidad</strong> (el libro, los informes y, adentro, el cierre del mes). Arriba de todo, Inicio: cómo viene la empresa. Abajo, configuración, personas y el asistente. Lo que cambia de ronda a ronda es lo que hay adentro de cada una. Además, algunos módulos de gestión se activan según el tipo de negocio (cuotas, producción, salud, reventa por catálogo). El chip dice en qué ronda llega cada cosa: <span class="ronda hecha">R0</span> ya está, <span class="ronda sigue">R1</span> es lo que sigue, el resto viene después.</p>
+  <p class="bajada">Quince secciones, siempre las mismas, en dos bloques: <strong style="font-weight:500">Gestión</strong> (ventas, compras, stock y tesorería: el día a día del negocio) y <strong style="font-weight:500">Contabilidad</strong> (el libro, los informes, el presupuesto y, adentro, el cierre del mes). Arriba de todo, Inicio: cómo viene la empresa. Abajo, configuración, personas y el asistente. Lo que cambia de ronda a ronda es lo que hay adentro de cada una. Además, algunos módulos de gestión se activan según el tipo de negocio (cuotas, producción, salud, reventa por catálogo, préstamos). El chip dice en qué ronda llega cada cosa: <span class="ronda hecha">R0</span> ya está, <span class="ronda sigue">R1</span> es lo que sigue, el resto viene después.</p>
 
   <div class="marco">
     <aside class="lateral" aria-label="Menú de Café Ejemplo (maqueta)">
@@ -53,6 +53,7 @@
         <li><a href="#libro"><svg class="ico"><use href="#i-libro"/></svg>Libro<span class="ronda sigue">R1</span></a></li>
         <li><a href="#informes"><svg class="ico"><use href="#i-informe"/></svg>Informes<span class="ronda sigue">R1</span></a></li>
         <li><a href="#tablero"><svg class="ico"><use href="#i-tablero"/></svg>Tablero de cierre<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#presupuesto"><svg class="ico"><use href="#i-presupuesto"/></svg>Presupuesto<span class="ronda despues">Más adelante</span></a></li>
       </ul>
       <ul class="pie-menu">
         <li><a href="#configuracion"><svg class="ico"><use href="#i-config"/></svg>Configuración<span class="ronda hecha">R0</span></a></li>
@@ -90,6 +91,8 @@
           <li><span>Clientes<span class="que">El consumidor final de todos los días y las empresas con cuenta corriente.</span></span><span class="ronda sigue">R1</span></li>
           <li><span>Ventas del día<span class="que">Hoy vienen de Fudo, por canal y por medio de pago.</span></span><span class="ronda sigue">R1</span></li>
           <li><span>Cuentas a cobrar y cobranzas<span class="que">Liquidaciones de tarjetas, QR y apps, y clientes con cuenta corriente.</span></span><span class="ronda">R2</span></li>
+          <li><span>Cuentas corrientes de clientes<span class="que">Saldo y antigüedad de la deuda de cada cliente (al día, 30, 60, 90 y más de 90 días), movimientos con saldo corrido, imputar un cobro a sus facturas y mandar el resumen de cuenta. Los cobros se concilian con los bancos. <a href="09-gestion.html#cuentas">Ver las cuentas corrientes</a>.</span></span><span class="ronda">R2</span></li>
+          <li><span>Intereses por mora a clientes<span class="que">Calcular y facturar el interés de lo que se pagó tarde.</span></span><span class="ronda despues">Más adelante</span></li>
           <li><span>Facturación electrónica ARCA<span class="que">Emitir la factura desde finperz, sin entrar a la página de ARCA.</span></span><span class="ronda despues">Después de la v1</span></li>
           <li><span>Listas de precios</span><span class="ronda despues">Más adelante</span></li>
         </ul>
@@ -102,6 +105,8 @@
           <li><span>Proveedores</span><span class="ronda sigue">R1</span></li>
           <li><span>Facturas de compra y gastos<span class="que">Hoy los gastos pagados por caja vienen de Fudo.</span></span><span class="ronda sigue">R1</span></li>
           <li><span>Cuentas a pagar y vencimientos<span class="que">Qué vence esta semana y qué ya venció. Los pagos con tarjeta, en R3.</span></span><span class="ronda">R2 y R3</span></li>
+          <li><span>Cuentas corrientes de proveedores<span class="que">Lo que le debés a cada proveedor y desde cuándo, movimientos con saldo corrido e imputar un pago a sus facturas. Los pagos se concilian con los bancos. <a href="09-gestion.html#cuentas">Ver las cuentas corrientes</a>.</span></span><span class="ronda">R2</span></li>
+          <li><span>Intereses por mora de proveedores<span class="que">Registrar el recargo que cobra un proveedor por pagarle tarde.</span></span><span class="ronda despues">Más adelante</span></li>
           <li><span>Órdenes de compra</span><span class="ronda despues">Más adelante</span></li>
           <li><span>Cargar una factura con una foto<span class="que">La IA lee proveedor, fecha, número e importe y propone el asiento.</span></span><span class="ronda despues">Más adelante</span></li>
         </ul>
@@ -130,12 +135,13 @@
 
       <section class="seccion" id="modulos">
         <div class="seccion-titulo"><svg class="ico"><use href="#i-mas"/></svg><h3>Según tu negocio.</h3><span class="ronda despues">Más adelante</span></div>
-        <p class="small muted" style="margin:var(--space-2) 0 0">Módulos de gestión que se activan solos según el tipo de negocio que se declara en el cuestionario de entrada (R0). Aparecen dentro de Gestión, al lado de Ventas y Compras; un negocio que no los necesita no los ve. Cada uno genera sus asientos por el mismo motor. <a href="01-oficina.html">Verlos en la oficina de los cuatro perfiles</a>.</p>
+        <p class="small muted" style="margin:var(--space-2) 0 0">Módulos de gestión que se activan solos según el tipo de negocio que se declara en el cuestionario de entrada (R0). Aparecen dentro de Gestión, al lado de Ventas y Compras; un negocio que no los necesita no los ve. Cada uno genera sus asientos por el mismo motor. <a href="01-oficina.html">Verlos en la oficina de los cinco perfiles</a>.</p>
         <ul class="sub-lista">
           <li><span>Suscripciones y cuotas<span class="que">Se activa en gimnasios, clubes, institutos y software. Alumnos o abonados, cuota mensual, débito automático, altas y bajas, y cuotas vencidas con recordatorio.</span></span><span class="ronda despues">Más adelante</span></li>
           <li><span>Producción<span class="que">Se activa en fábricas y talleres. Órdenes de producción, consumo de insumos, stock de insumos bajo el mínimo y costo por unidad fabricada.</span></span><span class="ronda despues">Más adelante</span></li>
           <li><span>Servicios de salud<span class="que">Se activa en consultorios y profesionales de la salud. Sesiones por paciente, particulares y por obra social, y lotes mensuales a cada obra social con su fecha de cobro.</span></span><span class="ronda despues">Más adelante</span></li>
           <li><span>Reventa por catálogo<span class="que">Se activa en reventa de cosmética, ropa o similares. Pedido por ciclo del catálogo, stock bajo, margen de reventa y lo que se le debe a la marca.</span></span><span class="ronda despues">Más adelante</span></li>
+          <li><span>Préstamos y cartera<span class="que">Se activa en financieras y negocios que prestan plata en cuotas. Solicitudes y aprobación; otorgamiento con plan de cuotas (sistema francés o alemán, tasa y costo financiero total); cobranza y mora por tramos; devengamiento de intereses mes a mes; previsión por incobrabilidad; y fondeo, con inversores o líneas de crédito. <a href="01-oficina.html#eduardo">Verlo en la oficina de Eduardo</a>.</span></span><span class="ronda despues">Más adelante</span></li>
           <li><span>Facturación electrónica ARCA<span class="que">Para cualquier negocio que factura (servicios, profesionales, comercios). Emitir desde finperz, también en lote, sin entrar a la página de ARCA. Es la misma de Ventas.</span></span><span class="ronda despues">Después de la v1</span></li>
           <li><span>Honorarios del estudio<span class="que">No es de un negocio: va en <a href="06-estudio.html#honorarios">Mi estudio</a>, solo para contadores. Abono por cliente, facturar en lote y emitida, cobrada o vencida; suma al semáforo del CUIT del contador.</span></span><span class="ronda despues">Más adelante</span></li>
         </ul>
@@ -208,6 +214,18 @@
           <li><span>Conteo de stock y semáforo del monotributo<span class="que">Lista de productos con cantidad; alertas al 80 % y al 95 %.</span></span><span class="ronda">R6</span></li>
           <li><span>Historial del cierre<span class="que">Qué hizo la IA, qué se aceptó con motivo y quién aprobó.</span></span><span class="ronda">R7</span></li>
         </ul>
+      </section>
+
+      <section class="seccion" id="presupuesto">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-presupuesto"/></svg><h3>Presupuesto.</h3><span class="ronda despues">Más adelante</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">Cuánto pensás vender, gastar e invertir, mes por mes, para después compararlo con lo que pasó. <a href="08-informes.html#resultados">Ver el comparado en Informes</a>.</p>
+        <ul class="sub-lista">
+          <li><span>Presupuesto anual por cuenta y por mes<span class="que">Ventas, costos, gastos, sueldos e inversiones, en una grilla de doce meses.</span></span><span class="ronda despues">Más adelante</span></li>
+          <li><span>Tres formas de armarlo<span class="que">Desde cero, copiando el año anterior con un porcentaje de aumento, o propuesto por la IA a partir de la historia del negocio.</span></span><span class="ronda despues">Más adelante</span></li>
+          <li><span>Versiones<span class="que">Original y revisado: se guarda el original y se compara contra el que elijas.</span></span><span class="ronda despues">Más adelante</span></li>
+          <li><span>Oficial, presupuesto o comparado en cada informe<span class="que">Real contra presupuesto, con el desvío en pesos y en porcentaje. La descarga respeta lo elegido.</span></span><span class="ronda despues">Más adelante</span></li>
+        </ul>
+        <p class="aviso" style="margin:var(--space-3) 0 0"><strong style="font-weight:500">El presupuesto es un libro aparte.</strong> Nunca toca la contabilidad oficial: no genera asientos en el libro, no cambia saldos ni el cierre. Los asientos oficiales siguen intactos (G1).</p>
       </section>
 
       <div class="bloque-sec" id="ajustes">

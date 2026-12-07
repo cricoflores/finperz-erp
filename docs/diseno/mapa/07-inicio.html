@@ -94,7 +94,7 @@
     }).join("") + fila("Total", num(total), "total") + "</ul>";
   }
 
-  var VENTAS = { nov: 18426300, oct: 17102850, nov25: 12940100 };
+  var VENTAS = { nov: 18426300, oct: 17102850, nov25: 12940100, pres: 17800000 };
   var TICKETS = { nov: 1987, oct: 1954 };
   var SERIE = [14986200, 11843900, 12355700, 13620300, 14108800, 14795100, 15930600, 15204400, 16433900, 16208700, 17102850, 18426300];
   var MESES = ["D", "E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N"];
@@ -125,6 +125,13 @@
         fila("Contra octubre (" + fmt(VENTAS.oct) + ")", vari(VENTAS.nov, VENTAS.oct)) +
         fila("Contra noviembre 2025 (" + fmt(VENTAS.nov25) + ")", vari(VENTAS.nov, VENTAS.nov25)) + "</ul>" +
         nota("Sin propinas. El año pasado aparece si importás ese Fudo.");
+    } },
+    presupuesto: { t: "Ventas contra presupuesto", r: "Más adelante", d: "Lo vendido en el mes contra lo presupuestado.", f: "Presupuesto", html: function () {
+      var d = VENTAS.nov - VENTAS.pres;
+      return cifra("Noviembre", fmt(VENTAS.nov)) + '<ul class="filas">' +
+        fila("Presupuesto (versión revisada)", num(VENTAS.pres)) +
+        fila("Desvío", '<span class="num">' + (d > 0 ? "+ " : "") + fmt(d) + " · " + (d > 0 ? "+ " : "") + pct(d / VENTAS.pres * 100) + "</span>") + "</ul>" +
+        nota('Vendiste más de lo presupuestado. El presupuesto es un libro aparte: no toca el oficial. <a href="08-informes.html#resultados">Ver el comparado</a>.');
     } },
     resultado: { t: "Resultado del mes", r: "R1", d: "Lo que quedó después de todos los gastos, y el margen.", f: "Fudo", html: function () {
       return cifra("Noviembre", fmt(RESULTADO.nov)) + '<ul class="filas">' +
@@ -210,7 +217,7 @@
   var grilla = document.getElementById("metricas");
   var avisoCambio = document.getElementById("aviso-cambio");
 
-  function chip(r) { return '<span class="ronda' + (r === "R1" ? " sigue" : "") + '" title="Llega en ' + r + '">' + r + "</span>"; }
+  function chip(r) { return '<span class="ronda' + (r === "R1" ? " sigue" : r === "Más adelante" ? " despues" : "") + '" title="' + (r === "Más adelante" ? "Llega más adelante" : "Llega en " + r) + '">' + r + "</span>"; }
   function boton(acc, id, ico, txt, off) {
     return '<button class="btn-ico" type="button" data-acc="' + acc + '" data-id="' + id + '" aria-label="' + txt + '" title="' + txt + '"' + (off ? " disabled" : "") + '><svg class="ico" aria-hidden="true"><use href="#i-' + ico + '"/></svg></button>';
   }

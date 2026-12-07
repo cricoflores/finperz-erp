@@ -44,7 +44,10 @@
     tarjeta: '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>',
     billetera: '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><path d="M4 7.5V18a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-3"/><path d="M4 7.5A1.5 1.5 0 0 0 5.5 9H19a1 1 0 0 1 1 1v3"/><path d="M20 13h-3.5a1.5 1.5 0 0 0 0 3H20z"/>',
     semaforo: '<rect x="8" y="2.5" width="8" height="19" rx="3"/><circle cx="12" cy="7" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="17" r="1.5"/>',
-    tesoreria: '<rect x="3" y="6.5" width="18" height="13" rx="2"/><path d="M3 10.5h18"/><path d="M16 15h2"/><path d="M6 6.5l9-3 1.5 3"/>'
+    tesoreria: '<rect x="3" y="6.5" width="18" height="13" rx="2"/><path d="M3 10.5h18"/><path d="M16 15h2"/><path d="M6 6.5l9-3 1.5 3"/>',
+    prestamo: '<circle cx="12" cy="12" r="9"/><path d="M9 15l6-6"/><circle cx="9.3" cy="9.3" r="1.1"/><circle cx="14.7" cy="14.7" r="1.1"/>',
+    cuenta: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/><path d="M15 16h1"/>',
+    presupuesto: '<path d="M4 20V4"/><path d="M4 20h16"/><path d="M7.5 15l4-4.5 3 2.5 5-6" stroke-dasharray="2.2 2.2"/><path d="M7.5 17l4-3 3 1.5 5-4"/>'
   };
   function sprite() {
     var s = '<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">';
