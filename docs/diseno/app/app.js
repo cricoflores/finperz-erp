@@ -148,9 +148,34 @@
   var TOPE = { cuit: "27-00000000-0", titular: "Ana Ejemplo", categoria: "D", tope: 22000000 };
   var PERSONAL = {
     cuentas: [{ id: "bn", n: "Banco Norte · caja de ahorro", s: 1284350 }, { id: "bv", n: "Billetera virtual", s: 312640.5 }, { id: "ef", n: "Efectivo", s: 48000 }],
-    rubros: [{ id: "super", n: "Súper y almacén", p: 420000, g: 318540 }, { id: "salidas", n: "Salidas", p: 150000, g: 162300 }, { id: "transporte", n: "Transporte", p: 90000, g: 41200 }, { id: "hogar", n: "Hogar y servicios", p: 210000, g: 188900 }],
-    tarjetas: [{ id: "visa", n: "Visa Banco Norte", vence: "2026-12-10", s: 412380 }, { id: "master", n: "Mastercard Banco Sur", vence: "2026-12-17", s: 186720.4 }]
+    // p: presupuesto de diciembre · g: gastado al 07/12 · sobra: lo que quedó de noviembre · arr: pasa lo que sobra al mes siguiente
+    rubros: [
+      { id: "super", n: "Súper y almacén", p: 420000, g: 318540, sobra: 35000, arr: true },
+      { id: "salidas", n: "Salidas", p: 150000, g: 162300, sobra: 0, arr: false },
+      { id: "transporte", n: "Transporte", p: 90000, g: 41200, sobra: 12400, arr: false },
+      { id: "servicios", n: "Servicios", p: 210000, g: 151300, sobra: 0, arr: false },
+      { id: "salud", n: "Salud", p: 80000, g: 22000, sobra: 18000, arr: true },
+      { id: "hogar", n: "Hogar", p: 120000, g: 103600, sobra: 0, arr: false }
+    ],
+    tarjetas: [{ id: "visa", n: "Visa Banco Norte", vence: "2026-12-10", s: 412380 }, { id: "master", n: "Mastercard Banco Sur", vence: "2026-12-17", s: 186720.4 }],
+    metas: [
+      { id: "emergencia", n: "Fondo de emergencia", objetivo: 1500000, ahorrado: 960000, fecha: "2027-06-30" },
+      { id: "vacaciones", n: "Vacaciones en la costa", objetivo: 900000, ahorrado: 315000, fecha: "2027-01-15" }
+    ],
+    cuotas: [
+      { tarjeta: "Visa Banco Norte", que: "Heladera", n: 4, de: 12, cuota: 58300 },
+      { tarjeta: "Visa Banco Norte", que: "Zapatillas", n: 2, de: 3, cuota: 24900 },
+      { tarjeta: "Mastercard Banco Sur", que: "Notebook", n: 7, de: 18, cuota: 41250 }
+    ],
+    prestamo: { n: "Préstamo personal · Banco Sur", n_: 9, de: 24, cuota: 96800, proxima: "2026-12-15", tasa: "Tasa fija (inventada)" },
+    pareja: "Leo Ejemplo",
+    compartidos: [
+      { desc: "Súper del sábado", monto: 64000, pago: "yo", mia: 50, f: "2026-12-05" },
+      { desc: "Luz de noviembre", monto: 38600, pago: "otro", mia: 50, f: "2026-12-03" },
+      { desc: "Regalo para la abuela", monto: 45000, pago: "yo", mia: 60, f: "2026-12-01" }
+    ]
   };
+  var DIAS_QUEDAN = 25; // del 07/12 al 31/12, contando hoy
   var PRONTO = {
     ventas: ["Ventas llega pronto.", "A quién le vendiste, cuánto y qué te deben.", ["Clientes y cuentas corrientes", "Ventas del día por canal y medio de pago", "Cobranzas de tarjetas, QR y apps", "Facturación electrónica ARCA, después de la v1"]],
     compras: ["Compras llega pronto.", "A quién le compraste, qué le debés y cuándo vence.", ["Proveedores", "Facturas de compra y gastos", "Lo que vence esta semana", "Cargar una factura con una foto, más adelante"]],
@@ -170,7 +195,8 @@
   var CLAVE = "finperz-app-v1";
   function base() {
     return { negocio: "cafe", hechos: [], metricas: ["ventas", "resultado", "plata", "gasto"], bandeja: {}, reglas: [], extras: { cafe: [], software: [] },
-      revertidos: { cafe: {}, software: {} }, cajaArreglada: false, cerrado: {}, gastos: [], ingresos: [], avisos: [] };
+      revertidos: { cafe: {}, software: {} }, cajaArreglada: false, cerrado: {}, gastos: [], ingresos: [], avisos: [],
+      finTab: "resumen", presup: {}, categorias: [], arrastre: {}, metas: {}, chat: [], saldadoIdx: null };
   }
   var S = (function () {
     var b = base(), d = null;
@@ -217,17 +243,30 @@
   function personal() {
     var cuentas = PERSONAL.cuentas.map(function (c) { return { id: c.id, n: c.n, s: c.s }; });
     var tarjetas = PERSONAL.tarjetas.map(function (t) { return { id: t.id, n: t.n, vence: t.vence, s: t.s }; });
-    var rubros = PERSONAL.rubros.map(function (r) { return { id: r.id, n: r.n, p: r.p, g: r.g }; });
+    var rubros = PERSONAL.rubros.concat(S.categorias || []).map(function (r) {
+      var p = S.presup && S.presup[r.id] !== undefined ? S.presup[r.id] : r.p;
+      var arr = S.arrastre && S.arrastre[r.id] !== undefined ? S.arrastre[r.id] : !!r.arr;
+      return { id: r.id, n: r.n, p: p, g: r.g || 0, sobra: r.sobra || 0, arr: arr, nueva: !!r.nueva };
+    });
+    var saldo = S.saldadoIdx !== null && S.saldadoIdx !== undefined;
+    var compartidos = saldo ? [] : PERSONAL.compartidos.slice();
     S.ingresos.forEach(function (i) { cuentas.forEach(function (c) { if (c.id === i.cuenta) c.s += i.monto; }); });
-    S.gastos.forEach(function (g) {
-      rubros.forEach(function (r) { if (r.id === g.rubro) r.g += g.monto; });
+    S.gastos.forEach(function (g, gi) {
+      var parte = g.comp ? g.monto * g.comp / 100 : g.monto;
+      var cat = rubros.filter(function (r) { return r.id === g.rubro; })[0] || rubros[0];
+      cat.g += parte;
       cuentas.forEach(function (c) { if (c.id === g.medio) c.s -= g.monto; });
       tarjetas.forEach(function (t) { if (t.id === g.medio) t.s += g.monto; });
+      if (g.comp && !(saldo && gi < S.saldadoIdx)) compartidos.unshift({ desc: g.desc, monto: g.monto, pago: "yo", mia: g.comp, f: g.fecha });
     });
+    rubros.forEach(function (r) { r.tope = r.p + (r.arr ? r.sobra : 0); r.ratio = r.tope ? r.g / r.tope : 0; r.estado = r.ratio >= 1 ? "pasado" : r.ratio >= .8 ? "aviso" : "ok"; });
     var disp = cuentas.reduce(function (s, c) { return s + c.s; }, 0);
-    var gast = rubros.reduce(function (s, r) { return s + r.g; }, 0), pres = rubros.reduce(function (s, r) { return s + r.p; }, 0);
+    var gast = rubros.reduce(function (s, r) { return s + r.g; }, 0), pres = rubros.reduce(function (s, r) { return s + r.tope; }, 0);
     var tarj = tarjetas.reduce(function (s, t) { return s + t.s; }, 0);
-    return { cuentas: cuentas, tarjetas: tarjetas, rubros: rubros, disp: disp, gast: gast, pres: pres, tarj: tarj };
+    var teDeben = 0, debes = 0;
+    compartidos.forEach(function (c) { if (c.pago === "yo") teDeben += c.monto * (100 - c.mia) / 100; else debes += c.monto * c.mia / 100; });
+    var metas = PERSONAL.metas.map(function (m) { return { id: m.id, n: m.n, objetivo: m.objetivo, fecha: m.fecha, ahorrado: m.ahorrado + ((S.metas || {})[m.id] || 0) }; });
+    return { cuentas: cuentas, tarjetas: tarjetas, rubros: rubros, disp: disp, gast: gast, pres: pres, tarj: tarj, compartidos: compartidos, teDeben: teDeben, debes: debes, metas: metas };
   }
   function suma(arr) { return arr.reduce(function (s, x) { return s + x[1]; }, 0); }
   function topeUsado() { return NEG.software.m.serie.reduce(function (s, x) { return s + x; }, 0); }
@@ -718,34 +757,154 @@
   }
 
   /* ================= Pantalla 6: Mis finanzas ================= */
-  function hojaFinanzas() {
-    var p = personal();
-    var cuentas = p.cuentas.map(function (c) { return '<div class="fila"><span>' + c.n + '</span><span class="num">' + fmt(c.s) + "</span></div>"; }).join("");
-    var rubros = p.rubros.map(function (r) {
-      var pasa = r.g > r.p, pr = Math.min(100, r.g / r.p * 100);
-      return '<div class="rubro"><span>' + r.n + '</span><span class="num">' + fmt(r.g) + ' <span class="muted">/ ' + corto(r.p) + '</span></span><div class="barra-prog"><span class="' + (pasa ? "pasado" : "") + '" style="width:' + pr + '%"></span></div>' +
-        (pasa ? '<span class="chico neg" style="grid-column:1/-1">Te pasaste ' + fmt(r.g - r.p) + ".</span>" : "") + "</div>";
+  // Carga rápida: el asistente (simulado) entiende frases como "Gasté 12.500 en el súper con la Visa".
+  var PALABRAS = [
+    ["super", /s[uú]per|almac[eé]n|verduler|carnicer|chino|mercado de/],
+    ["salidas", /salida|bar\b|cine|restaur|cena|birra|helado|caf[eé]\b|delivery/],
+    ["transporte", /nafta|uber|taxi|remis|colectivo|sube|peaje|estacionamiento/],
+    ["servicios", /luz|gas\b|agua|internet|celular|cable|streaming/],
+    ["salud", /farmacia|m[eé]dic|remedio|dentista|prepaga|an[aá]lisis/],
+    ["hogar", /ferreter|limpieza|hogar|bazar|mueble|pintura/]
+  ];
+  function interpretar(t) {
+    var s = sinTildes(t);
+    var m = t.match(/(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s*(mil|lucas|k)?\b/i);
+    if (!m) return null;
+    var monto = parsear(m[1]); if (m[2]) monto *= 1000;
+    if (!(monto > 0)) return null;
+    var cat = null, conf = 2;
+    PALABRAS.forEach(function (p) { if (!cat && p[1].test(s)) cat = p[0]; });
+    if (!cat) { cat = "hogar"; conf = 1; }
+    var medio = /visa/.test(s) ? "visa" : /master/.test(s) ? "master" : /efectivo|cash|en mano/.test(s) ? "ef" : /billetera|qr|transferencia/.test(s) ? "bv" : /debito|banco/.test(s) ? "bn" : "ef";
+    var d = t.match(/\ben (?:el |la |los |las |lo de )?(.+?)(?= con | a medias| compartid|[.,]|$)/i);
+    var desc = d ? d[1].trim() : "";
+    desc = desc ? desc.charAt(0).toUpperCase() + desc.slice(1) : nombreRubro(cat);
+    var comp = /a medias|compartid|mitad|con leo|entre los dos/.test(s);
+    return { monto: monto, cat: cat, medio: medio, desc: desc, comp: comp, conf: conf, estado: "pendiente" };
+  }
+  function nombreRubro(id) { var r = personal().rubros.filter(function (x) { return x.id === id; })[0]; return r ? r.n : id; }
+  function nombreMedio(id) { var p = personal(); var x = p.cuentas.concat(p.tarjetas).filter(function (c) { return c.id === id; })[0]; return x ? x.n : id; }
+  function opcionesMedios(p, sel) { return p.cuentas.concat(p.tarjetas).map(function (c) { return '<option value="' + c.id + '"' + (c.id === sel ? " selected" : "") + ">" + c.n + "</option>"; }).join(""); }
+  function opcionesRubros(p, sel) { return p.rubros.map(function (r) { return '<option value="' + r.id + '"' + (r.id === sel ? " selected" : "") + ">" + r.n + "</option>"; }).join(""); }
+  function barraRubro(r, clave) {
+    var w = Math.min(100, r.ratio * 100);
+    return '<div class="barra-prog"><span class="mueve ' + (r.estado === "pasado" ? "fuego" : r.estado === "aviso" ? "fuego-suave" : "") + '" data-bar="' + clave + '" style="width:' + w + '%"></span></div>';
+  }
+  function estadoRubro(r) {
+    if (r.estado === "pasado") return '<span class="chico fuego-t" style="grid-column:1/-1">Te pasaste ' + fmt(r.g - r.tope) + ".</span>";
+    if (r.estado === "aviso") return '<span class="chico fuego-t" style="grid-column:1/-1">Usaste el ' + pct(r.ratio * 100, 0) + ". Te quedan " + fmt(r.tope - r.g) + ".</span>";
+    return "";
+  }
+  function totalMes(p) {
+    var queda = p.pres - p.gast, ratio = p.gast / p.pres, est = ratio >= 1 ? "pasado" : ratio >= .8 ? "aviso" : "ok";
+    return '<div class="card" style="display:grid;gap:10px"><div class="card-cab" style="margin:0"><h3>Diciembre.</h3><span class="num muted">' + fmt(p.gast) + " / " + corto(p.pres) + "</span></div>" +
+      '<div class="barra-prog"><span class="mueve ' + (est === "pasado" ? "fuego" : est === "aviso" ? "fuego-suave" : "") + '" data-bar="total" style="width:' + Math.min(100, ratio * 100) + '%"></span></div>' +
+      '<p class="small">' + (queda >= 0 ? "Te quedan <strong style=\"font-weight:500\">" + fmt(queda) + "</strong> para " + DIAS_QUEDAN + " días: unos " + fmtEntero(queda / DIAS_QUEDAN) + " por día." : "Te pasaste " + fmt(-queda) + " del presupuesto del mes.") + "</p></div>";
+  }
+  function chatHTML(p) {
+    var msgs = (S.chat || []).map(function (m, i) {
+      if (m.de === "yo") return '<div class="msg yo">' + esc(m.txt) + "</div>";
+      var cuerpo = '<div class="msg asis">' + m.txt;
+      var x = m.prop;
+      if (x && x.estado === "pendiente") {
+        cuerpo += '<div class="propuesta-gasto"><div class="pg-monto num">' + firmado(-x.monto) + '</div>' +
+          '<div class="pg-grilla"><label class="campo"><span class="chico muted">Categoría</span><select data-chat="cat" data-i="' + i + '">' + opcionesRubros(p, x.cat) + "</select></label>" +
+          '<label class="campo"><span class="chico muted">Medio</span><select data-chat="medio" data-i="' + i + '">' + opcionesMedios(p, x.medio) + "</select></label></div>" +
+          '<label class="check"><input type="checkbox" data-chat="comp" data-i="' + i + '"' + (x.comp ? " checked" : "") + ">Compartido con " + PERSONAL.pareja + " (50/50)</label>" +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ink btn-mini" type="button" data-act="chat-confirmar" data-i="' + i + '">' + ic("check") + 'Confirmar</button><button class="btn btn-tx" type="button" data-act="chat-descartar" data-i="' + i + '">Descartar</button></div></div>';
+      } else if (x && x.estado === "confirmado") cuerpo += '<div class="chico muted" style="margin-top:6px">' + ic("check") + " Cargado.</div>";
+      else if (x && x.estado === "descartado") cuerpo += '<div class="chico muted" style="margin-top:6px">Descartado.</div>';
+      return cuerpo + "</div>";
     }).join("");
+    return '<section class="chat" aria-labelledby="t-chat"><div class="card-cab" style="margin-bottom:8px"><h3 id="t-chat">Contame un gasto.</h3><span class="label">Asistente</span></div>' +
+      '<div class="msgs" id="msgs" aria-live="polite"><div class="msg asis">Escribilo como lo dirías. Por ejemplo: “Gasté 12.500 en el súper con la Visa”. Yo propongo la categoría y el medio; vos confirmás.</div>' + msgs + "</div>" +
+      '<form id="chat-form" class="chat-form" autocomplete="off"><label class="sr" for="chat-txt">Contame un gasto</label><input type="text" id="chat-txt" placeholder="Gasté 12.500 en el súper con la Visa"><button class="btn btn-ink" type="submit" aria-label="Enviar">' + ic("flecha") + "</button></form>" +
+      '<p class="chico muted" style="margin-top:8px">Más adelante, también por WhatsApp.</p></section>';
+  }
+  function tabResumen(p) {
+    var cuentas = p.cuentas.map(function (c) { return '<div class="fila"><span>' + c.n + '</span><span class="num">' + fmt(c.s) + "</span></div>"; }).join("");
+    var mini = p.rubros.map(function (r) {
+      return '<div class="rubro"><span>' + r.n + '</span><span class="num">' + corto(r.g) + ' <span class="muted">/ ' + corto(r.tope) + "</span></span>" + barraRubro(r, "r-" + r.id) + "</div>";
+    }).join("");
+    var medios = opcionesMedios(p, "bn");
+    return '<div class="card-negra fin-total"><span class="label">Plata disponible hoy</span><div class="kpi">' + fmt(p.disp) + '</div><span class="chico muted">Bancos, billetera y efectivo. No incluye lo de tus negocios.</span></div>' +
+      chatHTML(p) + totalMes(p) +
+      '<div><div class="card-cab" style="margin-bottom:12px"><h3>Por categoría.</h3><button class="btn btn-tx btn-mini" type="button" data-act="fin-tab" data-tab="presupuestos">Ver presupuestos ' + ic("der") + '</button></div><div class="rubros">' + mini + "</div></div>" +
+      '<div class="cuentas-lista">' + cuentas + "</div>" +
+      '<details class="card plegable"><summary><h3>Cargar un gasto a mano.</h3>' + ic("chev") + '</summary><form id="form-gasto" style="display:grid;gap:12px;margin-top:12px" novalidate><div class="form-gasto">' +
+      '<div class="campo"><label for="g-monto">Monto</label><input class="monto" type="text" inputmode="decimal" id="g-monto" placeholder="$ 0,00" autocomplete="off"></div>' +
+      '<div class="campo"><label for="g-fecha">Fecha</label><input type="date" id="g-fecha" value="' + HOY + '"></div>' +
+      '<div class="campo"><label for="g-rubro">Categoría</label><select id="g-rubro">' + opcionesRubros(p, "super") + "</select></div>" +
+      '<div class="campo"><label for="g-medio">Lo pagaste con</label><select id="g-medio">' + medios + "</select></div>" +
+      '<div class="campo ancho"><label for="g-desc">Qué fue</label><input type="text" id="g-desc" placeholder="Por ejemplo: verdulería"></div>' +
+      '<div class="campo ancho"><label class="check"><input type="checkbox" id="g-comp">Compartido con ' + PERSONAL.pareja + "</label>" +
+      '<label class="sr" for="g-pct">Tu parte</label><select id="g-pct"><option value="50">Mitad y mitad (50/50)</option><option value="60">Vos 60 %, ' + PERSONAL.pareja + ' 40 %</option><option value="70">Vos 70 %, ' + PERSONAL.pareja + " 30 %</option><option value=\"40\">Vos 40 %, " + PERSONAL.pareja + " 60 %</option></select></div></div>" +
+      '<div id="g-error" class="aviso error oculto" role="alert"></div>' +
+      '<button class="btn btn-ink" type="submit" style="justify-self:start">' + ic("mas") + "Cargar gasto</button></form></details>";
+  }
+  function tabPresupuestos(p) {
+    var filas = p.rubros.map(function (r) {
+      var edit = ui.editPres === r.id;
+      return '<div class="pres-fila"><div class="rubro"><span style="font-weight:500">' + r.n + '</span><span class="num">' + fmt(r.g) + ' <span class="muted">/ ' + fmt(r.tope) + "</span></span>" + barraRubro(r, "p-" + r.id) + estadoRubro(r) + "</div>" +
+        (edit ? '<form class="pres-edit" data-id="' + r.id + '"><label class="sr" for="pe-' + r.id + '">Presupuesto de ' + r.n + '</label><input class="monto" type="text" inputmode="decimal" id="pe-' + r.id + '" value="' + miles(Math.round(r.p)) + '"><button class="btn btn-ink btn-mini" type="submit">Guardar</button><button class="btn btn-tx" type="button" data-act="cancelar-pres">Cancelar</button></form>' :
+          '<div class="pres-pie"><label class="check chico"><input type="checkbox" data-act="arrastre" data-id="' + r.id + '"' + (r.arr ? " checked" : "") + ">Lo que sobra pasa a enero</label>" +
+          '<button class="btn btn-tx btn-mini" type="button" data-act="editar-pres" data-id="' + r.id + '">' + ic("lapiz") + "Editar " + fmtEntero(r.p) + "</button></div>") +
+        (r.arr && r.sobra ? '<p class="chico muted">Incluye ' + fmt(r.sobra) + " que sobraron en noviembre.</p>" : "") + "</div>";
+    }).join("");
+    return totalMes(p) + '<div><div class="card-cab" style="margin-bottom:4px"><h3>Presupuesto por categoría.</h3><span class="label">Mensual</span></div>' +
+      '<p class="chico muted" style="margin-bottom:8px">Avisamos al llegar al 80 % y cuando te pasás.</p>' + filas + "</div>" +
+      '<form id="form-cat" class="card" style="display:grid;gap:12px" novalidate><h3>Crear una categoría.</h3><div class="form-gasto">' +
+      '<div class="campo"><label for="nc-nombre">Nombre</label><input type="text" id="nc-nombre" placeholder="Por ejemplo: mascotas"></div>' +
+      '<div class="campo"><label for="nc-monto">Presupuesto mensual</label><input class="monto" type="text" inputmode="decimal" id="nc-monto" placeholder="$ 0,00"></div></div>' +
+      '<div id="nc-error" class="aviso error oculto" role="alert"></div><button class="btn btn-sec" type="submit" style="justify-self:start">' + ic("mas") + "Crear categoría</button></form>";
+  }
+  function mesesHasta(iso) { var d = fdate(iso), h = fdate(HOY); return Math.max(1, (d.getFullYear() - h.getFullYear()) * 12 + d.getMonth() - h.getMonth()); }
+  function tabMetas(p) {
+    return '<p class="small muted">Plata que separás para algo. No sale de tu presupuesto de gastos.</p>' + p.metas.map(function (m) {
+      var r = Math.min(1, m.ahorrado / m.objetivo), falta = Math.max(0, m.objetivo - m.ahorrado), meses = mesesHasta(m.fecha), segs = "";
+      for (var i = 0; i < 10; i++) segs += "<span" + (i < Math.floor(r * 10) ? ' class="on"' : "") + "></span>";
+      return '<article class="card" style="display:grid;gap:12px"><div class="card-cab" style="margin:0"><h3>' + m.n + '.</h3><span class="label">Para el ' + fcorta(m.fecha) + "/" + m.fecha.slice(0, 4) + "</span></div>" +
+        '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="kpi" style="font-size:32px">' + pct(r * 100, 0) + '</span><span class="num muted">' + fmt(m.ahorrado) + " de " + fmt(m.objetivo) + "</span></div>" +
+        '<div class="segs" role="img" aria-label="Llevás el ' + pct(r * 100, 0) + '">' + segs + "</div>" +
+        '<p class="small">' + (falta ? "Te faltan " + fmt(falta) + ": unos " + fmtEntero(falta / meses) + " por mes durante " + meses + (meses === 1 ? " mes." : " meses.") : "Llegaste a la meta.") + "</p>" +
+        '<form class="aportar" data-id="' + m.id + '"><label class="sr" for="ap-' + m.id + '">Sumar a ' + m.n + '</label><input class="monto" type="text" inputmode="decimal" id="ap-' + m.id + '" placeholder="$ 0,00"><button class="btn btn-sec btn-mini" type="submit">' + ic("mas") + "Sumar</button></form></article>";
+    }).join("");
+  }
+  function tabDeudas(p) {
+    var neto = p.teDeben - p.debes;
+    var comp = p.compartidos.slice(0, 5).map(function (c) {
+      var saldo = c.pago === "yo" ? c.monto * (100 - c.mia) / 100 : -c.monto * c.mia / 100;
+      return '<div class="fila"><span>' + esc(c.desc) + ' <span class="chico muted">· ' + fcorta(c.f) + " · pagó " + (c.pago === "yo" ? "vos" : PERSONAL.pareja.split(" ")[0]) + " · " + c.mia + "/" + (100 - c.mia) + '</span></span><span class="num' + (saldo < 0 ? " neg" : "") + '">' + firmado(saldo) + "</span></div>";
+    }).join("");
+    var cuotas = PERSONAL.cuotas.map(function (c) {
+      var faltan = c.de - c.n;
+      return '<div class="tarjeta-pagar"><span class="ic-caja">' + ic("tarjeta") + "</span><div><div>" + c.que + ' <span class="chico muted">· ' + c.tarjeta + '</span></div><div class="chico muted">Cuota ' + c.n + " de " + c.de + " · " + (faltan === 1 ? "falta 1" : "faltan " + faltan) + " · " + fmt(faltan * c.cuota) + ' en total</div></div><span class="num neg">' + firmado(-c.cuota) + '<span class="chico muted" style="display:block;text-align:right">por mes</span></span></div>';
+    }).join("");
+    var totalCuotas = PERSONAL.cuotas.reduce(function (s, c) { return s + c.cuota; }, 0);
+    var pr = PERSONAL.prestamo, faltanP = pr.de - pr.n_, segs = "";
+    for (var i = 0; i < 12; i++) segs += "<span" + (i < Math.round(pr.n_ / pr.de * 12) ? ' class="ink"' : "") + "></span>";
     var tarjetas = p.tarjetas.map(function (t) {
       return '<div class="tarjeta-pagar"><span class="ic-caja">' + ic("tarjeta") + "</span><div><div>" + t.n + '</div><div class="chico muted">Vence el ' + flarga(t.vence) + '</div></div><span class="num neg">' + firmado(-t.s) + "</span></div>";
     }).join("");
-    var medios = p.cuentas.map(function (c) { return '<option value="' + c.id + '">' + c.n + "</option>"; }).join("") + p.tarjetas.map(function (t) { return '<option value="' + t.id + '">' + t.n + "</option>"; }).join("");
-    return '<div class="velo" data-act="cerrar-capa"></div><section class="hoja" role="dialog" aria-modal="true" aria-labelledby="t-fin"><span class="agarre" aria-hidden="true"></span>' +
-      '<div class="hoja-cab"><div><span class="label">Personal · Ana Ejemplo</span><h2 id="t-fin" style="font-size:24px;margin-top:6px">Mis finanzas.</h2></div><button class="redondo" type="button" data-act="cerrar-capa" aria-label="Cerrar">' + ic("x") + "</button></div>" +
-      '<div class="hoja-cuerpo">' +
-      '<div class="card-negra fin-total"><span class="label">Plata disponible hoy</span><div class="kpi" data-cuenta="' + p.disp + '">' + fmt(p.disp) + '</div><span class="chico muted">Bancos, billetera y efectivo. No incluye lo de tus negocios.</span></div>' +
-      '<div class="cuentas-lista">' + cuentas + "</div>" +
-      '<div><div class="card-cab" style="margin-bottom:12px"><h3>Gastos de diciembre.</h3><span class="num muted">' + fmt(p.gast) + " / " + corto(p.pres) + '</span></div><div class="rubros">' + rubros + "</div></div>" +
+    return '<section class="card" style="display:grid;gap:8px" aria-labelledby="t-comp"><div class="card-cab" style="margin:0"><h3 id="t-comp">Gastos compartidos.</h3><span class="label">Con ' + PERSONAL.pareja + "</span></div>" +
+      '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="kpi" style="font-size:30px">' + fmt(Math.abs(neto)) + '</span><span class="small muted">' + (neto >= 0 ? PERSONAL.pareja + " te debe" : "Le debés a " + PERSONAL.pareja) + "</span></div>" +
+      '<p class="chico muted">Te deben ' + fmt(p.teDeben) + " · debés " + fmt(p.debes) + '.</p><div class="cuentas-lista">' + comp + "</div>" +
+      '<button class="btn btn-sec btn-mini" type="button" data-act="saldar" style="justify-self:start">' + ic("check") + "Marcar como saldado</button></section>" +
       '<div><div class="card-cab" style="margin-bottom:4px"><h3>Tarjetas a pagar.</h3><span class="num neg">' + firmado(-p.tarj) + "</span></div>" + tarjetas + "</div>" +
-      '<form id="form-gasto" class="card" style="display:grid;gap:12px" novalidate><h3>Cargar un gasto.</h3><div class="form-gasto">' +
-      '<div class="campo"><label for="g-monto">Monto</label><input class="monto" type="text" inputmode="decimal" id="g-monto" placeholder="$ 0,00" autocomplete="off"></div>' +
-      '<div class="campo"><label for="g-fecha">Fecha</label><input type="date" id="g-fecha" value="' + HOY + '"></div>' +
-      '<div class="campo"><label for="g-rubro">Rubro</label><select id="g-rubro">' + p.rubros.map(function (r) { return '<option value="' + r.id + '">' + r.n + "</option>"; }).join("") + "</select></div>" +
-      '<div class="campo"><label for="g-medio">Lo pagaste con</label><select id="g-medio">' + medios + "</select></div>" +
-      '<div class="campo ancho"><label for="g-desc">Qué fue</label><input type="text" id="g-desc" placeholder="Por ejemplo: verdulería"></div></div>' +
-      '<div id="g-error" class="aviso error oculto" role="alert"></div>' +
-      '<button class="btn btn-ink" type="submit" style="justify-self:start">' + ic("mas") + "Cargar gasto</button></form>" +
-      "</div></section>";
+      '<div><div class="card-cab" style="margin-bottom:4px"><h3>Cuotas pendientes.</h3><span class="num neg">' + firmado(-totalCuotas) + '<span class="chico muted"> /mes</span></span></div>' + cuotas + "</div>" +
+      '<section class="card" style="display:grid;gap:10px"><div class="card-cab" style="margin:0"><h3>' + pr.n + '.</h3><span class="label">' + pr.tasa + "</span></div>" +
+      '<div class="segs" role="img" aria-label="Pagaste ' + pr.n_ + " de " + pr.de + ' cuotas">' + segs + "</div>" +
+      '<div class="tres"><div><div class="label">Cuota</div><div class="v">' + corto(pr.cuota) + '</div></div><div><div class="label">Faltan</div><div class="v">' + faltanP + ' cuotas</div></div><div><div class="label">Saldo</div><div class="v">' + corto(faltanP * pr.cuota) + "</div></div></div>" +
+      '<p class="chico muted">Pagaste ' + pr.n_ + " de " + pr.de + ". Próxima cuota: " + flarga(pr.proxima) + ".</p></section>";
+  }
+  function hojaFinanzas() {
+    var p = personal(), tab = S.finTab || "resumen";
+    var tabs = [["resumen", "Resumen"], ["presupuestos", "Presupuestos"], ["metas", "Metas"], ["deudas", "Deudas"]];
+    var cuerpo = tab === "presupuestos" ? tabPresupuestos(p) : tab === "metas" ? tabMetas(p) : tab === "deudas" ? tabDeudas(p) : tabResumen(p);
+    return '<div class="velo" data-act="cerrar-capa"></div><section class="hoja" role="dialog" aria-modal="true" aria-labelledby="t-fin"><span class="agarre" aria-hidden="true"></span>' +
+      '<div class="hoja-cab" style="padding-bottom:0;border-bottom:0"><div><span class="label">Personal · Ana Ejemplo</span><h2 id="t-fin" style="font-size:24px;margin-top:6px">Mis finanzas.</h2></div><button class="redondo" type="button" data-act="cerrar-capa" aria-label="Cerrar">' + ic("x") + "</button></div>" +
+      '<div class="fin-tabs" role="tablist" aria-label="Secciones de Mis finanzas">' + tabs.map(function (t) { return '<button type="button" role="tab" data-act="fin-tab" data-tab="' + t[0] + '" aria-selected="' + (tab === t[0]) + '">' + t[1] + "</button>"; }).join("") + "</div>" +
+      '<div class="hoja-cuerpo" role="tabpanel">' + cuerpo + "</div></section>";
   }
 
   /* ================= Llega pronto ================= */
@@ -783,7 +942,15 @@
     else if (ui.capa === "finanzas") html = hojaFinanzas();
     else if (ui.capa === "carga" && R.neg) html = hojaCarga(R.neg);
     var abierta = !!html, antes = cont.innerHTML !== "";
+    var previo = {}, cuerpoPrev = $(".hoja-cuerpo", cont), scroll = cuerpoPrev ? cuerpoPrev.scrollTop : 0, mismaHoja = antes && ui.capa === "finanzas" && $("#t-fin", cont);
+    $$("[data-bar]", cont).forEach(function (b) { previo[b.getAttribute("data-bar")] = b.style.width; });
     cont.innerHTML = html;
+    if (mismaHoja && ui.mismoTab) { var cu = $(".hoja-cuerpo", cont); if (cu) cu.scrollTop = scroll; }
+    ui.mismoTab = true;
+    if (!reducido) $$("[data-bar]", cont).forEach(function (b) {
+      var k = b.getAttribute("data-bar"), fin = b.style.width;
+      if (previo[k] !== undefined && previo[k] !== fin) { b.style.width = previo[k]; void b.offsetWidth; requestAnimationFrame(function () { b.style.width = fin; }); }
+    });
     document.body.style.overflow = abierta ? "hidden" : "";
     $("#fab").setAttribute("aria-expanded", ui.capa === "finanzas");
     if (abierta && !antes) { var b = $(".hoja .redondo", cont); if (b) b.focus(); }
@@ -897,8 +1064,23 @@
       case "personalizar": ui.personalizar = !ui.personalizar; pintarTodo(true); break;
       case "quitar-metrica": S.metricas = S.metricas.filter(function (m) { return m !== id; }); guardar(); pintarTodo(true); break;
       case "metricas-base": S.metricas = base().metricas; guardar(); pintarTodo(true); break;
-      case "finanzas": ui.capa = "finanzas"; pintarCapa(); break;
+      case "finanzas": ui.capa = "finanzas"; ui.mismoTab = false; pintarCapa(); break;
       case "cerrar-capa": ui.capa = null; ui.carga = null; pintarCapa(); $("#fab").focus(); break;
+      case "fin-tab": S.finTab = el.getAttribute("data-tab"); ui.mismoTab = false; ui.editPres = null; guardar(); pintarCapa(); var tb = $('.fin-tabs [data-tab="' + S.finTab + '"]'); if (tb) tb.focus(); break;
+      case "editar-pres": ui.editPres = id; pintarCapa(); var pe = $("#pe-" + id); if (pe) { pe.focus(); pe.select(); } break;
+      case "cancelar-pres": ui.editPres = null; pintarCapa(); break;
+      case "saldar": S.saldadoIdx = S.gastos.length; guardar(); pintarCapa(); toast("Listo. Quedaron a mano con " + PERSONAL.pareja + "."); break;
+      case "chat-descartar": { var cd = S.chat[+el.getAttribute("data-i")]; if (cd && cd.prop) cd.prop.estado = "descartado"; guardar(); pintarCapa(); break; }
+      case "chat-confirmar": {
+        var cm = S.chat[+el.getAttribute("data-i")]; if (!cm || !cm.prop || cm.prop.estado !== "pendiente") break;
+        var x = cm.prop; x.estado = "confirmado";
+        S.gastos.push({ monto: x.monto, rubro: x.cat, medio: x.medio, desc: x.desc, fecha: HOY, comp: x.comp ? 50 : 0 });
+        var rr = personal().rubros.filter(function (r) { return r.id === x.cat; })[0];
+        S.chat.push({ de: "asis", txt: "Listo: " + fmt(x.monto) + " en " + rr.n + " con " + nombreMedio(x.medio) + (x.comp ? ", mitad para " + PERSONAL.pareja : "") + ". " + (rr.g > rr.tope ? "Con esto te pasaste " + fmt(rr.g - rr.tope) + " en esa categoría." : "Te quedan " + fmt(rr.tope - rr.g) + " en esa categoría.") });
+        S.chat = S.chat.slice(-8); guardar(); pintarCapa();
+        if (R.vista === "oficina") { var yy = window.scrollY; pintarTodo(true); window.scrollTo(0, yy); }
+        break;
+      }
       case "cerrar-hoja": ui.revertir = null; location.hash = "#/" + neg.id + "/movimientos"; break;
       case "tab": ui.bandejaTab = el.getAttribute("data-tab"); pintarTodo(true); break;
       case "corregir": ui.corrigiendo = id; pintarTodo(true); var s = $("#cta-" + id); if (s) s.focus(); break;
@@ -935,6 +1117,8 @@
       if (t.checked) { if (S.metricas.indexOf(t.value) < 0) S.metricas.push(t.value); } else S.metricas = S.metricas.filter(function (m) { return m !== t.value; });
       guardar(); pintarTodo(true); var c = $('[data-act="metrica"][value="' + t.value + '"]'); if (c) c.focus(); return;
     }
+    if (t.matches('[data-act="arrastre"]')) { S.arrastre = S.arrastre || {}; S.arrastre[t.getAttribute("data-id")] = t.checked; guardar(); pintarCapa(); var ca = $('[data-act="arrastre"][data-id="' + t.getAttribute("data-id") + '"]'); if (ca) ca.focus(); return; }
+    if (t.matches("[data-chat]")) { var pm = S.chat[+t.getAttribute("data-i")].prop, k = t.getAttribute("data-chat"); pm[k] = k === "comp" ? t.checked : t.value; guardar(); return; }
     if (t.matches('[data-act="mapear"]')) {
       ui.mapeo[t.getAttribute("data-id")] = t.value;
       var b = $('[data-act="confirmar"][data-id="' + t.getAttribute("data-id") + '"]'); if (b) b.disabled = !t.value; return;
@@ -953,17 +1137,55 @@
       actualizarCuadre();
     }
   });
-  document.addEventListener("submit", function (e) {
-    if (e.target.id !== "form-gasto") return;
-    e.preventDefault();
-    var monto = parsear($("#g-monto").value), err = $("#g-error");
-    if (!(monto > 0)) { err.textContent = "Poné un monto mayor a cero."; err.classList.remove("oculto"); $("#g-monto").focus(); return; }
-    var desc = $("#g-desc").value.trim() || "Gasto";
-    S.gastos.push({ monto: monto, rubro: $("#g-rubro").value, medio: $("#g-medio").value, desc: desc, fecha: $("#g-fecha").value });
-    guardar();
+  function cargarGasto(g) {
+    S.gastos.push(g); guardar();
     pintarCapa();
     if (R.vista === "oficina") { var y = window.scrollY; pintarTodo(true); window.scrollTo(0, y); }
-    toast("Gasto cargado: " + esc(desc) + ", " + fmt(monto) + ".");
+  }
+  document.addEventListener("submit", function (e) {
+    var f = e.target;
+    if (f.id === "form-gasto") {
+      e.preventDefault();
+      var monto = parsear($("#g-monto").value), err = $("#g-error");
+      if (!(monto > 0)) { err.textContent = "Poné un monto mayor a cero."; err.classList.remove("oculto"); $("#g-monto").focus(); return; }
+      var desc = $("#g-desc").value.trim() || "Gasto";
+      cargarGasto({ monto: monto, rubro: $("#g-rubro").value, medio: $("#g-medio").value, desc: desc, fecha: $("#g-fecha").value, comp: $("#g-comp").checked ? +$("#g-pct").value : 0 });
+      toast("Gasto cargado: " + esc(desc) + ", " + fmt(monto) + ".");
+      return;
+    }
+    if (f.id === "chat-form") {
+      e.preventDefault();
+      var t = $("#chat-txt").value.trim(); if (!t) return;
+      S.chat = (S.chat || []).concat([{ de: "yo", txt: t }]);
+      var x = interpretar(t);
+      if (x) S.chat.push({ de: "asis", txt: "Entendí esto. Revisalo y confirmá" + (x.conf < 2 ? "; la categoría no la tengo clara." : "."), prop: x });
+      else S.chat.push({ de: "asis", txt: "No encontré el monto. Probá con algo como “Gasté 8.000 en la farmacia con efectivo”." });
+      S.chat = S.chat.slice(-8); guardar(); pintarCapa();
+      var msgs = $("#msgs"); if (msgs) { var ult = msgs.lastElementChild; if (ult && ult.scrollIntoView) ult.scrollIntoView({ block: "nearest" }); }
+      var inp = $("#chat-txt"); if (inp) inp.focus();
+      return;
+    }
+    if (f.id === "form-cat") {
+      e.preventDefault();
+      var nom = $("#nc-nombre").value.trim(), m2 = parsear($("#nc-monto").value), er = $("#nc-error");
+      if (!nom || !(m2 > 0)) { er.textContent = "Poné un nombre y un presupuesto mayor a cero."; er.classList.remove("oculto"); return; }
+      S.categorias = (S.categorias || []).concat([{ id: "c" + Date.now(), n: nom.charAt(0).toUpperCase() + nom.slice(1), p: m2, g: 0, sobra: 0, arr: false, nueva: true }]);
+      guardar(); pintarCapa(); toast("Categoría creada: " + esc(nom) + ".");
+      return;
+    }
+    if (f.classList.contains("pres-edit")) {
+      e.preventDefault();
+      var id = f.getAttribute("data-id"), v = parsear($("#pe-" + id).value);
+      if (!(v > 0)) return;
+      S.presup = S.presup || {}; S.presup[id] = v; ui.editPres = null; guardar(); pintarCapa(); toast("Presupuesto guardado: " + fmt(v) + ".");
+      return;
+    }
+    if (f.classList.contains("aportar")) {
+      e.preventDefault();
+      var mid = f.getAttribute("data-id"), a = parsear($("#ap-" + mid).value);
+      if (!(a > 0)) return;
+      S.metas = S.metas || {}; S.metas[mid] = (S.metas[mid] || 0) + a; guardar(); pintarCapa(); toast("Sumaste " + fmt(a) + " a la meta.");
+    }
   });
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;

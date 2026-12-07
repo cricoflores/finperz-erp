@@ -374,11 +374,11 @@ a.mov-fila:hover { background: var(--piedra); }
 @keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
 .hoja {
   position: fixed; z-index: 51; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); display: flex; flex-direction: column;
-  background: var(--piedra-raised); border-left: 1px solid var(--line); animation: deslizar .26s cubic-bezier(.2, .8, .2, 1) both;
+  background: var(--piedra-raised); border-left: 1px solid var(--line); overflow: hidden; animation: deslizar .26s cubic-bezier(.2, .8, .2, 1) both;
 }
 @keyframes deslizar { from { transform: translateX(32px); opacity: 0; } to { transform: none; opacity: 1; } }
 .hoja-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding: var(--space-6) var(--space-6) var(--space-4); border-bottom: 1px solid var(--line); }
-.hoja-cuerpo { flex: 1; overflow-y: auto; padding: var(--space-6); display: grid; gap: var(--space-6); align-content: start; }
+.hoja-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-6); display: grid; gap: var(--space-6); align-content: start; }
 .hoja-pie { display: flex; gap: var(--space-3); justify-content: flex-end; padding: var(--space-4) var(--space-6); border-top: 1px solid var(--line); flex-wrap: wrap; }
 .agarre { display: none; }
 .asiento-tabla { display: grid; grid-template-columns: minmax(0, 1fr) 118px 118px; font-size: 14px; line-height: 20px; }
@@ -415,6 +415,36 @@ a.mov-fila:hover { background: var(--piedra); }
 .tarjeta-pagar .ic-caja { width: 36px; height: 36px; border-radius: var(--radius-md); border: 1px solid var(--line); display: grid; place-items: center; }
 .form-gasto { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .form-gasto .ancho { grid-column: 1 / -1; }
+
+/* Mis finanzas: pestañas, chat, presupuestos, metas */
+.fin-tabs { flex: none; display: flex; gap: var(--space-1); padding: var(--space-3) var(--space-6) 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.fin-tabs button { position: relative; flex: none; height: 40px; padding: 0 var(--space-3); border: 0; background: transparent; color: var(--ink-muted); cursor: pointer; font-size: 14px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.fin-tabs button:hover { color: var(--ink); }
+.fin-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 500; }
+.fin-tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--fuego); }
+.barra-prog > span.mueve { animation: none; transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+.barra-prog > span.fuego-suave { background: color-mix(in srgb, var(--fuego) 55%, transparent); }
+.chat { display: grid; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--piedra); }
+.msgs { display: grid; gap: var(--space-2); margin-bottom: var(--space-3); }
+.msg { max-width: 92%; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); font-size: 14px; line-height: 20px; animation: entrar .2s ease-out both; }
+.msg.asis { justify-self: start; background: var(--piedra-raised); border: 1px solid var(--line); border-bottom-left-radius: var(--radius-sm); }
+.msg.yo { justify-self: end; background: var(--ink); color: var(--piedra-raised); border-bottom-right-radius: var(--radius-sm); }
+.msg svg.ic { width: 14px; height: 14px; vertical-align: -2px; }
+.propuesta-gasto { display: grid; gap: var(--space-3); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.pg-monto { text-align: left; font-size: 18px; line-height: 24px; color: var(--negativo); }
+.pg-grilla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.pg-grilla select { height: 40px; font-size: 14px; }
+.chat-form { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: var(--space-2); }
+.chat-form .btn { padding: 0; }
+.pres-fila { display: grid; gap: var(--space-2); padding: var(--space-4) 0; border-bottom: 1px solid var(--line); }
+.pres-fila:last-child { border-bottom: 0; }
+.pres-pie { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.pres-edit { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-2); align-items: center; }
+.aportar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; }
+.plegable { padding: var(--space-4); }
+.plegable summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer; list-style: none; }
+.plegable summary::-webkit-details-marker { display: none; }
+.plegable[open] summary svg { transform: rotate(180deg); }
 
 /* Llega pronto */
 .pronto-vista { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-8); align-items: center; min-height: 60vh; }
@@ -541,6 +571,10 @@ a.mov-fila:hover { background: var(--piedra); }
   .dia-tabla { font-size: 13px; }
   .dia-tabla > div { padding: var(--space-2); }
   .form-gasto { grid-template-columns: minmax(0, 1fr); }
+  .fin-tabs { padding: var(--space-2) var(--space-4) 0; }
+  .pg-grilla { grid-template-columns: minmax(0, 1fr); }
+  .pres-edit { grid-template-columns: minmax(0, 1fr) auto; }
+  .pres-edit .btn-tx { grid-column: 1 / -1; justify-self: start; }
 }
 @media (max-width: 400px) {
   .tres .v { font-size: 13px; }
