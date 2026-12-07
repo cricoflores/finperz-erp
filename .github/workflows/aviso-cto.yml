@@ -1,0 +1,42 @@
+# Manda un mensaje del CEO a la rutina "mensajes-del-ceo" de OpenBot.
+# El secreto de firma vive solo en el environment `openbot` (main). Nadie lo ve.
+name: Aviso al CTO de OpenBot
+
+on:
+  workflow_dispatch:
+    inputs:
+      mensaje:
+        description: Mensaje del CEO para el CTO de OpenBot
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    environment: openbot
+    timeout-minutes: 3
+    steps:
+      - name: Firmar y enviar
+        env:
+          OPENBOT_WEBHOOK_URL: ${{ secrets.OPENBOT_WEBHOOK_URL }}
+          OPENBOT_WEBHOOK_SECRET: ${{ secrets.OPENBOT_WEBHOOK_SECRET }}
+          MENSAJE: ${{ inputs.mensaje }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OPENBOT_WEBHOOK_URL:-}" ] || [ -z "${OPENBOT_WEBHOOK_SECRET:-}" ]; then
+            echo "::error::Faltan OPENBOT_WEBHOOK_URL u OPENBOT_WEBHOOK_SECRET en el environment openbot."
+            exit 1
+          fi
+          BODY=$(jq -cn --arg m "$MENSAJE" '{type:"ceo.mensaje",data:{de:"CEO de finperz",mensaje:$m}}')
+          TS=$(date +%s); ID=$(openssl rand -hex 16)
+          SIG=$(printf '%s.%s.%s' "$TS" "$ID" "$BODY" | openssl dgst -sha256 -hmac "$OPENBOT_WEBHOOK_SECRET" | sed 's/^.* //')
+          CODE=$(curl -sS -o respuesta.txt -w '%{http_code}' -X POST "$OPENBOT_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -H "X-OpenBot-Timestamp: $TS" \
+            -H "X-OpenBot-Delivery-Id: $ID" \
+            -H "X-OpenBot-Signature: sha256=$SIG" \
+            --data "$BODY")
+          echo "OpenBot respondió $CODE"
+          case "$CODE" in 2*) ;; *) echo "::error::OpenBot rechazó el mensaje ($CODE)"; exit 1;; esac
