@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>finperz · prototipo</title>
+<meta name="description" content="Prototipo navegable de finperz con datos inventados: oficina, inicio del negocio, tablero de cierre, bandeja, movimientos y Mis finanzas.">
+<script>
+  // Tema antes de pintar, para que no parpadee.
+  (function () { try { var t = localStorage.getItem("finperz-app-tema"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {} })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="lado" id="lado" aria-label="Menú principal"></aside>
+  <div class="cuerpo">
+    <header class="top" id="top"></header>
+    <main id="main" tabindex="-1"></main>
+  </div>
+</div>
+<nav class="abajo" id="abajo" aria-label="Accesos rápidos"></nav>
+<button class="fab" id="fab" type="button" data-act="finanzas" aria-haspopup="dialog">
+  <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V6"/><path d="M16 14h.01"/></svg>
+  Mis finanzas <span class="punto" aria-hidden="true"></span>
+</button>
+<div id="capas"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
