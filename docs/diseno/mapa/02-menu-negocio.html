@@ -24,7 +24,7 @@
 <main>
   <p class="label">/ Adentro de un negocio :</p>
   <h1>El menú del negocio.</h1>
-  <p class="bajada">Siete secciones, siempre las mismas. Lo que cambia de ronda a ronda es lo que hay adentro de cada una. El chip dice en qué ronda llega cada cosa: <span class="ronda hecha">R0</span> ya está, <span class="ronda sigue">R1</span> es lo que sigue, el resto viene después.</p>
+  <p class="bajada">Ocho secciones, siempre las mismas. Lo que cambia de ronda a ronda es lo que hay adentro de cada una. El chip dice en qué ronda llega cada cosa: <span class="ronda hecha">R0</span> ya está, <span class="ronda sigue">R1</span> es lo que sigue, el resto viene después.</p>
 
   <div class="marco">
     <aside class="lateral" aria-label="Menú de Café Ejemplo (maqueta)">
@@ -33,6 +33,7 @@
         <li><a href="#tablero" aria-current="true"><svg class="ico"><use href="#i-tablero"/></svg>Tablero de cierre<span class="ronda sigue">R1</span></a></li>
         <li><a href="#importar"><svg class="ico"><use href="#i-importar"/></svg>Importar<span class="ronda sigue">R1</span></a></li>
         <li><a href="#bandeja"><svg class="ico"><use href="#i-bandeja"/></svg>Bandeja<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#movimientos"><svg class="ico"><use href="#i-libro"/></svg>Movimientos<span class="ronda sigue">R1</span></a></li>
         <li><a href="#libro"><svg class="ico"><use href="#i-libro"/></svg>Libro<span class="ronda sigue">R1</span></a></li>
         <li><a href="#configuracion"><svg class="ico"><use href="#i-config"/></svg>Configuración<span class="ronda hecha">R0</span></a></li>
         <li><a href="#personas"><svg class="ico"><use href="#i-personas"/></svg>Personas y permisos<span class="ronda hecha">R0</span></a></li>
@@ -70,6 +71,18 @@
       <section class="seccion" id="bandeja">
         <div class="seccion-titulo"><svg class="ico"><use href="#i-bandeja"/></svg><h3>Bandeja.</h3><span class="ronda sigue">R1</span></div>
         <p class="small muted" style="margin:var(--space-2) 0 0">Todo lo importado espera acá con su propuesta: confirmás, corregís o le enseñás una regla. El motor ya está (fase 1); la pantalla llega en R1 y cada ronda le suma renglones nuevos.</p>
+      </section>
+
+      <section class="seccion" id="movimientos">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-libro"/></svg><h3>Movimientos.</h3><span class="ronda sigue">R1</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">El libro diario: tu planilla de movimientos, pero adentro de finperz. Todos los asientos del mes, en orden.</p>
+        <ul class="sub-lista">
+          <li><span>Ver todos los movimientos<span class="que">Filtrar por fecha, cuenta, origen (Fudo, banco, a mano) y buscar por texto.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Cargar un movimiento a mano<span class="que">Lo que no viene de ningún archivo. Siempre cuadra debe con haber.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Abrir un asiento y ver de dónde salió<span class="que">El archivo, el renglón y quién lo confirmó.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Corregir con una reversa<span class="que">Nada se borra: se revierte y se carga bien.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Exportar a planilla</span><span class="ronda">R7</span></li>
+        </ul>
       </section>
 
       <section class="seccion" id="libro">
