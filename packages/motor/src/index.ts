@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { comoUsuario, guardarAprobacionDeCierre, guardarCotizacionAutomatica, guardarCredencialAsistente, sql, type CierreAprobado, type CredencialAsistente } from '@finperz/db';
-import { ErrorDeFormato, leerCsvGenerico } from '@finperz/importadores';
+import {
+  ENCABEZADOS_FUDO, ErrorDeFormato, leerArchivoFudo, leerCsvGenerico, type TipoArchivoFudo,
+} from '@finperz/importadores';
 import { z } from 'zod';
 
 import { type ActorOperacion } from './auth';
@@ -18,6 +20,7 @@ export { Dinero, type Moneda } from './dinero';
 export { type FuenteCotizaciones } from './cotizaciones';
 export { validarClaveIdempotencia, validarEntrada } from './validacion';
 export { tienePrefijoDeAsistente } from './formato-credencial';
+export { ENCABEZADOS_FUDO };
 
 const permiso = z.enum(['ver', 'confirmar_propuestas', 'aprobar_cierre']);
 const identificador = z.uuid();
@@ -219,6 +222,33 @@ const datosComando = {
     subcuentas: z.array(z.strictObject({ codigo: textoCorto(20), nombre: textoCorto(100), importe: centavos })).min(1).max(3),
   }),
   importar_creditos_mp: pedidoCreditosMp.extend({ huella: z.string().regex(/^[0-9a-f]{64}$/) }),
+  configurar_medio_pago: z.strictObject({
+    libro_id: identificador,
+    nombre: z.string().trim().min(1).max(120),
+    tipo_destino: z.enum(['cuenta', 'cuenta_corriente_clientes']),
+    cuenta_id: identificador.nullable().optional(),
+    canal: z.enum(['salon', 'delivery']),
+  }),
+  importar_fudo: z.strictObject({
+    libro_id: identificador,
+    formato: z.enum(['fudo_ventas', 'fudo_gastos', 'fudo_movimientos_caja']),
+    nombre_archivo: z.string().trim().min(1).max(200),
+    huella: z.string().regex(/^[0-9a-f]{64}$/),
+    filas: z.array(z.strictObject({
+      linea: z.int().min(2),
+      fecha: z.iso.date(),
+      concepto: z.string().trim().min(1).max(200),
+      sentido: z.enum(['entrada', 'salida']),
+      importe: centavos,
+      propina: centavos,
+      medio_pago: z.string().trim().min(1).max(120).nullable(),
+      tipo_movimiento: z.enum(['venta', 'anulacion', 'gasto', 'movimiento_caja']),
+      venta_id: z.string().trim().min(1).max(120).nullable(),
+      canal_origen: z.string().trim().min(1).max(80).nullable(),
+      detalle: z.record(z.string(), z.union([z.string(), z.boolean()]).nullable()),
+      requiere_ia: z.boolean(),
+    })).min(1).max(5000),
+  }),
   importar_archivo: pedidoImportacion.extend({
     huella: z.string().regex(/^[0-9a-f]{64}$/, 'debe tener 64 caracteres hexadecimales'),
     filas: z.array(movimientoImportado).min(1).max(5000),
@@ -286,7 +316,7 @@ function traducirErrorDb(
   if (['cuentas_uso_mixto_en_su_negocio', 'cuentas_socio_de_persona_juridica', 'aperturas_tarjeta_detalle_o_total'].includes(String(restriccion))) {
     throw new ErrorOperacion('conflicto', mensaje);
   }
-  if (['solo_persona_humana', 'socios_completos', 'condiciones_monotributo_persona_humana'].includes(String(restriccion))) {
+  if (['solo_persona_humana', 'socios_completos', 'condiciones_monotributo_persona_humana', 'medios_pago_cuenta_valida'].includes(String(restriccion))) {
     throw new ErrorOperacion('entrada', mensaje);
   }
   if (restriccion === 'asientos_inmutables' || restriccion === 'cuentas_saldo_cero_al_desactivar'
@@ -306,6 +336,7 @@ function traducirErrorDb(
     }
     if (comando === 'registrar_asiento') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'importar_creditos_mp'
+      || comando === 'importar_fudo' || comando === 'configurar_medio_pago'
       || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro'
       || comando === 'fijar_fecha_arranque') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
@@ -661,16 +692,125 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
       select p.id, p.importacion_id, p.linea, p.fecha::text as fecha, p.concepto, p.sentido,
         p.importe::text as importe_centavos, p.cuenta_origen_id, p.contrapartida_id, c.codigo as contrapartida_codigo,
         p.regla_id, r.patron as regla_patron, r.aprobada_por as regla_aprobada_por,
-        p.corregida_por, p.estado, p.asiento_id, p.operacion_mp, p.canal_mp
+        p.corregida_por, p.estado, p.asiento_id, p.operacion_mp, p.canal_mp,
+        p.medio_pago_id, mp.nombre as medio_pago_nombre, mp.estado as medio_pago_estado,
+        p.fudo_tipo, p.fudo_propina::text as fudo_propina_centavos, p.fudo_venta_id, p.requiere_ia
       from public.propuestas p
         left join public.cuentas c on c.id = p.contrapartida_id
         left join public.reglas r on r.id = p.regla_id
+        left join public.medios_pago mp on mp.id = p.medio_pago_id
       where p.libro_id = ${libroId}::uuid and (${filtro}::text is null or p.estado = ${filtro}::text)
       order by p.fecha, p.importacion_id, p.linea
     `.execute(tx);
-    return resultado.rows.map(({ operacion_mp, canal_mp, ...propuesta }) =>
-      operacion_mp === null ? propuesta : { ...propuesta, operacion_mp, canal_mp });
+    return resultado.rows.map(({
+      operacion_mp, canal_mp, medio_pago_id, medio_pago_nombre, medio_pago_estado,
+      fudo_tipo, fudo_propina_centavos, fudo_venta_id, requiere_ia, ...propuesta
+    }) => ({
+      ...propuesta,
+      ...(operacion_mp === null ? {} : { operacion_mp, canal_mp }),
+      ...(fudo_tipo === null ? {} : {
+        medio_pago_id, medio_pago_nombre, medio_pago_estado,
+        fudo_tipo, fudo_propina_centavos, fudo_venta_id, requiere_ia,
+      }),
+    }));
   });
+}
+
+export type MedioPago = {
+  id: string;
+  libro_id: string;
+  nombre: string;
+  tipo_destino: 'cuenta' | 'cuenta_corriente_clientes' | null;
+  cuenta_id: string | null;
+  cuenta_codigo: string | null;
+  cuenta_nombre: string | null;
+  canal: 'salon' | 'delivery' | null;
+  estado: 'pendiente' | 'asignado';
+  propuestas_pendientes: number;
+};
+
+export function listarMediosPago(usuario: ActorOperacion, id: string) {
+  const libroId = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const resultado = await sql<MedioPago>`
+      select mp.id, mp.libro_id, mp.nombre, mp.tipo_destino, mp.cuenta_id,
+        c.codigo as cuenta_codigo, c.nombre as cuenta_nombre, mp.canal, mp.estado,
+        (select count(*)::int from public.propuestas p
+          where p.libro_id = mp.libro_id and p.medio_pago_id = mp.id and p.asiento_id is null) as propuestas_pendientes
+      from public.medios_pago mp
+        left join public.cuentas c on c.id = mp.cuenta_id
+      where mp.libro_id = ${libroId}::uuid
+      order by case when mp.estado = 'pendiente' then 0 else 1 end, mp.nombre_normalizado
+    `.execute(tx);
+    return resultado.rows;
+  });
+}
+
+export function configurarMedioPago(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  return ejecutarComando(usuario, 'configurar_medio_pago', clave, entrada);
+}
+
+const pedidoImportacionFudo = z.strictObject({
+  libro_id: identificador,
+  formato: z.enum(['fudo_ventas', 'fudo_gastos', 'fudo_movimientos_caja']),
+  nombre_archivo: z.string().trim().min(1).max(200),
+  contenido_base64: z.string().min(1).max(10_000_000),
+});
+
+export async function importarFudo(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const pedido = validar(pedidoImportacionFudo, entrada);
+  const bytes = new Uint8Array(Buffer.from(pedido.contenido_base64, 'base64'));
+  if (bytes.byteLength === 0 || bytes.byteLength > 5_000_000) {
+    throw new ErrorOperacion('entrada', 'contenido_base64: el archivo tiene que pesar entre 1 byte y 5 MB.');
+  }
+  let resumen: Awaited<ReturnType<typeof leerArchivoFudo>>;
+  try {
+    resumen = await leerArchivoFudo(pedido.formato as TipoArchivoFudo, bytes);
+  } catch (error) {
+    if (error instanceof ErrorDeFormato) throw new ErrorOperacion('entrada', error.message);
+    throw error;
+  }
+  const huella = createHash('sha256').update(bytes).digest('hex');
+  const respuesta = await ejecutarComando(usuario, 'importar_fudo', idempotencia, {
+    libro_id: pedido.libro_id,
+    formato: pedido.formato,
+    nombre_archivo: pedido.nombre_archivo,
+    huella,
+    filas: resumen.movimientos.map((m) => ({
+      linea: m.linea,
+      fecha: m.fecha,
+      concepto: m.concepto,
+      sentido: m.sentido,
+      importe: m.importe.toString(),
+      propina: m.propina.toString(),
+      medio_pago: m.medioPago,
+      tipo_movimiento: m.tipoMovimiento,
+      venta_id: m.ventaId,
+      canal_origen: m.canalOrigen,
+      detalle: {
+        hoja: m.hoja,
+        proveedor: m.proveedor,
+        cliente: m.cliente,
+        comentario: m.comentario,
+        estado_origen: m.estadoOrigen,
+        de_caja: m.deCaja,
+        caja: m.caja,
+      },
+      requiere_ia: m.requiereIa,
+    })),
+  });
+  return {
+    ...respuesta,
+    medios_detectados: [...resumen.mediosDetectados],
+    ventas_canceladas_omitidas: resumen.ventasCanceladasOmitidas,
+    cortesias_omitidas: resumen.cortesiasOmitidas,
+    pagos_divididos: resumen.pagosDivididos,
+    total_propinas_centavos: resumen.totalPropinasCentavos.toString(),
+    gastos_pendientes_pago: resumen.gastosPendientesPago,
+  };
 }
 
 const nombreCredencial = z.string().trim().min(1).max(120);
@@ -801,19 +941,30 @@ export function consultarPendientesCierre(usuario: ActorOperacion, libro: string
     const consulta = await sql<{ resumen: {
       estado: string; libro_id: string; mes: string; resultado_control: string | null;
       primer_mes_anterior_pendiente: string | null; propuestas_pendientes: number; faltantes: string[];
-    }; caminos: CaminoCobro[] | null; falta_stock: boolean }>`
+    }; caminos: CaminoCobro[] | null; falta_stock: boolean; medios_pendientes: string[] }>`
       select public.consultar_pendientes_cierre(${libroId}::uuid, ${`${periodo}-01`}::date) as resumen,
         (select caminos from public.mapas_cobro where libro_id = ${libroId}::uuid) as caminos,
         exists (select 1 from public.stock_inicial s join public.libros l on l.id = s.libro_id
           where s.libro_id = ${libroId}::uuid and s.modo = 'despues'
-            and date_trunc('month', l.fecha_arranque::timestamp)::date = ${`${periodo}-01`}::date) as falta_stock
+            and date_trunc('month', l.fecha_arranque::timestamp)::date = ${`${periodo}-01`}::date) as falta_stock,
+        coalesce((select array_agg(mp.nombre order by mp.nombre_normalizado)
+          from public.medios_pago mp where mp.libro_id = ${libroId}::uuid and mp.estado = 'pendiente'), '{}'::text[]) as medios_pendientes
     `.execute(tx);
-    const { resumen, caminos, falta_stock } = consulta.rows[0];
-    if (falta_stock) {
-      return { ...resumen, faltantes: [...resumen.faltantes, pendienteStock.codigo],
-        stock_inicial_pendiente: pendienteStock.texto, ...tableroDelMapa(caminos) };
-    }
-    return { ...resumen, ...tableroDelMapa(caminos) };
+    const { resumen, caminos, falta_stock, medios_pendientes } = consulta.rows[0];
+    const faltantes = [...resumen.faltantes];
+    if (falta_stock) faltantes.push(pendienteStock.codigo);
+    const tieneMediosPendientes = medios_pendientes.length > 0 && resumen.estado !== 'cerrado';
+    if (tieneMediosPendientes) faltantes.push('medios_pago_sin_asignar');
+    return {
+      ...resumen,
+      faltantes,
+      ...(falta_stock ? { stock_inicial_pendiente: pendienteStock.texto } : {}),
+      ...(tieneMediosPendientes ? {
+        medios_pago_pendientes: medios_pendientes,
+        control_medios_pago: 'esperando' as const,
+      } : {}),
+      ...tableroDelMapa(caminos),
+    };
   }).catch((error: unknown) => traducirErrorDb(error, 'preparar_cierre'));
 }
 

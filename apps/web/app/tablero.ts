@@ -9,7 +9,9 @@ export type PendienteDelTablero = { codigo: 'stock' | 'datos_fiscales' | 'otras_
 
 export type Tablero = {
   sujetoId: string;
+  libroId: string;
   negocio: string;
+  negocios: { id: string; nombre: string }[];
   fechaDeArranque: string;
   mes: string;
   controles: number;
@@ -50,10 +52,14 @@ export async function cargarTablero(persona: ActorOperacion, sujetoId: string, c
     id: string; nombre: string; cuit: string | null; tipo_negocio?: string | null; libros: { id: string }[];
   };
   const libroId = sujeto.libros[0].id;
-  const apertura = (await consultarApertura(persona, libroId)) as unknown as { abierto: boolean; fecha_arranque?: string };
+  const [apertura, negocios] = await Promise.all([
+    consultarApertura(persona, libroId) as Promise<{ abierto: boolean; fecha_arranque?: string }>,
+    negociosVisibles(persona),
+  ]);
   const esDueno = cuestionario?.sujeto?.id === sujeto.id;
   const base = {
-    sujetoId: sujeto.id, negocio: sujeto.nombre, esDueno, apruebaCierre: esDueno || await puede(persona, sujeto.id, 'aprobar_cierre'),
+    sujetoId: sujeto.id, libroId, negocio: sujeto.nombre, negocios, esDueno,
+    apruebaCierre: esDueno || await puede(persona, sujeto.id, 'aprobar_cierre'),
   };
   if (!apertura.abierto) return { ...base, abierto: false, fechaDeArranque: '', mes: '', controles: 0, pendientes: [] };
 
