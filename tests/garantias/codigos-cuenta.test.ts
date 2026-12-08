@@ -1,5 +1,5 @@
-// R1-A2 (#95): todo código de cuenta escrito en las funciones vigentes de la base y en packages/apps existe en el plan base.
-// Así una cuenta propia (que cambia de libro en libro) nunca queda fija en el código.
+// R1-A3 (#99): ninguna función vigente de la base ni archivo de packages/apps fija un código de cuenta.
+// Todas las búsquedas pasan por roles (cuenta_por_rol) o por finperz_privado.plan_base.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,8 +9,8 @@ import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/post
 import { enTransaccionDePrueba } from './entorno';
 
 const raiz = fileURLToPath(new URL('../../', import.meta.url));
-// Un código del plan va entre comillas simples: '1.1', '1.2.02', y en patrones '1.2.05.' o '1.2.02.%'.
-// Entre comillas dobles o acentos graves se exigen tres niveles ("1.2.02"), para no confundir números como "1.6".
+// Un código del plan va entre comillas simples: '1.1', '1.1.01.01', y en patrones '1.1.01.' o '1.1.01.%'.
+// Entre comillas dobles o acentos graves se exigen tres niveles ("1.1.01"), para no confundir números como "1.6".
 const codigoCitado = /'([1-9]\.[1-9](?:\.[0-9]{2})*)(?:\.?%|\.)?'|(["`])([1-9]\.[1-9](?:\.[0-9]{2})+)(?:\.?%|\.)?\2/g;
 const carpetasExcluidas = new Set(['node_modules', '.next', 'dist', 'coverage', 'test', 'tests', '__tests__']);
 const esPrueba = /\.(test|spec)\.tsx?$/;
@@ -27,8 +27,7 @@ function codigosEn(texto: string) {
   return [...texto.matchAll(codigoCitado)].map(([, simple, , otra]) => simple ?? otra);
 }
 
-async function codigosFueraDelPlan(tx: TransaccionPrueba) {
-  const plan = new Set((await tx<{ codigo: string }[]>`select codigo from finperz_privado.plan_base`).map(({ codigo }) => codigo));
+async function codigosFijosEnFuentes(tx: TransaccionPrueba) {
   const fuentes = await tx<{ nombre: string; texto: string }[]>`
     select p.oid::regprocedure::text as nombre, p.prosrc as texto
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -38,26 +37,26 @@ async function codigosFueraDelPlan(tx: TransaccionPrueba) {
   const archivos = ['apps', 'packages'].flatMap((grupo) => archivosFuente(join(raiz, grupo)))
     .map((ruta) => ({ nombre: relative(raiz, ruta), texto: readFileSync(ruta, 'utf8') }));
   return [...fuentes, ...archivos].flatMap(({ nombre, texto }) =>
-    codigosEn(texto).filter((codigo) => !plan.has(codigo)).map((codigo) => `${nombre}: ${codigo}`));
+    codigosEn(texto).map((codigo) => `${nombre}: ${codigo}`));
 }
 
 test('el patrón reconoce códigos sueltos y en prefijos, y deja afuera números que no son cuentas', () => {
-  expect(codigosEn(`codigo = '1.2.02' or codigo like '1.2.05.%' or starts_with(c, '1.1.03.') or version = '1.0.0'`))
-    .toEqual(['1.2.02', '1.2.05', '1.1.03']);
-  expect(codigosEn('const a = "1.2.02.01"; const b = `1.1.03.`; <path strokeWidth="1.6" /> // "6.5"'))
-    .toEqual(['1.2.02.01', '1.1.03']);
+  expect(codigosEn(`codigo = '1.1.01.01' or codigo like '1.1.01.06.%' or starts_with(c, '1.1.01.03.') or version = '1.0.0'`))
+    .toEqual(['1.1.01.01', '1.1.01.06', '1.1.01.03']);
+  expect(codigosEn('const a = "1.1.01.06.50"; const b = `1.1.01.03.`; <path strokeWidth="1.6" /> // "6.5"'))
+    .toEqual(['1.1.01.06.50', '1.1.01.03']);
 });
 
-test('los códigos de cuenta de las funciones y de packages/apps existen en el plan base; con 1.2.02.01 fijo en una función, falla', async () => {
+test('ninguna función vigente de la base ni archivo de packages/apps usa un código fijo; si una función fija uno, falla', async () => {
   const comprobar = async (tx: TransaccionPrueba) => {
-    expect(await codigosFueraDelPlan(tx), 'códigos fuera del plan base').toEqual([]);
+    expect(await codigosFijosEnFuentes(tx), 'códigos fijos en funciones o código fuente').toEqual([]);
   };
   await conPostgres((bd) => bd.begin(comprobar));
-  // Control negativo: una función que fija una subcuenta propia pone la prueba en rojo.
+  // Control negativo: una función que fija un código (incluso uno del plan base) pone la prueba en rojo.
   await enTransaccionDePrueba(async (tx) => {
     await tx.unsafe(`create function finperz_privado.cuenta_fija_de_prueba() returns text language sql
-      set search_path = '' as $$ select '1.2.02.01'::text $$`);
-    expect(await codigosFueraDelPlan(tx)).toEqual(['finperz_privado.cuenta_fija_de_prueba(): 1.2.02.01']);
+      set search_path = '' as $$ select '1.1.01.01'::text $$`);
+    expect(await codigosFijosEnFuentes(tx)).toEqual(['finperz_privado.cuenta_fija_de_prueba(): 1.1.01.01']);
     await expect(comprobar(tx)).rejects.toMatchObject({ name: 'AssertionError' });
   });
 });

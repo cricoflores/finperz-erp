@@ -266,7 +266,11 @@ const datosComando = {
     cuenta_id: identificador, fecha: z.iso.date(), motivo,
     subcuentas: z.array(z.strictObject({ codigo: textoCorto(20).optional(), nombre: textoCorto(120), importe: centavos })).min(1).max(20),
   }),
-  crear_cuenta: z.strictObject({ cuenta_id: identificador, nombre: textoCorto(120) }),
+  crear_cuenta: z.strictObject({
+    cuenta_id: identificador,
+    nombre: textoCorto(120),
+    moneda: z.enum(['ARS', 'USD']).optional(),
+  }),
   renombrar_cuenta: z.strictObject({ cuenta_id: identificador, nombre: textoCorto(120) }),
   configurar_billetera_mp: z.strictObject({
     libro_id: identificador, nombre: textoCorto(80), cuenta_acreditar_id: identificador, cuenta_disponible_id: identificador,

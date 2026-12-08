@@ -109,7 +109,7 @@ const operacionesMcp = {
     (actor, d, clave) => importarCreditosMp(actor, clave, d), true),
   consultar_cuenta: operacion(z.strictObject({ ...libro, cuenta_id: id }),
     (actor, d) => consultarCuenta(actor, d.libro_id, d.cuenta_id)),
-  crear_cuenta: operacion(z.strictObject({ cuenta_id: id, nombre: z.string() }),
+  crear_cuenta: operacion(z.strictObject({ cuenta_id: id, nombre: z.string(), moneda: z.enum(['ARS', 'USD']).optional() }),
     (actor, d, clave) => ejecutarComando(actor, 'crear_cuenta', clave, d), true),
   renombrar_cuenta: operacion(z.strictObject({ cuenta_id: id, nombre: z.string() }),
     (actor, d, clave) => ejecutarComando(actor, 'renombrar_cuenta', clave, d), true),

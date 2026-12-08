@@ -17,6 +17,7 @@ import { saldosDeBaseReal, saldosPorCuenta } from '../../ops/copias/datos';
 import { fechaArgentina } from '../../ops/copias/retencion';
 import { rutaPostgres } from '../../ops/copias/herramientas';
 import { conPostgres, urlPostgresDePrueba } from '../../packages/db/test/postgres';
+import { POST as crearSubcuenta } from '../../apps/web/app/api/v1/cuentas/[id]/subcuentas/route';
 import { POST as registrar } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
 import { GET as plan, POST as cargarPlan } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
 import { POST as guardarCotizacion } from '../../apps/web/app/api/v1/sujetos/[id]/cotizaciones/route';
@@ -127,15 +128,18 @@ beforeAll(async () => {
   await conEstado(cargarPlan(solicitud(dueno.token, `/libros/${libroId}/cuentas`, 'POST'), contexto(libroId)), 201);
   const cuentas = new Map<string, string>((await conEstado(plan(solicitud(dueno.token, `/libros/${libroId}/cuentas`), contexto(libroId)), 200))
     .map(({ codigo, id }: { codigo: string; id: string }) => [codigo, id]));
-  cajaId = cuentas.get('1.1.01')!;
+  cajaId = cuentas.get('1.1.01.01')!;
+  const { id: prestamoUsd } = await conEstado(crearSubcuenta(solicitud(dueno.token, `/cuentas/${cuentas.get('2.1.05')}/subcuentas`, 'POST', {
+    nombre: 'Préstamo en USD inventado', moneda: 'USD',
+  }), contexto(cuentas.get('2.1.05')!)), 201);
   const { id: cotizacion } = await conEstado(guardarCotizacion(solicitud(dueno.token, `/sujetos/${sujetoId}/cotizaciones`, 'POST', {
     origen: 'manual', fecha: '2026-01-01', valor: '1234,56789',
   }), contexto(sujetoId)), 200);
   await conEstado(registrar(solicitud(dueno.token, `/libros/${libroId}/asientos`, 'POST', {
     fecha: '2026-01-01', tipo: 'apertura', motivo: 'Balance de apertura (saldos inventados)',
     renglones: [
-      { cuenta_id: cajaId, debe: '150000' }, { cuenta_id: cuentas.get('1.3.01'), debe: '2000000' },
-      { cuenta_id: cuentas.get('2.4.01'), haber: '1000', cotizacion_id: cotizacion },
+      { cuenta_id: cajaId, debe: '150000' }, { cuenta_id: cuentas.get('1.1.06.01'), debe: '2000000' },
+      { cuenta_id: prestamoUsd, haber: '1000', cotizacion_id: cotizacion },
       { cuenta_id: cuentas.get('3.1.01'), haber: '915432,11' },
     ],
   }), contexto(libroId)), 201);

@@ -237,7 +237,12 @@ test('5 y 7 · Responsable inscripto de comercio: guarda el dato y conserva solo
   const plan: { codigo: string; nombre: string }[] = await conEstado(listarCuentas(solicitud(persona.token, `/libros/${creado.libro_id}/cuentas`), contexto(creado.libro_id)), 200);
   expect(plan.length).toBeGreaterThan(0);
   expect(plan.filter(({ nombre }) => /\biva\b/i.test(nombre))).toMatchObject([
-    { codigo: '1.2.07', nombre: 'Retenciones de IVA y Ganancias a recuperar' },
+    { codigo: '1.1.05.03', nombre: 'Retenciones y percepciones de IVA y Ganancias' },
+    { codigo: '1.1.05.04', nombre: 'IVA crédito fiscal' },
+    { codigo: '1.1.05.05', nombre: 'IVA saldo técnico' },
+    { codigo: '1.1.05.06', nombre: 'IVA libre disponibilidad' },
+    { codigo: '2.1.04.04', nombre: 'IVA débito fiscal' },
+    { codigo: '2.1.04.05', nombre: 'IVA a pagar' },
   ]);
   expect((await cuestionario(persona)).sujeto).toMatchObject({ tipo_negocio: 'comercio', condicion: 'responsable_inscripto' });
 });

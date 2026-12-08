@@ -148,7 +148,7 @@ test('2 · Desde Inicio elige el segundo negocio, importa Fudo, frena duplicados
 
   // Asignar Efectivo → 1.1.01 Caja (Salón)
   const tarjetaEfectivo = page.locator('form[data-medio="Efectivo"]');
-  await tarjetaEfectivo.getByLabel('Destino').selectOption({ label: '1.1.01 · Caja' });
+  await tarjetaEfectivo.getByLabel('Destino').selectOption({ label: '1.1.01.01 · Efectivo en poder (caja)' });
   await tarjetaEfectivo.getByLabel('Canal').selectOption('salon');
   await tarjetaEfectivo.getByRole('button', { name: 'Guardar' }).click();
   await expect(tarjetaEfectivo.getByText('Guardado: Efectivo.')).toBeVisible();

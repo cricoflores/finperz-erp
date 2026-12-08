@@ -57,7 +57,7 @@ function consultarStock(n: Negocio, token = n.persona.token) {
 }
 
 function registrarApertura(n: Negocio, stock = '0') {
-  const codigoDebe = stock === '0' ? '1.1.01' : '1.3.01';
+  const codigoDebe = stock === '0' ? '1.1.01.01' : '1.1.06.01';
   const importe = stock === '0' ? '50' : stock;
   return registrar(solicitud(n.persona.token, `/libros/${n.libro}/asientos`, 'POST', {
     fecha, tipo: 'apertura', motivo: 'Apertura de prueba',
@@ -119,7 +119,7 @@ test('D.1 · detalle por insumo, apertura de $105.000 y valuación con IVA', asy
   await conEstado(registrarApertura(n, '104999,99'), 409);
   await conEstado(registrarApertura(n, '105000'), 201);
   expect(await leerAsientos(n)).toMatchObject([{ tipo: 'apertura', renglones: [
-    { codigo: '1.3.01', debe_centavos: '10500000' }, { codigo: '3.1.01', haber_centavos: '10500000' },
+    { codigo: '1.1.06.01', debe_centavos: '10500000' }, { codigo: '3.1.01', haber_centavos: '10500000' },
   ] }]);
 });
 
@@ -141,7 +141,7 @@ test('D.3 y D.5 · total de $1.200.000 contra Capital; responsable inscripto val
   });
   await conEstado(registrarApertura(n, '1200000'), 201);
   expect(await leerAsientos(n)).toMatchObject([{ tipo: 'apertura', renglones: [
-    { codigo: '1.3.01', moneda: 'ARS', debe_centavos: '120000000' },
+    { codigo: '1.1.06.01', moneda: 'ARS', debe_centavos: '120000000' },
     { codigo: '3.1.01', moneda: 'ARS', haber_centavos: '120000000' },
   ] }]);
 });
@@ -173,7 +173,7 @@ test('D.4 · stock diferido bloquea el cierre, se agrega contra Capital y se con
   expect(complemento).toMatchObject({
     id: grabado.asiento_complementario_id, tipo: 'complemento_apertura', fecha,
     apertura_complementada_id: original.id, actor_tipo: 'persona', canal: 'api',
-    renglones: [{ codigo: '1.3.01', moneda: 'ARS', debe_centavos: '120000000', haber_centavos: '0' },
+    renglones: [{ codigo: '1.1.06.01', moneda: 'ARS', debe_centavos: '120000000', haber_centavos: '0' },
       { codigo: '3.1.01', moneda: 'ARS', debe_centavos: '0', haber_centavos: '120000000' }],
   });
   expect(await leerAsientos(n)).toHaveLength(2);
@@ -352,7 +352,7 @@ test('control negativo · la apertura no admite un saldo distinto del stock guar
     await expect(tx.savepoint(async (sp) => {
       await sp`select * from public.ejecutar_comando(${randomUUID()}, 'registrar_asiento', ${JSON.stringify({
         libro_id: n.libro, fecha, tipo: 'apertura', motivo: 'Apertura sin stock de prueba',
-        renglones: [{ cuenta_id: n.cuentas.get('1.1.01'), debe: '50' }, { cuenta_id: n.cuentas.get('3.1.01'), haber: '50' }],
+        renglones: [{ cuenta_id: n.cuentas.get('1.1.01.01'), debe: '50' }, { cuenta_id: n.cuentas.get('3.1.01'), haber: '50' }],
       })}::text::jsonb)`;
       await sp`set constraints public.asientos_stock_en_apertura immediate`;
     })).rejects.toMatchObject({ code: 'FZ409', message: expect.stringContaining('stock inicial guardado') });

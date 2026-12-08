@@ -187,12 +187,12 @@ test('2 · Bloqueo en el motor: confirmar una venta con medio pendiente falla (4
 
 test('3 · Asignar medios destraba el cierre, recalcula canal, bloquea Cuenta corriente y bloquea ventas/anulaciones de Fudo (FZ409) hasta B', async () => {
   const asignaciones: { nombre: string; tipo_destino: 'cuenta' | 'cuenta_corriente_clientes'; cuenta_id?: string | null; canal: 'salon' | 'delivery' }[] = [
-    { nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01'), canal: 'salon' },
-    { nombre: 'Mercado Pago QR', tipo_destino: 'cuenta', cuenta_id: cuenta('1.2.02'), canal: 'salon' },
-    { nombre: 'MP Delivery', tipo_destino: 'cuenta', cuenta_id: cuenta('1.2.05.01'), canal: 'delivery' },
-    { nombre: 'PedidosYa', tipo_destino: 'cuenta', cuenta_id: cuenta('1.2.05.02'), canal: 'delivery' },
-    { nombre: 'Rappi', tipo_destino: 'cuenta', cuenta_id: cuenta('1.2.05.03'), canal: 'delivery' },
-    { nombre: 'Uber Eats', tipo_destino: 'cuenta', cuenta_id: cuenta('1.2.05.04'), canal: 'delivery' },
+    { nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01.01'), canal: 'salon' },
+    { nombre: 'Mercado Pago QR', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01.06.50'), canal: 'salon' },
+    { nombre: 'MP Delivery', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01.06.04'), canal: 'delivery' },
+    { nombre: 'PedidosYa', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01.06.05'), canal: 'delivery' },
+    { nombre: 'Rappi', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01.06.06'), canal: 'delivery' },
+    { nombre: 'Uber Eats', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01.06.07'), canal: 'delivery' },
     { nombre: 'Cuenta corriente', tipo_destino: 'cuenta_corriente_clientes', cuenta_id: null, canal: 'salon' },
   ];
 
@@ -204,13 +204,13 @@ test('3 · Asignar medios destraba el cierre, recalcula canal, bloquea Cuenta co
   // Cambio de canal: MP Delivery pasa de delivery (4.1.02) a salon (4.1.01) y vuelve a delivery (4.1.02).
   // La propuesta automática pendiente se recalcula; la corregida manualmente (Mercado Pago QR) conserva su cuenta manual.
   await conEstado(guardarMedio(dueno, {
-    nombre: 'MP Delivery', tipo_destino: 'cuenta', cuenta_id: cuenta('1.2.05.01'), canal: 'salon',
+    nombre: 'MP Delivery', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01.06.04'), canal: 'salon',
   }), 200);
   let pendientes = (await conEstado(bandeja(solicitud(dueno.token, `/libros/${libroId}/propuestas`), contexto(libroId)), 200)) as PropuestaBandeja[];
   expect(pendientes.find((p) => p.concepto.includes('MP Delivery'))?.contrapartida_id).toBe(cuenta('4.1.01'));
 
   await conEstado(guardarMedio(dueno, {
-    nombre: 'MP Delivery', tipo_destino: 'cuenta', cuenta_id: cuenta('1.2.05.01'), canal: 'delivery',
+    nombre: 'MP Delivery', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01.06.04'), canal: 'delivery',
   }), 200);
   pendientes = (await conEstado(bandeja(solicitud(dueno.token, `/libros/${libroId}/propuestas`), contexto(libroId)), 200)) as PropuestaBandeja[];
   expect(pendientes.find((p) => p.concepto.includes('MP Delivery'))?.contrapartida_id).toBe(cuenta('4.1.02'));
@@ -227,7 +227,7 @@ test('3 · Asignar medios destraba el cierre, recalcula canal, bloquea Cuenta co
   }), contexto(libroId)), 409);
   // Restauramos Rappi a su cuenta.
   await conEstado(guardarMedio(dueno, {
-    nombre: 'Rappi', tipo_destino: 'cuenta', cuenta_id: cuenta('1.2.05.03'), canal: 'delivery',
+    nombre: 'Rappi', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01.06.06'), canal: 'delivery',
   }), 200);
 
   // Bloqueo en el motor para Cuenta corriente: incluso corrigiendo contrapartida, no se puede confirmar contra Caja.
@@ -298,7 +298,7 @@ test('3b · N8: configurar_medio_pago y el trigger rechazan (FZ400) cuenta de ot
   const planOtro = (await conEstado(listarCuentas(solicitud(tercero.token, `/libros/${otroAlta.libro_id}/cuentas`), contexto(otroAlta.libro_id)), 200)) as {
     codigo: string; id: string;
   }[];
-  const cajaAjenaId = planOtro.find((c) => c.codigo === '1.1.01')!.id;
+  const cajaAjenaId = planOtro.find((c) => c.codigo === '1.1.01.01')!.id;
 
   const falloOtroLibro = await conEstado(guardarMedio(dueno, {
     nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: cajaAjenaId, canal: 'salon',
@@ -308,14 +308,14 @@ test('3b · N8: configurar_medio_pago y el trigger rechazan (FZ400) cuenta de ot
   // 3. Cuenta inactiva, cuenta en otra moneda (USD) y verificación directa del trigger medios_pago_verificar_cuenta
   await enTransaccionDePrueba(async (tx) => {
     const [{ id: padreId }] = await tx`
-      select id from public.cuentas where libro_id = ${libroId} and codigo = '1.1' limit 1`;
+      select id from public.cuentas where libro_id = ${libroId} and codigo = '1.1.01' limit 1`;
     const [{ id: cuentaInactivaId }] = await tx`
       insert into public.cuentas (libro_id, codigo, nombre, tipo, naturaleza, padre_id, moneda, activa)
-      values (${libroId}, '1.1.98', 'Caja Inactiva Ejemplo', 'activo', 'deudora', ${padreId}, 'ARS', false)
+      values (${libroId}, '1.1.01.98', 'Caja Inactiva Ejemplo', 'activo', 'deudora', ${padreId}, 'ARS', false)
       returning id`;
     const [{ id: cuentaUsdId }] = await tx`
       insert into public.cuentas (libro_id, codigo, nombre, tipo, naturaleza, padre_id, moneda, activa)
-      values (${libroId}, '1.1.99', 'Caja USD Ejemplo', 'activo', 'deudora', ${padreId}, 'USD', true)
+      values (${libroId}, '1.1.01.99', 'Caja USD Ejemplo', 'activo', 'deudora', ${padreId}, 'USD', true)
       returning id`;
 
     // Defensa en profundidad: el trigger medios_pago_verificar_cuenta bloquea incluso un UPDATE directo.
@@ -389,7 +389,7 @@ test('5 · Medio nuevo en una importación posterior queda en la bandeja y vuelv
   expect(cierre.medios_pago_pendientes).toEqual(['Billetera Nueva Ejemplo']);
 
   await conEstado(guardarMedio(dueno, {
-    nombre: 'Billetera Nueva Ejemplo', tipo_destino: 'cuenta', cuenta_id: cuenta('1.2.02'), canal: 'salon',
+    nombre: 'Billetera Nueva Ejemplo', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01.06.50'), canal: 'salon',
   }), 200);
 });
 
@@ -553,7 +553,7 @@ test('8 · G3 atomicidad: un fallo tras la primera escritura revierte importaci�
 test('9 · G5 permisos y controles negativos (RLS en medios_pago y huella única en importaciones)', async () => {
   await conEstado(listarMedios(solicitud(tercero.token, `/libros/${libroId}/medios-pago`), contexto(libroId)), 404);
   await conEstado(guardarMedio(tercero, {
-    nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01'), canal: 'salon',
+    nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01.01'), canal: 'salon',
   }), 404);
   await conEstado(subirFudo(tercero, 'fudo_gastos', 'ajeno.xlsx', await fudoGastosEjemplo()), 404);
 
@@ -564,7 +564,7 @@ test('9 · G5 permisos y controles negativos (RLS en medios_pago y huella única
 
   await conEstado(listarMedios(solicitud(contador.token, `/libros/${libroId}/medios-pago`), contexto(libroId)), 200);
   await conEstado(guardarMedio(contador, {
-    nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01'), canal: 'salon',
+    nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01.01'), canal: 'salon',
   }), 403);
   await conEstado(subirFudo(contador, 'fudo_gastos', 'contador.xlsx', await fudoGastosEjemplo()), 403);
 

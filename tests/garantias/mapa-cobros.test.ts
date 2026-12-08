@@ -109,7 +109,7 @@ async function libroAnterior(saldo = '0') {
   const vista = await conEstado(verSujeto(solicitud(persona.token, `/sujetos/${sujeto}`), contexto(sujeto)), 200);
   const libro = vista.libros[0].id as string;
   await conEstado(cargarPlan(solicitud(persona.token, `/libros/${libro}/cuentas`, 'POST'), contexto(libro)), 201);
-  const cuenta = await cuentaDe(persona, libro, '1.2.01');
+  const cuenta = await cuentaDe(persona, libro, '1.1.01.06');
   if (saldo !== '0') {
     const ventas = await cuentaDe(persona, libro, '4.1.01');
     await conEstado(crearAsiento(persona, libro, '2026-01-08', [
@@ -120,7 +120,7 @@ async function libroAnterior(saldo = '0') {
 }
 
 function subcuentas(...importes: string[]) {
-  return importes.map((importe, i) => ({ codigo: `1.2.01.0${i + 1}`, nombre: `${procesadores[i]} a acreditar`, importe }));
+  return importes.map((importe, i) => ({ codigo: `1.1.01.06.0${i + 1}`, nombre: `${procesadores[i]} a acreditar`, importe }));
 }
 
 async function enSql(tx: TransaccionPrueba, comando: string, datos: object) {
@@ -173,23 +173,23 @@ test('C1, C4 y C5 · las 15 flechas del ejemplo son los 15 controles pendientes 
   expect(await delMcp(token, sujeto, 'guardar_mapa_cobro', { libro_id: libro }, true)).toEqual({ estado: 403, ...rechazo });
 });
 
-test('C2 · PedidosYa sola conserva .02 y el orden Uber Eats / Mercado Pago no cambia los códigos', async () => {
+test('C2 · PedidosYa sola conserva .05 y el orden Uber Eats / Mercado Pago no cambia los códigos', async () => {
   const seleccionados = [
-    { delivery: ['pedidosya'], codigos: ['1.2.05', '1.2.05.02'] },
-    { delivery: ['uber_eats', 'mercado_pago_delivery'], codigos: ['1.2.05', '1.2.05.01', '1.2.05.04'] },
+    { delivery: ['pedidosya'], codigos: ['1.1.01.06', '1.1.01.06.05'] },
+    { delivery: ['uber_eats', 'mercado_pago_delivery'], codigos: ['1.1.01.06', '1.1.01.06.04', '1.1.01.06.07'] },
   ];
   for (const { delivery, codigos } of seleccionados) {
     const { persona, libro } = await altaParaMapa({ ...ejemplo, cobros: [], delivery });
     await conEstado(guardar(persona, libro), 200);
     const listado = await plan(persona, libro);
-    expect(listado.filter(({ codigo }) => codigo.startsWith('1.2.05')).map(({ codigo }) => codigo)).toEqual(codigos);
-    expect(listado).toContainEqual(expect.objectContaining({ codigo: '1.2.05', imputable: false, moneda: null, naturaleza: 'deudora' }));
-    expect(listado).toContainEqual(expect.objectContaining({ codigo: '1.2.07', moneda: 'ARS', naturaleza: 'deudora' }));
+    expect(listado.filter(({ codigo }) => codigo.startsWith('1.1.01.06')).map(({ codigo }) => codigo)).toEqual(codigos);
+    expect(listado).toContainEqual(expect.objectContaining({ codigo: '1.1.01.06', imputable: false, moneda: null, naturaleza: 'deudora' }));
+    expect(listado).toContainEqual(expect.objectContaining({ codigo: '1.1.05.03', moneda: 'ARS', naturaleza: 'deudora' }));
     expect(listado).toContainEqual(expect.objectContaining({ codigo: '5.5.04', moneda: 'ARS', naturaleza: 'deudora' }));
-    expect(listado.some(({ codigo }) => codigo === '1.2.06' || codigo.startsWith('1.2.01.'))).toBe(false);
+    expect(listado.some(({ codigo }) => ['1.1.01.06.01', '1.1.01.06.02', '1.1.01.06.03'].includes(codigo))).toBe(false);
     if (delivery.length === 1) {
-      const pedidos = listado.find(({ codigo }) => codigo === '1.2.05.02')!.id;
-      const caja = listado.find(({ codigo }) => codigo === '1.1.01')!.id;
+      const pedidos = listado.find(({ codigo }) => codigo === '1.1.01.06.05')!.id;
+      const caja = listado.find(({ codigo }) => codigo === '1.1.01.01')!.id;
       await conEstado(crearAsiento(persona, libro, '2090-01-08', [
         { cuenta_id: caja, debe: '2,35' }, { cuenta_id: pedidos, haber: '2,35' },
       ]), 201);
@@ -205,11 +205,11 @@ test('C2 · PedidosYa sola conserva .02 y el orden Uber Eats / Mercado Pago no c
 test('C3 · Mercado Pago acredita una sola billetera, cancela por origen y deja en bandeja los créditos sin origen único', async () => {
   const { persona, libro } = await altaParaMapa(ejemplo);
   await conEstado(guardar(persona, libro), 200);
-  const qr = await cuentaDe(persona, libro, '1.2.02');
-  const delivery = await cuentaDe(persona, libro, '1.2.05.01');
+  const qr = await cuentaDe(persona, libro, '1.1.01.06.50');
+  const delivery = await cuentaDe(persona, libro, '1.1.01.06.04');
   const ventasSalon = await cuentaDe(persona, libro, '4.1.01');
   const ventasDelivery = await cuentaDe(persona, libro, '4.1.02');
-  const billetera = await cuentaDe(persona, libro, '1.1.03');
+  const billetera = await cuentaDe(persona, libro, '1.1.01.03');
   await conEstado(crearAsiento(persona, libro, reporteMp.filas[0].fecha, [
     { cuenta_id: qr, debe: '62,50' }, { cuenta_id: ventasSalon, haber: '62,50' },
     { cuenta_id: delivery, debe: '37,75' }, { cuenta_id: ventasDelivery, haber: '37,75' },
@@ -228,7 +228,7 @@ test('C3 · Mercado Pago acredita una sola billetera, cancela por origen y deja 
   expect(propuestas).toHaveLength(4);
   expect(propuestas.map(({ canal_mp, contrapartida_codigo, asiento_id }: Record<string, unknown>) =>
     [canal_mp, contrapartida_codigo, asiento_id])).toEqual([
-    ['qr_point', '1.2.02', null], ['delivery', '1.2.05.01', null], [null, null, null], [null, null, null],
+    ['qr_point', '1.1.01.06.50', null], ['delivery', '1.1.01.06.04', null], [null, null, null], [null, null, null],
   ]);
   const confirmarIds = (propuestas: string[]) => confirmar(solicitud(persona.token, `/libros/${libro}/propuestas/confirmacion`, 'POST', {
     propuestas,
@@ -286,10 +286,10 @@ test('conversión · un período cerrado queda intacto y el padre conserva su ma
     expect(await bd`select c.codigo, c.imputable, coalesce(sum(r.debe-r.haber),0)::text as saldo
       from public.cuentas c left join public.renglones r on r.cuenta_id = c.id
       where c.id = ${cuenta} or c.padre_id = ${cuenta} group by c.id order by codigo`).toEqual([
-      { codigo: '1.2.01', imputable: false, saldo: '0' },
-      { codigo: '1.2.01.01', imputable: true, saldo: '10000' },
-      { codigo: '1.2.01.02', imputable: true, saldo: '5250' },
-      { codigo: '1.2.01.03', imputable: true, saldo: '0' },
+      { codigo: '1.1.01.06', imputable: false, saldo: '0' },
+      { codigo: '1.1.01.06.01', imputable: true, saldo: '10000' },
+      { codigo: '1.1.01.06.02', imputable: true, saldo: '5250' },
+      { codigo: '1.1.01.06.03', imputable: true, saldo: '0' },
     ]);
     expect(await bd`select cuenta_id, haber::text from public.renglones where asiento_id = ${convertido.asiento_id} and orden = 1`)
       .toEqual([{ cuenta_id: cuenta, haber: '15250' }]);
@@ -300,7 +300,7 @@ test('G3 · un error en la tercera subcuenta deshace las dos primeras y el asien
   const conSaldo = await libroAnterior('30');
   const sinSaldo = await libroAnterior();
   const pedido = { fecha: fechaConversion, motivo: 'Distribución inventada', subcuentas: subcuentas('1000', '1000', '1000') };
-  const error = { ...pedido, subcuentas: [...pedido.subcuentas.slice(0, 2), { ...pedido.subcuentas[2], codigo: '1.2.01.09' }] };
+  const error = { ...pedido, subcuentas: [...pedido.subcuentas.slice(0, 2), { ...pedido.subcuentas[2], codigo: '1.1.01.06.09' }] };
   expect(await conEstado(cambioDeCuenta(conSaldo.persona, conSaldo.cuenta, error), 400))
     .toMatchObject({ error: expect.stringContaining('Subcuenta 3') });
   await conPostgres(async (bd) => {
@@ -323,7 +323,7 @@ test('control negativo · una cuenta USD no puede ganar subcuentas y la conversi
   }), 409)).toMatchObject({ error: expect.stringMatching(/solo.*ARS/) });
   const comprobar = async (tx: TransaccionPrueba) => {
     await expect(tx.savepoint((sp) => sp`insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
-      values (${libro}, ${cuenta}, '1.2.01.01', 'Payway a acreditar', 'activo', 'deudora', 'ARS')`))
+      values (${libro}, ${cuenta}, '1.1.01.06.01', 'Payway a acreditar', 'activo', 'deudora', 'ARS')`))
       .rejects.toMatchObject({ code: 'FZ409', message: expect.stringMatching(/solo.*ARS/) });
   };
   await enTransaccionDePrueba(comprobar);
@@ -353,7 +353,7 @@ test('controles negativos · una operación de MP es única por libro y su canal
   await conEstado(guardar(persona, libro), 200);
   const { id } = await conEstado(importarMp(solicitud(persona.token, `/libros/${libro}/importaciones/mercado-pago`,
     'POST', reporteMp), contexto(libro)), 201);
-  const delivery = await cuentaDe(persona, libro, '1.2.05.01');
+  const delivery = await cuentaDe(persona, libro, '1.1.01.06.04');
   const controlCanal = async (tx: TransaccionPrueba) => {
     await expect(tx.savepoint((sp) => sp`update public.propuestas set contrapartida_id = ${delivery}
       where importacion_id = ${id} and canal_mp = 'qr_point'`)).rejects.toMatchObject({ code: 'FZ409' });
@@ -428,13 +428,13 @@ test('control negativo · cambiar el código de PedidosYa en el plan base rompe 
   const comprobar = async (tx: TransaccionPrueba) => {
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
     await enSql(tx, 'guardar_mapa_cobro', { libro_id: libro });
-    expect(await tx`select codigo from public.cuentas where libro_id = ${libro} and codigo like '1.2.05.%'`, 'código de PedidosYa')
-      .toEqual([{ codigo: '1.2.05.02' }]);
+    expect(await tx`select codigo from public.cuentas where libro_id = ${libro} and codigo like '1.1.01.06.%'`, 'código de PedidosYa')
+      .toEqual([{ codigo: '1.1.01.06.05' }]);
   };
   await enTransaccionDePrueba(comprobar);
   await enTransaccionDePrueba(async (tx) => {
     // El catálogo de cobros sale del plan base (#95): el control cambia ahí el código de PedidosYa.
-    await tx`update finperz_privado.plan_base set codigo = '1.2.05.09' where canal = 'pedidosya'`;
+    await tx`update finperz_privado.plan_base set codigo = '1.1.01.06.09' where canal = 'pedidosya'`;
     await expect(comprobar(tx)).rejects.toThrow('código de PedidosYa');
   });
 });
@@ -457,7 +457,7 @@ test('control negativo · la IA no puede guardar el mapa aunque represente a la 
   });
 });
 
-test('control negativo · borrar la última hoja no vuelve imputable a 1.2.01', async () => {
+test('control negativo · borrar la última hoja no vuelve imputable a 1.1.01.06', async () => {
   const { persona, cuenta, libro } = await libroAnterior();
   // La única hoja es una cuenta propia: las hijas del catálogo son base y no se borran (#95).
   await conEstado(cambioDeCuenta(persona, cuenta, {
@@ -465,7 +465,7 @@ test('control negativo · borrar la última hoja no vuelve imputable a 1.2.01', 
     subcuentas: [{ nombre: 'Procesador propio inventado', importe: '0' }],
   }), 200);
   const comprobar = async (tx: TransaccionPrueba) => {
-    await expect(tx.savepoint((sp) => sp`delete from public.cuentas where libro_id = ${libro} and codigo = '1.2.01.04'`))
+    await expect(tx.savepoint((sp) => sp`delete from public.cuentas where libro_id = ${libro} and codigo = '1.1.01.06.50'`))
       .rejects.toMatchObject({ code: 'FZ409', message: expect.stringContaining('conservar al menos una subcuenta') });
   };
   await enTransaccionDePrueba(comprobar);
