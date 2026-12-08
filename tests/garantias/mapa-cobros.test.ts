@@ -423,7 +423,7 @@ async function cambiarFuncion(tx: TransaccionPrueba, firma: string, original: st
   await tx.unsafe(definicion.replace(original, nuevo));
 }
 
-test('control negativo · cambiar el código fijo de PedidosYa rompe el alta de una sola app', async () => {
+test('control negativo · cambiar el código de PedidosYa en el plan base rompe el alta de una sola app', async () => {
   const { persona, libro } = await altaParaMapa({ ...ejemplo, cobros: [], delivery: ['pedidosya'] });
   const comprobar = async (tx: TransaccionPrueba) => {
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
@@ -433,8 +433,8 @@ test('control negativo · cambiar el código fijo de PedidosYa rompe el alta de 
   };
   await enTransaccionDePrueba(comprobar);
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.catalogo_cuentas_cobro()',
-      "'pedidosya', '1.2.05.02'", "'pedidosya', '1.2.05.01'");
+    // El catálogo de cobros sale del plan base (#95): el control cambia ahí el código de PedidosYa.
+    await tx`update finperz_privado.plan_base set codigo = '1.2.05.09' where canal = 'pedidosya'`;
     await expect(comprobar(tx)).rejects.toThrow('código de PedidosYa');
   });
 });
@@ -459,17 +459,19 @@ test('control negativo · la IA no puede guardar el mapa aunque represente a la 
 
 test('control negativo · borrar la última hoja no vuelve imputable a 1.2.01', async () => {
   const { persona, cuenta, libro } = await libroAnterior();
+  // La única hoja es una cuenta propia: las hijas del catálogo son base y no se borran (#95).
   await conEstado(cambioDeCuenta(persona, cuenta, {
-    fecha: fechaConversion, motivo: 'Conversión sin saldo', subcuentas: subcuentas('0'),
+    fecha: fechaConversion, motivo: 'Conversión sin saldo',
+    subcuentas: [{ nombre: 'Procesador propio inventado', importe: '0' }],
   }), 200);
   const comprobar = async (tx: TransaccionPrueba) => {
-    await expect(tx.savepoint((sp) => sp`delete from public.cuentas where libro_id = ${libro} and codigo = '1.2.01.01'`))
+    await expect(tx.savepoint((sp) => sp`delete from public.cuentas where libro_id = ${libro} and codigo = '1.2.01.04'`))
       .rejects.toMatchObject({ code: 'FZ409', message: expect.stringContaining('conservar al menos una subcuenta') });
   };
   await enTransaccionDePrueba(comprobar);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.actualizar_hijas_cuenta()',
-      "and (padre.cantidad_hijas > 1 or padre.codigo not in ('1.2.01', '1.2.05'))", '');
+      "and (padre.cantidad_hijas > 1 or padre.subcuentas is distinct from 'opcional')", '');
     await expect(comprobar(tx)).rejects.toThrow('promise resolved');
   });
 });

@@ -122,6 +122,7 @@ const creditoMercadoPago = z.strictObject({
 });
 const pedidoCreditosMp = z.strictObject({
   libro_id: identificador, nombre_archivo: textoCorto(200), filas: z.array(creditoMercadoPago).min(1).max(5000),
+  billetera_id: identificador.optional(),
 });
 
 export const datosStockInicial = z.strictObject({
@@ -219,7 +220,12 @@ const datosComando = {
   guardar_stock_inicial: datosStockInicial,
   convertir_en_agrupadora: z.strictObject({
     cuenta_id: identificador, fecha: z.iso.date(), motivo,
-    subcuentas: z.array(z.strictObject({ codigo: textoCorto(20), nombre: textoCorto(100), importe: centavos })).min(1).max(3),
+    subcuentas: z.array(z.strictObject({ codigo: textoCorto(20).optional(), nombre: textoCorto(120), importe: centavos })).min(1).max(20),
+  }),
+  crear_cuenta: z.strictObject({ cuenta_id: identificador, nombre: textoCorto(120) }),
+  renombrar_cuenta: z.strictObject({ cuenta_id: identificador, nombre: textoCorto(120) }),
+  configurar_billetera_mp: z.strictObject({
+    libro_id: identificador, nombre: textoCorto(80), cuenta_acreditar_id: identificador, cuenta_disponible_id: identificador,
   }),
   importar_creditos_mp: pedidoCreditosMp.extend({ huella: z.string().regex(/^[0-9a-f]{64}$/) }),
   configurar_medio_pago: z.strictObject({
@@ -336,7 +342,7 @@ function traducirErrorDb(
     }
     if (comando === 'registrar_asiento') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'importar_creditos_mp'
-      || comando === 'importar_fudo' || comando === 'configurar_medio_pago'
+      || comando === 'importar_fudo' || comando === 'configurar_medio_pago' || comando === 'configurar_billetera_mp'
       || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro'
       || comando === 'fijar_fecha_arranque') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
@@ -467,6 +473,20 @@ export function listarCuentas(usuario: ActorOperacion, id: string) {
     return tx.selectFrom('cuentas').select([
       'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'tipo', 'naturaleza', 'moneda', 'activa', 'imputable',
     ]).where('libro_id', '=', libroId).orderBy('codigo').execute();
+  });
+}
+
+export function consultarCuenta(usuario: ActorOperacion, libro: string, cuenta: string) {
+  const [libroId, cuentaId] = [validar(identificador, libro, 'libro_id'), validar(identificador, cuenta, 'cuenta_id')];
+  return comoUsuario(usuario, async (tx) => {
+    const registro = await tx.selectFrom('cuentas').select([
+      'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'nombre_original', 'es_base', 'subcuentas',
+      'tipo', 'naturaleza', 'moneda', 'activa', 'imputable',
+    ]).where('libro_id', '=', libroId).where('id', '=', cuentaId).executeTakeFirst();
+    if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró la cuenta.');
+    const { subcuentas, ...detalle } = registro;
+    // Una cuenta propia admite subcuentas; una base, según el plan base.
+    return { ...detalle, admite_subcuentas: subcuentas !== 'no' };
   });
 }
 
@@ -752,6 +772,31 @@ export function configurarMedioPago(usuario: ActorOperacion, clave: unknown, ent
   return ejecutarComando(usuario, 'configurar_medio_pago', clave, entrada);
 }
 
+export function listarBilleterasMp(usuario: ActorOperacion, id: string) {
+  const libroId = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const resultado = await sql<{
+      id: string; nombre: string; cuenta_acreditar_id: string; cuenta_acreditar_codigo: string;
+      cuenta_disponible_id: string; cuenta_disponible_codigo: string;
+    }>`
+      select b.id, b.nombre, b.cuenta_acreditar_id, a.codigo as cuenta_acreditar_codigo,
+        b.cuenta_disponible_id, d.codigo as cuenta_disponible_codigo
+      from public.billeteras_mp b
+        join public.cuentas a on a.id = b.cuenta_acreditar_id
+        join public.cuentas d on d.id = b.cuenta_disponible_id
+      where b.libro_id = ${libroId}::uuid
+      order by b.nombre_normalizado
+    `.execute(tx);
+    return resultado.rows;
+  });
+}
+
+export function configurarBilleteraMp(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  return ejecutarComando(usuario, 'configurar_billetera_mp', clave, entrada);
+}
+
 const pedidoImportacionFudo = z.strictObject({
   libro_id: identificador,
   formato: z.enum(['fudo_ventas', 'fudo_gastos', 'fudo_movimientos_caja']),
@@ -870,10 +915,11 @@ export function consultarSaldo(usuario: ActorOperacion, libro: string, cuenta: s
   const [libroId, cuentaId] = [validar(identificador, libro, 'libro_id'), validar(identificador, cuenta, 'cuenta_id')];
   const hasta = fecha === null ? hoyEnArgentina() : validar(z.iso.date(), fecha, 'fecha');
   return comoUsuario(usuario, async (tx) => {
-    const registro = await tx.selectFrom('cuentas').select(['id', 'codigo', 'nombre', 'moneda', 'imputable'])
+    const registro = await tx.selectFrom('cuentas').select(['id', 'codigo', 'nombre', 'moneda', 'imputable', 'subcuentas'])
       .where('libro_id', '=', libroId).where('id', '=', cuentaId).executeTakeFirst();
     if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró la cuenta.');
-    const agrupadoraCobros = !registro.imputable && ['1.2.01', '1.2.05'].includes(registro.codigo);
+    // «Base o hija»: una base que admite subcuentas, ya con hijas, informa la suma de sus hijas (siempre en ARS).
+    const agrupadoraCobros = !registro.imputable && registro.subcuentas === 'opcional';
     if (!registro.imputable && !agrupadoraCobros) {
       throw new ErrorOperacion('entrada', 'Elegí una cuenta imputable para consultar su saldo.');
     }
