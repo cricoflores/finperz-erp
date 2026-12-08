@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bandeja · finperz (R1)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Maqueta R1 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-r1" aria-label="Cierre de noviembre">
+  <a href="01-tablero-cierre.html">Cierre</a>
+  <a href="02-importar.html">Importar Fudo</a>
+  <a href="03-bandeja.html" aria-current="page">Bandeja</a>
+  <a href="04-mayor.html">Mayor de Caja</a>
+  <a href="05-resultado.html">Resultado</a>
+  <a href="06-aprobar.html">Aprobar</a>
+</nav>
+<main class="ancho">
+  <p class="label">/ Bandeja de revisión :</p>
+  <h1 id="titulo">Te quedan 3 renglones.</h1>
+  <p class="bajada">De los 412 renglones de Fudo de noviembre, finperz registró solo los que entiende por sus reglas. Estos esperan tu OK: confirmá la propuesta, corregila o enseñale una regla para la próxima.</p>
+
+  <div class="filtros" role="group" aria-label="Qué mostrar">
+    <button class="filtro" type="button" aria-pressed="true" data-filtro="pend">Para revisar (<span id="n-pend">3</span>)</button>
+    <button class="filtro" type="button" aria-pressed="false" data-filtro="hechos">Ya resueltos</button>
+  </div>
+
+  <section id="pend">
+    <article class="renglon" id="gasto-hielo">
+      <div class="renglon-cab">
+        <div><span class="label">sábado 14/11 · Fudo · Gastos</span><h3 style="margin:var(--space-1) 0 0">Categoría “Varios”</h3><p class="small muted" style="margin:0">Comentario: “hielo y limones, verdulería”.</p></div>
+        <span class="num neg">− $ 18.400,00</span>
+      </div>
+      <div class="propuesta">
+        <span class="flecha" aria-hidden="true">→</span>
+        <span><span class="cuenta">5.3.02</span> Insumos y descartables, contra <span class="cuenta">1.1.01</span> Caja <span class="etiqueta">Leído del comentario</span><br><span class="small muted">La categoría “Varios” no dice nada; la propuesta sale del comentario. Mientras no lo confirmes, la caja del libro no coincide con Fudo desde el 14/11.</span></span>
+      </div>
+      <div class="renglon-acciones">
+        <button class="btn btn-ink" type="button" data-confirmar>Confirmar</button>
+        <button class="btn btn-sec" type="button" data-panel="corregir">Corregir</button>
+        <button class="btn btn-sec" type="button" data-panel="regla">Enseñar una regla</button>
+      </div>
+      <div class="panel oculto" data-p="corregir">
+        <div class="campo"><label for="c-hielo">Cuenta</label>
+          <select id="c-hielo" style="max-width:360px"><option>5.3.02 Insumos y descartables</option><option>5.3.05 Gastos varios</option><option>5.3.01 Limpieza</option><option>3.1.02 Cuenta particular del titular</option></select></div>
+        <button class="btn btn-ink btn-chico" type="button" data-confirmar>Guardar y confirmar</button>
+      </div>
+      <div class="panel oculto" data-p="regla">
+        <p class="small" style="margin-top:0">La próxima vez que Fudo traiga un gasto así, finperz lo registra solo.</p>
+        <div class="fila-campos">
+          <div class="campo"><label for="r-campo">Cuando</label><select id="r-campo" style="max-width:none"><option>el comentario dice</option><option>la categoría es</option><option>el proveedor es</option></select></div>
+          <div class="campo"><label for="r-texto">Texto</label><input id="r-texto" type="text" value="hielo"></div>
+          <div class="campo"><label for="r-cuenta">Va a</label><select id="r-cuenta" style="max-width:none"><option>5.3.02 Insumos y descartables</option><option>5.3.05 Gastos varios</option></select></div>
+        </div>
+        <p class="ayuda" style="margin-top:0">Vale desde la próxima importación. No cambia renglones ya confirmados ni meses cerrados.</p>
+        <button class="btn btn-ink btn-chico" type="button" data-confirmar data-con-regla>Guardar la regla y confirmar</button>
+      </div>
+      <p class="small hecho-txt oculto" style="margin:var(--space-2) 0 0">Confirmado: va al asiento del 14/11.</p>
+    </article>
+
+    <article class="renglon" id="retiro">
+      <div class="renglon-cab">
+        <div><span class="label">domingo 22/11 · Fudo · Movimientos de caja</span><h3 style="margin:var(--space-1) 0 0">Egreso de caja</h3><p class="small muted" style="margin:0">Comentario: “retiro Ana”.</p></div>
+        <span class="num neg">− $ 120.000,00</span>
+      </div>
+      <div class="propuesta">
+        <span class="flecha" aria-hidden="true">→</span>
+        <span><span class="cuenta">3.1.02</span> Cuenta particular del titular (Ana Ejemplo), contra <span class="cuenta">1.1.01</span> Caja <span class="etiqueta">Retiro del titular</span><br><span class="small muted">No es un gasto: no baja el resultado del mes. Es plata que sacaste del negocio para vos.</span></span>
+      </div>
+      <div class="renglon-acciones">
+        <button class="btn btn-ink" type="button" data-confirmar>Confirmar</button>
+        <button class="btn btn-sec" type="button" data-panel="corregir">Corregir</button>
+        <button class="btn btn-sec" type="button" data-panel="regla">Enseñar una regla</button>
+      </div>
+      <div class="panel oculto" data-p="corregir">
+        <div class="campo"><label for="c-retiro">Cuenta</label>
+          <select id="c-retiro" style="max-width:360px"><option>3.1.02 Cuenta particular del titular</option><option>1.2.03 Adelantos al personal</option><option>1.1.02 Banco Norte cuenta corriente (depósito)</option><option>5.3.05 Gastos varios</option></select></div>
+        <button class="btn btn-ink btn-chico" type="button" data-confirmar>Guardar y confirmar</button>
+      </div>
+      <div class="panel oculto" data-p="regla">
+        <div class="fila-campos">
+          <div class="campo"><label for="r2-campo">Cuando</label><select id="r2-campo" style="max-width:none"><option>el comentario dice</option></select></div>
+          <div class="campo"><label for="r2-texto">Texto</label><input id="r2-texto" type="text" value="retiro"></div>
+          <div class="campo"><label for="r2-cuenta">Va a</label><select id="r2-cuenta" style="max-width:none"><option>3.1.02 Cuenta particular del titular</option></select></div>
+        </div>
+        <button class="btn btn-ink btn-chico" type="button" data-confirmar data-con-regla>Guardar la regla y confirmar</button>
+      </div>
+      <p class="small hecho-txt oculto" style="margin:var(--space-2) 0 0">Confirmado: va a 3.1.02, no a gastos.</p>
+    </article>
+
+    <article class="renglon" id="billetera">
+      <div class="renglon-cab">
+        <div><span class="label">viernes 27/11 · Fudo · Ventas · Pagos</span><h3 style="margin:var(--space-1) 0 0">Medio de pago nuevo: “Billetera Nueva”</h3><p class="small muted" style="margin:0">3 cobros de salón. finperz no sabe a qué cuenta va.</p></div>
+        <span class="num">+ $ 42.300,00</span>
+      </div>
+      <div class="propuesta">
+        <span class="flecha" aria-hidden="true">→</span>
+        <span>Sin propuesta <span class="etiqueta">Medio de pago sin cuenta</span><br><span class="small muted">Mientras no tenga cuenta, el control “Ventas del libro = ventas de Fudo sin propinas” queda esperando.</span></span>
+      </div>
+      <div class="campo" style="margin-bottom:var(--space-3)"><label for="c-bill">¿A qué cuenta van los cobros con Billetera Nueva?</label>
+        <select id="c-bill" style="max-width:420px"><option value="">Elegí una cuenta</option><option value="nueva">Crear 1.2.06 Billetera Nueva a acreditar</option><option>1.2.02 Mercado Pago QR a acreditar</option><option>1.2.01.01 Tarjetas a acreditar · Payway</option></select>
+        <p class="ayuda">Queda como regla: los próximos cobros con este medio van solos a esa cuenta. Se acredita en R2, con bancos y billeteras.</p></div>
+      <div class="renglon-acciones">
+        <button class="btn btn-ink" type="button" data-confirmar disabled id="conf-bill">Asignar y confirmar</button>
+      </div>
+      <p class="small hecho-txt oculto" style="margin:var(--space-2) 0 0">Confirmado: los 3 cobros van al asiento del 27/11.</p>
+    </article>
+
+    <div id="vacia" class="card oculto" style="text-align:left">
+      <h3>No queda nada para revisar.</h3>
+      <p class="small muted" style="margin:0 0 var(--space-4)">Los 412 renglones de noviembre están en el libro.</p>
+      <a class="btn btn-sec btn-chico" href="01-tablero-cierre.html">Volver al cierre</a>
+    </div>
+  </section>
+
+  <section id="hechos" class="oculto">
+    <div class="card" style="padding:var(--space-2) var(--space-4)">
+      <div class="tabla-scroll">
+      <table>
+        <thead><tr><th>Día</th><th>En Fudo</th><th>Cuenta</th><th class="num">Monto</th><th>Cómo</th></tr></thead>
+        <tbody>
+          <tr><td>05/11</td><td>Gastos · Limpieza<br><span class="small muted">“lavandina y trapos”</span></td><td><span class="cuenta">5.3.01</span> Limpieza</td><td class="num neg">− $ 12.600,00</td><td class="small">Regla: categoría</td></tr>
+          <tr><td>08/11</td><td>Movimientos de caja<br><span class="small muted">Reparto de propinas</span></td><td><span class="cuenta">2.6.01</span> Propinas a distribuir</td><td class="num neg">− $ 41.500,00</td><td class="small">Automático</td></tr>
+          <tr><td>09/11</td><td>Ventas · Pagos<br><span class="small muted">Anulación del ticket 4.512</span></td><td><span class="cuenta">4.1.01</span> Ventas de salón (resta)</td><td class="num neg">− $ 6.800,00</td><td class="small">Automático · no es gasto</td></tr>
+          <tr><td>12/11</td><td>Ventas · Pagos<br><span class="small muted">Propina con tarjeta</span></td><td><span class="cuenta">2.6.01</span> Propinas a distribuir</td><td class="num">+ $ 1.000,00</td><td class="small">Automático · no es venta</td></tr>
+          <tr><td>18/11</td><td>Gastos · Arreglos<br><span class="small muted">“canilla de la bacha”</span></td><td><span class="cuenta">5.3.03</span> Mantenimiento y arreglos</td><td class="num neg">− $ 34.000,00</td><td class="small">Regla que enseñaste en octubre</td></tr>
+          <tr><td>21/11</td><td>Movimientos de caja<br><span class="small muted">Arqueo · motivo: vuelto mal dado</span></td><td><span class="cuenta">5.6.01</span> Diferencias de caja</td><td class="num neg">− $ 500,00</td><td class="small">Automático · con motivo</td></tr>
+          <tr><td>28/11</td><td>Movimientos de caja<br><span class="small muted">Depósito</span></td><td><span class="cuenta">1.1.02</span> Banco Norte</td><td class="num neg">− $ 800.000,00</td><td class="small">Automático · se concilia en R2</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+    <p class="small muted">Muestra de los 409 renglones ya resueltos.</p>
+  </section>
+
+  <p class="small muted" style="margin-top:var(--space-8)"><a href="index.html">Volver al índice de la maqueta</a> · <a href="#" data-reiniciar>Volver a los pendientes de ejemplo</a></p>
+</main>
+<script>
+(function () {
+  function contar() {
+    var n = R1.faltan().length;
+    document.getElementById("n-pend").textContent = n;
+    document.getElementById("titulo").textContent = n ? (n === 1 ? "Te queda 1 renglón." : "Te quedan " + n + " renglones.") : "Bandeja vacía.";
+    document.getElementById("vacia").classList.toggle("oculto", n > 0);
+  }
+  R1.PENDIENTES.forEach(function (id) {
+    var art = document.getElementById(id);
+    if (R1.confirmado(id)) art.classList.add("oculto");
+    art.querySelectorAll("[data-panel]").forEach(function (b) {
+      b.setAttribute("aria-expanded", "false");
+      b.addEventListener("click", function () {
+        var p = art.querySelector('[data-p="' + b.getAttribute("data-panel") + '"]');
+        var abrir = p.classList.contains("oculto");
+        art.querySelectorAll(".panel").forEach(function (x) { x.classList.add("oculto"); });
+        art.querySelectorAll("[data-panel]").forEach(function (x) { x.setAttribute("aria-expanded", "false"); });
+        if (abrir) { p.classList.remove("oculto"); b.setAttribute("aria-expanded", "true"); }
+      });
+    });
+    art.querySelectorAll("[data-confirmar]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        R1.confirmar(id);
+        art.classList.add("hecho");
+        var t = art.querySelector(".hecho-txt");
+        if (b.hasAttribute("data-con-regla")) t.textContent += " La regla queda guardada para la próxima importación.";
+        t.classList.remove("oculto");
+        if (id === "billetera") document.getElementById("c-bill").disabled = true;
+        contar();
+        R1Mov.esperar(1400).then(function () { art.classList.add("oculto"); contar(); });
+      });
+    });
+  });
+  var sel = document.getElementById("c-bill");
+  sel.addEventListener("change", function () { document.getElementById("conf-bill").disabled = !sel.value; });
+  document.querySelectorAll("[data-filtro]").forEach(function (f) {
+    f.addEventListener("click", function () {
+      document.querySelectorAll("[data-filtro]").forEach(function (x) { x.setAttribute("aria-pressed", x === f ? "true" : "false"); });
+      document.getElementById("pend").classList.toggle("oculto", f.getAttribute("data-filtro") !== "pend");
+      document.getElementById("hechos").classList.toggle("oculto", f.getAttribute("data-filtro") !== "hechos");
+    });
+  });
+  if (location.hash === "#billetera") document.getElementById("c-bill").focus();
+  contar();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquetas R1 · finperz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+<style>
+  .indice { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); }
+  .indice li { border-bottom: 1px solid var(--line); }
+  .indice a { display: grid; grid-template-columns: 48px 1fr auto; gap: var(--space-3); padding: var(--space-4) 0; text-decoration: none; align-items: baseline; }
+  .indice a:hover strong { text-decoration: underline; }
+  .indice .n { font: 500 11px/16px var(--font-mono); letter-spacing: .08em; color: var(--ink-muted); }
+  .indice strong { font-weight: 500; }
+  .indice .crit { font: 500 11px/16px var(--font-mono); letter-spacing: .08em; color: var(--ink-muted); text-transform: uppercase; }
+  @media (max-width: 640px) { .indice a { grid-template-columns: 36px 1fr; } .indice .crit { grid-column: 2; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R1 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<main>
+  <p class="label">/ Ronda 1 :</p>
+  <h1>R1 · Caja con Fudo, y un primer cierre de punta a punta.</h1>
+  <p class="bajada">Maquetas navegables para que Cristian las apruebe antes de programar. Mismo estilo que R0 v2 (la versión sobria). Todos los datos son inventados (Café Ejemplo, noviembre 2026). Lo que confirmás en la bandeja y el bloqueo del mes se guardan solo en tu navegador, y el tablero, el mayor y el resultado cambian con eso.</p>
+  <div class="aviso" style="border-left-color:var(--fuego);margin-bottom:var(--space-8)"><strong>Cómo recorrerla:</strong> arrancá por el cierre y tocá “Cerrar noviembre”. Después abrí el control que no cierra, andá a la bandeja, confirmá los 3 renglones y volvé a cerrar: tiene que terminar en “Listo para aprobar”.</div>
+  <ol class="indice">
+    <li><a href="01-tablero-cierre.html"><span class="n">01</span><span><strong>Tablero de cierre</strong><br><span class="small muted">La pantalla central. “Cerrar noviembre” corre los controles uno por uno; el que no cierra muestra el primer día en que se separan y sus renglones.</span></span><span class="crit">R1.8 · R1.3</span></a></li>
+    <li><a href="02-importar.html"><span class="n">02</span><span><strong>Importar Fudo</strong><br><span class="small muted">Los 3 archivos, lo leído y los días de octubre (cerrado) rechazados con su motivo.</span></span><span class="crit">R1.7</span></a></li>
+    <li><a href="03-bandeja.html"><span class="n">03</span><span><strong>Bandeja de revisión</strong><br><span class="small muted">Confirmar, corregir o enseñar una regla. Gasto con la información en el comentario, retiro del titular y medio de pago nuevo.</span></span><span class="crit">R1.2 · R1.4 · R1.6</span></a></li>
+    <li><a href="04-mayor.html"><span class="n">04</span><span><strong>Mayor de Caja</strong><br><span class="small muted">1.1.01 en noviembre, con saldo por día y el saldo de Fudo al lado.</span></span><span class="crit">R1.5</span></a></li>
+    <li><a href="05-resultado.html"><span class="n">05</span><span><strong>Resultado del mes</strong><br><span class="small muted">Ventas de salón y delivery, propinas aparte, gastos y diferencias de caja.</span></span><span class="crit">R1.4 · R1.5</span></a></li>
+    <li><a href="06-aprobar.html"><span class="n">06</span><span><strong>Aprobar y bloquear</strong><br><span class="small muted">Con segundo factor, y cómo se corrige un mes bloqueado con una reversa.</span></span><span class="crit">R1.1</span></a></li>
+  </ol>
+  <p class="ayuda" style="margin-top:var(--space-6)">La explicación y las decisiones para validar están en <code>README.md</code>, en esta carpeta.</p>
+  <p class="small muted"><a href="#" data-reiniciar>Volver a los datos de ejemplo</a></p>
+</main>
+</body>
+</html>

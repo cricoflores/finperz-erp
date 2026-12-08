@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cierre de noviembre · finperz (R1)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Maqueta R1 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-r1" aria-label="Cierre de noviembre">
+  <a href="01-tablero-cierre.html" aria-current="page">Cierre</a>
+  <a href="02-importar.html">Importar Fudo</a>
+  <a href="03-bandeja.html">Bandeja</a>
+  <a href="04-mayor.html">Mayor de Caja</a>
+  <a href="05-resultado.html">Resultado</a>
+  <a href="06-aprobar.html">Aprobar</a>
+</nav>
+<main class="ancho">
+  <p class="label">/ Cierre del mes :</p>
+  <h1>Noviembre 2026.</h1>
+  <p class="bajada">Importaste los archivos de Fudo el 05/12. Cada control compara el libro con Fudo, al centavo. Tocá uno que no cierra para ver desde qué día y por qué.</p>
+
+  <section class="kpis" aria-label="Caja al 30/11">
+    <div class="card"><span class="label">/ Caja del libro al 30/11 :</span><p class="kpi" id="k-libro">$ 0,00</p><p class="kpi-nota">Saldo del mayor de 1.1.01.</p></div>
+    <div class="card"><span class="label">/ Caja según Fudo al 30/11 :</span><p class="kpi" id="k-fudo">$ 0,00</p><p class="kpi-nota">Saldo de caja de Fudo ese día.</p></div>
+    <div class="card"><span class="label">/ Diferencia :</span><p class="kpi" id="k-dif">$ 0,00</p><p class="kpi-nota" id="k-dif-nota"></p></div>
+  </section>
+
+  <section class="bloque-ink cierre-ink" aria-live="polite">
+    <div>
+      <span class="acento"></span>
+      <h2 id="cierre-titulo">Todavía no cierra.</h2>
+      <p class="sub" id="cierre-sub">Último repaso: hoy, 10:42.</p>
+      <div class="progreso-cierre" id="progreso" aria-hidden="true"></div>
+    </div>
+    <div><button class="btn btn-fuego" type="button" id="cerrar">Cerrar noviembre</button></div>
+  </section>
+
+  <section id="resultado-cierre" class="oculto" style="margin-bottom:var(--space-8)" aria-live="polite"></section>
+
+  <h2>Controles.</h2>
+  <ul class="controles" id="controles"></ul>
+
+  <p class="small muted" style="margin-top:var(--space-8)"><a href="index.html">Volver al índice de la maqueta</a> · <a href="#" data-resolver>Ver la maqueta con todo resuelto</a> · <a href="#" data-reiniciar>Volver a los pendientes de ejemplo</a></p>
+</main>
+<script>
+(function () {
+  var P = R1.pesos, m = R1.mayor(), ult = m[m.length - 1], sep = R1.primerDiaSeparado(), v = R1.ventasLibro();
+  var bandeja = R1.faltan();
+
+  // Los controles del cierre de noviembre, en el orden en que corren
+  var C = [
+    {
+      id: "caja", principal: true, titulo: "Caja del libro contra Fudo, día por día",
+      est: sep ? "aviso" : "ok",
+      det: sep ? "Se separan desde el " + R1.diaSemana(sep.dia) + " " + R1.fecha(sep.dia) + ". Tocá para ver los renglones."
+               : "Los 30 días coinciden. Al 30/11: " + P(ult.saldo) + " en el libro y en Fudo.",
+      monto: sep ? ult.dif : 0, explica: !!sep
+    },
+    {
+      id: "ventas", titulo: "Ventas del libro = ventas de Fudo sin propinas",
+      est: R1.confirmado("billetera") ? "ok" : "espera",
+      det: R1.confirmado("billetera") ? "Libro (4.1.01 + 4.1.02) y Fudo sin propinas: " + P(v.fudo) + "."
+         : "Esperando: 3 cobros con un medio de pago nuevo de Fudo (Billetera Nueva) no tienen cuenta. Asignala en la bandeja.",
+      monto: v.salon + v.delivery - v.fudo
+    },
+    { id: "propinas", titulo: "Propinas fuera de las ventas", est: "ok", det: P(R1.VENTAS.propinas) + " en 2.6.01 Propinas a distribuir. No suman a ventas ni al monotributo.", monto: 0 },
+    { id: "arqueo", titulo: "Arqueos con motivo", est: "ok", det: "1 diferencia: − $ 500,00 el 21/11, en 5.6.01 Diferencias de caja (vuelto mal dado).", monto: 0 },
+    { id: "anula", titulo: "Anulaciones restadas del día", est: "ok", det: "2 anulaciones, restadas de la venta del 09/11 y del 17/11. Ninguna quedó como gasto.", monto: 0 },
+    { id: "bandeja", titulo: "Bandeja de revisión vacía", est: bandeja.length ? "espera" : "ok",
+      det: bandeja.length ? "Esperando: " + bandeja.length + (bandeja.length === 1 ? " renglón" : " renglones") + " de Fudo para confirmar." : "No queda nada para revisar.", monto: 0 }
+  ];
+
+  var ul = document.getElementById("controles");
+  function filaHTML(c, est) {
+    var abre = c.explica && est === "aviso";
+    var tag = abre ? "button" : "div";
+    var monto = est === "nada" || est === "corriendo" ? "" : (c.monto !== 0 ? '<span class="num' + (c.monto < 0 ? " neg" : "") + '">' + P(c.monto, true) + '</span>' : '<span class="num">$ 0,00</span>');
+    return '<' + tag + ' class="control-fila"' + (abre ? ' type="button" aria-expanded="false" aria-controls="exp-' + c.id + '"' : "") + '>' +
+      R1.estado(est) +
+      '<span><span class="control-titulo">' + c.titulo + (abre ? '<span class="control-flecha" aria-hidden="true">›</span>' : "") + '</span>' +
+      (est === "nada" || est === "corriendo" ? '<span class="control-detalle">' + (est === "corriendo" ? "Revisando…" : "En la fila.") + "</span>" : '<span class="control-detalle">' + c.det + '</span>') + '</span>' +
+      '<span class="control-monto">' + monto + '</span></' + tag + '>';
+  }
+  C.forEach(function (c) {
+    var li = document.createElement("li");
+    li.className = "control" + (c.principal ? " control-principal" : "");
+    li.id = "c-" + c.id;
+    ul.appendChild(li);
+  });
+  function pintar(c, est) {
+    var li = document.getElementById("c-" + c.id);
+    li.innerHTML = filaHTML(c, est);
+    li.classList.toggle("corriendo", est === "corriendo");
+    li.classList.toggle("en-espera", est === "nada");
+    var b = li.querySelector("button.control-fila");
+    if (b) b.addEventListener("click", function () { alternar(li, b); });
+  }
+
+  // Al tocar el ⚠️ de caja: primer día en que se separan y renglones que lo explican
+  function alternar(li, b) {
+    var ex = li.querySelector(".explica");
+    if (ex) { ex.remove(); b.setAttribute("aria-expanded", "false"); return; }
+    b.setAttribute("aria-expanded", "true");
+    ex = document.createElement("div"); ex.className = "explica"; ex.id = "exp-caja";
+    var i = sep.dia - 1, filas = "";
+    for (var k = Math.max(0, i - 2); k <= Math.min(m.length - 1, i + 1); k++) {
+      var x = m[k];
+      filas += '<tr' + (x.dia === sep.dia ? ' class="fila-marcada"' : "") + '><td>' + R1.diaSemana(x.dia) + " " + R1.fecha(x.dia) + '</td><td class="num">' + P(x.saldo) + '</td><td class="num">' + P(x.fudo) + '</td>' + R1.celda(x.dif, true) + '</tr>';
+    }
+    var ren = "", despues = [];
+    m.forEach(function (x) {
+      x.todos.forEach(function (y) {
+        if (!y.pend || R1.confirmado(y.pend)) return;
+        if (x.dia === sep.dia) ren += '<tr><td><span class="label">Fudo · ' + y.origen + '</span><br>' + y.det + '</td>' + R1.celda(y.m) + '<td class="small">No está en el libro: espera en la bandeja con propuesta ' + y.cta + ' ' + R1.CUENTAS[y.cta] + '.</td></tr>';
+        else despues.push(R1.fecha(x.dia) + ": " + y.det.split(" · ")[0].toLowerCase() + " de " + P(-y.m) + " (" + R1.CUENTAS[y.cta].toLowerCase() + "), también en la bandeja");
+      });
+    });
+    ex.innerHTML =
+      '<h3>Primer día en que se separan: ' + R1.diaSemana(sep.dia) + ' ' + R1.fecha(sep.dia) + '.</h3>' +
+      '<p class="small muted" style="margin:0 0 var(--space-3)">Saldo de caja al cierre de cada día.</p>' +
+      '<div class="tabla-scroll"><table><thead><tr><th>Día</th><th class="num">Libro</th><th class="num">Fudo</th><th class="num">Diferencia</th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
+      '<h3>Renglones del ' + R1.fecha(sep.dia) + ' que lo explican.</h3>' +
+      '<div class="tabla-scroll"><table><thead><tr><th>En Fudo</th><th class="num">Monto</th><th>En el libro</th></tr></thead><tbody>' + ren + '</tbody></table></div>' +
+      (despues.length ? '<p class="small">Después se suma: ' + despues.join("; ") + '. Por eso al 30/11 la diferencia es ' + P(ult.dif) + '.</p>' : "") +
+      '<div class="renglon-acciones"><a class="btn btn-ink btn-chico" href="03-bandeja.html">Revisar en la bandeja</a><a class="btn btn-sec btn-chico" href="04-mayor.html#d' + sep.dia + '">Ver el mayor de Caja</a></div>';
+    li.appendChild(ex);
+  }
+
+  // KPIs
+  R1Mov.contar(document.getElementById("k-libro"), ult.saldo);
+  R1Mov.contar(document.getElementById("k-fudo"), ult.fudo);
+  var kd = document.getElementById("k-dif");
+  R1Mov.contar(kd, ult.dif, function (c) { return R1.pesos(c, true); });
+  document.getElementById("k-dif-nota").textContent = ult.dif ? "El libro tiene más plata que Fudo." : "Libro y Fudo coinciden.";
+
+  // Barra de progreso del cierre (un segmento por control)
+  var prog = document.getElementById("progreso");
+  C.forEach(function () { prog.appendChild(document.createElement("span")); });
+
+  function resumen() {
+    var malos = C.filter(function (c) { return c.est !== "ok"; });
+    var t = document.getElementById("cierre-titulo"), s = document.getElementById("cierre-sub"), r = document.getElementById("resultado-cierre");
+    r.classList.remove("oculto");
+    if (!malos.length) {
+      t.textContent = "Listo para aprobar.";
+      s.textContent = "Los " + C.length + " controles cierran.";
+      r.innerHTML = '<div class="aviso" style="border-left-color:var(--fuego)"><strong>Noviembre está listo.</strong> Falta que lo apruebes y lo bloquees. <a href="06-aprobar.html">Ir a aprobar</a>.</div>';
+    } else {
+      t.textContent = "Falta esto para cerrar.";
+      s.textContent = (C.length - malos.length) + " de " + C.length + " controles cierran.";
+      var a = { caja: ["03-bandeja.html", "Revisar la bandeja"], ventas: ["03-bandeja.html#billetera", "Asignar la cuenta"], bandeja: ["03-bandeja.html", "Ir a la bandeja"] };
+      r.innerHTML = '<h3>Lo que falta.</h3><ul class="falta">' + malos.map(function (c) {
+        return '<li>' + R1.ICONOS[c.est].replace('<svg', '<svg class="estado-' + c.est + '"') + '<span><strong style="font-weight:500">' + c.titulo + '.</strong> <span class="muted small">' + c.det + '</span> <a class="small" href="' + a[c.id][0] + '">' + a[c.id][1] + '</a></span></li>';
+      }).join("") + '</ul>';
+      r.querySelectorAll("svg").forEach(function (sv) { sv.style.color = sv.classList.contains("estado-aviso") ? "var(--fuego-text)" : "var(--ink-muted)"; });
+    }
+  }
+
+  // Estado inicial: el último repaso
+  C.forEach(function (c) { pintar(c, c.est); });
+  prog.querySelectorAll("span").forEach(function (sp, i) { if (C[i].est === "ok") sp.classList.add("lleno"); });
+  var malos0 = C.filter(function (c) { return c.est !== "ok"; }).length;
+  document.getElementById("cierre-titulo").textContent = malos0 ? "Todavía no cierra." : "Listo para aprobar.";
+  document.getElementById("cierre-sub").textContent = "Último repaso: hoy, 10:42 · " + (C.length - malos0) + " de " + C.length + " controles cierran.";
+
+  // "Cerrar noviembre": corre los controles uno por uno, a la vista
+  var btn = document.getElementById("cerrar"), corriendo = false;
+  btn.addEventListener("click", function () {
+    if (corriendo) return;
+    corriendo = true; btn.setAttribute("aria-disabled", "true");
+    document.getElementById("resultado-cierre").classList.add("oculto");
+    document.getElementById("cierre-titulo").textContent = "Cerrando noviembre…";
+    document.getElementById("cierre-sub").textContent = "Corriendo los controles, uno por uno.";
+    C.forEach(function (c) { pintar(c, "nada"); });
+    prog.querySelectorAll("span").forEach(function (sp) { sp.classList.remove("lleno"); });
+    var i = 0;
+    (function siguiente() {
+      if (i >= C.length) { corriendo = false; btn.removeAttribute("aria-disabled"); resumen(); return; }
+      var c = C[i];
+      pintar(c, "corriendo");
+      R1Mov.esperar(650).then(function () {
+        pintar(c, c.est);
+        prog.children[i].classList.add("lleno");
+        document.getElementById("cierre-sub").textContent = "Control " + (i + 1) + " de " + C.length + ": " + c.titulo.toLowerCase() + ".";
+        i++;
+        return R1Mov.esperar(180);
+      }).then(siguiente);
+    })();
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resultado del mes · finperz (R1)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Maqueta R1 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-r1" aria-label="Cierre de noviembre">
+  <a href="01-tablero-cierre.html">Cierre</a>
+  <a href="02-importar.html">Importar Fudo</a>
+  <a href="03-bandeja.html">Bandeja</a>
+  <a href="04-mayor.html">Mayor de Caja</a>
+  <a href="05-resultado.html" aria-current="page">Resultado</a>
+  <a href="06-aprobar.html">Aprobar</a>
+</nav>
+<main class="ancho">
+  <p class="label">/ Resultado del mes :</p>
+  <h1>Lo que entró y lo que salió en noviembre.</h1>
+  <p class="bajada">Ventas menos gastos (estado de resultados), con lo que ya está en el libro. Las propinas van aparte: son de los empleados, no del negocio.</p>
+
+  <div class="aviso oculto" id="aviso-pend" style="border-left-color:var(--fuego);margin-bottom:var(--space-6)"></div>
+
+  <div class="dos-col">
+    <div class="card">
+      <table class="seccion-tabla">
+        <thead><tr><th>Ventas</th><th class="num">Noviembre</th></tr></thead>
+        <tbody>
+          <tr><td><span class="cuenta">4.1.01</span> Ventas de salón<br><span class="small muted">Ya restadas 2 anulaciones por <span id="anul"></span>.</span></td><td class="num" id="v-salon"></td></tr>
+          <tr><td><span class="cuenta">4.1.02</span> Delivery y apps</td><td class="num" id="v-deliv"></td></tr>
+          <tr class="total"><td>Total de ventas</td><td class="num" id="v-tot"></td></tr>
+        </tbody>
+      </table>
+      <table class="seccion-tabla" style="margin-top:var(--space-8)">
+        <thead><tr><th>Gastos de caja</th><th class="num">Noviembre</th></tr></thead>
+        <tbody id="gastos"></tbody>
+      </table>
+      <table class="seccion-tabla" style="margin-top:var(--space-8)">
+        <thead><tr><th>Diferencias de caja</th><th class="num">Noviembre</th></tr></thead>
+        <tbody><tr><td><span class="cuenta">5.6.01</span> Diferencias de caja<br><span class="small muted">21/11 · arqueo · motivo: vuelto mal dado.</span></td><td class="num neg">− $ 500,00</td></tr></tbody>
+      </table>
+      <table style="margin-top:var(--space-8)">
+        <tbody><tr class="total"><td style="font-size:18px">Resultado de noviembre</td><td class="num" id="res" style="font-size:18px"></td></tr></tbody>
+      </table>
+      <p class="small muted" style="margin:var(--space-3) 0 0">Todavía sin sueldos (R4), sin costo de la mercadería (R6) y sin comisiones ni impuestos bancarios (R2). Se suman cuando lleguen esos recorridos.</p>
+    </div>
+
+    <div>
+      <div class="card-negra">
+        <span class="acento"></span>
+        <p class="label" style="margin:var(--space-3) 0 0">/ Propinas cobradas :</p>
+        <p class="kpi" id="propinas"></p>
+        <p class="small" style="margin:var(--space-2) 0 0">Van a <span style="font-family:var(--font-mono)">2.6.01</span> Propinas a distribuir. <strong style="font-weight:500">No son venta:</strong> no suman acá ni al semáforo del monotributo.</p>
+      </div>
+      <div class="card" style="margin-top:var(--space-4)">
+        <h3>Propinas del mes.</h3>
+        <table>
+          <tbody>
+            <tr><td>Cobradas con las ventas</td><td class="num">+ $ 186.400,00</td></tr>
+            <tr><td>Repartidas desde la caja</td><td class="num neg" id="rep"></td></tr>
+            <tr class="total"><td>Quedan para repartir</td><td class="num" id="quedan"></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card" style="margin-top:var(--space-4)">
+        <h3>Para el monotributo.</h3>
+        <p class="small muted" style="margin:0">Ventas de noviembre que cuentan: <span class="num" id="mono" style="color:var(--ink)"></span>. Es la misma cifra que controla el cierre contra Fudo, sin propinas.</p>
+      </div>
+    </div>
+  </div>
+  <p class="small muted" style="margin-top:var(--space-8)"><a href="index.html">Volver al índice de la maqueta</a> · <a href="01-tablero-cierre.html">Volver al cierre</a></p>
+</main>
+<script>
+(function () {
+  var P = R1.pesos, v = R1.ventasLibro(), g = R1.gastosPorCuenta();
+  document.getElementById("anul").textContent = P(R1.VENTAS.anulaciones);
+  document.getElementById("v-salon").textContent = P(v.salon, true);
+  document.getElementById("v-deliv").textContent = P(v.delivery, true);
+  var tot = v.salon + v.delivery;
+  R1Mov.contar(document.getElementById("v-tot"), tot, function (c) { return P(c, true); });
+  var tb = document.getElementById("gastos"), tg = 0;
+  Object.keys(g).sort().forEach(function (k) {
+    if (k === "5.6.01") return;
+    tg += g[k];
+    tb.insertAdjacentHTML("beforeend", '<tr><td><span class="cuenta">' + k + '</span> ' + R1.CUENTAS[k] + '</td>' + R1.celda(g[k]) + '</tr>');
+  });
+  tb.insertAdjacentHTML("beforeend", '<tr class="total"><td>Total de gastos de caja</td>' + R1.celda(tg) + '</tr>');
+  var res = tot + tg + (g["5.6.01"] || 0);
+  R1Mov.contar(document.getElementById("res"), res, function (c) { return P(c, true); });
+  R1Mov.contar(document.getElementById("propinas"), R1.VENTAS.propinas);
+  var rep = 0;
+  R1.mayor().forEach(function (x) { x.ren.forEach(function (y) { if (y.cta === "2.6.01") rep += y.m; }); });
+  document.getElementById("rep").textContent = P(rep);
+  document.getElementById("quedan").textContent = P(R1.VENTAS.propinas + rep);
+  document.getElementById("mono").textContent = P(tot);
+  var f = R1.faltan();
+  if (f.length) {
+    var a = document.getElementById("aviso-pend");
+    var txt = [];
+    if (f.indexOf("billetera") >= 0) txt.push("3 cobros con Billetera Nueva ($ 42.300,00)");
+    if (f.indexOf("gasto-hielo") >= 0) txt.push("un gasto del 14/11 ($ 18.400,00)");
+    a.innerHTML = "<strong>Resultado provisorio.</strong> " + (txt.length ? "Todavía no suman " + txt.join(" y ") + ": esperan en la bandeja. " : "") + "El retiro del 22/11 no cambia el resultado: va a 3.1.02. <a href=\"03-bandeja.html\">Ir a la bandeja</a>.";
+    a.classList.remove("oculto");
+  }
+})();
+</script>
+</body>
+</html>

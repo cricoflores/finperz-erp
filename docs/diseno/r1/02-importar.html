@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Importar Fudo · finperz (R1)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Maqueta R1 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-r1" aria-label="Cierre de noviembre">
+  <a href="01-tablero-cierre.html">Cierre</a>
+  <a href="02-importar.html" aria-current="page">Importar Fudo</a>
+  <a href="03-bandeja.html">Bandeja</a>
+  <a href="04-mayor.html">Mayor de Caja</a>
+  <a href="05-resultado.html">Resultado</a>
+  <a href="06-aprobar.html">Aprobar</a>
+</nav>
+<main class="ancho">
+  <p class="label">/ Importar :</p>
+  <h1>Subí los archivos de Fudo.</h1>
+  <p class="bajada">Son tres exportaciones: Ventas (con las hojas Pagos y Adiciones), Gastos y Movimientos de caja. finperz arma un asiento por día y por medio de pago, y lo que no entiende va a la bandeja.</p>
+
+  <section class="zonas" aria-label="Archivos de Fudo">
+    <label class="zona" data-zona="ventas">
+      <span class="label">/ 1 · Ventas :</span>
+      <strong>Ventas del período</strong>
+      <span class="small muted">Con las hojas Pagos y Adiciones. Excel (.xlsx).</span>
+      <span class="archivo"></span>
+      <input type="file" accept=".xlsx,.xls,.csv" aria-label="Archivo de ventas de Fudo">
+    </label>
+    <label class="zona" data-zona="gastos">
+      <span class="label">/ 2 · Gastos :</span>
+      <strong>Gastos de caja</strong>
+      <span class="small muted">Con categoría y comentario. Excel (.xlsx).</span>
+      <span class="archivo"></span>
+      <input type="file" accept=".xlsx,.xls,.csv" aria-label="Archivo de gastos de Fudo">
+    </label>
+    <label class="zona" data-zona="caja">
+      <span class="label">/ 3 · Movimientos de caja :</span>
+      <strong>Movimientos y arqueos</strong>
+      <span class="small muted">Retiros, aportes, depósitos, propinas y arqueos.</span>
+      <span class="archivo"></span>
+      <input type="file" accept=".xlsx,.xls,.csv" aria-label="Archivo de movimientos de caja de Fudo">
+    </label>
+  </section>
+  <p class="small" style="margin-top:var(--space-4)"><button class="btn btn-sec btn-chico" type="button" id="ejemplo">Usar los archivos de ejemplo</button> <span class="muted">En la maqueta no se lee ningún archivo: se usan datos inventados.</span></p>
+
+  <section id="leido" class="oculto" style="margin-top:var(--space-8)" aria-live="polite">
+    <h2>Esto leímos.</h2>
+    <div class="card">
+      <div class="tabla-scroll">
+      <table>
+        <thead><tr><th>Archivo</th><th>Hoja</th><th class="num">Renglones</th><th>Días</th><th class="num">Total</th></tr></thead>
+        <tbody>
+          <tr><td>Ventas</td><td>Pagos</td><td class="num">2.211</td><td class="small">27/10 a 30/11</td><td class="num">$ 12.643.880,00</td></tr>
+          <tr><td></td><td>Adiciones</td><td class="num">6.947</td><td class="small">27/10 a 30/11</td><td class="small muted">Productos de cada venta</td></tr>
+          <tr><td>Gastos</td><td>—</td><td class="num">104</td><td class="small">27/10 a 30/11</td><td class="num neg">− $ 1.418.300,00</td></tr>
+          <tr><td>Movimientos de caja</td><td>—</td><td class="num">39</td><td class="small">27/10 a 30/11</td><td class="small muted">Retiros, depósitos, propinas, arqueos</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p class="small muted" style="margin:var(--space-3) 0 0">El total de Pagos incluye propinas ($ 186.400,00 en noviembre): van a 2.6.01 Propinas a distribuir y no suman a ventas.</p>
+    </div>
+
+    <div class="aviso aviso-error" style="margin-top:var(--space-4)">
+      <strong>Rechazamos 5 días de octubre.</strong> Octubre está cerrado (lo aprobaste el 04/11), así que no registramos nada con esas fechas. Si algo de octubre está mal, se corrige con una reversa en el mes abierto.
+      <div class="tabla-scroll" style="margin-top:var(--space-3)">
+      <table>
+        <thead><tr><th>Día</th><th class="num">Renglones</th><th>Motivo</th></tr></thead>
+        <tbody>
+          <tr><td>martes 27/10</td><td class="num">71</td><td>Período cerrado (octubre 2026)</td></tr>
+          <tr><td>miércoles 28/10</td><td class="num">64</td><td>Período cerrado (octubre 2026)</td></tr>
+          <tr><td>jueves 29/10</td><td class="num">69</td><td>Período cerrado (octubre 2026)</td></tr>
+          <tr><td>viernes 30/10</td><td class="num">88</td><td>Período cerrado (octubre 2026)</td></tr>
+          <tr><td>sábado 31/10</td><td class="num">97</td><td>Período cerrado (octubre 2026)</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+
+    <h3 style="margin-top:var(--space-6)">Va a quedar así en noviembre.</h3>
+    <ul class="falta" style="margin-bottom:var(--space-6)">
+      <li><span aria-hidden="true" class="estado-ok">✓</span><span>29 asientos diarios, uno por día con movimientos y un renglón por medio de pago. El lunes 23/11 no tuvo movimientos: no lleva asiento.</span></li>
+      <li><span aria-hidden="true" class="estado-ok">✓</span><span>Gastos de caja y movimientos de caja con su cuenta, por las reglas que ya tenés.</span></li>
+      <li><span aria-hidden="true" class="estado-espera">…</span><span>3 renglones van a la bandeja: un gasto con la información en el comentario, un retiro del titular y un medio de pago nuevo (Billetera Nueva).</span></li>
+    </ul>
+    <button class="btn btn-fuego" type="button" id="importar">Importar noviembre</button>
+  </section>
+
+  <section id="hecho" class="oculto" style="margin-top:var(--space-8)" aria-live="polite">
+    <div class="bloque-ink">
+      <span class="acento"></span>
+      <h2 style="margin-top:var(--space-3)">Noviembre importado.</h2>
+      <p style="margin:0 0 var(--space-6)">29 asientos en el libro, 5 días de octubre rechazados y 3 renglones para revisar.</p>
+      <div style="display:flex;gap:var(--space-3);flex-wrap:wrap"><a class="btn btn-sec" href="03-bandeja.html">Revisar la bandeja</a><a class="btn btn-sec" href="01-tablero-cierre.html">Ir al cierre</a></div>
+    </div>
+  </section>
+
+  <p class="small muted" style="margin-top:var(--space-8)"><a href="index.html">Volver al índice de la maqueta</a></p>
+</main>
+<script>
+(function () {
+  var NOMBRES = { ventas: "ventas-2026-10-27-a-2026-11-30.xlsx", gastos: "gastos-2026-10-27-a-2026-11-30.xlsx", caja: "movimientos-caja-2026-10-27-a-2026-11-30.xlsx" };
+  var zonas = document.querySelectorAll(".zona");
+  function cargar(z, nombre) {
+    z.classList.add("cargada");
+    z.querySelector(".archivo").textContent = nombre;
+    revisar();
+  }
+  function revisar() {
+    var todas = Array.prototype.every.call(zonas, function (z) { return z.classList.contains("cargada"); });
+    if (todas) document.getElementById("leido").classList.remove("oculto");
+  }
+  zonas.forEach(function (z) {
+    z.querySelector("input").addEventListener("change", function (e) {
+      var f = e.target.files && e.target.files[0];
+      // En la maqueta no se lee el archivo: solo se muestra el nombre.
+      cargar(z, f ? f.name : NOMBRES[z.getAttribute("data-zona")]);
+    });
+  });
+  document.getElementById("ejemplo").addEventListener("click", function () {
+    var i = 0;
+    zonas.forEach(function (z) {
+      var k = z.getAttribute("data-zona");
+      setTimeout(function () { cargar(z, NOMBRES[k]); }, R1Mov.quieto ? 0 : 180 * i++);
+    });
+  });
+  document.getElementById("importar").addEventListener("click", function () {
+    var b = this; b.setAttribute("aria-disabled", "true"); b.textContent = "Importando…";
+    R1Mov.esperar(900).then(function () {
+      b.classList.add("oculto");
+      document.getElementById("hecho").classList.remove("oculto");
+      document.getElementById("hecho").scrollIntoView({ behavior: R1Mov.quieto ? "auto" : "smooth", block: "nearest" });
+    });
+  });
+})();
+</script>
+</body>
+</html>
