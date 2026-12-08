@@ -318,8 +318,7 @@ begin
   elsif auth.jwt()->>'credencial_id' is not null then
     raise insufficient_privilege;
   end if;
-  if v_actor_tipo <> 'persona' and p_operacion not in ('preparar_cierre', 'confirmar_propuestas',
-      'proponer_equivalencia', 'asignar_equivalencia') then
+  if v_actor_tipo <> 'persona' and p_operacion not in ('preparar_cierre', 'confirmar_propuestas') then
     if v_canal = 'mcp' and p_operacion = 'cambiar_llave_ia' then
       raise insufficient_privilege using constraint = 'llave_ia_solo_dueno',
         message = 'Solo el dueño, como persona, cambia la llave de confirmación de la IA.';
@@ -328,7 +327,9 @@ begin
       raise insufficient_privilege using constraint = 'reglas_aprobadas_por_persona',
         message = 'Una regla la aprueba una persona con permiso para confirmar propuestas.';
     end if;
-    raise insufficient_privilege;
+    if p_operacion not in ('proponer_equivalencia', 'asignar_equivalencia') then
+      raise insufficient_privilege;
+    end if;
   end if;
   if v_actor_tipo <> 'persona' and p_operacion = 'asignar_equivalencia' then
     raise insufficient_privilege using constraint = 'equivalencia_producto_solo_persona',
