@@ -2,5 +2,8 @@
   "name": "@finperz/importadores",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts"
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  }
 }

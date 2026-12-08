@@ -156,6 +156,7 @@ beforeAll(async () => {
       values (${libroCafeId}, ${movimiento.id}, '2026-01-01', '[]', ${dueno.id})`;
     await bd`insert into public.aperturas_tarjeta (libro_id, cuenta_id, total_declarado_centavos, motivo)
       select ${libroCafeId}, id, 100, 'Ejemplo' from public.cuentas where libro_id = ${libroCafeId} and codigo = '2.2.01'`;
+    await bd`insert into public.medios_pago (libro_id, nombre) values (${libroCafeId}, 'Efectivo')`;
   });
 }, 60_000);
 
@@ -288,6 +289,8 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.aperturas').toHaveLength(0);
   expect(await bd`select cuenta_id from public.aperturas_tarjeta where libro_id = ${libroCafeId}`,
     'aislamiento de public.aperturas_tarjeta').toHaveLength(0);
+  expect(await bd`select id from public.medios_pago where libro_id = ${libroCafeId}`,
+    'aislamiento de public.medios_pago').toHaveLength(0);
   expect(await bd`select id from public.cotizaciones where sujeto_id = ${cafeId}`,
     'aislamiento de public.cotizaciones').toHaveLength(0);
   expect((await bd<{ codigo: string }[]>`select codigo from public.monedas order by codigo`).map(({ codigo }) => codigo))
