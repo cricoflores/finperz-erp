@@ -67,8 +67,8 @@ function SelectorNegocios({ negocios, activoId }: { negocios: NegocioOpcion[]; a
   );
 }
 
-export function TableroVacio({ tablero, negocios = [] }: { tablero: Tablero; negocios?: NegocioOpcion[] }) {
-  const { sujetoId, libroId, negocio, abierto, esDueno, apruebaCierre } = tablero;
+export function TableroVacio({ tablero }: { tablero: Tablero }) {
+  const { sujetoId, libroId, negocio, negocios, abierto, esDueno, apruebaCierre } = tablero;
   if (!abierto) {
     return (
       <Disposicion vista="recorrido">
@@ -92,7 +92,6 @@ export function TableroVacio({ tablero, negocios = [] }: { tablero: Tablero; neg
   return (
     <Disposicion vista="recorrido">
       <VistaDeSesion>
-        <SelectorNegocios negocios={negocios} activoId={sujetoId} />
         <Foto etiqueta={negocio} titulo="Todavía no abriste ningún mes. Arrancá por el primero." />
         {!esDueno && (
           <p className="aviso" role="note">
@@ -114,20 +113,21 @@ export function TableroVacio({ tablero, negocios = [] }: { tablero: Tablero; neg
               </li>
             ))}
           </ul>
-          <div className="acciones acciones--tinta">
-            {esDueno && (
+          {esDueno && (
+            <div className="acciones acciones--tinta">
               <button className="boton boton--fuego" disabled aria-describedby="abrir-mes-ayuda">Abrir {mes}</button>
-            )}
-            <Link className="boton boton--secundario" href={`/importar/fudo?libro=${encodeURIComponent(libroId)}`}>
-              Importar Fudo
-            </Link>
-            <Link className="boton boton--secundario" href={`/configuracion/medios-pago?libro=${encodeURIComponent(libroId)}`}>
-              Medios de pago
-            </Link>
-            {esDueno && (
               <p className="ayuda ayuda--tinta" id="abrir-mes-ayuda">Abrir el mes llega con el próximo recorrido: la caja.</p>
-            )}
-          </div>
+            </div>
+          )}
+        </div>
+        <SelectorNegocios negocios={negocios} activoId={sujetoId} />
+        <div className="acciones">
+          <Link className="boton boton--secundario" href={`/importar/fudo?libro=${encodeURIComponent(libroId)}`}>
+            Importar Fudo
+          </Link>
+          <Link className="boton boton--secundario" href={`/configuracion/medios-pago?libro=${encodeURIComponent(libroId)}`}>
+            Medios de pago
+          </Link>
         </div>
         <Salir />
       </VistaDeSesion>
