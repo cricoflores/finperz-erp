@@ -159,6 +159,14 @@ beforeAll(async () => {
     await bd`insert into public.billeteras_mp (libro_id, nombre, cuenta_acreditar_id, cuenta_disponible_id)
       select ${libroCafeId}, 'Billetera inventada', a.id, d.id from public.cuentas a, public.cuentas d
       where a.libro_id = ${libroCafeId} and a.codigo = '1.2.02' and d.libro_id = ${libroCafeId} and d.codigo = '1.1.03'`;
+    const [{ id: producto }] = await bd<{ id: string }[]>`
+      insert into public.productos (libro_id, nombre) values (${libroCafeId}, 'Café de prueba') returning id`;
+    await bd`insert into public.costos_producto (libro_id, producto_id, vigente_desde, costo_centavos)
+      values (${libroCafeId}, ${producto}, '2026-01-01', 100)`;
+    await bd`insert into public.productos_equivalencias (libro_id, nombre, producto_id)
+      values (${libroCafeId}, 'Café de prueba', ${producto})`;
+    await bd`insert into public.costos_fudo_pendientes (libro_id, venta_id, fecha, adiciones, faltantes)
+      values (${libroCafeId}, 'venta-inventada', '2026-01-01', '[]', '[{"motivo":"sin_costo"}]')`;
   });
 }, 60_000);
 
@@ -295,6 +303,10 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.medios_pago').toHaveLength(0);
   expect(await bd`select id from public.billeteras_mp where libro_id = ${libroCafeId}`,
     'aislamiento de public.billeteras_mp').toHaveLength(0);
+  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes']) {
+    expect(await bd`select libro_id from public.${bd(tabla)} where libro_id = ${libroCafeId}`,
+      `aislamiento de public.${tabla}`).toHaveLength(0);
+  }
   expect(await bd`select id from public.cotizaciones where sujeto_id = ${cafeId}`,
     'aislamiento de public.cotizaciones').toHaveLength(0);
   expect((await bd<{ codigo: string }[]>`select codigo from public.monedas order by codigo`).map(({ codigo }) => codigo))

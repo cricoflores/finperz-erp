@@ -45,6 +45,9 @@ export default async function PaginaImportarFudo({ searchParams }: { searchParam
         <FormularioImportarFudo libroId={activo.libroId} />
 
         <div className="acciones">
+          <Link className="boton boton--secundario" href={`/configuracion/productos?libro=${encodeURIComponent(activo.libroId)}`}>
+            Productos
+          </Link>
           <Link className="boton boton--secundario" href={`/configuracion/medios-pago?libro=${encodeURIComponent(activo.libroId)}`}>
             Configuración · Medios de pago
           </Link>

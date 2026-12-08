@@ -2,6 +2,8 @@ export { ENCABEZADOS_FUDO } from './encabezados';
 export {
   centavosDesdeCelda,
   leerArchivoFudo,
+  leerFudoAdiciones,
+  leerFudoProductos,
   leerFudoGastos,
   leerFudoMovimientosCaja,
   leerFudoVentas,

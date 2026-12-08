@@ -3,6 +3,8 @@ export {
   ENCABEZADOS_FUDO,
   centavosDesdeCelda,
   leerArchivoFudo,
+  leerFudoAdiciones,
+  leerFudoProductos,
   leerFudoGastos,
   leerFudoMovimientosCaja,
   leerFudoVentas,

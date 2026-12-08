@@ -1,7 +1,8 @@
 import {
-  aprobarCierre, consultarApertura, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarPendientesCierre,
+  aprobarCierre, comandosProducto, costearVentaFudo, consultarApertura, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarPendientesCierre,
   consultarCuenta, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosStockInicial,
-  ejecutarComando, ErrorOperacion, importarArchivo, importarCreditosMp, listarBilleterasMp, listarCredencialesAsistente, listarPropuestas,
+  ejecutarComando, ErrorOperacion, importarArchivo, importarCreditosMp, importarProductosFudo, listarBilleterasMp, listarCredencialesAsistente,
+  listarCostosFudoPendientes, listarProductos, listarPropuestas, pedidoCatalogoFudo, pedidoCostoFudo,
   prepararCierre, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
   validarClaveIdempotencia, validarEntrada, type ActorOperacion,
 } from '@finperz/motor';
@@ -27,6 +28,20 @@ function operacion<S extends z.ZodObject>(
 }
 
 const operacionesMcp = {
+  listar_productos: operacion(z.strictObject(libro), (actor, d) => listarProductos(actor, d.libro_id)),
+  pendientes_costos_fudo: operacion(z.strictObject(libro), (actor, d) => listarCostosFudoPendientes(actor, d.libro_id)),
+  crear_producto: operacion(comandosProducto.crear_producto,
+    (actor, d, clave) => ejecutarComando(actor, 'crear_producto', clave, d), true),
+  editar_producto: operacion(comandosProducto.editar_producto,
+    (actor, d, clave) => ejecutarComando(actor, 'editar_producto', clave, d), true),
+  fijar_costo: operacion(comandosProducto.fijar_costo,
+    (actor, d, clave) => ejecutarComando(actor, 'fijar_costo', clave, d), true),
+  proponer_equivalencia: operacion(comandosProducto.proponer_equivalencia,
+    (actor, d, clave) => ejecutarComando(actor, 'proponer_equivalencia', clave, d), true),
+  asignar_equivalencia: operacion(comandosProducto.asignar_equivalencia,
+    (actor, d, clave) => ejecutarComando(actor, 'asignar_equivalencia', clave, d), true),
+  importar_productos_fudo: operacion(pedidoCatalogoFudo, (actor, d, clave) => importarProductosFudo(actor, clave, d), true),
+  costear_venta_fudo: operacion(pedidoCostoFudo, (actor, d, clave) => costearVentaFudo(actor, clave, d), true),
   saldo: operacion(z.strictObject({ ...libro, cuenta_id: id, fecha: z.iso.date().optional() }),
     (actor, d) => consultarSaldo(actor, d.libro_id, d.cuenta_id, d.fecha ?? null)),
   pendientes_cierre: operacion(z.strictObject({ ...libro, mes: z.string() }),
@@ -109,6 +124,15 @@ const operacionesMcp = {
 };
 
 export const herramientasMcp = {
+  listar_productos: 'Consultá los productos, su historial de costos y las equivalencias con Fudo.',
+  pendientes_costos_fudo: 'Consultá las ventas de Fudo que esperan un costo o una equivalencia.',
+  crear_producto: 'Creá un producto en el catálogo del libro. Requiere una persona.',
+  editar_producto: 'Editá un producto o confirmá que su costo sale de sus componentes. Requiere una persona.',
+  fijar_costo: 'Agregá un costo por unidad en centavos desde una fecha. Requiere una persona.',
+  proponer_equivalencia: 'Proponé qué producto corresponde a un nombre de Fudo para que una persona lo confirme.',
+  asignar_equivalencia: 'Confirmá qué producto corresponde a un nombre de Fudo. Requiere una persona.',
+  importar_productos_fudo: 'Cargá el catálogo desde la hoja Productos de Fudo. Requiere una persona.',
+  costear_venta_fudo: 'Calculá el costo de una venta de Fudo para la fecha indicada. Requiere una persona.',
   saldo: 'Consultá el saldo de una cuenta del sujeto en centavos.',
   pendientes_cierre: 'Consultá el estado y los pasos pendientes del cierre de un mes.',
   consultar_sujeto: 'Consultá los datos del sujeto asociado a la credencial.',
