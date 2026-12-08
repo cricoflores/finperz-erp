@@ -1831,7 +1831,13 @@ begin
       raise insufficient_privilege using constraint = 'reglas_aprobadas_por_persona',
         message = 'Una regla la aprueba una persona con permiso para confirmar propuestas.';
     end if;
-    raise insufficient_privilege;
+    if p_operacion not in ('proponer_equivalencia', 'asignar_equivalencia') then
+      raise insufficient_privilege;
+    end if;
+  end if;
+  if v_actor_tipo <> 'persona' and p_operacion = 'asignar_equivalencia' then
+    raise insufficient_privilege using constraint = 'equivalencia_producto_solo_persona',
+      message = 'La equivalencia de un producto la confirma una persona.';
   end if;
   if p_operacion = 'guardar_cotizacion_manual' and (p_datos ? 'origen' or p_datos ? 'fuente') then
     raise invalid_parameter_value;
@@ -1849,6 +1855,13 @@ begin
     raise unique_violation using message = 'Clave de idempotencia reutilizada con otros datos';
   end if;
   if v_pedido.respuesta is not null then
+    if p_operacion in ('crear_producto', 'editar_producto', 'fijar_costo', 'asignar_equivalencia',
+        'proponer_equivalencia', 'importar_productos_fudo', 'costear_venta_fudo') then
+      select * into v_libro from public.libros
+        where id = (p_datos->>'libro_id')::uuid and public.tiene_permiso(sujeto_id, 'ver');
+      if not found then raise no_data_found; end if;
+      perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);
+    end if;
     return query select v_pedido.respuesta, true;
     return;
   end if;
@@ -1944,6 +1957,9 @@ begin
       respuesta := finperz_privado.renombrar_cuenta((p_datos->>'cuenta_id')::uuid, p_datos->>'nombre');
     when 'configurar_billetera_mp' then
       respuesta := finperz_privado.configurar_billetera_mp((p_datos->>'libro_id')::uuid, p_datos);
+    when 'crear_producto', 'editar_producto', 'fijar_costo', 'asignar_equivalencia',
+        'proponer_equivalencia', 'importar_productos_fudo', 'costear_venta_fudo' then
+      respuesta := finperz_privado.operar_productos(p_operacion, (p_datos->>'libro_id')::uuid, p_datos);
     else
       raise invalid_parameter_value;
   end case;
@@ -1973,7 +1989,8 @@ declare
   v_archivo_1 integer;
   v_archivo_2 integer;
   v_nuevo_cod text;
-  v_tiene_movs boolean;
+  v_en_uso boolean;
+  v_nombre_ejemplo text;
   v_padre_nuevo public.cuentas;
   v_mapa_base text[][];
   v_par text[];
@@ -2056,6 +2073,7 @@ begin
       viejo_codigo text not null,
       viejo_padre_id uuid,
       viejo_nombre text not null,
+      viejo_nombre_original text,
       viejo_hijas integer not null,
       es_base_nueva boolean not null default false,
       nuevo_codigo text,
@@ -2064,8 +2082,8 @@ begin
     ) on commit drop;
     truncate _mig_cuentas;
 
-    insert into _mig_cuentas (id, viejo_codigo, viejo_padre_id, viejo_nombre, viejo_hijas)
-    select id, codigo, padre_id, nombre, cantidad_hijas
+    insert into _mig_cuentas (id, viejo_codigo, viejo_padre_id, viejo_nombre, viejo_nombre_original, viejo_hijas)
+    select id, codigo, padre_id, nombre, nombre_original, cantidad_hijas
     from public.cuentas where libro_id = v_libro.id;
 
     -- Liberar códigos para evitar colisiones durante el intercambio (ej. 1.2.02 <-> 1.4.02).
@@ -2126,16 +2144,49 @@ begin
     v_archivo_2 := 99;
 
     -- Resolver cuentas que se aplanan o dejan de ser base (1.1.02, 1.1.03, 1.2, 1.2.01, 1.2.02, 1.2.05, 1.4, 2.2.01, 2.4.01).
+    -- Solo se archivan como inactivas las agrupadoras aplanadas o los ejemplos sin tocar: sin movimientos, sin renombrar y sin uso.
     for v_cta in
-      select m.id, m.viejo_codigo, m.viejo_nombre, m.viejo_hijas, c.tipo, c.moneda
+      select m.id, m.viejo_codigo, m.viejo_nombre, m.viejo_nombre_original, m.viejo_hijas, c.tipo, c.moneda
       from _mig_cuentas m
       join public.cuentas c on c.id = m.id
       where not m.migrada
         and m.viejo_codigo in ('1.1.02', '1.1.03', '1.2', '1.2.01', '1.2.02', '1.2.05', '1.4', '2.2.01', '2.4.01')
       order by m.viejo_codigo
     loop
-      select exists (select 1 from public.renglones where cuenta_id = v_cta.id) into v_tiene_movs;
-      if v_cta.viejo_hijas = 0 and v_tiene_movs and v_cta.viejo_codigo in ('1.1.02', '1.1.03', '1.2.01', '1.2.02', '2.2.01', '2.4.01') then
+      v_nombre_ejemplo := case v_cta.viejo_codigo
+        when '1.1.02' then 'Banco – cuenta corriente (ejemplo)'
+        when '1.1.03' then 'Billetera virtual (ejemplo)'
+        when '1.2.01' then 'Tarjetas de débito y crédito a acreditar'
+        when '1.2.02' then 'QR y billeteras a acreditar'
+        when '2.2.01' then 'Tarjeta (ejemplo) – Titular A'
+        when '2.4.01' then 'Préstamo en USD (ejemplo)'
+      end;
+      v_en_uso := (
+        (v_nombre_ejemplo is not null and v_cta.viejo_nombre is distinct from v_nombre_ejemplo)
+        or (v_cta.viejo_nombre_original is not null and v_cta.viejo_nombre is distinct from v_cta.viejo_nombre_original)
+        or exists (select 1 from public.renglones where cuenta_id = v_cta.id)
+        or exists (select 1 from public.medios_pago where libro_id = v_libro.id and cuenta_id = v_cta.id)
+        or exists (
+          select 1 from public.billeteras_mp
+          where libro_id = v_libro.id and (cuenta_acreditar_id = v_cta.id or cuenta_disponible_id = v_cta.id)
+        )
+        or exists (
+          select 1
+          from public.mapas_cobro mc,
+               jsonb_array_elements(mc.caminos) as camino,
+               jsonb_array_elements(coalesce(camino->'nodos', '[]'::jsonb)) as nodo
+          where mc.libro_id = v_libro.id
+            and nodo->>'cuenta_codigo' = v_cta.viejo_codigo
+        )
+        or exists (select 1 from public.aperturas_tarjeta where libro_id = v_libro.id and cuenta_id = v_cta.id)
+        or exists (select 1 from public.importaciones where libro_id = v_libro.id and cuenta_origen_id = v_cta.id)
+        or exists (
+          select 1 from public.propuestas
+          where libro_id = v_libro.id and (cuenta_origen_id = v_cta.id or contrapartida_id = v_cta.id)
+        )
+        or exists (select 1 from public.reglas where libro_id = v_libro.id and contrapartida_id = v_cta.id)
+      );
+      if v_cta.viejo_hijas = 0 and v_en_uso and v_cta.viejo_codigo in ('1.1.02', '1.1.03', '1.2.01', '1.2.02', '2.2.01', '2.4.01') then
         v_padre_cod := case
           when v_cta.viejo_codigo in ('1.1.02', '1.1.03') then '1.1.01.03'
           when v_cta.viejo_codigo in ('1.2.01', '1.2.02') then '1.1.01.06'
@@ -2179,9 +2230,9 @@ begin
       where not m.migrada
       order by length(m.viejo_codigo) - length(replace(m.viejo_codigo, '.', '')), m.viejo_codigo
     loop
-      -- Determinar el nuevo padre: si colgaba de una agrupadora aplanada, redirigir al nuevo rubro.
+      -- Determinar el nuevo padre: si colgaba de la vieja 1.1 o de una agrupadora aplanada, redirigir al nuevo rubro.
       select case
-        when pm.viejo_codigo in ('1.1.02', '1.1.03') then '1.1.01.03'
+        when pm.viejo_codigo in ('1.1', '1.1.02', '1.1.03') then '1.1.01.03'
         when pm.viejo_codigo in ('1.2.01', '1.2.02', '1.2.05') then '1.1.01.06'
         when pm.viejo_codigo = '1.2' then '1.1.05'
         when pm.viejo_codigo = '1.4' then '1.2.01'

@@ -895,3 +895,102 @@ test('R1-A3 · migración de libro existente 1 a 1 por id: conserva saldos por c
     await expect(probarMigracion(tx, true)).rejects.toMatchObject(enRojo);
   });
 });
+
+test('R1-A3 · migración conserva 1.1.02 renombrada sin movimientos y banco propio 1.1.04 activos bajo 1.1.01.03, con control negativo', async () => {
+  const { libro } = await libroNuevo();
+  const migracionSql = readFileSync(new URL('../../supabase/migrations/20261208223000_plan_base_rubros_roles.sql', import.meta.url), 'utf8');
+  const bloque = /-- MIGRAR_LIBROS_A3_INICIO\s+([\s\S]+?)\s+-- MIGRAR_LIBROS_A3_FIN/.exec(migracionSql)?.[1];
+  expect(bloque, 'bloque de migración en la migración A3').toBeDefined();
+
+  const probar = async (tx: TransaccionPrueba, sqlMigracion: string) => {
+    await tx`alter table public.cuentas disable trigger user`;
+    await tx`delete from public.cuentas where libro_id = ${libro}`;
+    const viejas: [string, string, string | null, string, string, string | null, boolean, string | null][] = [
+      ['1', 'ACTIVO', null, 'activo', 'deudora', null, true, 'ACTIVO'],
+      ['1.1', 'Disponibilidades', '1', 'activo', 'deudora', null, true, 'Disponibilidades'],
+      ['1.1.01', 'Caja', '1.1', 'activo', 'deudora', 'ARS', true, 'Caja'],
+      ['1.1.02', 'Banco Inventado', '1.1', 'activo', 'deudora', 'ARS', true, 'Banco – cuenta corriente (ejemplo)'],
+      ['1.1.03', 'Billetera virtual (ejemplo)', '1.1', 'activo', 'deudora', 'ARS', true, 'Billetera virtual (ejemplo)'],
+      ['1.1.04', 'Banco Segundo Inventado', '1.1', 'activo', 'deudora', 'ARS', false, null],
+      ['1.2', 'Créditos', '1', 'activo', 'deudora', null, true, 'Créditos'],
+      ['1.2.02', 'QR y billeteras a acreditar', '1.2', 'activo', 'deudora', 'ARS', true, 'QR y billeteras a acreditar'],
+      ['2', 'PASIVO', null, 'pasivo', 'acreedora', null, true, 'PASIVO'],
+      ['3', 'PATRIMONIO NETO', null, 'patrimonio', 'acreedora', null, true, 'PATRIMONIO NETO'],
+      ['4', 'INGRESOS', null, 'ingreso', 'acreedora', null, true, 'INGRESOS'],
+      ['5', 'EGRESOS', null, 'egreso', 'deudora', null, true, 'EGRESOS'],
+    ];
+    const ids = new Map<string, string>();
+    for (const [codigo, nombre, padre, tipo, naturaleza, moneda, esBase, nombreOriginal] of viejas) {
+      const padreId = padre ? ids.get(padre)! : null;
+      const [{ id }] = await tx<{ id: string }[]>`
+        insert into public.cuentas (libro_id, padre_id, codigo_padre, codigo, nombre, tipo, naturaleza, moneda, es_base, nombre_original, subcuentas)
+        values (${libro}, ${padreId}, ${padre}, ${codigo}, ${nombre}, ${tipo}, ${naturaleza}, ${padreId ? (moneda ?? 'ARS') : null},
+          ${esBase}, ${nombreOriginal}, ${esBase ? (moneda ? 'no' : 'rubro') : null})
+        returning id`;
+      ids.set(codigo, id);
+    }
+    await tx`update public.cuentas c set
+      cantidad_hijas = (select count(*)::int from public.cuentas h where h.padre_id = c.id),
+      moneda = case when c.padre_id is null or exists (select 1 from public.cuentas h where h.padre_id = c.id) then null else coalesce(c.moneda, 'ARS') end
+      where c.libro_id = ${libro}`;
+    await tx`alter table public.cuentas enable trigger user`;
+
+    // Una billetera MP sin movimientos apuntando a la vieja 1.2.02 y al banco propio 1.1.04 (sin disparar el trigger nuevo).
+    await tx`alter table public.billeteras_mp disable trigger user`;
+    await tx`insert into public.billeteras_mp (libro_id, nombre, cuenta_acreditar_id, cuenta_disponible_id)
+      values (${libro}, 'Billetera MP Inventada', ${ids.get('1.2.02')!}, ${ids.get('1.1.04')!})`;
+    await tx`alter table public.billeteras_mp enable trigger user`;
+
+    await tx.unsafe(sqlMigracion);
+
+    const [bancoUno] = await tx<{ codigo: string; codigo_padre: string; activa: boolean; es_base: boolean; en_bancos: boolean }[]>`
+      select codigo, codigo_padre, activa, es_base,
+        finperz_privado.es_rol_o_descendiente(id, ${libro}, 'bancos_plataformas') as en_bancos
+      from public.cuentas where id = ${ids.get('1.1.02')!}`;
+    expect(bancoUno, '1.1.02 renombrada sin movimientos debe quedar activa bajo 1.1.01.03').toMatchObject({
+      codigo_padre: '1.1.01.03', activa: true, es_base: false, en_bancos: true,
+    });
+
+    const [bancoDos] = await tx<{ codigo: string; codigo_padre: string; activa: boolean; es_base: boolean; en_bancos: boolean }[]>`
+      select codigo, codigo_padre, activa, es_base,
+        finperz_privado.es_rol_o_descendiente(id, ${libro}, 'bancos_plataformas') as en_bancos
+      from public.cuentas where id = ${ids.get('1.1.04')!}`;
+    expect(bancoDos, 'banco propio 1.1.04 debe quedar activo bajo 1.1.01.03').toMatchObject({
+      codigo_padre: '1.1.01.03', activa: true, es_base: false, en_bancos: true,
+    });
+
+    const [ejemploSinTocar] = await tx<{ codigo_padre: string; activa: boolean }[]>`
+      select codigo_padre, activa from public.cuentas where id = ${ids.get('1.1.03')!}`;
+    expect(ejemploSinTocar, '1.1.03 sin tocar debe archivarse inactiva').toEqual({ codigo_padre: '1', activa: false });
+
+    const [qrUsada] = await tx<{ codigo_padre: string; activa: boolean; en_saldos: boolean }[]>`
+      select codigo_padre, activa,
+        finperz_privado.es_rol_o_descendiente(id, ${libro}, 'saldos_a_liquidar') as en_saldos
+      from public.cuentas where id = ${ids.get('1.2.02')!}`;
+    expect(qrUsada, '1.2.02 usada en billeteras_mp debe quedar activa bajo 1.1.01.06').toEqual({
+      codigo_padre: '1.1.01.06', activa: true, en_saldos: true,
+    });
+  };
+
+  await enTransaccionDePrueba((tx) => probar(tx, bloque!));
+
+  // Control negativo (1): si solo se miraran movimientos en renglones, la 1.1.02 renombrada sin movimientos se archivaría inactiva.
+  const soloMovimientos = bloque!.replace(
+    /v_en_uso := \([\s\S]+?\n {6}\);/,
+    'v_en_uso := exists (select 1 from public.renglones where cuenta_id = v_cta.id);',
+  );
+  expect(soloMovimientos).not.toBe(bloque);
+  await enTransaccionDePrueba(async (tx) => {
+    await expect(probar(tx, soloMovimientos)).rejects.toMatchObject(enRojo);
+  });
+
+  // Control negativo (2): si las propias de la vieja 1.1 no se redirigen a 1.1.01.03, 1.1.04 queda fuera de 1.1.01.03 y del rol bancos_plataformas.
+  const sinRedirigirUnoUno = bloque!.replace(
+    "when pm.viejo_codigo in ('1.1', '1.1.02', '1.1.03') then '1.1.01.03'",
+    "when pm.viejo_codigo in ('1.1.02', '1.1.03') then '1.1.01.03'",
+  );
+  expect(sinRedirigirUnoUno).not.toBe(bloque);
+  await enTransaccionDePrueba(async (tx) => {
+    await expect(probar(tx, sinRedirigirUnoUno)).rejects.toMatchObject(enRojo);
+  });
+});

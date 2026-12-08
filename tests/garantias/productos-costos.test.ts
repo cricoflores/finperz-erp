@@ -178,7 +178,7 @@ test('historial vigente por fecha y contabilización existente intacta, con audi
   const cuenta = (codigo: string) => plan.find((c: { codigo: string }) => c.codigo === codigo).id;
   await conEstado(asentar(solicitud(persona.token, '/asientos', 'POST', {
     fecha: fechaVenta, tipo: 'manual', motivo: 'Aporte inventado independiente del canje',
-    renglones: [{ cuenta_id: cuenta('1.1.01'), debe: '800,00' }, { cuenta_id: cuenta('3.1.01'), haber: '800,00' }],
+    renglones: [{ cuenta_id: cuenta('1.1.01.01'), debe: '800,00' }, { cuenta_id: cuenta('3.1.01'), haber: '800,00' }],
   }), libroCtx), 201);
   const leerAsientos = () => conEstado(asientos(solicitud(persona.token, '/asientos'), libroCtx), 200);
   const antes = await leerAsientos();
