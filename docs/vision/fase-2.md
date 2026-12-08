@@ -136,6 +136,22 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
 
 ---
 
+## R1b · Mis finanzas, versión mínima (gancho del piloto)
+**Decidido por Cristian el 08/12/2026:** se adelanta, justo después de R1, como gancho del piloto (la usan todos, tengan o no negocio).
+
+**Alcance mínimo**
+- Botón flotante "Mis finanzas" en todas las pantallas; solo lo ve la persona (no el contador, salvo que lo comparta).
+- Carga de gastos e ingresos a mano y **por chat** ("Gasté 12.500 en el súper con la Visa": el asistente propone y la persona confirma).
+- **Presupuesto mensual por categoría**, con aviso al 80 % y al pasarse.
+- **Retiros espejo:** un retiro del titular en un negocio entra también en sus finanzas (criterio del Experto, PR #66).
+- Por dentro, el mismo motor contable (libro del sujeto personal, G1 a G8); por fuera, sin debe ni haber.
+
+**Afuera de la versión mínima:** metas de ahorro, deudas y cuotas, gastos compartidos, importar resúmenes de banco y tarjeta, carga por WhatsApp.
+
+**Diseño de referencia:** prototipo en la rama `diseno/app` (panel "Mis finanzas").
+
+---
+
 ## R2 · Bancos y billeteras
 **Alcance**
 - Importadores propios para los extractos de los bancos y billeteras que usa Raus (a relevar con Cristian, sin subir extractos reales).
