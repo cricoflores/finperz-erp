@@ -294,6 +294,85 @@ svg.barras rect.b { transform-box: fill-box; transform-origin: bottom; animation
 .cuentas-lista .fila { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 20px; }
 .cuentas-lista .fila:last-child { border-bottom: 0; }
 .accesos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
+
+/* Tablero modular de Inicio: tarjetas (una columna) y gráficos (angosto: media fila; ancho: fila entera). */
+.tablero { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
+.bloque { min-width: 0; display: flex; flex-direction: column; transition: border-color .15s ease; }
+.bloque .b-cuerpo { min-width: 0; display: flex; flex-direction: column; flex: 1; }
+.bloque.b-kpi .b-cuerpo { display: grid; gap: var(--space-2); align-content: start; }
+.bloque.b-kpi { grid-column: span 1; }
+.bloque.b-angosto { grid-column: span 2; }
+.bloque.b-ancho { grid-column: 1 / -1; }
+.bloque .card-cab { flex-wrap: wrap; row-gap: var(--space-1); }
+.tablero.editando .bloque { border-style: dashed; border-color: var(--ink-muted); }
+.b-herr { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) var(--space-4); padding-bottom: var(--space-3); border-bottom: 1px dashed var(--line); }
+.b-herr .redondo { width: 32px; height: 32px; }
+.b-herr .redondo:disabled { opacity: .35; cursor: not-allowed; }
+.b-herr .redondo svg.ic { width: 16px; height: 16px; }
+.b-herr .quitar-b { margin-left: var(--space-1); }
+.b-herr .seg { display: inline-flex; margin-left: var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 2px; }
+.b-herr .seg button { height: 26px; padding: 0 10px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink-muted); font-size: 12px; line-height: 1; cursor: pointer; }
+.b-herr .seg button[aria-pressed="true"] { background: var(--ink); color: var(--piedra-raised); }
+.b-herr .seg button:not([aria-pressed="true"]):hover { color: var(--ink); }
+.vacio-tablero { border-style: dashed; }
+.cat-b { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-3); }
+.cat-item { display: grid; grid-template-columns: 36px minmax(0, 1fr) 18px; gap: var(--space-3); align-items: start; text-align: left; padding: var(--space-4); border: 1px dashed var(--ink-muted); border-radius: var(--radius-md); background: var(--piedra-raised); color: var(--ink); cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }
+.cat-item:hover:not(:disabled) { border-style: solid; border-color: var(--ink); }
+.cat-item:disabled { cursor: not-allowed; opacity: .6; border-color: var(--line); }
+.cat-item .ic-caja { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.cat-item .cat-t { display: grid; gap: 2px; min-width: 0; }
+.cat-item strong { font-weight: 500; font-size: 15px; line-height: 20px; }
+.cat-item .label { margin-top: var(--space-1); }
+.cat-item .mas-i { margin-top: 9px; }
+
+/* Gráficos en SVG: se dibujan al ancho real de la caja; colores con los tokens, así se leen en claro y en oscuro. */
+.lienzo { position: relative; width: 100%; }
+.lienzo svg.gsvg { display: block; width: 100%; height: auto; overflow: visible; }
+.lienzo .tip { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, -100%); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--ink); color: var(--piedra-raised); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.lienzo .tip b { display: block; font: 500 13px/18px var(--font-mono); }
+.gsvg text { font: 500 11px/1 var(--font-mono); fill: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.gsvg text.lbl { font: 400 13px/1 var(--font-sans); fill: var(--ink); }
+.gsvg text.num { font: 400 13px/1 var(--font-mono); fill: var(--ink); }
+.gsvg text.val { fill: var(--ink); }
+.gsvg text.mut { fill: var(--ink-muted); }
+.gsvg text.fuego-t { fill: var(--fuego-text); }
+.gsvg text.neg { fill: var(--negativo); }
+.gsvg .halo { paint-order: stroke; stroke: var(--piedra-raised); stroke-width: 4px; stroke-linejoin: round; }
+.gsvg rect.m { fill: var(--ink-muted); opacity: .55; transition: opacity .15s ease; }
+.gsvg rect.m:hover { opacity: 1; }
+.gsvg rect.m-ink { fill: var(--ink); }
+.gsvg rect.fuego { fill: var(--fuego); }
+.gsvg rect.s1 { fill: var(--ink); }
+.gsvg rect.s2 { fill: var(--ink-muted); }
+.gsvg rect.s3 { fill: color-mix(in srgb, var(--ink) 26%, var(--piedra-raised)); }
+.gsvg rect.s1, .gsvg rect.s2, .gsvg rect.s3 { stroke: var(--piedra-raised); stroke-width: 1.5px; }
+.gsvg rect.pista { fill: var(--line); opacity: .55; }
+.gsvg rect.m-ink:hover, .gsvg rect.fuego:hover, .gsvg rect.s1:hover, .gsvg rect.s2:hover, .gsvg rect.s3:hover { opacity: .82; }
+.gsvg line.base { stroke: var(--line); }
+.gsvg line.grilla { stroke: var(--line); stroke-dasharray: 2 4; }
+.gsvg line.cero { stroke: var(--ink-muted); }
+.gsvg line.prom { stroke: var(--ink); stroke-dasharray: 3 4; stroke-width: 1; }
+.gsvg line.tick { stroke: var(--ink); stroke-width: 2px; stroke-linecap: round; }
+.gsvg path.linea { fill: none; stroke: var(--ink); stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; }
+.gsvg path.area { fill: var(--ink); opacity: .06; }
+.gsvg circle.pt { fill: var(--piedra-raised); stroke: var(--ink); stroke-width: 1.6px; }
+.gsvg circle.pt.fuego { fill: var(--fuego); stroke: var(--fuego); }
+.gsvg circle.pt.neg { stroke: var(--negativo); }
+.gsvg [data-tip] { cursor: default; }
+.gsvg rect.m, .gsvg rect.m-ink, .gsvg rect.fuego, .gsvg rect.s1, .gsvg rect.s2, .gsvg rect.s3 { transform-box: fill-box; transform-origin: bottom; animation: crecer .5s ease-out both; }
+.g-ley { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-top: var(--space-3); font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.g-ley span { display: inline-flex; align-items: center; gap: 6px; }
+.g-ley .num { font-size: 12px; line-height: 18px; color: var(--ink); }
+.g-ley i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.g-ley i.s1, .g-ley i.m-ink { background: var(--ink); }
+.g-ley i.s2 { background: var(--ink-muted); }
+.g-ley i.s3 { background: color-mix(in srgb, var(--ink) 26%, var(--piedra-raised)); }
+.g-ley i.fuego { background: var(--fuego); }
+.g-ley i.redondo-i { border-radius: 50%; }
+.g-ley i.linea { width: 16px; height: 2px; border-radius: 1px; background: var(--ink); }
+.g-ley i.tick { width: 2px; height: 14px; border-radius: 1px; background: var(--ink); }
+.g-pie { margin-top: var(--space-3); }
+.g-pie .num { font-size: 13px; line-height: 18px; }
 .acceso { display: grid; gap: var(--space-3); text-decoration: none; padding: var(--space-4) var(--space-4) var(--space-4); transition: border-color .15s ease; }
 .acceso:hover { border-color: var(--ink); }
 .acceso .cab { display: flex; align-items: center; justify-content: space-between; }
@@ -474,6 +553,8 @@ a.mov-fila:hover { background: var(--piedra); }
 /* ---------- Pantallas medianas ---------- */
 @media (max-width: 1180px) {
   .kpis, .metricas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tablero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bloque.b-angosto { grid-column: span 1; }
   .accesos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .filtros .buscar-campo { grid-column: 1 / -1; }
@@ -521,6 +602,11 @@ a.mov-fila:hover { background: var(--piedra); }
   .tres { gap: var(--space-2); }
   .tres .v { font-size: 14px; }
   .kpis, .metricas { grid-template-columns: minmax(0, 1fr); }
+  .tablero { grid-template-columns: minmax(0, 1fr); }
+  .bloque.b-kpi, .bloque.b-angosto, .bloque.b-ancho { grid-column: 1 / -1; }
+  .b-herr { margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) var(--space-3); }
+  .b-herr .seg { display: none; }
+  .b-herr .mov svg.ic { transform: rotate(90deg); }
   .accesos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
   .control { grid-template-columns: 20px minmax(0, 1fr); padding: var(--space-4); }
   .control .der { grid-column: 2; justify-content: flex-start; }
