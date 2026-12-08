@@ -245,7 +245,7 @@ const datosComando = {
       tipo_movimiento: z.enum(['venta', 'anulacion', 'gasto', 'movimiento_caja']),
       venta_id: z.string().trim().min(1).max(120).nullable(),
       canal_origen: z.string().trim().min(1).max(80).nullable(),
-      detalle: z.record(z.string(), z.string().nullable()),
+      detalle: z.record(z.string(), z.union([z.string(), z.boolean()]).nullable()),
       requiere_ia: z.boolean(),
     })).min(1).max(5000),
   }),

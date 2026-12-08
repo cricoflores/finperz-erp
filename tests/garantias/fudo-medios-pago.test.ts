@@ -388,7 +388,7 @@ test('7 · R1.7 persistido + control negativo: octubre cerrado no crea propuesta
             importe: '310000', propina: '0', medio_pago: 'Efectivo', tipo_movimiento: 'venta',
             venta_id: 'V-CN', canal_origen: null, detalle: {}, requiere_ia: false,
           }],
-        })}::jsonb
+        })}::text::jsonb
       )`;
     expect(respuesta.propuestas).toBe(1);
     expect(respuesta.dias_rechazados).toEqual([]);
@@ -424,7 +424,7 @@ test('8 · G3 atomicidad: un fallo tras la primera escritura revierte importaci�
               tipo_movimiento: 'venta', venta_id: 'V-G3-2', canal_origen: null, detalle: {}, requiere_ia: false,
             },
           ],
-        })}::jsonb
+        })}::text::jsonb
       )`).rejects.toThrow(/importe no es válido/i);
     await tx`rollback to savepoint antes_fallo_g3`;
 
