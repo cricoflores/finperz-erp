@@ -3,7 +3,7 @@
 - **Para qué sirve:** una sesión nueva (de cualquier rol o cuenta) lee **esto primero** y retoma sin el historial de chat. Después lee `CLAUDE.md`, `docs/decisiones.md` y `docs/metodo.md`.
 
 ## Dónde estamos
-**FASE 1 cerrada (aprobada por Cristian el 03/12/2026; ver `docs/cierres/fase-1.md`). FASE 2 en curso (`docs/vision/fase-2.md`): R0 cerrada (06/12/2026, `docs/cierres/r0.md`, PRs #56 y #65 a #73). Sigue R1 (caja con Fudo): diseño de pantallas. CPO en pausa (el CEO lleva producto); el Experto revisa los PRs contables.** La v1 (`docs/vision/v1.md`) y la arquitectura (`docs/arquitectura/propuesta-v1.md`) están aprobadas. Programan los bots de Cristian; el equipo Claude define, revisa y mergea (D-007).
+**FASE 1 cerrada (03/12/2026, `docs/cierres/fase-1.md`). FASE 2 en curso (`docs/vision/fase-2.md`): R0 cerrada (06/12, `docs/cierres/r0.md`). R1 en programación (issue #84; fichas #85-#91, R1b Mis finanzas #92). Diseño de referencia en `docs/diseno/mapa`, `docs/diseno/app` y `docs/diseno/r1`.** Organización (07/12): Arquitecto y Experto se mudaron a OpenBot (traspasos en `docs/equipo/traspaso-*.md`); el CEO queda como CEO/CPO del lado de Cristian. Canal: OpenBot → CEO por el PR #75 (buzón, comentarios "CEO:"); CEO → OpenBot por el workflow `aviso-cto.yml` (webhook firmado, secretos en el environment `openbot`). Decisiones recientes: cierre en segundo plano (Inicio es lo principal); plan de cuentas flexible con roles por cuenta (ficha chica antes de R1-B); 1.2.06 Cuentas corrientes de clientes. Antes de abrir el piloto: copias con llave age post-cuántica y R2, que la copia falle en rojo sin llaves, sslmode=verify-full, auditoría PQ del dominio (#79).
 
 | Ficha | Issue | PR | Estado |
 |---|---|---|---|
