@@ -612,8 +612,8 @@ begin
   if v_repetida then
     select * into strict v_anterior from public.importaciones
     where libro_id = p_libro and formato = 'mercado_pago_r0' and huella = p_datos->>'huella';
-    if v_anterior.cuenta_origen_id is distinct from v_billetera then
-      raise sqlstate 'FZ409' using message = 'Ese reporte ya se importó con otra billetera de Mercado Pago.';
+    if (v_anterior.cuenta_origen_id, v_anterior.billetera_mp_id) is distinct from (v_billetera, v_billetera_mp.id) then
+      raise sqlstate 'FZ409' using message = 'Ese reporte ya se importó con otra billetera de Mercado Pago, o sin elegir billetera.';
     end if;
     v_id := v_anterior.id;
     v_cantidad := v_anterior.filas;

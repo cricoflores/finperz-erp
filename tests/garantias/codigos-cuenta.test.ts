@@ -10,7 +10,8 @@ import { enTransaccionDePrueba } from './entorno';
 
 const raiz = fileURLToPath(new URL('../../', import.meta.url));
 // Un código del plan va entre comillas simples: '1.1', '1.2.02', y en patrones '1.2.05.' o '1.2.02.%'.
-const codigoCitado = /'([1-9]\.[1-9](?:\.[0-9]{2})*)(?:\.?%|\.)?'/g;
+// Entre comillas dobles o acentos graves se exigen tres niveles ("1.2.02"), para no confundir números como "1.6".
+const codigoCitado = /'([1-9]\.[1-9](?:\.[0-9]{2})*)(?:\.?%|\.)?'|(["`])([1-9]\.[1-9](?:\.[0-9]{2})+)(?:\.?%|\.)?\2/g;
 const carpetasExcluidas = new Set(['node_modules', '.next', 'dist', 'coverage', 'test', 'tests', '__tests__']);
 const esPrueba = /\.(test|spec)\.tsx?$/;
 
@@ -23,7 +24,7 @@ function archivosFuente(carpeta: string): string[] {
 }
 
 function codigosEn(texto: string) {
-  return [...texto.matchAll(codigoCitado)].map(([, codigo]) => codigo);
+  return [...texto.matchAll(codigoCitado)].map(([, simple, , otra]) => simple ?? otra);
 }
 
 async function codigosFueraDelPlan(tx: TransaccionPrueba) {
@@ -43,6 +44,8 @@ async function codigosFueraDelPlan(tx: TransaccionPrueba) {
 test('el patrón reconoce códigos sueltos y en prefijos, y deja afuera números que no son cuentas', () => {
   expect(codigosEn(`codigo = '1.2.02' or codigo like '1.2.05.%' or starts_with(c, '1.1.03.') or version = '1.0.0'`))
     .toEqual(['1.2.02', '1.2.05', '1.1.03']);
+  expect(codigosEn('const a = "1.2.02.01"; const b = `1.1.03.`; <path strokeWidth="1.6" /> // "6.5"'))
+    .toEqual(['1.2.02.01', '1.1.03']);
 });
 
 test('los códigos de cuenta de las funciones y de packages/apps existen en el plan base; con 1.2.02.01 fijo en una función, falla', async () => {
