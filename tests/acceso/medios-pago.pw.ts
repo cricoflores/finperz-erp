@@ -38,24 +38,44 @@ async function dosNegociosParaFudo(page: Page) {
     nombre: 'Café Ejemplo',
     forma: 'persona_humana',
     datos_fiscales: 'despues',
-    otras_empresas: [{ nombre: 'Panadería Ejemplo', forma: 'persona_humana', mismo_cuit: 'despues' }],
-  }) as { sujeto_id: string; libro_id: string; otros_negocios?: { sujeto_id: string; libro_id: string }[] };
+  }) as { sujeto_id: string; libro_id: string };
 
-  await operar(page, 'guardar_estructura', { sujeto_id: primero.sujeto_id, estructura });
+  await operar(page, 'guardar_estructura', {
+    sujeto_id: primero.sujeto_id,
+    estructura,
+    empresas: {
+      primera: 0,
+      negocios: [{ nombre: 'Café Ejemplo' }, { nombre: 'Panadería Ejemplo' }],
+    },
+  });
   await operar(page, 'guardar_mapa_cobro', { libro_id: primero.libro_id });
   await operar(page, 'fijar_fecha_arranque', { libro_id: primero.libro_id, fecha_arranque: '2026-10-01' });
   await operar(page, 'guardar_stock_inicial', { libro_id: primero.libro_id, modo: 'despues' });
   await operar(page, 'abrir_libro', { libro_id: primero.libro_id, saldos: [], tarjetas: [] });
 
-  const segundo = primero.otros_negocios?.[0];
-  expect(segundo).toBeDefined();
-  await operar(page, 'guardar_estructura', { sujeto_id: segundo!.sujeto_id, estructura });
-  await operar(page, 'guardar_mapa_cobro', { libro_id: segundo!.libro_id });
-  await operar(page, 'fijar_fecha_arranque', { libro_id: segundo!.libro_id, fecha_arranque: '2026-10-01' });
-  await operar(page, 'guardar_stock_inicial', { libro_id: segundo!.libro_id, modo: 'despues' });
-  await operar(page, 'abrir_libro', { libro_id: segundo!.libro_id, saldos: [], tarjetas: [] });
+  const token = await tokenDePrueba(page);
+  const listaRes = await page.request.get('/api/v1/sujetos', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(listaRes.status()).toBe(200);
+  const sujetos = await listaRes.json() as { id: string; nombre: string }[];
+  const panaderia = sujetos.find((s) => s.nombre === 'Panadería Ejemplo');
+  expect(panaderia).toBeDefined();
 
-  return { primero, segundo: segundo! };
+  const detalleRes = await page.request.get(`/api/v1/sujetos/${panaderia!.id}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(detalleRes.status()).toBe(200);
+  const detalle = await detalleRes.json() as { id: string; libros: { id: string }[] };
+  const libroSegundo = detalle.libros[0].id;
+
+  await operar(page, 'guardar_estructura', { sujeto_id: panaderia!.id, estructura });
+  await operar(page, 'guardar_mapa_cobro', { libro_id: libroSegundo });
+  await operar(page, 'fijar_fecha_arranque', { libro_id: libroSegundo, fecha_arranque: '2026-10-01' });
+  await operar(page, 'guardar_stock_inicial', { libro_id: libroSegundo, modo: 'despues' });
+  await operar(page, 'abrir_libro', { libro_id: libroSegundo, saldos: [], tarjetas: [] });
+
+  return { primero, segundo: { sujeto_id: panaderia!.id, libro_id: libroSegundo } };
 }
 
 test('1 · Sin sesión, Medios de pago e Importar Fudo mandan a entrar', async ({ page }) => {
