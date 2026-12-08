@@ -373,7 +373,7 @@ test('7 · R1.7 persistido + control negativo: octubre cerrado no crea propuesta
   // Control negativo R1.7: si octubre no está aprobado, el mismo renglón de octubre sí se importa.
   await enTransaccionDePrueba(async (tx) => {
     await tx`alter table public.periodos disable trigger user`;
-    await tx`update public.periodos set aprobado_por = null, aprobado_en = null where libro_id = ${libroId} and mes = '2026-10-01'`;
+    await tx`delete from public.periodos where libro_id = ${libroId} and mes = '2026-10-01'`;
     await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
     const [{ respuesta }] = await tx`
       select respuesta from public.ejecutar_comando(
