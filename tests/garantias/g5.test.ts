@@ -3,6 +3,7 @@ import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 
 import { DELETE as borrarCuenta, PATCH as desactivarCuenta } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/route';
 import { GET as listarCuentas, POST as cargarPlan } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
+import { POST as crearSubcuenta } from '../../apps/web/app/api/v1/cuentas/[id]/subcuentas/route';
 import { POST as registrarAsiento } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
 import { POST as prepararCierre } from '../../apps/web/app/api/v1/libros/[id]/periodos/route';
 import { GET as consultarStock, PUT as guardarStock } from '../../apps/web/app/api/v1/libros/[id]/stock-inicial/route';
@@ -47,7 +48,6 @@ let libroCafeId: string;
 let libroPanaderiaId: string;
 let otroContribuyenteId: string;
 let cuentaConMovimientos: string;
-let cuentaSinMovimientos: string;
 let invitacionId: string;
 
 function pedidoInvitacion() {
@@ -77,7 +77,6 @@ beforeAll(async () => {
   }), contexto(libroCafeId)), 200);
   const plan = await conEstado(listarCuentas(solicitud(dueno.token, ruta), contexto(libroCafeId)), 200);
   cuentaConMovimientos = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.01').id;
-  cuentaSinMovimientos = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.02').id;
   // Caja queda con movimientos y saldo cero: un asiento y su reversa (datos inventados).
   const capital = plan.find(({ codigo }: { codigo: string }) => codigo === '3.1.01').id;
   const movimiento = await conEstado(registrarAsiento(solicitud(dueno.token, `/libros/${libroCafeId}/asientos`, 'POST', {
@@ -139,7 +138,7 @@ beforeAll(async () => {
   const cuentaPanaderia = (codigo: string) => planPanaderia.find((cuenta: { codigo: string }) => cuenta.codigo === codigo).id;
   await conEstado(registrarAsiento(solicitud(dueno.token, `${rutaPanaderia}/asientos`, 'POST', {
     fecha: '2026-01-02', tipo: 'manual', motivo: 'Aporte inventado a Panadería',
-    renglones: [{ cuenta_id: cuentaPanaderia('1.1.01'), debe: '900' }, { cuenta_id: cuentaPanaderia('3.1.01'), haber: '900' }],
+    renglones: [{ cuenta_id: cuentaPanaderia('1.1.03'), debe: '900' }, { cuenta_id: cuentaPanaderia('3.1.01'), haber: '900' }],
   }), contexto(libroPanaderiaId)), 201);
   await conPostgres(async (bd) => {
     await bd`insert into public.mapas_cobro (libro_id, caminos) values (${libroCafeId}, '[]')`;
@@ -157,6 +156,9 @@ beforeAll(async () => {
     await bd`insert into public.aperturas_tarjeta (libro_id, cuenta_id, total_declarado_centavos, motivo)
       select ${libroCafeId}, id, 100, 'Ejemplo' from public.cuentas where libro_id = ${libroCafeId} and codigo = '2.2.01'`;
     await bd`insert into public.medios_pago (libro_id, nombre) values (${libroCafeId}, 'Efectivo')`;
+    await bd`insert into public.billeteras_mp (libro_id, nombre, cuenta_acreditar_id, cuenta_disponible_id)
+      select ${libroCafeId}, 'Billetera inventada', a.id, d.id from public.cuentas a, public.cuentas d
+      where a.libro_id = ${libroCafeId} and a.codigo = '1.2.02' and d.libro_id = ${libroCafeId} and d.codigo = '1.1.03'`;
   });
 }, 60_000);
 
@@ -291,6 +293,8 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.aperturas_tarjeta').toHaveLength(0);
   expect(await bd`select id from public.medios_pago where libro_id = ${libroCafeId}`,
     'aislamiento de public.medios_pago').toHaveLength(0);
+  expect(await bd`select id from public.billeteras_mp where libro_id = ${libroCafeId}`,
+    'aislamiento de public.billeteras_mp').toHaveLength(0);
   expect(await bd`select id from public.cotizaciones where sujeto_id = ${cafeId}`,
     'aislamiento de public.cotizaciones').toHaveLength(0);
   expect((await bd<{ codigo: string }[]>`select codigo from public.monedas order by codigo`).map(({ codigo }) => codigo))
@@ -441,15 +445,32 @@ test('carga el modelo completo de gastronomía y protege la cuenta con movimient
 
   const paramsCuenta = (cuentaId: string) => ({ params: Promise.resolve({ id: libroCafeId, cuentaId }) });
   const protegida = `${uri}/${caja.id}`;
+  // Caja es del plan base: no se borra (#95). Una cuenta propia con movimientos tampoco; sin movimientos, sí.
   const rechazo = await conEstado(borrarCuenta(solicitud(dueno.token, protegida, 'DELETE'), paramsCuenta(caja.id)), 409);
-  expect(rechazo.error).toContain('movimientos');
+  expect(rechazo.error).toContain('plan base');
   await conEstado(desactivarCuenta(solicitud(dueno.token, protegida, 'PATCH'), paramsCuenta(caja.id)), 200);
   await conEstado(borrarCuenta(solicitud(dueno.token, protegida, 'DELETE'), paramsCuenta(caja.id)), 409);
-  await conEstado(borrarCuenta(solicitud(dueno.token, `${uri}/${cuentaSinMovimientos}`, 'DELETE'), paramsCuenta(cuentaSinMovimientos)), 200);
+  const disponibilidades = porCodigo.get('1.1')!.id;
+  const propia = await conEstado(crearSubcuenta(solicitud(dueno.token, `/cuentas/${disponibilidades}/subcuentas`, 'POST', {
+    nombre: 'Caja chica inventada',
+  }), contexto(disponibilidades)), 201);
+  expect(propia).toMatchObject({ codigo: '1.1.04' });
+  const capital = porCodigo.get('3.1.01')!.id;
+  await conEstado(registrarAsiento(solicitud(dueno.token, `/libros/${libroCafeId}/asientos`, 'POST', {
+    fecha: '2026-01-03', tipo: 'manual', motivo: 'Movimiento inventado en una cuenta propia',
+    renglones: [{ cuenta_id: propia.id, debe: '500' }, { cuenta_id: capital, haber: '500' }],
+  }), contexto(libroCafeId)), 201);
+  const conMovimientos = await conEstado(borrarCuenta(solicitud(dueno.token, `${uri}/${propia.id}`, 'DELETE'), paramsCuenta(propia.id)), 409);
+  expect(conMovimientos.error).toContain('movimientos');
+  const vacia = await conEstado(crearSubcuenta(solicitud(dueno.token, `/cuentas/${disponibilidades}/subcuentas`, 'POST', {
+    nombre: 'Cuenta propia sin movimientos',
+  }), contexto(disponibilidades)), 201);
+  expect(vacia).toMatchObject({ codigo: '1.1.05' });
+  await conEstado(borrarCuenta(solicitud(dueno.token, `${uri}/${vacia.id}`, 'DELETE'), paramsCuenta(vacia.id)), 200);
 
   const luego = await conEstado(consultar(), 200);
   expect(luego).toContainEqual(expect.objectContaining({ id: caja.id, activa: false }));
-  expect(luego).not.toContainEqual(expect.objectContaining({ id: cuentaSinMovimientos }));
+  expect(luego).not.toContainEqual(expect.objectContaining({ id: vacia.id }));
   await conPostgres(async (bd) => {
     expect(await bd`select id from public.renglones where cuenta_id = ${caja.id}`).toHaveLength(2);
   });
@@ -622,11 +643,12 @@ const reglasDelArbol = [
     errorSinProteccion: 'promise resolved',
     quitar: (tx: TransaccionPrueba) => tx`alter table public.cuentas disable trigger cuentas_saldo_propio_cero`,
     comprobar: async (tx: TransaccionPrueba) => {
+      // 1.1.03 admite subcuentas (#95) y en Panadería tiene saldo.
       const [padre] = await tx<{ id: string }[]>`select id from public.cuentas
-        where libro_id = ${libroPanaderiaId} and codigo = '1.1.01'`;
+        where libro_id = ${libroPanaderiaId} and codigo = '1.1.03'`;
       await expect(tx.savepoint(async (intento) => {
         await intento`insert into public.cuentas (libro_id, codigo, padre_id, nombre, tipo, naturaleza, moneda)
-          values (${libroPanaderiaId}, '1.1.01.01', ${padre.id}, 'Caja inventada', 'activo', 'deudora', 'ARS')`;
+          values (${libroPanaderiaId}, '1.1.03.01', ${padre.id}, 'Billetera inventada', 'activo', 'deudora', 'ARS')`;
         await intento`set constraints public.cuentas_saldo_propio_cero immediate`;
       })).rejects.toMatchObject({
         constraint_name: 'cuentas_saldo_propio_cero',
@@ -757,6 +779,8 @@ test('sin el respaldo de la base entraría el CUIT inválido y se borraría la c
     await expect(bd.begin(async (tx) => {
       await tx`alter table public.contribuyentes drop constraint contribuyentes_cuit_digito_valido`;
       await tx`alter table public.renglones drop constraint renglones_cuenta_fk`;
+      // Caja también es del plan base (#95): este control quita los dos respaldos de la base.
+      await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
       const comprobarCuit = async () => {
         await expect(tx`insert into public.contribuyentes (tipo, cuit)
           values ('persona_humana', '20123456780')`).rejects.toMatchObject({ code: '23514' });

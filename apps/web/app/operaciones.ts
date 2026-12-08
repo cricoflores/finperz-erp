@@ -1,7 +1,7 @@
 import {
   aprobarCierre, consultarApertura, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarPendientesCierre,
-  consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosStockInicial,
-  ejecutarComando, ErrorOperacion, importarArchivo, importarCreditosMp, listarCredencialesAsistente, listarPropuestas,
+  consultarCuenta, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosStockInicial,
+  ejecutarComando, ErrorOperacion, importarArchivo, importarCreditosMp, listarBilleterasMp, listarCredencialesAsistente, listarPropuestas,
   prepararCierre, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
   validarClaveIdempotencia, validarEntrada, type ActorOperacion,
 } from '@finperz/motor';
@@ -92,6 +92,16 @@ const operacionesMcp = {
     (actor, d, clave) => ejecutarComando(actor, 'convertir_en_agrupadora', clave, d), true),
   importar_creditos_mp: operacion(z.object({}).passthrough(),
     (actor, d, clave) => importarCreditosMp(actor, clave, d), true),
+  consultar_cuenta: operacion(z.strictObject({ ...libro, cuenta_id: id }),
+    (actor, d) => consultarCuenta(actor, d.libro_id, d.cuenta_id)),
+  crear_cuenta: operacion(z.strictObject({ cuenta_id: id, nombre: z.string() }),
+    (actor, d, clave) => ejecutarComando(actor, 'crear_cuenta', clave, d), true),
+  renombrar_cuenta: operacion(z.strictObject({ cuenta_id: id, nombre: z.string() }),
+    (actor, d, clave) => ejecutarComando(actor, 'renombrar_cuenta', clave, d), true),
+  listar_billeteras_mp: operacion(z.strictObject(libro), (actor, d) => listarBilleterasMp(actor, d.libro_id)),
+  configurar_billetera_mp: operacion(z.strictObject({
+    ...libro, nombre: z.string(), cuenta_acreditar_id: id, cuenta_disponible_id: id,
+  }), (actor, d, clave) => ejecutarComando(actor, 'configurar_billetera_mp', clave, d), true),
   importar_archivo: operacion(z.strictObject({
     ...libro, cuenta_id: id, formato: z.literal('csv_generico'), nombre_archivo: z.string(),
     contenido: z.string().max(1_000_000),
@@ -126,6 +136,11 @@ export const herramientasMcp = {
   abrir_libro: 'Abrir el libro y registrar su apertura está reservado a la persona dueña. Los importes van en centavos.',
   convertir_en_agrupadora: 'Reclasificar el saldo de la cuenta de tarjetas está reservado a la persona dueña del libro.',
   importar_creditos_mp: 'Preparar créditos de Mercado Pago para revisión está reservado a personas con permiso para confirmar propuestas.',
+  consultar_cuenta: 'Consultá el detalle de una cuenta: su nombre actual, su nombre original si es del plan base y si admite subcuentas.',
+  crear_cuenta: 'Crear una cuenta propia está reservado a la persona dueña del libro.',
+  renombrar_cuenta: 'Renombrar una cuenta está reservado a la persona dueña del libro.',
+  listar_billeteras_mp: 'Consultá las billeteras de Mercado Pago del libro y sus cuentas a acreditar y disponible.',
+  configurar_billetera_mp: 'Configurar una billetera de Mercado Pago está reservado a personas con permiso para confirmar propuestas.',
   consultar_estructura: 'Consultá los locales, cuentas y canales del negocio asociado a la credencial.',
   completar_datos_fiscales: 'Completar los datos fiscales está reservado a la persona dueña del negocio.',
   guardar_estructura: 'Guardar la estructura está reservado a la persona dueña del negocio.',
