@@ -24,23 +24,47 @@ async function crearXlsx(hojas: Record<string, (string | number | Date | null)[]
 }
 
 describe('importador puro de Fudo (G6 y G8 · encabezados reales confirmados)', () => {
-  test('G6: convierte números y textos con la misma regla estricta y rechaza más de 2 decimales', () => {
+  test('G6: convierte números y textos en formato argentino (punto miles, coma decimales) y rechaza ambiguos o >2 decimales', () => {
+    // Misma cifra como número y como texto en formato argentino
+    expect(centavosDesdeCelda(12500, 2, 'Pagos', 'Monto')).toBe(1250000n);
+    expect(centavosDesdeCelda('12.500', 2, 'Pagos', 'Monto')).toBe(1250000n);
+    expect(centavosDesdeCelda('12.500,00', 2, 'Pagos', 'Monto')).toBe(1250000n);
+
+    expect(centavosDesdeCelda(1000, 2, 'Pagos', 'Monto')).toBe(100000n);
+    expect(centavosDesdeCelda('1.000', 2, 'Pagos', 'Monto')).toBe(100000n);
+    expect(centavosDesdeCelda('1.000,00', 2, 'Pagos', 'Monto')).toBe(100000n);
+
+    expect(centavosDesdeCelda(15000, 2, 'Pagos', 'Monto')).toBe(1500000n);
+    expect(centavosDesdeCelda('$ 15.000', 2, 'Pagos', 'Monto')).toBe(1500000n);
+
+    expect(centavosDesdeCelda(1500, 2, 'Pagos', 'Monto')).toBe(150000n);
+    expect(centavosDesdeCelda('1.500', 2, 'Pagos', 'Monto')).toBe(150000n);
+
+    expect(centavosDesdeCelda(1005, 2, 'Pagos', 'Monto')).toBe(100500n);
+    expect(centavosDesdeCelda('1.005', 2, 'Pagos', 'Monto')).toBe(100500n);
+
+    expect(centavosDesdeCelda(1284350.5, 2, 'Pagos', 'Monto')).toBe(128435050n);
     expect(centavosDesdeCelda('$ 1.284.350,50', 2, 'Pagos', 'Monto')).toBe(128435050n);
+    expect(centavosDesdeCelda(-12500.05, 2, 'Pagos', 'Monto')).toBe(-1250005n);
     expect(centavosDesdeCelda('-12.500,05', 2, 'Pagos', 'Monto')).toBe(-1250005n);
-    expect(centavosDesdeCelda('1500.25', 2, 'Pagos', 'Monto')).toBe(150025n);
     expect(centavosDesdeCelda(1840.5, 2, 'Pagos', 'Monto')).toBe(184050n);
     expect(centavosDesdeCelda('1840,5000', 2, 'Pagos', 'Monto')).toBe(184050n);
-    expect(centavosDesdeCelda('1840.500', 2, 'Pagos', 'Monto')).toBe(184050n);
     expect(centavosDesdeCelda(0, 2, 'Pagos', 'Monto')).toBe(0n);
     expect(centavosDesdeCelda('0', 2, 'Pagos', 'Monto')).toBe(0n);
 
-    // Empates / precisión extra: tanto número como texto con 3+ decimales distintos de cero se rechazan igual.
+    // Textos ambiguos o con punto decimal (no argentino): se rechazan sin adivinar.
+    expect(() => centavosDesdeCelda('1500.25', 2, 'Pagos', 'Monto')).toThrow(ErrorDeFormato);
+    expect(() => centavosDesdeCelda('1840.500', 2, 'Pagos', 'Monto')).toThrow(ErrorDeFormato);
+    expect(() => centavosDesdeCelda('12.50', 2, 'Pagos', 'Monto')).toThrow(ErrorDeFormato);
+    expect(() => centavosDesdeCelda('12.5', 2, 'Pagos', 'Monto')).toThrow(ErrorDeFormato);
+    expect(() => centavosDesdeCelda('1,284.50', 2, 'Pagos', 'Monto')).toThrow(ErrorDeFormato);
+    expect(() => centavosDesdeCelda('no-es-monto', 2, 'Pagos', 'Monto')).toThrow(ErrorDeFormato);
+
+    // Precisión extra (>2 decimales distintos de cero): se rechaza tanto como número como como texto.
     expect(() => centavosDesdeCelda(1.005, 2, 'Pagos', 'Monto')).toThrow(ErrorDeFormato);
-    expect(() => centavosDesdeCelda('1.005', 2, 'Pagos', 'Monto')).toThrow(ErrorDeFormato);
     expect(() => centavosDesdeCelda('1,0050', 2, 'Pagos', 'Monto')).toThrow(ErrorDeFormato);
     expect(() => centavosDesdeCelda(2.015, 2, 'Pagos', 'Monto')).toThrow(ErrorDeFormato);
     expect(() => centavosDesdeCelda('2,015', 2, 'Pagos', 'Monto')).toThrow(ErrorDeFormato);
-    expect(() => centavosDesdeCelda('no-es-monto', 2, 'Pagos', 'Monto')).toThrow(ErrorDeFormato);
   });
 
   test('lee Ventas (fila 4), Pagos (fila 1) y Propinas (fila 1): pagos divididos, cancelados por columna y propina sin duplicar', async () => {
@@ -184,6 +208,46 @@ describe('importador puro de Fudo (G6 y G8 · encabezados reales confirmados)', 
       deCaja: false,
       requiereIa: true,
     });
+  });
+
+  test('un gasto cuyo único pago está cancelado no revive como salida de caja y queda pendiente', async () => {
+    const { hojaGastos, hojaPagos, gastos, pagos } = ENCABEZADOS_FUDO.gastos;
+    // Archivo mixto: G-5 (único pago cancelado) + G-6 (pago vigente). Solo entra G-6; G-5 queda pendiente.
+    const mixto = await crearXlsx({
+      [hojaGastos]: [
+        ...TITULO_3_FILAS,
+        [gastos.id, gastos.fecha, gastos.proveedor, gastos.categoria, gastos.estadoPago, gastos.importe, gastos.cancelado],
+        ['G-5', '30/10/2026', 'Proveedor Cancelado Pago', 'Insumos', 'Pagado', '175,00', 'No'],
+        ['G-6', '03/11/2026', 'Proveedor Vigente', 'Insumos', 'Pagado', '2.000,00', 'No'],
+      ],
+      [hojaPagos]: [
+        ['Resumen de pagos'],
+        [pagos.gastoId, pagos.pagoId, pagos.fecha, pagos.importe, pagos.medioPago, pagos.deCaja, pagos.cancelado],
+        ['G-5', 'P-5', '02/11/2026', '175,00', 'Efectivo', 'Si', 'Sí'],
+        ['G-6', 'P-6', '03/11/2026', '2.000,00', 'Efectivo', 'Si', 'No'],
+      ],
+    });
+
+    const resumen = await leerFudoGastos(mixto);
+    expect(resumen.movimientos).toHaveLength(1);
+    expect(resumen.movimientos[0].ventaId).toBe('G-6');
+    expect(resumen.gastosPendientesPago).toBe(1);
+
+    // Archivo con SOLO G-5 (único pago cancelado): no genera salida de caja de respaldo.
+    const soloCancelado = await crearXlsx({
+      [hojaGastos]: [
+        ...TITULO_3_FILAS,
+        [gastos.id, gastos.fecha, gastos.proveedor, gastos.categoria, gastos.estadoPago, gastos.importe, gastos.cancelado],
+        ['G-5', '30/10/2026', 'Proveedor Cancelado Pago', 'Insumos', 'Pagado', '175,00', 'No'],
+      ],
+      [hojaPagos]: [
+        ['Resumen de pagos'],
+        [pagos.gastoId, pagos.pagoId, pagos.fecha, pagos.importe, pagos.medioPago, pagos.deCaja, pagos.cancelado],
+        ['G-5', 'P-5', '02/11/2026', '175,00', 'Efectivo', 'Si', 'Sí'],
+      ],
+    });
+
+    await expect(leerFudoGastos(soloCancelado)).rejects.toThrow(/pagos vigentes/i);
   });
 
   test('rechaza un gasto con monto negativo en vez de invertirle el signo', async () => {

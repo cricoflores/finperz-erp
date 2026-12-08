@@ -27,6 +27,7 @@ import {
   fudoGastoNegativoEjemplo,
   fudoGastosEjemplo,
   fudoMovimientosCajaEjemplo,
+  fudoVentaEliminadaConPagoVigente,
   fudoVentasConMedioNuevo,
   fudoVentasConMesCerrado,
   fudoVentasInicial,
@@ -42,6 +43,7 @@ let contador: Sesion;
 let tercero: Sesion;
 let sujetoId: string;
 let libroId: string;
+let cuentaNoImputableId: string;
 let archivoVentasInicial: Uint8Array;
 const cuentas = new Map<string, string>();
 const cuenta = (codigo: string): string => {
@@ -123,7 +125,10 @@ beforeAll(async () => {
   }), contexto(libroId)), 200);
 
   const plan = await conEstado(listarCuentas(solicitud(dueno.token, `/libros/${libroId}/cuentas`), contexto(libroId)), 200);
-  for (const item of plan as { codigo: string; id: string }[]) cuentas.set(item.codigo, item.id);
+  for (const item of plan as { codigo: string; id: string; imputable: boolean }[]) {
+    cuentas.set(item.codigo, item.id);
+    if (!item.imputable && !cuentaNoImputableId) cuentaNoImputableId = item.id;
+  }
 
   const { id: invitacionId } = await conEstado(invitar(solicitud(dueno.token, `/sujetos/${sujetoId}/invitaciones`, 'POST', {
     correo: correoContador,
@@ -180,7 +185,7 @@ test('2 · Bloqueo en el motor: confirmar una venta con medio pendiente falla (4
   expect(asientos).toHaveLength(0);
 });
 
-test('3 · Asignar medios destraba el cierre, recalcula canal, bloquea Cuenta corriente en el motor y permite confirmar cuenta asignada', async () => {
+test('3 · Asignar medios destraba el cierre, recalcula canal, bloquea Cuenta corriente y bloquea ventas/anulaciones de Fudo (FZ409) hasta B', async () => {
   const asignaciones: { nombre: string; tipo_destino: 'cuenta' | 'cuenta_corriente_clientes'; cuenta_id?: string | null; canal: 'salon' | 'delivery' }[] = [
     { nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01'), canal: 'salon' },
     { nombre: 'Mercado Pago QR', tipo_destino: 'cuenta', cuenta_id: cuenta('1.2.02'), canal: 'salon' },
@@ -235,12 +240,36 @@ test('3 · Asignar medios destraba el cierre, recalcula canal, bloquea Cuenta co
   }), contexto(libroId)), 409);
   expect(falloCtaCte.error).toMatch(/cuenta corriente de clientes/i);
 
-  // Control negativo del bloqueo: ahora que Mercado Pago QR sí está asignado a 1.2.02, confirmar genera el asiento contra 1.2.02 (no Caja).
+  // Decisión técnica (#85): las ventas y anulaciones de Fudo (incluso con medio asignado) se registran en el
+  // asiento resumen diario de la ficha B y no se pueden confirmar individualmente (FZ409).
   const propMpQr = pendientes.find((p) => p.concepto.includes('Mercado Pago QR'))!;
-  const confirmada = await conEstado(confirmarPropuestas(solicitud(dueno.token, `/libros/${libroId}/propuestas/confirmacion`, 'POST', {
+  const falloVentaAsignada = await conEstado(confirmarPropuestas(solicitud(dueno.token, `/libros/${libroId}/propuestas/confirmacion`, 'POST', {
     propuestas: [propMpQr.id],
-  }), contexto(libroId)), 201);
-  expect(confirmada.asientos).toHaveLength(1);
+  }), contexto(libroId)), 409);
+  expect(falloVentaAsignada.error).toMatch(/asiento resumen del día/i);
+
+  // Venta "Eliminada" con pago vigente (requiere_ia = true) y medio ya asignado (Efectivo):
+  // entra sin contrapartida automática y, aun corrigiéndola a mano, confirmar_propuestas la bloquea con 409.
+  const resEliminada = await conEstado(
+    subirFudo(dueno, 'fudo_ventas', 'venta-eliminada-pago-vigente.xlsx', await fudoVentaEliminadaConPagoVigente()),
+    201,
+  );
+  expect(resEliminada.propuestas).toBe(1);
+  expect(resEliminada.clasificadas).toBe(0);
+  pendientes = (await conEstado(bandeja(solicitud(dueno.token, `/libros/${libroId}/propuestas`), contexto(libroId)), 200)) as PropuestaBandeja[];
+  const propEliminada = pendientes.find((p) => p.concepto.includes('V-2099'))!;
+  expect(propEliminada).toBeDefined();
+  expect(propEliminada.contrapartida_id).toBeNull();
+  await conEstado(corregirPropuesta(solicitud(dueno.token, `/propuestas/${propEliminada.id}`, 'PATCH', {
+    contrapartida_id: cuenta('4.1.01'),
+  }), contexto(propEliminada.id)), 200);
+  const falloEliminada = await conEstado(confirmarPropuestas(solicitud(dueno.token, `/libros/${libroId}/propuestas/confirmacion`, 'POST', {
+    propuestas: [propEliminada.id],
+  }), contexto(libroId)), 409);
+  expect(falloEliminada.error).toMatch(/asiento resumen del día/i);
+
+  const asientosTrasVentas = await conEstado(listarAsientos(solicitud(dueno.token, `/libros/${libroId}/asientos`), contexto(libroId)), 200);
+  expect(asientosTrasVentas).toHaveLength(0);
 
   const cierre = await conEstado(pendientesCierre(
     solicitud(dueno.token, `/libros/${libroId}/periodos/2026-11/pendientes`),
@@ -248,6 +277,79 @@ test('3 · Asignar medios destraba el cierre, recalcula canal, bloquea Cuenta co
   ), 200);
   expect(cierre.faltantes).not.toContain('medios_pago_sin_asignar');
   expect(cierre.control_medios_pago).toBeUndefined();
+});
+
+test('3b · N8: configurar_medio_pago y el trigger rechazan (FZ400) cuenta de otro libro, no imputable, inactiva o en otra moneda', async () => {
+  // 1. Cuenta no imputable del mismo libro -> 400
+  expect(cuentaNoImputableId).toBeDefined();
+  const falloNoImputable = await conEstado(guardarMedio(dueno, {
+    nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: cuentaNoImputableId, canal: 'salon',
+  }), 400);
+  expect(falloNoImputable.error).toMatch(/imputable, activa y en la moneda/i);
+
+  // 2. Cuenta de otro libro -> 400
+  await conEstado(vos(solicitud(tercero.token, '/cuestionario/vos', 'POST', { nombre: 'Tercero Ejemplo' })), 200);
+  await conEstado(finanzas(solicitud(tercero.token, '/cuestionario/finanzas', 'POST', {
+    lleva_finanzas_personales: false, uso_mixto: [],
+  })), 200);
+  const otroAlta = await conEstado(negocio(solicitud(tercero.token, '/cuestionario/negocio', 'POST', {
+    nombre: 'Otro Local Ejemplo', lleva_negocio: true, tipo_negocio: 'gastronomia', forma: 'persona_humana', datos_fiscales: 'despues',
+  })), 200);
+  const planOtro = (await conEstado(listarCuentas(solicitud(tercero.token, `/libros/${otroAlta.libro_id}/cuentas`), contexto(otroAlta.libro_id)), 200)) as {
+    codigo: string; id: string;
+  }[];
+  const cajaAjenaId = planOtro.find((c) => c.codigo === '1.1.01')!.id;
+
+  const falloOtroLibro = await conEstado(guardarMedio(dueno, {
+    nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: cajaAjenaId, canal: 'salon',
+  }), 400);
+  expect(falloOtroLibro.error).toMatch(/imputable, activa y en la moneda/i);
+
+  // 3. Cuenta inactiva, cuenta en otra moneda (USD) y verificación directa del trigger medios_pago_verificar_cuenta
+  await enTransaccionDePrueba(async (tx) => {
+    const [{ id: padreId }] = await tx`
+      select id from public.cuentas where libro_id = ${libroId} and codigo = '1.1' limit 1`;
+    const [{ id: cuentaInactivaId }] = await tx`
+      insert into public.cuentas (libro_id, codigo, nombre, tipo, naturaleza, padre_id, moneda, activa)
+      values (${libroId}, '1.1.98', 'Caja Inactiva Ejemplo', 'activo', 'deudora', ${padreId}, 'ARS', false)
+      returning id`;
+    const [{ id: cuentaUsdId }] = await tx`
+      insert into public.cuentas (libro_id, codigo, nombre, tipo, naturaleza, padre_id, moneda, activa)
+      values (${libroId}, '1.1.99', 'Caja USD Ejemplo', 'activo', 'deudora', ${padreId}, 'USD', true)
+      returning id`;
+
+    // Defensa en profundidad: el trigger medios_pago_verificar_cuenta bloquea incluso un UPDATE directo.
+    await tx`savepoint antes_trigger`;
+    await expect(tx`
+      update public.medios_pago set cuenta_id = ${cajaAjenaId}
+      where libro_id = ${libroId} and nombre = 'Efectivo'
+    `).rejects.toThrow(/imputable, activa y en la moneda/i);
+    await tx`rollback to savepoint antes_trigger`;
+
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+
+    await tx`savepoint antes_inactiva`;
+    await expect(tx`
+      select * from public.ejecutar_comando(
+        ${randomUUID()}::uuid,
+        'configurar_medio_pago',
+        ${JSON.stringify({
+          libro_id: libroId, nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: cuentaInactivaId, canal: 'salon',
+        })}::text::jsonb
+      )`).rejects.toThrow(/imputable, activa y en la moneda/i);
+    await tx`rollback to savepoint antes_inactiva`;
+
+    await tx`savepoint antes_usd`;
+    await expect(tx`
+      select * from public.ejecutar_comando(
+        ${randomUUID()}::uuid,
+        'configurar_medio_pago',
+        ${JSON.stringify({
+          libro_id: libroId, nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: cuentaUsdId, canal: 'salon',
+        })}::text::jsonb
+      )`).rejects.toThrow(/imputable, activa y en la moneda/i);
+    await tx`rollback to savepoint antes_usd`;
+  });
 });
 
 test('4 · G4: importar dos veces el mismo archivo devuelve 0 nuevas (con conteo anterior) y reusar clave con otro archivo da 409', async () => {
@@ -310,6 +412,15 @@ test('6 · Gastos (hoja Pagos, deuda A pagar omitida, negativo rechazado) y Movi
   const pendientes = (await conEstado(bandeja(solicitud(dueno.token, `/libros/${libroId}/propuestas`), contexto(libroId)), 200)) as PropuestaBandeja[];
   const retiro = pendientes.find((p) => p.concepto.includes('Retiro del titular'));
   expect(retiro).toBeDefined();
+
+  // Control negativo del bloqueo de ventas: un movimiento de caja de Fudo SÍ puede confirmarse individualmente.
+  await conEstado(corregirPropuesta(solicitud(dueno.token, `/propuestas/${retiro!.id}`, 'PATCH', {
+    contrapartida_id: cuenta('3.1.02'),
+  }), contexto(retiro!.id)), 200);
+  const confirmado = await conEstado(confirmarPropuestas(solicitud(dueno.token, `/libros/${libroId}/propuestas/confirmacion`, 'POST', {
+    propuestas: [retiro!.id],
+  }), contexto(libroId)), 201);
+  expect(confirmado.asientos).toHaveLength(1);
 });
 
 test('7 · R1.7 persistido + control negativo: octubre cerrado no crea propuestas ni medios, pero gasto de octubre pagado en noviembre sí entra', async () => {

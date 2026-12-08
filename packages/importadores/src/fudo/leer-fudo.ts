@@ -141,24 +141,18 @@ export function centavosDesdeCelda(valor: ExcelJS.CellValue, linea: number, hoja
   const limpio = texto.replace(/^\$\s*/, '').replace(/\s+/g, '').replace(/−/g, '-');
   if (!limpio) return 0n;
 
-  // Formato argentino con miles y coma decimal (ej. 1.284.350,50 o -12.500,00), coma decimal sola (1500,50)
-  // o múltiples grupos de miles con punto (1.284.350). Un solo punto sin coma se trata como decimal para
-  // mantener la misma regla que una celda numérica (evita ambigüedad entre 1.005 y 1005).
-  const multiplesMilesConPunto = /^-?\d{1,3}(?:\.\d{3}){2,}$/.test(limpio);
+  // Formato argentino estricto: el punto separa miles (grupos de 3 dígitos) y la coma separa decimales.
+  // Cualquier texto ambiguo o con punto decimal (ej. "12.50" o "1840.500") se rechaza sin adivinar.
   const formatoArg = /^(-?)(\d{1,3}(?:\.\d{3})+|\d{1,16})(?:,(\d+))?$/.exec(limpio);
-  if (formatoArg && (limpio.includes(',') || multiplesMilesConPunto)) {
+  if (formatoArg) {
     const enteros = formatoArg[2].replace(/\./g, '');
     return centavosDesdePartes(formatoArg[1], enteros, formatoArg[3] ?? '', texto, linea, hoja, campo);
   }
 
-  // Formato con punto decimal (ej. 1284.50, -3200.5, 1284) o miles con coma y punto decimal (1,284.50)
-  const formatoPunto = /^(-?)(\d{1,3}(?:,\d{3})+|\d{1,16})(?:\.(\d+))?$/.exec(limpio);
-  if (formatoPunto) {
-    const enteros = formatoPunto[2].replace(/,/g, '');
-    return centavosDesdePartes(formatoPunto[1], enteros, formatoPunto[3] ?? '', texto, linea, hoja, campo);
-  }
-
-  throw new ErrorDeFormato(linea, `Hoja ${hoja}: ${campo} ("${texto}") no tiene un formato de importe válido.`);
+  throw new ErrorDeFormato(
+    linea,
+    `Hoja ${hoja}: ${campo} ("${texto}") no tiene un formato de importe argentino válido (usá punto para miles y coma para decimales, ej. 12.500,50).`,
+  );
 }
 
 function buscarHoja(libro: ExcelJS.Workbook, nombreEsperado: string): ExcelJS.Worksheet | undefined {
@@ -616,34 +610,9 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
   for (const gasto of gastosOrdenados) {
     const pagos = pagosPorGasto.get(gasto.id) ?? [];
     if (pagos.length === 0) {
-      if (gasto.estadoPagoNorm === cfg.estadoAPagar) {
-        gastosPendientesPago += 1;
-        continue;
-      }
-      if (movimientos.length >= MAXIMO_FILAS) {
-        throw new ErrorDeFormato(gasto.linea, `El archivo supera el máximo de ${MAXIMO_FILAS} movimientos.`);
-      }
-      const partes = [gasto.proveedor, gasto.categoria, gasto.subcategoria, gasto.comentario].filter(Boolean);
-      movimientos.push(Object.freeze({
-        linea: gasto.linea,
-        hoja: hojaGastos.name,
-        fecha: gasto.fecha,
-        concepto: recortarConcepto(partes.length > 0 ? partes.join(' · ') : `Gasto Fudo #${gasto.id}`),
-        sentido: 'salida',
-        importe: gasto.importe,
-        propina: 0n,
-        medioPago: null,
-        ventaId: gasto.id,
-        canalOrigen: null,
-        proveedor: gasto.proveedor,
-        cliente: null,
-        comentario: gasto.comentario,
-        estadoOrigen: gasto.estadoPagoOriginal ?? 'sin_pago_en_hoja',
-        deCaja: null,
-        caja: null,
-        tipoMovimiento: 'gasto',
-        requiereIa: true,
-      }));
+      // Sin pagos vigentes en la hoja Pagos (gasto "A pagar" o con su único pago cancelado):
+      // queda como deuda/pendiente de pago y nunca genera una salida de caja de respaldo.
+      gastosPendientesPago += 1;
       continue;
     }
 
@@ -716,7 +685,7 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
     if (gastosPendientesPago > 0) {
       throw new ErrorDeFormato(
         null,
-        'Todos los gastos del archivo están "A pagar" sin pago registrado (son deuda, no salida de caja).',
+        'Ningún gasto del archivo tiene pagos vigentes (están pendientes de pago o sus pagos fueron cancelados; no son salida de caja).',
       );
     }
     throw new ErrorDeFormato(null, 'El archivo de Gastos de Fudo no trae gastos pagados para importar.');

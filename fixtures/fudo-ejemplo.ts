@@ -165,6 +165,21 @@ export function fudoGastoNegativoEjemplo(): Promise<Uint8Array> {
   });
 }
 
+export function fudoVentaEliminadaConPagoVigente(): Promise<Uint8Array> {
+  const { hojaVentas, hojaPagos, ventas, pagos } = ENCABEZADOS_FUDO.ventas;
+  return armarXlsx({
+    [hojaVentas]: [
+      ...TITULO_VENTAS,
+      [ventas.id, ventas.fecha, ventas.estado, ventas.medioPago, ventas.total, ventas.tipoVenta],
+      ['V-2099', '07/11/2026', 'Eliminada', 'Efectivo', '12.500', 'Local'],
+    ],
+    [hojaPagos]: [
+      [pagos.ventaId, pagos.fecha, pagos.medioPago, pagos.importe, pagos.cancelado],
+      ['V-2099', '07/11/2026 17:00', 'Efectivo', '12.500', 'No'],
+    ],
+  });
+}
+
 export function fudoMovimientosCajaEjemplo(): Promise<Uint8Array> {
   const { hoja, columnas } = ENCABEZADOS_FUDO.movimientosCaja;
   return armarXlsx({

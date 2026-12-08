@@ -130,7 +130,7 @@ begin
     update public.propuestas
       set cuenta_origen_id = v_cuenta,
           contrapartida_id = case
-            when fudo_tipo in ('venta', 'anulacion') and corregida_por is null
+            when fudo_tipo in ('venta', 'anulacion') and corregida_por is null and not requiere_ia
               then v_venta_cuenta
             else contrapartida_id
           end
@@ -343,8 +343,10 @@ begin
     if v_formato = 'fudo_ventas' then
       if v_medio.id is not null and v_medio.estado = 'asignado' and v_medio.tipo_destino = 'cuenta' then
         v_cuenta_origen := v_medio.cuenta_id;
-        v_contrapartida := case when v_medio.canal = 'delivery' then v_venta_delivery else v_venta_salon end;
-        if v_contrapartida is not null then v_clasificadas := v_clasificadas + 1; end if;
+        if not v_fila.requiere_ia then
+          v_contrapartida := case when v_medio.canal = 'delivery' then v_venta_delivery else v_venta_salon end;
+          if v_contrapartida is not null then v_clasificadas := v_clasificadas + 1; end if;
+        end if;
       end if;
     else
       if v_medio.id is not null and v_medio.estado = 'asignado' and v_medio.tipo_destino = 'cuenta' then
@@ -437,6 +439,14 @@ begin
           message = format('La propuesta de la línea %s usa "%s" (cuenta corriente de clientes), que espera subcuenta por persona y no puede confirmarse contra Caja.',
             v_propuesta.linea, v_medio.nombre);
       end if;
+    end if;
+    -- Decisión técnica (ficha A, #85): las ventas y anulaciones de Fudo (incluidas las marcadas requiere_ia)
+    -- se registran en el asiento resumen diario de la ficha B y no se pueden confirmar individualmente.
+    if v_propuesta.fudo_tipo in ('venta', 'anulacion') then
+      raise sqlstate 'FZ409' using
+        constraint = 'propuestas_fudo_ventas_resumen_diario',
+        message = format('La propuesta de la línea %s es una venta o anulación de Fudo: se registran en el asiento resumen del día (ficha B) y no se pueden confirmar individualmente.',
+          v_propuesta.linea);
     end if;
     if v_propuesta.contrapartida_id is null then
       raise sqlstate 'FZ400' using message = format('La propuesta de la línea %s no tiene cuenta. Corregila antes de confirmar.',

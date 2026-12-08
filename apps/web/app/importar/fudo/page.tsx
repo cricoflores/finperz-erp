@@ -27,7 +27,7 @@ export default async function PaginaImportarFudo({ searchParams }: { searchParam
               <Link
                 key={item.libroId}
                 href={`/importar/fudo?libro=${encodeURIComponent(item.libroId)}`}
-                className={item.libroId === activo.libroId ? 'boton boton--fuego boton--chico' : 'boton boton--secundario boton--chico'}
+                className={item.libroId === activo.libroId ? 'boton boton--tinta boton--chico' : 'boton boton--secundario boton--chico'}
                 aria-current={item.libroId === activo.libroId ? 'page' : undefined}
               >
                 {item.negocio}
