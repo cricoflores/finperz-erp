@@ -5,7 +5,7 @@ import { listarCuentas, listarMediosPago } from '@finperz/motor';
 import { leerPersona } from '../../../auth/sesion';
 import { Disposicion } from '../../disposicion';
 import { VistaDeSesion } from '../../historial';
-import { resolverLibroActivo } from '../../libro-actual';
+import { listarLibrosVisibles, resolverLibroActivo } from '../../libro-actual';
 import { ListaMediosPago, type CuentaOpcion, type MedioPagoItem } from './formulario';
 
 export default async function PaginaMediosPago({ searchParams }: { searchParams: Promise<{ libro?: string }> }) {
@@ -13,7 +13,10 @@ export default async function PaginaMediosPago({ searchParams }: { searchParams:
   if (!persona) redirect('/entrar');
 
   const { libro } = await searchParams;
-  const activo = await resolverLibroActivo(persona, libro ?? null);
+  const [activo, libros] = await Promise.all([
+    resolverLibroActivo(persona, libro ?? null),
+    listarLibrosVisibles(persona),
+  ]);
   if (!activo) redirect('/');
 
   const [mediosRaw, cuentasRaw] = await Promise.all([
@@ -31,6 +34,20 @@ export default async function PaginaMediosPago({ searchParams }: { searchParams:
   return (
     <Disposicion vista="recorrido">
       <VistaDeSesion>
+        {libros.length > 1 && (
+          <nav className="acciones" aria-label="Elegir negocio">
+            {libros.map((item) => (
+              <Link
+                key={item.libroId}
+                href={`/configuracion/medios-pago?libro=${encodeURIComponent(item.libroId)}`}
+                className={item.libroId === activo.libroId ? 'boton boton--fuego boton--chico' : 'boton boton--secundario boton--chico'}
+                aria-current={item.libroId === activo.libroId ? 'page' : undefined}
+              >
+                {item.negocio}
+              </Link>
+            ))}
+          </nav>
+        )}
         <p className="etiqueta">/ Configuración · {activo.negocio} :</p>
         <h1 className="titulo">Medios de pago</h1>
         <p className="bajada">
@@ -44,7 +61,7 @@ export default async function PaginaMediosPago({ searchParams }: { searchParams:
           <Link className="boton boton--secundario" href={`/importar/fudo?libro=${encodeURIComponent(activo.libroId)}`}>
             Importar archivos de Fudo
           </Link>
-          <Link className="boton boton--secundario" href="/">
+          <Link className="boton boton--secundario" href={`/?sujeto=${encodeURIComponent(activo.sujetoId)}`}>
             Volver al inicio
           </Link>
         </div>

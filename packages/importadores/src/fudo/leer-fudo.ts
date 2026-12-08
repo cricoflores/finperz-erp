@@ -5,6 +5,7 @@ import { ENCABEZADOS_FUDO } from './encabezados';
 import type { MovimientoFudo, ResumenFudo, TipoArchivoFudo } from './tipos';
 
 const MAXIMO_FILAS = 5000;
+const MAXIMO_FILAS_ENCABEZADO = 10;
 
 function normalizarClave(texto: string): string {
   return texto
@@ -29,6 +30,11 @@ function textoDeCelda(valor: ExcelJS.CellValue): string {
     if ('text' in valor && typeof valor.text === 'string') return valor.text.trim();
   }
   return '';
+}
+
+function esAfirmativo(valor: ExcelJS.CellValue): boolean {
+  const texto = normalizarClave(textoDeCelda(valor));
+  return (ENCABEZADOS_FUDO.valoresAfirmativos as readonly string[]).includes(texto);
 }
 
 function fechaDesdeDate(fecha: Date): string {
@@ -69,38 +75,87 @@ function validarFechaCalendario(anioTxt: string, mesTxt: string, diaTxt: string,
   return `${anioTxt}-${mesTxt}-${diaTxt}`;
 }
 
-// G6: conversión estricta a centavos enteros (bigint) sin parseFloat, Number ni Math.
+function numeroADecimalExacto(valor: number): string {
+  const texto = valor.toString();
+  if (!/[eE]/.test(texto)) return texto;
+  const negativo = texto.startsWith('-');
+  const sinSigno = negativo ? texto.slice(1) : texto;
+  const [mantisa, expTxt] = sinSigno.toLowerCase().split('e');
+  const exp = parseInt(expTxt, 10);
+  const [enteros, decimales = ''] = mantisa.split('.');
+  const digitos = enteros + decimales;
+  const posicion = enteros.length + exp;
+  let resultado: string;
+  if (posicion <= 0) {
+    resultado = `0.${'0'.repeat(-posicion)}${digitos}`;
+  } else if (posicion >= digitos.length) {
+    resultado = `${digitos}${'0'.repeat(posicion - digitos.length)}`;
+  } else {
+    resultado = `${digitos.slice(0, posicion)}.${digitos.slice(posicion)}`;
+  }
+  return negativo ? `-${resultado}` : resultado;
+}
+
+function centavosDesdePartes(
+  signo: string,
+  enterosTxt: string,
+  decimalesTxt: string,
+  textoOriginal: string,
+  linea: number,
+  hoja: string,
+  campo: string,
+): bigint {
+  const resto = decimalesTxt.slice(2);
+  if (resto && /[^0]/.test(resto)) {
+    throw new ErrorDeFormato(
+      linea,
+      `Hoja ${hoja}: ${campo} ("${textoOriginal}") tiene más de dos decimales. Redondealo antes de importar.`,
+    );
+  }
+  const dec = decimalesTxt.slice(0, 2).padEnd(2, '0');
+  const centavos = BigInt(enterosTxt) * 100n + BigInt(dec);
+  return signo === '-' ? -centavos : centavos;
+}
+
+// G6: conversión estricta a centavos enteros (bigint) sin toFixed ni redondeo en punto flotante.
+// Regla común para números y textos: acepta hasta 2 decimales (y ceros finales sin valor);
+// rechaza cualquier precisión extra distinta de cero.
 export function centavosDesdeCelda(valor: ExcelJS.CellValue, linea: number, hoja: string, campo: string): bigint {
   if (valor === null || valor === undefined || valor === '') return 0n;
   if (typeof valor === 'object' && 'result' in valor && valor.result !== undefined) {
     return centavosDesdeCelda(valor.result, linea, hoja, campo);
   }
-  let texto: string;
   if (typeof valor === 'number') {
     if (!isFinite(valor)) {
       throw new ErrorDeFormato(linea, `Hoja ${hoja}: ${campo} no es un importe válido.`);
     }
-    texto = valor.toFixed(2);
-  } else {
-    texto = textoDeCelda(valor);
+    const exacto = numeroADecimalExacto(valor);
+    const matchNum = /^(-?)(\d+)(?:\.(\d+))?$/.exec(exacto);
+    if (!matchNum) {
+      throw new ErrorDeFormato(linea, `Hoja ${hoja}: ${campo} ("${exacto}") no tiene un formato de importe válido.`);
+    }
+    return centavosDesdePartes(matchNum[1], matchNum[2], matchNum[3] ?? '', exacto, linea, hoja, campo);
   }
+
+  const texto = textoDeCelda(valor);
   const limpio = texto.replace(/^\$\s*/, '').replace(/\s+/g, '').replace(/−/g, '-');
   if (!limpio) return 0n;
 
-  // Formato argentino con miles y coma decimal (ej. 1.284.350,50 o -12.500,00) o coma decimal sola (1500,50)
-  const formatoArg = /^(-?)(\d{1,3}(?:\.\d{3})+|\d{1,16})(?:,(\d{1,2}))?$/.exec(limpio);
-  if (formatoArg && (limpio.includes(',') || (limpio.includes('.') && /^-?\d{1,3}(?:\.\d{3})+$/.test(limpio)))) {
+  // Formato argentino con miles y coma decimal (ej. 1.284.350,50 o -12.500,00), coma decimal sola (1500,50)
+  // o múltiples grupos de miles con punto (1.284.350). Un solo punto sin coma se trata como decimal para
+  // mantener la misma regla que una celda numérica (evita ambigüedad entre 1.005 y 1005).
+  const multiplesMilesConPunto = /^-?\d{1,3}(?:\.\d{3}){2,}$/.test(limpio);
+  const formatoArg = /^(-?)(\d{1,3}(?:\.\d{3})+|\d{1,16})(?:,(\d+))?$/.exec(limpio);
+  if (formatoArg && (limpio.includes(',') || multiplesMilesConPunto)) {
     const enteros = formatoArg[2].replace(/\./g, '');
-    const centavos = BigInt(enteros) * 100n + BigInt((formatoArg[3] ?? '').padEnd(2, '0'));
-    return formatoArg[1] === '-' ? -centavos : centavos;
+    return centavosDesdePartes(formatoArg[1], enteros, formatoArg[3] ?? '', texto, linea, hoja, campo);
   }
 
   // Formato con punto decimal (ej. 1284.50, -3200.5, 1284) o miles con coma y punto decimal (1,284.50)
-  const formatoPunto = /^(-?)(\d{1,3}(?:,\d{3})+|\d{1,16})(?:\.(\d{1,2}))?$/.exec(limpio);
+  const formatoPunto = /^(-?)(\d{1,3}(?:,\d{3})+|\d{1,16})(?:\.(\d+))?$/.exec(limpio);
   if (formatoPunto) {
     const enteros = formatoPunto[2].replace(/,/g, '');
-    const centavos = BigInt(enteros) * 100n + BigInt((formatoPunto[3] ?? '').padEnd(2, '0'));
-    return formatoPunto[1] === '-' ? -centavos : centavos;
+    return centavosDesdePartes(formatoPunto[1], enteros, formatoPunto[3] ?? '', texto, linea, hoja, campo);
   }
 
   throw new ErrorDeFormato(linea, `Hoja ${hoja}: ${campo} ("${texto}") no tiene un formato de importe válido.`);
@@ -111,10 +166,9 @@ function buscarHoja(libro: ExcelJS.Workbook, nombreEsperado: string): ExcelJS.Wo
   return libro.worksheets.find((hoja) => normalizarClave(hoja.name) === objetivo);
 }
 
-function mapearColumnas(hoja: ExcelJS.Worksheet): Map<string, number> {
+function mapearFila(fila: ExcelJS.Row): Map<string, number> {
   const mapa = new Map<string, number>();
-  const primeraFila = hoja.getRow(1);
-  primeraFila.eachCell({ includeEmpty: false }, (celda, numeroColumna) => {
+  fila.eachCell({ includeEmpty: false }, (celda, numeroColumna) => {
     const clave = normalizarClave(textoDeCelda(celda.value));
     if (clave && !mapa.has(clave)) {
       mapa.set(clave, numeroColumna);
@@ -123,10 +177,43 @@ function mapearColumnas(hoja: ExcelJS.Worksheet): Map<string, number> {
   return mapa;
 }
 
-function columnaObligatoria(mapa: Map<string, number>, nombre: string, nombreHoja: string): number {
+// Detecta la fila de encabezado buscando la primera fila (entre 1 y MAXIMO_FILAS_ENCABEZADO)
+// que contenga todas las columnas obligatorias (soporta 3 filas de título en Ventas/Gastos/Movimientos,
+// fila 2 en Pagos de Gastos y fila 1 en hojas secundarias de Ventas).
+function detectarEncabezado(
+  hoja: ExcelJS.Worksheet,
+  obligatorias: readonly string[],
+): { filaEncabezado: number; columnas: Map<string, number> } {
+  const limite = hoja.rowCount < MAXIMO_FILAS_ENCABEZADO ? hoja.rowCount : MAXIMO_FILAS_ENCABEZADO;
+  const clavesObligatorias = obligatorias.map((nombre) => ({ nombre, clave: normalizarClave(nombre) }));
+  let mejorFila = 1;
+  let mejorCoincidencias = -1;
+  let mejorMapa = new Map<string, number>();
+
+  for (let r = 1; r <= limite; r += 1) {
+    const mapa = mapearFila(hoja.getRow(r));
+    let coincidencias = 0;
+    for (const item of clavesObligatorias) {
+      if (mapa.has(item.clave)) coincidencias += 1;
+    }
+    if (coincidencias === clavesObligatorias.length) {
+      return { filaEncabezado: r, columnas: mapa };
+    }
+    if (coincidencias > mejorCoincidencias) {
+      mejorCoincidencias = coincidencias;
+      mejorFila = r;
+      mejorMapa = mapa;
+    }
+  }
+
+  const faltante = clavesObligatorias.find((item) => !mejorMapa.has(item.clave))?.nombre ?? obligatorias[0];
+  throw new ErrorDeFormato(mejorFila, `Hoja ${hoja.name}: falta la columna obligatoria "${faltante}".`);
+}
+
+function columnaObligatoria(mapa: Map<string, number>, nombre: string, nombreHoja: string, filaEncabezado: number): number {
   const indice = mapa.get(normalizarClave(nombre));
   if (!indice) {
-    throw new ErrorDeFormato(1, `Hoja ${nombreHoja}: falta la columna obligatoria "${nombre}".`);
+    throw new ErrorDeFormato(filaEncabezado, `Hoja ${nombreHoja}: falta la columna obligatoria "${nombre}".`);
   }
   return indice;
 }
@@ -160,81 +247,117 @@ async function abrirExcel(contenido: Uint8Array): Promise<ExcelJS.Workbook> {
 export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo> {
   const libro = await abrirExcel(contenido);
   const cfg = ENCABEZADOS_FUDO.ventas;
+  const hojaVentas = buscarHoja(libro, cfg.hojaVentas);
   const hojaPagos = buscarHoja(libro, cfg.hojaPagos);
-  const hojaAdiciones = buscarHoja(libro, cfg.hojaAdiciones);
+  const hojaPropinas = buscarHoja(libro, cfg.hojaPropinas);
+
+  if (!hojaVentas) {
+    throw new ErrorDeFormato(null, `El archivo de Ventas de Fudo debe incluir la hoja "${cfg.hojaVentas}".`);
+  }
   if (!hojaPagos) {
     throw new ErrorDeFormato(null, `El archivo de Ventas de Fudo debe incluir la hoja "${cfg.hojaPagos}".`);
   }
-  if (!hojaAdiciones) {
-    throw new ErrorDeFormato(null, `El archivo de Ventas de Fudo debe incluir la hoja "${cfg.hojaAdiciones}".`);
-  }
 
-  // 1. Leer hoja Adiciones para detectar ventas canceladas, cortesías y metadatos (canal, cliente)
-  const colsAd = mapearColumnas(hojaAdiciones);
-  const colAdVentaId = columnaObligatoria(colsAd, cfg.adiciones.ventaId, hojaAdiciones.name);
-  const colAdEstado = columnaOpcional(colsAd, cfg.adiciones.estado);
-  const colAdCanal = columnaOpcional(colsAd, cfg.adiciones.canal);
-  const colAdCliente = columnaOpcional(colsAd, cfg.adiciones.cliente);
-  const colAdTotal = columnaOpcional(colsAd, cfg.adiciones.total);
+  // 1. Leer hoja Ventas (encabezado detectado, fila 4 en Fudo real por 3 filas de título).
+  const encVentas = detectarEncabezado(hojaVentas, [cfg.ventas.id, cfg.ventas.fecha, cfg.ventas.total]);
+  const colVId = columnaObligatoria(encVentas.columnas, cfg.ventas.id, hojaVentas.name, encVentas.filaEncabezado);
+  const colVTotal = columnaObligatoria(encVentas.columnas, cfg.ventas.total, hojaVentas.name, encVentas.filaEncabezado);
+  const colVEstado = columnaOpcional(encVentas.columnas, cfg.ventas.estado);
+  const colVCliente = columnaOpcional(encVentas.columnas, cfg.ventas.cliente);
+  const colVComentario = columnaOpcional(encVentas.columnas, cfg.ventas.comentario);
 
-  type InfoAdicion = {
-    cancelada: boolean;
-    cortesia: boolean;
-    canal: string | null;
+  type InfoVenta = {
+    estadoOriginal: string | null;
+    estadoNorm: string;
     cliente: string | null;
+    comentario: string | null;
+    totalCentavos: bigint;
   };
-  const adiciones = new Map<string, InfoAdicion>();
-  const estadosCancelados = new Set<string>(cfg.estadosCancelados);
-  const estadosCortesia = new Set<string>(cfg.estadosCortesia);
-  let ventasCanceladasOmitidas = 0;
-  let cortesiasOmitidas = 0;
+  const ventasPorId = new Map<string, InfoVenta>();
 
-  for (let i = 2; i <= hojaAdiciones.rowCount; i += 1) {
-    const fila = hojaAdiciones.getRow(i);
-    if (filaVacia(fila, [colAdVentaId])) continue;
-    const ventaId = textoDeCelda(fila.getCell(colAdVentaId).value);
-    if (!ventaId) continue;
-    const estado = colAdEstado ? normalizarClave(textoDeCelda(fila.getCell(colAdEstado).value)) : '';
-    const totalCentavos = colAdTotal ? centavosDesdeCelda(fila.getCell(colAdTotal).value, i, hojaAdiciones.name, cfg.adiciones.total) : null;
-    const cancelada = estadosCancelados.has(estado);
-    const cortesia = !cancelada && (estadosCortesia.has(estado) || (totalCentavos !== null && totalCentavos === 0n));
-    adiciones.set(ventaId, {
-      cancelada,
-      cortesia,
-      canal: colAdCanal ? textoDeCelda(fila.getCell(colAdCanal).value) || null : null,
-      cliente: colAdCliente ? textoDeCelda(fila.getCell(colAdCliente).value) || null : null,
+  for (let i = encVentas.filaEncabezado + 1; i <= hojaVentas.rowCount; i += 1) {
+    const fila = hojaVentas.getRow(i);
+    if (filaVacia(fila, [colVId])) continue;
+    const id = textoDeCelda(fila.getCell(colVId).value);
+    if (!id) continue;
+    const estadoOriginal = colVEstado ? textoDeCelda(fila.getCell(colVEstado).value) || null : null;
+    const totalCentavos = centavosDesdeCelda(fila.getCell(colVTotal).value, i, hojaVentas.name, cfg.ventas.total);
+    ventasPorId.set(id, {
+      estadoOriginal,
+      estadoNorm: estadoOriginal ? normalizarClave(estadoOriginal) : '',
+      cliente: colVCliente ? textoDeCelda(fila.getCell(colVCliente).value) || null : null,
+      comentario: colVComentario ? textoDeCelda(fila.getCell(colVComentario).value) || null : null,
+      totalCentavos,
     });
   }
 
-  // 2. Leer hoja Pagos (un pago dividido son varios renglones con el mismo ventaId)
-  const colsPagos = mapearColumnas(hojaPagos);
-  const colVentaId = columnaOpcional(colsPagos, cfg.pagos.ventaId);
-  const colFecha = columnaObligatoria(colsPagos, cfg.pagos.fecha, hojaPagos.name);
-  const colMedio = columnaObligatoria(colsPagos, cfg.pagos.medioPago, hojaPagos.name);
-  const colImporte = columnaObligatoria(colsPagos, cfg.pagos.importe, hojaPagos.name);
-  const colPropina = columnaOpcional(colsPagos, cfg.pagos.propina);
-  const colEstado = columnaOpcional(colsPagos, cfg.pagos.estado);
-  const colCliente = columnaOpcional(colsPagos, cfg.pagos.cliente);
-  const colCanal = columnaOpcional(colsPagos, cfg.pagos.canal);
-  const colComentario = columnaOpcional(colsPagos, cfg.pagos.comentario);
+  // 2. Leer hoja Propinas (opcional; encabezado detectado, fila 1 en Fudo real).
+  const propinasPorVenta = new Map<string, bigint>();
+  if (hojaPropinas && hojaPropinas.rowCount > 0) {
+    const encProp = detectarEncabezado(hojaPropinas, [cfg.propinas.ventaId, cfg.propinas.valor]);
+    const colPVentaId = columnaObligatoria(encProp.columnas, cfg.propinas.ventaId, hojaPropinas.name, encProp.filaEncabezado);
+    const colPValor = columnaObligatoria(encProp.columnas, cfg.propinas.valor, hojaPropinas.name, encProp.filaEncabezado);
+    const colPCancelada = columnaOpcional(encProp.columnas, cfg.propinas.cancelada);
+
+    for (let i = encProp.filaEncabezado + 1; i <= hojaPropinas.rowCount; i += 1) {
+      const fila = hojaPropinas.getRow(i);
+      if (filaVacia(fila, [colPVentaId, colPValor])) continue;
+      if (colPCancelada && esAfirmativo(fila.getCell(colPCancelada).value)) continue;
+      const ventaId = textoDeCelda(fila.getCell(colPVentaId).value);
+      if (!ventaId) continue;
+      const valor = centavosDesdeCelda(fila.getCell(colPValor).value, i, hojaPropinas.name, cfg.propinas.valor);
+      if (valor < 0n) {
+        throw new ErrorDeFormato(i, `Hoja ${hojaPropinas.name}: la propina no puede ser negativa.`);
+      }
+      if (valor > 0n) {
+        propinasPorVenta.set(ventaId, (propinasPorVenta.get(ventaId) ?? 0n) + valor);
+      }
+    }
+  }
+
+  // 3. Leer hoja Pagos (fuente de verdad de los cobros; un renglón por pago en pagos divididos).
+  const encPagos = detectarEncabezado(hojaPagos, [
+    cfg.pagos.ventaId,
+    cfg.pagos.fecha,
+    cfg.pagos.medioPago,
+    cfg.pagos.importe,
+  ]);
+  const colVentaId = columnaObligatoria(encPagos.columnas, cfg.pagos.ventaId, hojaPagos.name, encPagos.filaEncabezado);
+  const colFecha = columnaObligatoria(encPagos.columnas, cfg.pagos.fecha, hojaPagos.name, encPagos.filaEncabezado);
+  const colMedio = columnaObligatoria(encPagos.columnas, cfg.pagos.medioPago, hojaPagos.name, encPagos.filaEncabezado);
+  const colImporte = columnaObligatoria(encPagos.columnas, cfg.pagos.importe, hojaPagos.name, encPagos.filaEncabezado);
+  const colCancelado = columnaOpcional(encPagos.columnas, cfg.pagos.cancelado);
+  const colCliente = columnaOpcional(encPagos.columnas, cfg.pagos.cliente);
+  const colCaja = columnaOpcional(encPagos.columnas, cfg.pagos.caja);
 
   const movimientos: MovimientoFudo[] = [];
   const mediosSet = new Map<string, string>();
   const conteoPorVenta = new Map<string, number>();
+  const propinasAsignadas = new Set<string>();
+  let ventasCanceladasOmitidas = 0;
+  let cortesiasOmitidas = 0;
   let totalPropinasCentavos = 0n;
 
-  const colsChequeo = [colFecha, colMedio, colImporte];
-  for (let i = 2; i <= hojaPagos.rowCount; i += 1) {
+  for (let i = encPagos.filaEncabezado + 1; i <= hojaPagos.rowCount; i += 1) {
     const fila = hojaPagos.getRow(i);
-    if (filaVacia(fila, colsChequeo)) continue;
+    if (filaVacia(fila, [colFecha, colMedio, colImporte])) continue;
 
-    const ventaId = colVentaId ? textoDeCelda(fila.getCell(colVentaId).value) || null : null;
-    const adicion = ventaId ? adiciones.get(ventaId) : undefined;
-    const estadoPago = colEstado ? normalizarClave(textoDeCelda(fila.getCell(colEstado).value)) : '';
-
-    if (estadosCancelados.has(estadoPago) || adicion?.cancelada) {
+    // Anulación de pago: columna Cancelado (Si/Sí/No).
+    if (colCancelado && esAfirmativo(fila.getCell(colCancelado).value)) {
       ventasCanceladasOmitidas += 1;
       continue;
+    }
+
+    const ventaId = textoDeCelda(fila.getCell(colVentaId).value) || null;
+    if (!ventaId) {
+      throw new ErrorDeFormato(i, `Hoja ${hojaPagos.name}: falta el "${cfg.pagos.ventaId}" para vincular el pago con la hoja "${hojaVentas.name}".`);
+    }
+    const venta = ventasPorId.get(ventaId);
+    if (!venta) {
+      throw new ErrorDeFormato(
+        i,
+        `Hoja ${hojaPagos.name}: el pago refiere a la venta "${ventaId}", que no figura en la hoja "${hojaVentas.name}".`,
+      );
     }
 
     const fecha = fechaIsoDesdeCelda(fila.getCell(colFecha).value, i, hojaPagos.name);
@@ -243,12 +366,12 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
       throw new ErrorDeFormato(i, `Hoja ${hojaPagos.name}: falta el medio de pago.`);
     }
     const importeConSigno = centavosDesdeCelda(fila.getCell(colImporte).value, i, hojaPagos.name, cfg.pagos.importe);
-    const propina = colPropina ? centavosDesdeCelda(fila.getCell(colPropina).value, i, hojaPagos.name, cfg.pagos.propina) : 0n;
-    if (propina < 0n) {
-      throw new ErrorDeFormato(i, `Hoja ${hojaPagos.name}: la propina no puede ser negativa.`);
-    }
 
-    if (adicion?.cortesia || (importeConSigno === 0n && propina === 0n)) {
+    const propinaVenta = ventaId && !propinasAsignadas.has(ventaId)
+      ? (propinasPorVenta.get(ventaId) ?? 0n)
+      : 0n;
+
+    if (importeConSigno === 0n && (venta?.totalCentavos === 0n || propinaVenta === 0n)) {
       cortesiasOmitidas += 1;
       continue;
     }
@@ -260,18 +383,34 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
       throw new ErrorDeFormato(i, `El archivo supera el máximo de ${MAXIMO_FILAS} movimientos.`);
     }
 
+    if (ventaId && propinaVenta > 0n) {
+      propinasAsignadas.add(ventaId);
+      totalPropinasCentavos += propinaVenta;
+    }
+
     const claveMedio = medioPago.toLowerCase();
     if (!mediosSet.has(claveMedio)) mediosSet.set(claveMedio, medioPago);
     if (ventaId) conteoPorVenta.set(ventaId, (conteoPorVenta.get(ventaId) ?? 0) + 1);
-    totalPropinasCentavos += propina;
 
-    const canalOrigen = (colCanal ? textoDeCelda(fila.getCell(colCanal).value) || null : null) ?? adicion?.canal ?? null;
-    const cliente = (colCliente ? textoDeCelda(fila.getCell(colCliente).value) || null : null) ?? adicion?.cliente ?? null;
-    const comentario = colComentario ? textoDeCelda(fila.getCell(colComentario).value) || null : null;
+    const cliente = (colCliente ? textoDeCelda(fila.getCell(colCliente).value) || null : null) ?? venta?.cliente ?? null;
+    const comentario = venta?.comentario ?? null;
     const esAnulacion = importeConSigno < 0n;
     const importe = esAnulacion ? -importeConSigno : importeConSigno;
+
+    // Si la venta en hoja Ventas tiene un estado distinto de "Cerrada" (ej. Eliminada o Anulada)
+    // pero su pago NO vino marcado Cancelado = Si, no se omite en silencio: queda con requiereIa = true.
+    const estadoInusual = Boolean(venta?.estadoNorm && venta.estadoNorm !== cfg.estadoCerrada);
+    const requiereIa = esAnulacion || estadoInusual;
+    const estadoOrigen = venta?.estadoOriginal ?? null;
+
+    const etiquetaTipo = esAnulacion
+      ? 'Anulación Fudo'
+      : estadoInusual
+        ? `Venta Fudo (${estadoOrigen})`
+        : 'Venta Fudo';
+
     const partesConcepto = [
-      esAnulacion ? 'Anulación Fudo' : 'Venta Fudo',
+      etiquetaTipo,
       medioPago,
       ventaId ? `#${ventaId}` : null,
       cliente ? `(${cliente})` : null,
@@ -284,15 +423,19 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
       concepto: recortarConcepto(partesConcepto.join(' · ')),
       sentido: esAnulacion ? 'salida' : 'entrada',
       importe,
-      propina,
+      propina: propinaVenta,
       medioPago,
       ventaId,
-      canalOrigen,
+      // Canal (salón/delivery) sale siempre del medio de pago, no de Origen ni Tipo de Venta.
+      canalOrigen: null,
       proveedor: null,
       cliente,
       comentario,
+      estadoOrigen,
+      deCaja: null,
+      caja: colCaja ? textoDeCelda(fila.getCell(colCaja).value) || null : null,
       tipoMovimiento: esAnulacion ? 'anulacion' : 'venta',
-      requiereIa: false,
+      requiereIa,
     }));
   }
 
@@ -313,84 +456,270 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
     cortesiasOmitidas,
     pagosDivididos,
     totalPropinasCentavos,
+    gastosPendientesPago: 0,
   });
 }
 
 export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo> {
   const libro = await abrirExcel(contenido);
   const cfg = ENCABEZADOS_FUDO.gastos;
-  const hoja = buscarHoja(libro, cfg.hoja) ?? libro.worksheets[0];
-  if (!hoja) {
-    throw new ErrorDeFormato(null, `El archivo de Gastos de Fudo debe incluir la hoja "${cfg.hoja}".`);
+  const hojaGastos = buscarHoja(libro, cfg.hojaGastos);
+  const hojaPagos = buscarHoja(libro, cfg.hojaPagos);
+  if (!hojaGastos) {
+    throw new ErrorDeFormato(null, `El archivo de Gastos de Fudo debe incluir la hoja "${cfg.hojaGastos}".`);
+  }
+  if (!hojaPagos) {
+    throw new ErrorDeFormato(null, `El archivo de Gastos de Fudo debe incluir la hoja "${cfg.hojaPagos}".`);
   }
 
-  const cols = mapearColumnas(hoja);
-  const colFecha = columnaObligatoria(cols, cfg.columnas.fecha, hoja.name);
-  const colImporte = columnaObligatoria(cols, cfg.columnas.importe, hoja.name);
-  const colProveedor = columnaOpcional(cols, cfg.columnas.proveedor);
-  const colCategoria = columnaOpcional(cols, cfg.columnas.categoria);
-  const colComentario = columnaOpcional(cols, cfg.columnas.comentario);
-  const colMedio = columnaOpcional(cols, cfg.columnas.medioPago);
-  const colEstado = columnaOpcional(cols, cfg.columnas.estado);
+  // 1. Leer hoja Gastos (encabezado detectado, fila 4 en Fudo real por 3 filas de título).
+  const encGastos = detectarEncabezado(hojaGastos, [cfg.gastos.id, cfg.gastos.fecha, cfg.gastos.importe]);
+  const colGId = columnaObligatoria(encGastos.columnas, cfg.gastos.id, hojaGastos.name, encGastos.filaEncabezado);
+  const colGFecha = columnaObligatoria(encGastos.columnas, cfg.gastos.fecha, hojaGastos.name, encGastos.filaEncabezado);
+  const colGImporte = columnaObligatoria(encGastos.columnas, cfg.gastos.importe, hojaGastos.name, encGastos.filaEncabezado);
+  const colGProveedor = columnaOpcional(encGastos.columnas, cfg.gastos.proveedor);
+  const colGCategoria = columnaOpcional(encGastos.columnas, cfg.gastos.categoria);
+  const colGSubcategoria = columnaOpcional(encGastos.columnas, cfg.gastos.subcategoria);
+  const colGComentario = columnaOpcional(encGastos.columnas, cfg.gastos.comentario);
+  const colGEstadoPago = columnaOpcional(encGastos.columnas, cfg.gastos.estadoPago);
+  const colGCancelado = columnaOpcional(encGastos.columnas, cfg.gastos.cancelado);
 
-  const estadosCancelados = new Set<string>(cfg.estadosCancelados);
-  const movimientos: MovimientoFudo[] = [];
-  const mediosSet = new Map<string, string>();
+  type InfoGasto = {
+    linea: number;
+    id: string;
+    fecha: string;
+    importe: bigint;
+    proveedor: string | null;
+    categoria: string | null;
+    subcategoria: string | null;
+    comentario: string | null;
+    estadoPagoOriginal: string | null;
+    estadoPagoNorm: string;
+  };
+  const gastosOrdenados: InfoGasto[] = [];
+  const gastosCancelados = new Set<string>();
+  const gastosIds = new Set<string>();
   let ventasCanceladasOmitidas = 0;
 
-  for (let i = 2; i <= hoja.rowCount; i += 1) {
-    const fila = hoja.getRow(i);
-    if (filaVacia(fila, [colFecha, colImporte])) continue;
-    const estado = colEstado ? normalizarClave(textoDeCelda(fila.getCell(colEstado).value)) : '';
-    if (estadosCancelados.has(estado)) {
+  for (let i = encGastos.filaEncabezado + 1; i <= hojaGastos.rowCount; i += 1) {
+    const fila = hojaGastos.getRow(i);
+    if (filaVacia(fila, [colGId, colGFecha, colGImporte])) continue;
+    const id = textoDeCelda(fila.getCell(colGId).value);
+    if (!id) continue;
+
+    if (colGCancelado && esAfirmativo(fila.getCell(colGCancelado).value)) {
+      gastosCancelados.add(id);
       ventasCanceladasOmitidas += 1;
       continue;
     }
 
-    const fecha = fechaIsoDesdeCelda(fila.getCell(colFecha).value, i, hoja.name);
-    const importeConSigno = centavosDesdeCelda(fila.getCell(colImporte).value, i, hoja.name, cfg.columnas.importe);
-    const importe = importeConSigno < 0n ? -importeConSigno : importeConSigno;
+    const fecha = fechaIsoDesdeCelda(fila.getCell(colGFecha).value, i, hojaGastos.name);
+    const importe = centavosDesdeCelda(fila.getCell(colGImporte).value, i, hojaGastos.name, cfg.gastos.importe);
+    if (importe < 0n) {
+      throw new ErrorDeFormato(
+        i,
+        `Hoja ${hojaGastos.name}: el importe del gasto es negativo. Revisalo antes de importar (puede ser una nota de crédito o devolución).`,
+      );
+    }
     if (importe === 0n) {
-      throw new ErrorDeFormato(i, `Hoja ${hoja.name}: el importe del gasto no puede ser cero.`);
-    }
-    if (movimientos.length >= MAXIMO_FILAS) {
-      throw new ErrorDeFormato(i, `El archivo supera el máximo de ${MAXIMO_FILAS} movimientos.`);
+      throw new ErrorDeFormato(i, `Hoja ${hojaGastos.name}: el importe del gasto no puede ser cero.`);
     }
 
-    const proveedor = colProveedor ? textoDeCelda(fila.getCell(colProveedor).value) || null : null;
-    const categoria = colCategoria ? textoDeCelda(fila.getCell(colCategoria).value) || null : null;
-    const comentario = colComentario ? textoDeCelda(fila.getCell(colComentario).value) || null : null;
-    const medioPago = colMedio ? textoDeCelda(fila.getCell(colMedio).value) || null : null;
-    if (medioPago) {
-      const claveMedio = medioPago.toLowerCase();
-      if (!mediosSet.has(claveMedio)) mediosSet.set(claveMedio, medioPago);
-    }
-
-    const partes = [proveedor, categoria, comentario].filter(Boolean);
-    const requiereIa = !proveedor && !categoria && !comentario;
-    const concepto = recortarConcepto(partes.length > 0 ? partes.join(' · ') : `Gasto de caja · fila ${i}`);
-
-    movimientos.push(Object.freeze({
+    const estadoPagoOriginal = colGEstadoPago ? textoDeCelda(fila.getCell(colGEstadoPago).value) || null : null;
+    gastosIds.add(id);
+    gastosOrdenados.push({
       linea: i,
-      hoja: hoja.name,
+      id,
       fecha,
-      concepto,
-      sentido: 'salida',
       importe,
+      proveedor: colGProveedor ? textoDeCelda(fila.getCell(colGProveedor).value) || null : null,
+      categoria: colGCategoria ? textoDeCelda(fila.getCell(colGCategoria).value) || null : null,
+      subcategoria: colGSubcategoria ? textoDeCelda(fila.getCell(colGSubcategoria).value) || null : null,
+      comentario: colGComentario ? textoDeCelda(fila.getCell(colGComentario).value) || null : null,
+      estadoPagoOriginal,
+      estadoPagoNorm: estadoPagoOriginal ? normalizarClave(estadoPagoOriginal) : '',
+    });
+  }
+
+  // 2. Leer hoja Pagos de Gastos (encabezado detectado, fila 2 en Fudo real).
+  const encPagos = detectarEncabezado(hojaPagos, [
+    cfg.pagos.gastoId,
+    cfg.pagos.fecha,
+    cfg.pagos.importe,
+    cfg.pagos.medioPago,
+  ]);
+  const colPGastoId = columnaObligatoria(encPagos.columnas, cfg.pagos.gastoId, hojaPagos.name, encPagos.filaEncabezado);
+  const colPFecha = columnaObligatoria(encPagos.columnas, cfg.pagos.fecha, hojaPagos.name, encPagos.filaEncabezado);
+  const colPImporte = columnaObligatoria(encPagos.columnas, cfg.pagos.importe, hojaPagos.name, encPagos.filaEncabezado);
+  const colPMedio = columnaObligatoria(encPagos.columnas, cfg.pagos.medioPago, hojaPagos.name, encPagos.filaEncabezado);
+  const colPDeCaja = columnaOpcional(encPagos.columnas, cfg.pagos.deCaja);
+  const colPCaja = columnaOpcional(encPagos.columnas, cfg.pagos.caja);
+  const colPCancelado = columnaOpcional(encPagos.columnas, cfg.pagos.cancelado);
+
+  type PagoGasto = {
+    linea: number;
+    gastoId: string;
+    fecha: string;
+    importe: bigint;
+    medioPago: string | null;
+    deCaja: boolean | null;
+    caja: string | null;
+  };
+  const pagosPorGasto = new Map<string, PagoGasto[]>();
+  const pagosHuerfanos: PagoGasto[] = [];
+
+  for (let i = encPagos.filaEncabezado + 1; i <= hojaPagos.rowCount; i += 1) {
+    const fila = hojaPagos.getRow(i);
+    if (filaVacia(fila, [colPGastoId, colPFecha, colPImporte])) continue;
+    if (colPCancelado && esAfirmativo(fila.getCell(colPCancelado).value)) continue;
+
+    const gastoId = textoDeCelda(fila.getCell(colPGastoId).value);
+    if (!gastoId || gastosCancelados.has(gastoId)) continue;
+
+    const fecha = fechaIsoDesdeCelda(fila.getCell(colPFecha).value, i, hojaPagos.name);
+    const importe = centavosDesdeCelda(fila.getCell(colPImporte).value, i, hojaPagos.name, cfg.pagos.importe);
+    if (importe < 0n) {
+      throw new ErrorDeFormato(
+        i,
+        `Hoja ${hojaPagos.name}: el importe del pago de gasto es negativo. Revisalo antes de importar (puede ser una devolución).`,
+      );
+    }
+    if (importe === 0n) {
+      throw new ErrorDeFormato(i, `Hoja ${hojaPagos.name}: el importe del pago de gasto no puede ser cero.`);
+    }
+
+    const deCajaTxt = colPDeCaja ? normalizarClave(textoDeCelda(fila.getCell(colPDeCaja).value)) : '';
+    const pago: PagoGasto = {
+      linea: i,
+      gastoId,
+      fecha,
+      importe,
+      medioPago: textoDeCelda(fila.getCell(colPMedio).value) || null,
+      deCaja: deCajaTxt === '' ? null : deCajaTxt === 'si',
+      caja: colPCaja ? textoDeCelda(fila.getCell(colPCaja).value) || null : null,
+    };
+
+    if (gastosIds.has(gastoId)) {
+      const lista = pagosPorGasto.get(gastoId) ?? [];
+      lista.push(pago);
+      pagosPorGasto.set(gastoId, lista);
+    } else {
+      pagosHuerfanos.push(pago);
+    }
+  }
+
+  // 3. Armar salidas de caja desde Pagos; un gasto "A pagar" sin pago es deuda, no salida de caja.
+  const movimientos: MovimientoFudo[] = [];
+  const mediosSet = new Map<string, string>();
+  let gastosPendientesPago = 0;
+
+  for (const gasto of gastosOrdenados) {
+    const pagos = pagosPorGasto.get(gasto.id) ?? [];
+    if (pagos.length === 0) {
+      if (gasto.estadoPagoNorm === cfg.estadoAPagar) {
+        gastosPendientesPago += 1;
+        continue;
+      }
+      if (movimientos.length >= MAXIMO_FILAS) {
+        throw new ErrorDeFormato(gasto.linea, `El archivo supera el máximo de ${MAXIMO_FILAS} movimientos.`);
+      }
+      const partes = [gasto.proveedor, gasto.categoria, gasto.subcategoria, gasto.comentario].filter(Boolean);
+      movimientos.push(Object.freeze({
+        linea: gasto.linea,
+        hoja: hojaGastos.name,
+        fecha: gasto.fecha,
+        concepto: recortarConcepto(partes.length > 0 ? partes.join(' · ') : `Gasto Fudo #${gasto.id}`),
+        sentido: 'salida',
+        importe: gasto.importe,
+        propina: 0n,
+        medioPago: null,
+        ventaId: gasto.id,
+        canalOrigen: null,
+        proveedor: gasto.proveedor,
+        cliente: null,
+        comentario: gasto.comentario,
+        estadoOrigen: gasto.estadoPagoOriginal ?? 'sin_pago_en_hoja',
+        deCaja: null,
+        caja: null,
+        tipoMovimiento: 'gasto',
+        requiereIa: true,
+      }));
+      continue;
+    }
+
+    const partes = [gasto.proveedor, gasto.categoria, gasto.subcategoria, gasto.comentario].filter(Boolean);
+    const requiereIa = !gasto.proveedor && !gasto.categoria && !gasto.comentario;
+    const conceptoBase = recortarConcepto(partes.length > 0 ? partes.join(' · ') : `Gasto Fudo #${gasto.id}`);
+
+    for (const pago of pagos) {
+      if (movimientos.length >= MAXIMO_FILAS) {
+        throw new ErrorDeFormato(pago.linea, `El archivo supera el máximo de ${MAXIMO_FILAS} movimientos.`);
+      }
+      if (pago.medioPago) {
+        const claveMedio = pago.medioPago.toLowerCase();
+        if (!mediosSet.has(claveMedio)) mediosSet.set(claveMedio, pago.medioPago);
+      }
+      movimientos.push(Object.freeze({
+        linea: pago.linea,
+        hoja: hojaPagos.name,
+        fecha: pago.fecha,
+        concepto: conceptoBase,
+        sentido: 'salida',
+        importe: pago.importe,
+        propina: 0n,
+        medioPago: pago.medioPago,
+        ventaId: gasto.id,
+        canalOrigen: null,
+        proveedor: gasto.proveedor,
+        cliente: null,
+        comentario: gasto.comentario,
+        estadoOrigen: gasto.estadoPagoOriginal,
+        deCaja: pago.deCaja,
+        caja: pago.caja,
+        tipoMovimiento: 'gasto',
+        requiereIa,
+      }));
+    }
+  }
+
+  for (const pago of pagosHuerfanos) {
+    if (movimientos.length >= MAXIMO_FILAS) {
+      throw new ErrorDeFormato(pago.linea, `El archivo supera el máximo de ${MAXIMO_FILAS} movimientos.`);
+    }
+    if (pago.medioPago) {
+      const claveMedio = pago.medioPago.toLowerCase();
+      if (!mediosSet.has(claveMedio)) mediosSet.set(claveMedio, pago.medioPago);
+    }
+    movimientos.push(Object.freeze({
+      linea: pago.linea,
+      hoja: hojaPagos.name,
+      fecha: pago.fecha,
+      concepto: recortarConcepto(`Pago de gasto Fudo #${pago.gastoId}`),
+      sentido: 'salida',
+      importe: pago.importe,
       propina: 0n,
-      medioPago,
-      ventaId: null,
+      medioPago: pago.medioPago,
+      ventaId: pago.gastoId,
       canalOrigen: null,
-      proveedor,
+      proveedor: null,
       cliente: null,
-      comentario,
+      comentario: null,
+      estadoOrigen: 'pago_sin_gasto',
+      deCaja: pago.deCaja,
+      caja: pago.caja,
       tipoMovimiento: 'gasto',
-      requiereIa,
+      requiereIa: true,
     }));
   }
 
   if (movimientos.length === 0) {
-    throw new ErrorDeFormato(null, 'El archivo de Gastos de Fudo no trae gastos válidos para importar.');
+    if (gastosPendientesPago > 0) {
+      throw new ErrorDeFormato(
+        null,
+        'Todos los gastos del archivo están "A pagar" sin pago registrado (son deuda, no salida de caja).',
+      );
+    }
+    throw new ErrorDeFormato(null, 'El archivo de Gastos de Fudo no trae gastos pagados para importar.');
   }
 
   return Object.freeze({
@@ -401,6 +730,7 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
     cortesiasOmitidas: 0,
     pagosDivididos: 0,
     totalPropinasCentavos: 0n,
+    gastosPendientesPago,
   });
 }
 
@@ -412,26 +742,26 @@ export async function leerFudoMovimientosCaja(contenido: Uint8Array): Promise<Re
     throw new ErrorDeFormato(null, `El archivo de Movimientos de caja de Fudo debe incluir la hoja "${cfg.hoja}".`);
   }
 
-  const cols = mapearColumnas(hoja);
-  const colFecha = columnaObligatoria(cols, cfg.columnas.fecha, hoja.name);
-  const colTipo = columnaObligatoria(cols, cfg.columnas.tipo, hoja.name);
-  const colImporte = columnaObligatoria(cols, cfg.columnas.importe, hoja.name);
-  const colComentario = columnaOpcional(cols, cfg.columnas.comentario);
-  const colMedio = columnaOpcional(cols, cfg.columnas.medioPago);
-  const colEstado = columnaOpcional(cols, cfg.columnas.estado);
+  // Encabezado detectado automáticamente (fila 4 en Fudo real por 3 filas de título).
+  const enc = detectarEncabezado(hoja, [cfg.columnas.fecha, cfg.columnas.tipo, cfg.columnas.importe]);
+  const colFecha = columnaObligatoria(enc.columnas, cfg.columnas.fecha, hoja.name, enc.filaEncabezado);
+  const colTipo = columnaObligatoria(enc.columnas, cfg.columnas.tipo, hoja.name, enc.filaEncabezado);
+  const colImporte = columnaObligatoria(enc.columnas, cfg.columnas.importe, hoja.name, enc.filaEncabezado);
+  const colId = columnaOpcional(enc.columnas, cfg.columnas.id);
+  const colCaja = columnaOpcional(enc.columnas, cfg.columnas.caja);
+  const colComentario = columnaOpcional(enc.columnas, cfg.columnas.comentario);
+  const colCancelado = columnaOpcional(enc.columnas, cfg.columnas.cancelado);
 
-  const estadosCancelados = new Set<string>(cfg.estadosCancelados);
   const tiposEntrada = new Set<string>(cfg.tiposEntrada);
   const tiposSalida = new Set<string>(cfg.tiposSalida);
   const movimientos: MovimientoFudo[] = [];
-  const mediosSet = new Map<string, string>();
   let ventasCanceladasOmitidas = 0;
 
-  for (let i = 2; i <= hoja.rowCount; i += 1) {
+  for (let i = enc.filaEncabezado + 1; i <= hoja.rowCount; i += 1) {
     const fila = hoja.getRow(i);
     if (filaVacia(fila, [colFecha, colTipo, colImporte])) continue;
-    const estado = colEstado ? normalizarClave(textoDeCelda(fila.getCell(colEstado).value)) : '';
-    if (estadosCancelados.has(estado)) {
+
+    if (colCancelado && esAfirmativo(fila.getCell(colCancelado).value)) {
       ventasCanceladasOmitidas += 1;
       continue;
     }
@@ -439,9 +769,15 @@ export async function leerFudoMovimientosCaja(contenido: Uint8Array): Promise<Re
     const fecha = fechaIsoDesdeCelda(fila.getCell(colFecha).value, i, hoja.name);
     const tipoOriginal = textoDeCelda(fila.getCell(colTipo).value);
     const tipoNorm = normalizarClave(tipoOriginal);
-    const importeConSigno = centavosDesdeCelda(fila.getCell(colImporte).value, i, hoja.name, cfg.columnas.importe);
-    if (importeConSigno === 0n) {
-      throw new ErrorDeFormato(i, `Hoja ${hoja.name}: el importe del movimiento no puede ser cero.`);
+    const importe = centavosDesdeCelda(fila.getCell(colImporte).value, i, hoja.name, cfg.columnas.importe);
+    if (importe < 0n) {
+      throw new ErrorDeFormato(
+        i,
+        `Hoja ${hoja.name}: el monto del movimiento es negativo. En Fudo el sentido sale de Tipo (Ingreso/Egreso).`,
+      );
+    }
+    if (importe === 0n) {
+      throw new ErrorDeFormato(i, `Hoja ${hoja.name}: el monto del movimiento no puede ser cero.`);
     }
     if (movimientos.length >= MAXIMO_FILAS) {
       throw new ErrorDeFormato(i, `El archivo supera el máximo de ${MAXIMO_FILAS} movimientos.`);
@@ -454,19 +790,18 @@ export async function leerFudoMovimientosCaja(contenido: Uint8Array): Promise<Re
     } else if (tiposSalida.has(tipoNorm)) {
       sentido = 'salida';
     } else {
-      sentido = importeConSigno > 0n ? 'entrada' : 'salida';
+      sentido = 'salida';
       requiereIa = true;
     }
 
-    const importe = importeConSigno < 0n ? -importeConSigno : importeConSigno;
+    // El tipo real (retiro, aporte, depósito, adelanto, propinas) sale del Comentario vía regla de la bandeja.
     const comentario = colComentario ? textoDeCelda(fila.getCell(colComentario).value) || null : null;
-    const medioPago = colMedio ? textoDeCelda(fila.getCell(colMedio).value) || null : null;
-    if (medioPago) {
-      const claveMedio = medioPago.toLowerCase();
-      if (!mediosSet.has(claveMedio)) mediosSet.set(claveMedio, medioPago);
+    if (!comentario) {
+      requiereIa = true;
     }
+    const movId = colId ? textoDeCelda(fila.getCell(colId).value) || null : null;
 
-    const partes = [tipoOriginal || 'Movimiento de caja', comentario].filter(Boolean);
+    const partes = [comentario, tipoOriginal || 'Movimiento de caja'].filter(Boolean);
     movimientos.push(Object.freeze({
       linea: i,
       hoja: hoja.name,
@@ -475,12 +810,15 @@ export async function leerFudoMovimientosCaja(contenido: Uint8Array): Promise<Re
       sentido,
       importe,
       propina: 0n,
-      medioPago,
-      ventaId: null,
+      medioPago: null,
+      ventaId: movId,
       canalOrigen: null,
       proveedor: null,
       cliente: null,
       comentario,
+      estadoOrigen: tipoOriginal || null,
+      deCaja: null,
+      caja: colCaja ? textoDeCelda(fila.getCell(colCaja).value) || null : null,
       tipoMovimiento: 'movimiento_caja',
       requiereIa,
     }));
@@ -493,11 +831,12 @@ export async function leerFudoMovimientosCaja(contenido: Uint8Array): Promise<Re
   return Object.freeze({
     tipo: 'fudo_movimientos_caja',
     movimientos: Object.freeze(movimientos),
-    mediosDetectados: Object.freeze([...mediosSet.values()].sort((a, b) => a.localeCompare(b, 'es'))),
+    mediosDetectados: Object.freeze([]),
     ventasCanceladasOmitidas,
     cortesiasOmitidas: 0,
     pagosDivididos: 0,
     totalPropinasCentavos: 0n,
+    gastosPendientesPago: 0,
   });
 }
 

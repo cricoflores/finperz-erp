@@ -47,13 +47,42 @@ export function TableroSinNegocio({ nombre, llevaFinanzasPersonales }: { nombre:
   );
 }
 
-export function TableroVacio({ tablero }: { tablero: Tablero }) {
-  const { negocio, abierto, esDueno, apruebaCierre } = tablero;
+type NegocioOpcion = { id: string; nombre: string };
+
+function SelectorNegocios({ negocios, activoId }: { negocios: NegocioOpcion[]; activoId: string }) {
+  if (negocios.length <= 1) return null;
+  return (
+    <nav className="acciones" aria-label="Elegir negocio">
+      {negocios.map((item) => (
+        <Link
+          key={item.id}
+          href={`/?sujeto=${encodeURIComponent(item.id)}`}
+          className={item.id === activoId ? 'boton boton--fuego boton--chico' : 'boton boton--secundario boton--chico'}
+          aria-current={item.id === activoId ? 'page' : undefined}
+        >
+          {item.nombre}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+export function TableroVacio({ tablero, negocios = [] }: { tablero: Tablero; negocios?: NegocioOpcion[] }) {
+  const { sujetoId, libroId, negocio, abierto, esDueno, apruebaCierre } = tablero;
   if (!abierto) {
     return (
       <Disposicion vista="recorrido">
         <VistaDeSesion>
+          <SelectorNegocios negocios={negocios} activoId={sujetoId} />
           <Foto etiqueta={negocio} titulo="Este libro todavía no se abrió." />
+          <div className="acciones">
+            <Link className="boton boton--secundario" href={`/importar/fudo?libro=${encodeURIComponent(libroId)}`}>
+              Importar Fudo
+            </Link>
+            <Link className="boton boton--secundario" href={`/configuracion/medios-pago?libro=${encodeURIComponent(libroId)}`}>
+              Medios de pago
+            </Link>
+          </div>
           <Salir />
         </VistaDeSesion>
       </Disposicion>
@@ -63,6 +92,7 @@ export function TableroVacio({ tablero }: { tablero: Tablero }) {
   return (
     <Disposicion vista="recorrido">
       <VistaDeSesion>
+        <SelectorNegocios negocios={negocios} activoId={sujetoId} />
         <Foto etiqueta={negocio} titulo="Todavía no abriste ningún mes. Arrancá por el primero." />
         {!esDueno && (
           <p className="aviso" role="note">
@@ -84,12 +114,20 @@ export function TableroVacio({ tablero }: { tablero: Tablero }) {
               </li>
             ))}
           </ul>
-          {esDueno && (
-            <div className="acciones acciones--tinta">
+          <div className="acciones acciones--tinta">
+            {esDueno && (
               <button className="boton boton--fuego" disabled aria-describedby="abrir-mes-ayuda">Abrir {mes}</button>
+            )}
+            <Link className="boton boton--secundario" href={`/importar/fudo?libro=${encodeURIComponent(libroId)}`}>
+              Importar Fudo
+            </Link>
+            <Link className="boton boton--secundario" href={`/configuracion/medios-pago?libro=${encodeURIComponent(libroId)}`}>
+              Medios de pago
+            </Link>
+            {esDueno && (
               <p className="ayuda ayuda--tinta" id="abrir-mes-ayuda">Abrir el mes llega con el próximo recorrido: la caja.</p>
-            </div>
-          )}
+            )}
+          </div>
         </div>
         <Salir />
       </VistaDeSesion>

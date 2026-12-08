@@ -16,6 +16,7 @@ export type ResultadoImportacionFudo = {
   id: string | null;
   formato: string;
   propuestas: number;
+  propuestas_anteriores?: number;
   clasificadas: number;
   repetida: boolean;
   aviso?: string;
@@ -27,6 +28,7 @@ export type ResultadoImportacionFudo = {
   cortesias_omitidas: number;
   pagos_divididos: number;
   total_propinas_centavos: string;
+  gastos_pendientes_pago?: number;
 };
 
 export type EstadoImportacionFudo = {

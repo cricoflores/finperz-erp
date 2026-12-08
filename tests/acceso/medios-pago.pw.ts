@@ -1,5 +1,6 @@
-// R1-A (#85) · Configuración → Medios de pago e Importar Fudo desde el navegador.
-// Datos inventados: Ana, Café Ejemplo.
+// R1-A (#85) · Recorrido desde Inicio con dos negocios inventados:
+// elegir negocio -> Importar Fudo (estructura real) -> Configuración · Medios de pago.
+// Datos inventados: Ana, Café Ejemplo y Panadería Ejemplo.
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -27,21 +28,34 @@ const estructura = {
   delivery: ['mercado_pago_delivery', 'pedidosya', 'rappi', 'uber_eats'],
 };
 
-async function negocioParaFudo(page: Page) {
+async function dosNegociosParaFudo(page: Page) {
   await completarIngreso(page);
   await operar(page, 'responder_vos', { nombre: 'Ana', profesionales: [] });
   await operar(page, 'responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
-  const negocio = await operar(page, 'responder_negocio', {
+  const primero = await operar(page, 'responder_negocio', {
     lleva_negocio: true,
     tipo_negocio: 'gastronomia',
     nombre: 'Café Ejemplo',
     forma: 'persona_humana',
     datos_fiscales: 'despues',
-  }) as { sujeto_id: string; libro_id: string };
-  await operar(page, 'guardar_estructura', { sujeto_id: negocio.sujeto_id, estructura });
-  await operar(page, 'guardar_mapa_cobro', { libro_id: negocio.libro_id });
-  await operar(page, 'fijar_fecha_arranque', { libro_id: negocio.libro_id, fecha_arranque: '2026-10-01' });
-  return negocio;
+    otras_empresas: [{ nombre: 'Panadería Ejemplo', forma: 'persona_humana', mismo_cuit: 'despues' }],
+  }) as { sujeto_id: string; libro_id: string; otros_negocios?: { sujeto_id: string; libro_id: string }[] };
+
+  await operar(page, 'guardar_estructura', { sujeto_id: primero.sujeto_id, estructura });
+  await operar(page, 'guardar_mapa_cobro', { libro_id: primero.libro_id });
+  await operar(page, 'fijar_fecha_arranque', { libro_id: primero.libro_id, fecha_arranque: '2026-10-01' });
+  await operar(page, 'guardar_stock_inicial', { libro_id: primero.libro_id, modo: 'despues' });
+  await operar(page, 'abrir_libro', { libro_id: primero.libro_id, saldos: [], tarjetas: [] });
+
+  const segundo = primero.otros_negocios?.[0];
+  expect(segundo).toBeDefined();
+  await operar(page, 'guardar_estructura', { sujeto_id: segundo!.sujeto_id, estructura });
+  await operar(page, 'guardar_mapa_cobro', { libro_id: segundo!.libro_id });
+  await operar(page, 'fijar_fecha_arranque', { libro_id: segundo!.libro_id, fecha_arranque: '2026-10-01' });
+  await operar(page, 'guardar_stock_inicial', { libro_id: segundo!.libro_id, modo: 'despues' });
+  await operar(page, 'abrir_libro', { libro_id: segundo!.libro_id, saldos: [], tarjetas: [] });
+
+  return { primero, segundo: segundo! };
 }
 
 test('1 · Sin sesión, Medios de pago e Importar Fudo mandan a entrar', async ({ page }) => {
@@ -52,12 +66,20 @@ test('1 · Sin sesión, Medios de pago e Importar Fudo mandan a entrar', async (
   await expect(page).toHaveURL(/\/entrar$/);
 });
 
-test('2 · Importar Fudo detecta medios, frena duplicados y Medios de pago guarda destino y canal', async ({ page }) => {
-  const { libro_id } = await negocioParaFudo(page);
+test('2 · Desde Inicio elige el segundo negocio, importa Fudo, frena duplicados y guarda Medios de pago en ese negocio', async ({ page }) => {
+  await dosNegociosParaFudo(page);
   const bytes = await fudoVentasInicial();
 
-  await page.goto(`/importar/fudo?libro=${encodeURIComponent(libro_id)}`);
+  // Arranca en Inicio (sin escribir ?libro= a mano) y cambia al segundo negocio.
+  await page.goto('/');
+  await expect(page.getByRole('navigation', { name: 'Elegir negocio' })).toBeVisible();
+  await page.getByRole('link', { name: 'Panadería Ejemplo' }).click();
+  await expect(page.locator('.etiqueta')).toContainText('Panadería Ejemplo');
+
+  // Entra a Importar Fudo desde Inicio.
+  await page.getByRole('link', { name: 'Importar Fudo' }).click();
   await expect(page.getByRole('heading', { name: 'Importar Fudo' })).toBeVisible();
+  await expect(page.locator('.etiqueta')).toContainText('Panadería Ejemplo');
 
   await page.getByLabel('Archivo Excel (.xlsx)').setInputFiles({
     name: 'ventas-noviembre-ejemplo.xlsx',
@@ -72,7 +94,7 @@ test('2 · Importar Fudo detecta medios, frena duplicados y Medios de pago guard
   await expect(resultado).toContainText('Efectivo');
   await expect(resultado).toContainText('Cuenta corriente');
 
-  // Repetir el mismo archivo avisa y no duplica (G4).
+  // Repetir el mismo archivo muestra 0 propuestas nuevas y conserva el conteo anterior (G4).
   await page.getByLabel('Archivo Excel (.xlsx)').setInputFiles({
     name: 'ventas-noviembre-ejemplo.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -80,10 +102,12 @@ test('2 · Importar Fudo detecta medios, frena duplicados y Medios de pago guard
   });
   await page.getByRole('button', { name: 'Importar archivo' }).click();
   await expect(resultado).toContainText(/ya se importó/i);
+  await expect(resultado).toContainText('Importación anterior');
 
-  // Ir a Configuración → Medios de pago.
+  // Ir a Configuración → Medios de pago del negocio elegido.
   await page.getByRole('link', { name: 'Configuración · Medios de pago' }).click();
   await expect(page.getByRole('heading', { name: 'Medios de pago' })).toBeVisible();
+  await expect(page.locator('.etiqueta')).toContainText('Panadería Ejemplo');
   await expect(page.getByText('Control del cierre en Esperando.')).toBeVisible();
 
   // Asignar Efectivo → 1.1.01 Caja (Salón)
@@ -100,8 +124,13 @@ test('2 · Importar Fudo detecta medios, frena duplicados y Medios de pago guard
   await tarjetaCtaCte.getByRole('button', { name: 'Guardar' }).click();
   await expect(tarjetaCtaCte.getByText('Guardado: Cuenta corriente.')).toBeVisible();
 
-  // Al recargar, ambos medios quedan en estado asignado.
+  // Al recargar, ambos medios quedan en estado asignado en Panadería Ejemplo.
   await page.reload();
   await expect(page.locator('form[data-medio="Efectivo"]')).toHaveAttribute('data-estado', 'asignado');
   await expect(page.locator('form[data-medio="Cuenta corriente"]')).toHaveAttribute('data-estado', 'asignado');
+
+  // Al cambiar al primer negocio (Café Ejemplo), no aparecen los medios de Panadería Ejemplo.
+  await page.getByRole('link', { name: 'Café Ejemplo' }).click();
+  await expect(page.locator('.etiqueta')).toContainText('Café Ejemplo');
+  await expect(page.getByText(/todavía no hay medios de pago/i)).toBeVisible();
 });

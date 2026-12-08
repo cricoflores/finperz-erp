@@ -16,6 +16,9 @@ export type MovimientoFudo = Readonly<{
   proveedor: string | null;
   cliente: string | null;
   comentario: string | null;
+  estadoOrigen: string | null;
+  deCaja: boolean | null;
+  caja: string | null;
   tipoMovimiento: TipoMovimientoFudo;
   requiereIa: boolean;
 }>;
@@ -28,4 +31,5 @@ export type ResumenFudo = Readonly<{
   cortesiasOmitidas: number;
   pagosDivididos: number;
   totalPropinasCentavos: bigint;
+  gastosPendientesPago: number;
 }>;

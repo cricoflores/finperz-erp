@@ -32,8 +32,8 @@ export function FormularioImportarFudo({ libroId }: { libroId: string }) {
         <div className="campo">
           <label htmlFor="fudo-formato">Archivo de Fudo</label>
           <select id="fudo-formato" name="formato" defaultValue="fudo_ventas" required>
-            <option value="fudo_ventas">Ventas (hojas Pagos y Adiciones)</option>
-            <option value="fudo_gastos">Gastos</option>
+            <option value="fudo_ventas">Ventas (hojas Ventas, Pagos y Propinas)</option>
+            <option value="fudo_gastos">Gastos (hojas Gastos y Pagos)</option>
             <option value="fudo_movimientos_caja">Movimientos de caja</option>
           </select>
         </div>
@@ -67,12 +67,18 @@ export function FormularioImportarFudo({ libroId }: { libroId: string }) {
 
           <dl className="resumen">
             <div><dt>Propuestas creadas</dt><dd className="monto">{res.propuestas}</dd></div>
+            {res.repetida && typeof res.propuestas_anteriores === 'number' && (
+              <div><dt>Importación anterior</dt><dd className="monto">{res.propuestas_anteriores}</dd></div>
+            )}
             <div><dt>Clasificadas</dt><dd className="monto">{res.clasificadas}</dd></div>
             {res.pagos_divididos > 0 && (
               <div><dt>Pagos divididos</dt><dd className="monto">{res.pagos_divididos}</dd></div>
             )}
             {res.ventas_canceladas_omitidas > 0 && (
               <div><dt>Canceladas omitidas</dt><dd className="monto">{res.ventas_canceladas_omitidas}</dd></div>
+            )}
+            {(res.gastos_pendientes_pago ?? 0) > 0 && (
+              <div><dt>Gastos «A pagar» (deuda)</dt><dd className="monto">{res.gastos_pendientes_pago}</dd></div>
             )}
             {BigInt(res.total_propinas_centavos || '0') > 0n && (
               <div><dt>Propinas detectadas</dt><dd className="monto">{formatearPesos(res.total_propinas_centavos)}</dd></div>

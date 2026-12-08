@@ -56,9 +56,11 @@ create trigger medios_pago_verificar_cuenta before insert or update of cuenta_id
   for each row execute function finperz_privado.verificar_cuenta_medio_pago();
 
 -- Extensión de importaciones y propuestas para los tres archivos de Fudo.
-alter table public.importaciones drop constraint importaciones_formato_check,
+alter table public.importaciones
+  drop constraint importaciones_formato_check,
   add constraint importaciones_formato_check
-    check (formato in ('csv_generico', 'mercado_pago_r0', 'fudo_ventas', 'fudo_gastos', 'fudo_movimientos_caja'));
+    check (formato in ('csv_generico', 'mercado_pago_r0', 'fudo_ventas', 'fudo_gastos', 'fudo_movimientos_caja')),
+  add column fudo_resumen jsonb;
 
 alter table public.propuestas
   drop constraint propuestas_linea_check,
@@ -83,6 +85,7 @@ declare
   v_canal text := p_datos->>'canal';
   v_medio public.medios_pago;
   v_venta_cuenta uuid;
+  v_caja uuid;
 begin
   select * into v_libro from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver');
   if not found then raise no_data_found; end if;
@@ -118,7 +121,8 @@ begin
         actualizado_por = auth.uid()
   returning * into v_medio;
 
-  -- Actualiza propuestas pendientes de este medio para que reflejen su nueva cuenta de destino.
+  -- Recalcula propuestas pendientes de este medio para que reflejen su destino y canal actuales,
+  -- respetando las correcciones manuales (corregida_por is not null).
   if v_tipo = 'cuenta' then
     select id into v_venta_cuenta from public.cuentas
       where libro_id = p_libro and codigo = case when v_canal = 'delivery' then '4.1.02' else '4.1.01' end
@@ -126,8 +130,20 @@ begin
     update public.propuestas
       set cuenta_origen_id = v_cuenta,
           contrapartida_id = case
-            when fudo_tipo in ('venta', 'anulacion') and contrapartida_id is null and corregida_por is null
+            when fudo_tipo in ('venta', 'anulacion') and corregida_por is null
               then v_venta_cuenta
+            else contrapartida_id
+          end
+      where libro_id = p_libro and medio_pago_id = v_medio.id and asiento_id is null;
+  else
+    -- Al pasar a cuenta corriente de clientes se invalida el destino anterior;
+    -- confirmar_propuestas bloquea estas propuestas hasta la subcuenta de la ficha B.
+    select id into v_caja from public.cuentas where libro_id = p_libro and codigo = '1.1.01';
+    update public.propuestas
+      set cuenta_origen_id = coalesce(v_caja, cuenta_origen_id),
+          contrapartida_id = case
+            when fudo_tipo in ('venta', 'anulacion') and corregida_por is null
+              then null
             else contrapartida_id
           end
       where libro_id = p_libro and medio_pago_id = v_medio.id and asiento_id is null;
@@ -190,21 +206,23 @@ begin
     raise sqlstate 'FZ409' using message = 'El libro necesita la cuenta 1.1.01 Caja activa e imputable.';
   end if;
 
-  -- G4: el mismo archivo (libro + formato + huella) no se duplica y devuelve aviso.
+  -- G4: el mismo archivo (libro + formato + huella) no se duplica y devuelve aviso con 0 nuevas y el resumen original.
   select * into v_anterior from public.importaciones
     where libro_id = p_libro and formato = v_formato and huella = v_huella;
   if found then
     return jsonb_build_object(
       'id', v_anterior.id,
       'formato', v_formato,
-      'propuestas', v_anterior.filas,
+      'propuestas', 0,
+      'propuestas_anteriores', v_anterior.filas,
       'clasificadas', 0,
       'repetida', true,
-      'dias_rechazados', '[]'::jsonb,
+      'dias_rechazados', coalesce(v_anterior.fudo_resumen->'dias_rechazados', '[]'::jsonb),
       'medios_nuevos', '[]'::jsonb,
       'medios_pendientes', '[]'::jsonb,
-      'aviso', format('Este archivo ya se importó el %s. No se creó ninguna propuesta nueva.',
-        to_char(v_anterior.importado_en at time zone 'America/Argentina/Buenos_Aires', 'DD/MM/YYYY'))
+      'aviso', format('Este archivo ya se importó el %s (%s propuestas). No se creó ninguna propuesta nueva.',
+        to_char(v_anterior.importado_en at time zone 'America/Argentina/Buenos_Aires', 'DD/MM/YYYY'),
+        v_anterior.filas)
     );
   end if;
 
@@ -265,8 +283,11 @@ begin
   end if;
 
   insert into public.importaciones
-    (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas, importado_por, actor_tipo, canal)
-  values (p_libro, v_formato, v_huella, v_nombre, v_caja, v_cantidad, auth.uid(), v_contexto.actor_tipo, v_contexto.canal)
+    (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas, importado_por, actor_tipo, canal, fudo_resumen)
+  values (
+    p_libro, v_formato, v_huella, v_nombre, v_caja, v_cantidad, auth.uid(), v_contexto.actor_tipo, v_contexto.canal,
+    jsonb_build_object('dias_rechazados', v_rechazados, 'propuestas_anteriores', v_cantidad)
+  )
   returning id into v_id;
 
   select id into v_venta_salon from public.cuentas
@@ -366,6 +387,82 @@ begin
     'medios_nuevos', to_jsonb(v_medios_nuevos),
     'medios_pendientes', to_jsonb(v_medios_pendientes)
   );
+end;
+$$;
+
+-- Bloqueo en el motor para propuestas cuyo medio de pago está pendiente o usa cuenta corriente de clientes.
+create or replace function finperz_privado.confirmar_propuestas(p_libro uuid, p_ids jsonb)
+returns jsonb language plpgsql set search_path = '' as $$
+declare
+  v_libro public.libros;
+  v_contexto record;
+  v_ids uuid[];
+  v_propuesta public.propuestas;
+  v_medio public.medios_pago;
+  v_asiento public.asientos;
+  v_aprobador uuid;
+  v_resultado jsonb := '[]';
+begin
+  select * into v_libro from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver');
+  if not found then raise no_data_found; end if;
+  select * into v_contexto from finperz_privado.contexto_actor();
+  if jsonb_typeof(p_ids) is distinct from 'array' or jsonb_array_length(p_ids) not between 1 and 500 then
+    raise sqlstate 'FZ400' using message = 'Elegí entre 1 y 500 propuestas.';
+  end if;
+  v_ids := array(select distinct (valor #>> '{}')::uuid from jsonb_array_elements(p_ids) as valor);
+  -- Bloquea en un orden fijo para que dos lotes con propuestas en común no se crucen.
+  perform 1 from public.propuestas where libro_id = p_libro and id = any(v_ids) order by id for update;
+  if (select count(*) from public.propuestas where libro_id = p_libro and id = any(v_ids)) <> cardinality(v_ids) then
+    raise no_data_found;
+  end if;
+
+  for v_propuesta in
+    select * from public.propuestas where id = any(v_ids) order by fecha, importacion_id, linea
+  loop
+    if v_propuesta.asiento_id is not null then
+      raise sqlstate 'FZ409' using message = format('La propuesta de la línea %s ya está confirmada.', v_propuesta.linea);
+    end if;
+    perform finperz_privado.exigir_confirmacion(v_propuesta);
+    if v_propuesta.medio_pago_id is not null then
+      select * into v_medio from public.medios_pago where id = v_propuesta.medio_pago_id;
+      if v_medio.estado = 'pendiente' then
+        raise sqlstate 'FZ409' using
+          constraint = 'propuestas_medio_pago_asignado',
+          message = format('La propuesta de la línea %s usa el medio de pago "%s", que todavía está pendiente de asignar. Asignalo en Medios de pago antes de confirmar.',
+            v_propuesta.linea, v_medio.nombre);
+      end if;
+      if v_medio.tipo_destino = 'cuenta_corriente_clientes' then
+        raise sqlstate 'FZ409' using
+          constraint = 'propuestas_cuenta_corriente_pendiente',
+          message = format('La propuesta de la línea %s usa "%s" (cuenta corriente de clientes), que espera subcuenta por persona y no puede confirmarse contra Caja.',
+            v_propuesta.linea, v_medio.nombre);
+      end if;
+    end if;
+    if v_propuesta.contrapartida_id is null then
+      raise sqlstate 'FZ400' using message = format('La propuesta de la línea %s no tiene cuenta. Corregila antes de confirmar.',
+        v_propuesta.linea);
+    end if;
+    v_aprobador := case when v_contexto.actor_tipo = 'ia'
+      then (select aprobada_por from public.reglas where id = v_propuesta.regla_id) end;
+
+    insert into public.asientos (libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal, aprobado_por)
+    values (p_libro, v_propuesta.fecha, 'automatico', v_propuesta.concepto, auth.uid(),
+      v_contexto.actor_tipo, v_contexto.canal, v_aprobador)
+    returning * into v_asiento;
+    insert into public.renglones (asiento_id, orden, cuenta_id, debe, haber, moneda)
+    values
+      (v_asiento.id, 1, case when v_propuesta.sentido = 'entrada' then v_propuesta.cuenta_origen_id else v_propuesta.contrapartida_id end,
+        v_propuesta.importe, 0, v_libro.moneda_base),
+      (v_asiento.id, 2, case when v_propuesta.sentido = 'entrada' then v_propuesta.contrapartida_id else v_propuesta.cuenta_origen_id end,
+        0, v_propuesta.importe, v_libro.moneda_base);
+    update public.propuestas set asiento_id = v_asiento.id where id = v_propuesta.id;
+    v_resultado := v_resultado || jsonb_build_array(jsonb_build_object(
+      'propuesta_id', v_propuesta.id, 'asiento_id', v_asiento.id, 'numero', v_asiento.numero));
+  end loop;
+
+  perform finperz_privado.auditar(v_libro.sujeto_id, 'confirmar_propuestas', jsonb_build_object(
+    'libro_id', p_libro, 'asientos', v_resultado));
+  return jsonb_build_object('asientos', v_resultado);
 end;
 $$;
 

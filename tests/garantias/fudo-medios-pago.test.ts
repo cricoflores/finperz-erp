@@ -17,11 +17,14 @@ import { PUT as guardarMapa } from '../../apps/web/app/api/v1/libros/[id]/mapa/r
 import { GET as listarMedios, PUT as configurarMedio } from '../../apps/web/app/api/v1/libros/[id]/medios-pago/route';
 import { GET as pendientesCierre } from '../../apps/web/app/api/v1/libros/[id]/periodos/[mes]/pendientes/route';
 import { POST as preparar } from '../../apps/web/app/api/v1/libros/[id]/periodos/route';
+import { POST as confirmarPropuestas } from '../../apps/web/app/api/v1/libros/[id]/propuestas/confirmacion/route';
 import { GET as bandeja } from '../../apps/web/app/api/v1/libros/[id]/propuestas/route';
+import { PATCH as corregirPropuesta } from '../../apps/web/app/api/v1/propuestas/[id]/route';
 import { PUT as guardarEstructura } from '../../apps/web/app/api/v1/sujetos/[id]/estructura/route';
 import { POST as invitar } from '../../apps/web/app/api/v1/sujetos/[id]/invitaciones/route';
 import { PATCH as cambiarPermisos } from '../../apps/web/app/api/v1/sujetos/[id]/permisos/route';
 import {
+  fudoGastoNegativoEjemplo,
   fudoGastosEjemplo,
   fudoMovimientosCajaEjemplo,
   fudoVentasConMedioNuevo,
@@ -45,6 +48,15 @@ const cuenta = (codigo: string): string => {
   const id = cuentas.get(codigo);
   if (!id) throw new Error(`No está la cuenta ${codigo}.`);
   return id;
+};
+
+type PropuestaBandeja = {
+  id: string;
+  concepto: string;
+  fecha: string;
+  cuenta_origen_id: string;
+  contrapartida_id: string | null;
+  asiento_id: string | null;
 };
 
 function aBase64(bytes: Uint8Array) {
@@ -121,15 +133,15 @@ beforeAll(async () => {
 
 afterAll(liberarMotor);
 
-test('1 · Primera importación de Fudo Ventas detecta medios, omite canceladas, conserva pagos divididos y deja el cierre en Esperando', async () => {
+test('1 · Primera importación de Fudo Ventas (estructura real) detecta medios, omite cancelados, conserva pagos divididos y propina', async () => {
   archivoVentasInicial = await fudoVentasInicial();
   const res = await conEstado(subirFudo(dueno, 'fudo_ventas', 'ventas-noviembre-ejemplo.xlsx', archivoVentasInicial), 201);
 
   expect(res.repetida).toBe(false);
-  expect(res.propuestas).toBe(7); // 8 filas en Pagos menos 1 venta cancelada en Adiciones
+  expect(res.propuestas).toBe(7); // 8 filas en Pagos menos 1 pago con Cancelado = Si
   expect(res.ventas_canceladas_omitidas).toBe(1);
   expect(res.pagos_divididos).toBe(1);
-  expect(res.total_propinas_centavos).toBe('100000');
+  expect(res.total_propinas_centavos).toBe('100000'); // $1.000 de hoja Propinas, una sola vez para V-2001
   expect(res.medios_nuevos).toHaveLength(7);
 
   // G8: propuestas en bandeja, ningún asiento en el mayor.
@@ -149,7 +161,26 @@ test('1 · Primera importación de Fudo Ventas detecta medios, omite canceladas,
   expect(cierre.medios_pago_pendientes).toHaveLength(7);
 });
 
-test('2 · Asignar destino y canal en Medios de pago (ejemplo completo) destraba el control del cierre', async () => {
+test('2 · Bloqueo en el motor: confirmar una venta con medio pendiente falla (409) y no genera asiento contra Caja', async () => {
+  const pendientes = (await conEstado(bandeja(solicitud(dueno.token, `/libros/${libroId}/propuestas`), contexto(libroId)), 200)) as PropuestaBandeja[];
+  const propMpQr = pendientes.find((p) => p.concepto.includes('Mercado Pago QR'));
+  expect(propMpQr).toBeDefined();
+
+  // Incluso si se corrige la contrapartida manualmente, el motor bloquea mientras el medio siga pendiente.
+  await conEstado(corregirPropuesta(solicitud(dueno.token, `/propuestas/${propMpQr!.id}`, 'PATCH', {
+    contrapartida_id: cuenta('4.1.01'),
+  }), contexto(propMpQr!.id)), 200);
+
+  const fallo = await conEstado(confirmarPropuestas(solicitud(dueno.token, `/libros/${libroId}/propuestas/confirmacion`, 'POST', {
+    propuestas: [propMpQr!.id],
+  }), contexto(libroId)), 409);
+  expect(fallo.error).toMatch(/pendiente de asignar/i);
+
+  const asientos = await conEstado(listarAsientos(solicitud(dueno.token, `/libros/${libroId}/asientos`), contexto(libroId)), 200);
+  expect(asientos).toHaveLength(0);
+});
+
+test('3 · Asignar medios destraba el cierre, recalcula canal, bloquea Cuenta corriente en el motor y permite confirmar cuenta asignada', async () => {
   const asignaciones: { nombre: string; tipo_destino: 'cuenta' | 'cuenta_corriente_clientes'; cuenta_id?: string | null; canal: 'salon' | 'delivery' }[] = [
     { nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01'), canal: 'salon' },
     { nombre: 'Mercado Pago QR', tipo_destino: 'cuenta', cuenta_id: cuenta('1.2.02'), canal: 'salon' },
@@ -165,8 +196,51 @@ test('2 · Asignar destino y canal en Medios de pago (ejemplo completo) destraba
     expect(guardado.estado).toBe('asignado');
   }
 
-  const medios = await conEstado(listarMedios(solicitud(dueno.token, `/libros/${libroId}/medios-pago`), contexto(libroId)), 200);
-  expect(medios.every((m: { estado: string }) => m.estado === 'asignado')).toBe(true);
+  // Cambio de canal: MP Delivery pasa de delivery (4.1.02) a salon (4.1.01) y vuelve a delivery (4.1.02).
+  // La propuesta automática pendiente se recalcula; la corregida manualmente (Mercado Pago QR) conserva su cuenta manual.
+  await conEstado(guardarMedio(dueno, {
+    nombre: 'MP Delivery', tipo_destino: 'cuenta', cuenta_id: cuenta('1.2.05.01'), canal: 'salon',
+  }), 200);
+  let pendientes = (await conEstado(bandeja(solicitud(dueno.token, `/libros/${libroId}/propuestas`), contexto(libroId)), 200)) as PropuestaBandeja[];
+  expect(pendientes.find((p) => p.concepto.includes('MP Delivery'))?.contrapartida_id).toBe(cuenta('4.1.01'));
+
+  await conEstado(guardarMedio(dueno, {
+    nombre: 'MP Delivery', tipo_destino: 'cuenta', cuenta_id: cuenta('1.2.05.01'), canal: 'delivery',
+  }), 200);
+  pendientes = (await conEstado(bandeja(solicitud(dueno.token, `/libros/${libroId}/propuestas`), contexto(libroId)), 200)) as PropuestaBandeja[];
+  expect(pendientes.find((p) => p.concepto.includes('MP Delivery'))?.contrapartida_id).toBe(cuenta('4.1.02'));
+
+  // Transición de cuenta asignada -> cuenta_corriente_clientes: invalida destino anterior y bloquea confirmación.
+  await conEstado(guardarMedio(dueno, {
+    nombre: 'Rappi', tipo_destino: 'cuenta_corriente_clientes', cuenta_id: null, canal: 'delivery',
+  }), 200);
+  pendientes = (await conEstado(bandeja(solicitud(dueno.token, `/libros/${libroId}/propuestas`), contexto(libroId)), 200)) as PropuestaBandeja[];
+  const propRappi = pendientes.find((p) => p.concepto.includes('Rappi'))!;
+  expect(propRappi.contrapartida_id).toBeNull();
+  await conEstado(confirmarPropuestas(solicitud(dueno.token, `/libros/${libroId}/propuestas/confirmacion`, 'POST', {
+    propuestas: [propRappi.id],
+  }), contexto(libroId)), 409);
+  // Restauramos Rappi a su cuenta.
+  await conEstado(guardarMedio(dueno, {
+    nombre: 'Rappi', tipo_destino: 'cuenta', cuenta_id: cuenta('1.2.05.03'), canal: 'delivery',
+  }), 200);
+
+  // Bloqueo en el motor para Cuenta corriente: incluso corrigiendo contrapartida, no se puede confirmar contra Caja.
+  const propCtaCte = pendientes.find((p) => p.concepto.includes('Cuenta corriente'))!;
+  await conEstado(corregirPropuesta(solicitud(dueno.token, `/propuestas/${propCtaCte.id}`, 'PATCH', {
+    contrapartida_id: cuenta('4.1.01'),
+  }), contexto(propCtaCte.id)), 200);
+  const falloCtaCte = await conEstado(confirmarPropuestas(solicitud(dueno.token, `/libros/${libroId}/propuestas/confirmacion`, 'POST', {
+    propuestas: [propCtaCte.id],
+  }), contexto(libroId)), 409);
+  expect(falloCtaCte.error).toMatch(/cuenta corriente de clientes/i);
+
+  // Control negativo del bloqueo: ahora que Mercado Pago QR sí está asignado a 1.2.02, confirmar genera el asiento contra 1.2.02 (no Caja).
+  const propMpQr = pendientes.find((p) => p.concepto.includes('Mercado Pago QR'))!;
+  const confirmada = await conEstado(confirmarPropuestas(solicitud(dueno.token, `/libros/${libroId}/propuestas/confirmacion`, 'POST', {
+    propuestas: [propMpQr.id],
+  }), contexto(libroId)), 201);
+  expect(confirmada.asientos).toHaveLength(1);
 
   const cierre = await conEstado(pendientesCierre(
     solicitud(dueno.token, `/libros/${libroId}/periodos/2026-11/pendientes`),
@@ -176,12 +250,14 @@ test('2 · Asignar destino y canal en Medios de pago (ejemplo completo) destraba
   expect(cierre.control_medios_pago).toBeUndefined();
 });
 
-test('3 · G4: importar dos veces el mismo archivo de Fudo no duplica nada y reusar clave con otro archivo da 409', async () => {
+test('4 · G4: importar dos veces el mismo archivo devuelve 0 nuevas (con conteo anterior) y reusar clave con otro archivo da 409', async () => {
   const antes = await conEstado(bandeja(solicitud(dueno.token, `/libros/${libroId}/propuestas`), contexto(libroId)), 200);
 
   const clave1 = randomUUID();
   const repetida = await conEstado(subirFudo(dueno, 'fudo_ventas', 'ventas-noviembre-ejemplo.xlsx', archivoVentasInicial, clave1), 201);
   expect(repetida.repetida).toBe(true);
+  expect(repetida.propuestas).toBe(0);
+  expect(repetida.propuestas_anteriores).toBe(7);
   expect(repetida.aviso).toMatch(/ya se importó/i);
 
   const despues = await conEstado(bandeja(solicitud(dueno.token, `/libros/${libroId}/propuestas`), contexto(libroId)), 200);
@@ -192,7 +268,7 @@ test('3 · G4: importar dos veces el mismo archivo de Fudo no duplica nada y reu
   await conEstado(subirFudo(dueno, 'fudo_ventas', 'otro.xlsx', otroArchivo, clave1), 409);
 });
 
-test('4 · Medio nuevo en una importación posterior queda en la bandeja y vuelve el cierre a Esperando', async () => {
+test('5 · Medio nuevo en una importación posterior queda en la bandeja y vuelve el cierre a Esperando', async () => {
   const bytes = await fudoVentasConMedioNuevo();
   const res = await conEstado(subirFudo(dueno, 'fudo_ventas', 'ventas-medio-nuevo.xlsx', bytes), 201);
 
@@ -210,32 +286,33 @@ test('4 · Medio nuevo en una importación posterior queda en la bandeja y vuelv
   expect(cierre.control_medios_pago).toBe('esperando');
   expect(cierre.medios_pago_pendientes).toEqual(['Billetera Nueva Ejemplo']);
 
-  // Asignamos el medio nuevo y el control vuelve a quedar destrabado.
   await conEstado(guardarMedio(dueno, {
     nombre: 'Billetera Nueva Ejemplo', tipo_destino: 'cuenta', cuenta_id: cuenta('1.2.02'), canal: 'salon',
   }), 200);
 });
 
-test('5 · Importa Gastos y Movimientos de caja de Fudo sin generar asientos directos', async () => {
-  const gastos = await conEstado(
-    subirFudo(dueno, 'fudo_gastos', 'gastos-noviembre.xlsx', await fudoGastosEjemplo()),
-    201,
+test('6 · Gastos (hoja Pagos, deuda A pagar omitida, negativo rechazado) y Movimientos de caja (regla desde Comentario)', async () => {
+  // Gasto con monto negativo: rechazado con 400 (no se da vuelta el signo).
+  const falloNegativo = await conEstado(
+    subirFudo(dueno, 'fudo_gastos', 'gasto-negativo.xlsx', await fudoGastoNegativoEjemplo()),
+    400,
   );
-  expect(gastos.propuestas).toBe(2);
-  expect(gastos.repetida).toBe(false);
+  expect(falloNegativo.error).toMatch(/negativo/i);
 
+  // Movimientos de caja: se importan y el Comentario queda en el concepto para reglas de bandeja.
   const caja = await conEstado(
     subirFudo(dueno, 'fudo_movimientos_caja', 'movimientos-caja-noviembre.xlsx', await fudoMovimientosCajaEjemplo()),
     201,
   );
-  expect(caja.propuestas).toBe(2);
-  expect(caja.repetida).toBe(false);
+  expect(caja.propuestas).toBe(2); // 3 filas menos 1 con Cancelado = Sí
+  expect(caja.ventas_canceladas_omitidas).toBe(1);
 
-  const asientos = await conEstado(listarAsientos(solicitud(dueno.token, `/libros/${libroId}/asientos`), contexto(libroId)), 200);
-  expect(asientos).toHaveLength(0);
+  const pendientes = (await conEstado(bandeja(solicitud(dueno.token, `/libros/${libroId}/propuestas`), contexto(libroId)), 200)) as PropuestaBandeja[];
+  const retiro = pendientes.find((p) => p.concepto.includes('Retiro del titular'));
+  expect(retiro).toBeDefined();
 });
 
-test('6 · R1.7: un archivo con días de octubre cerrado y noviembre abierto rechaza octubre y registra noviembre', async () => {
+test('7 · R1.7 persistido + control negativo: octubre cerrado no crea propuestas ni medios, pero gasto de octubre pagado en noviembre sí entra', async () => {
   const { id: cierreOctubre } = await conEstado(preparar(
     solicitud(dueno.token, `/libros/${libroId}/periodos`, 'POST', { mes: '2026-10', resultado_control: 'ok' }),
     contexto(libroId),
@@ -247,8 +324,9 @@ test('6 · R1.7: un archivo con días de octubre cerrado y noviembre abierto rec
     contexto(cierreOctubre),
   ), 200);
 
+  const archivoMixto = await fudoVentasConMesCerrado();
   const res = await conEstado(
-    subirFudo(dueno, 'fudo_ventas', 'ventas-oct-nov.xlsx', await fudoVentasConMesCerrado()),
+    subirFudo(dueno, 'fudo_ventas', 'ventas-oct-nov.xlsx', archivoMixto),
     201,
   );
   expect(res.propuestas).toBe(1); // Solo el 06/11/2026
@@ -256,6 +334,29 @@ test('6 · R1.7: un archivo con días de octubre cerrado y noviembre abierto rec
     { fecha: '2026-10-30', renglones: 1, motivo: 'Período cerrado (10/2026)' },
     { fecha: '2026-10-31', renglones: 1, motivo: 'Período cerrado (10/2026)' },
   ]);
+
+  // Comprobación persistida R1.7: ningún renglón ni medio exclusivo de octubre quedó en la base.
+  const pendientes = (await conEstado(bandeja(solicitud(dueno.token, `/libros/${libroId}/propuestas`), contexto(libroId)), 200)) as PropuestaBandeja[];
+  expect(pendientes.filter((p) => p.fecha.startsWith('2026-10'))).toHaveLength(0);
+  const medios = (await conEstado(listarMedios(solicitud(dueno.token, `/libros/${libroId}/medios-pago`), contexto(libroId)), 200)) as { nombre: string }[];
+  expect(medios.some((m) => m.nombre === 'Billetera Octubre Cerrado')).toBe(false);
+
+  // Reimportación conserva los días rechazados del primer intento y devuelve 0 propuestas nuevas.
+  const repetida = await conEstado(subirFudo(dueno, 'fudo_ventas', 'ventas-oct-nov.xlsx', archivoMixto), 201);
+  expect(repetida.repetida).toBe(true);
+  expect(repetida.propuestas).toBe(0);
+  expect(repetida.dias_rechazados).toEqual(res.dias_rechazados);
+
+  // Gasto de octubre (29/10) pagado en noviembre (04/11) sí se importa en noviembre aunque octubre esté cerrado;
+  // el gasto "A pagar" sin pago queda como deuda (gastos_pendientes_pago = 1) y no genera salida de caja.
+  const gastos = await conEstado(
+    subirFudo(dueno, 'fudo_gastos', 'gastos-noviembre.xlsx', await fudoGastosEjemplo()),
+    201,
+  );
+  expect(gastos.propuestas).toBe(2);
+  expect(gastos.gastos_pendientes_pago).toBe(1);
+  expect(gastos.ventas_canceladas_omitidas).toBe(1);
+  expect(gastos.dias_rechazados).toEqual([]);
 
   // Archivo con TODOS los días en octubre cerrado: no registra nada y avisa.
   const soloCerrado = await conEstado(
@@ -268,9 +369,76 @@ test('6 · R1.7: un archivo con días de octubre cerrado y noviembre abierto rec
     { fecha: '2026-10-28', renglones: 1, motivo: 'Período cerrado (10/2026)' },
   ]);
   expect(soloCerrado.aviso).toMatch(/períodos cerrados/i);
+
+  // Control negativo R1.7: si octubre no está aprobado, el mismo renglón de octubre sí se importa.
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`update public.periodos set aprobado_por = null, aprobado_en = null where libro_id = ${libroId} and mes = '2026-10-01'`;
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+    const [{ respuesta }] = await tx`
+      select respuesta from public.ejecutar_comando(
+        ${randomUUID()}::uuid,
+        'importar_fudo',
+        ${JSON.stringify({
+          libro_id: libroId,
+          formato: 'fudo_ventas',
+          nombre_archivo: 'control-negativo-octubre.xlsx',
+          huella: 'cn-octubre-' + randomUUID(),
+          filas: [{
+            linea: 2, fecha: '2026-10-28', concepto: 'Venta Fudo · Efectivo · #V-CN', sentido: 'entrada',
+            importe: '310000', propina: '0', medio_pago: 'Efectivo', tipo_movimiento: 'venta',
+            venta_id: 'V-CN', canal_origen: null, detalle: {}, requiere_ia: false,
+          }],
+        })}::jsonb
+      )`;
+    expect(respuesta.propuestas).toBe(1);
+    expect(respuesta.dias_rechazados).toEqual([]);
+  });
 });
 
-test('7 · G5: otro negocio no ve ni edita medios de pago; contador sin permiso solo lee', async () => {
+test('8 · G3 atomicidad: un fallo tras la primera escritura revierte importación, medios nuevos y propuestas', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    const [{ n: impAntes }] = await tx`select count(*)::int as n from public.importaciones where libro_id = ${libroId}`;
+    const [{ n: propAntes }] = await tx`select count(*)::int as n from public.propuestas where libro_id = ${libroId}`;
+
+    await tx`savepoint antes_fallo_g3`;
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+    // Fila 1 válida con medio nuevo + Fila 2 con importe '0' que provoca FZ400 después de crear la importación y el medio.
+    await expect(tx`
+      select * from public.ejecutar_comando(
+        ${randomUUID()}::uuid,
+        'importar_fudo',
+        ${JSON.stringify({
+          libro_id: libroId,
+          formato: 'fudo_ventas',
+          nombre_archivo: 'fallo-mitad.xlsx',
+          huella: 'g3-' + randomUUID(),
+          filas: [
+            {
+              linea: 2, fecha: '2026-11-10', concepto: 'Venta Fudo · Medio Rollback Ejemplo · #V-G3-1',
+              sentido: 'entrada', importe: '500000', propina: '0', medio_pago: 'Medio Rollback Ejemplo',
+              tipo_movimiento: 'venta', venta_id: 'V-G3-1', canal_origen: null, detalle: {}, requiere_ia: false,
+            },
+            {
+              linea: 3, fecha: '2026-11-10', concepto: 'Venta Fudo · Efectivo · #V-G3-2',
+              sentido: 'entrada', importe: '0', propina: '0', medio_pago: 'Efectivo',
+              tipo_movimiento: 'venta', venta_id: 'V-G3-2', canal_origen: null, detalle: {}, requiere_ia: false,
+            },
+          ],
+        })}::jsonb
+      )`).rejects.toThrow(/importe no es válido/i);
+    await tx`rollback to savepoint antes_fallo_g3`;
+
+    const [{ n: impDespues }] = await tx`select count(*)::int as n from public.importaciones where libro_id = ${libroId}`;
+    const [{ n: propDespues }] = await tx`select count(*)::int as n from public.propuestas where libro_id = ${libroId}`;
+    const mediosRollback = await tx`select id from public.medios_pago where libro_id = ${libroId} and nombre = 'Medio Rollback Ejemplo'`;
+
+    expect(impDespues).toBe(impAntes);
+    expect(propDespues).toBe(propAntes);
+    expect(mediosRollback).toHaveLength(0);
+  });
+});
+
+test('9 · G5 permisos y controles negativos (RLS en medios_pago y huella única en importaciones)', async () => {
   await conEstado(listarMedios(solicitud(tercero.token, `/libros/${libroId}/medios-pago`), contexto(libroId)), 404);
   await conEstado(guardarMedio(tercero, {
     nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01'), canal: 'salon',
@@ -287,9 +455,7 @@ test('7 · G5: otro negocio no ve ni edita medios de pago; contador sin permiso 
     nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: cuenta('1.1.01'), canal: 'salon',
   }), 403);
   await conEstado(subirFudo(contador, 'fudo_gastos', 'contador.xlsx', await fudoGastosEjemplo()), 403);
-});
 
-test('8 · Controles negativos: sacar RLS en medios_pago o la huella única rompe las protecciones', async () => {
   const verificarAislamiento = async (tx: TransaccionPrueba) => {
     await tx`savepoint como_tercero`;
     try {
@@ -303,7 +469,6 @@ test('8 · Controles negativos: sacar RLS en medios_pago o la huella única romp
 
   await enTransaccionDePrueba(async (tx) => {
     await verificarAislamiento(tx);
-    // Control negativo G5: desactivar RLS en medios_pago tiene que hacer fallar el aislamiento.
     await tx`alter table public.medios_pago disable row level security`;
     await expect(verificarAislamiento(tx)).rejects.toThrow();
   });
@@ -318,12 +483,10 @@ test('8 · Controles negativos: sacar RLS en medios_pago o la huella única romp
         (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas, importado_por, actor_tipo, canal)
       values (${libroId}, ${formato}, ${huella}, ${nombre_archivo}, ${cuenta_origen_id}, ${filas}, ${importado_por}, ${actor_tipo}, ${canal})`;
 
-    // Con la restricción activa, duplicar falla.
     await tx`savepoint antes_duplicado`;
     await expect(intentarDuplicar()).rejects.toThrow();
     await tx`rollback to savepoint antes_duplicado`;
 
-    // Control negativo G4: quitar la restricción única permite el duplicado (demuestra que la prueba detecta su ausencia).
     await tx`alter table public.importaciones drop constraint importaciones_huella_unica`;
     await expect(intentarDuplicar()).resolves.toBeDefined();
   });

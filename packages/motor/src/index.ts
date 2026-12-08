@@ -795,6 +795,9 @@ export async function importarFudo(usuario: ActorOperacion, clave: unknown, entr
         proveedor: m.proveedor,
         cliente: m.cliente,
         comentario: m.comentario,
+        estado_origen: m.estadoOrigen,
+        de_caja: m.deCaja,
+        caja: m.caja,
       },
       requiere_ia: m.requiereIa,
     })),
@@ -806,6 +809,7 @@ export async function importarFudo(usuario: ActorOperacion, clave: unknown, entr
     cortesias_omitidas: resumen.cortesiasOmitidas,
     pagos_divididos: resumen.pagosDivididos,
     total_propinas_centavos: resumen.totalPropinasCentavos.toString(),
+    gastos_pendientes_pago: resumen.gastosPendientesPago,
   };
 }
 
