@@ -49,9 +49,13 @@ async function dosNegociosParaFudo(page: Page) {
     },
   });
   await operar(page, 'guardar_mapa_cobro', { libro_id: primero.libro_id });
-  await operar(page, 'fijar_fecha_arranque', { libro_id: primero.libro_id, fecha_arranque: '2026-10-01' });
   await operar(page, 'guardar_stock_inicial', { libro_id: primero.libro_id, modo: 'despues' });
-  await operar(page, 'abrir_libro', { libro_id: primero.libro_id, saldos: [], tarjetas: [] });
+  await operar(page, 'abrir_libro', {
+    libro_id: primero.libro_id,
+    fecha_arranque: '2026-10-01',
+    confirma_condicion_desde_arranque: true,
+    saldos: [{ fila: 'caja', centavos: '18000000' }],
+  });
 
   const token = await tokenDePrueba(page);
   const listaRes = await page.request.get('/api/v1/sujetos', {
@@ -71,9 +75,13 @@ async function dosNegociosParaFudo(page: Page) {
 
   await operar(page, 'guardar_estructura', { sujeto_id: panaderia!.id, estructura });
   await operar(page, 'guardar_mapa_cobro', { libro_id: libroSegundo });
-  await operar(page, 'fijar_fecha_arranque', { libro_id: libroSegundo, fecha_arranque: '2026-10-01' });
   await operar(page, 'guardar_stock_inicial', { libro_id: libroSegundo, modo: 'despues' });
-  await operar(page, 'abrir_libro', { libro_id: libroSegundo, saldos: [], tarjetas: [] });
+  await operar(page, 'abrir_libro', {
+    libro_id: libroSegundo,
+    fecha_arranque: '2026-10-01',
+    confirma_condicion_desde_arranque: true,
+    saldos: [{ fila: 'caja', centavos: '18000000' }],
+  });
 
   return { primero, segundo: { sujeto_id: panaderia!.id, libro_id: libroSegundo } };
 }
