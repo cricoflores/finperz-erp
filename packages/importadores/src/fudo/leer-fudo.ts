@@ -10,6 +10,7 @@ const MAXIMO_FILAS_ENCABEZADO = 10;
 function normalizarClave(texto: string): string {
   return texto
     .normalize('NFD')
+    .replace(/[Nn]\u0303/g, 'ñ')
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
     .toLowerCase()

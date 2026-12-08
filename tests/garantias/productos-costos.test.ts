@@ -212,6 +212,29 @@ test('Cana y Caña son productos y equivalencias distintos, con 409 para una var
   expect(await conEstado(valorar(venta, { adiciones: [
     adicion(venta, 'Cana', 1, 0), adicion(venta, 'CAN\u0303A', 1, 0),
   ] }), 200)).toMatchObject({ estado: 'valuado', costo_centavos: '500' });
+
+  await conEstado(cmd('editar_producto', { producto_id: cania, costo_de_componentes: true }), 200);
+  expect(await conEstado(valorar(venta, {
+    adiciones: [adicion(venta, 'Cana', 1, 0), adicion(venta, 'Caña', 1, 0)],
+    modificadores: [modificador(venta, 'CÁN\u0303A', 'Café', 1, 0)],
+  }), 200)).toMatchObject({ estado: 'valuado', costo_centavos: '80200' });
+
+  await enTransaccionDePrueba(async (tx) => {
+    const [{ definicion }] = await tx<{ definicion: string }[]>`
+      select pg_get_functiondef('public.normalizar_nombre_producto(text)'::regprocedure) as definicion`;
+    const sinEnie = definicion.replace(
+      String.raw`regexp_replace(normalize(p_nombre, NFD), U&'[Nn]\0303', 'ñ', 'g')`, 'normalize(p_nombre, NFD)');
+    expect(sinEnie).not.toBe(definicion);
+    const normalizar = async () => (await tx`select
+      public.normalizar_nombre_producto('Cana') as cana,
+      public.normalizar_nombre_producto(${'CÁN\u0303A'}) as cania`)[0];
+    const verificarEnie = (nombres: Awaited<ReturnType<typeof normalizar>>) =>
+      expect(nombres).toEqual({ cana: 'cana', cania: 'caña' });
+    verificarEnie(await normalizar());
+    await tx.unsafe(sinEnie);
+    const normalizados = await normalizar();
+    expect(() => verificarEnie(normalizados)).toThrow();
+  });
 });
 
 test('prioriza el total del renglón Fudo y usa la lista con 0 o vacío, en centavos exactos', async () => {
@@ -261,15 +284,77 @@ test('la bandeja espera la confirmación del combo y rechaza más de un combo po
     expect(await valorarCombo(cantidad)).toMatchObject({ estado: 'esperando', costo_centavos: null, faltantes });
     expect(await conEstado(pendientes(), 200)).toEqual([{ venta_id: venta, fecha: fechaVenta, faltantes }]);
     expect(await controlDelMes()).toMatchObject({ control_costos_fudo: 'esperando', costos_fudo_pendientes: 1 });
+
+    await enTransaccionDePrueba(async (tx) => {
+      const [{ definicion }] = await tx<{ definicion: string }[]>`
+        select pg_get_functiondef('finperz_privado.calcular_costo_fudo(uuid,date,jsonb)'::regprocedure) as definicion`;
+      const sinRegla = definicion.replace(new RegExp(`^ *when .* then '${motivo}'\\n`, 'm'), '');
+      expect(sinRegla).not.toBe(definicion);
+      const costearPendiente = async () => (await tx`select c.costo_centavos, c.faltantes
+        from public.costos_fudo_pendientes p
+        cross join lateral finperz_privado.calcular_costo_fudo(p.libro_id, p.fecha, p.adiciones) c
+        where p.libro_id = ${libro} and p.fecha = ${fechaVenta} and p.venta_id = ${venta}`)[0];
+      const verificarRegla = (resultado: Awaited<ReturnType<typeof costearPendiente>>) =>
+        expect(resultado).toEqual({ costo_centavos: null, faltantes });
+      verificarRegla(await costearPendiente());
+      await tx.unsafe(sinRegla);
+      const sinProteccion = await costearPendiente();
+      expect(() => verificarRegla(sinProteccion)).toThrow();
+    });
   };
 
   await verificarPendiente(1, 'combo_sin_confirmar');
   await conEstado(cmd('editar_producto', { producto_id: desayuno, costo_de_componentes: true }), 200);
+  const { productos } = await conEstado(catalogo(solicitud(persona.token, '/productos'), contexto(libro)), 200);
+  expect(productos).toContainEqual(expect.objectContaining({ id: desayuno, sugiere_combo_fudo: false, costo_de_componentes: true }));
   expect(await conEstado(pendientes(), 200)).toEqual([]);
   expect(await valorarCombo(1)).toMatchObject({ estado: 'valuado', costo_centavos: '190000' });
   await verificarPendiente(2, 'combo_cantidad_mayor_a_uno');
   expect(await valorarCombo(1)).toMatchObject({ estado: 'valuado', costo_centavos: '190000' });
   expect(await conEstado(pendientes(), 200)).toEqual([]);
+});
+
+test('rechazar una sugerencia de combo libera juntas las ventas trabadas y queda en auditoría', async () => {
+  const nombre = 'Infusión con leche opcional';
+  const archivo = await fudoCostosEjemplo({ productos: [['004', 'Bebidas', 'Calientes', nombre, 'Sí']] });
+  await conEstado(importar(solicitud(persona.token, '/fudo-productos', 'POST', {
+    contenido_base64: Buffer.from(archivo).toString('base64'),
+  }), contexto(libro)), 201);
+  const { productos } = await conEstado(catalogo(solicitud(persona.token, '/productos'), contexto(libro)), 200);
+  const id = productos.find((p: { nombre: string }) => p.nombre === nombre).id;
+  await asignar(nombre, id);
+  const ventas = ['leche-opcional-1', 'leche-opcional-2'];
+  const calcular = (venta: string) => conEstado(valorar(venta, {
+    adiciones: [adicion(venta, nombre, 1, 50)],
+    modificadores: [modificador(venta, nombre, 'Medialuna', 1, 10)],
+  }), 200);
+  for (const venta of ventas) {
+    expect(await calcular(venta)).toMatchObject({ estado: 'esperando', faltantes: [{ motivo: 'combo_sin_confirmar' }] });
+  }
+  await conEstado(cmd('editar_producto', { producto_id: id, subcategoria: 'Infusiones' }), 200);
+  expect(await conEstado(pendientes(), 200)).toHaveLength(2);
+  expect(await controlDelMes()).toMatchObject({ control_costos_fudo: 'esperando', costos_fudo_pendientes: 2 });
+  await enTransaccionDePrueba(async (tx) => {
+    const aprobar = await prepararAprobacionDePrueba(tx);
+    await expect(tx.savepoint(aprobar)).rejects.toMatchObject({ code: 'FZ409' });
+  });
+
+  await conEstado(cmd('editar_producto', { producto_id: id, costo_de_componentes: false }), 200);
+  expect(await conEstado(pendientes(), 200)).toEqual([]);
+  expect((await controlDelMes()).faltantes).not.toContain('costos_fudo_sin_resolver');
+  await enTransaccionDePrueba(async (tx) => {
+    const aprobar = await prepararAprobacionDePrueba(tx);
+    expect(await aprobar(tx)).toEqual([{ estado: 'cerrado' }]);
+  });
+  for (const venta of ventas) {
+    expect(await calcular(venta)).toMatchObject({ estado: 'valuado', costo_centavos: '6000', faltantes: [] });
+  }
+  await conPostgres(async (bd) => {
+    expect(await bd`select actor_id, fecha is not null as tiene_fecha from public.auditoria
+      where sujeto_id = ${sujeto} and accion = 'editar_producto'
+        and detalle->>'producto_id' = ${id} and detalle->'cambio'->>'costo_de_componentes' = 'false'`)
+      .toEqual([{ actor_id: persona.id, tiene_fecha: true }]);
+  });
 });
 
 test('un combo suma los componentes de precio cero y espera si le falta un costo', async () => {
@@ -298,14 +383,18 @@ test('un combo suma los componentes de precio cero y espera si le falta un costo
   expect(await conEstado(pendientes(), 200)).toEqual([]);
 });
 
-async function probarBloqueoDeCierre() {
-  await enTransaccionDePrueba(async (tx) => {
-    const [{ id }] = await tx<{ id: string }[]>`insert into public.periodos
+async function prepararAprobacionDePrueba(tx: TransaccionPrueba) {
+  const [{ id }] = await tx<{ id: string }[]>`insert into public.periodos
       (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo, preparado_canal)
       values (${libro}, '2026-11-01', 'ok', ${persona.id}, 'persona', 'api') returning id`;
-    const aprobar = (bd: typeof tx) => bd`update public.periodos
+  return (bd: TransaccionPrueba) => bd`update public.periodos
       set aprobado_por = ${persona.id}, nombre_aprobador = 'Persona de prueba', aprobado_en = now()
       where id = ${id} returning estado`;
+}
+
+async function probarBloqueoDeCierre() {
+  await enTransaccionDePrueba(async (tx) => {
+    const aprobar = await prepararAprobacionDePrueba(tx);
     await expect(tx.savepoint(aprobar)).rejects.toMatchObject({ code: 'FZ409' });
     await tx`alter table public.periodos disable trigger periodos_costos_fudo_resueltos`;
     expect(await aprobar(tx)).toEqual([{ estado: 'cerrado' }]);
@@ -384,5 +473,23 @@ test('G5 permite leer el catálogo con ver y devuelve 403 al intentar cambiarlo'
     expect(await tx`select respuesta from public.ejecutar_comando(
       ${randomUUID()}, 'editar_producto', ${tx.json({ ...datos, libro_id: libro })})`)
       .toEqual([{ respuesta: { id: cafe } }]);
+  });
+});
+
+test('los comandos SQL de un producto rechazan el identificador nulo o ausente', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    for (const [operacion, datos] of [
+      ['editar_producto', { nombre: 'Cambio inventado' }],
+      ['fijar_costo', { vigente_desde: fechaVenta, costo_centavos: '7' }],
+      ['proponer_equivalencia', { nombre: 'Equivalencia inventada' }],
+      ['asignar_equivalencia', { nombre: 'Equivalencia inventada' }],
+    ] as const) {
+      for (const producto of [{}, { producto_id: null }]) {
+        await expect(tx.savepoint((bd) => bd`select respuesta from public.ejecutar_comando(
+          ${randomUUID()}, ${operacion}, ${bd.json({ ...datos, ...producto, libro_id: libro })})`))
+          .rejects.toMatchObject({ code: 'FZ400', message: 'Elegí un producto de este libro.' });
+      }
+    }
   });
 });

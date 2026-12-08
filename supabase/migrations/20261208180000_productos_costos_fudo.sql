@@ -180,7 +180,8 @@ begin
   if not found then raise no_data_found; end if;
   perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);
 
-  if v_producto is not null and not exists (select 1 from public.productos where libro_id = p_libro and id = v_producto) then
+  if (v_producto is not null or p_operacion in ('editar_producto', 'fijar_costo', 'proponer_equivalencia', 'asignar_equivalencia'))
+    and not exists (select 1 from public.productos where libro_id = p_libro and id = v_producto) then
     raise sqlstate 'FZ400' using message = 'Elegí un producto de este libro.';
   end if;
 
@@ -197,7 +198,8 @@ begin
         categoria = case when p_datos ? 'categoria' then p_datos->>'categoria' else p.categoria end,
         subcategoria = case when p_datos ? 'subcategoria' then p_datos->>'subcategoria' else p.subcategoria end,
         activo = coalesce((p_datos->>'activo')::boolean, p.activo),
-        costo_de_componentes = coalesce((p_datos->>'costo_de_componentes')::boolean, p.costo_de_componentes)
+        costo_de_componentes = coalesce((p_datos->>'costo_de_componentes')::boolean, p.costo_de_componentes),
+        sugiere_combo_fudo = case when p_datos->>'costo_de_componentes' is not null then false else p.sugiere_combo_fudo end
       where p.libro_id = p_libro and p.id = v_producto;
       if not found then raise invalid_parameter_value; end if;
     when 'fijar_costo' then
