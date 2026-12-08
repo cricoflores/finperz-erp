@@ -68,6 +68,12 @@ function pendientes(id = libro) {
   return bandeja(solicitud(persona.token, '/propuestas?tipo=costos_fudo'), contexto(id));
 }
 
+function controlDelMes() {
+  return conEstado(cierre(solicitud(persona.token, '/pendientes'), {
+    params: Promise.resolve({ id: libro, mes: '2026-11' }),
+  }), 200);
+}
+
 async function porMcp(nombre: string, datos: object, clave = randomUUID()) {
   const res = await mcp(new Request('http://127.0.0.1/api/mcp', {
     method: 'POST',
@@ -194,6 +200,20 @@ test('historial vigente por fecha y contabilización existente intacta, con audi
   });
 });
 
+test('Cana y Caña son productos y equivalencias distintos, con 409 para una variante de Caña', async () => {
+  const { id: cana } = await conEstado(cmd('crear_producto', { nombre: 'Cana' }), 200);
+  const { id: cania } = await conEstado(cmd('crear_producto', { nombre: 'Caña' }), 200);
+  await conEstado(cmd('crear_producto', { nombre: '  CÁN\u0303A  ' }), 409);
+  await asignar('Cana', cana);
+  await asignar('CAÑA', cania);
+  await fijar(cana, '200');
+  await fijar(cania, '300');
+  const venta = 'nombres-con-enie';
+  expect(await conEstado(valorar(venta, { adiciones: [
+    adicion(venta, 'Cana', 1, 0), adicion(venta, 'CAN\u0303A', 1, 0),
+  ] }), 200)).toMatchObject({ estado: 'valuado', costo_centavos: '500' });
+});
+
 test('prioriza el total del renglón Fudo y usa la lista con 0 o vacío, en centavos exactos', async () => {
   const adiciones = [
     adicion('costos', 'Café', 2, 150.01, { costoMods: 60, total: 210.01 }),
@@ -227,6 +247,31 @@ test('prioriza el total del renglón Fudo y usa la lista con 0 o vacío, en cent
   });
 });
 
+test('la bandeja espera la confirmación del combo y rechaza más de un combo por renglón', async () => {
+  const venta = 'combo-de-ejemplo';
+  const modificadores = [
+    modificador(venta, 'Desayuno', 'Café', 2, 0),
+    modificador(venta, 'Desayuno', 'Medialuna', 1, 0),
+  ];
+  const valorarCombo = (cantidad: number) => conEstado(valorar(venta, {
+    adiciones: [adicion(venta, 'Desayuno', cantidad, 3000)], modificadores,
+  }), 200);
+  const verificarPendiente = async (cantidad: number, motivo: string) => {
+    const faltantes = [{ nombre: 'Desayuno', motivo, es_modificador: false }];
+    expect(await valorarCombo(cantidad)).toMatchObject({ estado: 'esperando', costo_centavos: null, faltantes });
+    expect(await conEstado(pendientes(), 200)).toEqual([{ venta_id: venta, fecha: fechaVenta, faltantes }]);
+    expect(await controlDelMes()).toMatchObject({ control_costos_fudo: 'esperando', costos_fudo_pendientes: 1 });
+  };
+
+  await verificarPendiente(1, 'combo_sin_confirmar');
+  await conEstado(cmd('editar_producto', { producto_id: desayuno, costo_de_componentes: true }), 200);
+  expect(await conEstado(pendientes(), 200)).toEqual([]);
+  expect(await valorarCombo(1)).toMatchObject({ estado: 'valuado', costo_centavos: '190000' });
+  await verificarPendiente(2, 'combo_cantidad_mayor_a_uno');
+  expect(await valorarCombo(1)).toMatchObject({ estado: 'valuado', costo_centavos: '190000' });
+  expect(await conEstado(pendientes(), 200)).toEqual([]);
+});
+
 test('un combo suma los componentes de precio cero y espera si le falta un costo', async () => {
   await conEstado(cmd('editar_producto', { producto_id: desayuno, costo_de_componentes: true }), 200);
   const venta = 'combo';
@@ -245,9 +290,7 @@ test('un combo suma los componentes de precio cero y espera si le falta un costo
     { nombre: 'Componente sin costo', motivo: 'sin_costo', es_modificador: true },
   ] });
   expect(await conEstado(pendientes(), 200)).toEqual(expect.arrayContaining([expect.objectContaining({ venta_id: venta })]));
-  const resumen = await conEstado(cierre(solicitud(persona.token, '/pendientes'), {
-    params: Promise.resolve({ id: libro, mes: '2026-11' }),
-  }), 200);
+  const resumen = await controlDelMes();
   expect(resumen).toMatchObject({ control_costos_fudo: 'esperando', costos_fudo_pendientes: 1 });
   expect(resumen.faltantes).toContain('costos_fudo_sin_resolver');
   await probarBloqueoDeCierre();
@@ -316,5 +359,30 @@ test('G5 impide leer o usar un producto ajeno, y quitar el filtro de la polític
       using (exists (select 1 from public.libros l))`;
     await comoUsuarioSQL(tx, tercero.id, { actor_tipo: 'persona', canal: 'api' });
     await expect(verificar(tx)).rejects.toThrow();
+  });
+});
+
+test('G5 permite leer el catálogo con ver y devuelve 403 al intentar cambiarlo', async () => {
+  const lector = await entrar(`bp-lector-${randomUUID()}@example.com`, true);
+  await conPostgres(async (bd) => {
+    await bd`insert into public.usuarios (id) values (${lector.id})`;
+    await bd`insert into public.membresias (sujeto_id, usuario_id, rol, permisos)
+      values (${sujeto}, ${lector.id}, 'lectura', array['ver'])`;
+  });
+  const { productos } = await conEstado(catalogo(solicitud(lector.token, '/productos'), contexto(libro)), 200);
+  expect(productos).toContainEqual(expect.objectContaining({ id: cafe }));
+  const datos = { producto_id: cafe, nombre: 'Cambio inventado' };
+  await conEstado(cmd('editar_producto', datos, libro, lector), 403);
+
+  await enTransaccionDePrueba(async (tx) => {
+    const [{ definicion }] = await tx<{ definicion: string }[]>`
+      select pg_get_functiondef('finperz_privado.operar_productos(text,uuid,jsonb)'::regprocedure) as definicion`;
+    const sinVerificarPermiso = definicion.replace('perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);', '');
+    expect(sinVerificarPermiso).not.toBe(definicion);
+    await tx.unsafe(sinVerificarPermiso);
+    await comoUsuarioSQL(tx, lector.id, { actor_tipo: 'persona', canal: 'api' });
+    expect(await tx`select respuesta from public.ejecutar_comando(
+      ${randomUUID()}, 'editar_producto', ${tx.json({ ...datos, libro_id: libro })})`)
+      .toEqual([{ respuesta: { id: cafe } }]);
   });
 });

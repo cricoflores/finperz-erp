@@ -1,8 +1,10 @@
 -- R1-B-P. En R1 el costo se expresa en la moneda base del libro, por unidad.
 create function public.normalizar_nombre_producto(p_nombre text)
 returns text language sql immutable strict set search_path = '' as $$
+  -- Recomponer la eñe antes de quitar las marcas de acento.
   select lower(btrim(regexp_replace(regexp_replace(
-    normalize(p_nombre, NFD), U&'[\0300-\036F]', '', 'g'), '[[:space:]]+', ' ', 'g')));
+    regexp_replace(normalize(p_nombre, NFD), U&'[Nn]\0303', 'ñ', 'g'),
+    U&'[\0300-\036F]', '', 'g'), '[[:space:]]+', ' ', 'g')));
 $$;
 
 create table public.productos (
@@ -102,21 +104,26 @@ create function finperz_privado.calcular_costo_fudo(p_libro uuid, p_fecha date, 
 returns table (costo_centavos bigint, faltantes jsonb)
 language sql stable set search_path = '' as $$
   with adiciones as (
-    select a.linea, a.orden, p.id, coalesce(p.costo_de_componentes, false) as combo
+    select a.linea, a.orden, p.id, coalesce(p.costo_de_componentes, false) as combo,
+      case
+        when p.sugiere_combo_fudo and not p.costo_de_componentes then 'combo_sin_confirmar'
+        when p.costo_de_componentes and (a.linea->>'cantidad_milesimas')::bigint > 1000 then 'combo_cantidad_mayor_a_uno'
+        when p.costo_de_componentes and a.linea->'modificadores' = '[]'::jsonb then 'sin_componentes'
+      end as impedimento
     from jsonb_array_elements(p_adiciones) with ordinality as a(linea, orden)
     left join public.productos_equivalencias e on e.libro_id = p_libro and e.fuente = 'fudo'
       and e.nombre_normalizado = public.normalizar_nombre_producto(a.linea->>'nombre')
     left join public.productos p on p.libro_id = p_libro and p.id = e.producto_id
   ), renglones as (
-    select a.linea, a.orden, 0 as orden_mod, a.id,
-      case when a.combo then 'sin_componentes' end as impedimento
-    from adiciones a where not a.combo or a.linea->'modificadores' = '[]'::jsonb
+    select a.linea, a.orden, 0 as orden_mod, a.id, a.impedimento
+    from adiciones a where not a.combo or a.impedimento is not null
     union all
     select m.linea, a.orden, m.orden, e.producto_id, null
     from adiciones a
     cross join lateral jsonb_array_elements(a.linea->'modificadores') with ordinality as m(linea, orden)
     left join public.productos_equivalencias e on e.libro_id = p_libro and e.fuente = 'fudo'
       and e.nombre_normalizado = public.normalizar_nombre_producto(m.linea->>'nombre')
+    where a.impedimento is null
   ), valuados as (
     select r.orden, r.orden_mod, r.linea->>'nombre' as nombre,
       case when r.id is null then 'sin_equivalencia'
