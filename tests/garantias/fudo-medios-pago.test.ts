@@ -39,6 +39,7 @@ let contador: Sesion;
 let tercero: Sesion;
 let sujetoId: string;
 let libroId: string;
+let archivoVentasInicial: Uint8Array;
 const cuentas = new Map<string, string>();
 const cuenta = (codigo: string): string => {
   const id = cuentas.get(codigo);
@@ -121,8 +122,8 @@ beforeAll(async () => {
 afterAll(liberarMotor);
 
 test('1 · Primera importación de Fudo Ventas detecta medios, omite canceladas, conserva pagos divididos y deja el cierre en Esperando', async () => {
-  const bytes = await fudoVentasInicial();
-  const res = await conEstado(subirFudo(dueno, 'fudo_ventas', 'ventas-noviembre-ejemplo.xlsx', bytes), 201);
+  archivoVentasInicial = await fudoVentasInicial();
+  const res = await conEstado(subirFudo(dueno, 'fudo_ventas', 'ventas-noviembre-ejemplo.xlsx', archivoVentasInicial), 201);
 
   expect(res.repetida).toBe(false);
   expect(res.propuestas).toBe(7); // 8 filas en Pagos menos 1 venta cancelada en Adiciones
@@ -177,10 +178,9 @@ test('2 · Asignar destino y canal en Medios de pago (ejemplo completo) destraba
 
 test('3 · G4: importar dos veces el mismo archivo de Fudo no duplica nada y reusar clave con otro archivo da 409', async () => {
   const antes = await conEstado(bandeja(solicitud(dueno.token, `/libros/${libroId}/propuestas`), contexto(libroId)), 200);
-  const bytes = await fudoVentasInicial();
 
   const clave1 = randomUUID();
-  const repetida = await conEstado(subirFudo(dueno, 'fudo_ventas', 'ventas-noviembre-ejemplo.xlsx', bytes, clave1), 201);
+  const repetida = await conEstado(subirFudo(dueno, 'fudo_ventas', 'ventas-noviembre-ejemplo.xlsx', archivoVentasInicial, clave1), 201);
   expect(repetida.repetida).toBe(true);
   expect(repetida.aviso).toMatch(/ya se importó/i);
 

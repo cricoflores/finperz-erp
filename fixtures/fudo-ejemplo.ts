@@ -5,6 +5,9 @@ import { ENCABEZADOS_FUDO } from '../packages/importadores/src/fudo/encabezados'
 
 async function armarXlsx(hojas: Record<string, (string | number)[][]>): Promise<Uint8Array> {
   const wb = new ExcelJS.Workbook();
+  const fechaFija = new Date('2026-11-01T00:00:00.000Z');
+  wb.created = fechaFija;
+  wb.modified = fechaFija;
   for (const [nombre, filas] of Object.entries(hojas)) {
     const ws = wb.addWorksheet(nombre);
     for (const fila of filas) {
