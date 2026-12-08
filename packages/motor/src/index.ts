@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { comoUsuario, guardarAprobacionDeCierre, guardarCotizacionAutomatica, guardarCredencialAsistente, sql, type CierreAprobado, type CredencialAsistente } from '@finperz/db';
 import {
-  ENCABEZADOS_FUDO, ErrorDeFormato, leerArchivoFudo, leerCsvGenerico, type TipoArchivoFudo,
+  ENCABEZADOS_FUDO, ErrorDeFormato, leerArchivoFudo, leerCsvGenerico, leerFudoAdiciones, leerFudoProductos, type TipoArchivoFudo,
 } from '@finperz/importadores';
 import { z } from 'zod';
 
@@ -176,7 +176,51 @@ export const datosApertura = z.strictObject({
   resultados_anteriores: z.strictObject({ capital_centavos: centavosConSigno, resultados_centavos: centavosConSigno }).optional(),
 });
 
+const datosEditablesProducto = {
+  nombre: textoCorto(160).optional(),
+  codigo_fudo: textoCorto(120).nullable().optional(),
+  categoria: textoCorto(160).nullable().optional(),
+  subcategoria: textoCorto(160).nullable().optional(),
+  activo: z.boolean().optional(),
+  costo_de_componentes: z.boolean().optional(),
+};
+const productoEnLibro = { libro_id: identificador, producto_id: identificador };
+const equivalenciaProducto = z.strictObject({ ...productoEnLibro, nombre: textoCorto(160) });
+
+export const comandosProducto = {
+  crear_producto: z.strictObject({ libro_id: identificador, ...datosEditablesProducto, nombre: textoCorto(160) }),
+  editar_producto: z.strictObject({ ...productoEnLibro, ...datosEditablesProducto }),
+  fijar_costo: z.strictObject({ ...productoEnLibro, vigente_desde: z.iso.date(), costo_centavos: centavos }),
+  proponer_equivalencia: equivalenciaProducto,
+  asignar_equivalencia: equivalenciaProducto,
+};
+
+const archivoCostosFudo = {
+  libro_id: identificador,
+  contenido_base64: z.string().min(1).max(10_000_000),
+};
+export const pedidoCatalogoFudo = z.strictObject(archivoCostosFudo);
+export const pedidoCostoFudo = z.strictObject({ ...archivoCostosFudo, venta_id: textoCorto(120), fecha: z.iso.date() });
+
+const lineaCostoFudo = z.strictObject({
+  nombre: textoCorto(160),
+  cantidad_milesimas: z.string().regex(/^[1-9][0-9]{0,17}$/),
+  costo_fudo_centavos: centavos,
+});
+
 const datosComando = {
+  ...comandosProducto,
+  importar_productos_fudo: z.strictObject({
+    libro_id: identificador, huella: z.string().regex(/^[0-9a-f]{64}$/),
+    productos: z.array(z.strictObject({
+      codigo_fudo: textoCorto(120), nombre: textoCorto(160), categoria: textoCorto(160).nullable(),
+      subcategoria: textoCorto(160).nullable(), sugiere_combo: z.boolean(),
+    })).max(5000),
+  }),
+  costear_venta_fudo: z.strictObject({
+    libro_id: identificador, venta_id: textoCorto(120), fecha: z.iso.date(),
+    adiciones: z.array(lineaCostoFudo.extend({ modificadores: z.array(lineaCostoFudo).max(5000) })).max(5000),
+  }),
   responder_vos: z.strictObject({
     nombre: textoCorto(80),
     profesionales: z.array(z.strictObject({
@@ -309,6 +353,7 @@ function traducirErrorDb(
   if ([
     'cierre_actor_persona', 'cierre_aal2', 'contexto_actor_requerido', 'propuestas_permiso_confirmar', 'ia_llave_apagada',
     'ia_sin_regla_aprobada', 'propuestas_actor_confirmar', 'llave_ia_solo_dueno', 'reglas_aprobadas_por_persona',
+    'equivalencia_producto_solo_persona',
   ].includes(String(restriccion))) {
     throw new ErrorOperacion('prohibido', mensaje);
   }
@@ -344,7 +389,8 @@ function traducirErrorDb(
     if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'importar_creditos_mp'
       || comando === 'importar_fudo' || comando === 'configurar_medio_pago' || comando === 'configurar_billetera_mp'
       || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro'
-      || comando === 'fijar_fecha_arranque') {
+      || comando === 'fijar_fecha_arranque' || comando === 'importar_productos_fudo'
+      || comando === 'costear_venta_fudo' || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
     if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas') {
@@ -368,6 +414,12 @@ function traducirErrorDb(
   }
   if (restriccion === 'cotizaciones_valor_millonesimas_check') {
     throw new ErrorOperacion('entrada', 'valor: la cotización debe ser mayor que cero.');
+  }
+  if (restriccion === 'productos_nombre_unico') {
+    throw new ErrorOperacion('conflicto', 'Ya hay un producto con ese nombre en este libro.');
+  }
+  if (restriccion === 'costos_producto_pkey') {
+    throw new ErrorOperacion('conflicto', 'Ya hay un costo desde esa fecha. Elegí otra vigencia.');
   }
   if (codigo === '23505' && comando === 'invitar_contador') {
     throw new ErrorOperacion('conflicto', 'La invitación ya se aceptó o la clave se usó con otros datos.');
@@ -797,6 +849,80 @@ export function configurarBilleteraMp(usuario: ActorOperacion, clave: unknown, e
   return ejecutarComando(usuario, 'configurar_billetera_mp', clave, entrada);
 }
 
+export async function importarProductosFudo(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const { libro_id, contenido_base64 } = validar(pedidoCatalogoFudo, entrada);
+  const bytes = bytesFudo(contenido_base64);
+  const productos = await leerHojaFudo(() => leerFudoProductos(bytes));
+  return ejecutarComando(usuario, 'importar_productos_fudo', idempotencia, {
+    libro_id, productos, huella: createHash('sha256').update(bytes).digest('hex'),
+  });
+}
+
+export async function costearVentaFudo(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const { contenido_base64, ...venta } = validar(pedidoCostoFudo, entrada);
+  const bytes = bytesFudo(contenido_base64);
+  const adiciones = await leerHojaFudo(() => leerFudoAdiciones(bytes, venta.venta_id));
+  return ejecutarComando(usuario, 'costear_venta_fudo', idempotencia, { ...venta, adiciones });
+}
+
+export function listarProductos(usuario: ActorOperacion, id: string) {
+  const libro = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const resultado = await sql<{ catalogo: unknown }>`
+      select jsonb_build_object(
+        'moneda', l.moneda_base,
+        'productos', coalesce((
+          select jsonb_agg(to_jsonb(p) - 'nombre_normalizado' order by p.nombre_normalizado)
+          from public.productos p where p.libro_id = l.id
+        ), '[]'::jsonb),
+        'costos', coalesce((
+          select jsonb_agg(jsonb_build_object('producto_id', c.producto_id, 'vigente_desde', c.vigente_desde,
+            'costo_centavos', c.costo_centavos::text, 'origen', c.origen) order by c.producto_id, c.vigente_desde)
+          from public.costos_producto c where c.libro_id = l.id
+        ), '[]'::jsonb),
+        'equivalencias', coalesce((
+          select jsonb_agg(to_jsonb(e) order by e.nombre_normalizado)
+          from public.productos_equivalencias e where e.libro_id = l.id
+        ), '[]'::jsonb)
+      ) as catalogo from public.libros l where l.id = ${libro}::uuid
+    `.execute(tx);
+    if (!resultado.rows.length) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    return resultado.rows[0].catalogo;
+  });
+}
+
+export function listarCostosFudoPendientes(usuario: ActorOperacion, id: string) {
+  const libro = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const visible = await tx.selectFrom('libros').select('id').where('id', '=', libro).executeTakeFirst();
+    if (!visible) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const resultado = await sql<{ venta_id: string; fecha: string; faltantes: unknown }>`
+      select venta_id, fecha::text as fecha, faltantes from public.costos_fudo_pendientes
+      where libro_id = ${libro}::uuid order by fecha, venta_id
+    `.execute(tx);
+    return resultado.rows;
+  });
+}
+
+function bytesFudo(contenidoBase64: string) {
+  const bytes = new Uint8Array(Buffer.from(contenidoBase64, 'base64'));
+  if (bytes.byteLength === 0 || bytes.byteLength > 5_000_000) {
+    throw new ErrorOperacion('entrada', 'contenido_base64: el archivo tiene que pesar entre 1 byte y 5 MB.');
+  }
+  return bytes;
+}
+
+async function leerHojaFudo<T>(leer: () => Promise<T>) {
+  try {
+    return await leer();
+  } catch (error) {
+    if (error instanceof ErrorDeFormato) throw new ErrorOperacion('entrada', error.message);
+    throw error;
+  }
+}
+
 const pedidoImportacionFudo = z.strictObject({
   libro_id: identificador,
   formato: z.enum(['fudo_ventas', 'fudo_gastos', 'fudo_movimientos_caja']),
@@ -807,17 +933,8 @@ const pedidoImportacionFudo = z.strictObject({
 export async function importarFudo(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
   const idempotencia = validarClaveIdempotencia(clave);
   const pedido = validar(pedidoImportacionFudo, entrada);
-  const bytes = new Uint8Array(Buffer.from(pedido.contenido_base64, 'base64'));
-  if (bytes.byteLength === 0 || bytes.byteLength > 5_000_000) {
-    throw new ErrorOperacion('entrada', 'contenido_base64: el archivo tiene que pesar entre 1 byte y 5 MB.');
-  }
-  let resumen: Awaited<ReturnType<typeof leerArchivoFudo>>;
-  try {
-    resumen = await leerArchivoFudo(pedido.formato as TipoArchivoFudo, bytes);
-  } catch (error) {
-    if (error instanceof ErrorDeFormato) throw new ErrorOperacion('entrada', error.message);
-    throw error;
-  }
+  const bytes = bytesFudo(pedido.contenido_base64);
+  const resumen = await leerHojaFudo(() => leerArchivoFudo(pedido.formato as TipoArchivoFudo, bytes));
   const huella = createHash('sha256').update(bytes).digest('hex');
   const respuesta = await ejecutarComando(usuario, 'importar_fudo', idempotencia, {
     libro_id: pedido.libro_id,
@@ -987,18 +1104,22 @@ export function consultarPendientesCierre(usuario: ActorOperacion, libro: string
     const consulta = await sql<{ resumen: {
       estado: string; libro_id: string; mes: string; resultado_control: string | null;
       primer_mes_anterior_pendiente: string | null; propuestas_pendientes: number; faltantes: string[];
-    }; caminos: CaminoCobro[] | null; falta_stock: boolean; medios_pendientes: string[] }>`
+    }; caminos: CaminoCobro[] | null; falta_stock: boolean; medios_pendientes: string[]; costos_fudo_pendientes: number }>`
       select public.consultar_pendientes_cierre(${libroId}::uuid, ${`${periodo}-01`}::date) as resumen,
         (select caminos from public.mapas_cobro where libro_id = ${libroId}::uuid) as caminos,
         exists (select 1 from public.stock_inicial s join public.libros l on l.id = s.libro_id
           where s.libro_id = ${libroId}::uuid and s.modo = 'despues'
             and date_trunc('month', l.fecha_arranque::timestamp)::date = ${`${periodo}-01`}::date) as falta_stock,
         coalesce((select array_agg(mp.nombre order by mp.nombre_normalizado)
-          from public.medios_pago mp where mp.libro_id = ${libroId}::uuid and mp.estado = 'pendiente'), '{}'::text[]) as medios_pendientes
+          from public.medios_pago mp where mp.libro_id = ${libroId}::uuid and mp.estado = 'pendiente'), '{}'::text[]) as medios_pendientes,
+        (select count(*)::int from public.costos_fudo_pendientes
+          where libro_id = ${libroId}::uuid and fecha >= ${`${periodo}-01`}::date
+            and fecha < ${`${periodo}-01`}::date + interval '1 month') as costos_fudo_pendientes
     `.execute(tx);
-    const { resumen, caminos, falta_stock, medios_pendientes } = consulta.rows[0];
+    const { resumen, caminos, falta_stock, medios_pendientes, costos_fudo_pendientes } = consulta.rows[0];
     const faltantes = [...resumen.faltantes];
     if (falta_stock) faltantes.push(pendienteStock.codigo);
+    if (costos_fudo_pendientes > 0) faltantes.push('costos_fudo_sin_resolver');
     const tieneMediosPendientes = medios_pendientes.length > 0 && resumen.estado !== 'cerrado';
     if (tieneMediosPendientes) faltantes.push('medios_pago_sin_asignar');
     return {
@@ -1008,6 +1129,9 @@ export function consultarPendientesCierre(usuario: ActorOperacion, libro: string
       ...(tieneMediosPendientes ? {
         medios_pago_pendientes: medios_pendientes,
         control_medios_pago: 'esperando' as const,
+      } : {}),
+      ...(costos_fudo_pendientes > 0 ? {
+        costos_fudo_pendientes, control_costos_fudo: 'esperando' as const,
       } : {}),
       ...tableroDelMapa(caminos),
     };

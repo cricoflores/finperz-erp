@@ -34,7 +34,7 @@ function textoDeCelda(valor: ExcelJS.CellValue): string {
 
 function esAfirmativo(valor: ExcelJS.CellValue): boolean {
   const texto = normalizarClave(textoDeCelda(valor));
-  return (ENCABEZADOS_FUDO.valoresAfirmativos as readonly string[]).includes(texto);
+  return valor === true || (ENCABEZADOS_FUDO.valoresAfirmativos as readonly string[]).includes(texto);
 }
 
 function fechaDesdeDate(fecha: Date): string {
@@ -813,4 +813,129 @@ export function leerArchivoFudo(tipo: TipoArchivoFudo, contenido: Uint8Array): P
   if (tipo === 'fudo_ventas') return leerFudoVentas(contenido);
   if (tipo === 'fudo_gastos') return leerFudoGastos(contenido);
   return leerFudoMovimientosCaja(contenido);
+}
+
+function filasDesdePrimerEncabezado(
+  libro: ExcelJS.Workbook, nombre: string, columnas: readonly string[],
+) {
+  const hoja = buscarHoja(libro, nombre);
+  if (!hoja) throw new ErrorDeFormato(null, `El archivo de Fudo debe incluir la hoja "${nombre}".`);
+  const mapa = mapearFila(hoja.getRow(1));
+  const indices = columnas.map((campo) => columnaObligatoria(mapa, campo, nombre, 1));
+  const filas: { linea: number; celda: (campo: string) => ExcelJS.CellValue }[] = [];
+  hoja.eachRow((fila, linea) => {
+    if (linea === 1 || filaVacia(fila, indices)) return;
+    filas.push({ linea, celda: (campo) => fila.getCell(mapa.get(normalizarClave(campo))!).value });
+  });
+  return filas;
+}
+
+function textoRequerido(valor: ExcelJS.CellValue, linea: number, hoja: string, campo: string) {
+  const texto = textoDeCelda(valor);
+  if (!texto) throw new ErrorDeFormato(linea, `Hoja ${hoja}: falta "${campo}".`);
+  return texto;
+}
+
+export async function leerFudoProductos(contenido: Uint8Array) {
+  const libro = await abrirExcel(contenido);
+  const hoja = 'Productos';
+  return filasDesdePrimerEncabezado(libro, hoja, ['Código', 'Categoría', 'Subcategoría', 'Nombre', 'Contiene modificadores'])
+    .map(({ celda, linea }) => ({
+      codigo_fudo: textoRequerido(celda('Código'), linea, hoja, 'Código'),
+      nombre: textoRequerido(celda('Nombre'), linea, hoja, 'Nombre'),
+      categoria: textoDeCelda(celda('Categoría')) || null,
+      subcategoria: textoDeCelda(celda('Subcategoría')) || null,
+      sugiere_combo: esAfirmativo(celda('Contiene modificadores')),
+    }));
+}
+
+function cantidadFudo(valor: ExcelJS.CellValue, linea: number, hoja: string): string {
+  if (valor && typeof valor === 'object' && 'result' in valor && valor.result !== undefined) {
+    return cantidadFudo(valor.result, linea, hoja);
+  }
+  const texto = typeof valor === 'number' ? numeroADecimalExacto(valor) : textoDeCelda(valor);
+  const partes = typeof valor === 'number'
+    ? /^(\d+)(?:\.(\d+))?$/.exec(texto)
+    : /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/.exec(texto);
+  const decimales = partes?.[2] ?? '';
+  if (partes && !/[^0]/.test(decimales.slice(3))) {
+    const cantidad = BigInt(partes[1].replaceAll('.', '')) * 1000n + BigInt(decimales.slice(0, 3).padEnd(3, '0'));
+    if (cantidad > 0n && cantidad < 10n ** 18n) return cantidad.toString();
+  }
+  throw new ErrorDeFormato(linea, `Hoja ${hoja}: "Cantidad" debe ser positiva y tener hasta tres decimales.`);
+}
+
+type LineaCostoFudo = { nombre: string; cantidad_milesimas: string; costo_fudo_centavos: string };
+type AdicionFudo = LineaCostoFudo & { modificadores: LineaCostoFudo[] };
+
+function leerLineaCosto(
+  celda: (campo: string) => ExcelJS.CellValue, linea: number, hoja: string, campoNombre: string, campoCosto: string,
+): LineaCostoFudo {
+  const costo = centavosDesdeCelda(celda(campoCosto), linea, hoja, campoCosto);
+  if (costo < 0n || costo >= 10n ** 18n) {
+    throw new ErrorDeFormato(linea, `Hoja ${hoja}: "${campoCosto}" está fuera del rango permitido.`);
+  }
+  return {
+    nombre: textoRequerido(celda(campoNombre), linea, hoja, campoNombre),
+    cantidad_milesimas: cantidadFudo(celda('Cantidad'), linea, hoja),
+    costo_fudo_centavos: costo.toString(),
+  };
+}
+
+function creacionDeCosto(valor: ExcelJS.CellValue) {
+  return valor instanceof Date && !isNaN(valor.getTime()) ? valor.toISOString() : textoDeCelda(valor);
+}
+
+export async function leerFudoAdiciones(contenido: Uint8Array, venta: string): Promise<AdicionFudo[]> {
+  const libro = await abrirExcel(contenido);
+  const hoja = 'Adiciones';
+  const hojaModificadores = 'Adiciones de Modificadores';
+  const filas = filasDesdePrimerEncabezado(libro, hoja,
+    ['Id. Venta', 'Creación', 'Producto', 'Cantidad', 'Costo base', 'Costo modificadores', 'Costo total', 'Cancelada']);
+  const modificadores = filasDesdePrimerEncabezado(libro, hojaModificadores,
+    ['Id. Venta', 'Creación', 'Id. Adición', 'Producto', 'Modificador', 'Cantidad', 'Precio', 'Costo', 'Cancelada']);
+  const candidatos = new Map<string, { creacion: string; adicion: AdicionFudo | null }[]>();
+  let encontrada = false;
+
+  for (const { celda, linea } of filas) {
+    if (textoDeCelda(celda('Id. Venta')) !== venta) continue;
+    encontrada = true;
+    const producto = normalizarClave(textoRequerido(celda('Producto'), linea, hoja, 'Producto'));
+    const registro = {
+      creacion: creacionDeCosto(celda('Creación')),
+      adicion: esAfirmativo(celda('Cancelada')) ? null
+        : { ...leerLineaCosto(celda, linea, hoja, 'Producto', 'Costo base'), modificadores: [] },
+    };
+    const lista = candidatos.get(producto) ?? [];
+    lista.push(registro);
+    candidatos.set(producto, lista);
+  }
+  if (!encontrada) throw new ErrorDeFormato(null, 'La venta no figura en la hoja "Adiciones".');
+
+  // Adiciones no trae Id. Adición. Vinculamos por venta y producto, usando Creación
+  // cuando el producto se repite. Un vínculo ambiguo se rechaza antes de guardar.
+  const porId = new Map<string, { creacion: string; adicion: AdicionFudo | null }>();
+  const idPorAdicion = new Map<{ creacion: string; adicion: AdicionFudo | null }, string>();
+  for (const { celda, linea } of modificadores) {
+    if (textoDeCelda(celda('Id. Venta')) !== venta || esAfirmativo(celda('Cancelada'))) continue;
+    const id = textoRequerido(celda('Id. Adición'), linea, hojaModificadores, 'Id. Adición');
+    const producto = normalizarClave(textoRequerido(celda('Producto'), linea, hojaModificadores, 'Producto'));
+    const lista = candidatos.get(producto) ?? [];
+    const previa = porId.get(id);
+    const creacion = creacionDeCosto(celda('Creación'));
+    const posibles = lista.length === 1 ? lista : lista.filter((item) => creacion && item.creacion === creacion);
+    const vinculada = previa ?? (posibles.length === 1 ? posibles[0] : undefined);
+    if (!vinculada || !lista.includes(vinculada)
+      || (posibles.length === 1 && vinculada !== posibles[0])
+      || (idPorAdicion.has(vinculada) && idPorAdicion.get(vinculada) !== id)) {
+      throw new ErrorDeFormato(linea, 'Hoja Adiciones de Modificadores: no pudimos vincular el modificador con una única adición.');
+    }
+    porId.set(id, vinculada);
+    idPorAdicion.set(vinculada, id);
+    vinculada.adicion?.modificadores.push(leerLineaCosto(celda, linea, hojaModificadores, 'Modificador', 'Costo'));
+  }
+
+  // Supuesto #96: Costo base y Costo son totales por renglón. Costo total = Costo base
+  // + Costo modificadores. La valuación recalcula con el detalle de modificadores para no duplicarlos.
+  return [...candidatos.values()].flatMap((lista) => lista.flatMap(({ adicion }) => adicion ? [adicion] : []));
 }
