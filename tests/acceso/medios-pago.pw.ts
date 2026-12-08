@@ -110,12 +110,12 @@ test('2 · Desde Inicio elige el segundo negocio, importa Fudo, frena duplicados
   await page.goto('/');
   await expect(page.getByRole('navigation', { name: 'Elegir negocio' })).toBeVisible();
   await page.getByRole('link', { name: 'Panadería Ejemplo' }).click();
-  await expect(page.locator('.etiqueta')).toContainText('Panadería Ejemplo');
+  await expect(page.locator('.etiqueta').first()).toContainText('Panadería Ejemplo');
 
   // Entra a Importar Fudo desde Inicio.
   await page.getByRole('link', { name: 'Importar Fudo' }).click();
   await expect(page.getByRole('heading', { name: 'Importar Fudo' })).toBeVisible();
-  await expect(page.locator('.etiqueta')).toContainText('Panadería Ejemplo');
+  await expect(page.locator('.etiqueta').first()).toContainText('Panadería Ejemplo');
 
   await page.getByLabel('Archivo Excel (.xlsx)').setInputFiles({
     name: 'ventas-noviembre-ejemplo.xlsx',
@@ -143,7 +143,7 @@ test('2 · Desde Inicio elige el segundo negocio, importa Fudo, frena duplicados
   // Ir a Configuración → Medios de pago del negocio elegido.
   await page.getByRole('link', { name: 'Configuración · Medios de pago' }).click();
   await expect(page.getByRole('heading', { name: 'Medios de pago' })).toBeVisible();
-  await expect(page.locator('.etiqueta')).toContainText('Panadería Ejemplo');
+  await expect(page.locator('.etiqueta').first()).toContainText('Panadería Ejemplo');
   await expect(page.getByText('Control del cierre en Esperando.')).toBeVisible();
 
   // Asignar Efectivo → 1.1.01 Caja (Salón)
@@ -167,6 +167,6 @@ test('2 · Desde Inicio elige el segundo negocio, importa Fudo, frena duplicados
 
   // Al cambiar al primer negocio (Café Ejemplo), no aparecen los medios de Panadería Ejemplo.
   await page.getByRole('link', { name: 'Café Ejemplo' }).click();
-  await expect(page.locator('.etiqueta')).toContainText('Café Ejemplo');
+  await expect(page.locator('.etiqueta').first()).toContainText('Café Ejemplo');
   await expect(page.getByText(/todavía no hay medios de pago/i)).toBeVisible();
 });
