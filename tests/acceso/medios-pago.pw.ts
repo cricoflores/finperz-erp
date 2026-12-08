@@ -73,6 +73,14 @@ async function dosNegociosParaFudo(page: Page) {
   const detalle = await detalleRes.json() as { id: string; libros: { id: string }[] };
   const libroSegundo = detalle.libros[0].id;
 
+  await operar(page, 'responder_negocio', {
+    sujeto_id: panaderia!.id,
+    lleva_negocio: true,
+    tipo_negocio: 'gastronomia',
+    nombre: 'Panadería Ejemplo',
+    forma: 'persona_humana',
+    datos_fiscales: 'despues',
+  });
   await operar(page, 'guardar_estructura', { sujeto_id: panaderia!.id, estructura });
   await operar(page, 'guardar_mapa_cobro', { libro_id: libroSegundo });
   await operar(page, 'guardar_stock_inicial', { libro_id: libroSegundo, modo: 'despues' });
