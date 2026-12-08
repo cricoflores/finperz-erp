@@ -58,8 +58,8 @@ function asignar(nombre: string, producto_id: string) {
   return conEstado(cmd('asignar_equivalencia', { nombre, producto_id }), 200);
 }
 
-async function valorar(venta_id: string, contenido: Parameters<typeof fudoCostosEjemplo>[0], id = libro) {
-  return costear(solicitud(persona.token, '/fudo-costos', 'POST', {
+async function valorar(venta_id: string, contenido: Parameters<typeof fudoCostosEjemplo>[0], id = libro, sesion = persona) {
+  return costear(solicitud(sesion.token, '/fudo-costos', 'POST', {
     fecha: fechaVenta, venta_id, contenido_base64: await archivo(contenido),
   }), contexto(id));
 }
@@ -197,6 +197,19 @@ test('historial vigente por fecha y contabilización existente intacta, con audi
     await tx`alter table public.costos_producto disable trigger costos_producto_inmutables`;
     expect(await tx`update public.costos_producto set costo_centavos = 0 where producto_id = ${cafe} returning producto_id`)
       .toHaveLength(2);
+  });
+});
+
+test('G1 impide vaciar el historial de costos con TRUNCATE', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    const costosDelCafe = () => tx`select vigente_desde from public.costos_producto where producto_id = ${cafe}`;
+    expect(await costosDelCafe()).not.toHaveLength(0);
+    await expect(tx.savepoint((bd) => bd`truncate table public.costos_producto`)).rejects.toMatchObject({ code: 'FZ409' });
+    expect(await costosDelCafe()).not.toHaveLength(0);
+
+    await tx`alter table public.costos_producto disable trigger costos_producto_no_vaciar`;
+    await tx`truncate table public.costos_producto`;
+    expect(await costosDelCafe()).toHaveLength(0);
   });
 });
 
@@ -383,12 +396,12 @@ test('un combo suma los componentes de precio cero y espera si le falta un costo
   expect(await conEstado(pendientes(), 200)).toEqual([]);
 });
 
-async function prepararAprobacionDePrueba(tx: TransaccionPrueba) {
+async function prepararAprobacionDePrueba(tx: TransaccionPrueba, libroId = libro, usuarioId = persona.id) {
   const [{ id }] = await tx<{ id: string }[]>`insert into public.periodos
       (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo, preparado_canal)
-      values (${libro}, '2026-11-01', 'ok', ${persona.id}, 'persona', 'api') returning id`;
+      values (${libroId}, '2026-11-01', 'ok', ${usuarioId}, 'persona', 'api') returning id`;
   return (bd: TransaccionPrueba) => bd`update public.periodos
-      set aprobado_por = ${persona.id}, nombre_aprobador = 'Persona de prueba', aprobado_en = now()
+      set aprobado_por = ${usuarioId}, nombre_aprobador = 'Persona de prueba', aprobado_en = now()
       where id = ${id} returning estado`;
 }
 
@@ -403,20 +416,40 @@ async function probarBloqueoDeCierre() {
 
 test('equivalencia sin confirmar espera aun con costo Fudo, y la IA solo puede proponerla', async () => {
   const venta = 'equivalencia';
-  const adiciones = [adicion(venta, 'Filtrado de ejemplo', 1, 12)];
-  expect(await conEstado(valorar(venta, { adiciones }), 200)).toMatchObject({
-    estado: 'esperando', faltantes: [{ nombre: 'Filtrado de ejemplo', motivo: 'sin_equivalencia' }],
-  });
+  const nombre = 'Filtrado de ejemplo';
+  const adiciones = [adicion(venta, nombre, 1, 12), adicion(venta, 'Café', 1, 5)];
+  const modificadores = [modificador(venta, 'Café', nombre, 1, 7)];
+  const recalcular = () => conEstado(valorar(venta, { adiciones, modificadores }), 200);
+  const faltantes = [
+    { nombre, motivo: 'sin_equivalencia', es_modificador: false },
+    { nombre, motivo: 'sin_equivalencia', es_modificador: true },
+  ];
+  const sinEquivalencia = { estado: 'esperando', costo_centavos: null, faltantes };
+  expect(await recalcular()).toMatchObject(sinEquivalencia);
   const datos = { libro_id: libro, nombre: 'Filtrádo de ejemplo', producto_id: cafe };
   await conEstado(app(solicitud(persona.token, '/app/operaciones/cambiar_llave_ia', 'POST', {
     libro_id: libro, modo: 'reglas_aprobadas',
   }), { params: Promise.resolve({ operacion: 'cambiar_llave_ia' }) }), 200);
   expect(await porMcp('proponer_equivalencia', datos)).toEqual({ id: cafe });
+  expect(await recalcular()).toMatchObject(sinEquivalencia);
+
+  await enTransaccionDePrueba(async (tx) => {
+    const [{ definicion }] = await tx<{ definicion: string }[]>`
+      select pg_get_functiondef('finperz_privado.calcular_costo_fudo(uuid,date,jsonb)'::regprocedure) as definicion`;
+    const conPropuesta = definicion.replaceAll('e.producto_id', 'coalesce(e.producto_id, e.producto_propuesto_id)');
+    expect(conPropuesta).not.toBe(definicion);
+    await tx.unsafe(conPropuesta);
+    expect(await tx`select c.costo_centavos::text, c.faltantes from public.costos_fudo_pendientes p
+      cross join lateral finperz_privado.calcular_costo_fudo(p.libro_id, p.fecha, p.adiciones) c
+      where p.libro_id = ${libro} and p.fecha = ${fechaVenta} and p.venta_id = ${venta}`)
+      .toEqual([{ costo_centavos: '2400', faltantes: [] }]);
+  });
+
   expect(await porMcp('asignar_equivalencia', datos)).toMatchObject({ estado: 403 });
   expect(await conEstado(pendientes(), 200)).toEqual(expect.arrayContaining([expect.objectContaining({ venta_id: venta })]));
   await asignar(datos.nombre, cafe);
   expect(await conEstado(pendientes(), 200)).toEqual([]);
-  expect(await conEstado(valorar(venta, { adiciones }), 200)).toMatchObject({ costo_centavos: '1200' });
+  expect(await recalcular()).toMatchObject({ costo_centavos: '2400' });
 
   // Control negativo sobre la misma barrera que usa MCP, en una transacción que se revierte.
   await enTransaccionDePrueba(async (tx) => {
@@ -448,6 +481,38 @@ test('G5 impide leer o usar un producto ajeno, y quitar el filtro de la polític
       using (exists (select 1 from public.libros l))`;
     await comoUsuarioSQL(tx, tercero.id, { actor_tipo: 'persona', canal: 'api' });
     await expect(verificar(tx)).rejects.toThrow();
+  });
+});
+
+test('G5 ignora el producto y el costo de otro libro al valuar adiciones y modificadores', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    const nombre = `Galleta de ejemplo ${randomUUID()}`;
+    const nombreLocal = `Café de ejemplo ${randomUUID()}`;
+    const [{ id }] = await tx<{ id: string }[]>`insert into public.productos (libro_id, nombre)
+      values (${otroLibro}, ${nombre}) returning id`;
+    await tx`insert into public.productos_equivalencias (libro_id, nombre, producto_id)
+      values (${otroLibro}, ${nombre}, ${id}), (${libro}, ${nombreLocal}, ${cafe})`;
+    await tx`insert into public.costos_producto (libro_id, producto_id, vigente_desde, costo_centavos)
+      values (${otroLibro}, ${id}, '2026-11-01', 4321)`;
+
+    const linea = { nombre, cantidad_milesimas: '1000', costo_fudo_centavos: '0' };
+    const adiciones = [
+      { ...linea, modificadores: [] },
+      { nombre: nombreLocal, cantidad_milesimas: '1000', costo_fudo_centavos: '200', modificadores: [linea] },
+    ];
+    const calcular = () => tx`select costo_centavos::text, faltantes
+      from finperz_privado.calcular_costo_fudo(${libro}, ${fechaVenta}, ${tx.json(adiciones)})`;
+    expect(await calcular()).toEqual([{ costo_centavos: null, faltantes: [
+      { nombre, motivo: 'sin_equivalencia', es_modificador: false },
+      { nombre, motivo: 'sin_equivalencia', es_modificador: true },
+    ] }]);
+
+    const [{ definicion }] = await tx<{ definicion: string }[]>`
+      select pg_get_functiondef('finperz_privado.calcular_costo_fudo(uuid,date,jsonb)'::regprocedure) as definicion`;
+    const sinFiltroDeLibro = definicion.replaceAll(/[epc]\.libro_id = p_libro and /g, '');
+    expect(sinFiltroDeLibro).not.toBe(definicion);
+    await tx.unsafe(sinFiltroDeLibro);
+    expect(await calcular()).toEqual([{ costo_centavos: '8842', faltantes: [] }]);
   });
 });
 
@@ -491,5 +556,63 @@ test('los comandos SQL de un producto rechazan el identificador nulo o ausente',
           .rejects.toMatchObject({ code: 'FZ400', message: 'Elegí un producto de este libro.' });
       }
     }
+  });
+});
+
+test('repetir una clave de producto da 403 si el usuario perdió el permiso de confirmar', async () => {
+  const operador = await entrar(`bp-operador-${randomUUID()}@example.com`, true);
+  await conPostgres(async (bd) => {
+    await bd`insert into public.usuarios (id) values (${operador.id})`;
+    await bd`insert into public.membresias (sujeto_id, usuario_id, rol, permisos, especialidad)
+      values (${sujeto}, ${operador.id}, 'profesional', array['ver', 'confirmar_propuestas'], 'contador')`;
+  });
+  const clave = randomUUID();
+  const datos = { producto_id: cafe, subcategoria: 'Cafés de ejemplo' };
+  const editar = () => cmd('editar_producto', datos, libro, operador, clave);
+  expect(await conEstado(editar(), 200)).toEqual({ id: cafe });
+  await conPostgres((bd) => bd`update public.membresias set permisos = array['ver']
+    where sujeto_id = ${sujeto} and usuario_id = ${operador.id}`);
+  await conEstado(catalogo(solicitud(operador.token, '/productos'), contexto(libro)), 200);
+  expect(await conEstado(editar(), 403)).toMatchObject({ error: 'No tenés permiso para confirmar propuestas.' });
+
+  await enTransaccionDePrueba(async (tx) => {
+    const [{ definicion }] = await tx<{ definicion: string }[]>`
+      select pg_get_functiondef('public.ejecutar_comando(uuid,text,jsonb)'::regprocedure) as definicion`;
+    const sinRevalidar = definicion.replace(
+      '      perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);\n    end if;\n    return query select v_pedido.respuesta, true;',
+      '    end if;\n    return query select v_pedido.respuesta, true;');
+    expect(sinRevalidar).not.toBe(definicion);
+    await tx.unsafe(sinRevalidar);
+    await comoUsuarioSQL(tx, operador.id, { actor_tipo: 'persona', canal: 'api' });
+    expect(await tx`select respuesta, repetido from public.ejecutar_comando(
+      ${clave}, 'editar_producto', ${tx.json({ ...datos, libro_id: libro })})`)
+      .toEqual([{ respuesta: { id: cafe }, repetido: true }]);
+  });
+});
+
+test('G2 impide costear una venta en un mes cerrado', async () => {
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    const aprobar = await prepararAprobacionDePrueba(tx, otroLibro, tercero.id);
+    expect(await aprobar(tx)).toEqual([{ estado: 'cerrado' }]);
+  }));
+  const venta = 'venta-de-mes-cerrado';
+  const nombre = 'Galleta de ejemplo';
+  expect(await conEstado(valorar(venta, { adiciones: [adicion(venta, nombre, 1, 0)] }, otroLibro, tercero), 409))
+    .toMatchObject({ error: expect.stringContaining('El período 11/2026 está cerrado.') });
+
+  await enTransaccionDePrueba(async (tx) => {
+    const [{ definicion }] = await tx<{ definicion: string }[]>`
+      select pg_get_functiondef('finperz_privado.operar_productos(text,uuid,jsonb)'::regprocedure) as definicion`;
+    const sinComprobarMes = definicion.replace('perform finperz_privado.exigir_periodo_abierto(p_libro, v_fecha);', '');
+    expect(sinComprobarMes).not.toBe(definicion);
+    await tx.unsafe(sinComprobarMes);
+    await comoUsuarioSQL(tx, tercero.id, { actor_tipo: 'persona', canal: 'api' });
+    const datos = { libro_id: otroLibro, fecha: fechaVenta, venta_id: venta, adiciones: [
+      { nombre, cantidad_milesimas: '1000', costo_fudo_centavos: '0', modificadores: [] },
+    ] };
+    expect(await tx`select respuesta from public.ejecutar_comando(${randomUUID()}, 'costear_venta_fudo', ${tx.json(datos)})`)
+      .toMatchObject([{ respuesta: { estado: 'esperando', venta_id: venta } }]);
+    expect(await tx`select venta_id from public.costos_fudo_pendientes
+      where libro_id = ${otroLibro} and fecha = ${fechaVenta} and venta_id = ${venta}`).toEqual([{ venta_id: venta }]);
   });
 });
