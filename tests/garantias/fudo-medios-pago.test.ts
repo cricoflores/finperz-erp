@@ -1,7 +1,7 @@
 // R1-A (#85): medios de pago por negocio e importador determinista de Fudo.
 // Garantías G3, G4, G5, G6, G8 y criterio R1.7, con sus controles negativos.
 // Todos los datos son inventados ("Café Ejemplo").
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { POST as aprobar } from '../../apps/web/app/api/v1/cierres/[id]/route';
@@ -372,6 +372,7 @@ test('7 · R1.7 persistido + control negativo: octubre cerrado no crea propuesta
 
   // Control negativo R1.7: si octubre no está aprobado, el mismo renglón de octubre sí se importa.
   await enTransaccionDePrueba(async (tx) => {
+    await tx`alter table public.periodos disable trigger user`;
     await tx`update public.periodos set aprobado_por = null, aprobado_en = null where libro_id = ${libroId} and mes = '2026-10-01'`;
     await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
     const [{ respuesta }] = await tx`
@@ -382,7 +383,7 @@ test('7 · R1.7 persistido + control negativo: octubre cerrado no crea propuesta
           libro_id: libroId,
           formato: 'fudo_ventas',
           nombre_archivo: 'control-negativo-octubre.xlsx',
-          huella: 'cn-octubre-' + randomUUID(),
+          huella: createHash('sha256').update('cn-octubre-' + randomUUID()).digest('hex'),
           filas: [{
             linea: 2, fecha: '2026-10-28', concepto: 'Venta Fudo · Efectivo · #V-CN', sentido: 'entrada',
             importe: '310000', propina: '0', medio_pago: 'Efectivo', tipo_movimiento: 'venta',
@@ -411,7 +412,7 @@ test('8 · G3 atomicidad: un fallo tras la primera escritura revierte importaci�
           libro_id: libroId,
           formato: 'fudo_ventas',
           nombre_archivo: 'fallo-mitad.xlsx',
-          huella: 'g3-' + randomUUID(),
+          huella: createHash('sha256').update('g3-' + randomUUID()).digest('hex'),
           filas: [
             {
               linea: 2, fecha: '2026-11-10', concepto: 'Venta Fudo · Medio Rollback Ejemplo · #V-G3-1',
