@@ -72,7 +72,8 @@
     banco: '<path d="M3 21h18"/><path d="M4 10h16"/><path d="M12 3 4 7h16z"/><path d="M6 10v8M10 10v8M14 10v8M18 10v8"/>',
     afuera: '<path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>',
     persona: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
-    play: '<path d="M7 4.5v15l12-7.5z"/>'
+    play: '<path d="M7 4.5v15l12-7.5z"/>',
+    bajar: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>'
   };
   function ic(n, cls) { return '<svg class="ic' + (cls ? " " + cls : "") + '" viewBox="0 0 24 24" aria-hidden="true">' + (IC[n] || "") + "</svg>"; }
 
@@ -81,7 +82,7 @@
     cafe: {
       id: "cafe", nombre: "Café Ejemplo", ini: "CE", forma: "Café Ejemplo SAS", cuit: "30-00000000-1", condicion: "Responsable inscripto",
       mes: "noviembre", mesTitulo: "Noviembre 2026", proximo: 455,
-      cuentas: [["1.1.01", "Caja del local"], ["1.1.02", "Banco Norte"], ["1.1.03", "Banco Sur"], ["1.1.04", "Billetera virtual"], ["1.1.05", "Tarjetas a cobrar"],
+      cuentas: [["1.1.01", "Caja del local"], ["1.1.02", "Banco Norte"], ["1.1.03", "Banco Sur"], ["1.1.04", "Billetera virtual"], ["1.1.05", "Tarjetas a cobrar"], ["1.1.06", "Clientes con cuenta corriente"],
         ["2.1.01", "Proveedores"], ["2.1.02", "Sueldos a pagar"], ["3.1.02", "Cuenta particular de socios"],
         ["4.1.01", "Ventas salón"], ["4.1.02", "Ventas delivery propio"], ["4.1.03", "Ventas apps de delivery"],
         ["5.1.01", "Mercadería (costo)"], ["5.2.01", "Sueldos y cargas"], ["5.2.02", "Alquiler"], ["5.2.03", "Servicios"], ["5.2.04", "Comisiones de cobro"],
@@ -122,7 +123,7 @@
     software: {
       id: "software", nombre: "Software Ejemplo", ini: "SE", forma: "Ana Ejemplo (monotributo)", cuit: "27-00000000-0", condicion: "Monotributo",
       mes: "noviembre", mesTitulo: "Noviembre 2026", proximo: 207,
-      cuentas: [["1.1.01", "Banco Norte"], ["1.1.02", "Billetera virtual"], ["1.2.01", "Clientes · lo que te deben"], ["3.1.01", "Retiros de la titular"],
+      cuentas: [["1.1.01", "Banco Norte"], ["1.1.02", "Billetera virtual"], ["1.2.01", "Clientes · lo que te deben"], ["2.1.01", "Proveedores"], ["3.1.01", "Retiros de la titular"],
         ["4.1.01", "Ventas de abonos"], ["4.1.02", "Ventas de proyectos"], ["4.1.03", "Soporte por hora"],
         ["5.2.01", "Servicios en la nube"], ["5.2.02", "Monotributo"], ["5.2.03", "Software y licencias"], ["5.2.04", "Coworking"], ["5.2.05", "Otros gastos"]],
       asientos: [
@@ -196,7 +197,8 @@
   function base() {
     return { negocio: "cafe", hechos: [], metricas: ["ventas", "resultado", "plata", "gasto"], bandeja: {}, reglas: [], extras: { cafe: [], software: [] },
       revertidos: { cafe: {}, software: {} }, cajaArreglada: false, cerrado: {}, gastos: [], ingresos: [], avisos: [],
-      finTab: "resumen", presup: {}, categorias: [], arrastre: {}, metas: {}, chat: [], saldadoIdx: null };
+      finTab: "resumen", presup: {}, categorias: [], arrastre: {}, metas: {}, chat: [], saldadoIdx: null,
+      pagos: {}, cobros: {}, importados: {}, imp: {}, resumenes: {}, hon: {}, infTab: "resultados", infVer: "oficial", estTab: "clientes" };
   }
   var S = (function () {
     var b = base(), d = null;
@@ -207,12 +209,13 @@
   function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch (e) { /* sin almacenamiento: sigue andando en memoria */ } }
 
   var ui = { bandejaTab: "esperando", corrigiendo: null, personalizar: false, revertir: null, capa: null, carga: null, corriendo: false, resultadoCierre: null, filtrosAbiertos: false, mapeo: {} };
-  var F = { desde: "2026-11-01", hasta: "2026-11-30", cuenta: "", origen: "", q: "" };
+  var F = { desde: "2026-11-01", hasta: HOY, cuenta: "", origen: "", q: "" };
 
   /* ================= Cálculos ================= */
   function nombreCuenta(neg, cod) { var c = neg.cuentas.filter(function (x) { return x[0] === cod; })[0]; return c ? c[1] : cod; }
-  function pendientes(neg) { return neg.bandeja.filter(function (b) { return !S.bandeja[neg.id + ":" + b.id]; }); }
-  function confirmados(neg) { return neg.bandeja.filter(function (b) { return S.bandeja[neg.id + ":" + b.id]; }); }
+  function bandejaDe(neg) { return neg.bandeja.concat((S.importados || {})[neg.id] || []); }
+  function pendientes(neg) { return bandejaDe(neg).filter(function (b) { return !S.bandeja[neg.id + ":" + b.id]; }); }
+  function confirmados(neg) { return bandejaDe(neg).filter(function (b) { return S.bandeja[neg.id + ":" + b.id]; }); }
   function asientos(neg) {
     return neg.asientos.concat(S.extras[neg.id] || []).slice().sort(function (a, b) { return a.f === b.f ? b.n - a.n : (a.f < b.f ? 1 : -1); });
   }
@@ -220,7 +223,7 @@
   function total(a) { return a.l.reduce(function (s, x) { return s + x[1]; }, 0); }
   function proximoNro(neg) { var t = asientos(neg).reduce(function (m, a) { return Math.max(m, a.n); }, 0); return Math.max(t + 1, neg.proximo); }
   function controles(neg) {
-    var p = pendientes(neg).length;
+    var p = pendientes(neg).filter(function (b) { return b.f <= FIN_NOV; }).length;
     if (neg.id === "software") {
       return [
         { id: "s1", que: "Facturas emitidas contra el libro", det: "11 abonos y 1 proyecto: " + fmt(1760000) + " en los dos lados.", estado: "cierra" },
@@ -269,17 +272,17 @@
     return { cuentas: cuentas, tarjetas: tarjetas, rubros: rubros, disp: disp, gast: gast, pres: pres, tarj: tarj, compartidos: compartidos, teDeben: teDeben, debes: debes, metas: metas };
   }
   function suma(arr) { return arr.reduce(function (s, x) { return s + x[1]; }, 0); }
-  function topeUsado() { return NEG.software.m.serie.reduce(function (s, x) { return s + x; }, 0); }
+  function topeUsado() { return NEG.software.m.serie.reduce(function (s, x) { return s + x; }, 0) + honLote(); }
 
   /* ================= Ruteo por hash ================= */
   function ruta() {
     var p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
     if (!p.length || p[0] === "oficina") return { vista: "oficina" };
-    if (p[0] === "estudio") return { vista: "pronto", sec: "estudio" };
+    if (p[0] === "estudio") return { vista: "estudio" };
     var neg = NEG[p[0]];
     if (!neg) return { vista: "oficina" };
     var sec = SECCIONES[p[1]] ? p[1] : "inicio";
-    var vista = { inicio: "inicio", cierre: "cierre", bandeja: "bandeja", movimientos: "movimientos" }[sec] || "pronto";
+    var vista = { inicio: "inicio", cierre: "cierre", bandeja: "bandeja", movimientos: "movimientos", ventas: "ventas", compras: "compras", tesoreria: "tesoreria", importar: "importar", informes: "informes" }[sec] || "pronto";
     return { vista: vista, neg: neg, sec: sec, param: p[2] ? parseInt(p[2], 10) : null };
   }
   var R = ruta(), rutaPrevia = "";
@@ -291,8 +294,9 @@
   }
   function selectores(dentroDelCajon) {
     var enNeg = !!R.neg, n = negActual();
-    return '<button class="sel sel-oficina" type="button" data-act="menu-oficina" aria-haspopup="menu" aria-expanded="false">' + ic("oficina") +
-      '<span class="txt">Mi oficina</span>' + ic("chev", "chev") + "</button>" +
+    var est = R.vista === "estudio";
+    return '<button class="sel sel-oficina" type="button" data-act="menu-oficina" aria-haspopup="menu" aria-expanded="false">' + ic(est ? "estudio" : "oficina") +
+      '<span class="txt">' + (est ? "Mi estudio" : "Mi oficina") + '</span>' + ic("chev", "chev") + "</button>" +
       (dentroDelCajon ? "" : '<span class="barra" aria-hidden="true">/</span>') +
       '<button class="sel sel-negocio" type="button" data-act="menu-negocio" aria-haspopup="menu" aria-expanded="false" aria-label="Elegir negocio">' +
       (enNeg ? '<span class="chip-ini" aria-hidden="true">' + n.ini + '</span><span class="txt">' + n.nombre + "</span>" : '<span class="txt vacio"><span class="solo-ancho">Elegí un negocio</span><span class="solo-movil">Negocios</span></span>') + ic("chev", "chev") + "</button>";
@@ -304,21 +308,21 @@
       '<div class="lado-cab"><a class="logo" href="#/oficina" aria-label="finperz, ir a tu oficina">finperz<i aria-hidden="true"></i></a>' +
       '<button class="redondo hamburguesa" type="button" data-act="cerrar-cajon" aria-label="Cerrar el menú">' + ic("x") + "</button></div>" +
       '<div class="lado-sel">' + selectores(true) + "</div>" +
-      '<ul class="nav">' + navLink("#/oficina", "oficina", "Mi oficina", R.vista === "oficina") + "</ul>" +
+      '<ul class="nav">' + navLink("#/oficina", "oficina", "Mi oficina", R.vista === "oficina") + navLink("#/estudio", "estudio", "Mi estudio", R.vista === "estudio") + "</ul>" +
       '<div class="negocio-cab"><span class="label">Negocio</span><strong>· ' + n.nombre + "</strong></div>" +
       '<ul class="nav">' + navLink("#/" + n.id + "/inicio", "inicio", "Inicio", s === "inicio") + "</ul>" +
       '<div class="nav-grupo"><div class="nav-titulo"><span class="label">Gestión</span></div><ul class="nav">' +
-      navLink("#/" + n.id + "/ventas", "ventas", "Ventas", s === "ventas", pronto) +
-      navLink("#/" + n.id + "/compras", "compras", "Compras", s === "compras", pronto) +
+      navLink("#/" + n.id + "/ventas", "ventas", "Ventas", s === "ventas") +
+      navLink("#/" + n.id + "/compras", "compras", "Compras", s === "compras") +
       navLink("#/" + n.id + "/stock", "stock", "Stock", s === "stock", pronto) +
-      navLink("#/" + n.id + "/tesoreria", "tesoreria", "Tesorería", s === "tesoreria", pronto) + "</ul></div>" +
+      navLink("#/" + n.id + "/tesoreria", "tesoreria", "Tesorería", s === "tesoreria") + "</ul></div>" +
       '<div class="nav-grupo"><div class="nav-titulo"><span class="label">Contabilidad</span></div><ul class="nav">' +
       navLink("#/" + n.id + "/cierre", "cierre", "Tablero de cierre", s === "cierre", S.cerrado[n.id] ? ic("candado") : "") +
-      navLink("#/" + n.id + "/importar", "importar", "Importar", s === "importar", pronto) +
+      navLink("#/" + n.id + "/importar", "importar", "Importar", s === "importar") +
       navLink("#/" + n.id + "/bandeja", "bandeja", "Bandeja", s === "bandeja", p ? '<span class="cuenta-badge" aria-label="' + p + ' esperando">' + p + "</span>" : "") +
       navLink("#/" + n.id + "/movimientos", "movimientos", "Movimientos", s === "movimientos") +
       navLink("#/" + n.id + "/libro", "libro", "Libro", s === "libro", pronto) +
-      navLink("#/" + n.id + "/informes", "informes", "Informes", s === "informes", pronto) + "</ul></div>" +
+      navLink("#/" + n.id + "/informes", "informes", "Informes", s === "informes") + "</ul></div>" +
       '<div class="lado-pie"><span class="label">Prototipo · datos inventados</span><button class="link chico muted reiniciar-movil" type="button" data-act="reiniciar" style="margin-top:8px">Volver a los datos de ejemplo</button></div>';
   }
   function temaActual() {
@@ -361,7 +365,7 @@
   var CATALOGO = [
     { id: "ventas", t: "Ventas de tus negocios", v: function () { return NEG.cafe.m.ventas.act + NEG.software.m.ventas.act; }, d: function () { var a = NEG.cafe.m.ventas.ant + NEG.software.m.ventas.ant; return variacion(NEG.cafe.m.ventas.act + NEG.software.m.ventas.act, a).txt + " contra octubre"; } },
     { id: "resultado", t: "Resultado sumado de noviembre", v: function () { return NEG.cafe.m.resultado.act + NEG.software.m.resultado.act; }, d: function () { return "Café Ejemplo y Software Ejemplo"; } },
-    { id: "plata", t: "Caja y bancos de tus negocios", v: function () { return suma(NEG.cafe.m.dinero) + suma(NEG.software.m.dinero); }, d: function () { return "Hoy, en 6 cuentas"; } },
+    { id: "plata", t: "Caja y bancos de tus negocios", v: function () { return suma(plataHoy(NEG.cafe)) + suma(plataHoy(NEG.software)); }, d: function () { return "Hoy, en 6 cuentas"; } },
     { id: "gasto", t: "Tu gasto de diciembre", v: function () { return personal().gast; }, d: function () { var p = personal(); return "De " + fmt(p.pres) + " de presupuesto"; } },
     { id: "disponible", t: "Tu plata disponible", v: function () { return personal().disp; }, d: function () { return "Bancos, billetera y efectivo"; } },
     { id: "deben", t: "Lo que te deben", v: function () { return 1886400; }, d: function () { return "Tarjetas a cobrar y clientes"; } },
@@ -384,7 +388,7 @@
         '<div class="tit"><span class="chip-ini" aria-hidden="true">' + n.ini + '</span><div><h3>' + n.nombre + '</h3><div class="chico muted">' + n.condicion + " · CUIT " + n.cuit + "</div></div>" + ic("flecha", "ir") + "</div>" +
         '<div class="tres"><div><div class="label">Ventas nov.</div><div class="v">' + corto(m.ventas.act) + '</div><div class="d">' + variacion(m.ventas.act, m.ventas.ant).txt + "</div></div>" +
         '<div><div class="label">Resultado</div><div class="v">' + corto(m.resultado.act) + '</div><div class="d">Margen ' + pct(m.resultado.act / m.ventas.act * 100) + "</div></div>" +
-        '<div><div class="label">Caja y bancos</div><div class="v">' + corto(suma(m.dinero)) + '</div><div class="d">Hoy</div></div></div>' +
+        '<div><div class="label">Caja y bancos</div><div class="v">' + corto(suma(plataHoy(n))) + '</div><div class="d">Hoy</div></div></div>' +
         '<div class="linea-cierre"><div class="segs" aria-hidden="true">' + segs + "</div><span>" +
         (cerrado ? "Noviembre cerrado" : "Cierre de noviembre: " + r.ok + " de " + r.total + " controles cierran") + "</span></div></a>";
     }).join("");
@@ -448,12 +452,12 @@
     var m = neg.m, vA = variacion(m.ventas.act, m.ventas.ant), vY = variacion(m.ventas.act, m.ventas.anio);
     var tk = neg.id === "cafe" ? m.ventas.act / m.tickets.act : m.ticketBase / m.tickets.act;
     var tkAnt = neg.id === "cafe" ? m.ventas.ant / m.tickets.ant : 1200000 / m.tickets.ant;
-    var dinero = suma(m.dinero), totGastos = suma(m.gastos), totCanales = suma(m.canales), r = resumenCierre(neg), cerrado = S.cerrado[neg.id];
+    var plata = plataHoy(neg), dinero = suma(plata), totGastos = suma(m.gastos), totCanales = suma(m.canales), r = resumenCierre(neg), cerrado = S.cerrado[neg.id];
     function cmp(t, v) { return "<span>" + t + ' <b class="' + (v.v < 0 ? "neg" : "") + '">' + v.txt + "</b></span>"; }
     var kpis = '<div class="kpis">' +
       '<div class="card"><span class="label">Ventas de noviembre</span><div class="kpi" data-cuenta="' + m.ventas.act + '">' + corto(m.ventas.act) + '</div><div class="num muted" style="text-align:left;font-size:13px">' + fmt(m.ventas.act) + '</div><div class="compara">' + cmp("Contra octubre", vA) + cmp("Contra nov. 2025", vY) + "</div></div>" +
       '<div class="card"><span class="label">Resultado del mes</span><div class="kpi" data-cuenta="' + m.resultado.act + '">' + corto(m.resultado.act) + '</div><div class="num muted" style="text-align:left;font-size:13px">' + fmt(m.resultado.act) + '</div><div class="compara"><span>Margen <b>' + pct(m.resultado.act / m.ventas.act * 100) + "</b></span>" + cmp("Contra octubre", variacion(m.resultado.act, m.resultado.ant)) + "</div></div>" +
-      '<div class="card"><span class="label">Caja y bancos hoy</span><div class="kpi" data-cuenta="' + dinero + '">' + corto(dinero) + '</div><div class="num muted" style="text-align:left;font-size:13px">' + fmt(dinero) + '</div><div class="compara"><span>En ' + m.dinero.length + " cuentas, al " + fcorta(HOY) + "</span></div></div>" +
+      '<div class="card"><span class="label">Caja y bancos hoy</span><div class="kpi" data-cuenta="' + dinero + '">' + corto(dinero) + '</div><div class="num muted" style="text-align:left;font-size:13px">' + fmt(dinero) + '</div><div class="compara"><span>En ' + plata.length + " cuentas, al " + fcorta(HOY) + "</span></div></div>" +
       '<div class="card"><span class="label">' + m.ticketTitulo + '</span><div class="kpi">' + fmtEntero(tk) + '</div><div class="num muted" style="text-align:left;font-size:13px">' + miles(m.tickets.act) + " " + m.ticketUnidad + '</div><div class="compara">' + cmp("Contra octubre", variacion(tk, tkAnt)) + "</div></div></div>";
     var maxG = m.gastos[0][1];
     var rubros = m.gastos.map(function (g) {
@@ -461,9 +465,9 @@
     }).join("");
     var canales = '<div class="canal-barra" role="img" aria-label="Reparto de ventas por canal">' + m.canales.map(function (c) { return '<span style="flex:' + c[1] + '"></span>'; }).join("") + "</div>" +
       m.canales.map(function (c, i) { return '<div class="leyenda-fila c' + (i + 1) + '"><i aria-hidden="true"></i><span>' + c[0] + '</span><span class="chico muted">' + pct(c[1] / totCanales * 100, 0) + '</span><span class="num">' + fmt(c[1]) + "</span></div>"; }).join("");
-    var cuentas = '<div class="cuentas-lista">' + m.dinero.map(function (d) { return '<div class="fila"><span>' + d[0] + '</span><span class="num">' + fmt(d[1]) + "</span></div>"; }).join("") +
+    var cuentas = '<div class="cuentas-lista">' + plata.map(function (d) { return '<div class="fila"><span>' + d[0] + '</span><span class="num">' + fmt(d[1]) + "</span></div>"; }).join("") +
       '<div class="fila" style="border-top:1px solid var(--ink);font-weight:500"><span>Total</span><span class="num" style="font-weight:500">' + fmt(dinero) + "</span></div></div>";
-    var acc = [["ventas", "Ventas", neg.accesos.ventas], ["compras", "Compras", neg.accesos.compras], ["stock", "Stock", neg.accesos.stock], ["tesoreria", "Tesorería", fmt(dinero) + " en " + m.dinero.length + " cuentas"]].map(function (a) {
+    var acc = [["ventas", "Ventas", textoVentas(neg)], ["compras", "Compras", textoCompras(neg)], ["stock", "Stock", neg.accesos.stock], ["tesoreria", "Tesorería", fmt(dinero) + " en " + plata.length + " cuentas"]].map(function (a) {
       return '<a class="card acceso" href="#/' + neg.id + "/" + a[0] + '"><div class="cab"><span class="ic-caja">' + ic(a[0]) + "</span>" + ic("flecha") + "</div><div><h3>" + a[1] + '</h3><div class="dato">' + a[2] + "</div></div></a>";
     }).join("");
     var segs = ""; for (var i = 0; i < r.total; i++) segs += "<span" + (i < r.ok ? ' class="' + (cerrado ? "ink" : "on") + '"' : "") + "></span>";
@@ -599,7 +603,7 @@
       '<span class="chico muted" style="display:inline-flex;gap:6px;align-items:center">' + ic("regla") + reglas + (reglas === 1 ? " regla aprendida" : " reglas aprendidas") + "</span></div>" + cuerpo;
   }
   function confirmarRenglon(neg, id, cuentaElegida, regla) {
-    var b = neg.bandeja.filter(function (x) { return x.id === id; })[0];
+    var b = bandejaDe(neg).filter(function (x) { return x.id === id; })[0];
     if (!b) return;
     var cuenta = cuentaElegida || b.prop, contra = b.contra, n = proximoNro(neg);
     if (b.tipo === "medio") { contra = ui.mapeo[id]; if (!contra) return; }
@@ -645,7 +649,7 @@
   function vistaMovimientos(neg) {
     var cuentas = '<option value="">Todas</option>' + opcionesCuentas(neg, F.cuenta);
     var origenes = '<option value="">Todos</option>' + ORIGENES.map(function (o) { return '<option' + (F.origen === o ? " selected" : "") + ">" + o + "</option>"; }).join("");
-    return '<div class="encabezado"><div><span class="label">/ Contabilidad · ' + neg.nombre + ' :</span><h1>Movimientos.</h1><p class="bajada">El libro diario (asientos) de ' + neg.mes + ". Cada asiento muestra de dónde salió.</p></div>" +
+    return '<div class="encabezado"><div><span class="label">/ Contabilidad · ' + neg.nombre + ' :</span><h1>Movimientos.</h1><p class="bajada">El libro diario (asientos) de ' + neg.mes + " y lo que va de diciembre. Cada asiento muestra de dónde salió.</p></div>" +
       '<button class="btn btn-ink" type="button" data-act="abrir-carga"' + (S.cerrado[neg.id] ? ' disabled title="Noviembre está cerrado"' : "") + ">" + ic("mas") + "Cargar a mano</button></div>" +
       '<div class="filtros' + (ui.filtrosAbiertos ? " abiertos" : "") + '" role="search">' +
       '<div class="campo buscar-campo"><label for="f-q">Buscar</label><div class="buscar">' + ic("buscar") + '<input type="search" id="f-q" data-f="q" placeholder="Concepto, número o archivo" value="' + esc(F.q) + '"></div></div>' +
@@ -698,7 +702,7 @@
   function revertir(neg, n) {
     var a = asiento(neg, n); if (!a) return;
     var nn = proximoNro(neg);
-    S.extras[neg.id].push({ n: nn, f: "2026-11-30", c: "Reversión del asiento " + nro(n) + " · " + a.c, o: "Reversión", ref: "Revertido por Ana Ejemplo el " + fcorta(HOY), l: a.l.map(function (x) { return [x[0], x[2], x[1]]; }), de: n });
+    S.extras[neg.id].push({ n: nn, f: a.f > FIN_NOV ? HOY : "2026-11-30", c: "Reversión del asiento " + nro(n) + " · " + a.c, o: "Reversión", ref: "Revertido por Ana Ejemplo el " + fcorta(HOY), l: a.l.map(function (x) { return [x[0], x[2], x[1]]; }), de: n });
     S.revertidos[neg.id] = S.revertidos[neg.id] || {}; S.revertidos[neg.id][n] = nn;
     guardar(); ui.revertir = null; ultimoNuevo = nn;
     location.hash = "#/" + neg.id + "/movimientos/" + nn;
@@ -907,6 +911,628 @@
       '<div class="hoja-cuerpo" role="tabpanel">' + cuerpo + "</div></section>";
   }
 
+  /* ================= Gestión: datos inventados ================= */
+  // Proveedores, clientes con cuenta corriente, lo que vence en los próximos 7 días, archivos de ejemplo e informes.
+  // Los saldos al 30/11 son los del balance: Proveedores a pagar = facturas pendientes al 30/11; clientes = facturas sin cobrar.
+  var FIN_NOV = "2026-11-30";
+  function sumarDias(iso, n) { var d = fdate(iso); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function diasEntre(a, b) { return Math.round((fdate(b) - fdate(a)) / 864e5); }
+  var EN7 = sumarDias(HOY, 7);
+  var TRAMOS = ["Al día", "1 a 30 días", "31 a 60 días", "61 a 90 días", "Más de 90 días"];
+  function tramo(v) { var d = diasEntre(v, HOY); return d <= 0 ? 0 : d <= 30 ? 1 : d <= 60 ? 2 : d <= 90 ? 3 : 4; }
+  function venceTxt(v) {
+    var d = diasEntre(HOY, v);
+    if (d < 0) return "Venció hace " + (-d) + (d === -1 ? " día" : " días");
+    if (d === 0) return "Vence hoy";
+    if (d === 1) return "Vence mañana";
+    return "Vence en " + d + " días";
+  }
+  var GES = {
+    cafe: {
+      cajas: { "1.1.01": "Caja", "1.1.02": "Banco", "1.1.03": "Banco", "1.1.04": "Billetera" }, ctaCli: "1.1.06", ctaProv: "2.1.01", pagoDef: "1.1.02",
+      prov: [
+        { id: "ld", n: "Lácteos Inventados", datos: "CUIT 30-00000000-9 (inventado) · leche y crema · paga a 15 días", fact: [
+          { id: "f3", comp: "FA 0004-00019230", f: "2026-11-12", v: "2026-11-27", m: 312400, q: "Leche y crema" },
+          { id: "f7", comp: "FA 0004-00019388", f: "2026-12-03", v: "2026-12-18", m: 245600, q: "Leche y crema" }] },
+        { id: "ds", n: "Distribuidora Sur", datos: "CUIT 30-00000000-8 (inventado) · bebidas · paga a 15 días", fact: [
+          { id: "f4", comp: "FA 0001-00087412", f: "2026-11-18", v: "2026-12-03", m: 428700, q: "Bebidas" }] },
+        { id: "de", n: "Descartables Modelo", datos: "CUIT 30-00000000-2 (inventado) · vasos y tapas · paga a 15 días", fact: [
+          { id: "f5", comp: "FA 0007-00002251", f: "2026-11-24", v: "2026-12-09", m: 184300, q: "Vasos y tapas para llevar" }] },
+        { id: "te", n: "Tostadero Ejemplo", datos: "CUIT 30-00000000-7 (inventado) · café en grano · paga a 15 días", fact: [
+          { id: "f6", comp: "FA 0002-00004902", f: "2026-11-26", v: "2026-12-11", m: 393500, q: "Café en grano" }] },
+        { id: "dm", n: "Distribuidora Modelo", datos: "CUIT 30-00000000-3 (inventado) · mercadería · paga a 15 días", fact: [
+          { id: "f1", comp: "FA 0004-00012345", f: "2026-11-03", v: "2026-11-18", m: 482300, q: "Mercadería", pag: { f: "2026-11-20", n: 450, cuenta: "1.1.02" } }] },
+        { id: "le", n: "Limpieza Ejemplo", datos: "CUIT 20-00000000-5 (inventado) · artículos de limpieza · paga al contado", fact: [
+          { id: "f8", comp: "FC 0001-00000318", f: "2026-11-14", v: "2026-11-14", m: 12300, q: "Artículos de limpieza", pag: { f: "2026-11-14", n: 448, cuenta: "1.1.01" } }] }
+      ],
+      cli: [
+        { id: "cw", n: "Coworking Ejemplo", datos: "CUIT 30-00000000-1 (inventado) · cafés de la oficina, a mes vencido · vence a 10 días", mail: "administracion@coworking.ejemplo",
+          fc: [{ id: "c1", comp: "FC 0002-00000141", f: "2026-10-31", v: "2026-11-10", m: 162000, det: "Consumo de octubre" }, { id: "c2", comp: "FC 0002-00000163", f: "2026-11-30", v: "2026-12-10", m: 96400, det: "Consumo de noviembre" }],
+          ab: [{ f: "2026-11-05", tipo: "NC", comp: "NC 0002-00000008", det: "Bonificación por un pedido incompleto", m: 4000, imp: { c1: 4000 } }, { f: "2026-11-28", tipo: "Cobro", comp: "Recibo 0001-00000412", det: "Transferencia al Banco Sur", m: 158000, imp: { c1: 158000 } }] },
+        { id: "in", n: "Inmobiliaria Ejemplo", datos: "CUIT 30-00000000-4 (inventado) · desayunos para reuniones · vence a 10 días", mail: "pagos@inmobiliaria.ejemplo",
+          fc: [{ id: "c3", comp: "FC 0002-00000140", f: "2026-10-31", v: "2026-11-10", m: 42000, det: "Consumo de octubre" }, { id: "c4", comp: "FC 0002-00000164", f: "2026-11-30", v: "2026-12-10", m: 38500, det: "Consumo de noviembre" }], ab: [] },
+        { id: "ej", n: "Estudio Jurídico Ejemplo", datos: "CUIT 30-00000000-5 (inventado) · desayunos de trabajo · vence a 10 días", mail: "estudio@juridico.ejemplo",
+          fc: [{ id: "c7", comp: "FC 0002-00000131", f: "2026-09-15", v: "2026-09-25", m: 64000, det: "Desayunos de septiembre" }], ab: [] },
+        { id: "gm", n: "Gimnasio Modelo", datos: "CUIT 30-00000000-0 (inventado) · viandas · vence a 10 días", mail: "admin@gimnasio.ejemplo",
+          fc: [{ id: "c8", comp: "FC 0002-00000150", f: "2026-11-20", v: "2026-11-30", m: 55000, det: "Viandas de noviembre" }], ab: [] },
+        { id: "ac", n: "Academia Ejemplo", datos: "CUIT 30-00000000-6 (inventado) · catering de cursos · vence a 10 días", mail: "tesoreria@academia.ejemplo",
+          fc: [{ id: "c5", comp: "FC 0002-00000098", f: "2026-07-20", v: "2026-07-30", m: 10000, det: "Catering de julio" }, { id: "c6", comp: "FC 0002-00000121", f: "2026-09-30", v: "2026-10-10", m: 30000, det: "Catering de septiembre" }],
+          ab: [{ f: "2026-10-15", tipo: "Cobro", comp: "Recibo 0001-00000398", det: "Efectivo en el local, pago parcial", m: 12000, imp: { c6: 12000 } }] }
+      ],
+      prox: {
+        pagos: [["2026-12-10", "Sueldos de noviembre", "Sueldos a pagar · sale de Banco Norte", 4230000], ["2026-12-12", "Cuota del préstamo", "Débito automático en Banco Norte", 905200]],
+        cobros: [["2026-12-09", "Liquidación de tarjetas", "Lote de la semana · acredita en Banco Norte", 1214380], ["2026-12-14", "App Uno (delivery)", "Liquidación semanal, neta de comisión", 702300]]
+      },
+      archivos: [
+        { nombre: "extracto-banco-norte-diciembre.pdf", fuente: "Banco Norte · extracto", periodo: "Del 01/12 al 06/12", items: [
+          { id: "i1", f: "2026-12-02", txt: "AGUAS EJEMPLO DEB AUT", de: "Banco Norte · extracto de diciembre", monto: -41200, prop: "5.2.03", contra: "1.1.02", por: "Se parece a 2 pagos anteriores a Servicios", conf: 2 },
+          { id: "i2", f: "2026-12-03", txt: "IMP DEB/CRED BANCARIOS", de: "Banco Norte · extracto de diciembre", monto: -6420, prop: "5.2.07", contra: "1.1.02", por: "Dice “IMP DEB/CRED”: va a Gastos bancarios", conf: 3 },
+          { id: "i3", f: "2026-12-05", txt: "COMISION TRANSFERENCIA", de: "Banco Norte · extracto de diciembre", monto: -1850, prop: "5.2.07", contra: "1.1.02", por: "Dice “COMISION”: va a Gastos bancarios", conf: 2 }] },
+        { nombre: "gastos-caja-diciembre.xlsx", fuente: "Fudo · gastos de caja", periodo: "Del 01/12 al 06/12", items: [
+          { id: "i4", f: "2026-12-04", txt: "Hielo y descartables", de: "Fudo · gastos-caja-diciembre.xlsx", monto: -15600, prop: "5.1.01", contra: "1.1.01", por: "El mismo texto que un gasto de caja del 14/11", conf: 2 },
+          { id: "i5", f: "2026-12-06", txt: "Artículos de limpieza", de: "Fudo · gastos-caja-diciembre.xlsx", monto: -8900, prop: "5.2.05", contra: "1.1.01", por: "Regla: “limpieza” va a Mantenimiento y limpieza", conf: 3 }] }
+      ],
+      inf: {
+        presVentas: [11000000, 2600000, 4200000], costo: "Mercadería (costo)",
+        presGastos: { "Mercadería (costo)": 6408000, "Sueldos y cargas": 4230000, "Alquiler": 2100000, "Comisiones de cobro": 1000000, "Servicios": 880000, "Mantenimiento y limpieza": 380000, "Otros gastos": 350000, "Intereses del préstamo": 300000 },
+        entro: [["Salón, en efectivo", 2390000, 2300000], ["Salón, tarjetas y QR (liquidaciones)", 8802140, 8600000], ["Delivery propio", 2541300, 2550000], ["Apps de delivery (netas de comisión)", 3870410, 3800000]],
+        salio: [["Proveedores de mercadería", 5864300, 5700000], ["Alquiler y servicios", 3021300, 2980000], ["Sueldos de octubre", 3890000, 3890000], ["Impuestos", 612480, 600000], ["Resumen de tarjetas de crédito", 1240600, 1300000], ["Cuota del préstamo", 905200, 905200], ["Retiros de socios", 1000000, 1000000], ["Mantenimiento y otros", 398700, 350000]],
+        act: [["Caja y bancos", "DINERO", 4900000], ["Clientes con cuenta corriente", "CLI", 300000], ["Tarjetas, QR y apps a cobrar", 1588400, 1500000], ["Mercadería (stock contado)", 2480600, 2400000], ["Muebles, equipos y mejoras", 9850000, 9850000]],
+        pas: [["Proveedores a pagar", "PROV", 1250000], ["Tarjetas de crédito a pagar", 1846320.40, 1700000], ["Sueldos a pagar", 4230000, 4230000], ["Aguinaldo a pagar (provisión)", 1980000, 1980000], ["Préstamo (inventado)", 5800000, 5800000]]
+      }
+    },
+    software: {
+      cajas: { "1.1.01": "Banco", "1.1.02": "Billetera" }, ctaCli: "1.2.01", ctaProv: "2.1.01", pagoDef: "1.1.01",
+      prov: [
+        { id: "li", n: "Licencias Ejemplo", datos: "CUIT 30-00000000-3 (inventado) · software y licencias · paga a 15 días", fact: [
+          { id: "s4", comp: "FB 0001-00000412", f: "2026-11-20", v: "2026-12-05", m: 98500, q: "Licencias anuales" }] },
+        { id: "nu", n: "Nube Ejemplo", datos: "CUIT 30-00000000-4 (inventado) · servicios en la nube · débito a 10 días", fact: [
+          { id: "s1", comp: "FB 0003-00001790", f: "2026-11-05", v: "2026-11-15", m: 214000, q: "Servidores de noviembre", pag: { f: "2026-11-15", n: 204, cuenta: "1.1.01" } },
+          { id: "s2", comp: "FB 0003-00001877", f: "2026-12-01", v: "2026-12-10", m: 221000, q: "Servidores de diciembre" }] },
+        { id: "cc", n: "Coworking Centro Ejemplo", datos: "CUIT 30-00000000-6 (inventado) · escritorio fijo · paga a 5 días", fact: [
+          { id: "s3", comp: "FC 0001-00000512", f: "2026-11-01", v: "2026-11-05", m: 180000, q: "Escritorio de noviembre", pag: { f: "2026-11-05", n: 202, cuenta: "1.1.01" } }] }
+      ],
+      cli: [
+        { id: "ag", n: "Agencia Ejemplo", datos: "CUIT 30-00000000-7 (inventado) · proyecto web · vence a 30 días", mail: "pagos@agencia.ejemplo",
+          fc: [{ id: "d1", comp: "FC 0002-00000031", f: "2026-11-28", v: "2026-12-28", m: 440000, det: "Proyecto web" }], ab: [] },
+        { id: "tm", n: "Tienda Modelo", datos: "CUIT 30-00000000-8 (inventado) · abono mensual · vence a 10 días", mail: "admin@tienda.ejemplo",
+          fc: [{ id: "d2", comp: "FC 0002-00000027", f: "2026-10-31", v: "2026-11-10", m: 120000, det: "Abono de octubre" }], ab: [] },
+        { id: "ci", n: "Consultora Inventada", datos: "CUIT 30-00000000-9 (inventado) · soporte por hora · vence a 10 días", mail: "cuentas@consultora.ejemplo",
+          fc: [{ id: "d3", comp: "FC 0002-00000019", f: "2026-08-31", v: "2026-09-10", m: 95000, det: "Soporte de agosto" }], ab: [] }
+      ],
+      prox: { pagos: [], cobros: [["2026-12-10", "Abonos de diciembre (estimado)", "11 clientes con abono · se cobran por transferencia", 1320000]] },
+      archivos: [
+        { nombre: "extracto-banco-norte-diciembre.pdf", fuente: "Banco Norte · extracto", periodo: "Del 01/12 al 06/12", items: [
+          { id: "i1", f: "2026-12-02", txt: "SUSCRIPCION DISENO EJEMPLO", de: "Banco Norte · extracto de diciembre", monto: -18900, prop: "5.2.03", contra: "1.1.01", por: "Se parece a 4 pagos anteriores a Software y licencias", conf: 2 },
+          { id: "i2", f: "2026-12-04", txt: "COMISION MANTENIMIENTO CUENTA", de: "Banco Norte · extracto de diciembre", monto: -3200, prop: "5.2.05", contra: "1.1.01", por: "Dice “COMISION”: va a Otros gastos", conf: 1 }] }
+      ],
+      inf: {
+        presVentas: [1320000, 500000, 150000], costo: null,
+        presGastos: { "Otros gastos": 250000, "Servicios en la nube": 200000, "Coworking": 180000, "Software y licencias": 100000, "Monotributo": 47320 },
+        entro: [["Cobranza de abonos", 1320000, 1320000], ["Proyectos y soporte por hora", 160000, 300000]],
+        salio: [["Coworking", 180000, 180000], ["Servicios en la nube", 214000, 200000], ["Monotributo", 47320, 47320], ["Otros gastos", 275180, 250000], ["Retiros de la titular", 400000, 400000]],
+        act: [["Caja y bancos", "DINERO", 2300000], ["Clientes · lo que te deben", "CLI", 500000]],
+        pas: [["Proveedores a pagar", "PROV", 100000]]
+      }
+    }
+  };
+
+  /* ================= Gestión: cálculos ================= */
+  function ges(neg) { return GES[neg.id]; }
+  function codigoDe(neg, nombre) { var c = neg.cuentas.filter(function (x) { return x[1] === nombre; })[0]; return c ? c[0] : null; }
+  function revertido(neg, n) { return !!(S.revertidos[neg.id] || {})[n]; }
+  // Saldos de hoy: los del libro al 30/11 más lo que se movió después (pagos, cobros, bandeja de diciembre).
+  function plataHoy(neg) {
+    var extra = (S.extras[neg.id] || []).filter(function (a) { return a.f > FIN_NOV; });
+    return neg.m.dinero.map(function (d) {
+      var cod = codigoDe(neg, d[0]), s = d[1];
+      extra.forEach(function (a) { a.l.forEach(function (x) { if (x[0] === cod) s += x[1] - x[2]; }); });
+      return [d[0], Math.round(s * 100) / 100, cod];
+    });
+  }
+  function saldoCaja(neg, cod) { var d = plataHoy(neg).filter(function (x) { return x[2] === cod; })[0]; return d ? d[1] : 0; }
+  function cajas(neg) { var g = ges(neg); return Object.keys(g.cajas).map(function (c) { return { c: c, n: nombreCuenta(neg, c), tipo: g.cajas[c], s: saldoCaja(neg, c) }; }); }
+  function pagoHecho(neg, fid) {
+    var p = ((S.pagos || {})[neg.id] || {})[fid];
+    return p && !revertido(neg, p.n) ? p : null;
+  }
+  function facturas(neg) {
+    var out = [];
+    ges(neg).prov.forEach(function (p, pi) {
+      p.fact.forEach(function (f) {
+        var pg = f.pag || pagoHecho(neg, f.id);
+        out.push({ id: f.id, prov: p, pi: pi, comp: f.comp, f: f.f, v: f.v, m: f.m, q: f.q, pag: pg, estado: pg ? "pagada" : f.v < HOY ? "vencida" : "apagar" });
+      });
+    });
+    return out.sort(function (a, b) { var pa = a.estado === "pagada", pb = b.estado === "pagada"; if (pa !== pb) return pa ? 1 : -1; return a.v < b.v ? -1 : a.v > b.v ? 1 : 0; });
+  }
+  function factura(neg, fid) { return facturas(neg).filter(function (x) { return x.id === fid; })[0]; }
+  function pendientesProv(neg) { return facturas(neg).filter(function (x) { return x.estado !== "pagada"; }); }
+  // Proveedores a pagar al 30/11, como en el balance: facturas de noviembre que no estaban pagadas al 30/11.
+  function provAl30(neg) {
+    var t = 0;
+    ges(neg).prov.forEach(function (p) { p.fact.forEach(function (f) { if (f.f <= FIN_NOV && !(f.pag && f.pag.f <= FIN_NOV)) t += f.m; }); });
+    return t;
+  }
+  function cobrosHechos(neg) { return ((S.cobros || {})[neg.id] || []).filter(function (c) { return !revertido(neg, c.n); }); }
+  function cuentaCli(neg, ci, soloHasta30) {
+    var c = ges(neg).cli[ci];
+    var ab = c.ab.slice();
+    if (!soloHasta30) cobrosHechos(neg).filter(function (x) { return x.cli === c.id; }).forEach(function (x) {
+      ab.push({ f: x.f, tipo: "Cobro", comp: "Recibo " + x.rec, det: "Cobro en " + nombreCuenta(neg, x.cuenta), m: x.m, imp: x.imp, n: x.n });
+    });
+    var fc = c.fc.map(function (f) {
+      var ap = ab.reduce(function (s, a) { return s + ((a.imp || {})[f.id] || 0); }, 0);
+      return { id: f.id, comp: f.comp, f: f.f, v: f.v, m: f.m, det: f.det, pend: Math.round((f.m - ap) * 100) / 100 };
+    });
+    var movs = fc.map(function (f) { return { f: f.f, comp: f.comp, det: f.det + " · vence el " + fcorta(f.v), debe: f.m, haber: 0 }; })
+      .concat(ab.map(function (a) { return { f: a.f, comp: a.comp, det: a.det, debe: 0, haber: a.m, n: a.n }; }))
+      .sort(function (a, b) { return a.f < b.f ? -1 : a.f > b.f ? 1 : (a.debe ? -1 : 1); });
+    var s = 0; movs.forEach(function (x) { s += x.debe - x.haber; x.saldo = Math.round(s * 100) / 100; });
+    var tr = [0, 0, 0, 0, 0];
+    fc.forEach(function (f) { if (f.pend > 0) tr[tramo(f.v)] += f.pend; });
+    var sumPend = fc.reduce(function (t, f) { return t + Math.max(0, f.pend); }, 0);
+    var peor = -1; tr.forEach(function (v, i) { if (v > 0) peor = i; });
+    return { c: c, ci: ci, fc: fc, movs: movs, saldo: Math.round(s * 100) / 100, tr: tr, peor: peor, aCuenta: Math.max(0, Math.round((sumPend - s) * 100) / 100) };
+  }
+  function cuentasCli(neg, hasta30) { return ges(neg).cli.map(function (_, i) { return cuentaCli(neg, i, hasta30); }); }
+  function cliAl30(neg) { return cuentasCli(neg, true).reduce(function (s, c) { return s + c.saldo; }, 0); }
+  function textoCompras(neg) {
+    var p = pendientesProv(neg), venc = p.filter(function (x) { return x.estado === "vencida"; }).length, sem = p.filter(function (x) { return x.estado === "apagar" && x.v <= EN7; }).length;
+    if (!venc && !sem) return "Nada para pagar esta semana";
+    return (venc ? venc + (venc === 1 ? " vencida" : " vencidas") : "") + (venc && sem ? " y " : "") + (sem ? sem + (sem === 1 ? " vence esta semana" : " vencen esta semana") : "");
+  }
+  function textoVentas(neg) {
+    var cs = cuentasCli(neg), venc = cs.reduce(function (s, c) { return s + c.tr[1] + c.tr[2] + c.tr[3] + c.tr[4]; }, 0);
+    return "Te deben " + fmt(cs.reduce(function (s, c) { return s + c.saldo; }, 0)) + (venc ? "; " + fmt(venc) + " vencido" : "");
+  }
+
+  /* ================= Pantalla: Ventas y cuentas corrientes de clientes ================= */
+  function chipTramo(i) {
+    if (i < 0) return '<span class="estado cierra">' + ic("check") + "Sin saldo</span>";
+    if (i === 0) return '<span class="estado esperando">' + ic("reloj") + "Al día</span>";
+    return '<span class="estado fuego">' + ic("reloj") + TRAMOS[i] + "</span>";
+  }
+  function antiguedad(tr, total) {
+    var max = Math.max.apply(null, tr) || 1;
+    return '<ul class="antig">' + TRAMOS.map(function (t, i) {
+      return '<li><span>' + t + ' <span class="muted">' + (total ? Math.round(tr[i] / total * 100) : 0) + ' %</span></span><span class="num">' + fmt(tr[i]) + '</span>' +
+        '<span class="barra-prog" aria-hidden="true"><span class="' + (i > 0 && tr[i] > 0 ? "fuego" : "") + '" style="width:' + (tr[i] / max * 100) + '%"></span></span></li>';
+    }).join("") + "</ul>";
+  }
+  function kpiCard(label, valor, que, neg) {
+    return '<div class="card"><span class="label">' + label + '</span><div class="kpi' + (neg ? " neg" : "") + '">' + valor + '</div><div class="chico muted">' + que + "</div></div>";
+  }
+  function vistaVentas(neg) {
+    if (R.param) return fichaCliente(neg, R.param - 1);
+    var cs = cuentasCli(neg), tot = cs.reduce(function (s, c) { return s + c.saldo; }, 0);
+    var tr = [0, 1, 2, 3, 4].map(function (i) { return cs.reduce(function (s, c) { return s + c.tr[i]; }, 0); });
+    var venc = tr[1] + tr[2] + tr[3] + tr[4];
+    var orden = cs.slice().sort(function (a, b) { return b.saldo - a.saldo; });
+    var filas = orden.map(function (c) {
+      return '<a class="cli-fila" href="#/' + neg.id + "/ventas/" + (c.ci + 1) + '"><span class="cn"><span class="nombre">' + c.c.n + '</span><span class="chico muted">' + c.c.datos.split(" · ").slice(1).join(" · ") + '</span></span>' +
+        '<span class="ct">' + chipTramo(c.saldo > 0 ? c.peor : -1) + '</span><span class="num cs">' + fmt(c.saldo) + '</span><span class="flecha muted">' + ic("der") + "</span></a>";
+    }).join("");
+    return '<div class="encabezado"><div><span class="label">/ Gestión · ' + neg.nombre + ' :</span><h1>Ventas.</h1><p class="bajada">A quién le vendiste y qué te deben. Cada factura y cada cobro deja su asiento en el libro solo.</p></div></div>' +
+      '<div class="grilla g3">' + kpiCard("Ventas de " + neg.mes, corto(neg.m.ventas.act), "La misma cifra de Inicio.") + kpiCard("Te deben hoy", corto(tot), cs.length + " clientes con cuenta corriente.") + kpiCard("Vencido", corto(venc), venc ? "Más de la mitad, con más de 30 días." : "Nada vencido.") + "</div>" +
+      '<div class="grilla g-7-5 seccion"><section class="card" style="padding:0"><div class="card-cab" style="padding:24px 24px 0"><h3>Cuentas corrientes de clientes.</h3><span class="label">Saldo al ' + fcorta(HOY) + '</span></div><div class="cli-lista">' + filas + "</div></section>" +
+      '<section class="card"><div class="card-cab"><h3>Antigüedad de la deuda.</h3><span class="num muted">' + fmt(tot) + "</span></div>" + antiguedad(tr, tot) +
+      '<p class="chico muted" style="margin-top:12px">Por días de vencida cada factura. Lo vencido va en fuego. Las tarjetas, el QR y las apps se controlan con sus liquidaciones.</p></section></div>';
+  }
+  function fichaCliente(neg, ci) {
+    var cc = ges(neg).cli[ci] ? cuentaCli(neg, ci) : null;
+    if (!cc) return '<div class="card vacio"><h3>Ese cliente no existe.</h3><a class="btn btn-sec btn-mini" href="#/' + neg.id + '/ventas">Volver a Ventas</a></div>';
+    var c = cc.c, enviado = (S.resumenes || {})[neg.id + ":" + c.id];
+    var movs = '<div class="cc-fila th" aria-hidden="true"><span>Fecha</span><span>Comprobante</span><span>Detalle</span><span class="r">Debe</span><span class="r">Haber</span><span class="r">Saldo</span></div>' +
+      cc.movs.map(function (m) {
+        return '<div class="cc-fila' + (m.n ? " nuevo-mov" : "") + '"><span class="mf">' + fcorta(m.f) + '</span><span class="mc">' + (m.n ? '<a class="link" href="#/' + neg.id + "/movimientos/" + m.n + '">' + m.comp + "</a>" : m.comp) + '</span><span class="md">' + esc(m.det) + '</span><span class="num mdb">' + (m.debe ? fmt(m.debe) : "") + '</span><span class="num mhb">' + (m.haber ? "− " + fmt(m.haber) : "") + '</span><span class="num ms">' + fmt(m.saldo) + "</span></div>";
+      }).join("") + '<div class="cc-fila tot"><span class="md">Saldo al ' + fcorta(HOY) + '</span><span class="num ms">' + fmt(cc.saldo) + "</span></div>";
+    var asientos = cobrosHechos(neg).filter(function (x) { return x.cli === c.id; });
+    var generados = asientos.length ? '<section class="card seccion"><div class="card-cab"><h3>Asientos generados.</h3><span class="label">Desde Ventas</span></div><div class="cuentas-lista">' + asientos.map(function (x) {
+      return '<div class="fila"><a class="link" href="#/' + neg.id + "/movimientos/" + x.n + '">' + nro(x.n) + " · Cobro de " + c.n + '</a><span class="num">' + fmt(x.m) + "</span></div>";
+    }).join("") + '</div><p class="chico muted" style="margin-top:8px">Un solo asiento por cobro, aunque cancele varias facturas: la imputación queda en la cuenta corriente, no en el libro.</p></section>' : "";
+    var cobro = ui.cobro && ui.cobro.cli === c.id ? panelCobro(neg, cc) : "";
+    return '<div class="encabezado"><div><a class="link chico" href="#/' + neg.id + '/ventas">' + ic("atras") + "Ventas</a><span class=\"label\" style=\"margin-top:12px\">/ Ficha de la cuenta corriente :</span><h1>" + c.n + '.</h1><p class="bajada">' + c.datos + "</p></div>" +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-sec" type="button" data-act="enviar-resumen" data-id="' + c.id + '">' + ic(enviado ? "check" : "afuera") + (enviado ? "Resumen enviado hoy" : "Enviar resumen") + "</button>" +
+      '<button class="btn btn-ink" type="button" data-act="abrir-cobro" data-id="' + ci + '"' + (cc.saldo > 0 ? "" : " disabled") + ">" + ic("mas") + "Registrar un cobro</button></div></div>" +
+      '<div class="grilla g-7-5"><section class="card"><span class="label">Saldo al ' + fcorta(HOY) + '</span><div class="kpi" style="margin:8px 0 16px">' + fmt(cc.saldo) + "</div>" + antiguedad(cc.tr, Math.max(cc.saldo, 0) + cc.aCuenta) +
+      (cc.aCuenta ? '<p class="chico muted" style="margin-top:8px">Hay ' + fmt(cc.aCuenta) + " a cuenta, sin imputar.</p>" : "") + "</section>" +
+      '<section class="card"><div class="card-cab"><h3>Facturas pendientes.</h3></div><div class="cuentas-lista">' + (cc.fc.filter(function (f) { return f.pend > 0; }).map(function (f) {
+        return '<div class="fila"><span>' + f.comp + ' <span class="chico ' + (f.v < HOY ? "fuego-t" : "muted") + '">· ' + venceTxt(f.v) + '</span></span><span class="num">' + fmt(f.pend) + "</span></div>";
+      }).join("") || '<div class="fila"><span class="muted">No debe nada.</span><span></span></div>') + "</div></section></div>" +
+      '<div id="cobro">' + cobro + "</div>" +
+      '<section class="seccion"><div class="seccion-cab"><h2>Movimientos.</h2><span class="label">Con saldo corrido</span></div><div class="mov-tabla cc-tabla">' + movs + "</div></section>" + generados;
+  }
+  function repartoCobro(cc, monto, sel) {
+    var resto = monto, imp = {};
+    cc.fc.filter(function (f) { return f.pend > 0 && sel[f.id]; }).sort(function (a, b) { return a.v < b.v ? -1 : 1; }).forEach(function (f) {
+      var x = Math.min(resto, f.pend); if (x > 0) { imp[f.id] = Math.round(x * 100) / 100; resto -= x; }
+    });
+    return { imp: imp, aCuenta: Math.max(0, Math.round(resto * 100) / 100) };
+  }
+  function panelCobro(neg, cc) {
+    var k = ui.cobro, g = ges(neg);
+    var opciones = cajas(neg).map(function (x) { return '<option value="' + x.c + '"' + (x.c === k.cuenta ? " selected" : "") + ">" + x.n + "</option>"; }).join("");
+    var lista = cc.fc.filter(function (f) { return f.pend > 0; }).sort(function (a, b) { return a.v < b.v ? -1 : 1; }).map(function (f) {
+      return '<label class="imp-fila"><input type="checkbox" data-imp="' + f.id + '"' + (k.sel[f.id] ? " checked" : "") + '><span><span>' + f.comp + '</span><span class="chico ' + (f.v < HOY ? "fuego-t" : "muted") + '">' + f.det + " · " + venceTxt(f.v) + '</span></span><span class="num">' + fmt(f.pend) + '</span><span class="num aplica" id="ap-' + f.id + '"></span></label>';
+    }).join("");
+    return '<section class="card seccion imputar" aria-labelledby="t-cobro"><div class="card-cab"><h3 id="t-cobro">Registrar un cobro e imputarlo.</h3><span class="label">Hoy, ' + fcorta(HOY) + "</span></div>" +
+      '<p class="small muted" style="margin-bottom:16px">finperz lo aplica a lo más viejo primero; marcás qué cancela. Lo que sobre queda a cuenta del cliente.</p>' +
+      '<div class="form-gasto"><div class="campo"><label for="cb-monto">Monto cobrado</label><input class="monto" type="text" inputmode="decimal" id="cb-monto" value="' + esc(k.monto) + '"></div>' +
+      '<div class="campo"><label for="cb-cuenta">Dónde entró</label><select id="cb-cuenta">' + opciones + "</select></div></div>" +
+      '<div class="imp-lista"><div class="imp-fila th" aria-hidden="true"><span></span><span>Comprobante</span><span class="r">Pendiente</span><span class="r">Aplica</span></div>' + lista + "</div>" +
+      '<div id="cb-prev"></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="btn btn-tx" type="button" data-act="cancelar-cobro">Cancelar</button><button class="btn btn-ink" type="button" data-act="confirmar-cobro" id="cb-ok">' + ic("check") + "Registrar cobro</button></div></section>";
+  }
+  function actualizarCobro() {
+    var neg = R.neg, k = ui.cobro; if (!k || !neg) return;
+    var ci = ges(neg).cli.map(function (c) { return c.id; }).indexOf(k.cli), cc = cuentaCli(neg, ci);
+    var monto = parsear(k.monto), r = repartoCobro(cc, monto, k.sel), g = ges(neg);
+    cc.fc.forEach(function (f) { var el = $("#ap-" + f.id); if (el) el.textContent = r.imp[f.id] ? fmt(r.imp[f.id]) : "—"; });
+    var ok = monto > 0 && monto <= cc.saldo + .005;
+    var prev = '<div class="asiento-tabla" style="margin:16px 0"><div class="th">Asiento que se genera</div><div class="th r">Debe</div><div class="th r">Haber</div>' +
+      "<div>" + nombreCuenta(neg, k.cuenta) + '<span class="codigo">' + k.cuenta + '</span></div><div class="r">' + fmt(monto) + '</div><div class="r"></div>' +
+      "<div>" + nombreCuenta(neg, g.ctaCli) + " · " + cc.c.n + '<span class="codigo">' + g.ctaCli + '</span></div><div class="r"></div><div class="r">' + fmt(monto) + "</div></div>" +
+      '<p class="chico ' + (ok ? "muted" : "neg") + '">' + (!(monto > 0) ? "Poné un monto mayor a cero." : !ok ? "El cobro no puede ser mayor que el saldo (" + fmt(cc.saldo) + ")." : r.aCuenta ? "Quedan " + fmt(r.aCuenta) + " a cuenta, sin imputar." : "Cancela justo lo marcado.") + "</p>";
+    $("#cb-prev").innerHTML = prev;
+    $("#cb-ok").disabled = !ok;
+  }
+  function registrarCobro(neg) {
+    var k = ui.cobro, g = ges(neg), ci = g.cli.map(function (c) { return c.id; }).indexOf(k.cli), cc = cuentaCli(neg, ci);
+    var monto = parsear(k.monto); if (!(monto > 0) || monto > cc.saldo + .005) return;
+    var r = repartoCobro(cc, monto, k.sel), n = proximoNro(neg);
+    S.cobros = S.cobros || {}; S.cobros[neg.id] = S.cobros[neg.id] || [];
+    var rec = "0001-" + String(413 + S.cobros[neg.id].length).padStart(8, "0");
+    var aplicadas = cc.fc.filter(function (f) { return r.imp[f.id]; }).map(function (f) { return f.comp; });
+    S.extras[neg.id].push({ n: n, f: HOY, c: "Cobro de " + cc.c.n, o: "Gestión", ref: "Cobro cargado en Ventas · recibo " + rec + (aplicadas.length ? " · imputado a " + aplicadas.join(" y ") : " · a cuenta"), l: [[k.cuenta, monto, 0], [g.ctaCli, 0, monto]] });
+    S.cobros[neg.id].push({ cli: cc.c.id, f: HOY, m: monto, cuenta: k.cuenta, imp: r.imp, n: n, rec: rec });
+    guardar(); ui.cobro = null; ultimoNuevo = n;
+    pintarTodo(true);
+    toast("Cobro registrado. Asiento " + nro(n) + "; " + nombreCuenta(neg, k.cuenta) + " sube a " + fmt(saldoCaja(neg, k.cuenta)) + ".", { txt: "Ver asiento", href: "#/" + neg.id + "/movimientos/" + n });
+  }
+
+  /* ================= Pantalla: Compras y cuentas corrientes de proveedores ================= */
+  var EST_FAC = { apagar: ["esperando", "reloj", "A pagar"], vencida: ["fuego", "nocierra", "Vencida"], pagada: ["cierra", "check", "Pagada"] };
+  function chipFac(e) { var d = EST_FAC[e]; return '<span class="estado ' + d[0] + '">' + ic(d[1]) + d[2] + "</span>"; }
+  function filaFactura(neg, x, conProv) {
+    var nota = x.estado === "pagada" ? "Pagada el " + fcorta(x.pag.f) + " · " + nombreCuenta(neg, x.pag.cuenta) : venceTxt(x.v);
+    return '<div class="fac-fila' + (x.estado === "vencida" ? " vencida" : "") + '"><span class="fp">' + (conProv ? '<a class="link" href="#/' + neg.id + "/compras/" + (x.pi + 1) + '">' + x.prov.n + "</a>" : "<span>" + x.comp + "</span>") + '<span class="chico muted">' + x.q + "</span></span>" +
+      '<span class="fc">' + (conProv ? x.comp : "") + '</span><span class="ff">' + fcorta(x.f) + '</span><span class="fv"><span class="pre">Vence </span>' + fcorta(x.v) + '</span><span class="num fm">' + fmt(x.m) + "</span>" +
+      '<span class="fe">' + chipFac(x.estado) + '<span class="chico ' + (x.estado === "vencida" ? "fuego-t" : "muted") + '">' + nota + "</span></span>" +
+      '<span class="fa">' + (x.estado === "pagada" ? (x.pag.n ? '<a class="btn btn-tx btn-mini" href="#/' + neg.id + "/movimientos/" + x.pag.n + '">' + nro(x.pag.n) + "</a>" : "") : '<button class="btn btn-ink btn-mini" type="button" data-act="pagar" data-id="' + x.id + '">Pagar</button>') + "</span></div>";
+  }
+  function cabFacturas(conProv) { return '<div class="fac-fila th" aria-hidden="true"><span>' + (conProv ? "Proveedor" : "Comprobante") + "</span><span>" + (conProv ? "Comprobante" : "") + '</span><span>Fecha</span><span>Vence</span><span class="r">Importe</span><span>Estado</span><span></span></div>'; }
+  function vistaCompras(neg) {
+    if (R.param) return fichaProveedor(neg, R.param - 1);
+    var todas = facturas(neg), filtro = ui.compFiltro || "todas";
+    var pend = todas.filter(function (x) { return x.estado !== "pagada"; }), venc = pend.filter(function (x) { return x.estado === "vencida"; }), sem = pend.filter(function (x) { return x.estado === "apagar" && x.v <= EN7; });
+    function tot(l) { return l.reduce(function (s, x) { return s + x.m; }, 0); }
+    var vis = todas.filter(function (x) { return filtro === "todas" || x.estado === filtro; });
+    var tabs = [["todas", "Todas", todas.length], ["apagar", "A pagar", todas.length - venc.length - todas.filter(function (x) { return x.estado === "pagada"; }).length], ["vencida", "Vencidas", venc.length], ["pagada", "Pagadas", todas.filter(function (x) { return x.estado === "pagada"; }).length]];
+    var provs = ges(neg).prov.map(function (p, pi) {
+      var s = pend.filter(function (x) { return x.pi === pi; });
+      return { p: p, pi: pi, s: tot(s), n: s.length, v: s.some(function (x) { return x.estado === "vencida"; }) };
+    });
+    var listaProv = provs.map(function (x) {
+      return '<a class="cli-fila" href="#/' + neg.id + "/compras/" + (x.pi + 1) + '"><span class="cn"><span class="nombre">' + x.p.n + '</span><span class="chico muted">' + x.p.datos.split(" · ").slice(1).join(" · ") + '</span></span><span class="ct">' +
+        (x.n ? (x.v ? chipFac("vencida") : chipFac("apagar")) : chipFac("pagada").replace("Pagada", "Sin saldo")) + '</span><span class="num cs">' + fmt(x.s) + '</span><span class="flecha muted">' + ic("der") + "</span></a>";
+    }).join("");
+    return '<div class="encabezado"><div><span class="label">/ Gestión · ' + neg.nombre + ' :</span><h1>Compras.</h1><p class="bajada">A quién le compraste, qué le debés y cuándo vence. Pagar una factura genera el asiento y baja el saldo de la cuenta que elijas.</p></div></div>' +
+      '<div class="grilla g3">' + kpiCard("A pagar", corto(tot(pend)), pend.length + (pend.length === 1 ? " factura pendiente." : " facturas pendientes.")) + kpiCard("Vencido", corto(tot(venc)), venc.length ? venc.map(function (x) { return x.prov.n; }).join(" y ") + "." : "Nada vencido.", false) + kpiCard("Vence en 7 días", corto(tot(sem)), sem.length ? "Hasta el " + fcorta(EN7) + "." : "Nada esta semana.") + "</div>" +
+      '<section class="seccion"><div class="seccion-cab"><h2>Facturas de compra.</h2><div class="filtro-tabs" role="group" aria-label="Filtrar facturas">' + tabs.map(function (t) { return '<button type="button" data-act="comp-filtro" data-tab="' + t[0] + '" aria-pressed="' + (filtro === t[0]) + '">' + t[1] + " · " + t[2] + "</button>"; }).join("") + "</div></div>" +
+      '<div class="mov-tabla fac-tabla">' + (vis.length ? cabFacturas(true) + vis.map(function (x) { return filaFactura(neg, x, true); }).join("") + '<div class="mov-pie"><span>' + vis.length + (vis.length === 1 ? " factura" : " facturas") + '</span><span>Total <span class="num" style="font-size:13px">' + fmt(tot(vis)) + "</span></span></div>" : '<div class="vacio"><h3>No hay facturas con ese estado.</h3></div>') + "</div></section>" +
+      '<section class="seccion"><div class="seccion-cab"><h2>Cuentas corrientes de proveedores.</h2><span class="label">Saldo al ' + fcorta(HOY) + '</span></div><div class="mov-tabla cli-lista">' + listaProv + "</div></section>";
+  }
+  function fichaProveedor(neg, pi) {
+    var p = ges(neg).prov[pi];
+    if (!p) return '<div class="card vacio"><h3>Ese proveedor no existe.</h3><a class="btn btn-sec btn-mini" href="#/' + neg.id + '/compras">Volver a Compras</a></div>';
+    var fs = facturas(neg).filter(function (x) { return x.pi === pi; });
+    var movs = [];
+    fs.forEach(function (x) {
+      movs.push({ f: x.f, comp: x.comp, det: x.q + " · vence el " + fcorta(x.v), debe: x.m, haber: 0 });
+      if (x.pag) movs.push({ f: x.pag.f, comp: "Pago", det: "Desde " + nombreCuenta(neg, x.pag.cuenta) + " · cancela la " + x.comp, debe: 0, haber: x.m, n: x.pag.n });
+    });
+    movs.sort(function (a, b) { return a.f < b.f ? -1 : a.f > b.f ? 1 : (a.debe ? -1 : 1); });
+    var s = 0; movs.forEach(function (m) { s += m.debe - m.haber; m.saldo = s; });
+    var filas = '<div class="cc-fila th" aria-hidden="true"><span>Fecha</span><span>Comprobante</span><span>Detalle</span><span class="r">Factura</span><span class="r">Pago</span><span class="r">Saldo</span></div>' + movs.map(function (m) {
+      return '<div class="cc-fila"><span class="mf">' + fcorta(m.f) + '</span><span class="mc">' + (m.n ? '<a class="link" href="#/' + neg.id + "/movimientos/" + m.n + '">' + m.comp + " · " + nro(m.n) + "</a>" : m.comp) + '</span><span class="md">' + esc(m.det) + '</span><span class="num mdb">' + (m.debe ? fmt(m.debe) : "") + '</span><span class="num mhb">' + (m.haber ? "− " + fmt(m.haber) : "") + '</span><span class="num ms">' + fmt(m.saldo) + "</span></div>";
+    }).join("") + '<div class="cc-fila tot"><span class="md">Le debés al ' + fcorta(HOY) + '</span><span class="num ms">' + fmt(s) + "</span></div>";
+    return '<div class="encabezado"><div><a class="link chico" href="#/' + neg.id + '/compras">' + ic("atras") + "Compras</a><span class=\"label\" style=\"margin-top:12px\">/ Ficha del proveedor :</span><h1>" + p.n + '.</h1><p class="bajada">' + p.datos + "</p></div></div>" +
+      '<div class="grilla g3">' + kpiCard("Le debés", fmt(s), fs.filter(function (x) { return x.estado !== "pagada"; }).length + " facturas pendientes.") + "</div>" +
+      '<section class="seccion"><div class="seccion-cab"><h2>Facturas.</h2></div><div class="mov-tabla fac-tabla">' + cabFacturas(false) + fs.map(function (x) { return filaFactura(neg, x, false); }).join("") + "</div></section>" +
+      '<section class="seccion"><div class="seccion-cab"><h2>Movimientos.</h2><span class="label">Con saldo corrido</span></div><div class="mov-tabla cc-tabla">' + filas + "</div></section>";
+  }
+  function hojaPago(neg) {
+    var x = factura(neg, ui.pago); if (!x || x.estado === "pagada") return "";
+    var g = ges(neg), cs = cajas(neg), sel = ui.pagoCta || g.pagoDef, c = cs.filter(function (y) { return y.c === sel; })[0] || cs[0];
+    var queda = c.s - x.m;
+    return '<div class="velo" data-act="cerrar-capa"></div><section class="hoja" role="dialog" aria-modal="true" aria-labelledby="t-pago"><span class="agarre" aria-hidden="true"></span>' +
+      '<div class="hoja-cab"><div><span class="label">' + neg.nombre + " · pagar una factura</span><h2 id=\"t-pago\" style=\"font-size:24px;margin-top:6px\">" + x.prov.n + '.</h2></div><button class="redondo" type="button" data-act="cerrar-capa" aria-label="Cerrar">' + ic("x") + "</button></div>" +
+      '<div class="hoja-cuerpo"><dl class="datos-lista"><dt>Factura</dt><dd>' + x.comp + " · " + x.q + "</dd><dt>Fecha</dt><dd>" + fcorta(x.f) + "</dd><dt>Vencimiento</dt><dd" + (x.estado === "vencida" ? ' class="fuego-t"' : "") + ">" + fcorta(x.v) + " · " + venceTxt(x.v) + '</dd><dt>Importe</dt><dd class="num" style="text-align:left">' + fmt(x.m) + "</dd></dl>" +
+      '<div class="campo"><label for="pg-cuenta">Lo pagás desde</label><select id="pg-cuenta">' + cs.map(function (y) { return '<option value="' + y.c + '"' + (y.c === c.c ? " selected" : "") + ">" + y.n + " · " + fmt(y.s) + "</option>"; }).join("") + "</select></div>" +
+      '<p class="small">' + c.n + " pasa de " + fmt(c.s) + " a <strong style=\"font-weight:500\" class=\"" + (queda < 0 ? "neg" : "") + '">' + (queda < 0 ? "− " : "") + fmt(queda) + "</strong>.</p>" +
+      (queda < 0 ? '<div class="aviso error" role="alert">' + ic("nocierra") + "<div>No alcanza: " + c.n + " quedaría en negativo. Elegí otra cuenta.</div></div>" : "") +
+      '<div><span class="label">El asiento que se genera · hoy, ' + fcorta(HOY) + '</span><div class="asiento-tabla" style="margin-top:8px"><div class="th">Cuenta</div><div class="th r">Debe</div><div class="th r">Haber</div>' +
+      "<div>" + nombreCuenta(neg, g.ctaProv) + " · " + x.prov.n + '<span class="codigo">' + g.ctaProv + '</span></div><div class="r">' + fmt(x.m) + '</div><div class="r"></div>' +
+      "<div>" + c.n + '<span class="codigo">' + c.c + '</span></div><div class="r"></div><div class="r">' + fmt(x.m) + "</div>" +
+      '<div class="tot">Total</div><div class="r tot">' + fmt(x.m) + '</div><div class="r tot">' + fmt(x.m) + "</div></div></div></div>" +
+      '<div class="hoja-pie"><button class="btn btn-tx" type="button" data-act="cerrar-capa">Cancelar</button><button class="btn btn-ink" type="button" data-act="confirmar-pago"' + (queda < 0 ? " disabled" : "") + ">" + ic("check") + "Pagar " + fmt(x.m) + "</button></div></section>";
+  }
+  function pagarFactura(neg) {
+    var x = factura(neg, ui.pago); if (!x || x.estado === "pagada") return;
+    var g = ges(neg), cta = ui.pagoCta || g.pagoDef; if (saldoCaja(neg, cta) < x.m) return;
+    var n = proximoNro(neg);
+    S.pagos = S.pagos || {}; S.pagos[neg.id] = S.pagos[neg.id] || {};
+    var op = "0001-" + String(78 + Object.keys(S.pagos[neg.id]).length).padStart(8, "0");
+    S.extras[neg.id].push({ n: n, f: HOY, c: "Pago a " + x.prov.n + " · " + x.comp, o: "Gestión", ref: "Pago cargado en Compras · orden de pago " + op + " · cancela la " + x.comp, l: [[g.ctaProv, x.m, 0], [cta, 0, x.m]] });
+    S.pagos[neg.id][x.id] = { n: n, cuenta: cta, f: HOY };
+    guardar(); ui.capa = null; ui.pago = null; ultimoNuevo = n;
+    pintarTodo(true);
+    toast("Pagada. Asiento " + nro(n) + "; " + nombreCuenta(neg, cta) + " queda en " + fmt(saldoCaja(neg, cta)) + ".", { txt: "Ver asiento", href: "#/" + neg.id + "/movimientos/" + n });
+  }
+
+  /* ================= Pantalla: Tesorería ================= */
+  function proximos(neg) {
+    var g = ges(neg), pagos = [], cobros = [];
+    pendientesProv(neg).forEach(function (x) { if (x.v <= EN7) pagos.push({ f: x.v, t: x.prov.n, d: x.comp + " · " + venceTxt(x.v), m: x.m, fid: x.id, venc: x.estado === "vencida" }); });
+    g.prox.pagos.forEach(function (x) { pagos.push({ f: x[0], t: x[1], d: x[2], m: x[3] }); });
+    var atrasado = 0;
+    cuentasCli(neg).forEach(function (cc) { cc.fc.forEach(function (f) { if (f.pend > 0 && f.v < HOY) atrasado += f.pend; else if (f.pend > 0 && f.v <= EN7) cobros.push({ f: f.v, t: cc.c.n, d: f.comp + " · " + venceTxt(f.v), m: f.pend, ci: cc.ci }); }); });
+    g.prox.cobros.forEach(function (x) { cobros.push({ f: x[0], t: x[1], d: x[2], m: x[3] }); });
+    function ord(a, b) { return a.f < b.f ? -1 : a.f > b.f ? 1 : 0; }
+    return { pagos: pagos.sort(ord), cobros: cobros.sort(ord), atrasado: atrasado };
+  }
+  function vistaTesoreria(neg) {
+    var cs = cajas(neg), total = cs.reduce(function (s, c) { return s + c.s; }, 0), pr = proximos(neg);
+    var tp = pr.pagos.reduce(function (s, x) { return s + x.m; }, 0), tc = pr.cobros.reduce(function (s, x) { return s + x.m; }, 0), fin = total - tp + tc;
+    var dic = (S.extras[neg.id] || []).filter(function (a) { return a.f > FIN_NOV; });
+    var tarjetas = cs.map(function (c) {
+      var n = dic.filter(function (a) { return a.l.some(function (x) { return x[0] === c.c; }); }).length;
+      return '<button class="card cuenta-card" type="button" data-act="teso-cuenta" data-c="' + c.c + '"><span class="cab"><span class="ic-caja">' + ic(c.tipo === "Caja" ? "billetera" : c.tipo === "Banco" ? "banco" : "tarjeta") + '</span><span class="label">' + c.tipo + "</span></span>" +
+        '<span class="nombre">' + c.n + '</span><span class="kpi" style="font-size:28px">' + fmt(c.s) + '</span><span class="chico muted">' + (n ? n + (n === 1 ? " movimiento" : " movimientos") + " en diciembre · ver" : "Sin movimientos en diciembre · ver el libro") + "</span></button>";
+    }).join("");
+    function lista(l, tipo) {
+      if (!l.length) return '<p class="small muted">Nada en los próximos 7 días.</p>';
+      return l.map(function (x) {
+        var acc = x.fid ? '<button class="btn btn-sec btn-mini" type="button" data-act="pagar" data-id="' + x.fid + '">Pagar</button>' : x.ci !== undefined ? '<a class="btn btn-tx btn-mini" href="#/' + neg.id + "/ventas/" + (x.ci + 1) + '">Ver cuenta</a>' : "";
+        return '<div class="prox-fila"><span class="pf' + (x.venc ? " fuego-t" : "") + '">' + (x.f < HOY ? "Vencido" : fcorta(x.f)) + '</span><span><span>' + x.t + '</span><span class="chico muted" style="display:block">' + x.d + '</span></span><span class="num' + (tipo === "p" ? " neg" : "") + '">' + (tipo === "p" ? "− " : "+ ") + fmt(x.m) + "</span><span>" + acc + "</span></div>";
+      }).join("");
+    }
+    return '<div class="encabezado"><div><span class="label">/ Gestión · ' + neg.nombre + ' :</span><h1>Tesorería.</h1><p class="bajada">Dónde está la plata hoy y qué hay que pagar o cobrar en los próximos 7 días. Los saldos son los del libro, con todo lo cargado hasta hoy. Lo vencido a pagar se cuenta; lo vencido a cobrar, no.</p></div></div>' +
+      '<div class="card-negra teso-total"><div><span class="label">Caja y bancos hoy · ' + flarga(HOY) + '</span><div class="kpi" data-cuenta="' + total + '">' + corto(total) + '</div><span class="chico muted">' + fmt(total) + " en " + cs.length + ' cuentas</span></div><div class="teso-proy"><span class="label">Al ' + fcorta(EN7) + ', si pasa lo de abajo</span><div class="kpi' + (fin < 0 ? " neg" : "") + '" style="font-size:28px">' + (fin < 0 ? "− " : "") + fmt(fin) + '</div><span class="chico muted">Entra ' + fmt(tc) + " · sale " + fmt(tp) + "</span></div></div>" +
+      '<div class="grilla ' + (cs.length > 2 ? "g4" : "g2") + ' seccion">' + tarjetas + "</div>" +
+      '<div class="grilla g2 seccion"><section class="card"><div class="card-cab"><h3>Pagos de los próximos 7 días.</h3><span class="num neg">− ' + fmt(tp) + "</span></div>" + lista(pr.pagos, "p") + "</section>" +
+      '<section class="card"><div class="card-cab"><h3>Cobros de los próximos 7 días.</h3><span class="num">+ ' + fmt(tc) + "</span></div>" + lista(pr.cobros, "c") +
+      (pr.atrasado ? '<p class="chico muted" style="margin-top:12px">Aparte, los clientes deben ' + fmt(pr.atrasado) + ' vencido. No lo contamos para la semana. <a class="link" href="#/' + neg.id + '/ventas">Ver cuentas corrientes</a></p>' : "") + "</section></div>";
+  }
+
+  /* ================= Pantalla: Informes ================= */
+  var INF_TABS = [["resultados", "Estado de resultados"], ["flujo", "Flujo de fondos"], ["balance", "Balance"]];
+  var INF_VER = [["oficial", "Oficial"], ["presupuesto", "Presupuesto"], ["comparado", "Comparado"]];
+  // Cada fila: t concepto, c clase (grupo, det, sub, total), r real, p presupuesto, s sentido (+1 más es mejor, −1 más es peor).
+  function modeloInforme(neg, tab) {
+    var inf = ges(neg).inf, m = neg.m, f = [];
+    function sumR(l) { return l.reduce(function (s, x) { return s + x.r; }, 0); }
+    function sumP(l) { return l.reduce(function (s, x) { return s + x.p; }, 0); }
+    if (tab === "resultados") {
+      var v = m.canales.map(function (c, i) { return { t: c[0], c: "det", r: c[1], p: inf.presVentas[i], s: 1 }; });
+      var costo = m.gastos.filter(function (g) { return g[0] === inf.costo; })[0];
+      var gastos = m.gastos.filter(function (g) { return g[0] !== inf.costo; }).map(function (g) { return { t: g[0], c: "det", r: -g[1], p: -(inf.presGastos[g[0]] || g[1]), s: 1 }; });
+      f.push({ t: "Ventas", c: "grupo" }); f = f.concat(v);
+      var tv = { t: "Total ventas", c: "sub", r: sumR(v), p: sumP(v), s: 1 }; f.push(tv);
+      var base = tv;
+      if (costo) {
+        var co = { t: "Costo de la mercadería vendida", c: "det", r: -costo[1], p: -inf.presGastos[costo[0]], s: 1 }; f.push(co);
+        base = { t: "Margen bruto", c: "sub", r: tv.r + co.r, p: tv.p + co.p, s: 1 }; f.push(base);
+      }
+      f.push({ t: "Gastos", c: "grupo" }); f = f.concat(gastos);
+      f.push({ t: "Total gastos", c: "sub", r: sumR(gastos), p: sumP(gastos), s: 1 });
+      f.push({ t: "Resultado del mes", c: "total", r: base.r + sumR(gastos), p: base.p + sumP(gastos), s: 1 });
+    } else if (tab === "flujo") {
+      var e = inf.entro.map(function (x) { return { t: x[0], c: "det", r: x[1], p: x[2], s: 1 }; }), s = inf.salio.map(function (x) { return { t: x[0], c: "det", r: -x[1], p: -x[2], s: 1 }; });
+      var fin = suma(m.dinero), ini = fin - sumR(e) - sumR(s);
+      f.push({ t: "Saldo al 01/11", c: "sub", r: ini, p: ini, s: 1 }, { t: "Entró (cobros)", c: "grupo" }); f = f.concat(e);
+      f.push({ t: "Total entró", c: "sub", r: sumR(e), p: sumP(e), s: 1 }, { t: "Salió (pagos)", c: "grupo" }); f = f.concat(s);
+      f.push({ t: "Total salió", c: "sub", r: sumR(s), p: sumP(s), s: 1 });
+      f.push({ t: "Saldo al 30/11 (caja y bancos)", c: "total", r: ini + sumR(e) + sumR(s), p: ini + sumP(e) + sumP(s), s: 1 });
+    } else {
+      function valor(x) { return x[1] === "DINERO" ? suma(m.dinero) : x[1] === "CLI" ? cliAl30(neg) : x[1] === "PROV" ? provAl30(neg) : x[1]; }
+      var a = inf.act.map(function (x) { return { t: x[0], c: "det", r: valor(x), p: x[2], s: 1 }; }), pa = inf.pas.map(function (x) { return { t: x[0], c: "det", r: valor(x), p: x[2], s: -1 }; });
+      f.push({ t: "Activo", c: "grupo" }); f = f.concat(a);
+      var ta = { t: "Total activo", c: "sub", r: sumR(a), p: sumP(a), s: 1 }; f.push(ta);
+      f.push({ t: "Pasivo", c: "grupo" }); f = f.concat(pa);
+      var tp = { t: "Total pasivo", c: "sub", r: sumR(pa), p: sumP(pa), s: -1 }; f.push(tp);
+      f.push({ t: "Patrimonio neto", c: "grupo" }, { t: "Lo que es de los dueños", c: "det", r: ta.r - tp.r, p: ta.p - tp.p, s: 1 });
+      f.push({ t: "Pasivo más patrimonio", c: "total", r: ta.r, p: ta.p, s: 1 });
+    }
+    return f;
+  }
+  function firmadoInf(n) { return (n < 0 ? "− " : "") + fmt(n); }
+  function desvio(x) { var d = x.r - x.p; return { d: d, pct: x.p ? d / Math.abs(x.p) * 100 : 0, malo: d * x.s < -0.005 }; }
+  function tablaInforme(f, ver) {
+    var cab = ver === "comparado" ? '<th scope="col" class="m">Real</th><th scope="col" class="m">Presupuesto</th><th scope="col" class="m">Desvío</th><th scope="col" class="m pct">%</th>' : '<th scope="col" class="m">' + (ver === "presupuesto" ? "Presupuesto" : "Noviembre 2026") + "</th>";
+    var ncol = ver === "comparado" ? 5 : 2;
+    return '<div class="tabla-wrap"><table class="informe' + (ver === "comparado" ? " comp" : "") + '"><thead><tr><th scope="col">Concepto</th>' + cab + "</tr></thead><tbody>" + f.map(function (x) {
+      if (x.c === "grupo") return '<tr class="grupo"><td colspan="' + ncol + '">' + x.t + "</td></tr>";
+      if (ver !== "comparado") return '<tr class="' + x.c + '"><td>' + x.t + '</td><td class="m">' + firmadoInf(ver === "presupuesto" ? x.p : x.r) + "</td></tr>";
+      var d = desvio(x);
+      return '<tr class="' + x.c + '"><td>' + x.t + '</td><td class="m">' + firmadoInf(x.r) + '</td><td class="m muted">' + firmadoInf(x.p) + '</td><td class="m' + (d.malo ? " fuego-t" : "") + '">' + (Math.abs(d.d) < .005 ? "—" : (d.d < 0 ? "− " : "+ ") + fmt(d.d)) + '</td><td class="m pct' + (d.malo ? " fuego-t" : "") + '">' + (Math.abs(d.d) < .005 ? "" : (d.pct < 0 ? "− " : "+ ") + pct(Math.abs(d.pct))) + "</td></tr>";
+    }).join("") + "</tbody></table></div>";
+  }
+  function vistaInformes(neg) {
+    var tab = S.infTab || "resultados", ver = S.infVer || "oficial", f = modeloInforme(neg, tab), tot = f[f.length - 1];
+    var notas = {
+      resultados: "Lo que vendiste menos lo que costó vender, en " + neg.mes + ". Sale del libro.",
+      flujo: "De dónde entró y adónde se fue la plata de " + neg.mes + ". El saldo final es el de caja y bancos del libro al 30/11.",
+      balance: "Qué tiene el negocio, qué debe y cuánto es de los dueños, al 30/11. Proveedores y clientes son los saldos de Compras y Ventas a esa fecha."
+    };
+    var resumen = "";
+    if (ver === "comparado") {
+      var d = desvio(tot);
+      resumen = '<div class="grilla g3" style="margin-bottom:16px">' + kpiCard(tot.t + " · real", corto(tot.r), "Según el libro oficial.") + kpiCard("Presupuesto", corto(tot.p), "Un libro aparte: no toca el oficial.") +
+        '<div class="card"><span class="label">Desvío</span><div class="kpi' + (d.malo ? " fuego-t" : "") + '">' + (d.d < 0 ? "− " : "+ ") + corto(Math.abs(d.d)).replace("− ", "") + '</div><div class="chico ' + (d.malo ? "fuego-t" : "muted") + '">' + (Math.abs(d.d) < .005 ? "Justo lo presupuestado." : d.malo ? "Desfavorable: " + pct(Math.abs(d.pct)) + " por debajo de lo esperado." : "Favorable: " + pct(Math.abs(d.pct)) + " mejor que lo esperado.") + "</div></div></div>";
+    }
+    return '<div class="encabezado"><div><span class="label">/ Contabilidad · ' + neg.nombre + ' :</span><h1>Informes.</h1><p class="bajada">Tres informes que salen solos del libro. Elegís qué ver: lo oficial, el presupuesto (un libro aparte, que nunca toca el oficial) o los dos comparados, con el desvío.</p></div>' +
+      '<button class="btn btn-sec" type="button" data-act="descargar">' + ic("bajar") + "Descargar</button></div>" +
+      '<div class="inf-tabs fin-tabs" role="tablist" aria-label="Informe">' + INF_TABS.map(function (t) { return '<button type="button" role="tab" data-act="inf-tab" data-tab="' + t[0] + '" aria-selected="' + (tab === t[0]) + '">' + t[1] + "</button>"; }).join("") + "</div>" +
+      '<div class="seccion-cab" style="margin-top:16px"><p class="small muted" style="max-width:62ch">' + notas[tab] + '</p><div class="filtro-tabs" role="group" aria-label="Ver">' + INF_VER.map(function (v) { return '<button type="button" data-act="inf-ver" data-tab="' + v[0] + '" aria-pressed="' + (ver === v[0]) + '">' + v[1] + "</button>"; }).join("") + "</div></div>" +
+      resumen + '<section class="card" style="padding:0">' + tablaInforme(f, ver) + "</section>" +
+      (ver === "comparado" ? '<p class="chico muted" style="margin-top:12px">El desvío desfavorable va en fuego: menos ventas o saldo que lo presupuestado, más gastos o más deuda. Presupuesto inventado.</p>' : "");
+  }
+  function descargarInforme(neg) {
+    var tab = S.infTab || "resultados", ver = S.infVer || "oficial", f = modeloInforme(neg, tab);
+    function n(v) { return v === undefined ? "" : (Math.round(v * 100) / 100).toFixed(2).replace(".", ","); }
+    var cab = ver === "comparado" ? ["Concepto", "Real", "Presupuesto", "Desvío", "Desvío %"] : ["Concepto", ver === "presupuesto" ? "Presupuesto" : "Noviembre 2026"];
+    var filas = [cab].concat(f.map(function (x) {
+      if (x.c === "grupo") return [x.t];
+      if (ver === "comparado") { var d = desvio(x); return [x.t, n(x.r), n(x.p), n(d.d), x.p ? n(d.pct) : ""]; }
+      return [x.t, n(ver === "presupuesto" ? x.p : x.r)];
+    }));
+    var csv = "﻿" + filas.map(function (r) { return r.map(function (c) { c = String(c); return /[;"\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(";"); }).join("\r\n");
+    var nombre = [INF_TABS.filter(function (t) { return t[0] === tab; })[0][1], ver, neg.nombre, "2026-11"].join(" ").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-") + ".csv";
+    try {
+      var url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      var a = document.createElement("a"); a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      toast("Descargado: " + nombre);
+    } catch (e) { toast("No se pudo descargar en este navegador."); }
+  }
+
+  /* ================= Pantalla: Importar ================= */
+  function vistaImportar(neg) {
+    var g = ges(neg), est = (S.imp || {})[neg.id], arch = g.archivos;
+    var nItems = arch.reduce(function (s, a) { return s + a.items.length; }, 0);
+    var zona = '<div class="card zona"><span class="ilus">' + ic("importar") + '</span><div><h3>Subí los archivos del mes.</h3><p class="small muted" style="margin-top:4px">Ventas y gastos de caja de Fudo, extractos de bancos y billeteras, resúmenes de tarjetas. PDF, Excel o CSV.</p></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn btn-ink" for="imp-file">' + ic("archivo") + 'Elegir archivos</label><input class="sr" type="file" id="imp-file" multiple accept=".pdf,.xlsx,.xls,.csv">' +
+      '<button class="btn btn-sec" type="button" data-act="imp-ejemplo">Usar los de ejemplo</button></div><p class="chico muted">Simulado: en el prototipo, cualquier archivo se lee como los de ejemplo.</p></div>';
+    var cuerpo = "";
+    if (ui.leyendo) {
+      cuerpo = '<div class="card seccion" role="status"><div class="imp-leyendo">' + ic("girando", "gira") + "<span>Leyendo " + (ui.impNombres || arch.map(function (a) { return a.nombre; })).length + " archivos…</span></div></div>";
+    } else if (est === "leido" || est === "repetido") {
+      var repetido = est === "repetido";
+      var cards = arch.map(function (a) {
+        var ent = a.items.filter(function (x) { return x.monto > 0; }).reduce(function (s, x) { return s + x.monto; }, 0), sal = a.items.filter(function (x) { return x.monto < 0; }).reduce(function (s, x) { return s - x.monto; }, 0);
+        return '<article class="card archivo-card"><div class="card-cab"><div style="display:flex;gap:12px;align-items:center;min-width:0"><span class="ic-caja">' + ic(a.fuente.indexOf("Fudo") === 0 ? "archivo" : "banco") + '</span><div style="min-width:0"><h3 class="corta">' + a.nombre + '</h3><span class="chico muted">' + a.fuente + " · " + a.periodo + "</span></div></div></div>" +
+          '<div class="tres"><div><div class="label">Leídos</div><div class="v">' + a.items.length + ' renglones</div></div><div><div class="label">Salidas</div><div class="v">' + fmt(sal) + '</div></div><div><div class="label">Entradas</div><div class="v">' + fmt(ent) + "</div></div></div>" +
+          '<div class="cuentas-lista" style="margin-top:12px">' + a.items.map(function (x) { return '<div class="fila"><span><span class="mono chico">' + fcorta(x.f) + "</span> " + esc(x.txt) + ' <span class="chico muted">→ ' + nombreCuenta(neg, x.prop) + '</span></span><span class="num' + (x.monto < 0 ? " neg" : "") + '">' + firmado(x.monto) + "</span></div>"; }).join("") + "</div></article>";
+      }).join("");
+      cuerpo = '<section class="seccion"><div class="seccion-cab"><h2>Lo que leímos.</h2><span class="label">' + arch.length + " archivos · " + nItems + " renglones</span></div>" +
+        (repetido ? '<div class="aviso fuego" style="margin-bottom:16px">' + ic("deshacer") + "<div>Estos renglones ya estaban importados: finperz no los duplica. No hay nada nuevo para la bandeja.</div></div>" : '<div class="aviso" style="margin-bottom:16px">' + ic("regla") + "<div>Cada renglón va a la bandeja con una cuenta propuesta. Vos confirmás; cada confirmación genera su asiento.</div></div>") +
+        '<div class="grilla g2">' + cards + "</div>" +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn btn-ink" type="button" data-act="imp-pasar"' + (repetido ? " disabled" : "") + ">" + ic("bandeja") + "Pasar a la bandeja (" + (repetido ? 0 : nItems) + ")</button>" +
+        '<button class="btn btn-tx" type="button" data-act="imp-otro">Cancelar</button></div></section>';
+    } else if (est === "pasado") {
+      cuerpo = '<div class="card seccion vacio"><span class="ilus">' + ic("check") + '</span><h3>Listo: ' + nItems + ' renglones en la bandeja.</h3><p class="small muted">' + arch.map(function (a) { return a.nombre; }).join(" y ") + ". Esperan que confirmes la cuenta.</p>" +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-ink btn-mini" href="#/' + neg.id + '/bandeja">' + ic("bandeja") + "Ir a la bandeja</a></div></div>";
+    }
+    return '<div class="encabezado"><div><span class="label">/ Contabilidad · ' + neg.nombre + ' :</span><h1>Importar.</h1><p class="bajada">Subís el archivo, finperz lo lee y lo deja en la bandeja con una cuenta propuesta. Lo repetido no entra dos veces.</p></div></div>' +
+      (est === "leido" || est === "repetido" || ui.leyendo ? "" : zona) + cuerpo;
+  }
+  function leerArchivos(neg, nombres) {
+    ui.leyendo = true; ui.impNombres = nombres; pintarTodo(true);
+    setTimeout(function () {
+      ui.leyendo = false;
+      S.imp = S.imp || {};
+      S.imp[neg.id] = (S.importados || {})[neg.id] && S.importados[neg.id].length ? "repetido" : "leido";
+      guardar(); if (R.neg && R.neg.id === neg.id && R.vista === "importar") pintarTodo(true);
+    }, reducido ? 80 : 900);
+  }
+
+  /* ================= Pantalla: Mi estudio ================= */
+  var EQUIPO = [
+    { id: "ae", n: "Ana Ejemplo", rol: "Titular del estudio", p: "Ve todo, asigna clientes y aprueba cierres." },
+    { id: "mm", n: "Martín Modelo", rol: "Contador", p: "Lleva sus clientes y aprueba cierres." },
+    { id: "si", n: "Sofía Inventada", rol: "Auxiliar", p: "Prepara el mes; no aprueba." }
+  ];
+  var EST_CLI = { pendiente: ["esperando", "reloj", "Pendiente"], nocierra: ["nocierra", "nocierra", "Algo no cierra"], listo: ["cierra", "cierra", "Listo para aprobar"], cerrado: ["cierra", "candado", "Cerrado"] };
+  var CLIENTES_EST = [
+    { id: "k1", n: "Café Inventado", d: "Pablo Modelo · 4 de 6 controles cierran", e: "nocierra", q: "ae" },
+    { id: "k2", n: "Panadería Modelo", d: "Rosa Inventada · todavía no importó nada", e: "pendiente", q: "si" },
+    { id: "k3", n: "Verdulería Ejemplo", d: "Jorge Modelo · todos los controles cierran", e: "listo", q: "mm" },
+    { id: "k4", n: "Bar Ejemplo", d: "Luis Inventado · cerrado el 03/12", e: "cerrado", q: "mm" },
+    { id: "k5", n: "Heladería Ejemplo", d: "Clara Modelo · falta el extracto de Banco Sur", e: "pendiente", q: "si" },
+    { id: "k6", n: "Librería Modelo", d: "Tomás Ejemplo · la caja no cierra el 21/11", e: "nocierra", q: "si" },
+    { id: "k7", n: "Kiosco Inventado", d: "Elsa Ejemplo · cerrado el 02/12", e: "cerrado", q: "ae" },
+    { id: "k8", n: "Ferretería Ejemplo", d: "Hugo Inventado · todos los controles cierran", e: "listo", q: "ae" }
+  ];
+  var HON = [
+    { id: "h1", n: "Verdulería Ejemplo", d: "Noviembre · abono mensual", m: 150000, e: "facturar" },
+    { id: "h2", n: "Bar Ejemplo", d: "Noviembre · abono más un trabajo extra", m: 240000, e: "facturar" },
+    { id: "h3", n: "Ferretería Ejemplo", d: "Noviembre · FC 0003-00000232", m: 210000, e: "emitida", v: "2026-12-10" },
+    { id: "h4", n: "Panadería Modelo", d: "Noviembre · FC 0003-00000233", m: 160000, e: "emitida", v: "2026-12-10" },
+    { id: "h5", n: "Librería Modelo", d: "Octubre · FC 0003-00000219", m: 320000, e: "vencida", v: "2026-11-10" },
+    { id: "h6", n: "Café Inventado", d: "Noviembre · FC 0003-00000231", m: 185000, e: "cobrada", c: "2026-12-03" },
+    { id: "h7", n: "Heladería Ejemplo", d: "Noviembre · FC 0003-00000230", m: 140000, e: "cobrada", c: "2026-12-02" },
+    { id: "h8", n: "Kiosco Inventado", d: "Noviembre · FC 0003-00000229", m: 120000, e: "cobrada", c: "2026-12-01" }
+  ];
+  var EST_HON = { facturar: ["esperando", "archivo", "Por facturar"], emitida: ["esperando", "reloj", "Emitida"], cobrada: ["cierra", "check", "Cobrada"], vencida: ["fuego", "nocierra", "Vencida"] };
+  function honorarios() {
+    var h = S.hon || {}, num = 234;
+    return HON.map(function (x) {
+      var y = { id: x.id, n: x.n, d: x.d, m: x.m, e: x.e, v: x.v, c: x.c };
+      if (y.e === "facturar" && h.lote) { y.e = "emitida"; y.d = "Noviembre · FC 0003-" + String(num++).padStart(8, "0") + " · facturada hoy"; y.v = "2026-12-17"; }
+      if ((h.cobradas || []).indexOf(y.id) >= 0) { y.e = "cobrada"; y.c = HOY; }
+      return y;
+    });
+  }
+  function honLote() { return (S.hon || {}).lote ? HON.filter(function (x) { return x.e === "facturar"; }).reduce(function (s, x) { return s + x.m; }, 0) : 0; }
+  function ini(n) { return n.split(" ").map(function (p) { return p[0]; }).join(""); }
+  function quien(id) { return EQUIPO.filter(function (x) { return x.id === id; })[0]; }
+  function chipDe(mapa, k) { var d = mapa[k]; return '<span class="estado ' + d[0] + '">' + ic(d[1]) + d[2] + "</span>"; }
+  function vistaEstudio() {
+    var tab = S.estTab || "clientes", fe = ui.estE || "todos", fq = ui.estQ || "todos";
+    var tabs = [["clientes", "Clientes"], ["equipo", "Equipo"], ["honorarios", "Honorarios"]];
+    var cuerpo;
+    if (tab === "clientes") {
+      var resumen = Object.keys(EST_CLI).map(function (k) {
+        var n = CLIENTES_EST.filter(function (c) { return c.e === k; }).length;
+        return '<button class="card est-res" type="button" data-act="est-f" data-k="e" data-v="' + (fe === k ? "todos" : k) + '" aria-pressed="' + (fe === k) + '">' + chipDe(EST_CLI, k) + '<span class="kpi" style="font-size:36px">' + n + "</span></button>";
+      }).join("");
+      var vis = CLIENTES_EST.filter(function (c) { return (fe === "todos" || c.e === fe) && (fq === "todos" || c.q === fq); });
+      var filas = vis.map(function (c) {
+        var p = quien(c.q);
+        return '<li class="est-fila"><span class="cn"><span class="nombre">' + c.n + '</span><span class="chico muted">' + c.d + '</span></span><span class="quien"><span class="iniciales" aria-hidden="true">' + ini(p.n) + "</span>" + p.n + "</span>" + chipDe(EST_CLI, c.e) +
+          '<a class="btn btn-sec btn-mini" href="#/cafe/cierre" title="En el prototipo, abre el cierre de Café Ejemplo">Entrar<span class="sr"> a ' + c.n + "</span></a></li>";
+      }).join("");
+      var fQ = '<div class="filtro-tabs" role="group" aria-label="Responsable">' + [["todos", "Todos"]].concat(EQUIPO.map(function (p) { return [p.id, p.n.split(" ")[0]]; })).map(function (o) { return '<button type="button" data-act="est-f" data-k="q" data-v="' + o[0] + '" aria-pressed="' + (fq === o[0]) + '">' + o[1] + "</button>"; }).join("") + "</div>";
+      var fE = '<label class="sr" for="est-e">Estado</label><select id="est-e" class="est-sel"><option value="todos">Todos los estados</option>' + Object.keys(EST_CLI).map(function (k) { return '<option value="' + k + '"' + (fe === k ? " selected" : "") + ">" + EST_CLI[k][2] + "</option>"; }).join("") + "</select>";
+      cuerpo = '<div class="grilla g4">' + resumen + "</div>" +
+        '<section class="seccion"><div class="seccion-cab"><h2>Clientes.</h2><div class="est-filtros">' + fE + fQ + "</div></div>" +
+        '<section class="card" style="padding:0">' + (vis.length ? '<ul class="est-lista">' + filas + "</ul>" : '<div class="vacio"><span class="ilus">' + ic("filtro") + '</span><h3>Ningún cliente con ese estado y ese responsable.</h3><button class="btn btn-sec btn-mini" type="button" data-act="est-limpiar">Ver todos</button></div>') + "</section>" +
+        '<p class="chico muted" style="margin-top:8px">' + vis.length + " de " + CLIENTES_EST.length + " clientes · " + neg0().mesTitulo + ". Clientes inventados.</p></section>";
+    } else if (tab === "equipo") {
+      cuerpo = '<div class="grilla g3">' + EQUIPO.map(function (p) {
+        var suyos = CLIENTES_EST.filter(function (c) { return c.q === p.id; });
+        return '<div class="card persona-card"><div class="persona"><span class="iniciales grande" aria-hidden="true">' + ini(p.n) + '</span><span><strong style="font-weight:500">' + p.n + '</strong><span class="label" style="display:block">' + p.rol + "</span></span></div>" +
+          '<p class="small muted">' + p.p + '</p><div class="cuentas-lista">' + suyos.map(function (c) { return '<div class="fila"><span>' + c.n + "</span>" + chipDe(EST_CLI, c.e) + "</div>"; }).join("") + "</div></div>";
+      }).join("") + "</div>" +
+        '<div class="aviso seccion">' + ic("persona") + "<div>El rol define qué puede hacer cada uno. Cuando un cliente comparte su negocio con el estudio, lo ve el equipo según su rol; si el estudio suma o saca a alguien, el cliente no hace nada.</div></div>";
+    } else {
+      var hs = honorarios(), lote = HON.filter(function (x) { return x.e === "facturar"; });
+      var porFacturar = hs.filter(function (x) { return x.e === "facturar"; });
+      var res = Object.keys(EST_HON).map(function (k) {
+        var l = hs.filter(function (x) { return x.e === k; });
+        return '<div class="card"><span class="label">' + EST_HON[k][2] + '</span><div class="kpi' + (k === "vencida" && l.length ? " fuego-t" : "") + '" style="font-size:30px">' + corto(l.reduce(function (s, x) { return s + x.m; }, 0)) + '</div><span class="chico muted">' + l.length + (l.length === 1 ? " cliente" : " clientes") + "</span></div>";
+      }).join("");
+      var filas2 = hs.map(function (x) {
+        var nota = x.e === "cobrada" ? "Cobrada el " + fcorta(x.c) : x.e === "facturar" ? "Sin facturar" : venceTxt(x.v);
+        var acc = x.e === "emitida" ? '<button class="btn btn-sec btn-mini" type="button" data-act="hon-cobrada" data-id="' + x.id + '">Marcar cobrada</button>' :
+          x.e === "vencida" ? '<button class="btn btn-tx btn-mini" type="button" data-act="hon-reclamar" data-id="' + x.id + '">Reclamar</button><button class="btn btn-sec btn-mini" type="button" data-act="hon-cobrada" data-id="' + x.id + '">Marcar cobrada</button>' : "";
+        return '<li class="hon-fila"><span class="cn"><span class="nombre">' + x.n + '</span><span class="chico muted">' + x.d + '</span></span><span class="he">' + chipDe(EST_HON, x.e) + '<span class="chico ' + (x.e === "vencida" ? "fuego-t" : "muted") + '">' + nota + '</span></span><span class="num">' + fmt(x.m) + '</span><span class="ha">' + acc + "</span></li>";
+      }).join("");
+      var usado = topeUsado(), prop = usado / TOPE.tope;
+      cuerpo = '<div class="seccion-cab"><p class="small muted" style="max-width:60ch">Lo que el estudio le cobra a cada cliente: un abono mensual más los trabajos extra, facturado en lote con tu CUIT. Cada factura pasa por emitida, cobrada o vencida. Lo cobrado entra en Mis finanzas.</p>' +
+        '<button class="btn btn-ink" type="button" data-act="lote"' + (porFacturar.length ? "" : " disabled") + ">" + ic("archivo") + (porFacturar.length ? "Facturar en lote (" + porFacturar.length + ")" : "Todo facturado") + "</button></div>" +
+        '<div class="grilla g4">' + res + "</div>" +
+        '<section class="card seccion" style="padding:0"><ul class="est-lista">' + filas2 + "</ul></section>" +
+        '<div class="aviso seccion">' + ic("regla") + "<div>Las facturas salen del CUIT " + TOPE.cuit + " (inventado) y suman al semáforo del monotributo de Mi oficina: usás el " + pct(prop * 100, 0) + " del tope" + (honLote() ? ", con " + fmt(honLote()) + " de honorarios facturados hoy" : "") + ". La factura electrónica de ARCA llega después de la v1; acá es simulada.</div></div>";
+    }
+    return '<div class="encabezado"><div><span class="label">/ ' + flarga(HOY).charAt(0).toUpperCase() + flarga(HOY).slice(1) + ' · Mi estudio :</span><h1>Mi estudio.</h1><p class="bajada">Tus clientes con el estado de su mes, quién del equipo lleva cada uno y lo que les cobrás.</p></div></div>' +
+      '<div class="fin-tabs est-tabs" role="tablist" aria-label="Secciones de Mi estudio">' + tabs.map(function (t) { return '<button type="button" role="tab" data-act="est-tab" data-tab="' + t[0] + '" aria-selected="' + (tab === t[0]) + '">' + t[1] + "</button>"; }).join("") + "</div>" +
+      '<div style="margin-top:24px">' + cuerpo + "</div>";
+  }
+  function neg0() { return NEG.cafe; }
+
   /* ================= Llega pronto ================= */
   function vistaPronto(sec, neg) {
     var d = PRONTO[sec] || PRONTO.ventas;
@@ -941,6 +1567,7 @@
     if (R.vista === "movimientos" && R.param) html = hojaAsiento(R.neg, R.param);
     else if (ui.capa === "finanzas") html = hojaFinanzas();
     else if (ui.capa === "carga" && R.neg) html = hojaCarga(R.neg);
+    else if (ui.capa === "pagar" && R.neg) html = hojaPago(R.neg);
     var abierta = !!html, antes = cont.innerHTML !== "";
     var previo = {}, cuerpoPrev = $(".hoja-cuerpo", cont), scroll = cuerpoPrev ? cuerpoPrev.scrollTop : 0, mismaHoja = antes && ui.capa === "finanzas" && $("#t-fin", cont);
     $$("[data-bar]", cont).forEach(function (b) { previo[b.getAttribute("data-bar")] = b.style.width; });
@@ -967,6 +1594,12 @@
       case "cierre": html = vistaCierre(R.neg); titulo = "Tablero de cierre · " + R.neg.nombre; break;
       case "bandeja": html = vistaBandeja(R.neg); titulo = "Bandeja · " + R.neg.nombre; break;
       case "movimientos": html = vistaMovimientos(R.neg); titulo = "Movimientos · " + R.neg.nombre; break;
+      case "ventas": html = vistaVentas(R.neg); titulo = "Ventas · " + R.neg.nombre; break;
+      case "compras": html = vistaCompras(R.neg); titulo = "Compras · " + R.neg.nombre; break;
+      case "tesoreria": html = vistaTesoreria(R.neg); titulo = "Tesorería · " + R.neg.nombre; break;
+      case "importar": html = vistaImportar(R.neg); titulo = "Importar · " + R.neg.nombre; break;
+      case "informes": html = vistaInformes(R.neg); titulo = "Informes · " + R.neg.nombre; break;
+      case "estudio": html = vistaEstudio(); titulo = "Mi estudio"; break;
       case "pronto": html = vistaPronto(R.sec, R.neg); titulo = (R.sec === "estudio" ? "Mi estudio" : SECCIONES[R.sec]) + " · llega pronto"; break;
       default: html = vistaOficina(); titulo = "Mi oficina";
     }
@@ -978,6 +1611,7 @@
     if (cambio) main.focus({ preventScroll: true });
     pintarCapa();
     ligarGrafico();
+    if (R.vista === "ventas" && ui.cobro) actualizarCobro();
     ultimoNuevo = null;
   }
   function ligarGrafico() {
@@ -1043,7 +1677,7 @@
         pintarTop(); $('[data-act="tema"]').focus(); break;
       }
       case "menu-oficina":
-        abrirMenu(el, op("#/oficina", "oficina", "Mi oficina", "Tus negocios y tus finanzas", R.vista === "oficina") + op("#/estudio", "estudio", "Mi estudio", "Para contadores · llega pronto", R.sec === "estudio")); break;
+        abrirMenu(el, op("#/oficina", "oficina", "Mi oficina", "Tus negocios y tus finanzas", R.vista === "oficina") + op("#/estudio", "estudio", "Mi estudio", "Tus clientes, tu equipo y tus honorarios", R.vista === "estudio")); break;
       case "menu-negocio": {
         var sec = R.neg && R.sec ? R.sec : "inicio";
         abrirMenu(el, Object.keys(NEG).map(function (k) { var n = NEG[k]; return op("#/" + n.id + "/" + sec, null, '<span style="display:inline-flex;gap:10px;align-items:center"><span class="chip-ini" style="width:24px;height:24px;border-radius:4px;display:inline-grid;place-items:center;background:var(--ink);color:var(--piedra-raised);font:500 11px/1 var(--font-mono)">' + n.ini + "</span>" + n.nombre + "</span>", n.condicion, R.neg && R.neg.id === n.id); }).join("") +
@@ -1101,10 +1735,53 @@
       case "pedir-revertir": ui.revertir = +el.getAttribute("data-n"); pintarCapa(); var sb = $('[data-act="revertir"]'); if (sb) sb.focus(); break;
       case "cancelar-revertir": ui.revertir = null; pintarCapa(); break;
       case "revertir": revertir(neg, +el.getAttribute("data-n")); break;
-      case "ver-origen": toast("El archivo de origen se abre desde Importar, que llega pronto."); break;
+      case "ver-origen": toast("El archivo original queda guardado junto con lo importado.", { txt: "Ir a Importar", href: "#/" + neg.id + "/importar" }); break;
       case "ver-confirmados": ui.bandejaTab = "confirmados"; break;
       case "filtros": ui.filtrosAbiertos = !ui.filtrosAbiertos; pintarTodo(true); break;
-      case "limpiar-filtros": F = { desde: "2026-11-01", hasta: "2026-11-30", cuenta: "", origen: "", q: "" }; pintarTodo(true); break;
+      case "limpiar-filtros": F = { desde: "2026-11-01", hasta: HOY, cuenta: "", origen: "", q: "" }; pintarTodo(true); break;
+      case "comp-filtro": ui.compFiltro = el.getAttribute("data-tab"); pintarTodo(true); break;
+      case "pagar": ui.capa = "pagar"; ui.pago = id; ui.pagoCta = ges(neg).pagoDef; pintarCapa(); break;
+      case "confirmar-pago": pagarFactura(neg); break;
+      case "abrir-cobro": {
+        var cc0 = cuentaCli(neg, +id), sel0 = {};
+        cc0.fc.forEach(function (f) { if (f.pend > 0) sel0[f.id] = true; });
+        ui.cobro = { cli: cc0.c.id, monto: miles(Math.floor(cc0.saldo)) + "," + (cc0.saldo.toFixed(2).split(".")[1]), cuenta: ges(neg).pagoDef, sel: sel0 };
+        pintarTodo(true); var cb = $("#cb-monto"); if (cb) { cb.focus(); cb.select(); var sc = $("#cobro"); if (sc && sc.scrollIntoView) sc.scrollIntoView({ block: "start", behavior: reducido ? "auto" : "smooth" }); }
+        break;
+      }
+      case "cancelar-cobro": ui.cobro = null; pintarTodo(true); break;
+      case "confirmar-cobro": registrarCobro(neg); break;
+      case "enviar-resumen": {
+        var cl = ges(neg).cli.filter(function (c) { return c.id === id; })[0];
+        S.resumenes = S.resumenes || {}; S.resumenes[neg.id + ":" + id] = HOY; guardar(); pintarTodo(true);
+        toast("Resumen de cuenta enviado a " + cl.mail + " (simulado)."); break;
+      }
+      case "teso-cuenta": F = { desde: "2026-11-01", hasta: HOY, cuenta: el.getAttribute("data-c"), origen: "", q: "" }; location.hash = "#/" + neg.id + "/movimientos"; break;
+      case "inf-tab": S.infTab = el.getAttribute("data-tab"); guardar(); pintarTodo(true); var it = $('[data-act="inf-tab"][data-tab="' + S.infTab + '"]'); if (it) it.focus(); break;
+      case "inf-ver": S.infVer = el.getAttribute("data-tab"); guardar(); pintarTodo(true); var iv = $('[data-act="inf-ver"][data-tab="' + S.infVer + '"]'); if (iv) iv.focus(); break;
+      case "descargar": descargarInforme(neg); break;
+      case "imp-ejemplo": leerArchivos(neg, null); break;
+      case "imp-otro": S.imp = S.imp || {}; S.imp[neg.id] = (S.importados || {})[neg.id] && S.importados[neg.id].length ? "pasado" : null; guardar(); pintarTodo(true); break;
+      case "imp-pasar": {
+        var items = []; ges(neg).archivos.forEach(function (a) { items = items.concat(a.items); });
+        S.importados = S.importados || {}; S.importados[neg.id] = items; S.imp[neg.id] = "pasado"; guardar(); pintarTodo(true);
+        toast(items.length + " renglones nuevos en la bandeja.", { txt: "Ir a la bandeja", href: "#/" + neg.id + "/bandeja" }); break;
+      }
+      case "est-tab": S.estTab = el.getAttribute("data-tab"); guardar(); pintarTodo(true); var et = $('[data-act="est-tab"][data-tab="' + S.estTab + '"]'); if (et) et.focus(); break;
+      case "est-f": if (el.getAttribute("data-k") === "e") ui.estE = el.getAttribute("data-v"); else ui.estQ = el.getAttribute("data-v"); pintarTodo(true); break;
+      case "est-limpiar": ui.estE = "todos"; ui.estQ = "todos"; pintarTodo(true); break;
+      case "lote": {
+        var nl = HON.filter(function (x) { return x.e === "facturar"; });
+        S.hon = S.hon || {}; S.hon.lote = true; guardar(); pintarTodo(true);
+        toast("Facturaste " + nl.length + " abonos por " + fmt(honLote()) + ". Suman al semáforo de tu monotributo."); break;
+      }
+      case "hon-cobrada": {
+        var hx = honorarios().filter(function (x) { return x.id === id; })[0]; if (!hx) break;
+        S.hon = S.hon || {}; S.hon.cobradas = (S.hon.cobradas || []).concat([id]);
+        S.ingresos.push({ monto: hx.m, cuenta: "bn", desc: "Honorarios de " + hx.n }); guardar(); pintarTodo(true);
+        toast("Cobrada. " + fmt(hx.m) + " entran en Mis finanzas, en Banco Norte."); break;
+      }
+      case "hon-reclamar": { var hr = HON.filter(function (x) { return x.id === id; })[0]; toast("Le mandamos un recordatorio a " + hr.n + " (simulado)."); break; }
       case "avisame": if (S.avisos.indexOf(el.getAttribute("data-sec")) < 0) S.avisos.push(el.getAttribute("data-sec")); guardar(); pintarTodo(true); toast("Listo. Te avisamos cuando llegue."); break;
     }
   });
@@ -1119,6 +1796,11 @@
     }
     if (t.matches('[data-act="arrastre"]')) { S.arrastre = S.arrastre || {}; S.arrastre[t.getAttribute("data-id")] = t.checked; guardar(); pintarCapa(); var ca = $('[data-act="arrastre"][data-id="' + t.getAttribute("data-id") + '"]'); if (ca) ca.focus(); return; }
     if (t.matches("[data-chat]")) { var pm = S.chat[+t.getAttribute("data-i")].prop, k = t.getAttribute("data-chat"); pm[k] = k === "comp" ? t.checked : t.value; guardar(); return; }
+    if (t.id === "imp-file" && R.neg) { var nombres = Array.prototype.map.call(t.files || [], function (f) { return f.name; }); if (nombres.length) leerArchivos(R.neg, nombres); return; }
+    if (t.id === "pg-cuenta") { ui.pagoCta = t.value; pintarCapa(); var pg = $("#pg-cuenta"); if (pg) pg.focus(); return; }
+    if (t.id === "cb-cuenta" && ui.cobro) { ui.cobro.cuenta = t.value; actualizarCobro(); return; }
+    if (t.matches("[data-imp]") && ui.cobro) { ui.cobro.sel[t.getAttribute("data-imp")] = t.checked; actualizarCobro(); return; }
+    if (t.id === "est-e") { ui.estE = t.value; pintarTodo(true); var ee = $("#est-e"); if (ee) ee.focus(); return; }
     if (t.matches('[data-act="mapear"]')) {
       ui.mapeo[t.getAttribute("data-id")] = t.value;
       var b = $('[data-act="confirmar"][data-id="' + t.getAttribute("data-id") + '"]'); if (b) b.disabled = !t.value; return;
@@ -1129,6 +1811,7 @@
   });
   document.addEventListener("input", function (e) {
     var t = e.target;
+    if (t.id === "cb-monto" && ui.cobro) { ui.cobro.monto = t.value; actualizarCobro(); return; }
     if (t.matches('input[data-f="q"]')) { F.q = t.value; $("#mov-lista").innerHTML = filasMov(R.neg); return; }
     if (ui.carga && t.closest(".hoja")) {
       if (t.matches("input[data-l]")) ui.carga.l[+t.getAttribute("data-l")][t.getAttribute("data-k")] = t.value;
@@ -1198,7 +1881,8 @@
     cerrarMenu(); cerrarCajon();
     var nueva = ruta();
     if (ui.capa === "carga" && nueva.vista !== "movimientos") { ui.capa = null; ui.carga = null; }
-    if (ui.capa === "finanzas") ui.capa = null;
+    if (ui.capa === "finanzas" || ui.capa === "pagar") ui.capa = null;
+    if (nueva.vista !== "ventas" || !nueva.param) ui.cobro = null;
     if (nueva.vista !== "bandeja") ui.corrigiendo = null;
     pintarTodo();
   });
