@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mi estudio · finperz (mapa)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="mapa.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Ana Ejemplo</strong> · Estudio Ejemplo</span><span class="maqueta">Mapa general · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-mapa" aria-label="Mapa general">
+  <a href="01-oficina.html"><span class="n">01</span>Oficina</a>
+  <a href="02-menu-negocio.html"><span class="n">02</span>Menú del negocio</a>
+  <a href="03-tablero-completo.html"><span class="n">03</span>Tablero completo</a>
+  <a href="04-recorridos.html"><span class="n">04</span>Recorrido del mes</a>
+  <a href="05-rondas.html"><span class="n">05</span>Rondas</a>
+  <a href="06-estudio.html" aria-current="page"><span class="n">06</span>Estudio</a>
+  <a href="07-inicio.html"><span class="n">07</span>Inicio del negocio</a>
+  <a href="08-informes.html"><span class="n">08</span>Informes</a>
+  <a href="09-gestion.html"><span class="n">09</span>Gestión</a>
+  <a href="10-agentes.html"><span class="n">10</span>Agentes</a>
+</nav>
+<main>
+  <nav class="cambiador" aria-label="Cambiar de lugar">
+    <a href="01-oficina.html"><svg class="ico" aria-hidden="true"><use href="#i-casa"/></svg>Mi oficina</a>
+    <a href="06-estudio.html" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-estudio"/></svg>Mi estudio</a>
+  </nav>
+
+  <p class="label">/ Solo si sos contador :</p>
+  <h1>Mi estudio.</h1>
+  <p class="bajada">Tu lugar de trabajo como contador. Ves todos los clientes del estudio con el estado de su mes, quién del equipo lleva cada uno, y entrás al negocio desde acá.</p>
+
+  <div class="aviso"><strong>Cuándo aparece:</strong> "Mi estudio" se ve solo si la persona es contador o trabaja en un estudio. Lo declara al registrarse ("¿Sos contador o trabajás en un estudio?") o al aceptar una invitación como profesional. Si no lo es, solo tiene "Mi oficina". Si es las dos cosas, cambia entre "Mi oficina" y "Mi estudio" con el selector de arriba.</div>
+
+  <div class="resumen-estudio" id="resumen" aria-label="Resumen del mes"></div>
+
+  <div class="seccion-cab">
+    <h2>Clientes.</h2>
+    <span class="small muted">Noviembre 2026 · 8 clientes (inventados)</span>
+  </div>
+  <div class="filtros">
+    <div class="selector" id="f-estado" role="group" aria-label="Filtrar por estado"><span class="label">Estado</span></div>
+    <div class="selector" id="f-quien" role="group" aria-label="Filtrar por responsable"><span class="label">Responsable</span></div>
+  </div>
+  <ul class="clientes" id="clientes"></ul>
+  <p class="vacio-filtro" id="vacio" hidden>Ningún cliente con ese estado y ese responsable.</p>
+
+  <div class="seccion-cab">
+    <h2>Equipo del estudio.</h2>
+    <span class="small muted">El rol define qué puede hacer cada uno</span>
+  </div>
+  <div class="grilla equipo" id="equipo"></div>
+
+  <div class="seccion-cab" id="honorarios">
+    <h2>Honorarios del estudio.</h2>
+    <span class="ronda despues">Más adelante</span>
+  </div>
+  <p class="small muted" style="margin:-8px 0 var(--space-4);max-width:64ch">Lo que el estudio le cobra a cada cliente: un abono mensual (más los trabajos extra), facturado en lote desde finperz con factura electrónica de ARCA. Cada factura pasa por emitida, cobrada o vencida. Salen del CUIT del contador y <strong style="font-weight:500">suman a su semáforo del monotributo</strong>; lo cobrado entra en sus finanzas. Lo que pide atención aparece también en <a href="01-oficina.html#ana">su oficina</a>.</p>
+  <div class="estudio-resumen" id="hon-resumen" aria-label="Honorarios de noviembre"></div>
+  <ul class="honorarios" id="hon-lista" aria-label="Honorarios por cliente"></ul>
+  <div class="estudio-pie">
+    <span class="small muted" id="hon-aviso" role="status" aria-live="polite">Abonos inventados. Noviembre 2026, al 07/12.</span>
+    <button class="btn btn-ink" type="button" id="hon-lote"><svg class="ico" aria-hidden="true"><use href="#i-factura"/></svg>Facturar en lote (2 pendientes)</button>
+  </div>
+  <div class="card semaforo" style="margin-top:var(--space-4)">
+    <div class="cab"><div><span class="label">CUIT 27-00000000-0 (inventado) · Ana Ejemplo</span><h3>Los honorarios suman al semáforo del contador.</h3></div><span class="estado estado-ok"><svg class="ico"><use href="#i-ok"/></svg>Vas bien</span></div>
+    <div class="barra-tope" role="img" aria-label="Usaste el 71 % del tope de la categoría H."><span class="a1"></span><span class="a1"></span><span class="a1"></span><span class="a1"></span><span class="a1"></span><span class="a1"></span><span class="a1"></span><span class="a1"></span><span class="a1"></span><span class="a1"></span><span class="a1"></span><span class="a1"></span><span class="a1"></span><span class="a1"></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <ul class="filas"><li><span>Honorarios facturados, últimos 12 meses</span><span class="num">$ 22.800.000,00</span></li><li><span>Tope de la categoría H</span><span class="num">$ 32.000.000,00</span></li></ul>
+    <p class="nota">Cada factura de honorarios que se emite suma acá. Topes y categorías inventados.</p>
+  </div>
+
+  <div class="seccion-cab">
+    <h2>Cómo llega un cliente al estudio.</h2>
+    <span class="ronda despues">Después de R1</span>
+  </div>
+  <div class="flujo-acceso">
+    <div class="card"><span class="label">Cliente</span><h3 style="margin-top:var(--space-2)">Comparte su negocio.</h3><p class="small muted" style="margin:0">Pablo Modelo comparte Café Inventado con Estudio Ejemplo, no con una persona.</p></div>
+    <span class="flecha-txt" aria-hidden="true">→</span>
+    <div class="card"><span class="label">Estudio</span><h3 style="margin-top:var(--space-2)">Lo recibe el estudio.</h3><p class="small muted" style="margin:0">El cliente entra a la lista y se le asigna un responsable.</p></div>
+    <span class="flecha-txt" aria-hidden="true">→</span>
+    <div class="card"><span class="label">Equipo</span><h3 style="margin-top:var(--space-2)">Lo ve el equipo.</h3><p class="small muted" style="margin:0">Cada uno, según su rol. Si el estudio suma o saca a alguien, el cliente no hace nada.</p></div>
+  </div>
+  <p class="small muted" style="margin-top:var(--space-3)">La parte de atrás (compartir con un estudio, invitaciones, roles y permisos) llega después de R1. En R1 se ve la estructura.</p>
+
+  <div class="seccion-cab">
+    <h2>Vencimientos e impuestos por cliente.</h2>
+    <span class="ronda despues">Más adelante</span>
+  </div>
+  <div class="card negocio apagado punteado">
+    <span style="display:flex;gap:var(--space-2);align-items:center"><svg class="ico"><use href="#i-calendario"/></svg><span class="label">Agenda del estudio</span></span>
+    <h3>Qué vence y de quién.</h3>
+    <p class="small" style="margin:0">Monotributo, IVA, ingresos brutos y F.931 de cada cliente, con su fecha y su estado. Se apoya en el semáforo del monotributo (R6) y llega después de la v1.</p>
+  </div>
+
+  <div class="aviso" style="margin-top:var(--space-8)"><strong>Mi estudio no es un negocio:</strong> es un módulo que se activa si sos contador. No tiene libro ni cierre. Los honorarios se facturan desde acá con tu CUIT; si además querés llevar las cuentas completas del estudio (gastos, sueldos), lo sumás en "Mi oficina" como un negocio más, con su libro y su cierre.<br><span class="muted">Ejemplo inventado: Ana Ejemplo tiene en Mi oficina sus finanzas personales, "Café Ejemplo" (compartido con Bruno Ejemplo) y "Software Ejemplo". En Mi estudio, sus clientes y sus honorarios.</span></div>
+</main>
+<script>
+(function () {
+  var ESTADOS = {
+    pendiente: { t: "Pendiente", c: "estado-espera", i: "espera" },
+    nocierra: { t: "Algo no cierra", c: "estado-aviso", i: "aviso" },
+    listo: { t: "Listo para aprobar", c: "estado-ok", i: "ok" },
+    cerrado: { t: "Cerrado", c: "estado-ok", i: "candado" }
+  };
+  var EQUIPO = [
+    { id: "ae", n: "Ana Ejemplo", rol: "Titular del estudio", p: "Ve todo, asigna clientes y aprueba cierres." },
+    { id: "mm", n: "Martín Modelo", rol: "Contador", p: "Lleva sus clientes y aprueba cierres." },
+    { id: "si", n: "Sofía Inventada", rol: "Auxiliar", p: "Prepara el mes; no aprueba." }
+  ];
+  // Clientes del estudio. Todo inventado.
+  var CLIENTES = [
+    { n: "Café Inventado", d: "Pablo Modelo · 4 de 6 controles cierran", e: "nocierra", q: "ae" },
+    { n: "Panadería Modelo", d: "Rosa Inventada · todavía no importó nada", e: "pendiente", q: "si" },
+    { n: "Verdulería Ejemplo", d: "Jorge Modelo · todos los controles cierran", e: "listo", q: "mm" },
+    { n: "Bar Ejemplo", d: "Luis Inventado · cerrado el 03/12", e: "cerrado", q: "mm" },
+    { n: "Heladería Ejemplo", d: "Clara Modelo · falta el extracto de Banco Sur", e: "pendiente", q: "si" },
+    { n: "Librería Modelo", d: "Tomás Ejemplo · la caja no cierra el 21/11", e: "nocierra", q: "si" },
+    { n: "Kiosco Inventado", d: "Elsa Ejemplo · cerrado el 02/12", e: "cerrado", q: "ae" },
+    { n: "Ferretería Ejemplo", d: "Hugo Inventado · todos los controles cierran", e: "listo", q: "ae" }
+  ];
+  function ini(n) { return n.split(" ").map(function (p) { return p[0]; }).join(""); }
+  function quien(id) { return EQUIPO.filter(function (x) { return x.id === id; })[0]; }
+  function estado(k) { var e = ESTADOS[k]; return '<span class="estado ' + e.c + '"><svg class="ico"><use href="#i-' + e.i + '"/></svg>' + e.t + '</span>'; }
+
+  var filtro = { e: "todos", q: "todos" };
+
+  function pintarResumen() {
+    var h = "";
+    Object.keys(ESTADOS).forEach(function (k) {
+      var n = CLIENTES.filter(function (c) { return c.e === k; }).length;
+      h += '<div class="card" style="padding:var(--space-4)">' + estado(k) + '<span class="cifra num" style="font:300 36px/1 var(--font-sans)">' + n + '</span></div>';
+    });
+    document.getElementById("resumen").innerHTML = h;
+  }
+  function pintarLista() {
+    var h = "";
+    CLIENTES.forEach(function (c) {
+      var p = quien(c.q);
+      h += '<li class="cliente" data-e="' + c.e + '" data-q="' + c.q + '">' +
+        '<span><span class="nombre">' + c.n + '</span><span class="detalle">' + c.d + '</span></span>' +
+        '<span class="quien"><span class="iniciales" aria-hidden="true">' + ini(p.n) + '</span>' + p.n + '</span>' +
+        estado(c.e) +
+        '<a class="btn btn-sec" href="07-inicio.html">Entrar<span class="sr"> a ' + c.n + '</span></a></li>';
+    });
+    document.getElementById("clientes").innerHTML = h;
+  }
+  function aplicar() {
+    var visibles = 0;
+    document.querySelectorAll(".cliente").forEach(function (li) {
+      var ok = (filtro.e === "todos" || li.dataset.e === filtro.e) && (filtro.q === "todos" || li.dataset.q === filtro.q);
+      li.hidden = !ok; if (ok) visibles++;
+    });
+    document.getElementById("vacio").hidden = visibles > 0;
+    ["e", "q"].forEach(function (k) {
+      document.querySelectorAll('[data-f="' + k + '"]').forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.v === filtro[k] ? "true" : "false"); });
+    });
+  }
+  function botones(id, k, opciones) {
+    var cont = document.getElementById(id);
+    opciones.forEach(function (o) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "filtro"; b.dataset.f = k; b.dataset.v = o[0]; b.textContent = o[1];
+      b.addEventListener("click", function () { filtro[k] = o[0]; aplicar(); });
+      cont.appendChild(b);
+    });
+  }
+  function pintarEquipo() {
+    var h = "";
+    EQUIPO.forEach(function (p) {
+      var suyos = CLIENTES.filter(function (c) { return c.q === p.id; });
+      h += '<div class="card"><div class="persona"><span class="iniciales" aria-hidden="true">' + ini(p.n) + '</span><span><strong style="font-weight:500">' + p.n + '</strong><br><span class="label">' + p.rol + '</span></span></div>' +
+        '<p class="small muted" style="margin:0">' + p.p + '</p><ul>' +
+        suyos.map(function (c) { return '<li>' + c.n + '</li>'; }).join("") + '</ul></div>';
+    });
+    // El agente: un miembro más, más adelante (ver 10-agentes.html). Datos inventados.
+    h += '<div class="card agente-card"><div class="persona"><svg class="tipito" role="img" aria-label="Tipito de Beto"><use href="#tipito"/></svg><span><strong style="font-weight:500">Beto</strong><br><span class="label">Auxiliar IA</span></span><span class="ronda despues" style="margin-left:auto">Más adelante</span></div>' +
+      '<p class="small muted" style="margin:0">Hace tareas en ARCA, bancos y plataformas con su propio navegador. Prepara; antes de presentar, pagar o emitir, te pide el OK.</p>' +
+      '<ul><li>Se le asignan tareas como a una persona</li><li><a href="10-agentes.html">Ver sus tareas</a></li></ul></div>';
+    document.getElementById("equipo").innerHTML = h;
+  }
+  // Honorarios del estudio: abono por cliente (los mismos que muestra la oficina de Ana en 01). Todo inventado.
+  var HON = [
+    { n: "Verdulería Ejemplo", d: "Noviembre · abono mensual", m: 150000, e: "facturar", det: "Sin facturar" },
+    { n: "Bar Ejemplo", d: "Noviembre · abono más un trabajo extra", m: 240000, e: "facturar", det: "Sin facturar" },
+    { n: "Ferretería Ejemplo", d: "Noviembre · factura C 0003-00000232", m: 210000, e: "emitida", det: "Vence el 10/12" },
+    { n: "Panadería Modelo", d: "Noviembre · factura C 0003-00000233", m: 160000, e: "emitida", det: "Vence el 10/12" },
+    { n: "Librería Modelo", d: "Octubre · factura C 0003-00000219", m: 320000, e: "vencida", det: "Venció el 10/11" },
+    { n: "Café Inventado", d: "Noviembre · factura C 0003-00000231", m: 185000, e: "cobrada", det: "Cobrada el 03/12" },
+    { n: "Heladería Ejemplo", d: "Noviembre · factura C 0003-00000230", m: 140000, e: "cobrada", det: "Cobrada el 02/12" },
+    { n: "Kiosco Inventado", d: "Noviembre · factura C 0003-00000229", m: 120000, e: "cobrada", det: "Cobrada el 01/12" }
+  ];
+  var EST_HON = {
+    facturar: { t: "Por facturar", c: "estado-espera", i: "factura" },
+    emitida: { t: "Emitida", c: "estado-ok", i: "espera" },
+    cobrada: { t: "Cobrada", c: "estado-ok", i: "ok" },
+    vencida: { t: "Vencida", c: "estado-aviso", i: "aviso" }
+  };
+  function plata(n) { var p = n.toFixed(2).split("."); return "$ " + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "," + p[1]; }
+  function estHon(k) { var e = EST_HON[k]; return '<span class="estado ' + e.c + '"><svg class="ico"><use href="#i-' + e.i + '"/></svg>' + e.t + '</span>'; }
+  function pintarHonorarios() {
+    var h = "";
+    Object.keys(EST_HON).forEach(function (k) {
+      var l = HON.filter(function (x) { return x.e === k; }), t = l.reduce(function (s, x) { return s + x.m; }, 0);
+      h += '<div class="card">' + estHon(k) + '<span class="cifra-grande">' + plata(t) + '</span><span class="small muted">' + l.length + (l.length === 1 ? " factura" : " facturas") + '</span></div>';
+    });
+    document.getElementById("hon-resumen").innerHTML = h;
+    document.getElementById("hon-lista").innerHTML = HON.map(function (c) {
+      var acc = c.e === "facturar" ? '<span class="small muted">En el lote</span>' : c.e === "vencida" ? '<a href="#">Mandar aviso<span class="sr"> a ' + c.n + '</span></a>' : c.e === "emitida" ? '<a href="#">Ver la factura<span class="sr"> de ' + c.n + '</span></a>' : '<span class="small muted">' + c.det + '</span>';
+      return '<li class="honorario"><span><span class="nombre">' + c.n + '</span><span class="detalle">' + c.d + (c.e !== "cobrada" ? " · " + c.det : "") + '</span></span>' + estHon(c.e) + '<span class="num">' + plata(c.m) + '</span><span class="accion">' + acc + '</span></li>';
+    }).join("");
+    var pend = HON.filter(function (x) { return x.e === "facturar"; }).length, b = document.getElementById("hon-lote");
+    b.disabled = !pend;
+    b.lastChild.textContent = pend ? "Facturar en lote (" + pend + " pendientes)" : "No queda nada por facturar";
+  }
+  document.addEventListener("click", function (e) { if (e.target.closest('a[href="#"]')) e.preventDefault(); });
+  document.addEventListener("DOMContentLoaded", function () {
+    pintarHonorarios();
+    document.getElementById("hon-lote").addEventListener("click", function () {
+      var n = 0;
+      HON.forEach(function (x) { if (x.e === "facturar") { x.e = "emitida"; x.det = "Vence el 17/12"; n++; } });
+      pintarHonorarios();
+      document.getElementById("hon-aviso").textContent = "Emitiste " + n + " facturas en lote (simulado). Suman a tu semáforo del monotributo.";
+    });
+  });
+  document.addEventListener("DOMContentLoaded", function () {
+    pintarResumen(); pintarLista(); pintarEquipo();
+    botones("f-estado", "e", [["todos", "Todos"]].concat(Object.keys(ESTADOS).map(function (k) { return [k, ESTADOS[k].t]; })));
+    botones("f-quien", "q", [["todos", "Todos"]].concat(EQUIPO.map(function (p) { return [p.id, p.n.split(" ")[0]]; })));
+    aplicar();
+  });
+})();
+</script>
+</body>
+</html>

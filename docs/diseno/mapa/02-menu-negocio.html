@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menú del negocio · finperz (mapa)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="mapa.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Mapa general · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-mapa" aria-label="Mapa general">
+  <a href="01-oficina.html"><span class="n">01</span>Oficina</a>
+  <a href="02-menu-negocio.html" aria-current="page"><span class="n">02</span>Menú del negocio</a>
+  <a href="03-tablero-completo.html"><span class="n">03</span>Tablero completo</a>
+  <a href="04-recorridos.html"><span class="n">04</span>Recorrido del mes</a>
+  <a href="05-rondas.html"><span class="n">05</span>Rondas</a>
+  <a href="06-estudio.html"><span class="n">06</span>Estudio</a>
+  <a href="07-inicio.html"><span class="n">07</span>Inicio del negocio</a>
+  <a href="08-informes.html"><span class="n">08</span>Informes</a>
+  <a href="09-gestion.html"><span class="n">09</span>Gestión</a>
+  <a href="10-agentes.html"><span class="n">10</span>Agentes</a>
+</nav>
+<main>
+  <p class="label">/ Adentro de un negocio :</p>
+  <h1>El menú del negocio.</h1>
+  <p class="bajada">Quince secciones, siempre las mismas, en dos bloques: <strong style="font-weight:500">Gestión</strong> (ventas, compras, stock y tesorería: el día a día del negocio) y <strong style="font-weight:500">Contabilidad</strong> (el libro, los informes, el presupuesto y, adentro, el cierre del mes). Arriba de todo, Inicio: cómo viene la empresa. Abajo, configuración, personas y el asistente. Lo que cambia de ronda a ronda es lo que hay adentro de cada una. Además, algunos módulos de gestión se activan según el tipo de negocio (cuotas, producción, salud, reventa por catálogo, préstamos). El chip dice en qué ronda llega cada cosa: <span class="ronda hecha">R0</span> ya está, <span class="ronda sigue">R1</span> es lo que sigue, el resto viene después.</p>
+
+  <div class="marco">
+    <aside class="lateral" aria-label="Menú de Café Ejemplo (maqueta)">
+      <span class="negocio-sel"><span class="label">/ Negocio :</span><br><strong style="font-weight:500">Café Ejemplo</strong><br><a class="small muted" href="01-oficina.html" style="padding:0;display:inline">← Volver a tu oficina</a></span>
+      <ul>
+        <li><a href="#inicio" aria-current="true"><svg class="ico"><use href="#i-inicio"/></svg>Inicio<span class="ronda sigue">R1</span></a></li>
+      </ul>
+      <p class="bloque-menu label">/ Gestión :</p>
+      <ul>
+        <li><a href="#ventas"><svg class="ico"><use href="#i-ventas"/></svg>Ventas<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#compras"><svg class="ico"><use href="#i-compras"/></svg>Compras<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#stock"><svg class="ico"><use href="#i-stock"/></svg>Stock<span class="ronda hecha">R0</span></a></li>
+        <li><a href="#tesoreria"><svg class="ico"><use href="#i-tesoreria"/></svg>Tesorería<span class="ronda">R2</span></a></li>
+        <li><a href="#modulos"><svg class="ico"><use href="#i-mas"/></svg>Según tu negocio<span class="ronda despues">Más adelante</span></a></li>
+      </ul>
+      <p class="bloque-menu label">/ Contabilidad :</p>
+      <ul>
+        <li><a href="#importar"><svg class="ico"><use href="#i-importar"/></svg>Importar<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#bandeja"><svg class="ico"><use href="#i-bandeja"/></svg>Bandeja<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#movimientos"><svg class="ico"><use href="#i-libro"/></svg>Movimientos<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#libro"><svg class="ico"><use href="#i-libro"/></svg>Libro<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#informes"><svg class="ico"><use href="#i-informe"/></svg>Informes<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#tablero"><svg class="ico"><use href="#i-tablero"/></svg>Tablero de cierre<span class="ronda sigue">R1</span></a></li>
+        <li><a href="#presupuesto"><svg class="ico"><use href="#i-presupuesto"/></svg>Presupuesto<span class="ronda despues">Más adelante</span></a></li>
+      </ul>
+      <ul class="pie-menu">
+        <li><a href="#configuracion"><svg class="ico"><use href="#i-config"/></svg>Configuración<span class="ronda hecha">R0</span></a></li>
+        <li><a href="#personas"><svg class="ico"><use href="#i-personas"/></svg>Personas y permisos<span class="ronda hecha">R0</span></a></li>
+        <li><a href="#asistente"><svg class="ico"><use href="#i-asistente"/></svg>Asistente IA<span class="ronda sigue">R1</span></a></li>
+      </ul>
+    </aside>
+
+    <div class="secciones">
+      <section class="seccion" id="inicio">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-inicio"/></svg><h3>Inicio.</h3><span class="ronda sigue">R1</span><span class="small muted">crece hasta R6</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">Lo primero al entrar al negocio: cómo viene la empresa. Tarjetas de métricas que la persona elige, ordena y le pide al asistente. No es el cierre: abajo tiene un acceso al tablero. <a href="07-inicio.html">Ver el inicio</a>.</p>
+        <ul class="sub-lista">
+          <li><span>Ventas, resultado, gastos por rubro, ticket promedio y canales<span class="que">Con el mes anterior y el mismo mes del año pasado.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Caja y bancos hoy, días de caja</span><span class="ronda">R2</span></li>
+          <li><span>Deuda de tarjetas</span><span class="ronda">R3</span></li>
+          <li><span>Sueldos sobre ventas</span><span class="ronda">R4</span></li>
+          <li><span>Mercadería sobre ventas y uso del tope del monotributo</span><span class="ronda">R6</span></li>
+          <li><span>Agregar una métrica o pedírsela al asistente<span class="que">"Quiero ver cuánto vendo por delivery cada semana."</span></span><span class="ronda sigue">R1</span></li>
+        </ul>
+      </section>
+
+      <div class="bloque-sec" id="gestion">
+        <span class="label">/ Gestión :</span>
+        <h3>El día a día del negocio.</h3>
+      </div>
+      <div class="aviso regla-motor">
+        <strong style="font-weight:500">La contabilidad es la consecuencia de la gestión.</strong> Cada operación de gestión genera su asiento sola, por el mismo motor que la bandeja: una venta, una compra, un pago, una cobranza. El contador no carga dos veces: revisa lo que la gestión ya dejó en el libro. <a href="09-gestion.html#asiento-compra">Ver el asiento de una compra</a>.
+      </div>
+
+      <section class="seccion" id="ventas">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-ventas"/></svg><h3>Ventas.</h3><span class="ronda sigue">R1</span><span class="small muted">crece hasta R2</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">A quién le vendiste, cuánto y qué te deben. <a href="09-gestion.html#ventas">Ver ventas y cobranzas</a>.</p>
+        <ul class="sub-lista">
+          <li><span>Clientes<span class="que">El consumidor final de todos los días y las empresas con cuenta corriente.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Ventas del día<span class="que">Hoy vienen de Fudo, por canal y por medio de pago.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Cuentas a cobrar y cobranzas<span class="que">Liquidaciones de tarjetas, QR y apps, y clientes con cuenta corriente.</span></span><span class="ronda">R2</span></li>
+          <li><span>Cuentas corrientes de clientes<span class="que">Saldo y antigüedad de la deuda de cada cliente (al día, 30, 60, 90 y más de 90 días), movimientos con saldo corrido, imputar un cobro a sus facturas y mandar el resumen de cuenta. Los cobros se concilian con los bancos. <a href="09-gestion.html#cuentas">Ver las cuentas corrientes</a>.</span></span><span class="ronda">R2</span></li>
+          <li><span>Intereses por mora a clientes<span class="que">Calcular y facturar el interés de lo que se pagó tarde.</span></span><span class="ronda despues">Más adelante</span></li>
+          <li><span>Facturación electrónica ARCA<span class="que">Emitir la factura desde finperz, sin entrar a la página de ARCA.</span></span><span class="ronda despues">Después de la v1</span></li>
+          <li><span>Listas de precios</span><span class="ronda despues">Más adelante</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="compras">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-compras"/></svg><h3>Compras.</h3><span class="ronda sigue">R1</span><span class="small muted">crece hasta R3</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">A quién le compraste, qué le debés y cuándo vence. <a href="09-gestion.html#compras">Ver compras y vencimientos</a>.</p>
+        <ul class="sub-lista">
+          <li><span>Proveedores</span><span class="ronda sigue">R1</span></li>
+          <li><span>Facturas de compra y gastos<span class="que">Hoy los gastos pagados por caja vienen de Fudo.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Cuentas a pagar y vencimientos<span class="que">Qué vence esta semana y qué ya venció. Los pagos con tarjeta, en R3.</span></span><span class="ronda">R2 y R3</span></li>
+          <li><span>Cuentas corrientes de proveedores<span class="que">Lo que le debés a cada proveedor y desde cuándo, movimientos con saldo corrido e imputar un pago a sus facturas. Los pagos se concilian con los bancos. <a href="09-gestion.html#cuentas">Ver las cuentas corrientes</a>.</span></span><span class="ronda">R2</span></li>
+          <li><span>Intereses por mora de proveedores<span class="que">Registrar el recargo que cobra un proveedor por pagarle tarde.</span></span><span class="ronda despues">Más adelante</span></li>
+          <li><span>Órdenes de compra</span><span class="ronda despues">Más adelante</span></li>
+          <li><span>Cargar una factura con una foto<span class="que">La IA lee proveedor, fecha, número e importe y propone el asiento.</span></span><span class="ronda despues">Más adelante</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="stock">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-stock"/></svg><h3>Stock.</h3><span class="ronda hecha">R0</span><span class="small muted">crece hasta R6</span></div>
+        <ul class="sub-lista">
+          <li><span>Productos e insumos</span><span class="ronda hecha">R0</span></li>
+          <li><span>Stock inicial</span><span class="ronda hecha">R0</span></li>
+          <li><span>Conteos y costo de la mercadería vendida<span class="que">Stock inicial más compras menos stock final.</span></span><span class="ronda">R6</span></li>
+          <li><span>Recetas o escandallos<span class="que">Cuánto lleva de cada insumo un café con leche.</span></span><span class="ronda despues">Más adelante</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="tesoreria">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-tesoreria"/></svg><h3>Tesorería.</h3><span class="ronda">R2</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">Dónde está la plata hoy y qué hay que pagar o cobrar.</p>
+        <ul class="sub-lista">
+          <li><span>Caja, bancos y billeteras<span class="que">Cada cuenta de dinero, con sus movimientos.</span></span><span class="ronda">R2</span></li>
+          <li><span>Saldos de hoy</span><span class="ronda">R2</span></li>
+          <li><span>Pagos y cobros pendientes<span class="que">Lo que sale de Compras y de Ventas, ordenado por fecha.</span></span><span class="ronda">R2</span></li>
+          <li><span>Flujo de fondos<span class="que">De dónde entró y adónde se fue la plata. <a href="08-informes.html#flujo">Ver el flujo de fondos</a>.</span></span><span class="ronda">R2</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="modulos">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-mas"/></svg><h3>Según tu negocio.</h3><span class="ronda despues">Más adelante</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">Módulos de gestión que se activan solos según el tipo de negocio que se declara en el cuestionario de entrada (R0). Aparecen dentro de Gestión, al lado de Ventas y Compras; un negocio que no los necesita no los ve. Cada uno genera sus asientos por el mismo motor. <a href="01-oficina.html">Verlos en la oficina de los cinco perfiles</a>.</p>
+        <ul class="sub-lista">
+          <li><span>Suscripciones y cuotas<span class="que">Se activa en gimnasios, clubes, institutos y software. Alumnos o abonados, cuota mensual, débito automático, altas y bajas, y cuotas vencidas con recordatorio.</span></span><span class="ronda despues">Más adelante</span></li>
+          <li><span>Producción<span class="que">Se activa en fábricas y talleres. Órdenes de producción, consumo de insumos, stock de insumos bajo el mínimo y costo por unidad fabricada.</span></span><span class="ronda despues">Más adelante</span></li>
+          <li><span>Servicios de salud<span class="que">Se activa en consultorios y profesionales de la salud. Sesiones por paciente, particulares y por obra social, y lotes mensuales a cada obra social con su fecha de cobro.</span></span><span class="ronda despues">Más adelante</span></li>
+          <li><span>Reventa por catálogo<span class="que">Se activa en reventa de cosmética, ropa o similares. Pedido por ciclo del catálogo, stock bajo, margen de reventa y lo que se le debe a la marca.</span></span><span class="ronda despues">Más adelante</span></li>
+          <li><span>Préstamos y cartera<span class="que">Se activa en financieras y negocios que prestan plata en cuotas. Solicitudes y aprobación; otorgamiento con plan de cuotas (sistema francés o alemán, tasa y costo financiero total); cobranza y mora por tramos; devengamiento de intereses mes a mes; previsión por incobrabilidad; y fondeo, con inversores o líneas de crédito. <a href="01-oficina.html#eduardo">Verlo en la oficina de Eduardo</a>.</span></span><span class="ronda despues">Más adelante</span></li>
+          <li><span>Facturación electrónica ARCA<span class="que">Para cualquier negocio que factura (servicios, profesionales, comercios). Emitir desde finperz, también en lote, sin entrar a la página de ARCA. Es la misma de Ventas.</span></span><span class="ronda despues">Después de la v1</span></li>
+          <li><span>Honorarios del estudio<span class="que">No es de un negocio: va en <a href="06-estudio.html#honorarios">Mi estudio</a>, solo para contadores. Abono por cliente, facturar en lote y emitida, cobrada o vencida; suma al semáforo del CUIT del contador.</span></span><span class="ronda despues">Más adelante</span></li>
+        </ul>
+      </section>
+
+      <div class="bloque-sec" id="contabilidad">
+        <span class="label">/ Contabilidad :</span>
+        <h3>El libro, los informes y el cierre.</h3>
+      </div>
+
+      <section class="seccion" id="importar">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-importar"/></svg><h3>Importar.</h3><span class="ronda sigue">R1</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">Un solo lugar para subir archivos. Cada fuente se suma en su ronda.</p>
+        <ul class="sub-lista">
+          <li><span>Fudo<span class="que">Ventas (Pagos y Adiciones), Gastos y Movimientos de caja.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Extractos de bancos y billeteras<span class="que">Incluye las liquidaciones de tarjetas, QR y apps.</span></span><span class="ronda">R2</span></li>
+          <li><span>Resúmenes de tarjetas de crédito</span><span class="ronda">R3</span></li>
+          <li><span>Planilla de sueldos</span><span class="ronda">R4</span></li>
+          <li><span>Facturas de servicios y cuotas del préstamo<span class="que">Las cotizaciones del dólar llegan solas.</span></span><span class="ronda">R5</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="bandeja">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-bandeja"/></svg><h3>Bandeja.</h3><span class="ronda sigue">R1</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">Todo lo importado espera acá con su propuesta: confirmás, corregís o le enseñás una regla. El motor ya está (fase 1); la pantalla llega en R1 y cada ronda le suma renglones nuevos.</p>
+      </section>
+
+      <section class="seccion" id="movimientos">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-libro"/></svg><h3>Movimientos.</h3><span class="ronda sigue">R1</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">El libro diario: tu planilla de movimientos, pero adentro de finperz. Todos los asientos del mes, en orden.</p>
+        <ul class="sub-lista">
+          <li><span>Ver todos los movimientos<span class="que">Filtrar por fecha, cuenta, origen (Fudo, banco, a mano) y buscar por texto.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Cargar un movimiento a mano<span class="que">Lo que no viene de ningún archivo. Siempre cuadra debe con haber.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Abrir un asiento y ver de dónde salió<span class="que">El archivo, el renglón y quién lo confirmó.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Corregir con una reversa<span class="que">Nada se borra: se revierte y se carga bien.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Exportar a planilla</span><span class="ronda">R7</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="libro">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-libro"/></svg><h3>Libro.</h3><span class="ronda sigue">R1</span></div>
+        <ul class="sub-lista">
+          <li><span>Balance de apertura</span><span class="ronda hecha">R0</span></li>
+          <li><span>Mayor de una cuenta<span class="que">Cada renglón abre su asiento y su origen.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Cuenta del titular<span class="que">Cuánto puso y cuánto sacó en el mes.</span></span><span class="ronda">R3</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="informes">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-informe"/></svg><h3>Informes.</h3><span class="ronda sigue">R1</span><span class="small muted">crece hasta R7</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">Salen solos del libro. <a href="08-informes.html">Ver los informes</a>.</p>
+        <ul class="sub-lista">
+          <li><span>Estado de resultados básico<span class="que">Ventas y gastos de Fudo. Sueldos en R4 y costo real de mercadería en R6.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Flujo de fondos<span class="que">De dónde entró y adónde se fue la plata. Necesita los bancos.</span></span><span class="ronda">R2</span></li>
+          <li><span>Comparativos y acumulado del ejercicio<span class="que">Contra el mes anterior y el mismo mes del año pasado.</span></span><span class="ronda">R7</span></li>
+          <li><span>Sumas y saldos, y balance</span><span class="ronda">R7</span></li>
+          <li><span>Proyección de las próximas semanas</span><span class="ronda despues">Más adelante</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="tablero">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-tablero"/></svg><h3>Tablero de cierre.</h3><span class="ronda sigue">R1</span><span class="small muted">crece hasta R7</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">El control del mes: sus controles y el botón "Cerrar noviembre". Tiene que estar, pero no es lo principal: se entra desde Contabilidad o desde la tarjeta compacta del Inicio. Cada control abre su pantalla de detalle. <a href="03-tablero-completo.html">Ver el tablero completo</a>.</p>
+        <ul class="sub-lista">
+          <li><span>Cierre del mes, aprobar y bloquear<span class="que">Caja contra Fudo, ventas, arqueos, bandeja vacía.</span></span><span class="ronda sigue">R1</span></li>
+          <li><span>Conciliación de bancos y billeteras<span class="que">Extracto de un lado, libro del otro.</span></span><span class="ronda">R2</span></li>
+          <li><span>Clasificar consumos de tarjetas<span class="que">Negocio o personal, de a muchos a la vez.</span></span><span class="ronda">R3</span></li>
+          <li><span>Sueldos por empleado<span class="que">Quién está al día y a quién le falta cuánto.</span></span><span class="ronda">R4</span></li>
+          <li><span>Préstamo en USD y servicios del mes<span class="que">Cronograma, revaluación, devengado o provisión.</span></span><span class="ronda">R5</span></li>
+          <li><span>Conteo de stock y semáforo del monotributo<span class="que">Lista de productos con cantidad; alertas al 80 % y al 95 %.</span></span><span class="ronda">R6</span></li>
+          <li><span>Historial del cierre<span class="que">Qué hizo la IA, qué se aceptó con motivo y quién aprobó.</span></span><span class="ronda">R7</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="presupuesto">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-presupuesto"/></svg><h3>Presupuesto.</h3><span class="ronda despues">Más adelante</span></div>
+        <p class="small muted" style="margin:var(--space-2) 0 0">Cuánto pensás vender, gastar e invertir, mes por mes, para después compararlo con lo que pasó. <a href="08-informes.html#resultados">Ver el comparado en Informes</a>.</p>
+        <ul class="sub-lista">
+          <li><span>Presupuesto anual por cuenta y por mes<span class="que">Ventas, costos, gastos, sueldos e inversiones, en una grilla de doce meses.</span></span><span class="ronda despues">Más adelante</span></li>
+          <li><span>Tres formas de armarlo<span class="que">Desde cero, copiando el año anterior con un porcentaje de aumento, o propuesto por la IA a partir de la historia del negocio.</span></span><span class="ronda despues">Más adelante</span></li>
+          <li><span>Versiones<span class="que">Original y revisado: se guarda el original y se compara contra el que elijas.</span></span><span class="ronda despues">Más adelante</span></li>
+          <li><span>Oficial, presupuesto o comparado en cada informe<span class="que">Real contra presupuesto, con el desvío en pesos y en porcentaje. La descarga respeta lo elegido.</span></span><span class="ronda despues">Más adelante</span></li>
+        </ul>
+        <p class="aviso" style="margin:var(--space-3) 0 0"><strong style="font-weight:500">El presupuesto es un libro aparte.</strong> Nunca toca la contabilidad oficial: no genera asientos en el libro, no cambia saldos ni el cierre. Los asientos oficiales siguen intactos (G1).</p>
+      </section>
+
+      <div class="bloque-sec" id="ajustes">
+        <span class="label">/ Configuración, personas y asistente :</span>
+      </div>
+
+      <section class="seccion" id="configuracion">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-config"/></svg><h3>Configuración.</h3><span class="ronda hecha">R0</span></div>
+        <ul class="sub-lista">
+          <li><span>Tu estructura<span class="que">Empresas, locales, punto de venta, bancos, cobros, delivery.</span></span><span class="ronda hecha">R0</span></li>
+          <li><span>Mapa de cobro<span class="que">Dónde entra la plata y adónde va. Cada flecha es un control.</span></span><span class="ronda hecha">R0</span></li>
+          <li><span>Plan de cuentas y cuentas de dinero</span><span class="ronda hecha">R0</span></li>
+          <li><span>Datos fiscales y categoría del monotributo</span><span class="ronda hecha">R0</span></li>
+          <li><span>Préstamos y servicios recurrentes</span><span class="ronda">R5</span></li>
+          <li><span>Criterio de valuación del stock</span><span class="ronda">R6</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="personas">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-personas"/></svg><h3>Personas y permisos.</h3><span class="ronda hecha">R0</span></div>
+        <ul class="sub-lista">
+          <li><span>Usuarios y permisos<span class="que">Invitar al contador; aprobar el cierre sí o no.</span></span><span class="ronda hecha">R0</span></li>
+          <li><span>Titulares de tarjetas</span><span class="ronda hecha">R0</span></li>
+          <li><span>Empleados<span class="que">Se cargan en R0; se concilian en R4.</span></span><span class="ronda hecha">R0</span></li>
+        </ul>
+      </section>
+
+      <section class="seccion" id="asistente">
+        <div class="seccion-titulo"><svg class="ico"><use href="#i-asistente"/></svg><h3>Asistente IA.</h3><span class="ronda sigue">R1</span><span class="small muted">por MCP</span></div>
+        <ul class="sub-lista">
+          <li><span>"Importá el Fudo de noviembre y decime qué no cierra"</span><span class="ronda sigue">R1</span></li>
+          <li><span>Pedidos de cada ronda nueva<span class="que">"Conciliame el banco", "clasificá la tarjeta".</span></span><span class="ronda">R2 a R6</span></li>
+          <li><span>"Cerrame noviembre" de punta a punta<span class="que">La IA deja el mes listo; vos aprobás.</span></span><span class="ronda">R7</span></li>
+          <li><span>Recetas para tu agente<span class="que">Plantillas para el agente que ya usás; el resultado vuelve a la bandeja por el MCP. <a href="10-agentes.html">Ver las recetas</a>.</span></span><span class="ronda despues">Después de la v1</span></li>
+          <li><span>Agentes con navegador (tareas en ARCA, bancos y plataformas)<span class="que">Un Auxiliar IA con su propio navegador; frena antes de presentar, pagar o emitir. <a href="10-agentes.html">Ver los agentes</a>.</span></span><span class="ronda despues">Más adelante</span></li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</main>
+</body>
+</html>

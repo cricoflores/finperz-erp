@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inicio del negocio · finperz (mapa)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="mapa.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Mapa general · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-mapa" aria-label="Mapa general">
+  <a href="01-oficina.html"><span class="n">01</span>Oficina</a>
+  <a href="02-menu-negocio.html"><span class="n">02</span>Menú del negocio</a>
+  <a href="03-tablero-completo.html"><span class="n">03</span>Tablero completo</a>
+  <a href="04-recorridos.html"><span class="n">04</span>Recorrido del mes</a>
+  <a href="05-rondas.html"><span class="n">05</span>Rondas</a>
+  <a href="06-estudio.html"><span class="n">06</span>Estudio</a>
+  <a href="07-inicio.html" aria-current="page"><span class="n">07</span>Inicio del negocio</a>
+  <a href="08-informes.html"><span class="n">08</span>Informes</a>
+  <a href="09-gestion.html"><span class="n">09</span>Gestión</a>
+  <a href="10-agentes.html"><span class="n">10</span>Agentes</a>
+</nav>
+<main>
+  <p class="label">/ Inicio · lo primero al entrar a un negocio :</p>
+  <h1>Cómo viene Café Ejemplo.</h1>
+  <p class="bajada">Los números que te importan, de un vistazo. No es el cierre: es cómo viene la empresa. Elegís qué métricas ver, las ordenás y le pedís al asistente las que no están. El chip dice en qué ronda llega cada una, según la fuente que la alimenta.</p>
+
+  <div class="barra-inicio">
+    <span class="small muted">Noviembre 2026, al 07/12 · <span id="cuantas"></span></span>
+    <div class="acciones">
+      <button class="btn btn-ink" type="button" id="abrir-catalogo"><svg class="ico" aria-hidden="true"><use href="#i-mas"/></svg>Agregar una métrica</button>
+      <button class="btn btn-sec" type="button" id="restablecer">Volver a las de siempre</button>
+    </div>
+  </div>
+
+  <div class="metricas" id="metricas" aria-label="Tus métricas"></div>
+  <p class="estado-linea small muted" id="aviso-cambio" role="status" aria-live="polite"></p>
+
+  <section class="card asistente-caja" aria-labelledby="asis-titulo">
+    <div style="display:flex;align-items:center;gap:var(--space-2)"><svg class="ico" aria-hidden="true"><use href="#i-asistente"/></svg><h3 id="asis-titulo" style="margin:0">Pedíselo al asistente.</h3><span class="ronda sigue">R1</span></div>
+    <p class="small muted" style="margin:0">Si la métrica que querés no está en el catálogo, decila con tus palabras. El asistente arma la tarjeta si hay una fuente que la alimente, y te dice en qué ronda llega si todavía no.</p>
+    <button class="ejemplo" type="button" id="usar-ejemplo">Ejemplo: "quiero ver cuánto vendo por delivery cada semana"</button>
+    <form id="form-asistente">
+      <label class="sr" for="pedido">Qué métrica querés ver</label>
+      <input class="campo" id="pedido" type="text" autocomplete="off" placeholder="Qué querés ver en tu inicio">
+      <button class="btn btn-sec" type="submit"><svg class="ico" aria-hidden="true"><use href="#i-enviar"/></svg>Pedir</button>
+    </form>
+    <p class="respuesta" id="respuesta" role="status" aria-live="polite" hidden></p>
+  </section>
+
+  <section class="card cierre-compacto" aria-labelledby="cierre-ini">
+    <svg class="ico" aria-hidden="true"><use href="#i-tablero"/></svg>
+    <p id="cierre-ini" class="small" style="margin:0"><strong style="font-weight:500">Noviembre: 3 de 6 controles cierran</strong> <span class="muted">· la caja se separa de Fudo desde el 14/11</span> <span class="ronda sigue">R1</span></p>
+    <span class="progreso" aria-hidden="true"><span class="lleno"></span><span class="lleno"></span><span class="lleno"></span><span></span><span></span><span></span></span>
+    <a class="link-cierre" href="03-tablero-completo.html">Ver cierre</a>
+  </section>
+  <p class="small muted" style="margin:var(--space-2) 0 0">El cierre del mes tiene que estar, pero no es lo principal: acá va como una línea compacta, debajo de cómo viene la empresa.</p>
+
+  <dialog class="catalogo" id="catalogo" aria-labelledby="cat-titulo">
+    <div class="catalogo-cab">
+      <div><span class="label">/ Catálogo de métricas :</span><h2 id="cat-titulo">Agregar una métrica.</h2></div>
+      <button class="btn-ico" type="button" id="cerrar-catalogo" aria-label="Cerrar el catálogo"><svg class="ico" aria-hidden="true"><use href="#i-cruz"/></svg></button>
+    </div>
+    <ul id="lista-catalogo"></ul>
+  </dialog>
+</main>
+<script>
+(function () {
+  // Todo inventado. Café Ejemplo, noviembre 2026.
+  function fmt(n) {
+    var p = Math.abs(n).toFixed(2).split(".");
+    return (n < 0 ? "− " : "") + "$\u00a0" + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "," + p[1];
+  }
+  function pct(n, dec) { return n.toFixed(dec === undefined ? 1 : dec).replace(".", ",") + "\u00a0%"; }
+  function vari(a, b) {
+    var v = (a / b - 1) * 100;
+    return '<span class="num ' + (v < 0 ? "baja" : "sube") + '">' + (v < 0 ? "− " : "+ ") + pct(Math.abs(v)) + "</span>";
+  }
+  function fila(t, v, cls) { return '<li' + (cls ? ' class="' + cls + '"' : "") + '><span>' + t + '</span>' + v + "</li>"; }
+  function num(n) { return '<span class="num">' + fmt(n) + "</span>"; }
+  function cifra(caption, valor) { return '<div class="cifra-fila"><span class="small muted">' + caption + '</span><span class="cifra-grande">' + valor + "</span></div>"; }
+  function nota(t) { return '<p class="nota">' + t + "</p>"; }
+  function barras(items, total) {
+    var max = Math.max.apply(null, items.map(function (x) { return x[1]; }));
+    return '<ul class="filas">' + items.map(function (x, i) {
+      return '<li><span>' + x[0] + ' <span class="muted">' + pct(x[1] / total * 100, 0) + '</span></span>' + num(x[1]) +
+        '<span class="barra-h' + (i === 0 ? " fuego" : "") + '" aria-hidden="true"><span style="width:' + (x[1] / max * 100).toFixed(1) + '%"></span></span></li>';
+    }).join("") + fila("Total", num(total), "total") + "</ul>";
+  }
+
+  var VENTAS = { nov: 18426300, oct: 17102850, nov25: 12940100, pres: 17800000 };
+  var TICKETS = { nov: 1987, oct: 1954 };
+  var SERIE = [14986200, 11843900, 12355700, 13620300, 14108800, 14795100, 15930600, 15204400, 16433900, 16208700, 17102850, 18426300];
+  var MESES = ["D", "E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N"];
+  var MESES_LARGO = ["diciembre 2025", "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre 2026"];
+  var CANALES = [["Salón", 11424306, "c1"], ["Delivery propio", 2579682, "c2"], ["Apps de delivery", 4422312, "c3"]];
+  var GASTOS = [["Mercadería (costo)", 6745180], ["Sueldos y cargas", 4230000], ["Alquiler", 2100000], ["Comisiones de cobro", 1034900], ["Servicios", 948700], ["Mantenimiento y limpieza", 412300], ["Otros gastos", 386150], ["Intereses del préstamo", 318400]];
+  var DINERO = [["Caja del local", 384200], ["Banco Norte", 2915640.55], ["Banco Sur", 1108300], ["Billetera virtual", 642910.30]];
+  var RESULTADO = { nov: 2250670, oct: 1495740 };
+  var totalGastos = GASTOS.reduce(function (s, x) { return s + x[1]; }, 0);
+  var totalDinero = DINERO.reduce(function (s, x) { return s + x[1]; }, 0);
+
+  function grafico() {
+    var max = Math.max.apply(null, SERIE), w = 600, h = 130, paso = w / 12, ancho = paso * 0.62;
+    var r = SERIE.map(function (v, i) {
+      var alto = v / max * (h - 6);
+      return '<rect class="' + (i === 11 ? "b-actual" : "b") + '" x="' + (i * paso + (paso - ancho) / 2).toFixed(1) + '" y="' + (h - alto).toFixed(1) + '" width="' + ancho.toFixed(1) + '" height="' + alto.toFixed(1) + '" rx="2"/>';
+    }).join("");
+    var desc = "Ventas de los últimos 12 meses: " + SERIE.map(function (v, i) { return MESES_LARGO[i] + " " + fmt(v); }).join("; ") + ".";
+    return '<div class="historia"><svg viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none" role="img" aria-label="' + desc + '">' + r +
+      '<line class="base" x1="0" y1="' + (h - 0.5) + '" x2="' + w + '" y2="' + (h - 0.5) + '"/></svg>' +
+      '<div class="meses" aria-hidden="true">' + MESES.map(function (m, i) { return '<span' + (i === 11 ? ' class="actual"' : "") + ">" + m + "</span>"; }).join("") + "</div></div>";
+  }
+
+  // Catálogo. r = ronda en que llega (según la fuente que la alimenta).
+  var CATALOGO = {
+    ventas: { t: "Ventas del mes", r: "R1", d: "Contra el mes anterior y el mismo mes del año pasado.", f: "Fudo", html: function () {
+      return cifra("Noviembre", fmt(VENTAS.nov)) + '<ul class="filas">' +
+        fila("Contra octubre (" + fmt(VENTAS.oct) + ")", vari(VENTAS.nov, VENTAS.oct)) +
+        fila("Contra noviembre 2025 (" + fmt(VENTAS.nov25) + ")", vari(VENTAS.nov, VENTAS.nov25)) + "</ul>" +
+        nota("Sin propinas. El año pasado aparece si importás ese Fudo.");
+    } },
+    presupuesto: { t: "Ventas contra presupuesto", r: "Más adelante", d: "Lo vendido en el mes contra lo presupuestado.", f: "Presupuesto", html: function () {
+      var d = VENTAS.nov - VENTAS.pres;
+      return cifra("Noviembre", fmt(VENTAS.nov)) + '<ul class="filas">' +
+        fila("Presupuesto (versión revisada)", num(VENTAS.pres)) +
+        fila("Desvío", '<span class="num">' + (d > 0 ? "+ " : "") + fmt(d) + " · " + (d > 0 ? "+ " : "") + pct(d / VENTAS.pres * 100) + "</span>") + "</ul>" +
+        nota('Vendiste más de lo presupuestado. El presupuesto es un libro aparte: no toca el oficial. <a href="08-informes.html#resultados">Ver el comparado</a>.');
+    } },
+    resultado: { t: "Resultado del mes", r: "R1", d: "Lo que quedó después de todos los gastos, y el margen.", f: "Fudo", html: function () {
+      return cifra("Noviembre", fmt(RESULTADO.nov)) + '<ul class="filas">' +
+        fila("Margen sobre ventas", '<span class="num">' + pct(RESULTADO.nov / VENTAS.nov * 100) + "</span>") +
+        fila("Contra octubre (" + fmt(RESULTADO.oct) + ")", vari(RESULTADO.nov, RESULTADO.oct)) + "</ul>" +
+        nota('En R1 sale de ventas y gastos de Fudo. Suma sueldos en R4 y el costo real de la mercadería en R6. <a href="08-informes.html#resultados">Ver el estado de resultados</a>.');
+    } },
+    caja: { t: "Caja y bancos hoy", r: "R2", d: "La plata disponible hoy, cuenta por cuenta.", f: "Extractos", html: function () {
+      return cifra("Al 07/12", fmt(totalDinero)) + '<ul class="filas">' + DINERO.map(function (x) { return fila(x[0], num(x[1])); }).join("") + "</ul>" +
+        nota("En R1 solo la caja del local. Los bancos y la billetera, con los extractos (R2).");
+    } },
+    ticket: { t: "Ticket promedio", r: "R1", d: "Cuánto gasta cada cliente por mesa o pedido.", f: "Fudo", html: function () {
+      var t = VENTAS.nov / TICKETS.nov, to = VENTAS.oct / TICKETS.oct;
+      return cifra("Noviembre", fmt(t)) + '<ul class="filas">' +
+        fila("Tickets del mes", '<span class="num">' + TICKETS.nov.toLocaleString("es-AR") + "</span>") +
+        fila("Contra octubre (" + fmt(to) + ")", vari(t, to)) + "</ul>";
+    } },
+    canales: { t: "Ventas por canal", r: "R1", d: "Salón, delivery propio y apps de delivery.", f: "Fudo", html: function () {
+      return '<div class="apilada" role="img" aria-label="' + CANALES.map(function (c) { return c[0] + " " + pct(c[1] / VENTAS.nov * 100, 0); }).join(", ") + '">' +
+        CANALES.map(function (c) { return '<span class="' + c[2] + '" style="width:' + (c[1] / VENTAS.nov * 100).toFixed(1) + '%"></span>'; }).join("") + "</div>" +
+        '<ul class="filas">' + CANALES.map(function (c) { return fila('<span class="muestra ' + c[2] + '" aria-hidden="true"></span>' + c[0] + ' <span class="muted">' + pct(c[1] / VENTAS.nov * 100, 0) + "</span>", num(c[1])); }).join("") + "</ul>" +
+        nota("Lo vendido sale de Fudo (R1). Lo que las apps efectivamente pagan se concilia en R2.");
+    } },
+    gastos: { t: "Gastos por rubro", r: "R1", d: "En qué se fue la plata del mes, de mayor a menor.", f: "Fudo", ancha: true, html: function () {
+      return barras(GASTOS, totalGastos) + nota("En R1, los gastos de Fudo. Comisiones de cobro en R2, sueldos en R4, intereses del préstamo en R5 y costo real de mercadería en R6.");
+    } },
+    historia: { t: "Ventas de los últimos 12 meses", r: "R1", d: "Un gráfico de barras, mes por mes.", f: "Fudo", ancha: true, html: function () {
+      var max = Math.max.apply(null, SERIE), imax = SERIE.indexOf(max);
+      return grafico() + '<ul class="filas">' + fila("Noviembre 2026 (el mes que más vendiste)", num(SERIE[11])) +
+        fila("Promedio de los 12 meses", num(SERIE.reduce(function (a, b) { return a + b; }, 0) / 12)) + "</ul>" +
+        nota("Los meses anteriores a finperz se ven si importás sus archivos de Fudo.");
+    } },
+    medios: { t: "Ventas por medio de pago", r: "R1", d: "Efectivo, débito, crédito, QR y apps.", f: "Fudo", html: function () {
+      var M = [["Efectivo", 3685260], ["Débito", 4974101], ["Crédito", 3316734], ["QR", 2027893], ["Apps de delivery", 4422312]];
+      return barras(M, VENTAS.nov) + nota("Lo que dice Fudo. Si se acreditó, lo dice la conciliación (R2).");
+    } },
+    propinas: { t: "Propinas", r: "R1", d: "Cuánto dejaron de propina. No suman a ventas.", f: "Fudo", html: function () {
+      return cifra("Noviembre", fmt(412880)) + '<ul class="filas">' + fila("Contra octubre (" + fmt(389100) + ")", vari(412880, 389100)) +
+        fila("Sobre ventas", '<span class="num">' + pct(412880 / VENTAS.nov * 100) + "</span>") + "</ul>";
+    } },
+    mercaderia: { t: "Mercadería sobre ventas", r: "R6", d: "Cuánto de cada peso vendido se va en mercadería.", f: "Stock", html: function () {
+      return cifra("Noviembre", pct(6745180 / VENTAS.nov * 100)) + '<ul class="filas">' + fila("Costo de mercadería vendida", num(6745180)) +
+        fila("Octubre", '<span class="num">' + pct(6420950 / VENTAS.oct * 100) + "</span>") + "</ul>" +
+        nota("Antes de R6 se puede ver con las compras del mes (Fudo), sin el conteo de stock.");
+    } },
+    sueldos: { t: "Sueldos sobre ventas", r: "R4", d: "Sueldos y cargas sociales, sobre lo vendido.", f: "Sueldos", html: function () {
+      return cifra("Noviembre", pct(4230000 / VENTAS.nov * 100)) + '<ul class="filas">' + fila("Sueldos y cargas del mes", num(4230000)) +
+        fila("Octubre", '<span class="num">' + pct(4230000 / VENTAS.oct * 100) + "</span>") + "</ul>";
+    } },
+    monotributo: { t: "Uso del tope del monotributo", r: "R6", d: "Lo facturado en 12 meses contra el tope de la categoría.", f: "Semáforo", html: function () {
+      return cifra("Últimos 12 meses", pct(82, 0)) + '<div class="barra-h fuego" aria-hidden="true" style="height:8px"><span style="width:82%"></span></div>' +
+        '<ul class="filas">' + fila("Facturado", num(67543400)) + fila("Tope de la categoría (inventado)", num(82370000)) + "</ul>" +
+        nota("Amarillo: pasaste el 80 %. La alerta roja es al 95 %.");
+    } },
+    tarjetas: { t: "Deuda de tarjetas", r: "R3", d: "Lo que vence y las cuotas que quedan.", f: "Tarjetas", html: function () {
+      return cifra("Total a pagar", fmt(1846320.40)) + '<ul class="filas">' + fila("Visa Banco Norte, vence 10/12", num(1123480.15)) +
+        fila("Master Banco Sur, vence 14/12", num(722840.25)) + fila("Cuotas futuras", num(968400)) + "</ul>";
+    } },
+    dias: { t: "Días de caja", r: "R2", d: "Cuántos días aguantás con la plata de hoy, sin vender.", f: "Extractos", html: function () {
+      var diario = totalGastos / 30;
+      return cifra("Hoy", Math.floor(totalDinero / diario) + " días") + '<ul class="filas">' + fila("Caja y bancos hoy", num(totalDinero)) +
+        fila("Gasto promedio por día", num(diario)) + "</ul>";
+    } },
+    delivery: { t: "Delivery por semana", r: "R1", d: "Lo que vendés por delivery propio, semana por semana.", f: "Fudo", html: function () {
+      var S = [["Del 1 al 7/11", 612400], ["Del 8 al 14/11", 598300], ["Del 15 al 21/11", 655900], ["Del 22 al 28/11", 573100], ["29 y 30/11 (dos días)", 139982]];
+      return barras(S, 2579682) + nota("La armó el asistente con las ventas de Fudo por canal.");
+    } }
+  };
+  var DEFECTO = ["ventas", "resultado", "caja", "ticket", "canales", "gastos", "historia"];
+  var CLAVE = "finperz-inicio-metricas";
+
+  function cargar() {
+    try {
+      var g = JSON.parse(localStorage.getItem(CLAVE));
+      if (Array.isArray(g)) return g.filter(function (id, i) { return CATALOGO[id] && g.indexOf(id) === i; });
+    } catch (e) {}
+    return DEFECTO.slice();
+  }
+  function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(elegidas)); } catch (e) {} }
+
+  var elegidas = cargar();
+  var nuevaId = null;
+  var grilla = document.getElementById("metricas");
+  var avisoCambio = document.getElementById("aviso-cambio");
+
+  function chip(r) { return '<span class="ronda' + (r === "R1" ? " sigue" : r === "Más adelante" ? " despues" : "") + '" title="' + (r === "Más adelante" ? "Llega más adelante" : "Llega en " + r) + '">' + r + "</span>"; }
+  function boton(acc, id, ico, txt, off) {
+    return '<button class="btn-ico" type="button" data-acc="' + acc + '" data-id="' + id + '" aria-label="' + txt + '" title="' + txt + '"' + (off ? " disabled" : "") + '><svg class="ico" aria-hidden="true"><use href="#i-' + ico + '"/></svg></button>';
+  }
+  function pintar() {
+    if (!elegidas.length) {
+      grilla.innerHTML = '<div class="card punteado vacio-metricas" style="grid-column:1/-1">Tu inicio está vacío. Agregá una métrica del catálogo o pedísela al asistente.</div>';
+    } else {
+      grilla.innerHTML = elegidas.map(function (id, i) {
+        var m = CATALOGO[id];
+        return '<article class="card metrica' + (m.ancha ? " ancha" : "") + (id === nuevaId ? " nueva" : "") + '" data-id="' + id + '" aria-label="' + m.t + '">' +
+          '<div class="metrica-cab"><span class="label">' + m.t + "</span>" + chip(m.r) + '<span class="metrica-herr">' +
+          boton("antes", id, "izq", "Mover antes: " + m.t, i === 0) + boton("despues", id, "der", "Mover después: " + m.t, i === elegidas.length - 1) +
+          boton("quitar", id, "cruz", "Quitar: " + m.t) + "</span></div>" + m.html() + "</article>";
+      }).join("");
+    }
+    document.getElementById("cuantas").textContent = elegidas.length + (elegidas.length === 1 ? " métrica" : " métricas");
+  }
+
+  grilla.addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-acc]");
+    if (!b) return;
+    var id = b.dataset.id, i = elegidas.indexOf(id), acc = b.dataset.acc;
+    if (acc === "quitar") {
+      elegidas.splice(i, 1);
+      avisoCambio.textContent = "Quitaste “" + CATALOGO[id].t + "”. La podés volver a agregar desde el catálogo.";
+    } else {
+      var j = acc === "antes" ? i - 1 : i + 1;
+      if (j < 0 || j >= elegidas.length) return;
+      elegidas.splice(i, 1); elegidas.splice(j, 0, id);
+      avisoCambio.textContent = "Moviste “" + CATALOGO[id].t + "” al lugar " + (j + 1) + ".";
+    }
+    nuevaId = null; guardar(); pintar();
+    var foco = grilla.querySelector('button[data-acc="' + acc + '"][data-id="' + id + '"]:not([disabled])') || document.getElementById("abrir-catalogo");
+    foco.focus();
+  });
+
+  function agregar(id) {
+    if (elegidas.indexOf(id) !== -1) return false;
+    elegidas.push(id); nuevaId = id; guardar(); pintar();
+    avisoCambio.textContent = "Agregaste “" + CATALOGO[id].t + "” al final de tu inicio.";
+    return true;
+  }
+  function mostrar(id) {
+    var c = grilla.querySelector('[data-id="' + id + '"]');
+    if (c) { c.scrollIntoView({ block: "center", behavior: "smooth" }); }
+  }
+
+  // Catálogo
+  var dlg = document.getElementById("catalogo");
+  function pintarCatalogo() {
+    document.getElementById("lista-catalogo").innerHTML = Object.keys(CATALOGO).map(function (id) {
+      var m = CATALOGO[id], esta = elegidas.indexOf(id) !== -1;
+      return '<li><span><strong>' + m.t + '</strong><span class="que">' + m.d + "</span>" + chip(m.r) + ' <span class="small muted">' + m.f + "</span></span>" +
+        (esta ? '<span class="ya">En tu inicio</span>' : '<button class="btn btn-sec" type="button" data-agregar="' + id + '">Agregar<span class="sr"> ' + m.t + "</span></button>") + "</li>";
+    }).join("");
+  }
+  document.getElementById("abrir-catalogo").addEventListener("click", function () {
+    pintarCatalogo();
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+  });
+  document.getElementById("cerrar-catalogo").addEventListener("click", function () { dlg.close ? dlg.close() : dlg.removeAttribute("open"); });
+  dlg.addEventListener("click", function (e) {
+    if (e.target === dlg) { dlg.close(); return; }
+    var b = e.target.closest("[data-agregar]");
+    if (!b) return;
+    var id = b.dataset.agregar;
+    agregar(id); dlg.close(); mostrar(id);
+  });
+
+  document.getElementById("restablecer").addEventListener("click", function () {
+    elegidas = DEFECTO.slice(); nuevaId = null; guardar(); pintar();
+    avisoCambio.textContent = "Volviste a las métricas de siempre.";
+  });
+
+  // Asistente (maqueta: entiende el ejemplo)
+  var pedido = document.getElementById("pedido"), resp = document.getElementById("respuesta");
+  var EJEMPLO = "quiero ver cuánto vendo por delivery cada semana";
+  document.getElementById("usar-ejemplo").addEventListener("click", function () { pedido.value = EJEMPLO; pedido.focus(); });
+  document.getElementById("form-asistente").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var t = pedido.value.toLowerCase();
+    resp.hidden = false;
+    if (!t.trim()) { resp.textContent = "Escribí qué querés ver. Por ejemplo: “" + EJEMPLO + "”."; return; }
+    if (t.indexOf("delivery") !== -1) {
+      if (agregar("delivery")) {
+        resp.textContent = "Listo. Sumé “Delivery por semana” al final de tu inicio. Sale de las ventas de Fudo por canal, así que la tenés desde R1.";
+        mostrar("delivery");
+      } else {
+        resp.textContent = "Ya tenés “Delivery por semana” en tu inicio.";
+      }
+      pedido.value = "";
+      return;
+    }
+    resp.textContent = "En esta maqueta el asistente solo entiende el ejemplo. En el producto arma la tarjeta con lo que pidas, si hay una fuente que la alimente, y si no, te dice en qué ronda llega.";
+  });
+
+  pintar();
+})();
+</script>
+</body>
+</html>

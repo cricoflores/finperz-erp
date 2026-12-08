@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentes · finperz (mapa)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="mapa.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Ana Ejemplo</strong> · Estudio Ejemplo</span><span class="maqueta">Mapa general · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-mapa" aria-label="Mapa general">
+  <a href="01-oficina.html"><span class="n">01</span>Oficina</a>
+  <a href="02-menu-negocio.html"><span class="n">02</span>Menú del negocio</a>
+  <a href="03-tablero-completo.html"><span class="n">03</span>Tablero completo</a>
+  <a href="04-recorridos.html"><span class="n">04</span>Recorrido del mes</a>
+  <a href="05-rondas.html"><span class="n">05</span>Rondas</a>
+  <a href="06-estudio.html"><span class="n">06</span>Estudio</a>
+  <a href="07-inicio.html"><span class="n">07</span>Inicio del negocio</a>
+  <a href="08-informes.html"><span class="n">08</span>Informes</a>
+  <a href="09-gestion.html"><span class="n">09</span>Gestión</a>
+  <a href="10-agentes.html" aria-current="page"><span class="n">10</span>Agentes</a>
+</nav>
+<main>
+  <p class="label">/ Asistente IA, después de la v1 :</p>
+  <h1>Agentes.</h1>
+  <p class="bajada">Las tareas de afuera de finperz (bajar comprobantes de ARCA, sacar una constancia, traer el resumen de una billetera) las puede hacer un agente. Primer paso: recetas para el agente que ya usás. Más adelante, si hace falta, un agente propio de finperz con su navegador.</p>
+
+  <!-- ===== Primer paso: recetas ===== -->
+  <div class="seccion-cab">
+    <h2>Recetas para tu agente.</h2>
+    <span class="ronda despues">Primer paso · después de la v1</span>
+  </div>
+  <p class="small muted" style="margin:0;max-width:72ch">finperz no desarrolla el agente: te da una biblioteca de recetas que importás en el agente que ya usás. Cada receta dice qué hace, qué datos pide, los pasos, dónde frena para pedirte aprobación y cómo devuelve el resultado a finperz.</p>
+  <div class="agentes-usa" aria-label="Agentes donde se importa una receta (solo como ejemplo)">
+    <span>Claude</span><span>ChatGPT</span><span>Grok</span><span>OpenBot</span><span>el que uses</span>
+  </div>
+
+  <div class="recetas" id="recetas"></div>
+  <p class="small muted" id="copiado" role="status" aria-live="polite" style="min-height:20px;margin:var(--space-3) 0 0"></p>
+
+  <div class="aviso" style="margin-top:var(--space-4)"><strong>La clave fiscal la manejás vos en tu propio agente; finperz nunca la ve.</strong> El resultado vuelve a finperz por el MCP con tu clave de asistente, que solo propone: lo que trae el agente cae en la bandeja y vos confirmás cada movimiento. <a href="02-menu-negocio.html#asistente">Ver el asistente en el menú</a>.</div>
+
+  <!-- ===== Más adelante: agente propio ===== -->
+  <section class="separa-futuro" aria-labelledby="t-propio">
+    <div class="seccion-cab" style="margin-top:0">
+      <h2 id="t-propio">Un agente propio, con navegador.</h2>
+      <span class="ronda despues">Más adelante, si hace falta</span>
+    </div>
+    <p class="small muted" style="margin:0 0 var(--space-6);max-width:72ch">Si las recetas no alcanzan, el agente pasa a ser un miembro más del equipo: tiene nombre, rol y su tipito. Se le asignan tareas como a una persona, en Mi estudio o dentro de un negocio. Trabaja con su propio navegador en un servidor de finperz; lo mirás en vivo o ves la grabación paso a paso.</p>
+
+    <div class="card ficha-agente agente-card">
+      <svg class="tipito grande" role="img" aria-label="Tipito de Beto"><use href="#tipito"/></svg>
+      <div class="que">
+        <strong style="font-weight:500">Beto</strong> <span class="label">· Auxiliar IA</span>
+        <p class="small muted" style="margin:var(--space-1) 0 0">Prepara; no presenta, no paga, no emite ni aprueba. Antes de cada una de esas cosas se frena y te pide el OK. <a href="06-estudio.html">Verlo en el equipo del estudio</a>.</p>
+      </div>
+    </div>
+
+    <h3 style="margin-top:var(--space-8)">Asignar una tarea.</h3>
+    <div class="card asignar">
+      <form id="form-asignar">
+        <label><span class="label">Tarea</span><input class="campo" id="a-tarea" type="text" value="Bajar las retenciones de noviembre" autocomplete="off"></label>
+        <label><span class="label">Negocio</span>
+          <select class="campo" id="a-negocio">
+            <option>Café Ejemplo</option><option>Verdulería Ejemplo</option><option>Bar Ejemplo</option><option>Heladería Ejemplo</option><option>Mi estudio</option>
+          </select></label>
+        <label><span class="label">Asignar a</span>
+          <select class="campo" id="a-quien">
+            <option value="beto" selected>Beto · Auxiliar IA</option>
+            <option value="ae">Ana Ejemplo · Titular</option>
+            <option value="mm">Martín Modelo · Contador</option>
+            <option value="si">Sofía Inventada · Auxiliar</option>
+          </select></label>
+        <button class="btn btn-ink" type="submit">Asignar</button>
+      </form>
+      <p class="small muted" id="a-msg" role="status" aria-live="polite" style="margin:0;min-height:20px">Se asigna igual a una persona o al agente.</p>
+    </div>
+
+    <div class="seccion-cab">
+      <h3 style="margin:0">Tablero de Beto.</h3>
+      <span class="small muted">Tocá una tarea para ver sus pasos</span>
+    </div>
+    <div class="tablero-agente" id="tablero"></div>
+
+    <div class="detalle-tarea" id="detalle" aria-live="polite">
+      <div>
+        <span class="label" id="d-negocio"></span>
+        <h3 id="d-titulo" style="margin-top:var(--space-1)"></h3>
+        <p class="small muted" id="d-meta" style="margin:0 0 var(--space-4)"></p>
+        <ol class="pasos" id="d-pasos"></ol>
+      </div>
+      <div class="visor">
+        <div class="visor-cab">
+          <span id="d-modo" class="label">Grabación</span>
+          <button class="btn btn-sec" type="button" id="d-play" style="height:36px;font-size:14px;width:auto"><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg>Ver la grabación</button>
+        </div>
+        <svg class="pantalla" id="d-pantalla" viewBox="0 0 240 150" role="img" aria-label="Captura del paso (dibujo genérico)"></svg>
+        <p class="small muted" id="d-captura" style="margin:0"></p>
+        <div class="bloque-ink freno-caja" id="d-freno" hidden>
+          <span class="label">/ El freno :</span>
+          <h3>Antes de presentar, pagar o emitir, el agente se detiene y te pide aprobación.</h3>
+          <p class="sub" id="d-freno-que"></p>
+          <div class="acciones" style="margin-top:0">
+            <button class="btn btn-fuego" type="button" id="d-aprobar">Aprobar</button>
+            <button class="btn btn-sec" type="button" id="d-cancelar">Cancelar</button>
+          </div>
+          <form class="segundo-factor" id="d-2fa" hidden>
+            <label><span class="label">Código de tu segundo factor</span><input class="campo" id="d-codigo" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code"></label>
+            <button class="btn btn-fuego" type="submit">Confirmar</button>
+          </form>
+          <p class="sub" id="d-freno-msg" role="status" style="min-height:20px"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="seccion-cab">
+      <h3 style="margin:0">Cómo se cuida.</h3>
+    </div>
+    <div class="cuidados">
+      <div class="card"><svg class="ico" aria-hidden="true"><use href="#i-candado"/></svg><h3>La clave fiscal nunca queda a la vista.</h3><p class="small muted">La persona la escribe en el momento, o se usa la delegación de ARCA al estudio. Cuál de las dos, lo define el Arquitecto.</p></div>
+      <div class="card"><svg class="ico" aria-hidden="true"><use href="#i-ok"/></svg><h3>Servicio oficial primero.</h3><p class="small muted">Donde ARCA tiene un servicio oficial (por ejemplo, factura electrónica), se usa ese y no el navegador.</p></div>
+      <div class="card"><svg class="ico" aria-hidden="true"><use href="#i-personas"/></svg><h3>IA propone, persona aprueba.</h3><p class="small muted">Ley 20.488: el agente prepara; el contador presenta. Presentar, pagar y emitir siempre piden aprobación con segundo factor.</p></div>
+      <div class="card"><svg class="ico" aria-hidden="true"><use href="#i-ojo"/></svg><h3>Todo queda grabado.</h3><p class="small muted">Cada tarea guarda sus pasos y capturas, quién la pidió y quién la aprobó. Se audita después.</p></div>
+      <div class="card"><svg class="ico" aria-hidden="true"><use href="#i-informe"/></svg><h3>Costo por tarea, medido.</h3><p class="small muted">Cada tarea muestra cuánto costó y cuánto tardó, para saber si conviene contra hacerla a mano.</p></div>
+    </div>
+  </section>
+</main>
+<script>
+(function () {
+  // ---------- Recetas (todo inventado) ----------
+  var RECETAS = [
+    { t: "Bajar comprobantes de ARCA del mes", h: "Trae los comprobantes emitidos y recibidos de un mes y los deja en la bandeja.",
+      pide: "Negocio, mes y CUIT (de ejemplo)", frena: "No frena: solo descarga.", vuelve: "Movimientos propuestos en la bandeja",
+      pasos: ["Entrás a ARCA con tu clave en tu agente", "Abre Mis comprobantes y elige el mes", "Descarga emitidos y recibidos", "Los manda a finperz por el MCP", "Vos confirmás en la bandeja"] },
+    { t: "Constancia de inscripción", h: "Saca la constancia actualizada de un cliente y la guarda en su negocio.",
+      pide: "CUIT del cliente (de ejemplo)", frena: "No frena: es una consulta.", vuelve: "El PDF, adjunto al negocio",
+      pasos: ["Consulta la constancia del CUIT", "Descarga el PDF", "Lo adjunta al negocio por el MCP"] },
+    { t: "Resumen de Mercado Pago a la bandeja", h: "Baja el resumen del mes de la billetera y propone los movimientos.",
+      pide: "Negocio, mes y cuenta", frena: "Frena si encuentra un movimiento que no sabe clasificar.", vuelve: "Movimientos propuestos en la bandeja",
+      pasos: ["Entrás a la billetera en tu agente", "Descarga el resumen del mes", "Propone cada movimiento por el MCP", "Te pregunta lo que no sabe clasificar", "Vos confirmás en la bandeja"] }
+  ];
+  function pintarRecetas() {
+    var h = "";
+    RECETAS.forEach(function (r, i) {
+      h += '<article class="card receta">' +
+        '<div class="receta-cab"><svg class="ico" aria-hidden="true"><use href="#i-receta"/></svg><span class="label">Receta ' + (i + 1) + '</span></div>' +
+        '<h3>' + r.t + '</h3><p class="small muted" style="margin:0">' + r.h + '</p>' +
+        '<dl class="datos"><dt>Pide</dt><dd>' + r.pide + '</dd><dt>Frena</dt><dd>' + r.frena + '</dd><dt>Devuelve</dt><dd>' + r.vuelve + '</dd></dl>' +
+        '<ol class="receta-pasos" id="rp-' + i + '" hidden>' + r.pasos.map(function (p) { return "<li>" + p + "</li>"; }).join("") + '</ol>' +
+        '<div class="acciones"><button class="btn btn-ink" type="button" data-copiar="' + i + '"><svg class="ico" aria-hidden="true"><use href="#i-copiar"/></svg>Copiar receta</button>' +
+        '<button class="btn btn-sec" type="button" data-pasos="' + i + '" aria-expanded="false" aria-controls="rp-' + i + '">Ver pasos</button></div></article>';
+    });
+    var cont = document.getElementById("recetas");
+    cont.innerHTML = h;
+    cont.addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.pasos !== undefined) {
+        var ol = document.getElementById("rp-" + b.dataset.pasos), abre = ol.hidden;
+        ol.hidden = !abre; b.setAttribute("aria-expanded", abre ? "true" : "false"); b.textContent = abre ? "Ocultar pasos" : "Ver pasos";
+      } else if (b.dataset.copiar !== undefined) {
+        document.getElementById("copiado").textContent = "Maqueta: la receta “" + RECETAS[b.dataset.copiar].t + "” quedaría copiada para pegar en tu agente.";
+      }
+    });
+  }
+
+  // ---------- Capturas: cajitas de una pantalla genérica, sin marcas ----------
+  function pantalla(tipo) {
+    var s = '<rect class="fondo" x="0" y="0" width="240" height="150"/>' +
+      '<rect class="barra" x="0" y="0" width="240" height="18"/>' +
+      '<circle class="p" cx="9" cy="9" r="3"/><circle class="p" cx="19" cy="9" r="3"/><circle class="p" cx="29" cy="9" r="3"/>' +
+      '<rect class="caja" x="44" y="4" width="150" height="10" rx="5"/>';
+    if (tipo === "login") s += '<rect class="linea" x="80" y="38" width="80" height="6" rx="3"/><rect class="caja" x="70" y="54" width="100" height="16" rx="3"/><rect class="caja" x="70" y="76" width="100" height="16" rx="3"/><rect class="tinta" x="70" y="100" width="100" height="16" rx="3"/>';
+    else if (tipo === "menu") { for (var r = 0; r < 2; r++) for (var c = 0; c < 3; c++) s += '<rect class="caja" x="' + (24 + c * 68) + '" y="' + (34 + r * 52) + '" width="56" height="40" rx="4"/><rect class="linea" x="' + (32 + c * 68) + '" y="' + (62 + r * 52) + '" width="36" height="5" rx="2"/>'; s += '<rect class="tinta" x="24" y="34" width="56" height="40" rx="4" opacity=".85"/>'; }
+    else if (tipo === "form") s += '<rect class="linea" x="24" y="32" width="90" height="6" rx="3"/><rect class="caja" x="24" y="46" width="90" height="16" rx="3"/><rect class="caja" x="126" y="46" width="90" height="16" rx="3"/><rect class="caja" x="24" y="70" width="192" height="16" rx="3"/><rect class="tinta" x="156" y="104" width="60" height="18" rx="3"/>';
+    else if (tipo === "tabla") { s += '<rect class="linea" x="24" y="30" width="80" height="6" rx="3"/>'; for (var i = 0; i < 6; i++) s += '<rect class="' + (i ? "caja" : "tinta") + '" x="24" y="' + (44 + i * 15) + '" width="192" height="11" rx="2"' + (i ? "" : ' opacity=".7"') + '/>'; }
+    else if (tipo === "resumen") s += '<rect class="linea" x="24" y="30" width="110" height="6" rx="3"/><rect class="caja" x="24" y="44" width="192" height="58" rx="4"/><rect class="linea" x="34" y="56" width="80" height="5" rx="2"/><rect class="linea" x="34" y="68" width="120" height="5" rx="2"/><rect class="tinta" x="150" y="82" width="56" height="10" rx="2"/><rect class="fuego" x="146" y="112" width="70" height="20" rx="4"/>';
+    else if (tipo === "archivo") s += '<path class="caja" d="M98 34h32l14 14v58H98z"/><rect class="linea" x="106" y="62" width="30" height="5" rx="2"/><rect class="linea" x="106" y="74" width="30" height="5" rx="2"/><rect class="linea" x="106" y="86" width="20" height="5" rx="2"/><rect class="tinta" x="80" y="116" width="80" height="16" rx="3"/>';
+    else s += '<circle class="tinta" cx="120" cy="70" r="22"/><path d="M110 70l7 7 14-15" fill="none" style="stroke:var(--piedra-raised)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><rect class="linea" x="80" y="104" width="80" height="6" rx="3"/>';
+    return s;
+  }
+
+  // ---------- Tareas de Beto (todo inventado) ----------
+  var COLS = [["cola", "En cola"], ["trabajando", "Trabajando"], ["espera", "Espera tu OK"], ["hecha", "Hecha"]];
+  var TAREAS = [
+    { id: "mp", t: "Descargar el resumen de Mercado Pago", n: "Heladería Ejemplo", c: "cola", por: "Sofía Inventada", costo: "estimado $ 90", tiempo: "—",
+      pasos: [["login", "Entrar a la billetera (la clave la escribe la persona)"], ["menu", "Abrir la actividad del mes"], ["archivo", "Descargar el resumen de noviembre"], ["tabla", "Proponer los movimientos en la bandeja"]], actual: -1 },
+    { id: "arca", t: "Bajar los comprobantes de noviembre de ARCA", n: "Verdulería Ejemplo", c: "trabajando", por: "Martín Modelo", costo: "$ 60 hasta ahora", tiempo: "3 min",
+      pasos: [["login", "Entrar a ARCA con la delegación del estudio"], ["menu", "Abrir Mis comprobantes"], ["form", "Elegir noviembre 2026, emitidos"], ["tabla", "Descargar los recibidos"], ["archivo", "Dejarlos en la bandeja de Verdulería Ejemplo"]], actual: 2 },
+    { id: "vep", t: "Preparar el VEP del monotributo de diciembre", n: "Café Ejemplo", c: "espera", por: "Ana Ejemplo", costo: "$ 110", tiempo: "4 min",
+      pasos: [["login", "Entrar a ARCA (Ana escribió la clave en el momento)"], ["menu", "Abrir el servicio de pagos"], ["form", "Elegir monotributo, período 12/2026"], ["resumen", "Generar el VEP por $ 31.400,00 (inventado)"]], actual: 3, freno: "Generar el VEP de Café Ejemplo, monotributo 12/2026, por $ 31.400,00 (inventado). Una vez generado, se paga desde el banco." },
+    { id: "const", t: "Sacar la constancia de inscripción", n: "Bar Ejemplo", c: "hecha", por: "Martín Modelo", costo: "$ 40", tiempo: "1 min",
+      pasos: [["form", "Consultar la constancia del CUIT (de ejemplo)"], ["archivo", "Descargar el PDF"], ["listo", "Adjuntarla al negocio"]], actual: 3 }
+  ];
+  var sel = "vep", pasoSel = 3, reproduciendo = null;
+  function tarea(id) { return TAREAS.filter(function (t) { return t.id === id; })[0]; }
+
+  function pintarTablero() {
+    var h = "";
+    COLS.forEach(function (c) {
+      var ts = TAREAS.filter(function (t) { return t.c === c[0]; });
+      h += '<section class="columna' + (c[0] === "espera" ? " espera-ok" : "") + '" aria-label="' + c[1] + '"><div class="columna-cab"><span class="label">' + c[1] + '</span><span class="num muted">' + ts.length + '</span></div>';
+      if (!ts.length) h += '<p class="vacio">Nada por ahora.</p>';
+      ts.forEach(function (t) {
+        var extra = t.c === "trabajando" ? '<span class="en-vivo">En vivo</span>' : t.c === "espera" ? '<span class="estado estado-aviso"><svg class="ico"><use href="#i-aviso"/></svg>Tu OK</span>' : t.cancelada ? '<span class="estado estado-espera">Cancelada</span>' : "";
+        h += '<button type="button" class="tarea" data-id="' + t.id + '" aria-pressed="' + (t.id === sel) + '"><strong>' + t.t + '</strong><span class="small muted">' + t.n + '</span>' +
+          '<span class="pie-tarea"><span class="quien"><svg class="tipito chico" aria-hidden="true"><use href="#tipito"/></svg>Beto</span>' + extra + '</span></button>';
+      });
+      h += "</section>";
+    });
+    document.getElementById("tablero").innerHTML = h;
+  }
+
+  function estadoPaso(t, i) {
+    if (t.c === "hecha" && !t.cancelada) return ["hecho", "estado-ok", "ok", "Hecho"];
+    if (t.cancelada && i >= t.actual) return ["futuro", "estado-espera", "cruz", "No se hizo"];
+    if (i < t.actual) return ["hecho", "estado-ok", "ok", "Hecho"];
+    if (i === t.actual && t.c === "espera") return ["freno", "estado-aviso", "aviso", "Espera tu OK"];
+    if (i === t.actual && t.c === "trabajando") return ["actual", "estado-aviso", "espera", "Ahora"];
+    return ["futuro", "estado-espera", "futuro", "Falta"];
+  }
+
+  function pintarDetalle() {
+    var t = tarea(sel);
+    document.getElementById("d-negocio").textContent = "/ " + t.n + " :";
+    document.getElementById("d-titulo").textContent = t.t + ".";
+    document.getElementById("d-meta").textContent = "Pedida por " + t.por + " · costo " + t.costo + " · " + t.tiempo;
+    var h = "";
+    t.pasos.forEach(function (p, i) {
+      var e = estadoPaso(t, i);
+      h += '<li class="paso ' + e[0] + (i === pasoSel ? " elegido" : "") + '"><button type="button" data-paso="' + i + '" aria-label="Ver la captura del paso ' + (i + 1) + '">' +
+        '<svg class="mini" viewBox="0 0 240 150" aria-hidden="true">' + pantalla(p[0]) + '</svg>' +
+        '<span><span class="t">' + (i + 1) + '. ' + p[1] + '</span><span class="estado ' + e[1] + '"><svg class="ico"><use href="#i-' + e[2] + '"/></svg>' + e[3] + '</span></span></button></li>';
+    });
+    document.getElementById("d-pasos").innerHTML = h;
+    var p = t.pasos[Math.min(pasoSel, t.pasos.length - 1)];
+    document.getElementById("d-pantalla").innerHTML = pantalla(p[0]) + (t.c === "trabajando" && pasoSel === t.actual ? '<path class="cursor" d="M150 92l0 16 4-4 3 7 3-1-3-7 6 0z"/>' : "");
+    document.getElementById("d-captura").textContent = "Paso " + (pasoSel + 1) + ": " + p[1] + ". Dibujo genérico, no es la pantalla real.";
+    var modo = document.getElementById("d-modo");
+    if (t.c === "trabajando" && pasoSel === t.actual) { modo.className = "en-vivo"; modo.textContent = "En vivo"; }
+    else { modo.className = "label"; modo.textContent = t.c === "cola" ? "Todavía no empezó" : "Grabación"; }
+    document.getElementById("d-play").disabled = t.c === "cola";
+    var freno = document.getElementById("d-freno");
+    freno.hidden = !t.freno;
+    if (t.freno) {
+      document.getElementById("d-freno-que").textContent = "Va a hacer: " + t.freno;
+      var abierto = t.c === "espera";
+      document.getElementById("d-aprobar").hidden = !abierto;
+      document.getElementById("d-cancelar").hidden = !abierto;
+      if (abierto) { document.getElementById("d-2fa").hidden = true; document.getElementById("d-freno-msg").textContent = ""; }
+    }
+  }
+
+  function elegir(id) {
+    parar(); sel = id; var t = tarea(id);
+    pasoSel = Math.max(0, Math.min(t.actual < 0 ? 0 : t.actual, t.pasos.length - 1));
+    pintarTablero(); pintarDetalle();
+  }
+  function parar() { if (reproduciendo) { clearInterval(reproduciendo); reproduciendo = null; } }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    pintarRecetas(); pintarTablero(); pintarDetalle();
+    document.getElementById("tablero").addEventListener("click", function (e) {
+      var b = e.target.closest(".tarea"); if (b) elegir(b.dataset.id);
+    });
+    document.getElementById("d-pasos").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-paso]"); if (!b) return;
+      parar(); pasoSel = +b.dataset.paso; pintarDetalle();
+    });
+    document.getElementById("d-play").addEventListener("click", function () {
+      parar(); var t = tarea(sel), ultimo = t.c === "hecha" ? t.pasos.length - 1 : t.actual;
+      pasoSel = 0; pintarDetalle();
+      reproduciendo = setInterval(function () {
+        if (pasoSel >= ultimo) { parar(); return; }
+        pasoSel++; pintarDetalle();
+      }, 900);
+    });
+    document.getElementById("d-aprobar").addEventListener("click", function () {
+      document.getElementById("d-2fa").hidden = false; document.getElementById("d-codigo").focus();
+      document.getElementById("d-freno-msg").textContent = "Para aprobar, poné el código de tu segundo factor (maqueta: cualquier número de 6 cifras).";
+    });
+    document.getElementById("d-2fa").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var v = document.getElementById("d-codigo").value.trim(), msg = document.getElementById("d-freno-msg");
+      if (!/^\d{6}$/.test(v)) { msg.textContent = "El código tiene 6 números."; return; }
+      var t = tarea(sel); t.c = "hecha"; t.actual = t.pasos.length;
+      pintarTablero(); pintarDetalle();
+      document.getElementById("d-freno-msg").textContent = "Aprobado por Ana Ejemplo con segundo factor. El VEP quedó generado y la tarea, grabada.";
+    });
+    document.getElementById("d-cancelar").addEventListener("click", function () {
+      var t = tarea(sel); t.c = "hecha"; t.cancelada = true;
+      pintarTablero(); pintarDetalle();
+      document.getElementById("d-freno-msg").textContent = "Cancelada. El agente no generó nada; la grabación queda igual.";
+    });
+    document.getElementById("form-asignar").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var txt = document.getElementById("a-tarea").value.trim(), neg = document.getElementById("a-negocio").value,
+        q = document.getElementById("a-quien"), msg = document.getElementById("a-msg");
+      if (!txt) { msg.textContent = "Escribí qué hay que hacer."; return; }
+      if (q.value === "beto") {
+        var id = "n" + TAREAS.length;
+        TAREAS.unshift({ id: id, t: txt, n: neg, c: "cola", por: "Ana Ejemplo", costo: "a estimar", tiempo: "—", pasos: [["login", "Entrar (la clave la escribe la persona)"], ["menu", "Buscar lo pedido"], ["archivo", "Dejar el resultado en la bandeja"]], actual: -1 });
+        elegir(id);
+        msg.textContent = "Listo: quedó en la cola de Beto.";
+      } else {
+        msg.textContent = "Listo: le llega a " + q.options[q.selectedIndex].text.split(" · ")[0] + " en su lista de tareas.";
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>

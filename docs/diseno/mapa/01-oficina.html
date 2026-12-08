@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tu oficina · finperz (mapa)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="mapa.js"></script>
+<script src="oficina.js" defer></script>
+</head>
+<body class="pagina-oficina">
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto" id="contexto"><strong>Ana Ejemplo</strong> · tu oficina</span><span class="maqueta">Mapa general · 5 perfiles inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-mapa" aria-label="Mapa general">
+  <a href="01-oficina.html" aria-current="page"><span class="n">01</span>Oficina</a>
+  <a href="02-menu-negocio.html"><span class="n">02</span>Menú del negocio</a>
+  <a href="03-tablero-completo.html"><span class="n">03</span>Tablero completo</a>
+  <a href="04-recorridos.html"><span class="n">04</span>Recorrido del mes</a>
+  <a href="05-rondas.html"><span class="n">05</span>Rondas</a>
+  <a href="06-estudio.html"><span class="n">06</span>Estudio</a>
+  <a href="07-inicio.html"><span class="n">07</span>Inicio del negocio</a>
+  <a href="08-informes.html"><span class="n">08</span>Informes</a>
+  <a href="09-gestion.html"><span class="n">09</span>Gestión</a>
+  <a href="10-agentes.html"><span class="n">10</span>Agentes</a>
+</nav>
+<div class="perfiles-barra">
+  <span class="label">/ Ver como :</span>
+  <div class="perfiles" role="tablist" aria-label="Perfil de ejemplo" id="perfiles"></div>
+</div>
+
+<main id="tablero" role="tabpanel" aria-labelledby="tab-ana" tabindex="-1">
+  <nav class="cambiador" id="cambiador" aria-label="Cambiar de lugar" hidden>
+    <a href="01-oficina.html" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-casa"/></svg>Mi oficina</a>
+    <a href="06-estudio.html"><svg class="ico" aria-hidden="true"><use href="#i-estudio"/></svg>Mi estudio</a>
+  </nav>
+  <p class="label" id="fecha">/ Tu oficina · lunes 07/12/2026 :</p>
+  <h1 id="saludo">Buen día, Ana.</h1>
+  <p class="bajada" id="bajada"></p>
+
+  <section aria-labelledby="t-hoy">
+    <div class="seccion-cab">
+      <h2 id="t-hoy">Para hoy.</h2>
+      <span class="small muted" id="hoy-cuenta"></span>
+    </div>
+    <ol class="hoy" id="hoy"></ol>
+    <p class="small muted" style="margin:var(--space-2) 0 0">Ordenado por urgencia, de todos tus negocios juntos. El cierre del mes aparece acá solo cuando hay algo que hacer.</p>
+  </section>
+
+  <section aria-labelledby="t-negocios">
+    <div class="seccion-cab">
+      <h2 id="t-negocios">Tus negocios.</h2>
+      <span class="small muted">Noviembre 2026 · al 07/12 · los números clave según el tipo de negocio</span>
+    </div>
+    <div class="negocios" id="negocios"></div>
+    <div class="aviso" style="margin-top:var(--space-4)"><strong>Mi estudio, solo si sos contador.</strong> Tus clientes no van en "Tus negocios": van en <a href="06-estudio.html">Mi estudio</a>, y arriba aparece el selector entre "Mi oficina" y "Mi estudio". En la oficina ves solo lo que pide atención del estudio (honorarios a facturar, cobrar o reclamar). Probalo con Ana; Bruno, Carla, Diego y Eduardo no son contadores y no lo tienen.</div>
+  </section>
+
+  <section aria-labelledby="t-estudio" id="sec-estudio" hidden>
+    <div class="seccion-cab">
+      <h2 id="t-estudio">Mi estudio.</h2>
+      <span class="small muted">Honorarios a tus clientes · solo para contadores <span class="ronda despues">Más adelante</span></span>
+    </div>
+    <div id="estudio"></div>
+  </section>
+
+  <section aria-labelledby="t-numeros">
+    <div class="seccion-cab">
+      <h2 id="t-numeros">Tus números.</h2>
+      <div class="acciones" style="margin-top:0">
+        <button class="btn btn-ink" type="button" id="abrir-catalogo"><svg class="ico" aria-hidden="true"><use href="#i-mas"/></svg>Agregar una métrica</button>
+        <button class="btn btn-sec" type="button" id="restablecer">Volver a las de siempre</button>
+      </div>
+    </div>
+    <p class="small muted" style="margin:-8px 0 var(--space-4)">Juntan todos tus negocios. Elegís cuáles ver y en qué orden; la maqueta lo guarda en este navegador.</p>
+    <div class="metricas" id="metricas" aria-label="Tus métricas"></div>
+    <p class="estado-linea small muted" id="aviso-cambio" role="status" aria-live="polite"></p>
+  </section>
+
+  <section aria-labelledby="t-mono">
+    <div class="seccion-cab">
+      <h2 id="t-mono">Monotributo.</h2>
+      <span class="small muted">Un semáforo por CUIT: si dos actividades comparten CUIT, suman al mismo tope <span class="ronda">R6</span></span>
+    </div>
+    <div id="mono"></div>
+  </section>
+
+  <section aria-labelledby="t-personal">
+    <div class="seccion-cab">
+      <h2 id="t-personal">Tus finanzas personales.</h2>
+      <span class="small muted">Solo las ves vos · también desde el botón "Mis finanzas" <span class="ronda despues">Después de la v1</span></span>
+    </div>
+    <div id="personal"></div>
+  </section>
+
+  <section id="vista-negocio" class="vista-negocio" aria-labelledby="neg-titulo" hidden>
+    <p class="label" id="neg-label">/ Dentro del negocio :</p>
+    <h1 id="neg-titulo">Inicio del negocio.</h1>
+    <p class="bajada">Acá va el inicio del negocio: cómo viene la empresa, sus métricas y, más chico, el estado del cierre del mes (<a href="07-inicio.html">ver 07, Inicio del negocio</a>). El botón "Mis finanzas" sigue a mano abajo a la derecha.</p>
+    <button class="btn btn-sec" type="button" id="volver-oficina"><svg class="ico" aria-hidden="true"><use href="#i-izq"/></svg>Volver a la oficina</button>
+  </section>
+
+  <div class="aviso" style="margin-top:var(--space-8)"><strong>Cómo se lee:</strong> la oficina es de la persona, no del negocio. Los datos fiscales van por CUIT (los dos negocios de Carla comparten CUIT y, por eso, un solo semáforo del monotributo). El libro va por negocio: cada uno tiene su plan de cuentas, sus meses y su cierre. Un negocio compartido es uno solo, no una copia: Ana y Bruno ven el mismo Café Ejemplo, y Diego y su hermano las mismas dos empresas.</div>
+  <p class="pie-maqueta">Cinco perfiles de ejemplo: personas, negocios, CUIT, clientes y montos inventados.</p>
+
+  <dialog class="catalogo" id="catalogo" aria-labelledby="cat-titulo">
+    <div class="catalogo-cab">
+      <div><span class="label">/ Catálogo de métricas :</span><h2 id="cat-titulo">Agregar una métrica.</h2></div>
+      <button class="btn-ico" type="button" id="cerrar-catalogo" aria-label="Cerrar el catálogo"><svg class="ico" aria-hidden="true"><use href="#i-cruz"/></svg></button>
+    </div>
+    <ul id="lista-catalogo"></ul>
+  </dialog>
+</main>
+
+<button class="fab" type="button" id="abrir-finanzas" aria-haspopup="dialog" aria-controls="panel-finanzas"><svg class="ico" aria-hidden="true"><use href="#i-billetera"/></svg>Mis finanzas</button>
+
+<dialog class="panel-fin" id="panel-finanzas" aria-labelledby="fin-titulo">
+  <div class="panel-cab">
+    <div><span class="label" id="fin-quien">/ Solo las ves vos :</span><h2 id="fin-titulo">Mis finanzas.</h2></div>
+    <button class="btn-ico" type="button" id="cerrar-finanzas" aria-label="Cerrar mis finanzas"><svg class="ico" aria-hidden="true"><use href="#i-cruz"/></svg></button>
+  </div>
+  <div class="panel-cuerpo" id="fin-cuerpo"></div>
+</dialog>
+</body>
+</html>

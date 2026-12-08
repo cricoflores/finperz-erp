@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tablero completo · finperz (mapa)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="mapa.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Mapa general · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-mapa" aria-label="Mapa general">
+  <a href="01-oficina.html"><span class="n">01</span>Oficina</a>
+  <a href="02-menu-negocio.html"><span class="n">02</span>Menú del negocio</a>
+  <a href="03-tablero-completo.html" aria-current="page"><span class="n">03</span>Tablero completo</a>
+  <a href="04-recorridos.html"><span class="n">04</span>Recorrido del mes</a>
+  <a href="05-rondas.html"><span class="n">05</span>Rondas</a>
+  <a href="06-estudio.html"><span class="n">06</span>Estudio</a>
+  <a href="07-inicio.html"><span class="n">07</span>Inicio del negocio</a>
+  <a href="08-informes.html"><span class="n">08</span>Informes</a>
+  <a href="09-gestion.html"><span class="n">09</span>Gestión</a>
+  <a href="10-agentes.html"><span class="n">10</span>Agentes</a>
+</nav>
+<main>
+  <p class="label">/ Cierre del mes :</p>
+  <h1>Noviembre 2026.</h1>
+  <p class="bajada">El tablero con todos los controles que se van sumando de R1 a R7, en el orden en que corren: cada uno depende de los anteriores. Elegí una ronda para ver cómo queda el tablero en ese momento.</p>
+
+  <section class="bloque-ink cierre-ink" aria-live="polite">
+    <div>
+      <span class="acento"></span>
+      <h2 id="cierre-titulo">Todavía no cierra.</h2>
+      <p class="sub" id="cierre-sub"></p>
+      <div class="progreso" id="progreso" aria-hidden="true"></div>
+    </div>
+    <div><button class="btn btn-fuego" type="button" aria-describedby="cierre-sub">Cerrar noviembre</button></div>
+  </section>
+
+  <div class="selector" role="group" aria-label="Ver el tablero como queda en cada ronda">
+    <span class="label">/ Ver el tablero en :</span>
+  </div>
+
+  <div id="grupos"></div>
+
+  <div class="aviso" style="margin-top:var(--space-8)"><strong>Qué se puede aceptar con motivo y qué no.</strong> Se aceptan con motivo: diferencia de arqueo, "a acreditar" de más de 30 días, margen bruto fuera de rango, sueldos que se pagan después del cierre y el semáforo (que es informativo). Hay que corregir antes de cerrar: banco contra extracto, tarjeta contra resumen, préstamo contra cronograma, sumas y saldos, y todo lo que está esperando información.</div>
+</main>
+<script>
+(function () {
+  var ACEPTA = "Se acepta con motivo", CORREGIR = "Hay que corregir", INFO = "Informativo";
+  // Controles del tablero (orden del Experto Contable, fase-2.md R7). Datos inventados.
+  var RONDAS = [
+    { r: 1, nombre: "Caja con Fudo", controles: [
+      { t: "Bandeja de revisión vacía", d: "Esperando: 3 renglones de Fudo para confirmar.", e: "espera", regla: CORREGIR, ir: ["Bandeja", "02-menu-negocio.html#bandeja"] },
+      { t: "Caja del libro contra Fudo, día por día", d: "Se separan desde el sábado 14/11.", e: "aviso", regla: ACEPTA + " (arqueo)", ir: ["Mayor de Caja", "02-menu-negocio.html#libro"] },
+      { t: "Ventas del libro = ventas de Fudo sin propinas", d: "Un medio de pago nuevo de Fudo todavía no tiene cuenta.", e: "espera", regla: CORREGIR, ir: ["Bandeja", "02-menu-negocio.html#bandeja"] },
+      { t: "Propinas fuera de las ventas", d: "En 2.6.01. No suman a ventas ni al monotributo.", e: "ok", ir: ["Estado de resultados", "08-informes.html#resultados"] },
+      { t: "Arqueos con motivo", d: "1 diferencia de − $ 500,00, con motivo.", e: "ok", ir: ["Mayor de Caja", "02-menu-negocio.html#libro"] },
+      { t: "Anulaciones restadas del día", d: "2 anulaciones; ninguna quedó como gasto.", e: "ok", ir: ["Mayor de Caja", "02-menu-negocio.html#libro"] }
+    ]},
+    { r: 2, nombre: "Bancos y billeteras", controles: [
+      { t: "Cada banco contra su extracto", d: "Banco Norte y Banco Sur, al centavo.", e: "ok", regla: CORREGIR, ir: ["Conciliación", "02-menu-negocio.html#tablero"] },
+      { t: "Billeteras contra su extracto", d: "Mercado Pago: 1 movimiento sin reconocer.", e: "espera", regla: CORREGIR, ir: ["Conciliación", "02-menu-negocio.html#tablero"] },
+      { t: "Procesadores de tarjetas y QR: nada \"a acreditar\" viejo", d: "Una liquidación de Payway de 40 días sin acreditar.", e: "aviso", regla: ACEPTA, ir: ["Conciliación", "02-menu-negocio.html#tablero"] },
+      { t: "Apps de delivery a cobrar", d: "PedidosYa y Mercado Pago Delivery liquidados.", e: "ok", regla: ACEPTA, ir: ["Conciliación", "02-menu-negocio.html#tablero"] }
+    ]},
+    { r: 3, nombre: "Tarjetas y cuenta del titular", controles: [
+      { t: "Cada tarjeta contra su resumen, con cuotas futuras", d: "Visa Banco Norte y Master Banco Sur.", e: "ok", regla: CORREGIR, ir: ["Clasificar consumos", "02-menu-negocio.html#tablero"] },
+      { t: "Consumos clasificados: negocio o personal", d: "12 consumos sin marcar.", e: "espera", regla: CORREGIR, ir: ["Clasificar consumos", "02-menu-negocio.html#tablero"] },
+      { t: "Cuenta del titular y saldo con otros titulares", d: "Lo personal fuera del resultado.", e: "ok", ir: ["Cuenta del titular", "02-menu-negocio.html#libro"] }
+    ]},
+    { r: 4, nombre: "Sueldos", controles: [
+      { t: "Sueldos a pagar por empleado", d: "A Empleado Dos le faltan $ 85.000,00 (pago previsto el 05/12).", e: "aviso", regla: ACEPTA, ir: ["Sueldos por empleado", "02-menu-negocio.html#tablero"] },
+      { t: "Cargas sociales del F.931 en cero", d: "Pagado el 10/11.", e: "ok", regla: CORREGIR, ir: ["Sueldos por empleado", "02-menu-negocio.html#tablero"] }
+    ]},
+    { r: 5, nombre: "Préstamos en USD y servicios", controles: [
+      { t: "Préstamo en USD contra cronograma, con revaluación", d: "USD 4.000 a la cotización de cierre, con fuente.", e: "ok", regla: CORREGIR, ir: ["Préstamo y cronograma", "02-menu-negocio.html#tablero"] },
+      { t: "Servicios recurrentes devengados", d: "Luz provisionada; falta la factura de internet.", e: "espera", regla: CORREGIR, ir: ["Servicios del mes", "02-menu-negocio.html#tablero"] }
+    ]},
+    { r: 6, nombre: "Stock y monotributo", controles: [
+      { t: "Stock contado y costo de mercadería", d: "Falta el conteo de fin de mes.", e: "espera", regla: CORREGIR, ir: ["Conteo de stock", "02-menu-negocio.html#tablero"] },
+      { t: "Margen bruto contra los 3 meses anteriores", d: "Dentro del rango.", e: "ok", regla: ACEPTA, ir: ["Estado de resultados", "08-informes.html#resultados"] },
+      { t: "Semáforo del monotributo", d: "82 % del tope de la categoría: amarillo.", e: "aviso", regla: INFO, ir: ["Semáforo", "02-menu-negocio.html#tablero"] }
+    ]},
+    { r: 7, nombre: "El cierre completo", controles: [
+      { t: "Cuadre general", d: "Sumas y saldos cuadra; el resultado coincide con la variación del patrimonio menos la cuenta del titular.", e: "ok", regla: CORREGIR, ir: ["Sumas y saldos y balance", "08-informes.html#balance"] },
+      { t: "Controles corridos de nuevo antes de aprobar", d: "Si el libro cambió, pide prepararlo de nuevo.", e: "espera", regla: CORREGIR, ir: ["Historial del cierre", "02-menu-negocio.html#tablero"] }
+    ]}
+  ];
+  var TXT = { ok: "Cierra", aviso: "No cierra", espera: "Esperando" };
+  function estado(e) { return '<span class="estado estado-' + e + '"><svg class="ico"><use href="#i-' + e + '"/></svg>' + TXT[e] + '</span>'; }
+  function futuro(r) { return '<span class="estado estado-futuro"><svg class="ico"><use href="#i-futuro"/></svg>Llega en R' + r + '</span>'; }
+
+  var sel = document.querySelector(".selector"), cont = document.getElementById("grupos");
+  var vista = 1; // hoy: lo que sigue es R1
+  for (var i = 1; i <= 7; i++) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "filtro"; b.textContent = "R" + i; b.dataset.r = i;
+    b.setAttribute("aria-pressed", i === vista ? "true" : "false");
+    b.addEventListener("click", function () { vista = +this.dataset.r; pintar(); });
+    sel.appendChild(b);
+  }
+
+  function pintar() {
+    sel.querySelectorAll(".filtro").forEach(function (x) { x.setAttribute("aria-pressed", +x.dataset.r === vista ? "true" : "false"); });
+    var activos = 0, ok = 0, html = "";
+    RONDAS.forEach(function (g) {
+      var fut = g.r > vista;
+      html += '<section class="grupo' + (fut ? " futuro" : "") + '"><div class="grupo-cab"><span class="ronda' + (g.r === 1 ? " sigue" : "") + '">R' + g.r + '</span><h3>' + g.nombre + '.</h3><span class="small muted">' + g.controles.length + (g.controles.length === 1 ? " control" : " controles") + '</span></div><ul class="controles">';
+      g.controles.forEach(function (c) {
+        if (!fut) { activos++; if (c.e === "ok") ok++; }
+        html += '<li class="control' + (fut ? " futuro" : "") + '">' + (fut ? futuro(g.r) : estado(c.e)) +
+          '<span><span class="control-titulo">' + c.t + '</span>' +
+          (fut ? "" : '<span class="control-detalle">' + c.d + '</span>') +
+          (c.regla ? '<span class="regla">' + c.regla + '</span>' : "") + '</span>' +
+          '<span class="control-ir">' + (fut ? c.ir[0] : '<a href="' + c.ir[1] + '">' + c.ir[0] + ' →</a>') + '</span></li>';
+      });
+      html += '</ul></section>';
+    });
+    cont.innerHTML = html;
+    var prog = document.getElementById("progreso"); prog.innerHTML = "";
+    for (var k = 0; k < activos; k++) { var s = document.createElement("span"); if (k < ok) s.className = "lleno"; prog.appendChild(s); }
+    document.getElementById("cierre-sub").textContent = "Tablero en R" + vista + ": " + ok + " de " + activos + " controles cierran" + (vista < 7 ? ". Los de las rondas que vienen aparecen en gris." : ".");
+  }
+  pintar();
+})();
+</script>
+</body>
+</html>
