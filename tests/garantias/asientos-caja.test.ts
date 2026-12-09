@@ -3015,6 +3015,83 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
     expect(filas30).toEqual([{ descartada: false }, { descartada: false }]);
   });
 
+  // Control determinista B-s: verifica el orden del bloqueo (`order by id for update` sobre la venta ANTES de la propia fila).
+  // A bloquea la fila de menor id de V-30D; B descarta otra entrada de V-30D y queda esperando a A;
+  // C ejecuta `for update nowait` sobre la fila de B y debe pasar (B todavía no bloqueó su propia fila).
+  // Al soltar A, B termina con { descartada: true } y revierte su transacción para no alterar V-30D.
+  await conPostgres(async (bdPrep) => {
+    const [{ id: menorId30 }] = await bdPrep<{ id: string }[]>`
+      select id::text as id from public.propuestas
+      where libro_id = ${libro} and fudo_venta_id = 'V-30D'
+      order by id asc limit 1`;
+    const entradaB30 = ents30.find((p: { id: string }) => p.id !== menorId30);
+    expect(entradaB30).toBeTruthy();
+    // Mover la tupla física de menorId30 al final del heap para que sin `order by id` Postgres visite entradaB30 antes.
+    await bdPrep`update public.propuestas set concepto = concepto where id = ${menorId30}`;
+
+    let soltarA!: () => void;
+    const esperaSoltarA = new Promise<void>((resolve) => { soltarA = resolve; });
+    let aBloqueo!: () => void;
+    const esperaABloqueo = new Promise<void>((resolve) => { aBloqueo = resolve; });
+
+    const tareaA = conPostgres(async (bdA) => {
+      await bdA.begin(async (txA) => {
+        await txA`select 1 from public.propuestas where id = ${menorId30} for update`;
+        aBloqueo();
+        await esperaSoltarA;
+      });
+    });
+
+    await esperaABloqueo;
+
+    let pidB = 0;
+    let bLista!: () => void;
+    const esperaBLista = new Promise<void>((resolve) => { bLista = resolve; });
+    let bTermino = false;
+    const deshacerB = new Error('revertir descarte B-s');
+
+    const tareaB = conPostgres(async (bdB) => {
+      await expect(bdB.begin(async (txB) => {
+        const [{ pid }] = await txB<{ pid: number }[]>`select pg_backend_pid() as pid`;
+        pidB = pid;
+        await comoUsuarioSQL(txB, persona.id, { actor_tipo: 'persona', canal: 'api' });
+        bLista();
+        const resB = (await enSql(txB, 'descartar_anulacion_consumo_interno', {
+          libro_id: libro, propuesta_id: entradaB30.id,
+        })) as { descartada: boolean };
+        expect(resB).toMatchObject({ descartada: true });
+        throw deshacerB;
+      })).rejects.toBe(deshacerB);
+    }).finally(() => { bTermino = true; });
+
+    await esperaBLista;
+
+    try {
+      await conPostgres(async (bdC) => {
+        const limite = Date.now() + 3000;
+        let esperandoLock = false;
+        while (Date.now() < limite && !bTermino) {
+          const [act] = await bdC<{ wait_event_type: string | null }[]>`
+            select wait_event_type from pg_stat_activity where pid = ${pidB}`;
+          if (act?.wait_event_type === 'Lock') {
+            esperandoLock = true;
+            break;
+          }
+          await new Promise((r) => setTimeout(r, 15));
+        }
+        expect(esperandoLock).toBe(true);
+        // Con el orden nuevo, B aún no bloqueó entradaB30; con el orden viejo o sin `order by id`, esto falla con 55P03.
+        const [filaC] = await bdC<{ id: string }[]>`
+          select id::text as id from public.propuestas where id = ${entradaB30.id} for update nowait`;
+        expect(filaC).toEqual({ id: entradaB30.id });
+      });
+    } finally {
+      soltarA();
+    }
+
+    await Promise.all([tareaA, tareaB]);
+  });
+
   // B-o por API y MCP: con -$600 ya descartada en V-30D, la persona puede descartar la entrada anulada (ents30[0])
   // con motivo 'anulacion_consumo_interno' y G7, dejando la otra entrada (ents30[1]) pendiente; la IA recibe 403/42501.
   const respIaBo = await mcp(new Request('http://127.0.0.1/api/mcp', {
