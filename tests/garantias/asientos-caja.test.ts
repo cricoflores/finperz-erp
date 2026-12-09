@@ -2176,7 +2176,7 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
   await enTransaccionDePrueba(comprobarAnulacionEliminadaMktUnaSolaSalida);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.resolver_venta_fudo(uuid,uuid,text,text)',
-      "  if v_medio.id is not null and v_medio.tipo_destino = 'consumo_interno'\n     and (v_prop.sentido = 'salida' or v_prop.fudo_tipo = 'anulacion') then",
+      "  if v_medio.id is not null and v_medio.tipo_destino = 'consumo_interno'\n     and v_prop.fudo_tipo = 'anulacion' then",
       '  if false then');
     await expect(comprobarAnulacionEliminadaMktUnaSolaSalida(tx)).rejects.toThrow('promise resolved');
   });
@@ -2244,12 +2244,14 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
       ['V-22C1', '22/11/2026', 'Cerrada', '1.000,00', ''],
       ['V-22C2', '22/11/2026', 'Cerrada', '-300,00', ''],
       ['V-22CE', '22/11/2026', 'Eliminada', '400,00', ''],
+      ['V-22CEA', '22/11/2026', 'Eliminada', '-100,00', ''],
     ],
     [hojaPagos]: [
       [colP.ventaId, colP.fecha, colP.medioPago, colP.importe, colP.cliente, colP.cancelado],
       ['V-22C1', '22/11/2026 10:00', 'Canje', '1.000,00', '', 'No'],
       ['V-22C2', '22/11/2026 11:00', 'Canje', '-300,00', '', 'No'],
       ['V-22CE', '22/11/2026 12:00', 'Canje', '400,00', '', 'No'],
+      ['V-22CEA', '22/11/2026 12:05', 'Canje', '-100,00', '', 'No'],
     ],
   });
   await conEstado(importarFudoRuta(
@@ -2304,9 +2306,9 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
     await expect(comprobarConfigurarMedioConsumoInterno(tx)).rejects.toThrow(/to deeply equal/);
   });
 
-  // B-h: configurar «Canje» como consumo_interno y luego corregirlo a cuenta (Caja) saca de revisión
+  // B-h y B-l #1: configurar «Canje» como consumo_interno y luego corregirlo a cuenta (Caja) saca de revisión
   // tanto la entrada Cerrada (vuelve a venta) como la anulación Cerrada (requiere_ia = false), dejando
-  // la «Eliminada» en revisión, y el resumen del 22/11 asienta $700 ($1.000 - $300) sin trabarse.
+  // las «Eliminada» (entrada V-22CE y anulación V-22CEA) en revisión, y el resumen del 22/11 asienta $700 ($1.000 - $300).
   const comprobarCorregirMedioDesdeConsumoInterno = async (tx: TransaccionPrueba) => {
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
     await enSql(tx, 'configurar_medio_pago', {
@@ -2317,16 +2319,17 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
     });
     const filas = await tx<{ fudo_venta_id: string; fudo_tipo: string; requiere_ia: boolean; cuenta_origen_id: string; contrapartida_id: string | null }[]>`
       select fudo_venta_id, fudo_tipo, requiere_ia, cuenta_origen_id::text, contrapartida_id::text from public.propuestas
-      where libro_id = ${libro} and fudo_venta_id in ('V-22C1', 'V-22C2', 'V-22CE') order by fudo_venta_id`;
+      where libro_id = ${libro} and fudo_venta_id in ('V-22C1', 'V-22C2', 'V-22CE', 'V-22CEA') order by fudo_venta_id`;
     expect(filas).toEqual([
       { fudo_venta_id: 'V-22C1', fudo_tipo: 'venta', requiere_ia: false, cuenta_origen_id: caja.id, contrapartida_id: ventasSalon.id },
       { fudo_venta_id: 'V-22C2', fudo_tipo: 'anulacion', requiere_ia: false, cuenta_origen_id: caja.id, contrapartida_id: ventasSalon.id },
       { fudo_venta_id: 'V-22CE', fudo_tipo: 'venta', requiere_ia: true, cuenta_origen_id: caja.id, contrapartida_id: null },
+      { fudo_venta_id: 'V-22CEA', fudo_tipo: 'anulacion', requiere_ia: true, cuenta_origen_id: caja.id, contrapartida_id: null },
     ]);
     const res22 = (await enSql(
       tx, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: '2026-11-22' },
     )) as { asiento_id: string; propuestas: number; pendientes_revision: number };
-    expect(res22).toMatchObject({ propuestas: 2, pendientes_revision: 1 });
+    expect(res22).toMatchObject({ propuestas: 2, pendientes_revision: 2 });
     const reng22 = await tx<{ cuenta_id: string; debe: string; haber: string }[]>`
       select cuenta_id::text, debe::text, haber::text from public.renglones where asiento_id = ${res22.asiento_id} order by orden`;
     expect(reng22).toEqual([
@@ -2348,6 +2351,77 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
       `          requiere_ia = requiere_ia,
           cuenta_origen_id = v_cuenta,`);
     await expect(comprobarCorregirMedioDesdeConsumoInterno(tx)).rejects.toThrow(/to deeply equal/);
+  });
+  // Control negativo B-l #1: sin el filtro Cerrada en requiere_ia de la rama cuenta, V-22CEA («Eliminada») pierde requiere_ia.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.configurar_medio_pago(uuid,jsonb)',
+      `          requiere_ia = case
+            when fudo_tipo in ('anulacion', 'consumo_interno')
+                 and coalesce(lower(btrim(fudo_detalle->>'estado_origen')), 'cerrada') = 'cerrada'
+              then false
+            else requiere_ia
+          end,
+          cuenta_origen_id = v_cuenta,`,
+      `          requiere_ia = case
+            when fudo_tipo in ('anulacion', 'consumo_interno')
+              then false
+            else requiere_ia
+          end,
+          cuenta_origen_id = v_cuenta,`);
+    await expect(comprobarCorregirMedioDesdeConsumoInterno(tx)).rejects.toThrow(/to deeply equal/);
+  });
+
+  // B-h y B-l #2 y #3: corregir «Canje» de consumo_interno a cuenta_corriente_clientes recupera V-22C1 (venta) y V-22C2 (requiere_ia = false)
+  // y mantiene V-22CEA en revisión, además de limpiar la contrapartida 5.3.09 de una Eliminada resuelta previamente como consumo_interno.
+  const comprobarCorregirMedioACuentaCorriente = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'configurar_medio_pago', {
+      libro_id: libro, nombre: 'Canje', tipo_destino: 'consumo_interno', canal: 'salon',
+    });
+    const [filaCe] = await tx<{ id: string }[]>`
+      select id::text from public.propuestas where libro_id = ${libro} and fudo_venta_id = 'V-22CE'`;
+    await enSql(tx, 'resolver_venta_fudo', { libro_id: libro, propuesta_id: filaCe.id, decision: 'si_fue_venta' });
+    await enSql(tx, 'configurar_medio_pago', {
+      libro_id: libro, nombre: 'Canje', tipo_destino: 'cuenta_corriente_clientes', canal: 'salon',
+    });
+    const filas = await tx<{ fudo_venta_id: string; fudo_tipo: string; requiere_ia: boolean; contrapartida_id: string | null }[]>`
+      select fudo_venta_id, fudo_tipo, requiere_ia, contrapartida_id::text from public.propuestas
+      where libro_id = ${libro} and fudo_venta_id in ('V-22C1', 'V-22C2', 'V-22CE', 'V-22CEA') order by fudo_venta_id`;
+    expect(filas).toEqual([
+      { fudo_venta_id: 'V-22C1', fudo_tipo: 'venta', requiere_ia: false, contrapartida_id: null },
+      { fudo_venta_id: 'V-22C2', fudo_tipo: 'anulacion', requiere_ia: false, contrapartida_id: null },
+      { fudo_venta_id: 'V-22CE', fudo_tipo: 'venta', requiere_ia: true, contrapartida_id: null },
+      { fudo_venta_id: 'V-22CEA', fudo_tipo: 'anulacion', requiere_ia: true, contrapartida_id: null },
+    ]);
+  };
+  await enTransaccionDePrueba(comprobarCorregirMedioACuentaCorriente);
+  // Control negativo B-l #2: rama cuenta_corriente_clientes sin bajar requiere_ia.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.configurar_medio_pago(uuid,jsonb)',
+      `          requiere_ia = case
+            when fudo_tipo in ('anulacion', 'consumo_interno')
+                 and coalesce(lower(btrim(fudo_detalle->>'estado_origen')), 'cerrada') = 'cerrada'
+              then false
+            else requiere_ia
+          end,
+          cuenta_origen_id = coalesce(v_caja_cta.id, cuenta_origen_id),`,
+      `          requiere_ia = requiere_ia,
+          cuenta_origen_id = coalesce(v_caja_cta.id, cuenta_origen_id),`);
+    await expect(comprobarCorregirMedioACuentaCorriente(tx)).rejects.toThrow(/to deeply equal/);
+  });
+  // Control negativo B-l #3: rama cuenta_corriente_clientes sin devolver fudo_tipo a venta.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.configurar_medio_pago(uuid,jsonb)',
+      `    v_caja_cta := finperz_privado.cuenta_por_rol(p_libro, 'caja');
+    update public.propuestas
+      set fudo_tipo = case
+            when fudo_tipo = 'consumo_interno' and sentido = 'entrada' then 'venta'
+            else fudo_tipo
+          end,`,
+      `    v_caja_cta := finperz_privado.cuenta_por_rol(p_libro, 'caja');
+    update public.propuestas
+      set fudo_tipo = fudo_tipo,`);
+    await expect(comprobarCorregirMedioACuentaCorriente(tx)).rejects.toThrow(/to deeply equal/);
   });
 
   // 3. Control negativo B-g #3: resumen diario bloquea con FZ409 (consumo_interno_anulacion_en_revision)
@@ -2572,10 +2646,7 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
     await expect(comprobarDescarteAnulacionSinMedio(tx)).rejects.toThrow('promise resolved');
   });
 
-  // B-j (Experto Contable): al descartar una anulación de consumo interno que cubre la entrada completa
-  // de la misma fudo_venta_id (+$500 y -$500), descarta también la entrada no asentada con motivo
-  // 'anulacion_consumo_interno' (solo persona, G7); si la entrada ya estaba asentada, avisa que hay
-  // que revertir su asiento; si la anulación es parcial (+$500 y -$200), la entrada sigue esperando costo.
+  // B-j, B-k y B-l #4/#5: descarte pareado por totales de la fudo_venta_id y mismo medio.
   const xlsxBj = await crearXlsx({
     [hojaVentas]: [
       ...TITULO_3_FILAS,
@@ -2583,6 +2654,10 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
       ['V-23MF', '23/11/2026', 'Cerrada', '0,00', ''],
       ['V-24MA', '24/11/2026', 'Cerrada', '0,00', ''],
       ['V-25MP', '25/11/2026', 'Cerrada', '300,00', ''],
+      ['V-30D', '26/11/2026', 'Cerrada', '600,00', ''],
+      ['V-31P', '27/11/2026', 'Cerrada', '0,00', ''],
+      ['V-28EM', '28/11/2026', 'Eliminada', '0,00', ''],
+      ['V-29DM', '29/11/2026', 'Cerrada', '0,00', ''],
     ],
     [hojaPagos]: [
       [colP.ventaId, colP.fecha, colP.medioPago, colP.importe, colP.cliente, colP.cancelado],
@@ -2592,6 +2667,20 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
       ['V-24MA', '24/11/2026 11:05', 'Marketing', '-500,00', '', 'No'],
       ['V-25MP', '25/11/2026 12:00', 'Marketing', '500,00', '', 'No'],
       ['V-25MP', '25/11/2026 12:05', 'Marketing', '-200,00', '', 'No'],
+      // B-k caso 1: +$600 +$600 -$600 -> parcial por totales ($600 < $1.200), no descarta ninguna entrada.
+      ['V-30D', '26/11/2026 10:00', 'Marketing', '600,00', '', 'No'],
+      ['V-30D', '26/11/2026 10:01', 'Marketing', '600,00', '', 'No'],
+      ['V-30D', '26/11/2026 10:05', 'Marketing', '-600,00', '', 'No'],
+      // B-k caso 2: +$600 -$300 -$300 -> al descartar la 2ª anulación suma $600 >= $600 y descarta la entrada.
+      ['V-31P', '27/11/2026 10:00', 'Marketing', '600,00', '', 'No'],
+      ['V-31P', '27/11/2026 10:05', 'Marketing', '-300,00', '', 'No'],
+      ['V-31P', '27/11/2026 10:06', 'Marketing', '-300,00', '', 'No'],
+      // B-l #4: Eliminada con Marketing (+$300 como venta y -$300 como anulación) -> descartar -$300 no descarta la venta.
+      ['V-28EM', '28/11/2026 10:00', 'Marketing', '300,00', '', 'No'],
+      ['V-28EM', '28/11/2026 10:05', 'Marketing', '-300,00', '', 'No'],
+      // B-l #5: misma venta con dos medios distintos (Canje +$500 y Marketing -$500) -> Marketing no descarta Canje.
+      ['V-29DM', '29/11/2026 10:00', 'Canje', '500,00', '', 'No'],
+      ['V-29DM', '29/11/2026 10:05', 'Marketing', '-500,00', '', 'No'],
     ],
   });
   await conEstado(importarFudoRuta(
@@ -2610,9 +2699,19 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
   const anu24 = bandejaBj.find((p: { fudo_venta_id: string; sentido: string }) => p.fudo_venta_id === 'V-24MA' && p.sentido === 'salida');
   const ent25 = bandejaBj.find((p: { fudo_venta_id: string; sentido: string }) => p.fudo_venta_id === 'V-25MP' && p.sentido === 'entrada');
   const anu25 = bandejaBj.find((p: { fudo_venta_id: string; sentido: string }) => p.fudo_venta_id === 'V-25MP' && p.sentido === 'salida');
-  expect([ent23, anu23, ent24, anu24, ent25, anu25].every(Boolean)).toBe(true);
+  const ents30 = bandejaBj.filter((p: { fudo_venta_id: string; sentido: string }) => p.fudo_venta_id === 'V-30D' && p.sentido === 'entrada');
+  const anu30 = bandejaBj.find((p: { fudo_venta_id: string; sentido: string }) => p.fudo_venta_id === 'V-30D' && p.sentido === 'salida');
+  const ent31 = bandejaBj.find((p: { fudo_venta_id: string; sentido: string }) => p.fudo_venta_id === 'V-31P' && p.sentido === 'entrada');
+  const anus31 = bandejaBj.filter((p: { fudo_venta_id: string; sentido: string }) => p.fudo_venta_id === 'V-31P' && p.sentido === 'salida');
+  const ent28 = bandejaBj.find((p: { fudo_venta_id: string; sentido: string }) => p.fudo_venta_id === 'V-28EM' && p.sentido === 'entrada');
+  const anu28 = bandejaBj.find((p: { fudo_venta_id: string; sentido: string }) => p.fudo_venta_id === 'V-28EM' && p.sentido === 'salida');
+  const ent29 = bandejaBj.find((p: { fudo_venta_id: string; sentido: string }) => p.fudo_venta_id === 'V-29DM' && p.sentido === 'entrada');
+  const anu29 = bandejaBj.find((p: { fudo_venta_id: string; sentido: string }) => p.fudo_venta_id === 'V-29DM' && p.sentido === 'salida');
+  expect([ent23, anu23, ent24, anu24, ent25, anu25, anu30, ent31, ent28, anu28, ent29, anu29].every(Boolean)).toBe(true);
+  expect(ents30).toHaveLength(2);
+  expect(anus31).toHaveLength(2);
 
-  // Control negativo B-j: si se saca el descarte pareado de la entrada completa, la entrada no se descarta.
+  // Control negativo B-j: si se saca el descarte pareado por totales, la entrada no se descarta.
   const comprobarBjDescartePareado = async (tx: TransaccionPrueba) => {
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
     const res = (await enSql(
@@ -2626,9 +2725,79 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
   await enTransaccionDePrueba(comprobarBjDescartePareado);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.descartar_anulacion_consumo_interno(uuid,uuid,text)',
-      '      if v_prop.importe >= v_entrada.importe then',
-      '      if false then');
+      '    if v_total_entradas > 0 and v_total_anulaciones >= v_total_entradas then',
+      '    if false then');
     await expect(comprobarBjDescartePareado(tx)).rejects.toThrow(/to match object/);
+  });
+
+  // Control negativo B-l #4: `and fudo_tipo = 'consumo_interno'` impide descartar la entrada `venta` de una Eliminada (V-28EM).
+  const comprobarBl4NoDescartaVentaEliminada = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const res = (await enSql(
+      tx, 'descartar_anulacion_consumo_interno', { libro_id: libro, propuesta_id: anu28.id },
+    )) as { entradas_descartadas: string[] };
+    expect(res.entradas_descartadas).toEqual([]);
+    const [filaEnt] = await tx<{ descartada: boolean; fudo_tipo: string }[]>`
+      select descartada, fudo_tipo from public.propuestas where id = ${ent28.id}`;
+    expect(filaEnt).toEqual({ descartada: false, fudo_tipo: 'venta' });
+  };
+  await enTransaccionDePrueba(comprobarBl4NoDescartaVentaEliminada);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.descartar_anulacion_consumo_interno(uuid,uuid,text)',
+      "        and fudo_tipo = 'consumo_interno'",
+      "        and fudo_tipo in ('consumo_interno', 'venta')");
+    await expect(comprobarBl4NoDescartaVentaEliminada(tx)).rejects.toThrow(/to deeply equal/);
+  });
+
+  // Control negativo B-l #5: `and medio_pago_id = v_prop.medio_pago_id` impide descartar el consumo de otro medio en la misma venta (V-29DM).
+  const comprobarBl5NoDescartaOtroMedio = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'configurar_medio_pago', {
+      libro_id: libro, nombre: 'Canje', tipo_destino: 'consumo_interno', canal: 'salon',
+    });
+    const res = (await enSql(
+      tx, 'descartar_anulacion_consumo_interno', { libro_id: libro, propuesta_id: anu29.id },
+    )) as { entradas_descartadas: string[] };
+    expect(res.entradas_descartadas).toEqual([]);
+    const [filaEnt] = await tx<{ descartada: boolean; fudo_tipo: string }[]>`
+      select descartada, fudo_tipo from public.propuestas where id = ${ent29.id}`;
+    expect(filaEnt).toEqual({ descartada: false, fudo_tipo: 'consumo_interno' });
+  };
+  await enTransaccionDePrueba(comprobarBl5NoDescartaOtroMedio);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.descartar_anulacion_consumo_interno(uuid,uuid,text)',
+      "        and medio_pago_id = v_prop.medio_pago_id\n        and fudo_tipo = 'consumo_interno'",
+      "        and true\n        and fudo_tipo = 'consumo_interno'");
+    await expect(comprobarBl5NoDescartaOtroMedio(tx)).rejects.toThrow(/to deeply equal/);
+  });
+
+  // B-k caso 1 por API (+$600 +$600 -$600): parcial por totales, ninguna de las 2 entradas se descarta.
+  const resBk30 = await conEstado(descartarAnulacionConsumoInterno(
+    solicitud(persona.token, `/libros/${libro}/propuestas/${anu30.id}/descartar-anulacion-consumo-interno`, 'POST', {}),
+    { params: Promise.resolve({ id: libro, propuestaId: anu30.id }) },
+  ), 200);
+  expect(resBk30).toMatchObject({ id: anu30.id, descartada: true, entradas_descartadas: [], aviso: null });
+  await conPostgres(async (bd) => {
+    const filas30 = await bd<{ descartada: boolean }[]>`
+      select descartada from public.propuestas where libro_id = ${libro} and fudo_venta_id = 'V-30D' and sentido = 'entrada'`;
+    expect(filas30).toEqual([{ descartada: false }, { descartada: false }]);
+  });
+
+  // B-k caso 2 por API (+$600 -$300 -$300): la 1ª deja la entrada pendiente; la 2ª completa $600 y descarta la entrada.
+  const resBk31a = await conEstado(descartarAnulacionConsumoInterno(
+    solicitud(persona.token, `/libros/${libro}/propuestas/${anus31[0].id}/descartar-anulacion-consumo-interno`, 'POST', {}),
+    { params: Promise.resolve({ id: libro, propuestaId: anus31[0].id }) },
+  ), 200);
+  expect(resBk31a).toMatchObject({ id: anus31[0].id, descartada: true, entradas_descartadas: [], aviso: null });
+  const resBk31b = await conEstado(descartarAnulacionConsumoInterno(
+    solicitud(persona.token, `/libros/${libro}/propuestas/${anus31[1].id}/descartar-anulacion-consumo-interno`, 'POST', {}),
+    { params: Promise.resolve({ id: libro, propuestaId: anus31[1].id }) },
+  ), 200);
+  expect(resBk31b).toMatchObject({ id: anus31[1].id, descartada: true, entradas_descartadas: [ent31.id], aviso: null });
+  await conPostgres(async (bd) => {
+    const [filaEnt31] = await bd<{ descartada: boolean; motivo_descarte: string | null }[]>`
+      select descartada, motivo_descarte from public.propuestas where id = ${ent31.id}`;
+    expect(filaEnt31).toEqual({ descartada: true, motivo_descarte: 'anulacion_consumo_interno' });
   });
 
   // Ejecución real por ruta API de B-j caso 1 (completa, entrada sin asentar) + verificación G7.

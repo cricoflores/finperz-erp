@@ -1212,6 +1212,8 @@ begin
                  )
                  and coalesce(fudo_propina, 0) = 0
               then case when finperz_privado.cuenta_para_propuestas(v_libro, v_venta_cta.id) then v_venta_cta.id else null end
+            when fudo_tipo = 'consumo_interno' and sentido = 'entrada'
+              then null
             else contrapartida_id
           end
       where libro_id = p_libro and medio_pago_id = v_medio.id and asiento_id is null and not descartada;
@@ -1250,7 +1252,7 @@ begin
           end,
           cuenta_origen_id = coalesce(v_caja_cta.id, cuenta_origen_id),
           contrapartida_id = case
-            when fudo_tipo in ('venta', 'anulacion', 'consumo_interno') and corregida_por is null
+            when fudo_tipo in ('venta', 'anulacion', 'consumo_interno') and (corregida_por is null or fudo_tipo = 'consumo_interno')
               then null
             else contrapartida_id
           end
@@ -2206,7 +2208,7 @@ begin
   end if;
   -- Una anulación con medio de consumo interno tiene una sola salida: descartar_anulacion_consumo_interno.
   if v_medio.id is not null and v_medio.tipo_destino = 'consumo_interno'
-     and (v_prop.sentido = 'salida' or v_prop.fudo_tipo = 'anulacion') then
+     and v_prop.fudo_tipo = 'anulacion' then
     raise sqlstate 'FZ409' using
       constraint = 'consumo_interno_anulacion_en_revision',
       message = 'Una anulación de consumo interno se resuelve únicamente con descartar_anulacion_consumo_interno.';
@@ -2321,6 +2323,9 @@ declare
   v_entrada public.propuestas;
   v_motivo text := nullif(btrim(coalesce(p_motivo, '')), '');
   v_detalle_extra jsonb;
+  v_total_entradas bigint := 0;
+  v_total_anulaciones bigint := 0;
+  v_entrada_ids uuid[] := '{}'::uuid[];
   v_entradas_descartadas jsonb := '[]'::jsonb;
   v_asientos_revertir jsonb := '[]'::jsonb;
   v_aviso text := null;
@@ -2368,18 +2373,35 @@ begin
     where id = p_propuesta;
 
   if v_prop.fudo_venta_id is not null then
-    for v_entrada in
-      select * from public.propuestas
+    perform 1 from public.propuestas
+      where libro_id = p_libro
+        and fudo_venta_id = v_prop.fudo_venta_id
+      for update;
+
+    select coalesce(sum(importe), 0), coalesce(array_agg(id order by linea, id), '{}'::uuid[])
+      into v_total_entradas, v_entrada_ids
+      from public.propuestas
       where libro_id = p_libro
         and fudo_venta_id = v_prop.fudo_venta_id
         and medio_pago_id = v_prop.medio_pago_id
         and fudo_tipo = 'consumo_interno'
-        and sentido = 'entrada'
-        and not descartada
-      order by linea, id
-      for update
-    loop
-      if v_prop.importe >= v_entrada.importe then
+        and not descartada;
+
+    select coalesce(sum(importe), 0) into v_total_anulaciones
+      from public.propuestas
+      where libro_id = p_libro
+        and fudo_venta_id = v_prop.fudo_venta_id
+        and medio_pago_id = v_prop.medio_pago_id
+        and fudo_tipo = 'anulacion'
+        and descartada
+        and motivo_descarte = 'anulacion_consumo_interno';
+
+    if v_total_entradas > 0 and v_total_anulaciones >= v_total_entradas then
+      for v_entrada in
+        select * from public.propuestas
+        where id = any(v_entrada_ids)
+        order by linea, id
+      loop
         if v_entrada.asiento_id is null then
           update public.propuestas
             set descartada = true,
@@ -2393,8 +2415,8 @@ begin
         else
           v_asientos_revertir := v_asientos_revertir || jsonb_build_array(v_entrada.asiento_id);
         end if;
-      end if;
-    end loop;
+      end loop;
+    end if;
   end if;
 
   if jsonb_array_length(v_asientos_revertir) > 0 then
