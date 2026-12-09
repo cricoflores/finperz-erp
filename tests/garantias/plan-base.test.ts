@@ -1190,3 +1190,98 @@ test('R1-A3 · migración actualiza las referencias de un mapa de cobros ya guar
     await expect(probar(tx, sinActualizarMapa)).rejects.toMatchObject(enRojo);
   });
 });
+
+test('R1-A3 · migración con subcuentas bajo 1.2.02 y 1.1.03 actualiza el mapa guardado a cuentas activas, con control negativo', async () => {
+  const { libro } = await libroNuevo();
+  const migracionSql = readFileSync(new URL('../../supabase/migrations/20261208223000_plan_base_rubros_roles.sql', import.meta.url), 'utf8');
+  const bloque = /-- MIGRAR_LIBROS_A3_INICIO\s+([\s\S]+?)\s+-- MIGRAR_LIBROS_A3_FIN/.exec(migracionSql)?.[1];
+  expect(bloque, 'bloque de migración en la migración A3').toBeDefined();
+
+  const probar = async (tx: TransaccionPrueba, sqlMigracion: string) => {
+    await tx`alter table public.cuentas disable trigger user`;
+    await tx`delete from public.cuentas where libro_id = ${libro}`;
+    const viejas: [string, string, string | null, string, string, string | null, boolean][] = [
+      ['1', 'ACTIVO', null, 'activo', 'deudora', null, true],
+      ['1.1', 'Disponibilidades', '1', 'activo', 'deudora', null, true],
+      ['1.1.01', 'Caja', '1.1', 'activo', 'deudora', 'ARS', true],
+      ['1.1.02', 'Banco Inventado', '1.1', 'activo', 'deudora', 'ARS', true],
+      ['1.1.03', 'Billetera virtual (ejemplo)', '1.1', 'activo', 'deudora', null, true],
+      ['1.1.03.01', 'MP Disponible Principal', '1.1.03', 'activo', 'deudora', 'ARS', false],
+      ['1.2', 'Créditos', '1', 'activo', 'deudora', null, true],
+      ['1.2.02', 'QR y billeteras a acreditar', '1.2', 'activo', 'deudora', null, true],
+      ['1.2.02.01', 'QR MP Principal', '1.2.02', 'activo', 'deudora', 'ARS', false],
+      ['2', 'PASIVO', null, 'pasivo', 'acreedora', null, true],
+      ['3', 'PATRIMONIO NETO', null, 'patrimonio', 'acreedora', null, true],
+      ['4', 'INGRESOS', null, 'ingreso', 'acreedora', null, true],
+      ['5', 'EGRESOS', null, 'egreso', 'deudora', null, true],
+    ];
+    const ids = new Map<string, string>();
+    for (const [codigo, nombre, padre, tipo, naturaleza, moneda, esBase] of viejas) {
+      const padreId = padre ? ids.get(padre)! : null;
+      const [{ id }] = await tx<{ id: string }[]>`
+        insert into public.cuentas (libro_id, padre_id, codigo_padre, codigo, nombre, tipo, naturaleza, moneda, es_base, nombre_original, subcuentas)
+        values (${libro}, ${padreId}, ${padre}, ${codigo}, ${nombre}, ${tipo}, ${naturaleza}, ${padreId ? (moneda ?? 'ARS') : null},
+          ${esBase}, ${esBase ? nombre : null}, ${esBase ? (moneda ? 'no' : 'rubro') : null})
+        returning id`;
+      ids.set(codigo, id);
+    }
+    await tx`update public.cuentas c set
+      cantidad_hijas = (select count(*)::int from public.cuentas h where h.padre_id = c.id),
+      moneda = case when c.padre_id is null or exists (select 1 from public.cuentas h where h.padre_id = c.id) then null else coalesce(c.moneda, 'ARS') end
+      where c.libro_id = ${libro}`;
+    await tx`alter table public.cuentas enable trigger user`;
+
+    await tx`alter table public.billeteras_mp disable trigger user`;
+    await tx`insert into public.billeteras_mp (libro_id, nombre, cuenta_acreditar_id, cuenta_disponible_id)
+      values (${libro}, 'MP Principal Inventada', ${ids.get('1.2.02.01')!}, ${ids.get('1.1.03.01')!})`;
+    await tx`alter table public.billeteras_mp enable trigger user`;
+
+    // Mapa guardado en A2 con cero asientos, apuntando a las agrupadoras 1.2.02 y 1.1.03.
+    const caminosViejos = [
+      {
+        canal: 'mercado_pago', titulo: 'Mercado Pago · QR y Point', controles: [],
+        nodos: [
+          { nombre: 'Venta cargada a mano', cuenta_codigo: null },
+          { nombre: 'QR y Point a acreditar', cuenta_codigo: '1.2.02' },
+          { nombre: 'Mercado Pago disponible', cuenta_codigo: '1.1.03' },
+          { nombre: 'Banco Inventado', cuenta_codigo: '1.1.02' },
+        ],
+      },
+    ];
+    await tx`insert into public.mapas_cobro (libro_id, caminos) values (${libro}, ${JSON.stringify(caminosViejos)}::text::jsonb)`;
+
+    await tx.unsafe(sqlMigracion);
+
+    const [{ caminos }] = await tx<{ caminos: { canal: string; nodos: { nombre: string; cuenta_codigo: string | null }[] }[] }[]>`
+      select caminos from public.mapas_cobro where libro_id = ${libro}`;
+    const cuentasLibro = await tx<{ id: string; codigo: string; activa: boolean; rol: string | null }[]>`
+      select id, codigo, activa, rol from public.cuentas where libro_id = ${libro}`;
+    const porCodigo = new Map(cuentasLibro.map((c) => [c.codigo, c]));
+
+    const mp = caminos.find((c) => c.canal === 'mercado_pago')!;
+    const nodoQr = porCodigo.get(mp.nodos[1].cuenta_codigo!);
+    expect(nodoQr, 'QR y Point a acreditar debe apuntar a la hija propia activa 1.1.01.06.50').toEqual({
+      id: ids.get('1.2.02.01'), codigo: '1.1.01.06.50', activa: true, rol: null,
+    });
+    const nodoMp = porCodigo.get(mp.nodos[2].cuenta_codigo!);
+    expect(nodoMp, 'Mercado Pago disponible debe apuntar al rubro activo 1.1.01.03').toMatchObject({
+      codigo: '1.1.01.03', activa: true, rol: 'bancos_plataformas',
+    });
+    const nodoBanco = porCodigo.get(mp.nodos[3].cuenta_codigo!);
+    expect(nodoBanco, 'Banco Inventado debe apuntar a su propia activa bajo 1.1.01.03').toMatchObject({
+      id: ids.get('1.1.02'), activa: true,
+    });
+  };
+
+  await enTransaccionDePrueba((tx) => probar(tx, bloque!));
+
+  // Control negativo: si el mapa usa m.nuevo_codigo sin redirigir agrupadoras archivadas, QR y Disponible apuntan al archivo inactivo.
+  const sinRedirigirArchivadas = bloque!.replace(
+    /when c\.activa then m\.nuevo_codigo[\s\S]+?else m\.nuevo_codigo/,
+    'when true then m.nuevo_codigo',
+  );
+  expect(sinRedirigirArchivadas).not.toBe(bloque);
+  await enTransaccionDePrueba(async (tx) => {
+    await expect(probar(tx, sinRedirigirArchivadas)).rejects.toMatchObject(enRojo);
+  });
+});

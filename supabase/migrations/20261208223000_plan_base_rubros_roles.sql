@@ -2269,6 +2269,7 @@ begin
     where c.libro_id = v_libro.id;
 
     -- Actualizar referencias de cuenta_codigo en el mapa de cobros guardado para este libro.
+    -- Si la cuenta vieja era una agrupadora aplanada (archivada inactiva), redirigir al destino activo de A3.
     update public.mapas_cobro mc
     set caminos = coalesce((
       select jsonb_agg(
@@ -2285,7 +2286,30 @@ begin
                         nodo,
                         '{cuenta_codigo}',
                         to_jsonb(coalesce(
-                          (select m.nuevo_codigo from _mig_cuentas m where m.viejo_codigo = nodo->>'cuenta_codigo'),
+                          (
+                            select case
+                              when c.activa then m.nuevo_codigo
+                              when m.viejo_codigo in ('1.1.02', '1.1.03') then '1.1.01.03'
+                              when m.viejo_codigo = '1.2.02' then coalesce(
+                                (
+                                  select h.nuevo_codigo
+                                  from _mig_cuentas h
+                                  join public.cuentas hc on hc.id = h.id
+                                  where h.viejo_padre_id = m.id and hc.activa
+                                  order by h.nuevo_codigo
+                                  limit 1
+                                ),
+                                '1.1.01.06'
+                              )
+                              when m.viejo_codigo in ('1.2.01', '1.2.05') then '1.1.01.06'
+                              when m.viejo_codigo = '1.2' then '1.1.05'
+                              when m.viejo_codigo = '1.4' then '1.2.01'
+                              else m.nuevo_codigo
+                            end
+                            from _mig_cuentas m
+                            join public.cuentas c on c.id = m.id
+                            where m.viejo_codigo = nodo->>'cuenta_codigo'
+                          ),
                           nodo->>'cuenta_codigo'
                         ))
                       )
