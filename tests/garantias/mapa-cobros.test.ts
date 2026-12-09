@@ -6,6 +6,8 @@ import { POST as mcp } from '../../apps/web/app/api/mcp/route';
 import { POST as revertir } from '../../apps/web/app/api/v1/asientos/[id]/reversa/route';
 import { POST as cerrar } from '../../apps/web/app/api/v1/cierres/[id]/route';
 import { POST as convertir } from '../../apps/web/app/api/v1/cuentas/[id]/agrupadora/route';
+import { PUT as renombrarCuenta } from '../../apps/web/app/api/v1/cuentas/[id]/nombre/route';
+import { DELETE as borrarCuenta, PATCH as desactivarCuenta } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/route';
 import { POST as finanzas } from '../../apps/web/app/api/v1/cuestionario/finanzas/route';
 import { POST as negocio } from '../../apps/web/app/api/v1/cuestionario/negocio/route';
 import { POST as vos } from '../../apps/web/app/api/v1/cuestionario/vos/route';
@@ -474,4 +476,161 @@ test('control negativo · borrar la última hoja no vuelve imputable a 1.1.01.06
       "and (padre.cantidad_hijas > 1 or padre.subcuentas is distinct from 'opcional')", '');
     await expect(comprobar(tx)).rejects.toThrow('promise resolved');
   });
+});
+
+test('R1-A3b (#102) · cambiar código o nombre de una cuenta no altera el destino en mapas_cobro_nodos, permite nodos sin cuenta y tiene control negativo', async () => {
+  const { persona, libro } = await altaParaMapa({ ...ejemplo, bancos: [] });
+  await conEstado(guardar(persona, libro), 200);
+
+  const qrId = await cuentaDe(persona, libro, '1.1.01.06.50');
+  const mapaInicial = await conEstado(consultar(persona, libro), 200);
+  const caminoMp = mapaInicial.caminos.find((c: { canal: string }) => c.canal === 'mercado_pago');
+  expect(caminoMp.nodos[0]).toEqual({ nombre: 'Venta en Fudo', cuenta_id: null, cuenta_codigo: null, cuenta_nombre: null });
+  expect(caminoMp.nodos[1]).toEqual({
+    nombre: 'QR y Point a acreditar',
+    cuenta_id: qrId,
+    cuenta_codigo: '1.1.01.06.50',
+    cuenta_nombre: 'Mercado Pago QR y Point a acreditar',
+  });
+  expect(caminoMp.nodos[3]).toEqual({ nombre: 'Banco por definir', cuenta_id: null, cuenta_codigo: null, cuenta_nombre: null });
+
+  // 1. Cambiar el nombre de la cuenta no altera el cuenta_id del nodo y la lectura muestra el nombre actual por JOIN.
+  await conEstado(renombrarCuenta(solicitud(persona.token, `/cuentas/${qrId}/nombre`, 'PUT', {
+    nombre: 'MP QR Renombrada Ejemplo',
+  }), contexto(qrId)), 200);
+
+  const mapaTrasNombre = await conEstado(consultar(persona, libro), 200);
+  const nodoTrasNombre = mapaTrasNombre.caminos.find((c: { canal: string }) => c.canal === 'mercado_pago').nodos[1];
+  expect(nodoTrasNombre).toEqual({
+    nombre: 'QR y Point a acreditar',
+    cuenta_id: qrId,
+    cuenta_codigo: '1.1.01.06.50',
+    cuenta_nombre: 'MP QR Renombrada Ejemplo',
+  });
+
+  // 2. Cambiar el código de la cuenta no altera a qué cuenta apunta el nodo y la lectura muestra el código actual por JOIN.
+  const comprobarCambioCodigo = async (tx: TransaccionPrueba) => {
+    await tx`update public.cuentas set codigo = '1.1.01.06.88' where id = ${qrId}`;
+    const [{ caminos }] = await tx<{ caminos: { canal: string; nodos: {
+      nombre: string; cuenta_id: string | null; cuenta_codigo: string | null; cuenta_nombre: string | null;
+    }[] }[] }[]>`select finperz_privado.caminos_mapa_cobro(${libro}::uuid) as caminos`;
+    const nodo = caminos.find((c) => c.canal === 'mercado_pago')!.nodos[1];
+    expect(nodo, 'el nodo debe seguir apuntando al mismo cuenta_id con código y nombre actuales').toEqual({
+      nombre: 'QR y Point a acreditar',
+      cuenta_id: qrId,
+      cuenta_codigo: '1.1.01.06.88',
+      cuenta_nombre: 'MP QR Renombrada Ejemplo',
+    });
+  };
+  await enTransaccionDePrueba(comprobarCambioCodigo);
+
+  // Control negativo: si la lectura volviera a resolver por código ('1.1.01.06.50') en vez de por cuenta_id, falla al cambiar el código.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.caminos_mapa_cobro(uuid)',
+      'left join public.cuentas c on c.id = n.cuenta_id',
+      "left join public.cuentas c on c.libro_id = n.libro_id and c.codigo = '1.1.01.06.50'");
+    await expect(comprobarCambioCodigo(tx)).rejects.toThrow(/mismo cuenta_id/);
+  });
+});
+
+test('R1-A3b (#102) · borrar o archivar una cuenta usada en el mapa de cobro da 409, con control negativo', async () => {
+  const { persona, libro } = await altaParaMapa(ejemplo);
+  await conEstado(guardar(persona, libro), 200);
+  const qrId = await cuentaDe(persona, libro, '1.1.01.06.50');
+
+  const falloBorrar = await conEstado(borrarCuenta(
+    solicitud(persona.token, `/libros/${libro}/cuentas/${qrId}`, 'DELETE'),
+    { params: Promise.resolve({ id: libro, cuentaId: qrId }) },
+  ), 409);
+  expect(falloBorrar.error).toMatch(/mapa de cobro/i);
+
+  const falloArchivar = await conEstado(desactivarCuenta(
+    solicitud(persona.token, `/libros/${libro}/cuentas/${qrId}`, 'PATCH'),
+    { params: Promise.resolve({ id: libro, cuentaId: qrId }) },
+  ), 409);
+  expect(falloArchivar.error).toMatch(/mapa de cobro/i);
+
+  // Control negativo: sin la protección de cuentas_proteger_mapa_cobro ni el chequeo en modificar_cuenta, archivar pasa.
+  const comprobarArchivarBloqueado = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'desactivar_cuenta', { libro_id: libro, cuenta_id: qrId })))
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'mapas_cobro_nodos_cuenta_en_uso' });
+  };
+  await enTransaccionDePrueba(comprobarArchivarBloqueado);
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`alter table public.cuentas disable trigger cuentas_proteger_mapa_cobro`;
+    await cambiarFuncion(tx, 'finperz_privado.modificar_cuenta(uuid,uuid,boolean)',
+      'if exists (select 1 from public.mapas_cobro_nodos where libro_id = p_libro and cuenta_id = p_cuenta) then',
+      'if false then');
+    await expect(comprobarArchivarBloqueado(tx)).rejects.toThrow('promise resolved');
+  });
+});
+
+test('R1-A3b (#102) · migración de mapas existentes resuelve códigos a cuenta_id y un código inexistente queda en null, se cuenta y genera aviso en la bandeja', async () => {
+  const { persona, libro, sujeto } = await altaParaMapa(ejemplo);
+  const cajaId = await cuentaDe(persona, libro, '1.1.01.01');
+  const bancoId = await cuentaDe(persona, libro, '1.1.01.03');
+
+  const caminosViejos = [
+    {
+      canal: 'efectivo',
+      nombre: 'Efectivo',
+      nodos: [
+        { nombre: 'Venta en Fudo', cuenta_codigo: null },
+        { nombre: 'Caja', cuenta_codigo: '1.1.01.01' },
+        { nombre: 'Banco Norte Ejemplo', cuenta_codigo: '1.1.01.03' },
+        { nombre: 'Billetera Vieja Ejemplo', cuenta_codigo: '9.9.99' },
+      ],
+      flechas: [
+        { id: 'efectivo:1', desde: 0, hasta: 1, titulo: 'Caja contada', recorrido: 'R1', fuentes: ['fudo'], estado: 'pendiente' },
+      ],
+    },
+  ];
+
+  await conPostgres(async (bd) => {
+    await bd`insert into public.mapas_cobro (libro_id, caminos) values (${libro}, ${JSON.stringify(caminosViejos)}::text::jsonb)
+      on conflict (libro_id) do update set caminos = excluded.caminos`;
+    const [{ resultado }] = await bd<{ resultado: { migrados: number; sin_coincidencia: number } }[]>`
+      select finperz_privado.migrar_mapas_cobro_a_cuenta_id() as resultado`;
+    expect(resultado).toEqual({ migrados: 2, sin_coincidencia: 1 });
+
+    const nodos = await bd<{ orden: number; nombre: string; cuenta_id: string | null; codigo_sin_resolver: string | null }[]>`
+      select orden, nombre, cuenta_id, codigo_sin_resolver
+      from public.mapas_cobro_nodos where libro_id = ${libro} order by orden`;
+    expect(nodos).toEqual([
+      { orden: 0, nombre: 'Venta en Fudo', cuenta_id: null, codigo_sin_resolver: null },
+      { orden: 1, nombre: 'Caja', cuenta_id: cajaId, codigo_sin_resolver: null },
+      { orden: 2, nombre: 'Banco Norte Ejemplo', cuenta_id: bancoId, codigo_sin_resolver: null },
+      { orden: 3, nombre: 'Billetera Vieja Ejemplo', cuenta_id: null, codigo_sin_resolver: '9.9.99' },
+    ]);
+
+    const auditoria = await bd<{ detalle: { nodos_sin_coincidencia: number; codigos: string[] } }[]>`
+      select detalle from public.auditoria
+      where sujeto_id = ${sujeto} and accion = 'migrar_mapas_cobro_cuenta_id'`;
+    expect(auditoria).toHaveLength(1);
+    expect(auditoria[0].detalle).toMatchObject({ nodos_sin_coincidencia: 1, codigos: ['9.9.99'] });
+  });
+
+  // El aviso aparece en la lectura del mapa y en la bandeja de pendientes del cierre.
+  const mapaMigrado = await conEstado(consultar(persona, libro), 200);
+  expect(mapaMigrado.caminos[0].nodos[1]).toEqual({
+    nombre: 'Caja', cuenta_id: cajaId, cuenta_codigo: '1.1.01.01', cuenta_nombre: 'Efectivo en poder (caja)',
+  });
+  expect(mapaMigrado.caminos[0].nodos[3]).toEqual({
+    nombre: 'Billetera Vieja Ejemplo', cuenta_id: null, cuenta_codigo: null, cuenta_nombre: null,
+  });
+  expect(mapaMigrado.avisos).toHaveLength(1);
+  expect(mapaMigrado.avisos[0]).toMatch(/Billetera Vieja Ejemplo.*9\.9\.99/);
+
+  const tablero = await conEstado(pendientes(solicitud(persona.token, `/libros/${libro}/periodos/2090-01/pendientes`), {
+    params: Promise.resolve({ id: libro, mes: '2090-01' }),
+  }), 200);
+  expect(tablero.faltantes).toContain('mapa_cobro_cuentas_sin_resolver');
+  expect(tablero.avisos_mapa_cobro).toHaveLength(1);
+  expect(tablero.avisos_mapa_cobro[0]).toMatch(/Billetera Vieja Ejemplo.*9\.9\.99/);
+
+  // Al volver a guardar el mapa limpio, el aviso desaparece.
+  await conEstado(guardar(persona, libro), 200);
+  const mapaLimpio = await conEstado(consultar(persona, libro), 200);
+  expect(mapaLimpio.avisos).toBeUndefined();
 });

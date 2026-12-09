@@ -142,6 +142,8 @@ beforeAll(async () => {
   }), contexto(libroPanaderiaId)), 201);
   await conPostgres(async (bd) => {
     await bd`insert into public.mapas_cobro (libro_id, caminos) values (${libroCafeId}, '[]')`;
+    await bd`insert into public.mapas_cobro_nodos (libro_id, canal, orden, nombre, cuenta_id)
+      values (${libroCafeId}, 'efectivo', 0, 'Venta en Fudo', null)`;
     [{ contribuyente_id: cafeContribuyenteId }] = await bd<{ contribuyente_id: string }[]>`
       select contribuyente_id from public.sujetos where id = ${cafeId}`;
     [{ contribuyente_id: otroContribuyenteId }] = await bd<{ contribuyente_id: string }[]>`
@@ -268,6 +270,8 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
   expect(usuarios.map(({ id }) => id), 'aislamiento de public.usuarios').toEqual([tercero.id]);
   expect(await bd`select id from public.cuentas where libro_id = ${libroCafeId}`, 'aislamiento de public.cuentas').toHaveLength(0);
   expect(await bd`select libro_id from public.mapas_cobro where libro_id = ${libroCafeId}`, 'aislamiento de public.mapas_cobro')
+    .toHaveLength(0);
+  expect(await bd`select libro_id from public.mapas_cobro_nodos where libro_id = ${libroCafeId}`, 'aislamiento de public.mapas_cobro_nodos')
     .toHaveLength(0);
   expect(await bd`select id from public.renglones where cuenta_id = ${cuentaConMovimientos}`,
     'aislamiento de public.renglones').toHaveLength(0);

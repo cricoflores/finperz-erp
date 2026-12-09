@@ -1108,7 +1108,8 @@ export function consultarPendientesCierre(usuario: ActorOperacion, libro: string
     const consulta = await sql<{ resumen: {
       estado: string; libro_id: string; mes: string; resultado_control: string | null;
       primer_mes_anterior_pendiente: string | null; propuestas_pendientes: number; faltantes: string[];
-    }; caminos: CaminoCobro[] | null; falta_stock: boolean; medios_pendientes: string[]; costos_fudo_pendientes: number }>`
+    }; caminos: CaminoCobro[] | null; falta_stock: boolean; medios_pendientes: string[]; costos_fudo_pendientes: number;
+      nodos_mapa_sin_cuenta: { canal: string; nombre: string; codigo_sin_resolver: string }[] }>`
       select public.consultar_pendientes_cierre(${libroId}::uuid, ${`${periodo}-01`}::date) as resumen,
         (select caminos from public.mapas_cobro where libro_id = ${libroId}::uuid) as caminos,
         exists (select 1 from public.stock_inicial s join public.libros l on l.id = s.libro_id
@@ -1118,14 +1119,20 @@ export function consultarPendientesCierre(usuario: ActorOperacion, libro: string
           from public.medios_pago mp where mp.libro_id = ${libroId}::uuid and mp.estado = 'pendiente'), '{}'::text[]) as medios_pendientes,
         (select count(*)::int from public.costos_fudo_pendientes
           where libro_id = ${libroId}::uuid and fecha >= ${`${periodo}-01`}::date
-            and fecha < ${`${periodo}-01`}::date + interval '1 month') as costos_fudo_pendientes
+            and fecha < ${`${periodo}-01`}::date + interval '1 month') as costos_fudo_pendientes,
+        coalesce((select jsonb_agg(jsonb_build_object(
+            'canal', n.canal, 'nombre', n.nombre, 'codigo_sin_resolver', n.codigo_sin_resolver)
+            order by n.canal, n.orden)
+          from public.mapas_cobro_nodos n
+          where n.libro_id = ${libroId}::uuid and n.codigo_sin_resolver is not null), '[]'::jsonb) as nodos_mapa_sin_cuenta
     `.execute(tx);
-    const { resumen, caminos, falta_stock, medios_pendientes, costos_fudo_pendientes } = consulta.rows[0];
+    const { resumen, caminos, falta_stock, medios_pendientes, costos_fudo_pendientes, nodos_mapa_sin_cuenta } = consulta.rows[0];
     const faltantes = [...resumen.faltantes];
     if (falta_stock) faltantes.push(pendienteStock.codigo);
     if (costos_fudo_pendientes > 0) faltantes.push('costos_fudo_sin_resolver');
     const tieneMediosPendientes = medios_pendientes.length > 0 && resumen.estado !== 'cerrado';
     if (tieneMediosPendientes) faltantes.push('medios_pago_sin_asignar');
+    if (nodos_mapa_sin_cuenta.length > 0) faltantes.push('mapa_cobro_cuentas_sin_resolver');
     return {
       ...resumen,
       faltantes,
@@ -1136,6 +1143,11 @@ export function consultarPendientesCierre(usuario: ActorOperacion, libro: string
       } : {}),
       ...(costos_fudo_pendientes > 0 ? {
         costos_fudo_pendientes, control_costos_fudo: 'esperando' as const,
+      } : {}),
+      ...(nodos_mapa_sin_cuenta.length > 0 ? {
+        mapa_cobro_sin_cuenta: nodos_mapa_sin_cuenta,
+        avisos_mapa_cobro: nodos_mapa_sin_cuenta.map((n) =>
+          `El nodo "${n.nombre}" del canal ${n.canal} quedó sin cuenta al migrar el mapa (código anterior ${n.codigo_sin_resolver}). Volvé a guardar el mapa de cobro.`),
       } : {}),
       ...tableroDelMapa(caminos),
     };
@@ -1286,12 +1298,57 @@ export function consultarEstructura(usuario: ActorOperacion, id: string) {
 export function consultarMapaCobro(usuario: ActorOperacion, id: string) {
   const libroId = validar(identificador, id, 'libro_id');
   return comoUsuario(usuario, async (tx) => {
-    const { rows: [vista] } = await sql<{ libro_id: string; caminos: CaminoCobro[] | null }>`
-      select l.id as libro_id, m.caminos from public.libros l
-        left join public.mapas_cobro m on m.libro_id = l.id where l.id = ${libroId}::uuid
+    const { rows: [vista] } = await sql<{
+      libro_id: string;
+      caminos: CaminoCobro[] | null;
+      nodos_sin_cuenta: { canal: string; nombre: string; codigo_sin_resolver: string }[];
+    }>`
+      select l.id as libro_id,
+        case when m.libro_id is null then null else coalesce((
+          select jsonb_agg(
+            jsonb_build_object(
+              'canal', cam.elem->>'canal',
+              'nombre', cam.elem->>'nombre',
+              'nodos', coalesce((
+                select jsonb_agg(
+                  jsonb_build_object(
+                    'nombre', n.nombre,
+                    'cuenta_id', n.cuenta_id,
+                    'cuenta_codigo', c.codigo,
+                    'cuenta_nombre', c.nombre
+                  )
+                  order by n.orden
+                )
+                from public.mapas_cobro_nodos n
+                left join public.cuentas c on c.id = n.cuenta_id
+                where n.libro_id = m.libro_id and n.canal = cam.elem->>'canal'
+              ), '[]'::jsonb),
+              'flechas', coalesce(cam.elem->'flechas', '[]'::jsonb)
+            )
+            order by cam.orden
+          )
+          from jsonb_array_elements(m.caminos) with ordinality as cam(elem, orden)
+        ), '[]'::jsonb) end as caminos,
+        coalesce((
+          select jsonb_agg(jsonb_build_object(
+            'canal', n.canal, 'nombre', n.nombre, 'codigo_sin_resolver', n.codigo_sin_resolver)
+            order by n.canal, n.orden)
+          from public.mapas_cobro_nodos n
+          where n.libro_id = l.id and n.codigo_sin_resolver is not null
+        ), '[]'::jsonb) as nodos_sin_cuenta
+      from public.libros l
+      left join public.mapas_cobro m on m.libro_id = l.id
+      where l.id = ${libroId}::uuid
     `.execute(tx);
     if (!vista) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    return { libro_id: vista.libro_id, caminos: vista.caminos ?? [], ...tableroDelMapa(vista.caminos) };
+    const avisos = vista.nodos_sin_cuenta.map((n) =>
+      `El nodo "${n.nombre}" del canal ${n.canal} quedó sin cuenta al migrar el mapa (código anterior ${n.codigo_sin_resolver}). Volvé a guardar el mapa de cobro.`);
+    return {
+      libro_id: vista.libro_id,
+      caminos: vista.caminos ?? [],
+      ...tableroDelMapa(vista.caminos),
+      ...(avisos.length > 0 ? { avisos } : {}),
+    };
   });
 }
 
