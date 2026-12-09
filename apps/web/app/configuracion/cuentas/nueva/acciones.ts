@@ -34,7 +34,7 @@ export async function crearCuentaPorTipo(_: EstadoNuevaCuenta, campos: FormData)
   if (moneda !== 'ARS' && moneda !== 'USD') return { error: 'Elegí una moneda válida (ARS o USD).' };
 
   try {
-    const { respuesta } = await ejecutarComando(persona, 'crear_cuenta', randomUUID(), {
+    const respuesta = await ejecutarComando(persona, 'crear_cuenta', randomUUID(), {
       libro_id: libroId,
       tipo_cuenta: tipoCuenta,
       nombre,
