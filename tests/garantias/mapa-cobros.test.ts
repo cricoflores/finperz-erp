@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import reporteMp from '../../fixtures/mercado-pago-r0.json';
@@ -7,6 +8,8 @@ import { POST as revertir } from '../../apps/web/app/api/v1/asientos/[id]/revers
 import { POST as cerrar } from '../../apps/web/app/api/v1/cierres/[id]/route';
 import { POST as convertir } from '../../apps/web/app/api/v1/cuentas/[id]/agrupadora/route';
 import { PUT as renombrarCuenta } from '../../apps/web/app/api/v1/cuentas/[id]/nombre/route';
+import { POST as crearSubcuenta } from '../../apps/web/app/api/v1/cuentas/[id]/subcuentas/route';
+import { PUT as configurarBilletera } from '../../apps/web/app/api/v1/libros/[id]/billeteras-mp/route';
 import { DELETE as borrarCuenta, PATCH as desactivarCuenta } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/route';
 import { POST as finanzas } from '../../apps/web/app/api/v1/cuestionario/finanzas/route';
 import { POST as negocio } from '../../apps/web/app/api/v1/cuestionario/negocio/route';
@@ -508,9 +511,47 @@ test('R1-A3b (#102) · cambiar código o nombre de una cuenta no altera el desti
     cuenta_nombre: 'MP QR Renombrada Ejemplo',
   });
 
-  // 2. Cambiar el código de la cuenta no altera a qué cuenta apunta el nodo y la lectura muestra el código actual por JOIN.
-  const comprobarCambioCodigo = async (tx: TransaccionPrueba) => {
-    await tx`update public.cuentas set codigo = '1.1.01.06.88' where id = ${qrId}`;
+  // 2. Cambiar el código de la cuenta no altera a qué cuenta apunta el nodo y la lectura real del motor muestra el código actual por JOIN.
+  await conPostgres((bd) => bd`update public.cuentas set codigo = '1.1.01.06.88' where id = ${qrId}`);
+  const mapaTrasCodigo = await conEstado(consultar(persona, libro), 200);
+  const nodoTrasCodigo = mapaTrasCodigo.caminos.find((c: { canal: string }) => c.canal === 'mercado_pago').nodos[1];
+  expect(nodoTrasCodigo, 'consultarMapaCobro (camino real de app/API/MCP) sigue apuntando al mismo cuenta_id tras recodificar').toEqual({
+    nombre: 'QR y Point a acreditar',
+    cuenta_id: qrId,
+    cuenta_codigo: '1.1.01.06.88',
+    cuenta_nombre: 'MP QR Renombrada Ejemplo',
+  });
+
+  // Control negativo del camino real del motor (consultarMapaCobro): resolver por código anterior en vez de por cuenta_id pierde los datos actuales.
+  const codigoMotor = readFileSync(new URL('../../packages/motor/src/index.ts', import.meta.url), 'utf8');
+  expect(codigoMotor).toContain('left join public.cuentas c on c.id = n.cuenta_id');
+  await conPostgres(async (bd) => {
+    const [{ nodos: nodosPorId }] = await bd<{ nodos: { nombre: string; cuenta_id: string | null; cuenta_codigo: string | null; cuenta_nombre: string | null }[] }[]>`
+      select jsonb_agg(jsonb_build_object(
+        'nombre', n.nombre, 'cuenta_id', n.cuenta_id, 'cuenta_codigo', c.codigo, 'cuenta_nombre', c.nombre
+      ) order by n.orden) as nodos
+      from public.mapas_cobro_nodos n
+      left join public.cuentas c on c.id = n.cuenta_id
+      where n.libro_id = ${libro} and n.canal = 'mercado_pago'`;
+    expect(nodosPorId[1]).toEqual(nodoTrasCodigo);
+
+    const [{ nodos: nodosPorCodigoViejo }] = await bd<{ nodos: { nombre: string; cuenta_id: string | null; cuenta_codigo: string | null; cuenta_nombre: string | null }[] }[]>`
+      select jsonb_agg(jsonb_build_object(
+        'nombre', n.nombre, 'cuenta_id', n.cuenta_id, 'cuenta_codigo', c.codigo, 'cuenta_nombre', c.nombre
+      ) order by n.orden) as nodos
+      from public.mapas_cobro_nodos n
+      left join public.cuentas c on c.libro_id = n.libro_id and c.codigo = '1.1.01.06.50'
+      where n.libro_id = ${libro} and n.canal = 'mercado_pago'`;
+    expect(nodosPorCodigoViejo[1]).toEqual({
+      nombre: 'QR y Point a acreditar',
+      cuenta_id: qrId,
+      cuenta_codigo: null,
+      cuenta_nombre: null,
+    });
+  });
+
+  // Control negativo de caminos_mapa_cobro (usado al guardar el mapa): si resolviera por el código viejo en vez de por cuenta_id, falla.
+  const comprobarCaminosSql = async (tx: TransaccionPrueba) => {
     const [{ caminos }] = await tx<{ caminos: { canal: string; nodos: {
       nombre: string; cuenta_id: string | null; cuenta_codigo: string | null; cuenta_nombre: string | null;
     }[] }[] }[]>`select finperz_privado.caminos_mapa_cobro(${libro}::uuid) as caminos`;
@@ -522,18 +563,16 @@ test('R1-A3b (#102) · cambiar código o nombre de una cuenta no altera el desti
       cuenta_nombre: 'MP QR Renombrada Ejemplo',
     });
   };
-  await enTransaccionDePrueba(comprobarCambioCodigo);
-
-  // Control negativo: si la lectura volviera a resolver por código ('1.1.01.06.50') en vez de por cuenta_id, falla al cambiar el código.
+  await enTransaccionDePrueba(comprobarCaminosSql);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.caminos_mapa_cobro(uuid)',
       'left join public.cuentas c on c.id = n.cuenta_id',
       "left join public.cuentas c on c.libro_id = n.libro_id and c.codigo = '1.1.01.06.50'");
-    await expect(comprobarCambioCodigo(tx)).rejects.toThrow(/mismo cuenta_id/);
+    await expect(comprobarCaminosSql(tx)).rejects.toThrow(/mismo cuenta_id/);
   });
 });
 
-test('R1-A3b (#102) · borrar o archivar una cuenta usada en el mapa de cobro da 409, con control negativo', async () => {
+test('R1-A3b (#102) · borrar o archivar una cuenta usada en el mapa de cobro da 409, con controles negativos por capa', async () => {
   const { persona, libro } = await altaParaMapa(ejemplo);
   await conEstado(guardar(persona, libro), 200);
   const qrId = await cuentaDe(persona, libro, '1.1.01.06.50');
@@ -550,19 +589,33 @@ test('R1-A3b (#102) · borrar o archivar una cuenta usada en el mapa de cobro da
   ), 409);
   expect(falloArchivar.error).toMatch(/mapa de cobro/i);
 
-  // Control negativo: sin la protección de cuentas_proteger_mapa_cobro ni el chequeo en modificar_cuenta, archivar pasa.
-  const comprobarArchivarBloqueado = async (tx: TransaccionPrueba) => {
+  // Control negativo 1 (trigger de base aislado): UPDATE directo sobre public.cuentas falla con FZ409; al deshabilitar solo el trigger, pasa.
+  const comprobarTriggerDirecto = async (tx: TransaccionPrueba) => {
+    await expect(tx.savepoint((sp) => sp`update public.cuentas set activa = false where id = ${qrId}`))
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'mapas_cobro_nodos_cuenta_en_uso' });
+  };
+  await enTransaccionDePrueba(comprobarTriggerDirecto);
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`alter table public.cuentas disable trigger cuentas_proteger_mapa_cobro`;
+    await expect(comprobarTriggerDirecto(tx)).rejects.toThrow('promise resolved');
+  });
+
+  // Control negativo 2 (chequeo de modificar_cuenta aislado): con el trigger deshabilitado, el comando igual bloquea; al quitar también el chequeo de modificar_cuenta, pasa.
+  const comprobarArchivarComando = async (tx: TransaccionPrueba) => {
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
     await expect(tx.savepoint((sp) => enSql(sp, 'desactivar_cuenta', { libro_id: libro, cuenta_id: qrId })))
       .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'mapas_cobro_nodos_cuenta_en_uso' });
   };
-  await enTransaccionDePrueba(comprobarArchivarBloqueado);
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`alter table public.cuentas disable trigger cuentas_proteger_mapa_cobro`;
+    await comprobarArchivarComando(tx);
+  });
   await enTransaccionDePrueba(async (tx) => {
     await tx`alter table public.cuentas disable trigger cuentas_proteger_mapa_cobro`;
     await cambiarFuncion(tx, 'finperz_privado.modificar_cuenta(uuid,uuid,boolean)',
       'if exists (select 1 from public.mapas_cobro_nodos where libro_id = p_libro and cuenta_id = p_cuenta) then',
       'if false then');
-    await expect(comprobarArchivarBloqueado(tx)).rejects.toThrow('promise resolved');
+    await expect(comprobarArchivarComando(tx)).rejects.toThrow('promise resolved');
   });
 });
 
@@ -633,4 +686,159 @@ test('R1-A3b (#102) · migración de mapas existentes resuelve códigos a cuenta
   await conEstado(guardar(persona, libro), 200);
   const mapaLimpio = await conEstado(consultar(persona, libro), 200);
   expect(mapaLimpio.avisos).toBeUndefined();
+
+  // Control negativo de la migración: si se omite el emparejamiento por código válido, los nodos quedan con cuenta_id = null y falla la verificación.
+  const comprobarMigracion = async (tx: TransaccionPrueba) => {
+    await tx`insert into public.mapas_cobro (libro_id, caminos) values (${libro}, ${JSON.stringify(caminosViejos)}::text::jsonb)
+      on conflict (libro_id) do update set caminos = excluded.caminos`;
+    const [{ resultado }] = await tx<{ resultado: { migrados: number; sin_coincidencia: number } }[]>`
+      select finperz_privado.migrar_mapas_cobro_a_cuenta_id() as resultado`;
+    expect(resultado, 'migración debe resolver los 2 códigos válidos y contar 1 sin coincidencia')
+      .toEqual({ migrados: 2, sin_coincidencia: 1 });
+    const [nodoCaja] = await tx<{ cuenta_id: string | null }[]>`
+      select cuenta_id from public.mapas_cobro_nodos where libro_id = ${libro} and canal = 'efectivo' and orden = 1`;
+    expect(nodoCaja.cuenta_id, 'Caja debe migrar a su cuenta_id').toBe(cajaId);
+  };
+  await enTransaccionDePrueba(comprobarMigracion);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.migrar_mapas_cobro_a_cuenta_id()',
+      'where libro_id = v_mapa.libro_id and codigo = v_codigo_viejo;',
+      'where false;');
+    await expect(comprobarMigracion(tx)).rejects.toThrow(/resolver los 2 códigos válidos/);
+  });
+});
+
+test('R1-A3b (#102) · con dos subcuentas QR de MP, repuntar la billetera a la nueva libera la vieja para archivar, con control negativo', async () => {
+  const { persona, libro } = await altaParaMapa(ejemplo);
+  await conEstado(guardar(persona, libro), 200);
+
+  const saldosId = await cuentaDe(persona, libro, '1.1.01.06');
+  const disponibleId = await cuentaDe(persona, libro, '1.1.01.03');
+  const qrViejoId = await cuentaDe(persona, libro, '1.1.01.06.50');
+  const qrNuevo = await conEstado(crearSubcuenta(
+    solicitud(persona.token, `/cuentas/${saldosId}/subcuentas`, 'POST', { nombre: 'QR MP nuevo Ejemplo' }),
+    contexto(saldosId),
+  ), 201);
+  expect(qrNuevo.codigo).toBe('1.1.01.06.51');
+
+  // Mientras el mapa apunta a .50, archivar .50 da 409.
+  await conEstado(desactivarCuenta(
+    solicitud(persona.token, `/libros/${libro}/cuentas/${qrViejoId}`, 'PATCH'),
+    { params: Promise.resolve({ id: libro, cuentaId: qrViejoId }) },
+  ), 409);
+
+  // Configurar la billetera MP apuntando a .51 y volver a guardar el mapa.
+  await conEstado(configurarBilletera(
+    solicitud(persona.token, `/libros/${libro}/billeteras-mp`, 'PUT', {
+      nombre: 'Billetera Principal Ejemplo',
+      cuenta_acreditar_id: qrNuevo.id,
+      cuenta_disponible_id: disponibleId,
+    }),
+    contexto(libro),
+  ), 200);
+
+  // Control negativo: si guardar_mapa_cobro volviera a ignorar billeteras_mp y elegir la de menor código, .50 seguiría trabada con FZ409.
+  const comprobarRepunteYArchivo = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'guardar_mapa_cobro', { libro_id: libro });
+    const [nodoQr] = await tx<{ cuenta_id: string | null }[]>`
+      select cuenta_id from public.mapas_cobro_nodos where libro_id = ${libro} and canal = 'mercado_pago' and orden = 1`;
+    expect(nodoQr.cuenta_id, 'el nodo QR debe apuntar a cuenta_acreditar_id de la billetera (.51)').toBe(qrNuevo.id);
+    await enSql(tx, 'desactivar_cuenta', { libro_id: libro, cuenta_id: qrViejoId });
+  };
+  await enTransaccionDePrueba(comprobarRepunteYArchivo);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.guardar_mapa_cobro(uuid,jsonb)',
+      'where b.libro_id = p_libro and c.libro_id = p_libro and c.activa and c.imputable',
+      'where false');
+    await expect(comprobarRepunteYArchivo(tx)).rejects.toThrow(/cuenta_acreditar_id de la billetera/);
+  });
+
+  // Recorrido real por API: guardar el mapa repunta a .51 y archivar .50 devuelve 200 OK.
+  await conEstado(guardar(persona, libro), 200);
+  const mapaRepuntado = await conEstado(consultar(persona, libro), 200);
+  const nodoQrRepuntado = mapaRepuntado.caminos.find((c: { canal: string }) => c.canal === 'mercado_pago').nodos[1];
+  expect(nodoQrRepuntado).toEqual({
+    nombre: 'QR y Point a acreditar',
+    cuenta_id: qrNuevo.id,
+    cuenta_codigo: '1.1.01.06.51',
+    cuenta_nombre: 'QR MP nuevo Ejemplo',
+  });
+
+  await conEstado(desactivarCuenta(
+    solicitud(persona.token, `/libros/${libro}/cuentas/${qrViejoId}`, 'PATCH'),
+    { params: Promise.resolve({ id: libro, cuentaId: qrViejoId }) },
+  ), 200);
+});
+
+test('R1-A3b (#102) · guardar el mapa y archivar la subcuenta QR en paralelo nunca deja un nodo apuntando a una cuenta archivada', async () => {
+  const { persona, libro, sujeto } = await altaParaMapa(ejemplo);
+  await conEstado(guardar(persona, libro), 200);
+  const qrId = await cuentaDe(persona, libro, '1.1.01.06.50');
+
+  // Invalidar el mapa guardado cambiando Tu estructura y luego volver a habilitar Mercado Pago sin guardar todavía el mapa.
+  await conEstado(guardarEstructura(
+    solicitud(persona.token, `/sujetos/${sujeto}/estructura`, 'PUT', { estructura: { ...ejemplo, cobros: ['transferencia'] } }),
+    contexto(sujeto),
+  ), 200);
+  await conEstado(guardarEstructura(
+    solicitud(persona.token, `/sujetos/${sujeto}/estructura`, 'PUT', { estructura: ejemplo }),
+    contexto(sujeto),
+  ), 200);
+
+  let archivoListo!: () => void;
+  const esperarArchivoListo = new Promise<void>((r) => { archivoListo = r; });
+  let soltarArchivo!: () => void;
+  const esperarSoltarArchivo = new Promise<void>((r) => { soltarArchivo = r; });
+  let guardadoTerminoAntes = false;
+
+  await conPostgres((bd1) => conPostgres(async (bd2) => {
+    const txArchivo = bd1.begin(async (tx1) => {
+      await comoUsuarioSQL(tx1, persona.id, { actor_tipo: 'persona', canal: 'api' });
+      await enSql(tx1, 'desactivar_cuenta', { libro_id: libro, cuenta_id: qrId });
+      archivoListo();
+      await esperarSoltarArchivo;
+    });
+
+    await esperarArchivoListo;
+
+    const txGuardar = bd2.begin(async (tx2) => {
+      await comoUsuarioSQL(tx2, persona.id, { actor_tipo: 'persona', canal: 'api' });
+      await enSql(tx2, 'guardar_mapa_cobro', { libro_id: libro });
+      guardadoTerminoAntes = true;
+    });
+
+    // Mientras la transacción de archivo sigue abierta, guardar_mapa_cobro queda esperando el bloqueo del libro.
+    await new Promise((r) => setTimeout(r, 150));
+    expect(guardadoTerminoAntes).toBe(false);
+
+    soltarArchivo();
+    await Promise.all([txArchivo, txGuardar]);
+  }));
+
+  await conPostgres(async (bd) => {
+    const [vieja] = await bd<{ activa: boolean }[]>`select activa from public.cuentas where id = ${qrId}`;
+    expect(vieja.activa).toBe(false);
+
+    const [nodoQr] = await bd<{ cuenta_id: string | null; activa: boolean | null }[]>`
+      select n.cuenta_id, c.activa
+      from public.mapas_cobro_nodos n
+      left join public.cuentas c on c.id = n.cuenta_id
+      where n.libro_id = ${libro} and n.canal = 'mercado_pago' and n.orden = 1`;
+    expect(nodoQr.cuenta_id).not.toBe(qrId);
+    expect(nodoQr.activa).toBe(true);
+  });
+
+  // Control negativo del trigger de cuenta inactiva: insertar un nodo apuntando a una cuenta archivada da FZ409; al deshabilitar el trigger, pasa.
+  const comprobarCuentaInactiva = async (tx: TransaccionPrueba) => {
+    await expect(tx.savepoint((sp) => sp`
+      update public.mapas_cobro_nodos set cuenta_id = ${qrId}
+      where libro_id = ${libro} and canal = 'mercado_pago' and orden = 1`))
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'mapas_cobro_nodos_cuenta_inactiva' });
+  };
+  await enTransaccionDePrueba(comprobarCuentaInactiva);
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`alter table public.mapas_cobro_nodos disable trigger mapas_cobro_nodos_verificar_cuenta`;
+    await expect(comprobarCuentaInactiva(tx)).rejects.toThrow('promise resolved');
+  });
 });

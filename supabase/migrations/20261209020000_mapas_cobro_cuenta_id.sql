@@ -26,16 +26,28 @@ grant select on public.mapas_cobro_nodos to authenticated;
 create policy mapas_cobro_nodos_visibles on public.mapas_cobro_nodos for select to authenticated
   using (exists (select 1 from public.libros l where l.id = mapas_cobro_nodos.libro_id));
 
--- Verifica que si el nodo apunta a una cuenta, esa cuenta pertenezca al mismo libro.
+-- Verifica que si el nodo apunta a una cuenta, esa cuenta pertenezca al mismo libro y siga activa.
+-- El bloqueo FOR SHARE sobre la fila de cuentas cierra la carrera con un archivo concurrente.
 create function finperz_privado.verificar_nodo_mapa_cobro()
 returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_activa boolean;
 begin
-  if new.cuenta_id is not null and not exists (
-    select 1 from public.cuentas c where c.id = new.cuenta_id and c.libro_id = new.libro_id
-  ) then
-    raise sqlstate 'FZ400' using
-      constraint = 'mapas_cobro_nodos_cuenta_mismo_libro',
-      message = 'La cuenta del nodo tiene que pertenecer al mismo libro del mapa de cobro.';
+  if new.cuenta_id is not null then
+    select c.activa into v_activa
+    from public.cuentas c
+    where c.id = new.cuenta_id and c.libro_id = new.libro_id
+    for share;
+    if not found then
+      raise sqlstate 'FZ400' using
+        constraint = 'mapas_cobro_nodos_cuenta_mismo_libro',
+        message = 'La cuenta del nodo tiene que pertenecer al mismo libro del mapa de cobro.';
+    end if;
+    if not v_activa then
+      raise sqlstate 'FZ409' using
+        constraint = 'mapas_cobro_nodos_cuenta_inactiva',
+        message = 'El mapa de cobro no puede apuntar a una cuenta archivada.';
+    end if;
   end if;
   return new;
 end;
@@ -69,7 +81,8 @@ declare
   v_sujeto uuid;
   v_accion text;
 begin
-  select sujeto_id into v_sujeto from public.libros where id = p_libro and public.es_dueno(sujeto_id);
+  -- Toma el mismo bloqueo del libro que guardar_mapa_cobro para serializar archivo y guardado del mapa.
+  select sujeto_id into v_sujeto from public.libros where id = p_libro and public.es_dueno(sujeto_id) for no key update;
   if not found then raise insufficient_privilege; end if;
 
   if exists (select 1 from public.mapas_cobro_nodos where libro_id = p_libro and cuenta_id = p_cuenta) then
@@ -216,9 +229,17 @@ begin
   end loop;
 
   if 'mercado_pago' = any(v_canales) and v_cuenta_saldos.id is not null then
-    select * into v_cuenta_mp_qr from public.cuentas
-      where libro_id = p_libro and padre_id = v_cuenta_saldos.id and not es_base and activa
-      order by codigo limit 1;
+    select c.* into v_cuenta_mp_qr
+      from public.billeteras_mp b
+      join public.cuentas c on c.id = b.cuenta_acreditar_id
+      where b.libro_id = p_libro and c.libro_id = p_libro and c.activa and c.imputable
+      order by b.actualizada_en desc, b.id
+      limit 1;
+    if not found then
+      select * into v_cuenta_mp_qr from public.cuentas
+        where libro_id = p_libro and padre_id = v_cuenta_saldos.id and not es_base and activa
+        order by codigo limit 1;
+    end if;
     if not found then
       insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
       values (p_libro, v_cuenta_saldos.id, finperz_privado.siguiente_codigo(v_cuenta_saldos),
