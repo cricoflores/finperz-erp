@@ -58,7 +58,7 @@
         <span class="acento"></span>
         <p class="label" style="margin:var(--space-3) 0 0">/ Propinas cobradas :</p>
         <p class="kpi" id="propinas"></p>
-        <p class="small" style="margin:var(--space-2) 0 0">Van a <span style="font-family:var(--font-mono)">2.6.01</span> Propinas a distribuir. <strong style="font-weight:500">No son venta:</strong> no suman acá ni al semáforo del monotributo.</p>
+        <p class="small" style="margin:var(--space-2) 0 0">Van a <span style="font-family:var(--font-mono)">2.1.06.01</span> Propinas a distribuir. <strong style="font-weight:500">No son venta:</strong> no suman acá ni al semáforo del monotributo.</p>
       </div>
       <div class="card" style="margin-top:var(--space-4)">
         <h3>Propinas del mes.</h3>
@@ -97,7 +97,7 @@
   R1Mov.contar(document.getElementById("res"), res, function (c) { return P(c, true); });
   R1Mov.contar(document.getElementById("propinas"), R1.VENTAS.propinas);
   var rep = 0;
-  R1.mayor().forEach(function (x) { x.ren.forEach(function (y) { if (y.cta === "2.6.01") rep += y.m; }); });
+  R1.mayor().forEach(function (x) { x.ren.forEach(function (y) { if (y.cta === "2.1.06.01") rep += y.m; }); });
   document.getElementById("rep").textContent = P(rep);
   document.getElementById("quedan").textContent = P(R1.VENTAS.propinas + rep);
   document.getElementById("mono").textContent = P(tot);

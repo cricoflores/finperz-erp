@@ -5,7 +5,7 @@ Para quien siga con el rol en OpenBot. Todos los ejemplos del repo son inventado
 ## Criterios ya decididos
 - **Plan modelo gastronomía** (F1-03, [#38](https://github.com/cricoflores/finperz-erp/pull/38)):
   - estructura rubro → subrubro → cuenta; imputable = sin hijas; `naturaleza` deudora o acreedora; el código del hijo empieza con el del padre;
-  - las propinas no son venta (2.6.01);
+  - las propinas no son venta (2.1.06.01);
   - cotización manual solo con coma decimal;
   - USD → ARS con un solo redondeo, empates alejándose de cero;
   - CUIT por módulo 11, con el prefijo validado contra la forma.
