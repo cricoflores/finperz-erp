@@ -77,21 +77,95 @@ set tipo_cuenta = 'pasarela_cobro'
 where c.tipo_cuenta is null
   and exists (select 1 from public.billeteras_mp b where b.cuenta_acreditar_id = c.id);
 
-update public.cuentas c
-set tipo_cuenta = 'pasarela_cobro'
-where c.tipo_cuenta is null
-  and not c.es_base
-  and exists (
-    select 1
-    from public.mapas_cobro_nodos n
-    join public.cuentas p on p.id = c.padre_id
-    where n.libro_id = c.libro_id
-      and n.canal = 'mercado_pago'
-      and n.orden = 1
-      and n.cuenta_id = c.id
-      and p.libro_id = c.libro_id
-      and p.rol = 'saldos_a_liquidar'
-  );
+-- B5/B7: tipar cuentas QR inequívocas de Mercado Pago y dejar sin resolver (con conteo y aviso
+-- en la bandeja vía codigo_sin_resolver, igual que #102) las cuentas ambiguas bajo saldos_a_liquidar.
+create or replace function finperz_privado.migrar_tipos_cuenta_qr()
+returns jsonb language plpgsql set search_path = '' as $$
+declare
+  v_qr_tipadas integer := 0;
+  v_qr_ambiguos integer := 0;
+  v_libro record;
+  v_sujeto uuid;
+  v_actor uuid;
+begin
+  -- Criterio inequívoco: cuenta propia activa bajo saldos_a_liquidar referenciada por el nodo QR
+  -- del mapa (canal = 'mercado_pago', orden = 1) con el nombre exacto que creaba guardar_mapa_cobro
+  -- antes de A4 ('Mercado Pago QR y Point a acreditar'). Las atadas a billeteras_mp ya se tiparon arriba.
+  update public.cuentas c
+  set tipo_cuenta = 'pasarela_cobro'
+  where c.tipo_cuenta is null
+    and not c.es_base
+    and c.activa
+    and lower(btrim(c.nombre)) = 'mercado pago qr y point a acreditar'
+    and exists (
+      select 1
+      from public.mapas_cobro_nodos n
+      join public.cuentas p on p.id = c.padre_id
+      where n.libro_id = c.libro_id
+        and n.canal = 'mercado_pago'
+        and n.orden = 1
+        and n.cuenta_id = c.id
+        and p.libro_id = c.libro_id
+        and p.rol = 'saldos_a_liquidar'
+    );
+  get diagnostics v_qr_tipadas = row_count;
+
+  -- Cualquier otra cuenta propia bajo saldos_a_liquidar en el nodo QR que siga con tipo_cuenta null
+  -- es ambigua (ej. delivery propia creada antes del mapa o cuenta renombrada): no se tipa, se deja
+  -- como está, se marca el nodo sin resolver para avisar en la bandeja y se cuenta en auditoría.
+  for v_libro in
+    with ambiguos as (
+      select n.libro_id, n.canal, n.orden, c.codigo
+      from public.mapas_cobro_nodos n
+      join public.cuentas c on c.id = n.cuenta_id
+      join public.cuentas p on p.id = c.padre_id
+      where n.canal = 'mercado_pago'
+        and n.orden = 1
+        and c.libro_id = n.libro_id
+        and not c.es_base
+        and c.tipo_cuenta is null
+        and p.libro_id = c.libro_id
+        and p.rol = 'saldos_a_liquidar'
+    ),
+    actualizados as (
+      update public.mapas_cobro_nodos n
+      set cuenta_id = null,
+          codigo_sin_resolver = a.codigo
+      from ambiguos a
+      where n.libro_id = a.libro_id
+        and n.canal = a.canal
+        and n.orden = a.orden
+      returning a.libro_id, a.codigo
+    )
+    select libro_id, count(*)::integer as cantidad, array_agg(codigo order by codigo) as codigos
+    from actualizados
+    group by libro_id
+    order by libro_id
+  loop
+    v_qr_ambiguos := v_qr_ambiguos + v_libro.cantidad;
+    select sujeto_id into v_sujeto from public.libros where id = v_libro.libro_id;
+    select usuario_id into v_actor from public.membresias
+      where sujeto_id = v_sujeto and rol = 'dueño' limit 1;
+    if v_actor is not null then
+      insert into public.auditoria (sujeto_id, actor_id, actor_tipo, canal, accion, detalle)
+      values (v_sujeto, v_actor, 'proceso', 'tarea_programada', 'migrar_tipos_cuenta', jsonb_build_object(
+        'libro_id', v_libro.libro_id,
+        'nodos_qr_ambiguos', v_libro.cantidad,
+        'codigos', to_jsonb(v_libro.codigos)
+      ));
+    end if;
+  end loop;
+
+  raise notice 'Migración tipos_cuenta (nodos QR): % cuentas tipadas como pasarela_cobro, % nodos ambiguos sin resolver.',
+    v_qr_tipadas, v_qr_ambiguos;
+  return jsonb_build_object('tipadas', v_qr_tipadas, 'ambiguos', v_qr_ambiguos);
+end;
+$$;
+
+revoke all on function finperz_privado.migrar_tipos_cuenta_qr()
+  from public, anon, authenticated, service_role;
+
+select finperz_privado.migrar_tipos_cuenta_qr();
 
 alter table public.cuentas enable trigger cuentas_base_inmutables;
 
@@ -278,8 +352,35 @@ begin
 end;
 $$;
 
--- 5c. guardar_mapa_cobro (#103 + M1): en el respaldo sin billetera toma solo cuentas tipo pasarela_cobro
--- y al crear la cuenta de MP QR le asigna tipo_cuenta = 'pasarela_cobro'.
+-- 5c. guardar_mapa_cobro (#103 + M1 + B6 + B8): recuerda por cuenta_id la última cuenta QR vinculada
+-- cuando invalidar_mapa_cobro() borra mapas_cobro al cambiar Tu estructura, sin bloquear archivo/borrado.
+create table finperz_privado.mapas_cobro_qr_previo (
+  libro_id uuid primary key references public.libros (id) on delete cascade,
+  cuenta_id uuid references public.cuentas (id) on delete set null
+);
+alter table finperz_privado.mapas_cobro_qr_previo enable row level security;
+revoke all on finperz_privado.mapas_cobro_qr_previo from public, anon, authenticated, service_role;
+create policy mapas_cobro_qr_previo_solo_por_comando on finperz_privado.mapas_cobro_qr_previo
+  as restrictive for all to authenticated using (false) with check (false);
+
+create or replace function finperz_privado.invalidar_mapa_cobro()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  insert into finperz_privado.mapas_cobro_qr_previo (libro_id, cuenta_id)
+  select n.libro_id, n.cuenta_id
+  from public.mapas_cobro_nodos n
+  join public.libros l on l.id = n.libro_id
+  where l.sujeto_id = new.sujeto_id
+    and n.canal = 'mercado_pago'
+    and n.orden = 1
+    and n.cuenta_id is not null
+  on conflict (libro_id) do update set cuenta_id = excluded.cuenta_id;
+
+  delete from public.mapas_cobro where libro_id in (select id from public.libros where sujeto_id = new.sujeto_id);
+  return null;
+end;
+$$;
+
 create or replace function finperz_privado.guardar_mapa_cobro(p_libro uuid, p_destinos jsonb)
 returns jsonb language plpgsql set search_path = '' as $$
 declare
@@ -381,6 +482,15 @@ begin
         limit 1;
     end if;
     if not found then
+      select c.* into v_cuenta_mp_qr
+        from finperz_privado.mapas_cobro_qr_previo q
+        join public.cuentas c on c.id = q.cuenta_id
+        where q.libro_id = p_libro
+          and c.libro_id = p_libro and c.activa and c.imputable and not c.es_base
+          and c.tipo_cuenta = 'pasarela_cobro'
+        limit 1;
+    end if;
+    if not found then
       insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, tipo_cuenta)
       values (p_libro, v_cuenta_saldos.id, finperz_privado.siguiente_codigo(v_cuenta_saldos),
         'Mercado Pago QR y Point a acreditar', v_cuenta_saldos.tipo, v_cuenta_saldos.naturaleza, 'ARS', 'pasarela_cobro')
@@ -459,6 +569,12 @@ begin
     null
   from jsonb_array_elements(v_caminos_con_nodos) as cam(elem),
     lateral jsonb_array_elements(cam.elem->'nodos') with ordinality as nodo(elem, ord);
+
+  if 'mercado_pago' = any(v_canales) and v_cuenta_mp_qr.id is not null then
+    insert into finperz_privado.mapas_cobro_qr_previo (libro_id, cuenta_id)
+    values (p_libro, v_cuenta_mp_qr.id)
+    on conflict (libro_id) do update set cuenta_id = excluded.cuenta_id;
+  end if;
 
   perform finperz_privado.auditar(v_libro.sujeto_id, 'guardar_mapa_cobro', jsonb_build_object('libro_id', p_libro));
   return jsonb_build_object('libro_id', p_libro, 'caminos', finperz_privado.caminos_mapa_cobro(p_libro));
@@ -920,6 +1036,7 @@ declare
   v_nuevas jsonb := '[]';
   v_renombradas jsonb := '[]';
   v_invitaciones jsonb;
+  v_mp_acred_creada uuid := null;
 begin
   select * into v_libro from public.libros
     where id = p_libro and public.tiene_permiso(sujeto_id, 'ver') for update;
@@ -1095,6 +1212,7 @@ begin
             p_libro, 'billetera_mp', left(btrim(v_fila->>'nombre'), 80), 'ARS', true
           );
           v_cuenta_id := (v_alta_mp->'cuenta_disponible'->>'id')::uuid;
+          v_mp_acred_creada := (v_alta_mp->'cuenta_acreditar'->>'id')::uuid;
           v_nuevas := v_nuevas || jsonb_build_array(
             jsonb_build_object(
               'codigo', v_alta_mp->'cuenta_disponible'->>'codigo',
@@ -1109,14 +1227,18 @@ begin
           );
         end if;
       elsif v_fila->>'clave' = 'cobro:mercado_pago' then
-        v_alta_mp := finperz_privado.crear_cuenta_por_tipo(
-          p_libro, 'pasarela_cobro', v_fila->>'nombre', 'ARS', false
-        );
-        v_cuenta_id := (v_alta_mp->>'id')::uuid;
-        v_nuevas := v_nuevas || jsonb_build_array(jsonb_build_object(
-          'codigo', v_alta_mp->>'codigo', 'nombre', v_alta_mp->>'nombre',
-          'tipo', v_padre.tipo, 'naturaleza', v_padre.naturaleza, 'moneda', 'ARS', 'agrupadora', false
-        ));
+        if v_mp_acred_creada is not null then
+          v_cuenta_id := v_mp_acred_creada;
+        else
+          v_alta_mp := finperz_privado.crear_cuenta_por_tipo(
+            p_libro, 'pasarela_cobro', v_fila->>'nombre', 'ARS', false
+          );
+          v_cuenta_id := (v_alta_mp->>'id')::uuid;
+          v_nuevas := v_nuevas || jsonb_build_array(jsonb_build_object(
+            'codigo', v_alta_mp->>'codigo', 'nombre', v_alta_mp->>'nombre',
+            'tipo', v_padre.tipo, 'naturaleza', v_padre.naturaleza, 'moneda', 'ARS', 'agrupadora', false
+          ));
+        end if;
       else
         insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, socio_id)
         values (p_libro, v_padre.id, v_fila->>'codigo', v_fila->>'nombre', v_padre.tipo, v_padre.naturaleza, 'ARS',

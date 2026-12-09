@@ -1022,15 +1022,16 @@ test('R1-A4 (B5) · en un libro migrado con mapa MP QR y sin billetera, la migra
   const seccion3 = sqlMigracion.slice(inicioSeccion3, finSeccion3);
   expect(seccion3).toContain('public.mapas_cobro_nodos');
 
-  const comprobarB5 = async (tx: TransaccionPrueba, aplicarMigracionQr: boolean) => {
+  const comprobarB5 = async (tx: TransaccionPrueba) => {
     // Simular libro anterior a A4: la cuenta QR del mapa no tiene tipo_cuenta y no existe billeteras_mp.
     await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
     await tx`update public.cuentas set tipo_cuenta = null where id = ${qrId}`;
+    const [{ res }] = await tx<{ res: { tipadas: number; ambiguos: number } }[]>`
+      select finperz_privado.migrar_tipos_cuenta_qr() as res`;
     await tx`alter table public.cuentas enable trigger cuentas_base_inmutables`;
 
-    if (aplicarMigracionQr) {
-      await tx.unsafe(seccion3);
-    }
+    expect(res.tipadas, 'la migración tipa la cuenta QR inequívoca').toBe(1);
+    expect(res.ambiguos, 'sin nodos QR ambiguos').toBe(0);
 
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
     await enSql(tx, 'abrir_libro', {
@@ -1059,10 +1060,13 @@ test('R1-A4 (B5) · en un libro migrado con mapa MP QR y sin billetera, la migra
     expect(billetera?.cuenta_acreditar_id, 'billeteras_mp apunta a la cuenta QR migrada').toBe(qrId);
   };
 
-  await enTransaccionDePrueba((tx) => comprobarB5(tx, true));
-  // Control negativo: sin el update de la migración sobre mapas_cobro_nodos, la cuenta queda sin tipo y se duplica la a acreditar.
+  await enTransaccionDePrueba(comprobarB5);
+  // Control negativo (M9): quitar SOLO el update de tipado QR dentro de migrar_tipos_cuenta_qr hace que la prueba dé rojo.
   await enTransaccionDePrueba(async (tx) => {
-    await expect(comprobarB5(tx, false)).rejects.toMatchObject(enRojo);
+    await cambiarFuncion(tx, 'finperz_privado.migrar_tipos_cuenta_qr()',
+      "and lower(btrim(c.nombre)) = 'mercado pago qr y point a acreditar'",
+      'and false');
+    await expect(comprobarB5(tx)).rejects.toMatchObject(enRojo);
   });
 });
 
@@ -1184,11 +1188,191 @@ test('R1-A4 (B6) · una pasarela propia que no es MP dada de alta antes del mapa
     end if;`);
     await expect(comprobarB6(tx)).rejects.toMatchObject(enRojo);
   });
-  // Control negativo 2: si guardar_mapa_cobro no lee el nodo QR anterior, al re-guardar crea otra cuenta.
+  // Control negativo 2: si guardar_mapa_cobro no lee el nodo QR anterior ni el previo recordado, al re-guardar crea otra cuenta.
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.guardar_mapa_cobro(uuid,jsonb)',
-      "and c.tipo_cuenta = 'pasarela_cobro'\n        limit 1;",
-      "and false\n        limit 1;");
+      "where n.libro_id = p_libro and n.canal = 'mercado_pago' and n.orden = 1",
+      'where false');
+    await cambiarFuncion(tx, 'finperz_privado.guardar_mapa_cobro(uuid,jsonb)',
+      'where q.libro_id = p_libro',
+      'where false');
     await expect(comprobarB6(tx)).rejects.toMatchObject(enRojo);
+  });
+});
+
+test('R1-A4 (B7 y M10) · la migración no tipa cuentas ambiguas en el nodo QR (delivery previa o renombrada): las deja intactas, avisa en la bandeja y la apertura crea una sola a acreditar de MP, con controles negativos', async () => {
+  const persona = await entrar(`tipos-cuenta-b7-${randomUUID()}@example.com`, true);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_vos', 'POST', {
+    nombre: 'Titular B7', profesionales: [],
+  }), { params: Promise.resolve({ operacion: 'responder_vos' }) }), 200);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_finanzas', 'POST', {
+    lleva_finanzas_personales: false, uso_mixto: [],
+  }), { params: Promise.resolve({ operacion: 'responder_finanzas' }) }), 200);
+  const neg = await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_negocio', 'POST', {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café B7 Inventado',
+    forma: 'persona_humana', datos_fiscales: 'despues',
+  }), { params: Promise.resolve({ operacion: 'responder_negocio' }) }), 200);
+  const libro = neg.libro_id as string;
+
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
+    sujeto_id: neg.sujeto_id,
+    estructura: {
+      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+      bancos: ['Banco Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
+      cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
+    },
+  }), { params: Promise.resolve({ operacion: 'guardar_estructura' }) }), 200);
+  const mapa = await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_mapa_cobro', 'POST', {
+    libro_id: libro, destinos: { mercado_pago: 'Banco Inventado' },
+  }), { params: Promise.resolve({ operacion: 'guardar_mapa_cobro' }) }), 200);
+  const cuentaPreviaId = (mapa.caminos as { canal: string; nodos: { cuenta_id: string | null }[] }[])
+    .find((c) => c.canal === 'mercado_pago')!.nodos[1].cuenta_id!;
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_stock_inicial', 'POST', {
+    libro_id: libro, modo: 'despues',
+  }), { params: Promise.resolve({ operacion: 'guardar_stock_inicial' }) }), 200);
+
+  const comprobarAmbigua = async (tx: TransaccionPrueba, nombrePrevio: string) => {
+    // Simular libro anterior a A4 donde el nodo QR apuntaba a una cuenta propia previa sin tipo
+    // (B7: delivery propia creada antes del mapa; M10: cuenta renombrada a otro nombre).
+    await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
+    await tx`update public.cuentas set tipo_cuenta = null, nombre = ${nombrePrevio} where id = ${cuentaPreviaId}`;
+    const [{ res }] = await tx<{ res: { tipadas: number; ambiguos: number } }[]>`
+      select finperz_privado.migrar_tipos_cuenta_qr() as res`;
+    await tx`alter table public.cuentas enable trigger cuentas_base_inmutables`;
+
+    expect(res, 'no tipa la cuenta ambigua y cuenta 1 nodo ambiguo').toEqual({ tipadas: 0, ambiguos: 1 });
+
+    const [previa] = await tx<{ tipo_cuenta: string | null; codigo: string }[]>`
+      select tipo_cuenta, codigo from public.cuentas where id = ${cuentaPreviaId}`;
+    expect(previa.tipo_cuenta, 'la cuenta ambigua queda sin tipo (intacta)').toBeNull();
+
+    const [nodoQr] = await tx<{ cuenta_id: string | null; codigo_sin_resolver: string | null }[]>`
+      select cuenta_id, codigo_sin_resolver from public.mapas_cobro_nodos
+      where libro_id = ${libro} and canal = 'mercado_pago' and orden = 1`;
+    expect(nodoQr, 'el nodo QR queda sin resolver para avisar en la bandeja').toEqual({
+      cuenta_id: null,
+      codigo_sin_resolver: previa.codigo,
+    });
+
+    const [evento] = await tx<{ accion: string; detalle: { nodos_qr_ambiguos: number; codigos: string[] } }[]>`
+      select accion, detalle from public.auditoria
+      where sujeto_id = ${neg.sujeto_id} and accion = 'migrar_tipos_cuenta'
+      order by id desc limit 1`;
+    expect(evento?.detalle, 'auditoría registra el conteo y código del nodo ambiguo').toMatchObject({
+      nodos_qr_ambiguos: 1,
+      codigos: [previa.codigo],
+    });
+
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'abrir_libro', {
+      libro_id: libro,
+      fecha_arranque: fecha,
+      confirma_condicion_desde_arranque: true,
+      saldos: [
+        { fila: 'billetera:Mercado Pago', centavos: '300000' },
+        { fila: 'cobro:mercado_pago', centavos: '80000' },
+      ],
+    });
+
+    const [{ saldo_previa }] = await tx<{ saldo_previa: string }[]>`
+      select coalesce(sum(debe - haber), 0)::text as saldo_previa from public.renglones where cuenta_id = ${cuentaPreviaId}`;
+    expect(saldo_previa, 'la cuenta ambigua no recibe el saldo del QR').toBe('0');
+
+    const pasarelasMp = await tx<{ id: string; codigo: string; tipo_cuenta: string | null }[]>`
+      select id, codigo, tipo_cuenta from public.cuentas
+      where libro_id = ${libro} and codigo like '1.1.01.06.5%' and tipo_cuenta = 'pasarela_cobro' and activa
+      order by codigo`;
+    expect(pasarelasMp, 'se crea una sola pasarela_cobro nueva para MP (sin duplicar)').toHaveLength(1);
+    expect(pasarelasMp[0].id).not.toBe(cuentaPreviaId);
+
+    const [{ saldo_mp }] = await tx<{ saldo_mp: string }[]>`
+      select coalesce(sum(debe - haber), 0)::text as saldo_mp from public.renglones where cuenta_id = ${pasarelasMp[0].id}`;
+    expect(saldo_mp, 'el saldo del QR va a la nueva cuenta de MP').toBe('80000');
+
+    const [billetera] = await tx<{ cuenta_acreditar_id: string }[]>`
+      select cuenta_acreditar_id from public.billeteras_mp where libro_id = ${libro}`;
+    expect(billetera.cuenta_acreditar_id, 'billeteras_mp queda atada a la nueva cuenta de MP y no a la ambigua').toBe(pasarelasMp[0].id);
+  };
+
+  // B7: delivery propia creada antes del mapa en libro anterior a A4.
+  await enTransaccionDePrueba((tx) => comprobarAmbigua(tx, 'App Delivery Propia Inventada'));
+  // M10: cuenta QR vieja renombrada -> nodo sin resolver y apertura sin duplicar a acreditar.
+  await enTransaccionDePrueba((tx) => comprobarAmbigua(tx, 'Cobros QR Inventados'));
+
+  // Control negativo de B7: si migrar_tipos_cuenta_qr quita el filtro de nombre inequívoco, tipa la delivery y falla.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.migrar_tipos_cuenta_qr()',
+      "and lower(btrim(c.nombre)) = 'mercado pago qr y point a acreditar'",
+      '');
+    await expect(comprobarAmbigua(tx, 'App Delivery Propia Inventada')).rejects.toMatchObject(enRojo);
+  });
+
+  // Control negativo de M10 (no duplicación en abrir_libro): si cobro:mercado_pago ignora v_mp_acred_creada, crea dos a acreditar y falla.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.abrir_libro(uuid,jsonb,text)',
+      'if v_mp_acred_creada is not null then',
+      'if false and v_mp_acred_creada is not null then');
+    await expect(comprobarAmbigua(tx, 'Cobros QR Inventados')).rejects.toMatchObject(enRojo);
+  });
+});
+
+test('R1-A4 (B8) · cambiar Tu estructura y volver a guardar el mapa reutiliza la cuenta QR vinculada por cuenta_id sin crear otra, con control negativo', async () => {
+  const persona = await entrar(`tipos-cuenta-b8-${randomUUID()}@example.com`, true);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_vos', 'POST', {
+    nombre: 'Titular B8', profesionales: [],
+  }), { params: Promise.resolve({ operacion: 'responder_vos' }) }), 200);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_finanzas', 'POST', {
+    lleva_finanzas_personales: false, uso_mixto: [],
+  }), { params: Promise.resolve({ operacion: 'responder_finanzas' }) }), 200);
+  const neg = await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_negocio', 'POST', {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café B8 Inventado',
+    forma: 'persona_humana', datos_fiscales: 'despues',
+  }), { params: Promise.resolve({ operacion: 'responder_negocio' }) }), 200);
+  const libro = neg.libro_id as string;
+
+  const estructuraBase = {
+    locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+    bancos: ['Banco Norte Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
+    cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
+  };
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
+    sujeto_id: neg.sujeto_id, estructura: estructuraBase,
+  }), { params: Promise.resolve({ operacion: 'guardar_estructura' }) }), 200);
+  const mapa1 = await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_mapa_cobro', 'POST', {
+    libro_id: libro, destinos: { mercado_pago: 'Banco Norte Inventado' },
+  }), { params: Promise.resolve({ operacion: 'guardar_mapa_cobro' }) }), 200);
+  const qr1 = (mapa1.caminos as { canal: string; nodos: { cuenta_id: string | null }[] }[])
+    .find((c) => c.canal === 'mercado_pago')!.nodos[1].cuenta_id!;
+
+  const comprobarB8 = async (tx: TransaccionPrueba) => {
+    // Renombrar la cuenta QR demuestra que se reutiliza por cuenta_id y no por nombre.
+    await tx`update public.cuentas set nombre = 'QR Renombrada Inventada' where id = ${qr1}`;
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    // Cambiar Tu estructura invalida mapas_cobro (y borra mapas_cobro_nodos en cascada).
+    await enSql(tx, 'guardar_estructura', {
+      sujeto_id: neg.sujeto_id,
+      estructura: { ...estructuraBase, bancos: ['Banco Norte Inventado', 'Banco Sur Inventado'] },
+    });
+    // Volver a guardar el mapa debe reusar qr1 por cuenta_id sin crear una segunda cuenta QR.
+    await enSql(tx, 'guardar_mapa_cobro', { libro_id: libro, destinos: { mercado_pago: 'Banco Sur Inventado' } });
+
+    const [nodoQr2] = await tx<{ cuenta_id: string }[]>`
+      select cuenta_id from public.mapas_cobro_nodos
+      where libro_id = ${libro} and canal = 'mercado_pago' and orden = 1`;
+    expect(nodoQr2.cuenta_id, 'volver a guardar el mapa tras cambiar Tu estructura reutiliza la cuenta QR por cuenta_id').toBe(qr1);
+
+    const propias = await tx<{ id: string }[]>`
+      select id from public.cuentas
+      where libro_id = ${libro} and codigo like '1.1.01.06.5%' and activa`;
+    expect(propias, 'no se crea una segunda cuenta QR bajo 1.1.01.06').toHaveLength(1);
+  };
+
+  await enTransaccionDePrueba(comprobarB8);
+  // Control negativo: si guardar_mapa_cobro no consulta mapas_cobro_qr_previo, crea una segunda cuenta QR y falla.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.guardar_mapa_cobro(uuid,jsonb)',
+      'where q.libro_id = p_libro',
+      'where false');
+    await expect(comprobarB8(tx)).rejects.toMatchObject(enRojo);
   });
 });
