@@ -1209,6 +1209,7 @@ begin
           requiere_ia = true
       where libro_id = p_libro and medio_pago_id = v_medio.id
         and fudo_tipo in ('venta', 'consumo_interno') and sentido = 'entrada'
+        and coalesce(lower(btrim(fudo_detalle->>'estado_origen')), 'cerrada') = 'cerrada'
         and asiento_id is null;
     -- Una anulación (pago negativo) con medio de consumo interno no se convierte en gasto de publicidad: va a revisión.
     update public.propuestas
@@ -1435,6 +1436,7 @@ begin
 
     if (v_fudo_tipo = 'consumo_interno' and v_fila.sentido = 'entrada')
        or (v_formato = 'fudo_ventas' and v_fudo_tipo = 'venta' and v_fila.sentido = 'entrada'
+           and not v_requiere_ia
            and v_medio.id is not null and v_medio.estado = 'asignado' and v_medio.tipo_destino = 'consumo_interno') then
       v_fudo_tipo := 'consumo_interno';
       v_costo_interno := case when coalesce(v_fila.detalle->>'costo_centavos', '') ~ '^[0-9]{1,18}$'
@@ -2133,7 +2135,10 @@ declare
   v_libro public.libros;
   v_contexto record;
   v_prop public.propuestas;
-  v_medio_nombre text;
+  v_medio public.medios_pago;
+  v_estado_origen text;
+  v_cta_publicidad public.cuentas;
+  v_cta_cmv public.cuentas;
   v_motivo text := nullif(btrim(coalesce(p_motivo, '')), '');
   v_detalle_extra jsonb;
 begin
@@ -2160,13 +2165,19 @@ begin
   if v_prop.descartada then
     raise sqlstate 'FZ409' using message = 'La propuesta ya fue descartada.';
   end if;
-  if v_prop.fudo_tipo not in ('venta', 'anulacion') or not v_prop.requiere_ia then
+  v_estado_origen := nullif(btrim(coalesce(v_prop.fudo_detalle->>'estado_origen', '')), '');
+  if v_prop.fudo_tipo not in ('venta', 'anulacion')
+     or not v_prop.requiere_ia
+     or v_estado_origen is null
+     or lower(v_estado_origen) = 'cerrada' then
     raise sqlstate 'FZ409' using
       constraint = 'propuestas_fudo_sin_revision_estado',
-      message = 'Esta propuesta no está pendiente de revisión por estado de Fudo.';
+      message = 'Esta propuesta no está pendiente de revisión por estado eliminado o anulado de Fudo.';
   end if;
 
-  select nombre into v_medio_nombre from public.medios_pago where id = v_prop.medio_pago_id;
+  if v_prop.medio_pago_id is not null then
+    select * into v_medio from public.medios_pago where id = v_prop.medio_pago_id;
+  end if;
   v_detalle_extra := jsonb_build_object('resolucion_venta_fudo', p_decision)
     || case when v_motivo is not null then jsonb_build_object('motivo_resolucion', v_motivo) else '{}'::jsonb end;
 
@@ -2184,8 +2195,8 @@ begin
       'libro_id', p_libro,
       'propuesta_id', p_propuesta,
       'venta_id', v_prop.fudo_venta_id,
-      'estado_origen', v_prop.fudo_detalle->>'estado_origen',
-      'medio_pago', v_medio_nombre,
+      'estado_origen', v_estado_origen,
+      'medio_pago', v_medio.nombre,
       'importe', v_prop.importe::text,
       'decision', 'no_fue_venta',
       'motivo_descarte', 'fudo_estado_no_venta',
@@ -2198,6 +2209,45 @@ begin
       'motivo_descarte', 'fudo_estado_no_venta',
       'motivo', v_motivo);
   else
+    -- Si el medio es consumo_interno: una anulación nunca es venta; una entrada pasa a consumo_interno (esperando costo).
+    if v_medio.id is not null and v_medio.tipo_destino = 'consumo_interno' then
+      if v_prop.sentido = 'salida' or v_prop.fudo_tipo = 'anulacion' then
+        raise sqlstate 'FZ409' using
+          constraint = 'consumo_interno_anulacion_en_revision',
+          message = 'Una anulación de consumo interno no puede registrarse como venta: descartala con descartar_anulacion_consumo_interno.';
+      end if;
+      v_cta_publicidad := finperz_privado.cuenta_por_rol(p_libro, 'publicidad');
+      v_cta_cmv := finperz_privado.cuenta_por_rol(p_libro, 'cmv');
+      update public.propuestas
+        set fudo_tipo = 'consumo_interno',
+            cuenta_origen_id = coalesce(v_cta_cmv.id, cuenta_origen_id),
+            contrapartida_id = v_cta_publicidad.id,
+            requiere_ia = true,
+            fudo_detalle = coalesce(fudo_detalle, '{}'::jsonb) || v_detalle_extra,
+            corregida_por = auth.uid(),
+            corregida_en = now()
+        where id = p_propuesta;
+
+      perform finperz_privado.auditar(v_libro.sujeto_id, 'resolver_venta_fudo', jsonb_build_object(
+        'libro_id', p_libro,
+        'propuesta_id', p_propuesta,
+        'venta_id', v_prop.fudo_venta_id,
+        'estado_origen', v_estado_origen,
+        'medio_pago', v_medio.nombre,
+        'importe', v_prop.importe::text,
+        'decision', 'si_fue_venta',
+        'fudo_tipo', 'consumo_interno',
+        'motivo', v_motivo));
+
+      return jsonb_build_object(
+        'id', p_propuesta,
+        'decision', 'si_fue_venta',
+        'descartada', false,
+        'fudo_tipo', 'consumo_interno',
+        'requiere_ia', true,
+        'motivo', v_motivo);
+    end if;
+
     update public.propuestas
       set requiere_ia = false,
           fudo_detalle = coalesce(fudo_detalle, '{}'::jsonb) || v_detalle_extra,
@@ -2209,8 +2259,8 @@ begin
       'libro_id', p_libro,
       'propuesta_id', p_propuesta,
       'venta_id', v_prop.fudo_venta_id,
-      'estado_origen', v_prop.fudo_detalle->>'estado_origen',
-      'medio_pago', v_medio_nombre,
+      'estado_origen', v_estado_origen,
+      'medio_pago', v_medio.nombre,
       'importe', v_prop.importe::text,
       'decision', 'si_fue_venta',
       'motivo', v_motivo));
@@ -2222,6 +2272,81 @@ begin
       'requiere_ia', false,
       'motivo', v_motivo);
   end if;
+end;
+$$;
+
+-- 12c. Descartar una anulación (pago negativo) con medio de consumo interno (B-f).
+-- Solo una persona puede descartarla (42501 para la IA), auditada en G7, con motivo_descarte = 'anulacion_consumo_interno'.
+create function finperz_privado.descartar_anulacion_consumo_interno(
+  p_libro uuid,
+  p_propuesta uuid,
+  p_motivo text default null
+)
+returns jsonb language plpgsql set search_path = '' as $$
+declare
+  v_libro public.libros;
+  v_contexto record;
+  v_prop public.propuestas;
+  v_medio public.medios_pago;
+  v_motivo text := nullif(btrim(coalesce(p_motivo, '')), '');
+  v_detalle_extra jsonb;
+begin
+  select * into v_libro from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver');
+  if not found then raise no_data_found; end if;
+  perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);
+  select * into v_contexto from finperz_privado.contexto_actor();
+  if v_contexto.actor_tipo <> 'persona' then
+    raise insufficient_privilege using
+      constraint = 'descartar_anulacion_consumo_interno_solo_persona',
+      message = 'Solo una persona puede descartar una anulación de consumo interno.';
+  end if;
+
+  select * into v_prop from public.propuestas
+    where id = p_propuesta and libro_id = p_libro for update;
+  if not found then raise no_data_found; end if;
+  if v_prop.asiento_id is not null then
+    raise sqlstate 'FZ409' using message = 'La propuesta ya está confirmada. Para corregirla, revertí su asiento.';
+  end if;
+  if v_prop.descartada then
+    raise sqlstate 'FZ409' using message = 'La propuesta ya fue descartada.';
+  end if;
+  if v_prop.medio_pago_id is not null then
+    select * into v_medio from public.medios_pago where id = v_prop.medio_pago_id;
+  end if;
+  if v_prop.fudo_tipo <> 'anulacion'
+     or v_medio.id is null
+     or v_medio.tipo_destino <> 'consumo_interno' then
+    raise sqlstate 'FZ409' using
+      constraint = 'propuestas_sin_anulacion_consumo_interno',
+      message = 'Esta propuesta no es una anulación de consumo interno pendiente de descarte.';
+  end if;
+
+  v_detalle_extra := jsonb_build_object('resolucion_anulacion_consumo_interno', 'descartada')
+    || case when v_motivo is not null then jsonb_build_object('motivo_resolucion', v_motivo) else '{}'::jsonb end;
+
+  update public.propuestas
+    set descartada = true,
+        motivo_descarte = 'anulacion_consumo_interno',
+        requiere_ia = false,
+        fudo_detalle = coalesce(fudo_detalle, '{}'::jsonb) || v_detalle_extra,
+        corregida_por = auth.uid(),
+        corregida_en = now()
+    where id = p_propuesta;
+
+  perform finperz_privado.auditar(v_libro.sujeto_id, 'descartar_anulacion_consumo_interno', jsonb_build_object(
+    'libro_id', p_libro,
+    'propuesta_id', p_propuesta,
+    'venta_id', v_prop.fudo_venta_id,
+    'medio_pago', v_medio.nombre,
+    'importe', v_prop.importe::text,
+    'motivo_descarte', 'anulacion_consumo_interno',
+    'motivo', v_motivo));
+
+  return jsonb_build_object(
+    'id', p_propuesta,
+    'descartada', true,
+    'motivo_descarte', 'anulacion_consumo_interno',
+    'motivo', v_motivo);
 end;
 $$;
 
@@ -2596,7 +2721,7 @@ begin
       raise insufficient_privilege using constraint = 'reglas_aprobadas_por_persona',
         message = 'Una regla la aprueba una persona con permiso para confirmar propuestas.';
     end if;
-    if p_operacion not in ('proponer_equivalencia', 'asignar_equivalencia', 'resolver_venta_fudo') then
+    if p_operacion not in ('proponer_equivalencia', 'asignar_equivalencia', 'resolver_venta_fudo', 'descartar_anulacion_consumo_interno') then
       raise insufficient_privilege;
     end if;
   end if;
@@ -2693,6 +2818,9 @@ begin
     when 'resolver_venta_fudo' then
       respuesta := finperz_privado.resolver_venta_fudo(
         (p_datos->>'libro_id')::uuid, (p_datos->>'propuesta_id')::uuid, p_datos->>'decision', p_datos->>'motivo');
+    when 'descartar_anulacion_consumo_interno' then
+      respuesta := finperz_privado.descartar_anulacion_consumo_interno(
+        (p_datos->>'libro_id')::uuid, (p_datos->>'propuesta_id')::uuid, p_datos->>'motivo');
     when 'cambiar_llave_ia' then
       respuesta := finperz_privado.cambiar_llave_ia((p_datos->>'libro_id')::uuid, p_datos->>'modo');
     when 'responder_vos' then

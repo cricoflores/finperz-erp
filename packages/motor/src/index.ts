@@ -312,6 +312,11 @@ const datosComando = {
     decision: z.enum(['no_fue_venta', 'si_fue_venta']),
     motivo: textoCorto(300).optional(),
   }),
+  descartar_anulacion_consumo_interno: z.strictObject({
+    libro_id: identificador,
+    propuesta_id: identificador,
+    motivo: textoCorto(300).optional(),
+  }),
   confirmar_resumen_ventas_fudo: z.strictObject({ libro_id: identificador, fecha: z.iso.date() }),
   registrar_arqueo_caja: z.strictObject({
     libro_id: identificador,
@@ -410,6 +415,7 @@ function traducirErrorDb(
     'cierre_actor_persona', 'cierre_aal2', 'contexto_actor_requerido', 'propuestas_permiso_confirmar', 'ia_llave_apagada',
     'ia_sin_regla_aprobada', 'propuestas_actor_confirmar', 'llave_ia_solo_dueno', 'reglas_aprobadas_por_persona',
     'equivalencia_producto_solo_persona', 'propina_mp_solo_persona', 'resolver_venta_fudo_solo_persona',
+    'descartar_anulacion_consumo_interno_solo_persona',
   ].includes(String(restriccion))) {
     throw new ErrorOperacion('prohibido', mensaje);
   }
@@ -843,6 +849,7 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
         p.regla_id, r.patron as regla_patron, r.aprobada_por as regla_aprobada_por,
         p.corregida_por, p.estado, p.asiento_id, p.operacion_mp, p.canal_mp,
         p.medio_pago_id, mp.nombre as medio_pago_nombre, mp.estado as medio_pago_estado,
+        mp.tipo_destino as medio_pago_tipo_destino,
         p.fudo_tipo, p.fudo_propina::text as fudo_propina_centavos, p.fudo_venta_id, p.requiere_ia,
         p.fudo_detalle, p.cliente_cuenta_id, p.descartada
       from public.propuestas p
@@ -855,20 +862,26 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
       order by p.fecha, p.importacion_id, p.linea
     `.execute(tx);
     return resultado.rows.map(({
-      operacion_mp, canal_mp, medio_pago_id, medio_pago_nombre, medio_pago_estado,
+      operacion_mp, canal_mp, medio_pago_id, medio_pago_nombre, medio_pago_estado, medio_pago_tipo_destino,
       fudo_tipo, fudo_propina_centavos, fudo_venta_id, requiere_ia, fudo_detalle, cliente_cuenta_id, descartada, ...propuesta
     }) => {
       const detalle = fudo_detalle && typeof fudo_detalle === 'object' ? fudo_detalle as Record<string, unknown> : null;
-      const estadoOrigen = typeof detalle?.estado_origen === 'string' && detalle.estado_origen.length > 0
-        ? detalle.estado_origen : null;
+      const estadoOrigen = typeof detalle?.estado_origen === 'string' && detalle.estado_origen.trim().length > 0
+        ? detalle.estado_origen.trim() : null;
+      const esEstadoInusual = estadoOrigen !== null && estadoOrigen.toLowerCase() !== 'cerrada';
+      const esAnulacionConsumoInterno = fudo_tipo === 'anulacion'
+        && Boolean(requiere_ia) && medio_pago_tipo_destino === 'consumo_interno' && propuesta.estado === 'pendiente';
       const esVentaEliminadaFudo = (fudo_tipo === 'venta' || fudo_tipo === 'anulacion')
-        && Boolean(requiere_ia) && estadoOrigen !== null && propuesta.estado === 'pendiente';
+        && Boolean(requiere_ia) && esEstadoInusual && !esAnulacionConsumoInterno && propuesta.estado === 'pendiente';
       return {
         ...propuesta,
         ...(operacion_mp === null ? {} : { operacion_mp, canal_mp }),
         ...(cliente_cuenta_id === null ? {} : { cliente_cuenta_id }),
         ...(descartada ? { descartada } : {}),
         ...(fudo_tipo === 'propina_mp' ? { acciones_permitidas: ['confirmar_propina', 'no_es_propina'] as const } : {}),
+        ...(esAnulacionConsumoInterno ? {
+          acciones_permitidas: ['descartar_anulacion_consumo_interno'] as const,
+        } : {}),
         ...(esVentaEliminadaFudo ? {
           titulo_bandeja: 'Venta eliminada en Fudo' as const,
           estado_origen: estadoOrigen,
