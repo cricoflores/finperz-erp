@@ -266,11 +266,20 @@ const datosComando = {
     cuenta_id: identificador, fecha: z.iso.date(), motivo,
     subcuentas: z.array(z.strictObject({ codigo: textoCorto(20).optional(), nombre: textoCorto(120), importe: centavos })).min(1).max(20),
   }),
-  crear_cuenta: z.strictObject({
-    cuenta_id: identificador,
-    nombre: textoCorto(120),
-    moneda: z.enum(['ARS', 'USD']).optional(),
-  }),
+  crear_cuenta: z.union([
+    z.strictObject({
+      cuenta_id: identificador,
+      nombre: textoCorto(120),
+      moneda: z.enum(['ARS', 'USD']).optional(),
+    }),
+    z.strictObject({
+      libro_id: identificador,
+      tipo_cuenta: textoCorto(40),
+      nombre: textoCorto(120),
+      moneda: z.enum(['ARS', 'USD']).optional(),
+      cobra_qr_point: z.boolean().optional(),
+    }),
+  ]),
   renombrar_cuenta: z.strictObject({ cuenta_id: identificador, nombre: textoCorto(120) }),
   configurar_billetera_mp: z.strictObject({
     libro_id: identificador, nombre: textoCorto(80), cuenta_acreditar_id: identificador, cuenta_disponible_id: identificador,
@@ -532,12 +541,33 @@ export function listarCuentas(usuario: ActorOperacion, id: string) {
   });
 }
 
+export type TipoCuentaDisponible = {
+  codigo: string;
+  nombre: string;
+  modulo: string;
+  admite_par_cobro: boolean;
+  siguiente_codigo: string | null;
+  siguiente_codigo_secundario: string | null;
+};
+
+export function listarTiposCuenta(usuario: ActorOperacion, id: string): Promise<TipoCuentaDisponible[]> {
+  const libroId = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const resultado = await sql<{ tipos: TipoCuentaDisponible[] }>`
+      select public.listar_tipos_cuenta(${libroId}::uuid) as tipos
+    `.execute(tx);
+    return resultado.rows[0].tipos;
+  });
+}
+
 export function consultarCuenta(usuario: ActorOperacion, libro: string, cuenta: string) {
   const [libroId, cuentaId] = [validar(identificador, libro, 'libro_id'), validar(identificador, cuenta, 'cuenta_id')];
   return comoUsuario(usuario, async (tx) => {
     const registro = await tx.selectFrom('cuentas').select([
       'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'nombre_original', 'es_base', 'subcuentas',
-      'tipo', 'naturaleza', 'moneda', 'activa', 'imputable',
+      'tipo', 'naturaleza', 'moneda', 'activa', 'imputable', 'tipo_cuenta',
     ]).where('libro_id', '=', libroId).where('id', '=', cuentaId).executeTakeFirst();
     if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró la cuenta.');
     const { subcuentas, ...detalle } = registro;
@@ -1101,6 +1131,16 @@ export function consultarApertura(usuario: ActorOperacion, libro: string) {
   }).catch((error: unknown) => traducirErrorDb(error, 'abrir_libro'));
 }
 
+function avisoNodoMapaSinCuenta(
+  n: { canal: string; nombre: string; codigo_sin_resolver: string },
+  libroAbierto: boolean,
+) {
+  const base = `El nodo "${n.nombre}" del canal ${n.canal} quedó sin cuenta al migrar el mapa (código anterior ${n.codigo_sin_resolver}). Volvé a guardar el mapa de cobro.`;
+  return libroAbierto
+    ? `${base} La cuenta vieja puede tener saldo: revisala antes de usar la nueva.`
+    : base;
+}
+
 export function consultarPendientesCierre(usuario: ActorOperacion, libro: string, mes: string) {
   const libroId = validar(identificador, libro, 'libro_id');
   const periodo = validar(mesContable, mes, 'mes');
@@ -1109,6 +1149,7 @@ export function consultarPendientesCierre(usuario: ActorOperacion, libro: string
       estado: string; libro_id: string; mes: string; resultado_control: string | null;
       primer_mes_anterior_pendiente: string | null; propuestas_pendientes: number; faltantes: string[];
     }; caminos: CaminoCobro[] | null; falta_stock: boolean; medios_pendientes: string[]; costos_fudo_pendientes: number;
+      libro_abierto: boolean;
       nodos_mapa_sin_cuenta: { canal: string; nombre: string; codigo_sin_resolver: string }[] }>`
       select public.consultar_pendientes_cierre(${libroId}::uuid, ${`${periodo}-01`}::date) as resumen,
         (select caminos from public.mapas_cobro where libro_id = ${libroId}::uuid) as caminos,
@@ -1120,13 +1161,14 @@ export function consultarPendientesCierre(usuario: ActorOperacion, libro: string
         (select count(*)::int from public.costos_fudo_pendientes
           where libro_id = ${libroId}::uuid and fecha >= ${`${periodo}-01`}::date
             and fecha < ${`${periodo}-01`}::date + interval '1 month') as costos_fudo_pendientes,
+        exists (select 1 from public.aperturas a where a.libro_id = ${libroId}::uuid) as libro_abierto,
         coalesce((select jsonb_agg(jsonb_build_object(
             'canal', n.canal, 'nombre', n.nombre, 'codigo_sin_resolver', n.codigo_sin_resolver)
             order by n.canal, n.orden)
           from public.mapas_cobro_nodos n
           where n.libro_id = ${libroId}::uuid and n.codigo_sin_resolver is not null), '[]'::jsonb) as nodos_mapa_sin_cuenta
     `.execute(tx);
-    const { resumen, caminos, falta_stock, medios_pendientes, costos_fudo_pendientes, nodos_mapa_sin_cuenta } = consulta.rows[0];
+    const { resumen, caminos, falta_stock, medios_pendientes, costos_fudo_pendientes, libro_abierto, nodos_mapa_sin_cuenta } = consulta.rows[0];
     const faltantes = [...resumen.faltantes];
     if (falta_stock) faltantes.push(pendienteStock.codigo);
     if (costos_fudo_pendientes > 0) faltantes.push('costos_fudo_sin_resolver');
@@ -1146,8 +1188,7 @@ export function consultarPendientesCierre(usuario: ActorOperacion, libro: string
       } : {}),
       ...(nodos_mapa_sin_cuenta.length > 0 ? {
         mapa_cobro_sin_cuenta: nodos_mapa_sin_cuenta,
-        avisos_mapa_cobro: nodos_mapa_sin_cuenta.map((n) =>
-          `El nodo "${n.nombre}" del canal ${n.canal} quedó sin cuenta al migrar el mapa (código anterior ${n.codigo_sin_resolver}). Volvé a guardar el mapa de cobro.`),
+        avisos_mapa_cobro: nodos_mapa_sin_cuenta.map((n) => avisoNodoMapaSinCuenta(n, libro_abierto)),
       } : {}),
       ...tableroDelMapa(caminos),
     };
@@ -1328,7 +1369,8 @@ export const SQL_CONSULTA_MAPA_COBRO = `
             order by n.canal, n.orden)
           from public.mapas_cobro_nodos n
           where n.libro_id = l.id and n.codigo_sin_resolver is not null
-        ), '[]'::jsonb) as nodos_sin_cuenta
+        ), '[]'::jsonb) as nodos_sin_cuenta,
+        exists (select 1 from public.aperturas a where a.libro_id = l.id) as libro_abierto
       from public.libros l
       left join public.mapas_cobro m on m.libro_id = l.id
       where l.id = `;
@@ -1340,10 +1382,10 @@ export function consultarMapaCobro(usuario: ActorOperacion, id: string) {
       libro_id: string;
       caminos: CaminoCobro[] | null;
       nodos_sin_cuenta: { canal: string; nombre: string; codigo_sin_resolver: string }[];
+      libro_abierto: boolean;
     }>`${sql.raw(SQL_CONSULTA_MAPA_COBRO)}${libroId}::uuid`.execute(tx);
     if (!vista) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    const avisos = vista.nodos_sin_cuenta.map((n) =>
-      `El nodo "${n.nombre}" del canal ${n.canal} quedó sin cuenta al migrar el mapa (código anterior ${n.codigo_sin_resolver}). Volvé a guardar el mapa de cobro.`);
+    const avisos = vista.nodos_sin_cuenta.map((n) => avisoNodoMapaSinCuenta(n, vista.libro_abierto));
     return {
       libro_id: vista.libro_id,
       caminos: vista.caminos ?? [],

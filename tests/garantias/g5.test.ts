@@ -158,9 +158,11 @@ beforeAll(async () => {
     await bd`insert into public.aperturas_tarjeta (libro_id, cuenta_id, total_declarado_centavos, motivo)
       select ${libroCafeId}, id, 100, 'Ejemplo' from public.cuentas where libro_id = ${libroCafeId} and codigo = '2.1.02'`;
     await bd`insert into public.medios_pago (libro_id, nombre) values (${libroCafeId}, 'Efectivo')`;
+    await bd`alter table public.billeteras_mp disable trigger billeteras_mp_verificar_cuentas`;
     await bd`insert into public.billeteras_mp (libro_id, nombre, cuenta_acreditar_id, cuenta_disponible_id)
       select ${libroCafeId}, 'Billetera inventada', a.id, d.id from public.cuentas a, public.cuentas d
       where a.libro_id = ${libroCafeId} and a.codigo = '1.1.01.06' and d.libro_id = ${libroCafeId} and d.codigo = '1.1.01.03'`;
+    await bd`alter table public.billeteras_mp enable trigger billeteras_mp_verificar_cuentas`;
     const [{ id: producto }] = await bd<{ id: string }[]>`
       insert into public.productos (libro_id, nombre) values (${libroCafeId}, 'Café de prueba') returning id`;
     await bd`insert into public.costos_producto (libro_id, producto_id, vigente_desde, costo_centavos)
@@ -315,8 +317,10 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.cotizaciones').toHaveLength(0);
   expect((await bd<{ codigo: string }[]>`select codigo from public.monedas order by codigo`).map(({ codigo }) => codigo))
     .toEqual(['ARS', 'USD']);
+  expect(await bd`select codigo from public.tipos_cuenta`).toHaveLength(11);
   await comoTercero(bd, 'aal1');
   expect(await bd`select codigo from public.monedas`, 'aislamiento de public.monedas').toHaveLength(0);
+  expect(await bd`select codigo from public.tipos_cuenta`, 'aislamiento de public.tipos_cuenta').toHaveLength(0);
 }
 
 test('G5 aísla a Otro Negocio por SQL y por API con un identificador ajeno', async () => {
