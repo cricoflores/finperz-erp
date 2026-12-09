@@ -114,7 +114,7 @@ beforeAll(async () => {
   const ruta = `/libros/${libroId}/cuentas`;
   await conEstado(cargarPlan(solicitud(dueno.token, ruta, 'POST'), contexto(libroId)), 201);
   const cuentas = await conEstado(listarCuentas(solicitud(dueno.token, ruta), contexto(libroId)), 200);
-  cajaId = cuentas.find(({ codigo }: { codigo: string }) => codigo === '1.1.01').id;
+  cajaId = cuentas.find(({ codigo }: { codigo: string }) => codigo === '1.1.01.01').id;
   ventasId = cuentas.find(({ codigo }: { codigo: string }) => codigo === '4.1.01').id;
   ({ id: asientoOctubre } = await conEstado(registrarComo('2026-10-02'), 201));
   ({ id: asientoOctubreSinReversa } = await conEstado(registrarComo('2026-10-31'), 201));

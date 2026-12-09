@@ -54,7 +54,7 @@ function csv(filas: Fila[]) {
   return ['fecha;concepto;importe', ...filas.map((fila) => fila.join(';')), `fin;${filas.length};${enTexto(suma)}`].join('\n') + '\n';
 }
 
-function importarComo(sesion: Sesion, contenido: string, clave = randomUUID(), origen = '1.1.01') {
+function importarComo(sesion: Sesion, contenido: string, clave = randomUUID(), origen = '1.1.01.01') {
   return importar(solicitud(sesion.token, `/libros/${libroId}/importaciones`, 'POST', {
     formato: 'csv_generico', cuenta_id: cuenta(origen), nombre_archivo: 'caja-inventada.csv', contenido,
   }, clave), contexto(libroId));
@@ -227,7 +227,7 @@ test('Cristian corrige propuestas y enseña reglas; la importación siguiente la
 
   const reglaVenta = await conEstado(corregirComo(dueno, venta.id, '4.1.01', 'Venta Salón'), 200);
   expect(reglaVenta).toEqual({ id: venta.id, regla_id: expect.any(String) });
-  await conEstado(corregirComo(dueno, compra.id, '1.3.01', 'insumos'), 200);
+  await conEstado(corregirComo(dueno, compra.id, '1.1.06.01', 'insumos'), 200);
   await conEstado(corregirComo(dueno, porConcepto(marzo, 'Comisión tarjeta').id, '5.3.05'), 200);
 
   const abril = await conEstado(importarComo(dueno, csv([
@@ -241,7 +241,7 @@ test('Cristian corrige propuestas y enseña reglas; la importación siguiente la
     concepto, contrapartida_codigo, regla_patron, regla_aprobada_por,
   ])).toEqual([
     ['Venta salón mañana', '4.1.01', 'venta salón', dueno.id],
-    ['Compra insumos almacén', '1.3.01', 'insumos', dueno.id],
+    ['Compra insumos almacén', '1.1.06.01', 'insumos', dueno.id],
     ['Pago alquiler local', null, null, null],
   ]);
   await conPostgres(async (bd) => {
@@ -275,7 +275,7 @@ test('con la llave en modo aprobación confirma una persona con permiso, de a un
     actor_tipo: 'persona', canal: 'api', aprobado_por: null,
   });
   expect(asiento.renglones.map(({ codigo, debe_centavos, haber_centavos }: Record<string, string>) => [codigo, debe_centavos, haber_centavos]))
-    .toEqual([['1.1.01', '1500050', '0'], ['4.1.01', '0', '1500050']]);
+    .toEqual([['1.1.01.01', '1500050', '0'], ['4.1.01', '0', '1500050']]);
 
   // Un lote con una propuesta sin cuenta se rechaza entero (G3).
   expect(await conEstado(confirmarComo(dueno, [compra.id, comision.id, tarde.id]), 400))
@@ -413,11 +413,11 @@ const protecciones: {
     comprobar: (tx) => rechaza(tx, async (sp) => {
       const [importacion] = await sp<{ id: string }[]>`insert into public.importaciones
         (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas, importado_por, actor_tipo, canal)
-        values (${libroId}, 'csv_generico', ${'a'.repeat(64)}, 'a-medias.csv', ${cuenta('1.1.01')}, 3, ${dueno.id}, 'persona', 'api')
+        values (${libroId}, 'csv_generico', ${'a'.repeat(64)}, 'a-medias.csv', ${cuenta('1.1.01.01')}, 3, ${dueno.id}, 'persona', 'api')
         returning id`;
       for (const linea of [2, 3]) {
         await sp`insert into public.propuestas (libro_id, importacion_id, linea, fecha, concepto, sentido, importe, cuenta_origen_id)
-          values (${libroId}, ${importacion.id}, ${linea}, '2026-03-10', 'Venta inventada', 'entrada', 100, ${cuenta('1.1.01')})`;
+          values (${libroId}, ${importacion.id}, ${linea}, '2026-03-10', 'Venta inventada', 'entrada', 100, ${cuenta('1.1.01.01')})`;
       }
       await sp`set constraints public.importaciones_completas immediate`;
     }, { code: '23514', constraint_name: 'importaciones_completas' }),

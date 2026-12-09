@@ -76,7 +76,7 @@ beforeAll(async () => {
     modo: 'total', total_centavos: '25000',
   }), contexto(libroCafeId)), 200);
   const plan = await conEstado(listarCuentas(solicitud(dueno.token, ruta), contexto(libroCafeId)), 200);
-  cuentaConMovimientos = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.01').id;
+  cuentaConMovimientos = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.01.01').id;
   // Caja queda con movimientos y saldo cero: un asiento y su reversa (datos inventados).
   const capital = plan.find(({ codigo }: { codigo: string }) => codigo === '3.1.01').id;
   const movimiento = await conEstado(registrarAsiento(solicitud(dueno.token, `/libros/${libroCafeId}/asientos`, 'POST', {
@@ -94,7 +94,7 @@ beforeAll(async () => {
   }), contexto(libroCafeId)), 201);
   // Una importación pendiente en la bandeja y una regla enseñada, para el aislamiento de sus tablas.
   const ventas = plan.find(({ codigo }: { codigo: string }) => codigo === '4.1.01').id;
-  const billetera = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.03').id;
+  const billetera = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.01.03').id;
   const { id: importacionId } = await conEstado(importar(solicitud(dueno.token, `/libros/${libroCafeId}/importaciones`, 'POST', {
     formato: 'csv_generico', cuenta_id: billetera, nombre_archivo: 'billetera-inventada.csv',
     contenido: 'fecha;concepto;importe\n02/03/2026;Venta inventada;100\nfin;1;100\n',
@@ -138,7 +138,7 @@ beforeAll(async () => {
   const cuentaPanaderia = (codigo: string) => planPanaderia.find((cuenta: { codigo: string }) => cuenta.codigo === codigo).id;
   await conEstado(registrarAsiento(solicitud(dueno.token, `${rutaPanaderia}/asientos`, 'POST', {
     fecha: '2026-01-02', tipo: 'manual', motivo: 'Aporte inventado a Panadería',
-    renglones: [{ cuenta_id: cuentaPanaderia('1.1.03'), debe: '900' }, { cuenta_id: cuentaPanaderia('3.1.01'), haber: '900' }],
+    renglones: [{ cuenta_id: cuentaPanaderia('1.1.01.03'), debe: '900' }, { cuenta_id: cuentaPanaderia('3.1.01'), haber: '900' }],
   }), contexto(libroPanaderiaId)), 201);
   await conPostgres(async (bd) => {
     await bd`insert into public.mapas_cobro (libro_id, caminos) values (${libroCafeId}, '[]')`;
@@ -154,11 +154,11 @@ beforeAll(async () => {
     await bd`insert into public.aperturas (libro_id, asiento_id, fecha_arranque, lineas, abierta_por)
       values (${libroCafeId}, ${movimiento.id}, '2026-01-01', '[]', ${dueno.id})`;
     await bd`insert into public.aperturas_tarjeta (libro_id, cuenta_id, total_declarado_centavos, motivo)
-      select ${libroCafeId}, id, 100, 'Ejemplo' from public.cuentas where libro_id = ${libroCafeId} and codigo = '2.2.01'`;
+      select ${libroCafeId}, id, 100, 'Ejemplo' from public.cuentas where libro_id = ${libroCafeId} and codigo = '2.1.02'`;
     await bd`insert into public.medios_pago (libro_id, nombre) values (${libroCafeId}, 'Efectivo')`;
     await bd`insert into public.billeteras_mp (libro_id, nombre, cuenta_acreditar_id, cuenta_disponible_id)
       select ${libroCafeId}, 'Billetera inventada', a.id, d.id from public.cuentas a, public.cuentas d
-      where a.libro_id = ${libroCafeId} and a.codigo = '1.2.02' and d.libro_id = ${libroCafeId} and d.codigo = '1.1.03'`;
+      where a.libro_id = ${libroCafeId} and a.codigo = '1.1.01.06' and d.libro_id = ${libroCafeId} and d.codigo = '1.1.01.03'`;
     const [{ id: producto }] = await bd<{ id: string }[]>`
       insert into public.productos (libro_id, nombre) values (${libroCafeId}, 'Café de prueba') returning id`;
     await bd`insert into public.costos_producto (libro_id, producto_id, vigente_desde, costo_centavos)
@@ -421,36 +421,33 @@ test('el gateway de Supabase no expone datos ni comandos con un token aal2 váli
 test('carga el modelo completo de gastronomía y protege la cuenta con movimientos', async () => {
   const uri = `/libros/${libroCafeId}/cuentas`;
   const consultar = (token = dueno.token) => listarCuentas(solicitud(token, uri), contexto(libroCafeId));
-  const plan: { codigo: string; id: string; nombre: string }[] = await conEstado(consultar(), 200);
+  const plan: { codigo: string; id: string; nombre: string; activa: boolean }[] = await conEstado(consultar(), 200);
   const rubros = ['activo', 'pasivo', 'patrimonio', 'ingreso', 'egreso'];
-  const modelo = {
-    '1.1': 3, '1.2': 4, '1.3': 1, '1.4': 2,
-    '2.1': 2, '2.2': 1, '2.3': 4, '2.4': 2, '2.5': 2, '2.6': 1,
-    '3.1': 2, '3.2': 2, '4.1': 2, '5.1': 1, '5.2': 4, '5.3': 8, '5.4': 4, '5.5': 4, '5.6': 2,
-  };
-  const codigos = ['1.2.07', ...rubros.map((_, indice) => String(indice + 1))];
-  for (const [codigo, cantidad] of Object.entries(modelo)) {
-    codigos.push(codigo);
-    for (let n = 1; n <= cantidad; n += 1) codigos.push(`${codigo}.${String(n).padStart(2, '0')}`);
-  }
-  expect(plan.map(({ codigo }) => codigo)).toEqual(codigos.sort());
+  const semillaEsperada = await conPostgres((bd) =>
+    bd<{ codigo: string; padre: string | null; tipo: string; naturaleza: string; es_iva: boolean }[]>`
+      select codigo, padre, tipo, naturaleza, es_iva from finperz_privado.plan_base where semilla order by codigo`);
+  expect(plan.map(({ codigo }) => codigo)).toEqual(semillaEsperada.map(({ codigo }) => codigo));
   const porCodigo = new Map(plan.map((cuenta) => [cuenta.codigo, cuenta]));
-  for (const cuenta of plan) {
-    const codigo = cuenta.codigo;
-    const tramos = codigo.split('.');
-    const tipo = rubros[parseInt(tramos[0], 10) - 1];
-    const esHoja = tramos.length === 3;
-    const esAcreedora = codigo === '1.4.02' || ['pasivo', 'patrimonio', 'ingreso'].includes(tipo);
-    expect(cuenta, codigo).toMatchObject({
-      padre_id: porCodigo.get(tramos.slice(0, -1).join('.'))?.id ?? null,
-      tipo, imputable: esHoja, moneda: esHoja ? (codigo === '2.4.01' ? 'USD' : 'ARS') : null,
-      naturaleza: esAcreedora ? 'acreedora' : 'deudora',
+  const padresConHijas = new Set(semillaEsperada.map((c) => c.padre).filter(Boolean));
+  for (const esperado of semillaEsperada) {
+    const cuenta = porCodigo.get(esperado.codigo)!;
+    const esHoja = esperado.padre !== null && !padresConHijas.has(esperado.codigo);
+    expect(cuenta, esperado.codigo).toMatchObject({
+      padre_id: esperado.padre ? porCodigo.get(esperado.padre)?.id : null,
+      tipo: esperado.tipo,
+      imputable: esHoja,
+      moneda: esHoja ? 'ARS' : null,
+      naturaleza: esperado.naturaleza,
+      activa: !esperado.es_iva,
     });
   }
-  expect(plan.filter(({ nombre }) => /\biva\b/i.test(nombre)).map(({ codigo }) => codigo)).toEqual(['1.2.07']);
-  expect(porCodigo.get('2.6.01')?.nombre).toBe('Propinas a distribuir');
-  expect(porCodigo.get('1.4.02')?.nombre).toBe('Amortización acumulada');
-  const caja = porCodigo.get('1.1.01')!;
+  expect(rubros).toHaveLength(5);
+  expect(plan.filter(({ nombre }) => /\biva\b/i.test(nombre)).map(({ codigo }) => codigo)).toEqual([
+    '1.1.05.03', '1.1.05.04', '1.1.05.05', '1.1.05.06', '2.1.04.04', '2.1.04.05',
+  ]);
+  expect(porCodigo.get('2.1.06.01')?.nombre).toBe('Propinas a distribuir');
+  expect(porCodigo.get('1.2.02')?.nombre).toBe('Amortización acumulada');
+  const caja = porCodigo.get('1.1.01.01')!;
   await conEstado(consultar(tercero.token), 404);
   await conEstado(cargarPlan(solicitud(tercero.token, uri, 'POST'), contexto(libroCafeId)), 403);
   await conEstado(cargarPlan(solicitud(dueno.token, uri, 'POST'), contexto(libroCafeId)), 409);
@@ -462,11 +459,11 @@ test('carga el modelo completo de gastronomía y protege la cuenta con movimient
   expect(rechazo.error).toContain('plan base');
   await conEstado(desactivarCuenta(solicitud(dueno.token, protegida, 'PATCH'), paramsCuenta(caja.id)), 200);
   await conEstado(borrarCuenta(solicitud(dueno.token, protegida, 'DELETE'), paramsCuenta(caja.id)), 409);
-  const disponibilidades = porCodigo.get('1.1')!.id;
+  const disponibilidades = porCodigo.get('1.1.01')!.id;
   const propia = await conEstado(crearSubcuenta(solicitud(dueno.token, `/cuentas/${disponibilidades}/subcuentas`, 'POST', {
     nombre: 'Caja chica inventada',
   }), contexto(disponibilidades)), 201);
-  expect(propia).toMatchObject({ codigo: '1.1.04' });
+  expect(propia).toMatchObject({ codigo: '1.1.01.50' });
   const capital = porCodigo.get('3.1.01')!.id;
   await conEstado(registrarAsiento(solicitud(dueno.token, `/libros/${libroCafeId}/asientos`, 'POST', {
     fecha: '2026-01-03', tipo: 'manual', motivo: 'Movimiento inventado en una cuenta propia',
@@ -477,7 +474,7 @@ test('carga el modelo completo de gastronomía y protege la cuenta con movimient
   const vacia = await conEstado(crearSubcuenta(solicitud(dueno.token, `/cuentas/${disponibilidades}/subcuentas`, 'POST', {
     nombre: 'Cuenta propia sin movimientos',
   }), contexto(disponibilidades)), 201);
-  expect(vacia).toMatchObject({ codigo: '1.1.05' });
+  expect(vacia).toMatchObject({ codigo: '1.1.01.51' });
   await conEstado(borrarCuenta(solicitud(dueno.token, `${uri}/${vacia.id}`, 'DELETE'), paramsCuenta(vacia.id)), 200);
 
   const luego = await conEstado(consultar(), 200);
@@ -655,12 +652,12 @@ const reglasDelArbol = [
     errorSinProteccion: 'promise resolved',
     quitar: (tx: TransaccionPrueba) => tx`alter table public.cuentas disable trigger cuentas_saldo_propio_cero`,
     comprobar: async (tx: TransaccionPrueba) => {
-      // 1.1.03 admite subcuentas (#95) y en Panadería tiene saldo.
+      // 1.1.01.03 admite subcuentas y en Panadería tiene saldo.
       const [padre] = await tx<{ id: string }[]>`select id from public.cuentas
-        where libro_id = ${libroPanaderiaId} and codigo = '1.1.03'`;
+        where libro_id = ${libroPanaderiaId} and codigo = '1.1.01.03'`;
       await expect(tx.savepoint(async (intento) => {
         await intento`insert into public.cuentas (libro_id, codigo, padre_id, nombre, tipo, naturaleza, moneda)
-          values (${libroPanaderiaId}, '1.1.03.01', ${padre.id}, 'Billetera inventada', 'activo', 'deudora', 'ARS')`;
+          values (${libroPanaderiaId}, '1.1.01.03.50', ${padre.id}, 'Billetera inventada', 'activo', 'deudora', 'ARS')`;
         await intento`set constraints public.cuentas_saldo_propio_cero immediate`;
       })).rejects.toMatchObject({
         constraint_name: 'cuentas_saldo_propio_cero',

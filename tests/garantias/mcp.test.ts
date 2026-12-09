@@ -160,7 +160,7 @@ beforeAll(async () => {
   const cuentasUrl = `/libros/${cafe.libro}/cuentas`;
   await conEstado(plan(solicitud(dueno.token, cuentasUrl, 'POST'), contexto(cafe.libro)), 201);
   const lista = await conEstado(cuentas(solicitud(dueno.token, cuentasUrl), contexto(cafe.libro)), 200);
-  caja = lista.find(({ codigo }: { codigo: string }) => codigo === '1.1.01').id;
+  caja = lista.find(({ codigo }: { codigo: string }) => codigo === '1.1.01.01').id;
   ventas = lista.find(({ codigo }: { codigo: string }) => codigo === '4.1.01').id;
   ({ id: asiento } = await conEstado(registrar(solicitud(dueno.token, `/libros/${cafe.libro}/asientos`, 'POST',
     entradaAsiento('2026-10-03')), contexto(cafe.libro)), 201));

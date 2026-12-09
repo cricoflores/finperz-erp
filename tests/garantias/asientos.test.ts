@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { DELETE as borrarAsiento, GET as verAsiento, PATCH as editarAsiento } from '../../apps/web/app/api/v1/asientos/[id]/route';
 import { POST as reversa } from '../../apps/web/app/api/v1/asientos/[id]/reversa/route';
+import { POST as crearSubcuenta } from '../../apps/web/app/api/v1/cuentas/[id]/subcuentas/route';
 import { GET as listar, POST as registrar } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
 import { PATCH as desactivarCuenta } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/route';
 import { GET as plan, POST as cargarPlan } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
@@ -91,6 +92,10 @@ beforeAll(async () => {
   await conEstado(cargarPlan(solicitud(dueno.token, `/libros/${libroId}/cuentas`, 'POST'), contexto(libroId)), 201);
   const listado = await conEstado(plan(solicitud(dueno.token, `/libros/${libroId}/cuentas`), contexto(libroId)), 200);
   for (const { codigo, id } of listado) cuentas.set(codigo, id);
+  const prestamoUsd = await conEstado(crearSubcuenta(solicitud(dueno.token, `/cuentas/${cuentas.get('2.1.05')}/subcuentas`, 'POST', {
+    nombre: 'Préstamo en USD inventado', moneda: 'USD',
+  }), contexto(cuentas.get('2.1.05')!)), 201);
+  cuentas.set(prestamoUsd.codigo, prestamoUsd.id);
 
   const correo = `contador-${randomUUID()}@example.com`;
   const { id: invitacion } = await conEstado(invitar(solicitud(dueno.token, `/sujetos/${sujetoId}/invitaciones`, 'POST', {
@@ -108,13 +113,13 @@ afterAll(liberarMotor);
 
 test('Cristian carga el balance de apertura: cuadra, es el número 1 y el USD guarda su equivalente en pesos', async () => {
   const datos = cuerpo('Balance de apertura (saldos inventados)', [
-    { cuenta: '1.1.01', debe: '150000' },
-    { cuenta: '1.1.02', debe: '820000,50' },
-    { cuenta: '1.3.01', debe: '310000' },
-    { cuenta: '1.4.01', debe: '2400000' },
-    { cuenta: '1.4.02', haber: '480000' },
-    { cuenta: '2.1.01', haber: '230500,25' },
-    { cuenta: '2.4.01', haber: '1000', cotizacion: 'apertura' },
+    { cuenta: '1.1.01.01', debe: '150000' },
+    { cuenta: '1.1.01.03', debe: '820000,50' },
+    { cuenta: '1.1.06.01', debe: '310000' },
+    { cuenta: '1.2.01', debe: '2400000' },
+    { cuenta: '1.2.02', haber: '480000' },
+    { cuenta: '2.1.01.01', haber: '230500,25' },
+    { cuenta: '2.1.05.50', haber: '1000', cotizacion: 'apertura' },
     { cuenta: '3.1.01', haber: '1734932,36' },
   ], { fecha: '2026-01-01', tipo: 'apertura' });
   const clave = randomUUID();
@@ -131,10 +136,10 @@ test('Cristian carga el balance de apertura: cuadra, es el número 1 y el USD gu
   expect(sumar('debe_centavos')).toBe(368_000_050n);
   expect(sumar('haber_centavos')).toBe(368_000_050n);
   expect(asiento.renglones[6]).toMatchObject({
-    codigo: '2.4.01', moneda: 'USD', importe_original_centavos: '100000', cotizacion_id: cotizaciones.apertura,
+    codigo: '2.1.05.50', moneda: 'USD', importe_original_centavos: '100000', cotizacion_id: cotizaciones.apertura,
     cotizacion_millonesimas: '1234567890', haber_centavos: '123456789', debe_centavos: '0',
   });
-  expect(asiento.renglones[0]).toMatchObject({ codigo: '1.1.01', moneda: 'ARS', importe_original_centavos: null, cotizacion_id: null });
+  expect(asiento.renglones[0]).toMatchObject({ codigo: '1.1.01.01', moneda: 'ARS', importe_original_centavos: null, cotizacion_id: null });
 
   const listado = await conEstado(listar(solicitud(dueno.token, `/libros/${libroId}/asientos`), contexto(libroId)), 200);
   expect(listado.map(({ numero }: { numero: number }) => numero)).toEqual([1]);
@@ -148,12 +153,12 @@ test('ningún asiento antes del arranque del libro y una sola apertura vigente, 
   const antes = await fotografia();
   const anterior = { error: 'La fecha es anterior al inicio del libro (01/01/2026)' };
   expect(await conEstado(registrarComo(dueno, cuerpo('Gasto inventado de 2025', [
-    { cuenta: '5.3.07', debe: '10' }, { cuenta: '1.1.01', haber: '10' },
+    { cuenta: '5.3.07', debe: '10' }, { cuenta: '1.1.01.01', haber: '10' },
   ], { fecha: '2025-06-30' })), 400)).toEqual(anterior);
   expect(await conEstado(revertirComo(dueno, apertura.id, { fecha: '2025-12-31' }), 400)).toEqual(anterior);
 
   const datos = (fecha: string) => cuerpo('Balance de apertura (saldos inventados)', [
-    { cuenta: '1.1.01', debe: '150000' }, { cuenta: '3.1.01', haber: '150000' },
+    { cuenta: '1.1.01.01', debe: '150000' }, { cuenta: '3.1.01', haber: '150000' },
   ], { fecha, tipo: 'apertura' });
   expect(await conEstado(registrarComo(dueno, datos('2026-01-01')), 409)).toEqual({
     error: `El libro ya tiene un asiento de apertura (n.º ${apertura.numero}). Para corregirlo, revertilo primero`,
@@ -184,13 +189,13 @@ test('ningún asiento antes del arranque del libro y una sola apertura vigente, 
 test('un asiento descuadrado por $0,01 no se registra ni consume número', async () => {
   const antes = await fotografia();
   const rechazo = await conEstado(registrarComo(dueno, cuerpo('Venta inventada', [
-    { cuenta: '1.1.01', debe: '100' }, { cuenta: '4.1.01', haber: '99,99' },
+    { cuenta: '1.1.01.01', debe: '100' }, { cuenta: '4.1.01', haber: '99,99' },
   ])), 400);
   expect(rechazo.error).toBe('El asiento no cuadra: la diferencia entre debe y haber es de 1 centavos.');
   expect(await fotografia()).toEqual(antes);
 
   const siguiente = await conEstado(registrarComo(dueno, cuerpo('Venta inventada', [
-    { cuenta: '1.1.01', debe: '100' }, { cuenta: '4.1.01', haber: '100' },
+    { cuenta: '1.1.01.01', debe: '100' }, { cuenta: '4.1.01', haber: '100' },
   ])), 201);
   expect(siguiente.numero).toBe(antes.length + 1);
 });
@@ -198,7 +203,7 @@ test('un asiento descuadrado por $0,01 no se registra ni consume número', async
 test('pedidos simultáneos reciben números correlativos sin saltos ni repetidos', async () => {
   const desde = await ultimoNumero();
   const respuestas = await Promise.all([1, 2, 3].map((n) => conEstado(registrarComo(dueno, cuerpo(`Venta simultánea ${n}`, [
-    { cuenta: '1.1.01', debe: `${n}0` }, { cuenta: '4.1.01', haber: `${n}0` },
+    { cuenta: '1.1.01.01', debe: `${n}0` }, { cuenta: '4.1.01', haber: `${n}0` },
   ])), 201)));
   expect(respuestas.map(({ numero }) => numero).sort((a, b) => a - b)).toEqual([desde + 1, desde + 2, desde + 3]);
 });
@@ -206,7 +211,7 @@ test('pedidos simultáneos reciben números correlativos sin saltos ni repetidos
 test('G3: un error en el renglón 11 de un asiento de 20 no deja nada registrado y la clave sigue libre', async () => {
   const renglones = (once: string): Renglon[] => [
     ...Array.from({ length: 19 }, (_, i) => ({ cuenta: i === 10 ? once : '5.3.07', debe: '100' })),
-    { cuenta: '1.1.01', haber: '1900' },
+    { cuenta: '1.1.01.01', haber: '1900' },
   ];
   const antes = await fotografia();
   const clave = randomUUID();
@@ -224,7 +229,7 @@ test('G3: un error en el renglón 11 de un asiento de 20 no deja nada registrado
 
 test('G1 por la API: editar o borrar ofrece la reversa, y un asiento se revierte una sola vez', async () => {
   revertido = await conEstado(registrarComo(dueno, cuerpo('Compra de insumos (ejemplo)', [
-    { cuenta: '1.3.01', debe: '25000' }, { cuenta: '1.1.01', haber: '25000' },
+    { cuenta: '1.1.06.01', debe: '25000' }, { cuenta: '1.1.01.01', haber: '25000' },
   ])), 201);
   const antes = await fotografia();
   const pedido = (metodo: string) => solicitud(dueno.token, `/asientos/${revertido.id}`, metodo, { motivo: 'Otro' });
@@ -258,7 +263,7 @@ test('G1 por la API: editar o borrar ofrece la reversa, y un asiento se revierte
 
 test('dos reversas simultáneas del mismo asiento dejan una sola', async () => {
   const asiento = await conEstado(registrarComo(dueno, cuerpo('Pago inventado', [
-    { cuenta: '2.1.01', debe: '500' }, { cuenta: '1.1.01', haber: '500' },
+    { cuenta: '2.1.01.01', debe: '500' }, { cuenta: '1.1.01.01', haber: '500' },
   ])), 201);
   const respuestas = await Promise.all([1, 2].map(() => revertirComo(dueno, asiento.id, { fecha: '2026-01-06' })));
   expect(respuestas.map(({ status }) => status).sort()).toEqual([201, 409]);
@@ -269,7 +274,7 @@ test('dos reversas simultáneas del mismo asiento dejan una sola', async () => {
 
 test('sin permiso no se registra ni se revierte: contador con "ver" y usuario de otro negocio', async () => {
   const antes = await fotografia();
-  const datos = cuerpo('Intento sin permiso', [{ cuenta: '1.1.01', debe: '1' }, { cuenta: '3.1.01', haber: '1' }]);
+  const datos = cuerpo('Intento sin permiso', [{ cuenta: '1.1.01.01', debe: '1' }, { cuenta: '3.1.01', haber: '1' }]);
   await conEstado(registrarComo(contador, datos), 403);
   await conEstado(revertirComo(contador, apertura.id), 403);
   await conEstado(listar(solicitud(contador.token, `/libros/${libroId}/asientos`), contexto(libroId)), 200);
@@ -284,8 +289,8 @@ test('sin permiso no se registra ni se revierte: contador con "ver" y usuario de
 
 test('importes: texto con coma decimal y hasta dos decimales; sin flotantes', async () => {
   const intento = (debe: unknown) => registrarComo(dueno, {
-    ...cuerpo('Importe mal escrito', [{ cuenta: '1.1.01', haber: '15' }]),
-    renglones: [{ cuenta_id: cuenta('5.3.07'), debe }, { cuenta_id: cuenta('1.1.01'), haber: '15' }],
+    ...cuerpo('Importe mal escrito', [{ cuenta: '1.1.01.01', haber: '15' }]),
+    renglones: [{ cuenta_id: cuenta('5.3.07'), debe }, { cuenta_id: cuenta('1.1.01.01'), haber: '15' }],
   });
   await conEstado(intento(15), 400);
   expect(await conEstado(intento('1.500,00'), 400)).toEqual({ error: 'Renglón 1: Usá coma para los decimales, sin puntos de miles' });
@@ -295,36 +300,36 @@ test('importes: texto con coma decimal y hasta dos decimales; sin flotantes', as
 
 test('redondeo: 1 centavo de varios renglones en USD a la misma cotización va a 5.6.02; otras diferencias se rechazan', async () => {
   const registrado = await conEstado(registrarComo(dueno, cuerpo('Reagrupación de cuotas en USD (ejemplo)', [
-    { cuenta: '2.4.01', debe: '10,01', cotizacion: 'a' },
-    { cuenta: '2.4.01', debe: '10,01', cotizacion: 'a' },
-    { cuenta: '2.4.01', haber: '20,02', cotizacion: 'a' },
+    { cuenta: '2.1.05.50', debe: '10,01', cotizacion: 'a' },
+    { cuenta: '2.1.05.50', debe: '10,01', cotizacion: 'a' },
+    { cuenta: '2.1.05.50', haber: '20,02', cotizacion: 'a' },
   ])), 201);
   const { renglones } = await conEstado(ver(dueno, registrado.id), 200);
   expect(renglones.map(({ orden, codigo, debe_centavos, haber_centavos, importe_original_centavos }: Record<string, string>) => [
     orden, codigo, debe_centavos, haber_centavos, importe_original_centavos,
   ])).toEqual([
-    [1, '2.4.01', '1451951', '0', '1001'],
-    [2, '2.4.01', '1451951', '0', '1001'],
-    [3, '2.4.01', '0', '2903901', '2002'],
+    [1, '2.1.05.50', '1451951', '0', '1001'],
+    [2, '2.1.05.50', '1451951', '0', '1001'],
+    [3, '2.1.05.50', '0', '2903901', '2002'],
     [4, '5.6.02', '0', '1', null],
   ]);
 
   const antes = await fotografia();
   const rechazos: [string, Renglon[]][] = [
     ['otra cotización en un renglón', [
-      { cuenta: '2.4.01', debe: '10,01', cotizacion: 'a' }, { cuenta: '2.4.01', debe: '10,01', cotizacion: 'a' },
-      { cuenta: '2.4.01', haber: '20,02', cotizacion: 'c' },
+      { cuenta: '2.1.05.50', debe: '10,01', cotizacion: 'a' }, { cuenta: '2.1.05.50', debe: '10,01', cotizacion: 'a' },
+      { cuenta: '2.1.05.50', haber: '20,02', cotizacion: 'c' },
     ]],
     ['2 centavos', [
-      ...Array.from({ length: 4 }, () => ({ cuenta: '2.4.01', debe: '10,01', cotizacion: 'a' as const })),
-      { cuenta: '2.4.01', haber: '40,04', cotizacion: 'a' },
+      ...Array.from({ length: 4 }, () => ({ cuenta: '2.1.05.50', debe: '10,01', cotizacion: 'a' as const })),
+      { cuenta: '2.1.05.50', haber: '40,04', cotizacion: 'a' },
     ]],
     ['los pesos no cuadran', [
-      { cuenta: '2.4.01', debe: '10', cotizacion: 'a' }, { cuenta: '2.4.01', haber: '10', cotizacion: 'a' },
-      { cuenta: '1.1.01', debe: '0,01' },
+      { cuenta: '2.1.05.50', debe: '10', cotizacion: 'a' }, { cuenta: '2.1.05.50', haber: '10', cotizacion: 'a' },
+      { cuenta: '1.1.01.01', debe: '0,01' },
     ]],
     ['un solo renglón convertido', [
-      { cuenta: '2.4.01', debe: '10,01', cotizacion: 'a' }, { cuenta: '1.1.01', haber: '14519,50' },
+      { cuenta: '2.1.05.50', debe: '10,01', cotizacion: 'a' }, { cuenta: '1.1.01.01', haber: '14519,50' },
     ]],
   ];
   for (const [caso, renglones] of rechazos) {
@@ -334,9 +339,9 @@ test('redondeo: 1 centavo de varios renglones en USD a la misma cotización va a
   expect(await fotografia()).toEqual(antes);
 
   const sinCotizacion = await conEstado(registrarComo(dueno, cuerpo('USD sin cotización', [
-    { cuenta: '2.4.01', debe: '10' }, { cuenta: '1.1.01', haber: '14505' },
+    { cuenta: '2.1.05.50', debe: '10' }, { cuenta: '1.1.01.01', haber: '14505' },
   ])), 400);
-  expect(sinCotizacion.error).toBe('Renglón 1: la cuenta 2.4.01 está en USD y lleva la cotización usada de este sujeto.');
+  expect(sinCotizacion.error).toBe('Renglón 1: la cuenta 2.1.05.50 está en USD y lleva la cotización usada de este sujeto.');
 });
 
 test('desactivar una cuenta con saldo se rechaza; con saldo cero se desactiva y deja de recibir renglones', async () => {
@@ -347,19 +352,19 @@ test('desactivar una cuenta con saldo se rechaza; con saldo cero se desactiva y 
     });
   };
   const mensaje = { error: 'La cuenta tiene saldo distinto de cero. Dejala en cero antes de desactivarla.' };
-  expect(await conEstado(ruta('1.1.01'), 409)).toEqual(mensaje);
-  expect(await conEstado(ruta('2.4.01'), 409)).toEqual(mensaje);
+  expect(await conEstado(ruta('1.1.01.01'), 409)).toEqual(mensaje);
+  expect(await conEstado(ruta('2.1.05.50'), 409)).toEqual(mensaje);
 
   const adelanto = await conEstado(registrarComo(dueno, cuerpo('Adelanto inventado', [
-    { cuenta: '1.2.03', debe: '500' }, { cuenta: '1.1.01', haber: '500' },
+    { cuenta: '1.1.05.01', debe: '500' }, { cuenta: '1.1.01.01', haber: '500' },
   ])), 201);
-  expect(await conEstado(ruta('1.2.03'), 409)).toEqual(mensaje);
+  expect(await conEstado(ruta('1.1.05.01'), 409)).toEqual(mensaje);
   await conEstado(revertirComo(dueno, adelanto.id, { fecha: '2026-01-05' }), 201);
-  await conEstado(ruta('1.2.03'), 200);
+  await conEstado(ruta('1.1.05.01'), 200);
 
   expect(await conEstado(registrarComo(dueno, cuerpo('Adelanto inventado', [
-    { cuenta: '1.2.03', debe: '500' }, { cuenta: '1.1.01', haber: '500' },
-  ])), 400)).toEqual({ error: 'Renglón 1: la cuenta 1.2.03 está desactivada.' });
+    { cuenta: '1.1.05.01', debe: '500' }, { cuenta: '1.1.01.01', haber: '500' },
+  ])), 400)).toEqual({ error: 'Renglón 1: la cuenta 1.1.05.01 está desactivada.' });
 });
 
 test('cada asiento muestra quién lo hizo y por qué canal; si vino de la IA, qué persona lo aprobó', async () => {
@@ -368,7 +373,7 @@ test('cada asiento muestra quién lo hizo y por qué canal; si vino de la IA, qu
   }), contexto(sujetoId)), 200);
   await permisos(['confirmar_propuestas']);
   const propio = await conEstado(registrarComo(contador, cuerpo('Carga del contador sin fecha (ejemplo)', [
-    { cuenta: '5.3.07', debe: '30' }, { cuenta: '1.1.01', haber: '30' },
+    { cuenta: '5.3.07', debe: '30' }, { cuenta: '1.1.01.01', haber: '30' },
   ], { fecha: undefined })), 201);
   expect(await conEstado(ver(dueno, propio.id), 200)).toMatchObject({
     fecha: hoyEnArgentina(), registrado_por: contador.id, actor_tipo: 'persona', canal: 'api', aprobado_por: null,
@@ -384,7 +389,7 @@ test('cada asiento muestra quién lo hizo y por qué canal; si vino de la IA, qu
     await tx`insert into public.renglones (asiento_id, orden, cuenta_id, debe, moneda)
       values (${asiento.id}, 1, ${cuenta('5.3.07')}, 4500, 'ARS')`;
     await tx`insert into public.renglones (asiento_id, orden, cuenta_id, haber, moneda)
-      values (${asiento.id}, 2, ${cuenta('1.1.01')}, 4500, 'ARS')`;
+      values (${asiento.id}, 2, ${cuenta('1.1.01.01')}, 4500, 'ARS')`;
     return asiento.id;
   }));
   expect(await conEstado(ver(dueno, id), 200)).toMatchObject({
@@ -477,7 +482,7 @@ const protecciones: {
     nombre: 'G1 · un asiento confirmado no recibe renglones nuevos, aunque cuadren',
     quitar: quitarTrigger('renglones', 'renglones_preparar'),
     comprobar: (tx: TransaccionPrueba) => rechaza(tx, async (sp) => {
-      await renglon(sp, apertura.id, 50, '1.1.01', 100, 0);
+      await renglon(sp, apertura.id, 50, '1.1.01.01', 100, 0);
       await renglon(sp, apertura.id, 51, '3.1.01', 0, 100);
     }, { code: '23001', constraint_name: 'asientos_inmutables' }),
   },
@@ -509,7 +514,7 @@ const protecciones: {
     comprobar: async (tx: TransaccionPrueba) => {
       await rechaza(tx, async (sp) => {
         const { id } = await asientoNuevo(sp);
-        await renglon(sp, id, 1, '1.1.01', 10_000, 0);
+        await renglon(sp, id, 1, '1.1.01.01', 10_000, 0);
         await renglon(sp, id, 2, '4.1.01', 0, 9_999);
         await cuadreInmediato(sp);
       }, { code: '23514', constraint_name: 'asientos_cuadran' });
@@ -525,7 +530,7 @@ const protecciones: {
     comprobar: (tx: TransaccionPrueba) => rechaza(tx, async (sp) => {
       const { id } = await asientoNuevo(sp);
       for (let orden = 1; orden <= 20; orden += 1) {
-        const [codigo, debe, haber] = orden === 20 ? ['1.1.01', 0, 1_900] : [orden === 11 ? '5.3' : '5.3.07', 100, 0];
+        const [codigo, debe, haber] = orden === 20 ? ['1.1.01.01', 0, 1_900] : [orden === 11 ? '5.3' : '5.3.07', 100, 0];
         await sp.savepoint((renglonSp) => renglon(renglonSp, id, orden, codigo, debe, haber)).catch(() => undefined);
       }
       expect(await sp`select 1 from public.renglones where asiento_id = ${id}`).toHaveLength(19);
@@ -554,8 +559,8 @@ const protecciones: {
     },
     comprobar: async (tx: TransaccionPrueba) => {
       const { id } = await asientoNuevo(tx);
-      await rechaza(tx, (sp) => renglon(sp, id, 1, '1.1.01', 100, 100), { code: '23514', constraint_name: 'renglones_un_lado' });
-      await rechaza(tx, (sp) => renglon(sp, id, 2, '1.1.01', -100, 0), { code: '23514', constraint_name: 'renglones_debe_check' });
+      await rechaza(tx, (sp) => renglon(sp, id, 1, '1.1.01.01', 100, 100), { code: '23514', constraint_name: 'renglones_un_lado' });
+      await rechaza(tx, (sp) => renglon(sp, id, 2, '1.1.01.01', -100, 0), { code: '23514', constraint_name: 'renglones_debe_check' });
     },
   },
   {
@@ -565,7 +570,7 @@ const protecciones: {
       const { id } = await asientoNuevo(tx);
       const usd = (sp: TransaccionPrueba, orden: number, pesos: number, cotizacion: string | null) => sp`insert into public.renglones
         (asiento_id, orden, cuenta_id, haber, moneda, importe_original, cotizacion_id, cotizacion_millonesimas)
-        values (${id}, ${orden}, ${cuenta('2.4.01')}, ${pesos}, 'USD', 100000, ${cotizacion}, ${cotizacion && 1_234_567_890})`;
+        values (${id}, ${orden}, ${cuenta('2.1.05.50')}, ${pesos}, 'USD', 100000, ${cotizacion}, ${cotizacion && 1_234_567_890})`;
       await rechaza(tx, (sp) => usd(sp, 1, 123_456_790, cotizaciones.apertura), { code: '23514', constraint_name: 'renglones_equivalente_en_pesos' });
       await rechaza(tx, (sp) => usd(sp, 2, 123_456_789, null), { code: '23514', constraint_name: 'renglones_equivalente_en_pesos' });
       await usd(tx, 3, 123_456_789, cotizaciones.apertura);
@@ -590,7 +595,7 @@ const protecciones: {
   {
     nombre: 'Experto · una cuenta con saldo no se desactiva',
     quitar: quitarTrigger('cuentas', 'cuentas_saldo_cero_al_desactivar'),
-    comprobar: (tx: TransaccionPrueba) => rechaza(tx, (sp) => sp`update public.cuentas set activa = false where id = ${cuenta('1.1.01')}`,
+    comprobar: (tx: TransaccionPrueba) => rechaza(tx, (sp) => sp`update public.cuentas set activa = false where id = ${cuenta('1.1.01.01')}`,
       { code: '23514', constraint_name: 'cuentas_saldo_cero_al_desactivar' }),
   },
   {

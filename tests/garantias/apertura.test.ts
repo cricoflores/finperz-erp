@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
+import { POST as crearSubcuenta } from '../../apps/web/app/api/v1/cuentas/[id]/subcuentas/route';
 import { POST as mcp } from '../../apps/web/app/api/mcp/route';
 import { POST as revertir } from '../../apps/web/app/api/v1/asientos/[id]/reversa/route';
 import { POST as finanzas } from '../../apps/web/app/api/v1/cuestionario/finanzas/route';
@@ -43,7 +44,7 @@ const visperas = sumarDias(arranque, -1);
 const enArgentino = (fecha: string) => fecha.split('-').reverse().join('/');
 const diaDeSemana = (fecha: string) =>
   ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][new Date(`${fecha}T12:00:00Z`).getUTCDay()];
-const faltaCotizacion = (fecha: string) => `Falta la cotización BNA vendedor para la cuenta 2.4.01 en USD: no hay ninguna entre el ${
+const faltaCotizacion = (fecha: string) => `Falta la cotización BNA vendedor para la cuenta 2.1.05.50 en USD: no hay ninguna entre el ${
   enArgentino(sumarDias(fecha, -7))} y el ${enArgentino(sumarDias(fecha, -1))} (los 7 días antes del arranque). Cargala automática o manual y volvé a abrir el libro.`;
 
 const estructura = {
@@ -76,7 +77,7 @@ const tarjetas = [
   { fila: 'tarjeta:Tarjeta Visa personal', total_declarado_centavos: '4000000', motivo: 'Solo tengo el total del home banking' },
 ];
 // Sueldos de $ 850.000 y el préstamo de USD 5.000 (en centavos de dólar).
-const otras = [{ cuenta_codigo: '2.3.01', centavos: '85000000' }, { cuenta_codigo: '2.4.01', centavos: '500000' }];
+const otras = [{ cuenta_codigo: '2.1.03.01', centavos: '85000000' }, { cuenta_codigo: '2.1.05.50', centavos: '500000' }];
 const pedido = { fecha_arranque: arranque, confirma_condicion_desde_arranque: true, saldos, tarjetas, otras };
 const confirma = { fecha_arranque: arranque, confirma_condicion_desde_arranque: true };
 
@@ -114,6 +115,11 @@ async function negocioListo({ forma = 'persona_humana', stock = { modo: 'total',
   if (tipo_negocio !== 'servicios') {
     await conEstado(guardarStock(solicitud(persona.token, `/libros/${libro_id}/stock-inicial`, 'PUT', stock), contexto(libro_id)), 200);
   }
+  const listado = await conEstado(cuentas(solicitud(persona.token, `/libros/${libro_id}/cuentas`), contexto(libro_id)), 200);
+  const prestamosCp = listado.find(({ codigo }: { codigo: string }) => codigo === '2.1.05').id;
+  await conEstado(crearSubcuenta(solicitud(persona.token, `/cuentas/${prestamosCp}/subcuentas`, 'POST', {
+    nombre: 'Préstamo en USD inventado', moneda: 'USD',
+  }), contexto(prestamosCp)), 201);
   return { persona, sujeto: sujeto_id as string, libro: libro_id as string };
 }
 type Negocio = Awaited<ReturnType<typeof negocioListo>>;
@@ -173,17 +179,17 @@ test('E.6 · las filas salen de las respuestas: caja, bancos y billeteras, a acr
   expect(vista).toMatchObject({ abierto: false, pendientes: [] });
   expect(vista.filas.map(({ clave, codigo, nueva, uso_mixto, carga }: Record<string, unknown>) => [clave, codigo, nueva, uso_mixto, carga]))
     .toEqual([
-      ['caja', '1.1.01', false, false, 'saldo'],
-      ['banco:Banco Norte', '1.1.02', false, false, 'saldo'],
-      ['banco:Banco Sur', '1.1.04', true, false, 'saldo'],
-      ['banco:Banco Personal Ejemplo', '1.1.05', true, true, 'saldo'],
-      ['billetera:Mercado Pago', '1.1.03', false, false, 'saldo'],
-      ['cobro:payway', '1.2.01.01', false, false, 'saldo'],
-      ['cobro:mercado_pago', '1.2.02', false, false, 'saldo'],
-      ['cobro:rappi', '1.2.05.03', false, false, 'saldo'],
-      ['stock', '1.3.01', false, false, 'fijo'],
-      ['tarjeta:Visa Banco Norte', '2.2.01', false, false, 'tarjeta'],
-      ['tarjeta:Tarjeta Visa personal', '2.2.02', true, true, 'tarjeta'],
+      ['caja', '1.1.01.01', false, false, 'saldo'],
+      ['banco:Banco Norte', '1.1.01.03.50', true, false, 'saldo'],
+      ['banco:Banco Sur', '1.1.01.03.51', true, false, 'saldo'],
+      ['banco:Banco Personal Ejemplo', '1.1.01.03.52', true, true, 'saldo'],
+      ['billetera:Mercado Pago', '1.1.01.03.53', true, false, 'saldo'],
+      ['cobro:payway', '1.1.01.06.01', false, false, 'saldo'],
+      ['cobro:rappi', '1.1.01.06.06', false, false, 'saldo'],
+      ['cobro:mercado_pago', '1.1.01.06.50', false, false, 'saldo'],
+      ['stock', '1.1.06.01', false, false, 'fijo'],
+      ['tarjeta:Visa Banco Norte', '2.1.02.50', true, false, 'tarjeta'],
+      ['tarjeta:Tarjeta Visa personal', '2.1.02.51', true, true, 'tarjeta'],
     ]);
   expect(vista.filas.find(({ clave }: { clave: string }) => clave === 'stock')).toMatchObject({ fijo_centavos: '120000000', stock_modo: 'total' });
   // Glovo queda anotado: no tiene fila.
@@ -243,53 +249,52 @@ test('R0.1, R0.4, R0.5, R0.6 y E.6 · abre el libro: la apertura cuadra y la dif
   expect(abierto).toMatchObject({
     fecha_arranque: arranque, numero: 1, invitaciones_emitidas: 1,
     avisos: [`Tu condición fiscal rige desde la fecha de arranque (${enArgentino(arranque)}).`,
-      `La cuenta 2.4.01 se convirtió con la cotización BNA vendedor del ${diaDeSemana(visperas)} ${enArgentino(visperas)} (manual).`],
+      `La cuenta 2.1.05.50 se convirtió con la cotización BNA vendedor del ${diaDeSemana(visperas)} ${enArgentino(visperas)} (manual).`],
     cuentas_nuevas: [
-      { codigo: '1.1.04', nombre: 'Banco Sur', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS' },
-      { codigo: '1.1.05', nombre: 'Banco Personal Ejemplo', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS' },
-      { codigo: '2.2.02', nombre: 'Tarjeta Visa personal', tipo: 'pasivo', naturaleza: 'acreedora', moneda: 'ARS' },
+      { codigo: '1.1.01.03.50', nombre: 'Banco Norte', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS' },
+      { codigo: '1.1.01.03.51', nombre: 'Banco Sur', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS' },
+      { codigo: '1.1.01.03.52', nombre: 'Banco Personal Ejemplo', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS' },
+      { codigo: '1.1.01.03.53', nombre: 'Mercado Pago', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS' },
+      { codigo: '2.1.02.50', nombre: 'Visa Banco Norte', tipo: 'pasivo', naturaleza: 'acreedora', moneda: 'ARS' },
+      { codigo: '2.1.02.51', nombre: 'Tarjeta Visa personal', tipo: 'pasivo', naturaleza: 'acreedora', moneda: 'ARS' },
     ],
-    cuentas_renombradas: [
-      { codigo: '1.1.02', antes: 'Banco – cuenta corriente (ejemplo)', ahora: 'Banco Norte' },
-      { codigo: '1.1.03', antes: 'Billetera virtual (ejemplo)', ahora: 'Mercado Pago' },
-      { codigo: '2.2.01', antes: 'Tarjeta (ejemplo) – Titular A', ahora: 'Visa Banco Norte' },
-    ],
+    cuentas_renombradas: [],
   });
   // Lo que tenés $ 8.950.500 y lo que debés $ 6.963.000: el capital es $ 1.987.500.
   const [apertura] = await leerAsientos(ana);
   expect(apertura).toMatchObject({ id: abierto.asiento_id, tipo: 'apertura', fecha: arranque, actor_tipo: 'persona', canal: 'api' });
   expect(apertura.renglones.map(({ codigo, debe_centavos, haber_centavos }: Record<string, string>) => [codigo, debe_centavos, haber_centavos]))
     .toEqual([
-      ['1.1.01', '18000000', '0'], ['1.1.02', '645000000', '0'], ['1.1.04', '62000000', '0'], ['1.1.05', '9500000', '0'],
-      ['1.1.03', '9550000', '0'], ['1.2.01.01', '31000000', '0'], ['1.3.01', '120000000', '0'],
-      ['2.2.01', '0', '7300000'], ['2.2.02', '0', '4000000'], ['2.3.01', '0', '85000000'], ['2.4.01', '0', '600000000'],
+      ['1.1.01.01', '18000000', '0'], ['1.1.01.03.50', '645000000', '0'], ['1.1.01.03.51', '62000000', '0'], ['1.1.01.03.52', '9500000', '0'],
+      ['1.1.01.03.53', '9550000', '0'], ['1.1.01.06.01', '31000000', '0'], ['1.1.06.01', '120000000', '0'],
+      ['2.1.02.50', '0', '7300000'], ['2.1.02.51', '0', '4000000'], ['2.1.03.01', '0', '85000000'], ['2.1.05.50', '0', '600000000'],
       ['3.1.01', '0', '198750000'],
     ]);
   const debe = apertura.renglones.reduce((total: bigint, r: Record<string, string>) => total + BigInt(r.debe_centavos), 0n);
   const haber = apertura.renglones.reduce((total: bigint, r: Record<string, string>) => total + BigInt(r.haber_centavos), 0n);
   expect(debe).toBe(haber);
   // R0.4: USD 5.000 × 1.200 = $ 6.000.000, con la cotización del día anterior y su fuente.
-  const prestamo = apertura.renglones.find(({ codigo }: { codigo: string }) => codigo === '2.4.01');
+  const prestamo = apertura.renglones.find(({ codigo }: { codigo: string }) => codigo === '2.1.05.50');
   expect(prestamo).toMatchObject({ moneda: 'USD', importe_original_centavos: '500000', cotizacion_millonesimas: '1200000000' });
   const vista = await conEstado(verApertura(ana), 200);
   expect(vista).toMatchObject({ abierto: true, fecha_arranque: arranque, asiento_id: abierto.asiento_id });
-  expect(vista.lineas.find(({ codigo }: { codigo: string }) => codigo === '2.4.01')).toMatchObject({
+  expect(vista.lineas.find(({ codigo }: { codigo: string }) => codigo === '2.1.05.50')).toMatchObject({
     cotizacion: { id: prestamo.cotizacion_id, fecha: visperas, tipo: 'BNA vendedor', fuente: 'manual', origen: 'manual' },
   });
   // R0.5: $ 25.000 + $ 8.000 + 4 × $ 10.000 = $ 73.000; el detalle queda para el control del primer resumen.
   expect(vista.tarjetas).toEqual([
-    { codigo: '2.2.01', nombre: 'Visa Banco Norte', resumen_saldo_centavos: '2500000', resumen_pagado: false,
+    { codigo: '2.1.02.50', nombre: 'Visa Banco Norte', resumen_saldo_centavos: '2500000', resumen_pagado: false,
       consumos_posteriores_centavos: '800000', cuotas: [{ importe_cuota_centavos: '1000000', faltan: 4 }],
       total_declarado_centavos: null, motivo: null, total_centavos: '7300000' },
-    { codigo: '2.2.02', nombre: 'Tarjeta Visa personal', resumen_saldo_centavos: null, resumen_pagado: null,
+    { codigo: '2.1.02.51', nombre: 'Tarjeta Visa personal', resumen_saldo_centavos: null, resumen_pagado: null,
       consumos_posteriores_centavos: null, cuotas: [], total_declarado_centavos: '4000000',
       motivo: 'Solo tengo el total del home banking', total_centavos: '4000000' },
   ]);
 
-  // R0.6: el stock queda en 1.3.01 a la fecha de arranque y es el inicial del primer costo de mercadería.
+  // R0.6: el stock queda en 1.1.06.01 a la fecha de arranque y es el inicial del primer costo de mercadería.
   const cuentasDelLibro = await plan(ana);
   const porCodigo = new Map(cuentasDelLibro.map((cuenta) => [cuenta.codigo, cuenta]));
-  const mercaderia = porCodigo.get('1.3.01')!.id;
+  const mercaderia = porCodigo.get('1.1.06.01')!.id;
   expect(await conEstado(saldo(solicitud(ana.persona.token, `/libros/${ana.libro}/cuentas/${mercaderia}/saldo?fecha=${arranque}`),
     { params: Promise.resolve({ id: ana.libro, cuentaId: mercaderia }) }), 200)).toMatchObject({ saldo_centavos: '120000000' });
 
@@ -299,7 +304,7 @@ test('R0.1, R0.4, R0.5, R0.6 y E.6 · abre el libro: la apertura cuadra y la dif
   await conPostgres(async (bd) => {
     expect(await bd`select u.nombre, c.codigo from public.cuentas_uso_mixto u join public.cuentas c on c.id = u.cuenta_id
       where u.sujeto_id = ${ana.sujeto} order by c.codigo`).toEqual([
-      { nombre: 'Banco Personal Ejemplo', codigo: '1.1.05' }, { nombre: 'Tarjeta Visa personal', codigo: '2.2.02' },
+      { nombre: 'Banco Personal Ejemplo', codigo: '1.1.01.03.52' }, { nombre: 'Tarjeta Visa personal', codigo: '2.1.02.51' },
     ]);
   });
   // La invitación al profesional salió al abrir el libro, una sola vez.
@@ -332,7 +337,7 @@ test('las filas se validan: no se aceptan filas ajenas, repetidas, el stock a ma
     [{ saldos: [{ fila: 'tarjeta:Visa Banco Norte', centavos: '1' }] }, 'saldos[0].fila: no es una fila de tu apertura.'],
     [{ otras: [{ cuenta_codigo: '3.1.01', centavos: '1' }] },
       'otras[0].cuenta_codigo: elegí una cuenta imputable de activo o pasivo que no esté entre las filas de la apertura.'],
-    [{ otras: [{ cuenta_codigo: '1.1.01', centavos: '1' }] },
+    [{ otras: [{ cuenta_codigo: '1.1.01.01', centavos: '1' }] },
       'otras[0].cuenta_codigo: elegí una cuenta imputable de activo o pasivo que no esté entre las filas de la apertura.'],
   ];
   for (const [datos, error] of casos) {
@@ -355,57 +360,56 @@ test('R0.5 · si el último resumen ya se pagó, la tarjeta abre con los consumo
   const n = await negocioListo();
   const abierto = await conEstado(abrirLibro(n, { ...confirma, tarjetas: [{ ...tarjetas[0], resumen_pagado: true }] }), 201);
   // $ 8.000 + 4 × $ 10.000 = $ 48.000: el resumen pagado no se cuenta y ninguna cuota entra dos veces.
-  expect(abierto.lineas.find(({ codigo }: { codigo: string }) => codigo === '2.2.01')).toMatchObject({ haber_centavos: '4800000' });
-  expect((await conEstado(verApertura(n), 200)).tarjetas).toEqual([expect.objectContaining({ codigo: '2.2.01', total_centavos: '4800000' })]);
+  expect(abierto.lineas.find(({ codigo }: { codigo: string }) => codigo === '2.1.02.50')).toMatchObject({ haber_centavos: '4800000' });
+  expect((await conEstado(verApertura(n), 200)).tarjetas).toEqual([expect.objectContaining({ codigo: '2.1.02.50', total_centavos: '4800000' })]);
   // Protección en la base: el total declarado lleva motivo y no se mezcla con el detalle.
   await falsoSinProteccion(async (tx) => {
     await expect(tx.savepoint((sp) => sp`insert into public.aperturas_tarjeta (libro_id, cuenta_id, total_declarado_centavos)
-      select ${n.libro}, id, 100 from public.cuentas where libro_id = ${n.libro} and codigo = '2.3.01'`))
+      select ${n.libro}, id, 100 from public.cuentas where libro_id = ${n.libro} and codigo = '2.1.03.01'`))
       .rejects.toMatchObject({ code: '23514', constraint_name: 'aperturas_tarjeta_detalle_o_total' });
   }, (tx) => tx`alter table public.aperturas_tarjeta drop constraint aperturas_tarjeta_detalle_o_total`);
 });
 
-test('socios · cada socio de una persona jurídica tiene su cuenta particular 1.2.08.NN, que admite saldo acreedor', async () => {
+test('socios · cada socio de una persona jurídica tiene su cuenta particular bajo 1.1.04 desde .50, que admite saldo acreedor', async () => {
   const n = await negocioListo({ forma: 'srl', stock: { modo: 'despues' } });
   const vista = await conEstado(verApertura(n), 200);
   expect(vista.filas.filter(({ clave }: { clave: string }) => clave.startsWith('socio:'))).toEqual([
-    expect.objectContaining({ clave: 'socio:1', codigo: '1.2.08.01', nombre: 'Cuenta particular – Persona Socia A', nueva: true }),
-    expect.objectContaining({ clave: 'socio:2', codigo: '1.2.08.02', nombre: 'Cuenta particular – Persona Socia B', nueva: true }),
+    expect.objectContaining({ clave: 'socio:1', codigo: '1.1.04.50', nombre: 'Cuenta particular – Persona Socia A', nueva: true }),
+    expect.objectContaining({ clave: 'socio:2', codigo: '1.1.04.51', nombre: 'Cuenta particular – Persona Socia B', nueva: true }),
   ]);
   // La socia A retiró $ 1.000 de más (la sociedad le reclama); la B aportó $ 500 de más (la sociedad le debe).
   const abierto = await conEstado(abrirLibro(n, { ...confirma, saldos: [
     { fila: 'caja', centavos: '5000000' }, { fila: 'socio:1', centavos: '100000' }, { fila: 'socio:2', centavos: '-50000' },
   ] }), 201);
   expect(abierto.cuentas_nuevas).toEqual(expect.arrayContaining([
-    { codigo: '1.2.08', nombre: 'Cuentas particulares de socios', tipo: 'activo', naturaleza: 'deudora', moneda: null, agrupadora: true },
-    { codigo: '1.2.08.01', nombre: 'Cuenta particular – Persona Socia A', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS', agrupadora: false },
-    { codigo: '1.2.08.02', nombre: 'Cuenta particular – Persona Socia B', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS', agrupadora: false },
+    { codigo: '1.1.04.50', nombre: 'Cuenta particular – Persona Socia A', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS', agrupadora: false },
+    { codigo: '1.1.04.51', nombre: 'Cuenta particular – Persona Socia B', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS', agrupadora: false },
   ]));
   expect(abierto.lineas.map(({ codigo, debe_centavos, haber_centavos }: Record<string, string>) => [codigo, debe_centavos, haber_centavos]))
-    .toEqual([['1.1.01', '5000000', undefined], ['1.2.08.01', '100000', undefined], ['1.2.08.02', undefined, '50000'],
+    .toEqual([['1.1.01.01', '5000000', undefined], ['1.1.04.50', '100000', undefined], ['1.1.04.51', undefined, '50000'],
       ['3.1.01', undefined, '5050000']]);
   const porCodigo = new Map((await plan(n)).map((cuenta) => [cuenta.codigo, cuenta]));
-  expect(porCodigo.get('1.2.08')).toMatchObject({ imputable: false, moneda: null });
+  expect(porCodigo.get('1.1.04')).toMatchObject({ imputable: false, moneda: null });
   await conPostgres(async (bd) => {
     expect(await bd`select x.nombre, c.codigo from public.cuentas c join public.socios x on x.id = c.socio_id
       where c.libro_id = ${n.libro} order by c.codigo`).toEqual([
-      { nombre: 'Persona Socia A', codigo: '1.2.08.01' }, { nombre: 'Persona Socia B', codigo: '1.2.08.02' },
+      { nombre: 'Persona Socia A', codigo: '1.1.04.50' }, { nombre: 'Persona Socia B', codigo: '1.1.04.51' },
     ]);
   });
-  // Una persona humana no tiene 1.2.08 (usa la cuenta particular del titular).
-  expect((await plan(ana)).some(({ codigo }) => codigo.startsWith('1.2.08'))).toBe(false);
+  // Una persona humana no tiene subcuentas de socios bajo 1.1.04 (usa la cuenta particular del titular).
+  expect((await plan(ana)).some(({ codigo }) => codigo.startsWith('1.1.04.'))).toBe(false);
 
-  // Protección en la base: solo en una persona jurídica, en 1.2.08.NN con el orden del socio.
+  // Protección en la base: solo en una persona jurídica, bajo socios desde .50 con el orden del socio.
   await falsoSinProteccion(async (tx) => {
     await expect(tx.savepoint((sp) => sp`update public.cuentas set socio_id = (
-        select socio_id from public.cuentas where libro_id = ${n.libro} and codigo = '1.2.08.01')
-      where libro_id = ${ana.libro} and codigo = '1.2.03'`))
+        select socio_id from public.cuentas where libro_id = ${n.libro} and codigo = '1.1.04.50')
+      where libro_id = ${ana.libro} and codigo = '1.1.05.01'`))
       .rejects.toMatchObject({ code: '23514', constraint_name: 'cuentas_socio_de_persona_juridica' });
   }, (tx) => tx`alter table public.cuentas disable trigger cuentas_socio_de_persona_juridica`);
   // Un socio con cuenta no se borra: la cuenta queda (G1).
   await falsoSinProteccion(async (tx) => {
     await expect(tx.savepoint((sp) => sp`delete from public.socios where id = (
-        select socio_id from public.cuentas where libro_id = ${n.libro} and codigo = '1.2.08.02')`))
+        select socio_id from public.cuentas where libro_id = ${n.libro} and codigo = '1.1.04.51')`))
       .rejects.toMatchObject({ code: '23503', constraint_name: 'cuentas_socio_id_fkey' });
   }, (tx) => tx`alter table public.cuentas drop constraint cuentas_socio_id_fkey`);
 });
@@ -413,7 +417,7 @@ test('socios · cada socio de una persona jurídica tiene su cuenta particular 1
 test('uso mixto · la cuenta vive en el libro de su negocio, en el activo o en el pasivo según su tipo', async () => {
   await falsoSinProteccion(async (tx) => {
     await expect(tx.savepoint((sp) => sp`update public.cuentas_uso_mixto u set cuenta_id = c.id from public.cuentas c
-      where u.sujeto_id = ${ana.sujeto} and u.tipo = 'banco' and c.libro_id = ${ana.libro} and c.codigo = '2.2.01'`))
+      where u.sujeto_id = ${ana.sujeto} and u.tipo = 'banco' and c.libro_id = ${ana.libro} and c.codigo = '2.1.02.50'`))
       .rejects.toMatchObject({ code: '23514', constraint_name: 'cuentas_uso_mixto_en_su_negocio' });
   }, (tx) => tx`alter table public.cuentas_uso_mixto disable trigger cuentas_uso_mixto_en_su_negocio`);
 });
@@ -506,12 +510,12 @@ test('cotización · un arranque en lunes toma la del viernes; con un hueco de m
   await cotizacionManual(n, lunes, '1300');
   const abierto = await conEstado(abrirLibro(n, { ...pedido, fecha_arranque: lunes }), 201);
   // USD 5.000 × 1.250 = $ 6.250.000, con la cotización del viernes, y se muestra su fecha y su fuente.
-  expect(abierto.lineas.find(({ codigo }: { codigo: string }) => codigo === '2.4.01')).toMatchObject({
+  expect(abierto.lineas.find(({ codigo }: { codigo: string }) => codigo === '2.1.05.50')).toMatchObject({
     haber_centavos: '625000000', importe_original_centavos: '500000',
     cotizacion: { fecha: '2026-10-30', tipo: 'BNA vendedor', fuente: 'manual', valor_millonesimas: '1250000000' },
   });
-  expect(abierto.avisos).toContain('La cuenta 2.4.01 se convirtió con la cotización BNA vendedor del viernes 30/10/2026 (manual).');
-  expect((await conEstado(verApertura(n), 200)).lineas.find(({ codigo }: { codigo: string }) => codigo === '2.4.01'))
+  expect(abierto.avisos).toContain('La cuenta 2.1.05.50 se convirtió con la cotización BNA vendedor del viernes 30/10/2026 (manual).');
+  expect((await conEstado(verApertura(n), 200)).lineas.find(({ codigo }: { codigo: string }) => codigo === '2.1.05.50'))
     .toMatchObject({ cotizacion: { fecha: '2026-10-30' } });
 
   // La última cotización es de 8 días antes del arranque: se mantiene el bloqueo.
