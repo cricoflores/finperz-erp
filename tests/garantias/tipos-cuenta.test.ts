@@ -14,6 +14,7 @@ import { GET as listarBilleteras, PUT as configurarBilletera } from '../../apps/
 import { POST as crearPorTipo } from '../../apps/web/app/api/v1/libros/[id]/cuentas/alta/route';
 import { GET as detalleCuenta } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/route';
 import { GET as cuentas, POST as cargarPlan } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
+import { GET as pendientesCierre } from '../../apps/web/app/api/v1/libros/[id]/periodos/[mes]/pendientes/route';
 import { GET as listarTipos } from '../../apps/web/app/api/v1/libros/[id]/tipos-cuenta/route';
 import { POST as credencial } from '../../apps/web/app/api/v1/sujetos/[id]/credenciales/route';
 import { POST as invitar } from '../../apps/web/app/api/v1/sujetos/[id]/invitaciones/route';
@@ -1375,4 +1376,158 @@ test('R1-A4 (B8) · cambiar Tu estructura y volver a guardar el mapa reutiliza l
       'where false');
     await expect(comprobarB8(tx)).rejects.toMatchObject(enRojo);
   });
+});
+
+test('R1-A4 (B9) · libro con mapa previo a A4, migración, invalidación y re-guardado reutiliza la cuenta QR sin duplicar, con control negativo en invalidar_mapa_cobro', async () => {
+  const persona = await entrar(`tipos-cuenta-b9-${randomUUID()}@example.com`, true);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_vos', 'POST', {
+    nombre: 'Titular B9', profesionales: [],
+  }), { params: Promise.resolve({ operacion: 'responder_vos' }) }), 200);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_finanzas', 'POST', {
+    lleva_finanzas_personales: false, uso_mixto: [],
+  }), { params: Promise.resolve({ operacion: 'responder_finanzas' }) }), 200);
+  const neg = await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_negocio', 'POST', {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café B9 Inventado',
+    forma: 'persona_humana', datos_fiscales: 'despues',
+  }), { params: Promise.resolve({ operacion: 'responder_negocio' }) }), 200);
+  const libro = neg.libro_id as string;
+
+  const estructuraBase = {
+    locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+    bancos: ['Banco Norte Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
+    cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
+  };
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
+    sujeto_id: neg.sujeto_id, estructura: estructuraBase,
+  }), { params: Promise.resolve({ operacion: 'guardar_estructura' }) }), 200);
+  const mapa1 = await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_mapa_cobro', 'POST', {
+    libro_id: libro, destinos: { mercado_pago: 'Banco Norte Inventado' },
+  }), { params: Promise.resolve({ operacion: 'guardar_mapa_cobro' }) }), 200);
+  const qr1 = (mapa1.caminos as { canal: string; nodos: { cuenta_id: string | null }[] }[])
+    .find((c) => c.canal === 'mercado_pago')!.nodos[1].cuenta_id!;
+
+  const comprobarB9 = async (tx: TransaccionPrueba) => {
+    // Camino real previo a A4: la cuenta QR existe sin tipo y mapas_cobro_qr_previo está vacío.
+    await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
+    await tx`update public.cuentas set tipo_cuenta = null where id = ${qr1}`;
+    await tx`delete from finperz_privado.mapas_cobro_qr_previo where libro_id = ${libro}`;
+    const [{ res }] = await tx<{ res: { tipadas: number; ambiguos: number } }[]>`
+      select finperz_privado.migrar_tipos_cuenta_qr() as res`;
+    await tx`alter table public.cuentas enable trigger cuentas_base_inmutables`;
+    expect(res, 'la migración tipa la cuenta QR del libro previo a A4').toEqual({ tipadas: 1, ambiguos: 0 });
+
+    const previos = await tx<{ libro_id: string }[]>`
+      select libro_id from finperz_privado.mapas_cobro_qr_previo where libro_id = ${libro}`;
+    expect(previos, 'antes de invalidar el mapa, mapas_cobro_qr_previo está vacío').toHaveLength(0);
+
+    // Invalidar el mapa al cambiar Tu estructura y volver a guardarlo.
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'guardar_estructura', {
+      sujeto_id: neg.sujeto_id,
+      estructura: { ...estructuraBase, bancos: ['Banco Norte Inventado', 'Banco Sur Inventado'] },
+    });
+    await enSql(tx, 'guardar_mapa_cobro', { libro_id: libro, destinos: { mercado_pago: 'Banco Sur Inventado' } });
+
+    const [nodoQr2] = await tx<{ cuenta_id: string }[]>`
+      select cuenta_id from public.mapas_cobro_nodos
+      where libro_id = ${libro} and canal = 'mercado_pago' and orden = 1`;
+    expect(nodoQr2.cuenta_id, 'reutiliza la cuenta QR migrada tras invalidar y volver a guardar').toBe(qr1);
+
+    const propias = await tx<{ id: string }[]>`
+      select id from public.cuentas
+      where libro_id = ${libro} and codigo like '1.1.01.06.5%' and activa`;
+    expect(propias, 'no se duplica la cuenta QR a acreditar').toHaveLength(1);
+  };
+
+  await enTransaccionDePrueba(comprobarB9);
+  // Control negativo de B9: si se anula el insert en invalidar_mapa_cobro, se duplica la cuenta QR y la prueba da rojo.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.invalidar_mapa_cobro()',
+      'and n.cuenta_id is not null',
+      'and false');
+    await expect(comprobarB9(tx)).rejects.toMatchObject(enRojo);
+  });
+});
+
+test('R1-A4 (M11) · aviso en bandeja para nodo QR sin resolver advierte sobre saldo en la cuenta vieja solo en libros ya abiertos', async () => {
+  const crearLibroConNodoAmbiguo = async (abrirAntes: boolean) => {
+    const persona = await entrar(`tipos-cuenta-m11-${randomUUID()}@example.com`, true);
+    await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_vos', 'POST', {
+      nombre: 'Titular M11', profesionales: [],
+    }), { params: Promise.resolve({ operacion: 'responder_vos' }) }), 200);
+    await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_finanzas', 'POST', {
+      lleva_finanzas_personales: false, uso_mixto: [],
+    }), { params: Promise.resolve({ operacion: 'responder_finanzas' }) }), 200);
+    const neg = await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_negocio', 'POST', {
+      lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café M11 Inventado',
+      forma: 'persona_humana', datos_fiscales: 'despues',
+    }), { params: Promise.resolve({ operacion: 'responder_negocio' }) }), 200);
+    const libro = neg.libro_id as string;
+
+    await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
+      sujeto_id: neg.sujeto_id,
+      estructura: {
+        locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+        bancos: ['Banco Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
+        cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
+      },
+    }), { params: Promise.resolve({ operacion: 'guardar_estructura' }) }), 200);
+    const mapa = await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_mapa_cobro', 'POST', {
+      libro_id: libro, destinos: { mercado_pago: 'Banco Inventado' },
+    }), { params: Promise.resolve({ operacion: 'guardar_mapa_cobro' }) }), 200);
+    const qrId = (mapa.caminos as { canal: string; nodos: { cuenta_id: string | null }[] }[])
+      .find((c) => c.canal === 'mercado_pago')!.nodos[1].cuenta_id!;
+
+    if (abrirAntes) {
+      await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_stock_inicial', 'POST', {
+        libro_id: libro, modo: 'despues',
+      }), { params: Promise.resolve({ operacion: 'guardar_stock_inicial' }) }), 200);
+      await conEstado(app(solicitud(persona.token, '/app/operaciones/abrir_libro', 'POST', {
+        libro_id: libro,
+        fecha_arranque: fecha,
+        confirma_condicion_desde_arranque: true,
+        saldos: [
+          { fila: 'billetera:Mercado Pago', centavos: '300000' },
+          { fila: 'cobro:mercado_pago', centavos: '80000' },
+        ],
+      }), { params: Promise.resolve({ operacion: 'abrir_libro' }) }), 200);
+    }
+
+    await conPostgres(async (bd) => {
+      await bd`alter table public.cuentas disable trigger cuentas_base_inmutables`;
+      await bd`update public.cuentas set tipo_cuenta = null, nombre = 'Cobros QR Inventados' where id = ${qrId}`;
+      await bd`select finperz_privado.migrar_tipos_cuenta_qr()`;
+      await bd`alter table public.cuentas enable trigger cuentas_base_inmutables`;
+    });
+
+    const mes = abrirAntes ? '2026-02' : '2090-01';
+    const tablero = await conEstado(pendientesCierre(
+      solicitud(persona.token, `/libros/${libro}/periodos/${mes}/pendientes`),
+      { params: Promise.resolve({ id: libro, mes }) },
+    ), 200);
+    const vistaMapa = await conEstado(app(
+      solicitud(persona.token, '/app/operaciones/consultar_mapa_cobro', 'POST', { libro_id: libro }),
+      { params: Promise.resolve({ operacion: 'consultar_mapa_cobro' }) },
+    ), 200);
+    return { tablero, vistaMapa };
+  };
+
+  // Libro todavía no abierto: aviso corto sin mención de saldo en la cuenta vieja.
+  const sinAbrir = await crearLibroConNodoAmbiguo(false);
+  expect(sinAbrir.tablero.faltantes).toContain('mapa_cobro_cuentas_sin_resolver');
+  expect(sinAbrir.tablero.avisos_mapa_cobro).toHaveLength(1);
+  expect(sinAbrir.tablero.avisos_mapa_cobro[0]).toContain('Volvé a guardar el mapa de cobro.');
+  expect(sinAbrir.tablero.avisos_mapa_cobro[0]).not.toContain('puede tener saldo');
+
+  // Libro ya abierto: el aviso en bandeja (y en mapa) advierte que la cuenta vieja puede tener saldo y hay que revisarla antes de usar la nueva.
+  const abierto = await crearLibroConNodoAmbiguo(true);
+  expect(abierto.tablero.faltantes).toContain('mapa_cobro_cuentas_sin_resolver');
+  expect(abierto.tablero.avisos_mapa_cobro).toHaveLength(1);
+  expect(abierto.tablero.avisos_mapa_cobro[0]).toContain(
+    'La cuenta vieja puede tener saldo: revisala antes de usar la nueva.',
+  );
+  expect(abierto.vistaMapa.avisos).toHaveLength(1);
+  expect(abierto.vistaMapa.avisos[0]).toContain(
+    'La cuenta vieja puede tener saldo: revisala antes de usar la nueva.',
+  );
 });

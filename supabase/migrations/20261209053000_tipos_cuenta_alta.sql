@@ -570,12 +570,6 @@ begin
   from jsonb_array_elements(v_caminos_con_nodos) as cam(elem),
     lateral jsonb_array_elements(cam.elem->'nodos') with ordinality as nodo(elem, ord);
 
-  if 'mercado_pago' = any(v_canales) and v_cuenta_mp_qr.id is not null then
-    insert into finperz_privado.mapas_cobro_qr_previo (libro_id, cuenta_id)
-    values (p_libro, v_cuenta_mp_qr.id)
-    on conflict (libro_id) do update set cuenta_id = excluded.cuenta_id;
-  end if;
-
   perform finperz_privado.auditar(v_libro.sujeto_id, 'guardar_mapa_cobro', jsonb_build_object('libro_id', p_libro));
   return jsonb_build_object('libro_id', p_libro, 'caminos', finperz_privado.caminos_mapa_cobro(p_libro));
 end;
