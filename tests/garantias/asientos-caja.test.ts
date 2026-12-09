@@ -1057,3 +1057,282 @@ test('R1-B (mejoras de PR #104) · tipo_cuenta en GET /cuentas, drop migrar_tipo
 
   expect(sujeto).toBeTruthy();
 });
+
+test('R1-B (G7) · auditoría y control negativo en todas las escrituras nuevas (resumen Fudo, descartes, cuenta corriente, consumo interno, importador MP, propinas y reparto)', async () => {
+  const { persona, sujeto, libro } = await libroR1B();
+  const caja = await cuentaDe(persona, libro, '1.1.01.01');
+  const cliente = await conEstado(altaPorTipo(solicitud(persona.token, `/libros/${libro}/cuentas/alta`, 'POST', {
+    tipo_cuenta: 'cc_clientes', nombre: 'Cliente Auditoria Ejemplo', moneda: 'ARS',
+  }), contexto(libro)), 201);
+  const parMp = await conEstado(altaPorTipo(solicitud(persona.token, `/libros/${libro}/cuentas/alta`, 'POST', {
+    tipo_cuenta: 'billetera_mp', nombre: 'MP Auditoria', moneda: 'ARS', cobra_qr_point: true,
+  }), contexto(libro)), 201);
+
+  // Configurar medios base para las pruebas.
+  await conEstado(configurarMedio(solicitud(persona.token, `/libros/${libro}/medios-pago`, 'PUT', {
+    nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: caja.id, canal: 'salon',
+  }), contexto(libro)), 200);
+  await conEstado(configurarMedio(solicitud(persona.token, `/libros/${libro}/medios-pago`, 'PUT', {
+    nombre: 'Cuenta corriente', tipo_destino: 'cuenta_corriente_clientes', canal: 'salon',
+  }), contexto(libro)), 200);
+  await conEstado(configurarMedio(solicitud(persona.token, `/libros/${libro}/medios-pago`, 'PUT', {
+    nombre: 'Marketing', tipo_destino: 'consumo_interno', canal: 'salon',
+  }), contexto(libro)), 200);
+
+  // 1. configurar_medio_pago (consumo_interno) y configurar_billetera_mp
+  const comprobarAudMedio = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const res = await enSql(tx, 'configurar_medio_pago', {
+      libro_id: libro, nombre: 'Marketing G7', tipo_destino: 'consumo_interno', canal: 'salon',
+    });
+    const aud = await tx<{ id: string }[]>`
+      select id::text from public.auditoria
+      where sujeto_id = ${sujeto} and accion = 'configurar_medio_pago' and detalle->>'medio_pago_id' = ${String(res.id)}`;
+    expect(aud).toHaveLength(1);
+  };
+  await enTransaccionDePrueba(comprobarAudMedio);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.configurar_medio_pago(uuid,jsonb)',
+      `  perform finperz_privado.auditar(v_libro.sujeto_id, 'configurar_medio_pago', jsonb_build_object(
+    'libro_id', p_libro, 'medio_pago_id', v_medio.id, 'nombre', v_medio.nombre,
+    'tipo_destino', v_medio.tipo_destino, 'cuenta_id', v_medio.cuenta_id, 'canal', v_medio.canal));`,
+      '  perform 1;');
+    await expect(comprobarAudMedio(tx)).rejects.toThrow(/length of 1/);
+  });
+
+  const comprobarAudBilletera = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const antes = await tx<{ n: number }[]>`
+      select count(*)::int as n from public.auditoria where sujeto_id = ${sujeto} and accion = 'configurar_billetera_mp'`;
+    await enSql(tx, 'configurar_billetera_mp', {
+      libro_id: libro, nombre: 'MP Auditoria',
+      cuenta_acreditar_id: parMp.cuenta_acreditar.id, cuenta_disponible_id: parMp.cuenta_disponible.id,
+      alias_propios: ['Negocio Ejemplo'],
+    });
+    const despues = await tx<{ id: string }[]>`
+      select id::text from public.auditoria where sujeto_id = ${sujeto} and accion = 'configurar_billetera_mp'`;
+    expect(despues).toHaveLength(antes[0].n + 1);
+  };
+  await enTransaccionDePrueba(comprobarAudBilletera);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.configurar_billetera_mp(uuid,jsonb)',
+      `  perform finperz_privado.auditar(v_libro.sujeto_id, 'configurar_billetera_mp', jsonb_build_object(
+    'libro_id', p_libro, 'billetera_id', v_billetera.id, 'nombre', v_billetera.nombre,
+    'cuenta_acreditar_id', v_billetera.cuenta_acreditar_id, 'cuenta_disponible_id', v_billetera.cuenta_disponible_id,
+    'alias_propios', to_jsonb(v_billetera.alias_propios)));`,
+      '  perform 1;');
+    await expect(comprobarAudBilletera(tx)).rejects.toThrow(/length of/);
+  });
+
+  // Cargar datos de prueba para resumen, neto_cero, cuenta corriente, consumo interno y reparto.
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'importar_fudo', {
+      libro_id: libro, formato: 'fudo_ventas', nombre_archivo: 'g7-ventas.xlsx', huella: '7'.repeat(64),
+      filas: [
+        {
+          linea: 2, fecha: '2026-11-15', concepto: 'Venta G7 efectivo', sentido: 'entrada',
+          importe: '50000', propina: '0', medio_pago: 'Efectivo', tipo_movimiento: 'venta',
+          venta_id: 'G7-1', canal_origen: 'Salón', detalle: {}, requiere_ia: false,
+        },
+        {
+          linea: 3, fecha: '2026-11-16', concepto: 'Venta empatada G7', sentido: 'entrada',
+          importe: '20000', propina: '0', medio_pago: 'Efectivo', tipo_movimiento: 'venta',
+          venta_id: 'G7-2A', canal_origen: 'Salón', detalle: {}, requiere_ia: false,
+        },
+        {
+          linea: 4, fecha: '2026-11-16', concepto: 'Anulacion empatada G7', sentido: 'salida',
+          importe: '20000', propina: '0', medio_pago: 'Efectivo', tipo_movimiento: 'anulacion',
+          venta_id: 'G7-2B', canal_origen: 'Salón', detalle: {}, requiere_ia: false,
+        },
+        {
+          linea: 5, fecha: '2026-11-17', concepto: 'Venta CC G7', sentido: 'entrada',
+          importe: '40000', propina: '0', medio_pago: 'Cuenta corriente', tipo_movimiento: 'venta',
+          venta_id: 'G7-3', canal_origen: 'Salón', detalle: {}, requiere_ia: false,
+        },
+        {
+          linea: 6, fecha: '2026-11-17', concepto: 'Consumo interno G7', sentido: 'entrada',
+          importe: '90000', propina: '0', medio_pago: 'Marketing', tipo_movimiento: 'venta',
+          venta_id: 'G7-4', canal_origen: 'Salón', detalle: {}, requiere_ia: false,
+        },
+      ],
+    });
+    await enSql(tx, 'importar_fudo', {
+      libro_id: libro, formato: 'fudo_movimientos_caja', nombre_archivo: 'g7-reparto.xlsx', huella: '6'.repeat(64),
+      filas: [{
+        linea: 2, fecha: '2026-11-17', concepto: 'Reparto propina G7', sentido: 'salida',
+        importe: '10000', propina: '0', medio_pago: null, tipo_movimiento: 'movimiento_caja',
+        venta_id: 'G7-R', canal_origen: null, detalle: { comentario: 'Reparto propina G7' }, requiere_ia: false,
+      }],
+    });
+  }));
+
+  const pendG7 = await conEstado(bandeja(solicitud(persona.token, `/libros/${libro}/propuestas?estado=pendiente`), contexto(libro)), 200);
+  const propCc = pendG7.find((p: { concepto: string }) => p.concepto === 'Venta CC G7');
+  const propMkt = pendG7.find((p: { concepto: string }) => p.concepto === 'Consumo interno G7');
+  const propReparto = pendG7.find((p: { concepto: string }) => p.concepto === 'Reparto propina G7');
+  expect(propCc).toBeDefined();
+  expect(propMkt).toBeDefined();
+  expect(propReparto).toBeDefined();
+
+  // 2. confirmar_resumen_ventas_fudo (con asiento)
+  const comprobarAudResumen = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const res = await enSql(tx, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: '2026-11-15' });
+    const aud = await tx<{ id: string }[]>`
+      select id::text from public.auditoria
+      where sujeto_id = ${sujeto} and accion = 'confirmar_resumen_ventas_fudo'
+        and detalle->>'asiento_id' = ${String(res.asiento_id)}`;
+    expect(aud).toHaveLength(1);
+  };
+  await enTransaccionDePrueba(comprobarAudResumen);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.confirmar_resumen_ventas_fudo(uuid,date)',
+      `  perform finperz_privado.auditar(v_libro.sujeto_id, 'confirmar_resumen_ventas_fudo', jsonb_build_object(
+    'libro_id', p_libro, 'fecha', p_fecha::text, 'asiento_id', v_asiento.id,
+    'numero', v_asiento.numero, 'propuestas', cardinality(v_ids)));`,
+      '  perform 1;');
+    await expect(comprobarAudResumen(tx)).rejects.toThrow(/length of 1/);
+  });
+
+  // 3. confirmar_resumen_ventas_fudo (descarte neto_cero_del_dia)
+  const comprobarAudNetoCero = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: '2026-11-16' });
+    const aud = await tx<{ id: string }[]>`
+      select id::text from public.auditoria
+      where sujeto_id = ${sujeto} and accion = 'confirmar_resumen_ventas_fudo'
+        and detalle->>'fecha' = '2026-11-16' and detalle->>'motivo_descarte' = 'neto_cero_del_dia'`;
+    expect(aud).toHaveLength(1);
+  };
+  await enTransaccionDePrueba(comprobarAudNetoCero);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.confirmar_resumen_ventas_fudo(uuid,date)',
+      `    perform finperz_privado.auditar(v_libro.sujeto_id, 'confirmar_resumen_ventas_fudo', jsonb_build_object(
+      'libro_id', p_libro, 'fecha', p_fecha::text, 'asiento_id', null, 'numero', null,
+      'propuestas', cardinality(v_ids), 'descartadas', true, 'motivo_descarte', 'neto_cero_del_dia'));`,
+      '    perform 1;');
+    await expect(comprobarAudNetoCero(tx)).rejects.toThrow(/length of 1/);
+  });
+
+  // 4. corregir_propuesta (cuenta corriente cliente_cuenta_id)
+  const comprobarAudCc = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'corregir_propuesta', { propuesta_id: propCc.id, cliente_cuenta_id: cliente.id });
+    const aud = await tx<{ id: string }[]>`
+      select id::text from public.auditoria
+      where sujeto_id = ${sujeto} and accion = 'corregir_propuesta'
+        and detalle->>'propuesta_id' = ${propCc.id} and detalle->>'cliente_cuenta_id' = ${cliente.id}`;
+    expect(aud).toHaveLength(1);
+  };
+  await enTransaccionDePrueba(comprobarAudCc);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint)',
+      `    perform finperz_privado.auditar(v_libro.sujeto_id, 'corregir_propuesta', jsonb_build_object(
+      'propuesta_id', p_propuesta, 'cliente_cuenta_id', p_cliente_cuenta));`,
+      '    perform 1;');
+    await expect(comprobarAudCc(tx)).rejects.toThrow(/length of 1/);
+  });
+
+  // 5. corregir_propuesta (consumo interno costo_centavos)
+  const comprobarAudCosto = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'corregir_propuesta', { propuesta_id: propMkt.id, costo_centavos: '30000' });
+    const aud = await tx<{ id: string }[]>`
+      select id::text from public.auditoria
+      where sujeto_id = ${sujeto} and accion = 'corregir_propuesta'
+        and detalle->>'propuesta_id' = ${propMkt.id} and detalle->>'costo_centavos' = '30000'`;
+    expect(aud).toHaveLength(1);
+  };
+  await enTransaccionDePrueba(comprobarAudCosto);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint)',
+      `    perform finperz_privado.auditar(v_libro.sujeto_id, 'corregir_propuesta', jsonb_build_object(
+      'propuesta_id', p_propuesta, 'costo_centavos', p_costo_centavos::text));`,
+      '    perform 1;');
+    await expect(comprobarAudCosto(tx)).rejects.toThrow(/length of 1/);
+  });
+
+  // 6. importar_movimientos_mp
+  const comprobarAudMp = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const res = await enSql(tx, 'importar_movimientos_mp', {
+      libro_id: libro, billetera_id: parMp.billetera_mp.id,
+      nombre_archivo: 'g7-mp.csv', huella: '5'.repeat(64),
+      filas: [{
+        linea: 2, fecha: '2026-11-17', tipo_transaccion: 'Transferencia recibida Negocio Ejemplo',
+        contraparte: 'Negocio Ejemplo', operacion_mp_id: 'MP-G7-1', monto_neto_centavos: '120000', saldo_centavos: '120000',
+      }],
+    });
+    const aud = await tx<{ id: string }[]>`
+      select id::text from public.auditoria
+      where sujeto_id = ${sujeto} and accion = 'importar_movimientos_mp'
+        and detalle->>'importacion_id' = ${String(res.id)}`;
+    expect(aud).toHaveLength(1);
+  };
+  await enTransaccionDePrueba(comprobarAudMp);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.importar_movimientos_mp(uuid,jsonb)',
+      `  perform finperz_privado.auditar(v_libro.sujeto_id, 'importar_movimientos_mp', jsonb_build_object(
+    'libro_id', p_libro, 'billetera_id', v_billetera.id, 'importacion_id', v_importacion_id,
+    'insertadas', v_insertadas, 'propuestas', v_propuestas_creadas, 'traspasos', v_traspasos_detectados));`,
+      '  perform 1;');
+    await expect(comprobarAudMp(tx)).rejects.toThrow(/length of 1/);
+  });
+
+  // Importar realmente 2 propinas MP para probar auditoría de descartar_propina_mp y confirmar_propuestas (propina + reparto).
+  await conEstado(importarMovimientosMp(
+    solicitud(persona.token, `/libros/${libro}/importaciones/mercado-pago/movimientos`, 'POST', {
+      billetera_id: parMp.billetera_mp.id,
+      nombre_archivo: 'g7-mp-real.csv',
+      contenido: [
+        'FECHA;TIPO TRANSACCIÓN;ID;MONTO NETO;SALDO',
+        '17/11/2026;Transferencia recibida Negocio Ejemplo;MP-G7-DESC;1.100,00;1.100,00',
+        '17/11/2026;Transferencia recibida Negocio Ejemplo;MP-G7-CONF;1.200,00;2.300,00',
+      ].join('\n'),
+    }),
+    contexto(libro),
+  ), 201);
+  const pendMpG7 = await conEstado(bandeja(solicitud(persona.token, `/libros/${libro}/propuestas?estado=pendiente`), contexto(libro)), 200);
+  const propDesc = pendMpG7.find((p: { importe_centavos: string }) => p.importe_centavos === '110000');
+  const propConf = pendMpG7.find((p: { importe_centavos: string }) => p.importe_centavos === '120000');
+  expect(propDesc).toBeDefined();
+  expect(propConf).toBeDefined();
+
+  // 7. descartar_propina_mp («no es propina»)
+  const comprobarAudDescarte = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'descartar_propina_mp', { libro_id: libro, propuesta_id: propDesc.id });
+    const aud = await tx<{ id: string }[]>`
+      select id::text from public.auditoria
+      where sujeto_id = ${sujeto} and accion = 'descartar_propina_mp' and detalle->>'propuesta_id' = ${propDesc.id}`;
+    expect(aud).toHaveLength(1);
+  };
+  await enTransaccionDePrueba(comprobarAudDescarte);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.descartar_propina_mp(uuid,uuid)',
+      `  perform finperz_privado.auditar(v_libro.sujeto_id, 'descartar_propina_mp', jsonb_build_object(
+    'libro_id', p_libro, 'propuesta_id', p_propuesta));`,
+      '  perform 1;');
+    await expect(comprobarAudDescarte(tx)).rejects.toThrow(/length of 1/);
+  });
+
+  // 8. confirmar_propuestas (propina MP + reparto de propinas)
+  const comprobarAudConfirmar = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const antes = await tx<{ n: number }[]>`
+      select count(*)::int as n from public.auditoria where sujeto_id = ${sujeto} and accion = 'confirmar_propuestas'`;
+    await enSql(tx, 'confirmar_propuestas', { libro_id: libro, propuestas: [propConf.id, propReparto.id] });
+    const despues = await tx<{ id: string }[]>`
+      select id::text from public.auditoria where sujeto_id = ${sujeto} and accion = 'confirmar_propuestas'`;
+    expect(despues).toHaveLength(antes[0].n + 1);
+  };
+  await enTransaccionDePrueba(comprobarAudConfirmar);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.confirmar_propuestas(uuid,jsonb)',
+      `  perform finperz_privado.auditar(v_libro.sujeto_id, 'confirmar_propuestas', jsonb_build_object(
+    'libro_id', p_libro, 'asientos', v_resultado));`,
+      '  perform 1;');
+    await expect(comprobarAudConfirmar(tx)).rejects.toThrow(/length of/);
+  });
+});
