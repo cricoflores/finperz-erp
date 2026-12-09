@@ -85,5 +85,5 @@ Las fechas de negocio se calculan en hora argentina. Los instantes se guardan co
 - No subas secretos, bases de datos, archivos `.env` ni respuestas crudas de modelos.
 - No modifiques una migración ya mergeada: se agrega una nueva.
 - No copies código de Bigcapital ni de ERPNext (decisión D-002), aunque su licencia lo permita. Otro código ajeno, solo con licencia compatible y con su aviso de autoría.
-- Las pantallas siguen el manual de marca de finperz (`.claude/skills/finperz-ui/SKILL.md`). Antes de cambiar una pantalla, Cristian aprueba qué se toca.
+- Las pantallas siguen el manual de marca de finperz (`.claude/skills/finperz-ui/SKILL.md`). Antes de cambiar una pantalla, Cristian aprueba qué se toca. Excepción (2026-12-09): si Cristian ya aprobó qué hace la pantalla, los textos (botones, avisos, etiquetas) los decide el CEO.
 - Escribí en **español rioplatense** en documentación, mensajes de commit, issues y PRs. Los nombres de tablas y funciones van en español (`asientos`, `renglones`, `revertir_asiento`).

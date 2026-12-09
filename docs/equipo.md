@@ -30,9 +30,8 @@ Todos pueden escribir análisis en `docs/referencias/`, cada uno desde su mirada
 2. El CEO reparte al equipo Claude por mensajes entre sesiones, y le pasa las fichas al CTO de OpenBot.
 3. **Circuito de una ficha:** el CTO de OpenBot se la da a Codex, Claude Potente o Claude Tanqui → el Revisador Neon revisa → el Arquitecto y el Experto revisan lo crítico y lo contable, directo en el PR → el CEO publica la revisión unificada si hace falta, mergea y avisa.
 4. **Regla de modelos:** nadie aprueba su propio trabajo. Si programó un Claude, el Revisador Neon revisa además el último commit (el Arquitecto también es Claude).
-5. El CEO le trae a Cristian solo decisiones y avances.
-6. **Qué decide el CEO y qué va a Cristian** (aprobado por Cristian, dic-2026): los textos de pantalla (botones, avisos, etiquetas) y los detalles técnicos los decide el CEO cuando la funcionalidad de esa pantalla ya está aprobada. Va a Cristian todo lo que cambie qué hace el sistema, el alcance, el modelo de datos, el stack o la visión.
-7. **Avisos a Cristian:** solo cuando tiene que decidir o hacer algo, o cuando se mergea algo importante. Las novedades de rutina no se le informan.
+5. El CEO le escribe a Cristian solo cuando él tiene que decidir o hacer algo (regla de Cristian, 2026-12-09). Las novedades de rutina no se le informan.
+6. **Textos de pantalla** (regla de Cristian, 2026-12-09): los textos de botones, avisos y etiquetas los decide el CEO cuando Cristian ya aprobó qué hace esa pantalla. Todo lo que cambie qué hace el sistema sigue yendo a Cristian.
 
 **Al retomar en una sesión nueva:** leer primero `docs/estado.md`. Los IDs de sesión de la tabla pueden cambiar si el equipo se muda de cuenta.
 
