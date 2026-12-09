@@ -79,21 +79,21 @@ begin
     if v_saldos.id is null then continue; end if;
     select count(*) into v_cant
       from public.cuentas c
-      where c.libro_id = v_libro.id and c.padre_id = v_saldos.id
+      where c.libro_id = v_libro.id and (c.padre_id = v_saldos.id or c.codigo_padre = v_saldos.codigo)
         and not c.es_base and c.activa and c.tipo_cuenta is null
         and lower(btrim(c.nombre)) = 'mercado pago qr y point a acreditar';
     if v_cant = 1 then
       select * into strict v_cta
         from public.cuentas c
-        where c.libro_id = v_libro.id and c.padre_id = v_saldos.id
+        where c.libro_id = v_libro.id and (c.padre_id = v_saldos.id or c.codigo_padre = v_saldos.codigo)
           and not c.es_base and c.activa and c.tipo_cuenta is null
           and lower(btrim(c.nombre)) = 'mercado pago qr y point a acreditar';
-      alter table public.cuentas disable trigger cuentas_tipo_inmutable;
+      alter table public.cuentas disable trigger cuentas_base_inmutables;
       update public.cuentas set tipo_cuenta = 'pasarela_cobro' where id = v_cta.id;
-      alter table public.cuentas enable trigger cuentas_tipo_inmutable;
-      insert into finperz_privado.mapas_cobro_qr_previo (libro_id, cuenta_id, guardado_en)
-      values (v_libro.id, v_cta.id, now())
-      on conflict (libro_id) do update set cuenta_id = excluded.cuenta_id, guardado_en = now();
+      alter table public.cuentas enable trigger cuentas_base_inmutables;
+      insert into finperz_privado.mapas_cobro_qr_previo (libro_id, cuenta_id)
+      values (v_libro.id, v_cta.id)
+      on conflict (libro_id) do update set cuenta_id = excluded.cuenta_id;
 
       -- M12: si no hay dueño en membresias, emitir notice en lugar de silenciarlo.
       select usuario_id into v_actor from public.membresias
@@ -322,8 +322,12 @@ begin
   select * into v_resultado from finperz_privado.filas_de_cuentas(p_libro, v_sujeto.id, v_estructura, 'billetera', v_bancos.codigo, null, v_resultado.usados);
 
   for v_fila_bil in select f from jsonb_array_elements(v_resultado.filas) f loop
-    v_es_mp := (lower(btrim(v_fila_bil->>'nombre')) = any(v_proveedores_mp))
-      or (lower(btrim(v_fila_bil->>'nombre')) = 'mercado pago');
+    v_es_mp := case
+      when v_estructura ? 'billeteras_proveedor' then
+        lower(btrim(v_fila_bil->>'nombre')) = any(v_proveedores_mp)
+      else
+        lower(btrim(v_fila_bil->>'nombre')) = 'mercado pago'
+    end;
     if v_es_mp and (v_fila_bil->>'nueva')::boolean and v_mp_disp.id is not null then
       -- M4: vincular la billetera MP previa del libro (ej. «MP Local Centro · disponible»).
       v_fila_bil := v_fila_bil || jsonb_build_object(
@@ -878,14 +882,15 @@ begin
 
   select * into strict v_cuenta_origen from public.cuentas where id = (p_datos->>'cuenta_id')::uuid;
   if v_cuenta_origen.rol = 'bancos_plataformas'
-     or v_cuenta_origen.tipo_cuenta = 'billetera_mp'
+     or v_cuenta_origen.tipo_cuenta in ('billetera_mp', 'pasarela_cobro')
      or exists (
        select 1 from public.billeteras_mp b
-       where b.libro_id = p_libro and b.cuenta_disponible_id = v_cuenta_origen.id
+       where b.libro_id = p_libro
+         and (b.cuenta_disponible_id = v_cuenta_origen.id or b.cuenta_acreditar_id = v_cuenta_origen.id)
      ) then
     raise sqlstate 'FZ409' using
       constraint = 'csv_generico_billetera_mp_bloqueado',
-      message = 'En R1 el CSV genérico no admite billeteras de Mercado Pago ni el rubro Bancos y plataformas como origen: usá el importador de movimientos de Mercado Pago.';
+      message = 'En R1 el CSV genérico no admite billeteras o cuentas a acreditar de Mercado Pago ni el rubro Bancos y plataformas como origen: usá el importador de movimientos de Mercado Pago.';
   end if;
 
   v_cantidad := jsonb_array_length(p_datos->'filas');
@@ -1107,6 +1112,120 @@ end;
 $$;
 
 -- 8. Actualizar importar_fudo para soportar cliente_cuenta_id automático en cuenta corriente y consumo_interno.
+-- 8a. Extensión de medios_pago y configurar_medio_pago para soportar tipo_destino = 'consumo_interno' (#86).
+alter table public.medios_pago
+  drop constraint if exists medios_pago_tipo_destino_check,
+  add constraint medios_pago_tipo_destino_check
+    check (tipo_destino in ('cuenta', 'cuenta_corriente_clientes', 'consumo_interno')),
+  drop constraint if exists medios_pago_destino_completo,
+  add constraint medios_pago_destino_completo check (
+    (tipo_destino is null and cuenta_id is null and canal is null)
+    or (tipo_destino = 'cuenta' and cuenta_id is not null and canal is not null)
+    or (tipo_destino = 'cuenta_corriente_clientes' and cuenta_id is null and canal is not null)
+    or (tipo_destino = 'consumo_interno' and cuenta_id is null and canal is not null)
+  );
+
+create or replace function finperz_privado.configurar_medio_pago(p_libro uuid, p_datos jsonb)
+returns jsonb language plpgsql set search_path = '' as $$
+declare
+  v_libro public.libros;
+  v_nombre text := btrim(coalesce(p_datos->>'nombre', ''));
+  v_tipo text := p_datos->>'tipo_destino';
+  v_cuenta uuid := nullif(p_datos->>'cuenta_id', '')::uuid;
+  v_canal text := p_datos->>'canal';
+  v_medio public.medios_pago;
+  v_venta_cta public.cuentas;
+  v_caja_cta public.cuentas;
+  v_pub_cta public.cuentas;
+  v_cmv_cta public.cuentas;
+begin
+  select * into v_libro from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver');
+  if not found then raise no_data_found; end if;
+  perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);
+
+  if length(v_nombre) not between 1 and 120 then
+    raise sqlstate 'FZ400' using message = 'Indicá un nombre de medio de pago de entre 1 y 120 caracteres.';
+  end if;
+  if v_tipo not in ('cuenta', 'cuenta_corriente_clientes', 'consumo_interno') then
+    raise sqlstate 'FZ400' using message = 'Elegí un destino válido: cuenta contable, cuenta corriente de clientes o consumo interno.';
+  end if;
+  if v_canal not in ('salon', 'delivery') then
+    raise sqlstate 'FZ400' using message = 'Elegí un canal válido: salón o delivery.';
+  end if;
+  if v_tipo = 'cuenta' then
+    if v_cuenta is null or not finperz_privado.cuenta_para_propuestas(v_libro, v_cuenta) then
+      raise sqlstate 'FZ400' using message = 'La cuenta de destino tiene que ser imputable, activa y en la moneda del libro.';
+    end if;
+  elsif v_tipo = 'cuenta_corriente_clientes' then
+    if v_cuenta is not null then
+      raise sqlstate 'FZ400' using message = 'Cuenta corriente de clientes no lleva cuenta fija: usa subcuenta por persona.';
+    end if;
+  else
+    if v_cuenta is not null then
+      raise sqlstate 'FZ400' using message = 'Consumo interno no lleva cuenta de cobro: va al costo contra publicidad y CMV.';
+    end if;
+  end if;
+
+  insert into public.medios_pago (libro_id, nombre, tipo_destino, cuenta_id, canal, actualizado_en, actualizado_por)
+  values (p_libro, v_nombre, v_tipo, v_cuenta, v_canal, now(), auth.uid())
+  on conflict (libro_id, nombre_normalizado) do update
+    set nombre = excluded.nombre,
+        tipo_destino = excluded.tipo_destino,
+        cuenta_id = excluded.cuenta_id,
+        canal = excluded.canal,
+        actualizado_en = now(),
+        actualizado_por = auth.uid()
+  returning * into v_medio;
+
+  if v_tipo = 'cuenta' then
+    v_venta_cta := finperz_privado.cuenta_por_rol(p_libro, case when v_canal = 'delivery' then 'ventas_delivery' else 'ventas_salon' end);
+    update public.propuestas
+      set cuenta_origen_id = v_cuenta,
+          contrapartida_id = case
+            when fudo_tipo in ('venta', 'anulacion') and corregida_por is null and not requiere_ia
+              then case when finperz_privado.cuenta_para_propuestas(v_libro, v_venta_cta.id) then v_venta_cta.id else null end
+            else contrapartida_id
+          end
+      where libro_id = p_libro and medio_pago_id = v_medio.id and asiento_id is null;
+  elsif v_tipo = 'consumo_interno' then
+    v_pub_cta := finperz_privado.cuenta_por_rol(p_libro, 'publicidad');
+    v_cmv_cta := finperz_privado.cuenta_por_rol(p_libro, 'cmv');
+    update public.propuestas
+      set fudo_tipo = 'consumo_interno',
+          cuenta_origen_id = coalesce(v_cmv_cta.id, cuenta_origen_id),
+          contrapartida_id = v_pub_cta.id,
+          requiere_ia = true
+      where libro_id = p_libro and medio_pago_id = v_medio.id
+        and fudo_tipo in ('venta', 'anulacion', 'consumo_interno')
+        and asiento_id is null;
+  else
+    v_caja_cta := finperz_privado.cuenta_por_rol(p_libro, 'caja');
+    update public.propuestas
+      set cuenta_origen_id = coalesce(v_caja_cta.id, cuenta_origen_id),
+          contrapartida_id = case
+            when fudo_tipo in ('venta', 'anulacion') and corregida_por is null
+              then null
+            else contrapartida_id
+          end
+      where libro_id = p_libro and medio_pago_id = v_medio.id and asiento_id is null;
+  end if;
+
+  perform finperz_privado.auditar(v_libro.sujeto_id, 'configurar_medio_pago', jsonb_build_object(
+    'libro_id', p_libro, 'medio_pago_id', v_medio.id, 'nombre', v_medio.nombre,
+    'tipo_destino', v_medio.tipo_destino, 'cuenta_id', v_medio.cuenta_id, 'canal', v_medio.canal));
+
+  return jsonb_build_object(
+    'id', v_medio.id,
+    'libro_id', v_medio.libro_id,
+    'nombre', v_medio.nombre,
+    'tipo_destino', v_medio.tipo_destino,
+    'cuenta_id', v_medio.cuenta_id,
+    'canal', v_medio.canal,
+    'estado', v_medio.estado
+  );
+end;
+$$;
+
 create or replace function finperz_privado.importar_fudo(p_libro uuid, p_datos jsonb)
 returns jsonb language plpgsql set search_path = '' as $$
 declare
@@ -1127,11 +1246,14 @@ declare
   v_contrapartida uuid;
   v_cliente_cuenta uuid;
   v_cliente_nombre text;
+  v_cc_matches uuid[];
   v_regla public.reglas;
   v_cta_salon public.cuentas;
   v_cta_delivery public.cuentas;
   v_cta_publicidad public.cuentas;
   v_cta_cmv public.cuentas;
+  v_cta_propinas public.cuentas;
+  v_cta_adelantos public.cuentas;
   v_venta_salon uuid;
   v_venta_delivery uuid;
   v_abiertas jsonb := '[]'::jsonb;
@@ -1142,6 +1264,9 @@ declare
   v_clasificadas integer := 0;
   v_mes date;
   v_costo_interno bigint;
+  v_fudo_tipo text;
+  v_requiere_ia boolean;
+  v_concepto_norm text;
 begin
   select * into v_libro from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver');
   if not found then raise no_data_found; end if;
@@ -1237,6 +1362,8 @@ begin
   end if;
   v_cta_publicidad := finperz_privado.cuenta_por_rol(p_libro, 'publicidad');
   v_cta_cmv := finperz_privado.cuenta_por_rol(p_libro, 'cmv');
+  v_cta_propinas := finperz_privado.cuenta_por_rol(p_libro, 'propinas');
+  v_cta_adelantos := finperz_privado.cuenta_por_rol(p_libro, 'adelantos_personal');
 
   for v_fila in
     select
@@ -1283,34 +1410,50 @@ begin
     v_contrapartida := null;
     v_cliente_cuenta := null;
     v_regla := null;
+    v_fudo_tipo := v_fila.tipo_movimiento;
+    v_requiere_ia := v_fila.requiere_ia;
 
-    if v_fila.tipo_movimiento = 'consumo_interno' then
+    if v_fudo_tipo = 'consumo_interno'
+       or (v_formato = 'fudo_ventas' and v_medio.id is not null and v_medio.estado = 'asignado' and v_medio.tipo_destino = 'consumo_interno') then
+      v_fudo_tipo := 'consumo_interno';
       v_costo_interno := case when coalesce(v_fila.detalle->>'costo_centavos', '') ~ '^[0-9]{1,18}$'
         then (v_fila.detalle->>'costo_centavos')::bigint else 0 end;
-      if v_costo_interno > 0 and v_cta_publicidad.id is not null and v_cta_cmv.id is not null then
+      if v_cta_cmv.id is not null then
         v_cuenta_origen := v_cta_cmv.id;
+      end if;
+      if v_cta_publicidad.id is not null then
         v_contrapartida := v_cta_publicidad.id;
+      end if;
+      if v_costo_interno > 0 and v_cta_publicidad.id is not null and v_cta_cmv.id is not null then
         v_clasificadas := v_clasificadas + 1;
+      else
+        v_requiere_ia := true;
       end if;
     elsif v_formato = 'fudo_ventas' then
+      -- Propinas de Fudo: si la hoja Propinas trae > 0, la venta va a revisión; la fuente es MP (#86).
+      if v_fila.propina::bigint > 0 then
+        v_requiere_ia := true;
+      end if;
       if v_medio.id is not null and v_medio.estado = 'asignado' and v_medio.tipo_destino = 'cuenta' then
         v_cuenta_origen := v_medio.cuenta_id;
-        if not v_fila.requiere_ia then
+        if not v_requiere_ia then
           v_contrapartida := case when v_medio.canal = 'delivery' then v_venta_delivery else v_venta_salon end;
           if v_contrapartida is not null then v_clasificadas := v_clasificadas + 1; end if;
         end if;
       elsif v_medio.id is not null and v_medio.estado = 'asignado' and v_medio.tipo_destino = 'cuenta_corriente_clientes' then
         v_cliente_nombre := nullif(btrim(coalesce(v_fila.detalle->>'cliente', '')), '');
         if v_cliente_nombre is not null then
-          select c.id into v_cliente_cuenta
+          select coalesce(array_agg(c.id), '{}'::uuid[]) into v_cc_matches
             from public.cuentas c
             where c.libro_id = p_libro and c.tipo_cuenta = 'cc_clientes' and c.activa and c.imputable
-              and finperz_privado.normalizar_texto_mp(c.nombre) = finperz_privado.normalizar_texto_mp(v_cliente_nombre)
-            limit 1;
+              and finperz_privado.normalizar_texto_mp(c.nombre) = finperz_privado.normalizar_texto_mp(v_cliente_nombre);
+          if cardinality(v_cc_matches) = 1 then
+            v_cliente_cuenta := v_cc_matches[1];
+          end if;
         end if;
         if v_cliente_cuenta is not null then
           v_cuenta_origen := v_cliente_cuenta;
-          if not v_fila.requiere_ia then
+          if not v_requiere_ia then
             v_contrapartida := case when v_medio.canal = 'delivery' then v_venta_delivery else v_venta_salon end;
             if v_contrapartida is not null then v_clasificadas := v_clasificadas + 1; end if;
           end if;
@@ -1320,12 +1463,31 @@ begin
       if v_medio.id is not null and v_medio.estado = 'asignado' and v_medio.tipo_destino = 'cuenta' then
         v_cuenta_origen := v_medio.cuenta_id;
       end if;
-      select * into v_regla from public.reglas r
-        where r.libro_id = p_libro and r.activa and position(r.patron in lower(v_fila.concepto)) > 0
-        order by length(r.patron) desc, r.aprobada_en, r.id limit 1;
-      if found then
-        v_contrapartida := v_regla.contrapartida_id;
+      v_concepto_norm := finperz_privado.normalizar_texto_mp(
+        coalesce(nullif(btrim(coalesce(v_fila.detalle->>'comentario', '')), ''), v_fila.concepto)
+      );
+      -- B.4 (#86 §3): egreso de caja con comentario «propina» propone Debe propinas / Haber caja (antes que reglas genéricas).
+      if v_formato = 'fudo_movimientos_caja' and v_fila.sentido = 'salida'
+         and v_concepto_norm like '%propina%'
+         and finperz_privado.cuenta_para_propuestas(v_libro, v_cta_propinas.id) then
+        v_contrapartida := v_cta_propinas.id;
         v_clasificadas := v_clasificadas + 1;
+      else
+        select * into v_regla from public.reglas r
+          where r.libro_id = p_libro and r.activa and position(r.patron in lower(v_fila.concepto)) > 0
+          order by length(r.patron) desc, r.aprobada_en, r.id limit 1;
+        if found then
+          v_contrapartida := v_regla.contrapartida_id;
+          v_clasificadas := v_clasificadas + 1;
+        elsif v_formato = 'fudo_movimientos_caja' and v_fila.sentido = 'salida'
+              and v_concepto_norm like '%adelanto%'
+              and finperz_privado.cuenta_para_propuestas(v_libro, v_cta_adelantos.id) then
+          v_contrapartida := v_cta_adelantos.id;
+          v_clasificadas := v_clasificadas + 1;
+        elsif v_formato = 'fudo_movimientos_caja'
+              and nullif(btrim(coalesce(v_fila.detalle->>'comentario', '')), '') is null then
+          v_requiere_ia := true;
+        end if;
       end if;
     end if;
 
@@ -1337,8 +1499,8 @@ begin
     values (
       p_libro, v_id, v_fila.linea, v_fila.fecha, btrim(v_fila.concepto), v_fila.sentido, v_fila.importe::bigint,
       v_cuenta_origen, v_contrapartida, v_regla.id, v_cliente_cuenta,
-      v_medio_id, v_fila.tipo_movimiento, v_fila.propina::bigint, v_fila.venta_id, v_fila.canal_origen,
-      v_fila.detalle, v_fila.requiere_ia
+      v_medio_id, v_fudo_tipo, v_fila.propina::bigint, v_fila.venta_id, v_fila.canal_origen,
+      v_fila.detalle, v_requiere_ia
     );
   end loop;
 
@@ -1401,6 +1563,11 @@ begin
     order by importacion_id, linea
     for update
   loop
+    if coalesce(v_prop.fudo_propina, 0) > 0 then
+      raise sqlstate 'FZ409' using
+        constraint = 'propuestas_fudo_propina_en_revision',
+        message = format('La venta de la línea %s trae propina en Fudo y va a revisión: las propinas se registran desde Mercado Pago.', v_prop.linea);
+    end if;
     if v_prop.requiere_ia then
       raise sqlstate 'FZ409' using
         constraint = 'propuestas_fudo_requiere_revision',
@@ -1446,19 +1613,14 @@ begin
     end if;
 
     v_signo := case when v_prop.fudo_tipo = 'anulacion' or v_prop.sentido = 'salida' then -1 else 1 end;
-    v_prop_actual := coalesce(v_prop.fudo_propina, 0);
 
-    -- Al debe del medio de cobro va el importe + la propina cobrada en ese medio (si hubiera).
+    -- El resumen diario nunca asienta propinas de Fudo (la fuente es MP).
     v_prev := coalesce((v_neto_cobros->>(v_cuenta_cobro::text))::bigint, 0);
-    v_neto_cobros := v_neto_cobros || jsonb_build_object(v_cuenta_cobro::text, (v_prev + v_signo * (v_prop.importe + v_prop_actual))::text);
+    v_neto_cobros := v_neto_cobros || jsonb_build_object(v_cuenta_cobro::text, (v_prev + v_signo * v_prop.importe)::text);
 
-    -- Al haber de ventas va SOLO el importe de venta (sin propinas, R1.4).
+    -- Al haber de ventas va el importe neto de venta (sin propinas, R1.4).
     v_prev := coalesce((v_neto_ventas->>(v_cuenta_venta::text))::bigint, 0);
     v_neto_ventas := v_neto_ventas || jsonb_build_object(v_cuenta_venta::text, (v_prev + v_signo * v_prop.importe)::text);
-
-    if v_prop_actual > 0 then
-      v_neto_propinas := v_neto_propinas + v_signo * v_prop_actual;
-    end if;
 
     v_ids := array_append(v_ids, v_prop.id);
   end loop;
@@ -1468,16 +1630,14 @@ begin
     return jsonb_build_object('fecha', p_fecha::text, 'asiento_id', null, 'numero', null, 'propuestas', 0);
   end if;
 
-  if v_neto_propinas <> 0 and not finperz_privado.cuenta_para_propuestas(v_libro, v_cta_propinas.id) then
-    raise sqlstate 'FZ409' using message = 'El libro necesita la cuenta de Propinas a distribuir activa e imputable.';
-  end if;
-
   -- Si las anulaciones empatan exactamente con las ventas del día y todo netea a 0, no se genera asiento vacío.
   if not exists (select 1 from jsonb_each_text(v_neto_cobros) where value::bigint <> 0)
-     and not exists (select 1 from jsonb_each_text(v_neto_ventas) where value::bigint <> 0)
-     and v_neto_propinas = 0 then
+     and not exists (select 1 from jsonb_each_text(v_neto_ventas) where value::bigint <> 0) then
     update public.propuestas set descartada = true, motivo_descarte = 'neto_cero_del_dia'
       where id = any(v_ids);
+    perform finperz_privado.auditar(v_libro.sujeto_id, 'confirmar_resumen_ventas_fudo', jsonb_build_object(
+      'libro_id', p_libro, 'fecha', p_fecha::text, 'asiento_id', null, 'numero', null,
+      'propuestas', cardinality(v_ids), 'descartadas', true, 'motivo_descarte', 'neto_cero_del_dia'));
     return jsonb_build_object('fecha', p_fecha::text, 'asiento_id', null, 'numero', null, 'propuestas', cardinality(v_ids));
   end if;
 
@@ -1519,17 +1679,6 @@ begin
       case when v_kv.monto > 0 then v_monto else 0 end,
       v_libro.moneda_base);
   end loop;
-
-  -- Renglón de propinas (haber si neto > 0, debe si neto < 0; nunca suma a ventas).
-  if v_neto_propinas <> 0 then
-    v_orden := v_orden + 1;
-    v_monto := abs(v_neto_propinas);
-    insert into public.renglones (asiento_id, orden, cuenta_id, debe, haber, moneda)
-    values (v_asiento.id, v_orden, v_cta_propinas.id,
-      case when v_neto_propinas < 0 then v_monto else 0 end,
-      case when v_neto_propinas > 0 then v_monto else 0 end,
-      v_libro.moneda_base);
-  end if;
 
   update public.propuestas set asiento_id = v_asiento.id where id = any(v_ids);
 
@@ -1591,6 +1740,11 @@ begin
   v_diferencia := v_contado - v_saldo_libro;
 
   if v_diferencia <> 0 then
+    if v_contexto.actor_tipo <> 'persona' then
+      raise sqlstate 'FZ403' using
+        constraint = 'arqueo_diferencia_solo_persona',
+        message = 'Una diferencia de arqueo de caja solo puede registrarla una persona.';
+    end if;
     if v_motivo is null or length(v_motivo) > 300 then
       raise sqlstate 'FZ400' using
         constraint = 'arqueo_caja_motivo_obligatorio',
@@ -1771,7 +1925,8 @@ begin
       continue;
     end if;
 
-    -- Criterio 9: cruce con pago de Fudo de medio «transferencia» (±1 día, mismo importe exacto).
+    -- Criterio 9: cruce con pago de Fudo cuyo medio apunte a la cuenta disponible de ESTA billetera (±1 día, mismo importe exacto).
+    -- Un medio «Transferencia Banco» que apunta a un banco real nunca anula una propina de MP.
     select exists (
       select 1 from public.propuestas p
       join public.medios_pago mp on mp.id = p.medio_pago_id
@@ -1779,6 +1934,8 @@ begin
         and not p.descartada
         and p.importe = v_pend.monto_neto_centavos
         and abs(p.fecha - v_pend.fecha) <= 1
+        and mp.tipo_destino = 'cuenta'
+        and mp.cuenta_id = v_pend_billetera.cuenta_disponible_id
         and finperz_privado.normalizar_texto_mp(mp.nombre) like '%transferencia%'
     ) into v_cruce_fudo;
 
@@ -1805,8 +1962,8 @@ begin
       v_traspasos_detectados := v_traspasos_detectados + 1;
       continue;
     elsif cardinality(v_candidatos) > 1 then
-      -- Más de un candidato: revisión sin sugerencia.
-      v_linea := v_linea + 1;
+      -- Más de un candidato: revisión sin sugerencia (numerando en la importación destino para evitar 23505).
+      select coalesce(max(linea), 1) + 1 into v_linea from public.propuestas where importacion_id = v_pend.importacion_id;
       insert into public.propuestas (
         libro_id, importacion_id, linea, fecha, concepto, sentido, importe,
         cuenta_origen_id, contrapartida_id, fudo_tipo, requiere_ia, fudo_detalle
@@ -1957,6 +2114,16 @@ begin
   end if;
 
   if p_cliente_cuenta is not null then
+    if v_propuesta.fudo_tipo not in ('venta', 'anulacion')
+       or v_propuesta.medio_pago_id is null
+       or not exists (
+         select 1 from public.medios_pago mp
+         where mp.id = v_propuesta.medio_pago_id and mp.tipo_destino = 'cuenta_corriente_clientes'
+       ) then
+      raise sqlstate 'FZ409' using
+        constraint = 'propuestas_cliente_solo_cuenta_corriente',
+        message = 'Solo se puede asignar una subcuenta de cliente a ventas en cuenta corriente.';
+    end if;
     if not exists (
       select 1 from public.cuentas c
       where c.id = p_cliente_cuenta and c.libro_id = v_libro.id

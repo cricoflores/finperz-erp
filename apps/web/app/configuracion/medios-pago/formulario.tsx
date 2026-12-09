@@ -12,7 +12,7 @@ export type CuentaOpcion = {
 export type MedioPagoItem = {
   id: string;
   nombre: string;
-  tipo_destino: 'cuenta' | 'cuenta_corriente_clientes' | null;
+  tipo_destino: 'cuenta' | 'cuenta_corriente_clientes' | 'consumo_interno' | null;
   cuenta_id: string | null;
   cuenta_codigo: string | null;
   cuenta_nombre: string | null;
@@ -35,7 +35,9 @@ function FilaMedioPago({
   const [estado, accion, enviando] = useActionState(guardarMedioPago, inicial);
   const destinoInicial = medio.tipo_destino === 'cuenta_corriente_clientes'
     ? 'cuenta_corriente_clientes'
-    : (medio.cuenta_id ?? '');
+    : medio.tipo_destino === 'consumo_interno'
+      ? 'consumo_interno'
+      : (medio.cuenta_id ?? '');
 
   return (
     <form action={accion} className="tarjeta" data-medio={medio.nombre} data-estado={medio.estado}>
@@ -63,6 +65,7 @@ function FilaMedioPago({
           <select id={`destino-${medio.id}`} name="destino" defaultValue={destinoInicial} required>
             <option value="">Elegí un destino</option>
             <option value="cuenta_corriente_clientes">Cuenta corriente de clientes (subcuenta por persona)</option>
+            <option value="consumo_interno">Consumo interno al costo (Publicidad / CMV)</option>
             {cuentas.map((c) => (
               <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>
             ))}
@@ -109,6 +112,7 @@ function NuevoMedioPago({ libroId, cuentas }: { libroId: string; cuentas: Cuenta
           <select id="nuevo-destino" name="destino" defaultValue="" required>
             <option value="">Elegí un destino</option>
             <option value="cuenta_corriente_clientes">Cuenta corriente de clientes (subcuenta por persona)</option>
+            <option value="consumo_interno">Consumo interno al costo (Publicidad / CMV)</option>
             {cuentas.map((c) => (
               <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>
             ))}

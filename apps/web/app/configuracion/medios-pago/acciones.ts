@@ -21,13 +21,17 @@ export async function guardarMedioPago(_: EstadoMedioPago, campos: FormData): Pr
   if (!destino) return { error: 'Elegí un destino para este medio de pago.' };
   if (canal !== 'salon' && canal !== 'delivery') return { error: 'Elegí el canal: salón o delivery.' };
 
-  const esCuentaCorriente = destino === 'cuenta_corriente_clientes';
+  const tipoDestino = destino === 'cuenta_corriente_clientes'
+    ? 'cuenta_corriente_clientes'
+    : destino === 'consumo_interno'
+      ? 'consumo_interno'
+      : 'cuenta';
   try {
     await configurarMedioPago(persona, randomUUID(), {
       libro_id: libroId,
       nombre,
-      tipo_destino: esCuentaCorriente ? 'cuenta_corriente_clientes' : 'cuenta',
-      cuenta_id: esCuentaCorriente ? null : destino,
+      tipo_destino: tipoDestino,
+      cuenta_id: tipoDestino === 'cuenta' ? destino : null,
       canal,
     });
   } catch (error) {

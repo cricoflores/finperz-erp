@@ -316,7 +316,7 @@ const datosComando = {
   configurar_medio_pago: z.strictObject({
     libro_id: identificador,
     nombre: z.string().trim().min(1).max(120),
-    tipo_destino: z.enum(['cuenta', 'cuenta_corriente_clientes']),
+    tipo_destino: z.enum(['cuenta', 'cuenta_corriente_clientes', 'consumo_interno']),
     cuenta_id: identificador.nullable().optional(),
     canal: z.enum(['salon', 'delivery']),
   }),
@@ -868,7 +868,7 @@ export type MedioPago = {
   id: string;
   libro_id: string;
   nombre: string;
-  tipo_destino: 'cuenta' | 'cuenta_corriente_clientes' | null;
+  tipo_destino: 'cuenta' | 'cuenta_corriente_clientes' | 'consumo_interno' | null;
   cuenta_id: string | null;
   cuenta_codigo: string | null;
   cuenta_nombre: string | null;

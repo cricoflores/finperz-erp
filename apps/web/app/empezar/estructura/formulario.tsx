@@ -337,6 +337,15 @@ export function FormularioEstructura({
       quiere_probar_punto_venta: quiereProbarPos,
       bancos,
       billeteras,
+      ...(billeteras.some((b) => b.trim().toLowerCase() === 'mercado pago')
+        ? {
+          billeteras_proveedor: Object.fromEntries(
+            billeteras
+              .filter((b) => b.trim().toLowerCase() === 'mercado pago')
+              .map((b) => [b, 'mercado_pago' as const]),
+          ),
+        }
+        : {}),
       tarjetas,
       cobros,
       ecommerce: tieneEcommerce === 'si' ? ecommerce : [],
