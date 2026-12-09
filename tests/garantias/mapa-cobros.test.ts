@@ -464,11 +464,10 @@ test('control negativo · la IA no puede guardar el mapa aunque represente a la 
 });
 
 test('control negativo · borrar la última hoja no vuelve imputable a 1.1.01.06', async () => {
-  const { persona, cuenta, libro } = await libroAnterior();
-  // La única hoja es una cuenta propia: las hijas del catálogo son base y no se borran (#95).
-  await conEstado(cambioDeCuenta(persona, cuenta, {
-    fecha: fechaConversion, motivo: 'Conversión sin saldo',
-    subcuentas: [{ nombre: 'Procesador propio inventado', importe: '0' }],
+  const { persona, libro } = await libroAnterior();
+  // La única hoja es una cuenta propia creada por tipo: las hijas del catálogo son base y no se borran (#95).
+  await conEstado(delApp(persona, 'crear_cuenta', {
+    libro_id: libro, tipo_cuenta: 'pasarela_cobro', nombre: 'Procesador propio inventado',
   }), 200);
   const comprobar = async (tx: TransaccionPrueba) => {
     await expect(tx.savepoint((sp) => sp`delete from public.cuentas where libro_id = ${libro} and codigo = '1.1.01.06.50'`))

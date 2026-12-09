@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { POST as mcp } from '../../apps/web/app/api/mcp/route';
+import { POST as convertirAgrupadora } from '../../apps/web/app/api/v1/cuentas/[id]/agrupadora/route';
 import { POST as crearSubcuenta } from '../../apps/web/app/api/v1/cuentas/[id]/subcuentas/route';
 import { POST as aceptar } from '../../apps/web/app/api/v1/invitaciones/route';
 import { POST as registrar } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
@@ -558,4 +559,169 @@ test('R1-A4 (B1) · alta genérica por padre cerrada en rubros con tipo (activos
   expect(await conEstado(detalle(personaM1, negM1.libro_id, nodoQrM1.cuenta_id!), 200)).toMatchObject({
     tipo_cuenta: 'pasarela_cobro',
   });
+});
+
+test('R1-A4 (B1-bis) · convertir_en_agrupadora rechaza subcuentas sin tipo en los 5 rubros con tipo, con control negativo por rubro', async () => {
+  const { persona, libro } = await libroNuevo();
+  const lista = await conEstado(cuentas(solicitud(persona.token, `/libros/${libro}/cuentas`), contexto(libro)), 200) as { id: string; codigo: string }[];
+  const idPorCodigo = (codigo: string) => lista.find((c) => c.codigo === codigo)!.id;
+
+  const casos: { codigo: string; nombre: string; constraint: string; fragmento: string }[] = [
+    { codigo: '1.1.01.03', nombre: 'Banco Por Agrupadora', constraint: 'cuentas_rubro_exige_tipo', fragmento: 'alta por tipo' },
+    { codigo: '1.1.01.06', nombre: 'Delivery Por Agrupadora', constraint: 'cuentas_rubro_exige_tipo', fragmento: 'alta por tipo' },
+    { codigo: '1.1.03.01', nombre: 'Cliente Por Agrupadora', constraint: 'cuentas_rubro_exige_tipo', fragmento: 'alta por tipo' },
+    { codigo: '2.1.01.01', nombre: 'Proveedor Por Agrupadora', constraint: 'cuentas_tipo_inactivo', fragmento: 'no está habilitado' },
+    { codigo: '2.1.02', nombre: 'Tarjeta Por Agrupadora', constraint: 'cuentas_tipo_inactivo', fragmento: 'no está habilitado' },
+  ];
+
+  for (const caso of casos) {
+    const cuentaId = idPorCodigo(caso.codigo);
+    const resp = await conEstado(convertirAgrupadora(
+      solicitud(persona.token, `/cuentas/${cuentaId}/agrupadora`, 'POST', {
+        fecha, motivo: 'Intento de subcuenta sin tipo', subcuentas: [{ nombre: caso.nombre, importe: '0' }],
+      }),
+      contexto(cuentaId),
+    ), 409);
+    expect(resp.error, caso.codigo).toContain(caso.fragmento);
+
+    const comprobar = async (tx: TransaccionPrueba) => {
+      await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+      await expect(tx.savepoint((sp) => enSql(sp, 'convertir_en_agrupadora', {
+        cuenta_id: cuentaId,
+        fecha,
+        motivo: 'Intento SQL de subcuenta sin tipo',
+        subcuentas: [{ nombre: caso.nombre, importe: '0' }],
+      })), caso.codigo).rejects.toMatchObject({ code: 'FZ409', constraint_name: caso.constraint });
+    };
+    await enTransaccionDePrueba(comprobar);
+    await enTransaccionDePrueba(async (tx) => {
+      await cambiarFuncion(tx, 'finperz_privado.convertir_en_agrupadora(uuid,date,text,jsonb)',
+        'if exists (\n    select 1 from public.tipos_cuenta t',
+        'if false and exists (\n    select 1 from public.tipos_cuenta t');
+      await expect(comprobar(tx)).rejects.toMatchObject(enRojo);
+    });
+  }
+});
+
+test('R1-A4 (B2) · la billetera Mercado Pago de la apertura se crea por alta por tipo (par MP), sin duplicar y aceptada por configurar_billetera_mp', async () => {
+  const prepararNegocio = async (cobros: string[]) => {
+    const persona = await entrar(`tipos-cuenta-b2-${randomUUID()}@example.com`, true);
+    await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_vos', 'POST', {
+      nombre: 'Titular B2', profesionales: [],
+    }), { params: Promise.resolve({ operacion: 'responder_vos' }) }), 200);
+    await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_finanzas', 'POST', {
+      lleva_finanzas_personales: false, uso_mixto: [],
+    }), { params: Promise.resolve({ operacion: 'responder_finanzas' }) }), 200);
+    const neg = await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_negocio', 'POST', {
+      lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café B2 Inventado',
+      forma: 'persona_humana', datos_fiscales: 'despues',
+    }), { params: Promise.resolve({ operacion: 'responder_negocio' }) }), 200);
+    await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
+      sujeto_id: neg.sujeto_id,
+      estructura: {
+        locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+        bancos: ['Banco Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
+        cobros, ecommerce: [], delivery: [],
+      },
+    }), { params: Promise.resolve({ operacion: 'guardar_estructura' }) }), 200);
+    await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_mapa_cobro', 'POST', {
+      libro_id: neg.libro_id,
+      destinos: cobros.includes('mercado_pago_qr') ? { mercado_pago: 'Banco Inventado' } : {},
+    }), { params: Promise.resolve({ operacion: 'guardar_mapa_cobro' }) }), 200);
+    await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_stock_inicial', 'POST', {
+      libro_id: neg.libro_id, modo: 'despues',
+    }), { params: Promise.resolve({ operacion: 'guardar_stock_inicial' }) }), 200);
+    return { persona, sujeto: neg.sujeto_id as string, libro: neg.libro_id as string };
+  };
+
+  // Caso 1: con MP QR en cobros (flujo principal). La apertura tipa la billetera como billetera_mp,
+  // reutiliza la cuenta a acreditar del mapa sin duplicarla, registra el par en billeteras_mp y configurar_billetera_mp la acepta.
+  const conQr = await prepararNegocio(['efectivo', 'mercado_pago_qr']);
+  const pedidoAperturaQr = {
+    libro_id: conQr.libro,
+    fecha_arranque: fecha,
+    confirma_condicion_desde_arranque: true,
+    saldos: [
+      { fila: 'billetera:Mercado Pago', centavos: '300000' },
+      { fila: 'cobro:mercado_pago', centavos: '120000' },
+    ],
+  };
+
+  // Control negativo de B2: sin el alta por tipo en abrir_libro, la billetera queda con tipo_cuenta null
+  // y configurar_billetera_mp la rechaza con FZ400.
+  const comprobarAperturaMp = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, conQr.persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'abrir_libro', pedidoAperturaQr);
+    const [disp] = await tx<{ id: string; codigo: string; tipo_cuenta: string | null }[]>`
+      select id, codigo, tipo_cuenta from public.cuentas
+      where libro_id = ${conQr.libro} and codigo = '1.1.01.03.51'`;
+    const acred = await tx<{ id: string; codigo: string; tipo_cuenta: string | null }[]>`
+      select id, codigo, tipo_cuenta from public.cuentas
+      where libro_id = ${conQr.libro} and codigo like '1.1.01.06.5%' and activa order by codigo`;
+    expect(disp?.tipo_cuenta, 'billetera MP tipada en apertura').toBe('billetera_mp');
+    expect(acred, 'sin duplicar cuenta a acreditar').toHaveLength(1);
+    expect(acred[0].tipo_cuenta).toBe('pasarela_cobro');
+    const [resConfig] = await enSql(tx, 'configurar_billetera_mp', {
+      libro_id: conQr.libro,
+      nombre: 'Mercado Pago',
+      cuenta_acreditar_id: acred[0].id,
+      cuenta_disponible_id: disp.id,
+    });
+    expect(resConfig.respuesta).toMatchObject({
+      nombre: 'Mercado Pago',
+      cuenta_acreditar_id: acred[0].id,
+      cuenta_disponible_id: disp.id,
+    });
+  };
+  await enTransaccionDePrueba(comprobarAperturaMp);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.abrir_libro(uuid,jsonb,text)',
+      "if v_fila->>'clave' like 'billetera:%' then",
+      "if false and v_fila->>'clave' like 'billetera:%' then");
+    await expect(comprobarAperturaMp(tx)).rejects.toMatchObject(enRojo);
+  });
+
+  // Verificación completa por API para el caso 1 (con QR).
+  await conEstado(app(solicitud(conQr.persona.token, '/app/operaciones/abrir_libro', 'POST', pedidoAperturaQr),
+    { params: Promise.resolve({ operacion: 'abrir_libro' }) }), 200);
+  const listaQr = await conEstado(cuentas(solicitud(conQr.persona.token, `/libros/${conQr.libro}/cuentas`), contexto(conQr.libro)), 200) as { id: string; codigo: string }[];
+  const dispQr = listaQr.find((c) => c.codigo === '1.1.01.03.51')!;
+  const acredQr = listaQr.filter((c) => c.codigo.startsWith('1.1.01.06.5'));
+  expect(acredQr).toHaveLength(1);
+  expect(await conEstado(detalle(conQr.persona, conQr.libro, dispQr.id), 200)).toMatchObject({ tipo_cuenta: 'billetera_mp' });
+  expect(await conEstado(detalle(conQr.persona, conQr.libro, acredQr[0].id), 200)).toMatchObject({ tipo_cuenta: 'pasarela_cobro' });
+  const billeterasQr = await conEstado(listarBilleteras(solicitud(conQr.persona.token, `/libros/${conQr.libro}/billeteras-mp`), contexto(conQr.libro)), 200);
+  expect(billeterasQr).toMatchObject([{
+    nombre: 'Mercado Pago',
+    cuenta_acreditar_id: acredQr[0].id,
+    cuenta_disponible_id: dispQr.id,
+  }]);
+  await conEstado(billetera(conQr.persona, conQr.libro, {
+    nombre: 'Mercado Pago',
+    cuenta_acreditar_id: acredQr[0].id,
+    cuenta_disponible_id: dispQr.id,
+  }), 200);
+
+  // Caso 2: sin MP QR en cobros. La apertura crea igualmente el par MP atómico (nunca suelta ni con tipo null).
+  const sinQr = await prepararNegocio(['efectivo']);
+  await conEstado(app(solicitud(sinQr.persona.token, '/app/operaciones/abrir_libro', 'POST', {
+    libro_id: sinQr.libro,
+    fecha_arranque: fecha,
+    confirma_condicion_desde_arranque: true,
+    saldos: [{ fila: 'billetera:Mercado Pago', centavos: '250000' }],
+  }), { params: Promise.resolve({ operacion: 'abrir_libro' }) }), 200);
+  const billeterasSinQr = await conEstado(listarBilleteras(solicitud(sinQr.persona.token, `/libros/${sinQr.libro}/billeteras-mp`), contexto(sinQr.libro)), 200) as {
+    nombre: string; cuenta_acreditar_id: string; cuenta_disponible_id: string;
+  }[];
+  expect(billeterasSinQr).toHaveLength(1);
+  expect(billeterasSinQr[0].nombre).toBe('Mercado Pago');
+  expect(await conEstado(detalle(sinQr.persona, sinQr.libro, billeterasSinQr[0].cuenta_disponible_id), 200))
+    .toMatchObject({ tipo_cuenta: 'billetera_mp' });
+  expect(await conEstado(detalle(sinQr.persona, sinQr.libro, billeterasSinQr[0].cuenta_acreditar_id), 200))
+    .toMatchObject({ tipo_cuenta: 'pasarela_cobro' });
+  await conEstado(billetera(sinQr.persona, sinQr.libro, {
+    nombre: 'Mercado Pago',
+    cuenta_acreditar_id: billeterasSinQr[0].cuenta_acreditar_id,
+    cuenta_disponible_id: billeterasSinQr[0].cuenta_disponible_id,
+  }), 200);
 });

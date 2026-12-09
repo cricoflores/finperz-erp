@@ -570,7 +570,11 @@ test('G5/G7/G8 · solo la dueña abre el libro; app y API responden igual y el M
     await expect(tx.savepoint((sp) => comandoSql(sp, 'abrir_libro', { libro_id: n.libro, ...pedido })))
       .rejects.toMatchObject({ code: '42501' });
   }, async (tx) => {
-    for (const firma of ['finperz_privado.abrir_libro(uuid,jsonb,text)', 'finperz_privado.fijar_fecha_arranque(uuid,date,boolean)']) {
+    for (const firma of [
+      'finperz_privado.abrir_libro(uuid,jsonb,text)',
+      'finperz_privado.fijar_fecha_arranque(uuid,date,boolean)',
+      'finperz_privado.crear_cuenta_por_tipo(uuid,text,text,text,boolean)',
+    ]) {
       await cambiarFuncion(tx, firma, 'if not public.es_dueno(v_libro.sujeto_id) then raise insufficient_privilege; end if;', '');
     }
     // Correr la condición fiscal y mandar las invitaciones también son de la dueña: se quitan para ver la del libro.
