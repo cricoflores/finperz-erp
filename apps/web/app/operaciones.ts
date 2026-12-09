@@ -116,6 +116,9 @@ const operacionesMcp = {
   listar_movimientos_mp: operacion(z.strictObject(libro), (actor, d) => listarMovimientosMp(actor, d.libro_id)),
   descartar_propina_mp: operacion(z.strictObject({ ...libro, propuesta_id: id }),
     (actor, d, clave) => ejecutarComando(actor, 'descartar_propina_mp', clave, d), true),
+  resolver_venta_fudo: operacion(z.strictObject({
+    ...libro, propuesta_id: id, decision: z.enum(['no_fue_venta', 'si_fue_venta']), motivo: z.string().optional(),
+  }), (actor, d, clave) => ejecutarComando(actor, 'resolver_venta_fudo', clave, d), true),
   consultar_cuenta: operacion(z.strictObject({ ...libro, cuenta_id: id }),
     (actor, d) => consultarCuenta(actor, d.libro_id, d.cuenta_id)),
   listar_tipos_cuenta: operacion(z.strictObject(libro), (actor, d) => listarTiposCuenta(actor, d.libro_id)),
@@ -190,6 +193,7 @@ export const herramientasMcp = {
   importar_movimientos_mp: 'Importá el reporte de movimientos de una billetera de Mercado Pago para detectar propinas y traspasos en R1. Requiere una persona.',
   listar_movimientos_mp: 'Consultá los movimientos importados de Mercado Pago y su estado en R1.',
   descartar_propina_mp: 'Marcá una propuesta de Mercado Pago como «no es propina» para guardarla para R2 sin asiento. Requiere una persona.',
+  resolver_venta_fudo: 'Resolvé una venta eliminada o anulada de Fudo («no_fue_venta» o «si_fue_venta»). Requiere una persona.',
   consultar_cuenta: 'Consultá el detalle de una cuenta: su nombre actual, su nombre original si es del plan base y si admite subcuentas.',
   listar_tipos_cuenta: 'Consultá los tipos de cuenta habilitados para crear cuentas propias en el libro y sus próximos códigos libres.',
   crear_cuenta: 'Crear una cuenta propia está reservado a la persona dueña del libro.',

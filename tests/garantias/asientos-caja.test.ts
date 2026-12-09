@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import ExcelJS from 'exceljs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
+import { POST as mcp } from '../../apps/web/app/api/mcp/route';
 import { POST as finanzas } from '../../apps/web/app/api/v1/cuestionario/finanzas/route';
 import { POST as negocio } from '../../apps/web/app/api/v1/cuestionario/negocio/route';
 import { POST as vos } from '../../apps/web/app/api/v1/cuestionario/vos/route';
@@ -19,6 +20,7 @@ import { PUT as configurarBilletera } from '../../apps/web/app/api/v1/libros/[id
 import { POST as altaPorTipo } from '../../apps/web/app/api/v1/libros/[id]/cuentas/alta/route';
 import { GET as listarCuentas } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
 import { PUT as fijarArranque } from '../../apps/web/app/api/v1/libros/[id]/fecha-arranque/route';
+import { POST as importarFudoRuta } from '../../apps/web/app/api/v1/libros/[id]/importaciones/fudo/route';
 import { POST as importarMovimientosMp } from '../../apps/web/app/api/v1/libros/[id]/importaciones/mercado-pago/movimientos/route';
 import { POST as importarCreditosMpRuta } from '../../apps/web/app/api/v1/libros/[id]/importaciones/mercado-pago/route';
 import { POST as importarCsv } from '../../apps/web/app/api/v1/libros/[id]/importaciones/route';
@@ -28,6 +30,7 @@ import { PUT as configurarMedio } from '../../apps/web/app/api/v1/libros/[id]/me
 import { GET as pendientes } from '../../apps/web/app/api/v1/libros/[id]/periodos/[mes]/pendientes/route';
 import { POST as confirmarPropuestas } from '../../apps/web/app/api/v1/libros/[id]/propuestas/confirmacion/route';
 import { POST as noEsPropina } from '../../apps/web/app/api/v1/libros/[id]/propuestas/[propuestaId]/no-es-propina/route';
+import { POST as resolverVentaFudo } from '../../apps/web/app/api/v1/libros/[id]/propuestas/[propuestaId]/resolver-venta-fudo/route';
 import { GET as bandeja } from '../../apps/web/app/api/v1/libros/[id]/propuestas/route';
 import { PUT as guardarStock } from '../../apps/web/app/api/v1/libros/[id]/stock-inicial/route';
 import { POST as confirmarResumenFudo } from '../../apps/web/app/api/v1/libros/[id]/ventas-fudo/resumen/route';
@@ -389,13 +392,20 @@ test('R1-B (#84 B.1, B.2, B.5) · resumen diario desde xlsx de Fudo, consumo int
   expect(propSinPropina14).toBeDefined();
   expect(propGasto14).toBeDefined();
 
-  // Control negativo B-c: aprobar_revision_propina mantiene requiere_ia = true y el resumen del 14/11 sigue en 409.
+  // Control negativo B-c: aprobar_revision_propina mantiene requiere_ia = true.
+  // Con la regla de no trabar el día, el resumen del 14/11 asienta solo V-14NORM y deja V-14ELIM pendiente (asiento_id null),
+  // y una segunda corrida del resumen sobre ese día da 409 (propuestas_fudo_requiere_revision).
   const comprobarEliminadaSigueBloqueada = async (tx: TransaccionPrueba) => {
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
     await enSql(tx, 'corregir_propuesta', { propuesta_id: propElim14.id, aprobar_revision_propina: true });
     const [estado] = await tx<{ requiere_ia: boolean }[]>`
       select requiere_ia from public.propuestas where id = ${propElim14.id}`;
     expect(estado.requiere_ia).toBe(true);
+    const res14 = await enSql(tx, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: '2026-11-14' });
+    expect(res14).toMatchObject({ propuestas: 1, pendientes_revision: 1 });
+    const [despues] = await tx<{ asiento_id: string | null; requiere_ia: boolean }[]>`
+      select asiento_id::text, requiere_ia from public.propuestas where id = ${propElim14.id}`;
+    expect(despues).toEqual({ asiento_id: null, requiere_ia: true });
     await expect(tx.savepoint((sp) => enSql(sp, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: '2026-11-14' })))
       .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'propuestas_fudo_requiere_revision' });
   };
@@ -1613,5 +1623,360 @@ test('R1-B (G7) · auditoría y control negativo en todas las escrituras nuevas 
     'libro_id', p_libro, 'asientos', v_resultado));`,
       '  perform 1;');
     await expect(comprobarAudConfirmar(tx)).rejects.toThrow(/length of/);
+  });
+});
+
+test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado va a revisión, Eliminada no traba el día y solo persona la resuelve', async () => {
+  const { persona, sujeto, libro } = await libroR1B();
+  const caja = await cuentaDe(persona, libro, '1.1.01.01');
+  const qr = await cuentaDe(persona, libro, '1.1.01.06.50');
+  const ventasSalon = await cuentaDe(persona, libro, '4.1.01');
+
+  await conEstado(configurarMedio(solicitud(persona.token, `/libros/${libro}/medios-pago`, 'PUT', {
+    nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: caja.id, canal: 'salon',
+  }), contexto(libro)), 200);
+  await conEstado(configurarMedio(solicitud(persona.token, `/libros/${libro}/medios-pago`, 'PUT', {
+    nombre: 'QR', tipo_destino: 'cuenta', cuenta_id: qr.id, canal: 'salon',
+  }), contexto(libro)), 200);
+  await conEstado(configurarMedio(solicitud(persona.token, `/libros/${libro}/medios-pago`, 'PUT', {
+    nombre: 'Marketing', tipo_destino: 'consumo_interno', canal: 'salon',
+  }), contexto(libro)), 200);
+
+  // Archivo xlsx inventado entrando por la ruta real POST /libros/[id]/importaciones/fudo (leerFudoVentas).
+  const { hojaVentas, hojaPagos, ventas: colV, pagos: colP } = ENCABEZADOS_FUDO.ventas;
+  const xlsx = await crearXlsx({
+    [hojaVentas]: [
+      ...TITULO_3_FILAS,
+      [colV.id, colV.fecha, colV.estado, colV.total, colV.cliente],
+      // (a) 15/11: venta Cerrada $1.000 + anulación Cerrada -$200 + anulación Marketing -$500 (va a revisión)
+      ['V-15A', '15/11/2026', 'Cerrada', '1.000,00', ''],
+      ['V-15B', '15/11/2026', 'Cerrada', '-200,00', ''],
+      ['V-15M', '15/11/2026', 'Cerrada', '-500,00', ''],
+      // (a) 16/11 y 17/11: venta $2.000 QR el 16/11, anulada -$2.000 QR el 17/11 (invierte lados)
+      ['V-16', '16/11/2026', 'Cerrada', '2.000,00', ''],
+      // (b) 18/11: Eliminada $1.500 sin cancelar + Cerrada $4.000 -> no traba el día; luego «No fue una venta»
+      ['V-18E', '18/11/2026', 'Eliminada', '1.500,00', ''],
+      ['V-18N', '18/11/2026', 'Cerrada', '4.000,00', ''],
+      // (c) 19/11: Eliminada $1.500 sin cancelar + Cerrada $4.000 -> «Sí fue una venta» suma $5.500
+      ['V-19E', '19/11/2026', 'Eliminada', '1.500,00', ''],
+      ['V-19N', '19/11/2026', 'Cerrada', '4.000,00', ''],
+    ],
+    [hojaPagos]: [
+      [colP.ventaId, colP.fecha, colP.medioPago, colP.importe, colP.cliente, colP.cancelado],
+      ['V-15A', '15/11/2026 10:00', 'Efectivo', '1.000,00', '', 'No'],
+      ['V-15B', '15/11/2026 11:00', 'Efectivo', '-200,00', '', 'No'],
+      ['V-15M', '15/11/2026 12:00', 'Marketing', '-500,00', '', 'No'],
+      ['V-16', '16/11/2026 13:00', 'QR', '2.000,00', '', 'No'],
+      ['V-16', '17/11/2026 09:00', 'QR', '-2.000,00', '', 'No'],
+      ['V-18E', '18/11/2026 10:00', 'Efectivo', '1.500,00', '', 'No'],
+      ['V-18N', '18/11/2026 11:00', 'Efectivo', '4.000,00', '', 'No'],
+      ['V-19E', '19/11/2026 10:00', 'Efectivo', '1.500,00', '', 'No'],
+      ['V-19N', '19/11/2026 11:00', 'Efectivo', '4.000,00', '', 'No'],
+    ],
+  });
+
+  // Verificación directa del lector: V-15B (anulación Cerrada) llega con requiereIa: false; V-18E (Eliminada) con requiereIa: true.
+  const leido = await leerFudoVentas(xlsx);
+  expect(leido.movimientos.find((m) => m.ventaId === 'V-15B')).toMatchObject({ tipoMovimiento: 'anulacion', requiereIa: false });
+  expect(leido.movimientos.find((m) => m.ventaId === 'V-18E')).toMatchObject({ tipoMovimiento: 'venta', estadoOrigen: 'Eliminada', requiereIa: true });
+
+  await conEstado(importarFudoRuta(
+    solicitud(persona.token, `/libros/${libro}/importaciones/fudo`, 'POST', {
+      formato: 'fudo_ventas',
+      nombre_archivo: 'be-anulaciones-eliminadas.xlsx',
+      contenido_base64: Buffer.from(xlsx).toString('base64'),
+    }),
+    contexto(libro),
+  ), 201);
+
+  // Guarda de anulación con consumo interno: V-15M queda como 'anulacion' con requiere_ia = true (no se convierte a consumo_interno).
+  const bandejaInicial = await conEstado(bandeja(solicitud(persona.token, `/libros/${libro}/propuestas?estado=pendiente`), contexto(libro)), 200);
+  const prop15M = bandejaInicial.find((p: { fudo_venta_id: string }) => p.fudo_venta_id === 'V-15M');
+  expect(prop15M).toMatchObject({ fudo_tipo: 'anulacion', sentido: 'salida', requiere_ia: true });
+
+  // Control negativo de anulación en consumo interno: si importar_fudo vuelve a convertir anulaciones a consumo_interno, falla.
+  const comprobarAnulacionConsumoInterno = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'importar_fudo', {
+      libro_id: libro, formato: 'fudo_ventas', nombre_archivo: 'ctrl-mkt-anu.xlsx', huella: 'e'.repeat(64),
+      filas: [{
+        linea: 2, fecha: '2026-11-25', concepto: 'Anulación Fudo · Marketing · #V-25M', sentido: 'salida',
+        importe: '50000', propina: '0', medio_pago: 'Marketing', tipo_movimiento: 'anulacion',
+        venta_id: 'V-25M', canal_origen: null, detalle: { estado_origen: 'Cerrada' }, requiere_ia: false,
+      }],
+    });
+    const [fila] = await tx<{ fudo_tipo: string; requiere_ia: boolean }[]>`
+      select fudo_tipo, requiere_ia from public.propuestas where libro_id = ${libro} and fudo_venta_id = 'V-25M'`;
+    expect(fila).toEqual({ fudo_tipo: 'anulacion', requiere_ia: true });
+  };
+  await enTransaccionDePrueba(comprobarAnulacionConsumoInterno);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.importar_fudo(uuid,jsonb)',
+      "    if (v_fudo_tipo = 'consumo_interno' and v_fila.sentido = 'entrada')\n       or (v_formato = 'fudo_ventas' and v_fudo_tipo = 'venta' and v_fila.sentido = 'entrada'\n           and v_medio.id is not null and v_medio.estado = 'asignado' and v_medio.tipo_destino = 'consumo_interno') then",
+      "    if v_fudo_tipo = 'consumo_interno'\n       or (v_formato = 'fudo_ventas' and v_medio.id is not null and v_medio.estado = 'asignado' and v_medio.tipo_destino = 'consumo_interno') then");
+    await expect(comprobarAnulacionConsumoInterno(tx)).rejects.toThrow(/consumo_interno/);
+  });
+
+  // Control negativo (a): si la anulación V-15B tuviera requiere_ia = true, el 15/11 no netea a $800 y el 17/11 da 409.
+  const comprobarAnulacionesAsientan = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const r15 = await enSql(tx, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: '2026-11-15' });
+    const reng15 = await tx<{ cuenta_id: string; debe: string; haber: string }[]>`
+      select cuenta_id, debe::text, haber::text from public.renglones where asiento_id = ${String(r15.asiento_id)} order by orden`;
+    expect(reng15).toEqual([
+      { cuenta_id: caja.id, debe: '80000', haber: '0' },
+      { cuenta_id: ventasSalon.id, debe: '0', haber: '80000' },
+    ]);
+    const r17 = await enSql(tx, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: '2026-11-17' });
+    const reng17 = await tx<{ cuenta_id: string; debe: string; haber: string }[]>`
+      select cuenta_id, debe::text, haber::text from public.renglones where asiento_id = ${String(r17.asiento_id)} order by orden`;
+    expect(reng17).toEqual([
+      { cuenta_id: qr.id, debe: '0', haber: '200000' },
+      { cuenta_id: ventasSalon.id, debe: '200000', haber: '0' },
+    ]);
+  };
+  await enTransaccionDePrueba(comprobarAnulacionesAsientan);
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`update public.propuestas set requiere_ia = true where libro_id = ${libro} and fudo_tipo = 'anulacion'`;
+    await expect(comprobarAnulacionesAsientan(tx)).rejects.toThrow(/to deeply equal/);
+  });
+
+  // (a) Ejecución real por API: 15/11 ($800), 16/11 ($2.000 QR) y 17/11 (-$2.000 QR invierte lados sin tocar el 16/11).
+  const res15 = await conEstado(confirmarResumenFudo(
+    solicitud(persona.token, `/libros/${libro}/ventas-fudo/resumen`, 'POST', { fecha: '2026-11-15' }), contexto(libro),
+  ), 200);
+  expect(res15).toMatchObject({ propuestas: 2, pendientes_revision: 1 });
+  const res16 = await conEstado(confirmarResumenFudo(
+    solicitud(persona.token, `/libros/${libro}/ventas-fudo/resumen`, 'POST', { fecha: '2026-11-16' }), contexto(libro),
+  ), 200);
+  const res17 = await conEstado(confirmarResumenFudo(
+    solicitud(persona.token, `/libros/${libro}/ventas-fudo/resumen`, 'POST', { fecha: '2026-11-17' }), contexto(libro),
+  ), 200);
+  await conPostgres(async (bd) => {
+    const reng15 = await bd<{ cuenta_id: string; debe: string; haber: string }[]>`
+      select cuenta_id, debe::text, haber::text from public.renglones where asiento_id = ${res15.asiento_id} order by orden`;
+    expect(reng15).toEqual([
+      { cuenta_id: caja.id, debe: '80000', haber: '0' },
+      { cuenta_id: ventasSalon.id, debe: '0', haber: '80000' },
+    ]);
+    const reng16 = await bd<{ cuenta_id: string; debe: string; haber: string }[]>`
+      select cuenta_id, debe::text, haber::text from public.renglones where asiento_id = ${res16.asiento_id} order by orden`;
+    expect(reng16).toEqual([
+      { cuenta_id: qr.id, debe: '200000', haber: '0' },
+      { cuenta_id: ventasSalon.id, debe: '0', haber: '200000' },
+    ]);
+    const reng17 = await bd<{ cuenta_id: string; debe: string; haber: string }[]>`
+      select cuenta_id, debe::text, haber::text from public.renglones where asiento_id = ${res17.asiento_id} order by orden`;
+    expect(reng17).toEqual([
+      { cuenta_id: qr.id, debe: '0', haber: '200000' },
+      { cuenta_id: ventasSalon.id, debe: '200000', haber: '0' },
+    ]);
+  });
+
+  // (b) Bandeja muestra V-18E como «Venta eliminada en Fudo» con fecha, número de venta, importe, medio y los 2 botones.
+  const prop18E = bandejaInicial.find((p: { fudo_venta_id: string }) => p.fudo_venta_id === 'V-18E');
+  const prop19E = bandejaInicial.find((p: { fudo_venta_id: string }) => p.fudo_venta_id === 'V-19E');
+  expect(prop18E).toMatchObject({
+    titulo_bandeja: 'Venta eliminada en Fudo',
+    fecha: '2026-11-18',
+    fudo_venta_id: 'V-18E',
+    importe_centavos: '150000',
+    medio_pago_nombre: 'Efectivo',
+    estado_origen: 'Eliminada',
+    acciones_permitidas: ['no_fue_venta', 'si_fue_venta'],
+    botones_bandeja: [
+      { accion: 'no_fue_venta', etiqueta: 'No fue una venta' },
+      { accion: 'si_fue_venta', etiqueta: 'Sí fue una venta' },
+    ],
+  });
+  expect(prop19E).toBeDefined();
+
+  // Control negativo (b): si confirmar_resumen_ventas_fudo traba todo el día ante requiere_ia, el 18/11 da 409 en vez de 200.
+  const comprobarNoTrabaDia = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const r18 = await enSql(tx, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: '2026-11-18' });
+    expect(r18).toMatchObject({ propuestas: 1, pendientes_revision: 1 });
+    const reng18 = await tx<{ cuenta_id: string; debe: string; haber: string }[]>`
+      select cuenta_id, debe::text, haber::text from public.renglones where asiento_id = ${String(r18.asiento_id)} order by orden`;
+    expect(reng18).toEqual([
+      { cuenta_id: caja.id, debe: '400000', haber: '0' },
+      { cuenta_id: ventasSalon.id, debe: '0', haber: '400000' },
+    ]);
+  };
+  await enTransaccionDePrueba(comprobarNoTrabaDia);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.confirmar_resumen_ventas_fudo(uuid,date)',
+      `    if v_prop.requiere_ia then
+      -- Una venta en revisión (ej. Eliminada/Anulada sin cancelar o anulación de consumo interno)
+      -- queda pendiente en la bandeja sin trabar el resto de las ventas del día.
+      v_omitidas_revision := v_omitidas_revision + 1;
+      if v_linea_omitida is null then v_linea_omitida := v_prop.linea; end if;
+      continue;
+    end if;`,
+      `    if v_prop.requiere_ia then
+      raise sqlstate 'FZ409' using constraint = 'propuestas_fudo_requiere_revision', message = 'bloquea dia';
+    end if;`);
+    await expect(comprobarNoTrabaDia(tx)).rejects.toMatchObject({ code: 'FZ409' });
+  });
+
+  // (b) Real por API: el 18/11 asienta V-18N ($4.000) aunque V-18E siga pendiente; V-18E queda en bandeja.
+  const res18 = await conEstado(confirmarResumenFudo(
+    solicitud(persona.token, `/libros/${libro}/ventas-fudo/resumen`, 'POST', { fecha: '2026-11-18' }), contexto(libro),
+  ), 200);
+  expect(res18).toMatchObject({ propuestas: 1, pendientes_revision: 1 });
+  // Si se corre de nuevo el 18/11 cuando solo queda V-18E pendiente, devuelve 409.
+  await conEstado(confirmarResumenFudo(
+    solicitud(persona.token, `/libros/${libro}/ventas-fudo/resumen`, 'POST', { fecha: '2026-11-18' }), contexto(libro),
+  ), 409);
+
+  // (d) IA bloqueada: 403 en la API (MCP) y 42501 (resolver_venta_fudo_solo_persona) en la base, con control negativo.
+  const { id: credId, token: iaToken } = await conEstado(credencial(solicitud(persona.token, `/sujetos/${sujeto}/credenciales`, 'POST', {
+    nombre: 'Asistente B-e', segundo_factor: persona.segundoFactor(),
+  }), contexto(sujeto)), 201);
+  const respIaMcp = await mcp(new Request('http://127.0.0.1/api/mcp', {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${iaToken}`,
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'resolver_venta_fudo',
+        arguments: {
+          sujeto_id: sujeto,
+          datos: { libro_id: libro, propuesta_id: prop18E.id, decision: 'no_fue_venta' },
+          clave_idempotencia: randomUUID(),
+        },
+      },
+    }),
+  }));
+  expect((await respIaMcp.json()).result?.structuredContent).toMatchObject({ estado: 403 });
+
+  const comprobarIaRechazada = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'ia', canal: 'mcp', credencial_id: credId });
+    await expect(tx.savepoint((sp) => enSql(sp, 'resolver_venta_fudo', {
+      libro_id: libro, propuesta_id: prop18E.id, decision: 'no_fue_venta',
+    }))).rejects.toMatchObject({ code: '42501', constraint_name: 'resolver_venta_fudo_solo_persona' });
+    const [sinCambio] = await tx<{ requiere_ia: boolean; descartada: boolean }[]>`
+      select requiere_ia, descartada from public.propuestas where id = ${prop18E.id}`;
+    expect(sinCambio).toEqual({ requiere_ia: true, descartada: false });
+  };
+  await enTransaccionDePrueba(comprobarIaRechazada);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.resolver_venta_fudo(uuid,uuid,text,text)',
+      "  if v_contexto.actor_tipo <> 'persona' then",
+      '  if false then');
+    await expect(comprobarIaRechazada(tx)).rejects.toThrow('promise resolved');
+  });
+
+  // Controles negativos G7 para ambas salidas de resolver_venta_fudo.
+  const comprobarAudNoFueVenta = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'resolver_venta_fudo', {
+      libro_id: libro, propuesta_id: prop18E.id, decision: 'no_fue_venta', motivo: 'Error de caja',
+    });
+    const aud = await tx<{ detalle: Record<string, unknown> }[]>`
+      select detalle from public.auditoria
+      where sujeto_id = ${sujeto} and accion = 'resolver_venta_fudo'
+        and detalle->>'propuesta_id' = ${prop18E.id} and detalle->>'decision' = 'no_fue_venta'`;
+    expect(aud).toHaveLength(1);
+    expect(aud[0].detalle).toMatchObject({
+      venta_id: 'V-18E', estado_origen: 'Eliminada', medio_pago: 'Efectivo',
+      importe: '150000', decision: 'no_fue_venta', motivo_descarte: 'fudo_estado_no_venta', motivo: 'Error de caja',
+    });
+  };
+  await enTransaccionDePrueba(comprobarAudNoFueVenta);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.resolver_venta_fudo(uuid,uuid,text,text)',
+      `    perform finperz_privado.auditar(v_libro.sujeto_id, 'resolver_venta_fudo', jsonb_build_object(
+      'libro_id', p_libro,
+      'propuesta_id', p_propuesta,
+      'venta_id', v_prop.fudo_venta_id,
+      'estado_origen', v_prop.fudo_detalle->>'estado_origen',
+      'medio_pago', v_medio_nombre,
+      'importe', v_prop.importe::text,
+      'decision', 'no_fue_venta',
+      'motivo_descarte', 'fudo_estado_no_venta',
+      'motivo', v_motivo));`,
+      '    perform 1;');
+    await expect(comprobarAudNoFueVenta(tx)).rejects.toThrow(/length of 1/);
+  });
+
+  const comprobarAudSiFueVenta = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'resolver_venta_fudo', {
+      libro_id: libro, propuesta_id: prop19E.id, decision: 'si_fue_venta',
+    });
+    const aud = await tx<{ detalle: Record<string, unknown> }[]>`
+      select detalle from public.auditoria
+      where sujeto_id = ${sujeto} and accion = 'resolver_venta_fudo'
+        and detalle->>'propuesta_id' = ${prop19E.id} and detalle->>'decision' = 'si_fue_venta'`;
+    expect(aud).toHaveLength(1);
+  };
+  await enTransaccionDePrueba(comprobarAudSiFueVenta);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.resolver_venta_fudo(uuid,uuid,text,text)',
+      `    perform finperz_privado.auditar(v_libro.sujeto_id, 'resolver_venta_fudo', jsonb_build_object(
+      'libro_id', p_libro,
+      'propuesta_id', p_propuesta,
+      'venta_id', v_prop.fudo_venta_id,
+      'estado_origen', v_prop.fudo_detalle->>'estado_origen',
+      'medio_pago', v_medio_nombre,
+      'importe', v_prop.importe::text,
+      'decision', 'si_fue_venta',
+      'motivo', v_motivo));`,
+      '    perform 1;');
+    await expect(comprobarAudSiFueVenta(tx)).rejects.toThrow(/length of 1/);
+  });
+
+  // (c) Salida 1 real por API: «No fue una venta» con motivo opcional sobre V-18E.
+  const desc18 = await conEstado(resolverVentaFudo(
+    solicitud(persona.token, `/libros/${libro}/propuestas/${prop18E.id}/resolver-venta-fudo`, 'POST', {
+      decision: 'no_fue_venta', motivo: 'Ticket cargado por error en caja',
+    }),
+    { params: Promise.resolve({ id: libro, propuestaId: prop18E.id }) },
+  ), 200);
+  expect(desc18).toMatchObject({
+    id: prop18E.id, decision: 'no_fue_venta', descartada: true,
+    motivo_descarte: 'fudo_estado_no_venta', motivo: 'Ticket cargado por error en caja',
+  });
+
+  // Control negativo de descartadas en resumen: sin `and not descartada`, el 18/11 asentaría V-18E ($1.500).
+  const comprobarDescartadaNoAsienta = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const r = await enSql(tx, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: '2026-11-18' });
+    expect(r).toMatchObject({ asiento_id: null, propuestas: 0 });
+  };
+  await enTransaccionDePrueba(comprobarDescartadaNoAsienta);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.confirmar_resumen_ventas_fudo(uuid,date)',
+      '      and asiento_id is null and not descartada',
+      '      and asiento_id is null');
+    await expect(comprobarDescartadaNoAsienta(tx)).rejects.toThrow(/propuestas/);
+  });
+
+  // (c) Salida 2 real por API: «Sí fue una venta» sobre V-19E -> el 19/11 asienta $5.500 ($4.000 + $1.500).
+  const conf19 = await conEstado(resolverVentaFudo(
+    solicitud(persona.token, `/libros/${libro}/propuestas/${prop19E.id}/resolver-venta-fudo`, 'POST', {
+      decision: 'si_fue_venta',
+    }),
+    { params: Promise.resolve({ id: libro, propuestaId: prop19E.id }) },
+  ), 200);
+  expect(conf19).toMatchObject({ id: prop19E.id, decision: 'si_fue_venta', descartada: false, requiere_ia: false });
+  const res19 = await conEstado(confirmarResumenFudo(
+    solicitud(persona.token, `/libros/${libro}/ventas-fudo/resumen`, 'POST', { fecha: '2026-11-19' }), contexto(libro),
+  ), 200);
+  expect(res19).toMatchObject({ propuestas: 2, pendientes_revision: 0 });
+  await conPostgres(async (bd) => {
+    const reng19 = await bd<{ cuenta_id: string; debe: string; haber: string }[]>`
+      select cuenta_id, debe::text, haber::text from public.renglones where asiento_id = ${res19.asiento_id} order by orden`;
+    expect(reng19).toEqual([
+      { cuenta_id: caja.id, debe: '550000', haber: '0' },
+      { cuenta_id: ventasSalon.id, debe: '0', haber: '550000' },
+    ]);
   });
 });

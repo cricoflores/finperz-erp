@@ -394,8 +394,9 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
 
     // Si la venta en hoja Ventas tiene un estado distinto de "Cerrada" (ej. Eliminada o Anulada)
     // pero su pago NO vino marcado Cancelado = Si, no se omite en silencio: queda con requiereIa = true.
+    // Una anulación (pago negativo) de una venta Cerrada se procesa sola según R1.6, sin revisión.
     const estadoInusual = Boolean(venta?.estadoNorm && venta.estadoNorm !== cfg.estadoCerrada);
-    const requiereIa = esAnulacion || estadoInusual;
+    const requiereIa = estadoInusual;
     const estadoOrigen = venta?.estadoOriginal ?? null;
 
     const etiquetaTipo = esAnulacion

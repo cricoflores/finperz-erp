@@ -1208,7 +1208,15 @@ begin
           contrapartida_id = v_pub_cta.id,
           requiere_ia = true
       where libro_id = p_libro and medio_pago_id = v_medio.id
-        and fudo_tipo in ('venta', 'anulacion', 'consumo_interno')
+        and fudo_tipo in ('venta', 'consumo_interno') and sentido = 'entrada'
+        and asiento_id is null;
+    -- Una anulación (pago negativo) con medio de consumo interno no se convierte en gasto de publicidad: va a revisión.
+    update public.propuestas
+      set fudo_tipo = 'anulacion',
+          contrapartida_id = null,
+          requiere_ia = true
+      where libro_id = p_libro and medio_pago_id = v_medio.id
+        and (fudo_tipo = 'anulacion' or (fudo_tipo = 'consumo_interno' and sentido = 'salida'))
         and asiento_id is null;
   else
     v_caja_cta := finperz_privado.cuenta_por_rol(p_libro, 'caja');
@@ -1425,8 +1433,9 @@ begin
     v_fudo_tipo := v_fila.tipo_movimiento;
     v_requiere_ia := v_fila.requiere_ia;
 
-    if v_fudo_tipo = 'consumo_interno'
-       or (v_formato = 'fudo_ventas' and v_medio.id is not null and v_medio.estado = 'asignado' and v_medio.tipo_destino = 'consumo_interno') then
+    if (v_fudo_tipo = 'consumo_interno' and v_fila.sentido = 'entrada')
+       or (v_formato = 'fudo_ventas' and v_fudo_tipo = 'venta' and v_fila.sentido = 'entrada'
+           and v_medio.id is not null and v_medio.estado = 'asignado' and v_medio.tipo_destino = 'consumo_interno') then
       v_fudo_tipo := 'consumo_interno';
       v_costo_interno := case when coalesce(v_fila.detalle->>'costo_centavos', '') ~ '^[0-9]{1,18}$'
         then (v_fila.detalle->>'costo_centavos')::bigint else 0 end;
@@ -1441,6 +1450,10 @@ begin
       else
         v_requiere_ia := true;
       end if;
+    elsif v_formato = 'fudo_ventas' and v_medio.id is not null and v_medio.estado = 'asignado'
+          and v_medio.tipo_destino = 'consumo_interno' then
+      -- Anulación (pago negativo) con medio de consumo interno: va a revisión, nunca suma publicidad.
+      v_requiere_ia := true;
     elsif v_formato = 'fudo_ventas' then
       -- Propinas de Fudo: si la hoja Propinas trae > 0, la venta espera resolución de propina
       -- (marca separada de requiere_ia, para no mezclarla con ventas «Eliminada» u otros motivos).
@@ -1551,6 +1564,8 @@ declare
   v_kv record;
   v_monto bigint;
   v_prop_actual bigint;
+  v_omitidas_revision integer := 0;
+  v_linea_omitida integer := null;
 begin
   select * into v_libro from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver');
   if not found then raise no_data_found; end if;
@@ -1573,16 +1588,18 @@ begin
     order by importacion_id, linea
     for update
   loop
+    if v_prop.requiere_ia then
+      -- Una venta en revisión (ej. Eliminada/Anulada sin cancelar o anulación de consumo interno)
+      -- queda pendiente en la bandeja sin trabar el resto de las ventas del día.
+      v_omitidas_revision := v_omitidas_revision + 1;
+      if v_linea_omitida is null then v_linea_omitida := v_prop.linea; end if;
+      continue;
+    end if;
     if coalesce(v_prop.fudo_propina, 0) > 0
        and coalesce((v_prop.fudo_detalle->>'propina_fudo_revisada')::boolean, false) is not true then
       raise sqlstate 'FZ409' using
         constraint = 'propuestas_fudo_propina_en_revision',
         message = format('La venta de la línea %s trae propina en Fudo y va a revisión: resolvela confirmando que la propina se toma de Mercado Pago antes de cerrar el resumen.', v_prop.linea);
-    end if;
-    if v_prop.requiere_ia then
-      raise sqlstate 'FZ409' using
-        constraint = 'propuestas_fudo_requiere_revision',
-        message = format('La propuesta de la línea %s requiere revisión antes de confirmar el resumen diario.', v_prop.linea);
     end if;
     if v_prop.medio_pago_id is null then
       raise sqlstate 'FZ409' using
@@ -1597,7 +1614,11 @@ begin
         message = format('El medio de pago "%s" (línea %s) está pendiente de asignar.', v_medio.nombre, v_prop.linea);
     end if;
 
-    if v_medio.tipo_destino = 'cuenta_corriente_clientes' then
+    if v_medio.tipo_destino = 'consumo_interno' then
+      raise sqlstate 'FZ409' using
+        constraint = 'consumo_interno_anulacion_en_revision',
+        message = format('La propuesta de la línea %s usa el medio "%s" (consumo interno) y requiere revisión.', v_prop.linea, v_medio.nombre);
+    elsif v_medio.tipo_destino = 'cuenta_corriente_clientes' then
       if v_prop.cliente_cuenta_id is null then
         raise sqlstate 'FZ409' using
           constraint = 'propuestas_cuenta_corriente_pendiente',
@@ -1636,9 +1657,14 @@ begin
     v_ids := array_append(v_ids, v_prop.id);
   end loop;
 
-  -- Un día sin movimientos no genera asiento.
+  -- Un día sin movimientos listos: si quedaron ítems en revisión, informa 409; si no, no genera asiento.
   if cardinality(v_ids) = 0 then
-    return jsonb_build_object('fecha', p_fecha::text, 'asiento_id', null, 'numero', null, 'propuestas', 0);
+    if v_omitidas_revision > 0 then
+      raise sqlstate 'FZ409' using
+        constraint = 'propuestas_fudo_requiere_revision',
+        message = format('La propuesta de la línea %s requiere revisión antes de confirmar el resumen diario.', v_linea_omitida);
+    end if;
+    return jsonb_build_object('fecha', p_fecha::text, 'asiento_id', null, 'numero', null, 'propuestas', 0, 'pendientes_revision', 0);
   end if;
 
   -- Si las anulaciones empatan exactamente con las ventas del día y todo netea a 0, no se genera asiento vacío.
@@ -1697,7 +1723,7 @@ begin
     'libro_id', p_libro, 'fecha', p_fecha::text, 'asiento_id', v_asiento.id,
     'numero', v_asiento.numero, 'propuestas', cardinality(v_ids)));
   return jsonb_build_object('fecha', p_fecha::text, 'asiento_id', v_asiento.id,
-    'numero', v_asiento.numero, 'propuestas', cardinality(v_ids));
+    'numero', v_asiento.numero, 'propuestas', cardinality(v_ids), 'pendientes_revision', v_omitidas_revision);
 end;
 $$;
 
@@ -2094,6 +2120,111 @@ begin
 end;
 $$;
 
+-- 12b. Resolver una venta «Eliminada» o «Anulada» sin cancelar en Fudo (B-e).
+-- Solo una persona puede resolverla (42501 para la IA). Dos salidas: «no_fue_venta» y «si_fue_venta».
+create function finperz_privado.resolver_venta_fudo(
+  p_libro uuid,
+  p_propuesta uuid,
+  p_decision text,
+  p_motivo text default null
+)
+returns jsonb language plpgsql set search_path = '' as $$
+declare
+  v_libro public.libros;
+  v_contexto record;
+  v_prop public.propuestas;
+  v_medio_nombre text;
+  v_motivo text := nullif(btrim(coalesce(p_motivo, '')), '');
+  v_detalle_extra jsonb;
+begin
+  if p_decision not in ('no_fue_venta', 'si_fue_venta') then
+    raise sqlstate 'FZ400' using message = 'decision: elegí "no_fue_venta" o "si_fue_venta".';
+  end if;
+
+  select * into v_libro from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver');
+  if not found then raise no_data_found; end if;
+  perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);
+  select * into v_contexto from finperz_privado.contexto_actor();
+  if v_contexto.actor_tipo <> 'persona' then
+    raise insufficient_privilege using
+      constraint = 'resolver_venta_fudo_solo_persona',
+      message = 'Solo una persona puede resolver una venta eliminada o anulada de Fudo.';
+  end if;
+
+  select * into v_prop from public.propuestas
+    where id = p_propuesta and libro_id = p_libro for update;
+  if not found then raise no_data_found; end if;
+  if v_prop.asiento_id is not null then
+    raise sqlstate 'FZ409' using message = 'La propuesta ya está confirmada. Para corregirla, revertí su asiento.';
+  end if;
+  if v_prop.descartada then
+    raise sqlstate 'FZ409' using message = 'La propuesta ya fue descartada.';
+  end if;
+  if v_prop.fudo_tipo not in ('venta', 'anulacion') or not v_prop.requiere_ia then
+    raise sqlstate 'FZ409' using
+      constraint = 'propuestas_fudo_sin_revision_estado',
+      message = 'Esta propuesta no está pendiente de revisión por estado de Fudo.';
+  end if;
+
+  select nombre into v_medio_nombre from public.medios_pago where id = v_prop.medio_pago_id;
+  v_detalle_extra := jsonb_build_object('resolucion_venta_fudo', p_decision)
+    || case when v_motivo is not null then jsonb_build_object('motivo_resolucion', v_motivo) else '{}'::jsonb end;
+
+  if p_decision = 'no_fue_venta' then
+    update public.propuestas
+      set descartada = true,
+          motivo_descarte = 'fudo_estado_no_venta',
+          requiere_ia = false,
+          fudo_detalle = coalesce(fudo_detalle, '{}'::jsonb) || v_detalle_extra,
+          corregida_por = auth.uid(),
+          corregida_en = now()
+      where id = p_propuesta;
+
+    perform finperz_privado.auditar(v_libro.sujeto_id, 'resolver_venta_fudo', jsonb_build_object(
+      'libro_id', p_libro,
+      'propuesta_id', p_propuesta,
+      'venta_id', v_prop.fudo_venta_id,
+      'estado_origen', v_prop.fudo_detalle->>'estado_origen',
+      'medio_pago', v_medio_nombre,
+      'importe', v_prop.importe::text,
+      'decision', 'no_fue_venta',
+      'motivo_descarte', 'fudo_estado_no_venta',
+      'motivo', v_motivo));
+
+    return jsonb_build_object(
+      'id', p_propuesta,
+      'decision', 'no_fue_venta',
+      'descartada', true,
+      'motivo_descarte', 'fudo_estado_no_venta',
+      'motivo', v_motivo);
+  else
+    update public.propuestas
+      set requiere_ia = false,
+          fudo_detalle = coalesce(fudo_detalle, '{}'::jsonb) || v_detalle_extra,
+          corregida_por = auth.uid(),
+          corregida_en = now()
+      where id = p_propuesta;
+
+    perform finperz_privado.auditar(v_libro.sujeto_id, 'resolver_venta_fudo', jsonb_build_object(
+      'libro_id', p_libro,
+      'propuesta_id', p_propuesta,
+      'venta_id', v_prop.fudo_venta_id,
+      'estado_origen', v_prop.fudo_detalle->>'estado_origen',
+      'medio_pago', v_medio_nombre,
+      'importe', v_prop.importe::text,
+      'decision', 'si_fue_venta',
+      'motivo', v_motivo));
+
+    return jsonb_build_object(
+      'id', p_propuesta,
+      'decision', 'si_fue_venta',
+      'descartada', false,
+      'requiere_ia', false,
+      'motivo', v_motivo);
+  end if;
+end;
+$$;
+
 -- 13. Actualizar corregir_propuesta: bloquear cuenta distinta de propinas en propina_mp (criterio 17),
 -- permitir asignar cliente_cuenta_id en ventas a cuenta corriente y costo_centavos en consumo_interno.
 drop function if exists finperz_privado.corregir_propuesta(uuid, uuid, text);
@@ -2315,6 +2446,11 @@ begin
     end if;
 
     if v_propuesta.fudo_tipo = 'consumo_interno' then
+      if v_propuesta.sentido = 'salida' then
+        raise sqlstate 'FZ409' using
+          constraint = 'consumo_interno_anulacion_en_revision',
+          message = format('La anulación de consumo interno (línea %s) requiere revisión y no puede asentarse como gasto de publicidad.', v_propuesta.linea);
+      end if;
       v_costo_interno := case when coalesce(v_propuesta.fudo_detalle->>'costo_centavos', '') ~ '^[0-9]{1,18}$'
         then (v_propuesta.fudo_detalle->>'costo_centavos')::bigint else 0 end;
       if v_costo_interno <= 0 then
@@ -2460,7 +2596,7 @@ begin
       raise insufficient_privilege using constraint = 'reglas_aprobadas_por_persona',
         message = 'Una regla la aprueba una persona con permiso para confirmar propuestas.';
     end if;
-    if p_operacion not in ('proponer_equivalencia', 'asignar_equivalencia') then
+    if p_operacion not in ('proponer_equivalencia', 'asignar_equivalencia', 'resolver_venta_fudo') then
       raise insufficient_privilege;
     end if;
   end if;
@@ -2554,6 +2690,9 @@ begin
       respuesta := finperz_privado.importar_movimientos_mp((p_datos->>'libro_id')::uuid, p_datos);
     when 'descartar_propina_mp' then
       respuesta := finperz_privado.descartar_propina_mp((p_datos->>'libro_id')::uuid, (p_datos->>'propuesta_id')::uuid);
+    when 'resolver_venta_fudo' then
+      respuesta := finperz_privado.resolver_venta_fudo(
+        (p_datos->>'libro_id')::uuid, (p_datos->>'propuesta_id')::uuid, p_datos->>'decision', p_datos->>'motivo');
     when 'cambiar_llave_ia' then
       respuesta := finperz_privado.cambiar_llave_ia((p_datos->>'libro_id')::uuid, p_datos->>'modo');
     when 'responder_vos' then
