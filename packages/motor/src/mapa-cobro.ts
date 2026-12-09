@@ -1,4 +1,9 @@
-type NodoCobro = { nombre: string; cuenta_codigo: string | null };
+export type NodoCobro = {
+  nombre: string;
+  cuenta_id: string | null;
+  cuenta_codigo: string | null;
+  cuenta_nombre: string | null;
+};
 type ControlCobro = {
   id: string;
   desde: number;
