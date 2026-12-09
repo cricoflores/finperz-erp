@@ -56,10 +56,11 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
 
 **Pantallas:** login (pantalla especial del manual) · cuestionario de entrada · mapa del flujo de cobro · asistente de puesta en marcha · balance de apertura · usuarios y permisos · estado vacío del tablero ("todavía no abriste ningún mes. arrancá por el primero.").
 
+- **Nota (dic-2026):** desde A3 (#101) el plan base va por rubros y cambiaron los códigos. Los códigos de este documento son los del plan viejo, salvo las propinas, que ya figuran como 2.1.06.01. Los códigos vigentes son los de la migración del plan base por rubros.
 **Contable (Experto)**
 - **Plan de cuentas:** el modelo "gastronomía" de F1-03 (monotributista, sin IVA; 5 rubros, 16 subrubros y 55 cuentas imputables). Se pueden renombrar y desactivar cuentas, pero **no** las mínimas, que los recorridos necesitan:
   - 1.1.01 Caja; 1.2.01 Tarjetas a acreditar; 1.2.02 QR a acreditar; 1.2.04 IIBB a recuperar; 1.3.01 Mercaderías;
-  - 2.2.0x Tarjetas; 2.3.01 Sueldos a pagar; 2.4.01 Préstamo USD; 2.6.01 Propinas a distribuir;
+  - 2.2.0x Tarjetas; 2.3.01 Sueldos a pagar; 2.4.01 Préstamo USD; 2.1.06.01 Propinas a distribuir;
   - 3.1.01 Capital; 3.1.02 Cuenta particular del titular; 3.2.01 Resultados acumulados;
   - 5.1.01 Costo de mercadería; 5.5.03 Diferencia de cambio; 5.6.01 Diferencias de caja; 5.6.02 Diferencias de redondeo.
 - **Asiento de apertura** (tipo `apertura`, a la fecha de arranque):
@@ -104,7 +105,7 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
     - 1.2.02 QR y billeteras a acreditar (por bruto);
   - **al haber:**
     - 4.1.01 Ventas de salón o 4.1.02 Delivery y apps (por canal de venta de Fudo);
-    - 2.6.01 Propinas a distribuir: **las propinas no son venta**, no suman a ingresos ni al semáforo del monotributo.
+    - 2.1.06.01 Propinas a distribuir: **las propinas no son venta**, no suman a ingresos ni al semáforo del monotributo.
   - **Descuentos y cortesías:** se registran por el neto cobrado. La cortesía no genera venta.
   - **Anulaciones:** restan de la venta del día en que se anuló.
 - **Gastos de caja:** la cuenta de gasto que propone la regla de la bandeja (5.3.0x, o 1.3.01 si es mercadería) contra 1.1.01 Caja.
@@ -113,7 +114,7 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
   - **aporte del titular:** Caja contra 3.1.02;
   - **depósito en el banco:** Banco contra Caja (se concilia en R2);
   - **adelanto a un empleado:** 1.2.03 Adelantos al personal contra Caja, con el empleado (se concilia en R4);
-  - **reparto de propinas:** 2.6.01 contra Caja.
+  - **reparto de propinas:** 2.1.06.01 contra Caja.
 - **Arqueo:** si el efectivo contado difiere del saldo de Fudo, la diferencia va a 5.6.01 Diferencias de caja **con motivo**. Puede quedar con saldo deudor o acreedor.
 - **Regla del control "Caja contra Fudo-matriz":**
   - para cada día del mes, saldo del mayor de 1.1.01 al cierre del día = saldo de caja de Fudo de ese día (o arqueo, si lo hay). El control del mes es el **último día**, pero el ⚠️ muestra **el primer día** en que se separan y los renglones de ese día;
@@ -129,7 +130,7 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
 - R1.2. Un retiro del titular desde la caja, cargado en Fudo, **termina en la cuenta del titular**, no como gasto.
 - R1.8. Cristian toca "Cerrar noviembre" y **ve correr cada control**, uno por uno, hasta "listo para aprobar" o la lista de lo que falta.
 - R1.3. En el tablero, Cristian toca un ⚠️ y **ve qué días y qué renglones explican la diferencia**.
-- R1.4. Una venta con propina de $ 1.000 (inventada) deja $ 1.000 en 2.6.01, y **no suma a ventas ni al semáforo del monotributo**.
+- R1.4. Una venta con propina de $ 1.000 (inventada) deja $ 1.000 en 2.1.06.01 Propinas a distribuir, y **no suma a ventas ni al semáforo del monotributo**.
 - R1.5. Una diferencia de arqueo de −$ 500 va a 5.6.01 Diferencias de caja, con motivo.
 - R1.6. Una anulación de venta en Fudo resta de la venta de ese día; no queda como gasto.
 - R1.7. Un archivo de Fudo con días de octubre (cerrado) y de noviembre registra solo noviembre y **avisa qué días rechazó y por qué**.
