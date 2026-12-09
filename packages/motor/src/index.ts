@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { comoUsuario, guardarAprobacionDeCierre, guardarCotizacionAutomatica, guardarCredencialAsistente, sql, type CierreAprobado, type CredencialAsistente } from '@finperz/db';
 import {
-  ENCABEZADOS_FUDO, ErrorDeFormato, leerArchivoFudo, leerCsvGenerico, leerFudoAdiciones, leerFudoProductos, type TipoArchivoFudo,
+  ENCABEZADOS_FUDO, ErrorDeFormato, leerArchivoFudo, leerCsvGenerico, leerFudoAdiciones, leerFudoProductos, leerMovimientosMp, type TipoArchivoFudo,
 } from '@finperz/importadores';
 import { z } from 'zod';
 
@@ -264,7 +264,12 @@ const datosComando = {
   guardar_stock_inicial: datosStockInicial,
   convertir_en_agrupadora: z.strictObject({
     cuenta_id: identificador, fecha: z.iso.date(), motivo,
-    subcuentas: z.array(z.strictObject({ codigo: textoCorto(20).optional(), nombre: textoCorto(120), importe: centavos })).min(1).max(20),
+    subcuentas: z.array(z.strictObject({
+      codigo: textoCorto(20).optional(),
+      nombre: textoCorto(120),
+      importe: centavos,
+      tipo_cuenta: textoCorto(40).optional(),
+    })).min(1).max(20),
   }),
   crear_cuenta: z.union([
     z.strictObject({
@@ -283,8 +288,31 @@ const datosComando = {
   renombrar_cuenta: z.strictObject({ cuenta_id: identificador, nombre: textoCorto(120) }),
   configurar_billetera_mp: z.strictObject({
     libro_id: identificador, nombre: textoCorto(80), cuenta_acreditar_id: identificador, cuenta_disponible_id: identificador,
+    alias_propios: z.array(textoCorto(120)).max(20).optional(),
   }),
   importar_creditos_mp: pedidoCreditosMp.extend({ huella: z.string().regex(/^[0-9a-f]{64}$/) }),
+  importar_movimientos_mp: z.strictObject({
+    libro_id: identificador,
+    billetera_id: identificador,
+    nombre_archivo: z.string().trim().min(1).max(200),
+    huella: z.string().regex(/^[0-9a-f]{64}$/),
+    filas: z.array(z.strictObject({
+      fecha: z.iso.date(),
+      tipo_transaccion: textoCorto(200),
+      operacion_mp_id: textoCorto(120),
+      contraparte: textoCorto(200).nullable(),
+      monto_neto_centavos: z.string().regex(/^-?\d{1,18}$/),
+      saldo_centavos: z.string().regex(/^-?\d{1,18}$/).nullable(),
+    })).min(1).max(5000),
+  }),
+  descartar_propina_mp: z.strictObject({ libro_id: identificador, propuesta_id: identificador }),
+  confirmar_resumen_ventas_fudo: z.strictObject({ libro_id: identificador, fecha: z.iso.date() }),
+  registrar_arqueo_caja: z.strictObject({
+    libro_id: identificador,
+    fecha: z.iso.date(),
+    saldo_contado_centavos: centavos,
+    motivo: textoCorto(300).optional(),
+  }),
   configurar_medio_pago: z.strictObject({
     libro_id: identificador,
     nombre: z.string().trim().min(1).max(120),
@@ -305,7 +333,7 @@ const datosComando = {
       importe: centavos,
       propina: centavos,
       medio_pago: z.string().trim().min(1).max(120).nullable(),
-      tipo_movimiento: z.enum(['venta', 'anulacion', 'gasto', 'movimiento_caja']),
+      tipo_movimiento: z.enum(['venta', 'anulacion', 'gasto', 'movimiento_caja', 'consumo_interno']),
       venta_id: z.string().trim().min(1).max(120).nullable(),
       canal_origen: z.string().trim().min(1).max(80).nullable(),
       detalle: z.record(z.string(), z.union([z.string(), z.boolean()]).nullable()),
@@ -317,7 +345,15 @@ const datosComando = {
     filas: z.array(movimientoImportado).min(1).max(5000),
   }),
   corregir_propuesta: z.strictObject({
-    propuesta_id: identificador, contrapartida_id: identificador, ensenar_regla: patronDeRegla.optional(),
+    propuesta_id: identificador,
+    contrapartida_id: identificador.optional(),
+    ensenar_regla: patronDeRegla.optional(),
+    cliente_cuenta_id: identificador.optional(),
+    costo_centavos: centavos.optional(),
+  }).superRefine((datos, ctx) => {
+    if (!datos.contrapartida_id && !datos.cliente_cuenta_id && !datos.costo_centavos) {
+      ctx.addIssue({ code: 'custom', path: ['contrapartida_id'], message: 'es obligatorio' });
+    }
   }),
   confirmar_propuestas: z.strictObject({ libro_id: identificador, propuestas: z.array(identificador).min(1).max(500) }),
   cambiar_llave_ia: z.strictObject({ libro_id: identificador, modo: z.enum(['modo_aprobacion', 'reglas_aprobadas']) }),
@@ -366,7 +402,7 @@ function traducirErrorDb(
   if ([
     'cierre_actor_persona', 'cierre_aal2', 'contexto_actor_requerido', 'propuestas_permiso_confirmar', 'ia_llave_apagada',
     'ia_sin_regla_aprobada', 'propuestas_actor_confirmar', 'llave_ia_solo_dueno', 'reglas_aprobadas_por_persona',
-    'equivalencia_producto_solo_persona',
+    'equivalencia_producto_solo_persona', 'propina_mp_solo_persona',
   ].includes(String(restriccion))) {
     throw new ErrorOperacion('prohibido', mensaje);
   }
@@ -536,7 +572,7 @@ export function listarCuentas(usuario: ActorOperacion, id: string) {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     return tx.selectFrom('cuentas').select([
-      'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'tipo', 'naturaleza', 'moneda', 'activa', 'imputable',
+      'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'tipo', 'naturaleza', 'moneda', 'activa', 'imputable', 'tipo_cuenta',
     ]).where('libro_id', '=', libroId).orderBy('codigo').execute();
   });
 }
@@ -800,20 +836,26 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
         p.regla_id, r.patron as regla_patron, r.aprobada_por as regla_aprobada_por,
         p.corregida_por, p.estado, p.asiento_id, p.operacion_mp, p.canal_mp,
         p.medio_pago_id, mp.nombre as medio_pago_nombre, mp.estado as medio_pago_estado,
-        p.fudo_tipo, p.fudo_propina::text as fudo_propina_centavos, p.fudo_venta_id, p.requiere_ia
+        p.fudo_tipo, p.fudo_propina::text as fudo_propina_centavos, p.fudo_venta_id, p.requiere_ia,
+        p.cliente_cuenta_id, p.descartada
       from public.propuestas p
         left join public.cuentas c on c.id = p.contrapartida_id
         left join public.reglas r on r.id = p.regla_id
         left join public.medios_pago mp on mp.id = p.medio_pago_id
-      where p.libro_id = ${libroId}::uuid and (${filtro}::text is null or p.estado = ${filtro}::text)
+      where p.libro_id = ${libroId}::uuid
+        and not p.descartada
+        and (${filtro}::text is null or p.estado = ${filtro}::text)
       order by p.fecha, p.importacion_id, p.linea
     `.execute(tx);
     return resultado.rows.map(({
       operacion_mp, canal_mp, medio_pago_id, medio_pago_nombre, medio_pago_estado,
-      fudo_tipo, fudo_propina_centavos, fudo_venta_id, requiere_ia, ...propuesta
+      fudo_tipo, fudo_propina_centavos, fudo_venta_id, requiere_ia, cliente_cuenta_id, descartada, ...propuesta
     }) => ({
       ...propuesta,
       ...(operacion_mp === null ? {} : { operacion_mp, canal_mp }),
+      ...(cliente_cuenta_id === null ? {} : { cliente_cuenta_id }),
+      ...(descartada ? { descartada } : {}),
+      ...(fudo_tipo === 'propina_mp' ? { acciones_permitidas: ['confirmar_propina', 'no_es_propina'] as const } : {}),
       ...(fudo_tipo === null ? {} : {
         medio_pago_id, medio_pago_nombre, medio_pago_estado,
         fudo_tipo, fudo_propina_centavos, fudo_venta_id, requiere_ia,
@@ -1150,7 +1192,10 @@ export function consultarPendientesCierre(usuario: ActorOperacion, libro: string
       primer_mes_anterior_pendiente: string | null; propuestas_pendientes: number; faltantes: string[];
     }; caminos: CaminoCobro[] | null; falta_stock: boolean; medios_pendientes: string[]; costos_fudo_pendientes: number;
       libro_abierto: boolean;
-      nodos_mapa_sin_cuenta: { canal: string; nombre: string; codigo_sin_resolver: string }[] }>`
+      nodos_mapa_sin_cuenta: { canal: string; nombre: string; codigo_sin_resolver: string }[];
+      cuentas_ambiguas_saldo: { codigo: string; nombre: string }[];
+      billeteras_delivery_base: { billetera: string; codigo: string }[];
+      tiene_mp: boolean }>`
       select public.consultar_pendientes_cierre(${libroId}::uuid, ${`${periodo}-01`}::date) as resumen,
         (select caminos from public.mapas_cobro where libro_id = ${libroId}::uuid) as caminos,
         exists (select 1 from public.stock_inicial s join public.libros l on l.id = s.libro_id
@@ -1166,15 +1211,39 @@ export function consultarPendientesCierre(usuario: ActorOperacion, libro: string
             'canal', n.canal, 'nombre', n.nombre, 'codigo_sin_resolver', n.codigo_sin_resolver)
             order by n.canal, n.orden)
           from public.mapas_cobro_nodos n
-          where n.libro_id = ${libroId}::uuid and n.codigo_sin_resolver is not null), '[]'::jsonb) as nodos_mapa_sin_cuenta
+          where n.libro_id = ${libroId}::uuid and n.codigo_sin_resolver is not null), '[]'::jsonb) as nodos_mapa_sin_cuenta,
+        coalesce((select jsonb_agg(jsonb_build_object('codigo', c.codigo, 'nombre', c.nombre) order by c.codigo)
+          from public.cuentas_qr_ambiguas qa
+          join public.cuentas c on c.id = qa.cuenta_id
+          where qa.libro_id = ${libroId}::uuid
+            and coalesce((select sum(r.debe - r.haber) from public.renglones r where r.cuenta_id = qa.cuenta_id), 0) <> 0),
+          '[]'::jsonb) as cuentas_ambiguas_saldo,
+        coalesce((select jsonb_agg(jsonb_build_object('billetera', b.nombre, 'codigo', c.codigo) order by b.nombre)
+          from public.billeteras_mp b
+          join public.cuentas c on c.id = b.cuenta_acreditar_id
+          where b.libro_id = ${libroId}::uuid and c.es_base and c.tipo_cuenta = 'plataforma_delivery'),
+          '[]'::jsonb) as billeteras_delivery_base,
+        (exists (select 1 from public.billeteras_mp b where b.libro_id = ${libroId}::uuid)
+          or exists (select 1 from public.movimientos_mp m where m.libro_id = ${libroId}::uuid)) as tiene_mp
     `.execute(tx);
-    const { resumen, caminos, falta_stock, medios_pendientes, costos_fudo_pendientes, libro_abierto, nodos_mapa_sin_cuenta } = consulta.rows[0];
+    const {
+      resumen, caminos, falta_stock, medios_pendientes, costos_fudo_pendientes,
+      libro_abierto, nodos_mapa_sin_cuenta, cuentas_ambiguas_saldo, billeteras_delivery_base, tiene_mp,
+    } = consulta.rows[0];
     const faltantes = [...resumen.faltantes];
     if (falta_stock) faltantes.push(pendienteStock.codigo);
     if (costos_fudo_pendientes > 0) faltantes.push('costos_fudo_sin_resolver');
     const tieneMediosPendientes = medios_pendientes.length > 0 && resumen.estado !== 'cerrado';
     if (tieneMediosPendientes) faltantes.push('medios_pago_sin_asignar');
     if (nodos_mapa_sin_cuenta.length > 0) faltantes.push('mapa_cobro_cuentas_sin_resolver');
+    const avisosMapa = [
+      ...nodos_mapa_sin_cuenta.map((n) => avisoNodoMapaSinCuenta(n, libro_abierto)),
+      ...cuentas_ambiguas_saldo
+        .filter((c) => !nodos_mapa_sin_cuenta.some((n) => n.codigo_sin_resolver === c.codigo))
+        .map((c) => `La cuenta vieja ${c.codigo} («${c.nombre}») todavía tiene saldo: revisala antes de usar la nueva.`),
+      ...billeteras_delivery_base.map((b) =>
+        `La billetera «${b.billetera}» apunta a la cuenta base de delivery ${b.codigo}: actualizala a una subcuenta de pasarela.`),
+    ];
     return {
       ...resumen,
       faltantes,
@@ -1186,10 +1255,9 @@ export function consultarPendientesCierre(usuario: ActorOperacion, libro: string
       ...(costos_fudo_pendientes > 0 ? {
         costos_fudo_pendientes, control_costos_fudo: 'esperando' as const,
       } : {}),
-      ...(nodos_mapa_sin_cuenta.length > 0 ? {
-        mapa_cobro_sin_cuenta: nodos_mapa_sin_cuenta,
-        avisos_mapa_cobro: nodos_mapa_sin_cuenta.map((n) => avisoNodoMapaSinCuenta(n, libro_abierto)),
-      } : {}),
+      ...(nodos_mapa_sin_cuenta.length > 0 ? { mapa_cobro_sin_cuenta: nodos_mapa_sin_cuenta } : {}),
+      ...(avisosMapa.length > 0 ? { avisos_mapa_cobro: avisosMapa } : {}),
+      ...(tiene_mp ? { aviso_mp_r1: 'MP sin liquidaciones hasta R2' } : {}),
       ...tableroDelMapa(caminos),
     };
   }).catch((error: unknown) => traducirErrorDb(error, 'preparar_cierre'));
@@ -1370,7 +1438,20 @@ export const SQL_CONSULTA_MAPA_COBRO = `
           from public.mapas_cobro_nodos n
           where n.libro_id = l.id and n.codigo_sin_resolver is not null
         ), '[]'::jsonb) as nodos_sin_cuenta,
-        exists (select 1 from public.aperturas a where a.libro_id = l.id) as libro_abierto
+        exists (select 1 from public.aperturas a where a.libro_id = l.id) as libro_abierto,
+        coalesce((
+          select jsonb_agg(jsonb_build_object('codigo', c.codigo, 'nombre', c.nombre) order by c.codigo)
+          from public.cuentas_qr_ambiguas qa
+          join public.cuentas c on c.id = qa.cuenta_id
+          where qa.libro_id = l.id
+            and coalesce((select sum(r.debe - r.haber) from public.renglones r where r.cuenta_id = qa.cuenta_id), 0) <> 0
+        ), '[]'::jsonb) as cuentas_ambiguas_saldo,
+        coalesce((
+          select jsonb_agg(jsonb_build_object('billetera', b.nombre, 'codigo', c.codigo) order by b.nombre)
+          from public.billeteras_mp b
+          join public.cuentas c on c.id = b.cuenta_acreditar_id
+          where b.libro_id = l.id and c.es_base and c.tipo_cuenta = 'plataforma_delivery'
+        ), '[]'::jsonb) as billeteras_delivery_base
       from public.libros l
       left join public.mapas_cobro m on m.libro_id = l.id
       where l.id = `;
@@ -1383,15 +1464,72 @@ export function consultarMapaCobro(usuario: ActorOperacion, id: string) {
       caminos: CaminoCobro[] | null;
       nodos_sin_cuenta: { canal: string; nombre: string; codigo_sin_resolver: string }[];
       libro_abierto: boolean;
+      cuentas_ambiguas_saldo: { codigo: string; nombre: string }[];
+      billeteras_delivery_base: { billetera: string; codigo: string }[];
     }>`${sql.raw(SQL_CONSULTA_MAPA_COBRO)}${libroId}::uuid`.execute(tx);
     if (!vista) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    const avisos = vista.nodos_sin_cuenta.map((n) => avisoNodoMapaSinCuenta(n, vista.libro_abierto));
+    const avisos = [
+      ...vista.nodos_sin_cuenta.map((n) => avisoNodoMapaSinCuenta(n, vista.libro_abierto)),
+      ...vista.cuentas_ambiguas_saldo
+        .filter((c) => !vista.nodos_sin_cuenta.some((n) => n.codigo_sin_resolver === c.codigo))
+        .map((c) => `La cuenta vieja ${c.codigo} («${c.nombre}») todavía tiene saldo: revisala antes de usar la nueva.`),
+      ...vista.billeteras_delivery_base.map((b) =>
+        `La billetera «${b.billetera}» apunta a la cuenta base de delivery ${b.codigo}: actualizala a una subcuenta de pasarela.`),
+    ];
     return {
       libro_id: vista.libro_id,
       caminos: vista.caminos ?? [],
       ...tableroDelMapa(vista.caminos),
       ...(avisos.length > 0 ? { avisos } : {}),
     };
+  });
+}
+
+export function importarMovimientosMp(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const pedido = validar(z.strictObject({
+    libro_id: identificador,
+    billetera_id: identificador,
+    nombre_archivo: z.string().trim().min(1).max(200),
+    contenido: z.string().min(1).max(5_000_000),
+  }), entrada);
+  let filas: ReturnType<typeof leerMovimientosMp>;
+  try {
+    filas = leerMovimientosMp(pedido.contenido);
+  } catch (error) {
+    if (error instanceof ErrorDeFormato) throw new ErrorOperacion('entrada', error.message);
+    throw error;
+  }
+  return ejecutarComando(usuario, 'importar_movimientos_mp', idempotencia, {
+    libro_id: pedido.libro_id,
+    billetera_id: pedido.billetera_id,
+    nombre_archivo: pedido.nombre_archivo,
+    huella: createHash('sha256').update(pedido.contenido, 'utf8').digest('hex'),
+    filas: filas.map((f) => ({
+      fecha: f.fecha,
+      tipo_transaccion: f.tipoTransaccion,
+      operacion_mp_id: f.operacionMpId,
+      contraparte: f.contraparte,
+      monto_neto_centavos: f.montoNetoCentavos.toString(),
+      saldo_centavos: f.saldoCentavos === null ? null : f.saldoCentavos.toString(),
+    })),
+  });
+}
+
+export function listarMovimientosMp(usuario: ActorOperacion, id: string) {
+  const libroId = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const resultado = await sql<Record<string, unknown>>`
+      select id, billetera_mp_id, importacion_id, operacion_mp_id, fecha::text as fecha,
+        tipo_transaccion, contraparte, monto_neto_centavos::text as monto_neto_centavos,
+        saldo_centavos::text as saldo_centavos, estado_r1, par_traspaso_id, propuesta_id, aviso
+      from public.movimientos_mp
+      where libro_id = ${libroId}::uuid
+      order by fecha, id
+    `.execute(tx);
+    return resultado.rows;
   });
 }
 

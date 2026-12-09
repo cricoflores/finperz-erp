@@ -30,6 +30,7 @@ export const datosEstructura = z.strictObject({
   quiere_probar_punto_venta: z.boolean(),
   bancos: nombresDeCuentas,
   billeteras: nombresDeCuentas,
+  billeteras_proveedor: z.record(nombreCuenta, z.enum(['mercado_pago', 'otra'])).optional(),
   tarjetas: nombresDeCuentas,
   cobros: z.array(z.enum([
     'efectivo', 'transferencia', 'mercado_pago_qr', 'mercado_pago_point', 'payway', 'getnet', 'nave',
