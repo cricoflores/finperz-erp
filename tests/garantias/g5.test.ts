@@ -315,8 +315,10 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.cotizaciones').toHaveLength(0);
   expect((await bd<{ codigo: string }[]>`select codigo from public.monedas order by codigo`).map(({ codigo }) => codigo))
     .toEqual(['ARS', 'USD']);
+  expect(await bd`select codigo from public.tipos_cuenta`).toHaveLength(11);
   await comoTercero(bd, 'aal1');
   expect(await bd`select codigo from public.monedas`, 'aislamiento de public.monedas').toHaveLength(0);
+  expect(await bd`select codigo from public.tipos_cuenta`, 'aislamiento de public.tipos_cuenta').toHaveLength(0);
 }
 
 test('G5 aísla a Otro Negocio por SQL y por API con un identificador ajeno', async () => {

@@ -266,11 +266,20 @@ const datosComando = {
     cuenta_id: identificador, fecha: z.iso.date(), motivo,
     subcuentas: z.array(z.strictObject({ codigo: textoCorto(20).optional(), nombre: textoCorto(120), importe: centavos })).min(1).max(20),
   }),
-  crear_cuenta: z.strictObject({
-    cuenta_id: identificador,
-    nombre: textoCorto(120),
-    moneda: z.enum(['ARS', 'USD']).optional(),
-  }),
+  crear_cuenta: z.union([
+    z.strictObject({
+      cuenta_id: identificador,
+      nombre: textoCorto(120),
+      moneda: z.enum(['ARS', 'USD']).optional(),
+    }),
+    z.strictObject({
+      libro_id: identificador,
+      tipo_cuenta: textoCorto(40),
+      nombre: textoCorto(120),
+      moneda: z.enum(['ARS', 'USD']).optional(),
+      cobra_qr_point: z.boolean().optional(),
+    }),
+  ]),
   renombrar_cuenta: z.strictObject({ cuenta_id: identificador, nombre: textoCorto(120) }),
   configurar_billetera_mp: z.strictObject({
     libro_id: identificador, nombre: textoCorto(80), cuenta_acreditar_id: identificador, cuenta_disponible_id: identificador,
@@ -532,12 +541,33 @@ export function listarCuentas(usuario: ActorOperacion, id: string) {
   });
 }
 
+export type TipoCuentaDisponible = {
+  codigo: string;
+  nombre: string;
+  modulo: string;
+  admite_par_cobro: boolean;
+  siguiente_codigo: string | null;
+  siguiente_codigo_secundario: string | null;
+};
+
+export function listarTiposCuenta(usuario: ActorOperacion, id: string): Promise<TipoCuentaDisponible[]> {
+  const libroId = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const resultado = await sql<{ tipos: TipoCuentaDisponible[] }>`
+      select public.listar_tipos_cuenta(${libroId}::uuid) as tipos
+    `.execute(tx);
+    return resultado.rows[0].tipos;
+  });
+}
+
 export function consultarCuenta(usuario: ActorOperacion, libro: string, cuenta: string) {
   const [libroId, cuentaId] = [validar(identificador, libro, 'libro_id'), validar(identificador, cuenta, 'cuenta_id')];
   return comoUsuario(usuario, async (tx) => {
     const registro = await tx.selectFrom('cuentas').select([
       'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'nombre_original', 'es_base', 'subcuentas',
-      'tipo', 'naturaleza', 'moneda', 'activa', 'imputable',
+      'tipo', 'naturaleza', 'moneda', 'activa', 'imputable', 'tipo_cuenta',
     ]).where('libro_id', '=', libroId).where('id', '=', cuentaId).executeTakeFirst();
     if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró la cuenta.');
     const { subcuentas, ...detalle } = registro;

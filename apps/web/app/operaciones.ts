@@ -2,7 +2,7 @@ import {
   aprobarCierre, comandosProducto, costearVentaFudo, consultarApertura, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarPendientesCierre,
   consultarCuenta, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosStockInicial,
   ejecutarComando, ErrorOperacion, importarArchivo, importarCreditosMp, importarProductosFudo, listarBilleterasMp, listarCredencialesAsistente,
-  listarCostosFudoPendientes, listarProductos, listarPropuestas, pedidoCatalogoFudo, pedidoCostoFudo,
+  listarCostosFudoPendientes, listarProductos, listarPropuestas, listarTiposCuenta, pedidoCatalogoFudo, pedidoCostoFudo,
   prepararCierre, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
   validarClaveIdempotencia, validarEntrada, type ActorOperacion,
 } from '@finperz/motor';
@@ -109,8 +109,28 @@ const operacionesMcp = {
     (actor, d, clave) => importarCreditosMp(actor, clave, d), true),
   consultar_cuenta: operacion(z.strictObject({ ...libro, cuenta_id: id }),
     (actor, d) => consultarCuenta(actor, d.libro_id, d.cuenta_id)),
-  crear_cuenta: operacion(z.strictObject({ cuenta_id: id, nombre: z.string(), moneda: z.enum(['ARS', 'USD']).optional() }),
-    (actor, d, clave) => ejecutarComando(actor, 'crear_cuenta', clave, d), true),
+  listar_tipos_cuenta: operacion(z.strictObject(libro), (actor, d) => listarTiposCuenta(actor, d.libro_id)),
+  crear_cuenta: {
+    esquema: z.union([
+      z.strictObject({ cuenta_id: id, nombre: z.string(), moneda: z.enum(['ARS', 'USD']).optional() }),
+      z.strictObject({
+        ...libro, tipo_cuenta: z.string(), nombre: z.string(),
+        moneda: z.enum(['ARS', 'USD']).optional(), cobra_qr_point: z.boolean().optional(),
+      }),
+    ]),
+    escritura: true,
+    ejecutar(actor: ActorOperacion, datos: unknown, clave?: unknown) {
+      validarClaveIdempotencia(clave);
+      const esquema = z.union([
+        z.strictObject({ cuenta_id: id, nombre: z.string(), moneda: z.enum(['ARS', 'USD']).optional() }),
+        z.strictObject({
+          ...libro, tipo_cuenta: z.string(), nombre: z.string(),
+          moneda: z.enum(['ARS', 'USD']).optional(), cobra_qr_point: z.boolean().optional(),
+        }),
+      ]);
+      return ejecutarComando(actor, 'crear_cuenta', clave, validarEntrada(esquema, datos));
+    },
+  },
   renombrar_cuenta: operacion(z.strictObject({ cuenta_id: id, nombre: z.string() }),
     (actor, d, clave) => ejecutarComando(actor, 'renombrar_cuenta', clave, d), true),
   listar_billeteras_mp: operacion(z.strictObject(libro), (actor, d) => listarBilleterasMp(actor, d.libro_id)),
@@ -161,6 +181,7 @@ export const herramientasMcp = {
   convertir_en_agrupadora: 'Reclasificar el saldo de la cuenta de tarjetas está reservado a la persona dueña del libro.',
   importar_creditos_mp: 'Preparar créditos de Mercado Pago para revisión está reservado a personas con permiso para confirmar propuestas.',
   consultar_cuenta: 'Consultá el detalle de una cuenta: su nombre actual, su nombre original si es del plan base y si admite subcuentas.',
+  listar_tipos_cuenta: 'Consultá los tipos de cuenta habilitados para crear cuentas propias en el libro y sus próximos códigos libres.',
   crear_cuenta: 'Crear una cuenta propia está reservado a la persona dueña del libro.',
   renombrar_cuenta: 'Renombrar una cuenta está reservado a la persona dueña del libro.',
   listar_billeteras_mp: 'Consultá las billeteras de Mercado Pago del libro y sus cuentas a acreditar y disponible.',

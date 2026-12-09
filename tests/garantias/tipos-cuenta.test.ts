@@ -1,0 +1,418 @@
+// R1-A4 (#100): catálogo de tipos de cuenta, columna tipo_cuenta inmutable,
+// alta por tipo, par MP atómico y validación de billeteras_mp por tipo. Todos los datos son inventados.
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+
+import { POST as mcp } from '../../apps/web/app/api/mcp/route';
+import { POST as aceptar } from '../../apps/web/app/api/v1/invitaciones/route';
+import { POST as registrar } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
+import { GET as listarBilleteras, PUT as configurarBilletera } from '../../apps/web/app/api/v1/libros/[id]/billeteras-mp/route';
+import { POST as crearPorTipo } from '../../apps/web/app/api/v1/libros/[id]/cuentas/alta/route';
+import { GET as detalleCuenta } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/route';
+import { GET as cuentas, POST as cargarPlan } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
+import { GET as listarTipos } from '../../apps/web/app/api/v1/libros/[id]/tipos-cuenta/route';
+import { POST as credencial } from '../../apps/web/app/api/v1/sujetos/[id]/credenciales/route';
+import { POST as invitar } from '../../apps/web/app/api/v1/sujetos/[id]/invitaciones/route';
+import { PATCH as cambiarPermisos } from '../../apps/web/app/api/v1/sujetos/[id]/permisos/route';
+import { GET as verSujeto } from '../../apps/web/app/api/v1/sujetos/[id]/route';
+import { POST as crearSujeto } from '../../apps/web/app/api/v1/sujetos/route';
+import { POST as app } from '../../apps/web/app/app/operaciones/[operacion]/route';
+import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
+import { comoUsuarioSQL, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion } from './entorno';
+
+beforeAll(prepararMotor);
+afterAll(liberarMotor);
+
+const fecha = '2026-02-10';
+const enRojo = { name: 'AssertionError' };
+
+async function libroNuevo() {
+  const persona = await entrar(`tipos-cuenta-${randomUUID()}@example.com`, true);
+  const { id: sujeto } = await conEstado(crearSujeto(solicitud(persona.token, '/sujetos', 'POST', {
+    nombre: 'Café Inventado A4', tipo: 'persona_humana', cuit: '20123456786',
+    condicion: 'monotributo', categoria: 'D', desde: '2026-01-01',
+  })), 201);
+  const vista = await conEstado(verSujeto(solicitud(persona.token, `/sujetos/${sujeto}`), contexto(sujeto)), 200);
+  const libro = vista.libros[0].id as string;
+  await conEstado(cargarPlan(solicitud(persona.token, `/libros/${libro}/cuentas`, 'POST'), contexto(libro)), 201);
+  return { persona, sujeto: sujeto as string, libro };
+}
+
+function altaPorTipo(persona: Sesion, libro: string, datos: object, clave = randomUUID()) {
+  return crearPorTipo(solicitud(persona.token, `/libros/${libro}/cuentas/alta`, 'POST', datos, clave), contexto(libro));
+}
+
+function detalle(persona: Sesion, libro: string, cuenta: string) {
+  return detalleCuenta(solicitud(persona.token, `/libros/${libro}/cuentas/${cuenta}`),
+    { params: Promise.resolve({ id: libro, cuentaId: cuenta }) });
+}
+
+function billetera(persona: Sesion, libro: string, datos: object, clave = randomUUID()) {
+  return configurarBilletera(solicitud(persona.token, `/libros/${libro}/billeteras-mp`, 'PUT', datos, clave), contexto(libro));
+}
+
+async function enSql(tx: TransaccionPrueba, comando: string, datos: object) {
+  return tx`select respuesta from public.ejecutar_comando(${randomUUID()}::uuid, ${comando}, ${JSON.stringify(datos)}::text::jsonb)`;
+}
+
+async function cambiarFuncion(tx: TransaccionPrueba, firma: string, original: string, nuevo: string) {
+  const [{ definicion }] = await tx<{ definicion: string }[]>`select pg_get_functiondef(${firma}::regprocedure) as definicion`;
+  expect(definicion.split(original), firma).toHaveLength(2);
+  await tx.unsafe(definicion.replace(original, nuevo));
+}
+
+test('R1-A4 · catálogo tipos_cuenta trae los 11 tipos con módulo y solo los 4 de R1 activos', async () => {
+  const { persona, libro } = await libroNuevo();
+  await conPostgres(async (bd) => {
+    const todos = await bd<{ codigo: string; modulo: string; ronda: string; activo: boolean; requiere_plazo: boolean; admite_par_cobro: boolean }[]>`
+      select codigo, modulo, ronda, activo, requiere_plazo, admite_par_cobro
+      from public.tipos_cuenta order by orden`;
+    expect(todos).toHaveLength(11);
+    expect(todos.every((t) => t.modulo.trim().length > 0)).toBe(true);
+    expect(todos.filter((t) => t.activo).map((t) => t.codigo)).toEqual([
+      'billetera_mp', 'plataforma_delivery', 'pasarela_cobro', 'cc_clientes',
+    ]);
+    expect(todos.filter((t) => !t.activo).map((t) => t.codigo)).toEqual([
+      'proveedores', 'bancos', 'tarjetas_credito', 'ecommerce', 'inversiones', 'cheques_cartera', 'cheques_emitidos',
+    ]);
+    expect(todos.filter((t) => t.requiere_plazo).map((t) => t.codigo)).toEqual([
+      'inversiones', 'cheques_cartera', 'cheques_emitidos',
+    ]);
+  });
+
+  const disponibles = await conEstado(listarTipos(solicitud(persona.token, `/libros/${libro}/tipos-cuenta`), contexto(libro)), 200);
+  expect(disponibles).toEqual([
+    {
+      codigo: 'billetera_mp', nombre: 'Billetera (Mercado Pago)', modulo: 'Billeteras',
+      admite_par_cobro: true, siguiente_codigo: '1.1.01.03.50', siguiente_codigo_secundario: '1.1.01.06.50',
+    },
+    {
+      codigo: 'plataforma_delivery', nombre: 'Plataforma de delivery', modulo: 'Delivery',
+      admite_par_cobro: false, siguiente_codigo: '1.1.01.06.50', siguiente_codigo_secundario: null,
+    },
+    {
+      codigo: 'pasarela_cobro', nombre: 'Pasarela de cobro', modulo: 'Cobros/pasarelas',
+      admite_par_cobro: false, siguiente_codigo: '1.1.01.06.50', siguiente_codigo_secundario: null,
+    },
+    {
+      codigo: 'cc_clientes', nombre: 'Cuenta corriente de cliente', modulo: 'Clientes',
+      admite_par_cobro: false, siguiente_codigo: '1.1.03.01.050', siguiente_codigo_secundario: null,
+    },
+  ]);
+});
+
+test('R1-A4 · alta por cada uno de los 4 tipos de R1 ubica la cuenta en su rubro y fija tipo_cuenta, con control negativo', async () => {
+  const { persona, libro } = await libroNuevo();
+
+  const casos: { tipo: string; nombre: string; codigoEsperado: string; rubroEsperado: string }[] = [
+    { tipo: 'billetera_mp', nombre: 'MP Solo Disponible Inventada', codigoEsperado: '1.1.01.03.50', rubroEsperado: '1.1.01.03' },
+    { tipo: 'pasarela_cobro', nombre: 'Pasarela Propia Inventada', codigoEsperado: '1.1.01.06.50', rubroEsperado: '1.1.01.06' },
+    { tipo: 'plataforma_delivery', nombre: 'App Delivery Propia Inventada', codigoEsperado: '1.1.01.06.51', rubroEsperado: '1.1.01.06' },
+    { tipo: 'cc_clientes', nombre: 'Cliente Inventado Uno', codigoEsperado: '1.1.03.01.050', rubroEsperado: '1.1.03.01' },
+  ];
+
+  for (const caso of casos) {
+    const clave = randomUUID();
+    const creada = await conEstado(altaPorTipo(persona, libro, {
+      tipo_cuenta: caso.tipo, nombre: caso.nombre, moneda: 'ARS',
+    }, clave), 201);
+    expect(creada, caso.tipo).toMatchObject({
+      codigo: caso.codigoEsperado, nombre: caso.nombre, moneda: 'ARS', tipo_cuenta: caso.tipo,
+    });
+    // G4: misma clave devuelve la misma respuesta sin duplicar.
+    expect(await conEstado(altaPorTipo(persona, libro, {
+      tipo_cuenta: caso.tipo, nombre: caso.nombre, moneda: 'ARS',
+    }, clave), 201)).toEqual(creada);
+
+    expect(await conEstado(detalle(persona, libro, creada.id), 200)).toMatchObject({
+      codigo: caso.codigoEsperado, tipo_cuenta: caso.tipo, es_base: false,
+    });
+
+    await conPostgres(async (bd) => {
+      const [fila] = await bd<{ padre_codigo: string; tipo_cuenta: string }[]>`
+        select p.codigo as padre_codigo, c.tipo_cuenta
+        from public.cuentas c join public.cuentas p on p.id = c.padre_id
+        where c.id = ${creada.id}`;
+      expect(fila).toEqual({ padre_codigo: caso.rubroEsperado, tipo_cuenta: caso.tipo });
+    });
+
+    // Control negativo: si se intenta insertar una cuenta con ese tipo bajo un rubro ajeno (5.3),
+    // clasificar_cuenta_nueva la rechaza; sin ese chequeo, la prueba se pone en rojo.
+    const comprobarRubro = async (tx: TransaccionPrueba) => {
+      await expect(tx.savepoint((sp) => sp`
+        insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, tipo_cuenta)
+        select ${libro}, id, '5.3.80', 'Mal ubicada inventada', 'egreso', 'deudora', 'ARS', ${caso.tipo}
+        from public.cuentas where libro_id = ${libro} and codigo = '5.3'`), caso.tipo)
+        .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cuentas_tipo_en_su_rubro' });
+    };
+    await enTransaccionDePrueba(comprobarRubro);
+    await enTransaccionDePrueba(async (tx) => {
+      await cambiarFuncion(tx, 'finperz_privado.clasificar_cuenta_nueva()',
+        'if new.padre_id is null or not finperz_privado.pertenece_a_rubro(new.padre_id, new.libro_id, v_tipo.rubro_rol) then',
+        'if false then');
+      await expect(comprobarRubro(tx)).rejects.toMatchObject(enRojo);
+    });
+  }
+});
+
+test('R1-A4 · par MP en un solo comando crea las dos cuentas y la billetera, o nada (G3), y engancha con mapas_cobro (#103)', async () => {
+  const persona = await entrar(`tipos-cuenta-par-${randomUUID()}@example.com`, true);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_vos', 'POST', {
+    nombre: 'Titular Inventado A4', profesionales: [],
+  }), { params: Promise.resolve({ operacion: 'responder_vos' }) }), 200);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_finanzas', 'POST', {
+    lleva_finanzas_personales: false, uso_mixto: [],
+  }), { params: Promise.resolve({ operacion: 'responder_finanzas' }) }), 200);
+  const negocio = await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_negocio', 'POST', {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café Inventado A4',
+    forma: 'persona_humana', datos_fiscales: 'despues',
+  }), { params: Promise.resolve({ operacion: 'responder_negocio' }) }), 200);
+  const sujeto = negocio.sujeto_id as string;
+  const libro = negocio.libro_id as string;
+
+  const par = await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'billetera_mp', nombre: 'MP Local Centro', moneda: 'ARS', cobra_qr_point: true,
+  }), 201);
+
+  expect(par).toMatchObject({
+    codigo: '1.1.01.03.50',
+    nombre: 'MP Local Centro · disponible',
+    tipo_cuenta: 'billetera_mp',
+    cuenta_disponible: { codigo: '1.1.01.03.50', nombre: 'MP Local Centro · disponible', tipo_cuenta: 'billetera_mp' },
+    cuenta_acreditar: { codigo: '1.1.01.06.50', nombre: 'MP Local Centro · a acreditar', tipo_cuenta: 'pasarela_cobro' },
+    billetera_mp: { nombre: 'MP Local Centro' },
+  });
+  expect(par.billetera_mp.cuenta_disponible_id).toBe(par.cuenta_disponible.id);
+  expect(par.billetera_mp.cuenta_acreditar_id).toBe(par.cuenta_acreditar.id);
+
+  const billeteras = await conEstado(listarBilleteras(solicitud(persona.token, `/libros/${libro}/billeteras-mp`), contexto(libro)), 200);
+  expect(billeteras).toEqual([
+    expect.objectContaining({
+      nombre: 'MP Local Centro',
+      cuenta_disponible_codigo: '1.1.01.03.50',
+      cuenta_acreditar_codigo: '1.1.01.06.50',
+    }),
+  ]);
+
+  // Compatible con #103: guardar_mapa_cobro toma cuenta_acreditar_id del par MP por cuenta_id.
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
+    sujeto_id: sujeto,
+    estructura: {
+      locales: { cantidad: 1, detalle: [] },
+      punto_venta: 'fudo',
+      quiere_probar_punto_venta: false,
+      bancos: ['Banco Inventado'],
+      billeteras: ['Mercado Pago'],
+      tarjetas: [],
+      cobros: ['efectivo', 'mercado_pago_qr'],
+      ecommerce: [],
+      delivery: [],
+    },
+  }), { params: Promise.resolve({ operacion: 'guardar_estructura' }) }), 200);
+  const mapa = await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_mapa_cobro', 'POST', {
+    libro_id: libro, destinos: { mercado_pago: 'Banco Inventado' },
+  }), { params: Promise.resolve({ operacion: 'guardar_mapa_cobro' }) }), 200);
+  const caminoMp = (mapa.caminos as { canal: string; nodos: { nombre: string; cuenta_id: string | null }[] }[])
+    .find((c) => c.canal === 'mercado_pago')!;
+  expect(caminoMp.nodos[1].cuenta_id).toBe(par.cuenta_acreditar.id);
+
+  // Atomicidad G3: si falla al crear el segundo paso (ej. nombre duplicado de billetera),
+  // NO queda ninguna de las dos cuentas nuevas ni otra fila en billeteras_mp.
+  const contar = async () => (await conPostgres((bd) => bd`select
+    (select count(*)::int from public.cuentas where libro_id = ${libro}) as cuentas,
+    (select count(*)::int from public.billeteras_mp where libro_id = ${libro}) as billeteras`))[0];
+  const antes = await contar();
+  expect((await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'billetera_mp', nombre: 'MP Local Centro', moneda: 'ARS', cobra_qr_point: true,
+  }), 409)).error).toContain('Ya existe una billetera');
+  expect(await contar()).toEqual(antes);
+
+  // Control negativo de atomicidad: si el trigger de billeteras_mp rechaza la inserción de la billetera,
+  // las dos cuentas creadas antes en el mismo comando se revierten por completo; si se quita el error, quedan creadas y la aserción falla.
+  const comprobarTodoONada = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const [{ total: antesTx }] = await tx<{ total: number }[]>`select count(*)::int as total from public.cuentas where libro_id = ${libro}`;
+    await expect(tx.savepoint((sp) => enSql(sp, 'crear_cuenta', {
+      libro_id: libro, tipo_cuenta: 'billetera_mp', nombre: 'MP Fallida Inventada', moneda: 'ARS', cobra_qr_point: true,
+    })), 'fallo en billeteras_mp revierte el par').rejects.toMatchObject({ code: 'FZ400', constraint_name: 'billeteras_mp_cuentas_validas' });
+    const [{ total: despuesTx }] = await tx<{ total: number }[]>`select count(*)::int as total from public.cuentas where libro_id = ${libro}`;
+    expect(despuesTx).toBe(antesTx);
+  };
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.verificar_cuentas_billetera_mp()',
+      "or v_disponible.tipo_cuenta is distinct from 'billetera_mp'",
+      'or true');
+    await comprobarTodoONada(tx);
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await expect(comprobarTodoONada(tx)).rejects.toMatchObject(enRojo);
+  });
+});
+
+test('R1-A4 · un tipo inactivo da error por API y por SQL; sin el bloqueo, la prueba se pone en rojo', async () => {
+  const { persona, libro } = await libroNuevo();
+
+  for (const tipoInactivo of ['proveedores', 'bancos', 'tarjetas_credito', 'inversiones', 'cheques_cartera']) {
+    const respuesta = await conEstado(altaPorTipo(persona, libro, {
+      tipo_cuenta: tipoInactivo, nombre: `Cuenta ${tipoInactivo} inventada`,
+    }), 409);
+    expect(respuesta.error, tipoInactivo).toContain('no está habilitado');
+  }
+
+  // Control negativo en crear_cuenta_por_tipo: si se saltea `if not v_tipo.activo`, el alta de 'bancos' pasa y la prueba da rojo.
+  const comprobarComando = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'crear_cuenta', {
+      libro_id: libro, tipo_cuenta: 'bancos', nombre: 'Banco Inactivo Inventado',
+    })), 'tipo inactivo en comando').rejects.toMatchObject({ code: 'FZ409', constraint_name: 'tipos_cuenta_inactivo' });
+  };
+  await enTransaccionDePrueba(comprobarComando);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.crear_cuenta_por_tipo(uuid,text,text,text,boolean)',
+      'if not v_tipo.activo then', 'if false then');
+    await cambiarFuncion(tx, 'finperz_privado.clasificar_cuenta_nueva()',
+      'if not found or not v_tipo.activo then', 'if not found then');
+    await expect(comprobarComando(tx)).rejects.toMatchObject(enRojo);
+  });
+
+  // Control negativo en el trigger de cuentas (SQL directo): si se quita `not v_tipo.activo`, el insert entra y la prueba da rojo.
+  const comprobarTrigger = async (tx: TransaccionPrueba) => {
+    await expect(tx.savepoint((sp) => sp`
+      insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, tipo_cuenta)
+      select ${libro}, id, '1.1.01.03.88', 'Banco SQL Directo', 'activo', 'deudora', 'ARS', 'bancos'
+      from public.cuentas where libro_id = ${libro} and codigo = '1.1.01.03'`), 'tipo inactivo en trigger')
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cuentas_tipo_inactivo' });
+  };
+  await enTransaccionDePrueba(comprobarTrigger);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.clasificar_cuenta_nueva()',
+      'if not found or not v_tipo.activo then', 'if not found then');
+    await expect(comprobarTrigger(tx)).rejects.toMatchObject(enRojo);
+  });
+});
+
+test('R1-A4 · tipo_cuenta es inmutable en public.cuentas (409); sin la protección, la prueba se pone en rojo', async () => {
+  const { persona, libro } = await libroNuevo();
+  const creada = await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'cc_clientes', nombre: 'Cliente Inmutable Inventado',
+  }), 201);
+
+  const comprobar = async (tx: TransaccionPrueba) => {
+    await expect(tx.savepoint((sp) => sp`update public.cuentas set tipo_cuenta = 'pasarela_cobro' where id = ${creada.id}`),
+      'cambiar tipo_cuenta').rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cuentas_tipo_inmutable' });
+    await expect(tx.savepoint((sp) => sp`update public.cuentas set tipo_cuenta = null where id = ${creada.id}`),
+      'vaciar tipo_cuenta').rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cuentas_tipo_inmutable' });
+  };
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.proteger_cuenta_base()',
+      'if new.tipo_cuenta is distinct from old.tipo_cuenta then', 'if false then');
+    await expect(comprobar(tx)).rejects.toMatchObject(enRojo);
+  });
+});
+
+test('R1-A4 · configurar_billetera_mp valida por tipo_cuenta y rechaza delivery bajo 1.1.01.06, con control negativo', async () => {
+  const { persona, libro } = await libroNuevo();
+  const disp = await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'billetera_mp', nombre: 'MP Disponible Inventada',
+  }), 201);
+  const delivery = await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'plataforma_delivery', nombre: 'Delivery Propio Inventado',
+  }), 201);
+  const pasarela = await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'pasarela_cobro', nombre: 'Pasarela Propia Inventada',
+  }), 201);
+  const cliente = await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'cc_clientes', nombre: 'Cliente Inventado',
+  }), 201);
+
+  // Aunque delivery cuelga de 1.1.01.06 (saldos_a_liquidar), su tipo_cuenta es plataforma_delivery y debe dar 400.
+  await conEstado(billetera(persona, libro, {
+    nombre: 'Billetera Con Delivery', cuenta_acreditar_id: delivery.id, cuenta_disponible_id: disp.id,
+  }), 400);
+  await conEstado(billetera(persona, libro, {
+    nombre: 'Billetera Con Cliente', cuenta_acreditar_id: pasarela.id, cuenta_disponible_id: cliente.id,
+  }), 400);
+  // Con pasarela_cobro + billetera_mp pasa.
+  await conEstado(billetera(persona, libro, {
+    nombre: 'Billetera Valida', cuenta_acreditar_id: pasarela.id, cuenta_disponible_id: disp.id,
+  }), 200);
+
+  // Control negativo: si verificar_cuentas_billetera_mp deja de validar tipo_cuenta y acepta cualquier cuenta de saldos_a_liquidar,
+  // la cuenta de delivery entra y la prueba se pone en rojo.
+  const dispLibre = await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'billetera_mp', nombre: 'MP Disponible Libre Inventada',
+  }), 201);
+  const rechazaDelivery = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'configurar_billetera_mp', {
+      libro_id: libro, nombre: 'Billetera Delivery SQL',
+      cuenta_acreditar_id: delivery.id, cuenta_disponible_id: dispLibre.id,
+    })), 'delivery rechazado por tipo_cuenta').rejects.toMatchObject({ code: 'FZ400', constraint_name: 'billeteras_mp_cuentas_validas' });
+  };
+  await enTransaccionDePrueba(rechazaDelivery);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.verificar_cuentas_billetera_mp()',
+      "or v_acreditar.tipo_cuenta is distinct from 'pasarela_cobro'",
+      "or not finperz_privado.es_rol_o_descendiente(new.cuenta_acreditar_id, new.libro_id, 'saldos_a_liquidar')");
+    await expect(rechazaDelivery(tx)).rejects.toMatchObject(enRojo);
+  });
+});
+
+test('R1-A4 · G5 y G7: solo el dueño da de alta por tipo; contador e IA reciben 403, otro libro 404, y saldo en padre bloquea el par', async () => {
+  const { persona: dueno, sujeto, libro } = await libroNuevo();
+  const otro = await libroNuevo();
+
+  const correoContador = `tipos-cuenta-contador-${randomUUID()}@example.com`;
+  const { id: invitacion } = await conEstado(invitar(solicitud(dueno.token, `/sujetos/${sujeto}/invitaciones`, 'POST', {
+    correo: correoContador,
+  }), contexto(sujeto)), 201);
+  const contador = await entrar(correoContador, false);
+  await conEstado(aceptar(solicitud(contador.token, '/invitaciones', 'POST', { invitacion_id: invitacion })), 201);
+  await conEstado(cambiarPermisos(solicitud(dueno.token, `/sujetos/${sujeto}/permisos`, 'PATCH', {
+    usuario_id: contador.id, permisos: ['ver', 'confirmar_propuestas'],
+  }), contexto(sujeto)), 200);
+
+  // Contador puede listar tipos pero no crear cuenta por tipo.
+  await conEstado(listarTipos(solicitud(contador.token, `/libros/${libro}/tipos-cuenta`), contexto(libro)), 200);
+  await conEstado(altaPorTipo(contador, libro, { tipo_cuenta: 'cc_clientes', nombre: 'Cliente del contador' }), 403);
+
+  // Otro negocio recibe 404 al listar tipos o intentar crear.
+  await conEstado(listarTipos(solicitud(otro.persona.token, `/libros/${libro}/tipos-cuenta`), contexto(libro)), 404);
+  await conEstado(altaPorTipo(otro.persona, libro, { tipo_cuenta: 'cc_clientes', nombre: 'Intruso' }), 404);
+
+  // IA por MCP recibe 403 en crear_cuenta por tipo, y puede leer listar_tipos_cuenta.
+  const { token } = await conEstado(credencial(solicitud(dueno.token, `/sujetos/${sujeto}/credenciales`, 'POST', {
+    nombre: 'Asistente A4', segundo_factor: dueno.segundoFactor(),
+  }), contexto(sujeto)), 201);
+  const mcpCrear = await mcp(new Request('http://127.0.0.1/api/mcp', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({
+      jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: {
+        name: 'crear_cuenta',
+        arguments: {
+          sujeto_id: sujeto,
+          datos: { libro_id: libro, tipo_cuenta: 'cc_clientes', nombre: 'Cliente de la IA' },
+          clave_idempotencia: randomUUID(),
+        },
+      },
+    }),
+  }));
+  expect((await mcpCrear.json()).result?.structuredContent).toMatchObject({ estado: 403 });
+
+  // Si 1.1.01.06 tiene saldo, crear el par MP da 409 y no crea tampoco la cuenta disponible en 1.1.01.03.
+  const lista = await conEstado(cuentas(solicitud(dueno.token, `/libros/${libro}/cuentas`), contexto(libro)), 200) as { id: string; codigo: string }[];
+  const saldos = lista.find((c) => c.codigo === '1.1.01.06')!.id;
+  const ventas = lista.find((c) => c.codigo === '4.1.01')!.id;
+  await conEstado(registrar(solicitud(dueno.token, `/libros/${libro}/asientos`, 'POST', {
+    fecha, tipo: 'manual', motivo: 'Saldo previo en saldos a liquidar',
+    renglones: [{ cuenta_id: saldos, debe: '100' }, { cuenta_id: ventas, haber: '100' }],
+  }), contexto(libro)), 201);
+  expect((await conEstado(altaPorTipo(dueno, libro, {
+    tipo_cuenta: 'billetera_mp', nombre: 'MP Con Saldo Previo', cobra_qr_point: true,
+  }), 409)).error).toContain('tiene saldo');
+  const despues = await conEstado(cuentas(solicitud(dueno.token, `/libros/${libro}/cuentas`), contexto(libro)), 200) as { codigo: string }[];
+  expect(despues.some((c) => c.codigo === '1.1.01.03.50')).toBe(false);
+});

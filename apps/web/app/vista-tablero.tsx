@@ -82,6 +82,11 @@ export function TableroVacio({ tablero }: { tablero: Tablero }) {
             <Link className="boton boton--secundario" href={`/configuracion/medios-pago?libro=${encodeURIComponent(libroId)}`}>
               Medios de pago
             </Link>
+            {esDueno && (
+              <Link className="boton boton--secundario" href={`/configuracion/cuentas/nueva?libro=${encodeURIComponent(libroId)}`}>
+                Nueva cuenta
+              </Link>
+            )}
           </div>
           <Salir />
         </VistaDeSesion>
@@ -128,6 +133,11 @@ export function TableroVacio({ tablero }: { tablero: Tablero }) {
           <Link className="boton boton--secundario" href={`/configuracion/medios-pago?libro=${encodeURIComponent(libroId)}`}>
             Medios de pago
           </Link>
+          {esDueno && (
+            <Link className="boton boton--secundario" href={`/configuracion/cuentas/nueva?libro=${encodeURIComponent(libroId)}`}>
+              Nueva cuenta
+            </Link>
+          )}
         </div>
         <Salir />
       </VistaDeSesion>
