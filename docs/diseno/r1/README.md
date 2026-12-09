@@ -10,7 +10,7 @@
 2. **Importar Fudo** (`02`): Ventas (hojas Pagos y Adiciones), Gastos y Movimientos de caja; resumen de lo leído; rechazo de 5 días de octubre por período cerrado (R1.7).
 3. **Bandeja** (`03`): 3 pendientes (gasto con la información en el comentario, retiro del titular a 3.1.02 y no a gasto, medio de pago nuevo sin cuenta que deja el control de ventas en ⏳) y una muestra de lo ya resuelto (anulación, propina, arqueo, reglas).
 4. **Mayor de Caja** (`04`): 1.1.01 por día, con saldo, saldo de Fudo y diferencia; cada día se abre en sus renglones.
-5. **Resultado** (`05`): ventas 4.1.01 y 4.1.02, propinas aparte (2.6.01, no son venta), gastos 5.3.0x y 5.6.01.
+5. **Resultado** (`05`): ventas 4.1.01 y 4.1.02, propinas aparte (2.1.06.01, no son venta), gastos 5.3.0x y 5.6.01.
 6. **Aprobar** (`06`): resumen, segundo factor, mes bloqueado y ejemplo de corrección con reversa.
 
 ## Para validar con Cristian

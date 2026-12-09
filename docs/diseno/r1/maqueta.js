@@ -102,7 +102,7 @@ var R1 = (function () {
     "1.2.05.01": "PedidosYa a cobrar",
     "1.2.05.02": "Mercado Pago Delivery a cobrar",
     "1.2.06": "Billetera Nueva a acreditar",
-    "2.6.01": "Propinas a distribuir",
+    "2.1.06.01": "Propinas a distribuir",
     "3.1.02": "Cuenta particular del titular",
     "4.1.01": "Ventas de salón",
     "4.1.02": "Delivery y apps",
@@ -141,7 +141,7 @@ var R1 = (function () {
         }
         if (d === 14) ren.push({ det: "Varios · comentario: “hielo y limones, verdulería”", cta: "5.3.02", m: -1840000, origen: "Gastos", pend: "gasto-hielo" });
         if (d === 22) ren.push({ det: "Egreso · comentario: “retiro Ana”", cta: "3.1.02", m: -12000000, origen: "Movimientos de caja", pend: "retiro" });
-        if (d % 7 === 1 && d > 1) ren.push({ det: "Reparto de propinas", cta: "2.6.01", m: -redondo(30000, 52000, 500), origen: "Movimientos de caja" });
+        if (d % 7 === 1 && d > 1) ren.push({ det: "Reparto de propinas", cta: "2.1.06.01", m: -redondo(30000, 52000, 500), origen: "Movimientos de caja" });
         if (d === 21) ren.push({ det: "Arqueo · motivo: vuelto mal dado", cta: "5.6.01", m: -50000, origen: "Movimientos de caja" });
         if (d % 7 === 0) {
           var antes = saldoFudo; ren.forEach(function (x) { antes += x.m; });
