@@ -1531,3 +1531,90 @@ test('R1-A4 (M11) · aviso en bandeja para nodo QR sin resolver advierte sobre s
     'La cuenta vieja puede tener saldo: revisala antes de usar la nueva.',
   );
 });
+
+test('R1-A4 (B10 · G7) · el alta por tipo de cuenta única y el par MP registran auditoría con acción crear_cuenta y detalle completo, con controles negativos', async () => {
+  const { persona, sujeto, libro } = await libroNuevo();
+
+  const comprobarAuditoriaUnica = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const [fila] = await enSql(tx, 'crear_cuenta', {
+      libro_id: libro,
+      tipo_cuenta: 'cc_clientes',
+      nombre: 'Cliente Auditoría Inventado',
+    });
+    const respuesta = fila.respuesta as { id: string; codigo: string; nombre: string; moneda: string; tipo_cuenta: string };
+
+    const filas = await tx<{ accion: string; detalle: Record<string, unknown> }[]>`
+      select accion, detalle from public.auditoria
+      where sujeto_id = ${sujeto}
+        and accion = 'crear_cuenta'
+        and detalle->>'cuenta_id' = ${respuesta.id}`;
+    expect(filas, 'el alta por tipo de cuenta única debe registrar una fila en auditoría').toHaveLength(1);
+    expect(filas[0].detalle).toMatchObject({
+      libro_id: libro,
+      cuenta_id: respuesta.id,
+      codigo: respuesta.codigo,
+      nombre: 'Cliente Auditoría Inventado',
+      moneda: 'ARS',
+      tipo_cuenta: 'cc_clientes',
+    });
+  };
+
+  const comprobarAuditoriaParMp = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const [fila] = await enSql(tx, 'crear_cuenta', {
+      libro_id: libro,
+      tipo_cuenta: 'billetera_mp',
+      nombre: 'MP Auditoría Inventada',
+      cobra_qr_point: true,
+    });
+    const respuesta = fila.respuesta as {
+      cuenta_disponible: { id: string; codigo: string; nombre: string };
+      cuenta_acreditar: { id: string; codigo: string; nombre: string };
+      billetera_mp: { id: string };
+    };
+
+    const filas = await tx<{ accion: string; detalle: Record<string, unknown> }[]>`
+      select accion, detalle from public.auditoria
+      where sujeto_id = ${sujeto}
+        and accion = 'crear_cuenta'
+        and detalle->>'billetera_id' = ${respuesta.billetera_mp.id}`;
+    expect(filas, 'el alta del par MP debe registrar una fila en auditoría').toHaveLength(1);
+    expect(filas[0].detalle).toMatchObject({
+      libro_id: libro,
+      tipo_cuenta: 'billetera_mp',
+      par_mp: true,
+      cuenta_disponible_id: respuesta.cuenta_disponible.id,
+      codigo_disponible: respuesta.cuenta_disponible.codigo,
+      nombre_disponible: respuesta.cuenta_disponible.nombre,
+      cuenta_acreditar_id: respuesta.cuenta_acreditar.id,
+      codigo_acreditar: respuesta.cuenta_acreditar.codigo,
+      nombre_acreditar: respuesta.cuenta_acreditar.nombre,
+      billetera_id: respuesta.billetera_mp.id,
+      moneda: 'ARS',
+    });
+  };
+
+  await enTransaccionDePrueba(comprobarAuditoriaUnica);
+  await enTransaccionDePrueba(comprobarAuditoriaParMp);
+
+  // Control negativo 1 (cuenta única): si se anula el auditar del camino de cuenta única, la prueba da rojo.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.crear_cuenta_por_tipo(uuid,text,text,text,boolean)',
+      `  perform finperz_privado.auditar(v_libro.sujeto_id, 'crear_cuenta', jsonb_build_object(
+    'libro_id', p_libro, 'cuenta_id', v_id,`,
+      `  perform num_nonnulls(v_libro.sujeto_id, 'crear_cuenta', jsonb_build_object(
+    'libro_id', p_libro, 'cuenta_id', v_id,`);
+    await expect(comprobarAuditoriaUnica(tx)).rejects.toMatchObject(enRojo);
+  });
+
+  // Control negativo 2 (par MP): si se anula el auditar del par MP, la prueba da rojo.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.crear_cuenta_por_tipo(uuid,text,text,text,boolean)',
+      `    perform finperz_privado.auditar(v_libro.sujeto_id, 'crear_cuenta', jsonb_build_object(
+      'libro_id', p_libro, 'tipo_cuenta', v_tipo.codigo, 'par_mp', true,`,
+      `    perform num_nonnulls(v_libro.sujeto_id, 'crear_cuenta', jsonb_build_object(
+      'libro_id', p_libro, 'tipo_cuenta', v_tipo.codigo, 'par_mp', true,`);
+    await expect(comprobarAuditoriaParMp(tx)).rejects.toMatchObject(enRojo);
+  });
+});
