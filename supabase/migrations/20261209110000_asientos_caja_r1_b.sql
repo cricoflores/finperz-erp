@@ -2305,10 +2305,12 @@ begin
 end;
 $$;
 
--- 12c. Descartar una anulación (pago negativo) con medio de consumo interno (B-f y B-j).
+-- 12c. Descartar una anulación (pago negativo) con medio de consumo interno (B-f, B-j, B-k y B-o).
 -- Solo una persona puede descartarla (42501 para la IA), auditada en G7, con motivo_descarte = 'anulacion_consumo_interno'.
--- Si cubre la entrada completa de la misma fudo_venta_id y la entrada no está asentada, también la descarta en el mismo comando;
--- si la entrada ya estaba asentada, avisa que hay que revertir su asiento; si es parcial, la entrada sigue esperando costo.
+-- Al descartar una anulación, compara por totales de fudo_venta_id y mismo medio: si las anulaciones descartadas
+-- cubren el total de entradas consumo_interno no descartadas, descarta las no asentadas y avisa por las ya asentadas.
+-- También permite a una persona descartar una entrada consumo_interno no asentada cuando la misma fudo_venta_id
+-- y el mismo medio ya tienen al menos una anulación descartada con motivo 'anulacion_consumo_interno' (B-o).
 create function finperz_privado.descartar_anulacion_consumo_interno(
   p_libro uuid,
   p_propuesta uuid,
@@ -2352,9 +2354,23 @@ begin
   if v_prop.medio_pago_id is not null then
     select * into v_medio from public.medios_pago where id = v_prop.medio_pago_id;
   end if;
-  if v_prop.fudo_tipo <> 'anulacion'
-     or v_medio.id is null
-     or v_medio.tipo_destino <> 'consumo_interno' then
+  if v_medio.id is null
+     or v_medio.tipo_destino <> 'consumo_interno'
+     or (
+       v_prop.fudo_tipo <> 'anulacion'
+       and not (
+         v_prop.fudo_tipo = 'consumo_interno'
+         and v_prop.fudo_venta_id is not null
+         and exists (
+           select 1 from public.propuestas a
+           where a.libro_id = p_libro
+             and a.fudo_venta_id = v_prop.fudo_venta_id
+             and a.medio_pago_id = v_prop.medio_pago_id
+             and a.fudo_tipo = 'anulacion'
+             and a.motivo_descarte = 'anulacion_consumo_interno'
+         )
+       )
+     ) then
     raise sqlstate 'FZ409' using
       constraint = 'propuestas_sin_anulacion_consumo_interno',
       message = 'Esta propuesta no es una anulación de consumo interno pendiente de descarte.';
@@ -2372,7 +2388,7 @@ begin
         corregida_en = now()
     where id = p_propuesta;
 
-  if v_prop.fudo_venta_id is not null then
+  if v_prop.fudo_tipo = 'anulacion' and v_prop.fudo_venta_id is not null then
     perform 1 from public.propuestas
       where libro_id = p_libro
         and fudo_venta_id = v_prop.fudo_venta_id
@@ -2393,10 +2409,9 @@ begin
         and fudo_venta_id = v_prop.fudo_venta_id
         and medio_pago_id = v_prop.medio_pago_id
         and fudo_tipo = 'anulacion'
-        and descartada
         and motivo_descarte = 'anulacion_consumo_interno';
 
-    if v_total_entradas > 0 and v_total_anulaciones >= v_total_entradas then
+    if v_total_anulaciones >= v_total_entradas then
       for v_entrada in
         select * from public.propuestas
         where id = any(v_entrada_ids)
