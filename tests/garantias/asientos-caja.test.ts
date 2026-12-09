@@ -146,7 +146,7 @@ beforeAll(() => prepararMotor());
 afterAll(() => liberarMotor());
 
 test('R1-B (#84 B.1, B.2, B.5) · resumen diario desde xlsx de Fudo, consumo interno real, propinas Fudo bloqueadas, cortesía/descuentos, cuenta corriente y controles C9/C13', async () => {
-  const { persona, libro } = await libroR1B();
+  const { persona, sujeto, libro } = await libroR1B();
   const caja = await cuentaDe(persona, libro, '1.1.01.01');
   const qr = await cuentaDe(persona, libro, '1.1.01.06.50');
   const pedidosYa = await cuentaDe(persona, libro, '1.1.01.06.05');
@@ -242,11 +242,23 @@ test('R1-B (#84 B.1, B.2, B.5) · resumen diario desde xlsx de Fudo, consumo int
     });
   }));
 
-  // Control negativo C13: día 08/11 tiene medio pendiente -> 409, sin asientos.
+  // Control negativo C13: día 08/11 tiene medio pendiente -> 409 con constraint propuestas_medio_pago_asignado.
   await conEstado(confirmarResumenFudo(
     solicitud(persona.token, `/libros/${libro}/ventas-fudo/resumen`, 'POST', { fecha: '2026-11-08' }),
     contexto(libro),
   ), 409);
+  const comprobarC13 = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: '2026-11-08' })))
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'propuestas_medio_pago_asignado' });
+  };
+  await enTransaccionDePrueba(comprobarC13);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.confirmar_resumen_ventas_fudo(uuid,date)',
+      "    if v_medio.estado = 'pendiente' then",
+      '    if false then');
+    await expect(comprobarC13(tx)).rejects.toThrow(/to match object/);
+  });
 
   // Control negativo C9: día 09/11 tiene cuenta corriente con homónimo (sin persona elegida) -> 409; tras PATCH cliente_cuenta_id -> 200.
   await conEstado(confirmarResumenFudo(
@@ -266,12 +278,75 @@ test('R1-B (#84 B.1, B.2, B.5) · resumen diario desde xlsx de Fudo, consumo int
   ), 200);
   expect(resumen09.asiento_id).toBeTruthy();
 
-  // Bloqueo 1 (Experto B1): día 11/11 tiene venta con propina en Fudo -> va a revisión y bloquea el resumen (409), 0 en 2.1.06.01.
+  // Bloqueo 1 (Experto B1 / Revisor B-a): día 11/11 tiene venta con propina en Fudo ->
+  // 1) 409 antes de resolver (sin asientos y 0 en 2.1.06.01), con control negativo;
+  // 2) persona resuelve vía PATCH { aprobar_revision_propina: true } (conserva fudo_propina y deja auditoría G7);
+  // 3) resumen del 11/11 da 200 con Debe QR 200000 / Haber Ventas salón 200000 y saldo 0 en 2.1.06.01.
   await conEstado(confirmarResumenFudo(
     solicitud(persona.token, `/libros/${libro}/ventas-fudo/resumen`, 'POST', { fecha: '2026-11-11' }),
     contexto(libro),
   ), 409);
+  const comprobarPropinaFudoBloquea = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: '2026-11-11' })))
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'propuestas_fudo_propina_en_revision' });
+  };
+  await enTransaccionDePrueba(comprobarPropinaFudoBloquea);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.confirmar_resumen_ventas_fudo(uuid,date)',
+      "    if coalesce(v_prop.fudo_propina, 0) > 0\n       and (v_prop.requiere_ia or coalesce((v_prop.fudo_detalle->>'propina_fudo_revisada')::boolean, false) is not true) then",
+      '    if false then');
+    await expect(comprobarPropinaFudoBloquea(tx)).rejects.toThrow(/to match object/);
+  });
+
+  const pend11 = await conEstado(bandeja(solicitud(persona.token, `/libros/${libro}/propuestas?estado=pendiente`), contexto(libro)), 200);
+  const propPropina11 = pend11.find((p: { fecha: string }) => p.fecha === '2026-11-11');
+  expect(propPropina11).toBeDefined();
+
+  // Control negativo G7 para aprobar_revision_propina antes de aplicarlo realmente.
+  const comprobarAudPropinaRev = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'corregir_propuesta', { propuesta_id: propPropina11.id, aprobar_revision_propina: true });
+    const aud = await tx<{ id: string }[]>`
+      select id::text from public.auditoria
+      where sujeto_id = ${sujeto} and accion = 'corregir_propuesta'
+        and detalle->>'propuesta_id' = ${propPropina11.id} and detalle->>'aprobar_revision_propina' = 'true'`;
+    expect(aud).toHaveLength(1);
+  };
+  await enTransaccionDePrueba(comprobarAudPropinaRev);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)',
+      `    perform finperz_privado.auditar(v_libro.sujeto_id, 'corregir_propuesta', jsonb_build_object(
+      'propuesta_id', p_propuesta,
+      'aprobar_revision_propina', true,
+      'fudo_propina', v_propuesta.fudo_propina::text));`,
+      '    perform 1;');
+    await expect(comprobarAudPropinaRev(tx)).rejects.toThrow(/length of 1/);
+  });
+
+  // Resolver la revisión de la propina Fudo y confirmar el resumen del 11/11 -> 200 sin propinas en el asiento.
+  const resuelta11 = await conEstado(corregirPropuesta(
+    solicitud(persona.token, `/propuestas/${propPropina11.id}`, 'PATCH', { aprobar_revision_propina: true }),
+    contexto(propPropina11.id),
+  ), 200);
+  expect(resuelta11).toMatchObject({ id: propPropina11.id, propina_fudo_revisada: true, fudo_propina: '15000' });
+
+  const resumen11 = await conEstado(confirmarResumenFudo(
+    solicitud(persona.token, `/libros/${libro}/ventas-fudo/resumen`, 'POST', { fecha: '2026-11-11' }),
+    contexto(libro),
+  ), 200);
+  expect(resumen11.asiento_id).toBeTruthy();
   await conPostgres(async (bd) => {
+    const [p11] = await bd<{ fudo_propina: string; requiere_ia: boolean }[]>`
+      select fudo_propina::text, requiere_ia from public.propuestas where id = ${propPropina11.id}`;
+    expect(p11).toEqual({ fudo_propina: '15000', requiere_ia: false });
+    const renglones11 = await bd<{ cuenta_id: string; debe: string; haber: string }[]>`
+      select cuenta_id, debe::text, haber::text from public.renglones
+      where asiento_id = ${resumen11.asiento_id} order by orden`;
+    expect(renglones11).toEqual([
+      { cuenta_id: qr.id, debe: '200000', haber: '0' },
+      { cuenta_id: ventasSalon.id, debe: '0', haber: '200000' },
+    ]);
     const [{ saldo }] = await bd<{ saldo: string }[]>`
       select coalesce(sum(haber - debe), 0)::text as saldo from public.renglones where cuenta_id = ${propinas.id}`;
     expect(saldo).toBe('0');
@@ -797,6 +872,75 @@ test('R1-B (#86 criterios 1-5, 9-13, 15-17) · importador MP: traspasos 1-a-1, t
     await expect(comprobarBancoNoAnulaPropinaMp(tx)).rejects.toThrow(/esperando_otra_billetera/);
   });
 
+  // Control negativo C3 (Revisor B-b): fila «Cobro con QR Negocio Ejemplo» con contraparte explícita por SQL
+  // debe quedar para_r2; si se quita v_tipo_norm like 'transferencia recibida%', pasa a esperando_otra_billetera y falla.
+  const comprobarC3TipoTransferencia = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const res = await enSql(tx, 'importar_movimientos_mp', {
+      libro_id: libro, billetera_id: par2.billetera_mp.id,
+      nombre_archivo: 'bil2-c3-ctrl.csv', huella: 'd'.repeat(64),
+      filas: [{
+        linea: 2, fecha: '2026-11-12', tipo_transaccion: 'Cobro con QR Negocio Ejemplo',
+        contraparte: 'Negocio Ejemplo', operacion_mp_id: 'MP-C3-QR-CTRL',
+        monto_neto_centavos: '250000', saldo_centavos: '18600000',
+      }],
+    });
+    expect(res.propuestas).toBe(0);
+    const [m] = await tx<{ estado_r1: string }[]>`
+      select estado_r1 from public.movimientos_mp where libro_id = ${libro} and operacion_mp_id = 'MP-C3-QR-CTRL'`;
+    expect(m.estado_r1).toBe('para_r2');
+  };
+  await enTransaccionDePrueba(comprobarC3TipoTransferencia);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.importar_movimientos_mp(uuid,jsonb)',
+      "      and v_tipo_norm like 'transferencia recibida%'",
+      '      and true');
+    await expect(comprobarC3TipoTransferencia(tx)).rejects.toThrow(/para_r2/);
+  });
+
+  // Control negativo numeración en rama propina (Revisor B-b): si la importación destino ya tiene una propuesta
+  // en linea 2, generar una nueva propina debe usar max(linea)+1; sin eso colisiona con 23505.
+  const comprobarNumeracionRamaPropina = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const impPrev = await enSql(tx, 'importar_movimientos_mp', {
+      libro_id: libro, billetera_id: par2.billetera_mp.id,
+      nombre_archivo: 'bil2-num-propina.csv', huella: 'e'.repeat(64),
+      filas: [{
+        linea: 2, fecha: '2026-11-18', tipo_transaccion: 'Transferencia recibida Negocio Ejemplo',
+        contraparte: 'Negocio Ejemplo', operacion_mp_id: 'MP-NUM-PROP-1',
+        monto_neto_centavos: '170000', saldo_centavos: '18770000',
+      }],
+    });
+    await tx`reset role`;
+    await tx`
+      insert into public.propuestas (
+        libro_id, importacion_id, linea, fecha, concepto, sentido, importe, cuenta_origen_id, contrapartida_id, fudo_tipo
+      ) values (
+        ${libro}, ${String(impPrev.id)}, 2, '2026-11-18', 'Propuesta previa linea 2', 'entrada', 1000,
+        ${par2.cuenta_disponible.id}, ${propinas.id}, 'propina_mp'
+      )`;
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const resB1 = await enSql(tx, 'importar_movimientos_mp', {
+      libro_id: libro, billetera_id: par1.billetera_mp.id,
+      nombre_archivo: 'bil1-num-propina.csv', huella: 'f'.repeat(64),
+      filas: [{
+        linea: 2, fecha: '2026-11-18', tipo_transaccion: 'Rendimientos',
+        contraparte: null, operacion_mp_id: 'MP-NUM-B1-REND',
+        monto_neto_centavos: '500', saldo_centavos: '5050000',
+      }],
+    });
+    expect(resB1.propuestas).toBe(1);
+  };
+  await enTransaccionDePrueba(comprobarNumeracionRamaPropina);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.importar_movimientos_mp(uuid,jsonb)',
+      `    if v_pend.propuesta_id is null then
+      select coalesce(max(linea), 1) + 1 into v_linea from public.propuestas where importacion_id = v_pend.importacion_id;`,
+      `    if v_pend.propuesta_id is null then
+      v_linea := 2;`);
+    await expect(comprobarNumeracionRamaPropina(tx)).rejects.toMatchObject({ code: '23505' });
+  });
+
   // Billetera Uno del 10-12/11: resuelve traspasos 1-a-1 y genera las 4 propinas en bil2 ($5.000 restante, $1.500, $3.500 no anulada por banco y $8.000).
   const csvBil1 = [
     'FECHA;TIPO TRANSACCIÓN;ID;MONTO NETO;SALDO',
@@ -1262,7 +1406,7 @@ test('R1-B (G7) · auditoría y control negativo en todas las escrituras nuevas 
   };
   await enTransaccionDePrueba(comprobarAudCc);
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint)',
+    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)',
       `    perform finperz_privado.auditar(v_libro.sujeto_id, 'corregir_propuesta', jsonb_build_object(
       'propuesta_id', p_propuesta, 'cliente_cuenta_id', p_cliente_cuenta));`,
       '    perform 1;');
@@ -1281,7 +1425,7 @@ test('R1-B (G7) · auditoría y control negativo en todas las escrituras nuevas 
   };
   await enTransaccionDePrueba(comprobarAudCosto);
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint)',
+    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)',
       `    perform finperz_privado.auditar(v_libro.sujeto_id, 'corregir_propuesta', jsonb_build_object(
       'propuesta_id', p_propuesta, 'costo_centavos', p_costo_centavos::text));`,
       '    perform 1;');

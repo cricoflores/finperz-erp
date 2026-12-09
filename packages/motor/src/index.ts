@@ -350,8 +350,9 @@ const datosComando = {
     ensenar_regla: patronDeRegla.optional(),
     cliente_cuenta_id: identificador.optional(),
     costo_centavos: centavos.optional(),
+    aprobar_revision_propina: z.literal(true).optional(),
   }).superRefine((datos, ctx) => {
-    if (!datos.contrapartida_id && !datos.cliente_cuenta_id && !datos.costo_centavos) {
+    if (!datos.contrapartida_id && !datos.cliente_cuenta_id && !datos.costo_centavos && !datos.aprobar_revision_propina) {
       ctx.addIssue({ code: 'custom', path: ['contrapartida_id'], message: 'es obligatorio' });
     }
   }),

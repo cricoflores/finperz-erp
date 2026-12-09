@@ -14,6 +14,7 @@ export type EstructuraGuardada = {
   quiere_probar_punto_venta: boolean;
   bancos: string[];
   billeteras: string[];
+  billeteras_proveedor?: Record<string, 'mercado_pago' | 'otra'>;
   tarjetas: string[];
   cobros: string[];
   ecommerce: string[];
@@ -337,15 +338,19 @@ export function FormularioEstructura({
       quiere_probar_punto_venta: quiereProbarPos,
       bancos,
       billeteras,
-      ...(billeteras.some((b) => b.trim().toLowerCase() === 'mercado pago')
-        ? {
-          billeteras_proveedor: Object.fromEntries(
-            billeteras
-              .filter((b) => b.trim().toLowerCase() === 'mercado pago')
-              .map((b) => [b, 'mercado_pago' as const]),
-          ),
+      ...(() => {
+        const provInicial = estructuraInicial?.billeteras_proveedor ?? {};
+        const proveedores: Record<string, 'mercado_pago' | 'otra'> = {};
+        for (const b of billeteras) {
+          const guardado = provInicial[b];
+          if (guardado === 'mercado_pago' || guardado === 'otra') {
+            proveedores[b] = guardado;
+          } else if (catalogo.billeteras.indexOf(b) === 0) {
+            proveedores[b] = 'mercado_pago';
+          }
         }
-        : {}),
+        return Object.keys(proveedores).length ? { billeteras_proveedor: proveedores } : {};
+      })(),
       tarjetas,
       cobros,
       ecommerce: tieneEcommerce === 'si' ? ecommerce : [],

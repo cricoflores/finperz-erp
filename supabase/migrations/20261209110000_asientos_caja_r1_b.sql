@@ -323,6 +323,18 @@ begin
 
   for v_fila_bil in select f from jsonb_array_elements(v_resultado.filas) f loop
     v_es_mp := case
+      when nullif(v_fila_bil->>'cuenta_id', '') is not null then
+        exists (
+          select 1 from public.cuentas c
+          where c.id = (v_fila_bil->>'cuenta_id')::uuid and c.libro_id = p_libro
+            and (
+              c.tipo_cuenta = 'billetera_mp'
+              or exists (
+                select 1 from public.billeteras_mp b
+                where b.libro_id = p_libro and b.cuenta_disponible_id = c.id
+              )
+            )
+        )
       when v_estructura ? 'billeteras_proveedor' then
         lower(btrim(v_fila_bil->>'nombre')) = any(v_proveedores_mp)
       else
@@ -1563,10 +1575,11 @@ begin
     order by importacion_id, linea
     for update
   loop
-    if coalesce(v_prop.fudo_propina, 0) > 0 then
+    if coalesce(v_prop.fudo_propina, 0) > 0
+       and (v_prop.requiere_ia or coalesce((v_prop.fudo_detalle->>'propina_fudo_revisada')::boolean, false) is not true) then
       raise sqlstate 'FZ409' using
         constraint = 'propuestas_fudo_propina_en_revision',
-        message = format('La venta de la línea %s trae propina en Fudo y va a revisión: las propinas se registran desde Mercado Pago.', v_prop.linea);
+        message = format('La venta de la línea %s trae propina en Fudo y va a revisión: resolvela confirmando que la propina se toma de Mercado Pago antes de cerrar el resumen.', v_prop.linea);
     end if;
     if v_prop.requiere_ia then
       raise sqlstate 'FZ409' using
@@ -2085,17 +2098,20 @@ $$;
 
 -- 13. Actualizar corregir_propuesta: bloquear cuenta distinta de propinas en propina_mp (criterio 17),
 -- permitir asignar cliente_cuenta_id en ventas a cuenta corriente y costo_centavos en consumo_interno.
+drop function if exists finperz_privado.corregir_propuesta(uuid, uuid, text);
 create or replace function finperz_privado.corregir_propuesta(
   p_propuesta uuid,
   p_cuenta uuid,
   p_patron text,
   p_cliente_cuenta uuid default null,
-  p_costo_centavos bigint default null
+  p_costo_centavos bigint default null,
+  p_aprobar_revision_propina boolean default false
 )
 returns jsonb language plpgsql set search_path = '' as $$
 declare
   v_propuesta public.propuestas;
   v_libro public.libros;
+  v_contexto record;
   v_cta_propinas public.cuentas;
   v_cta_publicidad public.cuentas;
   v_cta_cmv public.cuentas;
@@ -2108,9 +2124,37 @@ begin
     ) for update;
   if not found then raise no_data_found; end if;
   select * into strict v_libro from public.libros where id = v_propuesta.libro_id;
+  select * into v_contexto from finperz_privado.contexto_actor();
   perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);
   if v_propuesta.asiento_id is not null then
     raise sqlstate 'FZ409' using message = 'La propuesta ya está confirmada. Para corregirla, revertí su asiento.';
+  end if;
+
+  if coalesce(p_aprobar_revision_propina, false) then
+    if v_contexto.actor_tipo <> 'persona' then
+      raise sqlstate '42501' using
+        constraint = 'propuestas_fudo_propina_solo_persona',
+        message = 'Solo una persona puede resolver una venta con propina en Fudo.';
+    end if;
+    if v_propuesta.fudo_tipo not in ('venta', 'anulacion') or coalesce(v_propuesta.fudo_propina, 0) <= 0 then
+      raise sqlstate 'FZ409' using
+        constraint = 'propuestas_fudo_propina_sin_revision',
+        message = 'Esta propuesta no tiene una propina de Fudo pendiente de revisión.';
+    end if;
+    update public.propuestas
+      set requiere_ia = false,
+          fudo_detalle = coalesce(fudo_detalle, '{}'::jsonb) || jsonb_build_object('propina_fudo_revisada', true),
+          corregida_por = auth.uid(),
+          corregida_en = now()
+      where id = p_propuesta;
+    perform finperz_privado.auditar(v_libro.sujeto_id, 'corregir_propuesta', jsonb_build_object(
+      'propuesta_id', p_propuesta,
+      'aprobar_revision_propina', true,
+      'fudo_propina', v_propuesta.fudo_propina::text));
+    return jsonb_build_object(
+      'id', p_propuesta,
+      'propina_fudo_revisada', true,
+      'fudo_propina', v_propuesta.fudo_propina::text);
   end if;
 
   if p_cliente_cuenta is not null then
@@ -2500,7 +2544,8 @@ begin
         nullif(p_datos->>'contrapartida_id', '')::uuid,
         p_datos->>'ensenar_regla',
         nullif(p_datos->>'cliente_cuenta_id', '')::uuid,
-        case when coalesce(p_datos->>'costo_centavos', '') ~ '^[0-9]{1,18}$' then (p_datos->>'costo_centavos')::bigint else null end
+        case when coalesce(p_datos->>'costo_centavos', '') ~ '^[0-9]{1,18}$' then (p_datos->>'costo_centavos')::bigint else null end,
+        coalesce((p_datos->>'aprobar_revision_propina')::boolean, false)
       );
     when 'confirmar_propuestas' then
       respuesta := finperz_privado.confirmar_propuestas((p_datos->>'libro_id')::uuid, p_datos->'propuestas');
