@@ -2074,6 +2074,7 @@ begin
       viejo_padre_id uuid,
       viejo_nombre text not null,
       viejo_nombre_original text,
+      viejo_es_base boolean not null,
       viejo_hijas integer not null,
       es_base_nueva boolean not null default false,
       nuevo_codigo text,
@@ -2082,8 +2083,8 @@ begin
     ) on commit drop;
     truncate _mig_cuentas;
 
-    insert into _mig_cuentas (id, viejo_codigo, viejo_padre_id, viejo_nombre, viejo_nombre_original, viejo_hijas)
-    select id, codigo, padre_id, nombre, nombre_original, cantidad_hijas
+    insert into _mig_cuentas (id, viejo_codigo, viejo_padre_id, viejo_nombre, viejo_nombre_original, viejo_es_base, viejo_hijas)
+    select id, codigo, padre_id, nombre, nombre_original, es_base, cantidad_hijas
     from public.cuentas where libro_id = v_libro.id;
 
     -- Liberar códigos para evitar colisiones durante el intercambio (ej. 1.2.02 <-> 1.4.02).
@@ -2097,14 +2098,15 @@ begin
       v_nuevo := v_par[2];
       select * into strict v_plan from finperz_privado.plan_base where codigo = v_nuevo;
       update _mig_cuentas set nuevo_codigo = v_nuevo, nuevo_padre_codigo = v_plan.padre, es_base_nueva = true, migrada = true
-      where viejo_codigo = v_viejo;
+      where viejo_codigo = v_viejo and viejo_es_base;
     end loop;
 
     -- Mapear 1 a 1 las cuentas base de PN (3.*), Ingresos (4.*) y Egresos (5.*) que conservan código.
+    -- Solo cuentas base: una propia cuyo código coincida con una base nueva (ej. 5.3.09) se renumera a 50+ sin pisarse.
     update _mig_cuentas m
     set nuevo_codigo = p.codigo, nuevo_padre_codigo = p.padre, es_base_nueva = true, migrada = true
     from finperz_privado.plan_base p
-    where not m.migrada and p.codigo = m.viejo_codigo and split_part(m.viejo_codigo, '.', 1) in ('3', '4', '5');
+    where not m.migrada and m.viejo_es_base and p.codigo = m.viejo_codigo and split_part(m.viejo_codigo, '.', 1) in ('3', '4', '5');
 
     -- Aplicar códigos nuevos a las base mapeadas (conservando su id y su nombre actual).
     update public.cuentas c
@@ -2150,6 +2152,7 @@ begin
       from _mig_cuentas m
       join public.cuentas c on c.id = m.id
       where not m.migrada
+        and m.viejo_es_base
         and m.viejo_codigo in ('1.1.02', '1.1.03', '1.2', '1.2.01', '1.2.02', '1.2.05', '1.4', '2.2.01', '2.4.01')
       order by m.viejo_codigo
     loop
@@ -2264,6 +2267,42 @@ begin
           else coalesce(c.moneda, v_libro.moneda_base)
         end
     where c.libro_id = v_libro.id;
+
+    -- Actualizar referencias de cuenta_codigo en el mapa de cobros guardado para este libro.
+    update public.mapas_cobro mc
+    set caminos = coalesce((
+      select jsonb_agg(
+        case
+          when jsonb_typeof(camino->'nodos') = 'array' then
+            jsonb_set(
+              camino,
+              '{nodos}',
+              coalesce((
+                select jsonb_agg(
+                  case
+                    when nodo ? 'cuenta_codigo' and nodo->>'cuenta_codigo' is not null then
+                      jsonb_set(
+                        nodo,
+                        '{cuenta_codigo}',
+                        to_jsonb(coalesce(
+                          (select m.nuevo_codigo from _mig_cuentas m where m.viejo_codigo = nodo->>'cuenta_codigo'),
+                          nodo->>'cuenta_codigo'
+                        ))
+                      )
+                    else nodo
+                  end
+                  order by nodo_ord
+                )
+                from jsonb_array_elements(camino->'nodos') with ordinality as n(nodo, nodo_ord)
+              ), '[]'::jsonb)
+            )
+          else camino
+        end
+        order by camino_ord
+      )
+      from jsonb_array_elements(mc.caminos) with ordinality as c(camino, camino_ord)
+    ), '[]'::jsonb)
+    where mc.libro_id = v_libro.id;
   end loop;
 
   alter table public.cuentas enable trigger cuentas_base_inmutables;
