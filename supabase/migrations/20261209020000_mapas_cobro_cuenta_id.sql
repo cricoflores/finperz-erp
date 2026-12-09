@@ -372,10 +372,15 @@ begin
 
         if nullif(v_nodo.elem->>'cuenta_id', '') is not null then
           select id into v_cuenta_id from public.cuentas
-            where libro_id = v_mapa.libro_id and id = (v_nodo.elem->>'cuenta_id')::uuid;
+            where libro_id = v_mapa.libro_id and id = (v_nodo.elem->>'cuenta_id')::uuid and activa;
+          if v_cuenta_id is null and v_codigo_viejo is null then
+            select codigo into v_codigo_viejo from public.cuentas
+              where libro_id = v_mapa.libro_id and id = (v_nodo.elem->>'cuenta_id')::uuid;
+            v_codigo_viejo := coalesce(v_codigo_viejo, v_nodo.elem->>'cuenta_id');
+          end if;
         elsif v_codigo_viejo is not null then
           select id into v_cuenta_id from public.cuentas
-            where libro_id = v_mapa.libro_id and codigo = v_codigo_viejo;
+            where libro_id = v_mapa.libro_id and codigo = v_codigo_viejo and activa;
         end if;
 
         if v_cuenta_id is not null then

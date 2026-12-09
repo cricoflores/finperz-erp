@@ -1295,14 +1295,7 @@ export function consultarEstructura(usuario: ActorOperacion, id: string) {
 }
 
 
-export function consultarMapaCobro(usuario: ActorOperacion, id: string) {
-  const libroId = validar(identificador, id, 'libro_id');
-  return comoUsuario(usuario, async (tx) => {
-    const { rows: [vista] } = await sql<{
-      libro_id: string;
-      caminos: CaminoCobro[] | null;
-      nodos_sin_cuenta: { canal: string; nombre: string; codigo_sin_resolver: string }[];
-    }>`
+export const SQL_CONSULTA_MAPA_COBRO = `
       select l.id as libro_id,
         case when m.libro_id is null then null else coalesce((
           select jsonb_agg(
@@ -1338,8 +1331,16 @@ export function consultarMapaCobro(usuario: ActorOperacion, id: string) {
         ), '[]'::jsonb) as nodos_sin_cuenta
       from public.libros l
       left join public.mapas_cobro m on m.libro_id = l.id
-      where l.id = ${libroId}::uuid
-    `.execute(tx);
+      where l.id = `;
+
+export function consultarMapaCobro(usuario: ActorOperacion, id: string) {
+  const libroId = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [vista] } = await sql<{
+      libro_id: string;
+      caminos: CaminoCobro[] | null;
+      nodos_sin_cuenta: { canal: string; nombre: string; codigo_sin_resolver: string }[];
+    }>`${sql.raw(SQL_CONSULTA_MAPA_COBRO)}${libroId}::uuid`.execute(tx);
     if (!vista) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     const avisos = vista.nodos_sin_cuenta.map((n) =>
       `El nodo "${n.nombre}" del canal ${n.canal} quedó sin cuenta al migrar el mapa (código anterior ${n.codigo_sin_resolver}). Volvé a guardar el mapa de cobro.`);
