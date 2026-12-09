@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { POST as mcp } from '../../apps/web/app/api/mcp/route';
-import { POST as convertir } from '../../apps/web/app/api/v1/cuentas/[id]/agrupadora/route';
 import { PUT as renombrar } from '../../apps/web/app/api/v1/cuentas/[id]/nombre/route';
 import { POST as crearSubcuenta } from '../../apps/web/app/api/v1/cuentas/[id]/subcuentas/route';
 import { GET as listarBilleteras, PUT as configurarBilletera } from '../../apps/web/app/api/v1/libros/[id]/billeteras-mp/route';
+import { POST as crearPorTipo } from '../../apps/web/app/api/v1/libros/[id]/cuentas/alta/route';
 import { POST as registrar } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
 import { DELETE as borrarCuenta, GET as detalleCuenta } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/route';
 import { GET as saldo } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/saldo/route';
@@ -60,6 +60,10 @@ function crear(persona: Sesion, padre: string, nombre: string, clave = randomUUI
   return crearSubcuenta(solicitud(persona.token, `/cuentas/${padre}/subcuentas`, 'POST', {
     nombre, ...(moneda && { moneda }),
   }, clave), contexto(padre));
+}
+
+function altaPorTipo(persona: Sesion, libro: string, datos: object, clave = randomUUID()) {
+  return crearPorTipo(solicitud(persona.token, `/libros/${libro}/cuentas/alta`, 'POST', datos, clave), contexto(libro));
 }
 
 function detalle(persona: Sesion, libro: string, cuenta: string) {
@@ -231,37 +235,30 @@ test('renombrar una cuenta base queda auditado, conserva código y asientos, y e
 
 test('crear_cuenta toma el siguiente código libre desde 50, con auditoría, y da 409 bajo Caja, Ventas, Propinas o Redondeo', async () => {
   const { persona, libro, sujeto } = await libroNuevo();
-  const saldos = await cuentaDe(persona, libro, '1.1.01.06');
-  await conEstado(convertir(solicitud(persona.token, `/cuentas/${saldos}/agrupadora`, 'POST', {
-    fecha, motivo: 'Tres procesadores inventados', subcuentas: [
-      { codigo: '1.1.01.06.01', nombre: 'Payway a acreditar', importe: '0' },
-      { codigo: '1.1.01.06.02', nombre: 'Getnet a acreditar', importe: '0' },
-      { codigo: '1.1.01.06.03', nombre: 'Nave a acreditar', importe: '0' },
-    ],
-  }), contexto(saldos)), 200);
+  const creditos = await cuentaDe(persona, libro, '1.1.05');
   const clave = randomUUID();
-  const nueva = await conEstado(crear(persona, saldos, 'Procesador inventado a acreditar', clave), 201);
-  expect(nueva).toMatchObject({ codigo: '1.1.01.06.50', nombre: 'Procesador inventado a acreditar', moneda: 'ARS' });
+  const nueva = await conEstado(crear(persona, creditos, 'Crédito propio inventado', clave), 201);
+  expect(nueva).toMatchObject({ codigo: '1.1.05.50', nombre: 'Crédito propio inventado', moneda: 'ARS' });
   // G4: la misma clave no crea una cuenta duplicada.
-  expect(await conEstado(crear(persona, saldos, 'Procesador inventado a acreditar', clave), 201)).toEqual(nueva);
+  expect(await conEstado(crear(persona, creditos, 'Crédito propio inventado', clave), 201)).toEqual(nueva);
   expect(await conEstado(detalle(persona, libro, nueva.id), 200)).toMatchObject({ es_base: false, nombre_original: null });
 
   // Bajo una cuenta propia también funciona (arranca en .50).
-  expect(await conEstado(crear(persona, nueva.id, 'Terminal inventada'), 201)).toMatchObject({ codigo: '1.1.01.06.50.50' });
-  // Bajo un rubro, arranca en .50 salteando los códigos base 01-49.
-  expect(await conEstado(crear(persona, await cuentaDe(persona, libro, '1.1.05'), 'Crédito propio inventado'), 201))
-    .toMatchObject({ codigo: '1.1.05.50' });
+  expect(await conEstado(crear(persona, nueva.id, 'Subcuenta propia inventada'), 201)).toMatchObject({ codigo: '1.1.05.50.50' });
+  // Bajo un rubro de gastos, también arranca en .50 salteando los códigos base 01-49.
+  expect(await conEstado(crear(persona, await cuentaDe(persona, libro, '5.3'), 'Gasto propio inventado'), 201))
+    .toMatchObject({ codigo: '5.3.50' });
 
   for (const codigo of ['1.1.01.01', '4.1.01', '4.1.02', '2.1.06.01', '5.6.02']) {
     const respuesta = await conEstado(crear(persona, await cuentaDe(persona, libro, codigo), 'No corresponde'), 409);
     expect(respuesta.error, codigo).toContain('no admite subcuentas');
   }
   await conPostgres(async (bd) => {
-    expect(await bd`select codigo from public.cuentas where libro_id = ${libro} and codigo like '1.1.01.06.50%' order by codigo`)
-      .toEqual([{ codigo: '1.1.01.06.50' }, { codigo: '1.1.01.06.50.50' }]);
+    expect(await bd`select codigo from public.cuentas where libro_id = ${libro} and codigo like '1.1.05.50%' order by codigo`)
+      .toEqual([{ codigo: '1.1.05.50' }, { codigo: '1.1.05.50.50' }]);
     expect(await bd`select detalle->>'codigo' as codigo from public.auditoria
       where sujeto_id = ${sujeto} and accion = 'crear_cuenta' order by id`)
-      .toEqual([{ codigo: '1.1.01.06.50' }, { codigo: '1.1.01.06.50.50' }, { codigo: '1.1.05.50' }]);
+      .toEqual([{ codigo: '1.1.05.50' }, { codigo: '1.1.05.50.50' }, { codigo: '5.3.50' }]);
   });
 
   // Una cuenta imputable con saldo se convierte con su reparto, no con crear_cuenta.
@@ -289,15 +286,11 @@ test('dos billeteras MP con hijas propias de 1.1.01.06 y 1.1.01.03: cada crédit
   const qr = await cuentaDe(persona, libro, '1.1.01.06');
   const disponible = await cuentaDe(persona, libro, '1.1.01.03');
   const ventas = await cuentaDe(persona, libro, '4.1.01');
-  const convertida = await conEstado(convertir(solicitud(persona.token, `/cuentas/${qr}/agrupadora`, 'POST', {
-    fecha, motivo: 'Dos billeteras inventadas', subcuentas: [
-      { nombre: 'QR Billetera Uno a acreditar', importe: '0' }, { nombre: 'QR Billetera Dos a acreditar', importe: '0' },
-    ],
-  }), contexto(qr)), 200);
-  const [qrUno, qrDos] = convertida.subcuentas as { id: string; codigo: string }[];
+  const qrUno = await conEstado(altaPorTipo(persona, libro, { tipo_cuenta: 'pasarela_cobro', nombre: 'QR Billetera Uno a acreditar' }), 201);
+  const qrDos = await conEstado(altaPorTipo(persona, libro, { tipo_cuenta: 'pasarela_cobro', nombre: 'QR Billetera Dos a acreditar' }), 201);
   expect([qrUno.codigo, qrDos.codigo]).toEqual(['1.1.01.06.50', '1.1.01.06.51']);
-  const mpUno = await conEstado(crear(persona, disponible, 'Billetera Uno inventada'), 201);
-  const mpDos = await conEstado(crear(persona, disponible, 'Billetera Dos inventada'), 201);
+  const mpUno = await conEstado(altaPorTipo(persona, libro, { tipo_cuenta: 'billetera_mp', nombre: 'Billetera Uno inventada' }), 201);
+  const mpDos = await conEstado(altaPorTipo(persona, libro, { tipo_cuenta: 'billetera_mp', nombre: 'Billetera Dos inventada' }), 201);
   expect([mpUno.codigo, mpDos.codigo]).toEqual(['1.1.01.03.50', '1.1.01.03.51']);
 
   // La base agrupadora ya no sirve para una billetera; una cuenta de otra billetera tampoco.
@@ -384,24 +377,24 @@ test('dos billeteras MP con hijas propias de 1.1.01.06 y 1.1.01.03: cada crédit
   expect(await conEstado(verSaldo(persona, libro, disponible), 200)).toMatchObject({ saldo_centavos: '15000' });
 });
 
-test('una billetera con las bases 1.1.01.06 y 1.1.01.03 funciona mientras no tengan hijas', async () => {
+test('una importación MP sin elegir billetera usa las bases 1.1.01.06 y 1.1.01.03 mientras no tengan hijas', async () => {
   const { persona, libro } = await libroNuevo();
   const qr = await cuentaDe(persona, libro, '1.1.01.06');
   const disponible = await cuentaDe(persona, libro, '1.1.01.03');
-  const base = await conEstado(billetera(persona, libro, {
-    nombre: 'Billetera Base', cuenta_acreditar_id: qr, cuenta_disponible_id: disponible,
-  }), 200);
-  const importacion = await conEstado(reporte(persona, libro, 'base', ['700'], base.id), 201);
-  expect((await propuestasDe(persona, libro, importacion.id)).map((p) => [p.cuenta_origen_id, p.contrapartida_id]))
-    .toEqual([[disponible, qr]]);
-  // Sin elegir billetera, también usa las bases mientras no tengan hijas.
+  // Sin elegir billetera, usa las bases mientras no tengan hijas.
   const sinElegir = await conEstado(reporte(persona, libro, 'sin-elegir', ['300']), 201);
   expect((await propuestasDe(persona, libro, sinElegir.id)).map((p) => [p.cuenta_origen_id, p.contrapartida_id]))
     .toEqual([[disponible, qr]]);
 
-  await conEstado(crear(persona, disponible, 'Billetera hija inventada'), 201);
-  expect((await conEstado(reporte(persona, libro, 'base-con-hijas', ['800'], base.id), 409)).error).toContain('ya no son imputables');
+  // Al agregar una billetera por tipo, el rubro padre deja de ser imputable y exige elegir billetera.
+  const par = await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'billetera_mp', nombre: 'Billetera hija inventada', cobra_qr_point: true,
+  }), 201);
   expect((await conEstado(reporte(persona, libro, 'sin-elegir-con-hijas', ['800']), 409)).error).toContain('tiene subcuentas');
+  // Con la billetera elegida, funciona contra el par.
+  const conPar = await conEstado(reporte(persona, libro, 'con-par', ['700'], par.billetera_mp.id), 201);
+  expect((await propuestasDe(persona, libro, conPar.id)).map((p) => [p.cuenta_origen_id, p.contrapartida_id]))
+    .toEqual([[par.cuenta_disponible.id, par.cuenta_acreditar.id]]);
 });
 
 test('solo el dueño crea y renombra cuentas; configurar una billetera pide confirmar propuestas; la IA no llega a ninguno', async () => {
@@ -420,8 +413,8 @@ test('solo el dueño crea y renombra cuentas; configurar una billetera pide conf
 
   const rubro = await cuentaDe(dueno, libro, '5.3');
   const varios = await cuentaDe(dueno, libro, '5.3.07');
-  const qr = await cuentaDe(dueno, libro, '1.1.01.06');
-  const disponible = await cuentaDe(dueno, libro, '1.1.01.03');
+  const { id: qr } = await conEstado(altaPorTipo(dueno, libro, { tipo_cuenta: 'pasarela_cobro', nombre: 'QR Permisos Inventado' }), 201);
+  const { id: disponible } = await conEstado(altaPorTipo(dueno, libro, { tipo_cuenta: 'billetera_mp', nombre: 'MP Permisos Inventado' }), 201);
   const foto = async () => (await conPostgres((bd) => bd`select
       (select count(*)::int from public.cuentas where libro_id = ${libro}) as cuentas,
       (select nombre from public.cuentas where id = ${varios}) as nombre,
@@ -513,16 +506,11 @@ test('un código del plan base solo entra bajo su padre del plan y con su tipo (
 
 test('un reporte importado sin billetera no se reimporta con una billetera que cancela otra cuenta (409)', async () => {
   const { persona, libro } = await libroNuevo();
-  const qr = await cuentaDe(persona, libro, '1.1.01.06');
-  const disponible = await cuentaDe(persona, libro, '1.1.01.03');
   await conEstado(reporte(persona, libro, 'reimportado', ['900']), 201);
-  const { subcuentas: [hija] } = await conEstado(convertir(solicitud(persona.token, `/cuentas/${qr}/agrupadora`, 'POST', {
-    fecha, motivo: 'Billetera inventada', subcuentas: [{ nombre: 'QR Billetera Inventada a acreditar', importe: '0' }],
-  }), contexto(qr)), 200);
-  const configurada = await conEstado(billetera(persona, libro, {
-    nombre: 'Billetera Inventada', cuenta_acreditar_id: hija.id, cuenta_disponible_id: disponible,
-  }), 200);
-  // Misma cuenta disponible (1.1.03), pero otra a acreditar: devolver la importación anterior la dejaría contra 1.2.02.
+  const { billetera_mp: configurada } = await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'billetera_mp', nombre: 'Billetera Inventada', cobra_qr_point: true,
+  }), 201);
+  // Otra billetera con cuentas propias: devolver la importación anterior la dejaría contra el rubro base.
   expect((await conEstado(reporte(persona, libro, 'reimportado', ['900'], configurada.id), 409)).error).toContain('otra billetera');
 
   const [{ huella }] = await conPostgres((bd) => bd`select huella from public.importaciones where libro_id = ${libro}`);
@@ -539,7 +527,7 @@ test('un reporte importado sin billetera no se reimporta con una billetera que c
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.importar_creditos_mp(uuid,jsonb)',
       'if (v_anterior.cuenta_origen_id, v_anterior.billetera_mp_id) is distinct from (v_billetera, v_billetera_mp.id) then',
-      'if v_anterior.cuenta_origen_id is distinct from v_billetera then');
+      'if false then');
     await expect(comprobar(tx)).rejects.toMatchObject(enRojo);
   });
 });
@@ -547,12 +535,12 @@ test('un reporte importado sin billetera no se reimporta con una billetera que c
 test('G5: las cuentas propias y las billeteras de otro libro no se ven ni se usan', async () => {
   const ajeno = await libroNuevo();
   const propio = await libroNuevo();
-  const disponibleAjena = await cuentaDe(ajeno.persona, ajeno.libro, '1.1.01.03');
-  const { id: propiaAjena } = await conEstado(crear(ajeno.persona, disponibleAjena, 'Billetera ajena inventada'), 201);
-  const qrAjena = await cuentaDe(ajeno.persona, ajeno.libro, '1.1.01.06');
-  const { id: billeteraAjena } = await conEstado(billetera(ajeno.persona, ajeno.libro, {
-    nombre: 'Ajena', cuenta_acreditar_id: qrAjena, cuenta_disponible_id: propiaAjena,
-  }), 200);
+  const parAjeno = await conEstado(altaPorTipo(ajeno.persona, ajeno.libro, {
+    tipo_cuenta: 'billetera_mp', nombre: 'Billetera ajena inventada', cobra_qr_point: true,
+  }), 201);
+  const propiaAjena = parAjeno.cuenta_disponible.id as string;
+  const qrAjena = parAjeno.cuenta_acreditar.id as string;
+  const billeteraAjena = parAjeno.billetera_mp.id as string;
 
   const { persona } = propio;
   await conEstado(detalle(persona, ajeno.libro, propiaAjena), 404);
@@ -575,7 +563,7 @@ test('G5: las cuentas propias y las billeteras de otro libro no se ven ni se usa
       expect(await tx`select id from public.cuentas where id = ${propiaAjena}`).toHaveLength(0);
       expect(await tx`select id from public.billeteras_mp where id = ${billeteraAjena}`).toHaveLength(0);
     });
-    expect(await bd`select nombre from public.cuentas where id = ${propiaAjena}`).toEqual([{ nombre: 'Billetera ajena inventada' }]);
+    expect(await bd`select nombre from public.cuentas where id = ${propiaAjena}`).toEqual([{ nombre: 'Billetera ajena inventada · disponible' }]);
   });
 });
 
@@ -623,17 +611,20 @@ test('R1-A3 · propias desde 50, tres dígitos en clientes (1.1.03.01.050) y pro
   const gastos = await cuentaDe(persona, libro, '5.3');
   const efectivoOtraMoneda = await cuentaDe(persona, libro, '1.1.01.02');
 
-  const clienteUno = await conEstado(crear(persona, clientes, 'Cliente Inventado Uno'), 201);
-  const clienteDos = await conEstado(crear(persona, clientes, 'Cliente Inventado Dos'), 201);
-  const provUno = await conEstado(crear(persona, proveedores, 'Proveedor Inventado Uno'), 201);
+  const clienteUno = await conEstado(altaPorTipo(persona, libro, { tipo_cuenta: 'cc_clientes', nombre: 'Cliente Inventado Uno' }), 201);
+  const clienteDos = await conEstado(altaPorTipo(persona, libro, { tipo_cuenta: 'cc_clientes', nombre: 'Cliente Inventado Dos' }), 201);
   const gastoUno = await conEstado(crear(persona, gastos, 'Gasto Propio Inventado'), 201);
   const cajaUsd = await conEstado(crear(persona, efectivoOtraMoneda, 'Caja USD Inventada', randomUUID(), 'USD'), 201);
 
   expect(clienteUno).toMatchObject({ codigo: '1.1.03.01.050', moneda: 'ARS' });
   expect(clienteDos).toMatchObject({ codigo: '1.1.03.01.051', moneda: 'ARS' });
-  expect(provUno).toMatchObject({ codigo: '2.1.01.01.050', moneda: 'ARS' });
   expect(gastoUno).toMatchObject({ codigo: '5.3.50', moneda: 'ARS' });
   expect(cajaUsd).toMatchObject({ codigo: '1.1.01.02.50', moneda: 'USD' });
+  await conPostgres(async (bd) => {
+    const [{ codigo }] = await bd<{ codigo: string }[]>`
+      select finperz_privado.siguiente_codigo(c) as codigo from public.cuentas c where c.id = ${proveedores}`;
+    expect(codigo).toBe('2.1.01.01.050');
+  });
 
   // Control negativo: sin 3 dígitos en plan_base para clientes, la siguiente propia saldría con 2 dígitos (.52).
   const comprobar = async (tx: TransaccionPrueba) => {
@@ -729,12 +720,13 @@ test('R1-A3 · cambiar el código de una cuenta con rol no rompe las funciones; 
     });
     expect(fudo[0].respuesta.clasificadas).toBe(1);
 
-    // 2. configurar_billetera_mp e importar_creditos_mp resuelven bancos_plataformas y saldos_a_liquidar por rol.
-    await enSql(tx, 'configurar_billetera_mp', {
-      libro_id: libro, nombre: 'MP Rol', cuenta_acreditar_id: saldos, cuenta_disponible_id: bancos,
+    // 2. crear_cuenta_por_tipo e importar_creditos_mp resuelven bancos_plataformas y saldos_a_liquidar por rol.
+    const parRol = await enSql(tx, 'crear_cuenta', {
+      libro_id: libro, tipo_cuenta: 'billetera_mp', nombre: 'MP Rol', cobra_qr_point: true,
     });
     const mp = await enSql(tx, 'importar_creditos_mp', {
       libro_id: libro, nombre_archivo: 'mp-rol.json', huella: 'b'.repeat(64),
+      billetera_id: (parRol[0].respuesta as { billetera_mp: { id: string } }).billetera_mp.id,
       filas: [{ operacion_id: 'op-rol-1', fecha, punto_venta: 'caja-1', referencia_pedido: null, importe: '5000' }],
     });
     expect(mp[0].respuesta.clasificadas).toBe(1);

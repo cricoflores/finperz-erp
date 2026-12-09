@@ -50,12 +50,9 @@ alter table finperz_privado.plan_base
   add column tipo_cuenta text references public.tipos_cuenta(codigo);
 
 update finperz_privado.plan_base set tipo_cuenta = case
-  when rol = 'bancos_plataformas' then 'billetera_mp'
-  when rol in ('saldos_a_liquidar', 'cobro_payway', 'cobro_getnet', 'cobro_nave') then 'pasarela_cobro'
+  when rol in ('cobro_payway', 'cobro_getnet', 'cobro_nave') then 'pasarela_cobro'
   when rol in ('mp_delivery_a_acreditar', 'cobro_pedidosya', 'cobro_rappi', 'cobro_uber_eats') then 'plataforma_delivery'
   when rol = 'cc_clientes' then 'cc_clientes'
-  when rol = 'proveedores' then 'proveedores'
-  when rol = 'tarjetas_credito' then 'tarjetas_credito'
   else null
 end;
 
@@ -80,12 +77,6 @@ set tipo_cuenta = 'pasarela_cobro'
 where c.tipo_cuenta is null
   and exists (select 1 from public.billeteras_mp b where b.cuenta_acreditar_id = c.id);
 
-update public.cuentas c
-set tipo_cuenta = p.tipo_cuenta
-from public.cuentas p
-join public.tipos_cuenta t on t.codigo = p.tipo_cuenta and t.activo
-where c.tipo_cuenta is null and not c.es_base and c.padre_id = p.id;
-
 alter table public.cuentas enable trigger cuentas_base_inmutables;
 
 -- 4. Triggers de cuentas: asignar/validar tipo_cuenta al insertar y hacerlo inmutable al actualizar.
@@ -107,7 +98,6 @@ declare
   v_plan finperz_privado.plan_base;
   v_padre public.cuentas;
   v_tipo public.tipos_cuenta;
-  v_tipo_padre public.tipos_cuenta;
 begin
   select * into v_plan from finperz_privado.plan_base where codigo = new.codigo;
   if found then
@@ -133,12 +123,6 @@ begin
     if v_padre.subcuentas = 'no' then
       raise sqlstate 'FZ409' using constraint = 'cuentas_base_sin_subcuentas',
         message = format('La cuenta %s (%s) es del plan base y no admite subcuentas.', v_padre.codigo, v_padre.nombre);
-    end if;
-    if not new.es_base and new.tipo_cuenta is null and v_padre.tipo_cuenta is not null then
-      select * into v_tipo_padre from public.tipos_cuenta where codigo = v_padre.tipo_cuenta and activo;
-      if found then
-        new.tipo_cuenta := v_tipo_padre.codigo;
-      end if;
     end if;
   end if;
 
@@ -209,6 +193,256 @@ begin
       'La billetera necesita una cuenta de tipo pasarela de cobro para acreditar y una de tipo billetera MP como disponible: imputables, activas y en la moneda del libro.';
   end if;
   return new;
+end;
+$$;
+
+-- 5b. Cerrar el alta genérica por padre (crear_cuenta con cuenta_id) en rubros con tipo del catálogo.
+-- En esos rubros (activos o inactivos) solo corresponde el alta por tipo.
+create or replace function finperz_privado.crear_cuenta(p_padre uuid, p_nombre text, p_moneda text default null)
+returns jsonb language plpgsql set search_path = '' as $$
+declare
+  v_libro public.libros;
+  v_padre public.cuentas;
+  v_saldo numeric;
+  v_codigo text;
+  v_moneda text;
+  v_id uuid;
+begin
+  select l.* into v_libro from public.libros l join public.cuentas c on c.libro_id = l.id
+    where c.id = p_padre and public.tiene_permiso(l.sujeto_id, 'ver') for no key update of l;
+  if not found then raise no_data_found; end if;
+  if not public.es_dueno(v_libro.sujeto_id) then raise insufficient_privilege; end if;
+  select * into strict v_padre from public.cuentas where id = p_padre for update;
+
+  if exists (
+    select 1 from public.tipos_cuenta t
+    where t.rubro_rol is not null
+      and finperz_privado.pertenece_a_rubro(p_padre, v_libro.id, t.rubro_rol)
+  ) then
+    if exists (
+      select 1 from public.tipos_cuenta t
+      where t.activo and t.rubro_rol is not null
+        and finperz_privado.pertenece_a_rubro(p_padre, v_libro.id, t.rubro_rol)
+    ) then
+      raise sqlstate 'FZ409' using constraint = 'cuentas_rubro_exige_tipo',
+        message = format('En el rubro %s las cuentas nuevas se crean desde el alta por tipo.', v_padre.codigo);
+    else
+      raise sqlstate 'FZ409' using constraint = 'cuentas_tipo_inactivo',
+        message = format('El rubro %s corresponde a un tipo de cuenta que todavía no está habilitado en esta versión.', v_padre.codigo);
+    end if;
+  end if;
+
+  if length(btrim(coalesce(p_nombre, ''))) not between 1 and 120 then
+    raise sqlstate 'FZ400' using message = 'nombre: indicá entre 1 y 120 caracteres.';
+  end if;
+  v_moneda := coalesce(nullif(btrim(p_moneda), ''), v_libro.moneda_base);
+  if not exists (select 1 from public.monedas where codigo = v_moneda) then
+    raise sqlstate 'FZ400' using message = 'moneda: elegí una moneda válida (ARS o USD).';
+  end if;
+  if not v_padre.activa then
+    raise sqlstate 'FZ409' using message = format('La cuenta %s está desactivada: no admite subcuentas nuevas.', v_padre.codigo);
+  end if;
+  if v_padre.imputable then
+    select coalesce(sum(debe) - sum(haber), 0) into v_saldo from public.renglones where cuenta_id = p_padre;
+    if v_saldo <> 0 then
+      raise sqlstate 'FZ409' using message = format(
+        'La cuenta %s tiene saldo: convertila en agrupadora para repartirlo entre sus subcuentas.', v_padre.codigo);
+    end if;
+  end if;
+
+  v_codigo := finperz_privado.siguiente_codigo(v_padre);
+  insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
+  values (v_libro.id, p_padre, v_codigo, btrim(p_nombre), v_padre.tipo, v_padre.naturaleza, v_moneda)
+  returning id into v_id;
+
+  perform finperz_privado.auditar(v_libro.sujeto_id, 'crear_cuenta', jsonb_build_object(
+    'libro_id', v_libro.id, 'cuenta_id', v_id, 'padre_id', p_padre, 'codigo', v_codigo,
+    'nombre', btrim(p_nombre), 'moneda', v_moneda));
+  return jsonb_build_object('id', v_id, 'codigo', v_codigo, 'nombre', btrim(p_nombre), 'moneda', v_moneda);
+end;
+$$;
+
+-- 5c. guardar_mapa_cobro (#103 + M1): en el respaldo sin billetera toma solo cuentas tipo pasarela_cobro
+-- y al crear la cuenta de MP QR le asigna tipo_cuenta = 'pasarela_cobro'.
+create or replace function finperz_privado.guardar_mapa_cobro(p_libro uuid, p_destinos jsonb)
+returns jsonb language plpgsql set search_path = '' as $$
+declare
+  v_libro public.libros;
+  v_estructura jsonb;
+  v_bancos jsonb;
+  v_cobros jsonb;
+  v_delivery jsonb;
+  v_canales text[];
+  v_canal text;
+  v_fuente text;
+  v_venta jsonb;
+  v_banco text;
+  v_nodo_banco jsonb;
+  v_cuenta_caja public.cuentas;
+  v_cuenta_bancos public.cuentas;
+  v_cuenta_saldos public.cuentas;
+  v_cuenta_mp_qr public.cuentas;
+  v_cuenta_ventas_delivery public.cuentas;
+  v_cuenta_retiros public.cuentas;
+  v_billetera jsonb;
+  v_acreditar jsonb;
+  v_liquidacion jsonb := finperz_privado.nodo_cobro('Liquidación');
+  v_nodos jsonb;
+  v_controles jsonb;
+  v_caminos_meta jsonb := '[]';
+  v_caminos_con_nodos jsonb := '[]';
+  v_camino jsonb;
+  v_titulo text;
+  v_cuenta record;
+  v_cuenta_canal public.cuentas;
+  v_mixta record;
+begin
+  select * into v_libro from public.libros where id = p_libro and public.es_dueno(sujeto_id);
+  if not found then raise insufficient_privilege; end if;
+  -- El mismo orden de bloqueo que guardar_estructura: primero las respuestas, después el libro.
+  select estructura into v_estructura from public.estructuras_negocio
+    where sujeto_id = v_libro.sujeto_id for update;
+  if v_estructura is null then
+    raise sqlstate 'FZ409' using message = 'Completá Tu estructura antes de armar el mapa de cobro.';
+  end if;
+  perform 1 from public.libros where id = p_libro for no key update;
+
+  v_cuenta_caja := finperz_privado.cuenta_por_rol(p_libro, 'caja');
+  v_cuenta_bancos := finperz_privado.cuenta_por_rol(p_libro, 'bancos_plataformas');
+  v_cuenta_saldos := finperz_privado.cuenta_por_rol(p_libro, 'saldos_a_liquidar');
+  v_cuenta_ventas_delivery := finperz_privado.cuenta_por_rol(p_libro, 'ventas_delivery');
+  v_cuenta_retiros := finperz_privado.cuenta_por_rol(p_libro, 'retiros_titular');
+  v_billetera := finperz_privado.nodo_cobro('Mercado Pago disponible', v_cuenta_bancos.id);
+
+  v_bancos := v_estructura->'bancos';
+  v_cobros := v_estructura->'cobros';
+  v_delivery := v_estructura->'delivery';
+  v_fuente := case when v_estructura->>'punto_venta' = 'fudo' then 'fudo' else 'venta_manual' end;
+  v_venta := finperz_privado.nodo_cobro(case when v_fuente = 'fudo' then 'Venta en Fudo' else 'Venta cargada a mano' end);
+  v_canales := array(
+    select canal from unnest(array['efectivo', 'transferencia', 'mercado_pago', 'payway', 'getnet', 'nave',
+      'pedidosya', 'rappi', 'uber_eats', 'mercado_pago_delivery']) as x(canal)
+    where v_cobros ? canal or v_delivery ? canal
+      or (canal = 'mercado_pago' and v_cobros ?| array['mercado_pago_qr', 'mercado_pago_point'])
+  );
+  if jsonb_typeof(p_destinos) is distinct from 'object' or exists (
+    select 1 from jsonb_each_text(p_destinos) as d(canal, banco)
+    where not (d.canal = any(v_canales)) or d.canal = 'mercado_pago_delivery' or not (v_bancos ? d.banco)
+  ) then
+    raise sqlstate 'FZ400' using message = 'Elegí un banco de Tu estructura y un canal del mapa para cada destino.';
+  end if;
+
+  if (exists (select 1 from finperz_privado.catalogo_cuentas_cobro() c where c.canal = any(v_canales))
+      or 'mercado_pago' = any(v_canales))
+    and v_cuenta_saldos.id is not null
+    and exists (
+      select 1 from public.renglones r
+      where r.cuenta_id = v_cuenta_saldos.id
+      having sum(r.debe) <> sum(r.haber)
+    ) then
+    raise sqlstate 'FZ409' using message = format(
+      '%s tiene saldo. Repartilo con convertir_en_agrupadora antes de armar el mapa.', v_cuenta_saldos.codigo);
+  end if;
+
+  for v_cuenta in select * from finperz_privado.catalogo_cuentas_cobro() c where c.canal = any(v_canales) order by c.codigo loop
+    perform finperz_privado.asegurar_cuenta_cobro(p_libro, v_cuenta.canal);
+  end loop;
+
+  if 'mercado_pago' = any(v_canales) and v_cuenta_saldos.id is not null then
+    select c.* into v_cuenta_mp_qr
+      from public.billeteras_mp b
+      join public.cuentas c on c.id = b.cuenta_acreditar_id
+      where b.libro_id = p_libro and c.libro_id = p_libro and c.activa and c.imputable
+      order by b.actualizada_en desc, b.id
+      limit 1;
+    if not found then
+      select * into v_cuenta_mp_qr from public.cuentas
+        where libro_id = p_libro and padre_id = v_cuenta_saldos.id and not es_base and activa
+          and tipo_cuenta = 'pasarela_cobro'
+        order by codigo limit 1;
+    end if;
+    if not found then
+      insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, tipo_cuenta)
+      values (p_libro, v_cuenta_saldos.id, finperz_privado.siguiente_codigo(v_cuenta_saldos),
+        'Mercado Pago QR y Point a acreditar', v_cuenta_saldos.tipo, v_cuenta_saldos.naturaleza, 'ARS', 'pasarela_cobro')
+      returning * into v_cuenta_mp_qr;
+    end if;
+  end if;
+
+  foreach v_canal in array v_canales loop
+    v_banco := coalesce(p_destinos->>v_canal, v_bancos->>0);
+    v_nodo_banco := finperz_privado.nodo_cobro(coalesce(v_banco, 'Banco por definir'),
+      case when v_banco is not null and v_banco = v_bancos->>0 then v_cuenta_bancos.id end);
+    if v_canal = 'efectivo' then
+      v_titulo := 'Efectivo';
+      v_nodos := jsonb_build_array(v_venta, finperz_privado.nodo_cobro('Caja', v_cuenta_caja.id), v_nodo_banco);
+      v_controles := jsonb_build_array(
+        finperz_privado.control_cobro('Caja contada contra el efectivo de ventas', 'R1', v_fuente, 'conteo_caja'),
+        finperz_privado.control_cobro('Depósitos de caja contra el extracto del banco', 'R2', 'depositos_caja', 'extracto_bancario'));
+    elsif v_canal = 'transferencia' then
+      v_titulo := 'Transferencias';
+      v_nodos := jsonb_build_array(v_venta, v_nodo_banco);
+      v_controles := jsonb_build_array(
+        finperz_privado.control_cobro('Transferencias de ventas contra el extracto del banco', 'R2', v_fuente, 'extracto_bancario'));
+    elsif v_canal = 'mercado_pago' then
+      v_titulo := 'Mercado Pago · QR y Point';
+      v_nodos := jsonb_build_array(v_venta, finperz_privado.nodo_cobro('QR y Point a acreditar', coalesce(v_cuenta_mp_qr.id, v_cuenta_saldos.id)), v_billetera, v_nodo_banco);
+      v_controles := jsonb_build_array(
+        finperz_privado.control_cobro('Cobros con punto de venta contra el reporte de Mercado Pago', 'R2', v_fuente, 'reporte_mercado_pago'),
+        finperz_privado.control_cobro('Liberaciones contra el saldo disponible de la billetera', 'R2', 'reporte_mercado_pago', 'saldo_disponible_mp'),
+        finperz_privado.control_cobro('Retiros de la billetera contra el extracto del banco', 'R2', 'reporte_mercado_pago', 'extracto_bancario'));
+    else
+      select * into strict v_cuenta from finperz_privado.catalogo_cuentas_cobro() where canal = v_canal;
+      v_cuenta_canal := finperz_privado.cuenta_por_rol(p_libro, v_cuenta.rol);
+      v_titulo := replace(v_cuenta.nombre, ' a acreditar', '');
+      v_acreditar := finperz_privado.nodo_cobro(v_cuenta.nombre, v_cuenta_canal.id);
+      if v_canal in ('payway', 'getnet', 'nave') then
+        v_nodos := jsonb_build_array(v_venta, v_acreditar, v_liquidacion, v_nodo_banco);
+        v_controles := jsonb_build_array(
+          finperz_privado.control_cobro('Ventas contra lotes del procesador, día por día', 'R2', v_fuente, 'lotes_' || v_canal),
+          finperz_privado.control_cobro('Cuadre de la liquidación y tope de arancel', 'R2', 'liquidacion_' || v_canal),
+          finperz_privado.control_cobro('Neto del procesador contra lo acreditado en el banco', 'R2', 'liquidacion_' || v_canal, 'extracto_bancario'));
+      else
+        v_nodos := jsonb_build_array(finperz_privado.nodo_cobro('Venta en ' || v_titulo, v_cuenta_ventas_delivery.id), v_acreditar, v_liquidacion,
+          case when v_canal = 'mercado_pago_delivery' then v_billetera else v_nodo_banco end);
+        v_controles := jsonb_build_array(
+          finperz_privado.control_cobro('Ventas contra el reporte de la plataforma', 'R2', 'ventas_libro', 'reporte_' || v_canal),
+          finperz_privado.control_cobro('Cuadre y antigüedad de lo pendiente de la plataforma', 'R2', 'liquidacion_' || v_canal),
+          case when v_canal = 'mercado_pago_delivery'
+            then finperz_privado.control_cobro('Neto de Delivery contra créditos de su origen en la billetera', 'R2', 'liquidacion_' || v_canal, 'reporte_mercado_pago')
+            else finperz_privado.control_cobro('Neto de la plataforma contra lo acreditado en el banco', 'R2', 'liquidacion_' || v_canal, 'extracto_bancario')
+          end);
+      end if;
+    end if;
+    v_camino := finperz_privado.camino_cobro(v_canal, v_titulo, v_nodos, v_controles);
+    v_caminos_con_nodos := v_caminos_con_nodos || jsonb_build_array(v_camino);
+    v_caminos_meta := v_caminos_meta || jsonb_build_array(v_camino - 'nodos');
+  end loop;
+
+  for v_mixta in select orden, nombre from public.cuentas_uso_mixto where sujeto_id = v_libro.sujeto_id order by orden loop
+    v_nodos := jsonb_build_array(finperz_privado.nodo_cobro(v_mixta.nombre), finperz_privado.nodo_cobro('Negocio o cuenta particular', v_cuenta_retiros.id));
+    v_controles := jsonb_build_array(finperz_privado.control_cobro('Todos los movimientos clasificados', 'R2', 'bandeja_uso_mixto'));
+    v_camino := finperz_privado.camino_cobro('uso_mixto_' || v_mixta.orden, v_mixta.nombre, v_nodos, v_controles);
+    v_caminos_con_nodos := v_caminos_con_nodos || jsonb_build_array(v_camino);
+    v_caminos_meta := v_caminos_meta || jsonb_build_array(v_camino - 'nodos');
+  end loop;
+
+  insert into public.mapas_cobro (libro_id, caminos) values (p_libro, v_caminos_meta)
+    on conflict (libro_id) do update set caminos = excluded.caminos;
+
+  delete from public.mapas_cobro_nodos where libro_id = p_libro;
+  insert into public.mapas_cobro_nodos (libro_id, canal, orden, nombre, cuenta_id, codigo_sin_resolver)
+  select p_libro,
+    cam.elem->>'canal',
+    (nodo.ord - 1)::integer,
+    nodo.elem->>'nombre',
+    nullif(nodo.elem->>'cuenta_id', '')::uuid,
+    null
+  from jsonb_array_elements(v_caminos_con_nodos) as cam(elem),
+    lateral jsonb_array_elements(cam.elem->'nodos') with ordinality as nodo(elem, ord);
+
+  perform finperz_privado.auditar(v_libro.sujeto_id, 'guardar_mapa_cobro', jsonb_build_object('libro_id', p_libro));
+  return jsonb_build_object('libro_id', p_libro, 'caminos', finperz_privado.caminos_mapa_cobro(p_libro));
 end;
 $$;
 
@@ -585,7 +819,9 @@ begin
     when 'importar_fudo' then
       respuesta := finperz_privado.importar_fudo((p_datos->>'libro_id')::uuid, p_datos);
     when 'crear_cuenta' then
-      if p_datos ? 'tipo_cuenta' then
+      if p_datos ? 'cuenta_id' and p_datos ? 'tipo_cuenta' then
+        raise sqlstate 'FZ400' using message = 'Indicá tipo_cuenta o cuenta_id, no ambos.';
+      elsif p_datos ? 'tipo_cuenta' then
         respuesta := finperz_privado.crear_cuenta_por_tipo(
           (p_datos->>'libro_id')::uuid,
           p_datos->>'tipo_cuenta',

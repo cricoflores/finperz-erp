@@ -35,6 +35,8 @@ test('Nueva cuenta muestra solo los 4 tipos de R1, vista previa y crea par MP y 
   await expect(casillaQr).toBeVisible();
   await expect(casillaQr).toBeChecked();
   await page.getByLabel('Nombre').fill('MP Local Centro');
+  await expect(page.getByText('1.1.01.03.50')).toBeVisible();
+  await expect(page.getByText('1.1.01.06.50')).toBeVisible();
   await expect(page.getByText('MP Local Centro · disponible')).toBeVisible();
   await expect(page.getByText('MP Local Centro · a acreditar')).toBeVisible();
 
@@ -46,6 +48,7 @@ test('Nueva cuenta muestra solo los 4 tipos de R1, vista previa y crea par MP y 
   await selectorTipo.selectOption('cc_clientes');
   await expect(casillaQr).toHaveCount(0);
   await page.getByLabel('Nombre').fill('Cliente Ejemplo');
+  await expect(page.getByText('1.1.03.01.050')).toBeVisible();
   await expect(page.getByText('Cliente Ejemplo')).toBeVisible();
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
   await expect(page.getByRole('status')).toContainText('Cliente Ejemplo');

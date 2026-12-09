@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { POST as mcp } from '../../apps/web/app/api/mcp/route';
+import { POST as crearSubcuenta } from '../../apps/web/app/api/v1/cuentas/[id]/subcuentas/route';
 import { POST as aceptar } from '../../apps/web/app/api/v1/invitaciones/route';
 import { POST as registrar } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
 import { GET as listarBilleteras, PUT as configurarBilletera } from '../../apps/web/app/api/v1/libros/[id]/billeteras-mp/route';
@@ -227,8 +228,9 @@ test('R1-A4 · par MP en un solo comando crea las dos cuentas y la billetera, o 
   }), 409)).error).toContain('Ya existe una billetera');
   expect(await contar()).toEqual(antes);
 
-  // Control negativo de atomicidad: si el trigger de billeteras_mp rechaza la inserción de la billetera,
-  // las dos cuentas creadas antes en el mismo comando se revierten por completo; si se quita el error, quedan creadas y la aserción falla.
+  // Control negativo de atomicidad: si el insert en billeteras_mp falla (trigger de validación),
+  // las dos cuentas creadas antes en el mismo comando se revierten por completo;
+  // si se quita la atomicidad tragando el error en crear_cuenta_por_tipo, las cuentas quedan creadas y la prueba se pone en rojo.
   const comprobarTodoONada = async (tx: TransaccionPrueba) => {
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
     const [{ total: antesTx }] = await tx<{ total: number }[]>`select count(*)::int as total from public.cuentas where libro_id = ${libro}`;
@@ -245,6 +247,12 @@ test('R1-A4 · par MP en un solo comando crea las dos cuentas y la billetera, o 
     await comprobarTodoONada(tx);
   });
   await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.verificar_cuentas_billetera_mp()',
+      "or v_disponible.tipo_cuenta is distinct from 'billetera_mp'",
+      'or true');
+    await cambiarFuncion(tx, 'finperz_privado.crear_cuenta_por_tipo(uuid,text,text,text,boolean)',
+      'insert into public.billeteras_mp (libro_id, nombre, cuenta_acreditar_id, cuenta_disponible_id, actualizada_en, actualizada_por)\n    values (p_libro, v_nombre, v_id_acred, v_id_disp, now(), auth.uid())\n    returning * into v_billetera;',
+      'begin insert into public.billeteras_mp (libro_id, nombre, cuenta_acreditar_id, cuenta_disponible_id, actualizada_en, actualizada_por) values (p_libro, v_nombre, v_id_acred, v_id_disp, now(), auth.uid()) returning * into v_billetera; exception when others then null; end;');
     await expect(comprobarTodoONada(tx)).rejects.toMatchObject(enRojo);
   });
 });
@@ -252,7 +260,7 @@ test('R1-A4 · par MP en un solo comando crea las dos cuentas y la billetera, o 
 test('R1-A4 · un tipo inactivo da error por API y por SQL; sin el bloqueo, la prueba se pone en rojo', async () => {
   const { persona, libro } = await libroNuevo();
 
-  for (const tipoInactivo of ['proveedores', 'bancos', 'tarjetas_credito', 'inversiones', 'cheques_cartera']) {
+  for (const tipoInactivo of ['proveedores', 'bancos', 'tarjetas_credito', 'ecommerce', 'inversiones', 'cheques_cartera', 'cheques_emitidos']) {
     const respuesta = await conEstado(altaPorTipo(persona, libro, {
       tipo_cuenta: tipoInactivo, nombre: `Cuenta ${tipoInactivo} inventada`,
     }), 409);
@@ -412,7 +420,142 @@ test('R1-A4 · G5 y G7: solo el dueño da de alta por tipo; contador e IA recibe
   }), contexto(libro)), 201);
   expect((await conEstado(altaPorTipo(dueno, libro, {
     tipo_cuenta: 'billetera_mp', nombre: 'MP Con Saldo Previo', cobra_qr_point: true,
-  }), 409)).error).toContain('tiene saldo');
+  }), 409)).error).toContain('convertila en agrupadora');
   const despues = await conEstado(cuentas(solicitud(dueno.token, `/libros/${libro}/cuentas`), contexto(libro)), 200) as { codigo: string }[];
   expect(despues.some((c) => c.codigo === '1.1.01.03.50')).toBe(false);
+});
+
+test('R1-A4 (B1) · alta genérica por padre cerrada en rubros con tipo (activos e inactivos), sin herencia y sin par falso, con controles negativos', async () => {
+  const { persona, libro } = await libroNuevo();
+  const lista = await conEstado(cuentas(solicitud(persona.token, `/libros/${libro}/cuentas`), contexto(libro)), 200) as { id: string; codigo: string; tipo_cuenta: string | null }[];
+  const idPorCodigo = (codigo: string) => lista.find((c) => c.codigo === codigo)!.id;
+
+  // Los rubros compartidos (1.1.01.03 y 1.1.01.06) y los rubros de tipos inactivos (2.1.01.01 y 2.1.02) NO llevan tipo_cuenta.
+  await conPostgres(async (bd) => {
+    const rubros = await bd<{ codigo: string; tipo_cuenta: string | null }[]>`
+      select codigo, tipo_cuenta from public.cuentas
+      where libro_id = ${libro} and codigo in ('1.1.01.03', '1.1.01.06', '2.1.01.01', '2.1.02')
+      order by codigo`;
+    expect(rubros).toEqual([
+      { codigo: '1.1.01.03', tipo_cuenta: null },
+      { codigo: '1.1.01.06', tipo_cuenta: null },
+      { codigo: '2.1.01.01', tipo_cuenta: null },
+      { codigo: '2.1.02', tipo_cuenta: null },
+    ]);
+  });
+
+  // 1. Alta genérica por padre (API /cuentas/{id}/subcuentas) cerrada en rubros con tipo R1 (1.1.01.03, 1.1.01.06, 1.1.03.01)
+  //    y en rubros de tipos inactivos (2.1.01.01, 2.1.02).
+  for (const [codigo, nombre] of [
+    ['1.1.01.03', 'Banco Inventado Por Padre'],
+    ['1.1.01.06', 'App Delivery Inventada Por Padre'],
+    ['1.1.03.01', 'Cliente Inventado Por Padre'],
+  ] as const) {
+    const padreId = idPorCodigo(codigo);
+    const resp = await conEstado(crearSubcuenta(
+      solicitud(persona.token, `/cuentas/${padreId}/subcuentas`, 'POST', { nombre }),
+      contexto(padreId),
+    ), 409);
+    expect(resp.error, codigo).toContain('alta por tipo');
+  }
+
+  for (const [codigo, nombre] of [
+    ['2.1.01.01', 'Proveedor Inventado Por Padre'],
+    ['2.1.02', 'Tarjeta Inventada Por Padre'],
+  ] as const) {
+    const padreId = idPorCodigo(codigo);
+    const resp = await conEstado(crearSubcuenta(
+      solicitud(persona.token, `/cuentas/${padreId}/subcuentas`, 'POST', { nombre }),
+      contexto(padreId),
+    ), 409);
+    expect(resp.error, codigo).toContain('no está habilitado');
+  }
+
+  // Controles negativos de cada camino cerrado en crear_cuenta(cuenta_id):
+  // si se quita la validación de rubro con tipo en finperz_privado.crear_cuenta, cada caso pasa y la prueba se pone en rojo.
+  const casosCerrados: { codigo: string; nombre: string; constraint: string }[] = [
+    { codigo: '1.1.01.03', nombre: 'Banco Por Padre SQL', constraint: 'cuentas_rubro_exige_tipo' },
+    { codigo: '1.1.01.06', nombre: 'Delivery Por Padre SQL', constraint: 'cuentas_rubro_exige_tipo' },
+    { codigo: '1.1.03.01', nombre: 'Cliente Por Padre SQL', constraint: 'cuentas_rubro_exige_tipo' },
+    { codigo: '2.1.01.01', nombre: 'Proveedor Por Padre SQL', constraint: 'cuentas_tipo_inactivo' },
+  ];
+  for (const caso of casosCerrados) {
+    const padreId = idPorCodigo(caso.codigo);
+    const comprobarCerrado = async (tx: TransaccionPrueba) => {
+      await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+      await expect(tx.savepoint((sp) => enSql(sp, 'crear_cuenta', {
+        cuenta_id: padreId, nombre: caso.nombre,
+      })), caso.codigo).rejects.toMatchObject({ code: 'FZ409', constraint_name: caso.constraint });
+    };
+    await enTransaccionDePrueba(comprobarCerrado);
+    await enTransaccionDePrueba(async (tx) => {
+      await cambiarFuncion(tx, 'finperz_privado.crear_cuenta(uuid,text,text)',
+        'if exists (\n    select 1 from public.tipos_cuenta t',
+        'if false and exists (\n    select 1 from public.tipos_cuenta t');
+      await expect(comprobarCerrado(tx)).rejects.toMatchObject(enRojo);
+    });
+  }
+
+  // 2. Sin herencia desde el rubro + par falso en configurar_billetera_mp rechazado, con control negativo.
+  // Una cuenta propia bajo 1.1.01.03 (ej. banco de apertura/migración) o bajo 1.1.01.06 sin tipo queda con tipo_cuenta = null,
+  // y configurar_billetera_mp rechaza armar una billetera con ese par falso.
+  const comprobarParFalso = async (tx: TransaccionPrueba) => {
+    const [banco] = await tx<{ id: string; tipo_cuenta: string | null }[]>`
+      insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
+      values (${libro}, ${idPorCodigo('1.1.01.03')}, '1.1.01.03.81', 'Banco Sin Tipo Inventado', 'activo', 'deudora', 'ARS')
+      returning id, tipo_cuenta`;
+    const [deliverySinTipo] = await tx<{ id: string; tipo_cuenta: string | null }[]>`
+      insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
+      values (${libro}, ${idPorCodigo('1.1.01.06')}, '1.1.01.06.81', 'Delivery Sin Tipo Inventado', 'activo', 'deudora', 'ARS')
+      returning id, tipo_cuenta`;
+    expect(banco.tipo_cuenta).toBeNull();
+    expect(deliverySinTipo.tipo_cuenta).toBeNull();
+
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'configurar_billetera_mp', {
+      libro_id: libro, nombre: 'Billetera Par Falso',
+      cuenta_acreditar_id: deliverySinTipo.id, cuenta_disponible_id: banco.id,
+    })), 'par falso en configurar_billetera_mp').rejects.toMatchObject({ code: 'FZ400', constraint_name: 'billeteras_mp_cuentas_validas' });
+  };
+  await enTransaccionDePrueba(comprobarParFalso);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.verificar_cuentas_billetera_mp()',
+      "or v_acreditar.tipo_cuenta is distinct from 'pasarela_cobro'\n      or v_disponible.tipo_cuenta is distinct from 'billetera_mp'",
+      '');
+    await expect(comprobarParFalso(tx)).rejects.toMatchObject(enRojo);
+  });
+
+  // 3. M1: guardar_mapa_cobro sin billetera no toma una plataforma_delivery propia bajo 1.1.01.06;
+  //    crea una cuenta propia de tipo pasarela_cobro para Mercado Pago QR y Point.
+  const personaM1 = await entrar(`tipos-cuenta-m1-${randomUUID()}@example.com`, true);
+  await conEstado(app(solicitud(personaM1.token, '/app/operaciones/responder_vos', 'POST', {
+    nombre: 'Titular M1', profesionales: [],
+  }), { params: Promise.resolve({ operacion: 'responder_vos' }) }), 200);
+  await conEstado(app(solicitud(personaM1.token, '/app/operaciones/responder_finanzas', 'POST', {
+    lleva_finanzas_personales: false, uso_mixto: [],
+  }), { params: Promise.resolve({ operacion: 'responder_finanzas' }) }), 200);
+  const negM1 = await conEstado(app(solicitud(personaM1.token, '/app/operaciones/responder_negocio', 'POST', {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café M1 Inventado',
+    forma: 'persona_humana', datos_fiscales: 'despues',
+  }), { params: Promise.resolve({ operacion: 'responder_negocio' }) }), 200);
+  const deliveryM1 = await conEstado(altaPorTipo(personaM1, negM1.libro_id, {
+    tipo_cuenta: 'plataforma_delivery', nombre: 'Delivery Propia M1',
+  }), 201);
+  await conEstado(app(solicitud(personaM1.token, '/app/operaciones/guardar_estructura', 'POST', {
+    sujeto_id: negM1.sujeto_id,
+    estructura: {
+      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+      bancos: ['Banco Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
+      cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
+    },
+  }), { params: Promise.resolve({ operacion: 'guardar_estructura' }) }), 200);
+  const mapaM1 = await conEstado(app(solicitud(personaM1.token, '/app/operaciones/guardar_mapa_cobro', 'POST', {
+    libro_id: negM1.libro_id, destinos: { mercado_pago: 'Banco Inventado' },
+  }), { params: Promise.resolve({ operacion: 'guardar_mapa_cobro' }) }), 200);
+  const nodoQrM1 = (mapaM1.caminos as { canal: string; nodos: { cuenta_id: string | null }[] }[])
+    .find((c) => c.canal === 'mercado_pago')!.nodos[1];
+  expect(nodoQrM1.cuenta_id).not.toBe(deliveryM1.id);
+  expect(await conEstado(detalle(personaM1, negM1.libro_id, nodoQrM1.cuenta_id!), 200)).toMatchObject({
+    tipo_cuenta: 'pasarela_cobro',
+  });
 });

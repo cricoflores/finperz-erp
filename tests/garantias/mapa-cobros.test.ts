@@ -9,8 +9,8 @@ import { POST as revertir } from '../../apps/web/app/api/v1/asientos/[id]/revers
 import { POST as cerrar } from '../../apps/web/app/api/v1/cierres/[id]/route';
 import { POST as convertir } from '../../apps/web/app/api/v1/cuentas/[id]/agrupadora/route';
 import { PUT as renombrarCuenta } from '../../apps/web/app/api/v1/cuentas/[id]/nombre/route';
-import { POST as crearSubcuenta } from '../../apps/web/app/api/v1/cuentas/[id]/subcuentas/route';
 import { PUT as configurarBilletera } from '../../apps/web/app/api/v1/libros/[id]/billeteras-mp/route';
+import { POST as crearPorTipo } from '../../apps/web/app/api/v1/libros/[id]/cuentas/alta/route';
 import { DELETE as borrarCuenta, PATCH as desactivarCuenta } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/route';
 import { POST as finanzas } from '../../apps/web/app/api/v1/cuestionario/finanzas/route';
 import { POST as negocio } from '../../apps/web/app/api/v1/cuestionario/negocio/route';
@@ -698,11 +698,10 @@ test('R1-A3b (#102) · migración de mapas existentes resuelve códigos a cuenta
 
 test('R1-A3b (#102) · migración no aborta si un mapa viejo apunta a una cuenta archivada: queda en null, se cuenta y avisa en la bandeja, con control negativo', async () => {
   const { persona, libro, sujeto } = await altaParaMapa(ejemplo);
-  const saldosId = await cuentaDe(persona, libro, '1.1.01.06');
   const cajaId = await cuentaDe(persona, libro, '1.1.01.01');
-  const qrArchivada = await conEstado(crearSubcuenta(
-    solicitud(persona.token, `/cuentas/${saldosId}/subcuentas`, 'POST', { nombre: 'QR MP archivado Ejemplo' }),
-    contexto(saldosId),
+  const qrArchivada = await conEstado(crearPorTipo(
+    solicitud(persona.token, `/libros/${libro}/cuentas/alta`, 'POST', { tipo_cuenta: 'pasarela_cobro', nombre: 'QR MP archivado Ejemplo' }),
+    contexto(libro),
   ), 201);
   await conEstado(desactivarCuenta(
     solicitud(persona.token, `/libros/${libro}/cuentas/${qrArchivada.id}`, 'PATCH'),
@@ -778,12 +777,14 @@ test('R1-A3b (#102) · con dos subcuentas QR de MP, repuntar la billetera a la n
   const { persona, libro } = await altaParaMapa(ejemplo);
   await conEstado(guardar(persona, libro), 200);
 
-  const saldosId = await cuentaDe(persona, libro, '1.1.01.06');
-  const disponibleId = await cuentaDe(persona, libro, '1.1.01.03');
   const qrViejoId = await cuentaDe(persona, libro, '1.1.01.06.50');
-  const qrNuevo = await conEstado(crearSubcuenta(
-    solicitud(persona.token, `/cuentas/${saldosId}/subcuentas`, 'POST', { nombre: 'QR MP nuevo Ejemplo' }),
-    contexto(saldosId),
+  const qrNuevo = await conEstado(crearPorTipo(
+    solicitud(persona.token, `/libros/${libro}/cuentas/alta`, 'POST', { tipo_cuenta: 'pasarela_cobro', nombre: 'QR MP nuevo Ejemplo' }),
+    contexto(libro),
+  ), 201);
+  const disponibleMp = await conEstado(crearPorTipo(
+    solicitud(persona.token, `/libros/${libro}/cuentas/alta`, 'POST', { tipo_cuenta: 'billetera_mp', nombre: 'MP Disponible Ejemplo' }),
+    contexto(libro),
   ), 201);
   expect(qrNuevo.codigo).toBe('1.1.01.06.51');
 
@@ -798,7 +799,7 @@ test('R1-A3b (#102) · con dos subcuentas QR de MP, repuntar la billetera a la n
     solicitud(persona.token, `/libros/${libro}/billeteras-mp`, 'PUT', {
       nombre: 'Billetera Principal Ejemplo',
       cuenta_acreditar_id: qrNuevo.id,
-      cuenta_disponible_id: disponibleId,
+      cuenta_disponible_id: disponibleMp.id,
     }),
     contexto(libro),
   ), 200);
@@ -952,14 +953,13 @@ test('R1-A3b (#102) · trigger verificar_nodo_mapa_cobro rechaza una cuenta de o
 test('R1-A3b (#102) · FOR SHARE en verificar_nodo_mapa_cobro frena por sí solo la carrera con un archivo directo de cuentas, con control negativo', async () => {
   const { persona, libro } = await altaParaMapa(ejemplo);
   await conEstado(guardar(persona, libro), 200);
-  const saldosId = await cuentaDe(persona, libro, '1.1.01.06');
-  const qrUno = await conEstado(crearSubcuenta(
-    solicitud(persona.token, `/cuentas/${saldosId}/subcuentas`, 'POST', { nombre: 'QR carrera uno Ejemplo' }),
-    contexto(saldosId),
+  const qrUno = await conEstado(crearPorTipo(
+    solicitud(persona.token, `/libros/${libro}/cuentas/alta`, 'POST', { tipo_cuenta: 'pasarela_cobro', nombre: 'QR carrera uno Ejemplo' }),
+    contexto(libro),
   ), 201);
-  const qrDos = await conEstado(crearSubcuenta(
-    solicitud(persona.token, `/cuentas/${saldosId}/subcuentas`, 'POST', { nombre: 'QR carrera dos Ejemplo' }),
-    contexto(saldosId),
+  const qrDos = await conEstado(crearPorTipo(
+    solicitud(persona.token, `/libros/${libro}/cuentas/alta`, 'POST', { tipo_cuenta: 'pasarela_cobro', nombre: 'QR carrera dos Ejemplo' }),
+    contexto(libro),
   ), 201);
 
   const comprobarForShare = async (cuentaId: string) => {

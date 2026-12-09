@@ -110,27 +110,23 @@ const operacionesMcp = {
   consultar_cuenta: operacion(z.strictObject({ ...libro, cuenta_id: id }),
     (actor, d) => consultarCuenta(actor, d.libro_id, d.cuenta_id)),
   listar_tipos_cuenta: operacion(z.strictObject(libro), (actor, d) => listarTiposCuenta(actor, d.libro_id)),
-  crear_cuenta: {
-    esquema: z.union([
+  crear_cuenta: (() => {
+    const esquema = z.union([
       z.strictObject({ cuenta_id: id, nombre: z.string(), moneda: z.enum(['ARS', 'USD']).optional() }),
       z.strictObject({
         ...libro, tipo_cuenta: z.string(), nombre: z.string(),
         moneda: z.enum(['ARS', 'USD']).optional(), cobra_qr_point: z.boolean().optional(),
       }),
-    ]),
-    escritura: true,
-    ejecutar(actor: ActorOperacion, datos: unknown, clave?: unknown) {
-      validarClaveIdempotencia(clave);
-      const esquema = z.union([
-        z.strictObject({ cuenta_id: id, nombre: z.string(), moneda: z.enum(['ARS', 'USD']).optional() }),
-        z.strictObject({
-          ...libro, tipo_cuenta: z.string(), nombre: z.string(),
-          moneda: z.enum(['ARS', 'USD']).optional(), cobra_qr_point: z.boolean().optional(),
-        }),
-      ]);
-      return ejecutarComando(actor, 'crear_cuenta', clave, validarEntrada(esquema, datos));
-    },
-  },
+    ]);
+    return {
+      esquema,
+      escritura: true as const,
+      ejecutar(actor: ActorOperacion, datos: unknown, clave?: unknown) {
+        validarClaveIdempotencia(clave);
+        return ejecutarComando(actor, 'crear_cuenta', clave, validarEntrada(esquema, datos));
+      },
+    };
+  })(),
   renombrar_cuenta: operacion(z.strictObject({ cuenta_id: id, nombre: z.string() }),
     (actor, d, clave) => ejecutarComando(actor, 'renombrar_cuenta', clave, d), true),
   listar_billeteras_mp: operacion(z.strictObject(libro), (actor, d) => listarBilleterasMp(actor, d.libro_id)),

@@ -48,10 +48,7 @@ export function FormularioNuevaCuenta({
           name="tipo_cuenta"
           value={tipoCodigo}
           onChange={(e) => {
-            const nuevo = e.target.value;
-            setTipoCodigo(nuevo);
-            const seleccionado = tipos.find((t) => t.codigo === nuevo);
-            if (!seleccionado?.admite_par_cobro) setCobraQrPoint(false);
+            setTipoCodigo(e.target.value);
           }}
           required
         >
