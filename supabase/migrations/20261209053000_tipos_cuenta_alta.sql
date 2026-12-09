@@ -77,6 +77,22 @@ set tipo_cuenta = 'pasarela_cobro'
 where c.tipo_cuenta is null
   and exists (select 1 from public.billeteras_mp b where b.cuenta_acreditar_id = c.id);
 
+update public.cuentas c
+set tipo_cuenta = 'pasarela_cobro'
+where c.tipo_cuenta is null
+  and not c.es_base
+  and exists (
+    select 1
+    from public.mapas_cobro_nodos n
+    join public.cuentas p on p.id = c.padre_id
+    where n.libro_id = c.libro_id
+      and n.canal = 'mercado_pago'
+      and n.orden = 1
+      and n.cuenta_id = c.id
+      and p.libro_id = c.libro_id
+      and p.rol = 'saldos_a_liquidar'
+  );
+
 alter table public.cuentas enable trigger cuentas_base_inmutables;
 
 -- 4. Triggers de cuentas: asignar/validar tipo_cuenta al insertar y hacerlo inmutable al actualizar.
@@ -356,10 +372,13 @@ begin
       order by b.actualizada_en desc, b.id
       limit 1;
     if not found then
-      select * into v_cuenta_mp_qr from public.cuentas
-        where libro_id = p_libro and padre_id = v_cuenta_saldos.id and not es_base and activa
-          and tipo_cuenta = 'pasarela_cobro'
-        order by codigo limit 1;
+      select c.* into v_cuenta_mp_qr
+        from public.mapas_cobro_nodos n
+        join public.cuentas c on c.id = n.cuenta_id
+        where n.libro_id = p_libro and n.canal = 'mercado_pago' and n.orden = 1
+          and c.libro_id = p_libro and c.activa and c.imputable and not c.es_base
+          and c.tipo_cuenta = 'pasarela_cobro'
+        limit 1;
     end if;
     if not found then
       insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, tipo_cuenta)
@@ -812,12 +831,6 @@ begin
           and c.tipo_cuenta = 'pasarela_cobro'
         order by b.actualizada_en desc, b.id
         limit 1;
-    end if;
-    if not found then
-      select * into v_mp_qr from public.cuentas
-        where libro_id = p_libro and padre_id = v_saldos.id and not es_base and activa
-          and tipo_cuenta = 'pasarela_cobro'
-        order by codigo limit 1;
     end if;
     if found then
       v_filas := v_filas || jsonb_build_array(jsonb_build_object(

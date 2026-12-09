@@ -1,6 +1,8 @@
 // R1-A4 (#100): catálogo de tipos de cuenta, columna tipo_cuenta inmutable,
 // alta por tipo, par MP atómico y validación de billeteras_mp por tipo. Todos los datos son inventados.
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { POST as mcp } from '../../apps/web/app/api/mcp/route';
@@ -796,11 +798,15 @@ test('R1-A4 (B3) · filas_de_apertura toma la cuenta del nodo QR del mapa o bill
   await enTransaccionDePrueba(comprobarB3);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.filas_de_apertura(uuid)',
-      "and c.tipo_cuenta = 'pasarela_cobro'\n      limit 1;",
-      "and false\n      limit 1;");
-    await cambiarFuncion(tx, 'finperz_privado.filas_de_apertura(uuid)',
-      "and tipo_cuenta = 'pasarela_cobro'\n        order by codigo limit 1;",
-      "order by codigo limit 1;");
+      `    select c.* into v_mp_qr
+      from public.mapas_cobro_nodos n
+      join public.cuentas c on c.id = n.cuenta_id
+      where n.libro_id = p_libro and n.canal = 'mercado_pago' and n.orden = 1
+        and c.libro_id = p_libro and c.activa and c.imputable and c.tipo_cuenta = 'pasarela_cobro'
+      limit 1;`,
+      `    select * into v_mp_qr from public.cuentas
+      where libro_id = p_libro and padre_id = v_saldos.id and not es_base and activa
+      order by codigo limit 1;`);
     await expect(comprobarB3(tx)).rejects.toMatchObject(enRojo);
   });
 
@@ -809,11 +815,15 @@ test('R1-A4 (B3) · filas_de_apertura toma la cuenta del nodo QR del mapa o bill
   //    pasa a configurar_billetera_mp; si se quita el filtro, configurar_billetera_mp falla con FZ400.
   const comprobarFiltro927 = async (tx: TransaccionPrueba) => {
     await cambiarFuncion(tx, 'finperz_privado.filas_de_apertura(uuid)',
-      "and c.tipo_cuenta = 'pasarela_cobro'\n      limit 1;",
-      "and false\n      limit 1;");
-    await cambiarFuncion(tx, 'finperz_privado.filas_de_apertura(uuid)',
-      "and tipo_cuenta = 'pasarela_cobro'\n        order by codigo limit 1;",
-      "order by codigo limit 1;");
+      `    select c.* into v_mp_qr
+      from public.mapas_cobro_nodos n
+      join public.cuentas c on c.id = n.cuenta_id
+      where n.libro_id = p_libro and n.canal = 'mercado_pago' and n.orden = 1
+        and c.libro_id = p_libro and c.activa and c.imputable and c.tipo_cuenta = 'pasarela_cobro'
+      limit 1;`,
+      `    select * into v_mp_qr from public.cuentas
+      where libro_id = p_libro and padre_id = v_saldos.id and not es_base and activa
+      order by codigo limit 1;`);
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
     await enSql(tx, 'abrir_libro', pedidoApertura);
   };
@@ -967,5 +977,218 @@ test('R1-A4 · cobertura de ramas :491 (hija base sin tipo en convertir_en_agrup
       "elsif v_fila->>'clave' = 'cobro:mercado_pago' then",
       "elsif false and v_fila->>'clave' = 'cobro:mercado_pago' then");
     await expect(comprobar972(tx)).rejects.toMatchObject(enRojo);
+  });
+});
+
+test('R1-A4 (B5) · en un libro migrado con mapa MP QR y sin billetera, la migración tipa la cuenta QR y la apertura deja una sola a acreditar con el saldo en ella, con control negativo', async () => {
+  const persona = await entrar(`tipos-cuenta-b5-${randomUUID()}@example.com`, true);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_vos', 'POST', {
+    nombre: 'Titular B5', profesionales: [],
+  }), { params: Promise.resolve({ operacion: 'responder_vos' }) }), 200);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_finanzas', 'POST', {
+    lleva_finanzas_personales: false, uso_mixto: [],
+  }), { params: Promise.resolve({ operacion: 'responder_finanzas' }) }), 200);
+  const neg = await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_negocio', 'POST', {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café B5 Inventado',
+    forma: 'persona_humana', datos_fiscales: 'despues',
+  }), { params: Promise.resolve({ operacion: 'responder_negocio' }) }), 200);
+  const libro = neg.libro_id as string;
+
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
+    sujeto_id: neg.sujeto_id,
+    estructura: {
+      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+      bancos: ['Banco Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
+      cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
+    },
+  }), { params: Promise.resolve({ operacion: 'guardar_estructura' }) }), 200);
+  const mapa = await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_mapa_cobro', 'POST', {
+    libro_id: libro, destinos: { mercado_pago: 'Banco Inventado' },
+  }), { params: Promise.resolve({ operacion: 'guardar_mapa_cobro' }) }), 200);
+  const qrId = (mapa.caminos as { canal: string; nodos: { cuenta_id: string | null }[] }[])
+    .find((c) => c.canal === 'mercado_pago')!.nodos[1].cuenta_id!;
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_stock_inicial', 'POST', {
+    libro_id: libro, modo: 'despues',
+  }), { params: Promise.resolve({ operacion: 'guardar_stock_inicial' }) }), 200);
+
+  const sqlMigracion = readFileSync(
+    resolve(process.cwd(), 'supabase/migrations/20261209053000_tipos_cuenta_alta.sql'),
+    'utf8',
+  );
+  const inicioSeccion3 = sqlMigracion.indexOf('-- 3. Migración de cuentas existentes');
+  const finSeccion3 = sqlMigracion.indexOf('-- 4. Triggers de cuentas:');
+  expect(inicioSeccion3).toBeGreaterThan(0);
+  expect(finSeccion3).toBeGreaterThan(inicioSeccion3);
+  const seccion3 = sqlMigracion.slice(inicioSeccion3, finSeccion3);
+  expect(seccion3).toContain('public.mapas_cobro_nodos');
+
+  const comprobarB5 = async (tx: TransaccionPrueba, aplicarMigracionQr: boolean) => {
+    // Simular libro anterior a A4: la cuenta QR del mapa no tiene tipo_cuenta y no existe billeteras_mp.
+    await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
+    await tx`update public.cuentas set tipo_cuenta = null where id = ${qrId}`;
+    await tx`alter table public.cuentas enable trigger cuentas_base_inmutables`;
+
+    if (aplicarMigracionQr) {
+      await tx.unsafe(seccion3);
+    }
+
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'abrir_libro', {
+      libro_id: libro,
+      fecha_arranque: fecha,
+      confirma_condicion_desde_arranque: true,
+      saldos: [
+        { fila: 'billetera:Mercado Pago', centavos: '300000' },
+        { fila: 'cobro:mercado_pago', centavos: '80000' },
+      ],
+    });
+
+    const propias = await tx<{ id: string; codigo: string; tipo_cuenta: string | null }[]>`
+      select id, codigo, tipo_cuenta from public.cuentas
+      where libro_id = ${libro} and codigo like '1.1.01.06.5%' and activa
+      order by codigo`;
+    expect(propias, 'una sola cuenta a acreditar de MP').toHaveLength(1);
+    expect(propias[0]).toMatchObject({ id: qrId, tipo_cuenta: 'pasarela_cobro' });
+
+    const [{ saldo_qr }] = await tx<{ saldo_qr: string }[]>`
+      select coalesce(sum(debe - haber), 0)::text as saldo_qr from public.renglones where cuenta_id = ${qrId}`;
+    expect(saldo_qr, 'el saldo del QR cae en la cuenta migrada').toBe('80000');
+
+    const [billetera] = await tx<{ cuenta_acreditar_id: string }[]>`
+      select cuenta_acreditar_id from public.billeteras_mp where libro_id = ${libro}`;
+    expect(billetera?.cuenta_acreditar_id, 'billeteras_mp apunta a la cuenta QR migrada').toBe(qrId);
+  };
+
+  await enTransaccionDePrueba((tx) => comprobarB5(tx, true));
+  // Control negativo: sin el update de la migración sobre mapas_cobro_nodos, la cuenta queda sin tipo y se duplica la a acreditar.
+  await enTransaccionDePrueba(async (tx) => {
+    await expect(comprobarB5(tx, false)).rejects.toMatchObject(enRojo);
+  });
+});
+
+test('R1-A4 (B6) · una pasarela propia que no es MP dada de alta antes del mapa nunca queda como a acreditar de MP ni recibe el saldo del QR, con controles negativos', async () => {
+  const persona = await entrar(`tipos-cuenta-b6-${randomUUID()}@example.com`, true);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_vos', 'POST', {
+    nombre: 'Titular B6', profesionales: [],
+  }), { params: Promise.resolve({ operacion: 'responder_vos' }) }), 200);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_finanzas', 'POST', {
+    lleva_finanzas_personales: false, uso_mixto: [],
+  }), { params: Promise.resolve({ operacion: 'responder_finanzas' }) }), 200);
+  const neg = await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_negocio', 'POST', {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café B6 Inventado',
+    forma: 'persona_humana', datos_fiscales: 'despues',
+  }), { params: Promise.resolve({ operacion: 'responder_negocio' }) }), 200);
+  const libro = neg.libro_id as string;
+
+  // 1. Antes del mapa, alta por tipo pasarela_cobro de una pasarela propia que NO es Mercado Pago (.50).
+  const pasarelaAjena = await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'pasarela_cobro', nombre: 'Pasarela Propia Inventada',
+  }), 201);
+  expect(pasarelaAjena.codigo).toBe('1.1.01.06.50');
+
+  // 2. Estructura con Mercado Pago + QR y stock inicial (todavía sin guardar mapa).
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
+    sujeto_id: neg.sujeto_id,
+    estructura: {
+      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+      bancos: ['Banco Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
+      cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
+    },
+  }), { params: Promise.resolve({ operacion: 'guardar_estructura' }) }), 200);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_stock_inicial', 'POST', {
+    libro_id: libro, modo: 'despues',
+  }), { params: Promise.resolve({ operacion: 'guardar_stock_inicial' }) }), 200);
+
+  // 3. Sin mapa ni billeteras_mp, filas_de_apertura NO toma la pasarela propia ajena (.50), con control negativo.
+  const comprobarFilasSinMapa = async (tx: TransaccionPrueba) => {
+    const [{ filas }] = await tx<{ filas: { clave: string; cuenta_id: string | null; nueva: boolean }[] }[]>`
+      select finperz_privado.filas_de_apertura(${libro}::uuid) as filas`;
+    const filaQr = filas.find((f) => f.clave === 'cobro:mercado_pago');
+    expect(filaQr?.cuenta_id, 'filas_de_apertura sin mapa no toma otra pasarela del rubro').not.toBe(pasarelaAjena.id);
+    expect(filaQr?.nueva).toBe(true);
+  };
+  await enTransaccionDePrueba(comprobarFilasSinMapa);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.filas_de_apertura(uuid)',
+      `        order by b.actualizada_en desc, b.id
+        limit 1;
+    end if;`,
+      `        order by b.actualizada_en desc, b.id
+        limit 1;
+    end if;
+    if not found then
+      select * into v_mp_qr from public.cuentas
+        where libro_id = p_libro and padre_id = v_saldos.id and not es_base and activa
+          and tipo_cuenta = 'pasarela_cobro'
+        order by codigo limit 1;
+    end if;`);
+    await expect(comprobarFilasSinMapa(tx)).rejects.toMatchObject(enRojo);
+  });
+
+  // 4. Guardar mapa + abrir libro: la pasarela ajena (.50) queda en 0 y desvinculada; MP crea .51,
+  //    re-guardar el mapa reutiliza .51 (sin crear .52) y el saldo del QR va a .51.
+  const comprobarB6 = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'guardar_mapa_cobro', { libro_id: libro, destinos: { mercado_pago: 'Banco Inventado' } });
+    const [nodoQr1] = await tx<{ cuenta_id: string }[]>`
+      select cuenta_id from public.mapas_cobro_nodos
+      where libro_id = ${libro} and canal = 'mercado_pago' and orden = 1`;
+    expect(nodoQr1.cuenta_id, 'guardar_mapa_cobro no toma la pasarela propia ajena').not.toBe(pasarelaAjena.id);
+
+    // Re-guardar el mapa sin billetera reutiliza el nodo QR anterior sin crear otra cuenta.
+    await enSql(tx, 'guardar_mapa_cobro', { libro_id: libro, destinos: { mercado_pago: 'Banco Inventado' } });
+    const [nodoQr2] = await tx<{ cuenta_id: string }[]>`
+      select cuenta_id from public.mapas_cobro_nodos
+      where libro_id = ${libro} and canal = 'mercado_pago' and orden = 1`;
+    expect(nodoQr2.cuenta_id, 're-guardar el mapa reutiliza la cuenta del nodo QR anterior').toBe(nodoQr1.cuenta_id);
+
+    await enSql(tx, 'abrir_libro', {
+      libro_id: libro,
+      fecha_arranque: fecha,
+      confirma_condicion_desde_arranque: true,
+      saldos: [
+        { fila: 'billetera:Mercado Pago', centavos: '300000' },
+        { fila: 'cobro:mercado_pago', centavos: '120000' },
+      ],
+    });
+
+    const [{ saldo_ajena }] = await tx<{ saldo_ajena: string }[]>`
+      select coalesce(sum(debe - haber), 0)::text as saldo_ajena from public.renglones where cuenta_id = ${pasarelaAjena.id}`;
+    const [{ saldo_qr }] = await tx<{ saldo_qr: string }[]>`
+      select coalesce(sum(debe - haber), 0)::text as saldo_qr from public.renglones where cuenta_id = ${nodoQr1.cuenta_id}`;
+    expect(saldo_ajena, 'la pasarela propia ajena queda en 0').toBe('0');
+    expect(saldo_qr, 'el saldo del QR va a la cuenta propia de MP').toBe('120000');
+
+    const [billetera] = await tx<{ cuenta_acreditar_id: string }[]>`
+      select cuenta_acreditar_id from public.billeteras_mp where libro_id = ${libro}`;
+    expect(billetera.cuenta_acreditar_id, 'billeteras_mp apunta a la a acreditar de MP y no a la ajena').toBe(nodoQr1.cuenta_id);
+  };
+  await enTransaccionDePrueba(comprobarB6);
+  // Control negativo 1: si guardar_mapa_cobro vuelve a buscar cualquier pasarela_cobro por menor código, roba .50.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.guardar_mapa_cobro(uuid,jsonb)',
+      `    if not found then
+      select c.* into v_cuenta_mp_qr
+        from public.mapas_cobro_nodos n
+        join public.cuentas c on c.id = n.cuenta_id
+        where n.libro_id = p_libro and n.canal = 'mercado_pago' and n.orden = 1
+          and c.libro_id = p_libro and c.activa and c.imputable and not c.es_base
+          and c.tipo_cuenta = 'pasarela_cobro'
+        limit 1;
+    end if;`,
+      `    if not found then
+      select * into v_cuenta_mp_qr from public.cuentas
+        where libro_id = p_libro and padre_id = v_cuenta_saldos.id and not es_base and activa
+          and tipo_cuenta = 'pasarela_cobro'
+        order by codigo limit 1;
+    end if;`);
+    await expect(comprobarB6(tx)).rejects.toMatchObject(enRojo);
+  });
+  // Control negativo 2: si guardar_mapa_cobro no lee el nodo QR anterior, al re-guardar crea otra cuenta.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.guardar_mapa_cobro(uuid,jsonb)',
+      "and c.tipo_cuenta = 'pasarela_cobro'\n        limit 1;",
+      "and false\n        limit 1;");
+    await expect(comprobarB6(tx)).rejects.toMatchObject(enRojo);
   });
 });
