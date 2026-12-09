@@ -1192,13 +1192,29 @@ begin
   if v_tipo = 'cuenta' then
     v_venta_cta := finperz_privado.cuenta_por_rol(p_libro, case when v_canal = 'delivery' then 'ventas_delivery' else 'ventas_salon' end);
     update public.propuestas
-      set cuenta_origen_id = v_cuenta,
+      set fudo_tipo = case
+            when fudo_tipo = 'consumo_interno' and sentido = 'entrada' then 'venta'
+            else fudo_tipo
+          end,
+          requiere_ia = case
+            when fudo_tipo in ('anulacion', 'consumo_interno')
+                 and coalesce(lower(btrim(fudo_detalle->>'estado_origen')), 'cerrada') = 'cerrada'
+              then false
+            else requiere_ia
+          end,
+          cuenta_origen_id = v_cuenta,
           contrapartida_id = case
-            when fudo_tipo in ('venta', 'anulacion') and corregida_por is null and not requiere_ia
+            when fudo_tipo in ('venta', 'anulacion', 'consumo_interno') and corregida_por is null
+                 and (
+                   not requiere_ia
+                   or (fudo_tipo in ('anulacion', 'consumo_interno')
+                       and coalesce(lower(btrim(fudo_detalle->>'estado_origen')), 'cerrada') = 'cerrada')
+                 )
+                 and coalesce(fudo_propina, 0) = 0
               then case when finperz_privado.cuenta_para_propuestas(v_libro, v_venta_cta.id) then v_venta_cta.id else null end
             else contrapartida_id
           end
-      where libro_id = p_libro and medio_pago_id = v_medio.id and asiento_id is null;
+      where libro_id = p_libro and medio_pago_id = v_medio.id and asiento_id is null and not descartada;
   elsif v_tipo = 'consumo_interno' then
     v_pub_cta := finperz_privado.cuenta_por_rol(p_libro, 'publicidad');
     v_cmv_cta := finperz_privado.cuenta_por_rol(p_libro, 'cmv');
@@ -1210,7 +1226,7 @@ begin
       where libro_id = p_libro and medio_pago_id = v_medio.id
         and fudo_tipo in ('venta', 'consumo_interno') and sentido = 'entrada'
         and coalesce(lower(btrim(fudo_detalle->>'estado_origen')), 'cerrada') = 'cerrada'
-        and asiento_id is null;
+        and asiento_id is null and not descartada;
     -- Una anulación (pago negativo) con medio de consumo interno no se convierte en gasto de publicidad: va a revisión.
     update public.propuestas
       set fudo_tipo = 'anulacion',
@@ -1218,17 +1234,27 @@ begin
           requiere_ia = true
       where libro_id = p_libro and medio_pago_id = v_medio.id
         and (fudo_tipo = 'anulacion' or (fudo_tipo = 'consumo_interno' and sentido = 'salida'))
-        and asiento_id is null;
+        and asiento_id is null and not descartada;
   else
     v_caja_cta := finperz_privado.cuenta_por_rol(p_libro, 'caja');
     update public.propuestas
-      set cuenta_origen_id = coalesce(v_caja_cta.id, cuenta_origen_id),
+      set fudo_tipo = case
+            when fudo_tipo = 'consumo_interno' and sentido = 'entrada' then 'venta'
+            else fudo_tipo
+          end,
+          requiere_ia = case
+            when fudo_tipo in ('anulacion', 'consumo_interno')
+                 and coalesce(lower(btrim(fudo_detalle->>'estado_origen')), 'cerrada') = 'cerrada'
+              then false
+            else requiere_ia
+          end,
+          cuenta_origen_id = coalesce(v_caja_cta.id, cuenta_origen_id),
           contrapartida_id = case
-            when fudo_tipo in ('venta', 'anulacion') and corregida_por is null
+            when fudo_tipo in ('venta', 'anulacion', 'consumo_interno') and corregida_por is null
               then null
             else contrapartida_id
           end
-      where libro_id = p_libro and medio_pago_id = v_medio.id and asiento_id is null;
+      where libro_id = p_libro and medio_pago_id = v_medio.id and asiento_id is null and not descartada;
   end if;
 
   perform finperz_privado.auditar(v_libro.sujeto_id, 'configurar_medio_pago', jsonb_build_object(
@@ -2178,6 +2204,13 @@ begin
   if v_prop.medio_pago_id is not null then
     select * into v_medio from public.medios_pago where id = v_prop.medio_pago_id;
   end if;
+  -- Una anulación con medio de consumo interno tiene una sola salida: descartar_anulacion_consumo_interno.
+  if v_medio.id is not null and v_medio.tipo_destino = 'consumo_interno'
+     and (v_prop.sentido = 'salida' or v_prop.fudo_tipo = 'anulacion') then
+    raise sqlstate 'FZ409' using
+      constraint = 'consumo_interno_anulacion_en_revision',
+      message = 'Una anulación de consumo interno se resuelve únicamente con descartar_anulacion_consumo_interno.';
+  end if;
   v_detalle_extra := jsonb_build_object('resolucion_venta_fudo', p_decision)
     || case when v_motivo is not null then jsonb_build_object('motivo_resolucion', v_motivo) else '{}'::jsonb end;
 
@@ -2209,13 +2242,8 @@ begin
       'motivo_descarte', 'fudo_estado_no_venta',
       'motivo', v_motivo);
   else
-    -- Si el medio es consumo_interno: una anulación nunca es venta; una entrada pasa a consumo_interno (esperando costo).
+    -- Si el medio es consumo_interno: una entrada pasa a consumo_interno (esperando costo).
     if v_medio.id is not null and v_medio.tipo_destino = 'consumo_interno' then
-      if v_prop.sentido = 'salida' or v_prop.fudo_tipo = 'anulacion' then
-        raise sqlstate 'FZ409' using
-          constraint = 'consumo_interno_anulacion_en_revision',
-          message = 'Una anulación de consumo interno no puede registrarse como venta: descartala con descartar_anulacion_consumo_interno.';
-      end if;
       v_cta_publicidad := finperz_privado.cuenta_por_rol(p_libro, 'publicidad');
       v_cta_cmv := finperz_privado.cuenta_por_rol(p_libro, 'cmv');
       update public.propuestas
@@ -2275,8 +2303,10 @@ begin
 end;
 $$;
 
--- 12c. Descartar una anulación (pago negativo) con medio de consumo interno (B-f).
+-- 12c. Descartar una anulación (pago negativo) con medio de consumo interno (B-f y B-j).
 -- Solo una persona puede descartarla (42501 para la IA), auditada en G7, con motivo_descarte = 'anulacion_consumo_interno'.
+-- Si cubre la entrada completa de la misma fudo_venta_id y la entrada no está asentada, también la descarta en el mismo comando;
+-- si la entrada ya estaba asentada, avisa que hay que revertir su asiento; si es parcial, la entrada sigue esperando costo.
 create function finperz_privado.descartar_anulacion_consumo_interno(
   p_libro uuid,
   p_propuesta uuid,
@@ -2288,8 +2318,12 @@ declare
   v_contexto record;
   v_prop public.propuestas;
   v_medio public.medios_pago;
+  v_entrada public.propuestas;
   v_motivo text := nullif(btrim(coalesce(p_motivo, '')), '');
   v_detalle_extra jsonb;
+  v_entradas_descartadas jsonb := '[]'::jsonb;
+  v_asientos_revertir jsonb := '[]'::jsonb;
+  v_aviso text := null;
 begin
   select * into v_libro from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver');
   if not found then raise no_data_found; end if;
@@ -2333,6 +2367,40 @@ begin
         corregida_en = now()
     where id = p_propuesta;
 
+  if v_prop.fudo_venta_id is not null then
+    for v_entrada in
+      select * from public.propuestas
+      where libro_id = p_libro
+        and fudo_venta_id = v_prop.fudo_venta_id
+        and medio_pago_id = v_prop.medio_pago_id
+        and fudo_tipo = 'consumo_interno'
+        and sentido = 'entrada'
+        and not descartada
+      order by linea, id
+      for update
+    loop
+      if v_prop.importe >= v_entrada.importe then
+        if v_entrada.asiento_id is null then
+          update public.propuestas
+            set descartada = true,
+                motivo_descarte = 'anulacion_consumo_interno',
+                requiere_ia = false,
+                fudo_detalle = coalesce(fudo_detalle, '{}'::jsonb) || v_detalle_extra,
+                corregida_por = auth.uid(),
+                corregida_en = now()
+            where id = v_entrada.id;
+          v_entradas_descartadas := v_entradas_descartadas || jsonb_build_array(v_entrada.id);
+        else
+          v_asientos_revertir := v_asientos_revertir || jsonb_build_array(v_entrada.asiento_id);
+        end if;
+      end if;
+    end loop;
+  end if;
+
+  if jsonb_array_length(v_asientos_revertir) > 0 then
+    v_aviso := 'La entrada de consumo interno asociada ya está asentada. Revertí su asiento para anular el gasto.';
+  end if;
+
   perform finperz_privado.auditar(v_libro.sujeto_id, 'descartar_anulacion_consumo_interno', jsonb_build_object(
     'libro_id', p_libro,
     'propuesta_id', p_propuesta,
@@ -2340,12 +2408,18 @@ begin
     'medio_pago', v_medio.nombre,
     'importe', v_prop.importe::text,
     'motivo_descarte', 'anulacion_consumo_interno',
+    'entradas_descartadas', v_entradas_descartadas,
+    'asientos_a_revertir', v_asientos_revertir,
+    'aviso', v_aviso,
     'motivo', v_motivo));
 
   return jsonb_build_object(
     'id', p_propuesta,
     'descartada', true,
     'motivo_descarte', 'anulacion_consumo_interno',
+    'entradas_descartadas', v_entradas_descartadas,
+    'asientos_a_revertir', v_asientos_revertir,
+    'aviso', v_aviso,
     'motivo', v_motivo);
 end;
 $$;
