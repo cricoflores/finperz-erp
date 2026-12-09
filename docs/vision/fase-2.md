@@ -56,8 +56,8 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
 
 **Pantallas:** login (pantalla especial del manual) · cuestionario de entrada · mapa del flujo de cobro · asistente de puesta en marcha · balance de apertura · usuarios y permisos · estado vacío del tablero ("todavía no abriste ningún mes. arrancá por el primero.").
 
-
 - **Nota (dic-2026):** desde A3 (#101) el plan base va por rubros y cambiaron los códigos. Los códigos de este documento son los del plan viejo, salvo las propinas, que ya figuran como 2.1.06.01. Los códigos vigentes son los de la migración del plan base por rubros.
+
 **Contable (Experto)**
 - **Plan de cuentas:** el modelo "gastronomía" de F1-03 (monotributista, sin IVA; 5 rubros, 16 subrubros y 55 cuentas imputables). Se pueden renombrar y desactivar cuentas, pero **no** las mínimas, que los recorridos necesitan:
   - 1.1.01 Caja; 1.2.01 Tarjetas a acreditar; 1.2.02 QR a acreditar; 1.2.04 IIBB a recuperar; 1.3.01 Mercaderías;
