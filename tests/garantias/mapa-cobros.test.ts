@@ -910,3 +910,108 @@ test('R1-A3b (#102) · guardar el mapa y archivar la subcuenta QR en paralelo nu
     await expect(comprobarCuentaInactiva(tx)).rejects.toThrow('promise resolved');
   });
 });
+
+test('R1-A3b (#102) · clave foránea cuenta_id (ON DELETE RESTRICT) impide borrar una cuenta referenciada incluso sin el trigger, con control negativo', async () => {
+  const { persona, libro } = await altaParaMapa(ejemplo);
+  await conEstado(guardar(persona, libro), 200);
+  const qrId = await cuentaDe(persona, libro, '1.1.01.06.50');
+
+  const comprobarFk = async (tx: TransaccionPrueba) => {
+    await tx`alter table public.cuentas disable trigger cuentas_proteger_mapa_cobro`;
+    await expect(tx.savepoint((sp) => sp`delete from public.cuentas where id = ${qrId}`))
+      .rejects.toMatchObject({ code: '23503', constraint_name: 'mapas_cobro_nodos_cuenta_id_fkey' });
+  };
+  await enTransaccionDePrueba(comprobarFk);
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`alter table public.mapas_cobro_nodos drop constraint mapas_cobro_nodos_cuenta_id_fkey`;
+    await expect(comprobarFk(tx)).rejects.toThrow('promise resolved');
+  });
+});
+
+test('R1-A3b (#102) · trigger verificar_nodo_mapa_cobro rechaza una cuenta de otro libro con FZ400, con control negativo', async () => {
+  const { persona, libro } = await altaParaMapa(ejemplo);
+  await conEstado(guardar(persona, libro), 200);
+  const otro = await altaParaMapa(ejemplo);
+  const cuentaOtroLibro = await cuentaDe(otro.persona, otro.libro, '1.1.01.01');
+
+  const comprobarMismoLibro = async (tx: TransaccionPrueba) => {
+    await expect(tx.savepoint((sp) => sp`
+      update public.mapas_cobro_nodos set cuenta_id = ${cuentaOtroLibro}
+      where libro_id = ${libro} and canal = 'mercado_pago' and orden = 1`))
+      .rejects.toMatchObject({ code: 'FZ400', constraint_name: 'mapas_cobro_nodos_cuenta_mismo_libro' });
+  };
+  await enTransaccionDePrueba(comprobarMismoLibro);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.verificar_nodo_mapa_cobro()',
+      'where c.id = new.cuenta_id and c.libro_id = new.libro_id',
+      'where c.id = new.cuenta_id');
+    await expect(comprobarMismoLibro(tx)).rejects.toThrow('promise resolved');
+  });
+});
+
+test('R1-A3b (#102) · FOR SHARE en verificar_nodo_mapa_cobro frena por sí solo la carrera con un archivo directo de cuentas, con control negativo', async () => {
+  const { persona, libro } = await altaParaMapa(ejemplo);
+  await conEstado(guardar(persona, libro), 200);
+  const saldosId = await cuentaDe(persona, libro, '1.1.01.06');
+  const qrUno = await conEstado(crearSubcuenta(
+    solicitud(persona.token, `/cuentas/${saldosId}/subcuentas`, 'POST', { nombre: 'QR carrera uno Ejemplo' }),
+    contexto(saldosId),
+  ), 201);
+  const qrDos = await conEstado(crearSubcuenta(
+    solicitud(persona.token, `/cuentas/${saldosId}/subcuentas`, 'POST', { nombre: 'QR carrera dos Ejemplo' }),
+    contexto(saldosId),
+  ), 201);
+
+  const comprobarForShare = async (cuentaId: string) => {
+    let archivoListo!: () => void;
+    const esperarArchivoListo = new Promise<void>((r) => { archivoListo = r; });
+    let soltarArchivo!: () => void;
+    const esperarSoltarArchivo = new Promise<void>((r) => { soltarArchivo = r; });
+    let updateTerminoAntes = false;
+
+    await conPostgres((bd1) => conPostgres(async (bd2) => {
+      // Archivo directo en public.cuentas: no toma bloqueo en public.libros, así que solo FOR SHARE en verificar_nodo_mapa_cobro puede frenar la carrera.
+      const txArchivo = bd1.begin(async (tx1) => {
+        await tx1`update public.cuentas set activa = false where id = ${cuentaId}`;
+        archivoListo();
+        await esperarSoltarArchivo;
+      });
+
+      await esperarArchivoListo;
+
+      const txNodo = bd2.begin(async (tx2) => {
+        await tx2`
+          update public.mapas_cobro_nodos set cuenta_id = ${cuentaId}
+          where libro_id = ${libro} and canal = 'mercado_pago' and orden = 1`;
+        updateTerminoAntes = true;
+      }).catch((err: unknown) => err);
+
+      let esperaOk: boolean;
+      try {
+        await new Promise((r) => setTimeout(r, 150));
+        esperaOk = !updateTerminoAntes;
+      } finally {
+        soltarArchivo();
+      }
+      const [, resultadoNodo] = await Promise.all([txArchivo, txNodo]);
+      expect(esperaOk, 'verificar_nodo_mapa_cobro con FOR SHARE debe esperar a que cierre el archivo concurrente').toBe(true);
+      expect(resultadoNodo, 'al cerrarse el archivo, el trigger debe rechazar la cuenta archivada con FZ409')
+        .toMatchObject({ code: 'FZ409', constraint_name: 'mapas_cobro_nodos_cuenta_inactiva' });
+    }));
+  };
+
+  await comprobarForShare(qrUno.id);
+
+  // Control negativo: al quitar FOR SHARE del trigger (aun con el bloqueo del libro intacto en modificar_cuenta), la carrera deja el nodo en la cuenta archivada y falla la prueba.
+  await conPostgres(async (bd) => {
+    const [{ definicion }] = await bd<{ definicion: string }[]>`
+      select pg_get_functiondef('finperz_privado.verificar_nodo_mapa_cobro()'::regprocedure) as definicion`;
+    expect(definicion.split('for share')).toHaveLength(2);
+    try {
+      await bd.unsafe(definicion.replace('for share', ''));
+      await expect(comprobarForShare(qrDos.id)).rejects.toThrow(/FOR SHARE debe esperar|rechazar la cuenta archivada con FZ409/);
+    } finally {
+      await bd.unsafe(definicion);
+    }
+  });
+});
