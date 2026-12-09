@@ -1285,3 +1285,25 @@ test('R1-A3 · migración con subcuentas bajo 1.2.02 y 1.1.03 actualiza el mapa 
     await expect(probar(tx, sinRedirigirArchivadas)).rejects.toMatchObject(enRojo);
   });
 });
+
+test('R1-A3 · el rol de una cuenta base es inmutable (409); sin la comparación de rol, la prueba se pone en rojo', async () => {
+  const { persona, libro } = await libroNuevo();
+  const caja = await cuentaDe(persona, libro, '1.1.01.01');
+
+  const intentos = {
+    'cambiar a otro rol': (tx: TransaccionPrueba) => tx`update public.cuentas set rol = 'rol_inventado' where id = ${caja}`,
+    'vaciar rol': (tx: TransaccionPrueba) => tx`update public.cuentas set rol = null where id = ${caja}`,
+  };
+
+  for (const [caso, intento] of Object.entries(intentos)) {
+    const comprobar = async (tx: TransaccionPrueba) => {
+      await expect(tx.savepoint((sp) => intento(sp)), caso)
+        .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cuentas_base_inmutables' });
+    };
+    await enTransaccionDePrueba(comprobar);
+    await enTransaccionDePrueba(async (tx) => {
+      await cambiarFuncion(tx, 'finperz_privado.proteger_cuenta_base()', 'new.rol', 'old.rol');
+      await expect(comprobar(tx)).rejects.toMatchObject(enRojo);
+    });
+  }
+});
