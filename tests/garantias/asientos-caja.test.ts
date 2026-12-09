@@ -543,7 +543,7 @@ test('R1-B (#84 B.6, R1.5) · arqueo de caja exige motivo ante diferencia, bloqu
     await expect(comprobarMotivo(tx)).rejects.toThrow('promise resolved');
   });
 
-  // Faltante con motivo -> Debe Diferencias de caja / Haber Caja.
+  // Faltante con motivo -> Debe Diferencias de caja / Haber Caja + fila de auditoría G7 (con control negativo).
   const conMotivo = await conEstado(registrarArqueo(solicitud(persona.token, `/libros/${libro}/arqueos`, 'POST', {
     fecha: '2026-11-05', saldo_contado_centavos: '95000', motivo: 'Vuelto mal entregado turno tarde',
   }), contexto(libro)), 201);
@@ -556,6 +556,33 @@ test('R1-B (#84 B.6, R1.5) · arqueo de caja exige motivo ante diferencia, bloqu
       { cuenta_id: diferencias.id, debe: '5000', haber: '0' },
       { cuenta_id: caja.id, debe: '0', haber: '5000' },
     ]);
+    const aud = await bd<{ accion: string; detalle: Record<string, unknown> }[]>`
+      select accion, detalle from public.auditoria
+      where sujeto_id = ${sujeto} and accion = 'registrar_arqueo_caja' and detalle->>'arqueo_id' = ${conMotivo.id}`;
+    expect(aud).toHaveLength(1);
+    expect(aud[0].detalle).toMatchObject({ libro_id: libro, fecha: '2026-11-05', diferencia_centavos: '-5000' });
+  });
+
+  // Control negativo G7 del arqueo: si se quita finperz_privado.auditar de registrar_arqueo_caja, la prueba da rojo.
+  const comprobarAuditoriaArqueo = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const res = await enSql(tx, 'registrar_arqueo_caja', {
+      libro_id: libro, fecha: '2026-11-06', saldo_contado_centavos: '95000',
+    });
+    const aud = await tx<{ id: string }[]>`
+      select id::text from public.auditoria
+      where sujeto_id = ${sujeto} and accion = 'registrar_arqueo_caja' and detalle->>'arqueo_id' = ${String(res.id)}`;
+    expect(aud).toHaveLength(1);
+  };
+  await enTransaccionDePrueba(comprobarAuditoriaArqueo);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.registrar_arqueo_caja(uuid,jsonb)',
+      `  perform finperz_privado.auditar(v_libro.sujeto_id, 'registrar_arqueo_caja', jsonb_build_object(
+    'libro_id', p_libro, 'arqueo_id', v_arqueo_id, 'fecha', v_fecha::text,
+    'saldo_libro_centavos', v_saldo_libro::text, 'saldo_contado_centavos', v_contado::text,
+    'diferencia_centavos', v_diferencia::text, 'asiento_id', v_asiento.id));`,
+      '  perform 1;');
+    await expect(comprobarAuditoriaArqueo(tx)).rejects.toThrow(/length of 1/);
   });
 });
 
