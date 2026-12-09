@@ -2305,12 +2305,12 @@ begin
 end;
 $$;
 
--- 12c. Descartar una anulación (pago negativo) con medio de consumo interno (B-f, B-j, B-k y B-o).
+-- 12c. Descartar una anulación (pago negativo) o una entrada no asentada de consumo interno (B-f, B-j, B-k y B-o).
 -- Solo una persona puede descartarla (42501 para la IA), auditada en G7, con motivo_descarte = 'anulacion_consumo_interno'.
--- Al descartar una anulación, compara por totales de fudo_venta_id y mismo medio: si las anulaciones descartadas
--- cubren el total de entradas consumo_interno no descartadas, descarta las no asentadas y avisa por las ya asentadas.
--- También permite a una persona descartar una entrada consumo_interno no asentada cuando la misma fudo_venta_id
--- y el mismo medio ya tienen al menos una anulación descartada con motivo 'anulacion_consumo_interno' (B-o).
+-- Regla unificada para la misma fudo_venta_id y mismo medio (bloqueando las filas de la venta antes de calcular):
+--   disponible = Σ anulaciones descartadas ('anulacion_consumo_interno') − Σ entradas consumo_interno ya descartadas ('anulacion_consumo_interno').
+-- - Descarte manual de una entrada consumo_interno: permitido solo si importe_entrada <= disponible; si no, FZ409.
+-- - Descarte automático al descartar una anulación (B-k): si disponible >= Σ entradas no descartadas, descarta las no asentadas y avisa por las ya asentadas.
 create function finperz_privado.descartar_anulacion_consumo_interno(
   p_libro uuid,
   p_propuesta uuid,
@@ -2327,6 +2327,9 @@ declare
   v_detalle_extra jsonb;
   v_total_entradas bigint := 0;
   v_total_anulaciones bigint := 0;
+  v_total_entradas_descartadas bigint := 0;
+  v_disponible_manual bigint := 0;
+  v_disponible_auto bigint := 0;
   v_entrada_ids uuid[] := '{}'::uuid[];
   v_entradas_descartadas jsonb := '[]'::jsonb;
   v_asientos_revertir jsonb := '[]'::jsonb;
@@ -2356,24 +2359,55 @@ begin
   end if;
   if v_medio.id is null
      or v_medio.tipo_destino <> 'consumo_interno'
-     or (
-       v_prop.fudo_tipo <> 'anulacion'
-       and not (
-         v_prop.fudo_tipo = 'consumo_interno'
-         and v_prop.fudo_venta_id is not null
-         and exists (
-           select 1 from public.propuestas a
-           where a.libro_id = p_libro
-             and a.fudo_venta_id = v_prop.fudo_venta_id
-             and a.medio_pago_id = v_prop.medio_pago_id
-             and a.fudo_tipo = 'anulacion'
-             and a.motivo_descarte = 'anulacion_consumo_interno'
-         )
-       )
-     ) then
+     or v_prop.fudo_tipo not in ('anulacion', 'consumo_interno') then
     raise sqlstate 'FZ409' using
       constraint = 'propuestas_sin_anulacion_consumo_interno',
       message = 'Esta propuesta no es una anulación de consumo interno pendiente de descarte.';
+  end if;
+
+  -- Bloquear las filas de la venta antes de calcular disponible en ambos caminos (manual y automático).
+  if v_prop.fudo_venta_id is not null then
+    perform 1 from public.propuestas
+      where libro_id = p_libro
+        and fudo_venta_id = v_prop.fudo_venta_id
+      for update;
+  end if;
+
+  if v_prop.fudo_tipo = 'consumo_interno' then
+    if v_prop.fudo_venta_id is null then
+      raise sqlstate 'FZ409' using
+        constraint = 'propuestas_sin_anulacion_consumo_interno',
+        message = 'Esta propuesta no es una anulación de consumo interno pendiente de descarte.';
+    end if;
+
+    select coalesce(sum(importe), 0) into v_total_anulaciones
+      from public.propuestas
+      where libro_id = p_libro
+        and fudo_venta_id = v_prop.fudo_venta_id
+        and medio_pago_id = v_prop.medio_pago_id
+        and fudo_tipo = 'anulacion'
+        and motivo_descarte = 'anulacion_consumo_interno';
+
+    if v_total_anulaciones = 0 then
+      raise sqlstate 'FZ409' using
+        constraint = 'propuestas_sin_anulacion_consumo_interno',
+        message = 'Esta propuesta no es una anulación de consumo interno pendiente de descarte.';
+    end if;
+
+    select coalesce(sum(importe), 0) into v_total_entradas_descartadas
+      from public.propuestas
+      where libro_id = p_libro
+        and fudo_venta_id = v_prop.fudo_venta_id
+        and medio_pago_id = v_prop.medio_pago_id
+        and fudo_tipo = 'consumo_interno'
+        and motivo_descarte = 'anulacion_consumo_interno';
+
+    v_disponible_manual := v_total_anulaciones - v_total_entradas_descartadas;
+    if v_prop.importe > v_disponible_manual then
+      raise sqlstate 'FZ409' using
+        constraint = 'propuestas_anulacion_consumo_interno_parcial',
+        message = 'La anulación es parcial: cargá el costo de lo que sí se consumió.';
+    end if;
   end if;
 
   v_detalle_extra := jsonb_build_object('resolucion_anulacion_consumo_interno', 'descartada')
@@ -2389,11 +2423,6 @@ begin
     where id = p_propuesta;
 
   if v_prop.fudo_tipo = 'anulacion' and v_prop.fudo_venta_id is not null then
-    perform 1 from public.propuestas
-      where libro_id = p_libro
-        and fudo_venta_id = v_prop.fudo_venta_id
-      for update;
-
     select coalesce(sum(importe), 0), coalesce(array_agg(id order by linea, id), '{}'::uuid[])
       into v_total_entradas, v_entrada_ids
       from public.propuestas
@@ -2411,7 +2440,16 @@ begin
         and fudo_tipo = 'anulacion'
         and motivo_descarte = 'anulacion_consumo_interno';
 
-    if v_total_anulaciones >= v_total_entradas then
+    select coalesce(sum(importe), 0) into v_total_entradas_descartadas
+      from public.propuestas
+      where libro_id = p_libro
+        and fudo_venta_id = v_prop.fudo_venta_id
+        and medio_pago_id = v_prop.medio_pago_id
+        and fudo_tipo = 'consumo_interno'
+        and motivo_descarte = 'anulacion_consumo_interno';
+
+    v_disponible_auto := v_total_anulaciones - v_total_entradas_descartadas;
+    if v_disponible_auto >= v_total_entradas then
       for v_entrada in
         select * from public.propuestas
         where id = any(v_entrada_ids)
