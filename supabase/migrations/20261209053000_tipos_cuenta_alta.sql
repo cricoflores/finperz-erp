@@ -736,9 +736,135 @@ begin
 end;
 $$;
 
--- 6b. abrir_libro (B2): las billeteras de la apertura se crean por el alta por tipo (par MP),
+-- 6b. filas_de_apertura (B3): para cobro:mercado_pago usa la cuenta del nodo QR del mapa (#103),
+-- luego la cuenta_acreditar_id de billeteras_mp, y por último una pasarela_cobro propia bajo 1.1.01.06.
+-- Nunca «la propia de menor código» sin mirar tipo_cuenta.
+create or replace function finperz_privado.filas_de_apertura(p_libro uuid)
+returns jsonb language plpgsql stable set search_path = '' as $$
+declare
+  v_sujeto public.sujetos;
+  v_estructura jsonb;
+  v_filas jsonb := '[]';
+  v_usados text[] := '{}';
+  v_resultado record;
+  v_item record;
+  v_cuenta jsonb;
+  v_stock public.stock_inicial;
+  v_caja public.cuentas;
+  v_bancos public.cuentas;
+  v_saldos public.cuentas;
+  v_mp_qr public.cuentas;
+  v_mercaderias public.cuentas;
+  v_socios public.cuentas;
+  v_tarjetas public.cuentas;
+  v_canal_cta public.cuentas;
+begin
+  select s.* into strict v_sujeto from public.sujetos s join public.libros l on l.sujeto_id = s.id where l.id = p_libro;
+  select estructura into v_estructura from public.estructuras_negocio where sujeto_id = v_sujeto.id;
+  v_estructura := coalesce(v_estructura, '{}');
+
+  v_caja := finperz_privado.cuenta_por_rol(p_libro, 'caja');
+  v_bancos := finperz_privado.cuenta_por_rol(p_libro, 'bancos_plataformas');
+  v_saldos := finperz_privado.cuenta_por_rol(p_libro, 'saldos_a_liquidar');
+  v_mercaderias := finperz_privado.cuenta_por_rol(p_libro, 'mercaderias');
+  v_socios := finperz_privado.cuenta_por_rol(p_libro, 'socios');
+  v_tarjetas := finperz_privado.cuenta_por_rol(p_libro, 'tarjetas_credito');
+
+  v_usados := array[v_caja.codigo];
+  v_filas := v_filas || jsonb_build_array(jsonb_build_object(
+    'codigo', v_caja.codigo, 'cuenta_id', v_caja.id, 'nueva', v_caja.id is null, 'renombrar', false,
+    'clave', 'caja', 'nombre', coalesce(v_caja.nombre, 'Caja'), 'padre', v_caja.codigo_padre,
+    'carga', 'saldo', 'lado', 'debe', 'uso_mixto', false));
+
+  select * into v_resultado from finperz_privado.filas_de_cuentas(p_libro, v_sujeto.id, v_estructura, 'banco', v_bancos.codigo, null, v_usados);
+  v_filas := v_filas || v_resultado.filas;
+  select * into v_resultado from finperz_privado.filas_de_cuentas(p_libro, v_sujeto.id, v_estructura, 'billetera', v_bancos.codigo, null, v_resultado.usados);
+  v_filas := v_filas || v_resultado.filas;
+  v_usados := v_resultado.usados;
+
+  -- Una "a acreditar" por procesador, una para Mercado Pago QR y Point y una por app (Glovo queda anotado).
+  for v_item in
+    select c.canal, c.codigo, c.nombre, c.rol from finperz_privado.catalogo_cuentas_cobro() c
+    where (c.canal in ('payway', 'getnet', 'nave') and coalesce(v_estructura->'cobros', '[]') ? c.canal)
+       or (c.canal not in ('payway', 'getnet', 'nave') and coalesce(v_estructura->'delivery', '[]') ? c.canal)
+    order by c.codigo
+  loop
+    v_canal_cta := finperz_privado.cuenta_por_rol(p_libro, v_item.rol);
+    v_filas := v_filas || jsonb_build_array(jsonb_build_object(
+      'codigo', coalesce(v_canal_cta.codigo, v_item.codigo), 'cuenta_id', v_canal_cta.id,
+      'nueva', v_canal_cta.id is null, 'renombrar', false,
+      'clave', 'cobro:' || v_item.canal, 'nombre', v_item.nombre, 'padre', v_saldos.codigo,
+      'carga', 'saldo', 'lado', 'debe', 'uso_mixto', false));
+  end loop;
+
+  if coalesce(v_estructura->'cobros', '[]') ?| array['mercado_pago_qr', 'mercado_pago_point'] then
+    select c.* into v_mp_qr
+      from public.mapas_cobro_nodos n
+      join public.cuentas c on c.id = n.cuenta_id
+      where n.libro_id = p_libro and n.canal = 'mercado_pago' and n.orden = 1
+        and c.libro_id = p_libro and c.activa and c.imputable and c.tipo_cuenta = 'pasarela_cobro'
+      limit 1;
+    if not found then
+      select c.* into v_mp_qr
+        from public.billeteras_mp b
+        join public.cuentas c on c.id = b.cuenta_acreditar_id
+        where b.libro_id = p_libro and c.libro_id = p_libro and c.activa and c.imputable
+          and c.tipo_cuenta = 'pasarela_cobro'
+        order by b.actualizada_en desc, b.id
+        limit 1;
+    end if;
+    if not found then
+      select * into v_mp_qr from public.cuentas
+        where libro_id = p_libro and padre_id = v_saldos.id and not es_base and activa
+          and tipo_cuenta = 'pasarela_cobro'
+        order by codigo limit 1;
+    end if;
+    if found then
+      v_filas := v_filas || jsonb_build_array(jsonb_build_object(
+        'codigo', v_mp_qr.codigo, 'cuenta_id', v_mp_qr.id, 'nueva', false, 'renombrar', false,
+        'clave', 'cobro:mercado_pago', 'nombre', v_mp_qr.nombre, 'padre', v_saldos.codigo,
+        'carga', 'saldo', 'lado', 'debe', 'uso_mixto', false));
+    elsif v_saldos.imputable then
+      v_filas := v_filas || jsonb_build_array(jsonb_build_object(
+        'codigo', v_saldos.codigo, 'cuenta_id', v_saldos.id, 'nueva', false, 'renombrar', false,
+        'clave', 'cobro:mercado_pago', 'nombre', 'Mercado Pago QR y Point a acreditar', 'padre', v_saldos.codigo_padre,
+        'carga', 'saldo', 'lado', 'debe', 'uso_mixto', false));
+    else
+      v_cuenta := finperz_privado.cuenta_para_fila(p_libro, v_saldos.codigo, null, 'Mercado Pago QR y Point a acreditar', v_usados);
+      v_filas := v_filas || jsonb_build_array(v_cuenta || jsonb_build_object(
+        'clave', 'cobro:mercado_pago', 'nombre', 'Mercado Pago QR y Point a acreditar', 'padre', v_saldos.codigo,
+        'carga', 'saldo', 'lado', 'debe', 'uso_mixto', false));
+    end if;
+  end if;
+
+  if v_sujeto.tipo_negocio is distinct from 'servicios' then
+    select * into v_stock from public.stock_inicial where libro_id = p_libro;
+    v_filas := v_filas || jsonb_build_array(jsonb_build_object(
+      'codigo', v_mercaderias.codigo, 'cuenta_id', v_mercaderias.id, 'nueva', v_mercaderias.id is null, 'renombrar', false,
+      'clave', 'stock', 'nombre', coalesce(v_mercaderias.nombre, 'Mercaderías e insumos'), 'padre', v_mercaderias.codigo_padre,
+      'carga', 'fijo', 'lado', 'debe', 'uso_mixto', false,
+      'stock_modo', v_stock.modo, 'fijo_centavos', coalesce(v_stock.total_centavos, 0)::text));
+  end if;
+
+  -- Cuenta particular de cada socio de una persona jurídica (bajo el rubro de socios, desde .50).
+  for v_item in
+    select x.id, x.orden, x.nombre from public.socios x join public.contribuyentes c on c.id = x.contribuyente_id
+    where c.id = v_sujeto.contribuyente_id and c.tipo = 'persona_juridica' order by x.orden
+  loop
+    v_cuenta := finperz_privado.cuenta_por_codigo(p_libro, v_socios.codigo || '.' || lpad((49 + v_item.orden)::text, 2, '0'));
+    v_filas := v_filas || jsonb_build_array(v_cuenta || jsonb_build_object(
+      'clave', 'socio:' || v_item.orden, 'nombre', left('Cuenta particular – ' || v_item.nombre, 120), 'padre', v_socios.codigo,
+      'carga', 'saldo', 'lado', 'debe', 'uso_mixto', false, 'socio_id', v_item.id));
+  end loop;
+
+  select * into v_resultado from finperz_privado.filas_de_cuentas(p_libro, v_sujeto.id, v_estructura, 'tarjeta', v_tarjetas.codigo, null, v_usados);
+  return v_filas || v_resultado.filas;
+end;
+$$;
+
+-- 6c. abrir_libro (B2 y B4): solo la billetera Mercado Pago de la apertura se crea por el alta por tipo (par MP),
 -- reutilizando la cuenta a acreditar de cobro:mercado_pago si el mapa ya la creó (sin duplicarla),
--- o creando el par MP atómico completo si no existe. Nunca suelta ni con tipo_cuenta null.
+-- o creando el par MP atómico completo si no existe. Las demás billeteras (Ualá, MODO, etc.) no reciben tipo billetera_mp.
 create or replace function finperz_privado.abrir_libro(p_libro uuid, p_datos jsonb, p_canal text)
 returns jsonb language plpgsql set search_path = '' as $$
 declare
@@ -919,7 +1045,7 @@ begin
       if not found then
         raise sqlstate 'FZ409' using message = format('Falta el rubro %s en el plan del libro.', v_fila->>'padre');
       end if;
-      if v_fila->>'clave' like 'billetera:%' then
+      if v_fila->>'clave' like 'billetera:%' and lower(btrim(v_fila->>'nombre')) = 'mercado pago' then
         v_mp_acred := null;
         if v_por_clave ? 'cobro:mercado_pago' and nullif(v_por_clave->'cobro:mercado_pago'->>'cuenta_id', '') is not null then
           select c.* into v_mp_acred from public.cuentas c

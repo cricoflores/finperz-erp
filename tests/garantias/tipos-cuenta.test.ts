@@ -676,8 +676,8 @@ test('R1-A4 (B2) · la billetera Mercado Pago de la apertura se crea por alta po
   await enTransaccionDePrueba(comprobarAperturaMp);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.abrir_libro(uuid,jsonb,text)',
-      "if v_fila->>'clave' like 'billetera:%' then",
-      "if false and v_fila->>'clave' like 'billetera:%' then");
+      "if v_fila->>'clave' like 'billetera:%' and lower(btrim(v_fila->>'nombre')) = 'mercado pago' then",
+      "if false and v_fila->>'clave' like 'billetera:%' and lower(btrim(v_fila->>'nombre')) = 'mercado pago' then");
     await expect(comprobarAperturaMp(tx)).rejects.toMatchObject(enRojo);
   });
 
@@ -724,4 +724,248 @@ test('R1-A4 (B2) · la billetera Mercado Pago de la apertura se crea por alta po
     cuenta_acreditar_id: billeterasSinQr[0].cuenta_acreditar_id,
     cuenta_disponible_id: billeterasSinQr[0].cuenta_disponible_id,
   }), 200);
+});
+
+test('R1-A4 (B3) · filas_de_apertura toma la cuenta del nodo QR del mapa o billeteras_mp, no una delivery propia previa, con control negativo', async () => {
+  const persona = await entrar(`tipos-cuenta-b3-${randomUUID()}@example.com`, true);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_vos', 'POST', {
+    nombre: 'Titular B3', profesionales: [],
+  }), { params: Promise.resolve({ operacion: 'responder_vos' }) }), 200);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_finanzas', 'POST', {
+    lleva_finanzas_personales: false, uso_mixto: [],
+  }), { params: Promise.resolve({ operacion: 'responder_finanzas' }) }), 200);
+  const neg = await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_negocio', 'POST', {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café B3 Inventado',
+    forma: 'persona_humana', datos_fiscales: 'despues',
+  }), { params: Promise.resolve({ operacion: 'responder_negocio' }) }), 200);
+  const libro = neg.libro_id as string;
+
+  // 1. Antes del mapa, alta por tipo de una delivery propia bajo 1.1.01.06 (queda en .50).
+  const delivery = await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'plataforma_delivery', nombre: 'App Propia Inventada',
+  }), 201);
+  expect(delivery.codigo).toBe('1.1.01.06.50');
+
+  // 2. Estructura + mapa con MP QR (crea 1.1.01.06.51 pasarela_cobro) + stock después.
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
+    sujeto_id: neg.sujeto_id,
+    estructura: {
+      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+      bancos: ['Banco Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
+      cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
+    },
+  }), { params: Promise.resolve({ operacion: 'guardar_estructura' }) }), 200);
+  const mapa = await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_mapa_cobro', 'POST', {
+    libro_id: libro, destinos: { mercado_pago: 'Banco Inventado' },
+  }), { params: Promise.resolve({ operacion: 'guardar_mapa_cobro' }) }), 200);
+  const nodoQr = (mapa.caminos as { canal: string; nodos: { cuenta_id: string | null }[] }[])
+    .find((c) => c.canal === 'mercado_pago')!.nodos[1];
+  expect(nodoQr.cuenta_id).not.toBe(delivery.id);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_stock_inicial', 'POST', {
+    libro_id: libro, modo: 'despues',
+  }), { params: Promise.resolve({ operacion: 'guardar_stock_inicial' }) }), 200);
+
+  const pedidoApertura = {
+    libro_id: libro,
+    fecha_arranque: fecha,
+    confirma_condicion_desde_arranque: true,
+    saldos: [
+      { fila: 'billetera:Mercado Pago', centavos: '300000' },
+      { fila: 'cobro:mercado_pago', centavos: '120000' },
+    ],
+  };
+
+  // 3. Control negativo de B3: con el arreglo, el saldo del QR va a .51 (pasarela_cobro),
+  //    la delivery .50 queda en 0 y hay una sola pasarela_cobro propia bajo 1.1.01.06.
+  const comprobarB3 = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'abrir_libro', pedidoApertura);
+    const pasarelas = await tx<{ id: string; codigo: string }[]>`
+      select id, codigo from public.cuentas
+      where libro_id = ${libro} and codigo like '1.1.01.06.5%' and tipo_cuenta = 'pasarela_cobro' and activa
+      order by codigo`;
+    expect(pasarelas, 'una sola cuenta pasarela_cobro propia de MP').toHaveLength(1);
+    expect(pasarelas[0].id).toBe(nodoQr.cuenta_id);
+    const [{ saldo_delivery }] = await tx<{ saldo_delivery: string }[]>`
+      select coalesce(sum(debe - haber), 0)::text as saldo_delivery from public.renglones where cuenta_id = ${delivery.id}`;
+    const [{ saldo_qr }] = await tx<{ saldo_qr: string }[]>`
+      select coalesce(sum(debe - haber), 0)::text as saldo_qr from public.renglones where cuenta_id = ${nodoQr.cuenta_id}`;
+    expect(saldo_delivery, 'delivery no recibe el saldo del QR').toBe('0');
+    expect(saldo_qr, 'la cuenta QR del mapa recibe el saldo').toBe('120000');
+  };
+  await enTransaccionDePrueba(comprobarB3);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.filas_de_apertura(uuid)',
+      "and c.tipo_cuenta = 'pasarela_cobro'\n      limit 1;",
+      "and false\n      limit 1;");
+    await cambiarFuncion(tx, 'finperz_privado.filas_de_apertura(uuid)',
+      "and tipo_cuenta = 'pasarela_cobro'\n        order by codigo limit 1;",
+      "order by codigo limit 1;");
+    await expect(comprobarB3(tx)).rejects.toMatchObject(enRojo);
+  });
+
+  // 4. Control negativo de la defensa :927 en abrir_libro (filtro c.tipo_cuenta = 'pasarela_cobro'):
+  //    si filas_de_apertura devolviera una delivery en cobro:mercado_pago, abrir_libro con el filtro no la
+  //    pasa a configurar_billetera_mp; si se quita el filtro, configurar_billetera_mp falla con FZ400.
+  const comprobarFiltro927 = async (tx: TransaccionPrueba) => {
+    await cambiarFuncion(tx, 'finperz_privado.filas_de_apertura(uuid)',
+      "and c.tipo_cuenta = 'pasarela_cobro'\n      limit 1;",
+      "and false\n      limit 1;");
+    await cambiarFuncion(tx, 'finperz_privado.filas_de_apertura(uuid)',
+      "and tipo_cuenta = 'pasarela_cobro'\n        order by codigo limit 1;",
+      "order by codigo limit 1;");
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'abrir_libro', pedidoApertura);
+  };
+  await enTransaccionDePrueba(comprobarFiltro927);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.abrir_libro(uuid,jsonb,text)',
+      "and c.libro_id = p_libro and c.tipo_cuenta = 'pasarela_cobro'",
+      'and c.libro_id = p_libro');
+    await expect(comprobarFiltro927(tx)).rejects.toMatchObject({ code: 'FZ400', constraint_name: 'billeteras_mp_cuentas_validas' });
+  });
+});
+
+test('R1-A4 (B4) · en la apertura solo Mercado Pago va por el par MP; Ualá u otras billeteras no quedan como billetera_mp ni en billeteras_mp, con control negativo', async () => {
+  const persona = await entrar(`tipos-cuenta-b4-${randomUUID()}@example.com`, true);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_vos', 'POST', {
+    nombre: 'Titular B4', profesionales: [],
+  }), { params: Promise.resolve({ operacion: 'responder_vos' }) }), 200);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_finanzas', 'POST', {
+    lleva_finanzas_personales: false, uso_mixto: [],
+  }), { params: Promise.resolve({ operacion: 'responder_finanzas' }) }), 200);
+  const neg = await conEstado(app(solicitud(persona.token, '/app/operaciones/responder_negocio', 'POST', {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café B4 Inventado',
+    forma: 'persona_humana', datos_fiscales: 'despues',
+  }), { params: Promise.resolve({ operacion: 'responder_negocio' }) }), 200);
+  const libro = neg.libro_id as string;
+
+  // Ualá va PRIMERA en la lista para probar que no roba el par MP ni la cuenta QR del mapa.
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
+    sujeto_id: neg.sujeto_id,
+    estructura: {
+      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+      bancos: ['Banco Inventado'], billeteras: ['Ualá', 'Mercado Pago'], tarjetas: [],
+      cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
+    },
+  }), { params: Promise.resolve({ operacion: 'guardar_estructura' }) }), 200);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_mapa_cobro', 'POST', {
+    libro_id: libro, destinos: { mercado_pago: 'Banco Inventado' },
+  }), { params: Promise.resolve({ operacion: 'guardar_mapa_cobro' }) }), 200);
+  await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_stock_inicial', 'POST', {
+    libro_id: libro, modo: 'despues',
+  }), { params: Promise.resolve({ operacion: 'guardar_stock_inicial' }) }), 200);
+
+  const pedidoApertura = {
+    libro_id: libro,
+    fecha_arranque: fecha,
+    confirma_condicion_desde_arranque: true,
+    saldos: [
+      { fila: 'billetera:Ualá', centavos: '150000' },
+      { fila: 'billetera:Mercado Pago', centavos: '300000' },
+    ],
+  };
+
+  const comprobarB4 = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'abrir_libro', pedidoApertura);
+    const [uala] = await tx<{ codigo: string; nombre: string; tipo_cuenta: string | null }[]>`
+      select codigo, nombre, tipo_cuenta from public.cuentas
+      where libro_id = ${libro} and lower(nombre) like 'ualá%'`;
+    const [mp] = await tx<{ id: string; codigo: string; nombre: string; tipo_cuenta: string | null }[]>`
+      select id, codigo, nombre, tipo_cuenta from public.cuentas
+      where libro_id = ${libro} and lower(nombre) like 'mercado pago%' and codigo like '1.1.01.03.%'`;
+    const billeteras = await tx<{ nombre: string; cuenta_disponible_id: string }[]>`
+      select nombre, cuenta_disponible_id from public.billeteras_mp where libro_id = ${libro}`;
+    const acred = await tx<{ codigo: string }[]>`
+      select codigo from public.cuentas where libro_id = ${libro} and codigo like '1.1.01.06.5%' and activa`;
+    expect(uala.tipo_cuenta, 'Ualá no queda como billetera_mp').toBeNull();
+    expect(mp.tipo_cuenta, 'Mercado Pago sí queda como billetera_mp').toBe('billetera_mp');
+    expect(billeteras, 'solo Mercado Pago en billeteras_mp').toEqual([{ nombre: 'Mercado Pago', cuenta_disponible_id: mp.id }]);
+    expect(acred, 'una sola cuenta a acreditar (no se crea par para Ualá)').toHaveLength(1);
+  };
+  await enTransaccionDePrueba(comprobarB4);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.abrir_libro(uuid,jsonb,text)',
+      "if v_fila->>'clave' like 'billetera:%' and lower(btrim(v_fila->>'nombre')) = 'mercado pago' then",
+      "if v_fila->>'clave' like 'billetera:%' then");
+    await expect(comprobarB4(tx)).rejects.toMatchObject(enRojo);
+  });
+});
+
+test('R1-A4 · cobertura de ramas :491 (hija base sin tipo en convertir_en_agrupadora) y :972 (cobro:mercado_pago nueva en abrir_libro), con controles negativos', async () => {
+  // 1. Rama :491 en convertir_en_agrupadora: una hija del plan base con tipo_cuenta null o inactivo se rechaza con FZ409.
+  const { persona, libro } = await libroNuevo();
+  const lista = await conEstado(cuentas(solicitud(persona.token, `/libros/${libro}/cuentas`), contexto(libro)), 200) as { id: string; codigo: string }[];
+  const saldosId = lista.find((c) => c.codigo === '1.1.01.06')!.id;
+  const comprobar491 = async (tx: TransaccionPrueba) => {
+    await tx`update finperz_privado.plan_base set tipo_cuenta = null where codigo = '1.1.01.06.01'`;
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'convertir_en_agrupadora', {
+      cuenta_id: saldosId,
+      fecha,
+      motivo: 'Hija base sin tipo',
+      subcuentas: [{ codigo: '1.1.01.06.01', nombre: 'Payway a acreditar', importe: '0' }],
+    })), 'hija base sin tipo rechazada').rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cuentas_rubro_exige_tipo' });
+  };
+  await enTransaccionDePrueba(comprobar491);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.convertir_en_agrupadora(uuid,date,text,jsonb)',
+      "and (pb.tipo_cuenta is null or not coalesce(tc.activo, false))",
+      'and false');
+    await expect(comprobar491(tx)).rejects.toMatchObject(enRojo);
+  });
+
+  // 2. Rama :972 en abrir_libro: si cobro:mercado_pago llega nueva (ej. 1.1.01.06 agrupadora con Payway pero sin
+  //    pasarela_cobro propia), abrir_libro la crea vía crear_cuenta_por_tipo con tipo_cuenta = 'pasarela_cobro'.
+  const p2 = await entrar(`tipos-cuenta-972-${randomUUID()}@example.com`, true);
+  await conEstado(app(solicitud(p2.token, '/app/operaciones/responder_vos', 'POST', {
+    nombre: 'Titular 972', profesionales: [],
+  }), { params: Promise.resolve({ operacion: 'responder_vos' }) }), 200);
+  await conEstado(app(solicitud(p2.token, '/app/operaciones/responder_finanzas', 'POST', {
+    lleva_finanzas_personales: false, uso_mixto: [],
+  }), { params: Promise.resolve({ operacion: 'responder_finanzas' }) }), 200);
+  const neg2 = await conEstado(app(solicitud(p2.token, '/app/operaciones/responder_negocio', 'POST', {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café 972 Inventado',
+    forma: 'persona_humana', datos_fiscales: 'despues',
+  }), { params: Promise.resolve({ operacion: 'responder_negocio' }) }), 200);
+  const libro2 = neg2.libro_id as string;
+  await conEstado(app(solicitud(p2.token, '/app/operaciones/guardar_estructura', 'POST', {
+    sujeto_id: neg2.sujeto_id,
+    estructura: {
+      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+      bancos: ['Banco Inventado'], billeteras: [], tarjetas: [],
+      cobros: ['efectivo', 'payway', 'mercado_pago_qr'], ecommerce: [], delivery: [],
+    },
+  }), { params: Promise.resolve({ operacion: 'guardar_estructura' }) }), 200);
+  await conEstado(app(solicitud(p2.token, '/app/operaciones/guardar_mapa_cobro', 'POST', {
+    libro_id: libro2, destinos: { payway: 'Banco Inventado', mercado_pago: 'Banco Inventado' },
+  }), { params: Promise.resolve({ operacion: 'guardar_mapa_cobro' }) }), 200);
+  await conEstado(app(solicitud(p2.token, '/app/operaciones/guardar_stock_inicial', 'POST', {
+    libro_id: libro2, modo: 'despues',
+  }), { params: Promise.resolve({ operacion: 'guardar_stock_inicial' }) }), 200);
+
+  const comprobar972 = async (tx: TransaccionPrueba) => {
+    // Quitamos la cuenta QR previa del nodo y la borramos (1.1.01.06 sigue agrupadora por Payway .01),
+    // forzando que filas_de_apertura marque cobro:mercado_pago como nueva = true.
+    await tx`update public.mapas_cobro_nodos set cuenta_id = null where libro_id = ${libro2} and canal = 'mercado_pago' and orden = 1`;
+    await tx`delete from public.cuentas where libro_id = ${libro2} and codigo = '1.1.01.06.50'`;
+    await comoUsuarioSQL(tx, p2.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'abrir_libro', {
+      libro_id: libro2,
+      fecha_arranque: fecha,
+      confirma_condicion_desde_arranque: true,
+      saldos: [{ fila: 'cobro:mercado_pago', centavos: '80000' }],
+    });
+    const [qrNueva] = await tx<{ tipo_cuenta: string | null }[]>`
+      select tipo_cuenta from public.cuentas where libro_id = ${libro2} and codigo = '1.1.01.06.50'`;
+    expect(qrNueva?.tipo_cuenta, 'cobro:mercado_pago nueva nace con tipo pasarela_cobro').toBe('pasarela_cobro');
+  };
+  await enTransaccionDePrueba(comprobar972);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.abrir_libro(uuid,jsonb,text)',
+      "elsif v_fila->>'clave' = 'cobro:mercado_pago' then",
+      "elsif false and v_fila->>'clave' = 'cobro:mercado_pago' then");
+    await expect(comprobar972(tx)).rejects.toMatchObject(enRojo);
+  });
 });
