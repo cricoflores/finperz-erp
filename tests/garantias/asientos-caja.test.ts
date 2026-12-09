@@ -772,6 +772,31 @@ test('R1-B (#86 criterios 1-5, 9-13, 15-17) · importador MP: traspasos 1-a-1, t
     expect(porId['MP-REND-1']).toBe('para_r2');
   });
 
+  // Control negativo de Criterio 9 (banco vs MP): si se quita la guarda mp.cuenta_id = v_pend_billetera.cuenta_disponible_id,
+  // la venta «Transferencia Banco Norte» ($3.500, cuenta banco) anula una propina MP nueva de $3.500 como cruce_venta_fudo.
+  const comprobarBancoNoAnulaPropinaMp = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'importar_movimientos_mp', {
+      libro_id: libro, billetera_id: par2.billetera_mp.id,
+      nombre_archivo: 'bil2-criterio9-ctrl.csv', huella: 'c'.repeat(64),
+      filas: [{
+        linea: 2, fecha: '2026-11-12', tipo_transaccion: 'Transferencia recibida Negocio Ejemplo',
+        contraparte: 'Negocio Ejemplo', operacion_mp_id: 'MP-PROP-3500-CTRL',
+        monto_neto_centavos: '350000', saldo_centavos: '18350000',
+      }],
+    });
+    const [m] = await tx<{ estado_r1: string }[]>`
+      select estado_r1 from public.movimientos_mp where libro_id = ${libro} and operacion_mp_id = 'MP-PROP-3500-CTRL'`;
+    expect(m.estado_r1).toBe('esperando_otra_billetera');
+  };
+  await enTransaccionDePrueba(comprobarBancoNoAnulaPropinaMp);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.importar_movimientos_mp(uuid,jsonb)',
+      '        and mp.cuenta_id = v_pend_billetera.cuenta_disponible_id',
+      '        and true');
+    await expect(comprobarBancoNoAnulaPropinaMp(tx)).rejects.toThrow(/esperando_otra_billetera/);
+  });
+
   // Billetera Uno del 10-12/11: resuelve traspasos 1-a-1 y genera las 4 propinas en bil2 ($5.000 restante, $1.500, $3.500 no anulada por banco y $8.000).
   const csvBil1 = [
     'FECHA;TIPO TRANSACCIÓN;ID;MONTO NETO;SALDO',
@@ -1035,7 +1060,7 @@ test('R1-B (mejoras de PR #104) · tipo_cuenta en GET /cuentas, drop migrar_tipo
   expect(finMf).toBeGreaterThan(inicioMf);
   const bloqueMf = migracionSql.slice(inicioMf, finMf);
 
-  await enTransaccionDePrueba(async (tx) => {
+  const comprobarBackfillMf = async (tx: TransaccionPrueba, sqlBackfill: string) => {
     await tx`delete from public.mapas_cobro_nodos where libro_id = ${huerfano.libro}`;
     await tx`delete from public.mapas_cobro where libro_id = ${huerfano.libro}`;
     await tx`delete from finperz_privado.mapas_cobro_qr_previo where libro_id = ${huerfano.libro}`;
@@ -1045,7 +1070,7 @@ test('R1-B (mejoras de PR #104) · tipo_cuenta en GET /cuentas, drop migrar_tipo
       insert into public.cuentas (libro_id, codigo, nombre, tipo, naturaleza, padre_id, codigo_padre, activa, es_base, moneda, tipo_cuenta)
       values (${huerfano.libro}, '1.1.01.06.99', 'Mercado Pago QR y Point a acreditar', 'activo', 'deudora', ${saldosHuerfano.id}, ${saldosHuerfano.codigo}, true, false, 'ARS', null)
       returning id`;
-    await tx.unsafe(bloqueMf);
+    await tx.unsafe(sqlBackfill);
     const [tipada] = await tx<{ tipo_cuenta: string | null }[]>`select tipo_cuenta from public.cuentas where id = ${ctaHuerfana}`;
     expect(tipada.tipo_cuenta).toBe('pasarela_cobro');
     const [sembrada] = await tx<{ cuenta_id: string }[]>`select cuenta_id from finperz_privado.mapas_cobro_qr_previo where libro_id = ${huerfano.libro}`;
@@ -1053,6 +1078,16 @@ test('R1-B (mejoras de PR #104) · tipo_cuenta en GET /cuentas, drop migrar_tipo
     const audMf = await tx<{ accion: string }[]>`
       select accion from public.auditoria where sujeto_id = ${huerfano.sujeto} and accion = 'migrar_qr_previo_huerfano'`;
     expect(audMf).toHaveLength(1);
+  };
+  await enTransaccionDePrueba((tx) => comprobarBackfillMf(tx, bloqueMf));
+  // Control negativo de M-f: si se quita el bucle de cuentas huérfanas de M-f, la cuenta queda sin tipo ni registro previo.
+  const inicioLoopMf = bloqueMf.indexOf('  -- M-f (Arquitecto #7547764305):');
+  const finLoopMf = bloqueMf.indexOf('\nend;\n$$;');
+  expect(inicioLoopMf).toBeGreaterThan(0);
+  expect(finLoopMf).toBeGreaterThan(inicioLoopMf);
+  const bloqueSinMf = bloqueMf.slice(0, inicioLoopMf) + bloqueMf.slice(finLoopMf);
+  await enTransaccionDePrueba(async (tx) => {
+    await expect(comprobarBackfillMf(tx, bloqueSinMf)).rejects.toThrow(/pasarela_cobro/);
   });
 
   expect(sujeto).toBeTruthy();
@@ -1317,12 +1352,13 @@ test('R1-B (G7) · auditoría y control negativo en todas las escrituras nuevas 
     await expect(comprobarAudDescarte(tx)).rejects.toThrow(/length of 1/);
   });
 
-  // 8. confirmar_propuestas (propina MP + reparto de propinas)
+  // 8. confirmar_propuestas (propina MP + reparto de propinas + consumo interno)
   const comprobarAudConfirmar = async (tx: TransaccionPrueba) => {
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'corregir_propuesta', { propuesta_id: propMkt.id, costo_centavos: '30000' });
     const antes = await tx<{ n: number }[]>`
       select count(*)::int as n from public.auditoria where sujeto_id = ${sujeto} and accion = 'confirmar_propuestas'`;
-    await enSql(tx, 'confirmar_propuestas', { libro_id: libro, propuestas: [propConf.id, propReparto.id] });
+    await enSql(tx, 'confirmar_propuestas', { libro_id: libro, propuestas: [propConf.id, propReparto.id, propMkt.id] });
     const despues = await tx<{ id: string }[]>`
       select id::text from public.auditoria where sujeto_id = ${sujeto} and accion = 'confirmar_propuestas'`;
     expect(despues).toHaveLength(antes[0].n + 1);
