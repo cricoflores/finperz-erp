@@ -294,9 +294,9 @@ test('R1-B (#84 B.1, B.2, B.5) · resumen diario desde xlsx de Fudo, consumo int
   await enTransaccionDePrueba(comprobarPropinaFudoBloquea);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.confirmar_resumen_ventas_fudo(uuid,date)',
-      "    if coalesce(v_prop.fudo_propina, 0) > 0\n       and (v_prop.requiere_ia or coalesce((v_prop.fudo_detalle->>'propina_fudo_revisada')::boolean, false) is not true) then",
+      "    if coalesce(v_prop.fudo_propina, 0) > 0\n       and coalesce((v_prop.fudo_detalle->>'propina_fudo_revisada')::boolean, false) is not true then",
       '    if false then');
-    await expect(comprobarPropinaFudoBloquea(tx)).rejects.toThrow(/to match object/);
+    await expect(comprobarPropinaFudoBloquea(tx)).rejects.toThrow('promise resolved');
   });
 
   const pend11 = await conEstado(bandeja(solicitud(persona.token, `/libros/${libro}/propuestas?estado=pendiente`), contexto(libro)), 200);
@@ -350,6 +350,78 @@ test('R1-B (#84 B.1, B.2, B.5) · resumen diario desde xlsx de Fudo, consumo int
     const [{ saldo }] = await bd<{ saldo: string }[]>`
       select coalesce(sum(haber - debe), 0)::text as saldo from public.renglones where cuenta_id = ${propinas.id}`;
     expect(saldo).toBe('0');
+  });
+
+  // Bloqueo B-c (Revisor): una venta «Eliminada» (requiere_ia = true) que además trae propina en Fudo
+  // NO puede asentarse al aprobar la revisión de propina: aprobar_revision_propina deja requiere_ia = true
+  // y el resumen sigue dando 409 (propuestas_fudo_requiere_revision), con control negativo.
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'importar_fudo', {
+      libro_id: libro, formato: 'fudo_ventas', nombre_archivo: 'eliminada-propina-ejemplo.xlsx', huella: '8'.repeat(64),
+      filas: [
+        {
+          linea: 2, fecha: '2026-11-14', concepto: 'Venta eliminada con propina', sentido: 'entrada',
+          importe: '300000', propina: '10000', medio_pago: 'QR', tipo_movimiento: 'venta',
+          venta_id: 'V-14ELIM', canal_origen: 'Salón', detalle: { estado: 'Eliminada' }, requiere_ia: true,
+        },
+        {
+          linea: 3, fecha: '2026-11-14', concepto: 'Venta normal sin propina 14', sentido: 'entrada',
+          importe: '100000', propina: '0', medio_pago: 'Efectivo', tipo_movimiento: 'venta',
+          venta_id: 'V-14NORM', canal_origen: 'Salón', detalle: {}, requiere_ia: false,
+        },
+      ],
+    });
+    await enSql(tx, 'importar_fudo', {
+      libro_id: libro, formato: 'fudo_gastos', nombre_archivo: 'gasto-bd-ejemplo.xlsx', huella: '9'.repeat(64),
+      filas: [{
+        linea: 2, fecha: '2026-11-14', concepto: 'Gasto insumos B-d', sentido: 'salida',
+        importe: '15000', propina: '0', medio_pago: null, tipo_movimiento: 'gasto',
+        venta_id: 'G-14', canal_origen: null, detalle: {}, requiere_ia: false,
+      }],
+    });
+  }));
+  const pend14 = await conEstado(bandeja(solicitud(persona.token, `/libros/${libro}/propuestas?estado=pendiente`), contexto(libro)), 200);
+  const propElim14 = pend14.find((p: { concepto: string }) => p.concepto === 'Venta eliminada con propina');
+  const propSinPropina14 = pend14.find((p: { concepto: string }) => p.concepto === 'Venta normal sin propina 14');
+  const propGasto14 = pend14.find((p: { concepto: string }) => p.concepto === 'Gasto insumos B-d');
+  expect(propElim14).toBeDefined();
+  expect(propSinPropina14).toBeDefined();
+  expect(propGasto14).toBeDefined();
+
+  // Control negativo B-c: aprobar_revision_propina mantiene requiere_ia = true y el resumen del 14/11 sigue en 409.
+  const comprobarEliminadaSigueBloqueada = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'corregir_propuesta', { propuesta_id: propElim14.id, aprobar_revision_propina: true });
+    const [estado] = await tx<{ requiere_ia: boolean }[]>`
+      select requiere_ia from public.propuestas where id = ${propElim14.id}`;
+    expect(estado.requiere_ia).toBe(true);
+    await expect(tx.savepoint((sp) => enSql(sp, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: '2026-11-14' })))
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'propuestas_fudo_requiere_revision' });
+  };
+  await enTransaccionDePrueba(comprobarEliminadaSigueBloqueada);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)',
+      "      set fudo_detalle = coalesce(fudo_detalle, '{}'::jsonb) || jsonb_build_object('propina_fudo_revisada', true),",
+      "      set requiere_ia = false, fudo_detalle = coalesce(fudo_detalle, '{}'::jsonb) || jsonb_build_object('propina_fudo_revisada', true),");
+    await expect(comprobarEliminadaSigueBloqueada(tx)).rejects.toThrow(/expected false to be true/);
+  });
+
+  // Control negativo B-d #1 (:2139): aprobar_revision_propina rechaza con FZ409 (propuestas_fudo_propina_sin_revision)
+  // tanto sobre una venta sin propina como sobre un gasto; si se quita la guarda, pasa.
+  const comprobarSoloConPropina = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'corregir_propuesta', { propuesta_id: propSinPropina14.id, aprobar_revision_propina: true })))
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'propuestas_fudo_propina_sin_revision' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'corregir_propuesta', { propuesta_id: propGasto14.id, aprobar_revision_propina: true })))
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'propuestas_fudo_propina_sin_revision' });
+  };
+  await enTransaccionDePrueba(comprobarSoloConPropina);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)',
+      "    if v_propuesta.fudo_tipo not in ('venta', 'anulacion') or coalesce(v_propuesta.fudo_propina, 0) <= 0 then",
+      '    if false then');
+    await expect(comprobarSoloConPropina(tx)).rejects.toThrow('promise resolved');
   });
 
   // Un día sin movimientos no genera asiento.
@@ -1144,6 +1216,33 @@ test('R1-B (mejoras de PR #104) · tipo_cuenta en GET /cuentas, drop migrar_tipo
     fecha: '2026-11-07', motivo: 'Reparto clientes', subcuentas: [{ nombre: 'Cliente A', importe: '25000', tipo_cuenta: 'cc_clientes' }],
   }), contexto(ccRubro.id)), 200);
   expect(conv.subcuentas[0].tipo_cuenta).toBe('cc_clientes');
+
+  // 4b. B-d #2 (M8 por cuenta_id en filas_de_apertura, :326): una billetera MP previa con nombre distinto
+  // («Billetera Cobros Ejemplo · disponible») y SIN billeteras_proveedor en estructura debe reconocerse como
+  // es_mercado_pago = true por su cuenta_id; si se quita la rama por cuenta_id, queda false.
+  const libroM8Id = await libroR1B({
+    ...estructuraBase,
+    billeteras: ['Billetera Cobros Ejemplo · disponible'],
+  });
+  const parM8Id = await conEstado(altaPorTipo(solicitud(libroM8Id.persona.token, `/libros/${libroM8Id.libro}/cuentas/alta`, 'POST', {
+    tipo_cuenta: 'billetera_mp', nombre: 'Billetera Cobros Ejemplo', moneda: 'ARS', cobra_qr_point: true,
+  }), contexto(libroM8Id.libro)), 201);
+  const comprobarM8PorCuentaId = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, libroM8Id.persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await tx`reset role`;
+    const [{ filas }] = await tx<{ filas: { cuenta_id: string | null; nombre: string; es_mercado_pago?: boolean }[] }[]>`
+      select finperz_privado.filas_de_apertura(${libroM8Id.libro}) as filas`;
+    const filaMp = filas.find((f) => f.cuenta_id === parM8Id.cuenta_disponible.id);
+    expect(filaMp).toBeDefined();
+    expect(filaMp?.es_mercado_pago).toBe(true);
+  };
+  await enTransaccionDePrueba(comprobarM8PorCuentaId);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.filas_de_apertura(uuid)',
+      "      when nullif(v_fila_bil->>'cuenta_id', '') is not null then",
+      '      when false then');
+    await expect(comprobarM8PorCuentaId(tx)).rejects.toThrow(/expected false to be true/);
+  });
 
   // 4. M4 + M8/M-d + M-a: en un libro nuevo, crear par MP con nombre «MP Local Centro» antes de abrir
   // y declarar billetera con proveedor estructurado 'mercado_pago' -> abrir_libro la reutiliza sin crear un segundo par.

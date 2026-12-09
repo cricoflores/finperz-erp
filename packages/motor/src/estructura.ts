@@ -1,5 +1,20 @@
 import { z } from 'zod';
 
+export const catalogoBilleteras = [
+  { nombre: 'Mercado Pago', proveedor: 'mercado_pago' },
+  { nombre: 'Ualá', proveedor: 'otra' },
+  { nombre: 'Naranja X', proveedor: 'otra' },
+  { nombre: 'MODO', proveedor: 'otra' },
+  { nombre: 'Cuenta DNI', proveedor: 'otra' },
+  { nombre: 'Personal Pay', proveedor: 'otra' },
+  { nombre: 'Prex', proveedor: 'otra' },
+  { nombre: 'Lemon', proveedor: 'otra' },
+  { nombre: 'Belo', proveedor: 'otra' },
+  { nombre: 'Claro Pay', proveedor: 'otra' },
+  { nombre: 'Bimo', proveedor: 'otra' },
+  { nombre: 'Viumi', proveedor: 'otra' },
+] as const;
+
 export const catalogoEstructura = {
   bancos: [
     'Banco Nación', 'Banco Provincia', 'Banco Ciudad', 'Bancor (Banco de Córdoba)', 'Banco Galicia', 'Galicia Más',
@@ -7,10 +22,10 @@ export const catalogoEstructura = {
     'Banco Comafi', 'Banco Hipotecario', 'Banco Santa Fe', 'Banco Entre Ríos', 'Banco San Juan', 'Banco del Chubut',
     'Banco Columbia', 'Banco Industrial (BIND)', 'Brubank', 'Banco del Sol', 'Openbank',
   ],
-  billeteras: [
-    'Mercado Pago', 'Ualá', 'Naranja X', 'MODO', 'Cuenta DNI', 'Personal Pay', 'Prex', 'Lemon', 'Belo', 'Claro Pay',
-    'Bimo', 'Viumi',
-  ],
+  billeteras: catalogoBilleteras.map((b) => b.nombre),
+  proveedoresBilleteras: Object.fromEntries(
+    catalogoBilleteras.map((b) => [b.nombre, b.proveedor]),
+  ) as Record<string, 'mercado_pago' | 'otra'>,
 };
 
 const nombreCuenta = z.string().trim().min(1).max(80);

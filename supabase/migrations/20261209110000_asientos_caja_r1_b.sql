@@ -1442,13 +1442,11 @@ begin
         v_requiere_ia := true;
       end if;
     elsif v_formato = 'fudo_ventas' then
-      -- Propinas de Fudo: si la hoja Propinas trae > 0, la venta va a revisión; la fuente es MP (#86).
-      if v_fila.propina::bigint > 0 then
-        v_requiere_ia := true;
-      end if;
+      -- Propinas de Fudo: si la hoja Propinas trae > 0, la venta espera resolución de propina
+      -- (marca separada de requiere_ia, para no mezclarla con ventas «Eliminada» u otros motivos).
       if v_medio.id is not null and v_medio.estado = 'asignado' and v_medio.tipo_destino = 'cuenta' then
         v_cuenta_origen := v_medio.cuenta_id;
-        if not v_requiere_ia then
+        if not v_requiere_ia and coalesce(v_fila.propina::bigint, 0) = 0 then
           v_contrapartida := case when v_medio.canal = 'delivery' then v_venta_delivery else v_venta_salon end;
           if v_contrapartida is not null then v_clasificadas := v_clasificadas + 1; end if;
         end if;
@@ -1465,7 +1463,7 @@ begin
         end if;
         if v_cliente_cuenta is not null then
           v_cuenta_origen := v_cliente_cuenta;
-          if not v_requiere_ia then
+          if not v_requiere_ia and coalesce(v_fila.propina::bigint, 0) = 0 then
             v_contrapartida := case when v_medio.canal = 'delivery' then v_venta_delivery else v_venta_salon end;
             if v_contrapartida is not null then v_clasificadas := v_clasificadas + 1; end if;
           end if;
@@ -1576,7 +1574,7 @@ begin
     for update
   loop
     if coalesce(v_prop.fudo_propina, 0) > 0
-       and (v_prop.requiere_ia or coalesce((v_prop.fudo_detalle->>'propina_fudo_revisada')::boolean, false) is not true) then
+       and coalesce((v_prop.fudo_detalle->>'propina_fudo_revisada')::boolean, false) is not true then
       raise sqlstate 'FZ409' using
         constraint = 'propuestas_fudo_propina_en_revision',
         message = format('La venta de la línea %s trae propina en Fudo y va a revisión: resolvela confirmando que la propina se toma de Mercado Pago antes de cerrar el resumen.', v_prop.linea);
@@ -2142,8 +2140,7 @@ begin
         message = 'Esta propuesta no tiene una propina de Fudo pendiente de revisión.';
     end if;
     update public.propuestas
-      set requiere_ia = false,
-          fudo_detalle = coalesce(fudo_detalle, '{}'::jsonb) || jsonb_build_object('propina_fudo_revisada', true),
+      set fudo_detalle = coalesce(fudo_detalle, '{}'::jsonb) || jsonb_build_object('propina_fudo_revisada', true),
           corregida_por = auth.uid(),
           corregida_en = now()
       where id = p_propuesta;

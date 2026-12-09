@@ -210,7 +210,7 @@ export function FormularioEstructura({
   puedeAgregarEmpresas: boolean;
   esMonotributo: boolean;
   estructuraInicial: EstructuraGuardada | null;
-  catalogo: { bancos: string[]; billeteras: string[] };
+  catalogo: { bancos: string[]; billeteras: string[]; proveedoresBilleteras?: Record<string, 'mercado_pago' | 'otra'> };
   cuentasMixtas: CuentaMixta[];
   deliveryAnotado: string[];
   avisosServidor: string[];
@@ -340,12 +340,13 @@ export function FormularioEstructura({
       billeteras,
       ...(() => {
         const provInicial = estructuraInicial?.billeteras_proveedor ?? {};
+        const provCatalogo = catalogo.proveedoresBilleteras ?? {};
         const proveedores: Record<string, 'mercado_pago' | 'otra'> = {};
         for (const b of billeteras) {
           const guardado = provInicial[b];
           if (guardado === 'mercado_pago' || guardado === 'otra') {
             proveedores[b] = guardado;
-          } else if (catalogo.billeteras.indexOf(b) === 0) {
+          } else if (provCatalogo[b] === 'mercado_pago') {
             proveedores[b] = 'mercado_pago';
           }
         }
