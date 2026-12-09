@@ -2605,7 +2605,7 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
     await expect(comprobarDescarteMktYaDescartada(tx)).rejects.toThrow('promise resolved');
   });
 
-  // Cláusula `v_prop.fudo_tipo not in ('anulacion', 'consumo_interno')` y sin anulación descartada -> 409.
+  // Sin anulación descartada (v_total_anulaciones = 0) para una entrada consumo_interno -> 409.
   const comprobarDescarteMktTipoInvalido = async (tx: TransaccionPrueba) => {
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
     await enSql(tx, 'configurar_medio_pago', {
@@ -2673,6 +2673,9 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
       ['V-39P', '30/11/2026', 'Cerrada', '400,00', ''],
       ['V-40L', '30/11/2026', 'Cerrada', '500,00', ''],
       ['V-41A', '30/11/2026', 'Cerrada', '500,00', ''],
+      ['V-42M', '30/11/2026', 'Cerrada', '1.200,00', ''],
+      ['V-43A', '30/11/2026', 'Cerrada', '0,00', ''],
+      ['V-44N', '30/11/2026', 'Cerrada', '0,00', ''],
     ],
     [hojaPagos]: [
       [colP.ventaId, colP.fecha, colP.medioPago, colP.importe, colP.cliente, colP.cancelado],
@@ -2712,6 +2715,22 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
       ['V-41A', '30/11/2026 13:01', 'Marketing', '600,00', '', 'No'],
       ['V-41A', '30/11/2026 13:05', 'Marketing', '-600,00', '', 'No'],
       ['V-41A', '30/11/2026 13:06', 'Marketing', '-100,00', '', 'No'],
+      // Mejora 1 (manual): dos medios consumo_interno en la misma venta (Marketing y Canje, +600 +600 -600 cada uno).
+      ['V-42M', '30/11/2026 14:00', 'Marketing', '600,00', '', 'No'],
+      ['V-42M', '30/11/2026 14:01', 'Marketing', '600,00', '', 'No'],
+      ['V-42M', '30/11/2026 14:02', 'Marketing', '-600,00', '', 'No'],
+      ['V-42M', '30/11/2026 14:03', 'Canje', '600,00', '', 'No'],
+      ['V-42M', '30/11/2026 14:04', 'Canje', '600,00', '', 'No'],
+      ['V-42M', '30/11/2026 14:05', 'Canje', '-600,00', '', 'No'],
+      // Mejora 1 (automático): Marketing +600 -600 y Canje +600 -600 en la misma venta.
+      ['V-43A', '30/11/2026 15:00', 'Marketing', '600,00', '', 'No'],
+      ['V-43A', '30/11/2026 15:01', 'Marketing', '-600,00', '', 'No'],
+      ['V-43A', '30/11/2026 15:02', 'Canje', '600,00', '', 'No'],
+      ['V-43A', '30/11/2026 15:03', 'Canje', '-600,00', '', 'No'],
+      // Mejora 3: dos anulaciones sobre la misma entrada (+600, -600, -600) -> la 2ª no vuelve a descartar la entrada ya descartada.
+      ['V-44N', '30/11/2026 16:00', 'Marketing', '600,00', '', 'No'],
+      ['V-44N', '30/11/2026 16:01', 'Marketing', '-600,00', '', 'No'],
+      ['V-44N', '30/11/2026 16:02', 'Marketing', '-600,00', '', 'No'],
     ],
   });
   await conEstado(importarFudoRuta(
@@ -2749,13 +2768,156 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
   const ents41 = bandejaBj.filter((p: { fudo_venta_id: string; sentido: string }) => p.fudo_venta_id === 'V-41A' && p.sentido === 'entrada');
   const anu41_600 = bandejaBj.find((p: { fudo_venta_id: string; sentido: string; importe_centavos: string }) => p.fudo_venta_id === 'V-41A' && p.sentido === 'salida' && p.importe_centavos === '60000');
   const anu41_100 = bandejaBj.find((p: { fudo_venta_id: string; sentido: string; importe_centavos: string }) => p.fudo_venta_id === 'V-41A' && p.sentido === 'salida' && p.importe_centavos === '10000');
+  const ents42Mkt = bandejaBj.filter((p: { fudo_venta_id: string; sentido: string; medio_pago_nombre: string }) => p.fudo_venta_id === 'V-42M' && p.sentido === 'entrada' && p.medio_pago_nombre === 'Marketing');
+  const anu42Mkt = bandejaBj.find((p: { fudo_venta_id: string; sentido: string; medio_pago_nombre: string }) => p.fudo_venta_id === 'V-42M' && p.sentido === 'salida' && p.medio_pago_nombre === 'Marketing');
+  const ents42Canje = bandejaBj.filter((p: { fudo_venta_id: string; sentido: string; medio_pago_nombre: string }) => p.fudo_venta_id === 'V-42M' && p.sentido === 'entrada' && p.medio_pago_nombre === 'Canje');
+  const anu42Canje = bandejaBj.find((p: { fudo_venta_id: string; sentido: string; medio_pago_nombre: string }) => p.fudo_venta_id === 'V-42M' && p.sentido === 'salida' && p.medio_pago_nombre === 'Canje');
+  const anu43Mkt = bandejaBj.find((p: { fudo_venta_id: string; sentido: string; medio_pago_nombre: string }) => p.fudo_venta_id === 'V-43A' && p.sentido === 'salida' && p.medio_pago_nombre === 'Marketing');
+  const ent43Canje = bandejaBj.find((p: { fudo_venta_id: string; sentido: string; medio_pago_nombre: string }) => p.fudo_venta_id === 'V-43A' && p.sentido === 'entrada' && p.medio_pago_nombre === 'Canje');
+  const anu43Canje = bandejaBj.find((p: { fudo_venta_id: string; sentido: string; medio_pago_nombre: string }) => p.fudo_venta_id === 'V-43A' && p.sentido === 'salida' && p.medio_pago_nombre === 'Canje');
+  const ent44 = bandejaBj.find((p: { fudo_venta_id: string; sentido: string }) => p.fudo_venta_id === 'V-44N' && p.sentido === 'entrada');
+  const anus44 = bandejaBj.filter((p: { fudo_venta_id: string; sentido: string }) => p.fudo_venta_id === 'V-44N' && p.sentido === 'salida');
   expect([
     ent23, anu23, ent24, anu24, ent25, anu25, anu30, ent31, ent28, anu28, ent29, anu29,
     ent38, anu38Canje, anu38Mkt, ent39, anu39, ent40_500, ent40_300, anu40, anu41_600, anu41_100,
+    anu42Mkt, anu42Canje, anu43Mkt, ent43Canje, anu43Canje, ent44,
   ].every(Boolean)).toBe(true);
   expect(ents30).toHaveLength(2);
   expect(anus31).toHaveLength(2);
   expect(ents41).toHaveLength(2);
+  expect(ents42Mkt).toHaveLength(2);
+  expect(ents42Canje).toHaveLength(2);
+  expect(anus44).toHaveLength(2);
+
+  // Control negativo B-q: guarda `v_prop.fudo_tipo not in ('anulacion', 'consumo_interno')` rechaza con 409 una «Eliminada» (fudo_tipo = 'venta') pagada con Marketing (V-28EM).
+  const comprobarBqGuardaTipoEliminada = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'descartar_anulacion_consumo_interno', {
+      libro_id: libro, propuesta_id: ent28.id,
+    }))).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'propuestas_sin_anulacion_consumo_interno' });
+  };
+  await enTransaccionDePrueba(comprobarBqGuardaTipoEliminada);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.descartar_anulacion_consumo_interno(uuid,uuid,text)',
+      "     or v_prop.fudo_tipo not in ('anulacion', 'consumo_interno') then",
+      '     or false then');
+    await expect(comprobarBqGuardaTipoEliminada(tx)).rejects.toThrow('promise resolved');
+  });
+
+  // Control negativo B-p #1: filtro de medio en la suma manual de anulaciones (V-29DM: Canje +$500 y Marketing -$500 descartada).
+  const comprobarBp1FiltroMedioManual = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'configurar_medio_pago', {
+      libro_id: libro, nombre: 'Canje', tipo_destino: 'consumo_interno', canal: 'salon',
+    });
+    await enSql(tx, 'descartar_anulacion_consumo_interno', { libro_id: libro, propuesta_id: anu29.id });
+    await expect(tx.savepoint((sp) => enSql(sp, 'descartar_anulacion_consumo_interno', {
+      libro_id: libro, propuesta_id: ent29.id,
+    }))).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'propuestas_sin_anulacion_consumo_interno' });
+  };
+  await enTransaccionDePrueba(comprobarBp1FiltroMedioManual);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.descartar_anulacion_consumo_interno(uuid,uuid,text)',
+      "  if v_prop.fudo_tipo = 'consumo_interno' then\n    select coalesce(sum(importe), 0) into v_total_anulaciones\n      from public.propuestas\n      where libro_id = p_libro\n        and fudo_venta_id = v_prop.fudo_venta_id\n        and medio_pago_id = v_prop.medio_pago_id\n        and fudo_tipo = 'anulacion'\n        and motivo_descarte = 'anulacion_consumo_interno';",
+      "  if v_prop.fudo_tipo = 'consumo_interno' then\n    select coalesce(sum(importe), 0) into v_total_anulaciones\n      from public.propuestas\n      where libro_id = p_libro\n        and fudo_venta_id = v_prop.fudo_venta_id\n        and true\n        and fudo_tipo = 'anulacion'\n        and motivo_descarte = 'anulacion_consumo_interno';");
+    await expect(comprobarBp1FiltroMedioManual(tx)).rejects.toThrow('promise resolved');
+  });
+
+  // Control negativo B-p #2: filtro de motivo en la suma manual de anulaciones (V-23MF: Marketing +$500 con anulación -$500 aún pendiente).
+  const comprobarBp2FiltroMotivoManual = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'descartar_anulacion_consumo_interno', {
+      libro_id: libro, propuesta_id: ent23.id,
+    }))).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'propuestas_sin_anulacion_consumo_interno' });
+  };
+  await enTransaccionDePrueba(comprobarBp2FiltroMotivoManual);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.descartar_anulacion_consumo_interno(uuid,uuid,text)',
+      "  if v_prop.fudo_tipo = 'consumo_interno' then\n    select coalesce(sum(importe), 0) into v_total_anulaciones\n      from public.propuestas\n      where libro_id = p_libro\n        and fudo_venta_id = v_prop.fudo_venta_id\n        and medio_pago_id = v_prop.medio_pago_id\n        and fudo_tipo = 'anulacion'\n        and motivo_descarte = 'anulacion_consumo_interno';",
+      "  if v_prop.fudo_tipo = 'consumo_interno' then\n    select coalesce(sum(importe), 0) into v_total_anulaciones\n      from public.propuestas\n      where libro_id = p_libro\n        and fudo_venta_id = v_prop.fudo_venta_id\n        and medio_pago_id = v_prop.medio_pago_id\n        and fudo_tipo = 'anulacion'\n        and true;");
+    await expect(comprobarBp2FiltroMotivoManual(tx)).rejects.toThrow('promise resolved');
+  });
+
+  // Control determinista B-r: bloquear la entrada 1 de V-30D en una conexión A hace fallar con 55P03 (lock_timeout)
+  // el descarte de la entrada 2 en una conexión B, probando el `for update` sobre todas las filas de la venta.
+  await conPostgres(async (bdA) => {
+    await bdA.begin(async (txA) => {
+      await txA`select 1 from public.propuestas where id = ${ents30[0].id} for update`;
+      await conPostgres(async (bdB) => {
+        await bdB.begin(async (txB) => {
+          await txB`set local lock_timeout = '150ms'`;
+          await comoUsuarioSQL(txB, persona.id, { actor_tipo: 'persona', canal: 'api' });
+          await expect(txB.savepoint((sp) => enSql(sp, 'descartar_anulacion_consumo_interno', {
+            libro_id: libro, propuesta_id: ents30[1].id,
+          }))).rejects.toMatchObject({ code: '55P03' });
+        });
+      });
+    });
+  });
+
+  // Mejora 1 (manual): filtro de medio en la suma manual de entradas ya descartadas (V-42M: Marketing y Canje +600 +600 -600).
+  const comprobarMejora1ManualFiltroMedioEntradasDescartadas = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'configurar_medio_pago', {
+      libro_id: libro, nombre: 'Canje', tipo_destino: 'consumo_interno', canal: 'salon',
+    });
+    await enSql(tx, 'descartar_anulacion_consumo_interno', { libro_id: libro, propuesta_id: anu42Mkt.id });
+    await enSql(tx, 'descartar_anulacion_consumo_interno', { libro_id: libro, propuesta_id: anu42Canje.id });
+    await enSql(tx, 'descartar_anulacion_consumo_interno', { libro_id: libro, propuesta_id: ents42Mkt[0].id });
+    const resCanje = (await enSql(
+      tx, 'descartar_anulacion_consumo_interno', { libro_id: libro, propuesta_id: ents42Canje[0].id },
+    )) as { descartada: boolean };
+    expect(resCanje.descartada).toBe(true);
+  };
+  await enTransaccionDePrueba(comprobarMejora1ManualFiltroMedioEntradasDescartadas);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.descartar_anulacion_consumo_interno(uuid,uuid,text)',
+      "    select coalesce(sum(importe), 0) into v_total_entradas_descartadas\n      from public.propuestas\n      where libro_id = p_libro\n        and fudo_venta_id = v_prop.fudo_venta_id\n        and medio_pago_id = v_prop.medio_pago_id\n        and fudo_tipo = 'consumo_interno'\n        and motivo_descarte = 'anulacion_consumo_interno';\n\n    v_disponible_manual :=",
+      "    select coalesce(sum(importe), 0) into v_total_entradas_descartadas\n      from public.propuestas\n      where libro_id = p_libro\n        and fudo_venta_id = v_prop.fudo_venta_id\n        and true\n        and fudo_tipo = 'consumo_interno'\n        and motivo_descarte = 'anulacion_consumo_interno';\n\n    v_disponible_manual :=");
+    await expect(comprobarMejora1ManualFiltroMedioEntradasDescartadas(tx)).rejects.toMatchObject({
+      code: 'FZ409', constraint_name: 'propuestas_anulacion_consumo_interno_parcial',
+    });
+  });
+
+  // Mejora 1 (automático): filtro de medio en la suma automática de entradas ya descartadas (V-43A).
+  const comprobarMejora1AutoFiltroMedioEntradasDescartadas = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'configurar_medio_pago', {
+      libro_id: libro, nombre: 'Canje', tipo_destino: 'consumo_interno', canal: 'salon',
+    });
+    await enSql(tx, 'descartar_anulacion_consumo_interno', { libro_id: libro, propuesta_id: anu43Mkt.id });
+    const resCanje = (await enSql(
+      tx, 'descartar_anulacion_consumo_interno', { libro_id: libro, propuesta_id: anu43Canje.id },
+    )) as { entradas_descartadas: string[] };
+    expect(resCanje.entradas_descartadas).toEqual([ent43Canje.id]);
+  };
+  await enTransaccionDePrueba(comprobarMejora1AutoFiltroMedioEntradasDescartadas);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.descartar_anulacion_consumo_interno(uuid,uuid,text)',
+      "    select coalesce(sum(importe), 0) into v_total_entradas_descartadas\n      from public.propuestas\n      where libro_id = p_libro\n        and fudo_venta_id = v_prop.fudo_venta_id\n        and medio_pago_id = v_prop.medio_pago_id\n        and fudo_tipo = 'consumo_interno'\n        and motivo_descarte = 'anulacion_consumo_interno';\n\n    v_disponible_auto :=",
+      "    select coalesce(sum(importe), 0) into v_total_entradas_descartadas\n      from public.propuestas\n      where libro_id = p_libro\n        and fudo_venta_id = v_prop.fudo_venta_id\n        and true\n        and fudo_tipo = 'consumo_interno'\n        and motivo_descarte = 'anulacion_consumo_interno';\n\n    v_disponible_auto :=");
+    await expect(comprobarMejora1AutoFiltroMedioEntradasDescartadas(tx)).rejects.toThrow(/to deeply equal/);
+  });
+
+  // Mejora 3: `and not descartada` en la suma automática impide volver a descartar una entrada ya descartada (V-44N).
+  const comprobarMejora3AutoNoRepiteEntradaDescartada = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const res1 = (await enSql(
+      tx, 'descartar_anulacion_consumo_interno', { libro_id: libro, propuesta_id: anus44[0].id },
+    )) as { entradas_descartadas: string[] };
+    expect(res1.entradas_descartadas).toEqual([ent44.id]);
+    const res2 = (await enSql(
+      tx, 'descartar_anulacion_consumo_interno', { libro_id: libro, propuesta_id: anus44[1].id },
+    )) as { entradas_descartadas: string[] };
+    expect(res2.entradas_descartadas).toEqual([]);
+  };
+  await enTransaccionDePrueba(comprobarMejora3AutoNoRepiteEntradaDescartada);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.descartar_anulacion_consumo_interno(uuid,uuid,text)',
+      "        and fudo_tipo = 'consumo_interno'\n        and not descartada;",
+      "        and fudo_tipo = 'consumo_interno'\n        and true;");
+    await expect(comprobarMejora3AutoNoRepiteEntradaDescartada(tx)).rejects.toThrow(/to deeply equal/);
+  });
 
   // Control negativo B-j: si se saca el descarte pareado por totales, la entrada no se descarta.
   const comprobarBjDescartePareado = async (tx: TransaccionPrueba) => {
@@ -3080,7 +3242,7 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
     await expect(comprobarK09IndiceUnicoIndividual(tx)).rejects.toThrow('promise resolved');
   });
 
-  // k36b: al importar una venta Fudo con propina > 0, `importar_fudo` no asigna contrapartida_id (ni la cuenta como clasificada).
+  // k36b: al importar una venta Fudo con propina > 0, `importar_fudo` no asigna contrapartida_id (ni en cuenta ni en cuenta corriente).
   const comprobarK36bPropinaSinContrapartida = async (tx: TransaccionPrueba) => {
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
     await enSql(tx, 'importar_fudo', {
@@ -3098,9 +3260,39 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
   await enTransaccionDePrueba(comprobarK36bPropinaSinContrapartida);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.importar_fudo(uuid,jsonb)',
-      '        if not v_requiere_ia and coalesce(v_fila.propina::bigint, 0) = 0 then\n          v_contrapartida := case when v_medio.canal',
-      '        if not v_requiere_ia then\n          v_contrapartida := case when v_medio.canal');
+      '        v_cuenta_origen := v_medio.cuenta_id;\n        if not v_requiere_ia and coalesce(v_fila.propina::bigint, 0) = 0 then',
+      '        v_cuenta_origen := v_medio.cuenta_id;\n        if not v_requiere_ia then');
     await expect(comprobarK36bPropinaSinContrapartida(tx)).rejects.toThrow(/to deeply equal/);
+  });
+
+  // k36b (rama cuenta corriente): también sin contrapartida_id si trae propina > 0.
+  const comprobarK36bPropinaCuentaCorriente = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'crear_cuenta', {
+      libro_id: libro, tipo_cuenta: 'cc_clientes', nombre: 'Cliente Propina Ejemplo', moneda: 'ARS',
+    });
+    await enSql(tx, 'configurar_medio_pago', {
+      libro_id: libro, nombre: 'Cuenta corriente', tipo_destino: 'cuenta_corriente_clientes', canal: 'salon',
+    });
+    await enSql(tx, 'importar_fudo', {
+      libro_id: libro, formato: 'fudo_ventas', nombre_archivo: 'ctrl-k36b-cc.xlsx', huella: 'd'.repeat(64),
+      filas: [{
+        linea: 2, fecha: '2026-11-30', concepto: 'Venta Fudo · Cuenta corriente · #V-30PCC', sentido: 'entrada',
+        importe: '100000', propina: '10000', medio_pago: 'Cuenta corriente', tipo_movimiento: 'venta',
+        venta_id: 'V-30PCC', canal_origen: null, detalle: { estado_origen: 'Cerrada', cliente: 'Cliente Propina Ejemplo' }, requiere_ia: false,
+      }],
+    });
+    const [fila] = await tx<{ cuenta_origen_id: string | null; contrapartida_id: string | null }[]>`
+      select cuenta_origen_id::text, contrapartida_id::text from public.propuestas where libro_id = ${libro} and fudo_venta_id = 'V-30PCC'`;
+    expect(fila.cuenta_origen_id).toBeTruthy();
+    expect(fila.contrapartida_id).toBeNull();
+  };
+  await enTransaccionDePrueba(comprobarK36bPropinaCuentaCorriente);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.importar_fudo(uuid,jsonb)',
+      '          v_cuenta_origen := v_cliente_cuenta;\n          if not v_requiere_ia and coalesce(v_fila.propina::bigint, 0) = 0 then',
+      '          v_cuenta_origen := v_cliente_cuenta;\n          if not v_requiere_ia then');
+    await expect(comprobarK36bPropinaCuentaCorriente(tx)).rejects.toThrow(/to be null/);
   });
 
   // k10, k10b y k10c (Arquitecto): triggers de TRUNCATE de movimientos_mp, arqueos_caja y cuentas_qr_ambiguas.

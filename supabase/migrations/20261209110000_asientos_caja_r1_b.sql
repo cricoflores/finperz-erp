@@ -2320,6 +2320,7 @@ returns jsonb language plpgsql set search_path = '' as $$
 declare
   v_libro public.libros;
   v_contexto record;
+  v_venta_id text;
   v_prop public.propuestas;
   v_medio public.medios_pago;
   v_entrada public.propuestas;
@@ -2345,6 +2346,20 @@ begin
       message = 'Solo una persona puede descartar una anulación de consumo interno.';
   end if;
 
+  select fudo_venta_id into v_venta_id from public.propuestas
+    where id = p_propuesta and libro_id = p_libro;
+  if not found then raise no_data_found; end if;
+
+  -- Bloquear primero las filas de la venta en orden determinista por id y recién después la propia,
+  -- para serializar descartes paralelos y evitar deadlocks.
+  if v_venta_id is not null then
+    perform 1 from public.propuestas
+      where libro_id = p_libro
+        and fudo_venta_id = v_venta_id
+      order by id
+      for update;
+  end if;
+
   select * into v_prop from public.propuestas
     where id = p_propuesta and libro_id = p_libro for update;
   if not found then raise no_data_found; end if;
@@ -2365,21 +2380,7 @@ begin
       message = 'Esta propuesta no es una anulación de consumo interno pendiente de descarte.';
   end if;
 
-  -- Bloquear las filas de la venta antes de calcular disponible en ambos caminos (manual y automático).
-  if v_prop.fudo_venta_id is not null then
-    perform 1 from public.propuestas
-      where libro_id = p_libro
-        and fudo_venta_id = v_prop.fudo_venta_id
-      for update;
-  end if;
-
   if v_prop.fudo_tipo = 'consumo_interno' then
-    if v_prop.fudo_venta_id is null then
-      raise sqlstate 'FZ409' using
-        constraint = 'propuestas_sin_anulacion_consumo_interno',
-        message = 'Esta propuesta no es una anulación de consumo interno pendiente de descarte.';
-    end if;
-
     select coalesce(sum(importe), 0) into v_total_anulaciones
       from public.propuestas
       where libro_id = p_libro
