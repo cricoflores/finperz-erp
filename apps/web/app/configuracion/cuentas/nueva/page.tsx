@@ -22,7 +22,12 @@ export default async function PaginaNuevaCuenta({ searchParams }: { searchParams
       <VistaDeSesion>
         <p className="etiqueta">/ Configuración · {activo.negocio} :</p>
         <h1 className="titulo">Nueva cuenta</h1>
-        <FormularioNuevaCuenta libroId={activo.libroId} sujetoId={activo.sujetoId} tipos={tipos} />
+        <FormularioNuevaCuenta
+          libroId={activo.libroId}
+          sujetoId={activo.sujetoId}
+          monedaInicial={activo.monedaBase}
+          tipos={tipos}
+        />
       </VistaDeSesion>
     </Disposicion>
   );

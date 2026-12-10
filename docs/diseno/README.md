@@ -11,4 +11,4 @@
 - Lo editorial (fotos B&N, glitch, humor seco) solo en login, onboarding, estados vacíos y errores.
 
 ## Regla de trabajo
-Antes de cambiar pantallas o código de UI, se muestra qué se va a tocar y Cristian lo aprueba.
+Antes de cambiar pantallas o código de UI, se muestra qué se va a tocar y Cristian lo aprueba. Excepción (2026-12-09): si Cristian ya aprobó qué hace la pantalla, los textos (botones, avisos, etiquetas) los decide el CEO.

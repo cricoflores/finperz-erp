@@ -94,9 +94,10 @@ beforeAll(async () => {
   }), contexto(libroCafeId)), 201);
   // Una importación pendiente en la bandeja y una regla enseñada, para el aislamiento de sus tablas.
   const ventas = plan.find(({ codigo }: { codigo: string }) => codigo === '4.1.01').id;
-  const billetera = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.01.03').id;
+  const cuentaCsv = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.01.05')?.id
+    ?? plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.05.01').id;
   const { id: importacionId } = await conEstado(importar(solicitud(dueno.token, `/libros/${libroCafeId}/importaciones`, 'POST', {
-    formato: 'csv_generico', cuenta_id: billetera, nombre_archivo: 'billetera-inventada.csv',
+    formato: 'csv_generico', cuenta_id: cuentaCsv, nombre_archivo: 'csv-inventado.csv',
     contenido: 'fecha;concepto;importe\n02/03/2026;Venta inventada;100\nfin;1;100\n',
   }), contexto(libroCafeId)), 201);
   const [{ id: propuestaId }] = await conPostgres((bd) => bd<{ id: string }[]>`
@@ -171,6 +172,13 @@ beforeAll(async () => {
       values (${libroCafeId}, 'Café de prueba', ${producto})`;
     await bd`insert into public.costos_fudo_pendientes (libro_id, venta_id, fecha, adiciones, faltantes)
       values (${libroCafeId}, 'venta-inventada', '2026-01-01', '[]', '[{"motivo":"sin_costo"}]')`;
+    await bd`insert into public.cuentas_qr_ambiguas (libro_id, cuenta_id, codigo_anterior)
+      select ${libroCafeId}, id, codigo from public.cuentas where libro_id = ${libroCafeId} and codigo = '1.1.01.06'`;
+    await bd`insert into public.movimientos_mp (libro_id, billetera_mp_id, importacion_id, operacion_mp_id, fecha, tipo_transaccion, monto_neto_centavos, estado_r1)
+      select ${libroCafeId}, b.id, ${importacionId}, 'MP-G5-1', '2026-03-02', 'Rendimientos', 100, 'para_r2'
+      from public.billeteras_mp b where b.libro_id = ${libroCafeId} limit 1`;
+    await bd`insert into public.arqueos_caja (libro_id, fecha, saldo_libro_centavos, saldo_contado_centavos, diferencia_centavos, registrado_por)
+      values (${libroCafeId}, '2026-03-02', 0, 0, 0, ${dueno.id})`;
   });
 }, 60_000);
 
@@ -309,7 +317,7 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.medios_pago').toHaveLength(0);
   expect(await bd`select id from public.billeteras_mp where libro_id = ${libroCafeId}`,
     'aislamiento de public.billeteras_mp').toHaveLength(0);
-  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes']) {
+  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja']) {
     expect(await bd`select libro_id from public.${bd(tabla)} where libro_id = ${libroCafeId}`,
       `aislamiento de public.${tabla}`).toHaveLength(0);
   }

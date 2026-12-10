@@ -88,7 +88,7 @@ El piloto con amigos corre en los planes gratis de Vercel y Supabase. Eso agrega
 
 ## 5 ter. Pantallas (D-005)
 - Toda pantalla sigue el **manual de marca de finperz** (`.claude/skills/finperz-ui`); para lo que el manual no define, la skill `frontend-design`. Si chocan, gana el manual ([`diseno/README.md`](diseno/README.md)).
-- **Antes de tocar pantallas, se muestra qué se va a cambiar y Cristian lo aprueba.**
+- **Antes de tocar pantallas, se muestra qué se va a cambiar y Cristian lo aprueba.** Excepción (2026-12-09): si Cristian ya aprobó qué hace la pantalla, los textos (botones, avisos, etiquetas) los decide el CEO.
 - La revisión de una pantalla se hace con **capturas reales** (escritorio y celular, lista vacía y con textos largos), no con una descripción, y la hace alguien distinto de quien la diseñó.
 
 ## 6. Plantilla de revisión

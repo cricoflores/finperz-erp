@@ -1,9 +1,9 @@
-import { importarCreditosMp } from '@finperz/motor';
+import { NextResponse } from 'next/server';
 
-import { clave, datos, responder } from '../../../../respuesta';
-
-export function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  return responder(request, async (actor) => importarCreditosMp(actor, clave(request), {
-    ...await datos(request), libro_id: (await params).id,
-  }), 201);
+// Criterio 6 (#86): importar_creditos_mp queda oculta en R1 (responde 404); el código del motor queda para R2.
+export async function POST() {
+  return NextResponse.json(
+    { error: 'La importación de créditos de Mercado Pago está deshabilitada en R1.' },
+    { status: 404 },
+  );
 }

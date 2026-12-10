@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import type { TipoCuentaDisponible } from '@finperz/motor';
 
 import { crearCuentaPorTipo, type EstadoNuevaCuenta } from './acciones';
@@ -11,17 +11,24 @@ const inicial: EstadoNuevaCuenta = {};
 export function FormularioNuevaCuenta({
   libroId,
   sujetoId,
+  monedaInicial = 'ARS',
   tipos,
 }: {
   libroId: string;
   sujetoId: string;
+  monedaInicial?: 'ARS' | 'USD';
   tipos: TipoCuentaDisponible[];
 }) {
   const [estado, accion, enviando] = useActionState(crearCuentaPorTipo, inicial);
   const [tipoCodigo, setTipoCodigo] = useState(tipos[0]?.codigo ?? '');
   const [nombre, setNombre] = useState('');
-  const [moneda, setMoneda] = useState<'ARS' | 'USD'>('ARS');
+  const [moneda, setMoneda] = useState<'ARS' | 'USD'>(monedaInicial);
   const [cobraQrPoint, setCobraQrPoint] = useState(true);
+  const [claveIdempotencia, setClaveIdempotencia] = useState(() => crypto.randomUUID());
+
+  useEffect(() => {
+    if (estado.creadas) setClaveIdempotencia(crypto.randomUUID());
+  }, [estado.creadas]);
 
   const tipoActual = tipos.find((t) => t.codigo === tipoCodigo) ?? tipos[0];
   const esBilleteraMp = Boolean(tipoActual?.admite_par_cobro);
@@ -40,6 +47,7 @@ export function FormularioNuevaCuenta({
   return (
     <form action={accion} className="tarjeta formulario">
       <input type="hidden" name="libro_id" value={libroId} />
+      <input type="hidden" name="clave_idempotencia" value={claveIdempotencia} />
 
       <div className="campo">
         <label htmlFor="tipo-cuenta">Tipo de cuenta</label>
@@ -49,6 +57,7 @@ export function FormularioNuevaCuenta({
           value={tipoCodigo}
           onChange={(e) => {
             setTipoCodigo(e.target.value);
+            setClaveIdempotencia(crypto.randomUUID());
           }}
           required
         >
@@ -66,7 +75,10 @@ export function FormularioNuevaCuenta({
           type="text"
           maxLength={creaPar ? 80 : 120}
           value={nombre}
-          onChange={(e) => setNombre(e.target.value)}
+          onChange={(e) => {
+            setNombre(e.target.value);
+            setClaveIdempotencia(crypto.randomUUID());
+          }}
           placeholder={esBilleteraMp ? 'MP Local Centro' : 'Cliente Ejemplo'}
           required
         />
@@ -78,7 +90,10 @@ export function FormularioNuevaCuenta({
           id="moneda-cuenta"
           name="moneda"
           value={moneda}
-          onChange={(e) => setMoneda(e.target.value as 'ARS' | 'USD')}
+          onChange={(e) => {
+            setMoneda(e.target.value as 'ARS' | 'USD');
+            setClaveIdempotencia(crypto.randomUUID());
+          }}
         >
           <option value="ARS">ARS</option>
           <option value="USD">USD</option>
