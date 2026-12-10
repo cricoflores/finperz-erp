@@ -215,7 +215,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
           <Link className={`boton boton--${resueltos ? 'tinta' : 'secundario'}`} href={`${ruta}&vista=resueltos`}
             aria-current={resueltos ? 'page' : undefined}>Ya resueltos</Link>
         </nav>
-        <div className="verificaciones">
+        <div className="bandeja-listado">
           {filas.map((propuesta) =>
             <TarjetaPropuesta key={propuesta.id} propuesta={propuesta} libro={activo.libroId} cuentas={cuentas} puedeResolver={puedeResolver} />)}
           {filas.length === 0 && (

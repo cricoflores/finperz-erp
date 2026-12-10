@@ -460,6 +460,11 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
   gap: var(--space-3);
 }
 
+.bandeja-listado {
+  display: grid;
+  gap: var(--space-2);
+}
+
 .bandeja-avisos {
   margin-top: var(--space-6);
 }

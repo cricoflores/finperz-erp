@@ -148,7 +148,9 @@ test('Bandeja · decisiones de consumo interno y aviso al descartar la anulació
   await page.screenshot({ path: info.outputPath('decisiones-consumo-interno.png'), fullPage: true });
 
   await si.getByRole('button', { name: 'Sí fue un consumo interno', exact: true }).click();
-  await expect(si.getByLabel('Costo en pesos')).toBeVisible();
+  const costo = si.getByLabel('Costo en pesos');
+  await expect(costo).toBeVisible();
+  expect((await costo.boundingBox())?.width).toBeGreaterThan(120);
   await no.getByRole('button', { name: 'No fue un consumo interno', exact: true }).click();
   await expect(no).toHaveCount(0);
 
