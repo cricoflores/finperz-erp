@@ -18,6 +18,11 @@ const etiquetasTipoCuenta: Record<string, string> = {
   egreso: 'Egreso',
 };
 
+function saldoSegunNaturaleza(centavos: string | bigint, naturaleza: string): bigint {
+  const valor = typeof centavos === 'bigint' ? centavos : BigInt(centavos);
+  return naturaleza === 'acreedora' ? -valor : valor;
+}
+
 export default async function PaginaMayor({
   searchParams,
 }: {
@@ -59,6 +64,8 @@ export default async function PaginaMayor({
     && mayor.cuenta.nombre_original !== null
     && mayor.cuenta.nombre_original !== mayor.cuenta.nombre;
   const moneda = mayor?.cuenta.moneda ?? activo.monedaBase;
+  const saldoInicialVisible = mayor ? saldoSegunNaturaleza(mayor.saldo_inicial_centavos, mayor.cuenta.naturaleza) : 0n;
+  const saldoFinalVisible = mayor ? saldoSegunNaturaleza(mayor.saldo_final_centavos, mayor.cuenta.naturaleza) : 0n;
 
   return (
     <Disposicion vista="recorrido">
@@ -132,8 +139,8 @@ export default async function PaginaMayor({
             <section className="mov-kpis" aria-label="Resumen del mes">
               <div className="tarjeta">
                 <p className="etiqueta">/ Saldo anterior :</p>
-                <p className={`mov-kpi monto${BigInt(mayor.saldo_inicial_centavos) < 0n ? ' bandeja-egreso' : ''}`}>
-                  {formatearCentavos(mayor.saldo_inicial_centavos, { moneda })}
+                <p className={`mov-kpi monto${saldoInicialVisible < 0n ? ' bandeja-egreso' : ''}`}>
+                  {formatearCentavos(saldoInicialVisible, { moneda })}
                 </p>
               </div>
               <div className="tarjeta">
@@ -152,8 +159,8 @@ export default async function PaginaMayor({
               </div>
               <div className="tarjeta">
                 <p className="etiqueta">/ Saldo al cierre :</p>
-                <p className={`mov-kpi monto${BigInt(mayor.saldo_final_centavos) < 0n ? ' bandeja-egreso' : ''}`}>
-                  {formatearCentavos(mayor.saldo_final_centavos, { moneda })}
+                <p className={`mov-kpi monto${saldoFinalVisible < 0n ? ' bandeja-egreso' : ''}`}>
+                  {formatearCentavos(saldoFinalVisible, { moneda })}
                 </p>
               </div>
             </section>
@@ -162,7 +169,10 @@ export default async function PaginaMayor({
               <h2 id="titulo-mayor-dias">Saldo por día ({nombreMes(mes)})</h2>
               {mayor.dias.length === 0 ? (
                 <p className="ayuda">
-                  Esta cuenta no tiene movimientos en {nombreMes(mes)}. Saldo arrastrado: <strong className="monto">{formatearCentavos(mayor.saldo_inicial_centavos, { moneda })}</strong>.
+                  Esta cuenta no tiene movimientos en {nombreMes(mes)}. Saldo arrastrado:{' '}
+                  <strong className={`monto${saldoInicialVisible < 0n ? ' bandeja-egreso' : ''}`}>
+                    {formatearCentavos(saldoInicialVisible, { moneda })}
+                  </strong>.
                 </p>
               ) : (
                 <div className="tabla-scroll">
@@ -180,39 +190,42 @@ export default async function PaginaMayor({
                         <td>Saldo anterior</td>
                         <td className="tabla-num monto" />
                         <td className="tabla-num monto" />
-                        <td className={`tabla-num monto${BigInt(mayor.saldo_inicial_centavos) < 0n ? ' bandeja-egreso' : ''}`}>
-                          {formatearCentavos(mayor.saldo_inicial_centavos, { moneda })}
+                        <td className={`tabla-num monto${saldoInicialVisible < 0n ? ' bandeja-egreso' : ''}`}>
+                          {formatearCentavos(saldoInicialVisible, { moneda })}
                         </td>
                       </tr>
-                      {mayor.dias.map((dia) => (
-                        <tr key={dia.fecha}>
-                          <td>
-                            <div className="mov-dia-fecha">{enArgentino(dia.fecha)}</div>
-                            <ul className="mov-dia-detalle">
-                              {dia.movimientos.map((m, idx) => (
-                                <li key={`${m.asiento_id}-${idx}`}>
-                                  <Link
-                                    className="enlace"
-                                    href={`/movimientos?${new URLSearchParams({ libro: activo.libroId, asiento: m.asiento_id })}`}
-                                  >
-                                    #{m.numero}
-                                  </Link>{' '}
-                                  {m.motivo}
-                                </li>
-                              ))}
-                            </ul>
-                          </td>
-                          <td className="tabla-num monto">
-                            {BigInt(dia.debe_centavos) > 0n ? formatearCentavos(dia.debe_centavos, { moneda, conSigno: true }) : ''}
-                          </td>
-                          <td className="tabla-num monto bandeja-egreso">
-                            {BigInt(dia.haber_centavos) > 0n ? formatearCentavos(-BigInt(dia.haber_centavos), { moneda }) : ''}
-                          </td>
-                          <td className={`tabla-num monto${BigInt(dia.saldo_centavos) < 0n ? ' bandeja-egreso' : ''}`}>
-                            {formatearCentavos(dia.saldo_centavos, { moneda })}
-                          </td>
-                        </tr>
-                      ))}
+                      {mayor.dias.map((dia) => {
+                        const saldoDiaVisible = saldoSegunNaturaleza(dia.saldo_centavos, mayor.cuenta.naturaleza);
+                        return (
+                          <tr key={dia.fecha}>
+                            <td>
+                              <div className="mov-dia-fecha">{enArgentino(dia.fecha)}</div>
+                              <ul className="mov-dia-detalle">
+                                {dia.movimientos.map((m, idx) => (
+                                  <li key={`${m.asiento_id}-${idx}`}>
+                                    <Link
+                                      className="enlace"
+                                      href={`/movimientos?${new URLSearchParams({ libro: activo.libroId, asiento: m.asiento_id })}`}
+                                    >
+                                      #{m.numero}
+                                    </Link>{' '}
+                                    {m.motivo}
+                                  </li>
+                                ))}
+                              </ul>
+                            </td>
+                            <td className="tabla-num monto">
+                              {BigInt(dia.debe_centavos) > 0n ? formatearCentavos(dia.debe_centavos, { moneda, conSigno: true }) : ''}
+                            </td>
+                            <td className="tabla-num monto bandeja-egreso">
+                              {BigInt(dia.haber_centavos) > 0n ? formatearCentavos(-BigInt(dia.haber_centavos), { moneda }) : ''}
+                            </td>
+                            <td className={`tabla-num monto${saldoDiaVisible < 0n ? ' bandeja-egreso' : ''}`}>
+                              {formatearCentavos(saldoDiaVisible, { moneda })}
+                            </td>
+                          </tr>
+                        );
+                      })}
                       <tr className="mov-fila-total">
                         <td>Total {nombreMes(mes)}</td>
                         <td className="tabla-num monto">{formatearCentavos(mayor.debe_mes_centavos, { moneda, conSigno: true })}</td>
@@ -221,8 +234,8 @@ export default async function PaginaMayor({
                             ? formatearCentavos(-BigInt(mayor.haber_mes_centavos), { moneda })
                             : formatearCentavos(0n, { moneda })}
                         </td>
-                        <td className={`tabla-num monto${BigInt(mayor.saldo_final_centavos) < 0n ? ' bandeja-egreso' : ''}`}>
-                          {formatearCentavos(mayor.saldo_final_centavos, { moneda })}
+                        <td className={`tabla-num monto${saldoFinalVisible < 0n ? ' bandeja-egreso' : ''}`}>
+                          {formatearCentavos(saldoFinalVisible, { moneda })}
                         </td>
                       </tr>
                     </tbody>

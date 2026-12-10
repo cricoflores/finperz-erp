@@ -24,7 +24,7 @@ import { POST as invitar } from '../../apps/web/app/api/v1/sujetos/[id]/invitaci
 import { PATCH as cambiarPermisos } from '../../apps/web/app/api/v1/sujetos/[id]/permisos/route';
 import { GET as verSujeto } from '../../apps/web/app/api/v1/sujetos/[id]/route';
 import { POST as crearSujeto } from '../../apps/web/app/api/v1/sujetos/route';
-import { type TransaccionPrueba } from '../../packages/db/test/postgres';
+import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import {
   comoUsuarioSQL, conEstado, contexto, despacharCorreosDePrueba, enTransaccionDePrueba, entrar,
   liberarMotor, prepararMotor, solicitud, type Sesion,
@@ -106,6 +106,14 @@ test('R1-D (#88) · Movimientos: filtros (fecha, cuenta, origen, texto), origen 
     { cuenta_id: alquiler.id, debe: '500,00' },
     { cuenta_id: caja.id, haber: '500,00' },
   ]);
+  const aManualGuion = await cargarManual(dueno, libro, '2026-11-18', 'Pago servicio_nov', [
+    { cuenta_id: alquiler.id, debe: '120,00' },
+    { cuenta_id: caja.id, haber: '120,00' },
+  ]);
+  const aManualDic = await cargarManual(dueno, libro, '2026-12-02', 'Venta 100% diciembre', [
+    { cuenta_id: caja.id, debe: '100,00' },
+    { cuenta_id: ventasSalon.id, haber: '100,00' },
+  ]);
 
   // 2. Importación CSV confirmada por el contador: debe conservar archivo, renglón y quién confirmó.
   const csv = 'fecha;concepto;importe\n10/11/2026;Factura luz noviembre;-350,00\nfin;1;-350,00\n';
@@ -150,8 +158,16 @@ test('R1-D (#88) · Movimientos: filtros (fecha, cuenta, origen, texto), origen 
   await conEstado(listarAsientosApi(solicitud(dueno.token, `/libros/${libro}/asientos?desde=2026-11-10&hasta=2026-11-01`), contexto(libro)), 400);
 
   const soloNov = await conEstado(listarAsientosApi(solicitud(dueno.token, `/libros/${libro}/asientos?desde=2026-11-01&hasta=2026-11-30`), contexto(libro)), 200) as { id: string }[];
-  expect(soloNov.map((a) => a.id)).toEqual([aManualNov.id, asientoImportadoId, reversa.id]);
+  expect(soloNov.map((a) => a.id)).toEqual([aManualNov.id, aManualGuion.id, asientoImportadoId, reversa.id]);
   expect(soloNov.map((a) => a.id)).not.toContain(aManualOct.id);
+  expect(soloNov.map((a) => a.id)).not.toContain(aManualDic.id);
+
+  // Escape literal de comodines % y _ en búsqueda de texto.
+  const porPorcentaje = await conEstado(listarAsientosApi(solicitud(dueno.token, `/libros/${libro}/asientos?texto=%25`), contexto(libro)), 200) as { id: string }[];
+  expect(porPorcentaje.map((a) => a.id)).toEqual([aManualDic.id]);
+
+  const porGuionBajo = await conEstado(listarAsientosApi(solicitud(dueno.token, `/libros/${libro}/asientos?texto=_`), contexto(libro)), 200) as { id: string }[];
+  expect(porGuionBajo.map((a) => a.id)).toEqual([aManualGuion.id]);
 
   const soloEnergia = await conEstado(listarAsientosApi(solicitud(dueno.token, `/libros/${libro}/asientos?cuenta_id=${energia.id}`), contexto(libro)), 200) as { id: string }[];
   expect(soloEnergia.map((a) => a.id)).toEqual([asientoImportadoId]);
@@ -274,6 +290,37 @@ test('R1-D (#88) · Mayor con saldo por día, detalle de cuenta base renombrada 
   expect(mayorPropia.cuenta.es_base).toBe(false);
   expect(mayorPropia.cuenta.nombre_original).toBeNull();
 
+  // Cuenta de naturaleza acreedora (4.1.01 Ventas de salón): la API devuelve naturaleza 'acreedora' y saldos consistentes con consultarSaldo.
+  const mayorVentas = await conEstado(verMayor(
+    solicitud(dueno.token, `/libros/${libro}/cuentas/${ventasSalon.id}/mayor?mes=2026-11`),
+    { params: Promise.resolve({ id: libro, cuentaId: ventasSalon.id }) },
+  ), 200);
+  expect(mayorVentas.cuenta.naturaleza).toBe('acreedora');
+  expect(mayorVentas.saldo_inicial_centavos).toBe('-100000');
+  expect(mayorVentas.saldo_final_centavos).toBe('-225050');
+
+  // Rechazo del mayor de una cuenta no imputable (rubro 1 Activo).
+  const rubroActivo = porCodigo('1');
+  await conEstado(verMayor(
+    solicitud(dueno.token, `/libros/${libro}/cuentas/${rubroActivo.id}/mayor?mes=2026-11`),
+    { params: Promise.resolve({ id: libro, cuentaId: rubroActivo.id }) },
+  ), 400);
+
+  // Rechazo del mayor cuando se pide una cuenta de otro libro del mismo dueño (protección libro_id en consultarMayor).
+  const { id: sujeto2 } = await conEstado(crearSujeto(solicitud(dueno.token, '/sujetos', 'POST', {
+    nombre: 'Café Inventado D2', tipo: 'persona_humana', cuit: '20123456786',
+    condicion: 'monotributo', categoria: 'D', desde: '2026-01-01',
+  })), 201);
+  const vista2 = await conEstado(verSujeto(solicitud(dueno.token, `/sujetos/${sujeto2}`), contexto(sujeto2)), 200);
+  const libro2 = vista2.libros[0].id as string;
+  await conEstado(cargarPlan(solicitud(dueno.token, `/libros/${libro2}/cuentas`, 'POST'), contexto(libro2)), 201);
+  const cuentas2 = await conEstado(listarCuentasApi(solicitud(dueno.token, `/libros/${libro2}/cuentas`), contexto(libro2)), 200) as Cuenta[];
+  const cajaOtroLibro = cuentas2.find((c) => c.codigo === '1.1.01.01')!;
+  await conEstado(verMayor(
+    solicitud(dueno.token, `/libros/${libro}/cuentas/${cajaOtroLibro.id}/mayor?mes=2026-11`),
+    { params: Promise.resolve({ id: libro, cuentaId: cajaOtroLibro.id }) },
+  ), 404);
+
   // G5: otro usuario recibe 404 y control negativo de RLS en asientos.
   await conEstado(verMayor(
     solicitud(otro.token, `/libros/${libro}/cuentas/${caja.id}/mayor?mes=2026-11`),
@@ -344,11 +391,17 @@ test('R1-D (#88) · Resultado del mes: ingresos, egresos, neto, propinas aparte 
     { cuenta_id: caja.id, haber: '50,00' },
   ]);
 
-  // Una propuesta pendiente en noviembre (no debe sumar al resultado hasta confirmarse, pero se cuenta).
+  // Dos propuestas en noviembre: una pendiente y otra descartada (la descartada no debe sumar al conteo).
   await conEstado(importarCsv(solicitud(dueno.token, `/libros/${libro}/importaciones`, 'POST', {
     cuenta_id: caja.id, formato: 'csv_generico', nombre_archivo: 'pendiente-nov.csv',
-    contenido: 'fecha;concepto;importe\n20/11/2026;Gasto pendiente;-100,00\nfin;1;-100,00\n',
+    contenido: 'fecha;concepto;importe\n20/11/2026;Gasto pendiente;-100,00\n21/11/2026;Gasto descartado;-50,00\nfin;2;-150,00\n',
   }), contexto(libro)), 201);
+  const propNov = await conEstado(listarPropuestasApi(solicitud(dueno.token, `/libros/${libro}/propuestas`), contexto(libro)), 200) as { id: string; concepto: string }[];
+  const propDescartada = propNov.find((p) => p.concepto === 'Gasto descartado');
+  expect(propDescartada).toBeDefined();
+  await conPostgres(async (bd) => {
+    await bd`update public.propuestas set descartada = true where id = ${propDescartada!.id}::uuid`;
+  });
 
   const res = await conEstado(verResultado(
     solicitud(dueno.token, `/libros/${libro}/resultado?mes=2026-11`),

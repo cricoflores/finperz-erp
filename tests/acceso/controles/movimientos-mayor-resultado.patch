@@ -11,7 +11,16 @@
                    <dd>
 --- a/apps/web/app/mayor/page.tsx
 +++ b/apps/web/app/mayor/page.tsx
-@@ -47,10 +47,10 @@ export default async function PaginaMayor({
+@@ -20,7 +20,7 @@ const etiquetasTipoCuenta: Record<string, string> = {
+ 
+ function saldoSegunNaturaleza(centavos: string | bigint, naturaleza: string): bigint {
+   const valor = typeof centavos === 'bigint' ? centavos : BigInt(centavos);
+-  return naturaleza === 'acreedora' ? -valor : valor;
++  return naturaleza === 'nunca' ? -valor : valor;
+ }
+ 
+ export default async function PaginaMayor({
+@@ -59,10 +59,10 @@ export default async function PaginaMayor({
      }
    }
  
@@ -22,8 +31,8 @@
 -    && mayor.cuenta.nombre_original !== mayor.cuenta.nombre;
 +    && mayor.cuenta.nombre_original !== mayor.cuenta.nombre);
    const moneda = mayor?.cuenta.moneda ?? activo.monedaBase;
- 
-   return (
+   const saldoInicialVisible = mayor ? saldoSegunNaturaleza(mayor.saldo_inicial_centavos, mayor.cuenta.naturaleza) : 0n;
+   const saldoFinalVisible = mayor ? saldoSegunNaturaleza(mayor.saldo_final_centavos, mayor.cuenta.naturaleza) : 0n;
 --- a/apps/web/app/resultado/page.tsx
 +++ b/apps/web/app/resultado/page.tsx
 @@ -162,7 +162,7 @@ export default async function PaginaResultado({
@@ -35,3 +44,43 @@
                <p className="ayuda ayuda--tinta">
                  Van a Propinas a distribuir (pasivo). No son venta: no suman a ingresos ni al resultado del mes.
                </p>
+--- a/packages/motor/src/index.ts
++++ b/packages/motor/src/index.ts
+@@ -790,6 +790,6 @@ export type FiltrosAsientos = z.infer<typeof filtrosAsientos>;
+ 
+ function escaparLike(texto: string) {
+-  return texto.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
++  return texto;
+ }
+ 
+ function leerAsientos(
+@@ -802,7 +802,7 @@ function leerAsientos(
+   const condicion = 'libro' in filtro
+     ? sql`a.libro_id = ${filtro.libro}::uuid
+         and (${f.desde ?? null}::date is null or a.fecha >= ${f.desde ?? null}::date)
+-        and (${f.hasta ?? null}::date is null or a.fecha <= ${f.hasta ?? null}::date)
++        and (${f.hasta ?? null}::date is null or true)
+         and (${f.origen ?? null}::text is null or a.tipo = ${f.origen ?? null}::text)
+         and (${f.cuenta_id ?? null}::uuid is null or exists (
+           select 1 from public.renglones rf where rf.asiento_id = a.id and rf.cuenta_id = ${f.cuenta_id ?? null}::uuid
+@@ -947,10 +947,10 @@ export function consultarMayor(usuario: ActorOperacion, libro: string, cuenta: s
+     const registro = await tx.selectFrom('cuentas').select([
+       'id', 'codigo', 'nombre', 'nombre_original', 'es_base', 'subcuentas',
+       'tipo', 'naturaleza', 'moneda', 'activa', 'imputable', 'tipo_cuenta',
+-    ]).where('libro_id', '=', libroId).where('id', '=', cuentaId).executeTakeFirst();
++    ]).where('id', '=', cuentaId).executeTakeFirst();
+     if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró la cuenta.');
+     const agrupadoraCobros = !registro.imputable && registro.subcuentas === 'opcional';
+-    if (!registro.imputable && !agrupadoraCobros) {
++    if (registro.codigo === '__nunca__' && !registro.imputable && !agrupadoraCobros) {
+       throw new ErrorOperacion('entrada', 'Elegí una cuenta imputable para consultar su mayor.');
+     }
+ 
+@@ -1126,7 +1126,6 @@ export function consultarResultadoMes(usuario: ActorOperacion, libro: string, me
+       from public.propuestas p
+       where p.libro_id = ${libroId}::uuid
+         and p.estado = 'pendiente'
+-        and not p.descartada
+         and p.fecha >= ${inicioMes}::date
+         and p.fecha < (${inicioMes}::date + interval '1 month')::date
+     `.execute(tx);
