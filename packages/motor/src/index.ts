@@ -16,7 +16,7 @@ import { validarClaveIdempotencia, validarEntrada as validar } from './validacio
 
 export { configuracionAuthPublica, UsuarioAutenticado, type ActorOperacion } from './auth';
 export { ErrorOperacion } from './errores';
-export { Dinero, type Moneda } from './dinero';
+export { centavosDesdeDecimal, Dinero, type Moneda } from './dinero';
 export { type FuenteCotizaciones } from './cotizaciones';
 export { validarClaveIdempotencia, validarEntrada } from './validacion';
 export { tienePrefijoDeAsistente } from './formato-credencial';
@@ -387,10 +387,20 @@ const datosComando = {
     propuesta_id: identificador,
     contrapartida_id: identificador.optional(),
     ensenar_regla: patronDeRegla.optional(),
+    campo_regla_fudo: z.enum(['proveedor', 'comentario']).optional(),
+    confirmar: z.literal(true).optional(),
     cliente_cuenta_id: identificador.optional(),
     costo_centavos: centavos.optional(),
     aprobar_revision_propina: z.literal(true).optional(),
   }).superRefine((datos, ctx) => {
+    if (datos.campo_regla_fudo && !datos.ensenar_regla) {
+      ctx.addIssue({ code: 'custom', path: ['ensenar_regla'], message: 'indicá el proveedor o el texto del comentario' });
+    }
+    if ((datos.confirmar || datos.campo_regla_fudo) && (
+      !datos.contrapartida_id || datos.cliente_cuenta_id || datos.costo_centavos || datos.aprobar_revision_propina
+    )) {
+      ctx.addIssue({ code: 'custom', path: ['contrapartida_id'], message: 'elegí la cuenta de la propuesta' });
+    }
     if (!datos.contrapartida_id && !datos.cliente_cuenta_id && !datos.costo_centavos && !datos.aprobar_revision_propina) {
       ctx.addIssue({ code: 'custom', path: ['contrapartida_id'], message: 'es obligatorio' });
     }
@@ -866,15 +876,33 @@ export function importarArchivo(usuario: ActorOperacion, clave: unknown, entrada
   });
 }
 
+type FilaPropuesta = {
+  id: string; importacion_id: string; linea: number; fecha: string; concepto: string; sentido: 'entrada' | 'salida';
+  importe_centavos: string; cuenta_origen_id: string; cuenta_origen_codigo: string; cuenta_origen_nombre: string;
+  contrapartida_id: string | null; contrapartida_codigo: string | null; contrapartida_nombre: string | null;
+  regla_id: string | null; regla_patron: string | null; regla_aprobada_por: string | null;
+  corregida_por: string | null; estado: 'pendiente' | 'confirmada'; asiento_id: string | null;
+  operacion_mp: string | null; canal_mp: string | null; cliente_cuenta_id: string | null; descartada: boolean;
+  medio_pago_id: string | null; medio_pago_nombre: string | null; medio_pago_estado: 'pendiente' | 'asignado' | null;
+  medio_pago_tipo_destino: MedioPago['tipo_destino'];
+  fudo_tipo: 'venta' | 'anulacion' | 'gasto' | 'movimiento_caja' | 'consumo_interno' | 'propina_mp' | null;
+  fudo_propina_centavos: string | null; fudo_venta_id: string | null; requiere_ia: boolean;
+  fudo_detalle: { estado_origen?: string; proveedor?: string; comentario?: string; hoja?: string;
+    propina_fudo_revisada?: boolean; costo_centavos?: string } | null;
+  formato: string;
+};
+
 export function listarPropuestas(usuario: ActorOperacion, id: string, estado: string | null) {
   const libroId = validar(identificador, id, 'libro_id');
   const filtro = estado === null ? null : validar(z.enum(['pendiente', 'confirmada']), estado, 'estado');
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    const resultado = await sql<Record<string, unknown>>`
+    const resultado = await sql<FilaPropuesta>`
       select p.id, p.importacion_id, p.linea, p.fecha::text as fecha, p.concepto, p.sentido,
         p.importe::text as importe_centavos, p.cuenta_origen_id, p.contrapartida_id, c.codigo as contrapartida_codigo,
+        origen.codigo as cuenta_origen_codigo, origen.nombre as cuenta_origen_nombre, c.nombre as contrapartida_nombre,
+        i.formato,
         p.regla_id, r.patron as regla_patron, r.aprobada_por as regla_aprobada_por,
         p.corregida_por, p.estado, p.asiento_id, p.operacion_mp, p.canal_mp,
         p.medio_pago_id, mp.nombre as medio_pago_nombre, mp.estado as medio_pago_estado,
@@ -882,6 +910,8 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
         p.fudo_tipo, p.fudo_propina::text as fudo_propina_centavos, p.fudo_venta_id, p.requiere_ia,
         p.fudo_detalle, p.cliente_cuenta_id, p.descartada
       from public.propuestas p
+        join public.importaciones i on i.id = p.importacion_id
+        left join public.cuentas origen on origen.id = p.cuenta_origen_id
         left join public.cuentas c on c.id = p.contrapartida_id
         left join public.reglas r on r.id = p.regla_id
         left join public.medios_pago mp on mp.id = p.medio_pago_id
@@ -894,7 +924,7 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
       operacion_mp, canal_mp, medio_pago_id, medio_pago_nombre, medio_pago_estado, medio_pago_tipo_destino,
       fudo_tipo, fudo_propina_centavos, fudo_venta_id, requiere_ia, fudo_detalle, cliente_cuenta_id, descartada, ...propuesta
     }) => {
-      const detalle = fudo_detalle && typeof fudo_detalle === 'object' ? fudo_detalle as Record<string, unknown> : null;
+      const detalle = fudo_detalle;
       const estadoOrigen = typeof detalle?.estado_origen === 'string' && detalle.estado_origen.trim().length > 0
         ? detalle.estado_origen.trim() : null;
       const esEstadoInusual = estadoOrigen !== null && estadoOrigen.toLowerCase() !== 'cerrada';
@@ -902,6 +932,7 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
         && Boolean(requiere_ia) && medio_pago_tipo_destino === 'consumo_interno' && propuesta.estado === 'pendiente';
       const esVentaEliminadaFudo = (fudo_tipo === 'venta' || fudo_tipo === 'anulacion')
         && Boolean(requiere_ia) && esEstadoInusual && !esAnulacionConsumoInterno && propuesta.estado === 'pendiente';
+      const medioEsConsumo = medio_pago_tipo_destino === 'consumo_interno';
       return {
         ...propuesta,
         ...(operacion_mp === null ? {} : { operacion_mp, canal_mp }),
@@ -910,22 +941,42 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
         ...(fudo_tipo === 'propina_mp' ? { acciones_permitidas: ['confirmar_propina', 'no_es_propina'] as const } : {}),
         ...(esAnulacionConsumoInterno ? {
           acciones_permitidas: ['descartar_anulacion_consumo_interno'] as const,
+          aviso_bandeja: 'Descartar la anulación no revierte el consumo ya registrado',
         } : {}),
         ...(esVentaEliminadaFudo ? {
           titulo_bandeja: 'Venta eliminada en Fudo' as const,
           estado_origen: estadoOrigen,
           acciones_permitidas: ['no_fue_venta', 'si_fue_venta'] as const,
           botones_bandeja: [
-            { accion: 'no_fue_venta', etiqueta: 'No fue una venta' },
-            { accion: 'si_fue_venta', etiqueta: 'Sí fue una venta' },
+            { accion: 'no_fue_venta', etiqueta: medioEsConsumo ? 'No fue un consumo interno' : 'No fue una venta' },
+            { accion: 'si_fue_venta', etiqueta: medioEsConsumo ? 'Sí fue un consumo interno' : 'Sí fue una venta' },
           ] as const,
         } : {}),
         ...(fudo_tipo === null ? {} : {
           medio_pago_id, medio_pago_nombre, medio_pago_estado,
           fudo_tipo, fudo_propina_centavos, fudo_venta_id, requiere_ia,
+          medio_pago_tipo_destino,
+          proveedor: detalle?.proveedor ?? null,
+          comentario: detalle?.comentario ?? null,
+          hoja: detalle?.hoja ?? null,
+          costo_centavos: detalle?.costo_centavos ?? null,
+          propina_fudo_revisada: detalle?.propina_fudo_revisada === true,
         }),
       };
     });
+  });
+}
+
+export function contarPropuestasPendientes(usuario: ActorOperacion, id: string) {
+  const libroId = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const resultado = await sql<{ pendientes: number }>`
+      select (select count(*)::int from public.propuestas p where p.libro_id = l.id
+        and p.estado = 'pendiente' and not p.descartada) as pendientes
+      from public.libros l where l.id = ${libroId}::uuid
+    `.execute(tx);
+    if (!resultado.rows[0]) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    return resultado.rows[0].pendientes;
   });
 }
 

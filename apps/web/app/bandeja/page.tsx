@@ -1,0 +1,229 @@
+import {
+  consultarDesvioMp, consultarPermiso, ErrorOperacion, listarCuentas, listarPropuestas,
+} from '@finperz/motor';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+
+import { leerPersona } from '../../auth/sesion';
+import { Disposicion } from '../disposicion';
+import { VistaDeSesion } from '../historial';
+import { listarLibrosVisibles } from '../libro-actual';
+import { enArgentino } from '../tablero';
+import { elegirMes } from './acciones';
+import { BotonRevision, CostoConsumo, ElegirCliente, FormularioRevision, RevisionDeCuenta, type Cuenta } from './formulario';
+
+type Propuesta = Awaited<ReturnType<typeof listarPropuestas>>[number];
+type Aviso = Awaited<ReturnType<typeof consultarDesvioMp>>['avisos'][number];
+
+const moneda = new Intl.NumberFormat('es-AR');
+function importe(centavos: string, sentido: Propuesta['sentido']) {
+  const valor = BigInt(centavos);
+  const signo = sentido === 'salida' ? '−' : '+';
+  return `${signo} $ ${moneda.format(valor / 100n)},${(valor % 100n).toString().padStart(2, '0')}`;
+}
+
+function mesArgentino() {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit',
+  }).format(new Date());
+}
+
+function AccionesPropuesta({ propuesta, libro, cuentas }: { propuesta: Propuesta; libro: string; cuentas: Cuenta[] }) {
+  const formulario = { libroId: libro, propuestaId: propuesta.id, fecha: propuesta.fecha };
+  if (propuesta.aviso_bandeja) {
+    return (
+      <FormularioRevision {...formulario}>
+        <p className="aviso" role="note">{propuesta.aviso_bandeja}</p>
+        <BotonRevision accion="descartar_anulacion_consumo_interno">Descartar la anulación</BotonRevision>
+      </FormularioRevision>
+    );
+  }
+  if (propuesta.botones_bandeja) {
+    return (
+      <FormularioRevision {...formulario}>
+        <div className="bandeja-botones">
+          {[...propuesta.botones_bandeja].reverse().map(({ accion, etiqueta }) =>
+            <BotonRevision key={accion} accion={accion} secundario={accion === 'no_fue_venta'}>{etiqueta}</BotonRevision>)}
+        </div>
+      </FormularioRevision>
+    );
+  }
+  if (propuesta.medio_pago_estado === 'pendiente' || (propuesta.fudo_tipo === 'venta' && !propuesta.medio_pago_id)) {
+    return (
+      <div>
+        <p className="aviso">Falta asignar el medio de pago.</p>
+        <Link className="enlace" href={`/configuracion/medios-pago?libro=${encodeURIComponent(libro)}`}>Ir a Medios de pago</Link>
+      </div>
+    );
+  }
+  if (propuesta.fudo_tipo === 'propina_mp') {
+    return (
+      <FormularioRevision {...formulario}>
+        <div className="bandeja-botones">
+          <BotonRevision accion="confirmar">Confirmar propina</BotonRevision>
+          <BotonRevision accion="descartar_propina_mp" secundario>No es propina</BotonRevision>
+        </div>
+      </FormularioRevision>
+    );
+  }
+  if (propuesta.fudo_tipo === 'consumo_interno') {
+    return (
+      <FormularioRevision {...formulario}>
+        {propuesta.costo_centavos && BigInt(propuesta.costo_centavos) > 0n ? (
+          <BotonRevision accion="confirmar">Confirmar</BotonRevision>
+        ) : (
+          <>
+            <CostoConsumo />
+            <BotonRevision accion="costo">Guardar el costo</BotonRevision>
+          </>
+        )}
+      </FormularioRevision>
+    );
+  }
+  if (propuesta.fudo_tipo === 'venta' || propuesta.fudo_tipo === 'anulacion') {
+    return (
+      <FormularioRevision {...formulario}>
+        {propuesta.medio_pago_tipo_destino === 'cuenta_corriente_clientes' && !propuesta.cliente_cuenta_id ? (
+          <>
+            <ElegirCliente cuentas={cuentas.filter((c) => c.tipo_cuenta === 'cc_clientes')} />
+            <BotonRevision accion="cliente">Asignar cuenta del cliente</BotonRevision>
+          </>
+        ) : BigInt(propuesta.fudo_propina_centavos ?? '0') > 0n && !propuesta.propina_fudo_revisada ? (
+          <BotonRevision accion="revisar_propina">Confirmar que la propina se toma de Mercado Pago</BotonRevision>
+        ) : (
+          <BotonRevision accion="resumen">Confirmar el resumen del día</BotonRevision>
+        )}
+      </FormularioRevision>
+    );
+  }
+  const admiteRegla = propuesta.fudo_tipo === 'gasto' || propuesta.fudo_tipo === 'movimiento_caja';
+  return (
+    <RevisionDeCuenta {...formulario} cuentas={cuentas} cuenta={propuesta.contrapartida_id}
+      proveedor={admiteRegla ? propuesta.proveedor : null} comentario={admiteRegla ? propuesta.comentario : null} />
+  );
+}
+
+function TarjetaPropuesta({ propuesta, libro, cuentas, puedeResolver }: {
+  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; puedeResolver: boolean;
+}) {
+  const titulo = `propuesta-${propuesta.id}`;
+  const origen = propuesta.formato.startsWith('fudo_') ? 'Fudo' : propuesta.operacion_mp ? 'Mercado Pago' : 'Importación';
+  const descripcion = propuesta.proveedor ?? (propuesta.comentario && propuesta.fudo_tipo === 'gasto' ? 'Gasto de Fudo' : propuesta.concepto);
+  return (
+    <article className="tarjeta bandeja-renglon" aria-labelledby={titulo}>
+      <div className="bandeja-cabecera">
+        <div>
+          <p className="etiqueta">{enArgentino(propuesta.fecha)} · {origen}{propuesta.hoja && ` · ${propuesta.hoja}`}</p>
+          <h2 id={titulo}>{propuesta.titulo_bandeja ?? descripcion}</h2>
+        </div>
+        <span className={`monto${propuesta.sentido === 'salida' ? ' bandeja-egreso' : ''}`}>
+          {importe(propuesta.importe_centavos, propuesta.sentido)}
+        </span>
+      </div>
+      {propuesta.titulo_bandeja && <p>{propuesta.concepto}</p>}
+      {propuesta.comentario && !descripcion.includes(propuesta.comentario) && <p className="ayuda">Comentario · {propuesta.comentario}</p>}
+      {propuesta.medio_pago_nombre && <p className="ayuda">Medio de pago · {propuesta.medio_pago_nombre}</p>}
+      <p className="bandeja-cuenta">
+        {propuesta.contrapartida_codigo ? (
+          <>
+            <strong>{propuesta.contrapartida_codigo} {propuesta.contrapartida_nombre}</strong>
+            {' · Contra '}{propuesta.cuenta_origen_codigo} {propuesta.cuenta_origen_nombre}
+          </>
+        ) : 'Sin cuenta propuesta'}
+      </p>
+      {propuesta.estado === 'confirmada'
+        ? <p className="ayuda">Confirmada</p>
+        : puedeResolver
+          ? <AccionesPropuesta propuesta={propuesta} libro={libro} cuentas={cuentas} />
+          : propuesta.aviso_bandeja && <p className="aviso" role="note">{propuesta.aviso_bandeja}</p>}
+    </article>
+  );
+}
+
+function AvisosMercadoPago({ avisos, libro, mes }: { avisos: Aviso[]; libro: string; mes: string }) {
+  return (
+    <section className="bandeja-avisos" aria-labelledby="avisos-mp">
+      <h2 id="avisos-mp">Avisos de Mercado Pago</h2>
+      <p className="ayuda">Solo lectura. Estos avisos no bloquean el cierre ni cuentan como propuestas pendientes.</p>
+      <form action={elegirMes} className="bandeja-botones">
+        <input type="hidden" name="libro" value={libro} />
+        <div className="campo"><label htmlFor="mes-mp">Mes de los avisos</label><input id="mes-mp" type="month" name="mes" defaultValue={mes} required /></div>
+        <button className="boton boton--secundario">Ver avisos</button>
+      </form>
+      {avisos.length > 0 ? (
+        <ul className="bandeja-lista">
+          {avisos.map((aviso) => (
+            <li key={`${aviso.fecha}-${aviso.billetera_id}`} className="aviso">
+              <p className="etiqueta">{enArgentino(aviso.fecha)} · {aviso.billetera}</p>
+              <p>{aviso.mensaje}</p>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="ayuda">No hay avisos para este mes.</p>}
+    </section>
+  );
+}
+
+export default async function PaginaBandeja({ searchParams }: { searchParams: Promise<{ libro?: string; mes?: string; vista?: string }> }) {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  const { libro, mes: mesPedido, vista } = await searchParams;
+  const libros = await listarLibrosVisibles(persona);
+  const activo = libro ? libros.find((l) => l.libroId === libro) : libros[0];
+  if (!activo) redirect('/');
+
+  const [propuestas, cuentasLibro, puedeResolver] = await Promise.all([
+    listarPropuestas(persona, activo.libroId, null),
+    listarCuentas(persona, activo.libroId),
+    consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
+      if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
+      throw error;
+    }),
+  ]);
+  const pendientes = propuestas.filter((p) => p.estado === 'pendiente');
+  const mes = typeof mesPedido === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(mesPedido) && !mesPedido.startsWith('0000')
+    ? mesPedido : (propuestas.at(-1)?.fecha.slice(0, 7) ?? mesArgentino());
+  const { avisos } = await consultarDesvioMp(persona, activo.libroId, mes);
+  const cuentas = cuentasLibro.filter((c) => c.activa && c.imputable && c.moneda === activo.monedaBase);
+  const resueltos = vista === 'resueltos';
+  const filas = resueltos ? propuestas.filter((p) => p.estado === 'confirmada') : pendientes;
+  const ruta = `/bandeja?${new URLSearchParams({ libro: activo.libroId, mes })}`;
+
+  return (
+    <Disposicion vista="recorrido">
+      <VistaDeSesion>
+        <nav aria-label="Menú del negocio" className="acciones bandeja-menu">
+          <Link className="boton boton--secundario" href={`/?sujeto=${encodeURIComponent(activo.sujetoId)}`}>Inicio</Link>
+          <Link className="boton boton--secundario" href={`/importar/fudo?libro=${encodeURIComponent(activo.libroId)}`}>Importar Fudo</Link>
+          <Link className="boton boton--secundario" href={ruta} aria-current="page">Bandeja ({pendientes.length})</Link>
+        </nav>
+        {libros.length > 1 && (
+          <nav aria-label="Elegir negocio" className="acciones">
+            {libros.map((item) => (
+              <Link key={item.libroId} className="boton boton--secundario boton--chico"
+                href={`/bandeja?libro=${encodeURIComponent(item.libroId)}`}
+                aria-current={item.libroId === activo.libroId ? 'page' : undefined}>{item.negocio}</Link>
+            ))}
+          </nav>
+        )}
+        <p className="etiqueta">{activo.negocio}</p>
+        <h1 className="titulo">Bandeja</h1>
+        {!puedeResolver && <p className="ayuda">Podés ver las propuestas. Para resolverlas necesitás permiso para confirmar.</p>}
+        <nav className="acciones bandeja-menu" aria-label="Qué mostrar">
+          <Link className={`boton boton--${resueltos ? 'secundario' : 'tinta'}`} href={ruta}
+            aria-current={!resueltos ? 'page' : undefined}>Para revisar ({pendientes.length})</Link>
+          <Link className={`boton boton--${resueltos ? 'tinta' : 'secundario'}`} href={`${ruta}&vista=resueltos`}
+            aria-current={resueltos ? 'page' : undefined}>Ya resueltos</Link>
+        </nav>
+        <div className="verificaciones">
+          {filas.map((propuesta) =>
+            <TarjetaPropuesta key={propuesta.id} propuesta={propuesta} libro={activo.libroId} cuentas={cuentas} puedeResolver={puedeResolver} />)}
+          {filas.length === 0 && (
+            <p className="tarjeta">{resueltos ? 'Todavía no hay propuestas confirmadas.' : 'No queda nada para revisar.'}</p>
+          )}
+        </div>
+        <AvisosMercadoPago avisos={avisos} libro={activo.libroId} mes={mes} />
+      </VistaDeSesion>
+    </Disposicion>
+  );
+}

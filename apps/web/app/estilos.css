@@ -392,3 +392,71 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .previa-cuenta { display: grid; gap: var(--space-2); padding-block-start: var(--space-4); border-block-start: 1px solid var(--line); }
 .previa-cuenta__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 .previa-cuenta__lista li { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: baseline; font-size: .9375rem; }
+
+/* Bandeja de revisión */
+.bandeja-menu {
+  margin-block-end: var(--space-4);
+}
+
+.bandeja-renglon {
+  display: grid;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.bandeja-renglon p,
+.bandeja-renglon h2,
+.bandeja-avisos p {
+  margin: 0;
+}
+
+.bandeja-cabecera,
+.bandeja-botones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.bandeja-cabecera {
+  justify-content: space-between;
+}
+
+.bandeja-cabecera h2 {
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.bandeja-egreso {
+  color: var(--negativo);
+}
+
+.bandeja-cuenta {
+  border-top: 1px solid var(--line);
+  padding-block-start: var(--space-2);
+}
+
+.bandeja-formulario {
+  min-width: 0;
+  border: 0;
+  margin: var(--space-2) 0;
+  padding: 0;
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.bandeja-avisos,
+.bandeja-lista {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.bandeja-avisos {
+  margin-top: var(--space-6);
+}
+
+.bandeja-lista {
+  padding: 0;
+  list-style: none;
+}

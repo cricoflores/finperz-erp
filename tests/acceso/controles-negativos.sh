@@ -45,6 +45,7 @@ compilacion_preparada=true
 
 probar_control() {
   local parche=$1 titulo=$2 comprobacion=$3
+  shift 3
   local informe="$temporal/$parche.json"
   echo "Control negativo: $titulo"
   git apply "tests/acceso/controles/$parche.patch"
@@ -58,20 +59,30 @@ probar_control() {
   fi
 
   # Un fallo de arranque, de compilación o de otra comprobación no demuestra la protección.
-  node --input-type=module - "$informe" "$comprobacion" <<'JS'
+  node --input-type=module - "$informe" "$comprobacion" "$@" <<'JS'
 import { readFileSync } from 'node:fs';
 
-const [, , ruta, comprobacion] = process.argv;
+const [, , ruta, primera, ...otras] = process.argv;
 const { errors, stats, suites } = JSON.parse(readFileSync(ruta, 'utf8'));
-const resultado = suites[0]?.specs[0]?.tests[0]?.results[0];
-if (errors.length || stats.unexpected !== 1 || stats.expected || stats.skipped || stats.flaky ||
-    resultado?.status !== 'failed' || !resultado.errors[0]?.message?.split('\n').includes('Error: ' + comprobacion)) {
-  throw new Error('Playwright no falló en la comprobación esperada: ' + comprobacion);
+function resultados(suite) {
+  return [
+    ...(suite.specs ?? []).flatMap((spec) => spec.tests.map((test) => test.results[0])),
+    ...(suite.suites ?? []).flatMap(resultados),
+  ];
+}
+const fallos = suites.flatMap(resultados);
+const comprobaciones = [primera, ...otras];
+const mensajes = fallos.flatMap((resultado) => resultado.errors.flatMap(({ message }) => message?.split('\n') ?? []));
+if (errors.length || !stats.unexpected || stats.unexpected !== fallos.length || stats.unexpected > comprobaciones.length ||
+    stats.expected || stats.skipped || stats.flaky ||
+    fallos.some((resultado) => resultado.status !== 'failed') ||
+    comprobaciones.some((control) => !mensajes.includes('Error: ' + control))) {
+  throw new Error('Playwright no falló en las comprobaciones esperadas: ' + comprobaciones.join(', '));
 }
 JS
 
   restaurar
-  echo "ROJO esperado: $comprobacion"
+  printf 'ROJO esperado: %s\n' "$comprobacion" "$@"
 }
 
 probar_control aal2 '1 · La contraseña sola' 'La contraseña sola debe llevar al segundo factor.'
@@ -90,4 +101,11 @@ probar_control tablero-sin-abrir '2 · Con el libro sin abrir' 'Con el libro sin
 probar_control tablero-boton '3 · Libro abierto sin pendientes' 'Abrir el mes sigue deshabilitado: todavía no existe esa operación.'
 probar_control tablero-stock '4 · Con stock y datos fiscales' 'El stock para después aparece como pendiente.'
 probar_control tablero-profesional '7 · Profesional invitado' 'El profesional ve el aviso de que no aprueba el cierre.'
+probar_control bandeja 'Bandeja · (corregir y confirmar|decisiones de consumo interno|desvío de Mercado Pago)' \
+  'El menú cuenta las tres propuestas del negocio.' \
+  'La propuesta de consumo muestra la decisión afirmativa aprobada.' \
+  'La propuesta de consumo muestra la decisión negativa aprobada.' \
+  'La anulación muestra el aviso aprobado antes de descartar.' \
+  'La pantalla muestra el aviso que calcula el motor.' \
+  'El aviso no ofrece acciones contables.'
 comprobar_arbol_limpio
