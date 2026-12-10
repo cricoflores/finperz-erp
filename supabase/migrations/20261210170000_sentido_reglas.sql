@@ -61,6 +61,12 @@ begin
     ('finperz_privado.revisar_propuesta_bandeja(jsonb)'::regprocedure,
       $anterior$'campo', v_campo, 'patron', v_patron,$anterior$,
       $nuevo$'campo', v_campo, 'sentido', v_propuesta.sentido, 'patron', v_patron,$nuevo$),
+    -- G8: la IA solo confirma una propuesta si la regla que cita es del mismo sentido (o de concepto,
+    -- que vale para los dos). Cubre las propuestas pendientes de antes de esta migración.
+    ('finperz_privado.exigir_regla_aprobada(public.propuestas)'::regprocedure,
+      'and r.contrapartida_id = p_propuesta.contrapartida_id',
+      'and r.contrapartida_id = p_propuesta.contrapartida_id
+      and (r.sentido is null or r.sentido = p_propuesta.sentido)'),
     ('finperz_privado.verificar_regla()'::regprocedure,
       'and new.campo = old.campo',
       'and new.campo = old.campo and new.sentido is not distinct from old.sentido')

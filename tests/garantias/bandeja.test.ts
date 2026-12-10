@@ -620,3 +620,41 @@ test('R1-C2 · Las reglas existentes toman el sentido de la propuesta que las en
     await expect(comprobar(tx)).rejects.toThrow('una regla sin auditoría se desactiva');
   });
 });
+
+test('R1-C2 · La IA no confirma una propuesta que cita una regla del sentido contrario', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const { libro, insumos, varios } = await preparar(tx);
+    const [hielo, bolsas] = await importar(tx, libro, [gasto, { ...gasto, concepto: 'Bolsas · Almacén Ejemplo' }]);
+    expect(await ensenar(tx, hielo.id, insumos, 'comentario', 'hielo')).toMatchObject({ repetido: false });
+    await comando(tx, 'corregir_propuesta', { propuesta_id: bolsas.id, contrapartida_id: varios, ensenar_regla: 'bolsas' });
+    const [devolucion, salida, entradaConcepto] = await importar(tx, libro, [
+      movimiento('entrada', 'Devolución de hielo'), movimiento('salida', 'Hielo para la barra'), movimiento('entrada', 'Bolsas devueltas'),
+    ], 'fudo_movimientos_caja');
+    expect([salida.contrapartida_id, entradaConcepto.contrapartida_id]).toEqual([insumos, varios]);
+
+    // Propuesta pendiente de antes de la migración: una entrada que cita la regla de salida.
+    await tx`reset role`;
+    await tx`update public.propuestas set (regla_id, contrapartida_id) = (select regla_id, contrapartida_id from public.propuestas where id = ${salida.id})
+      where id = ${devolucion.id}`;
+    await comoUsuarioSQL(tx, titular.id, { actor_tipo: 'persona', canal: 'app' });
+    await comando(tx, 'cambiar_llave_ia', { libro_id: libro, modo: 'reglas_aprobadas' });
+    await comoUsuarioSQL(tx, titular.id, { actor_tipo: 'ia', canal: 'api' });
+    const confirmar = (id: string) => intentar(tx, 'confirmar_propuestas', { libro_id: libro, propuestas: [id] });
+    expect(await confirmar(devolucion.id), 'la IA no confirma una entrada con una regla de salida')
+      .toMatchObject({ code: '42501', constraint_name: 'ia_sin_regla_aprobada' });
+    expect(await confirmar(salida.id), 'la IA confirma una salida con su regla de salida').toMatchObject({ repetido: false });
+    expect(await confirmar(entradaConcepto.id), 'una regla de concepto deja confirmar a la IA en los dos sentidos')
+      .toMatchObject({ repetido: false });
+  };
+
+  const guarda = 'finperz_privado.exigir_regla_aprobada(public.propuestas)';
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, guarda, '\n      and (r.sentido is null or r.sentido = p_propuesta.sentido)', '');
+    await expect(comprobar(tx)).rejects.toThrow('la IA no confirma una entrada con una regla de salida');
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, guarda, 'r.sentido is null or r.sentido = p_propuesta.sentido', 'r.sentido = p_propuesta.sentido');
+    await expect(comprobar(tx)).rejects.toThrow('una regla de concepto deja confirmar a la IA en los dos sentidos');
+  });
+});
