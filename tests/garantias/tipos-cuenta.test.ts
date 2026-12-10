@@ -23,7 +23,7 @@ import { GET as verSujeto } from '../../apps/web/app/api/v1/sujetos/[id]/route';
 import { POST as crearSujeto } from '../../apps/web/app/api/v1/sujetos/route';
 import { POST as app } from '../../apps/web/app/app/operaciones/[operacion]/route';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
-import { comoUsuarioSQL, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion } from './entorno';
+import { comoUsuarioSQL, conEstado, contexto, despacharCorreosDePrueba, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion } from './entorno';
 
 beforeAll(prepararMotor);
 afterAll(liberarMotor);
@@ -66,7 +66,7 @@ async function cambiarFuncion(tx: TransaccionPrueba, firma: string, original: st
   await tx.unsafe(definicion.replace(original, nuevo));
 }
 
-test('R1-A4 · catálogo tipos_cuenta trae los 11 tipos con módulo y solo los 4 de R1 activos', async () => {
+test('R1-A4 / R1-A5 · catálogo tipos_cuenta trae los 11 tipos con módulo y los 5 de R1 activos (incluyendo bancos)', async () => {
   const { persona, libro } = await libroNuevo();
   await conPostgres(async (bd) => {
     const todos = await bd<{ codigo: string; modulo: string; ronda: string; activo: boolean; requiere_plazo: boolean; admite_par_cobro: boolean }[]>`
@@ -75,10 +75,10 @@ test('R1-A4 · catálogo tipos_cuenta trae los 11 tipos con módulo y solo los 4
     expect(todos).toHaveLength(11);
     expect(todos.every((t) => t.modulo.trim().length > 0)).toBe(true);
     expect(todos.filter((t) => t.activo).map((t) => t.codigo)).toEqual([
-      'billetera_mp', 'plataforma_delivery', 'pasarela_cobro', 'cc_clientes',
+      'billetera_mp', 'plataforma_delivery', 'pasarela_cobro', 'cc_clientes', 'bancos',
     ]);
     expect(todos.filter((t) => !t.activo).map((t) => t.codigo)).toEqual([
-      'proveedores', 'bancos', 'tarjetas_credito', 'ecommerce', 'inversiones', 'cheques_cartera', 'cheques_emitidos',
+      'proveedores', 'tarjetas_credito', 'ecommerce', 'inversiones', 'cheques_cartera', 'cheques_emitidos',
     ]);
     expect(todos.filter((t) => t.requiere_plazo).map((t) => t.codigo)).toEqual([
       'inversiones', 'cheques_cartera', 'cheques_emitidos',
@@ -102,6 +102,10 @@ test('R1-A4 · catálogo tipos_cuenta trae los 11 tipos con módulo y solo los 4
     {
       codigo: 'cc_clientes', nombre: 'Cuenta corriente de cliente', modulo: 'Clientes',
       admite_par_cobro: false, siguiente_codigo: '1.1.03.01.050', siguiente_codigo_secundario: null,
+    },
+    {
+      codigo: 'bancos', nombre: 'Bancos', modulo: 'Bancos',
+      admite_par_cobro: false, siguiente_codigo: '1.1.01.03.50', siguiente_codigo_secundario: null,
     },
   ]);
 });
@@ -264,18 +268,18 @@ test('R1-A4 · par MP en un solo comando crea las dos cuentas y la billetera, o 
 test('R1-A4 · un tipo inactivo da error por API y por SQL; sin el bloqueo, la prueba se pone en rojo', async () => {
   const { persona, libro } = await libroNuevo();
 
-  for (const tipoInactivo of ['proveedores', 'bancos', 'tarjetas_credito', 'ecommerce', 'inversiones', 'cheques_cartera', 'cheques_emitidos']) {
+  for (const tipoInactivo of ['proveedores', 'tarjetas_credito', 'ecommerce', 'inversiones', 'cheques_cartera', 'cheques_emitidos']) {
     const respuesta = await conEstado(altaPorTipo(persona, libro, {
       tipo_cuenta: tipoInactivo, nombre: `Cuenta ${tipoInactivo} inventada`,
     }), 409);
     expect(respuesta.error, tipoInactivo).toContain('no está habilitado');
   }
 
-  // Control negativo en crear_cuenta_por_tipo: si se saltea `if not v_tipo.activo`, el alta de 'bancos' pasa y la prueba da rojo.
+  // Control negativo en crear_cuenta_por_tipo: si se saltea `if not v_tipo.activo`, el alta de 'proveedores' pasa y la prueba da rojo.
   const comprobarComando = async (tx: TransaccionPrueba) => {
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
     await expect(tx.savepoint((sp) => enSql(sp, 'crear_cuenta', {
-      libro_id: libro, tipo_cuenta: 'bancos', nombre: 'Banco Inactivo Inventado',
+      libro_id: libro, tipo_cuenta: 'proveedores', nombre: 'Proveedor Inactivo Inventado',
     })), 'tipo inactivo en comando').rejects.toMatchObject({ code: 'FZ409', constraint_name: 'tipos_cuenta_inactivo' });
   };
   await enTransaccionDePrueba(comprobarComando);
@@ -291,8 +295,8 @@ test('R1-A4 · un tipo inactivo da error por API y por SQL; sin el bloqueo, la p
   const comprobarTrigger = async (tx: TransaccionPrueba) => {
     await expect(tx.savepoint((sp) => sp`
       insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, tipo_cuenta)
-      select ${libro}, id, '1.1.01.03.88', 'Banco SQL Directo', 'activo', 'deudora', 'ARS', 'bancos'
-      from public.cuentas where libro_id = ${libro} and codigo = '1.1.01.03'`), 'tipo inactivo en trigger')
+      select ${libro}, id, '2.1.01.01.088', 'Proveedor SQL Directo', 'pasivo', 'acreedora', 'ARS', 'proveedores'
+      from public.cuentas where libro_id = ${libro} and codigo = '2.1.01.01'`), 'tipo inactivo en trigger')
       .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cuentas_tipo_inactivo' });
   };
   await enTransaccionDePrueba(comprobarTrigger);
@@ -1643,4 +1647,147 @@ test('R1-A4 (B10 · G7) · el alta por tipo de cuenta única y el par MP registr
       'libro_id', p_libro, 'tipo_cuenta', v_tipo.codigo, 'par_mp', true,`);
     await expect(comprobarAuditoriaParMp(tx)).rejects.toMatchObject(enRojo);
   });
+});
+
+test('R1-A5 (#105) · alta de cuenta tipo banco bajo 1.1.01.03, auditoría (G7), RLS/permisos (G5) y controles negativos', async () => {
+  const { persona, sujeto, libro } = await libroNuevo();
+  const otro = await entrar(`banco-otro-${randomUUID()}@example.com`, true);
+  const correoContador = `banco-contador-${randomUUID()}@example.com`;
+  const { id: invitacion } = await conEstado(invitar(solicitud(persona.token, `/sujetos/${sujeto}/invitaciones`, 'POST', {
+    correo: correoContador,
+  }), contexto(sujeto)), 201);
+  const contador = await entrar(correoContador, false);
+  await conEstado(aceptar(solicitud(contador.token, '/invitaciones', 'POST', { invitacion_id: invitacion })), 201);
+  await conEstado(cambiarPermisos(solicitud(persona.token, `/sujetos/${sujeto}/permisos`, 'PATCH', {
+    usuario_id: contador.id, permisos: ['ver', 'confirmar_propuestas'],
+  }), contexto(sujeto)), 200);
+  const { token: tokenMcp } = await conEstado(credencial(solicitud(persona.token, `/sujetos/${sujeto}/credenciales`, 'POST', {
+    nombre: 'Asistente Banco Inventado', segundo_factor: persona.segundoFactor(),
+  }), contexto(sujeto)), 201);
+
+  // Alta por API en ARS bajo 1.1.01.03 + idempotencia (G4).
+  const clave = randomUUID();
+  const bancoArs = await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'bancos', nombre: 'Banco Norte Inventado',
+  }, clave), 201);
+  expect(bancoArs).toMatchObject({
+    codigo: '1.1.01.03.50', nombre: 'Banco Norte Inventado', moneda: 'ARS', tipo_cuenta: 'bancos',
+  });
+  const repetida = await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'bancos', nombre: 'Banco Norte Inventado',
+  }, clave), 201);
+  expect(repetida.id).toBe(bancoArs.id);
+
+  // Alta en USD también permitida bajo 1.1.01.03.
+  const bancoUsd = await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'bancos', nombre: 'Banco Sur USD Inventado', moneda: 'USD',
+  }), 201);
+  expect(bancoUsd).toMatchObject({
+    codigo: '1.1.01.03.51', nombre: 'Banco Sur USD Inventado', moneda: 'USD', tipo_cuenta: 'bancos',
+  });
+
+  // No admite par MP ni puede configurarse como cuenta disponible de billeteras_mp.
+  await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'bancos', nombre: 'Banco Con QR Rechazado', cobra_qr_point: true,
+  }), 400);
+  const pasarela = await conEstado(altaPorTipo(persona, libro, {
+    tipo_cuenta: 'pasarela_cobro', nombre: 'Pasarela Para Test Banco',
+  }), 201);
+  await conEstado(billetera(persona, libro, {
+    nombre: 'Billetera Con Banco', cuenta_acreditar_id: pasarela.id, cuenta_disponible_id: bancoArs.id,
+  }), 400);
+
+  // G5 / G7: contador, IA por MCP y usuario ajeno no pueden dar de alta cuentas banco.
+  await conEstado(altaPorTipo(contador, libro, {
+    tipo_cuenta: 'bancos', nombre: 'Banco Por Contador',
+  }), 403);
+  await conEstado(altaPorTipo(otro, libro, {
+    tipo_cuenta: 'bancos', nombre: 'Banco Ajeno',
+  }), 404);
+  const porMcp = await mcp(new Request('http://127.0.0.1/api/mcp', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${tokenMcp}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({
+      jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: {
+        name: 'crear_cuenta',
+        arguments: {
+          sujeto_id: sujeto,
+          datos: { libro_id: libro, tipo_cuenta: 'bancos', nombre: 'Banco Por IA' },
+          clave_idempotencia: randomUUID(),
+        },
+      },
+    }),
+  }));
+  expect((await porMcp.json()).result?.structuredContent).toMatchObject({ estado: 403 });
+
+  // Comprobación SQL de auditoría (G7), rubro (1.1.01.03) y permisos (G5) con controles negativos.
+  const comprobarAltaBanco = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const [fila] = await enSql(tx, 'crear_cuenta', {
+      libro_id: libro, tipo_cuenta: 'bancos', nombre: 'Banco Control Inventado',
+    });
+    const creada = fila.respuesta as { id: string; codigo: string; nombre: string; moneda: string; tipo_cuenta: string };
+    expect(creada.codigo.startsWith('1.1.01.03.5'), 'queda bajo 1.1.01.03').toBe(true);
+    expect(creada.tipo_cuenta).toBe('bancos');
+
+    const filasAuditoria = await tx<{ accion: string; detalle: Record<string, unknown> }[]>`
+      select accion, detalle from public.auditoria
+      where sujeto_id = ${sujeto}
+        and accion = 'crear_cuenta'
+        and detalle->>'cuenta_id' = ${creada.id}`;
+    expect(filasAuditoria, 'el alta de banco debe registrar auditoría').toHaveLength(1);
+    expect(filasAuditoria[0].detalle).toMatchObject({
+      libro_id: libro,
+      cuenta_id: creada.id,
+      codigo: creada.codigo,
+      nombre: 'Banco Control Inventado',
+      moneda: 'ARS',
+      tipo_cuenta: 'bancos',
+    });
+  };
+  await enTransaccionDePrueba(comprobarAltaBanco);
+
+  // Control negativo 1 (auditoría G7): quitar auditar en crear_cuenta_por_tipo da rojo.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.crear_cuenta_por_tipo(uuid,text,text,text,boolean)',
+      `  perform finperz_privado.auditar(v_libro.sujeto_id, 'crear_cuenta', jsonb_build_object(
+    'libro_id', p_libro, 'cuenta_id', v_id,`,
+      `  perform num_nonnulls(v_libro.sujeto_id, 'crear_cuenta', jsonb_build_object(
+    'libro_id', p_libro, 'cuenta_id', v_id,`);
+    await expect(comprobarAltaBanco(tx)).rejects.toMatchObject(enRojo);
+  });
+
+  // Control negativo 2 (rubro 1.1.01.03): insertar tipo_cuenta = 'bancos' bajo 1.1.01.06 se rechaza; sin la guarda, da rojo.
+  const comprobarRubroBanco = async (tx: TransaccionPrueba) => {
+    await expect(tx.savepoint((sp) => sp`
+      insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, tipo_cuenta)
+      select ${libro}, id, '1.1.01.06.88', 'Banco Rubro Erróneo', 'activo', 'deudora', 'ARS', 'bancos'
+      from public.cuentas where libro_id = ${libro} and codigo = '1.1.01.06'`), 'banco fuera de 1.1.01.03')
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cuentas_tipo_en_su_rubro' });
+  };
+  await enTransaccionDePrueba(comprobarRubroBanco);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.clasificar_cuenta_nueva()',
+      'if new.padre_id is null or not finperz_privado.pertenece_a_rubro(new.padre_id, new.libro_id, v_tipo.rubro_rol) then',
+      'if false then');
+    await expect(comprobarRubroBanco(tx)).rejects.toMatchObject(enRojo);
+  });
+
+  // Control negativo 3 (G5, solo dueño): contador en SQL recibe insufficient_privilege; sin la guarda es_dueno, da rojo.
+  const comprobarSoloDueno = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, contador.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'crear_cuenta', {
+      libro_id: libro, tipo_cuenta: 'bancos', nombre: 'Banco Contador SQL',
+    })), 'contador no puede crear banco').rejects.toMatchObject({ code: '42501' });
+  };
+  await enTransaccionDePrueba(comprobarSoloDueno);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.crear_cuenta_por_tipo(uuid,text,text,text,boolean)',
+      'if not public.es_dueno(v_libro.sujeto_id) then raise insufficient_privilege; end if;',
+      'if false then raise insufficient_privilege; end if;');
+    await expect(comprobarSoloDueno(tx)).rejects.toMatchObject(enRojo);
+  });
+
+  expect(await despacharCorreosDePrueba()).toEqual({ enviados: 0, fallidos: 0 });
 });

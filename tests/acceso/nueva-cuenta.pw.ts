@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 import { completarIngreso, tokenDePrueba } from './ayudas';
 
-test('Nueva cuenta muestra solo los 4 tipos de R1, vista previa y crea par MP y cliente', async ({ page }) => {
+test('Nueva cuenta muestra los 5 tipos de R1, vista previa y crea par MP, cliente y banco', async ({ page }) => {
   await completarIngreso(page);
   const headers = { Authorization: `Bearer ${await tokenDePrueba(page)}` };
   async function enviar(ruta: string, data: object, estado = 200) {
@@ -28,6 +28,7 @@ test('Nueva cuenta muestra solo los 4 tipos de R1, vista previa y crea par MP y 
     'Plataforma de delivery',
     'Pasarela de cobro',
     'Cuenta corriente de cliente',
+    'Bancos',
   ]);
 
   // Billetera MP con QR o Point tildado muestra las dos líneas en la vista previa.
@@ -52,4 +53,13 @@ test('Nueva cuenta muestra solo los 4 tipos de R1, vista previa y crea par MP y 
   await expect(page.getByText('Cliente Ejemplo')).toBeVisible();
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
   await expect(page.getByRole('status')).toContainText('Cliente Ejemplo');
+
+  // Al cambiar a Bancos, la casilla de QR/Point no aparece y crea una cuenta bajo 1.1.01.03.
+  await selectorTipo.selectOption('bancos');
+  await expect(casillaQr).toHaveCount(0);
+  await page.getByLabel('Nombre').fill('Banco Norte Inventado');
+  await expect(page.getByText('Banco Norte Inventado')).toBeVisible();
+  await page.getByRole('button', { name: 'Crear cuenta' }).click();
+  await expect(page.getByRole('status')).toContainText('Banco Norte Inventado');
+  await expect(page.getByRole('status')).toContainText('1.1.01.03.51');
 });
