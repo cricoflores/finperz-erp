@@ -1,7 +1,7 @@
 import {
-  aprobarCierre, comandosProducto, costearVentaFudo, consultarApertura, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarPendientesCierre,
-  consultarCuenta, consultarDesvioMp, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosStockInicial,
-  ejecutarComando, ErrorOperacion, fijarToleranciaDesvioMp, importarArchivo, importarMovimientosMp, importarProductosFudo, importarVentasMp, listarBilleterasMp, listarCredencialesAsistente,
+  aprobarCierre, comandosProducto, costearVentaFudo, consultarApertura, consultarAsiento, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarMayor, consultarPendientesCierre,
+  consultarCuenta, consultarDesvioMp, consultarResultadoMes, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosStockInicial,
+  ejecutarComando, ErrorOperacion, fijarToleranciaDesvioMp, importarArchivo, importarMovimientosMp, importarProductosFudo, importarVentasMp, listarAsientos, listarBilleterasMp, listarCredencialesAsistente,
   listarCostosFudoPendientes, listarMovimientosMp, listarProductos, listarPropuestas, listarTiposCuenta, pedidoCatalogoFudo, pedidoCostoFudo,
   prepararCierre, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
   validarClaveIdempotencia, validarEntrada, type ActorOperacion,
@@ -160,6 +160,23 @@ const operacionesMcp = {
     ...libro, cuenta_id: id, formato: z.literal('csv_generico'), nombre_archivo: z.string(),
     contenido: z.string().max(1_000_000),
   }), (actor, d, clave) => importarArchivo(actor, clave, d), true),
+  listar_asientos: operacion(z.strictObject({
+    ...libro,
+    desde: z.iso.date().optional(),
+    hasta: z.iso.date().optional(),
+    cuenta_id: id.optional(),
+    origen: z.enum(['apertura', 'manual', 'reversa', 'automatico', 'reclasificacion', 'complemento_apertura']).optional(),
+    texto: z.string().max(200).optional(),
+  }), (actor, { libro_id, ...filtros }) => listarAsientos(actor, libro_id, Object.keys(filtros).length > 0 ? filtros : undefined)),
+  consultar_asiento: operacion(z.strictObject({ asiento_id: id }),
+    (actor, d) => consultarAsiento(actor, d.asiento_id)),
+  revertir_asiento: operacion(z.strictObject({
+    asiento_id: id, fecha: z.iso.date().optional(), motivo: z.string().optional(),
+  }), (actor, d, clave) => ejecutarComando(actor, 'revertir_asiento', clave, d), true),
+  consultar_mayor: operacion(z.strictObject({ ...libro, cuenta_id: id, mes: z.string().optional() }),
+    (actor, d) => consultarMayor(actor, d.libro_id, d.cuenta_id, d.mes ?? null)),
+  consultar_resultado_mes: operacion(z.strictObject({ ...libro, mes: z.string().optional() }),
+    (actor, d) => consultarResultadoMes(actor, d.libro_id, d.mes ?? null)),
 };
 
 export const herramientasMcp = {
@@ -219,6 +236,11 @@ export const herramientasMcp = {
   guardar_estructura: 'Guardar la estructura está reservado a la persona dueña del negocio.',
   cambiar_condicion_fiscal: 'Cambiar la condición fiscal está reservado a la persona dueña del contribuyente.',
   emitir_invitaciones: 'Emitir las invitaciones a profesionales está reservado a la persona dueña.',
+  listar_asientos: 'Consultá los movimientos (libro diario) del libro con filtros opcionales por fecha, cuenta, origen y texto.',
+  consultar_asiento: 'Consultá el detalle de un asiento con sus renglones y origen (archivo, renglón y quién confirmó).',
+  revertir_asiento: 'Revertir un asiento está reservado a personas con permiso para confirmar propuestas.',
+  consultar_mayor: 'Consultá el mayor de una cuenta para un mes (AAAA-MM), con detalle de la cuenta, saldo inicial y saldo acumulado por día.',
+  consultar_resultado_mes: 'Consultá el resultado del mes (AAAA-MM): ingresos, egresos, resultado neto y propinas aparte.',
 } satisfies Record<keyof typeof operacionesMcp, string>;
 
 export function operacionMcp(nombre: keyof typeof herramientasMcp) {
