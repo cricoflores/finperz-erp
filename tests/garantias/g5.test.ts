@@ -179,6 +179,9 @@ beforeAll(async () => {
       from public.billeteras_mp b where b.libro_id = ${libroCafeId} limit 1`;
     await bd`insert into public.arqueos_caja (libro_id, fecha, saldo_libro_centavos, saldo_contado_centavos, diferencia_centavos, registrado_por)
       values (${libroCafeId}, '2026-03-02', 0, 0, 0, ${dueno.id})`;
+    await bd`insert into public.ventas_pasarela (libro_id, pasarela, billetera_mp_id, cuenta_acreditar_id, importacion_id, operacion_id, creada_en, estado, bruto_centavos)
+      select ${libroCafeId}, 'mercado_pago', b.id, b.cuenta_acreditar_id, ${importacionId}, 'MP-G5-VENTA-1', '2026-03-02T10:00:00-03:00', 'approved', 100
+      from public.billeteras_mp b where b.libro_id = ${libroCafeId} limit 1`;
   });
 }, 60_000);
 
@@ -317,7 +320,7 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.medios_pago').toHaveLength(0);
   expect(await bd`select id from public.billeteras_mp where libro_id = ${libroCafeId}`,
     'aislamiento de public.billeteras_mp').toHaveLength(0);
-  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja']) {
+  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela']) {
     expect(await bd`select libro_id from public.${bd(tabla)} where libro_id = ${libroCafeId}`,
       `aislamiento de public.${tabla}`).toHaveLength(0);
   }

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { comoUsuario, guardarAprobacionDeCierre, guardarCotizacionAutomatica, guardarCredencialAsistente, sql, type CierreAprobado, type CredencialAsistente } from '@finperz/db';
 import {
-  ENCABEZADOS_FUDO, ErrorDeFormato, leerArchivoFudo, leerCsvGenerico, leerFudoAdiciones, leerFudoProductos, leerMovimientosMp, type TipoArchivoFudo,
+  ENCABEZADOS_FUDO, ErrorDeFormato, leerArchivoFudo, leerCsvGenerico, leerFudoAdiciones, leerFudoProductos, leerMovimientosMp, leerVentasMp, type TipoArchivoFudo,
 } from '@finperz/importadores';
 import { z } from 'zod';
 
@@ -85,6 +85,8 @@ const patronDeRegla = z.string().trim().toLowerCase().min(2).max(120);
 
 // R0-A · cuestionario de entrada. Los importes no aparecen; los porcentajes viajan en centésimos enteros.
 const textoCorto = (maximo: number) => z.string().trim().min(1).max(maximo);
+const momentoMp = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/);
+const centavosMp = z.string().regex(/^-?\d{1,18}$/);
 const especialidad = z.enum(['contador', 'estudio_contable', 'liquidador_de_sueldos', 'asesor']);
 const formaDelNegocio = z.enum(['persona_humana', 'sociedad_de_hecho', 'sas', 'srl', 'sa', 'sau', 'otra']);
 const cuitConOSinGuiones = z.string().trim().regex(/^(?:\d{11}|\d{2}-\d{8}-\d)$/, 'debe tener 11 dígitos, con o sin guiones')
@@ -306,6 +308,32 @@ const datosComando = {
     })).min(1).max(5000),
   }),
   descartar_propina_mp: z.strictObject({ libro_id: identificador, propuesta_id: identificador }),
+  importar_ventas_mp: z.strictObject({
+    libro_id: identificador,
+    billetera_id: identificador,
+    nombre_archivo: z.string().trim().min(1).max(200),
+    huella: z.string().regex(/^[0-9a-f]{64}$/),
+    filas: z.array(z.strictObject({
+      linea: z.number().int().min(2).max(999_999),
+      operacion_id: textoCorto(120),
+      creada_en: momentoMp,
+      aprobada_en: momentoMp.nullable(),
+      liberada_en: momentoMp.nullable(),
+      estado: textoCorto(60),
+      tipo_operacion: textoCorto(60).nullable(),
+      bruto_centavos: centavosMp,
+      comision_centavos: centavosMp.nullable(),
+      financiacion_centavos: centavosMp.nullable(),
+      neto_centavos: centavosMp.nullable(),
+      devuelto_centavos: centavosMp.nullable(),
+      contracargo_id: textoCorto(120).nullable(),
+      tipo_pago: textoCorto(60).nullable(),
+      sub_unidad: textoCorto(120).nullable(),
+      local_id: textoCorto(120).nullable(),
+      caja_id: textoCorto(120).nullable(),
+    })).min(1).max(5000),
+  }),
+  fijar_tolerancia_desvio_mp: z.strictObject({ libro_id: identificador, tolerancia_centavos: z.string().regex(/^\d{1,17}$/) }),
   resolver_venta_fudo: z.strictObject({
     libro_id: identificador,
     propuesta_id: identificador,
@@ -415,7 +443,7 @@ function traducirErrorDb(
     'cierre_actor_persona', 'cierre_aal2', 'contexto_actor_requerido', 'propuestas_permiso_confirmar', 'ia_llave_apagada',
     'ia_sin_regla_aprobada', 'propuestas_actor_confirmar', 'llave_ia_solo_dueno', 'reglas_aprobadas_por_persona',
     'equivalencia_producto_solo_persona', 'propina_mp_solo_persona', 'resolver_venta_fudo_solo_persona',
-    'descartar_anulacion_consumo_interno_solo_persona',
+    'descartar_anulacion_consumo_interno_solo_persona', 'ventas_mp_solo_persona', 'tolerancia_desvio_mp_solo_persona',
   ].includes(String(restriccion))) {
     throw new ErrorOperacion('prohibido', mensaje);
   }
@@ -452,7 +480,8 @@ function traducirErrorDb(
       || comando === 'importar_fudo' || comando === 'configurar_medio_pago' || comando === 'configurar_billetera_mp'
       || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro'
       || comando === 'fijar_fecha_arranque' || comando === 'importar_productos_fudo'
-      || comando === 'costear_venta_fudo' || (comando && Object.hasOwn(comandosProducto, comando))) {
+      || comando === 'costear_venta_fudo' || comando === 'importar_ventas_mp' || comando === 'fijar_tolerancia_desvio_mp'
+      || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
     if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas') {
@@ -1566,6 +1595,114 @@ export function listarMovimientosMp(usuario: ActorOperacion, id: string) {
       order by fecha, id
     `.execute(tx);
     return resultado.rows;
+  });
+}
+
+// R1-B2 (#84): reporte de ventas de MP como gestor de cobros. Solo alimenta el aviso de desvío Fudo-cobradores.
+export function importarVentasMp(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const pedido = validar(z.strictObject({
+    libro_id: identificador,
+    billetera_id: identificador,
+    nombre_archivo: z.string().trim().min(1).max(200),
+    contenido: z.string().min(1).max(5_000_000),
+  }), entrada);
+  let pagos: ReturnType<typeof leerVentasMp>;
+  try {
+    pagos = leerVentasMp(pedido.contenido);
+  } catch (error) {
+    if (error instanceof ErrorDeFormato) throw new ErrorOperacion('entrada', error.message);
+    throw error;
+  }
+  const texto = (valor: bigint | null) => (valor === null ? null : valor.toString());
+  return ejecutarComando(usuario, 'importar_ventas_mp', idempotencia, {
+    libro_id: pedido.libro_id,
+    billetera_id: pedido.billetera_id,
+    nombre_archivo: pedido.nombre_archivo,
+    huella: createHash('sha256').update(pedido.contenido, 'utf8').digest('hex'),
+    filas: pagos.map((p) => ({
+      linea: p.linea,
+      operacion_id: p.operacionId,
+      creada_en: p.creadaEn,
+      aprobada_en: p.aprobadaEn,
+      liberada_en: p.liberadaEn,
+      estado: p.estado,
+      tipo_operacion: p.tipoOperacion,
+      bruto_centavos: p.brutoCentavos.toString(),
+      comision_centavos: texto(p.comisionMpCentavos),
+      financiacion_centavos: texto(p.financiacionCentavos),
+      neto_centavos: texto(p.netoCentavos),
+      devuelto_centavos: texto(p.devueltoCentavos),
+      contracargo_id: p.contracargoId,
+      tipo_pago: p.tipoPago,
+      sub_unidad: p.subUnidad,
+      local_id: p.localId,
+      caja_id: p.cajaId,
+    })),
+  });
+}
+
+export function listarVentasMp(usuario: ActorOperacion, id: string) {
+  const libroId = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const resultado = await sql<Record<string, unknown>>`
+      select id, pasarela, billetera_mp_id, importacion_id, actualizada_por_importacion_id, operacion_id,
+        to_char(creada_en at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD') as dia,
+        creada_en, aprobada_en, liberada_en, estado, tipo_operacion,
+        bruto_centavos::text as bruto_centavos, comision_centavos::text as comision_centavos,
+        financiacion_centavos::text as financiacion_centavos, neto_centavos::text as neto_centavos,
+        devuelto_centavos::text as devuelto_centavos, contracargo_id, tipo_pago, sub_unidad, local_id, caja_id
+      from public.ventas_pasarela
+      where libro_id = ${libroId}::uuid
+      order by creada_en, operacion_id
+    `.execute(tx);
+    return resultado.rows;
+  });
+}
+
+// Tolerancia en pesos («500» o «500,50»); se guarda en centavos. 0 es válido (es el valor por defecto).
+function centavosDeTolerancia(valor: unknown) {
+  const texto = validar(z.string().trim().max(24), valor, 'tolerancia_pesos');
+  const partes = /^(\d{1,15})(?:,(\d{1,2}))?$/.exec(texto.replace(/^\$\s*/, ''));
+  if (!partes) {
+    throw new ErrorOperacion('entrada', 'tolerancia_pesos: indicá un importe en pesos, 0 o mayor, con coma decimal (por ejemplo «500» o «500,50»).');
+  }
+  return (BigInt(partes[1]) * 100n + BigInt((partes[2] ?? '').padEnd(2, '0'))).toString();
+}
+
+export function fijarToleranciaDesvioMp(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const pedido = validar(z.strictObject({ libro_id: identificador, tolerancia_pesos: z.string() }), entrada);
+  return ejecutarComando(usuario, 'fijar_tolerancia_desvio_mp', idempotencia, {
+    libro_id: pedido.libro_id, tolerancia_centavos: centavosDeTolerancia(pedido.tolerancia_pesos),
+  });
+}
+
+export type AvisoDesvioMp = {
+  fecha: string; billetera_id: string; billetera: string; resultado: string; mensaje: string; monto_centavos: string;
+  detalle: Record<string, unknown>;
+};
+
+export function consultarDesvioMp(usuario: ActorOperacion, libro: string, mes: string, billetera?: string | null) {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const periodo = validar(mesContable, mes, 'mes');
+  const billeteraId = billetera === undefined || billetera === null || billetera === ''
+    ? null : validar(identificador, billetera, 'billetera_id');
+  return comoUsuario(usuario, async (tx) => {
+    const consulta = await sql<{ desvio: {
+      libro_id: string; mes: string; tolerancia_centavos: string; avisos: AvisoDesvioMp[];
+      sin_aviso: { fecha: string; billetera_id: string; billetera: string; detalle: Record<string, unknown> }[];
+    } }>`
+      select public.consultar_desvio_mp(${libroId}::uuid, ${`${periodo}-01`}::date, ${billeteraId}::uuid) as desvio
+    `.execute(tx);
+    return consulta.rows[0].desvio;
+  }).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'P0002') {
+      throw new ErrorOperacion('no_encontrado', 'No se encontró el libro o la billetera.');
+    }
+    return traducirErrorDb(error);
   });
 }
 
