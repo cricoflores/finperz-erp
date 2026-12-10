@@ -1,0 +1,452 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+
+import type { TransaccionPrueba } from '../../packages/db/test/postgres';
+import { comoUsuarioSQL, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, type Sesion } from './entorno';
+
+const revision = 'finperz_privado.revisar_propuesta_bandeja(jsonb)';
+const matcher = 'finperz_privado.coincide_regla(text,text,text,jsonb)';
+let titular: Sesion;
+let lector: Sesion;
+
+beforeAll(async () => {
+  await prepararMotor();
+  titular = await entrar(`titular-bandeja-${randomUUID()}@example.com`, true);
+  lector = await entrar(`lector-bandeja-${randomUUID()}@example.com`, true);
+}, 20_000);
+afterAll(liberarMotor);
+
+async function comando(tx: TransaccionPrueba, operacion: string, datos: object, clave = randomUUID()) {
+  const [fila] = await tx<{ respuesta: Record<string, string>; repetido: boolean }[]>`
+    select * from public.ejecutar_comando(${clave}::uuid, ${operacion}, ${JSON.stringify(datos)}::text::jsonb)
+  `;
+  return fila;
+}
+
+async function mutar(tx: TransaccionPrueba, firma: string, original: string, cambio: string) {
+  const [{ definicion }] = await tx<{ definicion: string }[]>`select pg_get_functiondef(${firma}::regprocedure) as definicion`;
+  expect(definicion.split(original), firma).toHaveLength(2);
+  await tx.unsafe(definicion.replace(original, cambio));
+}
+
+async function preparar(tx: TransaccionPrueba, sesion = titular, negocio = 'Café Ejemplo') {
+  await comoUsuarioSQL(tx, sesion.id, { actor_tipo: 'persona', canal: 'app' });
+  await comando(tx, 'responder_vos', { nombre: sesion === titular ? 'Titular Ejemplo' : 'Persona Ejemplo', profesionales: [] });
+  await comando(tx, 'responder_finanzas', { lleva_finanzas_personales: false });
+  const { respuesta: { sujeto_id: sujeto, libro_id: libro } } = await comando(tx, 'responder_negocio', {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: negocio, forma: 'persona_humana', datos_fiscales: 'despues',
+  });
+  await comando(tx, 'fijar_fecha_arranque', { libro_id: libro, fecha_arranque: '2026-11-01' });
+  const cuentas = await tx<{ id: string; codigo: string }[]>`
+    select id, codigo from public.cuentas
+    where libro_id = ${libro} and codigo in ('1.1.01.01', '5.3.01', '5.3.02') order by codigo
+  `;
+  expect(cuentas.map((c) => c.codigo)).toEqual(['1.1.01.01', '5.3.01', '5.3.02']);
+  return { sujeto, libro, caja: cuentas[0].id, limpieza: cuentas[1].id, insumos: cuentas[2].id };
+}
+
+type Fila = { concepto: string; proveedor: string; comentario: string; medio?: string };
+async function importar(tx: TransaccionPrueba, libro: string, filas: Fila[], formato = 'fudo_gastos') {
+  const venta = formato === 'fudo_ventas';
+  const { respuesta: { id } } = await comando(tx, 'importar_fudo', {
+    libro_id: libro, formato, nombre_archivo: venta ? 'ventas-inventadas.xlsx' : 'gastos-inventados.xlsx',
+    huella: randomUUID().replaceAll('-', '').repeat(2),
+    filas: filas.map(({ concepto, proveedor, comentario, medio }, i) => ({
+      linea: i + 2, fecha: '2026-11-10', concepto, sentido: venta ? 'entrada' : 'salida', importe: '32050',
+      medio_pago: medio ?? null, tipo_movimiento: venta ? 'venta' : 'gasto', detalle: { proveedor, comentario },
+      requiere_ia: false,
+    })),
+  });
+  return tx<{ id: string; contrapartida_id: string | null }[]>`
+    select id, contrapartida_id from public.propuestas where importacion_id = ${id} order by linea
+  `;
+}
+
+const gasto = { concepto: 'Hielo · Almacén Ejemplo', proveedor: 'Almacén Ejemplo', comentario: 'Hielo molido' };
+
+test('R1-C · Las reglas por proveedor y comentario rechazan coincidencias en otro campo', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const { libro, limpieza, insumos } = await preparar(tx);
+    const [proveedor, comentario] = await importar(tx, libro, [gasto, gasto]);
+    await comando(tx, 'corregir_propuesta', {
+      propuesta_id: proveedor.id, contrapartida_id: insumos, campo_regla_fudo: 'proveedor', ensenar_regla: 'Almacén Ejemplo',
+      confirmar: true,
+    });
+    await comando(tx, 'corregir_propuesta', {
+      propuesta_id: comentario.id, contrapartida_id: limpieza, campo_regla_fudo: 'comentario', ensenar_regla: 'hielo',
+      confirmar: true,
+    });
+    const clasificadas = await importar(tx, libro, [
+      { ...gasto, proveedor: '  ALMACÉN EJEMPLO  ', comentario: 'Verduras' },
+      { ...gasto, proveedor: 'Otra tienda', comentario: 'Dos bolsas de hielo' },
+      { concepto: 'Compra en otro comercio', proveedor: 'Almacén Ejemplo del Norte', comentario: 'Verduras' },
+      { ...gasto, proveedor: 'Hielo y sal', comentario: 'Almacén Ejemplo' },
+    ]);
+    expect(clasificadas[0].contrapartida_id, 'el proveedor exacto clasifica').toBe(insumos);
+    expect(clasificadas[1].contrapartida_id, 'el texto dentro del comentario clasifica').toBe(limpieza);
+    expect(clasificadas[2].contrapartida_id, 'el proveedor parecido queda sin clasificar').toBeNull();
+    expect(clasificadas[3].contrapartida_id, 'el texto en el campo equivocado queda sin clasificar').toBeNull();
+    const reglas = await tx`select campo, aprobada_por from public.reglas where libro_id = ${libro} order by campo`;
+    expect(reglas).toEqual([{ campo: 'comentario', aprobada_por: titular.id }, { campo: 'proveedor', aprobada_por: titular.id }]);
+  };
+
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, matcher, "p_patron = lower(btrim(p_detalle->>'proveedor'))",
+      "position(p_patron in lower(p_detalle->>'proveedor')) > 0");
+    await expect(comprobar(tx)).rejects.toThrow('el proveedor parecido queda sin clasificar');
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, matcher, "position(p_patron in lower(p_detalle->>'comentario')) > 0",
+      "position(p_patron in lower(concat_ws(' ', p_concepto, p_detalle->>'comentario'))) > 0");
+    await expect(comprobar(tx)).rejects.toThrow('el texto en el campo equivocado queda sin clasificar');
+  });
+});
+
+test('R1-C · Corregir, enseñar y confirmar se deshace entero si falta asignar el medio', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const { libro, insumos, caja } = await preparar(tx);
+    const [pendiente] = await importar(tx, libro, [{ ...gasto, medio: 'Medio todavía sin cuenta' }]);
+    const pedido = {
+      propuesta_id: pendiente.id, contrapartida_id: insumos, campo_regla_fudo: 'comentario', ensenar_regla: 'hielo',
+      confirmar: true,
+    };
+    const clave = randomUUID();
+    const rechazo = await tx.savepoint((sp) => comando(sp, 'corregir_propuesta', pedido, clave)).catch((error: unknown) => error);
+    expect(rechazo, 'no se puede guardar a medias una propuesta sin medio asignado').toMatchObject({
+      code: 'FZ409', constraint_name: 'propuestas_medio_pago_asignado',
+    });
+    const [propuesta] = await tx`select contrapartida_id, asiento_id from public.propuestas where id = ${pendiente.id}`;
+    expect(propuesta).toEqual({ contrapartida_id: null, asiento_id: null });
+    expect(await tx`select id from public.reglas where libro_id = ${libro}`).toHaveLength(0);
+    await comando(tx, 'configurar_medio_pago', {
+      libro_id: libro, nombre: 'Medio todavía sin cuenta', tipo_destino: 'cuenta', cuenta_id: caja, canal: 'salon',
+    });
+    const confirmada = await comando(tx, 'corregir_propuesta', pedido, clave);
+    expect(confirmada.repetido).toBe(false);
+    expect(await comando(tx, 'corregir_propuesta', pedido, clave)).toEqual({ ...confirmada, repetido: true });
+    expect(await tx`select regla_id, asiento_id, contrapartida_id from public.propuestas where id = ${pendiente.id}`)
+      .toEqual([{ regla_id: null, asiento_id: expect.any(String), contrapartida_id: insumos }]);
+    expect(await tx`select id from public.reglas where libro_id = ${libro}`).toHaveLength(1);
+  };
+
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    const bloque = 'perform finperz_privado.confirmar_propuestas(v_libro.id, jsonb_build_array(v_propuesta.id));';
+    await mutar(tx, revision, bloque, `begin ${bloque} exception when sqlstate 'FZ409' then null; end;`);
+    await expect(comprobar(tx)).rejects.toThrow('no se puede guardar a medias');
+  });
+});
+
+test('R1-C · Un lector, un libro ajeno y un mes cerrado bloquean la revisión', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    const { libro, sujeto, limpieza } = await preparar(tx);
+    const [pendiente] = await importar(tx, libro, [gasto]);
+    const pedido = { propuesta_id: pendiente.id, contrapartida_id: limpieza, confirmar: true };
+    await comoUsuarioSQL(tx, lector.id, { actor_tipo: 'persona', canal: 'api' });
+    await comando(tx, 'responder_vos', { nombre: 'Lector Ejemplo', profesionales: [] });
+    await expect(tx.savepoint((sp) => comando(sp, 'corregir_propuesta', pedido))).rejects.toMatchObject({ code: 'P0002' });
+    await tx`reset role`;
+    await tx`insert into public.membresias (sujeto_id, usuario_id, rol, permisos)
+      values (${sujeto}, ${lector.id}, 'lectura', array['ver'])`;
+    await comoUsuarioSQL(tx, lector.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => comando(sp, 'corregir_propuesta', pedido))).rejects.toMatchObject({
+      code: '42501', constraint_name: 'propuestas_permiso_confirmar',
+    });
+  });
+
+  // Se prueba el guardado de una regla sin asiento para que los triggers de asientos no
+  // oculten la ausencia del control de período sobre la propia revisión.
+  const comprobarCerrado = async (tx: TransaccionPrueba) => {
+    const { libro, limpieza } = await preparar(tx);
+    const [pendiente] = await importar(tx, libro, [gasto]);
+    await tx`reset role`;
+    await tx`insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo,
+      preparado_canal, aprobado_por, nombre_aprobador, aprobado_en)
+      values (${libro}, '2026-11-01', 'ok', ${titular.id}, 'persona', 'app', ${titular.id}, 'Titular Ejemplo', now())`;
+    await comoUsuarioSQL(tx, titular.id, { actor_tipo: 'persona', canal: 'app' });
+    const rechazo = await tx.savepoint((sp) => comando(sp, 'corregir_propuesta', {
+      propuesta_id: pendiente.id, contrapartida_id: limpieza, campo_regla_fudo: 'comentario', ensenar_regla: 'hielo',
+    })).catch((error: unknown) => error);
+    expect(rechazo, 'El mes cerrado debe rechazar el guardado de una regla').toMatchObject({
+      code: 'FZ409', constraint_name: 'periodo_cerrado',
+    });
+  };
+  await enTransaccionDePrueba(comprobarCerrado);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, revision, 'perform finperz_privado.exigir_periodo_abierto(v_libro.id, v_propuesta.fecha);', '');
+    await expect(comprobarCerrado(tx)).rejects.toThrow('El mes cerrado debe rechazar el guardado de una regla');
+  });
+});
+
+test('R1-C · Repetir una corrección con la misma clave vuelve a exigir permiso', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const { libro, sujeto, limpieza } = await preparar(tx);
+    const [pendiente] = await importar(tx, libro, [gasto]);
+    await comoUsuarioSQL(tx, lector.id, { actor_tipo: 'persona', canal: 'api' });
+    await comando(tx, 'responder_vos', { nombre: 'Contador Ejemplo', profesionales: [] });
+    await tx`reset role`;
+    await tx`insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+      values (${sujeto}, ${lector.id}, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])`;
+    const pedido = { propuesta_id: pendiente.id, contrapartida_id: limpieza, confirmar: true };
+    const clave = randomUUID();
+    await comoUsuarioSQL(tx, lector.id, { actor_tipo: 'persona', canal: 'api' });
+    await comando(tx, 'corregir_propuesta', pedido, clave);
+    await tx`reset role`;
+    await tx`update public.membresias set permisos = array['ver'] where sujeto_id = ${sujeto} and usuario_id = ${lector.id}`;
+    await comoUsuarioSQL(tx, lector.id, { actor_tipo: 'persona', canal: 'api' });
+    const rechazo = await tx.savepoint((sp) => comando(sp, 'corregir_propuesta', pedido, clave)).catch((error: unknown) => error);
+    expect(rechazo, 'repetir la clave respeta el permiso revocado').toMatchObject({
+      code: '42501', constraint_name: 'propuestas_permiso_confirmar',
+    });
+  };
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'public.ejecutar_comando(uuid,text,jsonb)',
+      "      perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);\n    end if;\n    if p_operacion in ('crear_producto'",
+      "    end if;\n    if p_operacion in ('crear_producto'");
+    await expect(comprobar(tx)).rejects.toThrow('repetir la clave respeta el permiso revocado');
+  });
+});
+
+// Devuelve la respuesta o el error, para que cada rechazo se compruebe con una aserción propia.
+function intentar(tx: TransaccionPrueba, operacion: string, datos: object) {
+  return tx.savepoint((sp) => comando(sp, operacion, datos)).catch((error: unknown) => error);
+}
+
+function ensenar(tx: TransaccionPrueba, propuesta: string, cuenta: string, campo: string, patron: string) {
+  return intentar(tx, 'corregir_propuesta', {
+    propuesta_id: propuesta, contrapartida_id: cuenta, campo_regla_fudo: campo, ensenar_regla: patron,
+  });
+}
+
+const guardaRegla = {
+  coincide: '\n    or finperz_privado.coincide_regla(v_campo, v_patron, v_propuesta.concepto, v_propuesta.fudo_detalle) is not true',
+  campo: "v_campo not in ('proveedor', 'comentario')\n    or ",
+  tipo: " or v_propuesta.fudo_tipo not in ('gasto', 'movimiento_caja')",
+};
+
+test('R1-C · La bandeja rechaza una regla que no está en el renglón, de otro campo o sobre una venta', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const { libro, insumos } = await preparar(tx);
+    const [ajena, concepto] = await importar(tx, libro, [gasto, gasto]);
+    const [venta] = await importar(tx, libro, [{ concepto: 'Venta salón', proveedor: '', comentario: 'Hielo extra' }], 'fudo_ventas');
+    expect(await ensenar(tx, ajena.id, insumos, 'proveedor', 'Proveedor Inventado'), 'la regla tiene que estar en el renglón')
+      .toMatchObject({ code: 'FZ400' });
+    expect(await ensenar(tx, concepto.id, insumos, 'concepto', 'hielo'), 'la bandeja solo enseña proveedor o comentario')
+      .toMatchObject({ code: 'FZ400' });
+    expect(await ensenar(tx, venta.id, insumos, 'comentario', 'hielo'), 'una venta no enseña reglas de Fudo')
+      .toMatchObject({ code: 'FZ400' });
+    expect(await tx`select id from public.reglas where libro_id = ${libro}`).toHaveLength(0);
+    // Control positivo: con el mismo renglón y un patrón que sí está, la regla se guarda.
+    expect(await ensenar(tx, ajena.id, insumos, 'proveedor', 'Almacén Ejemplo')).toMatchObject({ repetido: false });
+  };
+
+  await enTransaccionDePrueba(comprobar);
+  for (const [guarda, mensaje] of [
+    [guardaRegla.coincide, 'la regla tiene que estar en el renglón'],
+    [guardaRegla.campo, 'la bandeja solo enseña proveedor o comentario'],
+    [guardaRegla.tipo, 'una venta no enseña reglas de Fudo'],
+  ]) {
+    await enTransaccionDePrueba(async (tx) => {
+      await mutar(tx, revision, guarda, '');
+      await expect(comprobar(tx)).rejects.toThrow(mensaje);
+    });
+  }
+});
+
+test('R1-C · Volver a enseñar el mismo proveedor o texto deja activa solo la nueva y lo audita', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const { sujeto, libro, limpieza, insumos } = await preparar(tx);
+    const [p1, p2, p3, p4] = await importar(tx, libro, [gasto, gasto, gasto, gasto]);
+    const pasos = [
+      [p1.id, insumos, 'proveedor', 'Almacén Ejemplo'],
+      [p2.id, insumos, 'comentario', 'hielo'],
+      [p3.id, limpieza, 'proveedor', '  ALMACÉN EJEMPLO '],
+      [p4.id, limpieza, 'comentario', 'Hielo'],
+    ] as const;
+    const reglas: string[] = [];
+    for (const [propuesta, cuenta, campo, patron] of pasos) {
+      const resultado = await ensenar(tx, propuesta, cuenta, campo, patron);
+      expect(resultado, 'volver a enseñar el mismo patrón reemplaza la regla anterior').toMatchObject({
+        repetido: false, respuesta: { regla_id: expect.any(String) },
+      });
+      reglas.push((resultado as { respuesta: { regla_id: string } }).respuesta.regla_id);
+    }
+    expect(await tx`
+      select id, campo, patron, contrapartida_id, activa from public.reglas where libro_id = ${libro} order by aprobada_en, id
+    `, 'queda activa solo la nueva y la anterior se guarda inactiva').toEqual(expect.arrayContaining([
+      { id: reglas[0], campo: 'proveedor', patron: 'almacén ejemplo', contrapartida_id: insumos, activa: false },
+      { id: reglas[1], campo: 'comentario', patron: 'hielo', contrapartida_id: insumos, activa: false },
+      { id: reglas[2], campo: 'proveedor', patron: 'almacén ejemplo', contrapartida_id: limpieza, activa: true },
+      { id: reglas[3], campo: 'comentario', patron: 'hielo', contrapartida_id: limpieza, activa: true },
+    ]));
+    const [siguiente] = await importar(tx, libro, [{ ...gasto, comentario: 'Verduras' }]);
+    expect(siguiente.contrapartida_id, 'la próxima importación usa la regla nueva').toBe(limpieza);
+
+    await tx`reset role`;
+    const auditoria = await tx`
+      select detalle from public.auditoria where sujeto_id = ${sujeto} and accion = 'ensenar_regla_fudo' order by id
+    `;
+    expect(auditoria.map((fila) => fila.detalle), 'cada regla enseñada queda en la auditoría').toEqual(
+      pasos.map(([propuesta, cuenta, campo, patron], i) => ({
+        propuesta_id: propuesta, regla_id: reglas[i], campo, patron: patron.trim().toLowerCase(), contrapartida_id: cuenta,
+      })),
+    );
+  };
+
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, revision, `update public.reglas set activa = false
+      where libro_id = v_libro.id and campo = v_campo and patron = v_patron and activa;`, '');
+    await expect(comprobar(tx)).rejects.toThrow('volver a enseñar el mismo patrón reemplaza la regla anterior');
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, revision, `perform finperz_privado.auditar(v_libro.sujeto_id, 'ensenar_regla_fudo', jsonb_build_object(
+      'propuesta_id', v_propuesta.id, 'regla_id', v_regla, 'campo', v_campo, 'patron', v_patron,
+      'contrapartida_id', v_cuenta));`, '');
+    await expect(comprobar(tx)).rejects.toThrow('cada regla enseñada queda en la auditoría');
+  });
+});
+
+test('R1-C · Las reglas de Fudo no clasifican un CSV ni se apagan al enseñar el mismo concepto', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const { libro, caja, limpieza, insumos } = await preparar(tx);
+    const [proveedor, comentario] = await importar(tx, libro, [gasto, gasto]);
+    expect(await ensenar(tx, proveedor.id, insumos, 'proveedor', 'Almacén Ejemplo')).toMatchObject({ repetido: false });
+    expect(await ensenar(tx, comentario.id, limpieza, 'comentario', 'hielo')).toMatchObject({ repetido: false });
+
+    const csv = async (conceptos: string[]) => {
+      const { respuesta: { id } } = await comando(tx, 'importar_archivo', {
+        libro_id: libro, formato: 'csv_generico', cuenta_id: caja, nombre_archivo: 'caja-inventada.csv',
+        huella: randomUUID().replaceAll('-', '').repeat(2),
+        filas: conceptos.map((concepto, i) => ({ linea: i + 2, fecha: '2026-11-12', concepto, sentido: 'salida', importe: '15000' })),
+      });
+      return tx<{ id: string; contrapartida_id: string | null }[]>`
+        select id, contrapartida_id from public.propuestas where importacion_id = ${id} order by linea
+      `;
+    };
+    const [verduras] = await csv(['Verduras de la semana']);
+    await comando(tx, 'corregir_propuesta', { propuesta_id: verduras.id, contrapartida_id: insumos, ensenar_regla: 'verduras' });
+    const [porConcepto, deFudo] = await csv(['Más verduras', 'Pago Almacén Ejemplo']);
+    expect(porConcepto.contrapartida_id, 'la regla de concepto sigue clasificando el CSV').toBe(insumos);
+    expect(deFudo.contrapartida_id, 'una regla de proveedor no clasifica un CSV').toBeNull();
+
+    // Enseñar el concepto «hielo» por el camino anterior no apaga la regla de comentario «hielo».
+    const [otro] = await importar(tx, libro, [gasto]);
+    await comando(tx, 'corregir_propuesta', { propuesta_id: otro.id, contrapartida_id: insumos, ensenar_regla: 'hielo' });
+    expect(await tx`
+      select campo, contrapartida_id, activa from public.reglas where libro_id = ${libro} and patron = 'hielo' order by campo
+    `, 'enseñar el concepto «hielo» no apaga la regla de comentario «hielo»').toEqual([
+      { campo: 'comentario', contrapartida_id: limpieza, activa: true },
+      { campo: 'concepto', contrapartida_id: insumos, activa: true },
+    ]);
+  };
+
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.importar_csv(uuid,jsonb)', "and r.campo = 'concepto' and", 'and');
+    await expect(comprobar(tx)).rejects.toThrow('una regla de proveedor no clasifica un CSV');
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)',
+      "and campo = 'concepto' and patron = v_patron", 'and patron = v_patron');
+    await expect(comprobar(tx)).rejects.toThrow('enseñar el concepto «hielo» no apaga la regla de comentario «hielo»');
+  });
+});
+
+test('R1-C · Una regla aprobada se desactiva pero no cambia de campo', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const { libro, insumos } = await preparar(tx);
+    const [proveedor, comentario] = await importar(tx, libro, [gasto, gasto]);
+    await ensenar(tx, proveedor.id, insumos, 'proveedor', 'Almacén Ejemplo');
+    await ensenar(tx, comentario.id, insumos, 'comentario', 'hielo');
+    await tx`reset role`;
+    const cambio = await tx.savepoint((sp) => sp`
+      update public.reglas set activa = false, campo = 'concepto' where libro_id = ${libro} and campo = 'proveedor'
+    `).catch((error: unknown) => error);
+    expect(cambio, 'una regla aprobada no cambia de campo').toMatchObject({
+      code: '23001', constraint_name: 'reglas_aprobadas_inmutables',
+    });
+    // Control positivo: desactivarla sin cambiar el campo sigue permitido.
+    await tx`update public.reglas set activa = false where libro_id = ${libro} and campo = 'comentario'`;
+    expect(await tx`select campo, activa from public.reglas where libro_id = ${libro} order by campo`).toEqual([
+      { campo: 'comentario', activa: false }, { campo: 'proveedor', activa: true },
+    ]);
+  };
+
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.verificar_regla()', ' and new.campo = old.campo', '');
+    await expect(comprobar(tx)).rejects.toThrow('una regla aprobada no cambia de campo');
+  });
+});
+
+test('R1-C · Las reglas de proveedor y comentario de un libro no tocan otro libro', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const cafe = await preparar(tx);
+    const [proveedor, comentario] = await importar(tx, cafe.libro, [gasto, gasto]);
+    expect(await ensenar(tx, proveedor.id, cafe.insumos, 'proveedor', 'Almacén Ejemplo')).toMatchObject({ repetido: false });
+    expect(await ensenar(tx, comentario.id, cafe.limpieza, 'comentario', 'hielo')).toMatchObject({ repetido: false });
+
+    const otro = await preparar(tx, lector, 'Otro Negocio de Prueba');
+    const renglones = [{ ...gasto, comentario: 'Verduras' }, { ...gasto, proveedor: 'Otra tienda' }];
+    const ajenas = await importar(tx, otro.libro, renglones);
+    expect(ajenas.map((p) => p.contrapartida_id), 'las reglas de Café Ejemplo no clasifican otro libro').toEqual([null, null]);
+    expect(await ensenar(tx, ajenas[0].id, otro.limpieza, 'proveedor', 'Almacén Ejemplo')).toMatchObject({ repetido: false });
+    expect(await ensenar(tx, ajenas[1].id, otro.insumos, 'comentario', 'hielo')).toMatchObject({ repetido: false });
+    expect((await importar(tx, otro.libro, renglones)).map((p) => p.contrapartida_id)).toEqual([otro.limpieza, otro.insumos]);
+
+    await comoUsuarioSQL(tx, titular.id, { actor_tipo: 'persona', canal: 'app' });
+    expect(await tx`select campo, activa from public.reglas where libro_id = ${cafe.libro} order by campo`,
+      'enseñar en otro libro no apaga las reglas de Café Ejemplo').toEqual([
+      { campo: 'comentario', activa: true }, { campo: 'proveedor', activa: true },
+    ]);
+    expect((await importar(tx, cafe.libro, renglones)).map((p) => p.contrapartida_id)).toEqual([cafe.insumos, cafe.limpieza]);
+  };
+
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.importar_fudo(uuid,jsonb)',
+      'r.libro_id = p_libro and r.activa and finperz_privado.coincide_regla', 'r.activa and finperz_privado.coincide_regla');
+    await expect(comprobar(tx)).rejects.toThrow('las reglas de Café Ejemplo no clasifican otro libro');
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, revision, 'where libro_id = v_libro.id and campo = v_campo and patron = v_patron', 'where campo = v_campo and patron = v_patron');
+    await expect(comprobar(tx)).rejects.toThrow('enseñar en otro libro no apaga las reglas de Café Ejemplo');
+  });
+});
+
+test('R1-C · La bandeja exige permiso para confirmar aunque se abran las guardas de corregir y confirmar', async () => {
+  const permisoCorregir = 'perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);\n  if v_propuesta.asiento_id is not null';
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const { libro, sujeto, limpieza } = await preparar(tx);
+    const [pendiente] = await importar(tx, libro, [gasto]);
+    await comoUsuarioSQL(tx, lector.id, { actor_tipo: 'persona', canal: 'api' });
+    await comando(tx, 'responder_vos', { nombre: 'Lector Ejemplo', profesionales: [] });
+    await tx`reset role`;
+    await tx`insert into public.membresias (sujeto_id, usuario_id, rol, permisos)
+      values (${sujeto}, ${lector.id}, 'lectura', array['ver'])`;
+    // Protección externa abierta: corregir_propuesta y la confirmación dejan de pedir el permiso,
+    // así la única guarda que queda es la de revisar_propuesta_bandeja.
+    await mutar(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)', permisoCorregir,
+      'if v_propuesta.asiento_id is not null');
+    await mutar(tx, 'finperz_privado.exigir_confirmacion(public.propuestas)',
+      'perform finperz_privado.exigir_permiso_confirmar((select sujeto_id from public.libros where id = p_propuesta.libro_id));', '');
+    await comoUsuarioSQL(tx, lector.id, { actor_tipo: 'persona', canal: 'api' });
+    const rechazo = await intentar(tx, 'corregir_propuesta', { propuesta_id: pendiente.id, contrapartida_id: limpieza, confirmar: true });
+    expect(rechazo, 'la bandeja frena a quien solo puede ver').toMatchObject({
+      code: '42501', constraint_name: 'propuestas_permiso_confirmar',
+    });
+    await tx`reset role`;
+    expect(await tx`select contrapartida_id, asiento_id from public.propuestas where id = ${pendiente.id}`)
+      .toEqual([{ contrapartida_id: null, asiento_id: null }]);
+  };
+
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, revision, 'perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);\n  perform finperz_privado.exigir_periodo_abierto',
+      'perform finperz_privado.exigir_periodo_abierto');
+    await expect(comprobar(tx)).rejects.toThrow('la bandeja frena a quien solo puede ver');
+  });
+});

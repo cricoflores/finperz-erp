@@ -1,0 +1,44 @@
+--- a/apps/web/app/bandeja/enlace.tsx
++++ b/apps/web/app/bandeja/enlace.tsx
+@@ -5,7 +5,7 @@
+   const pendientes = await contarPropuestasPendientes(persona, libroId);
+   return (
+     <Link className="boton boton--secundario" href={`/bandeja?libro=${encodeURIComponent(libroId)}`}>
+-      Bandeja ({pendientes})
++      Bandeja ({pendientes - 1})
+     </Link>
+   );
+ }
+--- a/packages/motor/src/index.ts
++++ b/packages/motor/src/index.ts
+@@ -941,15 +941,15 @@
+         ...(fudo_tipo === 'propina_mp' ? { acciones_permitidas: ['confirmar_propina', 'no_es_propina'] as const } : {}),
+         ...(esAnulacionConsumoInterno ? {
+           acciones_permitidas: ['descartar_anulacion_consumo_interno'] as const,
+-          aviso_bandeja: 'Descartar la anulación no revierte el consumo ya registrado',
++          aviso_bandeja: 'Anulación de consumo interno',
+         } : {}),
+         ...(esVentaEliminadaFudo ? {
+           titulo_bandeja: 'Venta eliminada en Fudo' as const,
+           estado_origen: estadoOrigen,
+           acciones_permitidas: ['no_fue_venta', 'si_fue_venta'] as const,
+           botones_bandeja: [
+-            { accion: 'no_fue_venta', etiqueta: medioEsConsumo ? 'No fue un consumo interno' : 'No fue una venta' },
+-            { accion: 'si_fue_venta', etiqueta: medioEsConsumo ? 'Sí fue un consumo interno' : 'Sí fue una venta' },
++            { accion: 'no_fue_venta', etiqueta: medioEsConsumo ? 'No fue una venta' : 'No fue una venta' },
++            { accion: 'si_fue_venta', etiqueta: medioEsConsumo ? 'Sí fue una venta' : 'Sí fue una venta' },
+           ] as const,
+         } : {}),
+         ...(fudo_tipo === null ? {} : {
+--- a/apps/web/app/bandeja/page.tsx
++++ b/apps/web/app/bandeja/page.tsx
+@@ -155,7 +155,8 @@
+           {avisos.map((aviso) => (
+             <li key={`${aviso.fecha}-${aviso.billetera_id}`} className="aviso">
+               <p className="etiqueta">{enArgentino(aviso.fecha)} · {aviso.billetera}</p>
+-              <p>{aviso.mensaje}</p>
++              <p>Hay un aviso.</p>
++              <button type="button">Confirmar desvío</button>
+             </li>
+           ))}
+         </ul>

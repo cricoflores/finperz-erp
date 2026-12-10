@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { leerPersona } from '../../../auth/sesion';
+import { EnlaceBandeja } from '../../bandeja/enlace';
 import { Disposicion } from '../../disposicion';
 import { VistaDeSesion } from '../../historial';
 import { listarLibrosVisibles, resolverLibroActivo } from '../../libro-actual';
@@ -44,7 +45,8 @@ export default async function PaginaImportarFudo({ searchParams }: { searchParam
 
         <FormularioImportarFudo libroId={activo.libroId} />
 
-        <div className="acciones">
+        <nav className="acciones" aria-label="Menú del negocio">
+          <EnlaceBandeja persona={persona} libroId={activo.libroId} />
           <Link className="boton boton--secundario" href={`/configuracion/productos?libro=${encodeURIComponent(activo.libroId)}`}>
             Productos
           </Link>
@@ -54,7 +56,7 @@ export default async function PaginaImportarFudo({ searchParams }: { searchParam
           <Link className="boton boton--secundario" href={`/?sujeto=${encodeURIComponent(activo.sujetoId)}`}>
             Volver al inicio
           </Link>
-        </div>
+        </nav>
       </VistaDeSesion>
     </Disposicion>
   );

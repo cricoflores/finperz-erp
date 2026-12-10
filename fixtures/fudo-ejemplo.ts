@@ -192,3 +192,35 @@ export function fudoMovimientosCajaEjemplo(): Promise<Uint8Array> {
     ],
   });
 }
+
+// Gastos pequeños para comparar proveedor, comentario y categoría por separado.
+export function fudoGastosBandeja(filas: { id: string; proveedor: string; comentario: string; categoria?: string }[]) {
+  const { hojaGastos, hojaPagos, gastos, pagos } = ENCABEZADOS_FUDO.gastos;
+  return armarXlsx({
+    [hojaGastos]: [
+      ...TITULO_GASTOS,
+      [gastos.id, gastos.fecha, gastos.proveedor, gastos.categoria, gastos.comentario, gastos.estadoPago, gastos.importe, gastos.cancelado],
+      ...filas.map((f) => [f.id, '10/11/2026', f.proveedor, f.categoria ?? 'Varios', f.comentario, 'Pagado', '320,50', 'No']),
+    ],
+    [hojaPagos]: [
+      ['Café Ejemplo · Pagos de gastos'],
+      [pagos.gastoId, pagos.pagoId, pagos.fecha, pagos.importe, pagos.medioPago, pagos.deCaja, pagos.caja, pagos.cancelado],
+      ...filas.map((f) => [f.id, `pago-${f.id}`, '10/11/2026', '320,50', 'Efectivo', 'Si', 'Caja Principal', 'No']),
+    ],
+  });
+}
+
+export function fudoVentasBandeja(filas: { id: string; medio: string; estado: string; importe: string; dia: string }[]) {
+  const { hojaVentas, hojaPagos, ventas, pagos } = ENCABEZADOS_FUDO.ventas;
+  return armarXlsx({
+    [hojaVentas]: [
+      ...TITULO_VENTAS,
+      [ventas.id, ventas.fecha, ventas.estado, ventas.medioPago, ventas.total, ventas.tipoVenta],
+      ...filas.filter((f) => !f.importe.startsWith('-')).map((f) => [f.id, f.dia, f.estado, f.medio, f.importe, 'Local']),
+    ],
+    [hojaPagos]: [
+      [pagos.ventaId, pagos.fecha, pagos.medioPago, pagos.importe, pagos.cancelado],
+      ...filas.map((f) => [f.id, `${f.dia} 14:00`, f.medio, f.importe, 'No']),
+    ],
+  });
+}

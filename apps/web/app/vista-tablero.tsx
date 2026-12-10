@@ -1,5 +1,7 @@
 import Link from 'next/link';
+import type { ActorOperacion } from '@finperz/motor';
 import type { ReactNode } from 'react';
+import { EnlaceBandeja } from './bandeja/enlace';
 import { Disposicion } from './disposicion';
 import { VistaDeSesion } from './historial';
 import { enArgentino, type Tablero } from './tablero';
@@ -67,7 +69,7 @@ function SelectorNegocios({ negocios, activoId }: { negocios: NegocioOpcion[]; a
   );
 }
 
-export function TableroVacio({ tablero }: { tablero: Tablero }) {
+export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; tablero: Tablero }) {
   const { sujetoId, libroId, negocio, negocios, abierto, esDueno, apruebaCierre } = tablero;
   if (!abierto) {
     return (
@@ -75,7 +77,8 @@ export function TableroVacio({ tablero }: { tablero: Tablero }) {
         <VistaDeSesion>
           <SelectorNegocios negocios={negocios} activoId={sujetoId} />
           <Foto etiqueta={negocio} titulo="Este libro todavía no se abrió." />
-          <div className="acciones">
+          <nav className="acciones" aria-label="Menú del negocio">
+            <EnlaceBandeja persona={persona} libroId={libroId} />
             <Link className="boton boton--secundario" href={`/importar/fudo?libro=${encodeURIComponent(libroId)}`}>
               Importar Fudo
             </Link>
@@ -87,7 +90,7 @@ export function TableroVacio({ tablero }: { tablero: Tablero }) {
                 Nueva cuenta
               </Link>
             )}
-          </div>
+          </nav>
           <Salir />
         </VistaDeSesion>
       </Disposicion>
@@ -126,7 +129,8 @@ export function TableroVacio({ tablero }: { tablero: Tablero }) {
           )}
         </div>
         <SelectorNegocios negocios={negocios} activoId={sujetoId} />
-        <div className="acciones">
+        <nav className="acciones" aria-label="Menú del negocio">
+          <EnlaceBandeja persona={persona} libroId={libroId} />
           <Link className="boton boton--secundario" href={`/importar/fudo?libro=${encodeURIComponent(libroId)}`}>
             Importar Fudo
           </Link>
@@ -138,7 +142,7 @@ export function TableroVacio({ tablero }: { tablero: Tablero }) {
               Nueva cuenta
             </Link>
           )}
-        </div>
+        </nav>
         <Salir />
       </VistaDeSesion>
     </Disposicion>
