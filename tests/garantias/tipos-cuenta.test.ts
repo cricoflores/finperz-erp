@@ -23,7 +23,7 @@ import { GET as verSujeto } from '../../apps/web/app/api/v1/sujetos/[id]/route';
 import { POST as crearSujeto } from '../../apps/web/app/api/v1/sujetos/route';
 import { POST as app } from '../../apps/web/app/app/operaciones/[operacion]/route';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
-import { comoUsuarioSQL, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion } from './entorno';
+import { comoUsuarioSQL, conEstado, contexto, despacharCorreosDePrueba, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion } from './entorno';
 
 beforeAll(prepararMotor);
 afterAll(liberarMotor);
@@ -1653,11 +1653,10 @@ test('R1-A5 (#105) · alta de cuenta tipo banco bajo 1.1.01.03, auditoría (G7),
   const { persona, sujeto, libro } = await libroNuevo();
   const otro = await entrar(`banco-otro-${randomUUID()}@example.com`, true);
   const correoContador = `banco-contador-${randomUUID()}@example.com`;
-  const contador = await entrar(correoContador, true);
-
   const { id: invitacion } = await conEstado(invitar(solicitud(persona.token, `/sujetos/${sujeto}/invitaciones`, 'POST', {
     correo: correoContador,
   }), contexto(sujeto)), 201);
+  const contador = await entrar(correoContador, false);
   await conEstado(aceptar(solicitud(contador.token, '/invitaciones', 'POST', { invitacion_id: invitacion })), 201);
   await conEstado(cambiarPermisos(solicitud(persona.token, `/sujetos/${sujeto}/permisos`, 'PATCH', {
     usuario_id: contador.id, permisos: ['ver', 'confirmar_propuestas'],
@@ -1789,4 +1788,6 @@ test('R1-A5 (#105) · alta de cuenta tipo banco bajo 1.1.01.03, auditoría (G7),
       'if false then raise insufficient_privilege; end if;');
     await expect(comprobarSoloDueno(tx)).rejects.toMatchObject(enRojo);
   });
+
+  expect(await despacharCorreosDePrueba()).toEqual({ enviados: 0, fallidos: 0 });
 });
