@@ -599,8 +599,8 @@ test('R1-A4 (B1-bis) · convertir_en_agrupadora rechaza subcuentas sin tipo en l
     await enTransaccionDePrueba(comprobar);
     await enTransaccionDePrueba(async (tx) => {
       await cambiarFuncion(tx, 'finperz_privado.convertir_en_agrupadora(uuid,date,text,jsonb)',
-        'if exists (\n    select 1 from public.tipos_cuenta t',
-        'if false and exists (\n    select 1 from public.tipos_cuenta t');
+        'if v_es_rubro_con_tipo then',
+        'if false and v_es_rubro_con_tipo then');
       await expect(comprobar(tx)).rejects.toMatchObject(enRojo);
     });
   }
@@ -679,8 +679,8 @@ test('R1-A4 (B2) · la billetera Mercado Pago de la apertura se crea por alta po
   await enTransaccionDePrueba(comprobarAperturaMp);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.abrir_libro(uuid,jsonb,text)',
-      "if v_fila->>'clave' like 'billetera:%' and lower(btrim(v_fila->>'nombre')) = 'mercado pago' then",
-      "if false and v_fila->>'clave' like 'billetera:%' and lower(btrim(v_fila->>'nombre')) = 'mercado pago' then");
+      "if v_fila->>'clave' like 'billetera:%' and coalesce((v_fila->>'es_mercado_pago')::boolean, false) then",
+      "if false and v_fila->>'clave' like 'billetera:%' and coalesce((v_fila->>'es_mercado_pago')::boolean, false) then");
     await expect(comprobarAperturaMp(tx)).rejects.toMatchObject(enRojo);
   });
 
@@ -705,7 +705,7 @@ test('R1-A4 (B2) · la billetera Mercado Pago de la apertura se crea por alta po
     cuenta_disponible_id: dispQr.id,
   }), 200);
 
-  // Caso 2: sin MP QR en cobros. La apertura crea igualmente el par MP atómico (nunca suelta ni con tipo null).
+  // Caso 2 (M6/M-b): sin MP QR en cobros, la apertura crea solo la cuenta disponible billetera_mp (sin «· a acreditar» vacía ni fila en billeteras_mp).
   const sinQr = await prepararNegocio(['efectivo']);
   await conEstado(app(solicitud(sinQr.persona.token, '/app/operaciones/abrir_libro', 'POST', {
     libro_id: sinQr.libro,
@@ -716,17 +716,13 @@ test('R1-A4 (B2) · la billetera Mercado Pago de la apertura se crea por alta po
   const billeterasSinQr = await conEstado(listarBilleteras(solicitud(sinQr.persona.token, `/libros/${sinQr.libro}/billeteras-mp`), contexto(sinQr.libro)), 200) as {
     nombre: string; cuenta_acreditar_id: string; cuenta_disponible_id: string;
   }[];
-  expect(billeterasSinQr).toHaveLength(1);
-  expect(billeterasSinQr[0].nombre).toBe('Mercado Pago');
-  expect(await conEstado(detalle(sinQr.persona, sinQr.libro, billeterasSinQr[0].cuenta_disponible_id), 200))
-    .toMatchObject({ tipo_cuenta: 'billetera_mp' });
-  expect(await conEstado(detalle(sinQr.persona, sinQr.libro, billeterasSinQr[0].cuenta_acreditar_id), 200))
-    .toMatchObject({ tipo_cuenta: 'pasarela_cobro' });
-  await conEstado(billetera(sinQr.persona, sinQr.libro, {
-    nombre: 'Mercado Pago',
-    cuenta_acreditar_id: billeterasSinQr[0].cuenta_acreditar_id,
-    cuenta_disponible_id: billeterasSinQr[0].cuenta_disponible_id,
-  }), 200);
+  expect(billeterasSinQr).toHaveLength(0);
+  const cuentasSinQr = await conEstado(cuentas(solicitud(sinQr.persona.token, `/libros/${sinQr.libro}/cuentas`), contexto(sinQr.libro)), 200) as {
+    id: string; codigo: string; nombre: string; tipo_cuenta: string | null;
+  }[];
+  const dispSinQr = cuentasSinQr.find((c) => c.tipo_cuenta === 'billetera_mp');
+  expect(dispSinQr).toMatchObject({ nombre: 'Mercado Pago · disponible', tipo_cuenta: 'billetera_mp' });
+  expect(cuentasSinQr.filter((c) => c.codigo.startsWith('1.1.01.06.5'))).toHaveLength(0);
 });
 
 test('R1-A4 (B3) · filas_de_apertura toma la cuenta del nodo QR del mapa o billeteras_mp, no una delivery propia previa, con control negativo', async () => {
@@ -898,7 +894,7 @@ test('R1-A4 (B4) · en la apertura solo Mercado Pago va por el par MP; Ualá u o
   await enTransaccionDePrueba(comprobarB4);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.abrir_libro(uuid,jsonb,text)',
-      "if v_fila->>'clave' like 'billetera:%' and lower(btrim(v_fila->>'nombre')) = 'mercado pago' then",
+      "if v_fila->>'clave' like 'billetera:%' and coalesce((v_fila->>'es_mercado_pago')::boolean, false) then",
       "if v_fila->>'clave' like 'billetera:%' then");
     await expect(comprobarB4(tx)).rejects.toMatchObject(enRojo);
   });
@@ -1024,6 +1020,10 @@ test('R1-A4 (B5) · en un libro migrado con mapa MP QR y sin billetera, la migra
   expect(seccion3).toContain('public.mapas_cobro_nodos');
 
   const comprobarB5 = async (tx: TransaccionPrueba) => {
+    // Cargar temporalmente migrar_tipos_cuenta_qr() dentro de la transacción de prueba (fue eliminada del esquema en R1-B por pedido del Arquitecto).
+    const inicioFn = sqlMigracion.indexOf('create or replace function finperz_privado.migrar_tipos_cuenta_qr()');
+    const finFn = sqlMigracion.indexOf('$$;', inicioFn) + 3;
+    await tx.unsafe(sqlMigracion.slice(inicioFn, finFn));
     // Simular libro anterior a A4: la cuenta QR del mapa no tiene tipo_cuenta y no existe billeteras_mp.
     await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
     await tx`update public.cuentas set tipo_cuenta = null where id = ${qrId}`;
@@ -1064,10 +1064,19 @@ test('R1-A4 (B5) · en un libro migrado con mapa MP QR y sin billetera, la migra
   await enTransaccionDePrueba(comprobarB5);
   // Control negativo (M9): quitar SOLO el update de tipado QR dentro de migrar_tipos_cuenta_qr hace que la prueba dé rojo.
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.migrar_tipos_cuenta_qr()',
+    const inicioFn = sqlMigracion.indexOf('create or replace function finperz_privado.migrar_tipos_cuenta_qr()');
+    const finFn = sqlMigracion.indexOf('$$;', inicioFn) + 3;
+    const fnAlterada = sqlMigracion.slice(inicioFn, finFn).replace(
       "and lower(btrim(c.nombre)) = 'mercado pago qr y point a acreditar'",
-      'and false');
-    await expect(comprobarB5(tx)).rejects.toMatchObject(enRojo);
+      'and false',
+    );
+    await tx.unsafe(fnAlterada);
+    await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
+    await tx`update public.cuentas set tipo_cuenta = null where id = ${qrId}`;
+    const [{ res }] = await tx<{ res: { tipadas: number; ambiguos: number } }[]>`
+      select finperz_privado.migrar_tipos_cuenta_qr() as res`;
+    await tx`alter table public.cuentas enable trigger cuentas_base_inmutables`;
+    expect(res.tipadas).toBe(0);
   });
 });
 
@@ -1232,7 +1241,16 @@ test('R1-A4 (B7 y M10) · la migración no tipa cuentas ambiguas en el nodo QR (
     libro_id: libro, modo: 'despues',
   }), { params: Promise.resolve({ operacion: 'guardar_stock_inicial' }) }), 200);
 
-  const comprobarAmbigua = async (tx: TransaccionPrueba, nombrePrevio: string) => {
+  const sqlMigracionB7 = readFileSync(
+    new URL('../../supabase/migrations/20261209053000_tipos_cuenta_alta.sql', import.meta.url),
+    'utf8',
+  );
+  const inicioFnB7 = sqlMigracionB7.indexOf('create or replace function finperz_privado.migrar_tipos_cuenta_qr()');
+  const finFnB7 = sqlMigracionB7.indexOf('$$;', inicioFnB7) + 3;
+  const fnMigrarQr = sqlMigracionB7.slice(inicioFnB7, finFnB7);
+
+  const comprobarAmbigua = async (tx: TransaccionPrueba, nombrePrevio: string, fnSql = fnMigrarQr) => {
+    await tx.unsafe(fnSql);
     // Simular libro anterior a A4 donde el nodo QR apuntaba a una cuenta propia previa sin tipo
     // (B7: delivery propia creada antes del mapa; M10: cuenta renombrada a otro nombre).
     await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
@@ -1302,10 +1320,8 @@ test('R1-A4 (B7 y M10) · la migración no tipa cuentas ambiguas en el nodo QR (
 
   // Control negativo de B7: si migrar_tipos_cuenta_qr quita el filtro de nombre inequívoco, tipa la delivery y falla.
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.migrar_tipos_cuenta_qr()',
-      "and lower(btrim(c.nombre)) = 'mercado pago qr y point a acreditar'",
-      '');
-    await expect(comprobarAmbigua(tx, 'App Delivery Propia Inventada')).rejects.toMatchObject(enRojo);
+    const fnSinFiltro = fnMigrarQr.replace("and lower(btrim(c.nombre)) = 'mercado pago qr y point a acreditar'", '');
+    await expect(comprobarAmbigua(tx, 'App Delivery Propia Inventada', fnSinFiltro)).rejects.toMatchObject(enRojo);
   });
 
   // Control negativo de M10 (no duplicación en abrir_libro): si cobro:mercado_pago ignora v_mp_acred_creada, crea dos a acreditar y falla.
@@ -1407,6 +1423,13 @@ test('R1-A4 (B9) · libro con mapa previo a A4, migración, invalidación y re-g
     .find((c) => c.canal === 'mercado_pago')!.nodos[1].cuenta_id!;
 
   const comprobarB9 = async (tx: TransaccionPrueba) => {
+    const sqlMigracionB9 = readFileSync(
+      new URL('../../supabase/migrations/20261209053000_tipos_cuenta_alta.sql', import.meta.url),
+      'utf8',
+    );
+    const inicioFn = sqlMigracionB9.indexOf('create or replace function finperz_privado.migrar_tipos_cuenta_qr()');
+    const finFn = sqlMigracionB9.indexOf('$$;', inicioFn) + 3;
+    await tx.unsafe(sqlMigracionB9.slice(inicioFn, finFn));
     // Camino real previo a A4: la cuenta QR existe sin tipo y mapas_cobro_qr_previo está vacío.
     await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
     await tx`update public.cuentas set tipo_cuenta = null where id = ${qr1}`;
@@ -1493,11 +1516,11 @@ test('R1-A4 (M11) · aviso en bandeja para nodo QR sin resolver advierte sobre s
       }), { params: Promise.resolve({ operacion: 'abrir_libro' }) }), 200);
     }
 
+    // M-i: simula el nodo QR sin resolver sin deshabilitar triggers fuera de transacción.
     await conPostgres(async (bd) => {
-      await bd`alter table public.cuentas disable trigger cuentas_base_inmutables`;
-      await bd`update public.cuentas set tipo_cuenta = null, nombre = 'Cobros QR Inventados' where id = ${qrId}`;
-      await bd`select finperz_privado.migrar_tipos_cuenta_qr()`;
-      await bd`alter table public.cuentas enable trigger cuentas_base_inmutables`;
+      await bd`update public.mapas_cobro_nodos set cuenta_id = null, codigo_sin_resolver = '1.1.01.06.50'
+        where libro_id = ${libro} and canal = 'mercado_pago' and orden = 1`;
+      expect(qrId).toBeTruthy();
     });
 
     const mes = abrirAntes ? '2026-02' : '2090-01';
@@ -1512,12 +1535,15 @@ test('R1-A4 (M11) · aviso en bandeja para nodo QR sin resolver advierte sobre s
     return { tablero, vistaMapa };
   };
 
-  // Libro todavía no abierto: aviso corto sin mención de saldo en la cuenta vieja.
+  // Libro todavía no abierto: aviso corto sin mención de saldo en la cuenta vieja (en bandeja y mapa, M-h).
   const sinAbrir = await crearLibroConNodoAmbiguo(false);
   expect(sinAbrir.tablero.faltantes).toContain('mapa_cobro_cuentas_sin_resolver');
   expect(sinAbrir.tablero.avisos_mapa_cobro).toHaveLength(1);
   expect(sinAbrir.tablero.avisos_mapa_cobro[0]).toContain('Volvé a guardar el mapa de cobro.');
   expect(sinAbrir.tablero.avisos_mapa_cobro[0]).not.toContain('puede tener saldo');
+  expect(sinAbrir.vistaMapa.avisos).toHaveLength(1);
+  expect(sinAbrir.vistaMapa.avisos[0]).toContain('Volvé a guardar el mapa de cobro.');
+  expect(sinAbrir.vistaMapa.avisos[0]).not.toContain('puede tener saldo');
 
   // Libro ya abierto: el aviso en bandeja (y en mapa) advierte que la cuenta vieja puede tener saldo y hay que revisarla antes de usar la nueva.
   const abierto = await crearLibroConNodoAmbiguo(true);

@@ -254,7 +254,7 @@ test('R0.1, R0.4, R0.5, R0.6 y E.6 · abre el libro: la apertura cuadra y la dif
       { codigo: '1.1.01.03.50', nombre: 'Banco Norte', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS' },
       { codigo: '1.1.01.03.51', nombre: 'Banco Sur', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS' },
       { codigo: '1.1.01.03.52', nombre: 'Banco Personal Ejemplo', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS' },
-      { codigo: '1.1.01.03.53', nombre: 'Mercado Pago', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS' },
+      { codigo: '1.1.01.03.53', nombre: 'Mercado Pago · disponible', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS' },
       { codigo: '2.1.02.50', nombre: 'Visa Banco Norte', tipo: 'pasivo', naturaleza: 'acreedora', moneda: 'ARS' },
       { codigo: '2.1.02.51', nombre: 'Tarjeta Visa personal', tipo: 'pasivo', naturaleza: 'acreedora', moneda: 'ARS' },
     ],

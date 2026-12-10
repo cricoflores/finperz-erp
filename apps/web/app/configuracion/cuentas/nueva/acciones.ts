@@ -28,13 +28,17 @@ export async function crearCuentaPorTipo(_: EstadoNuevaCuenta, campos: FormData)
   const nombre = String(campos.get('nombre') ?? '').trim();
   const moneda = String(campos.get('moneda') ?? 'ARS');
   const cobraQrPoint = campos.get('cobra_qr_point') === 'on';
+  const claveRecibida = String(campos.get('clave_idempotencia') ?? '').trim();
+  const claveIdempotencia = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(claveRecibida)
+    ? claveRecibida
+    : randomUUID();
 
   if (!tipoCuenta) return { error: 'Elegí un tipo de cuenta.' };
   if (!nombre) return { error: 'Escribí un nombre para la cuenta.' };
   if (moneda !== 'ARS' && moneda !== 'USD') return { error: 'Elegí una moneda válida (ARS o USD).' };
 
   try {
-    const respuesta = await ejecutarComando(persona, 'crear_cuenta', randomUUID(), {
+    const respuesta = await ejecutarComando(persona, 'crear_cuenta', claveIdempotencia, {
       libro_id: libroId,
       tipo_cuenta: tipoCuenta,
       nombre,

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { SQL_CONSULTA_MAPA_COBRO } from '../../packages/motor/src/index';
@@ -220,15 +220,24 @@ test('C3 · Mercado Pago acredita una sola billetera, cancela por origen y deja 
     { cuenta_id: qr, debe: '62,50' }, { cuenta_id: ventasSalon, haber: '62,50' },
     { cuenta_id: delivery, debe: '37,75' }, { cuenta_id: ventasDelivery, haber: '37,75' },
   ]), 201);
-  const importar = (datos = reporteMp, clave = randomUUID()) => importarMp(
-    solicitud(persona.token, `/libros/${libro}/importaciones/mercado-pago`, 'POST', datos, clave), contexto(libro));
-  const clave = randomUUID();
-  const primero = await conEstado(importar(reporteMp, clave), 201);
+  // En R1 la ruta HTTP /importaciones/mercado-pago está oculta (404, Criterio 6 #86);
+  // la función interna finperz_privado.importar_creditos_mp queda reservada para R2 y se verifica aquí directamente.
+  await conEstado(importarMp(), 404);
+  const importarInterno = async (datos = reporteMp) => {
+    const huella = createHash('sha256').update(JSON.stringify(datos.filas)).digest('hex');
+    return conPostgres((bd) => bd.begin(async (tx) => {
+      await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+      await tx`reset role`;
+      const [{ r }] = await tx<{ r: Record<string, unknown> }[]>`
+        select finperz_privado.importar_creditos_mp(${libro}::uuid, ${JSON.stringify({ ...datos, huella })}::text::jsonb) as r`;
+      return r;
+    }));
+  };
+  const primero = await importarInterno(reporteMp);
   expect(primero).toMatchObject({ propuestas: 4, clasificadas: 2, repetida: false });
-  expect(await conEstado(importar(reporteMp, clave), 201)).toEqual(primero);
-  expect(await conEstado(importar(), 201)).toEqual({ ...primero, repetida: true });
-  expect(await conEstado(importar({ ...reporteMp, filas: [{ ...reporteMp.filas[0], importe: '6249' }] }), 409))
-    .toMatchObject({ error: expect.stringContaining('ya está en este libro') });
+  expect(await importarInterno(reporteMp)).toEqual({ ...primero, repetida: true });
+  await expect(importarInterno({ ...reporteMp, filas: [{ ...reporteMp.filas[0], importe: '6249' }] }))
+    .rejects.toMatchObject({ code: '23505', constraint_name: 'propuestas_operacion_mp_unica' });
 
   const propuestas = await conEstado(bandeja(solicitud(persona.token, `/libros/${libro}/propuestas`), contexto(libro)), 200);
   expect(propuestas).toHaveLength(4);
@@ -357,8 +366,14 @@ test('control negativo · cambiar Tu estructura retira el mapa anterior de las d
 test('controles negativos · una operación de MP es única por libro y su canal limita la cuenta a cancelar', async () => {
   const { persona, libro } = await altaParaMapa();
   await conEstado(guardar(persona, libro), 200);
-  const { id } = await conEstado(importarMp(solicitud(persona.token, `/libros/${libro}/importaciones/mercado-pago`,
-    'POST', reporteMp), contexto(libro)), 201);
+  const { id } = await conPostgres((bd) => bd.begin(async (tx) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await tx`reset role`;
+    const huella = createHash('sha256').update(JSON.stringify(reporteMp.filas)).digest('hex');
+    const [{ r }] = await tx<{ r: { id: string } }[]>`
+      select finperz_privado.importar_creditos_mp(${libro}::uuid, ${JSON.stringify({ ...reporteMp, huella })}::text::jsonb) as r`;
+    return r;
+  }));
   const delivery = await cuentaDe(persona, libro, '1.1.01.06.04');
   const controlCanal = async (tx: TransaccionPrueba) => {
     await expect(tx.savepoint((sp) => sp`update public.propuestas set contrapartida_id = ${delivery}
@@ -372,9 +387,13 @@ test('controles negativos · una operación de MP es única por libro y su canal
 
   const controlDuplicado = async (tx: TransaccionPrueba) => {
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
-    await expect(tx.savepoint((sp) => enSql(sp, 'importar_creditos_mp', {
-      libro_id: libro, nombre_archivo: 'otro-reporte-de-prueba.json', huella: 'f'.repeat(64), filas: [reporteMp.filas[0]],
-    }))).rejects.toMatchObject({ code: '23505', constraint_name: 'propuestas_operacion_mp_unica' });
+    await tx`reset role`;
+    const datosDup = {
+      nombre_archivo: 'otro-reporte-de-prueba.json', huella: 'f'.repeat(64), filas: [reporteMp.filas[0]],
+    };
+    await expect(tx.savepoint((sp) => sp`
+      select finperz_privado.importar_creditos_mp(${libro}::uuid, ${JSON.stringify(datosDup)}::text::jsonb)`))
+      .rejects.toMatchObject({ code: '23505', constraint_name: 'propuestas_operacion_mp_unica' });
   };
   await enTransaccionDePrueba(controlDuplicado);
   await enTransaccionDePrueba(async (tx) => {

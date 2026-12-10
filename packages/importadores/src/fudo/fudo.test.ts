@@ -147,6 +147,42 @@ describe('importador puro de Fudo (G6 y G8 · encabezados reales confirmados)', 
     });
   });
 
+  test('anulación (pago negativo) de venta Cerrada sale sin requiereIa; de venta Eliminada conserva requiereIa', async () => {
+    const { hojaVentas, hojaPagos, ventas, pagos } = ENCABEZADOS_FUDO.ventas;
+    const archivo = await crearXlsx({
+      [hojaVentas]: [
+        ...TITULO_3_FILAS,
+        [ventas.id, ventas.fecha, ventas.estado, ventas.total],
+        ['V-15A', '15/11/2026', 'Cerrada', '1.000,00'],
+        ['V-15B', '15/11/2026', 'Cerrada', '-200,00'],
+        ['V-15E', '15/11/2026', 'Eliminada', '-300,00'],
+      ],
+      [hojaPagos]: [
+        [pagos.ventaId, pagos.fecha, pagos.medioPago, pagos.importe, pagos.cancelado],
+        ['V-15A', '15/11/2026 10:00', 'Efectivo', '1.000,00', 'No'],
+        ['V-15B', '15/11/2026 11:00', 'Efectivo', '-200,00', 'No'],
+        ['V-15E', '15/11/2026 12:00', 'Efectivo', '-300,00', 'No'],
+      ],
+    });
+    const res = await leerFudoVentas(archivo);
+    expect(res.movimientos).toHaveLength(3);
+    expect(res.movimientos[1]).toMatchObject({
+      ventaId: 'V-15B',
+      tipoMovimiento: 'anulacion',
+      sentido: 'salida',
+      importe: 20000n,
+      requiereIa: false,
+    });
+    expect(res.movimientos[2]).toMatchObject({
+      ventaId: 'V-15E',
+      tipoMovimiento: 'anulacion',
+      sentido: 'salida',
+      importe: 30000n,
+      estadoOrigen: 'Eliminada',
+      requiereIa: true,
+    });
+  });
+
   test('rechaza un pago en Ventas si su Id. Venta no existe en la hoja Ventas (vínculo roto)', async () => {
     const { hojaVentas, hojaPagos, ventas, pagos } = ENCABEZADOS_FUDO.ventas;
     const archivo = await crearXlsx({

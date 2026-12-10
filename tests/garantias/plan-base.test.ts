@@ -1,5 +1,5 @@
 // R1-A2 (#95): plan base inmutable, cuentas propias y billeteras de Mercado Pago. Todos los datos son inventados.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
@@ -12,7 +12,6 @@ import { POST as registrar } from '../../apps/web/app/api/v1/libros/[id]/asiento
 import { DELETE as borrarCuenta, GET as detalleCuenta } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/route';
 import { GET as saldo } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/saldo/route';
 import { GET as cuentas, POST as cargarPlan } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
-import { POST as importarMp } from '../../apps/web/app/api/v1/libros/[id]/importaciones/mercado-pago/route';
 import { POST as confirmar } from '../../apps/web/app/api/v1/libros/[id]/propuestas/confirmacion/route';
 import { GET as bandeja } from '../../apps/web/app/api/v1/libros/[id]/propuestas/route';
 import { POST as aceptar } from '../../apps/web/app/api/v1/invitaciones/route';
@@ -86,14 +85,33 @@ function billetera(persona: Sesion, libro: string, datos: object, clave = random
   return configurarBilletera(solicitud(persona.token, `/libros/${libro}/billeteras-mp`, 'PUT', datos, clave), contexto(libro));
 }
 
-function reporte(persona: Sesion, libro: string, prefijo: string, importes: string[], billeteraId?: string) {
-  return importarMp(solicitud(persona.token, `/libros/${libro}/importaciones/mercado-pago`, 'POST', {
+// En R1 importar_creditos_mp queda oculta en API/MCP/ejecutar_comando (Criterio 6 #86), pero el código SQL
+// permanece reservado para R2; este helper verifica esa función interna directamente.
+async function reporte(persona: Sesion, libro: string, prefijo: string, importes: string[], billeteraId?: string) {
+  const filas = importes.map((importe, i) => ({
+    operacion_id: `${prefijo}-${i + 1}`, fecha, punto_venta: 'caja-inventada', referencia_pedido: null, importe,
+  }));
+  const payload = {
     nombre_archivo: `reporte-${prefijo}.json`,
+    huella: createHash('sha256').update(JSON.stringify(filas)).digest('hex'),
     ...(billeteraId && { billetera_id: billeteraId }),
-    filas: importes.map((importe, i) => ({
-      operacion_id: `${prefijo}-${i + 1}`, fecha, punto_venta: 'caja-inventada', referencia_pedido: null, importe,
-    })),
-  }), contexto(libro));
+    filas,
+  };
+  try {
+    const cuerpo = await conPostgres((bd) => bd.begin(async (tx) => {
+      await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+      await tx`reset role`;
+      const [{ r }] = await tx<{ r: Record<string, unknown> }[]>`
+        select finperz_privado.importar_creditos_mp(${libro}::uuid, ${JSON.stringify(payload)}::text::jsonb) as r`;
+      return r;
+    }));
+    return new Response(JSON.stringify(cuerpo), { status: 201, headers: { 'content-type': 'application/json' } });
+  } catch (err: unknown) {
+    const code = err instanceof Error && 'code' in err ? String(err.code) : '';
+    const message = err instanceof Error ? err.message : 'Error';
+    const status = code === 'FZ409' ? 409 : code === 'FZ400' ? 400 : 500;
+    return new Response(JSON.stringify({ error: message }), { status, headers: { 'content-type': 'application/json' } });
+  }
 }
 
 async function propuestasDe(persona: Sesion, libro: string, importacion: string) {
@@ -520,7 +538,9 @@ test('un reporte importado sin billetera no se reimporta con una billetera que c
   };
   const comprobar = async (tx: TransaccionPrueba) => {
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
-    await expect(tx.savepoint((sp) => enSql(sp, 'importar_creditos_mp', datos)), 'reimportar con otra billetera')
+    await tx`reset role`;
+    await expect(tx.savepoint((sp) => sp`
+      select finperz_privado.importar_creditos_mp(${libro}::uuid, ${JSON.stringify(datos)}::text::jsonb)`), 'reimportar con otra billetera')
       .rejects.toMatchObject({ code: 'FZ409' });
   };
   await enTransaccionDePrueba(comprobar);
@@ -724,12 +744,16 @@ test('R1-A3 · cambiar el código de una cuenta con rol no rompe las funciones; 
     const parRol = await enSql(tx, 'crear_cuenta', {
       libro_id: libro, tipo_cuenta: 'billetera_mp', nombre: 'MP Rol', cobra_qr_point: true,
     });
-    const mp = await enSql(tx, 'importar_creditos_mp', {
-      libro_id: libro, nombre_archivo: 'mp-rol.json', huella: 'b'.repeat(64),
+    const datosMpRol = {
+      nombre_archivo: 'mp-rol.json', huella: 'b'.repeat(64),
       billetera_id: (parRol[0].respuesta as { billetera_mp: { id: string } }).billetera_mp.id,
       filas: [{ operacion_id: 'op-rol-1', fecha, punto_venta: 'caja-1', referencia_pedido: null, importe: '5000' }],
-    });
-    expect(mp[0].respuesta.clasificadas).toBe(1);
+    };
+    await tx`reset role`;
+    const [{ mp }] = await tx<{ mp: { clasificadas: number } }[]>`
+      select finperz_privado.importar_creditos_mp(${libro}::uuid, ${JSON.stringify(datosMpRol)}::text::jsonb) as mp`;
+    await tx`set local role authenticated`;
+    expect(mp.clasificadas).toBe(1);
 
     // 3. registrar_asiento resuelve redondeo por rol cuando descuadra 1 centavo por conversión USD.
     const cot = await enSql(tx, 'guardar_cotizacion_manual', {

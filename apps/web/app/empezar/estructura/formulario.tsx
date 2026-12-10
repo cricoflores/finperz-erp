@@ -14,6 +14,7 @@ export type EstructuraGuardada = {
   quiere_probar_punto_venta: boolean;
   bancos: string[];
   billeteras: string[];
+  billeteras_proveedor?: Record<string, 'mercado_pago' | 'otra'>;
   tarjetas: string[];
   cobros: string[];
   ecommerce: string[];
@@ -209,7 +210,7 @@ export function FormularioEstructura({
   puedeAgregarEmpresas: boolean;
   esMonotributo: boolean;
   estructuraInicial: EstructuraGuardada | null;
-  catalogo: { bancos: string[]; billeteras: string[] };
+  catalogo: { bancos: string[]; billeteras: string[]; proveedoresBilleteras?: Record<string, 'mercado_pago' | 'otra'> };
   cuentasMixtas: CuentaMixta[];
   deliveryAnotado: string[];
   avisosServidor: string[];
@@ -337,6 +338,20 @@ export function FormularioEstructura({
       quiere_probar_punto_venta: quiereProbarPos,
       bancos,
       billeteras,
+      ...(() => {
+        const provInicial = estructuraInicial?.billeteras_proveedor ?? {};
+        const provCatalogo = catalogo.proveedoresBilleteras ?? {};
+        const proveedores: Record<string, 'mercado_pago' | 'otra'> = {};
+        for (const b of billeteras) {
+          const guardado = provInicial[b];
+          if (guardado === 'mercado_pago' || guardado === 'otra') {
+            proveedores[b] = guardado;
+          } else if (provCatalogo[b] === 'mercado_pago') {
+            proveedores[b] = 'mercado_pago';
+          }
+        }
+        return Object.keys(proveedores).length ? { billeteras_proveedor: proveedores } : {};
+      })(),
       tarjetas,
       cobros,
       ecommerce: tieneEcommerce === 'si' ? ecommerce : [],

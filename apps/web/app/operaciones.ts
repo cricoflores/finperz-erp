@@ -1,8 +1,8 @@
 import {
   aprobarCierre, comandosProducto, costearVentaFudo, consultarApertura, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarPendientesCierre,
   consultarCuenta, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosStockInicial,
-  ejecutarComando, ErrorOperacion, importarArchivo, importarCreditosMp, importarProductosFudo, listarBilleterasMp, listarCredencialesAsistente,
-  listarCostosFudoPendientes, listarProductos, listarPropuestas, listarTiposCuenta, pedidoCatalogoFudo, pedidoCostoFudo,
+  ejecutarComando, ErrorOperacion, importarArchivo, importarMovimientosMp, importarProductosFudo, listarBilleterasMp, listarCredencialesAsistente,
+  listarCostosFudoPendientes, listarMovimientosMp, listarProductos, listarPropuestas, listarTiposCuenta, pedidoCatalogoFudo, pedidoCostoFudo,
   prepararCierre, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
   validarClaveIdempotencia, validarEntrada, type ActorOperacion,
 } from '@finperz/motor';
@@ -105,8 +105,23 @@ const operacionesMcp = {
   abrir_libro: operacion(datosApertura, (actor, d, clave) => ejecutarComando(actor, 'abrir_libro', clave, d), true),
   convertir_en_agrupadora: operacion(z.object({}).passthrough(),
     (actor, d, clave) => ejecutarComando(actor, 'convertir_en_agrupadora', clave, d), true),
-  importar_creditos_mp: operacion(z.object({}).passthrough(),
-    (actor, d, clave) => importarCreditosMp(actor, clave, d), true),
+  confirmar_resumen_ventas_fudo: operacion(z.strictObject({ ...libro, fecha: z.iso.date() }),
+    (actor, d, clave) => ejecutarComando(actor, 'confirmar_resumen_ventas_fudo', clave, d), true),
+  registrar_arqueo_caja: operacion(z.strictObject({
+    ...libro, fecha: z.iso.date(), saldo_contado_centavos: z.string(), motivo: z.string().optional(),
+  }), (actor, d, clave) => ejecutarComando(actor, 'registrar_arqueo_caja', clave, d), true),
+  importar_movimientos_mp: operacion(z.strictObject({
+    ...libro, billetera_id: id, nombre_archivo: z.string(), contenido: z.string().max(5_000_000),
+  }), (actor, d, clave) => importarMovimientosMp(actor, clave, d), true),
+  listar_movimientos_mp: operacion(z.strictObject(libro), (actor, d) => listarMovimientosMp(actor, d.libro_id)),
+  descartar_propina_mp: operacion(z.strictObject({ ...libro, propuesta_id: id }),
+    (actor, d, clave) => ejecutarComando(actor, 'descartar_propina_mp', clave, d), true),
+  resolver_venta_fudo: operacion(z.strictObject({
+    ...libro, propuesta_id: id, decision: z.enum(['no_fue_venta', 'si_fue_venta']), motivo: z.string().optional(),
+  }), (actor, d, clave) => ejecutarComando(actor, 'resolver_venta_fudo', clave, d), true),
+  descartar_anulacion_consumo_interno: operacion(z.strictObject({
+    ...libro, propuesta_id: id, motivo: z.string().optional(),
+  }), (actor, d, clave) => ejecutarComando(actor, 'descartar_anulacion_consumo_interno', clave, d), true),
   consultar_cuenta: operacion(z.strictObject({ ...libro, cuenta_id: id }),
     (actor, d) => consultarCuenta(actor, d.libro_id, d.cuenta_id)),
   listar_tipos_cuenta: operacion(z.strictObject(libro), (actor, d) => listarTiposCuenta(actor, d.libro_id)),
@@ -132,6 +147,7 @@ const operacionesMcp = {
   listar_billeteras_mp: operacion(z.strictObject(libro), (actor, d) => listarBilleterasMp(actor, d.libro_id)),
   configurar_billetera_mp: operacion(z.strictObject({
     ...libro, nombre: z.string(), cuenta_acreditar_id: id, cuenta_disponible_id: id,
+    alias_propios: z.array(z.string()).max(20).optional(),
   }), (actor, d, clave) => ejecutarComando(actor, 'configurar_billetera_mp', clave, d), true),
   importar_archivo: operacion(z.strictObject({
     ...libro, cuenta_id: id, formato: z.literal('csv_generico'), nombre_archivo: z.string(),
@@ -175,7 +191,13 @@ export const herramientasMcp = {
   fijar_fecha_arranque: 'Fijar la fecha de arranque del libro está reservado a la persona dueña.',
   abrir_libro: 'Abrir el libro y registrar su apertura está reservado a la persona dueña. Los importes van en centavos.',
   convertir_en_agrupadora: 'Reclasificar el saldo de la cuenta de tarjetas está reservado a la persona dueña del libro.',
-  importar_creditos_mp: 'Preparar créditos de Mercado Pago para revisión está reservado a personas con permiso para confirmar propuestas.',
+  confirmar_resumen_ventas_fudo: 'Confirmá el asiento resumen diario de las ventas de Fudo del día indicado.',
+  registrar_arqueo_caja: 'Registrá un arqueo de caja y su diferencia con motivo obligatorio. Requiere una persona.',
+  importar_movimientos_mp: 'Importá el reporte de movimientos de una billetera de Mercado Pago para detectar propinas y traspasos en R1. Requiere una persona.',
+  listar_movimientos_mp: 'Consultá los movimientos importados de Mercado Pago y su estado en R1.',
+  descartar_propina_mp: 'Marcá una propuesta de Mercado Pago como «no es propina» para guardarla para R2 sin asiento. Requiere una persona.',
+  resolver_venta_fudo: 'Resolvé una venta eliminada o anulada de Fudo («no_fue_venta» o «si_fue_venta»). Requiere una persona.',
+  descartar_anulacion_consumo_interno: 'Descartá sin asiento una anulación con medio de consumo interno. Requiere una persona.',
   consultar_cuenta: 'Consultá el detalle de una cuenta: su nombre actual, su nombre original si es del plan base y si admite subcuentas.',
   listar_tipos_cuenta: 'Consultá los tipos de cuenta habilitados para crear cuentas propias en el libro y sus próximos códigos libres.',
   crear_cuenta: 'Crear una cuenta propia está reservado a la persona dueña del libro.',

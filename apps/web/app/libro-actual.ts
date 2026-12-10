@@ -4,6 +4,7 @@ export type LibroActivo = {
   sujetoId: string;
   negocio: string;
   libroId: string;
+  monedaBase: 'ARS' | 'USD';
 };
 
 export async function listarLibrosVisibles(persona: ActorOperacion): Promise<LibroActivo[]> {
@@ -12,11 +13,16 @@ export async function listarLibrosVisibles(persona: ActorOperacion): Promise<Lib
   const resultado: LibroActivo[] = [];
   for (const sujeto of negocios) {
     const detalle = (await consultarSujeto(persona, sujeto.id, null)) as unknown as {
-      id: string; nombre: string; libros: { id: string }[];
+      id: string; nombre: string; libros: { id: string; moneda_base?: string }[];
     };
     const libro = detalle.libros[0];
     if (libro) {
-      resultado.push({ sujetoId: detalle.id, negocio: detalle.nombre, libroId: libro.id });
+      resultado.push({
+        sujetoId: detalle.id,
+        negocio: detalle.nombre,
+        libroId: libro.id,
+        monedaBase: libro.moneda_base === 'USD' ? 'USD' : 'ARS',
+      });
     }
   }
   return resultado;
