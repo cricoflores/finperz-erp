@@ -145,7 +145,7 @@ function AvisosMercadoPago({ avisos, libro, mes }: { avisos: Aviso[]; libro: str
     <section className="bandeja-avisos" aria-labelledby="avisos-mp">
       <h2 id="avisos-mp">Avisos de Mercado Pago</h2>
       <p className="ayuda">Solo lectura. Estos avisos no bloquean el cierre ni cuentan como propuestas pendientes.</p>
-      <form action={elegirMes} className="bandeja-botones">
+      <form action={elegirMes} className="bandeja-botones bandeja-mes">
         <input type="hidden" name="libro" value={libro} />
         <div className="campo"><label htmlFor="mes-mp">Mes de los avisos</label><input id="mes-mp" type="month" name="mes" defaultValue={mes} required /></div>
         <button className="boton boton--secundario">Ver avisos</button>
