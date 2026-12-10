@@ -8,5 +8,5 @@ index 8882cca..63278c6 100644
    // Sin apertura todavía no hay tablero: las pantallas del paso 5 al 7 llegan en otra ficha.
 -  if (!tablero.abierto) redirect('/empezar/resumen');
 +
-   return <TableroVacio tablero={tablero} />;
+   return <TableroVacio persona={persona} tablero={tablero} />;
  }
