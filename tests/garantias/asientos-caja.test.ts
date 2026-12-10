@@ -2335,6 +2335,39 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
     await expect(comprobarEliminadaConsumoInternoNoSeConvierte(tx)).rejects.toThrow(/consumo_interno/);
   });
 
+  // Control negativo g7n (Arquitecto): auditoría G7 de resolver_venta_fudo en la rama consumo_interno (:2261).
+  const comprobarAudSiFueVentaConsumoInterno = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'resolver_venta_fudo', {
+      libro_id: libro, propuesta_id: prop21EM2.id, decision: 'si_fue_venta', motivo: 'Consumo real de marketing',
+    });
+    const aud = await tx<{ detalle: Record<string, unknown> }[]>`
+      select detalle from public.auditoria
+      where sujeto_id = ${sujeto} and accion = 'resolver_venta_fudo'
+        and detalle->>'propuesta_id' = ${prop21EM2.id} and detalle->>'decision' = 'si_fue_venta'`;
+    expect(aud).toHaveLength(1);
+    expect(aud[0].detalle).toMatchObject({
+      venta_id: 'V-21EM2', estado_origen: 'Eliminada', medio_pago: 'Marketing',
+      decision: 'si_fue_venta', fudo_tipo: 'consumo_interno', motivo: 'Consumo real de marketing',
+    });
+  };
+  await enTransaccionDePrueba(comprobarAudSiFueVentaConsumoInterno);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.resolver_venta_fudo(uuid,uuid,text,text)',
+      `      perform finperz_privado.auditar(v_libro.sujeto_id, 'resolver_venta_fudo', jsonb_build_object(
+        'libro_id', p_libro,
+        'propuesta_id', p_propuesta,
+        'venta_id', v_prop.fudo_venta_id,
+        'estado_origen', v_estado_origen,
+        'medio_pago', v_medio.nombre,
+        'importe', v_prop.importe::text,
+        'decision', 'si_fue_venta',
+        'fudo_tipo', 'consumo_interno',
+        'motivo', v_motivo));`,
+      '      perform 1;');
+    await expect(comprobarAudSiFueVentaConsumoInterno(tx)).rejects.toThrow(/length of 1/);
+  });
+
   await conEstado(resolverVentaFudo(
     solicitud(persona.token, `/libros/${libro}/propuestas/${prop21EM1.id}/resolver-venta-fudo`, 'POST', { decision: 'no_fue_venta' }),
     { params: Promise.resolve({ id: libro, propuestaId: prop21EM1.id }) },
@@ -2508,6 +2541,45 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
           end,
           cuenta_origen_id = v_cuenta,`);
     await expect(comprobarCorregirMedioDesdeConsumoInterno(tx)).rejects.toThrow(/to deeply equal/);
+  });
+
+  // Control negativo h6 (Arquitecto): configurar_medio_pago (:1213, `and coalesce(fudo_propina, 0) = 0`)
+  // no asigna contrapartida de ventas a una venta con propina > 0 importada antes de configurar el medio,
+  // mientras sí la asigna a una venta sin propina del mismo medio.
+  const comprobarConfigurarMedioPropinaFudo = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'importar_fudo', {
+      libro_id: libro, formato: 'fudo_ventas', nombre_archivo: 'ctrl-h6-propina-medio.xlsx', huella: 'a6'.repeat(32),
+      filas: [
+        {
+          linea: 2, fecha: '2026-11-22', concepto: 'Venta Fudo · Tarjeta Naranja · #V-22PR1', sentido: 'entrada',
+          importe: '100000', propina: '15000', medio_pago: 'Tarjeta Naranja', tipo_movimiento: 'venta',
+          venta_id: 'V-22PR1', canal_origen: null, detalle: { estado_origen: 'Cerrada' }, requiere_ia: false,
+        },
+        {
+          linea: 3, fecha: '2026-11-22', concepto: 'Venta Fudo · Tarjeta Naranja · #V-22PR2', sentido: 'entrada',
+          importe: '200000', propina: '0', medio_pago: 'Tarjeta Naranja', tipo_movimiento: 'venta',
+          venta_id: 'V-22PR2', canal_origen: null, detalle: { estado_origen: 'Cerrada' }, requiere_ia: false,
+        },
+      ],
+    });
+    await enSql(tx, 'configurar_medio_pago', {
+      libro_id: libro, nombre: 'Tarjeta Naranja', tipo_destino: 'cuenta', cuenta_id: caja.id, canal: 'salon',
+    });
+    const filas = await tx<{ fudo_venta_id: string; fudo_propina: string; contrapartida_id: string | null }[]>`
+      select fudo_venta_id, fudo_propina::text, contrapartida_id::text from public.propuestas
+      where libro_id = ${libro} and fudo_venta_id in ('V-22PR1', 'V-22PR2') order by fudo_venta_id`;
+    expect(filas).toEqual([
+      { fudo_venta_id: 'V-22PR1', fudo_propina: '15000', contrapartida_id: null },
+      { fudo_venta_id: 'V-22PR2', fudo_propina: '0', contrapartida_id: ventasSalon.id },
+    ]);
+  };
+  await enTransaccionDePrueba(comprobarConfigurarMedioPropinaFudo);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.configurar_medio_pago(uuid,jsonb)',
+      '                 and coalesce(fudo_propina, 0) = 0',
+      '                 and true');
+    await expect(comprobarConfigurarMedioPropinaFudo(tx)).rejects.toThrow(/to deeply equal/);
   });
 
   // B-h y B-l #2 y #3: corregir «Canje» de consumo_interno a cuenta_corriente_clientes recupera V-22C1 (venta) y V-22C2 (requiere_ia = false)
