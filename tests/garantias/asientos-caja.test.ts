@@ -328,6 +328,28 @@ test('R1-B (#84 B.1, B.2, B.5) · resumen diario desde xlsx de Fudo, consumo int
     await expect(comprobarAudPropinaRev(tx)).rejects.toThrow(/length of 1/);
   });
 
+  // Control negativo k45 (Arquitecto): `corregir_propuesta` rechaza con 42501 (`propuestas_fudo_propina_solo_persona`)
+  // si un actor no-persona intenta aprobar una propina Fudo (llamada directa a finperz_privado para no quedar tapado por ejecutar_comando).
+  const { id: credPropina } = await conEstado(credencial(solicitud(persona.token, `/sujetos/${sujeto}/credenciales`, 'POST', {
+    nombre: 'Asistente Propina Fudo', segundo_factor: persona.segundoFactor(),
+  }), contexto(sujeto)), 201);
+  const comprobarK45PropinaSoloPersona = async (tx: TransaccionPrueba) => {
+    const claimsIa = JSON.stringify({ sub: persona.id, role: 'authenticated', aal: 'aal2', actor_tipo: 'ia', canal: 'mcp', credencial_id: credPropina });
+    await tx`select set_config('request.jwt.claims', ${claimsIa}, true)`;
+    await expect(tx.savepoint((sp) => sp`
+      select finperz_privado.corregir_propuesta(${propPropina11.id}::uuid, null, null, null, null, true)`))
+      .rejects.toMatchObject({ code: '42501', constraint_name: 'propuestas_fudo_propina_solo_persona' });
+  };
+  await enTransaccionDePrueba(comprobarK45PropinaSoloPersona);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)',
+      `  if coalesce(p_aprobar_revision_propina, false) then
+    if v_contexto.actor_tipo <> 'persona' then`,
+      `  if coalesce(p_aprobar_revision_propina, false) then
+    if false then`);
+    await expect(comprobarK45PropinaSoloPersona(tx)).rejects.toThrow('promise resolved');
+  });
+
   // Resolver la revisión de la propina Fudo y confirmar el resumen del 11/11 -> 200 sin propinas en el asiento.
   const resuelta11 = await conEstado(corregirPropuesta(
     solicitud(persona.token, `/propuestas/${propPropina11.id}`, 'PATCH', { aprobar_revision_propina: true }),
@@ -543,7 +565,7 @@ test('R1-B (#84 B.1, B.2, B.5) · resumen diario desde xlsx de Fudo, consumo int
     expect(aud).toHaveLength(1);
     expect(aud[0].detalle).toMatchObject({ descartadas: true, motivo_descarte: 'neto_cero_del_dia' });
   });
-});
+}, 15_000);
 
 test('R1-B (#84 B.3 y B.4) · gastos de caja, retiro/aporte del titular, depósito, adelanto al personal y reparto de propinas con control negativo', async () => {
   const { persona, libro } = await libroR1B();
@@ -741,6 +763,26 @@ test('R1-B (#84 B.6, R1.5) · arqueo de caja exige motivo ante diferencia, bloqu
     'diferencia_centavos', v_diferencia::text, 'asiento_id', v_asiento.id));`,
       '  perform 1;');
     await expect(comprobarAuditoriaArqueo(tx)).rejects.toThrow(/length of 1/);
+  });
+
+  // Control negativo k38 (Arquitecto): `registrar_arqueo_caja` rechaza con FZ403 (`arqueo_diferencia_solo_persona`)
+  // si un actor no-persona intenta registrar un arqueo con diferencia (llamada directa a finperz_privado).
+  const comprobarK38ArqueoSoloPersona = async (tx: TransaccionPrueba) => {
+    const claimsIa = JSON.stringify({ sub: persona.id, role: 'authenticated', aal: 'aal2', actor_tipo: 'ia', canal: 'mcp', credencial_id: credId });
+    await tx`select set_config('request.jwt.claims', ${claimsIa}, true)`;
+    const datosArqueo = { fecha: '2026-11-06', saldo_contado_centavos: '90000', motivo: 'Intento IA' };
+    await expect(tx.savepoint((sp) => sp`
+      select finperz_privado.registrar_arqueo_caja(${libro}::uuid, ${sp.json(datosArqueo)})`))
+      .rejects.toMatchObject({ code: 'FZ403', constraint_name: 'arqueo_diferencia_solo_persona' });
+  };
+  await enTransaccionDePrueba(comprobarK38ArqueoSoloPersona);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.registrar_arqueo_caja(uuid,jsonb)',
+      `  if v_diferencia <> 0 then
+    if v_contexto.actor_tipo <> 'persona' then`,
+      `  if v_diferencia <> 0 then
+    if false then`);
+    await expect(comprobarK38ArqueoSoloPersona(tx)).rejects.toThrow(/to match object/);
   });
 });
 
@@ -1022,6 +1064,92 @@ test('R1-B (#86 criterios 1-5, 9-13, 15-17) · importador MP: traspasos 1-a-1, t
       `    if v_pend.propuesta_id is null then
       v_linea := 2;`);
     await expect(comprobarNumeracionRamaPropina(tx)).rejects.toMatchObject({ code: '23505' });
+  });
+
+  // Control negativo k27 (Arquitecto): aviso retroactivo en `importar_movimientos_mp` cuando entra una transferencia enviada
+  // en otra billetera (±1 día, mismo monto negativo) contra una propina ya confirmada; no aparece para la misma billetera ni para propina no confirmada.
+  const comprobarK27AvisoRetroactivoMp = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    // 1. Importar en par1 dos transferencias recibidas el 20/11 y cerrar fecha en par2 para que ambas generen propuesta propina_mp.
+    await enSql(tx, 'importar_movimientos_mp', {
+      libro_id: libro, billetera_id: par1.billetera_mp.id,
+      nombre_archivo: 'bil1-k27-rec.csv', huella: '1'.repeat(64),
+      filas: [
+        {
+          linea: 2, fecha: '2026-11-20', tipo_transaccion: 'Transferencia recibida Negocio Ejemplo',
+          contraparte: 'Negocio Ejemplo', operacion_mp_id: 'MP-RETRO-CONF',
+          monto_neto_centavos: '12000', saldo_centavos: '5012000',
+        },
+        {
+          linea: 3, fecha: '2026-11-20', tipo_transaccion: 'Transferencia recibida Negocio Ejemplo',
+          contraparte: 'Negocio Ejemplo', operacion_mp_id: 'MP-RETRO-NOCONF',
+          monto_neto_centavos: '13000', saldo_centavos: '5025000',
+        },
+      ],
+    });
+    await enSql(tx, 'importar_movimientos_mp', {
+      libro_id: libro, billetera_id: par2.billetera_mp.id,
+      nombre_archivo: 'bil2-k27-cierre.csv', huella: '2'.repeat(64),
+      filas: [{
+        linea: 2, fecha: '2026-11-20', tipo_transaccion: 'Rendimientos',
+        contraparte: null, operacion_mp_id: 'MP-RETRO-REND',
+        monto_neto_centavos: '1000', saldo_centavos: '18001000',
+      }],
+    });
+    const [movConf] = await tx<{ id: string; propuesta_id: string | null }[]>`
+      select id::text, propuesta_id::text from public.movimientos_mp
+      where libro_id = ${libro} and operacion_mp_id = 'MP-RETRO-CONF'`;
+    expect(movConf.propuesta_id).toBeTruthy();
+    await enSql(tx, 'confirmar_propuestas', { libro_id: libro, propuestas: [movConf.propuesta_id] });
+
+    // 2. Negativo: misma billetera (par1) con transferencia enviada -$120,00 -> aviso sigue null.
+    await enSql(tx, 'importar_movimientos_mp', {
+      libro_id: libro, billetera_id: par1.billetera_mp.id,
+      nombre_archivo: 'bil1-k27-misma.csv', huella: '3'.repeat(64),
+      filas: [{
+        linea: 2, fecha: '2026-11-20', tipo_transaccion: 'Transferencia enviada Negocio Ejemplo',
+        contraparte: 'Negocio Ejemplo', operacion_mp_id: 'MP-RETRO-MISMA',
+        monto_neto_centavos: '-12000', saldo_centavos: '5013000',
+      }],
+    });
+    const [trasMisma] = await tx<{ aviso: string | null }[]>`
+      select aviso from public.movimientos_mp where id = ${movConf.id}`;
+    expect(trasMisma.aviso).toBeNull();
+
+    // 3. Negativo: otra billetera (par2) con -$130,00 contra propina NO confirmada -> aviso sigue null.
+    await enSql(tx, 'importar_movimientos_mp', {
+      libro_id: libro, billetera_id: par2.billetera_mp.id,
+      nombre_archivo: 'bil2-k27-noconf.csv', huella: '4'.repeat(64),
+      filas: [{
+        linea: 2, fecha: '2026-11-21', tipo_transaccion: 'Transferencia enviada Negocio Ejemplo',
+        contraparte: 'Negocio Ejemplo', operacion_mp_id: 'MP-RETRO-ENV-NOCONF',
+        monto_neto_centavos: '-13000', saldo_centavos: '17988000',
+      }],
+    });
+    const [trasNoConf] = await tx<{ aviso: string | null }[]>`
+      select aviso from public.movimientos_mp where libro_id = ${libro} and operacion_mp_id = 'MP-RETRO-NOCONF'`;
+    expect(trasNoConf.aviso).toBeNull();
+
+    // 4. Positivo: otra billetera (par2) con -$120,00 a +1 día contra propina confirmada -> aparece el aviso retroactivo.
+    await enSql(tx, 'importar_movimientos_mp', {
+      libro_id: libro, billetera_id: par2.billetera_mp.id,
+      nombre_archivo: 'bil2-k27-ok.csv', huella: '5'.repeat(64),
+      filas: [{
+        linea: 2, fecha: '2026-11-21', tipo_transaccion: 'Transferencia enviada Negocio Ejemplo',
+        contraparte: 'Negocio Ejemplo', operacion_mp_id: 'MP-RETRO-ENV-OTRA',
+        monto_neto_centavos: '-12000', saldo_centavos: '17976000',
+      }],
+    });
+    const [trasOtra] = await tx<{ aviso: string | null }[]>`
+      select aviso from public.movimientos_mp where id = ${movConf.id}`;
+    expect(trasOtra.aviso ?? '').toMatch(/Coincide con una transferencia enviada en otra billetera/);
+  };
+  await enTransaccionDePrueba(comprobarK27AvisoRetroactivoMp);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.importar_movimientos_mp(uuid,jsonb)',
+      "    where m.libro_id = p_libro and m.estado_r1 = 'confirmada_propina'",
+      '    where m.libro_id = p_libro and false');
+    await expect(comprobarK27AvisoRetroactivoMp(tx)).rejects.toThrow(/to match/);
   });
 
   // Billetera Uno del 10-12/11: resuelve traspasos 1-a-1 y genera las 4 propinas en bil2 ($5.000 restante, $1.500, $3.500 no anulada por banco y $8.000).
