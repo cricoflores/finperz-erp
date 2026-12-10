@@ -3572,11 +3572,13 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
     await expect(comprobarK36bPropinaCuentaCorriente(tx)).rejects.toThrow(/to be null/);
   });
 
-  // k10, k10b y k10c (Arquitecto): triggers de TRUNCATE de movimientos_mp, arqueos_caja y cuentas_qr_ambiguas.
+  // k10, k10b y k10c (Arquitecto): triggers de TRUNCATE de movimientos_mp, arqueos_caja y cuentas_qr_ambiguas;
+  // B5 (revisión del PR #112): también el de ventas_pasarela (R1-B2).
   for (const [tabla, trigger] of [
     ['movimientos_mp', 'movimientos_mp_inmutables_truncate'],
     ['arqueos_caja', 'arqueos_caja_inmutables_truncate'],
     ['cuentas_qr_ambiguas', 'cuentas_qr_ambiguas_inmutables_truncate'],
+    ['ventas_pasarela', 'ventas_pasarela_inmutables_truncate'],
   ] as const) {
     const comprobarTruncateBloqueado = async (tx: TransaccionPrueba) => {
       await expect(tx.savepoint((sp) => sp.unsafe(`truncate public.${tabla}`)))

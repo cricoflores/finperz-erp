@@ -1,7 +1,7 @@
 import {
   aprobarCierre, comandosProducto, costearVentaFudo, consultarApertura, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarPendientesCierre,
-  consultarCuenta, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosStockInicial,
-  ejecutarComando, ErrorOperacion, importarArchivo, importarMovimientosMp, importarProductosFudo, listarBilleterasMp, listarCredencialesAsistente,
+  consultarCuenta, consultarDesvioMp, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosStockInicial,
+  ejecutarComando, ErrorOperacion, fijarToleranciaDesvioMp, importarArchivo, importarMovimientosMp, importarProductosFudo, importarVentasMp, listarBilleterasMp, listarCredencialesAsistente,
   listarCostosFudoPendientes, listarMovimientosMp, listarProductos, listarPropuestas, listarTiposCuenta, pedidoCatalogoFudo, pedidoCostoFudo,
   prepararCierre, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
   validarClaveIdempotencia, validarEntrada, type ActorOperacion,
@@ -114,6 +114,13 @@ const operacionesMcp = {
     ...libro, billetera_id: id, nombre_archivo: z.string(), contenido: z.string().max(5_000_000),
   }), (actor, d, clave) => importarMovimientosMp(actor, clave, d), true),
   listar_movimientos_mp: operacion(z.strictObject(libro), (actor, d) => listarMovimientosMp(actor, d.libro_id)),
+  importar_ventas_mp: operacion(z.strictObject({
+    ...libro, billetera_id: id, nombre_archivo: z.string(), contenido: z.string().max(5_000_000),
+  }), (actor, d, clave) => importarVentasMp(actor, clave, d), true),
+  desvios_mp: operacion(z.strictObject({ ...libro, mes: z.string(), billetera_id: id.optional() }),
+    (actor, d) => consultarDesvioMp(actor, d.libro_id, d.mes, d.billetera_id)),
+  fijar_tolerancia_desvio_mp: operacion(z.strictObject({ ...libro, tolerancia_pesos: z.string() }),
+    (actor, d, clave) => fijarToleranciaDesvioMp(actor, clave, d), true),
   descartar_propina_mp: operacion(z.strictObject({ ...libro, propuesta_id: id }),
     (actor, d, clave) => ejecutarComando(actor, 'descartar_propina_mp', clave, d), true),
   resolver_venta_fudo: operacion(z.strictObject({
@@ -195,6 +202,9 @@ export const herramientasMcp = {
   registrar_arqueo_caja: 'Registrá un arqueo de caja y su diferencia con motivo obligatorio. Requiere una persona.',
   importar_movimientos_mp: 'Importá el reporte de movimientos de una billetera de Mercado Pago para detectar propinas y traspasos en R1. Requiere una persona.',
   listar_movimientos_mp: 'Consultá los movimientos importados de Mercado Pago y su estado en R1.',
+  importar_ventas_mp: 'Importar el reporte de ventas de Mercado Pago (gestor de cobros) está reservado a una persona.',
+  desvios_mp: 'Consultá el aviso de desvío Fudo-cobradores del mes (AAAA-MM) por día y billetera de Mercado Pago, con el cruce contra el arqueo. Solo lectura; no genera asientos.',
+  fijar_tolerancia_desvio_mp: 'Cambiar la tolerancia del desvío de Mercado Pago (en pesos) está reservado a una persona.',
   descartar_propina_mp: 'Marcá una propuesta de Mercado Pago como «no es propina» para guardarla para R2 sin asiento. Requiere una persona.',
   resolver_venta_fudo: 'Resolvé una venta eliminada o anulada de Fudo («no_fue_venta» o «si_fue_venta»). Requiere una persona.',
   descartar_anulacion_consumo_interno: 'Descartá sin asiento una anulación con medio de consumo interno. Requiere una persona.',

@@ -1,6 +1,9 @@
 export { ErrorDeFormato, leerCsvGenerico, type MovimientoCsv } from './csv-generico';
 export { leerMovimientosMp, type MovimientoMpLeido } from './mercado-pago/leer-movimientos-mp';
 export {
+  CLAVES_LEIDAS_VENTAS_MP, CLAVES_OBLIGATORIAS_VENTAS_MP, CLAVES_PERSONALES_MP, leerVentasMp, type VentaMpLeida,
+} from './mercado-pago/leer-ventas-mp';
+export {
   ENCABEZADOS_FUDO,
   centavosDesdeCelda,
   leerArchivoFudo,
