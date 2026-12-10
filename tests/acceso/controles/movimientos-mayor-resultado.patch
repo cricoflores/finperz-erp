@@ -20,7 +20,7 @@
  }
  
  export default async function PaginaMayor({
-@@ -59,10 +59,10 @@ export default async function PaginaMayor({
+@@ -59,12 +59,12 @@ export default async function PaginaMayor({
      }
    }
  
@@ -32,7 +32,10 @@
 +    && mayor.cuenta.nombre_original !== mayor.cuenta.nombre);
    const moneda = mayor?.cuenta.moneda ?? activo.monedaBase;
    const saldoInicialVisible = mayor ? saldoSegunNaturaleza(mayor.saldo_inicial_centavos, mayor.cuenta.naturaleza) : 0n;
-   const saldoFinalVisible = mayor ? saldoSegunNaturaleza(mayor.saldo_final_centavos, mayor.cuenta.naturaleza) : 0n;
+-  const saldoFinalVisible = mayor ? saldoSegunNaturaleza(mayor.saldo_final_centavos, mayor.cuenta.naturaleza) : 0n;
++  const saldoFinalVisible = mayor ? BigInt(mayor.saldo_final_centavos) : 0n;
+ 
+   return (
 --- a/apps/web/app/resultado/page.tsx
 +++ b/apps/web/app/resultado/page.tsx
 @@ -162,7 +162,7 @@ export default async function PaginaResultado({

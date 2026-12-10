@@ -188,15 +188,21 @@ test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle 
   await page.goto(`/mayor?libro=${encodeURIComponent(libro)}&cuenta=${encodeURIComponent(propinas.id)}&mes=2026-11`);
   const tablaPropinas = page.getByRole('table', { name: 'Mayor por día' });
   await expect(tablaPropinas).toBeVisible();
+  const kpiSaldoCierre = page.locator('section[aria-label="Resumen del mes"] .tarjeta', { hasText: 'Saldo al cierre' }).locator('.mov-kpi');
   const saldoAnteriorPropinas = tablaPropinas.getByRole('row', { name: /Saldo anterior/ }).getByRole('cell').nth(3);
   const saldoNormalDia = tablaPropinas.getByRole('row', { name: /05\/11\/2026/ }).getByRole('cell').nth(3);
   const saldoContrarioDia = tablaPropinas.getByRole('row', { name: /15\/11\/2026/ }).getByRole('cell').nth(3);
+  const saldoTotalMes = tablaPropinas.getByRole('row', { name: /Total noviembre 2026/ }).getByRole('cell').nth(3);
   await expect.soft(saldoAnteriorPropinas, 'El mayor de una cuenta acreedora muestra su saldo normal en positivo y sin rojo.').toHaveText('$ 100,00', { timeout: 500 });
   await expect.soft(saldoAnteriorPropinas, 'El mayor de una cuenta acreedora muestra su saldo normal en positivo y sin rojo.').not.toHaveClass(/bandeja-egreso/, { timeout: 500 });
   await expect.soft(saldoNormalDia, 'El mayor de una cuenta acreedora muestra su saldo normal en positivo y sin rojo.').toHaveText('$ 500,00', { timeout: 500 });
   await expect.soft(saldoNormalDia, 'El mayor de una cuenta acreedora muestra su saldo normal en positivo y sin rojo.').not.toHaveClass(/bandeja-egreso/, { timeout: 500 });
   await expect.soft(saldoContrarioDia, 'El mayor de una cuenta acreedora muestra en rojo y negativo solo el saldo contrario a su naturaleza.').toHaveText('− $ 150,00', { timeout: 500 });
   await expect.soft(saldoContrarioDia, 'El mayor de una cuenta acreedora muestra en rojo y negativo solo el saldo contrario a su naturaleza.').toHaveClass(/bandeja-egreso/, { timeout: 500 });
+  await expect.soft(kpiSaldoCierre, 'El saldo al cierre y el total del mayor respetan la naturaleza de la cuenta.').toHaveText('− $ 150,00', { timeout: 500 });
+  await expect.soft(kpiSaldoCierre, 'El saldo al cierre y el total del mayor respetan la naturaleza de la cuenta.').toHaveClass(/bandeja-egreso/, { timeout: 500 });
+  await expect.soft(saldoTotalMes, 'El saldo al cierre y el total del mayor respetan la naturaleza de la cuenta.').toHaveText('− $ 150,00', { timeout: 500 });
+  await expect.soft(saldoTotalMes, 'El saldo al cierre y el total del mayor respetan la naturaleza de la cuenta.').toHaveClass(/bandeja-egreso/, { timeout: 500 });
   await page.screenshot({ path: info.outputPath('mayor-acreedora-escritorio.png'), fullPage: true });
 
   // Cambiar a cuenta NO renombrada (5.3.02 Energía eléctrica): NO debe mostrar Nombre original.

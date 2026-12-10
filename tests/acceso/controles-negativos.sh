@@ -114,6 +114,7 @@ probar_control movimientos-mayor-resultado 'R1-D · Movimientos' \
   'La cuenta no renombrada no muestra nombre original.' \
   'El mayor de una cuenta acreedora muestra su saldo normal en positivo y sin rojo.' \
   'El mayor de una cuenta acreedora muestra en rojo y negativo solo el saldo contrario a su naturaleza.' \
+  'El saldo al cierre y el total del mayor respetan la naturaleza de la cuenta.' \
   'El resultado del mes muestra las propinas aparte sin sumarlas a ventas.' \
   'El filtro hasta excluye asientos posteriores a la fecha elegida.' \
   'La búsqueda de texto escapa los comodines % y _.' \
