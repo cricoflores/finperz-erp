@@ -39,21 +39,22 @@ async function preparar(tx: TransaccionPrueba, sesion = titular, negocio = 'Caf�
   await comando(tx, 'fijar_fecha_arranque', { libro_id: libro, fecha_arranque: '2026-11-01' });
   const cuentas = await tx<{ id: string; codigo: string }[]>`
     select id, codigo from public.cuentas
-    where libro_id = ${libro} and codigo in ('1.1.01.01', '5.3.01', '5.3.02') order by codigo
+    where libro_id = ${libro} and codigo in ('1.1.01.01', '5.3.01', '5.3.02', '5.3.07') order by codigo
   `;
-  expect(cuentas.map((c) => c.codigo)).toEqual(['1.1.01.01', '5.3.01', '5.3.02']);
-  return { sujeto, libro, caja: cuentas[0].id, limpieza: cuentas[1].id, insumos: cuentas[2].id };
+  expect(cuentas.map((c) => c.codigo)).toEqual(['1.1.01.01', '5.3.01', '5.3.02', '5.3.07']);
+  return { sujeto, libro, caja: cuentas[0].id, limpieza: cuentas[1].id, insumos: cuentas[2].id, varios: cuentas[3].id };
 }
 
-type Fila = { concepto: string; proveedor: string; comentario: string; medio?: string };
+type Fila = { concepto: string; proveedor: string; comentario: string; medio?: string; sentido?: 'entrada' | 'salida' };
+const tipoPorFormato: Record<string, string> = { fudo_gastos: 'gasto', fudo_ventas: 'venta', fudo_movimientos_caja: 'movimiento_caja' };
 async function importar(tx: TransaccionPrueba, libro: string, filas: Fila[], formato = 'fudo_gastos') {
-  const venta = formato === 'fudo_ventas';
+  const tipo = tipoPorFormato[formato];
   const { respuesta: { id } } = await comando(tx, 'importar_fudo', {
-    libro_id: libro, formato, nombre_archivo: venta ? 'ventas-inventadas.xlsx' : 'gastos-inventados.xlsx',
+    libro_id: libro, formato, nombre_archivo: `${tipo}-inventado.xlsx`,
     huella: randomUUID().replaceAll('-', '').repeat(2),
-    filas: filas.map(({ concepto, proveedor, comentario, medio }, i) => ({
-      linea: i + 2, fecha: '2026-11-10', concepto, sentido: venta ? 'entrada' : 'salida', importe: '32050',
-      medio_pago: medio ?? null, tipo_movimiento: venta ? 'venta' : 'gasto', detalle: { proveedor, comentario },
+    filas: filas.map(({ concepto, proveedor, comentario, medio, sentido }, i) => ({
+      linea: i + 2, fecha: '2026-11-10', concepto, sentido: sentido ?? (tipo === 'venta' ? 'entrada' : 'salida'), importe: '32050',
+      medio_pago: medio ?? null, tipo_movimiento: tipo, detalle: { proveedor, comentario },
       requiere_ia: false,
     })),
   });
@@ -290,7 +291,8 @@ test('R1-C · Volver a enseñar el mismo proveedor o texto deja activa solo la n
     `;
     expect(auditoria.map((fila) => fila.detalle), 'cada regla enseñada queda en la auditoría').toEqual(
       pasos.map(([propuesta, cuenta, campo, patron], i) => ({
-        propuesta_id: propuesta, regla_id: reglas[i], campo, patron: patron.trim().toLowerCase(), contrapartida_id: cuenta,
+        propuesta_id: propuesta, regla_id: reglas[i], campo, sentido: 'salida', patron: patron.trim().toLowerCase(),
+        contrapartida_id: cuenta,
       })),
     );
   };
@@ -298,12 +300,12 @@ test('R1-C · Volver a enseñar el mismo proveedor o texto deja activa solo la n
   await enTransaccionDePrueba(comprobar);
   await enTransaccionDePrueba(async (tx) => {
     await mutar(tx, revision, `update public.reglas set activa = false
-      where libro_id = v_libro.id and campo = v_campo and patron = v_patron and activa;`, '');
+      where libro_id = v_libro.id and campo = v_campo and patron = v_patron and sentido = v_propuesta.sentido and activa;`, '');
     await expect(comprobar(tx)).rejects.toThrow('volver a enseñar el mismo patrón reemplaza la regla anterior');
   });
   await enTransaccionDePrueba(async (tx) => {
     await mutar(tx, revision, `perform finperz_privado.auditar(v_libro.sujeto_id, 'ensenar_regla_fudo', jsonb_build_object(
-      'propuesta_id', v_propuesta.id, 'regla_id', v_regla, 'campo', v_campo, 'patron', v_patron,
+      'propuesta_id', v_propuesta.id, 'regla_id', v_regla, 'campo', v_campo, 'sentido', v_propuesta.sentido, 'patron', v_patron,
       'contrapartida_id', v_cuenta));`, '');
     await expect(comprobar(tx)).rejects.toThrow('cada regla enseñada queda en la auditoría');
   });
@@ -448,5 +450,173 @@ test('R1-C · La bandeja exige permiso para confirmar aunque se abran las guarda
     await mutar(tx, revision, 'perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);\n  perform finperz_privado.exigir_periodo_abierto',
       'perform finperz_privado.exigir_periodo_abierto');
     await expect(comprobar(tx)).rejects.toThrow('la bandeja frena a quien solo puede ver');
+  });
+});
+
+// R1-C2 (#116): sentido de las reglas de caja. Todos los renglones son inventados.
+const movimiento = (sentido: 'entrada' | 'salida', comentario: string, proveedor = ''): Fila => ({
+  concepto: `${comentario} · Movimiento de caja`, proveedor, comentario, sentido,
+});
+const filtroSentido = '\n            and (r.sentido is null or r.sentido = v_fila.sentido)';
+
+test('R1-C2 · Una regla aprendida con un sentido no se aplica al sentido contrario', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const { libro, limpieza, insumos, varios } = await preparar(tx);
+    const [proveedor, comentario, concepto] = await importar(tx, libro, [gasto, gasto, { ...gasto, concepto: 'Bolsas · Almacén Ejemplo' }]);
+    expect(await ensenar(tx, proveedor.id, insumos, 'proveedor', 'Almacén Ejemplo')).toMatchObject({ repetido: false });
+    expect(await ensenar(tx, comentario.id, limpieza, 'comentario', 'hielo')).toMatchObject({ repetido: false });
+    await comando(tx, 'corregir_propuesta', { propuesta_id: concepto.id, contrapartida_id: varios, ensenar_regla: 'bolsas' });
+
+    const [entradaComentario, entradaProveedor, entradaConcepto, salidaComentario, salidaProveedor] = await importar(tx, libro, [
+      movimiento('entrada', 'Devolución de hielo'),
+      movimiento('entrada', 'Reintegro', 'Almacén Ejemplo'),
+      movimiento('entrada', 'Bolsas devueltas'),
+      movimiento('salida', 'Hielo para la barra'),
+      movimiento('salida', 'Pago a cuenta', 'Almacén Ejemplo'),
+    ], 'fudo_movimientos_caja');
+    expect([entradaComentario.contrapartida_id, entradaProveedor.contrapartida_id],
+      'una regla de salida no se aplica a una entrada').toEqual([null, null]);
+    expect(entradaConcepto.contrapartida_id, 'una regla de concepto vale para los dos sentidos').toBe(varios);
+    // Decisión de Cristian: no se separa gasto de movimiento de caja; en el mismo sentido la regla aplica.
+    expect([salidaComentario.contrapartida_id, salidaProveedor.contrapartida_id]).toEqual([limpieza, insumos]);
+    expect(await tx`select campo, sentido from public.reglas where libro_id = ${libro} order by campo`).toEqual([
+      { campo: 'comentario', sentido: 'salida' }, { campo: 'concepto', sentido: null }, { campo: 'proveedor', sentido: 'salida' },
+    ]);
+  };
+
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.importar_fudo(uuid,jsonb)', filtroSentido, '');
+    await expect(comprobar(tx)).rejects.toThrow('una regla de salida no se aplica a una entrada');
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.importar_fudo(uuid,jsonb)', 'r.sentido is null or r.sentido = v_fila.sentido', 'r.sentido = v_fila.sentido');
+    await expect(comprobar(tx)).rejects.toThrow('una regla de concepto vale para los dos sentidos');
+  });
+});
+
+test('R1-C2 · Conviven una regla por sentido y enseñar reemplaza solo la del mismo sentido', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const { sujeto, libro, limpieza, insumos, varios } = await preparar(tx);
+    const [gastoUno, gastoDos] = await importar(tx, libro, [gasto, gasto]);
+    const [devolucion] = await importar(tx, libro, [movimiento('entrada', 'Devolución de hielo')], 'fudo_movimientos_caja');
+    expect(await ensenar(tx, gastoUno.id, insumos, 'comentario', 'hielo'), 'la regla guarda el sentido de su propuesta')
+      .toMatchObject({ repetido: false });
+    expect(await ensenar(tx, devolucion.id, varios, 'comentario', 'hielo'), 'conviven una regla de salida y una de entrada')
+      .toMatchObject({ repetido: false });
+    expect(await ensenar(tx, gastoDos.id, limpieza, 'comentario', 'hielo')).toMatchObject({ repetido: false });
+    expect(await tx`
+      select sentido, contrapartida_id, activa from public.reglas where libro_id = ${libro} order by sentido, activa
+    `, 'enseñar de nuevo la salida no apaga la regla de entrada').toEqual([
+      { sentido: 'entrada', contrapartida_id: varios, activa: true },
+      { sentido: 'salida', contrapartida_id: insumos, activa: false },
+      { sentido: 'salida', contrapartida_id: limpieza, activa: true },
+    ]);
+    const siguientes = await importar(tx, libro, [movimiento('salida', 'Hielo'), movimiento('entrada', 'Hielo sobrante')], 'fudo_movimientos_caja');
+    expect(siguientes.map((p) => p.contrapartida_id), 'cada sentido usa su propia regla').toEqual([limpieza, varios]);
+    await tx`reset role`;
+    expect((await tx`
+      select detalle->>'sentido' as sentido from public.auditoria where sujeto_id = ${sujeto} and accion = 'ensenar_regla_fudo' order by 1
+    `).map((fila) => fila.sentido), 'la auditoría guarda el sentido de cada regla').toEqual(['entrada', 'salida', 'salida']);
+  };
+
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, revision, ' and sentido = v_propuesta.sentido and activa;', ' and activa;');
+    await expect(comprobar(tx)).rejects.toThrow('enseñar de nuevo la salida no apaga la regla de entrada');
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`drop index public.reglas_patron_vigente`;
+    await tx`create unique index reglas_patron_vigente on public.reglas (libro_id, campo, patron) where activa`;
+    await expect(comprobar(tx)).rejects.toThrow('conviven una regla de salida y una de entrada');
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, revision, 'values (v_libro.id, v_campo, v_propuesta.sentido, v_patron', 'values (v_libro.id, v_campo, null, v_patron');
+    await expect(comprobar(tx)).rejects.toThrow('la regla guarda el sentido de su propuesta');
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, revision, "'sentido', v_propuesta.sentido, ", '');
+    await expect(comprobar(tx)).rejects.toThrow('la auditoría guarda el sentido de cada regla');
+  });
+});
+
+test('R1-C2 · Una regla de proveedor o comentario no se guarda sin sentido ni lo cambia', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const { libro, insumos } = await preparar(tx);
+    const [pendiente] = await importar(tx, libro, [gasto]);
+    expect(await ensenar(tx, pendiente.id, insumos, 'proveedor', 'Almacén Ejemplo')).toMatchObject({ repetido: false });
+    // Con el contexto de la titular, para que pase la regla «la aprueba una persona» y se vea el control de la tabla.
+    await tx`reset role`;
+    const insertar = (campo: string, sentido: string | null) => tx.savepoint((sp) => sp`
+      insert into public.reglas (libro_id, campo, sentido, patron, contrapartida_id, aprobada_por)
+      values (${libro}, ${campo}, ${sentido}, 'distribuidora ejemplo', ${insumos}, ${titular.id})
+    `).catch((error: unknown) => error);
+    expect(await insertar('comentario', null), 'una regla de comentario sin sentido se rechaza')
+      .toMatchObject({ code: '23514', constraint_name: 'reglas_sentido' });
+    expect(await insertar('concepto', 'entrada'), 'una regla de concepto no lleva sentido')
+      .toMatchObject({ code: '23514', constraint_name: 'reglas_sentido' });
+    const cambio = await tx.savepoint((sp) => sp`
+      update public.reglas set activa = false, sentido = 'entrada' where libro_id = ${libro} and campo = 'proveedor'
+    `).catch((error: unknown) => error);
+    expect(cambio, 'una regla aprobada no cambia de sentido').toMatchObject({
+      code: '23001', constraint_name: 'reglas_aprobadas_inmutables',
+    });
+  };
+
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`alter table public.reglas drop constraint reglas_sentido`;
+    await expect(comprobar(tx)).rejects.toThrow('una regla de comentario sin sentido se rechaza');
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.verificar_regla()', ' and new.sentido is not distinct from old.sentido', '');
+    await expect(comprobar(tx)).rejects.toThrow('una regla aprobada no cambia de sentido');
+  });
+});
+
+test('R1-C2 · Las reglas existentes toman el sentido de la propuesta que las enseñó; sin auditoría se desactivan', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const { libro, limpieza, insumos, varios } = await preparar(tx);
+    const [proveedor, concepto] = await importar(tx, libro, [gasto, { ...gasto, concepto: 'Bolsas · Almacén Ejemplo' }]);
+    const [devolucion] = await importar(tx, libro, [movimiento('entrada', 'Devolución de hielo')], 'fudo_movimientos_caja');
+    await ensenar(tx, proveedor.id, insumos, 'proveedor', 'Almacén Ejemplo');
+    await ensenar(tx, devolucion.id, limpieza, 'comentario', 'hielo');
+    await comando(tx, 'corregir_propuesta', { propuesta_id: concepto.id, contrapartida_id: varios, ensenar_regla: 'bolsas' });
+
+    // Estado anterior a la migración: reglas de la Bandeja sin sentido y una regla sin auditoría.
+    await tx`reset role`;
+    const [{ definicion }] = await tx<{ definicion: string }[]>`
+      select pg_get_constraintdef(oid) as definicion from pg_constraint where conname = 'reglas_sentido'
+    `;
+    await tx`alter table public.reglas drop constraint reglas_sentido`;
+    await tx`alter table public.reglas disable trigger reglas_aprobadas_inmutables`;
+    await tx`update public.reglas set sentido = null where libro_id = ${libro}`;
+    await tx`insert into public.reglas (libro_id, campo, patron, contrapartida_id, aprobada_por)
+      values (${libro}, 'comentario', 'regla sin auditoría', ${varios}, ${titular.id})`;
+
+    await tx`select finperz_privado.completar_sentido_reglas()`;
+    await tx`alter table public.reglas enable trigger reglas_aprobadas_inmutables`;
+    const reglas = await tx`select campo, patron, sentido, activa from public.reglas where libro_id = ${libro} order by campo, patron`;
+    expect(reglas.filter((r) => r.patron !== 'regla sin auditoría'), 'cada regla toma el sentido de la propuesta que la enseñó')
+      .toEqual([
+        { campo: 'comentario', patron: 'hielo', sentido: 'entrada', activa: true },
+        { campo: 'concepto', patron: 'bolsas', sentido: null, activa: true },
+        { campo: 'proveedor', patron: 'almacén ejemplo', sentido: 'salida', activa: true },
+      ]);
+    expect(reglas.find((r) => r.patron === 'regla sin auditoría'), 'una regla sin auditoría se desactiva')
+      .toEqual({ campo: 'comentario', patron: 'regla sin auditoría', sentido: null, activa: false });
+    // Después de completar, todas las reglas cumplen la restricción de sentido.
+    await tx.unsafe(`alter table public.reglas add constraint reglas_sentido ${definicion}`);
+  };
+
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.completar_sentido_reglas()', 'set sentido = p.sentido', 'set sentido = null');
+    await expect(comprobar(tx)).rejects.toThrow('cada regla toma el sentido de la propuesta que la enseñó');
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.completar_sentido_reglas()',
+      "update public.reglas set activa = false\n    where campo in ('proveedor', 'comentario') and sentido is null and activa;", '');
+    await expect(comprobar(tx)).rejects.toThrow('una regla sin auditoría se desactiva');
   });
 });
