@@ -652,3 +652,150 @@ test('R1-B2 criterio 10 · con un desvío abierto, preparar el cierre llega a li
   expect(periodo.estado).toBe('listo_para_cerrar');
   expect((await consultar(n)).avisos).toEqual(antes.avisos);
 }, 120_000);
+
+// Revisión del Arquitecto en el PR #112 (B1-B4 y B6): cada guarda de importar_ventas_mp y fijar_tolerancia_desvio_mp
+// tiene su prueba y su control negativo (la guarda quitada pone la prueba en rojo).
+test('R1-B2 guardas B1-B4 y B6 · solo ver no importa ni fija tolerancia, billetera de otro libro, operación inmutable y fecha de arranque', async () => {
+  const n = await cobros(await libroB2());
+  const base = await importarMp(n, csvVentas([{ op: 'MP-GUARDA-1', creada: '2026-11-03T10:00:00.000-03:00', bruto: '1.000,00' }]));
+  expect(base).toMatchObject({ insertadas: 1 });
+
+  const filaSql = (extra: object = {}) => ({
+    linea: 2, operacion_id: 'MP-GUARDA-SQL', creada_en: '2026-11-06T10:00:00-03:00', aprobada_en: null, liberada_en: null,
+    estado: 'pending', tipo_operacion: null, bruto_centavos: '100', comision_centavos: null, financiacion_centavos: null,
+    neto_centavos: null, devuelto_centavos: null, contracargo_id: null, tipo_pago: null, sub_unidad: null, local_id: null, caja_id: null,
+    ...extra,
+  });
+  const datosSql = (libro: string, billetera: string, fila: object) => ({
+    libro_id: libro, billetera_id: billetera, nombre_archivo: 'guarda.csv', huella: randomUUID().replaceAll('-', '').repeat(2), filas: [fila],
+  });
+  const filasDe = (tx: TransaccionPrueba, libro: string) =>
+    tx<{ operacion_id: string }[]>`select operacion_id from public.ventas_pasarela where libro_id = ${libro} order by operacion_id`;
+
+  // B1 y B2: un contador con solo «ver» lee, pero no importa ni cambia la tolerancia (403). El despachador no pide
+  // confirmar para estas operaciones: la única barrera es exigir_permiso_confirmar dentro de cada función.
+  const lector = await entrar(`b2-lector-${randomUUID()}@example.com`, true);
+  await conPostgres(async (bd) => {
+    await bd`insert into public.usuarios (id) values (${lector.id})`;
+    await bd`insert into public.membresias (sujeto_id, usuario_id, rol, permisos) values (${n.sujeto}, ${lector.id}, 'lectura', array['ver'])`;
+  });
+  await conEstado(listarVentas(solicitud(lector.token, `/libros/${n.libro}/importaciones/mercado-pago/ventas`), contexto(n.libro)), 200);
+  await conEstado(importarVentas(solicitud(lector.token, `/libros/${n.libro}/importaciones/mercado-pago/ventas`, 'POST', {
+    billetera_id: n.billetera, nombre_archivo: 'lector.csv',
+    contenido: csvVentas([{ op: 'MP-LECTOR', creada: '2026-11-04T10:00:00.000-03:00', bruto: '1.000,00' }]),
+  }), contexto(n.libro)), 403);
+  await conEstado(fijarTolerancia(solicitud(lector.token, `/libros/${n.libro}/tolerancia-desvio-mp`, 'PUT', { tolerancia_pesos: '900' }),
+    contexto(n.libro)), 403);
+  expect((await ventasGuardadas(n)).map((f: { operacion_id: string }) => f.operacion_id)).toEqual(['MP-GUARDA-1']);
+  expect((await consultar(n)).tolerancia_centavos).toBe('0');
+
+  const comprobarLectorImporta = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, lector.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'importar_ventas_mp', datosSql(n.libro, n.billetera, filaSql()))))
+      .rejects.toMatchObject({ code: '42501', constraint_name: 'propuestas_permiso_confirmar' });
+  };
+  const comprobarLectorTolerancia = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, lector.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'fijar_tolerancia_desvio_mp', { libro_id: n.libro, tolerancia_centavos: '90000' })))
+      .rejects.toMatchObject({ code: '42501', constraint_name: 'propuestas_permiso_confirmar' });
+  };
+  await enTransaccionDePrueba(comprobarLectorImporta);
+  await enTransaccionDePrueba(comprobarLectorTolerancia);
+  const sinPermisoConfirmar = '  perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);\n';
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.importar_ventas_mp(uuid,jsonb)', sinPermisoConfirmar, '');
+    await expect(comprobarLectorImporta(tx)).rejects.toThrow(/promise resolved/);
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.fijar_tolerancia_desvio_mp(uuid,jsonb)', sinPermisoConfirmar, '');
+    await expect(comprobarLectorTolerancia(tx)).rejects.toThrow(/promise resolved/);
+  });
+
+  // B3 (G5): la misma persona confirma en dos libros; importar al libro A con la billetera del libro B -> 400 y 0 filas.
+  const otro = await cobros(await libroB2());
+  await conPostgres((bd) => bd`insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+    values (${otro.sujeto}, ${n.persona.id}, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])`);
+  const cruzada = await importarMp(n, csvVentas([{ op: 'MP-CRUZADA', creada: '2026-11-04T10:00:00.000-03:00', bruto: '1.000,00' }]),
+    400, otro.billetera);
+  expect(JSON.stringify(cruzada)).toContain('billetera_id');
+  const comprobarBilleteraAjena = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, n.persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'importar_ventas_mp', datosSql(n.libro, otro.billetera, filaSql({ operacion_id: 'MP-CRUZADA' })))))
+      .rejects.toMatchObject({ code: 'FZ400', message: expect.stringMatching(/billetera_id/) });
+    expect(await filasDe(tx, n.libro)).toEqual([{ operacion_id: 'MP-GUARDA-1' }]);
+    expect(await filasDe(tx, otro.libro)).toEqual([]);
+  };
+  await enTransaccionDePrueba(comprobarBilleteraAjena);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.importar_ventas_mp(uuid,jsonb)',
+      "where id = (p_datos->>'billetera_id')::uuid and libro_id = p_libro;", "where id = (p_datos->>'billetera_id')::uuid;");
+    await expect(comprobarBilleteraAjena(tx)).rejects.toThrow(/promise resolved/);
+  });
+
+  // B4: la misma operacion_id con otro bruto, otra fecha de creación u otra billetera -> 409 y la fila original intacta.
+  const segunda = await altaBilletera(n, 'MP Point Ejemplo');
+  const original = async () => (await ventasGuardadas(n)).find((f: { operacion_id: string }) => f.operacion_id === 'MP-GUARDA-1');
+  const antes = await original();
+  expect(antes).toMatchObject({ bruto_centavos: '100000', billetera_mp_id: n.billetera });
+  const variantes: [string, Pago, string][] = [
+    ['otro bruto', { op: 'MP-GUARDA-1', creada: '2026-11-03T10:00:00.000-03:00', bruto: '1.000,01' }, n.billetera],
+    ['otra creada_en', { op: 'MP-GUARDA-1', creada: '2026-11-03T10:00:01.000-03:00', bruto: '1.000,00' }, n.billetera],
+    // El mismo archivo con otra billetera sería «repetida» (huella por libro): se cambia el neto para que llegue a la guarda.
+    ['otra billetera', { op: 'MP-GUARDA-1', creada: '2026-11-03T10:00:00.000-03:00', bruto: '1.000,00', neto: '990,00' }, segunda.billetera],
+  ];
+  for (const [caso, pago, billetera] of variantes) {
+    const error = await importarMp(n, csvVentas([pago]), 409, billetera);
+    expect(JSON.stringify(error), caso).toContain('MP-GUARDA-1');
+    expect(await original(), caso).toEqual(antes);
+  }
+  const filaOriginal = (tx: TransaccionPrueba) => tx`select billetera_mp_id, creada_en, bruto_centavos, estado, importacion_id
+    from public.ventas_pasarela where libro_id = ${n.libro} and operacion_id = 'MP-GUARDA-1'`;
+  const comprobarInmutable = async (tx: TransaccionPrueba) => {
+    const previa = [...await filaOriginal(tx)];
+    await comoUsuarioSQL(tx, n.persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const fila = filaSql({ operacion_id: 'MP-GUARDA-1', creada_en: '2026-11-03T10:00:00-03:00', estado: 'approved',
+      aprobada_en: '2026-11-03T10:00:00-03:00', bruto_centavos: '100000', neto_centavos: '100000', comision_centavos: '0',
+      financiacion_centavos: '0', devuelto_centavos: '0', tipo_operacion: 'regular_payment' });
+    for (const [caso, billetera, cambio] of [
+      ['otro bruto', n.billetera, { bruto_centavos: '100001' }],
+      ['otra creada_en', n.billetera, { creada_en: '2026-11-03T10:00:01-03:00' }],
+      ['otra billetera', segunda.billetera, {}],
+    ] as const) {
+      await expect(tx.savepoint((sp) => enSql(sp, 'importar_ventas_mp', datosSql(n.libro, billetera, { ...fila, ...cambio, estado: 'refunded' }))), caso)
+        .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'ventas_pasarela_operacion_inmutable' });
+    }
+    await tx`reset role`;
+    expect([...await filaOriginal(tx)]).toEqual(previa);
+  };
+  await enTransaccionDePrueba(comprobarInmutable);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.importar_ventas_mp(uuid,jsonb)',
+      '    if v_actual.billetera_mp_id is distinct from v_billetera.id then', '    if false then');
+    await expect(comprobarInmutable(tx)).rejects.toThrow(/promise resolved/);
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.importar_ventas_mp(uuid,jsonb)',
+      '    if v_actual.creada_en <> v_nueva.creada_en or v_actual.bruto_centavos <> v_nueva.bruto_centavos then', '    if false then');
+    await expect(comprobarInmutable(tx)).rejects.toThrow(/promise resolved/);
+  });
+
+  // B6: un pago anterior a la fecha de arranque (01/11) se rechaza con su línea; 31/10 23:30 en Argentina sigue siendo octubre.
+  const previo = await importarMp(n, csvVentas([
+    { op: 'MP-ARRANQUE-1', creada: '2026-11-02T12:00:00.000-03:00', bruto: '1.000,00' },
+    { op: 'MP-ARRANQUE-2', creada: '2026-10-31T23:30:00.000-03:00', bruto: '2.000,00' },
+  ]), 400);
+  expect(JSON.stringify(previo)).toMatch(/Línea 3: la fecha es anterior al inicio del libro \(01\/11\/2026\)/);
+  const comprobarArranque = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, n.persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'importar_ventas_mp', datosSql(n.libro, n.billetera,
+      filaSql({ linea: 7, operacion_id: 'MP-ARRANQUE-SQL', creada_en: '2026-10-31T23:30:00-03:00' })))))
+      .rejects.toMatchObject({ code: 'FZ400', message: expect.stringMatching(/^Línea 7: la fecha es anterior al inicio del libro/) });
+    expect(await filasDe(tx, n.libro)).toEqual([{ operacion_id: 'MP-GUARDA-1' }]);
+  };
+  await enTransaccionDePrueba(comprobarArranque);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.importar_ventas_mp(uuid,jsonb)', '    if v_dia < v_libro.fecha_arranque then', '    if false then');
+    await expect(comprobarArranque(tx)).rejects.toThrow(/promise resolved/);
+  });
+  expect((await ventasGuardadas(n)).map((f: { operacion_id: string }) => f.operacion_id)).toEqual(['MP-GUARDA-1']);
+}, 180_000);
