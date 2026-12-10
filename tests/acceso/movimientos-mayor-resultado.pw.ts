@@ -90,8 +90,7 @@ test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle 
   await page.getByRole('link', { name: 'Abrir', exact: true }).click();
   const origen = page.getByRole('region', { name: /Factura luz noviembre/i }).or(page.locator('section', { hasText: 'Quién confirmó' }));
   await expect(origen.getByText(/Titular Inventado D/)).toBeVisible();
-  await expect.soft(origen.getByText('extracto-d-inventado.csv'), 'El asiento importado muestra archivo, renglón y quién confirmó.').toBeVisible({ timeout: 2000 });
-  await expect(origen.getByText(/renglón 2/).or(origen.getByText(/Titular Inventado D/))).toBeVisible();
+  await expect.soft(origen.getByText(/extracto-d-inventado\.csv.*renglón 2/), 'El asiento importado muestra archivo, renglón y quién confirmó.').toBeVisible({ timeout: 2000 });
   await page.screenshot({ path: info.outputPath('movimientos-detalle-escritorio.png'), fullPage: true });
 
   // Limpiar filtros y cargar un movimiento a mano (debe = haber).
