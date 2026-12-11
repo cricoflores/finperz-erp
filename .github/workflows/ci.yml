@@ -1,18 +1,93 @@
 name: CI
 
+# Para gastar menos minutos de GitHub Actions (2026-12-11):
+# - «rapido» corre en cada PR que no sea borrador y en main: tipos, lint y pruebas del núcleo.
+# - «completo» suma copias, compilación, Playwright y los controles negativos del acceso.
+#   Corre solo con la etiqueta «listo-para-merge» o a mano (workflow_dispatch).
+# - Si llega un push nuevo a la misma rama, se cancela la corrida anterior.
+# - Los PR que solo tocan documentación no corren el CI.
+# Antes de subir, los bots corren todo en local; el CI es la verificación independiente.
+
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+  workflow_dispatch:
+    inputs:
+      completo:
+        description: 'Correr también la verificación completa'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
+concurrency:
+  # Una etiqueta distinta de «listo-para-merge» usa su propio grupo: así no cancela la corrida en curso.
+  group: >-
+    ci-${{ github.event.pull_request.number || github.ref }}${{
+    github.event.action == 'labeled' && github.event.label.name != 'listo-para-merge'
+    && format('-etiqueta-{0}', github.run_id) || '' }}
+  cancel-in-progress: true
+
 jobs:
-  verificar:
+  rapido:
+    name: Tipos, lint y pruebas del núcleo
+    # En PR: solo si no es borrador, no viene de poner una etiqueta y todavía no tiene
+    # «listo-para-merge» (con esa etiqueta corre «completo», que ya incluye todo esto).
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && !inputs.completo) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.draft == false &&
+       github.event.action != 'labeled' &&
+       !contains(github.event.pull_request.labels.*.name, 'listo-para-merge'))
+    # Para pasar al runner propio basta con definir la variable de repo CI_RUNNER (p. ej. «finperz-ci»).
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Configurar Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Instalar dependencias
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Comprobar tipos estrictos
+        run: pnpm typecheck
+      - name: Ejecutar lint
+        run: pnpm lint
+      - name: Levantar Postgres, Auth y el buzón local de Supabase
+        run: pnpm db:start > /dev/null
+      - name: Probar el núcleo con Postgres
+        run: pnpm test
+      - name: Apagar el Postgres de prueba
+        if: always()
+        run: pnpm db:stop
+
+  completo:
     name: Tipos, lint, pruebas y compilación
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # Mismo nombre que el CI anterior, para que el criterio de merge no cambie.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.completo) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.draft == false &&
+       contains(github.event.pull_request.labels.*.name, 'listo-para-merge') &&
+       (github.event.action != 'labeled' || github.event.label.name == 'listo-para-merge'))
+    # Para pasar al runner propio basta con definir la variable de repo CI_RUNNER (p. ej. «finperz-ci»).
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
     steps:
       - name: Descargar el repositorio
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
