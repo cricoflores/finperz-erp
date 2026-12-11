@@ -6,9 +6,9 @@ import { expect, test } from 'vitest';
 
 import { conPostgres, urlPostgresDePrueba } from '../../packages/db/test/postgres.ts';
 import {
-  ejecutar, habilitarMotor, leerEntorno, lineasDeMascara, mensajeSeguro, problemaApiDatos, problemasDeBaseNueva,
-  problemasDeMigraciones, problemasDeRoles, validarClaveMotor, validarLlavePublica, validarUrlAdmin, verificadorScram,
-  verificarBase, versionesDelRepo, type FilaRol,
+  conectarPooler, ejecutar, habilitarMotor, leerEntorno, lineasDeMascara, mensajeSeguro, opcionesPooler, problemaApiDatos,
+  problemasDeBaseNueva, problemasDeMigraciones, problemasDeRoles, validarClaveMotor, validarLlavePublica, validarUrlAdmin,
+  verificadorScram, verificarBase, versionesDelRepo, type FilaRol,
 } from './base-pruebas.ts';
 
 // Todos los valores son inventados.
@@ -317,4 +317,15 @@ test('el script solo, sin secretos o con uno inválido, sale con una línea ::er
   expect(motorInvalido.stdout).toBe(
     '::error title=Preparar base de pruebas::FINPERZ_PRUEBAS_MOTOR_CLAVE tiene que tener al menos 32 letras o números, sin símbolos.\n',
   );
+});
+
+test('la conexión real de administración exige TLS y no usa consultas preparadas (Session pooler)', async () => {
+  expect(opcionesPooler).toMatchObject({ ssl: 'require', prepare: false });
+  // postgres no se conecta hasta la primera consulta: acá solo se miran las opciones con las que quedó armada.
+  const sql = conectarPooler('postgresql://inventado:inventada@127.0.0.1:9/postgres');
+  try {
+    expect(sql.options).toMatchObject({ ssl: 'require', prepare: false });
+  } finally {
+    await sql.end();
+  }
 });

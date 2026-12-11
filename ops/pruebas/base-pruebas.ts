@@ -199,7 +199,10 @@ export type Dependencias = {
   escribir?: (linea: string) => void;
 };
 
-const conectarPooler = (url: string) => postgres(url, { ssl: 'require', max: 1, connect_timeout: 15, prepare: false, onnotice: () => {} });
+// TLS obligatorio: por esta conexión pasan la contraseña de administración y el alter role del motor.
+export const opcionesPooler = { ssl: 'require', max: 1, connect_timeout: 15, prepare: false, onnotice: () => {} } as const;
+
+export const conectarPooler = (url: string) => postgres(url, opcionesPooler);
 
 async function principal(modo: string, entorno: Record<string, string | undefined>, dependencias: Required<Dependencias>) {
   const { pedir, conectar, escribir } = dependencias;
