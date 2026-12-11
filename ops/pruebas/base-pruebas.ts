@@ -95,7 +95,8 @@ export function verificadorScram(clave: string, sal = randomBytes(16), iteracion
 // La raíz /rest/v1/ no sirve: con una llave sb_publishable_ responde 401 aunque la API esté prendida
 // (https://supabase.com/docs/guides/getting-started/api-keys). Se sondea una ruta de tabla que no existe:
 // si contesta PostgREST (2xx o error con cuerpo de PostgREST), la API está expuesta. Solo se da por apagada
-// con 404, 502 o 503 y un cuerpo que no sea de PostgREST. Cualquier otra cosa frena y muestra la evidencia.
+// con 404 o 502 y un cuerpo que no sea de PostgREST, o con 503 (PostgREST sin esquemas expuestos no sirve datos:
+// es lo que respondió finperz-prueba con la Data API apagada, el 11/12). Cualquier otra cosa frena y muestra la evidencia.
 export const RUTA_SONDA = '/rest/v1/finperz_sonda_inexistente?select=*&limit=0';
 
 export function esCuerpoPostgrest(cuerpo: string) {
@@ -120,11 +121,12 @@ export async function problemaApiDatos(ref: string, llave: string, pedir: typeof
   } catch {
     return 'No se pudo consultar la API de datos del proyecto.';
   }
+  if (codigo === 503) return '';
   const postgrest = (codigo >= 200 && codigo < 300) || esCuerpoPostgrest(cuerpo);
-  if (!postgrest && [404, 502, 503].includes(codigo)) return '';
+  if (!postgrest && [404, 502].includes(codigo)) return '';
   const muestra = cuerpo.split(llave).join('[llave]').replace(/\s+/g, ' ').slice(0, 120);
   return postgrest
-    ? `La API de datos está expuesta: la ruta de prueba responde ${codigo} desde PostgREST. Apagala en Project Settings → Data API.`
+    ? `La API de datos está expuesta: la ruta de prueba responde ${codigo} desde PostgREST (${muestra}). Apagala en Project Settings → Data API.`
     : `No se pudo confirmar que la API de datos esté apagada: la ruta de prueba responde ${codigo} (${muestra}). Revisá la llave pública y Project Settings → Data API.`;
 }
 

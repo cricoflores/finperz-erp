@@ -214,6 +214,8 @@ test('API de datos: sondea una ruta de tabla; apagada solo con 404/502/503 sin c
   const pasarela = '{"message":"no Route matched with those values"}';
   const pgrst = '{"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table"}';
   for (const codigo of [404, 502, 503]) expect(await problemaApiDatos(ref, llave, responder(codigo, pasarela))).toBe('');
+  // 503 de PostgREST: Data API apagada (sin esquemas expuestos), respuesta real de Supabase.
+  expect(await problemaApiDatos(ref, llave, responder(503, '{"code":"PGRST002","details":null,"hint":null,"message":"x"}'))).toBe('');
   expect(pedidos[0]).toEqual({ url: `https://${ref}.supabase.co${RUTA_SONDA}`, apikey: llave });
   expect(pedidos[0].url).not.toMatch(/\/rest\/v1\/$/);
   // Control negativo: un 404 con cuerpo de PostgREST es la API prendida.
@@ -294,7 +296,7 @@ test('enmascara la contraseña de administración, cruda y decodificada, antes d
     const codigo = await ejecutar('revisar', entorno, { pedir: responder(200), conectar: sinConectar, escribir: (linea) => lineas.push(linea) });
     return { codigo, lineas };
   };
-  const errorApi = '::error title=Preparar base de pruebas::API de datos: La API de datos está expuesta: la ruta de prueba responde 200 desde PostgREST. Apagala en Project Settings → Data API..';
+  const errorApi = '::error title=Preparar base de pruebas::API de datos: La API de datos está expuesta: la ruta de prueba responde 200 desde PostgREST (). Apagala en Project Settings → Data API..';
   expect(await correr({ ...entornoCodificado, GITHUB_ACTIONS: 'true' })).toEqual({
     codigo: 1, lineas: [`::add-mask::${claveDecodificada}`, `::add-mask::${claveCruda}`, errorApi],
   });
