@@ -1,6 +1,6 @@
 import {
   consultarAsiento, consultarPermiso, ErrorOperacion, listarAsientos, listarCuentas,
-  type AsientoLeido,
+  type AsientoLeido, type DetalleAsientoLeido,
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -108,7 +108,7 @@ export default async function PaginaMovimientos({
     }
   }
 
-  let asientoAbierto: AsientoLeido | null = null;
+  let asientoAbierto: DetalleAsientoLeido | null = null;
   if (query.asiento) {
     try {
       const encontrado = await consultarAsiento(persona, query.asiento);

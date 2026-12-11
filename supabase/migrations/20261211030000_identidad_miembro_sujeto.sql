@@ -18,20 +18,12 @@ language sql stable security definer set search_path = '' as $$
         limit 1)
     ) as correo
   from auth.users u
-    left join public.cuestionarios c on c.usuario_id = u.id
+    left join public.cuestionarios c on c.usuario_id = u.id and c.sujeto_id = p_sujeto
   where u.id = p_usuario
     and public.tiene_permiso(p_sujeto, 'ver')
-    and (
-      exists (
-        select 1 from public.membresias m
-        where m.sujeto_id = p_sujeto and m.usuario_id = p_usuario
-      )
-      or exists (
-        select 1 from public.asientos a
-          join public.libros l on l.id = a.libro_id
-        where l.sujeto_id = p_sujeto
-          and (a.registrado_por = p_usuario or a.aprobado_por = p_usuario)
-      )
+    and exists (
+      select 1 from public.membresias m
+      where m.sujeto_id = p_sujeto and m.usuario_id = p_usuario
     );
 $$;
 

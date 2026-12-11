@@ -766,13 +766,19 @@ export type AsientoLeido = {
   es_apertura_libro: boolean;
   revierte_a: string | null; revierte_a_numero: number | null;
   revertido_por: string | null; revertido_por_numero: number | null;
-  registrado_por: string; registrado_por_nombre: string; registrado_por_correo: string | null;
+  registrado_por: string; registrado_por_nombre: string;
   actor_tipo: string; canal: string;
-  aprobado_por: string | null; aprobado_por_nombre: string | null; aprobado_por_correo: string | null;
-  confirmado_por: string; confirmado_por_correo: string | null;
+  aprobado_por: string | null; aprobado_por_nombre: string | null;
+  confirmado_por: string;
   registrado_en: Date;
   origen_propuestas: OrigenPropuestaAsiento[];
   renglones: RenglonAsientoLeido[];
+};
+
+export type DetalleAsientoLeido = AsientoLeido & {
+  registrado_por_correo: string | null;
+  aprobado_por_correo: string | null;
+  confirmado_por_correo: string | null;
 };
 
 const filtrosAsientos = z.strictObject({
@@ -821,7 +827,7 @@ function leerAsientos(
           )
         )`
     : sql`a.id = ${filtro.asiento}::uuid`;
-  return sql<AsientoLeido>`
+  return sql<DetalleAsientoLeido>`
     select a.id, a.libro_id, a.numero, a.fecha::text as fecha, a.tipo, a.motivo, a.revierte_a, a.apertura_complementada_id,
       exists (select 1 from public.aperturas ap where ap.asiento_id = a.id) as es_apertura_libro,
       (select o.numero from public.asientos o where o.id = a.revierte_a) as revierte_a_numero,
@@ -862,17 +868,24 @@ function leerAsientos(
   `.execute(tx);
 }
 
-export function listarAsientos(usuario: ActorOperacion, id: string, filtros?: unknown) {
+export function listarAsientos(usuario: ActorOperacion, id: string, filtros?: unknown): Promise<AsientoLeido[]> {
   const libroId = validar(identificador, id, 'libro_id');
   const limpios = filtros === undefined ? {} : validar(filtrosAsientos, filtros);
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    return (await leerAsientos(tx, { libro: libroId, filtros: limpios })).rows;
+    const filas = (await leerAsientos(tx, { libro: libroId, filtros: limpios })).rows;
+    return filas.map((fila) => {
+      const asiento: Record<string, unknown> = { ...fila };
+      delete asiento.registrado_por_correo;
+      delete asiento.aprobado_por_correo;
+      delete asiento.confirmado_por_correo;
+      return asiento as AsientoLeido;
+    });
   });
 }
 
-export function consultarAsiento(usuario: ActorOperacion, id: string) {
+export function consultarAsiento(usuario: ActorOperacion, id: string): Promise<DetalleAsientoLeido> {
   const asientoId = validar(identificador, id, 'asiento_id');
   return comoUsuario(usuario, async (tx) => {
     const [asiento] = (await leerAsientos(tx, { asiento: asientoId })).rows;

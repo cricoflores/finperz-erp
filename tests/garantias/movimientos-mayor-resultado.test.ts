@@ -514,8 +514,22 @@ test('R1-D (#120) · Nombre de quien confirmó (con nombre, sin nombre, contador
     { cuenta_id: caja.id, debe: '300,00' }, { cuenta_id: ventasSalon.id, haber: '300,00' },
   ]);
 
-  // 1, 2 y 3: Dueño y contadores ven exactamente lo mismo (nombre + correo aparte, o correo si no hay nombre; nunca «Usuario»).
+  // 1, 2 y 3: Dueño y contadores ven exactamente lo mismo en detalle (nombre + correo aparte, o correo si no hay nombre; nunca «Usuario»).
+  // En el listado de asientos NO se devuelven campos de correo separados (el correo queda solo en el detalle).
   for (const lector of [dueno, contadorNombre, contadorSinNombre]) {
+    const lista = await conEstado(listarAsientosApi(solicitud(lector.token, `/libros/${libro}/asientos`), contexto(libro)), 200) as Record<string, unknown>[];
+    expect(lista).toHaveLength(3);
+    for (const item of lista) {
+      expect(item).not.toHaveProperty('confirmado_por_correo');
+      expect(item).not.toHaveProperty('registrado_por_correo');
+      expect(item).not.toHaveProperty('aprobado_por_correo');
+    }
+    expect(lista.map((a) => a.confirmado_por)).toEqual([
+      'Clara Dueña Inventada',
+      'Lucas Contador Inventado',
+      correoContadorSinNombre,
+    ]);
+
     const detDueno = await conEstado(verAsiento(solicitud(lector.token, `/asientos/${aDueno.id}`), contexto(aDueno.id)), 200);
     expect(detDueno.confirmado_por).toBe('Clara Dueña Inventada');
     expect(detDueno.confirmado_por_correo).toBe(correoDueno);
@@ -529,15 +543,33 @@ test('R1-D (#120) · Nombre de quien confirmó (con nombre, sin nombre, contador
     expect(detContSin.confirmado_por_correo).toBe(correoContadorSinNombre);
   }
 
-  // Paridad MCP (G7): devuelve nombre y correo.
+  // Paridad MCP (G7): el listado omite correos; el detalle devuelve nombre y correo.
   const { token: tokenMcp } = await conEstado(credencial(solicitud(dueno.token, `/sujetos/${sujeto}/credenciales`, 'POST', {
     nombre: 'Asistente 120', segundo_factor: dueno.segundoFactor(),
   }), contexto(sujeto)), 201);
+  const mcpLista = await llamarMcp(tokenMcp, 'listar_asientos', { libro_id: libro });
+  expect(mcpLista.isError).not.toBe(true);
+  for (const item of mcpLista.structuredContent.resultado as Record<string, unknown>[]) {
+    expect(item).not.toHaveProperty('confirmado_por_correo');
+    expect(item).not.toHaveProperty('registrado_por_correo');
+    expect(item).not.toHaveProperty('aprobado_por_correo');
+  }
   const mcpDetalle = await llamarMcp(tokenMcp, 'consultar_asiento', { asiento_id: aContNom.id });
   expect(mcpDetalle.structuredContent).toMatchObject({
     id: aContNom.id,
     confirmado_por: 'Lucas Contador Inventado',
     confirmado_por_correo: correoContadorNombre,
+  });
+
+  // Doble pertenencia: contadorSinNombre crea también su propio sujeto B con cuestionario privado en B.
+  const { id: sujetoB } = await conEstado(crearSujeto(solicitud(contadorSinNombre.token, '/sujetos', 'POST', {
+    nombre: 'Estudio Privado B 120', tipo: 'persona_humana', cuit: '20123456786',
+    condicion: 'monotributo', categoria: 'D', desde: '2026-01-01',
+  })), 201) as { id: string };
+  await conPostgres(async (bd) => {
+    await bd`insert into public.cuestionarios (usuario_id, nombre, sujeto_id)
+      values (${contadorSinNombre.id}::uuid, 'Nombre Privado En Sujeto B', ${sujetoB}::uuid)
+      on conflict (usuario_id) do update set nombre = excluded.nombre, sujeto_id = excluded.sujeto_id`;
   });
 
   // RLS en tablas NO se abrió: un contador no puede leer cuestionarios ni invitaciones ajenas directamente.
@@ -549,13 +581,54 @@ test('R1-D (#120) · Nombre de quien confirmó (con nombre, sin nombre, contador
     expect(invAjenas).toHaveLength(0);
   });
 
-  // Control negativo G5 obligatorio: un miembro de otro sujeto no puede ver nombres ni correos.
-  async function verificarAislamiento(bd: TransaccionPrueba) {
+  // Verificación 1 (G5): miembro de otro sujeto no puede ver nombres ni correos.
+  async function verificarAislamientoOtroSujeto(bd: TransaccionPrueba) {
     await comoUsuarioSQL(bd, ajeno.id, {});
     const otroSujeto = await bd`select nombre, correo from public.identidad_miembro_sujeto(${sujeto}::uuid, ${dueno.id}::uuid)`;
     expect(otroSujeto).toHaveLength(0);
+  }
+
+  // Verificación 2 (G5): con su propio sujeto, no puede consultar un usuario que no pertenece a ese sujeto.
+  async function verificarMembresiaObligatoria(bd: TransaccionPrueba) {
+    await comoUsuarioSQL(bd, ajeno.id, {});
     const usuarioAjenoEnMiSujeto = await bd`select nombre, correo from public.identidad_miembro_sujeto(${sujetoAjeno}::uuid, ${dueno.id}::uuid)`;
     expect(usuarioAjenoEnMiSujeto).toHaveLength(0);
+  }
+
+  // Verificación 3 (baja de membresía): un exmiembro que confirmó un asiento ya no expone nombre ni correo.
+  async function verificarBajaExmiembro(bd: TransaccionPrueba) {
+    await bd`delete from public.membresias where sujeto_id = ${sujeto}::uuid and usuario_id = ${contadorNombre.id}::uuid`;
+    await comoUsuarioSQL(bd, dueno.id, {});
+    const exmiembro = await bd`select nombre, correo from public.identidad_miembro_sujeto(${sujeto}::uuid, ${contadorNombre.id}::uuid)`;
+    expect(exmiembro).toHaveLength(0);
+  }
+
+  // Verificación 4 (cuestionario acotado al sujeto + respaldo de Auth en doble pertenencia).
+  async function verificarCuestionarioAcotadoAlSujeto(bd: TransaccionPrueba) {
+    await comoUsuarioSQL(bd, dueno.id, {});
+    const [enASinAuth] = await bd<{ nombre: string | null; correo: string | null }[]>`
+      select nombre, correo from public.identidad_miembro_sujeto(${sujeto}::uuid, ${contadorSinNombre.id}::uuid)`;
+    expect(enASinAuth).toEqual({ nombre: null, correo: correoContadorSinNombre });
+
+    await comoUsuarioSQL(bd, contadorSinNombre.id, {});
+    const [enB] = await bd<{ nombre: string | null; correo: string | null }[]>`
+      select nombre, correo from public.identidad_miembro_sujeto(${sujetoB}::uuid, ${contadorSinNombre.id}::uuid)`;
+    expect(enB).toEqual({ nombre: 'Nombre Privado En Sujeto B', correo: correoContadorSinNombre });
+  }
+
+  async function verificarRespaldoAuthDoblePertenencia(bd: TransaccionPrueba) {
+    await bd`update auth.users
+      set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || jsonb_build_object('nombre', 'Respaldo Auth Inventado')
+      where id = ${contadorSinNombre.id}::uuid`;
+    await comoUsuarioSQL(bd, dueno.id, {});
+    const [enAConAuth] = await bd<{ nombre: string | null; correo: string | null }[]>`
+      select nombre, correo from public.identidad_miembro_sujeto(${sujeto}::uuid, ${contadorSinNombre.id}::uuid)`;
+    expect(enAConAuth).toEqual({ nombre: 'Respaldo Auth Inventado', correo: correoContadorSinNombre });
+
+    await comoUsuarioSQL(bd, contadorSinNombre.id, {});
+    const [enBConAuth] = await bd<{ nombre: string | null; correo: string | null }[]>`
+      select nombre, correo from public.identidad_miembro_sujeto(${sujetoB}::uuid, ${contadorSinNombre.id}::uuid)`;
+    expect(enBConAuth).toEqual({ nombre: 'Nombre Privado En Sujeto B', correo: correoContadorSinNombre });
   }
 
   async function verificarIdentidadesPorSQL(bd: TransaccionPrueba) {
@@ -568,43 +641,85 @@ test('R1-D (#120) · Nombre de quien confirmó (con nombre, sin nombre, contador
     expect(rContSin).toEqual({ nombre: null, correo: correoContadorSinNombre });
   }
 
-  // En verde con la protección activa.
-  await enTransaccionDePrueba(verificarAislamiento);
+  // En verde con todas las protecciones activas.
+  await enTransaccionDePrueba(verificarAislamientoOtroSujeto);
+  await enTransaccionDePrueba(verificarMembresiaObligatoria);
+  await enTransaccionDePrueba(verificarBajaExmiembro);
+  await enTransaccionDePrueba(verificarCuestionarioAcotadoAlSujeto);
+  await enTransaccionDePrueba(verificarRespaldoAuthDoblePertenencia);
   await enTransaccionDePrueba(verificarIdentidadesPorSQL);
 
-  // Control negativo 1 (G5): si se quita tiene_permiso(p_sujeto, 'ver'), un miembro de otro sujeto filtra nombres -> ROJO.
+  // Control negativo 1 (G5): quitar SOLO tiene_permiso(p_sujeto, 'ver') (conservando membresía y sujeto del cuestionario) -> ROJO.
   await enTransaccionDePrueba(async (bd) => {
     await bd`create or replace function public.identidad_miembro_sujeto(p_sujeto uuid, p_usuario uuid)
       returns table (nombre text, correo text)
       language sql stable security definer set search_path = '' as $$
-        select coalesce(nullif(btrim(c.nombre), ''), nullif(btrim(u.raw_user_meta_data->>'nombre'), '')),
+        select coalesce(nullif(btrim(c.nombre), ''), nullif(btrim(u.raw_user_meta_data->>'nombre'), ''), nullif(btrim(u.raw_user_meta_data->>'full_name'), '')),
           nullif(lower(btrim(u.email)), '')
-        from auth.users u left join public.cuestionarios c on c.usuario_id = u.id
-        where u.id = p_usuario;
+        from auth.users u
+          left join public.cuestionarios c on c.usuario_id = u.id and c.sujeto_id = p_sujeto
+        where u.id = p_usuario
+          and exists (select 1 from public.membresias m where m.sujeto_id = p_sujeto and m.usuario_id = p_usuario);
       $$`;
-    await expect(verificarAislamiento(bd)).rejects.toMatchObject(enRojo);
+    await expect(verificarAislamientoOtroSujeto(bd)).rejects.toMatchObject(enRojo);
   });
 
-  // Control negativo 2 (G5): si se quita la pertenencia de p_usuario al sujeto, ajeno puede espiar con su propio sujeto -> ROJO.
+  // Control negativo 2 (G5): quitar SOLO la membresía obligatoria (conservando tiene_permiso y sujeto del cuestionario) -> ROJO.
   await enTransaccionDePrueba(async (bd) => {
     await bd`create or replace function public.identidad_miembro_sujeto(p_sujeto uuid, p_usuario uuid)
       returns table (nombre text, correo text)
       language sql stable security definer set search_path = '' as $$
-        select coalesce(nullif(btrim(c.nombre), ''), nullif(btrim(u.raw_user_meta_data->>'nombre'), '')),
+        select coalesce(nullif(btrim(c.nombre), ''), nullif(btrim(u.raw_user_meta_data->>'nombre'), ''), nullif(btrim(u.raw_user_meta_data->>'full_name'), '')),
           nullif(lower(btrim(u.email)), '')
-        from auth.users u left join public.cuestionarios c on c.usuario_id = u.id
+        from auth.users u
+          left join public.cuestionarios c on c.usuario_id = u.id and c.sujeto_id = p_sujeto
         where u.id = p_usuario and public.tiene_permiso(p_sujeto, 'ver');
       $$`;
-    await expect(verificarAislamiento(bd)).rejects.toMatchObject(enRojo);
+    await expect(verificarMembresiaObligatoria(bd)).rejects.toMatchObject(enRojo);
   });
 
-  // Control negativo 3 (funcional): si no se devuelve el nombre (solo correo), falla el caso con nombre -> ROJO.
+  // Control negativo 3 (baja exmiembro): aceptar asiento histórico como alternativa a membresía -> ROJO.
+  await enTransaccionDePrueba(async (bd) => {
+    await bd`create or replace function public.identidad_miembro_sujeto(p_sujeto uuid, p_usuario uuid)
+      returns table (nombre text, correo text)
+      language sql stable security definer set search_path = '' as $$
+        select coalesce(nullif(btrim(c.nombre), ''), nullif(btrim(u.raw_user_meta_data->>'nombre'), ''), nullif(btrim(u.raw_user_meta_data->>'full_name'), '')),
+          nullif(lower(btrim(u.email)), '')
+        from auth.users u
+          left join public.cuestionarios c on c.usuario_id = u.id and c.sujeto_id = p_sujeto
+        where u.id = p_usuario and public.tiene_permiso(p_sujeto, 'ver')
+          and (
+            exists (select 1 from public.membresias m where m.sujeto_id = p_sujeto and m.usuario_id = p_usuario)
+            or exists (select 1 from public.asientos a join public.libros l on l.id = a.libro_id
+              where l.sujeto_id = p_sujeto and (a.registrado_por = p_usuario or a.aprobado_por = p_usuario))
+          );
+      $$`;
+    await expect(verificarBajaExmiembro(bd)).rejects.toMatchObject(enRojo);
+  });
+
+  // Control negativo 4 (cuestionario acotado al sujeto): unir cuestionarios solo por usuario_id -> ROJO.
+  await enTransaccionDePrueba(async (bd) => {
+    await bd`create or replace function public.identidad_miembro_sujeto(p_sujeto uuid, p_usuario uuid)
+      returns table (nombre text, correo text)
+      language sql stable security definer set search_path = '' as $$
+        select coalesce(nullif(btrim(c.nombre), ''), nullif(btrim(u.raw_user_meta_data->>'nombre'), ''), nullif(btrim(u.raw_user_meta_data->>'full_name'), '')),
+          nullif(lower(btrim(u.email)), '')
+        from auth.users u
+          left join public.cuestionarios c on c.usuario_id = u.id
+        where u.id = p_usuario and public.tiene_permiso(p_sujeto, 'ver')
+          and exists (select 1 from public.membresias m where m.sujeto_id = p_sujeto and m.usuario_id = p_usuario);
+      $$`;
+    await expect(verificarCuestionarioAcotadoAlSujeto(bd)).rejects.toMatchObject(enRojo);
+  });
+
+  // Control negativo 5 (funcional): si no se devuelve el nombre (solo correo), falla el caso con nombre -> ROJO.
   await enTransaccionDePrueba(async (bd) => {
     await bd`create or replace function public.identidad_miembro_sujeto(p_sujeto uuid, p_usuario uuid)
       returns table (nombre text, correo text)
       language sql stable security definer set search_path = '' as $$
         select null::text, nullif(lower(btrim(u.email)), '')
-        from auth.users u where u.id = p_usuario and public.tiene_permiso(p_sujeto, 'ver');
+        from auth.users u where u.id = p_usuario and public.tiene_permiso(p_sujeto, 'ver')
+          and exists (select 1 from public.membresias m where m.sujeto_id = p_sujeto and m.usuario_id = p_usuario);
       $$`;
     await expect(verificarIdentidadesPorSQL(bd)).rejects.toMatchObject(enRojo);
   });
