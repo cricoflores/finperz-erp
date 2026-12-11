@@ -1,0 +1,10 @@
+--- a/apps/web/app/mayor/saldo.ts
++++ b/apps/web/app/mayor/saldo.ts
+@@ -1,6 +1,6 @@
+ export function presentarSaldoMayor(centavos: string | bigint, naturaleza: string) {
+   const saldo = BigInt(centavos);
+-  const segunNaturaleza = naturaleza === 'acreedora' ? -saldo : saldo;
++  const segunNaturaleza = saldo;
+
+   return {
+     centavos: segunNaturaleza < 0n ? -segunNaturaleza : segunNaturaleza,

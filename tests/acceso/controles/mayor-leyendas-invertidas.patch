@@ -1,0 +1,11 @@
+--- a/apps/web/app/mayor/saldo.ts
++++ b/apps/web/app/mayor/saldo.ts
+@@ -5,7 +5,7 @@
+   return {
+     centavos: segunNaturaleza < 0n ? -segunNaturaleza : segunNaturaleza,
+     leyenda: segunNaturaleza < 0n
+-      ? (naturaleza === 'acreedora' ? 'saldo deudor' : 'saldo acreedor')
++      ? (naturaleza === 'acreedora' ? 'saldo acreedor' : 'saldo deudor')
+       : null,
+   };
+ }

@@ -495,6 +495,8 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .cuenta-codigo { font-family: var(--font-mono); font-size: .8125rem; color: var(--ink-muted); }
 .mov-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-3); margin-block-start: var(--space-4); }
 .mov-kpi { margin: var(--space-2) 0 0; font-size: 1.5rem; font-weight: 400; line-height: 1.15; }
+.mayor-saldo-leyenda { display: inline-block; font-size: .875rem; font-weight: 400; }
+.mayor-tabla .tabla-num, .mayor-tabla .mov-dia-fecha { white-space: nowrap; }
 .mov-dia-fecha { font-weight: 500; }
 .mov-dia-detalle { margin: var(--space-1) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); font-size: .8125rem; color: var(--ink-muted); }
 .res-dos-col { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(15rem, 1fr); gap: var(--space-4); margin-block-start: var(--space-4); align-items: start; }
@@ -511,4 +513,6 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 
 @media (max-width: 740px) {
   .mov-campos-cabecera, .mov-renglon-grid, .res-dos-col { grid-template-columns: minmax(0, 1fr); }
+  .mayor-tabla th, .mayor-tabla td { padding-inline: var(--space-2); }
+  .mayor-tabla .mayor-saldo-leyenda { display: block; }
 }

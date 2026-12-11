@@ -11,16 +11,7 @@
                    <dd>
 --- a/apps/web/app/mayor/page.tsx
 +++ b/apps/web/app/mayor/page.tsx
-@@ -20,7 +20,7 @@ const etiquetasTipoCuenta: Record<string, string> = {
- 
- function saldoSegunNaturaleza(centavos: string | bigint, naturaleza: string): bigint {
-   const valor = typeof centavos === 'bigint' ? centavos : BigInt(centavos);
--  return naturaleza === 'acreedora' ? -valor : valor;
-+  return naturaleza === 'nunca' ? -valor : valor;
- }
- 
- export default async function PaginaMayor({
-@@ -59,12 +59,12 @@ export default async function PaginaMayor({
+@@ -60,10 +60,10 @@
      }
    }
  
@@ -31,9 +22,6 @@
 -    && mayor.cuenta.nombre_original !== mayor.cuenta.nombre;
 +    && mayor.cuenta.nombre_original !== mayor.cuenta.nombre);
    const moneda = mayor?.cuenta.moneda ?? activo.monedaBase;
-   const saldoInicialVisible = mayor ? saldoSegunNaturaleza(mayor.saldo_inicial_centavos, mayor.cuenta.naturaleza) : 0n;
--  const saldoFinalVisible = mayor ? saldoSegunNaturaleza(mayor.saldo_final_centavos, mayor.cuenta.naturaleza) : 0n;
-+  const saldoFinalVisible = mayor ? BigInt(mayor.saldo_final_centavos) : 0n;
  
    return (
 --- a/apps/web/app/resultado/page.tsx
