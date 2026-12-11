@@ -6,7 +6,7 @@ import { completarIngreso, tokenDePrueba } from './ayudas';
 test.use({ locale: 'es-AR' });
 
 async function prepararNegocioD(page: Page) {
-  await completarIngreso(page);
+  const sesion = await completarIngreso(page);
   const headers = { Authorization: `Bearer ${await tokenDePrueba(page)}` };
 
   async function escribir(url: string, data: object, esperado = 200, metodo: 'post' | 'put' | 'patch' = 'post') {
@@ -132,11 +132,12 @@ async function prepararNegocioD(page: Page) {
   return {
     headers, libro, rubroActivo, caja, propinas, ventasSalon, alquiler, energia,
     asientoGuionId: asientoGuion.id, asientoDicId: asientoDic.id, cajaOtroLibroId,
+    correoDueno: sesion.email,
   };
 }
 
 test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle renombrada/no) y Resultado del mes', async ({ page }, info) => {
-  const { headers, libro, rubroActivo, caja, propinas, alquiler, energia, asientoGuionId, asientoDicId, cajaOtroLibroId } = await prepararNegocioD(page);
+  const { headers, libro, rubroActivo, caja, propinas, alquiler, energia, asientoGuionId, asientoDicId, cajaOtroLibroId, correoDueno } = await prepararNegocioD(page);
 
   // 1. Menú -> Movimientos
   await page.goto('/');
@@ -150,10 +151,13 @@ test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle 
   await page.getByRole('button', { name: 'Filtrar', exact: true }).click();
   await expect(page.getByRole('table', { name: 'Libro diario' }).getByRole('row')).toHaveCount(2); // cabecera + 1 asiento
 
-  // Abrir el asiento importado: ver archivo, renglón y quién confirmó.
+  // Abrir el asiento importado: ver archivo, renglón y quién confirmó (nombre visible, correo solo en tooltip).
   await page.getByRole('link', { name: 'Abrir', exact: true }).click();
   const origen = page.getByRole('region', { name: /Factura luz noviembre/i }).or(page.locator('section', { hasText: 'Quién confirmó' }));
-  await expect(origen.getByText(/Titular Inventado D/)).toBeVisible();
+  const quienConfirmo = origen.locator('span', { hasText: 'Titular Inventado D' });
+  await expect(quienConfirmo).toBeVisible();
+  await expect.soft(quienConfirmo, 'El detalle del asiento muestra el nombre de quien confirmó y el correo en el tooltip.').toHaveAttribute('title', correoDueno, { timeout: 500 });
+  await expect(origen.locator('dd', { hasText: 'Titular Inventado D' })).not.toContainText(correoDueno);
   await expect.soft(origen.getByText(/extracto-d-inventado\.csv.*renglón 2/), 'El asiento importado muestra archivo, renglón y quién confirmó.').toBeVisible({ timeout: 500 });
   await page.screenshot({ path: info.outputPath('movimientos-detalle-escritorio.png'), fullPage: true });
 
@@ -180,6 +184,9 @@ test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle 
   const fichaCuenta = page.locator('section', { has: page.getByRole('heading', { name: 'Caja Principal Inventada' }) });
   await expect(fichaCuenta.getByText('Caja Principal Inventada').first()).toBeVisible();
   await expect.soft(fichaCuenta.getByText('Efectivo en poder (caja)', { exact: true }), 'La cuenta base renombrada muestra su nombre original.').toBeVisible({ timeout: 500 });
+  await expect(page.getByRole('table', { name: 'Mayor por día' }).getByRole('columnheader')).toHaveText([
+    'Día y detalle', 'Entradas (debe)', 'Salidas (haber)', 'Saldo del día',
+  ]);
   await expect(page.getByRole('table', { name: 'Mayor por día' }).getByText('05/11/2026')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Mayor por día' }).getByText('$ 4.500,00')).toBeVisible();
   await page.screenshot({ path: info.outputPath('mayor-renombrada-escritorio.png'), fullPage: true });

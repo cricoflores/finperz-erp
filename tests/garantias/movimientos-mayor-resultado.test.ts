@@ -448,3 +448,164 @@ test('R1-D (#88) · Resultado del mes: ingresos, egresos, neto, propinas aparte 
     propuestas_pendientes_mes: 1,
   });
 });
+
+test('R1-D (#120) · Nombre de quien confirmó (con nombre, sin nombre, contador) y control negativo G5 por sujeto', async () => {
+  const correoDueno = `r1d-120-dueno-${randomUUID()}@example.com`;
+  const dueno = await entrar(correoDueno, true);
+  const { id: sujeto } = await conEstado(crearSujeto(solicitud(dueno.token, '/sujetos', 'POST', {
+    nombre: 'Café Inventado 120', tipo: 'persona_humana', cuit: '20123456786',
+    condicion: 'monotributo', categoria: 'D', desde: '2026-01-01',
+  })), 201) as { id: string };
+  const vista = await conEstado(verSujeto(solicitud(dueno.token, `/sujetos/${sujeto}`), contexto(sujeto)), 200);
+  const libro = vista.libros[0].id as string;
+  await conEstado(cargarPlan(solicitud(dueno.token, `/libros/${libro}/cuentas`, 'POST'), contexto(libro)), 201);
+  const cuentas = await conEstado(listarCuentasApi(solicitud(dueno.token, `/libros/${libro}/cuentas`), contexto(libro)), 200) as Cuenta[];
+  const caja = cuentas.find((c) => c.codigo === '1.1.01.01')!;
+  const ventasSalon = cuentas.find((c) => c.codigo === '4.1.01')!;
+
+  // Dueño con nombre cargado en cuestionarios.
+  await conPostgres(async (bd) => {
+    await bd`insert into public.cuestionarios (usuario_id, nombre, sujeto_id)
+      values (${dueno.id}::uuid, 'Clara Dueña Inventada', ${sujeto}::uuid)
+      on conflict (usuario_id) do update set nombre = excluded.nombre`;
+  });
+
+  // Contador 1: con nombre cargado en metadatos de Auth.
+  const correoContadorNombre = `r1d-120-cont-nom-${randomUUID()}@example.com`;
+  const { id: inv1 } = await conEstado(invitar(solicitud(dueno.token, `/sujetos/${sujeto}/invitaciones`, 'POST', {
+    correo: correoContadorNombre,
+  }), contexto(sujeto)), 201) as { id: string };
+  const contadorNombre = await entrar(correoContadorNombre, false);
+  await conEstado(aceptar(solicitud(contadorNombre.token, '/invitaciones', 'POST', { invitacion_id: inv1 })), 201);
+  await conEstado(cambiarPermisos(solicitud(dueno.token, `/sujetos/${sujeto}/permisos`, 'PATCH', {
+    usuario_id: contadorNombre.id, permisos: ['ver', 'confirmar_propuestas'],
+  }), contexto(sujeto)), 200);
+  await conPostgres(async (bd) => {
+    await bd`update auth.users
+      set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || jsonb_build_object('nombre', 'Lucas Contador Inventado')
+      where id = ${contadorNombre.id}::uuid`;
+  });
+
+  // Contador 2: sin nombre cargado (debe mostrar el correo).
+  const correoContadorSinNombre = `r1d-120-cont-sin-${randomUUID()}@example.com`;
+  const { id: inv2 } = await conEstado(invitar(solicitud(dueno.token, `/sujetos/${sujeto}/invitaciones`, 'POST', {
+    correo: correoContadorSinNombre,
+  }), contexto(sujeto)), 201) as { id: string };
+  const contadorSinNombre = await entrar(correoContadorSinNombre, false);
+  await conEstado(aceptar(solicitud(contadorSinNombre.token, '/invitaciones', 'POST', { invitacion_id: inv2 })), 201);
+  await conEstado(cambiarPermisos(solicitud(dueno.token, `/sujetos/${sujeto}/permisos`, 'PATCH', {
+    usuario_id: contadorSinNombre.id, permisos: ['ver', 'confirmar_propuestas'],
+  }), contexto(sujeto)), 200);
+
+  // Otro usuario ajeno, dueño de otro sujeto distinto.
+  const ajeno = await entrar(`r1d-120-ajeno-${randomUUID()}@example.com`, true);
+  const { id: sujetoAjeno } = await conEstado(crearSujeto(solicitud(ajeno.token, '/sujetos', 'POST', {
+    nombre: 'Otro Café Ajeno 120', tipo: 'persona_humana', cuit: '20123456786',
+    condicion: 'monotributo', categoria: 'D', desde: '2026-01-01',
+  })), 201) as { id: string };
+
+  const aDueno = await cargarManual(dueno, libro, '2026-11-01', 'Venta confirmada por dueña', [
+    { cuenta_id: caja.id, debe: '100,00' }, { cuenta_id: ventasSalon.id, haber: '100,00' },
+  ]);
+  const aContNom = await cargarManual(contadorNombre, libro, '2026-11-02', 'Venta confirmada por contador con nombre', [
+    { cuenta_id: caja.id, debe: '200,00' }, { cuenta_id: ventasSalon.id, haber: '200,00' },
+  ]);
+  const aContSin = await cargarManual(contadorSinNombre, libro, '2026-11-03', 'Venta confirmada por contador sin nombre', [
+    { cuenta_id: caja.id, debe: '300,00' }, { cuenta_id: ventasSalon.id, haber: '300,00' },
+  ]);
+
+  // 1, 2 y 3: Dueño y contadores ven exactamente lo mismo (nombre + correo aparte, o correo si no hay nombre; nunca «Usuario»).
+  for (const lector of [dueno, contadorNombre, contadorSinNombre]) {
+    const detDueno = await conEstado(verAsiento(solicitud(lector.token, `/asientos/${aDueno.id}`), contexto(aDueno.id)), 200);
+    expect(detDueno.confirmado_por).toBe('Clara Dueña Inventada');
+    expect(detDueno.confirmado_por_correo).toBe(correoDueno);
+
+    const detContNom = await conEstado(verAsiento(solicitud(lector.token, `/asientos/${aContNom.id}`), contexto(aContNom.id)), 200);
+    expect(detContNom.confirmado_por).toBe('Lucas Contador Inventado');
+    expect(detContNom.confirmado_por_correo).toBe(correoContadorNombre);
+
+    const detContSin = await conEstado(verAsiento(solicitud(lector.token, `/asientos/${aContSin.id}`), contexto(aContSin.id)), 200);
+    expect(detContSin.confirmado_por).toBe(correoContadorSinNombre);
+    expect(detContSin.confirmado_por_correo).toBe(correoContadorSinNombre);
+  }
+
+  // Paridad MCP (G7): devuelve nombre y correo.
+  const { token: tokenMcp } = await conEstado(credencial(solicitud(dueno.token, `/sujetos/${sujeto}/credenciales`, 'POST', {
+    nombre: 'Asistente 120', segundo_factor: dueno.segundoFactor(),
+  }), contexto(sujeto)), 201);
+  const mcpDetalle = await llamarMcp(tokenMcp, 'consultar_asiento', { asiento_id: aContNom.id });
+  expect(mcpDetalle.structuredContent).toMatchObject({
+    id: aContNom.id,
+    confirmado_por: 'Lucas Contador Inventado',
+    confirmado_por_correo: correoContadorNombre,
+  });
+
+  // RLS en tablas NO se abrió: un contador no puede leer cuestionarios ni invitaciones ajenas directamente.
+  await enTransaccionDePrueba(async (bd) => {
+    await comoUsuarioSQL(bd, contadorSinNombre.id, {});
+    const cuestAjenos = await bd`select usuario_id from public.cuestionarios where usuario_id = ${dueno.id}::uuid`;
+    expect(cuestAjenos).toHaveLength(0);
+    const invAjenas = await bd`select id from public.invitaciones where sujeto_id = ${sujeto}::uuid`;
+    expect(invAjenas).toHaveLength(0);
+  });
+
+  // Control negativo G5 obligatorio: un miembro de otro sujeto no puede ver nombres ni correos.
+  async function verificarAislamiento(bd: TransaccionPrueba) {
+    await comoUsuarioSQL(bd, ajeno.id, {});
+    const otroSujeto = await bd`select nombre, correo from public.identidad_miembro_sujeto(${sujeto}::uuid, ${dueno.id}::uuid)`;
+    expect(otroSujeto).toHaveLength(0);
+    const usuarioAjenoEnMiSujeto = await bd`select nombre, correo from public.identidad_miembro_sujeto(${sujetoAjeno}::uuid, ${dueno.id}::uuid)`;
+    expect(usuarioAjenoEnMiSujeto).toHaveLength(0);
+  }
+
+  async function verificarIdentidadesPorSQL(bd: TransaccionPrueba) {
+    await comoUsuarioSQL(bd, contadorSinNombre.id, {});
+    const [rDueno] = await bd<{ nombre: string | null; correo: string | null }[]>`select nombre, correo from public.identidad_miembro_sujeto(${sujeto}::uuid, ${dueno.id}::uuid)`;
+    expect(rDueno).toEqual({ nombre: 'Clara Dueña Inventada', correo: correoDueno });
+    const [rContNom] = await bd<{ nombre: string | null; correo: string | null }[]>`select nombre, correo from public.identidad_miembro_sujeto(${sujeto}::uuid, ${contadorNombre.id}::uuid)`;
+    expect(rContNom).toEqual({ nombre: 'Lucas Contador Inventado', correo: correoContadorNombre });
+    const [rContSin] = await bd<{ nombre: string | null; correo: string | null }[]>`select nombre, correo from public.identidad_miembro_sujeto(${sujeto}::uuid, ${contadorSinNombre.id}::uuid)`;
+    expect(rContSin).toEqual({ nombre: null, correo: correoContadorSinNombre });
+  }
+
+  // En verde con la protección activa.
+  await enTransaccionDePrueba(verificarAislamiento);
+  await enTransaccionDePrueba(verificarIdentidadesPorSQL);
+
+  // Control negativo 1 (G5): si se quita tiene_permiso(p_sujeto, 'ver'), un miembro de otro sujeto filtra nombres -> ROJO.
+  await enTransaccionDePrueba(async (bd) => {
+    await bd`create or replace function public.identidad_miembro_sujeto(p_sujeto uuid, p_usuario uuid)
+      returns table (nombre text, correo text)
+      language sql stable security definer set search_path = '' as $$
+        select coalesce(nullif(btrim(c.nombre), ''), nullif(btrim(u.raw_user_meta_data->>'nombre'), '')),
+          nullif(lower(btrim(u.email)), '')
+        from auth.users u left join public.cuestionarios c on c.usuario_id = u.id
+        where u.id = p_usuario;
+      $$`;
+    await expect(verificarAislamiento(bd)).rejects.toMatchObject(enRojo);
+  });
+
+  // Control negativo 2 (G5): si se quita la pertenencia de p_usuario al sujeto, ajeno puede espiar con su propio sujeto -> ROJO.
+  await enTransaccionDePrueba(async (bd) => {
+    await bd`create or replace function public.identidad_miembro_sujeto(p_sujeto uuid, p_usuario uuid)
+      returns table (nombre text, correo text)
+      language sql stable security definer set search_path = '' as $$
+        select coalesce(nullif(btrim(c.nombre), ''), nullif(btrim(u.raw_user_meta_data->>'nombre'), '')),
+          nullif(lower(btrim(u.email)), '')
+        from auth.users u left join public.cuestionarios c on c.usuario_id = u.id
+        where u.id = p_usuario and public.tiene_permiso(p_sujeto, 'ver');
+      $$`;
+    await expect(verificarAislamiento(bd)).rejects.toMatchObject(enRojo);
+  });
+
+  // Control negativo 3 (funcional): si no se devuelve el nombre (solo correo), falla el caso con nombre -> ROJO.
+  await enTransaccionDePrueba(async (bd) => {
+    await bd`create or replace function public.identidad_miembro_sujeto(p_sujeto uuid, p_usuario uuid)
+      returns table (nombre text, correo text)
+      language sql stable security definer set search_path = '' as $$
+        select null::text, nullif(lower(btrim(u.email)), '')
+        from auth.users u where u.id = p_usuario and public.tiene_permiso(p_sujeto, 'ver');
+      $$`;
+    await expect(verificarIdentidadesPorSQL(bd)).rejects.toMatchObject(enRojo);
+  });
+});

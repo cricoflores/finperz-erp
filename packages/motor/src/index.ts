@@ -766,10 +766,10 @@ export type AsientoLeido = {
   es_apertura_libro: boolean;
   revierte_a: string | null; revierte_a_numero: number | null;
   revertido_por: string | null; revertido_por_numero: number | null;
-  registrado_por: string; registrado_por_nombre: string;
+  registrado_por: string; registrado_por_nombre: string; registrado_por_correo: string | null;
   actor_tipo: string; canal: string;
-  aprobado_por: string | null; aprobado_por_nombre: string | null;
-  confirmado_por: string;
+  aprobado_por: string | null; aprobado_por_nombre: string | null; aprobado_por_correo: string | null;
+  confirmado_por: string; confirmado_por_correo: string | null;
   registrado_en: Date;
   origen_propuestas: OrigenPropuestaAsiento[];
   renglones: RenglonAsientoLeido[];
@@ -828,32 +828,17 @@ function leerAsientos(
       (select b.id from public.asientos b where b.revierte_a = a.id) as revertido_por,
       (select b.numero from public.asientos b where b.revierte_a = a.id) as revertido_por_numero,
       a.registrado_por,
-      coalesce(
-        (select inv.correo from public.invitaciones inv where inv.sujeto_id = l.sujeto_id and inv.aceptada_por = a.registrado_por limit 1),
-        (select case when m.rol = 'dueño' then coalesce(nullif(trim(ct.titular), ''), s.nombre, 'Dueño') else m.rol end
-          from public.membresias m where m.sujeto_id = l.sujeto_id and m.usuario_id = a.registrado_por limit 1),
-        'Usuario'
-      ) as registrado_por_nombre,
+      coalesce(reg.nombre, reg.correo, 'Usuario') as registrado_por_nombre,
+      reg.correo as registrado_por_correo,
       a.actor_tipo, a.canal, a.aprobado_por,
-      case when a.aprobado_por is null then null else coalesce(
-        (select inv.correo from public.invitaciones inv where inv.sujeto_id = l.sujeto_id and inv.aceptada_por = a.aprobado_por limit 1),
-        (select case when m.rol = 'dueño' then coalesce(nullif(trim(ct.titular), ''), s.nombre, 'Dueño') else m.rol end
-          from public.membresias m where m.sujeto_id = l.sujeto_id and m.usuario_id = a.aprobado_por limit 1),
-        'Usuario'
-      ) end as aprobado_por_nombre,
+      case when a.aprobado_por is null then null else coalesce(apr.nombre, apr.correo, 'Usuario') end as aprobado_por_nombre,
+      case when a.aprobado_por is null then null else apr.correo end as aprobado_por_correo,
       case when a.actor_tipo = 'ia' then
-        'IA (aprobado por ' || coalesce(
-          (select inv.correo from public.invitaciones inv where inv.sujeto_id = l.sujeto_id and inv.aceptada_por = a.aprobado_por limit 1),
-          (select case when m.rol = 'dueño' then coalesce(nullif(trim(ct.titular), ''), s.nombre, 'Dueño') else m.rol end
-            from public.membresias m where m.sujeto_id = l.sujeto_id and m.usuario_id = a.aprobado_por limit 1),
-          'Usuario'
-        ) || ')'
-      else coalesce(
-        (select inv.correo from public.invitaciones inv where inv.sujeto_id = l.sujeto_id and inv.aceptada_por = a.registrado_por limit 1),
-        (select case when m.rol = 'dueño' then coalesce(nullif(trim(ct.titular), ''), s.nombre, 'Dueño') else m.rol end
-          from public.membresias m where m.sujeto_id = l.sujeto_id and m.usuario_id = a.registrado_por limit 1),
-        'Usuario'
-      ) end as confirmado_por,
+        'IA (aprobado por ' || coalesce(apr.nombre, apr.correo, 'Usuario') || ')'
+      else
+        coalesce(reg.nombre, reg.correo, 'Usuario')
+      end as confirmado_por,
+      case when a.actor_tipo = 'ia' then apr.correo else reg.correo end as confirmado_por_correo,
       a.registrado_en,
       coalesce((select jsonb_agg(jsonb_build_object(
           'propuesta_id', p.id, 'importacion_id', p.importacion_id, 'nombre_archivo', imp.nombre_archivo,
@@ -870,8 +855,8 @@ function leerAsientos(
         from public.renglones r join public.cuentas c on c.id = r.cuenta_id where r.asiento_id = a.id) as renglones
     from public.asientos a
       join public.libros l on l.id = a.libro_id
-      join public.sujetos s on s.id = l.sujeto_id
-      left join public.contribuyentes ct on ct.id = s.contribuyente_id
+      left join lateral public.identidad_miembro_sujeto(l.sujeto_id, a.registrado_por) reg on true
+      left join lateral public.identidad_miembro_sujeto(l.sujeto_id, a.aprobado_por) apr on a.aprobado_por is not null
     where ${condicion}
     order by a.numero
   `.execute(tx);

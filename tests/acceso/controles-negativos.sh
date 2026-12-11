@@ -109,6 +109,7 @@ probar_control bandeja 'Bandeja · (corregir y confirmar|decisiones de consumo i
   'La pantalla muestra el aviso que calcula el motor.' \
   'El aviso no ofrece acciones contables.'
 probar_control movimientos-mayor-resultado 'R1-D · Movimientos' \
+  'El detalle del asiento muestra el nombre de quien confirmó y el correo en el tooltip.' \
   'El asiento importado muestra archivo, renglón y quién confirmó.' \
   'La cuenta base renombrada muestra su nombre original.' \
   'La cuenta no renombrada no muestra nombre original.' \
