@@ -775,6 +775,12 @@ export type AsientoLeido = {
   renglones: RenglonAsientoLeido[];
 };
 
+export type DetalleAsientoLeido = AsientoLeido & {
+  registrado_por_correo: string | null;
+  aprobado_por_correo: string | null;
+  confirmado_por_correo: string | null;
+};
+
 const filtrosAsientos = z.strictObject({
   desde: z.iso.date().optional(),
   hasta: z.iso.date().optional(),
@@ -797,8 +803,15 @@ function leerAsientos(
   tx: Parameters<Parameters<typeof comoUsuario>[1]>[0],
   filtro: { libro: string; filtros?: FiltrosAsientos } | { asiento: string },
 ) {
+  const esDetalle = 'asiento' in filtro;
   const f = 'libro' in filtro ? (filtro.filtros ?? {}) : {};
   const textoBuscado = f.texto && f.texto.length > 0 ? `%${escaparLike(f.texto)}%` : null;
+  const regNombre = esDetalle
+    ? sql`case when reg.es_miembro is null then 'Exmiembro' else coalesce(reg.nombre, reg.correo, 'Usuario') end`
+    : sql`case when reg.es_miembro is null then 'Exmiembro' else coalesce(reg.nombre, 'Usuario') end`;
+  const aprNombre = esDetalle
+    ? sql`case when apr.es_miembro is null then 'Exmiembro' else coalesce(apr.nombre, apr.correo, 'Usuario') end`
+    : sql`case when apr.es_miembro is null then 'Exmiembro' else coalesce(apr.nombre, 'Usuario') end`;
   const condicion = 'libro' in filtro
     ? sql`a.libro_id = ${filtro.libro}::uuid
         and (${f.desde ?? null}::date is null or a.fecha >= ${f.desde ?? null}::date)
@@ -821,39 +834,24 @@ function leerAsientos(
           )
         )`
     : sql`a.id = ${filtro.asiento}::uuid`;
-  return sql<AsientoLeido>`
+  return sql<DetalleAsientoLeido>`
     select a.id, a.libro_id, a.numero, a.fecha::text as fecha, a.tipo, a.motivo, a.revierte_a, a.apertura_complementada_id,
       exists (select 1 from public.aperturas ap where ap.asiento_id = a.id) as es_apertura_libro,
       (select o.numero from public.asientos o where o.id = a.revierte_a) as revierte_a_numero,
       (select b.id from public.asientos b where b.revierte_a = a.id) as revertido_por,
       (select b.numero from public.asientos b where b.revierte_a = a.id) as revertido_por_numero,
       a.registrado_por,
-      coalesce(
-        (select inv.correo from public.invitaciones inv where inv.sujeto_id = l.sujeto_id and inv.aceptada_por = a.registrado_por limit 1),
-        (select case when m.rol = 'dueño' then coalesce(nullif(trim(ct.titular), ''), s.nombre, 'Dueño') else m.rol end
-          from public.membresias m where m.sujeto_id = l.sujeto_id and m.usuario_id = a.registrado_por limit 1),
-        'Usuario'
-      ) as registrado_por_nombre,
+      ${regNombre} as registrado_por_nombre,
+      reg.correo as registrado_por_correo,
       a.actor_tipo, a.canal, a.aprobado_por,
-      case when a.aprobado_por is null then null else coalesce(
-        (select inv.correo from public.invitaciones inv where inv.sujeto_id = l.sujeto_id and inv.aceptada_por = a.aprobado_por limit 1),
-        (select case when m.rol = 'dueño' then coalesce(nullif(trim(ct.titular), ''), s.nombre, 'Dueño') else m.rol end
-          from public.membresias m where m.sujeto_id = l.sujeto_id and m.usuario_id = a.aprobado_por limit 1),
-        'Usuario'
-      ) end as aprobado_por_nombre,
+      case when a.aprobado_por is null then null else ${aprNombre} end as aprobado_por_nombre,
+      case when a.aprobado_por is null then null else apr.correo end as aprobado_por_correo,
       case when a.actor_tipo = 'ia' then
-        'IA (aprobado por ' || coalesce(
-          (select inv.correo from public.invitaciones inv where inv.sujeto_id = l.sujeto_id and inv.aceptada_por = a.aprobado_por limit 1),
-          (select case when m.rol = 'dueño' then coalesce(nullif(trim(ct.titular), ''), s.nombre, 'Dueño') else m.rol end
-            from public.membresias m where m.sujeto_id = l.sujeto_id and m.usuario_id = a.aprobado_por limit 1),
-          'Usuario'
-        ) || ')'
-      else coalesce(
-        (select inv.correo from public.invitaciones inv where inv.sujeto_id = l.sujeto_id and inv.aceptada_por = a.registrado_por limit 1),
-        (select case when m.rol = 'dueño' then coalesce(nullif(trim(ct.titular), ''), s.nombre, 'Dueño') else m.rol end
-          from public.membresias m where m.sujeto_id = l.sujeto_id and m.usuario_id = a.registrado_por limit 1),
-        'Usuario'
-      ) end as confirmado_por,
+        'IA (aprobado por ' || case when a.aprobado_por is null then 'Usuario' else ${aprNombre} end || ')'
+      else
+        ${regNombre}
+      end as confirmado_por,
+      case when a.actor_tipo = 'ia' then apr.correo else reg.correo end as confirmado_por_correo,
       a.registrado_en,
       coalesce((select jsonb_agg(jsonb_build_object(
           'propuesta_id', p.id, 'importacion_id', p.importacion_id, 'nombre_archivo', imp.nombre_archivo,
@@ -870,24 +868,37 @@ function leerAsientos(
         from public.renglones r join public.cuentas c on c.id = r.cuenta_id where r.asiento_id = a.id) as renglones
     from public.asientos a
       join public.libros l on l.id = a.libro_id
-      join public.sujetos s on s.id = l.sujeto_id
-      left join public.contribuyentes ct on ct.id = s.contribuyente_id
+      left join lateral (
+        select true as es_miembro, i.nombre, i.correo
+        from public.identidad_miembro_sujeto(l.sujeto_id, a.registrado_por) i
+      ) reg on true
+      left join lateral (
+        select true as es_miembro, i.nombre, i.correo
+        from public.identidad_miembro_sujeto(l.sujeto_id, a.aprobado_por) i
+      ) apr on a.aprobado_por is not null
     where ${condicion}
     order by a.numero
   `.execute(tx);
 }
 
-export function listarAsientos(usuario: ActorOperacion, id: string, filtros?: unknown) {
+export function listarAsientos(usuario: ActorOperacion, id: string, filtros?: unknown): Promise<AsientoLeido[]> {
   const libroId = validar(identificador, id, 'libro_id');
   const limpios = filtros === undefined ? {} : validar(filtrosAsientos, filtros);
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    return (await leerAsientos(tx, { libro: libroId, filtros: limpios })).rows;
+    const filas = (await leerAsientos(tx, { libro: libroId, filtros: limpios })).rows;
+    return filas.map((fila) => {
+      const asiento: Record<string, unknown> = { ...fila };
+      delete asiento.registrado_por_correo;
+      delete asiento.aprobado_por_correo;
+      delete asiento.confirmado_por_correo;
+      return asiento as AsientoLeido;
+    });
   });
 }
 
-export function consultarAsiento(usuario: ActorOperacion, id: string) {
+export function consultarAsiento(usuario: ActorOperacion, id: string): Promise<DetalleAsientoLeido> {
   const asientoId = validar(identificador, id, 'asiento_id');
   return comoUsuario(usuario, async (tx) => {
     const [asiento] = (await leerAsientos(tx, { asiento: asientoId })).rows;

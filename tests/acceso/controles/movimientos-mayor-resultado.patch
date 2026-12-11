@@ -1,8 +1,17 @@
 --- a/apps/web/app/movimientos/page.tsx
 +++ b/apps/web/app/movimientos/page.tsx
-@@ -211,7 +211,7 @@ export default async function PaginaMovimientos({
+@@ -231,15 +231,15 @@ export default async function PaginaMovimientos({
+               </div>
+               <div>
                  <dt>Quién confirmó</dt>
-                 <dd>{asientoAbierto.confirmado_por} · {etiquetasCanal[asientoAbierto.canal] ?? asientoAbierto.canal} · {formatoFechaHora(asientoAbierto.registrado_en)}</dd>
+                 <dd>
+-                  <span title={asientoAbierto.confirmado_por_correo ?? undefined}>
++                  <span title={undefined}>
+                     {asientoAbierto.confirmado_por}
+                   </span>
+                   {' · '}
+                   {etiquetasCanal[asientoAbierto.canal] ?? asientoAbierto.canal} · {formatoFechaHora(asientoAbierto.registrado_en)}
+                 </dd>
                </div>
 -              {asientoAbierto.origen_propuestas.length > 0 && (
 +              {asientoAbierto.origen_propuestas.length < 0 && (
@@ -37,7 +46,7 @@
                </p>
 --- a/packages/motor/src/index.ts
 +++ b/packages/motor/src/index.ts
-@@ -790,6 +790,6 @@ export type FiltrosAsientos = z.infer<typeof filtrosAsientos>;
+@@ -797,25 +797,25 @@ export type FiltrosAsientos = z.infer<typeof filtrosAsientos>;
  
  function escaparLike(texto: string) {
 -  return texto.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
@@ -45,7 +54,20 @@
  }
  
  function leerAsientos(
-@@ -802,7 +802,7 @@ function leerAsientos(
+   tx: Parameters<Parameters<typeof comoUsuario>[1]>[0],
+   filtro: { libro: string; filtros?: FiltrosAsientos } | { asiento: string },
+ ) {
+   const esDetalle = 'asiento' in filtro;
+   const f = 'libro' in filtro ? (filtro.filtros ?? {}) : {};
+   const textoBuscado = f.texto && f.texto.length > 0 ? `%${escaparLike(f.texto)}%` : null;
+   const regNombre = esDetalle
+-    ? sql`case when reg.es_miembro is null then 'Exmiembro' else coalesce(reg.nombre, reg.correo, 'Usuario') end`
+-    : sql`case when reg.es_miembro is null then 'Exmiembro' else coalesce(reg.nombre, 'Usuario') end`;
++    ? sql`case when reg.es_miembro is null then 'Usuario' else coalesce(reg.nombre, reg.correo, 'Usuario') end`
++    : sql`case when reg.es_miembro is null then 'Exmiembro' else coalesce(reg.nombre, reg.correo, 'Usuario') end`;
+   const aprNombre = esDetalle
+     ? sql`case when apr.es_miembro is null then 'Exmiembro' else coalesce(apr.nombre, apr.correo, 'Usuario') end`
+     : sql`case when apr.es_miembro is null then 'Exmiembro' else coalesce(apr.nombre, 'Usuario') end`;
    const condicion = 'libro' in filtro
      ? sql`a.libro_id = ${filtro.libro}::uuid
          and (${f.desde ?? null}::date is null or a.fecha >= ${f.desde ?? null}::date)

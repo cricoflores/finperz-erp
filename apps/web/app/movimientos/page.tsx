@@ -1,6 +1,6 @@
 import {
   consultarAsiento, consultarPermiso, ErrorOperacion, listarAsientos, listarCuentas,
-  type AsientoLeido,
+  type AsientoLeido, type DetalleAsientoLeido,
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -108,7 +108,7 @@ export default async function PaginaMovimientos({
     }
   }
 
-  let asientoAbierto: AsientoLeido | null = null;
+  let asientoAbierto: DetalleAsientoLeido | null = null;
   if (query.asiento) {
     try {
       const encontrado = await consultarAsiento(persona, query.asiento);
@@ -231,7 +231,13 @@ export default async function PaginaMovimientos({
               </div>
               <div>
                 <dt>Quién confirmó</dt>
-                <dd>{asientoAbierto.confirmado_por} · {etiquetasCanal[asientoAbierto.canal] ?? asientoAbierto.canal} · {formatoFechaHora(asientoAbierto.registrado_en)}</dd>
+                <dd>
+                  <span title={asientoAbierto.confirmado_por_correo ?? undefined}>
+                    {asientoAbierto.confirmado_por}
+                  </span>
+                  {' · '}
+                  {etiquetasCanal[asientoAbierto.canal] ?? asientoAbierto.canal} · {formatoFechaHora(asientoAbierto.registrado_en)}
+                </dd>
               </div>
               {asientoAbierto.origen_propuestas.length > 0 && (
                 <div>
