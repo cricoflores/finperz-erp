@@ -6,7 +6,7 @@ import { expect, test } from 'vitest';
 
 import { conPostgres, urlPostgresDePrueba } from '../../packages/db/test/postgres.ts';
 import {
-  conectarPooler, ejecutar, habilitarMotor, leerEntorno, lineasDeMascara, mensajeSeguro, opcionesPooler, problemaApiDatos,
+  conectarPooler, ejecutar, esCuerpoPostgrest, habilitarMotor, leerEntorno, lineasDeMascara, mensajeSeguro, opcionesPooler, problemaApiDatos, RUTA_SONDA,
   problemasDeBaseNueva, problemasDeMigraciones, problemasDeRoles, validarClaveMotor, validarLlavePublica, validarUrlAdmin,
   verificadorScram, verificarBase, versionesDelRepo, type FilaRol,
 } from './base-pruebas.ts';
@@ -205,29 +205,37 @@ test('migraciones: tienen que estar todas las del repo y ninguna más', () => {
   expect(problemasDeMigraciones([...delRepo, '20990101000000'], delRepo)).toEqual(['hay 1 migraciones que no están en el repo (20990101000000)']);
 });
 
-test('API de datos: 404, 502 o 503 es apagada; 401 solo si Auth acepta la llave; el resto frena', async () => {
+test('API de datos: sondea una ruta de tabla; apagada solo con 404/502/503 sin cuerpo de PostgREST', async () => {
   const pedidos: { url: string; apikey: string }[] = [];
-  const responder = (rest: number, auth = 200) => (async (url: string, opciones: RequestInit) => {
+  const responder = (codigo: number, cuerpo = '') => (async (url: string, opciones: RequestInit) => {
     pedidos.push({ url, apikey: (opciones.headers as Record<string, string>).apikey });
-    return new Response(null, { status: url.endsWith('/rest/v1/') ? rest : auth });
+    return new Response(codigo === 204 ? null : cuerpo, { status: codigo });
   }) as unknown as typeof fetch;
-  for (const codigo of [404, 502, 503]) expect(await problemaApiDatos(ref, llave, responder(codigo))).toBe('');
-  expect(pedidos[0]).toEqual({ url: `https://${ref}.supabase.co/rest/v1/`, apikey: llave });
-  pedidos.length = 0;
-  expect(await problemaApiDatos(ref, llave, responder(401, 200))).toBe('');
-  expect(pedidos.map((p) => p.url)).toEqual([`https://${ref}.supabase.co/rest/v1/`, `https://${ref}.supabase.co/auth/v1/settings`]);
-  for (const auth of [401, 403, 500]) {
-    expect(await problemaApiDatos(ref, llave, responder(401, auth))).toBe(
-      'La llave pública no corresponde a este proyecto (Auth la rechaza). Revisá FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY.',
-    );
-  }
-  for (const codigo of [200, 301, 403]) {
-    expect(await problemaApiDatos(ref, llave, responder(codigo))).toBe(
-      `GET /rest/v1/ responde ${codigo}: la API de datos sigue expuesta. Apagala en Project Settings → Data API.`,
-    );
-  }
+  const pasarela = '{"message":"no Route matched with those values"}';
+  const pgrst = '{"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table"}';
+  for (const codigo of [404, 502, 503]) expect(await problemaApiDatos(ref, llave, responder(codigo, pasarela))).toBe('');
+  expect(pedidos[0]).toEqual({ url: `https://${ref}.supabase.co${RUTA_SONDA}`, apikey: llave });
+  expect(pedidos[0].url).not.toMatch(/\/rest\/v1\/$/);
+  // Control negativo: un 404 con cuerpo de PostgREST es la API prendida.
+  expect(await problemaApiDatos(ref, llave, responder(404, pgrst))).toMatch(/^La API de datos está expuesta: .* 404 desde PostgREST/);
+  for (const codigo of [200, 204]) expect(await problemaApiDatos(ref, llave, responder(codigo, '[]'))).toMatch(/está expuesta/);
+  expect(await problemaApiDatos(ref, llave, responder(401, '{"code":"42501","message":"permission denied"}'))).toMatch(/está expuesta/);
+  // Un 401 de la pasarela (llave de otro proyecto) frena y muestra la evidencia, sin la llave.
+  const r401 = await problemaApiDatos(ref, llave, responder(401, `{"message":"Invalid API key ${llave}"}`));
+  expect(r401).toMatch(/^No se pudo confirmar que la API de datos esté apagada: la ruta de prueba responde 401 \(/);
+  expect(r401).not.toContain(llave);
+  expect(r401).toContain('[llave]');
+  for (const codigo of [301, 403, 500]) expect(await problemaApiDatos(ref, llave, responder(codigo, 'x'))).toMatch(/No se pudo confirmar/);
   const sinRed = (async () => { throw new Error(`falló ${llave}`); }) as unknown as typeof fetch;
   expect(await problemaApiDatos(ref, llave, sinRed)).toBe('No se pudo consultar la API de datos del proyecto.');
+});
+
+test('esCuerpoPostgrest reconoce errores de PostgREST y no los de la pasarela', () => {
+  expect(esCuerpoPostgrest('{"code":"PGRST205","message":"x"}')).toBe(true);
+  expect(esCuerpoPostgrest('{"code":"42P01","details":null,"hint":null,"message":"x"}')).toBe(true);
+  expect(esCuerpoPostgrest('{"message":"no Route matched with those values"}')).toBe(false);
+  expect(esCuerpoPostgrest('<html>404</html>')).toBe(false);
+  expect(esCuerpoPostgrest('{"code":"abc","message":"x"}')).toBe(false);
 });
 
 test('habilitarMotor manda el verificador SCRAM, nunca la clave, y no pisa un finperz_motor que ya tiene login', async () => {
@@ -286,7 +294,7 @@ test('enmascara la contraseña de administración, cruda y decodificada, antes d
     const codigo = await ejecutar('revisar', entorno, { pedir: responder(200), conectar: sinConectar, escribir: (linea) => lineas.push(linea) });
     return { codigo, lineas };
   };
-  const errorApi = '::error title=Preparar base de pruebas::API de datos: GET /rest/v1/ responde 200: la API de datos sigue expuesta. Apagala en Project Settings → Data API..';
+  const errorApi = '::error title=Preparar base de pruebas::API de datos: La API de datos está expuesta: la ruta de prueba responde 200 desde PostgREST. Apagala en Project Settings → Data API..';
   expect(await correr({ ...entornoCodificado, GITHUB_ACTIONS: 'true' })).toEqual({
     codigo: 1, lineas: [`::add-mask::${claveDecodificada}`, `::add-mask::${claveCruda}`, errorApi],
   });

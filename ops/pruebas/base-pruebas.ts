@@ -92,31 +92,40 @@ export function verificadorScram(clave: string, sal = randomBytes(16), iteracion
   return `SCRAM-SHA-256$${iteraciones}:${sal.toString('base64')}$${guardada.toString('base64')}:${servidor.toString('base64')}`;
 }
 
-// GET /rest/v1/ como en ops/piloto/verificar-checklist.sh: 404, 502 o 503 = apagada, sin datos.
-// Con las llaves nuevas (sb_publishable_), Supabase responde 401 en /rest/v1/ cuando la API de datos está apagada.
-// Un 401 también puede ser una llave de otro proyecto: por eso se confirma la llave contra /auth/v1/settings.
-export async function problemaApiDatos(ref: string, llave: string, pedir: typeof fetch = fetch) {
-  const consultar = async (ruta: string) => (await pedir(`https://${ref}.supabase.co${ruta}`, {
-    headers: { apikey: llave }, redirect: 'manual', signal: AbortSignal.timeout(15_000),
-  })).status;
-  let codigo: number;
+// La raíz /rest/v1/ no sirve: con una llave sb_publishable_ responde 401 aunque la API esté prendida
+// (https://supabase.com/docs/guides/getting-started/api-keys). Se sondea una ruta de tabla que no existe:
+// si contesta PostgREST (2xx o error con cuerpo de PostgREST), la API está expuesta. Solo se da por apagada
+// con 404, 502 o 503 y un cuerpo que no sea de PostgREST. Cualquier otra cosa frena y muestra la evidencia.
+export const RUTA_SONDA = '/rest/v1/finperz_sonda_inexistente?select=*&limit=0';
+
+export function esCuerpoPostgrest(cuerpo: string) {
   try {
-    codigo = await consultar('/rest/v1/');
+    const json = JSON.parse(cuerpo) as Record<string, unknown>;
+    return typeof json === 'object' && json !== null && typeof json.code === 'string'
+      && /^(PGRST\d+|[0-9A-Z]{5})$/.test(json.code) && ('message' in json || 'hint' in json || 'details' in json);
+  } catch {
+    return false;
+  }
+}
+
+export async function problemaApiDatos(ref: string, llave: string, pedir: typeof fetch = fetch) {
+  let codigo: number;
+  let cuerpo: string;
+  try {
+    const respuesta = await pedir(`https://${ref}.supabase.co${RUTA_SONDA}`, {
+      headers: { apikey: llave }, redirect: 'manual', signal: AbortSignal.timeout(15_000),
+    });
+    codigo = respuesta.status;
+    cuerpo = (await respuesta.text()).slice(0, 2000);
   } catch {
     return 'No se pudo consultar la API de datos del proyecto.';
   }
-  if ([404, 502, 503].includes(codigo)) return '';
-  if (codigo === 401) {
-    let auth: number;
-    try {
-      auth = await consultar('/auth/v1/settings');
-    } catch {
-      return 'No se pudo consultar la API de datos del proyecto.';
-    }
-    if (auth === 200) return '';
-    return 'La llave pública no corresponde a este proyecto (Auth la rechaza). Revisá FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY.';
-  }
-  return `GET /rest/v1/ responde ${codigo}: la API de datos sigue expuesta. Apagala en Project Settings → Data API.`;
+  const postgrest = (codigo >= 200 && codigo < 300) || esCuerpoPostgrest(cuerpo);
+  if (!postgrest && [404, 502, 503].includes(codigo)) return '';
+  const muestra = cuerpo.split(llave).join('[llave]').replace(/\s+/g, ' ').slice(0, 120);
+  return postgrest
+    ? `La API de datos está expuesta: la ruta de prueba responde ${codigo} desde PostgREST. Apagala en Project Settings → Data API.`
+    : `No se pudo confirmar que la API de datos esté apagada: la ruta de prueba responde ${codigo} (${muestra}). Revisá la llave pública y Project Settings → Data API.`;
 }
 
 // Una base nueva de Supabase no tiene nada de FINPERZ. Los usuarios de auth están permitidos (paso 1.6 de la guía).
