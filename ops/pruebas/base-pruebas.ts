@@ -18,10 +18,14 @@ export const rolesEsperados = ['finperz_motor', 'finperz_cotizador', 'finperz_ap
 export type Conexion = { ref: string; claveAdmin: string; claveCruda: string };
 
 // La conexión de administración del Session pooler de São Paulo: postgres.<ref>@aws-N-sa-east-1.pooler.supabase.com:5432/postgres.
+// Sin recortar: supabase db push recibe el secreto tal cual, así que un espacio o salto de línea se rechaza acá.
 export function validarUrlAdmin(texto: string): Conexion {
+  if (texto !== texto.trim()) {
+    throw new Error('FINPERZ_PRUEBAS_DATABASE_URL tiene espacios o saltos de línea al principio o al final: volvé a cargar el secreto sin ellos.');
+  }
   let url: URL;
   try {
-    url = new URL(texto.trim());
+    url = new URL(texto);
   } catch {
     throw new Error('FINPERZ_PRUEBAS_DATABASE_URL no es una dirección válida.');
   }
@@ -70,7 +74,7 @@ export function validarLlavePublica(llave: string) {
 export function leerEntorno(entorno: Record<string, string | undefined>) {
   const faltan = secretosPruebas.filter((nombre) => !entorno[nombre]?.trim());
   if (faltan.length) throw new Error(`Faltan secretos en el environment pruebas: ${faltan.join(', ')}. No se conectó a nada.`);
-  const url = entorno.FINPERZ_PRUEBAS_DATABASE_URL!.trim();
+  const url = entorno.FINPERZ_PRUEBAS_DATABASE_URL!;
   const conexion = validarUrlAdmin(url);
   const claveMotor = entorno.FINPERZ_PRUEBAS_MOTOR_CLAVE!.trim();
   validarClaveMotor(claveMotor, conexion.claveAdmin);
@@ -109,7 +113,7 @@ export async function problemasDeBaseNueva(sql: Sql) {
       exists (select from pg_namespace where nspname = 'finperz_privado') as privado,
       (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
         where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')) as publico,
-      (select count(*)::int from pg_roles where rolname like 'finperz\_%') as roles,
+      (select count(*)::int from pg_roles where rolname like 'finperz\\_%') as roles,
       to_regclass('supabase_migrations.schema_migrations') is not null as historial`;
   const migraciones = estado.historial
     ? (await sql<{ n: number }[]>`select count(*)::int as n from supabase_migrations.schema_migrations`)[0].n : 0;
@@ -158,56 +162,85 @@ export async function habilitarMotor(sql: Sql, claveMotor: string) {
 
 export async function verificarBase(sql: Sql) {
   const roles = await sql<FilaRol[]>`
-    select rolname, rolcanlogin, rolsuper, rolbypassrls, rolinherit from pg_roles where rolname like 'finperz\_%' order by 1`;
+    select rolname, rolcanlogin, rolsuper, rolbypassrls, rolinherit from pg_roles where rolname like 'finperz\\_%' order by 1`;
   const aplicadas = (await sql<{ version: string }[]>`select version from supabase_migrations.schema_migrations order by 1`)
     .map((fila) => fila.version);
   return [...problemasDeRoles(roles), ...problemasDeMigraciones(aplicadas, versionesDelRepo())];
+}
+
+// GitHub enmascara cada secreto completo, no la contraseña que va adentro de la dirección.
+// Se enmascaran las dos formas: la decodificada y la que aparece tal cual en la dirección.
+export function lineasDeMascara(conexion: Pick<Conexion, 'claveAdmin' | 'claveCruda'>) {
+  return [...new Set([conexion.claveAdmin, conexion.claveCruda])].filter(Boolean).map((clave) => `::add-mask::${clave}`);
+}
+
+// Solo el mensaje, nunca el objeto: algunos errores traen la dirección completa.
+// Se tachan los secretos completos y la contraseña de administración suelta, decodificada y cruda.
+export function mensajeSeguro(error: unknown, entorno: Record<string, string | undefined>) {
+  let mensaje = error instanceof Error ? error.message : 'Error inesperado.';
+  const valores: string[] = [];
+  for (const nombre of secretosPruebas) valores.push(entorno[nombre]?.trim() ?? '');
+  try {
+    const { claveAdmin, claveCruda } = validarUrlAdmin((entorno.FINPERZ_PRUEBAS_DATABASE_URL ?? '').trim());
+    valores.push(claveAdmin, claveCruda);
+  } catch { /* la dirección ya era inválida y el mensaje no la incluye */ }
+  // Primero los más largos, para que un valor contenido en otro no deje restos a la vista.
+  for (const valor of [...new Set(valores)].filter(Boolean).sort((a, b) => b.length - a.length)) mensaje = mensaje.split(valor).join('***');
+  return mensaje;
 }
 
 function fallar(titulo: string, problemas: string[]) {
   throw new Error(`${titulo}: ${problemas.join('; ')}.`);
 }
 
-async function principal(modo: string, entorno: Record<string, string | undefined>) {
+export type Dependencias = {
+  pedir?: typeof fetch;
+  conectar?: (url: string) => Sql;
+  escribir?: (linea: string) => void;
+};
+
+const conectarPooler = (url: string) => postgres(url, { ssl: 'require', max: 1, connect_timeout: 15, prepare: false, onnotice: () => {} });
+
+async function principal(modo: string, entorno: Record<string, string | undefined>, dependencias: Required<Dependencias>) {
+  const { pedir, conectar, escribir } = dependencias;
   if (modo !== 'revisar' && modo !== 'motor') throw new Error('Uso: node ops/pruebas/base-pruebas.ts revisar|motor');
   const datos = leerEntorno(entorno);
-  // Enmascara la contraseña de administración suelta: GitHub solo enmascara el secreto completo.
-  if (entorno.GITHUB_ACTIONS === 'true') for (const clave of new Set([datos.claveAdmin, datos.claveCruda])) console.log(`::add-mask::${clave}`);
-  const api = await problemaApiDatos(datos.ref, datos.llave);
+  // Antes de cualquier otra salida o conexión.
+  if (entorno.GITHUB_ACTIONS === 'true') for (const linea of lineasDeMascara(datos)) escribir(linea);
+  const api = await problemaApiDatos(datos.ref, datos.llave, pedir);
   if (api) fallar('API de datos', [api]);
-  console.log('✓ API de datos apagada');
-  const sql = postgres(datos.url, { ssl: 'require', max: 1, connect_timeout: 15, prepare: false, onnotice: () => {} });
+  escribir('✓ API de datos apagada');
+  const sql = conectar(datos.url);
   try {
     if (modo === 'revisar') {
       const problemas = await problemasDeBaseNueva(sql);
       if (problemas.length) fallar('La base no es nueva y no se tocó. Este workflow solo prepara un proyecto recién creado', problemas);
-      console.log('✓ Base nueva, sin nada de FINPERZ: se pueden aplicar las migraciones');
+      escribir('✓ Base nueva, sin nada de FINPERZ: se pueden aplicar las migraciones');
     } else {
       await habilitarMotor(sql, datos.claveMotor);
-      console.log('✓ finperz_motor habilitado con la clave del secreto');
+      escribir('✓ finperz_motor habilitado con la clave del secreto');
       const problemas = await verificarBase(sql);
       if (problemas.length) fallar('Verificación', problemas);
-      console.log(`✓ Roles en orden y ${versionesDelRepo().length} migraciones del repo aplicadas`);
+      escribir(`✓ Roles en orden y ${versionesDelRepo().length} migraciones del repo aplicadas`);
     }
   } finally {
     await sql.end();
   }
 }
 
+// Devuelve el código de salida. Cualquier error sale como una sola línea ::error, sin valores de secretos.
+export async function ejecutar(modo: string, entorno: Record<string, string | undefined>, dependencias: Dependencias = {}) {
+  const escribir = dependencias.escribir ?? ((linea: string) => console.log(linea));
+  try {
+    await principal(modo, entorno, { pedir: fetch, conectar: conectarPooler, ...dependencias, escribir });
+    return 0;
+  } catch (error) {
+    escribir(`::error title=Preparar base de pruebas::${mensajeSeguro(error, entorno)}`);
+    return 1;
+  }
+}
+
 // Uso en GitHub Actions: node ops/pruebas/base-pruebas.ts revisar|motor, con los secretos del environment pruebas.
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const secretos = secretosPruebas.map((nombre) => process.env[nombre]?.trim()).filter((valor): valor is string => !!valor);
-  try {
-    await principal(process.argv[2] ?? '', process.env);
-  } catch (error) {
-    // Solo el mensaje, nunca el objeto: algunos errores traen la dirección completa.
-    let mensaje = error instanceof Error ? error.message : 'Error inesperado.';
-    for (const valor of secretos) mensaje = mensaje.split(valor).join('***');
-    try {
-      const { claveAdmin, claveCruda } = validarUrlAdmin(process.env.FINPERZ_PRUEBAS_DATABASE_URL ?? '');
-      for (const clave of [claveAdmin, claveCruda]) mensaje = mensaje.split(clave).join('***');
-    } catch { /* la dirección ya era inválida y el mensaje no la incluye */ }
-    console.log(`::error title=Preparar base de pruebas::${mensaje}`);
-    process.exitCode = 1;
-  }
+  process.exitCode = await ejecutar(process.argv[2] ?? '', process.env);
 }
