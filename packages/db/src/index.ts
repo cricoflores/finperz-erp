@@ -2,6 +2,10 @@ import { Kysely, sql, type Transaction } from 'kysely';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 import postgres from 'postgres';
 
+import { opcionesConexionMotor } from './url-motor';
+
+export { opcionesConexionMotor, validarUrlMotor, type OpcionesConexionMotor } from './url-motor';
+
 export type ContextoActor = Readonly<{
   actor_tipo: 'persona' | 'ia' | 'proceso';
   canal: 'app' | 'api' | 'mcp' | 'tarea_programada';
@@ -42,14 +46,12 @@ async function conRol<T>(
   operacion: (tx: Transaction<Modelo>) => Promise<T>,
 ) {
   if (!conexion) {
-    const valor = process.env.FINPERZ_DATABASE_URL;
-    if (!valor) throw new Error('Falta FINPERZ_DATABASE_URL.');
-    const url = new URL(valor);
-    if (!['postgresql:', 'postgres:'].includes(url.protocol) || url.username !== 'finperz_motor' || url.search) {
-      throw new Error('FINPERZ_DATABASE_URL requiere el rol finperz_motor y una URL sin parámetros.');
-    }
+    const { href, opciones } = opcionesConexionMotor(
+      process.env.FINPERZ_DATABASE_URL,
+      process.env.FINPERZ_SUPABASE_URL,
+    );
     conexion = new Kysely<Modelo>({
-      dialect: new PostgresJSDialect({ postgres: postgres(url.href, { max: 10, connect_timeout: 3 }) }),
+      dialect: new PostgresJSDialect({ postgres: postgres(href, opciones) }),
     });
   }
 
