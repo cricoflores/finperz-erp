@@ -1,0 +1,331 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+import postgres, { type Sql } from 'postgres';
+import { expect, test } from 'vitest';
+
+import { conPostgres, urlPostgresDePrueba } from '../../packages/db/test/postgres.ts';
+import {
+  conectarPooler, ejecutar, habilitarMotor, leerEntorno, lineasDeMascara, mensajeSeguro, opcionesPooler, problemaApiDatos,
+  problemasDeBaseNueva, problemasDeMigraciones, problemasDeRoles, validarClaveMotor, validarLlavePublica, validarUrlAdmin,
+  verificadorScram, verificarBase, versionesDelRepo, type FilaRol,
+} from './base-pruebas.ts';
+
+// Todos los valores son inventados.
+const ref = 'abcdefghijklmnopqrst';
+const claveAdmin = 'ClaveAdminInventada123';
+const urlValida = `postgresql://postgres.${ref}:${claveAdmin}@aws-0-sa-east-1.pooler.supabase.com:5432/postgres`;
+const claveMotor = 'MotorInventado0123456789abcdefABCDEF';
+const llave = 'sb_publishable_InventadaDePrueba';
+// Una contraseña con caracteres que van codificados en la dirección: la cruda y la decodificada son distintas.
+const claveCruda = 'ClaveAdmin%40Inventada%2F99';
+const claveDecodificada = 'ClaveAdmin@Inventada/99';
+const urlCodificada = urlValida.replace(claveAdmin, claveCruda);
+const entornoCodificado = {
+  FINPERZ_PRUEBAS_DATABASE_URL: urlCodificada, FINPERZ_PRUEBAS_MOTOR_CLAVE: claveMotor, FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY: llave,
+};
+const script = fileURLToPath(new URL('./base-pruebas.ts', import.meta.url));
+
+const responder = (codigo: number) => (async () => new Response(null, { status: codigo })) as unknown as typeof fetch;
+const sinConectar = () => {
+  throw new Error('no tenía que conectarse a la base');
+};
+
+// Corre la prueba en una transacción que se descarta siempre: los cambios a roles (que son de todo el servidor) no quedan.
+// Anota cada consulta que viaja a Postgres.
+const descartar = new Error('descartar');
+async function enTransaccionDescartada(prueba: (tx: Sql, consultas: string[]) => Promise<void>) {
+  const consultas: string[] = [];
+  const cliente = postgres(urlPostgresDePrueba().href, {
+    max: 1, connect_timeout: 3, onnotice: () => {}, debug: (_conexion, consulta) => { consultas.push(consulta); },
+  });
+  try {
+    await cliente.begin(async (tx) => {
+      await prueba(tx as unknown as Sql, consultas);
+      throw descartar;
+    });
+  } catch (error) {
+    if (error !== descartar) throw error;
+  } finally {
+    await cliente.end();
+  }
+}
+
+test('acepta solo la conexión de administración del Session pooler de São Paulo', () => {
+  expect(validarUrlAdmin(urlValida)).toEqual({ ref, claveAdmin, claveCruda: claveAdmin });
+  expect(validarUrlAdmin(urlValida.replace('aws-0-', 'aws-1-')).ref).toBe(ref);
+  const rechazos: [string, RegExp][] = [
+    [urlValida.replace(':5432/', ':6543/'), /Session pooler, puerto 5432/],
+    [`postgresql://postgres:${claveAdmin}@db.${ref}.supabase.co:5432/postgres`, /postgres\.<id del proyecto>.*São Paulo/],
+    [urlValida.replace('sa-east-1', 'us-east-1'), /São Paulo/],
+    [urlValida.replace(claveAdmin, '[YOUR-PASSWORD]'), /reemplazá \[YOUR-PASSWORD\]/],
+    [`${urlValida}?sslmode=require`, /nada después de \?/],
+    [urlValida.replace(`postgres.${ref}`, `finperz_motor.${ref}`), /postgres\.<id del proyecto>/],
+    [urlValida.replace(/\/postgres$/, '/otra'), /la base tiene que ser postgres/],
+    ['no es una dirección', /no es una dirección válida/],
+    [`${urlValida}\n`, /espacios o saltos de línea al principio o al final/],
+    [` ${urlValida}`, /espacios o saltos de línea al principio o al final/],
+  ];
+  for (const [url, motivo] of rechazos) {
+    expect(() => validarUrlAdmin(url), url).toThrow(motivo);
+    try {
+      validarUrlAdmin(url);
+    } catch (error) {
+      expect((error as Error).message).not.toContain(claveAdmin);
+      expect((error as Error).message).not.toContain(ref);
+    }
+  }
+});
+
+test('la clave del motor es larga, sin símbolos y distinta de la de administración', () => {
+  expect(() => validarClaveMotor(claveMotor, claveAdmin)).not.toThrow();
+  for (const clave of ['Corta123', `${claveMotor}!`, 'MotorInventado-0123456789abcdefABCDEF']) {
+    expect(() => validarClaveMotor(clave, claveAdmin)).toThrow(/al menos 32 letras o números/);
+  }
+  expect(() => validarClaveMotor(claveMotor, claveMotor)).toThrow(/distinta de la contraseña de administración/);
+});
+
+test('la llave para revisar la API de datos es la pública', () => {
+  const jwt = (rol: string) => `e30.${Buffer.from(JSON.stringify({ role: rol })).toString('base64url')}.firma`;
+  expect(() => validarLlavePublica(llave)).not.toThrow();
+  expect(() => validarLlavePublica(jwt('anon'))).not.toThrow();
+  expect(() => validarLlavePublica('sb_secret_Inventada')).toThrow(/publishable, no la secret/);
+  expect(() => validarLlavePublica(jwt('service_role'))).toThrow(/no la service_role/);
+});
+
+test('sin secretos no se conecta a nada y los errores no muestran valores', () => {
+  expect(() => leerEntorno({})).toThrow(
+    'Faltan secretos en el environment pruebas: FINPERZ_PRUEBAS_DATABASE_URL, FINPERZ_PRUEBAS_MOTOR_CLAVE, FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY. No se conectó a nada.',
+  );
+  const entorno = { FINPERZ_PRUEBAS_DATABASE_URL: urlValida, FINPERZ_PRUEBAS_MOTOR_CLAVE: claveMotor, FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY: llave };
+  expect(leerEntorno(entorno)).toMatchObject({ ref, claveMotor, llave });
+  // supabase db push recibe la dirección sin recortar: si sobra un salto de línea, frena acá y no después de revisar.
+  expect(() => leerEntorno({ ...entorno, FINPERZ_PRUEBAS_DATABASE_URL: `${urlValida}\n` })).toThrow(/espacios o saltos de línea/);
+  try {
+    leerEntorno({ ...entorno, FINPERZ_PRUEBAS_MOTOR_CLAVE: 'Corta!' });
+    expect.unreachable();
+  } catch (error) {
+    expect((error as Error).message).not.toMatch(/Corta|ClaveAdmin|Inventada/);
+  }
+});
+
+test('el verificador SCRAM coincide con el que guarda Postgres para la misma clave y sal', () => {
+  // Calculado por Postgres 17 con «create role ... password 'ClaveInventadaDePrueba'» y leído de pg_authid.
+  const dePostgres = 'SCRAM-SHA-256$4096:au3ROA/qTch4HbDiz0Dpvw==$1oNaiA13xn3TVgbk5Ow+ecG88ch2nrIEGKJU3+AdFUQ=:cv5CTrjjpoOZwJSVolqdLBofuPoIg1L+lcJAqbPAVqo=';
+  expect(verificadorScram('ClaveInventadaDePrueba', Buffer.from('au3ROA/qTch4HbDiz0Dpvw==', 'base64'))).toBe(dePostgres);
+  expect(verificadorScram(claveMotor)).not.toContain(claveMotor);
+  expect(verificadorScram(claveMotor)).not.toBe(verificadorScram(claveMotor));
+});
+
+test('Postgres acepta el verificador: entra con la clave correcta y rechaza otra', async () => {
+  const rol = `prueba_scram_${process.pid}`;
+  await conPostgres(async (sql) => {
+    await sql.unsafe(`create role ${rol} login noinherit password '${verificadorScram(claveMotor)}'`);
+    try {
+      const entrar = async (clave: string) => {
+        const url = urlPostgresDePrueba();
+        url.username = rol;
+        url.password = clave;
+        const cliente = postgres(url.href, { max: 1, connect_timeout: 3 });
+        try {
+          return (await cliente<{ usuario: string }[]>`select current_user as usuario`)[0].usuario;
+        } finally {
+          await cliente.end();
+        }
+      };
+      expect(await entrar(claveMotor)).toBe(rol);
+      await expect(entrar(`${claveMotor}x`)).rejects.toMatchObject({ code: '28P01' });
+    } finally {
+      await sql.unsafe(`drop role ${rol}`);
+    }
+  });
+});
+
+test('frena en una base con FINPERZ y en una vacía solo ve los roles, que son de todo el servidor', async () => {
+  await conPostgres(async (sql) => {
+    const migrada = await problemasDeBaseNueva(sql);
+    expect(migrada).toEqual(expect.arrayContaining([
+      'ya existe el esquema finperz_privado', expect.stringMatching(/^el esquema public ya tiene \d+ tablas/),
+      expect.stringMatching(/^ya existen \d+ roles finperz_\*$/),
+    ]));
+    const base = `prueba_vacia_${process.pid}`;
+    await sql.unsafe(`create database ${base}`);
+    try {
+      const url = urlPostgresDePrueba();
+      url.pathname = `/${base}`;
+      const vacia = postgres(url.href, { max: 1, connect_timeout: 3 });
+      try {
+        const antes = await problemasDeBaseNueva(vacia);
+        expect(antes).toEqual([expect.stringMatching(/^ya existen \d+ roles finperz_\*$/)]);
+        await vacia.begin(async (tx) => {
+          // «finperz_» es literal: un rol que solo empieza parecido no cuenta.
+          await tx.unsafe(`create role finperzx${process.pid} nologin`);
+          expect(await problemasDeBaseNueva(tx as unknown as Sql)).toEqual(antes);
+          // Una base sin nada de FINPERZ pero con el historial de migraciones con filas tampoco es nueva.
+          await tx.unsafe('create schema supabase_migrations');
+          await tx.unsafe('create table supabase_migrations.schema_migrations (version text primary key)');
+          await tx.unsafe(`insert into supabase_migrations.schema_migrations values ('20990101000000')`);
+          expect(await problemasDeBaseNueva(tx as unknown as Sql)).toEqual([...antes, 'ya hay 1 migraciones aplicadas']);
+          throw descartar;
+        }).catch((error: unknown) => {
+          if (error !== descartar) throw error;
+        });
+      } finally {
+        await vacia.end();
+      }
+    } finally {
+      await sql.unsafe(`drop database ${base}`);
+    }
+  });
+});
+
+test('roles: solo finperz_motor con login y ninguno con privilegios administrativos', () => {
+  const fila = (rolname: string, cambios: Partial<FilaRol> = {}): FilaRol => ({
+    rolname, rolcanlogin: rolname === 'finperz_motor', rolsuper: false, rolbypassrls: false, rolinherit: false, ...cambios,
+  });
+  const bien = ['finperz_motor', 'finperz_cotizador', 'finperz_aprobador', 'finperz_mcp', 'finperz_lectura_saldos', 'finperz_correos'].map((rol) => fila(rol));
+  expect(problemasDeRoles(bien)).toEqual([]);
+  expect(problemasDeRoles(bien.filter((f) => f.rolname !== 'finperz_mcp'))).toEqual(['falta el rol finperz_mcp']);
+  expect(problemasDeRoles(bien.map((f) => (f.rolname === 'finperz_motor' ? fila('finperz_motor', { rolcanlogin: false }) : f))))
+    .toEqual(['finperz_motor: login deshabilitado, se esperaba habilitado']);
+  expect(problemasDeRoles([...bien, fila('finperz_correos', { rolcanlogin: true })]))
+    .toEqual(['finperz_correos: login habilitado, se esperaba deshabilitado']);
+  for (const privilegio of ['rolsuper', 'rolbypassrls', 'rolinherit'] as const) {
+    expect(problemasDeRoles(bien.map((f) => (f.rolname === 'finperz_mcp' ? fila('finperz_mcp', { [privilegio]: true }) : f))))
+      .toEqual(['finperz_mcp tiene privilegios administrativos o hereda']);
+  }
+});
+
+test('migraciones: tienen que estar todas las del repo y ninguna más', () => {
+  const delRepo = versionesDelRepo();
+  expect(delRepo.length).toBeGreaterThan(20);
+  expect(delRepo.every((version) => /^\d{14}$/.test(version))).toBe(true);
+  expect(problemasDeMigraciones(delRepo, delRepo)).toEqual([]);
+  expect(problemasDeMigraciones(delRepo.slice(1), delRepo)).toEqual([`faltan aplicar 1 migraciones del repo (${delRepo[0]})`]);
+  expect(problemasDeMigraciones([...delRepo, '20990101000000'], delRepo)).toEqual(['hay 1 migraciones que no están en el repo (20990101000000)']);
+});
+
+test('API de datos: 404, 502 o 503 es apagada; cualquier otra respuesta frena', async () => {
+  const pedidos: { url: string; apikey: string }[] = [];
+  const responder = (codigo: number) => (async (url: string, opciones: RequestInit) => {
+    pedidos.push({ url, apikey: (opciones.headers as Record<string, string>).apikey });
+    return new Response(null, { status: codigo });
+  }) as unknown as typeof fetch;
+  for (const codigo of [404, 502, 503]) expect(await problemaApiDatos(ref, llave, responder(codigo))).toBe('');
+  expect(pedidos[0]).toEqual({ url: `https://${ref}.supabase.co/rest/v1/`, apikey: llave });
+  for (const codigo of [200, 401, 301]) {
+    expect(await problemaApiDatos(ref, llave, responder(codigo))).toBe(
+      `GET /rest/v1/ responde ${codigo}: la API de datos sigue expuesta. Apagala en Project Settings → Data API.`,
+    );
+  }
+  const sinRed = (async () => { throw new Error(`falló ${llave}`); }) as unknown as typeof fetch;
+  expect(await problemaApiDatos(ref, llave, sinRed)).toBe('No se pudo consultar la API de datos del proyecto.');
+});
+
+test('habilitarMotor manda el verificador SCRAM, nunca la clave, y no pisa un finperz_motor que ya tiene login', async () => {
+  await enTransaccionDescartada(async (tx, consultas) => {
+    await tx.unsafe('alter role finperz_motor nologin password null');
+    consultas.length = 0;
+    await habilitarMotor(tx, claveMotor);
+    const leer = async () => (await tx<{ rolcanlogin: boolean; rolpassword: string }[]>`
+      select rolcanlogin, rolpassword from pg_authid where rolname = 'finperz_motor'`)[0];
+    const motor = await leer();
+    expect(motor.rolcanlogin).toBe(true);
+    const [, iteraciones, sal] = /^SCRAM-SHA-256\$(\d+):([^$]+)\$/.exec(motor.rolpassword) ?? [];
+    expect(verificadorScram(claveMotor, Buffer.from(sal, 'base64'), Number(iteraciones))).toBe(motor.rolpassword);
+    // Lo guardado es exactamente lo que se mandó: con la clave en texto plano, Postgres calcularía otro con su propia sal.
+    expect(consultas.filter((consulta) => /alter role/i.test(consulta))).toEqual([
+      `alter role finperz_motor with login password '${motor.rolpassword}'`,
+    ]);
+    expect(consultas.join('\n')).not.toContain(claveMotor);
+
+    consultas.length = 0;
+    await expect(habilitarMotor(tx, `${claveMotor}Otra`)).rejects.toThrow('finperz_motor ya tiene login: esta base no es nueva. No se cambió nada.');
+    expect(consultas.join('\n')).not.toMatch(/alter role/i);
+    expect(await leer()).toEqual(motor);
+
+    await tx.unsafe('alter role finperz_motor rename to finperz_motor_aparte');
+    await expect(habilitarMotor(tx, claveMotor)).rejects.toThrow('No existe el rol finperz_motor: las migraciones no se aplicaron.');
+  });
+});
+
+test('verificarBase revisa en la base los roles y el historial de migraciones', async () => {
+  await enTransaccionDescartada(async (tx) => {
+    const delRepo = versionesDelRepo();
+    await tx.unsafe('create schema if not exists supabase_migrations');
+    await tx.unsafe('create table if not exists supabase_migrations.schema_migrations (version text primary key)');
+    await tx`delete from supabase_migrations.schema_migrations`;
+    await tx`insert into supabase_migrations.schema_migrations ${tx(delRepo.map((version) => ({ version })))}`;
+    await tx.unsafe('alter role finperz_motor login');
+    // «finperz_» es literal: un rol con login que solo empieza parecido no es de FINPERZ.
+    await tx.unsafe(`create role finperzx${process.pid} login`);
+    expect(await verificarBase(tx)).toEqual([]);
+
+    await tx.unsafe('alter role finperz_mcp login');
+    await tx`delete from supabase_migrations.schema_migrations where version = ${delRepo[0]}`;
+    expect(await verificarBase(tx)).toEqual([
+      'finperz_mcp: login habilitado, se esperaba deshabilitado', `faltan aplicar 1 migraciones del repo (${delRepo[0]})`,
+    ]);
+  });
+});
+
+test('enmascara la contraseña de administración, cruda y decodificada, antes de cualquier otra salida', async () => {
+  expect(lineasDeMascara(validarUrlAdmin(urlCodificada))).toEqual([`::add-mask::${claveDecodificada}`, `::add-mask::${claveCruda}`]);
+  expect(lineasDeMascara(validarUrlAdmin(urlValida))).toEqual([`::add-mask::${claveAdmin}`]);
+
+  const correr = async (entorno: Record<string, string>) => {
+    const lineas: string[] = [];
+    const codigo = await ejecutar('revisar', entorno, { pedir: responder(200), conectar: sinConectar, escribir: (linea) => lineas.push(linea) });
+    return { codigo, lineas };
+  };
+  const errorApi = '::error title=Preparar base de pruebas::API de datos: GET /rest/v1/ responde 200: la API de datos sigue expuesta. Apagala en Project Settings → Data API..';
+  expect(await correr({ ...entornoCodificado, GITHUB_ACTIONS: 'true' })).toEqual({
+    codigo: 1, lineas: [`::add-mask::${claveDecodificada}`, `::add-mask::${claveCruda}`, errorApi],
+  });
+  // Fuera de GitHub Actions no escribe máscaras, que se verían como texto.
+  expect(await correr(entornoCodificado)).toEqual({ codigo: 1, lineas: [errorApi] });
+});
+
+test('el error final no muestra ningún secreto, ni la contraseña de administración suelta', async () => {
+  const lineas: string[] = [];
+  const filtrado = new Error(`falló ${urlCodificada} | ${claveDecodificada} | ${claveCruda} | ${claveMotor} | ${llave}`);
+  const codigo = await ejecutar('revisar', entornoCodificado, {
+    pedir: responder(404), conectar: () => { throw filtrado; }, escribir: (linea) => lineas.push(linea),
+  });
+  expect(codigo).toBe(1);
+  expect(lineas).toEqual(['✓ API de datos apagada', '::error title=Preparar base de pruebas::falló *** | *** | *** | *** | ***']);
+
+  expect(mensajeSeguro('no es un Error', entornoCodificado)).toBe('Error inesperado.');
+  // Con la dirección cargada con un salto de línea al final, igual se tacha.
+  expect(mensajeSeguro(filtrado, { ...entornoCodificado, FINPERZ_PRUEBAS_DATABASE_URL: `${urlCodificada}\n` }))
+    .toBe('falló *** | *** | *** | *** | ***');
+});
+
+test('el script solo, sin secretos o con uno inválido, sale con una línea ::error, código 1 y sin valores', () => {
+  // Solo PATH y lo que pide cada caso: ningún secreto del entorno de quien corre las pruebas.
+  const correr = (entorno: Record<string, string>) => {
+    const env: Record<string, string> = { PATH: process.env.PATH ?? '', ...entorno };
+    return spawnSync(process.execPath, [script, 'revisar'], { env: env as NodeJS.ProcessEnv, encoding: 'utf8', timeout: 20_000 });
+  };
+  const sinSecretos = correr({});
+  expect(sinSecretos.status).toBe(1);
+  expect(sinSecretos.stdout).toBe(
+    '::error title=Preparar base de pruebas::Faltan secretos en el environment pruebas: FINPERZ_PRUEBAS_DATABASE_URL, FINPERZ_PRUEBAS_MOTOR_CLAVE, FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY. No se conectó a nada.\n',
+  );
+  const motorInvalido = correr({ ...entornoCodificado, FINPERZ_PRUEBAS_MOTOR_CLAVE: claveDecodificada, GITHUB_ACTIONS: 'true' });
+  expect(motorInvalido.status).toBe(1);
+  expect(motorInvalido.stdout).toBe(
+    '::error title=Preparar base de pruebas::FINPERZ_PRUEBAS_MOTOR_CLAVE tiene que tener al menos 32 letras o números, sin símbolos.\n',
+  );
+});
+
+test('la conexión real de administración exige TLS y no usa consultas preparadas (Session pooler)', async () => {
+  expect(opcionesPooler).toMatchObject({ ssl: 'require', prepare: false });
+  // postgres no se conecta hasta la primera consulta: acá solo se miran las opciones con las que quedó armada.
+  const sql = conectarPooler('postgresql://inventado:inventada@127.0.0.1:9/postgres');
+  try {
+    expect(sql.options).toMatchObject({ ssl: 'require', prepare: false });
+  } finally {
+    await sql.end();
+  }
+});

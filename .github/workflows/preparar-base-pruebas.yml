@@ -1,0 +1,56 @@
+name: Preparar base de pruebas
+
+# Issue #119, paso 4: aplica las migraciones del repo y habilita finperz_motor en el proyecto de Supabase
+# de pruebas (finperz-pruebas), recién creado. Lo corre Cristian a mano: GitHub → Actions → Run workflow.
+# Usa solo los secretos del environment pruebas (solo main); ningún bot ve las claves.
+# Frena antes de tocar nada si la base ya tiene algo de FINPERZ o si la API de datos está prendida.
+# No aplica seeds. Si falla después de migrar, no se puede volver a correr: borrá el proyecto y creá otro.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: base-pruebas
+  cancel-in-progress: false
+
+jobs:
+  preparar:
+    name: Migraciones y rol finperz_motor
+    if: github.ref == 'refs/heads/main'
+    environment: pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Configurar Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # Sin secretos: se instala antes de leerlos.
+      - name: Instalar dependencias
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Revisar secretos, API de datos y que la base sea nueva
+        run: node ops/pruebas/base-pruebas.ts revisar
+        env:
+          FINPERZ_PRUEBAS_DATABASE_URL: ${{ secrets.FINPERZ_PRUEBAS_DATABASE_URL }}
+          FINPERZ_PRUEBAS_MOTOR_CLAVE: ${{ secrets.FINPERZ_PRUEBAS_MOTOR_CLAVE }}
+          FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY: ${{ secrets.FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY }}
+      # Por el Session pooler (IPv4): GitHub no llega a la conexión directa, que es IPv6.
+      - name: Aplicar las migraciones del repo
+        run: pnpm exec supabase db push --remote="$FINPERZ_PRUEBAS_DATABASE_URL" --yes --skip-vault
+        env:
+          FINPERZ_PRUEBAS_DATABASE_URL: ${{ secrets.FINPERZ_PRUEBAS_DATABASE_URL }}
+      - name: Habilitar finperz_motor y verificar roles, migraciones y API de datos
+        run: node ops/pruebas/base-pruebas.ts motor
+        env:
+          FINPERZ_PRUEBAS_DATABASE_URL: ${{ secrets.FINPERZ_PRUEBAS_DATABASE_URL }}
+          FINPERZ_PRUEBAS_MOTOR_CLAVE: ${{ secrets.FINPERZ_PRUEBAS_MOTOR_CLAVE }}
+          FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY: ${{ secrets.FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY }}
