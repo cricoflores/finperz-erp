@@ -79,6 +79,15 @@ export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; ta
           <Foto etiqueta={negocio} titulo="Este libro todavía no se abrió." />
           <nav className="acciones" aria-label="Menú del negocio">
             <EnlaceBandeja persona={persona} libroId={libroId} />
+            <Link className="boton boton--secundario" href={`/movimientos?libro=${encodeURIComponent(libroId)}`}>
+              Movimientos
+            </Link>
+            <Link className="boton boton--secundario" href={`/mayor?libro=${encodeURIComponent(libroId)}`}>
+              Mayor
+            </Link>
+            <Link className="boton boton--secundario" href={`/resultado?libro=${encodeURIComponent(libroId)}`}>
+              Resultado
+            </Link>
             <Link className="boton boton--secundario" href={`/importar/fudo?libro=${encodeURIComponent(libroId)}`}>
               Importar Fudo
             </Link>
@@ -131,6 +140,15 @@ export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; ta
         <SelectorNegocios negocios={negocios} activoId={sujetoId} />
         <nav className="acciones" aria-label="Menú del negocio">
           <EnlaceBandeja persona={persona} libroId={libroId} />
+          <Link className="boton boton--secundario" href={`/movimientos?libro=${encodeURIComponent(libroId)}`}>
+            Movimientos
+          </Link>
+          <Link className="boton boton--secundario" href={`/mayor?libro=${encodeURIComponent(libroId)}`}>
+            Mayor
+          </Link>
+          <Link className="boton boton--secundario" href={`/resultado?libro=${encodeURIComponent(libroId)}`}>
+            Resultado
+          </Link>
           <Link className="boton boton--secundario" href={`/importar/fudo?libro=${encodeURIComponent(libroId)}`}>
             Importar Fudo
           </Link>

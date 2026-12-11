@@ -1,0 +1,356 @@
+import {
+  consultarAsiento, consultarPermiso, ErrorOperacion, listarAsientos, listarCuentas,
+  type AsientoLeido,
+} from '@finperz/motor';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+
+import { leerPersona } from '../../auth/sesion';
+import { Disposicion } from '../disposicion';
+import { formatearCentavos, hoyArgentino } from '../formato-dinero';
+import { VistaDeSesion } from '../historial';
+import { listarLibrosVisibles } from '../libro-actual';
+import { enArgentino } from '../tablero';
+import { filtrarMovimientos } from './acciones';
+import { FormularioMovimientoManual, FormularioReversa } from './formulario';
+
+const etiquetasTipo: Record<string, string> = {
+  manual: 'Manual',
+  automatico: 'Importado',
+  apertura: 'Apertura',
+  reversa: 'Reversa',
+  reclasificacion: 'Reclasificación',
+  complemento_apertura: 'Complemento de apertura',
+};
+
+const etiquetasCanal: Record<string, string> = {
+  app: 'App',
+  api: 'API',
+  mcp: 'Asistente (MCP)',
+  tarea_programada: 'Proceso programado',
+};
+
+function totalDebeAsiento(asiento: AsientoLeido): bigint {
+  return asiento.renglones.reduce((suma, r) => suma + BigInt(r.debe_centavos), 0n);
+}
+
+function totalHaberAsiento(asiento: AsientoLeido): bigint {
+  return asiento.renglones.reduce((suma, r) => suma + BigInt(r.haber_centavos), 0n);
+}
+
+function esReversible(asiento: AsientoLeido): boolean {
+  if (asiento.revertido_por) return false;
+  if (asiento.es_apertura_libro) return false;
+  return !['reversa', 'reclasificacion', 'complemento_apertura'].includes(asiento.tipo);
+}
+
+function formatoFechaHora(fecha: Date | string): string {
+  const d = typeof fecha === 'string' ? new Date(fecha) : fecha;
+  return new Intl.DateTimeFormat('es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  }).format(d);
+}
+
+function enlaceConFiltros(libroId: string, filtros: Record<string, string>, asientoId?: string) {
+  const params = new URLSearchParams({ libro: libroId });
+  for (const [k, v] of Object.entries(filtros)) {
+    if (v) params.set(k, v);
+  }
+  if (asientoId) params.set('asiento', asientoId);
+  return `/movimientos?${params.toString()}`;
+}
+
+export default async function PaginaMovimientos({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    libro?: string;
+    desde?: string;
+    hasta?: string;
+    cuenta_id?: string;
+    origen?: string;
+    texto?: string;
+    asiento?: string;
+  }>;
+}) {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+
+  const query = await searchParams;
+  const libros = await listarLibrosVisibles(persona);
+  const activo = query.libro ? libros.find((l) => l.libroId === query.libro) : libros[0];
+  if (!activo) redirect('/');
+
+  const filtros: Record<string, string> = {};
+  for (const clave of ['desde', 'hasta', 'cuenta_id', 'origen', 'texto'] as const) {
+    const v = query[clave]?.trim();
+    if (v) filtros[clave] = v;
+  }
+
+  let errorFiltro: string | null = null;
+  let asientos: AsientoLeido[] = [];
+  const [cuentasLibro, puedeRegistrar] = await Promise.all([
+    listarCuentas(persona, activo.libroId),
+    consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
+      if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
+      throw error;
+    }),
+  ]);
+
+  try {
+    asientos = await listarAsientos(persona, activo.libroId, Object.keys(filtros).length > 0 ? filtros : undefined);
+  } catch (error) {
+    if (error instanceof ErrorOperacion) {
+      errorFiltro = error.message;
+    } else {
+      throw error;
+    }
+  }
+
+  let asientoAbierto: AsientoLeido | null = null;
+  if (query.asiento) {
+    try {
+      const encontrado = await consultarAsiento(persona, query.asiento);
+      if (encontrado.libro_id === activo.libroId) asientoAbierto = encontrado;
+    } catch (error) {
+      if (!(error instanceof ErrorOperacion && (error.codigo === 'no_encontrado' || error.codigo === 'entrada'))) {
+        throw error;
+      }
+    }
+  }
+
+  const cuentasImputables = cuentasLibro.filter((c) => c.activa && c.imputable);
+  const cuentasManuales = cuentasImputables.filter((c) => c.moneda === activo.monedaBase);
+  const hayFiltros = Object.keys(filtros).length > 0;
+  const mesActual = (asientos.at(-1)?.fecha ?? hoyArgentino()).slice(0, 7);
+
+  return (
+    <Disposicion vista="recorrido">
+      <VistaDeSesion>
+        <nav aria-label="Menú del negocio" className="acciones bandeja-menu">
+          <Link className="boton boton--secundario" href={`/?sujeto=${encodeURIComponent(activo.sujetoId)}`}>Inicio</Link>
+          <Link className="boton boton--secundario" href={`/movimientos?libro=${encodeURIComponent(activo.libroId)}`} aria-current="page">Movimientos</Link>
+          <Link className="boton boton--secundario" href={`/mayor?libro=${encodeURIComponent(activo.libroId)}&mes=${encodeURIComponent(mesActual)}`}>Mayor</Link>
+          <Link className="boton boton--secundario" href={`/resultado?libro=${encodeURIComponent(activo.libroId)}&mes=${encodeURIComponent(mesActual)}`}>Resultado</Link>
+          <Link className="boton boton--secundario" href={`/bandeja?libro=${encodeURIComponent(activo.libroId)}`}>Bandeja</Link>
+        </nav>
+
+        <p className="etiqueta">/ Movimientos (libro diario) · {activo.negocio} :</p>
+        <h1 className="titulo">Movimientos del libro</h1>
+        <p className="ayuda">
+          Todos los asientos registrados, con su origen y sus renglones. Para corregir un asiento registrado se carga una reversa.
+        </p>
+
+        {puedeRegistrar && (
+          <FormularioMovimientoManual
+            libroId={activo.libroId}
+            fechaPorDefecto={hoyArgentino()}
+            cuentas={cuentasManuales}
+          />
+        )}
+
+        <section className="tarjeta mov-bloque" aria-labelledby="titulo-filtros">
+          <h2 id="titulo-filtros">Filtrar movimientos</h2>
+          <form action={filtrarMovimientos} className="mov-filtros">
+            <input type="hidden" name="libro" value={activo.libroId} />
+            <div className="campo">
+              <label htmlFor="filtro-desde">Desde</label>
+              <input id="filtro-desde" name="desde" type="date" defaultValue={filtros.desde ?? ''} />
+            </div>
+            <div className="campo">
+              <label htmlFor="filtro-hasta">Hasta</label>
+              <input id="filtro-hasta" name="hasta" type="date" defaultValue={filtros.hasta ?? ''} />
+            </div>
+            <div className="campo">
+              <label htmlFor="filtro-cuenta">Cuenta</label>
+              <select id="filtro-cuenta" name="cuenta_id" defaultValue={filtros.cuenta_id ?? ''}>
+                <option value="">Todas las cuentas</option>
+                {cuentasImputables.map((c) => (
+                  <option key={c.id} value={c.id}>{c.codigo} {c.nombre}</option>
+                ))}
+              </select>
+            </div>
+            <div className="campo">
+              <label htmlFor="filtro-origen">Origen</label>
+              <select id="filtro-origen" name="origen" defaultValue={filtros.origen ?? ''}>
+                <option value="">Todos los orígenes</option>
+                <option value="manual">Manual</option>
+                <option value="automatico">Importado</option>
+                <option value="apertura">Apertura</option>
+                <option value="reversa">Reversa</option>
+                <option value="reclasificacion">Reclasificación</option>
+                <option value="complemento_apertura">Complemento de apertura</option>
+              </select>
+            </div>
+            <div className="campo">
+              <label htmlFor="filtro-texto">Texto</label>
+              <input id="filtro-texto" name="texto" type="text" defaultValue={filtros.texto ?? ''} placeholder="Motivo, cuenta o archivo" />
+            </div>
+            <div className="mov-filtros-acciones">
+              <button type="submit" className="boton boton--secundario">Filtrar</button>
+              {hayFiltros && (
+                <Link className="enlace" href={`/movimientos?libro=${encodeURIComponent(activo.libroId)}`}>Limpiar filtros</Link>
+              )}
+            </div>
+          </form>
+          {errorFiltro && <p className="aviso aviso--alerta" role="alert">{errorFiltro}</p>}
+        </section>
+
+        {asientoAbierto && (
+          <section className="tarjeta mov-bloque" aria-labelledby="detalle-asiento">
+            <div className="mov-cabecera-bloque">
+              <div>
+                <p className="etiqueta">/ Asiento #{asientoAbierto.numero} · {enArgentino(asientoAbierto.fecha)} · {etiquetasTipo[asientoAbierto.tipo] ?? asientoAbierto.tipo} :</p>
+                <h2 id="detalle-asiento">{asientoAbierto.motivo}</h2>
+              </div>
+              <Link className="enlace" href={enlaceConFiltros(activo.libroId, filtros)}>Cerrar detalle</Link>
+            </div>
+
+            {asientoAbierto.revertido_por && (
+              <p className="aviso" role="note">
+                Este asiento fue revertido por el{' '}
+                <Link className="enlace" href={enlaceConFiltros(activo.libroId, filtros, asientoAbierto.revertido_por)}>
+                  asiento #{asientoAbierto.revertido_por_numero}
+                </Link>.
+              </p>
+            )}
+            {asientoAbierto.revierte_a && (
+              <p className="aviso" role="note">
+                Reversa del{' '}
+                <Link className="enlace" href={enlaceConFiltros(activo.libroId, filtros, asientoAbierto.revierte_a)}>
+                  asiento #{asientoAbierto.revierte_a_numero}
+                </Link>.
+              </p>
+            )}
+
+            <dl className="resumen" aria-label="Origen del asiento">
+              <div>
+                <dt>Origen</dt>
+                <dd>{etiquetasTipo[asientoAbierto.tipo] ?? asientoAbierto.tipo}</dd>
+              </div>
+              <div>
+                <dt>Quién confirmó</dt>
+                <dd>{asientoAbierto.confirmado_por} · {etiquetasCanal[asientoAbierto.canal] ?? asientoAbierto.canal} · {formatoFechaHora(asientoAbierto.registrado_en)}</dd>
+              </div>
+              {asientoAbierto.origen_propuestas.length > 0 && (
+                <div>
+                  <dt>Archivo y renglón</dt>
+                  <dd>
+                    <ul className="mov-origen-lista">
+                      {asientoAbierto.origen_propuestas.map((p) => (
+                        <li key={p.propuesta_id}>
+                          <strong>{p.nombre_archivo}</strong> · renglón {p.linea}
+                          {p.hoja ? ` (${p.hoja})` : ''} — {p.concepto}
+                        </li>
+                      ))}
+                    </ul>
+                  </dd>
+                </div>
+              )}
+            </dl>
+
+            <div className="tabla-scroll">
+              <table className="tabla-fudo" aria-label="Renglones del asiento">
+                <thead>
+                  <tr>
+                    <th>Cuenta</th>
+                    <th className="tabla-num">Debe</th>
+                    <th className="tabla-num">Haber</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {asientoAbierto.renglones.map((r) => (
+                    <tr key={r.orden}>
+                      <td>
+                        <Link
+                          className="enlace"
+                          href={`/mayor?${new URLSearchParams({ libro: activo.libroId, cuenta: r.cuenta_id, mes: asientoAbierto.fecha.slice(0, 7) })}`}
+                        >
+                          <span className="cuenta-codigo">{r.codigo}</span> {r.cuenta}
+                        </Link>
+                      </td>
+                      <td className="tabla-num monto">
+                        {BigInt(r.debe_centavos) > 0n ? formatearCentavos(r.debe_centavos) : ''}
+                      </td>
+                      <td className="tabla-num monto">
+                        {BigInt(r.haber_centavos) > 0n ? formatearCentavos(r.haber_centavos) : ''}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="mov-fila-total">
+                    <td>Total</td>
+                    <td className="tabla-num monto">{formatearCentavos(totalDebeAsiento(asientoAbierto))}</td>
+                    <td className="tabla-num monto">{formatearCentavos(totalHaberAsiento(asientoAbierto))}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {puedeRegistrar && esReversible(asientoAbierto) && (
+              <FormularioReversa
+                libroId={activo.libroId}
+                asientoId={asientoAbierto.id}
+                numeroAsiento={asientoAbierto.numero}
+                fechaPorDefecto={asientoAbierto.fecha}
+              />
+            )}
+          </section>
+        )}
+
+        <section className="tarjeta mov-bloque" aria-labelledby="titulo-lista-movimientos">
+          <div className="mov-cabecera-bloque">
+            <h2 id="titulo-lista-movimientos">Asientos ({asientos.length})</h2>
+          </div>
+
+          {asientos.length === 0 ? (
+            <p className="ayuda">
+              {hayFiltros
+                ? 'No hay movimientos que coincidan con esos filtros.'
+                : 'Todavía no hay movimientos cargados en este libro.'}
+            </p>
+          ) : (
+            <div className="tabla-scroll">
+              <table className="tabla-fudo" aria-label="Libro diario">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Fecha</th>
+                    <th>Origen</th>
+                    <th>Motivo</th>
+                    <th className="tabla-num">Importe</th>
+                    <th>Acción</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {asientos.map((asiento) => (
+                    <tr key={asiento.id} className={asiento.id === asientoAbierto?.id ? 'mov-fila-activa' : undefined}>
+                      <td className="monto">{asiento.numero}</td>
+                      <td>{enArgentino(asiento.fecha)}</td>
+                      <td>{etiquetasTipo[asiento.tipo] ?? asiento.tipo}</td>
+                      <td>
+                        <div>{asiento.motivo}</div>
+                        {asiento.revertido_por_numero && (
+                          <div className="ayuda">Revertido por #{asiento.revertido_por_numero}</div>
+                        )}
+                        {asiento.revierte_a_numero && (
+                          <div className="ayuda">Reversa de #{asiento.revierte_a_numero}</div>
+                        )}
+                      </td>
+                      <td className="tabla-num monto">{formatearCentavos(totalDebeAsiento(asiento))}</td>
+                      <td>
+                        <Link className="enlace" href={enlaceConFiltros(activo.libroId, filtros, asiento.id)}>
+                          Abrir
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </VistaDeSesion>
+    </Disposicion>
+  );
+}

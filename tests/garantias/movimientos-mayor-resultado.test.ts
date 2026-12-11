@@ -1,0 +1,450 @@
+// R1-D (#88 / #84 D): movimientos (filtros, origen, carga manual, reversa G1),
+// mayor de cuenta con saldo por día, detalle de cuenta base renombrada / no renombrada,
+// resultado del mes con propinas aparte, y paridad API/MCP (G5, G6, G7). Todos los datos son inventados.
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+
+import { POST as mcp } from '../../apps/web/app/api/mcp/route';
+import { DELETE as borrarAsiento, GET as verAsiento, PATCH as editarAsiento } from '../../apps/web/app/api/v1/asientos/[id]/route';
+import { POST as revertir } from '../../apps/web/app/api/v1/asientos/[id]/reversa/route';
+import { PUT as renombrarCuenta } from '../../apps/web/app/api/v1/cuentas/[id]/nombre/route';
+import { POST as aceptar } from '../../apps/web/app/api/v1/invitaciones/route';
+import { GET as listarAsientosApi, POST as registrarAsientoApi } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
+import { GET as verMayor } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/mayor/route';
+import { GET as verSaldo } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/saldo/route';
+import { POST as altaPorTipo } from '../../apps/web/app/api/v1/libros/[id]/cuentas/alta/route';
+import { GET as listarCuentasApi, POST as cargarPlan } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
+import { POST as importarCsv } from '../../apps/web/app/api/v1/libros/[id]/importaciones/route';
+import { POST as confirmarPropuestas } from '../../apps/web/app/api/v1/libros/[id]/propuestas/confirmacion/route';
+import { GET as listarPropuestasApi } from '../../apps/web/app/api/v1/libros/[id]/propuestas/route';
+import { GET as verResultado } from '../../apps/web/app/api/v1/libros/[id]/resultado/route';
+import { PATCH as corregirPropuesta } from '../../apps/web/app/api/v1/propuestas/[id]/route';
+import { POST as credencial } from '../../apps/web/app/api/v1/sujetos/[id]/credenciales/route';
+import { POST as invitar } from '../../apps/web/app/api/v1/sujetos/[id]/invitaciones/route';
+import { PATCH as cambiarPermisos } from '../../apps/web/app/api/v1/sujetos/[id]/permisos/route';
+import { GET as verSujeto } from '../../apps/web/app/api/v1/sujetos/[id]/route';
+import { POST as crearSujeto } from '../../apps/web/app/api/v1/sujetos/route';
+import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
+import {
+  comoUsuarioSQL, conEstado, contexto, despacharCorreosDePrueba, enTransaccionDePrueba, entrar,
+  liberarMotor, prepararMotor, solicitud, type Sesion,
+} from './entorno';
+
+beforeAll(prepararMotor);
+afterAll(liberarMotor);
+
+const enRojo = { name: 'AssertionError' };
+
+type Cuenta = { id: string; codigo: string; nombre: string; imputable: boolean };
+
+async function libroConPlan(nombre = 'Café Inventado D') {
+  const dueno = await entrar(`r1d-dueno-${randomUUID()}@example.com`, true);
+  const { id: sujeto } = await conEstado(crearSujeto(solicitud(dueno.token, '/sujetos', 'POST', {
+    nombre, tipo: 'persona_humana', cuit: '20123456786',
+    condicion: 'monotributo', categoria: 'D', desde: '2026-01-01',
+  })), 201);
+  const vista = await conEstado(verSujeto(solicitud(dueno.token, `/sujetos/${sujeto}`), contexto(sujeto)), 200);
+  const libro = vista.libros[0].id as string;
+  await conEstado(cargarPlan(solicitud(dueno.token, `/libros/${libro}/cuentas`, 'POST'), contexto(libro)), 201);
+  const cuentas = await conEstado(listarCuentasApi(solicitud(dueno.token, `/libros/${libro}/cuentas`), contexto(libro)), 200) as Cuenta[];
+  const porCodigo = (codigo: string) => {
+    const c = cuentas.find((x) => x.codigo === codigo);
+    if (!c) throw new Error(`No se encontró la cuenta ${codigo}`);
+    return c;
+  };
+  return { dueno, sujeto: sujeto as string, libro, cuentas, porCodigo };
+}
+
+async function llamarMcp(token: string, name: string, datos: object, clave?: string) {
+  const res = await mcp(new Request('http://127.0.0.1/api/mcp', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({
+      jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: { name, arguments: { datos, ...(clave ? { clave_idempotencia: clave } : {}) } },
+    }),
+  }));
+  const cuerpo = await res.json();
+  return cuerpo.result as { isError?: boolean; structuredContent: Record<string, unknown> };
+}
+
+async function cargarManual(persona: Sesion, libro: string, fecha: string, motivo: string, renglones: object[]) {
+  return conEstado(registrarAsientoApi(solicitud(persona.token, `/libros/${libro}/asientos`, 'POST', {
+    fecha, tipo: 'manual', motivo, renglones,
+  }), contexto(libro)), 201) as Promise<{ id: string; numero: number }>;
+}
+
+test('R1-D (#88) · Movimientos: filtros (fecha, cuenta, origen, texto), origen de importación, carga manual, reversa G1 y paridad MCP', async () => {
+  const { dueno, sujeto, libro, porCodigo } = await libroConPlan();
+  const otro = await entrar(`r1d-otro-${randomUUID()}@example.com`, true);
+  const correoContador = `r1d-contador-${randomUUID()}@example.com`;
+  const { id: invitacion } = await conEstado(invitar(solicitud(dueno.token, `/sujetos/${sujeto}/invitaciones`, 'POST', {
+    correo: correoContador,
+  }), contexto(sujeto)), 201);
+  const contador = await entrar(correoContador, false);
+  await conEstado(aceptar(solicitud(contador.token, '/invitaciones', 'POST', { invitacion_id: invitacion })), 201);
+  await conEstado(cambiarPermisos(solicitud(dueno.token, `/sujetos/${sujeto}/permisos`, 'PATCH', {
+    usuario_id: contador.id, permisos: ['ver', 'confirmar_propuestas'],
+  }), contexto(sujeto)), 200);
+
+  const caja = porCodigo('1.1.01.01');
+  const ventasSalon = porCodigo('4.1.01');
+  const alquiler = porCodigo('5.3.01');
+  const energia = porCodigo('5.3.02');
+
+  // 1. Carga manual (debe = haber) y rechazo de asiento descuadrado (G3).
+  await conEstado(registrarAsientoApi(solicitud(dueno.token, `/libros/${libro}/asientos`, 'POST', {
+    fecha: '2026-11-05', tipo: 'manual', motivo: 'Descuadrado rechazado',
+    renglones: [{ cuenta_id: alquiler.id, debe: '1000,00' }, { cuenta_id: caja.id, haber: '900,00' }],
+  }), contexto(libro)), 400);
+
+  const aManualOct = await cargarManual(dueno, libro, '2026-10-28', 'Venta manual octubre', [
+    { cuenta_id: caja.id, debe: '2000,00' },
+    { cuenta_id: ventasSalon.id, haber: '2000,00' },
+  ]);
+  const aManualNov = await cargarManual(dueno, libro, '2026-11-05', 'Pago alquiler noviembre', [
+    { cuenta_id: alquiler.id, debe: '500,00' },
+    { cuenta_id: caja.id, haber: '500,00' },
+  ]);
+  const aManualGuion = await cargarManual(dueno, libro, '2026-11-18', 'Pago servicio_nov', [
+    { cuenta_id: alquiler.id, debe: '120,00' },
+    { cuenta_id: caja.id, haber: '120,00' },
+  ]);
+  const aManualDic = await cargarManual(dueno, libro, '2026-12-02', 'Venta 100% diciembre', [
+    { cuenta_id: caja.id, debe: '100,00' },
+    { cuenta_id: ventasSalon.id, haber: '100,00' },
+  ]);
+
+  // 2. Importación CSV confirmada por el contador: debe conservar archivo, renglón y quién confirmó.
+  const csv = 'fecha;concepto;importe\n10/11/2026;Factura luz noviembre;-350,00\nfin;1;-350,00\n';
+  await conEstado(importarCsv(solicitud(dueno.token, `/libros/${libro}/importaciones`, 'POST', {
+    cuenta_id: caja.id, formato: 'csv_generico', nombre_archivo: 'extracto-nov-inventado.csv', contenido: csv,
+  }), contexto(libro)), 201);
+  const propuestas = await conEstado(listarPropuestasApi(solicitud(dueno.token, `/libros/${libro}/propuestas`), contexto(libro)), 200) as { id: string }[];
+  await conEstado(corregirPropuesta(solicitud(contador.token, `/propuestas/${propuestas[0].id}`, 'PATCH', {
+    contrapartida_id: energia.id,
+  }), contexto(propuestas[0].id)), 200);
+  const confirmadas = await conEstado(confirmarPropuestas(solicitud(contador.token, `/libros/${libro}/propuestas/confirmacion`, 'POST', {
+    propuestas: [propuestas[0].id],
+  }), contexto(libro)), 201) as { asientos: { asiento_id: string }[] };
+  const asientoImportadoId = confirmadas.asientos[0].asiento_id;
+
+  // Abrir el asiento importado: ver archivo, renglón y quién confirmó.
+  const detalleImportado = await conEstado(verAsiento(solicitud(dueno.token, `/asientos/${asientoImportadoId}`), contexto(asientoImportadoId)), 200);
+  expect(detalleImportado.confirmado_por).toBe(correoContador);
+  expect(detalleImportado.origen_propuestas).toEqual([
+    expect.objectContaining({
+      nombre_archivo: 'extracto-nov-inventado.csv',
+      linea: 2,
+      concepto: 'Factura luz noviembre',
+    }),
+  ]);
+
+  // 3. Corregir con reversa (G1) y rechazar edición/borrado/doble reversa.
+  await conEstado(editarAsiento(solicitud(dueno.token, `/asientos/${aManualNov.id}`, 'PATCH'), contexto(aManualNov.id)), 409);
+  await conEstado(borrarAsiento(solicitud(dueno.token, `/asientos/${aManualNov.id}`, 'DELETE'), contexto(aManualNov.id)), 409);
+  const reversa = await conEstado(revertir(solicitud(dueno.token, `/asientos/${aManualNov.id}/reversa`, 'POST', {
+    fecha: '2026-11-06', motivo: 'Corrección alquiler',
+  }), contexto(aManualNov.id)), 201) as { id: string; numero: number };
+  await conEstado(revertir(solicitud(dueno.token, `/asientos/${aManualNov.id}/reversa`, 'POST', {
+    fecha: '2026-11-07',
+  }), contexto(aManualNov.id)), 409);
+
+  const originalRevertido = await conEstado(verAsiento(solicitud(dueno.token, `/asientos/${aManualNov.id}`), contexto(aManualNov.id)), 200);
+  expect(originalRevertido.revertido_por).toBe(reversa.id);
+  expect(originalRevertido.revertido_por_numero).toBe(reversa.numero);
+
+  // 4. Filtros: fecha, cuenta, origen y texto + validación desde > hasta.
+  await conEstado(listarAsientosApi(solicitud(dueno.token, `/libros/${libro}/asientos?desde=2026-11-10&hasta=2026-11-01`), contexto(libro)), 400);
+
+  const soloNov = await conEstado(listarAsientosApi(solicitud(dueno.token, `/libros/${libro}/asientos?desde=2026-11-01&hasta=2026-11-30`), contexto(libro)), 200) as { id: string }[];
+  expect(soloNov.map((a) => a.id)).toEqual([aManualNov.id, aManualGuion.id, asientoImportadoId, reversa.id]);
+  expect(soloNov.map((a) => a.id)).not.toContain(aManualOct.id);
+  expect(soloNov.map((a) => a.id)).not.toContain(aManualDic.id);
+
+  // Escape literal de comodines % y _ en búsqueda de texto.
+  const porPorcentaje = await conEstado(listarAsientosApi(solicitud(dueno.token, `/libros/${libro}/asientos?texto=%25`), contexto(libro)), 200) as { id: string }[];
+  expect(porPorcentaje.map((a) => a.id)).toEqual([aManualDic.id]);
+
+  const porGuionBajo = await conEstado(listarAsientosApi(solicitud(dueno.token, `/libros/${libro}/asientos?texto=_`), contexto(libro)), 200) as { id: string }[];
+  expect(porGuionBajo.map((a) => a.id)).toEqual([aManualGuion.id]);
+
+  const soloEnergia = await conEstado(listarAsientosApi(solicitud(dueno.token, `/libros/${libro}/asientos?cuenta_id=${energia.id}`), contexto(libro)), 200) as { id: string }[];
+  expect(soloEnergia.map((a) => a.id)).toEqual([asientoImportadoId]);
+
+  const soloReversa = await conEstado(listarAsientosApi(solicitud(dueno.token, `/libros/${libro}/asientos?origen=reversa`), contexto(libro)), 200) as { id: string }[];
+  expect(soloReversa.map((a) => a.id)).toEqual([reversa.id]);
+
+  const porTextoArchivo = await conEstado(listarAsientosApi(solicitud(dueno.token, `/libros/${libro}/asientos?texto=extracto-nov-inventado`), contexto(libro)), 200) as { id: string }[];
+  expect(porTextoArchivo.map((a) => a.id)).toEqual([asientoImportadoId]);
+
+  // 5. G5: otro usuario recibe 404.
+  await conEstado(listarAsientosApi(solicitud(otro.token, `/libros/${libro}/asientos`), contexto(libro)), 404);
+  await conEstado(verAsiento(solicitud(otro.token, `/asientos/${asientoImportadoId}`), contexto(asientoImportadoId)), 404);
+
+  // 6. G7: MCP ve exactamente lo mismo en lecturas y rechaza escrituras prohibidas.
+  const { token: tokenMcp } = await conEstado(credencial(solicitud(dueno.token, `/sujetos/${sujeto}/credenciales`, 'POST', {
+    nombre: 'Asistente R1-D', segundo_factor: dueno.segundoFactor(),
+  }), contexto(sujeto)), 201);
+
+  const mcpLista = await llamarMcp(tokenMcp, 'listar_asientos', { libro_id: libro, origen: 'automatico' });
+  expect(mcpLista.isError).not.toBe(true);
+  expect((mcpLista.structuredContent.resultado as { id: string }[]).map((a) => a.id)).toEqual([asientoImportadoId]);
+
+  const mcpDetalle = await llamarMcp(tokenMcp, 'consultar_asiento', { asiento_id: asientoImportadoId });
+  expect(mcpDetalle.structuredContent).toMatchObject({ id: asientoImportadoId, confirmado_por: correoContador });
+
+  const mcpReversa = await llamarMcp(tokenMcp, 'revertir_asiento', { asiento_id: asientoImportadoId }, randomUUID());
+  expect(mcpReversa.isError).toBe(true);
+  expect(mcpReversa.structuredContent).toMatchObject({ estado: 403 });
+
+  expect(await despacharCorreosDePrueba()).toEqual({ enviados: 0, fallidos: 0 });
+});
+
+test('R1-D (#88) · Mayor con saldo por día, detalle de cuenta base renombrada vs no renombrada, y controles negativos', async () => {
+  const { dueno, sujeto, libro, porCodigo } = await libroConPlan();
+  const otro = await entrar(`r1d-mayor-otro-${randomUUID()}@example.com`, true);
+
+  const caja = porCodigo('1.1.01.01');
+  const ventasSalon = porCodigo('4.1.01');
+  const alquiler = porCodigo('5.3.01');
+
+  // Renombramos la cuenta base 1.1.01.01 («Efectivo en caja» -> «Caja Principal Inventada»).
+  await conEstado(renombrarCuenta(solicitud(dueno.token, `/cuentas/${caja.id}/nombre`, 'PUT', {
+    nombre: 'Caja Principal Inventada',
+  }), contexto(caja.id)), 200);
+
+  // Creamos también una cuenta propia (no base).
+  const clientePropio = await conEstado(altaPorTipo(solicitud(dueno.token, `/libros/${libro}/cuentas/alta`, 'POST', {
+    tipo_cuenta: 'cc_clientes', nombre: 'Cliente Inventado D',
+  }), contexto(libro)), 201) as { id: string };
+
+  // Saldo arrastrado de octubre: +$ 1.000,00 en Caja.
+  await cargarManual(dueno, libro, '2026-10-25', 'Ingreso octubre', [
+    { cuenta_id: caja.id, debe: '1000,00' },
+    { cuenta_id: ventasSalon.id, haber: '1000,00' },
+  ]);
+  // Noviembre día 05: dos movimientos (+$ 500,00 y -$ 200,00 -> saldo del día $ 1.300,00).
+  await cargarManual(dueno, libro, '2026-11-05', 'Cobro mañana 05/11', [
+    { cuenta_id: caja.id, debe: '500,00' },
+    { cuenta_id: ventasSalon.id, haber: '500,00' },
+  ]);
+  await cargarManual(dueno, libro, '2026-11-05', 'Pago alquiler 05/11', [
+    { cuenta_id: alquiler.id, debe: '200,00' },
+    { cuenta_id: caja.id, haber: '200,00' },
+  ]);
+  // Noviembre día 12: +$ 750,50 -> saldo del día $ 2.050,50.
+  await cargarManual(dueno, libro, '2026-11-12', 'Cobro 12/11', [
+    { cuenta_id: caja.id, debe: '750,50' },
+    { cuenta_id: ventasSalon.id, haber: '750,50' },
+  ]);
+
+  const mayorCaja = await conEstado(verMayor(
+    solicitud(dueno.token, `/libros/${libro}/cuentas/${caja.id}/mayor?mes=2026-11`),
+    { params: Promise.resolve({ id: libro, cuentaId: caja.id }) },
+  ), 200);
+
+  // Detalle de cuenta base renombrada: nombre actual y nombre original distinto.
+  expect(mayorCaja.cuenta).toMatchObject({
+    id: caja.id,
+    codigo: '1.1.01.01',
+    es_base: true,
+    nombre: 'Caja Principal Inventada',
+    nombre_original: 'Efectivo en poder (caja)',
+  });
+  expect(mayorCaja.saldo_inicial_centavos).toBe('100000');
+  expect(mayorCaja.debe_mes_centavos).toBe('125050');
+  expect(mayorCaja.haber_mes_centavos).toBe('20000');
+  expect(mayorCaja.saldo_final_centavos).toBe('205050');
+  expect(mayorCaja.dias).toHaveLength(2);
+  expect(mayorCaja.dias[0]).toMatchObject({
+    fecha: '2026-11-05', debe_centavos: '50000', haber_centavos: '20000', saldo_centavos: '130000',
+  });
+  expect(mayorCaja.dias[0].movimientos).toHaveLength(2);
+  expect(mayorCaja.dias[1]).toMatchObject({
+    fecha: '2026-11-12', debe_centavos: '75050', haber_centavos: '0', saldo_centavos: '205050',
+  });
+
+  // Invariante G6: cada saldo diario del mayor coincide exactamente al centavo con consultarSaldo.
+  for (const dia of mayorCaja.dias as { fecha: string; saldo_centavos: string }[]) {
+    const saldoDia = await conEstado(verSaldo(
+      solicitud(dueno.token, `/libros/${libro}/cuentas/${caja.id}/saldo?fecha=${dia.fecha}`),
+      { params: Promise.resolve({ id: libro, cuentaId: caja.id }) },
+    ), 200);
+    expect(dia.saldo_centavos).toBe(saldoDia.saldo_centavos);
+  }
+
+  // Cuenta base NO renombrada: nombre === nombre_original.
+  const mayorAlquiler = await conEstado(verMayor(
+    solicitud(dueno.token, `/libros/${libro}/cuentas/${alquiler.id}/mayor?mes=2026-11`),
+    { params: Promise.resolve({ id: libro, cuentaId: alquiler.id }) },
+  ), 200);
+  expect(mayorAlquiler.cuenta.es_base).toBe(true);
+  expect(mayorAlquiler.cuenta.nombre).toBe(mayorAlquiler.cuenta.nombre_original);
+
+  // Cuenta propia NO renombrada: es_base = false, nombre_original = null.
+  const mayorPropia = await conEstado(verMayor(
+    solicitud(dueno.token, `/libros/${libro}/cuentas/${clientePropio.id}/mayor?mes=2026-11`),
+    { params: Promise.resolve({ id: libro, cuentaId: clientePropio.id }) },
+  ), 200);
+  expect(mayorPropia.cuenta.es_base).toBe(false);
+  expect(mayorPropia.cuenta.nombre_original).toBeNull();
+
+  // Cuenta de naturaleza acreedora (4.1.01 Ventas de salón): la API devuelve naturaleza 'acreedora' y saldos consistentes con consultarSaldo.
+  const mayorVentas = await conEstado(verMayor(
+    solicitud(dueno.token, `/libros/${libro}/cuentas/${ventasSalon.id}/mayor?mes=2026-11`),
+    { params: Promise.resolve({ id: libro, cuentaId: ventasSalon.id }) },
+  ), 200);
+  expect(mayorVentas.cuenta.naturaleza).toBe('acreedora');
+  expect(mayorVentas.saldo_inicial_centavos).toBe('-100000');
+  expect(mayorVentas.saldo_final_centavos).toBe('-225050');
+
+  // Rechazo del mayor de una cuenta no imputable (rubro 1 Activo).
+  const rubroActivo = porCodigo('1');
+  await conEstado(verMayor(
+    solicitud(dueno.token, `/libros/${libro}/cuentas/${rubroActivo.id}/mayor?mes=2026-11`),
+    { params: Promise.resolve({ id: libro, cuentaId: rubroActivo.id }) },
+  ), 400);
+
+  // Rechazo del mayor cuando se pide una cuenta de otro libro del mismo dueño (protección libro_id en consultarMayor).
+  const { id: sujeto2 } = await conEstado(crearSujeto(solicitud(dueno.token, '/sujetos', 'POST', {
+    nombre: 'Café Inventado D2', tipo: 'persona_humana', cuit: '20123456786',
+    condicion: 'monotributo', categoria: 'D', desde: '2026-01-01',
+  })), 201);
+  const vista2 = await conEstado(verSujeto(solicitud(dueno.token, `/sujetos/${sujeto2}`), contexto(sujeto2)), 200);
+  const libro2 = vista2.libros[0].id as string;
+  await conEstado(cargarPlan(solicitud(dueno.token, `/libros/${libro2}/cuentas`, 'POST'), contexto(libro2)), 201);
+  const cuentas2 = await conEstado(listarCuentasApi(solicitud(dueno.token, `/libros/${libro2}/cuentas`), contexto(libro2)), 200) as Cuenta[];
+  const cajaOtroLibro = cuentas2.find((c) => c.codigo === '1.1.01.01')!;
+  await conEstado(verMayor(
+    solicitud(dueno.token, `/libros/${libro}/cuentas/${cajaOtroLibro.id}/mayor?mes=2026-11`),
+    { params: Promise.resolve({ id: libro, cuentaId: cajaOtroLibro.id }) },
+  ), 404);
+
+  // G5: otro usuario recibe 404 y control negativo de RLS en asientos.
+  await conEstado(verMayor(
+    solicitud(otro.token, `/libros/${libro}/cuentas/${caja.id}/mayor?mes=2026-11`),
+    { params: Promise.resolve({ id: libro, cuentaId: caja.id }) },
+  ), 404);
+
+  const verificarAislamiento = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, otro.id, { actor_tipo: 'persona', canal: 'api' });
+    const filas = await tx<{ id: string }[]>`select id from public.asientos where libro_id = ${libro}::uuid`;
+    expect(filas, 'RLS impide que otro usuario lea asientos de este libro').toHaveLength(0);
+  };
+  await enTransaccionDePrueba(verificarAislamiento);
+  // Control negativo G5: al desactivar RLS en asientos, otro usuario ve los asientos y la aserción da rojo.
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`alter table public.asientos disable row level security`;
+    await expect(verificarAislamiento(tx)).rejects.toMatchObject(enRojo);
+  });
+
+  // G7: MCP devuelve el mismo mayor.
+  const { token: tokenMcp } = await conEstado(credencial(solicitud(dueno.token, `/sujetos/${sujeto}/credenciales`, 'POST', {
+    nombre: 'Asistente Mayor', segundo_factor: dueno.segundoFactor(),
+  }), contexto(sujeto)), 201);
+  const mcpMayor = await llamarMcp(tokenMcp, 'consultar_mayor', { libro_id: libro, cuenta_id: caja.id, mes: '2026-11' });
+  expect(mcpMayor.isError).not.toBe(true);
+  expect(mcpMayor.structuredContent).toMatchObject({
+    saldo_inicial_centavos: '100000',
+    saldo_final_centavos: '205050',
+  });
+});
+
+test('R1-D (#88) · Resultado del mes: ingresos, egresos, neto, propinas aparte (R1.4), propuestas pendientes y control negativo', async () => {
+  const { dueno, sujeto, libro, porCodigo } = await libroConPlan();
+  const otro = await entrar(`r1d-res-otro-${randomUUID()}@example.com`, true);
+
+  const caja = porCodigo('1.1.01.01');
+  const propinas = porCodigo('2.1.06.01');
+  const ventasSalon = porCodigo('4.1.01');
+  const ventasDelivery = porCodigo('4.1.02');
+  const alquiler = porCodigo('5.3.01');
+  const diferencias = porCodigo('5.6.01');
+
+  // Movimiento en octubre (no debe entrar en noviembre).
+  await cargarManual(dueno, libro, '2026-10-20', 'Venta octubre fuera del mes', [
+    { cuenta_id: caja.id, debe: '9999,00' },
+    { cuenta_id: ventasSalon.id, haber: '9999,00' },
+  ]);
+
+  // Movimientos de noviembre:
+  // Ventas: $ 3.000,00 salón + $ 1.200,00 delivery = $ 4.200,00
+  // Propinas (pasivo 2.1.06.01): +$ 400,00 cobradas, -$ 150,00 repartidas (NO suman a ventas ni resultado)
+  await cargarManual(dueno, libro, '2026-11-10', 'Ventas del día con propina', [
+    { cuenta_id: caja.id, debe: '4600,00' },
+    { cuenta_id: ventasSalon.id, haber: '3000,00' },
+    { cuenta_id: ventasDelivery.id, haber: '1200,00' },
+    { cuenta_id: propinas.id, haber: '400,00' },
+  ]);
+  await cargarManual(dueno, libro, '2026-11-15', 'Reparto propinas', [
+    { cuenta_id: propinas.id, debe: '150,00' },
+    { cuenta_id: caja.id, haber: '150,00' },
+  ]);
+  // Egresos: $ 800,00 alquiler + $ 50,00 diferencia de caja = $ 850,00
+  const aAlquiler = await cargarManual(dueno, libro, '2026-11-12', 'Alquiler noviembre', [
+    { cuenta_id: alquiler.id, debe: '800,00' },
+    { cuenta_id: caja.id, haber: '800,00' },
+  ]);
+  await cargarManual(dueno, libro, '2026-11-18', 'Faltante arqueo', [
+    { cuenta_id: diferencias.id, debe: '50,00' },
+    { cuenta_id: caja.id, haber: '50,00' },
+  ]);
+
+  // Dos propuestas en noviembre: una pendiente y otra descartada (la descartada no debe sumar al conteo).
+  await conEstado(importarCsv(solicitud(dueno.token, `/libros/${libro}/importaciones`, 'POST', {
+    cuenta_id: caja.id, formato: 'csv_generico', nombre_archivo: 'pendiente-nov.csv',
+    contenido: 'fecha;concepto;importe\n20/11/2026;Gasto pendiente;-100,00\n21/11/2026;Gasto descartado;-50,00\nfin;2;-150,00\n',
+  }), contexto(libro)), 201);
+  const propNov = await conEstado(listarPropuestasApi(solicitud(dueno.token, `/libros/${libro}/propuestas`), contexto(libro)), 200) as { id: string; concepto: string }[];
+  const propDescartada = propNov.find((p) => p.concepto === 'Gasto descartado');
+  expect(propDescartada).toBeDefined();
+  await conPostgres(async (bd) => {
+    await bd`update public.propuestas set descartada = true where id = ${propDescartada!.id}::uuid`;
+  });
+
+  const res = await conEstado(verResultado(
+    solicitud(dueno.token, `/libros/${libro}/resultado?mes=2026-11`),
+    contexto(libro),
+  ), 200);
+
+  expect(res.total_ingresos_centavos).toBe('420000');
+  expect(res.total_egresos_centavos).toBe('85000');
+  expect(res.resultado_centavos).toBe('335000');
+  expect(res.propinas).toEqual({
+    cobradas_centavos: '40000',
+    repartidas_centavos: '15000',
+    saldo_mes_centavos: '25000',
+  });
+  expect(res.propuestas_pendientes_mes).toBe(1);
+  // Propinas (2.1.06.01) nunca aparece en ingresos ni egresos.
+  expect((res.ingresos as { codigo: string }[]).map((x) => x.codigo)).toEqual(['4.1.01', '4.1.02']);
+  expect((res.egresos as { codigo: string }[]).map((x) => x.codigo)).toEqual(['5.3.01', '5.6.01']);
+
+  // Revertir el gasto de alquiler en noviembre debe reflejarse en el resultado neto (+$ 800,00).
+  await conEstado(revertir(solicitud(dueno.token, `/asientos/${aAlquiler.id}/reversa`, 'POST', {
+    fecha: '2026-11-19', motivo: 'Anulación alquiler mal cargado',
+  }), contexto(aAlquiler.id)), 201);
+  const resTrasReversa = await conEstado(verResultado(
+    solicitud(dueno.token, `/libros/${libro}/resultado?mes=2026-11`),
+    contexto(libro),
+  ), 200);
+  expect(resTrasReversa.total_egresos_centavos).toBe('5000');
+  expect(resTrasReversa.resultado_centavos).toBe('415000');
+
+  // G5: otro usuario recibe 404.
+  await conEstado(verResultado(solicitud(otro.token, `/libros/${libro}/resultado?mes=2026-11`), contexto(libro)), 404);
+
+  // G7: MCP devuelve exactamente el mismo resultado.
+  const { token: tokenMcp } = await conEstado(credencial(solicitud(dueno.token, `/sujetos/${sujeto}/credenciales`, 'POST', {
+    nombre: 'Asistente Resultado', segundo_factor: dueno.segundoFactor(),
+  }), contexto(sujeto)), 201);
+  const mcpRes = await llamarMcp(tokenMcp, 'consultar_resultado_mes', { libro_id: libro, mes: '2026-11' });
+  expect(mcpRes.isError).not.toBe(true);
+  expect(mcpRes.structuredContent).toMatchObject({
+    total_ingresos_centavos: '420000',
+    total_egresos_centavos: '5000',
+    resultado_centavos: '415000',
+    propuestas_pendientes_mes: 1,
+  });
+});

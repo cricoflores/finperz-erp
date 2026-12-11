@@ -737,19 +737,130 @@ export function registrarAsiento(usuario: ActorOperacion, clave: unknown, entrad
   return ejecutarComando(usuario, 'registrar_asiento', idempotencia, { ...pedido, renglones });
 }
 
-type AsientoLeido = {
-  id: string; libro_id: string; numero: number; fecha: string; tipo: string; motivo: string;
-  apertura_complementada_id: string | null;
-  revierte_a: string | null; revertido_por: string | null; registrado_por: string; actor_tipo: string;
-  canal: string; aprobado_por: string | null; registrado_en: Date; renglones: unknown[];
+export type OrigenPropuestaAsiento = {
+  propuesta_id: string;
+  importacion_id: string;
+  nombre_archivo: string;
+  formato: string;
+  linea: number;
+  concepto: string;
+  hoja: string | null;
 };
 
-function leerAsientos(tx: Parameters<Parameters<typeof comoUsuario>[1]>[0], filtro: { libro: string } | { asiento: string }) {
-  const condicion = 'libro' in filtro ? sql`a.libro_id = ${filtro.libro}::uuid` : sql`a.id = ${filtro.asiento}::uuid`;
+export type RenglonAsientoLeido = {
+  orden: number;
+  cuenta_id: string;
+  codigo: string;
+  cuenta: string;
+  debe_centavos: string;
+  haber_centavos: string;
+  moneda: string;
+  importe_original_centavos: string | null;
+  cotizacion_id: string | null;
+  cotizacion_millonesimas: string | null;
+};
+
+export type AsientoLeido = {
+  id: string; libro_id: string; numero: number; fecha: string; tipo: string; motivo: string;
+  apertura_complementada_id: string | null;
+  es_apertura_libro: boolean;
+  revierte_a: string | null; revierte_a_numero: number | null;
+  revertido_por: string | null; revertido_por_numero: number | null;
+  registrado_por: string; registrado_por_nombre: string;
+  actor_tipo: string; canal: string;
+  aprobado_por: string | null; aprobado_por_nombre: string | null;
+  confirmado_por: string;
+  registrado_en: Date;
+  origen_propuestas: OrigenPropuestaAsiento[];
+  renglones: RenglonAsientoLeido[];
+};
+
+const filtrosAsientos = z.strictObject({
+  desde: z.iso.date().optional(),
+  hasta: z.iso.date().optional(),
+  cuenta_id: identificador.optional(),
+  origen: z.enum(['apertura', 'manual', 'reversa', 'automatico', 'reclasificacion', 'complemento_apertura']).optional(),
+  texto: z.string().trim().max(200).optional(),
+}).superRefine((datos, ctx) => {
+  if (datos.desde && datos.hasta && datos.desde > datos.hasta) {
+    ctx.addIssue({ code: 'custom', path: ['desde'], message: 'tiene que ser anterior o igual a hasta' });
+  }
+});
+
+export type FiltrosAsientos = z.infer<typeof filtrosAsientos>;
+
+function escaparLike(texto: string) {
+  return texto.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
+}
+
+function leerAsientos(
+  tx: Parameters<Parameters<typeof comoUsuario>[1]>[0],
+  filtro: { libro: string; filtros?: FiltrosAsientos } | { asiento: string },
+) {
+  const f = 'libro' in filtro ? (filtro.filtros ?? {}) : {};
+  const textoBuscado = f.texto && f.texto.length > 0 ? `%${escaparLike(f.texto)}%` : null;
+  const condicion = 'libro' in filtro
+    ? sql`a.libro_id = ${filtro.libro}::uuid
+        and (${f.desde ?? null}::date is null or a.fecha >= ${f.desde ?? null}::date)
+        and (${f.hasta ?? null}::date is null or a.fecha <= ${f.hasta ?? null}::date)
+        and (${f.origen ?? null}::text is null or a.tipo = ${f.origen ?? null}::text)
+        and (${f.cuenta_id ?? null}::uuid is null or exists (
+          select 1 from public.renglones rf where rf.asiento_id = a.id and rf.cuenta_id = ${f.cuenta_id ?? null}::uuid
+        ))
+        and (${textoBuscado}::text is null
+          or a.motivo ilike ${textoBuscado} escape '\\'
+          or exists (
+            select 1 from public.renglones rt join public.cuentas ct2 on ct2.id = rt.cuenta_id
+            where rt.asiento_id = a.id
+              and (ct2.codigo ilike ${textoBuscado} escape '\\' or ct2.nombre ilike ${textoBuscado} escape '\\')
+          )
+          or exists (
+            select 1 from public.propuestas pt join public.importaciones it on it.id = pt.importacion_id
+            where pt.asiento_id = a.id
+              and (pt.concepto ilike ${textoBuscado} escape '\\' or it.nombre_archivo ilike ${textoBuscado} escape '\\')
+          )
+        )`
+    : sql`a.id = ${filtro.asiento}::uuid`;
   return sql<AsientoLeido>`
     select a.id, a.libro_id, a.numero, a.fecha::text as fecha, a.tipo, a.motivo, a.revierte_a, a.apertura_complementada_id,
+      exists (select 1 from public.aperturas ap where ap.asiento_id = a.id) as es_apertura_libro,
+      (select o.numero from public.asientos o where o.id = a.revierte_a) as revierte_a_numero,
       (select b.id from public.asientos b where b.revierte_a = a.id) as revertido_por,
-      a.registrado_por, a.actor_tipo, a.canal, a.aprobado_por, a.registrado_en,
+      (select b.numero from public.asientos b where b.revierte_a = a.id) as revertido_por_numero,
+      a.registrado_por,
+      coalesce(
+        (select inv.correo from public.invitaciones inv where inv.sujeto_id = l.sujeto_id and inv.aceptada_por = a.registrado_por limit 1),
+        (select case when m.rol = 'dueño' then coalesce(nullif(trim(ct.titular), ''), s.nombre, 'Dueño') else m.rol end
+          from public.membresias m where m.sujeto_id = l.sujeto_id and m.usuario_id = a.registrado_por limit 1),
+        'Usuario'
+      ) as registrado_por_nombre,
+      a.actor_tipo, a.canal, a.aprobado_por,
+      case when a.aprobado_por is null then null else coalesce(
+        (select inv.correo from public.invitaciones inv where inv.sujeto_id = l.sujeto_id and inv.aceptada_por = a.aprobado_por limit 1),
+        (select case when m.rol = 'dueño' then coalesce(nullif(trim(ct.titular), ''), s.nombre, 'Dueño') else m.rol end
+          from public.membresias m where m.sujeto_id = l.sujeto_id and m.usuario_id = a.aprobado_por limit 1),
+        'Usuario'
+      ) end as aprobado_por_nombre,
+      case when a.actor_tipo = 'ia' then
+        'IA (aprobado por ' || coalesce(
+          (select inv.correo from public.invitaciones inv where inv.sujeto_id = l.sujeto_id and inv.aceptada_por = a.aprobado_por limit 1),
+          (select case when m.rol = 'dueño' then coalesce(nullif(trim(ct.titular), ''), s.nombre, 'Dueño') else m.rol end
+            from public.membresias m where m.sujeto_id = l.sujeto_id and m.usuario_id = a.aprobado_por limit 1),
+          'Usuario'
+        ) || ')'
+      else coalesce(
+        (select inv.correo from public.invitaciones inv where inv.sujeto_id = l.sujeto_id and inv.aceptada_por = a.registrado_por limit 1),
+        (select case when m.rol = 'dueño' then coalesce(nullif(trim(ct.titular), ''), s.nombre, 'Dueño') else m.rol end
+          from public.membresias m where m.sujeto_id = l.sujeto_id and m.usuario_id = a.registrado_por limit 1),
+        'Usuario'
+      ) end as confirmado_por,
+      a.registrado_en,
+      coalesce((select jsonb_agg(jsonb_build_object(
+          'propuesta_id', p.id, 'importacion_id', p.importacion_id, 'nombre_archivo', imp.nombre_archivo,
+          'formato', imp.formato, 'linea', p.linea, 'concepto', p.concepto, 'hoja', p.fudo_detalle->>'hoja'
+        ) order by imp.nombre_archivo, p.linea)
+        from public.propuestas p join public.importaciones imp on imp.id = p.importacion_id
+        where p.asiento_id = a.id), '[]'::jsonb) as origen_propuestas,
       (select jsonb_agg(jsonb_build_object(
           'orden', r.orden, 'cuenta_id', r.cuenta_id, 'codigo', c.codigo, 'cuenta', c.nombre,
           'debe_centavos', r.debe::text, 'haber_centavos', r.haber::text, 'moneda', r.moneda,
@@ -758,17 +869,21 @@ function leerAsientos(tx: Parameters<Parameters<typeof comoUsuario>[1]>[0], filt
         ) order by r.orden)
         from public.renglones r join public.cuentas c on c.id = r.cuenta_id where r.asiento_id = a.id) as renglones
     from public.asientos a
+      join public.libros l on l.id = a.libro_id
+      join public.sujetos s on s.id = l.sujeto_id
+      left join public.contribuyentes ct on ct.id = s.contribuyente_id
     where ${condicion}
     order by a.numero
   `.execute(tx);
 }
 
-export function listarAsientos(usuario: ActorOperacion, id: string) {
+export function listarAsientos(usuario: ActorOperacion, id: string, filtros?: unknown) {
   const libroId = validar(identificador, id, 'libro_id');
+  const limpios = filtros === undefined ? {} : validar(filtrosAsientos, filtros);
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    return (await leerAsientos(tx, { libro: libroId })).rows;
+    return (await leerAsientos(tx, { libro: libroId, filtros: limpios })).rows;
   });
 }
 
@@ -778,6 +893,278 @@ export function consultarAsiento(usuario: ActorOperacion, id: string) {
     const [asiento] = (await leerAsientos(tx, { asiento: asientoId })).rows;
     if (!asiento) throw new ErrorOperacion('no_encontrado', 'No se encontró el asiento.');
     return asiento;
+  });
+}
+
+export type MovimientoMayor = {
+  asiento_id: string;
+  numero: number;
+  fecha: string;
+  tipo: string;
+  motivo: string;
+  debe_centavos: string;
+  haber_centavos: string;
+  moneda: string;
+  importe_original_centavos: string | null;
+};
+
+export type DiaMayor = {
+  fecha: string;
+  debe_centavos: string;
+  haber_centavos: string;
+  saldo_centavos: string;
+  movimientos: MovimientoMayor[];
+};
+
+export type MayorCuenta = {
+  libro_id: string;
+  mes: string;
+  cuenta: {
+    id: string;
+    codigo: string;
+    nombre: string;
+    nombre_original: string | null;
+    es_base: boolean;
+    tipo: string;
+    naturaleza: string;
+    moneda: string;
+    activa: boolean;
+    imputable: boolean;
+    tipo_cuenta: string | null;
+  };
+  saldo_inicial_centavos: string;
+  debe_mes_centavos: string;
+  haber_mes_centavos: string;
+  saldo_final_centavos: string;
+  dias: DiaMayor[];
+};
+
+export function consultarMayor(usuario: ActorOperacion, libro: string, cuenta: string, mes?: string | null): Promise<MayorCuenta> {
+  const [libroId, cuentaId] = [validar(identificador, libro, 'libro_id'), validar(identificador, cuenta, 'cuenta_id')];
+  const periodo = mes === undefined || mes === null || mes === '' ? hoyEnArgentina().slice(0, 7) : validar(mesContable, mes, 'mes');
+  const inicioMes = `${periodo}-01`;
+  return comoUsuario(usuario, async (tx) => {
+    const registro = await tx.selectFrom('cuentas').select([
+      'id', 'codigo', 'nombre', 'nombre_original', 'es_base', 'subcuentas',
+      'tipo', 'naturaleza', 'moneda', 'activa', 'imputable', 'tipo_cuenta',
+    ]).where('libro_id', '=', libroId).where('id', '=', cuentaId).executeTakeFirst();
+    if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró la cuenta.');
+    const agrupadoraCobros = !registro.imputable && registro.subcuentas === 'opcional';
+    if (!registro.imputable && !agrupadoraCobros) {
+      throw new ErrorOperacion('entrada', 'Elegí una cuenta imputable para consultar su mayor.');
+    }
+
+    const { rows: [inicial] } = await sql<{ saldo_inicial_centavos: string }>`
+      with recursive cuentas_del_saldo(id) as (
+        select ${cuentaId}::uuid
+        union all
+        select c.id from public.cuentas c join cuentas_del_saldo p on p.id = c.padre_id
+        where ${agrupadoraCobros}::boolean and c.libro_id = ${libroId}::uuid
+      )
+      select coalesce(sum(
+        (case when r.debe > 0 then
+          case when ${agrupadoraCobros}::boolean then r.debe else coalesce(r.importe_original, r.debe) end
+        else 0 end)
+        -
+        (case when r.haber > 0 then
+          case when ${agrupadoraCobros}::boolean then r.haber else coalesce(r.importe_original, r.haber) end
+        else 0 end)
+      ), 0)::text as saldo_inicial_centavos
+      from cuentas_del_saldo c
+        join public.renglones r on r.cuenta_id = c.id
+        join public.asientos a on a.id = r.asiento_id
+      where a.libro_id = ${libroId}::uuid and a.fecha < ${inicioMes}::date
+    `.execute(tx);
+
+    const { rows: renglones } = await sql<MovimientoMayor>`
+      with recursive cuentas_del_saldo(id) as (
+        select ${cuentaId}::uuid
+        union all
+        select c.id from public.cuentas c join cuentas_del_saldo p on p.id = c.padre_id
+        where ${agrupadoraCobros}::boolean and c.libro_id = ${libroId}::uuid
+      )
+      select a.id as asiento_id, a.numero, a.fecha::text as fecha, a.tipo, a.motivo,
+        (case when r.debe > 0 then
+          case when ${agrupadoraCobros}::boolean then r.debe else coalesce(r.importe_original, r.debe) end
+        else 0 end)::text as debe_centavos,
+        (case when r.haber > 0 then
+          case when ${agrupadoraCobros}::boolean then r.haber else coalesce(r.importe_original, r.haber) end
+        else 0 end)::text as haber_centavos,
+        r.moneda,
+        r.importe_original::text as importe_original_centavos
+      from cuentas_del_saldo c
+        join public.renglones r on r.cuenta_id = c.id
+        join public.asientos a on a.id = r.asiento_id
+      where a.libro_id = ${libroId}::uuid
+        and a.fecha >= ${inicioMes}::date
+        and a.fecha < (${inicioMes}::date + interval '1 month')::date
+      order by a.fecha, a.numero, r.orden
+    `.execute(tx);
+
+    const saldoInicial = BigInt(inicial.saldo_inicial_centavos);
+    let saldoAcumulado = saldoInicial;
+    let debeMes = 0n;
+    let haberMes = 0n;
+    const porDia = new Map<string, { debe: bigint; haber: bigint; movimientos: MovimientoMayor[] }>();
+    for (const mov of renglones) {
+      const debe = BigInt(mov.debe_centavos);
+      const haber = BigInt(mov.haber_centavos);
+      debeMes += debe;
+      haberMes += haber;
+      const existente = porDia.get(mov.fecha);
+      if (existente) {
+        existente.debe += debe;
+        existente.haber += haber;
+        existente.movimientos.push(mov);
+      } else {
+        porDia.set(mov.fecha, { debe, haber, movimientos: [mov] });
+      }
+    }
+
+    const dias: DiaMayor[] = [];
+    for (const [fecha, grupo] of porDia) {
+      saldoAcumulado += grupo.debe - grupo.haber;
+      dias.push({
+        fecha,
+        debe_centavos: grupo.debe.toString(),
+        haber_centavos: grupo.haber.toString(),
+        saldo_centavos: saldoAcumulado.toString(),
+        movimientos: grupo.movimientos,
+      });
+    }
+
+    return {
+      libro_id: libroId,
+      mes: periodo,
+      cuenta: {
+        id: registro.id,
+        codigo: registro.codigo,
+        nombre: registro.nombre,
+        nombre_original: registro.nombre_original,
+        es_base: registro.es_base,
+        tipo: registro.tipo,
+        naturaleza: registro.naturaleza,
+        moneda: agrupadoraCobros ? 'ARS' : (registro.moneda ?? 'ARS'),
+        activa: registro.activa,
+        imputable: registro.imputable,
+        tipo_cuenta: registro.tipo_cuenta,
+      },
+      saldo_inicial_centavos: saldoInicial.toString(),
+      debe_mes_centavos: debeMes.toString(),
+      haber_mes_centavos: haberMes.toString(),
+      saldo_final_centavos: saldoAcumulado.toString(),
+      dias,
+    };
+  });
+}
+
+export type LineaResultado = {
+  cuenta_id: string;
+  codigo: string;
+  nombre: string;
+  importe_centavos: string;
+};
+
+export type ResultadoMes = {
+  libro_id: string;
+  mes: string;
+  moneda: string;
+  ingresos: LineaResultado[];
+  total_ingresos_centavos: string;
+  egresos: LineaResultado[];
+  total_egresos_centavos: string;
+  resultado_centavos: string;
+  propinas: {
+    cobradas_centavos: string;
+    repartidas_centavos: string;
+    saldo_mes_centavos: string;
+  };
+  propuestas_pendientes_mes: number;
+};
+
+export function consultarResultadoMes(usuario: ActorOperacion, libro: string, mes?: string | null): Promise<ResultadoMes> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const periodo = mes === undefined || mes === null || mes === '' ? hoyEnArgentina().slice(0, 7) : validar(mesContable, mes, 'mes');
+  const inicioMes = `${periodo}-01`;
+  return comoUsuario(usuario, async (tx) => {
+    const registro = await tx.selectFrom('libros').select(['id', 'moneda_base']).where('id', '=', libroId).executeTakeFirst();
+    if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+
+    const { rows: cuentasResultado } = await sql<{
+      cuenta_id: string; codigo: string; nombre: string; tipo: string; importe_centavos: string;
+    }>`
+      select c.id as cuenta_id, c.codigo, c.nombre, c.tipo,
+        (case when c.tipo = 'ingreso' then sum(r.haber - r.debe) else sum(r.debe - r.haber) end)::text as importe_centavos
+      from public.renglones r
+        join public.asientos a on a.id = r.asiento_id
+        join public.cuentas c on c.id = r.cuenta_id
+      where a.libro_id = ${libroId}::uuid
+        and c.tipo in ('ingreso', 'egreso')
+        and a.fecha >= ${inicioMes}::date
+        and a.fecha < (${inicioMes}::date + interval '1 month')::date
+      group by c.id, c.codigo, c.nombre, c.tipo
+      order by c.codigo
+    `.execute(tx);
+
+    const { rows: [propinas] } = await sql<{
+      cobradas_centavos: string; repartidas_centavos: string; saldo_mes_centavos: string;
+    }>`
+      select coalesce(sum(r.haber), 0)::text as cobradas_centavos,
+        coalesce(sum(r.debe), 0)::text as repartidas_centavos,
+        coalesce(sum(r.haber - r.debe), 0)::text as saldo_mes_centavos
+      from public.renglones r
+        join public.asientos a on a.id = r.asiento_id
+        join public.cuentas c on c.id = r.cuenta_id
+      where a.libro_id = ${libroId}::uuid
+        and c.rol = 'propinas'
+        and a.fecha >= ${inicioMes}::date
+        and a.fecha < (${inicioMes}::date + interval '1 month')::date
+    `.execute(tx);
+
+    const { rows: [pendientes] } = await sql<{ cantidad: number }>`
+      select count(*)::int as cantidad
+      from public.propuestas p
+      where p.libro_id = ${libroId}::uuid
+        and p.estado = 'pendiente'
+        and not p.descartada
+        and p.fecha >= ${inicioMes}::date
+        and p.fecha < (${inicioMes}::date + interval '1 month')::date
+    `.execute(tx);
+
+    const ingresos: LineaResultado[] = [];
+    const egresos: LineaResultado[] = [];
+    let totalIngresos = 0n;
+    let totalEgresos = 0n;
+    for (const fila of cuentasResultado) {
+      const valor = BigInt(fila.importe_centavos);
+      if (valor === 0n) continue;
+      const linea: LineaResultado = {
+        cuenta_id: fila.cuenta_id,
+        codigo: fila.codigo,
+        nombre: fila.nombre,
+        importe_centavos: fila.importe_centavos,
+      };
+      if (fila.tipo === 'ingreso') {
+        ingresos.push(linea);
+        totalIngresos += valor;
+      } else {
+        egresos.push(linea);
+        totalEgresos += valor;
+      }
+    }
+
+    return {
+      libro_id: libroId,
+      mes: periodo,
+      moneda: registro.moneda_base,
+      ingresos,
+      total_ingresos_centavos: totalIngresos.toString(),
+      egresos,
+      total_egresos_centavos: totalEgresos.toString(),
+      resultado_centavos: (totalIngresos - totalEgresos).toString(),
+      propinas,
+      propuestas_pendientes_mes: pendientes.cantidad,
+    };
   });
 }
 
