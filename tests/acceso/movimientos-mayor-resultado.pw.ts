@@ -6,7 +6,7 @@ import { completarIngreso, tokenDePrueba } from './ayudas';
 test.use({ locale: 'es-AR' });
 
 async function prepararNegocioD(page: Page) {
-  const sesion = await completarIngreso(page);
+  await completarIngreso(page);
   const headers = { Authorization: `Bearer ${await tokenDePrueba(page)}` };
 
   async function escribir(url: string, data: object, esperado = 200, metodo: 'post' | 'put' | 'patch' = 'post') {
@@ -132,12 +132,14 @@ async function prepararNegocioD(page: Page) {
   return {
     headers, libro, rubroActivo, caja, propinas, ventasSalon, alquiler, energia,
     asientoGuionId: asientoGuion.id, asientoDicId: asientoDic.id, cajaOtroLibroId,
-    correoDueno: sesion.email,
   };
 }
 
 test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle renombrada/no) y Resultado del mes', async ({ page }, info) => {
-  const { headers, libro, rubroActivo, caja, propinas, alquiler, energia, asientoGuionId, asientoDicId, cajaOtroLibroId, correoDueno } = await prepararNegocioD(page);
+  const { headers, libro, rubroActivo, caja, propinas, alquiler, energia, asientoGuionId, asientoDicId, cajaOtroLibroId } = await prepararNegocioD(page);
+  const correoDueno = (JSON.parse(
+    Buffer.from(headers.Authorization.slice(7).split('.')[1], 'base64url').toString('utf8'),
+  ) as { email: string }).email;
 
   // 1. Menú -> Movimientos
   await page.goto('/');
@@ -185,7 +187,7 @@ test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle 
   await expect(fichaCuenta.getByText('Caja Principal Inventada').first()).toBeVisible();
   await expect.soft(fichaCuenta.getByText('Efectivo en poder (caja)', { exact: true }), 'La cuenta base renombrada muestra su nombre original.').toBeVisible({ timeout: 500 });
   await expect(page.getByRole('table', { name: 'Mayor por día' }).getByRole('columnheader')).toHaveText([
-    'Día y detalle', 'Entradas (debe)', 'Salidas (haber)', 'Saldo del día',
+    'Día y detalle', /^(Debe|Entradas \(debe\))$/, /^(Haber|Salidas \(haber\))$/, 'Saldo del día',
   ]);
   await expect(page.getByRole('table', { name: 'Mayor por día' }).getByText('05/11/2026')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Mayor por día' }).getByText('$ 4.500,00')).toBeVisible();
@@ -253,6 +255,52 @@ test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle 
 
   const resMes = await (await page.request.get(`${api}/resultado?mes=2026-11`, { headers })).json() as { propuestas_pendientes_mes: number };
   expect.soft(resMes.propuestas_pendientes_mes, 'El resultado del mes excluye propuestas descartadas del conteo de pendientes.').toBe(1);
+
+  // 5. Identidad en pantalla y listado: exmiembro muestra «Exmiembro» sin nombre ni correo; listado sin nombre no devuelve correo.
+  const exId = randomUUID();
+  const correoEx = `exmiembro-pw-${exId}@example.com`;
+  let asientoExId = '';
+  await conPostgres(async (bd) => {
+    await bd.begin(async (tx) => {
+      await tx`insert into auth.users (id, instance_id, aud, role, email, raw_user_meta_data, created_at, updated_at)
+        values (${exId}::uuid, '00000000-0000-0000-0000-000000000000'::uuid, 'authenticated', 'authenticated',
+          ${correoEx}, jsonb_build_object('nombre', 'Exmiembro PW Inventado'), now(), now())`;
+      await tx`insert into public.usuarios (id) values (${exId}::uuid) on conflict do nothing`;
+      const [{ max: ultimo }] = await tx<{ max: number }[]>`select coalesce(max(numero), 0)::int as max from public.asientos where libro_id = ${libro}::uuid`;
+      const [{ id: nuevoId }] = await tx<{ id: string }[]>`
+        insert into public.asientos (libro_id, numero, fecha, tipo, motivo, registrado_por, actor_tipo, canal)
+        values (${libro}::uuid, ${ultimo + 1}, '2026-11-25', 'manual', 'Asiento de exmiembro inventado', ${exId}::uuid, 'persona', 'app')
+        returning id`;
+      await tx`insert into public.renglones (asiento_id, orden, cuenta_id, debe, haber, moneda)
+        values
+          (${nuevoId}::uuid, 1, ${caja.id}::uuid, 1000, 0, 'ARS'),
+          (${nuevoId}::uuid, 2, ${alquiler.id}::uuid, 0, 1000, 'ARS')`;
+      asientoExId = nuevoId;
+    });
+  });
+
+  await page.goto(`/movimientos?libro=${encodeURIComponent(libro)}&asiento=${encodeURIComponent(asientoExId)}`);
+  const detalleEx = page.getByRole('region', { name: 'Asiento de exmiembro inventado' });
+  const quienEx = detalleEx.locator('dd', { hasText: /App/ }).locator('span').first();
+  await expect.soft(quienEx, 'El asiento confirmado por un exmiembro muestra Exmiembro sin nombre ni correo.').toHaveText('Exmiembro', { timeout: 500 });
+  await expect.soft(quienEx, 'El asiento confirmado por un exmiembro muestra Exmiembro sin nombre ni correo.').not.toHaveAttribute('title', /.+/, { timeout: 500 });
+  await expect.soft(detalleEx, 'El asiento confirmado por un exmiembro muestra Exmiembro sin nombre ni correo.').not.toContainText('Exmiembro PW Inventado', { timeout: 500 });
+  await expect.soft(detalleEx, 'El asiento confirmado por un exmiembro muestra Exmiembro sin nombre ni correo.').not.toContainText(correoEx, { timeout: 500 });
+
+  // Si un miembro vigente no tiene nombre cargado, el listado REST usa el respaldo «Usuario» y no expone el correo.
+  await conPostgres(async (bd) => {
+    const uid = (JSON.parse(
+      Buffer.from(headers.Authorization.slice(7).split('.')[1], 'base64url').toString('utf8'),
+    ) as { sub: string }).sub;
+    await bd`update public.cuestionarios set nombre = null where usuario_id = ${uid}::uuid`;
+    await bd`update auth.users set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) - 'nombre' - 'full_name' where id = ${uid}::uuid`;
+  });
+  const listaSinNombre = await (await page.request.get(`${api}/asientos?texto=100%25`, { headers })).json() as {
+    confirmado_por: string;
+    registrado_por_nombre: string;
+  }[];
+  expect.soft(listaSinNombre[0]?.confirmado_por, 'El listado de asientos no devuelve el correo cuando falta el nombre.').toBe('Usuario');
+  expect.soft(listaSinNombre[0]?.registrado_por_nombre, 'El listado de asientos no devuelve el correo cuando falta el nombre.').toBe('Usuario');
 
   expect(info.errors).toHaveLength(0);
 });

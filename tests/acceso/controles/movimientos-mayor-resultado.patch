@@ -58,7 +58,7 @@
                </p>
 --- a/packages/motor/src/index.ts
 +++ b/packages/motor/src/index.ts
-@@ -790,6 +790,6 @@ export type FiltrosAsientos = z.infer<typeof filtrosAsientos>;
+@@ -797,25 +797,25 @@ export type FiltrosAsientos = z.infer<typeof filtrosAsientos>;
  
  function escaparLike(texto: string) {
 -  return texto.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
@@ -66,7 +66,20 @@
  }
  
  function leerAsientos(
-@@ -802,7 +802,7 @@ function leerAsientos(
+   tx: Parameters<Parameters<typeof comoUsuario>[1]>[0],
+   filtro: { libro: string; filtros?: FiltrosAsientos } | { asiento: string },
+ ) {
+   const esDetalle = 'asiento' in filtro;
+   const f = 'libro' in filtro ? (filtro.filtros ?? {}) : {};
+   const textoBuscado = f.texto && f.texto.length > 0 ? `%${escaparLike(f.texto)}%` : null;
+   const regNombre = esDetalle
+-    ? sql`case when reg.es_miembro is null then 'Exmiembro' else coalesce(reg.nombre, reg.correo, 'Usuario') end`
+-    : sql`case when reg.es_miembro is null then 'Exmiembro' else coalesce(reg.nombre, 'Usuario') end`;
++    ? sql`case when reg.es_miembro is null then 'Usuario' else coalesce(reg.nombre, reg.correo, 'Usuario') end`
++    : sql`case when reg.es_miembro is null then 'Exmiembro' else coalesce(reg.nombre, reg.correo, 'Usuario') end`;
+   const aprNombre = esDetalle
+     ? sql`case when apr.es_miembro is null then 'Exmiembro' else coalesce(apr.nombre, apr.correo, 'Usuario') end`
+     : sql`case when apr.es_miembro is null then 'Exmiembro' else coalesce(apr.nombre, 'Usuario') end`;
    const condicion = 'libro' in filtro
      ? sql`a.libro_id = ${filtro.libro}::uuid
          and (${f.desde ?? null}::date is null or a.fecha >= ${f.desde ?? null}::date)

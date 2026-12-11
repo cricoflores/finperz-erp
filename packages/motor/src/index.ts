@@ -803,8 +803,15 @@ function leerAsientos(
   tx: Parameters<Parameters<typeof comoUsuario>[1]>[0],
   filtro: { libro: string; filtros?: FiltrosAsientos } | { asiento: string },
 ) {
+  const esDetalle = 'asiento' in filtro;
   const f = 'libro' in filtro ? (filtro.filtros ?? {}) : {};
   const textoBuscado = f.texto && f.texto.length > 0 ? `%${escaparLike(f.texto)}%` : null;
+  const regNombre = esDetalle
+    ? sql`case when reg.es_miembro is null then 'Exmiembro' else coalesce(reg.nombre, reg.correo, 'Usuario') end`
+    : sql`case when reg.es_miembro is null then 'Exmiembro' else coalesce(reg.nombre, 'Usuario') end`;
+  const aprNombre = esDetalle
+    ? sql`case when apr.es_miembro is null then 'Exmiembro' else coalesce(apr.nombre, apr.correo, 'Usuario') end`
+    : sql`case when apr.es_miembro is null then 'Exmiembro' else coalesce(apr.nombre, 'Usuario') end`;
   const condicion = 'libro' in filtro
     ? sql`a.libro_id = ${filtro.libro}::uuid
         and (${f.desde ?? null}::date is null or a.fecha >= ${f.desde ?? null}::date)
@@ -834,15 +841,15 @@ function leerAsientos(
       (select b.id from public.asientos b where b.revierte_a = a.id) as revertido_por,
       (select b.numero from public.asientos b where b.revierte_a = a.id) as revertido_por_numero,
       a.registrado_por,
-      coalesce(reg.nombre, reg.correo, 'Usuario') as registrado_por_nombre,
+      ${regNombre} as registrado_por_nombre,
       reg.correo as registrado_por_correo,
       a.actor_tipo, a.canal, a.aprobado_por,
-      case when a.aprobado_por is null then null else coalesce(apr.nombre, apr.correo, 'Usuario') end as aprobado_por_nombre,
+      case when a.aprobado_por is null then null else ${aprNombre} end as aprobado_por_nombre,
       case when a.aprobado_por is null then null else apr.correo end as aprobado_por_correo,
       case when a.actor_tipo = 'ia' then
-        'IA (aprobado por ' || coalesce(apr.nombre, apr.correo, 'Usuario') || ')'
+        'IA (aprobado por ' || case when a.aprobado_por is null then 'Usuario' else ${aprNombre} end || ')'
       else
-        coalesce(reg.nombre, reg.correo, 'Usuario')
+        ${regNombre}
       end as confirmado_por,
       case when a.actor_tipo = 'ia' then apr.correo else reg.correo end as confirmado_por_correo,
       a.registrado_en,
@@ -861,8 +868,14 @@ function leerAsientos(
         from public.renglones r join public.cuentas c on c.id = r.cuenta_id where r.asiento_id = a.id) as renglones
     from public.asientos a
       join public.libros l on l.id = a.libro_id
-      left join lateral public.identidad_miembro_sujeto(l.sujeto_id, a.registrado_por) reg on true
-      left join lateral public.identidad_miembro_sujeto(l.sujeto_id, a.aprobado_por) apr on a.aprobado_por is not null
+      left join lateral (
+        select true as es_miembro, i.nombre, i.correo
+        from public.identidad_miembro_sujeto(l.sujeto_id, a.registrado_por) i
+      ) reg on true
+      left join lateral (
+        select true as es_miembro, i.nombre, i.correo
+        from public.identidad_miembro_sujeto(l.sujeto_id, a.aprobado_por) i
+      ) apr on a.aprobado_por is not null
     where ${condicion}
     order by a.numero
   `.execute(tx);

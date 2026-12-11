@@ -497,6 +497,22 @@ test('R1-D (#120) · Nombre de quien confirmó (con nombre, sin nombre, contador
     usuario_id: contadorSinNombre.id, permisos: ['ver', 'confirmar_propuestas'],
   }), contexto(sujeto)), 200);
 
+  // Contador 3: confirma un asiento y luego se da de baja su membresía (debe verse «Exmiembro», sin nombre ni correo).
+  const correoExmiembro = `r1d-120-exmiembro-${randomUUID()}@example.com`;
+  const { id: inv3 } = await conEstado(invitar(solicitud(dueno.token, `/sujetos/${sujeto}/invitaciones`, 'POST', {
+    correo: correoExmiembro,
+  }), contexto(sujeto)), 201) as { id: string };
+  const contadorExmiembro = await entrar(correoExmiembro, false);
+  await conEstado(aceptar(solicitud(contadorExmiembro.token, '/invitaciones', 'POST', { invitacion_id: inv3 })), 201);
+  await conEstado(cambiarPermisos(solicitud(dueno.token, `/sujetos/${sujeto}/permisos`, 'PATCH', {
+    usuario_id: contadorExmiembro.id, permisos: ['ver', 'confirmar_propuestas'],
+  }), contexto(sujeto)), 200);
+  await conPostgres(async (bd) => {
+    await bd`update auth.users
+      set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || jsonb_build_object('nombre', 'Martín Exmiembro Inventado')
+      where id = ${contadorExmiembro.id}::uuid`;
+  });
+
   // Otro usuario ajeno, dueño de otro sujeto distinto.
   const ajeno = await entrar(`r1d-120-ajeno-${randomUUID()}@example.com`, true);
   const { id: sujetoAjeno } = await conEstado(crearSujeto(solicitud(ajeno.token, '/sujetos', 'POST', {
@@ -513,21 +529,39 @@ test('R1-D (#120) · Nombre de quien confirmó (con nombre, sin nombre, contador
   const aContSin = await cargarManual(contadorSinNombre, libro, '2026-11-03', 'Venta confirmada por contador sin nombre', [
     { cuenta_id: caja.id, debe: '300,00' }, { cuenta_id: ventasSalon.id, haber: '300,00' },
   ]);
+  const aExmiembro = await cargarManual(contadorExmiembro, libro, '2026-11-04', 'Venta confirmada por exmiembro', [
+    { cuenta_id: caja.id, debe: '400,00' }, { cuenta_id: ventasSalon.id, haber: '400,00' },
+  ]);
 
-  // 1, 2 y 3: Dueño y contadores ven exactamente lo mismo en detalle (nombre + correo aparte, o correo si no hay nombre; nunca «Usuario»).
-  // En el listado de asientos NO se devuelven campos de correo separados (el correo queda solo en el detalle).
+  // Baja de membresía de contadorExmiembro: a partir de acá debe verse «Exmiembro», sin nombre ni correo.
+  await conPostgres(async (bd) => {
+    await bd`delete from public.membresias where sujeto_id = ${sujeto}::uuid and usuario_id = ${contadorExmiembro.id}::uuid`;
+  });
+
+  // 1, 2 y 3: Dueño y contadores ven exactamente lo mismo.
+  // En el listado de asientos NO salen correos (ni en *_correo ni como respaldo en confirmado_por/registrado_por_nombre).
+  // El correo solo aparece en el detalle (y para un exmiembro siempre sale «Exmiembro» sin nombre ni correo).
   for (const lector of [dueno, contadorNombre, contadorSinNombre]) {
     const lista = await conEstado(listarAsientosApi(solicitud(lector.token, `/libros/${libro}/asientos`), contexto(libro)), 200) as Record<string, unknown>[];
-    expect(lista).toHaveLength(3);
+    expect(lista).toHaveLength(4);
     for (const item of lista) {
       expect(item).not.toHaveProperty('confirmado_por_correo');
       expect(item).not.toHaveProperty('registrado_por_correo');
       expect(item).not.toHaveProperty('aprobado_por_correo');
+      expect(String(item.confirmado_por)).not.toContain('@');
+      expect(String(item.registrado_por_nombre)).not.toContain('@');
     }
     expect(lista.map((a) => a.confirmado_por)).toEqual([
       'Clara Dueña Inventada',
       'Lucas Contador Inventado',
-      correoContadorSinNombre,
+      'Usuario',
+      'Exmiembro',
+    ]);
+    expect(lista.map((a) => a.registrado_por_nombre)).toEqual([
+      'Clara Dueña Inventada',
+      'Lucas Contador Inventado',
+      'Usuario',
+      'Exmiembro',
     ]);
 
     const detDueno = await conEstado(verAsiento(solicitud(lector.token, `/asientos/${aDueno.id}`), contexto(aDueno.id)), 200);
@@ -541,24 +575,59 @@ test('R1-D (#120) · Nombre de quien confirmó (con nombre, sin nombre, contador
     const detContSin = await conEstado(verAsiento(solicitud(lector.token, `/asientos/${aContSin.id}`), contexto(aContSin.id)), 200);
     expect(detContSin.confirmado_por).toBe(correoContadorSinNombre);
     expect(detContSin.confirmado_por_correo).toBe(correoContadorSinNombre);
+
+    const detExmiembro = await conEstado(verAsiento(solicitud(lector.token, `/asientos/${aExmiembro.id}`), contexto(aExmiembro.id)), 200);
+    expect(detExmiembro.confirmado_por).toBe('Exmiembro');
+    expect(detExmiembro.registrado_por_nombre).toBe('Exmiembro');
+    expect(detExmiembro.confirmado_por_correo).toBeNull();
+    expect(detExmiembro.registrado_por_correo).toBeNull();
   }
 
-  // Paridad MCP (G7): el listado omite correos; el detalle devuelve nombre y correo.
+  // Paridad MCP (G7): el listado omite correos (tampoco como respaldo); el detalle devuelve nombre/correo o Exmiembro sin correo.
   const { token: tokenMcp } = await conEstado(credencial(solicitud(dueno.token, `/sujetos/${sujeto}/credenciales`, 'POST', {
     nombre: 'Asistente 120', segundo_factor: dueno.segundoFactor(),
   }), contexto(sujeto)), 201);
   const mcpLista = await llamarMcp(tokenMcp, 'listar_asientos', { libro_id: libro });
   expect(mcpLista.isError).not.toBe(true);
-  for (const item of mcpLista.structuredContent.resultado as Record<string, unknown>[]) {
+  const mcpItems = mcpLista.structuredContent.resultado as Record<string, unknown>[];
+  expect(mcpItems).toHaveLength(4);
+  for (const item of mcpItems) {
     expect(item).not.toHaveProperty('confirmado_por_correo');
     expect(item).not.toHaveProperty('registrado_por_correo');
     expect(item).not.toHaveProperty('aprobado_por_correo');
+    expect(String(item.confirmado_por)).not.toContain('@');
+    expect(String(item.registrado_por_nombre)).not.toContain('@');
   }
+  expect(mcpItems.map((a) => a.confirmado_por)).toEqual([
+    'Clara Dueña Inventada',
+    'Lucas Contador Inventado',
+    'Usuario',
+    'Exmiembro',
+  ]);
+  expect(mcpItems.map((a) => a.registrado_por_nombre)).toEqual([
+    'Clara Dueña Inventada',
+    'Lucas Contador Inventado',
+    'Usuario',
+    'Exmiembro',
+  ]);
   const mcpDetalle = await llamarMcp(tokenMcp, 'consultar_asiento', { asiento_id: aContNom.id });
   expect(mcpDetalle.structuredContent).toMatchObject({
     id: aContNom.id,
     confirmado_por: 'Lucas Contador Inventado',
     confirmado_por_correo: correoContadorNombre,
+  });
+  const mcpDetalleSinNombre = await llamarMcp(tokenMcp, 'consultar_asiento', { asiento_id: aContSin.id });
+  expect(mcpDetalleSinNombre.structuredContent).toMatchObject({
+    id: aContSin.id,
+    confirmado_por: correoContadorSinNombre,
+    confirmado_por_correo: correoContadorSinNombre,
+  });
+  const mcpDetalleExmiembro = await llamarMcp(tokenMcp, 'consultar_asiento', { asiento_id: aExmiembro.id });
+  expect(mcpDetalleExmiembro.structuredContent).toMatchObject({
+    id: aExmiembro.id,
+    confirmado_por: 'Exmiembro',
+    registrado_por_nombre: 'Exmiembro',
+    confirmado_por_correo: null,
   });
 
   // Doble pertenencia: contadorSinNombre crea también su propio sujeto B con cuestionario privado en B.
