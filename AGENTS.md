@@ -70,6 +70,9 @@ Las fechas de negocio se calculan en hora argentina. Los instantes se guardan co
 2. Antes de programar, copiá los **criterios de aceptación** del issue al PR; si falta alguno para que la tarea sea comprobable, decilo.
 3. Cambio chico y enfocado en el issue. No amplíes el alcance.
 4. PR contra `main` que diga `Closes #NN`, con la **CI en verde**.
+   - **Minutos de CI (desde 2026-12-11):** antes de cada push corré en local todo lo que toca tu cambio (`pnpm typecheck && pnpm lint && pnpm test`, y `pnpm test:acceso` si tocás pantallas o acceso). No uses el CI de GitHub para depurar.
+   - Juntá los arreglos de una vuelta de revisión en **un solo push**. Mientras el PR está en borrador no corre nada.
+   - En cada push el CI corre la parte rápida (tipos, lint y núcleo). La verificación completa (copias, compilación, Playwright y controles negativos) corre recién cuando el PR tiene la etiqueta `listo-para-merge`. La pone el CTO cuando los revisores aprobaron, y es el check que mira el CEO para mergear.
 5. Al final del PR, el **cierre en cinco partes**:
    1. Qué cambió.
    2. Qué está comprobado, y con qué datos inventados.
