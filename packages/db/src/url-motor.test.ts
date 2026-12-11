@@ -32,6 +32,8 @@ function esperarRechazoSinFugas(
   expect(mensaje).not.toContain(CLAVE_INVENTADA);
   expect(mensaje).not.toContain(ID_VALIDO);
   expect(mensaje).not.toContain(ID_OTRO);
+  expect(mensaje).not.toContain(ID_VALIDO.toUpperCase());
+  expect(mensaje).not.toContain(ID_OTRO.toUpperCase());
   expect(mensaje).not.toContain(`finperz_motor.${ID_VALIDO}`);
   expect(mensaje).not.toContain(`finperz_motor.${ID_OTRO}`);
   expect(mensaje).not.toContain(`postgres.${ID_VALIDO}`);
@@ -46,7 +48,7 @@ function esperarRechazoSinFugas(
 }
 
 describe('validarUrlMotor (sin base de datos)', () => {
-  test('acepta conexión directa local con finperz_motor en 127.0.0.1 y localhost sin FINPERZ_SUPABASE_URL', () => {
+  test('acepta conexión directa local con finperz_motor en 127.0.0.1, localhost y ::1 sin FINPERZ_SUPABASE_URL', () => {
     const url = validarUrlMotor(URL_LOCAL_VALIDA);
     expect(url.username).toBe('finperz_motor');
     expect(url.hostname).toBe('127.0.0.1');
@@ -55,6 +57,10 @@ describe('validarUrlMotor (sin base de datos)', () => {
     const local = validarUrlMotor(`postgresql://finperz_motor:${CLAVE_INVENTADA}@localhost:54322/postgres`);
     expect(local.username).toBe('finperz_motor');
     expect(local.hostname).toBe('localhost');
+
+    const ipv6 = validarUrlMotor(`postgresql://finperz_motor:${CLAVE_INVENTADA}@[::1]:54322/postgres`);
+    expect(ipv6.username).toBe('finperz_motor');
+    expect(ipv6.hostname).toBe('[::1]');
   });
 
   test('acepta conexión directa contra Supabase db.<id>.supabase.co cuando el id coincide con FINPERZ_SUPABASE_URL (M1)', () => {
@@ -241,6 +247,47 @@ describe('validarUrlMotor (sin base de datos)', () => {
     );
   });
 
+  test('rechaza variantes del host directo que intentan evadir M1 o TLS: mayúsculas, punto final, %2E y hosts no locales (B3)', () => {
+    esperarRechazoSinFugas(
+      `postgresql://finperz_motor:${CLAVE_INVENTADA}@DB.${ID_OTRO.toUpperCase()}.SUPABASE.CO:5432/postgres`,
+      SUPABASE_VALIDA,
+      /db\.<id>\.supabase\.co/,
+    );
+    esperarRechazoSinFugas(
+      `postgresql://finperz_motor:${CLAVE_INVENTADA}@db.${ID_OTRO}.supabase.co.:5432/postgres`,
+      SUPABASE_VALIDA,
+      /db\.<id>\.supabase\.co/,
+    );
+    esperarRechazoSinFugas(
+      `postgresql://finperz_motor:${CLAVE_INVENTADA}@db.${ID_OTRO}.supabase%2Eco:5432/postgres`,
+      SUPABASE_VALIDA,
+      /db\.<id>\.supabase\.co/,
+    );
+    esperarRechazoSinFugas(
+      `postgresql://finperz_motor:${CLAVE_INVENTADA}@db.${ID_VALIDO}.supabase.co.:5432/postgres`,
+      SUPABASE_VALIDA,
+      /db\.<id>\.supabase\.co/,
+    );
+    esperarRechazoSinFugas(
+      `postgresql://finperz_motor:${CLAVE_INVENTADA}@db.ejemplo.com:5432/postgres`,
+      SUPABASE_VALIDA,
+      /db\.<id>\.supabase\.co/,
+    );
+  });
+
+  test('rechaza prefijo o sufijo en las puntas del host directo db.<id>.supabase.co', () => {
+    esperarRechazoSinFugas(
+      `postgresql://finperz_motor:${CLAVE_INVENTADA}@xdb.${ID_VALIDO}.supabase.co:5432/postgres`,
+      SUPABASE_VALIDA,
+      /db\.<id>\.supabase\.co/,
+    );
+    esperarRechazoSinFugas(
+      `postgresql://finperz_motor:${CLAVE_INVENTADA}@db.${ID_VALIDO}.supabase.co.ejemplo.com:5432/postgres`,
+      SUPABASE_VALIDA,
+      /db\.<id>\.supabase\.co/,
+    );
+  });
+
   test('rechaza cualquier dirección con parámetros (?sslmode=...) o fragmento (#...)', () => {
     esperarRechazoSinFugas(
       `postgresql://finperz_motor:${CLAVE_INVENTADA}@127.0.0.1:54322/postgres?sslmode=require`,
@@ -281,11 +328,14 @@ describe('opcionesConexionMotor · TLS (sin base de datos)', () => {
     expect(directa.opciones.ssl).toBe('require');
   });
 
-  test('no activa TLS en conexiones locales (127.0.0.1 y localhost)', () => {
+  test('no activa TLS en conexiones locales (127.0.0.1, localhost y ::1)', () => {
     const localIp = opcionesConexionMotor(URL_LOCAL_VALIDA);
     expect(localIp.opciones.ssl).toBeUndefined();
 
     const localHost = opcionesConexionMotor(`postgresql://finperz_motor:${CLAVE_INVENTADA}@localhost:54322/postgres`);
     expect(localHost.opciones.ssl).toBeUndefined();
+
+    const localIpv6 = opcionesConexionMotor(`postgresql://finperz_motor:${CLAVE_INVENTADA}@[::1]:54322/postgres`);
+    expect(localIpv6.opciones.ssl).toBeUndefined();
   });
 });

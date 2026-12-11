@@ -1,4 +1,5 @@
 const PROTOCOLOS_PERMITIDOS = new Set(['postgresql:', 'postgres:']);
+const HOSTS_LOCALES = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const USUARIO_POOLER = /^finperz_motor\.([a-z0-9]{20})$/;
 const HOST_POOLER_SUPABASE =
   /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.pooler\.supabase\.com$/;
@@ -9,8 +10,8 @@ export type OpcionesConexionMotor = Readonly<{
   opciones: Readonly<{ max: 10; connect_timeout: 3; ssl?: 'require' }>;
 }>;
 
-function esHostSupabase(hostname: string): boolean {
-  return hostname.endsWith('.supabase.co') || hostname.endsWith('.supabase.com');
+function esHostLocal(hostname: string): boolean {
+  return HOSTS_LOCALES.has(hostname);
 }
 
 function parsearUrlSegura(valor: string, mensajeError: string): URL {
@@ -59,19 +60,20 @@ export function validarUrlMotor(valor: string | undefined, supabaseUrl?: string)
   }
 
   if (url.username === 'finperz_motor') {
-    if (esHostSupabase(url.hostname)) {
-      const coincidenciaDirecta = HOST_DIRECTO_SUPABASE.exec(url.hostname);
-      if (!coincidenciaDirecta) {
-        throw new Error('La conexión directa a Supabase solo se permite con host db.<id>.supabase.co.');
-      }
-      if (url.port !== '5432') {
-        throw new Error('La conexión directa a Supabase requiere puerto 5432.');
-      }
-      if (url.pathname !== '/postgres') {
-        throw new Error('La conexión directa a Supabase requiere la base /postgres.');
-      }
-      validarProyectoSupabase(coincidenciaDirecta[1], supabaseUrl);
+    if (esHostLocal(url.hostname)) {
+      return url;
     }
+    const coincidenciaDirecta = HOST_DIRECTO_SUPABASE.exec(url.hostname);
+    if (!coincidenciaDirecta) {
+      throw new Error('La conexión directa remota solo se permite con host db.<id>.supabase.co.');
+    }
+    if (url.port !== '5432') {
+      throw new Error('La conexión directa a Supabase requiere puerto 5432.');
+    }
+    if (url.pathname !== '/postgres') {
+      throw new Error('La conexión directa a Supabase requiere la base /postgres.');
+    }
+    validarProyectoSupabase(coincidenciaDirecta[1], supabaseUrl);
     return url;
   }
 
@@ -103,8 +105,8 @@ export function opcionesConexionMotor(valor: string | undefined, supabaseUrl?: s
   const url = validarUrlMotor(valor, supabaseUrl);
   return {
     href: url.href,
-    opciones: esHostSupabase(url.hostname)
-      ? { max: 10, connect_timeout: 3, ssl: 'require' }
-      : { max: 10, connect_timeout: 3 },
+    opciones: esHostLocal(url.hostname)
+      ? { max: 10, connect_timeout: 3 }
+      : { max: 10, connect_timeout: 3, ssl: 'require' },
   };
 }
