@@ -533,33 +533,68 @@ test('R1-D (#120) · Nombre de quien confirmó (con nombre, sin nombre, contador
     { cuenta_id: caja.id, debe: '400,00' }, { cuenta_id: ventasSalon.id, haber: '400,00' },
   ]);
 
+  // Dos asientos de IA (registrado_por != aprobado_por), cargados por SQL como en asientos.test.ts:
+  // uno aprobado por contadorSinNombre y otro aprobado por contadorExmiembro (antes de su baja).
+  const [aIaSinNombreId, aIaExmiembroId] = await conPostgres((bd) => bd.begin(async (tx) => {
+    const cargarIa = async (fecha: string, motivo: string, aprobadorId: string, centavos: number) => {
+      const [asiento] = await tx<{ id: string }[]>`insert into public.asientos
+        (libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal, aprobado_por)
+        values (${libro}::uuid, ${fecha}, 'manual', ${motivo}, ${dueno.id}::uuid, 'ia', 'mcp', ${aprobadorId}::uuid)
+        returning id`;
+      await tx`insert into public.renglones (asiento_id, orden, cuenta_id, debe, moneda)
+        values (${asiento.id}::uuid, 1, ${caja.id}::uuid, ${centavos}, 'ARS')`;
+      await tx`insert into public.renglones (asiento_id, orden, cuenta_id, haber, moneda)
+        values (${asiento.id}::uuid, 2, ${ventasSalon.id}::uuid, ${centavos}, 'ARS')`;
+      return asiento.id;
+    };
+    return [
+      await cargarIa('2026-11-05', 'Asiento IA aprobado por contador sin nombre', contadorSinNombre.id, 50000),
+      await cargarIa('2026-11-06', 'Asiento IA aprobado por exmiembro', contadorExmiembro.id, 60000),
+    ] as const;
+  }));
+
   // Baja de membresía de contadorExmiembro: a partir de acá debe verse «Exmiembro», sin nombre ni correo.
   await conPostgres(async (bd) => {
     await bd`delete from public.membresias where sujeto_id = ${sujeto}::uuid and usuario_id = ${contadorExmiembro.id}::uuid`;
   });
 
   // 1, 2 y 3: Dueño y contadores ven exactamente lo mismo.
-  // En el listado de asientos NO salen correos (ni en *_correo ni como respaldo en confirmado_por/registrado_por_nombre).
+  // En el listado de asientos NO salen correos (ni en *_correo ni como respaldo en confirmado_por/registrado_por_nombre/aprobado_por_nombre).
   // El correo solo aparece en el detalle (y para un exmiembro siempre sale «Exmiembro» sin nombre ni correo).
   for (const lector of [dueno, contadorNombre, contadorSinNombre]) {
     const lista = await conEstado(listarAsientosApi(solicitud(lector.token, `/libros/${libro}/asientos`), contexto(libro)), 200) as Record<string, unknown>[];
-    expect(lista).toHaveLength(4);
+    expect(lista).toHaveLength(6);
     for (const item of lista) {
       expect(item).not.toHaveProperty('confirmado_por_correo');
       expect(item).not.toHaveProperty('registrado_por_correo');
       expect(item).not.toHaveProperty('aprobado_por_correo');
       expect(String(item.confirmado_por)).not.toContain('@');
       expect(String(item.registrado_por_nombre)).not.toContain('@');
+      if (item.aprobado_por_nombre !== null) {
+        expect(String(item.aprobado_por_nombre)).not.toContain('@');
+      }
     }
     expect(lista.map((a) => a.confirmado_por)).toEqual([
       'Clara Dueña Inventada',
       'Lucas Contador Inventado',
       'Usuario',
       'Exmiembro',
+      'IA (aprobado por Usuario)',
+      'IA (aprobado por Exmiembro)',
     ]);
     expect(lista.map((a) => a.registrado_por_nombre)).toEqual([
       'Clara Dueña Inventada',
       'Lucas Contador Inventado',
+      'Usuario',
+      'Exmiembro',
+      'Clara Dueña Inventada',
+      'Clara Dueña Inventada',
+    ]);
+    expect(lista.map((a) => a.aprobado_por_nombre)).toEqual([
+      null,
+      null,
+      null,
+      null,
       'Usuario',
       'Exmiembro',
     ]);
@@ -581,6 +616,20 @@ test('R1-D (#120) · Nombre de quien confirmó (con nombre, sin nombre, contador
     expect(detExmiembro.registrado_por_nombre).toBe('Exmiembro');
     expect(detExmiembro.confirmado_por_correo).toBeNull();
     expect(detExmiembro.registrado_por_correo).toBeNull();
+
+    const detIaSinNombre = await conEstado(verAsiento(solicitud(lector.token, `/asientos/${aIaSinNombreId}`), contexto(aIaSinNombreId)), 200);
+    expect(detIaSinNombre.confirmado_por).toBe(`IA (aprobado por ${correoContadorSinNombre})`);
+    expect(detIaSinNombre.aprobado_por_nombre).toBe(correoContadorSinNombre);
+    expect(detIaSinNombre.aprobado_por_correo).toBe(correoContadorSinNombre);
+    expect(detIaSinNombre.confirmado_por_correo).toBe(correoContadorSinNombre);
+    expect(detIaSinNombre.registrado_por_nombre).toBe('Clara Dueña Inventada');
+    expect(detIaSinNombre.registrado_por_correo).toBe(correoDueno);
+
+    const detIaExmiembro = await conEstado(verAsiento(solicitud(lector.token, `/asientos/${aIaExmiembroId}`), contexto(aIaExmiembroId)), 200);
+    expect(detIaExmiembro.confirmado_por).toBe('IA (aprobado por Exmiembro)');
+    expect(detIaExmiembro.aprobado_por_nombre).toBe('Exmiembro');
+    expect(detIaExmiembro.aprobado_por_correo).toBeNull();
+    expect(detIaExmiembro.confirmado_por_correo).toBeNull();
   }
 
   // Paridad MCP (G7): el listado omite correos (tampoco como respaldo); el detalle devuelve nombre/correo o Exmiembro sin correo.
@@ -590,23 +639,38 @@ test('R1-D (#120) · Nombre de quien confirmó (con nombre, sin nombre, contador
   const mcpLista = await llamarMcp(tokenMcp, 'listar_asientos', { libro_id: libro });
   expect(mcpLista.isError).not.toBe(true);
   const mcpItems = mcpLista.structuredContent.resultado as Record<string, unknown>[];
-  expect(mcpItems).toHaveLength(4);
+  expect(mcpItems).toHaveLength(6);
   for (const item of mcpItems) {
     expect(item).not.toHaveProperty('confirmado_por_correo');
     expect(item).not.toHaveProperty('registrado_por_correo');
     expect(item).not.toHaveProperty('aprobado_por_correo');
     expect(String(item.confirmado_por)).not.toContain('@');
     expect(String(item.registrado_por_nombre)).not.toContain('@');
+    if (item.aprobado_por_nombre !== null) {
+      expect(String(item.aprobado_por_nombre)).not.toContain('@');
+    }
   }
   expect(mcpItems.map((a) => a.confirmado_por)).toEqual([
     'Clara Dueña Inventada',
     'Lucas Contador Inventado',
     'Usuario',
     'Exmiembro',
+    'IA (aprobado por Usuario)',
+    'IA (aprobado por Exmiembro)',
   ]);
   expect(mcpItems.map((a) => a.registrado_por_nombre)).toEqual([
     'Clara Dueña Inventada',
     'Lucas Contador Inventado',
+    'Usuario',
+    'Exmiembro',
+    'Clara Dueña Inventada',
+    'Clara Dueña Inventada',
+  ]);
+  expect(mcpItems.map((a) => a.aprobado_por_nombre)).toEqual([
+    null,
+    null,
+    null,
+    null,
     'Usuario',
     'Exmiembro',
   ]);
@@ -628,6 +692,47 @@ test('R1-D (#120) · Nombre de quien confirmó (con nombre, sin nombre, contador
     confirmado_por: 'Exmiembro',
     registrado_por_nombre: 'Exmiembro',
     confirmado_por_correo: null,
+  });
+  const mcpDetalleIaSinNombre = await llamarMcp(tokenMcp, 'consultar_asiento', { asiento_id: aIaSinNombreId });
+  expect(mcpDetalleIaSinNombre.structuredContent).toMatchObject({
+    id: aIaSinNombreId,
+    confirmado_por: `IA (aprobado por ${correoContadorSinNombre})`,
+    aprobado_por_nombre: correoContadorSinNombre,
+    aprobado_por_correo: correoContadorSinNombre,
+    confirmado_por_correo: correoContadorSinNombre,
+  });
+  const mcpDetalleIaExmiembro = await llamarMcp(tokenMcp, 'consultar_asiento', { asiento_id: aIaExmiembroId });
+  expect(mcpDetalleIaExmiembro.structuredContent).toMatchObject({
+    id: aIaExmiembroId,
+    confirmado_por: 'IA (aprobado por Exmiembro)',
+    aprobado_por_nombre: 'Exmiembro',
+    aprobado_por_correo: null,
+    confirmado_por_correo: null,
+  });
+
+  // Catálogo (G5): identidad_miembro_sujeto solo ejecutable por authenticated y con search_path fijo vacío.
+  await conPostgres(async (bd) => {
+    const [perm] = await bd<{
+      anon: boolean;
+      pub: boolean;
+      service_role: boolean;
+      authenticated: boolean;
+      proconfig: string[] | null;
+    }[]>`
+      select
+        has_function_privilege('anon', 'public.identidad_miembro_sujeto(uuid, uuid)', 'execute') as anon,
+        has_function_privilege('public', 'public.identidad_miembro_sujeto(uuid, uuid)', 'execute') as pub,
+        has_function_privilege('service_role', 'public.identidad_miembro_sujeto(uuid, uuid)', 'execute') as service_role,
+        has_function_privilege('authenticated', 'public.identidad_miembro_sujeto(uuid, uuid)', 'execute') as authenticated,
+        p.proconfig
+      from pg_proc p
+      where p.oid = 'public.identidad_miembro_sujeto(uuid, uuid)'::regprocedure`;
+    expect(perm).toBeDefined();
+    expect(perm.anon).toBe(false);
+    expect(perm.pub).toBe(false);
+    expect(perm.service_role).toBe(false);
+    expect(perm.authenticated).toBe(true);
+    expect(perm.proconfig ?? []).toContain('search_path=""');
   });
 
   // Doble pertenencia: contadorSinNombre crea también su propio sujeto B con cuestionario privado en B.
