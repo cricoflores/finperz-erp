@@ -2,12 +2,44 @@ const PROTOCOLOS_PERMITIDOS = new Set(['postgresql:', 'postgres:']);
 const USUARIO_POOLER = /^finperz_motor\.([a-z0-9]{20})$/;
 const HOST_POOLER_SUPABASE =
   /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.pooler\.supabase\.com$/;
+const HOST_DIRECTO_SUPABASE = /^db\.([a-z0-9]{20})\.supabase\.co$/;
+
+export type OpcionesConexionMotor = Readonly<{
+  href: string;
+  opciones: Readonly<{ max: 10; connect_timeout: 3; ssl?: 'require' }>;
+}>;
+
+function esHostSupabase(hostname: string): boolean {
+  return hostname.endsWith('.supabase.co') || hostname.endsWith('.supabase.com');
+}
 
 function parsearUrlSegura(valor: string, mensajeError: string): URL {
   try {
     return new URL(valor);
   } catch {
     throw new Error(mensajeError);
+  }
+}
+
+function validarProyectoSupabase(proyectoId: string, supabaseUrl: string | undefined): void {
+  if (!supabaseUrl) {
+    throw new Error('Falta FINPERZ_SUPABASE_URL para validar el proyecto de Supabase.');
+  }
+
+  const supa = parsearUrlSegura(supabaseUrl, 'FINPERZ_SUPABASE_URL no es una URL válida.');
+  if (
+    supa.protocol !== 'https:' ||
+    supa.port !== '' ||
+    supa.username !== '' ||
+    supa.password !== '' ||
+    (supa.pathname !== '' && supa.pathname !== '/') ||
+    supa.search !== '' ||
+    supa.hash !== '' ||
+    supabaseUrl.includes('?') ||
+    supabaseUrl.includes('#') ||
+    supa.hostname !== `${proyectoId}.supabase.co`
+  ) {
+    throw new Error('El proyecto de FINPERZ_DATABASE_URL no coincide con FINPERZ_SUPABASE_URL.');
   }
 }
 
@@ -27,6 +59,19 @@ export function validarUrlMotor(valor: string | undefined, supabaseUrl?: string)
   }
 
   if (url.username === 'finperz_motor') {
+    if (esHostSupabase(url.hostname)) {
+      const coincidenciaDirecta = HOST_DIRECTO_SUPABASE.exec(url.hostname);
+      if (!coincidenciaDirecta) {
+        throw new Error('La conexión directa a Supabase solo se permite con host db.<id>.supabase.co.');
+      }
+      if (url.port !== '5432') {
+        throw new Error('La conexión directa a Supabase requiere puerto 5432.');
+      }
+      if (url.pathname !== '/postgres') {
+        throw new Error('La conexión directa a Supabase requiere la base /postgres.');
+      }
+      validarProyectoSupabase(coincidenciaDirecta[1], supabaseUrl);
+    }
     return url;
   }
 
@@ -49,23 +94,17 @@ export function validarUrlMotor(valor: string | undefined, supabaseUrl?: string)
     throw new Error('El Session pooler requiere la base /postgres.');
   }
 
-  if (!supabaseUrl) {
-    throw new Error('Falta FINPERZ_SUPABASE_URL para validar el proyecto del Session pooler.');
-  }
-
-  const supa = parsearUrlSegura(supabaseUrl, 'FINPERZ_SUPABASE_URL no es una URL válida.');
-  if (
-    supa.protocol !== 'https:' ||
-    supa.port !== '' ||
-    (supa.pathname !== '' && supa.pathname !== '/') ||
-    supa.search !== '' ||
-    supa.hash !== '' ||
-    supabaseUrl.includes('?') ||
-    supabaseUrl.includes('#') ||
-    supa.hostname !== `${proyectoId}.supabase.co`
-  ) {
-    throw new Error('El proyecto de FINPERZ_DATABASE_URL no coincide con FINPERZ_SUPABASE_URL.');
-  }
+  validarProyectoSupabase(proyectoId, supabaseUrl);
 
   return url;
+}
+
+export function opcionesConexionMotor(valor: string | undefined, supabaseUrl?: string): OpcionesConexionMotor {
+  const url = validarUrlMotor(valor, supabaseUrl);
+  return {
+    href: url.href,
+    opciones: esHostSupabase(url.hostname)
+      ? { max: 10, connect_timeout: 3, ssl: 'require' }
+      : { max: 10, connect_timeout: 3 },
+  };
 }

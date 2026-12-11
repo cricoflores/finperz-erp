@@ -2,9 +2,9 @@ import { Kysely, sql, type Transaction } from 'kysely';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 import postgres from 'postgres';
 
-import { validarUrlMotor } from './url-motor';
+import { opcionesConexionMotor } from './url-motor';
 
-export { validarUrlMotor } from './url-motor';
+export { opcionesConexionMotor, validarUrlMotor, type OpcionesConexionMotor } from './url-motor';
 
 export type ContextoActor = Readonly<{
   actor_tipo: 'persona' | 'ia' | 'proceso';
@@ -46,9 +46,12 @@ async function conRol<T>(
   operacion: (tx: Transaction<Modelo>) => Promise<T>,
 ) {
   if (!conexion) {
-    const url = validarUrlMotor(process.env.FINPERZ_DATABASE_URL, process.env.FINPERZ_SUPABASE_URL);
+    const { href, opciones } = opcionesConexionMotor(
+      process.env.FINPERZ_DATABASE_URL,
+      process.env.FINPERZ_SUPABASE_URL,
+    );
     conexion = new Kysely<Modelo>({
-      dialect: new PostgresJSDialect({ postgres: postgres(url.href, { max: 10, connect_timeout: 3 }) }),
+      dialect: new PostgresJSDialect({ postgres: postgres(href, opciones) }),
     });
   }
 
