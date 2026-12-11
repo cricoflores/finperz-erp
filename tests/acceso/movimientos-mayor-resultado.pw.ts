@@ -5,7 +5,7 @@ import { completarIngreso, tokenDePrueba } from './ayudas';
 
 test.use({ locale: 'es-AR' });
 
-async function prepararNegocioD(page: Page) {
+async function prepararLibroD(page: Page, nombre: string, cajaInicial: string) {
   await completarIngreso(page);
   const headers = { Authorization: `Bearer ${await tokenDePrueba(page)}` };
 
@@ -18,7 +18,7 @@ async function prepararNegocioD(page: Page) {
   await operar('responder_vos', { nombre: 'Titular Inventado D', profesionales: [] });
   await operar('responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
   const { sujeto_id: sujeto, libro_id: libro } = await operar('responder_negocio', {
-    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café Inventado D', forma: 'persona_humana', datos_fiscales: 'despues',
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre, forma: 'persona_humana', datos_fiscales: 'despues',
   }) as { sujeto_id: string; libro_id: string };
   await operar('guardar_estructura', {
     sujeto_id: sujeto,
@@ -31,15 +31,19 @@ async function prepararNegocioD(page: Page) {
   await operar('guardar_stock_inicial', { libro_id: libro, modo: 'despues' });
   await operar('abrir_libro', {
     libro_id: libro, fecha_arranque: '2026-10-01', confirma_condicion_desde_arranque: true,
-    saldos: [{ fila: 'caja', centavos: '100000' }],
+    saldos: [{ fila: 'caja', centavos: cajaInicial }],
   });
 
   const api = `/api/v1/libros/${libro}`;
   const resCuentas = await page.request.get(`${api}/cuentas`, { headers });
   expect(resCuentas.status()).toBe(200);
-  const cuentas = await resCuentas.json() as { id: string; codigo: string; nombre: string }[];
+  const cuentas = await resCuentas.json() as { id: string; codigo: string; naturaleza: string; tipo: string }[];
   const porCodigo = (codigo: string) => cuentas.find((c) => c.codigo === codigo)!;
+  return { headers, libro, api, escribir, porCodigo };
+}
 
+async function prepararNegocioD(page: Page) {
+  const { headers, libro, api, escribir, porCodigo } = await prepararLibroD(page, 'Café Inventado D', '100000');
   const rubroActivo = porCodigo('1');
   const caja = porCodigo('1.1.01.01');
   const capital = porCodigo('3.1.01');
@@ -184,7 +188,7 @@ test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle 
   await expect(page.getByRole('table', { name: 'Mayor por día' }).getByText('$ 4.500,00')).toBeVisible();
   await page.screenshot({ path: info.outputPath('mayor-renombrada-escritorio.png'), fullPage: true });
 
-  // Cuenta de naturaleza acreedora (2.1.06.01 Propinas a distribuir): saldo normal positivo sin rojo; saldo contrario negativo y en rojo.
+  // Propinas a distribuir: saldo normal sin leyenda y saldo contrario como «saldo deudor».
   await page.goto(`/mayor?libro=${encodeURIComponent(libro)}&cuenta=${encodeURIComponent(propinas.id)}&mes=2026-11`);
   const tablaPropinas = page.getByRole('table', { name: 'Mayor por día' });
   await expect(tablaPropinas).toBeVisible();
@@ -197,12 +201,12 @@ test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle 
   await expect.soft(saldoAnteriorPropinas, 'El mayor de una cuenta acreedora muestra su saldo normal en positivo y sin rojo.').not.toHaveClass(/bandeja-egreso/, { timeout: 500 });
   await expect.soft(saldoNormalDia, 'El mayor de una cuenta acreedora muestra su saldo normal en positivo y sin rojo.').toHaveText('$ 500,00', { timeout: 500 });
   await expect.soft(saldoNormalDia, 'El mayor de una cuenta acreedora muestra su saldo normal en positivo y sin rojo.').not.toHaveClass(/bandeja-egreso/, { timeout: 500 });
-  await expect.soft(saldoContrarioDia, 'El mayor de una cuenta acreedora muestra en rojo y negativo solo el saldo contrario a su naturaleza.').toHaveText('− $ 150,00', { timeout: 500 });
-  await expect.soft(saldoContrarioDia, 'El mayor de una cuenta acreedora muestra en rojo y negativo solo el saldo contrario a su naturaleza.').toHaveClass(/bandeja-egreso/, { timeout: 500 });
-  await expect.soft(kpiSaldoCierre, 'El saldo al cierre y el total del mayor respetan la naturaleza de la cuenta.').toHaveText('− $ 150,00', { timeout: 500 });
-  await expect.soft(kpiSaldoCierre, 'El saldo al cierre y el total del mayor respetan la naturaleza de la cuenta.').toHaveClass(/bandeja-egreso/, { timeout: 500 });
-  await expect.soft(saldoTotalMes, 'El saldo al cierre y el total del mayor respetan la naturaleza de la cuenta.').toHaveText('− $ 150,00', { timeout: 500 });
-  await expect.soft(saldoTotalMes, 'El saldo al cierre y el total del mayor respetan la naturaleza de la cuenta.').toHaveClass(/bandeja-egreso/, { timeout: 500 });
+  await expect.soft(saldoContrarioDia).toHaveText('$ 150,00 saldo deudor', { timeout: 500 });
+  await expect.soft(saldoContrarioDia).not.toHaveClass(/bandeja-egreso/, { timeout: 500 });
+  await expect.soft(kpiSaldoCierre).toHaveText('$ 150,00 saldo deudor', { timeout: 500 });
+  await expect.soft(kpiSaldoCierre).not.toHaveClass(/bandeja-egreso/, { timeout: 500 });
+  await expect.soft(saldoTotalMes).toHaveText('$ 150,00 saldo deudor', { timeout: 500 });
+  await expect.soft(saldoTotalMes).not.toHaveClass(/bandeja-egreso/, { timeout: 500 });
   await page.screenshot({ path: info.outputPath('mayor-acreedora-escritorio.png'), fullPage: true });
 
   // Cambiar a cuenta NO renombrada (5.3.02 Energía eléctrica): NO debe mostrar Nombre original.
@@ -248,4 +252,123 @@ test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle 
   expect.soft(resMes.propuestas_pendientes_mes, 'El resultado del mes excluye propuestas descartadas del conteo de pendientes.').toBe(1);
 
   expect(info.errors).toHaveLength(0);
+});
+
+test('Mayor · debe, haber y saldo por naturaleza', async ({ page }, info) => {
+  const { libro, api, escribir, porCodigo } = await prepararLibroD(page, 'Café Inventado del Mayor', '1000000');
+  const caja = porCodigo('1.1.01.01');
+  const proveedores = porCodigo('2.1.01.01');
+  // Es la regularizadora del ejemplo. El plan vigente la numera 1.2.02.
+  const amortizacion = porCodigo('1.2.02');
+  expect(amortizacion).toMatchObject({ tipo: 'activo', naturaleza: 'acreedora' });
+  const amortizaciones = porCodigo('5.3.08');
+  const capital = porCodigo('3.1.01');
+  const banco = await escribir(`${api}/cuentas/alta`, {
+    tipo_cuenta: 'bancos', nombre: 'Banco Inventado Cooperativo de la Plaza',
+  }, 201) as { id: string };
+
+  async function registrar(fecha: string, motivo: string, debe: { id: string }, haber: { id: string }, importe: string) {
+    await escribir(`${api}/asientos`, {
+      fecha, tipo: 'manual', motivo,
+      renglones: [{ cuenta_id: debe.id, debe: importe }, { cuenta_id: haber.id, haber: importe }],
+    }, 201);
+  }
+  await registrar('2026-10-20', 'Saldo inicial de Proveedores', capital, proveedores, '8000,00');
+  await registrar('2026-10-20', 'Saldo inicial de Banco', banco, capital, '1000,00');
+  await registrar('2026-11-03', 'Aporte en efectivo', caja, capital, '5000,00');
+  await registrar('2026-11-04', 'Retiro en efectivo', capital, caja, '2000,00');
+  await registrar('2026-11-05', 'Pago a Proveedores', proveedores, capital, '15000,00');
+  await registrar('2026-11-09', 'Cargo de Proveedores', capital, proveedores, '3000,00');
+  await registrar('2026-11-02', 'Retiro bancario', capital, banco, '3000,00');
+  await registrar('2026-11-07', 'Aporte bancario', banco, capital, '5000,00');
+  await registrar('2026-11-30', 'Amortización de noviembre', amortizaciones, amortizacion, '500,00');
+
+  const tabla = page.getByRole('table', { name: 'Mayor por día' });
+  const resumen = page.getByRole('region', { name: 'Resumen del mes' });
+  const tarjeta = (etiqueta: string) => resumen.locator('.tarjeta', { hasText: `/ ${etiqueta} :` }).locator('.mov-kpi');
+
+  async function abrirMayor(cuenta: { id: string }, mes = '2026-11') {
+    await page.goto(`/mayor?${new URLSearchParams({ libro, cuenta: cuenta.id, mes })}`);
+    await expect(page.getByText('Los movimientos al debe y al haber de la cuenta, con el saldo al cierre de cada día.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('main')).not.toContainText(/entradas|salidas|entró|salió/i);
+    await expect(resumen).not.toContainText(/[+−]/);
+    await expect(tarjeta('Haber'), 'El Haber de las tarjetas se muestra sin color de alerta.').not.toHaveClass(/bandeja-egreso/);
+  }
+
+  async function comprobarResumen(anterior: string, debe: string, haber: string, cierre: string) {
+    await expect(tarjeta('Saldo anterior'), 'El saldo anterior de la tarjeta respeta la naturaleza.').toHaveText(anterior);
+    await expect(tarjeta('Debe')).toHaveText(debe);
+    await expect(tarjeta('Haber')).toHaveText(haber);
+    await expect(tarjeta('Saldo al cierre'), 'El saldo al cierre identifica si el saldo es contrario.').toHaveText(cierre);
+  }
+
+  async function comprobarTabla(filas: [string, string, string, string][]) {
+    await expect(tabla.getByRole('columnheader')).toHaveText(['Día y detalle', 'Debe', 'Haber', 'Saldo del día']);
+    const celdasHaber = tabla.locator('tbody td:nth-child(3)');
+    await expect(celdasHaber.and(page.locator('.bandeja-egreso')), 'Las celdas del Haber se muestran sin color de alerta.').toHaveCount(0);
+    const filasVisibles = tabla.locator('tbody tr');
+    await expect(filasVisibles).toHaveCount(filas.length);
+    for (const [indice, [nombre, debe, haber, saldo]] of filas.entries()) {
+      const celdas = filasVisibles.nth(indice).getByRole('cell');
+      await expect(celdas.nth(0)).toContainText(nombre);
+      await expect(celdas.nth(1)).toHaveText(debe);
+      await expect(celdas.nth(2)).toHaveText(haber);
+      await expect(celdas.nth(3), `Saldo visible en ${nombre}.`).toHaveText(saldo);
+    }
+  }
+
+  await abrirMayor(caja);
+  await comprobarResumen('$ 10.000,00', '$ 5.000,00', '$ 2.000,00', '$ 13.000,00');
+  await comprobarTabla([
+    ['Saldo anterior', '', '', '$ 10.000,00'],
+    ['03/11/2026', '$ 5.000,00', '', '$ 15.000,00'],
+    ['04/11/2026', '', '$ 2.000,00', '$ 13.000,00'],
+    ['Total noviembre 2026', '$ 5.000,00', '$ 2.000,00', '$ 13.000,00'],
+  ]);
+
+  await abrirMayor(proveedores);
+  await comprobarResumen('$ 8.000,00', '$ 15.000,00', '$ 3.000,00', '$ 4.000,00 saldo deudor');
+  await comprobarTabla([
+    ['Saldo anterior', '', '', '$ 8.000,00'],
+    ['05/11/2026', '$ 15.000,00', '', '$ 7.000,00 saldo deudor'],
+    ['09/11/2026', '', '$ 3.000,00', '$ 4.000,00 saldo deudor'],
+    ['Total noviembre 2026', '$ 15.000,00', '$ 3.000,00', '$ 4.000,00 saldo deudor'],
+  ]);
+  await page.screenshot({ path: info.outputPath('acreedor-saldo-contrario.png'), fullPage: true });
+
+  await abrirMayor(proveedores, '2026-10');
+  await comprobarResumen('$ 0,00', '$ 0,00', '$ 8.000,00', '$ 8.000,00');
+  await page.screenshot({ path: info.outputPath('acreedor-saldo-normal.png'), fullPage: true });
+
+  await abrirMayor(proveedores, '2026-12');
+  await comprobarResumen('$ 4.000,00 saldo deudor', '$ 0,00', '$ 0,00', '$ 4.000,00 saldo deudor');
+  await expect(tabla).toHaveCount(0);
+  await expect(page.getByText('Esta cuenta no tiene movimientos en diciembre 2026. Saldo arrastrado: $ 4.000,00 saldo deudor.', { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('mayor-sin-movimientos.png'), fullPage: true });
+
+  await abrirMayor(banco);
+  await comprobarResumen('$ 1.000,00', '$ 5.000,00', '$ 3.000,00', '$ 3.000,00');
+  await comprobarTabla([
+    ['Saldo anterior', '', '', '$ 1.000,00'],
+    ['02/11/2026', '', '$ 3.000,00', '$ 2.000,00 saldo acreedor'],
+    ['07/11/2026', '$ 5.000,00', '', '$ 3.000,00'],
+    ['Total noviembre 2026', '$ 5.000,00', '$ 3.000,00', '$ 3.000,00'],
+  ]);
+  await abrirMayor(amortizacion);
+  await expect(tarjeta('Saldo al cierre'), 'La regularizadora respeta su naturaleza acreedora aunque sea activo.').toHaveText('$ 500,00');
+  await comprobarResumen('$ 0,00', '$ 0,00', '$ 500,00', '$ 500,00');
+  await comprobarTabla([
+    ['Saldo anterior', '', '', '$ 0,00'],
+    ['30/11/2026', '', '$ 500,00', '$ 500,00'],
+    ['Total noviembre 2026', '$ 0,00', '$ 500,00', '$ 500,00'],
+  ]);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await abrirMayor(banco);
+  const retiroBancario = tabla.getByRole('row', { name: /02\/11\/2026/ });
+  await expect(retiroBancario.getByRole('cell').nth(2)).toHaveCSS('white-space', 'nowrap');
+  await expect(retiroBancario.getByRole('cell').nth(3)).toHaveCSS('white-space', 'nowrap');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await retiroBancario.getByText('saldo acreedor', { exact: true }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('banco-celular.png'), fullPage: true });
 });

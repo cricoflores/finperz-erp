@@ -112,13 +112,15 @@ probar_control movimientos-mayor-resultado 'R1-D · Movimientos' \
   'El asiento importado muestra archivo, renglón y quién confirmó.' \
   'La cuenta base renombrada muestra su nombre original.' \
   'La cuenta no renombrada no muestra nombre original.' \
-  'El mayor de una cuenta acreedora muestra su saldo normal en positivo y sin rojo.' \
-  'El mayor de una cuenta acreedora muestra en rojo y negativo solo el saldo contrario a su naturaleza.' \
-  'El saldo al cierre y el total del mayor respetan la naturaleza de la cuenta.' \
   'El resultado del mes muestra las propinas aparte sin sumarlas a ventas.' \
   'El filtro hasta excluye asientos posteriores a la fecha elegida.' \
   'La búsqueda de texto escapa los comodines % y _.' \
   'El mayor rechaza cuentas no imputables.' \
   'El mayor rechaza una cuenta de otro libro del mismo dueño.' \
   'El resultado del mes excluye propuestas descartadas del conteo de pendientes.'
+probar_control mayor-haber-rojo 'Mayor · debe, haber y saldo por naturaleza' 'Las celdas del Haber se muestran sin color de alerta.'
+probar_control mayor-sin-leyenda 'Mayor · debe, haber y saldo por naturaleza' 'El saldo al cierre identifica si el saldo es contrario.'
+probar_control mayor-sin-naturaleza 'Mayor · debe, haber y saldo por naturaleza' 'El saldo anterior de la tarjeta respeta la naturaleza.'
+probar_control mayor-tipo 'Mayor · debe, haber y saldo por naturaleza' 'La regularizadora respeta su naturaleza acreedora aunque sea activo.'
+probar_control mayor-leyendas-invertidas 'Mayor · debe, haber y saldo por naturaleza' 'El saldo al cierre identifica si el saldo es contrario.'
 comprobar_arbol_limpio

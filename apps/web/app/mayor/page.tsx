@@ -9,6 +9,7 @@ import { VistaDeSesion } from '../historial';
 import { listarLibrosVisibles } from '../libro-actual';
 import { enArgentino } from '../tablero';
 import { elegirMayor } from './acciones';
+import { presentarSaldoMayor } from './saldo';
 
 const etiquetasTipoCuenta: Record<string, string> = {
   activo: 'Activo',
@@ -18,9 +19,9 @@ const etiquetasTipoCuenta: Record<string, string> = {
   egreso: 'Egreso',
 };
 
-function saldoSegunNaturaleza(centavos: string | bigint, naturaleza: string): bigint {
-  const valor = typeof centavos === 'bigint' ? centavos : BigInt(centavos);
-  return naturaleza === 'acreedora' ? -valor : valor;
+function SaldoMayor({ centavos, naturaleza, moneda }: { centavos: string; naturaleza: string; moneda: string }) {
+  const saldo = presentarSaldoMayor(centavos, naturaleza);
+  return <>{formatearCentavos(saldo.centavos, { moneda })}{saldo.leyenda && <> <span className="mayor-saldo-leyenda">{saldo.leyenda}</span></>}</>;
 }
 
 export default async function PaginaMayor({
@@ -64,8 +65,6 @@ export default async function PaginaMayor({
     && mayor.cuenta.nombre_original !== null
     && mayor.cuenta.nombre_original !== mayor.cuenta.nombre;
   const moneda = mayor?.cuenta.moneda ?? activo.monedaBase;
-  const saldoInicialVisible = mayor ? saldoSegunNaturaleza(mayor.saldo_inicial_centavos, mayor.cuenta.naturaleza) : 0n;
-  const saldoFinalVisible = mayor ? saldoSegunNaturaleza(mayor.saldo_final_centavos, mayor.cuenta.naturaleza) : 0n;
 
   return (
     <Disposicion vista="recorrido">
@@ -83,7 +82,7 @@ export default async function PaginaMayor({
           {mayor ? `${mayor.cuenta.nombre}, ${nombreMes(mes)}` : 'Mayor de cuenta'}
         </h1>
         <p className="ayuda">
-          Lo que entró y lo que salió de la cuenta, con el saldo acumulado al cierre de cada día.
+          Los movimientos al debe y al haber de la cuenta, con el saldo al cierre de cada día.
         </p>
 
         <section className="tarjeta mov-bloque" aria-labelledby="selector-mayor">
@@ -139,28 +138,26 @@ export default async function PaginaMayor({
             <section className="mov-kpis" aria-label="Resumen del mes">
               <div className="tarjeta">
                 <p className="etiqueta">/ Saldo anterior :</p>
-                <p className={`mov-kpi monto${saldoInicialVisible < 0n ? ' bandeja-egreso' : ''}`}>
-                  {formatearCentavos(saldoInicialVisible, { moneda })}
-                </p>
-              </div>
-              <div className="tarjeta">
-                <p className="etiqueta">/ Entradas (debe) :</p>
                 <p className="mov-kpi monto">
-                  {formatearCentavos(mayor.debe_mes_centavos, { moneda, conSigno: true })}
+                  <SaldoMayor centavos={mayor.saldo_inicial_centavos} naturaleza={mayor.cuenta.naturaleza} moneda={moneda} />
                 </p>
               </div>
               <div className="tarjeta">
-                <p className="etiqueta">/ Salidas (haber) :</p>
-                <p className="mov-kpi monto bandeja-egreso">
-                  {BigInt(mayor.haber_mes_centavos) > 0n
-                    ? formatearCentavos(-BigInt(mayor.haber_mes_centavos), { moneda })
-                    : formatearCentavos(0n, { moneda })}
+                <p className="etiqueta">/ Debe :</p>
+                <p className="mov-kpi monto">
+                  {formatearCentavos(mayor.debe_mes_centavos, { moneda })}
+                </p>
+              </div>
+              <div className="tarjeta">
+                <p className="etiqueta">/ Haber :</p>
+                <p className="mov-kpi monto">
+                  {formatearCentavos(mayor.haber_mes_centavos, { moneda })}
                 </p>
               </div>
               <div className="tarjeta">
                 <p className="etiqueta">/ Saldo al cierre :</p>
-                <p className={`mov-kpi monto${saldoFinalVisible < 0n ? ' bandeja-egreso' : ''}`}>
-                  {formatearCentavos(saldoFinalVisible, { moneda })}
+                <p className="mov-kpi monto">
+                  <SaldoMayor centavos={mayor.saldo_final_centavos} naturaleza={mayor.cuenta.naturaleza} moneda={moneda} />
                 </p>
               </div>
             </section>
@@ -170,18 +167,18 @@ export default async function PaginaMayor({
               {mayor.dias.length === 0 ? (
                 <p className="ayuda">
                   Esta cuenta no tiene movimientos en {nombreMes(mes)}. Saldo arrastrado:{' '}
-                  <strong className={`monto${saldoInicialVisible < 0n ? ' bandeja-egreso' : ''}`}>
-                    {formatearCentavos(saldoInicialVisible, { moneda })}
+                  <strong className="monto">
+                    <SaldoMayor centavos={mayor.saldo_inicial_centavos} naturaleza={mayor.cuenta.naturaleza} moneda={moneda} />
                   </strong>.
                 </p>
               ) : (
                 <div className="tabla-scroll">
-                  <table className="tabla-fudo" aria-label="Mayor por día">
+                  <table className="tabla-fudo mayor-tabla" aria-label="Mayor por día">
                     <thead>
                       <tr>
                         <th>Día y detalle</th>
-                        <th className="tabla-num">Entradas (debe)</th>
-                        <th className="tabla-num">Salidas (haber)</th>
+                        <th className="tabla-num">Debe</th>
+                        <th className="tabla-num">Haber</th>
                         <th className="tabla-num">Saldo del día</th>
                       </tr>
                     </thead>
@@ -190,12 +187,11 @@ export default async function PaginaMayor({
                         <td>Saldo anterior</td>
                         <td className="tabla-num monto" />
                         <td className="tabla-num monto" />
-                        <td className={`tabla-num monto${saldoInicialVisible < 0n ? ' bandeja-egreso' : ''}`}>
-                          {formatearCentavos(saldoInicialVisible, { moneda })}
+                        <td className="tabla-num monto">
+                          <SaldoMayor centavos={mayor.saldo_inicial_centavos} naturaleza={mayor.cuenta.naturaleza} moneda={moneda} />
                         </td>
                       </tr>
                       {mayor.dias.map((dia) => {
-                        const saldoDiaVisible = saldoSegunNaturaleza(dia.saldo_centavos, mayor.cuenta.naturaleza);
                         return (
                           <tr key={dia.fecha}>
                             <td>
@@ -215,27 +211,23 @@ export default async function PaginaMayor({
                               </ul>
                             </td>
                             <td className="tabla-num monto">
-                              {BigInt(dia.debe_centavos) > 0n ? formatearCentavos(dia.debe_centavos, { moneda, conSigno: true }) : ''}
+                              {BigInt(dia.debe_centavos) > 0n ? formatearCentavos(dia.debe_centavos, { moneda }) : ''}
                             </td>
-                            <td className="tabla-num monto bandeja-egreso">
-                              {BigInt(dia.haber_centavos) > 0n ? formatearCentavos(-BigInt(dia.haber_centavos), { moneda }) : ''}
+                            <td className="tabla-num monto">
+                              {BigInt(dia.haber_centavos) > 0n ? formatearCentavos(dia.haber_centavos, { moneda }) : ''}
                             </td>
-                            <td className={`tabla-num monto${saldoDiaVisible < 0n ? ' bandeja-egreso' : ''}`}>
-                              {formatearCentavos(saldoDiaVisible, { moneda })}
+                            <td className="tabla-num monto">
+                              <SaldoMayor centavos={dia.saldo_centavos} naturaleza={mayor.cuenta.naturaleza} moneda={moneda} />
                             </td>
                           </tr>
                         );
                       })}
                       <tr className="mov-fila-total">
                         <td>Total {nombreMes(mes)}</td>
-                        <td className="tabla-num monto">{formatearCentavos(mayor.debe_mes_centavos, { moneda, conSigno: true })}</td>
-                        <td className="tabla-num monto bandeja-egreso">
-                          {BigInt(mayor.haber_mes_centavos) > 0n
-                            ? formatearCentavos(-BigInt(mayor.haber_mes_centavos), { moneda })
-                            : formatearCentavos(0n, { moneda })}
-                        </td>
-                        <td className={`tabla-num monto${saldoFinalVisible < 0n ? ' bandeja-egreso' : ''}`}>
-                          {formatearCentavos(saldoFinalVisible, { moneda })}
+                        <td className="tabla-num monto">{formatearCentavos(mayor.debe_mes_centavos, { moneda })}</td>
+                        <td className="tabla-num monto">{formatearCentavos(mayor.haber_mes_centavos, { moneda })}</td>
+                        <td className="tabla-num monto">
+                          <SaldoMayor centavos={mayor.saldo_final_centavos} naturaleza={mayor.cuenta.naturaleza} moneda={moneda} />
                         </td>
                       </tr>
                     </tbody>
