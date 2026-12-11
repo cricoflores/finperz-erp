@@ -93,17 +93,30 @@ export function verificadorScram(clave: string, sal = randomBytes(16), iteracion
 }
 
 // GET /rest/v1/ como en ops/piloto/verificar-checklist.sh: 404, 502 o 503 = apagada, sin datos.
+// Con las llaves nuevas (sb_publishable_), Supabase responde 401 en /rest/v1/ cuando la API de datos está apagada.
+// Un 401 también puede ser una llave de otro proyecto: por eso se confirma la llave contra /auth/v1/settings.
 export async function problemaApiDatos(ref: string, llave: string, pedir: typeof fetch = fetch) {
+  const consultar = async (ruta: string) => (await pedir(`https://${ref}.supabase.co${ruta}`, {
+    headers: { apikey: llave }, redirect: 'manual', signal: AbortSignal.timeout(15_000),
+  })).status;
   let codigo: number;
   try {
-    const respuesta = await pedir(`https://${ref}.supabase.co/rest/v1/`, {
-      headers: { apikey: llave }, redirect: 'manual', signal: AbortSignal.timeout(15_000),
-    });
-    codigo = respuesta.status;
+    codigo = await consultar('/rest/v1/');
   } catch {
     return 'No se pudo consultar la API de datos del proyecto.';
   }
-  return [404, 502, 503].includes(codigo) ? '' : `GET /rest/v1/ responde ${codigo}: la API de datos sigue expuesta. Apagala en Project Settings → Data API.`;
+  if ([404, 502, 503].includes(codigo)) return '';
+  if (codigo === 401) {
+    let auth: number;
+    try {
+      auth = await consultar('/auth/v1/settings');
+    } catch {
+      return 'No se pudo consultar la API de datos del proyecto.';
+    }
+    if (auth === 200) return '';
+    return 'La llave pública no corresponde a este proyecto (Auth la rechaza). Revisá FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY.';
+  }
+  return `GET /rest/v1/ responde ${codigo}: la API de datos sigue expuesta. Apagala en Project Settings → Data API.`;
 }
 
 // Una base nueva de Supabase no tiene nada de FINPERZ. Los usuarios de auth están permitidos (paso 1.6 de la guía).

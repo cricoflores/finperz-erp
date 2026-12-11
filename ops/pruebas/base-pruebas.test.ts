@@ -205,15 +205,23 @@ test('migraciones: tienen que estar todas las del repo y ninguna más', () => {
   expect(problemasDeMigraciones([...delRepo, '20990101000000'], delRepo)).toEqual(['hay 1 migraciones que no están en el repo (20990101000000)']);
 });
 
-test('API de datos: 404, 502 o 503 es apagada; cualquier otra respuesta frena', async () => {
+test('API de datos: 404, 502 o 503 es apagada; 401 solo si Auth acepta la llave; el resto frena', async () => {
   const pedidos: { url: string; apikey: string }[] = [];
-  const responder = (codigo: number) => (async (url: string, opciones: RequestInit) => {
+  const responder = (rest: number, auth = 200) => (async (url: string, opciones: RequestInit) => {
     pedidos.push({ url, apikey: (opciones.headers as Record<string, string>).apikey });
-    return new Response(null, { status: codigo });
+    return new Response(null, { status: url.endsWith('/rest/v1/') ? rest : auth });
   }) as unknown as typeof fetch;
   for (const codigo of [404, 502, 503]) expect(await problemaApiDatos(ref, llave, responder(codigo))).toBe('');
   expect(pedidos[0]).toEqual({ url: `https://${ref}.supabase.co/rest/v1/`, apikey: llave });
-  for (const codigo of [200, 401, 301]) {
+  pedidos.length = 0;
+  expect(await problemaApiDatos(ref, llave, responder(401, 200))).toBe('');
+  expect(pedidos.map((p) => p.url)).toEqual([`https://${ref}.supabase.co/rest/v1/`, `https://${ref}.supabase.co/auth/v1/settings`]);
+  for (const auth of [401, 403, 500]) {
+    expect(await problemaApiDatos(ref, llave, responder(401, auth))).toBe(
+      'La llave pública no corresponde a este proyecto (Auth la rechaza). Revisá FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY.',
+    );
+  }
+  for (const codigo of [200, 301, 403]) {
     expect(await problemaApiDatos(ref, llave, responder(codigo))).toBe(
       `GET /rest/v1/ responde ${codigo}: la API de datos sigue expuesta. Apagala en Project Settings → Data API.`,
     );
