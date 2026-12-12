@@ -266,6 +266,7 @@ test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle 
   let asientoExId = '';
   await conPostgres(async (bd) => {
     await bd.begin(async (tx) => {
+      await tx`insert into finperz_privado.altas_autorizadas (correo) values (${correoEx})`;
       await tx`insert into auth.users (id, instance_id, aud, role, email, raw_user_meta_data, created_at, updated_at)
         values (${exId}::uuid, '00000000-0000-0000-0000-000000000000'::uuid, 'authenticated', 'authenticated',
           ${correoEx}, jsonb_build_object('nombre', 'Exmiembro PW Inventado'), now(), now())`;
