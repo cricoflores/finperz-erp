@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { errorDeCuit, formatearCuit, limpiarCuit, posicionEnCuitFormateado } from './cuit';
+import { aplicarCambioCuit, errorDeCuit, formatearCuit, limpiarCuit, posicionEnCuitFormateado } from './cuit';
 
 type PropsCampoCuit = {
   id: string;
@@ -49,26 +49,38 @@ export function CampoCuit({
   function manejarCambio(evento: ChangeEvent<HTMLInputElement>) {
     const crudo = evento.target.value;
     const cursor = evento.target.selectionStart ?? crudo.length;
-    const digitosAntesDelCursor = crudo.slice(0, cursor).replace(/\D/g, '').length;
-    const limpios = limpiarCuit(crudo);
+    const { digitos: limpios, digitosAntesDelCursor } = aplicarCambioCuit(digitos, crudo, cursor);
     alCambiar(limpios);
-    moverCursor(Math.min(digitosAntesDelCursor, limpios.length), limpios.length);
+    moverCursor(digitosAntesDelCursor, limpios.length);
   }
 
   function manejarTecla(evento: KeyboardEvent<HTMLInputElement>) {
-    if (evento.key !== 'Backspace') return;
     const el = evento.currentTarget;
     const inicio = el.selectionStart;
     const fin = el.selectionEnd;
-    if (inicio === null || fin === null || inicio !== fin || inicio === 0) return;
-    // Si el cursor está justo después de un guión, borra el dígito anterior para no trabarse.
-    if (formateado[inicio - 1] === '-') {
+    if (inicio === null || fin === null || inicio !== fin) return;
+
+    if (evento.key === 'Backspace') {
+      if (inicio === 0 || formateado[inicio - 1] !== '-') return;
+      // Si el cursor está justo después de un guion, borra el dígito anterior para no trabarse.
       evento.preventDefault();
       const digitosAntes = formateado.slice(0, inicio).replace(/\D/g, '').length;
       if (digitosAntes === 0) return;
       const nuevos = digitos.slice(0, digitosAntes - 1) + digitos.slice(digitosAntes);
       alCambiar(nuevos);
       moverCursor(digitosAntes - 1, nuevos.length);
+      return;
+    }
+
+    if (evento.key === 'Delete') {
+      if (formateado[inicio] !== '-') return;
+      // Si el cursor está justo antes de un guion, borra el dígito siguiente para no trabarse.
+      evento.preventDefault();
+      const digitosAntes = formateado.slice(0, inicio).replace(/\D/g, '').length;
+      if (digitosAntes >= digitos.length) return;
+      const nuevos = digitos.slice(0, digitosAntes) + digitos.slice(digitosAntes + 1);
+      alCambiar(nuevos);
+      moverCursor(digitosAntes, nuevos.length);
     }
   }
 

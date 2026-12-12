@@ -1,0 +1,20 @@
+--- a/apps/web/app/empezar/campo-cuit.tsx
++++ b/apps/web/app/empezar/campo-cuit.tsx
+@@ -71,17 +71,6 @@ export function CampoCuit({
+       moverCursor(digitosAntes - 1, nuevos.length);
+       return;
+     }
+-
+-    if (evento.key === 'Delete') {
+-      if (formateado[inicio] !== '-') return;
+-      // Si el cursor está justo antes de un guion, borra el dígito siguiente para no trabarse.
+-      evento.preventDefault();
+-      const digitosAntes = formateado.slice(0, inicio).replace(/\D/g, '').length;
+-      if (digitosAntes >= digitos.length) return;
+-      const nuevos = digitos.slice(0, digitosAntes) + digitos.slice(digitosAntes + 1);
+-      alCambiar(nuevos);
+-      moverCursor(digitosAntes, nuevos.length);
+-    }
+   }
+ 
+   const input = (

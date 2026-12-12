@@ -1,4 +1,4 @@
-import { consultarEstructura, ErrorOperacion } from '@finperz/motor';
+import { consultarEstructura, consultarSujeto, ErrorOperacion } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Disposicion } from '../../disposicion';
@@ -20,8 +20,13 @@ export default async function PasoNegocio({ searchParams }: { searchParams: Prom
 
   if (sujetoPendiente) {
     let vista: VistaPendiente;
+    let cuitInicial = '';
     try {
       vista = (await consultarEstructura(persona, sujetoPendiente)) as unknown as VistaPendiente;
+      if (vista.siguiente_paso === 'negocio') {
+        const sujeto = (await consultarSujeto(persona, vista.sujeto_id, null)) as unknown as { cuit: string | null };
+        cuitInicial = sujeto.cuit ?? '';
+      }
     } catch (error) {
       if (error instanceof ErrorOperacion && error.codigo === 'sin_sesion') redirect('/entrar');
       const mensaje = error instanceof ErrorOperacion ? error.message : 'No pudimos cargar el negocio.';
@@ -48,7 +53,7 @@ export default async function PasoNegocio({ searchParams }: { searchParams: Prom
           <EncabezadoDePaso numero={3} titulo={`Tu negocio · ${vista.nombre}`}
             bajada="Contanos qué es y cómo está armado. Con eso elegimos el plan de cuentas y las preguntas que siguen." />
           <FormularioNegocio sinNegocio={false} avisoDeArca={cuestionario.arca.aviso}
-            sujetoId={vista.sujeto_id} nombreInicial={vista.nombre} />
+            sujetoId={vista.sujeto_id} nombreInicial={vista.nombre} cuitInicial={cuitInicial} />
         </VistaDeSesion>
       </Disposicion>
     );

@@ -27,9 +27,9 @@ function mostrar(valor: number) {
 }
 
 export function FormularioNegocio({
-  sinNegocio, avisoDeArca, sujetoId, nombreInicial,
+  sinNegocio, avisoDeArca, sujetoId, nombreInicial, cuitInicial,
 }: {
-  sinNegocio: boolean; avisoDeArca: string; sujetoId?: string; nombreInicial?: string;
+  sinNegocio: boolean; avisoDeArca: string; sujetoId?: string; nombreInicial?: string; cuitInicial?: string;
 }) {
   const [estado, enviar, pendiente] = useActionState(responderNegocio, {});
   const base = useId();
@@ -42,7 +42,7 @@ export function FormularioNegocio({
   const [proximo, avanzar] = useState(0);
   const [retiran, cambiarRetiran] = useState<string[]>([]);
   const [fiscales, elegirFiscales] = useState<'si' | 'despues' | null>(null);
-  const [cuit, escribirCuit] = useState('');
+  const [cuit, escribirCuit] = useState(cuitInicial ?? '');
   const [intentoEnvio, marcarIntentoEnvio] = useState(false);
   const [razon, escribirRazon] = useState('');
   const [condicion, elegirCondicion] = useState<Condicion | null>(null);

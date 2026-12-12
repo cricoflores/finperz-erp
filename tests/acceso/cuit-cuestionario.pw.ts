@@ -58,9 +58,24 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   // Letras, símbolos y dígito 12 no cambian el valor.
   await campoSocio.pressSequentially('abc$%9');
   await expect(campoSocio).toHaveValue('20-12345678-6');
-  // Validar dígito verificador inválido en socio.
+  // Validar dígito verificador inválido en socio (aviso y 0 POST al intentar Seguir).
+  const tarjetaSocio = page.getByRole('region', { name: 'Socio 1' });
+  await tarjetaSocio.getByLabel('Nombre del socio').fill('Socia Uno');
+  await tarjetaSocio.getByLabel('Porcentaje').fill('100');
+  await elegir(page, '¿Querés cargar tus datos fiscales ahora?', 'Después');
   await campoSocio.fill('20-12345678-9');
   await comprobarAvisoAccesible(page, campoSocio, /dígito verificador/i, 'Con dígito verificador inválido muestra aviso y no manda el formulario.');
+  let enviosSocio = 0;
+  const contarPostSocio = (req: { method: () => string }) => {
+    if (req.method() === 'POST') enviosSocio += 1;
+  };
+  page.on('request', contarPostSocio);
+  await page.getByRole('button', { name: 'Seguir' }).click();
+  await page.waitForTimeout(300);
+  page.off('request', contarPostSocio);
+  expect(enviosSocio, 'Con dígito verificador inválido muestra aviso y no manda el formulario.').toBe(0);
+  await expect(page).toHaveURL('/empezar/negocio');
+
   await campoSocio.fill('20-12345678-6');
   const datosConSocio = JSON.parse(await page.locator('input[name="datos"]').inputValue()) as { socios: { cuit: string }[] };
   expect(datosConSocio.socios[0].cuit, 'El formulario envía el CUIT de 11 dígitos sin guiones al motor.').toBe('20123456786');
@@ -70,14 +85,39 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   await elegir(page, '¿Querés cargar tus datos fiscales ahora?', 'Sí');
   const campoNegocio = page.getByLabel('CUIT', { exact: true });
 
-  // Criterio 1 y 2: escribir solo números pone guiones; letras/símbolos y dígito 12 se ignoran.
+  // Criterio 1 y 2: escribir solo números pone guiones; letras/símbolos y dígito 12 (al final o en el medio) no cambian el valor.
   await campoNegocio.click();
   await campoNegocio.pressSequentially('20123456786');
   await expect(campoNegocio, 'El campo CUIT formatea 20123456786 como 20-12345678-6.').toHaveValue('20-12345678-6');
   await campoNegocio.pressSequentially('x!@9');
   await expect(campoNegocio).toHaveValue('20-12345678-6');
 
-  // Borrar funciona sin trabarse en los guiones (borra el dígito final y salta el guión).
+  // Dígito 12 en el medio (cursor después del primer dígito tras el guion) conserva el CUIT sin mutarlo.
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(4, 4);
+  });
+  await campoNegocio.pressSequentially('9');
+  await expect(campoNegocio, 'Con 11 dígitos completos, escribir un dígito 12 en el medio no cambia el CUIT.').toHaveValue('20-12345678-6');
+
+  // Borrar funciona sin trabarse en los guiones con Suprimir (cursor justo antes del primer guion) y con Retroceso.
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(2, 2);
+  });
+  await campoNegocio.press('Delete');
+  await campoNegocio.press('Delete');
+  await expect(campoNegocio, 'Suprimir frente a un guion borra el dígito siguiente sin trabarse.').toHaveValue('20-3456786');
+
+  await campoNegocio.fill('20-12345678-6');
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(3, 3);
+  });
+  await campoNegocio.press('Backspace');
+  await expect(campoNegocio).toHaveValue('21-23456786');
+
+  await campoNegocio.fill('20-12345678-6');
   await campoNegocio.press('Backspace');
   await expect(campoNegocio).toHaveValue('20-12345678');
   await campoNegocio.press('Backspace');
@@ -166,6 +206,15 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
 
   const estadoConDos = await cuestionario(page);
   const tallerId = estadoConDos.otros_negocios[0].sujeto_id as string;
+
+  // === 2b. Criterio 7 en «Tu negocio» de la empresa adicional ===
+  await page.goto(`/empezar/negocio?sujeto=${encodeURIComponent(tallerId)}`);
+  await elegir(page, '¿Cómo está armado tu negocio?', 'A mi nombre');
+  await elegir(page, '¿Querés cargar tus datos fiscales ahora?', 'Sí');
+  await expect(
+    page.getByLabel('CUIT', { exact: true }),
+    'En Tu negocio, la empresa adicional muestra su CUIT guardado con guiones.',
+  ).toHaveValue('20-11111111-2');
 
   // === 3. Pantalla de datos fiscales + Criterio 7 (CUIT guardado se muestra con guiones) ===
   await page.goto(`/empezar/datos-fiscales?sujeto=${encodeURIComponent(tallerId)}`);
