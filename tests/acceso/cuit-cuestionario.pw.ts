@@ -113,6 +113,7 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   ).toHaveValue('20-11345678-6');
 
   await campoNegocio.fill('20-12345678-6');
+  await expect(campoNegocio).toHaveValue('20-12345678-6');
   await campoNegocio.evaluate((el: HTMLInputElement) => {
     el.focus();
     el.setSelectionRange(4, 5);
@@ -151,6 +152,7 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
 
   // 4) Borrar con selección (Backspace sobre un dígito y Delete sobre un rango con guion).
   await campoNegocio.fill('20-12345678-6');
+  await expect(campoNegocio).toHaveValue('20-12345678-6');
   await campoNegocio.evaluate((el: HTMLInputElement) => {
     el.focus();
     el.setSelectionRange(4, 5);
@@ -159,6 +161,7 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   await expect(campoNegocio).toHaveValue('20-13456786');
 
   await campoNegocio.fill('20-12345678-6');
+  await expect(campoNegocio).toHaveValue('20-12345678-6');
   await campoNegocio.evaluate((el: HTMLInputElement) => {
     el.focus();
     el.setSelectionRange(1, 5);
@@ -168,15 +171,18 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
 
   // Borrar funciona sin trabarse en los guiones con Suprimir (cursor justo antes del primer guion) y con Retroceso.
   await campoNegocio.fill('20-12345678-6');
+  await expect(campoNegocio).toHaveValue('20-12345678-6');
   await campoNegocio.evaluate((el: HTMLInputElement) => {
     el.focus();
     el.setSelectionRange(2, 2);
   });
   await campoNegocio.press('Delete');
+  await expect(campoNegocio, 'Suprimir frente a un guion borra el dígito siguiente sin trabarse.').toHaveValue('20-23456786');
   await campoNegocio.press('Delete');
   await expect(campoNegocio, 'Suprimir frente a un guion borra el dígito siguiente sin trabarse.').toHaveValue('20-3456786');
 
   await campoNegocio.fill('20-12345678-6');
+  await expect(campoNegocio).toHaveValue('20-12345678-6');
   await campoNegocio.evaluate((el: HTMLInputElement) => {
     el.focus();
     el.setSelectionRange(3, 3);
@@ -185,6 +191,7 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   await expect(campoNegocio).toHaveValue('21-23456786');
 
   await campoNegocio.fill('20-12345678-6');
+  await expect(campoNegocio).toHaveValue('20-12345678-6');
   await campoNegocio.press('Backspace');
   await expect(campoNegocio).toHaveValue('20-12345678');
   await campoNegocio.press('Backspace');

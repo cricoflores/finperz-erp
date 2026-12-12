@@ -46,7 +46,7 @@ export function CampoCuit({
   const describedBy = [ariaDescribedBy, avisoVisible ? errorId : null].filter(Boolean).join(' ') || undefined;
 
   const estadoRef = useRef({ digitos, formateado, alCambiar });
-  useEffect(() => {
+  useLayoutEffect(() => {
     estadoRef.current = { digitos, formateado, alCambiar };
   }, [digitos, formateado, alCambiar]);
 
@@ -82,7 +82,13 @@ export function CampoCuit({
       if (!resultado.manejado) return;
       evento.preventDefault();
       if (!resultado.cambiado) return;
+      const nuevoFormateado = formatearCuit(resultado.digitos);
+      const pos = posicionEnCuitFormateado(resultado.digitosAntesDelCursor, resultado.digitos.length);
+      estadoRef.current = { digitos: resultado.digitos, formateado: nuevoFormateado, alCambiar: emitir };
       cursorPendienteRef.current = { digitosAntes: resultado.digitosAntesDelCursor, total: resultado.digitos.length };
+      // Actualiza DOM y cursor de inmediato para que teclas repetidas rápidas lean el estado nuevo antes del próximo render.
+      objetivo.value = nuevoFormateado;
+      objetivo.setSelectionRange(pos, pos);
       emitir(resultado.digitos);
     }
 
@@ -95,6 +101,11 @@ export function CampoCuit({
     const crudo = evento.target.value;
     const cursor = evento.target.selectionStart ?? crudo.length;
     const { digitos: limpios, digitosAntesDelCursor } = aplicarCambioCuit(digitos, crudo, cursor);
+    if (limpios === digitos) {
+      cursorPendienteRef.current = null;
+      return;
+    }
+    estadoRef.current = { digitos: limpios, formateado: formatearCuit(limpios), alCambiar };
     cursorPendienteRef.current = { digitosAntes: digitosAntesDelCursor, total: limpios.length };
     alCambiar(limpios);
   }
