@@ -22,6 +22,7 @@ import {
   ejecutarComando,
   guardarTableroInicio,
   importarFudo,
+  listarPropuestas,
   UsuarioAutenticado,
 } from '../../packages/motor/src';
 import {
@@ -80,7 +81,11 @@ async function llamarMcp(token: string, nombre: string, args: Record<string, unk
   const res = await mcp(req);
   expect(res.status).toBe(200);
   const cuerpo = await res.json();
-  return cuerpo.result as { isError?: boolean; structuredContent?: Record<string, unknown> };
+  return cuerpo.result as {
+    isError?: boolean;
+    content?: { type: string; text: string }[];
+    structuredContent?: Record<string, unknown>;
+  };
 }
 
 const correoContador = `contador-inicio-${randomUUID()}@example.com`;
@@ -173,13 +178,18 @@ beforeAll(async () => {
 
   // Noviembre:
   // - V-NOV-1 (02/11 09:15): pago dividido Efectivo $10.000 + Mercado Pago QR $5.000 = 1 ticket de $15.000 (salón)
+  //   + propina de Fudo $1.500 (R1.4: no debe sumar a ventas ni al ticket promedio)
   // - V-NOV-2 (05/11 13:30): PedidosYa $20.000 (delivery)
   // - V-NOV-3 (05/11 17:00): Efectivo $5.000 y anulación -$5.000 (neto 0, no suma ticket ni ventas)
+  // - V-NOV-IA (08/11 16:00): venta «Eliminada» ($8.000) que queda pendiente de revisión (requiere_ia = true, no suma)
+  // - V-NOV-DESC (09/11 16:30): venta «Eliminada» ($6.000) que se descarta (descartada = true, no suma)
   const novBase64 = await crearVentasFudoXlsx(
     [
       ['V-NOV-1', '02/11/2026', '02/11/2026 09:15', 'Cerrada', '15000'],
       ['V-NOV-2', '05/11/2026', '05/11/2026 13:30', 'Cerrada', '20000'],
       ['V-NOV-3', '05/11/2026', '05/11/2026 17:00', 'Cerrada', '5000'],
+      ['V-NOV-IA', '08/11/2026', '08/11/2026 16:00', 'Eliminada', '8000'],
+      ['V-NOV-DESC', '09/11/2026', '09/11/2026 16:30', 'Eliminada', '6000'],
     ],
     [
       ['V-NOV-1', '02/11/2026', 'Efectivo', '10000', 'No'],
@@ -187,6 +197,11 @@ beforeAll(async () => {
       ['V-NOV-2', '05/11/2026', 'PedidosYa', '20000', 'No'],
       ['V-NOV-3', '05/11/2026', 'Efectivo', '5000', 'No'],
       ['V-NOV-3', '05/11/2026', 'Efectivo', '-5000', 'No'],
+      ['V-NOV-IA', '08/11/2026', 'Efectivo', '8000', 'No'],
+      ['V-NOV-DESC', '09/11/2026', 'Efectivo', '6000', 'No'],
+    ],
+    [
+      ['V-NOV-1', '1500', 'No'],
     ],
   );
   await importarFudo(actorDueno, randomUUID(), {
@@ -202,6 +217,27 @@ beforeAll(async () => {
   });
   await ejecutarComando(actorDueno, 'configurar_medio_pago', randomUUID(), {
     libro_id: libroCafeId, nombre: 'PedidosYa', tipo_destino: 'cuenta', cuenta_id: cuentaPedidosYaId, canal: 'delivery',
+  });
+
+  // Aprobar la revisión de la propina de Fudo en V-NOV-1 para poder confirmar el resumen del 02/11,
+  // y descartar V-NOV-DESC para probar que las propuestas descartadas no cuentan en Ventas.
+  const pendientesNov = await listarPropuestas(actorDueno, libroCafeId, 'pendiente');
+  const propConPropina = pendientesNov.find(
+    (p) => p.fudo_venta_id === 'V-NOV-1' && BigInt(p.fudo_propina_centavos ?? '0') > 0n,
+  );
+  if (!propConPropina) throw new Error('Se esperaba la propina de Fudo cargada en V-NOV-1.');
+  expect(propConPropina.fudo_propina_centavos).toBe('150000');
+  await ejecutarComando(actorDueno, 'corregir_propuesta', randomUUID(), {
+    propuesta_id: propConPropina.id, aprobar_revision_propina: true,
+  });
+
+  const propDescartable = pendientesNov.find((p) => p.fudo_venta_id === 'V-NOV-DESC');
+  if (!propDescartable) throw new Error('Se esperaba la venta eliminada V-NOV-DESC para descartar.');
+  await ejecutarComando(actorDueno, 'resolver_venta_fudo', randomUUID(), {
+    libro_id: libroCafeId,
+    propuesta_id: propDescartable.id,
+    decision: 'no_fue_venta',
+    motivo: 'Venta eliminada inventada de prueba',
   });
 
   // Confirmar resúmenes diarios de noviembre (02/11 y 05/11), registrar un gasto de $5.000 y propinas ($1.000 cobradas, $400 repartidas).
@@ -256,8 +292,12 @@ describe('R1-E · Inicio del negocio modular', () => {
     expect(inicio.ventas.ticket_promedio_anterior_centavos).toBe('2000000');
     expect(inicio.ventas.ticket_variacion_decimas).toBe(-125);
 
-    // 3. Ventas por día (30 días en noviembre; mejor día: 5 con $20.000)
+    // 3. Ventas por día (30 días en noviembre; día 2 = $15.000 sin los $1.500 de propina de Fudo;
+    //    días 8 y 9 en $0 porque V-NOV-IA requiere_ia y V-NOV-DESC fue descartada; mejor día: 5 con $20.000)
     expect(inicio.ventas.por_dia).toHaveLength(30);
+    expect(inicio.ventas.por_dia[1]).toEqual({ dia: 2, fecha: '2026-11-02', importe_centavos: '1500000' });
+    expect(inicio.ventas.por_dia[7]).toEqual({ dia: 8, fecha: '2026-11-08', importe_centavos: '0' });
+    expect(inicio.ventas.por_dia[8]).toEqual({ dia: 9, fecha: '2026-11-09', importe_centavos: '0' });
     expect(inicio.ventas.mejor_dia).toEqual({ dia: 5, fecha: '2026-11-05', importe_centavos: '2000000' });
 
     // 4. Ventas por canal (Delivery $20.000 / Salón $15.000)
@@ -376,13 +416,15 @@ describe('R1-E · Inicio del negocio modular', () => {
     expect(porApi).toEqual(porMotor);
     expect(porMcp.structuredContent).toEqual(porMotor);
 
-    // MCP (actor IA) rechazado al intentar modificar el tablero de la persona.
+    // MCP (actor IA) rechazado al intentar modificar el tablero de la persona, por motivo de permiso de actor.
     const guardarMcp = await llamarMcp(tokenMcp, 'guardar_tablero_inicio', {
       sujeto_id: sujetoCafeId,
       clave_idempotencia: randomUUID(),
       datos: { libro_id: libroCafeId, bloques: [{ id: 'k_ventas', ancho: 1 }] },
     });
     expect(guardarMcp.isError).toBe(true);
+    expect(guardarMcp.structuredContent?.estado).toBe(403);
+    expect(String(guardarMcp.structuredContent?.error ?? '')).toMatch(/persona|asistente|permiso|prohibido/i);
   });
 
   test('G5: tercero no ve ni modifica tableros ajenos, con control negativo en rojo al sacar RLS y TRUNCATE', async () => {
@@ -427,6 +469,51 @@ describe('R1-E · Inicio del negocio modular', () => {
       await expect(tx`truncate table public.tableros_inicio`).resolves.toBeDefined();
     });
 
+    // B1 (mitad 1: usuario_id = auth.uid()): el contador con permiso 'ver' en el mismo negocio
+    // NO ve la fila del dueño por SQL directo; si se saca esa mitad de la política, SÍ la vería.
+    await enTransaccionDePrueba(async (tx) => {
+      await comoUsuarioSQL(tx, contador.id, { actor_tipo: 'persona', canal: 'app' });
+      const filasDueno = await tx`
+        select usuario_id from public.tableros_inicio
+        where libro_id = ${libroCafeId}::uuid and usuario_id = ${dueno.id}::uuid
+      `;
+      expect(filasDueno).toHaveLength(0);
+    });
+
+    await enTransaccionDePrueba(async (tx) => {
+      await tx`drop policy tableros_inicio_select on public.tableros_inicio`;
+      await tx`
+        create policy tableros_inicio_select on public.tableros_inicio
+          for select to authenticated
+          using (
+            exists (
+              select 1 from public.libros l
+              where l.id = tableros_inicio.libro_id and public.tiene_permiso(l.sujeto_id, 'ver')
+            )
+          )
+      `;
+      await comoUsuarioSQL(tx, contador.id, { actor_tipo: 'persona', canal: 'app' });
+      const filasDuenoSinMitadUsuario = await tx`
+        select usuario_id from public.tableros_inicio
+        where libro_id = ${libroCafeId}::uuid and usuario_id = ${dueno.id}::uuid
+      `;
+      expect(filasDuenoSinMitadUsuario).toHaveLength(1);
+    });
+
+    // Guardamos una fila propia del contador mientras aún tiene permiso 'ver' para probar la mitad 2.
+    await guardarTableroInicio(actorContador, randomUUID(), {
+      libro_id: libroCafeId,
+      bloques: [{ id: 'k_ventas', ancho: 1 }],
+    });
+    await enTransaccionDePrueba(async (tx) => {
+      await comoUsuarioSQL(tx, contador.id, { actor_tipo: 'persona', canal: 'app' });
+      const filaPropiaConPermiso = await tx`
+        select libro_id from public.tableros_inicio
+        where libro_id = ${libroCafeId}::uuid and usuario_id = ${contador.id}::uuid
+      `;
+      expect(filaPropiaConPermiso).toHaveLength(1);
+    });
+
     // Si el dueño le saca todos los permisos al contador, deja de ver y de poder guardar en el momento.
     await conEstado(cambiarPermisos(solicitud(dueno.token, `/sujetos/${sujetoCafeId}/permisos`, 'PATCH', {
       usuario_id: contador.id, permisos: [],
@@ -442,5 +529,31 @@ describe('R1-E · Inicio del negocio modular', () => {
       ),
       404,
     );
+
+    // B1 (mitad 2: exists ... tiene_permiso(l.sujeto_id, 'ver')): sin permisos, el contador
+    // NO ve ni su propia fila vieja por SQL directo; si se saca esa mitad de la política, SÍ la vería.
+    await enTransaccionDePrueba(async (tx) => {
+      await comoUsuarioSQL(tx, contador.id, { actor_tipo: 'persona', canal: 'app' });
+      const filaPropiaRevocada = await tx`
+        select libro_id from public.tableros_inicio
+        where libro_id = ${libroCafeId}::uuid and usuario_id = ${contador.id}::uuid
+      `;
+      expect(filaPropiaRevocada).toHaveLength(0);
+    });
+
+    await enTransaccionDePrueba(async (tx) => {
+      await tx`drop policy tableros_inicio_select on public.tableros_inicio`;
+      await tx`
+        create policy tableros_inicio_select on public.tableros_inicio
+          for select to authenticated
+          using (usuario_id = auth.uid())
+      `;
+      await comoUsuarioSQL(tx, contador.id, { actor_tipo: 'persona', canal: 'app' });
+      const filaPropiaSinMitadPermiso = await tx`
+        select libro_id from public.tableros_inicio
+        where libro_id = ${libroCafeId}::uuid and usuario_id = ${contador.id}::uuid
+      `;
+      expect(filaPropiaSinMitadPermiso).toHaveLength(1);
+    });
   });
 });
