@@ -6,6 +6,7 @@ import {
   formatearCuit,
   limpiarCuit,
   posicionEnCuitFormateado,
+  reemplazarSeleccionCuit,
 } from './cuit';
 
 describe('CUIT en pantalla (#133 parte b)', () => {
@@ -77,6 +78,40 @@ describe('CUIT en pantalla (#133 parte b)', () => {
     expect(aplicarCambioCuit('20123456786', '20-11111111-2', 13)).toEqual({
       digitos: '20111111112',
       digitosAntesDelCursor: 11,
+    });
+  });
+
+  test('editar con texto seleccionado conserva los dígitos fuera de la selección', () => {
+    // Seleccionando el "2" (índice 3..4) en 20123456786:
+    // - escribir una letra no borra ni cambia el valor.
+    expect(reemplazarSeleccionCuit('20123456786', 3, 4, 'x')).toEqual({
+      digitos: '20123456786',
+      digitosAntesDelCursor: 3,
+      cambiado: false,
+    });
+    // - pegar "abc" tampoco cambia el valor.
+    expect(reemplazarSeleccionCuit('20123456786', 3, 4, 'abc')).toEqual({
+      digitos: '20123456786',
+      digitosAntesDelCursor: 3,
+      cambiado: false,
+    });
+    // - pegar "19" (2 dígitos) sobre 1 dígito seleccionado solo inserta 1 y conserva el "6" final.
+    expect(reemplazarSeleccionCuit('20123456786', 3, 4, '19')).toEqual({
+      digitos: '20113456786',
+      digitosAntesDelCursor: 4,
+      cambiado: true,
+    });
+    // - pegar "20-11111111-2" con todo seleccionado reemplaza todo.
+    expect(reemplazarSeleccionCuit('20123456786', 0, 11, '20-11111111-2')).toEqual({
+      digitos: '20111111112',
+      digitosAntesDelCursor: 11,
+      cambiado: true,
+    });
+    // - sin selección y con 11 dígitos completos, escribir un dígito 12 no cambia nada.
+    expect(reemplazarSeleccionCuit('20123456786', 3, 3, '9')).toEqual({
+      digitos: '20123456786',
+      digitosAntesDelCursor: 3,
+      cambiado: false,
     });
   });
 });

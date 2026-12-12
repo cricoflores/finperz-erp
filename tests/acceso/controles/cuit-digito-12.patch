@@ -1,6 +1,19 @@
 --- a/apps/web/app/empezar/cuit.ts
 +++ b/apps/web/app/empezar/cuit.ts
-@@ -56,7 +56,7 @@ function esInsercionSobreValorCompleto(anterior: string, nuevo: string): boolea
+@@ -66,7 +66,11 @@ export function reemplazarSeleccionCuit(
+   const sufijo = actual.slice(fin);
+   const espacioDisponible = Math.max(0, 11 - prefijo.length - sufijo.length);
+   if (espacioDisponible === 0) {
+-    return { digitos: actual, digitosAntesDelCursor: inicio, cambiado: false };
++    return {
++      digitos: (prefijo + nuevosDigitos + sufijo).slice(0, 11),
++      digitosAntesDelCursor: Math.min(prefijo.length + nuevosDigitos.length, 11),
++      cambiado: true,
++    };
+   }
+   const aInsertar = nuevosDigitos.slice(0, espacioDisponible);
+   return {
+@@ -84,7 +88,7 @@ function esInsercionSobreValorCompleto(anterior: string, nuevo: string): boolea
    for (let j = 0; j < nuevo.length && i < anterior.length; j += 1) {
      if (nuevo[j] === anterior[i]) i += 1;
    }

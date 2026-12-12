@@ -100,7 +100,52 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   await campoNegocio.pressSequentially('9');
   await expect(campoNegocio, 'Con 11 dígitos completos, escribir un dígito 12 en el medio no cambia el CUIT.').toHaveValue('20-12345678-6');
 
+  // Edición con texto seleccionado (seleccionando solo el "2" en 20-12345678-6):
+  // 1) Escribir una letra no borra el dígito seleccionado.
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(4, 5);
+  });
+  await campoNegocio.press('x');
+  await expect(
+    campoNegocio,
+    'Editar con texto seleccionado conserva los dígitos fuera de la selección.',
+  ).toHaveValue('20-12345678-6');
+
+  // 2) Pegar dos dígitos ("19") sobre un solo dígito seleccionado conserva el "6" final fuera de la selección.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(async () => {
+    await navigator.clipboard.writeText('19');
+  });
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(4, 5);
+  });
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(
+    campoNegocio,
+    'Editar con texto seleccionado conserva los dígitos fuera de la selección.',
+  ).toHaveValue('20-11345678-6');
+
+  // 3) Borrar con selección (Backspace sobre un dígito y Delete sobre un rango con guion).
+  await campoNegocio.fill('20-12345678-6');
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(4, 5);
+  });
+  await campoNegocio.press('Backspace');
+  await expect(campoNegocio).toHaveValue('20-13456786');
+
+  await campoNegocio.fill('20-12345678-6');
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(1, 5);
+  });
+  await campoNegocio.press('Delete');
+  await expect(campoNegocio).toHaveValue('23-456786');
+
   // Borrar funciona sin trabarse en los guiones con Suprimir (cursor justo antes del primer guion) y con Retroceso.
+  await campoNegocio.fill('20-12345678-6');
   await campoNegocio.evaluate((el: HTMLInputElement) => {
     el.focus();
     el.setSelectionRange(2, 2);

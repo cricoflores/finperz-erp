@@ -49,6 +49,34 @@ export function posicionEnCuitFormateado(cantidadDigitos: number, longitudTotalD
   return n + 2;
 }
 
+export function reemplazarSeleccionCuit(
+  digitosActuales: string,
+  inicioDigitos: number,
+  finDigitos: number,
+  textoInsertado: string,
+): { digitos: string; digitosAntesDelCursor: number; cambiado: boolean } {
+  const actual = limpiarCuit(digitosActuales);
+  const inicio = Math.max(0, Math.min(inicioDigitos, actual.length));
+  const fin = Math.max(inicio, Math.min(finDigitos, actual.length));
+  const nuevosDigitos = textoInsertado.replace(/\D/g, '');
+  // Letras, símbolos o texto sin dígitos nunca alteran el valor ni borran lo seleccionado.
+  if (nuevosDigitos.length === 0) {
+    return { digitos: actual, digitosAntesDelCursor: inicio, cambiado: false };
+  }
+  const prefijo = actual.slice(0, inicio);
+  const sufijo = actual.slice(fin);
+  const espacioDisponible = Math.max(0, 11 - prefijo.length - sufijo.length);
+  if (espacioDisponible === 0) {
+    return { digitos: actual, digitosAntesDelCursor: inicio, cambiado: false };
+  }
+  const aInsertar = nuevosDigitos.slice(0, espacioDisponible);
+  return {
+    digitos: prefijo + aInsertar + sufijo,
+    digitosAntesDelCursor: prefijo.length + aInsertar.length,
+    cambiado: true,
+  };
+}
+
 // Indica si todos los dígitos de `anterior` siguen en orden dentro de `nuevo`
 // (por ejemplo, al teclear un dígito 12 en cualquier posición sin reemplazar los 11 existentes).
 function esInsercionSobreValorCompleto(anterior: string, nuevo: string): boolean {
