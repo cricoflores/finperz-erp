@@ -354,4 +354,29 @@ describe('importador puro de Fudo (G6 y G8 · encabezados reales confirmados)', 
     });
     await expect(leerFudoVentas(sinColumnaMonto)).rejects.toThrow(/Monto/);
   });
+
+  test('extrae horaVenta desde Creación (texto y Date) y deja null cuando no trae hora', async () => {
+    const { hojaVentas, hojaPagos, ventas, pagos } = ENCABEZADOS_FUDO.ventas;
+    const archivo = await crearXlsx({
+      [hojaVentas]: [
+        ...TITULO_3_FILAS,
+        [ventas.id, ventas.fecha, ventas.creacion, ventas.estado, ventas.total],
+        ['V-H1', '02/11/2026', '02/11/2026 09:35', 'Cerrada', '10000'],
+        ['V-H2', '02/11/2026', new Date(Date.UTC(2026, 10, 2, 16, 20, 0)), 'Cerrada', '15000'],
+        ['V-H3', '02/11/2026', '', 'Cerrada', '5000'],
+      ],
+      [hojaPagos]: [
+        [pagos.ventaId, pagos.fecha, pagos.medioPago, pagos.importe, pagos.cancelado],
+        ['V-H1', '02/11/2026', 'Efectivo', '10000', 'No'],
+        ['V-H2', '02/11/2026', 'Efectivo', '15000', 'No'],
+        ['V-H3', '02/11/2026', 'Efectivo', '5000', 'No'],
+      ],
+    });
+    const res = await leerFudoVentas(archivo);
+    expect(res.movimientos.map((m) => [m.ventaId, m.horaVenta])).toEqual([
+      ['V-H1', 9],
+      ['V-H2', 16],
+      ['V-H3', null],
+    ]);
+  });
 });

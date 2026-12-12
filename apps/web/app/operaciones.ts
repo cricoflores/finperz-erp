@@ -1,7 +1,7 @@
 import {
   aprobarCierre, comandosProducto, costearVentaFudo, consultarApertura, consultarAsiento, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarMayor, consultarPendientesCierre,
-  consultarCuenta, consultarDesvioMp, consultarResultadoMes, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosStockInicial,
-  ejecutarComando, ErrorOperacion, fijarToleranciaDesvioMp, importarArchivo, importarMovimientosMp, importarProductosFudo, importarVentasMp, listarAsientos, listarBilleterasMp, listarCredencialesAsistente,
+  consultarCuenta, consultarDesvioMp, consultarInicioNegocio, consultarResultadoMes, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosStockInicial,
+  ejecutarComando, ErrorOperacion, fijarToleranciaDesvioMp, guardarTableroInicio, importarArchivo, importarMovimientosMp, importarProductosFudo, importarVentasMp, listarAsientos, listarBilleterasMp, listarCredencialesAsistente,
   listarCostosFudoPendientes, listarMovimientosMp, listarProductos, listarPropuestas, listarTiposCuenta, pedidoCatalogoFudo, pedidoCostoFudo,
   prepararCierre, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
   validarClaveIdempotencia, validarEntrada, type ActorOperacion,
@@ -177,6 +177,13 @@ const operacionesMcp = {
     (actor, d) => consultarMayor(actor, d.libro_id, d.cuenta_id, d.mes ?? null)),
   consultar_resultado_mes: operacion(z.strictObject({ ...libro, mes: z.string().optional() }),
     (actor, d) => consultarResultadoMes(actor, d.libro_id, d.mes ?? null)),
+  consultar_inicio_negocio: operacion(z.strictObject({ ...libro, mes: z.string().optional() }),
+    (actor, d) => consultarInicioNegocio(actor, d.libro_id, d.mes ?? null)),
+  guardar_tablero_inicio: operacion(z.strictObject({
+    ...libro,
+    restablecer: z.literal(true).optional(),
+    bloques: z.array(z.strictObject({ id: z.string(), ancho: z.union([z.literal(1), z.literal(2)]) })).optional(),
+  }), (actor, d, clave) => guardarTableroInicio(actor, clave, d), true),
 };
 
 export const herramientasMcp = {
@@ -241,6 +248,8 @@ export const herramientasMcp = {
   revertir_asiento: 'Revertir un asiento está reservado a personas con permiso para confirmar propuestas.',
   consultar_mayor: 'Consultá el mayor de una cuenta para un mes (AAAA-MM), con detalle de la cuenta, saldo inicial y saldo acumulado por día.',
   consultar_resultado_mes: 'Consultá el resultado del mes (AAAA-MM): ingresos, egresos, resultado neto y propinas aparte.',
+  consultar_inicio_negocio: 'Consultá el Inicio del negocio para un mes (AAAA-MM): ventas contra el mes anterior, ventas por día, por canal, por medio de pago y por franja horaria, propinas, resultado, ticket promedio y estado compacto del cierre.',
+  guardar_tablero_inicio: 'Personalizar los bloques, el orden o el ancho del tablero de Inicio está reservado a personas.',
 } satisfies Record<keyof typeof operacionesMcp, string>;
 
 export function operacionMcp(nombre: keyof typeof herramientasMcp) {

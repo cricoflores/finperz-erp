@@ -11,6 +11,10 @@ import { centavosDesdeDecimal, tasaDesdeDecimal } from './dinero';
 import { ErrorOperacion } from './errores';
 import { catalogoEstructura, cuentasDeLaEstructura, datosEstructura, type Estructura } from './estructura';
 import { hoyEnArgentina } from './fecha';
+import {
+  calcularMetricasVentasInicio, datosGuardarTableroInicio, mesAnteriorA, normalizarBloquesInicio,
+  porcentajeDecimas, TABLERO_INICIO_BASE, type BloqueInicioConfig, type FilaVentaFudoInicio, type MetricasVentasInicio,
+} from './inicio';
 import { tableroDelMapa, type CaminoCobro } from './mapa-cobro';
 import { validarClaveIdempotencia, validarEntrada as validar } from './validacion';
 
@@ -21,6 +25,11 @@ export { type FuenteCotizaciones } from './cotizaciones';
 export { validarClaveIdempotencia, validarEntrada } from './validacion';
 export { tienePrefijoDeAsistente } from './formato-credencial';
 export { ENCABEZADOS_FUDO };
+export {
+  BLOQUES_INICIO, datosGuardarTableroInicio, TABLERO_INICIO_BASE,
+  type BloqueInicioConfig, type DefinicionBloqueInicio, type IdBloqueInicio, type MetricasVentasInicio,
+  type VentaPorDia, type VentaPorFranja, type VentaPorGrupo,
+} from './inicio';
 
 const permiso = z.enum(['ver', 'confirmar_propuestas', 'aprobar_cierre']);
 const identificador = z.uuid();
@@ -414,6 +423,7 @@ const datosComando = {
   registrar_asiento: cabeceraAsiento.extend({ renglones: z.array(renglonEnCentavos).min(2).max(1000) }),
   revertir_asiento: z.strictObject({ asiento_id: identificador, fecha: z.iso.date().optional(), motivo: motivo.optional() }),
   cargar_plan_gastronomia: z.object({ libro_id: identificador }),
+  guardar_tablero_inicio: datosGuardarTableroInicio,
   desactivar_cuenta: cuentaEnLibro,
   borrar_cuenta: cuentaEnLibro,
   guardar_cotizacion_manual: pedidoCotizacion.extend({
@@ -491,6 +501,7 @@ function traducirErrorDb(
       || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro'
       || comando === 'fijar_fecha_arranque' || comando === 'importar_productos_fudo'
       || comando === 'costear_venta_fudo' || comando === 'importar_ventas_mp' || comando === 'fijar_tolerancia_desvio_mp'
+      || comando === 'guardar_tablero_inicio'
       || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
@@ -1550,6 +1561,7 @@ export async function importarFudo(usuario: ActorOperacion, clave: unknown, entr
         estado_origen: m.estadoOrigen,
         de_caja: m.deCaja,
         caja: m.caja,
+        hora_venta: m.horaVenta !== null && m.horaVenta !== undefined ? String(m.horaVenta) : null,
       },
       requiere_ia: m.requiereIa,
     })),
@@ -2162,4 +2174,200 @@ export function importarCreditosMp(usuario: ActorOperacion, clave: unknown, entr
   return ejecutarComando(usuario, 'importar_creditos_mp', idempotencia, {
     ...pedido, filas: movimientos, huella: createHash('sha256').update(JSON.stringify(movimientos)).digest('hex'),
   });
+}
+
+export type InicioNegocio = Readonly<{
+  libro_id: string;
+  mes: string;
+  mes_anterior: string;
+  moneda: string;
+  tiene_actividad: boolean;
+  personalizado: boolean;
+  bloques: BloqueInicioConfig[];
+  ventas: MetricasVentasInicio;
+  resultado: Readonly<{
+    total_ingresos_centavos: string;
+    total_egresos_centavos: string;
+    resultado_centavos: string;
+    margen_decimas: number | null;
+    propuestas_pendientes_mes: number;
+  }>;
+  propinas: Readonly<{
+    cobradas_centavos: string;
+    repartidas_centavos: string;
+    saldo_mes_centavos: string;
+  }>;
+  cierre: Readonly<{
+    estado: string;
+    resultado_control: string | null;
+    propuestas_pendientes: number;
+    medios_pendientes: string[];
+    faltantes: string[];
+  }>;
+}>;
+
+export function consultarInicioNegocio(usuario: ActorOperacion, libro: string, mes?: string | null): Promise<InicioNegocio> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const periodo = mes === undefined || mes === null || mes === '' ? hoyEnArgentina().slice(0, 7) : validar(mesContable, mes, 'mes');
+  const periodoAnterior = mesAnteriorA(periodo);
+  const inicioMes = `${periodo}-01`;
+  const inicioMesAnterior = `${periodoAnterior}-01`;
+
+  return comoUsuario(usuario, async (tx) => {
+    const registro = await tx.selectFrom('libros').select(['id', 'moneda_base']).where('id', '=', libroId).executeTakeFirst();
+    if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+
+    const { rows: [meta] } = await sql<{
+      bloques: unknown;
+      personalizado: boolean;
+      tiene_actividad: boolean;
+      resumen_cierre: {
+        estado: string; resultado_control: string | null; propuestas_pendientes: number; faltantes: string[];
+      };
+      medios_pendientes: string[];
+    }>`
+      select
+        (select t.bloques from public.tableros_inicio t
+          where t.usuario_id = auth.uid() and t.libro_id = ${libroId}::uuid) as bloques,
+        exists (select 1 from public.tableros_inicio t
+          where t.usuario_id = auth.uid() and t.libro_id = ${libroId}::uuid) as personalizado,
+        (exists (select 1 from public.asientos a where a.libro_id = ${libroId}::uuid and a.tipo <> 'apertura')
+          or exists (select 1 from public.propuestas p where p.libro_id = ${libroId}::uuid and not p.descartada)
+          or exists (select 1 from public.tableros_inicio t where t.usuario_id = auth.uid() and t.libro_id = ${libroId}::uuid)
+        ) as tiene_actividad,
+        public.consultar_pendientes_cierre(${libroId}::uuid, ${inicioMes}::date) as resumen_cierre,
+        coalesce((select array_agg(mp.nombre order by mp.nombre_normalizado)
+          from public.medios_pago mp where mp.libro_id = ${libroId}::uuid and mp.estado = 'pendiente'), '{}'::text[]) as medios_pendientes
+    `.execute(tx);
+
+    const { rows: filasFudo } = await sql<{
+      fecha: string;
+      importe_neto_centavos: string;
+      fudo_venta_id: string | null;
+      canal: 'salon' | 'delivery' | null;
+      medio_nombre: string | null;
+      hora_venta: number | null;
+    }>`
+      select
+        to_char(p.fecha, 'YYYY-MM-DD') as fecha,
+        (case when p.fudo_tipo = 'anulacion' or p.sentido = 'salida' then -p.importe else p.importe end)::text as importe_neto_centavos,
+        p.fudo_venta_id,
+        mp.canal,
+        mp.nombre as medio_nombre,
+        case when coalesce(p.fudo_detalle->>'hora_venta', '') ~ '^[0-9]{1,2}$'
+          and (p.fudo_detalle->>'hora_venta')::integer between 0 and 23
+          then (p.fudo_detalle->>'hora_venta')::integer else null end as hora_venta
+      from public.propuestas p
+        left join public.medios_pago mp on mp.id = p.medio_pago_id
+      where p.libro_id = ${libroId}::uuid
+        and p.fudo_tipo in ('venta', 'anulacion')
+        and not p.descartada
+        and not p.requiere_ia
+        and p.fecha >= ${inicioMesAnterior}::date
+        and p.fecha < (${inicioMes}::date + interval '1 month')::date
+      order by p.fecha, p.id
+    `.execute(tx);
+
+    const filasMes: FilaVentaFudoInicio[] = [];
+    const filasAnterior: FilaVentaFudoInicio[] = [];
+    for (const fila of filasFudo) {
+      if (fila.fecha.startsWith(periodo)) filasMes.push(fila);
+      else if (fila.fecha.startsWith(periodoAnterior)) filasAnterior.push(fila);
+    }
+
+    const ventas = calcularMetricasVentasInicio(periodo, filasMes, filasAnterior);
+
+    const { rows: cuentasResultado } = await sql<{ tipo: string; importe_centavos: string }>`
+      select c.tipo,
+        (case when c.tipo = 'ingreso' then sum(r.haber - r.debe) else sum(r.debe - r.haber) end)::text as importe_centavos
+      from public.renglones r
+        join public.asientos a on a.id = r.asiento_id
+        join public.cuentas c on c.id = r.cuenta_id
+      where a.libro_id = ${libroId}::uuid
+        and c.tipo in ('ingreso', 'egreso')
+        and a.fecha >= ${inicioMes}::date
+        and a.fecha < (${inicioMes}::date + interval '1 month')::date
+      group by c.tipo
+    `.execute(tx);
+
+    let totalIngresos = 0n;
+    let totalEgresos = 0n;
+    for (const fila of cuentasResultado) {
+      if (fila.tipo === 'ingreso') totalIngresos += BigInt(fila.importe_centavos);
+      else if (fila.tipo === 'egreso') totalEgresos += BigInt(fila.importe_centavos);
+    }
+    const resultadoNeto = totalIngresos - totalEgresos;
+
+    const { rows: [propinas] } = await sql<{
+      cobradas_centavos: string; repartidas_centavos: string; saldo_mes_centavos: string;
+    }>`
+      select coalesce(sum(r.haber), 0)::text as cobradas_centavos,
+        coalesce(sum(r.debe), 0)::text as repartidas_centavos,
+        coalesce(sum(r.haber - r.debe), 0)::text as saldo_mes_centavos
+      from public.renglones r
+        join public.asientos a on a.id = r.asiento_id
+        join public.cuentas c on c.id = r.cuenta_id
+      where a.libro_id = ${libroId}::uuid
+        and c.rol = 'propinas'
+        and a.fecha >= ${inicioMes}::date
+        and a.fecha < (${inicioMes}::date + interval '1 month')::date
+    `.execute(tx);
+
+    const { rows: [pendientesMes] } = await sql<{ cantidad: number }>`
+      select count(*)::int as cantidad
+      from public.propuestas p
+      where p.libro_id = ${libroId}::uuid
+        and p.estado = 'pendiente'
+        and not p.descartada
+        and p.fecha >= ${inicioMes}::date
+        and p.fecha < (${inicioMes}::date + interval '1 month')::date
+    `.execute(tx);
+
+    const faltantes = [...meta.resumen_cierre.faltantes];
+    if (meta.medios_pendientes.length > 0 && meta.resumen_cierre.estado !== 'cerrado') {
+      faltantes.push('medios_pago_sin_asignar');
+    }
+
+    return {
+      libro_id: libroId,
+      mes: periodo,
+      mes_anterior: periodoAnterior,
+      moneda: registro.moneda_base,
+      tiene_actividad: meta.tiene_actividad,
+      personalizado: meta.personalizado,
+      bloques: meta.personalizado ? normalizarBloquesInicio(meta.bloques) : [...TABLERO_INICIO_BASE],
+      ventas,
+      resultado: {
+        total_ingresos_centavos: totalIngresos.toString(),
+        total_egresos_centavos: totalEgresos.toString(),
+        resultado_centavos: resultadoNeto.toString(),
+        margen_decimas: totalIngresos > 0n ? porcentajeDecimas(resultadoNeto, totalIngresos) : null,
+        propuestas_pendientes_mes: pendientesMes.cantidad,
+      },
+      propinas,
+      cierre: {
+        estado: meta.resumen_cierre.estado,
+        resultado_control: meta.resumen_cierre.resultado_control,
+        propuestas_pendientes: meta.resumen_cierre.propuestas_pendientes,
+        medios_pendientes: meta.medios_pendientes,
+        faltantes,
+      },
+    };
+  });
+}
+
+export type RespuestaTableroInicio = Readonly<{
+  libro_id: string;
+  personalizado: boolean;
+  bloques: BloqueInicioConfig[];
+}>;
+
+export async function guardarTableroInicio(
+  usuario: ActorOperacion,
+  clave: unknown,
+  entrada: unknown,
+): Promise<RespuestaTableroInicio> {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const pedido = validar(datosGuardarTableroInicio, entrada);
+  return (await ejecutarComando(usuario, 'guardar_tablero_inicio', idempotencia, pedido)) as unknown as RespuestaTableroInicio;
 }

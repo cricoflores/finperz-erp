@@ -1,9 +1,10 @@
 import Link from 'next/link';
-import type { ActorOperacion } from '@finperz/motor';
+import { BLOQUES_INICIO, type ActorOperacion } from '@finperz/motor';
 import type { ReactNode } from 'react';
 import { EnlaceBandeja } from './bandeja/enlace';
 import { Disposicion } from './disposicion';
 import { VistaDeSesion } from './historial';
+import { InicioModular } from './inicio/vista-inicio';
 import { enArgentino, type Tablero } from './tablero';
 
 function Salir() {
@@ -100,6 +101,50 @@ export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; ta
               </Link>
             )}
           </nav>
+          <Salir />
+        </VistaDeSesion>
+      </Disposicion>
+    );
+  }
+  if (tablero.mostrarInicioModular && tablero.inicio) {
+    return (
+      <Disposicion vista="recorrido">
+        <VistaDeSesion>
+          <SelectorNegocios negocios={negocios} activoId={sujetoId} />
+          <nav className="acciones bandeja-menu" aria-label="Menú del negocio">
+            <Link className="boton boton--secundario" href={`/?sujeto=${encodeURIComponent(sujetoId)}`} aria-current="page">
+              Inicio
+            </Link>
+            <EnlaceBandeja persona={persona} libroId={libroId} />
+            <Link className="boton boton--secundario" href={`/movimientos?libro=${encodeURIComponent(libroId)}`}>
+              Movimientos
+            </Link>
+            <Link className="boton boton--secundario" href={`/mayor?libro=${encodeURIComponent(libroId)}&mes=${encodeURIComponent(tablero.inicio.mes)}`}>
+              Mayor
+            </Link>
+            <Link className="boton boton--secundario" href={`/resultado?libro=${encodeURIComponent(libroId)}&mes=${encodeURIComponent(tablero.inicio.mes)}`}>
+              Resultado
+            </Link>
+            <Link className="boton boton--secundario" href={`/importar/fudo?libro=${encodeURIComponent(libroId)}`}>
+              Importar Fudo
+            </Link>
+            <Link className="boton boton--secundario" href={`/configuracion/medios-pago?libro=${encodeURIComponent(libroId)}`}>
+              Medios de pago
+            </Link>
+            {esDueno && (
+              <Link className="boton boton--secundario" href={`/configuracion/cuentas/nueva?libro=${encodeURIComponent(libroId)}`}>
+                Nueva cuenta
+              </Link>
+            )}
+          </nav>
+          <InicioModular
+            inicio={tablero.inicio}
+            catalogo={BLOQUES_INICIO}
+            sujetoId={sujetoId}
+            negocio={negocio}
+            esDueno={esDueno}
+            apruebaCierre={apruebaCierre}
+          />
           <Salir />
         </VistaDeSesion>
       </Disposicion>

@@ -21,6 +21,7 @@ export type MovimientoFudo = Readonly<{
   caja: string | null;
   tipoMovimiento: TipoMovimientoFudo;
   requiereIa: boolean;
+  horaVenta?: number | null;
 }>;
 
 export type ResumenFudo = Readonly<{
