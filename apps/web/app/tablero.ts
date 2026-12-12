@@ -1,6 +1,6 @@
 import {
-  consultarApertura, consultarMapaCobro, consultarPermiso, consultarStockInicial, consultarSujeto, ErrorOperacion, listarSujetos,
-  type ActorOperacion,
+  consultarApertura, consultarInicioNegocio, consultarMapaCobro, consultarPermiso, consultarStockInicial, consultarSujeto, ErrorOperacion, listarSujetos,
+  type ActorOperacion, type InicioNegocio,
 } from '@finperz/motor';
 import type { Cuestionario } from './empezar/cuestionario';
 
@@ -20,6 +20,8 @@ export type Tablero = {
   esDueno: boolean;
   apruebaCierre: boolean;
   abierto: boolean;
+  mostrarInicioModular: boolean;
+  inicio: InicioNegocio | null;
 };
 
 const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -47,7 +49,12 @@ async function puede(persona: ActorOperacion, sujetoId: string, permiso: 'aproba
 }
 
 // Todo sale de las consultas del motor: la pantalla no calcula controles ni decide qué puede ver cada persona.
-export async function cargarTablero(persona: ActorOperacion, sujetoId: string, cuestionario: Cuestionario | null): Promise<Tablero> {
+export async function cargarTablero(
+  persona: ActorOperacion,
+  sujetoId: string,
+  cuestionario: Cuestionario | null,
+  mesSolicitado?: string | null,
+): Promise<Tablero> {
   const sujeto = (await consultarSujeto(persona, sujetoId, null)) as unknown as {
     id: string; nombre: string; cuit: string | null; tipo_negocio?: string | null; libros: { id: string }[];
   };
@@ -61,11 +68,19 @@ export async function cargarTablero(persona: ActorOperacion, sujetoId: string, c
     sujetoId: sujeto.id, libroId, negocio: sujeto.nombre, negocios, esDueno,
     apruebaCierre: esDueno || await puede(persona, sujeto.id, 'aprobar_cierre'),
   };
-  if (!apertura.abierto) return { ...base, abierto: false, fechaDeArranque: '', mes: '', controles: 0, pendientes: [] };
+  if (!apertura.abierto) {
+    return {
+      ...base, abierto: false, fechaDeArranque: '', mes: '', controles: 0, pendientes: [],
+      mostrarInicioModular: false, inicio: null,
+    };
+  }
 
   const fechaDeArranque = apertura.fecha_arranque!;
-  const mapa = (await consultarMapaCobro(persona, libroId)) as unknown as { cantidad_controles: number };
-  const stock = (await consultarStockInicial(persona, libroId)) as unknown as { modo: 'detalle' | 'total' | 'despues' | null };
+  const [mapa, stock, inicio] = await Promise.all([
+    consultarMapaCobro(persona, libroId) as Promise<{ cantidad_controles: number }>,
+    consultarStockInicial(persona, libroId) as Promise<{ modo: 'detalle' | 'total' | 'despues' | null }>,
+    consultarInicioNegocio(persona, libroId, mesSolicitado ?? null),
+  ]);
   const pendientes: PendienteDelTablero[] = [];
   if (stock.modo === 'despues') {
     pendientes.push({ codigo: 'stock', texto: 'Falta el stock inicial: podés cargar el mes, pero no cerrarlo sin él.' });
@@ -97,6 +112,8 @@ export async function cargarTablero(persona: ActorOperacion, sujetoId: string, c
   return {
     ...base, abierto: true, fechaDeArranque, mes: meses[parseInt(fechaDeArranque.split('-')[1], 10) - 1],
     controles: mapa.cantidad_controles, pendientes,
+    mostrarInicioModular: Boolean(mesSolicitado) || inicio.tiene_actividad,
+    inicio,
   };
 }
 

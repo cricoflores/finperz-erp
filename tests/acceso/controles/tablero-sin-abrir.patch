@@ -4,7 +4,7 @@ index 8882cca..63278c6 100644
 +++ b/apps/web/app/page.tsx
 @@ -21,6 +21,6 @@ export default async function Inicio() {
    if (!estaCompleto(cuestionario)) redirect('/empezar');
-   const tablero = await cargarTablero(persona, cuestionario.sujeto.id, cuestionario);
+   const tablero = await cargarTablero(persona, cuestionario.sujeto.id, cuestionario, mesSolicitado);
    // Sin apertura todavía no hay tablero: las pantallas del paso 5 al 7 llegan en otra ficha.
 -  if (!tablero.abierto) redirect('/empezar/resumen');
 +

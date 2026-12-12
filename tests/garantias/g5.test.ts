@@ -7,6 +7,7 @@ import { POST as crearSubcuenta } from '../../apps/web/app/api/v1/cuentas/[id]/s
 import { POST as registrarAsiento } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
 import { POST as prepararCierre } from '../../apps/web/app/api/v1/libros/[id]/periodos/route';
 import { GET as consultarStock, PUT as guardarStock } from '../../apps/web/app/api/v1/libros/[id]/stock-inicial/route';
+import { PUT as guardarInicio } from '../../apps/web/app/api/v1/libros/[id]/inicio/route';
 import { POST as importar } from '../../apps/web/app/api/v1/libros/[id]/importaciones/route';
 import { PATCH as corregirPropuesta } from '../../apps/web/app/api/v1/propuestas/[id]/route';
 import { POST as revertirAsiento } from '../../apps/web/app/api/v1/asientos/[id]/reversa/route';
@@ -74,6 +75,9 @@ beforeAll(async () => {
   await conEstado(cargarPlan(solicitud(dueno.token, ruta, 'POST'), contexto(libroCafeId)), 201);
   await conEstado(guardarStock(solicitud(dueno.token, `/libros/${libroCafeId}/stock-inicial`, 'PUT', {
     modo: 'total', total_centavos: '25000',
+  }), contexto(libroCafeId)), 200);
+  await conEstado(guardarInicio(solicitud(dueno.token, `/libros/${libroCafeId}/inicio`, 'PUT', {
+    bloques: [{ id: 'k_ventas', ancho: 1 }],
   }), contexto(libroCafeId)), 200);
   const plan = await conEstado(listarCuentas(solicitud(dueno.token, ruta), contexto(libroCafeId)), 200);
   cuentaConMovimientos = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.01.01').id;
@@ -320,7 +324,7 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.medios_pago').toHaveLength(0);
   expect(await bd`select id from public.billeteras_mp where libro_id = ${libroCafeId}`,
     'aislamiento de public.billeteras_mp').toHaveLength(0);
-  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela']) {
+  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela', 'tableros_inicio']) {
     expect(await bd`select libro_id from public.${bd(tabla)} where libro_id = ${libroCafeId}`,
       `aislamiento de public.${tabla}`).toHaveLength(0);
   }

@@ -45,6 +45,22 @@ function fechaDesdeDate(fecha: Date): string {
   return `${anio}-${mes}-${dia}`;
 }
 
+function horaDesdeCelda(valor: ExcelJS.CellValue, aceptarMedianoche = false): number | null {
+  if (valor === null || valor === undefined) return null;
+  if (valor instanceof Date && !isNaN(valor.getTime())) {
+    const h = valor.getUTCHours();
+    const m = valor.getUTCMinutes();
+    const s = valor.getUTCSeconds();
+    if (!aceptarMedianoche && h === 0 && m === 0 && s === 0) return null;
+    return h;
+  }
+  const texto = textoDeCelda(valor);
+  if (!texto) return null;
+  const match = /(?:^|[T\s])([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?/.exec(texto);
+  if (!match) return null;
+  return parseInt(match[1], 10);
+}
+
 function fechaIsoDesdeCelda(valor: ExcelJS.CellValue, linea: number, hoja: string): string {
   if (valor instanceof Date && !isNaN(valor.getTime())) {
     return fechaDesdeDate(valor);
@@ -256,6 +272,8 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
   // 1. Leer hoja Ventas (encabezado detectado, fila 4 en Fudo real por 3 filas de título).
   const encVentas = detectarEncabezado(hojaVentas, [cfg.ventas.id, cfg.ventas.fecha, cfg.ventas.total]);
   const colVId = columnaObligatoria(encVentas.columnas, cfg.ventas.id, hojaVentas.name, encVentas.filaEncabezado);
+  const colVFecha = columnaObligatoria(encVentas.columnas, cfg.ventas.fecha, hojaVentas.name, encVentas.filaEncabezado);
+  const colVCreacion = columnaOpcional(encVentas.columnas, cfg.ventas.creacion);
   const colVTotal = columnaObligatoria(encVentas.columnas, cfg.ventas.total, hojaVentas.name, encVentas.filaEncabezado);
   const colVEstado = columnaOpcional(encVentas.columnas, cfg.ventas.estado);
   const colVCliente = columnaOpcional(encVentas.columnas, cfg.ventas.cliente);
@@ -267,6 +285,7 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
     cliente: string | null;
     comentario: string | null;
     totalCentavos: bigint;
+    horaVenta: number | null;
   };
   const ventasPorId = new Map<string, InfoVenta>();
 
@@ -277,12 +296,15 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
     if (!id) continue;
     const estadoOriginal = colVEstado ? textoDeCelda(fila.getCell(colVEstado).value) || null : null;
     const totalCentavos = centavosDesdeCelda(fila.getCell(colVTotal).value, i, hojaVentas.name, cfg.ventas.total);
+    const horaCreacion = colVCreacion ? horaDesdeCelda(fila.getCell(colVCreacion).value, true) : null;
+    const horaFecha = horaDesdeCelda(fila.getCell(colVFecha).value, false);
     ventasPorId.set(id, {
       estadoOriginal,
       estadoNorm: estadoOriginal ? normalizarClave(estadoOriginal) : '',
       cliente: colVCliente ? textoDeCelda(fila.getCell(colVCliente).value) || null : null,
       comentario: colVComentario ? textoDeCelda(fila.getCell(colVComentario).value) || null : null,
       totalCentavos,
+      horaVenta: horaCreacion ?? horaFecha,
     });
   }
 
@@ -432,6 +454,7 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
       caja: colCaja ? textoDeCelda(fila.getCell(colCaja).value) || null : null,
       tipoMovimiento: esAnulacion ? 'anulacion' : 'venta',
       requiereIa,
+      horaVenta: venta?.horaVenta ?? horaDesdeCelda(fila.getCell(colFecha).value, false),
     }));
   }
 
