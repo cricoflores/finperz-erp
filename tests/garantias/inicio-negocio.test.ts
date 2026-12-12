@@ -29,6 +29,7 @@ import {
   comoUsuarioSQL,
   conEstado,
   contexto,
+  despacharCorreosDePrueba,
   enTransaccionDePrueba,
   entrar,
   liberarMotor,
@@ -140,10 +141,11 @@ beforeAll(async () => {
   const listaSujetos = await conEstado(consultarSujetoApi(solicitud(dueno.token, '/sujetos')), 200);
   expect(listaSujetos.length).toBeGreaterThanOrEqual(2);
 
-  // 2. Invitar al contador con solo 'ver'.
+  // 2. Invitar al contador con solo 'ver' y drenar el correo encolado para no dejar pendientes a otras pruebas.
   const { id: invId } = await conEstado(invitarContador(solicitud(dueno.token, `/sujetos/${sujetoCafeId}/invitaciones`, 'POST', {
     correo: correoContador,
   }), contexto(sujetoCafeId)), 201);
+  await despacharCorreosDePrueba();
   await conEstado(aceptarInvitacion(solicitud(contador.token, '/invitaciones', 'POST', { invitacion_id: invId })), 201);
 
   // 3. Credencial MCP para G7.
@@ -267,6 +269,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
+  await despacharCorreosDePrueba();
   await liberarMotor();
 });
 
@@ -382,9 +385,34 @@ describe('R1-E · Inicio del negocio modular', () => {
     await guardarTableroInicio(actorContador, randomUUID(), { libro_id: libroCafeId, restablecer: true });
     expect((await consultarInicioNegocio(actorContador, libroCafeId, '2026-11')).personalizado).toBe(false);
     expect((await consultarInicioNegocio(actorDueno, libroCafeId, '2026-11')).bloques).toEqual(disenoDueno);
+
+    // G5 / d6: guardar y restablecer dejan rastro en public.auditoria con accion 'guardar_tablero_inicio'.
+    await enTransaccionDePrueba(async (tx) => {
+      const filasGuardar = await tx`
+        select actor_id, detalle
+        from public.auditoria
+        where sujeto_id = ${sujetoCafeId}::uuid
+          and accion = 'guardar_tablero_inicio'
+          and actor_id = ${dueno.id}::uuid
+          and detalle->>'libro_id' = ${libroCafeId}
+          and (detalle->>'cantidad_bloques')::int = ${disenoDueno.length}
+      `;
+      expect(filasGuardar.length).toBeGreaterThanOrEqual(1);
+
+      const filasRestablecer = await tx`
+        select actor_id, detalle
+        from public.auditoria
+        where sujeto_id = ${sujetoCafeId}::uuid
+          and accion = 'guardar_tablero_inicio'
+          and actor_id = ${contador.id}::uuid
+          and detalle->>'libro_id' = ${libroCafeId}
+          and (detalle->>'restablecido')::boolean = true
+      `;
+      expect(filasRestablecer.length).toBeGreaterThanOrEqual(1);
+    });
   });
 
-  test('rechaza bloques inválidos, duplicados o ancho 2 en tarjeta KPI', async () => {
+  test('rechaza bloques inválidos, duplicados o ancho 2 en tarjeta KPI (en API y en SQL directo)', async () => {
     await conEstado(guardarInicioApi(
       solicitud(dueno.token, `/libros/${libroCafeId}/inicio`, 'PUT', { bloques: [{ id: 'k_ventas', ancho: 2 }] }),
       contexto(libroCafeId),
@@ -399,6 +427,53 @@ describe('R1-E · Inicio del negocio modular', () => {
       solicitud(dueno.token, `/libros/${libroCafeId}/inicio`, 'PUT', { bloques: [{ id: 'no_existe', ancho: 1 }] }),
       contexto(libroCafeId),
     ), 400);
+
+    // G5 / d4, d7 y d7b: validaciones en finperz_privado.guardar_tablero_inicio sin pasar por Zod.
+    await enTransaccionDePrueba(async (tx) => {
+      await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'app' });
+
+      // d4: bloque fuera del catálogo.
+      await tx`savepoint sp_d4`;
+      await expect(tx`
+        select public.ejecutar_comando(
+          gen_random_uuid(),
+          'guardar_tablero_inicio',
+          jsonb_build_object(
+            'libro_id', ${libroCafeId}::text,
+            'bloques', '[{"id":"no_existe","ancho":1}]'::jsonb
+          )
+        )
+      `).rejects.toThrow(/no existe en el catálogo/);
+      await tx`rollback to savepoint sp_d4`;
+
+      // d7: tarjeta KPI con ancho 2.
+      await tx`savepoint sp_d7`;
+      await expect(tx`
+        select public.ejecutar_comando(
+          gen_random_uuid(),
+          'guardar_tablero_inicio',
+          jsonb_build_object(
+            'libro_id', ${libroCafeId}::text,
+            'bloques', '[{"id":"k_ventas","ancho":2}]'::jsonb
+          )
+        )
+      `).rejects.toThrow(/solo admite ancho 1/);
+      await tx`rollback to savepoint sp_d7`;
+
+      // d7b: bloque repetido.
+      await tx`savepoint sp_d7b`;
+      await expect(tx`
+        select public.ejecutar_comando(
+          gen_random_uuid(),
+          'guardar_tablero_inicio',
+          jsonb_build_object(
+            'libro_id', ${libroCafeId}::text,
+            'bloques', '[{"id":"t_canal","ancho":1},{"id":"t_canal","ancho":2}]'::jsonb
+          )
+        )
+      `).rejects.toThrow(/está repetido/);
+      await tx`rollback to savepoint sp_d7b`;
+    });
   });
 
   test('G7: App (motor), API REST y MCP devuelven exactamente lo mismo; MCP no puede guardar tablero', async () => {
