@@ -131,7 +131,7 @@ probar_control cuit-sin-formato 'R0-133 · Campo CUIT' 'El campo CUIT formatea 2
 probar_control cuit-sin-validacion-digito 'R0-133 · Campo CUIT' 'Con dígito verificador inválido muestra aviso y no manda el formulario.'
 probar_control cuit-envia-guiones 'R0-133 · Campo CUIT' 'El formulario envía el CUIT de 11 dígitos sin guiones al motor.'
 probar_control cuit-digito-12 'R0-133 · Campo CUIT' 'Con 11 dígitos completos, escribir un dígito 12 en el medio no cambia el CUIT.'
-probar_control cuit-seleccion 'R0-133 · Campo CUIT' 'Editar con texto seleccionado conserva los dígitos fuera de la selección.'
+probar_control cuit-seleccion 'R0-133 · Campo CUIT' 'Editar o insertar texto con selección conserva los dígitos fuera de la selección.'
 probar_control cuit-suprimir-guion 'R0-133 · Campo CUIT' 'Suprimir frente a un guion borra el dígito siguiente sin trabarse.'
 probar_control cuit-negocio-precarga 'R0-133 · Campo CUIT' 'En Tu negocio, la empresa adicional muestra su CUIT guardado con guiones.'
 comprobar_arbol_limpio

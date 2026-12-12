@@ -101,7 +101,29 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   await expect(campoNegocio, 'Con 11 dígitos completos, escribir un dígito 12 en el medio no cambia el CUIT.').toHaveValue('20-12345678-6');
 
   // Edición con texto seleccionado (seleccionando solo el "2" en 20-12345678-6):
-  // 1) Escribir una letra no borra el dígito seleccionado.
+  // 1) insertText sin evento de tecla ("19" y "x", como teclado móvil/dictado/autocompletado) conserva los dígitos fuera de la selección.
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(4, 5);
+  });
+  await page.keyboard.insertText('19');
+  await expect(
+    campoNegocio,
+    'Editar o insertar texto con selección conserva los dígitos fuera de la selección.',
+  ).toHaveValue('20-11345678-6');
+
+  await campoNegocio.fill('20-12345678-6');
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(4, 5);
+  });
+  await page.keyboard.insertText('x');
+  await expect(
+    campoNegocio,
+    'Editar o insertar texto con selección conserva los dígitos fuera de la selección.',
+  ).toHaveValue('20-12345678-6');
+
+  // 2) Escribir una letra con teclado no borra el dígito seleccionado.
   await campoNegocio.evaluate((el: HTMLInputElement) => {
     el.focus();
     el.setSelectionRange(4, 5);
@@ -109,10 +131,10 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   await campoNegocio.press('x');
   await expect(
     campoNegocio,
-    'Editar con texto seleccionado conserva los dígitos fuera de la selección.',
+    'Editar o insertar texto con selección conserva los dígitos fuera de la selección.',
   ).toHaveValue('20-12345678-6');
 
-  // 2) Pegar dos dígitos ("19") sobre un solo dígito seleccionado conserva el "6" final fuera de la selección.
+  // 3) Pegar dos dígitos ("19") sobre un solo dígito seleccionado conserva el "6" final fuera de la selección.
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.evaluate(async () => {
     await navigator.clipboard.writeText('19');
@@ -124,10 +146,10 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   await page.keyboard.press('ControlOrMeta+v');
   await expect(
     campoNegocio,
-    'Editar con texto seleccionado conserva los dígitos fuera de la selección.',
+    'Editar o insertar texto con selección conserva los dígitos fuera de la selección.',
   ).toHaveValue('20-11345678-6');
 
-  // 3) Borrar con selección (Backspace sobre un dígito y Delete sobre un rango con guion).
+  // 4) Borrar con selección (Backspace sobre un dígito y Delete sobre un rango con guion).
   await campoNegocio.fill('20-12345678-6');
   await campoNegocio.evaluate((el: HTMLInputElement) => {
     el.focus();

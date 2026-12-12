@@ -1,27 +1,20 @@
---- a/apps/web/app/empezar/campo-cuit.tsx
-+++ b/apps/web/app/empezar/campo-cuit.tsx
-@@ -104,24 +104,6 @@ export function CampoCuit({
-       return;
+--- a/apps/web/app/empezar/cuit.ts
++++ b/apps/web/app/empezar/cuit.ts
+@@ -106,17 +106,6 @@ export function aplicarEntradaCuit(
+         cambiado: true,
+       };
      }
- 
--    if (evento.key === 'Delete') {
--      if (inicio !== fin && inicioDigitos < finDigitos) {
--        evento.preventDefault();
--        const nuevos = digitos.slice(0, inicioDigitos) + digitos.slice(finDigitos);
--        alCambiar(nuevos);
--        moverCursor(inicioDigitos, nuevos.length);
--        return;
+-    if (tipoEntrada.includes('Forward')) {
+-      if (inicio >= actual.length) {
+-        return { manejado: true, digitos: actual, digitosAntesDelCursor: inicio, cambiado: false };
 -      }
--      if (inicio === fin && formateado[inicio] !== '-') return;
--      // Si el cursor está justo antes de un guion (o seleccionó solo el guion), borra el dígito siguiente.
--      evento.preventDefault();
--      if (inicioDigitos >= digitos.length) return;
--      const nuevos = digitos.slice(0, inicioDigitos) + digitos.slice(inicioDigitos + 1);
--      alCambiar(nuevos);
--      moverCursor(inicioDigitos, nuevos.length);
--      return;
+-      return {
+-        manejado: true,
+-        digitos: actual.slice(0, inicio) + actual.slice(inicio + 1),
+-        digitosAntesDelCursor: inicio,
+-        cambiado: true,
+-      };
 -    }
--
-     if (evento.key.length === 1 && !evento.ctrlKey && !evento.metaKey && !evento.altKey) {
-       evento.preventDefault();
-       const resultado = reemplazarSeleccionCuit(digitos, inicioDigitos, finDigitos, evento.key);
+     if (tipoEntrada.includes('Backward')) {
+       if (inicio === 0) {
+         return { manejado: true, digitos: actual, digitosAntesDelCursor: 0, cambiado: false };

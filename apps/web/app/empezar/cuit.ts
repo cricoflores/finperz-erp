@@ -77,6 +77,62 @@ export function reemplazarSeleccionCuit(
   };
 }
 
+// Resuelve toda edición de beforeinput (teclado, insertText, pegado, dictado y borrado) en un solo lugar.
+export function aplicarEntradaCuit(
+  digitosActuales: string,
+  inicioDigitos: number,
+  finDigitos: number,
+  tipoEntrada: string,
+  textoInsertado: string,
+): { manejado: boolean; digitos: string; digitosAntesDelCursor: number; cambiado: boolean } {
+  const actual = limpiarCuit(digitosActuales);
+  const inicio = Math.max(0, Math.min(inicioDigitos, actual.length));
+  const fin = Math.max(inicio, Math.min(finDigitos, actual.length));
+
+  if (tipoEntrada.startsWith('insert')) {
+    if (tipoEntrada === 'insertLineBreak' || tipoEntrada === 'insertParagraph') {
+      return { manejado: false, digitos: actual, digitosAntesDelCursor: inicio, cambiado: false };
+    }
+    const resultado = reemplazarSeleccionCuit(actual, inicio, fin, textoInsertado);
+    return { manejado: true, ...resultado };
+  }
+
+  if (tipoEntrada.startsWith('delete')) {
+    if (inicio < fin) {
+      return {
+        manejado: true,
+        digitos: actual.slice(0, inicio) + actual.slice(fin),
+        digitosAntesDelCursor: inicio,
+        cambiado: true,
+      };
+    }
+    if (tipoEntrada.includes('Forward')) {
+      if (inicio >= actual.length) {
+        return { manejado: true, digitos: actual, digitosAntesDelCursor: inicio, cambiado: false };
+      }
+      return {
+        manejado: true,
+        digitos: actual.slice(0, inicio) + actual.slice(inicio + 1),
+        digitosAntesDelCursor: inicio,
+        cambiado: true,
+      };
+    }
+    if (tipoEntrada.includes('Backward')) {
+      if (inicio === 0) {
+        return { manejado: true, digitos: actual, digitosAntesDelCursor: 0, cambiado: false };
+      }
+      return {
+        manejado: true,
+        digitos: actual.slice(0, inicio - 1) + actual.slice(inicio),
+        digitosAntesDelCursor: inicio - 1,
+        cambiado: true,
+      };
+    }
+  }
+
+  return { manejado: false, digitos: actual, digitosAntesDelCursor: inicio, cambiado: false };
+}
+
 // Indica si todos los dígitos de `anterior` siguen en orden dentro de `nuevo`
 // (por ejemplo, al teclear un dígito 12 en cualquier posición sin reemplazar los 11 existentes).
 function esInsercionSobreValorCompleto(anterior: string, nuevo: string): boolean {

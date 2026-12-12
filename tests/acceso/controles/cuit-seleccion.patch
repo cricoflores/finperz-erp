@@ -1,26 +1,11 @@
 --- a/apps/web/app/empezar/campo-cuit.tsx
 +++ b/apps/web/app/empezar/campo-cuit.tsx
-@@ -71,11 +71,11 @@ export function CampoCuit({
-   }
+@@ -71,7 +71,7 @@ export function CampoCuit({
+       const objetivo = evento.currentTarget as HTMLInputElement;
+       const inicio = objetivo.selectionStart;
+       const fin = objetivo.selectionEnd;
+-      if (inicio === null || fin === null) return;
++      if (inicio === null || fin === null || inicio !== fin) return;
  
-   function manejarPegado(evento: ClipboardEvent<HTMLInputElement>) {
--    const rango = rangoDeDigitos(evento.currentTarget);
--    if (!rango) return;
-+    const rango = rangoDeDigitos(evento.currentTarget);
-+    if (rango) return;
-     evento.preventDefault();
-     const texto = evento.clipboardData.getData('text');
--    const resultado = reemplazarSeleccionCuit(digitos, rango.inicioDigitos, rango.finDigitos, texto);
-+    const resultado = reemplazarSeleccionCuit(digitos, 0, 0, texto);
-     if (!resultado.cambiado) return;
-     alCambiar(resultado.digitos);
-     moverCursor(resultado.digitosAntesDelCursor, resultado.digitos.length);
-@@ -122,7 +122,7 @@ export function CampoCuit({
-       return;
-     }
- 
--    if (evento.key.length === 1 && !evento.ctrlKey && !evento.metaKey && !evento.altKey) {
-+    if (inicio === fin && evento.key.length === 1 && !evento.ctrlKey && !evento.metaKey && !evento.altKey) {
-       evento.preventDefault();
-       const resultado = reemplazarSeleccionCuit(digitos, inicioDigitos, finDigitos, evento.key);
-       if (!resultado.cambiado) return;
+       const { digitos: actual, formateado: textoActual, alCambiar: emitir } = estadoRef.current;
+       const inicioDigitos = textoActual.slice(0, inicio).replace(/\D/g, '').length;

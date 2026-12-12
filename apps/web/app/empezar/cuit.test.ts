@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   aplicarCambioCuit,
+  aplicarEntradaCuit,
   digitoVerificadorCuitValido,
   errorDeCuit,
   formatearCuit,
@@ -111,6 +112,45 @@ describe('CUIT en pantalla (#133 parte b)', () => {
     expect(reemplazarSeleccionCuit('20123456786', 3, 3, '9')).toEqual({
       digitos: '20123456786',
       digitosAntesDelCursor: 3,
+      cambiado: false,
+    });
+  });
+
+  test('aplicarEntradaCuit unifica insertText, pegado y borrado con o sin selección', () => {
+    expect(aplicarEntradaCuit('20123456786', 3, 4, 'insertText', '19')).toEqual({
+      manejado: true,
+      digitos: '20113456786',
+      digitosAntesDelCursor: 4,
+      cambiado: true,
+    });
+    expect(aplicarEntradaCuit('20123456786', 3, 4, 'insertText', 'x')).toEqual({
+      manejado: true,
+      digitos: '20123456786',
+      digitosAntesDelCursor: 3,
+      cambiado: false,
+    });
+    expect(aplicarEntradaCuit('20123456786', 3, 4, 'insertFromPaste', '19')).toEqual({
+      manejado: true,
+      digitos: '20113456786',
+      digitosAntesDelCursor: 4,
+      cambiado: true,
+    });
+    expect(aplicarEntradaCuit('20123456786', 2, 2, 'deleteContentForward', '')).toEqual({
+      manejado: true,
+      digitos: '2023456786',
+      digitosAntesDelCursor: 2,
+      cambiado: true,
+    });
+    expect(aplicarEntradaCuit('20123456786', 1, 4, 'deleteContentBackward', '')).toEqual({
+      manejado: true,
+      digitos: '23456786',
+      digitosAntesDelCursor: 1,
+      cambiado: true,
+    });
+    expect(aplicarEntradaCuit('20123456786', 11, 11, 'insertLineBreak', '')).toEqual({
+      manejado: false,
+      digitos: '20123456786',
+      digitosAntesDelCursor: 11,
       cambiado: false,
     });
   });
