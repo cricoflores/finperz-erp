@@ -450,7 +450,7 @@ test('18 · Resumen: una empresa adicional con Otro CUIT y sin condición fiscal
 
   await enlaceFiscal.click();
   await expect(page).toHaveURL(`/empezar/datos-fiscales?sujeto=${tallerId}`);
-  await expect(page.getByLabel('CUIT', { exact: true })).toHaveValue('20111111112');
+  await expect(page.getByLabel('CUIT', { exact: true })).toHaveValue('20-11111111-2');
   await page.getByLabel('Razón social').fill('Ana Taller Ejemplo');
   await elegir(page, 'Condición en IVA', 'Exento');
   await page.getByLabel('Ingresos Brutos').selectOption('contribuyente_local');

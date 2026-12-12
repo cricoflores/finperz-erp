@@ -1,8 +1,10 @@
 'use client';
 
-import { useActionState, useId, useState } from 'react';
+import { useActionState, useId, useState, type FormEvent } from 'react';
 import { responderNegocio } from '../acciones';
+import { CampoCuit } from '../campo-cuit';
 import { Acciones, Errores, ListaDeNombres, Opciones } from '../controles';
+import { errorDeCuit, limpiarCuit } from '../cuit';
 
 type Tipo = 'gastronomia' | 'comercio' | 'servicios' | 'otro';
 type Armado = 'humana' | 'sociedad';
@@ -41,6 +43,7 @@ export function FormularioNegocio({
   const [retiran, cambiarRetiran] = useState<string[]>([]);
   const [fiscales, elegirFiscales] = useState<'si' | 'despues' | null>(null);
   const [cuit, escribirCuit] = useState('');
+  const [intentoEnvio, marcarIntentoEnvio] = useState(false);
   const [razon, escribirRazon] = useState('');
   const [condicion, elegirCondicion] = useState<Condicion | null>(null);
   const [categoria, elegirCategoria] = useState('A');
@@ -67,12 +70,12 @@ export function FormularioNegocio({
       tipo_negocio: tipo ?? undefined,
       nombre,
       forma: humana ? 'persona_humana' : esSociedad ? sociedad ?? undefined : undefined,
-      ...(esSociedad ? { socios: socios.map((s) => ({ nombre: s.nombre, cuit: s.cuit, porcentaje: s.porcentaje })) } : {}),
+      ...(esSociedad ? { socios: socios.map((s) => ({ nombre: s.nombre, cuit: limpiarCuit(s.cuit), porcentaje: s.porcentaje })) } : {}),
       ...(humana ? { personas_que_retiran: retiran.map((n) => ({ nombre: n })) } : {}),
       datos_fiscales: fiscales === null ? undefined : ahora ? 'ahora' : 'despues',
       ...(ahora ? {
         fiscal: {
-          cuit, razon_social: razon, condicion_iva: condicionVigente ?? undefined,
+          cuit: limpiarCuit(cuit), razon_social: razon, condicion_iva: condicionVigente ?? undefined,
           ...(condicionVigente === 'monotributo' ? { categoria, actividad } : {}),
           regimen_iibb: iibb || undefined,
           ...(esSociedad ? { cierre_ejercicio: `${cierreMes.padStart(2, '0')}-${cierreDia.padStart(2, '0')}` } : {}),
@@ -81,8 +84,18 @@ export function FormularioNegocio({
     };
   }
 
+  function validarEnvio(evento: FormEvent<HTMLFormElement>) {
+    if (lleva !== 'si') return;
+    const cuitNegocioInvalido = fiscales === 'si' && errorDeCuit(cuit, { requerido: true }) !== null;
+    const cuitSocioInvalido = esSociedad && socios.some((s) => errorDeCuit(s.cuit, { requerido: true }) !== null);
+    if (cuitNegocioInvalido || cuitSocioInvalido) {
+      evento.preventDefault();
+      marcarIntentoEnvio(true);
+    }
+  }
+
   return (
-    <form className="formulario" action={enviar} aria-busy={pendiente} noValidate>
+    <form className="formulario" action={enviar} onSubmit={validarEnvio} aria-busy={pendiente} noValidate>
       <input type="hidden" name="datos" value={JSON.stringify(armarDatos())} />
       {!sujetoId && (
         <Opciones leyenda="¿Llevás tu negocio?" oculta nombre="lleva-negocio" valor={lleva} alElegir={elegirLleva}
@@ -147,8 +160,13 @@ export function FormularioNegocio({
                     </div>
                     <div className="campo">
                       <label htmlFor={`${base}-sc-${s.id}`}>CUIT o CUIL</label>
-                      <input id={`${base}-sc-${s.id}`} type="text" inputMode="numeric" placeholder="20-00000000-0" value={s.cuit}
-                        onChange={(evento) => editarSocio(s.id, { cuit: evento.target.value })} />
+                      <CampoCuit
+                        id={`${base}-sc-${s.id}`}
+                        valor={s.cuit}
+                        alCambiar={(nuevo) => editarSocio(s.id, { cuit: nuevo })}
+                        mostrarError={intentoEnvio}
+                        requerido
+                      />
                     </div>
                     <div className="campo">
                       <label htmlFor={`${base}-sp-${s.id}`}>Porcentaje</label>
@@ -190,11 +208,18 @@ export function FormularioNegocio({
             <>
               <div className="campo">
                 <label htmlFor={`${base}-cuit`}>CUIT</label>
-                <div className="agregar agregar--ancho">
-                  <input id={`${base}-cuit`} type="text" inputMode="numeric" placeholder="20-00000000-0" value={cuit}
-                    aria-describedby={`${base}-arca`} onChange={(evento) => escribirCuit(evento.target.value)} />
-                  <button type="button" className="boton boton--secundario boton--chico" disabled aria-describedby={`${base}-arca`}>Traer de ARCA</button>
-                </div>
+                <CampoCuit
+                  id={`${base}-cuit`}
+                  valor={cuit}
+                  alCambiar={escribirCuit}
+                  placeholder={esSociedad ? '30-00000000-0' : '20-00000000-0'}
+                  ariaDescribedBy={`${base}-arca`}
+                  mostrarError={intentoEnvio}
+                  requerido
+                  juntoA={
+                    <button type="button" className="boton boton--secundario boton--chico" disabled aria-describedby={`${base}-arca`}>Traer de ARCA</button>
+                  }
+                />
                 <p className="ayuda" id={`${base}-arca`}>{avisoDeArca}</p>
               </div>
               <div className="campo">

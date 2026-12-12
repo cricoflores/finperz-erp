@@ -127,4 +127,7 @@ probar_control mayor-sin-naturaleza 'Mayor · debe, haber y saldo por naturaleza
 probar_control mayor-tipo 'Mayor · debe, haber y saldo por naturaleza' 'La regularizadora respeta su naturaleza acreedora aunque sea activo.'
 probar_control mayor-leyendas-invertidas 'Mayor · debe, haber y saldo por naturaleza' 'El saldo al cierre identifica si el saldo es contrario.'
 probar_control google-boton-apagado '1 · Interruptor de Google apagado por defecto' 'Con el interruptor apagado, el botón de Google queda desactivado.'
+probar_control cuit-sin-formato 'R0-133 · Campo CUIT' 'El campo CUIT formatea 20123456786 como 20-12345678-6.'
+probar_control cuit-sin-validacion-digito 'R0-133 · Campo CUIT' 'Con dígito verificador inválido muestra aviso y no manda el formulario.'
+probar_control cuit-envia-guiones 'R0-133 · Campo CUIT' 'El formulario envía el CUIT de 11 dígitos sin guiones al motor.'
 comprobar_arbol_limpio
