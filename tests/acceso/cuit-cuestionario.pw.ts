@@ -150,6 +150,62 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
     'Editar o insertar texto con selección conserva los dígitos fuera de la selección.',
   ).toHaveValue('20-11345678-6');
 
+  // 3b) Composición de teclado (IME): insertCompositionText no cancelable conserva los dígitos fuera de la selección.
+  const cdp = await page.context().newCDPSession(page);
+  await campoNegocio.fill('20-12345678-6');
+  await expect(campoNegocio).toHaveValue('20-12345678-6');
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(4, 5);
+  });
+  await cdp.send('Input.imeSetComposition', { text: '19', selectionStart: 2, selectionEnd: 2 });
+  await cdp.send('Input.insertText', { text: '19' });
+  await expect(
+    campoNegocio,
+    'La composición de teclado (IME) con selección conserva los dígitos fuera de la selección.',
+  ).toHaveValue('20-11345678-6');
+
+  await campoNegocio.fill('20-12345678-6');
+  await expect(campoNegocio).toHaveValue('20-12345678-6');
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(4, 5);
+  });
+  await cdp.send('Input.imeSetComposition', { text: 'x', selectionStart: 1, selectionEnd: 1 });
+  await cdp.send('Input.insertText', { text: 'x' });
+  await expect(
+    campoNegocio,
+    'La composición de teclado (IME) con selección conserva los dígitos fuera de la selección.',
+  ).toHaveValue('20-12345678-6');
+  await cdp.detach();
+
+  // 3c) Reemplazar una selección ("23") por el mismo texto ("23") colapsa el cursor y la inserción siguiente ("18") se ignora.
+  await campoNegocio.fill('20-12345678-6');
+  await expect(campoNegocio).toHaveValue('20-12345678-6');
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(4, 6);
+  });
+  await page.keyboard.insertText('23');
+  await page.keyboard.insertText('18');
+  await expect(
+    campoNegocio,
+    'Reemplazar una selección por el mismo texto colapsa el cursor al final del reemplazo.',
+  ).toHaveValue('20-12345678-6');
+
+  // 3d) Cambio directo por evento input sin beforeinput (autocompletado / relleno programático) formatea el CUIT.
+  await campoNegocio.fill('');
+  await expect(campoNegocio).toHaveValue('');
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    descriptor?.set?.call(el, '20123456786');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(
+    campoNegocio,
+    'Un cambio directo por evento input sin beforeinput formatea el CUIT.',
+  ).toHaveValue('20-12345678-6');
+
   // 4) Borrar con selección (Backspace sobre un dígito y Delete sobre un rango con guion).
   await campoNegocio.fill('20-12345678-6');
   await expect(campoNegocio).toHaveValue('20-12345678-6');
@@ -196,6 +252,20 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   await expect(campoNegocio).toHaveValue('20-12345678');
   await campoNegocio.press('Backspace');
   await expect(campoNegocio).toHaveValue('20-1234567');
+
+  // Dos beforeinput seguidos sin esperar el render de React aplican ambos borrados.
+  await campoNegocio.fill('20-12345678-6');
+  await expect(campoNegocio).toHaveValue('20-12345678-6');
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(2, 2);
+    el.dispatchEvent(new InputEvent('beforeinput', { cancelable: true, bubbles: true, inputType: 'deleteContentForward' }));
+    el.dispatchEvent(new InputEvent('beforeinput', { cancelable: true, bubbles: true, inputType: 'deleteContentForward' }));
+  });
+  await expect(
+    campoNegocio,
+    'Dos ediciones seguidas sin esperar el render aplican ambos cambios.',
+  ).toHaveValue('20-3456786');
 
   // Criterio 3: pegar con guiones muestra 20-12345678-6 sin guiones dobles.
   await campoNegocio.fill('');

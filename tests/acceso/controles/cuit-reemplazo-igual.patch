@@ -1,0 +1,10 @@
+--- a/apps/web/app/empezar/campo-cuit.tsx
++++ b/apps/web/app/empezar/campo-cuit.tsx
+@@ -96,7 +96,6 @@ export function CampoCuit({
+       const pos = posicionEnCuitFormateado(resultado.digitosAntesDelCursor, resultado.digitos.length);
+       if (resultado.digitos === actual) {
+         cursorPendienteRef.current = null;
+-        objetivo.setSelectionRange(pos, pos);
+         return;
+       }
+       estadoRef.current = { digitos: resultado.digitos, formateado: nuevoFormateado, alCambiar: emitir };

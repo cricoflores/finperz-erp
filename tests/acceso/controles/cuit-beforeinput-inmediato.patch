@@ -1,0 +1,23 @@
+--- a/apps/web/app/empezar/campo-cuit.tsx
++++ b/apps/web/app/empezar/campo-cuit.tsx
+@@ -56,7 +56,7 @@ export function CampoCuit({
+   const describedBy = [ariaDescribedBy, avisoVisible ? errorId : null].filter(Boolean).join(' ') || undefined;
+ 
+   const estadoRef = useRef({ digitos, formateado, alCambiar });
+-  useLayoutEffect(() => {
++  useEffect(() => {
+     estadoRef.current = { digitos, formateado, alCambiar };
+   }, [digitos, formateado, alCambiar]);
+ 
+@@ -99,11 +99,7 @@ export function CampoCuit({
+         objetivo.setSelectionRange(pos, pos);
+         return;
+       }
+-      estadoRef.current = { digitos: resultado.digitos, formateado: nuevoFormateado, alCambiar: emitir };
+       cursorPendienteRef.current = { digitosAntes: resultado.digitosAntesDelCursor, total: resultado.digitos.length };
+-      // Actualiza DOM y cursor de inmediato para que teclas repetidas rápidas lean el estado nuevo antes del próximo render.
+-      objetivo.value = nuevoFormateado;
+-      objetivo.setSelectionRange(pos, pos);
+       emitir(resultado.digitos);
+     }
+ 

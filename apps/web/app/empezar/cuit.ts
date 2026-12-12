@@ -90,6 +90,7 @@ export function aplicarEntradaCuit(
   const fin = Math.max(inicio, Math.min(finDigitos, actual.length));
 
   if (tipoEntrada.startsWith('insert')) {
+    // En un <input type="text"> de una sola línea, Enter (insertLineBreak/insertParagraph) debe seguir enviando el formulario.
     if (tipoEntrada === 'insertLineBreak' || tipoEntrada === 'insertParagraph') {
       return { manejado: false, digitos: actual, digitosAntesDelCursor: inicio, cambiado: false };
     }
