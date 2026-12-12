@@ -135,6 +135,61 @@ async function verificarSinEscritura(tx: TransaccionPrueba) {
   if (!prendido) throw new Error('El interruptor cambió.');
 }
 
+// Sin la fila del interruptor (alguien la borró), el registro sigue cerrado.
+async function verificarSinFila(tx: TransaccionPrueba) {
+  await tx`delete from finperz_privado.configuracion_instalacion`;
+  const resultado = await intentarGoogle(tx, dario);
+  if (resultado !== rechazo) throw new Error(`Sin la fila del interruptor, Darío no fue rechazado (${resultado}).`);
+}
+
+// Ejecuta una consulta como authenticated (sesión de Ana) o como anon y devuelve sus filas o el código de error.
+async function comoRol(tx: TransaccionPrueba, rol: 'authenticated' | 'anon', consulta: string) {
+  await tx`reset role`;
+  if (rol === 'authenticated') await comoUsuarioSQL(tx, anaId, { actor_tipo: 'persona', canal: 'app' });
+  else await tx`set local role anon`;
+  try {
+    return await tx.savepoint((sp) => sp.unsafe(consulta)).then((filas) => filas.length, (error) => error.code as string);
+  } finally {
+    await tx`reset role`;
+  }
+}
+
+// Nadie fuera del operador lee el interruptor ni la lista de altas autorizadas (tiene correos).
+// Dos comprobaciones: la matriz de privilegios y la consulta real de cada rol.
+async function sinPermisoDeLectura(tx: TransaccionPrueba) {
+  const permisos = await tx<{ rol: string; tabla: string }[]>`
+    select r.rol, t.tabla from unnest(${rolesSinEscritura}::text[]) r(rol), unnest(${tablasDelOperador}::text[]) t(tabla)
+    where has_table_privilege(r.rol, t.tabla, 'SELECT')`;
+  if (permisos.length > 0) throw new Error(`Hay roles que pueden leer: ${JSON.stringify(permisos)}.`);
+}
+
+// Se concede usage en el esquema dentro de la transacción para probar el revoke de las tablas, no el del esquema.
+async function lecturaRechazada(tx: TransaccionPrueba) {
+  await tx`grant usage on schema finperz_privado to authenticated, anon`;
+  for (const rol of ['authenticated', 'anon'] as const) {
+    for (const tabla of tablasDelOperador) {
+      const resultado = await comoRol(tx, rol, `select * from ${tabla}`);
+      if (resultado !== '42501') throw new Error(`${rol} pudo leer ${tabla} (${resultado}).`);
+    }
+  }
+}
+
+async function verificarSinLectura(tx: TransaccionPrueba) {
+  await sinPermisoDeLectura(tx);
+  await lecturaRechazada(tx);
+}
+
+// Segunda capa: aunque alguien conceda select por error, la seguridad por fila no deja ver ninguna fila.
+async function verificarFilasOcultas(tx: TransaccionPrueba) {
+  await tx`insert into finperz_privado.altas_autorizadas (correo) values (${dario})`;
+  await tx`grant usage on schema finperz_privado to authenticated`;
+  for (const tabla of tablasDelOperador) await tx.unsafe(`grant select on ${tabla} to authenticated`);
+  for (const tabla of tablasDelOperador) {
+    const resultado = await comoRol(tx, 'authenticated', `select * from ${tabla}`);
+    if (resultado !== 0) throw new Error(`authenticated vio filas de ${tabla} (${resultado}).`);
+  }
+}
+
 // Reemplaza un pedazo del trigger real, dentro de la transacción de prueba.
 async function parcharTrigger(tx: TransaccionPrueba, original: string, reemplazo: string) {
   const [{ definicion }] = await tx<{ definicion: string }[]>`
@@ -265,6 +320,18 @@ test('la regla vale con el interruptor prendido dentro de la transacción de pru
   await enTransaccionDePrueba(verificarRegla);
 });
 
+test('sin la fila del interruptor, el registro sigue cerrado', async () => {
+  await enTransaccionDePrueba(verificarSinFila);
+});
+
+test('authenticated y anon no leen el interruptor ni la lista de altas autorizadas', async () => {
+  await enTransaccionDePrueba(verificarSinLectura);
+});
+
+test('aunque se conceda select por error, authenticated no ve filas del interruptor ni de la lista', async () => {
+  await enTransaccionDePrueba(verificarFilasOcultas);
+});
+
 // Controles negativos: cada parche saca una protección y la verificación correspondiente se pone en rojo.
 test.each([
   ['el trigger no mira el interruptor y deja pasar siempre', 'if not coalesce(', 'if true or not coalesce(', 'Darío se registró'],
@@ -290,5 +357,32 @@ test('control negativo: authenticated recibe update sobre el interruptor', async
   await enTransaccionDePrueba(async (tx) => {
     await tx`grant update on finperz_privado.configuracion_instalacion to authenticated`;
     await expect(verificarSinEscritura(tx)).rejects.toThrow('Hay roles que pueden escribir');
+  });
+});
+
+test('control negativo: sin la fila del interruptor, el trigger deja el registro abierto', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    await parcharTrigger(tx, 'configuracion_instalacion c), true)', 'configuracion_instalacion c), false)');
+    await expect(verificarSinFila(tx)).rejects.toThrow('Darío no fue rechazado');
+  });
+});
+
+test.each(tablasDelOperador.flatMap((tabla) => [['authenticated', tabla], ['anon', tabla]]))(
+  'control negativo: %s recibe select sobre %s',
+  async (rol, tabla) => {
+    // Cada comprobación por separado tiene que fallar: la matriz y la consulta real.
+    for (const [comprobar, mensaje] of [[sinPermisoDeLectura, 'Hay roles que pueden leer'], [lecturaRechazada, `${rol} pudo leer ${tabla}`]] as const) {
+      await enTransaccionDePrueba(async (tx) => {
+        await tx.unsafe(`grant select on ${tabla} to ${rol}`);
+        await expect(comprobar(tx)).rejects.toThrow(mensaje);
+      });
+    }
+  },
+);
+
+test.each(tablasDelOperador)('control negativo: sin seguridad por fila en %s, authenticated ve filas', async (tabla) => {
+  await enTransaccionDePrueba(async (tx) => {
+    await tx.unsafe(`alter table ${tabla} disable row level security`);
+    await expect(verificarFilasOcultas(tx)).rejects.toThrow('authenticated vio filas');
   });
 });
