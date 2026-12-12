@@ -269,8 +269,11 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  await despacharCorreosDePrueba();
-  await liberarMotor();
+  try {
+    expect(await despacharCorreosDePrueba()).toEqual({ enviados: 0, fallidos: 0 });
+  } finally {
+    await liberarMotor();
+  }
 });
 
 describe('R1-E · Inicio del negocio modular', () => {
