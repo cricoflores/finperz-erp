@@ -79,10 +79,11 @@ afterAll(liberarMotor);
 
 test('1 · "Quién sos": la respuesta es la misma exista o no el email del contador', async () => {
   const otra = await entrar(correo('otra'), true);
+  const correoSinUsuario = correo('sin-usuario');
   const conUsuario = await conEstado(vos(ana, {
     nombre: 'Ana', profesionales: [{ correo: correoContadorRegistrado, aprobar_cierre: true }],
   }), 200);
-  const sinUsuario = await conEstado(vos(otra, { nombre: 'Ana', profesionales: [{ correo: correo('sin-usuario'), aprobar_cierre: true }] }), 200);
+  const sinUsuario = await conEstado(vos(otra, { nombre: 'Ana', profesionales: [{ correo: correoSinUsuario, aprobar_cierre: true }] }), 200);
   expect(conUsuario).toEqual(sinUsuario);
   expect(conUsuario).toEqual({
     paso: 'vos', profesionales: 1,
@@ -90,8 +91,11 @@ test('1 · "Quién sos": la respuesta es la misma exista o no el email del conta
   });
   expect(await conEstado(vos(ana, { nombre: 'Ana', profesionales: [{ correo: 'sin arroba' }] }), 400))
     .toEqual({ error: 'profesionales[0].correo: debe ser un correo electrónico válido.' });
-  // Antes de crear el negocio no existe ninguna invitación ni correo en la cola.
-  expect(await despacharCorreosDePrueba()).toEqual({ enviados: 0, fallidos: 0 });
+  // «Quién sos» todavía no encola correos para estos profesionales.
+  const correosEncolados = await conPostgres((bd) => bd`
+    select destinatario from finperz_privado.correos_salientes
+    where destinatario in (${correoContadorRegistrado}, ${correoSinUsuario})`);
+  expect(correosEncolados).toEqual([]);
 });
 
 test('2 · "No" a las finanzas personales y "Sí" al uso mixto: queda la Tarjeta Visa personal y nada más personal', async () => {

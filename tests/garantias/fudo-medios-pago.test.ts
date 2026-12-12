@@ -33,7 +33,7 @@ import {
   fudoVentasInicial,
   fudoVentasSoloMesCerrado,
 } from '../../fixtures/fudo-ejemplo';
-import { type TransaccionPrueba } from '../../packages/db/test/postgres';
+import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import {
   comoUsuarioSQL, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion,
 } from './entorno';
@@ -92,7 +92,6 @@ beforeAll(async () => {
   const correo = (rol: string) => `r1a-${rol}-${randomUUID()}@example.com`;
   const correoContador = correo('contador');
   dueno = await entrar(correo('dueno'), true);
-  contador = await entrar(correoContador, true);
   tercero = await entrar(correo('tercero'), true);
 
   await conEstado(vos(solicitud(dueno.token, '/cuestionario/vos', 'POST', { nombre: 'Titular Ejemplo' })), 200);
@@ -133,10 +132,19 @@ beforeAll(async () => {
   const { id: invitacionId } = await conEstado(invitar(solicitud(dueno.token, `/sujetos/${sujetoId}/invitaciones`, 'POST', {
     correo: correoContador,
   }), contexto(sujetoId)), 201);
+  contador = await entrar(correoContador, false);
   await conEstado(aceptar(solicitud(contador.token, '/invitaciones', 'POST', { invitacion_id: invitacionId })), 201);
 });
 
-afterAll(liberarMotor);
+afterAll(async () => {
+  try {
+    const pendientes = await conPostgres((bd) => bd`
+      select destinatario from finperz_privado.correos_salientes where enviado_en is null limit 1`);
+    expect(pendientes, 'La cola de correos debe quedar vacía al terminar Fudo.').toEqual([]);
+  } finally {
+    await liberarMotor();
+  }
+});
 
 test('1 · Primera importación de Fudo Ventas (estructura real) detecta medios, omite cancelados, conserva pagos divididos y propina', async () => {
   archivoVentasInicial = await fudoVentasInicial();
