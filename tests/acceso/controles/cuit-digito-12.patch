@@ -13,12 +13,3 @@
    }
    const aInsertar = nuevosDigitos.slice(0, espacioDisponible);
    return {
-@@ -140,7 +144,7 @@ function esInsercionSobreValorCompleto(anterior: string, nuevo: string): boolea
-   for (let j = 0; j < nuevo.length && i < anterior.length; j += 1) {
-     if (nuevo[j] === anterior[i]) i += 1;
-   }
--  return i === anterior.length;
-+  return false;
- }
- 
- export function aplicarCambioCuit(

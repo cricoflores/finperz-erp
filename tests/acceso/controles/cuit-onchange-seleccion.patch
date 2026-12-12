@@ -1,0 +1,48 @@
+--- a/apps/web/app/empezar/cuit.ts
++++ b/apps/web/app/empezar/cuit.ts
+@@ -137,41 +137,12 @@
+ // Respaldo para cambios sin beforeinput (execCommand, autocompletado o relleno programático):
+ // deduce el rango reemplazado comparando con el texto formateado anterior y aplica la misma regla que beforeinput.
+ export function aplicarCambioCuit(
+-  anteriorDigitos: string,
++  _anteriorDigitos: string,
+   crudoNuevo: string,
+ ): { digitos: string; digitosAntesDelCursor: number } {
+-  const actual = limpiarCuit(anteriorDigitos);
+-  const anteriorTexto = formatearCuit(actual);
+-
+-  let prefijo = 0;
+-  const maxPrefijo = Math.min(anteriorTexto.length, crudoNuevo.length);
+-  while (prefijo < maxPrefijo && anteriorTexto[prefijo] === crudoNuevo[prefijo]) {
+-    prefijo += 1;
+-  }
+-
+-  let sufijo = 0;
+-  const maxSufijo = Math.min(anteriorTexto.length - prefijo, crudoNuevo.length - prefijo);
+-  while (
+-    sufijo < maxSufijo &&
+-    anteriorTexto[anteriorTexto.length - 1 - sufijo] === crudoNuevo[crudoNuevo.length - 1 - sufijo]
+-  ) {
+-    sufijo += 1;
+-  }
+-
+-  const inicioDigitos = anteriorTexto.slice(0, prefijo).replace(/\D/g, '').length;
+-  const finDigitos = anteriorTexto.slice(0, anteriorTexto.length - sufijo).replace(/\D/g, '').length;
+-  const textoInsertado = crudoNuevo.slice(prefijo, crudoNuevo.length - sufijo);
+-
+-  if (textoInsertado.length === 0) {
+-    return {
+-      digitos: actual.slice(0, inicioDigitos) + actual.slice(finDigitos),
+-      digitosAntesDelCursor: inicioDigitos,
+-    };
+-  }
+-
+-  const resultado = reemplazarSeleccionCuit(actual, inicioDigitos, finDigitos, textoInsertado);
++  const limpios = crudoNuevo.replace(/\D/g, '').slice(0, 11);
+   return {
+-    digitos: resultado.digitos,
+-    digitosAntesDelCursor: resultado.digitosAntesDelCursor,
++    digitos: limpios,
++    digitosAntesDelCursor: limpios.length,
+   };
+ }

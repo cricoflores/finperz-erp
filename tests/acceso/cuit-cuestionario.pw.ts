@@ -150,7 +150,8 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
     'Editar o insertar texto con selección conserva los dígitos fuera de la selección.',
   ).toHaveValue('20-11345678-6');
 
-  // 3b) Composición de teclado (IME): insertCompositionText no cancelable conserva los dígitos fuera de la selección.
+  // 3b) Composición de teclado (IME): insertCompositionText no cancelable conserva los dígitos fuera de la selección
+  // incluso cuando el pre-edit temporal contiene caracteres no numéricos antes de confirmar.
   const cdp = await page.context().newCDPSession(page);
   await campoNegocio.fill('20-12345678-6');
   await expect(campoNegocio).toHaveValue('20-12345678-6');
@@ -158,6 +159,7 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
     el.focus();
     el.setSelectionRange(4, 5);
   });
+  await cdp.send('Input.imeSetComposition', { text: 'a', selectionStart: 1, selectionEnd: 1 });
   await cdp.send('Input.imeSetComposition', { text: '19', selectionStart: 2, selectionEnd: 2 });
   await cdp.send('Input.insertText', { text: '19' });
   await expect(
@@ -205,6 +207,63 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
     campoNegocio,
     'Un cambio directo por evento input sin beforeinput formatea el CUIT.',
   ).toHaveValue('20-12345678-6');
+
+  // 3e) Reemplazo parcial por evento input sin beforeinput (execCommand y setter nativo) conserva dígitos fuera de la selección.
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(4, 5);
+    document.execCommand('insertText', false, '19');
+  });
+  await expect(
+    campoNegocio,
+    'El respaldo onChange sin beforeinput conserva los dígitos fuera de la selección.',
+  ).toHaveValue('20-11345678-6');
+
+  await campoNegocio.fill('20-12345678-6');
+  await expect(campoNegocio).toHaveValue('20-12345678-6');
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(4, 5);
+    document.execCommand('insertText', false, 'x');
+  });
+  await expect(
+    campoNegocio,
+    'El respaldo onChange sin beforeinput conserva los dígitos fuera de la selección.',
+  ).toHaveValue('20-12345678-6');
+
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    descriptor?.set?.call(el, '20-119345678-6');
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText', data: '19' }));
+  });
+  await expect(
+    campoNegocio,
+    'El respaldo onChange sin beforeinput conserva los dígitos fuera de la selección.',
+  ).toHaveValue('20-11345678-6');
+
+  // 3f) Durante una composición activa, un beforeinput cancelable no se cancela ni altera el valor antes de compositionend.
+  await campoNegocio.fill('20-12345678-6');
+  await expect(campoNegocio).toHaveValue('20-12345678-6');
+  const resultadoGuardiaComposicion = await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(4, 5);
+    el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '2' }));
+    const evento = new InputEvent('beforeinput', {
+      cancelable: true,
+      bubbles: true,
+      isComposing: true,
+      inputType: 'insertText',
+      data: '9',
+    });
+    const noCancelado = el.dispatchEvent(evento);
+    const valorDurante = el.value;
+    el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '2' }));
+    return { noCancelado, valorDurante };
+  });
+  expect(
+    resultadoGuardiaComposicion,
+    'Durante una composición activa, beforeinput no cancela ni altera el valor.',
+  ).toEqual({ noCancelado: true, valorDurante: '20-12345678-6' });
 
   // 4) Borrar con selección (Backspace sobre un dígito y Delete sobre un rango con guion).
   await campoNegocio.fill('20-12345678-6');
@@ -266,6 +325,21 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
     campoNegocio,
     'Dos ediciones seguidas sin esperar el render aplican ambos cambios.',
   ).toHaveValue('20-3456786');
+
+  // Al terminar una composición, una edición beforeinput inmediata sin esperar el render aplica ambos cambios.
+  await campoNegocio.fill('20-12345678-6');
+  await expect(campoNegocio).toHaveValue('20-12345678-6');
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(4, 5);
+    el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '2' }));
+    el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '1' }));
+    el.dispatchEvent(new InputEvent('beforeinput', { cancelable: true, bubbles: true, inputType: 'deleteContentForward' }));
+  });
+  await expect(
+    campoNegocio,
+    'Al terminar la composición, una edición inmediata sin esperar el render aplica ambos cambios.',
+  ).toHaveValue('20-11456786');
 
   // Criterio 3: pegar con guiones muestra 20-12345678-6 sin guiones dobles.
   await campoNegocio.fill('');

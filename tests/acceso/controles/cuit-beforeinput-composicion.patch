@@ -1,0 +1,11 @@
+--- a/apps/web/app/empezar/campo-cuit.tsx
++++ b/apps/web/app/empezar/campo-cuit.tsx
+@@ -78,7 +78,7 @@ export function CampoCuit({
+     if (!el) return;
+ 
+     function manejarAntesDeEntrada(evento: InputEvent) {
+-      if (composicionRef.current !== null || evento.isComposing || !evento.cancelable) return;
++      if (!evento.cancelable) return;
+       const objetivo = evento.currentTarget as HTMLInputElement;
+       const inicio = objetivo.selectionStart;
+       const fin = objetivo.selectionEnd;

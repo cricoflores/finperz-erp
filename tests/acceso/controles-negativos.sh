@@ -136,6 +136,9 @@ probar_control cuit-ime 'R0-133 · Campo CUIT' 'La composición de teclado (IME)
 probar_control cuit-reemplazo-igual 'R0-133 · Campo CUIT' 'Reemplazar una selección por el mismo texto colapsa el cursor al final del reemplazo.'
 probar_control cuit-beforeinput-inmediato 'R0-133 · Campo CUIT' 'Dos ediciones seguidas sin esperar el render aplican ambos cambios.'
 probar_control cuit-onchange-respaldo 'R0-133 · Campo CUIT' 'Un cambio directo por evento input sin beforeinput formatea el CUIT.'
+probar_control cuit-onchange-seleccion 'R0-133 · Campo CUIT' 'El respaldo onChange sin beforeinput conserva los dígitos fuera de la selección.'
+probar_control cuit-beforeinput-composicion 'R0-133 · Campo CUIT' 'Durante una composición activa, beforeinput no cancela ni altera el valor.'
+probar_control cuit-fin-composicion-inmediato 'R0-133 · Campo CUIT' 'Al terminar la composición, una edición inmediata sin esperar el render aplica ambos cambios.'
 probar_control cuit-suprimir-guion 'R0-133 · Campo CUIT' 'Suprimir frente a un guion borra el dígito siguiente sin trabarse.'
 probar_control cuit-negocio-precarga 'R0-133 · Campo CUIT' 'En Tu negocio, la empresa adicional muestra su CUIT guardado con guiones.'
 comprobar_arbol_limpio

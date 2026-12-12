@@ -134,37 +134,44 @@ export function aplicarEntradaCuit(
   return { manejado: false, digitos: actual, digitosAntesDelCursor: inicio, cambiado: false };
 }
 
-// Indica si todos los dígitos de `anterior` siguen en orden dentro de `nuevo`
-// (por ejemplo, al teclear un dígito 12 en cualquier posición sin reemplazar los 11 existentes).
-function esInsercionSobreValorCompleto(anterior: string, nuevo: string): boolean {
-  let i = 0;
-  for (let j = 0; j < nuevo.length && i < anterior.length; j += 1) {
-    if (nuevo[j] === anterior[i]) i += 1;
-  }
-  return i === anterior.length;
-}
-
+// Respaldo para cambios sin beforeinput (execCommand, autocompletado o relleno programático):
+// deduce el rango reemplazado comparando con el texto formateado anterior y aplica la misma regla que beforeinput.
 export function aplicarCambioCuit(
   anteriorDigitos: string,
   crudoNuevo: string,
-  cursorEnCrudo: number,
 ): { digitos: string; digitosAntesDelCursor: number } {
-  const soloDigitos = crudoNuevo.replace(/\D/g, '');
-  const digitosAntes = crudoNuevo.slice(0, cursorEnCrudo).replace(/\D/g, '').length;
-  if (
-    anteriorDigitos.length === 11 &&
-    soloDigitos.length > 11 &&
-    esInsercionSobreValorCompleto(anteriorDigitos, soloDigitos)
+  const actual = limpiarCuit(anteriorDigitos);
+  const anteriorTexto = formatearCuit(actual);
+
+  let prefijo = 0;
+  const maxPrefijo = Math.min(anteriorTexto.length, crudoNuevo.length);
+  while (prefijo < maxPrefijo && anteriorTexto[prefijo] === crudoNuevo[prefijo]) {
+    prefijo += 1;
+  }
+
+  let sufijo = 0;
+  const maxSufijo = Math.min(anteriorTexto.length - prefijo, crudoNuevo.length - prefijo);
+  while (
+    sufijo < maxSufijo &&
+    anteriorTexto[anteriorTexto.length - 1 - sufijo] === crudoNuevo[crudoNuevo.length - 1 - sufijo]
   ) {
-    const excedente = soloDigitos.length - anteriorDigitos.length;
+    sufijo += 1;
+  }
+
+  const inicioDigitos = anteriorTexto.slice(0, prefijo).replace(/\D/g, '').length;
+  const finDigitos = anteriorTexto.slice(0, anteriorTexto.length - sufijo).replace(/\D/g, '').length;
+  const textoInsertado = crudoNuevo.slice(prefijo, crudoNuevo.length - sufijo);
+
+  if (textoInsertado.length === 0) {
     return {
-      digitos: anteriorDigitos,
-      digitosAntesDelCursor: Math.max(0, Math.min(digitosAntes - excedente, anteriorDigitos.length)),
+      digitos: actual.slice(0, inicioDigitos) + actual.slice(finDigitos),
+      digitosAntesDelCursor: inicioDigitos,
     };
   }
-  const limpios = soloDigitos.slice(0, 11);
+
+  const resultado = reemplazarSeleccionCuit(actual, inicioDigitos, finDigitos, textoInsertado);
   return {
-    digitos: limpios,
-    digitosAntesDelCursor: Math.min(digitosAntes, limpios.length),
+    digitos: resultado.digitos,
+    digitosAntesDelCursor: resultado.digitosAntesDelCursor,
   };
 }

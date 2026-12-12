@@ -96,6 +96,7 @@ export function CampoCuit({
       const nuevoFormateado = formatearCuit(resultado.digitos);
       const pos = posicionEnCuitFormateado(resultado.digitosAntesDelCursor, resultado.digitos.length);
       if (resultado.digitos === actual) {
+        // Optimización: evita re-emitir cuando el reemplazo produce los mismos dígitos; igualmente colapsa la selección.
         cursorPendienteRef.current = null;
         objetivo.setSelectionRange(pos, pos);
         return;
@@ -151,11 +152,14 @@ export function CampoCuit({
       return;
     }
     const crudo = evento.target.value;
-    const cursor = evento.target.selectionStart ?? crudo.length;
     const { digitos: actual, alCambiar: emitir } = estadoRef.current;
-    const { digitos: limpios, digitosAntesDelCursor } = aplicarCambioCuit(actual, crudo, cursor);
+    const { digitos: limpios, digitosAntesDelCursor } = aplicarCambioCuit(actual, crudo);
     if (limpios === actual) {
       cursorPendienteRef.current = null;
+      const formateadoActual = formatearCuit(actual);
+      if (evento.target.value !== formateadoActual) {
+        evento.target.value = formateadoActual;
+      }
       return;
     }
     estadoRef.current = { digitos: limpios, formateado: formatearCuit(limpios), alCambiar: emitir };

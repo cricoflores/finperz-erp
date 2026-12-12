@@ -62,21 +62,21 @@ describe('CUIT en pantalla (#133 parte b)', () => {
 
   test('con 11 dígitos completos, escribir un dígito 12 en cualquier posición conserva el CUIT', () => {
     // Inserción en el medio (caso reportado: 20-1|2345678-6 + teclear 9 -> no puede mutar a 20-19234567-8).
-    expect(aplicarCambioCuit('20123456786', '20-192345678-6', 5)).toEqual({
+    expect(aplicarCambioCuit('20123456786', '20-192345678-6')).toEqual({
       digitos: '20123456786',
       digitosAntesDelCursor: 3,
     });
     // Inserción al principio y al final.
-    expect(aplicarCambioCuit('20123456786', '920-12345678-6', 1)).toEqual({
+    expect(aplicarCambioCuit('20123456786', '920-12345678-6')).toEqual({
       digitos: '20123456786',
       digitosAntesDelCursor: 0,
     });
-    expect(aplicarCambioCuit('20123456786', '20-12345678-69', 14)).toEqual({
+    expect(aplicarCambioCuit('20123456786', '20-12345678-69')).toEqual({
       digitos: '20123456786',
       digitosAntesDelCursor: 11,
     });
     // Reemplazo completo por otro CUIT sí actualiza.
-    expect(aplicarCambioCuit('20123456786', '20-11111111-2', 13)).toEqual({
+    expect(aplicarCambioCuit('20123456786', '20-11111111-2')).toEqual({
       digitos: '20111111112',
       digitosAntesDelCursor: 11,
     });
@@ -153,5 +153,8 @@ describe('CUIT en pantalla (#133 parte b)', () => {
       digitosAntesDelCursor: 11,
       cambiado: false,
     });
+    // Reemplazo parcial sin beforeinput (p. ej. execCommand o autocompletado): conserva dígitos fuera de la selección.
+    expect(aplicarCambioCuit('20123456786', '20-119345678-6').digitos).toBe('20113456786');
+    expect(aplicarCambioCuit('20123456786', '20-1x345678-6').digitos).toBe('20123456786');
   });
 });
