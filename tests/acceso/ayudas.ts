@@ -4,6 +4,7 @@ import { expect, type Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import jsQR from 'jsqr';
 import { Secret, TOTP } from 'otpauth';
+import { conPostgres } from '../../packages/db/test/postgres';
 import { authLocal, clavePublica, mailpitLocal } from './entorno';
 
 export const nombre = 'Luisa de Ejemplo';
@@ -13,6 +14,8 @@ export async function cuentaInventada(nombreVisible = nombre, contrasena = rando
   const auth = createClient(authLocal, clavePublica, {
     auth: { persistSession: false, autoRefreshToken: false },
   }).auth;
+  // Registro solo por invitación (#130): el operador habilita el correo inventado antes del alta.
+  await conPostgres((bd) => bd`insert into finperz_privado.altas_autorizadas (correo) values (${email})`);
   const alta = await auth.signUp({ email, password: contrasena, options: { data: { nombre: nombreVisible } } });
   if (alta.error) throw new Error('Auth local no creó la cuenta de prueba (' + alta.error.code + ').');
 

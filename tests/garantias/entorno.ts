@@ -30,7 +30,7 @@ function clavePublicaLocal() {
   return clave;
 }
 
-async function enlaceDeCorreo(correo: string) {
+export async function enlaceDeCorreo(correo: string) {
   const url = new URL('/view/latest.html', buzon);
   url.searchParams.set('query', `to:${correo}`);
   for (let intento = 0; intento < 25; intento += 1) {
@@ -53,15 +53,26 @@ async function enlaceDeCorreo(correo: string) {
   throw new Error('No llegó el correo de prueba.');
 }
 
-function authDePrueba(clavePublica: string) {
+export function authDePrueba(clavePublica: string) {
   return createClient(api, clavePublica, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   }).auth;
 }
 
+// Con el registro solo por invitación (#130), el operador habilita el correo inventado antes del alta.
+// Si la cuenta ya existe no hace falta: entrar no crea usuarios.
+export async function habilitarAlta(correo: string) {
+  await conPostgres((bd) => bd`
+    insert into finperz_privado.altas_autorizadas (correo)
+    select lower(trim(${correo}::text))
+    where not exists (select 1 from auth.users where lower(email) = lower(trim(${correo}::text)))
+    on conflict (correo) do nothing`);
+}
+
 export async function entrar(correo: string, pedirCorreo: boolean) {
   const auth = authDePrueba(process.env.FINPERZ_SUPABASE_PUBLIC_KEY!);
   if (pedirCorreo) {
+    await habilitarAlta(correo);
     const envio = await auth.signInWithOtp({ email: correo });
     if (envio.error) throw new Error(`Auth local no envió el enlace (${envio.error.code ?? envio.error.status}).`);
   } else {
