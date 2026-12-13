@@ -14,6 +14,13 @@ export const comandosMisFinanzas = {
   inicializar_mis_finanzas: z.strictObject({
     nombre: z.string().trim().min(1).max(120).optional(),
   }),
+  registrar_saldos_iniciales_personales: z.strictObject({
+    libro_id: id,
+    saldos: z.array(z.strictObject({
+      cuenta_id: id,
+      monto_centavos: centavosPositivos,
+    })).min(1).max(100),
+  }),
   crear_cuenta_personal: z.strictObject({
     libro_id: id,
     tipo_cuenta: z.enum(['bancos', 'billetera_personal', 'tarjetas_credito', 'inversiones', 'prestamo_personal']),
@@ -52,8 +59,11 @@ export const comandosMisFinanzas = {
   confirmar_propuesta_personal: z.strictObject({
     libro_id: id,
     propuesta_id: id,
+    cuenta_personal_id: id.optional(),
     cuenta_origen_id: id.optional(),
     cuenta_destino_id: id.optional(),
+    monto_ganancia_centavos: centavosNoNegativos.optional(),
+    monto_devolucion_centavos: centavosNoNegativos.optional(),
   }),
   descartar_propuesta_personal: z.strictObject({
     libro_id: id,
@@ -198,7 +208,7 @@ export function interpretarTextoChatPersonal(
 
   const textoNorm = normalizarTexto(texto);
   const gastos = cuentas.filter((c) => c.tipo === 'egreso');
-  const ingresos = cuentas.filter((c) => c.tipo === 'ingreso');
+  const ingresos = cuentas.filter((c) => c.tipo === 'ingreso' && c.rol !== 'ganancias_negocios');
   const tarjetas = cuentas.filter((c) => c.tipo === 'pasivo' && c.tipo_cuenta === 'tarjetas_credito');
   const activos = cuentas.filter((c) => c.tipo === 'activo');
   const medios = cuentas.filter((c) => c.tipo === 'activo' || c.tipo === 'pasivo');
@@ -261,6 +271,7 @@ export type CuentaPersonalResumen = Readonly<{
   moneda: string;
   saldo_centavos: string;
   negocio_id: string | null;
+  padre_rol: string | null;
   etiqueta_saldo: string;
 }>;
 
@@ -285,18 +296,42 @@ export type MovimientoPersonalResumen = Readonly<{
   operacion_id: string | null;
 }>;
 
+export type TipoPropuestaPersonal =
+  | 'gasto'
+  | 'ingreso'
+  | 'transferencia'
+  | 'pago_tarjeta'
+  | 'retiro_espejo'
+  | 'aporte_espejo'
+  | 'prestamo_a_negocio_espejo'
+  | 'devolucion_prestamo_a_negocio_espejo'
+  | 'prestamo_de_negocio_espejo'
+  | 'devolucion_prestamo_de_negocio_espejo';
+
 export type PropuestaPersonalResumen = Readonly<{
   id: string;
   origen: 'chat' | 'espejo_contador';
   texto_original: string;
   fecha: string;
-  tipo_movimiento: 'gasto' | 'ingreso' | 'transferencia' | 'pago_tarjeta' | 'retiro_espejo';
+  tipo_movimiento: TipoPropuestaPersonal;
   monto_centavos: string;
   cuenta_origen_id: string | null;
   cuenta_origen_nombre: string | null;
   cuenta_destino_id: string | null;
   cuenta_destino_nombre: string | null;
   operacion_vinculada_id: string | null;
+  monto_ganancia_sugerido_centavos: string | null;
+  monto_devolucion_sugerido_centavos: string | null;
+}>;
+
+export type OperacionVinculadaComercial = Readonly<{
+  id: string;
+  negocio_libro_id: string;
+  tipo: string;
+  asiento_negocio_id: string;
+  monto_total_centavos: string;
+  creado_en: string;
+  creado_por: string;
 }>;
 
 export type NegocioVinculadoResumen = Readonly<{
@@ -312,6 +347,7 @@ export type NegocioVinculadoResumen = Readonly<{
 
 export type EstadoMisFinanzas = Readonly<{
   inicializado: boolean;
+  saldos_iniciales_cargados: boolean;
   sujeto_id: string | null;
   libro_id: string | null;
   mes: string;
@@ -351,19 +387,28 @@ export async function consultarMisFinanzas(
   const inicioMes = `${mesActual}-01`;
 
   return comoUsuario(usuario, async (tx) => {
-    const { rows: [libro] } = await sql<{ id: string; sujeto_id: string }>`
-      select l.id, l.sujeto_id
+    const { rows: [libro] } = await sql<{ id: string; sujeto_id: string; tiene_plan: boolean; tiene_apertura: boolean }>`
+      select
+        l.id,
+        l.sujeto_id,
+        exists (select 1 from public.cuentas c where c.libro_id = l.id) as tiene_plan,
+        exists (
+          select 1 from public.asientos a
+          where a.libro_id = l.id and a.tipo = 'apertura'
+            and not exists (select 1 from public.asientos rev where rev.revierte_a = a.id)
+        ) as tiene_apertura
       from public.libros l
       join public.sujetos s on s.id = l.sujeto_id
-      where s.clase = 'personal' and l.nombre = 'Personal' and public.es_dueno(s.id)
+      where s.clase = 'personal' and l.plan = 'personal' and public.es_dueno(s.id)
       limit 1
     `.execute(tx);
 
-    if (!libro) {
+    if (!libro || !libro.tiene_plan) {
       return {
         inicializado: false,
-        sujeto_id: null,
-        libro_id: null,
+        saldos_iniciales_cargados: false,
+        sujeto_id: libro?.sujeto_id ?? null,
+        libro_id: libro?.id ?? null,
         mes: mesActual,
         total_ingresos_mes_centavos: '0',
         total_gastos_mes_centavos: '0',
@@ -383,6 +428,7 @@ export async function consultarMisFinanzas(
       naturaleza: string;
       tipo_cuenta: string | null;
       rol: string | null;
+      padre_rol: string | null;
       moneda: string;
       negocio_id: string | null;
       imputable: boolean;
@@ -397,6 +443,7 @@ export async function consultarMisFinanzas(
         c.naturaleza,
         c.tipo_cuenta,
         c.rol,
+        p.rol as padre_rol,
         coalesce(c.moneda, 'ARS') as moneda,
         c.negocio_id,
         c.imputable,
@@ -406,10 +453,11 @@ export async function consultarMisFinanzas(
         coalesce(sum(case when a.fecha >= ${inicioMes}::date and a.fecha < (${inicioMes}::date + interval '1 month')::date
           then r.haber - r.debe else 0 end), 0)::text as ingresado_mes
       from public.cuentas c
+      left join public.cuentas p on p.id = c.padre_id
       left join public.renglones r on r.cuenta_id = c.id
       left join public.asientos a on a.id = r.asiento_id
       where c.libro_id = ${libro.id}::uuid and c.activa and c.imputable
-      group by c.id
+      group by c.id, p.rol
       order by c.codigo
     `.execute(tx);
 
@@ -449,7 +497,9 @@ export async function consultarMisFinanzas(
 
       if (c.tipo === 'ingreso') {
         totalIngresosMes += BigInt(c.ingresado_mes);
-        categoriasIngreso.push({ id: c.id, nombre: c.nombre });
+        if (c.rol !== 'ganancias_negocios') {
+          categoriasIngreso.push({ id: c.id, nombre: c.nombre });
+        }
         continue;
       }
 
@@ -459,8 +509,8 @@ export async function consultarMisFinanzas(
       if (grupo === 'tarjeta') etiquetaSaldo = 'Pendiente de pago';
       else if (grupo === 'prestamo') etiquetaSaldo = 'Saldo a pagar';
       else if (grupo === 'negocio') {
-        if (c.nombre.startsWith('Inversión en ')) etiquetaSaldo = 'Lo que pusiste';
-        else if (c.nombre.startsWith('Préstamo a ')) etiquetaSaldo = 'Le prestaste';
+        if (c.padre_rol === 'inversion_negocios') etiquetaSaldo = 'Lo que pusiste';
+        else if (c.padre_rol === 'prestamos_a_negocios') etiquetaSaldo = 'Le prestaste';
         else etiquetaSaldo = 'Le pediste prestado';
       }
 
@@ -473,6 +523,7 @@ export async function consultarMisFinanzas(
         moneda: c.moneda,
         saldo_centavos: saldoSegunNaturaleza.toString(),
         negocio_id: c.negocio_id,
+        padre_rol: c.padre_rol,
         etiqueta_saldo: etiquetaSaldo,
       });
     }
@@ -543,10 +594,13 @@ export async function consultarMisFinanzas(
         co.nombre as cuenta_origen_nombre,
         p.cuenta_destino_id,
         cd.nombre as cuenta_destino_nombre,
-        p.operacion_vinculada_id
+        p.operacion_vinculada_id,
+        case when p.tipo_movimiento = 'retiro_espejo' then ov.monto_ganancia_centavos::text else null end as monto_ganancia_sugerido_centavos,
+        case when p.tipo_movimiento = 'retiro_espejo' then ov.monto_devolucion_centavos::text else null end as monto_devolucion_sugerido_centavos
       from public.propuestas_personales p
       left join public.cuentas co on co.id = p.cuenta_origen_id
       left join public.cuentas cd on cd.id = p.cuenta_destino_id
+      left join public.operaciones_vinculadas ov on ov.id = p.operacion_vinculada_id
       where p.libro_id = ${libro.id}::uuid and p.estado = 'pendiente'
       order by p.creada_en desc
     `.execute(tx);
@@ -562,46 +616,19 @@ export async function consultarMisFinanzas(
         s.id as sujeto_id,
         l.id as libro_id,
         s.nombre,
-        (
-          coalesce((
-            select sum(case when c.rol = 'resultados_acumulados' or c.tipo = 'ingreso' then r.haber - r.debe
-                            when c.tipo = 'egreso' then -(r.debe - r.haber)
-                            else 0 end)
-            from public.renglones r
-            join public.cuentas c on c.id = r.cuenta_id
-            where c.libro_id = l.id
-          ), 0)
-          - coalesce((
-            select sum(ov.monto_ganancia_centavos)
-            from public.operaciones_vinculadas ov
-            where ov.negocio_libro_id = l.id and ov.tipo = 'retiro'
-              and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
-          ), 0)
-        )::bigint::text as ganancia_disponible_centavos,
-        (
-          coalesce((
-            select sum(r.haber - r.debe)
-            from public.renglones r
-            join public.cuentas c on c.id = r.cuenta_id
-            where c.libro_id = l.id and c.rol = 'capital'
-          ), 0)
-          - coalesce((
-            select sum(ov.monto_devolucion_centavos)
-            from public.operaciones_vinculadas ov
-            where ov.negocio_libro_id = l.id and ov.tipo = 'retiro'
-              and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
-          ), 0)
-        )::bigint::text as inversion_disponible_centavos
+        coalesce(d.ganancia_disponible, 0)::bigint::text as ganancia_disponible_centavos,
+        coalesce(d.inversion_disponible, 0)::bigint::text as inversion_disponible_centavos
       from public.sujetos s
-      join public.libros l on l.sujeto_id = s.id and l.nombre = 'Negocio'
+      join public.libros l on l.sujeto_id = s.id and l.plan = 'negocio'
+      left join lateral public.disponibles_negocio_personal(l.id) d on true
       where s.clase = 'negocio' and s.tipo = 'persona_humana' and public.es_dueno(s.id)
       order by s.nombre
     `.execute(tx);
 
     const negociosVinculados: NegocioVinculadoResumen[] = negociosRaw.map((n) => {
-      const invPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.nombre.startsWith('Inversión en '))?.saldo_centavos ?? '0';
-      const presPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.nombre.startsWith('Préstamo a '))?.saldo_centavos ?? '0';
-      const deudaPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.nombre.startsWith('Deuda con '))?.saldo_centavos ?? '0';
+      const invPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'inversion_negocios')?.saldo_centavos ?? '0';
+      const presPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'prestamos_a_negocios')?.saldo_centavos ?? '0';
+      const deudaPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'deudas_con_negocios')?.saldo_centavos ?? '0';
       return {
         ...n,
         inversion_personal_centavos: invPer,
@@ -612,6 +639,7 @@ export async function consultarMisFinanzas(
 
     return {
       inicializado: true,
+      saldos_iniciales_cargados: libro.tiene_apertura,
       sujeto_id: libro.sujeto_id,
       libro_id: libro.id,
       mes: mesActual,
@@ -627,6 +655,26 @@ export async function consultarMisFinanzas(
   });
 }
 
+export async function listarOperacionesVinculadasComerciales(
+  usuario: ActorOperacion,
+  negocioLibroId: string,
+): Promise<OperacionVinculadaComercial[]> {
+  return comoUsuario(usuario, async (tx) => {
+    const { rows } = await sql<OperacionVinculadaComercial>`
+      select
+        id,
+        negocio_libro_id,
+        tipo,
+        asiento_negocio_id,
+        monto_total_centavos::text as monto_total_centavos,
+        creado_en::text as creado_en,
+        creado_por
+      from public.operaciones_vinculadas_comerciales(${negocioLibroId}::uuid)
+    `.execute(tx);
+    return rows;
+  });
+}
+
 export async function listarCuentasPersonalesParaChat(
   usuario: ActorOperacion,
   libroId: string,
@@ -636,7 +684,12 @@ export async function listarCuentasPersonalesParaChat(
       select c.id, c.nombre, c.tipo, c.tipo_cuenta, c.rol
       from public.cuentas c
       join public.libros l on l.id = c.libro_id
-      where c.libro_id = ${libroId}::uuid and l.nombre = 'Personal' and c.activa and c.imputable
+      where c.libro_id = ${libroId}::uuid
+        and l.plan = 'personal'
+        and c.activa
+        and c.imputable
+        and c.negocio_id is null
+        and (c.rol is null or c.rol <> 'ganancias_negocios')
       order by c.codigo
     `.execute(tx);
     return rows;

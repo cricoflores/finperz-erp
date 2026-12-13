@@ -1,0 +1,13 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1663,9 +1663,6 @@
+   select * into v_prop from public.propuestas_personales
+   where id = p_propuesta_id and libro_id = p_libro for update;
+   if not found then raise no_data_found; end if;
+-  if v_prop.estado <> 'pendiente' then
+-    raise sqlstate 'FZ409' using message = 'La propuesta ya fue resuelta.';
+-  end if;
+ 
+   update public.propuestas_personales
+   set estado = 'descartada', confirmada_por = auth.uid(), confirmada_en = now()

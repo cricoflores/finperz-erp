@@ -1,7 +1,7 @@
 diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 --- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 +++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -361,10 +361,7 @@ revoke all on public.presupuestos_personales from public, anon, authenticated, s
+@@ -480,10 +480,7 @@
  grant select on public.presupuestos_personales to authenticated;
  create policy presupuestos_personales_solo_dueno on public.presupuestos_personales
    for select to authenticated

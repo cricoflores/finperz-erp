@@ -113,6 +113,19 @@ probar_control_sql() {
 }
 
 probar_control_ts tests/garantias/controles/mis-finanzas-pago-tarjeta-suma-gasto.patch 'pago de tarjeta' "to be '8000000'"
-probar_control_sql tests/garantias/controles/mis-finanzas-tope-inversion.patch 'tope inversión 409' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-tope-inversion.patch 'Inversión personal nunca negativa' 'promise resolved'
 probar_control_sql tests/garantias/controles/mis-finanzas-rls-presupuesto.patch 'el contador del negocio' 'expected 1 to be +0'
+probar_control_sql tests/garantias/controles/mis-finanzas-g5-rls-operaciones-vinculadas.patch 'el contador del negocio' 'to be +0'
+probar_control_sql tests/garantias/controles/mis-finanzas-b2-cuentas-espejo-manual.patch 'Cuentas espejo y 4.1.05' 'expected 201 to be 409'
+probar_control_sql tests/garantias/controles/mis-finanzas-m1-ia-sin-proponer.patch 'actor IA real por MCP' 'expected true not to be true'
+probar_control_sql tests/garantias/controles/mis-finanzas-m2-ia-puede-confirmar.patch 'actor IA real por MCP' 'Solo una persona puede confirmar'
+probar_control_sql tests/garantias/controles/mis-finanzas-m3-reconfirmar-propuesta.patch 'actor IA real por MCP' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-m4-descartar-resuelta.patch 'actor IA real por MCP' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-m5-asiento-operacion-id-otra-tx.patch 'Integridad e inmutabilidad' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-m6-asiento-editar-con-operacion-id.patch 'Integridad e inmutabilidad' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-m7-operaciones-vinculadas-mutables.patch 'Integridad e inmutabilidad' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-m8-tope-ganancia.patch 'Inversión personal nunca negativa' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-m15-presupuesto-otro-libro.patch 'Integridad e inmutabilidad' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-m16-presupuesto-no-gasto.patch 'Integridad e inmutabilidad' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-m19-pago-tarjeta-no-pasivo.patch 'Integridad e inmutabilidad' 'promise resolved'
 comprobar_arbol_limpio

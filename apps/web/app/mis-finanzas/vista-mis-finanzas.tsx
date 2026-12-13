@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState, useState } from 'react';
-import type { EstadoMisFinanzas } from '@finperz/motor';
+import { useActionState, useEffect, useState } from 'react';
+import type { EstadoMisFinanzas, PropuestaPersonalResumen } from '@finperz/motor';
 import { formatearCentavos, hoyArgentino, nombreMes } from '../formato-dinero';
 import {
   confirmarPropuestaPersonalAccion,
@@ -10,15 +10,37 @@ import {
   crearCuentaPersonalAccion,
   descartarPropuestaPersonalAccion,
   fijarPresupuestoPersonalAccion,
+  inicializarMisFinanzasAccion,
   proponerPorChatAccion,
   registrarMovimientoPersonalAccion,
+  registrarSaldosInicialesAccion,
   type EstadoAccionMisFinanzas,
 } from './acciones';
 
 type Seccion = 'cuentas' | 'categorias' | 'presupuesto';
-type PanelAccion = 'ninguno' | 'manual' | 'chat' | 'cuenta';
+type PanelAccion = 'ninguno' | 'manual' | 'chat' | 'cuenta' | 'saldos';
 
 const inicial: EstadoAccionMisFinanzas = {};
+
+function useClaveIdempotencia(resultado: EstadoAccionMisFinanzas) {
+  const [clave, setClave] = useState(() => crypto.randomUUID());
+  useEffect(() => {
+    if (resultado.ok) setClave(crypto.randomUUID());
+  }, [resultado]);
+  return clave;
+}
+
+function esPropuestaEspejo(tipo: PropuestaPersonalResumen['tipo_movimiento']) {
+  return tipo.endsWith('_espejo');
+}
+
+function centavosATextoPesos(centavos: string | null): string {
+  if (!centavos) return '0';
+  const n = BigInt(centavos);
+  const enteros = n / 100n;
+  const resto = n % 100n;
+  return resto === 0n ? enteros.toString() : `${enteros},${resto.toString().padStart(2, '0')}`;
+}
 
 function segmentosBarra(porcentaje: number | null, excedido: boolean) {
   const llenos = porcentaje === null ? 0 : Math.min(10, Math.round(porcentaje / 10));
@@ -39,6 +61,8 @@ export function VistaMisFinanzas({ estado }: { estado: EstadoMisFinanzas }) {
   const [tipoManual, setTipoManual] = useState<'gasto' | 'ingreso' | 'pago_tarjeta' | 'transferencia'>('gasto');
   const [tipoCuentaNueva, setTipoCuentaNueva] = useState<'bancos' | 'billetera_personal' | 'tarjetas_credito' | 'inversiones' | 'prestamo_personal'>('bancos');
 
+  const [resActivar, enviarActivar, pendActivar] = useActionState(inicializarMisFinanzasAccion, inicial);
+  const [resSaldos, enviarSaldos, pendSaldos] = useActionState(registrarSaldosInicialesAccion, inicial);
   const [resCuenta, enviarCuenta, pendCuenta] = useActionState(crearCuentaPersonalAccion, inicial);
   const [resCategoria, enviarCategoria, pendCategoria] = useActionState(crearCategoriaGastoAccion, inicial);
   const [resMov, enviarMov, pendMov] = useActionState(registrarMovimientoPersonalAccion, inicial);
@@ -46,6 +70,46 @@ export function VistaMisFinanzas({ estado }: { estado: EstadoMisFinanzas }) {
   const [resConf, enviarConf, pendConf] = useActionState(confirmarPropuestaPersonalAccion, inicial);
   const [resDesc, enviarDesc, pendDesc] = useActionState(descartarPropuestaPersonalAccion, inicial);
   const [resPres, enviarPres, pendPres] = useActionState(fijarPresupuestoPersonalAccion, inicial);
+
+  const claveActivar = useClaveIdempotencia(resActivar);
+  const claveSaldos = useClaveIdempotencia(resSaldos);
+  const claveCuenta = useClaveIdempotencia(resCuenta);
+  const claveCategoria = useClaveIdempotencia(resCategoria);
+  const claveMov = useClaveIdempotencia(resMov);
+  const claveChat = useClaveIdempotencia(resChat);
+  const claveConf = useClaveIdempotencia(resConf);
+  const claveDesc = useClaveIdempotencia(resDesc);
+  const clavePres = useClaveIdempotencia(resPres);
+
+  if (!estado.inicializado) {
+    return (
+      <div>
+        <div className="mf-cabecera">
+          <div>
+            <p className="etiqueta">/ Mis finanzas :</p>
+            <h1 className="titulo">Tus finanzas personales, aparte del negocio</h1>
+          </div>
+          <Link className="boton boton--secundario boton--chico" href="/">
+            Volver al negocio
+          </Link>
+        </div>
+        <section className="mf-panel" aria-label="Activar Mis finanzas">
+          <h2 className="subtitulo">Todavía no activaste Mis finanzas</h2>
+          <p className="ayuda">
+            Podés llevar tus cuentas personales, gastos diarios y presupuesto mensual en un espacio separado del negocio.
+            Solo vos tenés acceso.
+          </p>
+          <form className="formulario" action={enviarActivar} aria-busy={pendActivar}>
+            <input type="hidden" name="clave" value={claveActivar} />
+            {resActivar.error && <p className="error" role="alert">{resActivar.error}</p>}
+            <button type="submit" className="boton boton--primario" disabled={pendActivar}>
+              {pendActivar ? 'Activando…' : 'Activar Mis finanzas'}
+            </button>
+          </form>
+        </section>
+      </div>
+    );
+  }
 
   const libroId = estado.libro_id ?? '';
   const hoy = hoyArgentino();
@@ -131,13 +195,57 @@ export function VistaMisFinanzas({ estado }: { estado: EstadoMisFinanzas }) {
         >
           Agregar cuenta
         </button>
+        {!estado.saldos_iniciales_cargados && (
+          <button
+            type="button"
+            className="boton boton--secundario boton--chico"
+            onClick={() => setPanel(panel === 'saldos' ? 'ninguno' : 'saldos')}
+          >
+            Saldos iniciales
+          </button>
+        )}
       </div>
+
+      {panel === 'saldos' && !estado.saldos_iniciales_cargados && (
+        <section className="mf-panel" aria-label="Cargar saldos iniciales">
+          <h2 className="subtitulo">Saldos iniciales</h2>
+          <p className="ayuda">
+            Indicá con cuánta plata arrancás hoy en tus cuentas y cuánto tenés pendiente en tarjetas o préstamos.
+            Las cuentas que dejés vacías arrancan en $ 0.
+          </p>
+          <form className="formulario" action={enviarSaldos} aria-busy={pendSaldos}>
+            <input type="hidden" name="libro_id" value={libroId} />
+            <input type="hidden" name="clave" value={claveSaldos} />
+            <div className="mf-form-inline">
+              {cuentasMedios.map((c) => (
+                <div key={c.id} className="campo">
+                  <label htmlFor={`mf-saldo-${c.id}`}>
+                    {c.nombre} ({c.grupo === 'tarjeta' || c.grupo === 'prestamo' ? 'pendiente' : 'disponible'})
+                  </label>
+                  <input
+                    id={`mf-saldo-${c.id}`}
+                    name={`saldo_${c.id}`}
+                    type="text"
+                    placeholder="Ej.: 150.000"
+                  />
+                </div>
+              ))}
+            </div>
+            {resSaldos.error && <p className="error" role="alert">{resSaldos.error}</p>}
+            {resSaldos.ok && <p className="ayuda">{resSaldos.ok}</p>}
+            <button type="submit" className="boton boton--primario" disabled={pendSaldos}>
+              {pendSaldos ? 'Guardando…' : 'Guardar saldos iniciales'}
+            </button>
+          </form>
+        </section>
+      )}
 
       {panel === 'manual' && (
         <section className="mf-panel" aria-label="Cargar movimiento a mano">
           <h2 className="subtitulo">Cargar movimiento</h2>
           <form className="formulario" action={enviarMov} aria-busy={pendMov}>
             <input type="hidden" name="libro_id" value={libroId} />
+            <input type="hidden" name="clave" value={claveMov} />
             <div className="mf-form-inline">
               <div className="campo">
                 <label htmlFor="mf-tipo">Qué pasó</label>
@@ -269,6 +377,7 @@ export function VistaMisFinanzas({ estado }: { estado: EstadoMisFinanzas }) {
           </p>
           <form className="formulario" action={enviarChat} aria-busy={pendChat}>
             <input type="hidden" name="libro_id" value={libroId} />
+            <input type="hidden" name="clave" value={claveChat} />
             <div className="campo">
               <label htmlFor="mf-chat-texto">Contanos el movimiento</label>
               <input
@@ -294,6 +403,7 @@ export function VistaMisFinanzas({ estado }: { estado: EstadoMisFinanzas }) {
           <h2 className="subtitulo">Agregar cuenta</h2>
           <form className="formulario" action={enviarCuenta} aria-busy={pendCuenta}>
             <input type="hidden" name="libro_id" value={libroId} />
+            <input type="hidden" name="clave" value={claveCuenta} />
             <div className="mf-form-inline">
               <div className="campo">
                 <label htmlFor="mf-cta-tipo">Tipo</label>
@@ -354,12 +464,31 @@ export function VistaMisFinanzas({ estado }: { estado: EstadoMisFinanzas }) {
                   <form action={enviarConf}>
                     <input type="hidden" name="libro_id" value={libroId} />
                     <input type="hidden" name="propuesta_id" value={prop.id} />
-                    {prop.tipo_movimiento === 'retiro_espejo' && (
-                      <select aria-label="Cuenta donde entró la plata" name="cuenta_destino_id" required>
+                    <input type="hidden" name="clave" value={claveConf} />
+                    {esPropuestaEspejo(prop.tipo_movimiento) && (
+                      <select aria-label="Cuenta personal para esta operación" name="cuenta_personal_id" required>
                         {cuentasActivasPlata.map((c) => (
                           <option key={c.id} value={c.id}>{c.nombre}</option>
                         ))}
                       </select>
+                    )}
+                    {prop.tipo_movimiento === 'retiro_espejo' && (
+                      <>
+                        <input
+                          aria-label="Como ganancia en pesos"
+                          name="monto_ganancia"
+                          type="text"
+                          defaultValue={centavosATextoPesos(prop.monto_ganancia_sugerido_centavos)}
+                          placeholder="Ganancia"
+                        />
+                        <input
+                          aria-label="Como devolución de tu inversión en pesos"
+                          name="monto_devolucion"
+                          type="text"
+                          defaultValue={centavosATextoPesos(prop.monto_devolucion_sugerido_centavos)}
+                          placeholder="Devolución"
+                        />
+                      </>
                     )}
                     <button type="submit" className="boton boton--primario boton--chico" disabled={pendConf}>
                       Confirmar
@@ -368,6 +497,7 @@ export function VistaMisFinanzas({ estado }: { estado: EstadoMisFinanzas }) {
                   <form action={enviarDesc}>
                     <input type="hidden" name="libro_id" value={libroId} />
                     <input type="hidden" name="propuesta_id" value={prop.id} />
+                    <input type="hidden" name="clave" value={claveDesc} />
                     <button type="submit" className="boton boton--secundario boton--chico" disabled={pendDesc}>
                       Descartar
                     </button>
@@ -432,6 +562,7 @@ export function VistaMisFinanzas({ estado }: { estado: EstadoMisFinanzas }) {
             <h2 className="subtitulo">Nueva categoría de gasto</h2>
             <form className="mf-form-inline" action={enviarCategoria} aria-busy={pendCategoria}>
               <input type="hidden" name="libro_id" value={libroId} />
+              <input type="hidden" name="clave" value={claveCategoria} />
               <div className="campo">
                 <label htmlFor="mf-cat-nueva">Nombre de la categoría</label>
                 <input id="mf-cat-nueva" name="nombre" type="text" placeholder="Ej.: Mascotas" maxLength={80} required />
@@ -465,6 +596,7 @@ export function VistaMisFinanzas({ estado }: { estado: EstadoMisFinanzas }) {
             <h2 className="subtitulo">Fijar presupuesto del mes</h2>
             <form className="mf-form-inline" action={enviarPres} aria-busy={pendPres}>
               <input type="hidden" name="libro_id" value={libroId} />
+              <input type="hidden" name="clave" value={clavePres} />
               <input type="hidden" name="mes" value={estado.mes} />
               <div className="campo">
                 <label htmlFor="mf-pres-cat">Categoría</label>

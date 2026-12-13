@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1339,7 +1339,7 @@
+     v_haber_id := v_origen.id;
+   elsif v_tipo = 'pago_tarjeta' then
+     -- destino = tarjeta (pasivo 2.1.02), origen = banco/billetera/efectivo (activo)
+-    if v_destino.tipo <> 'pasivo' or v_origen.tipo <> 'activo' then
++    if v_origen.tipo <> 'activo' then
+       raise sqlstate 'FZ400' using message = 'Un pago de tarjeta baja la tarjeta desde una cuenta de efectivo, banco o billetera.';
+     end if;
+     v_debe_id := v_destino.id;

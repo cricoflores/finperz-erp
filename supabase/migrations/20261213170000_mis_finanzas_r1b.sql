@@ -6,8 +6,30 @@
 
 -- 1. Columna negocio_id en cuentas (vínculo de espejo) y operacion_id en asientos.
 -- Nota: public.sujetos ya tiene clase ('negocio' | 'personal') y titular_id desde 20261204120000_cuestionario_entrada.sql.
+alter table public.libros
+  add column plan text not null default 'negocio' check (plan in ('negocio', 'personal'));
+
+update public.libros l
+set plan = 'personal'
+from public.sujetos s
+where s.id = l.sujeto_id and (s.clase = 'personal' or l.nombre = 'Personal');
+
+create or replace function finperz_privado.fijar_plan_libro()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if exists (select 1 from public.sujetos where id = new.sujeto_id and clase = 'personal') then
+    new.plan := 'personal';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger libros_fijar_plan before insert on public.libros
+  for each row execute function finperz_privado.fijar_plan_libro();
+
 alter table public.cuentas
-  add column negocio_id uuid references public.sujetos(id);
+  add column negocio_id uuid references public.sujetos(id),
+  add constraint cuentas_libro_id_id_unique unique (libro_id, id);
 
 create unique index cuentas_personal_negocio_rol_unico
   on public.cuentas (libro_id, padre_id, negocio_id)
@@ -180,7 +202,7 @@ insert into public.tipos_cuenta (
 -- 4. Funciones de plan base adaptadas a plan ('negocio' | 'personal').
 create or replace function finperz_privado.plan_de_libro(p_libro uuid)
 returns text language sql stable set search_path = '' as $$
-  select case when l.nombre = 'Personal' then 'personal' else 'negocio' end
+  select l.plan
   from public.libros l
   where l.id = p_libro;
 $$;
@@ -381,7 +403,7 @@ declare
   v_id uuid;
 begin
   select * into v_libro from public.libros
-    where id = p_libro and nombre = 'Personal' and public.es_dueno(sujeto_id) for no key update;
+    where id = p_libro and plan = 'personal' and public.es_dueno(sujeto_id) for no key update;
   if not found then raise insufficient_privilege; end if;
 
   select * into v_tipo from public.tipos_cuenta where codigo = p_tipo_cuenta;
@@ -446,7 +468,9 @@ create table public.presupuestos_personales (
   monto_centavos bigint not null check (monto_centavos > 0),
   actualizado_en timestamptz not null default now(),
   actualizado_por uuid not null references public.usuarios,
-  unique (libro_id, cuenta_id, mes)
+  unique (libro_id, cuenta_id, mes),
+  constraint presupuestos_personales_cuenta_mismo_libro foreign key (libro_id, cuenta_id)
+    references public.cuentas (libro_id, id)
 );
 
 create index presupuestos_personales_libro_mes on public.presupuestos_personales (libro_id, mes);
@@ -498,18 +522,57 @@ create index operaciones_vinculadas_personal on public.operaciones_vinculadas (p
 alter table public.operaciones_vinculadas enable row level security;
 revoke all on public.operaciones_vinculadas from public, anon, authenticated, service_role;
 grant select on public.operaciones_vinculadas to authenticated;
-create policy operaciones_vinculadas_visibles on public.operaciones_vinculadas
+create policy operaciones_vinculadas_solo_titular on public.operaciones_vinculadas
   for select to authenticated
   using (
-    public.tiene_permiso(negocio_sujeto_id, 'ver')
-    or (
-      personal_libro_id is not null
-      and exists (
-        select 1 from public.libros l
-        where l.id = operaciones_vinculadas.personal_libro_id and public.es_dueno(l.sujeto_id)
-      )
+    personal_libro_id is not null
+    and exists (
+      select 1 from public.libros l
+      where l.id = operaciones_vinculadas.personal_libro_id and public.es_dueno(l.sujeto_id)
     )
   );
+
+-- Consulta comercial acotada para quien tiene permiso 'ver' en el negocio (p. ej. el contador):
+-- no expone personal_libro_id, asiento_personal_id, estado_espejo ni reparto ganancia/devolución (G5).
+create or replace function public.operaciones_vinculadas_comerciales(p_negocio_libro_id uuid)
+returns table (
+  id uuid,
+  negocio_libro_id uuid,
+  tipo text,
+  asiento_negocio_id uuid,
+  monto_total_centavos bigint,
+  creado_en timestamptz,
+  creado_por uuid
+)
+language plpgsql security definer stable set search_path = '' as $$
+declare
+  v_sujeto_id uuid;
+begin
+  select l.sujeto_id into v_sujeto_id
+  from public.libros l
+  where l.id = p_negocio_libro_id and l.plan = 'negocio';
+
+  if v_sujeto_id is null or not public.tiene_permiso(v_sujeto_id, 'ver') then
+    return;
+  end if;
+
+  return query
+  select
+    ov.id,
+    ov.negocio_libro_id,
+    ov.tipo,
+    ov.asiento_negocio_id,
+    ov.monto_total_centavos,
+    ov.creado_en,
+    ov.creado_por
+  from public.operaciones_vinculadas ov
+  where ov.negocio_libro_id = p_negocio_libro_id
+  order by ov.creado_en desc;
+end;
+$$;
+
+revoke all on function public.operaciones_vinculadas_comerciales(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.operaciones_vinculadas_comerciales(uuid) to authenticated;
 
 create or replace function finperz_privado.proteger_operacion_vinculada()
 returns trigger language plpgsql set search_path = '' as $$
@@ -518,19 +581,37 @@ begin
     raise restrict_violation using constraint = 'operaciones_vinculadas_inmutables',
       message = 'Una operación vinculada no se borra. Para corregirla, registrá una reversa.';
   end if;
-  -- Solo se permite completar la pata personal de una operación que quedó pendiente_personal.
-  if old.estado_espejo <> 'pendiente_personal'
-     or new.estado_espejo <> 'completo'
-     or new.asiento_personal_id is null
-     or (new.id, new.tipo, new.negocio_sujeto_id, new.negocio_libro_id, new.persona_usuario_id,
-         new.asiento_negocio_id, new.monto_total_centavos, new.monto_ganancia_centavos, new.monto_devolucion_centavos)
-        is distinct from
-        (old.id, old.tipo, old.negocio_sujeto_id, old.negocio_libro_id, old.persona_usuario_id,
-         old.asiento_negocio_id, old.monto_total_centavos, old.monto_ganancia_centavos, old.monto_devolucion_centavos) then
-    raise restrict_violation using constraint = 'operaciones_vinculadas_inmutables',
-      message = 'Una operación vinculada no se edita. Para cambiarla, registrá una reversa.';
+  -- Transición 1: al activar Mis finanzas, una operación sin_libro_personal pasa a pendiente_personal.
+  if old.estado_espejo = 'sin_libro_personal'
+     and new.estado_espejo = 'pendiente_personal'
+     and old.personal_libro_id is null
+     and new.personal_libro_id is not null
+     and new.asiento_personal_id is null
+     and (new.id, new.tipo, new.negocio_sujeto_id, new.negocio_libro_id, new.persona_usuario_id,
+          new.asiento_negocio_id, new.monto_total_centavos, new.monto_ganancia_centavos, new.monto_devolucion_centavos)
+         is not distinct from
+         (old.id, old.tipo, old.negocio_sujeto_id, old.negocio_libro_id, old.persona_usuario_id,
+          old.asiento_negocio_id, old.monto_total_centavos, old.monto_ganancia_centavos, old.monto_devolucion_centavos) then
+    return new;
   end if;
-  return new;
+  -- Transición 2: la dueña confirma la pata personal de una operación pendiente_personal (en retiro puede elegir reparto).
+  if old.estado_espejo = 'pendiente_personal'
+     and new.estado_espejo = 'completo'
+     and new.asiento_personal_id is not null
+     and (new.id, new.tipo, new.negocio_sujeto_id, new.negocio_libro_id, new.persona_usuario_id,
+          new.personal_libro_id, new.asiento_negocio_id, new.monto_total_centavos)
+         is not distinct from
+         (old.id, old.tipo, old.negocio_sujeto_id, old.negocio_libro_id, old.persona_usuario_id,
+          old.personal_libro_id, old.asiento_negocio_id, old.monto_total_centavos)
+     and (
+       old.tipo = 'retiro'
+       or (new.monto_ganancia_centavos = old.monto_ganancia_centavos
+           and new.monto_devolucion_centavos = old.monto_devolucion_centavos)
+     ) then
+    return new;
+  end if;
+  raise restrict_violation using constraint = 'operaciones_vinculadas_inmutables',
+    message = 'Una operación vinculada no se edita. Para cambiarla, registrá una reversa.';
 end;
 $$;
 
@@ -548,7 +629,10 @@ create table public.propuestas_personales (
   texto_original text not null check (length(btrim(texto_original)) between 1 and 400),
   fecha date not null,
   tipo_movimiento text not null check (tipo_movimiento in (
-    'gasto', 'ingreso', 'transferencia', 'pago_tarjeta', 'retiro_espejo'
+    'gasto', 'ingreso', 'transferencia', 'pago_tarjeta',
+    'retiro_espejo', 'aporte_espejo',
+    'prestamo_a_negocio_espejo', 'devolucion_prestamo_a_negocio_espejo',
+    'prestamo_de_negocio_espejo', 'devolucion_prestamo_de_negocio_espejo'
   )),
   monto_centavos bigint not null check (monto_centavos > 0),
   cuenta_origen_id uuid references public.cuentas,
@@ -578,7 +662,20 @@ create policy propuestas_personales_solo_dueno on public.propuestas_personales
 create trigger propuestas_personales_sin_vaciado before truncate on public.propuestas_personales
   for each statement execute function finperz_privado.rechazar_vaciado();
 
--- 6. Ayudante interno: asegura cuentas espejo de un negocio unipersonal en el libro personal.
+-- 6. Ayudantes internos: cuentas espejo (espejando capital vigente al crearse) y cálculo único de disponibles.
+create or replace function finperz_privado.texto_propuesta_espejo(p_tipo text, p_nombre_negocio text)
+returns text language sql immutable set search_path = '' as $$
+  select case p_tipo
+    when 'retiro' then 'Retiro de ' || p_nombre_negocio
+    when 'aporte' then 'Aporte a ' || p_nombre_negocio
+    when 'prestamo_a_negocio' then 'Préstamo a ' || p_nombre_negocio
+    when 'devolucion_prestamo_a_negocio' then 'Devolución de préstamo de ' || p_nombre_negocio
+    when 'prestamo_de_negocio' then 'Préstamo recibido de ' || p_nombre_negocio
+    when 'devolucion_prestamo_de_negocio' then 'Devolución de préstamo a ' || p_nombre_negocio
+    else 'Operación con ' || p_nombre_negocio
+  end;
+$$;
+
 create or replace function finperz_privado.asegurar_cuentas_espejo_negocio(
   p_libro_personal uuid,
   p_negocio_sujeto uuid
@@ -587,13 +684,17 @@ returns jsonb language plpgsql set search_path = '' as $$
 declare
   v_negocio public.sujetos;
   v_libro_personal public.libros;
+  v_libro_negocio public.libros;
   v_padre_inv public.cuentas;
   v_padre_pres public.cuentas;
   v_padre_deuda public.cuentas;
+  v_cta_patrimonio public.cuentas;
+  v_cta_capital_neg public.cuentas;
   v_inv_id uuid;
   v_pres_id uuid;
   v_deuda_id uuid;
   v_codigo text;
+  v_capital_vigente bigint := 0;
 begin
   select * into strict v_libro_personal from public.libros where id = p_libro_personal;
   select * into strict v_negocio from public.sujetos where id = p_negocio_sujeto;
@@ -610,6 +711,49 @@ begin
     values (p_libro_personal, v_padre_inv.id, v_codigo, 'Inversión en ' || v_negocio.nombre,
             v_padre_inv.tipo, v_padre_inv.naturaleza, v_libro_personal.moneda_base, p_negocio_sujeto)
     returning id into v_inv_id;
+
+    -- Espejar capital vigente del negocio (3.1.01 - devoluciones ya hechas) contra 3.1.01 Patrimonio inicial personal
+    -- para que Inversión en X arranque sincronizada y nunca quede negativa en el primer retiro.
+    select * into v_libro_negocio
+    from public.libros
+    where sujeto_id = p_negocio_sujeto and plan = 'negocio'
+    limit 1;
+
+    if v_libro_negocio.id is not null then
+      v_cta_capital_neg := finperz_privado.cuenta_por_rol(v_libro_negocio.id, 'capital');
+      if v_cta_capital_neg.id is not null then
+        select
+          coalesce(sum(r.haber - r.debe), 0)::bigint
+          - coalesce((
+              select sum(ov.monto_devolucion_centavos)::bigint
+              from public.operaciones_vinculadas ov
+              where ov.negocio_libro_id = v_libro_negocio.id
+                and ov.tipo = 'retiro'
+                and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
+            ), 0)
+        into v_capital_vigente
+        from public.renglones r
+        where r.cuenta_id = v_cta_capital_neg.id;
+
+        if v_capital_vigente > 0 then
+          v_cta_patrimonio := finperz_privado.cuenta_por_rol(p_libro_personal, 'patrimonio_inicial');
+          if v_cta_patrimonio.id is not null then
+            perform finperz_privado.registrar_asiento(
+              p_libro_personal,
+              greatest(v_libro_personal.fecha_arranque, finperz_privado.hoy_en_argentina()),
+              'manual',
+              left('Inversión inicial en ' || v_negocio.nombre, 300),
+              jsonb_build_array(
+                jsonb_build_object('cuenta_id', v_inv_id, 'debe', v_capital_vigente::text),
+                jsonb_build_object('cuenta_id', v_cta_patrimonio.id, 'haber', v_capital_vigente::text)
+              ),
+              'persona',
+              'app'
+            );
+          end if;
+        end if;
+      end if;
+    end if;
   end if;
 
   select id into v_pres_id from public.cuentas
@@ -640,6 +784,184 @@ begin
 end;
 $$;
 
+-- Fuente única de cálculo de disponibles para retiros y devoluciones de préstamo (G6 en bigint).
+-- Usa el saldo real de 3.1.02 del negocio (descontando también retiros manuales por fuera de operaciones_vinculadas)
+-- y topea devoluciones contra el saldo personal de Inversión en X / Préstamo / Deuda para que nunca queden negativos.
+create or replace function finperz_privado.disponibles_negocio_para_retiro(
+  p_negocio_libro_id uuid,
+  p_personal_libro_id uuid default null,
+  p_excluir_operacion_id uuid default null
+)
+returns table (
+  ganancia_disponible bigint,
+  inversion_negocio_disponible bigint,
+  inversion_personal_saldo bigint,
+  inversion_disponible bigint,
+  prestamo_a_negocio_disponible bigint,
+  prestamo_de_negocio_disponible bigint
+)
+language plpgsql stable set search_path = '' as $$
+declare
+  v_negocio_sujeto_id uuid;
+  v_cta_capital public.cuentas;
+  v_cta_retiros public.cuentas;
+  v_cta_socios public.cuentas;
+  v_cta_deudas_socios public.cuentas;
+  v_resultado_neto bigint := 0;
+  v_saldo_3_1_02 bigint := 0;
+  v_vinc_total bigint := 0;
+  v_vinc_ganancia bigint := 0;
+  v_vinc_devolucion bigint := 0;
+  v_retiros_externos bigint := 0;
+  v_asiento_excluido uuid;
+  v_monto_excluido bigint := 0;
+  v_inv_neg bigint := 0;
+  v_inv_per bigint;
+  v_pres_neg bigint := 0;
+  v_pres_per bigint;
+  v_deuda_neg bigint := 0;
+  v_deuda_per bigint;
+  v_padre_inv public.cuentas;
+  v_padre_pres public.cuentas;
+  v_padre_deuda public.cuentas;
+begin
+  select sujeto_id into strict v_negocio_sujeto_id from public.libros where id = p_negocio_libro_id;
+
+  v_cta_capital := finperz_privado.cuenta_por_rol(p_negocio_libro_id, 'capital');
+  v_cta_retiros := finperz_privado.cuenta_por_rol(p_negocio_libro_id, 'retiros_titular');
+  v_cta_socios := finperz_privado.cuenta_por_rol(p_negocio_libro_id, 'socios');
+  v_cta_deudas_socios := finperz_privado.cuenta_por_rol(p_negocio_libro_id, 'deudas_socios');
+
+  if p_excluir_operacion_id is not null then
+    select asiento_negocio_id, monto_total_centavos into v_asiento_excluido, v_monto_excluido
+    from public.operaciones_vinculadas
+    where id = p_excluir_operacion_id and tipo = 'retiro';
+    v_monto_excluido := coalesce(v_monto_excluido, 0);
+  end if;
+
+  select coalesce(sum(
+    case
+      when c.rol = 'resultados_acumulados' or c.tipo = 'ingreso' then r.haber - r.debe
+      when c.tipo = 'egreso' then -(r.debe - r.haber)
+      else 0
+    end
+  ), 0)::bigint
+  into v_resultado_neto
+  from public.renglones r
+  join public.cuentas c on c.id = r.cuenta_id
+  where c.libro_id = p_negocio_libro_id;
+
+  if v_cta_retiros.id is not null then
+    select coalesce(sum(r.debe - r.haber), 0)::bigint into v_saldo_3_1_02
+    from public.renglones r
+    where r.cuenta_id = v_cta_retiros.id
+      and (v_asiento_excluido is null or r.asiento_id <> v_asiento_excluido);
+  end if;
+
+  select
+    coalesce(sum(ov.monto_total_centavos), 0)::bigint,
+    coalesce(sum(ov.monto_ganancia_centavos), 0)::bigint,
+    coalesce(sum(ov.monto_devolucion_centavos), 0)::bigint
+  into v_vinc_total, v_vinc_ganancia, v_vinc_devolucion
+  from public.operaciones_vinculadas ov
+  where ov.negocio_libro_id = p_negocio_libro_id
+    and ov.tipo = 'retiro'
+    and (p_excluir_operacion_id is null or ov.id <> p_excluir_operacion_id)
+    and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id);
+
+  v_retiros_externos := greatest(v_saldo_3_1_02 - v_vinc_total, 0);
+  ganancia_disponible := greatest(v_resultado_neto - v_vinc_ganancia - v_retiros_externos, 0);
+
+  if v_cta_capital.id is not null then
+    select coalesce(sum(r.haber - r.debe), 0)::bigint - v_vinc_devolucion
+    into v_inv_neg
+    from public.renglones r
+    where r.cuenta_id = v_cta_capital.id;
+  end if;
+  inversion_negocio_disponible := greatest(v_inv_neg, 0);
+
+  if v_cta_deudas_socios.id is not null then
+    select coalesce(sum(r.haber - r.debe), 0)::bigint into v_pres_neg
+    from public.renglones r where r.cuenta_id = v_cta_deudas_socios.id;
+  end if;
+  if v_cta_socios.id is not null then
+    select coalesce(sum(r.debe - r.haber), 0)::bigint into v_deuda_neg
+    from public.renglones r where r.cuenta_id = v_cta_socios.id;
+  end if;
+
+  if p_personal_libro_id is not null then
+    v_padre_inv := finperz_privado.cuenta_por_rol(p_personal_libro_id, 'inversion_negocios');
+    v_padre_pres := finperz_privado.cuenta_por_rol(p_personal_libro_id, 'prestamos_a_negocios');
+    v_padre_deuda := finperz_privado.cuenta_por_rol(p_personal_libro_id, 'deudas_con_negocios');
+
+    select coalesce(sum(r.debe - r.haber), 0)::bigint into v_inv_per
+    from public.cuentas c
+    left join public.renglones r on r.cuenta_id = c.id
+    where c.libro_id = p_personal_libro_id and c.padre_id = v_padre_inv.id and c.negocio_id = v_negocio_sujeto_id;
+
+    select coalesce(sum(r.debe - r.haber), 0)::bigint into v_pres_per
+    from public.cuentas c
+    left join public.renglones r on r.cuenta_id = c.id
+    where c.libro_id = p_personal_libro_id and c.padre_id = v_padre_pres.id and c.negocio_id = v_negocio_sujeto_id;
+
+    select coalesce(sum(r.haber - r.debe), 0)::bigint into v_deuda_per
+    from public.cuentas c
+    left join public.renglones r on r.cuenta_id = c.id
+    where c.libro_id = p_personal_libro_id and c.padre_id = v_padre_deuda.id and c.negocio_id = v_negocio_sujeto_id;
+
+    inversion_personal_saldo := coalesce(v_inv_per, 0);
+    inversion_disponible := greatest(least(inversion_negocio_disponible, inversion_personal_saldo), 0);
+    prestamo_a_negocio_disponible := greatest(least(greatest(v_pres_neg, 0), coalesce(v_pres_per, 0)), 0);
+    prestamo_de_negocio_disponible := greatest(least(greatest(v_deuda_neg, 0), coalesce(v_deuda_per, 0)), 0);
+  else
+    inversion_personal_saldo := inversion_negocio_disponible;
+    inversion_disponible := inversion_negocio_disponible;
+    prestamo_a_negocio_disponible := greatest(v_pres_neg, 0);
+    prestamo_de_negocio_disponible := greatest(v_deuda_neg, 0);
+  end if;
+
+  return next;
+end;
+$$;
+
+create or replace function public.disponibles_negocio_personal(p_negocio_libro_id uuid)
+returns table (
+  ganancia_disponible bigint,
+  inversion_negocio_disponible bigint,
+  inversion_personal_saldo bigint,
+  inversion_disponible bigint,
+  prestamo_a_negocio_disponible bigint,
+  prestamo_de_negocio_disponible bigint
+)
+language plpgsql security definer stable set search_path = '' as $$
+declare
+  v_sujeto_id uuid;
+  v_personal_libro_id uuid;
+begin
+  select l.sujeto_id into v_sujeto_id
+  from public.libros l
+  where l.id = p_negocio_libro_id and l.plan = 'negocio';
+
+  if v_sujeto_id is null or not public.es_dueno(v_sujeto_id) then
+    return;
+  end if;
+
+  select l.id into v_personal_libro_id
+  from public.sujetos s
+  join public.membresias m on m.sujeto_id = s.id and m.usuario_id = auth.uid() and m.rol = 'dueño'
+  join public.libros l on l.sujeto_id = s.id and l.plan = 'personal'
+  where s.clase = 'personal'
+  limit 1;
+
+  return query
+  select d.*
+  from finperz_privado.disponibles_negocio_para_retiro(p_negocio_libro_id, v_personal_libro_id, null) d;
+end;
+$$;
+
+revoke all on function public.disponibles_negocio_personal(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.disponibles_negocio_personal(uuid) to authenticated;
+
 -- 7. Comando: inicializar_mis_finanzas (crea sujeto + libro personal y arma cuentas desde cuestionario R0).
 create or replace function finperz_privado.inicializar_mis_finanzas(p_datos jsonb)
 returns jsonb language plpgsql set search_path = '' as $$
@@ -664,7 +986,7 @@ begin
   select s.id, l.id into v_sujeto_id, v_libro_id
   from public.sujetos s
   join public.membresias m on m.sujeto_id = s.id and m.usuario_id = v_usuario and m.rol = 'dueño'
-  left join public.libros l on l.sujeto_id = s.id and l.nombre = 'Personal'
+  left join public.libros l on l.sujeto_id = s.id and l.plan = 'personal'
   where s.clase = 'personal' and s.titular_id = v_usuario
   limit 1;
 
@@ -682,8 +1004,8 @@ begin
   end if;
 
   if v_libro_id is null then
-    insert into public.libros (sujeto_id, nombre, moneda_base, fecha_arranque)
-    values (v_sujeto_id, 'Personal', 'ARS', finperz_privado.hoy_en_argentina())
+    insert into public.libros (sujeto_id, nombre, plan, moneda_base, fecha_arranque)
+    values (v_sujeto_id, 'Personal', 'personal', 'ARS', finperz_privado.hoy_en_argentina())
     returning id into v_libro_id;
   end if;
 
@@ -727,10 +1049,141 @@ begin
     perform finperz_privado.asegurar_cuentas_espejo_negocio(v_libro_id, v_negocio.id);
   end loop;
 
+  -- M4: si había operaciones vinculadas cargadas cuando todavía no existía libro personal,
+  -- las enlazamos al libro recién activado y dejamos su propuesta pendiente en la bandeja del dueño.
+  for v_negocio in
+    select ov.id, ov.tipo, ov.monto_total_centavos, ov.creado_por, a.fecha, s.nombre as negocio_nombre
+    from public.operaciones_vinculadas ov
+    join public.asientos a on a.id = ov.asiento_negocio_id
+    join public.sujetos s on s.id = ov.negocio_sujeto_id
+    where ov.persona_usuario_id = v_usuario
+      and ov.estado_espejo = 'sin_libro_personal'
+      and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
+  loop
+    update public.operaciones_vinculadas
+    set personal_libro_id = v_libro_id, estado_espejo = 'pendiente_personal'
+    where id = v_negocio.id;
+
+    insert into public.propuestas_personales (
+      libro_id, origen, texto_original, fecha, tipo_movimiento, monto_centavos,
+      operacion_vinculada_id, estado, creada_por, actor_tipo
+    ) values (
+      v_libro_id, 'espejo_contador',
+      finperz_privado.texto_propuesta_espejo(v_negocio.tipo, v_negocio.negocio_nombre),
+      v_negocio.fecha, v_negocio.tipo || '_espejo', v_negocio.monto_total_centavos,
+      v_negocio.id, 'pendiente', v_negocio.creado_por, 'persona'
+    );
+  end loop;
+
   return jsonb_build_object(
     'sujeto_id', v_sujeto_id,
     'libro_id', v_libro_id,
     'cuentas_desde_cuestionario', v_creadas
+  );
+end;
+$$;
+
+-- 7b. Comando: registrar_saldos_iniciales_personales (decisión de Cristian en #141).
+-- Registra la apertura única del libro personal (saldos iniciales de cuentas propias contra 3.1.01 Patrimonio inicial).
+create or replace function finperz_privado.registrar_saldos_iniciales_personales(
+  p_libro uuid,
+  p_datos jsonb,
+  p_actor_tipo text,
+  p_canal text
+)
+returns jsonb language plpgsql set search_path = '' as $$
+declare
+  v_libro public.libros;
+  v_cta_patrimonio public.cuentas;
+  v_item jsonb;
+  v_cuenta public.cuentas;
+  v_monto bigint;
+  v_vistos uuid[] := '{}';
+  v_total_activos bigint := 0;
+  v_total_pasivos bigint := 0;
+  v_neto bigint;
+  v_renglones jsonb := '[]'::jsonb;
+  v_asiento jsonb;
+begin
+  if p_actor_tipo <> 'persona' then
+    raise insufficient_privilege using message = 'Solo una persona puede cargar los saldos iniciales de Mis finanzas.';
+  end if;
+
+  select * into v_libro from public.libros
+    where id = p_libro and plan = 'personal' and public.es_dueno(sujeto_id) for no key update;
+  if not found then raise insufficient_privilege; end if;
+
+  if jsonb_typeof(p_datos->'saldos') is distinct from 'array' or jsonb_array_length(p_datos->'saldos') = 0 then
+    raise sqlstate 'FZ400' using message = 'saldos: indicá al menos una cuenta con saldo inicial mayor a cero.';
+  end if;
+
+  for v_item in select * from jsonb_array_elements(p_datos->'saldos') loop
+    if coalesce(v_item->>'monto_centavos', '') !~ '^[0-9]{1,18}$' or (v_item->>'monto_centavos')::bigint <= 0 then
+      raise sqlstate 'FZ400' using message = 'saldos: cada importe tiene que ser mayor a cero.';
+    end if;
+    v_monto := (v_item->>'monto_centavos')::bigint;
+
+    select * into v_cuenta from public.cuentas
+    where id = (v_item->>'cuenta_id')::uuid and libro_id = p_libro and activa and imputable;
+    if not found then
+      raise sqlstate 'FZ400' using message = 'saldos: elegí cuentas activas del libro personal.';
+    end if;
+    if v_cuenta.negocio_id is not null or v_cuenta.tipo not in ('activo', 'pasivo') then
+      raise sqlstate 'FZ409' using constraint = 'saldos_iniciales_cuenta_invalida',
+        message = 'Los saldos iniciales solo se cargan sobre tus cuentas personales (efectivo, bancos, billeteras, tarjetas, inversiones o préstamos).';
+    end if;
+    if v_cuenta.id = any(v_vistos) then
+      raise sqlstate 'FZ400' using message = 'saldos: no repitas la misma cuenta.';
+    end if;
+    v_vistos := array_append(v_vistos, v_cuenta.id);
+
+    if v_cuenta.tipo = 'activo' then
+      v_total_activos := v_total_activos + v_monto;
+      v_renglones := v_renglones || jsonb_build_array(
+        jsonb_build_object('cuenta_id', v_cuenta.id, 'debe', v_monto::text)
+      );
+    else
+      v_total_pasivos := v_total_pasivos + v_monto;
+      v_renglones := v_renglones || jsonb_build_array(
+        jsonb_build_object('cuenta_id', v_cuenta.id, 'haber', v_monto::text)
+      );
+    end if;
+  end loop;
+
+  v_neto := v_total_activos - v_total_pasivos;
+  if v_neto <> 0 then
+    v_cta_patrimonio := finperz_privado.cuenta_por_rol(p_libro, 'patrimonio_inicial');
+    if v_cta_patrimonio.id is null then
+      raise sqlstate 'FZ409' using message = 'El libro personal no tiene la cuenta de patrimonio inicial.';
+    end if;
+    if v_neto > 0 then
+      v_renglones := v_renglones || jsonb_build_array(
+        jsonb_build_object('cuenta_id', v_cta_patrimonio.id, 'haber', v_neto::text)
+      );
+    else
+      v_renglones := v_renglones || jsonb_build_array(
+        jsonb_build_object('cuenta_id', v_cta_patrimonio.id, 'debe', (-v_neto)::text)
+      );
+    end if;
+  end if;
+
+  v_asiento := finperz_privado.registrar_asiento(
+    p_libro,
+    v_libro.fecha_arranque,
+    'apertura',
+    'Saldos iniciales de Mis finanzas',
+    v_renglones,
+    p_actor_tipo,
+    p_canal
+  );
+
+  perform finperz_privado.auditar(v_libro.sujeto_id, 'registrar_saldos_iniciales_personales', jsonb_build_object(
+    'libro_id', p_libro, 'asiento_id', v_asiento->>'id', 'cuentas', array_length(v_vistos, 1)));
+
+  return jsonb_build_object(
+    'asiento_id', v_asiento->>'id',
+    'numero', (v_asiento->>'numero')::integer,
+    'cuentas', array_length(v_vistos, 1)
   );
 end;
 $$;
@@ -746,7 +1199,7 @@ declare
   v_id uuid;
 begin
   select * into v_libro from public.libros
-    where id = p_libro and nombre = 'Personal' and public.es_dueno(sujeto_id) for no key update;
+    where id = p_libro and plan = 'personal' and public.es_dueno(sujeto_id) for no key update;
   if not found then raise insufficient_privilege; end if;
 
   if length(v_nombre) not between 1 and 80 then
@@ -782,7 +1235,7 @@ declare
   v_id uuid;
 begin
   select * into v_libro from public.libros
-    where id = p_libro and nombre = 'Personal' and public.es_dueno(sujeto_id) for no key update;
+    where id = p_libro and plan = 'personal' and public.es_dueno(sujeto_id) for no key update;
   if not found then raise insufficient_privilege; end if;
 
   if coalesce(p_datos->>'mes', '') !~ '^[0-9]{4}-[0-9]{2}$' then
@@ -845,7 +1298,7 @@ declare
   v_asiento jsonb;
 begin
   select * into v_libro from public.libros
-    where id = p_libro and nombre = 'Personal' and public.es_dueno(sujeto_id) for no key update;
+    where id = p_libro and plan = 'personal' and public.es_dueno(sujeto_id) for no key update;
   if not found then raise insufficient_privilege; end if;
 
   if v_tipo not in ('gasto', 'ingreso', 'pago_tarjeta', 'transferencia') then
@@ -863,6 +1316,11 @@ begin
   end if;
   if v_origen.id = v_destino.id then
     raise sqlstate 'FZ400' using message = 'Las dos cuentas tienen que ser distintas.';
+  end if;
+  if v_origen.negocio_id is not null or v_destino.negocio_id is not null
+     or v_origen.rol = 'ganancias_negocios' or v_destino.rol = 'ganancias_negocios' then
+    raise sqlstate 'FZ409' using constraint = 'movimiento_personal_cuenta_reservada',
+      message = 'Las cuentas espejo de tus negocios y Ganancias de mis negocios solo se mueven por operaciones vinculadas.';
   end if;
 
   if v_tipo = 'gasto' then
@@ -939,7 +1397,7 @@ declare
   v_id uuid;
 begin
   select * into v_libro from public.libros
-    where id = p_libro and nombre = 'Personal' and public.es_dueno(sujeto_id);
+    where id = p_libro and plan = 'personal' and public.es_dueno(sujeto_id);
   if not found then raise insufficient_privilege; end if;
 
   if v_tipo not in ('gasto', 'ingreso', 'pago_tarjeta', 'transferencia') then
@@ -952,11 +1410,23 @@ begin
   if length(v_texto) not between 1 and 400 then
     raise sqlstate 'FZ400' using message = 'texto_original: indicá entre 1 y 400 caracteres.';
   end if;
-  if v_origen is not null and not exists (select 1 from public.cuentas where id = v_origen and libro_id = p_libro and activa and imputable) then
-    raise sqlstate 'FZ400' using message = 'cuenta_origen_id no corresponde a este libro.';
+  if v_origen is not null then
+    if not exists (select 1 from public.cuentas where id = v_origen and libro_id = p_libro and activa and imputable) then
+      raise sqlstate 'FZ400' using message = 'cuenta_origen_id no corresponde a este libro.';
+    end if;
+    if exists (select 1 from public.cuentas where id = v_origen and (negocio_id is not null or rol = 'ganancias_negocios')) then
+      raise sqlstate 'FZ409' using constraint = 'movimiento_personal_cuenta_reservada',
+        message = 'Las cuentas espejo de tus negocios y Ganancias de mis negocios solo se mueven por operaciones vinculadas.';
+    end if;
   end if;
-  if v_destino is not null and not exists (select 1 from public.cuentas where id = v_destino and libro_id = p_libro and activa and imputable) then
-    raise sqlstate 'FZ400' using message = 'cuenta_destino_id no corresponde a este libro.';
+  if v_destino is not null then
+    if not exists (select 1 from public.cuentas where id = v_destino and libro_id = p_libro and activa and imputable) then
+      raise sqlstate 'FZ400' using message = 'cuenta_destino_id no corresponde a este libro.';
+    end if;
+    if exists (select 1 from public.cuentas where id = v_destino and (negocio_id is not null or rol = 'ganancias_negocios')) then
+      raise sqlstate 'FZ409' using constraint = 'movimiento_personal_cuenta_reservada',
+        message = 'Las cuentas espejo de tus negocios y Ganancias de mis negocios solo se mueven por operaciones vinculadas.';
+    end if;
   end if;
 
   insert into public.propuestas_personales (
@@ -992,12 +1462,17 @@ declare
   v_prop public.propuestas_personales;
   v_origen_id uuid;
   v_destino_id uuid;
+  v_cta_personal_id uuid;
   v_res jsonb;
   v_asiento_id uuid;
   v_op public.operaciones_vinculadas;
   v_negocio public.sujetos;
   v_cuentas_espejo jsonb;
   v_cta_ganancias public.cuentas;
+  v_disp record;
+  v_ganancia bigint;
+  v_devolucion bigint;
+  v_saldo_cuenta bigint;
   v_renglones jsonb := '[]'::jsonb;
 begin
   if p_actor_tipo <> 'persona' then
@@ -1005,7 +1480,7 @@ begin
   end if;
 
   select * into v_libro from public.libros
-    where id = p_libro and nombre = 'Personal' and public.es_dueno(sujeto_id) for no key update;
+    where id = p_libro and plan = 'personal' and public.es_dueno(sujeto_id) for no key update;
   if not found then raise insufficient_privilege; end if;
 
   select * into v_prop from public.propuestas_personales
@@ -1015,30 +1490,114 @@ begin
     raise sqlstate 'FZ409' using message = 'La propuesta ya fue resuelta.';
   end if;
 
-  if v_prop.tipo_movimiento = 'retiro_espejo' then
+  if v_prop.tipo_movimiento in (
+    'retiro_espejo', 'aporte_espejo',
+    'prestamo_a_negocio_espejo', 'devolucion_prestamo_a_negocio_espejo',
+    'prestamo_de_negocio_espejo', 'devolucion_prestamo_de_negocio_espejo'
+  ) then
     select * into strict v_op from public.operaciones_vinculadas where id = v_prop.operacion_vinculada_id for update;
     select * into strict v_negocio from public.sujetos where id = v_op.negocio_sujeto_id;
-    v_destino_id := coalesce(nullif(p_datos->>'cuenta_destino_id', '')::uuid, v_prop.cuenta_destino_id);
-    if v_destino_id is null or not exists (
-      select 1 from public.cuentas where id = v_destino_id and libro_id = p_libro and activa and imputable and tipo = 'activo'
+
+    v_cta_personal_id := coalesce(
+      nullif(p_datos->>'cuenta_personal_id', '')::uuid,
+      nullif(p_datos->>'cuenta_destino_id', '')::uuid,
+      nullif(p_datos->>'cuenta_origen_id', '')::uuid,
+      v_prop.cuenta_destino_id,
+      v_prop.cuenta_origen_id
+    );
+    if v_cta_personal_id is null or not exists (
+      select 1 from public.cuentas
+      where id = v_cta_personal_id and libro_id = p_libro and activa and imputable
+        and tipo = 'activo' and negocio_id is null
     ) then
-      raise sqlstate 'FZ400' using message = 'Elegí la cuenta personal donde entró la plata.';
+      raise sqlstate 'FZ400' using message = 'Elegí una cuenta personal propia (efectivo, banco o billetera) para completar la operación.';
     end if;
 
     v_cuentas_espejo := finperz_privado.asegurar_cuentas_espejo_negocio(p_libro, v_negocio.id);
-    v_cta_ganancias := finperz_privado.cuenta_por_rol(p_libro, 'ganancias_negocios');
 
-    v_renglones := jsonb_build_array(
-      jsonb_build_object('cuenta_id', v_destino_id, 'debe', v_op.monto_total_centavos::text)
-    );
-    if v_op.monto_ganancia_centavos > 0 then
-      v_renglones := v_renglones || jsonb_build_array(
-        jsonb_build_object('cuenta_id', v_cta_ganancias.id, 'haber', v_op.monto_ganancia_centavos::text)
+    if v_prop.tipo_movimiento = 'retiro_espejo' then
+      v_cta_ganancias := finperz_privado.cuenta_por_rol(p_libro, 'ganancias_negocios');
+      select * into v_disp
+      from finperz_privado.disponibles_negocio_para_retiro(v_op.negocio_libro_id, p_libro, v_op.id);
+
+      if p_datos ? 'monto_ganancia_centavos' or p_datos ? 'monto_devolucion_centavos' then
+        v_ganancia := coalesce((p_datos->>'monto_ganancia_centavos')::bigint, 0);
+        v_devolucion := coalesce((p_datos->>'monto_devolucion_centavos')::bigint, 0);
+        if v_ganancia < 0 or v_devolucion < 0 or v_ganancia + v_devolucion <> v_op.monto_total_centavos then
+          raise sqlstate 'FZ400' using message = 'El reparto entre ganancia y devolución tiene que sumar el total del retiro.';
+        end if;
+      else
+        v_ganancia := v_op.monto_ganancia_centavos;
+        v_devolucion := v_op.monto_devolucion_centavos;
+      end if;
+
+      if v_ganancia > v_disp.ganancia_disponible then
+        raise sqlstate 'FZ409' using constraint = 'retiro_supera_ganancia_disponible',
+          message = format('Lo retirado como ganancia supera la ganancia disponible ($ %s).',
+            to_char(v_disp.ganancia_disponible / 100.0, 'FM999G999G999D00'));
+      end if;
+      if v_devolucion > v_disp.inversion_disponible then
+        raise sqlstate 'FZ409' using constraint = 'retiro_supera_inversion_disponible',
+          message = format('La devolución supera tu inversión disponible ($ %s): la inversión no puede quedar negativa.',
+            to_char(v_disp.inversion_disponible / 100.0, 'FM999G999G999D00'));
+      end if;
+
+      v_renglones := jsonb_build_array(
+        jsonb_build_object('cuenta_id', v_cta_personal_id, 'debe', v_op.monto_total_centavos::text)
       );
-    end if;
-    if v_op.monto_devolucion_centavos > 0 then
-      v_renglones := v_renglones || jsonb_build_array(
-        jsonb_build_object('cuenta_id', v_cuentas_espejo->>'inversion_id', 'haber', v_op.monto_devolucion_centavos::text)
+      if v_ganancia > 0 then
+        v_renglones := v_renglones || jsonb_build_array(
+          jsonb_build_object('cuenta_id', v_cta_ganancias.id, 'haber', v_ganancia::text)
+        );
+      end if;
+      if v_devolucion > 0 then
+        v_renglones := v_renglones || jsonb_build_array(
+          jsonb_build_object('cuenta_id', v_cuentas_espejo->>'inversion_id', 'haber', v_devolucion::text)
+        );
+      end if;
+
+    elsif v_prop.tipo_movimiento = 'aporte_espejo' then
+      v_renglones := jsonb_build_array(
+        jsonb_build_object('cuenta_id', v_cuentas_espejo->>'inversion_id', 'debe', v_op.monto_total_centavos::text),
+        jsonb_build_object('cuenta_id', v_cta_personal_id, 'haber', v_op.monto_total_centavos::text)
+      );
+
+    elsif v_prop.tipo_movimiento = 'prestamo_a_negocio_espejo' then
+      v_renglones := jsonb_build_array(
+        jsonb_build_object('cuenta_id', v_cuentas_espejo->>'prestamo_id', 'debe', v_op.monto_total_centavos::text),
+        jsonb_build_object('cuenta_id', v_cta_personal_id, 'haber', v_op.monto_total_centavos::text)
+      );
+
+    elsif v_prop.tipo_movimiento = 'devolucion_prestamo_a_negocio_espejo' then
+      select coalesce(sum(r.debe - r.haber), 0)::bigint into v_saldo_cuenta
+      from public.renglones r where r.cuenta_id = (v_cuentas_espejo->>'prestamo_id')::uuid;
+      if v_op.monto_total_centavos > greatest(v_saldo_cuenta, 0) then
+        raise sqlstate 'FZ409' using constraint = 'devolucion_supera_prestamo_a_negocio',
+          message = format('La devolución supera el préstamo vigente al negocio ($ %s).',
+            to_char(greatest(v_saldo_cuenta, 0) / 100.0, 'FM999G999G999D00'));
+      end if;
+      v_renglones := jsonb_build_array(
+        jsonb_build_object('cuenta_id', v_cta_personal_id, 'debe', v_op.monto_total_centavos::text),
+        jsonb_build_object('cuenta_id', v_cuentas_espejo->>'prestamo_id', 'haber', v_op.monto_total_centavos::text)
+      );
+
+    elsif v_prop.tipo_movimiento = 'prestamo_de_negocio_espejo' then
+      v_renglones := jsonb_build_array(
+        jsonb_build_object('cuenta_id', v_cta_personal_id, 'debe', v_op.monto_total_centavos::text),
+        jsonb_build_object('cuenta_id', v_cuentas_espejo->>'deuda_id', 'haber', v_op.monto_total_centavos::text)
+      );
+
+    else -- devolucion_prestamo_de_negocio_espejo
+      select coalesce(sum(r.haber - r.debe), 0)::bigint into v_saldo_cuenta
+      from public.renglones r where r.cuenta_id = (v_cuentas_espejo->>'deuda_id')::uuid;
+      if v_op.monto_total_centavos > greatest(v_saldo_cuenta, 0) then
+        raise sqlstate 'FZ409' using constraint = 'devolucion_supera_prestamo_de_negocio',
+          message = format('La devolución supera la deuda vigente con el negocio ($ %s).',
+            to_char(greatest(v_saldo_cuenta, 0) / 100.0, 'FM999G999G999D00'));
+      end if;
+      v_renglones := jsonb_build_array(
+        jsonb_build_object('cuenta_id', v_cuentas_espejo->>'deuda_id', 'debe', v_op.monto_total_centavos::text),
+        jsonb_build_object('cuenta_id', v_cta_personal_id, 'haber', v_op.monto_total_centavos::text)
       );
     end if;
 
@@ -1049,9 +1608,18 @@ begin
 
     update public.asientos set operacion_id = v_op.id where id = v_asiento_id;
 
-    update public.operaciones_vinculadas
-    set asiento_personal_id = v_asiento_id, estado_espejo = 'completo'
-    where id = v_op.id;
+    if v_prop.tipo_movimiento = 'retiro_espejo' then
+      update public.operaciones_vinculadas
+      set asiento_personal_id = v_asiento_id,
+          estado_espejo = 'completo',
+          monto_ganancia_centavos = v_ganancia,
+          monto_devolucion_centavos = v_devolucion
+      where id = v_op.id;
+    else
+      update public.operaciones_vinculadas
+      set asiento_personal_id = v_asiento_id, estado_espejo = 'completo'
+      where id = v_op.id;
+    end if;
   else
     v_origen_id := coalesce(nullif(p_datos->>'cuenta_origen_id', '')::uuid, v_prop.cuenta_origen_id);
     v_destino_id := coalesce(nullif(p_datos->>'cuenta_destino_id', '')::uuid, v_prop.cuenta_destino_id);
@@ -1089,7 +1657,7 @@ declare
   v_prop public.propuestas_personales;
 begin
   select * into v_libro from public.libros
-    where id = p_libro and nombre = 'Personal' and public.es_dueno(sujeto_id) for no key update;
+    where id = p_libro and plan = 'personal' and public.es_dueno(sujeto_id) for no key update;
   if not found then raise insufficient_privilege; end if;
 
   select * into v_prop from public.propuestas_personales
@@ -1135,8 +1703,7 @@ declare
   v_monto bigint;
   v_ganancia bigint := 0;
   v_devolucion bigint := 0;
-  v_ganancia_disp bigint;
-  v_inversion_disp bigint;
+  v_disp record;
   v_cta_negocio public.cuentas;
   v_cta_personal public.cuentas;
   v_cta_capital public.cuentas;
@@ -1173,7 +1740,7 @@ begin
   v_monto := (p_datos->>'monto_centavos')::bigint;
 
   select * into v_negocio_libro from public.libros
-  where id = (p_datos->>'negocio_libro_id')::uuid and nombre = 'Negocio'
+  where id = (p_datos->>'negocio_libro_id')::uuid and plan = 'negocio'
     and public.tiene_permiso(sujeto_id, 'confirmar_propuestas') for no key update;
   if not found then raise insufficient_privilege; end if;
 
@@ -1205,41 +1772,22 @@ begin
   select l.* into v_personal_libro
   from public.sujetos s
   join public.membresias m on m.sujeto_id = s.id and m.usuario_id = v_dueno_usuario and m.rol = 'dueño'
-  join public.libros l on l.sujeto_id = s.id and l.nombre = 'Personal'
+  join public.libros l on l.sujeto_id = s.id and l.plan = 'personal'
   where s.clase = 'personal'
   limit 1;
 
+  if v_personal_libro.id is not null and v_es_dueno_negocio then
+    v_cuentas_espejo := finperz_privado.asegurar_cuentas_espejo_negocio(v_personal_libro.id, v_negocio_sujeto.id);
+  end if;
+
+  select * into v_disp
+  from finperz_privado.disponibles_negocio_para_retiro(
+    v_negocio_libro.id,
+    case when v_es_dueno_negocio then v_personal_libro.id else null end,
+    null
+  );
+
   if v_tipo = 'retiro' then
-    -- Calcular ganancia disponible e inversión disponible del negocio (G6: todo en bigint).
-    select
-      coalesce(sum(case when c.rol = 'resultados_acumulados' or c.tipo = 'ingreso' then r.haber - r.debe
-                        when c.tipo = 'egreso' then -(r.debe - r.haber)
-                        else 0 end), 0)::bigint
-      - coalesce((
-          select sum(ov.monto_ganancia_centavos)::bigint
-          from public.operaciones_vinculadas ov
-          where ov.negocio_libro_id = v_negocio_libro.id
-            and ov.tipo = 'retiro'
-            and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
-        ), 0)
-    into v_ganancia_disp
-    from public.renglones r
-    join public.cuentas c on c.id = r.cuenta_id
-    where c.libro_id = v_negocio_libro.id;
-
-    select
-      coalesce(sum(r.haber - r.debe), 0)::bigint
-      - coalesce((
-          select sum(ov.monto_devolucion_centavos)::bigint
-          from public.operaciones_vinculadas ov
-          where ov.negocio_libro_id = v_negocio_libro.id
-            and ov.tipo = 'retiro'
-            and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
-        ), 0)
-    into v_inversion_disp
-    from public.renglones r
-    where r.cuenta_id = v_cta_capital.id;
-
     if p_datos ? 'monto_ganancia_centavos' or p_datos ? 'monto_devolucion_centavos' then
       v_ganancia := coalesce((p_datos->>'monto_ganancia_centavos')::bigint, 0);
       v_devolucion := coalesce((p_datos->>'monto_devolucion_centavos')::bigint, 0);
@@ -1247,17 +1795,19 @@ begin
         raise sqlstate 'FZ400' using message = 'El reparto entre ganancia y devolución tiene que sumar el total del retiro.';
       end if;
     else
-      v_ganancia := least(v_monto, greatest(v_ganancia_disp, 0));
+      v_ganancia := least(v_monto, v_disp.ganancia_disponible);
       v_devolucion := v_monto - v_ganancia;
     end if;
 
-    if v_ganancia > greatest(v_ganancia_disp, 0) then
+    if v_ganancia > v_disp.ganancia_disponible then
       raise sqlstate 'FZ409' using constraint = 'retiro_supera_ganancia_disponible',
-        message = 'Lo retirado como ganancia supera la ganancia disponible del negocio.';
+        message = format('Lo retirado como ganancia supera la ganancia disponible ($ %s).',
+          to_char(v_disp.ganancia_disponible / 100.0, 'FM999G999G999D00'));
     end if;
-    if v_devolucion > greatest(v_inversion_disp, 0) then
+    if v_devolucion > v_disp.inversion_disponible then
       raise sqlstate 'FZ409' using constraint = 'retiro_supera_inversion_disponible',
-        message = 'La devolución supera lo que pusiste en el negocio: la inversión no puede quedar negativa.';
+        message = format('La devolución supera tu inversión disponible ($ %s): la inversión no puede quedar negativa.',
+          to_char(v_disp.inversion_disponible / 100.0, 'FM999G999G999D00'));
     end if;
 
     v_renglones_neg := jsonb_build_array(
@@ -1281,6 +1831,11 @@ begin
     if v_motivo = '' then v_motivo := 'Préstamo del titular a ' || v_negocio_sujeto.nombre; end if;
 
   elsif v_tipo = 'devolucion_prestamo_a_negocio' then
+    if v_monto > v_disp.prestamo_a_negocio_disponible then
+      raise sqlstate 'FZ409' using constraint = 'devolucion_supera_prestamo_a_negocio',
+        message = format('La devolución supera el préstamo vigente al negocio ($ %s).',
+          to_char(v_disp.prestamo_a_negocio_disponible / 100.0, 'FM999G999G999D00'));
+    end if;
     v_renglones_neg := jsonb_build_array(
       jsonb_build_object('cuenta_id', v_cta_deudas_socios.id, 'debe', v_monto::text),
       jsonb_build_object('cuenta_id', v_cta_negocio.id, 'haber', v_monto::text)
@@ -1295,6 +1850,11 @@ begin
     if v_motivo = '' then v_motivo := 'Préstamo de ' || v_negocio_sujeto.nombre || ' al titular'; end if;
 
   else -- devolucion_prestamo_de_negocio
+    if v_monto > v_disp.prestamo_de_negocio_disponible then
+      raise sqlstate 'FZ409' using constraint = 'devolucion_supera_prestamo_de_negocio',
+        message = format('La devolución supera la deuda vigente con el negocio ($ %s).',
+          to_char(v_disp.prestamo_de_negocio_disponible / 100.0, 'FM999G999G999D00'));
+    end if;
     v_renglones_neg := jsonb_build_array(
       jsonb_build_object('cuenta_id', v_cta_negocio.id, 'debe', v_monto::text),
       jsonb_build_object('cuenta_id', v_cta_socios.id, 'haber', v_monto::text)
@@ -1316,12 +1876,11 @@ begin
   elsif v_es_dueno_negocio and nullif(p_datos->>'cuenta_personal_id', '') is not null then
     select * into v_cta_personal from public.cuentas
     where id = (p_datos->>'cuenta_personal_id')::uuid
-      and libro_id = v_personal_libro.id and activa and imputable and tipo = 'activo';
+      and libro_id = v_personal_libro.id and activa and imputable and tipo = 'activo' and negocio_id is null;
     if not found then
-      raise sqlstate 'FZ400' using message = 'cuenta_personal_id: elegí una cuenta personal activa.';
+      raise sqlstate 'FZ400' using message = 'cuenta_personal_id: elegí una cuenta personal propia activa.';
     end if;
 
-    v_cuentas_espejo := finperz_privado.asegurar_cuentas_espejo_negocio(v_personal_libro.id, v_negocio_sujeto.id);
     v_cta_ganancias := finperz_privado.cuenta_por_rol(v_personal_libro.id, 'ganancias_negocios');
 
     if v_tipo = 'retiro' then
@@ -1389,31 +1948,30 @@ begin
     v_ganancia, v_devolucion, v_estado_espejo, auth.uid()
   );
 
-  if v_estado_espejo = 'pendiente_personal' and v_tipo = 'retiro' then
+  if v_estado_espejo = 'pendiente_personal' then
     insert into public.propuestas_personales (
       libro_id, origen, texto_original, fecha, tipo_movimiento, monto_centavos,
       operacion_vinculada_id, estado, creada_por, actor_tipo
     ) values (
-      v_personal_libro.id, 'espejo_contador', 'Retiro de ' || v_negocio_sujeto.nombre,
-      v_fecha, 'retiro_espejo', v_monto, v_op_id, 'pendiente', auth.uid(), p_actor_tipo
+      v_personal_libro.id, 'espejo_contador',
+      finperz_privado.texto_propuesta_espejo(v_tipo, v_negocio_sujeto.nombre),
+      v_fecha, v_tipo || '_espejo', v_monto, v_op_id, 'pendiente', auth.uid(), p_actor_tipo
     )
     returning id into v_prop_id;
   end if;
 
   perform finperz_privado.auditar(v_negocio_sujeto.id, 'registrar_operacion_vinculada', jsonb_build_object(
-    'operacion_id', v_op_id, 'tipo', v_tipo, 'estado_espejo', v_estado_espejo,
-    'monto_total_centavos', v_monto::text, 'monto_ganancia_centavos', v_ganancia::text,
-    'monto_devolucion_centavos', v_devolucion::text));
+    'operacion_id', v_op_id, 'tipo', v_tipo, 'monto_total_centavos', v_monto::text));
 
   return jsonb_build_object(
     'operacion_id', v_op_id,
     'tipo', v_tipo,
     'asiento_negocio_id', v_asiento_neg_id,
-    'asiento_personal_id', v_asiento_per_id,
-    'estado_espejo', v_estado_espejo,
+    'asiento_personal_id', case when v_es_dueno_negocio then v_asiento_per_id else null end,
+    'estado_espejo', case when v_es_dueno_negocio then v_estado_espejo else null end,
     'monto_total_centavos', v_monto::text,
-    'monto_ganancia_centavos', v_ganancia::text,
-    'monto_devolucion_centavos', v_devolucion::text,
+    'monto_ganancia_centavos', case when v_es_dueno_negocio then v_ganancia::text else null end,
+    'monto_devolucion_centavos', case when v_es_dueno_negocio then v_devolucion::text else null end,
     'propuesta_personal_id', case when v_es_dueno_negocio then v_prop_id else null end
   );
 end;
@@ -1432,6 +1990,9 @@ declare
       respuesta := finperz_privado.guardar_tablero_inicio((p_datos->>'libro_id')::uuid, p_datos);
     when 'inicializar_mis_finanzas' then
       respuesta := finperz_privado.inicializar_mis_finanzas(p_datos);
+    when 'registrar_saldos_iniciales_personales' then
+      respuesta := finperz_privado.registrar_saldos_iniciales_personales(
+        (p_datos->>'libro_id')::uuid, p_datos, v_actor_tipo, v_canal);
     when 'crear_cuenta_personal' then
       respuesta := finperz_privado.crear_cuenta_personal_por_tipo(
         (p_datos->>'libro_id')::uuid, p_datos->>'tipo_cuenta', p_datos->>'nombre',

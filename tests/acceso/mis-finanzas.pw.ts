@@ -21,7 +21,7 @@ async function leerTextosYAtributos(page: import('@playwright/test').Page) {
   });
 }
 
-test('R1b · Mis finanzas: botón flotante, tres secciones, sin códigos ni vocabulario contable, chat G8 y presupuesto 80%/100%', async ({ page }) => {
+test('R1b · Mis finanzas: botón flotante, activación explícita (no en GET), saldos iniciales, tres secciones, sin códigos ni vocabulario contable, chat G8 y presupuesto 80%/100%', async ({ page }) => {
   // Sin sesión, en /entrar NO aparece el botón flotante de Mis finanzas.
   await page.goto('/entrar');
   await expect(page.getByRole('link', { name: 'Mis finanzas' }), 'Sin sesión no debe verse el botón flotante de Mis finanzas.').toHaveCount(0);
@@ -34,6 +34,28 @@ test('R1b · Mis finanzas: botón flotante, tres secciones, sin códigos ni voca
   await expect(botonFlotante, 'El botón flotante Mis finanzas debe ser visible para la persona autenticada.').toBeVisible();
   await botonFlotante.click();
   await expect(page).toHaveURL('/mis-finanzas');
+
+  // Decisión 5b: abrir y recargar /mis-finanzas (GET) NO crea ningún sujeto/libro personal.
+  await expect(page.getByRole('button', { name: 'Activar Mis finanzas' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Activar Mis finanzas' })).toBeVisible();
+
+  const urlDb = process.env.FINPERZ_TEST_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+  const bdAntes = postgres(urlDb, { max: 1 });
+  try {
+    const [{ n }] = await bdAntes<{ n: number }[]>`
+      select count(*)::int as n
+      from public.sujetos s
+      join auth.users u on u.id = s.titular_id
+      where u.email = ${usuario.email} and s.clase = 'personal'
+    `;
+    expect(n, 'Abrir y recargar /mis-finanzas en GET no debe crear el libro personal.').toBe(0);
+  } finally {
+    await bdAntes.end();
+  }
+
+  // Activar explícitamente con el botón (POST).
+  await page.getByRole('button', { name: 'Activar Mis finanzas' }).click();
 
   // 1. Tres secciones y nada más en la navegación de Mis finanzas.
   const tabs = page.getByRole('navigation', { name: 'Secciones de Mis finanzas' }).getByRole('button');
@@ -54,6 +76,12 @@ test('R1b · Mis finanzas: botón flotante, tres secciones, sin códigos ni voca
   await page.getByLabel('Nombre').fill('Banco Norte');
   await page.locator('form').filter({ hasText: 'Tarjeta de crédito' }).getByRole('button', { name: 'Agregar cuenta' }).click();
   await expect(page.getByRole('heading', { name: 'Banco Norte' })).toBeVisible();
+
+  // Decisión 5a: cargamos saldos iniciales desde la pantalla (Efectivo $ 50.000).
+  await page.getByRole('button', { name: 'Saldos iniciales' }).click();
+  await page.getByLabel(/Efectivo/).fill('50.000');
+  await page.getByRole('button', { name: 'Guardar saldos iniciales' }).click();
+  await expect(page.getByText('$ 50.000,00').first()).toBeVisible();
 
   // Fijamos presupuesto de $ 100.000 para Súper y almacén.
   await page.getByRole('button', { name: 'Presupuesto' }).click();
@@ -80,7 +108,6 @@ test('R1b · Mis finanzas: botón flotante, tres secciones, sin códigos ni voca
   await expect(page.getByText('Te pasaste del presupuesto del mes')).toBeVisible();
 
   // Leemos TODOS los códigos de cuenta del libro personal desde la base para verificar que NINGUNO se muestra.
-  const urlDb = process.env.FINPERZ_TEST_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
   const bd = postgres(urlDb, { max: 1 });
   let codigos: string[];
   try {
@@ -90,7 +117,7 @@ test('R1b · Mis finanzas: botón flotante, tres secciones, sin códigos ni voca
       join public.libros l on l.id = c.libro_id
       join public.sujetos s on s.id = l.sujeto_id
       join auth.users u on u.id = s.titular_id
-      where u.email = ${usuario.email} and l.nombre = 'Personal' and c.codigo like '%.%'
+      where u.email = ${usuario.email} and l.plan = 'personal' and c.codigo like '%.%'
     `;
     codigos = filas.map((f) => f.codigo);
   } finally {
