@@ -11,7 +11,7 @@ returns boolean language sql stable set search_path = '' as $$
   );
 $$;
 
-create function finperz_privado.caja_cierre_fudo(p_libro uuid, p_mes date)
+create function finperz_privado.caja_cierre_fudo(p_libro uuid, p_mes date, p_fecha_arqueo date default null)
 returns jsonb language sql stable set search_path = '' as $$
   with caja as (
     select c.id from public.cuentas c where c.libro_id = p_libro and c.rol = 'caja'
@@ -49,26 +49,39 @@ returns jsonb language sql stable set search_path = '' as $$
   ), diario_fudo as (
     select fecha, sum(importe) as neto from renglones_fudo group by fecha
   ), arqueos as (
-    -- El conteo más reciente del día reemplaza al saldo esperado de Fudo desde ese día.
-    select distinct on (q.fecha) q.fecha, q.saldo_contado_centavos as saldo
+    -- Un recuento posterior del mismo día sustituye al anterior.
+    select distinct on (q.fecha) q.fecha, q.saldo_contado_centavos as saldo, q.diferencia_centavos,
+      nullif(btrim(q.motivo), '') is not null as tiene_motivo
     from public.arqueos_caja q
     where q.libro_id = p_libro and q.fecha >= p_mes and q.fecha < p_mes + interval '1 month'
+      and (p_fecha_arqueo is null or q.fecha < p_fecha_arqueo)
     order by q.fecha, q.registrado_en desc, q.id desc
   ), acumulado as (
-    select d.fecha::date as fecha, q.saldo as arqueo,
-      max(q.fecha) over (order by d.fecha) as desde_arqueo,
+    select d.fecha::date as fecha, q.saldo as arqueo, q.tiene_motivo, q.diferencia_centavos,
+      max(q.fecha) filter (where q.tiene_motivo) over (order by d.fecha) as desde_arqueo,
+      max(q.fecha) filter (where q.tiene_motivo) over (order by d.fecha rows between unbounded preceding and 1 preceding)
+        as antes_del_arqueo,
       ap.saldo + sum(coalesce(l.neto, 0)) over (order by d.fecha) as libro,
       ap.saldo + sum(coalesce(f.neto, 0)) over (order by d.fecha) as fudo_acumulado
-    from generate_series(p_mes::timestamp, p_mes + interval '1 month - 1 day', interval '1 day') d(fecha)
+    from generate_series(
+      p_mes::timestamp, coalesce(p_fecha_arqueo::timestamp, p_mes + interval '1 month - 1 day'), interval '1 day'
+    ) d(fecha)
     cross join apertura ap
     left join diario_libro l on l.fecha = d.fecha::date
     left join diario_fudo f on f.fecha = d.fecha::date
     left join arqueos q on q.fecha = d.fecha::date
   ), saldos as (
-    select hoy.fecha, hoy.libro, hoy.arqueo is not null as con_arqueo,
-      case when anterior.fecha is null then hoy.fudo_acumulado
-        else anterior.arqueo + hoy.fudo_acumulado - anterior.fudo_acumulado end as fudo
-    from acumulado hoy left join acumulado anterior on anterior.fecha = hoy.desde_arqueo
+    -- Un conteo sin motivo puede confirmar el saldo de Fudo, pero no cambiarlo.
+    select hoy.fecha, hoy.libro, coalesce(hoy.tiene_motivo, false) as con_arqueo,
+      case when ancla.fecha is null then hoy.fudo_acumulado
+        else ancla.arqueo + hoy.fudo_acumulado - ancla.fudo_acumulado end as fudo,
+      not hoy.tiene_motivo and (
+        hoy.diferencia_centavos <> 0
+        or hoy.arqueo <> hoy.fudo_acumulado + coalesce(anterior.arqueo - anterior.fudo_acumulado, 0)
+      ) as falta_motivo
+    from acumulado hoy
+    left join acumulado ancla on ancla.fecha = hoy.desde_arqueo
+    left join acumulado anterior on anterior.fecha = hoy.antes_del_arqueo
   ), primero as (
     select * from saldos where libro <> fudo order by fecha limit 1
   ), ultimo as (
@@ -81,6 +94,7 @@ returns jsonb language sql stable set search_path = '' as $$
     'libro_centavos', (select libro::text from ultimo),
     'fudo_centavos', (select fudo::text from ultimo),
     'diferencia_centavos', (select (libro - fudo)::text from ultimo),
+    'fechas_sin_motivo', (select coalesce(jsonb_agg(fecha order by fecha), '[]') from saldos where falta_motivo),
     'primer_dia', (select jsonb_build_object(
       'fecha', fecha::text, 'libro_centavos', libro::text, 'fudo_centavos', fudo::text,
       'con_arqueo', con_arqueo, 'diferencia_centavos', (libro - fudo)::text,
@@ -104,11 +118,11 @@ declare
   v_medios text[];
   v_pendientes integer;
   v_costos integer;
-  v_arqueos_faltantes date[];
+  v_arqueos_faltantes jsonb;
 begin
   case p_control
     when 'caja' then
-      return finperz_privado.caja_cierre_fudo(p_libro, p_mes);
+      return finperz_privado.caja_cierre_fudo(p_libro, p_mes) - 'fechas_sin_motivo';
     when 'ventas' then
       select coalesce(sum(r.haber - r.debe), 0) into v_libro_ventas
       from public.renglones r
@@ -142,11 +156,9 @@ begin
         'estado', case when v_pendientes > 0 or v_costos > 0 then 'esperando' else 'ok' end,
         'propuestas', v_pendientes, 'costos', v_costos);
     when 'arqueos' then
-      select coalesce(array_agg(distinct q.fecha order by q.fecha), '{}') into v_arqueos_faltantes
-      from public.arqueos_caja q where q.libro_id = p_libro and q.fecha >= p_mes and q.fecha < v_hasta
-        and q.diferencia_centavos <> 0 and nullif(btrim(q.motivo), '') is null;
+      v_arqueos_faltantes := finperz_privado.caja_cierre_fudo(p_libro, p_mes)->'fechas_sin_motivo';
       return jsonb_build_object(
-        'estado', case when cardinality(v_arqueos_faltantes) > 0 then 'advertencia' else 'ok' end,
+        'estado', case when jsonb_array_length(v_arqueos_faltantes) > 0 then 'advertencia' else 'ok' end,
         'fechas_sin_motivo', v_arqueos_faltantes);
     else raise invalid_parameter_value;
   end case;
@@ -229,8 +241,50 @@ begin
 end;
 $$;
 
--- El comando de aprobación ya toma el mismo bloqueo del libro que los asientos y las
--- importaciones. Recalcular acá evita que un pedido viejo apruebe un mes que dejó de cuadrar.
+-- Serializar la importación con la aprobación antes de leer los períodos.
+-- Conservar el importador anterior y sus validaciones de formato, permisos e idempotencia.
+alter function finperz_privado.importar_fudo(uuid, jsonb) rename to importar_fudo_en_libro_bloqueado;
+
+create function finperz_privado.importar_fudo(p_libro uuid, p_datos jsonb)
+returns jsonb language plpgsql set search_path = '' as $$
+declare
+  v_sujeto uuid;
+begin
+  select sujeto_id into v_sujeto from public.libros
+    where id = p_libro and public.tiene_permiso(sujeto_id, 'ver');
+  if not found then raise no_data_found; end if;
+  perform finperz_privado.exigir_permiso_confirmar(v_sujeto);
+  perform 1 from public.libros where id = p_libro for no key update;
+  return finperz_privado.importar_fudo_en_libro_bloqueado(p_libro, p_datos);
+end;
+$$;
+
+-- El comando de arqueo ya toma el bloqueo del libro al exigir un período abierto.
+-- Comparar también con Fudo antes de aceptar un conteo, incluso si coincide con el libro.
+create function finperz_privado.exigir_motivo_arqueo_fudo()
+returns trigger language plpgsql set search_path = '' as $$
+declare
+  v_mes date := date_trunc('month', new.fecha::timestamp)::date;
+  v_esperado numeric;
+begin
+  if length(btrim(coalesce(new.motivo, ''))) between 1 and 300
+    or not finperz_privado.cierre_usa_fudo(new.libro_id, v_mes) then
+    return new;
+  end if;
+  v_esperado := (finperz_privado.caja_cierre_fudo(new.libro_id, v_mes, new.fecha)->>'fudo_centavos')::numeric;
+  if new.saldo_contado_centavos <> v_esperado then
+    raise sqlstate 'FZ400' using
+      constraint = 'arqueo_caja_motivo_obligatorio',
+      message = 'motivo: toda diferencia de arqueo de caja contra Fudo exige un motivo (hasta 300 caracteres).';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger arqueos_caja_motivo_fudo before insert on public.arqueos_caja
+  for each row execute function finperz_privado.exigir_motivo_arqueo_fudo();
+
+-- Recalcular dentro del bloqueo evita aprobar un pedido que dejó de cuadrar.
 create function finperz_privado.validar_bloqueo_cierre_fudo()
 returns trigger language plpgsql set search_path = '' as $$
 begin
@@ -247,7 +301,10 @@ create trigger periodos_controles_fudo before update of aprobado_por on public.p
 
 revoke all on function
   finperz_privado.cierre_usa_fudo(uuid, date),
-  finperz_privado.caja_cierre_fudo(uuid, date),
+  finperz_privado.caja_cierre_fudo(uuid, date, date),
+  finperz_privado.importar_fudo(uuid, jsonb),
+  finperz_privado.importar_fudo_en_libro_bloqueado(uuid, jsonb),
+  finperz_privado.exigir_motivo_arqueo_fudo(),
   finperz_privado.control_cierre_fudo(uuid, date, text),
   finperz_privado.exigir_controles_cierre_fudo(uuid, date),
   finperz_privado.validar_bloqueo_cierre_fudo(),

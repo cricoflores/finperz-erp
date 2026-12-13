@@ -409,7 +409,7 @@ test('R1-C · Las reglas de proveedor y comentario de un libro no tocan otro lib
 
   await enTransaccionDePrueba(comprobar);
   await enTransaccionDePrueba(async (tx) => {
-    await mutar(tx, 'finperz_privado.importar_fudo(uuid,jsonb)',
+    await mutar(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)',
       'r.libro_id = p_libro and r.activa and finperz_privado.coincide_regla', 'r.activa and finperz_privado.coincide_regla');
     await expect(comprobar(tx)).rejects.toThrow('las reglas de Café Ejemplo no clasifican otro libro');
   });
@@ -486,11 +486,11 @@ test('R1-C2 · Una regla aprendida con un sentido no se aplica al sentido contra
 
   await enTransaccionDePrueba(comprobar);
   await enTransaccionDePrueba(async (tx) => {
-    await mutar(tx, 'finperz_privado.importar_fudo(uuid,jsonb)', filtroSentido, '');
+    await mutar(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)', filtroSentido, '');
     await expect(comprobar(tx)).rejects.toThrow('una regla de salida no se aplica a una entrada');
   });
   await enTransaccionDePrueba(async (tx) => {
-    await mutar(tx, 'finperz_privado.importar_fudo(uuid,jsonb)', 'r.sentido is null or r.sentido = v_fila.sentido', 'r.sentido = v_fila.sentido');
+    await mutar(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)', 'r.sentido is null or r.sentido = v_fila.sentido', 'r.sentido = v_fila.sentido');
     await expect(comprobar(tx)).rejects.toThrow('una regla de concepto vale para los dos sentidos');
   });
 });

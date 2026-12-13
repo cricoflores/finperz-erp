@@ -89,7 +89,17 @@ test('R1-F · detecta un gasto pendiente, deja noviembre listo y lo bloquea con 
   await page.getByRole('button', { name: 'Cerrar noviembre', exact: true }).click();
   await expect(page.getByText('Listo para aprobar', { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('cierre-listo-celular.png'), animations: 'disabled', fullPage: true });
+
+  // Un pedido preparado por otro canal mantiene el control de meses anteriores.
+  await operar('preparar_cierre', { libro_id: n.libro_id, mes: '2026-12', resultado_control: 'ok' });
+  await page.goto(`/cierre?libro=${n.libro_id}&mes=2026-12`);
+  await expect(page.getByText('Cerrá primero')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Aprobar y bloquear diciembre' })).toHaveCount(0);
+  await page.goto(`/cierre?libro=${n.libro_id}&mes=2026-11`);
+  await page.reload();
+  await expect(page.getByText('Listo para aprobar', { exact: true })).toBeVisible();
   const codigo = page.getByLabel('Código del autenticador');
+  await expect(codigo).toBeVisible();
   const codigosVigentes = [-30_000, 0, 30_000].map((lapso) => generador.generate({ timestamp: Date.now() + lapso }));
   await codigo.fill(['000000', '000001', '000002', '000003'].find((valor) => !codigosVigentes.includes(valor))!);
   await page.getByRole('button', { name: 'Aprobar y bloquear noviembre' }).click();

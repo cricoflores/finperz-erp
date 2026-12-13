@@ -59,16 +59,16 @@ const horaArgentina = new Intl.DateTimeFormat('es-AR', {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires',
 });
 
-export function ControlesDelMes({ libro, mes, moneda, cerrado, puedePreparar, puedeAprobar, factor, mesAnteriorPendiente, faltaStock }: {
+export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, puedePreparar, puedeAprobar, factor, mesAnteriorPendiente, faltaStock }: {
   libro: string; mes: string; moneda: string; cerrado: CierreBloqueado | null;
-  puedePreparar: boolean; puedeAprobar: boolean; factor?: string;
+  pedidoInicial?: string; puedePreparar: boolean; puedeAprobar: boolean; factor?: string;
   mesAnteriorPendiente: string | null; faltaStock?: string;
 }) {
   const [resultados, setResultados] = useState<Partial<ControlesCierreFudo>>({});
   const [corriendo, setCorriendo] = useState<keyof ControlesCierreFudo | null>(null);
   const [revisando, setRevisando] = useState(false);
   const [enviando, setEnviando] = useState(false);
-  const [pedido, setPedido] = useState<string>();
+  const [pedido, setPedido] = useState(!mesAnteriorPendiente && !faltaStock ? pedidoInicial : undefined);
   const [error, setError] = useState('');
   const [aprobado, setAprobado] = useState(cerrado);
   const mesTexto = nombreMes(mes).split(' ')[0];
