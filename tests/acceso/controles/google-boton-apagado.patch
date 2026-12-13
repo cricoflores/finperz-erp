@@ -1,0 +1,11 @@
+diff --git a/apps/web/app/entrar/formulario.tsx b/apps/web/app/entrar/formulario.tsx
+--- a/apps/web/app/entrar/formulario.tsx
++++ b/apps/web/app/entrar/formulario.tsx
+@@ -35,7 +35,6 @@
+             <button
+               type="button"
+               className="boton boton--secundario"
+-              disabled
+               aria-describedby="google-proximamente"
+             >
+               Ingresar con Google
