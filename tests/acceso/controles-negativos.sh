@@ -132,6 +132,8 @@ probar_control cuit-sin-validacion-digito 'R0-133 · Campo CUIT' 'Con dígito ve
 probar_control cuit-envia-guiones 'R0-133 · Campo CUIT' 'El formulario envía el CUIT de 11 dígitos sin guiones al motor.'
 probar_control cuit-digito-12 'R0-133 · Campo CUIT' 'Con más de 11 dígitos muestra aviso y no guarda otro CUIT válido.'
 probar_control cuit-sin-arrastre 'R0-133 · Campo CUIT' 'El campo CUIT bloquea arrastrar o soltar texto con el mouse.'
+probar_control cuit-sin-arrastre-salida 'R0-133 · Campo CUIT' 'El campo CUIT no permite arrastrar dígitos hacia otro campo.'
+probar_control cuit-cursor-pegado 'R0-133 · Campo CUIT' 'Después de pegar sobre un guion sin cambiar dígitos, el cursor queda justo después de lo pegado.'
 probar_control cuit-suprimir-guion 'R0-133 · Campo CUIT' 'Suprimir frente a un guion borra el dígito siguiente sin trabarse.'
 probar_control cuit-negocio-precarga 'R0-133 · Campo CUIT' 'En Tu negocio, la empresa adicional muestra su CUIT guardado con guiones.'
 comprobar_arbol_limpio

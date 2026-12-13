@@ -1,0 +1,18 @@
+--- a/apps/web/app/empezar/campo-cuit.tsx
++++ b/apps/web/app/empezar/campo-cuit.tsx
+@@ -82,13 +82,11 @@ export function CampoCuit({
+   function aplicarValorCrudo(crudo: string, cursorCrudo: number) {
+     const digitosAntes = crudo.slice(0, cursorCrudo).replace(/\D/g, '').length;
+     const limpios = limpiarCuit(crudo);
+-    cursorPendienteRef.current = { digitosAntes, total: limpios.length };
+     if (limpios === digitos) {
+-      // Si los dígitos no cambiaron (p. ej. pegar "06" sobre "0-6"), React restaura el valor formateado
+-      // y el navegador manda el cursor al final: reubicamos el cursor tras lo editado.
+-      reubicarCursor((n) => n + 1);
++      cursorPendienteRef.current = null;
+       return;
+     }
++    cursorPendienteRef.current = { digitosAntes, total: limpios.length };
+     alCambiar(limpios);
+   }
+ 

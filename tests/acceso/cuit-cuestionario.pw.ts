@@ -61,6 +61,7 @@ async function puntoEnInput(campo: Locator, indice: number): Promise<{ x: number
 }
 
 test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, pegado, borrado, validación, envío y recarga)', async ({ page }) => {
+  test.setTimeout(60_000);
   // === 1. Pantalla de negocio + socio ===
   await prepararPasoNegocio(page);
   await elegir(page, '¿Llevás tu negocio?', 'Sí');
@@ -224,6 +225,60 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
     campoNegocio,
     'El campo CUIT bloquea arrastrar o soltar texto con el mouse.',
   ).toHaveValue('');
+
+  // Tampoco deja arrastrar dígitos desde el CUIT hacia otro campo.
+  await campoNegocio.fill('20-68872457-1');
+  await expect(campoNegocio).toHaveValue('20-68872457-1');
+  await campoRazon.fill('');
+  await expect(campoRazon).toHaveValue('');
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(7, 9);
+  });
+  const origenSalida = await puntoEnInput(campoNegocio, 8);
+  const destinoSalida = await puntoEnInput(campoRazon, 0);
+  await page.mouse.move(origenSalida.x, origenSalida.y);
+  await page.mouse.down();
+  await page.mouse.move(destinoSalida.x + 12, destinoSalida.y, { steps: 10 });
+  await page.mouse.up();
+  await expect(
+    campoNegocio,
+    'El campo CUIT no permite arrastrar dígitos hacia otro campo.',
+  ).toHaveValue('20-68872457-1');
+  await expect(
+    campoRazon,
+    'El campo CUIT no permite arrastrar dígitos hacia otro campo.',
+  ).toHaveValue('');
+
+  // Pegar los mismos dígitos sin el guion ("06" sobre "0-6" en 20-68170014) deja el cursor
+  // justo después de lo pegado contando el guion (posición 4), no al final.
+  await campoRazon.fill('06');
+  await campoRazon.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(0, el.value.length);
+  });
+  await page.keyboard.press('ControlOrMeta+c');
+  await campoNegocio.fill('20-68170014');
+  await expect(campoNegocio).toHaveValue('20-68170014');
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(1, 4);
+  });
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(campoNegocio).toHaveValue('20-68170014');
+  const cursorTrasPegar = await campoNegocio.evaluate((el: HTMLInputElement) => ({
+    inicio: el.selectionStart,
+    fin: el.selectionEnd,
+  }));
+  expect(
+    cursorTrasPegar,
+    'Después de pegar sobre un guion sin cambiar dígitos, el cursor queda justo después de lo pegado.',
+  ).toEqual({ inicio: 4, fin: 4 });
+  await campoNegocio.press('6');
+  await expect(
+    campoNegocio,
+    'Después de pegar sobre un guion sin cambiar dígitos, el cursor queda justo después de lo pegado.',
+  ).toHaveValue('20-66817001-4');
   await campoRazon.fill('Ana Ejemplo');
 
   // Borrar funciona sin trabarse en los guiones con Suprimir (cursor justo antes del primer guion) y con Retroceso.

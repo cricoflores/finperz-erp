@@ -41,6 +41,7 @@ export function CampoCuit({
 }: PropsCampoCuit) {
   const [tocado, marcarTocado] = useState(false);
   const [textoComposicion, definirTextoComposicion] = useState<string | null>(null);
+  const [ajusteCursor, reubicarCursor] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const cursorPendienteRef = useRef<{ digitosAntes: number; total: number } | null>(null);
 
@@ -61,7 +62,7 @@ export function CampoCuit({
     if (!el || document.activeElement !== el) return;
     const pos = posicionEnCuitFormateado(pendiente.digitosAntes, pendiente.total);
     el.setSelectionRange(pos, pos);
-  }, [formateado]);
+  }, [formateado, ajusteCursor]);
 
   // Salta los guiones automáticos al borrar con Retroceso o Suprimir para no trabarse.
   function manejarTecla(evento: KeyboardEvent<HTMLInputElement>) {
@@ -80,11 +81,13 @@ export function CampoCuit({
   function aplicarValorCrudo(crudo: string, cursorCrudo: number) {
     const digitosAntes = crudo.slice(0, cursorCrudo).replace(/\D/g, '').length;
     const limpios = limpiarCuit(crudo);
+    cursorPendienteRef.current = { digitosAntes, total: limpios.length };
     if (limpios === digitos) {
-      cursorPendienteRef.current = null;
+      // Si los dígitos no cambiaron (p. ej. pegar "06" sobre "0-6"), React restaura el valor formateado
+      // y el navegador manda el cursor al final: reubicamos el cursor tras lo editado.
+      reubicarCursor((n) => n + 1);
       return;
     }
-    cursorPendienteRef.current = { digitosAntes, total: limpios.length };
     alCambiar(limpios);
   }
 
