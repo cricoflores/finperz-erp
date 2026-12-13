@@ -1,22 +1,19 @@
 'use client';
 
 import {
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent,
   type CompositionEvent,
+  type KeyboardEvent,
   type ReactNode,
 } from 'react';
 import {
-  aplicarCambioCuit,
-  aplicarEntradaCuit,
   errorDeCuit,
   formatearCuit,
   limpiarCuit,
   posicionEnCuitFormateado,
-  reemplazarSeleccionCuit,
 } from './cuit';
 
 type PropsCampoCuit = {
@@ -46,20 +43,14 @@ export function CampoCuit({
   const [textoComposicion, definirTextoComposicion] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const cursorPendienteRef = useRef<{ digitosAntes: number; total: number } | null>(null);
-  const composicionRef = useRef<{ digitos: string; inicioDigitos: number; finDigitos: number } | null>(null);
 
   const digitos = limpiarCuit(valor);
   const formateado = formatearCuit(digitos);
   const error = errorDeCuit(digitos, { requerido });
-  // Con 11 dígitos inválidos avisa al instante; si faltan dígitos o está vacío, al salir o intentar enviar.
-  const avisoVisible = error !== null && (digitos.length === 11 || tocado || mostrarError);
+  // Con 11 o más dígitos inválidos avisa al instante; si faltan dígitos o está vacío, al salir o intentar enviar.
+  const avisoVisible = error !== null && (digitos.length >= 11 || tocado || mostrarError);
   const errorId = `${id}-error`;
   const describedBy = [ariaDescribedBy, avisoVisible ? errorId : null].filter(Boolean).join(' ') || undefined;
-
-  const estadoRef = useRef({ digitos, formateado, alCambiar });
-  useLayoutEffect(() => {
-    estadoRef.current = { digitos, formateado, alCambiar };
-  }, [digitos, formateado, alCambiar]);
 
   // Posiciona el cursor de forma sincrónica justo después de que React actualiza el valor en el DOM.
   useLayoutEffect(() => {
@@ -70,101 +61,45 @@ export function CampoCuit({
     if (!el || document.activeElement !== el) return;
     const pos = posicionEnCuitFormateado(pendiente.digitosAntes, pendiente.total);
     el.setSelectionRange(pos, pos);
-  }, [formateado, textoComposicion]);
+  }, [formateado]);
 
-  // Un solo punto de entrada para toda edición interactiva (tecla, insertText, pegado, dictado y borrado).
-  useEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-
-    function manejarAntesDeEntrada(evento: InputEvent) {
-      if (composicionRef.current !== null || evento.isComposing || !evento.cancelable) return;
-      const objetivo = evento.currentTarget as HTMLInputElement;
-      const inicio = objetivo.selectionStart;
-      const fin = objetivo.selectionEnd;
-      if (inicio === null || fin === null) return;
-
-      const { digitos: actual, formateado: textoActual, alCambiar: emitir } = estadoRef.current;
-      const inicioDigitos = textoActual.slice(0, inicio).replace(/\D/g, '').length;
-      const finDigitos = textoActual.slice(0, fin).replace(/\D/g, '').length;
-      const texto = evento.data ?? evento.dataTransfer?.getData('text/plain') ?? '';
-
-      const resultado = aplicarEntradaCuit(actual, inicioDigitos, finDigitos, evento.inputType, texto);
-      if (!resultado.manejado) return;
-      evento.preventDefault();
-      if (!resultado.cambiado) return;
-      const nuevoFormateado = formatearCuit(resultado.digitos);
-      const pos = posicionEnCuitFormateado(resultado.digitosAntesDelCursor, resultado.digitos.length);
-      if (resultado.digitos === actual) {
-        // Optimización: evita re-emitir cuando el reemplazo produce los mismos dígitos; igualmente colapsa la selección.
-        cursorPendienteRef.current = null;
-        objetivo.setSelectionRange(pos, pos);
-        return;
-      }
-      estadoRef.current = { digitos: resultado.digitos, formateado: nuevoFormateado, alCambiar: emitir };
-      cursorPendienteRef.current = { digitosAntes: resultado.digitosAntesDelCursor, total: resultado.digitos.length };
-      // Actualiza DOM y cursor de inmediato para que teclas repetidas rápidas lean el estado nuevo antes del próximo render.
-      objetivo.value = nuevoFormateado;
-      objetivo.setSelectionRange(pos, pos);
-      emitir(resultado.digitos);
-    }
-
-    el.addEventListener('beforeinput', manejarAntesDeEntrada);
-    return () => el.removeEventListener('beforeinput', manejarAntesDeEntrada);
-  }, []);
-
-  // Composición de teclado (IME): insertCompositionText no es cancelable, así que se guarda la selección inicial
-  // y al confirmar se reemplaza solo el rango original conservando los dígitos fuera de la selección.
-  function manejarInicioComposicion(evento: CompositionEvent<HTMLInputElement>) {
+  // Salta los guiones automáticos al borrar con Retroceso o Suprimir para no trabarse.
+  function manejarTecla(evento: KeyboardEvent<HTMLInputElement>) {
+    if (evento.key !== 'Backspace' && evento.key !== 'Delete') return;
     const objetivo = evento.currentTarget;
-    const { digitos: actual, formateado: textoActual } = estadoRef.current;
-    const inicio = objetivo.selectionStart ?? textoActual.length;
-    const fin = objetivo.selectionEnd ?? inicio;
-    composicionRef.current = {
-      digitos: actual,
-      inicioDigitos: textoActual.slice(0, inicio).replace(/\D/g, '').length,
-      finDigitos: textoActual.slice(0, fin).replace(/\D/g, '').length,
-    };
-  }
-
-  function manejarFinComposicion(evento: CompositionEvent<HTMLInputElement>) {
-    const origen = composicionRef.current;
-    composicionRef.current = null;
-    definirTextoComposicion(null);
-    if (!origen) return;
-    const objetivo = evento.currentTarget;
-    const resultado = reemplazarSeleccionCuit(origen.digitos, origen.inicioDigitos, origen.finDigitos, evento.data ?? '');
-    const nuevoFormateado = formatearCuit(resultado.digitos);
-    const pos = posicionEnCuitFormateado(resultado.digitosAntesDelCursor, resultado.digitos.length);
-    estadoRef.current = { digitos: resultado.digitos, formateado: nuevoFormateado, alCambiar };
-    cursorPendienteRef.current = { digitosAntes: resultado.digitosAntesDelCursor, total: resultado.digitos.length };
-    objetivo.value = nuevoFormateado;
-    objetivo.setSelectionRange(pos, pos);
-    if (resultado.digitos !== origen.digitos) {
-      alCambiar(resultado.digitos);
+    const inicio = objetivo.selectionStart;
+    const fin = objetivo.selectionEnd;
+    if (inicio === null || fin === null || inicio !== fin) return;
+    if (evento.key === 'Backspace' && inicio > 0 && objetivo.value[inicio - 1] === '-') {
+      objetivo.setSelectionRange(inicio - 1, inicio - 1);
+    } else if (evento.key === 'Delete' && inicio < objetivo.value.length && objetivo.value[inicio] === '-') {
+      objetivo.setSelectionRange(inicio + 1, inicio + 1);
     }
   }
 
-  // Respaldo para cambios directos del valor sin beforeinput (p. ej. relleno programático o autocompletado sin evento).
+  function aplicarValorCrudo(crudo: string, cursorCrudo: number) {
+    const digitosAntes = crudo.slice(0, cursorCrudo).replace(/\D/g, '').length;
+    const limpios = limpiarCuit(crudo);
+    if (limpios === digitos) {
+      cursorPendienteRef.current = null;
+      return;
+    }
+    cursorPendienteRef.current = { digitosAntes, total: limpios.length };
+    alCambiar(limpios);
+  }
+
   function manejarCambio(evento: ChangeEvent<HTMLInputElement>) {
-    if (composicionRef.current !== null) {
+    if (textoComposicion !== null) {
       definirTextoComposicion(evento.target.value);
       return;
     }
-    const crudo = evento.target.value;
-    const { digitos: actual, alCambiar: emitir } = estadoRef.current;
-    const { digitos: limpios, digitosAntesDelCursor } = aplicarCambioCuit(actual, crudo);
-    if (limpios === actual) {
-      cursorPendienteRef.current = null;
-      const formateadoActual = formatearCuit(actual);
-      if (evento.target.value !== formateadoActual) {
-        evento.target.value = formateadoActual;
-      }
-      return;
-    }
-    estadoRef.current = { digitos: limpios, formateado: formatearCuit(limpios), alCambiar: emitir };
-    cursorPendienteRef.current = { digitosAntes: digitosAntesDelCursor, total: limpios.length };
-    emitir(limpios);
+    aplicarValorCrudo(evento.target.value, evento.target.selectionStart ?? evento.target.value.length);
+  }
+
+  function manejarFinComposicion(evento: CompositionEvent<HTMLInputElement>) {
+    definirTextoComposicion(null);
+    const crudo = evento.currentTarget.value;
+    aplicarValorCrudo(crudo, evento.currentTarget.selectionStart ?? crudo.length);
   }
 
   const input = (
@@ -179,8 +114,9 @@ export function CampoCuit({
       aria-label={ariaLabel}
       aria-describedby={describedBy}
       aria-invalid={avisoVisible || undefined}
+      onKeyDown={manejarTecla}
       onChange={manejarCambio}
-      onCompositionStart={manejarInicioComposicion}
+      onCompositionStart={(evento) => definirTextoComposicion(evento.currentTarget.value)}
       onCompositionEnd={manejarFinComposicion}
       onBlur={() => marcarTocado(true)}
     />

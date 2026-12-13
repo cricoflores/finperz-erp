@@ -1,6 +1,6 @@
 --- a/apps/web/app/empezar/cuit.ts
 +++ b/apps/web/app/empezar/cuit.ts
-@@ -16,12 +16,7 @@
+@@ -19,12 +19,7 @@ export function formatearCuit(valor: string): string {
  
  export function digitoVerificadorCuitValido(valor: string): boolean {
    const digitos = limpiarCuit(valor);

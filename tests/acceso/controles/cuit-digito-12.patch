@@ -1,15 +1,11 @@
 --- a/apps/web/app/empezar/cuit.ts
 +++ b/apps/web/app/empezar/cuit.ts
-@@ -66,7 +66,11 @@ export function reemplazarSeleccionCuit(
-   const sufijo = actual.slice(fin);
-   const espacioDisponible = Math.max(0, 11 - prefijo.length - sufijo.length);
-   if (espacioDisponible === 0) {
--    return { digitos: actual, digitosAntesDelCursor: inicio, cambiado: false };
-+    return {
-+      digitos: (prefijo + nuevosDigitos + sufijo).slice(0, 11),
-+      digitosAntesDelCursor: Math.min(prefijo.length + nuevosDigitos.length, 11),
-+      cambiado: true,
-+    };
-   }
-   const aInsertar = nuevosDigitos.slice(0, espacioDisponible);
-   return {
+@@ -7,7 +7,7 @@ const pesosCuit = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2] as const;
+ // si la persona escribió o pegó más de 11 dígitos, se conservan todos para mostrar el error
+ // y nunca mutar silenciosamente a otro CUIT válido.
+ export function limpiarCuit(texto: string): string {
+-  return texto.replace(/\D/g, '');
++  return texto.replace(/\D/g, '').slice(0, 11);
+ }
+ 
+ export function formatearCuit(valor: string): string {

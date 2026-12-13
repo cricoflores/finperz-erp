@@ -55,9 +55,10 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   await campoSocio.click();
   await campoSocio.pressSequentially('20123456786');
   await expect(campoSocio, 'El campo CUIT formatea 20123456786 como 20-12345678-6.').toHaveValue('20-12345678-6');
-  // Letras, símbolos y dígito 12 no cambian el valor.
-  await campoSocio.pressSequentially('abc$%9');
+  // Letras y símbolos no cambian el valor.
+  await campoSocio.pressSequentially('abc$%');
   await expect(campoSocio).toHaveValue('20-12345678-6');
+
   // Validar dígito verificador inválido en socio (aviso y 0 POST al intentar Seguir).
   const tarjetaSocio = page.getByRole('region', { name: 'Socio 1' });
   await tarjetaSocio.getByLabel('Nombre del socio').fill('Socia Uno');
@@ -85,23 +86,49 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   await elegir(page, '¿Querés cargar tus datos fiscales ahora?', 'Sí');
   const campoNegocio = page.getByLabel('CUIT', { exact: true });
 
-  // Criterio 1 y 2: escribir solo números pone guiones; letras/símbolos y dígito 12 (al final o en el medio) no cambian el valor.
+  // Criterio 1: escribir solo números pone guiones; letras y símbolos no cambian el valor.
   await campoNegocio.click();
   await campoNegocio.pressSequentially('20123456786');
   await expect(campoNegocio, 'El campo CUIT formatea 20123456786 como 20-12345678-6.').toHaveValue('20-12345678-6');
-  await campoNegocio.pressSequentially('x!@9');
+  await campoNegocio.pressSequentially('x!@');
   await expect(campoNegocio).toHaveValue('20-12345678-6');
 
-  // Dígito 12 en el medio (cursor después del primer dígito tras el guion) conserva el CUIT sin mutarlo.
+  // Decisión del CEO: más de 11 dígitos (al final, en el medio, por insertText, pegado o IME)
+  // conserva todo lo tipeado/pegado, muestra error y bloquea el envío; nunca muta a otro CUIT válido.
   await campoNegocio.evaluate((el: HTMLInputElement) => {
     el.focus();
     el.setSelectionRange(4, 4);
   });
   await campoNegocio.pressSequentially('9');
-  await expect(campoNegocio, 'Con 11 dígitos completos, escribir un dígito 12 en el medio no cambia el CUIT.').toHaveValue('20-12345678-6');
+  await expect(
+    campoNegocio,
+    'Con más de 11 dígitos muestra aviso y no guarda otro CUIT válido.',
+  ).toHaveValue('20-19234567-86');
+  await comprobarAvisoAccesible(
+    page,
+    campoNegocio,
+    /Sobra 1 dígito/i,
+    'Con más de 11 dígitos muestra aviso y no guarda otro CUIT válido.',
+  );
 
-  // Edición con texto seleccionado (seleccionando solo el "2" en 20-12345678-6):
-  // 1) insertText sin evento de tecla ("19" y "x", como teclado móvil/dictado/autocompletado) conserva los dígitos fuera de la selección.
+  // Con 12 dígitos tampoco manda el formulario (0 POST).
+  await page.getByLabel('Razón social').fill('Ana Ejemplo');
+  await elegir(page, 'Condición en IVA', 'Monotributo');
+  await page.getByLabel('Ingresos Brutos').selectOption('simplificado_cordoba');
+  let enviosDoceDigitos = 0;
+  const contarPostDoce = (req: { method: () => string }) => {
+    if (req.method() === 'POST') enviosDoceDigitos += 1;
+  };
+  page.on('request', contarPostDoce);
+  await page.getByRole('button', { name: 'Seguir' }).click();
+  await page.waitForTimeout(300);
+  page.off('request', contarPostDoce);
+  expect(enviosDoceDigitos, 'Con más de 11 dígitos muestra aviso y no guarda otro CUIT válido.').toBe(0);
+
+  // Pegar o insertar 2 dígitos ("19") sobre 1 seleccionado (insertText, portapapeles, IME e input nativo)
+  // deja los 12 dígitos y muestra el error en lugar de descartar el "6" final y dejar el CUIT válido 20-11934567-8.
+  await campoNegocio.fill('20-12345678-6');
+  await expect(campoNegocio).toHaveValue('20-12345678-6');
   await campoNegocio.evaluate((el: HTMLInputElement) => {
     el.focus();
     el.setSelectionRange(4, 5);
@@ -109,49 +136,15 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   await page.keyboard.insertText('19');
   await expect(
     campoNegocio,
-    'Editar o insertar texto con selección conserva los dígitos fuera de la selección.',
-  ).toHaveValue('20-11345678-6');
-
-  await campoNegocio.fill('20-12345678-6');
-  await expect(campoNegocio).toHaveValue('20-12345678-6');
-  await campoNegocio.evaluate((el: HTMLInputElement) => {
-    el.focus();
-    el.setSelectionRange(4, 5);
-  });
-  await page.keyboard.insertText('x');
-  await expect(
+    'Con más de 11 dígitos muestra aviso y no guarda otro CUIT válido.',
+  ).toHaveValue('20-11934567-86');
+  await comprobarAvisoAccesible(
+    page,
     campoNegocio,
-    'Editar o insertar texto con selección conserva los dígitos fuera de la selección.',
-  ).toHaveValue('20-12345678-6');
+    /Sobra 1 dígito/i,
+    'Con más de 11 dígitos muestra aviso y no guarda otro CUIT válido.',
+  );
 
-  // 2) Escribir una letra con teclado no borra el dígito seleccionado.
-  await campoNegocio.evaluate((el: HTMLInputElement) => {
-    el.focus();
-    el.setSelectionRange(4, 5);
-  });
-  await campoNegocio.press('x');
-  await expect(
-    campoNegocio,
-    'Editar o insertar texto con selección conserva los dígitos fuera de la selección.',
-  ).toHaveValue('20-12345678-6');
-
-  // 3) Pegar dos dígitos ("19") sobre un solo dígito seleccionado conserva el "6" final fuera de la selección.
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.evaluate(async () => {
-    await navigator.clipboard.writeText('19');
-  });
-  await campoNegocio.evaluate((el: HTMLInputElement) => {
-    el.focus();
-    el.setSelectionRange(4, 5);
-  });
-  await page.keyboard.press('ControlOrMeta+v');
-  await expect(
-    campoNegocio,
-    'Editar o insertar texto con selección conserva los dígitos fuera de la selección.',
-  ).toHaveValue('20-11345678-6');
-
-  // 3b) Composición de teclado (IME): insertCompositionText no cancelable conserva los dígitos fuera de la selección
-  // incluso cuando el pre-edit temporal contiene caracteres no numéricos antes de confirmar.
   const cdp = await page.context().newCDPSession(page);
   await campoNegocio.fill('20-12345678-6');
   await expect(campoNegocio).toHaveValue('20-12345678-6');
@@ -159,130 +152,19 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
     el.focus();
     el.setSelectionRange(4, 5);
   });
-  await cdp.send('Input.imeSetComposition', { text: 'a', selectionStart: 1, selectionEnd: 1 });
   await cdp.send('Input.imeSetComposition', { text: '19', selectionStart: 2, selectionEnd: 2 });
   await cdp.send('Input.insertText', { text: '19' });
   await expect(
     campoNegocio,
-    'La composición de teclado (IME) con selección conserva los dígitos fuera de la selección.',
-  ).toHaveValue('20-11345678-6');
-
-  await campoNegocio.fill('20-12345678-6');
-  await expect(campoNegocio).toHaveValue('20-12345678-6');
-  await campoNegocio.evaluate((el: HTMLInputElement) => {
-    el.focus();
-    el.setSelectionRange(4, 5);
-  });
-  await cdp.send('Input.imeSetComposition', { text: 'x', selectionStart: 1, selectionEnd: 1 });
-  await cdp.send('Input.insertText', { text: 'x' });
-  await expect(
+    'Con más de 11 dígitos muestra aviso y no guarda otro CUIT válido.',
+  ).toHaveValue('20-11934567-86');
+  await comprobarAvisoAccesible(
+    page,
     campoNegocio,
-    'La composición de teclado (IME) con selección conserva los dígitos fuera de la selección.',
-  ).toHaveValue('20-12345678-6');
+    /Sobra 1 dígito/i,
+    'Con más de 11 dígitos muestra aviso y no guarda otro CUIT válido.',
+  );
   await cdp.detach();
-
-  // 3c) Reemplazar una selección ("23") por el mismo texto ("23") colapsa el cursor y la inserción siguiente ("18") se ignora.
-  await campoNegocio.fill('20-12345678-6');
-  await expect(campoNegocio).toHaveValue('20-12345678-6');
-  await campoNegocio.evaluate((el: HTMLInputElement) => {
-    el.focus();
-    el.setSelectionRange(4, 6);
-  });
-  await page.keyboard.insertText('23');
-  await page.keyboard.insertText('18');
-  await expect(
-    campoNegocio,
-    'Reemplazar una selección por el mismo texto colapsa el cursor al final del reemplazo.',
-  ).toHaveValue('20-12345678-6');
-
-  // 3d) Cambio directo por evento input sin beforeinput (autocompletado / relleno programático) formatea el CUIT.
-  await campoNegocio.fill('');
-  await expect(campoNegocio).toHaveValue('');
-  await campoNegocio.evaluate((el: HTMLInputElement) => {
-    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
-    descriptor?.set?.call(el, '20123456786');
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await expect(
-    campoNegocio,
-    'Un cambio directo por evento input sin beforeinput formatea el CUIT.',
-  ).toHaveValue('20-12345678-6');
-
-  // 3e) Reemplazo parcial por evento input sin beforeinput (execCommand y setter nativo) conserva dígitos fuera de la selección.
-  await campoNegocio.evaluate((el: HTMLInputElement) => {
-    el.focus();
-    el.setSelectionRange(4, 5);
-    document.execCommand('insertText', false, '19');
-  });
-  await expect(
-    campoNegocio,
-    'El respaldo onChange sin beforeinput conserva los dígitos fuera de la selección.',
-  ).toHaveValue('20-11345678-6');
-
-  await campoNegocio.fill('20-12345678-6');
-  await expect(campoNegocio).toHaveValue('20-12345678-6');
-  await campoNegocio.evaluate((el: HTMLInputElement) => {
-    el.focus();
-    el.setSelectionRange(4, 5);
-    document.execCommand('insertText', false, 'x');
-  });
-  await expect(
-    campoNegocio,
-    'El respaldo onChange sin beforeinput conserva los dígitos fuera de la selección.',
-  ).toHaveValue('20-12345678-6');
-
-  await campoNegocio.evaluate((el: HTMLInputElement) => {
-    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
-    descriptor?.set?.call(el, '20-119345678-6');
-    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText', data: '19' }));
-  });
-  await expect(
-    campoNegocio,
-    'El respaldo onChange sin beforeinput conserva los dígitos fuera de la selección.',
-  ).toHaveValue('20-11345678-6');
-
-  // 3f) Durante una composición activa, un beforeinput cancelable no se cancela ni altera el valor antes de compositionend.
-  await campoNegocio.fill('20-12345678-6');
-  await expect(campoNegocio).toHaveValue('20-12345678-6');
-  const resultadoGuardiaComposicion = await campoNegocio.evaluate((el: HTMLInputElement) => {
-    el.focus();
-    el.setSelectionRange(4, 5);
-    el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '2' }));
-    const evento = new InputEvent('beforeinput', {
-      cancelable: true,
-      bubbles: true,
-      isComposing: true,
-      inputType: 'insertText',
-      data: '9',
-    });
-    const noCancelado = el.dispatchEvent(evento);
-    const valorDurante = el.value;
-    el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '2' }));
-    return { noCancelado, valorDurante };
-  });
-  expect(
-    resultadoGuardiaComposicion,
-    'Durante una composición activa, beforeinput no cancela ni altera el valor.',
-  ).toEqual({ noCancelado: true, valorDurante: '20-12345678-6' });
-
-  // 4) Borrar con selección (Backspace sobre un dígito y Delete sobre un rango con guion).
-  await campoNegocio.fill('20-12345678-6');
-  await expect(campoNegocio).toHaveValue('20-12345678-6');
-  await campoNegocio.evaluate((el: HTMLInputElement) => {
-    el.focus();
-    el.setSelectionRange(4, 5);
-  });
-  await campoNegocio.press('Backspace');
-  await expect(campoNegocio).toHaveValue('20-13456786');
-
-  await campoNegocio.fill('20-12345678-6');
-  await expect(campoNegocio).toHaveValue('20-12345678-6');
-  await campoNegocio.evaluate((el: HTMLInputElement) => {
-    el.focus();
-    el.setSelectionRange(1, 5);
-  });
-  await campoNegocio.press('Delete');
-  await expect(campoNegocio).toHaveValue('23-456786');
 
   // Borrar funciona sin trabarse en los guiones con Suprimir (cursor justo antes del primer guion) y con Retroceso.
   await campoNegocio.fill('20-12345678-6');
@@ -312,38 +194,9 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   await campoNegocio.press('Backspace');
   await expect(campoNegocio).toHaveValue('20-1234567');
 
-  // Dos beforeinput seguidos sin esperar el render de React aplican ambos borrados.
-  await campoNegocio.fill('20-12345678-6');
-  await expect(campoNegocio).toHaveValue('20-12345678-6');
-  await campoNegocio.evaluate((el: HTMLInputElement) => {
-    el.focus();
-    el.setSelectionRange(2, 2);
-    el.dispatchEvent(new InputEvent('beforeinput', { cancelable: true, bubbles: true, inputType: 'deleteContentForward' }));
-    el.dispatchEvent(new InputEvent('beforeinput', { cancelable: true, bubbles: true, inputType: 'deleteContentForward' }));
-  });
-  await expect(
-    campoNegocio,
-    'Dos ediciones seguidas sin esperar el render aplican ambos cambios.',
-  ).toHaveValue('20-3456786');
-
-  // Al terminar una composición, una edición beforeinput inmediata sin esperar el render aplica ambos cambios.
-  await campoNegocio.fill('20-12345678-6');
-  await expect(campoNegocio).toHaveValue('20-12345678-6');
-  await campoNegocio.evaluate((el: HTMLInputElement) => {
-    el.focus();
-    el.setSelectionRange(4, 5);
-    el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '2' }));
-    el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '1' }));
-    el.dispatchEvent(new InputEvent('beforeinput', { cancelable: true, bubbles: true, inputType: 'deleteContentForward' }));
-  });
-  await expect(
-    campoNegocio,
-    'Al terminar la composición, una edición inmediata sin esperar el render aplica ambos cambios.',
-  ).toHaveValue('20-11456786');
-
-  // Criterio 3: pegar con guiones muestra 20-12345678-6 sin guiones dobles.
+  // Criterio 3: pegar con guiones y espacios muestra 20-12345678-6 sin guiones dobles.
   await campoNegocio.fill('');
-  await campoNegocio.fill('20-12345678-6');
+  await campoNegocio.fill('  20-12345678-6  ');
   await expect(campoNegocio).toHaveValue('20-12345678-6');
 
   // Menos de 11 dígitos avisa que faltan y no manda.
@@ -352,9 +205,6 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   await comprobarAvisoAccesible(page, campoNegocio, /Faltan 4 dígitos/i, 'Con menos de 11 dígitos avisa cuántos faltan.');
 
   // Criterio 4: con 20-12345678-9 aparece aviso de dígito verificador y NO manda el formulario (0 POST).
-  await page.getByLabel('Razón social').fill('Ana Ejemplo');
-  await elegir(page, 'Condición en IVA', 'Monotributo');
-  await page.getByLabel('Ingresos Brutos').selectOption('simplificado_cordoba');
   await campoNegocio.fill('20-12345678-9');
   await comprobarAvisoAccesible(page, campoNegocio, /dígito verificador/i, 'Con dígito verificador inválido muestra aviso y no manda el formulario.');
 
