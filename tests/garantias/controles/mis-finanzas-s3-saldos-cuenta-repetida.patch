@@ -1,0 +1,14 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1152,9 +1152,7 @@
+       raise sqlstate 'FZ409' using constraint = 'saldos_iniciales_cuenta_invalida',
+         message = 'Los saldos iniciales solo se cargan sobre tus cuentas personales (efectivo, bancos, billeteras, tarjetas, inversiones o préstamos).';
+     end if;
+-    if v_cuenta.id = any(v_vistos) then
+-      raise sqlstate 'FZ400' using message = 'saldos: no repitas la misma cuenta.';
+-    end if;
++    -- Control negativo s3: permite cuenta repetida en saldos iniciales.
+     v_vistos := array_append(v_vistos, v_cuenta.id);
+ 
+     if v_cuenta.tipo = 'activo' then

@@ -1,14 +1,14 @@
 diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 --- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 +++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -1804,11 +1804,7 @@
+@@ -1852,11 +1852,7 @@
          message = format('Lo retirado como ganancia supera la ganancia disponible ($ %s).',
-           to_char(v_disp.ganancia_disponible / 100.0, 'FM999G999G999D00'));
+           finperz_privado.formato_pesos_ar(v_disp.ganancia_disponible));
      end if;
 -    if v_devolucion > v_disp.inversion_disponible then
 -      raise sqlstate 'FZ409' using constraint = 'retiro_supera_inversion_disponible',
 -        message = format('La devolución supera tu inversión disponible ($ %s): la inversión no puede quedar negativa.',
--          to_char(v_disp.inversion_disponible / 100.0, 'FM999G999G999D00'));
+-          finperz_privado.formato_pesos_ar(v_disp.inversion_disponible));
 -    end if;
 +    -- Control negativo: tope de inversión desactivado.
  

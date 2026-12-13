@@ -1,0 +1,16 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1630,11 +1630,7 @@
+     else -- devolucion_prestamo_de_negocio_espejo
+       select coalesce(sum(r.haber - r.debe), 0)::bigint into v_saldo_cuenta
+       from public.renglones r where r.cuenta_id = (v_cuentas_espejo->>'deuda_id')::uuid;
+-      if v_op.monto_total_centavos > greatest(v_saldo_cuenta, 0) then
+-        raise sqlstate 'FZ409' using constraint = 'devolucion_supera_prestamo_de_negocio',
+-          message = format('La devolución supera la deuda vigente con el negocio ($ %s).',
+-            finperz_privado.formato_pesos_ar(greatest(v_saldo_cuenta, 0)));
+-      end if;
++      -- Control negativo c6: tope de devolución de préstamo del negocio al confirmar desactivado.
+       v_renglones := jsonb_build_array(
+         jsonb_build_object('cuenta_id', v_cuentas_espejo->>'deuda_id', 'debe', v_op.monto_total_centavos::text),
+         jsonb_build_object('cuenta_id', v_cta_personal_id, 'haber', v_op.monto_total_centavos::text)

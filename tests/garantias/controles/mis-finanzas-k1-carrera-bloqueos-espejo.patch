@@ -1,0 +1,28 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1515,9 +1515,7 @@
+   where pr.id = (p_datos->>'propuesta_id')::uuid
+     and pr.libro_id = p_libro;
+ 
+-  if v_negocio_libro_id is not null then
+-    perform 1 from public.libros where id = v_negocio_libro_id for update;
+-  end if;
++  -- Control negativo k1: confirmar no bloquea el libro del negocio.
+ 
+   select * into v_libro from public.libros
+     where id = p_libro and plan = 'personal' and public.es_dueno(sujeto_id) for update;
+@@ -1817,12 +1815,7 @@
+   where s.clase = 'personal'
+   limit 1;
+ 
+-  if v_personal_libro.id is not null then
+-    select * into strict v_personal_libro
+-    from public.libros
+-    where id = v_personal_libro.id
+-    for update;
+-  end if;
++  -- Control negativo k1: registrar no bloquea el libro personal antes de leer disponibles.
+ 
+   if v_personal_libro.id is not null and v_es_dueno_negocio then
+     v_cuentas_espejo := finperz_privado.asegurar_cuentas_espejo_negocio(v_personal_libro.id, v_negocio_sujeto.id);

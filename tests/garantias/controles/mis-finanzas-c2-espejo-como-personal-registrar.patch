@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1924,7 +1924,7 @@
+   elsif v_es_dueno_negocio and nullif(p_datos->>'cuenta_personal_id', '') is not null then
+     select * into v_cta_personal from public.cuentas
+     where id = (p_datos->>'cuenta_personal_id')::uuid
+-      and libro_id = v_personal_libro.id and activa and imputable and tipo = 'activo' and negocio_id is null;
++      and libro_id = v_personal_libro.id and activa and imputable and tipo = 'activo'; -- Control negativo c2
+     if not found then
+       raise sqlstate 'FZ400' using message = 'cuenta_personal_id: elegí una cuenta personal propia activa.';
+     end if;
