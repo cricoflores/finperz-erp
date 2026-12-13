@@ -1,0 +1,13 @@
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -707,9 +707,7 @@
+ end;
+ $$;
+ 
+-create trigger asientos_descartar_propuesta_espejo_por_reversa
+-  after insert on public.asientos
+-  for each row execute function finperz_privado.descartar_propuesta_por_reversa_negocio();
++
+ 
+ -- 6. Ayudantes internos: cuentas espejo (espejando capital vigente al crearse) y cálculo único de disponibles.
+ create or replace function finperz_privado.texto_propuesta_espejo(p_tipo text, p_nombre_negocio text)

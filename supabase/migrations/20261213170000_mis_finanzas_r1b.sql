@@ -503,7 +503,7 @@ create table public.operaciones_vinculadas (
   monto_total_centavos bigint not null check (monto_total_centavos > 0),
   monto_ganancia_centavos bigint not null default 0 check (monto_ganancia_centavos >= 0),
   monto_devolucion_centavos bigint not null default 0 check (monto_devolucion_centavos >= 0),
-  estado_espejo text not null check (estado_espejo in ('completo', 'pendiente_personal', 'sin_libro_personal')),
+  estado_espejo text not null check (estado_espejo in ('completo', 'pendiente_personal', 'sin_libro_personal', 'incluida_en_apertura')),
   creado_en timestamptz not null default now(),
   creado_por uuid not null references public.usuarios,
   constraint operaciones_vinculadas_reparto_retiro check (
@@ -581,9 +581,10 @@ begin
     raise restrict_violation using constraint = 'operaciones_vinculadas_inmutables',
       message = 'Una operación vinculada no se borra. Para corregirla, registrá una reversa.';
   end if;
-  -- Transición 1: al activar Mis finanzas, una operación sin_libro_personal pasa a pendiente_personal.
+  -- Transición 1: al activar Mis finanzas, una operación sin_libro_personal pasa a pendiente_personal
+  -- (si ocurrió desde fecha_arranque) o a incluida_en_apertura (si ocurrió antes de fecha_arranque).
   if old.estado_espejo = 'sin_libro_personal'
-     and new.estado_espejo = 'pendiente_personal'
+     and new.estado_espejo in ('pendiente_personal', 'incluida_en_apertura')
      and old.personal_libro_id is null
      and new.personal_libro_id is not null
      and new.asiento_personal_id is null
@@ -662,6 +663,54 @@ create policy propuestas_personales_solo_dueno on public.propuestas_personales
 create trigger propuestas_personales_sin_vaciado before truncate on public.propuestas_personales
   for each statement execute function finperz_privado.rechazar_vaciado();
 
+-- Decisión del CEO (#141): cuando se revierte el asiento del negocio de una operación vinculada,
+-- su propuesta personal pendiente se descarta sola en la misma transacción y queda auditada.
+-- Si la propuesta ya estaba confirmada, no se toca y se corrige con su propia reversa.
+create or replace function finperz_privado.descartar_propuesta_por_reversa_negocio()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_prop record;
+begin
+  if new.revierte_a is null then
+    return new;
+  end if;
+
+  for v_prop in
+    select pr.id as propuesta_id, pr.libro_id, l.sujeto_id, ov.id as operacion_id
+    from public.operaciones_vinculadas ov
+    join public.propuestas_personales pr on pr.operacion_vinculada_id = ov.id
+    join public.libros l on l.id = pr.libro_id
+    where ov.asiento_negocio_id = new.revierte_a
+      and pr.estado = 'pendiente'
+    for update of pr
+  loop
+    update public.propuestas_personales
+    set estado = 'descartada',
+        confirmada_por = new.registrado_por,
+        confirmada_en = now()
+    where id = v_prop.propuesta_id;
+
+    perform finperz_privado.auditar(
+      v_prop.sujeto_id,
+      'descartar_propuesta_personal',
+      jsonb_build_object(
+        'libro_id', v_prop.libro_id,
+        'propuesta_id', v_prop.propuesta_id,
+        'operacion_vinculada_id', v_prop.operacion_id,
+        'asiento_reversa_id', new.id,
+        'motivo', 'descartada porque se revirtió el asiento del negocio'
+      )
+    );
+  end loop;
+
+  return new;
+end;
+$$;
+
+create trigger asientos_descartar_propuesta_espejo_por_reversa
+  after insert on public.asientos
+  for each row execute function finperz_privado.descartar_propuesta_por_reversa_negocio();
+
 -- 6. Ayudantes internos: cuentas espejo (espejando capital vigente al crearse) y cálculo único de disponibles.
 create or replace function finperz_privado.texto_propuesta_espejo(p_tipo text, p_nombre_negocio text)
 returns text language sql immutable set search_path = '' as $$
@@ -737,7 +786,7 @@ begin
               from public.operaciones_vinculadas ov
               where ov.negocio_libro_id = v_libro_negocio.id
                 and ov.tipo = 'retiro'
-                and ov.estado_espejo = 'completo'
+                and ov.estado_espejo in ('completo', 'incluida_en_apertura')
                 and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
             ), 0)
           - coalesce((
@@ -1000,6 +1049,17 @@ begin
     raise insufficient_privilege;
   end if;
 
+  -- Bloquear primero los libros de los negocios unipersonales de la persona (ordenados por id)
+  -- antes de crear o tomar el libro personal: evita carreras con registrar_operacion_vinculada
+  -- del contador y respeta el orden negocio -> personal (sin deadlocks).
+  perform 1
+  from public.libros l
+  join public.sujetos s on s.id = l.sujeto_id
+  join public.membresias m on m.sujeto_id = s.id and m.usuario_id = v_usuario and m.rol = 'dueño'
+  where l.plan = 'negocio' and s.clase = 'negocio' and s.tipo = 'persona_humana'
+  order by l.id
+  for update;
+
   -- Si la persona ya tiene su sujeto personal (creado por cuestionario o antes), lo reusamos.
   select s.id, l.id into v_sujeto_id, v_libro_id
   from public.sujetos s
@@ -1026,7 +1086,7 @@ begin
     values (v_sujeto_id, 'Personal', 'personal', 'ARS', finperz_privado.hoy_en_argentina())
     returning id, fecha_arranque into v_libro_id, v_fecha_arranque;
   else
-    select fecha_arranque into strict v_fecha_arranque from public.libros where id = v_libro_id;
+    select fecha_arranque into strict v_fecha_arranque from public.libros where id = v_libro_id for update;
   end if;
 
   if not exists (select 1 from public.cuentas where libro_id = v_libro_id) then
@@ -1059,18 +1119,10 @@ begin
   perform finperz_privado.auditar(v_sujeto_id, 'inicializar_mis_finanzas', jsonb_build_object(
     'libro_id', v_libro_id, 'cuentas_desde_cuestionario', v_creadas));
 
-  -- Asegurar cuentas espejo para cada negocio unipersonal del que esta persona es dueña.
-  for v_negocio in
-    select s.id
-    from public.sujetos s
-    join public.membresias m on m.sujeto_id = s.id and m.usuario_id = v_usuario and m.rol = 'dueño'
-    where s.clase = 'negocio' and s.tipo = 'persona_humana'
-  loop
-    perform finperz_privado.asegurar_cuentas_espejo_negocio(v_libro_id, v_negocio.id);
-  end loop;
-
-  -- M4: si había operaciones vinculadas cargadas cuando todavía no existía libro personal,
-  -- las enlazamos al libro recién activado y dejamos su propuesta pendiente en la bandeja del dueño.
+  -- M4: si había operaciones vinculadas cargadas cuando todavía no existía libro personal:
+  -- - las anteriores a fecha_arranque ya están reflejadas en los saldos iniciales de la persona,
+  --   quedan marcadas incluida_en_apertura y entran en la apertura de Inversión en X sin generar propuesta contra Banco;
+  -- - las de fecha_arranque en adelante pasan a pendiente_personal con propuesta en la bandeja del dueño.
   for v_negocio in
     select ov.id, ov.tipo, ov.monto_total_centavos, ov.creado_por, a.fecha, s.nombre as negocio_nombre
     from public.operaciones_vinculadas ov
@@ -1080,19 +1132,36 @@ begin
       and ov.estado_espejo = 'sin_libro_personal'
       and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
   loop
-    update public.operaciones_vinculadas
-    set personal_libro_id = v_libro_id, estado_espejo = 'pendiente_personal'
-    where id = v_negocio.id;
+    if v_negocio.fecha < v_fecha_arranque then
+      update public.operaciones_vinculadas
+      set personal_libro_id = v_libro_id, estado_espejo = 'incluida_en_apertura'
+      where id = v_negocio.id;
+    else
+      update public.operaciones_vinculadas
+      set personal_libro_id = v_libro_id, estado_espejo = 'pendiente_personal'
+      where id = v_negocio.id;
 
-    insert into public.propuestas_personales (
-      libro_id, origen, texto_original, fecha, tipo_movimiento, monto_centavos,
-      operacion_vinculada_id, estado, creada_por, actor_tipo
-    ) values (
-      v_libro_id, 'espejo_contador',
-      finperz_privado.texto_propuesta_espejo(v_negocio.tipo, v_negocio.negocio_nombre),
-      greatest(v_negocio.fecha, v_fecha_arranque), v_negocio.tipo || '_espejo', v_negocio.monto_total_centavos,
-      v_negocio.id, 'pendiente', v_negocio.creado_por, 'persona'
-    );
+      insert into public.propuestas_personales (
+        libro_id, origen, texto_original, fecha, tipo_movimiento, monto_centavos,
+        operacion_vinculada_id, estado, creada_por, actor_tipo
+      ) values (
+        v_libro_id, 'espejo_contador',
+        finperz_privado.texto_propuesta_espejo(v_negocio.tipo, v_negocio.negocio_nombre),
+        v_negocio.fecha, v_negocio.tipo || '_espejo', v_negocio.monto_total_centavos,
+        v_negocio.id, 'pendiente', v_negocio.creado_por, 'persona'
+      );
+    end if;
+  end loop;
+
+  -- Asegurar cuentas espejo para cada negocio unipersonal del que esta persona es dueña
+  -- (después de clasificar M4 para que lo anterior al arranque entre en la apertura sin doble conteo).
+  for v_negocio in
+    select s.id
+    from public.sujetos s
+    join public.membresias m on m.sujeto_id = s.id and m.usuario_id = v_usuario and m.rol = 'dueño'
+    where s.clase = 'negocio' and s.tipo = 'persona_humana'
+  loop
+    perform finperz_privado.asegurar_cuentas_espejo_negocio(v_libro_id, v_negocio.id);
   end loop;
 
   return jsonb_build_object(
@@ -1694,7 +1763,6 @@ create or replace function finperz_privado.descartar_propuesta_personal(p_libro 
 returns jsonb language plpgsql set search_path = '' as $$
 declare
   v_libro public.libros;
-  v_negocio_libro_id uuid;
   v_prop public.propuestas_personales;
 begin
   select * into v_libro from public.libros
@@ -1706,6 +1774,10 @@ begin
   if not found then raise no_data_found; end if;
   if v_prop.estado <> 'pendiente' then
     raise sqlstate 'FZ409' using message = 'La propuesta ya fue resuelta.';
+  end if;
+  if v_prop.operacion_vinculada_id is not null or v_prop.origen = 'espejo_contador' then
+    raise sqlstate 'FZ409' using constraint = 'propuesta_espejo_no_descartable',
+      message = 'Una operación vinculada con el negocio no se puede descartar desde Mis finanzas. Si fue un error, revertí el asiento en el negocio.';
   end if;
 
   update public.propuestas_personales
@@ -1817,6 +1889,9 @@ begin
   where s.clase = 'personal'
   limit 1;
 
+  -- Resguardo defensivo de serialización (orden negocio -> personal): el bloqueo del negocio arriba
+  -- ya serializa las carreras de retiros/espejos entre sí; bloquear el libro personal evita carreras
+  -- con otros comandos personales simultáneos sin riesgo de deadlock.
   if v_personal_libro.id is not null then
     select * into strict v_personal_libro
     from public.libros

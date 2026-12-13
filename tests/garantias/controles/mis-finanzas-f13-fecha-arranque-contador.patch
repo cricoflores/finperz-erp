@@ -1,0 +1,20 @@
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1684,7 +1684,7 @@
+     end if;
+ 
+     v_res := finperz_privado.registrar_asiento(
+-      p_libro, greatest(v_prop.fecha, v_libro.fecha_arranque), 'manual', left(v_prop.texto_original, 300), v_renglones, p_actor_tipo, p_canal
++      p_libro, v_prop.fecha, 'manual', left(v_prop.texto_original, 300), v_renglones, p_actor_tipo, p_canal
+     );
+     v_asiento_id := (v_res->>'id')::uuid;
+ 
+@@ -2051,7 +2051,7 @@
+     ) values (
+       v_personal_libro.id, 'espejo_contador',
+       finperz_privado.texto_propuesta_espejo(v_tipo, v_negocio_sujeto.nombre),
+-      greatest(v_fecha, v_personal_libro.fecha_arranque), v_tipo || '_espejo', v_monto, v_op_id, 'pendiente', auth.uid(), p_actor_tipo
++      v_fecha, v_tipo || '_espejo', v_monto, v_op_id, 'pendiente', auth.uid(), p_actor_tipo
+     )
+     returning id into v_prop_id;
+   end if;

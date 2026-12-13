@@ -1,0 +1,40 @@
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1105,25 +1105,19 @@
+       and ov.estado_espejo = 'sin_libro_personal'
+       and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
+   loop
+-    if v_negocio.fecha < v_fecha_arranque then
+-      update public.operaciones_vinculadas
+-      set personal_libro_id = v_libro_id, estado_espejo = 'incluida_en_apertura'
+-      where id = v_negocio.id;
+-    else
+-      update public.operaciones_vinculadas
+-      set personal_libro_id = v_libro_id, estado_espejo = 'pendiente_personal'
+-      where id = v_negocio.id;
++    update public.operaciones_vinculadas
++    set personal_libro_id = v_libro_id, estado_espejo = 'pendiente_personal'
++    where id = v_negocio.id;
+ 
+-      insert into public.propuestas_personales (
+-        libro_id, origen, texto_original, fecha, tipo_movimiento, monto_centavos,
+-        operacion_vinculada_id, estado, creada_por, actor_tipo
+-      ) values (
+-        v_libro_id, 'espejo_contador',
+-        finperz_privado.texto_propuesta_espejo(v_negocio.tipo, v_negocio.negocio_nombre),
+-        v_negocio.fecha, v_negocio.tipo || '_espejo', v_negocio.monto_total_centavos,
+-        v_negocio.id, 'pendiente', v_negocio.creado_por, 'persona'
+-      );
+-    end if;
++    insert into public.propuestas_personales (
++      libro_id, origen, texto_original, fecha, tipo_movimiento, monto_centavos,
++      operacion_vinculada_id, estado, creada_por, actor_tipo
++    ) values (
++      v_libro_id, 'espejo_contador',
++      finperz_privado.texto_propuesta_espejo(v_negocio.tipo, v_negocio.negocio_nombre),
++      greatest(v_negocio.fecha, v_fecha_arranque), v_negocio.tipo || '_espejo', v_negocio.monto_total_centavos,
++      v_negocio.id, 'pendiente', v_negocio.creado_por, 'persona'
++    );
+   end loop;
+ 
+   -- Asegurar cuentas espejo para cada negocio unipersonal del que esta persona es dueña

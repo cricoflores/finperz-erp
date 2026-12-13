@@ -1,0 +1,17 @@
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1025,13 +1025,7 @@
+   -- Bloquear primero los libros de los negocios unipersonales de la persona (ordenados por id)
+   -- antes de crear o tomar el libro personal: evita carreras con registrar_operacion_vinculada
+   -- del contador y respeta el orden negocio -> personal (sin deadlocks).
+-  perform 1
+-  from public.libros l
+-  join public.sujetos s on s.id = l.sujeto_id
+-  join public.membresias m on m.sujeto_id = s.id and m.usuario_id = v_usuario and m.rol = 'dueño'
+-  where l.plan = 'negocio' and s.clase = 'negocio' and s.tipo = 'persona_humana'
+-  order by l.id
+-  for update;
++
+ 
+   -- Si la persona ya tiene su sujeto personal (creado por cuestionario o antes), lo reusamos.
+   select s.id, l.id into v_sujeto_id, v_libro_id

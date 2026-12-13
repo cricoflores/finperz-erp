@@ -142,4 +142,12 @@ probar_control_sql tests/garantias/controles/mis-finanzas-v2-disponibles-sin-due
 probar_control_sql tests/garantias/controles/mis-finanzas-a2-devoluciones-pendientes-espejo.patch 'Espejo sin doble conteo' 'to be'
 probar_control_sql tests/garantias/controles/mis-finanzas-n1-aportes-pendientes-espejo.patch 'Espejo sin doble conteo' 'to be'
 probar_control_sql tests/garantias/controles/mis-finanzas-k1-carrera-bloqueos-espejo.patch 'Concurrencia: confirmar devolución' 'rejected'
+probar_control_sql tests/garantias/controles/mis-finanzas-s6-apertura-previa.patch 'Saldos iniciales: operaciones anteriores a fecha_arranque' 'to have a length of +0'
+probar_control_sql tests/garantias/controles/mis-finanzas-k1-bloqueo-negocio-registrar.patch 'Concurrencia k1: dos retiros simultáneos' 'rejected'
+probar_control_sql tests/garantias/controles/mis-finanzas-k1a-bloqueo-negocio-confirmar.patch 'Concurrencia k1a: confirmar retiro como ganancia' 'rejected'
+probar_control_sql tests/garantias/controles/mis-finanzas-f13-fecha-arranque-contador.patch 'Fecha de arranque en camino del contador' 'fecha'
+probar_control_sql tests/garantias/controles/mis-finanzas-n2-sin-reversa-aportes-pendientes.patch 'Fecha de arranque en camino del contador' '10000000'
+probar_control_sql tests/garantias/controles/mis-finanzas-m1-carrera-activar-contador.patch 'Concurrencia M1: activar Mis finanzas' 'pendiente_personal'
+probar_control_sql tests/garantias/controles/mis-finanzas-m2-descartar-espejo.patch 'Protecciones espejo: no se descarta propuesta espejo' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-r1-reversa-descarta-propuesta.patch 'revertir asiento del negocio descarta sola la propuesta pendiente' 'promise resolved'
 comprobar_arbol_limpio

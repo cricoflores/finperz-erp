@@ -1,12 +1,11 @@
-diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 --- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 +++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -737,7 +737,7 @@
+@@ -759,7 +759,7 @@
                from public.operaciones_vinculadas ov
                where ov.negocio_libro_id = v_libro_negocio.id
                  and ov.tipo = 'retiro'
--                and ov.estado_espejo = 'completo'
-+                -- Control negativo a2: resta también devoluciones pendientes al crear espejo
+-                and ov.estado_espejo in ('completo', 'incluida_en_apertura')
++                and ov.estado_espejo in ('completo', 'incluida_en_apertura', 'pendiente_personal', 'sin_libro_personal')
                  and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
              ), 0)
            - coalesce((
