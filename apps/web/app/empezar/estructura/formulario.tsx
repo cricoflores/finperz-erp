@@ -1,8 +1,10 @@
 'use client';
 
-import { useActionState, useId, useState } from 'react';
+import { useActionState, useId, useState, type FormEvent } from 'react';
 import { guardarEstructura } from '../acciones';
+import { CampoCuit } from '../campo-cuit';
 import { Acciones, Errores, Opciones } from '../controles';
+import { errorDeCuit, limpiarCuit } from '../cuit';
 
 export type EstructuraGuardada = {
   locales: {
@@ -243,6 +245,7 @@ export function FormularioEstructura({
   const [primeraEmpresa, elegirPrimeraEmpresa] = useState<number>(0);
   const [empresas, cambiarEmpresas] = useState<Empresa[]>(() =>
     Array.from({ length: 5 }, (_, i) => ({ nombre: i === 0 ? nombreNegocio : '', modoCuit: 'mismo', cuit: '' })));
+  const [intentoEnvio, marcarIntentoEnvio] = useState(false);
 
   const [usaPos, elegirUsaPos] = useState<'si' | 'no'>(estructuraInicial?.punto_venta ? 'si' : 'no');
   const [pos, elegirPos] = useState<'fudo' | 'cucina' | 'maxirest' | 'otro'>(estructuraInicial?.punto_venta ?? 'fudo');
@@ -364,7 +367,7 @@ export function FormularioEstructura({
           negocios: empresas.slice(0, cantEmpresas).map((e, indice) => {
             const baseEmpresa: { nombre: string; cuit?: string | null } = { nombre: e.nombre.trim() };
             if (indice !== Math.min(primeraEmpresa, cantEmpresas - 1)) {
-              if (e.modoCuit === 'otro') baseEmpresa.cuit = e.cuit.trim();
+              if (e.modoCuit === 'otro') baseEmpresa.cuit = limpiarCuit(e.cuit);
               else if (e.modoCuit === 'despues') baseEmpresa.cuit = null;
             }
             return baseEmpresa;
@@ -375,8 +378,20 @@ export function FormularioEstructura({
     return { sujeto_id: sujetoId, estructura, ...bloqueEmpresas };
   }
 
+  function validarEnvio(evento: FormEvent<HTMLFormElement>) {
+    if (!puedeAgregarEmpresas || masEmpresas !== 'si') return;
+    const primera = Math.min(primeraEmpresa, cantEmpresas - 1);
+    const hayCuitInvalido = empresas.slice(0, cantEmpresas).some(
+      (e, i) => i !== primera && e.modoCuit === 'otro' && errorDeCuit(e.cuit, { requerido: true }) !== null,
+    );
+    if (hayCuitInvalido) {
+      evento.preventDefault();
+      marcarIntentoEnvio(true);
+    }
+  }
+
   return (
-    <form className="formulario" action={enviar} aria-busy={pendiente} noValidate>
+    <form className="formulario" action={enviar} onSubmit={validarEnvio} aria-busy={pendiente} noValidate>
       <input type="hidden" name="datos" value={JSON.stringify(armarDatos())} />
 
       {avisosServidor.map((aviso) => <p className="aviso" key={aviso}>{aviso}</p>)}
@@ -525,9 +540,14 @@ export function FormularioEstructura({
                             <option value="despues">Cargar CUIT después</option>
                           </select>
                           {empresa.modoCuit === 'otro' && (
-                            <input type="text" inputMode="numeric" placeholder="20-00000000-0" value={empresa.cuit}
-                              aria-label={`CUIT de la empresa ${i + 1}`}
-                              onChange={(evento) => actualizarEmpresa(i, { cuit: evento.target.value })} />
+                            <CampoCuit
+                              id={`${base}-cuit-${i}`}
+                              valor={empresa.cuit}
+                              alCambiar={(nuevo) => actualizarEmpresa(i, { cuit: nuevo })}
+                              ariaLabel={`CUIT de la empresa ${i + 1}`}
+                              mostrarError={intentoEnvio}
+                              requerido
+                            />
                           )}
                         </div>
                       )}

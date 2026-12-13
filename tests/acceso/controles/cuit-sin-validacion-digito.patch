@@ -1,0 +1,16 @@
+--- a/apps/web/app/empezar/cuit.ts
++++ b/apps/web/app/empezar/cuit.ts
+@@ -19,12 +19,7 @@ export function formatearCuit(valor: string): string {
+ 
+ export function digitoVerificadorCuitValido(valor: string): boolean {
+   const digitos = limpiarCuit(valor);
+-  if (digitos.length !== 11) return false;
+-  let suma = Number(digitos[10]);
+-  for (let i = 0; i < 10; i += 1) {
+-    suma += Number(digitos[i]) * pesosCuit[i];
+-  }
+-  return suma % 11 === 0;
++  return digitos.length === 11;
+ }
+ 
+ export function errorDeCuit(valor: string, opciones?: { requerido?: boolean }): string | null {

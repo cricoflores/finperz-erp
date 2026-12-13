@@ -1,8 +1,10 @@
 'use client';
 
-import { useActionState, useId, useState } from 'react';
+import { useActionState, useId, useState, type FormEvent } from 'react';
 import { completarDatosFiscales } from '../acciones';
+import { CampoCuit } from '../campo-cuit';
 import { Acciones, Errores, Opciones } from '../controles';
+import { errorDeCuit, limpiarCuit } from '../cuit';
 
 type Condicion = 'monotributo' | 'responsable_inscripto' | 'exento';
 
@@ -19,7 +21,8 @@ export function FormularioDatosFiscales({
 }) {
   const [estado, enviar, pendiente] = useActionState(completarDatosFiscales, {});
   const base = useId();
-  const [cuit, escribirCuit] = useState(cuitInicial);
+  const [cuit, escribirCuit] = useState(() => limpiarCuit(cuitInicial));
+  const [intentoEnvio, marcarIntentoEnvio] = useState(false);
   const [razon, escribirRazon] = useState('');
   const [condicion, elegirCondicion] = useState<Condicion | null>(null);
   const [categoria, elegirCategoria] = useState('A');
@@ -34,7 +37,7 @@ export function FormularioDatosFiscales({
     return {
       sujeto_id: sujetoId,
       fiscal: {
-        cuit,
+        cuit: limpiarCuit(cuit),
         razon_social: razon,
         condicion_iva: condicionVigente ?? undefined,
         ...(condicionVigente === 'monotributo' ? { categoria, actividad } : {}),
@@ -44,17 +47,31 @@ export function FormularioDatosFiscales({
     };
   }
 
+  function validarEnvio(evento: FormEvent<HTMLFormElement>) {
+    if (errorDeCuit(cuit, { requerido: true }) !== null) {
+      evento.preventDefault();
+      marcarIntentoEnvio(true);
+    }
+  }
+
   return (
-    <form className="formulario" action={enviar} aria-busy={pendiente} noValidate>
+    <form className="formulario" action={enviar} onSubmit={validarEnvio} aria-busy={pendiente} noValidate>
       <input type="hidden" name="datos" value={JSON.stringify(armarDatos())} />
       <div className="tarjeta">
         <div className="campo">
           <label htmlFor={`${base}-cuit`}>CUIT</label>
-          <div className="agregar agregar--ancho">
-            <input id={`${base}-cuit`} type="text" inputMode="numeric" placeholder={esSociedad ? '30-00000000-0' : '20-00000000-0'}
-              value={cuit} aria-describedby={`${base}-arca`} onChange={(evento) => escribirCuit(evento.target.value)} />
-            <button type="button" className="boton boton--secundario boton--chico" disabled aria-describedby={`${base}-arca`}>Traer de ARCA</button>
-          </div>
+          <CampoCuit
+            id={`${base}-cuit`}
+            valor={cuit}
+            alCambiar={escribirCuit}
+            placeholder={esSociedad ? '30-00000000-0' : '20-00000000-0'}
+            ariaDescribedBy={`${base}-arca`}
+            mostrarError={intentoEnvio}
+            requerido
+            juntoA={
+              <button type="button" className="boton boton--secundario boton--chico" disabled aria-describedby={`${base}-arca`}>Traer de ARCA</button>
+            }
+          />
           <p className="ayuda" id={`${base}-arca`}>{avisoDeArca}</p>
         </div>
 

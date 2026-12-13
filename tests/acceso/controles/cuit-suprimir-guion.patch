@@ -1,0 +1,11 @@
+--- a/apps/web/app/empezar/campo-cuit.tsx
++++ b/apps/web/app/empezar/campo-cuit.tsx
+@@ -68,8 +68,6 @@ export function CampoCuit({
+     if (inicio === null || fin === null || inicio !== fin) return;
+     if (evento.key === 'Backspace' && inicio > 0 && objetivo.value[inicio - 1] === '-') {
+       objetivo.setSelectionRange(inicio - 1, inicio - 1);
+-    } else if (evento.key === 'Delete' && inicio < objetivo.value.length && objetivo.value[inicio] === '-') {
+-      objetivo.setSelectionRange(inicio + 1, inicio + 1);
+     }
+   }
+ 

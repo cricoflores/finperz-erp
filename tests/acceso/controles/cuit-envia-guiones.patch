@@ -1,0 +1,26 @@
+--- a/apps/web/app/empezar/negocio/formulario.tsx
++++ b/apps/web/app/empezar/negocio/formulario.tsx
+@@ -4,7 +4,7 @@
+ import { responderNegocio } from '../acciones';
+ import { CampoCuit } from '../campo-cuit';
+ import { Acciones, Errores, ListaDeNombres, Opciones } from '../controles';
+-import { errorDeCuit, limpiarCuit } from '../cuit';
++import { errorDeCuit, formatearCuit, limpiarCuit } from '../cuit';
+ 
+ type Tipo = 'gastronomia' | 'comercio' | 'servicios' | 'otro';
+ type Armado = 'humana' | 'sociedad';
+@@ -70,12 +70,12 @@
+       tipo_negocio: tipo ?? undefined,
+       nombre,
+       forma: humana ? 'persona_humana' : esSociedad ? sociedad ?? undefined : undefined,
+-      ...(esSociedad ? { socios: socios.map((s) => ({ nombre: s.nombre, cuit: limpiarCuit(s.cuit), porcentaje: s.porcentaje })) } : {}),
++      ...(esSociedad ? { socios: socios.map((s) => ({ nombre: s.nombre, cuit: formatearCuit(s.cuit), porcentaje: s.porcentaje })) } : {}),
+       ...(humana ? { personas_que_retiran: retiran.map((n) => ({ nombre: n })) } : {}),
+       datos_fiscales: fiscales === null ? undefined : ahora ? 'ahora' : 'despues',
+       ...(ahora ? {
+         fiscal: {
+-          cuit: limpiarCuit(cuit), razon_social: razon, condicion_iva: condicionVigente ?? undefined,
++          cuit: formatearCuit(cuit), razon_social: razon, condicion_iva: condicionVigente ?? undefined,
+           ...(condicionVigente === 'monotributo' ? { categoria, actividad } : {}),
+           regimen_iibb: iibb || undefined,
+           ...(esSociedad ? { cierre_ejercicio: `${cierreMes.padStart(2, '0')}-${cierreDia.padStart(2, '0')}` } : {}),

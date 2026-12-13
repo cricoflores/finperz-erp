@@ -1,0 +1,10 @@
+--- a/apps/web/app/empezar/campo-cuit.tsx
++++ b/apps/web/app/empezar/campo-cuit.tsx
+@@ -122,7 +122,6 @@ export function CampoCuit({
+       onCompositionStart={(evento) => definirTextoComposicion(evento.currentTarget.value)}
+       onCompositionEnd={manejarFinComposicion}
+       onDragStart={(evento) => evento.preventDefault()}
+-      onDrop={(evento) => evento.preventDefault()}
+       onBlur={() => marcarTocado(true)}
+     />
+   );
