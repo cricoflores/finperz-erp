@@ -118,6 +118,8 @@ export function CampoCuit({
       onChange={manejarCambio}
       onCompositionStart={(evento) => definirTextoComposicion(evento.currentTarget.value)}
       onCompositionEnd={manejarFinComposicion}
+      onDragStart={(evento) => evento.preventDefault()}
+      onDrop={(evento) => evento.preventDefault()}
       onBlur={() => marcarTocado(true)}
     />
   );

@@ -40,6 +40,26 @@ async function comprobarAvisoAccesible(page: Page, campo: Locator, patron: RegEx
   expect(textos, mensaje).toMatch(patron);
 }
 
+async function puntoEnInput(campo: Locator, indice: number): Promise<{ x: number; y: number }> {
+  return campo.evaluate((el: HTMLInputElement, pos: number) => {
+    const rect = el.getBoundingClientRect();
+    const estilo = window.getComputedStyle(el);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    let ancho = 0;
+    if (ctx) {
+      ctx.font = estilo.font || `${estilo.fontSize} ${estilo.fontFamily}`;
+      ancho = ctx.measureText(el.value.slice(0, pos)).width;
+    }
+    const bordeIzq = parseFloat(estilo.borderLeftWidth) || 0;
+    const rellenoIzq = parseFloat(estilo.paddingLeft) || 0;
+    return {
+      x: rect.left + bordeIzq + rellenoIzq + ancho - el.scrollLeft,
+      y: rect.top + rect.height / 2,
+    };
+  }, indice);
+}
+
 test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, pegado, borrado, validación, envío y recarga)', async ({ page }) => {
   // === 1. Pantalla de negocio + socio ===
   await prepararPasoNegocio(page);
@@ -165,6 +185,46 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
     'Con más de 11 dígitos muestra aviso y no guarda otro CUIT válido.',
   );
   await cdp.detach();
+
+  // Arrastrar texto con el mouse (dentro del campo o soltando desde afuera) está bloqueado:
+  // mover "24" (pos 7..9) después del "6" en 20-68872457-1 no puede mutar el CUIT a 24-20688757-1.
+  await campoNegocio.fill('20-68872457-1');
+  await expect(campoNegocio).toHaveValue('20-68872457-1');
+  await campoNegocio.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(7, 9);
+  });
+  const origenInterno = await puntoEnInput(campoNegocio, 8);
+  const destinoInterno = await puntoEnInput(campoNegocio, 4);
+  await page.mouse.move(origenInterno.x, origenInterno.y);
+  await page.mouse.down();
+  await page.mouse.move(destinoInterno.x, destinoInterno.y, { steps: 10 });
+  await page.mouse.up();
+  await expect(
+    campoNegocio,
+    'El campo CUIT bloquea arrastrar o soltar texto con el mouse.',
+  ).toHaveValue('20-68872457-1');
+
+  // Tampoco deja llenar un CUIT vacío soltando texto arrastrado desde otro campo.
+  const campoRazon = page.getByLabel('Razón social');
+  await campoRazon.fill('20-12345678-6');
+  await campoNegocio.fill('');
+  await expect(campoNegocio).toHaveValue('');
+  await campoRazon.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(0, el.value.length);
+  });
+  const origenExterno = await puntoEnInput(campoRazon, 5);
+  const destinoExterno = await puntoEnInput(campoNegocio, 0);
+  await page.mouse.move(origenExterno.x, origenExterno.y);
+  await page.mouse.down();
+  await page.mouse.move(destinoExterno.x + 12, destinoExterno.y, { steps: 10 });
+  await page.mouse.up();
+  await expect(
+    campoNegocio,
+    'El campo CUIT bloquea arrastrar o soltar texto con el mouse.',
+  ).toHaveValue('');
+  await campoRazon.fill('Ana Ejemplo');
 
   // Borrar funciona sin trabarse en los guiones con Suprimir (cursor justo antes del primer guion) y con Retroceso.
   await campoNegocio.fill('20-12345678-6');
