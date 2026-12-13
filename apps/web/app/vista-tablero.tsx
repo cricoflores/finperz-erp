@@ -136,6 +136,9 @@ export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; ta
                 Nueva cuenta
               </Link>
             )}
+            <Link className="boton boton--secundario" href={`/cierre?${new URLSearchParams({ libro: libroId, mes: tablero.inicio.mes })}`}>
+              Cierre del mes
+            </Link>
           </nav>
           <InicioModular
             inicio={tablero.inicio}
@@ -205,6 +208,9 @@ export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; ta
               Nueva cuenta
             </Link>
           )}
+          <Link className="boton boton--secundario" href={`/cierre?${new URLSearchParams({ libro: libroId, mes: fechaDeArranque.slice(0, 7) })}`}>
+            Cierre del mes
+          </Link>
         </nav>
         <Salir />
       </VistaDeSesion>

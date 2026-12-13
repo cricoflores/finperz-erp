@@ -341,6 +341,12 @@ export function InicioModular({
               >
                 Ver resultado
               </Link>
+              <Link
+                className="boton boton--secundario boton--chico"
+                href={`/cierre?${new URLSearchParams({ libro: inicio.libro_id, mes: inicio.mes })}`}
+              >
+                Ver cierre
+              </Link>
             </div>
           </>
         );
