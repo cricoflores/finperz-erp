@@ -1,0 +1,19 @@
+diff --git a/apps/web/auth/google.ts b/apps/web/auth/google.ts
+--- a/apps/web/auth/google.ts
++++ b/apps/web/auth/google.ts
+@@ -1,4 +1,5 @@
+ import type { CookieMethodsServer } from '@supabase/ssr';
++import { headers } from 'next/headers';
+ import { NextResponse } from 'next/server';
+ import { sinCache } from './cliente';
+ 
+@@ -48,7 +49,8 @@ export async function iniciarIngresoGoogle(
+   entorno: EntornoGoogle = process.env,
+ ): Promise<{ destino: string }> {
+   if (!ingresoGoogleHabilitado(entorno)) return { destino: '/entrar' };
+-  const redirectTo = urlVueltaGoogle(entorno);
++  const host = (await headers()).get('host');
++  const redirectTo = urlVueltaGoogle(entorno) ?? (host ? `https://${host}${rutaVueltaGoogle}` : null);
+   if (!redirectTo) return { destino: rutaErrorGoogle };
+ 
+   const auth = await crearCliente();

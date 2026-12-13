@@ -8,7 +8,52 @@
 
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Secret, TOTP } from 'otpauth';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+
+const { authOperacionSimulado, headersSimulados, redirecciones } = vi.hoisted(() => ({
+  authOperacionSimulado: {
+    actual: null as null | (() => {
+      signInWithOAuth: (entrada: {
+        provider: 'google';
+        options?: { redirectTo?: string };
+      }) => Promise<{ data: { url: string | null }; error: unknown }>;
+    }),
+  },
+  headersSimulados: {
+    host: 'atacante.ejemplo.test',
+  },
+  redirecciones: [] as string[],
+}));
+
+vi.mock('../../apps/web/node_modules/next/headers', () => ({
+  headers: async () =>
+    new Headers({
+      host: headersSimulados.host,
+      'x-forwarded-host': headersSimulados.host,
+      'x-forwarded-proto': 'https',
+    }),
+  cookies: async () => ({ getAll: () => [], set: () => {} }),
+}));
+
+vi.mock('../../apps/web/node_modules/next/navigation', () => ({
+  redirect: (destino: string) => {
+    redirecciones.push(destino);
+    throw new Error(`NEXT_REDIRECT:${destino}`);
+  },
+}));
+
+vi.mock('../../apps/web/auth/sesion', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../apps/web/auth/sesion')>();
+  return {
+    ...original,
+    authDeOperacion: async () => {
+      if (authOperacionSimulado.actual) return authOperacionSimulado.actual();
+      return original.authDeOperacion();
+    },
+  };
+});
+
+import { iniciarSesionConGoogle } from '../../apps/web/auth/acciones';
 
 import {
   errorDeIngresoGoogle,
@@ -200,6 +245,20 @@ describe('R1 (#129) · Ingreso con Google manteniendo TOTP obligatorio', () => {
       'https://app.ejemplo.test/acceso/google',
     );
 
+    // Con el interruptor prendido y SIN FINPERZ_APP_URL: falla cerrado sin llamar a signInWithOAuth.
+    let llamoOAuthSinUrl = false;
+    const inicioSinUrl = await iniciarIngresoGoogle(
+      () => ({
+        signInWithOAuth: async () => {
+          llamoOAuthSinUrl = true;
+          return { data: { url: 'https://supabase.ejemplo.test/auth/v1/authorize?provider=google' }, error: null };
+        },
+      }),
+      { FINPERZ_INGRESO_GOOGLE: 'true' },
+    );
+    expect(llamoOAuthSinUrl).toBe(false);
+    expect(inicioSinUrl).toEqual({ destino: rutaErrorGoogle });
+
     let redirectRecibido: string | undefined;
     const inicioPrendido = await iniciarIngresoGoogle(
       () => ({
@@ -208,12 +267,67 @@ describe('R1 (#129) · Ingreso con Google manteniendo TOTP obligatorio', () => {
           return { data: { url: 'https://supabase.ejemplo.test/auth/v1/authorize?provider=google' }, error: null };
         },
       }),
-      { FINPERZ_INGRESO_GOOGLE: 'true', FINPERZ_APP_URL: 'https://app.ejemplo.test', HOST: 'atacante.ejemplo.test' },
+      { FINPERZ_INGRESO_GOOGLE: 'true', FINPERZ_APP_URL: 'https://app.ejemplo.test' },
     );
     expect(redirectRecibido).toBe('https://app.ejemplo.test/acceso/google');
     expect(redirectRecibido).not.toContain('atacante.ejemplo.test');
     expect(inicioPrendido.destino).toBe('https://supabase.ejemplo.test/auth/v1/authorize?provider=google');
     expect(errorDeIngresoGoogle).toContain('No pudimos completar el ingreso');
+
+    // Acción de servidor real iniciarSesionConGoogle con encabezado Host falso (next/headers):
+    // - Prendido con FINPERZ_APP_URL: usa FINPERZ_APP_URL + /acceso/google, nunca el encabezado Host.
+    // - Prendido sin FINPERZ_APP_URL: falla cerrado a /entrar?error=google sin llamar a signInWithOAuth.
+    // - Apagado: vuelve a /entrar sin llamar a signInWithOAuth.
+    const interruptorPrevio = process.env.FINPERZ_INGRESO_GOOGLE;
+    const urlBasePrevia = process.env.FINPERZ_APP_URL;
+    try {
+      headersSimulados.host = 'atacante.ejemplo.test';
+      redirecciones.length = 0;
+
+      process.env.FINPERZ_INGRESO_GOOGLE = 'true';
+      process.env.FINPERZ_APP_URL = 'https://app.ejemplo.test';
+      let redirectAccion: string | undefined;
+      authOperacionSimulado.actual = () => ({
+        signInWithOAuth: async (entrada) => {
+          redirectAccion = entrada.options?.redirectTo;
+          return { data: { url: 'https://supabase.ejemplo.test/auth/v1/authorize?provider=google' }, error: null };
+        },
+      });
+      await expect(iniciarSesionConGoogle()).rejects.toThrow(
+        'NEXT_REDIRECT:https://supabase.ejemplo.test/auth/v1/authorize?provider=google',
+      );
+      expect(redirectAccion).toBe('https://app.ejemplo.test/acceso/google');
+      expect(redirectAccion).not.toContain('atacante.ejemplo.test');
+
+      delete process.env.FINPERZ_APP_URL;
+      let llamoAccionSinUrl = false;
+      authOperacionSimulado.actual = () => ({
+        signInWithOAuth: async () => {
+          llamoAccionSinUrl = true;
+          return { data: { url: 'https://supabase.ejemplo.test/auth/v1/authorize?provider=google' }, error: null };
+        },
+      });
+      await expect(iniciarSesionConGoogle()).rejects.toThrow(`NEXT_REDIRECT:${rutaErrorGoogle}`);
+      expect(llamoAccionSinUrl).toBe(false);
+
+      delete process.env.FINPERZ_INGRESO_GOOGLE;
+      process.env.FINPERZ_APP_URL = 'https://app.ejemplo.test';
+      let llamoAccionApagada = false;
+      authOperacionSimulado.actual = () => ({
+        signInWithOAuth: async () => {
+          llamoAccionApagada = true;
+          return { data: { url: 'https://supabase.ejemplo.test/auth/v1/authorize?provider=google' }, error: null };
+        },
+      });
+      await expect(iniciarSesionConGoogle()).rejects.toThrow('NEXT_REDIRECT:/entrar');
+      expect(llamoAccionApagada).toBe(false);
+    } finally {
+      authOperacionSimulado.actual = null;
+      if (interruptorPrevio === undefined) delete process.env.FINPERZ_INGRESO_GOOGLE;
+      else process.env.FINPERZ_INGRESO_GOOGLE = interruptorPrevio;
+      if (urlBasePrevia === undefined) delete process.env.FINPERZ_APP_URL;
+      else process.env.FINPERZ_APP_URL = urlBasePrevia;
+    }
   });
 
   test('Criterios 2 y 7 (vuelta): con código válido siempre va a /segundo-factor e ignora next; con error o código inválido vuelve a /entrar sin cookie', async () => {
@@ -249,8 +363,8 @@ describe('R1 (#129) · Ingreso con Google manteniendo TOTP obligatorio', () => {
       expect(res.headers.get('location')).toBe('/segundo-factor');
     }
 
-    // Con error=access_denied, error=server_error (#130) o código inválido → /entrar?error=google sin cookie.
-    for (const query of ['?error=access_denied', '?error=server_error', '?code=']) {
+    // Con error=access_denied, error=access_denied&code=x, error=server_error (#130) o código inválido → /entrar?error=google sin cookie.
+    for (const query of ['?error=access_denied', '?error=access_denied&code=codigo-con-error', '?error=server_error', '?code=']) {
       let llamoCanje = false;
       const res = await manejarVueltaGoogle(
         new Request(`http://127.0.0.1:3000/acceso/google${query}`),
@@ -283,6 +397,18 @@ describe('R1 (#129) · Ingreso con Google manteniendo TOTP obligatorio', () => {
     expect(codigoInvalido.status).toBe(303);
     expect(codigoInvalido.headers.get('location')).toBe(rutaErrorGoogle);
     expect(codigoInvalido.headers.get('set-cookie')).toBeNull();
+
+    const sinSesionSinError = await manejarVueltaGoogle(
+      new Request('http://127.0.0.1:3000/acceso/google?code=sin-sesion'),
+      () => ({
+        exchangeCodeForSession: async () => ({ data: { session: null }, error: null }),
+      }),
+      [],
+      entornoPrendido,
+    );
+    expect(sinSesionSinError.status).toBe(303);
+    expect(sinSesionSinError.headers.get('location')).toBe(rutaErrorGoogle);
+    expect(sinSesionSinError.headers.get('set-cookie')).toBeNull();
   });
 
   test('Criterio 2: Beto (alta nueva con Google habilitada según #130) recibe actor_tipo=persona, sin TOTP es rechazado (403) y con TOTP opera', async () => {

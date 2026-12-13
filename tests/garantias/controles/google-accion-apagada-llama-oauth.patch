@@ -1,0 +1,11 @@
+diff --git a/apps/web/auth/google.ts b/apps/web/auth/google.ts
+--- a/apps/web/auth/google.ts
++++ b/apps/web/auth/google.ts
+@@ -47,7 +47,6 @@ export async function iniciarIngresoGoogle(
+   crearCliente: () => Promise<AuthInicioGoogle> | AuthInicioGoogle,
+   entorno: EntornoGoogle = process.env,
+ ): Promise<{ destino: string }> {
+-  if (!ingresoGoogleHabilitado(entorno)) return { destino: '/entrar' };
+   const redirectTo = urlVueltaGoogle(entorno);
+   if (!redirectTo) return { destino: rutaErrorGoogle };
+ 

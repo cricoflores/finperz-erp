@@ -1,0 +1,12 @@
+diff --git a/apps/web/auth/google.ts b/apps/web/auth/google.ts
+--- a/apps/web/auth/google.ts
++++ b/apps/web/auth/google.ts
+@@ -15,7 +15,7 @@ export const errorDeIngresoGoogle =
+ export type EntornoGoogle = Record<string, string | undefined>;
+ 
+ export function ingresoGoogleHabilitado(entorno: EntornoGoogle = process.env): boolean {
+-  return entorno[variableInterruptorGoogle]?.trim() === 'true';
++  return entorno[variableInterruptorGoogle]?.trim() !== 'false';
+ }
+ 
+ // La URL de vuelta sale siempre de una URL base configurada en el servidor, nunca del encabezado Host.

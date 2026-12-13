@@ -1,0 +1,24 @@
+diff --git a/apps/web/auth/acciones.ts b/apps/web/auth/acciones.ts
+--- a/apps/web/auth/acciones.ts
++++ b/apps/web/auth/acciones.ts
+@@ -1,6 +1,7 @@
+ 'use server';
+ 
+ import { ErrorOperacion, tienePrefijoDeAsistente } from '@finperz/motor';
++import { headers } from 'next/headers';
+ import { redirect } from 'next/navigation';
+ import { z } from 'zod';
+ import { iniciarIngresoGoogle } from './google';
+@@ -27,7 +28,11 @@ export async function iniciarSesion(_: EstadoDeFormulario, campos: FormData): Pr
+ }
+ 
+ export async function iniciarSesionConGoogle(): Promise<void> {
+-  const { destino } = await iniciarIngresoGoogle(authDeOperacion);
++  const host = (await headers()).get('host');
++  const { destino } = await iniciarIngresoGoogle(authDeOperacion, {
++    ...process.env,
++    ...(host ? { FINPERZ_APP_URL: `https://${host}` } : {}),
++  });
+   redirect(destino);
+ }
+ 

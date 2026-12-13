@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261204120000_cuestionario_entrada.sql b/supabase/migrations/20261204120000_cuestionario_entrada.sql
+--- a/supabase/migrations/20261204120000_cuestionario_entrada.sql
++++ b/supabase/migrations/20261204120000_cuestionario_entrada.sql
+@@ -144,7 +144,7 @@ declare
+   v_invitacion public.invitaciones;
+ begin
+   select * into v_invitacion from public.invitaciones
+-    where id = p_invitacion and correo = public.correo_verificado() for update;
++    where id = p_invitacion for update;
+   if not found then raise insufficient_privilege; end if;
+   perform finperz_privado.exigir_invitacion_emitida(v_invitacion);
+   if v_invitacion.aceptada_por = auth.uid() then return v_invitacion.sujeto_id; end if;

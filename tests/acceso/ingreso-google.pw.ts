@@ -6,8 +6,8 @@ test('1 · Interruptor de Google apagado por defecto: botón desactivado con «P
 
   const botonGoogle = page.getByRole('button', { name: 'Ingresar con Google' });
   await expect(botonGoogle).toBeVisible();
-  await expect(botonGoogle).toBeDisabled();
-  await expect(page.getByText('Próximamente')).toBeVisible();
+  await expect(botonGoogle, 'Con el interruptor apagado, el botón de Google queda desactivado.').toBeDisabled();
+  await expect(page.getByText('Próximamente'), 'Con el interruptor apagado, aparece la leyenda Próximamente.').toBeVisible();
   await expect(botonGoogle).toHaveAttribute('aria-describedby', 'google-proximamente');
 
   // No es un enlace ni está dentro de un formulario que se pueda enviar.
