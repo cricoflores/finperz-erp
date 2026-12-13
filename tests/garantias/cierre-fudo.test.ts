@@ -246,6 +246,27 @@ test('cuadra caja diaria y ventas, resuelve la bandeja y verifica de nuevo al bl
     });
   }
 
+  for (const sinCortePorFecha of [false, true]) {
+    await enTransaccionDePrueba(async (tx) => {
+      if (sinCortePorFecha) await cambiarFuncion(tx, SQL_CAJA,
+        'and (p_fecha_arqueo is null or q.fecha < p_fecha_arqueo)', '');
+      await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+
+      const datos = { libro_id: libro, fecha: '2026-11-21', saldo_contado_centavos: '106777' };
+      expect(await enSql(tx, 'registrar_arqueo_caja', { ...datos, motivo: 'Diferencia de caja de prueba' }))
+        .toMatchObject({ diferencia_centavos: '277', asiento_id: expect.any(String) });
+      const recontar = () => tx.savepoint((sp) => enSql(sp, 'registrar_arqueo_caja', datos));
+      const exigirMotivo = () => expect(recontar()).rejects.toMatchObject({
+        code: 'FZ400', message: expect.stringContaining('contra Fudo exige un motivo'),
+      });
+      if (sinCortePorFecha) {
+        await expect(exigirMotivo()).rejects.toThrow(/promise resolved .* instead of rejecting/);
+      } else {
+        await exigirMotivo();
+      }
+    });
+  }
+
   await expect(comando('registrar_arqueo_caja', {
     libro_id: libro, fecha: '2026-11-23', saldo_contado_centavos: '105999',
   })).rejects.toMatchObject({ codigo: 'entrada', message: expect.stringContaining('exige un motivo') });
