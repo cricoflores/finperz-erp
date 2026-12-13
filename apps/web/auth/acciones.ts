@@ -3,6 +3,7 @@
 import { ErrorOperacion, tienePrefijoDeAsistente } from '@finperz/motor';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
+import { iniciarIngresoGoogle } from './google';
 import { authDeOperacion, personaVerificada } from './sesion';
 
 const credenciales = z.object({ email: z.email().max(254), contrasena: z.string().min(1).max(4096) });
@@ -23,6 +24,11 @@ export async function iniciarSesion(_: EstadoDeFormulario, campos: FormData): Pr
   });
   if (error) return { error: errorDeIngreso };
   redirect('/segundo-factor');
+}
+
+export async function iniciarSesionConGoogle(): Promise<void> {
+  const { destino } = await iniciarIngresoGoogle(authDeOperacion);
+  redirect(destino);
 }
 
 export async function prepararAutenticador(): Promise<EstadoDeAlta> {

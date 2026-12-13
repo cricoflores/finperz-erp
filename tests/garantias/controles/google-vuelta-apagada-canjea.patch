@@ -1,0 +1,14 @@
+diff --git a/apps/web/auth/google.ts b/apps/web/auth/google.ts
+--- a/apps/web/auth/google.ts
++++ b/apps/web/auth/google.ts
+@@ -73,10 +73,6 @@ export async function manejarVueltaGoogle(
+   cookiesEntrantes: { name: string; value: string }[],
+   entorno: EntornoGoogle = process.env,
+ ): Promise<NextResponse> {
+-  if (!ingresoGoogleHabilitado(entorno)) {
+-    return redireccionSinCache(rutaErrorGoogle);
+-  }
+-
+   const url = new URL(pedido.url);
+   const errorOAuth = url.searchParams.get('error');
+   const codigo = url.searchParams.get('code')?.trim();

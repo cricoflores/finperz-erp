@@ -1,0 +1,12 @@
+diff --git a/apps/web/auth/google.ts b/apps/web/auth/google.ts
+--- a/apps/web/auth/google.ts
++++ b/apps/web/auth/google.ts
+@@ -100,7 +100,7 @@ export async function manejarVueltaGoogle(
+   }
+ 
+   // Siempre redirige a /segundo-factor: ignora cualquier parámetro next/redirect del pedido.
+-  const respuesta = redireccionSinCache('/segundo-factor');
++  const respuesta = redireccionSinCache(url.searchParams.get('next') ?? '/segundo-factor');
+   for (const valores of cookiesPendientes.values()) respuesta.cookies.set(...valores);
+   return respuesta;
+ }

@@ -16,8 +16,18 @@
   },
   "auth": {
     "site_url": "http://127.0.0.1:3000",
+    "additional_redirect_urls": [
+      "http://127.0.0.1:3000/acceso/google"
+    ],
     "email": {
       "enable_confirmations": true
+    },
+    "external": {
+      "google": {
+        "enabled": false,
+        "client_id": "env(FINPERZ_GOOGLE_CLIENT_ID)",
+        "secret": "env(FINPERZ_GOOGLE_CLIENT_SECRET)"
+      }
     },
     "mfa": {
       "totp": {

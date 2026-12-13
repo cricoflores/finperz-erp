@@ -126,4 +126,5 @@ probar_control mayor-sin-leyenda 'Mayor · debe, haber y saldo por naturaleza' '
 probar_control mayor-sin-naturaleza 'Mayor · debe, haber y saldo por naturaleza' 'El saldo anterior de la tarjeta respeta la naturaleza.'
 probar_control mayor-tipo 'Mayor · debe, haber y saldo por naturaleza' 'La regularizadora respeta su naturaleza acreedora aunque sea activo.'
 probar_control mayor-leyendas-invertidas 'Mayor · debe, haber y saldo por naturaleza' 'El saldo al cierre identifica si el saldo es contrario.'
+probar_control google-boton-apagado '1 · Interruptor de Google apagado por defecto' 'Con el interruptor apagado, el botón de Google queda desactivado.'
 comprobar_arbol_limpio
