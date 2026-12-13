@@ -46,7 +46,7 @@ fixtures/               Archivos de ejemplo inventados.
 | G5 | Permisos en el servidor: **seguridad por fila en todas las tablas**, y el motor se conecta **como el usuario**. La llave maestra de Supabase no se usa en el motor. |
 | G6 | Importes en **centavos enteros** (`bigint`), con su moneda. Nada de `float`, `parseFloat` ni `Number` sobre importes. Redondeos explícitos. |
 | G7 | App, API y MCP pasan por **el mismo motor**, con las mismas reglas y los mismos rechazos. |
-| G8 | Código primero: los importadores son deterministas. La IA solo **propone**. Confirma una persona, salvo que el dueño prenda la llave del libro y la propuesta salga de una regla ya aprobada. |
+| G8 | Código primero: los importadores son deterministas. La IA solo **propone**. Confirma una persona, salvo dos excepciones: (1) el dueño prende la llave del libro y la propuesta sale de una regla ya aprobada; (2) el dueño, con segundo factor, le da a un agente permiso explícito para una tarea (en R1, solo el resumen diario de ventas de Fudo) y todos los controles del día cuadran al centavo; si no, queda en la bandeja. Lo confirmado por un agente queda registrado en nombre de la persona y se puede revertir (D-009). El cierre del mes lo aprueba siempre una persona. |
 
 Cada garantía que toques necesita una prueba que **intente romperla** y un **control negativo**: dentro de la prueba se saca la protección y la prueba tiene que ponerse en rojo. Una prueba verde que no puede fallar no demuestra nada.
 
