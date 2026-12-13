@@ -1,0 +1,200 @@
+/* Estilos dedicados de Mis finanzas (R1b #92) usando únicamente tokens de finperz-ui. */
+
+.boton-flotante-finanzas {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--piedra-raised);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.boton-flotante-finanzas:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.mf-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+}
+
+.mf-resumen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.mf-kpi {
+  background: var(--piedra-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+}
+
+.mf-kpi__valor {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 400;
+  margin-top: var(--space-2);
+}
+
+.mf-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: var(--space-3);
+}
+
+.mf-nav__tab {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mf-nav__tab--activa {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--piedra-raised);
+}
+
+.mf-acciones-rapidas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-6);
+}
+
+.mf-panel {
+  background: var(--piedra-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.mf-grilla {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-3);
+}
+
+.mf-tarjeta {
+  background: var(--piedra-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mf-tarjeta--alerta {
+  border-color: var(--fuego);
+}
+
+.mf-tarjeta--excedido {
+  border-color: var(--negativo);
+}
+
+.mf-monto {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  text-align: right;
+}
+
+.mf-monto--negativo {
+  color: var(--negativo);
+}
+
+.mf-lista {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mf-lista__fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.mf-barra {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.mf-barra__segmento {
+  height: 8px;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.mf-barra__segmento--lleno {
+  background: var(--fuego);
+}
+
+.mf-barra__segmento--excedido {
+  background: var(--negativo);
+}
+
+.mf-aviso {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fuego-text);
+}
+
+.mf-excedido {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--negativo);
+}
+
+.mf-form-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.mf-form-inline .campo {
+  flex: 1 1 160px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boton-flotante-finanzas,
+  .mf-nav__tab {
+    transition: none;
+  }
+}

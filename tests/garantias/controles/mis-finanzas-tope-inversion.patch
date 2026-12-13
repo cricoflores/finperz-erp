@@ -1,0 +1,14 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -838,10 +838,6 @@ begin
+       raise sqlstate 'FZ409' using constraint = 'retiro_supera_ganancia_disponible',
+         message = 'Lo retirado como ganancia supera la ganancia disponible del negocio.';
+     end if;
+-    if v_devolucion > greatest(v_inversion_disp, 0) then
+-      raise sqlstate 'FZ409' using constraint = 'retiro_supera_inversion_disponible',
+-        message = 'La devolución supera lo que pusiste en el negocio: la inversión no puede quedar negativa.';
+-    end if;
+ 
+     v_renglones_neg := jsonb_build_array(
+       jsonb_build_object('cuenta_id', v_cta_retiros.id, 'debe', v_monto::text),

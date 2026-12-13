@@ -71,7 +71,7 @@ test('R1-A4 / R1-A5 · catálogo tipos_cuenta trae los 11 tipos con módulo y lo
   await conPostgres(async (bd) => {
     const todos = await bd<{ codigo: string; modulo: string; ronda: string; activo: boolean; requiere_plazo: boolean; admite_par_cobro: boolean }[]>`
       select codigo, modulo, ronda, activo, requiere_plazo, admite_par_cobro
-      from public.tipos_cuenta order by orden`;
+      from public.tipos_cuenta where disponible_negocio order by orden`;
     expect(todos).toHaveLength(11);
     expect(todos.every((t) => t.modulo.trim().length > 0)).toBe(true);
     expect(todos.filter((t) => t.activo).map((t) => t.codigo)).toEqual([

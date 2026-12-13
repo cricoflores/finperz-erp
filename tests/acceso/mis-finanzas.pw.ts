@@ -1,0 +1,111 @@
+import { expect, test } from '@playwright/test';
+import postgres from 'postgres';
+import { completarIngreso } from './ayudas';
+
+const palabrasContables = /\b(debe|haber|asiento|rengl[oó]n|imputable|deudora|acreedora|naturaleza)\b/i;
+
+function escaparRegex(texto: string) {
+  return texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+async function leerTextosYAtributos(page: import('@playwright/test').Page) {
+  return page.evaluate(() => {
+    const textos: string[] = [document.body.innerText];
+    for (const el of document.querySelectorAll('[aria-label], [title], [placeholder]')) {
+      for (const attr of ['aria-label', 'title', 'placeholder']) {
+        const val = el.getAttribute(attr);
+        if (val) textos.push(val);
+      }
+    }
+    return textos.join('\n');
+  });
+}
+
+test('R1b · Mis finanzas: botón flotante, tres secciones, sin códigos ni vocabulario contable, chat G8 y presupuesto 80%/100%', async ({ page }) => {
+  // Sin sesión, en /entrar NO aparece el botón flotante de Mis finanzas.
+  await page.goto('/entrar');
+  await expect(page.getByRole('link', { name: 'Mis finanzas' }), 'Sin sesión no debe verse el botón flotante de Mis finanzas.').toHaveCount(0);
+
+  // Ingresa una persona con segundo factor (aal2).
+  const usuario = await completarIngreso(page);
+
+  // Botón flotante visible en la app para la persona autenticada.
+  const botonFlotante = page.getByRole('link', { name: 'Mis finanzas' });
+  await expect(botonFlotante, 'El botón flotante Mis finanzas debe ser visible para la persona autenticada.').toBeVisible();
+  await botonFlotante.click();
+  await expect(page).toHaveURL('/mis-finanzas');
+
+  // 1. Tres secciones y nada más en la navegación de Mis finanzas.
+  const tabs = page.getByRole('navigation', { name: 'Secciones de Mis finanzas' }).getByRole('button');
+  await expect(tabs, 'La navegación de Mis finanzas debe tener exactamente tres secciones.').toHaveText([
+    'Mis cuentas',
+    'Categorías de gasto',
+    'Presupuesto',
+  ]);
+
+  // Agregamos una tarjeta (Visa Banco Norte) y un banco (Banco Norte) desde la pantalla.
+  await page.getByRole('button', { name: 'Agregar cuenta' }).click();
+  await page.getByLabel('Tipo').selectOption('tarjetas_credito');
+  await page.getByLabel('Nombre').fill('Visa Banco Norte');
+  await page.locator('form').filter({ hasText: 'Tarjeta de crédito' }).getByRole('button', { name: 'Agregar cuenta' }).click();
+  await expect(page.getByRole('heading', { name: 'Visa Banco Norte' })).toBeVisible();
+
+  await page.getByLabel('Tipo').selectOption('bancos');
+  await page.getByLabel('Nombre').fill('Banco Norte');
+  await page.locator('form').filter({ hasText: 'Tarjeta de crédito' }).getByRole('button', { name: 'Agregar cuenta' }).click();
+  await expect(page.getByRole('heading', { name: 'Banco Norte' })).toBeVisible();
+
+  // Fijamos presupuesto de $ 100.000 para Súper y almacén.
+  await page.getByRole('button', { name: 'Presupuesto' }).click();
+  await page.getByLabel('Categoría').selectOption({ label: 'Súper y almacén' });
+  await page.getByLabel('Tope mensual en pesos').fill('100.000');
+  await page.getByRole('button', { name: 'Guardar presupuesto' }).click();
+  await expect(page.getByText('Presupuesto guardado.')).toBeVisible();
+
+  // Carga por chat (G8): propone «Gasté 80.000 en el súper con la Visa» sin registrar nada hasta confirmar.
+  await page.getByRole('button', { name: 'Cargar por chat' }).click();
+  await page.getByLabel('Contanos el movimiento').fill('Gasté 80.000 en el súper con la Visa');
+  await page.getByRole('button', { name: 'Armar propuesta' }).click();
+  await expect(page.getByText('Propuesta lista para revisar y confirmar.')).toBeVisible();
+  await expect(page.getByText('Gastaste $ 0,00 de $ 100.000,00')).toBeVisible();
+
+  // Al confirmar la propuesta: llega al 80 % y aparece el aviso.
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page.getByText('Aviso: llegaste al 80 % del presupuesto')).toBeVisible();
+
+  // Cargamos $ 20.001 más a mano → se pasa del presupuesto ($ 100.001).
+  await page.getByRole('button', { name: 'Cargar movimiento' }).click();
+  await page.getByLabel('Monto en pesos').fill('20.001');
+  await page.getByRole('button', { name: 'Guardar movimiento' }).click();
+  await expect(page.getByText('Te pasaste del presupuesto del mes')).toBeVisible();
+
+  // Leemos TODOS los códigos de cuenta del libro personal desde la base para verificar que NINGUNO se muestra.
+  const urlDb = process.env.FINPERZ_TEST_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+  const bd = postgres(urlDb, { max: 1 });
+  let codigos: string[];
+  try {
+    const filas = await bd<{ codigo: string }[]>`
+      select c.codigo
+      from public.cuentas c
+      join public.libros l on l.id = c.libro_id
+      join public.sujetos s on s.id = l.sujeto_id
+      join auth.users u on u.id = s.titular_id
+      where u.email = ${usuario.email} and l.nombre = 'Personal' and c.codigo like '%.%'
+    `;
+    codigos = filas.map((f) => f.codigo);
+  } finally {
+    await bd.end();
+  }
+  expect(codigos.length).toBeGreaterThan(10);
+
+  // Recorremos las 3 secciones y paneles comprobando: 0 códigos de cuenta y 0 vocabulario contable.
+  for (const nombreSeccion of ['Mis cuentas', 'Categorías de gasto', 'Presupuesto']) {
+    await page.getByRole('navigation', { name: 'Secciones de Mis finanzas' }).getByRole('button', { name: nombreSeccion }).click();
+    const contenido = await leerTextosYAtributos(page);
+    for (const codigo of codigos) {
+      const rx = new RegExp(`(?<![\\d.,])${escaparRegex(codigo)}(?![\\d.,])`);
+      expect(rx.test(contenido), 'Ningún código de cuenta debe aparecer visible en Mis finanzas.').toBe(false);
+    }
+    expect(palabrasContables.test(contenido), 'No debe aparecer vocabulario contable en Mis finanzas.').toBe(false);
+  }
+});

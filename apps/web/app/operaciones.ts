@@ -1,10 +1,10 @@
 import {
-  aprobarCierre, comandosProducto, darBajaAgente, importarFudo, listarAgentes, otorgarPermisoAgente, renombrarAgente,
-  revertirResumenVentasFudo, revocarPermisoAgente, costearVentaFudo, consultarApertura, consultarAsiento, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarMayor, consultarPendientesCierre,
+  aprobarCierre, comandosMisFinanzas, comandosProducto, darBajaAgente, importarFudo, listarAgentes, otorgarPermisoAgente, renombrarAgente,
+  revertirResumenVentasFudo, revocarPermisoAgente, costearVentaFudo, consultarApertura, consultarAsiento, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarMayor, consultarMisFinanzas, consultarPendientesCierre,
   consultarCuenta, consultarDesvioMp, consultarInicioNegocio, consultarResultadoMes, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosStockInicial,
   ejecutarComando, ErrorOperacion, fijarToleranciaDesvioMp, guardarTableroInicio, importarArchivo, importarMovimientosMp, importarProductosFudo, importarVentasMp, listarAsientos, listarBilleterasMp, listarCredencialesAsistente,
   listarCostosFudoPendientes, listarMovimientosMp, listarProductos, listarPropuestas, listarTiposCuenta, pedidoCatalogoFudo, pedidoCostoFudo,
-  prepararCierre, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
+  prepararCierre, proponerMovimientoPersonalPorChat, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
   validarClaveIdempotencia, validarEntrada, type ActorOperacion,
 } from '@finperz/motor';
 import { z } from 'zod';
@@ -190,6 +190,27 @@ const operacionesMcp = {
     restablecer: z.literal(true).optional(),
     bloques: z.array(z.strictObject({ id: z.string(), ancho: z.union([z.literal(1), z.literal(2)]) })).optional(),
   }), (actor, d, clave) => guardarTableroInicio(actor, clave, d), true),
+  consultar_mis_finanzas: operacion(z.strictObject({ mes: z.string().optional() }),
+    (actor, d) => consultarMisFinanzas(actor, d.mes ?? null)),
+  inicializar_mis_finanzas: operacion(comandosMisFinanzas.inicializar_mis_finanzas,
+    (actor, d, clave) => ejecutarComando(actor, 'inicializar_mis_finanzas', clave, d), true),
+  crear_cuenta_personal: operacion(comandosMisFinanzas.crear_cuenta_personal,
+    (actor, d, clave) => ejecutarComando(actor, 'crear_cuenta_personal', clave, d), true),
+  crear_categoria_gasto_personal: operacion(comandosMisFinanzas.crear_categoria_gasto_personal,
+    (actor, d, clave) => ejecutarComando(actor, 'crear_categoria_gasto_personal', clave, d), true),
+  fijar_presupuesto_personal: operacion(comandosMisFinanzas.fijar_presupuesto_personal,
+    (actor, d, clave) => ejecutarComando(actor, 'fijar_presupuesto_personal', clave, d), true),
+  registrar_movimiento_personal: operacion(comandosMisFinanzas.registrar_movimiento_personal,
+    (actor, d, clave) => ejecutarComando(actor, 'registrar_movimiento_personal', clave, d), true),
+  proponer_movimiento_personal_chat: operacion(z.strictObject({
+    ...libro, texto: z.string().min(1).max(400), fecha: z.iso.date().optional(),
+  }), (actor, d, clave) => proponerMovimientoPersonalPorChat(actor, clave, d), true),
+  confirmar_propuesta_personal: operacion(comandosMisFinanzas.confirmar_propuesta_personal,
+    (actor, d, clave) => ejecutarComando(actor, 'confirmar_propuesta_personal', clave, d), true),
+  descartar_propuesta_personal: operacion(comandosMisFinanzas.descartar_propuesta_personal,
+    (actor, d, clave) => ejecutarComando(actor, 'descartar_propuesta_personal', clave, d), true),
+  registrar_operacion_vinculada: operacion(comandosMisFinanzas.registrar_operacion_vinculada,
+    (actor, d, clave) => ejecutarComando(actor, 'registrar_operacion_vinculada', clave, d), true),
 };
 
 export const herramientasMcp = {
@@ -257,6 +278,16 @@ export const herramientasMcp = {
   consultar_resultado_mes: 'Consultá el resultado del mes (AAAA-MM): ingresos, egresos, resultado neto y propinas aparte.',
   consultar_inicio_negocio: 'Consultá el Inicio del negocio para un mes (AAAA-MM): ventas contra el mes anterior, ventas por día, por canal, por medio de pago y por franja horaria, propinas, resultado, ticket promedio y estado compacto del cierre.',
   guardar_tablero_inicio: 'Personalizar los bloques, el orden o el ancho del tablero de Inicio está reservado a personas.',
+  consultar_mis_finanzas: 'Consultá las cuentas personales, categorías de gasto, presupuestos, movimientos y propuestas pendientes de Mis finanzas.',
+  inicializar_mis_finanzas: 'Inicializar el libro personal de Mis finanzas está reservado a la persona titular.',
+  crear_cuenta_personal: 'Crear una cuenta personal está reservado a la persona titular.',
+  crear_categoria_gasto_personal: 'Crear una categoría de gasto personal está reservado a la persona titular.',
+  fijar_presupuesto_personal: 'Fijar el presupuesto mensual de una categoría está reservado a la persona titular.',
+  registrar_movimiento_personal: 'Registrar movimientos personales está reservado a la persona titular.',
+  proponer_movimiento_personal_chat: 'Proponé un movimiento personal a partir de un texto cotidiano para que la persona lo confirme.',
+  confirmar_propuesta_personal: 'Confirmar una propuesta de Mis finanzas está reservado a la persona titular.',
+  descartar_propuesta_personal: 'Descartar una propuesta de Mis finanzas está reservado a la persona titular.',
+  registrar_operacion_vinculada: 'Registrar aportes, retiros o préstamos entre el negocio y Mis finanzas está reservado a personas.',
 } satisfies Record<keyof typeof operacionesMcp, string>;
 
 export function operacionMcp(nombre: keyof typeof herramientasMcp) {
