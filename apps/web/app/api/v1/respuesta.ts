@@ -7,12 +7,21 @@ const estado = {
   no_encontrado: 404,
   conflicto: 409,
   correo_pendiente: 502,
+  demasiado_grande: 413,
+  demasiadas_solicitudes: 429,
 };
 
 export function detalleError(error: unknown) {
   return error instanceof ErrorOperacion
     ? { estado: estado[error.codigo], error: error.message }
     : { estado: 500, error: 'No se pudo completar la operación.' };
+}
+
+/** Encabezados de una respuesta de error: Retry-After en los 429 (G v4, L1, L2 y L4). */
+export function encabezadosError(error: unknown): Record<string, string> {
+  return error instanceof ErrorOperacion && error.codigo === 'demasiadas_solicitudes' && error.reintentarEn !== undefined
+    ? { 'retry-after': String(error.reintentarEn) }
+    : {};
 }
 
 export function tokenBearer(request: Request) {
@@ -34,7 +43,7 @@ export async function responder(
     return Response.json(await operacion(actor), { status: exito, headers });
   } catch (error) {
     const detalle = detalleError(error);
-    return Response.json({ error: detalle.error }, { status: detalle.estado, headers });
+    return Response.json({ error: detalle.error }, { status: detalle.estado, headers: { ...headers, ...encabezadosError(error) } });
   }
 }
 

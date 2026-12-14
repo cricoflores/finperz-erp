@@ -1608,7 +1608,7 @@ test('R1-B (G7) · auditoría y control negativo en todas las escrituras nuevas 
     await cambiarFuncion(tx, 'finperz_privado.confirmar_resumen_ventas_fudo(uuid,date)',
       `  perform finperz_privado.auditar(v_libro.sujeto_id, 'confirmar_resumen_ventas_fudo', jsonb_build_object(
     'libro_id', p_libro, 'fecha', p_fecha::text, 'asiento_id', v_asiento.id,
-    'numero', v_asiento.numero, 'propuestas', cardinality(v_ids)));`,
+    'numero', v_asiento.numero, 'propuestas', cardinality(v_ids)) || coalesce(v_agente, '{}'::jsonb));`,
       '  perform 1;');
     await expect(comprobarAudResumen(tx)).rejects.toThrow(/length of 1/);
   });

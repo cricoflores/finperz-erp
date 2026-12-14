@@ -1,5 +1,6 @@
 import {
-  aprobarCierre, comandosProducto, costearVentaFudo, consultarApertura, consultarAsiento, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarMayor, consultarPendientesCierre,
+  aprobarCierre, comandosProducto, darBajaAgente, importarFudo, listarAgentes, otorgarPermisoAgente, renombrarAgente,
+  revertirResumenVentasFudo, revocarPermisoAgente, costearVentaFudo, consultarApertura, consultarAsiento, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarMayor, consultarPendientesCierre,
   consultarCuenta, consultarDesvioMp, consultarInicioNegocio, consultarResultadoMes, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosStockInicial,
   ejecutarComando, ErrorOperacion, fijarToleranciaDesvioMp, guardarTableroInicio, importarArchivo, importarMovimientosMp, importarProductosFudo, importarVentasMp, listarAsientos, listarBilleterasMp, listarCredencialesAsistente,
   listarCostosFudoPendientes, listarMovimientosMp, listarProductos, listarPropuestas, listarTiposCuenta, pedidoCatalogoFudo, pedidoCostoFudo,
@@ -107,6 +108,11 @@ const operacionesMcp = {
     (actor, d, clave) => ejecutarComando(actor, 'convertir_en_agrupadora', clave, d), true),
   confirmar_resumen_ventas_fudo: operacion(z.strictObject({ ...libro, fecha: z.iso.date() }),
     (actor, d, clave) => ejecutarComando(actor, 'confirmar_resumen_ventas_fudo', clave, d), true),
+  // G v4: la IA manda el archivo, nunca filas; el lector y la huella son los del motor.
+  importar_fudo: operacion(z.strictObject({
+    ...libro, formato: z.enum(['fudo_ventas', 'fudo_gastos', 'fudo_movimientos_caja']),
+    nombre_archivo: z.string(), contenido_base64: z.string(),
+  }), (actor, d, clave) => importarFudo(actor, clave, d), true),
   registrar_arqueo_caja: operacion(z.strictObject({
     ...libro, fecha: z.iso.date(), saldo_contado_centavos: z.string(), motivo: z.string().optional(),
   }), (actor, d, clave) => ejecutarComando(actor, 'registrar_arqueo_caja', clave, d), true),
@@ -222,7 +228,8 @@ export const herramientasMcp = {
   fijar_fecha_arranque: 'Fijar la fecha de arranque del libro está reservado a la persona dueña.',
   abrir_libro: 'Abrir el libro y registrar su apertura está reservado a la persona dueña. Los importes van en centavos.',
   convertir_en_agrupadora: 'Reclasificar el saldo de la cuenta de tarjetas está reservado a la persona dueña del libro.',
-  confirmar_resumen_ventas_fudo: 'Confirmá el asiento resumen diario de las ventas de Fudo del día indicado.',
+  confirmar_resumen_ventas_fudo: 'Confirmá el asiento resumen diario de las ventas de Fudo del día indicado. La IA lo hace solo si su agente tiene permiso para el libro y todos los controles del día cuadran al centavo; si no, el día queda en la bandeja.',
+  importar_fudo: 'Importá un archivo de Fudo (Ventas, Gastos o Movimientos de caja, .xlsx en base64, hasta 5 MB). Crea solo propuestas, nunca asientos; el mismo archivo dos veces no duplica nada.',
   registrar_arqueo_caja: 'Registrá un arqueo de caja y su diferencia con motivo obligatorio. Requiere una persona.',
   importar_movimientos_mp: 'Importá el reporte de movimientos de una billetera de Mercado Pago para detectar propinas y traspasos en R1. Requiere una persona.',
   listar_movimientos_mp: 'Consultá los movimientos importados de Mercado Pago y su estado en R1.',
@@ -259,12 +266,24 @@ export function operacionMcp(nombre: keyof typeof herramientasMcp) {
 const operacionesApp = {
   ...operacionesMcp,
   crear_credencial_asistente: operacion(z.strictObject({
-    sujeto_id: id, nombre: z.string(), dias: z.int().optional(), segundo_factor: segundoFactor.optional(),
+    sujeto_id: id, nombre: z.string(), dias: z.int().optional(), agente_id: id.optional(), segundo_factor: segundoFactor.optional(),
   }), (actor, d, clave) => crearCredencialAsistente(actor, clave, d), true),
   listar_credenciales_asistente: operacion(z.strictObject({ sujeto_id: id }),
     (actor, d) => listarCredencialesAsistente(actor, d.sujeto_id)),
   revocar_credencial_asistente: operacion(z.strictObject({ sujeto_id: id, credencial_id: id }),
     (actor, d, clave) => revocarCredencialAsistente(actor, clave, d.sujeto_id, d.credencial_id), true),
+  listar_agentes: operacion(z.strictObject({ sujeto_id: id }), (actor, d) => listarAgentes(actor, d.sujeto_id)),
+  otorgar_permiso_agente: operacion(z.strictObject({
+    agente_id: id, libro_id: id, tarea: z.string(), segundo_factor: segundoFactor.optional(),
+  }), (actor, d, clave) => otorgarPermisoAgente(actor, clave, d), true),
+  revocar_permiso_agente: operacion(z.strictObject({ permiso_id: id, segundo_factor: segundoFactor.optional() }),
+    (actor, d, clave) => revocarPermisoAgente(actor, clave, d), true),
+  revertir_resumen_ventas_fudo: operacion(z.strictObject({
+    asiento_id: id, fecha: z.iso.date(), motivo: z.string().optional(), segundo_factor: segundoFactor.optional(),
+  }), (actor, d, clave) => revertirResumenVentasFudo(actor, clave, d), true),
+  dar_baja_agente: operacion(z.strictObject({ agente_id: id }), (actor, d, clave) => darBajaAgente(actor, clave, d), true),
+  renombrar_agente: operacion(z.strictObject({ agente_id: id, nombre: z.string() }),
+    (actor, d, clave) => renombrarAgente(actor, clave, d), true),
 };
 
 export function operarEnApp(actor: ActorOperacion, nombre: string, datos: unknown, clave: unknown) {

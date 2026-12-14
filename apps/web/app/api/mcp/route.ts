@@ -1,11 +1,11 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { ErrorOperacion } from '@finperz/motor';
-import { canjearCredencialAsistente, type ActorMcp } from '@finperz/motor/mcp';
+import { atenderPedidoMcp, leerCuerpoLimitado, LIMITES_MCP, registrarEventoMcp, type ActorMcp } from '@finperz/motor/mcp';
 import { z } from 'zod';
 
 import { herramientasMcp, operacionMcp } from '../../operaciones';
-import { detalleError, tokenBearer } from '../v1/respuesta';
+import { detalleError, encabezadosError, tokenBearer } from '../v1/respuesta';
 
 export const runtime = 'nodejs';
 
@@ -38,6 +38,11 @@ function crearServidor(actor: ActorMcp) {
         return { content: [{ type: 'text', text: json }], structuredContent: JSON.parse(json) };
       } catch (error) {
         const detalle = detalleError(error);
+        // Registro interno del rechazo: sin la credencial ni el contenido del pedido.
+        registrarEventoMcp({
+          evento: 'rechazo_herramienta', estado: detalle.estado, herramienta: nombre,
+          agente_id: actor.agenteId, sujeto_id: actor.sujetoId,
+        });
         return { isError: true, content: [{ type: 'text', text: detalle.error }], structuredContent: detalle };
       }
     });
@@ -45,31 +50,45 @@ function crearServidor(actor: ActorMcp) {
   return servidor;
 }
 
-async function responderMcp(request: Request, ejecutar: (actor: ActorMcp) => Promise<Response>) {
+// Origen para L4: la IP que informa Vercel en x-real-ip (la plataforma la pisa; el cliente no la elige).
+// https://vercel.com/docs/headers/request-headers
+function origenDelPedido(request: Request) {
+  return request.headers.get('x-real-ip')?.trim() || 'desconocido';
+}
+
+async function responderMcp(request: Request, ejecutar: (actor: ActorMcp, pedido: Request) => Promise<Response>) {
   try {
     const origen = request.headers.get('origin');
     if (origen !== null && origen !== new URL(request.url).origin) {
       throw new ErrorOperacion('prohibido', 'El origen de la solicitud MCP no es válido.');
     }
-    return await ejecutar(await canjearCredencialAsistente(tokenBearer(request)));
+    // L3 antes de canjear: un cuerpo de más corta sin leer el resto.
+    const pedido = request.method === 'POST'
+      ? new Request(request.url, { method: 'POST', headers: request.headers, body: await leerCuerpoLimitado(request) })
+      : request;
+    return await atenderPedidoMcp(tokenBearer(request), origenDelPedido(request), (actor) => ejecutar(actor, pedido));
   } catch (error) {
     const detalle = detalleError(error);
     return Response.json({ error: detalle.error }, {
       status: detalle.estado,
-      headers: { 'cache-control': 'no-store', ...(detalle.estado === 401 ? { 'www-authenticate': 'Bearer' } : {}) },
+      headers: {
+        'cache-control': 'no-store', ...(detalle.estado === 401 ? { 'www-authenticate': 'Bearer' } : {}),
+        ...encabezadosError(error),
+      },
     });
   }
 }
 
 export function POST(request: Request) {
-  return responderMcp(request, async (actor) => {
+  return responderMcp(request, async (actor, pedido) => {
     const servidor = crearServidor(actor);
+    // L3: el cuerpo ya se leyó con el tope de la ficha; el SDK usa el mismo (su valor propio es 4 MiB).
     const transporte = new WebStandardStreamableHTTPServerTransport({
-      sessionIdGenerator: undefined, enableJsonResponse: true,
+      sessionIdGenerator: undefined, enableJsonResponse: true, maxRequestBodySize: LIMITES_MCP.cuerpoBytes,
     });
     try {
       await servidor.connect(transporte);
-      const respuesta = await transporte.handleRequest(request);
+      const respuesta = await transporte.handleRequest(pedido);
       respuesta.headers.set('cache-control', 'no-store');
       return respuesta;
     } finally {

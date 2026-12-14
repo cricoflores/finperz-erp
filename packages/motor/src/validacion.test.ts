@@ -68,7 +68,7 @@ test.each([
   ['contenido: es obligatorio', () => importarArchivo(actor, id, {
     libro_id: id, cuenta_id: id, formato: 'csv_generico', nombre_archivo: 'caja.csv',
   })],
-  ['dias: debe ser menor o igual a 90', () => crearCredencialAsistente(actor, id, {
+  ['La credencial dura como máximo 90 días', () => crearCredencialAsistente(actor, id, {
     sujeto_id: id, nombre: 'Prueba', dias: 91,
   })],
   ['credencial_id: debe ser un UUID válido', () => revocarCredencialAsistente(actor, id, id, 'asistente')],
