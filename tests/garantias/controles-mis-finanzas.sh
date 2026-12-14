@@ -157,5 +157,11 @@ probar_control_sql tests/garantias/controles/mis-finanzas-rv7-reversa-incluida-e
 probar_control_sql tests/garantias/controles/mis-finanzas-v5-cuenta-negocio-medio-pago.patch 'Medio de pago obligatorio' 'promise resolved'
 probar_control_sql tests/garantias/controles/mis-finanzas-rv8-reversa-no-deja-negativo.patch 'Reversa rv8' 'promise resolved'
 probar_control_sql tests/garantias/controles/mis-finanzas-s9-apertura-prestamos.patch 'Apertura préstamos S9/S9b' "expected '0' to be '5000000'"
+probar_control_sql tests/garantias/controles/mis-finanzas-s9b-apertura-deuda.patch 'Apertura préstamos S9/S9b' "expected '0' to be '3000000'"
 probar_control_sql tests/garantias/controles/mis-finanzas-s10-libro-personal-sin-plan.patch 'Cuestionario «Sí» sin activar S10' 'codigo'
+probar_control_sql tests/garantias/controles/mis-finanzas-rv8-g5-mensaje-contador.patch 'G5 en rv8' 'hay retiros posteriores'
+probar_control_sql tests/garantias/controles/mis-finanzas-r0-fecha-arranque-activacion.patch 'Ventana R0 a activación' 'to be'
+probar_control_sql tests/garantias/controles/mis-finanzas-s9-dev-pendiente.patch 'Apertura S9/S9b con devolución pendiente' "expected '3000000' to be '5000000'"
+probar_control_sql tests/garantias/controles/mis-finanzas-s9b-dev-pendiente.patch 'Apertura S9/S9b con devolución pendiente' "expected '2000000' to be '3000000'"
+probar_control_sql tests/garantias/controles/mis-finanzas-p1-reversa-apertura-espejo.patch 'Lista permitida P1' 'promise resolved'
 comprobar_arbol_limpio

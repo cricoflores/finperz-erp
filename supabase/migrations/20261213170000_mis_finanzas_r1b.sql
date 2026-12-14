@@ -1179,6 +1179,12 @@ begin
   end if;
 
   if not exists (select 1 from public.cuentas where libro_id = v_libro_id) then
+    -- Ventana R0 -> activación: si R0 creó el libro personal antes (sin plan), la fecha de arranque real
+    -- se fija en hoy al activar Mis finanzas, antes de clasificar M4 y de abrir saldos.
+    if v_fecha_arranque <> finperz_privado.hoy_en_argentina() then
+      v_fecha_arranque := finperz_privado.hoy_en_argentina();
+      update public.libros set fecha_arranque = v_fecha_arranque where id = v_libro_id;
+    end if;
     perform finperz_privado.cargar_plan_personal(v_libro_id);
   end if;
 
@@ -2264,7 +2270,9 @@ $migracion$;
 -- ya quedó absorbida en la apertura de Mis finanzas; no se puede revertir en el negocio todavía.
 -- Dependencia de lock (nota del Arquitecto): esta función lee operaciones_vinculadas sin FOR UPDATE;
 -- la serialización frente a inicializar_mis_finanzas depende del bloqueo FOR UPDATE sobre public.libros
--- del negocio al inicio de inicializar_mis_finanzas (M1) y del bloqueo del libro del negocio en revertir_asiento.
+-- del negocio al inicio de inicializar_mis_finanzas (M1) y del trigger asientos_preparar
+-- (20261201160000_asientos_reversas.sql, FOR NO KEY UPDATE del libro), que corre antes por orden
+-- alfabético de triggers (asientos_preparar < asientos_proteger_*). Renombrar triggers rompe la garantía.
 create or replace function finperz_privado.proteger_operacion_incluida_en_apertura()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
@@ -2288,9 +2296,12 @@ create trigger asientos_proteger_operacion_incluida_en_apertura
 
 revoke all on function finperz_privado.proteger_operacion_incluida_en_apertura() from public, anon, authenticated, service_role, finperz_mcp;
 
--- Codex #2 / Experto #4 (rv8): rechazar la reversa de un aporte o préstamo si dejaría la inversión
--- o el préstamo vigente por debajo de cero. Indica qué devolución revertir primero usando solo datos
--- comerciales (sin filtrar información personal al contador, G5).
+-- Codex #2 / Experto #4 (rv8) + P1 lista permitida: rechazar la reversa de un asiento personal sobre
+-- cuentas espejo que no sea ov.asiento_personal_id (protege las tres aperturas: Inversión, Préstamo y Deuda)
+-- y rechazar la reversa de un aporte o préstamo si dejaría la inversión o el préstamo vigente por debajo de cero.
+-- En aportes, si quien revierte no es el titular, devuelve un mensaje genérico sin fecha ni monto (G5).
+-- Dependencia de lock: igual que rv7, la serialización depende del trigger asientos_preparar
+-- (FOR NO KEY UPDATE sobre public.libros), que corre antes por orden alfabético.
 create or replace function finperz_privado.proteger_reversa_saldo_espejo()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -2299,7 +2310,29 @@ declare
   v_dev record;
   v_padre public.cuentas;
   v_saldo_per bigint := 0;
+  v_es_titular boolean;
 begin
+  -- Lista permitida en libro personal (P1): una reversa de un asiento personal que toca una cuenta espejo
+  -- solo se acepta si ese asiento es ov.asiento_personal_id de una operación vinculada.
+  if exists (
+    select 1
+    from public.libros l
+    join public.renglones r on r.asiento_id = new.revierte_a
+    join public.cuentas c on c.id = r.cuenta_id
+    join public.cuentas p on p.id = c.padre_id
+    where l.id = new.libro_id
+      and l.plan = 'personal'
+      and c.negocio_id is not null
+      and p.rol in ('inversion_negocios', 'prestamos_a_negocios', 'deudas_con_negocios')
+  ) and not exists (
+    select 1
+    from public.operaciones_vinculadas ov
+    where ov.asiento_personal_id = new.revierte_a
+  ) then
+    raise sqlstate 'FZ409' using constraint = 'reversa_espejo_personal_no_permitida',
+      message = 'No se puede revertir manualmente este asiento sobre una cuenta vinculada a un negocio.';
+  end if;
+
   select * into v_op
   from public.operaciones_vinculadas
   where asiento_negocio_id = new.revierte_a
@@ -2309,6 +2342,8 @@ begin
   if not found or v_op.tipo not in ('aporte', 'prestamo_a_negocio', 'prestamo_de_negocio') then
     return new;
   end if;
+
+  v_es_titular := auth.uid() = v_op.persona_usuario_id;
 
   if v_op.asiento_negocio_id = new.revierte_a then
     select * into v_disp
@@ -2327,11 +2362,14 @@ begin
       limit 1;
 
       raise sqlstate 'FZ409' using constraint = 'reversa_deja_inversion_negativa',
-        message = case when v_dev.fecha is not null then
-          format('No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución del %s ($ %s).',
-            to_char(v_dev.fecha, 'DD/MM/YYYY'), finperz_privado.formato_pesos_ar(v_dev.monto))
-        else
-          'No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución correspondiente.'
+        message = case
+          when not v_es_titular then
+            'No se puede revertir este aporte todavía: hay retiros posteriores de este negocio que dependen de él. Revertí primero esos y volvé a intentar.'
+          when v_dev.fecha is not null then
+            format('No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución del %s ($ %s).',
+              to_char(v_dev.fecha, 'DD/MM/YYYY'), finperz_privado.formato_pesos_ar(v_dev.monto))
+          else
+            'No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución correspondiente.'
         end;
     elsif v_op.tipo = 'prestamo_a_negocio' and v_disp.prestamo_a_negocio_disponible < v_op.monto_total_centavos then
       select a.fecha, ov2.monto_total_centavos as monto
@@ -2392,11 +2430,14 @@ begin
         limit 1;
 
         raise sqlstate 'FZ409' using constraint = 'reversa_deja_inversion_negativa',
-          message = case when v_dev.fecha is not null then
-            format('No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución del %s ($ %s).',
-              to_char(v_dev.fecha, 'DD/MM/YYYY'), finperz_privado.formato_pesos_ar(v_dev.monto))
-          else
-            'No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución correspondiente.'
+          message = case
+            when not v_es_titular then
+              'No se puede revertir este aporte todavía: hay retiros posteriores de este negocio que dependen de él. Revertí primero esos y volvé a intentar.'
+            when v_dev.fecha is not null then
+              format('No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución del %s ($ %s).',
+                to_char(v_dev.fecha, 'DD/MM/YYYY'), finperz_privado.formato_pesos_ar(v_dev.monto))
+            else
+              'No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución correspondiente.'
           end;
       end if;
     elsif v_op.tipo = 'prestamo_a_negocio' then

@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -2363,7 +2363,7 @@
+ 
+       raise sqlstate 'FZ409' using constraint = 'reversa_deja_inversion_negativa',
+         message = case
+-          when not v_es_titular then
++          when false and not v_es_titular then
+             'No se puede revertir este aporte todavía: hay retiros posteriores de este negocio que dependen de él. Revertí primero esos y volvé a intentar.'
+           when v_dev.fecha is not null then
+             format('No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución del %s ($ %s).',

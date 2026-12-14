@@ -1,0 +1,18 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -900,14 +900,6 @@
+                 and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
+                 and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
+             ), 0)
+-          + coalesce((
+-              select sum(ov.monto_total_centavos)::bigint
+-              from public.operaciones_vinculadas ov
+-              where ov.negocio_libro_id = v_libro_negocio.id
+-                and ov.tipo = 'devolucion_prestamo_de_negocio'
+-                and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
+-                and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
+-            ), 0)
+         into v_deuda_vigente
+         from public.renglones r
+         where r.cuenta_id = v_cta_socios_neg.id;
