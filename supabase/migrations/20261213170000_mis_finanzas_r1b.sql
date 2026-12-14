@@ -2299,7 +2299,7 @@ declare
   v_funcion regprocedure := 'public.ejecutar_comando(uuid,text,jsonb)'::regprocedure;
   v_def text := pg_get_functiondef(v_funcion);
   v_ia_ant text := $a$    if p_operacion not in ('proponer_equivalencia', 'asignar_equivalencia', 'resolver_venta_fudo', 'descartar_anulacion_consumo_interno') then$a$;
-  v_ia_nvo text := $n$    if p_operacion not in ('proponer_equivalencia', 'asignar_equivalencia', 'resolver_venta_fudo', 'descartar_anulacion_consumo_interno', 'proponer_movimiento_personal') then$n$;
+  v_ia_nvo text := $n$    if p_operacion not in ('proponer_equivalencia', 'asignar_equivalencia', 'resolver_venta_fudo', 'descartar_anulacion_consumo_interno') and p_operacion <> 'proponer_movimiento_personal' then$n$;
   v_when_ant text := $a$    when 'guardar_tablero_inicio' then
       respuesta := finperz_privado.guardar_tablero_inicio((p_datos->>'libro_id')::uuid, p_datos);$a$;
   v_when_nvo text := $n$    when 'guardar_tablero_inicio' then
