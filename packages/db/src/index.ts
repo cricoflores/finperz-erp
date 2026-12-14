@@ -10,6 +10,7 @@ export type ContextoActor = Readonly<{
   actor_tipo: 'persona' | 'ia' | 'proceso';
   canal: 'app' | 'api' | 'mcp' | 'tarea_programada';
   credencial_id?: string;
+  agente_id?: string;
 }>;
 type Identidad = Readonly<{ id: string; contexto: ContextoActor }>;
 
@@ -67,8 +68,10 @@ function conIdentidad<T>(
   operacion: (tx: Transaction<Modelo>) => Promise<T>,
 ) {
   return conRol(rol, async (tx) => {
-    const { actor_tipo, canal, credencial_id } = usuario.contexto;
-    const identidad = JSON.stringify({ sub: usuario.id, role: 'authenticated', aal: 'aal2', actor_tipo, canal, credencial_id });
+    const { actor_tipo, canal, credencial_id, agente_id } = usuario.contexto;
+    const identidad = JSON.stringify({
+      sub: usuario.id, role: 'authenticated', aal: 'aal2', actor_tipo, canal, credencial_id, agente_id,
+    });
     await sql`select set_config('request.jwt.claims', ${identidad}, true)`.execute(tx);
     return operacion(tx);
   });
@@ -108,27 +111,86 @@ export function guardarAprobacionDeCierre(
   });
 }
 
-export type CredencialAsistente = { id: string; nombre: string; sujeto_id: string; creada_en: string; vence_en: string };
+export type CredencialAsistente = {
+  id: string; nombre: string; sujeto_id: string; agente_id: string; creada_en: string; vence_en: string;
+};
 
 export function guardarCredencialAsistente(
-  usuario: Identidad, clave: string, sujetoId: string, nombre: string, dias: number, hash: string,
+  usuario: Identidad, clave: string, sujetoId: string, nombre: string, dias: number, hash: string, agenteId: string | null,
 ) {
   return conIdentidad(usuario, 'finperz_aprobador', async (tx) => {
     const resultado = await sql<{ respuesta: CredencialAsistente; repetido: boolean }>`
-      select * from public.crear_credencial_mcp(${clave}::uuid, ${sujetoId}::uuid, ${nombre}, ${dias}, ${hash})
+      select * from public.crear_credencial_mcp(
+        ${clave}::uuid, ${sujetoId}::uuid, ${nombre}, ${dias}, ${hash}, ${agenteId}::uuid
+      )
     `.execute(tx);
     return resultado.rows[0];
+  });
+}
+
+/** Gestiones que exigen segundo factor y solo puede escribir el rol aprobador (G v4). */
+export function guardarGestionAgente(
+  usuario: Identidad,
+  gestion:
+    | { operacion: 'otorgar_permiso_agente'; clave: string; agente_id: string; libro_id: string; tarea: string }
+    | { operacion: 'revocar_permiso_agente'; clave: string; permiso_id: string }
+    | { operacion: 'revertir_resumen_ventas_fudo'; clave: string; asiento_id: string; fecha: string; motivo: string | null },
+) {
+  return conIdentidad(usuario, 'finperz_aprobador', async (tx) => {
+    const consulta = gestion.operacion === 'otorgar_permiso_agente'
+      ? sql<{ respuesta: Record<string, unknown> }>`select public.otorgar_permiso_agente(
+          ${gestion.clave}::uuid, ${gestion.agente_id}::uuid, ${gestion.libro_id}::uuid, ${gestion.tarea}) as respuesta`
+      : gestion.operacion === 'revocar_permiso_agente'
+        ? sql<{ respuesta: Record<string, unknown> }>`select public.revocar_permiso_agente(
+            ${gestion.clave}::uuid, ${gestion.permiso_id}::uuid) as respuesta`
+        : sql<{ respuesta: Record<string, unknown> }>`select public.revertir_resumen_ventas_fudo(
+            ${gestion.clave}::uuid, ${gestion.asiento_id}::uuid, ${gestion.fecha}::date, ${gestion.motivo}) as respuesta`;
+    const resultado = await consulta.execute(tx);
+    return resultado.rows[0].respuesta;
   });
 }
 
 export function canjearHashAsistente(hash: string) {
   return conRol('finperz_mcp', async (tx) => {
-    const resultado = await sql<{ usuario_id: string; sujeto_id: string; credencial_id: string }>`
+    const resultado = await sql<{ usuario_id: string; sujeto_id: string; credencial_id: string; agente_id: string }>`
       select * from public.canjear_credencial_mcp(${hash})
     `.execute(tx);
     return resultado.rows[0];
   });
 }
+
+/** Contadores de límites del servidor MCP: viven en la base y solo los toca el rol del canje. */
+export const limitesMcpDb = {
+  origenBloqueado: (origen: string) => conRol('finperz_mcp', async (tx) => {
+    const r = await sql<{ segundos: number }>`select public.mcp_origen_bloqueado(${origen}) as segundos`.execute(tx);
+    return r.rows[0].segundos;
+  }),
+  registrarFallo: (origen: string, maximo: number, ventanaSegundos: number, bloqueoSegundos: number) =>
+    conRol('finperz_mcp', async (tx) => {
+      const r = await sql<{ segundos: number }>`
+        select public.mcp_registrar_fallo(${origen}, ${maximo}, ${ventanaSegundos}, ${bloqueoSegundos}) as segundos
+      `.execute(tx);
+      return r.rows[0].segundos;
+    }),
+  motivoCredencial: (hash: string) => conRol('finperz_mcp', async (tx) => {
+    const r = await sql<{ motivo: string }>`select public.motivo_credencial_mcp(${hash}) as motivo`.execute(tx);
+    return r.rows[0].motivo;
+  }),
+  contarPedido: (agenteId: string, sujetoId: string, maximoAgente: number, maximoSujeto: number) =>
+    conRol('finperz_mcp', async (tx) => {
+      const r = await sql<{ segundos: number }>`
+        select public.mcp_contar_pedido(${agenteId}::uuid, ${sujetoId}::uuid, ${maximoAgente}, ${maximoSujeto}) as segundos
+      `.execute(tx);
+      return r.rows[0].segundos;
+    }),
+  iniciarPedido: (agenteId: string, maximo: number) => conRol('finperz_mcp', async (tx) => {
+    const r = await sql<{ id: string | null }>`select public.mcp_iniciar_pedido(${agenteId}::uuid, ${maximo}) as id`.execute(tx);
+    return r.rows[0].id;
+  }),
+  terminarPedido: (id: string) => conRol('finperz_mcp', async (tx) => {
+    await sql`select public.mcp_terminar_pedido(${id}::uuid)`.execute(tx);
+  }),
+};
 
 export async function cerrarConexion() {
   const activa = conexion;

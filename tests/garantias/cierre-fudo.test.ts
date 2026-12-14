@@ -73,7 +73,7 @@ async function cambiarFuncion(tx: TransaccionPrueba, firma: string, anterior: st
   await tx.unsafe(definicion.replace(anterior, nuevo));
 }
 
-const SQL_CONTROL = 'finperz_privado.control_cierre_fudo(uuid,date,text)';
+const SQL_CONTROL_RANGO = 'finperz_privado.control_fudo_rango(uuid,date,date,text)';
 const SQL_CAJA = 'finperz_privado.caja_cierre_fudo(uuid,date,date)';
 const SQL_USA_FUDO = 'finperz_privado.cierre_usa_fudo(uuid,date)';
 const SQL_LEER = 'public.consultar_control_cierre_fudo(uuid,date,text)';
@@ -168,7 +168,7 @@ test('cuadra caja diaria y ventas, resuelve la bandeja y verifica de nuevo al bl
   for (const dia of [fecha, '2026-11-17']) await comando('confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: dia });
   expect(await control('ventas')).toMatchObject({ estado: 'ok', fudo_centavos: '12500', libro_centavos: '12500' });
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, SQL_CONTROL, 'then -p.importe else p.importe end), 0),',
+    await cambiarFuncion(tx, SQL_CONTROL_RANGO, 'then -p.importe else p.importe end), 0),',
       'then -p.importe else p.importe + p.fudo_propina end), 0),');
     await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
     const comprobarVentaSinPropina = async () => expect(await controlEnSql(tx, 'ventas')).toMatchObject({ estado: 'ok' });
@@ -179,7 +179,7 @@ test('cuadra caja diaria y ventas, resuelve la bandeja y verifica de nuevo al bl
       renglones_fudo: [{ archivo: 'gastos-noviembre.xlsx', linea: 2, importe_centavos: '-1000' }] },
   });
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, SQL_CONTROL, 'and p.asiento_id is null and not p.descartada;', 'and false;');
+    await cambiarFuncion(tx, SQL_CONTROL_RANGO, 'and p.asiento_id is null and not p.descartada;', 'and false;');
     await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
     const comprobarBandeja = async () => expect(await controlEnSql(tx, 'bandeja')).toMatchObject({ estado: 'esperando', propuestas: 2 });
     await expect(comprobarBandeja()).rejects.toThrow(/to match object/);
@@ -199,7 +199,7 @@ test('cuadra caja diaria y ventas, resuelve la bandeja y verifica de nuevo al bl
     await enTransaccionDePrueba(async (tx) => {
       await tx`insert into public.costos_fudo_pendientes (libro_id, venta_id, fecha, adiciones, faltantes)
         values (${libro}, 'Costo de prueba', '2026-11-12', '[]', '["producto_sin_costo"]')`;
-      if (sinContarCostos) await cambiarFuncion(tx, SQL_CONTROL, 'where c.libro_id = p_libro and c.fecha',
+      if (sinContarCostos) await cambiarFuncion(tx, SQL_CONTROL_RANGO, 'where c.libro_id = p_libro and c.fecha',
         'where false and c.libro_id = p_libro and c.fecha');
       await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
       const comprobar = async () => {
@@ -309,7 +309,7 @@ test('cuadra caja diaria y ventas, resuelve la bandeja y verifica de nuevo al bl
     await expect(comprobarCentavo()).rejects.toThrow(/to match object/);
   });
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, SQL_CONTROL, "when v_libro_ventas <> v_fudo_ventas then 'advertencia'", '');
+    await cambiarFuncion(tx, SQL_CONTROL_RANGO, "when v_libro_ventas <> v_fudo_ventas then 'advertencia'", '');
     await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
     const comprobarCentavo = async () => expect(await controlEnSql(tx, 'ventas')).toMatchObject({ estado: 'advertencia' });
     await expect(comprobarCentavo()).rejects.toThrow(/to match object/);

@@ -160,6 +160,8 @@ export async function prepararMotor() {
     await bd.unsafe(`alter role finperz_motor login password '${contraseña}'`);
     // El despachador de correos usa su propio rol mínimo, con otra contraseña temporal.
     await bd.unsafe(`alter role finperz_correos login password '${contraseña}-correos'`);
+    // Cada archivo arranca con los contadores de límites del MCP en cero (G v4, L1, L2 y L4).
+    await bd`truncate finperz_privado.uso_mcp, finperz_privado.mcp_en_curso, finperz_privado.intentos_mcp_fallidos`;
     rolPreparado = true;
   });
   vi.stubEnv('FINPERZ_DATABASE_URL', url.href);
@@ -197,7 +199,7 @@ export async function enTransaccionDePrueba(probar: (tx: TransaccionPrueba) => P
 }
 
 export async function comoUsuarioSQL(
-  tx: TransaccionPrueba, usuarioId: string, contexto: { actor_tipo?: string; canal?: string; credencial_id?: string }, aal = 'aal2',
+  tx: TransaccionPrueba, usuarioId: string, contexto: { actor_tipo?: string; canal?: string; credencial_id?: string; agente_id?: string }, aal = 'aal2',
 ) {
   await tx`set local role authenticated`;
   await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: usuarioId, role: 'authenticated', aal, ...contexto })}, true)`;

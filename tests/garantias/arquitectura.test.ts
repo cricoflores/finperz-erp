@@ -56,7 +56,7 @@ function referencias(archivo: ts.SourceFile) {
     if (ts.isIdentifier(nodo) || ts.isStringLiteralLike(nodo)) {
       const nombre = nodo.text.replace(/[_-]/g, '').toLowerCase();
       usaLlaveMaestra ||= nombreLlaveMaestra.test(nombre) || /^sb_secret_[a-z0-9_-]+$/i.test(nodo.text);
-      usaCanje ||= ['canjearHashAsistente', 'canjearCredencialAsistente', 'canjear_credencial_mcp'].includes(nodo.text);
+      usaCanje ||= ['canjearHashAsistente', 'canjearCredencialAsistente', 'canjear_credencial_mcp', 'atenderPedidoMcp'].includes(nodo.text);
       mandaCorreo ||= metodosDeCorreo.includes(nodo.text);
     }
 

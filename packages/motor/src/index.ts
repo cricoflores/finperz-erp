@@ -1,5 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { comoUsuario, guardarAprobacionDeCierre, guardarCotizacionAutomatica, guardarCredencialAsistente, sql, type CierreAprobado, type CredencialAsistente } from '@finperz/db';
+import {
+  comoUsuario, guardarAprobacionDeCierre, guardarCotizacionAutomatica, guardarCredencialAsistente, guardarGestionAgente, sql,
+  type CierreAprobado, type CredencialAsistente,
+} from '@finperz/db';
 import {
   ENCABEZADOS_FUDO, ErrorDeFormato, leerArchivoFudo, leerCsvGenerico, leerFudoAdiciones, leerFudoProductos, leerMovimientosMp, leerVentasMp, type TipoArchivoFudo,
 } from '@finperz/importadores';
@@ -11,6 +14,8 @@ import { centavosDesdeDecimal, tasaDesdeDecimal } from './dinero';
 import { ErrorOperacion } from './errores';
 import { catalogoEstructura, cuentasDeLaEstructura, datosEstructura, type Estructura } from './estructura';
 import { hoyEnArgentina } from './fecha';
+import { LIMITES_MCP } from './limites';
+import { registrarEventoMcp } from './registro';
 import {
   calcularMetricasVentasInicio, datosGuardarTableroInicio, mesAnteriorA, normalizarBloquesInicio,
   porcentajeDecimas, TABLERO_INICIO_BASE, type BloqueInicioConfig, type FilaVentaFudoInicio, type MetricasVentasInicio,
@@ -24,6 +29,7 @@ export { centavosDesdeDecimal, Dinero, type Moneda } from './dinero';
 export { type FuenteCotizaciones } from './cotizaciones';
 export { validarClaveIdempotencia, validarEntrada } from './validacion';
 export { tienePrefijoDeAsistente } from './formato-credencial';
+export { LIMITES_MCP } from './limites';
 export { ENCABEZADOS_FUDO };
 export {
   BLOQUES_INICIO, datosGuardarTableroInicio, TABLERO_INICIO_BASE,
@@ -464,6 +470,8 @@ function traducirErrorDb(
     'ia_sin_regla_aprobada', 'propuestas_actor_confirmar', 'llave_ia_solo_dueno', 'reglas_aprobadas_por_persona',
     'equivalencia_producto_solo_persona', 'propina_mp_solo_persona', 'resolver_venta_fudo_solo_persona',
     'descartar_anulacion_consumo_interno_solo_persona', 'ventas_mp_solo_persona', 'tolerancia_desvio_mp_solo_persona',
+    'agentes_gestion_persona', 'permiso_agente_solo_dueno', 'agente_rotar_solo_titular', 'resumen_agente_no_coincide',
+    'resumen_agente_otro_sujeto', 'resumen_sin_permiso_agente', 'propuesta_sin_permiso_agente', 'resumen_reversa_solo_persona',
   ].includes(String(restriccion))) {
     throw new ErrorOperacion('prohibido', mensaje);
   }
@@ -479,6 +487,9 @@ function traducirErrorDb(
   }
   if (['solo_persona_humana', 'socios_completos', 'condiciones_monotributo_persona_humana', 'medios_pago_cuenta_valida'].includes(String(restriccion))) {
     throw new ErrorOperacion('entrada', mensaje);
+  }
+  if (['agentes_inmutables', 'permisos_agente_inmutables', 'resumenes_agente_inmutables'].includes(String(restriccion))) {
+    throw new ErrorOperacion('conflicto', mensaje);
   }
   if (restriccion === 'asientos_inmutables' || restriccion === 'cuentas_saldo_cero_al_desactivar'
     || restriccion === 'cuentas_saldo_propio_cero'
@@ -1548,7 +1559,13 @@ export function listarCostosFudoPendientes(usuario: ActorOperacion, id: string) 
 
 function bytesFudo(contenidoBase64: string) {
   const bytes = new Uint8Array(Buffer.from(contenidoBase64, 'base64'));
-  if (bytes.byteLength === 0 || bytes.byteLength > 5_000_000) {
+  // L3 (G v4): un archivo de más se rechaza con 413 antes de leerlo; no se crea ninguna propuesta.
+  if (bytes.byteLength > LIMITES_MCP.archivoFudoBytes) {
+    registrarEventoMcp({ evento: 'demasiado_grande', motivo: 'archivo_fudo', estado: 413 });
+    throw new ErrorOperacion('demasiado_grande',
+      `contenido_base64: el archivo supera el máximo de ${LIMITES_MCP.archivoFudoBytes / 1_000_000} MB.`);
+  }
+  if (bytes.byteLength === 0) {
     throw new ErrorOperacion('entrada', 'contenido_base64: el archivo tiene que pesar entre 1 byte y 5 MB.');
   }
   return bytes;
@@ -1617,18 +1634,27 @@ export async function importarFudo(usuario: ActorOperacion, clave: unknown, entr
 }
 
 const nombreCredencial = z.string().trim().min(1).max(120);
-const diasCredencial = z.int().min(1).max(90).default(30);
+// L5 (G v4): 30 días si el pedido no dice otra cosa, 90 como máximo. Los topes se leen de
+// LIMITES_MCP en cada pedido, no al cargar el módulo.
+const diasCredencial = z.int().min(1).optional();
 const datosCredencial = z.strictObject({
   sujeto_id: identificador, nombre: nombreCredencial, dias: diasCredencial,
+  agente_id: identificador.optional(),
   segundo_factor: datosAprobacion.shape.segundo_factor,
 });
 
 export async function crearCredencialAsistente(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
   const idempotencia = validarClaveIdempotencia(clave);
-  const { sujeto_id, nombre, dias, segundo_factor } = validar(datosCredencial, entrada);
+  const { sujeto_id, nombre, dias: pedidos, agente_id = null, segundo_factor } = validar(datosCredencial, entrada);
+  const dias = pedidos ?? LIMITES_MCP.diasCredencialPorDefecto;
+  if (dias > LIMITES_MCP.diasCredencialMaximo) {
+    throw new ErrorOperacion('entrada', `La credencial dura como máximo ${LIMITES_MCP.diasCredencialMaximo} días.`);
+  }
   const anterior = await comoUsuario(usuario, async (tx) => {
     const consulta = await sql<{ respuesta: CredencialAsistente | null }>`
-      select public.repeticion_credencial_mcp(${idempotencia}::uuid, ${sujeto_id}::uuid, ${nombre}, ${dias}) as respuesta
+      select public.repeticion_credencial_mcp(
+        ${idempotencia}::uuid, ${sujeto_id}::uuid, ${nombre}, ${dias}, ${agente_id}::uuid
+      ) as respuesta
     `.execute(tx);
     return consulta.rows[0].respuesta;
   }).catch(traducirErrorDb);
@@ -1638,8 +1664,13 @@ export async function crearCredencialAsistente(usuario: ActorOperacion, clave: u
 
   const token = `fzia_${randomBytes(32).toString('base64url')}`;
   const hash = createHash('sha256').update(token).digest('hex');
-  const { repetido, respuesta } = await guardarCredencialAsistente(usuario, idempotencia, sujeto_id, nombre, dias, hash)
-    .catch((error: unknown) => traducirErrorDb(error, 'crear_credencial_asistente'));
+  const { repetido, respuesta } = await guardarCredencialAsistente(usuario, idempotencia, sujeto_id, nombre, dias, hash, agente_id)
+    .catch((error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === 'P0002') {
+        throw new ErrorOperacion('no_encontrado', 'No se encontró el agente.');
+      }
+      traducirErrorDb(error, 'crear_credencial_asistente');
+    });
   return repetido ? respuesta : { ...respuesta, token };
 }
 
@@ -1666,6 +1697,117 @@ export function listarCredencialesAsistente(usuario: ActorOperacion, sujeto: str
       creador_id: string; ultimo_uso_en: Date | null; revocada_en: Date | null;
     }>`select * from public.listar_credenciales_mcp(${sujetoId}::uuid)`.execute(tx);
     return resultado.rows;
+  }).catch(traducirErrorDb);
+}
+
+const segundoFactor = datosAprobacion.shape.segundo_factor;
+const datosOtorgarPermiso = z.strictObject({
+  agente_id: identificador, libro_id: identificador, tarea: z.literal('confirmar_resumen_ventas_fudo'), segundo_factor: segundoFactor,
+});
+const datosRevocarPermiso = z.strictObject({ permiso_id: identificador, segundo_factor: segundoFactor });
+const datosRevertirResumen = z.strictObject({
+  asiento_id: identificador, fecha: z.iso.date(), motivo: motivo.optional(), segundo_factor: segundoFactor,
+});
+const datosBajaAgente = z.strictObject({ agente_id: identificador });
+const datosRenombrarAgente = z.strictObject({ agente_id: identificador, nombre: nombreCredencial });
+
+function noEncontrado(entidad: string) {
+  return (error: unknown): never => {
+    if (error instanceof Error && 'code' in error && error.code === 'P0002') {
+      throw new ErrorOperacion('no_encontrado', `No se encontró ${entidad}.`);
+    }
+    traducirErrorDb(error);
+  };
+}
+
+// Otorgar, revocar y revertir piden el segundo factor de nuevo en ese momento (G v4): una sesión vieja no alcanza.
+async function gestionConSegundoFactor(
+  usuario: ActorOperacion,
+  idempotencia: string,
+  gestion: Parameters<typeof guardarGestionAgente>[1],
+  datosRepeticion: Record<string, string | null>,
+  segundo_factor: z.infer<typeof segundoFactor>,
+  entidad: string,
+) {
+  const anterior = await comoUsuario(usuario, async (tx) => {
+    const consulta = await sql<{ respuesta: Record<string, unknown> | null }>`
+      select public.repeticion_gestion_agente(
+        ${idempotencia}::uuid, ${gestion.operacion}, ${JSON.stringify(datosRepeticion)}::text::jsonb
+      ) as respuesta
+    `.execute(tx);
+    return consulta.rows[0].respuesta;
+  }).catch(noEncontrado(entidad));
+  if (anterior) return anterior;
+  if (!segundo_factor) throw new ErrorOperacion('prohibido', 'Confirmá con el código de tu autenticador.');
+  await usuario.confirmarSegundoFactor(segundo_factor.factor_id, segundo_factor.codigo);
+  return guardarGestionAgente(usuario, gestion).catch(noEncontrado(entidad));
+}
+
+export async function otorgarPermisoAgente(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const { agente_id, libro_id, tarea, segundo_factor } = validar(datosOtorgarPermiso, entrada);
+  return gestionConSegundoFactor(usuario, idempotencia,
+    { operacion: 'otorgar_permiso_agente', clave: idempotencia, agente_id, libro_id, tarea },
+    { agente_id, libro_id, tarea }, segundo_factor, 'el libro');
+}
+
+export async function revocarPermisoAgente(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const { permiso_id, segundo_factor } = validar(datosRevocarPermiso, entrada);
+  return gestionConSegundoFactor(usuario, idempotencia,
+    { operacion: 'revocar_permiso_agente', clave: idempotencia, permiso_id }, { permiso_id }, segundo_factor, 'el permiso');
+}
+
+export async function revertirResumenVentasFudo(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const { asiento_id, fecha, motivo: motivoReversa = null, segundo_factor } = validar(datosRevertirResumen, entrada);
+  return gestionConSegundoFactor(usuario, idempotencia,
+    { operacion: 'revertir_resumen_ventas_fudo', clave: idempotencia, asiento_id, fecha, motivo: motivoReversa },
+    { asiento_id, fecha, motivo: motivoReversa }, segundo_factor, 'el resumen confirmado por un agente');
+}
+
+export async function darBajaAgente(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const { agente_id } = validar(datosBajaAgente, entrada);
+  return comoUsuario(usuario, async (tx) => {
+    const consulta = await sql<{ respuesta: { id: string; baja_en: string } }>`
+      select public.dar_baja_agente(${idempotencia}::uuid, ${agente_id}::uuid) as respuesta
+    `.execute(tx);
+    return consulta.rows[0].respuesta;
+  }).catch(noEncontrado('el agente'));
+}
+
+export async function renombrarAgente(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const { agente_id, nombre } = validar(datosRenombrarAgente, entrada);
+  return comoUsuario(usuario, async (tx) => {
+    const consulta = await sql<{ respuesta: { id: string; nombre: string } }>`
+      select public.renombrar_agente(${idempotencia}::uuid, ${agente_id}::uuid, ${nombre}) as respuesta
+    `.execute(tx);
+    return consulta.rows[0].respuesta;
+  }).catch(noEncontrado('el agente'));
+}
+
+export type AgenteLeido = {
+  id: string; nombre: string; persona_id: string; creado_en: Date; baja_en: Date | null;
+  permisos: { id: string; libro_id: string; tarea: string; otorgado_por: string; otorgado_en: string }[];
+};
+
+export function listarAgentes(usuario: ActorOperacion, sujeto: string): Promise<AgenteLeido[]> {
+  const sujetoId = validar(identificador, sujeto, 'sujeto_id');
+  return comoUsuario(usuario, async (tx) => {
+    const consulta = await sql<AgenteLeido>`
+      select a.id, a.nombre, a.persona_id, a.creado_en, a.baja_en,
+        coalesce((
+          select jsonb_agg(jsonb_build_object('id', p.id, 'libro_id', p.libro_id, 'tarea', p.tarea,
+            'otorgado_por', p.otorgado_por, 'otorgado_en', p.otorgado_en) order by p.otorgado_en)
+          from public.permisos_agente p where p.agente_id = a.id and p.revocado_en is null
+        ), '[]'::jsonb) as permisos
+      from public.agentes a
+      where a.sujeto_id = ${sujetoId}::uuid
+      order by a.creado_en, a.id
+    `.execute(tx);
+    return consulta.rows;
   }).catch(traducirErrorDb);
 }
 
