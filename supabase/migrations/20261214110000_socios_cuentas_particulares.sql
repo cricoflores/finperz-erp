@@ -140,6 +140,18 @@ begin
 end;
 $$;
 
+-- Un libro adicional ya reclasificado como sociedad puede archivar el plan provisorio al terminar el paso 3.
+create function finperz_privado.puede_archivar_retiros_provisorios(p_libro uuid)
+returns boolean language sql stable set search_path = '' as $$
+  select exists (
+    select 1 from public.libros l join public.sujetos s on s.id = l.sujeto_id
+    join public.estructuras_negocio e on e.sujeto_id = s.id
+    where l.id = p_libro and s.tipo = 'persona_juridica' and not e.negocio_configurado
+      and not exists (select 1 from public.aperturas a where a.libro_id = l.id)
+      and not exists (select 1 from public.asientos a where a.libro_id = l.id)
+  );
+$$;
+
 create function finperz_privado.verificar_cuenta_particular()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -148,6 +160,11 @@ begin
   select codigo into strict v_codigo_rubro from finperz_privado.plan_base where rol = 'cuentas_particulares';
   if new.codigo = v_codigo_rubro or starts_with(new.codigo, v_codigo_rubro || '.') then
     if not finperz_privado.libro_con_retiros_particulares(new.libro_id) then
+      if tg_op = 'UPDATE' and not new.activa and new.rol is null and new.beneficiario_retiro_id is null
+        and (new.codigo, new.libro_id, new.padre_id) is not distinct from (old.codigo, old.libro_id, old.padre_id)
+        and finperz_privado.puede_archivar_retiros_provisorios(new.libro_id) then
+        return new;
+      end if;
       raise sqlstate 'FZ400' using message = format('La cuenta %s es solo para un negocio a tu nombre.', v_codigo_rubro);
     end if;
     if new.codigo <> v_codigo_rubro or new.beneficiario_retiro_id is not null then
@@ -174,7 +191,8 @@ create trigger cuentas_retiro_por_persona
 revoke all on function finperz_privado.error_cantidad_socios(text, integer),
   finperz_privado.nombre_para_retiros(text), finperz_privado.libro_con_retiros_particulares(uuid),
   finperz_privado.codigo_cuenta_particular(integer), finperz_privado.crear_cuentas_particulares(uuid),
-  finperz_privado.verificar_cuenta_particular() from public, anon, authenticated, service_role;
+  finperz_privado.verificar_cuenta_particular(), finperz_privado.puede_archivar_retiros_provisorios(uuid)
+  from public, anon, authenticated, service_role;
 
 create or replace function finperz_privado.verificar_socios()
 returns trigger language plpgsql security definer set search_path = '' as $$
@@ -260,6 +278,44 @@ begin
   perform finperz_privado.auditar(v_sujeto, 'cargar_plan_gastronomia', jsonb_build_object('libro_id', p_libro));
 end;
 $$;
+
+create or replace function finperz_privado.proteger_cuenta_base()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_rol_nuevo text;
+begin
+  if tg_op = 'DELETE' then
+    if old.es_base then
+      raise sqlstate 'FZ409' using constraint = 'cuentas_base_inmutables',
+        message = format('La cuenta %s es del plan base: no se borra.', old.codigo);
+    end if;
+    return old;
+  end if;
+  v_rol_nuevo := new.rol;
+  if (new.es_base, new.nombre_original, new.subcuentas) is distinct from (old.es_base, old.nombre_original, old.subcuentas)
+    or (v_rol_nuevo is distinct from old.rol and not (
+      not new.activa and v_rol_nuevo is null and new.beneficiario_retiro_id is null
+      and exists (select 1 from finperz_privado.plan_base rubro where rubro.rol = 'cuentas_particulares'
+        and (old.codigo = rubro.codigo or starts_with(old.codigo, rubro.codigo || '.')))
+      and finperz_privado.puede_archivar_retiros_provisorios(old.libro_id)
+    )) then
+    raise sqlstate 'FZ409' using constraint = 'cuentas_base_inmutables',
+      message = 'El origen de una cuenta (base o propia) no se cambia.';
+  end if;
+  if new.tipo_cuenta is distinct from old.tipo_cuenta then
+    raise sqlstate 'FZ409' using constraint = 'cuentas_tipo_inmutable',
+      message = 'El tipo de una cuenta no se cambia.';
+  end if;
+  if old.es_base and (new.codigo, new.padre_id, new.tipo, new.libro_id)
+    is distinct from (old.codigo, old.padre_id, old.tipo, old.libro_id) then
+    raise sqlstate 'FZ409' using constraint = 'cuentas_base_inmutables',
+      message = format('La cuenta %s es del plan base: no cambia de código, de rubro ni de tipo. Podés renombrarla.', old.codigo);
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function finperz_privado.proteger_cuenta_base() from public, anon, authenticated, service_role;
 
 create or replace function finperz_privado.responder_negocio(p_datos jsonb)
 returns jsonb language plpgsql set search_path = '' as $$
@@ -469,6 +525,13 @@ begin
     perform finperz_privado.cargar_plan_gastronomia(v_libro);
   elsif v_humana then
     perform finperz_privado.crear_cuentas_particulares(v_libro);
+  else
+    update public.cuentas c set activa = false, rol = null, beneficiario_retiro_id = null
+    from finperz_privado.plan_base rubro
+    where c.libro_id = v_libro and rubro.rol = 'cuentas_particulares'
+      and (c.codigo = rubro.codigo or starts_with(c.codigo, rubro.codigo || '.'))
+      and (c.activa or c.rol is not null or c.beneficiario_retiro_id is not null);
+    delete from public.beneficiarios_retiros where sujeto_id = v_sujeto and orden = 0;
   end if;
   insert into public.cuentas_uso_mixto (sujeto_id, orden, tipo, nombre)
   select v_sujeto, orden::integer, cuenta->>'tipo', cuenta->>'nombre'

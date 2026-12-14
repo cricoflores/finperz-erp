@@ -6,18 +6,24 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { POST as vos } from '../../apps/web/app/api/v1/cuestionario/vos/route';
 import { POST as finanzas } from '../../apps/web/app/api/v1/cuestionario/finanzas/route';
 import { POST as negocio } from '../../apps/web/app/api/v1/cuestionario/negocio/route';
+import { GET as consultarCuestionario } from '../../apps/web/app/api/v1/cuestionario/route';
 import { GET as mayor } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/mayor/route';
 import { POST as asiento } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
 import { POST as abrir } from '../../apps/web/app/api/v1/libros/[id]/apertura/route';
 import { PUT as mapa } from '../../apps/web/app/api/v1/libros/[id]/mapa/route';
 import { PUT as estructura } from '../../apps/web/app/api/v1/sujetos/[id]/estructura/route';
-import { conPostgres } from '../../packages/db/test/postgres';
+import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import { hoyEnArgentina } from '../../packages/motor/src/fecha';
-import { conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion } from './entorno';
+import { comoUsuarioSQL, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion } from './entorno';
+import { cambiarFuncion } from './mcp-agentes';
 
 const personaA = { nombre: 'Persona A', cuit: '20-12345678-6', porcentaje: '60' };
 const personaB = { nombre: 'Persona B', cuit: '20-11111111-2', porcentaje: '40' };
 const unico = { ...personaA, porcentaje: '100' };
+const sociosSQL = [
+  { nombre: personaA.nombre, cuit: '20123456786', porcentaje_centesimos: 6000 },
+  { nombre: personaB.nombre, cuit: '20111111112', porcentaje_centesimos: 4000 },
+];
 const datosFiscales = {
   cuit: '30-71234567-1', razon_social: 'Café Inventado SRL', condicion_iva: 'exento',
   regimen_iibb: 'contribuyente_local', cierre_ejercicio: '12-31',
@@ -141,13 +147,191 @@ test('11, 15, 16 · Café Inventado SRL: un capital y dos cuentas particulares c
   expect(await conPostgres((bd) => bd`
     select r.id from public.renglones r join public.cuentas c on c.id = r.cuenta_id
     where c.libro_id = ${libro} and c.codigo ~ '^(2[.]1[.]06[.]03|1[.]1[.]05)([.]|$)'`)).toEqual([]);
+});
 
-  await conPostgres(async (bd) => {
-    await expect(bd`insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
-      select ${libro}, id, '3.1.02', 'Cuenta ajena a la sociedad', 'patrimonio', 'acreedora', 'ARS'
-      from public.cuentas where libro_id = ${libro} and codigo = '3.1'`)
-      .rejects.toMatchObject({ code: 'FZ400', message: 'La cuenta 3.1.02 es solo para un negocio a tu nombre.' });
+function configurarNegocio(tx: TransaccionPrueba, forma: string, datos: object) {
+  return tx<{ respuesta: { libro_id: string } }[]>`select respuesta from public.ejecutar_comando(${randomUUID()}::uuid, 'responder_negocio', ${JSON.stringify({
+    nombre: 'Café Inventado', tipo_negocio: 'servicios', lleva_negocio: true, datos_fiscales: 'despues', forma, ...datos,
+  })}::text::jsonb)`;
+}
+
+async function comprobarControl(
+  comprobar: (tx: TransaccionPrueba) => Promise<void>,
+  [firma, anterior, nuevo]: readonly [string, string, string],
+  errorDeLaPrueba: string,
+) {
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, `finperz_privado.${firma}`, anterior, nuevo);
+    await expect(comprobar(tx)).rejects.toThrow(errorDeLaPrueba);
   });
+}
+
+test('15 · el negocio adicional sin CUIT pierde las cuentas provisorias al configurarse como SRL', async () => {
+  const persona = await iniciar();
+  const { sujeto_id: principal, libro_id: libroPrincipal } = await conEstado(responder(persona, 'persona_humana'), 200);
+  await conEstado(estructura(solicitud(persona.token, `/sujetos/${principal}/estructura`, 'PUT', {
+    estructura: { locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: true },
+    empresas: { primera: 0, negocios: [{ nombre: 'Kiosco Inventado' }, { nombre: 'Café Inventado SRL', cuit: null }] },
+  }), contexto(principal)), 200);
+  const { otros_negocios: [adicional] } = await conEstado(consultarCuestionario(solicitud(persona.token, '/cuestionario')), 200);
+  const { sujeto_id: sujeto, libro_id: libro } = adicional;
+
+  const retiros = (tx: TransaccionPrueba, libroId: string) => tx`
+    select codigo, activa, imputable, rol from public.cuentas
+    where libro_id = ${libroId} and (codigo = '3.1.02' or starts_with(codigo, '3.1.02.')) order by codigo`;
+  const titular = (tx: TransaccionPrueba, sujetoId: string) => tx`
+    select id from public.beneficiarios_retiros where sujeto_id = ${sujetoId} and orden = 0`;
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const provisorias = await retiros(tx, libro);
+    expect(provisorias).toEqual([
+      { codigo: '3.1.02', activa: true, imputable: false, rol: 'cuentas_particulares' },
+      { codigo: '3.1.02.01', activa: true, imputable: true, rol: 'retiros_titular' },
+    ]);
+    expect(await titular(tx, sujeto)).toHaveLength(1);
+    const titularPrincipal = await titular(tx, principal);
+    expect(titularPrincipal).toHaveLength(1);
+    await expect(tx.savepoint((sp) => sp`update public.cuentas set activa = false, rol = null, beneficiario_retiro_id = null
+      where libro_id = ${libroPrincipal} and codigo = '3.1.02.01'`))
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cuentas_base_inmutables' });
+
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await configurarNegocio(tx, 'srl', { sujeto_id: sujeto, socios: sociosSQL });
+    await tx`reset role`;
+
+    expect(await tx`select s.tipo, c.tipo as tipo_fiscal, c.forma from public.sujetos s
+      join public.contribuyentes c on c.id = s.contribuyente_id where s.id = ${sujeto}`)
+      .toEqual([{ tipo: 'persona_juridica', tipo_fiscal: 'persona_juridica', forma: 'srl' }]);
+    expect(await retiros(tx, libro), 'la SRL se quedó con cuentas provisorias habilitadas')
+      .toEqual(provisorias.map((cuenta) => ({ ...cuenta, activa: false, rol: null })));
+    expect(await titular(tx, sujeto), 'la SRL se quedó con el titular provisorio').toEqual([]);
+    await expect(tx.savepoint((sp) => sp`update public.cuentas set activa = true where libro_id = ${libro} and codigo = '3.1.02.01'`))
+      .rejects.toMatchObject({ code: 'FZ400' });
+    expect(await retiros(tx, libroPrincipal)).toEqual(provisorias);
+    expect(await titular(tx, principal)).toEqual(titularPrincipal);
+
+    const cuentas = await tx<{ id: string; codigo: string; rol: string | null }[]>`select id, codigo, rol from public.cuentas
+      where libro_id = ${libro} and (rol = 'caja' or codigo in ('3.1.02', '3.1.02.01'))`;
+    const caja = cuentas.find(({ rol }) => rol === 'caja')!;
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    for (const cuenta of cuentas.filter(({ id }) => id !== caja.id)) {
+      const datos = JSON.stringify({ libro_id: libro, tipo: 'manual', motivo: 'Retiro inventado', fecha: hoyEnArgentina(), renglones: [
+        { cuenta_id: cuenta.id, debe: '1000' }, { cuenta_id: caja.id, haber: '1000' },
+      ] });
+      await expect(tx.savepoint((sp) => sp`select respuesta from public.ejecutar_comando(
+        ${randomUUID()}::uuid, 'registrar_asiento', ${datos}::text::jsonb)`)).rejects.toMatchObject({
+        code: 'FZ400', message: cuenta.codigo === '3.1.02' ? 'Renglón 1: la cuenta no es imputable en este libro.'
+          : 'Renglón 1: la cuenta 3.1.02.01 está desactivada.',
+      });
+    }
+    expect(await tx`select id from public.asientos where libro_id = ${libro}`).toEqual([]);
+  };
+  const archivarCuentas = `    update public.cuentas c set activa = false, rol = null, beneficiario_retiro_id = null
+    from finperz_privado.plan_base rubro
+    where c.libro_id = v_libro and rubro.rol = 'cuentas_particulares'
+      and (c.codigo = rubro.codigo or starts_with(c.codigo, rubro.codigo || '.'))
+      and (c.activa or c.rol is not null or c.beneficiario_retiro_id is not null);`;
+  const borrarTitular = '    delete from public.beneficiarios_retiros where sujeto_id = v_sujeto and orden = 0;';
+  await comprobarControl(comprobar, ['responder_negocio(jsonb)', `${archivarCuentas}\n${borrarTitular}`, '    null;'],
+    'la SRL se quedó con cuentas provisorias habilitadas');
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.responder_negocio(jsonb)', borrarTitular, '    null;');
+    await expect(comprobar(tx)).rejects.toThrow('la SRL se quedó con el titular provisorio');
+  });
+});
+
+test.each([
+  {
+    nombre: 'socios en un negocio a nombre propio', forma: 'persona_humana', datos: { socios: [{ ...sociosSQL[0], porcentaje_centesimos: 10000 }] },
+    mensaje: 'socios: un negocio a tu nombre no tiene socios.',
+    cambio: ['error_cantidad_socios(text,integer)', "p_forma = 'persona_humana' and p_cantidad > 0", 'false'],
+  }, {
+    nombre: 'SAS sin socios', forma: 'sas', datos: {},
+    mensaje: 'socios: Toda SAS tiene al menos un socio; si sos el único, cargate vos.',
+    cambio: ['minimo_de_socios(text)', "when p_forma in ('sas', 'sau') then 1", "when p_forma = 'sau' then 1"],
+  }, {
+    nombre: 'SAU con dos socios', forma: 'sau', datos: { socios: sociosSQL },
+    mensaje: 'socios: una SAU tiene un solo accionista. Cargá al único accionista.',
+    cambio: ['error_cantidad_socios(text,integer)', "p_forma = 'sau' and p_cantidad > 1", 'false'],
+  }, {
+    nombre: 'cruce de listas por nombre normalizado', forma: 'srl',
+    datos: { socios: sociosSQL, personas_que_retiran: [{ nombre: ' peRSoNa  A ' }] },
+    mensaje: 'La misma persona no puede estar en socios y en personas que retiran.',
+    cambio: ['responder_negocio(jsonb)',
+      "finperz_privado.nombre_para_retiros(socio->>'nombre') = finperz_privado.nombre_para_retiros(persona->>'nombre')",
+      "socio->>'nombre' = persona->>'nombre'"],
+  }, {
+    nombre: 'cruce de listas por CUIT', forma: 'srl',
+    datos: { socios: sociosSQL, personas_que_retiran: [{ nombre: 'Persona D', cuit: '20-12345678-6' }] },
+    mensaje: 'La misma persona no puede estar en socios y en personas que retiran.',
+    cambio: ['responder_negocio(jsonb)', "      or replace(socio->>'cuit', '-', '') = replace(persona->>'cuit', '-', '')", ''],
+  },
+] as const)('control negativo · $nombre', async ({ forma, datos, mensaje, cambio }) => {
+  const persona = await iniciar();
+  const comprobar = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => configurarNegocio(sp, forma, datos)), 'rechazo del cuestionario')
+      .rejects.toMatchObject({ code: 'FZ400', message: mensaje });
+  };
+  const falla = cambio[0] === 'responder_negocio(jsonb)' ? 'rechazo del cuestionario' : 'promise resolved';
+  await comprobarControl(comprobar, cambio, falla);
+});
+
+test('control negativo · una SRL no admite un rubro de retiros de titular', async () => {
+  const persona = await iniciar();
+  const { libro_id: libro } = await conEstado(responder(persona, 'srl', { socios: [personaA, personaB] }), 200);
+  const comprobar = async (tx: TransaccionPrueba) => {
+    await expect(tx.savepoint((sp) => sp`insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
+      select ${libro}, id, '3.1.02', 'Cuenta ajena a la sociedad', 'patrimonio', 'acreedora', 'ARS'
+      from public.cuentas where libro_id = ${libro} and codigo = '3.1'`)).rejects
+      .toMatchObject({ code: 'FZ400', message: 'La cuenta 3.1.02 es solo para un negocio a tu nombre.' });
+  };
+  await comprobarControl(comprobar, ['verificar_cuenta_particular()',
+    'if not finperz_privado.libro_con_retiros_particulares(new.libro_id) then', 'if false then'], 'promise resolved');
+});
+
+test('control negativo · la apertura de una sociedad Otra omite las cuentas de sus integrantes', async () => {
+  const persona = await iniciar();
+  const { libro_id: libro, sujeto_id: sujeto } = await conEstado(responder(persona, 'otra', { socios: [personaA, personaB] }), 200);
+  await prepararApertura(persona, sujeto, libro);
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const [{ filas }] = await tx<{ filas: { clave: string }[] }[]>`select finperz_privado.filas_de_apertura(${libro}::uuid) as filas`;
+    expect(filas.filter(({ clave }) => clave.startsWith('socio:')), 'la apertura de Otra no ofrece cuentas de socios').toEqual([]);
+  };
+  await comprobarControl(comprobar, ['filas_de_apertura(uuid)',
+    "      and c.forma is distinct from 'otra' order by x.orden", '      order by x.orden'], 'la apertura de Otra no ofrece cuentas de socios');
+});
+
+test.each([
+  {
+    nombre: 'un negocio a nombre propio no abre cuentas por socio',
+    filtro: "starts_with(codigo, '1.1.04.')", esperado: [],
+    cambio: ['cargar_plan_gastronomia(uuid)', '  if v_aplican_retiros then\n    perform', `  if v_aplican_retiros then
+    insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
+      select p_libro, id, '1.1.04.50', 'Cuenta de socio inventada', 'activo', 'deudora', 'ARS'
+      from public.cuentas where libro_id = p_libro and codigo = '1.1.04';
+    perform`],
+  }, {
+    nombre: 'cada persona que retira tiene su propia subcuenta',
+    filtro: "starts_with(codigo, '3.1.02.')", esperado: [{ codigo: '3.1.02.01' }, { codigo: '3.1.02.50' }],
+    cambio: ['crear_cuentas_particulares(uuid)', 'from public.beneficiarios_retiros b where b.sujeto_id = v_sujeto',
+      'from public.beneficiarios_retiros b where b.sujeto_id = v_sujeto and b.orden = 0'],
+  }, {
+    nombre: 'el plan nuevo usa el nombre Capital',
+    filtro: "codigo = '3.1.01' and nombre = 'Capital'", esperado: [{ codigo: '3.1.01' }],
+    cambio: ['cargar_plan_gastronomia(uuid)', '      v_cuenta.nombre,',
+      "      case when v_cuenta.codigo = '3.1.01' then 'Capital del titular' else v_cuenta.nombre end,"],
+  },
+] as const)('control negativo · $nombre', async ({ nombre, filtro, esperado, cambio }) => {
+  const persona = await iniciar();
+  const comprobar = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const [{ respuesta }] = await configurarNegocio(tx, 'persona_humana', { personas_que_retiran: [{ nombre: 'Persona D' }] });
+    await tx`reset role`;
+    expect(await tx`select codigo from public.cuentas where libro_id = ${respuesta.libro_id} and ${tx.unsafe(filtro)} order by codigo`, nombre)
+      .toEqual(esperado);
+  };
+  await comprobarControl(comprobar, cambio, nombre);
 });
 
 test('7, 12, 14 · La base rechaza las cantidades inválidas y el cruce de nombres o CUIT entre listas', async () => {
@@ -203,7 +387,7 @@ test('16 · la migración cambia solo el nombre de fábrica y conserva cada asie
     import.meta.url), 'utf8');
   const renombrarCapital = /update public\.cuentas set nombre = case when nombre = 'Capital del titular'[^;]+;/.exec(migracion)?.[0];
   expect(renombrarCapital).toBeDefined();
-  await enTransaccionDePrueba(async (tx) => {
+  const comprobar = async (tx: TransaccionPrueba, sentencia: string) => {
     await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
     await tx`update public.cuentas set nombre_original = 'Capital del titular',
       nombre = case when libro_id = ${fabrica} then 'Capital del titular' else 'Aportes de Persona C' end
@@ -211,13 +395,18 @@ test('16 · la migración cambia solo el nombre de fábrica y conserva cada asie
     const antes = await tx`select a.*, r as renglon from public.asientos a join public.renglones r on r.asiento_id = a.id
       where a.libro_id = ${fabrica} order by r.orden`;
     expect(antes).toHaveLength(2);
-    await tx.unsafe(renombrarCapital!);
+    await tx.unsafe(sentencia);
     await tx`alter table public.cuentas enable trigger cuentas_base_inmutables`;
     expect(await tx`select nombre from public.cuentas where codigo = '3.1.01' and libro_id = ${fabrica}`)
       .toEqual([{ nombre: 'Capital' }]);
-    expect(await tx`select nombre from public.cuentas where codigo = '3.1.01' and libro_id = ${personalizado}`)
+    expect(await tx`select nombre from public.cuentas where codigo = '3.1.01' and libro_id = ${personalizado}`, 'preservar el nombre personalizado')
       .toEqual([{ nombre: 'Aportes de Persona C' }]);
     expect(await tx`select a.*, r as renglon from public.asientos a join public.renglones r on r.asiento_id = a.id
       where a.libro_id = ${fabrica} order by r.orden`).toEqual(antes);
+  };
+  await enTransaccionDePrueba((tx) => comprobar(tx, renombrarCapital!));
+  await enTransaccionDePrueba(async (tx) => {
+    const sinGuarda = renombrarCapital!.replace('case when nombre =', 'case when true or nombre =');
+    await expect(comprobar(tx, sinGuarda)).rejects.toThrow('preservar el nombre personalizado');
   });
 });
