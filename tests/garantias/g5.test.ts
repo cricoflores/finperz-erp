@@ -477,7 +477,8 @@ test('carga el modelo completo de gastronomía y protege la cuenta con movimient
   const rubros = ['activo', 'pasivo', 'patrimonio', 'ingreso', 'egreso'];
   const semillaEsperada = await conPostgres((bd) =>
     bd<{ codigo: string; padre: string | null; tipo: string; naturaleza: string; es_iva: boolean }[]>`
-      select codigo, padre, tipo, naturaleza, es_iva from finperz_privado.plan_base where plan = 'negocio' and semilla order by codigo`);
+      select codigo, padre, tipo, naturaleza, es_iva from finperz_privado.plan_base
+      where plan = 'negocio' and (semilla or rol = 'retiros_titular') order by codigo`);
   expect(plan.map(({ codigo }) => codigo)).toEqual(semillaEsperada.map(({ codigo }) => codigo));
   const porCodigo = new Map(plan.map((cuenta) => [cuenta.codigo, cuenta]));
   const padresConHijas = new Set(semillaEsperada.map((c) => c.padre).filter(Boolean));

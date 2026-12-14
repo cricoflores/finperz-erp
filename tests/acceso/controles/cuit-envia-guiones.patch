@@ -13,8 +13,8 @@
        tipo_negocio: tipo ?? undefined,
        nombre,
        forma: humana ? 'persona_humana' : esSociedad ? sociedad ?? undefined : undefined,
--      ...(esSociedad ? { socios: socios.map((s) => ({ nombre: s.nombre, cuit: limpiarCuit(s.cuit), porcentaje: s.porcentaje })) } : {}),
-+      ...(esSociedad ? { socios: socios.map((s) => ({ nombre: s.nombre, cuit: formatearCuit(s.cuit), porcentaje: s.porcentaje })) } : {}),
+-      ...(muestraSocios ? { socios: socios.map((s) => ({ nombre: s.nombre, cuit: limpiarCuit(s.cuit), porcentaje: s.porcentaje })) } : {}),
++      ...(muestraSocios ? { socios: socios.map((s) => ({ nombre: s.nombre, cuit: formatearCuit(s.cuit), porcentaje: s.porcentaje })) } : {}),
        ...(humana ? { personas_que_retiran: retiran.map((n) => ({ nombre: n })) } : {}),
        datos_fiscales: fiscales === null ? undefined : ahora ? 'ahora' : 'despues',
        ...(ahora ? {

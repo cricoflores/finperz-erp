@@ -136,7 +136,8 @@ test('un libro nuevo trae todo el plan base marcado, con su nombre original y si
     const marcadas = await bd`select c.codigo, c.es_base, c.nombre_original, c.subcuentas, c.rol, p.nombre, p.subcuentas as del_plan, p.rol as rol_plan
       from public.cuentas c left join finperz_privado.plan_base p on p.plan = 'negocio' and p.codigo = c.codigo
       where c.libro_id = ${libro} order by c.codigo`;
-    const semilla = await bd`select codigo from finperz_privado.plan_base where plan = 'negocio' and semilla order by codigo`;
+    const semilla = await bd`select codigo from finperz_privado.plan_base
+      where plan = 'negocio' and (semilla or rol = 'retiros_titular') order by codigo`;
     expect(marcadas.map(({ codigo }) => codigo)).toEqual(semilla.map(({ codigo }) => codigo));
     for (const cuenta of marcadas) {
       expect(cuenta, cuenta.codigo).toMatchObject({

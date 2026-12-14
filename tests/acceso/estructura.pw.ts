@@ -190,6 +190,7 @@ test('10 · Paso 4: más de una empresa crea dos libros, configura Panadería pr
   // Completar paso 3 y paso 4 de Café Ejemplo desde el mismo cuestionario.
   await elegir(page, '¿Qué tipo de negocio es?', 'Gastronomía');
   await elegir(page, '¿Cómo está armado tu negocio?', 'A mi nombre');
+  await elegir(page, '¿Tenés socios en la empresa?', 'No');
   await elegir(page, '¿Querés cargar tus datos fiscales ahora?', 'Después');
   await page.getByRole('button', { name: 'Seguir' }).click();
   await expect(page).toHaveURL(`/empezar/estructura?sujeto=${cafeId}`);
@@ -362,6 +363,7 @@ test('16 · Resumen: una empresa adicional sin CUIT muestra su pendiente fiscal 
   await expect(page).toHaveURL(`/empezar/negocio?sujeto=${panaderiaId}`);
   await elegir(page, '¿Qué tipo de negocio es?', 'Gastronomía');
   await elegir(page, '¿Cómo está armado tu negocio?', 'A mi nombre');
+  await elegir(page, '¿Tenés socios en la empresa?', 'No');
   await elegir(page, '¿Querés cargar tus datos fiscales ahora?', 'Después');
   await page.getByRole('button', { name: 'Seguir' }).click();
   await expect(page).toHaveURL(`/empezar/estructura?sujeto=${panaderiaId}`);
@@ -437,6 +439,7 @@ test('18 · Resumen: una empresa adicional con Otro CUIT y sin condición fiscal
   await expect(page).toHaveURL(`/empezar/negocio?sujeto=${tallerId}`);
   await elegir(page, '¿Qué tipo de negocio es?', 'Gastronomía');
   await elegir(page, '¿Cómo está armado tu negocio?', 'A mi nombre');
+  await elegir(page, '¿Tenés socios en la empresa?', 'No');
   await elegir(page, '¿Querés cargar tus datos fiscales ahora?', 'Después');
   await page.getByRole('button', { name: 'Seguir' }).click();
   await expect(page).toHaveURL(`/empezar/estructura?sujeto=${tallerId}`);

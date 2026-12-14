@@ -5,7 +5,7 @@ import { completarIngreso, tokenDePrueba } from './ayudas';
 
 test.use({ locale: 'es-AR' });
 
-async function preparar(page: Page, abrir = false) {
+async function preparar(page: Page, abrir = false, forma = 'persona_humana') {
   await completarIngreso(page);
   const headers = { Authorization: `Bearer ${await tokenDePrueba(page)}` };
 
@@ -18,7 +18,11 @@ async function preparar(page: Page, abrir = false) {
   await operar('responder_vos', { nombre: 'Titular de prueba', profesionales: [] });
   await operar('responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
   const { sujeto_id: sujeto, libro_id: libro } = await operar('responder_negocio', {
-    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café Ejemplo', forma: 'persona_humana', datos_fiscales: 'despues',
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café Ejemplo', forma, datos_fiscales: 'despues',
+    ...(forma === 'srl' ? { socios: [
+      { nombre: 'Persona A', cuit: '20123456786', porcentaje: '60' },
+      { nombre: 'Persona B', cuit: '20111111112', porcentaje: '40' },
+    ] } : {}),
   }) as { sujeto_id: string; libro_id: string };
   await operar('guardar_estructura', {
     sujeto_id: sujeto,
@@ -207,4 +211,17 @@ test('Bandeja · sin sesión y con un libro ajeno no se ven las propuestas', asy
   await expect(ajeno).toHaveURL(/\/empezar$/);
   await expect(ajeno.getByText('Detalle privado inventado')).toHaveCount(0);
   await ajeno.close();
+});
+
+test('133 · la bandeja de una SRL ofrece las cuentas de sus socios y ninguna 3.1.02', async ({ page }) => {
+  const { ruta, importar } = await preparar(page, true, 'srl');
+  await importar('fudo_gastos', await fudoGastosBandeja([
+    { id: 'gasto-srl', proveedor: 'Proveedor inventado', comentario: 'Gasto por cuenta de Persona A' },
+  ]));
+  await page.goto(ruta);
+  const propuesta = page.getByRole('article').filter({ hasText: 'Proveedor inventado' });
+  await propuesta.getByRole('button', { name: 'Corregir' }).click();
+  const opciones = propuesta.getByLabel('Cuenta', { exact: true }).getByRole('option');
+  await expect(opciones.filter({ hasText: /1[.]1[.]04[.]50.*Persona A/ })).toHaveCount(1);
+  await expect(opciones.filter({ hasText: /3[.]1[.]02/ })).toHaveCount(0);
 });

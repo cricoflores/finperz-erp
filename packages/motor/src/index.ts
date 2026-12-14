@@ -126,7 +126,11 @@ const negocioBase = {
   tipo_negocio: z.enum(['gastronomia', 'comercio', 'servicios', 'otro']).optional(),
   nombre: textoCorto(160).optional(),
   forma: formaDelNegocio.optional(),
-  personas_que_retiran: z.array(z.strictObject({ nombre: textoCorto(120) })).max(20).optional(),
+  personas_que_retiran: z.array(z.strictObject({
+    nombre: textoCorto(120),
+    // Si un cliente envía ambos listados, permite detectar un CUIT repetido antes de descartar el cruce.
+    cuit: cuitConOSinGuiones.optional(),
+  })).max(20).optional(),
   datos_fiscales: z.enum(['ahora', 'despues']).optional(),
   fiscal: datosFiscales.optional(),
 };
@@ -2032,7 +2036,7 @@ export function consultarCuestionario(usuario: ActorOperacion) {
           'porcentaje_centesimos', x.porcentaje_centesimos) order by x.orden) from public.socios x
           where x.contribuyente_id = s.contribuyente_id), '[]') as socios,
         coalesce((select jsonb_agg(jsonb_build_object('nombre', b.nombre) order by b.orden)
-          from public.beneficiarios_retiros b where b.sujeto_id = s.id), '[]') as personas_que_retiran,
+          from public.beneficiarios_retiros b where b.sujeto_id = s.id and b.orden > 0), '[]') as personas_que_retiran,
         coalesce((select jsonb_agg(jsonb_build_object('tipo', u.tipo, 'nombre', u.nombre) order by u.orden)
           from public.cuentas_uso_mixto u where u.sujeto_id = s.id), '[]') as uso_mixto
       from public.sujetos s

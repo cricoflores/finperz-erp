@@ -170,7 +170,7 @@ beforeAll(async () => {
   const cuentas = await conPostgres((bd) => bd<{ id: string; codigo: string }[]>`
     select id, codigo from public.cuentas where libro_id = ${libro}`);
   const cuenta = (codigo: string) => cuentas.find((c) => c.codigo === codigo)!.id;
-  [caja, ventas, gastos, retiros] = ['1.1.01.01', '4.1.01', '5.3.02', '3.1.02'].map(cuenta);
+  [caja, ventas, gastos, retiros] = ['1.1.01.01', '4.1.01', '5.3.02', '3.1.02.01'].map(cuenta);
   await comando('configurar_medio_pago', { libro_id: libro, nombre: 'Efectivo', tipo_destino: 'cuenta', canal: 'salon', cuenta_id: caja });
 
   const correo = `contador-caja-${randomUUID()}@example.com`;
