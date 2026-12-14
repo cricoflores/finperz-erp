@@ -1,14 +1,29 @@
 diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 --- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 +++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -1265,25 +1265,19 @@
+@@ -1305,40 +1305,19 @@
        and ov.estado_espejo = 'sin_libro_personal'
        and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
    loop
 -    if v_negocio.fecha < v_fecha_arranque then
--      update public.operaciones_vinculadas
--      set personal_libro_id = v_libro_id, estado_espejo = 'incluida_en_apertura'
--      where id = v_negocio.id;
+-      -- Solo marcar incluida_en_apertura si la cuenta espejo correspondiente todavía no existe
+-      -- (asegurar_cuentas_espejo_negocio la abrirá con este monto en esta misma transacción).
+-      if not exists (
+-        select 1
+-        from public.cuentas c
+-        join public.cuentas p on p.id = c.padre_id
+-        where c.libro_id = v_libro_id
+-          and c.negocio_id = v_negocio.negocio_sujeto_id
+-          and p.rol = case
+-            when v_negocio.tipo in ('aporte', 'retiro') then 'inversion_negocios'
+-            when v_negocio.tipo in ('prestamo_a_negocio', 'devolucion_prestamo_a_negocio') then 'prestamos_a_negocios'
+-            when v_negocio.tipo in ('prestamo_de_negocio', 'devolucion_prestamo_de_negocio') then 'deudas_con_negocios'
+-          end
+-      ) then
+-        update public.operaciones_vinculadas
+-        set personal_libro_id = v_libro_id, estado_espejo = 'incluida_en_apertura'
+-        where id = v_negocio.id;
+-      end if;
 -    else
 -      update public.operaciones_vinculadas
 -      set personal_libro_id = v_libro_id, estado_espejo = 'pendiente_personal'

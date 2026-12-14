@@ -176,4 +176,8 @@ probar_control_sql tests/garantias/controles/mis-finanzas-rv7-primera-activacion
 probar_control_sql tests/garantias/controles/mis-finanzas-rv7-manual-capital-apertura.patch 'Reversa comercial manual de capital absorbida por apertura' 'no se puede revertir todavía'
 probar_control_sql tests/garantias/controles/mis-finanzas-v2-corte-min.patch 'Reversa comercial manual devuelta del todo antes de activar' 'no se puede revertir todavía'
 probar_control_sql tests/garantias/controles/mis-finanzas-v1-sin-array-m4.patch 'Invariante M4' "expected 'incluida_en_apertura' to be 'sin_libro_personal'"
+probar_control_sql tests/garantias/controles/mis-finanzas-b1-sin-coordinar-altas.patch 'Coordinación B1a' "expected 'sin_libro_personal' to be 'pendiente_personal'"
+probar_control_sql tests/garantias/controles/mis-finanzas-b1-m4-sin-respaldo-apertura.patch 'Coordinación B1b' "expected 'incluida_en_apertura' to be 'sin_libro_personal'"
+probar_control_sql tests/garantias/controles/mis-finanzas-b2-rv8-manual-capital-devuelto.patch 'Reversa comercial manual de capital ya devuelto antes de activar' 'hay retiros posteriores'
+probar_control_sql tests/garantias/controles/mis-finanzas-b1-sin-coordinar-altas.patch 'Concurrencia B2' 'cerrojo advisory'
 comprobar_arbol_limpio

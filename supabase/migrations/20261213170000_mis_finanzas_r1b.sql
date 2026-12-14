@@ -1197,10 +1197,10 @@ begin
     raise insufficient_privilege;
   end if;
 
-  -- Serializar inicializaciones concurrentes del mismo usuario sin interferir con operaciones comerciales.
-  perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended('inicializar_mis_finanzas:' || v_usuario::text, 0)
-  );
+  -- Serializar inicializaciones concurrentes y coordinar con altas de negocio del mismo titular
+  -- (crear_sujeto, responder_negocio, guardar_estructura) antes de tomar cualquier bloqueo de libro:
+  -- evita dos primeras activaciones en paralelo y cierra la ventana de alta de negocio durante la activación (B1/B2).
+  perform finperz_privado.coordinar_altas_del_titular();
 
   -- Bloquear primero los libros de los negocios unipersonales de la persona (ordenados por id)
   -- antes de crear o tomar el libro personal: evita carreras con registrar_operacion_vinculada
@@ -1296,7 +1296,7 @@ begin
   --   quedan marcadas incluida_en_apertura y entran en la apertura de Inversión en X sin generar propuesta contra Banco;
   -- - las de fecha_arranque en adelante pasan a pendiente_personal con propuesta en la bandeja del dueño.
   for v_negocio in
-    select ov.id, ov.tipo, ov.monto_total_centavos, ov.creado_por, a.fecha, s.nombre as negocio_nombre
+    select ov.id, ov.tipo, ov.monto_total_centavos, ov.creado_por, ov.negocio_sujeto_id, a.fecha, s.nombre as negocio_nombre
     from public.operaciones_vinculadas ov
     join public.asientos a on a.id = ov.asiento_negocio_id
     join public.sujetos s on s.id = ov.negocio_sujeto_id
@@ -1306,9 +1306,24 @@ begin
       and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
   loop
     if v_negocio.fecha < v_fecha_arranque then
-      update public.operaciones_vinculadas
-      set personal_libro_id = v_libro_id, estado_espejo = 'incluida_en_apertura'
-      where id = v_negocio.id;
+      -- Solo marcar incluida_en_apertura si la cuenta espejo correspondiente todavía no existe
+      -- (asegurar_cuentas_espejo_negocio la abrirá con este monto en esta misma transacción).
+      if not exists (
+        select 1
+        from public.cuentas c
+        join public.cuentas p on p.id = c.padre_id
+        where c.libro_id = v_libro_id
+          and c.negocio_id = v_negocio.negocio_sujeto_id
+          and p.rol = case
+            when v_negocio.tipo in ('aporte', 'retiro') then 'inversion_negocios'
+            when v_negocio.tipo in ('prestamo_a_negocio', 'devolucion_prestamo_a_negocio') then 'prestamos_a_negocios'
+            when v_negocio.tipo in ('prestamo_de_negocio', 'devolucion_prestamo_de_negocio') then 'deudas_con_negocios'
+          end
+      ) then
+        update public.operaciones_vinculadas
+        set personal_libro_id = v_libro_id, estado_espejo = 'incluida_en_apertura'
+        where id = v_negocio.id;
+      end if;
     else
       update public.operaciones_vinculadas
       set personal_libro_id = v_libro_id, estado_espejo = 'pendiente_personal'

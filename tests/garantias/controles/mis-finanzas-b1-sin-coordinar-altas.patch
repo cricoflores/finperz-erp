@@ -1,0 +1,11 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1200,7 +1200,6 @@
+   -- Serializar inicializaciones concurrentes y coordinar con altas de negocio del mismo titular
+   -- (crear_sujeto, responder_negocio, guardar_estructura) antes de tomar cualquier bloqueo de libro:
+   -- evita dos primeras activaciones en paralelo y cierra la ventana de alta de negocio durante la activación (B1/B2).
+-  perform finperz_privado.coordinar_altas_del_titular();
+ 
+   -- Bloquear primero los libros de los negocios unipersonales de la persona (ordenados por id)
+   -- antes de crear o tomar el libro personal: evita carreras con registrar_operacion_vinculada
