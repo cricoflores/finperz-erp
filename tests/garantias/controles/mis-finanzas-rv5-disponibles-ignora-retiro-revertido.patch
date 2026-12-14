@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -933,7 +933,7 @@ begin
+   where ov.negocio_libro_id = p_negocio_libro_id
+     and ov.tipo = 'retiro'
+     and (p_excluir_operacion_id is null or ov.id <> p_excluir_operacion_id)
+-    and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id);
++    ;
+ 
+   v_retiros_externos := greatest(v_saldo_3_1_02 - v_vinc_total, 0);
+   ganancia_disponible := greatest(v_resultado_neto - v_vinc_ganancia - v_retiros_externos, 0);

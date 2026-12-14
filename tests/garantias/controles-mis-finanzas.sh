@@ -150,4 +150,8 @@ probar_control_sql tests/garantias/controles/mis-finanzas-n2-sin-reversa-aportes
 probar_control_sql tests/garantias/controles/mis-finanzas-m1-carrera-activar-contador.patch 'Concurrencia M1: activar Mis finanzas' 'pendiente_personal'
 probar_control_sql tests/garantias/controles/mis-finanzas-m2-descartar-espejo.patch 'Protecciones espejo: no se descarta propuesta espejo' 'promise resolved'
 probar_control_sql tests/garantias/controles/mis-finanzas-r1-reversa-descarta-propuesta.patch 'revertir asiento del negocio descarta sola la propuesta pendiente' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-rv2-reversa-no-toca-confirmada.patch 'revertir asiento del negocio descarta sola la propuesta pendiente' "expected 'descartada' to be 'confirmada'"
+probar_control_sql tests/garantias/controles/mis-finanzas-rv6-inicializar-ignora-revertidas.patch 'Reversa rv6: inicializar_mis_finanzas ignora operaciones vinculadas' 'to have a length of +0'
+probar_control_sql tests/garantias/controles/mis-finanzas-rv5-disponibles-ignora-retiro-revertido.patch 'Reversa rv5: disponibles_negocio_para_retiro ignora retiros' "expected '0' to be '5000000'"
+probar_control_sql tests/garantias/controles/mis-finanzas-rv7-reversa-incluida-en-apertura.patch 'Reversa rv7: revertir una operación incluida_en_apertura' 'promise resolved'
 comprobar_arbol_limpio

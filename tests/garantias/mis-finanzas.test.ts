@@ -2541,12 +2541,32 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       fecha: hoy,
       monto_centavos: '2000000',
     })) as { asiento_negocio_id: string };
+    const aporteConfirmado = (await ejecutarComando(contadorActor, 'registrar_operacion_vinculada', randomUUID(), {
+      tipo: 'aporte',
+      negocio_libro_id: negLibroId,
+      cuenta_negocio_id: ctas.caja_id,
+      fecha: hoy,
+      monto_centavos: '1500000',
+    })) as { asiento_negocio_id: string };
 
     const pendientesAntes = (await consultarMisFinanzas(actor, hoy.slice(0, 7))).propuestas_pendientes;
-    const propAporte = pendientesAntes.find((p) => p.tipo_movimiento === 'aporte_espejo')!;
+    const propAporte = pendientesAntes.find(
+      (p) => p.tipo_movimiento === 'aporte_espejo' && p.monto_centavos === '3000000',
+    )!;
     const propRetiro = pendientesAntes.find((p) => p.tipo_movimiento === 'retiro_espejo')!;
+    const propConfirmada = pendientesAntes.find(
+      (p) => p.tipo_movimiento === 'aporte_espejo' && p.monto_centavos === '1500000',
+    )!;
 
-    // Revertir ambos asientos en el negocio (incluso desde el contador sin acceso al libro personal).
+    // Confirmar una propuesta espejo ANTES de revertir su asiento del negocio (control rv2):
+    // según decisión del CEO, las ya confirmadas NO se tocan al revertir el asiento del negocio.
+    await ejecutarComando(actor, 'confirmar_propuesta_personal', randomUUID(), {
+      libro_id: init.libro_id,
+      propuesta_id: propConfirmada.id,
+      cuenta_personal_id: ef.id,
+    });
+
+    // Revertir los tres asientos en el negocio (incluso desde el contador sin acceso al libro personal).
     await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
       asiento_id: aporte.asiento_negocio_id,
       fecha: hoy,
@@ -2557,8 +2577,13 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       fecha: hoy,
       motivo: 'Anulación retiro Taller Eva P5',
     });
+    await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
+      asiento_id: aporteConfirmado.asiento_negocio_id,
+      fecha: hoy,
+      motivo: 'Anulación aporte ya confirmado Taller Eva P5',
+    });
 
-    // Intentar confirmarlas después de revertir falla con 409 (ya fue descartada automáticamente).
+    // Intentar confirmar las pendientes después de revertir falla con 409 (ya fueron descartadas automáticamente).
     await expect(
       ejecutarComando(actor, 'confirmar_propuesta_personal', randomUUID(), {
         libro_id: init.libro_id,
@@ -2574,11 +2599,17 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       }),
     ).rejects.toMatchObject({ codigo: 'conflicto' });
 
-    // Ambas propuestas se descartaron solas en la misma transacción y ya no figuran como pendientes.
+    // La propuesta ya confirmada NO se toca (sigue 'confirmada').
+    const [propConfDespues] = await conPostgres((bd) => bd<{ estado: string }[]>`
+      select estado from public.propuestas_personales where id = ${propConfirmada.id}::uuid
+    `);
+    expect(propConfDespues.estado).toBe('confirmada');
+
+    // Ambas propuestas pendientes se descartaron solas en la misma transacción y ya no figuran como pendientes.
     const estadoDespues = await consultarMisFinanzas(actor, hoy.slice(0, 7));
     expect(estadoDespues.propuestas_pendientes).toHaveLength(0);
 
-    // En auditoría quedó el motivo exacto pedido por el CEO.
+    // En auditoría quedó el motivo exacto SOLO para las dos pendientes (sin auditoría de descarte para la ya confirmada).
     const auditorias = await conPostgres((bd) => bd<{ motivo: string; propuesta_id: string }[]>`
       select detalle->>'motivo' as motivo, detalle->>'propuesta_id' as propuesta_id
       from public.auditoria
@@ -2587,5 +2618,284 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         and detalle->>'motivo' = 'descartada porque se revirtió el asiento del negocio'
     `);
     expect(auditorias.map((a) => a.propuesta_id).sort()).toEqual([propAporte.id, propRetiro.id].sort());
+  }, 45_000);
+
+  test('Reversa rv6: inicializar_mis_finanzas ignora operaciones vinculadas cuyo asiento del negocio ya está revertido (Arquitecto #2)', async () => {
+    const hoy = await hoyArgentina();
+    const ayer = new Date(`${hoy}T12:00:00Z`);
+    ayer.setUTCDate(ayer.getUTCDate() - 1);
+    const fechaAyer = ayer.toISOString().slice(0, 10);
+
+    const correo = `rv6.finanzas-${randomUUID().slice(0, 8)}@ejemplo.test`;
+    const sesion = await entrar(correo, true);
+    const actor = await UsuarioAutenticado.desdeToken(sesion.token, 'app');
+
+    // Negocio unipersonal creado ANTES de activar Mis finanzas.
+    const neg = await conEstado(
+      crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
+        nombre: 'Taller Lara RV6',
+        tipo: 'persona_humana',
+        cuit: '27444444474',
+        condicion: 'monotributo',
+        categoria: 'C',
+        desde: '2026-01-01',
+      })),
+      201,
+    );
+    const negSuj = (await consultarSujeto(actor, neg.id, null)) as unknown as {
+      libros: { id: string; nombre: string }[];
+    };
+    const negLibroId = negSuj.libros.find((l) => l.nombre === 'Negocio')!.id;
+    await ejecutarComando(actor, 'cargar_plan_gastronomia', randomUUID(), { libro_id: negLibroId });
+    await conPostgres((bd) => bd`
+      insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+      values (${neg.id}::uuid, ${contadorSesion.id}::uuid, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])
+    `);
+    const [ctas] = await conPostgres((bd) => bd<{ caja_id: string; capital_id: string }[]>`
+      select
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'caja') as caja_id,
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'capital') as capital_id
+    `);
+    await ejecutarComando(actor, 'registrar_asiento', randomUUID(), {
+      libro_id: negLibroId,
+      fecha: fechaAyer,
+      tipo: 'manual',
+      motivo: 'Capital inicial Taller Lara RV6',
+      renglones: [
+        { cuenta_id: ctas.caja_id, debe: '10000000' },
+        { cuenta_id: ctas.capital_id, haber: '10000000' },
+      ],
+    });
+
+    // Sin libro personal todavía, el contador carga dos aportes (uno de hoy y uno anterior al arranque) y revierte ambos.
+    const aporteHoy = (await ejecutarComando(contadorActor, 'registrar_operacion_vinculada', randomUUID(), {
+      tipo: 'aporte',
+      negocio_libro_id: negLibroId,
+      cuenta_negocio_id: ctas.caja_id,
+      fecha: hoy,
+      monto_centavos: '3000000',
+    })) as { operacion_vinculada_id: string; asiento_negocio_id: string };
+    const aporteAyer = (await ejecutarComando(contadorActor, 'registrar_operacion_vinculada', randomUUID(), {
+      tipo: 'aporte',
+      negocio_libro_id: negLibroId,
+      cuenta_negocio_id: ctas.caja_id,
+      fecha: fechaAyer,
+      monto_centavos: '2000000',
+    })) as { operacion_vinculada_id: string; asiento_negocio_id: string };
+
+    await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
+      asiento_id: aporteHoy.asiento_negocio_id,
+      fecha: hoy,
+      motivo: 'Anulación aporte hoy RV6',
+    });
+    await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
+      asiento_id: aporteAyer.asiento_negocio_id,
+      fecha: hoy,
+      motivo: 'Anulación aporte ayer RV6',
+    });
+
+    // Al activar Mis finanzas, no debe levantar ninguna de las operaciones revertidas ni para propuesta ni para apertura.
+    await ejecutarComando(actor, 'inicializar_mis_finanzas', randomUUID(), { nombre: 'Lara Inventada' });
+
+    const estado = await consultarMisFinanzas(actor, hoy.slice(0, 7));
+    expect(estado.propuestas_pendientes).toHaveLength(0);
+
+    const ops = await conPostgres((bd) => bd<{ id: string; estado_espejo: string; personal_libro_id: string | null }[]>`
+      select id, estado_espejo, personal_libro_id
+      from public.operaciones_vinculadas
+      where asiento_negocio_id in (${aporteHoy.asiento_negocio_id}::uuid, ${aporteAyer.asiento_negocio_id}::uuid)
+    `);
+    expect(ops).toHaveLength(2);
+    for (const op of ops) {
+      expect(op.estado_espejo).toBe('sin_libro_personal');
+      expect(op.personal_libro_id).toBeNull();
+    }
+
+    const ctaInv = estado.cuentas.find((c) => c.nombre === 'Inversión en Taller Lara RV6')!;
+    expect(ctaInv.saldo_centavos).toBe('10000000');
+  }, 45_000);
+
+  test('Reversa rv5: disponibles_negocio_para_retiro ignora retiros cuyo asiento del negocio ya está revertido (Arquitecto #3)', async () => {
+    const hoy = await hoyArgentina();
+    const correo = `rv5.finanzas-${randomUUID().slice(0, 8)}@ejemplo.test`;
+    const sesion = await entrar(correo, true);
+    const actor = await UsuarioAutenticado.desdeToken(sesion.token, 'app');
+
+    const neg = await conEstado(
+      crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
+        nombre: 'Taller Bruno RV5',
+        tipo: 'persona_humana',
+        cuit: '27444444482',
+        condicion: 'monotributo',
+        categoria: 'C',
+        desde: '2026-01-01',
+      })),
+      201,
+    );
+    const negSuj = (await consultarSujeto(actor, neg.id, null)) as unknown as {
+      libros: { id: string; nombre: string }[];
+    };
+    const negLibroId = negSuj.libros.find((l) => l.nombre === 'Negocio')!.id;
+    await ejecutarComando(actor, 'cargar_plan_gastronomia', randomUUID(), { libro_id: negLibroId });
+    await conPostgres((bd) => bd`
+      insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+      values (${neg.id}::uuid, ${contadorSesion.id}::uuid, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])
+    `);
+    const [ctas] = await conPostgres((bd) => bd<{ caja_id: string; capital_id: string; ventas_id: string }[]>`
+      select
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'caja') as caja_id,
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'capital') as capital_id,
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'ventas_salon') as ventas_id
+    `);
+
+    // Capital $100.000 + ganancia $50.000 = $150.000 disponibles ($50.000 ganancia + $100.000 inversión).
+    await ejecutarComando(actor, 'registrar_asiento', randomUUID(), {
+      libro_id: negLibroId,
+      fecha: hoy,
+      tipo: 'manual',
+      motivo: 'Capital Taller Bruno RV5',
+      renglones: [
+        { cuenta_id: ctas.caja_id, debe: '10000000' },
+        { cuenta_id: ctas.capital_id, haber: '10000000' },
+      ],
+    });
+    await ejecutarComando(actor, 'registrar_asiento', randomUUID(), {
+      libro_id: negLibroId,
+      fecha: hoy,
+      tipo: 'manual',
+      motivo: 'Ventas Taller Bruno RV5',
+      renglones: [
+        { cuenta_id: ctas.caja_id, debe: '5000000' },
+        { cuenta_id: ctas.ventas_id, haber: '5000000' },
+      ],
+    });
+
+    // Activar Mis finanzas después de cargar el capital para que Inversión en Taller Bruno RV5 nazca en $100.000.
+    await ejecutarComando(actor, 'inicializar_mis_finanzas', randomUUID(), { nombre: 'Bruno Inventado' });
+    const ef = (await consultarMisFinanzas(actor, hoy.slice(0, 7))).cuentas.find((c) => c.grupo === 'efectivo')!;
+
+    // El contador registra un retiro de $120.000 ($50.000 ganancia + $70.000 devolución) y luego lo revierte.
+    const retiroRev = (await ejecutarComando(contadorActor, 'registrar_operacion_vinculada', randomUUID(), {
+      tipo: 'retiro',
+      negocio_libro_id: negLibroId,
+      cuenta_negocio_id: ctas.caja_id,
+      fecha: hoy,
+      monto_centavos: '12000000',
+    })) as { asiento_negocio_id: string };
+    await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
+      asiento_id: retiroRev.asiento_negocio_id,
+      fecha: hoy,
+      motivo: 'Anulación retiro Taller Bruno RV5',
+    });
+
+    // El retiro revertido no debe seguir descontando ganancia ni inversión disponibles.
+    const [disp] = await comoUsuario(actor, async (tx) => {
+      const { rows } = await sql<{
+        ganancia_disponible: string;
+        inversion_negocio_disponible: string;
+        inversion_disponible: string;
+      }>`
+        select ganancia_disponible, inversion_negocio_disponible, inversion_disponible
+        from public.disponibles_negocio_personal(${negLibroId}::uuid)
+      `.execute(tx);
+      return rows;
+    });
+    expect(disp.ganancia_disponible).toBe('5000000');
+    expect(disp.inversion_negocio_disponible).toBe('10000000');
+    expect(disp.inversion_disponible).toBe('10000000');
+
+    // La dueña puede retirar los $120.000 completos ($50.000 ganancia + $70.000 devolución) sin bloqueo falso.
+    const retiroNuevo = (await ejecutarComando(actor, 'registrar_operacion_vinculada', randomUUID(), {
+      tipo: 'retiro',
+      negocio_libro_id: negLibroId,
+      cuenta_negocio_id: ctas.caja_id,
+      cuenta_personal_id: ef.id,
+      fecha: hoy,
+      monto_centavos: '12000000',
+    })) as { monto_ganancia_centavos: string; monto_devolucion_centavos: string };
+    expect(retiroNuevo.monto_ganancia_centavos).toBe('5000000');
+    expect(retiroNuevo.monto_devolucion_centavos).toBe('7000000');
+  }, 45_000);
+
+  test('Reversa rv7: revertir una operación incluida_en_apertura se rechaza con 409 (Experto #3, decisión CEO)', async () => {
+    const hoy = await hoyArgentina();
+    const ayer = new Date(`${hoy}T12:00:00Z`);
+    ayer.setUTCDate(ayer.getUTCDate() - 1);
+    const fechaAyer = ayer.toISOString().slice(0, 10);
+
+    const correo = `rv7.finanzas-${randomUUID().slice(0, 8)}@ejemplo.test`;
+    const sesion = await entrar(correo, true);
+    const actor = await UsuarioAutenticado.desdeToken(sesion.token, 'app');
+
+    const neg = await conEstado(
+      crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
+        nombre: 'Taller Sofía RV7',
+        tipo: 'persona_humana',
+        cuit: '27444444490',
+        condicion: 'monotributo',
+        categoria: 'C',
+        desde: '2026-01-01',
+      })),
+      201,
+    );
+    const negSuj = (await consultarSujeto(actor, neg.id, null)) as unknown as {
+      libros: { id: string; nombre: string }[];
+    };
+    const negLibroId = negSuj.libros.find((l) => l.nombre === 'Negocio')!.id;
+    await ejecutarComando(actor, 'cargar_plan_gastronomia', randomUUID(), { libro_id: negLibroId });
+    await conPostgres((bd) => bd`
+      insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+      values (${neg.id}::uuid, ${contadorSesion.id}::uuid, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])
+    `);
+    const [ctas] = await conPostgres((bd) => bd<{ caja_id: string; capital_id: string }[]>`
+      select
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'caja') as caja_id,
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'capital') as capital_id
+    `);
+    await ejecutarComando(actor, 'registrar_asiento', randomUUID(), {
+      libro_id: negLibroId,
+      fecha: fechaAyer,
+      tipo: 'manual',
+      motivo: 'Capital inicial Taller Sofía RV7',
+      renglones: [
+        { cuenta_id: ctas.caja_id, debe: '10000000' },
+        { cuenta_id: ctas.capital_id, haber: '10000000' },
+      ],
+    });
+
+    // Antes de activar Mis finanzas, el contador carga un aporte de fecha anterior al arranque.
+    const aportePrevio = (await ejecutarComando(contadorActor, 'registrar_operacion_vinculada', randomUUID(), {
+      tipo: 'aporte',
+      negocio_libro_id: negLibroId,
+      cuenta_negocio_id: ctas.caja_id,
+      fecha: fechaAyer,
+      monto_centavos: '3000000',
+    })) as { asiento_negocio_id: string };
+
+    // Al activar Mis finanzas hoy, el aporte previo queda marcado incluida_en_apertura.
+    await ejecutarComando(actor, 'inicializar_mis_finanzas', randomUUID(), { nombre: 'Sofía Inventada' });
+
+    const [op] = await conPostgres((bd) => bd<{ estado_espejo: string }[]>`
+      select estado_espejo from public.operaciones_vinculadas
+      where asiento_negocio_id = ${aportePrevio.asiento_negocio_id}::uuid
+    `);
+    expect(op.estado_espejo).toBe('incluida_en_apertura');
+
+    // Si el contador intenta revertir ese asiento en el negocio, se rechaza con 409 y mensaje claro.
+    await expect(
+      ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
+        asiento_id: aportePrevio.asiento_negocio_id,
+        fecha: hoy,
+        motivo: 'Intento de reversa sobre operación incluida en apertura',
+      }),
+    ).rejects.toMatchObject({
+      codigo: 'conflicto',
+      message: expect.stringMatching(/incluida en la apertura de Mis finanzas/i),
+    });
+
+    const [reversas] = await conPostgres((bd) => bd<{ cantidad: string }[]>`
+      select count(*)::text as cantidad from public.asientos where revierte_a = ${aportePrevio.asiento_negocio_id}::uuid
+    `);
+    expect(reversas.cantidad).toBe('0');
   }, 45_000);
 });

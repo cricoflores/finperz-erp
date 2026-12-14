@@ -1086,7 +1086,7 @@ begin
     values (v_sujeto_id, 'Personal', 'personal', 'ARS', finperz_privado.hoy_en_argentina())
     returning id, fecha_arranque into v_libro_id, v_fecha_arranque;
   else
-    select fecha_arranque into strict v_fecha_arranque from public.libros where id = v_libro_id for update;
+    select fecha_arranque into strict v_fecha_arranque from public.libros where id = v_libro_id for update; -- resguardo de serialización (m1b): bloquea el libro personal existente para evitar carreras en inicializaciones concurrentes
   end if;
 
   if not exists (select 1 from public.cuentas where libro_id = v_libro_id) then
@@ -2145,5 +2145,31 @@ begin
   execute replace(v_def, v_when_ant, v_when_nvo);
 end
 $migracion$;
+
+-- Decisión del CEO (#141, punto 3 del Experto Contable): una operación marcada incluida_en_apertura
+-- ya quedó absorbida en la apertura de Mis finanzas; no se puede revertir en el negocio y se corrige
+-- con la ficha de corrección de apertura.
+create or replace function finperz_privado.proteger_operacion_incluida_en_apertura()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (
+    select 1
+    from public.operaciones_vinculadas ov
+    where ov.asiento_negocio_id = new.revierte_a
+      and ov.estado_espejo = 'incluida_en_apertura'
+  ) then
+    raise sqlstate 'FZ409' using constraint = 'operacion_incluida_en_apertura_sin_reversa',
+      message = 'Esta operación está incluida en la apertura de Mis finanzas y no se puede revertir; se corrige con la ficha de corrección de apertura.';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger asientos_proteger_operacion_incluida_en_apertura
+  before insert on public.asientos
+  for each row when (new.revierte_a is not null)
+  execute function finperz_privado.proteger_operacion_incluida_en_apertura();
+
+revoke all on function finperz_privado.proteger_operacion_incluida_en_apertura() from public, anon, authenticated, service_role, finperz_mcp;
 
 revoke all on all functions in schema finperz_privado from public, anon, authenticated, service_role;

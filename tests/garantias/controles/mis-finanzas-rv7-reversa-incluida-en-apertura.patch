@@ -1,0 +1,14 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -2164,10 +2164,5 @@ begin
+   return new;
+ end;
+ $$;
+-
+-create trigger asientos_proteger_operacion_incluida_en_apertura
+-  before insert on public.asientos
+-  for each row when (new.revierte_a is not null)
+-  execute function finperz_privado.proteger_operacion_incluida_en_apertura();
+ 
+ revoke all on function finperz_privado.proteger_operacion_incluida_en_apertura() from public, anon, authenticated, service_role, finperz_mcp;
