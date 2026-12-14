@@ -731,6 +731,23 @@ returns text language sql immutable set search_path = '' as $$
   select translate(to_char(coalesce(p_centavos, 0) / 100.0, 'FM999,999,999,990.00'), ',.', '.,');
 $$;
 
+-- Corte efectivo de apertura S9/S9b por libro de negocio: guarda el último numero de asiento
+-- confirmado bajo el bloqueo FOR UPDATE del libro al crear la apertura personal, evitando depender
+-- del identificador de transacción (xid8) en activaciones concurrentes.
+create table finperz_privado.aperturas_espejo (
+  negocio_libro_id uuid not null references public.libros(id),
+  rol_espejo text not null check (rol_espejo in ('prestamos_a_negocios', 'deudas_con_negocios')),
+  personal_libro_id uuid not null references public.libros(id),
+  corte_numero_asiento integer not null check (corte_numero_asiento > 0),
+  creada_en timestamptz not null default now(),
+  primary key (negocio_libro_id, rol_espejo)
+);
+
+alter table finperz_privado.aperturas_espejo enable row level security;
+revoke all on table finperz_privado.aperturas_espejo from public, anon, authenticated, service_role;
+create policy aperturas_espejo_solo_interno on finperz_privado.aperturas_espejo
+  as restrictive for all to authenticated using (false) with check (false);
+
 create or replace function finperz_privado.asegurar_cuentas_espejo_negocio(
   p_libro_personal uuid,
   p_negocio_sujeto uuid
@@ -754,6 +771,7 @@ declare
   v_capital_vigente bigint := 0;
   v_prestamo_vigente bigint := 0;
   v_deuda_vigente bigint := 0;
+  v_corte_numero integer := 0;
 begin
   select * into strict v_libro_personal from public.libros where id = p_libro_personal;
   select * into strict v_negocio from public.sujetos where id = p_negocio_sujeto;
@@ -762,6 +780,12 @@ begin
   from public.libros
   where sujeto_id = p_negocio_sujeto and plan = 'negocio'
   limit 1;
+
+  if v_libro_negocio.id is not null then
+    select coalesce(max(a.numero), 0) into v_corte_numero
+    from public.asientos a
+    where a.libro_id = v_libro_negocio.id;
+  end if;
 
   v_padre_inv := finperz_privado.cuenta_por_rol(p_libro_personal, 'inversion_negocios');
   v_padre_pres := finperz_privado.cuenta_por_rol(p_libro_personal, 'prestamos_a_negocios');
@@ -872,6 +896,14 @@ begin
             'persona',
             'app'
           );
+
+          if v_corte_numero > 0 then
+            insert into finperz_privado.aperturas_espejo (
+              negocio_libro_id, rol_espejo, personal_libro_id, corte_numero_asiento
+            ) values (
+              v_libro_negocio.id, 'prestamos_a_negocios', p_libro_personal, v_corte_numero
+            ) on conflict do nothing;
+          end if;
         end if;
       end if;
     end if;
@@ -925,6 +957,14 @@ begin
             'persona',
             'app'
           );
+
+          if v_corte_numero > 0 then
+            insert into finperz_privado.aperturas_espejo (
+              negocio_libro_id, rol_espejo, personal_libro_id, corte_numero_asiento
+            ) values (
+              v_libro_negocio.id, 'deudas_con_negocios', p_libro_personal, v_corte_numero
+            ) on conflict do nothing;
+          end if;
         end if;
       end if;
     end if;
@@ -2314,7 +2354,7 @@ declare
   v_neg_sujeto_id uuid;
   v_neto_pres bigint := 0;
   v_neto_deuda bigint := 0;
-  v_orig_tx xid8;
+  v_orig_numero integer;
 begin
   -- Lista permitida en libro personal (P1): una reversa de un asiento personal que toca una cuenta espejo
   -- solo se acepta si ese asiento es ov.asiento_personal_id de una operación vinculada.
@@ -2417,28 +2457,21 @@ begin
         end if;
       end if;
 
-      -- Resguardo de apertura S9/S9b (Codex vuelta 7): si el asiento manual sobre deudas_socios (2.1.06.03)
-      -- o socios (1.1.04) ya fue absorbido por la apertura del libro personal, rechazar su reversa
-      -- para evitar que el negocio quede en $0 mientras el libro personal conserva el saldo inicial.
+      -- Resguardo de apertura S9/S9b (Codex vuelta 7 y 8): si el asiento manual sobre deudas_socios (2.1.06.03)
+      -- o socios (1.1.04) quedó dentro del corte efectivo (numero <= corte_numero_asiento) tomado bajo el bloqueo
+      -- FOR UPDATE del libro al abrir Mis finanzas, rechazar su reversa para no descuadrar ambos libros.
       if v_neto_pres <> 0 or v_neto_deuda <> 0 then
         v_es_titular := public.es_dueno(v_neg_sujeto_id);
-        select a.transaccion into v_orig_tx
+        select a.numero into v_orig_numero
         from public.asientos a
         where a.id = new.revierte_a;
 
         if v_neto_pres <> 0 and exists (
           select 1
-          from public.cuentas c_esp
-          join public.cuentas p_esp on p_esp.id = c_esp.padre_id
-          join public.libros l_per on l_per.id = c_esp.libro_id
-          join public.renglones r_ap on r_ap.cuenta_id = c_esp.id
-          join public.asientos a_ap on a_ap.id = r_ap.asiento_id
-          where l_per.plan = 'personal'
-            and c_esp.negocio_id = v_neg_sujeto_id
-            and p_esp.rol = 'prestamos_a_negocios'
-            and a_ap.revierte_a is null
-            and not exists (select 1 from public.operaciones_vinculadas ov2 where ov2.asiento_personal_id = a_ap.id)
-            and v_orig_tx < a_ap.transaccion
+          from finperz_privado.aperturas_espejo ae
+          where ae.negocio_libro_id = new.libro_id
+            and ae.rol_espejo = 'prestamos_a_negocios'
+            and v_orig_numero <= ae.corte_numero_asiento
         ) then
           raise sqlstate 'FZ409' using constraint = 'prestamo_manual_en_apertura_sin_reversa',
             message = case
@@ -2451,17 +2484,10 @@ begin
 
         if v_neto_deuda <> 0 and exists (
           select 1
-          from public.cuentas c_esp
-          join public.cuentas p_esp on p_esp.id = c_esp.padre_id
-          join public.libros l_per on l_per.id = c_esp.libro_id
-          join public.renglones r_ap on r_ap.cuenta_id = c_esp.id
-          join public.asientos a_ap on a_ap.id = r_ap.asiento_id
-          where l_per.plan = 'personal'
-            and c_esp.negocio_id = v_neg_sujeto_id
-            and p_esp.rol = 'deudas_con_negocios'
-            and a_ap.revierte_a is null
-            and not exists (select 1 from public.operaciones_vinculadas ov2 where ov2.asiento_personal_id = a_ap.id)
-            and v_orig_tx < a_ap.transaccion
+          from finperz_privado.aperturas_espejo ae
+          where ae.negocio_libro_id = new.libro_id
+            and ae.rol_espejo = 'deudas_con_negocios'
+            and v_orig_numero <= ae.corte_numero_asiento
         ) then
           raise sqlstate 'FZ409' using constraint = 'deuda_manual_en_apertura_sin_reversa',
             message = case

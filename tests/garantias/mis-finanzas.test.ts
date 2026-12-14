@@ -4013,4 +4013,201 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
     expect(estadoPer.cuentas.find((c) => c.nombre === 'Préstamo a Taller Apertura S9 Manual')!.saldo_centavos).toBe('5000000');
     expect(estadoPer.cuentas.find((c) => c.nombre === 'Deuda con Taller Apertura S9 Manual')!.saldo_centavos).toBe('3000000');
   }, 45_000);
+
+  test('Concurrencia corte efectivo S9/S9b (Codex vuelta 8): dos negocios y dos conexiones bloquean con 409 la reversa de préstamos/deudas absorbidos pese a xid posterior', async () => {
+    const hoy = await hoyArgentina();
+    const correo = `rv7conc.finanzas-${randomUUID().slice(0, 8)}@ejemplo.test`;
+    const sesion = await entrar(correo, true);
+    const actor = await UsuarioAutenticado.desdeToken(sesion.token, 'app');
+
+    // Crear dos negocios unipersonales del mismo titular y ordenar sus libros por id (mismo orden que inicializar_mis_finanzas).
+    const negA = await conEstado(
+      crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
+        nombre: 'Taller Corte Alfa',
+        tipo: 'persona_humana',
+        cuit: '20444444542',
+        condicion: 'monotributo',
+        categoria: 'C',
+        desde: '2026-01-01',
+      })),
+      201,
+    );
+    const negB = await conEstado(
+      crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
+        nombre: 'Taller Corte Beta',
+        tipo: 'persona_humana',
+        cuit: '20444444550',
+        condicion: 'monotributo',
+        categoria: 'C',
+        desde: '2026-01-01',
+      })),
+      201,
+    );
+
+    const sujA = (await consultarSujeto(actor, negA.id, null)) as unknown as {
+      libros: { id: string; nombre: string }[];
+    };
+    const sujB = (await consultarSujeto(actor, negB.id, null)) as unknown as {
+      libros: { id: string; nombre: string }[];
+    };
+    const libroA = { sujetoId: negA.id, nombre: 'Taller Corte Alfa', libroId: sujA.libros.find((l) => l.nombre === 'Negocio')!.id };
+    const libroB = { sujetoId: negB.id, nombre: 'Taller Corte Beta', libroId: sujB.libros.find((l) => l.nombre === 'Negocio')!.id };
+    const [primero, segundo] = libroA.libroId < libroB.libroId ? [libroA, libroB] : [libroB, libroA];
+
+    await ejecutarComando(actor, 'cargar_plan_gastronomia', randomUUID(), { libro_id: primero.libroId });
+    await ejecutarComando(actor, 'cargar_plan_gastronomia', randomUUID(), { libro_id: segundo.libroId });
+    await conPostgres((bd) => bd`
+      insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+      values (${segundo.sujetoId}::uuid, ${contadorSesion.id}::uuid, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])
+    `);
+    const [ctas] = await conPostgres((bd) => bd<{
+      caja_id: string;
+      capital_id: string;
+      deudas_socios_id: string;
+      socios_id: string;
+    }[]>`
+      select
+        (select id from public.cuentas where libro_id = ${segundo.libroId}::uuid and rol = 'caja') as caja_id,
+        (select id from public.cuentas where libro_id = ${segundo.libroId}::uuid and rol = 'capital') as capital_id,
+        (select id from public.cuentas where libro_id = ${segundo.libroId}::uuid and rol = 'deudas_socios') as deudas_socios_id,
+        (select id from public.cuentas where libro_id = ${segundo.libroId}::uuid and rol = 'socios') as socios_id
+    `);
+    await ejecutarComando(actor, 'registrar_asiento', randomUUID(), {
+      libro_id: segundo.libroId,
+      fecha: hoy,
+      tipo: 'manual',
+      motivo: 'Capital inicial segundo negocio',
+      renglones: [
+        { cuenta_id: ctas.caja_id, debe: '10000000' },
+        { cuenta_id: ctas.capital_id, haber: '10000000' },
+      ],
+    });
+
+    // Conexión 1 mantiene bloqueado el primer libro mientras inicializar_mis_finanzas queda en espera con xid previo.
+    let avisarBloqueo!: () => void;
+    const bloqueoTomado = new Promise<void>((r) => { avisarBloqueo = r; });
+    let soltarBloqueo!: () => void;
+    const esperarSoltar = new Promise<void>((r) => { soltarBloqueo = r; });
+
+    const connBloqueo = conPostgres(async (bd) => {
+      await bd.begin(async (tx) => {
+        await tx`select 1 from public.libros where id = ${primero.libroId}::uuid for update`;
+        avisarBloqueo();
+        await esperarSoltar;
+      });
+    });
+
+    await bloqueoTomado;
+
+    let asientoPresManual!: { id: string };
+    let asientoDeudaManual!: { id: string };
+    const activarPromise = ejecutarComando(actor, 'inicializar_mis_finanzas', randomUUID(), { nombre: 'Sofía Inventada' });
+
+    try {
+      // Esperar a que inicializar_mis_finanzas haya iniciado su transacción (xid asignado) y esté esperando el lock.
+      let enEspera = false;
+      for (let i = 0; i < 60; i += 1) {
+        const filas = await conPostgres((bd) => bd<{ esperando: boolean }[]>`
+          select true as esperando
+          from pg_stat_activity
+          where wait_event_type = 'Lock'
+            and query ilike '%ejecutar_comando%'
+          limit 1
+        `);
+        if (filas.length > 0) {
+          enEspera = true;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(enEspera).toBe(true);
+
+      // Mientras la activación espera en el primer libro, el contador registra préstamo ($50.000) y deuda ($30.000) en el segundo.
+      asientoPresManual = (await ejecutarComando(contadorActor, 'registrar_asiento', randomUUID(), {
+        libro_id: segundo.libroId,
+        fecha: hoy,
+        tipo: 'manual',
+        motivo: 'Préstamo manual concurrente al negocio',
+        renglones: [
+          { cuenta_id: ctas.caja_id, debe: '5000000' },
+          { cuenta_id: ctas.deudas_socios_id, haber: '5000000' },
+        ],
+      })) as { id: string };
+      asientoDeudaManual = (await ejecutarComando(contadorActor, 'registrar_asiento', randomUUID(), {
+        libro_id: segundo.libroId,
+        fecha: hoy,
+        tipo: 'manual',
+        motivo: 'Deuda manual concurrente del negocio',
+        renglones: [
+          { cuenta_id: ctas.socios_id, debe: '3000000' },
+          { cuenta_id: ctas.caja_id, haber: '3000000' },
+        ],
+      })) as { id: string };
+    } finally {
+      soltarBloqueo();
+    }
+
+    await connBloqueo;
+    await activarPromise;
+
+    // Verificar que la activación absorbió ambos saldos y que los originales tienen xid posterior a la apertura.
+    const estadoInicial = await consultarMisFinanzas(actor, hoy.slice(0, 7));
+    expect(estadoInicial.cuentas.find((c) => c.nombre === `Préstamo a ${segundo.nombre}`)!.saldo_centavos).toBe('5000000');
+    expect(estadoInicial.cuentas.find((c) => c.nombre === `Deuda con ${segundo.nombre}`)!.saldo_centavos).toBe('3000000');
+
+    const [txCheck] = await conPostgres((bd) => bd<{ orig_mayor_que_apertura: boolean }[]>`
+      select (a_orig.transaccion > a_ap.transaccion) as orig_mayor_que_apertura
+      from public.asientos a_orig
+      join public.asientos a_ap on a_ap.motivo = ${`Préstamo inicial a ${segundo.nombre}`}
+      where a_orig.id = ${asientoPresManual.id}::uuid
+      limit 1
+    `);
+    expect(txCheck.orig_mayor_que_apertura).toBe(true);
+
+    // Intentar revertir ambos originales desde el negocio → 409 tanto al contador (G5) como al titular.
+    for (const [etiqueta, asientoId] of [
+      ['préstamo concurrente S9', asientoPresManual.id],
+      ['deuda concurrente S9b', asientoDeudaManual.id],
+    ] as const) {
+      let msgContador = '';
+      try {
+        await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
+          asiento_id: asientoId,
+          fecha: hoy,
+          motivo: `Intento contador revertir ${etiqueta}`,
+        });
+      } catch (err) {
+        msgContador = err instanceof Error ? err.message : String(err);
+      }
+      expect(msgContador, `contador debe recibir 409 al revertir ${etiqueta}`).toMatch(
+        /no se puede revertir todavía\. Avisale al titular/i,
+      );
+      expect(msgContador).not.toMatch(/50\.000|30\.000|Mis finanzas/i);
+      expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
+
+      await expect(
+        ejecutarComando(actor, 'revertir_asiento', randomUUID(), {
+          asiento_id: asientoId,
+          fecha: hoy,
+          motivo: `Intento titular revertir ${etiqueta}`,
+        }),
+      ).rejects.toMatchObject({
+        codigo: 'conflicto',
+        message: expect.stringMatching(/incluida en la apertura de Mis finanzas/i),
+      });
+    }
+
+    // Ambos libros conservan $50.000 y $30.000 en los dos sentidos.
+    const [saldosNeg] = await conPostgres((bd) => bd<{ pres: string; deuda: string }[]>`
+      select
+        (select coalesce(sum(haber - debe), 0)::text from public.renglones where cuenta_id = ${ctas.deudas_socios_id}::uuid) as pres,
+        (select coalesce(sum(debe - haber), 0)::text from public.renglones where cuenta_id = ${ctas.socios_id}::uuid) as deuda
+    `);
+    expect(saldosNeg.pres).toBe('5000000');
+    expect(saldosNeg.deuda).toBe('3000000');
+
+    const estadoFinal = await consultarMisFinanzas(actor, hoy.slice(0, 7));
+    expect(estadoFinal.cuentas.find((c) => c.nombre === `Préstamo a ${segundo.nombre}`)!.saldo_centavos).toBe('5000000');
+    expect(estadoFinal.cuentas.find((c) => c.nombre === `Deuda con ${segundo.nombre}`)!.saldo_centavos).toBe('3000000');
+  }, 45_000);
 });

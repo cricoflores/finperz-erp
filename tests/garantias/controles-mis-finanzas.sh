@@ -168,4 +168,5 @@ probar_control_sql tests/garantias/controles/mis-finanzas-rv8-negocio-manual-pre
 probar_control_sql tests/garantias/controles/mis-finanzas-rv8-negocio-manual-deuda.patch 'Reversa comercial manual de préstamos' 'hay devoluciones posteriores'
 probar_control_sql tests/garantias/controles/mis-finanzas-rv7-manual-s9-prestamo.patch 'Reversa comercial manual absorbida por apertura S9/S9b' 'no se puede revertir todavía'
 probar_control_sql tests/garantias/controles/mis-finanzas-rv7-manual-s9b-deuda.patch 'Reversa comercial manual absorbida por apertura S9/S9b' 'no se puede revertir todavía'
+probar_control_sql tests/garantias/controles/mis-finanzas-rv7-corte-concurrente.patch 'Concurrencia corte efectivo S9/S9b' 'no se puede revertir todavía'
 comprobar_arbol_limpio
