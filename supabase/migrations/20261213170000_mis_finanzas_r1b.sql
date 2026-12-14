@@ -2311,6 +2311,9 @@ declare
   v_padre public.cuentas;
   v_saldo_per bigint := 0;
   v_es_titular boolean;
+  v_neg_sujeto_id uuid;
+  v_neto_pres bigint := 0;
+  v_neto_deuda bigint := 0;
 begin
   -- Lista permitida en libro personal (P1): una reversa de un asiento personal que toca una cuenta espejo
   -- solo se acepta si ese asiento es ov.asiento_personal_id de una operación vinculada.
@@ -2339,7 +2342,85 @@ begin
      or asiento_personal_id = new.revierte_a
   limit 1;
 
-  if not found or v_op.tipo not in ('aporte', 'prestamo_a_negocio', 'prestamo_de_negocio') then
+  if not found then
+    -- Resguardo comercial para asientos manuales de préstamos/deudas con el titular (Codex vuelta 6):
+    -- si un asiento manual en un negocio unipersonal aumentó deudas_socios (2.1.06.03) o socios (1.1.04)
+    -- y ya tiene devoluciones registradas, revertirlo dejaría el saldo vigente por debajo de cero.
+    select l.sujeto_id into v_neg_sujeto_id
+    from public.libros l
+    join public.sujetos s on s.id = l.sujeto_id
+    where l.id = new.libro_id
+      and l.plan = 'negocio'
+      and s.clase = 'negocio'
+      and s.tipo = 'persona_humana';
+
+    if v_neg_sujeto_id is not null then
+      select
+        coalesce(sum(case when c.rol = 'deudas_socios' then r.haber - r.debe else 0 end), 0)::bigint,
+        coalesce(sum(case when c.rol = 'socios' then r.debe - r.haber else 0 end), 0)::bigint
+      into v_neto_pres, v_neto_deuda
+      from public.renglones r
+      join public.cuentas c on c.id = r.cuenta_id
+      where r.asiento_id = new.revierte_a
+        and c.rol in ('deudas_socios', 'socios');
+
+      if v_neto_pres > 0 or v_neto_deuda > 0 then
+        v_es_titular := public.es_dueno(v_neg_sujeto_id);
+        select * into v_disp
+        from finperz_privado.disponibles_negocio_para_retiro(new.libro_id, null, null);
+
+        if v_neto_pres > 0 and v_disp.prestamo_a_negocio_disponible < v_neto_pres then
+          select a.fecha, ov2.monto_total_centavos as monto
+          into v_dev
+          from public.operaciones_vinculadas ov2
+          join public.asientos a on a.id = ov2.asiento_negocio_id
+          where ov2.negocio_libro_id = new.libro_id
+            and ov2.tipo = 'devolucion_prestamo_a_negocio'
+            and not exists (select 1 from public.asientos rev where rev.revierte_a = ov2.asiento_negocio_id)
+          order by a.fecha desc, a.numero desc
+          limit 1;
+
+          raise sqlstate 'FZ409' using constraint = 'reversa_deja_prestamo_negativo',
+            message = case
+              when not v_es_titular then
+                'No se puede revertir este préstamo todavía: hay devoluciones posteriores de este negocio que dependen de él. Revertí primero esas y volvé a intentar.'
+              when v_dev.fecha is not null then
+                format('No se puede revertir este préstamo porque dejaría el saldo vigente por debajo de cero. Revertí primero la devolución de préstamo del %s ($ %s).',
+                  to_char(v_dev.fecha, 'DD/MM/YYYY'), finperz_privado.formato_pesos_ar(v_dev.monto))
+              else
+                'No se puede revertir este préstamo porque dejaría el saldo vigente por debajo de cero. Revertí primero la devolución de préstamo correspondiente.'
+            end;
+        end if;
+
+        if v_neto_deuda > 0 and v_disp.prestamo_de_negocio_disponible < v_neto_deuda then
+          select a.fecha, ov2.monto_total_centavos as monto
+          into v_dev
+          from public.operaciones_vinculadas ov2
+          join public.asientos a on a.id = ov2.asiento_negocio_id
+          where ov2.negocio_libro_id = new.libro_id
+            and ov2.tipo = 'devolucion_prestamo_de_negocio'
+            and not exists (select 1 from public.asientos rev where rev.revierte_a = ov2.asiento_negocio_id)
+          order by a.fecha desc, a.numero desc
+          limit 1;
+
+          raise sqlstate 'FZ409' using constraint = 'reversa_deja_deuda_negativa',
+            message = case
+              when not v_es_titular then
+                'No se puede revertir este préstamo todavía: hay devoluciones posteriores de este negocio que dependen de él. Revertí primero esas y volvé a intentar.'
+              when v_dev.fecha is not null then
+                format('No se puede revertir este préstamo porque dejaría el saldo vigente por debajo de cero. Revertí primero la devolución de préstamo del %s ($ %s).',
+                  to_char(v_dev.fecha, 'DD/MM/YYYY'), finperz_privado.formato_pesos_ar(v_dev.monto))
+              else
+                'No se puede revertir este préstamo porque dejaría el saldo vigente por debajo de cero. Revertí primero la devolución de préstamo correspondiente.'
+            end;
+        end if;
+      end if;
+    end if;
+
+    return new;
+  end if;
+
+  if v_op.tipo not in ('aporte', 'prestamo_a_negocio', 'prestamo_de_negocio') then
     return new;
   end if;
 

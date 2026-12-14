@@ -164,4 +164,6 @@ probar_control_sql tests/garantias/controles/mis-finanzas-r0-fecha-arranque-acti
 probar_control_sql tests/garantias/controles/mis-finanzas-s9-dev-pendiente.patch 'Apertura S9/S9b con devolución pendiente' "expected '3000000' to be '5000000'"
 probar_control_sql tests/garantias/controles/mis-finanzas-s9b-dev-pendiente.patch 'Apertura S9/S9b con devolución pendiente' "expected '2000000' to be '3000000'"
 probar_control_sql tests/garantias/controles/mis-finanzas-p1-reversa-apertura-espejo.patch 'Lista permitida P1' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-rv8-negocio-manual-prestamo.patch 'Reversa comercial manual de préstamos' 'hay devoluciones posteriores'
+probar_control_sql tests/garantias/controles/mis-finanzas-rv8-negocio-manual-deuda.patch 'Reversa comercial manual de préstamos' 'hay devoluciones posteriores'
 comprobar_arbol_limpio
