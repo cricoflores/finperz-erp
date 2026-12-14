@@ -322,6 +322,8 @@ revoke all on function public.canjear_credencial_mcp(text) from public, anon, au
 grant execute on function public.canjear_credencial_mcp(text) to finperz_mcp;
 
 -- El ámbito también exige que el agente siga activo y coincida con el del pedido (criterio 22).
+-- El claim agente_id puede faltar: la credencial ya está atada a un solo agente, y el servidor MCP
+-- siempre lo manda. Confirmar el resumen (las dos capas de abajo) sí lo exige y lo compara.
 create or replace function finperz_privado.en_ambito_mcp(p_sujeto uuid)
 returns boolean language sql stable set search_path = '' as $$
   select case when auth.jwt()->>'canal' = 'mcp' then
@@ -510,10 +512,12 @@ begin
   if v_agente.baja_en is not null then
     raise sqlstate 'FZ409' using constraint = 'agente_dado_de_baja', message = 'El agente está dado de baja.';
   end if;
-  if not exists (
-    select 1 from public.membresias m
+  -- La membresía queda bloqueada hasta terminar: si en paralelo se retira confirmar_propuestas, o esa
+  -- retirada espera y extingue este permiso, o este otorgamiento espera y ve la membresía ya sin el permiso.
+  perform 1 from public.membresias m
     where m.sujeto_id = v_libro.sujeto_id and m.usuario_id = v_agente.persona_id and 'confirmar_propuestas' = any(m.permisos)
-  ) then
+    for share;
+  if not found then
     raise sqlstate 'FZ409' using constraint = 'permiso_agente_persona_sin_permiso',
       message = 'La persona en cuyo nombre actúa el agente no puede confirmar propuestas en este negocio.';
   end if;

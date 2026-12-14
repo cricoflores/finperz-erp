@@ -20,8 +20,8 @@ import {
   comoUsuarioSQL, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion,
 } from './entorno';
 import {
-  archivoFudo, cambiarFuncion, comoAprobadorSQL, esperarBloqueo, herramienta, pedidoMcp, RECHAZO_RESUELTO, servidorMcp,
-  transaccionRetenida,
+  archivoFudo, asumirRolDePrueba, bloqueadoOTerminado, cambiarFuncion, comoAprobadorSQL, esperarBloqueo, herramienta, pedidoMcp,
+  RECHAZO_RESUELTO, servidorMcp, transaccionRetenida,
 } from './mcp-agentes';
 
 type Operacion = Parameters<typeof ejecutarComando>[1];
@@ -244,11 +244,11 @@ test('criterios 13 y 1: un cliente MCP real lista, importa sin asientos y no dup
 
   // Mes cerrado: el día se rechaza al importar (en una transacción que se deshace).
   await enTransaccionDePrueba(async (tx) => {
-    await tx`set local session_replication_role = replica`;
+    await tx`alter table public.periodos disable trigger user`;
     await tx`insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo, preparado_canal,
       aprobado_por, nombre_aprobador, aprobado_en)
       values (${libro}, '2026-11-01', 'ok', ${sesion.id}, 'persona', 'app', ${sesion.id}, 'Dueño de Ejemplo', now())`;
-    await tx`set local session_replication_role = origin`;
+    await tx`alter table public.periodos enable trigger user`;
     await comoIaSQL(tx, uno);
     expect(await enSql(tx, 'importar_fudo', {
       libro_id: libro, formato: 'fudo_ventas', nombre_archivo: 'cerrado.xlsx', huella: randomBytes(32).toString('hex'),
@@ -363,17 +363,17 @@ test('criterios 2, 6, 7 y 10: A4, permiso por agente, auditoría y reversión de
     await comoAprobadorSQL(tx, sesion.id, { actor_tipo: 'ia', canal: 'mcp', credencial_id: uno.id, agente_id: uno.agente_id });
     await expect(revertirSql()).rejects.toMatchObject({ code: '42501', constraint_name: 'resumen_reversa_solo_persona' });
     await tx`reset role`;
-    await tx`set local session_replication_role = replica`;
+    await tx`alter table public.periodos disable trigger user`;
     await tx`insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo, preparado_canal)
       values (${libro}, '2026-11-01', 'ok', ${sesion.id}, 'persona', 'app')`;
-    await tx`set local session_replication_role = origin`;
+    await tx`alter table public.periodos enable trigger user`;
     await comoAprobadorSQL(tx, sesion.id, { actor_tipo: 'persona', canal: 'app' });
     await expect(revertirSql()).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'resumen_reversa_cierre_preparado' });
     await tx`reset role`;
-    await tx`set local session_replication_role = replica`;
+    await tx`alter table public.periodos disable trigger user`;
     await tx`update public.periodos set aprobado_por = ${sesion.id}, nombre_aprobador = 'Dueño de Ejemplo', aprobado_en = now()
       where libro_id = ${libro} and mes = '2026-11-01'`;
-    await tx`set local session_replication_role = origin`;
+    await tx`alter table public.periodos enable trigger user`;
     await comoAprobadorSQL(tx, sesion.id, { actor_tipo: 'persona', canal: 'app' });
     await expect(revertirSql()).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'periodo_cerrado' });
   });
@@ -416,10 +416,10 @@ test('criterios 7, 8, 12, 15, 22, 23, 24 y 26 en transacciones que se deshacen',
   });
   // A2: el mes tiene el cierre preparado.
   await enTransaccionDePrueba(async (tx) => {
-    await tx`set local session_replication_role = replica`;
+    await tx`alter table public.periodos disable trigger user`;
     await tx`insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo, preparado_canal)
       values (${libro}, '2026-11-01', 'ok', ${sesion.id}, 'persona', 'app')`;
-    await tx`set local session_replication_role = origin`;
+    await tx`alter table public.periodos enable trigger user`;
     await comoIaSQL(tx, uno);
     await rechazoSinEfecto(tx, dia, () => confirmarEnSql(tx, dia), /^El agente no confirmó el día: A2: el mes 11\/2026/);
   });
@@ -467,6 +467,37 @@ test('criterios 7, 8, 12, 15, 22, 23, 24 y 26 en transacciones que se deshacen',
     await expect(confirmarEnSql(tx, dia)).rejects.toMatchObject({ constraint_name: 'resumen_agente_no_coincide' });
     expect(await estadoDia(tx, dia)).toEqual({ pendientes: 1, asientos: 0, resumenes: 0 });
   });
+  // Segunda capa: un resumen de otra transacción (el del 03/11, ya confirmado) o de otra persona no habilita
+  // la venta. Cada pilar con su control negativo.
+  const segundaCapa = (tx: TransaccionPrueba, fecha: string) => tx.savepoint((sp) => sp`
+    select finperz_privado.exigir_resumen_agente_en_curso(p) from public.propuestas p
+    where p.libro_id = ${libro} and p.fecha = ${fecha} and p.fudo_tipo = 'venta' and p.asiento_id is not null limit 1`);
+  const pilares = [
+    ['transaccion', 'and r.transaccion = pg_current_xact_id() and r.revertido_en is null', 'and r.revertido_en is null'],
+    ['persona', 'and a.baja_en is null and a.persona_id = auth.uid()', 'and a.baja_en is null'],
+  ] as const;
+  for (const [pilar, anterior, nuevo] of pilares) {
+    for (const sinPilar of [false, true]) {
+      await enTransaccionDePrueba(async (tx) => {
+        if (sinPilar) await cambiarFuncion(tx, SQL_SEGUNDA_CAPA, anterior, nuevo);
+        let fecha = '2026-11-03';
+        let persona = sesion.id;
+        if (pilar === 'persona') {
+          await comoIaSQL(tx, uno);
+          expect(await confirmarEnSql(tx, dia)).toMatchObject({ propuestas: 1 });
+          fecha = dia;
+          persona = sesionContador.id;
+        }
+        await tx`reset role`;
+        await tx`select set_config('request.jwt.claims', ${JSON.stringify({
+          sub: persona, role: 'authenticated', aal: 'aal2', actor_tipo: 'ia', canal: 'mcp', credencial_id: uno.id, agente_id: uno.agente_id,
+        })}, true)`;
+        const comprobar = () => expect(segundaCapa(tx, fecha)).rejects.toMatchObject({ constraint_name: 'propuesta_sin_permiso_agente' });
+        if (sinPilar) await expect(comprobar()).rejects.toThrow(RECHAZO_RESUELTO);
+        else await comprobar();
+      });
+    }
+  }
   // Criterio 26: el libro de otro sujeto se rechaza en la base; sin ese bloque, el error ya no es ese.
   for (const sinBloque of [false, true]) {
     await enTransaccionDePrueba(async (tx) => {
@@ -486,11 +517,13 @@ test('criterios 7, 8, 12, 15, 22, 23, 24 y 26 en transacciones que se deshacen',
       if (sinRama) await cambiarFuncion(tx, SQL_EXIGIR, "if p_propuesta.fudo_tipo in ('venta', 'anulacion') then", 'if false then');
       const [venta] = await tx<{ id: string }[]>`select id from public.propuestas
         where libro_id = ${libro} and fecha = ${dia} and fudo_tipo = 'venta'`;
-      await tx`set local session_replication_role = replica`;
+      await tx`alter table public.reglas disable trigger user`;
+      await tx`alter table public.propuestas disable trigger user`;
       const [{ id: regla }] = await tx<{ id: string }[]>`insert into public.reglas (libro_id, patron, contrapartida_id, aprobada_por, aprobada_en, activa, campo)
         values (${libro}, 'venta fudo', ${ventas}, ${sesion.id}, now(), true, 'concepto') returning id`;
       await tx`update public.propuestas set regla_id = ${regla}, contrapartida_id = ${ventas} where id = ${venta.id}`;
-      await tx`set local session_replication_role = origin`;
+      await tx`alter table public.reglas enable trigger user`;
+      await tx`alter table public.propuestas enable trigger user`;
       await comoUsuarioSQL(tx, sesion.id, { actor_tipo: 'persona', canal: 'app' });
       await enSql(tx, 'cambiar_llave_ia', { libro_id: libro, modo: 'reglas_aprobadas' });
       await comoIaSQL(tx, dos);
@@ -535,7 +568,7 @@ test('criterios 7, 8, 12, 15, 22, 23, 24 y 26 en transacciones que se deshacen',
         (select count(*)::int from public.permisos_agente p where p.agente_id = a.id) as permisos
       from finperz_privado.credenciales_mcp c join public.agentes a on a.id = c.agente_id where c.id = ${id}`)
       .toEqual([{ nombre: 'Asistente anterior', persona_id: sesion.id, propia: true, permisos: 0 }]);
-    await tx`set local role finperz_mcp`;
+    await asumirRolDePrueba(tx, 'finperz_mcp');
     expect(await tx`select agente_id from public.canjear_credencial_mcp(${hash})`).toEqual([{ agente_id: id }]);
   });
 
@@ -673,6 +706,77 @@ test('criterios 3, 24 y 13: la delegación del contador se extingue y no vuelve;
   await comando('cambiar_permisos_contador', { sujeto_id: sujeto, usuario_id: sesionContador.id, permisos: ['ver', 'confirmar_propuestas'] });
   expect((await permisoDe(delContador.agente_id)).at(-1)).toMatchObject({ motivo_revocacion: 'perdida_de_acceso' });
   expect(await confirmarIa(delContador, '2026-11-10')).toEqual({ estado: 403, error: sinPermiso });
+
+  // Otorgar y retirar el acceso a la vez no deja una delegación viva, en ninguno de los dos órdenes.
+  const acceso = (permisos: string[]) => comando('cambiar_permisos_contador', { sujeto_id: sujeto, usuario_id: sesionContador.id, permisos });
+  const vigentes = async () => (await conPostgres((bd) => bd`
+    select id from public.permisos_agente where agente_id = ${delContador.agente_id} and revocado_en is null`)).length;
+  const otorgaPrimero = async () => {
+    const otorgamiento = transaccionRetenida(async (tx) => {
+      await comoAprobadorSQL(tx, sesion.id, { actor_tipo: 'persona', canal: 'app' });
+      await tx`select public.otorgar_permiso_agente(${randomUUID()}::uuid, ${delContador.agente_id}::uuid, ${libro}::uuid,
+        'confirmar_resumen_ventas_fudo')`;
+    });
+    const pid = await otorgamiento.lista;
+    const retiro = acceso(['ver']);
+    let espera: string;
+    try {
+      espera = await bloqueadoOTerminado(pid, retiro);
+    } finally {
+      otorgamiento.soltar();
+      await otorgamiento.fin;
+    }
+    await retiro;
+    return { espera, vigentes: await vigentes() };
+  };
+  const retiraPrimero = async () => {
+    const retiro = transaccionRetenida(async (tx) => {
+      await comoUsuarioSQL(tx, sesion.id, { actor_tipo: 'persona', canal: 'app' });
+      await enSql(tx, 'cambiar_permisos_contador', { sujeto_id: sujeto, usuario_id: sesionContador.id, permisos: ['ver'] });
+    });
+    const pid = await retiro.lista;
+    const otorgamiento = otorgar(delContador.agente_id)
+      .then(() => 'otorgado', (e: { codigo?: string; message?: string }) => `${e.codigo}: ${e.message}`);
+    let espera: string;
+    try {
+      espera = await bloqueadoOTerminado(pid, otorgamiento);
+    } finally {
+      retiro.soltar();
+      await retiro.fin;
+    }
+    return { espera, otorgamiento: await otorgamiento, vigentes: await vigentes() };
+  };
+  const sinPersona = 'conflicto: La persona en cuyo nombre actúa el agente no puede confirmar propuestas en este negocio.';
+  expect(await otorgaPrimero()).toEqual({ espera: 'bloqueado', vigentes: 0 });
+  expect((await permisoDe(delContador.agente_id)).at(-1)).toMatchObject({ motivo_revocacion: 'perdida_de_acceso' });
+  await acceso(['ver', 'confirmar_propuestas']);
+  expect(await retiraPrimero()).toEqual({ espera: 'bloqueado', otorgamiento: sinPersona, vigentes: 0 });
+  await acceso(['ver', 'confirmar_propuestas']);
+  // Control negativo: sin bloquear la membresía, en los dos órdenes queda un permiso vigente.
+  const SQL_OTORGAR = 'public.otorgar_permiso_agente(uuid,uuid,uuid,text)';
+  const [{ original }] = await conPostgres((bd) => bd<{ original: string }[]>`
+    select pg_get_functiondef(${SQL_OTORGAR}::regprocedure) as original`);
+  try {
+    await conPostgres((bd) => bd.begin((tx) => cambiarFuncion(tx, SQL_OTORGAR,
+      "'confirmar_propuestas' = any(m.permisos)\n    for share;", "'confirmar_propuestas' = any(m.permisos);")));
+    expect(await otorgaPrimero()).toEqual({ espera: 'terminado', vigentes: 1 });
+    await acceso(['ver']);
+    await acceso(['ver', 'confirmar_propuestas']);
+    expect(await retiraPrimero()).toEqual({ espera: 'terminado', otorgamiento: 'otorgado', vigentes: 1 });
+  } finally {
+    await conPostgres((bd) => bd.unsafe(original));
+  }
+  // El permiso que dejó el control negativo se extingue retirando el acceso otra vez.
+  await acceso(['ver', 'confirmar_propuestas']);
+  await acceso(['ver']);
+  await acceso(['ver', 'confirmar_propuestas']);
+  // Con el acceso humano restituido, el agente sigue sin permiso y puede importar.
+  expect(await vigentes()).toBe(0);
+  expect(await confirmarIa(delContador, '2026-11-10')).toEqual({ estado: 403, error: sinPermiso });
+  const movimiento = await archivoFudo('fudo_movimientos_caja', 'movimientos-contador-inventados.xlsx', {
+    'Movimientos de caja': [['Id', 'Fecha', 'Tipo', 'Monto', 'Comentario'], ['M-2', '21/11/2026', 'Egreso', '3', 'Retiro de prueba']],
+  });
+  expect(await ia(delContador, 'importar_fudo', { libro_id: libro, ...movimiento })).toMatchObject({ propuestas: 1, repetida: false });
 
   // El dueño no rota la credencial de otra persona, pero sí la puede revocar.
   await expect(crearCredencialAsistente(dueno, randomUUID(), {

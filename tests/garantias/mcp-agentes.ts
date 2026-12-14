@@ -105,9 +105,34 @@ export async function cambiarFuncion(tx: TransaccionPrueba, firma: string, anter
   await tx.unsafe(definicion.replace(anterior, nuevo));
 }
 
+type RolDePrueba = 'finperz_aprobador' | 'finperz_mcp';
+const concedidos = new WeakMap<TransaccionPrueba, Set<RolDePrueba>>();
+
+/**
+ * Asume un rol del motor. En el Postgres de Supabase (`pnpm db:start`) el usuario de pruebas no es
+ * superusuario y administra el rol sin poder asumirlo: la concesión es temporal, como en mcp.test.ts
+ * y periodos.test.ts, y se deshace con la transacción o con `devolverRolesDePrueba`.
+ */
+export async function asumirRolDePrueba(tx: TransaccionPrueba, rol: RolDePrueba) {
+  await tx`reset role`;
+  const [permiso] = await tx<{ puede: boolean }[]>`select pg_has_role(current_user, ${rol}, 'SET') as puede`;
+  if (!permiso.puede) {
+    await tx`grant ${tx(rol)} to current_user with inherit false, set true`;
+    concedidos.set(tx, (concedidos.get(tx) ?? new Set()).add(rol));
+  }
+  await tx`set local role ${tx(rol)}`;
+}
+
+/** Antes de confirmar una transacción, quita las concesiones temporales para que no queden guardadas. */
+export async function devolverRolesDePrueba(tx: TransaccionPrueba) {
+  await tx`reset role`;
+  for (const rol of concedidos.get(tx) ?? []) await tx`revoke ${tx(rol)} from current_user`;
+  concedidos.delete(tx);
+}
+
 /** Claims de una persona con el rol que usa el motor para las gestiones con segundo factor. */
 export async function comoAprobadorSQL(tx: TransaccionPrueba, usuarioId: string, contexto: Record<string, string>) {
-  await tx`set local role finperz_aprobador`;
+  await asumirRolDePrueba(tx, 'finperz_aprobador');
   await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: usuarioId, role: 'authenticated', aal: 'aal2', ...contexto })}, true)`;
 }
 
@@ -149,6 +174,26 @@ export function transaccionRetenida(antes: (tx: TransaccionPrueba) => Promise<un
     await antes(tx);
     avisar(pid);
     await liberada;
+    await devolverRolesDePrueba(tx);
   })).catch((e: unknown) => { fallar(e); throw e; });
   return { lista, soltar, fin };
+}
+
+/**
+ * Para los controles negativos de una carrera: dice si `pedido` quedó esperando a la transacción
+ * `pid` o si terminó sin esperarla (lo que pasa cuando se quita el bloqueo).
+ */
+export async function bloqueadoOTerminado(pid: number, pedido: Promise<unknown>): Promise<'bloqueado' | 'terminado'> {
+  let terminado = false;
+  pedido.then(() => { terminado = true; }, () => { terminado = true; });
+  return conPostgres(async (bd) => {
+    for (let intento = 0; intento < 400; intento++) {
+      if (terminado) return 'terminado';
+      const [{ esperando }] = await bd<{ esperando: number }[]>`
+        select count(*)::int as esperando from pg_stat_activity a where ${pid} = any(pg_blocking_pids(a.pid))`;
+      if (esperando > 0) return 'bloqueado';
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error('El pedido ni esperó a la otra transacción ni terminó.');
+  });
 }

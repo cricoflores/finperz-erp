@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 
 import { DELETE as borrarCuenta, PATCH as desactivarCuenta } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/route';
@@ -192,7 +192,7 @@ beforeAll(async () => {
       values (${cafeId}, ${dueno.id}, 'Asistente de prueba', ${dueno.id}) returning id`;
     const [{ id: credencial }] = await bd<{ id: string }[]>`
       insert into finperz_privado.credenciales_mcp (sujeto_id, creador_id, nombre, hash, vence_en, agente_id)
-      values (${cafeId}, ${dueno.id}, 'Asistente de prueba', repeat('a', 64), statement_timestamp() + interval '1 day', ${agente})
+      values (${cafeId}, ${dueno.id}, 'Asistente de prueba', ${randomBytes(32).toString('hex')}, statement_timestamp() + interval '1 day', ${agente})
       returning id`;
     const [{ id: permisoAgente }] = await bd<{ id: string }[]>`
       insert into public.permisos_agente (sujeto_id, agente_id, libro_id, tarea, otorgado_por)
