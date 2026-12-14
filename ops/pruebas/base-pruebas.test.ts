@@ -409,6 +409,23 @@ test('problemasDeBasePreparada y modos de actualización: frenan en base vacía,
       return Reflect.get(target, prop, receiver);
     },
   }) as unknown as Sql;
+  const sinPermisoAuthid = (tx: Sql) => new Proxy(tx, {
+    get(target, prop, receiver) {
+      if (prop === 'end') return async () => {};
+      return Reflect.get(target, prop, receiver);
+    },
+    apply(target, thisArg, argArray) {
+      const partes = Array.isArray(argArray[0]) ? argArray[0].join(' ') : '';
+      if (partes.includes('pg_catalog.pg_authid') && !partes.includes('has_table_privilege')) {
+        return Promise.reject(Object.assign(new Error('permission denied for table pg_authid'), { code: '42501' }));
+      }
+      const resultado = Reflect.apply(target as unknown as (...args: unknown[]) => Promise<Record<string, unknown>[]>, thisArg, argArray);
+      if (partes.includes('puedeLeerAuthid')) {
+        return resultado.then((filas) => filas.map((fila) => ({ ...fila, puedeLeerAuthid: false })));
+      }
+      return resultado;
+    },
+  }) as unknown as Sql;
 
   await conPostgres(async (sql) => {
     // Control negativo 1 (punta a punta, Arquitecto t8): base vacía → frena con código 1 y ::error antes de migrar.
@@ -467,6 +484,21 @@ test('problemasDeBasePreparada y modos de actualización: frenan en base vacía,
     })).toBe(1);
     expect(lineasSinClave.some((l) => l.includes('finperz_motor no tiene contraseña configurada'))).toBe(true);
     expect(lineasSinClave.some((l) => l.includes('✓ Base ya preparada'))).toBe(false);
+
+    // Control negativo 3b (Codex + Security Reviewer): sin permiso para leer pg_authid,
+    // con finperz_motor en LOGIN PASSWORD NULL → frena con código 1 y mensaje claro (no pasa ni recomienda borrar el proyecto).
+    const txSinAuthid = sinPermisoAuthid(tx);
+    expect(await problemasDeBasePreparada(txSinAuthid)).toEqual([
+      'no se pudo verificar si finperz_motor tiene contraseña configurada (sin permiso para leer pg_catalog.pg_authid)',
+    ]);
+    const lineasSinAuthid: string[] = [];
+    expect(await ejecutar('revisar-actualizacion', entornoMain, {
+      pedir: responder(503), conectar: () => txSinAuthid, escribir: (linea) => lineasSinAuthid.push(linea),
+    })).toBe(1);
+    expect(lineasSinAuthid.some((l) => l.startsWith('::error title=Actualizar base de pruebas::No se pudo verificar la contraseña de finperz_motor y la base no se tocó.'))).toBe(true);
+    expect(lineasSinAuthid.some((l) => l.includes('sin permiso para leer pg_catalog.pg_authid'))).toBe(true);
+    expect(lineasSinAuthid.some((l) => l.includes('Borrá el proyecto de pruebas'))).toBe(false);
+    expect(lineasSinAuthid.some((l) => l.includes('✓ Base ya preparada'))).toBe(false);
 
     // Control negativo 4: sin el rol finperz_motor → frena.
     await tx.unsafe('alter role finperz_motor rename to finperz_motor_ausente');

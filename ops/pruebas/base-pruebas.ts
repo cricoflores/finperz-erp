@@ -192,20 +192,21 @@ export async function problemasDeBasePreparada(sql: Sql) {
       has_table_privilege(current_user, 'pg_catalog.pg_authid', 'SELECT') as "puedeLeerAuthid"`;
   const migraciones = estado.historial
     ? (await sql<{ n: number }[]>`select count(*)::int as n from supabase_migrations.schema_migrations`)[0].n : 0;
-  // En Postgres local (superusuario) comprobamos que finperz_motor tenga contraseña cargada;
-  // en Supabase alojado postgres no puede leer pg_authid, así que evitamos fallar con 42501.
-  const motorSinClave = estado.motorExiste && estado.motorLogin && estado.puedeLeerAuthid
-    ? !(await sql<{ tiene: boolean }[]>`
-        select rolpassword is not null as tiene from pg_catalog.pg_authid where rolname = 'finperz_motor'`)[0]?.tiene
-    : false;
+  // Si el administrador no puede leer pg_authid, no se da por válida la contraseña: se frena con un mensaje claro.
+  const problemaMotor = !estado.motorExiste
+    ? 'no existe el rol finperz_motor'
+    : !estado.motorLogin
+      ? 'finperz_motor no tiene login habilitado'
+      : !estado.puedeLeerAuthid
+        ? 'no se pudo verificar si finperz_motor tiene contraseña configurada (sin permiso para leer pg_catalog.pg_authid)'
+        : !(await sql<{ tiene: boolean }[]>`
+            select rolpassword is not null as tiene from pg_catalog.pg_authid where rolname = 'finperz_motor'`)[0]?.tiene
+          ? 'finperz_motor no tiene contraseña configurada'
+          : '';
   return [
     estado.privado ? '' : 'no existe el esquema finperz_privado',
     migraciones > 0 ? '' : 'no hay migraciones aplicadas todavía',
-    !estado.motorExiste
-      ? 'no existe el rol finperz_motor'
-      : !estado.motorLogin
-        ? 'finperz_motor no tiene login habilitado'
-        : motorSinClave ? 'finperz_motor no tiene contraseña configurada' : '',
+    problemaMotor,
   ].filter(Boolean);
 }
 
@@ -323,9 +324,12 @@ async function principal(modo: string, entorno: Record<string, string | undefine
       const problemas = await problemasDeBasePreparada(sql);
       if (problemas.length) {
         const vacia = problemas.includes('no existe el esquema finperz_privado') && problemas.includes('no hay migraciones aplicadas todavía');
+        const sinPermisoClave = problemas.length === 1 && problemas[0].startsWith('no se pudo verificar si finperz_motor tiene contraseña configurada');
         const titulo = vacia
           ? 'La base no está preparada y no se tocó. Corré primero «Preparar base de pruebas»'
-          : 'La base quedó a medio preparar y no se tocó. Borrá el proyecto de pruebas y creá uno nuevo para correr «Preparar base de pruebas»';
+          : sinPermisoClave
+            ? 'No se pudo verificar la contraseña de finperz_motor y la base no se tocó. Revisá los permisos de la conexión administrativa'
+            : 'La base quedó a medio preparar y no se tocó. Borrá el proyecto de pruebas y creá uno nuevo para correr «Preparar base de pruebas»';
         fallar(titulo, problemas);
       }
       escribir('✓ Base ya preparada con finperz_motor habilitado: se pueden aplicar las migraciones nuevas');
