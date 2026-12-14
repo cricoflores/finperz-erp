@@ -771,7 +771,8 @@ declare
   v_capital_vigente bigint := 0;
   v_prestamo_vigente bigint := 0;
   v_deuda_vigente bigint := 0;
-  v_corte_numero integer := 0;
+  v_corte_pres integer := 0;
+  v_corte_deuda integer := 0;
 begin
   select * into strict v_libro_personal from public.libros where id = p_libro_personal;
   select * into strict v_negocio from public.sujetos where id = p_negocio_sujeto;
@@ -780,12 +781,6 @@ begin
   from public.libros
   where sujeto_id = p_negocio_sujeto and plan = 'negocio'
   limit 1;
-
-  if v_libro_negocio.id is not null then
-    select coalesce(max(a.numero), 0) into v_corte_numero
-    from public.asientos a
-    where a.libro_id = v_libro_negocio.id;
-  end if;
 
   v_padre_inv := finperz_privado.cuenta_por_rol(p_libro_personal, 'inversion_negocios');
   v_padre_pres := finperz_privado.cuenta_por_rol(p_libro_personal, 'prestamos_a_negocios');
@@ -878,9 +873,11 @@ begin
                 and ov.tipo = 'devolucion_prestamo_a_negocio'
                 and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
                 and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
-            ), 0)
-        into v_prestamo_vigente
+            ), 0),
+          coalesce(max(a.numero), 0)::integer
+        into v_prestamo_vigente, v_corte_pres
         from public.renglones r
+        join public.asientos a on a.id = r.asiento_id
         where r.cuenta_id = v_cta_deudas_socios_neg.id;
 
         if v_prestamo_vigente > 0 then
@@ -897,13 +894,11 @@ begin
             'app'
           );
 
-          if v_corte_numero > 0 then
-            insert into finperz_privado.aperturas_espejo (
-              negocio_libro_id, rol_espejo, personal_libro_id, corte_numero_asiento
-            ) values (
-              v_libro_negocio.id, 'prestamos_a_negocios', p_libro_personal, v_corte_numero
-            ) on conflict do nothing;
-          end if;
+          insert into finperz_privado.aperturas_espejo (
+            negocio_libro_id, rol_espejo, personal_libro_id, corte_numero_asiento
+          ) values (
+            v_libro_negocio.id, 'prestamos_a_negocios', p_libro_personal, v_corte_pres
+          ) on conflict do nothing;
         end if;
       end if;
     end if;
@@ -939,9 +934,11 @@ begin
                 and ov.tipo = 'devolucion_prestamo_de_negocio'
                 and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
                 and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
-            ), 0)
-        into v_deuda_vigente
+            ), 0),
+          coalesce(max(a.numero), 0)::integer
+        into v_deuda_vigente, v_corte_deuda
         from public.renglones r
+        join public.asientos a on a.id = r.asiento_id
         where r.cuenta_id = v_cta_socios_neg.id;
 
         if v_deuda_vigente > 0 then
@@ -958,13 +955,11 @@ begin
             'app'
           );
 
-          if v_corte_numero > 0 then
-            insert into finperz_privado.aperturas_espejo (
-              negocio_libro_id, rol_espejo, personal_libro_id, corte_numero_asiento
-            ) values (
-              v_libro_negocio.id, 'deudas_con_negocios', p_libro_personal, v_corte_numero
-            ) on conflict do nothing;
-          end if;
+          insert into finperz_privado.aperturas_espejo (
+            negocio_libro_id, rol_espejo, personal_libro_id, corte_numero_asiento
+          ) values (
+            v_libro_negocio.id, 'deudas_con_negocios', p_libro_personal, v_corte_deuda
+          ) on conflict do nothing;
         end if;
       end if;
     end if;
@@ -1173,6 +1168,8 @@ declare
   v_creadas integer := 0;
   v_fecha_arranque date;
   v_negocio record;
+  v_negocios_bloqueados uuid[] := '{}';
+  v_negocio_id uuid;
 begin
   if v_usuario is null or coalesce(auth.jwt()->>'aal', '') <> 'aal2' then
     raise insufficient_privilege;
@@ -1180,14 +1177,19 @@ begin
 
   -- Bloquear primero los libros de los negocios unipersonales de la persona (ordenados por id)
   -- antes de crear o tomar el libro personal: evita carreras con registrar_operacion_vinculada
-  -- del contador y respeta el orden negocio -> personal (sin deadlocks).
-  perform 1
-  from public.libros l
-  join public.sujetos s on s.id = l.sujeto_id
-  join public.membresias m on m.sujeto_id = s.id and m.usuario_id = v_usuario and m.rol = 'dueño'
-  where l.plan = 'negocio' and s.clase = 'negocio' and s.tipo = 'persona_humana'
-  order by l.id
-  for update;
+  -- del contador, respeta el orden negocio -> personal (sin deadlocks) y fija el conjunto exacto
+  -- de negocios bloqueados que entran en esta activación (sin segunda consulta sin lock).
+  select coalesce(array_agg(sub.sujeto_id order by sub.libro_id), '{}'::uuid[])
+  into v_negocios_bloqueados
+  from (
+    select s.id as sujeto_id, l.id as libro_id
+    from public.libros l
+    join public.sujetos s on s.id = l.sujeto_id
+    join public.membresias m on m.sujeto_id = s.id and m.usuario_id = v_usuario and m.rol = 'dueño'
+    where l.plan = 'negocio' and s.clase = 'negocio' and s.tipo = 'persona_humana'
+    order by l.id
+    for update of l
+  ) sub;
 
   -- Si la persona ya tiene su sujeto personal (creado por cuestionario o antes), lo reusamos.
   select s.id, l.id into v_sujeto_id, v_libro_id
@@ -1264,6 +1266,7 @@ begin
     join public.asientos a on a.id = ov.asiento_negocio_id
     join public.sujetos s on s.id = ov.negocio_sujeto_id
     where ov.persona_usuario_id = v_usuario
+      and ov.negocio_sujeto_id = any(v_negocios_bloqueados)
       and ov.estado_espejo = 'sin_libro_personal'
       and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
   loop
@@ -1288,15 +1291,10 @@ begin
     end if;
   end loop;
 
-  -- Asegurar cuentas espejo para cada negocio unipersonal del que esta persona es dueña
+  -- Asegurar cuentas espejo únicamente para los negocios efectivamente bloqueados en el paso 1
   -- (después de clasificar M4 para que lo anterior al arranque entre en la apertura sin doble conteo).
-  for v_negocio in
-    select s.id
-    from public.sujetos s
-    join public.membresias m on m.sujeto_id = s.id and m.usuario_id = v_usuario and m.rol = 'dueño'
-    where s.clase = 'negocio' and s.tipo = 'persona_humana'
-  loop
-    perform finperz_privado.asegurar_cuentas_espejo_negocio(v_libro_id, v_negocio.id);
+  foreach v_negocio_id in array v_negocios_bloqueados loop
+    perform finperz_privado.asegurar_cuentas_espejo_negocio(v_libro_id, v_negocio_id);
   end loop;
 
   return jsonb_build_object(

@@ -1,8 +1,8 @@
 diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 --- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 +++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -912,7 +912,7 @@
-         from public.renglones r
+@@ -936,7 +936,7 @@
+         join public.asientos a on a.id = r.asiento_id
          where r.cuenta_id = v_cta_socios_neg.id;
  
 -        if v_deuda_vigente > 0 then

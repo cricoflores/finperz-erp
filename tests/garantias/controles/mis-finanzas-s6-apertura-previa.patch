@@ -1,6 +1,7 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 --- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 +++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -1105,25 +1105,19 @@
+@@ -1265,25 +1265,19 @@
        and ov.estado_espejo = 'sin_libro_personal'
        and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
    loop
@@ -37,4 +38,4 @@
 +    );
    end loop;
  
-   -- Asegurar cuentas espejo para cada negocio unipersonal del que esta persona es dueña
+   -- Asegurar cuentas espejo únicamente para los negocios efectivamente bloqueados en el paso 1

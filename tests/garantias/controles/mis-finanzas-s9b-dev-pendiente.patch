@@ -1,7 +1,7 @@
 diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 --- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 +++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -900,14 +900,6 @@
+@@ -924,14 +924,7 @@
                  and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
                  and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
              ), 0)
@@ -12,7 +12,8 @@ diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/
 -                and ov.tipo = 'devolucion_prestamo_de_negocio'
 -                and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
 -                and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
--            ), 0)
-         into v_deuda_vigente
+-            ), 0),
++          ,
+           coalesce(max(a.numero), 0)::integer
+         into v_deuda_vigente, v_corte_deuda
          from public.renglones r
-         where r.cuenta_id = v_cta_socios_neg.id;

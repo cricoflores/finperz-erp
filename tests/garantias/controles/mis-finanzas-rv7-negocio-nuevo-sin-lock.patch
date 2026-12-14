@@ -1,0 +1,19 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1291,8 +1291,13 @@
+ 
+   -- Asegurar cuentas espejo únicamente para los negocios efectivamente bloqueados en el paso 1
+   -- (después de clasificar M4 para que lo anterior al arranque entre en la apertura sin doble conteo).
+-  foreach v_negocio_id in array v_negocios_bloqueados loop
+-    perform finperz_privado.asegurar_cuentas_espejo_negocio(v_libro_id, v_negocio_id);
++  for v_negocio in
++    select s.id
++    from public.sujetos s
++    join public.membresias m on m.sujeto_id = s.id and m.usuario_id = v_usuario and m.rol = 'dueño'
++    where s.clase = 'negocio' and s.tipo = 'persona_humana'
++  loop
++    perform finperz_privado.asegurar_cuentas_espejo_negocio(v_libro_id, v_negocio.id);
+   end loop;
+ 
+   return jsonb_build_object(
