@@ -174,29 +174,38 @@ export async function problemasDeBaseNueva(sql: Sql) {
   ].filter(Boolean);
 }
 
-// Una base lista para actualizar ya pasó por «Preparar base de pruebas»: tiene esquema, migraciones y finperz_motor con login.
+// Una base lista para actualizar ya pasó por «Preparar base de pruebas»: tiene esquema, migraciones y finperz_motor con login y contraseña.
 export async function problemasDeBasePreparada(sql: Sql) {
+  const [{ usuario }] = await sql<{ usuario: string }[]>`select current_user as usuario`;
+  if (usuario !== 'postgres') return ['la conexión no es la de administración (postgres)'];
   const [estado] = await sql<{
-    usuario: string;
     privado: boolean;
     historial: boolean;
     motorExiste: boolean;
     motorLogin: boolean;
+    puedeLeerAuthid: boolean;
   }[]>`
-    select current_user as usuario,
-      exists (select from pg_namespace where nspname = 'finperz_privado') as privado,
+    select exists (select from pg_namespace where nspname = 'finperz_privado') as privado,
       to_regclass('supabase_migrations.schema_migrations') is not null as historial,
       exists (select from pg_roles where rolname = 'finperz_motor') as "motorExiste",
-      coalesce((select rolcanlogin from pg_roles where rolname = 'finperz_motor'), false) as "motorLogin"`;
+      coalesce((select rolcanlogin from pg_roles where rolname = 'finperz_motor'), false) as "motorLogin",
+      has_table_privilege(current_user, 'pg_catalog.pg_authid', 'SELECT') as "puedeLeerAuthid"`;
   const migraciones = estado.historial
     ? (await sql<{ n: number }[]>`select count(*)::int as n from supabase_migrations.schema_migrations`)[0].n : 0;
+  // En Postgres local (superusuario) comprobamos que finperz_motor tenga contraseña cargada;
+  // en Supabase alojado postgres no puede leer pg_authid, así que evitamos fallar con 42501.
+  const motorSinClave = estado.motorExiste && estado.motorLogin && estado.puedeLeerAuthid
+    ? !(await sql<{ tiene: boolean }[]>`
+        select rolpassword is not null as tiene from pg_catalog.pg_authid where rolname = 'finperz_motor'`)[0]?.tiene
+    : false;
   return [
-    estado.usuario === 'postgres' ? '' : 'la conexión no es la de administración (postgres)',
     estado.privado ? '' : 'no existe el esquema finperz_privado',
     migraciones > 0 ? '' : 'no hay migraciones aplicadas todavía',
     !estado.motorExiste
       ? 'no existe el rol finperz_motor'
-      : estado.motorLogin ? '' : 'finperz_motor no tiene login habilitado',
+      : !estado.motorLogin
+        ? 'finperz_motor no tiene login habilitado'
+        : motorSinClave ? 'finperz_motor no tiene contraseña configurada' : '',
   ].filter(Boolean);
 }
 
@@ -312,7 +321,13 @@ async function principal(modo: string, entorno: Record<string, string | undefine
       escribir(`✓ Roles en orden y ${versionesDelRepo().length} migraciones del repo aplicadas`);
     } else if (modo === 'revisar-actualizacion') {
       const problemas = await problemasDeBasePreparada(sql);
-      if (problemas.length) fallar('La base no está preparada y no se tocó. Corré primero «Preparar base de pruebas»', problemas);
+      if (problemas.length) {
+        const vacia = problemas.includes('no existe el esquema finperz_privado') && problemas.includes('no hay migraciones aplicadas todavía');
+        const titulo = vacia
+          ? 'La base no está preparada y no se tocó. Corré primero «Preparar base de pruebas»'
+          : 'La base quedó a medio preparar y no se tocó. Borrá el proyecto de pruebas y creá uno nuevo para correr «Preparar base de pruebas»';
+        fallar(titulo, problemas);
+      }
       escribir('✓ Base ya preparada con finperz_motor habilitado: se pueden aplicar las migraciones nuevas');
     } else {
       const problemas = await verificarBase(sql);
