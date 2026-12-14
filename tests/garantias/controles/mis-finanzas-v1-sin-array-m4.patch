@@ -1,0 +1,11 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1300,7 +1300,6 @@
+     join public.asientos a on a.id = ov.asiento_negocio_id
+     join public.sujetos s on s.id = ov.negocio_sujeto_id
+     where ov.persona_usuario_id = v_usuario
+-      and ov.negocio_sujeto_id = any(v_negocios_bloqueados)
+       and ov.estado_espejo = 'sin_libro_personal'
+       and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
+   loop

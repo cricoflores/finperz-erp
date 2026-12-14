@@ -1,10 +1,10 @@
 --- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 +++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -768,7 +768,6 @@
+@@ -821,7 +821,6 @@
                where ov.negocio_libro_id = v_libro_negocio.id
                  and ov.tipo = 'aporte'
                  and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
 -                and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
-             ), 0)
-         into v_capital_vigente
-         from public.renglones r
+             ), 0),
+           coalesce(max(a.numero), 0)::integer
+         into v_capital_vigente, v_corte_inv

@@ -1,9 +1,9 @@
 diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 --- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 +++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -2462,10 +2462,14 @@
-         from public.asientos a
-         where a.id = new.revierte_a;
+@@ -2514,10 +2514,14 @@
+             end;
+         end if;
  
          if v_neto_pres <> 0 and exists (
            select 1

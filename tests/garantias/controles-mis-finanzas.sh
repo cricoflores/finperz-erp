@@ -169,5 +169,11 @@ probar_control_sql tests/garantias/controles/mis-finanzas-rv8-negocio-manual-deu
 probar_control_sql tests/garantias/controles/mis-finanzas-rv7-manual-s9-prestamo.patch 'Reversa comercial manual absorbida por apertura S9/S9b' 'no se puede revertir todavía'
 probar_control_sql tests/garantias/controles/mis-finanzas-rv7-manual-s9b-deuda.patch 'Reversa comercial manual absorbida por apertura S9/S9b' 'no se puede revertir todavía'
 probar_control_sql tests/garantias/controles/mis-finanzas-rv7-corte-concurrente.patch 'Concurrencia corte efectivo S9/S9b' 'no se puede revertir todavía'
-probar_control_sql tests/garantias/controles/mis-finanzas-rv7-negocio-nuevo-sin-lock.patch 'Concurrencia negocio nuevo durante activación' 'to be undefined'
+probar_control_sql tests/garantias/controles/mis-finanzas-rv7-negocio-nuevo-sin-lock.patch 'Concurrencia negocio nuevo durante activación' 'to have a length of 3'
+probar_control_sql tests/garantias/controles/mis-finanzas-n1-corte-saldo-cero-prestamo.patch 'Reversa comercial manual devuelta del todo antes de activar' 'no se puede revertir todavía'
+probar_control_sql tests/garantias/controles/mis-finanzas-n1-corte-saldo-cero-deuda.patch 'Reversa comercial manual devuelta del todo antes de activar' 'no se puede revertir todavía'
+probar_control_sql tests/garantias/controles/mis-finanzas-rv7-primera-activacion-negocio-nuevo.patch 'Concurrencia primera activación' 'to be defined'
+probar_control_sql tests/garantias/controles/mis-finanzas-rv7-manual-capital-apertura.patch 'Reversa comercial manual de capital absorbida por apertura' 'no se puede revertir todavía'
+probar_control_sql tests/garantias/controles/mis-finanzas-v2-corte-min.patch 'Reversa comercial manual devuelta del todo antes de activar' 'no se puede revertir todavía'
+probar_control_sql tests/garantias/controles/mis-finanzas-v1-sin-array-m4.patch 'Invariante M4' "expected 'incluida_en_apertura' to be 'sin_libro_personal'"
 comprobar_arbol_limpio

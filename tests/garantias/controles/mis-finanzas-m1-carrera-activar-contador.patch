@@ -1,11 +1,11 @@
 diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 --- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 +++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -1186,7 +1186,6 @@
-     join public.membresias m on m.sujeto_id = s.id and m.usuario_id = v_usuario and m.rol = 'dueño'
-     where l.plan = 'negocio' and s.clase = 'negocio' and s.tipo = 'persona_humana'
-     order by l.id
--    for update of l
-   ) sub;
+@@ -1203,7 +1203,6 @@
+         and s.tipo = 'persona_humana'
+         and not (s.id = any(v_negocios_bloqueados))
+       order by l.id
+-      for update of l
+     ) sub;
  
-   -- Si la persona ya tiene su sujeto personal (creado por cuestionario o antes), lo reusamos.
+     exit when cardinality(v_negocios_nuevos) = 0;

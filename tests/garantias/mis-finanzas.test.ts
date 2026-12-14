@@ -4345,21 +4345,15 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
     await connBloqueo;
     await activarConcurrente;
 
-    // La activación concurrente NO debe abrir un negocio que no estaba bloqueado en el paso 1.
-    const estadoTrasConcurrente = await consultarMisFinanzas(actor, hoy.slice(0, 7));
-    expect(estadoTrasConcurrente.cuentas.find((c) => c.nombre === 'Préstamo a Taller Nuevo V9')).toBeUndefined();
-    expect(estadoTrasConcurrente.cuentas.find((c) => c.nombre === 'Deuda con Taller Nuevo V9')).toBeUndefined();
-
-    // Al incorporar el negocio nuevo bajo bloqueo FOR UPDATE, abre ambos saldos CON sus dos filas de corte.
-    await ejecutarComando(actor, 'inicializar_mis_finanzas', randomUUID(), { nombre: 'Elena Inventada' });
-
+    // El bucle de estabilización bloquea el negocio nuevo FOR UPDATE antes de abrirlo:
+    // queda abierto en la primera pasada CON sus tres filas de corte y 409 en ambos sentidos.
     const cortes = await conPostgres((bd) => bd<{ rol_espejo: string; corte_numero_asiento: number }[]>`
       select rol_espejo, corte_numero_asiento
       from finperz_privado.aperturas_espejo
       where negocio_libro_id = ${neg2LibroId}::uuid
       order by rol_espejo
     `);
-    expect(cortes).toHaveLength(2);
+    expect(cortes).toHaveLength(3);
 
     // Revertir ambos originales desde el negocio devuelve 409 tanto al contador (G5) como al titular.
     for (const [etiqueta, asientoId] of [
@@ -4406,5 +4400,521 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
     const estadoFinalV9 = await consultarMisFinanzas(actor, hoy.slice(0, 7));
     expect(estadoFinalV9.cuentas.find((c) => c.nombre === 'Préstamo a Taller Nuevo V9')!.saldo_centavos).toBe('5000000');
     expect(estadoFinalV9.cuentas.find((c) => c.nombre === 'Deuda con Taller Nuevo V9')!.saldo_centavos).toBe('3000000');
+  }, 45_000);
+
+  test('Reversa comercial manual devuelta del todo antes de activar (N1): guarda corte en saldo $0 y rechaza revertir devoluciones', async () => {
+    const hoy = await hoyArgentina();
+    const correo = `n1.saldocero-${randomUUID().slice(0, 8)}@ejemplo.test`;
+    const sesion = await entrar(correo, true);
+    const actor = await UsuarioAutenticado.desdeToken(sesion.token, 'app');
+
+    await ejecutarComando(actor, 'responder_vos', randomUUID(), { nombre: 'Lucía Inventada' });
+    await ejecutarComando(actor, 'responder_finanzas', randomUUID(), {
+      lleva_finanzas_personales: false,
+      cuentas_personales: [],
+      uso_mixto: [],
+    });
+
+    const neg = await conEstado(
+      crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
+        nombre: 'Estudio Saldo Cero N1',
+        tipo: 'persona_humana',
+        cuit: '27444444687',
+        condicion: 'monotributo',
+        categoria: 'C',
+        desde: '2026-01-01',
+      })),
+      201,
+    );
+    const suj = (await consultarSujeto(actor, neg.id, null)) as unknown as {
+      libros: { id: string; nombre: string }[];
+    };
+    const negLibroId = suj.libros.find((l) => l.nombre === 'Negocio')!.id;
+    await ejecutarComando(actor, 'cargar_plan_gastronomia', randomUUID(), { libro_id: negLibroId });
+
+    await conPostgres((bd) => bd`
+      insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+      values (${neg.id}::uuid, ${contadorSesion.id}::uuid, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])
+    `);
+
+    const [ctas] = await conPostgres((bd) => bd<{
+      caja_id: string;
+      capital_id: string;
+      deudas_socios_id: string;
+      socios_id: string;
+    }[]>`
+      select
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'caja') as caja_id,
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'capital') as capital_id,
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'deudas_socios') as deudas_socios_id,
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'socios') as socios_id
+    `);
+
+    // Antes de activar Mis finanzas: préstamo manual de $50.000 devuelto del todo ($50.000)
+    // y deuda manual de $30.000 devuelta del todo ($30.000). Ambos quedan en saldo vigente $0.
+    await ejecutarComando(actor, 'registrar_asiento', randomUUID(), {
+      libro_id: negLibroId,
+      fecha: hoy,
+      tipo: 'manual',
+      motivo: 'Capital inicial Estudio N1',
+      renglones: [
+        { cuenta_id: ctas.caja_id, debe: '10000000' },
+        { cuenta_id: ctas.capital_id, haber: '10000000' },
+      ],
+    });
+    await ejecutarComando(contadorActor, 'registrar_asiento', randomUUID(), {
+      libro_id: negLibroId,
+      fecha: hoy,
+      tipo: 'manual',
+      motivo: 'Préstamo manual previo N1',
+      renglones: [
+        { cuenta_id: ctas.caja_id, debe: '5000000' },
+        { cuenta_id: ctas.deudas_socios_id, haber: '5000000' },
+      ],
+    });
+    const devPresManual = (await ejecutarComando(contadorActor, 'registrar_asiento', randomUUID(), {
+      libro_id: negLibroId,
+      fecha: hoy,
+      tipo: 'manual',
+      motivo: 'Devolución total préstamo manual N1',
+      renglones: [
+        { cuenta_id: ctas.deudas_socios_id, debe: '5000000' },
+        { cuenta_id: ctas.caja_id, haber: '5000000' },
+      ],
+    })) as { id: string };
+    await ejecutarComando(contadorActor, 'registrar_asiento', randomUUID(), {
+      libro_id: negLibroId,
+      fecha: hoy,
+      tipo: 'manual',
+      motivo: 'Deuda manual previa N1',
+      renglones: [
+        { cuenta_id: ctas.socios_id, debe: '3000000' },
+        { cuenta_id: ctas.caja_id, haber: '3000000' },
+      ],
+    });
+    const devDeudaManual = (await ejecutarComando(contadorActor, 'registrar_asiento', randomUUID(), {
+      libro_id: negLibroId,
+      fecha: hoy,
+      tipo: 'manual',
+      motivo: 'Devolución total deuda manual N1',
+      renglones: [
+        { cuenta_id: ctas.caja_id, debe: '3000000' },
+        { cuenta_id: ctas.socios_id, haber: '3000000' },
+      ],
+    })) as { id: string };
+
+    // Activar Mis finanzas: saldos de préstamo y deuda arrancan en $0, pero deben guardarse los dos cortes.
+    await ejecutarComando(actor, 'inicializar_mis_finanzas', randomUUID(), { nombre: 'Lucía Inventada' });
+
+    // Revertir las devoluciones manuales debe fallar con 409 tanto al contador (G5) como al titular.
+    for (const [etiqueta, asientoId] of [
+      ['devolución manual préstamo N1', devPresManual.id],
+      ['devolución manual deuda N1', devDeudaManual.id],
+    ] as const) {
+      let msgContador = '';
+      try {
+        await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
+          asiento_id: asientoId,
+          fecha: hoy,
+          motivo: `Intento contador revertir ${etiqueta}`,
+        });
+      } catch (err) {
+        msgContador = err instanceof Error ? err.message : String(err);
+      }
+      expect(msgContador, `contador debe recibir 409 al revertir ${etiqueta}`).toMatch(
+        /no se puede revertir todavía\. Avisale al titular/i,
+      );
+      expect(msgContador).not.toMatch(/50\.000|30\.000|Mis finanzas/i);
+      expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
+
+      await expect(
+        ejecutarComando(actor, 'revertir_asiento', randomUUID(), {
+          asiento_id: asientoId,
+          fecha: hoy,
+          motivo: `Intento titular revertir ${etiqueta}`,
+        }),
+      ).rejects.toMatchObject({
+        codigo: 'conflicto',
+        message: expect.stringMatching(/incluida en la apertura de Mis finanzas/i),
+      });
+    }
+
+    const cortes = await conPostgres((bd) => bd<{ rol_espejo: string; corte_numero_asiento: number }[]>`
+      select rol_espejo, corte_numero_asiento
+      from finperz_privado.aperturas_espejo
+      where negocio_libro_id = ${negLibroId}::uuid
+      order by rol_espejo
+    `);
+    expect(cortes).toHaveLength(3);
+    expect(cortes.map((c) => c.rol_espejo)).toEqual(['deudas_con_negocios', 'inversion_negocios', 'prestamos_a_negocios']);
+
+    // Ambos libros permanecen cuadrados en $0 y $0.
+    const [saldosNeg] = await conPostgres((bd) => bd<{ pres: string; deuda: string }[]>`
+      select
+        (select coalesce(sum(haber - debe), 0)::text from public.renglones where cuenta_id = ${ctas.deudas_socios_id}::uuid) as pres,
+        (select coalesce(sum(debe - haber), 0)::text from public.renglones where cuenta_id = ${ctas.socios_id}::uuid) as deuda
+    `);
+    expect(saldosNeg.pres).toBe('0');
+    expect(saldosNeg.deuda).toBe('0');
+
+    const estadoFinalN1 = await consultarMisFinanzas(actor, hoy.slice(0, 7));
+    expect(estadoFinalN1.cuentas.find((c) => c.nombre === 'Préstamo a Estudio Saldo Cero N1')!.saldo_centavos).toBe('0');
+    expect(estadoFinalN1.cuentas.find((c) => c.nombre === 'Deuda con Estudio Saldo Cero N1')!.saldo_centavos).toBe('0');
+  }, 45_000);
+
+  test('Concurrencia primera activación (Codex vuelta 10): préstamo vinculado en negocio nuevo durante la espera llega a la bandeja personal', async () => {
+    const hoy = await hoyArgentina();
+    const correo = `v10.primera-${randomUUID().slice(0, 8)}@ejemplo.test`;
+    const sesion = await entrar(correo, true);
+    const actor = await UsuarioAutenticado.desdeToken(sesion.token, 'app');
+
+    await ejecutarComando(actor, 'responder_vos', randomUUID(), { nombre: 'Martín Inventado' });
+    await ejecutarComando(actor, 'responder_finanzas', randomUUID(), {
+      lleva_finanzas_personales: false,
+      cuentas_personales: [],
+      uso_mixto: [],
+    });
+
+    // Negocio 1 previo, SIN libro personal todavía (primera activación).
+    const neg1 = await conEstado(
+      crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
+        nombre: 'Local Previo V10',
+        tipo: 'persona_humana',
+        cuit: '20444444690',
+        condicion: 'monotributo',
+        categoria: 'C',
+        desde: '2026-01-01',
+      })),
+      201,
+    );
+    const suj1 = (await consultarSujeto(actor, neg1.id, null)) as unknown as {
+      libros: { id: string; nombre: string }[];
+    };
+    const neg1LibroId = suj1.libros.find((l) => l.nombre === 'Negocio')!.id;
+    await ejecutarComando(actor, 'cargar_plan_gastronomia', randomUUID(), { libro_id: neg1LibroId });
+
+    // Conexión 1 retiene el bloqueo de Negocio 1 mientras corre la PRIMERA activación.
+    let avisarBloqueo!: () => void;
+    const bloqueoTomado = new Promise<void>((resolve) => { avisarBloqueo = resolve; });
+    let soltarBloqueo!: () => void;
+    const esperarLiberacion = new Promise<void>((resolve) => { soltarBloqueo = resolve; });
+
+    const connBloqueo = conPostgres(async (bd) => {
+      await bd.begin(async (tx) => {
+        await tx`select id from public.libros where id = ${neg1LibroId}::uuid for update`;
+        avisarBloqueo();
+        await esperarLiberacion;
+      });
+    });
+    await bloqueoTomado;
+
+    let neg2LibroId = '';
+    let ctas2!: { caja_id: string; capital_id: string; deudas_socios_id: string };
+
+    const activarPrimera = ejecutarComando(actor, 'inicializar_mis_finanzas', randomUUID(), { nombre: 'Martín Inventado' });
+    try {
+      let enEspera = false;
+      for (let i = 0; i < 60; i += 1) {
+        const filas = await conPostgres((bd) => bd<{ esperando: boolean }[]>`
+          select true as esperando
+          from pg_stat_activity
+          where wait_event_type = 'Lock'
+            and query ilike '%ejecutar_comando%'
+          limit 1
+        `);
+        if (filas.length > 0) {
+          enEspera = true;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(enEspera).toBe(true);
+
+      // Durante la espera se da de alta Negocio 2 y el contador registra un préstamo vinculado de $50.000 de hoy.
+      const neg2 = await conEstado(
+        crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
+          nombre: 'Local Nuevo V10',
+          tipo: 'persona_humana',
+          cuit: '20444444704',
+          condicion: 'monotributo',
+          categoria: 'C',
+          desde: '2026-01-01',
+        })),
+        201,
+      );
+      const suj2 = (await consultarSujeto(actor, neg2.id, null)) as unknown as {
+        libros: { id: string; nombre: string }[];
+      };
+      neg2LibroId = suj2.libros.find((l) => l.nombre === 'Negocio')!.id;
+      await ejecutarComando(actor, 'cargar_plan_gastronomia', randomUUID(), { libro_id: neg2LibroId });
+      await conPostgres((bd) => bd`
+        insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+        values (${neg2.id}::uuid, ${contadorSesion.id}::uuid, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])
+      `);
+      [ctas2] = await conPostgres((bd) => bd<{ caja_id: string; capital_id: string; deudas_socios_id: string }[]>`
+        select
+          (select id from public.cuentas where libro_id = ${neg2LibroId}::uuid and rol = 'caja') as caja_id,
+          (select id from public.cuentas where libro_id = ${neg2LibroId}::uuid and rol = 'capital') as capital_id,
+          (select id from public.cuentas where libro_id = ${neg2LibroId}::uuid and rol = 'deudas_socios') as deudas_socios_id
+      `);
+      await ejecutarComando(contadorActor, 'registrar_operacion_vinculada', randomUUID(), {
+        tipo: 'prestamo_a_negocio',
+        negocio_libro_id: neg2LibroId,
+        cuenta_negocio_id: ctas2.caja_id,
+        fecha: hoy,
+        monto_centavos: '5000000',
+      });
+    } finally {
+      soltarBloqueo();
+    }
+
+    await connBloqueo;
+    const initRes = (await activarPrimera) as { libro_id: string };
+
+    // Al terminar la primera activación, la propuesta del préstamo vinculado debe estar en la bandeja personal.
+    const estado = await consultarMisFinanzas(actor, hoy.slice(0, 7));
+    expect(estado.inicializado).toBe(true);
+    const propuesta = estado.propuestas_pendientes.find(
+      (p) => p.tipo_movimiento === 'prestamo_a_negocio_espejo' && p.monto_centavos === '5000000',
+    );
+    expect(propuesta, 'la propuesta del préstamo vinculado de $50.000 debe aparecer en la bandeja personal').toBeDefined();
+
+    // Confirmar por el recorrido habitual deja ambos libros cuadrados en $50.000.
+    const efectivoPer = estado.cuentas.find((c) => c.grupo === 'efectivo')!;
+    await ejecutarComando(actor, 'confirmar_propuesta_personal', randomUUID(), {
+      libro_id: initRes.libro_id,
+      propuesta_id: propuesta!.id,
+      cuenta_personal_id: efectivoPer.id,
+    });
+
+    const estadoFinal = await consultarMisFinanzas(actor, hoy.slice(0, 7));
+    expect(estadoFinal.propuestas_pendientes).toHaveLength(0);
+    expect(estadoFinal.cuentas.find((c) => c.nombre === 'Préstamo a Local Nuevo V10')!.saldo_centavos).toBe('5000000');
+
+    const [saldoNeg2] = await conPostgres((bd) => bd<{ pres: string }[]>`
+      select coalesce(sum(haber - debe), 0)::text as pres
+      from public.renglones
+      where cuenta_id = ${ctas2.deudas_socios_id}::uuid
+    `);
+    expect(saldoNeg2.pres).toBe('5000000');
+  }, 45_000);
+
+  test('Reversa comercial manual de capital absorbida por apertura (Arquitecto): rechaza revertir capital manual con 409 (G5) y mantiene ambos libros en $100.000', async () => {
+    const hoy = await hoyArgentina();
+    const correo = `arq.cap-${randomUUID().slice(0, 8)}@ejemplo.test`;
+    const sesion = await entrar(correo, true);
+    const actor = await UsuarioAutenticado.desdeToken(sesion.token, 'app');
+
+    await ejecutarComando(actor, 'responder_vos', randomUUID(), { nombre: 'Camila Inventada' });
+    await ejecutarComando(actor, 'responder_finanzas', randomUUID(), {
+      lleva_finanzas_personales: false,
+      cuentas_personales: [],
+      uso_mixto: [],
+    });
+
+    const neg = await conEstado(
+      crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
+        nombre: 'Taller Capital Arq',
+        tipo: 'persona_humana',
+        cuit: '27444444717',
+        condicion: 'monotributo',
+        categoria: 'C',
+        desde: '2026-01-01',
+      })),
+      201,
+    );
+    const suj = (await consultarSujeto(actor, neg.id, null)) as unknown as {
+      libros: { id: string; nombre: string }[];
+    };
+    const negLibroId = suj.libros.find((l) => l.nombre === 'Negocio')!.id;
+    await ejecutarComando(actor, 'cargar_plan_gastronomia', randomUUID(), { libro_id: negLibroId });
+
+    await conPostgres((bd) => bd`
+      insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+      values (${neg.id}::uuid, ${contadorSesion.id}::uuid, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])
+    `);
+
+    const [ctas] = await conPostgres((bd) => bd<{ caja_id: string; capital_id: string }[]>`
+      select
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'caja') as caja_id,
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'capital') as capital_id
+    `);
+
+    // Antes de activar Mis finanzas: aporte manual de capital de $100.000.
+    const asientoCapitalManual = (await ejecutarComando(contadorActor, 'registrar_asiento', randomUUID(), {
+      libro_id: negLibroId,
+      fecha: hoy,
+      tipo: 'manual',
+      motivo: 'Capital inicial manual Taller Arq',
+      renglones: [
+        { cuenta_id: ctas.caja_id, debe: '10000000' },
+        { cuenta_id: ctas.capital_id, haber: '10000000' },
+      ],
+    })) as { id: string };
+
+    // Al activar Mis finanzas, la apertura absorbe los $100.000 en Inversión y guarda el corte de inversion_negocios.
+    await ejecutarComando(actor, 'inicializar_mis_finanzas', randomUUID(), { nombre: 'Camila Inventada' });
+
+    // El contador intenta revertir el asiento manual de capital -> 409 con mensaje genérico G5.
+    let msgContador = '';
+    try {
+      await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
+        asiento_id: asientoCapitalManual.id,
+        fecha: hoy,
+        motivo: 'Intento contador revertir capital absorbido',
+      });
+    } catch (err) {
+      msgContador = err instanceof Error ? err.message : String(err);
+    }
+    expect(msgContador).toMatch(/no se puede revertir todavía\. Avisale al titular/i);
+    expect(msgContador).not.toMatch(/100\.000|Mis finanzas/i);
+    expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
+
+    // La titular también recibe 409.
+    await expect(
+      ejecutarComando(actor, 'revertir_asiento', randomUUID(), {
+        asiento_id: asientoCapitalManual.id,
+        fecha: hoy,
+        motivo: 'Intento titular revertir capital absorbido',
+      }),
+    ).rejects.toMatchObject({
+      codigo: 'conflicto',
+      message: expect.stringMatching(/incluida en la apertura de Mis finanzas/i),
+    });
+
+    // Ambos libros conservan $100.000.
+    const [saldoCap] = await conPostgres((bd) => bd<{ cap: string }[]>`
+      select coalesce(sum(haber - debe), 0)::text as cap
+      from public.renglones
+      where cuenta_id = ${ctas.capital_id}::uuid
+    `);
+    expect(saldoCap.cap).toBe('10000000');
+
+    const estadoFinal = await consultarMisFinanzas(actor, hoy.slice(0, 7));
+    expect(estadoFinal.cuentas.find((c) => c.nombre === 'Inversión en Taller Capital Arq')!.saldo_centavos).toBe('10000000');
+  }, 45_000);
+
+  test('Invariante M4 (Arquitecto v1): operación vinculada en negocio fuera de v_negocios_bloqueados no queda marcada a medias', async () => {
+    const correo = `arq.m4-${randomUUID().slice(0, 8)}@ejemplo.test`;
+    const sesion = await entrar(correo, true);
+    const actor = await UsuarioAutenticado.desdeToken(sesion.token, 'app');
+
+    // R0 con «Sí» crea el libro personal SIN plan (inactivo), lo que permite bloquearlo durante la activación.
+    await ejecutarComando(actor, 'responder_vos', randomUUID(), { nombre: 'Diego Inventado' });
+    await ejecutarComando(actor, 'responder_finanzas', randomUUID(), {
+      lleva_finanzas_personales: true,
+      cuentas_personales: [],
+      uso_mixto: [],
+    });
+
+    const [libroPerR0] = await conPostgres((bd) => bd<{ id: string }[]>`
+      select l.id
+      from public.libros l
+      join public.sujetos s on s.id = l.sujeto_id
+      where s.clase = 'personal' and s.titular_id = ${sesion.id}::uuid and l.plan = 'personal'
+      limit 1
+    `);
+
+    const neg1 = await conEstado(
+      crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
+        nombre: 'Local Previo M4',
+        tipo: 'persona_humana',
+        cuit: '20444444720',
+        condicion: 'monotributo',
+        categoria: 'C',
+        desde: '2026-01-01',
+      })),
+      201,
+    );
+    const suj1 = (await consultarSujeto(actor, neg1.id, null)) as unknown as {
+      libros: { id: string; nombre: string }[];
+    };
+    const neg1LibroId = suj1.libros.find((l) => l.nombre === 'Negocio')!.id;
+    await ejecutarComando(actor, 'cargar_plan_gastronomia', randomUUID(), { libro_id: neg1LibroId });
+
+    // Conexión 1 retiene el bloqueo del libro personal R0: inicializar_mis_finanzas pasa el bucle de negocios
+    // (solo bloquea neg1) y queda esperando en el libro personal antes de M4.
+    let avisarBloqueo!: () => void;
+    const bloqueoTomado = new Promise<void>((resolve) => { avisarBloqueo = resolve; });
+    let soltarBloqueo!: () => void;
+    const esperarLiberacion = new Promise<void>((resolve) => { soltarBloqueo = resolve; });
+
+    const connBloqueo = conPostgres(async (bd) => {
+      await bd.begin(async (tx) => {
+        await tx`select id from public.libros where id = ${libroPerR0.id}::uuid for update`;
+        avisarBloqueo();
+        await esperarLiberacion;
+      });
+    });
+    await bloqueoTomado;
+
+    let neg2LibroId = '';
+    const activar = ejecutarComando(actor, 'inicializar_mis_finanzas', randomUUID(), { nombre: 'Diego Inventado' });
+    try {
+      let enEspera = false;
+      for (let i = 0; i < 60; i += 1) {
+        const filas = await conPostgres((bd) => bd<{ esperando: boolean }[]>`
+          select true as esperando
+          from pg_stat_activity
+          where wait_event_type = 'Lock'
+            and query ilike '%ejecutar_comando%'
+          limit 1
+        `);
+        if (filas.length > 0) {
+          enEspera = true;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(enEspera).toBe(true);
+
+      // Con inicializar_mis_finanzas ya fuera del bucle de negocios, se da de alta neg2 y el contador
+      // carga un aporte vinculado anterior a hoy (queda sin_libro_personal porque el libro R0 sigue sin plan).
+      const neg2 = await conEstado(
+        crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
+          nombre: 'Local Paralelo M4',
+          tipo: 'persona_humana',
+          cuit: '20444444739',
+          condicion: 'monotributo',
+          categoria: 'C',
+          desde: '2026-01-01',
+        })),
+        201,
+      );
+      const suj2 = (await consultarSujeto(actor, neg2.id, null)) as unknown as {
+        libros: { id: string; nombre: string }[];
+      };
+      neg2LibroId = suj2.libros.find((l) => l.nombre === 'Negocio')!.id;
+      await ejecutarComando(actor, 'cargar_plan_gastronomia', randomUUID(), { libro_id: neg2LibroId });
+      await conPostgres((bd) => bd`
+        insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+        values (${neg2.id}::uuid, ${contadorSesion.id}::uuid, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])
+      `);
+      const [ctas2] = await conPostgres((bd) => bd<{ caja_id: string }[]>`
+        select id as caja_id from public.cuentas where libro_id = ${neg2LibroId}::uuid and rol = 'caja'
+      `);
+      await ejecutarComando(contadorActor, 'registrar_operacion_vinculada', randomUUID(), {
+        tipo: 'aporte',
+        negocio_libro_id: neg2LibroId,
+        cuenta_negocio_id: ctas2.caja_id,
+        fecha: '2026-06-01',
+        monto_centavos: '2500000',
+      });
+    } finally {
+      soltarBloqueo();
+    }
+
+    await connBloqueo;
+    await activar;
+
+    // Como neg2 no entró en v_negocios_bloqueados, M4 NO debe marcar su operación como incluida_en_apertura
+    // sin haber creado sus cuentas espejo: debe seguir en sin_libro_personal.
+    const [opNeg2] = await conPostgres((bd) => bd<{ estado_espejo: string; personal_libro_id: string | null }[]>`
+      select estado_espejo, personal_libro_id
+      from public.operaciones_vinculadas
+      where negocio_libro_id = ${neg2LibroId}::uuid
+    `);
+    expect(opNeg2.estado_espejo).toBe('sin_libro_personal');
+    expect(opNeg2.personal_libro_id).toBeNull();
   }, 45_000);
 });

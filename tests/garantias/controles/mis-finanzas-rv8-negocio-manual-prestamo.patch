@@ -1,9 +1,9 @@
 diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 --- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 +++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -2367,7 +2367,7 @@
-         select * into v_disp
-         from finperz_privado.disponibles_negocio_para_retiro(new.libro_id, null, null);
+@@ -2470,7 +2470,7 @@
+             end;
+         end if;
  
 -        if v_neto_pres > 0 and v_disp.prestamo_a_negocio_disponible < v_neto_pres then
 +        if false and v_neto_pres > 0 and v_disp.prestamo_a_negocio_disponible < v_neto_pres then

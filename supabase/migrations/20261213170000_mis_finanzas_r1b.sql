@@ -736,7 +736,7 @@ $$;
 -- del identificador de transacción (xid8) en activaciones concurrentes.
 create table finperz_privado.aperturas_espejo (
   negocio_libro_id uuid not null references public.libros(id),
-  rol_espejo text not null check (rol_espejo in ('prestamos_a_negocios', 'deudas_con_negocios')),
+  rol_espejo text not null check (rol_espejo in ('inversion_negocios', 'prestamos_a_negocios', 'deudas_con_negocios')),
   personal_libro_id uuid not null references public.libros(id),
   corte_numero_asiento integer not null check (corte_numero_asiento > 0),
   creada_en timestamptz not null default now(),
@@ -771,6 +771,7 @@ declare
   v_capital_vigente bigint := 0;
   v_prestamo_vigente bigint := 0;
   v_deuda_vigente bigint := 0;
+  v_corte_inv integer := 0;
   v_corte_pres integer := 0;
   v_corte_deuda integer := 0;
 begin
@@ -820,9 +821,11 @@ begin
                 and ov.tipo = 'aporte'
                 and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
                 and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
-            ), 0)
-        into v_capital_vigente
+            ), 0),
+          coalesce(max(a.numero), 0)::integer
+        into v_capital_vigente, v_corte_inv
         from public.renglones r
+        join public.asientos a on a.id = r.asiento_id
         where r.cuenta_id = v_cta_capital_neg.id;
 
         if v_capital_vigente > 0 and v_cta_patrimonio.id is not null then
@@ -838,6 +841,16 @@ begin
             'persona',
             'app'
           );
+        end if;
+
+        -- Arquitecto + N1: guardar el corte de capital siempre que la cuenta tenga movimientos al activar,
+        -- aunque el saldo vigente dé $0, para impedir revertir manualmente asientos absorbidos por la apertura.
+        if v_corte_inv > 0 then
+          insert into finperz_privado.aperturas_espejo (
+            negocio_libro_id, rol_espejo, personal_libro_id, corte_numero_asiento
+          ) values (
+            v_libro_negocio.id, 'inversion_negocios', p_libro_personal, v_corte_inv
+          ) on conflict do nothing;
         end if;
       end if;
     end if;
@@ -893,7 +906,11 @@ begin
             'persona',
             'app'
           );
+        end if;
 
+        -- N1 (Experto Contable): guardar el corte siempre que la cuenta tenga movimientos al activar,
+        -- aunque el saldo vigente dé $0 (p. ej. préstamo devuelto del todo antes de activar).
+        if v_corte_pres > 0 then
           insert into finperz_privado.aperturas_espejo (
             negocio_libro_id, rol_espejo, personal_libro_id, corte_numero_asiento
           ) values (
@@ -954,7 +971,11 @@ begin
             'persona',
             'app'
           );
+        end if;
 
+        -- N1 (Experto Contable): guardar el corte siempre que la cuenta tenga movimientos al activar,
+        -- aunque el saldo vigente dé $0 (p. ej. deuda devuelta del todo antes de activar).
+        if v_corte_deuda > 0 then
           insert into finperz_privado.aperturas_espejo (
             negocio_libro_id, rol_espejo, personal_libro_id, corte_numero_asiento
           ) values (
@@ -1169,27 +1190,41 @@ declare
   v_fecha_arranque date;
   v_negocio record;
   v_negocios_bloqueados uuid[] := '{}';
+  v_negocios_nuevos uuid[] := '{}';
   v_negocio_id uuid;
 begin
   if v_usuario is null or coalesce(auth.jwt()->>'aal', '') <> 'aal2' then
     raise insufficient_privilege;
   end if;
 
+  -- Serializar inicializaciones concurrentes del mismo usuario sin interferir con operaciones comerciales.
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('inicializar_mis_finanzas:' || v_usuario::text, 0)
+  );
+
   -- Bloquear primero los libros de los negocios unipersonales de la persona (ordenados por id)
   -- antes de crear o tomar el libro personal: evita carreras con registrar_operacion_vinculada
-  -- del contador, respeta el orden negocio -> personal (sin deadlocks) y fija el conjunto exacto
-  -- de negocios bloqueados que entran en esta activación (sin segunda consulta sin lock).
-  select coalesce(array_agg(sub.sujeto_id order by sub.libro_id), '{}'::uuid[])
-  into v_negocios_bloqueados
-  from (
-    select s.id as sujeto_id, l.id as libro_id
-    from public.libros l
-    join public.sujetos s on s.id = l.sujeto_id
-    join public.membresias m on m.sujeto_id = s.id and m.usuario_id = v_usuario and m.rol = 'dueño'
-    where l.plan = 'negocio' and s.clase = 'negocio' and s.tipo = 'persona_humana'
-    order by l.id
-    for update of l
-  ) sub;
+  -- del contador, respeta el orden negocio -> personal (sin deadlocks) y repite hasta estabilizar
+  -- por si un negocio nuevo se confirmó mientras esperábamos el lock de un negocio anterior (Codex v9/v10).
+  loop
+    select coalesce(array_agg(sub.sujeto_id order by sub.libro_id), '{}'::uuid[])
+    into v_negocios_nuevos
+    from (
+      select s.id as sujeto_id, l.id as libro_id
+      from public.libros l
+      join public.sujetos s on s.id = l.sujeto_id
+      join public.membresias m on m.sujeto_id = s.id and m.usuario_id = v_usuario and m.rol = 'dueño'
+      where l.plan = 'negocio'
+        and s.clase = 'negocio'
+        and s.tipo = 'persona_humana'
+        and not (s.id = any(v_negocios_bloqueados))
+      order by l.id
+      for update of l
+    ) sub;
+
+    exit when cardinality(v_negocios_nuevos) = 0;
+    v_negocios_bloqueados := v_negocios_bloqueados || v_negocios_nuevos;
+  end loop;
 
   -- Si la persona ya tiene su sujeto personal (creado por cuestionario o antes), lo reusamos.
   select s.id, l.id into v_sujeto_id, v_libro_id
@@ -2340,6 +2375,7 @@ revoke all on function finperz_privado.proteger_operacion_incluida_en_apertura()
 -- En aportes, si quien revierte no es el titular, devuelve un mensaje genérico sin fecha ni monto (G5).
 -- Dependencia de lock: igual que rv7, la serialización depende del trigger asientos_preparar
 -- (FOR NO KEY UPDATE sobre public.libros), que corre antes por orden alfabético.
+-- También lee finperz_privado.aperturas_espejo (corte de apertura por libro para Inversión, Préstamo y Deuda).
 create or replace function finperz_privado.proteger_reversa_saldo_espejo()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -2350,6 +2386,7 @@ declare
   v_saldo_per bigint := 0;
   v_es_titular boolean;
   v_neg_sujeto_id uuid;
+  v_neto_cap bigint := 0;
   v_neto_pres bigint := 0;
   v_neto_deuda bigint := 0;
   v_orig_numero integer;
@@ -2395,18 +2432,43 @@ begin
 
     if v_neg_sujeto_id is not null then
       select
+        coalesce(sum(case when c.rol = 'capital' then r.haber - r.debe else 0 end), 0)::bigint,
         coalesce(sum(case when c.rol = 'deudas_socios' then r.haber - r.debe else 0 end), 0)::bigint,
         coalesce(sum(case when c.rol = 'socios' then r.debe - r.haber else 0 end), 0)::bigint
-      into v_neto_pres, v_neto_deuda
+      into v_neto_cap, v_neto_pres, v_neto_deuda
       from public.renglones r
       join public.cuentas c on c.id = r.cuenta_id
       where r.asiento_id = new.revierte_a
-        and c.rol in ('deudas_socios', 'socios');
+        and c.rol in ('capital', 'deudas_socios', 'socios');
 
-      if v_neto_pres > 0 or v_neto_deuda > 0 then
+      if v_neto_cap > 0 or v_neto_pres > 0 or v_neto_deuda > 0 then
         v_es_titular := public.es_dueno(v_neg_sujeto_id);
         select * into v_disp
         from finperz_privado.disponibles_negocio_para_retiro(new.libro_id, null, null);
+
+        if v_neto_cap > 0 and v_disp.inversion_negocio_disponible < v_neto_cap then
+          select a.fecha, ov2.monto_devolucion_centavos as monto
+          into v_dev
+          from public.operaciones_vinculadas ov2
+          join public.asientos a on a.id = ov2.asiento_negocio_id
+          where ov2.negocio_libro_id = new.libro_id
+            and ov2.tipo = 'retiro'
+            and ov2.monto_devolucion_centavos > 0
+            and not exists (select 1 from public.asientos rev where rev.revierte_a = ov2.asiento_negocio_id)
+          order by a.fecha desc, a.numero desc
+          limit 1;
+
+          raise sqlstate 'FZ409' using constraint = 'reversa_deja_inversion_negativa',
+            message = case
+              when not v_es_titular then
+                'No se puede revertir este aporte todavía: hay retiros posteriores de este negocio que dependen de él. Revertí primero esos y volvé a intentar.'
+              when v_dev.fecha is not null then
+                format('No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución del %s ($ %s).',
+                  to_char(v_dev.fecha, 'DD/MM/YYYY'), finperz_privado.formato_pesos_ar(v_dev.monto))
+              else
+                'No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución correspondiente.'
+            end;
+        end if;
 
         if v_neto_pres > 0 and v_disp.prestamo_a_negocio_disponible < v_neto_pres then
           select a.fecha, ov2.monto_total_centavos as monto
@@ -2455,14 +2517,31 @@ begin
         end if;
       end if;
 
-      -- Resguardo de apertura S9/S9b (Codex vuelta 7 y 8): si el asiento manual sobre deudas_socios (2.1.06.03)
-      -- o socios (1.1.04) quedó dentro del corte efectivo (numero <= corte_numero_asiento) tomado bajo el bloqueo
-      -- FOR UPDATE del libro al abrir Mis finanzas, rechazar su reversa para no descuadrar ambos libros.
-      if v_neto_pres <> 0 or v_neto_deuda <> 0 then
+      -- Resguardo de apertura (Codex v7/v8, Experto N1, Arquitecto): si un asiento manual sobre
+      -- capital (3.1.01), deudas_socios (2.1.06.03) o socios (1.1.04) quedó dentro del corte efectivo
+      -- (numero <= corte_numero_asiento) tomado bajo el bloqueo FOR UPDATE del libro al abrir Mis finanzas,
+      -- rechazar su reversa para no descuadrar ambos libros.
+      if v_neto_cap <> 0 or v_neto_pres <> 0 or v_neto_deuda <> 0 then
         v_es_titular := public.es_dueno(v_neg_sujeto_id);
         select a.numero into v_orig_numero
         from public.asientos a
         where a.id = new.revierte_a;
+
+        if v_neto_cap <> 0 and exists (
+          select 1
+          from finperz_privado.aperturas_espejo ae
+          where ae.negocio_libro_id = new.libro_id
+            and ae.rol_espejo = 'inversion_negocios'
+            and v_orig_numero <= ae.corte_numero_asiento
+        ) then
+          raise sqlstate 'FZ409' using constraint = 'capital_manual_en_apertura_sin_reversa',
+            message = case
+              when not v_es_titular then
+                'Esta operación con el titular no se puede revertir todavía. Avisale al titular para corregirla.'
+              else
+                'Esta operación ya fue incluida en la apertura de Mis finanzas y no se puede revertir manualmente todavía.'
+            end;
+        end if;
 
         if v_neto_pres <> 0 and exists (
           select 1
@@ -2505,7 +2584,7 @@ begin
     return new;
   end if;
 
-  v_es_titular := auth.uid() = v_op.persona_usuario_id;
+  v_es_titular := coalesce(auth.uid() = v_op.persona_usuario_id, false);
 
   if v_op.asiento_negocio_id = new.revierte_a then
     select * into v_disp

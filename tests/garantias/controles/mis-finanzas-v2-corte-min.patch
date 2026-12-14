@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -884,7 +884,7 @@
+                 and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
+                 and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
+             ), 0),
+-          coalesce(max(a.numero), 0)::integer
++          coalesce(min(a.numero), 0)::integer
+         into v_prestamo_vigente, v_corte_pres
+         from public.renglones r
+         join public.asientos a on a.id = r.asiento_id
