@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import postgres, { type Sql } from 'postgres';
@@ -6,9 +7,9 @@ import { expect, test } from 'vitest';
 
 import { conPostgres, urlPostgresDePrueba } from '../../packages/db/test/postgres.ts';
 import {
-  conectarPooler, ejecutar, esCuerpoPostgrest, habilitarMotor, leerEntorno, lineasDeMascara, mensajeSeguro, opcionesPooler, problemaApiDatos, RUTA_SONDA,
-  problemasDeBaseNueva, problemasDeMigraciones, problemasDeRoles, validarClaveMotor, validarLlavePublica, validarUrlAdmin,
-  verificadorScram, verificarBase, versionesDelRepo, type FilaRol,
+  conectarPooler, ejecutar, esCuerpoPostgrest, habilitarMotor, leerEntorno, leerEntornoActualizacion, lineasDeMascara, mensajeSeguro,
+  opcionesPooler, problemaApiDatos, RUTA_SONDA, problemasDeBaseNueva, problemasDeBasePreparada, problemasDeMigraciones, problemasDeRoles,
+  validarClaveMotor, validarLlavePublica, validarRamaMain, validarUrlAdmin, verificadorScram, verificarBase, versionesDelRepo, type FilaRol,
 } from './base-pruebas.ts';
 
 // Todos los valores son inventados.
@@ -345,5 +346,149 @@ test('la conexión real de administración exige TLS y no usa consultas preparad
     expect(sql.options).toMatchObject({ ssl: 'require', prepare: false });
   } finally {
     await sql.end();
+  }
+});
+
+test('actualización: no pide FINPERZ_PRUEBAS_MOTOR_CLAVE y rechaza otra rama en GitHub Actions sin conectarse', async () => {
+  const entornoSinMotor = {
+    FINPERZ_PRUEBAS_DATABASE_URL: urlCodificada,
+    FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY: llave,
+  };
+  expect(leerEntornoActualizacion(entornoSinMotor)).toMatchObject({ ref, llave });
+  expect(() => leerEntornoActualizacion({})).toThrow(
+    'Faltan secretos en el environment pruebas: FINPERZ_PRUEBAS_DATABASE_URL, FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY. No se conectó a nada.',
+  );
+
+  expect(() => validarRamaMain({ GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/main' })).not.toThrow();
+  expect(() => validarRamaMain({ GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/f1/144-actualizar-base-pruebas' }))
+    .toThrow(/solo se puede correr desde main.*f1\/144-actualizar-base-pruebas/);
+  expect(() => validarRamaMain({ GITHUB_ACTIONS: 'true' })).toThrow(/solo se puede correr desde main.*vacía/);
+
+  // Control negativo: en otra rama frena antes de consultar la API de datos y antes de abrir conexión SQL.
+  const sinPedir = (async () => { throw new Error('no tenía que llamar a fetch'); }) as unknown as typeof fetch;
+  for (const modo of ['revisar-actualizacion', 'verificar'] as const) {
+    const lineas: string[] = [];
+    const codigo = await ejecutar(
+      modo,
+      { ...entornoSinMotor, GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/otra-rama' },
+      { pedir: sinPedir, conectar: sinConectar, escribir: (linea) => lineas.push(linea) },
+    );
+    expect(codigo).toBe(1);
+    expect(lineas).toEqual([
+      '::error title=Actualizar base de pruebas::Este workflow solo se puede correr desde main (rama recibida: refs/heads/otra-rama). No se conectó a nada.',
+    ]);
+  }
+});
+
+test('problemasDeBasePreparada: frena en base vacía o sin finperz_motor con login, y pasa en base ya preparada', async () => {
+  await conPostgres(async (sql) => {
+    // Control negativo 1: base vacía (sin esquema finperz_privado ni migraciones) → frena.
+    const base = `prueba_vacia_act_${process.pid}`;
+    await sql.unsafe(`create database ${base}`);
+    try {
+      const url = urlPostgresDePrueba();
+      url.pathname = `/${base}`;
+      const vacia = postgres(url.href, { max: 1, connect_timeout: 3 });
+      try {
+        const problemas = await problemasDeBasePreparada(vacia);
+        expect(problemas).toEqual(expect.arrayContaining([
+          'no existe el esquema finperz_privado',
+          'no hay migraciones aplicadas todavía',
+        ]));
+      } finally {
+        await vacia.end();
+      }
+    } finally {
+      await sql.unsafe(`drop database ${base}`);
+    }
+  });
+
+  await enTransaccionDescartada(async (tx, consultas) => {
+    const delRepo = versionesDelRepo();
+    await tx.unsafe('create schema if not exists supabase_migrations');
+    await tx.unsafe('create table if not exists supabase_migrations.schema_migrations (version text primary key)');
+    await tx`delete from supabase_migrations.schema_migrations`;
+    await tx`insert into supabase_migrations.schema_migrations ${tx(delRepo.map((version) => ({ version })))}`;
+
+    // Control negativo 2: base con migraciones pero finperz_motor sin login → frena.
+    await tx.unsafe('alter role finperz_motor nologin');
+    expect(await problemasDeBasePreparada(tx)).toEqual(['finperz_motor no tiene login habilitado']);
+
+    // Control negativo 3: sin el rol finperz_motor → frena.
+    await tx.unsafe('alter role finperz_motor rename to finperz_motor_ausente');
+    expect(await problemasDeBasePreparada(tx)).toEqual(['no existe el rol finperz_motor']);
+    await tx.unsafe('alter role finperz_motor_ausente rename to finperz_motor');
+
+    // Caso positivo: base ya preparada con finperz_motor con login → pasa, sin exigir base vacía.
+    await tx.unsafe(`alter role finperz_motor login password '${verificadorScram(claveMotor)}'`);
+    const antes = (await tx<{ rolpassword: string }[]>`select rolpassword from pg_authid where rolname = 'finperz_motor'`)[0].rolpassword;
+    expect(await problemasDeBasePreparada(tx)).toEqual([]);
+
+    // Ejecutar revisar-actualizacion y verificar con tx simulada (sin cerrar la transacción real) no ejecuta ALTER ROLE ni cambia la clave.
+    const txSinEnd = new Proxy(tx, {
+      get(target, prop, receiver) {
+        if (prop === 'end') return async () => {};
+        return Reflect.get(target, prop, receiver);
+      },
+    }) as unknown as Sql;
+    const entorno = {
+      FINPERZ_PRUEBAS_DATABASE_URL: urlCodificada,
+      FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY: llave,
+      GITHUB_ACTIONS: 'true',
+      GITHUB_REF: 'refs/heads/main',
+    };
+    consultas.length = 0;
+    const salidaRevisar: string[] = [];
+    expect(await ejecutar('revisar-actualizacion', entorno, {
+      pedir: responder(503), conectar: () => txSinEnd, escribir: (linea) => salidaRevisar.push(linea),
+    })).toBe(0);
+    expect(salidaRevisar).toEqual([
+      `::add-mask::${claveDecodificada}`,
+      `::add-mask::${claveCruda}`,
+      '✓ API de datos apagada',
+      '✓ Base ya preparada con finperz_motor habilitado: se pueden aplicar las migraciones nuevas',
+    ]);
+
+    const salidaVerificar: string[] = [];
+    expect(await ejecutar('verificar', entorno, {
+      pedir: responder(503), conectar: () => txSinEnd, escribir: (linea) => salidaVerificar.push(linea),
+    })).toBe(0);
+    expect(salidaVerificar).toEqual([
+      `::add-mask::${claveDecodificada}`,
+      `::add-mask::${claveCruda}`,
+      '✓ API de datos apagada',
+      `✓ Roles en orden y ${delRepo.length} migraciones del repo aplicadas`,
+    ]);
+    expect(consultas.join('\n')).not.toMatch(/alter role/i);
+    const despues = (await tx<{ rolpassword: string }[]>`select rolpassword from pg_authid where rolname = 'finperz_motor'`)[0].rolpassword;
+    expect(despues).toBe(antes);
+  });
+});
+
+test('el workflow actualizar-base-pruebas.yml cumple guardas de rama, entorno, secretos y pasos', () => {
+  const ruta = new URL('../../.github/workflows/actualizar-base-pruebas.yml', import.meta.url);
+  const contenido = readFileSync(ruta, 'utf8');
+  expect(contenido).toContain('name: Actualizar base de pruebas');
+  expect(contenido).toMatch(/^on:\n\s+workflow_dispatch:/m);
+  expect(contenido).not.toMatch(/^\s+(push|pull_request|schedule):/m);
+  expect(contenido).toMatch(/^permissions:\n\s+contents:\s*read/m);
+  expect(contenido).toMatch(/^concurrency:\n\s+group:\s*base-pruebas\n\s+cancel-in-progress:\s*false/m);
+  expect(contenido).toContain("if: github.ref == 'refs/heads/main'");
+  expect(contenido).toContain('environment: pruebas');
+  // No lee ni pasa la clave del motor ni llama a los modos del preparador.
+  expect(contenido).not.toContain('FINPERZ_PRUEBAS_MOTOR_CLAVE');
+  expect(contenido).not.toMatch(/base-pruebas\.ts\s+(revisar|motor)(\s|$)/);
+  // Orden exacto de los 3 pasos críticos.
+  const idxRevisar = contenido.indexOf('node ops/pruebas/base-pruebas.ts revisar-actualizacion');
+  const idxPush = contenido.indexOf('pnpm exec supabase db push --remote="$FINPERZ_PRUEBAS_DATABASE_URL" --yes --skip-vault');
+  const idxVerificar = contenido.indexOf('node ops/pruebas/base-pruebas.ts verificar');
+  expect(idxRevisar).toBeGreaterThan(-1);
+  expect(idxPush).toBeGreaterThan(idxRevisar);
+  expect(idxVerificar).toBeGreaterThan(idxPush);
+  // Todas las acciones uses: fijadas por SHA de 40 caracteres hexadecimales.
+  const acciones = [...contenido.matchAll(/uses:\s*([^\s#]+)/g)].map((m) => m[1]);
+  expect(acciones.length).toBeGreaterThanOrEqual(2);
+  for (const accion of acciones) {
+    expect(accion).toMatch(/^[^@]+@[0-9a-f]{40}$/);
   }
 });

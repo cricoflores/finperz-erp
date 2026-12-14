@@ -1,6 +1,8 @@
-// Prepara una base de pruebas NUEVA (issue #119, paso 4). La usa el workflow «Preparar base de pruebas».
+// Prepara una base de pruebas NUEVA (issue #119, paso 4) o actualiza una YA PREPARADA (issue #144).
 // - revisar: valida los secretos, confirma que la API de datos está apagada y que la base no tiene nada de FINPERZ.
 // - motor: habilita finperz_motor con LOGIN y verifica roles, migraciones y API de datos.
+// - revisar-actualizacion: valida rama main (en Actions), secretos sin clave de motor, API apagada y base ya preparada con finperz_motor con LOGIN.
+// - verificar: verifica roles, migraciones y API de datos tras supabase db push, sin tocar el login ni la clave de finperz_motor.
 // Ningún mensaje lleva valores de secretos. La clave del motor nunca viaja en texto plano a la base:
 // se manda el verificador SCRAM-SHA-256 calculado acá, así tampoco queda en los registros del servidor.
 import { createHmac, createHash, pbkdf2Sync, randomBytes } from 'node:crypto';
@@ -9,6 +11,10 @@ import postgres, { type Sql } from 'postgres';
 
 export const secretosPruebas = [
   'FINPERZ_PRUEBAS_DATABASE_URL', 'FINPERZ_PRUEBAS_MOTOR_CLAVE', 'FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY',
+] as const;
+
+export const secretosActualizacion = [
+  'FINPERZ_PRUEBAS_DATABASE_URL', 'FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY',
 ] as const;
 
 // Roles que crean las migraciones. En pruebas solo finperz_motor tiene login
@@ -83,6 +89,24 @@ export function leerEntorno(entorno: Record<string, string | undefined>) {
   return { url, ...conexion, claveMotor, llave };
 }
 
+export function leerEntornoActualizacion(entorno: Record<string, string | undefined>) {
+  const faltan = secretosActualizacion.filter((nombre) => !entorno[nombre]?.trim());
+  if (faltan.length) throw new Error(`Faltan secretos en el environment pruebas: ${faltan.join(', ')}. No se conectó a nada.`);
+  const url = entorno.FINPERZ_PRUEBAS_DATABASE_URL!;
+  const conexion = validarUrlAdmin(url);
+  const llave = entorno.FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY!.trim();
+  validarLlavePublica(llave);
+  return { url, ...conexion, llave };
+}
+
+export function validarRamaMain(entorno: Record<string, string | undefined>) {
+  if (entorno.GITHUB_ACTIONS !== 'true') return;
+  const ref = entorno.GITHUB_REF?.trim() ?? '';
+  if (ref !== 'refs/heads/main') {
+    throw new Error(`Este workflow solo se puede correr desde main (rama recibida: ${ref || 'vacía'}). No se conectó a nada.`);
+  }
+}
+
 // Verificador SCRAM-SHA-256 en el formato que guarda Postgres (RFC 5802 y 7677).
 export function verificadorScram(clave: string, sal = randomBytes(16), iteraciones = 4096) {
   const salada = pbkdf2Sync(clave.normalize('NFKC'), sal, iteraciones, 32, 'sha256');
@@ -147,6 +171,32 @@ export async function problemasDeBaseNueva(sql: Sql) {
     estado.publico ? `el esquema public ya tiene ${estado.publico} tablas o vistas` : '',
     estado.roles ? `ya existen ${estado.roles} roles finperz_*` : '',
     migraciones ? `ya hay ${migraciones} migraciones aplicadas` : '',
+  ].filter(Boolean);
+}
+
+// Una base lista para actualizar ya pasó por «Preparar base de pruebas»: tiene esquema, migraciones y finperz_motor con login.
+export async function problemasDeBasePreparada(sql: Sql) {
+  const [estado] = await sql<{
+    usuario: string;
+    privado: boolean;
+    historial: boolean;
+    motorExiste: boolean;
+    motorLogin: boolean;
+  }[]>`
+    select current_user as usuario,
+      exists (select from pg_namespace where nspname = 'finperz_privado') as privado,
+      to_regclass('supabase_migrations.schema_migrations') is not null as historial,
+      exists (select from pg_roles where rolname = 'finperz_motor') as "motorExiste",
+      coalesce((select rolcanlogin from pg_roles where rolname = 'finperz_motor'), false) as "motorLogin"`;
+  const migraciones = estado.historial
+    ? (await sql<{ n: number }[]>`select count(*)::int as n from supabase_migrations.schema_migrations`)[0].n : 0;
+  return [
+    estado.usuario === 'postgres' ? '' : 'la conexión no es la de administración (postgres)',
+    estado.privado ? '' : 'no existe el esquema finperz_privado',
+    migraciones > 0 ? '' : 'no hay migraciones aplicadas todavía',
+    !estado.motorExiste
+      ? 'no existe el rol finperz_motor'
+      : estado.motorLogin ? '' : 'finperz_motor no tiene login habilitado',
   ].filter(Boolean);
 }
 
@@ -228,10 +278,21 @@ export const opcionesPooler = { ssl: 'require', max: 1, connect_timeout: 15, pre
 
 export const conectarPooler = (url: string) => postgres(url, opcionesPooler);
 
+const modosValidos = ['revisar', 'motor', 'revisar-actualizacion', 'verificar'] as const;
+type Modo = (typeof modosValidos)[number];
+
+function esModoActualizacion(modo: string) {
+  return modo === 'revisar-actualizacion' || modo === 'verificar';
+}
+
 async function principal(modo: string, entorno: Record<string, string | undefined>, dependencias: Required<Dependencias>) {
   const { pedir, conectar, escribir } = dependencias;
-  if (modo !== 'revisar' && modo !== 'motor') throw new Error('Uso: node ops/pruebas/base-pruebas.ts revisar|motor');
-  const datos = leerEntorno(entorno);
+  if (!modosValidos.includes(modo as Modo)) {
+    throw new Error('Uso: node ops/pruebas/base-pruebas.ts revisar|motor|revisar-actualizacion|verificar');
+  }
+  const actualizacion = esModoActualizacion(modo);
+  if (actualizacion) validarRamaMain(entorno);
+  const datos = actualizacion ? leerEntornoActualizacion(entorno) : leerEntorno(entorno);
   // Antes de cualquier otra salida o conexión.
   if (entorno.GITHUB_ACTIONS === 'true') for (const linea of lineasDeMascara(datos)) escribir(linea);
   const api = await problemaApiDatos(datos.ref, datos.llave, pedir);
@@ -243,9 +304,17 @@ async function principal(modo: string, entorno: Record<string, string | undefine
       const problemas = await problemasDeBaseNueva(sql);
       if (problemas.length) fallar('La base no es nueva y no se tocó. Este workflow solo prepara un proyecto recién creado', problemas);
       escribir('✓ Base nueva, sin nada de FINPERZ: se pueden aplicar las migraciones');
-    } else {
-      await habilitarMotor(sql, datos.claveMotor);
+    } else if (modo === 'motor') {
+      await habilitarMotor(sql, (datos as ReturnType<typeof leerEntorno>).claveMotor);
       escribir('✓ finperz_motor habilitado con la clave del secreto');
+      const problemas = await verificarBase(sql);
+      if (problemas.length) fallar('Verificación', problemas);
+      escribir(`✓ Roles en orden y ${versionesDelRepo().length} migraciones del repo aplicadas`);
+    } else if (modo === 'revisar-actualizacion') {
+      const problemas = await problemasDeBasePreparada(sql);
+      if (problemas.length) fallar('La base no está preparada y no se tocó. Corré primero «Preparar base de pruebas»', problemas);
+      escribir('✓ Base ya preparada con finperz_motor habilitado: se pueden aplicar las migraciones nuevas');
+    } else {
       const problemas = await verificarBase(sql);
       if (problemas.length) fallar('Verificación', problemas);
       escribir(`✓ Roles en orden y ${versionesDelRepo().length} migraciones del repo aplicadas`);
@@ -258,16 +327,17 @@ async function principal(modo: string, entorno: Record<string, string | undefine
 // Devuelve el código de salida. Cualquier error sale como una sola línea ::error, sin valores de secretos.
 export async function ejecutar(modo: string, entorno: Record<string, string | undefined>, dependencias: Dependencias = {}) {
   const escribir = dependencias.escribir ?? ((linea: string) => console.log(linea));
+  const titulo = esModoActualizacion(modo) ? 'Actualizar base de pruebas' : 'Preparar base de pruebas';
   try {
     await principal(modo, entorno, { pedir: fetch, conectar: conectarPooler, ...dependencias, escribir });
     return 0;
   } catch (error) {
-    escribir(`::error title=Preparar base de pruebas::${mensajeSeguro(error, entorno)}`);
+    escribir(`::error title=${titulo}::${mensajeSeguro(error, entorno)}`);
     return 1;
   }
 }
 
-// Uso en GitHub Actions: node ops/pruebas/base-pruebas.ts revisar|motor, con los secretos del environment pruebas.
+// Uso en GitHub Actions: node ops/pruebas/base-pruebas.ts revisar|motor|revisar-actualizacion|verificar.
 if (import.meta.url === `file://${process.argv[1]}`) {
   process.exitCode = await ejecutar(process.argv[2] ?? '', process.env);
 }
