@@ -1,6 +1,6 @@
 --- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 +++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -1557,9 +1557,7 @@
+@@ -1646,9 +1646,7 @@
    where pr.id = (p_datos->>'propuesta_id')::uuid
      and pr.libro_id = p_libro;
  
@@ -11,17 +11,16 @@
  
    select * into v_libro from public.libros
      where id = p_libro and plan = 'personal' and public.es_dueno(sujeto_id) for update;
-@@ -1865,12 +1863,7 @@
+@@ -1995,12 +1993,7 @@
    -- Resguardo defensivo de serialización (orden negocio -> personal): el bloqueo del negocio arriba
    -- ya serializa las carreras de retiros/espejos entre sí; bloquear el libro personal evita carreras
    -- con otros comandos personales simultáneos sin riesgo de deadlock.
--  if v_personal_libro.id is not null then
+   if v_personal_libro.id is not null then
 -    select * into strict v_personal_libro
 -    from public.libros
 -    where id = v_personal_libro.id
 -    for update;
--  end if;
-+
- 
-   if v_personal_libro.id is not null and v_es_dueno_negocio then
-     v_cuentas_espejo := finperz_privado.asegurar_cuentas_espejo_negocio(v_personal_libro.id, v_negocio_sujeto.id);
+-
+     -- S11 (provisorio): con Mis finanzas activa, una operación con fecha anterior al arranque
+     -- no debe dejar propuesta contra Banco (igual que cuando la carga la dueña). Sin filtrar datos personales al contador (G5).
+     if v_fecha < v_personal_libro.fecha_arranque then

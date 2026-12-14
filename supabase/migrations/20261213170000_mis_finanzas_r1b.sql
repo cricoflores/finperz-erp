@@ -745,18 +745,28 @@ declare
   v_padre_deuda public.cuentas;
   v_cta_patrimonio public.cuentas;
   v_cta_capital_neg public.cuentas;
+  v_cta_deudas_socios_neg public.cuentas;
+  v_cta_socios_neg public.cuentas;
   v_inv_id uuid;
   v_pres_id uuid;
   v_deuda_id uuid;
   v_codigo text;
   v_capital_vigente bigint := 0;
+  v_prestamo_vigente bigint := 0;
+  v_deuda_vigente bigint := 0;
 begin
   select * into strict v_libro_personal from public.libros where id = p_libro_personal;
   select * into strict v_negocio from public.sujetos where id = p_negocio_sujeto;
 
+  select * into v_libro_negocio
+  from public.libros
+  where sujeto_id = p_negocio_sujeto and plan = 'negocio'
+  limit 1;
+
   v_padre_inv := finperz_privado.cuenta_por_rol(p_libro_personal, 'inversion_negocios');
   v_padre_pres := finperz_privado.cuenta_por_rol(p_libro_personal, 'prestamos_a_negocios');
   v_padre_deuda := finperz_privado.cuenta_por_rol(p_libro_personal, 'deudas_con_negocios');
+  v_cta_patrimonio := finperz_privado.cuenta_por_rol(p_libro_personal, 'patrimonio_inicial');
 
   select id into v_inv_id from public.cuentas
   where libro_id = p_libro_personal and padre_id = v_padre_inv.id and negocio_id = p_negocio_sujeto;
@@ -769,11 +779,6 @@ begin
 
     -- Espejar capital vigente del negocio (3.1.01 - devoluciones ya hechas) contra 3.1.01 Patrimonio inicial personal
     -- para que Inversión en X arranque sincronizada y nunca quede negativa en el primer retiro.
-    select * into v_libro_negocio
-    from public.libros
-    where sujeto_id = p_negocio_sujeto and plan = 'negocio'
-    limit 1;
-
     if v_libro_negocio.id is not null then
       v_cta_capital_neg := finperz_privado.cuenta_por_rol(v_libro_negocio.id, 'capital');
       if v_cta_capital_neg.id is not null then
@@ -801,22 +806,19 @@ begin
         from public.renglones r
         where r.cuenta_id = v_cta_capital_neg.id;
 
-        if v_capital_vigente > 0 then
-          v_cta_patrimonio := finperz_privado.cuenta_por_rol(p_libro_personal, 'patrimonio_inicial');
-          if v_cta_patrimonio.id is not null then
-            perform finperz_privado.registrar_asiento(
-              p_libro_personal,
-              greatest(v_libro_personal.fecha_arranque, finperz_privado.hoy_en_argentina()),
-              'manual',
-              left('Inversión inicial en ' || v_negocio.nombre, 300),
-              jsonb_build_array(
-                jsonb_build_object('cuenta_id', v_inv_id, 'debe', v_capital_vigente::text),
-                jsonb_build_object('cuenta_id', v_cta_patrimonio.id, 'haber', v_capital_vigente::text)
-              ),
-              'persona',
-              'app'
-            );
-          end if;
+        if v_capital_vigente > 0 and v_cta_patrimonio.id is not null then
+          perform finperz_privado.registrar_asiento(
+            p_libro_personal,
+            greatest(v_libro_personal.fecha_arranque, finperz_privado.hoy_en_argentina()),
+            'manual',
+            left('Inversión inicial en ' || v_negocio.nombre, 300),
+            jsonb_build_array(
+              jsonb_build_object('cuenta_id', v_inv_id, 'debe', v_capital_vigente::text),
+              jsonb_build_object('cuenta_id', v_cta_patrimonio.id, 'haber', v_capital_vigente::text)
+            ),
+            'persona',
+            'app'
+          );
         end if;
       end if;
     end if;
@@ -830,6 +832,49 @@ begin
     values (p_libro_personal, v_padre_pres.id, v_codigo, 'Préstamo a ' || v_negocio.nombre,
             v_padre_pres.tipo, v_padre_pres.naturaleza, v_libro_personal.moneda_base, p_negocio_sujeto)
     returning id into v_pres_id;
+
+    -- S9: espejar préstamos anteriores al arranque (2.1.06.03 del negocio menos pendientes) contra 3.1.01 personal.
+    if v_libro_negocio.id is not null and v_cta_patrimonio.id is not null then
+      v_cta_deudas_socios_neg := finperz_privado.cuenta_por_rol(v_libro_negocio.id, 'deudas_socios');
+      if v_cta_deudas_socios_neg.id is not null then
+        select
+          coalesce(sum(r.haber - r.debe), 0)::bigint
+          - coalesce((
+              select sum(ov.monto_total_centavos)::bigint
+              from public.operaciones_vinculadas ov
+              where ov.negocio_libro_id = v_libro_negocio.id
+                and ov.tipo = 'prestamo_a_negocio'
+                and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
+                and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
+            ), 0)
+          + coalesce((
+              select sum(ov.monto_total_centavos)::bigint
+              from public.operaciones_vinculadas ov
+              where ov.negocio_libro_id = v_libro_negocio.id
+                and ov.tipo = 'devolucion_prestamo_a_negocio'
+                and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
+                and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
+            ), 0)
+        into v_prestamo_vigente
+        from public.renglones r
+        where r.cuenta_id = v_cta_deudas_socios_neg.id;
+
+        if v_prestamo_vigente > 0 then
+          perform finperz_privado.registrar_asiento(
+            p_libro_personal,
+            greatest(v_libro_personal.fecha_arranque, finperz_privado.hoy_en_argentina()),
+            'manual',
+            left('Préstamo inicial a ' || v_negocio.nombre, 300),
+            jsonb_build_array(
+              jsonb_build_object('cuenta_id', v_pres_id, 'debe', v_prestamo_vigente::text),
+              jsonb_build_object('cuenta_id', v_cta_patrimonio.id, 'haber', v_prestamo_vigente::text)
+            ),
+            'persona',
+            'app'
+          );
+        end if;
+      end if;
+    end if;
   end if;
 
   select id into v_deuda_id from public.cuentas
@@ -840,6 +885,49 @@ begin
     values (p_libro_personal, v_padre_deuda.id, v_codigo, 'Deuda con ' || v_negocio.nombre,
             v_padre_deuda.tipo, v_padre_deuda.naturaleza, v_libro_personal.moneda_base, p_negocio_sujeto)
     returning id into v_deuda_id;
+
+    -- S9b: espejar deudas anteriores al arranque (1.1.04 del negocio menos pendientes) contra 3.1.01 personal.
+    if v_libro_negocio.id is not null and v_cta_patrimonio.id is not null then
+      v_cta_socios_neg := finperz_privado.cuenta_por_rol(v_libro_negocio.id, 'socios');
+      if v_cta_socios_neg.id is not null then
+        select
+          coalesce(sum(r.debe - r.haber), 0)::bigint
+          - coalesce((
+              select sum(ov.monto_total_centavos)::bigint
+              from public.operaciones_vinculadas ov
+              where ov.negocio_libro_id = v_libro_negocio.id
+                and ov.tipo = 'prestamo_de_negocio'
+                and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
+                and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
+            ), 0)
+          + coalesce((
+              select sum(ov.monto_total_centavos)::bigint
+              from public.operaciones_vinculadas ov
+              where ov.negocio_libro_id = v_libro_negocio.id
+                and ov.tipo = 'devolucion_prestamo_de_negocio'
+                and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
+                and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
+            ), 0)
+        into v_deuda_vigente
+        from public.renglones r
+        where r.cuenta_id = v_cta_socios_neg.id;
+
+        if v_deuda_vigente > 0 then
+          perform finperz_privado.registrar_asiento(
+            p_libro_personal,
+            greatest(v_libro_personal.fecha_arranque, finperz_privado.hoy_en_argentina()),
+            'manual',
+            left('Deuda inicial con ' || v_negocio.nombre, 300),
+            jsonb_build_array(
+              jsonb_build_object('cuenta_id', v_cta_patrimonio.id, 'debe', v_deuda_vigente::text),
+              jsonb_build_object('cuenta_id', v_deuda_id, 'haber', v_deuda_vigente::text)
+            ),
+            'persona',
+            'app'
+          );
+        end if;
+      end if;
+    end if;
   end if;
 
   return jsonb_build_object(
@@ -1017,6 +1105,7 @@ begin
   join public.membresias m on m.sujeto_id = s.id and m.usuario_id = auth.uid() and m.rol = 'dueño'
   join public.libros l on l.sujeto_id = s.id and l.plan = 'personal'
   where s.clase = 'personal'
+    and exists (select 1 from public.cuentas c where c.libro_id = l.id)
   limit 1;
 
   return query
@@ -1870,10 +1959,20 @@ begin
 
   v_es_dueno_negocio := public.es_dueno(v_negocio_sujeto.id);
 
+  -- La cuenta del negocio en operaciones con el titular tiene que ser un medio de pago disponible
+  -- (caja, banco o billetera disponible; nunca ingresos, egresos ni créditos a liquidar).
   select * into v_cta_negocio from public.cuentas
-  where id = (p_datos->>'cuenta_negocio_id')::uuid and libro_id = v_negocio_libro.id and activa and imputable;
+  where id = (p_datos->>'cuenta_negocio_id')::uuid
+    and libro_id = v_negocio_libro.id
+    and activa
+    and imputable
+    and tipo = 'activo'
+    and (
+      codigo ~ '^1\.1\.01\.(01|02|03|04)(\.|$)'
+      or rol in ('caja', 'bancos_plataformas')
+    );
   if not found then
-    raise sqlstate 'FZ400' using message = 'cuenta_negocio_id: elegí una cuenta activa del negocio.';
+    raise sqlstate 'FZ400' using message = 'cuenta_negocio_id: elegí un medio de pago activo del negocio (caja, banco o billetera disponible).';
   end if;
 
   v_cta_capital := finperz_privado.cuenta_por_rol(v_negocio_libro.id, 'capital');
@@ -1881,12 +1980,15 @@ begin
   v_cta_socios := finperz_privado.cuenta_por_rol(v_negocio_libro.id, 'socios');
   v_cta_deudas_socios := finperz_privado.cuenta_por_rol(v_negocio_libro.id, 'deudas_socios');
 
-  -- Buscar libro personal del dueño del negocio y bloquearlo después del negocio (orden negocio -> personal).
+  -- Buscar libro personal ACTIVO (con plan cargado, S10) del dueño del negocio y bloquearlo después del negocio (orden negocio -> personal).
+  -- Si la persona contestó «Sí» en R0 pero todavía no activó Mis finanzas, el libro tiene 0 cuentas y se trata como inactivo
+  -- (sin_libro_personal) hasta la activación explícita (decisión 5b).
   select l.* into v_personal_libro
   from public.sujetos s
   join public.membresias m on m.sujeto_id = s.id and m.usuario_id = v_dueno_usuario and m.rol = 'dueño'
   join public.libros l on l.sujeto_id = s.id and l.plan = 'personal'
   where s.clase = 'personal'
+    and exists (select 1 from public.cuentas c where c.libro_id = l.id)
   limit 1;
 
   -- Resguardo defensivo de serialización (orden negocio -> personal): el bloqueo del negocio arriba
@@ -1897,6 +1999,18 @@ begin
     from public.libros
     where id = v_personal_libro.id
     for update;
+
+    -- S11 (provisorio): con Mis finanzas activa, una operación con fecha anterior al arranque
+    -- no debe dejar propuesta contra Banco (igual que cuando la carga la dueña). Sin filtrar datos personales al contador (G5).
+    if v_fecha < v_personal_libro.fecha_arranque then
+      if v_es_dueno_negocio then
+        raise sqlstate 'FZ409' using constraint = 'operacion_vinculada_anterior_arranque_personal',
+          message = format('La fecha es anterior al inicio del libro (%s).', to_char(v_personal_libro.fecha_arranque, 'DD/MM/YYYY'));
+      else
+        raise sqlstate 'FZ409' using constraint = 'operacion_vinculada_anterior_arranque_personal',
+          message = 'Esta operación con el titular tiene fecha anterior al inicio habilitado y no se puede registrar todavía. Avisale al titular para cargarla.';
+      end if;
+    end if;
   end if;
 
   if v_personal_libro.id is not null and v_es_dueno_negocio then
@@ -2147,8 +2261,10 @@ end
 $migracion$;
 
 -- Decisión del CEO (#141, punto 3 del Experto Contable): una operación marcada incluida_en_apertura
--- ya quedó absorbida en la apertura de Mis finanzas; no se puede revertir en el negocio y se corrige
--- con la ficha de corrección de apertura.
+-- ya quedó absorbida en la apertura de Mis finanzas; no se puede revertir en el negocio todavía.
+-- Dependencia de lock (nota del Arquitecto): esta función lee operaciones_vinculadas sin FOR UPDATE;
+-- la serialización frente a inicializar_mis_finanzas depende del bloqueo FOR UPDATE sobre public.libros
+-- del negocio al inicio de inicializar_mis_finanzas (M1) y del bloqueo del libro del negocio en revertir_asiento.
 create or replace function finperz_privado.proteger_operacion_incluida_en_apertura()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
@@ -2159,7 +2275,7 @@ begin
       and ov.estado_espejo = 'incluida_en_apertura'
   ) then
     raise sqlstate 'FZ409' using constraint = 'operacion_incluida_en_apertura_sin_reversa',
-      message = 'Esta operación está incluida en la apertura de Mis finanzas y no se puede revertir; se corrige con la ficha de corrección de apertura.';
+      message = 'Esta operación con el titular no se puede revertir todavía. Avisale al titular para corregirla.';
   end if;
   return new;
 end;
@@ -2171,5 +2287,182 @@ create trigger asientos_proteger_operacion_incluida_en_apertura
   execute function finperz_privado.proteger_operacion_incluida_en_apertura();
 
 revoke all on function finperz_privado.proteger_operacion_incluida_en_apertura() from public, anon, authenticated, service_role, finperz_mcp;
+
+-- Codex #2 / Experto #4 (rv8): rechazar la reversa de un aporte o préstamo si dejaría la inversión
+-- o el préstamo vigente por debajo de cero. Indica qué devolución revertir primero usando solo datos
+-- comerciales (sin filtrar información personal al contador, G5).
+create or replace function finperz_privado.proteger_reversa_saldo_espejo()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_op public.operaciones_vinculadas;
+  v_disp record;
+  v_dev record;
+  v_padre public.cuentas;
+  v_saldo_per bigint := 0;
+begin
+  select * into v_op
+  from public.operaciones_vinculadas
+  where asiento_negocio_id = new.revierte_a
+     or asiento_personal_id = new.revierte_a
+  limit 1;
+
+  if not found or v_op.tipo not in ('aporte', 'prestamo_a_negocio', 'prestamo_de_negocio') then
+    return new;
+  end if;
+
+  if v_op.asiento_negocio_id = new.revierte_a then
+    select * into v_disp
+    from finperz_privado.disponibles_negocio_para_retiro(v_op.negocio_libro_id, null, null);
+
+    if v_op.tipo = 'aporte' and v_disp.inversion_negocio_disponible < v_op.monto_total_centavos then
+      select a.fecha, ov2.monto_devolucion_centavos as monto
+      into v_dev
+      from public.operaciones_vinculadas ov2
+      join public.asientos a on a.id = ov2.asiento_negocio_id
+      where ov2.negocio_libro_id = v_op.negocio_libro_id
+        and ov2.tipo = 'retiro'
+        and ov2.monto_devolucion_centavos > 0
+        and not exists (select 1 from public.asientos rev where rev.revierte_a = ov2.asiento_negocio_id)
+      order by a.fecha desc, a.numero desc
+      limit 1;
+
+      raise sqlstate 'FZ409' using constraint = 'reversa_deja_inversion_negativa',
+        message = case when v_dev.fecha is not null then
+          format('No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución del %s ($ %s).',
+            to_char(v_dev.fecha, 'DD/MM/YYYY'), finperz_privado.formato_pesos_ar(v_dev.monto))
+        else
+          'No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución correspondiente.'
+        end;
+    elsif v_op.tipo = 'prestamo_a_negocio' and v_disp.prestamo_a_negocio_disponible < v_op.monto_total_centavos then
+      select a.fecha, ov2.monto_total_centavos as monto
+      into v_dev
+      from public.operaciones_vinculadas ov2
+      join public.asientos a on a.id = ov2.asiento_negocio_id
+      where ov2.negocio_libro_id = v_op.negocio_libro_id
+        and ov2.tipo = 'devolucion_prestamo_a_negocio'
+        and not exists (select 1 from public.asientos rev where rev.revierte_a = ov2.asiento_negocio_id)
+      order by a.fecha desc, a.numero desc
+      limit 1;
+
+      raise sqlstate 'FZ409' using constraint = 'reversa_deja_prestamo_negativo',
+        message = case when v_dev.fecha is not null then
+          format('No se puede revertir este préstamo porque dejaría el saldo vigente por debajo de cero. Revertí primero la devolución de préstamo del %s ($ %s).',
+            to_char(v_dev.fecha, 'DD/MM/YYYY'), finperz_privado.formato_pesos_ar(v_dev.monto))
+        else
+          'No se puede revertir este préstamo porque dejaría el saldo vigente por debajo de cero. Revertí primero la devolución de préstamo correspondiente.'
+        end;
+    elsif v_op.tipo = 'prestamo_de_negocio' and v_disp.prestamo_de_negocio_disponible < v_op.monto_total_centavos then
+      select a.fecha, ov2.monto_total_centavos as monto
+      into v_dev
+      from public.operaciones_vinculadas ov2
+      join public.asientos a on a.id = ov2.asiento_negocio_id
+      where ov2.negocio_libro_id = v_op.negocio_libro_id
+        and ov2.tipo = 'devolucion_prestamo_de_negocio'
+        and not exists (select 1 from public.asientos rev where rev.revierte_a = ov2.asiento_negocio_id)
+      order by a.fecha desc, a.numero desc
+      limit 1;
+
+      raise sqlstate 'FZ409' using constraint = 'reversa_deja_deuda_negativa',
+        message = case when v_dev.fecha is not null then
+          format('No se puede revertir este préstamo porque dejaría el saldo vigente por debajo de cero. Revertí primero la devolución de préstamo del %s ($ %s).',
+            to_char(v_dev.fecha, 'DD/MM/YYYY'), finperz_privado.formato_pesos_ar(v_dev.monto))
+        else
+          'No se puede revertir este préstamo porque dejaría el saldo vigente por debajo de cero. Revertí primero la devolución de préstamo correspondiente.'
+        end;
+    end if;
+  else
+    -- Pata personal: verificar el saldo de la cuenta espejo personal correspondiente.
+    if v_op.tipo = 'aporte' then
+      v_padre := finperz_privado.cuenta_por_rol(v_op.personal_libro_id, 'inversion_negocios');
+      select coalesce(sum(r.debe - r.haber), 0)::bigint into v_saldo_per
+      from public.cuentas c
+      left join public.renglones r on r.cuenta_id = c.id
+      where c.libro_id = v_op.personal_libro_id and c.padre_id = v_padre.id and c.negocio_id = v_op.negocio_sujeto_id;
+
+      if v_saldo_per < v_op.monto_total_centavos then
+        select a.fecha, ov2.monto_devolucion_centavos as monto
+        into v_dev
+        from public.operaciones_vinculadas ov2
+        join public.asientos a on a.id = ov2.asiento_negocio_id
+        where ov2.negocio_libro_id = v_op.negocio_libro_id
+          and ov2.tipo = 'retiro'
+          and ov2.monto_devolucion_centavos > 0
+          and not exists (select 1 from public.asientos rev where rev.revierte_a = ov2.asiento_personal_id)
+        order by a.fecha desc, a.numero desc
+        limit 1;
+
+        raise sqlstate 'FZ409' using constraint = 'reversa_deja_inversion_negativa',
+          message = case when v_dev.fecha is not null then
+            format('No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución del %s ($ %s).',
+              to_char(v_dev.fecha, 'DD/MM/YYYY'), finperz_privado.formato_pesos_ar(v_dev.monto))
+          else
+            'No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución correspondiente.'
+          end;
+      end if;
+    elsif v_op.tipo = 'prestamo_a_negocio' then
+      v_padre := finperz_privado.cuenta_por_rol(v_op.personal_libro_id, 'prestamos_a_negocios');
+      select coalesce(sum(r.debe - r.haber), 0)::bigint into v_saldo_per
+      from public.cuentas c
+      left join public.renglones r on r.cuenta_id = c.id
+      where c.libro_id = v_op.personal_libro_id and c.padre_id = v_padre.id and c.negocio_id = v_op.negocio_sujeto_id;
+
+      if v_saldo_per < v_op.monto_total_centavos then
+        select a.fecha, ov2.monto_total_centavos as monto
+        into v_dev
+        from public.operaciones_vinculadas ov2
+        join public.asientos a on a.id = ov2.asiento_negocio_id
+        where ov2.negocio_libro_id = v_op.negocio_libro_id
+          and ov2.tipo = 'devolucion_prestamo_a_negocio'
+          and not exists (select 1 from public.asientos rev where rev.revierte_a = ov2.asiento_personal_id)
+        order by a.fecha desc, a.numero desc
+        limit 1;
+
+        raise sqlstate 'FZ409' using constraint = 'reversa_deja_prestamo_negativo',
+          message = case when v_dev.fecha is not null then
+            format('No se puede revertir este préstamo porque dejaría el saldo vigente por debajo de cero. Revertí primero la devolución de préstamo del %s ($ %s).',
+              to_char(v_dev.fecha, 'DD/MM/YYYY'), finperz_privado.formato_pesos_ar(v_dev.monto))
+          else
+            'No se puede revertir este préstamo porque dejaría el saldo vigente por debajo de cero. Revertí primero la devolución de préstamo correspondiente.'
+          end;
+      end if;
+    elsif v_op.tipo = 'prestamo_de_negocio' then
+      v_padre := finperz_privado.cuenta_por_rol(v_op.personal_libro_id, 'deudas_con_negocios');
+      select coalesce(sum(r.haber - r.debe), 0)::bigint into v_saldo_per
+      from public.cuentas c
+      left join public.renglones r on r.cuenta_id = c.id
+      where c.libro_id = v_op.personal_libro_id and c.padre_id = v_padre.id and c.negocio_id = v_op.negocio_sujeto_id;
+
+      if v_saldo_per < v_op.monto_total_centavos then
+        select a.fecha, ov2.monto_total_centavos as monto
+        into v_dev
+        from public.operaciones_vinculadas ov2
+        join public.asientos a on a.id = ov2.asiento_negocio_id
+        where ov2.negocio_libro_id = v_op.negocio_libro_id
+          and ov2.tipo = 'devolucion_prestamo_de_negocio'
+          and not exists (select 1 from public.asientos rev where rev.revierte_a = ov2.asiento_personal_id)
+        order by a.fecha desc, a.numero desc
+        limit 1;
+
+        raise sqlstate 'FZ409' using constraint = 'reversa_deja_deuda_negativa',
+          message = case when v_dev.fecha is not null then
+            format('No se puede revertir este préstamo porque dejaría el saldo vigente por debajo de cero. Revertí primero la devolución de préstamo del %s ($ %s).',
+              to_char(v_dev.fecha, 'DD/MM/YYYY'), finperz_privado.formato_pesos_ar(v_dev.monto))
+          else
+            'No se puede revertir este préstamo porque dejaría el saldo vigente por debajo de cero. Revertí primero la devolución de préstamo correspondiente.'
+          end;
+      end if;
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+create trigger asientos_proteger_reversa_saldo_espejo
+  before insert on public.asientos
+  for each row when (new.revierte_a is not null)
+  execute function finperz_privado.proteger_reversa_saldo_espejo();
+
+revoke all on function finperz_privado.proteger_reversa_saldo_espejo() from public, anon, authenticated, service_role, finperz_mcp;
 
 revoke all on all functions in schema finperz_privado from public, anon, authenticated, service_role;

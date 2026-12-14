@@ -145,7 +145,7 @@ probar_control_sql tests/garantias/controles/mis-finanzas-k1-carrera-bloqueos-es
 probar_control_sql tests/garantias/controles/mis-finanzas-s6-apertura-previa.patch 'Saldos iniciales: operaciones anteriores a fecha_arranque' 'to have a length of +0'
 probar_control_sql tests/garantias/controles/mis-finanzas-k1-bloqueo-negocio-registrar.patch 'Concurrencia k1: dos retiros simultáneos' 'rejected'
 probar_control_sql tests/garantias/controles/mis-finanzas-k1a-bloqueo-negocio-confirmar.patch 'Concurrencia k1a: confirmar retiro como ganancia' 'rejected'
-probar_control_sql tests/garantias/controles/mis-finanzas-f13-fecha-arranque-contador.patch 'Fecha de arranque en camino del contador' 'fecha'
+probar_control_sql tests/garantias/controles/mis-finanzas-f13-fecha-arranque-contador.patch 'Fecha de arranque en camino del contador' 'promise resolved'
 probar_control_sql tests/garantias/controles/mis-finanzas-n2-sin-reversa-aportes-pendientes.patch 'Fecha de arranque en camino del contador' '10000000'
 probar_control_sql tests/garantias/controles/mis-finanzas-m1-carrera-activar-contador.patch 'Concurrencia M1: activar Mis finanzas' 'pendiente_personal'
 probar_control_sql tests/garantias/controles/mis-finanzas-m2-descartar-espejo.patch 'Protecciones espejo: no se descarta propuesta espejo' 'promise resolved'
@@ -154,4 +154,8 @@ probar_control_sql tests/garantias/controles/mis-finanzas-rv2-reversa-no-toca-co
 probar_control_sql tests/garantias/controles/mis-finanzas-rv6-inicializar-ignora-revertidas.patch 'Reversa rv6: inicializar_mis_finanzas ignora operaciones vinculadas' 'to have a length of +0'
 probar_control_sql tests/garantias/controles/mis-finanzas-rv5-disponibles-ignora-retiro-revertido.patch 'Reversa rv5: disponibles_negocio_para_retiro ignora retiros' "expected '0' to be '5000000'"
 probar_control_sql tests/garantias/controles/mis-finanzas-rv7-reversa-incluida-en-apertura.patch 'Reversa rv7: revertir una operación incluida_en_apertura' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-v5-cuenta-negocio-medio-pago.patch 'Medio de pago obligatorio' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-rv8-reversa-no-deja-negativo.patch 'Reversa rv8' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-s9-apertura-prestamos.patch 'Apertura préstamos S9/S9b' "expected '0' to be '5000000'"
+probar_control_sql tests/garantias/controles/mis-finanzas-s10-libro-personal-sin-plan.patch 'Cuestionario «Sí» sin activar S10' 'codigo'
 comprobar_arbol_limpio

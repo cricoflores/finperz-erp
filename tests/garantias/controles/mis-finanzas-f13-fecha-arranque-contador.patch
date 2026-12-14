@@ -1,20 +1,19 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 --- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 +++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -1684,7 +1684,7 @@
-     end if;
+@@ -2002,15 +2002,6 @@ begin
  
-     v_res := finperz_privado.registrar_asiento(
--      p_libro, greatest(v_prop.fecha, v_libro.fecha_arranque), 'manual', left(v_prop.texto_original, 300), v_renglones, p_actor_tipo, p_canal
-+      p_libro, v_prop.fecha, 'manual', left(v_prop.texto_original, 300), v_renglones, p_actor_tipo, p_canal
-     );
-     v_asiento_id := (v_res->>'id')::uuid;
- 
-@@ -2051,7 +2051,7 @@
-     ) values (
-       v_personal_libro.id, 'espejo_contador',
-       finperz_privado.texto_propuesta_espejo(v_tipo, v_negocio_sujeto.nombre),
--      greatest(v_fecha, v_personal_libro.fecha_arranque), v_tipo || '_espejo', v_monto, v_op_id, 'pendiente', auth.uid(), p_actor_tipo
-+      v_fecha, v_tipo || '_espejo', v_monto, v_op_id, 'pendiente', auth.uid(), p_actor_tipo
-     )
-     returning id into v_prop_id;
+     -- S11 (provisorio): con Mis finanzas activa, una operación con fecha anterior al arranque
+     -- no debe dejar propuesta contra Banco (igual que cuando la carga la dueña). Sin filtrar datos personales al contador (G5).
+-    if v_fecha < v_personal_libro.fecha_arranque then
+-      if v_es_dueno_negocio then
+-        raise sqlstate 'FZ409' using constraint = 'operacion_vinculada_anterior_arranque_personal',
+-          message = format('La fecha es anterior al inicio del libro (%s).', to_char(v_personal_libro.fecha_arranque, 'DD/MM/YYYY'));
+-      else
+-        raise sqlstate 'FZ409' using constraint = 'operacion_vinculada_anterior_arranque_personal',
+-          message = 'Esta operación con el titular tiene fecha anterior al inicio habilitado y no se puede registrar todavía. Avisale al titular para cargarla.';
+-      end if;
+-    end if;
    end if;
+ 
+   if v_personal_libro.id is not null and v_es_dueno_negocio then

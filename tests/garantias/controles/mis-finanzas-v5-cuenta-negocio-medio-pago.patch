@@ -1,0 +1,17 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1965,11 +1965,6 @@ begin
+   where id = (p_datos->>'cuenta_negocio_id')::uuid
+     and libro_id = v_negocio_libro.id
+     and activa
+-    and imputable
+-    and tipo = 'activo'
+-    and (
+-      codigo ~ '^1\.1\.01\.(01|02|03|04)(\.|$)'
+-      or rol in ('caja', 'bancos_plataformas')
+-    );
++    and imputable;
+   if not found then
+     raise sqlstate 'FZ400' using message = 'cuenta_negocio_id: elegí un medio de pago activo del negocio (caja, banco o billetera disponible).';
+   end if;
