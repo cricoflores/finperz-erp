@@ -2314,6 +2314,7 @@ declare
   v_neg_sujeto_id uuid;
   v_neto_pres bigint := 0;
   v_neto_deuda bigint := 0;
+  v_orig_tx xid8;
 begin
   -- Lista permitida en libro personal (P1): una reversa de un asiento personal que toca una cuenta espejo
   -- solo se acepta si ese asiento es ov.asiento_personal_id de una operación vinculada.
@@ -2412,6 +2413,62 @@ begin
                   to_char(v_dev.fecha, 'DD/MM/YYYY'), finperz_privado.formato_pesos_ar(v_dev.monto))
               else
                 'No se puede revertir este préstamo porque dejaría el saldo vigente por debajo de cero. Revertí primero la devolución de préstamo correspondiente.'
+            end;
+        end if;
+      end if;
+
+      -- Resguardo de apertura S9/S9b (Codex vuelta 7): si el asiento manual sobre deudas_socios (2.1.06.03)
+      -- o socios (1.1.04) ya fue absorbido por la apertura del libro personal, rechazar su reversa
+      -- para evitar que el negocio quede en $0 mientras el libro personal conserva el saldo inicial.
+      if v_neto_pres <> 0 or v_neto_deuda <> 0 then
+        v_es_titular := public.es_dueno(v_neg_sujeto_id);
+        select a.transaccion into v_orig_tx
+        from public.asientos a
+        where a.id = new.revierte_a;
+
+        if v_neto_pres <> 0 and exists (
+          select 1
+          from public.cuentas c_esp
+          join public.cuentas p_esp on p_esp.id = c_esp.padre_id
+          join public.libros l_per on l_per.id = c_esp.libro_id
+          join public.renglones r_ap on r_ap.cuenta_id = c_esp.id
+          join public.asientos a_ap on a_ap.id = r_ap.asiento_id
+          where l_per.plan = 'personal'
+            and c_esp.negocio_id = v_neg_sujeto_id
+            and p_esp.rol = 'prestamos_a_negocios'
+            and a_ap.revierte_a is null
+            and not exists (select 1 from public.operaciones_vinculadas ov2 where ov2.asiento_personal_id = a_ap.id)
+            and v_orig_tx < a_ap.transaccion
+        ) then
+          raise sqlstate 'FZ409' using constraint = 'prestamo_manual_en_apertura_sin_reversa',
+            message = case
+              when not v_es_titular then
+                'Esta operación con el titular no se puede revertir todavía. Avisale al titular para corregirla.'
+              else
+                'Esta operación ya fue incluida en la apertura de Mis finanzas y no se puede revertir manualmente todavía.'
+            end;
+        end if;
+
+        if v_neto_deuda <> 0 and exists (
+          select 1
+          from public.cuentas c_esp
+          join public.cuentas p_esp on p_esp.id = c_esp.padre_id
+          join public.libros l_per on l_per.id = c_esp.libro_id
+          join public.renglones r_ap on r_ap.cuenta_id = c_esp.id
+          join public.asientos a_ap on a_ap.id = r_ap.asiento_id
+          where l_per.plan = 'personal'
+            and c_esp.negocio_id = v_neg_sujeto_id
+            and p_esp.rol = 'deudas_con_negocios'
+            and a_ap.revierte_a is null
+            and not exists (select 1 from public.operaciones_vinculadas ov2 where ov2.asiento_personal_id = a_ap.id)
+            and v_orig_tx < a_ap.transaccion
+        ) then
+          raise sqlstate 'FZ409' using constraint = 'deuda_manual_en_apertura_sin_reversa',
+            message = case
+              when not v_es_titular then
+                'Esta operación con el titular no se puede revertir todavía. Avisale al titular para corregirla.'
+              else
+                'Esta operación ya fue incluida en la apertura de Mis finanzas y no se puede revertir manualmente todavía.'
             end;
         end if;
       end if;

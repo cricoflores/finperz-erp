@@ -3835,16 +3835,182 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
     expect(estadoPer.cuentas.find((c) => c.nombre === 'Préstamo a Taller Préstamo Manual')!.saldo_centavos).toBe('3000000');
     expect(estadoPer.cuentas.find((c) => c.nombre === 'Deuda con Taller Préstamo Manual')!.saldo_centavos).toBe('2000000');
 
-    // Camino legítimo: si se revierte primero la devolución formal del negocio, luego sí se acepta revertir el préstamo manual.
+    // La devolución formal sí sigue siendo reversible en ambos libros y devuelve ambos saldos a $50.000.
+    const devPresIds = (await conPostgres((bd) => bd<{ asiento_personal_id: string }[]>`
+      select asiento_personal_id from public.operaciones_vinculadas where asiento_negocio_id = ${devPres.asiento_negocio_id}::uuid
+    `))[0];
     await ejecutarComando(actor, 'revertir_asiento', randomUUID(), {
       asiento_id: devPres.asiento_negocio_id,
       fecha: hoy,
-      motivo: 'Revertir devolución primero (negocio)',
+      motivo: 'Revertir devolución formal (negocio)',
     });
     await ejecutarComando(actor, 'revertir_asiento', randomUUID(), {
-      asiento_id: asientoPresManual.id,
+      asiento_id: devPresIds.asiento_personal_id,
       fecha: hoy,
-      motivo: 'Ahora sí revertir préstamo manual (negocio)',
+      motivo: 'Revertir devolución formal (personal)',
     });
+    const [saldosTrasDev] = await conPostgres((bd) => bd<{ pres: string }[]>`
+      select coalesce(sum(haber - debe), 0)::text as pres from public.renglones where cuenta_id = ${ctas.deudas_socios_id}::uuid
+    `);
+    expect(saldosTrasDev.pres).toBe('5000000');
+    const estadoPerTrasDev = await consultarMisFinanzas(actor, hoy.slice(0, 7));
+    expect(estadoPerTrasDev.cuentas.find((c) => c.nombre === 'Préstamo a Taller Préstamo Manual')!.saldo_centavos).toBe('5000000');
+  }, 45_000);
+
+  test('Reversa comercial manual absorbida por apertura S9/S9b (Codex vuelta 7): rechaza revertir préstamo y deuda manuales tras revertir devoluciones y mantiene ambos libros sincronizados', async () => {
+    const hoy = await hoyArgentina();
+    const ayer = new Date(`${hoy}T12:00:00Z`);
+    ayer.setUTCDate(ayer.getUTCDate() - 1);
+    const fechaAyer = ayer.toISOString().slice(0, 10);
+
+    const correo = `rv7s9.finanzas-${randomUUID().slice(0, 8)}@ejemplo.test`;
+    const sesion = await entrar(correo, true);
+    const actor = await UsuarioAutenticado.desdeToken(sesion.token, 'app');
+
+    const neg = await conEstado(
+      crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
+        nombre: 'Taller Apertura S9 Manual',
+        tipo: 'persona_humana',
+        cuit: '20444444534',
+        condicion: 'monotributo',
+        categoria: 'C',
+        desde: '2026-01-01',
+      })),
+      201,
+    );
+    const negSuj = (await consultarSujeto(actor, neg.id, null)) as unknown as {
+      libros: { id: string; nombre: string }[];
+    };
+    const negLibroId = negSuj.libros.find((l) => l.nombre === 'Negocio')!.id;
+    await ejecutarComando(actor, 'cargar_plan_gastronomia', randomUUID(), { libro_id: negLibroId });
+    await conPostgres((bd) => bd`
+      insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+      values (${neg.id}::uuid, ${contadorSesion.id}::uuid, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])
+    `);
+    const [ctas] = await conPostgres((bd) => bd<{
+      caja_id: string;
+      capital_id: string;
+      deudas_socios_id: string;
+      socios_id: string;
+    }[]>`
+      select
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'caja') as caja_id,
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'capital') as capital_id,
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'deudas_socios') as deudas_socios_id,
+        (select id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'socios') as socios_id
+    `);
+
+    // 1. Préstamo manual ($50.000) y deuda manual ($30.000) registrados antes de activar Mis finanzas.
+    await ejecutarComando(actor, 'registrar_asiento', randomUUID(), {
+      libro_id: negLibroId,
+      fecha: fechaAyer,
+      tipo: 'manual',
+      motivo: 'Capital inicial Taller Apertura S9 Manual',
+      renglones: [
+        { cuenta_id: ctas.caja_id, debe: '10000000' },
+        { cuenta_id: ctas.capital_id, haber: '10000000' },
+      ],
+    });
+    const asientoPresManual = (await ejecutarComando(actor, 'registrar_asiento', randomUUID(), {
+      libro_id: negLibroId,
+      fecha: fechaAyer,
+      tipo: 'manual',
+      motivo: 'Préstamo manual del titular al negocio (S9)',
+      renglones: [
+        { cuenta_id: ctas.caja_id, debe: '5000000' },
+        { cuenta_id: ctas.deudas_socios_id, haber: '5000000' },
+      ],
+    })) as { id: string };
+    const asientoDeudaManual = (await ejecutarComando(actor, 'registrar_asiento', randomUUID(), {
+      libro_id: negLibroId,
+      fecha: fechaAyer,
+      tipo: 'manual',
+      motivo: 'Préstamo manual del negocio al titular (S9b)',
+      renglones: [
+        { cuenta_id: ctas.socios_id, debe: '3000000' },
+        { cuenta_id: ctas.caja_id, haber: '3000000' },
+      ],
+    })) as { id: string };
+
+    // 2. Activar Mis finanzas (S9/S9b abre $50.000 y $30.000) y registrar devoluciones formales ($20.000 y $10.000).
+    await ejecutarComando(actor, 'inicializar_mis_finanzas', randomUUID(), { nombre: 'Lucía Inventada' });
+    const ef = (await consultarMisFinanzas(actor, hoy.slice(0, 7))).cuentas.find((c) => c.grupo === 'efectivo')!;
+
+    const devPres = (await ejecutarComando(actor, 'registrar_operacion_vinculada', randomUUID(), {
+      tipo: 'devolucion_prestamo_a_negocio',
+      negocio_libro_id: negLibroId,
+      cuenta_negocio_id: ctas.caja_id,
+      cuenta_personal_id: ef.id,
+      fecha: hoy,
+      monto_centavos: '2000000',
+    })) as { asiento_negocio_id: string; asiento_personal_id: string };
+    const devDeuda = (await ejecutarComando(actor, 'registrar_operacion_vinculada', randomUUID(), {
+      tipo: 'devolucion_prestamo_de_negocio',
+      negocio_libro_id: negLibroId,
+      cuenta_negocio_id: ctas.caja_id,
+      cuenta_personal_id: ef.id,
+      fecha: hoy,
+      monto_centavos: '1000000',
+    })) as { asiento_negocio_id: string; asiento_personal_id: string };
+
+    // 3. Revertir formalmente ambas devoluciones en ambos libros (4 reversas permitidas → vuelven a $50.000 y $30.000).
+    for (const [etiqueta, asientoId] of [
+      ['devolución préstamo negocio', devPres.asiento_negocio_id],
+      ['devolución préstamo personal', devPres.asiento_personal_id],
+      ['devolución deuda negocio', devDeuda.asiento_negocio_id],
+      ['devolución deuda personal', devDeuda.asiento_personal_id],
+    ] as const) {
+      await ejecutarComando(actor, 'revertir_asiento', randomUUID(), {
+        asiento_id: asientoId,
+        fecha: hoy,
+        motivo: `Reversa formal de ${etiqueta}`,
+      });
+    }
+
+    // 4. Intentar revertir los dos asientos manuales originales absorbidos por S9/S9b → 409 para contador (G5) y titular.
+    for (const [etiqueta, asientoId] of [
+      ['préstamo manual S9', asientoPresManual.id],
+      ['deuda manual S9b', asientoDeudaManual.id],
+    ] as const) {
+      let msgContador = '';
+      try {
+        await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
+          asiento_id: asientoId,
+          fecha: hoy,
+          motivo: `Intento contador revertir ${etiqueta}`,
+        });
+      } catch (err) {
+        msgContador = err instanceof Error ? err.message : String(err);
+      }
+      expect(msgContador, `contador debe recibir 409 al revertir ${etiqueta}`).toMatch(
+        /no se puede revertir todavía\. Avisale al titular/i,
+      );
+      expect(msgContador).not.toMatch(/50\.000|30\.000|20\.000|10\.000|Mis finanzas/i);
+      expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
+
+      await expect(
+        ejecutarComando(actor, 'revertir_asiento', randomUUID(), {
+          asiento_id: asientoId,
+          fecha: hoy,
+          motivo: `Intento titular revertir ${etiqueta}`,
+        }),
+      ).rejects.toMatchObject({
+        codigo: 'conflicto',
+        message: expect.stringMatching(/incluida en la apertura de Mis finanzas/i),
+      });
+    }
+
+    // 5. Ambos saldos (negocio y personal) en los dos sentidos quedan sincronizados en $50.000 y $30.000.
+    const [saldosNeg] = await conPostgres((bd) => bd<{ pres: string; deuda: string }[]>`
+      select
+        (select coalesce(sum(haber - debe), 0)::text from public.renglones where cuenta_id = ${ctas.deudas_socios_id}::uuid) as pres,
+        (select coalesce(sum(debe - haber), 0)::text from public.renglones where cuenta_id = ${ctas.socios_id}::uuid) as deuda
+    `);
+    expect(saldosNeg.pres).toBe('5000000');
+    expect(saldosNeg.deuda).toBe('3000000');
+
+    const estadoPer = await consultarMisFinanzas(actor, hoy.slice(0, 7));
+    expect(estadoPer.cuentas.find((c) => c.nombre === 'Préstamo a Taller Apertura S9 Manual')!.saldo_centavos).toBe('5000000');
+    expect(estadoPer.cuentas.find((c) => c.nombre === 'Deuda con Taller Apertura S9 Manual')!.saldo_centavos).toBe('3000000');
   }, 45_000);
 });

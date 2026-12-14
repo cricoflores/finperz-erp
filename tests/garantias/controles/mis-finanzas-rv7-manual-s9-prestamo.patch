@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -2425,7 +2425,7 @@
+         from public.asientos a
+         where a.id = new.revierte_a;
+ 
+-        if v_neto_pres <> 0 and exists (
++        if false and v_neto_pres <> 0 and exists (
+           select 1
+           from public.cuentas c_esp
+           join public.cuentas p_esp on p_esp.id = c_esp.padre_id
