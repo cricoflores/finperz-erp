@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import postgres, { type Sql } from 'postgres';
@@ -6,9 +7,9 @@ import { expect, test } from 'vitest';
 
 import { conPostgres, urlPostgresDePrueba } from '../../packages/db/test/postgres.ts';
 import {
-  conectarPooler, ejecutar, esCuerpoPostgrest, habilitarMotor, leerEntorno, lineasDeMascara, mensajeSeguro, opcionesPooler, problemaApiDatos, RUTA_SONDA,
-  problemasDeBaseNueva, problemasDeMigraciones, problemasDeRoles, validarClaveMotor, validarLlavePublica, validarUrlAdmin,
-  verificadorScram, verificarBase, versionesDelRepo, type FilaRol,
+  conectarPooler, ejecutar, esCuerpoPostgrest, habilitarMotor, leerEntorno, leerEntornoActualizacion, lineasDeMascara, mensajeSeguro,
+  opcionesPooler, problemaApiDatos, RUTA_SONDA, problemasDeBaseNueva, problemasDeBasePreparada, problemasDeMigraciones, problemasDeRoles,
+  validarClaveMotor, validarLlavePublica, validarRamaMain, validarUrlAdmin, verificadorScram, verificarBase, versionesDelRepo, type FilaRol,
 } from './base-pruebas.ts';
 
 // Todos los valores son inventados.
@@ -345,5 +346,256 @@ test('la conexión real de administración exige TLS y no usa consultas preparad
     expect(sql.options).toMatchObject({ ssl: 'require', prepare: false });
   } finally {
     await sql.end();
+  }
+});
+
+test('actualización: no pide FINPERZ_PRUEBAS_MOTOR_CLAVE, rechaza otra rama y frena si la API está prendida', async () => {
+  const entornoSinMotor = {
+    FINPERZ_PRUEBAS_DATABASE_URL: urlCodificada,
+    FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY: llave,
+  };
+  expect(leerEntornoActualizacion(entornoSinMotor)).toMatchObject({ ref, llave });
+  expect(() => leerEntornoActualizacion({})).toThrow(
+    'Faltan secretos en el environment pruebas: FINPERZ_PRUEBAS_DATABASE_URL, FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY. No se conectó a nada.',
+  );
+
+  expect(() => validarRamaMain({ GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/main' })).not.toThrow();
+  expect(() => validarRamaMain({ GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/f1/144-actualizar-base-pruebas' }))
+    .toThrow(/solo se puede correr desde main.*f1\/144-actualizar-base-pruebas/);
+  expect(() => validarRamaMain({ GITHUB_ACTIONS: 'true' })).toThrow(/solo se puede correr desde main.*vacía/);
+
+  // Control negativo: en otra rama frena antes de consultar la API de datos y antes de abrir conexión SQL.
+  const sinPedir = (async () => { throw new Error('no tenía que llamar a fetch'); }) as unknown as typeof fetch;
+  for (const modo of ['revisar-actualizacion', 'verificar'] as const) {
+    const lineas: string[] = [];
+    const codigo = await ejecutar(
+      modo,
+      { ...entornoSinMotor, GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/otra-rama' },
+      { pedir: sinPedir, conectar: sinConectar, escribir: (linea) => lineas.push(linea) },
+    );
+    expect(codigo).toBe(1);
+    expect(lineas).toEqual([
+      '::error title=Actualizar base de pruebas::Este workflow solo se puede correr desde main (rama recibida: refs/heads/otra-rama). No se conectó a nada.',
+    ]);
+  }
+
+  // Control negativo (Arquitecto t14): con la API de datos prendida (200), ambos modos frenan sin abrir conexión SQL.
+  for (const modo of ['revisar-actualizacion', 'verificar'] as const) {
+    const lineas: string[] = [];
+    const codigo = await ejecutar(
+      modo,
+      { ...entornoSinMotor, GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/main' },
+      { pedir: responder(200), conectar: sinConectar, escribir: (linea) => lineas.push(linea) },
+    );
+    expect(codigo).toBe(1);
+    expect(lineas).toEqual([
+      `::add-mask::${claveDecodificada}`,
+      `::add-mask::${claveCruda}`,
+      '::error title=Actualizar base de pruebas::API de datos: La API de datos está expuesta: la ruta de prueba responde 200 desde PostgREST (). Apagala en Project Settings → Data API..',
+    ]);
+  }
+});
+
+test('problemasDeBasePreparada y modos de actualización: frenan en base vacía, sin login/clave o verificación fallida', async () => {
+  const entornoMain = {
+    FINPERZ_PRUEBAS_DATABASE_URL: urlCodificada,
+    FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY: llave,
+    GITHUB_ACTIONS: 'true',
+    GITHUB_REF: 'refs/heads/main',
+  };
+  const sinCerrar = (tx: Sql) => new Proxy(tx, {
+    get(target, prop, receiver) {
+      if (prop === 'end') return async () => {};
+      return Reflect.get(target, prop, receiver);
+    },
+  }) as unknown as Sql;
+  const sinPermisoAuthid = (tx: Sql) => new Proxy(tx, {
+    get(target, prop, receiver) {
+      if (prop === 'end') return async () => {};
+      return Reflect.get(target, prop, receiver);
+    },
+    apply(target, thisArg, argArray) {
+      const partes = Array.isArray(argArray[0]) ? argArray[0].join(' ') : '';
+      if (partes.includes('pg_catalog.pg_authid') && !partes.includes('has_table_privilege')) {
+        return Promise.reject(Object.assign(new Error('permission denied for table pg_authid'), { code: '42501' }));
+      }
+      const resultado = Reflect.apply(target as unknown as (...args: unknown[]) => Promise<Record<string, unknown>[]>, thisArg, argArray);
+      if (partes.includes('puedeLeerAuthid')) {
+        return resultado.then((filas) => filas.map((fila) => ({ ...fila, puedeLeerAuthid: false })));
+      }
+      return resultado;
+    },
+  }) as unknown as Sql;
+
+  await conPostgres(async (sql) => {
+    // Control negativo 1 (punta a punta, Arquitecto t8): base vacía → frena con código 1 y ::error antes de migrar.
+    const base = `prueba_vacia_act_${process.pid}`;
+    await sql.unsafe(`create database ${base}`);
+    try {
+      const url = urlPostgresDePrueba();
+      url.pathname = `/${base}`;
+      const vacia = postgres(url.href, { max: 1, connect_timeout: 3 });
+      try {
+        const problemas = await problemasDeBasePreparada(vacia);
+        expect(problemas).toEqual(expect.arrayContaining([
+          'no existe el esquema finperz_privado',
+          'no hay migraciones aplicadas todavía',
+        ]));
+
+        const lineasVacia: string[] = [];
+        expect(await ejecutar('revisar-actualizacion', entornoMain, {
+          pedir: responder(503), conectar: () => sinCerrar(vacia), escribir: (linea) => lineasVacia.push(linea),
+        })).toBe(1);
+        expect(lineasVacia.some((l) => l.startsWith('::error title=Actualizar base de pruebas::La base no está preparada y no se tocó. Corré primero «Preparar base de pruebas»:'))).toBe(true);
+        expect(lineasVacia.some((l) => l.includes('no existe el esquema finperz_privado'))).toBe(true);
+        expect(lineasVacia.some((l) => l.includes('✓ Base ya preparada'))).toBe(false);
+      } finally {
+        await vacia.end();
+      }
+    } finally {
+      await sql.unsafe(`drop database ${base}`);
+    }
+  });
+
+  await enTransaccionDescartada(async (tx, consultas) => {
+    const delRepo = versionesDelRepo();
+    await tx.unsafe('create schema if not exists supabase_migrations');
+    await tx.unsafe('create table if not exists supabase_migrations.schema_migrations (version text primary key)');
+    await tx`delete from supabase_migrations.schema_migrations`;
+    await tx`insert into supabase_migrations.schema_migrations ${tx(delRepo.map((version) => ({ version })))}`;
+
+    // Control negativo 2 (punta a punta): base con migraciones pero finperz_motor sin login → frena con código 1.
+    await tx.unsafe('alter role finperz_motor nologin password null');
+    expect(await problemasDeBasePreparada(tx)).toEqual(['finperz_motor no tiene login habilitado']);
+    const lineasSinLogin: string[] = [];
+    expect(await ejecutar('revisar-actualizacion', entornoMain, {
+      pedir: responder(503), conectar: () => sinCerrar(tx), escribir: (linea) => lineasSinLogin.push(linea),
+    })).toBe(1);
+    expect(lineasSinLogin.some((l) => l.startsWith('::error title=Actualizar base de pruebas::La base quedó a medio preparar'))).toBe(true);
+    expect(lineasSinLogin.some((l) => l.includes('finperz_motor no tiene login habilitado'))).toBe(true);
+    expect(lineasSinLogin.some((l) => l.includes('✓ Base ya preparada'))).toBe(false);
+
+    // Control negativo 3 (Codex #2): finperz_motor con LOGIN pero sin contraseña → frena con código 1 antes de migrar.
+    await tx.unsafe('alter role finperz_motor login password null');
+    expect(await problemasDeBasePreparada(tx)).toEqual(['finperz_motor no tiene contraseña configurada']);
+    const lineasSinClave: string[] = [];
+    expect(await ejecutar('revisar-actualizacion', entornoMain, {
+      pedir: responder(503), conectar: () => sinCerrar(tx), escribir: (linea) => lineasSinClave.push(linea),
+    })).toBe(1);
+    expect(lineasSinClave.some((l) => l.includes('finperz_motor no tiene contraseña configurada'))).toBe(true);
+    expect(lineasSinClave.some((l) => l.includes('✓ Base ya preparada'))).toBe(false);
+
+    // Control negativo 3b (Codex + Security Reviewer): sin permiso para leer pg_authid,
+    // con finperz_motor en LOGIN PASSWORD NULL → frena con código 1 y mensaje claro (no pasa ni recomienda borrar el proyecto).
+    const txSinAuthid = sinPermisoAuthid(tx);
+    expect(await problemasDeBasePreparada(txSinAuthid)).toEqual([
+      'no se pudo verificar si finperz_motor tiene contraseña configurada (sin permiso para leer pg_catalog.pg_authid)',
+    ]);
+    const lineasSinAuthid: string[] = [];
+    expect(await ejecutar('revisar-actualizacion', entornoMain, {
+      pedir: responder(503), conectar: () => txSinAuthid, escribir: (linea) => lineasSinAuthid.push(linea),
+    })).toBe(1);
+    expect(lineasSinAuthid.some((l) => l.startsWith('::error title=Actualizar base de pruebas::No se pudo verificar la contraseña de finperz_motor y la base no se tocó.'))).toBe(true);
+    expect(lineasSinAuthid.some((l) => l.includes('sin permiso para leer pg_catalog.pg_authid'))).toBe(true);
+    expect(lineasSinAuthid.some((l) => l.includes('Borrá el proyecto de pruebas'))).toBe(false);
+    expect(lineasSinAuthid.some((l) => l.includes('✓ Base ya preparada'))).toBe(false);
+
+    // Control negativo 4: sin el rol finperz_motor → frena.
+    await tx.unsafe('alter role finperz_motor rename to finperz_motor_ausente');
+    expect(await problemasDeBasePreparada(tx)).toEqual(['no existe el rol finperz_motor']);
+    await tx.unsafe('alter role finperz_motor_ausente rename to finperz_motor');
+
+    // Caso positivo: base ya preparada con finperz_motor con login y contraseña → pasa, sin exigir base vacía.
+    await tx.unsafe(`alter role finperz_motor login password '${verificadorScram(claveMotor)}'`);
+    const antes = (await tx<{ rolpassword: string }[]>`select rolpassword from pg_authid where rolname = 'finperz_motor'`)[0].rolpassword;
+    expect(await problemasDeBasePreparada(tx)).toEqual([]);
+
+    // Control negativo 5 (Arquitecto t12): usuario distinto de postgres → frena (y sin acceso a pg_authid no falla con 42501).
+    await tx.unsafe('set local role authenticated');
+    expect(await problemasDeBasePreparada(tx)).toContain('la conexión no es la de administración (postgres)');
+    await tx.unsafe('reset role');
+
+    // Ejecutar revisar-actualizacion y verificar con tx simulada no ejecuta ALTER ROLE ni cambia la clave.
+    consultas.length = 0;
+    const salidaRevisar: string[] = [];
+    expect(await ejecutar('revisar-actualizacion', entornoMain, {
+      pedir: responder(503), conectar: () => sinCerrar(tx), escribir: (linea) => salidaRevisar.push(linea),
+    })).toBe(0);
+    expect(salidaRevisar).toEqual([
+      `::add-mask::${claveDecodificada}`,
+      `::add-mask::${claveCruda}`,
+      '✓ API de datos apagada',
+      '✓ Base ya preparada con finperz_motor habilitado: se pueden aplicar las migraciones nuevas',
+    ]);
+
+    const salidaVerificar: string[] = [];
+    expect(await ejecutar('verificar', entornoMain, {
+      pedir: responder(503), conectar: () => sinCerrar(tx), escribir: (linea) => salidaVerificar.push(linea),
+    })).toBe(0);
+    expect(salidaVerificar).toEqual([
+      `::add-mask::${claveDecodificada}`,
+      `::add-mask::${claveCruda}`,
+      '✓ API de datos apagada',
+      `✓ Roles en orden y ${delRepo.length} migraciones del repo aplicadas`,
+    ]);
+    expect(consultas.join('\n')).not.toMatch(/alter role/i);
+    const despues = (await tx<{ rolpassword: string }[]>`select rolpassword from pg_authid where rolname = 'finperz_motor'`)[0].rolpassword;
+    expect(despues).toBe(antes);
+
+    // Control negativo 6 (Arquitecto t9): verificar frena con código 1 si falta una migración o si un rol está mal.
+    await tx`delete from supabase_migrations.schema_migrations where version = ${delRepo[0]}`;
+    const salidaFallaMig: string[] = [];
+    expect(await ejecutar('verificar', entornoMain, {
+      pedir: responder(503), conectar: () => sinCerrar(tx), escribir: (linea) => salidaFallaMig.push(linea),
+    })).toBe(1);
+    expect(salidaFallaMig.some((l) => l.startsWith('::error title=Actualizar base de pruebas::Verificación:') && l.includes(`faltan aplicar 1 migraciones del repo (${delRepo[0]})`))).toBe(true);
+    expect(salidaFallaMig.some((l) => l.includes('✓ Roles en orden'))).toBe(false);
+  });
+});
+
+test('supabase db push con PGSSLMODE=require rechaza una conexión sin TLS (control negativo de Codex #1)', () => {
+  const env: Record<string, string> = { PATH: process.env.PATH ?? '', PGSSLMODE: 'require' };
+  const resultado = spawnSync(
+    'pnpm',
+    ['exec', 'supabase', 'db', 'push', `--remote=${urlPostgresDePrueba().href}`, '--yes', '--skip-vault'],
+    {
+      env: env as NodeJS.ProcessEnv,
+      encoding: 'utf8',
+      timeout: 30_000,
+    },
+  );
+  expect(resultado.status).not.toBe(0);
+  expect(`${resultado.stdout}\n${resultado.stderr}`).toMatch(/ssl|tls/i);
+});
+
+test('el workflow actualizar-base-pruebas.yml cumple guardas de rama, entorno, TLS, secretos y pasos', () => {
+  const ruta = new URL('../../.github/workflows/actualizar-base-pruebas.yml', import.meta.url);
+  const contenido = readFileSync(ruta, 'utf8');
+  expect(contenido).toContain('name: Actualizar base de pruebas');
+  expect(contenido).toMatch(/^on:\n\s+workflow_dispatch:/m);
+  expect(contenido).not.toMatch(/^\s+(push|pull_request|schedule):/m);
+  expect(contenido).toMatch(/^permissions:\n\s+contents:\s*read/m);
+  expect(contenido).toMatch(/^concurrency:\n\s+group:\s*base-pruebas\n\s+cancel-in-progress:\s*false/m);
+  expect(contenido).toContain("if: github.ref == 'refs/heads/main'");
+  expect(contenido).toContain('environment: pruebas');
+  expect(contenido).toContain('persist-credentials: false');
+  // No lee ni pasa la clave del motor ni llama a los modos del preparador ni aplica seeds.
+  expect(contenido).not.toContain('FINPERZ_PRUEBAS_MOTOR_CLAVE');
+  expect(contenido).not.toMatch(/base-pruebas\.ts\s+(revisar|motor)(\s|$)/);
+  expect(contenido).not.toContain('--include-seed');
+  // El paso de migración exige TLS del lado del cliente.
+  expect(contenido).toMatch(/supabase db push --remote="\$FINPERZ_PRUEBAS_DATABASE_URL" --yes --skip-vault\n\s+env:\n\s+FINPERZ_PRUEBAS_DATABASE_URL: \$\{\{ secrets\.FINPERZ_PRUEBAS_DATABASE_URL \}\}\n\s+PGSSLMODE: require/);
+  // Orden exacto de los 3 pasos críticos.
+  const idxRevisar = contenido.indexOf('node ops/pruebas/base-pruebas.ts revisar-actualizacion');
+  const idxPush = contenido.indexOf('pnpm exec supabase db push --remote="$FINPERZ_PRUEBAS_DATABASE_URL" --yes --skip-vault');
+  const idxVerificar = contenido.indexOf('node ops/pruebas/base-pruebas.ts verificar');
+  expect(idxRevisar).toBeGreaterThan(-1);
+  expect(idxPush).toBeGreaterThan(idxRevisar);
+  expect(idxVerificar).toBeGreaterThan(idxPush);
+  // Todas las acciones uses: fijadas por SHA de 40 caracteres hexadecimales.
+  const acciones = [...contenido.matchAll(/uses:\s*([^\s#]+)/g)].map((m) => m[1]);
+  expect(acciones.length).toBeGreaterThanOrEqual(2);
+  for (const accion of acciones) {
+    expect(accion).toMatch(/^[^@]+@[0-9a-f]{40}$/);
   }
 });
