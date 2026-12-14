@@ -1,0 +1,50 @@
+'use server';
+
+import {
+  aprobarCierre, consultarControlCierreFudo, ErrorOperacion, prepararCierre, type ControlesCierreFudo,
+} from '@finperz/motor';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+
+import { leerPersona } from '../../auth/sesion';
+import { esMesValido, mesArgentinoActual } from '../formato-dinero';
+
+async function conPersona<T>(operacion: (persona: NonNullable<Awaited<ReturnType<typeof leerPersona>>>) => Promise<T>) {
+  const persona = await leerPersona();
+  if (!persona) return { ok: false, error: 'Tu sesión venció. Volvé a entrar.' } as const;
+  try {
+    return { ok: true, datos: await operacion(persona) } as const;
+  } catch (error) {
+    if (error instanceof ErrorOperacion) return { ok: false, error: error.message } as const;
+    throw error;
+  }
+}
+
+export async function elegirMesCierre(datos: FormData) {
+  const libro = String(datos.get('libro') ?? '');
+  const mes = String(datos.get('mes') ?? '');
+  redirect(`/cierre?${new URLSearchParams({ libro, mes: esMesValido(mes) ? mes : mesArgentinoActual() })}`);
+}
+
+export async function verificarControl<C extends keyof ControlesCierreFudo>(libro: string, mes: string, control: C) {
+  return conPersona((persona) => consultarControlCierreFudo(persona, libro, mes, control));
+}
+
+export async function dejarListoElCierre(libro: string, mes: string, clave: string) {
+  const respuesta = await conPersona((persona) => prepararCierre(persona, clave, {
+    libro_id: libro, mes, resultado_control: 'ok',
+  }));
+  if (respuesta.ok) revalidatePath('/');
+  return respuesta;
+}
+
+export async function confirmarElCierre(id: string, clave: string, factorId: string, codigo: string) {
+  const respuesta = await conPersona((persona) => aprobarCierre(persona, clave, id, {
+    segundo_factor: { factor_id: factorId, codigo },
+  }));
+  if (respuesta.ok) {
+    revalidatePath('/');
+    revalidatePath('/cierre');
+  }
+  return respuesta;
+}

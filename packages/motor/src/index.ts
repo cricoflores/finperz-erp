@@ -1220,6 +1220,45 @@ export function consultarPeriodo(usuario: ActorOperacion, id: string, mes: strin
   });
 }
 
+type EstadoControlCierre = 'ok' | 'advertencia' | 'esperando';
+type DiferenciaCierre = {
+  libro_centavos: string;
+  fudo_centavos: string;
+  diferencia_centavos: string;
+};
+
+export type ControlesCierreFudo = {
+  caja: DiferenciaCierre & {
+    estado: EstadoControlCierre;
+    cuenta_id: string | null;
+    primer_dia: (DiferenciaCierre & {
+      fecha: string;
+      con_arqueo: boolean;
+      renglones_fudo: { archivo: string; linea: number; concepto: string; importe_centavos: string; asiento_id: string | null }[];
+      renglones_libro: { asiento_id: string; numero: number; motivo: string; importe_centavos: string }[];
+    }) | null;
+  };
+  ventas: DiferenciaCierre & { estado: EstadoControlCierre; medios_pendientes: string[] };
+  bandeja: { estado: EstadoControlCierre; propuestas: number; costos: number };
+  arqueos: { estado: EstadoControlCierre; fechas_sin_motivo: string[] };
+};
+
+const controlCierreFudo = z.enum(['caja', 'ventas', 'bandeja', 'arqueos']);
+
+export function consultarControlCierreFudo<C extends keyof ControlesCierreFudo>(
+  usuario: ActorOperacion, libro: string, mes: string, control: C,
+) {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const periodo = validar(mesContable, mes, 'mes');
+  const nombreControl = validar(controlCierreFudo, control, 'control');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [fila] } = await sql<{ control: ControlesCierreFudo[C] }>`
+      select public.consultar_control_cierre_fudo(${libroId}::uuid, ${`${periodo}-01`}::date, ${nombreControl}) as control
+    `.execute(tx);
+    return fila.control;
+  }).catch((error: unknown) => traducirErrorDb(error, 'preparar_cierre'));
+}
+
 export function consultarPedidoCierre(usuario: ActorOperacion, id: string) {
   const periodoId = validar(identificador, id, 'periodo_id');
   return comoUsuario(usuario, async (tx) => {

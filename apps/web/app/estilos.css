@@ -585,3 +585,21 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
   .inicio-encabezado { align-items: stretch; }
   .inicio-mes-form { flex-wrap: wrap; }
 }
+
+.cierre-saldos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: var(--space-3);
+  margin-block: var(--space-6);
+}
+.cierre-saldos strong { font-size: 1.4rem; }
+.cierre-controles { display: grid; gap: var(--space-3); padding: 0; list-style: none; }
+.cierre-controles li { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
+.cierre-controles p, .cierre-controles details { grid-column: 1 / -1; margin: 0; }
+.cierre-controles summary { cursor: pointer; }
+.cierre-controles details { min-inline-size: 0; }
+.cierre-controles table { min-inline-size: 30rem; }
+.cierre-controles .tabla-num { white-space: nowrap; }
+.cierre-controles details > * + * { margin-block: var(--space-3); }
+.cierre-controles caption { text-align: start; }
+.cierre-aprobar { max-inline-size: 30rem; }
