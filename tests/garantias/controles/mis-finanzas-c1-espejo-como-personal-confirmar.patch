@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1548,7 +1548,7 @@
+     if v_cta_personal_id is null or not exists (
+       select 1 from public.cuentas
+       where id = v_cta_personal_id and libro_id = p_libro and activa and imputable
+-        and tipo = 'activo' and negocio_id is null
++        and tipo = 'activo' -- Control negativo c1: permite cuenta espejo
+     ) then
+       raise sqlstate 'FZ400' using message = 'Elegí una cuenta personal propia (efectivo, banco o billetera) para completar la operación.';
+     end if;

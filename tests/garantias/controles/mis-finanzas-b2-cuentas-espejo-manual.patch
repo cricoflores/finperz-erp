@@ -1,0 +1,16 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1317,11 +1317,7 @@
+   if v_origen.id = v_destino.id then
+     raise sqlstate 'FZ400' using message = 'Las dos cuentas tienen que ser distintas.';
+   end if;
+-  if v_origen.negocio_id is not null or v_destino.negocio_id is not null
+-     or v_origen.rol = 'ganancias_negocios' or v_destino.rol = 'ganancias_negocios' then
+-    raise sqlstate 'FZ409' using constraint = 'movimiento_personal_cuenta_reservada',
+-      message = 'Las cuentas espejo de tus negocios y Ganancias de mis negocios solo se mueven por operaciones vinculadas.';
+-  end if;
++  -- Control negativo: cuentas espejo y 4.1.05 liberadas.
+ 
+   if v_tipo = 'gasto' then
+     -- destino = categoría de gasto (egreso), origen = medio de pago (activo o pasivo tarjeta)

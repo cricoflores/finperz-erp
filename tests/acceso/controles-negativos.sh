@@ -136,4 +136,6 @@ probar_control cuit-sin-arrastre-salida 'R0-133 · Campo CUIT' 'El campo CUIT no
 probar_control cuit-cursor-pegado 'R0-133 · Campo CUIT' 'Después de pegar sobre un guion sin cambiar dígitos, el cursor queda justo después de lo pegado.'
 probar_control cuit-suprimir-guion 'R0-133 · Campo CUIT' 'Suprimir frente a un guion borra el dígito siguiente sin trabarse.'
 probar_control cuit-negocio-precarga 'R0-133 · Campo CUIT' 'En Tu negocio, la empresa adicional muestra su CUIT guardado con guiones.'
+probar_control mis-finanzas-codigo-visible 'R1b · Mis finanzas:' 'Ningún código de cuenta debe aparecer visible en Mis finanzas.'
+probar_control mis-finanzas-vocabulario-debe 'R1b · Mis finanzas:' 'No debe aparecer vocabulario contable en Mis finanzas.'
 comprobar_arbol_limpio

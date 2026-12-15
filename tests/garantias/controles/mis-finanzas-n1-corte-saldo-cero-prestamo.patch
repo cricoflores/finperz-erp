@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -897,7 +897,7 @@
+ 
+         -- N1 (Experto Contable): guardar el corte siempre que la cuenta tenga movimientos al activar,
+         -- aunque el saldo vigente dé $0 (p. ej. préstamo devuelto del todo antes de activar).
+-        if v_corte_pres > 0 then
++        if v_prestamo_vigente > 0 and v_corte_pres > 0 then
+           insert into finperz_privado.aperturas_espejo (
+             negocio_libro_id, rol_espejo, personal_libro_id, corte_numero_asiento
+           ) values (

@@ -1,0 +1,11 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1203,7 +1203,6 @@
+         and s.tipo = 'persona_humana'
+         and not (s.id = any(v_negocios_bloqueados))
+       order by l.id
+-      for update of l
+     ) sub;
+ 
+     exit when cardinality(v_negocios_nuevos) = 0;

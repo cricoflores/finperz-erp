@@ -1,0 +1,11 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1211,6 +1211,7 @@
+ 
+     exit when cardinality(v_negocios_nuevos) = 0;
+     v_negocios_bloqueados := v_negocios_bloqueados || v_negocios_nuevos;
++    exit;
+   end loop;
+ 
+   -- Si la persona ya tiene su sujeto personal (creado por cuestionario o antes), lo reusamos.

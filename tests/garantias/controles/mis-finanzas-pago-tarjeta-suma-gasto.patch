@@ -1,0 +1,15 @@
+diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
+--- a/packages/motor/src/mis-finanzas.ts
++++ b/packages/motor/src/mis-finanzas.ts
+@@ -517,7 +517,10 @@ export async function consultarMisFinanzas(
+       else if (a.tipo_op?.includes('prestamo')) tipoMov = 'prestamo';
+       else if (a.tiene_egreso) tipoMov = 'gasto';
+       else if (a.tiene_ingreso) tipoMov = 'ingreso';
+-      else if (a.tiene_tarjeta_debe) tipoMov = 'pago_tarjeta';
++      else if (a.tiene_tarjeta_debe) {
++        tipoMov = 'pago_tarjeta';
++        totalGastosMes += BigInt(a.monto_centavos);
++      }
+ 
+       return {
+         id: a.id,

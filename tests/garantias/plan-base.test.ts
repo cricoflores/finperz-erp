@@ -134,9 +134,9 @@ test('un libro nuevo trae todo el plan base marcado, con su nombre original y si
   const { persona, libro } = await libroNuevo();
   await conPostgres(async (bd) => {
     const marcadas = await bd`select c.codigo, c.es_base, c.nombre_original, c.subcuentas, c.rol, p.nombre, p.subcuentas as del_plan, p.rol as rol_plan
-      from public.cuentas c left join finperz_privado.plan_base p on p.codigo = c.codigo
+      from public.cuentas c left join finperz_privado.plan_base p on p.plan = 'negocio' and p.codigo = c.codigo
       where c.libro_id = ${libro} order by c.codigo`;
-    const semilla = await bd`select codigo from finperz_privado.plan_base where semilla order by codigo`;
+    const semilla = await bd`select codigo from finperz_privado.plan_base where plan = 'negocio' and semilla order by codigo`;
     expect(marcadas.map(({ codigo }) => codigo)).toEqual(semilla.map(({ codigo }) => codigo));
     for (const cuenta of marcadas) {
       expect(cuenta, cuenta.codigo).toMatchObject({
@@ -146,7 +146,7 @@ test('un libro nuevo trae todo el plan base marcado, con su nombre original y si
     expect(marcadas.filter(({ nombre }) => /\(ejemplo\)/i.test(nombre))).toHaveLength(0);
     expect(marcadas.filter(({ codigo }) => codigo.startsWith('1.1.01.03.'))).toHaveLength(0);
     expect((await bd`select codigo from finperz_privado.plan_base
-      where codigo in ('1.1.01.01', '4.1.01', '4.1.02', '2.1.06.01', '5.6.02') and subcuentas = 'no'`)).toHaveLength(5);
+      where plan = 'negocio' and codigo in ('1.1.01.01', '4.1.01', '4.1.02', '2.1.06.01', '5.6.02') and subcuentas = 'no'`)).toHaveLength(5);
   });
   const caja = await cuentaDe(persona, libro, '1.1.01.01');
   expect(await conEstado(detalle(persona, libro, caja), 200)).toMatchObject({
@@ -171,7 +171,7 @@ test('un libro existente queda marcado por código con la sentencia de la migrac
     await tx`alter table public.cuentas enable trigger cuentas_plan_base`;
     await tx`update public.cuentas set nombre = 'Caja del salón' where libro_id = ${libro} and codigo = '1.1.01.01'`;
     await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
-    await tx.unsafe(marcar!);
+    await tx.unsafe(marcar!.replace('where p.codigo = c.codigo', "where p.plan = 'negocio' and p.codigo = c.codigo"));
     await tx`alter table public.cuentas enable trigger cuentas_base_inmutables`;
     const filas = await tx`select codigo, es_base, nombre, nombre_original from public.cuentas where libro_id = ${libro}`;
     expect(filas.filter(({ es_base }) => !es_base).map(({ codigo }) => codigo)).toEqual(['5.3.50']);
@@ -784,7 +784,14 @@ test('R1-A3 · cambiar el código de una cuenta con rol no rompe las funciones; 
 test('R1-A3 · migración de libro existente 1 a 1 por id: conserva saldos por cuenta_id y totales de activo, pasivo y PN', async () => {
   const { persona, libro } = await libroNuevo();
   const migracionSql = readFileSync(new URL('../../supabase/migrations/20261208223000_plan_base_rubros_roles.sql', import.meta.url), 'utf8');
-  const bloque = /-- MIGRAR_LIBROS_A3_INICIO\s+([\s\S]+?)\s+-- MIGRAR_LIBROS_A3_FIN/.exec(migracionSql)?.[1];
+  const bloqueRaw = /-- MIGRAR_LIBROS_A3_INICIO\s+([\s\S]+?)\s+-- MIGRAR_LIBROS_A3_FIN/.exec(migracionSql)?.[1];
+  const bloque = bloqueRaw
+    ?.replaceAll('from finperz_privado.plan_base where codigo = v_nuevo', "from finperz_privado.plan_base where plan = 'negocio' and codigo = v_nuevo")
+    .replaceAll('join finperz_privado.plan_base p on p.codigo = m.nuevo_codigo', "join finperz_privado.plan_base p on p.plan = 'negocio' and p.codigo = m.nuevo_codigo")
+    .replaceAll('from finperz_privado.plan_base where semilla order by codigo', "from finperz_privado.plan_base where plan = 'negocio' and semilla order by codigo")
+    .replaceAll('where p.codigo = c.codigo', "where p.plan = 'negocio' and p.codigo = c.codigo")
+    .replaceAll('where pb.codigo = c.codigo', "where pb.plan = 'negocio' and pb.codigo = c.codigo")
+    .replaceAll('from public.libros l\n    where exists', "from public.libros l\n    where l.plan = 'negocio' and exists");
   expect(bloque, 'bloque de migración en la migración A3').toBeDefined();
 
   const probarMigracion = async (tx: TransaccionPrueba, alterarSaldo = false) => {
@@ -915,7 +922,14 @@ test('R1-A3 · migración de libro existente 1 a 1 por id: conserva saldos por c
 test('R1-A3 · migración conserva 1.1.02 renombrada sin movimientos y banco propio 1.1.04 activos bajo 1.1.01.03, con control negativo', async () => {
   const { libro } = await libroNuevo();
   const migracionSql = readFileSync(new URL('../../supabase/migrations/20261208223000_plan_base_rubros_roles.sql', import.meta.url), 'utf8');
-  const bloque = /-- MIGRAR_LIBROS_A3_INICIO\s+([\s\S]+?)\s+-- MIGRAR_LIBROS_A3_FIN/.exec(migracionSql)?.[1];
+  const bloqueRaw = /-- MIGRAR_LIBROS_A3_INICIO\s+([\s\S]+?)\s+-- MIGRAR_LIBROS_A3_FIN/.exec(migracionSql)?.[1];
+  const bloque = bloqueRaw
+    ?.replaceAll('from finperz_privado.plan_base where codigo = v_nuevo', "from finperz_privado.plan_base where plan = 'negocio' and codigo = v_nuevo")
+    .replaceAll('join finperz_privado.plan_base p on p.codigo = m.nuevo_codigo', "join finperz_privado.plan_base p on p.plan = 'negocio' and p.codigo = m.nuevo_codigo")
+    .replaceAll('from finperz_privado.plan_base where semilla order by codigo', "from finperz_privado.plan_base where plan = 'negocio' and semilla order by codigo")
+    .replaceAll('where p.codigo = c.codigo', "where p.plan = 'negocio' and p.codigo = c.codigo")
+    .replaceAll('where pb.codigo = c.codigo', "where pb.plan = 'negocio' and pb.codigo = c.codigo")
+    .replaceAll('from public.libros l\n    where exists', "from public.libros l\n    where l.plan = 'negocio' and exists");
   expect(bloque, 'bloque de migración en la migración A3').toBeDefined();
 
   const probar = async (tx: TransaccionPrueba, sqlMigracion: string) => {
@@ -1025,7 +1039,14 @@ test('R1-A3 · migración conserva 1.1.02 renombrada sin movimientos y banco pro
 test('R1-A3 · migración no pisa una cuenta propia que colisiona con un código base nuevo (ej. 5.3.09), con control negativo', async () => {
   const { persona, libro } = await libroNuevo();
   const migracionSql = readFileSync(new URL('../../supabase/migrations/20261208223000_plan_base_rubros_roles.sql', import.meta.url), 'utf8');
-  const bloque = /-- MIGRAR_LIBROS_A3_INICIO\s+([\s\S]+?)\s+-- MIGRAR_LIBROS_A3_FIN/.exec(migracionSql)?.[1];
+  const bloqueRaw = /-- MIGRAR_LIBROS_A3_INICIO\s+([\s\S]+?)\s+-- MIGRAR_LIBROS_A3_FIN/.exec(migracionSql)?.[1];
+  const bloque = bloqueRaw
+    ?.replaceAll('from finperz_privado.plan_base where codigo = v_nuevo', "from finperz_privado.plan_base where plan = 'negocio' and codigo = v_nuevo")
+    .replaceAll('join finperz_privado.plan_base p on p.codigo = m.nuevo_codigo', "join finperz_privado.plan_base p on p.plan = 'negocio' and p.codigo = m.nuevo_codigo")
+    .replaceAll('from finperz_privado.plan_base where semilla order by codigo', "from finperz_privado.plan_base where plan = 'negocio' and semilla order by codigo")
+    .replaceAll('where p.codigo = c.codigo', "where p.plan = 'negocio' and p.codigo = c.codigo")
+    .replaceAll('where pb.codigo = c.codigo', "where pb.plan = 'negocio' and pb.codigo = c.codigo")
+    .replaceAll('from public.libros l\n    where exists', "from public.libros l\n    where l.plan = 'negocio' and exists");
   expect(bloque, 'bloque de migración en la migración A3').toBeDefined();
 
   const probar = async (tx: TransaccionPrueba, sqlMigracion: string) => {
@@ -1104,7 +1125,14 @@ test('R1-A3 · migración no pisa una cuenta propia que colisiona con un código
 test('R1-A3 · migración actualiza las referencias de un mapa de cobros ya guardado sin volver a guardarlo, con control negativo', async () => {
   const { libro } = await libroNuevo();
   const migracionSql = readFileSync(new URL('../../supabase/migrations/20261208223000_plan_base_rubros_roles.sql', import.meta.url), 'utf8');
-  const bloque = /-- MIGRAR_LIBROS_A3_INICIO\s+([\s\S]+?)\s+-- MIGRAR_LIBROS_A3_FIN/.exec(migracionSql)?.[1];
+  const bloqueRaw = /-- MIGRAR_LIBROS_A3_INICIO\s+([\s\S]+?)\s+-- MIGRAR_LIBROS_A3_FIN/.exec(migracionSql)?.[1];
+  const bloque = bloqueRaw
+    ?.replaceAll('from finperz_privado.plan_base where codigo = v_nuevo', "from finperz_privado.plan_base where plan = 'negocio' and codigo = v_nuevo")
+    .replaceAll('join finperz_privado.plan_base p on p.codigo = m.nuevo_codigo', "join finperz_privado.plan_base p on p.plan = 'negocio' and p.codigo = m.nuevo_codigo")
+    .replaceAll('from finperz_privado.plan_base where semilla order by codigo', "from finperz_privado.plan_base where plan = 'negocio' and semilla order by codigo")
+    .replaceAll('where p.codigo = c.codigo', "where p.plan = 'negocio' and p.codigo = c.codigo")
+    .replaceAll('where pb.codigo = c.codigo', "where pb.plan = 'negocio' and pb.codigo = c.codigo")
+    .replaceAll('from public.libros l\n    where exists', "from public.libros l\n    where l.plan = 'negocio' and exists");
   expect(bloque, 'bloque de migración en la migración A3').toBeDefined();
 
   const probar = async (tx: TransaccionPrueba, sqlMigracion: string) => {
@@ -1210,7 +1238,14 @@ test('R1-A3 · migración actualiza las referencias de un mapa de cobros ya guar
 test('R1-A3 · migración con subcuentas bajo 1.2.02 y 1.1.03 actualiza el mapa guardado a cuentas activas, con control negativo', async () => {
   const { libro } = await libroNuevo();
   const migracionSql = readFileSync(new URL('../../supabase/migrations/20261208223000_plan_base_rubros_roles.sql', import.meta.url), 'utf8');
-  const bloque = /-- MIGRAR_LIBROS_A3_INICIO\s+([\s\S]+?)\s+-- MIGRAR_LIBROS_A3_FIN/.exec(migracionSql)?.[1];
+  const bloqueRaw = /-- MIGRAR_LIBROS_A3_INICIO\s+([\s\S]+?)\s+-- MIGRAR_LIBROS_A3_FIN/.exec(migracionSql)?.[1];
+  const bloque = bloqueRaw
+    ?.replaceAll('from finperz_privado.plan_base where codigo = v_nuevo', "from finperz_privado.plan_base where plan = 'negocio' and codigo = v_nuevo")
+    .replaceAll('join finperz_privado.plan_base p on p.codigo = m.nuevo_codigo', "join finperz_privado.plan_base p on p.plan = 'negocio' and p.codigo = m.nuevo_codigo")
+    .replaceAll('from finperz_privado.plan_base where semilla order by codigo', "from finperz_privado.plan_base where plan = 'negocio' and semilla order by codigo")
+    .replaceAll('where p.codigo = c.codigo', "where p.plan = 'negocio' and p.codigo = c.codigo")
+    .replaceAll('where pb.codigo = c.codigo', "where pb.plan = 'negocio' and pb.codigo = c.codigo")
+    .replaceAll('from public.libros l\n    where exists', "from public.libros l\n    where l.plan = 'negocio' and exists");
   expect(bloque, 'bloque de migración en la migración A3').toBeDefined();
 
   const probar = async (tx: TransaccionPrueba, sqlMigracion: string) => {

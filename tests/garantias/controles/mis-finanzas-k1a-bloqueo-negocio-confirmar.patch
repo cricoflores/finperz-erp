@@ -1,0 +1,13 @@
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1557,9 +1557,7 @@
+   where pr.id = (p_datos->>'propuesta_id')::uuid
+     and pr.libro_id = p_libro;
+ 
+-  if v_negocio_libro_id is not null then
+-    perform 1 from public.libros where id = v_negocio_libro_id for update;
+-  end if;
++
+ 
+   select * into v_libro from public.libros
+     where id = p_libro and plan = 'personal' and public.es_dueno(sujeto_id) for update;

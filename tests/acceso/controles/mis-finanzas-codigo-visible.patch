@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/mis-finanzas/vista-mis-finanzas.tsx b/apps/web/app/mis-finanzas/vista-mis-finanzas.tsx
+--- a/apps/web/app/mis-finanzas/vista-mis-finanzas.tsx
++++ b/apps/web/app/mis-finanzas/vista-mis-finanzas.tsx
+@@ -57,7 +57,7 @@ export function VistaMisFinanzas({ estado }: { estado: EstadoMisFinanzas }) {
+     <div>
+       <div className="mf-cabecera">
+         <div>
+-          <p className="etiqueta">/ Mis finanzas · {nombreMes(estado.mes)} :</p>
++          <p className="etiqueta">/ Mis finanzas 1.1.01.01 · {nombreMes(estado.mes)} :</p>
+           <h1 className="titulo">Tus cuentas y gastos</h1>
+         </div>
+         <Link className="boton boton--secundario boton--chico" href="/">

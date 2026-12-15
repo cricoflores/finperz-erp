@@ -1,0 +1,17 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -47,12 +47,7 @@
+   if tg_op = 'UPDATE'
+      and old.transaccion = pg_current_xact_id()
+      and old.operacion_id is null
+-     and new.operacion_id is not null
+-     and (new.id, new.libro_id, new.numero, new.fecha, new.tipo, new.motivo, new.revierte_a,
+-          new.registrado_por, new.actor_tipo, new.canal, new.aprobado_por, new.registrado_en, new.transaccion)
+-         is not distinct from
+-         (old.id, old.libro_id, old.numero, old.fecha, old.tipo, old.motivo, old.revierte_a,
+-          old.registrado_por, old.actor_tipo, old.canal, old.aprobado_por, old.registrado_en, old.transaccion) then
++     and new.operacion_id is not null then
+     return new;
+   end if;
+   raise restrict_violation using constraint = 'asientos_inmutables',

@@ -1,0 +1,23 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -468,9 +468,7 @@
+   monto_centavos bigint not null check (monto_centavos > 0),
+   actualizado_en timestamptz not null default now(),
+   actualizado_por uuid not null references public.usuarios,
+-  unique (libro_id, cuenta_id, mes),
+-  constraint presupuestos_personales_cuenta_mismo_libro foreign key (libro_id, cuenta_id)
+-    references public.cuentas (libro_id, id)
++  unique (libro_id, cuenta_id, mes)
+ );
+ 
+ create index presupuestos_personales_libro_mes on public.presupuestos_personales (libro_id, mes);
+@@ -1252,7 +1250,7 @@
+   end if;
+ 
+   select * into v_cuenta from public.cuentas
+-  where id = (p_datos->>'cuenta_id')::uuid and libro_id = p_libro and activa;
++  where id = (p_datos->>'cuenta_id')::uuid and activa;
+   if not found or not v_cuenta.imputable or v_cuenta.tipo <> 'egreso' then
+     raise sqlstate 'FZ400' using message = 'cuenta_id: elegí una categoría de gasto activa del libro personal.';
+   end if;

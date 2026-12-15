@@ -1,0 +1,11 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1988,7 +1988,6 @@ begin
+   join public.membresias m on m.sujeto_id = s.id and m.usuario_id = v_dueno_usuario and m.rol = 'dueño'
+   join public.libros l on l.sujeto_id = s.id and l.plan = 'personal'
+   where s.clase = 'personal'
+-    and exists (select 1 from public.cuentas c where c.libro_id = l.id)
+   limit 1;
+ 
+   -- Resguardo defensivo de serialización (orden negocio -> personal): el bloqueo del negocio arriba

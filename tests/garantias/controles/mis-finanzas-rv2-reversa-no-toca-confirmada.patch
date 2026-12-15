@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -681,7 +681,7 @@ begin
+     join public.propuestas_personales pr on pr.operacion_vinculada_id = ov.id
+     join public.libros l on l.id = pr.libro_id
+     where ov.asiento_negocio_id = new.revierte_a
+-      and pr.estado = 'pendiente'
++      and pr.estado in ('pendiente', 'confirmada')
+     for update of pr
+   loop
+     update public.propuestas_personales

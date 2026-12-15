@@ -1,0 +1,15 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1148,10 +1148,7 @@
+     if not found then
+       raise sqlstate 'FZ400' using message = 'saldos: elegí cuentas activas del libro personal.';
+     end if;
+-    if v_cuenta.negocio_id is not null or v_cuenta.tipo not in ('activo', 'pasivo') then
+-      raise sqlstate 'FZ409' using constraint = 'saldos_iniciales_cuenta_invalida',
+-        message = 'Los saldos iniciales solo se cargan sobre tus cuentas personales (efectivo, bancos, billeteras, tarjetas, inversiones o préstamos).';
+-    end if;
++    -- Control negativo s1: permite cuenta espejo o de resultado en saldos iniciales.
+     if v_cuenta.id = any(v_vistos) then
+       raise sqlstate 'FZ400' using message = 'saldos: no repitas la misma cuenta.';
+     end if;

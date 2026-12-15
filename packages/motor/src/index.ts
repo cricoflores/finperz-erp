@@ -21,6 +21,11 @@ import {
   porcentajeDecimas, TABLERO_INICIO_BASE, type BloqueInicioConfig, type FilaVentaFudoInicio, type MetricasVentasInicio,
 } from './inicio';
 import { tableroDelMapa, type CaminoCobro } from './mapa-cobro';
+import {
+  comandosMisFinanzas,
+  interpretarTextoChatPersonal,
+  listarCuentasPersonalesParaChat,
+} from './mis-finanzas';
 import { validarClaveIdempotencia, validarEntrada as validar } from './validacion';
 
 export { configuracionAuthPublica, UsuarioAutenticado, type ActorOperacion } from './auth';
@@ -430,6 +435,7 @@ const datosComando = {
   revertir_asiento: z.strictObject({ asiento_id: identificador, fecha: z.iso.date().optional(), motivo: motivo.optional() }),
   cargar_plan_gastronomia: z.object({ libro_id: identificador }),
   guardar_tablero_inicio: datosGuardarTableroInicio,
+  ...comandosMisFinanzas,
   desactivar_cuenta: cuentaEnLibro,
   borrar_cuenta: cuentaEnLibro,
   guardar_cotizacion_manual: pedidoCotizacion.extend({
@@ -2551,4 +2557,32 @@ export async function guardarTableroInicio(
   const idempotencia = validarClaveIdempotencia(clave);
   const pedido = validar(datosGuardarTableroInicio, entrada);
   return (await ejecutarComando(usuario, 'guardar_tablero_inicio', idempotencia, pedido)) as unknown as RespuestaTableroInicio;
+}
+
+export * from './mis-finanzas';
+
+const pedidoChatPersonal = z.strictObject({
+  libro_id: identificador,
+  texto: z.string().trim().min(1).max(400),
+  fecha: z.iso.date().optional(),
+});
+
+export async function proponerMovimientoPersonalPorChat(
+  usuario: ActorOperacion,
+  clave: unknown,
+  entrada: unknown,
+) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const pedido = validar(pedidoChatPersonal, entrada);
+  const cuentas = await listarCuentasPersonalesParaChat(usuario, pedido.libro_id);
+  const propuesta = interpretarTextoChatPersonal(pedido.texto, cuentas);
+  return ejecutarComando(usuario, 'proponer_movimiento_personal', idempotencia, {
+    libro_id: pedido.libro_id,
+    tipo_movimiento: propuesta.tipo_movimiento,
+    fecha: pedido.fecha,
+    monto_centavos: propuesta.monto_centavos,
+    texto_original: pedido.texto,
+    cuenta_origen_id: propuesta.cuenta_origen_id ?? undefined,
+    cuenta_destino_id: propuesta.cuenta_destino_id ?? undefined,
+  });
 }

@@ -201,6 +201,13 @@ beforeAll(async () => {
         permiso_id, otorgado_por, persona_id)
       values (${libroCafeId}, '2026-01-02', ${movimiento.id}, ${agente}, 'Asistente de prueba', ${credencial},
         ${permisoAgente}, ${dueno.id}, ${dueno.id})`;
+    await bd`insert into public.presupuestos_personales (libro_id, cuenta_id, mes, monto_centavos, actualizado_por)
+      select ${libroCafeId}, id, '2026-03-01', 100000, ${dueno.id}
+      from public.cuentas where libro_id = ${libroCafeId} and id <> ${cuentaConMovimientos} limit 1`;
+    await bd`insert into public.propuestas_personales (libro_id, origen, texto_original, fecha, tipo_movimiento, monto_centavos, creada_por, actor_tipo)
+      values (${libroCafeId}, 'chat', 'Gasto inventado G5', '2026-03-02', 'gasto', 10000, ${dueno.id}, 'persona')`;
+    await bd`insert into public.operaciones_vinculadas (tipo, negocio_sujeto_id, negocio_libro_id, persona_usuario_id, asiento_negocio_id, monto_total_centavos, estado_espejo, creado_por)
+      values ('aporte', ${cafeId}, ${libroCafeId}, ${dueno.id}, ${movimiento.id}, 100000, 'sin_libro_personal', ${dueno.id})`;
   });
 }, 60_000);
 
@@ -344,15 +351,17 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.permisos_agente').toHaveLength(0);
   expect(await bd`select id from public.resumenes_agente where libro_id = ${libroCafeId}`,
     'aislamiento de public.resumenes_agente').toHaveLength(0);
-  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela', 'tableros_inicio']) {
+  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela', 'tableros_inicio', 'presupuestos_personales', 'propuestas_personales']) {
     expect(await bd`select libro_id from public.${bd(tabla)} where libro_id = ${libroCafeId}`,
       `aislamiento de public.${tabla}`).toHaveLength(0);
   }
+  expect(await bd`select id from public.operaciones_vinculadas where negocio_libro_id = ${libroCafeId}`,
+    'aislamiento de public.operaciones_vinculadas').toHaveLength(0);
   expect(await bd`select id from public.cotizaciones where sujeto_id = ${cafeId}`,
     'aislamiento de public.cotizaciones').toHaveLength(0);
   expect((await bd<{ codigo: string }[]>`select codigo from public.monedas order by codigo`).map(({ codigo }) => codigo))
     .toEqual(['ARS', 'USD']);
-  expect(await bd`select codigo from public.tipos_cuenta`).toHaveLength(11);
+  expect(await bd`select codigo from public.tipos_cuenta`).toHaveLength(13);
   await comoTercero(bd, 'aal1');
   expect(await bd`select codigo from public.monedas`, 'aislamiento de public.monedas').toHaveLength(0);
   expect(await bd`select codigo from public.tipos_cuenta`, 'aislamiento de public.tipos_cuenta').toHaveLength(0);
@@ -468,7 +477,7 @@ test('carga el modelo completo de gastronomía y protege la cuenta con movimient
   const rubros = ['activo', 'pasivo', 'patrimonio', 'ingreso', 'egreso'];
   const semillaEsperada = await conPostgres((bd) =>
     bd<{ codigo: string; padre: string | null; tipo: string; naturaleza: string; es_iva: boolean }[]>`
-      select codigo, padre, tipo, naturaleza, es_iva from finperz_privado.plan_base where semilla order by codigo`);
+      select codigo, padre, tipo, naturaleza, es_iva from finperz_privado.plan_base where plan = 'negocio' and semilla order by codigo`);
   expect(plan.map(({ codigo }) => codigo)).toEqual(semillaEsperada.map(({ codigo }) => codigo));
   const porCodigo = new Map(plan.map((cuenta) => [cuenta.codigo, cuenta]));
   const padresConHijas = new Set(semillaEsperada.map((c) => c.padre).filter(Boolean));

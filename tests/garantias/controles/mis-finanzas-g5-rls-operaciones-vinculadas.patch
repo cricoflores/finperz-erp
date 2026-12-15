@@ -1,0 +1,13 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -525,7 +525,8 @@
+ create policy operaciones_vinculadas_solo_titular on public.operaciones_vinculadas
+   for select to authenticated
+   using (
+-    personal_libro_id is not null
++    public.tiene_permiso(negocio_sujeto_id, 'ver')
++    or personal_libro_id is not null
+     and exists (
+       select 1 from public.libros l
+       where l.id = operaciones_vinculadas.personal_libro_id and public.es_dueno(l.sujeto_id)

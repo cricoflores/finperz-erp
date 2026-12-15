@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -2314,7 +2314,7 @@
+ begin
+   -- Lista permitida en libro personal (P1): una reversa de un asiento personal que toca una cuenta espejo
+   -- solo se acepta si ese asiento es ov.asiento_personal_id de una operación vinculada.
+-  if exists (
++  if false and exists (
+     select 1
+     from public.libros l
+     join public.renglones r on r.asiento_id = new.revierte_a

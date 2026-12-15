@@ -1,0 +1,14 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1181,10 +1181,6 @@
+   if not exists (select 1 from public.cuentas where libro_id = v_libro_id) then
+     -- Ventana R0 -> activación: si R0 creó el libro personal antes (sin plan), la fecha de arranque real
+     -- se fija en hoy al activar Mis finanzas, antes de clasificar M4 y de abrir saldos.
+-    if v_fecha_arranque <> finperz_privado.hoy_en_argentina() then
+-      v_fecha_arranque := finperz_privado.hoy_en_argentina();
+-      update public.libros set fecha_arranque = v_fecha_arranque where id = v_libro_id;
+-    end if;
+     perform finperz_privado.cargar_plan_personal(v_libro_id);
+   end if;
+ 

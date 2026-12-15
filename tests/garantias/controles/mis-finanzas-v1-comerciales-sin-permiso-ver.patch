@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -552,7 +552,7 @@
+   from public.libros l
+   where l.id = p_negocio_libro_id and l.plan = 'negocio';
+ 
+-  if v_sujeto_id is null or not public.tiene_permiso(v_sujeto_id, 'ver') then
++  if v_sujeto_id is null then -- Control negativo v1: sin chequeo de permiso ver
+     return;
+   end if;
+ 

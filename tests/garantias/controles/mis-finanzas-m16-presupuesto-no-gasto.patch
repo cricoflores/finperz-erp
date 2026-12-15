@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1253,7 +1253,7 @@
+ 
+   select * into v_cuenta from public.cuentas
+   where id = (p_datos->>'cuenta_id')::uuid and libro_id = p_libro and activa;
+-  if not found or not v_cuenta.imputable or v_cuenta.tipo <> 'egreso' then
++  if not found or not v_cuenta.imputable then
+     raise sqlstate 'FZ400' using message = 'cuenta_id: elegí una categoría de gasto activa del libro personal.';
+   end if;
+ 

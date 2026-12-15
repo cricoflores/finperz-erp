@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -959,7 +959,7 @@
+   from public.libros l
+   where l.id = p_negocio_libro_id and l.plan = 'negocio';
+ 
+-  if v_sujeto_id is null or not public.es_dueno(v_sujeto_id) then
++  if v_sujeto_id is null then -- Control negativo v2: sin chequeo de dueño
+     return;
+   end if;
+ 

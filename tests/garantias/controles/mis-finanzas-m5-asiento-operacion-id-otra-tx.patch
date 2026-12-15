@@ -1,0 +1,11 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -45,7 +45,6 @@
+ returns trigger language plpgsql set search_path = '' as $$
+ begin
+   if tg_op = 'UPDATE'
+-     and old.transaccion = pg_current_xact_id()
+      and old.operacion_id is null
+      and new.operacion_id is not null
+      and (new.id, new.libro_id, new.numero, new.fecha, new.tipo, new.motivo, new.revierte_a,

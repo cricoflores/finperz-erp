@@ -1,0 +1,11 @@
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1827,7 +1827,7 @@
+ 
+   select * into v_negocio_libro from public.libros
+   where id = (p_datos->>'negocio_libro_id')::uuid and plan = 'negocio'
+-    and public.tiene_permiso(sujeto_id, 'confirmar_propuestas') for update;
++    and public.tiene_permiso(sujeto_id, 'confirmar_propuestas');
+   if not found then raise insufficient_privilege; end if;
+ 
+   select * into strict v_negocio_sujeto from public.sujetos where id = v_negocio_libro.sujeto_id;

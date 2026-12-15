@@ -1,0 +1,14 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -2458,10 +2458,5 @@ begin
+   return new;
+ end;
+ $$;
+-
+-create trigger asientos_proteger_reversa_saldo_espejo
+-  before insert on public.asientos
+-  for each row when (new.revierte_a is not null)
+-  execute function finperz_privado.proteger_reversa_saldo_espejo();
+ 
+ revoke all on function finperz_privado.proteger_reversa_saldo_espejo() from public, anon, authenticated, service_role, finperz_mcp;

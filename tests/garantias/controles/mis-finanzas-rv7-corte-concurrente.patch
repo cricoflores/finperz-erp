@@ -1,0 +1,19 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -2514,10 +2514,14 @@
+             end;
+         end if;
+ 
+         if v_neto_pres <> 0 and exists (
+           select 1
+           from finperz_privado.aperturas_espejo ae
++          join public.asientos a_orig on a_orig.id = new.revierte_a
++          join public.asientos a_ap on a_ap.libro_id = ae.personal_libro_id
++            and a_ap.revierte_a is null
++            and a_ap.motivo like 'Préstamo inicial a %'
+           where ae.negocio_libro_id = new.libro_id
+             and ae.rol_espejo = 'prestamos_a_negocios'
+-            and v_orig_numero <= ae.corte_numero_asiento
++            and a_orig.transaccion < a_ap.transaccion
+         ) then

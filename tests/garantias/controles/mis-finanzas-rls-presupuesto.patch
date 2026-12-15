@@ -1,0 +1,15 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -480,10 +480,7 @@
+ grant select on public.presupuestos_personales to authenticated;
+ create policy presupuestos_personales_solo_dueno on public.presupuestos_personales
+   for select to authenticated
+-  using (exists (
+-    select 1 from public.libros l
+-    where l.id = presupuestos_personales.libro_id and public.es_dueno(l.sujeto_id)
+-  ));
++  using (true);
+ 
+ create trigger presupuestos_personales_sin_vaciado before truncate on public.presupuestos_personales
+   for each statement execute function finperz_privado.rechazar_vaciado();

@@ -1,0 +1,12 @@
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -1745,9 +1745,6 @@
+   select * into v_prop from public.propuestas_personales
+   where id = p_propuesta_id and libro_id = p_libro for update;
+   if not found then raise no_data_found; end if;
+-  if v_prop.estado <> 'pendiente' then
+-    raise sqlstate 'FZ409' using message = 'La propuesta ya fue resuelta.';
+-  end if;
+   if v_prop.operacion_vinculada_id is not null or v_prop.origen = 'espejo_contador' then
+     raise sqlstate 'FZ409' using constraint = 'propuesta_espejo_no_descartable',
+       message = 'Una operación vinculada con el negocio no se puede descartar desde Mis finanzas. Si fue un error, revertí el asiento en el negocio.';

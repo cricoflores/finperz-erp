@@ -1,0 +1,13 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -610,8 +610,7 @@
+      ) then
+     return new;
+   end if;
+-  raise restrict_violation using constraint = 'operaciones_vinculadas_inmutables',
+-    message = 'Una operación vinculada no se edita. Para cambiarla, registrá una reversa.';
++  return new;
+ end;
+ $$;
+ 

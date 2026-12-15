@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -890,7 +890,7 @@
+   ganancia_disponible := greatest(v_resultado_neto - v_vinc_ganancia - v_retiros_externos, 0);
+ 
+   if v_cta_capital.id is not null then
+-    select coalesce(sum(r.haber - r.debe), 0)::bigint - v_vinc_devolucion
++    select coalesce(sum(r.haber - r.debe), 0)::bigint -- Control negativo m10n: no resta devoluciones
+     into v_inv_neg
+     from public.renglones r
+     where r.cuenta_id = v_cta_capital.id;

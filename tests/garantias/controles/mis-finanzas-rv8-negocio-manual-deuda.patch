@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -2392,7 +2392,7 @@
+             end;
+         end if;
+ 
+-        if v_neto_deuda > 0 and v_disp.prestamo_de_negocio_disponible < v_neto_deuda then
++        if false and v_neto_deuda > 0 and v_disp.prestamo_de_negocio_disponible < v_neto_deuda then
+           select a.fecha, ov2.monto_total_centavos as monto
+           into v_dev
+           from public.operaciones_vinculadas ov2
