@@ -79,7 +79,7 @@ test('R1-F · detecta un gasto pendiente, deja noviembre listo y lo bloquea con 
   expect(propuestas).toHaveLength(2);
   for (const propuesta of propuestas) {
     await operar('corregir_propuesta', {
-      propuesta_id: propuesta.id, contrapartida_id: cuenta(propuesta.fudo_tipo === 'gasto' ? '5.3.02' : '3.1.02'),
+      propuesta_id: propuesta.id, contrapartida_id: cuenta(propuesta.fudo_tipo === 'gasto' ? '5.3.02' : '3.1.02.01'),
     });
     await operar('confirmar_propuestas', { libro_id: n.libro_id, propuestas: [propuesta.id] });
   }

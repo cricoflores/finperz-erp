@@ -423,7 +423,7 @@ test('6 · Gastos (hoja Pagos, deuda A pagar omitida, negativo rechazado) y Movi
 
   // Control negativo del bloqueo de ventas: un movimiento de caja de Fudo SÍ puede confirmarse individualmente.
   await conEstado(corregirPropuesta(solicitud(dueno.token, `/propuestas/${retiro!.id}`, 'PATCH', {
-    contrapartida_id: cuenta('3.1.02'),
+    contrapartida_id: cuenta('3.1.02.01'),
   }), contexto(retiro!.id)), 200);
   const confirmado = await conEstado(confirmarPropuestas(solicitud(dueno.token, `/libros/${libroId}/propuestas/confirmacion`, 'POST', {
     propuestas: [retiro!.id],

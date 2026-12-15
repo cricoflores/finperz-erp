@@ -138,4 +138,5 @@ probar_control cuit-suprimir-guion 'R0-133 · Campo CUIT' 'Suprimir frente a un 
 probar_control cuit-negocio-precarga 'R0-133 · Campo CUIT' 'En Tu negocio, la empresa adicional muestra su CUIT guardado con guiones.'
 probar_control mis-finanzas-codigo-visible 'R1b · Mis finanzas:' 'Ningún código de cuenta debe aparecer visible en Mis finanzas.'
 probar_control mis-finanzas-vocabulario-debe 'R1b · Mis finanzas:' 'No debe aparecer vocabulario contable en Mis finanzas.'
+probar_control socios-pregunta-oculta '133 · cada forma pregunta por socios' 'La pregunta de socios aparece también a nombre propio.'
 comprobar_arbol_limpio

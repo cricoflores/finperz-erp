@@ -59,7 +59,7 @@ beforeAll(async () => {
   caja = cuenta('1.1.01.01');
   ventas = cuenta('4.1.01');
   gastos = cuenta('5.3.02');
-  retiros = cuenta('3.1.02');
+  retiros = cuenta('3.1.02.01');
   await comando('configurar_medio_pago', { libro_id: libro, nombre: 'Efectivo', tipo_destino: 'cuenta', canal: 'salon', cuenta_id: caja });
   for (const archivo of await fudoCierreEjemplo()) {
     await importarFudo(dueno, randomUUID(), { libro_id: libro, ...archivo });

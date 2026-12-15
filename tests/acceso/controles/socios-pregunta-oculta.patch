@@ -1,0 +1,6 @@
+--- a/apps/web/app/empezar/negocio/formulario.tsx
++++ b/apps/web/app/empezar/negocio/formulario.tsx
+@@ -167,2 +167,2 @@
+-          {pideSocios && (
++          {esSociedad && pideSocios && (
+             <Opciones leyenda="¿Tenés socios en la empresa?" nombre="hay-socios" valor={haySocios} alElegir={responderSiHaySocios}

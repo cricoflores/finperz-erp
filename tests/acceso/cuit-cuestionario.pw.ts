@@ -71,6 +71,7 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   // 1a. Campo CUIT o CUIL en socio (Sociedad -> SRL).
   await elegir(page, '¿Cómo está armado tu negocio?', 'Sociedad');
   await elegir(page, '¿Qué tipo de sociedad?', 'SRL');
+  await elegir(page, '¿Tenés socios en la empresa?', 'Sí');
   await page.getByRole('button', { name: 'Agregar socio' }).click();
   const campoSocio = page.getByRole('region', { name: 'Socio 1' }).getByLabel('CUIT o CUIL');
   await campoSocio.click();
@@ -104,6 +105,7 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
 
   // 1b. Campo CUIT del negocio (A mi nombre).
   await elegir(page, '¿Cómo está armado tu negocio?', 'A mi nombre');
+  await elegir(page, '¿Tenés socios en la empresa?', 'No');
   await elegir(page, '¿Querés cargar tus datos fiscales ahora?', 'Sí');
   const campoNegocio = page.getByLabel('CUIT', { exact: true });
 
@@ -393,6 +395,7 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   // === 2b. Criterio 7 en «Tu negocio» de la empresa adicional ===
   await page.goto(`/empezar/negocio?sujeto=${encodeURIComponent(tallerId)}`);
   await elegir(page, '¿Cómo está armado tu negocio?', 'A mi nombre');
+  await elegir(page, '¿Tenés socios en la empresa?', 'No');
   await elegir(page, '¿Querés cargar tus datos fiscales ahora?', 'Sí');
   await expect(
     page.getByLabel('CUIT', { exact: true }),

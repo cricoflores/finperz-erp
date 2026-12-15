@@ -571,7 +571,7 @@ test('R1-B (#84 B.3 y B.4) · gastos de caja, retiro/aporte del titular, depósi
   const { persona, libro } = await libroR1B();
   const caja = await cuentaDe(persona, libro, '1.1.01.01');
   const propinas = await cuentaDe(persona, libro, '2.1.06.01');
-  const retiros = await cuentaDe(persona, libro, '3.1.02');
+  const retiros = await cuentaDe(persona, libro, '3.1.02.01');
   const adelantos = await cuentaDe(persona, libro, '1.1.05.01');
   const cmv = await cuentaDe(persona, libro, '5.1.01');
   const publicidad = await cuentaDe(persona, libro, '5.3.09');
@@ -866,7 +866,7 @@ test('R1-B (#86 criterios 6 y 14) · importar_creditos_mp oculta en R1 y CSV gen
 test('R1-B (#86 criterios 1-5, 9-13, 15-17) · importador MP: traspasos 1-a-1, traspasos ambiguos (P3), cruce Fudo (C8), filtro tipo (C3), IA 403, no es propina y bloqueo PATCH cliente / confirmar otra cuenta (C5)', async () => {
   const { persona, sujeto, libro } = await libroR1B();
   const propinas = await cuentaDe(persona, libro, '2.1.06.01');
-  const retiros = await cuentaDe(persona, libro, '3.1.02');
+  const retiros = await cuentaDe(persona, libro, '3.1.02.01');
   const caja = await cuentaDe(persona, libro, '1.1.01.01');
 
   const par1 = await conEstado(altaPorTipo(solicitud(persona.token, `/libros/${libro}/cuentas/alta`, 'POST', {
@@ -1223,7 +1223,7 @@ test('R1-B (#86 criterios 1-5, 9-13, 15-17) · importador MP: traspasos 1-a-1, t
     contexto(prop1500.id),
   ), 409);
 
-  // Criterio 17: intentar cambiar la cuenta de propina MP a 3.1.02 (retiros) -> 409.
+  // Criterio 17: intentar cambiar la cuenta de propina MP a 3.1.02.01 (retiros) -> 409.
   await conEstado(corregirPropuesta(
     solicitud(persona.token, `/propuestas/${prop8000.id}`, 'PATCH', { contrapartida_id: retiros.id }),
     contexto(prop8000.id),

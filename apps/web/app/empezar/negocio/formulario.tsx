@@ -13,6 +13,7 @@ type Condicion = 'monotributo' | 'responsable_inscripto' | 'exento';
 type Socio = { id: number; nombre: string; cuit: string; porcentaje: string };
 
 const categorias = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'];
+const normalizarNombre = (nombre: string) => nombre.toLowerCase().replace(/\s+/g, '');
 const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 // Suma de porcentajes en centésimos enteros, solo para mostrar el total mientras se escribe. El servidor decide.
@@ -38,6 +39,7 @@ export function FormularioNegocio({
   const [nombre, escribirNombre] = useState(nombreInicial ?? '');
   const [armado, elegirArmado] = useState<Armado | null>(null);
   const [sociedad, elegirSociedad] = useState<Sociedad | null>(null);
+  const [haySocios, responderSiHaySocios] = useState<'si' | 'no' | null>(null);
   const [socios, cambiarSocios] = useState<Socio[]>([]);
   const [proximo, avanzar] = useState(0);
   const [retiran, cambiarRetiran] = useState<string[]>([]);
@@ -54,12 +56,25 @@ export function FormularioNegocio({
 
   const humana = armado === 'humana';
   const esSociedad = armado === 'sociedad';
+  const pideSocios = humana || (esSociedad && sociedad !== null);
+  const muestraSocios = esSociedad && haySocios === 'si';
   // Una sociedad no ofrece monotributo: si ya estaba elegido, deja de valer.
   const condicionVigente = esSociedad && condicion === 'monotributo' ? null : condicion;
   const total = socios.reduce((suma, s) => suma + centesimos(s.porcentaje), 0);
 
   function agregarSocio() { cambiarSocios([...socios, { id: proximo, nombre: '', cuit: '', porcentaje: '' }]); avanzar(proximo + 1); }
   function editarSocio(id: number, cambio: Partial<Socio>) { cambiarSocios(socios.map((s) => (s.id === id ? { ...s, ...cambio } : s))); }
+
+  function pasarRetirantesASocios() {
+    const nombres = new Set(socios.map((socio) => normalizarNombre(socio.nombre)));
+    const nuevos = retiran.filter((persona) => !nombres.has(normalizarNombre(persona)));
+    cambiarSocios([...socios, ...nuevos.map((persona, indice) => ({
+      id: proximo + indice, nombre: persona, cuit: '', porcentaje: '',
+    }))]);
+    avanzar(proximo + nuevos.length);
+    cambiarRetiran([]);
+    responderSiHaySocios('si');
+  }
 
   function armarDatos() {
     if (lleva !== 'si') return { lleva_negocio: lleva === 'no' ? false : undefined };
@@ -70,7 +85,7 @@ export function FormularioNegocio({
       tipo_negocio: tipo ?? undefined,
       nombre,
       forma: humana ? 'persona_humana' : esSociedad ? sociedad ?? undefined : undefined,
-      ...(esSociedad ? { socios: socios.map((s) => ({ nombre: s.nombre, cuit: limpiarCuit(s.cuit), porcentaje: s.porcentaje })) } : {}),
+      ...(muestraSocios ? { socios: socios.map((s) => ({ nombre: s.nombre, cuit: limpiarCuit(s.cuit), porcentaje: s.porcentaje })) } : {}),
       ...(humana ? { personas_que_retiran: retiran.map((n) => ({ nombre: n })) } : {}),
       datos_fiscales: fiscales === null ? undefined : ahora ? 'ahora' : 'despues',
       ...(ahora ? {
@@ -87,8 +102,8 @@ export function FormularioNegocio({
   function validarEnvio(evento: FormEvent<HTMLFormElement>) {
     if (lleva !== 'si') return;
     const cuitNegocioInvalido = fiscales === 'si' && errorDeCuit(cuit, { requerido: true }) !== null;
-    const cuitSocioInvalido = esSociedad && socios.some((s) => errorDeCuit(s.cuit, { requerido: true }) !== null);
-    if (cuitNegocioInvalido || cuitSocioInvalido) {
+    const cuitSocioInvalido = muestraSocios && socios.some((s) => errorDeCuit(s.cuit, { requerido: true }) !== null);
+    if ((pideSocios && haySocios === null) || cuitNegocioInvalido || cuitSocioInvalido) {
       evento.preventDefault();
       marcarIntentoEnvio(true);
     }
@@ -138,7 +153,6 @@ export function FormularioNegocio({
             ]} />
 
           {esSociedad && (
-            <>
               <Opciones leyenda="¿Qué tipo de sociedad?" nombre="sociedad" valor={sociedad} alElegir={elegirSociedad}
                 opciones={[
                   { valor: 'sas', titulo: 'SAS', detalle: 'Por acciones simplificada.' },
@@ -148,9 +162,32 @@ export function FormularioNegocio({
                   { valor: 'sociedad_de_hecho', titulo: 'De hecho', detalle: 'Sociedad de la Sección IV.' },
                   { valor: 'otra', titulo: 'Otra', detalle: 'Cooperativa, asociación u otra.' },
                 ]} />
+          )}
+
+          {pideSocios && (
+            <Opciones leyenda="¿Tenés socios en la empresa?" nombre="hay-socios" valor={haySocios} alElegir={responderSiHaySocios}
+              opciones={[{ valor: 'si', titulo: 'Sí' }, { valor: 'no', titulo: 'No' }]} />
+          )}
+          {pideSocios && haySocios === null && intentoEnvio && (
+            <p className="error" role="alert">Respondé si tenés socios en la empresa.</p>
+          )}
+
+          {esSociedad && sociedad === 'sociedad_de_hecho' && retiran.length > 0 && (
+            <div className="aviso">
+              <p>¿Querés pasar a socios a las personas que retiran? {retiran.join(', ')}.</p>
+              <button type="button" className="boton boton--secundario boton--chico"
+                onClick={pasarRetirantesASocios}>Pasar a socios</button>
+            </div>
+          )}
+
+          {muestraSocios && (
               <fieldset className="campo">
                 <legend className="leyenda">¿Quiénes son los socios y qué porcentaje tiene cada uno?</legend>
-                <p className="ayuda">Los porcentajes tienen que sumar 100 %. Cada socio tiene su cuenta de aportes y retiros (fuera del patrimonio: lo que le debe o le debemos).</p>
+                <p className="ayuda">
+                  Los porcentajes tienen que sumar 100 %.
+                  {sociedad === 'otra' ? ' Guardamos los integrantes sin abrirles cuentas.' :
+                    ' Cada socio tiene una cuenta particular para aportes y gastos personales que paga la sociedad.'}
+                </p>
                 {socios.map((s, indice) => (
                   <section className="tarjeta tarjeta--interna" key={s.id} aria-label={`Socio ${indice + 1}`}>
                     <div className="campo">
@@ -182,15 +219,22 @@ export function FormularioNegocio({
                   {socios.length ? `Suman ${mostrar(total)} %.${total < 10000 ? ` Faltan ${mostrar(10000 - total)} %.` : total > 10000 ? ` Sobran ${mostrar(total - 10000)} %.` : ''}` : ''}
                 </p>
               </fieldset>
-            </>
           )}
 
           {humana && (
             <>
+              {haySocios === 'si' && (
+                <p className="aviso">
+                  Un negocio a tu nombre no tiene socios ante ARCA. Si comparten el negocio y sus ganancias, ante la ley es una
+                  sociedad de hecho (Ley General de Sociedades 19.550, Sección IV): elegí <em>Sociedad → De hecho</em>.
+                  Si el negocio sigue a tu nombre, cargalos como personas que retiran.
+                </p>
+              )}
               <ListaDeNombres id={`${base}-retiran`} etiqueta="¿Además de vos, alguien más retira plata del negocio? ¿Quién?"
-                ejemplo="Ej.: Persona B" valores={retiran} alCambiar={cambiarRetiran} />
-              <p className="ayuda">No son socios: para ARCA el titular sos vos. Lo que retiran va a tu cuenta particular, separado por persona, para que veas cuánto retiró cada uno.</p>
-              {retiran.length > 0 && <p className="aviso">Si comparten el resultado del negocio, consultá con tu contador la figura.</p>}
+                ejemplo="Ej.: Persona B" valores={retiran} maximo={20}
+                alCambiar={(nombres) => cambiarRetiran(nombres.filter((persona, indice) =>
+                  nombres.findIndex((otra) => normalizarNombre(otra) === normalizarNombre(persona)) === indice))} />
+              <p className="ayuda">Cada persona que retira tiene su cuenta particular. Ahí podés ver cuánto retiró.</p>
             </>
           )}
 
