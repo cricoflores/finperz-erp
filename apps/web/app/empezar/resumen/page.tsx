@@ -1,9 +1,10 @@
-import { consultarEstructura, consultarSujeto } from '@finperz/motor';
+import { consultarApertura, consultarEstructura, consultarSujeto } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Disposicion } from '../../disposicion';
 import { VistaDeSesion } from '../../historial';
 import { leerCuestionario, rutaDelPaso } from '../cuestionario';
+import { formatearCuit } from '../cuit';
 import { type CuentaMixta, type EstructuraGuardada } from '../estructura/formulario';
 import { Pasos } from '../pasos';
 
@@ -46,6 +47,15 @@ export default async function Resumen() {
     ? (await consultarEstructura(persona, sujeto.id)) as unknown as VistaEstructura
     : null;
   const estructuraGuardada = estructura?.estructura ?? null;
+  let libroAbierto = false;
+  if (sujeto) {
+    const detallePrincipal = (await consultarSujeto(persona, sujeto.id, null)) as unknown as { libros?: { id: string }[] };
+    const libroId = detallePrincipal.libros?.[0]?.id;
+    if (libroId) {
+      const apertura = (await consultarApertura(persona, libroId)) as { abierto?: boolean };
+      libroAbierto = Boolean(apertura.abierto);
+    }
+  }
   const avisos = [...(c.avisos ?? []), ...(estructura?.avisos ?? [])];
   const otros = await Promise.all(
     (c.otros_negocios ?? []).map(async (otro) => {
@@ -75,7 +85,7 @@ export default async function Resumen() {
               {sujeto.personas_que_retiran.length > 0 && (
                 <div><dt>Otras personas que retiran</dt><dd>{sujeto.personas_que_retiran.map((p) => p.nombre).join(', ')}</dd></div>
               )}
-              {sujeto.cuit && <div><dt>CUIT</dt><dd className="monto">{sujeto.cuit}</dd></div>}
+              {sujeto.cuit && <div><dt>CUIT</dt><dd className="monto">{formatearCuit(sujeto.cuit)}</dd></div>}
               {sujeto.condicion && (
                 <div><dt>Condición en IVA</dt><dd>{condiciones[sujeto.condicion] ?? sujeto.condicion}{sujeto.categoria ? `, categoría ${sujeto.categoria}` : ''}</dd></div>
               )}
@@ -184,7 +194,7 @@ export default async function Resumen() {
             </ul>
           </section>
         )}
-        <p className="ayuda">Los pasos 5 a 7 (tu mapa, tu stock y tu primer día) llegan en las próximas versiones.</p>
+        <p className="ayuda">Los pasos 5 y 6 (tu mapa de cobros y tu stock inicial) llegan en una próxima versión. Ya podés cargar tu primer día y abrir el libro.</p>
         <div className="acciones">
           {!sujeto && <Link className="boton boton--secundario" href="/empezar/negocio">Volver</Link>}
           {sujeto && (
@@ -192,7 +202,11 @@ export default async function Resumen() {
               {estructuraGuardada ? 'Editar tu estructura' : 'Cargar tu estructura'}
             </Link>
           )}
-          <Link className="boton boton--tinta" href="/">Ir al inicio</Link>
+          {sujeto && estructuraGuardada && !libroAbierto ? (
+            <Link className="boton boton--fuego" href="/empezar/primer-dia">Cargar tu primer día</Link>
+          ) : (
+            <Link className="boton boton--tinta" href="/">Ir al inicio</Link>
+          )}
         </div>
       </VistaDeSesion>
     </Disposicion>

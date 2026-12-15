@@ -1,0 +1,7 @@
+diff --git a/apps/web/app/empezar/primer-dia/formulario.tsx b/apps/web/app/empezar/primer-dia/formulario.tsx
+--- a/apps/web/app/empezar/primer-dia/formulario.tsx
++++ b/apps/web/app/empezar/primer-dia/formulario.tsx
+@@ -327,3 +327,2 @@ export function FormularioPrimerDia({
+         otras: listaOtras,
+-        ...(resultadosAnteriores ? { resultados_anteriores: resultadosAnteriores } : {}),
+       },

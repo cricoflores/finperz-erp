@@ -1,0 +1,8 @@
+diff --git a/apps/web/app/empezar/resumen/page.tsx b/apps/web/app/empezar/resumen/page.tsx
+--- a/apps/web/app/empezar/resumen/page.tsx
++++ b/apps/web/app/empezar/resumen/page.tsx
+@@ -87,3 +87,3 @@ export default async function Resumen() {
+               )}
+-              {sujeto.cuit && <div><dt>CUIT</dt><dd className="monto">{formatearCuit(sujeto.cuit)}</dd></div>}
++              {sujeto.cuit && <div><dt>CUIT</dt><dd className="monto">{sujeto.cuit}</dd></div>}
+               {sujeto.condicion && (

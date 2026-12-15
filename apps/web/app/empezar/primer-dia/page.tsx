@@ -1,0 +1,231 @@
+import { consultarApertura, consultarSujeto, ErrorOperacion, listarCuentas } from '@finperz/motor';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { Disposicion } from '../../disposicion';
+import { formatearCentavos } from '../../formato-dinero';
+import { VistaDeSesion } from '../../historial';
+import { enArgentino } from '../../tablero';
+import { leerCuestionario, rutaDelPaso } from '../cuestionario';
+import { EncabezadoDePaso, Pasos } from '../pasos';
+import { primerDiaMesArgentino } from './dinero';
+import { FormularioPrimerDia, type CuentaExtraOpcion, type FilaApertura } from './formulario';
+
+type VistaSujeto = {
+  id: string;
+  nombre: string;
+  libros: { id: string }[];
+  condicion_fiscal: { desde?: string } | null;
+};
+
+type LineaAbierta = {
+  fila: string;
+  codigo: string;
+  nombre: string;
+  debe_centavos?: string;
+  haber_centavos?: string;
+  moneda?: string;
+};
+
+type VistaApertura =
+  | {
+    libro_id: string;
+    abierto: true;
+    fecha_arranque: string;
+    asiento_id: string;
+    lineas: LineaAbierta[];
+  }
+  | {
+    libro_id: string;
+    abierto: false;
+    fecha_arranque_provisoria: string | null;
+    pendientes: string[];
+    filas: FilaApertura[];
+  };
+
+type CuentaPlan = {
+  codigo: string;
+  nombre: string;
+  tipo: string;
+  naturaleza: string;
+  moneda: string | null;
+  imputable: boolean;
+  activa: boolean;
+};
+
+export default async function PrimerDia({ searchParams }: { searchParams: Promise<{ sujeto?: string }> }) {
+  const { persona, cuestionario } = await leerCuestionario();
+  if (!cuestionario.negocio) redirect(cuestionario.siguiente_paso ? rutaDelPaso[cuestionario.siguiente_paso] : '/empezar');
+  if (!cuestionario.sujeto) {
+    return (
+      <Disposicion vista="recorrido">
+        <VistaDeSesion>
+          <Pasos actual={7} />
+          <EncabezadoDePaso
+            numero={7}
+            titulo="¿Desde qué día llevás finperz?"
+            bajada="Sin un negocio cargado no hay apertura que armar."
+          />
+          <p className="aviso">
+            No cargaste un negocio, así que no hay apertura que armar.{' '}
+            <Link className="enlace" href="/empezar/negocio">Volver a Tu negocio</Link>.
+          </p>
+          <div className="acciones">
+            <Link className="boton boton--secundario" href="/empezar/resumen">Volver al resumen</Link>
+          </div>
+        </VistaDeSesion>
+      </Disposicion>
+    );
+  }
+
+  const { sujeto: parametro } = await searchParams;
+  const sujetoId = typeof parametro === 'string' && parametro.trim() ? parametro.trim() : cuestionario.sujeto.id;
+  const esPrincipal = sujetoId === cuestionario.sujeto.id;
+  const rutaInicio = esPrincipal ? '/' : `/?sujeto=${encodeURIComponent(sujetoId)}`;
+
+  let sujeto: VistaSujeto;
+  let apertura: VistaApertura;
+  let plan: CuentaPlan[];
+
+  try {
+    sujeto = (await consultarSujeto(persona, sujetoId, null)) as unknown as VistaSujeto;
+    const libroId = sujeto.libros[0]?.id;
+    if (!libroId) throw new ErrorOperacion('no_encontrado', 'No encontramos el libro de este negocio.');
+    const [vistaApertura, cuentas] = await Promise.all([
+      consultarApertura(persona, libroId) as Promise<VistaApertura>,
+      listarCuentas(persona, libroId) as Promise<CuentaPlan[]>,
+    ]);
+    apertura = vistaApertura;
+    plan = cuentas;
+  } catch (error) {
+    if (error instanceof ErrorOperacion && error.codigo === 'sin_sesion') redirect('/entrar');
+    const mensaje = error instanceof ErrorOperacion ? error.message : 'No pudimos cargar los datos del primer día.';
+    return (
+      <Disposicion vista="recorrido">
+        <VistaDeSesion>
+          <Pasos actual={7} />
+          <EncabezadoDePaso
+            numero={7}
+            titulo="¿Desde qué día llevás finperz?"
+            bajada="El libro arranca ese día. Cargá lo que tenías y lo que debías al terminar el día anterior."
+          />
+          <div className="error" role="alert"><p>{mensaje}</p></div>
+          <div className="acciones">
+            <Link className="boton boton--secundario" href="/empezar/resumen">Volver al resumen</Link>
+          </div>
+        </VistaDeSesion>
+      </Disposicion>
+    );
+  }
+
+  if (apertura.abierto) {
+    return (
+      <Disposicion vista="recorrido">
+        <VistaDeSesion>
+          <Pasos hechos={7} />
+          <p className="etiqueta">Paso 7 de 7 · Libro abierto</p>
+          <h1 className="titulo">Tu libro ya está abierto.</h1>
+          <p className="bajada">
+            {sujeto.nombre} arranca el {enArgentino(apertura.fecha_arranque)}, con la apertura cuadrada.
+          </p>
+          {apertura.lineas.length > 0 && (
+            <section className="tarjeta" aria-label="Asiento de apertura">
+              <div className="tabla-scroll">
+                <table className="tabla-fudo">
+                  <thead>
+                    <tr>
+                      <th>Cuenta</th>
+                      <th className="tabla-num">Debe</th>
+                      <th className="tabla-num">Haber</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {apertura.lineas.map((linea, idx) => (
+                      <tr key={`${linea.codigo}-${idx}`}>
+                        <td>
+                          {linea.nombre}
+                          <div className="cuenta-codigo">{linea.codigo}</div>
+                        </td>
+                        <td className="tabla-num monto">
+                          {linea.debe_centavos ? formatearCentavos(linea.debe_centavos) : ''}
+                        </td>
+                        <td className="tabla-num monto">
+                          {linea.haber_centavos ? formatearCentavos(linea.haber_centavos) : ''}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+          <div className="acciones">
+            <Link className="boton boton--secundario" href="/empezar/resumen">Volver al resumen</Link>
+            <Link className="boton boton--fuego" href={rutaInicio}>Ir al inicio</Link>
+          </div>
+        </VistaDeSesion>
+      </Disposicion>
+    );
+  }
+
+  if (apertura.pendientes.includes('estructura')) {
+    return (
+      <Disposicion vista="recorrido">
+        <VistaDeSesion>
+          <Pasos actual={7} />
+          <EncabezadoDePaso
+            numero={7}
+            titulo="¿Desde qué día llevás finperz?"
+            bajada="Antes de abrir el libro necesitamos conocer tu estructura (bancos, billeteras y cobros)."
+          />
+          <p className="aviso">Completá Tu estructura primero para armar las filas de tu apertura.</p>
+          <div className="acciones">
+            <Link className="boton boton--secundario" href="/empezar/resumen">Volver al resumen</Link>
+            <Link
+              className="boton boton--fuego"
+              href={esPrincipal ? '/empezar/estructura' : `/empezar/estructura?sujeto=${encodeURIComponent(sujetoId)}`}
+            >
+              Cargar tu estructura
+            </Link>
+          </div>
+        </VistaDeSesion>
+      </Disposicion>
+    );
+  }
+
+  const codigosEnFilas = new Set(apertura.filas.map((f) => f.codigo));
+  const cuentasExtra: CuentaExtraOpcion[] = plan
+    .filter((c) => c.imputable && c.activa && (c.tipo === 'activo' || c.tipo === 'pasivo')
+      && c.codigo !== '1.3.01' && !codigosEnFilas.has(c.codigo))
+    .map((c) => ({
+      codigo: c.codigo,
+      nombre: c.nombre,
+      tipo: c.tipo as 'activo' | 'pasivo',
+      naturaleza: c.naturaleza as 'deudora' | 'acreedora',
+      moneda: c.moneda ?? 'ARS',
+    }));
+
+  const fechaInicial = apertura.fecha_arranque_provisoria ?? primerDiaMesArgentino();
+  const condicionFiscalDesde = typeof sujeto.condicion_fiscal?.desde === 'string' ? sujeto.condicion_fiscal.desde : null;
+
+  return (
+    <Disposicion vista="recorrido">
+      <VistaDeSesion>
+        <Pasos actual={7} />
+        <EncabezadoDePaso
+          numero={7}
+          titulo={esPrincipal ? '¿Desde qué día llevás finperz?' : `Primer día · ${sujeto.nombre}`}
+          bajada="El libro arranca ese día. Cargá lo que tenías y lo que debías al terminar el día anterior: con eso armamos la apertura (asiento de apertura)."
+        />
+        <FormularioPrimerDia
+          libroId={apertura.libro_id}
+          fechaInicial={fechaInicial}
+          condicionFiscalDesde={condicionFiscalDesde}
+          filas={apertura.filas}
+          cuentasExtra={cuentasExtra}
+          pendientes={apertura.pendientes}
+          rutaInicio={rutaInicio}
+        />
+      </VistaDeSesion>
+    </Disposicion>
+  );
+}
