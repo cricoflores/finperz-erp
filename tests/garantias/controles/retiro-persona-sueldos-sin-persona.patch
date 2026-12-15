@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql b/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
+--- a/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
++++ b/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
+@@ -355,7 +355,7 @@
+ create function finperz_privado.verificar_persona_en_sueldos_a_pagar()
+ returns trigger language plpgsql security definer set search_path = '' as $$
+ begin
+-  if exists (
++  if false and exists (
+     select 1
+     from public.renglones r
+     join public.cuentas c on c.id = r.cuenta_id

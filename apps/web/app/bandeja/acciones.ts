@@ -52,6 +52,20 @@ export async function revisar(_: string | null, campos: FormData): Promise<strin
         await corregir({ costo_centavos: centavosDesdeDecimal(pesos).toString() });
         break;
       }
+      case 'asignar_persona': {
+        const personaClave = String(campos.get('persona') ?? '').trim();
+        const clasificacion = String(campos.get('clasificacion') ?? '').trim();
+        const [tipoPersona, personaId] = personaClave.split(':');
+        if (!personaId || (tipoPersona !== 'socio' && tipoPersona !== 'beneficiario')) {
+          return 'Elegí una persona para asignar esta salida.';
+        }
+        await corregir({
+          ...(tipoPersona === 'socio' ? { socio_id: personaId } : { beneficiario_retiro_id: personaId }),
+          ...(clasificacion ? { clasificacion_retiro: clasificacion } : {}),
+          confirmar: true,
+        });
+        break;
+      }
       default:
         return 'Elegí qué hacer con la propuesta.';
     }

@@ -1,5 +1,5 @@
 import {
-  consultarAsiento, consultarPermiso, ErrorOperacion, listarAsientos, listarCuentas,
+  consultarAsiento, consultarPermiso, ErrorOperacion, listarAsientos, listarCuentas, listarPersonasParaSalida,
   type AsientoLeido, type DetalleAsientoLeido,
 } from '@finperz/motor';
 import Link from 'next/link';
@@ -90,12 +90,13 @@ export default async function PaginaMovimientos({
 
   let errorFiltro: string | null = null;
   let asientos: AsientoLeido[] = [];
-  const [cuentasLibro, puedeRegistrar] = await Promise.all([
+  const [cuentasLibro, puedeRegistrar, personasSalida] = await Promise.all([
     listarCuentas(persona, activo.libroId),
     consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
       if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
       throw error;
     }),
+    listarPersonasParaSalida(persona, activo.libroId).then((r) => r.personas).catch(() => []),
   ]);
 
   try {
@@ -147,6 +148,7 @@ export default async function PaginaMovimientos({
             libroId={activo.libroId}
             fechaPorDefecto={hoyArgentino()}
             cuentas={cuentasManuales}
+            personas={personasSalida}
           />
         )}
 

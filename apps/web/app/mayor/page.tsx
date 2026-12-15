@@ -206,6 +206,7 @@ export default async function PaginaMayor({
                                       #{m.numero}
                                     </Link>{' '}
                                     {m.motivo}
+                                    {m.persona_nombre && <> · <strong>{m.persona_nombre}</strong></>}
                                   </li>
                                 ))}
                               </ul>

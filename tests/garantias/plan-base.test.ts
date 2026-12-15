@@ -789,7 +789,7 @@ test('R1-A3 · migración de libro existente 1 a 1 por id: conserva saldos por c
   const bloque = bloqueRaw
     ?.replaceAll('from finperz_privado.plan_base where codigo = v_nuevo', "from finperz_privado.plan_base where plan = 'negocio' and codigo = v_nuevo")
     .replaceAll('join finperz_privado.plan_base p on p.codigo = m.nuevo_codigo', "join finperz_privado.plan_base p on p.plan = 'negocio' and p.codigo = m.nuevo_codigo")
-    .replaceAll('from finperz_privado.plan_base where semilla order by codigo', "from finperz_privado.plan_base where plan = 'negocio' and semilla order by codigo")
+    .replaceAll('from finperz_privado.plan_base where semilla order by codigo', "from finperz_privado.plan_base where plan = 'negocio' and semilla and coalesce(rol, '') not in ('anticipos_utilidades', 'utilidades_a_pagar') order by codigo")
     .replaceAll('where p.codigo = c.codigo', "where p.plan = 'negocio' and p.codigo = c.codigo")
     .replaceAll('where pb.codigo = c.codigo', "where pb.plan = 'negocio' and pb.codigo = c.codigo")
     .replaceAll('from public.libros l\n    where exists', "from public.libros l\n    where l.plan = 'negocio' and exists");
@@ -927,7 +927,7 @@ test('R1-A3 · migración conserva 1.1.02 renombrada sin movimientos y banco pro
   const bloque = bloqueRaw
     ?.replaceAll('from finperz_privado.plan_base where codigo = v_nuevo', "from finperz_privado.plan_base where plan = 'negocio' and codigo = v_nuevo")
     .replaceAll('join finperz_privado.plan_base p on p.codigo = m.nuevo_codigo', "join finperz_privado.plan_base p on p.plan = 'negocio' and p.codigo = m.nuevo_codigo")
-    .replaceAll('from finperz_privado.plan_base where semilla order by codigo', "from finperz_privado.plan_base where plan = 'negocio' and semilla order by codigo")
+    .replaceAll('from finperz_privado.plan_base where semilla order by codigo', "from finperz_privado.plan_base where plan = 'negocio' and semilla and coalesce(rol, '') not in ('anticipos_utilidades', 'utilidades_a_pagar') order by codigo")
     .replaceAll('where p.codigo = c.codigo', "where p.plan = 'negocio' and p.codigo = c.codigo")
     .replaceAll('where pb.codigo = c.codigo', "where pb.plan = 'negocio' and pb.codigo = c.codigo")
     .replaceAll('from public.libros l\n    where exists', "from public.libros l\n    where l.plan = 'negocio' and exists");
@@ -1044,7 +1044,7 @@ test('R1-A3 · migración no pisa una cuenta propia que colisiona con un código
   const bloque = bloqueRaw
     ?.replaceAll('from finperz_privado.plan_base where codigo = v_nuevo', "from finperz_privado.plan_base where plan = 'negocio' and codigo = v_nuevo")
     .replaceAll('join finperz_privado.plan_base p on p.codigo = m.nuevo_codigo', "join finperz_privado.plan_base p on p.plan = 'negocio' and p.codigo = m.nuevo_codigo")
-    .replaceAll('from finperz_privado.plan_base where semilla order by codigo', "from finperz_privado.plan_base where plan = 'negocio' and semilla order by codigo")
+    .replaceAll('from finperz_privado.plan_base where semilla order by codigo', "from finperz_privado.plan_base where plan = 'negocio' and semilla and coalesce(rol, '') not in ('anticipos_utilidades', 'utilidades_a_pagar') order by codigo")
     .replaceAll('where p.codigo = c.codigo', "where p.plan = 'negocio' and p.codigo = c.codigo")
     .replaceAll('where pb.codigo = c.codigo', "where pb.plan = 'negocio' and pb.codigo = c.codigo")
     .replaceAll('from public.libros l\n    where exists', "from public.libros l\n    where l.plan = 'negocio' and exists");
@@ -1130,7 +1130,7 @@ test('R1-A3 · migración actualiza las referencias de un mapa de cobros ya guar
   const bloque = bloqueRaw
     ?.replaceAll('from finperz_privado.plan_base where codigo = v_nuevo', "from finperz_privado.plan_base where plan = 'negocio' and codigo = v_nuevo")
     .replaceAll('join finperz_privado.plan_base p on p.codigo = m.nuevo_codigo', "join finperz_privado.plan_base p on p.plan = 'negocio' and p.codigo = m.nuevo_codigo")
-    .replaceAll('from finperz_privado.plan_base where semilla order by codigo', "from finperz_privado.plan_base where plan = 'negocio' and semilla order by codigo")
+    .replaceAll('from finperz_privado.plan_base where semilla order by codigo', "from finperz_privado.plan_base where plan = 'negocio' and semilla and coalesce(rol, '') not in ('anticipos_utilidades', 'utilidades_a_pagar') order by codigo")
     .replaceAll('where p.codigo = c.codigo', "where p.plan = 'negocio' and p.codigo = c.codigo")
     .replaceAll('where pb.codigo = c.codigo', "where pb.plan = 'negocio' and pb.codigo = c.codigo")
     .replaceAll('from public.libros l\n    where exists', "from public.libros l\n    where l.plan = 'negocio' and exists");
@@ -1243,7 +1243,7 @@ test('R1-A3 · migración con subcuentas bajo 1.2.02 y 1.1.03 actualiza el mapa 
   const bloque = bloqueRaw
     ?.replaceAll('from finperz_privado.plan_base where codigo = v_nuevo', "from finperz_privado.plan_base where plan = 'negocio' and codigo = v_nuevo")
     .replaceAll('join finperz_privado.plan_base p on p.codigo = m.nuevo_codigo', "join finperz_privado.plan_base p on p.plan = 'negocio' and p.codigo = m.nuevo_codigo")
-    .replaceAll('from finperz_privado.plan_base where semilla order by codigo', "from finperz_privado.plan_base where plan = 'negocio' and semilla order by codigo")
+    .replaceAll('from finperz_privado.plan_base where semilla order by codigo', "from finperz_privado.plan_base where plan = 'negocio' and semilla and coalesce(rol, '') not in ('anticipos_utilidades', 'utilidades_a_pagar') order by codigo")
     .replaceAll('where p.codigo = c.codigo', "where p.plan = 'negocio' and p.codigo = c.codigo")
     .replaceAll('where pb.codigo = c.codigo', "where pb.plan = 'negocio' and pb.codigo = c.codigo")
     .replaceAll('from public.libros l\n    where exists', "from public.libros l\n    where l.plan = 'negocio' and exists");

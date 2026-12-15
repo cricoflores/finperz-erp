@@ -63,16 +63,53 @@ const condicionFiscal = z.object({
 
 const centavos = z.string().regex(/^\d{1,18}$/, 'debe ser un importe en centavos enteros de hasta 18 dígitos');
 const cotizacionUsada = z.string().regex(/^\d{1,18}$/, 'debe ser un identificador numérico de hasta 18 dígitos').optional();
+const clasificacionSalidaPersona = z.enum(['retiro', 'anticipo_utilidades', 'prestamo', 'sueldo']);
 const renglonEnCentavos = z.union([
-  z.strictObject({ cuenta_id: identificador, debe: centavos, cotizacion_id: cotizacionUsada }),
-  z.strictObject({ cuenta_id: identificador, haber: centavos, cotizacion_id: cotizacionUsada }),
+  z.strictObject({
+    cuenta_id: identificador, debe: centavos, cotizacion_id: cotizacionUsada,
+    socio_id: identificador.optional(), beneficiario_retiro_id: identificador.optional(),
+  }),
+  z.strictObject({
+    cuenta_id: identificador, haber: centavos, cotizacion_id: cotizacionUsada,
+    socio_id: identificador.optional(), beneficiario_retiro_id: identificador.optional(),
+  }),
 ]);
 const importe = z.string().trim().max(24);
 const renglonEscrito = z.union([
-  z.strictObject({ cuenta_id: identificador, debe: importe, cotizacion_id: cotizacionUsada }),
-  z.strictObject({ cuenta_id: identificador, haber: importe, cotizacion_id: cotizacionUsada }),
+  z.strictObject({
+    cuenta_id: identificador, debe: importe, cotizacion_id: cotizacionUsada,
+    socio_id: identificador.optional(), beneficiario_retiro_id: identificador.optional(),
+  }),
+  z.strictObject({
+    cuenta_id: identificador, haber: importe, cotizacion_id: cotizacionUsada,
+    socio_id: identificador.optional(), beneficiario_retiro_id: identificador.optional(),
+  }),
 ]);
+
 const motivo = z.string().trim().min(1).max(300);
+
+export const comandosSalidaPersona = {
+  registrar_salida_persona: z.strictObject({
+    libro_id: identificador,
+    socio_id: identificador.optional(),
+    beneficiario_retiro_id: identificador.optional(),
+    clasificacion: z.string().trim().min(1).max(40).optional(),
+    cuenta_medio_id: identificador,
+    fecha: z.iso.date().optional(),
+    monto_centavos: centavos,
+    motivo: motivo.optional(),
+  }),
+  proponer_salida_persona: z.strictObject({
+    libro_id: identificador,
+    socio_id: identificador.optional(),
+    beneficiario_retiro_id: identificador.optional(),
+    clasificacion: z.string().trim().min(1).max(40).optional(),
+    cuenta_medio_id: identificador,
+    fecha: z.iso.date().optional(),
+    monto_centavos: centavos,
+    motivo: motivo.optional(),
+  }),
+};
 const mesContable = z.string().regex(/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/, 'debe ser un mes válido en formato AAAA-MM');
 const resultadoControl = z.enum(['ok', 'advertencia']);
 const datosAprobacion = z.strictObject({
@@ -416,16 +453,20 @@ const datosComando = {
     cliente_cuenta_id: identificador.optional(),
     costo_centavos: centavos.optional(),
     aprobar_revision_propina: z.literal(true).optional(),
+    socio_id: identificador.optional(),
+    beneficiario_retiro_id: identificador.optional(),
+    clasificacion_retiro: clasificacionSalidaPersona.optional(),
   }).superRefine((datos, ctx) => {
+    const esPersona = Boolean(datos.socio_id || datos.beneficiario_retiro_id);
     if (datos.campo_regla_fudo && !datos.ensenar_regla) {
       ctx.addIssue({ code: 'custom', path: ['ensenar_regla'], message: 'indicá el proveedor o el texto del comentario' });
     }
-    if ((datos.confirmar || datos.campo_regla_fudo) && (
+    if ((datos.confirmar || datos.campo_regla_fudo) && !esPersona && (
       !datos.contrapartida_id || datos.cliente_cuenta_id || datos.costo_centavos || datos.aprobar_revision_propina
     )) {
       ctx.addIssue({ code: 'custom', path: ['contrapartida_id'], message: 'elegí la cuenta de la propuesta' });
     }
-    if (!datos.contrapartida_id && !datos.cliente_cuenta_id && !datos.costo_centavos && !datos.aprobar_revision_propina) {
+    if (!esPersona && !datos.contrapartida_id && !datos.cliente_cuenta_id && !datos.costo_centavos && !datos.aprobar_revision_propina) {
       ctx.addIssue({ code: 'custom', path: ['contrapartida_id'], message: 'es obligatorio' });
     }
   }),
@@ -440,6 +481,7 @@ const datosComando = {
   cargar_plan_gastronomia: z.object({ libro_id: identificador }),
   guardar_tablero_inicio: datosGuardarTableroInicio,
   ...comandosMisFinanzas,
+  ...comandosSalidaPersona,
   desactivar_cuenta: cuentaEnLibro,
   borrar_cuenta: cuentaEnLibro,
   guardar_cotizacion_manual: pedidoCotizacion.extend({
@@ -949,6 +991,7 @@ export type MovimientoMayor = {
   haber_centavos: string;
   moneda: string;
   importe_original_centavos: string | null;
+  persona_nombre: string | null;
 };
 
 export type DiaMayor = {
@@ -1034,10 +1077,14 @@ export function consultarMayor(usuario: ActorOperacion, libro: string, cuenta: s
           case when ${agrupadoraCobros}::boolean then r.haber else coalesce(r.importe_original, r.haber) end
         else 0 end)::text as haber_centavos,
         r.moneda,
-        r.importe_original::text as importe_original_centavos
+        r.importe_original::text as importe_original_centavos,
+        coalesce(sp.nombre, bp.nombre) as persona_nombre
       from cuentas_del_saldo c
         join public.renglones r on r.cuenta_id = c.id
         join public.asientos a on a.id = r.asiento_id
+        left join public.renglones_personas rp on rp.renglon_id = r.id
+        left join public.socios sp on sp.id = rp.socio_id
+        left join public.beneficiarios_retiros bp on bp.id = rp.beneficiario_retiro_id
       where a.libro_id = ${libroId}::uuid
         and a.fecha >= ${inicioMes}::date
         and a.fecha < (${inicioMes}::date + interval '1 month')::date
@@ -1346,7 +1393,7 @@ export function importarArchivo(usuario: ActorOperacion, clave: unknown, entrada
 }
 
 type FilaPropuesta = {
-  id: string; importacion_id: string; linea: number; fecha: string; concepto: string; sentido: 'entrada' | 'salida';
+  id: string; importacion_id: string | null; linea: number; fecha: string; concepto: string; sentido: 'entrada' | 'salida';
   importe_centavos: string; cuenta_origen_id: string; cuenta_origen_codigo: string; cuenta_origen_nombre: string;
   contrapartida_id: string | null; contrapartida_codigo: string | null; contrapartida_nombre: string | null;
   regla_id: string | null; regla_patron: string | null; regla_aprobada_por: string | null;
@@ -1359,7 +1406,92 @@ type FilaPropuesta = {
   fudo_detalle: { estado_origen?: string; proveedor?: string; comentario?: string; hoja?: string;
     propina_fudo_revisada?: boolean; costo_centavos?: string } | null;
   formato: string;
+  socio_id: string | null;
+  beneficiario_retiro_id: string | null;
+  clasificacion_retiro: 'retiro' | 'anticipo_utilidades' | 'prestamo' | 'sueldo' | null;
+  persona_nombre: string | null;
 };
+
+export type OpcionSalidaPersona = {
+  valor: 'retiro' | 'anticipo_utilidades' | 'prestamo' | 'sueldo';
+  etiqueta: string;
+};
+
+export type PersonaParaSalida = {
+  clave: string;
+  tipo: 'socio' | 'beneficiario';
+  id: string;
+  nombre: string;
+  es_titular: boolean;
+  opciones: OpcionSalidaPersona[];
+};
+
+export function listarPersonasParaSalida(usuario: ActorOperacion, id: string): Promise<{
+  tipo_negocio: 'persona_humana' | 'persona_juridica';
+  personas: PersonaParaSalida[];
+}> {
+  const libroId = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [cab] } = await sql<{
+      sujeto_id: string; contribuyente_id: string | null; tipo: 'persona_humana' | 'persona_juridica';
+    }>`
+      select l.sujeto_id, s.contribuyente_id, coalesce(c.tipo, s.tipo) as tipo
+      from public.libros l
+      join public.sujetos s on s.id = l.sujeto_id
+      left join public.contribuyentes c on c.id = s.contribuyente_id
+      where l.id = ${libroId}::uuid and l.plan = 'negocio'
+    `.execute(tx);
+    if (!cab) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+
+    if (cab.tipo === 'persona_juridica') {
+      const { rows } = await sql<{ id: string; nombre: string }>`
+        select id, nombre
+        from public.socios
+        where contribuyente_id = ${cab.contribuyente_id}::uuid
+        order by orden
+      `.execute(tx);
+      const opcionesSocio: OpcionSalidaPersona[] = [
+        { valor: 'anticipo_utilidades', etiqueta: 'Anticipo de utilidades/dividendos' },
+        { valor: 'prestamo', etiqueta: 'Préstamo' },
+        { valor: 'sueldo', etiqueta: 'Sueldo' },
+      ];
+      return {
+        tipo_negocio: 'persona_juridica',
+        personas: rows.map((r) => ({
+          clave: `socio:${r.id}`,
+          tipo: 'socio',
+          id: r.id,
+          nombre: r.nombre,
+          es_titular: false,
+          opciones: opcionesSocio,
+        })),
+      };
+    }
+
+    const { rows } = await sql<{ id: string; orden: number; nombre: string }>`
+      select id, orden, nombre
+      from public.beneficiarios_retiros
+      where sujeto_id = ${cab.sujeto_id}::uuid
+      order by orden
+    `.execute(tx);
+    const opcionesPersona: OpcionSalidaPersona[] = [
+      { valor: 'retiro', etiqueta: 'Retiro' },
+      { valor: 'prestamo', etiqueta: 'Préstamo' },
+      { valor: 'sueldo', etiqueta: 'Sueldo' },
+    ];
+    return {
+      tipo_negocio: 'persona_humana',
+      personas: rows.map((r) => ({
+        clave: `beneficiario:${r.id}`,
+        tipo: 'beneficiario',
+        id: r.id,
+        nombre: r.nombre,
+        es_titular: r.orden === 0,
+        opciones: r.orden === 0 ? [] : opcionesPersona,
+      })),
+    };
+  });
+}
 
 export function listarPropuestas(usuario: ActorOperacion, id: string, estado: string | null) {
   const libroId = validar(identificador, id, 'libro_id');
@@ -1371,19 +1503,23 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
       select p.id, p.importacion_id, p.linea, p.fecha::text as fecha, p.concepto, p.sentido,
         p.importe::text as importe_centavos, p.cuenta_origen_id, p.contrapartida_id, c.codigo as contrapartida_codigo,
         origen.codigo as cuenta_origen_codigo, origen.nombre as cuenta_origen_nombre, c.nombre as contrapartida_nombre,
-        i.formato,
+        coalesce(i.formato, 'propuesta_ia') as formato,
         p.regla_id, r.patron as regla_patron, r.aprobada_por as regla_aprobada_por,
         p.corregida_por, p.estado, p.asiento_id, p.operacion_mp, p.canal_mp,
         p.medio_pago_id, mp.nombre as medio_pago_nombre, mp.estado as medio_pago_estado,
         mp.tipo_destino as medio_pago_tipo_destino,
         p.fudo_tipo, p.fudo_propina::text as fudo_propina_centavos, p.fudo_venta_id, p.requiere_ia,
-        p.fudo_detalle, p.cliente_cuenta_id, p.descartada
+        p.fudo_detalle, p.cliente_cuenta_id, p.descartada,
+        p.socio_id, p.beneficiario_retiro_id, p.clasificacion_retiro,
+        coalesce(sp.nombre, bp.nombre) as persona_nombre
       from public.propuestas p
-        join public.importaciones i on i.id = p.importacion_id
+        left join public.importaciones i on i.id = p.importacion_id
         left join public.cuentas origen on origen.id = p.cuenta_origen_id
         left join public.cuentas c on c.id = p.contrapartida_id
         left join public.reglas r on r.id = p.regla_id
         left join public.medios_pago mp on mp.id = p.medio_pago_id
+        left join public.socios sp on sp.id = p.socio_id
+        left join public.beneficiarios_retiros bp on bp.id = p.beneficiario_retiro_id
       where p.libro_id = ${libroId}::uuid
         and not p.descartada
         and (${filtro}::text is null or p.estado = ${filtro}::text)
