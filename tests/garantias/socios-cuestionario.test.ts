@@ -13,6 +13,7 @@ import { POST as abrir } from '../../apps/web/app/api/v1/libros/[id]/apertura/ro
 import { PUT as mapa } from '../../apps/web/app/api/v1/libros/[id]/mapa/route';
 import { PUT as estructura } from '../../apps/web/app/api/v1/sujetos/[id]/estructura/route';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
+import { consultarMisFinanzas, ejecutarComando, UsuarioAutenticado } from '../../packages/motor/src';
 import { hoyEnArgentina } from '../../packages/motor/src/fecha';
 import { comoUsuarioSQL, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion } from './entorno';
 import { cambiarFuncion } from './mcp-agentes';
@@ -32,11 +33,11 @@ const datosFiscales = {
 beforeAll(prepararMotor);
 afterAll(liberarMotor);
 
-async function iniciar(nombre = 'Persona C', usoMixto = false) {
+async function iniciar(nombre = 'Persona C', usoMixto = false, llevaFinanzasPersonales = false) {
   const persona = await entrar(`socios-${randomUUID()}@ejemplo.test`, true);
   await conEstado(vos(solicitud(persona.token, '/cuestionario/vos', 'POST', { nombre })), 200);
   await conEstado(finanzas(solicitud(persona.token, '/cuestionario/finanzas', 'POST', {
-    lleva_finanzas_personales: false,
+    lleva_finanzas_personales: llevaFinanzasPersonales,
     uso_mixto: usoMixto ? [{ nombre: 'Banco personal inventado', tipo: 'banco' }] : [],
   })), 200);
   return persona;
@@ -167,6 +168,95 @@ async function comprobarControl(
   });
 }
 
+test('133 + 92 · los retiros por persona reducen la ganancia y el titular cobra por su propia subcuenta', async () => {
+  const persona = await iniciar('Persona C', false, true);
+  const actor = await UsuarioAutenticado.desdeToken(persona.token, 'app');
+  const fecha = hoyEnArgentina();
+  const { libro_id: libro, sujeto_id: sujeto } = await conEstado(responder(persona, 'persona_humana', {
+    nombre: 'Kiosco Inventado', personas_que_retiran: [{ nombre: 'Persona D' }, { nombre: 'Persona E' }],
+  }), 200);
+  const cuentas = await plan(libro);
+  const caja = cuentas.find(({ rol }) => rol === 'caja')!;
+  const ventas = cuentas.find(({ rol }) => rol === 'ventas_salon')!;
+  const titular = cuentas.find(({ rol }) => rol === 'retiros_titular')!;
+  const personaD = cuentas.find(({ beneficiario }) => beneficiario === 'Persona D')!;
+  const personaE = cuentas.find(({ beneficiario }) => beneficiario === 'Persona E')!;
+  expect([titular.codigo, personaD.codigo, personaE.codigo]).toEqual(['3.1.02.01', '3.1.02.50', '3.1.02.51']);
+
+  await prepararApertura(persona, sujeto, libro);
+  await abrirLibro(persona, libro, fecha, [{ fila: 'caja', centavos: '10000000' }]);
+  const personal = await ejecutarComando(actor, 'inicializar_mis_finanzas', randomUUID(), {}) as { libro_id: string };
+  const estadoPersonal = () => consultarMisFinanzas(actor, fecha.slice(0, 7));
+  const negocioVinculado = async () => (await estadoPersonal()).negocios_vinculados.find((n) => n.libro_id === libro);
+  const efectivo = (await estadoPersonal()).cuentas.find(({ grupo }) => grupo === 'efectivo')!;
+  await ejecutarComando(actor, 'registrar_saldos_iniciales_personales', randomUUID(), {
+    libro_id: personal.libro_id, saldos: [{ cuenta_id: efectivo.id, monto_centavos: '100000' }],
+  });
+  expect((await estadoPersonal()).saldos_iniciales_cargados).toBe(true);
+  expect((await plan(personal.libro_id)).find(({ codigo }) => codigo === '3.1.01')).toMatchObject({
+    nombre: 'Patrimonio inicial', rol: 'patrimonio_inicial',
+  });
+
+  const asentar = (motivo: string, debe: string, haber: string, monto: string) => conEstado(registrar(persona, libro, motivo, [
+    { cuenta_id: debe, debe: monto }, { cuenta_id: haber, haber: monto },
+  ]), 201);
+  const reversa = (id: string) => ejecutarComando(actor, 'revertir_asiento', randomUUID(), {
+    asiento_id: id, fecha, motivo: 'Reversa inventada',
+  });
+  const ganancia = async (centavos: string) => expect(await negocioVinculado()).toMatchObject({
+    ganancia_disponible_centavos: centavos, inversion_disponible_centavos: '10000000',
+  });
+
+  await asentar('Ventas inventadas', caja.id, ventas.id, '30000,00');
+  await ganancia('3000000');
+  const retiroD = await asentar('Retiro de Persona D', personaD.id, caja.id, '20000,00');
+  await ganancia('1000000');
+  await comprobarControl(async (tx) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const [disponible] = await tx`select ganancia_disponible::text, inversion_negocio_disponible::text
+      from public.disponibles_negocio_personal(${libro}::uuid)`;
+    expect(disponible, 'el retiro de Persona D reduce la ganancia del negocio').toEqual({
+      ganancia_disponible: '1000000', inversion_negocio_disponible: '10000000',
+    });
+  }, ['disponibles_negocio_para_retiro(uuid,uuid,uuid)', 'v_retiros_externos_titular + v_retiros_terceros', 'v_retiros_externos_titular'],
+  'el retiro de Persona D reduce la ganancia del negocio');
+
+  await reversa(retiroD.id);
+  await ganancia('3000000');
+  const creditoD = await asentar('Devolución de Persona D', caja.id, personaD.id, '10000,00');
+  const retiroManual = await asentar('Retiro manual de Persona C', titular.id, caja.id, '5000,00');
+  await ganancia('2500000');
+  const retiroE = await asentar('Retiro de Persona E', personaE.id, caja.id, '20000,00');
+  await ganancia('500000'); // El saldo acreedor de D tampoco compensa lo que retiró E.
+  await reversa(retiroE.id);
+  await reversa(retiroManual.id);
+  await reversa(creditoD.id);
+  const retiroGrande = await asentar('Retiro mayor a la ganancia', personaD.id, caja.id, '50000,00');
+  await ganancia('0');
+  await reversa(retiroGrande.id);
+  await asentar('Segundo retiro de Persona D', personaD.id, caja.id, '20000,00');
+
+  const operacion = await ejecutarComando(actor, 'registrar_operacion_vinculada', randomUUID(), {
+    tipo: 'retiro', negocio_libro_id: libro, cuenta_negocio_id: caja.id, cuenta_personal_id: efectivo.id,
+    fecha, monto_centavos: '3000000',
+  }) as { asiento_negocio_id: string; asiento_personal_id: string; monto_ganancia_centavos: string; monto_devolucion_centavos: string };
+  expect(operacion).toMatchObject({ monto_ganancia_centavos: '1000000', monto_devolucion_centavos: '2000000' });
+  await conPostgres(async (bd) => {
+    const renglones = await bd`select cuenta_id, debe::text, haber::text from public.renglones
+      where asiento_id = ${operacion.asiento_negocio_id} order by orden`;
+    expect(renglones).toHaveLength(2);
+    expect(renglones).toEqual(expect.arrayContaining([
+      { cuenta_id: titular.id, debe: '3000000', haber: '0' }, { cuenta_id: caja.id, debe: '0', haber: '3000000' },
+    ]));
+    const personales = await bd`select c.codigo, r.haber::text from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+      where r.asiento_id = ${operacion.asiento_personal_id} and r.haber > 0 order by c.codigo`;
+    expect(personales).toEqual([{ codigo: '1.2.06.50', haber: '2000000' }, { codigo: '4.1.05', haber: '1000000' }]);
+  });
+  expect(await negocioVinculado()).toMatchObject({
+    ganancia_disponible_centavos: '0', inversion_disponible_centavos: '8000000', inversion_personal_centavos: '8000000',
+  });
+}, 30_000);
+
 test('15 · el negocio adicional sin CUIT pierde las cuentas provisorias al configurarse como SRL', async () => {
   const persona = await iniciar();
   const { sujeto_id: principal, libro_id: libroPrincipal } = await conEstado(responder(persona, 'persona_humana'), 200);
@@ -228,7 +318,7 @@ test('15 · el negocio adicional sin CUIT pierde las cuentas provisorias al conf
   };
   const archivarCuentas = `    update public.cuentas c set activa = false, rol = null, beneficiario_retiro_id = null
     from finperz_privado.plan_base rubro
-    where c.libro_id = v_libro and rubro.rol = 'cuentas_particulares'
+    where c.libro_id = v_libro and rubro.plan = 'negocio' and rubro.rol = 'cuentas_particulares'
       and (c.codigo = rubro.codigo or starts_with(c.codigo, rubro.codigo || '.'))
       and (c.activa or c.rol is not null or c.beneficiario_retiro_id is not null);`;
   const borrarTitular = '    delete from public.beneficiarios_retiros where sujeto_id = v_sujeto and orden = 0;';
@@ -378,6 +468,8 @@ test('16 · la migración cambia solo el nombre de fábrica y conserva cada asie
   const otro = await iniciar();
   const { libro_id: fabrica } = await conEstado(responder(persona, 'persona_humana'), 200);
   const { libro_id: personalizado } = await conEstado(responder(otro, 'persona_humana'), 200);
+  const actorPersonal = await UsuarioAutenticado.desdeToken(otro.token, 'app');
+  const { libro_id: personal } = await ejecutarComando(actorPersonal, 'inicializar_mis_finanzas', randomUUID(), {}) as { libro_id: string };
   const cuentas = await plan(fabrica);
   await conEstado(registrar(persona, fabrica, 'Registro anterior con importes inventados', [
     { cuenta_id: cuentas.find((c) => c.rol === 'caja')!.id, debe: '1000' },
@@ -401,6 +493,14 @@ test('16 · la migración cambia solo el nombre de fábrica y conserva cada asie
       .toEqual([{ nombre: 'Capital' }]);
     expect(await tx`select nombre from public.cuentas where codigo = '3.1.01' and libro_id = ${personalizado}`, 'preservar el nombre personalizado')
       .toEqual([{ nombre: 'Aportes de Persona C' }]);
+    expect(await tx`select nombre, nombre_original, rol from public.cuentas where codigo = '3.1.01' and libro_id = ${personal}`,
+      'preservar el patrimonio del libro personal').toEqual([{
+      nombre: 'Patrimonio inicial', nombre_original: 'Patrimonio inicial', rol: 'patrimonio_inicial',
+    }]);
+    expect(await tx`select plan, nombre from finperz_privado.plan_base
+      where codigo = '3.1.01' order by plan`).toEqual([
+      { plan: 'negocio', nombre: 'Capital' }, { plan: 'personal', nombre: 'Patrimonio inicial' },
+    ]);
     expect(await tx`select a.*, r as renglon from public.asientos a join public.renglones r on r.asiento_id = a.id
       where a.libro_id = ${fabrica} order by r.orden`).toEqual(antes);
   };
@@ -408,5 +508,9 @@ test('16 · la migración cambia solo el nombre de fábrica y conserva cada asie
   await enTransaccionDePrueba(async (tx) => {
     const sinGuarda = renombrarCapital!.replace('case when nombre =', 'case when true or nombre =');
     await expect(comprobar(tx, sinGuarda)).rejects.toThrow('preservar el nombre personalizado');
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    const sinPlan = renombrarCapital!.replace(" and l.plan = 'negocio'", '');
+    await expect(comprobar(tx, sinPlan)).rejects.toThrow('preservar el patrimonio del libro personal');
   });
 });

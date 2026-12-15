@@ -6,7 +6,8 @@ do $$
 begin
   if exists (
     select 1 from public.renglones r join public.cuentas c on c.id = r.cuenta_id
-    where c.codigo = '3.1.02' or starts_with(c.codigo, '3.1.02.')
+    join public.libros l on l.id = c.libro_id
+    where l.plan = 'negocio' and (c.codigo = '3.1.02' or starts_with(c.codigo, '3.1.02.'))
   ) then
     raise sqlstate 'FZ409' using message = 'Hay movimientos históricos en 3.1.02. Acordá con el Experto Contable cómo conservarlos antes de migrar.';
   end if;
@@ -41,7 +42,8 @@ create function finperz_privado.libro_con_retiros_particulares(p_libro uuid)
 returns boolean language sql stable set search_path = '' as $$
   select exists (
     select 1 from public.libros l join public.sujetos s on s.id = l.sujeto_id
-    where l.id = p_libro and l.nombre = 'Negocio' and s.clase = 'negocio' and s.tipo = 'persona_humana'
+    where l.id = p_libro and l.plan = 'negocio' and l.nombre = 'Negocio'
+      and s.clase = 'negocio' and s.tipo = 'persona_humana'
   );
 $$;
 
@@ -51,17 +53,18 @@ alter table public.beneficiarios_retiros drop constraint beneficiarios_retiros_o
 alter table public.cuentas add column beneficiario_retiro_id uuid references public.beneficiarios_retiros,
   add constraint cuentas_un_beneficiario_por_libro unique (libro_id, beneficiario_retiro_id);
 
-update finperz_privado.plan_base set nombre = 'Capital' where codigo = '3.1.01';
+update finperz_privado.plan_base set nombre = 'Capital' where plan = 'negocio' and codigo = '3.1.01';
 update finperz_privado.plan_base set nombre = 'Cuentas particulares (retiros y aportes)', rol = 'cuentas_particulares', subcuentas = 'rubro'
-  where codigo = '3.1.02';
-insert into finperz_privado.plan_base (codigo, padre, nombre, tipo, naturaleza, moneda, subcuentas, semilla, rol)
-values ('3.1.02.01', '3.1.02', 'Cuenta particular del titular (retiros y aportes)', 'patrimonio', 'acreedora', 'ARS',
+  where plan = 'negocio' and codigo = '3.1.02';
+insert into finperz_privado.plan_base (plan, codigo, padre, nombre, tipo, naturaleza, moneda, subcuentas, semilla, rol)
+values ('negocio', '3.1.02.01', '3.1.02', 'Cuenta particular del titular (retiros y aportes)', 'patrimonio', 'acreedora', 'ARS',
   'no', false, 'retiros_titular');
 
 create function finperz_privado.codigo_cuenta_particular(p_orden integer)
 returns text language sql stable set search_path = '' as $$
   select case when p_orden = 0 then codigo else codigo || '.' || (49 + p_orden)::text end
-  from finperz_privado.plan_base where rol = case when p_orden = 0 then 'retiros_titular' else 'cuentas_particulares' end;
+  from finperz_privado.plan_base
+  where plan = 'negocio' and rol = case when p_orden = 0 then 'retiros_titular' else 'cuentas_particulares' end;
 $$;
 
 create function finperz_privado.crear_cuentas_particulares(p_libro uuid)
@@ -94,10 +97,12 @@ alter table public.cuentas disable trigger cuentas_base_inmutables;
 
 update public.cuentas set nombre = case when nombre = 'Capital del titular' then 'Capital' else nombre end,
   nombre_original = 'Capital'
-where codigo = '3.1.01' and es_base;
+where codigo = '3.1.01' and es_base
+  and exists (select 1 from public.libros l where l.id = cuentas.libro_id and l.plan = 'negocio');
 
 update public.cuentas set activa = false, rol = null
-where codigo = '3.1.02' and not finperz_privado.libro_con_retiros_particulares(libro_id);
+where codigo = '3.1.02' and not finperz_privado.libro_con_retiros_particulares(libro_id)
+  and exists (select 1 from public.libros l where l.id = cuentas.libro_id and l.plan = 'negocio');
 
 create temporary table titulares_a_migrar on commit drop as
 select c.id as cuenta_id, c.libro_id, c.padre_id, l.sujeto_id, left(coalesce(t.titular, s.nombre), 120) as titular
@@ -146,7 +151,7 @@ returns boolean language sql stable set search_path = '' as $$
   select exists (
     select 1 from public.libros l join public.sujetos s on s.id = l.sujeto_id
     join public.estructuras_negocio e on e.sujeto_id = s.id
-    where l.id = p_libro and s.tipo = 'persona_juridica' and not e.negocio_configurado
+    where l.id = p_libro and l.plan = 'negocio' and s.tipo = 'persona_juridica' and not e.negocio_configurado
       and not exists (select 1 from public.aperturas a where a.libro_id = l.id)
       and not exists (select 1 from public.asientos a where a.libro_id = l.id)
   );
@@ -157,8 +162,10 @@ returns trigger language plpgsql security definer set search_path = '' as $$
 declare
   v_codigo_rubro text;
 begin
-  select codigo into strict v_codigo_rubro from finperz_privado.plan_base where rol = 'cuentas_particulares';
-  if new.codigo = v_codigo_rubro or starts_with(new.codigo, v_codigo_rubro || '.') then
+  select codigo into strict v_codigo_rubro from finperz_privado.plan_base
+  where plan = 'negocio' and rol = 'cuentas_particulares';
+  if finperz_privado.plan_de_libro(new.libro_id) = 'negocio'
+    and (new.codigo = v_codigo_rubro or starts_with(new.codigo, v_codigo_rubro || '.')) then
     if not finperz_privado.libro_con_retiros_particulares(new.libro_id) then
       if tg_op = 'UPDATE' and not new.activa and new.rol is null and new.beneficiario_retiro_id is null
         and (new.codigo, new.libro_id, new.padre_id) is not distinct from (old.codigo, old.libro_id, old.padre_id)
@@ -187,12 +194,6 @@ $$;
 create trigger cuentas_retiro_por_persona
   before insert or update of codigo, libro_id, padre_id, activa, beneficiario_retiro_id on public.cuentas
   for each row execute function finperz_privado.verificar_cuenta_particular();
-
-revoke all on function finperz_privado.error_cantidad_socios(text, integer),
-  finperz_privado.nombre_para_retiros(text), finperz_privado.libro_con_retiros_particulares(uuid),
-  finperz_privado.codigo_cuenta_particular(integer), finperz_privado.crear_cuentas_particulares(uuid),
-  finperz_privado.verificar_cuenta_particular(), finperz_privado.puede_archivar_retiros_provisorios(uuid)
-  from public, anon, authenticated, service_role;
 
 create or replace function finperz_privado.verificar_socios()
 returns trigger language plpgsql security definer set search_path = '' as $$
@@ -239,7 +240,7 @@ declare
   v_padre public.cuentas;
 begin
   select sujeto_id into v_sujeto from public.libros
-  where id = p_libro and public.es_dueno(sujeto_id) for update;
+  where id = p_libro and plan = 'negocio' and public.es_dueno(sujeto_id) for update;
   if not found then raise insufficient_privilege; end if;
   if exists (select 1 from public.cuentas where libro_id = p_libro) then
     raise unique_violation using message = 'El libro ya tiene un plan de cuentas.';
@@ -255,7 +256,7 @@ begin
   select finperz_privado.libro_con_retiros_particulares(p_libro) into v_aplican_retiros;
   for v_cuenta in
     select * from finperz_privado.plan_base
-      where semilla and (rol is distinct from 'cuentas_particulares' or v_aplican_retiros) order by codigo
+      where plan = 'negocio' and semilla and (rol is distinct from 'cuentas_particulares' or v_aplican_retiros) order by codigo
   loop
     v_padre := null;
     select * into v_padre from public.cuentas where libro_id = p_libro and codigo = v_cuenta.padre;
@@ -295,7 +296,7 @@ begin
   if (new.es_base, new.nombre_original, new.subcuentas) is distinct from (old.es_base, old.nombre_original, old.subcuentas)
     or (v_rol_nuevo is distinct from old.rol and not (
       not new.activa and v_rol_nuevo is null and new.beneficiario_retiro_id is null
-      and exists (select 1 from finperz_privado.plan_base rubro where rubro.rol = 'cuentas_particulares'
+      and exists (select 1 from finperz_privado.plan_base rubro where rubro.plan = 'negocio' and rubro.rol = 'cuentas_particulares'
         and (old.codigo = rubro.codigo or starts_with(old.codigo, rubro.codigo || '.')))
       and finperz_privado.puede_archivar_retiros_provisorios(old.libro_id)
     )) then
@@ -314,8 +315,6 @@ begin
   return new;
 end;
 $$;
-
-revoke all on function finperz_privado.proteger_cuenta_base() from public, anon, authenticated, service_role;
 
 create or replace function finperz_privado.responder_negocio(p_datos jsonb)
 returns jsonb language plpgsql set search_path = '' as $$
@@ -528,7 +527,7 @@ begin
   else
     update public.cuentas c set activa = false, rol = null, beneficiario_retiro_id = null
     from finperz_privado.plan_base rubro
-    where c.libro_id = v_libro and rubro.rol = 'cuentas_particulares'
+    where c.libro_id = v_libro and rubro.plan = 'negocio' and rubro.rol = 'cuentas_particulares'
       and (c.codigo = rubro.codigo or starts_with(c.codigo, rubro.codigo || '.'))
       and (c.activa or c.rol is not null or c.beneficiario_retiro_id is not null);
     delete from public.beneficiarios_retiros where sujeto_id = v_sujeto and orden = 0;
@@ -758,5 +757,169 @@ begin
   return v_filas || v_resultado.filas;
 end;
 $$;
+
+-- #141: la ganancia también se reduce por los retiros netos de quienes no son titulares.
+create or replace function finperz_privado.disponibles_negocio_para_retiro(
+  p_negocio_libro_id uuid,
+  p_personal_libro_id uuid default null,
+  p_excluir_operacion_id uuid default null
+)
+returns table (
+  ganancia_disponible bigint,
+  inversion_negocio_disponible bigint,
+  inversion_personal_saldo bigint,
+  inversion_disponible bigint,
+  prestamo_a_negocio_disponible bigint,
+  prestamo_de_negocio_disponible bigint
+)
+language plpgsql stable set search_path = '' as $$
+declare
+  v_negocio_sujeto_id uuid;
+  v_cta_capital public.cuentas;
+  v_cta_retiros public.cuentas;
+  v_cta_socios public.cuentas;
+  v_cta_deudas_socios public.cuentas;
+  v_resultado_neto bigint := 0;
+  v_saldo_retiros_titular bigint := 0;
+  v_vinc_total bigint := 0;
+  v_vinc_ganancia bigint := 0;
+  v_vinc_devolucion bigint := 0;
+  v_retiros_externos_titular bigint;
+  v_retiros_terceros bigint;
+  v_retiros_externos bigint;
+  v_asiento_excluido uuid;
+  v_monto_excluido bigint := 0;
+  v_inv_neg bigint := 0;
+  v_inv_per bigint;
+  v_pres_neg bigint := 0;
+  v_pres_per bigint;
+  v_deuda_neg bigint := 0;
+  v_deuda_per bigint;
+  v_padre_inv public.cuentas;
+  v_padre_pres public.cuentas;
+  v_padre_deuda public.cuentas;
+begin
+  select sujeto_id into strict v_negocio_sujeto_id from public.libros where id = p_negocio_libro_id;
+
+  v_cta_capital := finperz_privado.cuenta_por_rol(p_negocio_libro_id, 'capital');
+  v_cta_retiros := finperz_privado.cuenta_por_rol(p_negocio_libro_id, 'retiros_titular');
+  v_cta_socios := finperz_privado.cuenta_por_rol(p_negocio_libro_id, 'socios');
+  v_cta_deudas_socios := finperz_privado.cuenta_por_rol(p_negocio_libro_id, 'deudas_socios');
+
+  if p_excluir_operacion_id is not null then
+    select asiento_negocio_id, monto_total_centavos into v_asiento_excluido, v_monto_excluido
+    from public.operaciones_vinculadas
+    where id = p_excluir_operacion_id and tipo = 'retiro';
+    v_monto_excluido := coalesce(v_monto_excluido, 0);
+  end if;
+
+  select coalesce(sum(
+    case
+      when c.rol = 'resultados_acumulados' or c.tipo = 'ingreso' then r.haber - r.debe
+      when c.tipo = 'egreso' then -(r.debe - r.haber)
+      else 0
+    end
+  ), 0)::bigint
+  into v_resultado_neto
+  from public.renglones r
+  join public.cuentas c on c.id = r.cuenta_id
+  where c.libro_id = p_negocio_libro_id;
+
+  if v_cta_retiros.id is not null then
+    select coalesce(sum(r.debe - r.haber), 0)::bigint into v_saldo_retiros_titular
+    from public.renglones r
+    where r.cuenta_id = v_cta_retiros.id
+      and (v_asiento_excluido is null or r.asiento_id <> v_asiento_excluido);
+  end if;
+
+  select
+    coalesce(sum(ov.monto_total_centavos), 0)::bigint,
+    coalesce(sum(ov.monto_ganancia_centavos), 0)::bigint,
+    coalesce(sum(ov.monto_devolucion_centavos), 0)::bigint
+  into v_vinc_total, v_vinc_ganancia, v_vinc_devolucion
+  from public.operaciones_vinculadas ov
+  where ov.negocio_libro_id = p_negocio_libro_id
+    and ov.tipo = 'retiro'
+    and (p_excluir_operacion_id is null or ov.id <> p_excluir_operacion_id)
+    and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id);
+
+  v_retiros_externos_titular := greatest(v_saldo_retiros_titular - v_vinc_total, 0);
+
+  -- El haber de una persona no compensa el debe de otra.
+  select coalesce(sum(saldo.retiro), 0)::bigint into v_retiros_terceros
+  from (
+    select greatest(sum(r.debe - r.haber)::bigint, 0) as retiro
+    from public.cuentas c join public.renglones r on r.cuenta_id = c.id
+    where c.libro_id = p_negocio_libro_id
+      and c.padre_id = (finperz_privado.cuenta_por_rol(p_negocio_libro_id, 'cuentas_particulares')).id
+      and c.rol is distinct from 'retiros_titular'
+      and (v_asiento_excluido is null or r.asiento_id <> v_asiento_excluido)
+    group by c.id
+  ) saldo;
+
+  v_retiros_externos := v_retiros_externos_titular + v_retiros_terceros;
+  ganancia_disponible := greatest(v_resultado_neto - v_vinc_ganancia - v_retiros_externos, 0);
+
+  if v_cta_capital.id is not null then
+    select coalesce(sum(r.haber - r.debe), 0)::bigint - v_vinc_devolucion
+    into v_inv_neg
+    from public.renglones r
+    where r.cuenta_id = v_cta_capital.id;
+  end if;
+  inversion_negocio_disponible := greatest(v_inv_neg, 0);
+
+  if v_cta_deudas_socios.id is not null then
+    select coalesce(sum(r.haber - r.debe), 0)::bigint into v_pres_neg
+    from public.renglones r where r.cuenta_id = v_cta_deudas_socios.id;
+  end if;
+  if v_cta_socios.id is not null then
+    select coalesce(sum(r.debe - r.haber), 0)::bigint into v_deuda_neg
+    from public.renglones r where r.cuenta_id = v_cta_socios.id;
+  end if;
+
+  if p_personal_libro_id is not null then
+    v_padre_inv := finperz_privado.cuenta_por_rol(p_personal_libro_id, 'inversion_negocios');
+    v_padre_pres := finperz_privado.cuenta_por_rol(p_personal_libro_id, 'prestamos_a_negocios');
+    v_padre_deuda := finperz_privado.cuenta_por_rol(p_personal_libro_id, 'deudas_con_negocios');
+
+    select coalesce(sum(r.debe - r.haber), 0)::bigint into v_inv_per
+    from public.cuentas c
+    left join public.renglones r on r.cuenta_id = c.id
+    where c.libro_id = p_personal_libro_id and c.padre_id = v_padre_inv.id and c.negocio_id = v_negocio_sujeto_id;
+
+    select coalesce(sum(r.debe - r.haber), 0)::bigint into v_pres_per
+    from public.cuentas c
+    left join public.renglones r on r.cuenta_id = c.id
+    where c.libro_id = p_personal_libro_id and c.padre_id = v_padre_pres.id and c.negocio_id = v_negocio_sujeto_id;
+
+    select coalesce(sum(r.haber - r.debe), 0)::bigint into v_deuda_per
+    from public.cuentas c
+    left join public.renglones r on r.cuenta_id = c.id
+    where c.libro_id = p_personal_libro_id and c.padre_id = v_padre_deuda.id and c.negocio_id = v_negocio_sujeto_id;
+
+    inversion_personal_saldo := coalesce(v_inv_per, 0);
+    inversion_disponible := greatest(least(inversion_negocio_disponible, inversion_personal_saldo), 0);
+    prestamo_a_negocio_disponible := greatest(least(greatest(v_pres_neg, 0), coalesce(v_pres_per, 0)), 0);
+    prestamo_de_negocio_disponible := greatest(least(greatest(v_deuda_neg, 0), coalesce(v_deuda_per, 0)), 0);
+  else
+    inversion_personal_saldo := inversion_negocio_disponible;
+    inversion_disponible := inversion_negocio_disponible;
+    prestamo_a_negocio_disponible := greatest(v_pres_neg, 0);
+    prestamo_de_negocio_disponible := greatest(v_deuda_neg, 0);
+  end if;
+
+  return next;
+end;
+$$;
+
+revoke all on function finperz_privado.minimo_de_socios(text),
+  finperz_privado.error_cantidad_socios(text, integer), finperz_privado.nombre_para_retiros(text),
+  finperz_privado.libro_con_retiros_particulares(uuid), finperz_privado.codigo_cuenta_particular(integer),
+  finperz_privado.crear_cuentas_particulares(uuid), finperz_privado.puede_archivar_retiros_provisorios(uuid),
+  finperz_privado.verificar_cuenta_particular(), finperz_privado.verificar_socios(),
+  finperz_privado.cargar_plan_gastronomia(uuid), finperz_privado.proteger_cuenta_base(),
+  finperz_privado.responder_negocio(jsonb), finperz_privado.filas_de_apertura(uuid),
+  finperz_privado.disponibles_negocio_para_retiro(uuid, uuid, uuid)
+  from public, anon, authenticated, service_role, finperz_motor;
 
 commit;
