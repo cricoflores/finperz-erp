@@ -157,9 +157,9 @@ test('9 · Paso 4: sin estructura el inicio lleva al paso 4; con Fudo, bancos de
   expect(vista.ecommerce_anotado).toEqual(['tiendanube']);
   expect(vista.canales_del_mapa.delivery).toEqual(['rappi', 'pedidosya', 'mercado_pago_delivery', 'uber_eats']);
 
-  // Con la estructura guardada pero el libro sin abrir, el inicio lleva al resumen.
+  // Con la estructura guardada pero el libro sin abrir, el inicio lleva al primer día.
   await page.goto('/');
-  await expect(page).toHaveURL('/empezar/resumen');
+  await expect(page).toHaveURL('/empezar/primer-dia');
 });
 
 test('10 · Paso 4: más de una empresa crea dos libros, configura Panadería primero y retoma Café desde el resumen', async ({ page }) => {

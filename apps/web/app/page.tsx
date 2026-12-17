@@ -30,7 +30,7 @@ export default async function Inicio({ searchParams }: { searchParams?: Promise<
   // Mientras el cuestionario de entrada esté incompleto, el inicio es el recorrido.
   if (!estaCompleto(cuestionario)) redirect('/empezar');
   const tablero = await cargarTablero(persona, cuestionario.sujeto.id, cuestionario, mesSolicitado);
-  // Sin apertura todavía no hay tablero: las pantallas del paso 5 al 7 llegan en otra ficha.
-  if (!tablero.abierto) redirect('/empezar/resumen');
+  // Sin apertura todavía no hay tablero: el inicio encamina al paso 7 (primer día).
+  if (!tablero.abierto) redirect('/empezar/primer-dia');
   return <TableroVacio persona={persona} tablero={tablero} />;
 }

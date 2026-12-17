@@ -29,7 +29,7 @@ export interface Modelo {
     id: string; libro_id: string; padre_id: string | null; codigo: string; nombre: string; tipo: string;
     naturaleza: 'deudora' | 'acreedora'; moneda: string | null; activa: boolean; imputable: boolean;
     es_base: boolean; nombre_original: string | null; subcuentas: 'rubro' | 'opcional' | 'no' | null;
-    tipo_cuenta: string | null;
+    tipo_cuenta: string | null; rol: string | null;
   };
   cotizaciones: {
     id: string; sujeto_id: string; moneda_origen: string; moneda_destino: string; tipo: string; fecha: Date;

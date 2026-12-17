@@ -1,0 +1,36 @@
+diff --git a/apps/web/app/empezar/primer-dia/acciones.ts b/apps/web/app/empezar/primer-dia/acciones.ts
+index a2ab1d6..7c33909 100644
+--- a/apps/web/app/empezar/primer-dia/acciones.ts
++++ b/apps/web/app/empezar/primer-dia/acciones.ts
+@@ -88,17 +88,27 @@ export async function abrirLibroDesdePrimerDia(_: EstadoApertura, campos: FormDa
+   const clave = leerClave(campos);
+ 
+   try {
+-    // Pasos 5 y 6 llegan en una ficha posterior: si faltan, abrir_libro inicializa el mapa por defecto
+-    // y el stock en «lo cargo después» dentro de su misma transacción. Un rechazo no deja escrituras previas (G3).
+-    const previa = (await consultarApertura(persona, libroId)) as { abierto: boolean };
++    // Pasos 5 y 6 llegan en una ficha posterior: si todavía faltan, inicializamos mapa por defecto
++    // y stock en «lo cargo después» ($ 0,00) pasando siempre por el motor con clave de idempotencia.
++    const previa = (await consultarApertura(persona, libroId)) as {
++      abierto: boolean;
++      pendientes?: string[];
++    };
+     if (previa.abierto) {
+       revalidatePath('/');
+       revalidatePath('/empezar/resumen');
+       revalidatePath('/empezar/primer-dia');
+       return { abierto: true };
+     }
++    const pendientes = previa.pendientes ?? [];
++    if (pendientes.includes('mapa')) {
++      await operarEnApp(persona, 'guardar_mapa_cobro', { libro_id: libroId, destinos: {} }, randomUUID());
++    }
++    if (pendientes.includes('stock')) {
++      await operarEnApp(persona, 'guardar_stock_inicial', { libro_id: libroId, modo: 'despues' }, randomUUID());
++    }
+ 
+-    const resultado = (await operarEnApp(persona, 'abrir_libro', { ...datos, inicializar_pendientes: true }, clave)) as {
++    const resultado = (await operarEnApp(persona, 'abrir_libro', datos, clave)) as {
+       fecha_arranque?: string;
+       numero?: number;
+       avisos?: string[];

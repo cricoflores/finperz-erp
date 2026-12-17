@@ -97,7 +97,7 @@ probar_control resumen-fiscal-adicional '16 · Resumen' 'La empresa adicional si
 probar_control estructura-glovo '17 · Paso 4' 'Un canal de delivery ya guardado no se descarta al editar otro campo.'
 probar_control resumen-fiscal-con-cuit '18 · Resumen' 'La empresa adicional con CUIT pero sin condición fiscal muestra el pendiente fiscal.'
 probar_control estructura-cantidad-decimal '19 · Paso 4' 'Una cantidad decimal de locales no se trunca ni se guarda.'
-probar_control tablero-sin-abrir '2 · Con el libro sin abrir' 'Con el libro sin abrir, el inicio lleva al resumen.'
+probar_control tablero-sin-abrir '2 · Con el libro sin abrir' 'Con el libro sin abrir, el inicio lleva al primer día.'
 probar_control tablero-boton '3 · Libro abierto sin pendientes' 'Abrir el mes sigue deshabilitado: todavía no existe esa operación.'
 probar_control tablero-stock '4 · Con stock y datos fiscales' 'El stock para después aparece como pendiente.'
 probar_control tablero-profesional '7 · Profesional invitado' 'El profesional ve el aviso de que no aprueba el cierre.'
@@ -139,4 +139,9 @@ probar_control cuit-negocio-precarga 'R0-133 · Campo CUIT' 'En Tu negocio, la e
 probar_control mis-finanzas-codigo-visible 'R1b · Mis finanzas:' 'Ningún código de cuenta debe aparecer visible en Mis finanzas.'
 probar_control mis-finanzas-vocabulario-debe 'R1b · Mis finanzas:' 'No debe aparecer vocabulario contable en Mis finanzas.'
 probar_control socios-pregunta-oculta '133 · cada forma pregunta por socios' 'La pregunta de socios aparece también a nombre propio.'
+probar_control resumen-cuit-sin-guiones '149-1 · Punta a punta' 'En el resumen el CUIT se muestra formateado con guiones.'
+probar_control primer-dia-sin-resultados-anteriores '149-2 · Apertura descuadrada' 'Con resultados anteriores descuadrados, el motor rechaza la apertura.'
+probar_control primer-dia-pendientes-no-atomicos '149-2 · Apertura descuadrada' 'El rechazo no debe dejar creados el mapa ni el stock.'
+probar_control primer-dia-regularizadora-como-pasivo '149-3 · B1/B2' 'La amortización acumulada resta de lo que tenés.'
+probar_control primer-dia-moneda-extranjera-afirma-cuadre '149-4 · B3' 'Con moneda extranjera la pantalla no afirma que la apertura cuadra.'
 comprobar_arbol_limpio

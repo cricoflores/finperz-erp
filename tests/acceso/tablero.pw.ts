@@ -62,10 +62,10 @@ test('1 · Sin negocio: el tablero dice qué guardamos y qué llega después', a
   await page.screenshot({ path: informacion.outputPath('tablero-sin-negocio.png'), animations: 'disabled', fullPage: true });
 });
 
-test('2 · Con el libro sin abrir, el inicio lleva al resumen del recorrido', async ({ page }) => {
+test('2 · Con el libro sin abrir, el inicio lleva al primer día', async ({ page }) => {
   await negocioAbierto(page, { fiscal: true, stock: true });
   await page.goto('/');
-  await expect(page, 'Con el libro sin abrir, el inicio lleva al resumen.').toHaveURL('/empezar/resumen');
+  await expect(page, 'Con el libro sin abrir, el inicio lleva al primer día.').toHaveURL('/empezar/primer-dia');
 });
 
 test('3 · Libro abierto sin pendientes: tablero vacío, un solo botón fuego y sin saludo', async ({ page }, informacion) => {

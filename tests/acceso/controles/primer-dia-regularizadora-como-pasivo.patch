@@ -1,0 +1,16 @@
+diff --git a/apps/web/app/empezar/primer-dia/formulario.tsx b/apps/web/app/empezar/primer-dia/formulario.tsx
+--- a/apps/web/app/empezar/primer-dia/formulario.tsx
++++ b/apps/web/app/empezar/primer-dia/formulario.tsx
+@@ -158,10 +158,9 @@ export function FormularioPrimerDia({
+     if (cta.moneda !== 'ARS') {
+       monedasExtranjeras.add(cta.moneda);
+       continue;
+     }
+-    const efecto = efectoEnTotales(cta, v);
+-    totalActivos += efecto.activos;
+-    totalPasivos += efecto.pasivos;
++    if (cta.naturaleza === 'deudora') totalActivos += v;
++    else totalPasivos += v;
+   }
+ 
+   const hayMonedaExtranjera = monedasExtranjeras.size > 0;

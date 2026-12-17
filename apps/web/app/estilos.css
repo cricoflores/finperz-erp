@@ -603,3 +603,28 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .cierre-controles details > * + * { margin-block: var(--space-3); }
 .cierre-controles caption { text-align: start; }
 .cierre-aprobar { max-inline-size: 30rem; }
+
+/* Primer día y apertura (R0-E, paso 7) */
+.apertura-fecha-fila { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: end; justify-content: space-between; }
+.apertura-fecha-accion { display: flex; align-items: end; }
+.apertura-lados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
+.apertura-input-monto { inline-size: 9.5rem; block-size: 38px; padding-inline: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra-raised); color: var(--ink); text-align: right; }
+.apertura-detalle { margin-block-start: var(--space-1); font-size: .8125rem; line-height: 1.35; color: var(--ink-muted); }
+.apertura-cuadre { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.apertura-kpi { margin-block-start: var(--space-1); font: 300 2rem/1.1 var(--font-sans); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.apertura-separar { display: grid; gap: var(--space-4); padding-block-start: var(--space-4); border-block-start: 1px solid var(--line); }
+.apertura-separar-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.apertura-tarjeta-bloque { display: grid; gap: var(--space-3); }
+.apertura-tarjeta-modo { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.apertura-tarjeta-campos { display: grid; gap: var(--space-3); }
+.apertura-cuota-fila { display: grid; grid-template-columns: minmax(0, 1fr) minmax(6rem, 8rem) auto; gap: var(--space-2); align-items: end; }
+.apertura-otra-fila { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(8rem, 1fr) auto; gap: var(--space-2); align-items: end; }
+
+@media (max-width: 900px) {
+  .apertura-lados { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 640px) {
+  .apertura-cuadre, .apertura-separar-campos, .apertura-cuota-fila, .apertura-otra-fila { grid-template-columns: minmax(0, 1fr); }
+  .apertura-input-monto { inline-size: 8rem; }
+}

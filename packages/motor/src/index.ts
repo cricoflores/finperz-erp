@@ -233,6 +233,7 @@ export const datosApertura = z.strictObject({
   libro_id: identificador,
   fecha_arranque: z.iso.date(),
   confirma_condicion_desde_arranque: confirmaCondicion,
+  inicializar_pendientes: z.boolean().optional(),
   saldos: z.array(z.strictObject({ fila: filaDeApertura, centavos: centavosConSigno })).max(200).default([]),
   tarjetas: z.array(z.union([tarjetaConDetalle, tarjetaConTotal])).max(60).default([]),
   otras: z.array(z.strictObject({ cuenta_codigo: textoCorto(24), centavos })).max(100).default([]),
@@ -698,7 +699,7 @@ export function listarCuentas(usuario: ActorOperacion, id: string) {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     return tx.selectFrom('cuentas').select([
-      'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'tipo', 'naturaleza', 'moneda', 'activa', 'imputable', 'tipo_cuenta',
+      'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'tipo', 'naturaleza', 'moneda', 'activa', 'imputable', 'tipo_cuenta', 'rol',
     ]).where('libro_id', '=', libroId).orderBy('codigo').execute();
   });
 }

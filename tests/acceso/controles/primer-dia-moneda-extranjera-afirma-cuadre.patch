@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/empezar/primer-dia/formulario.tsx b/apps/web/app/empezar/primer-dia/formulario.tsx
+--- a/apps/web/app/empezar/primer-dia/formulario.tsx
++++ b/apps/web/app/empezar/primer-dia/formulario.tsx
+@@ -886,7 +886,7 @@ export function FormularioPrimerDia({
+         </div>
+       </section>
+ 
+-      {hayMonedaExtranjera ? (
++      {false ? (
+         <div className="aviso" role="status">
+           Los totales en pesos no incluyen las cuentas en {monedasExtranjerasTexto}: el cuadre definitivo se calcula al abrir el libro con la última cotización BNA vendedor de los 7 días anteriores al arranque.
+         </div>
