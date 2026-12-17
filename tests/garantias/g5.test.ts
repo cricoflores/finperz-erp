@@ -46,6 +46,7 @@ let cafeContribuyenteId: string;
 let sociedadContribuyenteId: string;
 let otroId: string;
 let libroCafeId: string;
+let libroTitularId: string;
 let libroPanaderiaId: string;
 let otroContribuyenteId: string;
 let cuentaConMovimientos: string;
@@ -131,6 +132,21 @@ beforeAll(async () => {
   titular = await entrar(`titular-${randomUUID()}@example.com`, true);
   titularId = await cuestionario(titular, { uso_mixto: [{ tipo: 'tarjeta', nombre: 'Tarjeta Visa personal' }] }, {
     nombre: 'Kiosco Ejemplo', forma: 'persona_humana', personas_que_retiran: [{ nombre: 'Persona B' }],
+  });
+  // Una salida a persona en el libro de Kiosco Ejemplo deja una fila en public.renglones_personas para probar su RLS.
+  const detalleTitular = await conEstado(sujeto(solicitud(titular.token, `/sujetos/${titularId}`), contexto(titularId)), 200);
+  libroTitularId = detalleTitular.libros.find(({ nombre }: { nombre: string }) => nombre === 'Negocio').id;
+  const cuentasTitular = await conEstado(listarCuentas(solicitud(titular.token, `/libros/${libroTitularId}/cuentas`), contexto(libroTitularId)), 200);
+  const cajaTitular = cuentasTitular.find(({ codigo }: { codigo: string }) => codigo === '1.1.01.01').id;
+  const [personaRetira] = await conPostgres((bd) => bd<{ id: string }[]>`
+    select id from public.beneficiarios_retiros where sujeto_id = ${titularId} and orden > 0 limit 1`);
+  const actorTitular = await UsuarioAutenticado.desdeToken(titular.token, 'app');
+  await ejecutarComando(actorTitular, 'registrar_salida_persona', randomUUID(), {
+    libro_id: libroTitularId,
+    beneficiario_retiro_id: personaRetira.id,
+    clasificacion: 'sueldo',
+    cuenta_medio_id: cajaTitular,
+    monto_centavos: '100000',
   });
 
   // Un segundo negocio de la dueña con el mismo CUIT que Café Ejemplo: comparte el contribuyente.
@@ -314,6 +330,8 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     .toHaveLength(0);
   expect(await bd`select id from public.renglones where cuenta_id = ${cuentaConMovimientos}`,
     'aislamiento de public.renglones').toHaveLength(0);
+  expect(await bd`select renglon_id from public.renglones_personas where libro_id = ${libroTitularId}`,
+    'aislamiento de public.renglones_personas').toHaveLength(0);
   expect(await bd`select id from public.asientos where libro_id = ${libroCafeId}`,
     'aislamiento de public.asientos').toHaveLength(0);
   expect(await bd`select id from public.importaciones where libro_id = ${libroCafeId}`,
@@ -476,15 +494,16 @@ test('carga el modelo completo de gastronomía y protege la cuenta con movimient
   const plan: { codigo: string; id: string; nombre: string; activa: boolean }[] = await conEstado(consultar(), 200);
   const rubros = ['activo', 'pasivo', 'patrimonio', 'ingreso', 'egreso'];
   const semillaEsperada = await conPostgres((bd) =>
-    bd<{ codigo: string; padre: string | null; tipo: string; naturaleza: string; es_iva: boolean }[]>`
-      select codigo, padre, tipo, naturaleza, es_iva from finperz_privado.plan_base
+    bd<{ codigo: string; padre: string | null; tipo: string; naturaleza: string; es_iva: boolean; rol: string | null }[]>`
+      select codigo, padre, tipo, naturaleza, es_iva, rol from finperz_privado.plan_base
       where plan = 'negocio' and (semilla or rol = 'retiros_titular') order by codigo`);
   expect(plan.map(({ codigo }) => codigo)).toEqual(semillaEsperada.map(({ codigo }) => codigo));
   const porCodigo = new Map(plan.map((cuenta) => [cuenta.codigo, cuenta]));
   const padresConHijas = new Set(semillaEsperada.map((c) => c.padre).filter(Boolean));
   for (const esperado of semillaEsperada) {
     const cuenta = porCodigo.get(esperado.codigo)!;
-    const esHoja = esperado.padre !== null && !padresConHijas.has(esperado.codigo);
+    const esHoja = esperado.padre !== null && !padresConHijas.has(esperado.codigo)
+      && !['anticipos_utilidades', 'utilidades_a_pagar'].includes(esperado.rol ?? '');
     expect(cuenta, esperado.codigo).toMatchObject({
       padre_id: esperado.padre ? porCodigo.get(esperado.padre)?.id : null,
       tipo: esperado.tipo,

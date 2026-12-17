@@ -123,6 +123,8 @@ export default async function PaginaMovimientos({
 
   const cuentasImputables = cuentasLibro.filter((c) => c.activa && c.imputable);
   const cuentasManuales = cuentasImputables.filter((c) => c.moneda === activo.monedaBase);
+  const cuentasMedioSalida = cuentasManuales.filter((c) =>
+    c.tipo === 'activo' && /^1\.1\.01\.(01|02|03|04)(\.|$)/.test(c.codigo));
   const hayFiltros = Object.keys(filtros).length > 0;
   const mesActual = (asientos.at(-1)?.fecha ?? hoyArgentino()).slice(0, 7);
 
@@ -148,6 +150,7 @@ export default async function PaginaMovimientos({
             libroId={activo.libroId}
             fechaPorDefecto={hoyArgentino()}
             cuentas={cuentasManuales}
+            cuentasMedio={cuentasMedioSalida}
             personas={personasSalida}
           />
         )}

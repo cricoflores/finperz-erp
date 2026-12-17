@@ -43,11 +43,13 @@ export function FormularioMovimientoManual({
   libroId,
   fechaPorDefecto,
   cuentas,
+  cuentasMedio = cuentas,
   personas = [],
 }: {
   libroId: string;
   fechaPorDefecto: string;
   cuentas: CuentaOpcion[];
+  cuentasMedio?: CuentaOpcion[];
   personas?: PersonaSalidaOpcion[];
 }) {
   const router = useRouter();
@@ -215,7 +217,7 @@ export function FormularioMovimientoManual({
                   <label htmlFor="salida-medio">Sale de (Caja o Banco)</label>
                   <select id="salida-medio" name="cuenta_medio_id" defaultValue="" required>
                     <option value="">Elegí una cuenta</option>
-                    {cuentas.map((c) => (
+                    {cuentasMedio.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.codigo} {c.nombre}
                       </option>

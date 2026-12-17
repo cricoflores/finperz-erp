@@ -252,18 +252,18 @@ test('renombrar una cuenta base queda auditado, conserva código y asientos, y e
   });
 });
 
-test('crear_cuenta toma el siguiente código libre desde 50, con auditoría, y da 409 bajo Caja, Ventas, Propinas o Redondeo', async () => {
+test('crear_cuenta toma el siguiente código libre desde 50 (bajo 1.1.05 desde 70), con auditoría, y da 409 bajo Caja, Ventas, Propinas o Redondeo', async () => {
   const { persona, libro, sujeto } = await libroNuevo();
   const creditos = await cuentaDe(persona, libro, '1.1.05');
   const clave = randomUUID();
   const nueva = await conEstado(crear(persona, creditos, 'Crédito propio inventado', clave), 201);
-  expect(nueva).toMatchObject({ codigo: '1.1.05.50', nombre: 'Crédito propio inventado', moneda: 'ARS' });
+  expect(nueva).toMatchObject({ codigo: '1.1.05.70', nombre: 'Crédito propio inventado', moneda: 'ARS' });
   // G4: la misma clave no crea una cuenta duplicada.
   expect(await conEstado(crear(persona, creditos, 'Crédito propio inventado', clave), 201)).toEqual(nueva);
   expect(await conEstado(detalle(persona, libro, nueva.id), 200)).toMatchObject({ es_base: false, nombre_original: null });
 
   // Bajo una cuenta propia también funciona (arranca en .50).
-  expect(await conEstado(crear(persona, nueva.id, 'Subcuenta propia inventada'), 201)).toMatchObject({ codigo: '1.1.05.50.50' });
+  expect(await conEstado(crear(persona, nueva.id, 'Subcuenta propia inventada'), 201)).toMatchObject({ codigo: '1.1.05.70.50' });
   // Bajo un rubro de gastos, también arranca en .50 salteando los códigos base 01-49.
   expect(await conEstado(crear(persona, await cuentaDe(persona, libro, '5.3'), 'Gasto propio inventado'), 201))
     .toMatchObject({ codigo: '5.3.50' });
@@ -273,11 +273,11 @@ test('crear_cuenta toma el siguiente código libre desde 50, con auditoría, y d
     expect(respuesta.error, codigo).toContain('no admite subcuentas');
   }
   await conPostgres(async (bd) => {
-    expect(await bd`select codigo from public.cuentas where libro_id = ${libro} and codigo like '1.1.05.50%' order by codigo`)
-      .toEqual([{ codigo: '1.1.05.50' }, { codigo: '1.1.05.50.50' }]);
+    expect(await bd`select codigo from public.cuentas where libro_id = ${libro} and codigo like '1.1.05.70%' order by codigo`)
+      .toEqual([{ codigo: '1.1.05.70' }, { codigo: '1.1.05.70.50' }]);
     expect(await bd`select detalle->>'codigo' as codigo from public.auditoria
       where sujeto_id = ${sujeto} and accion = 'crear_cuenta' order by id`)
-      .toEqual([{ codigo: '1.1.05.50' }, { codigo: '1.1.05.50.50' }, { codigo: '5.3.50' }]);
+      .toEqual([{ codigo: '1.1.05.70' }, { codigo: '1.1.05.70.50' }, { codigo: '5.3.50' }]);
   });
 
   // Una cuenta imputable con saldo se convierte con su reparto, no con crear_cuenta.

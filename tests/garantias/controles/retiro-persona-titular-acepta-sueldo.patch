@@ -1,14 +1,12 @@
 diff --git a/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql b/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
 --- a/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
 +++ b/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
-@@ -520,10 +520,6 @@
-     end if;
- 
+@@ -641,8 +641,4 @@
      if v_benef.orden = 0 then
 -      if v_clas is not null and v_clas <> 'retiro' then
 -        raise sqlstate 'FZ400' using constraint = 'titular_solo_retiro',
 -          message = format('Para el titular (%s) el movimiento siempre es retiro a su cuenta particular; no admite préstamo, sueldo ni anticipo.', v_benef.nombre);
 -      end if;
-       v_cta := finperz_privado.asegurar_subcuenta_persona(p_libro, 'cuentas_particulares', null, v_benef.id);
+       v_cta := finperz_privado.cuenta_persona_para_salida(p_libro, 'cuentas_particulares', null, v_benef.id, p_crear_subcuenta);
        return query select v_cta.id, false, v_benef.nombre, 'retiro'::text,
          left('Retiro – ' || v_benef.nombre, 200);

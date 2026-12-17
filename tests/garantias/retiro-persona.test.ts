@@ -7,7 +7,7 @@ import { POST as vos } from '../../apps/web/app/api/v1/cuestionario/vos/route';
 import { POST as finanzas } from '../../apps/web/app/api/v1/cuestionario/finanzas/route';
 import { POST as negocio } from '../../apps/web/app/api/v1/cuestionario/negocio/route';
 import { POST as importar } from '../../apps/web/app/api/v1/libros/[id]/importaciones/route';
-import { conPostgres } from '../../packages/db/test/postgres';
+import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import {
   aprobarCierre, consultarMayor, consultarResultadoMes, crearCredencialAsistente, ejecutarComando,
   listarPersonasParaSalida, listarPropuestas, prepararCierre, registrarAsiento, UsuarioAutenticado,
@@ -101,6 +101,19 @@ async function renglonesDeAsiento(asientoId: string) {
     where r.asiento_id = ${asientoId}::uuid
     order by r.orden
   `);
+}
+
+async function comando(tx: TransaccionPrueba, operacion: string, datos: object, clave = randomUUID()) {
+  const [fila] = await tx<{ respuesta: Record<string, unknown>; repetido: boolean }[]>`
+    select * from public.ejecutar_comando(${clave}::uuid, ${operacion}, ${JSON.stringify(datos)}::text::jsonb)
+  `;
+  return fila;
+}
+
+async function mutar(tx: TransaccionPrueba, firma: string, original: string, cambio: string) {
+  const [{ definicion }] = await tx<{ definicion: string }[]>`select pg_get_functiondef(${firma}::regprocedure) as definicion`;
+  expect(definicion.split(original), firma).toHaveLength(2);
+  await tx.unsafe(definicion.replace(original, cambio));
 }
 
 async function llamarMcp(credencial: string, tool: string, args: Record<string, unknown>) {
@@ -647,6 +660,12 @@ test('Criterio 4 (Bandeja y MCP · G7/G8): asignar salida a persona en bandeja y
   const propuestaIaId = propIa.result.structuredContent.id as string;
   expect(propIa.result.structuredContent.estado).toBe('pendiente');
 
+  // G8: proponer no muta el plan de cuentas; las subcuentas .50 se crean recién al confirmar la persona.
+  const cuentasAntesDeConfirmar = await conPostgres((bd) => bd<{ codigo: string }[]>`
+    select codigo from public.cuentas
+    where libro_id = ${cafe.libroId}::uuid and codigo in ('1.1.05.07.50', '2.1.06.04.50') order by codigo`);
+  expect(cuentasAntesDeConfirmar).toEqual([]);
+
   // La IA tampoco puede confirmar esa propuesta (G8)
   const confirmarIa = await llamarMcp(cred.token, 'confirmar_propuestas', {
     sujeto_id: cafe.sujetoId,
@@ -664,4 +683,198 @@ test('Criterio 4 (Bandeja y MCP · G7/G8): asignar salida a persona en bandeja y
     expect.objectContaining({ orden: 1, codigo: '1.1.05.07.50', debe: '2000000', haber: '0' }),
     expect.objectContaining({ orden: 2, codigo: '1.1.01.01', debe: '0', haber: '2000000' }),
   ]);
+  const cuentasDespuesDeConfirmar = await conPostgres((bd) => bd<{ codigo: string; socio_id: string | null }[]>`
+    select codigo, socio_id from public.cuentas
+    where libro_id = ${cafe.libroId}::uuid and codigo in ('1.1.05.07.50', '2.1.06.04.50') order by codigo`);
+  expect(cuentasDespuesDeConfirmar).toEqual([
+    { codigo: '1.1.05.07.50', socio_id: personaA.id },
+    { codigo: '2.1.06.04.50', socio_id: personaA.id },
+  ]);
+}, 45_000);
+
+test('Bloqueo B2: cuentas propias bajo 1.1.05 (.70+) y préstamos a personas (.50+) conviven sin colisionar', async () => {
+  const hoy = hoyEnArgentina();
+  const cafe = await crearCafeInventadoSrl();
+  const caja = await cuentaPorCodigo(cafe.libroId, '1.1.01.01');
+  const rubro = await cuentaPorCodigo(cafe.libroId, '1.1.05');
+  const personas = await listarPersonasParaSalida(cafe.actor, cafe.libroId);
+  const personaA = personas.personas.find((p) => p.nombre === 'Persona A')!;
+
+  const clave = randomUUID();
+  const propia = await ejecutarComando(cafe.actor, 'crear_cuenta', clave, {
+    cuenta_id: rubro.id, nombre: 'Crédito propio inventado',
+  });
+  expect(propia).toMatchObject({ codigo: '1.1.05.70' });
+  expect(await ejecutarComando(cafe.actor, 'crear_cuenta', clave, {
+    cuenta_id: rubro.id, nombre: 'Crédito propio inventado',
+  })).toEqual(propia);
+
+  const prestamo = await ejecutarComando(cafe.actor, 'registrar_salida_persona', randomUUID(), {
+    libro_id: cafe.libroId, socio_id: personaA.id, clasificacion: 'prestamo',
+    cuenta_medio_id: caja.id, fecha: hoy, monto_centavos: '500000',
+  });
+  expect(await renglonesDeAsiento(String(prestamo.id))).toEqual([
+    expect.objectContaining({ orden: 1, codigo: '1.1.05.50', debe: '500000' }),
+    expect.objectContaining({ orden: 2, codigo: '1.1.01.01', haber: '500000' }),
+  ]);
+  const otra = await ejecutarComando(cafe.actor, 'crear_cuenta', randomUUID(), {
+    cuenta_id: rubro.id, nombre: 'Otra propia inventada',
+  });
+  expect(otra).toMatchObject({ codigo: '1.1.05.71' });
+
+  // Control negativo en un libro nuevo: sin el piso .70, la cuenta propia toma .50 y el préstamo a Persona A (orden 1) choca con el código único.
+  const cafeNegativo = await crearCafeInventadoSrl();
+  const cajaNegativa = await cuentaPorCodigo(cafeNegativo.libroId, '1.1.01.01');
+  const rubroNegativo = await cuentaPorCodigo(cafeNegativo.libroId, '1.1.05');
+  const personaNegativa = (await listarPersonasParaSalida(cafeNegativo.actor, cafeNegativo.libroId))
+    .personas.find((p) => p.nombre === 'Persona A')!;
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.siguiente_codigo(public.cuentas)',
+      "v_piso := case when v_plan_libro = 'negocio' and p_padre.rol = 'otros_creditos' then 69 else 49 end;",
+      'v_piso := 49;');
+    await comoUsuarioSQL(tx, cafeNegativo.sesion.id, { actor_tipo: 'persona', canal: 'app' });
+    const choca = await tx.savepoint((sp) => comando(sp, 'crear_cuenta', {
+      cuenta_id: rubroNegativo.id, nombre: 'Crédito sin piso',
+    })).catch((error: unknown) => error);
+    expect(choca).toMatchObject({ respuesta: { codigo: '1.1.05.50' } });
+    const prestamoSinPiso = await tx.savepoint((sp) => comando(sp, 'registrar_salida_persona', {
+      libro_id: cafeNegativo.libroId, socio_id: personaNegativa.id, clasificacion: 'prestamo',
+      cuenta_medio_id: cajaNegativa.id, fecha: hoy, monto_centavos: '500000',
+    })).catch((error: unknown) => error);
+    expect(prestamoSinPiso).toMatchObject({ code: '23505', constraint_name: 'cuentas_libro_id_codigo_key' });
+  });
+}, 45_000);
+
+test('Bloqueo B3: registrar y proponer salida a persona rechazan cuentas de resultado como medio de pago', async () => {
+  const hoy = hoyEnArgentina();
+  const cafe = await crearCafeInventadoSrl();
+  const ventas = await cuentaPorCodigo(cafe.libroId, '4.1.01');
+  const personas = await listarPersonasParaSalida(cafe.actor, cafe.libroId);
+  const personaA = personas.personas.find((p) => p.nombre === 'Persona A')!;
+  const datos = {
+    libro_id: cafe.libroId, socio_id: personaA.id, clasificacion: 'prestamo',
+    fecha: hoy, monto_centavos: '300000', cuenta_medio_id: ventas.id,
+  };
+  await expect(ejecutarComando(cafe.actor, 'registrar_salida_persona', randomUUID(), datos))
+    .rejects.toMatchObject({ codigo: 'entrada', message: expect.stringMatching(/medio de pago/i) });
+  await expect(ejecutarComando(cafe.actor, 'proponer_salida_persona', randomUUID(), datos))
+    .rejects.toMatchObject({ codigo: 'entrada', message: expect.stringMatching(/medio de pago/i) });
+  expect(await conPostgres((bd) => bd<{ n: string }[]>`
+    select count(*)::text as n from public.propuestas where libro_id = ${cafe.libroId}`)).toEqual([{ n: '0' }]);
+
+  // Control negativo: sin el filtro de medio de pago, ambas funciones aceptan Ventas (4.1.01).
+  const filtroMedio = "and tipo = 'activo' and moneda = v_libro.moneda_base\n    and (\n      codigo ~ '^1\\.1\\.01\\.(01|02|03|04)(\\.|$)'\n      or rol in ('caja', 'bancos_plataformas')\n    )";
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.registrar_salida_persona(jsonb,text,text)', filtroMedio, 'and moneda = v_libro.moneda_base');
+    await mutar(tx, 'finperz_privado.proponer_salida_persona(jsonb,text,text)', filtroMedio, 'and moneda = v_libro.moneda_base');
+    await comoUsuarioSQL(tx, cafe.sesion.id, { actor_tipo: 'persona', canal: 'app' });
+    const registra = await comando(tx, 'registrar_salida_persona', datos);
+    const renglones = await tx<{ orden: number; codigo: string; debe: string; haber: string }[]>`
+      select r.orden, c.codigo, r.debe::text as debe, r.haber::text as haber
+      from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+      where r.asiento_id = ${String(registra.respuesta.id)}::uuid order by r.orden`;
+    expect(renglones).toEqual([
+      expect.objectContaining({ orden: 1, codigo: '1.1.05.50', debe: '300000' }),
+      expect.objectContaining({ orden: 2, codigo: '4.1.01', haber: '300000' }),
+    ]);
+    const propone = await comando(tx, 'proponer_salida_persona', datos);
+    expect(propone.respuesta).toMatchObject({ estado: 'pendiente' });
+  });
+}, 45_000);
+
+test('Bloqueo B4: borrar la subcuenta vacía de utilidades a pagar deja el rubro no imputable y sin moneda', async () => {
+  const hoy = hoyEnArgentina();
+  const cafe = await crearCafeInventadoSrl();
+  const banco = await cuentaPorCodigo(cafe.libroId, '1.1.01.03');
+  const personas = await listarPersonasParaSalida(cafe.actor, cafe.libroId);
+  const personaA = personas.personas.find((p) => p.nombre === 'Persona A')!;
+  const datos = {
+    libro_id: cafe.libroId, socio_id: personaA.id, clasificacion: 'anticipo_utilidades',
+    cuenta_medio_id: banco.id, fecha: hoy, monto_centavos: '2000000',
+  };
+  await ejecutarComando(cafe.actor, 'registrar_salida_persona', randomUUID(), datos);
+  const utilidades = await cuentaPorCodigo(cafe.libroId, '2.1.06.04.50');
+  expect(utilidades).toMatchObject({ codigo: '2.1.06.04.50', imputable: true, moneda: 'ARS' });
+
+  await ejecutarComando(cafe.actor, 'borrar_cuenta', randomUUID(), {
+    libro_id: cafe.libroId, cuenta_id: utilidades.id,
+  });
+  expect(await cuentaPorCodigo(cafe.libroId, '2.1.06.04.50')).toBeUndefined();
+  expect(await cuentaPorCodigo(cafe.libroId, '2.1.06.04')).toMatchObject({ imputable: false, moneda: null });
+
+  // Control negativo: con la protección anterior, borrar la última hija vuelve a poner moneda en el rubro y viola cuentas_moneda_imputable.
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.actualizar_hijas_cuenta()',
+      "and coalesce(padre.rol, '') not in ('anticipos_utilidades', 'utilidades_a_pagar')",
+      'and (padre.rol is null or true)');
+    await comoUsuarioSQL(tx, cafe.sesion.id, { actor_tipo: 'persona', canal: 'app' });
+    await comando(tx, 'registrar_salida_persona', { ...datos, monto_centavos: '100000' });
+    const [nueva] = await tx<{ id: string }[]>`
+      select id from public.cuentas where libro_id = ${cafe.libroId} and codigo = '2.1.06.04.50'`;
+    const error = await tx.savepoint((sp) => comando(sp, 'borrar_cuenta', {
+      libro_id: cafe.libroId, cuenta_id: nueva.id,
+    })).catch((fallo: unknown) => fallo);
+    expect(error).toMatchObject({ code: '23514', constraint_name: 'cuentas_moneda_imputable' });
+  });
+}, 45_000);
+
+test('Bloqueo B5 (G5/G8): usuario con solo ver no puede proponer salida a persona y proponer no crea subcuentas', async () => {
+  const hoy = hoyEnArgentina();
+  const cafe = await crearCafeInventadoSrl();
+  const caja = await cuentaPorCodigo(cafe.libroId, '1.1.01.01');
+  const personas = await listarPersonasParaSalida(cafe.actor, cafe.libroId);
+  const personaA = personas.personas.find((p) => p.nombre === 'Persona A')!;
+  const personaB = personas.personas.find((p) => p.nombre === 'Persona B')!;
+  const lector = await entrar(`lector134-${randomUUID().slice(0, 8)}@ejemplo.test`, true);
+  await conPostgres(async (bd) => {
+    await bd`insert into public.usuarios (id) values (${lector.id}) on conflict do nothing`;
+    await bd`insert into public.membresias (sujeto_id, usuario_id, rol, permisos)
+      values (${cafe.sujetoId}, ${lector.id}, 'lectura', array['ver'])`;
+  });
+  const actorLector = await UsuarioAutenticado.desdeToken(lector.token, 'app');
+  const datos = {
+    libro_id: cafe.libroId, socio_id: personaA.id, clasificacion: 'anticipo_utilidades',
+    cuenta_medio_id: caja.id, fecha: hoy, monto_centavos: '2000000',
+  };
+
+  await expect(ejecutarComando(actorLector, 'proponer_salida_persona', randomUUID(), datos))
+    .rejects.toMatchObject({ codigo: 'prohibido' });
+  expect(await conPostgres((bd) => bd<{ propuestas: string; cuentas: string }[]>`
+    select (select count(*)::text from public.propuestas where libro_id = ${cafe.libroId}) as propuestas,
+           (select count(*)::text from public.cuentas where libro_id = ${cafe.libroId} and codigo like '1.1.05.07.%') as cuentas`))
+    .toEqual([{ propuestas: '0', cuentas: '0' }]);
+
+  const propia = await ejecutarComando(cafe.actor, 'proponer_salida_persona', randomUUID(), datos) as { id: string; estado: string };
+  expect(propia.estado).toBe('pendiente');
+  expect(await conPostgres((bd) => bd<{ codigo: string }[]>`
+    select codigo from public.cuentas where libro_id = ${cafe.libroId} and codigo like '1.1.05.07.%'`)).toEqual([]);
+  await ejecutarComando(cafe.actor, 'confirmar_propuestas', randomUUID(), {
+    libro_id: cafe.libroId, propuestas: [propia.id],
+  });
+  expect(await conPostgres((bd) => bd<{ codigo: string }[]>`
+    select codigo from public.cuentas
+    where libro_id = ${cafe.libroId} and codigo in ('1.1.05.07.50', '2.1.06.04.50') order by codigo`))
+    .toEqual([{ codigo: '1.1.05.07.50' }, { codigo: '2.1.06.04.50' }]);
+
+  // Control negativo de G5: si proponer_salida_persona no exige confirmar_propuestas, el lector solo ver propone.
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.proponer_salida_persona(jsonb,text,text)',
+      'perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);', '');
+    await comoUsuarioSQL(tx, lector.id, { actor_tipo: 'persona', canal: 'app' });
+    const respuesta = await comando(tx, 'proponer_salida_persona', datos);
+    expect(respuesta.respuesta).toMatchObject({ estado: 'pendiente' });
+  });
+  // Control negativo de G8: si se resuelve con creación al proponer, aparece la subcuenta .51 de Persona B antes de confirmar.
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.proponer_salida_persona(jsonb,text,text)',
+      'finperz_privado.resolver_salida_persona(v_libro_id, v_socio_id, v_benef_id, v_clas, false)',
+      'finperz_privado.resolver_salida_persona(v_libro_id, v_socio_id, v_benef_id, v_clas, true)');
+    await comoUsuarioSQL(tx, cafe.sesion.id, { actor_tipo: 'persona', canal: 'app' });
+    await comando(tx, 'proponer_salida_persona', { ...datos, socio_id: personaB.id, monto_centavos: '100000' });
+    await tx`reset role`;
+    expect(await tx<{ codigo: string }[]>`
+      select codigo from public.cuentas
+      where libro_id = ${cafe.libroId} and codigo in ('1.1.05.07.51', '2.1.06.04.51') order by codigo`)
+      .toEqual([{ codigo: '1.1.05.07.51' }, { codigo: '2.1.06.04.51' }]);
+  });
 }, 45_000);

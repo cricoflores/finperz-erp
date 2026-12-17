@@ -73,6 +73,61 @@ where pb.plan = 'negocio'
     select 1 from public.cuentas ex where ex.libro_id = padre.libro_id and ex.codigo = pb.codigo
   );
 
+-- Las cuentas propias bajo 1.1.05 Otros créditos arrancan en .70 para no chocar con las subcuentas por persona .NN = 49 + orden (.50-.99).
+create or replace function finperz_privado.siguiente_codigo(p_padre public.cuentas)
+returns text language plpgsql stable set search_path = '' as $$
+declare
+  v_plan_libro text := coalesce(finperz_privado.plan_de_libro(p_padre.libro_id), 'negocio');
+  v_digitos smallint;
+  v_max integer;
+  v_piso integer;
+  v_numero integer;
+begin
+  select coalesce(pb.digitos_propias, 2) into v_digitos
+  from (select 1) x
+  left join finperz_privado.plan_base pb on pb.plan = v_plan_libro and pb.rol = p_padre.rol;
+  v_max := case when v_digitos = 3 then 999 else 99 end;
+  v_piso := case when v_plan_libro = 'negocio' and p_padre.rol = 'otros_creditos' then 69 else 49 end;
+
+  select greatest(coalesce(max(split_part(substr(x.codigo, length(p_padre.codigo) + 2), '.', 1)::integer), v_piso), v_piso) + 1
+    into v_numero
+  from (
+    select codigo from public.cuentas where libro_id = p_padre.libro_id and padre_id = p_padre.id
+    union all
+    select codigo from finperz_privado.plan_base where plan = v_plan_libro and padre = p_padre.codigo
+  ) x
+  where substr(x.codigo, length(p_padre.codigo) + 2) ~ '^[0-9]{1,3}$';
+
+  if v_numero > v_max then
+    raise sqlstate 'FZ409' using message = format('No quedan códigos libres bajo %s.', p_padre.codigo);
+  end if;
+  return p_padre.codigo || '.' || lpad(v_numero::text, v_digitos, '0');
+end;
+$$;
+
+-- Al borrar la última hija de un rubro no imputable (sin moneda), el padre conserva moneda = null.
+create or replace function finperz_privado.actualizar_hijas_cuenta()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' then
+    update public.cuentas set cantidad_hijas = cantidad_hijas + 1, moneda = null where id = new.padre_id;
+  else
+    update public.cuentas as padre
+      set cantidad_hijas = padre.cantidad_hijas - 1,
+          moneda = case when padre.padre_id is not null and padre.cantidad_hijas = 1
+                         and coalesce(padre.rol, '') not in ('anticipos_utilidades', 'utilidades_a_pagar')
+                       then libro.moneda_base end
+      from public.libros as libro
+      where padre.id = old.padre_id and libro.id = padre.libro_id
+        and (padre.cantidad_hijas > 1 or padre.subcuentas is distinct from 'opcional');
+    if not found and old.padre_id is not null then
+      raise sqlstate 'FZ409' using message = 'La cuenta base necesita conservar al menos una subcuenta.';
+    end if;
+  end if;
+  return null;
+end;
+$$;
+
 -- Actualizar cargar_plan_gastronomia para que los rubros sin hijas nazcan con moneda null (imputable = false).
 create or replace function finperz_privado.cargar_plan_gastronomia(p_libro uuid)
 returns void language plpgsql set search_path = '' as $$
@@ -359,6 +414,10 @@ create trigger renglones_personas_validar
 create function finperz_privado.verificar_persona_en_sueldos_a_pagar()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
+  -- En R0 la apertura no desglosa empleados: el saldo inicial de sueldos a pagar es global (el desglose queda para R4).
+  if new.tipo = 'apertura' then
+    return null;
+  end if;
   if exists (
     select 1
     from public.renglones r
@@ -458,12 +517,46 @@ begin
 end;
 $$;
 
+-- Devuelve la subcuenta de la persona; si p_crear = false no la crea (devuelve la existente o el rubro padre) para proponer sin mutar cuentas (G8).
+create function finperz_privado.cuenta_persona_para_salida(
+  p_libro uuid,
+  p_rol_padre text,
+  p_socio_id uuid,
+  p_beneficiario_id uuid,
+  p_crear boolean
+)
+returns public.cuentas language plpgsql set search_path = '' as $$
+declare
+  v_padre public.cuentas;
+  v_existente public.cuentas;
+begin
+  if p_crear then
+    return finperz_privado.asegurar_subcuenta_persona(p_libro, p_rol_padre, p_socio_id, p_beneficiario_id);
+  end if;
+  v_padre := finperz_privado.cuenta_por_rol(p_libro, p_rol_padre);
+  if v_padre.id is null then
+    raise sqlstate 'FZ409' using message = format('El libro no tiene el rubro %s en el plan de cuentas.', p_rol_padre);
+  end if;
+  if p_socio_id is not null then
+    select * into v_existente from public.cuentas
+    where libro_id = p_libro and padre_id = v_padre.id and socio_id = p_socio_id;
+  else
+    select * into v_existente from public.cuentas
+    where libro_id = p_libro and padre_id = v_padre.id and beneficiario_retiro_id = p_beneficiario_id;
+  end if;
+  if found then return v_existente; end if;
+  return v_padre;
+end;
+$$;
+
 -- 6. Resolución única en el motor de la tabla v3 del Experto Contable (G5, G7).
+drop function if exists finperz_privado.resolver_salida_persona(uuid, uuid, uuid, text);
 create function finperz_privado.resolver_salida_persona(
   p_libro uuid,
   p_socio_id uuid,
   p_beneficiario_id uuid,
-  p_clasificacion text
+  p_clasificacion text,
+  p_crear_subcuenta boolean default true
 )
 returns table (
   cuenta_id uuid,
@@ -516,14 +609,14 @@ begin
     end if;
 
     if v_clas = 'anticipo_utilidades' then
-      v_cta := finperz_privado.asegurar_subcuenta_persona(p_libro, 'anticipos_utilidades', v_socio.id, null);
+      v_cta := finperz_privado.cuenta_persona_para_salida(p_libro, 'anticipos_utilidades', v_socio.id, null, p_crear_subcuenta);
       -- Dejar lista también 2.1.06.04.NN para R6 sin generar asientos de reparto (criterio 7).
-      perform finperz_privado.asegurar_subcuenta_persona(p_libro, 'utilidades_a_pagar', v_socio.id, null);
+      perform finperz_privado.cuenta_persona_para_salida(p_libro, 'utilidades_a_pagar', v_socio.id, null, p_crear_subcuenta);
       return query select v_cta.id, false, v_socio.nombre, v_clas,
         left('Anticipo de utilidades/dividendos – ' || v_socio.nombre, 200);
       return;
     elsif v_clas = 'prestamo' then
-      v_cta := finperz_privado.asegurar_subcuenta_persona(p_libro, 'otros_creditos', v_socio.id, null);
+      v_cta := finperz_privado.cuenta_persona_para_salida(p_libro, 'otros_creditos', v_socio.id, null, p_crear_subcuenta);
       return query select v_cta.id, false, v_socio.nombre, v_clas,
         left('Préstamo a ' || v_socio.nombre, 200);
       return;
@@ -550,7 +643,7 @@ begin
         raise sqlstate 'FZ400' using constraint = 'titular_solo_retiro',
           message = format('Para el titular (%s) el movimiento siempre es retiro a su cuenta particular; no admite préstamo, sueldo ni anticipo.', v_benef.nombre);
       end if;
-      v_cta := finperz_privado.asegurar_subcuenta_persona(p_libro, 'cuentas_particulares', null, v_benef.id);
+      v_cta := finperz_privado.cuenta_persona_para_salida(p_libro, 'cuentas_particulares', null, v_benef.id, p_crear_subcuenta);
       return query select v_cta.id, false, v_benef.nombre, 'retiro'::text,
         left('Retiro – ' || v_benef.nombre, 200);
       return;
@@ -566,12 +659,12 @@ begin
     end if;
 
     if v_clas = 'retiro' then
-      v_cta := finperz_privado.asegurar_subcuenta_persona(p_libro, 'cuentas_particulares', null, v_benef.id);
+      v_cta := finperz_privado.cuenta_persona_para_salida(p_libro, 'cuentas_particulares', null, v_benef.id, p_crear_subcuenta);
       return query select v_cta.id, false, v_benef.nombre, v_clas,
         left('Retiro – ' || v_benef.nombre, 200);
       return;
     elsif v_clas = 'prestamo' then
-      v_cta := finperz_privado.asegurar_subcuenta_persona(p_libro, 'otros_creditos', null, v_benef.id);
+      v_cta := finperz_privado.cuenta_persona_para_salida(p_libro, 'otros_creditos', null, v_benef.id, p_crear_subcuenta);
       return query select v_cta.id, false, v_benef.nombre, v_clas,
         left('Préstamo a ' || v_benef.nombre, 200);
       return;
@@ -781,13 +874,18 @@ begin
   end if;
 
   select * into v_cta_medio from public.cuentas
-  where id = v_cuenta_medio_id and libro_id = v_libro_id and activa and imputable and moneda = v_libro.moneda_base;
+  where id = v_cuenta_medio_id and libro_id = v_libro_id and activa and imputable
+    and tipo = 'activo' and moneda = v_libro.moneda_base
+    and (
+      codigo ~ '^1\.1\.01\.(01|02|03|04)(\.|$)'
+      or rol in ('caja', 'bancos_plataformas')
+    );
   if not found then
-    raise sqlstate 'FZ400' using message = 'cuenta_medio_id: elegí una cuenta activa e imputable en pesos del libro (Caja o Banco).';
+    raise sqlstate 'FZ400' using message = 'cuenta_medio_id: elegí un medio de pago activo e imputable en pesos del libro (Caja, Banco o billetera disponible).';
   end if;
 
   select * into strict v_res
-  from finperz_privado.resolver_salida_persona(v_libro_id, v_socio_id, v_benef_id, v_clas);
+  from finperz_privado.resolver_salida_persona(v_libro_id, v_socio_id, v_benef_id, v_clas, true);
 
   v_renglon_debe := jsonb_build_object('cuenta_id', v_res.cuenta_id, 'debe', v_monto_txt);
   if v_res.requiere_persona_renglon then
@@ -840,8 +938,9 @@ declare
   v_propuesta_id uuid;
 begin
   select * into v_libro from public.libros
-  where id = v_libro_id and plan = 'negocio' and public.tiene_permiso(sujeto_id, 'ver');
+  where id = v_libro_id and plan = 'negocio';
   if not found then raise insufficient_privilege; end if;
+  perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);
 
   if v_fecha < v_libro.fecha_arranque then
     raise sqlstate 'FZ400' using message = format('La fecha es anterior al inicio del libro (%s)', to_char(v_libro.fecha_arranque, 'DD/MM/YYYY'));
@@ -852,13 +951,19 @@ begin
   end if;
 
   select * into v_cta_medio from public.cuentas
-  where id = v_cuenta_medio_id and libro_id = v_libro_id and activa and imputable and moneda = v_libro.moneda_base;
+  where id = v_cuenta_medio_id and libro_id = v_libro_id and activa and imputable
+    and tipo = 'activo' and moneda = v_libro.moneda_base
+    and (
+      codigo ~ '^1\.1\.01\.(01|02|03|04)(\.|$)'
+      or rol in ('caja', 'bancos_plataformas')
+    );
   if not found then
-    raise sqlstate 'FZ400' using message = 'cuenta_medio_id: elegí una cuenta activa e imputable en pesos del libro (Caja o Banco).';
+    raise sqlstate 'FZ400' using message = 'cuenta_medio_id: elegí un medio de pago activo e imputable en pesos del libro (Caja, Banco o billetera disponible).';
   end if;
 
+  -- Validar la clasificación sin crear subcuentas en public.cuentas: se crean recién al confirmar (G8).
   select * into strict v_res
-  from finperz_privado.resolver_salida_persona(v_libro_id, v_socio_id, v_benef_id, v_clas);
+  from finperz_privado.resolver_salida_persona(v_libro_id, v_socio_id, v_benef_id, v_clas, false);
 
   insert into public.propuestas (
     libro_id, importacion_id, linea, fecha, concepto, sentido, importe,
@@ -925,7 +1030,7 @@ begin
       raise sqlstate 'FZ400' using message = 'Solo una salida de plata se puede clasificar como retiro, anticipo, préstamo o sueldo de una persona.';
     end if;
     select * into strict v_res
-    from finperz_privado.resolver_salida_persona(v_libro.id, p_socio_id, p_beneficiario_id, p_clasificacion_retiro);
+    from finperz_privado.resolver_salida_persona(v_libro.id, p_socio_id, p_beneficiario_id, p_clasificacion_retiro, true);
 
     update public.propuestas
       set contrapartida_id = v_res.cuenta_id,
@@ -1036,7 +1141,7 @@ begin
         corregida_por = auth.uid(), corregida_en = now()
     where id = p_propuesta;
   if v_patron is not null then
-    update public.reglas set activa = false where libro_id = v_libro.id and patron = v_patron and activa;
+    update public.reglas set activa = false where libro_id = v_libro.id and campo = 'concepto' and patron = v_patron and activa;
     insert into public.reglas (libro_id, patron, contrapartida_id, aprobada_por)
     values (v_libro.id, v_patron, p_cuenta, auth.uid()) returning id into v_regla;
   end if;
@@ -1044,6 +1149,24 @@ begin
   perform finperz_privado.auditar(v_libro.sujeto_id, 'corregir_propuesta', jsonb_build_object(
     'propuesta_id', p_propuesta, 'contrapartida_id', p_cuenta, 'regla_id', v_regla, 'patron', v_patron));
   return jsonb_build_object('id', p_propuesta, 'regla_id', v_regla);
+end;
+$$;
+
+-- Cuenta destino real de una propuesta: para salidas a persona asegura (crea o reusa) su subcuenta recién al confirmar (G8).
+create function finperz_privado.cuenta_destino_propuesta(p_propuesta public.propuestas)
+returns uuid language plpgsql set search_path = '' as $$
+declare
+  v_cuenta uuid;
+begin
+  if p_propuesta.socio_id is not null or p_propuesta.beneficiario_retiro_id is not null then
+    select r.cuenta_id into strict v_cuenta
+    from finperz_privado.resolver_salida_persona(
+      p_propuesta.libro_id, p_propuesta.socio_id, p_propuesta.beneficiario_retiro_id,
+      p_propuesta.clasificacion_retiro, true
+    ) r;
+    return v_cuenta;
+  end if;
+  return p_propuesta.contrapartida_id;
 end;
 $$;
 
@@ -1067,13 +1190,17 @@ declare
       (v_asiento.id, 1, case when v_propuesta.sentido = 'entrada' then v_propuesta.cuenta_origen_id else v_propuesta.contrapartida_id end,
         v_propuesta.importe, 0, v_libro.moneda_base),
       (v_asiento.id, 2, case when v_propuesta.sentido = 'entrada' then v_propuesta.contrapartida_id else v_propuesta.cuenta_origen_id end,
-        0, v_propuesta.importe, v_libro.moneda_base);$a$;
+        0, v_propuesta.importe, v_libro.moneda_base);
+    update public.propuestas set asiento_id = v_asiento.id where id = v_propuesta.id;$a$;
   v_nvo_ins text := $n$    insert into public.renglones (asiento_id, orden, cuenta_id, debe, haber, moneda)
     values
-      (v_asiento.id, 1, case when v_propuesta.sentido = 'entrada' then v_propuesta.cuenta_origen_id else v_propuesta.contrapartida_id end,
+      (v_asiento.id, 1, case when v_propuesta.sentido = 'entrada' then v_propuesta.cuenta_origen_id else finperz_privado.cuenta_destino_propuesta(v_propuesta) end,
         v_propuesta.importe, 0, v_libro.moneda_base),
-      (v_asiento.id, 2, case when v_propuesta.sentido = 'entrada' then v_propuesta.contrapartida_id else v_propuesta.cuenta_origen_id end,
+      (v_asiento.id, 2, case when v_propuesta.sentido = 'entrada' then finperz_privado.cuenta_destino_propuesta(v_propuesta) else v_propuesta.cuenta_origen_id end,
         0, v_propuesta.importe, v_libro.moneda_base);
+    update public.propuestas set asiento_id = v_asiento.id,
+        contrapartida_id = finperz_privado.cuenta_destino_propuesta(v_propuesta)
+      where id = v_propuesta.id;
 
     if v_propuesta.clasificacion_retiro = 'sueldo'
        and (v_propuesta.socio_id is not null or v_propuesta.beneficiario_retiro_id is not null) then
@@ -1172,6 +1299,8 @@ $migracion$;
 
 revoke all on function
   finperz_privado.cargar_plan_gastronomia(uuid),
+  finperz_privado.siguiente_codigo(public.cuentas),
+  finperz_privado.actualizar_hijas_cuenta(),
   finperz_privado.crear_cuentas_particulares(uuid),
   finperz_privado.verificar_cuenta_socio(),
   finperz_privado.verificar_subcuenta_utilidades(),
@@ -1180,7 +1309,9 @@ revoke all on function
   finperz_privado.validar_renglon_persona(),
   finperz_privado.verificar_persona_en_sueldos_a_pagar(),
   finperz_privado.asegurar_subcuenta_persona(uuid, text, uuid, uuid),
-  finperz_privado.resolver_salida_persona(uuid, uuid, uuid, text),
+  finperz_privado.cuenta_persona_para_salida(uuid, text, uuid, uuid, boolean),
+  finperz_privado.resolver_salida_persona(uuid, uuid, uuid, text, boolean),
+  finperz_privado.cuenta_destino_propuesta(public.propuestas),
   finperz_privado.registrar_asiento(uuid, date, text, text, jsonb, text, text),
   finperz_privado.registrar_salida_persona(jsonb, text, text),
   finperz_privado.proponer_salida_persona(jsonb, text, text),
