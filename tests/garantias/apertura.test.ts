@@ -572,6 +572,10 @@ test('cotización de apertura · toma la más reciente de la ventana de 7 días 
   const lejana = sumarDias(arranque, -20);
   const sinVentana = await consultarCotizacionApertura(actor, n.sujeto, lejana);
   expect(sinVentana).toEqual({ cotizacion: null, desde: sumarDias(lejana, -7), hasta: sumarDias(lejana, -1) });
+  // La más reciente (el día del arranque original) queda 8 días antes de esta fecha: fuera de la ventana de 7.
+  const vencida = sumarDias(arranque, 8);
+  expect(await consultarCotizacionApertura(actor, n.sujeto, vencida))
+    .toEqual({ cotizacion: null, desde: sumarDias(vencida, -7), hasta: sumarDias(vencida, -1) });
   const ajena = await negocioListo();
   await expect(consultarCotizacionApertura(actor, ajena.sujeto, arranque)).rejects.toThrow('No se encontró el sujeto.');
 });

@@ -261,7 +261,7 @@ test('149-4 · B3: sin cotización hay un solo aviso USD; al cargar la manual se
 
   await expect(
     page.getByText(/Falta la cotización BNA vendedor/),
-    'Sin cotización vigente hay exactamente un aviso USD.',
+    'Sin cotización vigente hay exactamente un aviso USD y la pantalla no afirma el cuadre.',
   ).toHaveCount(1);
   await expect(page.getByText(/Totales en pesos no incluyen/)).toHaveCount(0);
   await expect(
@@ -344,7 +344,7 @@ test('57-USD · con cotización BNA vigente el préstamo USD entra en el cuadre,
   await expect(detalleUsd).toContainText(visperasEnArgentino);
   await expect(detalleUsd).toContainText('$ 6.000.000,00');
   const resumen = page.getByRole('region', { name: 'Resumen de cuadre' });
-  await expect(resumen).toContainText('$ 6.000.000,00');
+  await expect(resumen, 'El préstamo USD convertido entra en el cuadre con su fuente.').toContainText('$ 6.000.000,00');
   await expect(resumen).toContainText('$ 1.000.000,00');
   await expect(page.getByText(/Falta la cotización BNA vendedor/)).toHaveCount(0);
   await expect(page.getByText(/Totales en pesos no incluyen/)).toHaveCount(0);
