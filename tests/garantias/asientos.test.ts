@@ -474,7 +474,7 @@ const protecciones: {
     },
     // Desde F1-06 las propuestas también apuntan a los asientos: el vaciado de asientos va con cascade.
     comprobar: async (tx: TransaccionPrueba) => {
-      await rechaza(tx, (sp) => sp`truncate public.renglones`, { code: '23001' });
+      await rechaza(tx, (sp) => sp`truncate public.renglones cascade`, { code: '23001' });
       await rechaza(tx, (sp) => sp`truncate public.asientos cascade`, { code: '23001' });
     },
   },
