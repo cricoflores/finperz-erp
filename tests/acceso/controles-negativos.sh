@@ -144,4 +144,6 @@ probar_control primer-dia-sin-resultados-anteriores '149-2 · Apertura descuadra
 probar_control primer-dia-pendientes-no-atomicos '149-2 · Apertura descuadrada' 'El rechazo no debe dejar creados el mapa ni el stock.'
 probar_control primer-dia-regularizadora-como-pasivo '149-3 · B1/B2' 'La amortización acumulada resta de lo que tenés.'
 probar_control primer-dia-moneda-extranjera-afirma-cuadre '149-4 · B3' 'Con moneda extranjera la pantalla no afirma que la apertura cuadra.'
+probar_control mapa-destino-omitido '57-1 · Paso 5: mapa completo' 'El banco destino elegido para Payway debe guardarse en el mapa.'
+probar_control mapa-contador-inflado '57-1 · Paso 5: mapa completo' 'El contador del mapa cuenta solo los controles activos, sin sumar los anotados.'
 comprobar_arbol_limpio
