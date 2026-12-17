@@ -50,6 +50,7 @@ type CuentaPlan = {
   moneda: string | null;
   imputable: boolean;
   activa: boolean;
+  rol: string | null;
 };
 
 export default async function PrimerDia({ searchParams }: { searchParams: Promise<{ sujeto?: string }> }) {
@@ -196,10 +197,13 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
   const padresConSubcuentasNuevas = new Set(
     apertura.filas.filter((f) => f.nueva && f.padre).map((f) => f.padre),
   );
-  if (apertura.pendientes.includes('mapa')) padresConSubcuentasNuevas.add('1.1.01.06');
+  if (apertura.pendientes.includes('mapa')) {
+    const saldosALiquidar = plan.find((c) => c.rol === 'saldos_a_liquidar');
+    if (saldosALiquidar) padresConSubcuentasNuevas.add(saldosALiquidar.codigo);
+  }
   const cuentasExtra: CuentaExtraOpcion[] = plan
     .filter((c) => c.imputable && c.activa && (c.tipo === 'activo' || c.tipo === 'pasivo')
-      && c.codigo !== '1.3.01' && c.codigo !== '1.1.06.01'
+      && c.rol !== 'mercaderias'
       && !codigosEnFilas.has(c.codigo) && !padresConSubcuentasNuevas.has(c.codigo))
     .map((c) => ({
       codigo: c.codigo,

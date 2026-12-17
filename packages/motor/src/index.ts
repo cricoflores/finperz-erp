@@ -657,7 +657,7 @@ export function listarCuentas(usuario: ActorOperacion, id: string) {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     return tx.selectFrom('cuentas').select([
-      'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'tipo', 'naturaleza', 'moneda', 'activa', 'imputable', 'tipo_cuenta',
+      'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'tipo', 'naturaleza', 'moneda', 'activa', 'imputable', 'tipo_cuenta', 'rol',
     ]).where('libro_id', '=', libroId).orderBy('codigo').execute();
   });
 }
