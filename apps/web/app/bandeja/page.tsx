@@ -1,5 +1,5 @@
 import {
-  consultarDesvioMp, consultarPermiso, ErrorOperacion, listarCuentas, listarPropuestas,
+  consultarDesvioMp, consultarPermiso, ErrorOperacion, listarCuentas, listarPersonasParaSalida, listarPropuestas,
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -10,7 +10,9 @@ import { VistaDeSesion } from '../historial';
 import { listarLibrosVisibles } from '../libro-actual';
 import { enArgentino } from '../tablero';
 import { elegirMes } from './acciones';
-import { BotonRevision, CostoConsumo, ElegirCliente, FormularioRevision, RevisionDeCuenta, type Cuenta } from './formulario';
+import {
+  BotonRevision, CostoConsumo, ElegirCliente, FormularioRevision, RevisionDeCuenta, type Cuenta, type PersonaBandeja,
+} from './formulario';
 
 type Propuesta = Awaited<ReturnType<typeof listarPropuestas>>[number];
 type Aviso = Awaited<ReturnType<typeof consultarDesvioMp>>['avisos'][number];
@@ -28,7 +30,9 @@ function mesArgentino() {
   }).format(new Date());
 }
 
-function AccionesPropuesta({ propuesta, libro, cuentas }: { propuesta: Propuesta; libro: string; cuentas: Cuenta[] }) {
+function AccionesPropuesta({ propuesta, libro, cuentas, personas }: {
+  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[];
+}) {
   const formulario = { libroId: libro, propuestaId: propuesta.id, fecha: propuesta.fecha };
   if (propuesta.aviso_bandeja) {
     return (
@@ -99,15 +103,17 @@ function AccionesPropuesta({ propuesta, libro, cuentas }: { propuesta: Propuesta
   const admiteRegla = propuesta.fudo_tipo === 'gasto' || propuesta.fudo_tipo === 'movimiento_caja';
   return (
     <RevisionDeCuenta {...formulario} cuentas={cuentas} cuenta={propuesta.contrapartida_id}
+      sentido={propuesta.sentido} personas={personas}
       proveedor={admiteRegla ? propuesta.proveedor : null} comentario={admiteRegla ? propuesta.comentario : null} />
   );
 }
 
-function TarjetaPropuesta({ propuesta, libro, cuentas, puedeResolver }: {
-  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; puedeResolver: boolean;
+function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeResolver }: {
+  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; puedeResolver: boolean;
 }) {
   const titulo = `propuesta-${propuesta.id}`;
-  const origen = propuesta.formato.startsWith('fudo_') ? 'Fudo' : propuesta.operacion_mp ? 'Mercado Pago' : 'Importación';
+  const origen = propuesta.formato === 'propuesta_ia' ? 'Asistente (MCP)'
+    : propuesta.formato.startsWith('fudo_') ? 'Fudo' : propuesta.operacion_mp ? 'Mercado Pago' : 'Importación';
   const descripcion = propuesta.proveedor ?? (propuesta.comentario && propuesta.fudo_tipo === 'gasto' ? 'Gasto de Fudo' : propuesta.concepto);
   return (
     <article className="tarjeta bandeja-renglon" aria-labelledby={titulo}>
@@ -123,6 +129,7 @@ function TarjetaPropuesta({ propuesta, libro, cuentas, puedeResolver }: {
       {propuesta.titulo_bandeja && <p>{propuesta.concepto}</p>}
       {propuesta.comentario && !descripcion.includes(propuesta.comentario) && <p className="ayuda">Comentario · {propuesta.comentario}</p>}
       {propuesta.medio_pago_nombre && <p className="ayuda">Medio de pago · {propuesta.medio_pago_nombre}</p>}
+      {propuesta.persona_nombre && <p className="ayuda">Persona · {propuesta.persona_nombre}</p>}
       <p className="bandeja-cuenta">
         {propuesta.contrapartida_codigo ? (
           <>
@@ -134,7 +141,7 @@ function TarjetaPropuesta({ propuesta, libro, cuentas, puedeResolver }: {
       {propuesta.estado === 'confirmada'
         ? <p className="ayuda">Confirmada</p>
         : puedeResolver
-          ? <AccionesPropuesta propuesta={propuesta} libro={libro} cuentas={cuentas} />
+          ? <AccionesPropuesta propuesta={propuesta} libro={libro} cuentas={cuentas} personas={personas} />
           : propuesta.aviso_bandeja && <p className="aviso" role="note">{propuesta.aviso_bandeja}</p>}
     </article>
   );
@@ -172,13 +179,14 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   const activo = libro ? libros.find((l) => l.libroId === libro) : libros[0];
   if (!activo) redirect('/');
 
-  const [propuestas, cuentasLibro, puedeResolver] = await Promise.all([
+  const [propuestas, cuentasLibro, puedeResolver, personasSalida] = await Promise.all([
     listarPropuestas(persona, activo.libroId, null),
     listarCuentas(persona, activo.libroId),
     consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
       if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
       throw error;
     }),
+    listarPersonasParaSalida(persona, activo.libroId).then((r) => r.personas).catch(() => []),
   ]);
   const pendientes = propuestas.filter((p) => p.estado === 'pendiente');
   const mes = typeof mesPedido === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(mesPedido) && !mesPedido.startsWith('0000')
@@ -217,7 +225,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
         </nav>
         <div className="bandeja-listado">
           {filas.map((propuesta) =>
-            <TarjetaPropuesta key={propuesta.id} propuesta={propuesta} libro={activo.libroId} cuentas={cuentas} puedeResolver={puedeResolver} />)}
+            <TarjetaPropuesta key={propuesta.id} propuesta={propuesta} libro={activo.libroId} cuentas={cuentas} personas={personasSalida} puedeResolver={puedeResolver} />)}
           {filas.length === 0 && (
             <p className="tarjeta">{resueltos ? 'Todavía no hay propuestas confirmadas.' : 'No queda nada para revisar.'}</p>
           )}

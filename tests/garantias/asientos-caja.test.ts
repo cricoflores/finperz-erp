@@ -319,7 +319,7 @@ test('R1-B (#84 B.1, B.2, B.5) · resumen diario desde xlsx de Fudo, consumo int
   };
   await enTransaccionDePrueba(comprobarAudPropinaRev);
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)',
+    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean,uuid,uuid,text)',
       `    perform finperz_privado.auditar(v_libro.sujeto_id, 'corregir_propuesta', jsonb_build_object(
       'propuesta_id', p_propuesta,
       'aprobar_revision_propina', true,
@@ -342,7 +342,7 @@ test('R1-B (#84 B.1, B.2, B.5) · resumen diario desde xlsx de Fudo, consumo int
   };
   await enTransaccionDePrueba(comprobarK45PropinaSoloPersona);
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)',
+    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean,uuid,uuid,text)',
       `  if coalesce(p_aprobar_revision_propina, false) then
     if v_contexto.actor_tipo <> 'persona' then`,
       `  if coalesce(p_aprobar_revision_propina, false) then
@@ -434,7 +434,7 @@ test('R1-B (#84 B.1, B.2, B.5) · resumen diario desde xlsx de Fudo, consumo int
   };
   await enTransaccionDePrueba(comprobarEliminadaSigueBloqueada);
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)',
+    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean,uuid,uuid,text)',
       "      set fudo_detalle = coalesce(fudo_detalle, '{}'::jsonb) || jsonb_build_object('propina_fudo_revisada', true),",
       "      set requiere_ia = false, fudo_detalle = coalesce(fudo_detalle, '{}'::jsonb) || jsonb_build_object('propina_fudo_revisada', true),");
     await expect(comprobarEliminadaSigueBloqueada(tx)).rejects.toThrow(/expected false to be true/);
@@ -451,7 +451,7 @@ test('R1-B (#84 B.1, B.2, B.5) · resumen diario desde xlsx de Fudo, consumo int
   };
   await enTransaccionDePrueba(comprobarSoloConPropina);
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)',
+    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean,uuid,uuid,text)',
       "    if v_propuesta.fudo_tipo not in ('venta', 'anulacion') or coalesce(v_propuesta.fudo_propina, 0) <= 0 then",
       '    if false then');
     await expect(comprobarSoloConPropina(tx)).rejects.toThrow('promise resolved');
@@ -1276,8 +1276,10 @@ test('R1-B (#86 criterios 1-5, 9-13, 15-17) · importador MP: traspasos 1-a-1, t
   await enTransaccionDePrueba(comprobarIaBloqueada);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.confirmar_propuestas(uuid,jsonb)',
-      "if v_contexto.actor_tipo <> 'persona' then",
-      'if false then');
+      `    if v_propuesta.fudo_tipo = 'propina_mp' then
+      if v_contexto.actor_tipo <> 'persona' then`,
+      `    if v_propuesta.fudo_tipo = 'propina_mp' then
+      if false then`);
     await expect(comprobarIaBloqueada(tx)).rejects.toThrow('promise resolved');
   });
 
@@ -1645,7 +1647,7 @@ test('R1-B (G7) · auditoría y control negativo en todas las escrituras nuevas 
   };
   await enTransaccionDePrueba(comprobarAudCc);
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)',
+    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean,uuid,uuid,text)',
       `    perform finperz_privado.auditar(v_libro.sujeto_id, 'corregir_propuesta', jsonb_build_object(
       'propuesta_id', p_propuesta, 'cliente_cuenta_id', p_cliente_cuenta));`,
       '    perform 1;');
@@ -1664,7 +1666,7 @@ test('R1-B (G7) · auditoría y control negativo en todas las escrituras nuevas 
   };
   await enTransaccionDePrueba(comprobarAudCosto);
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)',
+    await cambiarFuncion(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean,uuid,uuid,text)',
       `    perform finperz_privado.auditar(v_libro.sujeto_id, 'corregir_propuesta', jsonb_build_object(
       'propuesta_id', p_propuesta, 'costo_centavos', p_costo_centavos::text));`,
       '    perform 1;');

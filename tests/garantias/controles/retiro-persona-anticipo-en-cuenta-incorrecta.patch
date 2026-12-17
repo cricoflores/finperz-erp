@@ -1,0 +1,10 @@
+diff --git a/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql b/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
+--- a/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
++++ b/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
+@@ -611,5 +611,5 @@
+     if v_clas = 'anticipo_utilidades' then
+-      v_cta := finperz_privado.cuenta_persona_para_salida(p_libro, 'anticipos_utilidades', v_socio.id, null, p_crear_subcuenta);
++      v_cta := finperz_privado.cuenta_persona_para_salida(p_libro, 'utilidades_a_pagar', v_socio.id, null, p_crear_subcuenta);
+       -- Dejar lista también 2.1.06.04.NN para R6 sin generar asientos de reparto (criterio 7).
+       perform finperz_privado.cuenta_persona_para_salida(p_libro, 'utilidades_a_pagar', v_socio.id, null, p_crear_subcuenta);
+       return query select v_cta.id, false, v_socio.nombre, v_clas,
