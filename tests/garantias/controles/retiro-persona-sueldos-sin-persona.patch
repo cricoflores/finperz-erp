@@ -1,0 +1,14 @@
+diff --git a/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql b/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
+--- a/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
++++ b/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
+@@ -414,9 +414,9 @@
+ create function finperz_privado.verificar_persona_en_sueldos_a_pagar()
+ returns trigger language plpgsql security definer set search_path = '' as $$
+ begin
+   -- En R0 la apertura no desglosa empleados: el saldo inicial de sueldos a pagar es global (el desglose queda para R4).
+   if new.tipo = 'apertura' then
+     return null;
+   end if;
+-  if exists (
++  if false and exists (
+     select 1

@@ -4,13 +4,22 @@ import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useState } from 'react';
 
 import { formatearCentavos } from '../formato-dinero';
-import { registrarMovimientoManual, revertirMovimiento, type EstadoAccion } from './acciones';
+import { registrarMovimientoManual, registrarSalidaPersona, revertirMovimiento, type EstadoAccion } from './acciones';
 
 export type CuentaOpcion = {
   id: string;
   codigo: string;
   nombre: string;
   moneda: string | null;
+};
+
+export type PersonaSalidaOpcion = {
+  clave: string;
+  tipo: 'socio' | 'beneficiario';
+  id: string;
+  nombre: string;
+  es_titular: boolean;
+  opciones: { valor: string; etiqueta: string }[];
 };
 
 type FilaManual = {
@@ -34,19 +43,30 @@ export function FormularioMovimientoManual({
   libroId,
   fechaPorDefecto,
   cuentas,
+  cuentasMedio = cuentas,
+  personas = [],
 }: {
   libroId: string;
   fechaPorDefecto: string;
   cuentas: CuentaOpcion[];
+  cuentasMedio?: CuentaOpcion[];
+  personas?: PersonaSalidaOpcion[];
 }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
+  const [modo, setModo] = useState<'cuentas' | 'persona'>('cuentas');
   const [clave, setClave] = useState(() => crypto.randomUUID());
+  const [clavePersona, setClavePersona] = useState(() => crypto.randomUUID());
+  const [personaClave, setPersonaClave] = useState('');
+  const [clasificacion, setClasificacion] = useState('');
   const [filas, setFilas] = useState<FilaManual[]>([
     { id: 1, cuentaId: '', debe: '', haber: '' },
     { id: 2, cuentaId: '', debe: '', haber: '' },
   ]);
   const [estado, enviar, enviando] = useActionState(registrarMovimientoManual, estadoInicial);
+  const [estadoPersona, enviarPersona, enviandoPersona] = useActionState(registrarSalidaPersona, estadoInicial);
+
+  const personaElegida = personas.find((p) => p.clave === personaClave) ?? null;
 
   useEffect(() => {
     if (estado.asientoId) {
@@ -59,6 +79,16 @@ export function FormularioMovimientoManual({
       router.push(`/movimientos?${new URLSearchParams({ libro: libroId, asiento: estado.asientoId })}`);
     }
   }, [estado.asientoId, libroId, router]);
+
+  useEffect(() => {
+    if (estadoPersona.asientoId) {
+      setAbierto(false);
+      setClavePersona(crypto.randomUUID());
+      setPersonaClave('');
+      setClasificacion('');
+      router.push(`/movimientos?${new URLSearchParams({ libro: libroId, asiento: estadoPersona.asientoId })}`);
+    }
+  }, [estadoPersona.asientoId, libroId, router]);
 
   let totalDebe = 0n;
   let totalHaber = 0n;
@@ -105,6 +135,115 @@ export function FormularioMovimientoManual({
       </div>
 
       {abierto && (
+        <>
+          {personas.length > 0 && (
+            <div className="bandeja-botones" role="tablist" aria-label="Tipo de carga manual">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={modo === 'cuentas'}
+                className={`boton boton--chico ${modo === 'cuentas' ? '' : 'boton--secundario'}`}
+                onClick={() => setModo('cuentas')}
+              >
+                Movimiento entre cuentas
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={modo === 'persona'}
+                className={`boton boton--chico ${modo === 'persona' ? '' : 'boton--secundario'}`}
+                onClick={() => setModo('persona')}
+              >
+                Salida a una persona
+              </button>
+            </div>
+          )}
+
+          {modo === 'persona' && personas.length > 0 ? (
+            <form action={enviarPersona} className="mov-form-manual">
+              <input type="hidden" name="libro_id" value={libroId} />
+              <input type="hidden" name="clave" value={clavePersona} />
+
+              <div className="mov-campos-cabecera">
+                <div className="campo">
+                  <label htmlFor="salida-fecha">Fecha</label>
+                  <input id="salida-fecha" name="fecha" type="date" defaultValue={fechaPorDefecto} required />
+                </div>
+                <div className="campo">
+                  <label htmlFor="salida-persona">Persona</label>
+                  <select
+                    id="salida-persona"
+                    name="persona"
+                    value={personaClave}
+                    onChange={(e) => {
+                      setPersonaClave(e.target.value);
+                      setClasificacion('');
+                    }}
+                    required
+                  >
+                    <option value="">Elegí una persona</option>
+                    {personas.map((p) => (
+                      <option key={p.clave} value={p.clave}>
+                        {p.es_titular ? `${p.nombre} (titular)` : p.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {personaElegida && personaElegida.opciones.length > 0 && (
+                <fieldset className="campo">
+                  <legend>¿Qué es esto para {personaElegida.nombre}?</legend>
+                  <div className="bandeja-botones">
+                    {personaElegida.opciones.map((op) => (
+                      <label key={op.valor}>
+                        <input
+                          type="radio"
+                          name="clasificacion"
+                          value={op.valor}
+                          checked={clasificacion === op.valor}
+                          onChange={(e) => setClasificacion(e.target.value)}
+                          required
+                        />{' '}
+                        {op.etiqueta}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+
+              <div className="mov-campos-cabecera">
+                <div className="campo">
+                  <label htmlFor="salida-medio">Sale de (Caja o Banco)</label>
+                  <select id="salida-medio" name="cuenta_medio_id" defaultValue="" required>
+                    <option value="">Elegí una cuenta</option>
+                    {cuentasMedio.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.codigo} {c.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="campo">
+                  <label htmlFor="salida-importe">Importe ($)</label>
+                  <input id="salida-importe" name="importe" type="text" inputMode="decimal" placeholder="0,00" required />
+                </div>
+              </div>
+
+              <div className="campo">
+                <label htmlFor="salida-motivo">Motivo (opcional)</label>
+                <input id="salida-motivo" name="motivo" type="text" maxLength={300} placeholder="Ej. Retiro en efectivo" />
+              </div>
+
+              {estadoPersona.error && <p className="aviso aviso--alerta" role="alert">{estadoPersona.error}</p>}
+
+              <div className="acciones">
+                <button type="submit" className="boton" disabled={enviandoPersona}>
+                  {enviandoPersona ? 'Guardando…' : 'Guardar salida'}
+                </button>
+              </div>
+            </form>
+          ) : (
         <form action={enviar} className="mov-form-manual">
           <input type="hidden" name="libro_id" value={libroId} />
           <input type="hidden" name="clave" value={clave} />
@@ -203,6 +342,8 @@ export function FormularioMovimientoManual({
             </button>
           </div>
         </form>
+          )}
+        </>
       )}
     </section>
   );

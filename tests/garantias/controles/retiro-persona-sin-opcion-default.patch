@@ -1,0 +1,13 @@
+diff --git a/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql b/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
+--- a/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
++++ b/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
+@@ -650,8 +650,7 @@
+     end if;
+ 
+     if v_clas is null then
+-      raise sqlstate 'FZ400' using constraint = 'clasificacion_salida_requerida',
+-        message = format('Elegí qué es esto para %s: Retiro, Préstamo o Sueldo.', v_benef.nombre);
++      v_clas := 'retiro';
+     end if;
+     if v_clas = 'anticipo_utilidades' then
+       raise sqlstate 'FZ400' using constraint = 'utilidades_solo_en_sociedad',

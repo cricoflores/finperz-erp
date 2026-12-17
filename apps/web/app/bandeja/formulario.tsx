@@ -4,6 +4,14 @@ import { useActionState, useId, useState, type ReactNode } from 'react';
 import { revisar } from './acciones';
 
 export type Cuenta = { id: string; codigo: string; nombre: string; tipo_cuenta: string | null };
+export type PersonaBandeja = {
+  clave: string;
+  tipo: 'socio' | 'beneficiario';
+  id: string;
+  nombre: string;
+  es_titular: boolean;
+  opciones: { valor: string; etiqueta: string }[];
+};
 type CampoRegla = 'proveedor' | 'comentario';
 
 type FormularioProps = { libroId: string; propuestaId: string; fecha: string };
@@ -49,12 +57,17 @@ function ElegirCuenta({ cuentas, actual, etiqueta = 'Cuenta' }: { cuentas: Cuent
   );
 }
 
-export function RevisionDeCuenta({ cuentas, cuenta, proveedor, comentario, ...formulario }: FormularioProps & {
+export function RevisionDeCuenta({ cuentas, cuenta, proveedor, comentario, sentido, personas = [], ...formulario }: FormularioProps & {
   cuentas: Cuenta[]; cuenta: string | null; proveedor?: string | null; comentario?: string | null;
+  sentido?: 'entrada' | 'salida'; personas?: PersonaBandeja[];
 }) {
-  const [panel, setPanel] = useState<'corregir' | 'ensenar' | null>(null);
+  const [panel, setPanel] = useState<'corregir' | 'ensenar' | 'persona' | null>(null);
   const [campo, setCampo] = useState<CampoRegla>(comentario ? 'comentario' : 'proveedor');
+  const [personaClave, setPersonaClave] = useState('');
+  const [clasificacion, setClasificacion] = useState('');
   const id = useId();
+  const personaElegida = personas.find((p) => p.clave === personaClave) ?? null;
+  const admitePersona = sentido === 'salida' && personas.length > 0;
   return (
     <>
       <div className="bandeja-botones">
@@ -65,6 +78,10 @@ export function RevisionDeCuenta({ cuentas, cuenta, proveedor, comentario, ...fo
         )}
         <button className="boton boton--secundario" type="button" aria-expanded={panel === 'corregir'} aria-controls={id}
           onClick={() => setPanel(panel === 'corregir' ? null : 'corregir')}>Corregir</button>
+        {admitePersona && (
+          <button className="boton boton--secundario" type="button" aria-expanded={panel === 'persona'} aria-controls={id}
+            onClick={() => setPanel(panel === 'persona' ? null : 'persona')}>Asignar a una persona</button>
+        )}
         {(proveedor || comentario) && (
           <button className="boton boton--secundario" type="button" aria-expanded={panel === 'ensenar'} aria-controls={id}
             onClick={() => setPanel(panel === 'ensenar' ? null : 'ensenar')}>Enseñar una regla</button>
@@ -75,6 +92,51 @@ export function RevisionDeCuenta({ cuentas, cuenta, proveedor, comentario, ...fo
           <FormularioRevision {...formulario}>
             <ElegirCuenta cuentas={cuentas} actual={cuenta} />
             <BotonRevision accion="corregir">Guardar y confirmar</BotonRevision>
+          </FormularioRevision>
+        )}
+        {panel === 'persona' && admitePersona && (
+          <FormularioRevision {...formulario}>
+            <div className="campo">
+              <label htmlFor={`${id}-persona`}>Persona</label>
+              <select
+                id={`${id}-persona`}
+                name="persona"
+                value={personaClave}
+                onChange={(e) => {
+                  setPersonaClave(e.target.value);
+                  setClasificacion('');
+                }}
+                required
+              >
+                <option value="">Elegí una persona</option>
+                {personas.map((p) => (
+                  <option key={p.clave} value={p.clave}>
+                    {p.es_titular ? `${p.nombre} (titular)` : p.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {personaElegida && personaElegida.opciones.length > 0 && (
+              <fieldset className="campo">
+                <legend>¿Qué es esto para {personaElegida.nombre}?</legend>
+                <div className="bandeja-botones">
+                  {personaElegida.opciones.map((op) => (
+                    <label key={op.valor}>
+                      <input
+                        type="radio"
+                        name="clasificacion"
+                        value={op.valor}
+                        checked={clasificacion === op.valor}
+                        onChange={(e) => setClasificacion(e.target.value)}
+                        required
+                      />{' '}
+                      {op.etiqueta}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            <BotonRevision accion="asignar_persona">Guardar y confirmar</BotonRevision>
           </FormularioRevision>
         )}
         {panel === 'ensenar' && (

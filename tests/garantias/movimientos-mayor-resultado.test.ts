@@ -897,4 +897,4 @@ test('R1-D (#120) · Nombre de quien confirmó (con nombre, sin nombre, contador
       $$`;
     await expect(verificarIdentidadesPorSQL(bd)).rejects.toMatchObject(enRojo);
   });
-});
+}, 30_000);

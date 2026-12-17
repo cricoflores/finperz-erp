@@ -351,7 +351,7 @@ test('R1-C · Las reglas de Fudo no clasifican un CSV ni se apagan al enseñar e
     await expect(comprobar(tx)).rejects.toThrow('una regla de proveedor no clasifica un CSV');
   });
   await enTransaccionDePrueba(async (tx) => {
-    await mutar(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)',
+    await mutar(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean,uuid,uuid,text)',
       "and campo = 'concepto' and patron = v_patron", 'and patron = v_patron');
     await expect(comprobar(tx)).rejects.toThrow('enseñar el concepto «hielo» no apaga la regla de comentario «hielo»');
   });
@@ -431,7 +431,7 @@ test('R1-C · La bandeja exige permiso para confirmar aunque se abran las guarda
       values (${sujeto}, ${lector.id}, 'lectura', array['ver'])`;
     // Protección externa abierta: corregir_propuesta y la confirmación dejan de pedir el permiso,
     // así la única guarda que queda es la de revisar_propuesta_bandeja.
-    await mutar(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean)', permisoCorregir,
+    await mutar(tx, 'finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean,uuid,uuid,text)', permisoCorregir,
       'if v_propuesta.asiento_id is not null');
     await mutar(tx, 'finperz_privado.exigir_confirmacion(public.propuestas)',
       'perform finperz_privado.exigir_permiso_confirmar((select sujeto_id from public.libros where id = p_propuesta.libro_id));', '');

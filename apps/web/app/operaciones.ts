@@ -1,9 +1,9 @@
 import {
-  aprobarCierre, comandosMisFinanzas, comandosProducto, darBajaAgente, importarFudo, listarAgentes, otorgarPermisoAgente, renombrarAgente,
+  aprobarCierre, comandosMisFinanzas, comandosProducto, comandosSalidaPersona, darBajaAgente, importarFudo, listarAgentes, otorgarPermisoAgente, renombrarAgente,
   revertirResumenVentasFudo, revocarPermisoAgente, costearVentaFudo, consultarApertura, consultarAsiento, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarMayor, consultarMisFinanzas, consultarPendientesCierre,
   consultarCuenta, consultarDesvioMp, consultarInicioNegocio, consultarResultadoMes, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosStockInicial,
   ejecutarComando, ErrorOperacion, fijarToleranciaDesvioMp, guardarTableroInicio, importarArchivo, importarMovimientosMp, importarProductosFudo, importarVentasMp, listarAsientos, listarBilleterasMp, listarCredencialesAsistente,
-  listarCostosFudoPendientes, listarMovimientosMp, listarProductos, listarPropuestas, listarTiposCuenta, pedidoCatalogoFudo, pedidoCostoFudo,
+  listarCostosFudoPendientes, listarMovimientosMp, listarPersonasParaSalida, listarProductos, listarPropuestas, listarTiposCuenta, pedidoCatalogoFudo, pedidoCostoFudo,
   prepararCierre, proponerMovimientoPersonalPorChat, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
   validarClaveIdempotencia, validarEntrada, type ActorOperacion,
 } from '@finperz/motor';
@@ -61,13 +61,25 @@ const operacionesMcp = {
   cambiar_llave_ia: operacion(z.strictObject({ ...libro, modo: z.enum(['modo_aprobacion', 'reglas_aprobadas']) }),
     (actor, d, clave) => ejecutarComando(actor, 'cambiar_llave_ia', clave, d), true),
   corregir_propuesta: operacion(z.strictObject({
-    propuesta_id: id, contrapartida_id: id, ensenar_regla: z.string().optional(),
+    propuesta_id: id,
+    contrapartida_id: id.optional(),
+    ensenar_regla: z.string().optional(),
+    socio_id: id.optional(),
+    beneficiario_retiro_id: id.optional(),
+    clasificacion_retiro: z.enum(['retiro', 'anticipo_utilidades', 'prestamo', 'sueldo']).optional(),
+    confirmar: z.literal(true).optional(),
   }), (actor, d, clave) => ejecutarComando(actor, 'corregir_propuesta', clave, d), true),
   registrar_asiento: operacion(z.strictObject({
     ...libro, fecha: z.iso.date().optional(), tipo: z.enum(['apertura', 'manual']), motivo: z.string(),
     renglones: z.array(z.union([
-      z.strictObject({ cuenta_id: id, debe: z.string(), cotizacion_id: z.string().optional() }),
-      z.strictObject({ cuenta_id: id, haber: z.string(), cotizacion_id: z.string().optional() }),
+      z.strictObject({
+        cuenta_id: id, debe: z.string(), cotizacion_id: z.string().optional(),
+        socio_id: id.optional(), beneficiario_retiro_id: id.optional(),
+      }),
+      z.strictObject({
+        cuenta_id: id, haber: z.string(), cotizacion_id: z.string().optional(),
+        socio_id: id.optional(), beneficiario_retiro_id: id.optional(),
+      }),
     ])).min(2).max(1000),
   }), (actor, d, clave) => registrarAsiento(actor, clave, d), true),
   editar_asiento: operacion(z.strictObject({ asiento_id: id }),
@@ -213,6 +225,12 @@ const operacionesMcp = {
     (actor, d, clave) => ejecutarComando(actor, 'descartar_propuesta_personal', clave, d), true),
   registrar_operacion_vinculada: operacion(comandosMisFinanzas.registrar_operacion_vinculada,
     (actor, d, clave) => ejecutarComando(actor, 'registrar_operacion_vinculada', clave, d), true),
+  listar_personas_salida: operacion(z.strictObject(libro),
+    (actor, d) => listarPersonasParaSalida(actor, d.libro_id)),
+  registrar_salida_persona: operacion(comandosSalidaPersona.registrar_salida_persona,
+    (actor, d, clave) => ejecutarComando(actor, 'registrar_salida_persona', clave, d), true),
+  proponer_salida_persona: operacion(comandosSalidaPersona.proponer_salida_persona,
+    (actor, d, clave) => ejecutarComando(actor, 'proponer_salida_persona', clave, d), true),
 };
 
 export const herramientasMcp = {
@@ -291,6 +309,9 @@ export const herramientasMcp = {
   confirmar_propuesta_personal: 'Confirmar una propuesta de Mis finanzas está reservado a la persona titular.',
   descartar_propuesta_personal: 'Descartar una propuesta de Mis finanzas está reservado a la persona titular.',
   registrar_operacion_vinculada: 'Registrar aportes, retiros o préstamos entre el negocio y Mis finanzas está reservado a personas.',
+  listar_personas_salida: 'Consultá las personas del negocio (titular, personas que retiran o socios) y las opciones válidas para registrar una salida de plata.',
+  registrar_salida_persona: 'Registrar una salida de plata a una persona (retiro, anticipo de utilidades/dividendos, préstamo o sueldo) está reservado a personas.',
+  proponer_salida_persona: 'Proponé una salida de plata a una persona (retiro, anticipo de utilidades/dividendos, préstamo o sueldo) para que una persona la confirme en la bandeja.',
 } satisfies Record<keyof typeof operacionesMcp, string>;
 
 export function operacionMcp(nombre: keyof typeof herramientasMcp) {
