@@ -22,6 +22,7 @@ import { PUT as guardarEstructura } from '../../apps/web/app/api/v1/sujetos/[id]
 import { GET as verSujeto, PATCH as cambiarCondicion } from '../../apps/web/app/api/v1/sujetos/[id]/route';
 import { POST as app } from '../../apps/web/app/app/operaciones/[operacion]/route';
 import { hoyEnArgentina } from '../../packages/motor/src/fecha';
+import { consultarCotizacionApertura, UsuarioAutenticado } from '../../packages/motor/src/index';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import {
   comoUsuarioSQL, conEstado, contexto, despacharCorreosDePrueba, enTransaccionDePrueba, entrar, liberarMotor,
@@ -552,6 +553,27 @@ test('controles negativos · R0.2 y la cotización del día anterior', async () 
   }, (tx) => cambiarFuncion(tx, 'finperz_privado.abrir_libro(uuid,jsonb,text)',
     'and fecha <= v_fecha - 1 and fecha >= v_fecha - 7', 'and fecha <= v_fecha and fecha >= v_fecha - 7'),
   'promise resolved');
+});
+
+test('cotización de apertura · toma la más reciente de la ventana de 7 días y no ve sujetos ajenos', async () => {
+  const n = await negocioListo();
+  await cotizacionManual(n, sumarDias(arranque, -6), '1100');
+  await cotizacionManual(n, visperas, '1200');
+  await cotizacionManual(n, arranque, '1300');
+  const actor = await UsuarioAutenticado.desdeToken(n.persona.token, 'api');
+  const vigente = await consultarCotizacionApertura(actor, n.sujeto, arranque);
+  expect(vigente).toMatchObject({
+    desde: sumarDias(arranque, -7),
+    hasta: visperas,
+    cotizacion: {
+      fecha: visperas, tipo: 'BNA vendedor', fuente: 'manual', origen: 'manual', valor_millonesimas: '1200000000',
+    },
+  });
+  const lejana = sumarDias(arranque, -20);
+  const sinVentana = await consultarCotizacionApertura(actor, n.sujeto, lejana);
+  expect(sinVentana).toEqual({ cotizacion: null, desde: sumarDias(lejana, -7), hasta: sumarDias(lejana, -1) });
+  const ajena = await negocioListo();
+  await expect(consultarCotizacionApertura(actor, ajena.sujeto, arranque)).rejects.toThrow('No se encontró el sujeto.');
 });
 
 test('G5/G7/G8 · solo la dueña abre el libro; app y API responden igual y el MCP solo consulta', async () => {

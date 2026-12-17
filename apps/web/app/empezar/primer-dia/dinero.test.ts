@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'vitest';
 import {
   calcularTotalTarjetaCentavos,
+  convertirUsdACentavosARS,
   efectoEnTotales,
   formatearInputCentavos,
+  formatearTasa,
   parsearImporteArgentino,
+  parsearTasaManual,
   primerDiaMesArgentino,
+  sumarDiasAFecha,
   tarjetaTieneDatos,
 } from './dinero';
 
@@ -79,6 +83,35 @@ describe('Primer día · aritmética en centavos (G6)', () => {
     expect(activos - pasivos).toBe(-22_000_000n);
     // Un pasivo deudora resta del pasivo.
     expect(efectoEnTotales({ tipo: 'pasivo', naturaleza: 'deudora' }, 500n)).toEqual({ activos: 0n, pasivos: -500n });
+  });
+
+  test('convierte USD a ARS en centavos enteros con empate .5 hacia arriba (G6)', () => {
+    // USD 5.000,00 a $ 1.200,00 = $ 6.000.000,00.
+    expect(convertirUsdACentavosARS(500_000n, '1200000000')).toBe(600_000_000n);
+    // Caso del Experto: USD 1.000,01 a $ 1.200,50 da medio centavo y redondea alejándose de cero.
+    expect(convertirUsdACentavosARS(100_001n, 1_200_500_000n)).toBe(120_051_201n);
+    expect(convertirUsdACentavosARS(-100_001n, '1200500000')).toBe(-120_051_201n);
+    expect(convertirUsdACentavosARS(100n, '0')).toBeNull();
+    expect(convertirUsdACentavosARS(100n, 'abc')).toBeNull();
+  });
+
+  test('formatea la tasa y parsea la cotización manual con coma decimal', () => {
+    expect(formatearTasa('1200000000')).toBe('1.200,00');
+    expect(formatearTasa('1200500000')).toBe('1.200,50');
+    expect(formatearTasa('123456789123')).toBe('123.456,789123');
+    expect(parsearTasaManual('1200,00')).toBe(1_200_000_000n);
+    expect(parsearTasaManual('1200')).toBe(1_200_000_000n);
+    expect(parsearTasaManual('1200,5')).toBe(1_200_500_000n);
+    expect(parsearTasaManual('1.200,00')).toBeNull();
+    expect(parsearTasaManual('1200,1234567')).toBeNull();
+    expect(parsearTasaManual('')).toBeNull();
+    expect(parsearTasaManual('0,00')).toBeNull();
+  });
+
+  test('suma días a una fecha ISO cruzando meses', () => {
+    expect(sumarDiasAFecha('2026-11-02', -1)).toBe('2026-11-01');
+    expect(sumarDiasAFecha('2026-11-02', -7)).toBe('2026-10-26');
+    expect(sumarDiasAFecha('2026-11-02', 0)).toBe('2026-11-02');
   });
 
   test('calcula el primer día del mes sobre una fecha AAAA-MM-DD', () => {

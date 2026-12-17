@@ -143,5 +143,6 @@ probar_control resumen-cuit-sin-guiones '149-1 · Punta a punta' 'En el resumen 
 probar_control primer-dia-sin-resultados-anteriores '149-2 · Apertura descuadrada' 'Con resultados anteriores descuadrados, el motor rechaza la apertura.'
 probar_control primer-dia-pendientes-no-atomicos '149-2 · Apertura descuadrada' 'El rechazo no debe dejar creados el mapa ni el stock.'
 probar_control primer-dia-regularizadora-como-pasivo '149-3 · B1/B2' 'La amortización acumulada resta de lo que tenés.'
-probar_control primer-dia-moneda-extranjera-afirma-cuadre '149-4 · B3' 'Con moneda extranjera la pantalla no afirma que la apertura cuadra.'
+probar_control primer-dia-moneda-extranjera-afirma-cuadre '149-4 · B3' 'Sin cotización vigente hay exactamente un aviso USD y la pantalla no afirma el cuadre.'
+probar_control primer-dia-usd-sin-conversion '57-USD' 'El préstamo USD convertido entra en el cuadre con su fuente.'
 comprobar_arbol_limpio

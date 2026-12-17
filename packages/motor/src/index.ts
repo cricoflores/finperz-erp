@@ -755,6 +755,44 @@ export function consultarCotizaciones(usuario: ActorOperacion, id: string, fecha
   });
 }
 
+export type CotizacionApertura = {
+  id: string;
+  fecha: string;
+  tipo: string;
+  fuente: string;
+  origen: 'automatica' | 'manual';
+  valor_millonesimas: string;
+};
+
+function sumarDiasAFecha(fecha: string, dias: number): string {
+  const [anio, mes, dia] = fecha.split('-').map((parte) => parseInt(parte, 10));
+  const resultado = new Date(Date.UTC(anio, mes - 1, dia));
+  resultado.setUTCDate(resultado.getUTCDate() + dias);
+  return resultado.toISOString().slice(0, 10);
+}
+
+// Cotización BNA vendedor vigente para la apertura: la última registrada entre
+// fecha_arranque - 7 y fecha_arranque - 1, misma ventana y orden que abrir_libro.
+export function consultarCotizacionApertura(usuario: ActorOperacion, sujeto: string, fechaArranque: string) {
+  const sujetoId = validar(identificador, sujeto, 'sujeto_id');
+  const fecha = validar(z.iso.date(), fechaArranque, 'fecha_arranque');
+  const desde = sumarDiasAFecha(fecha, -7);
+  const hasta = sumarDiasAFecha(fecha, -1);
+  return comoUsuario(usuario, async (tx) => {
+    const registro = await tx.selectFrom('sujetos').select('id').where('id', '=', sujetoId).executeTakeFirst();
+    if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró el sujeto.');
+    const filas = await tx.selectFrom('cotizaciones').select([
+      sql<string>`id::text`.as('id'), sql<string>`fecha::text`.as('fecha'), 'tipo', 'fuente', 'origen',
+      sql<string>`valor_millonesimas::text`.as('valor_millonesimas'),
+    ]).where('sujeto_id', '=', sujetoId)
+      .where('moneda_origen', '=', 'USD').where('moneda_destino', '=', 'ARS').where('tipo', '=', 'BNA vendedor')
+      .where(sql<boolean>`fecha >= ${desde}::date`).where(sql<boolean>`fecha <= ${hasta}::date`)
+      .orderBy('fecha', 'desc').orderBy('id', 'desc').limit(1).execute();
+    const cotizacion = (filas[0] as CotizacionApertura | undefined) ?? null;
+    return { cotizacion, desde, hasta };
+  });
+}
+
 export async function registrarCotizacion(
   usuario: ActorOperacion,
   clave: unknown,
