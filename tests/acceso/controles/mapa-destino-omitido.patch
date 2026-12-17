@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/empezar/mapa/formulario.tsx b/apps/web/app/empezar/mapa/formulario.tsx
+--- a/apps/web/app/empezar/mapa/formulario.tsx
++++ b/apps/web/app/empezar/mapa/formulario.tsx
+@@ -64,7 +64,4 @@
+-  const destinosEnvio = Object.fromEntries(Object.entries(destinos).filter(([canal, banco]) => (
+-    aceptaBancoDestino(canal) && caminos.some((camino) => camino.canal === canal) && estructura.bancos.includes(banco)
+-  )));
+-  const datos = JSON.stringify({ libro_id: libroId, ...(sujetoId ? { sujeto_id: sujetoId } : {}), destinos: destinosEnvio });
++  const datos = JSON.stringify({ libro_id: libroId, ...(sujetoId ? { sujeto_id: sujetoId } : {}), destinos: {} });
+   const cambiarDestino = (canal: string, banco: string) => {
+     setDestinos((actuales) => ({ ...actuales, [canal]: banco }));
+     setModificado(true);

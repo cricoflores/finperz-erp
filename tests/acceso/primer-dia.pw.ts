@@ -93,15 +93,18 @@ test('149-1 · Punta a punta: cuestionario, CUIT con guiones en resumen, paso 7 
   // Criterio 2 (#135): en /empezar/resumen, el CUIT se ve con guiones (XX-XXXXXXXX-X).
   const resumenCuit = page.locator('dl.resumen div', { hasText: 'CUIT' }).locator('dd');
   await expect(resumenCuit, 'En el resumen el CUIT se muestra formateado con guiones.').toHaveText('20-12345678-6');
-  await expect(page.getByText(/Los pasos 5 y 6/)).toBeVisible();
+  await expect(page.getByText(/El paso 5 \(tu mapa de cobros\) ya está disponible/)).toBeVisible();
 
   // Sin apertura, ir a / encamina al paso 7.
   await page.goto('/');
   await expect(page).toHaveURL('/empezar/primer-dia');
   await page.goto('/empezar/resumen');
 
-  // Entra al paso 7 desde el resumen.
-  await page.getByRole('link', { name: 'Cargar tu primer día' }).click();
+  // Entra al paso 5 desde el resumen, guarda el mapa y sigue al paso 7.
+  await page.getByRole('link', { name: 'Armar tu mapa' }).click();
+  await expect(page).toHaveURL('/empezar/mapa');
+  await expect(page.getByRole('heading', { name: 'Por dónde entra la plata de Café Ejemplo' })).toBeVisible();
+  await page.getByRole('button', { name: 'Está bien, seguir' }).click();
   await expect(page).toHaveURL('/empezar/primer-dia');
   await expect(page.getByRole('heading', { name: '¿Desde qué día llevás finperz?' })).toBeVisible();
   await expect(page.locator('.boton--fuego')).toHaveCount(1);

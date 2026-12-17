@@ -21,6 +21,10 @@ import {
   porcentajeDecimas, TABLERO_INICIO_BASE, type BloqueInicioConfig, type FilaVentaFudoInicio, type MetricasVentasInicio,
 } from './inicio';
 import { tableroDelMapa, type CaminoCobro } from './mapa-cobro';
+export {
+  aceptaBancoDestino, previsualizarMapaCobro, type CaminoCobro, type ControlCobro, type CuentaPlanMapa,
+  type CuentaUsoMixtoMapa, type EstructuraMapaCobro, type NodoCobro,
+} from './mapa-cobro';
 import {
   comandosMisFinanzas,
   interpretarTextoChatPersonal,
