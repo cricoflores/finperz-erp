@@ -8,6 +8,7 @@ import { Errores } from '../controles';
 import { abrirLibroDesdePrimerDia, fijarFechaArranque, type EstadoApertura, type EstadoFechaArranque } from './acciones';
 import {
   calcularTotalTarjetaCentavos,
+  efectoEnTotales,
   formatearInputCentavos,
   parsearImporteArgentino,
   tarjetaTieneDatos,
@@ -121,7 +122,7 @@ export function FormularioPrimerDia({
 
   let totalActivos = 0n;
   let totalPasivos = 0n;
-  let hayMonedaExtranjera = false;
+  const monedasExtranjeras = new Set<string>();
 
   for (const f of filas) {
     if (f.carga === 'fijo') {
@@ -156,13 +157,16 @@ export function FormularioPrimerDia({
     const v = parsearImporteArgentino(linea.importe);
     if (v === null || v === 0n) continue;
     if (cta.moneda !== 'ARS') {
-      hayMonedaExtranjera = true;
+      monedasExtranjeras.add(cta.moneda);
       continue;
     }
-    if (cta.naturaleza === 'deudora') totalActivos += v;
-    else totalPasivos += v;
+    const efecto = efectoEnTotales(cta, v);
+    totalActivos += efecto.activos;
+    totalPasivos += efecto.pasivos;
   }
 
+  const hayMonedaExtranjera = monedasExtranjeras.size > 0;
+  const monedasExtranjerasTexto = [...monedasExtranjeras].join(', ');
   const capitalCalculado = totalActivos - totalPasivos;
   const capitalAsignado = separarResultados ? parsearImporteArgentino(capitalTexto, { permitirNegativo: true }) : capitalCalculado;
   const resultadosAsignados = separarResultados ? parsearImporteArgentino(resultadosTexto, { permitirNegativo: true }) : 0n;
@@ -321,6 +325,9 @@ export function FormularioPrimerDia({
     }
 
     let resultadosAnteriores: { capital_centavos: string; resultados_centavos: string } | undefined;
+    if (separarResultados && hayMonedaExtranjera && (!capitalTexto.trim() || !resultadosTexto.trim())) {
+      errores.push('Con cuentas en moneda extranjera no podemos calcular el cuadre en pesos: completá Capital (3.1.01) y Resultados acumulados (3.2.01). El motor valida el cuadre al abrir el libro.');
+    }
     if (separarResultados) {
       const cap = parsearImporteArgentino(capitalTexto, { permitirNegativo: true });
       const res = parsearImporteArgentino(resultadosTexto, { permitirNegativo: true });
@@ -791,7 +798,7 @@ export function FormularioPrimerDia({
           )}
           {hayMonedaExtranjera && (
             <p className="aviso">
-              Las cuentas en moneda extranjera se convierten al abrir el libro con la última cotización BNA vendedor de los 7 días anteriores al arranque.
+              Los totales en pesos no incluyen las cuentas en moneda extranjera ({monedasExtranjerasTexto}). Se convierten al abrir el libro con la última cotización BNA vendedor de los 7 días anteriores al arranque y el motor valida el cuadre.
             </p>
           )}
         </section>
@@ -812,6 +819,11 @@ export function FormularioPrimerDia({
             <div className="apertura-kpi monto">{formatearCentavos(capitalCalculado)}</div>
           </div>
         </div>
+        {hayMonedaExtranjera && (
+          <p className="ayuda" style={{ color: 'inherit', opacity: 0.85, margin: '0.75rem 0 0' }}>
+            Totales parciales en pesos: no incluyen las cuentas en {monedasExtranjerasTexto}. Se convierten al abrir el libro con la última cotización BNA vendedor de los 7 días anteriores al arranque.
+          </p>
+        )}
       </section>
 
       <section className="tarjeta" aria-label="A dónde va la diferencia">
@@ -827,7 +839,7 @@ export function FormularioPrimerDia({
               onChange={(e) => {
                 const marcado = e.target.checked;
                 setSepararResultados(marcado);
-                if (marcado && !capitalTexto && !resultadosTexto) {
+                if (marcado && !hayMonedaExtranjera && !capitalTexto && !resultadosTexto) {
                   setCapitalTexto(formatearInputCentavos(capitalCalculado));
                   setResultadosTexto('0,00');
                 }
@@ -874,7 +886,11 @@ export function FormularioPrimerDia({
         </div>
       </section>
 
-      {separarResultados && diferenciaCuadre !== 0n ? (
+      {hayMonedaExtranjera ? (
+        <div className="aviso" role="status">
+          Los totales en pesos no incluyen las cuentas en {monedasExtranjerasTexto}: el cuadre definitivo se calcula al abrir el libro con la última cotización BNA vendedor de los 7 días anteriores al arranque.
+        </div>
+      ) : separarResultados && diferenciaCuadre !== 0n ? (
         <div className="aviso aviso--alerta" role="status">
           <strong>La apertura no cuadra por {formatearCentavos(diferenciaCuadre < 0n ? -diferenciaCuadre : diferenciaCuadre)}.</strong>{' '}
           {diferenciaCuadre > 0n

@@ -193,9 +193,14 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
   }
 
   const codigosEnFilas = new Set(apertura.filas.map((f) => f.codigo));
+  const padresConSubcuentasNuevas = new Set(
+    apertura.filas.filter((f) => f.nueva && f.padre).map((f) => f.padre),
+  );
+  if (apertura.pendientes.includes('mapa')) padresConSubcuentasNuevas.add('1.1.01.06');
   const cuentasExtra: CuentaExtraOpcion[] = plan
     .filter((c) => c.imputable && c.activa && (c.tipo === 'activo' || c.tipo === 'pasivo')
-      && c.codigo !== '1.3.01' && !codigosEnFilas.has(c.codigo))
+      && c.codigo !== '1.3.01' && c.codigo !== '1.1.06.01'
+      && !codigosEnFilas.has(c.codigo) && !padresConSubcuentasNuevas.has(c.codigo))
     .map((c) => ({
       codigo: c.codigo,
       nombre: c.nombre,

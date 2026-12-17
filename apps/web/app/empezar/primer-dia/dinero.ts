@@ -93,6 +93,20 @@ export function tarjetaTieneDatos(estado: EstadoTarjetaInput): boolean {
   );
 }
 
+export type CuentaParaTotales = {
+  tipo: 'activo' | 'pasivo';
+  naturaleza: 'deudora' | 'acreedora';
+};
+
+// Signo contable en los totales de pantalla: en activo, deudora suma y acreedora (regularizadora) resta;
+// en pasivo, acreedora suma y deudora resta. Mantiene totalActivos - totalPasivos = saldo del motor.
+export function efectoEnTotales(cuenta: CuentaParaTotales, importe: bigint): { activos: bigint; pasivos: bigint } {
+  if (cuenta.tipo === 'activo') {
+    return { activos: cuenta.naturaleza === 'deudora' ? importe : -importe, pasivos: 0n };
+  }
+  return { activos: 0n, pasivos: cuenta.naturaleza === 'acreedora' ? importe : -importe };
+}
+
 export function primerDiaMesArgentino(fechaHoy?: string): string {
   const base = fechaHoy ?? new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'America/Argentina/Buenos_Aires',

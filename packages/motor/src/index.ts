@@ -196,6 +196,7 @@ export const datosApertura = z.strictObject({
   libro_id: identificador,
   fecha_arranque: z.iso.date(),
   confirma_condicion_desde_arranque: confirmaCondicion,
+  inicializar_pendientes: z.boolean().optional(),
   saldos: z.array(z.strictObject({ fila: filaDeApertura, centavos: centavosConSigno })).max(200).default([]),
   tarjetas: z.array(z.union([tarjetaConDetalle, tarjetaConTotal])).max(60).default([]),
   otras: z.array(z.strictObject({ cuenta_codigo: textoCorto(24), centavos })).max(100).default([]),

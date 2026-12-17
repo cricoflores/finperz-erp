@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   calcularTotalTarjetaCentavos,
+  efectoEnTotales,
   formatearInputCentavos,
   parsearImporteArgentino,
   primerDiaMesArgentino,
@@ -57,6 +58,27 @@ describe('Primer día · aritmética en centavos (G6)', () => {
       motivo: 'Solo tengo el total del home banking',
     };
     expect(calcularTotalTarjetaCentavos(total)).toBe(4_000_000n);
+  });
+
+  test('clasifica activos, pasivos y regularizadoras con su signo contable (B1)', () => {
+    // Ejemplo inventado del Experto: Caja 180.000 + Bienes 1.000.000 - Amortización 200.000 = Activo neto 980.000.
+    let activos = 0n;
+    let pasivos = 0n;
+    for (const [cuenta, importe] of [
+      [{ tipo: 'activo' as const, naturaleza: 'deudora' as const }, 18_000_000n],
+      [{ tipo: 'activo' as const, naturaleza: 'deudora' as const }, 100_000_000n],
+      [{ tipo: 'activo' as const, naturaleza: 'acreedora' as const }, 20_000_000n],
+      [{ tipo: 'pasivo' as const, naturaleza: 'acreedora' as const }, 120_000_000n],
+    ] as const) {
+      const efecto = efectoEnTotales(cuenta, importe);
+      activos += efecto.activos;
+      pasivos += efecto.pasivos;
+    }
+    expect(activos).toBe(98_000_000n);
+    expect(pasivos).toBe(120_000_000n);
+    expect(activos - pasivos).toBe(-22_000_000n);
+    // Un pasivo deudora resta del pasivo.
+    expect(efectoEnTotales({ tipo: 'pasivo', naturaleza: 'deudora' }, 500n)).toEqual({ activos: 0n, pasivos: -500n });
   });
 
   test('calcula el primer día del mes sobre una fecha AAAA-MM-DD', () => {
