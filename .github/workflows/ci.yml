@@ -160,13 +160,19 @@ jobs:
         with:
           filters: |
             controles:
+              # Filtro amplio: los scripts mutan migraciones, motor, auth y pruebas,
+              # y ejecutan handlers de apps/web y helpers de packages, ops y tests.
               - 'supabase/**'
-              - 'apps/web/**/mis-finanzas/**'
-              - 'apps/web/**/*mis-finanzas*'
-              - 'apps/web/**/google/**'
-              - 'apps/web/**/*google*'
-              - 'tests/garantias/controles-*'
-              - 'tests/garantias/controles/**'
+              - 'packages/**'
+              - 'apps/web/**'
+              - 'ops/**'
+              - 'tests/**'
+              - '.github/workflows/ci.yml'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'vitest.config.ts'
+              - 'tsconfig.json'
       - name: Descargar el repositorio
         if: github.event_name != 'pull_request' || steps.filtro.outputs.controles == 'true'
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
