@@ -327,6 +327,42 @@ test('Control negativo del filtro de observaciones: si se saca, entran días obs
   });
 });
 
+test('Decisión CEO: confirmar en lote un día sin reporte de MP no borra el aviso, que sigue en «Esperando»', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    const n = await preparar(tx);
+    await crearBilleteraMp(tx, n.libro);
+    await importarVentas(tx, n.libro, [{
+      fecha: '2026-11-10', importe: '10000', medio: 'Mercado Pago QR', ventaId: 'V-ESPERA-MP',
+    }]);
+    const consultarDesvio = async () => {
+      const [fila] = await tx<{ desvio: {
+        avisos: { fecha: string; resultado: string; mensaje: string; detalle: { hay_fudo: boolean; hay_reporte_mp: boolean } }[];
+        sin_aviso: { fecha: string }[];
+      } }[]>`
+        select public.consultar_desvio_mp(${n.libro}::uuid, '2026-11-01'::date, null) as desvio`;
+      return fila.desvio;
+    };
+
+    const antes = await consultarDesvio();
+    expect(antes.sin_aviso).toEqual([]);
+    expect(antes.avisos).toEqual([expect.objectContaining({
+      fecha: '2026-11-10', resultado: 'esperando_importacion',
+      mensaje: expect.stringContaining('Esperando importación'),
+      detalle: expect.objectContaining({ hay_fudo: true, hay_reporte_mp: false }),
+    })]);
+
+    const lote = await comando(tx, 'confirmar_resumenes_ventas_fudo_lote', { libro_id: n.libro, mes: '2026-11' });
+    expect(lote.respuesta).toMatchObject({ confirmados: 1, fechas: ['2026-11-10'] });
+    expect(await tx`select id from public.asientos where libro_id = ${n.libro} and fecha = '2026-11-10'`).toHaveLength(1);
+
+    // El aviso de MP sigue en «Esperando importación»: el día no pasa a sin_aviso y el control no queda resuelto.
+    const despues = await consultarDesvio();
+    expect(despues).toEqual(antes);
+    expect(despues.avisos.find((a) => a.fecha === '2026-11-10')!.resultado).toBe('esperando_importacion');
+    expect(despues.sin_aviso).toEqual([]);
+  });
+});
+
 test('G3: una falla forzada en el último día deshace todo el lote y el control negativo de atomicidad lo detecta', async () => {
   const comprobar = async (tx: TransaccionPrueba) => {
     const n = await preparar(tx);
