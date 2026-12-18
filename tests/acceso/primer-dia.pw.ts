@@ -22,6 +22,12 @@ const arranque = (() => {
   return new Date(Date.UTC(dia.getUTCFullYear(), dia.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
 })();
 const enArgentino = arranque.split('-').reverse().join('/');
+const visperasIso = (() => {
+  const dia = new Date(`${arranque}T12:00:00Z`);
+  dia.setUTCDate(dia.getUTCDate() - 1);
+  return dia.toISOString().slice(0, 10);
+})();
+const visperasEnArgentino = visperasIso.split('-').reverse().join('/');
 
 const fiscal = {
   cuit: '20-12345678-6', razon_social: 'Ana Ejemplo', condicion_iva: 'monotributo', categoria: 'D',
@@ -221,7 +227,7 @@ test('149-3 · B1/B2: regularizadoras restan del activo, "Otras cuentas" no ofre
   await page.screenshot({ path: informacion.outputPath('primer-dia-textos-largos-celular.png'), animations: 'disabled', fullPage: true });
 });
 
-test('149-4 · B3: con cuentas en moneda extranjera no afirma cuadre ni prellena Capital con el parcial en pesos', async ({ page }, informacion) => {
+test('149-4 · B3: sin cotización hay un solo aviso USD; al cargar la manual se convierte, cuadra y abre', async ({ page }, informacion) => {
   await completarIngreso(page);
   await operar(page, 'responder_vos', { nombre: 'Ana', profesionales: [] });
   await operar(page, 'responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
@@ -256,7 +262,11 @@ test('149-4 · B3: con cuentas en moneda extranjera no afirma cuadre ni prellena
   await fila.locator('select').selectOption(codigoUsd);
   await fila.getByLabel(/^Saldo/).fill('5.000,00');
 
-  await expect(page.getByText(/no incluyen las cuentas en moneda extranjera/).first()).toBeVisible();
+  await expect(
+    page.getByText(/Falta la cotización BNA vendedor/),
+    'Sin cotización vigente hay exactamente un aviso USD y la pantalla no afirma el cuadre.',
+  ).toHaveCount(1);
+  await expect(page.getByText(/Totales en pesos no incluyen/)).toHaveCount(0);
   await expect(
     page.getByText('La apertura cuadra: lo que tenés es igual a lo que debés más tu capital.'),
     'Con moneda extranjera la pantalla no afirma que la apertura cuadra.',
@@ -269,4 +279,93 @@ test('149-4 · B3: con cuentas en moneda extranjera no afirma cuadre ni prellena
   await page.screenshot({ path: informacion.outputPath('primer-dia-moneda-extranjera-escritorio.png'), animations: 'disabled', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: informacion.outputPath('primer-dia-moneda-extranjera-celular.png'), animations: 'disabled', fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // Carga manual desde la misma pantalla: la cotización entra en el cuadre al instante.
+  await page.getByLabel(/Cotización manual del/).fill('1200,00');
+  await page.getByRole('button', { name: 'Guardar cotización' }).click();
+  await expect(page.getByText(/Falta la cotización BNA vendedor/)).toHaveCount(0);
+  const detalleUsd = page.locator('.apertura-detalle', { hasText: 'USD 5.000,00' });
+  await expect(detalleUsd).toContainText('$ 1.200,00');
+  await expect(detalleUsd).toContainText('$ 6.000.000,00');
+  const resumenConvertido = page.getByRole('region', { name: 'Resumen de cuadre' });
+  await expect(resumenConvertido).toContainText('$ 6.000.000,00');
+  await expect(resumenConvertido).toContainText('$ 1.000.000,00');
+  await expect(page.getByLabel('Capital (3.1.01)')).toHaveValue('1.000.000,00');
+  await expect(page.getByLabel('Resultados acumulados (3.2.01)')).toHaveValue('0,00');
+
+  const casillaCondicion = page.getByLabel(/Confirmo que mi condición fiscal ya era la misma/);
+  if (await casillaCondicion.isVisible()) await casillaCondicion.check();
+  await page.getByRole('button', { name: 'Abrir el libro' }).click();
+  await expect(page.getByRole('heading', { name: 'Tu libro ya está abierto.' })).toBeVisible();
+  const asiento = page.getByRole('region', { name: 'Asiento de apertura' });
+  await expect(asiento).toContainText(codigoUsd);
+  await expect(asiento).toContainText('BNA vendedor');
+  await expect(asiento).toContainText('manual');
+});
+
+test('57-USD · con cotización BNA vigente el préstamo USD entra en el cuadre, muestra fuente y no repite avisos', async ({ page }, informacion) => {
+  await completarIngreso(page);
+  await operar(page, 'responder_vos', { nombre: 'Ana', profesionales: [] });
+  await operar(page, 'responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
+  const negocio = await operar(page, 'responder_negocio', {
+    lleva_negocio: true, tipo_negocio: 'servicios', nombre: 'Café Ejemplo', forma: 'persona_humana',
+    datos_fiscales: 'ahora', fiscal,
+  });
+  await operar(page, 'guardar_estructura', {
+    sujeto_id: negocio.sujeto_id,
+    estructura: { ...estructura, bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'] },
+  });
+  const token = await tokenDePrueba(page);
+  const cuentasResp = await page.request.get(`/api/v1/libros/${negocio.libro_id}/cuentas`, {
+    headers: { Authorization: 'Bearer ' + token },
+  });
+  expect(cuentasResp.status()).toBe(200);
+  const cuentas = await cuentasResp.json() as { id: string; codigo: string }[];
+  const prestamos = cuentas.find((c) => c.codigo === '2.1.05')!;
+  const subResp = await page.request.post(`/api/v1/cuentas/${prestamos.id}/subcuentas`, {
+    headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() },
+    data: { nombre: 'Préstamo en USD inventado', moneda: 'USD' },
+  });
+  expect(subResp.ok(), await subResp.text()).toBe(true);
+  const { codigo: codigoUsd } = await subResp.json() as { codigo: string };
+  await operar(page, 'registrar_cotizacion', {
+    sujeto_id: negocio.sujeto_id, fecha: visperasIso, tipo: 'BNA vendedor', origen: 'manual', valor: '1200,00',
+  });
+
+  await page.goto('/empezar/primer-dia');
+  await page.getByLabel('Efectivo en poder (caja)').fill('7.000.000,00');
+  await page.getByRole('button', { name: 'Sumar otra cuenta' }).click();
+  const fila = page.locator('.apertura-otra-fila').first();
+  await fila.locator('select').selectOption(codigoUsd);
+  await fila.getByLabel(/^Saldo/).fill('5.000,00');
+
+  // Al mover el arranque a la ventana de la cotización registrada, la pantalla la consulta y convierte.
+  await page.getByLabel('Fecha de arranque').fill(arranque);
+  const detalleUsd = page.locator('.apertura-detalle', { hasText: 'USD 5.000,00' });
+  await expect(detalleUsd).toContainText('$ 1.200,00');
+  await expect(detalleUsd).toContainText(visperasEnArgentino);
+  await expect(detalleUsd).toContainText('$ 6.000.000,00');
+  const resumen = page.getByRole('region', { name: 'Resumen de cuadre' });
+  await expect(resumen, 'El préstamo USD convertido entra en el cuadre con su fuente.').toContainText('$ 6.000.000,00');
+  await expect(resumen).toContainText('$ 1.000.000,00');
+  await expect(page.getByText(/Falta la cotización BNA vendedor/)).toHaveCount(0);
+  await expect(page.getByText(/Totales en pesos no incluyen/)).toHaveCount(0);
+  await expect(page.getByText(/Totales parciales/)).toHaveCount(0);
+
+  await page.screenshot({ path: informacion.outputPath('primer-dia-usd-con-cotizacion-escritorio.png'), animations: 'disabled', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: informacion.outputPath('primer-dia-usd-con-cotizacion-celular.png'), animations: 'disabled', fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  const casillaCondicion = page.getByLabel(/Confirmo que mi condición fiscal ya era la misma/);
+  if (await casillaCondicion.isVisible()) await casillaCondicion.check();
+  await page.getByRole('button', { name: 'Abrir el libro' }).click();
+  await expect(page.getByRole('heading', { name: 'Tu libro ya está abierto.' })).toBeVisible();
+  const asiento = page.getByRole('region', { name: 'Asiento de apertura' });
+  await expect(asiento).toContainText(codigoUsd);
+  await expect(asiento).toContainText('USD 5.000,00');
+  await expect(asiento).toContainText('BNA vendedor');
+  await expect(asiento).toContainText(visperasEnArgentino);
+  await expect(asiento).toContainText('manual');
 });
