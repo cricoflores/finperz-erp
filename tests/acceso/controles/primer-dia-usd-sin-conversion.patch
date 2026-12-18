@@ -1,0 +1,13 @@
+diff --git a/apps/web/app/empezar/primer-dia/formulario.tsx b/apps/web/app/empezar/primer-dia/formulario.tsx
+index 56d1a9c..0f25147 100644
+--- a/apps/web/app/empezar/primer-dia/formulario.tsx
++++ b/apps/web/app/empezar/primer-dia/formulario.tsx
+@@ -181,7 +181,7 @@ export function FormularioPrimerDia({
+     if (cta.moneda !== 'ARS') {
+       monedasExtranjeras.add(cta.moneda);
+       if (!cotizacion) continue;
+-      const convertido = convertirUsdACentavosARS(v, cotizacion.valor_millonesimas);
++      const convertido = null;
+       if (convertido === null) continue;
+       const efectoUsd = efectoEnTotales(cta, convertido);
+       totalActivos += efectoUsd.activos;
