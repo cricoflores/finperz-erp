@@ -167,6 +167,27 @@ test('R1.1 (#165) · desde /cierre cargo arqueos con motivo, cuadre sin motivo y
   expect(await contarArqueos(libroId)).toBe(3);
   expect(await contarAsientosDeArqueo(libroId)).toBe(2);
 
+  // Caja contada en cero ($ 0,00): se acepta con motivo y genera asiento; negativo se rechaza.
+  await carga2.getByLabel('Fecha').fill('2026-11-24');
+  await expect(carga2.getByText('$ 104.800,00').first()).toBeVisible();
+  await carga2.getByLabel('Efectivo contado ($)').fill('-1');
+  await carga2.getByRole('button', { name: 'Registrar arqueo' }).click();
+  await expect(carga2.getByRole('alert')).toContainText('cero o más');
+  expect(await contarArqueos(libroId)).toBe(3);
+  await carga2.getByLabel('Efectivo contado ($)').fill('0,00');
+  await expect(carga2.getByText('Faltante de efectivo.', { exact: true })).toBeVisible();
+  await expect(carga2.getByText('− $ 104.800,00', { exact: true })).toBeVisible();
+  await expect(carga2.getByLabel('Motivo')).toHaveAttribute('required');
+  await carga2.getByLabel('Motivo').fill('Caja vaciada');
+  await carga2.getByRole('button', { name: 'Registrar arqueo' }).click();
+  await expect(page.getByRole('heading', { name: 'Arqueos registrados (4)' })).toBeVisible();
+  const filaCero = tabla2.getByRole('row', { name: /24\/11\/2026/ });
+  await expect(filaCero).toContainText('$ 0,00');
+  await expect(filaCero).toContainText('− $ 104.800,00');
+  await expect(filaCero).toContainText('Caja vaciada');
+  expect(await contarArqueos(libroId)).toBe(4);
+  expect(await contarAsientosDeArqueo(libroId)).toBe(3);
+
   await page.goto(`/cierre?libro=${libroId}&mes=${mes}`);
   await page.getByRole('button', { name: 'Cerrar noviembre' }).click();
   const controlArqueos = page.locator('.cierre-controles li').filter({ hasText: 'Arqueos con motivo' });

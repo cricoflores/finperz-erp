@@ -115,6 +115,24 @@ test('R1.1 (#165) · listarArqueosCaja devuelve el mes, el saldo de Caja a la fe
     fecha: '2026-11-22', diferencia_centavos: '0', motivo: null, asiento_id: null,
   });
   expect(mes.saldo_caja_centavos).toBe('10450000');
+
+  // Caja contada en cero ($ 0,00) es un arqueo válido; un monto negativo sigue rechazado.
+  const enCero = await ejecutarComando(dueno, 'registrar_arqueo_caja', randomUUID(), {
+    libro_id: libroId, fecha: '2026-11-23', saldo_contado_centavos: '0', motivo: 'Caja vaciada',
+  });
+  expect(enCero).toMatchObject({
+    saldo_contado_centavos: '0', diferencia_centavos: '-10450000',
+  });
+  const conCero = await listarArqueosCaja(dueno, libroId, '2026-11', '2026-11-30');
+  expect(conCero.arqueos).toHaveLength(3);
+  expect(conCero.arqueos[2]).toMatchObject({
+    fecha: '2026-11-23', saldo_libro_centavos: '10450000', saldo_contado_centavos: '0',
+    diferencia_centavos: '-10450000', motivo: 'Caja vaciada',
+  });
+  expect(conCero.saldo_caja_centavos).toBe('0');
+  await expect(ejecutarComando(dueno, 'registrar_arqueo_caja', randomUUID(), {
+    libro_id: libroId, fecha: '2026-11-23', saldo_contado_centavos: '-1', motivo: 'Negativo',
+  })).rejects.toMatchObject({ codigo: 'entrada' });
 });
 
 test('R1.1 (#165) · contraejemplos: motivo, fecha, monto, mes cerrado y permisos con controles negativos', async () => {
@@ -150,7 +168,7 @@ test('R1.1 (#165) · contraejemplos: motivo, fecha, monto, mes cerrado y permiso
   }), contexto(libroId)), 400);
 
   // Mes cerrado (G2): diciembre cerrado rechaza el arqueo aunque la diferencia sea cero.
-  const enDiciembre = { libro_id: libroId, fecha: '2026-12-05', saldo_contado_centavos: '10450000' };
+  const enDiciembre = { libro_id: libroId, fecha: '2026-12-05', saldo_contado_centavos: '0' };
   const comprobarCerrado = async (tx: TransaccionPrueba) => {
     await tx`reset role`;
     await tx`insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo,
@@ -213,5 +231,5 @@ test('R1.1 (#165) · un usuario de otro negocio no ve ni registra arqueos, con c
     await tx`alter table public.arqueos_caja disable row level security`;
     await expect(comprobarAjeno(tx)).rejects.toThrow(/expected/);
   });
-  expect((await listarArqueosCaja(dueno, libroId, '2026-11')).arqueos).toHaveLength(2);
+  expect((await listarArqueosCaja(dueno, libroId, '2026-11')).arqueos).toHaveLength(3);
 });

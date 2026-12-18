@@ -11,8 +11,7 @@ function centavosDeEntrada(texto: string): bigint | null {
   const limpio = texto.trim();
   if (!/^\d{1,16}(?:,\d{1,2})?$/.test(limpio)) return null;
   const [entero, decimales = ''] = limpio.split(',');
-  const centavos = BigInt(entero) * 100n + BigInt(decimales.padEnd(2, '0'));
-  return centavos > 0n ? centavos : null;
+  return BigInt(entero) * 100n + BigInt(decimales.padEnd(2, '0'));
 }
 
 const fechaCorta = (fecha: string) => fecha.split('-').reverse().join('/');

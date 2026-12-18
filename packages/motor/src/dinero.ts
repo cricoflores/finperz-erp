@@ -37,15 +37,16 @@ export function tasaValida(valor: unknown): valor is bigint {
   return typeof valor === 'bigint' && valor > 0n && valor <= maximoPostgres;
 }
 
-// Importe positivo escrito con coma decimal y hasta dos decimales: "1234,5" → 123450n centavos.
-export function centavosDesdeDecimal(texto: string) {
+// Importe escrito con coma decimal y hasta dos decimales: "1234,5" → 123450n centavos.
+// Por defecto exige monto positivo; con permiteCero también admite "0,00" (p. ej. caja vaciada).
+export function centavosDesdeDecimal(texto: string, opciones?: { permiteCero?: boolean }) {
   if (typeof texto === 'string' && texto.includes('.')) {
     throw new RangeError('Usá coma para los decimales, sin puntos de miles');
   }
   const partes = typeof texto === 'string' && /^(\d{1,16})(?:,(\d{1,2}))?$/.exec(texto);
   if (!partes) throw new RangeError('Ingresá el importe con hasta dos decimales.');
   const centavos = BigInt(partes[1]) * 100n + BigInt((partes[2] ?? '').padEnd(2, '0'));
-  if (centavos <= 0n) throw new RangeError('El importe tiene que ser mayor que cero.');
+  if (centavos === 0n && !opciones?.permiteCero) throw new RangeError('El importe tiene que ser mayor que cero.');
   return centavos;
 }
 

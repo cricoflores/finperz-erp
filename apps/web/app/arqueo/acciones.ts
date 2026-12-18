@@ -22,9 +22,9 @@ export async function registrarArqueo(_: EstadoArqueo, campos: FormData): Promis
   if (!persona) redirect('/entrar');
   let saldo_contado_centavos: string;
   try {
-    saldo_contado_centavos = centavosDesdeDecimal(texto(campos, 'contado')).toString();
+    saldo_contado_centavos = centavosDesdeDecimal(texto(campos, 'contado'), { permiteCero: true }).toString();
   } catch {
-    return { error: 'Efectivo contado: indicá un monto mayor que cero, con hasta dos decimales y coma (ej. 105000,00).' };
+    return { error: 'Efectivo contado: indicá un monto de cero o más, con hasta dos decimales y coma (ej. 0,00 o 105000,00).' };
   }
   const motivo = texto(campos, 'motivo');
   try {
