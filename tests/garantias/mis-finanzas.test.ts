@@ -3331,6 +3331,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
 
     // Contador intenta revertir el aporte en el negocio → mensaje genérico SIN fecha ni monto de la devolución ($ 3.700,00).
     let mensajeContador = '';
+    let codigoContador = '';
     try {
       await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
         asiento_id: aporte.asiento_negocio_id,
@@ -3339,7 +3340,9 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       });
     } catch (err) {
       mensajeContador = err instanceof Error ? err.message : String(err);
+      codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
     }
+    expect(codigoContador).toBe('conflicto');
     expect(mensajeContador).toMatch(/hay retiros posteriores de este negocio que dependen de él/i);
     expect(mensajeContador).not.toMatch(/3\.700/);
     expect(mensajeContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
@@ -3785,6 +3788,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       ['deuda manual', asientoDeudaManual.id],
     ] as const) {
       let msgContador = '';
+      let codigoContador = '';
       try {
         await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
           asiento_id: asientoId,
@@ -3793,7 +3797,9 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         });
       } catch (err) {
         msgContador = err instanceof Error ? err.message : String(err);
+        codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
+      expect(codigoContador).toBe('conflicto');
       expect(msgContador, `contador debe fallar al revertir ${etiqueta}`).toMatch(
         /hay devoluciones posteriores de este negocio que dependen de él/i,
       );
@@ -3973,6 +3979,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       ['deuda manual S9b', asientoDeudaManual.id],
     ] as const) {
       let msgContador = '';
+      let codigoContador = '';
       try {
         await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
           asiento_id: asientoId,
@@ -3981,7 +3988,9 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         });
       } catch (err) {
         msgContador = err instanceof Error ? err.message : String(err);
+        codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
+      expect(codigoContador).toBe('conflicto');
       expect(msgContador, `contador debe recibir 409 al revertir ${etiqueta}`).toMatch(
         /no se puede revertir todavía\. Avisale al titular/i,
       );
@@ -4170,6 +4179,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       ['deuda concurrente S9b', asientoDeudaManual.id],
     ] as const) {
       let msgContador = '';
+      let codigoContador = '';
       try {
         await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
           asiento_id: asientoId,
@@ -4178,7 +4188,9 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         });
       } catch (err) {
         msgContador = err instanceof Error ? err.message : String(err);
+        codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
+      expect(codigoContador).toBe('conflicto');
       expect(msgContador, `contador debe recibir 409 al revertir ${etiqueta}`).toMatch(
         /no se puede revertir todavía\. Avisale al titular/i,
       );
@@ -4366,6 +4378,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       ['deuda negocio nuevo', asientoDeudaManual.id],
     ] as const) {
       let msgContador = '';
+      let codigoContador = '';
       try {
         await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
           asiento_id: asientoId,
@@ -4374,7 +4387,9 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         });
       } catch (err) {
         msgContador = err instanceof Error ? err.message : String(err);
+        codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
+      expect(codigoContador).toBe('conflicto');
       expect(msgContador, `contador debe recibir 409 al revertir ${etiqueta}`).toMatch(
         /no se puede revertir todavía\. Avisale al titular/i,
       );
@@ -4517,6 +4532,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       ['devolución manual deuda N1', devDeudaManual.id],
     ] as const) {
       let msgContador = '';
+      let codigoContador = '';
       try {
         await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
           asiento_id: asientoId,
@@ -4525,7 +4541,9 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         });
       } catch (err) {
         msgContador = err instanceof Error ? err.message : String(err);
+        codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
+      expect(codigoContador).toBe('conflicto');
       expect(msgContador, `contador debe recibir 409 al revertir ${etiqueta}`).toMatch(
         /no se puede revertir todavía\. Avisale al titular/i,
       );
@@ -4767,6 +4785,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
 
     // El contador intenta revertir el asiento manual de capital -> 409 con mensaje genérico G5.
     let msgContador = '';
+    let codigoContador = '';
     try {
       await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
         asiento_id: asientoCapitalManual.id,
@@ -4775,7 +4794,9 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       });
     } catch (err) {
       msgContador = err instanceof Error ? err.message : String(err);
+      codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
     }
+    expect(codigoContador).toBe('conflicto');
     expect(msgContador).toMatch(/no se puede revertir todavía\. Avisale al titular/i);
     expect(msgContador).not.toMatch(/100\.000|Mis finanzas/i);
     expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
@@ -5372,6 +5393,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
 
     // El contador intenta revertir el capital manual -> 409 genérico (sin fecha, monto ni mención a Mis finanzas).
     let msgContador = '';
+    let codigoContador = '';
     try {
       await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
         asiento_id: asientoCap.id,
@@ -5380,7 +5402,9 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       });
     } catch (err) {
       msgContador = err instanceof Error ? err.message : String(err);
+      codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
     }
+    expect(codigoContador).toBe('conflicto');
     expect(msgContador, 'contador debe recibir 409 genérico por capital ya devuelto').toMatch(
       /hay retiros posteriores de este negocio que dependen de él/i,
     );

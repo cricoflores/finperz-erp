@@ -124,6 +124,10 @@ jobs:
         run: |
           export FINPERZ_TEST_SUPABASE_PUBLIC_KEY="$(pnpm exec supabase status -o env | awk -F'"' '/^PUBLISHABLE_KEY=/{print $2; exit}')"
           bash tests/acceso/controles-negativos.sh
+      - name: Ejecutar los controles negativos de Mis finanzas
+        run: bash tests/garantias/controles-mis-finanzas.sh
+      - name: Ejecutar los controles negativos de Google
+        run: bash tests/garantias/controles-google.sh
       - name: Guardar capturas de acceso
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

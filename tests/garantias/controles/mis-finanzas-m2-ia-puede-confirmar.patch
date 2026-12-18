@@ -1,7 +1,8 @@
 diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+index 126a570..ec0888e 100644
 --- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
 +++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -1625,7 +1625,7 @@
+@@ -1748,7 +1748,7 @@ declare
    v_saldo_cuenta bigint;
    v_renglones jsonb := '[]'::jsonb;
  begin
@@ -10,7 +11,7 @@ diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/
      raise insufficient_privilege using message = 'Solo una persona puede confirmar propuestas de Mis finanzas.';
    end if;
  
-@@ -2299,7 +2299,7 @@
+@@ -2314,7 +2314,7 @@ declare
    v_funcion regprocedure := 'public.ejecutar_comando(uuid,text,jsonb)'::regprocedure;
    v_def text := pg_get_functiondef(v_funcion);
    v_ia_ant text := $a$    if p_operacion not in ('proponer_equivalencia', 'asignar_equivalencia', 'resolver_venta_fudo', 'descartar_anulacion_consumo_interno') then$a$;
@@ -19,3 +20,18 @@ diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/
    v_when_ant text := $a$    when 'guardar_tablero_inicio' then
        respuesta := finperz_privado.guardar_tablero_inicio((p_datos->>'libro_id')::uuid, p_datos);$a$;
    v_when_nvo text := $n$    when 'guardar_tablero_inicio' then
+diff --git a/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql b/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
+index 172b073..3243a5e 100644
+--- a/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
++++ b/supabase/migrations/20261215120000_retiro_persona_clasificacion.sql
+@@ -1227,8 +1227,8 @@ do $migracion$
+ declare
+   v_funcion regprocedure := 'public.ejecutar_comando(uuid,text,jsonb)'::regprocedure;
+   v_def text := pg_get_functiondef(v_funcion);
+-  v_ia_ant text := $a$and p_operacion <> 'proponer_movimiento_personal'$a$;
+-  v_ia_nvo text := $n$and p_operacion not in ('proponer_movimiento_personal', 'proponer_salida_persona')$n$;
++  v_ia_ant text := $a$and p_operacion not in ('proponer_movimiento_personal', 'confirmar_propuesta_personal')$a$;
++  v_ia_nvo text := $n$and p_operacion not in ('proponer_movimiento_personal', 'confirmar_propuesta_personal', 'proponer_salida_persona')$n$;
+   v_corregir_ant text := $a$    when 'corregir_propuesta' then
+       if p_datos ? 'campo_regla_fudo' or (p_datos->>'confirmar')::boolean is true then
+         respuesta := finperz_privado.revisar_propuesta_bandeja(p_datos);
