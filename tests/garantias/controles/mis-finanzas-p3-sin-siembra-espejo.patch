@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261218140000_reversa_apertura_parte3.sql b/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
+--- a/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
++++ b/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
+@@ -224,7 +224,7 @@
+           v_saldo_previo := v_saldo_previo - case when new.tipo in ('aporte', 'prestamo_a_negocio', 'prestamo_de_negocio')
+             then v_monto else -v_monto end;
+         end if;
+-        if v_saldo_previo > 0 then
++        if false then
+           insert into public.asientos (
+             libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal, aprobado_por
+           ) values (

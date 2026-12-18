@@ -1,19 +1,12 @@
-diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
---- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-+++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -2002,15 +2002,6 @@ begin
- 
-     -- S11 (provisorio): con Mis finanzas activa, una operación con fecha anterior al arranque
-     -- no debe dejar propuesta contra Banco (igual que cuando la carga la dueña). Sin filtrar datos personales al contador (G5).
--    if v_fecha < v_personal_libro.fecha_arranque then
--      if v_es_dueno_negocio then
--        raise sqlstate 'FZ409' using constraint = 'operacion_vinculada_anterior_arranque_personal',
--          message = format('La fecha es anterior al inicio del libro (%s).', to_char(v_personal_libro.fecha_arranque, 'DD/MM/YYYY'));
--      else
--        raise sqlstate 'FZ409' using constraint = 'operacion_vinculada_anterior_arranque_personal',
--          message = 'Esta operación con el titular tiene fecha anterior al inicio habilitado y no se puede registrar todavía. Avisale al titular para cargarla.';
--      end if;
--    end if;
-   end if;
- 
-   if v_personal_libro.id is not null and v_es_dueno_negocio then
+diff --git a/supabase/migrations/20261218140000_reversa_apertura_parte3.sql b/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
+--- a/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
++++ b/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
+@@ -291,7 +291,7 @@
+   v_rama_nvo text := $n$  -- Decidir la pata personal según quién opera y si hay libro personal.
+   if v_personal_libro.id is null then
+     v_estado_espejo := 'sin_libro_personal';
+-  elsif v_fecha < v_personal_libro.fecha_arranque then
++  elsif false then
+     -- f13 (opción a): operación anterior al arranque personal cargada tras activar Mis finanzas.
+     -- Entra directa en la apertura sin tocar cuentas propias ni crear propuesta; el trigger registra el ajuste.
+     v_estado_espejo := 'incluida_en_apertura';

@@ -9,7 +9,7 @@ import { POST as crearSujeto } from '../../apps/web/app/api/v1/sujetos/route';
 import { comoUsuario, sql } from '../../packages/db/src';
 import { conPostgres } from '../../packages/db/test/postgres';
 import { consultarSujeto, ejecutarComando, UsuarioAutenticado } from '../../packages/motor/src';
-import { conEstado, entrar, liberarMotor, prepararMotor, solicitud, type Sesion } from './entorno';
+import { comoUsuarioSQL, conEstado, entrar, liberarMotor, prepararMotor, solicitud, type Sesion } from './entorno';
 
 const ERROR_REVERSA = 'No se pudo completar la reversa. Avisale al titular del negocio.';
 const ERROR_P1 = 'No se puede revertir manualmente este asiento sobre una cuenta vinculada a un negocio.';
@@ -112,10 +112,11 @@ async function registrarIncluido(
 async function operacionDe(asientoNegocioId: string) {
   const [fila] = await conPostgres((bd) => bd<{
     id: string; tipo: string; personal_libro_id: string | null; asiento_correccion_id: string | null;
-    estado_espejo: string; monto_total_centavos: string; monto_devolucion_centavos: string;
+    asiento_ajuste_apertura_id: string | null; estado_espejo: string;
+    monto_total_centavos: string; monto_devolucion_centavos: string;
     negocio_libro_id: string; negocio_sujeto_id: string; asiento_negocio_id: string;
   }[]>`
-    select id, tipo, personal_libro_id, asiento_correccion_id, estado_espejo,
+    select id, tipo, personal_libro_id, asiento_correccion_id, asiento_ajuste_apertura_id, estado_espejo,
       monto_total_centavos::text, monto_devolucion_centavos::text,
       negocio_libro_id, negocio_sujeto_id, asiento_negocio_id
     from public.operaciones_vinculadas where asiento_negocio_id = ${asientoNegocioId}::uuid
@@ -721,5 +722,736 @@ describe('Reversa de apertura · Parte 2/3', () => {
     expect(msgMes, 'Parte 2/3: la fecha se calcula después de bloquear el libro personal.').toBe('');
     const corrMes = await detalleAsiento((await operacionDe(op.asiento_negocio_id)).asiento_correccion_id!);
     expect(corrMes.fecha, 'Parte 2/3: la fecha se calcula después de bloquear el libro personal.').toBe(siguiente.f);
+  }, 60_000);
+});
+
+describe('Reversa de apertura · Parte 3/3', () => {
+  const ERROR_AJUSTE = 'No se pudo completar la operación. Avisale al titular del negocio.';
+
+  async function esperadoEspejo(negocioLibroId: string, rol: string): Promise<string> {
+    const [fila] = await conPostgres((bd) => bd<{ s: string }[]>`
+      select finperz_privado.saldo_espejo_esperado(${negocioLibroId}::uuid, ${rol})::text as s
+    `);
+    return fila.s;
+  }
+
+  async function patrimonioDe(libroId: string): Promise<string> {
+    const [fila] = await conPostgres((bd) => bd<{ id: string }[]>`
+      select id from public.cuentas where libro_id = ${libroId}::uuid and rol = 'patrimonio_inicial'
+    `);
+    return fila.id;
+  }
+
+  test('Parte 3/3 · f13 dueña y contador: ajuste contra 3.1.01, P1, retiro 0 y reversa posterior', async () => {
+    const hoy = await hoyArgentina();
+    const { sesion, actor } = await nuevaPersona('p3.f13');
+    const neg = await crearNegocio(sesion, actor, 'Taller P3 F13', '20444449005');
+    await asientoManual(actor, neg.libroId, '2026-06-01', 'Capital inicial P3', [
+      { cuenta_id: neg.cajaId, debe: '10000000' },
+      { cuenta_id: neg.capitalId, haber: '10000000' },
+    ]);
+    const per = await inicializar(actor);
+    const pat = await patrimonioDe(per.libroId);
+    const espejo = await cuentaEspejo(per.libroId, neg.sujetoId, 'inversion_negocios');
+    expect(await saldo(espejo)).toBe('10000000');
+
+    // Dueña: manda cuenta_personal_id pero no se toca ninguna cuenta propia ni se crea propuesta.
+    const resAporte = (await registrarIncluido(actor, neg, 'aporte', '2026-06-02', '2000000', {
+      cuenta_personal_id: per.efectivoId,
+    })) as {
+      operacion_id: string; asiento_negocio_id: string; estado_espejo: string; asiento_personal_id: string | null;
+    };
+    expect(resAporte.estado_espejo, 'Parte 3/3: f13 dueña entra directa en la apertura.').toBe('incluida_en_apertura');
+    expect(resAporte.asiento_personal_id).toBeNull();
+    const opAporte = await operacionDe(resAporte.asiento_negocio_id);
+    expect(opAporte.estado_espejo).toBe('incluida_en_apertura');
+    expect(opAporte.asiento_ajuste_apertura_id, 'Parte 3/3: f13 crea asiento de ajuste y marca la operación.')
+      .toBeTruthy();
+    expect(opAporte.asiento_correccion_id).toBeNull();
+    const ajuste = await detalleAsiento(opAporte.asiento_ajuste_apertura_id!);
+    expect(ajuste.libro_id).toBe(per.libroId);
+    expect(ajuste.fecha, 'Parte 3/3: el ajuste f13 usa la fecha de arranque personal.').toBe(per.arranque);
+    expect(ajuste.tipo).toBe('manual');
+    expect(ajuste.actor_tipo, 'Parte 3/3: el ajuste siempre es proceso sin aprobador.').toBe('proceso');
+    expect(ajuste.aprobado_por).toBeNull();
+    expect(ajuste.operacion_id).toBe(opAporte.id);
+    expect(ajuste.registrado_por).toBe(sesion.id);
+    expect(ajuste.canal).toBe('app');
+    expect(ajuste.renglones).toHaveLength(2);
+    const debe = ajuste.renglones.find((r) => r.debe !== '0')!;
+    const haber = ajuste.renglones.find((r) => r.haber !== '0')!;
+    expect(debe.cuenta_id, 'Parte 3/3: el ajuste va contra la cuenta espejo y 3.1.01 (no Banco ni 4.1.05).').toBe(espejo);
+    expect(haber.cuenta_id, 'Parte 3/3: el ajuste va contra la cuenta espejo y 3.1.01 (no Banco ni 4.1.05).').toBe(pat);
+    expect(debe.debe).toBe('2000000');
+    expect(haber.haber).toBe('2000000');
+    expect(await saldo(per.efectivoId), 'Parte 3/3: f13 no toca cuentas propias.').toBe('0');
+    expect(await saldo(espejo)).toBe(await esperadoEspejo(neg.libroId, 'inversion_negocios'));
+    expect(await saldo(espejo)).toBe('12000000');
+    const [propAporte] = await conPostgres((bd) => bd<{ n: number }[]>`
+      select count(*)::int as n from public.propuestas_personales
+      where libro_id = ${per.libroId}::uuid and operacion_vinculada_id = ${opAporte.id}::uuid
+    `);
+    expect(propAporte.n, 'Parte 3/3: f13 no crea propuesta contra Banco.').toBe(0);
+    const [aud] = await conPostgres((bd) => bd<{
+      actor_id: string; actor_tipo: string; canal: string; detalle: Record<string, string>;
+    }[]>`
+      select actor_id, actor_tipo, canal, detalle from public.auditoria
+      where sujeto_id = ${per.sujetoId}::uuid and accion = 'ajustar_apertura_operacion'
+        and detalle->>'asiento_ajuste_apertura_id' = ${ajuste.id}
+    `);
+    expect(aud, 'Parte 3/3: la auditoría atribuye el ajuste a quien inició la operación con sus vínculos.')
+      .toMatchObject({
+        actor_id: sesion.id, actor_tipo: 'proceso', canal: 'app',
+        detalle: {
+          operacion_id: opAporte.id,
+          asiento_negocio_id: resAporte.asiento_negocio_id,
+          asiento_ajuste_apertura_id: ajuste.id,
+        },
+      });
+    expect(await intentarReversa(actor, ajuste.id, hoy), 'Parte 3/3: P1 bloquea revertir manualmente el ajuste f13.')
+      .toBe(ERROR_P1);
+
+    // Contador: también entra directa en la apertura, sin propuesta y con ajuste.
+    const opCont = await registrarIncluido(contadorActor, neg, 'aporte', '2026-06-03', '1000000');
+    const opContFila = await operacionDe(opCont.asiento_negocio_id);
+    expect(opContFila.estado_espejo, 'Parte 3/3: f13 del contador entra directa en la apertura.')
+      .toBe('incluida_en_apertura');
+    expect(opContFila.asiento_ajuste_apertura_id).toBeTruthy();
+    const [propCont] = await conPostgres((bd) => bd<{ n: number }[]>`
+      select count(*)::int as n from public.propuestas_personales
+      where libro_id = ${per.libroId}::uuid and operacion_vinculada_id = ${opContFila.id}::uuid
+    `);
+    expect(propCont.n, 'Parte 3/3: f13 del contador no crea propuesta contra Banco.').toBe(0);
+    const [audCont] = await conPostgres((bd) => bd<{
+      actor_id: string; actor_tipo: string; canal: string; detalle: Record<string, string>;
+    }[]>`
+      select actor_id, actor_tipo, canal, detalle from public.auditoria
+      where sujeto_id = ${per.sujetoId}::uuid and accion = 'ajustar_apertura_operacion'
+        and detalle->>'operacion_id' = ${opContFila.id}
+    `);
+    expect(audCont, 'Parte 3/3: la auditoría del ajuste del contador identifica operación y asiento comercial.')
+      .toMatchObject({
+        actor_id: contadorSesion.id, actor_tipo: 'proceso', canal: 'app',
+        detalle: {
+          operacion_id: opContFila.id,
+          asiento_negocio_id: opCont.asiento_negocio_id,
+          asiento_ajuste_apertura_id: opContFila.asiento_ajuste_apertura_id,
+        },
+      });
+    expect(await saldo(espejo)).toBe(await esperadoEspejo(neg.libroId, 'inversion_negocios'));
+
+    // Reversa posterior de la operación f13: dispara la corrección de Parte 2/3 y mantiene el invariante.
+    expect(await intentarReversa(contadorActor, resAporte.asiento_negocio_id, hoy)).toBe('');
+    const opRev = await operacionDe(resAporte.asiento_negocio_id);
+    expect(opRev.asiento_correccion_id, 'Parte 3/3: revertir una operación f13 dispara la corrección de Parte 2/3.')
+      .toBeTruthy();
+    expect(opRev.asiento_correccion_id).not.toBe(opRev.asiento_ajuste_apertura_id);
+    const corr = await detalleAsiento(opRev.asiento_correccion_id!);
+    const debeCorr = corr.renglones.find((r) => r.debe !== '0')!;
+    const haberCorr = corr.renglones.find((r) => r.haber !== '0')!;
+    expect(debeCorr.cuenta_id).toBe(pat);
+    expect(haberCorr.cuenta_id).toBe(espejo);
+    expect(debeCorr.debe).toBe('2000000');
+    expect(haberCorr.haber).toBe('2000000');
+    expect(await saldo(espejo)).toBe(await esperadoEspejo(neg.libroId, 'inversion_negocios'));
+
+    // Retiro f13 100 % ganancia: devolución 0, sin asiento personal ni propuesta.
+    const retiroPersona = await nuevaPersona('p3.retiro0');
+    const negR = await crearNegocio(retiroPersona.sesion, retiroPersona.actor, 'Taller P3 Retiro0', '20444449013');
+    await asientoManual(retiroPersona.actor, negR.libroId, '2026-06-01', 'Ventas P3 retiro 0', [
+      { cuenta_id: negR.cajaId, debe: '5000000' },
+      { cuenta_id: negR.ventasId, haber: '5000000' },
+    ]);
+    const perR = await inicializar(retiroPersona.actor);
+    const opRetiro0 = await registrarIncluido(contadorActor, negR, 'retiro', '2026-06-02', '5000000', {
+      monto_ganancia_centavos: '5000000', monto_devolucion_centavos: '0',
+    });
+    const retiroFila = await operacionDe(opRetiro0.asiento_negocio_id);
+    expect(retiroFila.estado_espejo, 'Parte 3/3: retiro f13 100 % ganancia entra en apertura.')
+      .toBe('incluida_en_apertura');
+    expect(retiroFila.asiento_ajuste_apertura_id,
+      'Parte 3/3: retiro f13 con devolución 0 no crea asiento personal de $ 0.').toBeNull();
+    const [asientosRetiro] = await conPostgres((bd) => bd<{ n: number }[]>`
+      select count(*)::int as n from public.asientos
+      where libro_id = ${perR.libroId}::uuid and operacion_id = ${retiroFila.id}::uuid
+    `);
+    expect(asientosRetiro.n, 'Parte 3/3: retiro f13 con devolución 0 no crea asiento personal de $ 0.').toBe(0);
+    const [propRetiro] = await conPostgres((bd) => bd<{ n: number }[]>`
+      select count(*)::int as n from public.propuestas_personales
+      where libro_id = ${perR.libroId}::uuid and operacion_vinculada_id = ${retiroFila.id}::uuid
+    `);
+    expect(propRetiro.n, 'Parte 3/3: retiro f13 100 % ganancia no crea propuesta.').toBe(0);
+    const [dispR] = await conPostgres((bd) => bd<{ g: string }[]>`
+      select ganancia_disponible::text as g
+      from finperz_privado.disponibles_negocio_para_retiro(${negR.libroId}::uuid, null, null)
+    `);
+    expect(dispR.g, 'Parte 3/3: retiro f13 100 % ganancia descuenta la ganancia disponible.').toBe('0');
+  }, 60_000);
+
+  test('Parte 3/3 · f13 6 tipos: ajuste contra 3.1.01 y cuenta espejo con invariante final', async () => {
+    const { sesion, actor } = await nuevaPersona('p3.seis');
+    const neg = await crearNegocio(sesion, actor, 'Taller P3 Seis', '20444449021');
+    await asientoManual(actor, neg.libroId, '2026-06-01', 'Capital P3 seis', [
+      { cuenta_id: neg.cajaId, debe: '10000000' },
+      { cuenta_id: neg.capitalId, haber: '10000000' },
+    ]);
+    await asientoManual(actor, neg.libroId, '2026-06-01', 'Ventas P3 seis', [
+      { cuenta_id: neg.cajaId, debe: '3000000' },
+      { cuenta_id: neg.ventasId, haber: '3000000' },
+    ]);
+    const per = await inicializar(actor);
+    const pat = await patrimonioDe(per.libroId);
+
+    const pasos: {
+      tipo: typeof tipos[number]; fecha: string; monto: string; extra: Record<string, string>;
+      montoAjuste: string; rol: string; debitaEspejo: boolean; quien: UsuarioAutenticado;
+    }[] = [
+      { tipo: 'aporte', fecha: '2026-06-02', monto: '3000000', extra: {}, montoAjuste: '3000000', rol: 'inversion_negocios', debitaEspejo: true, quien: actor },
+      { tipo: 'retiro', fecha: '2026-06-03', monto: '7000000', extra: { monto_ganancia_centavos: '3000000', monto_devolucion_centavos: '4000000' }, montoAjuste: '4000000', rol: 'inversion_negocios', debitaEspejo: false, quien: contadorActor },
+      { tipo: 'prestamo_a_negocio', fecha: '2026-06-04', monto: '5000000', extra: {}, montoAjuste: '5000000', rol: 'prestamos_a_negocios', debitaEspejo: true, quien: contadorActor },
+      { tipo: 'devolucion_prestamo_a_negocio', fecha: '2026-06-05', monto: '2000000', extra: {}, montoAjuste: '2000000', rol: 'prestamos_a_negocios', debitaEspejo: false, quien: actor },
+      { tipo: 'prestamo_de_negocio', fecha: '2026-06-06', monto: '3000000', extra: {}, montoAjuste: '3000000', rol: 'deudas_con_negocios', debitaEspejo: false, quien: actor },
+      { tipo: 'devolucion_prestamo_de_negocio', fecha: '2026-06-07', monto: '1000000', extra: {}, montoAjuste: '1000000', rol: 'deudas_con_negocios', debitaEspejo: true, quien: contadorActor },
+    ];
+    for (const paso of pasos) {
+      const op = await registrarIncluido(paso.quien, neg, paso.tipo, paso.fecha, paso.monto, paso.extra);
+      const fila = await operacionDe(op.asiento_negocio_id);
+      expect(fila.estado_espejo, `Parte 3/3: f13 ${paso.tipo} entra en apertura.`).toBe('incluida_en_apertura');
+      expect(fila.asiento_ajuste_apertura_id, `Parte 3/3: f13 ${paso.tipo} crea asiento de ajuste.`).toBeTruthy();
+      const aj = await detalleAsiento(fila.asiento_ajuste_apertura_id!);
+      expect(aj.fecha, 'Parte 3/3: el ajuste f13 usa la fecha de arranque personal.').toBe(per.arranque);
+      expect(aj.actor_tipo, 'Parte 3/3: el ajuste siempre es proceso sin aprobador.').toBe('proceso');
+      expect(aj.aprobado_por).toBeNull();
+      expect(aj.operacion_id).toBe(fila.id);
+      const d = aj.renglones.find((r) => r.debe !== '0')!;
+      const h = aj.renglones.find((r) => r.haber !== '0')!;
+      const espejo = await cuentaEspejo(per.libroId, neg.sujetoId, paso.rol);
+      expect(d.cuenta_id, `Parte 3/3: el ajuste ${paso.tipo} va contra 3.1.01 y el espejo.`)
+        .toBe(paso.debitaEspejo ? espejo : pat);
+      expect(h.cuenta_id, `Parte 3/3: el ajuste ${paso.tipo} va contra 3.1.01 y el espejo.`)
+        .toBe(paso.debitaEspejo ? pat : espejo);
+      expect(d.debe, `Parte 3/3: el ajuste ${paso.tipo} usa el monto correcto (retiro solo devolución).`)
+        .toBe(paso.montoAjuste);
+      expect(h.haber, `Parte 3/3: el ajuste ${paso.tipo} usa el monto correcto (retiro solo devolución).`)
+        .toBe(paso.montoAjuste);
+    }
+    const [prop] = await conPostgres((bd) => bd<{ n: number }[]>`
+      select count(*)::int as n from public.propuestas_personales where libro_id = ${per.libroId}::uuid
+    `);
+    expect(prop.n, 'Parte 3/3: f13 no deja propuestas para el contador.').toBe(0);
+    for (const [rol, lado] of [
+      ['inversion_negocios', 'debe'],
+      ['prestamos_a_negocios', 'debe'],
+      ['deudas_con_negocios', 'haber'],
+    ] as const) {
+      const espejo = await cuentaEspejo(per.libroId, neg.sujetoId, rol);
+      expect(await saldo(espejo, lado), `Parte 3/3: invariante del espejo f13 (${rol}).`)
+        .toBe(await esperadoEspejo(neg.libroId, rol));
+    }
+  }, 60_000);
+
+  test('Parte 3/3 · negocio creado tras activar, G5, falla atómica, marca y permisos', async () => {
+    const { sesion, actor } = await nuevaPersona('p3.g5');
+    const per = await inicializar(actor);
+    const neg = await crearNegocio(sesion, actor, 'Taller P3 Post', '20444449072');
+
+    const resCont = (await ejecutarComando(contadorActor, 'registrar_operacion_vinculada', randomUUID(), {
+      tipo: 'aporte', negocio_libro_id: neg.libroId, cuenta_negocio_id: neg.cajaId,
+      fecha: '2026-06-01', monto_centavos: '2000000',
+    })) as { asiento_negocio_id: string } & Record<string, unknown>;
+    expect('asiento_ajuste_apertura_id' in resCont,
+      'Parte 3/3: la respuesta del contador no expone asiento_ajuste_apertura_id.').toBe(false);
+    const op = await operacionDe(resCont.asiento_negocio_id);
+    expect(op.estado_espejo, 'Parte 3/3: negocio creado tras activar entra en apertura.').toBe('incluida_en_apertura');
+    expect(op.asiento_ajuste_apertura_id,
+      'Parte 3/3: negocio creado tras activar crea la cuenta espejo y el ajuste.').toBeTruthy();
+    const espejo = await cuentaEspejo(per.libroId, neg.sujetoId, 'inversion_negocios');
+    expect(await saldo(espejo)).toBe(await esperadoEspejo(neg.libroId, 'inversion_negocios'));
+    expect(await saldo(espejo)).toBe('2000000');
+    const [prop] = await conPostgres((bd) => bd<{ n: number }[]>`
+      select count(*)::int as n from public.propuestas_personales where libro_id = ${per.libroId}::uuid
+    `);
+    expect(prop.n, 'Parte 3/3: f13 del contador no crea propuesta contra Banco.').toBe(0);
+
+    // G5: vista comercial y lecturas del contador no exponen el ajuste ni datos personales.
+    const comerciales = await comoUsuario(contadorActor, async (tx) => {
+      const { rows } = await sql<Record<string, unknown>[]>`
+        select * from public.operaciones_vinculadas_comerciales(${neg.libroId}::uuid)
+      `.execute(tx);
+      return rows;
+    });
+    expect(comerciales.length).toBeGreaterThanOrEqual(1);
+    for (const fila of comerciales) {
+      expect(Object.keys(fila).sort(), 'Parte 3/3: la vista comercial no expone asiento_ajuste_apertura_id.')
+        .toEqual(['asiento_negocio_id', 'creado_en', 'creado_por', 'id', 'monto_total_centavos', 'negocio_libro_id', 'tipo']);
+      expect('asiento_ajuste_apertura_id' in fila).toBe(false);
+    }
+    const visibles = await comoUsuario(contadorActor, async (tx) => {
+      const { rows: [r] } = await sql<{ libros: number; asientos: number; auditoria: number; ops: number }>`
+        select
+          (select count(*)::int from public.libros where sujeto_id = ${per.sujetoId}::uuid) as libros,
+          (select count(*)::int from public.asientos where libro_id = ${per.libroId}::uuid) as asientos,
+          (select count(*)::int from public.auditoria where sujeto_id = ${per.sujetoId}::uuid) as auditoria,
+          (select count(*)::int from public.operaciones_vinculadas where negocio_libro_id = ${neg.libroId}::uuid) as ops
+      `.execute(tx);
+      return r;
+    });
+    expect(visibles, 'Parte 3/3: G5 oculta libro, asientos, auditoría y operaciones personales al contador.')
+      .toEqual({ libros: 0, asientos: 0, auditoria: 0, ops: 0 });
+
+    // Marca inmutable y CHECKs.
+    let errorMarca = '';
+    try {
+      await conPostgres((bd) => bd`
+        update public.operaciones_vinculadas set asiento_ajuste_apertura_id = null where id = ${op.id}::uuid
+      `);
+    } catch (err) {
+      errorMarca = err instanceof Error ? err.message : String(err);
+    }
+    expect(errorMarca, 'Parte 3/3: asiento_ajuste_apertura_id se fija una vez y no se cambia.').not.toBe('');
+    const [constraint] = await conPostgres((bd) => bd<{ def: string }[]>`
+      select pg_get_constraintdef(oid) as def from pg_constraint
+      where conname = 'operaciones_vinculadas_ajuste_en_apertura'
+    `);
+    expect(constraint.def).toContain('incluida_en_apertura');
+    expect(constraint.def).toContain('personal_libro_id');
+    const [constraintDist] = await conPostgres((bd) => bd<{ def: string }[]>`
+      select pg_get_constraintdef(oid) as def from pg_constraint
+      where conname = 'operaciones_vinculadas_correccion_y_ajuste_distintos'
+    `);
+    expect(constraintDist.def).toContain('<>');
+
+    // G4: repetir la clave no duplica ni la operación ni el ajuste.
+    const clave = randomUUID();
+    const datosG4 = {
+      tipo: 'aporte', negocio_libro_id: neg.libroId, cuenta_negocio_id: neg.cajaId,
+      fecha: '2026-06-02', monto_centavos: '1000000',
+    };
+    const r1 = (await ejecutarComando(contadorActor, 'registrar_operacion_vinculada', clave, datosG4)) as {
+      operacion_id: string;
+    };
+    const r2 = await ejecutarComando(contadorActor, 'registrar_operacion_vinculada', clave, datosG4);
+    expect(r2).toEqual(r1);
+    const [conteoG4] = await conPostgres((bd) => bd<{ ops: number; asientos: number }[]>`
+      select
+        (select count(*)::int from public.operaciones_vinculadas where id = ${r1.operacion_id}::uuid) as ops,
+        (select count(*)::int from public.asientos
+         where operacion_id = ${r1.operacion_id}::uuid and libro_id = ${per.libroId}::uuid) as asientos
+    `);
+    expect(conteoG4, 'Parte 3/3: repetir la clave no duplica la operación ni el ajuste f13.')
+      .toEqual({ ops: 1, asientos: 1 });
+
+    // pg_proc / permisos de la función interna de ajuste.
+    const [permisos] = await conPostgres((bd) => bd<{
+      proconfig: string[] | null; secdef: boolean; anon: boolean; pub: boolean; service_role: boolean;
+      authenticated: boolean; motor: boolean; mcp: boolean;
+    }[]>`
+      select p.proconfig, p.prosecdef as secdef,
+        has_function_privilege('anon', p.oid, 'execute') as anon,
+        has_function_privilege('public', p.oid, 'execute') as pub,
+        has_function_privilege('service_role', p.oid, 'execute') as service_role,
+        has_function_privilege('authenticated', p.oid, 'execute') as authenticated,
+        has_function_privilege('finperz_motor', p.oid, 'execute') as motor,
+        has_function_privilege('finperz_mcp', p.oid, 'execute') as mcp
+      from pg_proc p where p.oid = 'finperz_privado.ajustar_apertura_operacion()'::regprocedure
+    `);
+    expect(permisos.proconfig ?? []).toContain('search_path=""');
+    expect(permisos.secdef).toBe(true);
+    expect(permisos, 'Parte 3/3: el ajuste interno no es ejecutable desde authenticated ni finperz_mcp.')
+      .toMatchObject({ anon: false, pub: false, service_role: false, authenticated: false, motor: false, mcp: false });
+    await expect(
+      ejecutarComando(actor, 'ajustar_apertura_operacion' as never, randomUUID(), {}),
+    ).rejects.toBeDefined();
+
+    // Falla forzada (sin patrimonio_inicial): se deshace toda la operación y el error es genérico.
+    const cuentaEstados = () => conPostgres((bd) => bd<{
+      ops: number; asientos_neg: number; asientos_per: number; aud: number;
+    }[]>`
+      select
+        (select count(*)::int from public.operaciones_vinculadas where negocio_libro_id = ${neg.libroId}::uuid) as ops,
+        (select count(*)::int from public.asientos where libro_id = ${neg.libroId}::uuid) as asientos_neg,
+        (select count(*)::int from public.asientos where libro_id = ${per.libroId}::uuid) as asientos_per,
+        (select count(*)::int from public.auditoria
+         where sujeto_id = ${per.sujetoId}::uuid and accion = 'ajustar_apertura_operacion') as aud
+    `);
+    const [antes] = await cuentaEstados();
+    await conPostgres(async (bd) => {
+      await bd.begin(async (tx) => {
+        await tx`alter table public.cuentas disable trigger user`;
+        await tx`
+          update public.cuentas set rol = null
+          where libro_id = ${per.libroId}::uuid and rol = 'patrimonio_inicial'
+        `;
+        await tx`alter table public.cuentas enable trigger user`;
+      });
+    });
+    let msgFalla = '';
+    let codigoFalla = '';
+    try {
+      await ejecutarComando(contadorActor, 'registrar_operacion_vinculada', randomUUID(), {
+        tipo: 'prestamo_a_negocio', negocio_libro_id: neg.libroId, cuenta_negocio_id: neg.cajaId,
+        fecha: '2026-06-03', monto_centavos: '500000',
+      });
+    } catch (err) {
+      msgFalla = err instanceof Error ? err.message : String(err);
+      codigoFalla = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
+    }
+    expect(msgFalla, 'Parte 3/3: la falla del ajuste deshace toda la operación con 409 genérico.')
+      .toBe(ERROR_AJUSTE);
+    expect(codigoFalla, 'Parte 3/3: la falla del ajuste responde con código de conflicto.').toBe('conflicto');
+    expect(msgFalla).not.toMatch(/\d{2}\/\d{2}\/\d{4}|\$\s*\d|patrimonio|Mis finanzas|libro/i);
+    const [despues] = await cuentaEstados();
+    expect(despues, 'Parte 3/3: la falla del ajuste deshace toda la operación con 409 genérico.')
+      .toEqual(antes);
+  }, 60_000);
+
+  test('Parte 3/3 · f13 fechas: arranque personal, mes aprobado y listo_para_cerrar', async () => {
+    const hoy = await hoyArgentina();
+    const cuits = ['20444449048', '20444449056', '20444449064'];
+
+    async function escenario(nombre: string, cuit: string) {
+      const { sesion, actor } = await nuevaPersona(`p3.fecha.${nombre}`);
+      const neg = await crearNegocio(sesion, actor, `Taller P3 Fecha ${nombre}`, cuit);
+      const per = await inicializar(actor);
+      return { sesion, actor, neg, per };
+    }
+
+    // (a) Operación f13 anterior al arranque → ajuste en la fecha de arranque personal.
+    const a = await escenario('a', cuits[0]);
+    const opA = await registrarIncluido(a.actor, a.neg, 'aporte', '2026-06-15', '3000000');
+    const ajA = await detalleAsiento((await operacionDe(opA.asiento_negocio_id)).asiento_ajuste_apertura_id!);
+    expect(ajA.fecha, 'Parte 3/3: el ajuste f13 respeta el arranque personal.').toBe(a.per.arranque);
+
+    // (b) Mes personal aprobado → primer día del primer mes abierto.
+    const b = await escenario('b', cuits[1]);
+    const mesActual = `${hoy.slice(0, 7)}-01`;
+    const [siguiente] = await conPostgres((bd) => bd<{ f: string }[]>`
+      select (date_trunc('month', ${hoy}::date) + interval '1 month')::date::text as f
+    `);
+    await conPostgres((bd) => bd`
+      insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo, preparado_canal,
+        aprobado_por, nombre_aprobador, aprobado_en)
+      values (${b.per.libroId}::uuid, ${mesActual}::date, 'ok', ${b.sesion.id}::uuid, 'persona', 'app',
+        ${b.sesion.id}::uuid, 'Persona Inventada', now())
+    `);
+    const opB = await registrarIncluido(contadorActor, b.neg, 'aporte', '2026-06-15', '3000000');
+    const ajB = await detalleAsiento((await operacionDe(opB.asiento_negocio_id)).asiento_ajuste_apertura_id!);
+    expect(ajB.fecha, 'Parte 3/3: el ajuste f13 salta meses aprobados.').toBe(siguiente.f);
+
+    // (c) Mes personal en listo_para_cerrar (aprobado_por null) → queda en ese mismo mes.
+    const c = await escenario('c', cuits[2]);
+    await conPostgres((bd) => bd`
+      insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo, preparado_canal)
+      values (${c.per.libroId}::uuid, ${mesActual}::date, 'ok', ${c.sesion.id}::uuid, 'persona', 'app')
+    `);
+    const opC = await registrarIncluido(c.actor, c.neg, 'aporte', '2026-06-15', '3000000');
+    const ajC = await detalleAsiento((await operacionDe(opC.asiento_negocio_id)).asiento_ajuste_apertura_id!);
+    expect(ajC.fecha, 'Parte 3/3: listo_para_cerrar cuenta como mes abierto en f13.').toBe(c.per.arranque);
+  }, 60_000);
+
+  test('Parte 3/3 · negocio post-activación con saldo previo: f13 del contador siembra espejo, aperturas y no duplica', async () => {
+    const { sesion, actor } = await nuevaPersona('p3.b1previo');
+    const per = await inicializar(actor);
+    const pat = await patrimonioDe(per.libroId);
+    const neg = await crearNegocio(sesion, actor, 'Taller P3 Previo', '20444449102');
+    await asientoManual(actor, neg.libroId, '2026-06-01', 'Capital inicial P3 previo', [
+      { cuenta_id: neg.cajaId, debe: '10000000' }, { cuenta_id: neg.capitalId, haber: '10000000' },
+    ]);
+    await asientoManual(actor, neg.libroId, '2026-06-01', 'Préstamo inicial P3 previo', [
+      { cuenta_id: neg.cajaId, debe: '5000000' }, { cuenta_id: neg.deudasSociosId, haber: '5000000' },
+    ]);
+    await asientoManual(actor, neg.libroId, '2026-06-01', 'Deuda inicial P3 previo', [
+      { cuenta_id: neg.sociosId, debe: '4000000' }, { cuenta_id: neg.cajaId, haber: '4000000' },
+    ]);
+
+    async function comprobarTresEspejos(etapa: string) {
+      for (const [rol, lado] of [
+        ['inversion_negocios', 'debe'], ['prestamos_a_negocios', 'debe'], ['deudas_con_negocios', 'haber'],
+      ] as const) {
+        const espejo = await cuentaEspejo(per.libroId, neg.sujetoId, rol);
+        expect(await saldo(espejo, lado), `Parte 3/3 B1: espejo = esperado en ${rol} (${etapa}).`)
+          .toBe(await esperadoEspejo(neg.libroId, rol));
+      }
+    }
+
+    const resAporte = await registrarIncluido(contadorActor, neg, 'aporte', '2026-06-02', '2000000');
+    const opAporte = await operacionDe(resAporte.asiento_negocio_id);
+    expect(opAporte.estado_espejo, 'Parte 3/3 B1: f13 del contador en negocio post-activación.').toBe('incluida_en_apertura');
+    expect(opAporte.asiento_ajuste_apertura_id).toBeTruthy();
+    const espejoInv = await cuentaEspejo(per.libroId, neg.sujetoId, 'inversion_negocios');
+    const espejoPres = await cuentaEspejo(per.libroId, neg.sujetoId, 'prestamos_a_negocios');
+    const espejoDeuda = await cuentaEspejo(per.libroId, neg.sujetoId, 'deudas_con_negocios');
+    expect(espejoInv, 'Parte 3/3 B1: se abre la cuenta espejo de Inversión.').toBeTruthy();
+    expect(espejoPres, 'Parte 3/3 B1: se abre la cuenta espejo de Préstamo.').toBeTruthy();
+    expect(espejoDeuda, 'Parte 3/3 B1: se abre la cuenta espejo de Deuda.').toBeTruthy();
+    expect(await saldo(espejoInv), 'Parte 3/3 B1: la cuenta espejo sembrada iguala saldo previo más ajuste.')
+      .toBe(await esperadoEspejo(neg.libroId, 'inversion_negocios'));
+    expect(await saldo(espejoInv)).toBe('12000000');
+    expect(await saldo(espejoPres)).toBe('5000000');
+    expect(await saldo(espejoDeuda, 'haber')).toBe('4000000');
+    await comprobarTresEspejos('aporte f13');
+
+    const [iniInv] = await conPostgres((bd) => bd<{
+      id: string; fecha: string; tipo: string; actor_tipo: string; aprobado_por: string | null;
+      operacion_id: string | null; registrado_por: string; canal: string;
+    }[]>`
+      select id, fecha::text, tipo, actor_tipo, aprobado_por, operacion_id, registrado_por, canal
+      from public.asientos
+      where libro_id = ${per.libroId}::uuid and motivo = 'Inversión inicial en Taller P3 Previo'
+    `);
+    expect(iniInv, 'Parte 3/3 B1: la siembra del espejo es manual, de proceso, sin aprobador ni operación_id.')
+      .toMatchObject({
+        fecha: per.arranque, tipo: 'manual', actor_tipo: 'proceso', aprobado_por: null, operacion_id: null,
+        registrado_por: contadorSesion.id, canal: 'app',
+      });
+    const detIni = await detalleAsiento(iniInv.id);
+    expect(detIni.renglones).toHaveLength(2);
+    expect(detIni.renglones.find((r) => r.debe !== '0')).toMatchObject({ cuenta_id: espejoInv, debe: '10000000', haber: '0' });
+    expect(detIni.renglones.find((r) => r.haber !== '0')).toMatchObject({ cuenta_id: pat, debe: '0', haber: '10000000' });
+    const [iniPres] = await conPostgres((bd) => bd<{ id: string }[]>`
+      select id from public.asientos
+      where libro_id = ${per.libroId}::uuid and motivo = 'Préstamo inicial a Taller P3 Previo'
+    `);
+    const detPres = await detalleAsiento(iniPres.id);
+    expect(detPres.renglones.find((r) => r.debe !== '0')).toMatchObject({ cuenta_id: espejoPres, debe: '5000000', haber: '0' });
+    expect(detPres.renglones.find((r) => r.haber !== '0')).toMatchObject({ cuenta_id: pat, debe: '0', haber: '5000000' });
+    const [iniDeuda] = await conPostgres((bd) => bd<{ id: string }[]>`
+      select id from public.asientos
+      where libro_id = ${per.libroId}::uuid and motivo = 'Deuda inicial con Taller P3 Previo'
+    `);
+    const detDeuda = await detalleAsiento(iniDeuda.id);
+    expect(detDeuda.renglones.find((r) => r.debe !== '0')).toMatchObject({ cuenta_id: pat, debe: '4000000', haber: '0' });
+    expect(detDeuda.renglones.find((r) => r.haber !== '0')).toMatchObject({ cuenta_id: espejoDeuda, debe: '0', haber: '4000000' });
+
+    const aperturas = await conPostgres((bd) => bd<{ rol_espejo: string; corte_numero_asiento: number }[]>`
+      select rol_espejo, corte_numero_asiento from finperz_privado.aperturas_espejo
+      where negocio_libro_id = ${neg.libroId}::uuid order by rol_espejo
+    `);
+    expect(aperturas, 'Parte 3/3 B1: se graban los cortes de apertura de los tres roles.')
+      .toEqual([
+        { rol_espejo: 'deudas_con_negocios', corte_numero_asiento: 3 },
+        { rol_espejo: 'inversion_negocios', corte_numero_asiento: 1 },
+        { rol_espejo: 'prestamos_a_negocios', corte_numero_asiento: 2 },
+      ]);
+
+    const opRetiro = await registrarIncluido(contadorActor, neg, 'retiro', '2026-06-03', '3000000', {
+      monto_ganancia_centavos: '0', monto_devolucion_centavos: '3000000',
+    });
+    expect((await operacionDe(opRetiro.asiento_negocio_id)).asiento_ajuste_apertura_id).toBeTruthy();
+    expect(await saldo(espejoInv), 'Parte 3/3 B1: retiro f13 del contador con devolución deja el espejo positivo.')
+      .toBe('9000000');
+    await comprobarTresEspejos('retiro f13');
+
+    const opDevPres = await registrarIncluido(contadorActor, neg, 'devolucion_prestamo_a_negocio', '2026-06-04', '2000000');
+    expect((await operacionDe(opDevPres.asiento_negocio_id)).asiento_ajuste_apertura_id).toBeTruthy();
+    expect(await saldo(espejoPres)).toBe('3000000');
+    await comprobarTresEspejos('devolución préstamo al negocio f13');
+
+    const opDevDeuda = await registrarIncluido(contadorActor, neg, 'devolucion_prestamo_de_negocio', '2026-06-05', '1500000');
+    expect((await operacionDe(opDevDeuda.asiento_negocio_id)).asiento_ajuste_apertura_id).toBeTruthy();
+    expect(await saldo(espejoDeuda, 'haber')).toBe('2500000');
+    await comprobarTresEspejos('devolución préstamo del negocio f13');
+
+    // La dueña operando después no vuelve a sembrar ni duplica cuentas/asientos, y el invariante sigue.
+    const opDuenia = await registrarIncluido(actor, neg, 'aporte', '2026-06-06', '1000000', {
+      cuenta_personal_id: per.efectivoId,
+    });
+    expect((await operacionDe(opDuenia.asiento_negocio_id)).estado_espejo).toBe('incluida_en_apertura');
+    const [cuentasEspejo] = await conPostgres((bd) => bd<{ n: number }[]>`
+      select count(*)::int as n from public.cuentas
+      where libro_id = ${per.libroId}::uuid and negocio_id = ${neg.sujetoId}::uuid
+    `);
+    expect(cuentasEspejo.n, 'Parte 3/3 B1: no se duplican cuentas espejo al operar después la dueña.').toBe(3);
+    const [siembras] = await conPostgres((bd) => bd<{ n: number }[]>`
+      select count(*)::int as n from public.asientos
+      where libro_id = ${per.libroId}::uuid
+        and motivo in ('Inversión inicial en Taller P3 Previo', 'Préstamo inicial a Taller P3 Previo',
+          'Deuda inicial con Taller P3 Previo')
+    `);
+    expect(siembras.n, 'Parte 3/3 B1: la siembra inicial se hace una sola vez.').toBe(3);
+    expect(await saldo(espejoInv)).toBe('10000000');
+    await comprobarTresEspejos('aporte f13 de la dueña');
+
+    // Primer f13 del contador directo como retiro con devolución sobre negocio post-activación con capital previo.
+    const negR = await crearNegocio(sesion, actor, 'Taller P3 Previo Retiro', '20444449110');
+    await asientoManual(actor, negR.libroId, '2026-06-01', 'Capital inicial P3 retiro previo', [
+      { cuenta_id: negR.cajaId, debe: '50000000' }, { cuenta_id: negR.capitalId, haber: '50000000' },
+    ]);
+    const opR = await registrarIncluido(contadorActor, negR, 'retiro', '2026-06-02', '10000000', {
+      monto_ganancia_centavos: '0', monto_devolucion_centavos: '10000000',
+    });
+    const filaR = await operacionDe(opR.asiento_negocio_id);
+    expect(filaR.estado_espejo).toBe('incluida_en_apertura');
+    expect(filaR.asiento_ajuste_apertura_id).toBeTruthy();
+    const espejoR = await cuentaEspejo(per.libroId, negR.sujetoId, 'inversion_negocios');
+    expect(await saldo(espejoR), 'Parte 3/3 B1: retiro f13 como primer movimiento no deja el espejo negativo.')
+      .toBe('40000000');
+    expect(await saldo(espejoR)).toBe(await esperadoEspejo(negR.libroId, 'inversion_negocios'));
+    const [iniR] = await conPostgres((bd) => bd<{
+      fecha: string; actor_tipo: string; aprobado_por: string | null; operacion_id: string | null;
+    }[]>`
+      select fecha::text, actor_tipo, aprobado_por, operacion_id from public.asientos
+      where libro_id = ${per.libroId}::uuid and motivo = 'Inversión inicial en Taller P3 Previo Retiro'
+    `);
+    expect(iniR).toMatchObject({
+      fecha: per.arranque, actor_tipo: 'proceso', aprobado_por: null, operacion_id: null,
+    });
+    const aperturasR = await conPostgres((bd) => bd<{ rol_espejo: string; corte_numero_asiento: number }[]>`
+      select rol_espejo, corte_numero_asiento from finperz_privado.aperturas_espejo
+      where negocio_libro_id = ${negR.libroId}::uuid
+    `);
+    expect(aperturasR, 'Parte 3/3 B1: el negocio con solo capital previo graba su corte de Inversión.')
+      .toEqual([{ rol_espejo: 'inversion_negocios', corte_numero_asiento: 1 }]);
+  }, 60_000);
+
+  test('Parte 3/3 · piso del espejo: f13 del contador que reduce con pendientes simultáneos se rechaza en los 3 roles', async () => {
+    const hoy = await hoyArgentina();
+    const { sesion, actor } = await nuevaPersona('p3.b2piso');
+    const neg = await crearNegocio(sesion, actor, 'Taller P3 Piso', '20444449129');
+    const per = await inicializar(actor);
+    const espejos = [
+      ['inversion_negocios', 'debe'], ['prestamos_a_negocios', 'debe'], ['deudas_con_negocios', 'haber'],
+    ] as const;
+    const espejoIds = [] as string[];
+    for (const [rol] of espejos) espejoIds.push(await cuentaEspejo(per.libroId, neg.sujetoId, rol));
+
+    // Pendientes simultáneos cargados hoy por el contador: las tres cuentas espejo personales quedan en $ 0.
+    for (const tipo of ['aporte', 'prestamo_a_negocio', 'prestamo_de_negocio'] as const) {
+      const op = await registrarIncluido(contadorActor, neg, tipo, hoy, '5000000');
+      expect((await operacionDe(op.asiento_negocio_id)).estado_espejo).toBe('pendiente_personal');
+    }
+    for (const [i, [rol, lado]] of espejos.entries()) {
+      expect(await saldo(espejoIds[i], lado), `Parte 3/3 B2: espejo en cero antes del intento (${rol}).`).toBe('0');
+    }
+
+    const estado = () => conPostgres((bd) => bd<{
+      ops: number; asientos_negocio: number; asientos_personal: number; propuestas: number; auditoria: number;
+    }[]>`
+      select
+        (select count(*)::int from public.operaciones_vinculadas where negocio_libro_id = ${neg.libroId}::uuid) as ops,
+        (select count(*)::int from public.asientos where libro_id = ${neg.libroId}::uuid) as asientos_negocio,
+        (select count(*)::int from public.asientos where libro_id = ${per.libroId}::uuid) as asientos_personal,
+        (select count(*)::int from public.propuestas_personales where libro_id = ${per.libroId}::uuid) as propuestas,
+        (select count(*)::int from public.auditoria where sujeto_id in (${neg.sujetoId}::uuid, ${per.sujetoId}::uuid)) as auditoria
+    `);
+    const antes = await estado();
+
+    const intentos = [
+      { tipo: 'retiro', extra: { monto_ganancia_centavos: '0', monto_devolucion_centavos: '5000000' }, rol: 'inversion_negocios' },
+      { tipo: 'devolucion_prestamo_a_negocio', extra: {}, rol: 'prestamos_a_negocios' },
+      { tipo: 'devolucion_prestamo_de_negocio', extra: {}, rol: 'deudas_con_negocios' },
+    ] as const;
+    for (const intento of intentos) {
+      let msg = '';
+      let codigo = '';
+      try {
+        await registrarIncluido(contadorActor, neg, intento.tipo, '2026-06-01', '5000000', intento.extra);
+      } catch (err) {
+        msg = err instanceof Error ? err.message : String(err);
+        codigo = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
+      }
+      expect(msg, `Parte 3/3 B2: f13 del contador que reduce el espejo se rechaza con 409 genérico (${intento.rol}).`)
+        .toBe(ERROR_AJUSTE);
+      expect(codigo).toBe('conflicto');
+      expect(msg, `Parte 3/3 B2: el rechazo no filtra saldos, fechas ni datos personales (${intento.rol}).`)
+        .not.toMatch(/\d{2}\/\d{2}\/\d{4}|\$\s*\d|saldo|espejo|pendiente|libro/i);
+      expect(await estado(), `Parte 3/3 B2: la falla deshace toda la operación (${intento.rol}).`).toEqual(antes);
+      for (const [i, [rol, lado]] of espejos.entries()) {
+        expect(await saldo(espejoIds[i], lado), `Parte 3/3 B2: espejo sigue en cero (${rol}).`).toBe('0');
+        expect(await saldo(espejoIds[i], lado), `Parte 3/3 B2: espejo = esperado tras rechazo (${rol}).`)
+          .toBe(await esperadoEspejo(neg.libroId, rol));
+      }
+    }
+  }, 60_000);
+
+  test('Parte 3/3 · f13 dentro de SAVEPOINT y Transición 4 rechaza la marca en una transacción posterior', async () => {
+    const { sesion, actor } = await nuevaPersona('p3.b3contexto');
+    const neg = await crearNegocio(sesion, actor, 'Taller P3 Contexto', '20444449137');
+    const per = await inicializar(actor);
+
+    let asientoNegocioId = '';
+    let msgSavepoint = '';
+    await conPostgres(async (bd) => {
+      await bd.begin(async (tx) => {
+        await comoUsuarioSQL(tx, contadorSesion.id, { actor_tipo: 'persona', canal: 'app' });
+        await tx.savepoint(async (sp) => {
+          const [fila] = await sp<{ respuesta: { operacion_id: string; asiento_negocio_id: string } }[]>`
+            select respuesta from public.ejecutar_comando(
+              ${randomUUID()}::uuid, 'registrar_operacion_vinculada',
+              ${JSON.stringify({
+                tipo: 'aporte', negocio_libro_id: neg.libroId, cuenta_negocio_id: neg.cajaId,
+                fecha: '2026-06-01', monto_centavos: '1500000',
+              })}::text::jsonb
+            )
+          `;
+          asientoNegocioId = fila.respuesta.asiento_negocio_id;
+        }).catch((err) => {
+          msgSavepoint = err instanceof Error ? err.message : String(err);
+        });
+        expect(msgSavepoint, 'Parte 3/3 B3: f13 del contador funciona dentro de un SAVEPOINT.').toBe('');
+        const [guc] = await tx<{ v: string | null }[]>`
+          select nullif(current_setting('finperz.ajuste_apertura_operacion', true), '') as v
+        `;
+        expect(guc.v, 'Parte 3/3 B3: el contexto local del ajuste se limpia tras el UPDATE.').toBeNull();
+      });
+    });
+    const op = await operacionDe(asientoNegocioId);
+    expect(op.estado_espejo, 'Parte 3/3 B3: f13 del contador funciona dentro de un SAVEPOINT.').toBe('incluida_en_apertura');
+    expect(op.asiento_ajuste_apertura_id, 'Parte 3/3 B3: f13 dentro de SAVEPOINT fija la marca y el ajuste.').toBeTruthy();
+    const espejo = await cuentaEspejo(per.libroId, neg.sujetoId, 'inversion_negocios');
+    expect(await saldo(espejo)).toBe(await esperadoEspejo(neg.libroId, 'inversion_negocios'));
+
+    // Fila incluida_en_apertura sin ajuste (retiro f13 100 % ganancia) y un asiento manual de proceso que cumple
+    // los requisitos de la Transición 4; el UPDATE en una transacción posterior igual debe rechazarse.
+    const negR = await crearNegocio(sesion, actor, 'Taller P3 Contexto Retiro', '20444449145');
+    await asientoManual(actor, negR.libroId, '2026-06-01', 'Ventas P3 contexto', [
+      { cuenta_id: negR.cajaId, debe: '5000000' }, { cuenta_id: negR.ventasId, haber: '5000000' },
+    ]);
+    const opRetiro = await registrarIncluido(contadorActor, negR, 'retiro', '2026-06-02', '5000000');
+    const filaRetiro = await operacionDe(opRetiro.asiento_negocio_id);
+    expect(filaRetiro.estado_espejo).toBe('incluida_en_apertura');
+    expect(filaRetiro.asiento_ajuste_apertura_id).toBeNull();
+    const pat = await patrimonioDe(per.libroId);
+    const [moneda] = await conPostgres((bd) => bd<{ m: string }[]>`
+      select moneda_base as m from public.libros where id = ${per.libroId}::uuid
+    `);
+    const asientoForjado = await conPostgres(async (bd) => {
+      let id = '';
+      await bd.begin(async (tx) => {
+        const [a] = await tx<{ id: string }[]>`
+          insert into public.asientos (
+            libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal, aprobado_por, operacion_id
+          ) values (
+            ${per.libroId}::uuid, ${per.arranque}::date, 'manual', 'Intento de marca P3',
+            ${contadorSesion.id}::uuid, 'proceso', 'app', null, ${filaRetiro.id}::uuid
+          ) returning id
+        `;
+        await tx`
+          insert into public.renglones (asiento_id, orden, cuenta_id, debe, haber, moneda)
+          values (${a.id}::uuid, 1, ${per.efectivoId}::uuid, 100, 0, ${moneda.m}::text),
+                 (${a.id}::uuid, 2, ${pat}::uuid, 0, 100, ${moneda.m}::text)
+        `;
+        id = a.id;
+      });
+      return id;
+    });
+
+    let msg = '';
+    try {
+      await conPostgres((bd) => bd`
+        update public.operaciones_vinculadas
+        set asiento_ajuste_apertura_id = ${asientoForjado}::uuid
+        where id = ${filaRetiro.id}::uuid
+      `);
+    } catch (err) {
+      msg = err instanceof Error ? err.message : String(err);
+    }
+    expect(msg, 'Parte 3/3 B3: la Transición 4 rechaza la marca de ajuste en una transacción posterior.')
+      .toContain('no se edita');
+    const [despues] = await conPostgres((bd) => bd<{ marca: string | null }[]>`
+      select asiento_ajuste_apertura_id as marca from public.operaciones_vinculadas
+      where id = ${filaRetiro.id}::uuid
+    `);
+    expect(despues.marca, 'Parte 3/3 B3: la marca rechazada queda nula.').toBeNull();
   }, 60_000);
 });
