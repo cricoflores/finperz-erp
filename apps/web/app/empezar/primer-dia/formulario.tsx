@@ -68,6 +68,9 @@ export function FormularioPrimerDia({
   cuentasExtra,
   pendientes,
   rutaInicio,
+  rutaVolver,
+  rutaStock,
+  rutaMapa,
 }: {
   libroId: string;
   fechaInicial: string;
@@ -76,6 +79,9 @@ export function FormularioPrimerDia({
   cuentasExtra: CuentaExtraOpcion[];
   pendientes: string[];
   rutaInicio: string;
+  rutaVolver: string;
+  rutaStock: string;
+  rutaMapa: string;
 }) {
   const base = useId();
   const [estadoApertura, enviarApertura, abriendo] = useActionState<EstadoApertura, FormData>(abrirLibroDesdePrimerDia, {});
@@ -390,16 +396,21 @@ export function FormularioPrimerDia({
     );
   }
 
-  const faltanPasosIntermedios = pendientes.includes('mapa') || pendientes.includes('stock');
-
   return (
     <form className="formulario" action={enviarApertura} onSubmit={alEnviar} aria-busy={abriendo} noValidate>
       <input type="hidden" name="datos" defaultValue="" />
       <input type="hidden" name="clave_idempotencia" defaultValue={claveApertura} />
 
-      {faltanPasosIntermedios && (
+      {pendientes.includes('mapa') && (
         <p className="aviso">
-          Los pasos 5 y 6 (tu mapa de cobros y tu stock inicial) llegan en una próxima versión. Al abrir el libro armamos tu mapa por defecto y dejamos el stock inicial en $ 0,00 para cargarlo después.
+          Todavía falta tu mapa de cobros: podés abrir el libro igual (lo armamos por defecto) o{' '}
+          <Link className="enlace" href={rutaMapa}>armar tu mapa</Link> antes.
+        </p>
+      )}
+      {pendientes.includes('stock') && (
+        <p className="aviso">
+          Todavía falta tu stock inicial: podés abrir el libro con $ 0,00 o{' '}
+          <Link className="enlace" href={rutaStock}>cargar tu stock</Link> antes.
         </p>
       )}
 
@@ -490,8 +501,8 @@ export function FormularioPrimerDia({
                         {fila.clave === 'stock' && (
                           <div className="apertura-detalle">
                             {fila.stock_modo === 'despues' || !fila.stock_modo
-                              ? 'Queda en $ 0,00 hasta que cargues tu stock inicial.'
-                              : 'Viene de tu stock inicial.'}
+                              ? <>Queda en $ 0,00 hasta que cargues tu stock inicial. <Link className="enlace" href={rutaStock}>Cargarlo ahora</Link></>
+                              : <>Viene de tu stock inicial. <Link className="enlace" href={rutaStock}>Editar stock</Link></>}
                           </div>
                         )}
                         {esSocio && (
@@ -907,7 +918,7 @@ export function FormularioPrimerDia({
       <Errores mensajes={estadoApertura.errores} />
 
       <div className="acciones">
-        <Link className="boton boton--secundario" href="/empezar/resumen">Volver</Link>
+        <Link className="boton boton--secundario" href={rutaVolver}>Volver</Link>
         <button type="submit" className="boton boton--fuego" disabled={abriendo}>
           {abriendo ? 'Abriendo el libro…' : 'Abrir el libro'}
         </button>

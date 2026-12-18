@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/empezar/stock/formulario.tsx b/apps/web/app/empezar/stock/formulario.tsx
+--- a/apps/web/app/empezar/stock/formulario.tsx
++++ b/apps/web/app/empezar/stock/formulario.tsx
+@@ -49,7 +49,7 @@
+     const cantidad = parsearCantidadStock(fila.cantidad), costo = parsearImporteArgentino(fila.costo);
+     return {
+       fila, cantidad, costo,
+-      cantidadInvalida: fila.cantidad.trim() !== '' && cantidad === null,
++      cantidadInvalida: false,
+       costoInvalido: fila.costo.trim() !== '' && costo === null,
+       subtotal: cantidad && costo !== null ? subtotalStockCentavos(cantidad.cantidadMilesimas, costo) : 0n,
+     };

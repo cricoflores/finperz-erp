@@ -146,4 +146,6 @@ probar_control primer-dia-regularizadora-como-pasivo '149-3 · B1/B2' 'La amorti
 probar_control primer-dia-moneda-extranjera-afirma-cuadre '149-4 · B3' 'Con moneda extranjera la pantalla no afirma que la apertura cuadra.'
 probar_control mapa-destino-omitido '57-1 · Paso 5: mapa completo' 'El banco destino elegido para Payway debe guardarse en el mapa.'
 probar_control mapa-contador-inflado '57-1 · Paso 5: mapa completo' 'El contador del mapa cuenta solo los controles activos, sin sumar los anotados.'
+probar_control stock-cantidad-invalida '57-2 · Paso 6: cantidad negativa' 'Una cantidad negativa o con más de 3 decimales marca el campo inválido.'
+probar_control stock-sin-enlace-tablero '57-4 · Paso 6: lo cargo después' 'El pendiente de stock del tablero enlaza a cargar el stock inicial.'
 comprobar_arbol_limpio

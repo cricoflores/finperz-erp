@@ -1,5 +1,5 @@
 import {
-  consultarEstructura, consultarMapaCobro, ErrorOperacion, listarCuentas, type CaminoCobro,
+  consultarEstructura, consultarMapaCobro, consultarSujeto, ErrorOperacion, listarCuentas, type CaminoCobro,
   type CuentaPlanMapa, type CuentaUsoMixtoMapa,
 } from '@finperz/motor';
 import { randomUUID } from 'node:crypto';
@@ -79,11 +79,16 @@ export default async function PasoMapa({ searchParams }: { searchParams: Promise
 
   let mapa: VistaMapa;
   let plan: CuentaPlanMapa[];
+  let esServicios: boolean;
   try {
-    [mapa, plan] = await Promise.all([
+    const [mapaVisto, planVisto, detalle] = await Promise.all([
       consultarMapaCobro(persona, vista.libro_id) as Promise<VistaMapa>,
       listarCuentas(persona, vista.libro_id) as Promise<CuentaPlanMapa[]>,
+      esPrincipal ? Promise.resolve(null) : consultarSujeto(persona, sujetoId, null),
     ]);
+    mapa = mapaVisto;
+    plan = planVisto;
+    esServicios = (esPrincipal ? cuestionario.sujeto.tipo_negocio : (detalle as { tipo_negocio?: string | null } | null)?.tipo_negocio) === 'servicios';
   } catch (error) {
     if (error instanceof ErrorOperacion && error.codigo === 'sin_sesion') redirect('/entrar');
     return <ErrorMapa mensaje={error instanceof ErrorOperacion ? error.message : 'No pudimos cargar el mapa de cobro.'} />;
@@ -99,7 +104,8 @@ export default async function PasoMapa({ searchParams }: { searchParams: Promise
         bajada={`${BAJADA}: finperz compara las dos puntas y te avisa si no coinciden.`} />
       <FormularioMapa libroId={vista.libro_id} estructura={vista.estructura} mixtas={mixtas} plan={plan}
         caminosGuardados={mapa.caminos} cantidadGuardada={mapa.cantidad_controles} avisos={avisos}
-        rutaEstructura={rutaEstructura} sujetoId={esPrincipal ? null : sujetoId} claveInicial={randomUUID()} />
+        rutaEstructura={rutaEstructura} sujetoId={esPrincipal ? null : sujetoId} claveInicial={randomUUID()}
+        esServicios={esServicios} />
     </Marco>
   );
 }

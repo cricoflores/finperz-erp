@@ -13,6 +13,7 @@ import { FormularioPrimerDia, type CuentaExtraOpcion, type FilaApertura } from '
 type VistaSujeto = {
   id: string;
   nombre: string;
+  tipo_negocio?: string | null;
   libros: { id: string }[];
   condicion_fiscal: { desde?: string } | null;
 };
@@ -82,6 +83,10 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
   const sujetoId = typeof parametro === 'string' && parametro.trim() ? parametro.trim() : cuestionario.sujeto.id;
   const esPrincipal = sujetoId === cuestionario.sujeto.id;
   const rutaInicio = esPrincipal ? '/' : `/?sujeto=${encodeURIComponent(sujetoId)}`;
+  const querySujeto = esPrincipal ? '' : `?sujeto=${encodeURIComponent(sujetoId)}`;
+  const rutaStock = `/empezar/stock${querySujeto}`;
+  const rutaMapa = `/empezar/mapa${querySujeto}`;
+  let rutaVolver: string;
 
   let sujeto: VistaSujeto;
   let apertura: VistaApertura;
@@ -89,6 +94,7 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
 
   try {
     sujeto = (await consultarSujeto(persona, sujetoId, null)) as unknown as VistaSujeto;
+    rutaVolver = sujeto.tipo_negocio === 'servicios' ? rutaMapa : rutaStock;
     const libroId = sujeto.libros[0]?.id;
     if (!libroId) throw new ErrorOperacion('no_encontrado', 'No encontramos el libro de este negocio.');
     const [vistaApertura, cuentas] = await Promise.all([
@@ -233,6 +239,9 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
           cuentasExtra={cuentasExtra}
           pendientes={apertura.pendientes}
           rutaInicio={rutaInicio}
+          rutaVolver={rutaVolver}
+          rutaStock={rutaStock}
+          rutaMapa={rutaMapa}
         />
       </VistaDeSesion>
     </Disposicion>
