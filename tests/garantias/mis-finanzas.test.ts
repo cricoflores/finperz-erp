@@ -3360,8 +3360,8 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       mensajeContador = err instanceof Error ? err.message : String(err);
       codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
     }
-    expect(codigoContador).toBe('conflicto');
     expect(mensajeContador).toMatch(/hay retiros o devoluciones posteriores de este negocio que dependen de él/i);
+    expect(codigoContador).toBe('conflicto');
     expect(mensajeContador).not.toMatch(/3\.700/);
     expect(mensajeContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
 
@@ -3817,10 +3817,10 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         msgContador = err instanceof Error ? err.message : String(err);
         codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
-      expect(codigoContador).toBe('conflicto');
       expect(msgContador, `contador debe fallar al revertir ${etiqueta}`).toMatch(
         /hay devoluciones posteriores de este negocio que dependen de él/i,
       );
+      expect(codigoContador).toBe('conflicto');
       expect(msgContador).not.toMatch(/20\.000|10\.000/);
       expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
     }
@@ -4008,10 +4008,10 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         msgContador = err instanceof Error ? err.message : String(err);
         codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
-      expect(codigoContador).toBe('conflicto');
       expect(msgContador, `contador debe recibir 409 al revertir ${etiqueta}`).toMatch(
         /no se puede revertir todavía\. Avisale al titular/i,
       );
+      expect(codigoContador).toBe('conflicto');
       expect(msgContador).not.toMatch(/50\.000|30\.000|20\.000|10\.000|Mis finanzas/i);
       expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
 
@@ -4208,10 +4208,10 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         msgContador = err instanceof Error ? err.message : String(err);
         codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
-      expect(codigoContador).toBe('conflicto');
       expect(msgContador, `contador debe recibir 409 al revertir ${etiqueta}`).toMatch(
         /no se puede revertir todavía\. Avisale al titular/i,
       );
+      expect(codigoContador).toBe('conflicto');
       expect(msgContador).not.toMatch(/50\.000|30\.000|Mis finanzas/i);
       expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
 
@@ -4407,10 +4407,10 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         msgContador = err instanceof Error ? err.message : String(err);
         codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
-      expect(codigoContador).toBe('conflicto');
       expect(msgContador, `contador debe recibir 409 al revertir ${etiqueta}`).toMatch(
         /no se puede revertir todavía\. Avisale al titular/i,
       );
+      expect(codigoContador).toBe('conflicto');
       expect(msgContador).not.toMatch(/50\.000|30\.000|Mis finanzas/i);
       expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
 
@@ -4561,10 +4561,10 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         msgContador = err instanceof Error ? err.message : String(err);
         codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
-      expect(codigoContador).toBe('conflicto');
       expect(msgContador, `contador debe recibir 409 al revertir ${etiqueta}`).toMatch(
         /no se puede revertir todavía\. Avisale al titular/i,
       );
+      expect(codigoContador).toBe('conflicto');
       expect(msgContador).not.toMatch(/50\.000|30\.000|Mis finanzas/i);
       expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
 
@@ -4814,8 +4814,8 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       msgContador = err instanceof Error ? err.message : String(err);
       codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
     }
-    expect(codigoContador).toBe('conflicto');
     expect(msgContador).toMatch(/no se puede revertir todavía\. Avisale al titular/i);
+    expect(codigoContador).toBe('conflicto');
     expect(msgContador).not.toMatch(/100\.000|Mis finanzas/i);
     expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
 
@@ -5422,10 +5422,10 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       msgContador = err instanceof Error ? err.message : String(err);
       codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
     }
-    expect(codigoContador).toBe('conflicto');
     expect(msgContador, 'contador debe recibir 409 genérico por capital ya devuelto').toMatch(
       /hay retiros o devoluciones posteriores de este negocio que dependen de él/i,
     );
+    expect(codigoContador).toBe('conflicto');
     expect(msgContador).not.toMatch(/100\.000|Mis finanzas/i);
     expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
 
