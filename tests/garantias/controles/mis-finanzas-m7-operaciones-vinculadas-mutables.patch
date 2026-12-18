@@ -1,7 +1,7 @@
-diff --git a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
---- a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
-+++ b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
-@@ -80,8 +80,7 @@
+diff --git a/supabase/migrations/20261218140000_reversa_apertura_parte3.sql b/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
+--- a/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
++++ b/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
+@@ -116,8 +116,7 @@
       ) then
      return new;
    end if;

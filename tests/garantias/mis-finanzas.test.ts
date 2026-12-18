@@ -2212,9 +2212,9 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
     const correoF = `f13.finanzas-${randomUUID().slice(0, 8)}@ejemplo.test`;
     const sesionF = await entrar(correoF, true);
     const actorF = await UsuarioAutenticado.desdeToken(sesionF.token, 'app');
-    await ejecutarComando(actorF, 'inicializar_mis_finanzas', randomUUID(), {
+    const initF = (await ejecutarComando(actorF, 'inicializar_mis_finanzas', randomUUID(), {
       nombre: 'Fede Inventado',
-    });
+    })) as { libro_id: string };
 
     const negF = await conEstado(
       crearSujeto(solicitud(sesionF.token, '/sujetos', 'POST', {
@@ -2241,26 +2241,44 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       select id as caja_id from public.cuentas where libro_id = ${negFLibroId}::uuid and rol = 'caja'
     `);
 
-    // S11 (provisorio, Experto #3): con Mis finanzas activa, una operación anterior al arranque
-    // cargada por el contador se rechaza con 409 (sin dejar propuesta contra Banco ni mencionar Mis finanzas).
-    await expect(
-      ejecutarComando(contadorActor, 'registrar_operacion_vinculada', randomUUID(), {
-        tipo: 'aporte',
-        negocio_libro_id: negFLibroId,
-        cuenta_negocio_id: ctasF.caja_id,
-        fecha: '2026-06-01',
-        monto_centavos: '2500000',
-      }),
-    ).rejects.toMatchObject({
-      codigo: 'conflicto',
-      message: expect.stringMatching(/fecha anterior al inicio habilitado/i),
-    });
+    // f13 (opción a): con Mis finanzas activa, una operación anterior al arranque cargada por el contador
+    // se suma a la apertura con su asiento de ajuste personal, sin propuesta contra Banco ni filtrar datos (G5).
+    const opF = (await ejecutarComando(contadorActor, 'registrar_operacion_vinculada', randomUUID(), {
+      tipo: 'aporte',
+      negocio_libro_id: negFLibroId,
+      cuenta_negocio_id: ctasF.caja_id,
+      fecha: '2026-06-01',
+      monto_centavos: '2500000',
+    })) as { operacion_id: string; asiento_negocio_id: string };
+    const [opFFila] = await conPostgres((bd) => bd<{
+      estado_espejo: string; personal_libro_id: string | null;
+      asiento_personal_id: string | null; asiento_ajuste_apertura_id: string | null;
+    }[]>`
+      select estado_espejo, personal_libro_id, asiento_personal_id, asiento_ajuste_apertura_id
+      from public.operaciones_vinculadas where id = ${opF.operacion_id}::uuid
+    `);
+    expect(opFFila.estado_espejo).toBe('incluida_en_apertura');
+    expect(opFFila.personal_libro_id).toBe(initF.libro_id);
+    expect(opFFila.asiento_personal_id).toBeNull();
+    expect(opFFila.asiento_ajuste_apertura_id).toBeTruthy();
     const estadoF = await consultarMisFinanzas(actorF, hoy.slice(0, 7));
     expect(estadoF.propuestas_pendientes).toHaveLength(0);
     const [opsF] = await conPostgres((bd) => bd<{ cantidad: string }[]>`
       select count(*)::text as cantidad from public.operaciones_vinculadas where negocio_libro_id = ${negFLibroId}::uuid
     `);
-    expect(opsF.cantidad).toBe('0');
+    expect(opsF.cantidad).toBe('1');
+    const [esperadoF] = await conPostgres((bd) => bd<{ s: string }[]>`
+      select finperz_privado.saldo_espejo_esperado(${negFLibroId}::uuid, 'inversion_negocios')::text as s
+    `);
+    expect(esperadoF.s).toBe('2500000');
+    const [espejoF] = await conPostgres((bd) => bd<{ saldo: string }[]>`
+      select coalesce(sum(r.debe - r.haber), 0)::text as saldo
+      from public.cuentas c
+      join public.cuentas p on p.id = c.padre_id
+      join public.renglones r on r.cuenta_id = c.id
+      where c.libro_id = ${initF.libro_id}::uuid and c.negocio_id = ${negF.id}::uuid and p.rol = 'inversion_negocios'
+    `);
+    expect(espejoF.saldo).toBe(esperadoF.s);
 
     // --- n2: aporte pendiente revertido en el negocio antes de crear el espejo NO se resta en la apertura ---
     const correoN2 = `n2.finanzas-${randomUUID().slice(0, 8)}@ejemplo.test`;

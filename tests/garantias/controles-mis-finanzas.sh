@@ -146,7 +146,7 @@ probar_control_sql tests/garantias/controles/mis-finanzas-k1-carrera-bloqueos-es
 probar_control_sql tests/garantias/controles/mis-finanzas-s6-apertura-previa.patch 'Saldos iniciales: operaciones anteriores a fecha_arranque' 'to have a length of +0'
 probar_control_sql tests/garantias/controles/mis-finanzas-k1-bloqueo-negocio-registrar.patch 'Concurrencia k1: dos retiros simultáneos' 'rejected'
 probar_control_sql tests/garantias/controles/mis-finanzas-k1a-bloqueo-negocio-confirmar.patch 'Concurrencia k1a: confirmar retiro como ganancia' 'rejected'
-probar_control_sql tests/garantias/controles/mis-finanzas-f13-fecha-arranque-contador.patch 'Fecha de arranque en camino del contador' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-f13-fecha-arranque-contador.patch 'Fecha de arranque en camino del contador' "expected 'pendiente_personal' to be 'incluida_en_apertura'"
 probar_control_sql tests/garantias/controles/mis-finanzas-n2-sin-reversa-aportes-pendientes.patch 'Fecha de arranque en camino del contador' '10000000'
 probar_control_sql tests/garantias/controles/mis-finanzas-m1-carrera-activar-contador.patch 'Concurrencia M1: activar Mis finanzas' 'pendiente_personal'
 probar_control_sql tests/garantias/controles/mis-finanzas-m2-descartar-espejo.patch 'Protecciones espejo: no se descarta propuesta espejo' 'promise resolved'
@@ -200,4 +200,8 @@ probar_control_sql tests/garantias/controles/mis-finanzas-p2-filtrar-detalle-fal
 probar_control_sql tests/garantias/controles/mis-finanzas-p2-sacar-guarda-marca.patch 'Parte 2/3 · marca única' 'Parte 2/3: asiento_correccion_id se fija una sola vez.' tests/garantias/reversa-apertura.test.ts
 probar_control_sql tests/garantias/controles/mis-finanzas-p2-permitir-execute-correccion.patch 'Parte 2/3 · marca única' 'Parte 2/3: la corrección no es ejecutable desde authenticated ni finperz_mcp.' tests/garantias/reversa-apertura.test.ts
 probar_control_sql tests/garantias/controles/mis-finanzas-p2-fecha-antes-de-bloquear-personal.patch 'Parte 2/3 · concurrencia' 'Parte 2/3: la fecha se calcula después de bloquear el libro personal.' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p3-sin-ajuste.patch 'Parte 3/3 · f13 dueña y contador' 'Parte 3/3: f13 crea asiento de ajuste y marca la operación.' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p3-fecha-sin-arranque.patch 'Parte 3/3 · f13 fechas' 'Parte 3/3: el ajuste f13 respeta el arranque personal.' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p3-vista-expone-ajuste.patch 'Parte 3/3 · negocio creado tras activar' 'Parte 3/3: la vista comercial no expone asiento_ajuste_apertura_id.' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p2-permitir-reversa-p1.patch 'Parte 3/3 · f13 dueña y contador' 'Parte 3/3: P1 bloquea revertir manualmente el ajuste f13.' tests/garantias/reversa-apertura.test.ts
 comprobar_arbol_limpio

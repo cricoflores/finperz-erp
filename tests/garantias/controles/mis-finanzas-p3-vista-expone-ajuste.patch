@@ -1,0 +1,23 @@
+diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+--- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
++++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
+@@ -542,7 +542,8 @@
+   asiento_negocio_id uuid,
+   monto_total_centavos bigint,
+   creado_en timestamptz,
+-  creado_por uuid
++  creado_por uuid,
++  asiento_ajuste_apertura_id uuid
+ )
+ language plpgsql security definer stable set search_path = '' as $$
+ declare
+@@ -564,7 +565,8 @@
+     ov.asiento_negocio_id,
+     ov.monto_total_centavos,
+     ov.creado_en,
+-    ov.creado_por
++    ov.creado_por,
++    ov.asiento_ajuste_apertura_id
+   from public.operaciones_vinculadas ov
+   where ov.negocio_libro_id = p_negocio_libro_id
+   order by ov.creado_en desc;

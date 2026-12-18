@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261218140000_reversa_apertura_parte3.sql b/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
+--- a/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
++++ b/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
+@@ -161,7 +161,7 @@
+     from public.libros where id = new.personal_libro_id for update;
+     select a.fecha into strict v_fecha_orig
+     from public.asientos a where a.id = new.asiento_negocio_id;
+-    v_fecha := finperz_privado.primera_fecha_abierta_personal(new.personal_libro_id, v_fecha_orig);
++    v_fecha := v_libro_personal.fecha_arranque + 1;
+ 
+     v_patrimonio := finperz_privado.cuenta_por_rol(new.personal_libro_id, 'patrimonio_inicial');
+     if v_patrimonio.id is null or not v_patrimonio.activa or not v_patrimonio.imputable then
