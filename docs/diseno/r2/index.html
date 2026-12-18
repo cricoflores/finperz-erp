@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquetas R2 · finperz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+<style>
+  .indice { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); }
+  .indice li { border-bottom: 1px solid var(--line); }
+  .indice a { display: grid; grid-template-columns: 48px 1fr auto; gap: var(--space-3); padding: var(--space-4) 0; text-decoration: none; align-items: baseline; }
+  .indice a:hover strong { text-decoration: underline; }
+  .indice .n { font: 500 11px/16px var(--font-mono); letter-spacing: .08em; color: var(--ink-muted); }
+  .indice strong { font-weight: 500; }
+  .indice .crit { font: 500 11px/16px var(--font-mono); letter-spacing: .08em; color: var(--ink-muted); text-transform: uppercase; }
+  @media (max-width: 640px) { .indice a { grid-template-columns: 36px 1fr; } .indice .crit { grid-column: 2; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="maqueta">Maqueta R2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<main>
+  <p class="label">/ Ronda 2 :</p>
+  <h1>R2 · Bancos y billeteras, extracto contra libro.</h1>
+  <p class="bajada">Maquetas navegables para que Cristian las apruebe antes de programar. Mismo estilo que R1. Todos los datos son inventados (Café Ejemplo, noviembre 2026): Banco Norte (cuenta corriente) y Billetera Sur (billetera con QR y Point). Lo que importás y confirmás se guarda solo en tu navegador, y el control del cierre cambia con eso.</p>
+  <div class="aviso" style="border-left-color:var(--fuego);margin-bottom:var(--space-8)"><strong>Cómo recorrerla:</strong> arrancá por <strong>Importar extracto</strong>, probá importar dos veces el mismo archivo y mirá los días de octubre rechazados. Después abrí <strong>Conciliación</strong> para ver la liquidación R2.6 con el aviso de IIBB y confirmá el movimiento desconocido. Por último, en <strong>Control</strong>, mirá cómo el saldo del mayor de cada cuenta se compara con el extracto al centavo y qué pasa con las acreditaciones de más de 30 días.</div>
+  <ol class="indice">
+    <li><a href="01-importar-extracto.html"><span class="n">01</span><span><strong>Importar extracto</strong><br><span class="small muted">Elegir Banco Norte o Billetera Sur, subir el extracto y ver lo leído: renglones, fechas, saldo inicial y final. Importar dos veces no duplica nada (G4) y los días de octubre se rechazan con su motivo.</span></span><span class="crit">R2.1 · G4 · G2</span></a></li>
+    <li><a href="02-conciliacion.html"><span class="n">02</span><span><strong>Conciliación</strong><br><span class="small muted">El extracto de un lado y el libro del otro, con lo emparejado y lo pendiente: liquidación de tarjeta R2.6 con comisión, IVA, IIBB y aviso; impuesto y comisión bancaria a 5.3.06; proveedor a 2.1.01; traspaso propio sin resultado; retiro a 3.1.02; y el movimiento desconocido que espera en la bandeja.</span></span><span class="crit">R2.1 · R2.2 · R2.5 · R2.6</span></a></li>
+    <li><a href="03-control.html"><span class="n">03</span><span><strong>Control del cierre</strong><br><span class="small muted">Los dos controles nuevos de R2, que se suman a los 6 de R1: saldo del mayor de cada cuenta contra el saldo final del extracto al centavo, y «a acreditar» de más de 30 días en «No cierra».</span></span><span class="crit">R2.3 · R2.4</span></a></li>
+  </ol>
+  <p class="ayuda" style="margin-top:var(--space-6)">La explicación y la lista «Para validar con Cristian» están en <code>README.md</code>, en esta carpeta.</p>
+  <p class="small muted"><a href="#" data-reiniciar>Volver a los datos de ejemplo</a></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control del cierre · finperz (R2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Maqueta R2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-r1" aria-label="Bancos y billeteras">
+  <a href="01-importar-extracto.html">Importar extracto</a>
+  <a href="02-conciliacion.html">Conciliación</a>
+  <a href="03-control.html" aria-current="page">Control</a>
+</nav>
+<main class="ancho">
+  <p class="label">/ Control del cierre :</p>
+  <h1>Bancos y billeteras en el cierre.</h1>
+  <p class="bajada">R2 suma dos controles a los 6 que ya tenía el cierre de R1: el tablero de noviembre pasa a 8. Se miran al centavo y el mes no queda listo si alguno no cierra. Datos inventados al 30/11/2026.</p>
+
+  <section class="kpis" aria-label="Controles del cierre">
+    <div class="card"><span class="label">/ Controles de R1 :</span><p class="kpi">6</p><p class="kpi-nota">Caja contra Fudo, ventas, propinas, arqueos, anulaciones y bandeja.</p></div>
+    <div class="card"><span class="label">/ Controles nuevos de R2 :</span><p class="kpi">2</p><p class="kpi-nota">Saldos contra extracto y a acreditar de más de 30 días.</p></div>
+    <div class="card"><span class="label">/ Total del cierre :</span><p class="kpi">8</p><p class="kpi-nota">Los 8 tienen que cerrar antes de aprobar noviembre.</p></div>
+  </section>
+
+  <div id="aviso-cierre" class="aviso" style="border-left-color:var(--fuego);margin-bottom:var(--space-6)" aria-live="polite"></div>
+
+  <h2>Los dos controles nuevos de R2.</h2>
+  <ul class="controles" id="controles-r2"></ul>
+
+  <h2 style="margin-top:var(--space-8)">Cuenta por cuenta, al centavo.</h2>
+  <div class="card" style="padding:var(--space-2) var(--space-4)">
+    <div class="tabla-scroll">
+      <table class="tabla-movil">
+        <thead><tr><th>Cuenta</th><th class="num">Saldo del mayor al 30/11</th><th class="num">Saldo final del extracto</th><th class="num">Diferencia</th><th>Estado</th></tr></thead>
+        <tbody id="filas-control"></tbody>
+      </table>
+    </div>
+  </div>
+  <p class="small muted" id="nota-control" style="margin:var(--space-3) 0 0"></p>
+
+  <h2 style="margin-top:var(--space-8)">«A acreditar» de más de 30 días.</h2>
+  <p class="bajada" style="margin-bottom:var(--space-4)">En 1.2.01 y 1.2.02 solo pueden quedar ventas de los últimos días del mes esperando acreditarse. Si una pasa los 30 días, es una venta que nunca se cobró o una liquidación que falta: el control queda en «No cierra» (R2.4).</p>
+  <div class="card" style="padding:var(--space-2) var(--space-4)">
+    <div class="tabla-scroll">
+      <table class="tabla-movil">
+        <thead><tr><th>Venta</th><th>Cuenta</th><th class="num">Monto</th><th class="num">Días al 30/11</th><th>Estado</th></tr></thead>
+        <tbody id="filas-acreditar"></tbody>
+      </table>
+    </div>
+  </div>
+  <p class="small muted" style="margin:var(--space-3) 0 0">Las ventas de los últimos días (29/11 y 30/11) todavía están dentro del plazo y no hacen saltar el control.</p>
+
+  <h2 style="margin-top:var(--space-8)">Los 8 controles del cierre.</h2>
+  <div class="card" style="padding:var(--space-2) var(--space-4)">
+    <div class="tabla-scroll">
+      <table>
+        <thead><tr><th class="num">#</th><th>Control</th><th>Ronda</th></tr></thead>
+        <tbody>
+          <tr><td class="num">1</td><td>Caja del libro contra Fudo, día por día</td><td>R1</td></tr>
+          <tr><td class="num">2</td><td>Ventas del libro = ventas de Fudo sin propinas</td><td>R1</td></tr>
+          <tr><td class="num">3</td><td>Propinas fuera de las ventas</td><td>R1</td></tr>
+          <tr><td class="num">4</td><td>Arqueos con motivo</td><td>R1</td></tr>
+          <tr><td class="num">5</td><td>Anulaciones restadas del día</td><td>R1</td></tr>
+          <tr><td class="num">6</td><td>Bandeja de revisión vacía</td><td>R1</td></tr>
+          <tr><td class="num">7</td><td>Saldos de bancos y billeteras contra extracto</td><td>R2</td></tr>
+          <tr><td class="num">8</td><td>«A acreditar» de más de 30 días</td><td>R2</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <p class="small" style="margin-top:var(--space-6)"><a href="02-conciliacion.html">Ir a la conciliación para confirmar el movimiento pendiente</a> · <a href="01-importar-extracto.html">Importar otro extracto</a></p>
+  <p class="small muted" style="margin-top:var(--space-8)"><a href="index.html">Volver al índice de la maqueta</a> · <a href="#" data-reiniciar>Volver a los datos de ejemplo</a></p>
+</main>
+<script>
+(function () {
+  var sB = R2.saldos("banco"), sL = R2.saldos("billetera");
+  var pend = R2.pendientes(), viejos = R2.aAcreditarViejos();
+  var difTotal = sB.diferencia + sL.diferencia, totalViejos = 0;
+  viejos.forEach(function (x) { totalViejos += x.monto; });
+
+  function filaControl(c) {
+    return '<li class="control"><div class="control-fila">' + R2.estado(c.est) +
+      '<span><span class="control-titulo">' + c.titulo + '</span><span class="control-detalle">' + c.det + '</span></span>' +
+      '<span class="control-monto">' + (c.monto ? R2.monto(c.monto, c.signo !== false) : '<span class="num">$ 0,00</span>') + '</span></div></li>';
+  }
+  var controles = [
+    {
+      est: pend.length ? "espera" : "ok", titulo: "Saldos de bancos y billeteras contra extracto",
+      det: pend.length
+        ? "Banco Norte y Billetera Sur contra el saldo final de cada extracto. Falta confirmar 1 movimiento del extracto de Banco Norte en la conciliación (R2.2)."
+        : "Banco Norte y Billetera Sur coinciden al centavo con el saldo final de cada extracto.",
+      monto: difTotal
+    },
+    {
+      est: "aviso", titulo: "«A acreditar» de más de 30 días",
+      det: "En 1.2.01 y 1.2.02 hay " + viejos.length + " ventas de octubre con más de 30 días sin acreditar por " + R2.pesos(totalViejos) + ". Una venta que nunca se cobró o una liquidación que falta (R2.4).",
+      monto: totalViejos, signo: false
+    }
+  ];
+  document.getElementById("controles-r2").innerHTML = controles.map(filaControl).join("");
+
+  function filaCuenta(cuentaId, s) {
+    var c = R2.CUENTAS[cuentaId];
+    var dif = s.diferencia;
+    var difHtml = dif === 0 ? '<td class="num" data-etiqueta="Diferencia">$ 0,00</td>'
+      : '<td class="num dif-marca" data-etiqueta="Diferencia">' + R2.pesos(dif, true) + '</td>';
+    var est = s.pendientes ? R2.estado("espera") : R2.estado("ok");
+    return '<tr><td data-etiqueta="Cuenta"><span class="cuenta">' + c.codigo + '</span> ' + c.nombre + '<br><span class="small muted">' + c.tipo + '</span></td>' +
+      '<td class="num" data-etiqueta="Saldo del mayor al 30/11">' + R2.pesos(s.libro) + '</td><td class="num" data-etiqueta="Saldo final del extracto">' + R2.pesos(s.extracto) + '</td>' + difHtml + '<td data-etiqueta="Estado">' + est + '</td></tr>';
+  }
+  document.getElementById("filas-control").innerHTML = filaCuenta("banco", sB) + filaCuenta("billetera", sL);
+  document.getElementById("nota-control").innerHTML = pend.length
+    ? 'La diferencia de Banco Norte (<strong>$ 12.500,00</strong>) se explica por el movimiento del 28/11 que espera en la bandeja: el libro todavía no lo tiene y el extracto sí. Confirmalo en la conciliación y la cuenta cierra al centavo. Billetera Sur ya coincide.'
+    : 'Los saldos del mayor de las dos cuentas coinciden al centavo con el saldo final de sus extractos.';
+
+  document.getElementById("filas-acreditar").innerHTML = R2.A_ACREDITAR.map(function (x) {
+    var viejo = x.dias > 30;
+    return '<tr' + (viejo ? ' class="fila-marcada"' : '') + '><td data-etiqueta="Venta">' + x.venta + '</td><td data-etiqueta="Cuenta"><span class="cuenta">' + x.cuenta + '</span> ' + x.nombre + '</td>' +
+      '<td class="num" data-etiqueta="Monto">' + R2.pesos(x.monto) + '</td><td class="num" data-etiqueta="Días al 30/11">' + x.dias + '</td><td data-etiqueta="Estado">' + R2.estado(viejo ? "aviso" : "ok") + '</td></tr>';
+  }).join("");
+
+  document.getElementById("aviso-cierre").innerHTML = pend.length
+    ? '<strong>Noviembre todavía no cierra.</strong> Falta confirmar un movimiento de Banco Norte en la conciliación (el control de saldos queda en Esperando) y quedan acreditaciones de más de 30 días en 1.2.01 y 1.2.02 (No cierra).'
+    : '<strong>Noviembre todavía no cierra</strong> por las acreditaciones de más de 30 días (R2.4). Los saldos del mayor ya coinciden al centavo con los dos extractos.';
+})();
+</script>
+</body>
+</html>
