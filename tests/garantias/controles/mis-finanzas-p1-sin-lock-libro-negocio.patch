@@ -1,0 +1,14 @@
+diff --git a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+--- a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
++++ b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+@@ -183,9 +183,7 @@
+     where ov.asiento_negocio_id = new.revierte_a or ov.asiento_personal_id = new.revierte_a
+     limit 1;
+   end if;
+-  if v_negocio_libro_id is not null then
+-    perform 1 from public.libros where id = v_negocio_libro_id for update;
+-  end if;
++  -- Control negativo: sin bloqueo explícito FOR UPDATE del libro del negocio.
+ 
+   -- P1 ampliada: toda cuenta con negocio_id en libro personal queda protegida salvo ov.asiento_personal_id.
+   if exists (

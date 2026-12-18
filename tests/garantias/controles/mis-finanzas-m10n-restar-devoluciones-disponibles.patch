@@ -1,7 +1,7 @@
-diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
---- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-+++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -890,7 +890,7 @@
+diff --git a/supabase/migrations/20261214110000_socios_cuentas_particulares.sql b/supabase/migrations/20261214110000_socios_cuentas_particulares.sql
+--- a/supabase/migrations/20261214110000_socios_cuentas_particulares.sql
++++ b/supabase/migrations/20261214110000_socios_cuentas_particulares.sql
+@@ -861,7 +861,7 @@
    ganancia_disponible := greatest(v_resultado_neto - v_vinc_ganancia - v_retiros_externos, 0);
  
    if v_cta_capital.id is not null then

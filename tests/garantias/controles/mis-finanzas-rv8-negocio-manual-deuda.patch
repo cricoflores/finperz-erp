@@ -1,12 +1,12 @@
-diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
---- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-+++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -2392,7 +2392,7 @@
-             end;
-         end if;
+diff --git a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+--- a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
++++ b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+@@ -228,7 +228,7 @@
+       if v_neto_pres > 0 and v_disp.prestamo_a_negocio_disponible < v_neto_pres then
+         raise sqlstate 'FZ409' using constraint = 'reversa_deja_prestamo_negativo', message = c_prestamo;
+       end if;
+-      if v_neto_deuda > 0 and v_disp.prestamo_de_negocio_disponible < v_neto_deuda then
++      if false and v_neto_deuda > 0 and v_disp.prestamo_de_negocio_disponible < v_neto_deuda then
+         raise sqlstate 'FZ409' using constraint = 'reversa_deja_deuda_negativa', message = c_prestamo;
+       end if;
  
--        if v_neto_deuda > 0 and v_disp.prestamo_de_negocio_disponible < v_neto_deuda then
-+        if false and v_neto_deuda > 0 and v_disp.prestamo_de_negocio_disponible < v_neto_deuda then
-           select a.fecha, ov2.monto_total_centavos as monto
-           into v_dev
-           from public.operaciones_vinculadas ov2

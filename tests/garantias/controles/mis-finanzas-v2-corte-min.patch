@@ -1,12 +1,12 @@
-diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
---- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-+++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -884,7 +884,7 @@
-                 and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
-                 and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
-             ), 0),
--          coalesce(max(a.numero), 0)::integer
-+          coalesce(min(a.numero), 0)::integer
-         into v_prestamo_vigente, v_corte_pres
-         from public.renglones r
-         join public.asientos a on a.id = r.asiento_id
+diff --git a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+--- a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
++++ b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+@@ -114,7 +114,7 @@
+         v_cta_neg := finperz_privado.cuenta_por_rol(v_libro_negocio.id, v_neg_roles[i]);
+         if v_cta_neg.id is not null then
+           v_saldo := finperz_privado.saldo_espejo_esperado(v_libro_negocio.id, v_roles[i]);
+-          select coalesce(max(a.numero), 0)::integer into v_corte
++          select coalesce(min(a.numero), 0)::integer into v_corte
+           from public.renglones r join public.asientos a on a.id = r.asiento_id
+           where r.cuenta_id = v_cta_neg.id;
+ 

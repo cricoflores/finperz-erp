@@ -1,12 +1,12 @@
-diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
---- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-+++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -897,7 +897,7 @@
+diff --git a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+--- a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
++++ b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+@@ -135,7 +135,7 @@
+             );
+           end if;
  
-         -- N1 (Experto Contable): guardar el corte siempre que la cuenta tenga movimientos al activar,
-         -- aunque el saldo vigente dé $0 (p. ej. préstamo devuelto del todo antes de activar).
--        if v_corte_pres > 0 then
-+        if v_prestamo_vigente > 0 and v_corte_pres > 0 then
-           insert into finperz_privado.aperturas_espejo (
-             negocio_libro_id, rol_espejo, personal_libro_id, corte_numero_asiento
-           ) values (
+-          if v_corte > 0 then
++          if (v_roles[i] <> 'prestamos_a_negocios' or v_saldo > 0) and v_corte > 0 then
+             insert into finperz_privado.aperturas_espejo (
+               negocio_libro_id, rol_espejo, personal_libro_id, corte_numero_asiento
+             ) values (v_libro_negocio.id, v_roles[i], p_libro_personal, v_corte)
