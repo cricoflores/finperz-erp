@@ -1,4 +1,4 @@
-import { consultarApertura, consultarSujeto, ErrorOperacion, listarCuentas } from '@finperz/motor';
+import { consultarApertura, consultarCotizacionApertura, consultarSujeto, ErrorOperacion, listarCuentas } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Disposicion } from '../../disposicion';
@@ -7,12 +7,13 @@ import { VistaDeSesion } from '../../historial';
 import { enArgentino } from '../../tablero';
 import { leerCuestionario, rutaDelPaso } from '../cuestionario';
 import { EncabezadoDePaso, Pasos } from '../pasos';
-import { primerDiaMesArgentino } from './dinero';
+import { formatearTasa, primerDiaMesArgentino, sumarDiasAFecha, type CotizacionAperturaVista } from './dinero';
 import { FormularioPrimerDia, type CuentaExtraOpcion, type FilaApertura } from './formulario';
 
 type VistaSujeto = {
   id: string;
   nombre: string;
+  tipo_negocio?: string | null;
   libros: { id: string }[];
   condicion_fiscal: { desde?: string } | null;
 };
@@ -24,6 +25,8 @@ type LineaAbierta = {
   debe_centavos?: string;
   haber_centavos?: string;
   moneda?: string;
+  importe_original_centavos?: string;
+  cotizacion?: CotizacionAperturaVista;
 };
 
 type VistaApertura =
@@ -82,6 +85,10 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
   const sujetoId = typeof parametro === 'string' && parametro.trim() ? parametro.trim() : cuestionario.sujeto.id;
   const esPrincipal = sujetoId === cuestionario.sujeto.id;
   const rutaInicio = esPrincipal ? '/' : `/?sujeto=${encodeURIComponent(sujetoId)}`;
+  const querySujeto = esPrincipal ? '' : `?sujeto=${encodeURIComponent(sujetoId)}`;
+  const rutaStock = `/empezar/stock${querySujeto}`;
+  const rutaMapa = `/empezar/mapa${querySujeto}`;
+  let rutaVolver: string;
 
   let sujeto: VistaSujeto;
   let apertura: VistaApertura;
@@ -89,6 +96,7 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
 
   try {
     sujeto = (await consultarSujeto(persona, sujetoId, null)) as unknown as VistaSujeto;
+    rutaVolver = sujeto.tipo_negocio === 'servicios' ? rutaMapa : rutaStock;
     const libroId = sujeto.libros[0]?.id;
     if (!libroId) throw new ErrorOperacion('no_encontrado', 'No encontramos el libro de este negocio.');
     const [vistaApertura, cuentas] = await Promise.all([
@@ -145,6 +153,14 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
                         <td>
                           {linea.nombre}
                           <div className="cuenta-codigo">{linea.codigo}</div>
+                          {linea.cotizacion && linea.importe_original_centavos && (
+                            <div className="apertura-detalle">
+                              {formatearCentavos(linea.importe_original_centavos, { moneda: 'USD' })} × ${' '}
+                              {formatearTasa(linea.cotizacion.valor_millonesimas)} ({linea.cotizacion.tipo} del{' '}
+                              {enArgentino(linea.cotizacion.fecha)}, {linea.cotizacion.origen === 'manual' ? 'manual' : linea.cotizacion.fuente})
+                              {' '}= {formatearCentavos(linea.debe_centavos ?? linea.haber_centavos ?? '0')}
+                            </div>
+                          )}
                         </td>
                         <td className="tabla-num monto">
                           {linea.debe_centavos ? formatearCentavos(linea.debe_centavos) : ''}
@@ -216,6 +232,15 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
   const fechaInicial = apertura.fecha_arranque_provisoria ?? primerDiaMesArgentino();
   const condicionFiscalDesde = typeof sujeto.condicion_fiscal?.desde === 'string' ? sujeto.condicion_fiscal.desde : null;
 
+  const cotizacionInicial = await consultarCotizacionApertura(persona, sujetoId, fechaInicial).catch((error: unknown) => {
+    if (error instanceof ErrorOperacion && error.codigo === 'sin_sesion') redirect('/entrar');
+    return {
+      cotizacion: null as CotizacionAperturaVista | null,
+      desde: sumarDiasAFecha(fechaInicial, -7),
+      hasta: sumarDiasAFecha(fechaInicial, -1),
+    };
+  });
+
   return (
     <Disposicion vista="recorrido">
       <VistaDeSesion>
@@ -227,12 +252,19 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
         />
         <FormularioPrimerDia
           libroId={apertura.libro_id}
+          sujetoId={sujetoId}
+          cotizacionInicial={cotizacionInicial.cotizacion}
+          cotizacionDesde={cotizacionInicial.desde}
+          cotizacionHasta={cotizacionInicial.hasta}
           fechaInicial={fechaInicial}
           condicionFiscalDesde={condicionFiscalDesde}
           filas={apertura.filas}
           cuentasExtra={cuentasExtra}
           pendientes={apertura.pendientes}
           rutaInicio={rutaInicio}
+          rutaVolver={rutaVolver}
+          rutaStock={rutaStock}
+          rutaMapa={rutaMapa}
         />
       </VistaDeSesion>
     </Disposicion>

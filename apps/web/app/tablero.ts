@@ -83,7 +83,12 @@ export async function cargarTablero(
   ]);
   const pendientes: PendienteDelTablero[] = [];
   if (stock.modo === 'despues') {
-    pendientes.push({ codigo: 'stock', texto: 'Falta el stock inicial: podés cargar el mes, pero no cerrarlo sin él.' });
+    const rutaStock = sujeto.id === cuestionario?.sujeto?.id ? '/empezar/stock' : `/empezar/stock?sujeto=${encodeURIComponent(sujeto.id)}`;
+    pendientes.push({
+      codigo: 'stock',
+      texto: 'Falta el stock inicial: podés cargar el mes, pero no cerrarlo sin él.',
+      ...(esDueno ? { enlace: { texto: 'Cargar tu stock inicial', ruta: rutaStock } } : {}),
+    });
   }
   if (!sujeto.cuit) {
     pendientes.push({

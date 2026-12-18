@@ -1,11 +1,12 @@
 'use server';
 
-import { consultarApertura, ErrorOperacion } from '@finperz/motor';
+import { consultarApertura, consultarCotizacionApertura, ErrorOperacion } from '@finperz/motor';
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { leerPersona } from '../../../auth/sesion';
 import { operarEnApp } from '../../operaciones';
+import { parsearTasaManual, sumarDiasAFecha, type CotizacionAperturaVista } from './dinero';
 
 export type EstadoFechaArranque = {
   ok?: boolean;
@@ -120,5 +121,79 @@ export async function abrirLibroDesdePrimerDia(_: EstadoApertura, campos: FormDa
       return { errores: mensaje.split('\n'), pideConfirmarCondicion };
     }
     return { errores: ['No pudimos abrir el libro. Probá de nuevo en unos minutos.'] };
+  }
+}
+
+export type ResultadoCotizacionApertura = {
+  cotizacion: CotizacionAperturaVista | null;
+  desde: string;
+  hasta: string;
+  errores?: string[];
+};
+
+function claveDesdeTexto(valor: string): string {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor.trim()) ? valor.trim() : randomUUID();
+}
+
+export async function consultarCotizacionParaFecha(
+  sujetoId: string,
+  fechaArranque: string,
+): Promise<ResultadoCotizacionApertura> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  try {
+    const resultado = await consultarCotizacionApertura(persona, sujetoId, fechaArranque);
+    return { cotizacion: resultado.cotizacion, desde: resultado.desde, hasta: resultado.hasta };
+  } catch (error) {
+    if (error instanceof ErrorOperacion) {
+      if (error.codigo === 'sin_sesion') redirect('/entrar');
+      return {
+        cotizacion: null,
+        desde: sumarDiasAFecha(fechaArranque, -7),
+        hasta: sumarDiasAFecha(fechaArranque, -1),
+        errores: [error.message],
+      };
+    }
+    return {
+      cotizacion: null,
+      desde: sumarDiasAFecha(fechaArranque, -7),
+      hasta: sumarDiasAFecha(fechaArranque, -1),
+      errores: ['No pudimos consultar la cotización. Probá de nuevo en unos minutos.'],
+    };
+  }
+}
+
+export async function cargarCotizacionManual(
+  sujetoId: string,
+  fechaArranque: string,
+  tasaTexto: string,
+  claveIdempotencia: string,
+): Promise<ResultadoCotizacionApertura & { ok?: boolean }> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  const desde = sumarDiasAFecha(fechaArranque, -7);
+  const hasta = sumarDiasAFecha(fechaArranque, -1);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaArranque) || parsearTasaManual(tasaTexto) === null) {
+    return {
+      cotizacion: null, desde, hasta,
+      errores: ['Ingresá la cotización BNA vendedor con coma decimal y hasta seis decimales, sin puntos de miles.'],
+    };
+  }
+  try {
+    await operarEnApp(persona, 'registrar_cotizacion', {
+      sujeto_id: sujetoId,
+      fecha: hasta,
+      tipo: 'BNA vendedor',
+      origen: 'manual',
+      valor: tasaTexto.trim(),
+    }, claveDesdeTexto(claveIdempotencia));
+    const resultado = await consultarCotizacionApertura(persona, sujetoId, fechaArranque);
+    return { ok: true, cotizacion: resultado.cotizacion, desde: resultado.desde, hasta: resultado.hasta };
+  } catch (error) {
+    if (error instanceof ErrorOperacion) {
+      if (error.codigo === 'sin_sesion') redirect('/entrar');
+      return { cotizacion: null, desde, hasta, errores: [error.message] };
+    }
+    return { cotizacion: null, desde, hasta, errores: ['No pudimos guardar la cotización. Probá de nuevo en unos minutos.'] };
   }
 }

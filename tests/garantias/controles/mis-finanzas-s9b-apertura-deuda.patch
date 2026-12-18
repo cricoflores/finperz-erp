@@ -1,12 +1,12 @@
-diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
---- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-+++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -936,7 +936,7 @@
-         join public.asientos a on a.id = r.asiento_id
-         where r.cuenta_id = v_cta_socios_neg.id;
+diff --git a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+--- a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
++++ b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+@@ -118,7 +118,7 @@
+           from public.renglones r join public.asientos a on a.id = r.asiento_id
+           where r.cuenta_id = v_cta_neg.id;
  
--        if v_deuda_vigente > 0 then
-+        if false and v_deuda_vigente > 0 then
-           perform finperz_privado.registrar_asiento(
-             p_libro_personal,
-             greatest(v_libro_personal.fecha_arranque, finperz_privado.hoy_en_argentina()),
+-          if v_saldo > 0 and v_cta_patrimonio.id is not null then
++          if v_saldo > 0 and v_roles[i] <> 'deudas_con_negocios' and v_cta_patrimonio.id is not null then
+             perform finperz_privado.registrar_asiento(
+               p_libro_personal,
+               greatest(v_libro_personal.fecha_arranque, finperz_privado.hoy_en_argentina()),

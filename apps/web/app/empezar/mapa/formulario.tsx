@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  aceptaBancoDestino, previsualizarMapaCobro, type CaminoCobro, type ControlCobro, type CuentaPlanMapa,
+  aceptaBancoDestino, previsualizarMapaCobro, type CaminoCobro, type CuentaPlanMapa,
   type CuentaUsoMixtoMapa,
 } from '@finperz/motor/mapa-cobro';
 import Link from 'next/link';
@@ -23,10 +23,14 @@ const FLECHA: [string, string][] = [
   ['Neto', 'acreditación'], ['Todos los movimientos', '¿negocio o personal?'],
 ];
 const etiquetaDeFlecha = (titulo: string) => FLECHA.find(([prefijo]) => titulo.startsWith(prefijo))?.[1] ?? 'control';
-const etiquetaFuente = (f: string[]) => f.includes('conteo_caja') || f.includes('depositos_caja') ? 'caja'
-  : f.includes('bandeja_uso_mixto') ? 'bancos y tarjetas' : f.includes('ventas_libro') ? 'ventas'
-    : f.some((fuente) => fuente.startsWith('lotes_')) ? 'tarjetas' : f.includes('fudo') ? 'Fudo'
-      : f.includes('reporte_mercado_pago') ? 'Mercado Pago' : 'bancos';
+const cuandoDeControl = (canal: string, indice: number, recorrido: 'R1' | 'R2') => {
+  const fuente = canal === 'efectivo' ? (indice === 0 ? 'caja' : 'bancos')
+    : canal === 'mercado_pago' ? (indice < 2 ? 'billeteras' : 'bancos')
+      : canal.startsWith('uso_mixto_') ? 'bancos y tarjetas'
+        : ['pedidosya', 'rappi', 'uber_eats', 'mercado_pago_delivery'].includes(canal) ? 'liquidación a mano o CSV'
+          : 'bancos';
+  return `Desde ${recorrido} · ${fuente}`;
+};
 function destinosIniciales(caminos: CaminoCobro[], bancos: string[]) {
   const inicial: Record<string, string> = {};
   for (const camino of caminos) {
@@ -39,11 +43,11 @@ function destinosIniciales(caminos: CaminoCobro[], bancos: string[]) {
 type Props = {
   libroId: string; estructura: EstructuraGuardada; mixtas: CuentaUsoMixtoMapa[]; plan: CuentaPlanMapa[];
   caminosGuardados: CaminoCobro[]; cantidadGuardada: number; avisos: string[]; rutaEstructura: string;
-  sujetoId: string | null; claveInicial: string;
+  sujetoId: string | null; claveInicial: string; esServicios: boolean;
 };
 
 export function FormularioMapa({
-  libroId, estructura, mixtas, plan, caminosGuardados, cantidadGuardada, avisos, rutaEstructura, sujetoId, claveInicial,
+  libroId, estructura, mixtas, plan, caminosGuardados, cantidadGuardada, avisos, rutaEstructura, sujetoId, claveInicial, esServicios,
 }: Props) {
   const [estado, enviar, pendiente] = useActionState<EstadoMapa, FormData>(guardarMapa, {});
   const [destinos, setDestinos] = useState<Record<string, string>>(() => destinosIniciales(caminosGuardados, estructura.bancos));
@@ -58,7 +62,10 @@ export function FormularioMapa({
   ];
   let numero = 0;
   const numerados = caminos.map((camino) => ({ ...camino, filas: camino.nodos.map((nodo, indice) => ({
-    nodo, flecha: camino.flechas[indice] ? { ...camino.flechas[indice], numero: ++numero } : null,
+    nodo, flecha: camino.flechas[indice] ? {
+      ...camino.flechas[indice], numero: ++numero,
+      cuando: cuandoDeControl(camino.canal, indice, camino.flechas[indice].recorrido),
+    } : null,
   })) }));
   const controles = numerados.flatMap((camino) => camino.filas.flatMap(({ flecha }) => (flecha ? [flecha] : [])));
   const destinosEnvio = Object.fromEntries(Object.entries(destinos).filter(([canal, banco]) => (
@@ -74,6 +81,7 @@ export function FormularioMapa({
     <form action={enviar}>
       <input type="hidden" name="clave_idempotencia" value={claveInicial} />
       <input type="hidden" name="datos" value={datos} />
+      <input type="hidden" name="servicios" value={esServicios ? 'si' : 'no'} />
       {avisos.length > 0 && <div className="mapa-avisos">{avisos.map((aviso) => <p className="aviso" key={aviso}>{aviso}</p>)}</div>}
       {estructura.locales.cantidad > 1 && (
         <p className="aviso" style={{ marginBlockEnd: 'var(--space-4)' }}>
@@ -140,12 +148,12 @@ export function FormularioMapa({
           </div>
           <h2 id="mapa-controles-titulo" className="solo-lectores">Controles</h2>
           <ol>
-            {controles.map((control: ControlCobro & { numero: number }) => (
+            {controles.map((control) => (
               <li key={control.id}>
                 <span className="n" aria-hidden="true">{control.numero}</span>
                 <div>
                   <span className="ayuda">{control.titulo}</span>
-                  <span className="cuando">Desde {control.recorrido} · {etiquetaFuente(control.fuentes)}</span>
+                  <span className="cuando">{control.cuando}</span>
                 </div>
               </li>
             ))}

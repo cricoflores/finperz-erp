@@ -1,0 +1,11 @@
+diff --git a/apps/web/app/tablero.ts b/apps/web/app/tablero.ts
+--- a/apps/web/app/tablero.ts
++++ b/apps/web/app/tablero.ts
+@@ -87,7 +87,6 @@
+     pendientes.push({
+       codigo: 'stock',
+       texto: 'Falta el stock inicial: podés cargar el mes, pero no cerrarlo sin él.',
+-      ...(esDueno ? { enlace: { texto: 'Cargar tu stock inicial', ruta: rutaStock } } : {}),
+     });
+   }
+   if (!sujeto.cuit) {

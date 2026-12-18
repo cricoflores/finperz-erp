@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/empezar/stock/page.tsx b/apps/web/app/empezar/stock/page.tsx
+--- a/apps/web/app/empezar/stock/page.tsx
++++ b/apps/web/app/empezar/stock/page.tsx
+@@ -141,7 +141,7 @@
+ 
+   const condicionHoy = sujeto.condicion_fiscal?.condicion ?? null;
+   // Espeja el coalesce del motor: criterio a la fecha de arranque y, si falta, el de hoy solo sin apertura.
+-  const condicion = sujetoEnArranque?.condicion_fiscal?.condicion ?? (!apertura.abierto ? condicionHoy : null);
++  const condicion = condicionHoy ?? sujetoEnArranque?.condicion_fiscal?.condicion ?? null;
+   const modoInicial: 'detalle' | 'total' | 'despues' = stock.modo === 'detalle' || stock.modo === 'total'
+     ? stock.modo : stock.modo === 'despues' && !apertura.abierto ? 'despues' : 'detalle';
+   const itemsIniciales = (stock.modo === 'detalle' ? stock.items ?? [] : []).map((item) => ({

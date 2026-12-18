@@ -1,10 +1,10 @@
-diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
---- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-+++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -2314,7 +2314,7 @@
- begin
-   -- Lista permitida en libro personal (P1): una reversa de un asiento personal que toca una cuenta espejo
-   -- solo se acepta si ese asiento es ov.asiento_personal_id de una operación vinculada.
+diff --git a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+--- a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
++++ b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+@@ -188,7 +188,7 @@
+   end if;
+ 
+   -- P1 ampliada: toda cuenta con negocio_id en libro personal queda protegida salvo ov.asiento_personal_id.
 -  if exists (
 +  if false and exists (
      select 1

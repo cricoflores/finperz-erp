@@ -1,9 +1,9 @@
 diff --git a/apps/web/app/empezar/primer-dia/formulario.tsx b/apps/web/app/empezar/primer-dia/formulario.tsx
+index 56d1a9c..15d6836 100644
 --- a/apps/web/app/empezar/primer-dia/formulario.tsx
 +++ b/apps/web/app/empezar/primer-dia/formulario.tsx
-@@ -158,10 +158,9 @@ export function FormularioPrimerDia({
-     if (cta.moneda !== 'ARS') {
-       monedasExtranjeras.add(cta.moneda);
+@@ -188,9 +188,8 @@ export function FormularioPrimerDia({
+       totalPasivos += efectoUsd.pasivos;
        continue;
      }
 -    const efecto = efectoEnTotales(cta, v);

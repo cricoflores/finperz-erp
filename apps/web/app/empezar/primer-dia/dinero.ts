@@ -107,6 +107,64 @@ export function efectoEnTotales(cuenta: CuentaParaTotales, importe: bigint): { a
   return { activos: 0n, pasivos: cuenta.naturaleza === 'acreedora' ? importe : -importe };
 }
 
+export type CotizacionAperturaVista = {
+  id: string;
+  fecha: string;
+  tipo: string;
+  fuente: string;
+  origen: 'automatica' | 'manual';
+  valor_millonesimas: string;
+};
+
+// Misma fórmula que Dinero.aPesos y Postgres round(...) para importes no negativos:
+// centavos_ARS = (centavos_USD * valor_millonesimas + 500000) / 1000000, empate .5 hacia arriba.
+export function convertirUsdACentavosARS(centavosUsd: bigint, valorMillonesimas: string | bigint): bigint | null {
+  let tasa: bigint;
+  try {
+    tasa = typeof valorMillonesimas === 'bigint' ? valorMillonesimas : BigInt(valorMillonesimas);
+  } catch {
+    return null;
+  }
+  if (tasa <= 0n) return null;
+  const producto = centavosUsd * tasa;
+  const absoluto = producto < 0n ? -producto : producto;
+  const centavos = (absoluto + 500_000n) / 1_000_000n;
+  return producto < 0n ? -centavos : centavos;
+}
+
+// Tasa guardada en millonésimas, en formato argentino: 1200000000 -> "1.200,00"; 1200500000 -> "1.200,50".
+export function formatearTasa(valorMillonesimas: string | bigint): string {
+  let tasa: bigint;
+  try {
+    tasa = typeof valorMillonesimas === 'bigint' ? valorMillonesimas : BigInt(valorMillonesimas);
+  } catch {
+    return '';
+  }
+  if (tasa <= 0n) return '';
+  const entero = new Intl.NumberFormat('es-AR').format(tasa / 1_000_000n);
+  let decimales = (tasa % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
+  if (decimales.length < 2) decimales = decimales.padEnd(2, '0');
+  return `${entero},${decimales}`;
+}
+
+// Cotización manual: coma decimal y hasta 6 decimales, sin punto de miles (misma regla que tasaDesdeDecimal).
+export function parsearTasaManual(texto: string): bigint | null {
+  const limpio = texto.trim();
+  if (limpio.includes('.')) return null;
+  const partes = /^(\d{1,13})(?:,(\d{1,6}))?$/.exec(limpio);
+  if (!partes) return null;
+  const tasa = BigInt(partes[1]) * 1_000_000n + BigInt((partes[2] ?? '').padEnd(6, '0'));
+  return tasa > 0n ? tasa : null;
+}
+
+export function sumarDiasAFecha(fecha: string, dias: number): string {
+  const [anio, mes, dia] = fecha.split('-').map((parte) => parseInt(parte, 10));
+  if (!anio || !mes || !dia) return fecha;
+  const resultado = new Date(Date.UTC(anio, mes - 1, dia));
+  resultado.setUTCDate(resultado.getUTCDate() + dias);
+  return resultado.toISOString().slice(0, 10);
+}
+
 export function primerDiaMesArgentino(fechaHoy?: string): string {
   const base = fechaHoy ?? new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'America/Argentina/Buenos_Aires',

@@ -1,0 +1,8 @@
+diff --git a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+--- a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
++++ b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+@@ -173,3 +173,3 @@
+   v_orig_numero integer;
+-  c_aporte constant text := 'No se puede revertir este aporte todavía: hay retiros o devoluciones posteriores de este negocio que dependen de él. Revertí primero esos y volvé a intentar.';
++  c_aporte constant text := 'No se puede revertir este aporte porque dejaría la inversión por debajo de cero. Revertí primero la devolución del 01/01/2026 ($ 1.000,00).';
+   c_prestamo constant text := 'No se puede revertir este préstamo todavía: hay devoluciones posteriores de este negocio que dependen de él. Revertí primero esas y volvé a intentar.';

@@ -34,7 +34,8 @@ export async function guardarMapa(_: EstadoMapa, campos: FormData): Promise<Esta
     }
     return { errores: ['No pudimos guardar tu mapa de cobro. Probá de nuevo en unos minutos.'] };
   }
-  for (const ruta of ['/empezar/mapa', '/empezar/resumen', '/empezar/primer-dia', '/']) revalidatePath(ruta);
+  for (const ruta of ['/empezar/mapa', '/empezar/stock', '/empezar/resumen', '/empezar/primer-dia', '/']) revalidatePath(ruta);
   const sujetoId = typeof datos.sujeto_id === 'string' && uuid.test(datos.sujeto_id) ? datos.sujeto_id : null;
-  redirect(sujetoId ? `/empezar/primer-dia?sujeto=${encodeURIComponent(sujetoId)}` : '/empezar/primer-dia');
+  const destino = campos.get('servicios') === 'si' ? '/empezar/primer-dia' : '/empezar/stock';
+  redirect(sujetoId ? `${destino}?sujeto=${encodeURIComponent(sujetoId)}` : destino);
 }

@@ -1,17 +1,23 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState, useId, useState, useTransition, type FormEvent } from 'react';
+import { Fragment, useActionState, useId, useRef, useState, useTransition, type FormEvent } from 'react';
 import { formatearCentavos } from '../../formato-dinero';
 import { fechaEnArgentino as enArgentino } from './dinero';
 import { Errores } from '../controles';
-import { abrirLibroDesdePrimerDia, fijarFechaArranque, type EstadoApertura, type EstadoFechaArranque } from './acciones';
+import {
+  abrirLibroDesdePrimerDia, cargarCotizacionManual, consultarCotizacionParaFecha,
+  fijarFechaArranque, type EstadoApertura, type EstadoFechaArranque,
+} from './acciones';
 import {
   calcularTotalTarjetaCentavos,
+  convertirUsdACentavosARS,
   efectoEnTotales,
   formatearInputCentavos,
+  formatearTasa,
   parsearImporteArgentino,
   tarjetaTieneDatos,
+  type CotizacionAperturaVista,
   type EstadoTarjetaInput,
 } from './dinero';
 
@@ -62,20 +68,34 @@ function nuevoUuid(): string {
 
 export function FormularioPrimerDia({
   libroId,
+  sujetoId,
+  cotizacionInicial,
+  cotizacionDesde,
+  cotizacionHasta,
   fechaInicial,
   condicionFiscalDesde,
   filas,
   cuentasExtra,
   pendientes,
   rutaInicio,
+  rutaVolver,
+  rutaStock,
+  rutaMapa,
 }: {
   libroId: string;
+  sujetoId: string;
+  cotizacionInicial: CotizacionAperturaVista | null;
+  cotizacionDesde: string;
+  cotizacionHasta: string;
   fechaInicial: string;
   condicionFiscalDesde: string | null;
   filas: FilaApertura[];
   cuentasExtra: CuentaExtraOpcion[];
   pendientes: string[];
   rutaInicio: string;
+  rutaVolver: string;
+  rutaStock: string;
+  rutaMapa: string;
 }) {
   const base = useId();
   const [estadoApertura, enviarApertura, abriendo] = useActionState<EstadoApertura, FormData>(abrirLibroDesdePrimerDia, {});
@@ -86,6 +106,14 @@ export function FormularioPrimerDia({
   const [confirmaCondicion, setConfirmaCondicion] = useState(false);
   const [claveApertura, setClaveApertura] = useState(nuevoUuid);
   const [claveFecha, setClaveFecha] = useState(nuevoUuid);
+  const [cotizacion, setCotizacion] = useState<CotizacionAperturaVista | null>(cotizacionInicial);
+  const [ventanaCotizacion, setVentanaCotizacion] = useState({ desde: cotizacionDesde, hasta: cotizacionHasta });
+  const [tasaManual, setTasaManual] = useState('');
+  const [erroresCotizacion, setErroresCotizacion] = useState<string[]>([]);
+  const [claveCotizacion, setClaveCotizacion] = useState(nuevoUuid);
+  const [consultandoCotizacion, iniciarConsultaCotizacion] = useTransition();
+  const [guardandoCotizacion, iniciarCargaCotizacion] = useTransition();
+  const consultaCotizacionRef = useRef(0);
 
   const [saldos, setSaldos] = useState<Record<string, string>>(() => {
     const mapa: Record<string, string> = {};
@@ -158,6 +186,12 @@ export function FormularioPrimerDia({
     if (v === null || v === 0n) continue;
     if (cta.moneda !== 'ARS') {
       monedasExtranjeras.add(cta.moneda);
+      if (!cotizacion) continue;
+      const convertido = convertirUsdACentavosARS(v, cotizacion.valor_millonesimas);
+      if (convertido === null) continue;
+      const efectoUsd = efectoEnTotales(cta, convertido);
+      totalActivos += efectoUsd.activos;
+      totalPasivos += efectoUsd.pasivos;
       continue;
     }
     const efecto = efectoEnTotales(cta, v);
@@ -166,11 +200,11 @@ export function FormularioPrimerDia({
   }
 
   const hayMonedaExtranjera = monedasExtranjeras.size > 0;
-  const monedasExtranjerasTexto = [...monedasExtranjeras].join(', ');
+  const faltaCotizacion = hayMonedaExtranjera && !cotizacion;
   const capitalCalculado = totalActivos - totalPasivos;
   const capitalAsignado = separarResultados ? parsearImporteArgentino(capitalTexto, { permitirNegativo: true }) : capitalCalculado;
   const resultadosAsignados = separarResultados ? parsearImporteArgentino(resultadosTexto, { permitirNegativo: true }) : 0n;
-  const diferenciaCuadre = separarResultados && capitalAsignado !== null && resultadosAsignados !== null && !hayMonedaExtranjera
+  const diferenciaCuadre = separarResultados && capitalAsignado !== null && resultadosAsignados !== null && !faltaCotizacion
     ? capitalCalculado - (capitalAsignado + resultadosAsignados)
     : 0n;
 
@@ -240,6 +274,48 @@ export function FormularioPrimerDia({
     iniciarGuardadoFecha(async () => {
       const res = await fijarFechaArranque({}, fd);
       setEstadoFecha(res);
+    });
+  }
+
+  function consultarCotizacionPara(nuevaFecha: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nuevaFecha)) return;
+    const secuencia = ++consultaCotizacionRef.current;
+    iniciarConsultaCotizacion(async () => {
+      const res = await consultarCotizacionParaFecha(sujetoId, nuevaFecha);
+      if (consultaCotizacionRef.current !== secuencia) return;
+      setCotizacion(res.cotizacion);
+      setVentanaCotizacion({ desde: res.desde, hasta: res.hasta });
+      setErroresCotizacion(res.errores ?? []);
+    });
+  }
+
+  function guardarCotizacionManual() {
+    const claveActual = claveCotizacion;
+    setClaveCotizacion(nuevoUuid());
+    setErroresCotizacion([]);
+    iniciarCargaCotizacion(async () => {
+      const res = await cargarCotizacionManual(sujetoId, fechaArranque, tasaManual, claveActual);
+      setErroresCotizacion(res.errores ?? []);
+      if (!res.ok || !res.cotizacion) return;
+      if (separarResultados && !capitalTexto && !resultadosTexto) {
+        let capitalConUsd = capitalCalculado;
+        for (const linea of otras) {
+          const cta = cuentasPorCodigo.get(linea.cuentaCodigo);
+          if (!cta || cta.moneda === 'ARS') continue;
+          const v = parsearImporteArgentino(linea.importe);
+          if (v === null || v === 0n) continue;
+          const convertido = convertirUsdACentavosARS(v, res.cotizacion.valor_millonesimas);
+          if (convertido === null) continue;
+          const efecto = efectoEnTotales(cta, convertido);
+          capitalConUsd += efecto.activos - efecto.pasivos;
+        }
+        setCapitalTexto(formatearInputCentavos(capitalConUsd));
+        setResultadosTexto('0,00');
+      }
+      setCotizacion(res.cotizacion);
+      setVentanaCotizacion({ desde: res.desde, hasta: res.hasta });
+      setTasaManual('');
+      invalidarClaves();
     });
   }
 
@@ -325,8 +401,8 @@ export function FormularioPrimerDia({
     }
 
     let resultadosAnteriores: { capital_centavos: string; resultados_centavos: string } | undefined;
-    if (separarResultados && hayMonedaExtranjera && (!capitalTexto.trim() || !resultadosTexto.trim())) {
-      errores.push('Con cuentas en moneda extranjera no podemos calcular el cuadre en pesos: completá Capital (3.1.01) y Resultados acumulados (3.2.01). El motor valida el cuadre al abrir el libro.');
+    if (separarResultados && faltaCotizacion && (!capitalTexto.trim() || !resultadosTexto.trim())) {
+      errores.push('Sin la cotización BNA vendedor vigente no podemos calcular el cuadre en pesos: completá Capital (3.1.01) y Resultados acumulados (3.2.01) o cargá la cotización. El motor valida el cuadre al abrir el libro.');
     }
     if (separarResultados) {
       const cap = parsearImporteArgentino(capitalTexto, { permitirNegativo: true });
@@ -390,16 +466,21 @@ export function FormularioPrimerDia({
     );
   }
 
-  const faltanPasosIntermedios = pendientes.includes('mapa') || pendientes.includes('stock');
-
   return (
     <form className="formulario" action={enviarApertura} onSubmit={alEnviar} aria-busy={abriendo} noValidate>
       <input type="hidden" name="datos" defaultValue="" />
       <input type="hidden" name="clave_idempotencia" defaultValue={claveApertura} />
 
-      {faltanPasosIntermedios && (
+      {pendientes.includes('mapa') && (
         <p className="aviso">
-          Los pasos 5 y 6 (tu mapa de cobros y tu stock inicial) llegan en una próxima versión. Al abrir el libro armamos tu mapa por defecto y dejamos el stock inicial en $ 0,00 para cargarlo después.
+          Todavía falta tu mapa de cobros: podés abrir el libro igual (lo armamos por defecto) o{' '}
+          <Link className="enlace" href={rutaMapa}>armar tu mapa</Link> antes.
+        </p>
+      )}
+      {pendientes.includes('stock') && (
+        <p className="aviso">
+          Todavía falta tu stock inicial: podés abrir el libro con $ 0,00 o{' '}
+          <Link className="enlace" href={rutaStock}>cargar tu stock</Link> antes.
         </p>
       )}
 
@@ -415,6 +496,7 @@ export function FormularioPrimerDia({
                 setFechaArranque(e.target.value);
                 setClaveFecha(nuevoUuid());
                 invalidarClaves();
+                consultarCotizacionPara(e.target.value);
               }}
               style={{ maxWidth: '14rem' }}
             />
@@ -490,8 +572,8 @@ export function FormularioPrimerDia({
                         {fila.clave === 'stock' && (
                           <div className="apertura-detalle">
                             {fila.stock_modo === 'despues' || !fila.stock_modo
-                              ? 'Queda en $ 0,00 hasta que cargues tu stock inicial.'
-                              : 'Viene de tu stock inicial.'}
+                              ? <>Queda en $ 0,00 hasta que cargues tu stock inicial. <Link className="enlace" href={rutaStock}>Cargarlo ahora</Link></>
+                              : <>Viene de tu stock inicial. <Link className="enlace" href={rutaStock}>Editar stock</Link></>}
                           </div>
                         )}
                         {esSocio && (
@@ -743,8 +825,13 @@ export function FormularioPrimerDia({
             <div className="lista-filas">
               {otras.map((linea) => {
                 const cta = cuentasPorCodigo.get(linea.cuentaCodigo);
+                const centavosOtra = parsearImporteArgentino(linea.importe);
+                const convertidoOtra = cta && cta.moneda !== 'ARS' && cotizacion && centavosOtra !== null && centavosOtra > 0n
+                  ? convertirUsdACentavosARS(centavosOtra, cotizacion.valor_millonesimas)
+                  : null;
                 return (
-                  <div className="apertura-otra-fila" key={linea.id}>
+                  <Fragment key={linea.id}>
+                  <div className="apertura-otra-fila">
                     <div className="campo">
                       <label htmlFor={`${base}-otra-cta-${linea.id}`}>Cuenta</label>
                       <select
@@ -792,14 +879,17 @@ export function FormularioPrimerDia({
                       </button>
                     </div>
                   </div>
+                  {cta && cotizacion && convertidoOtra !== null && centavosOtra !== null && (
+                    <p className="apertura-detalle">
+                      {formatearCentavos(centavosOtra, { moneda: cta.moneda })} × ${' '}
+                      {formatearTasa(cotizacion.valor_millonesimas)} ({cotizacion.tipo} del {enArgentino(cotizacion.fecha)},{' '}
+                      {cotizacion.origen === 'manual' ? 'manual' : cotizacion.fuente}) = {formatearCentavos(convertidoOtra)}
+                    </p>
+                  )}
+                  </Fragment>
                 );
               })}
             </div>
-          )}
-          {hayMonedaExtranjera && (
-            <p className="aviso">
-              Los totales en pesos no incluyen las cuentas en moneda extranjera ({monedasExtranjerasTexto}). Se convierten al abrir el libro con la última cotización BNA vendedor de los 7 días anteriores al arranque y el motor valida el cuadre.
-            </p>
           )}
         </section>
       )}
@@ -819,11 +909,6 @@ export function FormularioPrimerDia({
             <div className="apertura-kpi monto">{formatearCentavos(capitalCalculado)}</div>
           </div>
         </div>
-        {hayMonedaExtranjera && (
-          <p className="ayuda" style={{ color: 'inherit', opacity: 0.85, margin: '0.75rem 0 0' }}>
-            Totales parciales en pesos: no incluyen las cuentas en {monedasExtranjerasTexto}. Se convierten al abrir el libro con la última cotización BNA vendedor de los 7 días anteriores al arranque.
-          </p>
-        )}
       </section>
 
       <section className="tarjeta" aria-label="A dónde va la diferencia">
@@ -839,7 +924,7 @@ export function FormularioPrimerDia({
               onChange={(e) => {
                 const marcado = e.target.checked;
                 setSepararResultados(marcado);
-                if (marcado && !hayMonedaExtranjera && !capitalTexto && !resultadosTexto) {
+                if (marcado && !faltaCotizacion && !capitalTexto && !resultadosTexto) {
                   setCapitalTexto(formatearInputCentavos(capitalCalculado));
                   setResultadosTexto('0,00');
                 }
@@ -886,9 +971,40 @@ export function FormularioPrimerDia({
         </div>
       </section>
 
-      {hayMonedaExtranjera ? (
-        <div className="aviso" role="status">
-          Los totales en pesos no incluyen las cuentas en {monedasExtranjerasTexto}: el cuadre definitivo se calcula al abrir el libro con la última cotización BNA vendedor de los 7 días anteriores al arranque.
+      {faltaCotizacion ? (
+        <div className="aviso aviso--alerta" role="status">
+          <strong>Falta la cotización BNA vendedor</strong> entre el {enArgentino(ventanaCotizacion.desde)} y el{' '}
+          {enArgentino(ventanaCotizacion.hasta)}: sin ella no se puede cuadrar ni abrir el libro.
+          <div className="apertura-cotizacion-manual">
+            <div className="campo">
+              <label htmlFor={`${base}-cotizacion-manual`}>
+                Cotización manual del {enArgentino(ventanaCotizacion.hasta)}
+              </label>
+              <input
+                id={`${base}-cotizacion-manual`}
+                type="text"
+                inputMode="decimal"
+                className="monto"
+                placeholder="1200,00"
+                value={tasaManual}
+                onChange={(e) => {
+                  setTasaManual(e.target.value);
+                  setErroresCotizacion([]);
+                  invalidarClaves();
+                }}
+              />
+              <p className="ayuda">BNA vendedor, con coma decimal y hasta seis decimales.</p>
+            </div>
+            <button
+              type="button"
+              className="boton boton--secundario boton--chico"
+              disabled={guardandoCotizacion || consultandoCotizacion || !tasaManual.trim()}
+              onClick={guardarCotizacionManual}
+            >
+              {guardandoCotizacion ? 'Guardando cotización…' : 'Guardar cotización'}
+            </button>
+          </div>
+          <Errores mensajes={erroresCotizacion} />
         </div>
       ) : separarResultados && diferenciaCuadre !== 0n ? (
         <div className="aviso aviso--alerta" role="status">
@@ -907,7 +1023,7 @@ export function FormularioPrimerDia({
       <Errores mensajes={estadoApertura.errores} />
 
       <div className="acciones">
-        <Link className="boton boton--secundario" href="/empezar/resumen">Volver</Link>
+        <Link className="boton boton--secundario" href={rutaVolver}>Volver</Link>
         <button type="submit" className="boton boton--fuego" disabled={abriendo}>
           {abriendo ? 'Abriendo el libro…' : 'Abrir el libro'}
         </button>

@@ -76,6 +76,15 @@ test('57-1 · Paso 5: mapa completo, GET sin escrituras, destino Banco Sur y con
   await expect(page.locator('.camino')).toHaveCount(6);
   await expect(page.locator('.flecha')).toHaveCount(15);
   await expect(page.locator('.boton--fuego')).toHaveCount(1);
+  const etiquetas = await page.locator('.controles li .cuando').allTextContents();
+  expect(etiquetas[0], 'El primer control de efectivo se prende desde R1 · caja.').toBe('Desde R1 · caja');
+  expect(etiquetas[1], 'Los depósitos de caja se prenden desde R2 · bancos.').toBe('Desde R2 · bancos');
+  expect(etiquetas[2], 'Los cobros de Mercado Pago se prenden desde R2 · billeteras.').toBe('Desde R2 · billeteras');
+  expect(etiquetas[4], 'Los retiros de la billetera se prenden desde R2 · bancos.').toBe('Desde R2 · bancos');
+  expect(etiquetas[5], 'Los controles de Payway se prenden desde R2 · bancos.').toBe('Desde R2 · bancos');
+  expect(etiquetas[8], 'Los controles de delivery se prenden desde R2 · liquidación a mano o CSV.')
+    .toBe('Desde R2 · liquidación a mano o CSV');
+  expect(etiquetas[14], 'El control de uso mixto se prende desde R2 · bancos y tarjetas.').toBe('Desde R2 · bancos y tarjetas');
   const anotados = page.getByRole('region', { name: 'Anotado · llega después' });
   await expect(anotados).toContainText('Tiendanube');
   await expect(anotados).toContainText('Glovo');
@@ -87,7 +96,8 @@ test('57-1 · Paso 5: mapa completo, GET sin escrituras, destino Banco Sur y con
   await page.screenshot({ path: informacion.outputPath('mapa-escritorio.png'), animations: 'disabled', fullPage: true });
 
   await page.getByRole('button', { name: 'Está bien, seguir' }).click();
-  await expect(page).toHaveURL('/empezar/primer-dia');
+  await expect(page).toHaveURL('/empezar/stock');
+  await expect(page.getByRole('heading', { name: '¿Cuánta mercadería tenés?' })).toBeVisible();
   const guardado = await mapaApi(page, negocio.libro_id);
   expect(guardado.cantidad_controles).toBe(15);
   expect(guardado.caminos.map(({ canal }: { canal: string }) => canal))
