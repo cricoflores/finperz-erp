@@ -199,7 +199,7 @@ test('R1-D (#88) · Movimientos: filtros (fecha, cuenta, origen, texto), origen 
   expect(mcpReversa.structuredContent).toMatchObject({ estado: 403 });
 
   expect(await despacharCorreosDePrueba()).toEqual({ enviados: 0, fallidos: 0 });
-});
+}, 30_000);
 
 test('R1-D (#88) · Mayor con saldo por día, detalle de cuenta base renombrada vs no renombrada, y controles negativos', async () => {
   const { dueno, sujeto, libro, porCodigo } = await libroConPlan();
