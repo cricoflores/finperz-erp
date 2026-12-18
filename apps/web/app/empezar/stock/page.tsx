@@ -14,7 +14,7 @@ import { FormularioStock } from './formulario';
 
 type VistaSujeto = {
   id: string; nombre: string; tipo_negocio: string | null; cuit: string | null;
-  condicion_fiscal: { condicion?: string } | null; libros: { id: string }[];
+  condicion_fiscal: { condicion?: string } | null; libros: { id: string; fecha_arranque: string }[];
 };
 type StockGuardado = {
   libro_id: string; modo: 'detalle' | 'total' | 'despues' | null; total_centavos: string | null;
@@ -83,13 +83,16 @@ export default async function PasoStock({ searchParams }: { searchParams: Promis
     );
   }
 
-  const libroId = sujeto.libros[0]?.id;
+  const libro = sujeto.libros[0];
+  const libroId = libro?.id;
   if (!libroId) return <ErrorStock mensaje="No encontramos el libro de este negocio." />;
-  let stock: StockGuardado, apertura: { abierto: boolean };
+  const fechaArranque = libro.fecha_arranque || null;
+  let stock: StockGuardado, apertura: { abierto: boolean }, sujetoEnArranque: VistaSujeto | null;
   try {
-    [stock, apertura] = await Promise.all([
+    [stock, apertura, sujetoEnArranque] = await Promise.all([
       consultarStockInicial(persona, libroId) as Promise<StockGuardado>,
       consultarApertura(persona, libroId) as Promise<{ abierto: boolean }>,
+      fechaArranque ? consultarSujeto(persona, sujetoId, fechaArranque) as unknown as Promise<VistaSujeto> : Promise.resolve(null),
     ]);
   } catch (error) {
     if (error instanceof ErrorOperacion && error.codigo === 'sin_sesion') redirect('/entrar');
@@ -136,7 +139,9 @@ export default async function PasoStock({ searchParams }: { searchParams: Promis
     );
   }
 
-  const condicion = sujeto.condicion_fiscal?.condicion ?? null;
+  const condicionHoy = sujeto.condicion_fiscal?.condicion ?? null;
+  // Espeja el coalesce del motor: criterio a la fecha de arranque y, si falta, el de hoy solo sin apertura.
+  const condicion = sujetoEnArranque?.condicion_fiscal?.condicion ?? (!apertura.abierto ? condicionHoy : null);
   const modoInicial: 'detalle' | 'total' | 'despues' = stock.modo === 'detalle' || stock.modo === 'total'
     ? stock.modo : stock.modo === 'despues' && !apertura.abierto ? 'despues' : 'detalle';
   const itemsIniciales = (stock.modo === 'detalle' ? stock.items ?? [] : []).map((item) => ({

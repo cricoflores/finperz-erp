@@ -31,6 +31,7 @@ const arranque = (() => {
   const dia = new Date(Date.now() - 3 * 3600_000);
   return new Date(Date.UTC(dia.getUTCFullYear(), dia.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
 })();
+const hoy = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
 
 const fiscal = {
   cuit: '20-12345678-6', razon_social: 'Ana Ejemplo', condicion_iva: 'monotributo', categoria: 'D',
@@ -197,7 +198,14 @@ test('57-4 · Paso 6: lo cargo después, enlace del tablero y complemento de ape
     'Con el libro abierto no se ofrece cargar el stock después.').toHaveCount(0);
 
   await elegirModo(page, 'Por total');
-  await page.getByLabel('Total del stock inicial').fill('500.000,00');
+  const total = page.getByLabel('Total del stock inicial');
+  await expect(page.locator('.total-stock .kpi')).toHaveText('—');
+  await page.getByRole('button', { name: 'Seguir' }).click();
+  await expect(page.locator('.error[role="alert"]'), 'El total vacío no se guarda como cero.')
+    .toContainText('Completá el total del stock inicial.');
+  await expect(page).toHaveURL('/empezar/stock');
+  expect(await stockApi(page, negocio.libro_id)).toMatchObject({ modo: 'despues', total_centavos: '0' });
+  await total.fill('500.000,00');
   await page.getByRole('button', { name: 'Seguir' }).click();
   await expect(page).toHaveURL('/');
   await expect(page.locator('[data-pendiente="stock"]')).toHaveCount(0);
@@ -258,4 +266,76 @@ test('57-5 · Paso 6: sin negocio, servicios, capturas reales y celular sin desb
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Sin desborde horizontal en celular.').toBe(true);
   await page.screenshot({ path: informacion.outputPath('stock-detalle-celular.png'), animations: 'disabled', fullPage: true });
+});
+
+test('57-6 · Paso 6: B1 condición fiscal a la fecha de arranque', async ({ page }) => {
+  const negocio = await nuevoNegocio(page);
+  await operar(page, 'guardar_stock_inicial', { libro_id: negocio.libro_id, modo: 'despues' });
+  await page.goto('/empezar/primer-dia');
+  await page.getByLabel('Fecha de arranque').fill(arranque);
+  await page.getByLabel(/Confirmo que mi condición fiscal ya era la misma/).check();
+  await page.getByLabel('Efectivo en poder (caja)').fill('180.000,00');
+  await page.getByRole('button', { name: 'Abrir el libro' }).click();
+  await expect(page.getByRole('heading', { name: 'Tu libro ya está abierto.' })).toBeVisible();
+
+  // El libro arrancó como monotributista y hoy la condición pasó a responsable inscripto.
+  await operar(page, 'cambiar_condicion_fiscal', { sujeto_id: negocio.sujeto_id, condicion: 'responsable_inscripto', desde: hoy });
+  const leerSujeto = async (fecha: string) => {
+    const respuesta = await page.request.get(`/api/v1/sujetos/${negocio.sujeto_id}?fecha=${fecha}`, {
+      headers: { Authorization: 'Bearer ' + await tokenDePrueba(page) },
+    });
+    expect(respuesta.status()).toBe(200);
+    return ((await respuesta.json()) as { condicion_fiscal: { condicion: string } }).condicion_fiscal.condicion;
+  };
+  expect(await leerSujeto(arranque)).toBe('monotributo');
+  expect(await leerSujeto(hoy)).toBe('responsable_inscripto');
+
+  await page.goto('/empezar/stock');
+  await expect(page.locator('section.tarjeta'), 'La leyenda de IVA usa la condición fiscal de la fecha de arranque.')
+    .toContainText('con IVA incluido');
+  await elegirModo(page, 'Por total');
+  await page.getByLabel('Total del stock inicial').fill('100,00');
+  await page.getByRole('button', { name: 'Seguir' }).click();
+  await expect(page).toHaveURL('/');
+  expect(await stockApi(page, negocio.libro_id)).toMatchObject({
+    modo: 'total', total_centavos: '10000', criterio_valuacion: 'ultimo_costo_con_iva',
+  });
+});
+
+test('57-7 · Paso 6: B2 campos vacíos no guardan cero', async ({ page }) => {
+  const negocio = await nuevoNegocio(page);
+  await page.goto('/empezar/stock');
+  await page.getByLabel('Insumo 1', { exact: true }).fill('Café en grano');
+  await page.getByLabel('Unidad 1').selectOption('kg');
+  await page.getByLabel('Cantidad 1').fill('2,5');
+  await page.getByRole('button', { name: 'Seguir' }).click();
+  await expect(page.locator('.error[role="alert"]'), 'El costo unitario vacío no se guarda como cero.')
+    .toContainText('Costo unitario 1: completá el costo unitario.');
+  await expect(page).toHaveURL('/empezar/stock');
+  expect((await stockApi(page, negocio.libro_id)).modo).toBeNull();
+  await page.getByLabel('Costo unitario 1').fill('0');
+  await expect(page.locator('.total-stock .kpi')).toHaveText('$ 0,00');
+  await page.getByRole('button', { name: 'Seguir' }).click();
+  await expect(page).toHaveURL('/empezar/primer-dia');
+  expect(await stockApi(page, negocio.libro_id)).toMatchObject({
+    modo: 'detalle', total_centavos: '0', criterio_valuacion: 'ultimo_costo_con_iva',
+  });
+
+  await page.context().clearCookies();
+  const enTotal = await nuevoNegocio(page);
+  await page.goto('/empezar/stock');
+  await elegirModo(page, 'Por total');
+  await expect(page.locator('.total-stock .kpi')).toHaveText('—');
+  await page.getByRole('button', { name: 'Seguir' }).click();
+  await expect(page.locator('.error[role="alert"]'), 'El total vacío no se guarda como cero.')
+    .toContainText('Completá el total del stock inicial.');
+  await expect(page).toHaveURL('/empezar/stock');
+  expect((await stockApi(page, enTotal.libro_id)).modo).toBeNull();
+  await page.getByLabel('Total del stock inicial').fill('0');
+  await expect(page.locator('.total-stock .kpi')).toHaveText('$ 0,00');
+  await page.getByRole('button', { name: 'Seguir' }).click();
+  await expect(page).toHaveURL('/empezar/primer-dia');
+  expect(await stockApi(page, enTotal.libro_id)).toMatchObject({
+    modo: 'total', total_centavos: '0', criterio_valuacion: 'ultimo_costo_con_iva',
+  });
 });

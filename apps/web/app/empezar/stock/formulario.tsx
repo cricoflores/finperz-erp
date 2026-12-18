@@ -15,6 +15,8 @@ type ItemInicial = { insumo: string; unidad: UnidadStock; cantidad: string; cost
 const MENSAJE_CANTIDADES = 'Revisá las cantidades marcadas: no pueden ser negativas ni tener más de 3 decimales.';
 const nuevoUuid = () => (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
   ? crypto.randomUUID() : '00000000-0000-4000-8000-000000000000');
+// Un campo vacío no es un 0 tácito: el 0 solo vale si la persona lo escribe.
+const parsearImporteObligatorio = (texto: string) => (texto.trim() === '' ? null : parsearImporteArgentino(texto));
 
 export function FormularioStock({
   libroId, modoInicial, itemsIniciales, totalInicial, condicion, faltanDatosFiscales, rutaFiscal, rutaMapa,
@@ -46,7 +48,7 @@ export function FormularioStock({
   };
 
   const calculadas = filas.map((fila) => {
-    const cantidad = parsearCantidadStock(fila.cantidad), costo = parsearImporteArgentino(fila.costo);
+    const cantidad = parsearCantidadStock(fila.cantidad), costo = parsearImporteObligatorio(fila.costo);
     return {
       fila, cantidad, costo,
       cantidadInvalida: fila.cantidad.trim() !== '' && cantidad === null,
@@ -56,7 +58,7 @@ export function FormularioStock({
   });
   const hayCantidadInvalida = modo === 'detalle' && calculadas.some(({ cantidadInvalida }) => cantidadInvalida);
   const totalDetalle = calculadas.reduce((suma, { subtotal }) => suma + subtotal, 0n);
-  const totalCalculado = modo === 'total' ? parsearImporteArgentino(totalTexto) : totalDetalle;
+  const totalCalculado = modo === 'total' ? parsearImporteObligatorio(totalTexto) : totalDetalle;
   const conIva = condicion === 'monotributo';
   const valuacion = faltanDatosFiscales
     ? 'según tu condición fiscal; completá tus datos fiscales para fijar si el IVA va incluido o se recupera.'
@@ -69,13 +71,13 @@ export function FormularioStock({
 
   function armarDatos() {
     if (modo === 'despues') return { libro_id: libroId, modo: 'despues' };
-    if (modo === 'total') return { libro_id: libroId, modo: 'total', total_centavos: (parsearImporteArgentino(totalTexto) ?? 0n).toString() };
+    if (modo === 'total') return { libro_id: libroId, modo: 'total', total_centavos: (parsearImporteObligatorio(totalTexto) ?? 0n).toString() };
     return {
       libro_id: libroId, modo: 'detalle',
       items: filas.map((fila) => ({
         insumo: fila.insumo.trim(), unidad: fila.unidad,
         cantidad: parsearCantidadStock(fila.cantidad)?.texto ?? '0',
-        costo_unitario_centavos: (parsearImporteArgentino(fila.costo) ?? 0n).toString(),
+        costo_unitario_centavos: (parsearImporteObligatorio(fila.costo) ?? 0n).toString(),
       })),
     };
   }
@@ -89,10 +91,14 @@ export function FormularioStock({
         if (parsearCantidadStock(fila.cantidad) === null) {
           errores.push(fila.cantidad.trim() ? MENSAJE_CANTIDADES : `Cantidad ${indice + 1}: completá la cantidad.`);
         }
-        if (parsearImporteArgentino(fila.costo) === null) errores.push(`Costo unitario ${indice + 1}: ingresá un importe válido en formato argentino.`);
+        if (parsearImporteObligatorio(fila.costo) === null) {
+          errores.push(fila.costo.trim() ? `Costo unitario ${indice + 1}: ingresá un importe válido en formato argentino.`
+            : `Costo unitario ${indice + 1}: completá el costo unitario.`);
+        }
       });
-    } else if (modo === 'total' && parsearImporteArgentino(totalTexto) === null) {
-      errores.push('Ingresá el total en formato argentino (por ejemplo 1.200.000,00).');
+    } else if (modo === 'total' && parsearImporteObligatorio(totalTexto) === null) {
+      errores.push(totalTexto.trim() === '' ? 'Completá el total del stock inicial. Para confirmar stock en cero, escribí 0 o 0,00.'
+        : 'Ingresá el total en formato argentino (por ejemplo 1.200.000,00).');
     }
     const unicos = [...new Set(errores)];
     if (unicos.length > 0) {
@@ -155,7 +161,7 @@ export function FormularioStock({
                         aria-invalid={costoInvalido ? 'true' : undefined} placeholder="0,00" value={fila.costo}
                         onChange={(evento) => cambiarFila(fila.id, { costo: evento.target.value })}
                         onBlur={() => {
-                          const costo = parsearImporteArgentino(fila.costo);
+                          const costo = parsearImporteObligatorio(fila.costo);
                           if (costo !== null) cambiarFila(fila.id, { costo: formatearInputCentavos(costo) });
                         }} />
                     </td>
@@ -184,7 +190,7 @@ export function FormularioStock({
             <input id="stock-total" type="text" inputMode="decimal" className="monto" placeholder="0,00"
               style={{ maxInlineSize: '15rem' }} value={totalTexto}
               onChange={(evento) => { setTotalTexto(evento.target.value); invalidarClave(); }}
-              onBlur={() => { const total = parsearImporteArgentino(totalTexto); if (total !== null) setTotalTexto(formatearInputCentavos(total)); }} />
+              onBlur={() => { const total = parsearImporteObligatorio(totalTexto); if (total !== null) setTotalTexto(formatearInputCentavos(total)); }} />
             <p className="ayuda">
               A último costo de compra, {valuacion}{' '}
               Si después cargás el detalle, tiene que dar este total exacto, al centavo.

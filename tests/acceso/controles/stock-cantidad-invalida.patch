@@ -1,8 +1,9 @@
 diff --git a/apps/web/app/empezar/stock/formulario.tsx b/apps/web/app/empezar/stock/formulario.tsx
 --- a/apps/web/app/empezar/stock/formulario.tsx
 +++ b/apps/web/app/empezar/stock/formulario.tsx
-@@ -49,7 +49,7 @@
-     const cantidad = parsearCantidadStock(fila.cantidad), costo = parsearImporteArgentino(fila.costo);
+@@ -50,7 +50,7 @@
+   const calculadas = filas.map((fila) => {
+     const cantidad = parsearCantidadStock(fila.cantidad), costo = parsearImporteObligatorio(fila.costo);
      return {
        fila, cantidad, costo,
 -      cantidadInvalida: fila.cantidad.trim() !== '' && cantidad === null,

@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/empezar/stock/formulario.tsx b/apps/web/app/empezar/stock/formulario.tsx
+--- a/apps/web/app/empezar/stock/formulario.tsx
++++ b/apps/web/app/empezar/stock/formulario.tsx
+@@ -16,7 +16,7 @@
+ const nuevoUuid = () => (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+   ? crypto.randomUUID() : '00000000-0000-4000-8000-000000000000');
+ // Un campo vacío no es un 0 tácito: el 0 solo vale si la persona lo escribe.
+-const parsearImporteObligatorio = (texto: string) => (texto.trim() === '' ? null : parsearImporteArgentino(texto));
++const parsearImporteObligatorio = (texto: string) => parsearImporteArgentino(texto);
+ 
+ export function FormularioStock({
+   libroId, modoInicial, itemsIniciales, totalInicial, condicion, faltanDatosFiscales, rutaFiscal, rutaMapa,
