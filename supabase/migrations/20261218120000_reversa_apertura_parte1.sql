@@ -165,7 +165,6 @@ declare
   v_disp record;
   v_padre public.cuentas;
   v_neg_sujeto_id uuid;
-  v_negocio_libro_id uuid;
   v_es_titular boolean;
   v_neto_cap bigint := 0;
   v_neto_pres bigint := 0;
@@ -175,17 +174,11 @@ declare
   c_aporte constant text := 'No se puede revertir este aporte todavía: hay retiros o devoluciones posteriores de este negocio que dependen de él. Revertí primero esos y volvé a intentar.';
   c_prestamo constant text := 'No se puede revertir este préstamo todavía: hay devoluciones posteriores de este negocio que dependen de él. Revertí primero esas y volvé a intentar.';
 begin
-  -- Bloqueo explícito del libro del negocio antes de calcular (no depende del orden de triggers).
-  select l.id into v_negocio_libro_id
-  from public.libros l where l.id = new.libro_id and l.plan = 'negocio';
-  if v_negocio_libro_id is null then
-    select ov.negocio_libro_id into v_negocio_libro_id
-    from public.operaciones_vinculadas ov
-    where ov.asiento_negocio_id = new.revierte_a or ov.asiento_personal_id = new.revierte_a
-    limit 1;
-  end if;
-  if v_negocio_libro_id is not null then
-    perform 1 from public.libros where id = v_negocio_libro_id for update;
+  -- Bloqueo explícito del libro del negocio solo cuando la reversa nace en el libro del negocio.
+  -- La pata personal no toma el libro del negocio: conserva el orden global negocio → personal
+  -- y evita el deadlock 40P01 que provocaba bloquear personal → negocio después de asientos_preparar.
+  if exists (select 1 from public.libros l where l.id = new.libro_id and l.plan = 'negocio') then
+    perform 1 from public.libros where id = new.libro_id for update;
   end if;
 
   -- P1 ampliada: toda cuenta con negocio_id en libro personal queda protegida salvo ov.asiento_personal_id.
@@ -272,15 +265,26 @@ begin
   end if;
 
   if v_op.asiento_negocio_id = new.revierte_a then
-    if v_op.estado_espejo in ('completo', 'incluida_en_apertura') then
-      if v_op.tipo = 'aporte'
-        and finperz_privado.saldo_espejo_esperado(v_op.negocio_libro_id, 'inversion_negocios') < v_op.monto_total_centavos then
+    -- Piso comercial siempre (cualquier estado_espejo): el libro del negocio debe tener disponible
+    -- el monto a revertir, incluidas devoluciones todavía pendientes en el espejo personal.
+    select * into v_disp
+    from finperz_privado.disponibles_negocio_para_retiro(v_op.negocio_libro_id, null, null);
+    if v_op.tipo = 'aporte' then
+      if v_disp.inversion_negocio_disponible < v_op.monto_total_centavos
+        or (v_op.estado_espejo in ('completo', 'incluida_en_apertura')
+          and finperz_privado.saldo_espejo_esperado(v_op.negocio_libro_id, 'inversion_negocios') < v_op.monto_total_centavos) then
         raise sqlstate 'FZ409' using constraint = 'reversa_deja_inversion_negativa', message = c_aporte;
-      elsif v_op.tipo = 'prestamo_a_negocio'
-        and finperz_privado.saldo_espejo_esperado(v_op.negocio_libro_id, 'prestamos_a_negocios') < v_op.monto_total_centavos then
+      end if;
+    elsif v_op.tipo = 'prestamo_a_negocio' then
+      if v_disp.prestamo_a_negocio_disponible < v_op.monto_total_centavos
+        or (v_op.estado_espejo in ('completo', 'incluida_en_apertura')
+          and finperz_privado.saldo_espejo_esperado(v_op.negocio_libro_id, 'prestamos_a_negocios') < v_op.monto_total_centavos) then
         raise sqlstate 'FZ409' using constraint = 'reversa_deja_prestamo_negativo', message = c_prestamo;
-      elsif v_op.tipo = 'prestamo_de_negocio'
-        and finperz_privado.saldo_espejo_esperado(v_op.negocio_libro_id, 'deudas_con_negocios') < v_op.monto_total_centavos then
+      end if;
+    elsif v_op.tipo = 'prestamo_de_negocio' then
+      if v_disp.prestamo_de_negocio_disponible < v_op.monto_total_centavos
+        or (v_op.estado_espejo in ('completo', 'incluida_en_apertura')
+          and finperz_privado.saldo_espejo_esperado(v_op.negocio_libro_id, 'deudas_con_negocios') < v_op.monto_total_centavos) then
         raise sqlstate 'FZ409' using constraint = 'reversa_deja_deuda_negativa', message = c_prestamo;
       end if;
     end if;

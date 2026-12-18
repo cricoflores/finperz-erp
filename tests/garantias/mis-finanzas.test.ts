@@ -5782,7 +5782,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
     const txA = conPostgres(async (bd) => {
       await bd.begin(async (tx) => {
         await tx`select set_config('request.jwt.claims', ${claims}, true)`;
-        await tx`select finperz_privado.revertir_asiento(${aporte.asiento_personal_id}::uuid, ${hoy}::date, 'Reversa personal concurrente', 'persona', 'app')`;
+        await tx`select finperz_privado.revertir_asiento(${aporte.asiento_negocio_id}::uuid, ${hoy}::date, 'Reversa negocio concurrente', 'persona', 'app')`;
         avisar();
         await esperarLiberacion;
       });
@@ -5793,7 +5793,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
     try {
       await conPostgres(async (bd) => {
         await bd.begin(async (tx) => {
-          await tx`select 1 from public.libros where id = ${negLibroId}::uuid for update nowait`;
+          await tx`select 1 from public.libros where id = ${negLibroId}::uuid for key share nowait`;
         });
       });
     } catch (err) {
@@ -5803,6 +5803,205 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       await txA;
     }
     expect(bloqueado, 'El libro del negocio se bloquea FOR UPDATE y serializa las reversas.').toBe(true);
+  }, 30_000);
+
+  test('Parte 1/3 B1 · compensada frena reversa en sin_libro_personal, pendiente_personal y devolución pendiente_personal', async () => {
+    const hoy = await hoyArgentina();
+    const correo = `p1.b1-${randomUUID().slice(0, 8)}@ejemplo.test`;
+    const sesion = await entrar(correo, true);
+    const actor = await UsuarioAutenticado.desdeToken(sesion.token, 'app');
+    await ejecutarComando(actor, 'inicializar_mis_finanzas', randomUUID(), {
+      nombre: 'Nelly Inventada',
+    });
+    const estado = await consultarMisFinanzas(actor, hoy.slice(0, 7));
+    const efectivo = estado.cuentas.find((c) => c.grupo === 'efectivo')!;
+
+    const correoSin = `p1.b1sin-${randomUUID().slice(0, 8)}@ejemplo.test`;
+    const sesionSin = await entrar(correoSin, true);
+    const actorSin = await UsuarioAutenticado.desdeToken(sesionSin.token, 'app');
+
+    const mensajeAporte = 'No se puede revertir este aporte todavía: hay retiros o devoluciones posteriores de este negocio que dependen de él. Revertí primero esos y volvé a intentar.';
+    const mensajePrestamo = 'No se puede revertir este préstamo todavía: hay devoluciones posteriores de este negocio que dependen de él. Revertí primero esas y volvé a intentar.';
+    const prohibido = /\d{2}\/\d{2}\/\d{4}|\$\s*\d|[0-9a-f]{8}-[0-9a-f]{4}/i;
+
+    const tipos = [
+      { tipo: 'aporte', devolucion: 'retiro', rol: 'inversion_negocios', monto: '3000000', mensaje: mensajeAporte },
+      { tipo: 'prestamo_a_negocio', devolucion: 'devolucion_prestamo_a_negocio', rol: 'prestamos_a_negocios', monto: '5000000', mensaje: mensajePrestamo },
+      { tipo: 'prestamo_de_negocio', devolucion: 'devolucion_prestamo_de_negocio', rol: 'deudas_con_negocios', monto: '3000000', mensaje: mensajePrestamo },
+    ] as const;
+    const cuits = ['20444444518', '20444444526', '20444444534', '20444444542', '20444444550', '20444444569'];
+
+    async function negocio(
+      token: string, dueno: UsuarioAutenticado, nombre: string, cuit: string, conContador: boolean,
+    ) {
+      const neg = await conEstado(
+        crearSujeto(solicitud(token, '/sujetos', 'POST', {
+          nombre, tipo: 'persona_humana', cuit, condicion: 'monotributo', categoria: 'C', desde: '2026-01-01',
+        })),
+        201,
+      );
+      const suj = (await consultarSujeto(dueno, neg.id, null)) as unknown as {
+        libros: { id: string; nombre: string }[];
+      };
+      const libroId = suj.libros.find((l) => l.nombre === 'Negocio')!.id;
+      await ejecutarComando(dueno, 'cargar_plan_gastronomia', randomUUID(), { libro_id: libroId });
+      if (conContador) {
+        await conPostgres((bd) => bd`
+          insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+          values (${neg.id}::uuid, ${contadorSesion.id}::uuid, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])
+        `);
+      }
+      const [ctas] = await conPostgres((bd) => bd<{ caja_id: string }[]>`
+        select id as caja_id from public.cuentas where libro_id = ${libroId}::uuid and rol = 'caja'
+      `);
+      return { sujetoId: neg.id as string, libroId, cajaId: ctas.caja_id };
+    }
+
+    async function intentarReversa(quien: UsuarioAutenticado, asientoId: string): Promise<string> {
+      try {
+        await ejecutarComando(quien, 'revertir_asiento', randomUUID(), {
+          asiento_id: asientoId, fecha: hoy, motivo: 'Intento revertir compensada B1',
+        });
+        return '';
+      } catch (err) {
+        return err instanceof Error ? err.message : String(err);
+      }
+    }
+
+    async function estadoEspejo(asientoId: string): Promise<string> {
+      const [row] = await conPostgres((bd) => bd<{ estado_espejo: string }[]>`
+        select estado_espejo from public.operaciones_vinculadas where asiento_negocio_id = ${asientoId}::uuid
+      `);
+      return row.estado_espejo;
+    }
+
+    // Vía 1: sin_libro_personal, negocio operando sin Mis finanzas activado.
+    for (const [i, caso] of tipos.entries()) {
+      const neg = await negocio(sesionSin.token, actorSin, `Taller B1 Sin Libro ${i}`, cuits[i], false);
+      const orig = (await ejecutarComando(actorSin, 'registrar_operacion_vinculada', randomUUID(), {
+        tipo: caso.tipo, negocio_libro_id: neg.libroId, cuenta_negocio_id: neg.cajaId,
+        fecha: hoy, monto_centavos: caso.monto,
+      })) as { asiento_negocio_id: string };
+      expect(await estadoEspejo(orig.asiento_negocio_id), `sin_libro_personal en ${caso.tipo}`).toBe('sin_libro_personal');
+      const dev = (await ejecutarComando(actorSin, 'registrar_operacion_vinculada', randomUUID(), {
+        tipo: caso.devolucion, negocio_libro_id: neg.libroId, cuenta_negocio_id: neg.cajaId,
+        fecha: hoy, monto_centavos: caso.monto,
+      })) as { asiento_negocio_id: string };
+      expect(await estadoEspejo(dev.asiento_negocio_id)).toBe('sin_libro_personal');
+      const msg = await intentarReversa(actorSin, orig.asiento_negocio_id);
+      expect(msg, 'B1: compensada sin_libro_personal se rechaza con 409.').toBe(caso.mensaje);
+      expect(msg, `B1: sin_libro_personal no filtra datos (${caso.tipo}).`).not.toMatch(prohibido);
+      const [rev] = await conPostgres((bd) => bd<{ n: number }[]>`
+        select count(*)::int as n from public.asientos where revierte_a = ${orig.asiento_negocio_id}::uuid
+      `);
+      expect(rev.n, `B1: sin_libro_personal no escribe reversa (${caso.tipo}).`).toBe(0);
+    }
+
+    // Vía 2: operación y devolución pendiente_personal cargadas por el contador.
+    for (const [i, caso] of tipos.entries()) {
+      const neg = await negocio(sesion.token, actor, `Taller B1 Pendiente ${i}`, cuits[i], true);
+      const orig = (await ejecutarComando(contadorActor, 'registrar_operacion_vinculada', randomUUID(), {
+        tipo: caso.tipo, negocio_libro_id: neg.libroId, cuenta_negocio_id: neg.cajaId,
+        fecha: hoy, monto_centavos: caso.monto,
+      })) as { asiento_negocio_id: string };
+      expect(await estadoEspejo(orig.asiento_negocio_id), `pendiente_personal en ${caso.tipo}`).toBe('pendiente_personal');
+      const dev = (await ejecutarComando(contadorActor, 'registrar_operacion_vinculada', randomUUID(), {
+        tipo: caso.devolucion, negocio_libro_id: neg.libroId, cuenta_negocio_id: neg.cajaId,
+        fecha: hoy, monto_centavos: caso.monto,
+      })) as { asiento_negocio_id: string };
+      expect(await estadoEspejo(dev.asiento_negocio_id)).toBe('pendiente_personal');
+      const msg = await intentarReversa(actor, orig.asiento_negocio_id);
+      expect(msg, 'B1: compensada pendiente_personal se rechaza con 409.').toBe(caso.mensaje);
+      const [rev] = await conPostgres((bd) => bd<{ n: number }[]>`
+        select count(*)::int as n from public.asientos where revierte_a = ${orig.asiento_negocio_id}::uuid
+      `);
+      expect(rev.n, `B1: pendiente_personal no escribe reversa (${caso.tipo}).`).toBe(0);
+    }
+
+    // Vía 3: operación completo con devolución pendiente_personal.
+    for (const [i, caso] of tipos.entries()) {
+      const neg = await negocio(sesion.token, actor, `Taller B1 DevPend ${i}`, cuits[i + 3], true);
+      const orig = (await ejecutarComando(actor, 'registrar_operacion_vinculada', randomUUID(), {
+        tipo: caso.tipo, negocio_libro_id: neg.libroId, cuenta_negocio_id: neg.cajaId,
+        cuenta_personal_id: efectivo.id, fecha: hoy, monto_centavos: caso.monto,
+      })) as { asiento_negocio_id: string };
+      expect(await estadoEspejo(orig.asiento_negocio_id), `completo en ${caso.tipo}`).toBe('completo');
+      const dev = (await ejecutarComando(contadorActor, 'registrar_operacion_vinculada', randomUUID(), {
+        tipo: caso.devolucion, negocio_libro_id: neg.libroId, cuenta_negocio_id: neg.cajaId,
+        fecha: hoy, monto_centavos: caso.monto,
+      })) as { asiento_negocio_id: string };
+      expect(await estadoEspejo(dev.asiento_negocio_id), `devolución pendiente_personal en ${caso.tipo}`).toBe('pendiente_personal');
+      const msg = await intentarReversa(actor, orig.asiento_negocio_id);
+      expect(msg, 'B1: devolución pendiente_personal se rechaza con 409.').toBe(caso.mensaje);
+      const [rev] = await conPostgres((bd) => bd<{ n: number }[]>`
+        select count(*)::int as n from public.asientos where revierte_a = ${orig.asiento_negocio_id}::uuid
+      `);
+      expect(rev.n, `B1: devolución pendiente_personal no escribe reversa (${caso.tipo}).`).toBe(0);
+    }
+  }, 90_000);
+
+  test('Parte 1/3 B2 · orden de bloqueo único al revertir la pata personal', async () => {
+    const hoy = await hoyArgentina();
+    const correo = `p1.orden-${randomUUID().slice(0, 8)}@ejemplo.test`;
+    const sesion = await entrar(correo, true);
+    const actor = await UsuarioAutenticado.desdeToken(sesion.token, 'app');
+    await ejecutarComando(actor, 'inicializar_mis_finanzas', randomUUID(), { nombre: 'Otilia Inventada' });
+    const estado = await consultarMisFinanzas(actor, hoy.slice(0, 7));
+    const efectivo = estado.cuentas.find((c) => c.grupo === 'efectivo')!;
+
+    const neg = await conEstado(
+      crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
+        nombre: 'Taller P1 Orden', tipo: 'persona_humana', cuit: '20444444526',
+        condicion: 'monotributo', categoria: 'C', desde: '2026-01-01',
+      })),
+      201,
+    );
+    const suj = (await consultarSujeto(actor, neg.id, null)) as unknown as { libros: { id: string; nombre: string }[] };
+    const negLibroId = suj.libros.find((l) => l.nombre === 'Negocio')!.id;
+    await ejecutarComando(actor, 'cargar_plan_gastronomia', randomUUID(), { libro_id: negLibroId });
+    const [ctas] = await conPostgres((bd) => bd<{ caja_id: string }[]>`
+      select id as caja_id from public.cuentas where libro_id = ${negLibroId}::uuid and rol = 'caja'
+    `);
+
+    const aporte = (await ejecutarComando(actor, 'registrar_operacion_vinculada', randomUUID(), {
+      tipo: 'aporte', negocio_libro_id: negLibroId, cuenta_negocio_id: ctas.caja_id, cuenta_personal_id: efectivo.id,
+      fecha: hoy, monto_centavos: '3000000',
+    })) as { asiento_negocio_id: string; asiento_personal_id: string };
+
+    const claims = JSON.stringify({ sub: sesion.id, role: 'authenticated', aal: 'aal2', actor_tipo: 'persona', canal: 'app' });
+    let avisar!: () => void;
+    const bloqueoTomado = new Promise<void>((resolve) => { avisar = resolve; });
+    let soltar!: () => void;
+    const esperarLiberacion = new Promise<void>((resolve) => { soltar = resolve; });
+    const txA = conPostgres(async (bd) => {
+      await bd.begin(async (tx) => {
+        await tx`select 1 from public.libros where id = ${negLibroId}::uuid for update`;
+        avisar();
+        await esperarLiberacion;
+      });
+    });
+    await bloqueoTomado;
+
+    let error = '';
+    try {
+      await conPostgres(async (bd) => {
+        await bd.begin(async (tx) => {
+          await tx`select set_config('lock_timeout', '500ms', true)`;
+          await tx`select set_config('request.jwt.claims', ${claims}, true)`;
+          await tx`select finperz_privado.revertir_asiento(${aporte.asiento_personal_id}::uuid, ${hoy}::date, 'Reversa pata personal sin bloqueo negocio', 'persona', 'app')`;
+        });
+      });
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    } finally {
+      soltar();
+      await txA;
+    }
+    expect(error, 'B2: la pata personal no toma el libro del negocio (sin deadlock).').toBe('');
+    const [rev] = await conPostgres((bd) => bd<{ n: number }[]>`
+      select count(*)::int as n from public.asientos where revierte_a = ${aporte.asiento_personal_id}::uuid
+    `);
+    expect(rev.n).toBe(1);
   }, 30_000);
 
 });

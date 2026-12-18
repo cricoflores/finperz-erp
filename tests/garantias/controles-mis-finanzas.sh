@@ -183,5 +183,7 @@ probar_control_sql tests/garantias/controles/mis-finanzas-b1-sin-coordinar-altas
 probar_control_sql tests/garantias/controles/mis-finanzas-p1-sin-control-compensada.patch 'Parte 1/3 B2/G5' 'La operación compensada se rechaza con 409.'
 probar_control_sql tests/garantias/controles/mis-finanzas-p1-formula-sin-pendientes.patch 'Parte 1/3 B2/G5' 'La fórmula única resta el aporte pendiente simultáneo.'
 probar_control_sql tests/garantias/controles/mis-finanzas-p1-sin-lock-libro-negocio.patch 'Parte 1/3 · bloqueo explícito FOR UPDATE' 'El libro del negocio se bloquea FOR UPDATE y serializa las reversas.'
+probar_control_sql tests/garantias/controles/mis-finanzas-p1-b1-piso-comercial.patch 'Parte 1/3 B1' 'B1: compensada sin_libro_personal se rechaza con 409.'
+probar_control_sql tests/garantias/controles/mis-finanzas-p1-b2-orden-bloqueo.patch 'Parte 1/3 B2 · orden de bloqueo' 'B2: la pata personal no toma el libro del negocio (sin deadlock).'
 probar_control_sql tests/garantias/controles/mis-finanzas-p1-g5-mensaje-con-fecha-monto.patch 'Parte 1/3 B2/G5' 'El 409 por compensada no filtra fecha ni monto.'
 comprobar_arbol_limpio
