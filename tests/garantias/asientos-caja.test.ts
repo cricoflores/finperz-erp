@@ -1309,7 +1309,7 @@ test('R1-B (#86 criterios 1-5, 9-13, 15-17) · importador MP: traspasos 1-a-1, t
   expect(caja.id).toBeTruthy();
 });
 
-test('R1-B (mejoras de PR #104) · tipo_cuenta en GET /cuentas, drop migrar_tipos_cuenta_qr, M13, M7, M4+M8+M6+M-a y M2', async () => {
+test('R1-B (mejoras de PR #104) · tipo_cuenta en GET /cuentas, drop migrar_tipos_cuenta_qr, M13 y M7', async () => {
   // 1. Verificar drop function de migrar_tipos_cuenta_qr() y exposición de tipo_cuenta en GET /cuentas.
   const { persona, sujeto, libro } = await libroR1B();
   await conPostgres(async (bd) => {
@@ -1358,7 +1358,10 @@ test('R1-B (mejoras de PR #104) · tipo_cuenta en GET /cuentas, drop migrar_tipo
     fecha: '2026-11-07', motivo: 'Reparto clientes', subcuentas: [{ nombre: 'Cliente A', importe: '25000', tipo_cuenta: 'cc_clientes' }],
   }), contexto(ccRubro.id)), 200);
   expect(conv.subcuentas[0].tipo_cuenta).toBe('cc_clientes');
+  expect(sujeto).toBeTruthy();
+});
 
+test('R1-B (mejoras de PR #104) · M8 por cuenta_id en filas_de_apertura (4b)', async () => {
   // 4b. B-d #2 (M8 por cuenta_id en filas_de_apertura, :326): una billetera MP previa con nombre distinto
   // («Billetera Cobros Ejemplo · disponible») y SIN billeteras_proveedor en estructura debe reconocerse como
   // es_mercado_pago = true por su cuenta_id; si se quita la rama por cuenta_id, queda false.
@@ -1385,7 +1388,9 @@ test('R1-B (mejoras de PR #104) · tipo_cuenta en GET /cuentas, drop migrar_tipo
       '      when false then');
     await expect(comprobarM8PorCuentaId(tx)).rejects.toThrow(/expected false to be true/);
   });
+});
 
+test('R1-B (mejoras de PR #104) · M4+M8+M-a: abrir_libro reutiliza el par MP previo', async () => {
   // 4. M4 + M8/M-d + M-a: en un libro nuevo, crear par MP con nombre «MP Local Centro» antes de abrir
   // y declarar billetera con proveedor estructurado 'mercado_pago' -> abrir_libro la reutiliza sin crear un segundo par.
   const otro = await libroR1B({
@@ -1413,7 +1418,9 @@ test('R1-B (mejoras de PR #104) · tipo_cuenta en GET /cuentas, drop migrar_tipo
     expect(await bd`select id from public.billeteras_mp where libro_id = ${otro.libro}`).toHaveLength(1);
     expect(await bd`select id from public.cuentas where libro_id = ${otro.libro} and tipo_cuenta = 'pasarela_cobro'`).toHaveLength(pasarelasAntes);
   });
+});
 
+test('R1-B (mejoras de PR #104) · M6: billetera MP sin QR crea solo la disponible', async () => {
   // 5. M6/M-b: billetera MP sin QR/Point en estructura -> abrir_libro crea solo disponible, sin «· a acreditar» vacía.
   const sinQr = await libroR1B({
     ...estructuraBase,
@@ -1434,7 +1441,9 @@ test('R1-B (mejoras de PR #104) · tipo_cuenta en GET /cuentas, drop migrar_tipo
     expect(await bd`select id from public.billeteras_mp where libro_id = ${sinQr.libro}`).toHaveLength(0);
     expect(await bd`select id from public.cuentas where libro_id = ${sinQr.libro} and tipo_cuenta = 'pasarela_cobro'`).toHaveLength(0);
   });
+});
 
+test('R1-B (mejoras de PR #104) · M-f: backfill ante cuenta MP huérfana sin tipo', async () => {
   // 6. M-f (Arquitecto): migración limpia ante cuenta MP huérfana sin tipo en libro sin abrir y con mapa invalidado.
   const huerfano = await libroR1B();
   const saldosHuerfano = await cuentaDe(huerfano.persona, huerfano.libro, '1.1.01.06');
@@ -1474,8 +1483,6 @@ test('R1-B (mejoras de PR #104) · tipo_cuenta en GET /cuentas, drop migrar_tipo
   await enTransaccionDePrueba(async (tx) => {
     await expect(comprobarBackfillMf(tx, bloqueSinMf)).rejects.toThrow(/pasarela_cobro/);
   });
-
-  expect(sujeto).toBeTruthy();
 });
 
 test('R1-B (G7) · auditoría y control negativo en todas las escrituras nuevas (resumen Fudo, descartes, cuenta corriente, consumo interno, importador MP, propinas y reparto)', async () => {
