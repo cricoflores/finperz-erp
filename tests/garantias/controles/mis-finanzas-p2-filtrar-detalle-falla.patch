@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+--- a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
++++ b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+@@ -133,7 +133,7 @@
+   v_haber uuid;
+   v_asiento public.asientos;
+   v_sujeto_personal uuid;
+-  c_error constant text := 'No se pudo completar la reversa. Avisale al titular del negocio.';
++  c_error constant text := 'No se pudo completar la reversa. Avisale al titular del negocio. Fecha 01/06/2026 por $ 30.000,00.';
+ begin
+   if new.revierte_a is null then
+     return new;

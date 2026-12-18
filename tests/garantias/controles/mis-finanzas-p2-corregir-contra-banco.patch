@@ -1,0 +1,16 @@
+diff --git a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+--- a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
++++ b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+@@ -180,6 +180,12 @@
+       raise exception 'cuenta espejo no disponible';
+     end if;
+ 
++    -- Control negativo: corrige contra una cuenta propia de Banco en vez del espejo.
++    v_espejo.id := (select id from public.cuentas
++      where libro_id = v_op.personal_libro_id
++        and padre_id = (select id from public.cuentas where libro_id = v_op.personal_libro_id and rol = 'bancos_billeteras_personal')
++        and activa order by codigo limit 1);
++
+     v_monto := case when v_op.tipo = 'retiro'
+       then v_op.monto_devolucion_centavos else v_op.monto_total_centavos end;
+     if v_monto <= 0 then

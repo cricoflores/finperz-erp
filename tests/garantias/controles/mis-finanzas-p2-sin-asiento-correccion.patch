@@ -1,0 +1,14 @@
+diff --git a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+--- a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
++++ b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+@@ -148,8 +148,8 @@
+     return new;
+   end if;
+ 
+-  -- Retiro 100 % ganancia: devolución $ 0, no se asienta nada y la marca queda vacía.
+-  if v_op.tipo = 'retiro' and v_op.monto_devolucion_centavos = 0 then
++  -- Control negativo: sacar el asiento de corrección personal.
++  if v_op.tipo is not null then
+     return new;
+   end if;
+ 

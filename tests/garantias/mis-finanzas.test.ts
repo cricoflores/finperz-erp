@@ -2838,7 +2838,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
     expect(retiroNuevo.monto_devolucion_centavos).toBe('7000000');
   }, 45_000);
 
-  test('Reversa rv7: revertir una operación incluida_en_apertura se rechaza con 409 (Experto #3, decisión CEO)', async () => {
+  test('Reversa rv7: revertir una operación incluida_en_apertura corrige el libro personal (Parte 2/3)', async () => {
     const hoy = await hoyArgentina();
     const ayer = new Date(`${hoy}T12:00:00Z`);
     ayer.setUTCDate(ayer.getUTCDate() - 1);
@@ -2902,22 +2902,33 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
     `);
     expect(op.estado_espejo).toBe('incluida_en_apertura');
 
-    // Si el contador intenta revertir ese asiento en el negocio, se rechaza con 409 y mensaje claro (sin mencionar Mis finanzas ni «ficha»).
-    await expect(
-      ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
-        asiento_id: aportePrevio.asiento_negocio_id,
-        fecha: hoy,
-        motivo: 'Intento de reversa sobre operación incluida en apertura',
-      }),
-    ).rejects.toMatchObject({
-      codigo: 'conflicto',
-      message: expect.stringMatching(/no se puede revertir todavía\. Avisale al titular/i),
+    // Al revertir el asiento del negocio, rv7 ya no existe: se genera la corrección personal automática.
+    await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
+      asiento_id: aportePrevio.asiento_negocio_id,
+      fecha: hoy,
+      motivo: 'Reversa sobre operación incluida en apertura',
     });
+
+    const [corregida] = await conPostgres((bd) => bd<{
+      personal_libro_id: string; asiento_correccion_id: string; correccion_libro_id: string;
+      correccion_tipo: string; actor_tipo: string; aprobado_por: string | null;
+    }[]>`
+      select ov.personal_libro_id, ov.asiento_correccion_id, a.libro_id as correccion_libro_id,
+        a.tipo as correccion_tipo, a.actor_tipo, a.aprobado_por
+      from public.operaciones_vinculadas ov
+      join public.asientos a on a.id = ov.asiento_correccion_id
+      where ov.asiento_negocio_id = ${aportePrevio.asiento_negocio_id}::uuid
+    `);
+    expect(corregida, 'Parte 2/3: la reversa de incluida_en_apertura genera corrección personal.').toBeDefined();
+    expect(corregida.correccion_libro_id).toBe(corregida.personal_libro_id);
+    expect(corregida.correccion_tipo).toBe('manual');
+    expect(corregida.actor_tipo).toBe('proceso');
+    expect(corregida.aprobado_por).toBeNull();
 
     const [reversas] = await conPostgres((bd) => bd<{ cantidad: string }[]>`
       select count(*)::text as cantidad from public.asientos where revierte_a = ${aportePrevio.asiento_negocio_id}::uuid
     `);
-    expect(reversas.cantidad).toBe('0');
+    expect(reversas.cantidad).toBe('1');
   }, 45_000);
 
   test('Medio de pago obligatorio (Codex #1): rechaza cuenta de ingresos en operaciones con el titular sin escribir en ningún libro', async () => {
@@ -5761,7 +5772,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
     } catch (err) {
       msg = err instanceof Error ? err.message : String(err);
     }
-    expect(msg).toMatch(/no se puede revertir todavía/i);
+    expect(msg).toMatch(/no se puede revertir este aporte todavía: hay retiros o devoluciones posteriores/i);
     expect(msg).not.toMatch(/\d{2}\/\d{2}\/\d{4}|\$\s*\d/);
     const [rev] = await conPostgres((bd) => bd<{ n: number }[]>`
       select count(*)::int as n from public.asientos where revierte_a = ${aporte.asiento_negocio_id}::uuid
