@@ -1,0 +1,25 @@
+diff --git a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+--- a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
++++ b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+@@ -95,20 +95,7 @@
+   v_fecha date;
+   v_mes date;
+ begin
+-  select greatest(p_fecha_base, l.fecha_arranque) into v_fecha
+-  from public.libros l where l.id = p_libro_personal;
+-  if v_fecha is null then
+-    raise sqlstate 'FZ400' using message = 'Libro personal inexistente.';
+-  end if;
+-  v_mes := date_trunc('month', v_fecha::timestamp)::date;
+-  while exists (
+-    select 1 from public.periodos p
+-    where p.libro_id = p_libro_personal and p.mes = v_mes and p.aprobado_por is not null
+-  ) loop
+-    v_mes := (v_mes + interval '1 month')::date;
+-    v_fecha := v_mes;
+-  end loop;
+-  return v_fecha;
++  return p_fecha_base;
+ end;
+ $$;
+ 

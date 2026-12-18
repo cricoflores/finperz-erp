@@ -1,0 +1,11 @@
+diff --git a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+--- a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
++++ b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+@@ -188,6 +188,7 @@
+     join public.renglones r on r.asiento_id = new.revierte_a
+     join public.cuentas c on c.id = r.cuenta_id
+     where l.id = new.libro_id and l.plan = 'personal' and c.negocio_id is not null
++    and false
+   ) and not exists (
+     select 1 from public.operaciones_vinculadas ov where ov.asiento_personal_id = new.revierte_a
+   ) then
