@@ -137,6 +137,7 @@ export default async function PaginaMovimientos({
           <Link className="boton boton--secundario" href={`/mayor?libro=${encodeURIComponent(activo.libroId)}&mes=${encodeURIComponent(mesActual)}`}>Mayor</Link>
           <Link className="boton boton--secundario" href={`/resultado?libro=${encodeURIComponent(activo.libroId)}&mes=${encodeURIComponent(mesActual)}`}>Resultado</Link>
           <Link className="boton boton--secundario" href={`/bandeja?libro=${encodeURIComponent(activo.libroId)}`}>Bandeja</Link>
+          <Link className="boton boton--secundario" href={`/arqueo?${new URLSearchParams({ libro: activo.libroId, mes: mesActual })}`}>Arqueos de caja</Link>
         </nav>
 
         <p className="etiqueta">/ Movimientos (libro diario) · {activo.negocio} :</p>
