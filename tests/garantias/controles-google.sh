@@ -16,21 +16,25 @@ comprobar_arbol_limpio
 mkdir -p .cache
 temporal=$(mktemp -d "$PWD/.cache/controles-google.XXXXXXXX")
 parche_aplicado=""
-necesita_reset_db=false
+base_sucia=false
+
+reiniciar_base() {
+  pnpm exec supabase db reset --no-seed ${FINPERZ_SUPABASE_WORKDIR:+--workdir "$FINPERZ_SUPABASE_WORKDIR"} >/dev/null
+  base_sucia=false
+}
 
 restaurar() {
   if [[ -n "$parche_aplicado" ]]; then
     git apply -R "$parche_aplicado"
     parche_aplicado=""
   fi
-  if [[ "$necesita_reset_db" == true ]]; then
-    pnpm exec supabase db reset --no-seed ${FINPERZ_SUPABASE_WORKDIR:+--workdir "$FINPERZ_SUPABASE_WORKDIR"} >/dev/null
-    necesita_reset_db=false
-  fi
 }
 
 limpiar() {
   restaurar
+  if [[ "$base_sucia" == true ]]; then
+    reiniciar_base
+  fi
   rm -rf -- "$temporal"
 }
 
@@ -79,6 +83,9 @@ probar_control_ts() {
   local parche=$1 prueba=$2 asercion=$3
   local informe="$temporal/$(basename "$parche").json"
   echo "Control negativo (TS): $parche"
+  if [[ "$base_sucia" == true ]]; then
+    reiniciar_base
+  fi
   git apply "$parche"
   parche_aplicado="$parche"
 
@@ -99,8 +106,8 @@ probar_control_sql() {
   echo "Control negativo (SQL): $parche"
   git apply "$parche"
   parche_aplicado="$parche"
-  necesita_reset_db=true
-  pnpm exec supabase db reset --no-seed ${FINPERZ_SUPABASE_WORKDIR:+--workdir "$FINPERZ_SUPABASE_WORKDIR"} >/dev/null
+  reiniciar_base
+  base_sucia=true
 
   if pnpm exec vitest run tests/garantias/ingreso-google.test.ts -t "$prueba" \
     --reporter=default --reporter=json --outputFile="$informe"; then

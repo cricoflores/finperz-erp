@@ -5640,15 +5640,18 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
     expect(await saldoEspejoPersonal(init.libro_id, negA.sujetoId, 'inversion_negocios')).toBe('0');
 
     let msgAporte = '';
+    let codigoAporte = '';
     try {
       await ejecutarComando(actor, 'revertir_asiento', randomUUID(), {
         asiento_id: aporteA.asiento_negocio_id, fecha: hoy, motivo: 'Intento revertir aporte compensado',
       });
     } catch (err) {
       msgAporte = err instanceof Error ? err.message : String(err);
+      codigoAporte = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
     }
     expect(msgAporte, 'El 409 por compensada no filtra fecha ni monto.').not.toMatch(prohibido);
     expect(msgAporte, 'La operación compensada se rechaza con 409.').toBe(mensajeAporte);
+    expect(codigoAporte).toBe('conflicto');
     const [revAporte] = await conPostgres((bd) => bd<{ n: number }[]>`
       select count(*)::int as n from public.asientos where revierte_a = ${aporteA.asiento_negocio_id}::uuid
     `);
@@ -5689,15 +5692,18 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       expect(await saldoEspejoEsperado(neg.libroId, caso.rol)).toBe('0');
       expect(await saldoEspejoPersonal(init.libro_id, neg.sujetoId, caso.rol)).toBe('0');
       let msg = '';
+      let codigo = '';
       try {
         await ejecutarComando(actor, 'revertir_asiento', randomUUID(), {
           asiento_id: prestamo.asiento_negocio_id, fecha: hoy, motivo: `Intento revertir ${caso.tipo} compensado`,
         });
       } catch (err) {
         msg = err instanceof Error ? err.message : String(err);
+        codigo = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
       expect(msg, 'El 409 por compensada no filtra fecha ni monto.').not.toMatch(prohibido);
       expect(msg, 'La operación compensada se rechaza con 409.').toBe(mensajePrestamo);
+      expect(codigo).toBe('conflicto');
       const [rev] = await conPostgres((bd) => bd<{ n: number }[]>`
         select count(*)::int as n from public.asientos where revierte_a = ${prestamo.asiento_negocio_id}::uuid
       `);
@@ -5765,15 +5771,18 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
     expect(await saldoEspejoPersonal(init.libro_id, neg.id, 'inversion_negocios')).toBe('0');
 
     let msg = '';
+    let codigo = '';
     try {
       await ejecutarComando(actor, 'revertir_asiento', randomUUID(), {
         asiento_id: aporte.asiento_negocio_id, fecha: hoy, motivo: 'Intento revertir aporte incluida',
       });
     } catch (err) {
       msg = err instanceof Error ? err.message : String(err);
+      codigo = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
     }
     expect(msg).toMatch(/no se puede revertir este aporte todavía: hay retiros o devoluciones posteriores/i);
     expect(msg).not.toMatch(/\d{2}\/\d{2}\/\d{4}|\$\s*\d/);
+    expect(codigo).toBe('conflicto');
     const [rev] = await conPostgres((bd) => bd<{ n: number }[]>`
       select count(*)::int as n from public.asientos where revierte_a = ${aporte.asiento_negocio_id}::uuid
     `);
@@ -5892,14 +5901,17 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       return { sujetoId: neg.id as string, libroId, cajaId: ctas.caja_id };
     }
 
-    async function intentarReversa(quien: UsuarioAutenticado, asientoId: string): Promise<string> {
+    async function intentarReversa(quien: UsuarioAutenticado, asientoId: string): Promise<{ mensaje: string; codigo: string }> {
       try {
         await ejecutarComando(quien, 'revertir_asiento', randomUUID(), {
           asiento_id: asientoId, fecha: hoy, motivo: 'Intento revertir compensada B1',
         });
-        return '';
+        return { mensaje: '', codigo: '' };
       } catch (err) {
-        return err instanceof Error ? err.message : String(err);
+        return {
+          mensaje: err instanceof Error ? err.message : String(err),
+          codigo: err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '',
+        };
       }
     }
 
@@ -5923,9 +5935,10 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         fecha: hoy, monto_centavos: caso.monto,
       })) as { asiento_negocio_id: string };
       expect(await estadoEspejo(dev.asiento_negocio_id)).toBe('sin_libro_personal');
-      const msg = await intentarReversa(actorSin, orig.asiento_negocio_id);
+      const { mensaje: msg, codigo } = await intentarReversa(actorSin, orig.asiento_negocio_id);
       expect(msg, 'B1: compensada sin_libro_personal se rechaza con 409.').toBe(caso.mensaje);
       expect(msg, `B1: sin_libro_personal no filtra datos (${caso.tipo}).`).not.toMatch(prohibido);
+      expect(codigo).toBe('conflicto');
       const [rev] = await conPostgres((bd) => bd<{ n: number }[]>`
         select count(*)::int as n from public.asientos where revierte_a = ${orig.asiento_negocio_id}::uuid
       `);
@@ -5945,8 +5958,9 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         fecha: hoy, monto_centavos: caso.monto,
       })) as { asiento_negocio_id: string };
       expect(await estadoEspejo(dev.asiento_negocio_id)).toBe('pendiente_personal');
-      const msg = await intentarReversa(actor, orig.asiento_negocio_id);
+      const { mensaje: msg, codigo } = await intentarReversa(actor, orig.asiento_negocio_id);
       expect(msg, 'B1: compensada pendiente_personal se rechaza con 409.').toBe(caso.mensaje);
+      expect(codigo).toBe('conflicto');
       const [rev] = await conPostgres((bd) => bd<{ n: number }[]>`
         select count(*)::int as n from public.asientos where revierte_a = ${orig.asiento_negocio_id}::uuid
       `);
@@ -5966,8 +5980,9 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         fecha: hoy, monto_centavos: caso.monto,
       })) as { asiento_negocio_id: string };
       expect(await estadoEspejo(dev.asiento_negocio_id), `devolución pendiente_personal en ${caso.tipo}`).toBe('pendiente_personal');
-      const msg = await intentarReversa(actor, orig.asiento_negocio_id);
+      const { mensaje: msg, codigo } = await intentarReversa(actor, orig.asiento_negocio_id);
       expect(msg, 'B1: devolución pendiente_personal se rechaza con 409.').toBe(caso.mensaje);
+      expect(codigo).toBe('conflicto');
       const [rev] = await conPostgres((bd) => bd<{ n: number }[]>`
         select count(*)::int as n from public.asientos where revierte_a = ${orig.asiento_negocio_id}::uuid
       `);
