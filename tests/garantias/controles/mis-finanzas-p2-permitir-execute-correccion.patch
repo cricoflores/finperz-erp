@@ -1,0 +1,9 @@
+diff --git a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+--- a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
++++ b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+@@ -251,3 +251,5 @@
+ -- 4. Retiro del rechazo provisorio rv7: la reversa de incluida_en_apertura ya se corrige sola.
+ drop trigger if exists asientos_proteger_operacion_incluida_en_apertura on public.asientos;
+ drop function if exists finperz_privado.proteger_operacion_incluida_en_apertura();
++
++grant execute on function finperz_privado.corregir_reversa_apertura() to authenticated;

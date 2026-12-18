@@ -94,6 +94,7 @@ probar_control_ts() {
 
 probar_control_sql() {
   local parche=$1 prueba=$2 asercion=$3
+  local archivo=${4:-tests/garantias/mis-finanzas.test.ts}
   local informe="$temporal/$(basename "$parche").json"
   echo "Control negativo (SQL): $parche"
   git apply "$parche"
@@ -101,7 +102,7 @@ probar_control_sql() {
   necesita_reset_db=true
   pnpm exec supabase db reset --no-seed ${FINPERZ_SUPABASE_WORKDIR:+--workdir "$FINPERZ_SUPABASE_WORKDIR"} >/dev/null
 
-  if pnpm exec vitest run tests/garantias/mis-finanzas.test.ts -t "$prueba" \
+  if pnpm exec vitest run "$archivo" -t "$prueba" \
     --reporter=default --reporter=json --outputFile="$informe"; then
     echo "La prueba siguió verde al aplicar $parche." >&2
     return 1
@@ -153,7 +154,7 @@ probar_control_sql tests/garantias/controles/mis-finanzas-r1-reversa-descarta-pr
 probar_control_sql tests/garantias/controles/mis-finanzas-rv2-reversa-no-toca-confirmada.patch 'revertir asiento del negocio descarta sola la propuesta pendiente' "expected 'descartada' to be 'confirmada'"
 probar_control_sql tests/garantias/controles/mis-finanzas-rv6-inicializar-ignora-revertidas.patch 'Reversa rv6: inicializar_mis_finanzas ignora operaciones vinculadas' 'to have a length of +0'
 probar_control_sql tests/garantias/controles/mis-finanzas-rv5-disponibles-ignora-retiro-revertido.patch 'Reversa rv5: disponibles_negocio_para_retiro ignora retiros' "expected '0' to be '5000000'"
-probar_control_sql tests/garantias/controles/mis-finanzas-rv7-reversa-incluida-en-apertura.patch 'Reversa rv7: revertir una operación incluida_en_apertura' 'promise resolved'
+probar_control_sql tests/garantias/controles/mis-finanzas-rv7-reversa-incluida-en-apertura.patch 'Reversa rv7: revertir una operación incluida_en_apertura' 'Parte 2/3: la reversa de incluida_en_apertura genera corrección personal.'
 probar_control_sql tests/garantias/controles/mis-finanzas-v5-cuenta-negocio-medio-pago.patch 'Medio de pago obligatorio' 'promise resolved'
 probar_control_sql tests/garantias/controles/mis-finanzas-rv8-reversa-no-deja-negativo.patch 'Reversa rv8' 'promise resolved'
 probar_control_sql tests/garantias/controles/mis-finanzas-s9-apertura-prestamos.patch 'Apertura préstamos S9/S9b' "expected '0' to be '5000000'"
@@ -186,4 +187,17 @@ probar_control_sql tests/garantias/controles/mis-finanzas-p1-sin-lock-libro-nego
 probar_control_sql tests/garantias/controles/mis-finanzas-p1-b1-piso-comercial.patch 'Parte 1/3 B1' 'B1: compensada sin_libro_personal se rechaza con 409.'
 probar_control_sql tests/garantias/controles/mis-finanzas-p1-b2-orden-bloqueo.patch 'Parte 1/3 B2 · orden de bloqueo' 'B2: la pata personal no toma el libro del negocio (sin deadlock).'
 probar_control_sql tests/garantias/controles/mis-finanzas-p1-g5-mensaje-con-fecha-monto.patch 'Parte 1/3 B2/G5' 'El 409 por compensada no filtra fecha ni monto.'
+probar_control_sql tests/garantias/controles/mis-finanzas-p2-sin-asiento-correccion.patch 'Parte 2/3 · 6 tipos' 'Parte 2/3: se marca asiento_correccion_id' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p2-corregir-contra-banco.patch 'Parte 2/3 · 6 tipos' 'Parte 2/3: la corrección va contra 3.1.01 y la cuenta espejo' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p2-corregir-contra-4-1-05.patch 'Parte 2/3 · 6 tipos' 'Parte 2/3: la corrección va contra 3.1.01 y la cuenta espejo' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p2-retiro-por-total.patch 'Parte 2/3 · 6 tipos' 'Parte 2/3: el retiro corrige solo la devolución, no el total.' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p2-fecha-sin-arranque-ni-mes.patch 'Parte 2/3 · fechas' 'Parte 2/3: la fecha de corrección respeta el arranque personal.' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p2-permitir-reversa-p1.patch 'Parte 2/3 · P1, MCP IA' 'Parte 2/3: P1 bloquea revertir la corrección y las aperturas espejo.' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p2-copiar-actor-ia.patch 'Parte 2/3 · P1, MCP IA' 'Parte 2/3: la corrección siempre es actor proceso sin aprobador.' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p2-vista-comercial-expone-correccion.patch 'Parte 2/3 · P1, MCP IA' 'Parte 2/3: la vista comercial no expone asiento_correccion_id.' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p2-tragar-error.patch 'Parte 2/3 · falla forzada' 'Parte 2/3: la falla de la corrección deshace toda la reversa con 409 genérico.' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p2-filtrar-detalle-falla.patch 'Parte 2/3 · falla forzada' 'Parte 2/3: la falla de la corrección deshace toda la reversa con 409 genérico.' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p2-sacar-guarda-marca.patch 'Parte 2/3 · marca única' 'Parte 2/3: asiento_correccion_id se fija una sola vez.' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p2-permitir-execute-correccion.patch 'Parte 2/3 · marca única' 'Parte 2/3: la corrección no es ejecutable desde authenticated ni finperz_mcp.' tests/garantias/reversa-apertura.test.ts
+probar_control_sql tests/garantias/controles/mis-finanzas-p2-fecha-antes-de-bloquear-personal.patch 'Parte 2/3 · concurrencia' 'Parte 2/3: la fecha se calcula después de bloquear el libro personal.' tests/garantias/reversa-apertura.test.ts
 comprobar_arbol_limpio

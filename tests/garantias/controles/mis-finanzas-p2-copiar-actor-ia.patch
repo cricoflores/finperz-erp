@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+--- a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
++++ b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+@@ -209,7 +209,7 @@
+       libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal, aprobado_por, operacion_id
+     ) values (
+       v_op.personal_libro_id, v_fecha, 'manual', v_motivo, new.registrado_por,
+-      'proceso', new.canal, null, v_op.id
++      case when new.actor_tipo = 'ia' then 'ia' else 'proceso' end, new.canal, new.aprobado_por, v_op.id
+     ) returning * into v_asiento;
+ 
+     insert into public.renglones (asiento_id, orden, cuenta_id, debe, haber, moneda)

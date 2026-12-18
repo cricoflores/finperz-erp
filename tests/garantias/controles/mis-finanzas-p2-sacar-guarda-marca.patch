@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+--- a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
++++ b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+@@ -51,7 +51,7 @@
+   end if;
+   -- Transición 3: la corrección personal de una operación incluida_en_apertura se marca una sola vez,
+   -- sin cambiar ninguna otra columna y con el asiento de la misma operación ya revertida en el negocio.
+-  if old.asiento_correccion_id is null
++  if true
+      and new.asiento_correccion_id is not null
+      and old.estado_espejo = 'incluida_en_apertura'
+      and new.estado_espejo = 'incluida_en_apertura'

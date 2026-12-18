@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+--- a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
++++ b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+@@ -234,7 +234,7 @@
+       )
+     );
+   exception when others then
+-    raise sqlstate 'FZ409' using constraint = 'reversa_apertura_no_completada', message = c_error;
++    null;
+   end;
+   return new;
+ end;

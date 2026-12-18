@@ -1,0 +1,13 @@
+diff --git a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+--- a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
++++ b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+@@ -180,8 +180,7 @@
+       raise exception 'cuenta espejo no disponible';
+     end if;
+ 
+-    v_monto := case when v_op.tipo = 'retiro'
+-      then v_op.monto_devolucion_centavos else v_op.monto_total_centavos end;
++    v_monto := v_op.monto_total_centavos;
+     if v_monto <= 0 then
+       raise exception 'monto inválido';
+     end if;

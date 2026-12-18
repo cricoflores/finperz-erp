@@ -1,0 +1,14 @@
+diff --git a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+--- a/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
++++ b/supabase/migrations/20261218130000_reversa_apertura_parte2.sql
+@@ -156,9 +156,9 @@
+   begin
+     -- Orden único de bloqueo: negocio → personal; recién después se calcula la fecha.
+     perform 1 from public.libros where id = v_op.negocio_libro_id for update;
++    v_fecha := finperz_privado.primera_fecha_abierta_personal(v_op.personal_libro_id, new.fecha);
+     select * into strict v_libro_personal
+     from public.libros where id = v_op.personal_libro_id for update;
+-    v_fecha := finperz_privado.primera_fecha_abierta_personal(v_op.personal_libro_id, new.fecha);
+ 
+     v_patrimonio := finperz_privado.cuenta_por_rol(v_op.personal_libro_id, 'patrimonio_inicial');
+     if v_patrimonio.id is null or not v_patrimonio.activa or not v_patrimonio.imputable then
