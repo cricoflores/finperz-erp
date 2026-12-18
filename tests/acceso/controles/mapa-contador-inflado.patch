@@ -1,0 +1,11 @@
+diff --git a/apps/web/app/empezar/mapa/formulario.tsx b/apps/web/app/empezar/mapa/formulario.tsx
+--- a/apps/web/app/empezar/mapa/formulario.tsx
++++ b/apps/web/app/empezar/mapa/formulario.tsx
+@@ -52,6 +52,6 @@
+   const usaGuardado = caminosGuardados.length > 0 && !modificado;
+   const caminos = usaGuardado ? caminosGuardados : pronostico.caminos;
+-  const cantidad = usaGuardado ? cantidadGuardada : pronostico.cantidad_controles;
++  const cantidad = (usaGuardado ? cantidadGuardada : pronostico.cantidad_controles) + estructura.ecommerce.length;
+   const anotados = [
+     ...estructura.ecommerce.map((codigo) => `${NOMBRES_ECO[codigo] ?? codigo.replaceAll('_', ' ')} (e-commerce)`),
+     ...estructura.delivery.filter((codigo) => codigo === 'glovo').map((codigo) => `${NOMBRES_DELIVERY[codigo] ?? codigo} (delivery)`),

@@ -145,4 +145,6 @@ probar_control primer-dia-pendientes-no-atomicos '149-2 · Apertura descuadrada'
 probar_control primer-dia-regularizadora-como-pasivo '149-3 · B1/B2' 'La amortización acumulada resta de lo que tenés.'
 probar_control primer-dia-moneda-extranjera-afirma-cuadre '149-4 · B3' 'Sin cotización vigente hay exactamente un aviso USD y la pantalla no afirma el cuadre.'
 probar_control primer-dia-usd-sin-conversion '57-USD' 'El préstamo USD convertido entra en el cuadre con su fuente.'
+probar_control mapa-destino-omitido '57-1 · Paso 5: mapa completo' 'El banco destino elegido para Payway debe guardarse en el mapa.'
+probar_control mapa-contador-inflado '57-1 · Paso 5: mapa completo' 'El contador del mapa cuenta solo los controles activos, sin sumar los anotados.'
 comprobar_arbol_limpio

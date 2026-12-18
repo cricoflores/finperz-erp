@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
-import { SQL_CONSULTA_MAPA_COBRO } from '../../packages/motor/src/index';
+import { previsualizarMapaCobro, SQL_CONSULTA_MAPA_COBRO, type EstructuraMapaCobro } from '../../packages/motor/src/index';
 
 import reporteMp from '../../fixtures/mercado-pago-r0.json';
 import { POST as mcp } from '../../apps/web/app/api/mcp/route';
@@ -44,7 +44,7 @@ const fechaConversion = '2026-02-01';
 
 const abrirSesion = () => entrar(`mapa-${randomUUID()}@example.com`, true);
 
-async function altaParaMapa(estructura = ejemplo, usoMixto = false) {
+async function altaParaMapa(estructura: EstructuraMapaCobro = ejemplo, usoMixto = false) {
   const persona = await abrirSesion();
   await conEstado(vos(solicitud(persona.token, '/cuestionario/vos', 'POST', { nombre: 'Titular Ejemplo' })), 200);
   await conEstado(finanzas(solicitud(persona.token, '/cuestionario/finanzas', 'POST', {
@@ -177,6 +177,53 @@ test('C1, C4 y C5 · las 15 flechas del ejemplo son los 15 controles pendientes 
   const rechazo = await conEstado(guardar(otra, libro), 403);
   expect(await conEstado(delApp(otra, 'guardar_mapa_cobro', { libro_id: libro }), 403)).toEqual(rechazo);
   expect(await delMcp(token, sujeto, 'guardar_mapa_cobro', { libro_id: libro }, true)).toEqual({ estado: 403, ...rechazo });
+});
+
+test('C0 · previsualizarMapaCobro espeja guardar_mapa_cobro sin escribir en GET', async () => {
+  const casos: { estructura: EstructuraMapaCobro & Record<string, unknown>; mixta: string | null; destinos: Record<string, string> }[] = [
+    {
+      estructura: ejemplo,
+      mixta: 'Tarjeta de prueba',
+      destinos: { payway: 'Banco Sur Ejemplo' },
+    },
+    {
+      estructura: {
+        ...ejemplo,
+        locales: { cantidad: 3, reparto: 'ventas', detalle: [{ nombre: 'Local A' }, { nombre: 'Local B' }, { nombre: 'Local C' }] },
+        punto_venta: null,
+        cobros: ['efectivo', 'transferencia', 'mercado_pago_point', 'getnet', 'nave'],
+        delivery: ['rappi', 'uber_eats', 'mercado_pago_delivery', 'glovo'],
+        ecommerce: ['tiendanube', 'mercado_libre'],
+      },
+      mixta: null,
+      destinos: { getnet: 'Banco Norte Ejemplo' },
+    },
+  ];
+  for (const caso of casos) {
+    const { persona, libro } = await altaParaMapa(caso.estructura, Boolean(caso.mixta));
+    const cuentas = await plan(persona, libro);
+    const previa = previsualizarMapaCobro(
+      caso.estructura,
+      caso.mixta ? [{ nombre: caso.mixta }] : [],
+      caso.destinos,
+      cuentas,
+    );
+    expect(await conEstado(consultar(persona, libro), 200)).toMatchObject({ caminos: [], cantidad_controles: 0 });
+    await conEstado(guardar(persona, libro, { destinos: caso.destinos }), 200);
+    const guardada = await conEstado(consultar(persona, libro), 200);
+    expect(previa.cantidad_controles).toBe(guardada.cantidad_controles);
+    expect(previa.controles).toEqual(guardada.controles);
+    const forma = (caminos: typeof previa.caminos) => caminos.map(({ canal, nombre, nodos, flechas }) => ({
+      canal, nombre, nodos: nodos.map((nodo) => nodo.nombre), flechas,
+    }));
+    expect(forma(previa.caminos)).toEqual(forma(guardada.caminos));
+  }
+  expect(previsualizarMapaCobro({
+    punto_venta: 'fudo', bancos: ['Banco Norte Ejemplo'], cobros: ['efectivo'], delivery: [],
+  }, [], {}, []).cantidad_controles).toBe(2);
+  expect(previsualizarMapaCobro({
+    punto_venta: 'fudo', bancos: [], cobros: [], delivery: ['glovo'],
+  }, [], {}, []).cantidad_controles).toBe(0);
 });
 
 test('C2 · PedidosYa sola conserva .05 y el orden Uber Eats / Mercado Pago no cambia los códigos', async () => {

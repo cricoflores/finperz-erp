@@ -1,4 +1,4 @@
-import { consultarApertura, consultarEstructura, consultarSujeto } from '@finperz/motor';
+import { consultarApertura, consultarEstructura, consultarMapaCobro, consultarSujeto } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Disposicion } from '../../disposicion';
@@ -48,12 +48,17 @@ export default async function Resumen() {
     : null;
   const estructuraGuardada = estructura?.estructura ?? null;
   let libroAbierto = false;
+  let mapaGuardado = false;
   if (sujeto) {
     const detallePrincipal = (await consultarSujeto(persona, sujeto.id, null)) as unknown as { libros?: { id: string }[] };
     const libroId = detallePrincipal.libros?.[0]?.id;
     if (libroId) {
-      const apertura = (await consultarApertura(persona, libroId)) as { abierto?: boolean };
+      const [apertura, mapa] = await Promise.all([
+        consultarApertura(persona, libroId) as Promise<{ abierto?: boolean }>,
+        consultarMapaCobro(persona, libroId) as Promise<{ caminos?: unknown[] }>,
+      ]);
       libroAbierto = Boolean(apertura.abierto);
+      mapaGuardado = (mapa.caminos?.length ?? 0) > 0;
     }
   }
   const avisos = [...(c.avisos ?? []), ...(estructura?.avisos ?? [])];
@@ -69,7 +74,7 @@ export default async function Resumen() {
   return (
     <Disposicion vista="recorrido">
       <VistaDeSesion>
-        <Pasos hechos={estructuraGuardada ? 4 : 3} />
+        <Pasos hechos={estructuraGuardada ? (mapaGuardado ? 5 : 4) : 3} />
         <p className="etiqueta">Resumen</p>
         <h1 className="titulo">{sujeto ? 'Guardamos tus respuestas y armamos tu base.' : 'Guardamos tus respuestas.'}</h1>
         <dl className="resumen">
@@ -194,7 +199,15 @@ export default async function Resumen() {
             </ul>
           </section>
         )}
-        <p className="ayuda">Los pasos 5 y 6 (tu mapa de cobros y tu stock inicial) llegan en una próxima versión. Ya podés cargar tu primer día y abrir el libro.</p>
+        <p className="ayuda">
+          {libroAbierto
+            ? 'El paso 6 (tu stock inicial) llega en una próxima versión.'
+            : !estructuraGuardada
+              ? 'Completá tu estructura para armar tu mapa de cobros. El paso 6 (tu stock inicial) llega en una próxima versión.'
+              : mapaGuardado
+                ? 'Tu mapa de cobros está listo. Solo queda pendiente el paso 6 (tu stock inicial), que llega en una próxima versión. Ya podés cargar tu primer día y abrir el libro.'
+                : 'El paso 5 (tu mapa de cobros) ya está disponible. El paso 6 (tu stock inicial) llega en una próxima versión.'}
+        </p>
         <div className="acciones">
           {!sujeto && <Link className="boton boton--secundario" href="/empezar/negocio">Volver</Link>}
           {sujeto && (
@@ -203,7 +216,11 @@ export default async function Resumen() {
             </Link>
           )}
           {sujeto && estructuraGuardada && !libroAbierto ? (
-            <Link className="boton boton--fuego" href="/empezar/primer-dia">Cargar tu primer día</Link>
+            mapaGuardado ? (
+              <Link className="boton boton--fuego" href="/empezar/primer-dia">Cargar tu primer día</Link>
+            ) : (
+              <Link className="boton boton--fuego" href="/empezar/mapa">Armar tu mapa</Link>
+            )
           ) : (
             <Link className="boton boton--tinta" href="/">Ir al inicio</Link>
           )}
