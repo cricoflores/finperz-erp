@@ -3360,6 +3360,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
 
     // Contador intenta revertir el aporte en el negocio → mensaje genérico SIN fecha ni monto de la devolución ($ 3.700,00).
     let mensajeContador = '';
+    let codigoContador = '';
     try {
       await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
         asiento_id: aporte.asiento_negocio_id,
@@ -3368,8 +3369,10 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       });
     } catch (err) {
       mensajeContador = err instanceof Error ? err.message : String(err);
+      codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
     }
     expect(mensajeContador).toMatch(/hay retiros o devoluciones posteriores de este negocio que dependen de él/i);
+    expect(codigoContador).toBe('conflicto');
     expect(mensajeContador).not.toMatch(/3\.700/);
     expect(mensajeContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
 
@@ -3814,6 +3817,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       ['deuda manual', asientoDeudaManual.id],
     ] as const) {
       let msgContador = '';
+      let codigoContador = '';
       try {
         await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
           asiento_id: asientoId,
@@ -3822,10 +3826,12 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         });
       } catch (err) {
         msgContador = err instanceof Error ? err.message : String(err);
+        codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
       expect(msgContador, `contador debe fallar al revertir ${etiqueta}`).toMatch(
         /hay devoluciones posteriores de este negocio que dependen de él/i,
       );
+      expect(codigoContador).toBe('conflicto');
       expect(msgContador).not.toMatch(/20\.000|10\.000/);
       expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
     }
@@ -4002,6 +4008,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       ['deuda manual S9b', asientoDeudaManual.id],
     ] as const) {
       let msgContador = '';
+      let codigoContador = '';
       try {
         await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
           asiento_id: asientoId,
@@ -4010,10 +4017,12 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         });
       } catch (err) {
         msgContador = err instanceof Error ? err.message : String(err);
+        codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
       expect(msgContador, `contador debe recibir 409 al revertir ${etiqueta}`).toMatch(
         /no se puede revertir todavía\. Avisale al titular/i,
       );
+      expect(codigoContador).toBe('conflicto');
       expect(msgContador).not.toMatch(/50\.000|30\.000|20\.000|10\.000|Mis finanzas/i);
       expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
 
@@ -4199,6 +4208,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       ['deuda concurrente S9b', asientoDeudaManual.id],
     ] as const) {
       let msgContador = '';
+      let codigoContador = '';
       try {
         await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
           asiento_id: asientoId,
@@ -4207,10 +4217,12 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         });
       } catch (err) {
         msgContador = err instanceof Error ? err.message : String(err);
+        codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
       expect(msgContador, `contador debe recibir 409 al revertir ${etiqueta}`).toMatch(
         /no se puede revertir todavía\. Avisale al titular/i,
       );
+      expect(codigoContador).toBe('conflicto');
       expect(msgContador).not.toMatch(/50\.000|30\.000|Mis finanzas/i);
       expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
 
@@ -4395,6 +4407,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       ['deuda negocio nuevo', asientoDeudaManual.id],
     ] as const) {
       let msgContador = '';
+      let codigoContador = '';
       try {
         await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
           asiento_id: asientoId,
@@ -4403,10 +4416,12 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         });
       } catch (err) {
         msgContador = err instanceof Error ? err.message : String(err);
+        codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
       expect(msgContador, `contador debe recibir 409 al revertir ${etiqueta}`).toMatch(
         /no se puede revertir todavía\. Avisale al titular/i,
       );
+      expect(codigoContador).toBe('conflicto');
       expect(msgContador).not.toMatch(/50\.000|30\.000|Mis finanzas/i);
       expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
 
@@ -4546,6 +4561,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       ['devolución manual deuda N1', devDeudaManual.id],
     ] as const) {
       let msgContador = '';
+      let codigoContador = '';
       try {
         await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
           asiento_id: asientoId,
@@ -4554,10 +4570,12 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         });
       } catch (err) {
         msgContador = err instanceof Error ? err.message : String(err);
+        codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
       expect(msgContador, `contador debe recibir 409 al revertir ${etiqueta}`).toMatch(
         /no se puede revertir todavía\. Avisale al titular/i,
       );
+      expect(codigoContador).toBe('conflicto');
       expect(msgContador).not.toMatch(/50\.000|30\.000|Mis finanzas/i);
       expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
 
@@ -4796,6 +4814,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
 
     // El contador intenta revertir el asiento manual de capital -> 409 con mensaje genérico G5.
     let msgContador = '';
+    let codigoContador = '';
     try {
       await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
         asiento_id: asientoCapitalManual.id,
@@ -4804,8 +4823,10 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       });
     } catch (err) {
       msgContador = err instanceof Error ? err.message : String(err);
+      codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
     }
     expect(msgContador).toMatch(/no se puede revertir todavía\. Avisale al titular/i);
+    expect(codigoContador).toBe('conflicto');
     expect(msgContador).not.toMatch(/100\.000|Mis finanzas/i);
     expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
 
@@ -5401,6 +5422,7 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
 
     // El contador intenta revertir el capital manual -> 409 genérico (sin fecha, monto ni mención a Mis finanzas).
     let msgContador = '';
+    let codigoContador = '';
     try {
       await ejecutarComando(contadorActor, 'revertir_asiento', randomUUID(), {
         asiento_id: asientoCap.id,
@@ -5409,10 +5431,12 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       });
     } catch (err) {
       msgContador = err instanceof Error ? err.message : String(err);
+      codigoContador = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
     }
     expect(msgContador, 'contador debe recibir 409 genérico por capital ya devuelto').toMatch(
       /hay retiros o devoluciones posteriores de este negocio que dependen de él/i,
     );
+    expect(codigoContador).toBe('conflicto');
     expect(msgContador).not.toMatch(/100\.000|Mis finanzas/i);
     expect(msgContador).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
 
@@ -5616,15 +5640,18 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
     expect(await saldoEspejoPersonal(init.libro_id, negA.sujetoId, 'inversion_negocios')).toBe('0');
 
     let msgAporte = '';
+    let codigoAporte = '';
     try {
       await ejecutarComando(actor, 'revertir_asiento', randomUUID(), {
         asiento_id: aporteA.asiento_negocio_id, fecha: hoy, motivo: 'Intento revertir aporte compensado',
       });
     } catch (err) {
       msgAporte = err instanceof Error ? err.message : String(err);
+      codigoAporte = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
     }
     expect(msgAporte, 'El 409 por compensada no filtra fecha ni monto.').not.toMatch(prohibido);
     expect(msgAporte, 'La operación compensada se rechaza con 409.').toBe(mensajeAporte);
+    expect(codigoAporte).toBe('conflicto');
     const [revAporte] = await conPostgres((bd) => bd<{ n: number }[]>`
       select count(*)::int as n from public.asientos where revierte_a = ${aporteA.asiento_negocio_id}::uuid
     `);
@@ -5665,15 +5692,18 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       expect(await saldoEspejoEsperado(neg.libroId, caso.rol)).toBe('0');
       expect(await saldoEspejoPersonal(init.libro_id, neg.sujetoId, caso.rol)).toBe('0');
       let msg = '';
+      let codigo = '';
       try {
         await ejecutarComando(actor, 'revertir_asiento', randomUUID(), {
           asiento_id: prestamo.asiento_negocio_id, fecha: hoy, motivo: `Intento revertir ${caso.tipo} compensado`,
         });
       } catch (err) {
         msg = err instanceof Error ? err.message : String(err);
+        codigo = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
       }
       expect(msg, 'El 409 por compensada no filtra fecha ni monto.').not.toMatch(prohibido);
       expect(msg, 'La operación compensada se rechaza con 409.').toBe(mensajePrestamo);
+      expect(codigo).toBe('conflicto');
       const [rev] = await conPostgres((bd) => bd<{ n: number }[]>`
         select count(*)::int as n from public.asientos where revierte_a = ${prestamo.asiento_negocio_id}::uuid
       `);
@@ -5741,15 +5771,18 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
     expect(await saldoEspejoPersonal(init.libro_id, neg.id, 'inversion_negocios')).toBe('0');
 
     let msg = '';
+    let codigo = '';
     try {
       await ejecutarComando(actor, 'revertir_asiento', randomUUID(), {
         asiento_id: aporte.asiento_negocio_id, fecha: hoy, motivo: 'Intento revertir aporte incluida',
       });
     } catch (err) {
       msg = err instanceof Error ? err.message : String(err);
+      codigo = err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '';
     }
     expect(msg).toMatch(/no se puede revertir este aporte todavía: hay retiros o devoluciones posteriores/i);
     expect(msg).not.toMatch(/\d{2}\/\d{2}\/\d{4}|\$\s*\d/);
+    expect(codigo).toBe('conflicto');
     const [rev] = await conPostgres((bd) => bd<{ n: number }[]>`
       select count(*)::int as n from public.asientos where revierte_a = ${aporte.asiento_negocio_id}::uuid
     `);
@@ -5868,14 +5901,17 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       return { sujetoId: neg.id as string, libroId, cajaId: ctas.caja_id };
     }
 
-    async function intentarReversa(quien: UsuarioAutenticado, asientoId: string): Promise<string> {
+    async function intentarReversa(quien: UsuarioAutenticado, asientoId: string): Promise<{ mensaje: string; codigo: string }> {
       try {
         await ejecutarComando(quien, 'revertir_asiento', randomUUID(), {
           asiento_id: asientoId, fecha: hoy, motivo: 'Intento revertir compensada B1',
         });
-        return '';
+        return { mensaje: '', codigo: '' };
       } catch (err) {
-        return err instanceof Error ? err.message : String(err);
+        return {
+          mensaje: err instanceof Error ? err.message : String(err),
+          codigo: err instanceof Error ? String((err as { codigo?: unknown }).codigo ?? '') : '',
+        };
       }
     }
 
@@ -5899,9 +5935,10 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         fecha: hoy, monto_centavos: caso.monto,
       })) as { asiento_negocio_id: string };
       expect(await estadoEspejo(dev.asiento_negocio_id)).toBe('sin_libro_personal');
-      const msg = await intentarReversa(actorSin, orig.asiento_negocio_id);
+      const { mensaje: msg, codigo } = await intentarReversa(actorSin, orig.asiento_negocio_id);
       expect(msg, 'B1: compensada sin_libro_personal se rechaza con 409.').toBe(caso.mensaje);
       expect(msg, `B1: sin_libro_personal no filtra datos (${caso.tipo}).`).not.toMatch(prohibido);
+      expect(codigo).toBe('conflicto');
       const [rev] = await conPostgres((bd) => bd<{ n: number }[]>`
         select count(*)::int as n from public.asientos where revierte_a = ${orig.asiento_negocio_id}::uuid
       `);
@@ -5921,8 +5958,9 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         fecha: hoy, monto_centavos: caso.monto,
       })) as { asiento_negocio_id: string };
       expect(await estadoEspejo(dev.asiento_negocio_id)).toBe('pendiente_personal');
-      const msg = await intentarReversa(actor, orig.asiento_negocio_id);
+      const { mensaje: msg, codigo } = await intentarReversa(actor, orig.asiento_negocio_id);
       expect(msg, 'B1: compensada pendiente_personal se rechaza con 409.').toBe(caso.mensaje);
+      expect(codigo).toBe('conflicto');
       const [rev] = await conPostgres((bd) => bd<{ n: number }[]>`
         select count(*)::int as n from public.asientos where revierte_a = ${orig.asiento_negocio_id}::uuid
       `);
@@ -5942,8 +5980,9 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
         fecha: hoy, monto_centavos: caso.monto,
       })) as { asiento_negocio_id: string };
       expect(await estadoEspejo(dev.asiento_negocio_id), `devolución pendiente_personal en ${caso.tipo}`).toBe('pendiente_personal');
-      const msg = await intentarReversa(actor, orig.asiento_negocio_id);
+      const { mensaje: msg, codigo } = await intentarReversa(actor, orig.asiento_negocio_id);
       expect(msg, 'B1: devolución pendiente_personal se rechaza con 409.').toBe(caso.mensaje);
+      expect(codigo).toBe('conflicto');
       const [rev] = await conPostgres((bd) => bd<{ n: number }[]>`
         select count(*)::int as n from public.asientos where revierte_a = ${orig.asiento_negocio_id}::uuid
       `);
