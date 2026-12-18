@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261218140000_reversa_apertura_parte3.sql b/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
+--- a/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
++++ b/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
+@@ -314,7 +314,7 @@
+       (v_asiento.id, 2, v_haber, 0, v_monto, v_libro_personal.moneda_base);
+ 
+     -- Transición 4 acotada al contexto local de esta operación: se fija una sola vez y se limpia enseguida.
+-    perform set_config('finperz.ajuste_apertura_operacion', new.id::text, true);
++    perform 1;
+     update public.operaciones_vinculadas
+     set asiento_ajuste_apertura_id = v_asiento.id
+     where id = new.id;

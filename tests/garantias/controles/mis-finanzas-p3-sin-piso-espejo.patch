@@ -1,0 +1,13 @@
+diff --git a/supabase/migrations/20261218140000_reversa_apertura_parte3.sql b/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
+--- a/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
++++ b/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
+@@ -272,8 +272,7 @@
+ 
+     -- Piso del espejo: las operaciones que reducen el saldo espejo no pueden dejarlo negativo
+     -- (ni contra un saldo esperado negativo), aunque el libro del negocio tenga disponible.
+-    if new.tipo in ('devolucion_prestamo_a_negocio', 'devolucion_prestamo_de_negocio')
+-       or (new.tipo = 'retiro' and new.monto_devolucion_centavos > 0) then
++    if false then
+       select coalesce(sum(case when v_rol = 'deudas_con_negocios' then r.haber - r.debe else r.debe - r.haber end), 0)::bigint
+       into v_saldo_espejo
+       from public.renglones r where r.cuenta_id = v_espejo.id;

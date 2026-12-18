@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261218140000_reversa_apertura_parte3.sql b/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
+--- a/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
++++ b/supabase/migrations/20261218140000_reversa_apertura_parte3.sql
+@@ -97,7 +97,7 @@
+      and old.estado_espejo = 'incluida_en_apertura'
+      and new.estado_espejo = 'incluida_en_apertura'
+      and old.personal_libro_id is not null
+-     and current_setting('finperz.ajuste_apertura_operacion', true) = old.id::text
++     and true
+      and (new.id, new.tipo, new.negocio_sujeto_id, new.negocio_libro_id, new.persona_usuario_id,
+           new.personal_libro_id, new.asiento_negocio_id, new.asiento_personal_id, new.monto_total_centavos,
+           new.monto_ganancia_centavos, new.monto_devolucion_centavos, new.estado_espejo,

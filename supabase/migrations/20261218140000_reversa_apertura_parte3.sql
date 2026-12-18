@@ -89,13 +89,15 @@ begin
   end if;
   -- Transición 4: el ajuste de apertura f13 se fija una sola vez dentro de la misma transacción del alta,
   -- sin cambiar ninguna otra columna y con el asiento de ajuste de esa operación en el libro personal.
+  -- Solo se habilita con el contexto transaccional local que fija ajustar_apertura_operacion() para esta
+  -- operación justo antes del UPDATE y limpia al terminar (compatible con SAVEPOINTs y sin depender de xmin).
   if old.asiento_ajuste_apertura_id is null
      and new.asiento_ajuste_apertura_id is not null
      and old.asiento_correccion_id is null and new.asiento_correccion_id is null
      and old.estado_espejo = 'incluida_en_apertura'
      and new.estado_espejo = 'incluida_en_apertura'
      and old.personal_libro_id is not null
-     and old.xmin::text = pg_current_xact_id()::text
+     and current_setting('finperz.ajuste_apertura_operacion', true) = old.id::text
      and (new.id, new.tipo, new.negocio_sujeto_id, new.negocio_libro_id, new.persona_usuario_id,
           new.personal_libro_id, new.asiento_negocio_id, new.asiento_personal_id, new.monto_total_centavos,
           new.monto_ganancia_centavos, new.monto_devolucion_centavos, new.estado_espejo,
@@ -129,8 +131,13 @@ declare
   v_patrimonio public.cuentas;
   v_padre public.cuentas;
   v_espejo public.cuentas;
+  v_cta_neg public.cuentas;
   v_rol text;
+  v_rol_i text;
   v_monto bigint;
+  v_saldo_previo bigint;
+  v_saldo_espejo bigint;
+  v_corte integer;
   v_fecha date;
   v_fecha_orig date;
   v_motivo text;
@@ -141,6 +148,11 @@ declare
   v_asiento public.asientos;
   v_sujeto_personal uuid;
   v_codigo text;
+  v_roles text[] := array['inversion_negocios', 'prestamos_a_negocios', 'deudas_con_negocios'];
+  v_roles_neg text[] := array['capital', 'deudas_socios', 'socios'];
+  v_nombres text[] := array['Inversión en ', 'Préstamo a ', 'Deuda con '];
+  v_motivos text[] := array['Inversión inicial en ', 'Préstamo inicial a ', 'Deuda inicial con '];
+  v_i integer;
   c_error constant text := 'No se pudo completar la operación. Avisale al titular del negocio.';
 begin
   if new.estado_espejo <> 'incluida_en_apertura'
@@ -168,41 +180,107 @@ begin
       raise exception 'patrimonio_inicial no disponible';
     end if;
 
+    v_monto := case when new.tipo = 'retiro'
+      then new.monto_devolucion_centavos else new.monto_total_centavos end;
+    if v_monto <= 0 then
+      raise exception 'monto inválido';
+    end if;
+
     v_rol := case
       when new.tipo in ('aporte', 'retiro') then 'inversion_negocios'
       when new.tipo in ('prestamo_a_negocio', 'devolucion_prestamo_a_negocio') then 'prestamos_a_negocios'
       else 'deudas_con_negocios'
     end;
-    v_padre := finperz_privado.cuenta_por_rol(new.personal_libro_id, v_rol);
-    if v_padre.id is null or not v_padre.activa then
-      raise exception 'rubro espejo no disponible';
-    end if;
-    select * into v_espejo
-    from public.cuentas c
+    select nombre into strict v_negocio_nombre from public.sujetos where id = new.negocio_sujeto_id;
+    select canal into strict v_canal from finperz_privado.contexto_actor();
+
+    -- Abrir las cuentas espejo que falten cuando el negocio nació después de activar Mis finanzas:
+    -- cada cuenta nueva siembra el saldo previo del negocio (descontando el efecto de esta operación f13)
+    -- contra 3.1.01 y graba el corte de apertura, igual que asegurar_cuentas_espejo_negocio.
+    for v_i in 1..3 loop
+      v_rol_i := v_roles[v_i];
+      v_padre := finperz_privado.cuenta_por_rol(new.personal_libro_id, v_rol_i);
+      if v_padre.id is null or not v_padre.activa then
+        if v_rol_i = v_rol then
+          raise exception 'rubro espejo no disponible';
+        end if;
+        continue;
+      end if;
+      select * into v_espejo
+      from public.cuentas c
+      where c.libro_id = new.personal_libro_id
+        and c.padre_id = v_padre.id
+        and c.negocio_id = new.negocio_sujeto_id;
+      if v_espejo.id is null then
+        v_codigo := finperz_privado.siguiente_codigo(v_padre);
+        insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, negocio_id)
+        values (
+          new.personal_libro_id, v_padre.id, v_codigo, v_nombres[v_i] || v_negocio_nombre,
+          v_padre.tipo, v_padre.naturaleza, v_libro_personal.moneda_base, new.negocio_sujeto_id
+        ) returning * into v_espejo;
+
+        v_saldo_previo := finperz_privado.saldo_espejo_esperado(new.negocio_libro_id, v_rol_i);
+        if v_rol_i = v_rol then
+          v_saldo_previo := v_saldo_previo - case when new.tipo in ('aporte', 'prestamo_a_negocio', 'prestamo_de_negocio')
+            then v_monto else -v_monto end;
+        end if;
+        if v_saldo_previo > 0 then
+          insert into public.asientos (
+            libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal, aprobado_por
+          ) values (
+            new.personal_libro_id, v_fecha, 'manual', left(v_motivos[v_i] || v_negocio_nombre, 300),
+            new.creado_por, 'proceso', v_canal, null
+          ) returning * into v_asiento;
+          if v_rol_i = 'deudas_con_negocios' then
+            insert into public.renglones (asiento_id, orden, cuenta_id, debe, haber, moneda)
+            values
+              (v_asiento.id, 1, v_patrimonio.id, v_saldo_previo, 0, v_libro_personal.moneda_base),
+              (v_asiento.id, 2, v_espejo.id, 0, v_saldo_previo, v_libro_personal.moneda_base);
+          else
+            insert into public.renglones (asiento_id, orden, cuenta_id, debe, haber, moneda)
+            values
+              (v_asiento.id, 1, v_espejo.id, v_saldo_previo, 0, v_libro_personal.moneda_base),
+              (v_asiento.id, 2, v_patrimonio.id, 0, v_saldo_previo, v_libro_personal.moneda_base);
+          end if;
+        end if;
+
+        v_cta_neg := finperz_privado.cuenta_por_rol(new.negocio_libro_id, v_roles_neg[v_i]);
+        if v_cta_neg.id is not null then
+          select coalesce(max(a.numero), 0)::integer into v_corte
+          from public.renglones r
+          join public.asientos a on a.id = r.asiento_id
+          where r.cuenta_id = v_cta_neg.id
+            and a.numero < (select a2.numero from public.asientos a2 where a2.id = new.asiento_negocio_id);
+          if v_corte > 0 then
+            insert into finperz_privado.aperturas_espejo (
+              negocio_libro_id, rol_espejo, personal_libro_id, corte_numero_asiento
+            ) values (new.negocio_libro_id, v_rol_i, new.personal_libro_id, v_corte)
+            on conflict do nothing;
+          end if;
+        end if;
+      end if;
+    end loop;
+
+    select c.* into v_espejo
+    from public.cuentas c join public.cuentas p on p.id = c.padre_id
     where c.libro_id = new.personal_libro_id
-      and c.padre_id = v_padre.id
+      and p.rol = v_rol
       and c.negocio_id = new.negocio_sujeto_id;
-    if v_espejo.id is null then
-      select nombre into strict v_negocio_nombre from public.sujetos where id = new.negocio_sujeto_id;
-      v_codigo := finperz_privado.siguiente_codigo(v_padre);
-      insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, negocio_id)
-      values (
-        new.personal_libro_id, v_padre.id, v_codigo,
-        case v_rol
-          when 'inversion_negocios' then 'Inversión en '
-          when 'prestamos_a_negocios' then 'Préstamo a '
-          else 'Deuda con ' end || v_negocio_nombre,
-        v_padre.tipo, v_padre.naturaleza, v_libro_personal.moneda_base, new.negocio_sujeto_id
-      ) returning * into v_espejo;
-    end if;
-    if not v_espejo.activa then
+    if v_espejo.id is null or not v_espejo.activa then
       raise exception 'cuenta espejo no disponible';
     end if;
 
-    v_monto := case when new.tipo = 'retiro'
-      then new.monto_devolucion_centavos else new.monto_total_centavos end;
-    if v_monto <= 0 then
-      raise exception 'monto inválido';
+    -- Piso del espejo: las operaciones que reducen el saldo espejo no pueden dejarlo negativo
+    -- (ni contra un saldo esperado negativo), aunque el libro del negocio tenga disponible.
+    if new.tipo in ('devolucion_prestamo_a_negocio', 'devolucion_prestamo_de_negocio')
+       or (new.tipo = 'retiro' and new.monto_devolucion_centavos > 0) then
+      select coalesce(sum(case when v_rol = 'deudas_con_negocios' then r.haber - r.debe else r.debe - r.haber end), 0)::bigint
+      into v_saldo_espejo
+      from public.renglones r where r.cuenta_id = v_espejo.id;
+      if v_saldo_espejo < v_monto
+         or finperz_privado.saldo_espejo_esperado(new.negocio_libro_id, v_rol) < 0 then
+        raise exception 'saldo espejo insuficiente';
+      end if;
     end if;
 
     if new.tipo in ('aporte', 'prestamo_a_negocio', 'devolucion_prestamo_de_negocio') then
@@ -223,8 +301,6 @@ begin
         else 'devolución del préstamo del negocio' end,
       to_char(v_fecha_orig, 'DD/MM/YYYY')), 300);
 
-    select canal into strict v_canal from finperz_privado.contexto_actor();
-
     insert into public.asientos (
       libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal, aprobado_por, operacion_id
     ) values (
@@ -237,9 +313,12 @@ begin
       (v_asiento.id, 1, v_debe, v_monto, 0, v_libro_personal.moneda_base),
       (v_asiento.id, 2, v_haber, 0, v_monto, v_libro_personal.moneda_base);
 
+    -- Transición 4 acotada al contexto local de esta operación: se fija una sola vez y se limpia enseguida.
+    perform set_config('finperz.ajuste_apertura_operacion', new.id::text, true);
     update public.operaciones_vinculadas
     set asiento_ajuste_apertura_id = v_asiento.id
     where id = new.id;
+    perform set_config('finperz.ajuste_apertura_operacion', '', true);
 
     select l.sujeto_id into strict v_sujeto_personal
     from public.libros l where l.id = new.personal_libro_id;
