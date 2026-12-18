@@ -84,6 +84,28 @@ export async function revisar(_: string | null, campos: FormData): Promise<strin
   return null;
 }
 
+export async function confirmarLote(_: string | null, campos: FormData): Promise<string | null> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  const libro_id = String(campos.get('libro_id') ?? '');
+  const mes = String(campos.get('mes') ?? '');
+  const clave = String(campos.get('clave') || randomUUID());
+  try {
+    await ejecutarComando(persona, 'confirmar_resumenes_ventas_fudo_lote', clave, { libro_id, mes });
+  } catch (error) {
+    if (error instanceof ErrorOperacion) {
+      if (error.codigo === 'sin_sesion') redirect('/entrar');
+      return error.message;
+    }
+    return 'No pudimos confirmar los resúmenes. Probá de nuevo.';
+  }
+  revalidatePath('/bandeja');
+  revalidatePath('/');
+  revalidatePath('/cierre');
+  revalidatePath('/importar/fudo');
+  return null;
+}
+
 export async function elegirMes(campos: FormData) {
   const libro = String(campos.get('libro') ?? '');
   const mes = String(campos.get('mes') ?? '');

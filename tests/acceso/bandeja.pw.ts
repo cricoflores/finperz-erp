@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { fudoGastosBandeja, fudoVentasBandeja } from '../../fixtures/fudo-ejemplo';
-import { completarIngreso, tokenDePrueba } from './ayudas';
+import { completarIngreso, cuentaInventada, entrarConUsuario, tokenDePrueba } from './ayudas';
 
 test.use({ locale: 'es-AR' });
 
-async function preparar(page: Page, abrir = false, forma = 'persona_humana') {
+async function preparar(page: Page, abrir = false, forma = 'persona_humana', profesional?: string) {
   await completarIngreso(page);
   const headers = { Authorization: `Bearer ${await tokenDePrueba(page)}` };
 
@@ -15,7 +15,10 @@ async function preparar(page: Page, abrir = false, forma = 'persona_humana') {
     return res.json();
   }
   const operar = (op: string, data: object) => escribir(`/app/operaciones/${op}`, data);
-  await operar('responder_vos', { nombre: 'Titular de prueba', profesionales: [] });
+  await operar('responder_vos', {
+    nombre: 'Titular de prueba',
+    profesionales: profesional ? [{ correo: profesional, especialidad: 'contador', confirmar_propuestas: false, aprobar_cierre: false }] : [],
+  });
   await operar('responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
   const { sujeto_id: sujeto, libro_id: libro } = await operar('responder_negocio', {
     lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café Ejemplo', forma, datos_fiscales: 'despues',
@@ -224,4 +227,104 @@ test('133 · la bandeja de una SRL ofrece las cuentas de sus socios y ninguna 3.
   const opciones = propuesta.getByLabel('Cuenta', { exact: true }).getByRole('option');
   await expect(opciones.filter({ hasText: /1[.]1[.]04[.]50.*Persona A/ })).toHaveCount(1);
   await expect(opciones.filter({ hasText: /3[.]1[.]02/ })).toHaveCount(0);
+});
+
+
+test('R1.1 · confirmar resúmenes sin observaciones en lote desde la Bandeja', async ({ page }, info) => {
+  const { api, escribir, consultar, ruta } = await preparar(page, true);
+  const par = await escribir(`${api}/cuentas/alta`, {
+    tipo_cuenta: 'billetera_mp', nombre: 'MP Lote Ejemplo', moneda: 'ARS', cobra_qr_point: true,
+  }, 201);
+  await escribir(`${api}/medios-pago`, {
+    nombre: 'Mercado Pago QR', tipo_destino: 'cuenta', cuenta_id: par.cuenta_acreditar.id, canal: 'salon',
+  }, 200, 'put');
+  const archivo = await fudoVentasBandeja([
+    { id: 'L-02', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '02/11/2026' },
+    { id: 'L-03', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '03/11/2026' },
+    { id: 'L-04', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '04/11/2026' },
+    { id: 'L-05', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '05/11/2026' },
+    { id: 'L-06', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '06/11/2026' },
+    { id: 'L-09', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '09/11/2026', propina: '100,00' },
+    { id: 'L-10', medio: 'Billetera Nueva Ejemplo', estado: 'Cerrada', importe: '1.000,00', dia: '10/11/2026' },
+    { id: 'L-11', medio: 'Efectivo', estado: 'Eliminada', importe: '1.000,00', dia: '11/11/2026' },
+    { id: 'L-12', medio: 'Mercado Pago QR', estado: 'Cerrada', importe: '1.000,00', dia: '12/11/2026' },
+  ]);
+  await escribir(`${api}/importaciones/fudo`, {
+    formato: 'fudo_ventas', nombre_archivo: 'ventas-lote-ejemplo.xlsx', contenido_base64: Buffer.from(archivo).toString('base64'),
+  }, 201);
+  const reporteMp = [
+    'Fecha (date_created);Aprobación (date_approved);Operación (operation_id);Estado (status);Monto (transaction_amount)',
+    '2026-11-12T12:00:00-03:00;2026-11-12T12:00:00-03:00;op-lote-01;approved;1.500,00',
+  ].join('\n');
+  await escribir(`${api}/importaciones/mercado-pago/ventas`, {
+    billetera_id: par.billetera_mp.id, nombre_archivo: 'ventas-mp-lote.csv', contenido: reporteMp,
+  }, 201);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(ruta);
+  const lote = page.getByRole('region', { name: 'Resúmenes diarios de Fudo' });
+  await expect(lote).toBeVisible();
+  await expect(lote.getByText('Quedan 4 días con observaciones para revisar de a uno.')).toBeVisible();
+  const boton = lote.getByRole('button', { name: 'Confirmar resúmenes sin observaciones (5 días)' });
+  await expect(boton).toBeVisible();
+  await page.screenshot({ path: info.outputPath('lote-bandeja-escritorio-antes.png'), fullPage: true });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: info.outputPath('lote-bandeja-celular-antes.png'), fullPage: true });
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await boton.click();
+  const menu = page.getByRole('navigation', { name: 'Menú del negocio' });
+  await expect(menu.getByRole('link', { name: 'Bandeja (4)', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Confirmar resúmenes sin observaciones/ })).toHaveCount(0);
+  await expect(page.getByRole('article')).toHaveCount(4);
+  const asientos = await consultar('/asientos') as { fecha: string; tipo: string }[];
+  expect(asientos.filter((a) => a.tipo === 'automatico').map((a) => a.fecha).sort())
+    .toEqual(['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06']);
+  const pendientes = await consultar('/propuestas?estado=pendiente') as { fecha: string }[];
+  expect(pendientes.map((p) => p.fecha).sort()).toEqual(['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12']);
+  await page.screenshot({ path: info.outputPath('lote-bandeja-escritorio-despues.png'), fullPage: true });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: info.outputPath('lote-bandeja-celular-despues.png'), fullPage: true });
+});
+
+test('R1.1 · con permiso solo ver no aparece el botón de lote y el intento forzado da 403', async ({ page, browser }) => {
+  const lector = await cuentaInventada('Lector Ejemplo');
+  const { libro, importar, consultar, ruta } = await preparar(page, true, 'persona_humana', lector.email);
+  await importar('fudo_ventas', await fudoVentasBandeja([
+    { id: 'V-L1', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '02/11/2026' },
+  ]));
+  await page.goto(ruta);
+  await expect(page.getByRole('button', { name: 'Confirmar resúmenes sin observaciones (1 día)' })).toBeVisible();
+
+  const contextoLector = await browser.newContext({ baseURL: 'http://127.0.0.1:3000' });
+  try {
+    const paginaLector = await contextoLector.newPage();
+    await entrarConUsuario(paginaLector, lector);
+    const token = await tokenDePrueba(paginaLector);
+    const cabecera = { Authorization: 'Bearer ' + token };
+    const invitaciones = await paginaLector.request.get('/api/v1/invitaciones', { headers: cabecera });
+    expect(invitaciones.status()).toBe(200);
+    const [invitacion] = await invitaciones.json();
+    const aceptada = await paginaLector.request.post('/api/v1/invitaciones', {
+      headers: { ...cabecera, 'Idempotency-Key': randomUUID() }, data: { invitacion_id: invitacion.id },
+    });
+    expect(aceptada.status()).toBe(201);
+    await paginaLector.goto(ruta);
+    await expect(paginaLector.getByRole('article')).toHaveCount(1);
+    await expect(paginaLector.getByText('Podés ver las propuestas. Para resolverlas necesitás permiso para confirmar.')).toBeVisible();
+    await expect(paginaLector.getByRole('button', { name: /Confirmar resúmenes sin observaciones/ })).toHaveCount(0);
+    const intento = await paginaLector.request.post(`/api/v1/libros/${libro}/ventas-fudo/resumen-lote`, {
+      headers: { ...cabecera, 'Idempotency-Key': randomUUID() }, data: { mes: '2026-11' },
+    });
+    expect(intento.status()).toBe(403);
+    expect(await intento.json()).toEqual({ error: 'No tenés permiso para confirmar propuestas.' });
+    const asientos = await consultar('/asientos') as { tipo: string }[];
+    expect(asientos.filter((a) => a.tipo === 'automatico')).toEqual([]);
+  } finally {
+    await contextoLector.close();
+  }
 });
