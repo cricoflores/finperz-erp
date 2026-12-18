@@ -92,6 +92,8 @@ test('4 · Con stock y datos fiscales para después, los pendientes aparecen con
   await page.goto('/');
   await expect(page.locator('[data-pendiente="stock"]'), 'El stock para después aparece como pendiente.')
     .toContainText('Falta el stock inicial: podés cargar el mes, pero no cerrarlo sin él.');
+  await expect(page.locator('[data-pendiente="stock"]').getByRole('link', { name: 'Cargar tu stock inicial' }))
+    .toHaveAttribute('href', '/empezar/stock');
   const fiscales = page.locator('[data-pendiente="datos_fiscales"]');
   await expect(fiscales).toContainText('Faltan tus datos fiscales: sin ellos no prendemos el semáforo del monotributo.');
   await expect(fiscales.getByRole('link', { name: 'Completar datos fiscales' })).toHaveAttribute('href', '/empezar/datos-fiscales');

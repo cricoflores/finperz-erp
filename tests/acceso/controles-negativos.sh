@@ -147,4 +147,8 @@ probar_control primer-dia-moneda-extranjera-afirma-cuadre '149-4 · B3' 'Sin cot
 probar_control primer-dia-usd-sin-conversion '57-USD' 'El préstamo USD convertido entra en el cuadre con su fuente.'
 probar_control mapa-destino-omitido '57-1 · Paso 5: mapa completo' 'El banco destino elegido para Payway debe guardarse en el mapa.'
 probar_control mapa-contador-inflado '57-1 · Paso 5: mapa completo' 'El contador del mapa cuenta solo los controles activos, sin sumar los anotados.'
+probar_control stock-cantidad-invalida '57-2 · Paso 6: cantidad negativa' 'Una cantidad negativa o con más de 3 decimales marca el campo inválido.'
+probar_control stock-sin-enlace-tablero '57-4 · Paso 6: lo cargo después' 'El pendiente de stock del tablero enlaza a cargar el stock inicial.'
+probar_control stock-condicion-hoy '57-6 · Paso 6: B1 condición fiscal a la fecha de arranque' 'La leyenda de IVA usa la condición fiscal de la fecha de arranque.'
+probar_control stock-campos-vacios '57-7 · Paso 6: B2 campos vacíos no guardan cero' 'El costo unitario vacío no se guarda como cero.'
 comprobar_arbol_limpio
