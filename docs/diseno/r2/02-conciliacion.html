@@ -22,11 +22,14 @@
 <main class="ancho">
   <p class="label">/ Conciliación :</p>
   <h1>El extracto de un lado, el libro del otro.</h1>
-  <p class="bajada">Cada movimiento del extracto se cruza con el asiento que le corresponde en el libro. Lo que coincide queda emparejado; lo que no, espera en la bandeja y deja el control en «Esperando» (R2.2). Datos inventados de noviembre 2026.</p>
+  <p class="bajada">Cada movimiento del extracto se cruza con el asiento que le corresponde en el libro. Lo que coincide queda emparejado; lo que no, espera en la bandeja y deja el control en «Esperando» (R2.2). Datos inventados de noviembre 2026: 3 bancos y 2 billeteras.</p>
 
   <div class="filtros" role="group" aria-label="Cuenta a conciliar">
-    <button class="filtro" type="button" data-cuenta="banco" aria-pressed="true">Banco Norte · 1.1.02</button>
-    <button class="filtro" type="button" data-cuenta="billetera" aria-pressed="false">Billetera Sur · 1.1.03</button>
+    <button class="filtro" type="button" data-cuenta="banco-norte" aria-pressed="true">Banco Norte · 1.1.02</button>
+    <button class="filtro" type="button" data-cuenta="banco-digital" aria-pressed="false">Banco Digital · 1.1.03</button>
+    <button class="filtro" type="button" data-cuenta="banco-serrano" aria-pressed="false">Banco Serrano · 1.1.04</button>
+    <button class="filtro" type="button" data-cuenta="billetera-a" aria-pressed="false">Billetera Sur A · 1.1.05</button>
+    <button class="filtro" type="button" data-cuenta="billetera-b" aria-pressed="false">Billetera Sur B · 1.1.06</button>
   </div>
 
   <div class="card" style="padding:var(--space-2) var(--space-4)">
@@ -47,17 +50,17 @@
   <section style="margin-top:var(--space-8)">
     <h2>Transferencia entre cuentas propias, sin resultado (R2.5).</h2>
     <div class="card">
-      <p class="small muted" style="margin-top:0">La misma plata pasa de Banco Norte a Billetera Sur. Se concilia en los dos extractos con un solo asiento que no toca resultados.</p>
+      <p class="small muted" style="margin-top:0">La misma plata pasa de Billetera Sur A a Billetera Sur B. Se concilia en los dos extractos con un solo asiento que no toca resultados.</p>
       <div class="tabla-scroll">
         <table class="tabla-movil">
           <thead><tr><th>Fecha</th><th>Extracto</th><th>Movimiento</th><th class="num">Importe</th><th>Estado</th></tr></thead>
           <tbody>
-            <tr><td data-etiqueta="Fecha">18/11</td><td data-etiqueta="Extracto"><span class="cuenta">1.1.02</span> Banco Norte</td><td data-etiqueta="Movimiento">Transferencia a Billetera Sur (cuenta propia)</td><td class="num neg" data-etiqueta="Importe">− $ 200.000,00</td><td id="est-tras-banco" data-etiqueta="Estado"></td></tr>
-            <tr><td data-etiqueta="Fecha">18/11</td><td data-etiqueta="Extracto"><span class="cuenta">1.1.03</span> Billetera Sur</td><td data-etiqueta="Movimiento">Transferencia recibida de Banco Norte (cuenta propia)</td><td class="num" data-etiqueta="Importe">+ $ 200.000,00</td><td id="est-tras-bill" data-etiqueta="Estado"></td></tr>
+            <tr><td data-etiqueta="Fecha">18/11</td><td data-etiqueta="Extracto"><span class="cuenta">1.1.05</span> Billetera Sur A</td><td data-etiqueta="Movimiento">Transferencia a Billetera Sur B (cuenta propia)</td><td class="num neg" data-etiqueta="Importe">− $ 200.000,00</td><td id="est-tras-a" data-etiqueta="Estado"></td></tr>
+            <tr><td data-etiqueta="Fecha">18/11</td><td data-etiqueta="Extracto"><span class="cuenta">1.1.06</span> Billetera Sur B</td><td data-etiqueta="Movimiento">Transferencia recibida de Billetera Sur A (cuenta propia)</td><td class="num" data-etiqueta="Importe">+ $ 200.000,00</td><td id="est-tras-b" data-etiqueta="Estado"></td></tr>
           </tbody>
         </table>
       </div>
-      <p class="small" style="margin:var(--space-3) 0 0"><strong>Mismo asiento del 18/11:</strong> <span class="cuenta">1.1.03</span> Billetera Sur al debe por $ 200.000,00 y <span class="cuenta">1.1.02</span> Banco Norte al haber por $ 200.000,00. <strong>Sin resultado:</strong> una cuenta sube y la otra baja por el mismo monto; las dos puntas quedan conciliadas en sus extractos.</p>
+      <p class="small" style="margin:var(--space-3) 0 0"><strong>Mismo asiento del 18/11:</strong> <span class="cuenta">1.1.06</span> Billetera Sur B al debe por $ 200.000,00 y <span class="cuenta">1.1.05</span> Billetera Sur A al haber por $ 200.000,00. <strong>Sin resultado:</strong> una cuenta sube y la otra baja por el mismo monto; las dos puntas quedan conciliadas en sus extractos.</p>
     </div>
   </section>
 
@@ -70,7 +73,7 @@
       </div>
       <div class="propuesta">
         <span class="flecha" aria-hidden="true">→</span>
-        <span><span class="cuenta">5.3.05</span> Gastos varios, contra <span class="cuenta">1.1.02</span> Banco Norte <span class="etiqueta">Sin regla · propuesta de la bandeja</span><br><span class="small muted">Mientras no lo confirmes queda en la bandeja y el control «Saldos de bancos y billeteras contra extracto» sigue en Esperando.</span></span>
+        <span><span class="cuenta">5.3.07</span> Gastos varios, contra <span class="cuenta">1.1.02</span> Banco Norte <span class="etiqueta">Sin regla · propuesta de la bandeja</span><br><span class="small muted">Mientras no lo confirmes queda en la bandeja y el control «Saldos de bancos y billeteras contra extracto» sigue en Esperando.</span></span>
       </div>
       <div class="renglon-acciones">
         <button class="btn btn-ink" type="button" id="confirmar-desconocido">Confirmar</button>
@@ -80,8 +83,9 @@
       <div class="panel oculto" data-p="corregir-desconocido">
         <div class="campo"><label for="c-desconocido">Cuenta</label>
           <select id="c-desconocido" style="max-width:420px">
-            <option value="5.3.05">5.3.05 Gastos varios</option>
+            <option value="5.3.07">5.3.07 Gastos varios</option>
             <option value="5.3.06">5.3.06 Gastos bancarios e impuesto a débitos y créditos</option>
+            <option value="5.3.05">5.3.05 Comisiones de tarjetas, QR y apps</option>
             <option value="2.1.01">2.1.01 Proveedores</option>
             <option value="3.1.02">3.1.02 Cuenta particular del titular</option>
           </select>
@@ -89,13 +93,14 @@
         <button class="btn btn-ink btn-chico" type="button" id="guardar-corregido">Guardar y confirmar</button>
       </div>
       <div class="panel oculto" data-p="regla-desconocido">
-        <p class="small" style="margin-top:0">La próxima vez que Banco Norte traiga un movimiento con este texto, finperz lo registra solo.</p>
+        <p class="small" style="margin-top:0">La próxima vez que Banco Norte traiga un movimiento con este texto, finperz lo deja clasificado en la bandeja para que lo confirmes. Bajo G8, solo se registra sin pasar por la bandeja si la llave del libro está prendida.</p>
         <div class="fila-campos">
           <div class="campo"><label for="r-campo">Cuando</label><select id="r-campo" style="max-width:none"><option>el detalle contiene</option></select></div>
           <div class="campo"><label for="r-texto">Texto</label><input id="r-texto" type="text" value="DB TRF 0293847"></div>
           <div class="campo"><label for="r-cuenta">Va a</label><select id="r-cuenta" style="max-width:none">
-            <option value="5.3.05">5.3.05 Gastos varios</option>
+            <option value="5.3.07">5.3.07 Gastos varios</option>
             <option value="5.3.06">5.3.06 Gastos bancarios e impuesto a débitos y créditos</option>
+            <option value="5.3.05">5.3.05 Comisiones de tarjetas, QR y apps</option>
             <option value="2.1.01">2.1.01 Proveedores</option>
             <option value="3.1.02">3.1.02 Cuenta particular del titular</option>
           </select></div>
@@ -111,15 +116,27 @@
 </main>
 <script>
 (function () {
-  var actual = "banco";
-  var CUENTA_NOMBRE = { "5.3.05": "5.3.05 Gastos varios", "5.3.06": "5.3.06 Gastos bancarios e impuesto a débitos y créditos", "2.1.01": "2.1.01 Proveedores", "3.1.02": "3.1.02 Cuenta particular del titular" };
+  var actual = "banco-norte";
+  var CTA_DEFECTO = "5.3.07";
 
-  function asientoHTML(m) {
-    return m.lineas.map(function (l) {
+  function nombreCuenta(codigo) { return R2.PLAN[codigo] || "Cuenta " + codigo; }
+  function cuentaElegida() { return R2.cuentaConfirmada("mov-desconocido") || CTA_DEFECTO; }
+
+  function asientoHTML(lineas) {
+    return lineas.map(function (l) {
       var imp = l.debe || l.haber;
       return '<div class="small" style="margin-bottom:var(--space-1)"><span class="label" style="letter-spacing:.04em">' + (l.debe ? "Debe" : "Haber") + '</span> ' +
         '<span class="cuenta">' + l.c + '</span> ' + l.nombre + ' <span class="num">' + R2.pesos(imp) + '</span></div>';
     }).join("");
+  }
+
+  function lineasMovimiento(m) {
+    if (m.pend !== "mov-desconocido" || !R2.confirmado(m.pend)) return m.lineas;
+    var cta = cuentaElegida(), imp = Math.abs(m.monto);
+    return [
+      { c: cta, nombre: nombreCuenta(cta), debe: imp, haber: 0 },
+      { c: "1.1.02", nombre: "Banco Norte cuenta corriente", debe: 0, haber: imp }
+    ];
   }
 
   function pintarTabla() {
@@ -128,8 +145,8 @@
     document.getElementById("filas-conc").innerHTML = c.movimientos.map(function (m) {
       var pend = m.pend && !R2.confirmado(m.pend);
       var libro = pend
-        ? '<span class="small muted">Sin asiento todavía: espera en la bandeja. Propuesta: <span class="cuenta">5.3.05</span> Gastos varios contra <span class="cuenta">1.1.02</span> Banco Norte.</span>'
-        : asientoHTML(m);
+        ? '<span class="small muted">Sin asiento todavía: espera en la bandeja. Propuesta: <span class="cuenta">' + CTA_DEFECTO + '</span> Gastos varios contra <span class="cuenta">1.1.02</span> Banco Norte.</span>'
+        : asientoHTML(lineasMovimiento(m));
       var estado = pend ? R2.estado("espera", "Pendiente") : R2.estado("ok", "Emparejado");
       var tag = (m.etiqueta ? ' <span class="etiqueta">' + m.etiqueta + '</span>' : "") +
         (m.traspaso ? ' <span class="etiqueta">R2.5 · cuenta propia</span>' : "");
@@ -140,26 +157,31 @@
     document.getElementById("resumen-conc").textContent = c.nombre + ": " + s.movimientos + " movimientos en el extracto, " +
       s.emparejados + " emparejados y " + pendientes + (pendientes === 1 ? " pendiente." : " pendientes.") +
       (pendientes ? " El pendiente está en la bandeja y el control del cierre queda en Esperando." : " El extracto y el libro coinciden en " + R2.pesos(s.extracto) + ".");
-    document.getElementById("est-tras-banco").innerHTML = R2.estado("ok", "Emparejado");
-    document.getElementById("est-tras-bill").innerHTML = R2.estado("ok", "Emparejado");
+    document.getElementById("est-tras-a").innerHTML = R2.estado("ok", "Emparejado");
+    document.getElementById("est-tras-b").innerHTML = R2.estado("ok", "Emparejado");
   }
 
   function pintarLiquidacion() {
     var c = R2.CUENTAS[actual];
     var m = c.movimientos.filter(function (x) { return x.tipo === "liquidacion"; })[0];
+    if (!m) {
+      document.getElementById("liq-titulo").textContent = "Liquidaciones de " + c.nombre;
+      document.getElementById("liq-card").innerHTML = '<p class="small muted" style="margin:0">El extracto de ' + c.nombre + ' de noviembre no trae liquidaciones para desglosar.</p>';
+      return;
+    }
     var totD = 0, totH = 0;
     var filas = m.lineas.map(function (l) {
       totD += l.debe; totH += l.haber;
       return '<tr><td data-etiqueta="Concepto"><strong style="font-weight:500">' + (l.nota || l.nombre) + '</strong><br><span class="cuenta">' + l.c + ' ' + l.nombre + '</span></td>' +
         '<td class="num" data-etiqueta="Debe">' + (l.debe ? R2.pesos(l.debe) : "") + '</td><td class="num" data-etiqueta="Haber">' + (l.haber ? R2.pesos(l.haber) : "") + '</td></tr>';
     }).join("");
-    document.getElementById("liq-titulo").textContent = actual === "banco"
+    document.getElementById("liq-titulo").textContent = actual === "banco-norte"
       ? "Liquidación de tarjeta, con el desglose de R2.6"
       : "Acreditación QR y Point, con el mismo criterio";
     var html = '<div class="tabla-scroll"><table class="tabla-movil"><thead><tr><th>Concepto</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead><tbody>' + filas +
       '<tr class="total"><td>Total del asiento</td><td class="num" data-etiqueta="Debe">' + R2.pesos(totD) + '</td><td class="num" data-etiqueta="Haber">' + R2.pesos(totH) + '</td></tr></tbody></table></div>';
     if (m.aviso) html += '<div class="aviso" style="margin-top:var(--space-4);border-left-color:var(--fuego)"><strong>IIBB a recuperar.</strong> ' + m.aviso + '</div>';
-    html += '<p class="small muted" style="margin:var(--space-3) 0 0">' + (actual === "banco"
+    html += '<p class="small muted" style="margin:var(--space-3) 0 0">' + (actual === "banco-norte"
       ? 'Cancela exactamente el a acreditar de <span class="cuenta">1.2.01</span> de las ventas del 01 y 02/11: queda en $ 0,00 para esas ventas. La diferencia entre el bruto y el neto queda explicada en 5.3.05 (comisión + IVA) y 1.2.04 (IIBB).'
       : 'Cancela exactamente el a acreditar de <span class="cuenta">1.2.02</span> de las ventas QR y Point del 24/11: queda en $ 0,00 para esas ventas. La comisión más su IVA van juntas a 5.3.05.') + '</p>';
     document.getElementById("liq-card").innerHTML = html;
@@ -178,24 +200,28 @@
   });
 
   var art = document.getElementById("mov-desconocido");
-  function confirmarDesconocido(texto) {
-    R2.confirmar("mov-desconocido");
+  function textoConfirmado(cuenta, conRegla) {
+    return "Confirmado: va a <span class=\"cuenta\">" + cuenta + " " + nombreCuenta(cuenta) + "</span> contra <span class=\"cuenta\">1.1.02</span> Banco Norte." +
+      (conRegla ? " Regla guardada para la próxima importación (G8: queda clasificada en la bandeja; se registra sola solo si la llave del libro está prendida)." : "");
+  }
+  function confirmarDesconocido(cuenta, conRegla) {
+    R2.confirmar("mov-desconocido", cuenta);
     art.classList.add("hecho");
     art.querySelectorAll(".panel").forEach(function (p) { p.classList.add("oculto"); });
     art.querySelectorAll("[data-panel]").forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
     var t = document.getElementById("hecho-desconocido");
-    t.innerHTML = texto + ' <a href="03-control.html">Ver el control del cierre</a>.';
+    t.innerHTML = textoConfirmado(cuenta, conRegla) + ' <a href="03-control.html">Ver el control del cierre</a>.';
     t.classList.remove("oculto");
     pintarTodo();
   }
   if (R2.confirmado("mov-desconocido")) {
     art.classList.add("hecho");
     var h = document.getElementById("hecho-desconocido");
-    h.innerHTML = 'Confirmado: va a <span class="cuenta">5.3.05</span> Gastos varios contra <span class="cuenta">1.1.02</span> Banco Norte. <a href="03-control.html">Ver el control del cierre</a>.';
+    h.innerHTML = textoConfirmado(cuentaElegida(), false) + ' <a href="03-control.html">Ver el control del cierre</a>.';
     h.classList.remove("oculto");
   } else {
     document.getElementById("confirmar-desconocido").addEventListener("click", function () {
-      confirmarDesconocido('Confirmado: va a <span class="cuenta">5.3.05</span> Gastos varios contra <span class="cuenta">1.1.02</span> Banco Norte.');
+      confirmarDesconocido(CTA_DEFECTO, false);
     });
   }
   art.querySelectorAll("[data-panel]").forEach(function (b) {
@@ -209,12 +235,10 @@
     });
   });
   document.getElementById("guardar-corregido").addEventListener("click", function () {
-    var v = document.getElementById("c-desconocido").value;
-    confirmarDesconocido("Confirmado: va a <span class=\"cuenta\">" + CUENTA_NOMBRE[v] + "</span> contra <span class=\"cuenta\">1.1.02</span> Banco Norte.");
+    confirmarDesconocido(document.getElementById("c-desconocido").value, false);
   });
   document.getElementById("guardar-regla").addEventListener("click", function () {
-    var v = document.getElementById("r-cuenta").value;
-    confirmarDesconocido("Confirmado: va a <span class=\"cuenta\">" + CUENTA_NOMBRE[v] + "</span> contra <span class=\"cuenta\">1.1.02</span> Banco Norte. Regla guardada para la próxima importación.");
+    confirmarDesconocido(document.getElementById("r-cuenta").value, true);
   });
 
   pintarTodo();

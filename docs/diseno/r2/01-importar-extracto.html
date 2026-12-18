@@ -22,13 +22,16 @@
 <main class="ancho">
   <p class="label">/ Importar extracto :</p>
   <h1>Elegí la cuenta y subí el extracto.</h1>
-  <p class="bajada">Un extracto por cuenta y por mes. finperz lo lee, arma los renglones con su cuenta y lo cruza contra el libro. Lo que no reconoce queda en la bandeja; los días de un mes cerrado se rechazan con su motivo.</p>
+  <p class="bajada">Un extracto por cuenta y por mes. finperz lo lee, arma los renglones con su cuenta y lo cruza contra el libro. Lo que no reconoce queda en la bandeja; los días de un mes cerrado se rechazan con su motivo. Repetir el mismo archivo (misma huella) no duplica nada (G4). Datos inventados: 3 bancos y 2 billeteras.</p>
 
   <fieldset class="campo">
     <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">1 · Cuenta</legend>
     <div class="opciones">
-      <label class="opcion"><input type="radio" name="cuenta" value="banco" checked><span class="caja"><strong>Banco Norte</strong><small>Cuenta corriente · 1.1.02 · extracto 01/11 al 30/11</small></span></label>
-      <label class="opcion"><input type="radio" name="cuenta" value="billetera"><span class="caja"><strong>Billetera Sur</strong><small>Billetera con QR y Point · 1.1.03 · extracto 01/11 al 30/11</small></span></label>
+      <label class="opcion"><input type="radio" name="cuenta" value="banco-norte" checked><span class="caja"><strong>Banco Norte</strong><small>Cuenta corriente · 1.1.02 · extracto 01/11 al 30/11</small></span></label>
+      <label class="opcion"><input type="radio" name="cuenta" value="banco-digital"><span class="caja"><strong>Banco Digital</strong><small>Cuenta corriente · 1.1.03 · extracto 01/11 al 30/11</small></span></label>
+      <label class="opcion"><input type="radio" name="cuenta" value="banco-serrano"><span class="caja"><strong>Banco Serrano</strong><small>Caja de ahorro · 1.1.04 · extracto 01/11 al 30/11</small></span></label>
+      <label class="opcion"><input type="radio" name="cuenta" value="billetera-a"><span class="caja"><strong>Billetera Sur A</strong><small>Billetera con QR y Point · 1.1.05 · extracto 01/11 al 30/11</small></span></label>
+      <label class="opcion"><input type="radio" name="cuenta" value="billetera-b"><span class="caja"><strong>Billetera Sur B</strong><small>Billetera con QR y Point · 1.1.06 · extracto 01/11 al 30/11</small></span></label>
     </div>
   </fieldset>
 
@@ -37,7 +40,7 @@
     <label class="zona" id="zona">
       <span class="label">/ Archivo del extracto :</span>
       <strong id="zona-titulo">Extracto de Banco Norte · noviembre 2026</strong>
-      <span class="small muted" id="zona-tipo">Cuenta corriente · 1.1.02. Excel o CSV.</span>
+      <span class="small muted" id="zona-tipo">Cuenta corriente · 1.1.02. Excel, CSV o PDF.</span>
       <span class="archivo" id="zona-archivo"></span>
       <input type="file" id="archivo" accept=".xlsx,.xls,.csv,.pdf" aria-label="Archivo de extracto bancario">
     </label>
@@ -72,7 +75,7 @@
     </div>
     <div style="margin-top:var(--space-6)" id="importar-wrap">
       <button class="btn btn-fuego" type="button" id="importar">Importar noviembre</button>
-      <p class="ayuda">Importar dos veces el mismo extracto con la misma clave no duplica movimientos (G4): devuelve el mismo resultado.</p>
+      <p class="ayuda">Importar dos veces el mismo archivo (la misma huella) no duplica movimientos (G4): devuelve el mismo resultado.</p>
     </div>
   </section>
 
@@ -95,14 +98,14 @@
 </main>
 <script>
 (function () {
-  var actual = "banco";
+  var actual = "banco-norte";
   var radios = document.querySelectorAll('input[name="cuenta"]');
   var zona = document.getElementById("zona"), archivo = document.getElementById("archivo");
 
   function pintarZona() {
     var c = R2.CUENTAS[actual];
     document.getElementById("zona-titulo").textContent = "Extracto de " + c.nombre + " · noviembre 2026";
-    document.getElementById("zona-tipo").textContent = c.tipo + " · " + c.codigo + ". Excel o CSV.";
+    document.getElementById("zona-tipo").textContent = c.tipo + " · " + c.codigo + ". Excel, CSV o PDF.";
     document.getElementById("zona-archivo").textContent = c.archivo;
     zona.classList.add("cargada");
   }
@@ -114,9 +117,10 @@
     document.getElementById("repetido").classList.add("oculto");
     if (!ya) return;
     document.getElementById("hecho-titulo").textContent = c.nombre + " importado.";
-    document.getElementById("hecho-resumen").textContent = s.movimientos + " movimientos aceptados en el libro y " + s.rechazados +
-      " renglones de octubre rechazados. El saldo final del extracto es " + R2.pesos(s.extracto) + ".";
-    document.getElementById("hecho-clave").textContent = "Clave de idempotencia: " + c.clave + " · repetirla devuelve el mismo resultado.";
+    document.getElementById("hecho-resumen").textContent = s.movimientos + " movimientos aceptados (" + s.emparejados +
+      " conciliados en el libro y " + s.pendientes + (s.pendientes === 1 ? " pendiente en la bandeja" : " pendientes en la bandeja") +
+      "). " + s.rechazados + " renglones de octubre rechazados. El saldo final del extracto es " + R2.pesos(s.extracto) + ".";
+    document.getElementById("hecho-clave").textContent = "Huella del archivo: " + c.huella + " · repetir el mismo archivo devuelve el mismo resultado (G4).";
   }
 
   function pintarLeido() {
@@ -125,7 +129,8 @@
       ": " + s.movimientos + " aceptados de noviembre y " + s.rechazados + " rechazados de octubre.";
     document.getElementById("k-ini").textContent = R2.pesos(s.inicial);
     document.getElementById("k-movs").textContent = s.movimientos;
-    document.getElementById("k-movs-nota").textContent = s.movimientos + " aceptados de noviembre; " + s.rechazados + " rechazados de octubre.";
+    document.getElementById("k-movs-nota").textContent = s.movimientos + " aceptados de noviembre: " + s.emparejados +
+      " en el libro y " + s.pendientes + " en la bandeja; " + s.rechazados + " rechazados de octubre.";
     document.getElementById("k-fin").textContent = R2.pesos(s.extracto);
     document.getElementById("filas").innerHTML = leidos.map(function (r) {
       var est = r.rechazado ? R2.estado("aviso", "Rechazado") : R2.estado("ok", "Aceptado");
@@ -177,8 +182,8 @@
   document.getElementById("reimportar").addEventListener("click", function () {
     var c = R2.CUENTAS[actual], s = R2.saldos(actual);
     var aviso = document.getElementById("repetido");
-    aviso.innerHTML = "<strong>No se duplicó nada (G4).</strong> El mismo extracto ya estaba importado con la clave <code>" +
-      c.clave + "</code>. Siguen " + s.movimientos + " movimientos en el libro y " + s.rechazados +
+    aviso.innerHTML = "<strong>No se duplicó nada (G4).</strong> El mismo archivo (misma huella <code>" + c.huella +
+      "</code>) ya estaba importado. Siguen " + s.movimientos + " movimientos aceptados y " + s.rechazados +
       " renglones de octubre rechazados; el saldo final sigue en " + R2.pesos(s.extracto) + ".";
     aviso.classList.remove("oculto");
   });

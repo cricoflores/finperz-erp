@@ -384,3 +384,5 @@ tr.dia-cerrado td { color: var(--ink-muted); }
   .tabla-movil tr.fila-marcada td { background: transparent; box-shadow: none; }
   .tabla-movil tr.fila-marcada { box-shadow: inset 3px 0 0 var(--fuego); padding-left: var(--space-2); }
 }
+/* R2: el radio invisible recibe el clic directo aunque el adorno quede encima */
+.opcion .caja { pointer-events: none; }

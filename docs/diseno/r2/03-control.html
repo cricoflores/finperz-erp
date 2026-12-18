@@ -22,12 +22,12 @@
 <main class="ancho">
   <p class="label">/ Control del cierre :</p>
   <h1>Bancos y billeteras en el cierre.</h1>
-  <p class="bajada">R2 suma dos controles a los 6 que ya tenía el cierre de R1: el tablero de noviembre pasa a 8. Se miran al centavo y el mes no queda listo si alguno no cierra. Datos inventados al 30/11/2026.</p>
+  <p class="bajada">R2 suma dos controles a los 6 que ya tenía el cierre de R1: el tablero de noviembre pasa a 8. Las diferencias de saldo contra extracto nunca se aceptan con motivo (R7.5): se corrigen. Las acreditaciones de más de 30 días sí se pueden aceptar con motivo mientras se reclama al procesador (R7.6). Datos inventados al 30/11/2026: 3 bancos y 2 billeteras.</p>
 
   <section class="kpis" aria-label="Controles del cierre">
     <div class="card"><span class="label">/ Controles de R1 :</span><p class="kpi">6</p><p class="kpi-nota">Caja contra Fudo, ventas, propinas, arqueos, anulaciones y bandeja.</p></div>
     <div class="card"><span class="label">/ Controles nuevos de R2 :</span><p class="kpi">2</p><p class="kpi-nota">Saldos contra extracto y a acreditar de más de 30 días.</p></div>
-    <div class="card"><span class="label">/ Total del cierre :</span><p class="kpi">8</p><p class="kpi-nota">Los 8 tienen que cerrar antes de aprobar noviembre.</p></div>
+    <div class="card"><span class="label">/ Total del cierre :</span><p class="kpi">8</p><p class="kpi-nota">Los 8 controles del tablero; las diferencias de saldo nunca se aceptan con motivo (R7.5).</p></div>
   </section>
 
   <div id="aviso-cierre" class="aviso" style="border-left-color:var(--fuego);margin-bottom:var(--space-6)" aria-live="polite"></div>
@@ -47,7 +47,7 @@
   <p class="small muted" id="nota-control" style="margin:var(--space-3) 0 0"></p>
 
   <h2 style="margin-top:var(--space-8)">«A acreditar» de más de 30 días.</h2>
-  <p class="bajada" style="margin-bottom:var(--space-4)">En 1.2.01 y 1.2.02 solo pueden quedar ventas de los últimos días del mes esperando acreditarse. Si una pasa los 30 días, es una venta que nunca se cobró o una liquidación que falta: el control queda en «No cierra» (R2.4).</p>
+  <p class="bajada" style="margin-bottom:var(--space-4)">En 1.2.01 y 1.2.02 solo pueden quedar ventas de los últimos días del mes esperando acreditarse. Si una pasa los 30 días, es una venta que nunca se cobró o una liquidación que falta: el control queda en «No cierra» (R2.4), pero se puede aceptar con motivo registrado en el historial del cierre mientras se reclama al procesador (R7.6). Una diferencia de saldo contra extracto no se acepta con motivo (R7.5).</p>
   <div class="card" style="padding:var(--space-2) var(--space-4)">
     <div class="tabla-scroll">
       <table class="tabla-movil">
@@ -70,8 +70,8 @@
           <tr><td class="num">4</td><td>Arqueos con motivo</td><td>R1</td></tr>
           <tr><td class="num">5</td><td>Anulaciones restadas del día</td><td>R1</td></tr>
           <tr><td class="num">6</td><td>Bandeja de revisión vacía</td><td>R1</td></tr>
-          <tr><td class="num">7</td><td>Saldos de bancos y billeteras contra extracto</td><td>R2</td></tr>
-          <tr><td class="num">8</td><td>«A acreditar» de más de 30 días</td><td>R2</td></tr>
+          <tr><td class="num">7</td><td>Saldos de bancos y billeteras contra extracto · nunca con motivo (R7.5)</td><td>R2</td></tr>
+          <tr><td class="num">8</td><td>«A acreditar» de más de 30 días · aceptable con motivo (R7.6)</td><td>R2</td></tr>
         </tbody>
       </table>
     </div>
@@ -82,9 +82,14 @@
 </main>
 <script>
 (function () {
-  var sB = R2.saldos("banco"), sL = R2.saldos("billetera");
+  var ids = R2.ORDEN;
+  var saldos = ids.map(function (k) { return R2.saldos(k); });
   var pend = R2.pendientes(), viejos = R2.aAcreditarViejos();
-  var difTotal = sB.diferencia + sL.diferencia, totalViejos = 0;
+  var difTotal = 0, difCuentas = [];
+  saldos.forEach(function (s, i) {
+    if (s.diferencia !== 0) { difTotal += Math.abs(s.diferencia); difCuentas.push({ id: ids[i], s: s }); }
+  });
+  var totalViejos = 0;
   viejos.forEach(function (x) { totalViejos += x.monto; });
 
   function filaControl(c) {
@@ -94,15 +99,18 @@
   }
   var controles = [
     {
-      est: pend.length ? "espera" : "ok", titulo: "Saldos de bancos y billeteras contra extracto",
+      est: pend.length ? "espera" : (difCuentas.length ? "aviso" : "ok"),
+      titulo: "Saldos de bancos y billeteras contra extracto",
       det: pend.length
-        ? "Banco Norte y Billetera Sur contra el saldo final de cada extracto. Falta confirmar 1 movimiento del extracto de Banco Norte en la conciliación (R2.2)."
-        : "Banco Norte y Billetera Sur coinciden al centavo con el saldo final de cada extracto.",
+        ? "Los 3 bancos y las 2 billeteras contra el saldo final de cada extracto. Falta confirmar 1 movimiento de Banco Norte en la conciliación (R2.2)."
+        : (difCuentas.length
+          ? difCuentas.length + (difCuentas.length === 1 ? " cuenta no coincide" : " cuentas no coinciden") + " al centavo con su extracto (diferencia total en valor absoluto " + R2.pesos(difTotal) + ")."
+          : "Los 3 bancos y las 2 billeteras coinciden al centavo con el saldo final de cada extracto."),
       monto: difTotal
     },
     {
       est: "aviso", titulo: "«A acreditar» de más de 30 días",
-      det: "En 1.2.01 y 1.2.02 hay " + viejos.length + " ventas de octubre con más de 30 días sin acreditar por " + R2.pesos(totalViejos) + ". Una venta que nunca se cobró o una liquidación que falta (R2.4).",
+      det: "En 1.2.01 y 1.2.02 hay " + viejos.length + " ventas de octubre con más de 30 días sin acreditar por " + R2.pesos(totalViejos) + ". Se puede aceptar con motivo mientras se reclama al procesador (R7.6); si no, queda en No cierra (R2.4).",
       monto: totalViejos, signo: false
     }
   ];
@@ -117,10 +125,18 @@
     return '<tr><td data-etiqueta="Cuenta"><span class="cuenta">' + c.codigo + '</span> ' + c.nombre + '<br><span class="small muted">' + c.tipo + '</span></td>' +
       '<td class="num" data-etiqueta="Saldo del mayor al 30/11">' + R2.pesos(s.libro) + '</td><td class="num" data-etiqueta="Saldo final del extracto">' + R2.pesos(s.extracto) + '</td>' + difHtml + '<td data-etiqueta="Estado">' + est + '</td></tr>';
   }
-  document.getElementById("filas-control").innerHTML = filaCuenta("banco", sB) + filaCuenta("billetera", sL);
-  document.getElementById("nota-control").innerHTML = pend.length
-    ? 'La diferencia de Banco Norte (<strong>$ 12.500,00</strong>) se explica por el movimiento del 28/11 que espera en la bandeja: el libro todavía no lo tiene y el extracto sí. Confirmalo en la conciliación y la cuenta cierra al centavo. Billetera Sur ya coincide.'
-    : 'Los saldos del mayor de las dos cuentas coinciden al centavo con el saldo final de sus extractos.';
+  document.getElementById("filas-control").innerHTML = ids.map(function (k) { return filaCuenta(k, R2.saldos(k)); }).join("");
+
+  if (difCuentas.length === 1 && pend.length) {
+    var u = difCuentas[0], cta = R2.CUENTAS[u.id];
+    document.getElementById("nota-control").innerHTML = 'La diferencia de ' + cta.nombre + ' (<strong>' + R2.pesos(Math.abs(u.s.diferencia)) +
+      '</strong>) se explica por el movimiento del 28/11 que espera en la bandeja: el libro todavía no lo tiene y el extracto sí. Confirmalo en la conciliación y la cuenta cierra al centavo. Las otras ' + (ids.length - 1) + ' cuentas ya coinciden.';
+  } else if (difCuentas.length) {
+    document.getElementById("nota-control").innerHTML = 'Hay ' + difCuentas.length + (difCuentas.length === 1 ? " cuenta" : " cuentas") +
+      ' con diferencia contra su extracto (total en valor absoluto: <strong>' + R2.pesos(difTotal) + '</strong>). Una diferencia de saldo contra extracto no se acepta con motivo (R7.5): se corrige.';
+  } else {
+    document.getElementById("nota-control").textContent = "Los saldos del mayor de las cinco cuentas (3 bancos y 2 billeteras) coinciden al centavo con el saldo final de sus extractos.";
+  }
 
   document.getElementById("filas-acreditar").innerHTML = R2.A_ACREDITAR.map(function (x) {
     var viejo = x.dias > 30;
@@ -128,9 +144,13 @@
       '<td class="num" data-etiqueta="Monto">' + R2.pesos(x.monto) + '</td><td class="num" data-etiqueta="Días al 30/11">' + x.dias + '</td><td data-etiqueta="Estado">' + R2.estado(viejo ? "aviso" : "ok") + '</td></tr>';
   }).join("");
 
-  document.getElementById("aviso-cierre").innerHTML = pend.length
-    ? '<strong>Noviembre todavía no cierra.</strong> Falta confirmar un movimiento de Banco Norte en la conciliación (el control de saldos queda en Esperando) y quedan acreditaciones de más de 30 días en 1.2.01 y 1.2.02 (No cierra).'
-    : '<strong>Noviembre todavía no cierra</strong> por las acreditaciones de más de 30 días (R2.4). Los saldos del mayor ya coinciden al centavo con los dos extractos.';
+  var faltas = [];
+  if (pend.length) faltas.push("Falta confirmar un movimiento de Banco Norte en la conciliación (el control de saldos queda en Esperando).");
+  if (difCuentas.length) faltas.push("La diferencia de saldo contra extracto (" + R2.pesos(difTotal) + ") no se acepta con motivo (R7.5).");
+  if (viejos.length) faltas.push("Quedan acreditaciones de más de 30 días en 1.2.01 y 1.2.02 (No cierra), que sí se pueden aceptar con motivo mientras se reclaman al procesador (R7.6).");
+  document.getElementById("aviso-cierre").innerHTML = faltas.length
+    ? '<strong>Noviembre todavía no cierra.</strong> ' + faltas.join(" ")
+    : '<strong>Noviembre cierra.</strong> Los saldos del mayor coinciden al centavo con los cinco extractos y no hay acreditaciones de más de 30 días.';
 })();
 </script>
 </body>

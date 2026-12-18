@@ -4,6 +4,7 @@
 
 var R2 = (function () {
   var CLAVE = "finperz-r2-maqueta-v1";
+  var ORDEN = ["banco-norte", "banco-digital", "banco-serrano", "billetera-a", "billetera-b"];
 
   // ---- Estado de la maqueta (importaciones y pendientes confirmados) ----
   function leer() {
@@ -21,7 +22,15 @@ var R2 = (function () {
   }
   function reiniciar() { try { localStorage.removeItem(CLAVE); } catch (e) {} }
   function confirmado(id) { return !!leer().confirmados[id]; }
-  function confirmar(id) { var c = leer().confirmados; c[id] = true; guardar({ confirmados: c }); }
+  function cuentaConfirmada(id) {
+    var c = leer().confirmados[id];
+    return typeof c === "string" ? c : null;
+  }
+  function confirmar(id, cuenta) {
+    var c = leer().confirmados;
+    c[id] = cuenta || true;
+    guardar({ confirmados: c });
+  }
   function importado(cuenta) { return !!leer().importados[cuenta]; }
   function marcarImportado(cuenta) { var i = leer().importados; i[cuenta] = true; guardar({ importados: i }); }
 
@@ -82,19 +91,36 @@ var R2 = (function () {
     return '<span class="estado estado-' + tipo + '">' + ICONOS[tipo] + '<span class="estado-txt">' + (texto || TEXTO_ESTADO[tipo]) + "</span></span>";
   }
 
-  // ---- Datos inventados de noviembre 2026 ----
+  // ---- Cuentas contables que usa la maqueta (el README trae la equivalencia con los roles vigentes) ----
+  var PLAN = {
+    "1.1.02": "Banco Norte cuenta corriente",
+    "1.1.03": "Banco Digital",
+    "1.1.04": "Banco Serrano",
+    "1.1.05": "Billetera Sur A",
+    "1.1.06": "Billetera Sur B",
+    "1.2.01": "Tarjetas a acreditar",
+    "1.2.02": "QR y billeteras a acreditar",
+    "1.2.04": "IIBB a recuperar",
+    "2.1.01": "Proveedores",
+    "3.1.02": "Cuenta particular del titular",
+    "5.3.05": "Comisiones de tarjetas, QR y apps",
+    "5.3.06": "Gastos bancarios e impuesto a débitos y créditos",
+    "5.3.07": "Gastos varios"
+  };
+
+  // ---- Datos inventados de noviembre 2026: 3 bancos y 2 billeteras ----
   function li(c, nombre, debe, haber, nota) {
     return { c: c, nombre: nombre, debe: debe || 0, haber: haber || 0, nota: nota || "" };
   }
 
   var CUENTAS = {
-    banco: {
-      id: "banco", nombre: "Banco Norte", codigo: "1.1.02", tipo: "Cuenta corriente",
-      archivo: "extracto-banco-norte-2026-11.xlsx", clave: "extracto-banco-norte-2026-11",
+    "banco-norte": {
+      id: "banco-norte", nombre: "Banco Norte", codigo: "1.1.02", tipo: "Cuenta corriente",
+      archivo: "extracto-banco-norte-2026-11.xlsx", huella: "9f2c81…a1d4",
       saldoInicial: 185000000,
       movimientos: [
         {
-          id: "liq-tarjeta", fecha: "03/11", det: "Acreditación liquidación de tarjetas · Payway (ventas del 01 y 02/11)",
+          id: "liq-tarjeta", fecha: "03/11", det: "Acreditación liquidación de tarjetas · Procesador Ejemplo (ventas del 01 y 02/11)",
           monto: 9587000, tipo: "liquidacion", etiqueta: "Liquidación R2.6",
           lineas: [
             li("1.1.02", "Banco Norte cuenta corriente", 9587000, 0, "Neto acreditado"),
@@ -102,7 +128,7 @@ var R2 = (function () {
             li("1.2.04", "IIBB a recuperar", 50000, 0, "Retención de IIBB"),
             li("1.2.01", "Tarjetas a acreditar", 0, 10000000, "Bruto de las ventas de esos días")
           ],
-          aviso: "Retención de IIBB: $ 500,00 a 1.2.04 IIBB a recuperar. A un monotributista unificado de Córdoba en principio no le corresponde y se puede pedir de vuelta (validar con la norma vigente)."
+          aviso: "Retención de IIBB: $ 500,00 a 1.2.04 IIBB a recuperar. Si no corresponde a tu situación, se puede pedir de vuelta."
         },
         {
           id: "comision-banco", fecha: "04/11", det: "Comisión de mantenimiento de cuenta", monto: -240000,
@@ -126,14 +152,6 @@ var R2 = (function () {
           ]
         },
         {
-          id: "traspaso-banco", fecha: "18/11", det: "Transferencia a Billetera Sur (cuenta propia)", monto: -20000000,
-          traspaso: "traspaso-billetera",
-          lineas: [
-            li("1.1.03", "Billetera Sur", 20000000, 0),
-            li("1.1.02", "Banco Norte cuenta corriente", 0, 20000000)
-          ]
-        },
-        {
           id: "retiro-titular", fecha: "22/11", det: "Transferencia a Ana Ejemplo · cuenta particular", monto: -12000000,
           lineas: [
             li("3.1.02", "Cuenta particular del titular", 12000000, 0),
@@ -143,7 +161,7 @@ var R2 = (function () {
         {
           id: "desconocido", fecha: "28/11", det: "DB TRF 0293847", monto: -1250000, pend: "mov-desconocido",
           lineas: [
-            li("5.3.05", "Gastos varios", 1250000, 0, "Propuesta de la bandeja, sin regla"),
+            li("5.3.07", "Gastos varios", 1250000, 0, "Propuesta de la bandeja, sin regla"),
             li("1.1.02", "Banco Norte cuenta corriente", 0, 1250000)
           ]
         }
@@ -154,24 +172,79 @@ var R2 = (function () {
         { fecha: "31/10", det: "DB TRF 0111222", monto: -600000 }
       ]
     },
-    billetera: {
-      id: "billetera", nombre: "Billetera Sur", codigo: "1.1.03", tipo: "Billetera con QR y Point",
-      archivo: "extracto-billetera-sur-2026-11.xlsx", clave: "extracto-billetera-sur-2026-11",
-      saldoInicial: 12000000,
+    "banco-digital": {
+      id: "banco-digital", nombre: "Banco Digital", codigo: "1.1.03", tipo: "Cuenta corriente",
+      archivo: "extracto-banco-digital-2026-11.pdf", huella: "3c7a45…b902",
+      saldoInicial: 62000000,
       movimientos: [
         {
-          id: "traspaso-billetera", fecha: "18/11", det: "Transferencia recibida de Banco Norte (cuenta propia)", monto: 20000000,
-          traspaso: "traspaso-banco",
+          id: "comision-digital", fecha: "06/11", det: "Comisión de mantenimiento de cuenta", monto: -180000,
           lineas: [
-            li("1.1.03", "Billetera Sur", 20000000, 0),
-            li("1.1.02", "Banco Norte cuenta corriente", 0, 20000000)
+            li("5.3.06", "Gastos bancarios e impuesto a débitos y créditos", 180000, 0),
+            li("1.1.03", "Banco Digital", 0, 180000)
+          ]
+        },
+        {
+          id: "proveedor-digital", fecha: "10/11", det: "Transferencia a Proveedor Ejemplo SRL", monto: -3200000,
+          lineas: [
+            li("2.1.01", "Proveedores", 3200000, 0),
+            li("1.1.03", "Banco Digital", 0, 3200000)
+          ]
+        }
+      ],
+      rechazados: [
+        { fecha: "31/10", det: "Comisión de mantenimiento de cuenta", monto: -180000 }
+      ]
+    },
+    "banco-serrano": {
+      id: "banco-serrano", nombre: "Banco Serrano", codigo: "1.1.04", tipo: "Caja de ahorro",
+      archivo: "extracto-banco-serrano-2026-11.csv", huella: "d41e98…7c30",
+      saldoInicial: 34000000,
+      movimientos: [
+        {
+          id: "impuesto-serrano", fecha: "05/11", det: "Impuesto Ley 25.413 · débitos y créditos", monto: -210000,
+          lineas: [
+            li("5.3.06", "Gastos bancarios e impuesto a débitos y créditos", 210000, 0),
+            li("1.1.04", "Banco Serrano", 0, 210000)
+          ]
+        },
+        {
+          id: "retiro-serrano", fecha: "14/11", det: "Transferencia a Ana Ejemplo · cuenta particular", monto: -6000000,
+          lineas: [
+            li("3.1.02", "Cuenta particular del titular", 6000000, 0),
+            li("1.1.04", "Banco Serrano", 0, 6000000)
+          ]
+        },
+        {
+          id: "reintegro-serrano", fecha: "21/11", det: "Transferencia recibida de Proveedor Ejemplo SRL · reintegro", monto: 1800000,
+          lineas: [
+            li("1.1.04", "Banco Serrano", 1800000, 0),
+            li("2.1.01", "Proveedores", 0, 1800000)
+          ]
+        }
+      ],
+      rechazados: [
+        { fecha: "30/10", det: "Impuesto Ley 25.413 · débitos y créditos", monto: -210000 }
+      ]
+    },
+    "billetera-a": {
+      id: "billetera-a", nombre: "Billetera Sur A", codigo: "1.1.05", tipo: "Billetera con QR y Point",
+      archivo: "extracto-billetera-sur-a-2026-11.xlsx", huella: "a8be17…5f61",
+      saldoInicial: 26000000,
+      movimientos: [
+        {
+          id: "traspaso-salida", fecha: "18/11", det: "Transferencia a Billetera Sur B (cuenta propia)", monto: -20000000,
+          traspaso: "traspaso-billetera",
+          lineas: [
+            li("1.1.06", "Billetera Sur B", 20000000, 0),
+            li("1.1.05", "Billetera Sur A", 0, 20000000)
           ]
         },
         {
           id: "qr-billetera", fecha: "25/11", det: "Acreditación QR y Point · ventas del 24/11", monto: 3927400,
           tipo: "liquidacion", etiqueta: "Liquidación QR y Point",
           lineas: [
-            li("1.1.03", "Billetera Sur", 3927400, 0, "Neto acreditado"),
+            li("1.1.05", "Billetera Sur A", 3927400, 0, "Neto acreditado"),
             li("5.3.05", "Comisiones de tarjetas, QR y apps", 72600, 0, "Comisión $ 600,00 + IVA $ 126,00"),
             li("1.2.02", "QR y billeteras a acreditar", 0, 4000000, "Bruto de las ventas QR y Point")
           ]
@@ -179,6 +252,31 @@ var R2 = (function () {
       ],
       rechazados: [
         { fecha: "31/10", det: "Acreditación QR y Point · ventas del 30/10", monto: 210000 }
+      ]
+    },
+    "billetera-b": {
+      id: "billetera-b", nombre: "Billetera Sur B", codigo: "1.1.06", tipo: "Billetera con QR y Point",
+      archivo: "extracto-billetera-sur-b-2026-11.xlsx", huella: "7d5c23…e4aa",
+      saldoInicial: 8000000,
+      movimientos: [
+        {
+          id: "traspaso-entrada", fecha: "18/11", det: "Transferencia recibida de Billetera Sur A (cuenta propia)", monto: 20000000,
+          traspaso: "traspaso-billetera",
+          lineas: [
+            li("1.1.06", "Billetera Sur B", 20000000, 0),
+            li("1.1.05", "Billetera Sur A", 0, 20000000)
+          ]
+        },
+        {
+          id: "retiro-billetera", fecha: "26/11", det: "Transferencia a Ana Ejemplo · cuenta particular", monto: -3500000,
+          lineas: [
+            li("3.1.02", "Cuenta particular del titular", 3500000, 0),
+            li("1.1.06", "Billetera Sur B", 0, 3500000)
+          ]
+        }
+      ],
+      rechazados: [
+        { fecha: "31/10", det: "Acreditación QR y Point · ventas del 30/10", monto: 150000 }
       ]
     }
   };
@@ -219,7 +317,7 @@ var R2 = (function () {
 
   function pendientes() {
     var out = [];
-    ["banco", "billetera"].forEach(function (k) {
+    ORDEN.forEach(function (k) {
       CUENTAS[k].movimientos.forEach(function (m) {
         if (m.pend && !confirmado(m.pend)) out.push({ cuenta: k, movimiento: m });
       });
@@ -246,8 +344,9 @@ var R2 = (function () {
 
   return {
     leer: leer, guardar: guardar, reiniciar: reiniciar, pesos: pesos, celda: celda, monto: monto,
-    estado: estado, ICONOS: ICONOS, CUENTAS: CUENTAS, leidos: leidos, diasRechazados: diasRechazados,
-    saldos: saldos, pendientes: pendientes, confirmado: confirmado, confirmar: confirmar,
+    estado: estado, ICONOS: ICONOS, CUENTAS: CUENTAS, ORDEN: ORDEN, PLAN: PLAN,
+    leidos: leidos, diasRechazados: diasRechazados, saldos: saldos, pendientes: pendientes,
+    confirmado: confirmado, cuentaConfirmada: cuentaConfirmada, confirmar: confirmar,
     importado: importado, marcarImportado: marcarImportado, A_ACREDITAR: A_ACREDITAR,
     aAcreditarViejos: aAcreditarViejos
   };
