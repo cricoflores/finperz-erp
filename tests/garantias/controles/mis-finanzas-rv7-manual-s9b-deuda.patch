@@ -1,12 +1,12 @@
-diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
---- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-+++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -2479,7 +2479,7 @@
-             end;
+diff --git a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+--- a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
++++ b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+@@ -253,7 +253,7 @@
+             message = case when not v_es_titular then 'Esta operación con el titular no se puede revertir todavía. Avisale al titular para corregirla.'
+               else 'Esta operación ya fue incluida en la apertura de Mis finanzas y no se puede revertir manualmente todavía.' end;
          end if;
- 
 -        if v_neto_deuda <> 0 and exists (
 +        if false and v_neto_deuda <> 0 and exists (
-           select 1
-           from finperz_privado.aperturas_espejo ae
-           where ae.negocio_libro_id = new.libro_id
+           select 1 from finperz_privado.aperturas_espejo ae
+           where ae.negocio_libro_id = new.libro_id and ae.rol_espejo = 'deudas_con_negocios'
+             and v_orig_numero <= ae.corte_numero_asiento

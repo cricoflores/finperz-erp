@@ -1,19 +1,15 @@
-diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
---- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-+++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -864,14 +864,7 @@
-                 and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
-                 and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
-             ), 0)
--          + coalesce((
--              select sum(ov.monto_total_centavos)::bigint
--              from public.operaciones_vinculadas ov
--              where ov.negocio_libro_id = v_libro_negocio.id
--                and ov.tipo = 'devolucion_prestamo_a_negocio'
--                and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
--                and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)
--            ), 0),
-+          ,
-           coalesce(max(a.numero), 0)::integer
-         into v_prestamo_vigente, v_corte_pres
-         from public.renglones r
+diff --git a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+--- a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
++++ b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+@@ -36,11 +36,6 @@
+       - coalesce((select sum(ov.monto_total_centavos)::bigint
+           from public.operaciones_vinculadas ov
+           where ov.negocio_libro_id = p_negocio_libro_id and ov.tipo = 'prestamo_a_negocio'
+-            and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
+-            and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)), 0)
+-      + coalesce((select sum(ov.monto_total_centavos)::bigint
+-          from public.operaciones_vinculadas ov
+-          where ov.negocio_libro_id = p_negocio_libro_id and ov.tipo = 'devolucion_prestamo_a_negocio'
+             and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')
+             and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)), 0)
+     into v_saldo;

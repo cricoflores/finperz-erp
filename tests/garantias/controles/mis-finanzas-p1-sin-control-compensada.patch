@@ -1,0 +1,28 @@
+diff --git a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+--- a/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
++++ b/supabase/migrations/20261218120000_reversa_apertura_parte1.sql
+@@ -270,21 +270,15 @@
+     select * into v_disp
+     from finperz_privado.disponibles_negocio_para_retiro(v_op.negocio_libro_id, null, null);
+     if v_op.tipo = 'aporte' then
+-      if v_disp.inversion_negocio_disponible < v_op.monto_total_centavos
+-        or (v_op.estado_espejo in ('completo', 'incluida_en_apertura')
+-          and finperz_privado.saldo_espejo_esperado(v_op.negocio_libro_id, 'inversion_negocios') < v_op.monto_total_centavos) then
++      if false then
+         raise sqlstate 'FZ409' using constraint = 'reversa_deja_inversion_negativa', message = c_aporte;
+       end if;
+     elsif v_op.tipo = 'prestamo_a_negocio' then
+-      if v_disp.prestamo_a_negocio_disponible < v_op.monto_total_centavos
+-        or (v_op.estado_espejo in ('completo', 'incluida_en_apertura')
+-          and finperz_privado.saldo_espejo_esperado(v_op.negocio_libro_id, 'prestamos_a_negocios') < v_op.monto_total_centavos) then
++      if false then
+         raise sqlstate 'FZ409' using constraint = 'reversa_deja_prestamo_negativo', message = c_prestamo;
+       end if;
+     elsif v_op.tipo = 'prestamo_de_negocio' then
+-      if v_disp.prestamo_de_negocio_disponible < v_op.monto_total_centavos
+-        or (v_op.estado_espejo in ('completo', 'incluida_en_apertura')
+-          and finperz_privado.saldo_espejo_esperado(v_op.negocio_libro_id, 'deudas_con_negocios') < v_op.monto_total_centavos) then
++      if false then
+         raise sqlstate 'FZ409' using constraint = 'reversa_deja_deuda_negativa', message = c_prestamo;
+       end if;
+     end if;
