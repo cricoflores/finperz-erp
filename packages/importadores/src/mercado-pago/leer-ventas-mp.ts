@@ -7,7 +7,8 @@
 //
 // A validar con un archivo armado con los encabezados reales: el formato exacto de fechas e importes del
 // export. Se aceptan fechas ISO con o sin huso (sin huso se toman en hora argentina) y DD/MM/AAAA [hh:mm[:ss]],
-// e importes «1.234,56», «1234,56», «1.234» o «1234.56».
+// e importes «1.234,56» o «1234,56» (coma decimal, con punto de miles) o «1234.56» (punto decimal, sin miles).
+// Todo el archivo usa una sola convención decimal: un monto que la contradiga se rechaza (issue #114).
 import { ErrorDeFormato } from '../csv-generico';
 
 export type VentaMpLeida = Readonly<{
@@ -97,7 +98,21 @@ function claveDeEncabezado(texto: string) {
   return /\(\s*([A-Za-z0-9_]+)\s*\)\s*$/.exec(texto)?.[1].toLowerCase() ?? null;
 }
 
-function centavos(valor: string, linea: number, clave: string): bigint {
+type ConvencionDecimal = 'coma' | 'punto';
+
+function nombreConvencion(convencion: ConvencionDecimal) {
+  return convencion === 'coma'
+    ? 'coma decimal (con punto de miles)'
+    : 'punto decimal (sin separador de miles)';
+}
+
+function centavos(
+  valor: string,
+  linea: number,
+  clave: string,
+  estado: { convencion: ConvencionDecimal | null },
+  opciones: { exigirUnaConvencionDecimal?: boolean },
+): bigint {
   let limpio = valor.replace(/[\s\u00a0$]/g, '');
   const negativo = limpio.startsWith('-');
   if (negativo || limpio.startsWith('+')) limpio = limpio.slice(1);
@@ -105,18 +120,29 @@ function centavos(valor: string, linea: number, clave: string): bigint {
   let partes: RegExpExecArray | null;
   let enteros: string;
   let decimales: string;
-  if ((partes = /^(\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?$/.exec(limpio))) {
+  let convencion: ConvencionDecimal | null = null;
+  if ((partes = /^([1-9]\d{0,2}(?:\.\d{3})+)(?:,(\d{1,2}))?$/.exec(limpio))) {
     enteros = partes[1].replace(/\./g, '');
     decimales = partes[2] ?? '';
+    convencion = 'coma';
   } else if ((partes = /^(\d+)(?:,(\d{1,2}))?$/.exec(limpio))) {
     enteros = partes[1];
     decimales = partes[2] ?? '';
+    if (partes[2] !== undefined) convencion = 'coma';
   } else if ((partes = /^(\d+)\.(\d{1,2})$/.exec(limpio))) {
     enteros = partes[1];
     decimales = partes[2];
+    convencion = 'punto';
   } else {
     throw new ErrorDeFormato(linea,
       `el importe «${valor}» de ${clave} es ambiguo o inválido. Usá «1.234,56» (coma decimal) o «1234.56» (punto decimal, sin miles).`);
+  }
+  if (convencion && opciones.exigirUnaConvencionDecimal !== false) {
+    if (estado.convencion && estado.convencion !== convencion) {
+      throw new ErrorDeFormato(linea,
+        `el importe «${valor}» de ${clave} usa ${nombreConvencion(convencion)} y contradice la convención decimal del archivo, que usa ${nombreConvencion(estado.convencion)}. Usá una sola convención decimal por archivo.`);
+    }
+    estado.convencion = convencion;
   }
   if (enteros.replace(/^0+(?=\d)/, '').length > 16) {
     throw new ErrorDeFormato(linea, `el importe de ${clave} es demasiado grande.`);
@@ -159,7 +185,11 @@ function texto(valor: string | undefined, linea: number, clave: string, maximo =
   return limpio.length === 0 ? null : limpio;
 }
 
-export function leerVentasMp(contenido: string): VentaMpLeida[] {
+// `exigirUnaConvencionDecimal: false` solo existe para el control negativo de la prueba (issue #114).
+export function leerVentasMp(
+  contenido: string,
+  opciones: { exigirUnaConvencionDecimal?: boolean } = {},
+): VentaMpLeida[] {
   const limpio = contenido.replace(/^\uFEFF/, '');
   const primeraLinea = limpio.split(/\r?\n/, 1)[0] ?? '';
   const filas = filasCsv(limpio, elegirSeparador(primeraLinea));
@@ -186,13 +216,15 @@ export function leerVentasMp(contenido: string): VentaMpLeida[] {
   }
 
   const vistos = new Map<string, number>();
+  const estadoConvencion: { convencion: ConvencionDecimal | null } = { convencion: null };
   return filas.slice(1).map((celdas, i) => {
     const linea = i + 2;
     const celda = (clave: Clave) => {
       const indice = columnas.get(clave);
       return indice === undefined ? '' : (celdas[indice] ?? '').trim();
     };
-    const importe = (clave: Clave) => celda(clave) === '' ? null : centavos(celda(clave), linea, clave);
+    const importe = (clave: Clave) => celda(clave) === '' ? null
+      : centavos(celda(clave), linea, clave, estadoConvencion, opciones);
     const fecha = (clave: Clave) => celda(clave) === '' ? null : momento(celda(clave), linea, clave);
 
     const operacionId = texto(celda('operation_id'), linea, 'operation_id');

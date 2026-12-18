@@ -86,18 +86,75 @@ describe('leerVentasMp', () => {
   });
 
   test.each([
-    ['1.234,56', 123456n], ['1234,5', 123450n], ['1.234', 123400n], ['1234.56', 123456n], ['-300,00', -30000n], ['$ 2.000', 200000n],
-  ])('el importe «%s» da %s centavos', (texto, esperado) => {
+    ['1.234,56', 123456n], ['1234,5', 123450n], ['1.234', 123400n], ['-300,00', -30000n], ['$ 2.000', 200000n],
+  ])('con coma decimal, el importe «%s» da %s centavos', (texto, esperado) => {
     const fila = [...filaBase];
     fila[8] = texto;
     expect(leerVentasMp(csv(columnasBase, [fila], ';'))[0].brutoCentavos).toBe(esperado);
   });
 
-  test.each(['1,234', '1,234.56', '12,345,678', '1.2345', 'mil'])('rechaza el importe ambiguo o inválido «%s»', (texto) => {
+  test('con punto decimal en todo el archivo, los importes se leen sin miles', () => {
+    const fila = [...filaBase];
+    fila[8] = '1234.56';
+    fila[9] = '50.00';
+    fila[10] = '1150.00';
+    expect(leerVentasMp(csv(columnasBase, [fila], ';'))[0]).toMatchObject({
+      brutoCentavos: 123456n, comisionMpCentavos: 5000n, netoCentavos: 115000n,
+    });
+    fila[8] = '0.10';
+    expect(leerVentasMp(csv(columnasBase, [fila], ';'))[0].brutoCentavos).toBe(10n);
+  });
+
+  test.each(['1,234', '1,234.56', '12,345,678', '1.2345', 'mil', '0.123', '00.123'])('rechaza el importe ambiguo o inválido «%s»', (texto) => {
     const fila = [...filaBase];
     fila[8] = texto;
     expect(() => leerVentasMp(csv(columnasBase, [fila], ';'))).toThrow(ErrorDeFormato);
     expect(() => leerVentasMp(csv(columnasBase, [fila], ';'))).toThrow(/transaction_amount/);
+  });
+
+  test('fija una sola convención decimal por archivo y rechaza el monto que la contradiga', () => {
+    const punto = [...filaBase];
+    punto[5] = 'MP-9002';
+    punto[8] = '1234.56';
+    punto[9] = '50.00';
+    punto[10] = '1150.00';
+    // Otro renglón con coma decimal contradice la convención del archivo.
+    const mixto = [...filaBase];
+    mixto[5] = 'MP-9003';
+    expect(() => leerVentasMp(csv(columnasBase, [filaBase, punto], ';')))
+      .toThrow(/Línea 3: el importe «1234.56» de transaction_amount usa punto decimal.*contradice la convención decimal del archivo/);
+    expect(() => leerVentasMp(csv(columnasBase, [punto, mixto], ';'))).toThrow(/una sola convención decimal por archivo/);
+    // En el mismo renglón: bruto con coma decimal y comisión con punto decimal.
+    const mismoRenglon = [...filaBase];
+    mismoRenglon[9] = '50.00';
+    expect(() => leerVentasMp(csv(columnasBase, [mismoRenglon], ';'))).toThrow(/una sola convención decimal por archivo/);
+    // Un entero sin separador no fija convención; «1.234» es punto de miles (coma decimal) y choca con punto decimal.
+    const entero = [...filaBase];
+    entero[5] = 'MP-9004';
+    entero[8] = '1000';
+    entero[9] = '0';
+    entero[10] = '1000';
+    entero[11] = '0';
+    entero[12] = '0';
+    expect(leerVentasMp(csv(columnasBase, [entero], ';'))[0].brutoCentavos).toBe(100000n);
+    expect(leerVentasMp(csv(columnasBase, [entero, punto], ';'))).toHaveLength(2);
+    const miles = [...entero];
+    miles[5] = 'MP-9005';
+    miles[8] = '1.234';
+    miles[10] = '1.234';
+    expect(leerVentasMp(csv(columnasBase, [miles], ';'))[0].brutoCentavos).toBe(123400n);
+    expect(() => leerVentasMp(csv(columnasBase, [miles, punto], ';'))).toThrow(/una sola convención decimal por archivo/);
+  });
+
+  test('control negativo: sin la guarda de convención única, el mismo archivo mixto se acepta', () => {
+    const punto = [...filaBase];
+    punto[5] = 'MP-9002';
+    punto[8] = '1234.56';
+    punto[9] = '50.00';
+    punto[10] = '1150.00';
+    expect(() => leerVentasMp(csv(columnasBase, [filaBase, punto], ';'))).toThrow(/una sola convención decimal/);
+    expect(leerVentasMp(csv(columnasBase, [filaBase, punto], ';'), { exigirUnaConvencionDecimal: false }))
+      .toHaveLength(2);
   });
 
   test('las fechas sin huso o en DD/MM/AAAA se toman en hora argentina', () => {

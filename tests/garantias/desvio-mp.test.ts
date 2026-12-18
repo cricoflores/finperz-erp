@@ -62,12 +62,13 @@ const ETIQUETAS: Record<string, string> = {
 };
 
 // Datos personales inventados: nunca tienen que llegar a la base (criterio 4).
+// bin y last_four_digits llevan letras fuera de a-f para que no puedan coincidir con un UUID hexadecimal (#114).
 const PERSONALES = {
   counterpart_email: 'comprador.inventado@example.com',
   buyer_document: 'DOC-INVENTADO-4455',
   buyer_address: 'Calle Inventada 742, Ciudad Ejemplo',
-  bin: '777999',
-  last_four_digits: '8642',
+  bin: '777999-Z',
+  last_four_digits: '8642-Z',
 };
 
 type Pago = {
@@ -799,3 +800,134 @@ test('R1-B2 guardas B1-B4 y B6 · solo ver no importa ni fija tolerancia, billet
   });
   expect((await ventasGuardadas(n)).map((f: { operacion_id: string }) => f.operacion_id)).toEqual(['MP-GUARDA-1']);
 }, 180_000);
+
+// Revisión del Arquitecto en el PR #112 (mejoras 1 a 3) e issue #114: mejoras no bloqueantes del aviso.
+test('R1-B2b (#114) punto 1 · con desvío y arqueo sin resumen Fudo el texto dice «sin resumen todavía», con control negativo', async () => {
+  const n = await cobros(await libroB2(), true);
+  await importarFudo(n, [{ fecha: '2026-11-10', venta: 'V-114-1', importe: '5000000' }], '4');
+  await importarMp(n, csvVentas([{ op: 'MP-114-1', creada: '2026-11-10T12:00:00.000-03:00', bruto: '47.000,00' }]));
+  await arquear(n, '2026-11-10', 300000n);
+
+  const sinResumen = await consultar(n);
+  const aviso = sinResumen.avisos.find((a) => a.fecha === '2026-11-10')!;
+  expect(aviso).toMatchObject({ resultado: 'desvio_mp_arqueo_anterior', monto_centavos: '300000' });
+  expect(aviso.mensaje).toContain('sin resumen todavía');
+  expect(aviso.mensaje).not.toContain('antes del resumen');
+  expect(aviso.detalle).toMatchObject({
+    hay_fudo: true, hay_reporte_mp: true, hay_pagos_mp: true,
+    arqueos: [expect.objectContaining({ diferencia_centavos: '300000', posterior_al_resumen: false })],
+  });
+
+  // Control negativo: sin la rama nueva vuelve el texto «antes del resumen».
+  const comprobarSinResumen = async (tx: TransaccionPrueba) => {
+    const desvio = await consultarEnSql(tx, n);
+    expect(desvio.avisos.find((a) => a.fecha === '2026-11-10')!.mensaje).toContain('sin resumen todavía');
+  };
+  await enTransaccionDePrueba(comprobarSinResumen);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'public.consultar_desvio_mp(uuid,date,uuid)',
+      '        if v_resumen_en is null then', '        if false then');
+    await expect(comprobarSinResumen(tx)).rejects.toThrow(/sin resumen todavía/);
+  });
+
+  // Con resumen confirmado después del arqueo, el texto sigue siendo «antes del resumen».
+  await resumen(n, '2026-11-10');
+  const conResumen = await consultar(n);
+  const avisoConResumen = conResumen.avisos.find((a) => a.fecha === '2026-11-10')!;
+  expect(avisoConResumen.mensaje).toContain('antes del resumen');
+  expect(avisoConResumen.mensaje).not.toContain('sin resumen todavía');
+}, 120_000);
+
+test('R1-B2b (#114) punto 2a · un día sin pagos en el medio del reporte MP se distingue, con control negativo', async () => {
+  const n = await cobros(await libroB2(), true);
+  await importarFudo(n, [
+    { fecha: '2026-11-03', venta: 'V-114-3', importe: '1000000' },
+    { fecha: '2026-11-05', venta: 'V-114-5', importe: '2000000' },
+    { fecha: '2026-11-10', venta: 'V-114-10', importe: '3000000' },
+  ], '5');
+  await importarMp(n, csvVentas([
+    { op: 'MP-114-3', creada: '2026-11-03T12:00:00.000-03:00', bruto: '10.000,00' },
+    { op: 'MP-114-10', creada: '2026-11-10T12:00:00.000-03:00', bruto: '30.000,00' },
+  ]));
+
+  const desvio = await consultar(n);
+  expect(resultados(desvio)).toEqual({
+    '2026-11-03': 'sin_aviso',
+    '2026-11-05': 'desvio_mp_sin_pagos_en_reporte:2000000',
+    '2026-11-10': 'sin_aviso',
+  });
+  const aviso = desvio.avisos.find((a) => a.fecha === '2026-11-05')!;
+  expect(aviso.resultado).toBe('desvio_mp_sin_pagos_en_reporte');
+  expect(aviso.mensaje).toContain('el reporte importado cubre el día pero no trae pagos de Mercado Pago de ese día');
+  expect(aviso.detalle).toMatchObject({
+    hay_fudo: true, hay_reporte_mp: true, hay_pagos_mp: false,
+    total_fudo_centavos: '2000000', total_mp_centavos: '0',
+  });
+
+  // Control negativo: sin distinguir el día sin pagos, el mismo día cae en desvio_mp_sin_arqueo.
+  const comprobarDiaSinPagos = async (tx: TransaccionPrueba) => {
+    const d = await consultarEnSql(tx, n);
+    expect(d.avisos.find((a) => a.fecha === '2026-11-05')!.resultado).toBe('desvio_mp_sin_pagos_en_reporte');
+  };
+  await enTransaccionDePrueba(comprobarDiaSinPagos);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'public.consultar_desvio_mp(uuid,date,uuid)',
+      '      if not v_dia.hay_pagos_mp then', '      if false then');
+    await expect(comprobarDiaSinPagos(tx)).rejects.toThrow(/desvio_mp_sin_pagos_en_reporte/);
+  });
+}, 120_000);
+
+test('R1-B2b (#114) punto 2b · un reporte MP que cruza de mes cubre sus primeros días, con control negativo', async () => {
+  const n = await cobros(await libroB2('2026-10-01'), true);
+  await importarFudo(n, [
+    { fecha: '2026-11-01', venta: 'V-114-MES', importe: '500000' },
+    { fecha: '2026-11-10', venta: 'V-114-MES-2', importe: '500000' },
+  ], '6');
+  await importarMp(n, csvVentas([
+    // El 28/10 queda fuera de la ventana del mes consultado, pero la importación cubre desde ese día.
+    { op: 'MP-114-OCT', creada: '2026-10-28T12:00:00.000-03:00', bruto: '5.000,00' },
+    { op: 'MP-114-NOV', creada: '2026-11-10T12:00:00.000-03:00', bruto: '5.000,00' },
+  ]));
+
+  const desvio = await consultar(n, '2026-11');
+  expect(resultados(desvio)).toEqual({
+    '2026-11-01': 'desvio_mp_sin_pagos_en_reporte:500000',
+    '2026-11-10': 'sin_aviso',
+  });
+  expect(desvio.avisos[0]).toMatchObject({ fecha: '2026-11-01', resultado: 'desvio_mp_sin_pagos_en_reporte' });
+  expect(desvio.avisos[0].detalle).toMatchObject({ hay_fudo: true, hay_reporte_mp: true, hay_pagos_mp: false });
+
+  // Control negativo: con el recorte por mes viejo, el 28/10 no cuenta y el 01/11 sale esperando importación.
+  const comprobarCruceDeMes = async (tx: TransaccionPrueba) => {
+    const d = await consultarEnSql(tx, n);
+    expect(d.avisos.find((a) => a.fecha === '2026-11-01')!.resultado).toBe('desvio_mp_sin_pagos_en_reporte');
+  };
+  await enTransaccionDePrueba(comprobarCruceDeMes);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'public.consultar_desvio_mp(uuid,date,uuid)',
+      "      where v.libro_id = p_libro and v.pasarela = 'mercado_pago'",
+      "      where v.libro_id = p_libro and v.pasarela = 'mercado_pago' and v.creada_en >= (v_desde - 2)::timestamp at time zone 'UTC' and v.creada_en < (v_hasta + 3)::timestamp at time zone 'UTC'");
+    await expect(comprobarCruceDeMes(tx)).rejects.toThrow(/desvio_mp_sin_pagos_en_reporte/);
+  });
+}, 120_000);
+
+test('R1-B2b (#114) punto 3 · la API rechaza con 400 un archivo con convenciones decimales mezcladas o ambiguas', async () => {
+  const n = await cobros(await libroB2());
+  const mixto = await importarMp(n, csvVentas([
+    { op: 'MP-114-DEC-1', creada: '2026-11-03T10:00:00.000-03:00', bruto: '1.234,56', comision: '0', neto: '1.234,56' },
+    { op: 'MP-114-DEC-2', creada: '2026-11-03T11:00:00.000-03:00', bruto: '1234.56', comision: '0', neto: '1234.56' },
+  ]), 400);
+  expect(JSON.stringify(mixto)).toContain('una sola convención decimal por archivo');
+  const ambiguo = await importarMp(n, csvVentas([
+    { op: 'MP-114-DEC-3', creada: '2026-11-03T12:00:00.000-03:00', bruto: '0.123' },
+  ]), 400);
+  expect(JSON.stringify(ambiguo)).toContain('transaction_amount');
+  expect(await ventasGuardadas(n)).toHaveLength(0);
+
+  const punto = await importarMp(n, csvVentas([
+    { op: 'MP-114-DEC-4', creada: '2026-11-03T13:00:00.000-03:00', bruto: '1234.56', comision: '50.00', neto: '1150.00' },
+  ]));
+  expect(punto).toMatchObject({ insertadas: 1 });
+  const fila = (await ventasGuardadas(n)).find((f: { operacion_id: string }) => f.operacion_id === 'MP-114-DEC-4');
+  expect(fila).toMatchObject({ bruto_centavos: '123456', comision_centavos: '5000', neto_centavos: '115000' });
+}, 120_000);
