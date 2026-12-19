@@ -15,9 +15,9 @@ Lo demás de `docs/` (referencias, revisiones, visión) es **contexto o historia
 
 ## Quién hace qué
 - **Cristian** decide. Nada sale a producción, se publica ni se cobra sin su instrucción.
-- **El equipo Claude** (CEO, CPO, Arquitecto, Experto contable) define, escribe los issues y revisa.
-- **Los bots** implementan. Otro bot puede hacer la revisión cruzada.
-- **Nadie aprueba ni mergea su propio trabajo.** Mergea el CEO.
+- **El equipo de coordinación y revisión** (CTO de OpenBot, Arquitecto, Experto Contable, Seguridad y revisores de Gemini) define, escribe los issues y revisa; el CTO de OpenBot coordina y mergea.
+- **Los bots** implementan (los programadores son DeepSeek). Otro bot puede hacer la revisión cruzada.
+- **Nadie aprueba ni mergea su propio trabajo.** Mergea el CTO de OpenBot.
 
 ## Stack
 TypeScript estricto · Next.js en Vercel · Supabase (Postgres, Auth, seguridad por fila, Storage) · postgres.js + Kysely · migraciones SQL con la CLI de Supabase · Zod · SDK oficial de MCP · Vitest y Playwright · pnpm · GitHub Actions.
@@ -72,7 +72,7 @@ Las fechas de negocio se calculan en hora argentina. Los instantes se guardan co
 4. PR contra `main` que diga `Closes #NN`, con la **CI en verde**.
    - **Minutos de CI (desde 2026-12-11):** antes de cada push corré en local todo lo que toca tu cambio (`pnpm typecheck && pnpm lint && pnpm test`, y `pnpm test:acceso` si tocás pantallas o acceso). No uses el CI de GitHub para depurar.
    - Juntá los arreglos de una vuelta de revisión en **un solo push**. Mientras el PR está en borrador no corre nada.
-   - En cada push el CI corre la parte rápida (tipos, lint y núcleo). La verificación completa (copias, compilación, Playwright y controles negativos) corre recién cuando el PR tiene la etiqueta `listo-para-merge`. La pone el CTO cuando los revisores aprobaron, y es el check que mira el CEO para mergear.
+   - En cada push a un PR que ya salió de borrador el CI corre la parte rápida (tipos, lint y núcleo). La verificación completa (copias, compilación, Playwright y controles negativos) corre recién cuando el PR tiene la etiqueta `listo-para-merge`; la pone el CTO de OpenBot al sacar el PR de borrador cuando los revisores aprobaron, y es el check con el que mergea.
 5. Al final del PR, el **cierre en cinco partes**:
    1. Qué cambió.
    2. Qué está comprobado, y con qué datos inventados.
@@ -88,5 +88,5 @@ Las fechas de negocio se calculan en hora argentina. Los instantes se guardan co
 - No subas secretos, bases de datos, archivos `.env` ni respuestas crudas de modelos.
 - No modifiques una migración ya mergeada: se agrega una nueva.
 - No copies código de Bigcapital ni de ERPNext (decisión D-002), aunque su licencia lo permita. Otro código ajeno, solo con licencia compatible y con su aviso de autoría.
-- Las pantallas siguen el manual de marca de finperz (`.claude/skills/finperz-ui/SKILL.md`). Antes de cambiar una pantalla, Cristian aprueba qué se toca. Excepción (2026-12-09): si Cristian ya aprobó qué hace la pantalla, los textos (botones, avisos, etiquetas) los decide el CEO.
+- Las pantallas siguen el manual de marca de finperz (`.claude/skills/finperz-ui/SKILL.md`). Antes de cambiar una pantalla, Cristian aprueba qué se toca. Excepción (2026-12-09): si Cristian ya aprobó qué hace la pantalla, los textos (botones, avisos, etiquetas) los decide el CTO de OpenBot.
 - Escribí en **español rioplatense** en documentación, mensajes de commit, issues y PRs. Los nombres de tablas y funciones van en español (`asientos`, `renglones`, `revertir_asiento`).

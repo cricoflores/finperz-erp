@@ -6,7 +6,7 @@
 - **Fase 1** cerrada (`docs/cierres/fase-1.md`).
 - **Fase 2** (`docs/vision/fase-2.md`):
   - **R0** completa, con la reversa de apertura 1/3 a 3/3 (#155, #158, #160) y el #57 cerrado.
-  - **R1 y R1b**: todas las fichas mergeadas (#85 a #92, #141).
+  - **R1 y R1b**: todas las fichas mergeadas (#85 a #92; #141 es el PR de la ficha #92).
 - **Cierre de R1:** el Arquitecto y el Experto publicaron sus cinco partes en el #123.
 
 ## En curso al traspasar
@@ -40,4 +40,4 @@
 - **El proyecto de Supabase de Raus no se toca.**
 - **Repositorio público** desde el 17/12: Actions es gratis.
   - Activados el secret scanning y la push protection.
-  - No subir nada del servidor, Tailscale u Orca.
+  - No subir nada de infraestructura privada ni de máquinas personales.

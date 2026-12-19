@@ -5,8 +5,8 @@ Desde el 19/12/2026 **el CTO de OpenBot es el único interlocutor de Cristian pa
 ```
 Cristian (decide)
  └── CTO de OpenBot  ← único interlocutor; reparte, coordina y mergea
-      ├── Arquitecto · Gemini (cuenta 3k)        → criterios técnicos, corte de fichas, revisión
-      ├── Experto Contable · Gemini (cuenta 3k)  → criterios contables, revisión de lo que toca cuentas
+      ├── Arquitecto · Gemini                    → criterios técnicos, corte de fichas, revisión
+      ├── Experto Contable · Gemini              → criterios contables, revisión de lo que toca cuentas
       ├── Seguridad · ChatGPT                     → revisión de RLS, auth, permisos y base
       ├── Revisores · bots de Gemini              → revisión de cada PR
       └── Programadores · DeepSeek (dos instancias o más) → programan
