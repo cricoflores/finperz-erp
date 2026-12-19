@@ -9,21 +9,21 @@
 **La persona decide; los agentes proponen, construyen y se revisan entre ellos; nadie aprueba su propio trabajo; y nada está "hecho" hasta que Cristian puede hacer una tarea real y el resultado se comprueba.**
 
 ## 2. Quién hace qué
+El equipo vigente y lo que decide cada uno está en `docs/equipo.md`. En corto: **Cristian decide**; el **CTO de OpenBot** coordina y mergea; el **Arquitecto** y el **Experto Contable** escriben los criterios y revisan; **Seguridad** revisa lo que toca permisos o base; los **bots de Gemini** revisan cada PR; los **DeepSeek** programan.
 
-| Quién | Qué hace | Qué no hace |
-|---|---|---|
-| **Cristian** | Decide qué se construye, qué se queda y qué se tira. Prueba los recorridos como usuario real. Su aprobación no la reemplaza ningún modelo. | — |
-| **Equipo Claude** (CEO, CPO, Arquitecto, Contable) | CEO: reparte, junta y le lleva decisiones a Cristian. CPO: qué y en qué orden. Arquitecto: cómo se construye y las garantías. Contable: reglas contables e impositivas y los controles del cierre. Escriben los criterios de aceptación y pueden implementar o revisar. | Aprobar lo que hicieron ellos mismos. |
-| **Codex y Gemini** (en el Orca de Cristian) | **Implementación** o **revisión cruzada**, según la tarea. Reciben el trabajo como **issues de GitHub** y entregan por pull request o por comentario de revisión. | Aprobar su propio trabajo. Publicar, desplegar o tocar datos reales sin instrucción de Cristian. |
+**Regla de oro:** en cada cambio, **quien implementa y quien revisa son distintos** (otro rol u otro modelo).
 
-**Regla de oro:** en cada cambio, **quien implementa y quien revisa son distintos** (otro rol u otro modelo). La revisión la mergea el CEO; lo que cambia una decisión, lo aprueba Cristian.
+### Cómo viaja una ficha (vigente desde el 19/12/2026)
+1. **Maqueta primero.** Toda pantalla nueva se dibuja antes de programar y **la aprueba Cristian**. La maqueta arranca en el Inicio de la app real y se entra al recorrido desde ahí, no como páginas sueltas.
+2. **Ficha.** El Arquitecto y el Experto la escriben con criterios verificables, a partir de la maqueta. Tope: **unas 550 líneas propias para una pantalla entera y unas 400 para todo lo demás**. Si no entra, se parte antes de asignar.
+3. **Un push.** El programador trabaja en su rama y abre el PR en borrador con `Closes #NN`. Antes de subir corre `pnpm test` completo, más el Playwright de las pantallas que toca (y el de `/` si cambia la navegación).
+4. **Ronda única de revisión.** Siempre revisan un bot de Gemini y el Arquitecto. Se suman el Experto si toca cuentas o asientos, y Seguridad si toca RLS, auth, permisos o la base, también en el delta de una segunda ronda.
+5. **Un push de corrección**, si hace falta. La segunda ronda verifica solo esos puntos.
+6. **Verificación completa en GitHub Actions** (gratis, porque el repositorio es público). Con todas las aprobaciones, el CTO pone la etiqueta `listo-para-merge`. Eso corre el job «completo» (tipos, lint, pruebas, copias, compilación, Playwright y controles negativos del acceso) y el job «controles» (controles negativos de Mis finanzas y Google).
+7. **Merge.** El CTO mergea con squash, fijando el sha, solo si los dos jobs están en verde **sobre el último commit** y las aprobaciones son sobre ese mismo commit. Si el último push cambió algo, la etiqueta se vuelve a poner.
+8. **Como máximo 3 fichas en curso.** Una ficha en revisión no ocupa programador.
 
-### Cómo viaja una tarea
-1. El CEO (o el rol que corresponda) abre un **issue** con la plantilla de la sección 4.
-2. Se asigna **un implementador** y **un revisor distinto**.
-3. El implementador trabaja en una rama y abre un **PR** que referencia el issue.
-4. El revisor revisa con la plantilla de la sección 6 y deja hallazgos.
-5. Se corrige, se cierra la fase con las cinco partes (sección 7) y el CEO mergea.
+Los bots comparten la cuenta de GitHub de Cristian: la separación entre quien programa y quien revisa la controla el equipo, no GitHub.
 
 ## 3. Fases construidas por recorridos
 FINPERZ tiene [5 patas](vision/las-5-patas.md) (finanzas personales, finanzas del negocio, contabilidad e impuestos, punto de venta y estudios contables) **sobre un mismo núcleo** y **un mismo motor lógico** que se usa desde la app y desde asistentes de IA por MCP. El método se aplica así:

@@ -12,13 +12,12 @@ Hoy ese cierre se hace con planillas de Google y procesos manuales: ventas y gas
 - **CPO / Director de Producto**: qué se construye y en qué orden.
 - **Arquitecto / CTO**: cómo se construye.
 - **Experto Funcional Contable**: la contabilidad e impuestos argentinos traducidos a requisitos.
-- **CEO**: lleva el proyecto y es el único interlocutor de Cristian para el ERP; coordina al equipo.
+- **CTO de OpenBot**: único interlocutor de Cristian para el ERP desde el 19/12/2026 (absorbió el rol de CEO); coordina al equipo y mergea.
 - **Silvestre**: consejero personal de Cristian; no está en la línea de mando.
 
-## Estado actual: FASE 1 — Construcción del núcleo
-- El alcance de la v1 está aprobado (`docs/vision/v1.md`, D-006) y la arquitectura también (`docs/arquitectura/propuesta-v1.md`).
-- **Programan los bots** de Cristian (Codex en Orca, OpenBot); el equipo Claude define, escribe las tareas como issues de GitHub y revisa (D-007). Las instrucciones para los bots están en `AGENTS.md`.
-- La fase 1 son las fichas F1-01 a F1-08 de la propuesta de arquitectura.
+## Estado actual: FASE 2 (recorridos del cierre)
+- R0, R1 y R1b mergeados; en curso la prueba R1.1 y las maquetas de R2. El detalle vivo está en `docs/estado.md`.
+- **Programan los bots** de Cristian en OpenBot (DeepSeek); revisan Gemini, el Arquitecto, el Experto y Seguridad. Instrucciones para los bots en `AGENTS.md`; el circuito de una ficha, en `docs/metodo.md`.
 - Las referencias nuevas se siguen analizando en `docs/referencias/` con la plantilla de `docs/referencias/README.md`.
 
 ## Reglas

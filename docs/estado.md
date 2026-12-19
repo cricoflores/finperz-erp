@@ -1,42 +1,43 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 03/12/2026, por el CEO.
-- **Para qué sirve:** una sesión nueva (de cualquier rol o cuenta) lee **esto primero** y retoma sin el historial de chat. Después lee `CLAUDE.md`, `docs/decisiones.md` y `docs/metodo.md`.
+- **Actualizado:** 19/12/2026, por el CEO, al pasarle la coordinación al CTO de OpenBot.
+- **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
-**FASE 1 cerrada (03/12/2026, `docs/cierres/fase-1.md`). FASE 2 en curso (`docs/vision/fase-2.md`): R0 cerrada (06/12, `docs/cierres/r0.md`). R1 en programación (issue #84; fichas #85-#91, R1b Mis finanzas #92). Diseño de referencia en `docs/diseno/mapa`, `docs/diseno/app` y `docs/diseno/r1`.** Organización (07/12): Arquitecto y Experto se mudaron a OpenBot (traspasos en `docs/equipo/traspaso-*.md`); el CEO queda como CEO/CPO del lado de Cristian. Canal: OpenBot → CEO por el PR #75 (buzón, comentarios "CEO:"); CEO → OpenBot por el workflow `aviso-cto.yml` (webhook firmado, secretos en el environment `openbot`). Decisiones recientes: cierre en segundo plano (Inicio es lo principal); plan de cuentas flexible con roles por cuenta (ficha chica antes de R1-B); 1.2.06 Cuentas corrientes de clientes. Antes de abrir el piloto: copias con llave age post-cuántica y R2, que la copia falle en rojo sin llaves, sslmode=verify-full, auditoría PQ del dominio (#79).
+- **Fase 1** cerrada (`docs/cierres/fase-1.md`).
+- **Fase 2** (`docs/vision/fase-2.md`):
+  - **R0** completa, con la reversa de apertura 1/3 a 3/3 (#155, #158, #160) y el #57 cerrado.
+  - **R1 y R1b**: todas las fichas mergeadas (#85 a #92, #141).
+- **Cierre de R1:** el Arquitecto y el Experto publicaron sus cinco partes en el #123.
 
-| Ficha | Issue | PR | Estado |
+## En curso al traspasar
+| Qué | Issue | PR | Estado |
 |---|---|---|---|
-| F1-01 Esqueleto y CI | #26 | #35 | ✅ mergeado |
-| F1-02 Sujetos, libros, usuarios y permisos | #27 | #36 | ✅ mergeado |
-| F1-03 Dinero, monedas, cotizaciones y plan de cuentas | #28 | #38 | ✅ mergeado |
-| F1-04 Asientos, reversas y auditoría | #29 | #40 | ✅ mergeado (mejoras pendientes: redondeo floor(n/2), reversa con cuenta desactivada, separar pruebas, prueba de aperturas simultáneas) |
-| F1-05 Períodos, bloqueo y aprobación del cierre | #30 | #41 | ✅ mergeado (más adelante: reapertura controlada, control vencido entre listo y cerrado) |
-| F1-06 Importación idempotente y bandeja | #31 | #44 | ✅ mergeado (mejora: separar 3 pruebas que comprueban dos cosas juntas) |
-| F1-07 API REST y MCP | #32 | #46 | ✅ mergeado (clave de asistente fzia_; OAuth en fase 2; mejoras: pruebas que dependen del orden, texto del TOTP) |
-| F1-08 Copias de seguridad probadas | #33 | #48 | ✅ mergeado (más adelante: prueba de segundo job sin environment y variantes de escritura en workflows) |
-| F1-09 Recorrido guiado, errores claros y pruebas portables | #53 | #54 | ✅ mergeado |
-| F2-01 Cotizaciones reales (ArgentinaDatos + BCRA) | #37 | — | fase 2; definido: BNA vendedor **billete**, configurable |
+| Set de prueba Fudo de 30 días + ensayo Playwright | #164 | #167 | aprobado por revisor y Arquitecto; falta el Experto |
+| Pantalla web de arqueo (acepta $ 0,00) | #165 | #168 | aprobado por Arquitecto y Seguridad; faltan revisor y Experto |
+| Confirmar en lote los resúmenes diarios sin observaciones | #166 | #169 | aprobado por revisor, Arquitecto y Seguridad; falta el Experto |
+| Maquetas de R2 | #161 | #162 | **Cristian no las aprobó**: se rehacen arrancando en el Inicio de la app real, con una tarjeta de bancos y billeteras desde la que se entra al recorrido |
 
-## El circuito de una ficha
-1. El CTO-notificador de OpenBot le pasa el issue al programador que toca. Se alternan **Codex** (`gpt-6.2-sol`) y **dos Claude** (por ejemplo, "Programador Claude Complejo").
-2. El programador abre el PR con `Closes #NN` y el cierre en cinco partes.
-3. **Gemini** revisa con la plantilla de `docs/metodo.md`, y el CTO-notificador verifica en el código y avisa en el issue.
-4. El **Arquitecto** revisa con controles negativos (a fondo en las fichas críticas: dinero, asientos, cierre, permisos, API/MCP) y el **Experto Contable** revisa lo contable. Publican **directo en el PR**. Si hay más de un revisor, el CEO publica una **revisión unificada**, que es la que manda.
-5. El programador corrige en la misma rama y los revisores vuelven a revisar.
-6. **Regla de modelos:** si programó un Claude, además de la re-revisión del Arquitecto (que también es Claude) **Gemini mira el último commit**. Si programó Codex, no hace falta.
-7. El **CEO** mergea (squash) con CI verde y el "mergeable" de los revisores, actualiza este archivo y avisa para arrancar la ficha siguiente.
+## Lo que sigue
+1. **Prueba R1.1:** cuando estén mergeados #167, #168 y #169, Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos. Antes:
+   - correr «Actualizar base de pruebas» (Actions);
+   - autorizar su correo de prueba: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`).
+2. **R2 (bancos y billeteras):**
+   - El corte en 9 fichas está aprobado: R2-A motor de extractos y conciliación; R2-B liquidaciones; R2-C1 a C4, un importador por formato; R2-D controles + MCP; R2-E1 y E2 pantallas.
+   - Se abren **después** de que Cristian apruebe las maquetas nuevas.
+   - Importadores obligatorios: Mercado Pago (2 cuentas, un formato), Banco de Córdoba, Brubank y Banco Galicia.
+   - **Falta que Cristian pase el formato y los títulos de las columnas de cada extracto**, sin datos.
+   - Preguntas abiertas para Cristian:
+     - ¿el extracto trae el desglose de las liquidaciones o hay un reporte aparte?
+     - ¿hay SIRCREB en los bancos?
+     - ¿baja un extracto por mes o parciales?
+     - ¿se aceptan con motivo las ventas sin acreditar de más de 30 días? Recomendación: sí. Una diferencia contra el extracto, nunca.
+3. **Lanzamiento comercial:** con el primer cliente que pague se pasa a Vercel Pro y Supabase Pro (unos USD 45 por mes). El plan gratis de Vercel no permite uso comercial.
 
-Los bots comparten la cuenta de GitHub de Cristian: la separación entre quien programa y quien revisa la controla el equipo, no GitHub.
-
-## Pendientes de Cristian
-- Al crear el proyecto de Supabase del piloto: **apagar la API de datos** y seguir la checklist del issue #33.
-- (Para ahorrar tokens) Docker en el servidor de los bots, para que ellos corran los controles negativos.
-
-## Reglas para ahorrar tokens (01/12/2026)
-- Las revisiones van **directo al PR**; el bot las lee de ahí. Menos pasamanos por chat.
-- El Arquitecto revisa a fondo lo crítico (dinero, asientos, cierre, permisos); el resto lo revisan Gemini y otro modelo, con una mirada rápida del Arquitecto.
-- Mensajes cortos. Este archivo se actualiza en cada merge.
-
-## Repositorio
-`cricoflores/finperz-erp` (privado hasta la primera versión libre; antes se llamaba `finpers-erp`).
+## Entornos
+- **Prueba:**
+  - Supabase finperz-prueba (pooler `aws-0-sa-east-1`) y Vercel finperz.vercel.app.
+  - Alta solo por invitación (trigger `registro_solo_invitacion`).
+- **El proyecto de Supabase de Raus no se toca.**
+- **Repositorio público** desde el 17/12: Actions es gratis.
+  - Activados el secret scanning y la push protection.
+  - No subir nada del servidor, Tailscale u Orca.
