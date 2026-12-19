@@ -571,6 +571,7 @@ function traducirErrorDb(
       || comando === 'fijar_fecha_arranque' || comando === 'importar_productos_fudo'
       || comando === 'costear_venta_fudo' || comando === 'importar_ventas_mp' || comando === 'fijar_tolerancia_desvio_mp'
       || comando === 'guardar_tablero_inicio' || comando === 'confirmar_resumenes_ventas_fudo_lote'
+      || comando === 'registrar_arqueo_caja'
       || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
@@ -2040,6 +2041,76 @@ export function consultarSaldo(usuario: ActorOperacion, libro: string, cuenta: s
     return {
       cuenta_id: registro.id, nombre: registro.nombre, moneda: agrupadoraCobros ? 'ARS' : registro.moneda, hasta, ...importes,
       ...(agrupadoraCobros ? { saldo_propio_centavos } : {}),
+    };
+  });
+}
+
+export type ArqueoCajaLeido = {
+  id: string;
+  fecha: string;
+  saldo_libro_centavos: string;
+  saldo_contado_centavos: string;
+  diferencia_centavos: string;
+  motivo: string | null;
+  asiento_id: string | null;
+  asiento_numero: number | null;
+};
+
+export type ArqueosCajaDelMes = {
+  libro_id: string;
+  mes: string;
+  moneda: string;
+  fecha_arranque: string;
+  cuenta_caja: { id: string; codigo: string; nombre: string } | null;
+  fecha_saldo: string;
+  saldo_caja_centavos: string;
+  arqueos: ArqueoCajaLeido[];
+};
+
+// R1.1 (#165): lectura liviana para la pantalla de arqueo. Reutiliza la misma cuenta y fórmula de
+// saldo que finperz_privado.registrar_arqueo_caja; la escritura sigue yendo solo por ese comando.
+export function listarArqueosCaja(
+  usuario: ActorOperacion, libro: string, mes: string, fecha?: string | null,
+): Promise<ArqueosCajaDelMes> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const periodo = validar(mesContable, mes, 'mes');
+  const anio = parseInt(periodo.slice(0, 4), 10);
+  const numeroMes = parseInt(periodo.slice(5, 7), 10);
+  const ultimoDia = new Date(Date.UTC(anio, numeroMes, 0)).toISOString().slice(0, 10);
+  const fechaSaldo = fecha === undefined || fecha === null || fecha === ''
+    ? ultimoDia : validar(z.iso.date(), fecha, 'fecha');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [registro] } = await sql<{ id: string; moneda_base: string; fecha_arranque: string }>`
+      select id, moneda_base, fecha_arranque::text as fecha_arranque
+      from public.libros where id = ${libroId}::uuid
+    `.execute(tx);
+    if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const { rows: [caja] } = await sql<{ id: string; codigo: string; nombre: string }>`
+      select id, codigo, nombre from public.cuentas where libro_id = ${libroId}::uuid and rol = 'caja'
+    `.execute(tx);
+    const { rows: [{ saldo }] } = await sql<{ saldo: string }>`
+      select coalesce(sum(r.debe - r.haber), 0)::text as saldo
+      from public.renglones r join public.asientos a on a.id = r.asiento_id
+      where a.libro_id = ${libroId}::uuid and r.cuenta_id = ${caja?.id ?? null}::uuid
+        and a.fecha <= ${fechaSaldo}::date
+    `.execute(tx);
+    const { rows: arqueos } = await sql<ArqueoCajaLeido>`
+      select q.id, q.fecha::text as fecha,
+        q.saldo_libro_centavos::text as saldo_libro_centavos,
+        q.saldo_contado_centavos::text as saldo_contado_centavos,
+        q.diferencia_centavos::text as diferencia_centavos,
+        q.motivo, q.asiento_id, a.numero as asiento_numero
+      from public.arqueos_caja q
+        left join public.asientos a on a.id = q.asiento_id
+      where q.libro_id = ${libroId}::uuid
+        and q.fecha >= ${`${periodo}-01`}::date
+        and q.fecha < (${`${periodo}-01`}::date + interval '1 month')::date
+      order by q.fecha, q.registrado_en, q.id
+    `.execute(tx);
+    return {
+      libro_id: libroId, mes: periodo, moneda: registro.moneda_base,
+      fecha_arranque: registro.fecha_arranque, cuenta_caja: caja ?? null,
+      fecha_saldo: fechaSaldo, saldo_caja_centavos: saldo, arqueos,
     };
   });
 }

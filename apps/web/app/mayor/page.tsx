@@ -75,6 +75,7 @@ export default async function PaginaMayor({
           <Link className="boton boton--secundario" href={`/mayor?libro=${encodeURIComponent(activo.libroId)}&mes=${encodeURIComponent(mes)}`} aria-current="page">Mayor</Link>
           <Link className="boton boton--secundario" href={`/resultado?libro=${encodeURIComponent(activo.libroId)}&mes=${encodeURIComponent(mes)}`}>Resultado</Link>
           <Link className="boton boton--secundario" href={`/bandeja?libro=${encodeURIComponent(activo.libroId)}`}>Bandeja</Link>
+          <Link className="boton boton--secundario" href={`/arqueo?${new URLSearchParams({ libro: activo.libroId, mes })}`}>Arqueos de caja</Link>
         </nav>
 
         <p className="etiqueta">/ Mayor de una cuenta · {activo.negocio} :</p>

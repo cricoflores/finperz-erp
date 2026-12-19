@@ -205,6 +205,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
           <Link className="boton boton--secundario" href={`/?sujeto=${encodeURIComponent(activo.sujetoId)}`}>Inicio</Link>
           <Link className="boton boton--secundario" href={`/importar/fudo?libro=${encodeURIComponent(activo.libroId)}`}>Importar Fudo</Link>
           <Link className="boton boton--secundario" href={ruta} aria-current="page">Bandeja ({pendientes.length})</Link>
+          <Link className="boton boton--secundario" href={`/arqueo?${new URLSearchParams({ libro: activo.libroId, mes })}`}>Arqueos de caja</Link>
         </nav>
         {libros.length > 1 && (
           <nav aria-label="Elegir negocio" className="acciones">

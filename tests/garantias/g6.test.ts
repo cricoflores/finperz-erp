@@ -44,6 +44,8 @@ test('los importes de un asiento pasan de texto con coma a centavos enteros sin 
     expect(() => centavosDesdeDecimal(valor), valor).toThrow('hasta dos decimales');
   }
   expect(() => centavosDesdeDecimal('0,00')).toThrow('mayor que cero');
+  expect(centavosDesdeDecimal('0,00', { permiteCero: true })).toBe(0n);
+  expect(centavosDesdeDecimal('0', { permiteCero: true })).toBe(0n);
   // @ts-expect-error Un number no representa centavos.
   expect(() => centavosDesdeDecimal(15.5)).toThrow('hasta dos decimales');
 });

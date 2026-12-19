@@ -58,6 +58,7 @@ export default async function PaginaCierre({ searchParams }: {
           <Link className="boton boton--secundario" href={`/mayor?${filtros}`}>Mayor</Link>
           <Link className="boton boton--secundario" href={`/resultado?${filtros}`}>Resultado</Link>
           <Link className="boton boton--secundario" href={`/cierre?${filtros}`} aria-current="page">Cierre del mes</Link>
+          <Link className="boton boton--secundario" href={`/arqueo?${filtros}`}>Arqueos de caja</Link>
         </nav>
         <p className="etiqueta">/ Cierre del mes · {negocio} :</p>
         <h1 className="titulo">Cierre de {nombreMes(mes)}</h1>
