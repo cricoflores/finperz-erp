@@ -1,39 +1,34 @@
 # Equipo del ERP
 
+Desde el 19/12/2026 **el CTO de OpenBot es el único interlocutor de Cristian para el ERP**. Absorbe el rol de CEO, que hasta entonces era una sesión de Claude aparte.
+
 ```
 Cristian (decide)
- ├── CEO del ERP · Opus 5.5, medio  ← único interlocutor de Cristian para el ERP
- │    ├── Arquitecto / CTO · Opus 5.5        → revisa a fondo lo crítico
- │    ├── Experto Funcional Contable · Opus 5.5 → revisa lo contable
- │    ├── CPO / Producto · Opus 5.5           → pausado hasta la fase 2
- │    └── CTO de OpenBot · Opus 5.5           → reparte las fichas y verifica
- │         ├── Codex · gpt-6.2-sol, alto              → programa
- │         ├── Claude Potente · Opus 5.5, alto        → programa
- │         ├── Claude Tanqui · Sonnet 5.5, medio      → programa
- │         └── Revisador Neon · gemini-4-neon, medio  → revisa
- └── Silvestre ← consejero personal de Cristian (fuera de la línea de mando)
+ └── CTO de OpenBot  ← único interlocutor; reparte, coordina y mergea
+      ├── Arquitecto · Gemini                    → criterios técnicos, corte de fichas, revisión
+      ├── Experto Contable · Gemini              → criterios contables, revisión de lo que toca cuentas
+      ├── Seguridad · ChatGPT                     → revisión de RLS, auth, permisos y base
+      ├── Revisores · bots de Gemini              → revisión de cada PR
+      └── Programadores · DeepSeek (dos instancias o más) → programan
+Silvestre ← consejero personal de Cristian (fuera de la línea de mando)
 ```
 
-| Rol | Responsable de | Escribe en | Sesión |
-|---|---|---|---|
-| Cristian | Visión, prioridades, aprobación final | — | — |
-| CEO | Lleva el proyecto: reparte tareas, junta resultados, resuelve choques, revisa y mergea PRs, trae decisiones a Cristian | índices de `docs/` | session_0136FuGRe53tPWXrPQztVgbc |
-| CPO / Director de Producto | Visión, alcance de la v1, roadmap, priorización de módulos | `docs/vision/` | session_0136FuGVAppYEBYM2r1xvWmS |
-| Arquitecto / CTO | Stack, modelo de datos, módulos, seguridad, estándares, licencias | `docs/arquitectura/` | session_0136FuGUFECPpAHM73NZUkzA |
-| Experto Funcional Contable | Proceso contable/impositivo argentino, plan de cuentas, asientos, controles; relevamiento del cierre de Raus | `docs/funcional/` | session_0136FuGTMjbUK9oSzJ2eQWQ2 |
-| Silvestre (consejero) | Segunda opinión para Cristian; no da órdenes al equipo | — | session_0136FuGS24sWtGAXoHxGUbDv |
+## Reglas
+1. **Nadie aprueba su propio trabajo.** Quien programa no revisa. El CTO no programa ni revisa.
+2. **El CTO le escribe a Cristian solo cuando tiene que decidir o hacer algo**, o cuando se mergea algo importante. Cada pregunta, con opciones (3 como máximo) y una recomendación, en pocas líneas. Cristian pide respuestas cortas.
+3. **Lo que decide el CTO solo:**
+   - textos de pantalla, una vez que Cristian aprobó qué hace la pantalla;
+   - detalles técnicos, operativos y de seguridad dentro del alcance aprobado;
+   - tamaño y partición de fichas;
+   - casos borde coherentes con lo aprobado;
+   - columnas técnicas de trazabilidad.
+4. **Lo que va a Cristian:**
+   - todo lo que cambie qué hace el sistema;
+   - el alcance;
+   - el modelo de datos conceptual (tablas, estados o cuentas nuevas);
+   - el stack y la visión;
+   - las maquetas;
+   - cualquier gasto.
+5. **Eficiencia antes que presupuesto:** no proponer pagar a la ligera ni decir que sí a todo.
 
-Todos pueden escribir análisis en `docs/referencias/`, cada uno desde su mirada.
-
-## Cómo se trabaja
-1. Cristian le pide algo al CEO.
-2. El CEO reparte al equipo Claude por mensajes entre sesiones, y le pasa las fichas al CTO de OpenBot.
-3. **Circuito de una ficha:** el CTO de OpenBot se la da a Codex, Claude Potente o Claude Tanqui → el Revisador Neon revisa → el Arquitecto y el Experto revisan lo crítico y lo contable, directo en el PR → el CEO publica la revisión unificada si hace falta, mergea y avisa.
-4. **Regla de modelos:** nadie aprueba su propio trabajo. Si programó un Claude, el Revisador Neon revisa además el último commit (el Arquitecto también es Claude).
-5. El CEO le escribe a Cristian solo cuando él tiene que decidir o hacer algo (regla de Cristian, 2026-12-09). Las novedades de rutina no se le informan.
-6. **Textos de pantalla** (regla de Cristian, 2026-12-09): los textos de botones, avisos y etiquetas los decide el CEO cuando Cristian ya aprobó qué hace esa pantalla. Todo lo que cambie qué hace el sistema sigue yendo a Cristian.
-
-**Al retomar en una sesión nueva:** leer primero `docs/estado.md`. Los IDs de sesión de la tabla pueden cambiar si el equipo se muda de cuenta.
-
-## Más adelante
-Diseño (UX/UI, con el sistema visual de finperz), Desarrollo por módulo, QA, Comunidad / Open Source.
+**Al retomar en una sesión nueva:** leer primero `docs/estado.md`.
