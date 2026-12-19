@@ -1,5 +1,5 @@
 import {
-  consultarDesvioMp, consultarPermiso, ErrorOperacion, listarCuentas, listarPersonasParaSalida, listarPropuestas,
+  consultarDesvioMp, consultarLoteResumenesFudo, consultarPermiso, ErrorOperacion, listarCuentas, listarPersonasParaSalida, listarPropuestas,
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -11,7 +11,7 @@ import { listarLibrosVisibles } from '../libro-actual';
 import { enArgentino } from '../tablero';
 import { elegirMes } from './acciones';
 import {
-  BotonRevision, CostoConsumo, ElegirCliente, FormularioRevision, RevisionDeCuenta, type Cuenta, type PersonaBandeja,
+  BotonRevision, CostoConsumo, ElegirCliente, FormularioLote, FormularioRevision, RevisionDeCuenta, type Cuenta, type PersonaBandeja,
 } from './formulario';
 
 type Propuesta = Awaited<ReturnType<typeof listarPropuestas>>[number];
@@ -196,6 +196,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   const resueltos = vista === 'resueltos';
   const filas = resueltos ? propuestas.filter((p) => p.estado === 'confirmada') : pendientes;
   const ruta = `/bandeja?${new URLSearchParams({ libro: activo.libroId, mes })}`;
+  const lote = puedeResolver ? await consultarLoteResumenesFudo(persona, activo.libroId, mes) : null;
 
   return (
     <Disposicion vista="recorrido">
@@ -223,6 +224,11 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
           <Link className={`boton boton--${resueltos ? 'tinta' : 'secundario'}`} href={`${ruta}&vista=resueltos`}
             aria-current={resueltos ? 'page' : undefined}>Ya resueltos</Link>
         </nav>
+        {lote && lote.elegibles.length > 0 && (
+          <section className="tarjeta bandeja-lote" aria-labelledby="lote-titulo">
+            <FormularioLote libroId={activo.libroId} mes={mes} dias={lote.elegibles.length} observados={lote.observados.length} />
+          </section>
+        )}
         <div className="bandeja-listado">
           {filas.map((propuesta) =>
             <TarjetaPropuesta key={propuesta.id} propuesta={propuesta} libro={activo.libroId} cuentas={cuentas} personas={personasSalida} puedeResolver={puedeResolver} />)}

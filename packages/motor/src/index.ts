@@ -412,6 +412,7 @@ const datosComando = {
     motivo: textoCorto(300).optional(),
   }),
   confirmar_resumen_ventas_fudo: z.strictObject({ libro_id: identificador, fecha: z.iso.date() }),
+  confirmar_resumenes_ventas_fudo_lote: z.strictObject({ libro_id: identificador, mes: mesContable }),
   registrar_arqueo_caja: z.strictObject({
     libro_id: identificador,
     fecha: z.iso.date(),
@@ -569,7 +570,7 @@ function traducirErrorDb(
       || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro'
       || comando === 'fijar_fecha_arranque' || comando === 'importar_productos_fudo'
       || comando === 'costear_venta_fudo' || comando === 'importar_ventas_mp' || comando === 'fijar_tolerancia_desvio_mp'
-      || comando === 'guardar_tablero_inicio'
+      || comando === 'guardar_tablero_inicio' || comando === 'confirmar_resumenes_ventas_fudo_lote'
       || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
@@ -2532,6 +2533,28 @@ export function consultarDesvioMp(usuario: ActorOperacion, libro: string, mes: s
   }).catch((error: unknown) => {
     if (error instanceof Error && 'code' in error && error.code === 'P0002') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro o la billetera.');
+    }
+    return traducirErrorDb(error);
+  });
+}
+
+export type LoteResumenesFudo = {
+  mes: string;
+  elegibles: string[];
+  observados: string[];
+};
+
+export function consultarLoteResumenesFudo(usuario: ActorOperacion, libro: string, mes: string) {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const periodo = validar(mesContable, mes, 'mes');
+  return comoUsuario(usuario, async (tx) => {
+    const consulta = await sql<{ lote: LoteResumenesFudo }>`
+      select public.consultar_resumenes_ventas_fudo_lote(${libroId}::uuid, ${`${periodo}-01`}::date) as lote
+    `.execute(tx);
+    return consulta.rows[0].lote;
+  }).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'P0002') {
+      throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
     return traducirErrorDb(error);
   });

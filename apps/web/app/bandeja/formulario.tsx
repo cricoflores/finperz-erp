@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useId, useState, type ReactNode } from 'react';
-import { revisar } from './acciones';
+import { confirmarLote, revisar } from './acciones';
 
 export type Cuenta = { id: string; codigo: string; nombre: string; tipo_cuenta: string | null };
 export type PersonaBandeja = {
@@ -181,5 +181,44 @@ export function CostoConsumo() {
       <label htmlFor={id}>Costo en pesos</label>
       <input id={id} name="costo" inputMode="decimal" required />
     </div>
+  );
+}
+
+export function FormularioLote({ libroId, mes, dias, observados }: {
+  libroId: string; mes: string; dias: number; observados: number;
+}) {
+  const [error, accion, enviando] = useActionState(confirmarLote, null);
+  const [clave, setClave] = useState('');
+  return (
+    <form action={accion} onSubmit={(evento) => {
+      const boton = (evento.nativeEvent as SubmitEvent).submitter;
+      const valores = new FormData(evento.currentTarget, boton);
+      const huella = JSON.stringify([...valores].filter(([campo]) => campo !== 'clave'));
+      if (evento.currentTarget.dataset.ultimoEnvio !== huella) {
+        evento.currentTarget.dataset.ultimoEnvio = huella;
+        const campo = evento.currentTarget.elements.namedItem('clave') as HTMLInputElement;
+        campo.value = crypto.randomUUID();
+        setClave(campo.value);
+      }
+    }}>
+      <input type="hidden" name="clave" value={clave} readOnly />
+      <input type="hidden" name="libro_id" value={libroId} />
+      <input type="hidden" name="mes" value={mes} />
+      <h2 id="lote-titulo">Resúmenes diarios de Fudo</h2>
+      <p className="ayuda">
+        {observados > 0
+          ? (observados === 1
+            ? 'Queda 1 día con observaciones para revisar de a uno. '
+            : `Quedan ${observados} días con observaciones para revisar de a uno. `)
+          : 'No hay días con observaciones en este mes. '}
+        Se genera un asiento resumen por cada día sin observaciones. Los gastos, retiros y otros movimientos siguen resolviéndose como siempre.
+      </p>
+      <div className="bandeja-botones">
+        <button className="boton boton--tinta" name="accion" value="confirmar_lote" disabled={enviando}>
+          Confirmar resúmenes sin observaciones ({dias} {dias === 1 ? 'día' : 'días'})
+        </button>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </form>
   );
 }

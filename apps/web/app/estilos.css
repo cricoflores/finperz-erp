@@ -398,6 +398,22 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .previa-cuenta__lista li { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: baseline; font-size: .9375rem; }
 
 /* Bandeja de revisión */
+
+.bandeja-lote {
+  margin-block-end: var(--space-4);
+}
+
+.bandeja-lote h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 500;
+}
+
+.bandeja-lote form {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
 .bandeja-menu {
   margin-block-end: var(--space-4);
 }

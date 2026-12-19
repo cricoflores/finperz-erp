@@ -210,8 +210,8 @@ export function fudoGastosBandeja(filas: { id: string; proveedor: string; coment
   });
 }
 
-export function fudoVentasBandeja(filas: { id: string; medio: string; estado: string; importe: string; dia: string }[]) {
-  const { hojaVentas, hojaPagos, ventas, pagos } = ENCABEZADOS_FUDO.ventas;
+export function fudoVentasBandeja(filas: { id: string; medio: string; estado: string; importe: string; dia: string; propina?: string }[]) {
+  const { hojaVentas, hojaPagos, hojaPropinas, ventas, pagos, propinas } = ENCABEZADOS_FUDO.ventas;
   return armarXlsx({
     [hojaVentas]: [
       ...TITULO_VENTAS,
@@ -221,6 +221,10 @@ export function fudoVentasBandeja(filas: { id: string; medio: string; estado: st
     [hojaPagos]: [
       [pagos.ventaId, pagos.fecha, pagos.medioPago, pagos.importe, pagos.cancelado],
       ...filas.map((f) => [f.id, `${f.dia} 14:00`, f.medio, f.importe, 'No']),
+    ],
+    [hojaPropinas]: [
+      [propinas.ventaId, propinas.valor, propinas.cancelada],
+      ...filas.filter((f) => f.propina).map((f) => [f.id, f.propina ?? '', 'No']),
     ],
   });
 }
