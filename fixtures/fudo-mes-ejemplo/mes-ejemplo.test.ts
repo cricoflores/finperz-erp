@@ -47,6 +47,11 @@ test('set R1.1: 3 xlsx inventados cubren el mes de 30 días y cuadran con el cua
   expect(gastos.movimientos.reduce((total, m) => total + m.importe, 0n)).toBe(BigInt(CUADRO_ESPERADO.gastosCajaTotalCentavos));
   expect(gastos.movimientos.filter((m) => m.proveedor === 'Verdulería Ejemplo')).toHaveLength(4);
   expect(gastos.movimientos.filter((m) => m.proveedor === 'Limpieza Ejemplo' && (m.comentario ?? '').includes('Detergente'))).toHaveLength(3);
+  expect(CUADRO_ESPERADO.gastosPorCuentaCentavos).toEqual({
+    '1.1.06.01': 7_765_000,
+    '5.3.04': 2_495_050,
+    '5.3.02': 1_240_000,
+  });
 
   expect(movimientos.movimientos).toEqual([
     expect.objectContaining({ fecha: '2026-11-22', sentido: 'salida', importe: 4500000n, comentario: 'Retiro del titular', tipoMovimiento: 'movimiento_caja' }),

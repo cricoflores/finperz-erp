@@ -172,10 +172,10 @@ test('R1.1 · ensaya el cierre de noviembre con Fudo inventado, mide tiempos y b
     await verdes.first().getByRole('button', { name: 'Enseñar una regla' }).click();
     await verdes.first().getByLabel('Cuando').selectOption('proveedor');
     await expect(verdes.first().getByLabel('Proveedor')).toHaveValue('Verdulería Ejemplo');
-    await verdes.first().getByLabel('Va a la cuenta').selectOption(cuenta('5.1.01'));
+    await verdes.first().getByLabel('Va a la cuenta').selectOption(cuenta('1.1.06.01'));
     await verdes.first().getByRole('button', { name: 'Guardar la regla y confirmar' }).click();
     await expect.poll(() => verdes.count()).toBeLessThan(4);
-    await corregirArticulos('Verdulería Ejemplo', cuenta('5.1.01'));
+    await corregirArticulos('Verdulería Ejemplo', cuenta('1.1.06.01'));
 
     const limpieza = page.getByRole('article').filter({ hasText: 'Limpieza Ejemplo' });
     expect(await limpieza.count()).toBe(3);
@@ -299,7 +299,10 @@ test('R1.1 · ensaya el cierre de noviembre con Fudo inventado, mide tiempos y b
   expect(-(await saldo('4.1.01'))).toBe(BigInt(CUADRO_ESPERADO.ventasSalonCentavos));
   expect(-(await saldo('4.1.02'))).toBe(BigInt(CUADRO_ESPERADO.ventasDeliveryCentavos));
   expect(await saldo('2.1.06.01')).toBe(0n);
-  for (const codigo of ['5.1.01', '5.3.04', '5.3.02']) {
+  // Mercaderías: stock inicial $ 250.000,00 + compras de Verdulería; 5.1.01 queda en 0 hasta R6.
+  expect(await saldo('1.1.06.01')).toBe(25_000_000n + BigInt(CUADRO_ESPERADO.gastosPorCuentaCentavos['1.1.06.01'] ?? 0));
+  expect(await saldo('5.1.01')).toBe(0n);
+  for (const codigo of ['5.3.04', '5.3.02']) {
     expect(await saldo(codigo)).toBe(BigInt(CUADRO_ESPERADO.gastosPorCuentaCentavos[codigo] ?? 0));
   }
   expect(await saldo('3.1.02.01')).toBe(BigInt(CUADRO_ESPERADO.retiroTitularCentavos));
