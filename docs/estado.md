@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 19/12/2026 por el CTO, después de mergear #173, #169, #167 y #171.
+- **Actualizado:** 19/12/2026 por el CTO, después de mergear #173, #169, #167, #171 y #168 (R1.1 completa).
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -16,6 +16,9 @@
 | Confirmar en lote los resúmenes diarios sin observaciones | #166 | #169 | `656a7e17d9c3436619530bd3eafcc708d49e7cd6` |
 | Set de prueba Fudo de 30 días + ensayo Playwright | #164 | #167 | `f8a4e13b3cc73ad62a8b5b928ad97461cc314deb` |
 | D-010 (traspaso al CTO) y retiro del aviso al CEO | — | #171 | `7c58fe3a66cd728e8fe88b466d1db67b9cad0be1` |
+| Pantalla web de arqueo de caja con motivo obligatorio | #165 | #168 | `14cd17e10d92eb973819f4bc1554876b903b24b9` |
+
+Con el #168 cierran **las tres fichas de R1.1** (#164, #165 y #166). El #168 quedó en conflicto con `main` después de los otros merges; se rebasó (`ae7eaf3` → `83c7020`, único conflicto en `packages/motor/src/index.ts` conservando los dos comandos) y la segunda ronda lo verificó sobre el sha nuevo.
 
 El #167 entró con la reversión que pidió Cristian: **las compras de mercadería van al gasto y se ajustan con el stock**.
 
@@ -24,14 +27,13 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Qué | Issue | PR | Estado |
 |---|---|---|---|
-| Pantalla web de arqueo (acepta $ 0,00) | #165 | #168 | **conflicto con `main`** tras los merges de hoy. Estaba aprobado por Arquitecto, Seguridad, revisor y Experto sobre `ae7eaf3`; con el sha nuevo va una segunda ronda que revisa solo el delta de la resolución |
 | Maquetas de R2 | #161 | #162 | rehechas arrancando en el Inicio de la app real (`65675d1`), revisor aprobó; **falta que Cristian las apruebe** |
 
 ## Lo que sigue
-1. **Prueba R1.1:** falta solo que entre el #168. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos. Los dos pasos previos ya están hechos el 19/12:
-   - «Actualizar base de pruebas» corrido por Cristian (corrida 50511226944, success): la base de prueba quedó al día con las migraciones del repo;
+1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos. Antes de probar:
+   - **volver a correr «Actualizar base de pruebas»** (Actions): después de la última corrida (50511226944, 19/12 16:29) entró la migración `20261218150000_resumen_ventas_fudo_lote.sql` con el #169, así que la base de prueba está un paso atrás del repo. El CTO no tiene permiso de `actions: write`: este action lo corre Cristian;
    - su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
-   - Ojo: cada vez que entren migraciones nuevas hay que volver a correr «Actualizar base de pruebas» antes de probar.
+   - Regla general: cada vez que entran migraciones nuevas hay que volver a correr ese action antes de probar.
 2. **R2 (bancos y billeteras):**
    - El corte en 9 fichas está aprobado: R2-A motor de extractos y conciliación; R2-B liquidaciones; R2-C1 a C4, un importador por formato; R2-D controles + MCP; R2-E1 y E2 pantallas.
    - Se abren **después** de que Cristian apruebe las maquetas nuevas.
