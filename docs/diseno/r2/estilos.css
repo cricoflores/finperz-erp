@@ -386,3 +386,60 @@ tr.dia-cerrado td { color: var(--ink-muted); }
 }
 /* R2: el radio invisible recibe el clic directo aunque el adorno quede encima */
 .opcion .caja { pointer-events: none; }
+
+/* ===== Inicio / tablero (imita apps/web/app/inicio) ===== */
+.inicio-menu { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-6); }
+.inicio-menu .btn { height: 40px; padding: 0 var(--space-3); font-size: 14px; }
+.inicio-menu .btn[aria-disabled="true"] { opacity: .62; cursor: default; }
+.inicio-modular { display: grid; gap: var(--space-4); }
+.inicio-encabezado { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-3); }
+.inicio-encabezado h1 { margin: 0; }
+.inicio-encabezado .label { margin: 0 0 var(--space-2); }
+.inicio-controles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.inicio-mes-form { display: flex; align-items: center; gap: var(--space-2); }
+.inicio-mes-label { font-size: 14px; font-weight: 500; color: var(--ink-muted); }
+.inicio-mes-form input[type="month"] { height: 40px; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra-raised); color: var(--ink); font: 400 14px/20px var(--font-sans); }
+.inicio-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); align-items: stretch; }
+.inicio-bloque { display: flex; flex-direction: column; gap: var(--space-3); margin-block: 0; }
+.inicio-grid > .card + .card { margin-top: 0; }
+.inicio-bloque--kpi { grid-column: span 1; padding: var(--space-4); }
+.inicio-bloque--angosto { grid-column: span 2; }
+.inicio-bloque--ancho { grid-column: span 4; }
+.inicio-bloque .label { margin: 0; }
+.inicio-kpi { margin: 0; font-size: clamp(1.35rem, 1.7vw, 1.65rem); font-weight: 300; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inicio-compara { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: 13px; line-height: 19px; color: var(--ink-muted); }
+.inicio-compara-item { display: inline-flex; gap: var(--space-1); align-items: baseline; }
+.inicio-cab-bloque { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.inicio-cab-bloque h2 { margin: 0; font-size: 18px; font-weight: 500; }
+.inicio-cab-bloque .label { margin: 0; }
+.inicio-bloque-acciones { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; padding-top: var(--space-2); }
+.inicio-cuentas { list-style: none; margin: 0; padding: 0; }
+.inicio-cuenta-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-3); align-items: center; padding-block: var(--space-3); border-block-end: 1px solid var(--line); }
+.inicio-cuenta-fila:last-child { border-block-end: 0; }
+.inicio-cuenta-nombre { min-width: 0; }
+.inicio-cuenta-saldos { display: grid; gap: 2px; text-align: right; }
+.inicio-cuenta-saldos > span { font-size: 13px; line-height: 18px; white-space: nowrap; }
+.inicio-cuenta-saldos .num { font-size: 13px; line-height: 18px; }
+.inicio-cuenta-estado { display: flex; justify-content: flex-end; min-width: 100px; }
+.inicio-cierre-lista { list-style: none; margin: 0; padding: 0; display: grid; }
+.inicio-cierre-lista li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding-block: var(--space-2); border-block-end: 1px solid var(--line); font-size: 14px; }
+.inicio-cierre-lista li:last-child { border-block-end: 0; }
+.inicio-cierre-lista li > span:first-child { min-width: 0; }
+@media (max-width: 960px) {
+  .inicio-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inicio-bloque--kpi, .inicio-bloque--angosto { grid-column: span 1; }
+  .inicio-bloque--ancho { grid-column: span 2; }
+}
+@media (max-width: 640px) {
+  .inicio-menu .btn { width: auto; height: 36px; padding: 0 var(--space-3); font-size: 13px; }
+  .inicio-mes-form .btn, .inicio-controles > .btn { width: auto; }
+  .inicio-grid { grid-template-columns: minmax(0, 1fr); }
+  .inicio-bloque--kpi, .inicio-bloque--angosto, .inicio-bloque--ancho { grid-column: span 1; }
+  .inicio-encabezado { align-items: stretch; }
+  .inicio-mes-form { flex-wrap: wrap; }
+  .inicio-bloque-acciones .btn { width: auto; flex: 1 1 auto; }
+  .inicio-cuenta-fila { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); align-items: start; }
+  .inicio-cuenta-saldos { text-align: left; grid-template-columns: minmax(0, 1fr); justify-content: start; }
+  .inicio-cuenta-estado { justify-content: flex-start; min-width: 0; }
+  .inicio-cierre-lista li { flex-wrap: wrap; }
+}
