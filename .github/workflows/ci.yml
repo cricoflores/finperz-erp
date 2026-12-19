@@ -4,6 +4,9 @@ name: CI
 # - «rapido» corre en cada PR que no sea borrador y en main: tipos, lint y pruebas del núcleo.
 # - «completo» suma copias, compilación, Playwright y los controles negativos del acceso.
 #   Corre solo con la etiqueta «listo-para-merge» o a mano (workflow_dispatch).
+#   Tiene tope de 60 minutos: los 47 controles negativos de acceso tardan ~21 s cada uno
+#   y el job completo tarda ~32 min (medido en la corrida 50510175908: 13 min 51 s de
+#   pasos previos más los 47 controles; con tope de 30 se cancelaba a los 45 de 47).
 # - «controles» corre en paralelo los controles negativos de Mis finanzas y Google:
 #   en PR solo si toca sus rutas, y además semanal en main (schedule) y a mano.
 # - Si llega un push nuevo a la misma rama, se cancela la corrida anterior.
@@ -91,7 +94,7 @@ jobs:
        (github.event.action != 'labeled' || github.event.label.name == 'listo-para-merge'))
     # Para pasar al runner propio basta con definir la variable de repo CI_RUNNER (p. ej. «finperz-ci»).
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Descargar el repositorio
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
