@@ -44,10 +44,10 @@ for (let dia = 1; dia <= 30; dia += 1) {
 }
 
 const GASTOS_MES: GastoMes[] = [
-  { id: 'G-20261103-01', dia: 3, proveedor: 'Verdulería Ejemplo', categoria: 'Insumos', subcategoria: 'Frutas y verduras', comentario: 'Compra verdulería', montoCentavos: 1_850_000, cuenta: '1.1.06.01' },
-  { id: 'G-20261111-02', dia: 11, proveedor: 'Verdulería Ejemplo', categoria: 'Insumos', subcategoria: 'Frutas y verduras', comentario: 'Compra verdulería', montoCentavos: 2_235_050, cuenta: '1.1.06.01' },
-  { id: 'G-20261119-03', dia: 19, proveedor: 'Verdulería Ejemplo', categoria: 'Insumos', subcategoria: 'Frutas y verduras', comentario: 'Compra verdulería', montoCentavos: 1_680_000, cuenta: '1.1.06.01' },
-  { id: 'G-20261127-04', dia: 27, proveedor: 'Verdulería Ejemplo', categoria: 'Insumos', subcategoria: 'Frutas y verduras', comentario: 'Compra verdulería', montoCentavos: 1_999_950, cuenta: '1.1.06.01' },
+  { id: 'G-20261103-01', dia: 3, proveedor: 'Verdulería Ejemplo', categoria: 'Insumos', subcategoria: 'Frutas y verduras', comentario: 'Compra verdulería', montoCentavos: 1_850_000, cuenta: '5.1.01' },
+  { id: 'G-20261111-02', dia: 11, proveedor: 'Verdulería Ejemplo', categoria: 'Insumos', subcategoria: 'Frutas y verduras', comentario: 'Compra verdulería', montoCentavos: 2_235_050, cuenta: '5.1.01' },
+  { id: 'G-20261119-03', dia: 19, proveedor: 'Verdulería Ejemplo', categoria: 'Insumos', subcategoria: 'Frutas y verduras', comentario: 'Compra verdulería', montoCentavos: 1_680_000, cuenta: '5.1.01' },
+  { id: 'G-20261127-04', dia: 27, proveedor: 'Verdulería Ejemplo', categoria: 'Insumos', subcategoria: 'Frutas y verduras', comentario: 'Compra verdulería', montoCentavos: 1_999_950, cuenta: '5.1.01' },
   { id: 'G-20261105-05', dia: 5, proveedor: 'Limpieza Ejemplo', categoria: 'Limpieza', subcategoria: 'Insumos de limpieza', comentario: 'Detergente y papel', montoCentavos: 840_000, cuenta: '5.3.04' },
   { id: 'G-20261114-06', dia: 14, proveedor: 'Limpieza Ejemplo', categoria: 'Limpieza', subcategoria: 'Insumos de limpieza', comentario: 'Detergente y papel', montoCentavos: 790_050, cuenta: '5.3.04' },
   { id: 'G-20261129-07', dia: 29, proveedor: 'Limpieza Ejemplo', categoria: 'Limpieza', subcategoria: 'Insumos de limpieza', comentario: 'Detergente extra', montoCentavos: 865_000, cuenta: '5.3.04' },

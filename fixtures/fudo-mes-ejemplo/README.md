@@ -24,19 +24,18 @@ Datos **100 % inventados** (Café Ejemplo, noviembre de 2026) para la prueba cro
 | **Total de ventas sin propinas (Fudo = libro)** | `4.1.01` + `4.1.02` | **$ 793.905,50** |
 | Anulaciones incluidas en las ventas (restan, no son gasto) | — | $ 4.200,00 |
 | Propinas informadas por Fudo (solo revisión en bandeja) | `2.1.06.01` | $ 400,00 |
-| Gastos de caja · Verdulería (compras de mercadería; activo) | `1.1.06.01` | $ 77.650,00 |
+| Gastos de caja · Verdulería (compras de mercadería, al gasto) | `5.1.01` | $ 77.650,00 |
 | Gastos de caja · Limpieza | `5.3.04` | $ 24.950,50 |
 | Gastos de caja · Energía eléctrica | `5.3.02` | $ 12.400,00 |
-| **Total gastos de caja** (de los cuales $ 77.650,00 son compras activadas en `1.1.06.01`) | — | **$ 115.000,50** |
-| Costo de mercadería vendida (sin movimientos hasta R6) | `5.1.01` | $ 0,00 |
-| **Saldo de Mercaderías e insumos (stock inicial $ 250.000,00 + compras $ 77.650,00)** | `1.1.06.01` | **$ 327.650,00** |
+| **Total gastos de caja** | — | **$ 115.000,50** |
+| Stock inicial (activo) | `1.1.06.01` | $ 250.000,00 |
 | Retiro del titular (22/11) | `3.1.02.01` | $ 45.000,00 |
 | Diferencia de arqueo (30/11, faltante con motivo «Faltante de caja de prueba») | `5.6.01` | $ 500,00 |
 | **Saldo final de Caja (contado y libro)** | `1.1.01.01` | **$ 379.705,43** |
 | Saldo de Mercado Pago QR + Billetera Nueva Ejemplo (mapas a la misma cuenta) | `1.1.01.06.50` | $ 235.167,42 |
 | Saldo de PedidosYa | `1.1.01.06.05` | $ 118.532,15 |
 
-Cuadre de Caja: `$ 100.000,00 + $ 440.205,93 (ventas en Efectivo netas de anulación) − $ 115.000,50 (gastos de caja) − $ 45.000,00 (retiro) − $ 500,00 (arqueo) = $ 379.705,43`. Antes del arqueo el saldo es `$ 380.205,43`; se cuentan `$ 379.705,43` y la diferencia de `−$ 500,00` va a `5.6.01` con su motivo (R1.5). El ensayo abre el libro con stock inicial cargado por `$ 250.000,00` (modo total inventado). Las compras de Verdulería se imputan a `1.1.06.01` Mercaderías e insumos (stock inicial `$ 250.000,00` + compras `$ 77.650,00` = `$ 327.650,00`); `5.1.01` Costo de mercadería vendida queda en `$ 0,00` hasta R6.
+Cuadre de Caja: `$ 100.000,00 + $ 440.205,93 (ventas en Efectivo netas de anulación) − $ 115.000,50 (gastos de caja) − $ 45.000,00 (retiro) − $ 500,00 (arqueo) = $ 379.705,43`. Antes del arqueo el saldo es `$ 380.205,43`; se cuentan `$ 379.705,43` y la diferencia de `−$ 500,00` va a `5.6.01` con su motivo (R1.5). El ensayo abre el libro con stock inicial cargado por `$ 250.000,00` (modo total inventado): queda en `1.1.06.01` Mercaderías e insumos, y las compras de Verdulería van al gasto `5.1.01` Costo de mercadería vendida por `$ 77.650,00`. En R6 el ajuste mueve solo la variación (Mercaderías contra `5.1.01` por el stock final menos el inicial) y no vuelve a sumar las compras.
 
 **Propinas R1.4:** Fudo informa `$ 400,00` en la hoja `Propinas`; las ventas con propina quedan en la bandeja para confirmar que la propina se toma de Mercado Pago antes de cerrar el resumen diario. En la implementación R1 vigente el resumen diario no asienta propinas de Fudo (la fuente de propinas es Mercado Pago), por lo que el saldo de `2.1.06.01` queda en `$ 0,00` y las propinas no suman a ventas ni al monotributo. Si se espera un asiento en `2.1.06.01` desde Fudo, es un cambio de producto fuera de esta ficha.
 
@@ -54,7 +53,7 @@ Cuadre de Caja: `$ 100.000,00 + $ 440.205,93 (ventas en Efectivo netas de anulac
 - 30 días del mes, con el **10/11 sin movimientos** en los tres archivos.
 - Ventas de salón y delivery, propinas en hoja `Propinas`, anulación negativa que resta venta y Caja.
 - Medio nuevo sin mapear (`Billetera Nueva Ejemplo`) que deja ventas y cierre en espera hasta asignarlo.
-- Gastos de caja repetidos para enseñar reglas por **proveedor** (`Verdulería Ejemplo` → `1.1.06.01`) y por **comentario** (`Detergente` → `5.3.04`), más un gasto corregido a `5.3.02`.
+- Gastos de caja repetidos para enseñar reglas por **proveedor** (`Verdulería Ejemplo` → `5.1.01`) y por **comentario** (`Detergente` → `5.3.04`), más un gasto corregido a `5.3.02`.
 - Retiro del titular que va a `3.1.02.01` y no a gasto.
 - Arqueo de caja con diferencia negativa y motivo.
 - Reimportación idempotente (G4) y bloqueo del mes cerrado (G2).

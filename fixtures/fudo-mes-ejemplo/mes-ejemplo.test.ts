@@ -48,7 +48,7 @@ test('set R1.1: 3 xlsx inventados cubren el mes de 30 días y cuadran con el cua
   expect(gastos.movimientos.filter((m) => m.proveedor === 'Verdulería Ejemplo')).toHaveLength(4);
   expect(gastos.movimientos.filter((m) => m.proveedor === 'Limpieza Ejemplo' && (m.comentario ?? '').includes('Detergente'))).toHaveLength(3);
   expect(CUADRO_ESPERADO.gastosPorCuentaCentavos).toEqual({
-    '1.1.06.01': 7_765_000,
+    '5.1.01': 7_765_000,
     '5.3.04': 2_495_050,
     '5.3.02': 1_240_000,
   });
