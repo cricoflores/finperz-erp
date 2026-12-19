@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 19/12/2026, por el CEO, al pasarle la coordinación al CTO de OpenBot.
+- **Actualizado:** 19/12/2026 por el CTO, después de mergear #173, #169, #167 y #171.
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -9,29 +9,41 @@
   - **R1 y R1b**: todas las fichas mergeadas (#85 a #92; #141 es el PR de la ficha #92).
 - **Cierre de R1:** el Arquitecto y el Experto publicaron sus cinco partes en el #123.
 
-## En curso al traspasar
+## Mergeado el 19/12 (después del traspaso)
+| Qué | Issue | PR | Commit en `main` |
+|---|---|---|---|
+| Tope de tiempo del job «completo» del CI: 30 → 60 min | #172 | #173 | `bf21f775f113a77bdd3c2c4916fca4fd51445f0b` |
+| Confirmar en lote los resúmenes diarios sin observaciones | #166 | #169 | `656a7e17d9c3436619530bd3eafcc708d49e7cd6` |
+| Set de prueba Fudo de 30 días + ensayo Playwright | #164 | #167 | `f8a4e13b3cc73ad62a8b5b928ad97461cc314deb` |
+| D-010 (traspaso al CTO) y retiro del aviso al CEO | — | #171 | `7c58fe3a66cd728e8fe88b466d1db67b9cad0be1` |
+
+El #167 entró con la reversión que pidió Cristian: **las compras de mercadería van al gasto y se ajustan con el stock**.
+
+El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le faltaba ~1 minuto de los controles negativos de acceso). Por eso la ficha #172, que lo destrabó. Detalle pendiente para el próximo PR que toque `ci.yml`: el comentario de cabecera dice 47 controles negativos de acceso y son **48**.
+
+## En curso
 | Qué | Issue | PR | Estado |
 |---|---|---|---|
-| Set de prueba Fudo de 30 días + ensayo Playwright | #164 | #167 | aprobado por revisor y Arquitecto; falta el Experto |
-| Pantalla web de arqueo (acepta $ 0,00) | #165 | #168 | aprobado por Arquitecto y Seguridad; faltan revisor y Experto |
-| Confirmar en lote los resúmenes diarios sin observaciones | #166 | #169 | aprobado por revisor, Arquitecto y Seguridad; falta el Experto |
-| Maquetas de R2 | #161 | #162 | **Cristian no las aprobó**: se rehacen arrancando en el Inicio de la app real, con una tarjeta de bancos y billeteras desde la que se entra al recorrido |
+| Pantalla web de arqueo (acepta $ 0,00) | #165 | #168 | **conflicto con `main`** tras los merges de hoy. Estaba aprobado por Arquitecto, Seguridad, revisor y Experto sobre `ae7eaf3`; con el sha nuevo va una segunda ronda que revisa solo el delta de la resolución |
+| Maquetas de R2 | #161 | #162 | rehechas arrancando en el Inicio de la app real (`65675d1`), revisor aprobó; **falta que Cristian las apruebe** |
 
 ## Lo que sigue
-1. **Prueba R1.1:** cuando estén mergeados #167, #168 y #169, Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos. Antes:
-   - correr «Actualizar base de pruebas» (Actions);
-   - autorizar su correo de prueba: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`).
+1. **Prueba R1.1:** falta solo que entre el #168. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos. Los dos pasos previos ya están hechos el 19/12:
+   - «Actualizar base de pruebas» corrido por Cristian (corrida 50511226944, success): la base de prueba quedó al día con las migraciones del repo;
+   - su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
+   - Ojo: cada vez que entren migraciones nuevas hay que volver a correr «Actualizar base de pruebas» antes de probar.
 2. **R2 (bancos y billeteras):**
    - El corte en 9 fichas está aprobado: R2-A motor de extractos y conciliación; R2-B liquidaciones; R2-C1 a C4, un importador por formato; R2-D controles + MCP; R2-E1 y E2 pantallas.
    - Se abren **después** de que Cristian apruebe las maquetas nuevas.
    - Importadores obligatorios: Mercado Pago (2 cuentas, un formato), Banco de Córdoba, Brubank y Banco Galicia.
    - **Falta que Cristian pase el formato y los títulos de las columnas de cada extracto**, sin datos.
-   - Preguntas abiertas para Cristian:
-     - ¿el extracto trae el desglose de las liquidaciones o hay un reporte aparte?
-     - ¿hay SIRCREB en los bancos?
-     - ¿baja un extracto por mes o parciales?
-     - ¿se aceptan con motivo las ventas sin acreditar de más de 30 días? Recomendación: sí. Una diferencia contra el extracto, nunca.
-3. **Lanzamiento comercial:** con el primer cliente que pague se pasa a Vercel Pro y Supabase Pro (unos USD 45 por mes). El plan gratis de Vercel no permite uso comercial.
+   - Preguntas contestadas por Cristian el 19/12:
+     - **Liquidaciones:** siempre hay extracto de la liquidación, así que el desglose se toma de ahí.
+     - **SIRCREB:** puede haber, según el cliente. El motor tiene que soportarlo, no asumir que no aparece.
+     - **Extractos:** puede bajar uno por mes o parciales. El importador tiene que aceptar los dos casos.
+     - **Ventas sin acreditar de más de 30 días:** se dejan pendientes **con motivo escrito** y el mes cierra igual. Una diferencia contra el saldo del extracto, nunca.
+3. **Letra de `docs/vision/fase-2.md` a alinear** (solo Cristian toca ese archivo): dos puntos quedaron desfasados de lo decidido: el tratamiento de las propinas en R1.4 y las compras de mercadería al gasto.
+4. **Lanzamiento comercial:** con el primer cliente que pague se pasa a Vercel Pro y Supabase Pro (unos USD 45 por mes). El plan gratis de Vercel no permite uso comercial.
 
 ## Entornos
 - **Prueba:**
