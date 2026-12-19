@@ -41,6 +41,7 @@ export default async function PaginaResultado({
           <Link className="boton boton--secundario" href={`/mayor?libro=${encodeURIComponent(activo.libroId)}&mes=${encodeURIComponent(mes)}`}>Mayor</Link>
           <Link className="boton boton--secundario" href={`/resultado?libro=${encodeURIComponent(activo.libroId)}&mes=${encodeURIComponent(mes)}`} aria-current="page">Resultado</Link>
           <Link className="boton boton--secundario" href={`/bandeja?libro=${encodeURIComponent(activo.libroId)}`}>Bandeja</Link>
+          <Link className="boton boton--secundario" href={`/arqueo?${new URLSearchParams({ libro: activo.libroId, mes })}`}>Arqueos de caja</Link>
         </nav>
 
         <p className="etiqueta">/ Resultado del mes · {activo.negocio} :</p>
