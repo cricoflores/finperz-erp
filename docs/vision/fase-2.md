@@ -106,10 +106,10 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
     - 1.2.02 QR y billeteras a acreditar (por bruto);
   - **al haber:**
     - 4.1.01 Ventas de salón o 4.1.02 Delivery y apps (por canal de venta de Fudo);
-    - 2.1.06.01 Propinas a distribuir: **las propinas no son venta**, no suman a ingresos ni al semáforo del monotributo.
   - **Descuentos y cortesías:** se registran por el neto cobrado. La cortesía no genera venta.
   - **Anulaciones:** restan de la venta del día en que se anuló.
-- **Gastos de caja:** la cuenta de gasto que propone la regla de la bandeja (5.3.0x, o 1.3.01 si es mercadería) contra 1.1.01 Caja.
+  - **Propinas:** el resumen diario **no asienta propinas**: Fudo no las registra. Entran por el reporte de créditos de Mercado Pago: un crédito de salón que no concilia con ningún pago de Fudo (misma fecha, mismo importe bruto, uno a uno) va a la bandeja con la sugerencia «propina → 2.1.06.01», y una persona la confirma (billetera de MP al debe, 2.1.06.01 al haber). Si la hoja Propinas de Fudo trae un valor para una venta, esa venta queda en revisión hasta confirmar que la propina se toma de Mercado Pago. **Las propinas no son venta**: no suman a ingresos ni al semáforo del monotributo.
+- **Gastos de caja:** la cuenta de gasto que propone la regla de la bandeja (5.3.0x, o 5.1.01 Costo de mercadería si es una compra de mercadería) contra 1.1.01 Caja. Las compras de mercadería **van al gasto, no al activo**: el stock se ajusta una vez por mes en R6.
 - **Movimientos de caja que no son gasto:**
   - **retiro del titular:** 3.1.02 Cuenta particular contra Caja;
   - **aporte del titular:** Caja contra 3.1.02;
@@ -131,7 +131,7 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
 - R1.2. Un retiro del titular desde la caja, cargado en Fudo, **termina en la cuenta del titular**, no como gasto.
 - R1.8. Cristian toca "Cerrar noviembre" y **ve correr cada control**, uno por uno, hasta "listo para aprobar" o la lista de lo que falta.
 - R1.3. En el tablero, Cristian toca un ⚠️ y **ve qué días y qué renglones explican la diferencia**.
-- R1.4. Una venta con propina de $ 1.000 (inventada) deja $ 1.000 en 2.1.06.01 Propinas a distribuir, y **no suma a ventas ni al semáforo del monotributo**.
+- R1.4. Un cobro de Mercado Pago de $ 1.000 (inventado) sin venta de Fudo conciliada se propone en la bandeja como propina; cuando una persona lo confirma, deja $ 1.000 en 2.1.06.01 Propinas a distribuir y **no suma a ventas ni al semáforo del monotributo**. Un día de ventas de Fudo no asienta propinas por sí solo.
 - R1.5. Una diferencia de arqueo de −$ 500 va a 5.6.01 Diferencias de caja, con motivo.
 - R1.6. Una anulación de venta en Fudo resta de la venta de ese día; no queda como gasto.
 - R1.7. Un archivo de Fudo con días de octubre (cerrado) y de noviembre registra solo noviembre y **avisa qué días rechazó y por qué**.
@@ -207,7 +207,7 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
 
 **Contable (Experto)**
 - **Por cada resumen de tarjeta:**
-  - **consumo del negocio:** el gasto (5.3.0x) o la mercadería (1.3.01) contra 2.2.0x Tarjeta;
+  - **consumo del negocio:** el gasto (5.3.0x, o 5.1.01 Costo de mercadería si es una compra de mercadería) contra 2.2.0x Tarjeta;
   - **consumo personal del titular dueño:** 3.1.02 Cuenta particular contra la tarjeta. No es gasto del negocio;
   - **consumo de otro titular** (no el dueño):
     - si es personal de esa persona, queda un **crédito con esa persona** (1.2.0x "Saldo con titular X");
@@ -314,12 +314,12 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
 **Pantallas:** conteo de stock (lista de productos con cantidad) · semáforo del monotributo.
 
 **Contable (Experto)**
-- **Qué entra al costo de mercadería** (se registra en 1.3.01 Mercaderías al comprar):
+- **Qué entra al costo de mercadería** (se registra en 5.1.01 Costo de mercadería al comprar; no pasa por 1.3.01):
   - las materias primas y los productos que se venden o se usan para producir lo que se vende: café, leche, insumos de cocina, bebidas, panificados, etcétera;
   - **no entran:** los descartables y la limpieza (van a 5.3.04), el equipamiento (1.4.01) ni los servicios.
   - Para el monotributista, el costo es el **total de la factura**, con IVA, porque no hay crédito fiscal.
-- **Asiento del costo, al cierre:** 5.1.01 Costo de mercadería vendida contra 1.3.01, por **inicial + compras del mes − final**. El "final" es el conteo valuado al último precio de compra (supuesto de la v1, configurable; el criterio queda escrito en el libro y es el mismo todos los meses).
-  - **Consumo del titular o del personal** (si se registra aparte): 3.1.02 o 5.2.0x contra 1.3.01, antes de calcular el costo.
+- **Ajuste del stock, al cierre:** las compras ya están en 5.1.01. El ajuste mueve **solo la variación del stock (final − inicial)** entre 1.3.01 Mercaderías y 5.1.01, y **no vuelve a sumar las compras**. Si final > inicial: 1.3.01 al debe y 5.1.01 al haber por la diferencia; si final < inicial, al revés. Así 1.3.01 queda con el valor del conteo final y 5.1.01 queda en **inicial + compras del mes − final**. El "final" es el conteo valuado al último precio de compra (supuesto de la v1, configurable; el criterio queda escrito en el libro y es el mismo todos los meses).
+  - **Consumo del titular o del personal** (si se registra aparte): 3.1.02 o 5.2.0x contra 5.1.01 (la compra ya está en 5.1.01; esto la saca del costo), antes de hacer el ajuste del stock.
 - **Control del stock:**
   - sin conteo final, el mes no cierra (⏳);
   - **costo negativo** (final mayor que inicial + compras) → se rechaza con el aviso "revisá el conteo o faltan compras";
@@ -337,12 +337,13 @@ La fase 1 dejó el motor: libros, asientos, períodos, bandeja, API y MCP. La fa
   - un mes con el conteo cargado pero sin las compras del último día da un costo menor del real: el control de margen lo detecta.
 
 **Criterios:** v1-11 y v1-12, más:
-- R6.1. Con inicial $ 1.000.000, compras $ 600.000 y final $ 700.000, el costo de mercadería es exactamente $ 900.000.
+- R6.1. Con inicial $ 1.000.000, compras $ 600.000 (cargadas al gasto en 5.1.01) y final $ 700.000, el ajuste es 5.1.01 al debe y 1.3.01 al haber por $ 300.000: el costo de mercadería queda exactamente en $ 900.000 y 1.3.01 en $ 700.000.
 - R6.2. Un conteo final mayor que inicial + compras da un costo negativo y **se rechaza con un aviso**: "revisá el conteo o faltan compras".
 - R6.3. El criterio de valuación del conteo queda escrito en el libro y **es el mismo todos los meses**.
 - R6.4. Los meses anteriores al arranque salen de la carga inicial; los demás salen **del libro, no de un número cargado a mano**.
 - R6.5. El semáforo usa el tope **vigente en cada fecha** y muestra la fuente del dato.
 - R6.6. Una propina, un aporte del titular y una transferencia entre cuentas propias **no suman al semáforo**.
+- R6.7. Con inicial $ 500.000, compras $ 600.000 y final $ 700.000 (inventados), el ajuste es 1.3.01 al debe y 5.1.01 al haber por $ 200.000: el costo queda en $ 400.000 y las compras no se suman dos veces.
 
 ---
 
