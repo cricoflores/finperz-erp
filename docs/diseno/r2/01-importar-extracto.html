@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Importar extracto · finperz (R2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Maqueta R2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<nav class="nav-r1" aria-label="Bancos y billeteras">
+  <a href="index.html">Inicio</a>
+  <a href="01-importar-extracto.html" aria-current="page">Importar extracto</a>
+  <a href="02-conciliacion.html">Conciliación</a>
+  <a href="03-control.html">Control</a>
+</nav>
+<main class="ancho">
+  <p class="label">/ Importar extracto :</p>
+  <h1>Elegí la cuenta y subí el extracto.</h1>
+  <p class="bajada">Un extracto por cuenta y por mes. finperz lo lee, arma los renglones con su cuenta y lo cruza contra el libro. Lo que no reconoce queda en la bandeja; los días de un mes cerrado se rechazan con su motivo. Repetir el mismo archivo (misma huella) no duplica nada (G4). Datos inventados: 3 bancos y 2 billeteras.</p>
+
+  <fieldset class="campo">
+    <legend class="leyenda" style="font:500 14px/20px var(--font-sans);margin-bottom:var(--space-2)">1 · Cuenta</legend>
+    <div class="opciones">
+      <label class="opcion"><input type="radio" name="cuenta" value="banco-norte" checked><span class="caja"><strong>Banco Norte</strong><small>Cuenta corriente · 1.1.02 · extracto 01/11 al 30/11</small></span></label>
+      <label class="opcion"><input type="radio" name="cuenta" value="banco-digital"><span class="caja"><strong>Banco Digital</strong><small>Cuenta corriente · 1.1.03 · extracto 01/11 al 30/11</small></span></label>
+      <label class="opcion"><input type="radio" name="cuenta" value="banco-serrano"><span class="caja"><strong>Banco Serrano</strong><small>Caja de ahorro · 1.1.04 · extracto 01/11 al 30/11</small></span></label>
+      <label class="opcion"><input type="radio" name="cuenta" value="billetera-a"><span class="caja"><strong>Billetera Sur A</strong><small>Billetera con QR y Point · 1.1.05 · extracto 01/11 al 30/11</small></span></label>
+      <label class="opcion"><input type="radio" name="cuenta" value="billetera-b"><span class="caja"><strong>Billetera Sur B</strong><small>Billetera con QR y Point · 1.1.06 · extracto 01/11 al 30/11</small></span></label>
+    </div>
+  </fieldset>
+
+  <p class="label" style="margin:var(--space-6) 0 var(--space-2)">/ 2 · Extracto :</p>
+  <section class="zonas" style="grid-template-columns:minmax(0,480px)" aria-label="Subir extracto">
+    <label class="zona" id="zona">
+      <span class="label">/ Archivo del extracto :</span>
+      <strong id="zona-titulo">Extracto de Banco Norte · noviembre 2026</strong>
+      <span class="small muted" id="zona-tipo">Cuenta corriente · 1.1.02. Excel, CSV o PDF.</span>
+      <span class="archivo" id="zona-archivo"></span>
+      <input type="file" id="archivo" accept=".xlsx,.xls,.csv,.pdf" aria-label="Archivo de extracto bancario">
+    </label>
+  </section>
+  <p class="small" style="margin-top:var(--space-4)"><button class="btn btn-sec btn-chico" type="button" id="ejemplo">Usar el extracto de ejemplo</button> <span class="muted">En la maqueta no se lee ningún archivo: se usan datos inventados.</span></p>
+
+  <section id="leido" style="margin-top:var(--space-8)" aria-live="polite">
+    <h2>Esto leímos.</h2>
+    <p class="bajada" id="leido-bajada" style="margin-bottom:var(--space-6)"></p>
+    <section class="kpis" aria-label="Resumen del extracto leído">
+      <div class="card"><span class="label">/ Saldo inicial (01/11) :</span><p class="kpi kpi-chico" id="k-ini"></p><p class="kpi-nota">Lo que dice el extracto al empezar noviembre.</p></div>
+      <div class="card"><span class="label">/ Movimientos aceptados :</span><p class="kpi" id="k-movs"></p><p class="kpi-nota" id="k-movs-nota"></p></div>
+      <div class="card"><span class="label">/ Saldo final (30/11) :</span><p class="kpi kpi-chico" id="k-fin"></p><p class="kpi-nota">Los renglones rechazados de octubre no cambian el saldo.</p></div>
+    </section>
+    <div class="card" style="padding:var(--space-2) var(--space-4)">
+      <div class="tabla-scroll">
+        <table class="tabla-movil">
+          <thead><tr><th>Fecha</th><th>Detalle</th><th class="num">Importe</th><th>Estado</th></tr></thead>
+          <tbody id="filas"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="aviso aviso-error" id="rechazo" style="margin-top:var(--space-4)">
+      <strong id="rech-titulo"></strong>
+      <p class="small" style="margin:var(--space-2) 0 0">Octubre está cerrado: no se registró nada con esas fechas. Si algo de octubre está mal, se corrige con una reversa en el mes abierto.</p>
+      <div class="tabla-scroll" style="margin-top:var(--space-3)">
+        <table class="tabla-movil">
+          <thead><tr><th>Día</th><th class="num">Renglones</th><th>Motivo</th></tr></thead>
+          <tbody id="dias-rech"></tbody>
+        </table>
+      </div>
+    </div>
+    <div style="margin-top:var(--space-6)" id="importar-wrap">
+      <button class="btn btn-fuego" type="button" id="importar">Importar noviembre</button>
+      <p class="ayuda">Importar dos veces el mismo archivo (la misma huella) no duplica movimientos (G4): devuelve el mismo resultado.</p>
+    </div>
+  </section>
+
+  <section id="hecho" class="oculto" style="margin-top:var(--space-8)" aria-live="polite">
+    <div class="bloque-ink">
+      <span class="acento"></span>
+      <h2 id="hecho-titulo" style="margin-top:var(--space-3)">Extracto importado.</h2>
+      <p id="hecho-resumen" style="margin:0 0 var(--space-2)"></p>
+      <p class="small" id="hecho-clave" style="margin:0 0 var(--space-6);opacity:.8"></p>
+      <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
+        <button class="btn btn-sec" type="button" id="reimportar">Importar el mismo extracto otra vez</button>
+        <a class="btn btn-sec" href="02-conciliacion.html">Ir a la conciliación</a>
+        <a class="btn btn-sec" href="03-control.html">Ver el control del cierre</a>
+      </div>
+    </div>
+    <div id="repetido" class="aviso oculto" style="margin-top:var(--space-4)" aria-live="polite"></div>
+  </section>
+
+  <p class="small muted" style="margin-top:var(--space-8)"><a href="index.html">Volver al inicio</a> · <a href="#" data-reiniciar>Volver a los datos de ejemplo</a></p>
+</main>
+<script>
+(function () {
+  var actual = "banco-norte";
+  var radios = document.querySelectorAll('input[name="cuenta"]');
+  var zona = document.getElementById("zona"), archivo = document.getElementById("archivo");
+
+  function pintarZona() {
+    var c = R2.CUENTAS[actual];
+    document.getElementById("zona-titulo").textContent = "Extracto de " + c.nombre + " · noviembre 2026";
+    document.getElementById("zona-tipo").textContent = c.tipo + " · " + c.codigo + ". Excel, CSV o PDF.";
+    document.getElementById("zona-archivo").textContent = c.archivo;
+    zona.classList.add("cargada");
+  }
+
+  function pintarHecho() {
+    var c = R2.CUENTAS[actual], s = R2.saldos(actual), ya = R2.importado(actual);
+    document.getElementById("hecho").classList.toggle("oculto", !ya);
+    document.getElementById("importar-wrap").classList.toggle("oculto", ya);
+    document.getElementById("repetido").classList.add("oculto");
+    if (!ya) return;
+    document.getElementById("hecho-titulo").textContent = c.nombre + " importado.";
+    document.getElementById("hecho-resumen").textContent = s.movimientos + " movimientos aceptados (" + s.emparejados +
+      " conciliados en el libro y " + s.pendientes + (s.pendientes === 1 ? " pendiente en la bandeja" : " pendientes en la bandeja") +
+      "). " + s.rechazados + " renglones de octubre rechazados. El saldo final del extracto es " + R2.pesos(s.extracto) + ".";
+    document.getElementById("hecho-clave").textContent = "Huella del archivo: " + c.huella + " · repetir el mismo archivo devuelve el mismo resultado (G4).";
+  }
+
+  function pintarLeido() {
+    var c = R2.CUENTAS[actual], s = R2.saldos(actual), leidos = R2.leidos(actual), dias = R2.diasRechazados(actual);
+    document.getElementById("leido-bajada").textContent = "Leímos " + leidos.length + " renglones del extracto de " + c.nombre +
+      ": " + s.movimientos + " aceptados de noviembre y " + s.rechazados + " rechazados de octubre.";
+    document.getElementById("k-ini").textContent = R2.pesos(s.inicial);
+    document.getElementById("k-movs").textContent = s.movimientos;
+    document.getElementById("k-movs-nota").textContent = s.movimientos + " aceptados de noviembre: " + s.emparejados +
+      " en el libro y " + s.pendientes + " en la bandeja; " + s.rechazados + " rechazados de octubre.";
+    document.getElementById("k-fin").textContent = R2.pesos(s.extracto);
+    document.getElementById("filas").innerHTML = leidos.map(function (r) {
+      var est = r.rechazado ? R2.estado("aviso", "Rechazado") : R2.estado("ok", "Aceptado");
+      return "<tr><td class=\"small\" data-etiqueta=\"Fecha\">" + r.fecha + "</td><td data-etiqueta=\"Detalle\">" + r.det + "</td>" +
+        R2.celda(r.monto, true, "Importe") + "<td data-etiqueta=\"Estado\">" + est + "</td></tr>";
+    }).join("");
+    document.getElementById("rech-titulo").textContent = "Rechazamos " + s.rechazados +
+      (s.rechazados === 1 ? " renglón de " : " renglones de ") + dias.length +
+      (dias.length === 1 ? " día de octubre." : " días de octubre.");
+    document.getElementById("dias-rech").innerHTML = dias.map(function (d) {
+      return "<tr><td data-etiqueta=\"Día\">" + d.fecha + "</td><td class=\"num\" data-etiqueta=\"Renglones\">" + d.cantidad + "</td><td data-etiqueta=\"Motivo\">" + d.motivo + "</td></tr>";
+    }).join("");
+    pintarHecho();
+  }
+
+  radios.forEach(function (r) {
+    r.addEventListener("change", function () {
+      if (!r.checked) return;
+      actual = r.value;
+      archivo.value = "";
+      pintarZona();
+      pintarLeido();
+    });
+  });
+  archivo.addEventListener("change", function (e) {
+    var f = e.target.files && e.target.files[0];
+    if (f) {
+      // En la maqueta no se lee el archivo: solo se muestra su nombre.
+      document.getElementById("zona-archivo").textContent = f.name;
+      zona.classList.add("cargada");
+    }
+  });
+  document.getElementById("ejemplo").addEventListener("click", function () {
+    archivo.value = "";
+    pintarZona();
+    pintarLeido();
+  });
+  document.getElementById("importar").addEventListener("click", function () {
+    var b = this;
+    if (b.disabled) return;
+    b.disabled = true; b.textContent = "Importando…";
+    R2Mov.esperar(600).then(function () {
+      R2.marcarImportado(actual);
+      b.disabled = false; b.textContent = "Importar noviembre";
+      pintarHecho();
+      document.getElementById("hecho").scrollIntoView({ behavior: R2Mov.quieto ? "auto" : "smooth", block: "nearest" });
+    });
+  });
+  document.getElementById("reimportar").addEventListener("click", function () {
+    var c = R2.CUENTAS[actual], s = R2.saldos(actual);
+    var aviso = document.getElementById("repetido");
+    aviso.innerHTML = "<strong>No se duplicó nada (G4).</strong> El mismo archivo (misma huella <code>" + c.huella +
+      "</code>) ya estaba importado. Siguen " + s.movimientos + " movimientos aceptados y " + s.rechazados +
+      " renglones de octubre rechazados; el saldo final sigue en " + R2.pesos(s.extracto) + ".";
+    aviso.classList.remove("oculto");
+  });
+
+  pintarZona();
+  pintarLeido();
+})();
+</script>
+</body>
+</html>

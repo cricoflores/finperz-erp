@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inicio · finperz (R2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Geist:wght@300;400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html">finperz</a>
+  <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Maqueta R2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
+</header>
+<div class="inicio-shell">
+  <aside class="inicio-lateral">
+    <nav aria-label="Menú del negocio">
+      <a class="inicio-lateral-item" href="index.html" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
+        <span>Inicio</span>
+      </a>
+      <a class="inicio-lateral-item" id="nav-bandeja" href="02-conciliacion.html#mov-desconocido" aria-label="Bandeja, 1 pendiente" title="En esta maqueta, lo pendiente se revisa en Conciliación">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4z"/><path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20"/></svg>
+        <span>Bandeja</span><span class="inicio-lateral-num" id="nav-bandeja-num">1</span>
+      </a>
+      <span class="inicio-lateral-item" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/></svg>
+        <span>Movimientos</span>
+      </span>
+      <span class="inicio-lateral-item" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z"/><path d="M5 16.5h13M9 8.5h6M9 12h4"/></svg>
+        <span>Mayor</span>
+      </span>
+      <span class="inicio-lateral-item" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/></svg>
+        <span>Resultado</span>
+      </span>
+      <span class="inicio-lateral-item" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8.5 7.5 12 4l3.5 3.5"/><path d="M5 14v4.5h14V14"/></svg>
+        <span>Importar Fudo</span>
+      </span>
+      <a class="inicio-lateral-item" href="01-importar-extracto.html">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8l4 4V20.5H6z"/><path d="M14 3.5v4h4"/><path d="M12 11v5M9.5 13.5 12 16l2.5-2.5"/></svg>
+        <span>Importar extracto</span>
+      </a>
+      <a class="inicio-lateral-item" href="02-conciliacion.html">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5h6l3 3V19H8z"/><path d="M11.5 12.5l1.5 1.5 3-3"/><path d="M5 7.5v12h9"/></svg>
+        <span>Conciliación</span>
+      </a>
+      <span class="inicio-lateral-item" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10h17M7 14.5h4"/></svg>
+        <span>Medios de pago</span>
+      </span>
+      <span class="inicio-lateral-item" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg>
+        <span>Nueva cuenta</span>
+      </span>
+      <a class="inicio-lateral-item" href="03-control.html">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 14.5l2 2 4-4"/></svg>
+        <span>Cierre del mes</span>
+      </a>
+    </nav>
+  </aside>
+
+  <main class="inicio-principal">
+  <div class="inicio-modular">
+    <header class="inicio-encabezado">
+      <div>
+        <p class="label">/ Inicio · Café Ejemplo :</p>
+        <h1>Cómo viene noviembre 2026</h1>
+      </div>
+      <div class="inicio-controles">
+        <div class="inicio-mes-form">
+          <label for="inicio-mes" class="inicio-mes-label">Mes</label>
+          <input id="inicio-mes" type="month" value="2026-11">
+          <button type="button" class="btn btn-sec btn-chico" aria-disabled="true" title="En la maqueta el mes está fijo en noviembre 2026">Ver</button>
+        </div>
+        <button type="button" class="btn btn-sec btn-chico" aria-disabled="true" title="En la maqueta el tablero se muestra fijo">Personalizar inicio</button>
+      </div>
+    </header>
+
+    <div class="inicio-grid">
+      <section class="card inicio-bloque inicio-bloque--kpi" aria-label="Cuentas conciliadas">
+        <p class="label">/ Cuentas conciliadas :</p>
+        <p class="inicio-kpi" id="k-conciliadas">—</p>
+        <div class="inicio-compara"><span class="inicio-compara-item" id="nota-conciliadas">—</span></div>
+      </section>
+      <section class="card inicio-bloque inicio-bloque--kpi" aria-label="Saldo en bancos y billeteras">
+        <p class="label">/ Saldo en bancos y billeteras :</p>
+        <p class="inicio-kpi" id="k-saldo">—</p>
+        <div class="inicio-compara"><span class="inicio-compara-item" id="nota-saldo">—</span></div>
+      </section>
+      <section class="card inicio-bloque inicio-bloque--kpi" aria-label="Pendientes en la bandeja">
+        <p class="label">/ Pendientes en la bandeja :</p>
+        <p class="inicio-kpi" id="k-pendientes">—</p>
+        <div class="inicio-compara"><span class="inicio-compara-item" id="nota-pendientes">—</span></div>
+      </section>
+      <section class="card inicio-bloque inicio-bloque--kpi" aria-label="A acreditar de más de 30 días">
+        <p class="label">/ A acreditar +30 días :</p>
+        <p class="inicio-kpi" id="k-viejos">—</p>
+        <div class="inicio-compara"><span class="inicio-compara-item" id="nota-viejos">—</span></div>
+      </section>
+
+      <section class="card inicio-bloque inicio-bloque--ancho" aria-label="Conciliación de bancos y billeteras">
+        <div class="inicio-cab-bloque">
+          <h2>Conciliación de bancos y billeteras</h2>
+          <span class="label">/ Noviembre 2026 :</span>
+        </div>
+        <ul class="inicio-cuentas" id="lista-cuentas"></ul>
+        <div class="inicio-bloque-acciones">
+          <a class="btn btn-ink btn-chico" href="02-conciliacion.html">Ir a la conciliación</a>
+          <a class="btn btn-sec btn-chico" href="01-importar-extracto.html">Importar extracto</a>
+        </div>
+      </section>
+
+      <section class="card inicio-bloque inicio-bloque--angosto" aria-label="Cierre de noviembre">
+        <div class="inicio-cab-bloque">
+          <h2>Cierre de noviembre</h2>
+          <span class="label">/ Abierto :</span>
+        </div>
+        <ul class="inicio-cierre-lista" id="cierre-lista"></ul>
+        <div class="inicio-bloque-acciones">
+          <a class="btn btn-sec btn-chico" href="03-control.html">Ver control del cierre</a>
+        </div>
+      </section>
+
+      <section class="card inicio-bloque inicio-bloque--angosto" aria-label="Pendiente en la bandeja">
+        <div class="inicio-cab-bloque">
+          <h2>Pendiente en la bandeja</h2>
+          <span class="label">/ R2.2 :</span>
+        </div>
+        <div id="pendiente-caja"></div>
+      </section>
+    </div>
+  </div>
+
+  <p class="small muted" style="margin-top:var(--space-8)"><a href="#" data-reiniciar>Volver a los datos de ejemplo</a></p>
+  </main>
+</div>
+<script>
+(function () {
+  function pintar() {
+    var ids = R2.ORDEN, saldos = ids.map(function (k) { return R2.saldos(k); });
+    var pend = R2.pendientes(), viejos = R2.aAcreditarViejos();
+    var totalExtracto = 0, totalLibro = 0, conciliadas = 0, totalViejos = 0;
+    saldos.forEach(function (s) {
+      totalExtracto += s.extracto; totalLibro += s.libro;
+      if (!s.pendientes && s.diferencia === 0) conciliadas++;
+    });
+    viejos.forEach(function (x) { totalViejos += x.monto; });
+
+    document.getElementById("nav-bandeja-num").textContent = String(pend.length);
+    document.getElementById("nav-bandeja").setAttribute("aria-label", "Bandeja, " + pend.length + (pend.length === 1 ? " pendiente" : " pendientes"));
+    document.getElementById("k-conciliadas").textContent = conciliadas + " de " + ids.length;
+    document.getElementById("nota-conciliadas").textContent = conciliadas === ids.length
+      ? "Los 5 saldos coinciden al centavo." : "Banco Norte espera confirmar 1 movimiento.";
+    document.getElementById("k-saldo").textContent = R2.pesos(totalExtracto);
+    document.getElementById("nota-saldo").textContent = totalLibro === totalExtracto
+      ? "Libro y extractos coinciden al centavo."
+      : "Libro: " + R2.pesos(totalLibro) + " · falta confirmar " + R2.pesos(totalExtracto - totalLibro) + ".";
+    document.getElementById("k-pendientes").textContent = String(pend.length);
+    document.getElementById("nota-pendientes").textContent = pend.length
+      ? "DB TRF 0293847 · $ 12.500,00" : "No queda nada para revisar.";
+    document.getElementById("k-viejos").textContent = R2.pesos(totalViejos);
+    document.getElementById("nota-viejos").textContent = viejos.length + " ventas de octubre · se aceptan con motivo (R7.6).";
+
+    document.getElementById("lista-cuentas").innerHTML = ids.map(function (k) {
+      var c = R2.CUENTAS[k], s = R2.saldos(k);
+      var est = s.pendientes ? "espera" : (s.diferencia ? "aviso" : "ok");
+      return '<li class="inicio-cuenta-fila"><span class="inicio-cuenta-nombre"><span class="cuenta">' + c.codigo + '</span> <strong>' + c.nombre + '</strong><br><span class="small muted">' + c.tipo + '</span></span>' +
+        '<span class="inicio-cuenta-saldos"><span><span class="muted">Libro</span> <span class="num">' + R2.pesos(s.libro) + '</span></span><span><span class="muted">Extracto</span> <span class="num">' + R2.pesos(s.extracto) + '</span></span></span>' +
+        '<span class="inicio-cuenta-estado">' + R2.estado(est) + '</span></li>';
+    }).join("");
+
+    var estadoSaldos = pend.length ? "espera" : "ok";
+    document.getElementById("cierre-lista").innerHTML =
+      '<li><span>Saldos contra extracto</span>' + R2.estado(estadoSaldos) + '</li>' +
+      '<li><span>«A acreditar» +30 días</span>' + R2.estado("aviso") + '</li>' +
+      '<li><span>Controles de R2 en verde</span><strong>' + (pend.length ? "0" : "1") + ' de 2</strong></li>';
+
+    document.getElementById("pendiente-caja").innerHTML = pend.length
+      ? '<p class="small" style="margin:0"><strong>DB TRF 0293847</strong> · Banco Norte · 28/11 · <span class="num neg">− $ 12.500,00</span></p>' +
+        '<p class="small muted" style="margin:var(--space-2) 0 0">Sin regla conocida: espera en la bandeja con propuesta a <span class="cuenta">5.3.07</span> Gastos varios. Mientras tanto, el control de saldos queda en Esperando.</p>' +
+        '<div class="inicio-bloque-acciones"><a class="btn btn-sec btn-chico" href="02-conciliacion.html#mov-desconocido">Revisar en la conciliación</a></div>'
+      : '<p class="small" style="margin:0">No queda nada para revisar.</p>' +
+        '<p class="small muted" style="margin:var(--space-2) 0 0">El movimiento de Banco Norte ya está confirmado y el control de saldos cierra al centavo.</p>';
+  }
+  pintar();
+  window.addEventListener("pageshow", pintar);
+})();
+</script>
+</body>
+</html>
