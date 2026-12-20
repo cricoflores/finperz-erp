@@ -584,10 +584,10 @@ test('el workflow actualizar-base-pruebas.yml cumple guardas de rama, entorno, T
   expect(contenido).not.toMatch(/base-pruebas\.ts\s+(revisar|motor)(\s|$)/);
   expect(contenido).not.toContain('--include-seed');
   // El paso de migración exige TLS del lado del cliente.
-  expect(contenido).toMatch(/supabase db push --remote="\$FINPERZ_PRUEBAS_DATABASE_URL" --yes --skip-vault\n\s+env:\n\s+FINPERZ_PRUEBAS_DATABASE_URL: \$\{\{ secrets\.FINPERZ_PRUEBAS_DATABASE_URL \}\}\n\s+PGSSLMODE: require/);
+  expect(contenido).toMatch(/supabase db push --remote="\$FINPERZ_PRUEBAS_DATABASE_URL" --yes --skip-vault --include-all\n\s+env:\n\s+FINPERZ_PRUEBAS_DATABASE_URL: \$\{\{ secrets\.FINPERZ_PRUEBAS_DATABASE_URL \}\}\n\s+PGSSLMODE: require/);
   // Orden exacto de los 3 pasos críticos.
   const idxRevisar = contenido.indexOf('node ops/pruebas/base-pruebas.ts revisar-actualizacion');
-  const idxPush = contenido.indexOf('pnpm exec supabase db push --remote="$FINPERZ_PRUEBAS_DATABASE_URL" --yes --skip-vault');
+  const idxPush = contenido.indexOf('pnpm exec supabase db push --remote="$FINPERZ_PRUEBAS_DATABASE_URL" --yes --skip-vault --include-all');
   const idxVerificar = contenido.indexOf('node ops/pruebas/base-pruebas.ts verificar');
   expect(idxRevisar).toBeGreaterThan(-1);
   expect(idxPush).toBeGreaterThan(idxRevisar);
