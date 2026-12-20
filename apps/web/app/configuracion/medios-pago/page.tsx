@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { listarCuentas, listarMediosPago } from '@finperz/motor';
 
 import { leerPersona } from '../../../auth/sesion';
-import { Disposicion } from '../../disposicion';
+import { DisposicionLibro } from '../../disposicion-libro';
 import { VistaDeSesion } from '../../historial';
 import { listarLibrosVisibles, resolverLibroActivo } from '../../libro-actual';
 import { ListaMediosPago, type CuentaOpcion, type MedioPagoItem } from './formulario';
@@ -32,7 +32,7 @@ export default async function PaginaMediosPago({ searchParams }: { searchParams:
     .map(({ id, codigo, nombre }): CuentaOpcion => ({ id, codigo, nombre }));
 
   return (
-    <Disposicion vista="recorrido">
+    <DisposicionLibro persona={persona} libroId={activo.libroId} sujetoId={activo.sujetoId}>
       <VistaDeSesion>
         {libros.length > 1 && (
           <nav className="acciones" aria-label="Elegir negocio">
@@ -66,6 +66,6 @@ export default async function PaginaMediosPago({ searchParams }: { searchParams:
           </Link>
         </div>
       </VistaDeSesion>
-    </Disposicion>
+    </DisposicionLibro>
   );
 }

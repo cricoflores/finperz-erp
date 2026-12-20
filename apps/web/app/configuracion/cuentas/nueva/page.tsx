@@ -2,7 +2,7 @@ import { listarTiposCuenta } from '@finperz/motor';
 import { redirect } from 'next/navigation';
 
 import { leerPersona } from '../../../../auth/sesion';
-import { Disposicion } from '../../../disposicion';
+import { DisposicionLibro } from '../../../disposicion-libro';
 import { VistaDeSesion } from '../../../historial';
 import { resolverLibroActivo } from '../../../libro-actual';
 import { FormularioNuevaCuenta } from './formulario';
@@ -18,7 +18,7 @@ export default async function PaginaNuevaCuenta({ searchParams }: { searchParams
   const tipos = await listarTiposCuenta(persona, activo.libroId);
 
   return (
-    <Disposicion vista="recorrido">
+    <DisposicionLibro persona={persona} libroId={activo.libroId} sujetoId={activo.sujetoId}>
       <VistaDeSesion>
         <p className="etiqueta">/ Configuración · {activo.negocio} :</p>
         <h1 className="titulo">Nueva cuenta</h1>
@@ -29,6 +29,6 @@ export default async function PaginaNuevaCuenta({ searchParams }: { searchParams
           tipos={tipos}
         />
       </VistaDeSesion>
-    </Disposicion>
+    </DisposicionLibro>
   );
 }

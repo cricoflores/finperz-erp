@@ -2,8 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { leerPersona } from '../../../auth/sesion';
-import { EnlaceBandeja } from '../../bandeja/enlace';
-import { Disposicion } from '../../disposicion';
+import { DisposicionLibro } from '../../disposicion-libro';
 import { VistaDeSesion } from '../../historial';
 import { listarLibrosVisibles, resolverLibroActivo } from '../../libro-actual';
 import { FormularioImportarFudo } from './formulario';
@@ -20,7 +19,7 @@ export default async function PaginaImportarFudo({ searchParams }: { searchParam
   if (!activo) redirect('/');
 
   return (
-    <Disposicion vista="recorrido">
+    <DisposicionLibro persona={persona} libroId={activo.libroId} sujetoId={activo.sujetoId}>
       <VistaDeSesion>
         {libros.length > 1 && (
           <nav className="acciones" aria-label="Elegir negocio">
@@ -45,19 +44,15 @@ export default async function PaginaImportarFudo({ searchParams }: { searchParam
 
         <FormularioImportarFudo libroId={activo.libroId} />
 
-        <nav className="acciones" aria-label="Menú del negocio">
-          <EnlaceBandeja persona={persona} libroId={activo.libroId} />
+        <nav className="acciones" aria-label="Configuración del negocio">
           <Link className="boton boton--secundario" href={`/configuracion/productos?libro=${encodeURIComponent(activo.libroId)}`}>
             Productos
           </Link>
           <Link className="boton boton--secundario" href={`/configuracion/medios-pago?libro=${encodeURIComponent(activo.libroId)}`}>
             Configuración · Medios de pago
           </Link>
-          <Link className="boton boton--secundario" href={`/?sujeto=${encodeURIComponent(activo.sujetoId)}`}>
-            Volver al inicio
-          </Link>
         </nav>
       </VistaDeSesion>
-    </Disposicion>
+    </DisposicionLibro>
   );
 }

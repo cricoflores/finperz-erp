@@ -7,7 +7,11 @@ export async function leerTema(): Promise<Tema> {
   return (await cookies()).get(cookieTema)?.value === 'dark' ? 'dark' : 'light';
 }
 
-export async function Disposicion({ children, vista }: { children: ReactNode; vista: 'acceso' | 'bienvenida' | 'recorrido' }) {
+export async function Disposicion({ children, vista, menu }: {
+  children: ReactNode;
+  vista: 'acceso' | 'bienvenida' | 'recorrido';
+  menu?: ReactNode;
+}) {
   const tema = await leerTema();
   return (
     <div className={`marco marco--${vista}`}>
@@ -16,7 +20,14 @@ export async function Disposicion({ children, vista }: { children: ReactNode; vi
           <span className="marca">finperz</span>
           <SelectorDeTema inicial={tema} />
         </header>
-        <main className="contenido">{children}</main>
+        {menu ? (
+          <div className="disposicion-libro">
+            {menu}
+            <main className="contenido">{children}</main>
+          </div>
+        ) : (
+          <main className="contenido">{children}</main>
+        )}
       </div>
       {vista === 'acceso' && <div className="retrato" aria-hidden="true"><div className="retrato__corte" /></div>}
     </div>

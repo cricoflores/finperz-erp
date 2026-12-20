@@ -1,9 +1,8 @@
 import { consultarPendientesCierre, consultarPeriodo, consultarPermiso, ErrorOperacion } from '@finperz/motor';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { authDePantalla, leerPersona } from '../../auth/sesion';
-import { Disposicion } from '../disposicion';
+import { DisposicionLibro } from '../disposicion-libro';
 import { esMesValido, mesArgentinoActual, nombreMes } from '../formato-dinero';
 import { VistaDeSesion } from '../historial';
 import { resolverLibroActivo } from '../libro-actual';
@@ -47,19 +46,10 @@ export default async function PaginaCierre({ searchParams }: {
     ? { por: periodo.nombre_aprobador, cuando: periodo.aprobado_en }
     : null;
   const pedidoInicial = periodo.estado === 'listo_para_cerrar' && 'id' in periodo ? periodo.id : undefined;
-  const filtros = new URLSearchParams({ libro: libroId, mes });
 
   return (
-    <Disposicion vista="recorrido">
+    <DisposicionLibro persona={persona} libroId={libroId} sujetoId={sujetoId} mes={mes}>
       <VistaDeSesion>
-        <nav aria-label="Menú del negocio" className="acciones bandeja-menu">
-          <Link className="boton boton--secundario" href={`/?${new URLSearchParams({ sujeto: sujetoId, mes })}`}>Inicio</Link>
-          <Link className="boton boton--secundario" href={`/bandeja?${filtros}`}>Bandeja</Link>
-          <Link className="boton boton--secundario" href={`/mayor?${filtros}`}>Mayor</Link>
-          <Link className="boton boton--secundario" href={`/resultado?${filtros}`}>Resultado</Link>
-          <Link className="boton boton--secundario" href={`/cierre?${filtros}`} aria-current="page">Cierre del mes</Link>
-          <Link className="boton boton--secundario" href={`/arqueo?${filtros}`}>Arqueos de caja</Link>
-        </nav>
         <p className="etiqueta">/ Cierre del mes · {negocio} :</p>
         <h1 className="titulo">Cierre de {nombreMes(mes)}</h1>
         <form action={elegirMesCierre} className="mov-filtros">
@@ -81,6 +71,6 @@ export default async function PaginaCierre({ searchParams }: {
             faltaStock={'stock_inicial_pendiente' in pendientes ? pendientes.stock_inicial_pendiente : undefined} />
         )}
       </VistaDeSesion>
-    </Disposicion>
+    </DisposicionLibro>
   );
 }
