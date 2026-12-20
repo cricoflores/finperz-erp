@@ -14,21 +14,57 @@
   <a class="logo" href="index.html">finperz</a>
   <div class="top-right"><span class="contexto"><strong>Café Ejemplo</strong> · Noviembre 2026</span><span class="maqueta">Maqueta R2 · datos inventados</span><button class="tema" type="button" aria-label="Cambiar a modo oscuro"></button></div>
 </header>
-<main>
-  <nav class="inicio-menu" aria-label="Menú del negocio">
-    <a class="btn btn-ink btn-chico" href="index.html" aria-current="page">Inicio</a>
-    <a class="btn btn-sec btn-chico" id="nav-bandeja" href="02-conciliacion.html#mov-desconocido" title="En esta maqueta, lo pendiente se revisa en Conciliación">Bandeja (0)</a>
-    <span class="btn btn-sec btn-chico" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">Movimientos</span>
-    <span class="btn btn-sec btn-chico" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">Mayor</span>
-    <span class="btn btn-sec btn-chico" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">Resultado</span>
-    <span class="btn btn-sec btn-chico" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">Importar Fudo</span>
-    <a class="btn btn-sec btn-chico" href="01-importar-extracto.html">Importar extracto</a>
-    <a class="btn btn-sec btn-chico" href="02-conciliacion.html">Conciliación</a>
-    <span class="btn btn-sec btn-chico" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">Medios de pago</span>
-    <span class="btn btn-sec btn-chico" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">Nueva cuenta</span>
-    <a class="btn btn-sec btn-chico" href="03-control.html">Cierre del mes</a>
-  </nav>
+<div class="inicio-shell">
+  <aside class="inicio-lateral">
+    <nav aria-label="Menú del negocio">
+      <a class="inicio-lateral-item" href="index.html" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
+        <span>Inicio</span>
+      </a>
+      <a class="inicio-lateral-item" id="nav-bandeja" href="02-conciliacion.html#mov-desconocido" aria-label="Bandeja, 1 pendiente" title="En esta maqueta, lo pendiente se revisa en Conciliación">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4z"/><path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20"/></svg>
+        <span>Bandeja</span><span class="inicio-lateral-num" id="nav-bandeja-num">1</span>
+      </a>
+      <span class="inicio-lateral-item" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/></svg>
+        <span>Movimientos</span>
+      </span>
+      <span class="inicio-lateral-item" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z"/><path d="M5 16.5h13M9 8.5h6M9 12h4"/></svg>
+        <span>Mayor</span>
+      </span>
+      <span class="inicio-lateral-item" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/></svg>
+        <span>Resultado</span>
+      </span>
+      <span class="inicio-lateral-item" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8.5 7.5 12 4l3.5 3.5"/><path d="M5 14v4.5h14V14"/></svg>
+        <span>Importar Fudo</span>
+      </span>
+      <a class="inicio-lateral-item" href="01-importar-extracto.html">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8l4 4V20.5H6z"/><path d="M14 3.5v4h4"/><path d="M12 11v5M9.5 13.5 12 16l2.5-2.5"/></svg>
+        <span>Importar extracto</span>
+      </a>
+      <a class="inicio-lateral-item" href="02-conciliacion.html">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5h6l3 3V19H8z"/><path d="M11.5 12.5l1.5 1.5 3-3"/><path d="M5 7.5v12h9"/></svg>
+        <span>Conciliación</span>
+      </a>
+      <span class="inicio-lateral-item" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10h17M7 14.5h4"/></svg>
+        <span>Medios de pago</span>
+      </span>
+      <span class="inicio-lateral-item" aria-disabled="true" title="Sección de la app fuera de esta maqueta R2">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg>
+        <span>Nueva cuenta</span>
+      </span>
+      <a class="inicio-lateral-item" href="03-control.html">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 14.5l2 2 4-4"/></svg>
+        <span>Cierre del mes</span>
+      </a>
+    </nav>
+  </aside>
 
+  <main class="inicio-principal">
   <div class="inicio-modular">
     <header class="inicio-encabezado">
       <div>
@@ -101,7 +137,8 @@
   </div>
 
   <p class="small muted" style="margin-top:var(--space-8)"><a href="#" data-reiniciar>Volver a los datos de ejemplo</a></p>
-</main>
+  </main>
+</div>
 <script>
 (function () {
   function pintar() {
@@ -114,7 +151,8 @@
     });
     viejos.forEach(function (x) { totalViejos += x.monto; });
 
-    document.getElementById("nav-bandeja").textContent = "Bandeja (" + pend.length + ")";
+    document.getElementById("nav-bandeja-num").textContent = String(pend.length);
+    document.getElementById("nav-bandeja").setAttribute("aria-label", "Bandeja, " + pend.length + (pend.length === 1 ? " pendiente" : " pendientes"));
     document.getElementById("k-conciliadas").textContent = conciliadas + " de " + ids.length;
     document.getElementById("nota-conciliadas").textContent = conciliadas === ids.length
       ? "Los 5 saldos coinciden al centavo." : "Banco Norte espera confirmar 1 movimiento.";
