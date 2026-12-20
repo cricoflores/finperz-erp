@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { leerPersona } from '../../auth/sesion';
-import { Disposicion } from '../disposicion';
+import { DisposicionLibro } from '../disposicion-libro';
 import { VistaDeSesion } from '../historial';
 import { listarLibrosVisibles } from '../libro-actual';
 import { enArgentino } from '../tablero';
@@ -199,14 +199,8 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   const lote = puedeResolver ? await consultarLoteResumenesFudo(persona, activo.libroId, mes) : null;
 
   return (
-    <Disposicion vista="recorrido">
+    <DisposicionLibro persona={persona} libroId={activo.libroId} sujetoId={activo.sujetoId} mes={mes}>
       <VistaDeSesion>
-        <nav aria-label="Menú del negocio" className="acciones bandeja-menu">
-          <Link className="boton boton--secundario" href={`/?sujeto=${encodeURIComponent(activo.sujetoId)}`}>Inicio</Link>
-          <Link className="boton boton--secundario" href={`/importar/fudo?libro=${encodeURIComponent(activo.libroId)}`}>Importar Fudo</Link>
-          <Link className="boton boton--secundario" href={ruta} aria-current="page">Bandeja ({pendientes.length})</Link>
-          <Link className="boton boton--secundario" href={`/arqueo?${new URLSearchParams({ libro: activo.libroId, mes })}`}>Arqueos de caja</Link>
-        </nav>
         {libros.length > 1 && (
           <nav aria-label="Elegir negocio" className="acciones">
             {libros.map((item) => (
@@ -239,6 +233,6 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
         </div>
         <AvisosMercadoPago avisos={avisos} libro={activo.libroId} mes={mes} />
       </VistaDeSesion>
-    </Disposicion>
+    </DisposicionLibro>
   );
 }

@@ -72,8 +72,10 @@ test('Bandeja · corregir y confirmar actualiza el menú; ambas reglas solo leen
   ]));
   await page.goto('/');
   const menu = page.getByRole('navigation', { name: 'Menú del negocio' });
-  await expect(menu.getByRole('link', { name: 'Bandeja (3)', exact: true }), 'El menú cuenta las tres propuestas del negocio.').toBeVisible();
-  await menu.getByRole('link', { name: 'Bandeja (3)', exact: true }).click();
+  await expect(menu.getByRole('link', { name: 'Bandeja, 3 pendientes', exact: true }), 'El menú cuenta las tres propuestas del negocio.').toBeVisible();
+  await menu.getByRole('link', { name: 'Bandeja, 3 pendientes', exact: true }).click();
+  await expect(menu.getByRole('link', { name: 'Bandeja, 3 pendientes', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(menu.getByRole('link', { name: 'Inicio', exact: true })).not.toHaveAttribute('aria-current', 'page');
   const porProveedor = page.getByRole('article').filter({ hasText: 'Verdulería de prueba' });
   await expect(porProveedor.getByText('Sin cuenta propuesta'), 'Una fila sin cuenta muestra que le falta clasificar.').toBeVisible();
   await expect(porProveedor.getByText('− $ 320,50')).toBeVisible();
@@ -85,14 +87,14 @@ test('Bandeja · corregir y confirmar actualiza el menú; ambas reglas solo leen
   await expect(porProveedor.getByLabel('Proveedor')).toHaveValue('Verdulería de prueba');
   await porProveedor.getByLabel('Va a la cuenta').selectOption(contraparte.id);
   await porProveedor.getByRole('button', { name: 'Guardar la regla y confirmar' }).click();
-  await expect(menu.getByRole('link', { name: 'Bandeja (2)', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Bandeja, 2 pendientes', exact: true })).toBeVisible();
 
   const porComentario = page.getByRole('article').filter({ hasText: 'Hielo molido' });
   await porComentario.getByRole('button', { name: 'Enseñar una regla' }).click();
   await porComentario.getByLabel('Texto del comentario').fill('hielo');
   await porComentario.getByLabel('Va a la cuenta').selectOption(alternativa.id);
   await porComentario.getByRole('button', { name: 'Guardar la regla y confirmar' }).click();
-  await expect(menu.getByRole('link', { name: 'Bandeja (1)', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Bandeja, 1 pendiente', exact: true })).toBeVisible();
 
   const correccion = page.getByRole('article').filter({ hasText: 'Proveedor de la corrección' });
   await correccion.getByRole('button', { name: 'Corregir' }).click();
@@ -100,9 +102,19 @@ test('Bandeja · corregir y confirmar actualiza el menú; ambas reglas solo leen
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: info.outputPath('bandeja-celular.png'), fullPage: true });
   await correccion.getByRole('button', { name: 'Guardar y confirmar' }).click();
-  await expect(menu.getByRole('link', { name: 'Bandeja (0)', exact: true })).toBeVisible();
+  const botonMenu = page.getByRole('button', { name: 'Menú', exact: true });
+  await expect(botonMenu).toHaveAttribute('aria-expanded', 'false');
+  await expect(menu.getByRole('link', { name: 'Bandeja, 0 pendientes', exact: true })).toBeHidden();
+  await botonMenu.click();
+  await expect(botonMenu).toHaveAttribute('aria-expanded', 'true');
+  const bandejaVacia = menu.getByRole('link', { name: 'Bandeja, 0 pendientes', exact: true });
+  await expect(bandejaVacia).toBeVisible();
+  await expect(bandejaVacia.locator('.menu-lateral-num')).toHaveCount(0);
   await expect(page.getByText('No queda nada para revisar.')).toBeVisible();
   await page.screenshot({ path: info.outputPath('bandeja-vacia-celular.png'), fullPage: true });
+  await botonMenu.click();
+  await expect(botonMenu).toHaveAttribute('aria-expanded', 'false');
+  await page.setViewportSize({ width: 1280, height: 900 });
 
   await page.getByRole('link', { name: 'Ya resueltos' }).click();
   await expect(page.getByRole('article')).toHaveCount(3);
@@ -117,14 +129,14 @@ test('Bandeja · corregir y confirmar actualiza el menú; ambas reglas solo leen
     { id: 'd', proveedor: 'Hielo', comentario: 'Verdulería de prueba', categoria: 'Hielo' },
   ]));
   await page.getByRole('link', { name: 'Importar Fudo', exact: true }).click();
-  await page.getByRole('link', { name: 'Bandeja (4)', exact: true }).click();
+  await page.getByRole('link', { name: 'Bandeja, 4 pendientes', exact: true }).click();
   const sugerida = page.getByRole('article').filter({ hasText: 'Bananas' });
   await expect(sugerida.getByText(/^5\.3\.01 /)).toBeVisible();
   await expect(page.getByRole('article').filter({ hasText: 'Dos bolsas de hielo' }).getByText(/^5\.3\.02 /)).toBeVisible();
   await expect(page.getByRole('article').filter({ hasText: 'Proveedor parecido' }).getByText('Sin cuenta propuesta')).toBeVisible();
   await expect(page.getByRole('article', { name: 'Hielo', exact: true }).getByText('Sin cuenta propuesta')).toBeVisible();
   await sugerida.getByRole('button', { name: 'Confirmar', exact: true }).click();
-  await expect(menu.getByRole('link', { name: 'Bandeja (3)', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Bandeja, 3 pendientes', exact: true })).toBeVisible();
 });
 
 test('Bandeja · decisiones de consumo interno y aviso al descartar la anulación', async ({ page }, info) => {
@@ -195,7 +207,7 @@ test('Bandeja · desvío de Mercado Pago en solo lectura y sin sumar pendientes'
   const avisos = page.getByRole('region', { name: 'Avisos de Mercado Pago' });
   await expect.soft(avisos.getByText(respuesta.avisos[0].mensaje, { exact: true }), 'La pantalla muestra el aviso que calcula el motor.').toBeVisible();
   await expect.soft(avisos.getByRole('button'), 'El aviso no ofrece acciones contables.').toHaveText(['Ver avisos']);
-  await expect(page.getByRole('navigation', { name: 'Menú del negocio' }).getByRole('link', { name: 'Bandeja (0)', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Menú del negocio' }).getByRole('link', { name: 'Bandeja, 0 pendientes', exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('bandeja-aviso-mercado-pago.png'), fullPage: true });
   await avisos.getByLabel('Mes de los avisos').fill('2026-10');
   await avisos.getByRole('button', { name: 'Ver avisos' }).click();
@@ -276,7 +288,7 @@ test('R1.1 · confirmar resúmenes sin observaciones en lote desde la Bandeja', 
   await page.setViewportSize({ width: 1280, height: 900 });
   await boton.click();
   const menu = page.getByRole('navigation', { name: 'Menú del negocio' });
-  await expect(menu.getByRole('link', { name: 'Bandeja (4)', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Bandeja, 4 pendientes', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Confirmar resúmenes sin observaciones/ })).toHaveCount(0);
   await expect(page.getByRole('article')).toHaveCount(4);
   const asientos = await consultar('/asientos') as { fecha: string; tipo: string }[];

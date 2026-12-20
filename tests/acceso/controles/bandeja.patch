@@ -1,14 +1,26 @@
---- a/apps/web/app/bandeja/enlace.tsx
-+++ b/apps/web/app/bandeja/enlace.tsx
-@@ -5,7 +5,7 @@
-   const pendientes = await contarPropuestasPendientes(persona, libroId);
-   return (
-     <Link className="boton boton--secundario" href={`/bandeja?libro=${encodeURIComponent(libroId)}`}>
--      Bandeja ({pendientes})
-+      Bandeja ({pendientes - 1})
-     </Link>
-   );
- }
+--- a/apps/web/app/menu-lateral.tsx
++++ b/apps/web/app/menu-lateral.tsx
+@@ -125,17 +125,17 @@
+-  const etiquetaBandeja = pendientes === 1 ? 'Bandeja, 1 pendiente' : `Bandeja, ${pendientes} pendientes`;
++  const etiquetaBandeja = pendientes === 1 ? 'Bandeja, 1 pendiente' : `Bandeja, ${pendientes - 1} pendientes`;
+
+   const destinos: Destino[] = [
+     {
+       clave: 'inicio',
+       href: conQuery('/', { sujeto: sujetoId, mes }),
+       etiqueta: 'Inicio',
+       icono: <IconoInicio />,
+     },
+     {
+       clave: 'bandeja',
+       href: conQuery('/bandeja', { libro: libroId, mes }),
+       etiqueta: 'Bandeja',
+       ariaLabel: etiquetaBandeja,
+-      numero: pendientes > 0 ? pendientes : undefined,
++      numero: pendientes > 0 ? pendientes - 1 : undefined,
+       icono: <IconoBandeja />,
+     },
+     {
 --- a/packages/motor/src/index.ts
 +++ b/packages/motor/src/index.ts
 @@ -941,15 +941,15 @@

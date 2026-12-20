@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { leerPersona } from '../../auth/sesion';
-import { Disposicion } from '../disposicion';
+import { DisposicionLibro } from '../disposicion-libro';
 import { esMesValido, formatearCentavos, mesArgentinoActual, nombreMes } from '../formato-dinero';
 import { VistaDeSesion } from '../historial';
 import { listarLibrosVisibles } from '../libro-actual';
@@ -67,17 +67,8 @@ export default async function PaginaMayor({
   const moneda = mayor?.cuenta.moneda ?? activo.monedaBase;
 
   return (
-    <Disposicion vista="recorrido">
+    <DisposicionLibro persona={persona} libroId={activo.libroId} sujetoId={activo.sujetoId} mes={mes}>
       <VistaDeSesion>
-        <nav aria-label="Menú del negocio" className="acciones bandeja-menu">
-          <Link className="boton boton--secundario" href={`/?sujeto=${encodeURIComponent(activo.sujetoId)}`}>Inicio</Link>
-          <Link className="boton boton--secundario" href={`/movimientos?libro=${encodeURIComponent(activo.libroId)}`}>Movimientos</Link>
-          <Link className="boton boton--secundario" href={`/mayor?libro=${encodeURIComponent(activo.libroId)}&mes=${encodeURIComponent(mes)}`} aria-current="page">Mayor</Link>
-          <Link className="boton boton--secundario" href={`/resultado?libro=${encodeURIComponent(activo.libroId)}&mes=${encodeURIComponent(mes)}`}>Resultado</Link>
-          <Link className="boton boton--secundario" href={`/bandeja?libro=${encodeURIComponent(activo.libroId)}`}>Bandeja</Link>
-          <Link className="boton boton--secundario" href={`/arqueo?${new URLSearchParams({ libro: activo.libroId, mes })}`}>Arqueos de caja</Link>
-        </nav>
-
         <p className="etiqueta">/ Mayor de una cuenta · {activo.negocio} :</p>
         <h1 className="titulo">
           {mayor ? `${mayor.cuenta.nombre}, ${nombreMes(mes)}` : 'Mayor de cuenta'}
@@ -240,6 +231,6 @@ export default async function PaginaMayor({
           </>
         )}
       </VistaDeSesion>
-    </Disposicion>
+    </DisposicionLibro>
   );
 }

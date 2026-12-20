@@ -1,9 +1,8 @@
 import { consultarPermiso, ErrorOperacion, listarArqueosCaja } from '@finperz/motor';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { leerPersona } from '../../auth/sesion';
-import { Disposicion } from '../disposicion';
+import { DisposicionLibro } from '../disposicion-libro';
 import { esMesValido, formatearCentavos, hoyArgentino, mesArgentinoActual, nombreMes } from '../formato-dinero';
 import { VistaDeSesion } from '../historial';
 import { resolverLibroActivo } from '../libro-actual';
@@ -37,21 +36,11 @@ export default async function PaginaArqueo({ searchParams }: {
   let datos = await listarArqueosCaja(persona, libroId, mes, fechaPreferida);
   const fechaInicial = fechaPreferida < datos.fecha_arranque ? datos.fecha_arranque : fechaPreferida;
   if (fechaInicial !== fechaPreferida) datos = await listarArqueosCaja(persona, libroId, mes, fechaInicial);
-  const filtros = new URLSearchParams({ libro: libroId, mes });
   const dinero = (valor: string, conSigno = false) => formatearCentavos(valor, { moneda: monedaBase, conSigno });
 
   return (
-    <Disposicion vista="recorrido">
+    <DisposicionLibro persona={persona} libroId={libroId} sujetoId={sujetoId} mes={mes}>
       <VistaDeSesion>
-        <nav aria-label="Menú del negocio" className="acciones bandeja-menu">
-          <Link className="boton boton--secundario" href={`/?${new URLSearchParams({ sujeto: sujetoId, mes })}`}>Inicio</Link>
-          <Link className="boton boton--secundario" href={`/movimientos?${new URLSearchParams({ libro: libroId })}`}>Movimientos</Link>
-          <Link className="boton boton--secundario" href={`/mayor?${filtros}`}>Mayor</Link>
-          <Link className="boton boton--secundario" href={`/resultado?${filtros}`}>Resultado</Link>
-          <Link className="boton boton--secundario" href={`/bandeja?${filtros}`}>Bandeja</Link>
-          <Link className="boton boton--secundario" href={`/cierre?${filtros}`}>Cierre del mes</Link>
-          <Link className="boton boton--secundario" href={`/arqueo?${filtros}`} aria-current="page">Arqueos de caja</Link>
-        </nav>
         <p className="etiqueta">/ Arqueos de caja · {negocio} :</p>
         <h1 className="titulo">Arqueos de {nombreMes(mes)}</h1>
         <p className="ayuda">
@@ -105,6 +94,6 @@ export default async function PaginaArqueo({ searchParams }: {
           )}
         </section>
       </VistaDeSesion>
-    </Disposicion>
+    </DisposicionLibro>
   );
 }

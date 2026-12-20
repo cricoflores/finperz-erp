@@ -225,6 +225,87 @@ button:disabled { cursor: wait; opacity: .72; }
 }
 .marco--bienvenida .contenido, .marco--recorrido .contenido { max-inline-size: 54rem; margin-inline: auto; }
 
+/* Menú lateral de las pantallas del libro (R1.1 · #180) */
+.disposicion-libro {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  gap: var(--space-8);
+  align-items: start;
+  flex: 1;
+}
+.marco--recorrido .disposicion-libro { padding-block-start: var(--space-8); }
+.marco--recorrido .disposicion-libro > .contenido { margin-block: 0; padding-block: 0 var(--space-14); }
+.menu-lateral { position: sticky; inset-block-start: var(--space-4); min-inline-size: 0; }
+.menu-lateral-boton { display: none; }
+.menu-lateral-nav { display: grid; gap: 2px; }
+.menu-lateral-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 44px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: .9375rem;
+  line-height: 1.25rem;
+}
+.menu-lateral-item svg {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .65;
+}
+.menu-lateral-item:hover { background: var(--piedra); }
+.menu-lateral-item:hover svg { opacity: 1; }
+.menu-lateral-item[aria-current="page"] { background: var(--ink); color: var(--piedra-raised); font-weight: 500; }
+.menu-lateral-item[aria-current="page"] svg { opacity: 1; }
+.menu-lateral-num { margin-inline-start: auto; font: 500 .75rem/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) {
+  .disposicion-libro { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .marco--recorrido .disposicion-libro { padding-block-start: var(--space-6); }
+  .menu-lateral { position: static; }
+  .menu-lateral-boton {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    inline-size: 100%;
+    min-block-size: 44px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--ink);
+    font-weight: 500;
+    text-align: left;
+  }
+  .menu-lateral-boton svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .menu-lateral-boton[aria-expanded="true"] { background: var(--piedra); }
+  .menu-lateral-nav {
+    display: none;
+    margin-block-start: var(--space-2);
+    padding: var(--space-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--piedra);
+  }
+  .menu-lateral-nav[data-abierto="true"] { display: grid; }
+}
+
 /* Recorrido de puesta en marcha (R0) */
 .marco--recorrido .contenido { padding-block: var(--space-8) var(--space-14); }
 .marco--recorrido .display { margin-block-end: var(--space-6); }

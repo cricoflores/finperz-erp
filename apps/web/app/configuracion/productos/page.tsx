@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { leerPersona } from '../../../auth/sesion';
-import { Disposicion } from '../../disposicion';
+import { DisposicionLibro } from '../../disposicion-libro';
 import { VistaDeSesion } from '../../historial';
 import { resolverLibroActivo } from '../../libro-actual';
 import { DecisionCombo } from './formulario';
@@ -28,7 +28,7 @@ export default async function PaginaProductos({ searchParams }: { searchParams: 
   const { productos } = catalogo as { productos: Producto[] };
 
   return (
-    <Disposicion vista="recorrido">
+    <DisposicionLibro persona={persona} libroId={activo.libroId} sujetoId={activo.sujetoId}>
       <VistaDeSesion>
         <p className="etiqueta">/ Configuración · {activo.negocio}</p>
         <h1 className="titulo">Productos</h1>
@@ -54,6 +54,6 @@ export default async function PaginaProductos({ searchParams }: { searchParams: 
           </Link>
         </div>
       </VistaDeSesion>
-    </Disposicion>
+    </DisposicionLibro>
   );
 }

@@ -1,9 +1,7 @@
-diff --git a/apps/web/app/vista-tablero.tsx b/apps/web/app/vista-tablero.tsx
-index e7d6c90..39c278e 100644
 --- a/apps/web/app/vista-tablero.tsx
 +++ b/apps/web/app/vista-tablero.tsx
-@@ -64,7 +64,7 @@ export function TableroVacio({ tablero }: { tablero: Tablero }) {
-     <Disposicion vista="recorrido">
+@@ -106,7 +106,7 @@
+     <DisposicionLibro persona={persona} libroId={libroId} sujetoId={sujetoId} mes={tablero.inicio?.mes}>
        <VistaDeSesion>
          <Foto etiqueta={negocio} titulo="Todavía no abriste ningún mes. Arrancá por el primero." />
 -        {!esDueno && (
