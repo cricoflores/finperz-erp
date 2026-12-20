@@ -44,8 +44,10 @@ jobs:
           FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY: ${{ secrets.FINPERZ_PRUEBAS_SUPABASE_PUBLIC_KEY }}
       # Por el Session pooler (IPv4): GitHub no llega a la conexión directa, que es IPv6.
       # PGSSLMODE=require exige TLS también del lado del cliente en la conexión administrativa de la CLI.
+      # --include-all: una migración puede mergearse con marca de tiempo anterior a otra ya
+      # aplicada en la base de pruebas; sin el flag, «supabase db push» se niega y la actualización se cae.
       - name: Aplicar las migraciones del repo
-        run: pnpm exec supabase db push --remote="$FINPERZ_PRUEBAS_DATABASE_URL" --yes --skip-vault
+        run: pnpm exec supabase db push --remote="$FINPERZ_PRUEBAS_DATABASE_URL" --yes --skip-vault --include-all
         env:
           FINPERZ_PRUEBAS_DATABASE_URL: ${{ secrets.FINPERZ_PRUEBAS_DATABASE_URL }}
           PGSSLMODE: require
