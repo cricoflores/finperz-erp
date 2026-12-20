@@ -87,6 +87,24 @@ function IconoArqueo() {
   );
 }
 
+function IconoMediosPago() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+      <path d="M3.5 10h17M7 14.5h4" />
+    </svg>
+  );
+}
+
+function IconoNuevaCuenta() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 8v8M8 12h8" />
+    </svg>
+  );
+}
+
 function IconoMenu() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -99,11 +117,13 @@ export function MenuLateral({
   libroId,
   sujetoId,
   pendientes,
+  esDueno,
   mes,
 }: {
   libroId: string;
   sujetoId: string;
   pendientes: number;
+  esDueno: boolean;
   mes?: string;
 }) {
   const ruta = usePathname() ?? '';
@@ -175,6 +195,20 @@ export function MenuLateral({
       etiqueta: 'Arqueos de caja',
       icono: <IconoArqueo />,
     },
+    {
+      clave: 'configuracion/medios-pago',
+      href: conQuery('/configuracion/medios-pago', { libro: libroId }),
+      etiqueta: 'Medios de pago',
+      icono: <IconoMediosPago />,
+    },
+    ...(esDueno
+      ? [{
+          clave: 'configuracion/cuentas/nueva',
+          href: conQuery('/configuracion/cuentas/nueva', { libro: libroId }),
+          etiqueta: 'Nueva cuenta',
+          icono: <IconoNuevaCuenta />,
+        }]
+      : []),
   ];
 
   const activa = (clave: string) => {

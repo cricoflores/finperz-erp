@@ -2,7 +2,7 @@
 // Datos inventados: Café Ejemplo.
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { completarIngreso, tokenDePrueba } from './ayudas';
+import { completarIngreso, cuentaInventada, entrarConUsuario, tokenDePrueba } from './ayudas';
 
 test.use({ locale: 'es-AR' });
 
@@ -11,7 +11,7 @@ const estructura = {
   bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [],
 };
 
-async function prepararNegocio(page: Page) {
+async function prepararNegocio(page: Page, profesionales: string[] = []) {
   await completarIngreso(page, 'Titular Ejemplo');
   const token = await tokenDePrueba(page);
   const autorizacion = { Authorization: 'Bearer ' + token };
@@ -22,7 +22,10 @@ async function prepararNegocio(page: Page) {
     expect(respuesta.status(), operacion + ' ' + (respuesta.ok() ? '' : await respuesta.text())).toBe(200);
     return respuesta.json();
   };
-  await operar('responder_vos', { nombre: 'Titular Ejemplo', profesionales: [] });
+  await operar('responder_vos', {
+    nombre: 'Titular Ejemplo',
+    profesionales: profesionales.map((correo) => ({ correo })),
+  });
   await operar('responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
   const negocio = await operar('responder_negocio', {
     nombre: 'Café Ejemplo', lleva_negocio: true, tipo_negocio: 'gastronomia', forma: 'persona_humana',
@@ -45,11 +48,13 @@ test('R1.1 (#180) · menú lateral: destinos existentes, actual marcado, sin rot
   await page.goto(`/?sujeto=${encodeURIComponent(sujetoId)}&mes=2026-11`);
   const menu = page.getByRole('navigation', { name: 'Menú del negocio' });
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole('link')).toHaveCount(8);
+  await expect(menu.getByRole('link')).toHaveCount(10);
   await expect(menu.getByRole('link', { name: 'Inicio', exact: true })).toHaveAttribute('aria-current', 'page');
-  for (const nombre of ['Importar extracto', 'Conciliación', 'Medios de pago', 'Nueva cuenta']) {
+  for (const nombre of ['Importar extracto', 'Conciliación']) {
     await expect(menu.getByRole('link', { name: new RegExp(nombre) }), `${nombre} todavía no existe y no debe ir en el menú.`).toHaveCount(0);
   }
+  await expect(menu.getByRole('link', { name: 'Medios de pago', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toBeVisible();
   await expect(menu.locator('[aria-disabled="true"]')).toHaveCount(0);
   await expect(menu.getByRole('link', { name: 'Bandeja, 0 pendientes', exact: true }).locator('.menu-lateral-num')).toHaveCount(0);
 
@@ -94,6 +99,18 @@ test('R1.1 (#180) · menú lateral: destinos existentes, actual marcado, sin rot
   await expect(page).toHaveURL(new RegExp(`/cierre\\?libro=${libroId}`));
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Cierre de');
 
+  // Medios de pago y Nueva cuenta (solo dueño) están al final del menú, conservan el libro y marcan la pantalla actual.
+  await menu.getByRole('link', { name: 'Medios de pago', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/configuracion/medios-pago\\?libro=${libroId}`));
+  await expect(page.getByRole('heading', { name: 'Medios de pago', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Medios de pago', exact: true })).toHaveAttribute('aria-current', 'page');
+
+  await menu.getByRole('link', { name: 'Nueva cuenta', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/configuracion/cuentas/nueva\\?libro=${libroId}`));
+  await expect(page.getByRole('heading', { name: 'Nueva cuenta', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(menu.getByRole('link', { name: 'Medios de pago', exact: true })).not.toHaveAttribute('aria-current', 'page');
+
   // En celular el menú se colapsa a un botón que lo abre y cierra sin desborde horizontal.
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(`/?sujeto=${encodeURIComponent(sujetoId)}&mes=2026-11`);
@@ -109,4 +126,40 @@ test('R1.1 (#180) · menú lateral: destinos existentes, actual marcado, sin rot
   await boton.click();
   await expect(boton).toHaveAttribute('aria-expanded', 'false');
   await expect(menu.getByRole('link', { name: 'Mayor', exact: true })).toBeHidden();
+});
+
+test('R1.1 (#180) · profesional invitado: ve Medios de pago y no ve Nueva cuenta en el menú', async ({ page, browser }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const profesional = await cuentaInventada('Beto Ejemplo');
+  const negocio = await prepararNegocio(page, [profesional.email]);
+
+  const contexto = await browser.newContext({ baseURL: 'http://127.0.0.1:3000' });
+  try {
+    const pagina = await contexto.newPage();
+    await entrarConUsuario(pagina, profesional);
+    const cabecera = { Authorization: 'Bearer ' + await tokenDePrueba(pagina) };
+    const invitaciones = await pagina.request.get('/api/v1/invitaciones', { headers: cabecera });
+    expect(invitaciones.status()).toBe(200);
+    const [invitacion] = await invitaciones.json() as { id: string; sujeto_id: string }[];
+    expect(invitacion.sujeto_id).toBe(negocio.sujeto_id);
+    const aceptada = await pagina.request.post('/api/v1/invitaciones', {
+      headers: { ...cabecera, 'Idempotency-Key': randomUUID() }, data: { invitacion_id: invitacion.id },
+    });
+    expect(aceptada.status()).toBe(201);
+
+    await pagina.goto(`/?sujeto=${encodeURIComponent(negocio.sujeto_id)}&mes=2026-11`);
+    const menu = pagina.getByRole('navigation', { name: 'Menú del negocio' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('link')).toHaveCount(9);
+    await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true }),
+      'Nueva cuenta es solo para el dueño y no se muestra deshabilitada al profesional.').toHaveCount(0);
+    const medios = menu.getByRole('link', { name: 'Medios de pago', exact: true });
+    await expect(medios).toBeVisible();
+    await medios.click();
+    await expect(pagina).toHaveURL(new RegExp(`/configuracion/medios-pago\\?libro=${negocio.libro_id}`));
+    await expect(pagina.getByRole('heading', { name: 'Medios de pago', exact: true })).toBeVisible();
+    await expect(medios).toHaveAttribute('aria-current', 'page');
+  } finally {
+    await contexto.close();
+  }
 });
