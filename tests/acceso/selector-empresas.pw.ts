@@ -292,7 +292,7 @@ test('R1.3b (#191) · aislamiento: el invitado solo ve la empresa a la que perte
   }
 });
 
-test('R1.3b (#191) · 1280×900 y 375×812: sin desborde y capturas en claro y oscuro', async ({ page }, info) => {
+test('R1.3b (#191) · 1280×900, 375×812 y 390×844: sin desborde y capturas en claro y oscuro', async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await crearDosEmpresas(page);
   await page.goto('/');
@@ -333,28 +333,189 @@ test('R1.3b (#191) · 1280×900 y 375×812: sin desborde y capturas en claro y o
   await page.getByRole('button', { name: 'Cambiar a modo claro' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
+  // R1.3c (#198): en teléfono la tirita no se muestra y el contenido ocupa todo el ancho.
+  for (const { width, height } of [{ width: 375, height: 812 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(page.locator('.rail-empresas')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Menú', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Café Ejemplo, empresa activa', exact: true })).toBeVisible();
+    await sinDesborde(page, width);
+    await page.screenshot({ path: info.outputPath(`selector-celular-${width}-claro-cerrado.png`), animations: 'disabled', fullPage: true });
+    await page.getByRole('button', { name: 'Café Ejemplo, empresa activa', exact: true }).click();
+    await expect(page.getByText('Tus empresas', { exact: true })).toBeVisible();
+    await sinDesborde(page, width);
+    await page.screenshot({ path: info.outputPath(`selector-celular-${width}-claro-abierto.png`), animations: 'disabled', fullPage: true });
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'Cambiar a modo oscuro' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await sinDesborde(page, width);
+    await page.screenshot({ path: info.outputPath(`selector-celular-${width}-oscuro-cerrado.png`), animations: 'disabled', fullPage: true });
+    await page.getByRole('button', { name: 'Café Ejemplo, empresa activa', exact: true }).click();
+    await expect(page.getByText('Tus empresas', { exact: true })).toBeVisible();
+    await sinDesborde(page, width);
+    await page.screenshot({ path: info.outputPath(`selector-celular-${width}-oscuro-abierto.png`), animations: 'disabled', fullPage: true });
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Cambiar a modo claro' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  }
+});
+
+test('R1.3c (#198) · teléfono: sin tirita, una sola barra, panel a ancho completo y cambio de empresa', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { cafe, panaderia } = await crearDosEmpresas(page);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
-  await expect(rails).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Menú', exact: true })).toBeVisible();
-  await sinDesborde(page, 375);
-  const railMovil = (await page.locator('.rail-empresas').boundingBox())!;
-  expect(railMovil.width).toBe(52);
-  await page.screenshot({ path: info.outputPath('selector-celular-claro-cerrado.png'), animations: 'disabled', fullPage: true });
-  await page.getByRole('button', { name: 'Café Ejemplo, empresa activa', exact: true }).click();
-  await expect(page.getByText('Tus empresas', { exact: true })).toBeVisible();
-  await sinDesborde(page, 375);
-  await page.screenshot({ path: info.outputPath('selector-celular-claro-abierto.png'), animations: 'disabled', fullPage: true });
-  await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: 'Cambiar a modo oscuro' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  const rail = page.locator('.rail-empresas');
+  await expect(rail).toBeHidden();
+  await expect(rail).toHaveCSS('display', 'none');
+  await expect(page.getByRole('navigation', { name: 'Empresas' })).toHaveCount(0);
+  for (const enlace of await rail.locator('a').all()) await expect(enlace).toBeHidden();
   await sinDesborde(page, 375);
-  await page.screenshot({ path: info.outputPath('selector-celular-oscuro-cerrado.png'), animations: 'disabled', fullPage: true });
-  await page.getByRole('button', { name: 'Café Ejemplo, empresa activa', exact: true }).click();
-  await expect(page.getByText('Tus empresas', { exact: true })).toBeVisible();
+
+  const botonMenu = page.getByRole('button', { name: 'Menú', exact: true });
+  const disparador = page.getByRole('button', { name: 'Café Ejemplo, empresa activa', exact: true });
+  await expect(botonMenu).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('navigation', { name: 'Menú del negocio' })).toBeHidden();
+
+  const cajaMenu = (await botonMenu.boundingBox())!;
+  const cajaDisparador = (await disparador.boundingBox())!;
+  expect(cajaMenu.height).toBeGreaterThanOrEqual(44);
+  expect(cajaDisparador.height).toBeGreaterThanOrEqual(44);
+  expect(Math.abs(cajaMenu.y - cajaDisparador.y)).toBeLessThanOrEqual(1);
+  expect(cajaMenu.x + cajaMenu.width).toBeLessThanOrEqual(cajaDisparador.x);
+  expect(cajaDisparador.x + cajaDisparador.width).toBeLessThanOrEqual(375);
+  await expect(disparador.locator('.empresa-distintivo')).toBeVisible();
+  await expect(disparador.locator('.selector-chevron')).toBeVisible();
+  const recorte = await disparador.locator('.selector-texto strong').evaluate((elemento) => {
+    const estilo = getComputedStyle(elemento);
+    return { overflow: estilo.overflow, textOverflow: estilo.textOverflow, whiteSpace: estilo.whiteSpace };
+  });
+  expect(recorte).toEqual({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
+
+  const anchos = await page.evaluate(() => {
+    const disposicion = document.querySelector('.disposicion-libro')!.getBoundingClientRect();
+    const columna = document.querySelector('.columna-menu')!.getBoundingClientRect();
+    const contenido = document.querySelector('.contenido')!.getBoundingClientRect();
+    return {
+      disposicion: disposicion.width, columna: columna.width, columnaX: columna.x,
+      contenido: contenido.width, contenidoX: contenido.x,
+    };
+  });
+  expect(anchos.columna).toBeGreaterThan(280);
+  expect(Math.abs(anchos.contenido - anchos.disposicion)).toBeLessThanOrEqual(1);
+  expect(Math.abs(anchos.contenidoX - anchos.columnaX)).toBeLessThanOrEqual(1);
+  expect(anchos.contenido).toBeGreaterThan(280);
+
+  // Panel abierto a ancho completo, debajo de la barra y con filas de 44 px.
+  await disparador.click();
+  const panel = page.locator('.selector-panel');
+  await expect(panel).toBeVisible();
+  const cajaPanel = await page.evaluate(() => {
+    const panelRect = document.querySelector('.selector-panel')!.getBoundingClientRect();
+    const columnaRect = document.querySelector('.columna-menu')!.getBoundingClientRect();
+    return { x: panelRect.x, width: panelRect.width, y: panelRect.y, columnaX: columnaRect.x, columnaWidth: columnaRect.width, barraY: document.querySelector('.selector-actual')!.getBoundingClientRect().bottom };
+  });
+  expect(cajaPanel.y).toBeGreaterThanOrEqual(cajaPanel.barraY);
+  expect(Math.abs(cajaPanel.x - cajaPanel.columnaX)).toBeLessThanOrEqual(1);
+  expect(Math.abs(cajaPanel.width - cajaPanel.columnaWidth)).toBeLessThanOrEqual(1);
+  const opciones = panel.locator('.selector-opcion');
+  await expect(opciones).toHaveCount(2);
+  for (const opcion of await opciones.all()) {
+    expect((await opcion.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
   await sinDesborde(page, 375);
-  await page.screenshot({ path: info.outputPath('selector-celular-oscuro-abierto.png'), animations: 'disabled', fullPage: true });
+
+  // Escape cierra y devuelve el foco al disparador.
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Cambiar a modo claro' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(disparador).toHaveAttribute('aria-expanded', 'false');
+  await expect(disparador).toBeFocused();
+
+  // Tocar fuera cierra el panel.
+  await disparador.click();
+  await expect(panel).toBeVisible();
+  await page.locator('.contenido').click({ position: { x: 12, y: 12 } });
+  await expect(panel).toHaveCount(0);
+  await expect(disparador).toHaveAttribute('aria-expanded', 'false');
+
+  // Salir con Tab cierra el panel.
+  await disparador.focus();
+  await page.keyboard.press('Enter');
+  await expect(panel).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Café Ejemplo, Gastronomía, empresa activa', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Panadería Ejemplo, Comercio', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(panel).toHaveCount(0);
+  await expect(botonMenu).toBeFocused();
+
+  // Desde el desplegable en Inicio cambia ?sujeto= y los datos visibles.
+  await disparador.click();
+  await expect(panel).toBeVisible();
+  await page.getByRole('link', { name: 'Panadería Ejemplo, Comercio', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`^http://127\\.0\\.0\\.1:3000/\\?sujeto=${panaderia.sujeto_id}$`));
+  await expect(page.locator('.contenido .etiqueta').first()).toContainText('Panadería Ejemplo');
+  await expect(page.getByRole('button', { name: 'Panadería Ejemplo, empresa activa', exact: true })).toBeVisible();
+
+  // En otra pantalla cambia ?libro= conservando la pantalla actual.
+  await page.goto(`/movimientos?libro=${encodeURIComponent(cafe.libro_id)}`);
+  await expect(page.getByRole('heading', { name: 'Movimientos del libro' })).toBeVisible();
+  await page.getByRole('button', { name: 'Café Ejemplo, empresa activa', exact: true }).click();
+  await expect(panel).toBeVisible();
+  await page.getByRole('link', { name: 'Panadería Ejemplo, Comercio', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/movimientos\\?libro=${panaderia.libro_id}$`));
+  await expect(page.getByRole('heading', { name: 'Movimientos del libro' })).toBeVisible();
+  await expect(page.locator('.contenido .etiqueta').first()).toContainText('Panadería Ejemplo');
+  await expect(page.getByRole('button', { name: 'Panadería Ejemplo, empresa activa', exact: true })).toBeVisible();
+  await sinDesborde(page, 375);
+
+  // El menú lateral sigue colapsado por defecto y se abre desde la barra.
+  await page.getByRole('button', { name: 'Menú', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Menú', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('navigation', { name: 'Menú del negocio' }).getByRole('link', { name: 'Libro mayor', exact: true })).toBeVisible();
+  await sinDesborde(page, 375);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Menú', exact: true })).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('R1.3c (#198) · 640, 641 y 768: la tirita vuelve en tablet como hoy', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { panaderia } = await crearDosEmpresas(page);
+
+  await page.setViewportSize({ width: 640, height: 900 });
+  await page.goto('/');
+  await expect(page.locator('.rail-empresas')).toBeHidden();
+  await sinDesborde(page, 640);
+
+  await page.setViewportSize({ width: 641, height: 900 });
+  await expect(page.locator('.rail-empresas')).toBeVisible();
+  await sinDesborde(page, 641);
+
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto('/');
+  const rail = page.getByRole('navigation', { name: 'Empresas' });
+  await expect(rail).toBeVisible();
+  await sinDesborde(page, 768);
+  const medidas = await page.evaluate(() => {
+    const railRect = document.querySelector('.rail-empresas')!.getBoundingClientRect();
+    const empresa = document.querySelector('.rail-empresa')!.getBoundingClientRect();
+    const distintivo = document.querySelector('.rail-empresa .empresa-distintivo')!.getBoundingClientRect();
+    return {
+      rail: railRect.width, empresaW: empresa.width, empresaH: empresa.height,
+      distintivoW: distintivo.width, distintivoH: distintivo.height,
+    };
+  });
+  expect(medidas.rail).toBe(52);
+  expect(medidas.empresaW).toBe(40);
+  expect(medidas.empresaH).toBe(40);
+  expect(medidas.distintivoW).toBe(30);
+  expect(medidas.distintivoH).toBe(30);
+
+  await rail.getByRole('link', { name: 'Panadería Ejemplo', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`^http://127\\.0\\.0\\.1:3000/\\?sujeto=${panaderia.sujeto_id}$`));
+  await expect(page.locator('.contenido .etiqueta').first()).toContainText('Panadería Ejemplo');
+  await expect(rail.getByRole('link', { name: 'Panadería Ejemplo', exact: true })).toHaveAttribute('aria-current', 'true');
 });
