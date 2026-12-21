@@ -50,33 +50,12 @@ export function TableroSinNegocio({ nombre, llevaFinanzasPersonales }: { nombre:
   );
 }
 
-type NegocioOpcion = { id: string; nombre: string };
-
-function SelectorNegocios({ negocios, activoId }: { negocios: NegocioOpcion[]; activoId: string }) {
-  if (negocios.length <= 1) return null;
-  return (
-    <nav className="acciones" aria-label="Elegir negocio">
-      {negocios.map((item) => (
-        <Link
-          key={item.id}
-          href={`/?sujeto=${encodeURIComponent(item.id)}`}
-          className={item.id === activoId ? 'boton boton--fuego boton--chico' : 'boton boton--secundario boton--chico'}
-          aria-current={item.id === activoId ? 'page' : undefined}
-        >
-          {item.nombre}
-        </Link>
-      ))}
-    </nav>
-  );
-}
-
 export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; tablero: Tablero }) {
-  const { sujetoId, libroId, negocio, negocios, abierto, esDueno, apruebaCierre } = tablero;
+  const { sujetoId, libroId, negocio, abierto, esDueno, apruebaCierre } = tablero;
   if (!abierto) {
     return (
       <DisposicionLibro persona={persona} libroId={libroId} sujetoId={sujetoId} mes={tablero.inicio?.mes}>
         <VistaDeSesion>
-          <SelectorNegocios negocios={negocios} activoId={sujetoId} />
           <Foto etiqueta={negocio} titulo="Este libro todavía no se abrió." />
           <Salir />
         </VistaDeSesion>
@@ -87,7 +66,6 @@ export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; ta
     return (
       <DisposicionLibro persona={persona} libroId={libroId} sujetoId={sujetoId} mes={tablero.inicio.mes}>
         <VistaDeSesion>
-          <SelectorNegocios negocios={negocios} activoId={sujetoId} />
           <InicioModular
             inicio={tablero.inicio}
             catalogo={BLOQUES_INICIO}
@@ -133,7 +111,6 @@ export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; ta
             </div>
           )}
         </div>
-        <SelectorNegocios negocios={negocios} activoId={sujetoId} />
         <Salir />
       </VistaDeSesion>
     </DisposicionLibro>

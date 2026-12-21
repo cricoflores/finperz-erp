@@ -12,7 +12,6 @@ export type Tablero = {
   sujetoId: string;
   libroId: string;
   negocio: string;
-  negocios: { id: string; nombre: string }[];
   fechaDeArranque: string;
   mes: string;
   controles: number;
@@ -60,13 +59,12 @@ export async function cargarTablero(
   const delCuestionario = cuestionario?.sujeto?.id === sujetoId
     ? cuestionario.sujeto as unknown as { id: string; nombre: string; cuit: string | null; libro_id?: string }
     : null;
-  const [sujeto, negocios, puedeAprobarCierre, librosVisibles] = await Promise.all([
+  const [sujeto, puedeAprobarCierre, librosVisibles] = await Promise.all([
     delCuestionario?.libro_id
       ? Promise.resolve({ id: delCuestionario.id, nombre: delCuestionario.nombre, cuit: delCuestionario.cuit, libros: [{ id: delCuestionario.libro_id }] })
       : consultarSujeto(persona, sujetoId, null) as unknown as Promise<{
           id: string; nombre: string; cuit: string | null; libros: { id: string }[];
         }>,
-    negociosVisibles(persona),
     puede(persona, sujetoId, 'aprobar_cierre'),
     listarLibrosVisibles(persona),
   ]);
@@ -74,7 +72,7 @@ export async function cargarTablero(
   const apertura = await consultarApertura(persona, libroId) as { abierto: boolean; fecha_arranque?: string };
   const esDueno = cuestionario?.sujeto?.id === sujeto.id;
   const base = {
-    sujetoId: sujeto.id, libroId, negocio: sujeto.nombre, negocios, esDueno,
+    sujetoId: sujeto.id, libroId, negocio: sujeto.nombre, esDueno,
     apruebaCierre: esDueno || puedeAprobarCierre,
     pendientesBandeja: librosVisibles.find((l) => l.libroId === libroId)?.pendientes ?? 0,
   };

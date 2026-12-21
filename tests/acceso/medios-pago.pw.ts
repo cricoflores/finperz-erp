@@ -108,8 +108,8 @@ test('2 · Desde Inicio elige el segundo negocio, importa Fudo, frena duplicados
 
   // Arranca en Inicio (sin escribir ?libro= a mano) y cambia al segundo negocio.
   await page.goto('/');
-  await expect(page.getByRole('navigation', { name: 'Elegir negocio' })).toBeVisible();
-  await page.getByRole('link', { name: 'Panadería Ejemplo' }).click();
+  await expect(page.getByRole('navigation', { name: 'Empresas' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Empresas' }).getByRole('link', { name: 'Panadería Ejemplo' }).click();
   await expect(page.locator('.etiqueta').first()).toContainText('Panadería Ejemplo');
 
   // Entra a Importar Fudo desde Inicio.
@@ -166,7 +166,7 @@ test('2 · Desde Inicio elige el segundo negocio, importa Fudo, frena duplicados
   await expect(page.locator('form[data-medio="Cuenta corriente"]')).toHaveAttribute('data-estado', 'asignado');
 
   // Al cambiar al primer negocio (Café Ejemplo), no aparecen los medios de Panadería Ejemplo.
-  await page.getByRole('link', { name: 'Café Ejemplo' }).click();
+  await page.getByRole('navigation', { name: 'Elegir negocio' }).getByRole('link', { name: 'Café Ejemplo' }).click();
   await expect(page.locator('.etiqueta').first()).toContainText('Café Ejemplo');
   await expect(page.getByText(/todavía no hay medios de pago/i)).toBeVisible();
 });
