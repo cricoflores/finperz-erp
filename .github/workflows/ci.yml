@@ -4,11 +4,14 @@ name: CI
 # - «rapido» corre en cada PR que no sea borrador y en main: tipos, lint y pruebas del núcleo.
 # - «completo» suma copias, compilación, Playwright y los controles negativos del acceso.
 #   Corre solo con la etiqueta «listo-para-merge» o a mano (workflow_dispatch).
-#   Tiene tope de 60 minutos: los 47 controles negativos de acceso tardan ~21 s cada uno
+#   Tiene tope de 60 minutos: los 48 controles negativos de acceso tardan ~21 s cada uno
 #   y el job completo tarda ~32 min (medido en la corrida 50510175908: 13 min 51 s de
-#   pasos previos más los 47 controles; con tope de 30 se cancelaba a los 45 de 47).
-# - «controles» corre en paralelo los controles negativos de Mis finanzas y Google:
-#   en PR solo si toca sus rutas, y además semanal en main (schedule) y a mano.
+#   pasos previos más los 48 controles; con tope de 30 se cancelaba a los 46 de 48).
+# - «controles» corre después de «completo» (needs: completo) para no pisar los puertos
+#   de Supabase: controles negativos de Mis finanzas y Google; en PR solo si toca sus
+#   rutas, y además semanal en main (schedule) y a mano.
+# - Antes de levantar Supabase, cada job apaga el proyecto y borra los contenedores
+#   supabase_*_finperz-erp huérfanos de una corrida cancelada; si no hay nada, sigue igual.
 # - Si llega un push nuevo a la misma rama, se cancela la corrida anterior.
 # - Los PR que solo tocan documentación no corren el CI.
 # Antes de subir, los bots corren todo en local; el CI es la verificación independiente.
@@ -75,6 +78,10 @@ jobs:
         run: pnpm typecheck
       - name: Ejecutar lint
         run: pnpm lint
+      - name: Limpiar contenedores de Supabase de corridas anteriores
+        run: |
+          pnpm db:stop || true
+          docker ps -aq --filter 'name=^supabase_.*_finperz-erp$' | xargs -r docker rm -f || true
       - name: Levantar Postgres, Auth y el buzón local de Supabase
         run: pnpm db:start > /dev/null
       - name: Probar el núcleo con Postgres
@@ -111,6 +118,10 @@ jobs:
         run: pnpm typecheck
       - name: Ejecutar lint
         run: pnpm lint
+      - name: Limpiar contenedores de Supabase de corridas anteriores
+        run: |
+          pnpm db:stop || true
+          docker ps -aq --filter 'name=^supabase_.*_finperz-erp$' | xargs -r docker rm -f || true
       - name: Levantar Postgres, Auth y el buzón local de Supabase
         run: pnpm db:start > /dev/null
       - name: Probar el núcleo con Postgres
@@ -143,13 +154,18 @@ jobs:
 
   controles:
     name: Controles negativos de Mis finanzas y Google
+    # Después de «completo» para que los dos jobs no levanten Supabase a la vez
+    # con el mismo proyecto y los mismos puertos. Con !cancelled() sigue corriendo
+    # en schedule (donde «completo» no aplica) y aunque «completo» falle.
+    needs: completo
     if: >-
-      github.event_name == 'schedule' ||
+      !cancelled() &&
+      (github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && inputs.completo) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.draft == false &&
        contains(github.event.pull_request.labels.*.name, 'listo-para-merge') &&
-       (github.event.action != 'labeled' || github.event.label.name == 'listo-para-merge'))
+       (github.event.action != 'labeled' || github.event.label.name == 'listo-para-merge')))
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 75
     permissions:
@@ -190,6 +206,11 @@ jobs:
         run: |
           corepack enable
           pnpm install --frozen-lockfile
+      - name: Limpiar contenedores de Supabase de corridas anteriores
+        if: github.event_name != 'pull_request' || steps.filtro.outputs.controles == 'true'
+        run: |
+          pnpm db:stop || true
+          docker ps -aq --filter 'name=^supabase_.*_finperz-erp$' | xargs -r docker rm -f || true
       - name: Levantar Postgres, Auth y el buzón local de Supabase
         if: github.event_name != 'pull_request' || steps.filtro.outputs.controles == 'true'
         run: pnpm db:start > /dev/null
