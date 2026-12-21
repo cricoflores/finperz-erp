@@ -58,9 +58,11 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
-| #191 | Selector de empresas en dos piezas: tirita de iniciales siempre visible + desplegable con nombre y rubro | Prog - Deepseek 1214 | programando, depende del #190 (ya mergeado) |
+| #195 | Spike de Laravel Rust (evaluación, no se mergea) | — | PR #196 en borrador; el stack no cambia |
 
-Sobre el menú nuevo (#190, PR #192), para quien retome:
+Ninguna ficha de producto en curso al 21/12 a la noche: el #194 cerró la #191 y con eso quedó completo el pedido del menú nuevo (secciones + selector de empresas en dos piezas).
+
+Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Qué pidió Cristian:** reorganizar la barra lateral en secciones (Mapa de movimientos, Finanzas con «Mis tenencias» y sus 7 subniveles, Contabilidad y reportes, Importadores, Conectores) y elegir empresa con foto, en la onda de una referencia visual que mandó, respetando el manual de marca.
 - **Maqueta aprobada antes de programar:** `docs/diseno/menu-lateral/index.html` (PR #189).
 - **Decisiones de Cristian:** los destinos sin pantalla se muestran igual, en gris con la etiqueta «Próximo» y sin ser clicables; CONECTORES aparece con un aviso honesto, sin estados de conexión inventados; las 5 pantallas vivas que no estaban en su lista se conservan (Inicio y Bandeja arriba, Cierre del mes en Contabilidad y reportes, y una sección Configuración al pie con Medios de pago y Nueva cuenta, esta última solo para el dueño).
@@ -94,7 +96,6 @@ Sobre el menú nuevo (#190, PR #192), para quien retome:
 - Segunda ficha de rendimiento (punto 6 del diagnóstico): paginación en `/movimientos` y `/bandeja`, y agregación en SQL de los datos de Fudo en `consultarInicioNegocio`.
 - Las maquetas de R1 `03-bandeja` y `05-resultado` muestran la propina como automática y quedaron viejas después de D-011.
 - El KPI del resultado parte el último dígito en 1280×900.
-- Acotar el listener de `Escape` del menú lateral a `abierto === true` (señalado en la #190, pasa a la #191).
 - Unificar `Destino` y `DestinoProximo` en `menu-lateral.tsx` cuando R2 active los subniveles de «Mis tenencias».
 - Subir logos propios de cada empresa: hoy el distintivo son iniciales de color porque no hay columna ni storage de logos.
 
