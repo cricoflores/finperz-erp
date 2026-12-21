@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 21/12/2026, después de mergear #194 (selector de empresas en dos piezas, ficha #191).
+- **Actualizado:** 21/12/2026 a la noche, después de mergear #199 (teléfono: tirita escondida y una sola barra arriba, ficha #198).
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -13,6 +13,7 @@
 ## Mergeado el 21/12
 | Qué | Issue | PR | Commit en `main` |
 |---|---|---|---|
+| Teléfono: la tirita de empresas se esconde, contenido a ancho completo y una sola barra con Menú + empresa activa | #198 | #199 | `96c562cd` |
 | Selector de empresas en dos piezas (tirita + desplegable), sin duplicado en Inicio | #191 | #194 | `8e40c37` |
 | Menú lateral por secciones, «Mis tenencias» desplegable y destinos próximos | #190 | #192 | `7500b7c` |
 | Maqueta del menú por secciones y del selector de empresas | — | #189 | `12e450d` |
@@ -58,9 +59,12 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
+| #200 | CI: `completo` y `controles` se pisan los puertos al levantar Supabase | Prog - Deepseek 1214 copy | PR #201 en borrador, probando dos corridas verdes seguidas |
 | #195 | Spike de Laravel Rust (evaluación, no se mergea) | — | PR #196 en borrador; el stack no cambia |
 
-Ninguna ficha de producto en curso al 21/12 a la noche: el #194 cerró la #191 y con eso quedó completo el pedido del menú nuevo (secciones + selector de empresas en dos piezas).
+Sobre la #200, para quien retome: el 21/12 el PR #199 se cayó dos veces seguidas en el job «completo» sin correr una sola prueba, con `address already in use` en 54322 (corrida 50909547108) y 54324 (corrida 50905191796) al hacer `pnpm db:start`. Los jobs `completo` y `controles` corren en paralelo en el mismo runner con el mismo id de proyecto y los mismos puertos fijos; además, una corrida cancelada puede dejar contenedores `supabase_*_finperz-erp` vivos. El PR #199 pasó en verde al relanzarlo con el otro job ya terminado (corrida 50913869472). El token del bot **no puede** usar `gh run rerun`: para relanzar hay que sacar y volver a poner la etiqueta `listo-para-merge`, que es uno de los disparadores de `ci.yml`.
+
+Ninguna otra ficha de producto en curso al 21/12 a la noche: con el #194 y el #199 quedó completo el pedido del menú nuevo (secciones, selector de empresas y vista de teléfono).
 
 Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Qué pidió Cristian:** reorganizar la barra lateral en secciones (Mapa de movimientos, Finanzas con «Mis tenencias» y sus 7 subniveles, Contabilidad y reportes, Importadores, Conectores) y elegir empresa con foto, en la onda de una referencia visual que mandó, respetando el manual de marca.
@@ -98,6 +102,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - El KPI del resultado parte el último dígito en 1280×900.
 - Unificar `Destino` y `DestinoProximo` en `menu-lateral.tsx` cuando R2 active los subniveles de «Mis tenencias».
 - Subir logos propios de cada empresa: hoy el distintivo son iniciales de color porque no hay columna ni storage de logos.
+- La píldora flotante «Mis finanzas» (`position: fixed`, PR #141) se superpone al contenido en teléfono. Lo confirmó Gemini CF al revisar el #199; viene de antes y no es de esa ficha.
 
 ## Entornos
 - **Prueba:**
