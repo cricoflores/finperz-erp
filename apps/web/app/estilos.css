@@ -436,7 +436,7 @@ button:disabled { cursor: wait; opacity: .72; }
 .bajada { margin: 0 0 var(--space-6); color: var(--ink-muted); max-inline-size: 42rem; }
 .subtitulo { margin: var(--space-6) 0 0; font-size: 1.75rem; font-weight: 400; }
 .leyenda { padding: 0; font-size: .875rem; font-weight: 500; margin-block-end: var(--space-2); }
-.solo-lectores { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.solo-lectores, .solo-lectura { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 fieldset.campo { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .ayuda { margin: 0; font-size: .875rem; line-height: 1.45; color: var(--ink-muted); }
 .aviso { margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-inline-start: 3px solid var(--fuego); border-radius: var(--radius-sm); font-size: .875rem; line-height: 1.45; }

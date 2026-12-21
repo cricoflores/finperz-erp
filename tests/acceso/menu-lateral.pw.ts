@@ -75,7 +75,10 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   // 4 y 5. Destinos próximos visibles, atenuados sin bajar opacidad, con etiqueta y sin navegar.
   const proximos = menu.locator('[data-proximo="true"]');
   await expect(proximos).toHaveCount(12);
-  await expect(menu.getByRole('link', { name: 'Bancos, no disponible todavía', exact: true })).toHaveCount(2);
+  await expect(menu.getByRole('link')).toHaveCount(10);
+  await expect(proximos.locator('a, [role="link"]')).toHaveCount(0);
+  await expect(proximos.locator('.solo-lectura')).toHaveText(Array(12).fill(', no disponible todavía'));
+  await expect(menu.getByText('Bancos', { exact: true })).toHaveCount(2);
   await expect(proximos.locator('.menu-lateral-proximo-marca')).toHaveText(Array(12).fill('Próximo'));
   await expect(proximos.locator('.menu-lateral-proximo-marca').first()).toHaveAttribute('aria-hidden', 'true');
   const datosProximos = await page.evaluate(() => {
@@ -93,7 +96,9 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
           opacity: estilo.opacity,
           cursor: estilo.cursor,
           href: elemento.getAttribute('href'),
-          etiqueta: elemento.getAttribute('aria-label'),
+          role: elemento.getAttribute('role'),
+          ariaLabel: elemento.getAttribute('aria-label'),
+          textoOculto: elemento.querySelector('.solo-lectura')?.textContent,
         };
       }),
     };
@@ -103,13 +108,15 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
     expect(item.opacity).toBe('1');
     expect(item.cursor).toBe('default');
     expect(item.href).toBeNull();
-    expect(item.etiqueta).toMatch(/no disponible todavía$/);
+    expect(item.role).toBeNull();
+    expect(item.ariaLabel).toBeNull();
+    expect(item.textoOculto).toBe(', no disponible todavía');
   }
   for (const nombre of [
     'El resumen con los movimientos posibles', 'Cajas', 'Bancos', 'Plataformas de cobro', 'Plataformas de venta',
     'Deliverys', 'Cheques propios', 'Cheques de terceros', 'Compras', 'Ventas', 'Movimientos financieros varios',
   ]) {
-    await expect(menu.getByRole('link', { name: `${nombre}, no disponible todavía`, exact: true }).first()).toBeVisible();
+    await expect(menu.getByText(nombre, { exact: true }).first()).toBeVisible();
   }
   const urlAntes = page.url();
   for (const proximo of await proximos.all()) await proximo.click();
@@ -123,7 +130,8 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   const tenencias = menu.getByRole('button', { name: 'Mis tenencias', exact: true });
   const subnivel = menu.locator('#menu-lateral-tenencias');
   await expect(tenencias).toHaveAttribute('aria-expanded', 'true');
-  await expect(subnivel.getByRole('link')).toHaveCount(7);
+  await expect(subnivel.locator('.menu-lateral-subitem')).toHaveCount(7);
+  await expect(subnivel.getByRole('link')).toHaveCount(0);
   await expect(subnivel.locator('.menu-lateral-subitem > span:first-child')).toHaveText([
     'Cajas', 'Bancos', 'Plataformas de cobro', 'Plataformas de venta', 'Deliverys', 'Cheques propios', 'Cheques de terceros',
   ]);

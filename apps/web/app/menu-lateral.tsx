@@ -194,12 +194,11 @@ function ItemProximo({ destino, subitem = false }: { destino: DestinoProximo; su
   return (
     <span
       className={subitem ? 'menu-lateral-subitem menu-lateral-proximo' : 'menu-lateral-item menu-lateral-proximo'}
-      role="link"
       data-proximo="true"
-      aria-label={`${destino.etiqueta}, no disponible todavía`}
     >
       {!subitem && destino.icono}
       <span>{destino.etiqueta}</span>
+      <span className="solo-lectura">, no disponible todavía</span>
       <span className="menu-lateral-proximo-marca" aria-hidden="true">Próximo</span>
     </span>
   );
