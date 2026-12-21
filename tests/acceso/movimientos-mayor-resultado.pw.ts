@@ -148,7 +148,7 @@ test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle 
   // 1. Menú -> Movimientos
   await page.goto('/');
   const menu = page.getByRole('navigation', { name: 'Menú del negocio' });
-  await menu.getByRole('link', { name: 'Movimientos', exact: true }).click();
+  await menu.getByRole('link', { name: 'Libro diario', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Movimientos del libro' })).toBeVisible();
 
   // Filtrar por origen importado y texto del archivo.
