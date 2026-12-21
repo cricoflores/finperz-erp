@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 20/12/2026, después de mergear #177, #162 y #179 (maquetas de R2 aprobadas y cambio de orden de Cristian).
+- **Actualizado:** 21/12/2026, después de mergear #183 (menú lateral), #186 (imagen del ingreso) y #187 (rendimiento).
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -9,6 +9,19 @@
   - **R1 y R1b**: todas las fichas mergeadas (#85 a #92; #141 es el PR de la ficha #92).
   - **R1.1** completa: arqueo web (#165, PR #168), set de prueba Fudo (#164, PR #167) y confirmación en lote (#166, PR #169).
 - **Cierre de R1:** el Arquitecto y el Experto publicaron sus cinco partes en el #123.
+
+## Mergeado el 21/12
+| Qué | Issue | PR | Commit en `main` |
+|---|---|---|---|
+| Menú lateral en la app real (reemplaza los botones píldora del Inicio) | #180 | #183 | `fed0f9e223e5d1e5f5d11d98247c7105bd4a3e9e` |
+| Nueva imagen lateral de la pantalla de ingreso | #185 | #186 | `dee33ead102245f3631f0345e4a95d7c117aad7a` |
+| Rendimiento: RLS cacheada por sentencia, 4 índices, `loading.tsx` y región de funciones en `gru1` | #184 | #187 | `6fd8568` |
+
+Sobre el #187, para quien retome:
+- **Qué lo motivó:** Cristian reportó que cambiar de Movimientos a Mayor tardaba varios segundos. El diagnóstico del Arquitecto encontró `tiene_permiso` evaluándose fila por fila (94-95 % del tiempo) y 34 ida y vuelta secuenciales por clic.
+- **Desvío aceptado por el CTO:** `leerAsientos` quedó en 22,7 ms (medición del CTO) / 29,8 ms (del Arquitecto) contra el `< 15 ms` que pedía la ficha, viniendo de 326 ms en el mismo entorno. No se consideró bloqueo.
+- **Dos correcciones durante la revisión:** la prueba `tests/garantias/rendimiento.test.ts` cargaba datos sintéticos con `session_replication_role = replica` y dejaba la base inconsistente, lo que rompía `pnpm test:copias` (`be5ff00`); y `loading.tsx` destapó un defecto real del formulario de `/empezar/primer-dia`, que se pintaba antes de hidratar y perdía lo que la persona escribía, arreglado con `<fieldset className="campo" disabled={!hidratado}>` (`e49d287`).
+- **Región de Vercel:** `apps/web/vercel.json` fija `gru1` (San Pablo). Antes las funciones corrían en `iad1` (Washington) contra una base en `sa-east-1`. En plan Hobby se puede elegir **una sola** región; con más de una el deploy falla antes de compilar.
 
 ## Mergeado el 20/12
 | Qué | Issue | PR | Commit en `main` |
@@ -35,9 +48,7 @@ El #167 entró con la reversión que pidió Cristian: **las compras de mercader�
 El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le faltaba ~1 minuto de los controles negativos de acceso). Por eso la ficha #172, que lo destrabó.
 
 ## En curso
-| Qué | Issue | PR | Estado |
-|---|---|---|---|
-| Menú lateral en la app real (reemplaza los botones píldora del Inicio) | #180 | — | primera ficha del tramo «ERP usable a mano»; abierta |
+Ninguna ficha en curso al 21/12. Las tres últimas (#180, #185, #184) están mergeadas.
 
 ## Lo que sigue
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
@@ -60,6 +71,12 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## Deudas técnicas (sin ficha todavía)
 - Corregir «47 controles» → «48» en el comentario de cabecera de `ci.yml`, en el próximo PR que toque ese archivo.
 - Acotar `--include-all` antes del piloto (por ejemplo, validando marcas de tiempo en el CI).
+- Extender `<fieldset disabled={!hidratado}>` a los otros 14 formularios de cliente: hoy solo lo tiene `/empezar/primer-dia`, y el mismo defecto (perder lo tecleado antes de hidratar) puede aparecer en cualquiera.
+- Corregir el texto de `apps/web/app/loading.tsx`: dice «Leyendo el libro…» también en `/entrar` y `/empezar/*`, donde no hay libro.
+- Mejora menor señalada por Gemini CF en `tests/garantias/rendimiento.test.ts:183` (`actor_tipo = 'ia'` con `aprobado_por = null`).
+- Segunda ficha de rendimiento (punto 6 del diagnóstico): paginación en `/movimientos` y `/bandeja`, y agregación en SQL de los datos de Fudo en `consultarInicioNegocio`.
+- Las maquetas de R1 `03-bandeja` y `05-resultado` muestran la propina como automática y quedaron viejas después de D-011.
+- El KPI del resultado parte el último dígito en 1280×900.
 
 ## Entornos
 - **Prueba:**
