@@ -18,7 +18,7 @@ export default async function PaginaNuevaCuenta({ searchParams }: { searchParams
   const tipos = await listarTiposCuenta(persona, activo.libroId);
 
   return (
-    <DisposicionLibro persona={persona} libroId={activo.libroId} sujetoId={activo.sujetoId}>
+    <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes}>
       <VistaDeSesion>
         <p className="etiqueta">/ Configuración · {activo.negocio} :</p>
         <h1 className="titulo">Nueva cuenta</h1>

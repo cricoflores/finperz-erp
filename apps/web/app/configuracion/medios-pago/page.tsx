@@ -5,7 +5,7 @@ import { listarCuentas, listarMediosPago } from '@finperz/motor';
 import { leerPersona } from '../../../auth/sesion';
 import { DisposicionLibro } from '../../disposicion-libro';
 import { VistaDeSesion } from '../../historial';
-import { listarLibrosVisibles, resolverLibroActivo } from '../../libro-actual';
+import { listarLibrosVisibles } from '../../libro-actual';
 import { ListaMediosPago, type CuentaOpcion, type MedioPagoItem } from './formulario';
 
 export default async function PaginaMediosPago({ searchParams }: { searchParams: Promise<{ libro?: string }> }) {
@@ -13,10 +13,8 @@ export default async function PaginaMediosPago({ searchParams }: { searchParams:
   if (!persona) redirect('/entrar');
 
   const { libro } = await searchParams;
-  const [activo, libros] = await Promise.all([
-    resolverLibroActivo(persona, libro ?? null),
-    listarLibrosVisibles(persona),
-  ]);
+  const libros = await listarLibrosVisibles(persona);
+  const activo = libro ? libros.find((l) => l.libroId === libro) : libros[0];
   if (!activo) redirect('/');
 
   const [mediosRaw, cuentasRaw] = await Promise.all([
@@ -32,7 +30,7 @@ export default async function PaginaMediosPago({ searchParams }: { searchParams:
     .map(({ id, codigo, nombre }): CuentaOpcion => ({ id, codigo, nombre }));
 
   return (
-    <DisposicionLibro persona={persona} libroId={activo.libroId} sujetoId={activo.sujetoId}>
+    <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes}>
       <VistaDeSesion>
         {libros.length > 1 && (
           <nav className="acciones" aria-label="Elegir negocio">

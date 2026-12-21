@@ -1,5 +1,6 @@
 import {
-  consultarDesvioMp, consultarLoteResumenesFudo, consultarPermiso, ErrorOperacion, listarCuentas, listarPersonasParaSalida, listarPropuestas,
+  consultarBandeja, consultarDesvioMp, consultarLoteResumenesFudo, consultarPermiso, ErrorOperacion, listarCuentas,
+  listarPersonasParaSalida, listarPropuestas,
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -179,8 +180,9 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   const activo = libro ? libros.find((l) => l.libroId === libro) : libros[0];
   if (!activo) redirect('/');
 
-  const [propuestas, cuentasLibro, puedeResolver, personasSalida] = await Promise.all([
-    listarPropuestas(persona, activo.libroId, null),
+  const resueltos = vista === 'resueltos';
+  const [bandeja, cuentasLibro, puedeResolver, personasSalida] = await Promise.all([
+    consultarBandeja(persona, activo.libroId, resueltos ? 'confirmada' : 'pendiente'),
     listarCuentas(persona, activo.libroId),
     consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
       if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
@@ -188,18 +190,18 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
     }),
     listarPersonasParaSalida(persona, activo.libroId).then((r) => r.personas).catch(() => []),
   ]);
-  const pendientes = propuestas.filter((p) => p.estado === 'pendiente');
   const mes = typeof mesPedido === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(mesPedido) && !mesPedido.startsWith('0000')
-    ? mesPedido : (propuestas.at(-1)?.fecha.slice(0, 7) ?? mesArgentino());
-  const { avisos } = await consultarDesvioMp(persona, activo.libroId, mes);
+    ? mesPedido : (bandeja.ultimo_mes ?? mesArgentino());
+  const [{ avisos }, lote] = await Promise.all([
+    consultarDesvioMp(persona, activo.libroId, mes),
+    puedeResolver ? consultarLoteResumenesFudo(persona, activo.libroId, mes) : Promise.resolve(null),
+  ]);
   const cuentas = cuentasLibro.filter((c) => c.activa && c.imputable && c.moneda === activo.monedaBase);
-  const resueltos = vista === 'resueltos';
-  const filas = resueltos ? propuestas.filter((p) => p.estado === 'confirmada') : pendientes;
+  const filas = bandeja.propuestas;
   const ruta = `/bandeja?${new URLSearchParams({ libro: activo.libroId, mes })}`;
-  const lote = puedeResolver ? await consultarLoteResumenesFudo(persona, activo.libroId, mes) : null;
 
   return (
-    <DisposicionLibro persona={persona} libroId={activo.libroId} sujetoId={activo.sujetoId} mes={mes}>
+    <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes} mes={mes}>
       <VistaDeSesion>
         {libros.length > 1 && (
           <nav aria-label="Elegir negocio" className="acciones">
@@ -215,7 +217,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
         {!puedeResolver && <p className="ayuda">Podés ver las propuestas. Para resolverlas necesitás permiso para confirmar.</p>}
         <nav className="acciones bandeja-menu" aria-label="Qué mostrar">
           <Link className={`boton boton--${resueltos ? 'secundario' : 'tinta'}`} href={ruta}
-            aria-current={!resueltos ? 'page' : undefined}>Para revisar ({pendientes.length})</Link>
+            aria-current={!resueltos ? 'page' : undefined}>Para revisar ({bandeja.pendientes_total})</Link>
           <Link className={`boton boton--${resueltos ? 'tinta' : 'secundario'}`} href={`${ruta}&vista=resueltos`}
             aria-current={resueltos ? 'page' : undefined}>Ya resueltos</Link>
         </nav>
