@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 21/12/2026, después de mergear #183 (menú lateral), #186 (imagen del ingreso) y #187 (rendimiento).
+- **Actualizado:** 21/12/2026, después de mergear #189 (maqueta del menú por secciones) y #192 (menú lateral por secciones, ficha #190).
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -13,6 +13,8 @@
 ## Mergeado el 21/12
 | Qué | Issue | PR | Commit en `main` |
 |---|---|---|---|
+| Menú lateral por secciones, «Mis tenencias» desplegable y destinos próximos | #190 | #192 | `7500b7c` |
+| Maqueta del menú por secciones y del selector de empresas | — | #189 | `12e450d` |
 | Menú lateral en la app real (reemplaza los botones píldora del Inicio) | #180 | #183 | `fed0f9e223e5d1e5f5d11d98247c7105bd4a3e9e` |
 | Nueva imagen lateral de la pantalla de ingreso | #185 | #186 | `dee33ead102245f3631f0345e4a95d7c117aad7a` |
 | Rendimiento: RLS cacheada por sentencia, 4 índices, `loading.tsx` y región de funciones en `gru1` | #184 | #187 | `6fd8568` |
@@ -48,7 +50,16 @@ El #167 entró con la reversión que pidió Cristian: **las compras de mercader�
 El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le faltaba ~1 minuto de los controles negativos de acceso). Por eso la ficha #172, que lo destrabó.
 
 ## En curso
-Ninguna ficha en curso al 21/12. Las tres últimas (#180, #185, #184) están mergeadas.
+| Ficha | Qué | Quién | Estado |
+|---|---|---|---|
+| #191 | Selector de empresas en dos piezas: tirita de iniciales siempre visible + desplegable con nombre y rubro | Prog - Deepseek 1214 | programando, depende del #190 (ya mergeado) |
+
+Sobre el menú nuevo (#190, PR #192), para quien retome:
+- **Qué pidió Cristian:** reorganizar la barra lateral en secciones (Mapa de movimientos, Finanzas con «Mis tenencias» y sus 7 subniveles, Contabilidad y reportes, Importadores, Conectores) y elegir empresa con foto, en la onda de una referencia visual que mandó, respetando el manual de marca.
+- **Maqueta aprobada antes de programar:** `docs/diseno/menu-lateral/index.html` (PR #189).
+- **Decisiones de Cristian:** los destinos sin pantalla se muestran igual, en gris con la etiqueta «Próximo» y sin ser clicables; CONECTORES aparece con un aviso honesto, sin estados de conexión inventados; las 5 pantallas vivas que no estaban en su lista se conservan (Inicio y Bandeja arriba, Cierre del mes en Contabilidad y reportes, y una sección Configuración al pie con Medios de pago y Nueva cuenta, esta última solo para el dueño).
+- **Decisión del CTO:** sin columna de logo en la base, el distintivo de cada empresa son iniciales de color; subir logos propios queda para una ficha posterior. Al cambiar de empresa se conserva la pantalla actual, con vuelta a Inicio solo si falta permiso en esa ruta.
+- **Una corrección en la revisión:** los ítems próximos llevaban `role="link"` sin destino, lo que anunciaba 12 enlaces muertos al lector de pantalla; se reemplazó por un sufijo «, no disponible todavía» con `.solo-lectura` (`97eb4ad`).
 
 ## Lo que sigue
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
@@ -77,6 +88,9 @@ Ninguna ficha en curso al 21/12. Las tres últimas (#180, #185, #184) están mer
 - Segunda ficha de rendimiento (punto 6 del diagnóstico): paginación en `/movimientos` y `/bandeja`, y agregación en SQL de los datos de Fudo en `consultarInicioNegocio`.
 - Las maquetas de R1 `03-bandeja` y `05-resultado` muestran la propina como automática y quedaron viejas después de D-011.
 - El KPI del resultado parte el último dígito en 1280×900.
+- Acotar el listener de `Escape` del menú lateral a `abierto === true` (señalado en la #190, pasa a la #191).
+- Unificar `Destino` y `DestinoProximo` en `menu-lateral.tsx` cuando R2 active los subniveles de «Mis tenencias».
+- Subir logos propios de cada empresa: hoy el distintivo son iniciales de color porque no hay columna ni storage de logos.
 
 ## Entornos
 - **Prueba:**
