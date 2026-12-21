@@ -33,7 +33,7 @@ export default async function PaginaResultado({
   const moneda = resultado.moneda;
 
   return (
-    <DisposicionLibro persona={persona} libroId={activo.libroId} sujetoId={activo.sujetoId} mes={mes}>
+    <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes} mes={mes}>
       <VistaDeSesion>
         <p className="etiqueta">/ Resultado del mes · {activo.negocio} :</p>
         <h1 className="titulo">Lo que entró y lo que salió en {nombreMes(mes)}</h1>

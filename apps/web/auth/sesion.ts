@@ -1,5 +1,6 @@
 import { ErrorOperacion, UsuarioAutenticado } from '@finperz/motor';
 import { cookies } from 'next/headers';
+import { cache } from 'react';
 import { crearAuth, esCookieSesion } from './cliente';
 
 export async function authDePantalla() {
@@ -26,7 +27,8 @@ export async function personaVerificada(token?: string) {
   return usuario;
 }
 
-export async function leerPersona() {
+// Una sola lectura por render: layout y pantalla comparten la misma persona.
+export const leerPersona = cache(async () => {
   const almacen = await cookies();
   if (!almacen.getAll().some(({ name }) => esCookieSesion(name))) return null;
   const auth = await authDePantalla();
@@ -38,4 +40,4 @@ export async function leerPersona() {
     if (error instanceof ErrorOperacion) return null;
     throw error;
   }
-}
+});

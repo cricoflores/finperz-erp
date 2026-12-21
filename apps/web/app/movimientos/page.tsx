@@ -88,38 +88,32 @@ export default async function PaginaMovimientos({
     if (v) filtros[clave] = v;
   }
 
-  let errorFiltro: string | null = null;
-  let asientos: AsientoLeido[] = [];
-  const [cuentasLibro, puedeRegistrar, personasSalida] = await Promise.all([
+  const [cuentasLibro, puedeRegistrar, personasSalida, resultadoAsientos, asientoEncontrado] = await Promise.all([
     listarCuentas(persona, activo.libroId),
     consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
       if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
       throw error;
     }),
     listarPersonasParaSalida(persona, activo.libroId).then((r) => r.personas).catch(() => []),
-  ]);
-
-  try {
-    asientos = await listarAsientos(persona, activo.libroId, Object.keys(filtros).length > 0 ? filtros : undefined);
-  } catch (error) {
-    if (error instanceof ErrorOperacion) {
-      errorFiltro = error.message;
-    } else {
-      throw error;
-    }
-  }
-
-  let asientoAbierto: DetalleAsientoLeido | null = null;
-  if (query.asiento) {
-    try {
-      const encontrado = await consultarAsiento(persona, query.asiento);
-      if (encontrado.libro_id === activo.libroId) asientoAbierto = encontrado;
-    } catch (error) {
-      if (!(error instanceof ErrorOperacion && (error.codigo === 'no_encontrado' || error.codigo === 'entrada'))) {
+    listarAsientos(persona, activo.libroId, Object.keys(filtros).length > 0 ? filtros : undefined)
+      .then((asientos) => ({ asientos, error: null as string | null }))
+      .catch((error: unknown) => {
+        if (error instanceof ErrorOperacion) return { asientos: [] as AsientoLeido[], error: error.message };
         throw error;
-      }
-    }
-  }
+      }),
+    query.asiento
+      ? consultarAsiento(persona, query.asiento).catch((error: unknown) => {
+          if (error instanceof ErrorOperacion && (error.codigo === 'no_encontrado' || error.codigo === 'entrada')) {
+            return null;
+          }
+          throw error;
+        })
+      : Promise.resolve(null),
+  ]);
+  const asientos = resultadoAsientos.asientos;
+  const errorFiltro = resultadoAsientos.error;
+  let asientoAbierto: DetalleAsientoLeido | null = null;
+  if (asientoEncontrado && asientoEncontrado.libro_id === activo.libroId) asientoAbierto = asientoEncontrado;
 
   const cuentasImputables = cuentasLibro.filter((c) => c.activa && c.imputable);
   const cuentasManuales = cuentasImputables.filter((c) => c.moneda === activo.monedaBase);
@@ -129,7 +123,7 @@ export default async function PaginaMovimientos({
   const mesActual = (asientos.at(-1)?.fecha ?? hoyArgentino()).slice(0, 7);
 
   return (
-    <DisposicionLibro persona={persona} libroId={activo.libroId} sujetoId={activo.sujetoId} mes={mesActual}>
+    <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes} mes={mesActual}>
       <VistaDeSesion>
         <p className="etiqueta">/ Movimientos (libro diario) · {activo.negocio} :</p>
         <h1 className="titulo">Movimientos del libro</h1>

@@ -67,7 +67,7 @@ export default async function PaginaMayor({
   const moneda = mayor?.cuenta.moneda ?? activo.monedaBase;
 
   return (
-    <DisposicionLibro persona={persona} libroId={activo.libroId} sujetoId={activo.sujetoId} mes={mes}>
+    <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes} mes={mes}>
       <VistaDeSesion>
         <p className="etiqueta">/ Mayor de una cuenta · {activo.negocio} :</p>
         <h1 className="titulo">

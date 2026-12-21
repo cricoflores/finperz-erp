@@ -682,6 +682,39 @@ export function consultarSujeto(usuario: ActorOperacion, id: string, enFecha: st
   });
 }
 
+export type LibroVisible = {
+  libroId: string; sujetoId: string; negocio: string; monedaBase: 'ARS' | 'USD';
+  esDueno: boolean; pendientes: number;
+};
+
+// Lectura única de contexto para la navegación: libros visibles, dueño y pendientes por libro.
+export function listarLibrosVisibles(usuario: ActorOperacion): Promise<LibroVisible[]> {
+  return comoUsuario(usuario, async (tx) => {
+    const { rows } = await sql<{
+      libro_id: string; sujeto_id: string; negocio: string; moneda_base: string;
+      es_dueno: boolean; pendientes: number;
+    }>`
+      select l.id as libro_id, s.id as sujeto_id, s.nombre as negocio, l.moneda_base,
+        exists (select 1 from public.membresias m
+          where m.sujeto_id = s.id and m.usuario_id = auth.uid() and m.rol = 'dueño') as es_dueno,
+        (select count(*)::int from public.propuestas p
+          where p.libro_id = l.id and p.estado = 'pendiente' and not p.descartada) as pendientes
+      from public.sujetos s
+        join lateral (
+          select b.id, b.moneda_base from public.libros b
+          where b.sujeto_id = s.id order by b.nombre, b.id limit 1
+        ) l on true
+      where s.clase = 'negocio'
+      order by s.nombre, s.id
+    `.execute(tx);
+    return rows.map((fila) => ({
+      libroId: fila.libro_id, sujetoId: fila.sujeto_id, negocio: fila.negocio,
+      monedaBase: fila.moneda_base === 'USD' ? 'USD' as const : 'ARS' as const,
+      esDueno: fila.es_dueno, pendientes: fila.pendientes,
+    }));
+  });
+}
+
 export function consultarPermiso(usuario: ActorOperacion, id: string, operacion: string | null) {
   const sujetoId = validar(identificador, id, 'sujeto_id');
   const permisoSolicitado = validar(permiso, operacion, 'permiso');
@@ -954,6 +987,42 @@ function leerAsientos(
         )`
     : sql`a.id = ${filtro.asiento}::uuid`;
   return sql<DetalleAsientoLeido>`
+    with base as materialized (
+      select a.* from public.asientos a where ${condicion}
+    ),
+    identidades as materialized (
+      select x.libro_id, x.usuario_id, i.es_miembro, i.nombre, i.correo
+      from (
+        select distinct b.libro_id, b.registrado_por as usuario_id from base b
+        union
+        select distinct b.libro_id, b.aprobado_por from base b where b.aprobado_por is not null
+      ) x
+      join public.libros l on l.id = x.libro_id
+      left join lateral (
+        select true as es_miembro, i.nombre, i.correo
+        from public.identidad_miembro_sujeto(l.sujeto_id, x.usuario_id) i
+      ) i on true
+    ),
+    props as materialized (
+      select p.asiento_id, jsonb_agg(jsonb_build_object(
+          'propuesta_id', p.id, 'importacion_id', p.importacion_id, 'nombre_archivo', imp.nombre_archivo,
+          'formato', imp.formato, 'linea', p.linea, 'concepto', p.concepto, 'hoja', p.fudo_detalle->>'hoja'
+        ) order by imp.nombre_archivo, p.linea) as origen_propuestas
+      from public.propuestas p join public.importaciones imp on imp.id = p.importacion_id
+      where p.asiento_id in (select id from base)
+      group by p.asiento_id
+    ),
+    rens as materialized (
+      select r.asiento_id, jsonb_agg(jsonb_build_object(
+          'orden', r.orden, 'cuenta_id', r.cuenta_id, 'codigo', c.codigo, 'cuenta', c.nombre,
+          'debe_centavos', r.debe::text, 'haber_centavos', r.haber::text, 'moneda', r.moneda,
+          'importe_original_centavos', r.importe_original::text, 'cotizacion_id', r.cotizacion_id::text,
+          'cotizacion_millonesimas', r.cotizacion_millonesimas::text
+        ) order by r.orden) as renglones
+      from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+      where r.asiento_id in (select id from base)
+      group by r.asiento_id
+    )
     select a.id, a.libro_id, a.numero, a.fecha::text as fecha, a.tipo, a.motivo, a.revierte_a, a.apertura_complementada_id,
       exists (select 1 from public.aperturas ap where ap.asiento_id = a.id) as es_apertura_libro,
       (select o.numero from public.asientos o where o.id = a.revierte_a) as revierte_a_numero,
@@ -972,30 +1041,13 @@ function leerAsientos(
       end as confirmado_por,
       case when a.actor_tipo = 'ia' then apr.correo else reg.correo end as confirmado_por_correo,
       a.registrado_en,
-      coalesce((select jsonb_agg(jsonb_build_object(
-          'propuesta_id', p.id, 'importacion_id', p.importacion_id, 'nombre_archivo', imp.nombre_archivo,
-          'formato', imp.formato, 'linea', p.linea, 'concepto', p.concepto, 'hoja', p.fudo_detalle->>'hoja'
-        ) order by imp.nombre_archivo, p.linea)
-        from public.propuestas p join public.importaciones imp on imp.id = p.importacion_id
-        where p.asiento_id = a.id), '[]'::jsonb) as origen_propuestas,
-      (select jsonb_agg(jsonb_build_object(
-          'orden', r.orden, 'cuenta_id', r.cuenta_id, 'codigo', c.codigo, 'cuenta', c.nombre,
-          'debe_centavos', r.debe::text, 'haber_centavos', r.haber::text, 'moneda', r.moneda,
-          'importe_original_centavos', r.importe_original::text, 'cotizacion_id', r.cotizacion_id::text,
-          'cotizacion_millonesimas', r.cotizacion_millonesimas::text
-        ) order by r.orden)
-        from public.renglones r join public.cuentas c on c.id = r.cuenta_id where r.asiento_id = a.id) as renglones
-    from public.asientos a
-      join public.libros l on l.id = a.libro_id
-      left join lateral (
-        select true as es_miembro, i.nombre, i.correo
-        from public.identidad_miembro_sujeto(l.sujeto_id, a.registrado_por) i
-      ) reg on true
-      left join lateral (
-        select true as es_miembro, i.nombre, i.correo
-        from public.identidad_miembro_sujeto(l.sujeto_id, a.aprobado_por) i
-      ) apr on a.aprobado_por is not null
-    where ${condicion}
+      coalesce(op.origen_propuestas, '[]'::jsonb) as origen_propuestas,
+      re.renglones as renglones
+    from base a
+      left join identidades reg on reg.libro_id = a.libro_id and reg.usuario_id = a.registrado_por
+      left join identidades apr on apr.libro_id = a.libro_id and apr.usuario_id = a.aprobado_por
+      left join props op on op.asiento_id = a.id
+      left join rens re on re.asiento_id = a.id
     order by a.numero
   `.execute(tx);
 }
@@ -1538,13 +1590,7 @@ export function listarPersonasParaSalida(usuario: ActorOperacion, id: string): P
   });
 }
 
-export function listarPropuestas(usuario: ActorOperacion, id: string, estado: string | null) {
-  const libroId = validar(identificador, id, 'libro_id');
-  const filtro = estado === null ? null : validar(z.enum(['pendiente', 'confirmada']), estado, 'estado');
-  return comoUsuario(usuario, async (tx) => {
-    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
-    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    const resultado = await sql<FilaPropuesta>`
+const SELECCION_PROPUESTAS = sql`
       select p.id, p.importacion_id, p.linea, p.fecha::text as fecha, p.concepto, p.sentido,
         p.importe::text as importe_centavos, p.cuenta_origen_id, p.contrapartida_id, c.codigo as contrapartida_codigo,
         origen.codigo as cuenta_origen_codigo, origen.nombre as cuenta_origen_nombre, c.nombre as contrapartida_nombre,
@@ -1565,24 +1611,22 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
         left join public.medios_pago mp on mp.id = p.medio_pago_id
         left join public.socios sp on sp.id = p.socio_id
         left join public.beneficiarios_retiros bp on bp.id = p.beneficiario_retiro_id
-      where p.libro_id = ${libroId}::uuid
-        and not p.descartada
-        and (${filtro}::text is null or p.estado = ${filtro}::text)
-      order by p.fecha, p.importacion_id, p.linea
-    `.execute(tx);
-    return resultado.rows.map(({
-      operacion_mp, canal_mp, medio_pago_id, medio_pago_nombre, medio_pago_estado, medio_pago_tipo_destino,
-      fudo_tipo, fudo_propina_centavos, fudo_venta_id, requiere_ia, fudo_detalle, cliente_cuenta_id, descartada, ...propuesta
-    }) => {
-      const detalle = fudo_detalle;
-      const estadoOrigen = typeof detalle?.estado_origen === 'string' && detalle.estado_origen.trim().length > 0
-        ? detalle.estado_origen.trim() : null;
-      const esEstadoInusual = estadoOrigen !== null && estadoOrigen.toLowerCase() !== 'cerrada';
-      const esAnulacionConsumoInterno = fudo_tipo === 'anulacion'
-        && Boolean(requiere_ia) && medio_pago_tipo_destino === 'consumo_interno' && propuesta.estado === 'pendiente';
-      const esVentaEliminadaFudo = (fudo_tipo === 'venta' || fudo_tipo === 'anulacion')
-        && Boolean(requiere_ia) && esEstadoInusual && !esAnulacionConsumoInterno && propuesta.estado === 'pendiente';
-      const medioEsConsumo = medio_pago_tipo_destino === 'consumo_interno';
+`;
+
+function mapearPropuestas(filas: FilaPropuesta[]) {
+  return filas.map(({
+    operacion_mp, canal_mp, medio_pago_id, medio_pago_nombre, medio_pago_estado, medio_pago_tipo_destino,
+    fudo_tipo, fudo_propina_centavos, fudo_venta_id, requiere_ia, fudo_detalle, cliente_cuenta_id, descartada, ...propuesta
+  }) => {
+    const detalle = fudo_detalle;
+    const estadoOrigen = typeof detalle?.estado_origen === 'string' && detalle.estado_origen.trim().length > 0
+      ? detalle.estado_origen.trim() : null;
+    const esEstadoInusual = estadoOrigen !== null && estadoOrigen.toLowerCase() !== 'cerrada';
+    const esAnulacionConsumoInterno = fudo_tipo === 'anulacion'
+      && Boolean(requiere_ia) && medio_pago_tipo_destino === 'consumo_interno' && propuesta.estado === 'pendiente';
+    const esVentaEliminadaFudo = (fudo_tipo === 'venta' || fudo_tipo === 'anulacion')
+      && Boolean(requiere_ia) && esEstadoInusual && !esAnulacionConsumoInterno && propuesta.estado === 'pendiente';
+    const medioEsConsumo = medio_pago_tipo_destino === 'consumo_interno';
       return {
         ...propuesta,
         ...(operacion_mp === null ? {} : { operacion_mp, canal_mp }),
@@ -1613,7 +1657,56 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
           propina_fudo_revisada: detalle?.propina_fudo_revisada === true,
         }),
       };
-    });
+  });
+}
+
+export function listarPropuestas(usuario: ActorOperacion, id: string, estado: string | null) {
+  const libroId = validar(identificador, id, 'libro_id');
+  const filtro = estado === null ? null : validar(z.enum(['pendiente', 'confirmada']), estado, 'estado');
+  return comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const resultado = await sql<FilaPropuesta>`
+      ${SELECCION_PROPUESTAS}
+      where p.libro_id = ${libroId}::uuid
+        and not p.descartada
+        and (${filtro}::text is null or p.estado = ${filtro}::text)
+      order by p.fecha, p.importacion_id, p.linea
+    `.execute(tx);
+    return mapearPropuestas(resultado.rows);
+  });
+}
+
+export function consultarBandeja(usuario: ActorOperacion, id: string, estado: 'pendiente' | 'confirmada') {
+  const libroId = validar(identificador, id, 'libro_id');
+  const filtro = validar(z.enum(['pendiente', 'confirmada']), estado, 'estado');
+  return comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const { rows: [fila] } = await sql<{
+      propuestas: FilaPropuesta[]; pendientes_total: number; ultimo_mes: string | null;
+    }>`
+      select
+        coalesce((
+          select jsonb_agg(x)
+          from (
+            ${SELECCION_PROPUESTAS}
+            where p.libro_id = ${libroId}::uuid
+              and not p.descartada
+              and p.estado = ${filtro}::text
+            order by p.fecha, p.importacion_id, p.linea
+          ) x
+        ), '[]'::jsonb) as propuestas,
+        (select count(*)::int from public.propuestas p
+          where p.libro_id = ${libroId}::uuid and p.estado = 'pendiente' and not p.descartada) as pendientes_total,
+        (select to_char(max(p.fecha), 'YYYY-MM') from public.propuestas p
+          where p.libro_id = ${libroId}::uuid and not p.descartada) as ultimo_mes
+    `.execute(tx);
+    return {
+      propuestas: mapearPropuestas(fila.propuestas),
+      pendientes_total: fila.pendientes_total,
+      ultimo_mes: fila.ultimo_mes,
+    };
   });
 }
 

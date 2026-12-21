@@ -3,6 +3,7 @@ import {
   type ActorOperacion, type InicioNegocio,
 } from '@finperz/motor';
 import type { Cuestionario } from './empezar/cuestionario';
+import { listarLibrosVisibles } from './libro-actual';
 
 
 export type PendienteDelTablero = { codigo: 'stock' | 'datos_fiscales' | 'otras_empresas' | 'profesional'; texto: string; enlace?: { texto: string; ruta: string } };
@@ -22,6 +23,7 @@ export type Tablero = {
   abierto: boolean;
   mostrarInicioModular: boolean;
   inicio: InicioNegocio | null;
+  pendientesBandeja: number;
 };
 
 const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -55,18 +57,26 @@ export async function cargarTablero(
   cuestionario: Cuestionario | null,
   mesSolicitado?: string | null,
 ): Promise<Tablero> {
-  const sujeto = (await consultarSujeto(persona, sujetoId, null)) as unknown as {
-    id: string; nombre: string; cuit: string | null; tipo_negocio?: string | null; libros: { id: string }[];
-  };
-  const libroId = sujeto.libros[0].id;
-  const [apertura, negocios] = await Promise.all([
-    consultarApertura(persona, libroId) as Promise<{ abierto: boolean; fecha_arranque?: string }>,
+  const delCuestionario = cuestionario?.sujeto?.id === sujetoId
+    ? cuestionario.sujeto as unknown as { id: string; nombre: string; cuit: string | null; libro_id?: string }
+    : null;
+  const [sujeto, negocios, puedeAprobarCierre, librosVisibles] = await Promise.all([
+    delCuestionario?.libro_id
+      ? Promise.resolve({ id: delCuestionario.id, nombre: delCuestionario.nombre, cuit: delCuestionario.cuit, libros: [{ id: delCuestionario.libro_id }] })
+      : consultarSujeto(persona, sujetoId, null) as unknown as Promise<{
+          id: string; nombre: string; cuit: string | null; libros: { id: string }[];
+        }>,
     negociosVisibles(persona),
+    puede(persona, sujetoId, 'aprobar_cierre'),
+    listarLibrosVisibles(persona),
   ]);
+  const libroId = sujeto.libros[0].id;
+  const apertura = await consultarApertura(persona, libroId) as { abierto: boolean; fecha_arranque?: string };
   const esDueno = cuestionario?.sujeto?.id === sujeto.id;
   const base = {
     sujetoId: sujeto.id, libroId, negocio: sujeto.nombre, negocios, esDueno,
-    apruebaCierre: esDueno || await puede(persona, sujeto.id, 'aprobar_cierre'),
+    apruebaCierre: esDueno || puedeAprobarCierre,
+    pendientesBandeja: librosVisibles.find((l) => l.libroId === libroId)?.pendientes ?? 0,
   };
   if (!apertura.abierto) {
     return {

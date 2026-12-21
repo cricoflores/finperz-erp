@@ -42,10 +42,7 @@ export interface Modelo {
 
 let conexion: Kysely<Modelo> | undefined;
 
-async function conRol<T>(
-  rol: 'authenticated' | 'finperz_cotizador' | 'finperz_aprobador' | 'finperz_mcp',
-  operacion: (tx: Transaction<Modelo>) => Promise<T>,
-) {
+function obtenerConexion() {
   if (!conexion) {
     const { href, opciones } = opcionesConexionMotor(
       process.env.FINPERZ_DATABASE_URL,
@@ -55,9 +52,15 @@ async function conRol<T>(
       dialect: new PostgresJSDialect({ postgres: postgres(href, opciones) }),
     });
   }
+  return conexion;
+}
 
-  return conexion.transaction().execute(async (tx) => {
-    await sql`set local role ${sql.id(rol)}`.execute(tx);
+async function conRol<T>(
+  rol: 'authenticated' | 'finperz_cotizador' | 'finperz_aprobador' | 'finperz_mcp',
+  operacion: (tx: Transaction<Modelo>) => Promise<T>,
+) {
+  return obtenerConexion().transaction().execute(async (tx) => {
+    await sql`select set_config('role', ${rol}, true)`.execute(tx);
     return operacion(tx);
   });
 }
@@ -67,12 +70,12 @@ function conIdentidad<T>(
   rol: 'authenticated' | 'finperz_cotizador' | 'finperz_aprobador',
   operacion: (tx: Transaction<Modelo>) => Promise<T>,
 ) {
-  return conRol(rol, async (tx) => {
-    const { actor_tipo, canal, credencial_id, agente_id } = usuario.contexto;
-    const identidad = JSON.stringify({
-      sub: usuario.id, role: 'authenticated', aal: 'aal2', actor_tipo, canal, credencial_id, agente_id,
-    });
-    await sql`select set_config('request.jwt.claims', ${identidad}, true)`.execute(tx);
+  const { actor_tipo, canal, credencial_id, agente_id } = usuario.contexto;
+  const identidad = JSON.stringify({
+    sub: usuario.id, role: 'authenticated', aal: 'aal2', actor_tipo, canal, credencial_id, agente_id,
+  });
+  return obtenerConexion().transaction().execute(async (tx) => {
+    await sql`select set_config('role', ${rol}, true), set_config('request.jwt.claims', ${identidad}, true)`.execute(tx);
     return operacion(tx);
   });
 }

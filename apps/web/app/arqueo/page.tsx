@@ -26,20 +26,23 @@ export default async function PaginaArqueo({ searchParams }: {
   if (!activo) redirect('/');
   const { libroId, monedaBase, negocio, sujetoId } = activo;
   const mes = esMesValido(query.mes) ? query.mes : mesArgentinoActual();
-  const puedeRegistrar = await consultarPermiso(persona, sujetoId, 'confirmar_propuestas')
-    .then(() => true)
-    .catch((error: unknown) => {
-      if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
-      throw error;
-    });
   const fechaPreferida = fechaPorDefecto(mes);
-  let datos = await listarArqueosCaja(persona, libroId, mes, fechaPreferida);
+  const [puedeRegistrar, datosPreferidos] = await Promise.all([
+    consultarPermiso(persona, sujetoId, 'confirmar_propuestas')
+      .then(() => true)
+      .catch((error: unknown) => {
+        if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
+        throw error;
+      }),
+    listarArqueosCaja(persona, libroId, mes, fechaPreferida),
+  ]);
+  let datos = datosPreferidos;
   const fechaInicial = fechaPreferida < datos.fecha_arranque ? datos.fecha_arranque : fechaPreferida;
   if (fechaInicial !== fechaPreferida) datos = await listarArqueosCaja(persona, libroId, mes, fechaInicial);
   const dinero = (valor: string, conSigno = false) => formatearCentavos(valor, { moneda: monedaBase, conSigno });
 
   return (
-    <DisposicionLibro persona={persona} libroId={libroId} sujetoId={sujetoId} mes={mes}>
+    <DisposicionLibro libroId={libroId} sujetoId={sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes} mes={mes}>
       <VistaDeSesion>
         <p className="etiqueta">/ Arqueos de caja · {negocio} :</p>
         <h1 className="titulo">Arqueos de {nombreMes(mes)}</h1>

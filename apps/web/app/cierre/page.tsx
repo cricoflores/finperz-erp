@@ -30,6 +30,9 @@ export default async function PaginaCierre({ searchParams }: {
     }
   };
 
+  const factorPendiente = (await authDePantalla()).mfa.listFactors()
+    .then((resultado) => resultado.data?.totp[0]?.id)
+    .catch(() => undefined);
   const [periodo, pendientes, puedeAprobar, puedePreparar] = await Promise.all([
     consultarPeriodo(persona, libroId, mes),
     consultarPendientesCierre(persona, libroId, mes).catch((error: unknown) => {
@@ -39,16 +42,14 @@ export default async function PaginaCierre({ searchParams }: {
     puede('aprobar_cierre'),
     puede('confirmar_propuestas'),
   ]);
-  const factor = puedeAprobar && periodo.estado !== 'cerrado'
-    ? (await (await authDePantalla()).mfa.listFactors()).data?.totp[0]?.id
-    : undefined;
+  const factor = puedeAprobar && periodo.estado !== 'cerrado' ? await factorPendiente : undefined;
   const cerrado = periodo.estado === 'cerrado' && 'aprobado_en' in periodo
     ? { por: periodo.nombre_aprobador, cuando: periodo.aprobado_en }
     : null;
   const pedidoInicial = periodo.estado === 'listo_para_cerrar' && 'id' in periodo ? periodo.id : undefined;
 
   return (
-    <DisposicionLibro persona={persona} libroId={libroId} sujetoId={sujetoId} mes={mes}>
+    <DisposicionLibro libroId={libroId} sujetoId={sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes} mes={mes}>
       <VistaDeSesion>
         <p className="etiqueta">/ Cierre del mes · {negocio} :</p>
         <h1 className="titulo">Cierre de {nombreMes(mes)}</h1>
