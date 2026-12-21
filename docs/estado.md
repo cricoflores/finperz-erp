@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 21/12/2026, después de mergear #189 (maqueta del menú por secciones) y #192 (menú lateral por secciones, ficha #190).
+- **Actualizado:** 21/12/2026, después de mergear #194 (selector de empresas en dos piezas, ficha #191).
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -13,6 +13,7 @@
 ## Mergeado el 21/12
 | Qué | Issue | PR | Commit en `main` |
 |---|---|---|---|
+| Selector de empresas en dos piezas (tirita + desplegable), sin duplicado en Inicio | #191 | #194 | `8e40c37` |
 | Menú lateral por secciones, «Mis tenencias» desplegable y destinos próximos | #190 | #192 | `7500b7c` |
 | Maqueta del menú por secciones y del selector de empresas | — | #189 | `12e450d` |
 | Menú lateral en la app real (reemplaza los botones píldora del Inicio) | #180 | #183 | `fed0f9e223e5d1e5f5d11d98247c7105bd4a3e9e` |
@@ -24,6 +25,11 @@ Sobre el #187, para quien retome:
 - **Desvío aceptado por el CTO:** `leerAsientos` quedó en 22,7 ms (medición del CTO) / 29,8 ms (del Arquitecto) contra el `< 15 ms` que pedía la ficha, viniendo de 326 ms en el mismo entorno. No se consideró bloqueo.
 - **Dos correcciones durante la revisión:** la prueba `tests/garantias/rendimiento.test.ts` cargaba datos sintéticos con `session_replication_role = replica` y dejaba la base inconsistente, lo que rompía `pnpm test:copias` (`be5ff00`); y `loading.tsx` destapó un defecto real del formulario de `/empezar/primer-dia`, que se pintaba antes de hidratar y perdía lo que la persona escribía, arreglado con `<fieldset className="campo" disabled={!hidratado}>` (`e49d287`).
 - **Región de Vercel:** `apps/web/vercel.json` fija `gru1` (San Pablo). Antes las funciones corrían en `iad1` (Washington) contra una base en `sa-east-1`. En plan Hobby se puede elegir **una sola** región; con más de una el deploy falla antes de compilar.
+
+## Spike de Laravel Rust (21/12, no se mergea)
+- Cristian preguntó por **Laravel Rust** (beta del 1/12/2026, full-stack en Rust sobre Axum/Tokio) y aprobó probarlo como evaluación aparte. Ficha #195, PR #196 **en borrador y sin mergear**: el entregable es `spikes/laravel-rust/INFORME.md`.
+- **Decisión del CTO: no se cambia el stack.** Seguimos con Next.js + Supabase. Queda como candidato a reevaluar si Laravel Rust llega a estable.
+- **Cuidado con los números del informe:** la auditoría del Arquitecto encontró que el 1,8× de throughput y el p95 14 veces menor salen de una comparación despareja (Next en un proceso contra 4 núcleos de Tokio, ambos saturados a 1000 rps, y Next con gzip y ETag que el lado Rust no tenía). Sin saturar fueron 2,77 ms contra 4,75 ms. Sí son creíbles los tiempos de compilación (4m39s en frío), el binario de 41 MB y las brechas: falta auth Supabase/JWT, RLS por sesión de Postgres (el pool se comparte entre pedidos) y multiempresa.
 
 ## Mergeado el 20/12
 | Qué | Issue | PR | Commit en `main` |
