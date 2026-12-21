@@ -13,6 +13,12 @@ type Destino = {
   numero?: number;
 };
 
+type DestinoProximo = {
+  clave: string;
+  etiqueta: string;
+  icono?: ReactNode;
+};
+
 function IconoInicio() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -29,6 +35,59 @@ function IconoBandeja() {
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M4 5.5h16v13H4z" />
       <path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20" />
+    </svg>
+  );
+}
+
+function IconoResumen() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="4" y="4.5" width="16" height="15" rx="2" />
+      <path d="M8 9h8M8 12.5h8M8 16h5" />
+    </svg>
+  );
+}
+
+function IconoTenencias() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 4 3.5 8.5 12 13l8.5-4.5z" />
+      <path d="m3.5 12.5 8.5 4.5 8.5-4.5M3.5 16.5 12 21l8.5-4.5" />
+    </svg>
+  );
+}
+
+function IconoCompras() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 7.5h16M4 7.5l2 12h12l2-12M9 11v4M15 11v4M8 7.5 9.5 4h5L16 7.5" />
+    </svg>
+  );
+}
+
+function IconoVentas() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 4.5h12v15l-3-2-3 2-3-2-3 2z" />
+      <path d="M9 9h6M9 12.5h6" />
+    </svg>
+  );
+}
+
+function IconoVarios() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="6" cy="12" r="1.4" />
+      <circle cx="12" cy="12" r="1.4" />
+      <circle cx="18" cy="12" r="1.4" />
+    </svg>
+  );
+}
+
+function IconoBanco() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3.5 9.5h17M5 9.5 12 5l7 4.5M6.5 9.5v7M10 9.5v7M14 9.5v7M17.5 9.5v7M4.5 19h15" />
     </svg>
   );
 }
@@ -113,6 +172,38 @@ function IconoMenu() {
   );
 }
 
+const DESTINO_BANCOS: DestinoProximo = { clave: 'bancos', etiqueta: 'Bancos', icono: <IconoBanco /> };
+
+const SUBITEMS_TENENCIAS: DestinoProximo[] = [
+  { clave: 'cajas', etiqueta: 'Cajas' },
+  DESTINO_BANCOS,
+  { clave: 'plataformas-cobro', etiqueta: 'Plataformas de cobro' },
+  { clave: 'plataformas-venta', etiqueta: 'Plataformas de venta' },
+  { clave: 'deliverys', etiqueta: 'Deliverys' },
+  { clave: 'cheques-propios', etiqueta: 'Cheques propios' },
+  { clave: 'cheques-terceros', etiqueta: 'Cheques de terceros' },
+];
+
+const RESTO_PROXIMOS: DestinoProximo[] = [
+  { clave: 'compras', etiqueta: 'Compras', icono: <IconoCompras /> },
+  { clave: 'ventas', etiqueta: 'Ventas', icono: <IconoVentas /> },
+  { clave: 'financieros-varios', etiqueta: 'Movimientos financieros varios', icono: <IconoVarios /> },
+];
+
+function ItemProximo({ destino, subitem = false }: { destino: DestinoProximo; subitem?: boolean }) {
+  return (
+    <span
+      className={subitem ? 'menu-lateral-subitem menu-lateral-proximo' : 'menu-lateral-item menu-lateral-proximo'}
+      data-proximo="true"
+    >
+      {!subitem && destino.icono}
+      <span>{destino.etiqueta}</span>
+      <span className="solo-lectura">, no disponible todavía</span>
+      <span className="menu-lateral-proximo-marca" aria-hidden="true">Próximo</span>
+    </span>
+  );
+}
+
 export function MenuLateral({
   libroId,
   sujetoId,
@@ -128,9 +219,15 @@ export function MenuLateral({
 }) {
   const ruta = usePathname() ?? '';
   const [abierto, setAbierto] = useState(false);
+  const [tenenciasAbiertas, setTenenciasAbiertas] = useState(true);
 
   useEffect(() => {
     setAbierto(false);
+    const alEscape = (evento: KeyboardEvent) => {
+      if (evento.key === 'Escape') setAbierto(false);
+    };
+    document.addEventListener('keydown', alEscape);
+    return () => document.removeEventListener('keydown', alEscape);
   }, [ruta]);
 
   const conQuery = (rutaBase: string, params: Record<string, string | undefined>) => {
@@ -162,13 +259,13 @@ export function MenuLateral({
     {
       clave: 'movimientos',
       href: conQuery('/movimientos', { libro: libroId }),
-      etiqueta: 'Movimientos',
+      etiqueta: 'Libro diario',
       icono: <IconoMovimientos />,
     },
     {
       clave: 'mayor',
       href: conQuery('/mayor', { libro: libroId, mes }),
-      etiqueta: 'Mayor',
+      etiqueta: 'Libro mayor',
       icono: <IconoMayor />,
     },
     {
@@ -180,7 +277,8 @@ export function MenuLateral({
     {
       clave: 'importar-fudo',
       href: conQuery('/importar/fudo', { libro: libroId }),
-      etiqueta: 'Importar Fudo',
+      etiqueta: 'Punto de venta → Fudo',
+      ariaLabel: 'Importar Fudo',
       icono: <IconoImportarFudo />,
     },
     {
@@ -219,6 +317,22 @@ export function MenuLateral({
     return ruta === `/${clave}` || ruta.startsWith(`/${clave}/`);
   };
 
+  const item = (clave: string) => {
+    const destino = destinos.find((d) => d.clave === clave)!;
+    return (
+      <Link
+        className="menu-lateral-item"
+        href={destino.href}
+        aria-label={destino.ariaLabel}
+        aria-current={activa(destino.clave) ? 'page' : undefined}
+      >
+        {destino.icono}
+        <span>{destino.etiqueta}</span>
+        {destino.numero !== undefined && <span className="menu-lateral-num">{destino.numero}</span>}
+      </Link>
+    );
+  };
+
   return (
     <aside className="menu-lateral">
       <button
@@ -232,19 +346,96 @@ export function MenuLateral({
         <span>Menú</span>
       </button>
       <nav id="menu-lateral-negocio" className="menu-lateral-nav" data-abierto={abierto} aria-label="Menú del negocio">
-        {destinos.map((destino) => (
-          <Link
-            key={destino.clave}
-            className="menu-lateral-item"
-            href={destino.href}
-            aria-label={destino.ariaLabel}
-            aria-current={activa(destino.clave) ? 'page' : undefined}
-          >
-            {destino.icono}
-            <span>{destino.etiqueta}</span>
-            {destino.numero !== undefined && <span className="menu-lateral-num">{destino.numero}</span>}
-          </Link>
-        ))}
+        <section className="menu-lateral-seccion">
+          <ul className="menu-lateral-lista">
+            <li>{item('inicio')}</li>
+            <li>{item('bandeja')}</li>
+          </ul>
+        </section>
+
+        <section className="menu-lateral-seccion">
+          <div className="menu-lateral-grupo-cab">
+            <h2 className="menu-lateral-titulo">MAPA DE MOVIMIENTOS</h2>
+          </div>
+          <ul className="menu-lateral-lista">
+            <li>
+              <ItemProximo destino={{ clave: 'resumen', etiqueta: 'El resumen con los movimientos posibles', icono: <IconoResumen /> }} />
+            </li>
+          </ul>
+        </section>
+
+        <section className="menu-lateral-seccion">
+          <div className="menu-lateral-grupo-cab">
+            <h2 className="menu-lateral-titulo">FINANZAS</h2>
+          </div>
+          <ul className="menu-lateral-lista">
+            <li>
+              <button
+                type="button"
+                className="menu-lateral-item menu-lateral-toggle"
+                aria-expanded={tenenciasAbiertas}
+                aria-controls="menu-lateral-tenencias"
+                onClick={() => setTenenciasAbiertas((valor) => !valor)}
+              >
+                <IconoTenencias />
+                <span>Mis tenencias</span>
+                <svg className="menu-lateral-flecha" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m7 10 5 5 5-5" />
+                </svg>
+              </button>
+              <ul id="menu-lateral-tenencias" className="menu-lateral-subnivel" hidden={!tenenciasAbiertas}>
+                {SUBITEMS_TENENCIAS.map((destino) => (
+                  <li key={destino.clave}><ItemProximo destino={destino} subitem /></li>
+                ))}
+              </ul>
+            </li>
+            <li><ItemProximo destino={RESTO_PROXIMOS[0]} /></li>
+            <li><ItemProximo destino={RESTO_PROXIMOS[1]} /></li>
+            <li>{item('arqueo')}</li>
+            <li><ItemProximo destino={RESTO_PROXIMOS[2]} /></li>
+          </ul>
+        </section>
+
+        <section className="menu-lateral-seccion">
+          <div className="menu-lateral-grupo-cab">
+            <h2 className="menu-lateral-titulo">CONTABILIDAD Y REPORTES</h2>
+          </div>
+          <ul className="menu-lateral-lista">
+            <li>{item('movimientos')}</li>
+            <li>{item('mayor')}</li>
+            <li>{item('resultado')}</li>
+            <li>{item('cierre')}</li>
+          </ul>
+        </section>
+
+        <section className="menu-lateral-seccion">
+          <div className="menu-lateral-grupo-cab">
+            <h2 className="menu-lateral-titulo">IMPORTADORES</h2>
+            <p className="menu-lateral-desc">Subir un archivo a mano</p>
+          </div>
+          <ul className="menu-lateral-lista">
+            <li>{item('importar-fudo')}</li>
+            <li><ItemProximo destino={DESTINO_BANCOS} /></li>
+          </ul>
+        </section>
+
+        <section className="menu-lateral-seccion">
+          <div className="menu-lateral-grupo-cab">
+            <h2 className="menu-lateral-titulo">CONECTORES</h2>
+            <p className="menu-lateral-desc">Conexiones automáticas con clave</p>
+          </div>
+          <p className="menu-lateral-aviso">Todavía sin conexiones automáticas · llega en R2</p>
+        </section>
+
+        <section className="menu-lateral-seccion">
+          <div className="menu-lateral-grupo-cab">
+            <h2 className="menu-lateral-titulo">CONFIGURACIÓN</h2>
+          </div>
+          <ul className="menu-lateral-lista">
+            <li>{item('configuracion/medios-pago')}</li>
+            {esDueno && <li>{item('configuracion/cuentas/nueva')}</li>}
+          </ul>
+        </section>
       </nav>
     </aside>
   );
