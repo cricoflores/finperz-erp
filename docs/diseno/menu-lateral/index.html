@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="es-AR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Menú lateral y selector de empresas · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="logo-cafe" viewBox="0 0 32 32">
+    <path d="M8.5 13.5h13v5.6a5.8 5.8 0 0 1-5.8 5.8h-1.4a5.8 5.8 0 0 1-5.8-5.8z" fill="currentColor"/>
+    <path d="M21.5 15.4h1.9a2.9 2.9 0 0 1 0 5.8h-1.9" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M12.5 10.2c0-1.7 1.8-2.1 1.8-4M17 10.2c0-1.7 1.8-2.1 1.8-4" fill="none" stroke="var(--fuego)" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-pan" viewBox="0 0 32 32">
+    <path d="M5.8 18.3c0-4.8 4.3-7.9 10.2-7.9s10.2 3.1 10.2 7.9c0 2.4-1.8 3.9-4.5 3.9H10.3c-2.7 0-4.5-1.5-4.5-3.9z" fill="currentColor"/>
+    <path d="M10.8 15.2l2.5 4.1M15.1 13.5l2.9 4.6M19.5 15l2.3 3.4" fill="none" stroke="var(--fuego)" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-almacen" viewBox="0 0 32 32">
+    <path d="M7.4 11.2h17.2l-1.6 12.3H9z" fill="currentColor"/>
+    <path d="M11.6 11.2V9.5a4.4 4.4 0 0 1 8.8 0v1.7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-estudio" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="m20.6 11.4-2.7 6.5-6.5 2.7 2.7-6.5z" fill="var(--fuego)" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+    <circle cx="16" cy="16" r="1.3" fill="var(--piedra-raised)" stroke="currentColor" stroke-width="1"/>
+  </symbol>
+  <symbol id="i-resumen" viewBox="0 0 24 24">
+    <circle cx="5" cy="7" r="1.5"/><circle cx="5" cy="17" r="1.5"/><circle cx="19" cy="12" r="1.7"/>
+    <path d="M6.5 7.6H10l3.3 4.4h4.2M6.5 16.4H10l3.3-4.4"/>
+  </symbol>
+  <symbol id="i-tenencias" viewBox="0 0 24 24">
+    <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h10A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-10A2.5 2.5 0 0 1 4 16.5z"/>
+    <path d="M15.5 10.5H20v4h-4.5a2 2 0 0 1 0-4z"/>
+  </symbol>
+  <symbol id="i-compras" viewBox="0 0 24 24">
+    <path d="M5.5 8.5h13l1 10.5h-15z"/><path d="M9 8.5V6.8a3 3 0 0 1 6 0v1.7"/>
+  </symbol>
+  <symbol id="i-ventas" viewBox="0 0 24 24">
+    <path d="M6 3.8h12v16.7l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z"/>
+    <path d="M9 8.4h6M9 12h6M9 15.6h3.5"/>
+  </symbol>
+  <symbol id="i-arqueos" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10.3h17M9.5 14.2h5"/>
+  </symbol>
+  <symbol id="i-varios" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-diario" viewBox="0 0 24 24">
+    <path d="M6.5 4H18a1 1 0 0 1 1 1v14.5H7a2.5 2.5 0 0 1-2.5-2.5V6.5A2.5 2.5 0 0 1 6.5 4z"/>
+    <path d="M4.5 16.5H19M8.5 8.2h6.5M8.5 11.6h4.5"/>
+  </symbol>
+  <symbol id="i-mayor" viewBox="0 0 24 24">
+    <path d="M5 4.5h13.5v15H6.5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z"/>
+    <path d="M4.5 17.5a2 2 0 0 1 2-2h12M8.5 8h6M8.5 11.5h4"/>
+  </symbol>
+  <symbol id="i-resultado" viewBox="0 0 24 24">
+    <path d="M4 19.5h16"/><path d="M7.5 19.5v-6M12 19.5V6.5M16.5 19.5V11"/>
+  </symbol>
+  <symbol id="i-importar" viewBox="0 0 24 24">
+    <path d="M12 14.5V4M8.5 7.5 12 4l3.5 3.5"/><path d="M5 14v4.5h14V14"/>
+  </symbol>
+  <symbol id="i-pos" viewBox="0 0 24 24">
+    <rect x="5" y="3.5" width="14" height="17" rx="2"/>
+    <path d="M8.5 7.5h7M8.5 11.5h2M13 11.5h2.5M8.5 15.5h7"/>
+  </symbol>
+  <symbol id="i-banco" viewBox="0 0 24 24">
+    <path d="M3.5 9.5 12 4l8.5 5.5z"/>
+    <path d="M5.5 10.5v6M10 10.5v6M14 10.5v6M18.5 10.5v6M3.5 19.5h17"/>
+  </symbol>
+  <symbol id="i-conector" viewBox="0 0 24 24">
+    <path d="m9.5 14.5 5-5"/>
+    <path d="M11.5 7.5 13 6a3 3 0 0 1 4.2 4.2l-1.5 1.5M12.5 16.5 11 18a3 3 0 0 1-4.2-4.2l1.5-1.5"/>
+  </symbol>
+  <symbol id="i-chebron" viewBox="0 0 24 24">
+    <path d="m7 9.5 5 5 5-5"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24">
+    <path d="m5 12.5 4.2 4.2L19 6.8"/>
+  </symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.2M12 16v.2"/>
+  </symbol>
+</svg>
+
+<header class="cabecera-maqueta">
+  <div class="cabecera-texto">
+    <span class="cabecera-etiqueta">Maqueta</span>
+    <h1 class="cabecera-titulo">Menú lateral y selector de empresas</h1>
+    <span class="cabecera-nota">Datos y logos inventados</span>
+  </div>
+  <button class="tema" type="button" aria-label="Cambiar a modo claro" title="Modo claro"></button>
+</header>
+
+<main class="pagina">
+
+  <!-- 01 · Selector cerrado, Mis tenencias desplegado, activo en Bancos -->
+  <figure class="lamina">
+    <figcaption class="lamina-pie">
+      <span class="lamina-num">01</span>
+      <span><strong>Selector de empresas cerrado</strong> · «Mis tenencias» desplegado · Ítem activo: <strong>Bancos</strong></span>
+    </figcaption>
+
+    <div class="app-marco">
+      <nav class="rail-empresas" aria-label="Empresas">
+        <button class="rail-empresa" type="button" aria-label="Café Ejemplo, empresa activa" title="Café Ejemplo" aria-pressed="true">
+          <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+        </button>
+        <button class="rail-empresa" type="button" aria-label="Panadería Ejemplo" title="Panadería Ejemplo" aria-pressed="false">
+          <span class="empresa-logo logo-pan" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-pan"/></svg></span>
+        </button>
+        <button class="rail-empresa" type="button" aria-label="Almacén Ejemplo" title="Almacén Ejemplo" aria-pressed="false">
+          <span class="empresa-logo logo-almacen" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-almacen"/></svg></span>
+        </button>
+        <button class="rail-empresa" type="button" aria-label="Estudio Ejemplo" title="Estudio Ejemplo" aria-pressed="false">
+          <span class="empresa-logo logo-estudio" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-estudio"/></svg></span>
+        </button>
+      </nav>
+
+      <aside class="menu-lateral">
+        <a class="marca" href="#" aria-label="finperz">finperz</a>
+
+        <div class="selector-empresa" data-abierto="false">
+          <button class="selector-actual" type="button" aria-expanded="false" aria-haspopup="listbox">
+            <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+            <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
+            <svg class="ico ico-chebron" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chebron"/></svg>
+          </button>
+        </div>
+
+        <nav class="menu-nav" aria-label="Menú de Café Ejemplo">
+          <section class="menu-grupo">
+            <div class="menu-grupo-cab"><h2 class="menu-grupo-titulo">MAPA DE MOVIMIENTOS</h2></div>
+            <ul class="menu-lista">
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-resumen"/></svg>
+                  <span>El resumen con los movimientos posibles</span>
+                </a>
+              </li>
+            </ul>
+          </section>
+
+          <section class="menu-grupo">
+            <div class="menu-grupo-cab"><h2 class="menu-grupo-titulo">FINANZAS</h2></div>
+            <ul class="menu-lista">
+              <li>
+                <button class="menu-item menu-toggle" type="button" aria-expanded="true">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tenencias"/></svg>
+                  <span>Mis tenencias</span>
+                  <svg class="ico ico-chebron" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chebron"/></svg>
+                </button>
+                <ul class="menu-subnivel">
+                  <li><a class="menu-subitem" href="#">Cajas</a></li>
+                  <li><a class="menu-subitem" href="#" aria-current="page">Bancos</a></li>
+                  <li><a class="menu-subitem" href="#">Plataformas de cobro</a></li>
+                  <li><a class="menu-subitem" href="#">Plataformas de venta</a></li>
+                  <li><a class="menu-subitem" href="#">Deliverys</a></li>
+                  <li><a class="menu-subitem" href="#">Cheques propios</a></li>
+                  <li><a class="menu-subitem" href="#">Cheques de terceros</a></li>
+                </ul>
+              </li>
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-compras"/></svg>
+                  <span>Compras</span>
+                </a>
+              </li>
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ventas"/></svg>
+                  <span>Ventas</span>
+                </a>
+              </li>
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arqueos"/></svg>
+                  <span>Arqueos de caja</span>
+                </a>
+              </li>
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-varios"/></svg>
+                  <span>Movimientos financieros varios</span>
+                </a>
+              </li>
+            </ul>
+          </section>
+
+          <section class="menu-grupo">
+            <div class="menu-grupo-cab"><h2 class="menu-grupo-titulo">CONTABILIDAD Y REPORTES</h2></div>
+            <ul class="menu-lista">
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-diario"/></svg>
+                  <span>Libro diario</span>
+                </a>
+              </li>
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mayor"/></svg>
+                  <span>Libro mayor</span>
+                </a>
+              </li>
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-resultado"/></svg>
+                  <span>Resultado</span>
+                </a>
+              </li>
+            </ul>
+          </section>
+
+          <section class="menu-grupo">
+            <div class="menu-grupo-cab">
+              <h2 class="menu-grupo-titulo">IMPORTADORES</h2>
+              <p class="menu-grupo-desc">Subir un archivo a mano</p>
+            </div>
+            <ul class="menu-lista">
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pos"/></svg>
+                  <span>Punto de venta → Fudo</span>
+                </a>
+              </li>
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-banco"/></svg>
+                  <span>Bancos</span>
+                </a>
+              </li>
+            </ul>
+          </section>
+
+          <section class="menu-grupo">
+            <div class="menu-grupo-cab">
+              <h2 class="menu-grupo-titulo">CONECTORES</h2>
+              <p class="menu-grupo-desc">Conexiones automáticas con clave</p>
+            </div>
+            <ul class="menu-conectores">
+              <li class="conector" data-estado="ok">
+                <span class="conector-logo" aria-hidden="true">F</span>
+                <span class="conector-nombre">Fudo</span>
+                <span class="conector-estado"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Conectado</span>
+              </li>
+              <li class="conector" data-estado="ok">
+                <span class="conector-logo" aria-hidden="true">MP</span>
+                <span class="conector-nombre">Mercado Pago</span>
+                <span class="conector-estado"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Conectado</span>
+              </li>
+              <li class="conector" data-estado="aviso">
+                <span class="conector-logo" aria-hidden="true">B</span>
+                <span class="conector-nombre">Banco Norte</span>
+                <span class="conector-estado"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>Falta autorizar</span>
+              </li>
+            </ul>
+          </section>
+        </nav>
+      </aside>
+
+      <div class="panel-principal" role="region" aria-label="Vista de Bancos">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Mis tenencias · Bancos :</p>
+            <h2 class="pantalla-titulo">Bancos</h2>
+            <p class="panel-bajada">Las cuentas bancarias que forman parte de tu libro, con su saldo y sus últimos movimientos.</p>
+          </div>
+          <span class="boton-sec"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-importar"/></svg>Importar extracto</span>
+        </header>
+
+        <section class="rejilla-cuentas" aria-label="Cuentas bancarias de ejemplo">
+          <article class="tarjeta">
+            <div class="cuenta-cab">
+              <span class="empresa-logo logo-banco" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><use href="#i-banco"/></svg></span>
+              <div>
+                <h3>Banco Norte</h3>
+                <p>Cuenta corriente · 1.1.02</p>
+              </div>
+            </div>
+            <p class="cuenta-etiqueta">/ Saldo al 30/11 :</p>
+            <p class="cuenta-saldo">$ 1.284.350,00</p>
+            <p class="cuenta-nota">Coincide con el extracto de noviembre.</p>
+          </article>
+
+          <article class="tarjeta">
+            <div class="cuenta-cab">
+              <span class="empresa-logo logo-banco" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><use href="#i-banco"/></svg></span>
+              <div>
+                <h3>Banco Digital</h3>
+                <p>Caja de ahorro · 1.1.03</p>
+              </div>
+            </div>
+            <p class="cuenta-etiqueta">/ Saldo al 30/11 :</p>
+            <p class="cuenta-saldo">$ 420.000,00</p>
+            <p class="cuenta-nota">Sin diferencias contra el extracto.</p>
+          </article>
+        </section>
+
+        <section class="tarjeta tarjeta-tabla" aria-label="Últimos movimientos">
+          <div class="tarjeta-cab">
+            <h3>Últimos movimientos</h3>
+            <span class="label">/ Noviembre 2026 :</span>
+          </div>
+          <div class="tabla-scroll">
+            <table class="tabla">
+              <thead>
+                <tr><th>Fecha</th><th>Detalle</th><th class="num">Importe</th></tr>
+              </thead>
+              <tbody>
+                <tr><td class="fecha">28/11</td><td>Transferencia de Panadería Ejemplo</td><td class="num">+ $ 240.000,00</td></tr>
+                <tr><td class="fecha">27/11</td><td>Pago a proveedor</td><td class="num negativo">− $ 86.450,00</td></tr>
+                <tr><td class="fecha">25/11</td><td>Comisión bancaria</td><td class="num negativo">− $ 12.500,00</td></tr>
+                <tr><td class="fecha">22/11</td><td>Depósito en efectivo</td><td class="num">+ $ 180.000,00</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <p class="panel-nota">Datos de ejemplo · noviembre 2026</p>
+      </div>
+    </div>
+  </figure>
+
+  <!-- 02 · Selector abierto, Mis tenencias colapsado, activo en El resumen -->
+  <figure class="lamina">
+    <figcaption class="lamina-pie">
+      <span class="lamina-num">02</span>
+      <span><strong>Selector de empresas abierto</strong> · «Mis tenencias» colapsado · Ítem activo: <strong>El resumen con los movimientos posibles</strong></span>
+    </figcaption>
+
+    <div class="app-marco">
+      <nav class="rail-empresas" aria-label="Empresas">
+        <button class="rail-empresa" type="button" aria-label="Café Ejemplo, empresa activa" title="Café Ejemplo" aria-pressed="true">
+          <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+        </button>
+        <button class="rail-empresa" type="button" aria-label="Panadería Ejemplo" title="Panadería Ejemplo" aria-pressed="false">
+          <span class="empresa-logo logo-pan" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-pan"/></svg></span>
+        </button>
+        <button class="rail-empresa" type="button" aria-label="Almacén Ejemplo" title="Almacén Ejemplo" aria-pressed="false">
+          <span class="empresa-logo logo-almacen" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-almacen"/></svg></span>
+        </button>
+        <button class="rail-empresa" type="button" aria-label="Estudio Ejemplo" title="Estudio Ejemplo" aria-pressed="false">
+          <span class="empresa-logo logo-estudio" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-estudio"/></svg></span>
+        </button>
+      </nav>
+
+      <aside class="menu-lateral">
+        <a class="marca" href="#" aria-label="finperz">finperz</a>
+
+        <div class="selector-empresa" data-abierto="true">
+          <button class="selector-actual" type="button" aria-expanded="true" aria-haspopup="listbox">
+            <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+            <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
+            <svg class="ico ico-chebron" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chebron"/></svg>
+          </button>
+
+          <ul class="selector-lista" aria-label="Elegir empresa">
+            <li class="selector-lista-titulo">Tus empresas</li>
+            <li>
+              <button class="selector-opcion" type="button" aria-pressed="true">
+                <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+                <span class="selector-opcion-texto"><strong>Café Ejemplo</strong><small>Gastronomía</small></span>
+                <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+              </button>
+            </li>
+            <li>
+              <button class="selector-opcion" type="button" aria-pressed="false">
+                <span class="empresa-logo logo-pan" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-pan"/></svg></span>
+                <span class="selector-opcion-texto"><strong>Panadería Ejemplo</strong><small>Panadería</small></span>
+                <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+              </button>
+            </li>
+            <li>
+              <button class="selector-opcion" type="button" aria-pressed="false">
+                <span class="empresa-logo logo-almacen" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-almacen"/></svg></span>
+                <span class="selector-opcion-texto"><strong>Almacén Ejemplo</strong><small>Almacén de barrio</small></span>
+                <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+              </button>
+            </li>
+            <li>
+              <button class="selector-opcion" type="button" aria-pressed="false">
+                <span class="empresa-logo logo-estudio" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-estudio"/></svg></span>
+                <span class="selector-opcion-texto"><strong>Estudio Ejemplo</strong><small>Estudio contable</small></span>
+                <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+              </button>
+            </li>
+          </ul>
+        </div>
+
+        <nav class="menu-nav" aria-label="Menú de Café Ejemplo">
+          <section class="menu-grupo">
+            <div class="menu-grupo-cab"><h2 class="menu-grupo-titulo">MAPA DE MOVIMIENTOS</h2></div>
+            <ul class="menu-lista">
+              <li>
+                <a class="menu-item" href="#" aria-current="page">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-resumen"/></svg>
+                  <span>El resumen con los movimientos posibles</span>
+                </a>
+              </li>
+            </ul>
+          </section>
+
+          <section class="menu-grupo">
+            <div class="menu-grupo-cab"><h2 class="menu-grupo-titulo">FINANZAS</h2></div>
+            <ul class="menu-lista">
+              <li>
+                <button class="menu-item menu-toggle" type="button" aria-expanded="false">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tenencias"/></svg>
+                  <span>Mis tenencias</span>
+                  <svg class="ico ico-chebron" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chebron"/></svg>
+                </button>
+              </li>
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-compras"/></svg>
+                  <span>Compras</span>
+                </a>
+              </li>
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ventas"/></svg>
+                  <span>Ventas</span>
+                </a>
+              </li>
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arqueos"/></svg>
+                  <span>Arqueos de caja</span>
+                </a>
+              </li>
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-varios"/></svg>
+                  <span>Movimientos financieros varios</span>
+                </a>
+              </li>
+            </ul>
+          </section>
+
+          <section class="menu-grupo">
+            <div class="menu-grupo-cab"><h2 class="menu-grupo-titulo">CONTABILIDAD Y REPORTES</h2></div>
+            <ul class="menu-lista">
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-diario"/></svg>
+                  <span>Libro diario</span>
+                </a>
+              </li>
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mayor"/></svg>
+                  <span>Libro mayor</span>
+                </a>
+              </li>
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-resultado"/></svg>
+                  <span>Resultado</span>
+                </a>
+              </li>
+            </ul>
+          </section>
+
+          <section class="menu-grupo">
+            <div class="menu-grupo-cab">
+              <h2 class="menu-grupo-titulo">IMPORTADORES</h2>
+              <p class="menu-grupo-desc">Subir un archivo a mano</p>
+            </div>
+            <ul class="menu-lista">
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pos"/></svg>
+                  <span>Punto de venta → Fudo</span>
+                </a>
+              </li>
+              <li>
+                <a class="menu-item" href="#">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-banco"/></svg>
+                  <span>Bancos</span>
+                </a>
+              </li>
+            </ul>
+          </section>
+
+          <section class="menu-grupo">
+            <div class="menu-grupo-cab">
+              <h2 class="menu-grupo-titulo">CONECTORES</h2>
+              <p class="menu-grupo-desc">Conexiones automáticas con clave</p>
+            </div>
+            <ul class="menu-conectores">
+              <li class="conector" data-estado="ok">
+                <span class="conector-logo" aria-hidden="true">F</span>
+                <span class="conector-nombre">Fudo</span>
+                <span class="conector-estado"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Conectado</span>
+              </li>
+              <li class="conector" data-estado="ok">
+                <span class="conector-logo" aria-hidden="true">MP</span>
+                <span class="conector-nombre">Mercado Pago</span>
+                <span class="conector-estado"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Conectado</span>
+              </li>
+              <li class="conector" data-estado="aviso">
+                <span class="conector-logo" aria-hidden="true">B</span>
+                <span class="conector-nombre">Banco Norte</span>
+                <span class="conector-estado"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>Falta autorizar</span>
+              </li>
+            </ul>
+          </section>
+        </nav>
+      </aside>
+
+      <div class="panel-principal" role="region" aria-label="Vista de Mapa de movimientos">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Mapa de movimientos :</p>
+            <h2 class="pantalla-titulo">El resumen con los movimientos posibles.</h2>
+            <p class="panel-bajada">Todo lo que puede entrar, salir o moverse entre tus cuentas, en un solo lugar.</p>
+          </div>
+        </header>
+
+        <section class="mapa-movs" aria-label="Tipos de movimiento">
+          <article class="tarjeta mov-card">
+            <p class="label">/ COBROS :</p>
+            <h3>Ventas y cobros</h3>
+            <p>Lo que vendés por punto de venta, QR, transferencia o billetera.</p>
+          </article>
+          <article class="tarjeta mov-card">
+            <p class="label">/ PAGOS :</p>
+            <h3>Compras y gastos</h3>
+            <p>Proveedores, servicios y gastos del día a día.</p>
+          </article>
+          <article class="tarjeta mov-card">
+            <p class="label">/ MOVIMIENTOS INTERNOS :</p>
+            <h3>Entre cuentas propias</h3>
+            <p>Cuando la plata pasa de una cuenta tuya a otra.</p>
+          </article>
+          <article class="tarjeta mov-card">
+            <p class="label">/ AJUSTES :</p>
+            <h3>Arqueos y diferencias</h3>
+            <p>Lo que no coincide al centavo, para revisar a tiempo.</p>
+          </article>
+        </section>
+
+        <section class="tarjeta orden-mes" aria-label="Orden del mes">
+          <div class="tarjeta-cab">
+            <h3>Cómo se ordena el mes</h3>
+            <span class="label">/ Cuatro pasos :</span>
+          </div>
+          <ol class="orden-pasos">
+            <li><span class="paso-n">01</span><strong>Entra la venta</strong><small>Cobros y ventas del día.</small></li>
+            <li><span class="paso-n">02</span><strong>Sale el gasto</strong><small>Compras, servicios y proveedores.</small></li>
+            <li><span class="paso-n">03</span><strong>Se mueve la plata</strong><small>Entre cuentas propias, sin resultado.</small></li>
+            <li><span class="paso-n">04</span><strong>Cierra el mes</strong><small>Todo cuadrado al centavo.</small></li>
+          </ol>
+        </section>
+
+        <p class="panel-nota">Datos de ejemplo · noviembre 2026</p>
+      </div>
+    </div>
+  </figure>
+
+  <section class="notas-maqueta" aria-label="Notas de la propuesta">
+    <div class="nota">
+      <p class="label">/ Empresas :</p>
+      <p>La tirita izquierda queda siempre visible; el selector de arriba muestra la activa y, abierto, lista las cuatro con su logo y nombre.</p>
+    </div>
+    <div class="nota">
+      <p class="label">/ Mis tenencias :</p>
+      <p>Se despliega con sus siete subniveles. «Bancos» también está en Importadores: las dos entradas llevan a la misma pantalla.</p>
+    </div>
+    <div class="nota">
+      <p class="label">/ Importadores y conectores :</p>
+      <p>Importadores es subir un archivo a mano; conectores es la conexión automática con clave, con su estado a la vista.</p>
+    </div>
+  </section>
+
+</main>
+
+</body>
+</html>
