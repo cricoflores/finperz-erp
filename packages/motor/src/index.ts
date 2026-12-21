@@ -683,7 +683,7 @@ export function consultarSujeto(usuario: ActorOperacion, id: string, enFecha: st
 }
 
 export type LibroVisible = {
-  libroId: string; sujetoId: string; negocio: string; monedaBase: 'ARS' | 'USD';
+  libroId: string; sujetoId: string; negocio: string; tipoNegocio: string | null; monedaBase: 'ARS' | 'USD';
   esDueno: boolean; pendientes: number;
 };
 
@@ -691,10 +691,10 @@ export type LibroVisible = {
 export function listarLibrosVisibles(usuario: ActorOperacion): Promise<LibroVisible[]> {
   return comoUsuario(usuario, async (tx) => {
     const { rows } = await sql<{
-      libro_id: string; sujeto_id: string; negocio: string; moneda_base: string;
+      libro_id: string; sujeto_id: string; negocio: string; tipo_negocio: string | null; moneda_base: string;
       es_dueno: boolean; pendientes: number;
     }>`
-      select l.id as libro_id, s.id as sujeto_id, s.nombre as negocio, l.moneda_base,
+      select l.id as libro_id, s.id as sujeto_id, s.nombre as negocio, s.tipo_negocio, l.moneda_base,
         exists (select 1 from public.membresias m
           where m.sujeto_id = s.id and m.usuario_id = auth.uid() and m.rol = 'dueño') as es_dueno,
         (select count(*)::int from public.propuestas p
@@ -709,6 +709,7 @@ export function listarLibrosVisibles(usuario: ActorOperacion): Promise<LibroVisi
     `.execute(tx);
     return rows.map((fila) => ({
       libroId: fila.libro_id, sujetoId: fila.sujeto_id, negocio: fila.negocio,
+      tipoNegocio: fila.tipo_negocio ?? null,
       monedaBase: fila.moneda_base === 'USD' ? 'USD' as const : 'ARS' as const,
       esDueno: fila.es_dueno, pendientes: fila.pendientes,
     }));

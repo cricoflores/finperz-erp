@@ -223,12 +223,16 @@ export function MenuLateral({
 
   useEffect(() => {
     setAbierto(false);
+  }, [ruta]);
+
+  useEffect(() => {
+    if (!abierto) return;
     const alEscape = (evento: KeyboardEvent) => {
-      if (evento.key === 'Escape') setAbierto(false);
+      if (evento.key === 'Escape' && !evento.defaultPrevented) setAbierto(false);
     };
     document.addEventListener('keydown', alEscape);
     return () => document.removeEventListener('keydown', alEscape);
-  }, [ruta]);
+  }, [abierto]);
 
   const conQuery = (rutaBase: string, params: Record<string, string | undefined>) => {
     const busqueda = new URLSearchParams();

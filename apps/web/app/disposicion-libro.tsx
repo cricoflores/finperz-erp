@@ -1,8 +1,10 @@
 import type { ActorOperacion } from '@finperz/motor';
 import type { ReactNode } from 'react';
+import { leerPersona } from '../auth/sesion';
 import { Disposicion } from './disposicion';
 import { listarLibrosVisibles } from './libro-actual';
 import { MenuLateral } from './menu-lateral';
+import { SelectorEmpresas, type EmpresaVisible } from './selector-empresas';
 
 export async function DisposicionLibro({
   persona,
@@ -21,15 +23,22 @@ export async function DisposicionLibro({
   mes?: string;
   children: ReactNode;
 }) {
-  let dueno = esDueno;
-  let cantidad = pendientes;
-  if ((dueno === undefined || cantidad === undefined) && persona) {
-    const activo = (await listarLibrosVisibles(persona)).find((l) => l.libroId === libroId);
-    dueno ??= activo?.esDueno ?? false;
-    cantidad ??= activo?.pendientes ?? 0;
-  }
+  const personaActual = persona ?? await leerPersona();
+  const libros = personaActual ? await listarLibrosVisibles(personaActual) : [];
+  const activo = libros.find((libro) => libro.libroId === libroId);
+  const dueno = esDueno ?? activo?.esDueno ?? false;
+  const cantidad = pendientes ?? activo?.pendientes ?? 0;
+  const empresas: EmpresaVisible[] = libros.map((libro) => ({
+    libroId: libro.libroId,
+    sujetoId: libro.sujetoId,
+    negocio: libro.negocio,
+    tipoNegocio: libro.tipoNegocio,
+    esDueno: libro.esDueno,
+  }));
   const menu = (
-    <MenuLateral libroId={libroId} sujetoId={sujetoId} pendientes={cantidad ?? 0} esDueno={dueno ?? false} mes={mes} />
+    <SelectorEmpresas empresas={empresas} activaId={libroId}>
+      <MenuLateral libroId={libroId} sujetoId={sujetoId} pendientes={cantidad} esDueno={dueno} mes={mes} />
+    </SelectorEmpresas>
   );
   return (
     <Disposicion vista="recorrido" menu={menu}>
