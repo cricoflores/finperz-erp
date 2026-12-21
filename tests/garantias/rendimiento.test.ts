@@ -25,7 +25,7 @@ type Libro = {
 type Mundo = {
   libro1: Libro; libro2: Libro; bandejaA: Libro; bandejaB: Libro; bandeVacia: Libro;
   miembroVerId: string; miembroSinVerId: string; exMiembroId: string;
-  a601Id: string; a605Id: string; a606Id: string;
+  a601Id: string; a605Id: string; a606Id: string; cotizacionUsdId: string;
 };
 
 let mundo: Mundo;
@@ -79,7 +79,7 @@ async function insertarAsiento(
 
 async function insertarRenglon(
   tx: TransaccionPrueba, asientoId: string, cuentaId: string, orden: number, debe: number | string, haber: number | string,
-  extra: Partial<{ moneda: string; importeOriginal: number | string | null; cotizacionId: number | null; cotizacionMillonesimas: number | null }> = {},
+  extra: Partial<{ moneda: string; importeOriginal: number | string | null; cotizacionId: number | string | null; cotizacionMillonesimas: number | string | null }> = {},
 ) {
   await tx`
     insert into public.renglones (cuenta_id, asiento_id, orden, debe, haber, moneda, importe_original, cotizacion_id, cotizacion_millonesimas)
@@ -113,6 +113,11 @@ beforeAll(async () => {
   correoB = `r12-b-${randomUUID()}@example.com`;
   duenoA = await entrar(correoA, true);
   duenoB = await entrar(correoB, true);
+  // Los tres perfiles de membresía también existen en Auth: una referencia a usuarios sin cuenta de Auth
+  // rompería la restauración de una copia al validar la clave foránea usuarios_id_fkey.
+  const miembroVer = await entrar(`r12-ver-${randomUUID()}@example.com`, true);
+  const miembroSinVer = await entrar(`r12-sin-ver-${randomUUID()}@example.com`, true);
+  const exMiembro = await entrar(`r12-ex-${randomUUID()}@example.com`, true);
   await conPostgres(async (bd) => {
     await bd.begin(async (tx) => {
       const libro1 = await crearLibro(tx, duenoA.id, 'Café Sintético A');
@@ -177,7 +182,12 @@ beforeAll(async () => {
       await insertarRenglon(tx, a608, c1.caja, 1, 11, 0);
       await insertarRenglon(tx, a608, c1.ventas, 2, 0, 11);
       const a609 = await insertarAsiento(tx, libro1.libroId, 609, '2026-11-09', 'manual', 'Asiento en dólares', duenoA.id);
-      await insertarRenglon(tx, a609, c1.caja, 1, 100, 0, { moneda: 'USD', importeOriginal: 100, cotizacionId: 42, cotizacionMillonesimas: 1000000 });
+      // Cotización real: el renglón en USD debe cumplir la clave foránea también al restaurar una copia.
+      const [cotizacionUsd] = await tx<{ id: string }[]>`
+        insert into public.cotizaciones (sujeto_id, fecha, tipo, fuente, origen, valor_millonesimas)
+        values (${libro1.sujetoId}, '2026-11-09', 'BNA vendedor', 'manual', 'manual', 1000000)
+        returning id::text as id`;
+      await insertarRenglon(tx, a609, c1.caja, 1, 100, 0, { moneda: 'USD', importeOriginal: 100, cotizacionId: cotizacionUsd.id, cotizacionMillonesimas: 1000000 });
       await insertarRenglon(tx, a609, c1.ventas, 2, 0, 100);
       const a610 = await insertarAsiento(tx, libro1.libroId, 610, '2026-11-30', 'manual', 'Importe más allá de 2^53', duenoA.id);
       await insertarRenglon(tx, a610, c1.caja, 1, '9007199254740993', 0);
@@ -185,6 +195,7 @@ beforeAll(async () => {
       const a611 = await insertarAsiento(tx, libro1.libroId, 611, '2026-11-10', 'manual', 'Propinas sintéticas', duenoA.id);
       await insertarRenglon(tx, a611, c1.propinas, 1, 1000, 0);
       await insertarRenglon(tx, a611, c1.propinas, 2, 0, 1500);
+      await insertarRenglon(tx, a611, c1.caja, 3, 500, 0); // completa el debe para que el asiento cuadre
       const a612 = await insertarAsiento(tx, libro1.libroId, 612, '2026-11-20', 'manual', 'Gasto cuenta inactiva', duenoA.id);
       await insertarRenglon(tx, a612, c1.gastoInactivo, 1, 700, 0);
       await insertarRenglon(tx, a612, c1.caja, 2, 0, 700);
@@ -244,10 +255,10 @@ beforeAll(async () => {
         { fecha: '2026-11-05', confirmada: false }, { fecha: '2026-12-05', confirmada: true },
       ]);
 
-      const miembroVerId = randomUUID();
-      const miembroSinVerId = randomUUID();
-      const exMiembroId = randomUUID();
-      await tx`insert into public.usuarios (id) values (${miembroVerId}), (${miembroSinVerId}), (${exMiembroId})`;
+      const miembroVerId = miembroVer.id;
+      const miembroSinVerId = miembroSinVer.id;
+      const exMiembroId = exMiembro.id;
+      await tx`insert into public.usuarios (id) values (${miembroVerId}), (${miembroSinVerId}), (${exMiembroId}) on conflict do nothing`;
       await tx`insert into public.membresias (sujeto_id, usuario_id, rol, permisos, especialidad)
         values (${libro1.sujetoId}, ${miembroVerId}, 'profesional', array['ver'], 'contador'),
                (${libro1.sujetoId}, ${miembroSinVerId}, 'profesional', array[]::text[], 'contador')`;
@@ -256,7 +267,7 @@ beforeAll(async () => {
         values (${libro1.sujetoId}, ${exMiembroId}, 'profesional', array['ver'], 'contador') returning usuario_id`;
       await tx`delete from public.membresias where sujeto_id = ${libro1.sujetoId} and usuario_id = ${ex.usuario_id}`;
 
-      mundo = { libro1, libro2, bandejaA, bandejaB, bandeVacia, miembroVerId, miembroSinVerId, exMiembroId, a601Id: a601, a605Id: a605, a606Id: a606 };
+      mundo = { libro1, libro2, bandejaA, bandejaB, bandeVacia, miembroVerId, miembroSinVerId, exMiembroId, a601Id: a601, a605Id: a605, a606Id: a606, cotizacionUsdId: cotizacionUsd.id };
     });
   });
 }, 60_000);
@@ -298,7 +309,7 @@ test('R1.2 (#184) · leerAsientos: LEFT JOIN agregados separados, bordes y equiv
 
   const usd = lista.find((a) => a.numero === 609)!;
   expect(usd.renglones[0]).toMatchObject({
-    moneda: 'USD', importe_original_centavos: '100', cotizacion_id: '42', cotizacion_millonesimas: '1000000',
+    moneda: 'USD', importe_original_centavos: '100', cotizacion_id: mundo.cotizacionUsdId, cotizacion_millonesimas: '1000000',
   });
   expect(usd.renglones[1]).toMatchObject({ moneda: 'ARS', importe_original_centavos: null, cotizacion_id: null, cotizacion_millonesimas: null });
   expect('importe_original_centavos' in usd.renglones[1] && 'cotizacion_id' in usd.renglones[1]).toBe(true);
@@ -521,6 +532,12 @@ test('R1.2 (#184) · RLS: matriz de perfiles, libros_visibles_ids y consistencia
         join public.cuentas c on c.id = r.cuenta_id join public.asientos a on a.id = r.asiento_id
       where c.libro_id <> a.libro_id`;
     expect(descuadre.c, 'Integridad: cada renglón pertenece a cuenta y asiento del mismo libro').toBe(0);
+    const [cotizacionInvalida] = await tx<{ c: number }[]>`
+      select count(*)::int as c from public.renglones r
+      where r.cotizacion_id is not null and not exists (
+        select 1 from public.cotizaciones c where c.id = r.cotizacion_id and c.valor_millonesimas = r.cotizacion_millonesimas
+      )`;
+    expect(cotizacionInvalida.c, 'Integridad: cada renglón en moneda extranjera referencia una cotización existente').toBe(0);
   });
 });
 
