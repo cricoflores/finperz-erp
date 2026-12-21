@@ -621,6 +621,39 @@ button:disabled { cursor: wait; opacity: .72; }
   .menu-lateral-nav[data-abierto="true"] { display: grid; }
 }
 
+/* R1.3c (#198): en teléfono la tirita no se muestra y menú + empresa comparten una barra */
+@media (max-width: 640px) {
+  .disposicion-libro {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "columna" "contenido";
+    column-gap: 0;
+  }
+  .rail-empresas { display: none; }
+  .columna-menu {
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-2);
+    align-items: center;
+  }
+  .selector-empresa, .menu-lateral { display: contents; }
+  .menu-lateral-boton {
+    grid-column: 1;
+    grid-row: 1;
+    inline-size: auto;
+    white-space: nowrap;
+  }
+  .selector-actual {
+    grid-column: 2;
+    grid-row: 1;
+    min-inline-size: 0;
+  }
+  .selector-panel, .menu-lateral-nav {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+  .selector-opcion { min-block-size: 44px; }
+  .menu-lateral-nav { margin-block-start: 0; }
+}
+
 /* Recorrido de puesta en marcha (R0) */
 .marco--recorrido .contenido { padding-block: var(--space-8) var(--space-14); }
 .marco--recorrido .display { margin-block-end: var(--space-6); }
