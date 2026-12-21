@@ -1,0 +1,845 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Importar movimientos desde una planilla · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="logo-cafe" viewBox="0 0 32 32">
+    <path d="M8.5 13.5h13v5.6a5.8 5.8 0 0 1-5.8 5.8h-1.4a5.8 5.8 0 0 1-5.8-5.8z" fill="currentColor"/>
+    <path d="M21.5 15.4h1.9a2.9 2.9 0 0 1 0 5.8h-1.9" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M12.5 10.2c0-1.7 1.8-2.1 1.8-4M17 10.2c0-1.7 1.8-2.1 1.8-4" fill="none" stroke="var(--fuego)" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-pan" viewBox="0 0 32 32">
+    <path d="M5.8 18.3c0-4.8 4.3-7.9 10.2-7.9s10.2 3.1 10.2 7.9c0 2.4-1.8 3.9-4.5 3.9H10.3c-2.7 0-4.5-1.5-4.5-3.9z" fill="currentColor"/>
+    <path d="M10.8 15.2l2.5 4.1M15.1 13.5l2.9 4.6M19.5 15l2.3 3.4" fill="none" stroke="var(--fuego)" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-almacen" viewBox="0 0 32 32">
+    <path d="M7.4 11.2h17.2l-1.6 12.3H9z" fill="currentColor"/>
+    <path d="M11.6 11.2V9.5a4.4 4.4 0 0 1 8.8 0v1.7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-estudio" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="m20.6 11.4-2.7 6.5-6.5 2.7 2.7-6.5z" fill="var(--fuego)" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+    <circle cx="16" cy="16" r="1.3" fill="var(--piedra-raised)" stroke="currentColor" stroke-width="1"/>
+  </symbol>
+  <symbol id="i-inicio" viewBox="0 0 24 24">
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>
+  </symbol>
+  <symbol id="i-bandeja" viewBox="0 0 24 24">
+    <path d="M4 5.5h16v13H4z"/><path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20"/>
+  </symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24">
+    <path d="M4 6.5h16M4 12h16M4 17.5h16"/>
+  </symbol>
+  <symbol id="i-resumen" viewBox="0 0 24 24">
+    <circle cx="5" cy="7" r="1.5"/><circle cx="5" cy="17" r="1.5"/><circle cx="19" cy="12" r="1.7"/>
+    <path d="M6.5 7.6H10l3.3 4.4h4.2M6.5 16.4H10l3.3-4.4"/>
+  </symbol>
+  <symbol id="i-tenencias" viewBox="0 0 24 24">
+    <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h10A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-10A2.5 2.5 0 0 1 4 16.5z"/>
+    <path d="M15.5 10.5H20v4h-4.5a2 2 0 0 1 0-4z"/>
+  </symbol>
+  <symbol id="i-compras" viewBox="0 0 24 24">
+    <path d="M5.5 8.5h13l1 10.5h-15z"/><path d="M9 8.5V6.8a3 3 0 0 1 6 0v1.7"/>
+  </symbol>
+  <symbol id="i-ventas" viewBox="0 0 24 24">
+    <path d="M6 3.8h12v16.7l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z"/>
+    <path d="M9 8.4h6M9 12h6M9 15.6h3.5"/>
+  </symbol>
+  <symbol id="i-arqueos" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10.3h17M9.5 14.2h5"/>
+  </symbol>
+  <symbol id="i-varios" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-diario" viewBox="0 0 24 24">
+    <path d="M6.5 4H18a1 1 0 0 1 1 1v14.5H7a2.5 2.5 0 0 1-2.5-2.5V6.5A2.5 2.5 0 0 1 6.5 4z"/>
+    <path d="M4.5 16.5H19M8.5 8.2h6.5M8.5 11.6h4.5"/>
+  </symbol>
+  <symbol id="i-mayor" viewBox="0 0 24 24">
+    <path d="M5 4.5h13.5v15H6.5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z"/>
+    <path d="M4.5 17.5a2 2 0 0 1 2-2h12M8.5 8h6M8.5 11.5h4"/>
+  </symbol>
+  <symbol id="i-resultado" viewBox="0 0 24 24">
+    <path d="M4 19.5h16"/><path d="M7.5 19.5v-6M12 19.5V6.5M16.5 19.5V11"/>
+  </symbol>
+  <symbol id="i-importar" viewBox="0 0 24 24">
+    <path d="M12 14.5V4M8.5 7.5 12 4l3.5 3.5"/><path d="M5 14v4.5h14V14"/>
+  </symbol>
+  <symbol id="i-pos" viewBox="0 0 24 24">
+    <rect x="5" y="3.5" width="14" height="17" rx="2"/>
+    <path d="M8.5 7.5h7M8.5 11.5h2M13 11.5h2.5M8.5 15.5h7"/>
+  </symbol>
+  <symbol id="i-banco" viewBox="0 0 24 24">
+    <path d="M3.5 9.5 12 4l8.5 5.5z"/>
+    <path d="M5.5 10.5v6M10 10.5v6M14 10.5v6M18.5 10.5v6M3.5 19.5h17"/>
+  </symbol>
+  <symbol id="i-planilla" viewBox="0 0 24 24">
+    <rect x="4" y="3.5" width="16" height="17" rx="2"/>
+    <path d="M4 9h16M4 14.5h16M9.5 3.5v17"/>
+  </symbol>
+  <symbol id="i-conector" viewBox="0 0 24 24">
+    <path d="m9.5 14.5 5-5"/>
+    <path d="M11.5 7.5 13 6a3 3 0 0 1 4.2 4.2l-1.5 1.5M12.5 16.5 11 18a3 3 0 0 1-4.2-4.2l1.5-1.5"/>
+  </symbol>
+  <symbol id="i-chebron" viewBox="0 0 24 24">
+    <path d="m7 9.5 5 5 5-5"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24">
+    <path d="m5 12.5 4.2 4.2L19 6.8"/>
+  </symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.2M12 16v.2"/>
+  </symbol>
+</svg>
+
+<header class="cabecera-maqueta">
+  <div class="cabecera-texto">
+    <span class="cabecera-etiqueta">Maqueta</span>
+    <h1 class="cabecera-titulo">Importar movimientos desde una planilla</h1>
+    <span class="cabecera-nota">Datos inventados</span>
+  </div>
+  <button class="tema" type="button" aria-label="Cambiar a modo claro" title="Modo claro"></button>
+</header>
+
+<nav class="recorrido-maqueta" aria-label="Estados de la maqueta">
+  <span class="recorrido-titulo">Recorrido</span>
+  <button type="button" data-ir="inicio" aria-current="true">Inicio</button>
+  <button type="button" data-ir="1">1 · Antes de subir</button>
+  <button type="button" data-ir="2">2 · Asociar columnas</button>
+  <button type="button" data-ir="3">3 · Vista previa</button>
+  <button type="button" data-ir="4">4 · Resultado</button>
+  <button type="button" data-ir="5">5 · La bandeja</button>
+</nav>
+
+<main class="pagina">
+  <div class="app-marco">
+    <nav class="rail-empresas" aria-label="Empresas">
+      <button class="rail-empresa" type="button" aria-label="Café Ejemplo, empresa activa" title="Café Ejemplo" aria-pressed="true">
+        <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+      </button>
+      <button class="rail-empresa" type="button" aria-label="Panadería Ejemplo" title="Panadería Ejemplo" aria-pressed="false">
+        <span class="empresa-logo logo-pan" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-pan"/></svg></span>
+      </button>
+      <button class="rail-empresa" type="button" aria-label="Almacén Ejemplo" title="Almacén Ejemplo" aria-pressed="false">
+        <span class="empresa-logo logo-almacen" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-almacen"/></svg></span>
+      </button>
+      <button class="rail-empresa" type="button" aria-label="Estudio Ejemplo" title="Estudio Ejemplo" aria-pressed="false">
+        <span class="empresa-logo logo-estudio" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-estudio"/></svg></span>
+      </button>
+    </nav>
+
+    <aside class="menu-lateral">
+      <a class="marca" href="#" aria-label="finperz">finperz</a>
+
+      <button class="menu-lateral-boton" type="button" aria-expanded="false" aria-controls="menu-nav-principal">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-menu"/></svg>
+        <span>Menú</span>
+      </button>
+
+      <div class="selector-empresa" data-abierto="false">
+        <button class="selector-actual" type="button" aria-expanded="false" aria-controls="selector-lista-empresas">
+          <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+          <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
+          <svg class="ico ico-chebron" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chebron"/></svg>
+        </button>
+        <ul class="selector-lista" id="selector-lista-empresas" aria-label="Elegir empresa" hidden>
+          <li class="selector-lista-titulo">Tus empresas</li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="true">
+              <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Café Ejemplo</strong><small>Gastronomía</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="false">
+              <span class="empresa-logo logo-pan" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-pan"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Panadería Ejemplo</strong><small>Panadería</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="false">
+              <span class="empresa-logo logo-almacen" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-almacen"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Almacén Ejemplo</strong><small>Almacén de barrio</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="false">
+              <span class="empresa-logo logo-estudio" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-estudio"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Estudio Ejemplo</strong><small>Estudio contable</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+        </ul>
+      </div>
+
+      <nav class="menu-nav" id="menu-nav-principal" aria-label="Menú de Café Ejemplo">
+        <section class="menu-grupo">
+          <ul class="menu-lista">
+            <li>
+              <button class="menu-item" type="button" data-menu="inicio" aria-current="page">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-inicio"/></svg>
+                <span>Inicio</span>
+              </button>
+            </li>
+            <li>
+              <button class="menu-item" type="button" data-menu="5" id="menu-bandeja">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bandeja"/></svg>
+                <span>Bandeja</span>
+                <span class="menu-num" id="menu-bandeja-num" hidden>0</span>
+              </button>
+            </li>
+          </ul>
+        </section>
+
+        <section class="menu-grupo">
+          <div class="menu-grupo-cab"><h2 class="menu-grupo-titulo">MAPA DE MOVIMIENTOS</h2></div>
+          <ul class="menu-lista">
+            <li>
+              <a class="menu-item" href="#">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-resumen"/></svg>
+                <span>El resumen con los movimientos posibles</span>
+              </a>
+            </li>
+          </ul>
+        </section>
+
+        <section class="menu-grupo">
+          <div class="menu-grupo-cab"><h2 class="menu-grupo-titulo">FINANZAS</h2></div>
+          <ul class="menu-lista">
+            <li>
+              <button class="menu-item menu-toggle" type="button" aria-expanded="false" aria-controls="sub-tenencias">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tenencias"/></svg>
+                <span>Mis tenencias</span>
+                <svg class="ico ico-chebron" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chebron"/></svg>
+              </button>
+              <ul class="menu-subnivel" id="sub-tenencias" hidden>
+                <li><a class="menu-subitem" href="#">Cajas</a></li>
+                <li><a class="menu-subitem" href="#">Bancos</a></li>
+                <li><a class="menu-subitem" href="#">Plataformas de cobro</a></li>
+                <li><a class="menu-subitem" href="#">Plataformas de venta</a></li>
+                <li><a class="menu-subitem" href="#">Deliverys</a></li>
+                <li><a class="menu-subitem" href="#">Cheques propios</a></li>
+                <li><a class="menu-subitem" href="#">Cheques de terceros</a></li>
+              </ul>
+            </li>
+            <li>
+              <a class="menu-item" href="#">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-compras"/></svg>
+                <span>Compras</span>
+              </a>
+            </li>
+            <li>
+              <a class="menu-item" href="#">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ventas"/></svg>
+                <span>Ventas</span>
+              </a>
+            </li>
+            <li>
+              <a class="menu-item" href="#">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arqueos"/></svg>
+                <span>Arqueos de caja</span>
+              </a>
+            </li>
+            <li>
+              <a class="menu-item" href="#">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-varios"/></svg>
+                <span>Movimientos financieros varios</span>
+              </a>
+            </li>
+          </ul>
+        </section>
+
+        <section class="menu-grupo">
+          <div class="menu-grupo-cab"><h2 class="menu-grupo-titulo">CONTABILIDAD Y REPORTES</h2></div>
+          <ul class="menu-lista">
+            <li>
+              <a class="menu-item" href="#">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-diario"/></svg>
+                <span>Libro diario</span>
+              </a>
+            </li>
+            <li>
+              <a class="menu-item" href="#">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mayor"/></svg>
+                <span>Libro mayor</span>
+              </a>
+            </li>
+            <li>
+              <a class="menu-item" href="#">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-resultado"/></svg>
+                <span>Resultado</span>
+              </a>
+            </li>
+          </ul>
+        </section>
+
+        <section class="menu-grupo">
+          <div class="menu-grupo-cab">
+            <h2 class="menu-grupo-titulo">IMPORTADORES</h2>
+            <p class="menu-grupo-desc">Subir un archivo a mano</p>
+          </div>
+          <ul class="menu-lista">
+            <li>
+              <a class="menu-item" href="#">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pos"/></svg>
+                <span>Punto de venta → Fudo</span>
+              </a>
+            </li>
+            <li>
+              <a class="menu-item" href="#">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-banco"/></svg>
+                <span>Bancos</span>
+              </a>
+            </li>
+            <li>
+              <button class="menu-item" type="button" data-menu="importar">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg>
+                <span>Movimientos desde planilla</span>
+              </button>
+            </li>
+          </ul>
+        </section>
+
+        <section class="menu-grupo">
+          <div class="menu-grupo-cab">
+            <h2 class="menu-grupo-titulo">CONECTORES</h2>
+            <p class="menu-grupo-desc">Conexiones automáticas con clave</p>
+          </div>
+          <ul class="menu-conectores">
+            <li class="conector" data-estado="ok">
+              <span class="conector-logo" aria-hidden="true">F</span>
+              <span class="conector-nombre">Fudo</span>
+              <span class="conector-estado"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Conectado</span>
+            </li>
+            <li class="conector" data-estado="ok">
+              <span class="conector-logo" aria-hidden="true">MP</span>
+              <span class="conector-nombre">Mercado Pago</span>
+              <span class="conector-estado"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Conectado</span>
+            </li>
+            <li class="conector" data-estado="aviso">
+              <span class="conector-logo" aria-hidden="true">B</span>
+              <span class="conector-nombre">Banco Norte</span>
+              <span class="conector-estado"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>Falta autorizar</span>
+            </li>
+          </ul>
+        </section>
+      </nav>
+    </aside>
+
+    <div class="panel-principal">
+
+      <!-- ===== INICIO ===== -->
+      <section class="vista" data-vista="inicio" aria-labelledby="t-inicio">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Inicio · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-inicio">Cómo viene noviembre 2026</h2>
+            <p class="panel-bajada">Tu negocio de un vistazo. Entrá a cada sección desde el menú.</p>
+          </div>
+          <span class="boton-sec" aria-disabled="true">Mes: noviembre 2026</span>
+        </header>
+
+        <section class="inicio-kpis" aria-label="Números de noviembre 2026">
+          <article class="tarjeta inicio-kpi-card">
+            <p class="label">/ Ventas de noviembre 2026 :</p>
+            <p class="inicio-kpi">$ 1.284.500,00</p>
+            <p class="inicio-kpi-nota">79 ventas en el mes.</p>
+          </article>
+          <article class="tarjeta inicio-kpi-card">
+            <p class="label">/ Resultado del mes :</p>
+            <p class="inicio-kpi">$ 412.300,00</p>
+            <p class="inicio-kpi-nota">Margen 32,1 %.</p>
+          </article>
+          <article class="tarjeta inicio-kpi-card">
+            <p class="label">/ Propinas del mes :</p>
+            <p class="inicio-kpi">$ 18.400,00</p>
+            <p class="inicio-kpi-nota">No suman a ventas.</p>
+          </article>
+          <article class="tarjeta inicio-kpi-card">
+            <p class="label">/ Pendientes en la bandeja :</p>
+            <p class="inicio-kpi">0</p>
+            <p class="inicio-kpi-nota">No hay nada esperando para revisar.</p>
+          </article>
+        </section>
+
+        <section class="tarjeta inicio-cierre" aria-labelledby="t-cierre-inicio">
+          <div class="tarjeta-cab">
+            <h3 id="t-cierre-inicio">Cierre de noviembre 2026</h3>
+            <span class="label">/ Abierto :</span>
+          </div>
+          <p class="inicio-cierre-texto">Con los movimientos cargados, el cierre corre sus controles y te dice qué falta para aprobar el mes.</p>
+          <p class="ayuda">Datos de ejemplo · Los números son inventados.</p>
+        </section>
+      </section>
+
+      <!-- ===== 1 · ANTES DE SUBIR ===== -->
+      <section class="vista" data-vista="1" hidden aria-labelledby="t-1">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Movimientos desde planilla :</p>
+            <h2 class="pantalla-titulo" id="t-1">Importá muchos movimientos de una vez.</h2>
+            <p class="panel-bajada">Subí una planilla con los movimientos que ya tenés anotados. Antes de guardar nada te mostramos qué leímos; lo que esté bien va a la bandeja para revisar y confirmar.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar" aria-label="Pasos de la importación">
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Subir archivo</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Asociar columnas</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Vista previa</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Resultado</span></li>
+        </ol>
+
+        <div class="rejilla-dos">
+          <section class="tarjeta tarjeta-subida" aria-labelledby="t-subir">
+            <p class="label">/ Tu archivo :</p>
+            <h3 id="t-subir">Subí tu planilla.</h3>
+            <label class="zona-subida" id="zona-subida">
+              <svg class="ico ico-grande" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-importar"/></svg>
+              <strong>Arrastrá tu archivo acá o elegilo desde tu compu.</strong>
+              <span class="small muted">CSV (.csv) o Excel (.xlsx). La primera fila tiene que traer los títulos de tus columnas.</span>
+              <span class="btn btn-fuego">Elegir archivo</span>
+              <input type="file" id="archivo-movs" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Archivo de movimientos">
+            </label>
+            <p class="archivo-elegido" id="archivo-elegido" hidden></p>
+            <div class="acciones-subida" id="acciones-subida" hidden>
+              <button class="btn btn-ink" type="button" data-ir="2">Seguir: asociar columnas</button>
+            </div>
+            <p class="ayuda">Nada se anota en el libro diario hasta que confirmes los movimientos en la bandeja.</p>
+            <p class="ayuda">¿Querés ver cómo sigue? <button class="enlace-boton" type="button" data-ir="2">Probá con el archivo de ejemplo</button></p>
+          </section>
+
+          <section class="tarjeta" aria-labelledby="t-minimo">
+            <p class="label">/ Lo mínimo que necesita :</p>
+            <h3 id="t-minimo">Cuatro datos por movimiento.</h3>
+            <ul class="lista-requisitos">
+              <li><span class="requisito-nombre">Fecha</span><span>Cuándo entró o salió la plata. Por ejemplo: 05/11/2026.</span></li>
+              <li><span class="requisito-nombre">Motivo</span><span>Una descripción corta para reconocerlo. Por ejemplo: «Compra de café y leche».</span></li>
+              <li><span class="requisito-nombre">Importe</span><span>Cuánto fue. Si salió, con signo menos. Por ejemplo: -12850.</span></li>
+              <li><span class="requisito-nombre">Cuenta o medio de pago</span><span>De dónde salió o dónde entró. Por ejemplo: Caja, Banco Norte o Mercado Pago.</span></li>
+            </ul>
+            <p class="ayuda">Los títulos de tus columnas pueden ser distintos: en el paso siguiente nos decís cuál es cada dato. Un CSV es una planilla guardada como texto; si tu archivo es Excel, también se lee.</p>
+            <a class="btn btn-sec btn-chico" href="movimientos-cafe-ejemplo-noviembre.csv" download>Descargar un ejemplo (CSV)</a>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== 2 · ASOCIAR COLUMNAS ===== -->
+      <section class="vista" data-vista="2" hidden aria-labelledby="t-2">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Movimientos desde planilla :</p>
+            <h2 class="pantalla-titulo" id="t-2">Decinos qué hay en cada columna de tu planilla.</h2>
+            <p class="panel-bajada">Tu planilla puede nombrar las columnas como quiera. Elegí qué columna de tu archivo tiene cada dato que necesitamos. Abajo te mostramos las primeras filas para ayudarte.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar" aria-label="Pasos de la importación">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Subir archivo</span></li>
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Asociar columnas</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Vista previa</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Resultado</span></li>
+        </ol>
+
+        <div class="chip-archivo">
+          <span class="chip-archivo-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><use href="#i-planilla"/></svg></span>
+          <span class="chip-archivo-texto">
+            <strong>movimientos-cafe-ejemplo-noviembre.csv</strong>
+            <small>CSV · 9 filas de movimientos</small>
+          </span>
+          <button class="enlace-boton" type="button" data-ir="1">Cambiar archivo</button>
+        </div>
+
+        <section class="tarjeta" aria-labelledby="t-mapeo">
+          <p class="label">/ Asociar columnas :</p>
+          <h3 id="t-mapeo">¿Qué es cada columna?</h3>
+          <div class="mapeo-grid">
+            <div class="campo-mapeo">
+              <label for="map-fecha">Fecha</label>
+              <select id="map-fecha" data-rol="Fecha">
+                <option value="">Elegí una columna…</option>
+                <option value="Día" selected>Día</option>
+                <option value="Concepto">Concepto</option>
+                <option value="Monto">Monto</option>
+                <option value="Medio">Medio</option>
+                <option value="Aclaración">Aclaración</option>
+              </select>
+              <p class="ayuda">Cuándo entró o salió la plata. Por ejemplo, 05/11/2026.</p>
+            </div>
+            <div class="campo-mapeo">
+              <label for="map-motivo">Motivo</label>
+              <select id="map-motivo" data-rol="Motivo">
+                <option value="">Elegí una columna…</option>
+                <option value="Día">Día</option>
+                <option value="Concepto" selected>Concepto</option>
+                <option value="Monto">Monto</option>
+                <option value="Medio">Medio</option>
+                <option value="Aclaración">Aclaración</option>
+              </select>
+              <p class="ayuda">Una descripción corta para reconocerlo. Por ejemplo, «Compra de café y leche».</p>
+            </div>
+            <div class="campo-mapeo">
+              <label for="map-importe">Importe</label>
+              <select id="map-importe" data-rol="Importe">
+                <option value="">Elegí una columna…</option>
+                <option value="Día">Día</option>
+                <option value="Concepto">Concepto</option>
+                <option value="Monto" selected>Monto</option>
+                <option value="Medio">Medio</option>
+                <option value="Aclaración">Aclaración</option>
+              </select>
+              <p class="ayuda">Cuánto fue. Si salió, con signo menos. Por ejemplo, -12850.</p>
+            </div>
+            <div class="campo-mapeo">
+              <label for="map-cuenta">Cuenta o medio de pago</label>
+              <select id="map-cuenta" data-rol="Cuenta o medio de pago">
+                <option value="">Elegí una columna…</option>
+                <option value="Día">Día</option>
+                <option value="Concepto">Concepto</option>
+                <option value="Monto">Monto</option>
+                <option value="Medio" selected>Medio</option>
+                <option value="Aclaración">Aclaración</option>
+              </select>
+              <p class="ayuda">De dónde salió o dónde entró. Tiene que ser una cuenta o medio de pago de tu libro: Caja, Banco Norte o Mercado Pago.</p>
+            </div>
+          </div>
+          <p class="aviso aviso-malo" id="mapeo-aviso" role="alert" hidden></p>
+          <p class="ayuda">La columna «Aclaración» no se usa. Si tu planilla trae otras columnas que no hacen falta, tampoco se usan.</p>
+        </section>
+
+        <section class="tarjeta tarjeta-tabla" aria-labelledby="t-primeras">
+          <div class="tarjeta-cab">
+            <h3 id="t-primeras">Así vienen las primeras filas</h3>
+            <span class="label">/ Tu archivo :</span>
+          </div>
+          <div class="tabla-scroll">
+            <table class="tabla tabla-movil">
+              <thead>
+                <tr>
+                  <th scope="col">Día <span class="marca-col" id="marca-Día">Fecha</span></th>
+                  <th scope="col">Concepto <span class="marca-col" id="marca-Concepto">Motivo</span></th>
+                  <th scope="col" class="num">Monto <span class="marca-col" id="marca-Monto">Importe</span></th>
+                  <th scope="col">Medio <span class="marca-col" id="marca-Medio">Cuenta o medio de pago</span></th>
+                  <th scope="col">Aclaración <span class="marca-col" id="marca-Aclaración"></span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="fecha-dato" data-columna="Día">03/11/2026</td>
+                  <td data-columna="Concepto">Alquiler del local</td>
+                  <td class="num" data-columna="Monto">-45000</td>
+                  <td data-columna="Medio">Banco Norte</td>
+                  <td data-columna="Aclaración">Noviembre</td>
+                </tr>
+                <tr>
+                  <td class="fecha-dato" data-columna="Día">04/11/2026</td>
+                  <td data-columna="Concepto">Compra de café y leche</td>
+                  <td class="num" data-columna="Monto">-12850</td>
+                  <td data-columna="Medio">Caja</td>
+                  <td data-columna="Aclaración">Proveedor del barrio</td>
+                </tr>
+                <tr>
+                  <td class="fecha-dato" data-columna="Día">31/11/2026</td>
+                  <td data-columna="Concepto">Expensas</td>
+                  <td class="num" data-columna="Monto">-42000</td>
+                  <td data-columna="Medio">Banco Norte</td>
+                  <td data-columna="Aclaración">Vence en diciembre</td>
+                </tr>
+                <tr>
+                  <td class="fecha-dato" data-columna="Día">05/11/2026</td>
+                  <td data-columna="Concepto">Cobro de catering</td>
+                  <td class="num" data-columna="Monto">85000</td>
+                  <td data-columna="Medio">Mercado Pago</td>
+                  <td data-columna="Aclaración">Salón</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="ayuda">Mostramos las primeras 4 filas de 9. En la vista previa vas a ver todas.</p>
+        </section>
+
+        <div class="acciones-pasos">
+          <button class="btn btn-sec" type="button" data-ir="1">Volver</button>
+          <button class="btn btn-fuego" type="button" id="ver-preview" data-ir="3">Ver la vista previa</button>
+        </div>
+      </section>
+
+      <!-- ===== 3 · VISTA PREVIA ===== -->
+      <section class="vista" data-vista="3" hidden aria-labelledby="t-3">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Movimientos desde planilla :</p>
+            <h2 class="pantalla-titulo" id="t-3">Mirá qué leímos de tu planilla.</h2>
+            <p class="panel-bajada">Estas son las 9 filas de tu archivo. Las que tienen un problema no se importan: quedan afuera para que las corrijas. Las demás van a la bandeja como pendientes.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar" aria-label="Pasos de la importación">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Subir archivo</span></li>
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Asociar columnas</span></li>
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Vista previa</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Resultado</span></li>
+        </ol>
+
+        <section class="kpis-resumen" aria-label="Resumen de lo leído">
+          <article class="tarjeta kpi-tarjeta">
+            <p class="label">/ Filas leídas :</p>
+            <p class="kpi-numero">9</p>
+            <p class="kpi-nota">Los títulos de la fila 1 no cuentan.</p>
+          </article>
+          <article class="tarjeta kpi-tarjeta">
+            <p class="label">/ Listas para importar :</p>
+            <p class="kpi-numero">6</p>
+            <p class="kpi-nota">Van a la bandeja como pendientes.</p>
+          </article>
+          <article class="tarjeta kpi-tarjeta">
+            <p class="label">/ Con problemas :</p>
+            <p class="kpi-numero">3</p>
+            <p class="kpi-nota">Quedan afuera hasta que las corrijas.</p>
+          </article>
+        </section>
+
+        <section class="tarjeta tarjeta-tabla" aria-labelledby="t-filas">
+          <div class="tarjeta-cab">
+            <h3 id="t-filas">Fila por fila</h3>
+            <span class="label">/ Tu archivo :</span>
+          </div>
+          <div class="tabla-scroll">
+            <table class="tabla tabla-movil tabla-preview">
+              <thead>
+                <tr>
+                  <th scope="col">Fila</th>
+                  <th scope="col">Fecha</th>
+                  <th scope="col">Motivo</th>
+                  <th scope="col" class="num">Importe</th>
+                  <th scope="col">Cuenta o medio de pago</th>
+                  <th scope="col">Qué encontramos</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="fila-num" data-etiqueta="Fila">2</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">03/11/2026</td>
+                  <td data-etiqueta="Motivo">Alquiler del local</td>
+                  <td class="num negativo" data-etiqueta="Importe">− $ 45.000,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Banco Norte</td>
+                  <td data-etiqueta="Qué encontramos"><span class="estado-lista"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Lista</span></td>
+                </tr>
+                <tr>
+                  <td class="fila-num" data-etiqueta="Fila">3</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">04/11/2026</td>
+                  <td data-etiqueta="Motivo">Compra de café y leche</td>
+                  <td class="num negativo" data-etiqueta="Importe">− $ 12.850,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Caja</td>
+                  <td data-etiqueta="Qué encontramos"><span class="estado-lista"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Lista</span></td>
+                </tr>
+                <tr class="fila-problema">
+                  <td class="fila-num" data-etiqueta="Fila">4</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha"><span class="dato-malo">31/11/2026</span></td>
+                  <td data-etiqueta="Motivo">Expensas</td>
+                  <td class="num negativo" data-etiqueta="Importe">− $ 42.000,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Banco Norte</td>
+                  <td class="celda-problema" data-etiqueta="Qué encontramos"><span class="problema"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg><span><strong>La fecha «31/11/2026» no existe.</strong> Revisá el día en tu planilla.</span></span></td>
+                </tr>
+                <tr>
+                  <td class="fila-num" data-etiqueta="Fila">5</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">05/11/2026</td>
+                  <td data-etiqueta="Motivo">Cobro de catering</td>
+                  <td class="num" data-etiqueta="Importe">+ $ 85.000,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Mercado Pago</td>
+                  <td data-etiqueta="Qué encontramos"><span class="estado-lista"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Lista</span></td>
+                </tr>
+                <tr class="fila-problema">
+                  <td class="fila-num" data-etiqueta="Fila">6</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">06/11/2026</td>
+                  <td data-etiqueta="Motivo">Pan y facturas</td>
+                  <td class="num" data-etiqueta="Importe"><span class="sin-dato">vacío</span></td>
+                  <td data-etiqueta="Cuenta o medio de pago">Banco Norte</td>
+                  <td class="celda-problema" data-etiqueta="Qué encontramos"><span class="problema"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg><span><strong>Falta el importe.</strong> Completalo en tu planilla.</span></span></td>
+                </tr>
+                <tr>
+                  <td class="fila-num" data-etiqueta="Fila">7</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">07/11/2026</td>
+                  <td data-etiqueta="Motivo">Venta de viandas</td>
+                  <td class="num" data-etiqueta="Importe">+ $ 32.000,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Mercado Pago</td>
+                  <td data-etiqueta="Qué encontramos"><span class="estado-lista"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Lista</span></td>
+                </tr>
+                <tr class="fila-problema">
+                  <td class="fila-num" data-etiqueta="Fila">8</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">09/11/2026</td>
+                  <td data-etiqueta="Motivo">Compra de vasos</td>
+                  <td class="num negativo" data-etiqueta="Importe">− $ 14.500,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago"><span class="dato-malo">Caja chica</span></td>
+                  <td class="celda-problema" data-etiqueta="Qué encontramos"><span class="problema"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg><span><strong>No existe una cuenta o medio de pago llamada «Caja chica».</strong> En tu libro tenés: Caja, Banco Norte y Mercado Pago.</span></span></td>
+                </tr>
+                <tr>
+                  <td class="fila-num" data-etiqueta="Fila">9</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">10/11/2026</td>
+                  <td data-etiqueta="Motivo">Reposición de caja</td>
+                  <td class="num" data-etiqueta="Importe">+ $ 5.000,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Caja</td>
+                  <td data-etiqueta="Qué encontramos"><span class="estado-lista"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Lista</span></td>
+                </tr>
+                <tr>
+                  <td class="fila-num" data-etiqueta="Fila">10</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">11/11/2026</td>
+                  <td data-etiqueta="Motivo">Internet del local</td>
+                  <td class="num negativo" data-etiqueta="Importe">− $ 18.900,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Banco Norte</td>
+                  <td data-etiqueta="Qué encontramos"><span class="estado-lista"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Lista</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="ayuda">La fila es la de tu planilla: los títulos están en la fila 1.</p>
+        </section>
+
+        <p class="aviso" role="note"><strong>Todavía no se guardó nada.</strong> Cuando aprietes «Importar», los 6 movimientos que están bien van a la bandeja como pendientes; recién cuando los confirmes pasan al libro diario. Las 3 filas con problemas quedan afuera.</p>
+
+        <div class="acciones-pasos">
+          <button class="btn btn-sec" type="button" data-ir="2">Volver a asociar columnas</button>
+          <button class="btn btn-fuego" type="button" data-ir="4" id="boton-importar">Importar 6 movimientos a la bandeja</button>
+        </div>
+      </section>
+
+      <!-- ===== 4 · RESULTADO ===== -->
+      <section class="vista" data-vista="4" hidden aria-labelledby="t-4">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Movimientos desde planilla :</p>
+            <h2 class="pantalla-titulo" id="t-4">Resultado</h2>
+            <p class="panel-bajada">Esto es lo que entró a la bandeja y lo que quedó afuera de tu planilla.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar" aria-label="Pasos de la importación">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Subir archivo</span></li>
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Asociar columnas</span></li>
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Vista previa</span></li>
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Resultado</span></li>
+        </ol>
+
+        <section class="bloque-ink resultado-bloque" aria-labelledby="t-resultado">
+          <span class="acento" aria-hidden="true"></span>
+          <p class="label">/ Resultado de la importación :</p>
+          <h3 id="t-resultado">6 movimientos entraron a la bandeja.</h3>
+          <p class="resultado-texto">Quedaron como pendientes para revisar. <strong>Todavía no están en el libro diario:</strong> recién cuando los confirmes.</p>
+          <div class="resultado-cifras">
+            <div class="resultado-cifra"><strong>6</strong><span>entraron a la bandeja</span></div>
+            <div class="resultado-cifra"><strong>3</strong><span>quedaron afuera</span></div>
+          </div>
+          <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> movimientos-cafe-ejemplo-noviembre.csv · importado el 21/12/2026 a las 09:15</p>
+          <div class="resultado-acciones">
+            <button class="btn btn-fuego" type="button" data-ir="5">Ir a la bandeja</button>
+            <button class="btn btn-sec" type="button" data-ir="1">Importar otro archivo</button>
+          </div>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-afuera">
+          <p class="label">/ Quedaron afuera :</p>
+          <h3 id="t-afuera">3 filas no se importaron.</h3>
+          <ul class="lista-afuera">
+            <li><span class="afuera-fila">Fila 4</span><span>La fecha «31/11/2026» no existe. Revisá el día en tu planilla.</span></li>
+            <li><span class="afuera-fila">Fila 6</span><span>Falta el importe. Completalo en tu planilla.</span></li>
+            <li><span class="afuera-fila">Fila 8</span><span>No existe una cuenta o medio de pago llamada «Caja chica». En tu libro tenés: Caja, Banco Norte y Mercado Pago.</span></li>
+          </ul>
+          <p class="ayuda">Estas filas no entraron a la bandeja. Corregilas en tu planilla cuando quieras.</p>
+        </section>
+      </section>
+
+      <!-- ===== 5 · LA BANDEJA ===== -->
+      <section class="vista" data-vista="5" hidden aria-labelledby="t-5">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-5">Bandeja</h2>
+            <p class="panel-bajada">Lo que llegó para revisar y confirmar. Nada de esto está todavía en el libro diario.</p>
+          </div>
+        </header>
+
+        <article class="tarjeta lote-importado" aria-labelledby="t-lote">
+          <header class="lote-cab">
+            <div class="lote-cab-texto">
+              <span class="etiqueta etiqueta-fuego">Lote importado</span>
+              <h3 id="t-lote">6 movimientos de una planilla.</h3>
+              <p class="lote-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> movimientos-cafe-ejemplo-noviembre.csv</p>
+              <p class="lote-fecha">Importado el 21/12/2026 a las 09:15</p>
+            </div>
+            <span class="lote-cantidad">6 pendientes</span>
+          </header>
+          <div class="tabla-scroll">
+            <table class="tabla tabla-movil" aria-label="Movimientos del lote importado">
+              <thead>
+                <tr>
+                  <th scope="col">Fecha</th>
+                  <th scope="col">Motivo</th>
+                  <th scope="col" class="num">Importe</th>
+                  <th scope="col">Cuenta o medio de pago</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="fecha-dato" data-etiqueta="Fecha">03/11/2026</td>
+                  <td data-etiqueta="Motivo">Alquiler del local</td>
+                  <td class="num negativo" data-etiqueta="Importe">− $ 45.000,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Banco Norte</td>
+                </tr>
+                <tr>
+                  <td class="fecha-dato" data-etiqueta="Fecha">04/11/2026</td>
+                  <td data-etiqueta="Motivo">Compra de café y leche</td>
+                  <td class="num negativo" data-etiqueta="Importe">− $ 12.850,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Caja</td>
+                </tr>
+                <tr>
+                  <td class="fecha-dato" data-etiqueta="Fecha">05/11/2026</td>
+                  <td data-etiqueta="Motivo">Cobro de catering</td>
+                  <td class="num" data-etiqueta="Importe">+ $ 85.000,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Mercado Pago</td>
+                </tr>
+                <tr>
+                  <td class="fecha-dato" data-etiqueta="Fecha">07/11/2026</td>
+                  <td data-etiqueta="Motivo">Venta de viandas</td>
+                  <td class="num" data-etiqueta="Importe">+ $ 32.000,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Mercado Pago</td>
+                </tr>
+                <tr>
+                  <td class="fecha-dato" data-etiqueta="Fecha">10/11/2026</td>
+                  <td data-etiqueta="Motivo">Reposición de caja</td>
+                  <td class="num" data-etiqueta="Importe">+ $ 5.000,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Caja</td>
+                </tr>
+                <tr>
+                  <td class="fecha-dato" data-etiqueta="Fecha">11/11/2026</td>
+                  <td data-etiqueta="Motivo">Internet del local</td>
+                  <td class="num negativo" data-etiqueta="Importe">− $ 18.900,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Banco Norte</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <footer class="lote-pie">
+            <p class="ayuda">Se confirman los 6 juntos, de una sola vez. Recién ahí pasan al libro diario.</p>
+            <button class="btn btn-fuego" type="button" id="confirmar-lote" title="En la maqueta no se registra nada">Confirmar los 6 movimientos</button>
+          </footer>
+        </article>
+
+        <p class="ayuda">Datos de ejemplo · El archivo, las cuentas y los importes son inventados.</p>
+      </section>
+
+    </div>
+  </div>
+</main>
+
+</body>
+</html>
