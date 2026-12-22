@@ -24,7 +24,7 @@ const CON_ERRORES = enCsv(FILAS);
 const CORREGIDA = CON_ERRORES.replace('31/11/2026', '30/11/2026').replace('facturas;;', 'facturas;-9.800,00;').replace('Caja chica', 'Caja');
 const archivoCsv = (contenido: string, name = 'movimientos-ejemplo.csv') => ({ name, mimeType: 'text/csv', buffer: Buffer.from(contenido) });
 
-async function preparar(page: Page, profesional?: string) {
+async function preparar(page: Page, profesional?: string, arranque = '2026-11-01') {
   await completarIngreso(page);
   const headers = { Authorization: `Bearer ${await tokenDePrueba(page)}` };
   async function escribir(url: string, data: object, esperado = 200, metodo: 'post' | 'put' = 'post') {
@@ -48,7 +48,7 @@ async function preparar(page: Page, profesional?: string) {
   await operar('guardar_mapa_cobro', { libro_id: libro });
   await operar('guardar_stock_inicial', { libro_id: libro, modo: 'despues' });
   await operar('abrir_libro', {
-    libro_id: libro, fecha_arranque: '2026-11-01', confirma_condicion_desde_arranque: true, saldos: [{ fila: 'caja', centavos: '100000' }],
+    libro_id: libro, fecha_arranque: arranque, confirma_condicion_desde_arranque: true, saldos: [{ fila: 'caja', centavos: '100000' }],
   });
   const api = `/api/v1/libros/${libro}`;
   const crear = (nombre: string, moneda = 'ARS') => escribir(`${api}/cuentas/alta`, { tipo_cuenta: 'bancos', nombre, moneda }, 201);
@@ -59,7 +59,12 @@ async function preparar(page: Page, profesional?: string) {
     nombre: 'Caja', tipo_destino: 'cuenta', cuenta_id: cuentas.find(({ codigo }) => codigo === '1.1.01.01')!.id, canal: 'salon',
   }, 200, 'put');
   const asientos = async () => (await (await page.request.get(`${api}/asientos`, { headers })).json() as unknown[]).length;
-  return { libro, asientos };
+  const desactivar = async (codigo: string) => {
+    const { id } = cuentas.find((cuenta) => cuenta.codigo === codigo)!;
+    const res = await page.request.patch(`${api}/cuentas/${id}`, { headers: { ...headers, 'Idempotency-Key': randomUUID() } });
+    expect(res.ok(), await res.text()).toBe(true);
+  };
+  return { libro, asientos, desactivar };
 }
 
 const alerta = (page: Page) => page.locator('main').getByRole('alert');
@@ -168,6 +173,7 @@ test('220 · Del menú a la bandeja: importa lo bueno, explica lo malo y en el s
   await expect(page.getByRole('region', { name: 'Entraron a la bandeja' }).locator('dd')).toHaveText(['+ $ 122.000,00', '− $ 76.750,00', '+ $ 45.250,00']);
   await expect(page.getByRole('region', { name: 'Quedaron afuera' }).locator('dd')).toHaveText(['$ 0,00', '− $ 56.500,00', '− $ 56.500,00']);
   await expect(page.getByText('Sin un importe válido, no suman en el total: fila 6.')).toBeVisible();
+  await expect(page.getByText('«Quedaron afuera» incluye'), 'Sin repetidas omitidas no hay leyenda.').toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Filas que quedaron afuera' }).getByRole('listitem')).toHaveText([/^Fila 4Expensas/, /^Fila 6Pan y facturas/, /^Fila 8Compra de vasos/]);
   await expect(nombres).toContainText('Mercado Pago');
   await revisarPantallas(page, info, 'paso-4');
@@ -204,6 +210,9 @@ test('220 · Del menú a la bandeja: importa lo bueno, explica lo malo y en el s
   await expect(page.getByRole('heading', { name: '4 movimientos entraron a la bandeja.' })).toBeVisible();
   await expect(page.getByText('0 filas quedaron afuera con problemas · 5 repetidas omitidas')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Entraron a la bandeja' }).locator('dd')).toHaveText(['$ 0,00', '− $ 79.150,00', '− $ 79.150,00']);
+
+  await expect(page.getByText('«Quedaron afuera» incluye 5 ya importadas, que no hace falta cargar de nuevo.', { exact: true })).toBeVisible();
+  await revisarPantallas(page, info, 'paso-4-segundo-intento');
 
   // Todo repetido: no hay nada para importar y lo dice.
   await boton(page, 'Importar otro archivo').click();
@@ -298,6 +307,9 @@ test('220 · Con solo ver hay aviso y no hay formulario; sin sesión o con otro 
     await expect(otra.getByText('Tenés acceso de solo lectura a Café Ejemplo.')).toBeVisible();
     await expect(otra.getByLabel('Archivo de movimientos')).toHaveCount(0);
     await expect(otra.locator('main').getByRole('button')).toHaveCount(0);
+    const recibido = await (await otra.request.get(`/importar/planilla?libro=${libro}`)).text();
+    expect(recibido).toContain('Tenés acceso de solo lectura');
+    for (const cuenta of ['Banco Norte', 'Mercado Pago', '1.1.01.']) expect(recibido, 'La lista de cuentas no viaja al navegador.').not.toContain(cuenta);
     const intento = await otra.request.post(`/api/v1/libros/${libro}/importaciones/planilla`, {
       headers: { ...headers, 'Idempotency-Key': randomUUID() },
       data: { nombre_archivo: 'x.csv', contenido_base64: Buffer.from(CON_ERRORES).toString('base64'), mapeo: { fecha: 0, motivo: 1, importe: 2, cuenta: 3 } },
@@ -306,4 +318,38 @@ test('220 · Con solo ver hay aviso y no hay formulario; sin sesión o con otro 
   } finally {
     await contexto.close();
   }
+});
+
+test('220 · Todo motivo sobre la cuenta muestra los nombres que se aceptan', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { libro, desactivar } = await preparar(page);
+  await desactivar('1.1.01.02');
+  await page.goto(`/importar/planilla?libro=${libro}`);
+  for (const [cuenta, motivo, muestra] of [
+    ['Banco Gemelo', 'Hay más de una cuenta que coincide con «Banco Gemelo». Poné el código de la cuenta.', true],
+    ['1.1.01.02', '«1.1.01.02» está desactivada. Reactivala o poné otra cuenta.', true],
+    ['Banco Sur Dólares', '«Banco Sur Dólares» está en USD y la planilla se importa en ARS.', true],
+    ['Caja', 'Falta el importe. Completalo en tu planilla.', false],
+  ] as const) {
+    await subir(page, archivoCsv(enCsv([FILAS[0], ['03/11/2026', 'Prueba', muestra ? '-100' : '', cuenta, '']])));
+    await asociar(page);
+    await verPrevia(page);
+    await expect(page.getByText('0 listas · 0 ya importadas · 1 con problema', { exact: true })).toBeVisible();
+    await expect(lecturas(page).first()).toContainText(motivo);
+    await expect(page.locator('main').getByText('Nombres que acepta este libro:'), motivo).toHaveCount(muestra ? 1 : 0);
+    await boton(page, 'Volver a asociar columnas').click();
+    await boton(page, 'Volver y cambiar el archivo').click();
+  }
+});
+
+test('220 · La plantilla de un libro que arranca más adelante usa la fecha de inicio y no se guarda en caché', async ({ page }) => {
+  const { libro } = await preparar(page, undefined, '2099-03-01');
+  await page.goto(`/importar/planilla?libro=${libro}`);
+  const respuesta = await page.request.get(`/importar/planilla/plantilla?libro=${libro}`);
+  expect(respuesta.headers()['cache-control']).toContain('private, no-store');
+  await subir(page, archivoCsv(await respuesta.text(), 'plantilla-movimientos.csv'));
+  await asociar(page, ['Fecha', 'Motivo', 'Importe', 'Cuenta o medio de pago']);
+  await verPrevia(page);
+  await expect(page.getByText('4 listas · 0 ya importadas · 0 con problemas', { exact: true })).toBeVisible();
+  await expect(lecturas(page).first()).toContainText('01/03/2099');
 });

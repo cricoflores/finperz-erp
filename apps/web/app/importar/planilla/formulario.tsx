@@ -42,7 +42,8 @@ function Requisitos({ items }: { items: readonly (readonly [string, string])[] }
 }
 
 function NombresAceptados({ aceptadas, filas }: { aceptadas: CuentaAceptada[]; filas?: Fila[] }) {
-  if (filas && !filas.some(({ motivo }) => motivo?.includes('No existe una cuenta de dinero'))) return null;
+  // «Se importa en» es el motivo de una cuenta en otra moneda, el único que no dice «cuenta».
+  if (filas && !filas.some(({ estado, motivo }) => estado === 'con_problema' && /cuenta|se importa en/i.test(motivo ?? ''))) return null;
   return (
     <p className="ayuda">
       <strong>Nombres que acepta este libro:</strong>{' '}
@@ -145,6 +146,8 @@ export function ImportarPlanilla({ libroId, aceptadas }: { libroId: string; acep
   const enArchivo = detalle ? detalle.repetidas.filter(({ estado }) => estado === 'repetida_en_archivo').length : 0;
   const afuera = resultado ? enOrden([...resultado.detalle.repetidas, ...resultado.detalle.con_problemas].filter(({ entra }) => !entra)) : [];
   const sinImporte = afuera.filter((fila) => fila.importe_centavos === null).map(({ linea }) => `fila ${linea}`);
+  const yaImportadas = afuera.filter(({ estado }) => estado === 'ya_importada').length;
+  const repetidasEnArchivo = afuera.filter(({ estado }) => estado === 'repetida_en_archivo').length;
   const conProblemas = resultado?.detalle.con_problemas.length ?? 0;
 
   return (
@@ -266,7 +269,7 @@ export function ImportarPlanilla({ libroId, aceptadas }: { libroId: string; acep
           <p className="planilla-resumen" role="status">
             {[contar(detalle.listas.length, 'lista', 'listas'), contar(detalle.repetidas.length - enArchivo, 'ya importada', 'ya importadas'),
               ...(enArchivo ? [contar(enArchivo, 'repetida en el archivo', 'repetidas en el archivo')] : []),
-              contar(detalle.con_problemas.length, 'con problemas', 'con problemas')].join(' · ')}
+              contar(detalle.con_problemas.length, 'con problema', 'con problemas')].join(' · ')}
           </p>
           <section className="tarjeta">
             <h2 className="planilla-subtitulo">Fila por fila</h2>
@@ -333,6 +336,12 @@ export function ImportarPlanilla({ libroId, aceptadas }: { libroId: string; acep
               <Totales titulo="Entraron a la bandeja" totales={resultado.detalle.totales.entran} />
               <Totales titulo="Quedaron afuera" totales={resultado.detalle.totales.quedan_afuera} />
             </div>
+            {yaImportadas + repetidasEnArchivo > 0 && (
+              <p className="ayuda">
+                «Quedaron afuera» incluye {[yaImportadas && `${contar(yaImportadas, 'ya importada', 'ya importadas')}, que no hace falta cargar de nuevo`,
+                  repetidasEnArchivo && contar(repetidasEnArchivo, 'repetida en el archivo', 'repetidas en el archivo')].filter(Boolean).join(', y ')}.
+              </p>
+            )}
             {sinImporte.length > 0 && <p className="ayuda">Sin un importe válido, no suman en el total: {sinImporte.join(', ')}.</p>}
           </section>
           {afuera.length > 0 && (

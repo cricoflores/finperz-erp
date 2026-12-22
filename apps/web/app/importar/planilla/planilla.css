@@ -27,7 +27,7 @@
 .planilla-marca { display: inline-block; padding: 1px var(--space-2); border: 1px solid var(--fuego-text); border-radius: var(--radius-pill); color: var(--fuego-text); }
 .planilla-tabla th, .planilla-tabla td { vertical-align: top; overflow-wrap: break-word; }
 .planilla-tabla .monto { white-space: nowrap; }
-.planilla-tabla .planilla-incluir { display: block; }
+.planilla-tabla .planilla-incluir { display: block; white-space: nowrap; }
 .planilla-problema { background: var(--piedra); box-shadow: inset 3px 0 0 var(--negativo); }
 .planilla-incluida { background: var(--piedra); box-shadow: inset 3px 0 0 var(--fuego); }
 .planilla-acciones { margin: 0; justify-content: space-between; }

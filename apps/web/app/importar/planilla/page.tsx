@@ -15,13 +15,11 @@ export default async function PaginaImportarPlanilla({ searchParams }: { searchP
   const libros = await listarLibrosVisibles(persona);
   const activo = libro ? libros.find((l) => l.libroId === libro) : libros[0];
   if (!activo) redirect('/');
-  const [puedeImportar, aceptadas] = await Promise.all([
-    consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
-      if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
-      throw error;
-    }),
-    cuentasAceptadas(persona, activo.libroId),
-  ]);
+  const puedeImportar = await consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
+    if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
+    throw error;
+  });
+  const aceptadas = puedeImportar ? await cuentasAceptadas(persona, activo.libroId) : [];
 
   return (
     <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes}>
