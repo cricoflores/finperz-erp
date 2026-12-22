@@ -1,42 +1,36 @@
 // Catálogo único del menú del negocio: claves, secciones y grupos como datos.
 // Lo comparten el menú lateral y la pantalla «Personalizar menú».
+import type { ITEMS_MENU_RESERVADOS, ItemMenuOcultable } from '@finperz/motor';
 
-export type ClaveMenuOcultable =
-  | 'resumen'
-  | 'cajas' | 'bancos' | 'plataformas-cobro' | 'plataformas-venta' | 'deliverys'
-  | 'cheques-propios' | 'cheques-terceros'
-  | 'compras' | 'arqueo' | 'financieros-varios'
-  | 'pos'
-  | 'productos-reventa' | 'productos-fabricacion'
-  | 'diario' | 'mayor' | 'resultado'
-  | 'fudo' | 'importar-planilla' | 'imp-bancos'
-  | 'ia' | 'agentes';
+export type ClaveMenuOcultable = ItemMenuOcultable;
+export type ClaveMenuReservada = (typeof ITEMS_MENU_RESERVADOS)[number];
+export type ClaveMenu = ClaveMenuOcultable | ClaveMenuReservada;
 
-export type ClaveMenu =
-  | 'inicio' | 'bandeja' | 'cierre' | 'medios-pago' | 'nueva-cuenta' | 'personalizar-menu'
-  | ClaveMenuOcultable;
-
-export type DefinicionItemMenu = {
-  clave: ClaveMenu;
+type BaseItemMenu = {
   etiqueta: string;
   ruta?: string;
   params?: 'inicio' | 'libro' | 'mes';
   icono?: string;
   ariaLabel?: string;
   proximo?: boolean;
-  fijo?: boolean;
   soloDueno?: boolean;
 };
 
-export type DefinicionGrupoMenu = {
+export type DefinicionItemOcultable = BaseItemMenu & { clave: ClaveMenuOcultable; fijo?: false };
+export type DefinicionItemFijo = BaseItemMenu & { clave: ClaveMenuReservada; fijo: true };
+export type DefinicionItemMenu = DefinicionItemOcultable | DefinicionItemFijo;
+
+type BaseGrupoMenu = {
   id: string;
-  clave?: ClaveMenuOcultable;
   etiqueta: string;
   icono: string;
   proximo?: boolean;
   texto?: string;
-  hijos: DefinicionItemMenu[];
 };
+
+export type DefinicionGrupoMenu =
+  | (BaseGrupoMenu & { clave: ClaveMenuOcultable; hijos?: never })
+  | (BaseGrupoMenu & { clave?: never; hijos: DefinicionItemMenu[] });
 
 export type DefinicionNodoMenu = DefinicionItemMenu | DefinicionGrupoMenu;
 
@@ -51,12 +45,26 @@ export type DefinicionSeccionMenu = {
 };
 
 export function esGrupoMenu(nodo: DefinicionNodoMenu): nodo is DefinicionGrupoMenu {
-  return 'hijos' in nodo;
+  return 'id' in nodo;
 }
 
-const it = (clave: ClaveMenu, etiqueta: string, extra: Omit<DefinicionItemMenu, 'clave' | 'etiqueta'> = {}): DefinicionItemMenu =>
-  ({ clave, etiqueta, ...extra });
-const prox = (clave: ClaveMenuOcultable, etiqueta: string): DefinicionItemMenu =>
+function esItemOcultable(item: DefinicionItemMenu): item is DefinicionItemOcultable {
+  return !item.fijo;
+}
+
+const it = (
+  clave: ClaveMenuOcultable,
+  etiqueta: string,
+  extra: Omit<DefinicionItemOcultable, 'clave' | 'etiqueta'> = {},
+): DefinicionItemOcultable => ({ clave, etiqueta, ...extra });
+
+const fijo = (
+  clave: ClaveMenuReservada,
+  etiqueta: string,
+  extra: Omit<DefinicionItemFijo, 'clave' | 'etiqueta' | 'fijo'> = {},
+): DefinicionItemFijo => ({ clave, etiqueta, fijo: true, ...extra });
+
+const prox = (clave: ClaveMenuOcultable, etiqueta: string): DefinicionItemOcultable =>
   it(clave, etiqueta, { proximo: true });
 
 const GRUPO_TENENCIAS: DefinicionGrupoMenu = {
@@ -77,8 +85,8 @@ export const SECCIONES_MENU: readonly DefinicionSeccionMenu[] = [
   {
     id: 'inicio', fija: true,
     nodos: [
-      it('inicio', 'Inicio', { ruta: '/', params: 'inicio', icono: 'inicio', fijo: true }),
-      it('bandeja', 'Bandeja', { ruta: '/bandeja', params: 'mes', icono: 'bandeja', fijo: true }),
+      fijo('inicio', 'Inicio', { ruta: '/', params: 'inicio', icono: 'inicio' }),
+      fijo('bandeja', 'Bandeja', { ruta: '/bandeja', params: 'mes', icono: 'bandeja' }),
     ],
   },
   {
@@ -105,7 +113,7 @@ export const SECCIONES_MENU: readonly DefinicionSeccionMenu[] = [
       it('diario', 'Libro diario', { ruta: '/movimientos', params: 'libro', icono: 'movimientos' }),
       it('mayor', 'Libro mayor', { ruta: '/mayor', params: 'mes', icono: 'mayor' }),
       it('resultado', 'Resultado', { ruta: '/resultado', params: 'mes', icono: 'resultado' }),
-      it('cierre', 'Cierre del mes', { ruta: '/cierre', params: 'mes', icono: 'cierre', fijo: true }),
+      fijo('cierre', 'Cierre del mes', { ruta: '/cierre', params: 'mes', icono: 'cierre' }),
     ],
   },
   {
@@ -124,7 +132,7 @@ export const SECCIONES_MENU: readonly DefinicionSeccionMenu[] = [
     aviso: 'Todavía sin conexiones automáticas · llega en R2',
     nodos: [{
       id: 'ia', clave: 'ia', etiqueta: 'Inteligencia artificial', icono: 'ia', proximo: true,
-      texto: 'Todavía no hay ninguna conexión de este tipo.', hijos: [],
+      texto: 'Todavía no hay ninguna conexión de este tipo.',
     }],
   },
   {
@@ -134,29 +142,36 @@ export const SECCIONES_MENU: readonly DefinicionSeccionMenu[] = [
   {
     id: 'configuracion', titulo: 'Configuración', fija: true,
     nodos: [
-      it('medios-pago', 'Medios de pago', { ruta: '/configuracion/medios-pago', params: 'libro', icono: 'medios', fijo: true }),
-      it('nueva-cuenta', 'Nueva cuenta', { ruta: '/configuracion/cuentas/nueva', params: 'libro', icono: 'cuenta', fijo: true, soloDueno: true }),
-      it('personalizar-menu', 'Personalizar menú', { ruta: '/configuracion/personalizar-menu', params: 'libro', icono: 'ajustar', fijo: true, soloDueno: true }),
+      fijo('medios-pago', 'Medios de pago', { ruta: '/configuracion/medios-pago', params: 'libro', icono: 'medios' }),
+      fijo('nueva-cuenta', 'Nueva cuenta', { ruta: '/configuracion/cuentas/nueva', params: 'libro', icono: 'cuenta', soloDueno: true }),
+      fijo('personalizar-menu', 'Personalizar menú', { ruta: '/configuracion/personalizar-menu', params: 'libro', icono: 'ajustar', soloDueno: true }),
     ],
   },
 ];
 
 export const CLAVES_MENU_OCULTABLES: readonly ClaveMenuOcultable[] = SECCIONES_MENU.flatMap((seccion) =>
-  seccion.nodos.flatMap((nodo) => {
+  seccion.nodos.flatMap((nodo): ClaveMenuOcultable[] => {
     if (esGrupoMenu(nodo)) {
-      return [
-        ...(nodo.clave ? [nodo.clave] : []),
-        ...nodo.hijos.filter((hijo) => !hijo.fijo).map((hijo) => hijo.clave as ClaveMenuOcultable),
-      ];
+      if (nodo.clave) return [nodo.clave];
+      return nodo.hijos.flatMap((hijo) => (esItemOcultable(hijo) ? [hijo.clave] : []));
     }
-    return nodo.fijo ? [] : [nodo.clave as ClaveMenuOcultable];
+    return esItemOcultable(nodo) ? [nodo.clave] : [];
+  }));
+
+export const CLAVES_MENU_RESERVADAS: readonly ClaveMenuReservada[] = SECCIONES_MENU.flatMap((seccion) =>
+  seccion.nodos.flatMap((nodo): ClaveMenuReservada[] => {
+    if (esGrupoMenu(nodo)) {
+      if (nodo.clave) return [];
+      return nodo.hijos.flatMap((hijo) => (esItemOcultable(hijo) ? [] : [hijo.clave]));
+    }
+    return esItemOcultable(nodo) ? [] : [nodo.clave];
   }));
 
 export function esClaveMenuOcultable(clave: string): clave is ClaveMenuOcultable {
-  return (CLAVES_MENU_OCULTABLES as readonly string[]).includes(clave);
+  return CLAVES_MENU_OCULTABLES.some((ocultable) => ocultable === clave);
 }
 
-export type FilaPersonalizarMenu = { item: DefinicionItemMenu; grupo?: string };
+export type FilaPersonalizarMenu = { item: DefinicionItemOcultable; grupo?: string };
 
 // Filas de la pantalla «Personalizar menú»: secciones no fijas y todo lo que se puede ocultar.
 export function seccionesPersonalizarMenu(): { seccion: DefinicionSeccionMenu; filas: FilaPersonalizarMenu[] }[] {
@@ -165,9 +180,9 @@ export function seccionesPersonalizarMenu(): { seccion: DefinicionSeccionMenu; f
     filas: seccion.nodos.flatMap((nodo): FilaPersonalizarMenu[] => {
       if (esGrupoMenu(nodo)) {
         if (nodo.clave) return [{ item: { clave: nodo.clave, etiqueta: nodo.etiqueta, proximo: nodo.proximo } }];
-        return nodo.hijos.filter((hijo) => !hijo.fijo).map((item) => ({ item, grupo: nodo.etiqueta }));
+        return nodo.hijos.flatMap((item) => (esItemOcultable(item) ? [{ item, grupo: nodo.etiqueta }] : []));
       }
-      return nodo.fijo ? [] : [{ item: nodo }];
+      return esItemOcultable(nodo) ? [{ item: nodo }] : [];
     }),
   })).filter(({ filas }) => filas.length > 0);
 }

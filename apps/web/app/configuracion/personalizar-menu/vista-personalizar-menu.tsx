@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 
 import { formatearCentavos } from '../../formato-dinero';
-import { seccionesPersonalizarMenu, type DefinicionItemMenu } from '../../menu-catalogo';
+import { seccionesPersonalizarMenu, type DefinicionItemOcultable } from '../../menu-catalogo';
 import { guardarMenuPersonalizado } from './acciones';
 import './estilos-personalizar-menu.css';
 
@@ -14,17 +14,26 @@ export type UsoItemMenuVista = {
   tiene_datos: boolean;
 };
 
-function unidadDe(clave: string): [string, string] {
-  if (clave === 'arqueo') return ['arqueo', 'arqueos'];
-  if (clave === 'fudo') return ['propuesta de Fudo', 'propuestas de Fudo'];
-  if (clave === 'importar-planilla') return ['propuesta de planilla', 'propuestas de planilla'];
-  if (clave === 'diario' || clave === 'mayor' || clave === 'resultado') return ['asiento', 'asientos'];
-  return ['movimiento', 'movimientos'];
+type Unidad = { singular: string; plural: string; femenino?: boolean };
+
+function unidadDe(clave: string): Unidad {
+  if (clave === 'arqueo') return { singular: 'arqueo', plural: 'arqueos' };
+  if (clave === 'fudo' || clave === 'importar-planilla') return { singular: 'propuesta', plural: 'propuestas', femenino: true };
+  if (clave === 'diario' || clave === 'mayor' || clave === 'resultado') return { singular: 'asiento', plural: 'asientos' };
+  return { singular: 'movimiento', plural: 'movimientos' };
 }
 
 function textoMovimientos(clave: string, cantidad: number) {
-  const [singular, plural] = unidadDe(clave);
-  return cantidad === 1 ? `1 ${singular}` : `${cantidad} ${plural}`;
+  const unidad = unidadDe(clave);
+  return cantidad === 1 ? `1 ${unidad.singular}` : `${cantidad} ${unidad.plural}`;
+}
+
+function textoRegistrados(clave: string, cantidad: number) {
+  const unidad = unidadDe(clave);
+  const participio = unidad.femenino
+    ? (cantidad === 1 ? 'registrada' : 'registradas')
+    : (cantidad === 1 ? 'registrado' : 'registrados');
+  return `${textoMovimientos(clave, cantidad)} ${participio}.`;
 }
 
 export function VistaPersonalizarMenu({
@@ -46,11 +55,20 @@ export function VistaPersonalizarMenu({
   const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [guardando, startTransition] = useTransition();
-  const [pendiente, setPendiente] = useState<DefinicionItemMenu | null>(null);
+  const [pendiente, setPendiente] = useState<DefinicionItemOcultable | null>(null);
   const [focoId, setFocoId] = useState<string | null>(null);
+  const guardandoRef = useRef(false);
   const dialogoRef = useRef<HTMLDialogElement>(null);
   const disparadorRef = useRef<HTMLButtonElement | null>(null);
   const contenidoRef = useRef<HTMLDivElement>(null);
+  const firmaServidor = itemsOcultos.join('\u0000');
+  const firmaServidorRef = useRef(firmaServidor);
+
+  useEffect(() => {
+    if (firmaServidor === firmaServidorRef.current) return;
+    firmaServidorRef.current = firmaServidor;
+    if (!guardandoRef.current) setOcultos(itemsOcultos);
+  }, [firmaServidor, itemsOcultos]);
 
   useEffect(() => {
     if (!pendiente) return;
@@ -82,19 +100,28 @@ export function VistaPersonalizarMenu({
     };
   }, [focoId, ocultos]);
 
-  const guardar = (nuevos: string[], nota: string, foco: string) => {
+  const guardar = (nuevos: string[], nota: string, foco: string, alTerminar?: () => void) => {
+    if (guardandoRef.current) return;
+    guardandoRef.current = true;
     setError(null);
     setMensaje('');
     startTransition(async () => {
-      const res = await guardarMenuPersonalizado(libroId, nuevos);
-      if (!res.ok) {
-        setError(res.error);
-        return;
+      try {
+        const res = await guardarMenuPersonalizado(libroId, [...new Set(nuevos)]);
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        setOcultos(res.itemsOcultos);
+        setMensaje(nota);
+        setFocoId(foco);
+        router.refresh();
+      } catch {
+        setError('No pudimos guardar el menú. Probá de nuevo.');
+      } finally {
+        guardandoRef.current = false;
+        alTerminar?.();
       }
-      setOcultos(res.itemsOcultos);
-      setMensaje(nota);
-      setFocoId(foco);
-      router.refresh();
     });
   };
 
@@ -105,7 +132,8 @@ export function VistaPersonalizarMenu({
     requestAnimationFrame(() => disparador?.focus());
   };
 
-  const ocultar = (item: DefinicionItemMenu) => {
+  const ocultar = (item: DefinicionItemOcultable) => {
+    if (guardandoRef.current || ocultos.includes(item.clave)) return;
     const uso = usoPorItem[item.clave];
     if (!uso || !uso.tiene_datos) {
       guardar([...ocultos, item.clave], `${item.etiqueta}: oculto en el menú. No se borró nada.`, item.clave);
@@ -116,18 +144,21 @@ export function VistaPersonalizarMenu({
   };
 
   const ocultarIgual = () => {
-    if (!pendiente) return;
+    if (!pendiente || guardandoRef.current || ocultos.includes(pendiente.clave)) return;
     const item = pendiente;
-    if (dialogoRef.current?.open) dialogoRef.current.close();
-    setPendiente(null);
-    guardar([...ocultos, item.clave], `${item.etiqueta}: oculto en el menú. No se borró nada.`, item.clave);
+    guardar([...ocultos, item.clave], `${item.etiqueta}: oculto en el menú. No se borró nada.`, item.clave, () => {
+      if (dialogoRef.current?.open) dialogoRef.current.close();
+      setPendiente(null);
+    });
   };
 
-  const mostrar = (item: DefinicionItemMenu) => {
+  const mostrar = (item: DefinicionItemOcultable) => {
+    if (guardandoRef.current || !ocultos.includes(item.clave)) return;
     guardar(ocultos.filter((clave) => clave !== item.clave), `${item.etiqueta}: de vuelta en el menú.`, item.clave);
   };
 
   const mostrarTodo = () => {
+    if (guardandoRef.current || ocultos.length === 0) return;
     guardar([], 'Todo el menú está a la vista.', '__contenido');
   };
 
@@ -136,6 +167,7 @@ export function VistaPersonalizarMenu({
   const tieneSaldo = saldoPendiente !== 0n;
   const movimientos = usoPendiente?.cantidad_movimientos ?? 0;
   const cantidad = pendiente ? textoMovimientos(pendiente.clave, movimientos) : '';
+  const registrados = pendiente ? textoRegistrados(pendiente.clave, movimientos) : '';
   const esPasivo = saldoPendiente < 0n;
 
   return (
@@ -219,18 +251,18 @@ export function VistaPersonalizarMenu({
           )}
           <p className="ayuda" id="aviso-dato">
             {tieneSaldo
-              ? `${esPasivo ? 'Saldo a pagar' : 'Saldo'} en la moneda base del libro${movimientos > 0 ? ` · ${cantidad}` : ''}.`
-              : `${cantidad} ${movimientos === 1 ? 'registrado' : 'registrados'}.`}
+              ? `${esPasivo ? 'Saldo actual a pagar' : 'Saldo actual'}${movimientos > 0 ? ` · ${cantidad}` : ''}.`
+              : registrados}
           </p>
           <p className="ayuda" id="aviso-texto">
-            Si lo ocultás no se borra nada: sigue contando en el libro, en el resultado y en el cierre. Solo deja
+            Si lo ocultás no se borra nada: sigue contando en las cuentas, en el resultado y en el cierre. Solo deja
             de verse en el menú, y podés volver a mostrarlo cuando quieras.
           </p>
           <div className="acciones">
             <button type="button" className="boton boton--secundario" data-dejar-visible onClick={cerrarDialogo}>
               Dejarlo visible
             </button>
-            <button type="button" className="boton boton--tinta" onClick={ocultarIgual}>
+            <button type="button" className="boton boton--tinta" disabled={guardando} onClick={ocultarIgual}>
               Ocultar igual
             </button>
           </div>

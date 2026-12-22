@@ -1,7 +1,9 @@
 // M4 (#245): «Personalizar menú» y menú filtrado. Datos 100% inventados: Café Ejemplo.
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { completarIngreso, cuentaInventada, entrarConUsuario, tokenDePrueba } from './ayudas';
+import { conPostgres } from '../../packages/db/test/postgres';
+import { completarIngreso, cuentaInventada, entrarConUsuario, ingresar, tokenDePrueba } from './ayudas';
 
 test.use({ locale: 'es-AR' });
 
@@ -63,7 +65,78 @@ async function prepararNegocio(page: Page, nombreNegocio = 'Café Ejemplo', prof
   await operar('registrar_arqueo_caja', {
     libro_id: negocio.libro_id, fecha: '2026-11-21', saldo_contado_centavos: '10500000', motivo: 'Cuadre inventado',
   });
-  return { ...negocio, token, autorizacion, operar };
+  const ventasId = cuentas.find((cuenta) => cuenta.codigo === '4.1.01')!.id;
+  return { ...negocio, token, autorizacion, operar, cajaId, billeteraId, ventasId };
+}
+
+async function crearDosNegociosPropios(page: Page) {
+  await completarIngreso(page, 'Titular Ejemplo');
+  const operar = operador(page);
+  await operar('responder_vos', { nombre: 'Titular Ejemplo', profesionales: [] });
+  await operar('responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
+  const alfa = await operar('responder_negocio', {
+    nombre: 'Café Alfa', lleva_negocio: true, tipo_negocio: 'gastronomia', forma: 'persona_humana',
+    datos_fiscales: 'despues',
+  }) as { sujeto_id: string; libro_id: string };
+  await operar('guardar_estructura', {
+    sujeto_id: alfa.sujeto_id, estructura,
+    empresas: { primera: 0, negocios: [{ nombre: 'Café Alfa' }, { nombre: 'Panadería Beta' }] },
+  });
+  const cabecera = { Authorization: 'Bearer ' + await tokenDePrueba(page) };
+  const lista = await page.request.get('/api/v1/sujetos', { headers: cabecera });
+  expect(lista.status()).toBe(200);
+  const sujetos = await lista.json() as { id: string; nombre: string }[];
+  const sujetoBeta = sujetos.find((sujeto) => sujeto.nombre === 'Panadería Beta');
+  expect(sujetoBeta, 'El segundo negocio propio existe.').toBeDefined();
+  const detalle = await page.request.get(`/api/v1/sujetos/${sujetoBeta!.id}`, { headers: cabecera });
+  expect(detalle.status()).toBe(200);
+  const libroBeta = (await detalle.json() as { libros: { id: string }[] }).libros[0].id;
+  const beta = { sujeto_id: sujetoBeta!.id, libro_id: libroBeta };
+  await operar('responder_negocio', {
+    sujeto_id: beta.sujeto_id, lleva_negocio: true, tipo_negocio: 'comercio', nombre: 'Panadería Beta',
+    forma: 'persona_humana', datos_fiscales: 'despues',
+  });
+  await operar('guardar_estructura', { sujeto_id: beta.sujeto_id, estructura });
+  for (const libroId of [alfa.libro_id, beta.libro_id]) {
+    await operar('guardar_mapa_cobro', { libro_id: libroId });
+    await operar('guardar_stock_inicial', { libro_id: libroId, modo: 'despues' });
+    await operar('abrir_libro', {
+      libro_id: libroId, fecha_arranque: '2026-11-01', confirma_condicion_desde_arranque: true,
+      saldos: [{ fila: 'caja', centavos: '10000000' }],
+    });
+  }
+  return { alfa, beta };
+}
+
+async function leerOcultos(page: Page, libroId: string, token: string) {
+  const respuesta = await page.request.get(`/api/v1/libros/${libroId}/menu`, {
+    headers: { Authorization: 'Bearer ' + token },
+  });
+  expect(respuesta.status()).toBe(200);
+  return (await respuesta.json() as { items_ocultos: string[] }).items_ocultos;
+}
+
+function accionGuardarMenu() {
+  const manifiesto = JSON.parse(readFileSync('apps/web/.next/server/server-reference-manifest.json', 'utf8')) as {
+    node: Record<string, { filename: string; exportedName: string }>;
+  };
+  const entrada = Object.entries(manifiesto.node).find(([, accion]) => (
+    accion.filename.endsWith('configuracion/personalizar-menu/acciones.ts')
+    && accion.exportedName === 'guardarMenuPersonalizado'
+  ));
+  expect(entrada, 'La acción de guardar está registrada en el servidor.').toBeDefined();
+  return entrada![0];
+}
+
+async function llamarGuardarDirecto(page: Page, accionId: string, libroId: string, itemsOcultos: string[]) {
+  return page.request.post(`/configuracion/personalizar-menu?libro=${libroId}`, {
+    headers: {
+      'Next-Action': accionId,
+      Accept: 'text/x-component',
+      'Content-Type': 'text/plain;charset=UTF-8',
+    },
+    data: JSON.stringify([libroId, itemsOcultos]),
+  });
 }
 
 async function aceptarInvitacion(page: Page, sujetoId: string) {
@@ -114,7 +187,9 @@ test('M4 (#245) · ocultar sin datos, avisos de saldo y movimientos, Escape, foc
   await expect(dialogo).toBeVisible();
   await expect(dialogo.getByRole('heading', { name: 'Cajas tiene saldo' })).toBeVisible();
   await expect(dialogo.locator('.dato')).toHaveText('$ 105.000,00');
-  await expect(dialogo).toContainText(/Saldo en la moneda base del libro · \d+ movimientos/);
+  await expect(dialogo).toContainText('Saldo actual · 2 movimientos.');
+  await expect(dialogo).not.toContainText(/moneda base|en el libro/i);
+  await expect(dialogo).not.toContainText('Saldo actual a pagar');
   await expect(dialogo.getByRole('button', { name: 'Dejarlo visible' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialogo).toHaveCount(0);
@@ -132,7 +207,8 @@ test('M4 (#245) · ocultar sin datos, avisos de saldo y movimientos, Escape, foc
   await page.getByRole('button', { name: 'Ocultar Plataformas de cobro' }).click();
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Plataformas de cobro tiene saldo' })).toBeVisible();
   await expect(page.getByRole('dialog').locator('.dato')).toHaveText('$ 5.000,00');
-  await expect(page.getByRole('dialog')).toContainText('Saldo a pagar en la moneda base del libro');
+  await expect(page.getByRole('dialog')).toContainText('Saldo actual a pagar · 1 movimiento.');
+  await expect(page.getByRole('dialog')).not.toContainText(/moneda base|en el libro/i);
   await page.getByRole('dialog').getByRole('button', { name: 'Dejarlo visible' }).click();
 
   // Movimientos: muestra el dato real y «Ocultar igual» guarda; la URL directa sigue andando y no se borra nada.
@@ -297,6 +373,13 @@ test('M4 (#245) · claro y oscuro a 1440 y 375, con avisos y capturas de cada es
   await page.getByRole('button', { name: 'Ocultar El resumen con los movimientos posibles' }).click();
   await expect(page.getByRole('status')).toContainText('oculto en el menú');
 
+  const abrirAvisoConTeclado = async (nombre: string) => {
+    await page.getByRole('button', { name: nombre }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Dejarlo visible' })).toBeFocused();
+  };
+
   for (const { ancho, alto } of [{ ancho: 1440, alto: 900 }, { ancho: 375, alto: 812 }]) {
     await page.setViewportSize({ width: ancho, height: alto });
     await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
@@ -307,21 +390,18 @@ test('M4 (#245) · claro y oscuro a 1440 y 375, con avisos y capturas de cada es
       await sinDesborde(page, ancho);
       await page.screenshot({ path: info.outputPath(`personalizar-menu-${ancho}-${tema}.png`), fullPage: true, animations: 'disabled' });
       if (ancho === 1440 && tema === 'light') {
-        await page.getByRole('button', { name: 'Ocultar Cajas' }).click();
-        await expect(page.getByRole('dialog')).toBeVisible();
+        await abrirAvisoConTeclado('Ocultar Cajas');
         await sinDesborde(page, ancho);
         await page.screenshot({ path: info.outputPath('aviso-saldo-1440-light.png'), animations: 'disabled' });
         await page.getByRole('dialog').getByRole('button', { name: 'Dejarlo visible' }).click();
       }
       if (ancho === 375 && tema === 'dark') {
-        await page.getByRole('button', { name: 'Ocultar Cajas' }).click();
-        await expect(page.getByRole('dialog')).toBeVisible();
+        await abrirAvisoConTeclado('Ocultar Cajas');
         await sinDesborde(page, ancho);
         await page.screenshot({ path: info.outputPath('aviso-saldo-375-dark.png'), animations: 'disabled' });
         await page.keyboard.press('Escape');
         await expect(page.getByRole('dialog')).toHaveCount(0);
-        await page.getByRole('button', { name: 'Ocultar Arqueos de caja' }).click();
-        await expect(page.getByRole('dialog')).toBeVisible();
+        await abrirAvisoConTeclado('Ocultar Arqueos de caja');
         await page.screenshot({ path: info.outputPath('aviso-movimientos-375-dark.png'), animations: 'disabled' });
         await page.getByRole('dialog').getByRole('button', { name: 'Dejarlo visible' }).click();
       }
@@ -331,15 +411,202 @@ test('M4 (#245) · claro y oscuro a 1440 y 375, con avisos y capturas de cada es
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
   await ponerTema('dark');
-  await page.getByRole('button', { name: 'Ocultar Arqueos de caja' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await abrirAvisoConTeclado('Ocultar Arqueos de caja');
   await page.screenshot({ path: info.outputPath('aviso-movimientos-1440-dark.png'), animations: 'disabled' });
   await page.getByRole('dialog').getByRole('button', { name: 'Dejarlo visible' }).click();
   await ponerTema('light');
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
-  await page.getByRole('button', { name: 'Ocultar Cajas' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await abrirAvisoConTeclado('Ocultar Cajas');
   await page.screenshot({ path: info.outputPath('aviso-saldo-375-light.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
+});
+
+test('M4 (#245) · dos empresas propias: la lista sigue a cada una y no pisa los ocultos de la otra', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { alfa, beta } = await crearDosNegociosPropios(page);
+  const menu = page.getByRole('navigation', { name: 'Menú del negocio' });
+
+  await page.goto(`/configuracion/personalizar-menu?libro=${alfa.libro_id}`);
+  await expect(page.getByRole('heading', { name: 'Personalizar menú', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Ocultar El resumen con los movimientos posibles' }).click();
+  await expect(page.getByRole('status')).toContainText('oculto en el menú');
+  await expect(page.locator('[data-item="resumen"]').locator('xpath=..')).toHaveAttribute('data-oculto', 'si');
+  await expect(menu.getByRole('link', { name: /Personalizar menú/ })).toContainText('1 oculto');
+
+  await page.getByRole('button', { name: 'Café Alfa, empresa activa', exact: true }).click();
+  await page.getByRole('link', { name: 'Panadería Beta, Comercio', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/configuracion/personalizar-menu\\?libro=${beta.libro_id}`));
+  await expect(page.getByRole('heading', { name: 'Personalizar menú', exact: true })).toBeVisible();
+  await expect(page.locator('.contenido .etiqueta').first()).toContainText('Panadería Beta');
+  await expect(page.locator('[data-item="resumen"]').locator('xpath=..')).toHaveAttribute('data-oculto', 'no');
+  await expect(page.locator('[data-oculto="si"]')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Ocultar Inteligencia artificial' }).click();
+  await expect(page.getByRole('status')).toContainText('Inteligencia artificial: oculto en el menú');
+  const token = await tokenDePrueba(page);
+  expect(await leerOcultos(page, beta.libro_id, token)).toEqual(['ia']);
+  expect(await leerOcultos(page, alfa.libro_id, token)).toEqual(['resumen']);
+});
+
+test('M4 (#245) · doble clic guarda una sola vez, «Ocultar igual» espera y el cerrojo se libera aunque falle', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { libro_id: libroId } = await prepararNegocio(page);
+  await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
+  await expect(page.getByRole('heading', { name: 'Personalizar menú', exact: true })).toBeVisible();
+
+  let guardados = 0;
+  page.on('request', (req) => {
+    if (req.method() === 'POST' && req.headers()['next-action']) guardados++;
+  });
+
+  const ocultarResumen = page.getByRole('button', { name: 'Ocultar El resumen con los movimientos posibles' });
+  await ocultarResumen.evaluate((boton: HTMLButtonElement) => { boton.click(); boton.click(); });
+  await expect(page.getByRole('status')).toContainText('El resumen con los movimientos posibles: oculto en el menú');
+  await expect(page.locator('[data-item="resumen"]')).toHaveText('Mostrar');
+  await expect(page.getByRole('button', { name: 'Mostrar El resumen con los movimientos posibles' })).toBeEnabled();
+  await page.waitForTimeout(300);
+  expect(guardados, 'Dos clics seguidos hacen un solo guardado.').toBe(1);
+
+  await page.getByRole('button', { name: 'Ocultar De reventa' }).click();
+  await expect(page.getByRole('status')).toContainText('De reventa: oculto en el menú');
+  await expect(page.locator('[data-item="productos-reventa"]')).toHaveText('Mostrar');
+  const token = await tokenDePrueba(page);
+  expect(await leerOcultos(page, libroId, token)).toEqual(['resumen', 'productos-reventa']);
+
+  await page.route('**/configuracion/personalizar-menu**', async (ruta) => {
+    if (ruta.request().method() === 'POST' && ruta.request().headers()['next-action']) {
+      await new Promise((listo) => setTimeout(listo, 400));
+    }
+    await ruta.continue();
+  });
+  await page.getByRole('button', { name: 'Ocultar Arqueos de caja' }).click();
+  const dialogo = page.getByRole('dialog');
+  await expect(dialogo).toBeVisible();
+  const ocultarIgual = dialogo.getByRole('button', { name: 'Ocultar igual' });
+  await ocultarIgual.click();
+  await expect(dialogo).toBeVisible();
+  await expect(ocultarIgual).toBeDisabled();
+  await expect(dialogo).toHaveCount(0);
+  await expect(page.locator('[data-item="arqueo"]')).toHaveText('Mostrar');
+  await page.unroute('**/configuracion/personalizar-menu**');
+
+  let fallar = true;
+  await page.route('**/configuracion/personalizar-menu**', async (ruta) => {
+    if (fallar && ruta.request().method() === 'POST' && ruta.request().headers()['next-action']) {
+      fallar = false;
+      await ruta.abort();
+      return;
+    }
+    await ruta.continue();
+  });
+  await page.getByRole('button', { name: 'Ocultar De fabricación propia' }).click();
+  await expect(page.locator('.error')).toContainText('No pudimos guardar el menú');
+  await expect(page.locator('[data-item="productos-fabricacion"]')).toHaveText('Ocultar');
+  await page.getByRole('button', { name: 'Ocultar De fabricación propia' }).click();
+  await expect(page.locator('[data-item="productos-fabricacion"]')).toHaveText('Mostrar');
+  await page.unroute('**/configuracion/personalizar-menu**');
+});
+
+test('M4 (#245) · avisos: «Saldo actual», «Saldo actual a pagar» y singular/plural de arqueos y propuestas', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { libro_id: libroId, operar, cajaId, ventasId, token } = await prepararNegocio(page);
+  await operar('registrar_arqueo_caja', {
+    libro_id: libroId, fecha: '2026-11-22', saldo_contado_centavos: '10500000', motivo: 'Segundo cuadre inventado',
+  });
+  const usuarioId = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub as string;
+  const agregarPropuesta = async (linea: number) => {
+    await conPostgres(async (bd) => {
+      await bd.begin(async (tx) => {
+        const [importacion] = await tx<{ id: string }[]>`
+          insert into public.importaciones (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas,
+            importado_por, actor_tipo, canal)
+          values (${libroId}, 'fudo_gastos', ${randomUUID().replaceAll('-', '').repeat(2)}, 'gastos-fudo.xlsx',
+            ${cajaId}, 1, ${usuarioId}, 'persona', 'app')
+          returning id`;
+        await tx`insert into public.propuestas (libro_id, importacion_id, linea, fecha, concepto, sentido, importe,
+          cuenta_origen_id, contrapartida_id)
+          values (${libroId}, ${importacion.id}, 2, '2026-11-04', ${'Gasto Fudo inventado ' + linea},
+            'salida', 100, ${cajaId}, ${ventasId})`;
+      });
+    });
+  };
+  await agregarPropuesta(2);
+
+  await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
+  await page.getByRole('button', { name: 'Ocultar Cajas' }).click();
+  const dialogo = page.getByRole('dialog');
+  await expect(dialogo).toContainText('Saldo actual · 2 movimientos.');
+  await expect(dialogo).not.toContainText(/moneda base|en el libro|Saldo actual a pagar/i);
+  await page.keyboard.press('Escape');
+  await expect(dialogo).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Ocultar Plataformas de cobro' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Saldo actual a pagar · 1 movimiento.');
+  await page.keyboard.press('Escape');
+  await expect(dialogo).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Ocultar Arqueos de caja' }).click();
+  await expect(page.getByRole('dialog')).toContainText('2 arqueos registrados.');
+  await page.keyboard.press('Escape');
+  await expect(dialogo).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Ocultar Fudo' }).click();
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Fudo tiene movimientos' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toContainText('1 propuesta registrada.');
+  await page.keyboard.press('Escape');
+  await expect(dialogo).toHaveCount(0);
+
+  await agregarPropuesta(3);
+  await page.reload();
+  await page.getByRole('button', { name: 'Ocultar Fudo' }).click();
+  await expect(page.getByRole('dialog')).toContainText('2 propuestas registradas.');
+  await page.keyboard.press('Escape');
+});
+
+test('M4 (#245) · acción de guardar directa: otro rol y sesión sin segundo factor se rechazan sin cambios', async ({ page, browser }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const titular = await cuentaInventada('Titular Ejemplo');
+  await entrarConUsuario(page, titular);
+  const profesional = await cuentaInventada('Beto Ejemplo');
+  const { sujeto_id: sujetoId, libro_id: libroId } = await configurarNegocio(page, 'Café Ejemplo', 'gastronomia', profesional.email);
+
+  await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
+  await page.getByRole('button', { name: 'Ocultar El resumen con los movimientos posibles' }).click();
+  await expect(page.getByRole('status')).toContainText('oculto en el menú');
+  const accion = accionGuardarMenu();
+  const tokenDueno = await tokenDePrueba(page);
+  expect(await leerOcultos(page, libroId, tokenDueno)).toEqual(['resumen']);
+
+  // La llamada directa con el dueño (aal2) funciona: el intento de abajo sí prueba el rechazo.
+  const directaDueno = await llamarGuardarDirecto(page, accion, libroId, ['resumen']);
+  expect(directaDueno.status()).toBe(200);
+  expect(await directaDueno.text()).toContain('"ok":true');
+
+  const contextoMiembro = await browser.newContext({ baseURL: 'http://127.0.0.1:3000' });
+  try {
+    const pagina = await contextoMiembro.newPage();
+    await entrarConUsuario(pagina, profesional);
+    await aceptarInvitacion(pagina, sujetoId);
+    const intentoMiembro = await llamarGuardarDirecto(pagina, accion, libroId, ['ia']);
+    expect(intentoMiembro.status()).toBe(200);
+    expect(await intentoMiembro.text()).toContain('"ok":false');
+    expect(await leerOcultos(pagina, libroId, await tokenDePrueba(pagina))).toEqual(['resumen']);
+  } finally {
+    await contextoMiembro.close();
+  }
+
+  const contextoPrimerFactor = await browser.newContext({ baseURL: 'http://127.0.0.1:3000' });
+  try {
+    const pagina = await contextoPrimerFactor.newPage();
+    await pagina.goto('/entrar');
+    await ingresar(pagina, titular.email, titular.contrasena);
+    await expect(pagina).toHaveURL(/\/segundo-factor$/);
+    const intentoSinSegundoFactor = await llamarGuardarDirecto(pagina, accion, libroId, ['ia']);
+    expect(intentoSinSegundoFactor.status()).toBe(200);
+    expect(await intentoSinSegundoFactor.text()).toContain('"ok":false');
+    expect(await leerOcultos(pagina, libroId, tokenDueno)).toEqual(['resumen']);
+  } finally {
+    await contextoPrimerFactor.close();
+  }
 });

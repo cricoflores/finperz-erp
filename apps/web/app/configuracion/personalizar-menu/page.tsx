@@ -22,6 +22,7 @@ export default async function PaginaPersonalizarMenu({ searchParams }: { searchP
     <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes}>
       <VistaDeSesion>
         <VistaPersonalizarMenu
+          key={activo.libroId}
           libroId={activo.libroId}
           negocio={activo.negocio}
           moneda={activo.monedaBase}

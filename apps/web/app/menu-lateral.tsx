@@ -348,9 +348,9 @@ export function MenuLateral({
 
   const visibleNodo = (nodo: DefinicionNodoMenu): boolean => {
     if (esGrupoMenu(nodo)) {
-      if (nodo.clave && ocultos.has(nodo.clave)) return false;
-      if (nodo.hijos.length === 0) return true;
-      return nodo.hijos.some(visibleItem);
+      if (nodo.clave) return !ocultos.has(nodo.clave);
+      const hijos = nodo.hijos ?? [];
+      return hijos.length === 0 || hijos.some(visibleItem);
     }
     return visibleItem(nodo);
   };
@@ -384,7 +384,8 @@ export function MenuLateral({
   };
 
   const renderGrupo = (grupo: DefinicionGrupoMenu) => {
-    const hijosVisibles = grupo.hijos.filter(visibleItem);
+    const hijos = grupo.hijos ?? [];
+    const hijosVisibles = hijos.filter(visibleItem);
     const conActiva = hijosVisibles.some((hijo) => hijo.ruta && activaRuta(hijo.ruta));
     return (
       <Grupo
@@ -395,7 +396,7 @@ export function MenuLateral({
         conActiva={conActiva}
         proximo={grupo.proximo}
       >
-        {grupo.hijos.length === 0
+        {hijos.length === 0
           ? <li className="menu-lateral-aviso">{grupo.texto}</li>
           : hijosVisibles.map((hijo) => <li key={hijo.clave}>{renderItem(hijo, true)}</li>)}
       </Grupo>
