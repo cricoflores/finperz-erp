@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 22/12/2026, después de mergear #246, #249, #247, #248 y #250 (docs, Menú 1, 2 y 3 y EERR 1), con #236 y #245 asignadas y la base de prueba pendiente de dos migraciones.
+- **Actualizado:** 22/12/2026, después de mergear #246, #249, #247, #248 y #250 (docs, Menú 1, 2 y 3 y EERR 1), con #236 y #245 asignadas y la base de prueba al día.
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -83,7 +83,7 @@ Sobre el #187, para quien retome:
 | Maquetas de R2 (bancos y billeteras), aprobadas por Cristian, con el Inicio y el menú lateral | #161 | #162 | `b254bb3271a3cc3b8bb67195dce65c101e5b61db` |
 | `docs/vision/fase-2.md`: compras de mercadería al gasto (5.1.01), ajuste de stock y propinas desde Mercado Pago | #178 | #179 | `be97b67e0e963fafb62c50329b16e3b86885780a` |
 
-Después del #177, Cristian volvió a correr «Actualizar base de pruebas» y **terminó bien** (corrida 50664525500): la base de prueba quedó al día en ese momento. Después entraron seis migraciones más: la corrida 51054870882 sobre `fb2ed66` (22/12) aplicó las cuatro primeras y quedaron pendientes las dos de #247 y #250 (ver Entornos).
+Después del #177, Cristian volvió a correr «Actualizar base de pruebas» y **terminó bien** (corrida 50664525500): la base de prueba quedó al día en ese momento. Después entraron seis migraciones más: la corrida 51054870882 sobre `fb2ed66` (22/12) aplicó las cuatro primeras y la corrida 51127070947 sobre `af0b3d3` (22/12, 17:46 UTC) aplicó las dos de #247 y #250; la base de prueba quedó al día (ver Entornos).
 
 ## Mergeado el 19/12 (después del traspaso)
 | Qué | Issue | PR | Commit en `main` |
@@ -133,7 +133,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 
 ## Lo que sigue
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
-   - **Base de prueba pendiente:** la última actualización fue la corrida 51054870882 sobre `fb2ed66` (22/12), que aplicó cuatro migraciones. Faltan aplicar las dos migraciones que entraron después: `20261223120000_plan_cuentas_renglon_resultado.sql` (#247) y `20261224100000_menu_empresa.sql` (#250). Pendiente: Cristian corre «Actualizar base de pruebas» desde `main`; todavía no hay corrida nueva.
+   - **Base de prueba al día:** la última actualización fue la corrida 51127070947 sobre `af0b3d3` (22/12, 17:46 UTC), que aplicó las dos migraciones pendientes: `20261223120000_plan_cuentas_renglon_resultado.sql` (#247) y `20261224100000_menu_empresa.sql` (#250). Sin acción pendiente de Cristian.
    - Su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
    - Regla general: cada vez que entran migraciones nuevas hay que volver a correr ese action antes de probar (lo corre Cristian: el CTO no tiene permiso de `actions: write`).
 2. **Orden nuevo de Cristian (20/12/2026):** antes de los importadores de extractos de R2, se trabaja para que el ERP **se pueda usar a mano**. Los importadores se suman **de a uno** después. La primera ficha de ese tramo es el **menú lateral en la app real** (#180), que reemplaza los botones píldora del Inicio.
@@ -160,7 +160,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Prueba:**
   - Supabase finperz-prueba (pooler `aws-0-sa-east-1`) y Vercel finperz.vercel.app.
   - Alta solo por invitación (trigger `registro_solo_invitacion`).
-  - Base de prueba: pendiente. La última actualización fue la corrida 51054870882 sobre `fb2ed66` (22/12, ya con `--include-all`), que aplicó las cuatro migraciones de entonces. Faltan aplicar `20261223120000_plan_cuentas_renglon_resultado.sql` (#247) y `20261224100000_menu_empresa.sql` (#250). Pendiente: Cristian corre «Actualizar base de pruebas» desde `main`.
+  - Base de prueba: al día. La última actualización fue la corrida 51127070947 sobre `af0b3d3` (22/12, 17:46 UTC, ya con `--include-all`), que aplicó las dos migraciones que faltaban: `20261223120000_plan_cuentas_renglon_resultado.sql` (#247) y `20261224100000_menu_empresa.sql` (#250).
 - **El proyecto de Supabase de Raus no se toca.**
 - **Repositorio público** desde el 17/12: Actions es gratis.
   - Activados el secret scanning y la push protection.
