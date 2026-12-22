@@ -287,6 +287,18 @@ const lineaCostoFudo = z.strictObject({
   costo_fudo_centavos: centavos,
 });
 
+const datosGuardarLotePlanilla = z.strictObject({
+  libro_id: identificador,
+  importacion_id: identificador,
+  huella: z.string().regex(/^[0-9a-f]{32}$/i),
+  asignaciones: z.array(z.strictObject({ id: identificador, cuenta: identificador })).max(5000),
+  propuestas: z.array(identificador).min(1).max(5000).optional(),
+}).transform((datos) => ({
+  ...datos,
+  asignaciones: [...datos.asignaciones].sort((a, b) => a.id.localeCompare(b.id)),
+  ...(datos.propuestas ? { propuestas: [...datos.propuestas].sort() } : {}),
+}));
+
 const datosComando = {
   ...comandosProducto,
   importar_productos_fudo: z.strictObject({
@@ -481,6 +493,7 @@ const datosComando = {
     importacion_id: identificador.optional(),
     propuestas: z.array(identificador).min(1).max(5000).optional(),
   }).refine((d) => d.importacion_id ?? d.propuestas, 'Indicá la importación o las filas a confirmar.'),
+  guardar_y_confirmar_lote_planilla: datosGuardarLotePlanilla,
   descartar_propuesta_planilla: z.strictObject({ libro_id: identificador, propuesta_id: identificador }),
   importar_archivo: pedidoImportacion.extend({
     huella: z.string().regex(/^[0-9a-f]{64}$/, 'debe tener 64 caracteres hexadecimales'),
@@ -608,6 +621,7 @@ function traducirErrorDb(
       || comando === 'fijar_fecha_arranque' || comando === 'importar_productos_fudo'
       || comando === 'costear_venta_fudo' || comando === 'importar_ventas_mp' || comando === 'fijar_tolerancia_desvio_mp'
       || comando === 'guardar_tablero_inicio' || comando === 'guardar_menu_empresa'
+      || comando === 'guardar_y_confirmar_lote_planilla'
       || comando === 'confirmar_resumenes_ventas_fudo_lote'
       || comando === 'registrar_arqueo_caja' || comando === 'importar_planilla' || comando === 'confirmar_lote_planilla'
       || (comando && Object.hasOwn(comandosProducto, comando))) {
@@ -694,66 +708,10 @@ export async function ejecutarComando(
 
 export const AVISO_LOTE_CAMBIO = 'El lote cambió mientras lo mirabas. Actualizá la bandeja y confirmá de nuevo.';
 
-const datosGuardarLotePlanilla = z.strictObject({
-  libro_id: identificador, importacion_id: identificador, huella: z.string().regex(/^[0-9a-f]{32}$/i),
-  asignaciones: z.array(z.strictObject({ id: identificador, cuenta: identificador })).max(5000), propuestas: z.array(identificador).min(1).max(5000),
-});
-
-function clavePorFila(clave: string, propuestaId: string) {
-  const h = createHash('sha256').update(`${clave}:${propuestaId}`).digest('hex');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
-
-// Guarda las cuentas elegidas y confirma el lote entero en una sola transacción: si algo no cuadra, revierte todo.
-export async function guardarYConfirmarLotePlanilla(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+export function guardarYConfirmarLotePlanilla(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
   const idempotencia = validarClaveIdempotencia(clave);
   const datos = validar(datosGuardarLotePlanilla, entrada);
-  try {
-    return await comoUsuario(usuario, async (tx) => {
-      const libro = await tx.selectFrom('libros').select('id').where('id', '=', datos.libro_id).executeTakeFirst();
-      if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-      const { rows: filas } = await sql<{ id: string; contrapartida_id: string | null }>`
-        select p.id, p.contrapartida_id
-        from public.propuestas p join public.importaciones i on i.id = p.importacion_id
-        where p.libro_id = ${datos.libro_id}::uuid and p.importacion_id = ${datos.importacion_id}::uuid
-          and p.estado = 'pendiente' and not p.descartada and i.libro_id = ${datos.libro_id}::uuid
-          and i.formato = 'planilla_generica'
-        order by p.id
-      `.execute(tx);
-      const huella = createHash('md5').update(filas.map((f) => `${f.id}:${f.contrapartida_id ?? '-'}`).join(',')).digest('hex');
-      if (filas.length === 0 || huella !== datos.huella) throw new ErrorOperacion('conflicto', AVISO_LOTE_CAMBIO);
-      const idsLote = new Set(filas.map((f) => f.id));
-      if (datos.asignaciones.some((a) => !idsLote.has(a.id))) throw new ErrorOperacion(
-        'entrada', 'Una de las filas elegidas no pertenece a este lote. Actualizá la bandeja.');
-      const porAsignar = new Map(datos.asignaciones.map((a) => [a.id, a.cuenta]));
-      const esperado = new Map<string, string>();
-      for (const fila of filas) {
-        const cuenta = porAsignar.get(fila.id) ?? fila.contrapartida_id;
-        if (cuenta) esperado.set(fila.id, cuenta);
-      }
-      const ids = [...esperado.keys()].sort(), pedidas = [...datos.propuestas].sort();
-      if (ids.length !== pedidas.length || ids.some((id, indice) => id !== pedidas[indice])) throw new ErrorOperacion('conflicto', AVISO_LOTE_CAMBIO);
-      for (const { id, cuenta } of datos.asignaciones) {
-        await sql`
-          select * from public.ejecutar_comando(${clavePorFila(idempotencia, id)}::uuid, 'corregir_propuesta',
-            ${JSON.stringify({ propuesta_id: id, contrapartida_id: cuenta })}::text::jsonb)
-        `.execute(tx);
-      }
-      const { rows: [confirmacion] } = await sql<{ respuesta: { confirmadas?: number } }>`
-        select * from public.ejecutar_comando(${idempotencia}::uuid, 'confirmar_lote_planilla',
-          ${JSON.stringify({ libro_id: datos.libro_id, importacion_id: datos.importacion_id, propuestas: ids })}::text::jsonb)
-      `.execute(tx);
-      const { rows: confirmadas } = await sql<{ id: string; contrapartida_id: string | null }>`
-        select id, contrapartida_id from public.propuestas
-        where libro_id = ${datos.libro_id}::uuid and asiento_id is not null
-          and id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)::uuid)
-      `.execute(tx);
-      if (confirmadas.length !== ids.length || confirmadas.some((f) => f.contrapartida_id !== esperado.get(f.id))) throw new ErrorOperacion('conflicto', AVISO_LOTE_CAMBIO);
-      return { confirmadas: confirmacion.respuesta.confirmadas ?? ids.length };
-    });
-  } catch (error) {
-    traducirErrorDb(error, 'confirmar_lote_planilla');
-  }
+  return ejecutarComando(usuario, 'guardar_y_confirmar_lote_planilla', idempotencia, datos) as Promise<{ confirmadas: number }>;
 }
 
 export function listarSujetos(usuario: ActorOperacion) {

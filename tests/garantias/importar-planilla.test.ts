@@ -522,3 +522,160 @@ test('guardar y confirmar el lote revierte todo si una contrapartida confirmada 
     { id: filaB.id, contrapartida_id: cuentas.ventas, confirmada: true },
   ]);
 });
+
+test('la migración #236 conserva guardar_menu_empresa', async () => {
+  expect(await operar('guardar_menu_empresa', { libro_id: libro, items_ocultos: ['ia'] }))
+    .toEqual({ libro_id: libro, items_ocultos: ['ia'] });
+});
+
+test('reintento post-COMMIT del lote devuelve lo hecho; misma clave con otros datos, conflicto', async () => {
+  const { id: importacion } = await subir(csv(
+    ['27/11/2026', 'Lote reintento 1', '-100', 'Banco Norte'],
+    ['27/11/2026', 'Lote reintento 2', '-200', 'Banco Norte'],
+  ));
+  const [filaA, filaB] = await guardadas(importacion);
+  const huella = (await consultarBandeja(dueno, libro, 'pendiente')).lotes_planilla
+    ?.find((lote) => lote.importacion_id === importacion)?.huella;
+  expect(huella).toMatch(/^[0-9a-f]{32}$/);
+  const pedido = {
+    libro_id: libro, importacion_id: importacion, huella: huella!,
+    asignaciones: [
+      { id: filaB.id, cuenta: cuentas.ventas },
+      { id: filaA.id, cuenta: cuentas.gastos },
+    ],
+    propuestas: [filaB.id, filaA.id],
+  };
+  const auditoria = async () => (await conPostgres((bd) => bd<{ n: number }[]>`
+    select count(*)::int as n from public.auditoria
+    where sujeto_id = ${sujeto} and accion in ('confirmar_lote_planilla', 'corregir_propuesta')`))[0].n;
+  const antes = await conteos();
+  const clave = randomUUID();
+  const primera = await guardarYConfirmarLotePlanilla(dueno, clave, pedido);
+  expect(primera).toEqual({ confirmadas: 2 });
+  const despues = await conteos();
+  expect(despues).toEqual({ ...antes, asientos: antes.asientos + 2 });
+  const auditoriaTras = await auditoria();
+
+  // Mismo pedido canónico, otra vez tras el COMMIT: devuelve lo hecho sin escribir de nuevo.
+  expect(await guardarYConfirmarLotePlanilla(dueno, clave, {
+    ...pedido,
+    asignaciones: [...pedido.asignaciones].reverse(),
+    propuestas: [...pedido.propuestas].reverse(),
+  })).toEqual(primera);
+  expect(await conteos()).toEqual(despues);
+  expect(await auditoria()).toBe(auditoriaTras);
+  const ordenados = [filaA.id, filaB.id].sort();
+  const [idem] = await conPostgres((bd) => bd<{ datos: { asignaciones: { id: string }[]; propuestas: string[] } }[]>`
+    select datos from finperz_privado.claves_idempotencia where usuario_id = ${sesion.id} and clave = ${clave}`);
+  expect(idem.datos.asignaciones.map((a) => a.id)).toEqual(ordenados);
+  expect(idem.datos.propuestas).toEqual(ordenados);
+
+  // Misma clave con huella, cuenta o propuestas distintas: conflicto y nada nuevo.
+  await expect(guardarYConfirmarLotePlanilla(dueno, clave, { ...pedido, huella: '0'.repeat(32) }))
+    .rejects.toMatchObject({ codigo: 'conflicto' });
+  await expect(guardarYConfirmarLotePlanilla(dueno, clave, {
+    ...pedido,
+    asignaciones: [{ id: filaA.id, cuenta: cuentas.ventas }, { id: filaB.id, cuenta: cuentas.gastos }],
+  })).rejects.toMatchObject({ codigo: 'conflicto' });
+  await expect(guardarYConfirmarLotePlanilla(dueno, clave, { ...pedido, propuestas: [filaA.id] }))
+    .rejects.toMatchObject({ codigo: 'conflicto' });
+  expect(await conteos()).toEqual(despues);
+});
+
+test('dos confirmaciones simultáneas, con y sin cambio de cuenta, no terminan en 40P01', async () => {
+  const { id: importacion } = await subir(csv(['27/11/2026', 'Lote concurrente', '-300', 'Banco Norte']));
+  const [fila] = await guardadas(importacion);
+  await operar('corregir_propuesta', { propuesta_id: fila.id, contrapartida_id: cuentas.gastos });
+  const huella = (await consultarBandeja(dueno, libro, 'pendiente')).lotes_planilla
+    ?.find((lote) => lote.importacion_id === importacion)?.huella;
+  expect(huella).toMatch(/^[0-9a-f]{32}$/);
+  const conCambio = {
+    libro_id: libro, importacion_id: importacion, huella: huella!,
+    asignaciones: [{ id: fila.id, cuenta: cuentas.ventas }], propuestas: [fila.id],
+  };
+  const sinCambio = {
+    libro_id: libro, importacion_id: importacion, huella: huella!, asignaciones: [], propuestas: [fila.id],
+  };
+  const antes = await conteos();
+  // La barrera frena a la primera confirmación con la fila de propuestas ya bloqueada.
+  // Con el orden viejo (propuestas -> libros) la segunda tomaba libros y se producía 40P01.
+  await conPostgres((bd) => bd.unsafe(`
+    create function public.barrera_lote_236() returns trigger language plpgsql as $$
+    begin
+      if old.contrapartida_id is distinct from new.contrapartida_id and new.asiento_id is null then
+        perform pg_advisory_xact_lock(236236::bigint);
+      end if;
+      return new;
+    end $$;
+    create trigger barrera_lote_236 after update on public.propuestas
+      for each row execute function public.barrera_lote_236();`));
+  try {
+    const resultados = await conPostgres(async (control) => {
+      await control`select pg_advisory_lock(236236::bigint)`;
+      let primera!: Promise<{ confirmadas: number }>;
+      let segunda!: Promise<{ confirmadas: number }>;
+      const esperarActivas = async (n: number) => {
+        for (let intento = 0; intento < 150; intento++) {
+          const [activas] = await control<{ n: number }[]>`
+            select count(*)::int as n from pg_stat_activity
+            where datname = current_database() and state = 'active' and query ilike '%ejecutar_comando%'`;
+          if (activas.n >= n) return;
+          await new Promise((r) => setTimeout(r, 20));
+        }
+        throw new Error('No llegaron las dos confirmaciones simultáneas.');
+      };
+      try {
+        primera = guardarYConfirmarLotePlanilla(dueno, randomUUID(), conCambio);
+        await esperarActivas(1);
+        segunda = guardarYConfirmarLotePlanilla(dueno, randomUUID(), sinCambio);
+        await esperarActivas(2);
+      } finally {
+        await control`select pg_advisory_unlock(236236::bigint)`;
+      }
+      return Promise.allSettled([primera, segunda]);
+    });
+    expect(resultados.filter((resultado) => resultado.status === 'fulfilled')).toHaveLength(1);
+    const rechazo = resultados.find((resultado) => resultado.status === 'rejected');
+    expect(rechazo?.status).toBe('rejected');
+    if (rechazo?.status === 'rejected') {
+      expect(rechazo.reason).toMatchObject({ codigo: 'conflicto' });
+      expect(String(rechazo.reason)).not.toContain('40P01');
+    }
+    expect(await conPostgres((bd) => bd<{ contrapartida_id: string | null; asiento_id: string | null }[]>`
+      select contrapartida_id, asiento_id from public.propuestas where id = ${fila.id}`)).toEqual([
+      { contrapartida_id: cuentas.ventas, asiento_id: expect.any(String) },
+    ]);
+    expect(await conteos()).toEqual({ ...antes, asientos: antes.asientos + 1 });
+  } finally {
+    await conPostgres((bd) => bd.unsafe(
+      'drop trigger barrera_lote_236 on public.propuestas; drop function public.barrera_lote_236()'));
+  }
+});
+
+test('G5 y G8: guardar_y_confirmar_lote_planilla rechaza solo ver, tercero, aal1 e IA por MCP', async () => {
+  const { id: importacion } = await subir(csv(['28/11/2026', 'Lote permisos atómico', '-400', 'Banco Norte']));
+  const [fila] = await guardadas(importacion);
+  const huella = (await consultarBandeja(dueno, libro, 'pendiente')).lotes_planilla
+    ?.find((lote) => lote.importacion_id === importacion)?.huella;
+  expect(huella).toMatch(/^[0-9a-f]{32}$/);
+  const pedido = {
+    libro_id: libro, importacion_id: importacion, huella: huella!, asignaciones: [], propuestas: [fila.id],
+  };
+  const antes = await conteos();
+  await operar('cambiar_permisos_contador', { sujeto_id: sujeto, usuario_id: sesionContador.id, permisos: ['ver'] });
+  await expect(guardarYConfirmarLotePlanilla(contador, randomUUID(), pedido))
+    .rejects.toMatchObject({ codigo: 'prohibido' });
+  await expect(guardarYConfirmarLotePlanilla(tercero, randomUUID(), pedido))
+    .rejects.toMatchObject({ codigo: 'no_encontrado' });
+  await enTransaccionDePrueba(async (tx) => {
+    await comoPersona(tx, sesion.id, 'aal1');
+    await expect(enSql(tx, 'guardar_y_confirmar_lote_planilla', pedido))
+      .rejects.toMatchObject({ code: expect.stringMatching(/^(42501|P0002)$/) });
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await comoUsuarioSQL(tx, sesion.id, { actor_tipo: 'ia', canal: 'mcp' });
+    await expect(enSql(tx, 'guardar_y_confirmar_lote_planilla', pedido))
+      .rejects.toMatchObject({ code: '42501' });
+  });
+  expect(await conteos()).toEqual(antes);
+});
