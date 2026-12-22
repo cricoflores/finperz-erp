@@ -448,7 +448,8 @@ const protecciones: {
     nombre: 'G2 · el período cerrado no se reabre',
     quitar: quitarTrigger('periodos', 'periodos_cerrados_inmutables'),
     comprobar: (tx) => rechaza(tx, (sp) => sp`update public.periodos
-      set aprobado_por = null, nombre_aprobador = null, aprobado_en = null, motivo_diferencia = null
+      set aprobado_por = null, nombre_aprobador = null, aprobado_en = null, motivo_diferencia = null,
+        dimensiones_cierre = null
       where id = ${octubreId}`, { code: 'FZ409', constraint_name: 'periodos_cerrados_inmutables' }),
   },
   {

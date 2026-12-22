@@ -536,6 +536,11 @@ const datosComando = {
   cargar_plan_gastronomia: z.object({ libro_id: identificador }),
   guardar_tablero_inicio: datosGuardarTableroInicio,
   guardar_menu_empresa: datosGuardarMenuEmpresa,
+  crear_sucursal: z.strictObject({ libro_id: identificador, nombre: textoCorto(120) }),
+  actualizar_sucursal: z.strictObject({ libro_id: identificador, sucursal_id: identificador, nombre: textoCorto(120).optional(), orden: z.int().min(1).max(999).optional(), activa: z.boolean().optional() }),
+  crear_turno: z.strictObject({ libro_id: identificador, nombre: textoCorto(120), hora_desde: z.int().min(0).max(23).nullable().optional(), hora_hasta: z.int().min(0).max(23).nullable().optional() }),
+  actualizar_turno: z.strictObject({ libro_id: identificador, turno_id: identificador, nombre: textoCorto(120).optional(), hora_desde: z.int().min(0).max(23).nullable().optional(), hora_hasta: z.int().min(0).max(23).nullable().optional(), orden: z.int().min(1).max(999).optional(), activa: z.boolean().optional() }),
+  configurar_mapeo_caja_fudo: z.strictObject({ libro_id: identificador, caja_fudo: textoCorto(120), sucursal_id: identificador, turno_id: identificador.nullable().optional() }),
   ...comandosMisFinanzas,
   ...comandosSalidaPersona,
   desactivar_cuenta: cuentaEnLibro,
@@ -622,6 +627,7 @@ function traducirErrorDb(
       || comando === 'costear_venta_fudo' || comando === 'importar_ventas_mp' || comando === 'fijar_tolerancia_desvio_mp'
       || comando === 'guardar_tablero_inicio' || comando === 'guardar_menu_empresa'
       || comando === 'guardar_y_confirmar_lote_planilla'
+      || comando === 'crear_sucursal' || comando === 'actualizar_sucursal' || comando === 'crear_turno' || comando === 'actualizar_turno' || comando === 'configurar_mapeo_caja_fudo'
       || comando === 'confirmar_resumenes_ventas_fudo_lote'
       || comando === 'registrar_arqueo_caja' || comando === 'importar_planilla' || comando === 'confirmar_lote_planilla'
       || (comando && Object.hasOwn(comandosProducto, comando))) {
@@ -658,6 +664,7 @@ function traducirErrorDb(
   if (codigo === '23505' && comando === 'invitar_contador') {
     throw new ErrorOperacion('conflicto', 'La invitación ya se aceptó o la clave se usó con otros datos.');
   }
+  if (['sucursales_nombre_unico', 'turnos_nombre_unico', 'sucursales_orden_unico', 'turnos_orden_unico'].includes(String(restriccion))) throw new ErrorOperacion('conflicto', 'Ya hay una sucursal o un turno con ese dato único en este libro.');
   if (codigo === '23505' || codigo === '23503') {
     throw new ErrorOperacion('conflicto', 'La operación entra en conflicto con datos existentes o con un pedido anterior.');
   }
@@ -805,6 +812,28 @@ export function listarCuentas(usuario: ActorOperacion, id: string) {
   });
 }
 
+export type CatalogosDimensiones = {
+  sucursales: { id: string; nombre: string; orden: number; activa: boolean }[];
+  turnos: { id: string; nombre: string; hora_desde: number | null; hora_hasta: number | null; orden: number; activa: boolean }[];
+  mapeo_cajas_fudo: { id: string; caja_fudo: string; sucursal_id: string; turno_id: string | null }[];
+};
+export function listarCatalogosDimensiones(usuario: ActorOperacion, id: string): Promise<CatalogosDimensiones> {
+  const libroId = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const { rows: [datos] } = await sql<CatalogosDimensiones>`
+      select
+        coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'nombre', s.nombre, 'orden', s.orden, 'activa', s.activa) order by s.orden, s.id) from public.sucursales s where s.libro_id = ${libroId}::uuid), '[]'::jsonb) as sucursales,
+        coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'nombre', t.nombre, 'hora_desde', t.hora_desde, 'hora_hasta', t.hora_hasta, 'orden', t.orden, 'activa', t.activa) order by t.orden, t.id) from public.turnos t where t.libro_id = ${libroId}::uuid), '[]'::jsonb) as turnos,
+        coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'caja_fudo', m.caja_fudo, 'sucursal_id', m.sucursal_id, 'turno_id', m.turno_id) order by m.caja_normalizada, m.id) from public.mapeo_cajas_fudo m where m.libro_id = ${libroId}::uuid), '[]'::jsonb) as mapeo_cajas_fudo
+    `.execute(tx);
+    return datos;
+  });
+}
+export const listarSucursales = async (usuario: ActorOperacion, id: string) => (await listarCatalogosDimensiones(usuario, id)).sucursales;
+export const listarTurnos = async (usuario: ActorOperacion, id: string) => (await listarCatalogosDimensiones(usuario, id)).turnos;
+export const listarMapeoCajasFudo = async (usuario: ActorOperacion, id: string) => (await listarCatalogosDimensiones(usuario, id)).mapeo_cajas_fudo;
 export type TipoCuentaDisponible = {
   codigo: string;
   nombre: string;
