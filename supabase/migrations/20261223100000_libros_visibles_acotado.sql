@@ -13,6 +13,8 @@ declare
 begin
   if v_jwt->>'aal' <> 'aal2' then return '{}'::uuid[]; end if;
   -- Una credencial o un agente mal formados dan error, igual que en tiene_permiso(): también fuera de MCP y sin aal.
+  -- Excepción a la equivalencia con el cuerpo anterior: dan error siempre, aunque no haya membresías ni sub.
+  -- Antes, en ese caso, salía vacío o error según el plan que eligiera Postgres.
   v_credencial := nullif(v_jwt->>'credencial_id', '')::uuid;
   v_agente := nullif(v_jwt->>'agente_id', '')::uuid;
   if v_uid is null or coalesce(v_jwt->>'aal' = 'aal2', false) is not true then return '{}'::uuid[]; end if;

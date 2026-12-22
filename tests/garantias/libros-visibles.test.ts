@@ -24,6 +24,9 @@ async function enPrueba<T>(probar: (tx: TransaccionPrueba) => Promise<T>) {
     // Permite cargar personas inventadas sin pasar por Auth; todo se deshace al final.
     await tx`set local session_replication_role = replica`;
     await tx`set local track_functions = 'all'`;
+    // Otras suites dejan libros inventados y la referencia los recorre uno por uno: acá solo cuentan los propios.
+    await tx`delete from public.membresias`;
+    await tx`delete from public.libros`;
     resultado = await probar(tx);
   });
   return resultado as T;
@@ -58,7 +61,7 @@ async function crearCredencial(
 }
 
 async function crearPerfiles(tx: TransaccionPrueba): Promise<Perfil[]> {
-  const [dueno, lectura, contador, sinVer, exmiembro, ajeno] = Array.from({ length: 6 }, () => randomUUID());
+  const [dueno, lectura, contador, sinVer, exmiembro, ajeno, nadie] = Array.from({ length: 7 }, () => randomUUID());
   const uno = await crearLibro(tx, dueno);
   const dos = await crearLibro(tx, dueno);
   const tres = await crearLibro(tx, ajeno);
@@ -121,6 +124,24 @@ async function crearPerfiles(tx: TransaccionPrueba): Promise<Perfil[]> {
     p('MCP con agente mal formado', mcp(dueno, credencial, { agente_id: 'no-es-uuid' }), '22P02'),
     p('MCP que no es IA, mal formada', mcp(dueno, 'no-es-uuid', { actor_tipo: 'persona' }), '22P02'),
     p('MCP aal1 mal formada', mcp(dueno, 'no-es-uuid', { aal: 'aal1' })),
+    p('sin aal con credencial mal formada', sin(app(dueno, { credencial_id: 'no-es-uuid' }), 'aal'), '22P02'),
+    p('sin aal con agente mal formado', sin(app(dueno, { agente_id: 'no-es-uuid' }), 'aal'), '22P02'),
+    p('aal1 con sub mal formado', app('no-es-uuid', { aal: 'aal1' }), '22P02'),
+    // Sin membresías: con identificadores válidos o ausentes, vacío; mal formados, siempre error (excepción de #229).
+    p('sin membresías', app(nadie)),
+    p('sin membresías ni canal', { sub: nadie, aal: 'aal2' }),
+    p('sin membresías, aal1', app(nadie, { aal: 'aal1' })),
+    p('sin membresías ni aal', sin(app(nadie), 'aal')),
+    p('sin membresías, con credencial', app(nadie, { credencial_id: credencial })),
+    p('sin membresías, con agente', app(nadie, { agente_id: agente })),
+    p('sin membresías, credencial y agente vacíos', app(nadie, { credencial_id: '', agente_id: '' })),
+    p('sin membresías, MCP', mcp(nadie, credencial, { agente_id: agente })),
+    p('sin membresías, MCP con credencial vacía', mcp(nadie, '')),
+    p('exmiembro, MCP', mcp(exmiembro, credencial)),
+    p('sin membresías, credencial mal formada', app(nadie, { credencial_id: 'no-es-uuid' }), '22P02'),
+    p('sin membresías ni aal, agente mal formado', sin(app(nadie, { agente_id: 'no-es-uuid' }), 'aal'), '22P02'),
+    p('sin sub, agente mal formado', sin(app(dueno, { agente_id: 'no-es-uuid' }), 'sub'), '22P02'),
+    p('sin membresías, MCP con credencial mal formada', mcp(nadie, 'no-es-uuid'), '22P02'),
   ];
 }
 
@@ -136,9 +157,9 @@ async function leer(tx: TransaccionPrueba, consulta: (sp: TransaccionPrueba) => 
   }
 }
 
-async function medirMatriz(tx: TransaccionPrueba) {
+async function medirMatriz(tx: TransaccionPrueba, perfiles?: Perfil[]) {
   const filas = [];
-  for (const { nombre, claims, libros } of await crearPerfiles(tx)) {
+  for (const { nombre, claims, libros } of perfiles ?? await crearPerfiles(tx)) {
     await tx`reset role`;
     await identificar(tx, claims);
     const referencia = await leer(tx, (sp) => sp`select coalesce(array_agg(l.id order by l.id), '{}'::uuid[]) as ids
@@ -150,6 +171,12 @@ async function medirMatriz(tx: TransaccionPrueba) {
   }
   await tx`reset role`;
   return filas;
+}
+
+async function restaurarCuerpoAnterior(tx: TransaccionPrueba) {
+  const anterior = readFileSync(new URL('../../supabase/migrations/20261220100000_rendimiento_rls_indices.sql', import.meta.url), 'utf8')
+    .match(/create function (public\.libros_visibles_ids\(\)[\s\S]*?\n\$\$;)/)![1];
+  await tx.unsafe(`create or replace function ${anterior}`);
 }
 
 const distintos = (filas: Awaited<ReturnType<typeof medirMatriz>>) => filas
@@ -234,10 +261,22 @@ const volumenAcotado = {
 
 test('#229 · matriz: función, tiene_permiso() por libro y política de libros coinciden en cada perfil', async () => {
   const filas = await enPrueba(medirMatriz);
-  expect(filas).toHaveLength(38);
+  expect(filas).toHaveLength(55);
   for (const { nombre, esperado, referencia, funcion, politica } of filas) {
     expect({ referencia, funcion, politica }, nombre).toEqual({ referencia: esperado, funcion: esperado, politica: esperado });
   }
+});
+
+test('#229 · con identificadores válidos o ausentes devuelve lo mismo que el cuerpo anterior, también sin membresías', async () => {
+  const { nueva, anterior } = await enPrueba(async (tx) => {
+    // Los mal formados quedan afuera: ahí el cuerpo anterior daba vacío o error según el plan.
+    const perfiles = (await crearPerfiles(tx)).filter((x) => x.libros !== '22P02');
+    const conNueva = await medirMatriz(tx, perfiles);
+    await restaurarCuerpoAnterior(tx);
+    return { nueva: conNueva, anterior: await medirMatriz(tx, perfiles) };
+  });
+  expect(nueva.filter((x) => /^(sin membresías|exmiembro|sin sub)/.test(x.nombre))).toHaveLength(12);
+  expect(nueva).toEqual(anterior);
 });
 
 test('#229 · la función conserva firma, resguardos y las siete políticas que la usan', async () => {
@@ -333,10 +372,8 @@ describe('#229 · controles negativos: sin cada defensa la suite se pone roja', 
   });
 
   test.each([VOLUMENES[1], VOLUMENES[4]])('cuerpo anterior, $nombre', async (volumen) => {
-    const anterior = readFileSync(new URL('../../supabase/migrations/20261220100000_rendimiento_rls_indices.sql', import.meta.url), 'utf8')
-      .match(/create function (public\.libros_visibles_ids\(\)[\s\S]*?\n\$\$;)/)![1];
     const medido = await enPrueba(async (tx) => {
-      await tx.unsafe(`create or replace function ${anterior}`);
+      await restaurarCuerpoAnterior(tx);
       return medirVolumen(tx, volumen);
     });
     expect(medido.correctos).toBe(true);
