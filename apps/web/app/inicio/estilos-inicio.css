@@ -1,0 +1,86 @@
+/* Inicio con más aire (M2 · #243). Solo presentación; los números y el margen salen del motor. */
+.inicio-modular { display: grid; gap: var(--space-6); container-type: inline-size; }
+.inicio-modular .inicio-encabezado { gap: var(--space-4) var(--space-6); margin-block-end: var(--space-2); }
+.inicio-modular .inicio-controles { gap: var(--space-2); }
+.inicio-modular .inicio-mes-form { gap: var(--space-2); }
+.inicio-modular .inicio-mes-form input { min-block-size: 44px; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra-raised); color: var(--ink); font: inherit; font-size: .9375rem; }
+
+.inicio-modular .inicio-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); align-items: stretch; }
+.inicio-modular .inicio-bloque { display: grid; align-content: start; gap: var(--space-4); min-inline-size: 0; margin-block: 0; padding: var(--space-6); }
+.inicio-modular .inicio-bloque--kpi { grid-column: span 1; container-type: inline-size; }
+.inicio-modular .inicio-bloque--angosto { grid-column: span 1; }
+.inicio-modular .inicio-bloque--ancho { grid-column: 1 / -1; }
+.inicio-modular .inicio-bloque-cuerpo { display: grid; gap: var(--space-4); align-content: start; }
+.inicio-modular .inicio-bloque--kpi .inicio-bloque-cuerpo { gap: var(--space-3); }
+
+.inicio-modular .inicio-bloque--tinta { border-color: var(--ink); border-radius: var(--radius-lg); background: var(--ink); color: var(--piedra-raised); }
+.inicio-modular .inicio-bloque--tinta .etiqueta,
+.inicio-modular .inicio-bloque--tinta .inicio-compara { color: var(--line); }
+.inicio-modular .inicio-bloque--tinta .bandeja-egreso { color: inherit; }
+
+.inicio-modular .inicio-kpi { margin: 0; font-family: var(--font-sans); font-weight: 300; font-size: clamp(1.25rem, 10.5cqi, 3rem); line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inicio-modular .monto { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.inicio-modular .inicio-kpi--chico { font-size: clamp(1.25rem, 8cqi, 2rem); }
+.inicio-modular .inicio-compara { gap: var(--space-1) var(--space-4); font-size: .875rem; color: var(--ink-muted); }
+.inicio-modular .inicio-compara strong { font-weight: 500; }
+.inicio-modular .inicio-cab-bloque { gap: var(--space-1) var(--space-4); }
+.inicio-modular .inicio-cab-bloque h2 { line-height: 1.5rem; }
+
+.inicio-modular .inicio-herramientas { gap: var(--space-1); padding-block-end: var(--space-2); }
+.inicio-modular .inicio-bloque--tinta .inicio-herramientas { border-color: var(--line); }
+.inicio-modular .inicio-bloque--tinta .inicio-herramientas .boton { color: var(--piedra-raised); border-color: var(--line); }
+.inicio-modular .inicio-bloque--tinta .inicio-herramientas button[aria-pressed="true"] { background: var(--piedra-raised); color: var(--ink); border-color: var(--piedra-raised); }
+
+.inicio-modular .inicio-barra-reparto { gap: var(--space-1); block-size: 10px; }
+.inicio-modular .inicio-barra-seg { border-radius: 3px; min-inline-size: 4px; }
+.inicio-modular .inicio-lista-fila { gap: var(--space-1) var(--space-4); padding-block: var(--space-3); border-block-end: 1px solid var(--line); font-size: .875rem; }
+.inicio-modular .inicio-lista-fila:last-child { padding-block-end: 0; border-block-end: 0; }
+.inicio-modular .inicio-lista-nombre { display: flex; align-items: baseline; gap: var(--space-2); min-inline-size: 0; }
+.inicio-modular .inicio-tono { flex: none; inline-size: 8px; block-size: 8px; border-radius: 2px; }
+.inicio-modular .inicio-tono--1 { background: var(--ink); }
+.inicio-modular .inicio-tono--2 { background: var(--fuego); }
+.inicio-modular .inicio-tono--3 { background: var(--ink-muted); }
+.inicio-modular .inicio-tono--4 { border: 1px solid var(--ink-muted); background: var(--line); }
+.inicio-modular .inicio-lista-pct { color: var(--ink-muted); font-size: .8125rem; text-align: right; }
+.inicio-modular .inicio-lista-monto { text-align: right; }
+
+.inicio-modular .inicio-cierre-lista { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
+.inicio-modular .inicio-cierre-lista li { display: grid; gap: var(--space-1); padding: 0 0 0 var(--space-4); border: 0; border-inline-start: 1px solid var(--line); font-size: inherit; }
+.inicio-modular .inicio-cierre-lista strong { font-family: var(--font-sans); font-weight: 300; font-size: 1.75rem; line-height: 2rem; }
+.inicio-modular .inicio-cierre-lista span { color: var(--ink-muted); font-size: .875rem; line-height: 1.25rem; }
+.inicio-modular .inicio-cierre-acciones { margin-block-start: var(--space-2); }
+
+.inicio-modular .inicio-vacia { gap: var(--space-6); padding: var(--space-8); }
+.inicio-modular .inicio-vacia h2 { margin: 0; font-size: 1.75rem; font-weight: 400; line-height: 1.2; letter-spacing: -.02em; }
+.inicio-modular .inicio-vacia .ayuda { max-inline-size: 38rem; font-size: 1rem; }
+.inicio-modular .inicio-vacia .acciones { margin-block-start: 0; }
+.inicio-modular .inicio-sin-datos { display: grid; gap: var(--space-2); padding-block: var(--space-2); }
+.inicio-modular .inicio-sin-datos h2 { margin: 0; font-size: .875rem; font-weight: 500; }
+.inicio-modular .inicio-sin-datos .ayuda { margin: 0; }
+.inicio-modular .inicio-vacio, .inicio-modular .inicio-catalogo { gap: var(--space-4); padding: var(--space-6); }
+.inicio-modular .inicio-vacio .acciones { margin-block-start: 0; }
+
+@container (max-width: 40rem) {
+  .inicio-modular .inicio-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .inicio-modular .inicio-encabezado { align-items: stretch; }
+  .inicio-modular .inicio-controles, .inicio-modular .inicio-mes-form { inline-size: 100%; }
+  .inicio-modular .inicio-mes-form { flex-wrap: wrap; }
+  .inicio-modular .inicio-mes-form input { flex: 1; min-inline-size: 0; }
+  .inicio-modular .inicio-controles > .boton { flex: 1 1 100%; }
+  .inicio-modular .inicio-bloque { padding: var(--space-6) var(--space-4); }
+  .inicio-modular .inicio-vacia { padding: var(--space-8) var(--space-4); }
+  .inicio-modular .inicio-cierre-lista { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .inicio-modular .inicio-cierre-lista li { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; padding: var(--space-3) 0; border-inline: 0; border-block-end: 1px solid var(--line); }
+  .inicio-modular .inicio-cierre-lista li:last-child { border-block-end: 0; }
+  .inicio-modular .inicio-cierre-lista strong { grid-column: 2; grid-row: 1; font-size: 1.25rem; line-height: 1.5rem; }
+  .inicio-modular .inicio-cierre-lista span { grid-column: 1; grid-row: 1; }
+  .inicio-modular .inicio-cierre-acciones .boton { flex: 1 1 auto; }
+}
+
+@container (max-width: 28rem) {
+  .inicio-modular .inicio-lista-fila { grid-template-columns: minmax(0, 1fr) auto; }
+  .inicio-modular .inicio-lista-pct { grid-column: 1; grid-row: 2; justify-self: start; padding-inline-start: var(--space-4); }
+  .inicio-modular .inicio-lista-monto { grid-column: 2; grid-row: 1; }
+  .inicio-modular .inicio-vacia { padding: var(--space-6) var(--space-4); }
+  .inicio-modular .inicio-vacia h2 { font-size: 1.5rem; }
+}

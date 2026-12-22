@@ -16,12 +16,40 @@ import {
   restablecerPersonalizacionInicio,
 } from './acciones';
 import { formatearDecimasPorcentaje, GraficoFranjaHoraria, GraficoVentasDia } from './graficos';
+import './estilos-inicio.css';
 
 const etiquetasEstadoCierre: Record<string, string> = {
   abierto: 'Abierto',
   listo_para_cerrar: 'Listo para aprobar',
   cerrado: 'Cerrado',
 };
+
+function esSinVentasDelMes(inicio: InicioNegocio): boolean {
+  return inicio.ventas.por_canal.length === 0
+    && inicio.ventas.por_medio_pago.length === 0
+    && BigInt(inicio.ventas.total_mes_centavos) === 0n;
+}
+
+function motivoSinDatos(id: IdBloqueInicio, inicio: InicioNegocio, mesTexto: string): string | null {
+  if (id === 'g_franja') {
+    if (!inicio.ventas.tiene_horarios) {
+      return `Ventas por franja horaria: las ventas de ${mesTexto} no traen la hora. Aparece sola cuando importes la columna «Creación» con hora.`;
+    }
+    if (!inicio.ventas.por_franja.some((f) => BigInt(f.importe_centavos) > 0n)) {
+      return `Ventas por franja horaria: sin ventas con importe positivo en ${mesTexto}.`;
+    }
+  }
+  if (id === 'g_ventas_dia' && !inicio.ventas.por_dia.some((d) => BigInt(d.importe_centavos) !== 0n)) {
+    return `Ventas por día: todavía no hay ventas de Fudo cargadas para ${mesTexto}.`;
+  }
+  if (id === 't_canal' && inicio.ventas.por_canal.length === 0) {
+    return `Ventas por canal: sin ventas de Fudo cargadas para ${mesTexto}.`;
+  }
+  if (id === 't_medio_pago' && inicio.ventas.por_medio_pago.length === 0) {
+    return `Ventas por medio de pago: sin cobros de Fudo cargados para ${mesTexto}.`;
+  }
+  return null;
+}
 
 function Variacion({ decimas, etiqueta }: { decimas: number | null; etiqueta: string }) {
   if (decimas === null) {
@@ -31,7 +59,7 @@ function Variacion({ decimas, etiqueta }: { decimas: number | null; etiqueta: st
   return (
     <span className="inicio-compara-item">
       Contra {etiqueta}{' '}
-      <strong className={negativa ? 'monto bandeja-egreso' : 'monto'}>
+      <strong className={negativa ? 'bandeja-egreso' : undefined}>
         {formatearDecimasPorcentaje(decimas, true)}
       </strong>
     </span>
@@ -75,11 +103,14 @@ function ListaReparto({
         </div>
       )}
       <ul className="inicio-lista">
-        {items.map((item) => {
+        {items.map((item, idx) => {
           const val = BigInt(item.importe_centavos);
           return (
             <li key={item.clave} className="inicio-lista-fila">
-              <span className="inicio-lista-nombre">{item.nombre}</span>
+              <span className="inicio-lista-nombre">
+                <i className={`inicio-tono inicio-tono--${(idx % 4) + 1}`} aria-hidden="true" />
+                {item.nombre}
+              </span>
               <span className="inicio-lista-pct monto">{formatearDecimasPorcentaje(item.porcentaje_decimas)}</span>
               <span className={`inicio-lista-monto monto${val < 0n ? ' bandeja-egreso' : ''}`}>
                 {formatearCentavos(val, { moneda, conSigno: val < 0n })}
@@ -117,6 +148,7 @@ export function InicioModular({
   const moneda = inicio.moneda;
   const mesTexto = nombreMes(inicio.mes);
   const mesAnteriorTexto = nombreMes(inicio.mes_anterior);
+  const sinVentasDelMes = esSinVentasDelMes(inicio);
 
   const persistir = (siguientes: BloqueInicioConfig[], nota: string) => {
     const previos = bloques;
@@ -177,6 +209,19 @@ export function InicioModular({
   const activos = new Set(bloques.map((b) => b.id));
   const disponibles = catalogo.filter((b) => !activos.has(b.id));
 
+  const bloquesSinDatos: { item: BloqueInicioConfig; motivo: string }[] = [];
+  if (!editando) {
+    for (const item of bloques) {
+      if (!definicionPorId.has(item.id)) continue;
+      const motivo = motivoSinDatos(item.id, inicio, mesTexto);
+      if (motivo) bloquesSinDatos.push({ item, motivo });
+    }
+  }
+  const idsSinDatos = new Set(bloquesSinDatos.map((x) => x.item.id));
+  const bloquesEnGrilla = bloques.filter((item) => definicionPorId.has(item.id) && (editando || !idsSinDatos.has(item.id)));
+  const cierreEnVacias = bloques.find((item) => item.id === 'c_cierre');
+  const defCierre = definicionPorId.get('c_cierre');
+
   const ventasMes = BigInt(inicio.ventas.total_mes_centavos);
   const resultadoNeto = BigInt(inicio.resultado.resultado_centavos);
   const propinasCobradas = BigInt(inicio.propinas.cobradas_centavos);
@@ -189,7 +234,7 @@ export function InicioModular({
         return (
           <>
             <p className="etiqueta">/ Ventas de {mesTexto} :</p>
-            <p className={`inicio-kpi monto${ventasMes < 0n ? ' bandeja-egreso' : ''}`}>
+            <p className={`inicio-kpi${ventasMes < 0n ? ' bandeja-egreso' : ''}`}>
               {formatearCentavos(ventasMes, { moneda, conSigno: ventasMes < 0n })}
             </p>
             <div className="inicio-compara">
@@ -202,13 +247,13 @@ export function InicioModular({
         return (
           <>
             <p className="etiqueta">/ Resultado del mes :</p>
-            <p className={`inicio-kpi monto${resultadoNeto < 0n ? ' bandeja-egreso' : ''}`}>
+            <p className={`inicio-kpi${resultadoNeto < 0n ? ' bandeja-egreso' : ''}`}>
               {formatearCentavos(resultadoNeto, { moneda, conSigno: true })}
             </p>
             <div className="inicio-compara">
               <span className="inicio-compara-item">
-                Margen{' '}
-                <strong className="monto">
+                Margen sobre ingresos{' '}
+                <strong>
                   {inicio.resultado.margen_decimas === null
                     ? '—'
                     : formatearDecimasPorcentaje(inicio.resultado.margen_decimas)}
@@ -224,10 +269,10 @@ export function InicioModular({
         return (
           <>
             <p className="etiqueta">/ Propinas del mes :</p>
-            <p className="inicio-kpi monto">{formatearCentavos(propinasCobradas, { moneda })}</p>
+            <p className="inicio-kpi inicio-kpi--chico">{formatearCentavos(propinasCobradas, { moneda })}</p>
             <div className="inicio-compara">
               <span className="inicio-compara-item">
-                Repartidas <strong className="monto">{formatearCentavos(propinasRepartidas, { moneda })}</strong>
+                Repartidas <strong>{formatearCentavos(propinasRepartidas, { moneda })}</strong>
               </span>
               <span className="inicio-compara-item">No suman a ventas</span>
             </div>
@@ -237,7 +282,7 @@ export function InicioModular({
         return (
           <>
             <p className="etiqueta">/ Ticket promedio :</p>
-            <p className="inicio-kpi monto">{formatearCentavos(ticketProm, { moneda })}</p>
+            <p className="inicio-kpi inicio-kpi--chico">{formatearCentavos(ticketProm, { moneda })}</p>
             <div className="inicio-compara">
               <span className="inicio-compara-item">
                 {inicio.ventas.tickets_mes} {inicio.ventas.tickets_mes === 1 ? 'ticket' : 'tickets'}
@@ -316,16 +361,16 @@ export function InicioModular({
             </div>
             <ul className="inicio-cierre-lista">
               <li>
+                <strong>{inicio.cierre.propuestas_pendientes}</strong>
                 <span>Propuestas pendientes</span>
-                <strong className="monto">{inicio.cierre.propuestas_pendientes}</strong>
               </li>
               <li>
+                <strong>{inicio.cierre.medios_pendientes.length}</strong>
                 <span>Medios de pago sin asignar</span>
-                <strong className="monto">{inicio.cierre.medios_pendientes.length}</strong>
               </li>
               <li>
+                <strong>{inicio.cierre.faltantes.length}</strong>
                 <span>Controles pendientes</span>
-                <strong className="monto">{inicio.cierre.faltantes.length}</strong>
               </li>
             </ul>
             <div className="acciones inicio-cierre-acciones">
@@ -408,82 +453,115 @@ export function InicioModular({
             </button>
           </div>
         </section>
-      ) : (
-        <div className="inicio-grid" data-editando={editando ? 'si' : 'no'}>
-          {bloques.map((item, indice) => {
-            const def = definicionPorId.get(item.id);
-            if (!def) return null;
-            const claseTamano = def.tipo === 'kpi'
-              ? 'inicio-bloque--kpi'
-              : item.ancho === 2
-                ? 'inicio-bloque--ancho'
-                : 'inicio-bloque--angosto';
-            return (
-              <section
-                key={item.id}
-                className={`tarjeta inicio-bloque ${claseTamano}`}
-                data-bloque={item.id}
-                data-ancho={item.ancho}
-                aria-label={def.titulo}
-              >
-                {editando && (
-                  <div className="inicio-herramientas" role="group" aria-label={`Acomodar ${def.titulo}`}>
-                    <button
-                      type="button"
-                      className="boton boton--secundario boton--chico"
-                      disabled={guardando || indice === 0}
-                      aria-label={`Mover antes: ${def.titulo}`}
-                      onClick={() => mover(indice, -1)}
-                    >
-                      Antes
-                    </button>
-                    <button
-                      type="button"
-                      className="boton boton--secundario boton--chico"
-                      disabled={guardando || indice === bloques.length - 1}
-                      aria-label={`Mover después: ${def.titulo}`}
-                      onClick={() => mover(indice, 1)}
-                    >
-                      Después
-                    </button>
-                    {def.permiteAnchoDoble && (
-                      <span className="inicio-ancho-grupo" role="group" aria-label={`Ancho de ${def.titulo}`}>
-                        <button
-                          type="button"
-                          className="boton boton--secundario boton--chico"
-                          aria-pressed={item.ancho === 1}
-                          disabled={guardando}
-                          onClick={() => cambiarAncho(item.id, 1)}
-                        >
-                          Angosto
-                        </button>
-                        <button
-                          type="button"
-                          className="boton boton--secundario boton--chico"
-                          aria-pressed={item.ancho === 2}
-                          disabled={guardando}
-                          onClick={() => cambiarAncho(item.id, 2)}
-                        >
-                          Ancho
-                        </button>
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      className="boton boton--secundario boton--chico"
-                      disabled={guardando}
-                      aria-label={`Quitar ${def.titulo}`}
-                      onClick={() => quitar(item.id)}
-                    >
-                      Quitar
-                    </button>
-                  </div>
-                )}
-                <div className="inicio-bloque-cuerpo">{renderContenido(item.id)}</div>
-              </section>
-            );
-          })}
+      ) : sinVentasDelMes && !editando ? (
+        <div className="inicio-grid" data-editando="no">
+          <section className="tarjeta inicio-bloque inicio-bloque--ancho inicio-vacia" aria-label="Sin ventas del mes">
+            <h2>Todavía no hay ventas de Fudo cargadas para {mesTexto}.</h2>
+            <p className="ayuda">Cuando las importes, acá aparecen las ventas, el resultado, las propinas, el ticket promedio y los repartos del mes.</p>
+            <div className="acciones">
+              <Link className="boton boton--tinta" href={`/importar/fudo?libro=${encodeURIComponent(inicio.libro_id)}`}>
+                Importar ventas de Fudo
+              </Link>
+            </div>
+          </section>
+          {cierreEnVacias && defCierre && (
+            <section
+              className="tarjeta inicio-bloque inicio-bloque--ancho"
+              data-bloque="c_cierre"
+              data-ancho={cierreEnVacias.ancho}
+              aria-label={defCierre.titulo}
+            >
+              <div className="inicio-bloque-cuerpo">{renderContenido('c_cierre')}</div>
+            </section>
+          )}
         </div>
+      ) : (
+        <>
+          <div className="inicio-grid" data-editando={editando ? 'si' : 'no'}>
+            {bloquesEnGrilla.map((item, indice) => {
+              const def = definicionPorId.get(item.id);
+              if (!def) return null;
+              const claseTamano = def.tipo === 'kpi'
+                ? 'inicio-bloque--kpi'
+                : item.ancho === 2
+                  ? 'inicio-bloque--ancho'
+                  : 'inicio-bloque--angosto';
+              const claseTinta = item.id === 'k_ventas' ? ' inicio-bloque--tinta' : '';
+              return (
+                <section
+                  key={item.id}
+                  className={`tarjeta inicio-bloque ${claseTamano}${claseTinta}`}
+                  data-bloque={item.id}
+                  data-ancho={item.ancho}
+                  aria-label={def.titulo}
+                >
+                  {editando && (
+                    <div className="inicio-herramientas" role="group" aria-label={`Acomodar ${def.titulo}`}>
+                      <button
+                        type="button"
+                        className="boton boton--secundario boton--chico"
+                        disabled={guardando || indice === 0}
+                        aria-label={`Mover antes: ${def.titulo}`}
+                        onClick={() => mover(indice, -1)}
+                      >
+                        Antes
+                      </button>
+                      <button
+                        type="button"
+                        className="boton boton--secundario boton--chico"
+                        disabled={guardando || indice === bloques.length - 1}
+                        aria-label={`Mover después: ${def.titulo}`}
+                        onClick={() => mover(indice, 1)}
+                      >
+                        Después
+                      </button>
+                      {def.permiteAnchoDoble && (
+                        <span className="inicio-ancho-grupo" role="group" aria-label={`Ancho de ${def.titulo}`}>
+                          <button
+                            type="button"
+                            className="boton boton--secundario boton--chico"
+                            aria-pressed={item.ancho === 1}
+                            disabled={guardando}
+                            onClick={() => cambiarAncho(item.id, 1)}
+                          >
+                            Angosto
+                          </button>
+                          <button
+                            type="button"
+                            className="boton boton--secundario boton--chico"
+                            aria-pressed={item.ancho === 2}
+                            disabled={guardando}
+                            onClick={() => cambiarAncho(item.id, 2)}
+                          >
+                            Ancho
+                          </button>
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        className="boton boton--secundario boton--chico"
+                        disabled={guardando}
+                        aria-label={`Quitar ${def.titulo}`}
+                        onClick={() => quitar(item.id)}
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  )}
+                  <div className="inicio-bloque-cuerpo">{renderContenido(item.id)}</div>
+                </section>
+              );
+            })}
+          </div>
+          {bloquesSinDatos.length > 0 && (
+            <section className="inicio-sin-datos" aria-labelledby="inicio-sin-datos-titulo">
+              <h2 id="inicio-sin-datos-titulo">Todavía sin datos</h2>
+              {bloquesSinDatos.map(({ item, motivo }) => (
+                <p key={item.id} className="ayuda">{motivo}</p>
+              ))}
+            </section>
+          )}
+        </>
       )}
 
       {editando && (
