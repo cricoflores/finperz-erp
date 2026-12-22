@@ -935,3 +935,49 @@ test('M4 (#245) · con el error visible, Shift+Tab hacia arriba no deja ningún 
   expect(revisados).toBeGreaterThanOrEqual(3);
   await page.unroute('**/configuracion/personalizar-menu**');
 });
+
+test('M4 (#245) · con el error visible, clic en texto de fila o espacio vacío de tarjeta no mueve el desplazamiento', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const { libro_id: libroId } = await prepararNegocio(page);
+  for (const { ancho, alto } of [{ ancho: 375, alto: 812 }, { ancho: 1280, alto: 720 }]) {
+    await page.setViewportSize({ width: ancho, height: alto });
+    await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
+    await expect(page.getByRole('heading', { name: 'Personalizar menú', exact: true })).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const botonIa = page.locator('[data-item="ia"]');
+    await expect(botonIa).toBeVisible();
+    let fallar = true;
+    await page.route('**/configuracion/personalizar-menu**', async (ruta) => {
+      if (fallar && ruta.request().method() === 'POST' && ruta.request().headers()['next-action']) {
+        fallar = false;
+        await ruta.abort();
+        return;
+      }
+      await ruta.continue();
+    });
+    await botonIa.click();
+    await expect(page.locator('.personalizar-menu > .error[role="alert"]')).toContainText('No pudimos guardar el menú');
+    await expect(botonIa).toBeFocused();
+    const scrollY = () => page.evaluate(() => window.scrollY);
+    const base = await scrollY();
+    expect(base, `${ancho}: página desplazada con el error visible`).toBeGreaterThan(500);
+
+    await botonIa.focus();
+    await botonIa.locator('xpath=..').locator('.que > span').first().click();
+    const trasTexto = await scrollY();
+    expect(Math.abs(trasTexto - base), `${ancho}: clic en texto no mueve el scroll`).toBeLessThanOrEqual(1);
+    await expect(page.locator('.personalizar-menu > .error[role="alert"]')).toBeVisible();
+
+    await botonIa.focus();
+    const tarjeta = page.locator('.personalizar-menu .tarjeta').filter({ hasText: 'Inteligencia artificial' });
+    const caja = await tarjeta.boundingBox();
+    expect(caja, `${ancho}: tarjeta visible`).not.toBeNull();
+    const x = Math.max(1, caja!.x + 8);
+    const y = Math.min(alto - 1, Math.max(1, caja!.y + caja!.height - 8));
+    await page.mouse.click(x, y);
+    const trasTarjeta = await scrollY();
+    expect(Math.abs(trasTarjeta - base), `${ancho}: clic en espacio vacío de tarjeta no mueve el scroll`).toBeLessThanOrEqual(1);
+    await expect(page.locator('.personalizar-menu > .error[role="alert"]')).toBeVisible();
+    await page.unroute('**/configuracion/personalizar-menu**');
+  }
+});

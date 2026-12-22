@@ -121,7 +121,12 @@ export function VistaPersonalizarMenu({
     if (!error) return;
     const alEnfocar = (evento: FocusEvent) => {
       const objetivo = evento.target;
-      if (objetivo instanceof HTMLElement && objetivo.closest('.personalizar-menu') && !objetivo.closest('dialog')) {
+      if (
+        objetivo instanceof HTMLElement
+        && objetivo.matches('button, a')
+        && objetivo.closest('.personalizar-menu')
+        && !objetivo.closest('dialog')
+      ) {
         destaparElemento(objetivo);
       }
     };
