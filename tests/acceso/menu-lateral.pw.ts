@@ -272,3 +272,134 @@ test('R1.1 (#180) · profesional invitado: ve Medios de pago y no ve Nueva cuent
     await contexto.close();
   }
 });
+
+test('R1.3d (#206) · escritorio: menú entero sin barra propia, página corta y teclado; capturas 720 y 900', async ({ page }, info) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { libro_id: libroId } = await prepararNegocio(page);
+
+  // Página con contenido más corto que el menú: el menú define el alto de la página.
+  await page.goto(`/configuracion/productos?libro=${libroId}`);
+  const menu = page.getByRole('navigation', { name: 'Menú del negocio' });
+  const columna = page.locator('.columna-menu');
+  const rail = page.getByRole('navigation', { name: 'Empresas' });
+  await expect(rail).toBeVisible();
+  const tenencias = menu.getByRole('button', { name: 'Mis tenencias', exact: true });
+  await expect(tenencias).toHaveAttribute('aria-expanded', 'true');
+
+  const medir = () => page.evaluate(() => {
+    const c = document.querySelector('.columna-menu') as HTMLElement;
+    const r = document.querySelector('.rail-empresas') as HTMLElement;
+    const estiloC = getComputedStyle(c);
+    const estiloR = getComputedStyle(r);
+    const rc = c.getBoundingClientRect();
+    const rr = r.getBoundingClientRect();
+    return {
+      columnaScroll: c.scrollHeight, columnaClient: c.clientHeight, columnaH: rc.height, columnaBottom: rc.bottom,
+      columnaOverflow: estiloC.overflowY, columnaMax: estiloC.maxHeight, columnaPos: estiloC.position,
+      railScroll: r.scrollHeight, railClient: r.clientHeight, railH: rr.height, railBottom: rr.bottom,
+      railOverflow: estiloR.overflowY, railPos: estiloR.position,
+    };
+  });
+
+  // Criterio 1 y 4: sin tope ni barra propia, con Mis tenencias desplegado y plegado.
+  for (const abierto of [true, false]) {
+    if (!abierto) await tenencias.click();
+    await expect(tenencias).toHaveAttribute('aria-expanded', String(abierto));
+    const medidas = await medir();
+    expect(medidas.columnaScroll, `Menú con Mis tenencias ${abierto ? 'desplegado' : 'plegado'}`).toBe(medidas.columnaClient);
+    expect(medidas.columnaOverflow).toBe('visible');
+    expect(medidas.columnaMax).toBe('none');
+    expect(medidas.columnaPos).not.toBe('sticky');
+    expect(medidas.railScroll).toBe(medidas.railClient);
+    expect(medidas.railOverflow).toBe('visible');
+    expect(medidas.railPos).not.toBe('sticky');
+    expect(medidas.railH).toBeGreaterThanOrEqual(medidas.columnaH - 1);
+    expect(medidas.railBottom).toBeGreaterThanOrEqual(medidas.columnaBottom - 1);
+  }
+  await tenencias.click();
+  await expect(tenencias).toHaveAttribute('aria-expanded', 'true');
+
+  // Criterio 5: el panel para elegir empresa abre completo y sin recortes.
+  const selector = page.getByRole('button', { name: 'Café Ejemplo, empresa activa', exact: true });
+  await selector.click();
+  const panel = page.locator('.selector-panel');
+  await expect(panel).toBeVisible();
+  const cajaPanel = await panel.evaluate((elemento) => {
+    const r = elemento.getBoundingClientRect();
+    return {
+      top: r.top, bottom: r.bottom, left: r.left, right: r.right,
+      scroll: elemento.scrollHeight, client: elemento.clientHeight, vw: innerWidth, vh: innerHeight,
+    };
+  });
+  expect(cajaPanel.scroll).toBe(cajaPanel.client);
+  expect(cajaPanel.top).toBeGreaterThanOrEqual(0);
+  expect(cajaPanel.bottom).toBeLessThanOrEqual(cajaPanel.vh);
+  expect(cajaPanel.left).toBeGreaterThanOrEqual(0);
+  expect(cajaPanel.right).toBeLessThanOrEqual(cajaPanel.vw);
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+
+  // Criterio 3: 1280×720, contenido más corto que el menú; se llega al último ítem con la página.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`/configuracion/productos?libro=${libroId}`);
+  const ultimo = menu.getByRole('link', { name: 'Nueva cuenta', exact: true });
+  await expect(ultimo).toHaveCount(1);
+  const alturas = await page.evaluate(() => {
+    const c = document.querySelector('.columna-menu') as HTMLElement;
+    const contenido = document.querySelector('.contenido') as HTMLElement;
+    return { menu: c.getBoundingClientRect().height, contenido: contenido.getBoundingClientRect().height };
+  });
+  expect(alturas.contenido).toBeLessThan(alturas.menu);
+  expect(alturas.menu).toBeGreaterThan(720);
+  const medidas720 = await medir();
+  expect(medidas720.columnaScroll).toBe(medidas720.columnaClient);
+  expect(medidas720.columnaOverflow).toBe('visible');
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect(ultimo).toBeInViewport();
+  expect(await columna.evaluate((elemento) => elemento.scrollTop)).toBe(0);
+
+  // Con teclado: Tab desde arriba llega al último ítem y el foco queda a la vista.
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    (document.activeElement as HTMLElement | null)?.blur();
+  });
+  let enfocado = false;
+  for (let pasos = 0; pasos < 40 && !enfocado; pasos++) {
+    await page.keyboard.press('Tab');
+    enfocado = await page.evaluate(() => Boolean(document.activeElement?.textContent?.includes('Nueva cuenta')));
+  }
+  expect(enfocado, 'Tab tiene que llegar a Nueva cuenta en el menú.').toBe(true);
+  await expect(ultimo).toBeFocused();
+  await expect(ultimo).toBeInViewport();
+  expect(await columna.evaluate((elemento) => elemento.scrollTop)).toBe(0);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+
+  // Criterio 6, 9: capturas en 1280×720 y 1440×900, claro y oscuro, desplegado y plegado.
+  for (const [ancho, alto] of [[1280, 720], [1440, 900]] as const) {
+    await page.setViewportSize({ width: ancho, height: alto });
+    await page.goto(`/arqueo?libro=${libroId}&mes=2026-11`);
+    await expect(page.getByRole('heading', { name: 'Arqueos de noviembre 2026' })).toBeVisible();
+    await sinDesborde(page, ancho);
+    for (const oscuro of [false, true]) {
+      const tema = oscuro ? 'dark' : 'light';
+      if ((await page.locator('html').getAttribute('data-theme')) !== tema) {
+        await page.getByRole('button', { name: oscuro ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro' }).click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', tema);
+      }
+      for (const abierto of [true, false]) {
+        const botonTenencias = menu.getByRole('button', { name: 'Mis tenencias', exact: true });
+        if ((await botonTenencias.getAttribute('aria-expanded')) !== String(abierto)) await botonTenencias.click();
+        await expect(botonTenencias).toHaveAttribute('aria-expanded', String(abierto));
+        await sinDesborde(page, ancho);
+        await page.screenshot({
+          path: info.outputPath(`menu-sin-barra-${ancho}x${alto}-${oscuro ? 'oscuro' : 'claro'}-${abierto ? 'desplegado' : 'plegado'}.png`),
+          animations: 'disabled',
+          fullPage: true,
+        });
+      }
+    }
+  }
+});
