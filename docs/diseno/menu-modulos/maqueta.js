@@ -298,7 +298,7 @@
     else if (h === "personalizar-movimientos") pedirOcultar("arqueo");
     else window.scrollTo(0, 0);
   }
-  window.addEventListener("hashchange", function () { irA(location.hash); $("#contenido").focus({ preventScroll: true }); });
+  window.addEventListener("hashchange", function () { irA(location.hash); if (!dialogo.open) $("#contenido").focus({ preventScroll: true }); });
   tema(/[?&]tema=oscuro/.test(location.search) ? "dark" : "light");
   irA(location.hash);
 })();

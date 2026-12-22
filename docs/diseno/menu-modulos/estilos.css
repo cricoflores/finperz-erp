@@ -247,6 +247,8 @@ a.menu-item[aria-current]:hover { background: var(--ink); }
 
 /* ---------- Tablet y teléfono: el menú se abre con un botón, como hoy ---------- */
 @media (max-width: 920px) {
+  /* Como en la app (#207): no flota, va al final, después del contenido. */
+  .flotante-finanzas { position: static; display: flex; inline-size: fit-content; margin: 0 var(--space-4) var(--space-4) auto; }
   .disposicion-libro { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-6); padding-block-start: var(--space-6); }
   .columna-menu { grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2); }
   .selector-empresa { display: contents; }

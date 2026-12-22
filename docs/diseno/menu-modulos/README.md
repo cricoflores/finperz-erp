@@ -33,12 +33,13 @@ En el teléfono, el menú se abre con el botón «Menú».
 - **Inicio:** dos columnas en lugar de cuatro, Ventas y Resultado más grandes que el resto e importes que no se parten. Un bloque sin datos pasa a ser una línea al final, no una tarjeta vacía.
 - **«Salir»** va arriba, al lado del botón de tema.
 
+«Mis finanzas» queda como en la app: hasta 920 px va al final de la página y no tapa nada. En pantallas más anchas flota abajo a la derecha: a 1440 px queda libre; en ventanas angostas (probado a 921 px) tapa parte del borde derecho mientras se baja.
+
 ## Decisiones de la maqueta, para confirmar
 
 1. Los grupos arrancan plegados, incluido Mis tenencias (hoy abre desplegado). Fudo queda a un clic más.
 2. Inicio, Bandeja, Cierre del mes y Configuración no se pueden ocultar.
 3. Lo oculto vale para toda la empresa. Falta decidir si es así o por persona, y quién puede hacerlo.
-4. El botón flotante «Mis finanzas» sigue como hoy: en el teléfono tapa parte del contenido mientras se baja.
 
 ## Qué queda afuera
 
