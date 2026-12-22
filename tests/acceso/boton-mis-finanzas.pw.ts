@@ -45,7 +45,7 @@ async function contenidoTapado(page: Page) {
     const enlace = document.querySelector('.boton-flotante-finanzas')!;
     const tapados = new Set<string>();
     const tope = document.documentElement.scrollHeight - window.innerHeight;
-    for (let y = 0; ; y = Math.min(y + 100, tope)) {
+    for (let y = 0; ; y = Math.min(y + 40, tope)) {
       window.scrollTo({ top: y, behavior: 'instant' });
       await new Promise(requestAnimationFrame);
       const b = enlace.getBoundingClientRect();
@@ -124,6 +124,7 @@ test('#207 · «Mis finanzas» no tapa el contenido con 920 px o menos y sigue f
   // Criterio 2: con teclado, es la última parada de la página, con foco visible, y lleva al mismo lugar.
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(pantallas[0].ruta);
+  await expect(page.locator('.disposicion-libro')).toBeVisible();
   await expect(boton(page)).toBeVisible();
   await page.evaluate(() => {
     const paradas = [...document.querySelectorAll<HTMLElement>('main a[href], main button:not(:disabled), main input, main select')]
@@ -144,6 +145,7 @@ test('#207 · «Mis finanzas» no tapa el contenido con 920 px o menos y sigue f
   // Criterio 4: con más de 920 px sigue flotando a 16 px de la esquina.
   await page.setViewportSize({ width: 921, height: 900 });
   await page.goto(pantallas[0].ruta);
+  await expect(page.locator('.disposicion-libro')).toBeVisible();
   await expect(boton(page)).toHaveCSS('position', 'fixed');
   const esquina = await boton(page).evaluate((elemento) => {
     const r = elemento.getBoundingClientRect();
