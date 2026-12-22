@@ -8,7 +8,7 @@
   - **R0** completa, con la reversa de apertura 1/3 a 3/3 (#155, #158, #160) y el #57 cerrado.
   - **R1 y R1b**: todas las fichas mergeadas (#85 a #92; #141 es el PR de la ficha #92).
   - **R1.1** completa: arqueo web (#165, PR #168), set de prueba Fudo (#164, PR #167) y confirmación en lote (#166, PR #169).
-  - **R1.4** (importar movimientos desde planilla): completa. Lectores CSV y Excel (#218, PR #223 y #224), motor/base con repetidas y mes cerrado (#219, PR #225), pantalla de importación, vista previa y menú (#220, PR #232) y lote en la bandeja, pases y confirmación por lote (#221, PR #233) mergeados. Queda #236 con mejoras.
+  - **R1.4** (importar movimientos desde planilla): completa. Lectores CSV y Excel (#218, PR #223 y #224), motor/base con repetidas y mes cerrado (#219, PR #225), pantalla de importación, vista previa y menú (#220, PR #232) y lote en la bandeja, pases y confirmación por lote (#221, PR #233) mergeados. Queda #236 con mejoras, ya definida; espera a #244.
 - **Cierre de R1:** el Arquitecto y el Experto publicaron sus cinco partes en el #123.
 
 ## Mergeado el 22/12
@@ -98,22 +98,23 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
-| #236 | Lote de planilla: reintento después de guardar, clave en segunda tanda y orden de bloqueos | Arquitecto | Definición del Arquitecto |
+| #236 | Lote de planilla: reintento después de guardar, clave en segunda tanda y orden de bloqueos | Sin asignar | Definida por el Arquitecto; espera a que se mergee #244 (las dos reescriben `public.ejecutar_comando`); va antes que la ficha 4b de #238 |
 | #237 | Menú con módulos nuevos, Inicio con más aire y Personalizar menú | Prog - Opus 5.6 3K (#242), Prog - Deepseek 1214 copy (#243), Prog - Deepseek 1214 2 (#244) | Partida en #242, #243 y #244 (en programación); #245 espera a #242 y #244 |
-| #238 | Estado de resultados por sucursal y turno: estructura, reparto y maqueta | Prog - Deepseek 1214 (#241) | Con #241 (en programación); el resto sigue el orden 1 → 2a → (2b y 5) → (3, 4a y 4b) → (6a, 6b y 7) |
+| #238 | Estado de resultados por sucursal y turno: estructura, reparto y maqueta | Prog - Deepseek 1214 (#241) | Con #241 (en programación); resto: 1 → 2a → (2b y 5) → (3, 4a y 4b) → (6a, 6b y 7); antes de 2a va #244 → #236, y #236 va antes que 4b |
 
 Sobre el menú con módulos nuevos (#237), para quien retome:
 - **Decisiones de Cristian del 22/12:** maqueta aprobada (PR #239); ocultar módulos es solo del dueño y vale para toda la empresa.
-- **Programación:** partida en #242 (menú), #243 (Inicio), #244 (base y permisos, en programación) y #245 (pantalla «Personalizar menú», espera a #242 y #244). #242, #243 y #244 están en programación en paralelo.
+- **Programación:** partida en #242 (menú), #243 (Inicio), #244 (base y permisos) y #245 (pantalla «Personalizar menú», espera a #242 y #244). #242, #243 y #244 están en programación en paralelo.
 
 Sobre el estado de resultados por sucursal y turno (#238), para quien retome:
 - **Aprobado por Cristian el 22/12:** ver decisiones arriba; la maqueta es el PR #240 y el modelo de sucursales, turnos y reparto quedó aprobado. La ficha 1 (#241, plan de cuentas ampliado y `renglon_resultado`) está en programación; las demás se crean y asignan a medida que entra la anterior, en el orden 1 → 2a → (2b y 5) → (3, 4a y 4b) → (6a, 6b y 7).
+- **Orden con #236:** #244 → #236 → ficha 2a de #238; #236 va antes que la ficha 4b.
 - **Criterios de la partición final:** la marca de compra común vale solo para mercadería (`5.1.01`), y el motivo es obligatorio solo cuando está elegida; en propinas va «Pendiente de repartir» en lugar de «Neto en propinas»; con ingresos netos en cero el margen muestra «—» también en Inicio; la ficha 7 no lleva cuadro de medios de cobro en Resultado (ese dato está en Inicio). La tasa municipal (`5.4.04`) queda en `impuestos_directos_venta` y su base está pendiente de validar con fuente oficial.
 
 Sobre importar planillas (#218, #219, #220, #221), para quien retome:
 - **Decisiones de Cristian del 22/12 sobre planillas:** una fila cuenta como repetida solo si la anterior sigue vigente (pendiente o confirmada con asiento no revertido; una descartada o revertida no bloquea); se pueden hacer pases entre cuentas propias (nunca la misma cuenta contra sí misma) y hay «Descartar» por fila en el lote; se elige la hoja si el Excel trae varias y se aceptan planillas sin títulos («La primera fila son datos», columnas A, B…), con una sola columna de importe con signo.
 - **Decisiones anteriores:** 50 ítems por página en `/movimientos` y `/bandeja` (#216, PR #217); la confirmación en lote de ventas avisa cuántas filas quedan en otras páginas y pide un sí explícito antes de confirmar (#216/PR #217; el control de la huella en la misma transacción se cerró en #222/PR #226).
-- **Mejoras pendientes:** #236 con las mejoras opcionales que dejó el Arquitecto al aprobar #233.
+- **Mejoras pendientes:** #236, ya definida por el Arquitecto; espera a #244 y va antes que las fichas 2a y 4b de #238.
 - **Sin comprobar:** planillas guardadas por Excel, Google Sheets y LibreOffice reales.
 - **Ficha futura:** avisar en la vista previa cuando un pase viene por las dos puntas.
 
@@ -133,9 +134,8 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 3. **R2 (bancos y billeteras):**
    - Maquetas de R2 aprobadas por Cristian y mergeadas (#162, `b254bb3`): arrancan en el Inicio con el menú lateral.
    - El corte en 9 fichas está aprobado: R2-A motor de extractos y conciliación; R2-B liquidaciones; R2-C1 a C4, un importador por formato; R2-D controles + MCP; R2-E1 y E2 pantallas.
-   - Importadores: Mercado Pago (2 cuentas, un formato) y Banco Galicia; Banco de Córdoba y Brubank postergados por Cristian (22/12/2026).
+   - Con formato conocido: Mercado Pago (2 cuentas, un formato, ya anotado) y Banco Galicia; Banco de Córdoba y Brubank postergados por Cristian (22/12/2026). Hoy no hay formatos pendientes con Cristian.
    - **Banco Galicia:** formato recibido el 22/12 y anotado en la ficha #161 (archivo `.xlsx`, columnas A a F, títulos en la fila 6, datos desde la 7, fecha `dd/mm/aaaa`, movimiento de varios renglones, débito con signo menos y crédito en positivo). Queda sin comprobar solo la cuenta en dólares.
-   - **Pendiente con Cristian:** el formato del extracto de Mercado Pago (las dos cuentas comparten uno).
    - Preguntas contestadas por Cristian el 19/12:
      - **Liquidaciones:** siempre hay extracto de la liquidación, así que el desglose se toma de ahí.
      - **SIRCREB:** puede haber, según el cliente. El motor tiene que soportarlo, no asumir que no aparece.
