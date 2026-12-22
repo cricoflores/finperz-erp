@@ -17,3 +17,17 @@ export {
   type TipoArchivoFudo,
   type TipoMovimientoFudo,
 } from './fudo';
+export {
+  inspeccionarPlanilla,
+  leerPlanillaMovimientos,
+  type ColumnaPlanilla,
+  type DatoPlanilla,
+  type FilaConProblema,
+  type FilaValida,
+  type InspeccionPlanilla,
+  type LecturaPlanilla,
+  type MapeoPlanilla,
+  type OpcionesLectura,
+  type OpcionesPlanilla,
+  type TotalesPlanilla,
+} from './planilla-generica';
