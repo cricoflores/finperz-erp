@@ -214,6 +214,16 @@ describe('M3 (#244) · base, permisos y API de Personalizar menú', () => {
     });
   });
 
+  test('catálogo SQL y motor tienen exactamente los mismos ítems ocultables', async () => {
+    const [fila] = await conPostgres((bd) => bd<{ catalogo: string[] }[]>`
+      select finperz_privado.catalogo_menu_ocultable() as catalogo`);
+    expect([...fila.catalogo].sort()).toEqual([...ITEMS_MENU_OCULTABLES].sort());
+    await enTransaccionDePrueba(async (tx) => {
+      await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'app' });
+      await expect(tx`select finperz_privado.catalogo_menu_ocultable()`).rejects.toMatchObject({ code: '42501' });
+    });
+  });
+
   test('consulta agregada: por ítem saldo bigint, movimientos y datos; mismo resultado en app, REST y MCP', async () => {
     expect(Object.keys(estadoInicial.uso_por_item).sort()).toEqual([...ITEMS_MENU_OCULTABLES].sort());
     expect(estadoInicial.uso_por_item.cajas).toEqual({
@@ -335,6 +345,58 @@ describe('M3 (#244) · base, permisos y API de Personalizar menú', () => {
         ${randomUUID()}::uuid, 'guardar_menu_empresa',
         ${JSON.stringify({ libro_id: libroCafe, items_ocultos: ['ia'] })}::text::jsonb)`;
       expect(respuesta).toHaveLength(1);
+    });
+  });
+
+  test('dos guardados simultáneos dejan items_antes exacto en la auditoría', async () => {
+    await conEstado(guardarMenuApi(solicitud(dueno.token, `/libros/${libroCafe}/menu`, 'PUT', {
+      items_ocultos: ['pos'],
+    }), contexto(libroCafe)), 200);
+
+    let primeraLista!: () => void;
+    const esperarPrimeraLista = new Promise<void>((r) => { primeraLista = r; });
+    let soltarPrimera!: () => void;
+    const esperarSoltarPrimera = new Promise<void>((r) => { soltarPrimera = r; });
+    let segundaTermino = false;
+
+    await conPostgres((bd1) => conPostgres(async (bd2) => {
+      const txA = bd1.begin(async (tx1) => {
+        await comoUsuarioSQL(tx1, dueno.id, { actor_tipo: 'persona', canal: 'app' });
+        await tx1`select respuesta from public.ejecutar_comando(
+          ${randomUUID()}::uuid, 'guardar_menu_empresa',
+          ${JSON.stringify({ libro_id: libroCafe, items_ocultos: ['bancos'] })}::text::jsonb)`;
+        primeraLista();
+        await esperarSoltarPrimera;
+      });
+
+      await esperarPrimeraLista;
+
+      const txB = bd2.begin(async (tx2) => {
+        await comoUsuarioSQL(tx2, dueno.id, { actor_tipo: 'persona', canal: 'app' });
+        await tx2`select respuesta from public.ejecutar_comando(
+          ${randomUUID()}::uuid, 'guardar_menu_empresa',
+          ${JSON.stringify({ libro_id: libroCafe, items_ocultos: ['compras'] })}::text::jsonb)`;
+        segundaTermino = true;
+      });
+
+      try {
+        await new Promise((r) => setTimeout(r, 150));
+        expect(segundaTermino).toBe(false);
+      } finally {
+        soltarPrimera();
+      }
+      await Promise.all([txA, txB]);
+    }));
+
+    await conPostgres(async (bd) => {
+      const [fila] = await bd`select items_ocultos from public.menu_empresa where libro_id = ${libroCafe}`;
+      expect(fila).toEqual({ items_ocultos: ['compras'] });
+      const [ultima] = await bd`select detalle from public.auditoria
+        where sujeto_id = ${sujetoCafe} and accion = 'guardar_menu_empresa'
+        order by id desc limit 1`;
+      expect(ultima.detalle).toMatchObject({
+        libro_id: libroCafe, items_antes: ['bancos'], items_ocultos: ['compras'],
+      });
     });
   });
 });

@@ -28,6 +28,7 @@ export const datosGuardarMenuEmpresa = z.strictObject({
   items_ocultos: z.array(z.string().trim().min(1).max(80)).max(100),
 });
 
+// Saldo en la moneda base del libro, con signo debe − haber (negativo en pasivos).
 export type UsoItemMenu = Readonly<{
   saldo_centavos: string;
   cantidad_movimientos: number;

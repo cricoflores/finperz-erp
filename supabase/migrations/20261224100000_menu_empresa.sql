@@ -2,21 +2,26 @@
 -- Solo el dueño (persona) guarda por ejecutar_comando; todo miembro que ve el libro lee lo oculto.
 -- Ocultar no borra, no bloquea y no cambia ningún número ni permiso.
 
+create function finperz_privado.catalogo_menu_ocultable()
+returns text[] language sql immutable set search_path = '' as $$
+  select array[
+    'resumen',
+    'cajas', 'bancos', 'plataformas-cobro', 'plataformas-venta', 'deliverys',
+    'cheques-propios', 'cheques-terceros',
+    'compras', 'arqueo', 'financieros-varios',
+    'pos',
+    'productos-reventa', 'productos-fabricacion',
+    'diario', 'mayor', 'resultado',
+    'fudo', 'importar-planilla', 'imp-bancos',
+    'ia', 'agentes'
+  ]::text[];
+$$;
+
 create function finperz_privado.items_menu_validos(p_items text[])
 returns boolean language sql immutable set search_path = '' as $$
   select p_items is not null
     and array_position(p_items, null) is null
-    and p_items <@ array[
-      'resumen',
-      'cajas', 'bancos', 'plataformas-cobro', 'plataformas-venta', 'deliverys',
-      'cheques-propios', 'cheques-terceros',
-      'compras', 'arqueo', 'financieros-varios',
-      'pos',
-      'productos-reventa', 'productos-fabricacion',
-      'diario', 'mayor', 'resultado',
-      'fudo', 'importar-planilla', 'imp-bancos',
-      'ia', 'agentes'
-    ]::text[]
+    and p_items <@ finperz_privado.catalogo_menu_ocultable()
     and cardinality(p_items) = (select count(distinct i) from unnest(p_items) as i);
 $$;
 
@@ -49,21 +54,12 @@ declare
   v_items text[] := '{}';
   v_item text;
   v_antes text[] := '{}';
-  v_catalogo text[] := array[
-    'resumen',
-    'cajas', 'bancos', 'plataformas-cobro', 'plataformas-venta', 'deliverys',
-    'cheques-propios', 'cheques-terceros',
-    'compras', 'arqueo', 'financieros-varios',
-    'pos',
-    'productos-reventa', 'productos-fabricacion',
-    'diario', 'mayor', 'resultado',
-    'fudo', 'importar-planilla', 'imp-bancos',
-    'ia', 'agentes'
-  ];
+  v_catalogo text[] := finperz_privado.catalogo_menu_ocultable();
   v_reservados text[] := array['inicio', 'bandeja', 'cierre', 'medios-pago', 'nueva-cuenta', 'personalizar-menu'];
 begin
   select * into v_libro from public.libros
-    where id = p_libro and public.tiene_permiso(sujeto_id, 'ver');
+    where id = p_libro and public.tiene_permiso(sujeto_id, 'ver')
+    for no key update;
   if not found then raise no_data_found; end if;
 
   select * into v_contexto from finperz_privado.contexto_actor();
@@ -135,6 +131,7 @@ begin
 end
 $migracion$;
 
-revoke all on function finperz_privado.items_menu_validos(text[]),
+revoke all on function finperz_privado.catalogo_menu_ocultable(),
+  finperz_privado.items_menu_validos(text[]),
   finperz_privado.guardar_menu_empresa(uuid, jsonb)
   from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;
