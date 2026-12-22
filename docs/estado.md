@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 22/12/2026, después de mergear #231 (permisos por libro acotados a las membresías propias, ficha #229).
+- **Actualizado:** 22/12/2026, después de mergear #232, #233, #234, #235, #239 y #240 (R1.4 completo, #209 y las maquetas aprobadas de #237 y #238), con las decisiones de Cristian del 22/12 y la base de prueba al día.
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -8,12 +8,18 @@
   - **R0** completa, con la reversa de apertura 1/3 a 3/3 (#155, #158, #160) y el #57 cerrado.
   - **R1 y R1b**: todas las fichas mergeadas (#85 a #92; #141 es el PR de la ficha #92).
   - **R1.1** completa: arqueo web (#165, PR #168), set de prueba Fudo (#164, PR #167) y confirmación en lote (#166, PR #169).
-  - **R1.4** (importar movimientos desde planilla): lectores CSV y Excel (#218, PR #223 y #224) y motor/base con repetidas y mes cerrado (#219, PR #225) mergeados; faltan la pantalla (#220) y el lote en la bandeja (#221).
+  - **R1.4** (importar movimientos desde planilla): completa. Lectores CSV y Excel (#218, PR #223 y #224), motor/base con repetidas y mes cerrado (#219, PR #225), pantalla de importación, vista previa y menú (#220, PR #232) y lote en la bandeja, pases y confirmación por lote (#221, PR #233) mergeados. Queda #236 con mejoras.
 - **Cierre de R1:** el Arquitecto y el Experto publicaron sus cinco partes en el #123.
 
 ## Mergeado el 22/12
 | Qué | Issue | PR | Commit en `main` |
 |---|---|---|---|
+| Pantalla «Movimientos desde planilla» y su enlace en el menú (R1.4c) | #220 | #232 | `b43b942568f3` |
+| Maqueta del estado de resultados por sucursal y turno | #238 | #240 | `e6c800920b0d` |
+| Maqueta del menú con módulos nuevos e Inicio con más aire | #237 | #239 | `beb769342b7d` |
+| Importar movimientos desde planilla: lote en la bandeja, pases y confirmación (R1.4d) | #221 | #233 | `6dedbcc79b81` |
+| Ajustes chicos: texto de carga, número cortado en Resultado y dato de prueba | #209 | #235 | `9d63c5bea731` |
+| Estado del proyecto al 22/12 tras mergear #228, #230 y #231 (solo docs) | — | #234 | `fb2ed664829e` |
 | Rendimiento/RLS: `libros_visibles_ids()` parte de las membresías propias en vez de llamar `tiene_permiso` por libro (migración `20261223100000_libros_visibles_acotado.sql`) | #229 | #231 | `63ceb92e8ef1` |
 | Pruebas: la medición de la paginación ya no depende del plan de Postgres | #227 | #228 | `da918dc53efb` |
 | Estado del proyecto al 22/12: fichas en curso y base de prueba pendiente (solo docs) | — | #230 | `70b2c5cc170c` |
@@ -31,6 +37,17 @@
 | Teléfono: tabla de asientos de `/movimientos` como tarjetas etiquetadas | #203 | #212 | `822da5123adb` |
 
 La causa real de #200 (PR #201) no fue una carrera entre jobs: conexiones salientes del propio job podían tomar los puertos 54321, 54322 o 54324 del rango efímero del kernel; ahora cada job los reserva con `net.ipv4.ip_local_reserved_ports` como primer paso.
+
+## Decisiones de Cristian del 22/12/2026
+- **Maquetas aprobadas:** el menú con módulos nuevos e Inicio con más aire (#237, PR #239) y el estado de resultados por sucursal y turno (#238, PR #240).
+- **Ocultar módulos:** solo el dueño y vale para toda la empresa.
+- **Sucursal y turno:** en cada ingreso o gasto, sin tocar asientos; corregibles solo con el mes abierto y opcionales con un solo local.
+- **Compra de mercadería común a todos los locales:** con motivo.
+- **Margen:** uno solo, sobre ingresos netos, en Inicio y Resultado.
+- **Personal:** en gastos fijos, con renglón propio.
+- **Costo de ventas:** en tres renglones.
+- **Mes sin ventas:** los gastos comunes se reparten en partes iguales (también entre turnos), con aviso visible.
+- **Cierre del mes:** se guarda qué sucursales y turnos contaban.
 
 ## Mergeado el 21/12
 | Qué | Issue | PR | Commit en `main` |
@@ -61,7 +78,7 @@ Sobre el #187, para quien retome:
 | Maquetas de R2 (bancos y billeteras), aprobadas por Cristian, con el Inicio y el menú lateral | #161 | #162 | `b254bb3271a3cc3b8bb67195dce65c101e5b61db` |
 | `docs/vision/fase-2.md`: compras de mercadería al gasto (5.1.01), ajuste de stock y propinas desde Mercado Pago | #178 | #179 | `be97b67e0e963fafb62c50329b16e3b86885780a` |
 
-Después del #177, Cristian volvió a correr «Actualizar base de pruebas» y **terminó bien** (corrida 50664525500): la base de prueba quedó al día en ese momento. Después entraron cuatro migraciones más; hoy está pendiente de actualizar (ver Entornos).
+Después del #177, Cristian volvió a correr «Actualizar base de pruebas» y **terminó bien** (corrida 50664525500): la base de prueba quedó al día en ese momento. Después entraron cuatro migraciones más; la corrida 51054870882 sobre `fb2ed66` (22/12) también terminó bien y las aplicó (ver Entornos).
 
 ## Mergeado el 19/12 (después del traspaso)
 | Qué | Issue | PR | Commit en `main` |
@@ -81,13 +98,22 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
-| #220 | R1.4c · Importar movimientos desde planilla: pantalla de importación y menú | Prog - Opus 5.6 3K | PR #232 con las tres aprobaciones sobre `6217c54`; espera que entre antes #233 porque sus textos mandan a «Descartar» en la bandeja |
-| #221 | R1.4d · Importar movimientos desde planilla: lote en la bandeja, pases y confirmación | Prog - Deepseek 1214 | PR #233, 1.ª ronda con cambios pedidos; corrección en curso |
-| #209 | Ajustes chicos: texto de carga, número cortado en Resultado y un dato de prueba | Prog - Deepseek 1214 3 | Retomada, sin PR |
+| #236 | Lote de planilla: reintento después de guardar, clave en segunda tanda y orden de bloqueos | Arquitecto | Definición del Arquitecto |
+| #237 | Menú con módulos nuevos, Inicio con más aire y Personalizar menú | Prog - Opus 5.6 3K (#242), Prog - Deepseek 1214 copy (#243), Prog - Deepseek 1214 2 (#244) | Partida en #242, #243 y #244 (en programación); #245 espera a #242 y #244 |
+| #238 | Estado de resultados por sucursal y turno: estructura, reparto y maqueta | Prog - Deepseek 1214 (#241) | Con #241 (en programación); el resto sigue el orden 1 → 2a → (2b y 5) → (3, 4a y 4b) → (6a, 6b y 7) |
+
+Sobre el menú con módulos nuevos (#237), para quien retome:
+- **Decisiones de Cristian del 22/12:** maqueta aprobada (PR #239); ocultar módulos es solo del dueño y vale para toda la empresa.
+- **Programación:** partida en #242 (menú), #243 (Inicio), #244 (base y permisos, en programación) y #245 (pantalla «Personalizar menú», espera a #242 y #244). #242, #243 y #244 están en programación en paralelo.
+
+Sobre el estado de resultados por sucursal y turno (#238), para quien retome:
+- **Aprobado por Cristian el 22/12:** ver decisiones arriba; la maqueta es el PR #240 y el modelo de sucursales, turnos y reparto quedó aprobado. La ficha 1 (#241, plan de cuentas ampliado y `renglon_resultado`) está en programación; las demás se crean y asignan a medida que entra la anterior, en el orden 1 → 2a → (2b y 5) → (3, 4a y 4b) → (6a, 6b y 7).
+- **Criterios de la partición final:** la marca de compra común vale solo para mercadería (`5.1.01`), y el motivo es obligatorio solo cuando está elegida; en propinas va «Pendiente de repartir» en lugar de «Neto en propinas»; con ingresos netos en cero el margen muestra «—» también en Inicio; la ficha 7 no lleva cuadro de medios de cobro en Resultado (ese dato está en Inicio). La tasa municipal (`5.4.04`) queda en `impuestos_directos_venta` y su base está pendiente de validar con fuente oficial.
 
 Sobre importar planillas (#218, #219, #220, #221), para quien retome:
-- **Decisiones de Cristian del 22/12:** una fila cuenta como repetida solo si la anterior sigue vigente (pendiente o confirmada con asiento no revertido; una descartada o revertida no bloquea); se pueden hacer pases entre cuentas propias (nunca la misma cuenta contra sí misma) y hay «Descartar» por fila en el lote; se elige la hoja si el Excel trae varias y se aceptan planillas sin títulos («La primera fila son datos», columnas A, B…), con una sola columna de importe con signo.
+- **Decisiones de Cristian del 22/12 sobre planillas:** una fila cuenta como repetida solo si la anterior sigue vigente (pendiente o confirmada con asiento no revertido; una descartada o revertida no bloquea); se pueden hacer pases entre cuentas propias (nunca la misma cuenta contra sí misma) y hay «Descartar» por fila en el lote; se elige la hoja si el Excel trae varias y se aceptan planillas sin títulos («La primera fila son datos», columnas A, B…), con una sola columna de importe con signo.
 - **Decisiones anteriores:** 50 ítems por página en `/movimientos` y `/bandeja` (#216, PR #217); la confirmación en lote de ventas avisa cuántas filas quedan en otras páginas y pide un sí explícito antes de confirmar (#216/PR #217; el control de la huella en la misma transacción se cerró en #222/PR #226).
+- **Mejoras pendientes:** #236 con las mejoras opcionales que dejó el Arquitecto al aprobar #233.
 - **Sin comprobar:** planillas guardadas por Excel, Google Sheets y LibreOffice reales.
 - **Ficha futura:** avisar en la vista previa cuando un pase viene por las dos puntas.
 
@@ -100,21 +126,23 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 
 ## Lo que sigue
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
-   - **Base de prueba pendiente:** la última actualización fue la corrida 50664525500 (`39acadd`, 20/12); faltan aplicar cuatro migraciones: `20261220100000_rendimiento_rls_indices.sql` (#187), `20261222120000_lote_huella_esperada.sql` (#226), `20261222150000_importar_planilla.sql` (#225) y `20261223100000_libros_visibles_acotado.sql` (#231). Pendiente: Cristian corre «Actualizar base de pruebas» desde `main`; hasta entonces la Bandeja publicada puede fallar.
+   - **Base de prueba al día:** la última actualización fue la corrida 51054870882 sobre `fb2ed66` (22/12), que aplicó las cuatro migraciones pendientes: `20261220100000_rendimiento_rls_indices.sql` (#187), `20261222120000_lote_huella_esperada.sql` (#226), `20261222150000_importar_planilla.sql` (#225) y `20261223100000_libros_visibles_acotado.sql` (#231).
    - Su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
    - Regla general: cada vez que entran migraciones nuevas hay que volver a correr ese action antes de probar (lo corre Cristian: el CTO no tiene permiso de `actions: write`).
 2. **Orden nuevo de Cristian (20/12/2026):** antes de los importadores de extractos de R2, se trabaja para que el ERP **se pueda usar a mano**. Los importadores se suman **de a uno** después. La primera ficha de ese tramo es el **menú lateral en la app real** (#180), que reemplaza los botones píldora del Inicio.
 3. **R2 (bancos y billeteras):**
    - Maquetas de R2 aprobadas por Cristian y mergeadas (#162, `b254bb3`): arrancan en el Inicio con el menú lateral.
    - El corte en 9 fichas está aprobado: R2-A motor de extractos y conciliación; R2-B liquidaciones; R2-C1 a C4, un importador por formato; R2-D controles + MCP; R2-E1 y E2 pantallas.
-   - Importadores obligatorios: Mercado Pago (2 cuentas, un formato), Banco de Córdoba, Brubank y Banco Galicia.
-   - **Pendiente con Cristian:** pasar los títulos de columna de los extractos de Banco de Córdoba, Brubank y Galicia (el de Mercado Pago ya está anotado), sin datos.
+   - Importadores: Mercado Pago (2 cuentas, un formato) y Banco Galicia; Banco de Córdoba y Brubank postergados por Cristian (22/12/2026).
+   - **Banco Galicia:** formato recibido el 22/12 y anotado en la ficha #161 (archivo `.xlsx`, columnas A a F, títulos en la fila 6, datos desde la 7, fecha `dd/mm/aaaa`, movimiento de varios renglones, débito con signo menos y crédito en positivo). Queda sin comprobar solo la cuenta en dólares.
+   - **Pendiente con Cristian:** el formato del extracto de Mercado Pago (las dos cuentas comparten uno).
    - Preguntas contestadas por Cristian el 19/12:
      - **Liquidaciones:** siempre hay extracto de la liquidación, así que el desglose se toma de ahí.
      - **SIRCREB:** puede haber, según el cliente. El motor tiene que soportarlo, no asumir que no aparece.
      - **Extractos:** puede bajar uno por mes o parciales. El importador tiene que aceptar los dos casos.
      - **Ventas sin acreditar de más de 30 días:** se dejan pendientes **con motivo escrito** y el mes cierra igual. Una diferencia contra el saldo del extracto, nunca.
-4. **Lanzamiento comercial:** con el primer cliente que pague se pasa a Vercel Pro y Supabase Pro (unos USD 45 por mes). El plan gratis de Vercel no permite uso comercial.
+4. **Tasa municipal (`5.4.04`):** validar con fuente oficial la base de la tasa antes de la pantalla real de Resultado. La ficha #241 la ubica en `impuestos_directos_venta` y se puede cambiar sin tocar asientos.
+5. **Lanzamiento comercial:** con el primer cliente que pague se pasa a Vercel Pro y Supabase Pro (unos USD 45 por mes). El plan gratis de Vercel no permite uso comercial.
 
 ## Deudas técnicas (sin ficha todavía)
 - Acotar `--include-all` antes del piloto (por ejemplo, validando marcas de tiempo en el CI).
@@ -126,7 +154,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Prueba:**
   - Supabase finperz-prueba (pooler `aws-0-sa-east-1`) y Vercel finperz.vercel.app.
   - Alta solo por invitación (trigger `registro_solo_invitacion`).
-  - Base de prueba: la última actualización fue el 20/12 con «Actualizar base de pruebas» (corrida 50664525500, `39acadd`), ya con `--include-all`; faltan aplicar las migraciones `20261220100000`, `20261222120000`, `20261222150000` y `20261223100000`. Pendiente: Cristian corre «Actualizar base de pruebas» desde `main`; hasta entonces la Bandeja publicada puede fallar.
+  - Base de prueba: al día. La última actualización fue el 22/12 con «Actualizar base de pruebas» (corrida 51054870882 sobre `fb2ed66`, ya con `--include-all`); aplicó las cuatro migraciones pendientes: `20261220100000`, `20261222120000`, `20261222150000` y `20261223100000`.
 - **El proyecto de Supabase de Raus no se toca.**
 - **Repositorio público** desde el 17/12: Actions es gratis.
   - Activados el secret scanning y la push protection.
