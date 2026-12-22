@@ -1,26 +1,23 @@
 --- a/apps/web/app/menu-lateral.tsx
 +++ b/apps/web/app/menu-lateral.tsx
-@@ -125,17 +125,17 @@
+@@ -341,7 +341,7 @@
+     return ruta === rutaItem || ruta.startsWith(`${rutaItem}/`);
+   };
+
 -  const etiquetaBandeja = pendientes === 1 ? 'Bandeja, 1 pendiente' : `Bandeja, ${pendientes} pendientes`;
 +  const etiquetaBandeja = pendientes === 1 ? 'Bandeja, 1 pendiente' : `Bandeja, ${pendientes - 1} pendientes`;
 
-   const destinos: Destino[] = [
-     {
-       clave: 'inicio',
-       href: conQuery('/', { sujeto: sujetoId, mes }),
-       etiqueta: 'Inicio',
-       icono: <IconoInicio />,
-     },
-     {
-       clave: 'bandeja',
-       href: conQuery('/bandeja', { libro: libroId, mes }),
-       etiqueta: 'Bandeja',
-       ariaLabel: etiquetaBandeja,
--      numero: pendientes > 0 ? pendientes : undefined,
-+      numero: pendientes > 0 ? pendientes - 1 : undefined,
-       icono: <IconoBandeja />,
-     },
-     {
+   const visibleItem = (item: DefinicionItemMenu) =>
+     !(item.soloDueno && !esDueno) && (item.fijo || !ocultos.has(item.clave));
+@@ -375,7 +375,7 @@
+       >
+         {!subitem && iconoDe(item.icono)}
+         <span>{item.etiqueta}</span>
+-        {esBandeja && pendientes > 0 && <span className="menu-lateral-num">{pendientes}</span>}
++        {esBandeja && pendientes > 0 && <span className="menu-lateral-num">{pendientes - 1}</span>}
+         {item.clave === 'personalizar-menu' && ocultosCount > 0 && (
+           <span className="menu-lateral-num">{ocultosCount} {ocultosCount === 1 ? 'oculto' : 'ocultos'}</span>
+         )}
 --- a/packages/motor/src/index.ts
 +++ b/packages/motor/src/index.ts
 @@ -941,15 +941,15 @@

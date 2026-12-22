@@ -4,14 +4,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 
-type Destino = {
-  clave: string;
-  href: string;
-  etiqueta: string;
-  icono?: ReactNode;
-  ariaLabel?: string;
-  numero?: number;
-};
+import {
+  esClaveMenuOcultable, esGrupoMenu, SECCIONES_MENU,
+  type DefinicionGrupoMenu, type DefinicionItemMenu, type DefinicionNodoMenu,
+} from './menu-catalogo';
 
 type DestinoProximo = {
   clave: string;
@@ -198,20 +194,42 @@ function IconoMenu() {
   );
 }
 
-const SUBITEMS_TENENCIAS: DestinoProximo[] = [
-  { clave: 'cajas', etiqueta: 'Cajas' },
-  { clave: 'bancos', etiqueta: 'Bancos' },
-  { clave: 'plataformas-cobro', etiqueta: 'Plataformas de cobro' },
-  { clave: 'plataformas-venta', etiqueta: 'Plataformas de venta' },
-  { clave: 'deliverys', etiqueta: 'Deliverys' },
-  { clave: 'cheques-propios', etiqueta: 'Cheques propios' },
-  { clave: 'cheques-terceros', etiqueta: 'Cheques de terceros' },
-];
+function IconoAjustar() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9" />
+      <circle cx="15" cy="7.5" r="2" />
+      <circle cx="9" cy="16.5" r="2" />
+    </svg>
+  );
+}
 
-const SUBITEMS_PRODUCTOS: DestinoProximo[] = [
-  { clave: 'productos-reventa', etiqueta: 'De reventa' },
-  { clave: 'productos-fabricacion', etiqueta: 'De fabricación propia' },
-];
+const ICONOS: Record<string, ReactNode> = {
+  inicio: <IconoInicio />,
+  bandeja: <IconoBandeja />,
+  resumen: <IconoResumen />,
+  tenencias: <IconoTenencias />,
+  compras: <IconoCompras />,
+  ventas: <IconoVentas />,
+  productos: <IconoProductos />,
+  ia: <IconoInteligencia />,
+  agentes: <IconoAgentes />,
+  varios: <IconoVarios />,
+  banco: <IconoBanco />,
+  movimientos: <IconoMovimientos />,
+  mayor: <IconoMayor />,
+  resultado: <IconoResultado />,
+  importar: <IconoImportarFudo />,
+  cierre: <IconoCierre />,
+  arqueo: <IconoArqueo />,
+  medios: <IconoMediosPago />,
+  cuenta: <IconoNuevaCuenta />,
+  ajustar: <IconoAjustar />,
+};
+
+function iconoDe(clave?: string) {
+  return clave ? ICONOS[clave] ?? null : null;
+}
 
 function MarcaProximo() {
   return (
@@ -275,16 +293,19 @@ export function MenuLateral({
   sujetoId,
   pendientes,
   esDueno,
+  itemsOcultos = [],
   mes,
 }: {
   libroId: string;
   sujetoId: string;
   pendientes: number;
   esDueno: boolean;
+  itemsOcultos?: string[];
   mes?: string;
 }) {
   const ruta = usePathname() ?? '';
   const [abierto, setAbierto] = useState(false);
+  const ocultos: Set<string> = new Set(itemsOcultos.filter(esClaveMenuOcultable));
 
   useEffect(() => {
     setAbierto(false);
@@ -308,103 +329,77 @@ export function MenuLateral({
     return query ? `${rutaBase}?${query}` : rutaBase;
   };
 
-  const etiquetaBandeja = pendientes === 1 ? 'Bandeja, 1 pendiente' : `Bandeja, ${pendientes} pendientes`;
-
-  const destinos: Destino[] = [
-    {
-      clave: 'inicio',
-      href: conQuery('/', { sujeto: sujetoId, mes }),
-      etiqueta: 'Inicio',
-      icono: <IconoInicio />,
-    },
-    {
-      clave: 'bandeja',
-      href: conQuery('/bandeja', { libro: libroId, mes }),
-      etiqueta: 'Bandeja',
-      ariaLabel: etiquetaBandeja,
-      numero: pendientes > 0 ? pendientes : undefined,
-      icono: <IconoBandeja />,
-    },
-    {
-      clave: 'movimientos',
-      href: conQuery('/movimientos', { libro: libroId }),
-      etiqueta: 'Libro diario',
-      icono: <IconoMovimientos />,
-    },
-    {
-      clave: 'mayor',
-      href: conQuery('/mayor', { libro: libroId, mes }),
-      etiqueta: 'Libro mayor',
-      icono: <IconoMayor />,
-    },
-    {
-      clave: 'resultado',
-      href: conQuery('/resultado', { libro: libroId, mes }),
-      etiqueta: 'Resultado',
-      icono: <IconoResultado />,
-    },
-    {
-      clave: 'importar-fudo',
-      href: conQuery('/importar/fudo', { libro: libroId }),
-      etiqueta: 'Fudo',
-      ariaLabel: 'Importar Fudo',
-    },
-    {
-      clave: 'importar-planilla',
-      href: conQuery('/importar/planilla', { libro: libroId }),
-      etiqueta: 'Movimientos desde planilla',
-      icono: <IconoImportarFudo />,
-    },
-    {
-      clave: 'cierre',
-      href: conQuery('/cierre', { libro: libroId, mes }),
-      etiqueta: 'Cierre del mes',
-      icono: <IconoCierre />,
-    },
-    {
-      clave: 'arqueo',
-      href: conQuery('/arqueo', { libro: libroId, mes }),
-      etiqueta: 'Arqueos de caja',
-      icono: <IconoArqueo />,
-    },
-    {
-      clave: 'configuracion/medios-pago',
-      href: conQuery('/configuracion/medios-pago', { libro: libroId }),
-      etiqueta: 'Medios de pago',
-      icono: <IconoMediosPago />,
-    },
-    ...(esDueno
-      ? [{
-          clave: 'configuracion/cuentas/nueva',
-          href: conQuery('/configuracion/cuentas/nueva', { libro: libroId }),
-          etiqueta: 'Nueva cuenta',
-          icono: <IconoNuevaCuenta />,
-        }]
-      : []),
-  ];
-
-  const activa = (clave: string) => {
-    if (clave === 'inicio') return ruta === '/';
-    if (clave === 'importar-fudo') return ruta === '/importar/fudo' || ruta.startsWith('/importar/fudo/');
-    if (clave === 'importar-planilla') return ruta === '/importar/planilla' || ruta.startsWith('/importar/planilla/');
-    if (clave === 'cierre') return ruta === '/cierre' || ruta.startsWith('/cierre/');
-    if (clave === 'arqueo') return ruta === '/arqueo' || ruta.startsWith('/arqueo/');
-    return ruta === `/${clave}` || ruta.startsWith(`/${clave}/`);
+  const hrefDe = (item: DefinicionItemMenu) => {
+    const rutaItem = item.ruta ?? '/';
+    if (item.params === 'inicio') return conQuery(rutaItem, { sujeto: sujetoId, mes });
+    if (item.params === 'mes') return conQuery(rutaItem, { libro: libroId, mes });
+    return conQuery(rutaItem, { libro: libroId });
   };
 
-  const item = (clave: string, subitem = false) => {
-    const destino = destinos.find((d) => d.clave === clave)!;
+  const activaRuta = (rutaItem: string) => {
+    if (rutaItem === '/') return ruta === '/';
+    return ruta === rutaItem || ruta.startsWith(`${rutaItem}/`);
+  };
+
+  const etiquetaBandeja = pendientes === 1 ? 'Bandeja, 1 pendiente' : `Bandeja, ${pendientes} pendientes`;
+
+  const visibleItem = (item: DefinicionItemMenu) =>
+    !(item.soloDueno && !esDueno) && (item.fijo || !ocultos.has(item.clave));
+
+  const visibleNodo = (nodo: DefinicionNodoMenu): boolean => {
+    if (esGrupoMenu(nodo)) {
+      if (nodo.clave) return !ocultos.has(nodo.clave);
+      const hijos = nodo.hijos ?? [];
+      return hijos.length === 0 || hijos.some(visibleItem);
+    }
+    return visibleItem(nodo);
+  };
+
+  const renderItem = (item: DefinicionItemMenu, subitem = false) => {
+    if (item.proximo) {
+      return (
+        <ItemProximo
+          destino={{ clave: item.clave, etiqueta: item.etiqueta, icono: subitem ? undefined : iconoDe(item.icono) }}
+          subitem={subitem}
+        />
+      );
+    }
+    const esBandeja = item.clave === 'bandeja';
+    const ocultosCount = ocultos.size;
     return (
       <Link
         className={subitem ? 'menu-lateral-subitem' : 'menu-lateral-item'}
-        href={destino.href}
-        aria-label={destino.ariaLabel}
-        aria-current={activa(destino.clave) ? 'page' : undefined}
+        href={hrefDe(item)}
+        aria-label={esBandeja ? etiquetaBandeja : item.ariaLabel}
+        aria-current={activaRuta(item.ruta ?? '') ? 'page' : undefined}
       >
-        {destino.icono}
-        <span>{destino.etiqueta}</span>
-        {destino.numero !== undefined && <span className="menu-lateral-num">{destino.numero}</span>}
+        {!subitem && iconoDe(item.icono)}
+        <span>{item.etiqueta}</span>
+        {esBandeja && pendientes > 0 && <span className="menu-lateral-num">{pendientes}</span>}
+        {item.clave === 'personalizar-menu' && ocultosCount > 0 && (
+          <span className="menu-lateral-num">{ocultosCount} {ocultosCount === 1 ? 'oculto' : 'ocultos'}</span>
+        )}
       </Link>
+    );
+  };
+
+  const renderGrupo = (grupo: DefinicionGrupoMenu) => {
+    const hijos = grupo.hijos ?? [];
+    const hijosVisibles = hijos.filter(visibleItem);
+    const conActiva = hijosVisibles.some((hijo) => hijo.ruta && activaRuta(hijo.ruta));
+    return (
+      <Grupo
+        key={grupo.id}
+        clave={grupo.id}
+        etiqueta={grupo.etiqueta}
+        icono={iconoDe(grupo.icono)}
+        conActiva={conActiva}
+        proximo={grupo.proximo}
+      >
+        {hijos.length === 0
+          ? <li className="menu-lateral-aviso">{grupo.texto}</li>
+          : hijosVisibles.map((hijo) => <li key={hijo.clave}>{renderItem(hijo, true)}</li>)}
+      </Grupo>
     );
   };
 
@@ -421,118 +416,28 @@ export function MenuLateral({
         <span>Menú</span>
       </button>
       <nav id="menu-lateral-negocio" className="menu-lateral-nav" data-abierto={abierto} aria-label="Menú del negocio">
-        <section className="menu-lateral-seccion">
-          <ul className="menu-lateral-lista">
-            <li>{item('inicio')}</li>
-            <li>{item('bandeja')}</li>
-          </ul>
-        </section>
-
-        <section className="menu-lateral-seccion">
-          <div className="menu-lateral-grupo-cab">
-            <h2 className="menu-lateral-titulo">MAPA DE MOVIMIENTOS</h2>
-          </div>
-          <ul className="menu-lateral-lista">
-            <li>
-              <ItemProximo destino={{ clave: 'resumen', etiqueta: 'El resumen con los movimientos posibles', icono: <IconoResumen /> }} />
-            </li>
-          </ul>
-        </section>
-
-        <section className="menu-lateral-seccion">
-          <div className="menu-lateral-grupo-cab">
-            <h2 className="menu-lateral-titulo">FINANZAS</h2>
-          </div>
-          <ul className="menu-lateral-lista">
-            <Grupo clave="tenencias" etiqueta="Mis tenencias" icono={<IconoTenencias />}>
-              {SUBITEMS_TENENCIAS.map((destino) => (
-                <li key={destino.clave}><ItemProximo destino={destino} subitem /></li>
-              ))}
-            </Grupo>
-            <li><ItemProximo destino={{ clave: 'compras', etiqueta: 'Compras', icono: <IconoCompras /> }} /></li>
-            <li>{item('arqueo')}</li>
-            <li>
-              <ItemProximo destino={{ clave: 'financieros-varios', etiqueta: 'Movimientos financieros varios', icono: <IconoVarios /> }} />
-            </li>
-          </ul>
-        </section>
-
-        <section className="menu-lateral-seccion">
-          <div className="menu-lateral-grupo-cab">
-            <h2 className="menu-lateral-titulo">VENTAS</h2>
-          </div>
-          <ul className="menu-lateral-lista">
-            <li><ItemProximo destino={{ clave: 'pos', etiqueta: 'Punto de venta (POS)', icono: <IconoVentas /> }} /></li>
-          </ul>
-        </section>
-
-        <section className="menu-lateral-seccion">
-          <div className="menu-lateral-grupo-cab">
-            <h2 className="menu-lateral-titulo">PRODUCTOS</h2>
-          </div>
-          <ul className="menu-lateral-lista">
-            <Grupo clave="productos" etiqueta="Mis productos" icono={<IconoProductos />}>
-              {SUBITEMS_PRODUCTOS.map((destino) => (
-                <li key={destino.clave}><ItemProximo destino={destino} subitem /></li>
-              ))}
-            </Grupo>
-          </ul>
-        </section>
-
-        <section className="menu-lateral-seccion">
-          <div className="menu-lateral-grupo-cab">
-            <h2 className="menu-lateral-titulo">CONTABILIDAD Y REPORTES</h2>
-          </div>
-          <ul className="menu-lateral-lista">
-            <li>{item('movimientos')}</li>
-            <li>{item('mayor')}</li>
-            <li>{item('resultado')}</li>
-            <li>{item('cierre')}</li>
-          </ul>
-        </section>
-
-        <section className="menu-lateral-seccion">
-          <div className="menu-lateral-grupo-cab">
-            <h2 className="menu-lateral-titulo">IMPORTADORES</h2>
-            <p className="menu-lateral-desc">Subir un archivo a mano</p>
-          </div>
-          <ul className="menu-lateral-lista">
-            <Grupo clave="puntos-venta" etiqueta="Puntos de venta" icono={<IconoImportarFudo />} conActiva={activa('importar-fudo')}>
-              <li>{item('importar-fudo', true)}</li>
-            </Grupo>
-            <li>{item('importar-planilla')}</li>
-            <li><ItemProximo destino={{ clave: 'imp-bancos', etiqueta: 'Bancos', icono: <IconoBanco /> }} /></li>
-          </ul>
-        </section>
-
-        <section className="menu-lateral-seccion">
-          <div className="menu-lateral-grupo-cab">
-            <h2 className="menu-lateral-titulo">CONECTORES</h2>
-            <p className="menu-lateral-desc">Conexiones automáticas con clave</p>
-          </div>
-          <p className="menu-lateral-aviso">Todavía sin conexiones automáticas · llega en R2</p>
-          <ul className="menu-lateral-lista">
-            <Grupo clave="ia" etiqueta="Inteligencia artificial" icono={<IconoInteligencia />} proximo>
-              <li className="menu-lateral-aviso">Todavía no hay ninguna conexión de este tipo.</li>
-            </Grupo>
-          </ul>
-        </section>
-
-        <section className="menu-lateral-seccion">
-          <ul className="menu-lateral-lista">
-            <li><ItemProximo destino={{ clave: 'agentes', etiqueta: 'Agentes', icono: <IconoAgentes /> }} /></li>
-          </ul>
-        </section>
-
-        <section className="menu-lateral-seccion">
-          <div className="menu-lateral-grupo-cab">
-            <h2 className="menu-lateral-titulo">CONFIGURACIÓN</h2>
-          </div>
-          <ul className="menu-lateral-lista">
-            <li>{item('configuracion/medios-pago')}</li>
-            {esDueno && <li>{item('configuracion/cuentas/nueva')}</li>}
-          </ul>
-        </section>
+        {SECCIONES_MENU.map((seccion) => {
+          const nodosVisibles = seccion.nodos.filter(visibleNodo);
+          if (nodosVisibles.length === 0) return null;
+          return (
+            <section key={seccion.id} className="menu-lateral-seccion">
+              {seccion.titulo && !seccion.sinTituloMenu && (
+                <div className="menu-lateral-grupo-cab">
+                  <h2 className="menu-lateral-titulo">{seccion.titulo.toUpperCase()}</h2>
+                  {seccion.descripcion && <p className="menu-lateral-desc">{seccion.descripcion}</p>}
+                </div>
+              )}
+              {seccion.aviso && <p className="menu-lateral-aviso">{seccion.aviso}</p>}
+              <ul className="menu-lateral-lista">
+                {nodosVisibles.map((nodo) => (
+                  esGrupoMenu(nodo)
+                    ? renderGrupo(nodo)
+                    : <li key={nodo.clave}>{renderItem(nodo)}</li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
       </nav>
     </aside>
   );
