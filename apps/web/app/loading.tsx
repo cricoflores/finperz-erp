@@ -8,7 +8,7 @@ export default function Cargando() {
         </header>
         <main className="contenido">
           <p className="etiqueta">/ Cargando :</p>
-          <h1 className="titulo">Leyendo el libro…</h1>
+          <h1 className="titulo">Cargando…</h1>
           <p className="ayuda" role="status">Un momento: estamos preparando la pantalla.</p>
           <div className="tarjeta" aria-hidden="true">
             <p className="etiqueta">/ </p>
