@@ -688,6 +688,70 @@ export async function ejecutarComando(
   return resultado.respuesta;
 }
 
+export const AVISO_LOTE_CAMBIO = 'El lote cambió mientras lo mirabas. Actualizá la bandeja y confirmá de nuevo.';
+
+const datosGuardarLotePlanilla = z.strictObject({
+  libro_id: identificador, importacion_id: identificador, huella: z.string().regex(/^[0-9a-f]{32}$/i),
+  asignaciones: z.array(z.strictObject({ id: identificador, cuenta: identificador })).max(5000), propuestas: z.array(identificador).min(1).max(5000),
+});
+
+function clavePorFila(clave: string, propuestaId: string) {
+  const h = createHash('sha256').update(`${clave}:${propuestaId}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+// Guarda las cuentas elegidas y confirma el lote entero en una sola transacción: si algo no cuadra, revierte todo.
+export async function guardarYConfirmarLotePlanilla(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const datos = validar(datosGuardarLotePlanilla, entrada);
+  try {
+    return await comoUsuario(usuario, async (tx) => {
+      const libro = await tx.selectFrom('libros').select('id').where('id', '=', datos.libro_id).executeTakeFirst();
+      if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+      const { rows: filas } = await sql<{ id: string; contrapartida_id: string | null }>`
+        select p.id, p.contrapartida_id
+        from public.propuestas p join public.importaciones i on i.id = p.importacion_id
+        where p.libro_id = ${datos.libro_id}::uuid and p.importacion_id = ${datos.importacion_id}::uuid
+          and p.estado = 'pendiente' and not p.descartada and i.libro_id = ${datos.libro_id}::uuid
+          and i.formato = 'planilla_generica'
+        order by p.id
+      `.execute(tx);
+      const huella = createHash('md5').update(filas.map((f) => `${f.id}:${f.contrapartida_id ?? '-'}`).join(',')).digest('hex');
+      if (filas.length === 0 || huella !== datos.huella) throw new ErrorOperacion('conflicto', AVISO_LOTE_CAMBIO);
+      const idsLote = new Set(filas.map((f) => f.id));
+      if (datos.asignaciones.some((a) => !idsLote.has(a.id))) throw new ErrorOperacion(
+        'entrada', 'Una de las filas elegidas no pertenece a este lote. Actualizá la bandeja.');
+      const porAsignar = new Map(datos.asignaciones.map((a) => [a.id, a.cuenta]));
+      const esperado = new Map<string, string>();
+      for (const fila of filas) {
+        const cuenta = porAsignar.get(fila.id) ?? fila.contrapartida_id;
+        if (cuenta) esperado.set(fila.id, cuenta);
+      }
+      const ids = [...esperado.keys()].sort(), pedidas = [...datos.propuestas].sort();
+      if (ids.length !== pedidas.length || ids.some((id, indice) => id !== pedidas[indice])) throw new ErrorOperacion('conflicto', AVISO_LOTE_CAMBIO);
+      for (const { id, cuenta } of datos.asignaciones) {
+        await sql`
+          select * from public.ejecutar_comando(${clavePorFila(idempotencia, id)}::uuid, 'corregir_propuesta',
+            ${JSON.stringify({ propuesta_id: id, contrapartida_id: cuenta })}::text::jsonb)
+        `.execute(tx);
+      }
+      const { rows: [confirmacion] } = await sql<{ respuesta: { confirmadas?: number } }>`
+        select * from public.ejecutar_comando(${idempotencia}::uuid, 'confirmar_lote_planilla',
+          ${JSON.stringify({ libro_id: datos.libro_id, importacion_id: datos.importacion_id, propuestas: ids })}::text::jsonb)
+      `.execute(tx);
+      const { rows: confirmadas } = await sql<{ id: string; contrapartida_id: string | null }>`
+        select id, contrapartida_id from public.propuestas
+        where libro_id = ${datos.libro_id}::uuid and asiento_id is not null
+          and id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)::uuid)
+      `.execute(tx);
+      if (confirmadas.length !== ids.length || confirmadas.some((f) => f.contrapartida_id !== esperado.get(f.id))) throw new ErrorOperacion('conflicto', AVISO_LOTE_CAMBIO);
+      return { confirmadas: confirmacion.respuesta.confirmadas ?? ids.length };
+    });
+  } catch (error) {
+    traducirErrorDb(error, 'confirmar_lote_planilla');
+  }
+}
+
 export function listarSujetos(usuario: ActorOperacion) {
   return comoUsuario(usuario, (tx) => tx.selectFrom('sujetos').selectAll().orderBy('nombre').execute());
 }
@@ -1777,7 +1841,14 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
   });
 }
 
-type Bandeja = { propuestas: ReturnType<typeof mapearPropuestas>; pendientes_total: number; ultimo_mes: string | null };
+export type LotePlanillaBandeja = {
+  importacion_id: string; nombre_archivo: string; importado_en: string;
+  total: number; con_cuenta: number; sin_asignar: number; huella: string;
+};
+type Bandeja = {
+  propuestas: ReturnType<typeof mapearPropuestas>; pendientes_total: number; ultimo_mes: string | null;
+  lotes_planilla?: LotePlanillaBandeja[];
+};
 
 // Sin página devuelve la lista entera. Con página, solo esas filas; los contadores siguen siendo los del libro.
 export function consultarBandeja(usuario: ActorOperacion, id: string, estado: 'pendiente' | 'confirmada'): Promise<Bandeja>;
@@ -1798,6 +1869,7 @@ export function consultarBandeja(
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     const { rows: [fila] } = await sql<{
       propuestas: FilaPropuesta[]; pendientes_total: number; ultimo_mes: string | null; ubicacion?: Pagina;
+      lotes_planilla: LotePlanillaBandeja[];
     }>`
       ${ubicacion}
       select
@@ -1815,13 +1887,29 @@ export function consultarBandeja(
         (select count(*)::int from public.propuestas p
           where p.libro_id = ${libroId}::uuid and p.estado = 'pendiente' and not p.descartada) as pendientes_total,
         (select to_char(max(p.fecha), 'YYYY-MM') from public.propuestas p
-          where p.libro_id = ${libroId}::uuid and not p.descartada) as ultimo_mes
+          where p.libro_id = ${libroId}::uuid and not p.descartada) as ultimo_mes,
+        (select coalesce(jsonb_agg(jsonb_build_object(
+            'importacion_id', l.importacion_id, 'nombre_archivo', l.nombre_archivo,
+            'importado_en', l.importado_en, 'total', l.total, 'con_cuenta', l.con_cuenta,
+            'sin_asignar', l.sin_asignar, 'huella', l.huella) order by l.importado_en, l.importacion_id), '[]'::jsonb)
+          from (
+            select p.importacion_id, i.nombre_archivo, i.importado_en::text as importado_en,
+              count(*)::int as total,
+              count(*) filter (where p.contrapartida_id is not null)::int as con_cuenta,
+              count(*) filter (where p.contrapartida_id is null)::int as sin_asignar,
+              md5(string_agg(p.id::text || ':' || coalesce(p.contrapartida_id::text, '-'), ',' order by p.id)) as huella
+            from public.propuestas p join public.importaciones i on i.id = p.importacion_id
+            where p.libro_id = ${libroId}::uuid and p.estado = 'pendiente' and not p.descartada
+              and i.libro_id = ${libroId}::uuid and i.formato = 'planilla_generica' and ${filtro}::text = 'pendiente'
+            group by p.importacion_id, i.nombre_archivo, i.importado_en
+          ) l) as lotes_planilla
         ${paginar ? sql`, ${datosPagina}` : sql``}
     `.execute(tx);
     return {
       propuestas: mapearPropuestas(fila.propuestas),
       pendientes_total: fila.pendientes_total,
       ultimo_mes: fila.ultimo_mes,
+      ...(fila.lotes_planilla.length > 0 ? { lotes_planilla: fila.lotes_planilla } : {}),
       ...fila.ubicacion,
     };
   });

@@ -10,7 +10,8 @@ import { POST as importarApi } from '../../apps/web/app/api/v1/libros/[id]/impor
 import { POST as invitar } from '../../apps/web/app/api/v1/sujetos/[id]/invitaciones/route';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import {
-  crearCredencialAsistente, ejecutarComando, importarPlanilla, previsualizarImportacionPlanilla, UsuarioAutenticado,
+  consultarBandeja, crearCredencialAsistente, ejecutarComando, guardarYConfirmarLotePlanilla, importarPlanilla,
+  previsualizarImportacionPlanilla, UsuarioAutenticado,
 } from '../../packages/motor/src';
 import {
   comoUsuarioSQL, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion,
@@ -473,3 +474,51 @@ test('G5, G7 y G8: quién puede previsualizar, importar, confirmar y descartar',
   await permisos([]);
   await expect(ver(nuevo, {}, contador)).rejects.toMatchObject({ codigo: 'no_encontrado' });
 }, 30_000);
+
+test('guardar y confirmar el lote revierte todo si una contrapartida confirmada no es la esperada', async () => {
+  const { id: importacion } = await subir(csv(
+    ['26/11/2026', 'Lote atómico 1', '-100', 'Banco Norte'],
+    ['26/11/2026', 'Lote atómico 2', '-200', 'Banco Norte'],
+  ));
+  const [filaA, filaB] = await guardadas(importacion);
+  await operar('corregir_propuesta', { propuesta_id: filaA.id, contrapartida_id: cuentas.gastos });
+  const pendientes = await consultarBandeja(dueno, libro, 'pendiente');
+  const huella = pendientes.lotes_planilla?.find((lote) => lote.importacion_id === importacion)?.huella;
+  expect(huella).toMatch(/^[0-9a-f]{32}$/);
+  const antes = await conteos();
+  const pedido = {
+    libro_id: libro, importacion_id: importacion, huella: huella!,
+    asignaciones: [{ id: filaB.id, cuenta: cuentas.ventas }],
+    propuestas: [filaA.id, filaB.id].sort(),
+  };
+  await conPostgres((bd) => bd.unsafe(`
+    create function public.cambiar_contrapartida_prueba() returns trigger language plpgsql as $$
+    begin
+      if new.asiento_id is not null and old.asiento_id is null and new.id = '${filaA.id}'::uuid then
+        new.contrapartida_id := '${cuentas.ventas}'::uuid;
+      end if;
+      return new;
+    end $$;
+    create trigger cambiar_contrapartida_prueba before update on public.propuestas
+      for each row execute function public.cambiar_contrapartida_prueba()`));
+  try {
+    await expect(guardarYConfirmarLotePlanilla(dueno, randomUUID(), pedido)).rejects.toMatchObject({ codigo: 'conflicto' });
+    const trasFallo = await guardadas(importacion);
+    expect(trasFallo.find((fila) => fila.id === filaA.id))
+      .toMatchObject({ contrapartida_id: cuentas.gastos, asiento_id: null });
+    expect(trasFallo.find((fila) => fila.id === filaB.id))
+      .toMatchObject({ contrapartida_id: null, asiento_id: null });
+    expect(await conteos()).toEqual(antes);
+  } finally {
+    await conPostgres((bd) => bd.unsafe(
+      'drop trigger cambiar_contrapartida_prueba on public.propuestas; drop function public.cambiar_contrapartida_prueba()'));
+  }
+  expect(await guardarYConfirmarLotePlanilla(dueno, randomUUID(), pedido)).toEqual({ confirmadas: 2 });
+  const trasExito = await guardadas(importacion);
+  expect(trasExito.map((fila) => ({
+    id: fila.id, contrapartida_id: fila.contrapartida_id, confirmada: fila.asiento_id !== null,
+  }))).toEqual([
+    { id: filaA.id, contrapartida_id: cuentas.gastos, confirmada: true },
+    { id: filaB.id, contrapartida_id: cuentas.ventas, confirmada: true },
+  ]);
+});

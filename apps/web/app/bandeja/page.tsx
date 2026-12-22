@@ -16,6 +16,7 @@ import { elegirMes } from './acciones';
 import {
   BotonRevision, CostoConsumo, ElegirCliente, FormularioLote, FormularioRevision, RevisionDeCuenta, type Cuenta, type PersonaBandeja,
 } from './formulario';
+import { LoteImportado, type FilaLotePlanilla, type GrupoCuentas } from './lote-planilla';
 
 type Propuesta = Awaited<ReturnType<typeof listarPropuestas>>[number];
 type Aviso = Awaited<ReturnType<typeof consultarDesvioMp>>['avisos'][number];
@@ -31,6 +32,13 @@ function mesArgentino() {
   return new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit',
   }).format(new Date());
+}
+
+function fechaHoraArgentina(valor: string) {
+  return new Intl.DateTimeFormat('es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(new Date(valor)).replace(/,\s*/, ' a las ');
 }
 
 function AccionesPropuesta({ propuesta, libro, cuentas, personas }: {
@@ -208,6 +216,23 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   ]);
   const cuentas = cuentasLibro.filter((c) => c.activa && c.imputable && c.moneda === activo.monedaBase);
   const filas = bandeja.propuestas;
+  const esCuentaDinero = (codigo: string) => /^(1\.1\.01\.|2\.1\.02\.)/.test(codigo);
+  const gruposCuenta: GrupoCuentas[] = [
+    { etiqueta: 'Egresos', cuentas: cuentas.filter((c) => c.tipo === 'egreso') },
+    { etiqueta: 'Ingresos', cuentas: cuentas.filter((c) => c.tipo === 'ingreso') },
+    { etiqueta: 'Activos, pasivos y patrimonio', cuentas: cuentas.filter((c) => !['egreso', 'ingreso'].includes(c.tipo) && !esCuentaDinero(c.codigo)) },
+    { etiqueta: 'Otras cuentas de dinero (pase entre cuentas propias)', cuentas: cuentas.filter((c) => esCuentaDinero(c.codigo)) },
+  ].map((grupo) => ({ ...grupo, cuentas: grupo.cuentas.map(({ id, codigo, nombre }) => ({ id, codigo, nombre })) }))
+    .filter((grupo) => grupo.cuentas.length > 0);
+  const lotesPlanilla = new Map<string, typeof filas>();
+  if (!resueltos) {
+    for (const propuesta of filas) {
+      if (propuesta.formato !== 'planilla_generica') continue;
+      const clave = propuesta.importacion_id ?? '';
+      lotesPlanilla.set(clave, [...(lotesPlanilla.get(clave) ?? []), propuesta]);
+    }
+  }
+  const tarjetas = resueltos ? filas : filas.filter((propuesta) => propuesta.formato !== 'planilla_generica');
   const ruta = `/bandeja?${new URLSearchParams({ libro: activo.libroId, mes })}`;
   const rutaVista = resueltos ? `${ruta}&vista=resueltos` : ruta;
 
@@ -240,9 +265,26 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
               nombreMes={nombreMes(mes)} fechas={resumirFechas(lote.elegibles)} neto={formatearCentavos(lote.neto_centavos)} />
           </section>
         )}
+        {[...lotesPlanilla].map(([importacionId, filasLote]) => {
+          const resumen = bandeja.lotes_planilla?.find((lote) => lote.importacion_id === importacionId);
+          if (!resumen) return null;
+          const filasDelLote: FilaLotePlanilla[] = filasLote.map((p) => ({
+            id: p.id, fecha: enArgentino(p.fecha), motivo: p.concepto, importe: importe(p.importe_centavos, p.sentido),
+            salida: p.sentido === 'salida', cuentaOrigenId: p.cuenta_origen_id, cuentaOrigen: p.cuenta_origen_nombre,
+            contrapartidaId: p.contrapartida_id ?? '', sugerida: Boolean(p.regla_id),
+          }));
+          return (
+            <LoteImportado key={`${importacionId}:${bandeja.pagina}`} libroId={activo.libroId}
+              importacionId={importacionId}
+              nombreArchivo={resumen.nombre_archivo}
+              importadoEn={fechaHoraArgentina(resumen.importado_en)}
+              pagina={bandeja.pagina} total={resumen.total} conCuenta={resumen.con_cuenta} huella={resumen.huella}
+              filas={filasDelLote} grupos={gruposCuenta} puedeResolver={puedeResolver} />
+          );
+        })}
         {bandeja.total_paginas > 1 && <RangoVisible {...bandeja} />}
         <div className="bandeja-listado">
-          {filas.map((propuesta) =>
+          {tarjetas.map((propuesta) =>
             <TarjetaPropuesta key={propuesta.id} propuesta={propuesta} libro={activo.libroId} cuentas={cuentas} personas={personasSalida} puedeResolver={puedeResolver} />)}
           {filas.length === 0 && (
             <p className="tarjeta">{resueltos ? 'Todavía no hay propuestas confirmadas.' : 'No queda nada para revisar.'}</p>
