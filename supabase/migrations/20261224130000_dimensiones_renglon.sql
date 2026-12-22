@@ -26,12 +26,23 @@ create policy renglones_dimensiones_visibles on public.renglones_dimensiones for
 create function finperz_privado.verificar_dimension_renglon() returns trigger language plpgsql security definer set search_path = '' as $$
 declare
   v_renglon_id uuid := case when tg_op = 'DELETE' then old.renglon_id else new.renglon_id end;
-  v_asiento record; v_cuenta public.cuentas; v_ok boolean;
+  v_asiento record; v_cuenta public.cuentas; v_ok boolean; v_revertido boolean;
 begin
   if tg_op = 'UPDATE' and new.renglon_id is distinct from old.renglon_id then raise sqlstate 'FZ400' using message = 'El renglón de la dimensión no se cambia.'; end if;
   select a.*, r.orden, r.cuenta_id into v_asiento
   from public.renglones r join public.asientos a on a.id = r.asiento_id where r.id = v_renglon_id;
   if not found then raise sqlstate '23503' using constraint = 'renglones_dimensiones_renglon_fk'; end if;
+  v_revertido := exists (select 1 from public.asientos r where r.revierte_a = v_asiento.id);
+  if (tg_op in ('UPDATE', 'DELETE') and (v_asiento.tipo = 'reversa' or v_revertido))
+    or (tg_op = 'INSERT' and v_revertido) then
+    raise sqlstate 'FZ409' using message = 'El asiento ya fue revertido o es una reversa: sus dimensiones quedan congeladas.';
+  end if;
+  if tg_op = 'INSERT' and v_asiento.tipo = 'reversa' and not exists (
+    select 1 from public.renglones r_o join public.renglones_dimensiones d on d.renglon_id = r_o.id
+    where r_o.asiento_id = v_asiento.revierte_a and r_o.orden = v_asiento.orden
+      and d.sucursal_id is not distinct from new.sucursal_id and d.turno_id is not distinct from new.turno_id
+      and d.comun_confirmado = new.comun_confirmado and d.motivo_comun is not distinct from new.motivo_comun
+  ) then raise sqlstate 'FZ409' using message = 'Las dimensiones de una reversa tienen que coincidir con su original.'; end if;
   perform finperz_privado.exigir_periodo_abierto(v_asiento.libro_id, v_asiento.fecha);
   if tg_op = 'DELETE' then return old; end if;
   if new.libro_id is distinct from v_asiento.libro_id then raise sqlstate 'FZ400' using message = 'El renglón no pertenece a este libro.'; end if;
@@ -63,11 +74,18 @@ end;
 $$;
 create trigger renglones_dimensiones_validas before insert or update or delete on public.renglones_dimensiones
   for each row execute function finperz_privado.verificar_dimension_renglon();
+create trigger renglones_dimensiones_inmutables_truncate before truncate on public.renglones_dimensiones
+  for each statement execute function finperz_privado.rechazar_vaciado();
 create function finperz_privado.verificar_dimension_propuesta() returns trigger language plpgsql security definer set search_path = '' as $$
 declare v_cuenta public.cuentas; v_ok boolean;
 begin
   if tg_op = 'UPDATE' and (new.sucursal_id, new.turno_id, new.comun_confirmado, new.motivo_comun)
-      is not distinct from (old.sucursal_id, old.turno_id, old.comun_confirmado, old.motivo_comun) then return new; end if;
+      is not distinct from (old.sucursal_id, old.turno_id, old.comun_confirmado, old.motivo_comun) then
+    if not new.comun_confirmado then return new; end if;
+    select * into v_cuenta from public.cuentas where id = new.contrapartida_id and libro_id = new.libro_id;
+    if v_cuenta.id is null or v_cuenta.rol is distinct from 'cmv' then raise sqlstate 'FZ400' using message = 'La compra común solo vale para mercadería (5.1.01).'; end if;
+    return new;
+  end if;
   if tg_op = 'INSERT' and new.sucursal_id is null and new.turno_id is null and not new.comun_confirmado then return new; end if;
   if tg_op = 'UPDATE' then perform finperz_privado.exigir_periodo_abierto(old.libro_id, old.fecha); end if;
   perform finperz_privado.exigir_periodo_abierto(new.libro_id, new.fecha);
@@ -86,7 +104,7 @@ begin
   return new;
 end;
 $$;
-create trigger propuestas_dimensiones_validas before insert or update of sucursal_id, turno_id, comun_confirmado, motivo_comun
+create trigger propuestas_dimensiones_validas before insert or update of sucursal_id, turno_id, comun_confirmado, motivo_comun, contrapartida_id
   on public.propuestas for each row execute function finperz_privado.verificar_dimension_propuesta();
 create function finperz_privado.reclasificar_dimension_renglon(p_libro uuid, p_datos jsonb) returns jsonb language plpgsql set search_path = '' as $$
 declare

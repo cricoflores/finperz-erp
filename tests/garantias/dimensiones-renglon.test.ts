@@ -381,6 +381,16 @@ test('mes abierto: el comando y la tabla rechazan cambios en cerrado, con contro
     await tx`alter table public.renglones_dimensiones disable trigger renglones_dimensiones_validas`;
     await expect(comprobarCerrado(tx)).rejects.toThrow();
   });
+
+  // G1/G2: el vaciado de la tabla se rechaza con TRUNCATE, también con meses cerrados.
+  const intentarVaciado = (tx: TransaccionPrueba) =>
+    expect(tx.savepoint((sp) => sp`truncate public.renglones_dimensiones`))
+      .rejects.toMatchObject({ code: '23001' });
+  await enTransaccionDePrueba(intentarVaciado);
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`drop trigger renglones_dimensiones_inmutables_truncate on public.renglones_dimensiones`;
+    await expect(intentarVaciado(tx)).rejects.toThrow();
+  });
 });
 
 test('permisos, renglón no resultado, otra empresa, sucursal/turno inactivos y aal1/IA', async () => {
@@ -509,6 +519,52 @@ test('propuestas: guarda las cuatro columnas, valida motivo/5.1.01/inactivos y n
   await op(actorDueno, 'actualizar_sucursal', { libro_id: e.libro, sucursal_id: e.centro.id, activa: false });
   await expect(conPostgres((bd) => bd`update public.propuestas set comun_confirmado = false, motivo_comun = null,
     sucursal_id = ${e.centro.id} where id = ${propuesta}`)).rejects.toMatchObject({ code: 'FZ409' });
+});
+
+test('propuestas: cambiar contrapartida de una compra común se rechaza y una sin marca sigue funcionando', async () => {
+  const e = await crearEscenario();
+  const propuesta = await crearPropuesta(e.libro, e.cuentas, '5.1.01');
+  await conPostgres((bd) => bd`update public.propuestas set comun_confirmado = true,
+    motivo_comun = 'Compra común de propuesta' where id = ${propuesta}`);
+  const leer = () => conPostgres((bd) => bd<{
+    contrapartida_id: string | null; sucursal_id: string | null; turno_id: string | null;
+    comun_confirmado: boolean; motivo_comun: string | null;
+  }[]>`select contrapartida_id, sucursal_id, turno_id, comun_confirmado, motivo_comun
+    from public.propuestas where id = ${propuesta}`);
+  const [antes] = await leer();
+  expect(antes).toEqual({
+    contrapartida_id: e.cuentas['5.1.01'], sucursal_id: null, turno_id: null,
+    comun_confirmado: true, motivo_comun: 'Compra común de propuesta',
+  });
+  await conPostgres(async (bd) => {
+    await expect(bd`update public.propuestas set contrapartida_id = ${e.cuentas['5.3.01']}
+      where id = ${propuesta}`).rejects.toMatchObject({ code: 'FZ400' });
+    await expect(bd`update public.propuestas set contrapartida_id = null
+      where id = ${propuesta}`).rejects.toMatchObject({ code: 'FZ400' });
+  });
+  await expect(op(actorDueno, 'corregir_propuesta', {
+    propuesta_id: propuesta, contrapartida_id: e.cuentas['5.3.01'],
+  })).rejects.toMatchObject({ codigo: 'entrada' });
+  expect(await leer()).toEqual([antes]);
+
+  const sinMarca = await crearPropuesta(e.libro, e.cuentas, '5.1.01');
+  await op(actorDueno, 'corregir_propuesta', {
+    propuesta_id: sinMarca, contrapartida_id: e.cuentas['5.3.01'],
+  });
+  const [corregida] = await conPostgres((bd) => bd<{
+    contrapartida_id: string | null; comun_confirmado: boolean; motivo_comun: string | null;
+  }[]>`select contrapartida_id, comun_confirmado, motivo_comun from public.propuestas where id = ${sinMarca}`);
+  expect(corregida).toEqual({ contrapartida_id: e.cuentas['5.3.01'], comun_confirmado: false, motivo_comun: null });
+
+  // Sin marca común, corregir una propuesta en mes cerrado se comporta como antes: no valida período.
+  const cerrada = await crearPropuesta(e.libro, e.cuentas, '5.1.01', '2026-04-10');
+  await cerrarMes(e.libro, '2026-04');
+  await op(actorDueno, 'corregir_propuesta', {
+    propuesta_id: cerrada, contrapartida_id: e.cuentas['5.3.01'],
+  });
+  const [corregidaCerrada] = await conPostgres((bd) => bd<{ contrapartida_id: string | null }[]>`
+    select contrapartida_id from public.propuestas where id = ${cerrada}`);
+  expect(corregidaCerrada).toEqual({ contrapartida_id: e.cuentas['5.3.01'] });
 });
 
 test('mapeo Fudo: «Sin asignar» quita la asignación con auditoría e idempotencia y exige turno nulo', async () => {
@@ -789,6 +845,89 @@ test('concurrencia: reclasificar y revertir_asiento esperan el bloqueo real sin 
   }
 }, 20_000);
 
+test('concurrencia: dos personas reclasificando el mismo renglón se serializan sin deadlock', async () => {
+  const e = await crearEscenario();
+  await compartirConProfesionalYLectura(e.sujeto);
+  const { renglonId } = await crearAsiento(e.libro, e.cuentas, '2026-01-10', '5.1.01');
+  await reclasificar(e.libro, renglonId, { sucursal_id: e.centro.id, turno_id: e.manana.id });
+  await conPostgres((bd) => bd.unsafe(`
+    create or replace function public.barrera_dim_256() returns trigger language plpgsql as $$
+    begin
+      perform pg_advisory_xact_lock(256258::bigint);
+      return new;
+    end $$;
+    drop trigger if exists barrera_dim_256 on public.renglones_dimensiones;
+    create trigger barrera_dim_256 before update on public.renglones_dimensiones
+      for each row execute function public.barrera_dim_256();`));
+  try {
+    const resultados = await conPostgres(async (control) => {
+      await control`select pg_advisory_lock(256258::bigint)`;
+      type Estado = 'pendiente' | 'cumplida' | 'rechazada';
+      let estadoDueno: Estado = 'pendiente';
+      let estadoContador: Estado = 'pendiente';
+      const lanzadas: Promise<unknown>[] = [];
+      const esperar = async (
+        estado: () => Estado, mensaje: string, consulta: () => Promise<{ pid: number }[]>,
+      ) => {
+        for (let intento = 0; intento < 300; intento += 1) {
+          if (estado() !== 'pendiente') throw new Error(`${mensaje} Terminó ${estado()}.`);
+          const [fila] = await consulta();
+          if (fila) return fila.pid;
+          await new Promise((r) => setTimeout(r, 20));
+        }
+        throw new Error(mensaje);
+      };
+      let errorEspera: unknown;
+      try {
+        const primera = reclasificar(e.libro, renglonId, { sucursal_id: e.norte.id, turno_id: e.tarde.id });
+        lanzadas.push(primera);
+        void primera.then(() => { estadoDueno = 'cumplida'; }, () => { estadoDueno = 'rechazada'; });
+        const pidPrimera = await esperar(
+          () => estadoDueno,
+          'La primera reclasificación no quedó frenada en la barrera advisory.',
+          async () => (await control<{ pid: number }[]>`
+            select a.pid from pg_stat_activity a join pg_locks l on l.pid = a.pid
+            where a.datname = current_database() and a.usename = 'finperz_motor'
+              and a.state = 'active' and a.wait_event_type = 'Lock' and a.wait_event = 'advisory'
+              and l.locktype = 'advisory' and not l.granted
+              and l.classid = 0 and l.objid = '256258'::oid and l.objsubid = 1`),
+        );
+        const segunda = reclasificar(e.libro, renglonId, {
+          sucursal_id: e.centro.id, turno_id: e.manana.id,
+        }, actorContador);
+        lanzadas.push(segunda);
+        void segunda.then(() => { estadoContador = 'cumplida'; }, () => { estadoContador = 'rechazada'; });
+        await esperar(
+          () => estadoContador,
+          'La segunda reclasificación no quedó esperando el bloqueo real de la primera.',
+          async () => (await control<{ pid: number }[]>`
+            select a.pid from pg_stat_activity a
+            where a.datname = current_database() and a.usename = 'finperz_motor'
+              and a.state = 'active' and a.pid <> ${pidPrimera}
+              and a.wait_event_type = 'Lock' and a.wait_event <> 'advisory'
+              and ${pidPrimera}::int = any(pg_blocking_pids(a.pid))
+              and not (a.pid = any(pg_blocking_pids(${pidPrimera})))`),
+        );
+      } catch (error) {
+        errorEspera = error;
+      } finally {
+        await control`select pg_advisory_unlock(256258::bigint)`;
+      }
+      const res = await Promise.allSettled(lanzadas);
+      if (errorEspera) throw errorEspera;
+      return res;
+    });
+    expect(resultados.every((r) => r.status === 'fulfilled')).toBe(true);
+    expect(await dimensionDe(renglonId)).toMatchObject({
+      sucursal_id: e.centro.id, turno_id: e.manana.id,
+    });
+    expect(await historialAuditoria(e.sujeto, renglonId)).toHaveLength(3);
+  } finally {
+    await conPostgres((bd) => bd.unsafe(
+      'drop trigger if exists barrera_dim_256 on public.renglones_dimensiones; drop function if exists public.barrera_dim_256();'));
+  }
+}, 20_000);
+
 test('concurrencia: aprobar el cierre mientras otra persona reclasifica no cambia un mes cerrado', async () => {
   const e = await crearEscenario();
   const { renglonId } = await crearAsiento(e.libro, e.cuentas, '2026-01-10', '5.1.01');
@@ -871,6 +1010,106 @@ test('concurrencia: aprobar el cierre mientras otra persona reclasifica no cambi
       'drop trigger if exists barrera_cierre_256 on public.periodos; drop function if exists public.barrera_cierre_256();'));
   }
 }, 20_000);
+
+test('reversas: escritura directa como dueño no rompe el par congelado ni agrega dimensiones sueltas', async () => {
+  const e = await crearEscenario();
+  const asiento = await op<{ id: string }>(actorDueno, 'registrar_asiento', {
+    libro_id: e.libro, fecha: '2026-01-10', tipo: 'manual', motivo: 'Compra inventada para congelar',
+    renglones: [
+      { cuenta_id: e.cuentas['5.1.01'], debe: '600' },
+      { cuenta_id: e.cuentas['5.3.01'], debe: '400' },
+      { cuenta_id: e.cuentas['1.1.01.01'], haber: '1000' },
+    ],
+  });
+  const renglones = await conPostgres((bd) => bd<{ id: string; codigo: string }[]>`
+    select r.id, c.codigo from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+    where r.asiento_id = ${asiento.id} order by r.orden`);
+  const cmvId = renglones.find((r) => r.codigo === '5.1.01')!.id;
+  const activoId = renglones.find((r) => r.codigo === '1.1.01.01')!.id;
+  await reclasificar(e.libro, cmvId, { sucursal_id: e.centro.id, turno_id: e.manana.id });
+  const reversa = await op<{ id: string }>(actorDueno, 'revertir_asiento', {
+    asiento_id: asiento.id, fecha: '2026-01-10', motivo: 'Reversa inventada para congelar',
+  });
+  const renglonesReversa = await conPostgres((bd) => bd<{ id: string; codigo: string }[]>`
+    select r.id, c.codigo from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+    where r.asiento_id = ${reversa.id} order by r.orden`);
+  const revCmvId = renglonesReversa.find((r) => r.codigo === '5.1.01')!.id;
+  const revActivoId = renglonesReversa.find((r) => r.codigo === '1.1.01.01')!.id;
+  const antesOriginal = await dimensionDe(cmvId);
+  const antesReversa = await dimensionDe(revCmvId);
+  const congelado = { code: 'FZ409' };
+
+  await enTransaccionDePrueba(async (tx) => {
+    for (const renglonId of [cmvId, revCmvId]) {
+      await expect(tx.savepoint((sp) => sp`
+        update public.renglones_dimensiones set sucursal_id = ${e.norte.id} where renglon_id = ${renglonId}`))
+        .rejects.toMatchObject(congelado);
+      await expect(tx.savepoint((sp) => sp`
+        delete from public.renglones_dimensiones where renglon_id = ${renglonId}`))
+        .rejects.toMatchObject(congelado);
+    }
+    // INSERT en un asiento ya revertido y en una reversa sin dimensión en el original.
+    for (const [renglonId, sucursalId] of [[activoId, e.centro.id], [revActivoId, e.centro.id]] as const) {
+      await expect(tx.savepoint((sp) => sp`
+        insert into public.renglones_dimensiones (renglon_id, libro_id, sucursal_id, actualizado_por)
+        values (${renglonId}, ${e.libro}, ${sucursalId}, ${dueno.id})`))
+        .rejects.toMatchObject(congelado);
+    }
+    // Reversa con original que tenía sucursal y turno: solo entra la copia exacta.
+    await tx`alter table public.renglones_dimensiones disable trigger renglones_dimensiones_validas`;
+    await tx`delete from public.renglones_dimensiones where renglon_id = ${revCmvId}`;
+    await tx`alter table public.renglones_dimensiones enable trigger renglones_dimensiones_validas`;
+    for (const [sucursalId, turnoId] of [
+      [e.norte.id, e.manana.id], [e.centro.id, e.tarde.id], [null, null],
+    ] as const) {
+      await expect(tx.savepoint((sp) => sp`
+        insert into public.renglones_dimensiones
+          (renglon_id, libro_id, sucursal_id, turno_id, actualizado_por)
+        values (${revCmvId}, ${e.libro}, ${sucursalId}, ${turnoId}, ${dueno.id})`))
+        .rejects.toMatchObject(congelado);
+    }
+    const [copiada] = await tx<{ sucursal_id: string; turno_id: string }[]>`
+      insert into public.renglones_dimensiones
+        (renglon_id, libro_id, sucursal_id, turno_id, actualizado_por)
+      values (${revCmvId}, ${e.libro}, ${e.centro.id}, ${e.manana.id}, ${dueno.id})
+      returning sucursal_id, turno_id`;
+    expect(copiada).toEqual({ sucursal_id: e.centro.id, turno_id: e.manana.id });
+  });
+  expect(await dimensionDe(cmvId)).toEqual(antesOriginal);
+  expect(await dimensionDe(revCmvId)).toEqual(antesReversa);
+
+  // Reversa con compra común: marca y motivo también tienen que coincidir exactamente.
+  const comun = await crearAsiento(e.libro, e.cuentas, '2026-01-11', '5.1.01');
+  await reclasificar(e.libro, comun.renglonId, {
+    comun_confirmado: true, motivo_comun: 'Compra común original de reversa',
+  });
+  const revComun = await op<{ id: string }>(actorDueno, 'revertir_asiento', {
+    asiento_id: comun.asientoId, fecha: '2026-01-11', motivo: 'Reversa común inventada',
+  });
+  const [revComunId] = await conPostgres((bd) => bd<{ id: string }[]>`
+    select r.id from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+    where r.asiento_id = ${revComun.id} and c.codigo = '5.1.01'`);
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`alter table public.renglones_dimensiones disable trigger renglones_dimensiones_validas`;
+    await tx`delete from public.renglones_dimensiones where renglon_id = ${revComunId.id}`;
+    await tx`alter table public.renglones_dimensiones enable trigger renglones_dimensiones_validas`;
+    for (const [comunConfirmado, motivo] of [
+      [false, null], [true, 'Otro motivo de compra común'],
+    ] as const) {
+      await expect(tx.savepoint((sp) => sp`
+        insert into public.renglones_dimensiones
+          (renglon_id, libro_id, comun_confirmado, motivo_comun, actualizado_por)
+        values (${revComunId.id}, ${e.libro}, ${comunConfirmado}, ${motivo}, ${dueno.id})`))
+        .rejects.toMatchObject(congelado);
+    }
+    const [ok] = await tx<{ comun_confirmado: boolean; motivo_comun: string }[]>`
+      insert into public.renglones_dimensiones
+        (renglon_id, libro_id, comun_confirmado, motivo_comun, actualizado_por)
+      values (${revComunId.id}, ${e.libro}, true, 'Compra común original de reversa', ${dueno.id})
+      returning comun_confirmado, motivo_comun`;
+    expect(ok).toEqual({ comun_confirmado: true, motivo_comun: 'Compra común original de reversa' });
+  });
+});
 
 test('control negativo de reversas: sin el bloque de copia en revertir_asiento, la prueba queda en rojo', async () => {
   const e = await crearEscenario();
