@@ -16,6 +16,7 @@
 .personalizar-menu .lista-menu .que small { color: var(--ink-muted); font-size: .8125rem; line-height: 1.125rem; }
 .personalizar-menu .lista-menu [data-oculto="si"] .que > span { color: var(--ink-muted); text-decoration: line-through; }
 .personalizar-menu .lista-menu .boton { min-inline-size: 6.5rem; }
+.personalizar-menu .boton { scroll-margin-block-start: 6.5rem; }
 
 .personalizar-menu .aviso-saldo { inline-size: min(32rem, calc(100vw - 2 * var(--space-4))); max-block-size: calc(100svh - 2 * var(--space-4)); overflow: auto; padding: var(--space-8); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--piedra-raised); color: var(--ink); }
 .personalizar-menu .aviso-saldo:focus { outline: none; }

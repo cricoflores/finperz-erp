@@ -438,6 +438,44 @@ test('M4 (#245) · claro y oscuro a 1440 y 375, con avisos y capturas de cada es
   await page.screenshot({ path: info.outputPath('aviso-error-375-dark.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
   await page.unroute('**/configuracion/personalizar-menu**');
+
+  const capturarErrorDeFila = async (archivo: string, clave: string, arriba: boolean, tema: 'light' | 'dark') => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
+    await page.waitForLoadState('networkidle');
+    await ponerTema(tema);
+    await page.evaluate(({ clave, arriba }) => {
+      const boton = document.querySelector<HTMLElement>(`[data-item="${clave}"]`)!;
+      if (arriba) {
+        const y = boton.getBoundingClientRect().top + window.scrollY;
+        window.scrollTo(0, y - 24);
+      } else {
+        window.scrollTo(0, document.body.scrollHeight);
+      }
+    }, { clave, arriba });
+    let fallarCaptura = true;
+    await page.route('**/configuracion/personalizar-menu**', async (ruta) => {
+      if (fallarCaptura && ruta.request().method() === 'POST' && ruta.request().headers()['next-action']) {
+        fallarCaptura = false;
+        await ruta.abort();
+        return;
+      }
+      await ruta.continue();
+    });
+    const boton = page.locator(`[data-item="${clave}"]`);
+    await expect(boton).toBeVisible();
+    await boton.focus();
+    await expect(boton).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.personalizar-menu > .error[role="alert"]')).toContainText('No pudimos guardar el menú');
+    await expect(boton).toBeFocused();
+    await page.screenshot({ path: info.outputPath(archivo), animations: 'disabled' });
+    await page.unroute('**/configuracion/personalizar-menu**');
+  };
+  for (const tema of ['light', 'dark'] as const) {
+    await capturarErrorDeFila(`error-fila-arriba-375-${tema}.png`, 'productos-reventa', true, tema);
+    await capturarErrorDeFila(`error-fila-abajo-375-${tema}.png`, 'ia', false, tema);
+  }
 });
 
 test('M4 (#245) · dos empresas propias: la lista sigue a cada una y no pisa los ocultos de la otra', async ({ page }) => {
@@ -742,5 +780,158 @@ test('M4 (#245) · si falla un guardado sin aviso abajo en la página, el error 
   await expect(page.locator('[data-item="ia"]')).toHaveText('Mostrar');
   await expect(page.getByRole('button', { name: 'Mostrar Inteligencia artificial' })).toBeFocused();
   expect(await leerOcultos(page, libroId, token)).toEqual(['ia']);
+  await page.unroute('**/configuracion/personalizar-menu**');
+});
+
+
+test('M4 (#245) · sin refresco de props, un fallo después de un guardado bueno no pierde el oculto ni el siguiente envío', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { libro_id: libroId, token } = await prepararNegocio(page);
+  await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
+  const enviados: string[][] = [];
+  let intento = 0;
+  await page.route('**/configuracion/personalizar-menu**', async (ruta) => {
+    if (ruta.request().method() === 'POST' && ruta.request().headers()['next-action']) {
+      intento++;
+      enviados.push((JSON.parse(ruta.request().postData() ?? '[]') as [string, string[]])[1]);
+      if (intento === 2) {
+        await ruta.abort();
+        return;
+      }
+      const respuesta = await ruta.fetch();
+      const lineas = (await respuesta.text()).split('\n');
+      const indice = lineas.findIndex((linea) => linea.startsWith('0:'));
+      const raiz = JSON.parse(lineas[indice].slice(2)) as Record<string, unknown>;
+      delete raiz.t;
+      lineas[indice] = '0:' + JSON.stringify(raiz);
+      await ruta.fulfill({ response: respuesta, body: lineas.join('\n') });
+      return;
+    }
+    if (ruta.request().method() === 'GET' && ruta.request().headers()['rsc']) {
+      const respuesta = await ruta.fetch();
+      const texto = await respuesta.text();
+      const viejo = texto.replace(/("itemsOcultos":)\[[^\]]*\]/g, '$1[]');
+      await ruta.fulfill({ response: respuesta, body: viejo });
+      return;
+    }
+    await ruta.continue();
+  });
+  const resumen = page.locator('[data-item="resumen"]');
+  const reventa = page.locator('[data-item="productos-reventa"]');
+  await page.getByRole('button', { name: 'Ocultar El resumen con los movimientos posibles' }).click();
+  await expect(resumen).toHaveText('Mostrar');
+  await expect(resumen.locator('xpath=..')).toHaveAttribute('data-oculto', 'si');
+
+  await page.getByRole('button', { name: 'Ocultar De reventa' }).click();
+  await expect(page.locator('.personalizar-menu > .error[role="alert"]')).toContainText('No pudimos guardar el menú');
+  await expect(resumen).toHaveText('Mostrar');
+  await expect(resumen.locator('xpath=..')).toHaveAttribute('data-oculto', 'si');
+  await expect(reventa).toHaveText('Ocultar');
+
+  await page.getByRole('button', { name: 'Ocultar De reventa' }).click();
+  await expect(reventa).toHaveText('Mostrar');
+  await expect(page.locator('.personalizar-menu > .error')).toHaveCount(0);
+  expect(enviados).toEqual([
+    ['resumen'], ['resumen', 'productos-reventa'], ['resumen', 'productos-reventa'],
+  ]);
+  expect(await leerOcultos(page, libroId, token)).toEqual(['resumen', 'productos-reventa']);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('M4 (#245) · error en fila cerca del borde superior: el botón enfocado queda entero debajo de la franja', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const { libro_id: libroId } = await prepararNegocio(page);
+  for (const { ancho, alto } of [{ ancho: 375, alto: 812 }, { ancho: 1280, alto: 720 }]) {
+    await page.setViewportSize({ width: ancho, height: alto });
+    await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
+    await expect(page.getByRole('heading', { name: 'Personalizar menú', exact: true })).toBeVisible();
+    await page.evaluate(() => {
+      const boton = document.querySelector<HTMLElement>('[data-item="productos-reventa"]')!;
+      const y = boton.getBoundingClientRect().top + window.scrollY;
+      window.scrollTo(0, y - 24);
+    });
+    const boton = page.locator('[data-item="productos-reventa"]');
+    await expect(boton).toBeVisible();
+    await expect.poll(async () => (await boton.boundingBox())?.y ?? 999).toBeLessThan(60);
+    let fallar = true;
+    await page.route('**/configuracion/personalizar-menu**', async (ruta) => {
+      if (fallar && ruta.request().method() === 'POST' && ruta.request().headers()['next-action']) {
+        fallar = false;
+        await ruta.abort();
+        return;
+      }
+      await ruta.continue();
+    });
+    await page.getByRole('button', { name: 'Ocultar De reventa' }).click();
+    await expect(page.locator('.personalizar-menu > .error[role="alert"]')).toContainText('No pudimos guardar el menú');
+    await expect(page.getByRole('button', { name: 'Ocultar De reventa' })).toBeFocused();
+    const posiciones = await page.evaluate(() => {
+      const error = document.querySelector('.personalizar-menu > .error')!.getBoundingClientRect();
+      const activo = document.activeElement!.getBoundingClientRect();
+      return {
+        errorTop: error.top, errorBottom: error.bottom,
+        activoTop: activo.top, activoBottom: activo.bottom, alto: window.innerHeight,
+      };
+    });
+    expect(posiciones.errorTop, `${ancho}: franja dentro de pantalla`).toBeGreaterThanOrEqual(0);
+    expect(posiciones.errorBottom, `${ancho}: franja dentro de pantalla`).toBeLessThanOrEqual(posiciones.alto);
+    expect(posiciones.activoTop, `${ancho}: botón debajo de la franja`).toBeGreaterThanOrEqual(posiciones.errorBottom);
+    expect(posiciones.activoBottom, `${ancho}: botón dentro de pantalla`).toBeLessThanOrEqual(posiciones.alto);
+    await page.unroute('**/configuracion/personalizar-menu**');
+  }
+});
+
+test('M4 (#245) · con el error visible, Shift+Tab hacia arriba no deja ningún botón tapado por la franja', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const { libro_id: libroId } = await prepararNegocio(page);
+  await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
+  const boton = page.getByRole('button', { name: 'Ocultar Inteligencia artificial' });
+  await boton.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  let fallar = true;
+  await page.route('**/configuracion/personalizar-menu**', async (ruta) => {
+    if (fallar && ruta.request().method() === 'POST' && ruta.request().headers()['next-action']) {
+      fallar = false;
+      await ruta.abort();
+      return;
+    }
+    await ruta.continue();
+  });
+  await boton.click();
+  const franja = page.locator('.personalizar-menu > .error[role="alert"]');
+  await expect(franja).toContainText('No pudimos guardar el menú');
+  await expect(boton).toBeFocused();
+  const enPantalla = async () => page.evaluate(() => {
+    const error = document.querySelector('.personalizar-menu > .error')?.getBoundingClientRect();
+    const activo = document.activeElement;
+    if (!error) return { hayError: false, errorTop: 0, errorBottom: 0, alto: 0, tag: '', dentro: false, activoTop: 0, activoBottom: 0 };
+    const caja = activo?.getBoundingClientRect();
+    return {
+      hayError: true,
+      errorTop: error.top, errorBottom: error.bottom, alto: window.innerHeight,
+      tag: activo?.tagName, dentro: Boolean(activo?.closest('.personalizar-menu')),
+      activoTop: caja?.top, activoBottom: caja?.bottom,
+    };
+  });
+  const inicial = await enPantalla();
+  expect(inicial.hayError).toBe(true);
+  expect(inicial.errorTop).toBeGreaterThanOrEqual(0);
+  expect(inicial.errorBottom).toBeLessThanOrEqual(inicial.alto);
+  expect(inicial.activoTop!, 'Fila de abajo: botón debajo de la franja').toBeGreaterThanOrEqual(inicial.errorBottom!);
+  expect(inicial.activoBottom!, 'Fila de abajo: botón dentro de pantalla').toBeLessThanOrEqual(inicial.alto);
+
+  let revisados = 0;
+  for (let paso = 0; paso < 12; paso++) {
+    await page.keyboard.press('Shift+Tab');
+    const estado = await enPantalla();
+    expect(estado.hayError).toBe(true);
+    expect(estado.errorTop).toBeGreaterThanOrEqual(0);
+    expect(estado.errorBottom).toBeLessThanOrEqual(estado.alto);
+    if (!estado.dentro || estado.tag !== 'BUTTON') break;
+    revisados++;
+    expect(estado.activoTop!, `Paso ${paso + 1}: botón tapado por la franja`).toBeGreaterThanOrEqual(estado.errorBottom!);
+    expect(estado.activoBottom!, `Paso ${paso + 1}: botón fuera de pantalla`).toBeLessThanOrEqual(estado.alto);
+  }
+  expect(revisados).toBeGreaterThanOrEqual(3);
   await page.unroute('**/configuracion/personalizar-menu**');
 });

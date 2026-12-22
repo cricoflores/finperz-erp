@@ -36,6 +36,17 @@ function textoRegistrados(clave: string, cantidad: number) {
   return `${textoMovimientos(clave, cantidad)} ${participio}.`;
 }
 
+function destaparElemento(elemento: Element) {
+  const franja = document.querySelector<HTMLElement>('.personalizar-menu > .error');
+  if (!franja) return;
+  const cajaFranja = franja.getBoundingClientRect();
+  const caja = elemento.getBoundingClientRect();
+  const margen = 8;
+  if (caja.top < cajaFranja.bottom + margen) {
+    window.scrollBy(0, caja.top - cajaFranja.bottom - margen);
+  }
+}
+
 export function VistaPersonalizarMenu({
   libroId,
   negocio,
@@ -96,6 +107,7 @@ export function VistaPersonalizarMenu({
         return;
       }
       elemento.focus();
+      destaparElemento(elemento);
       setFocoId(null);
     };
     cuadro = requestAnimationFrame(intentar);
@@ -104,6 +116,18 @@ export function VistaPersonalizarMenu({
       cancelAnimationFrame(cuadro);
     };
   }, [focoId, ocultos]);
+
+  useEffect(() => {
+    if (!error) return;
+    const alEnfocar = (evento: FocusEvent) => {
+      const objetivo = evento.target;
+      if (objetivo instanceof HTMLElement && objetivo.closest('.personalizar-menu') && !objetivo.closest('dialog')) {
+        destaparElemento(objetivo);
+      }
+    };
+    document.addEventListener('focusin', alEnfocar);
+    return () => document.removeEventListener('focusin', alEnfocar);
+  }, [error]);
 
   useEffect(() => {
     if (!errorAviso || !pendiente) return;
@@ -150,6 +174,7 @@ export function VistaPersonalizarMenu({
           return;
         }
         ok = true;
+        itemsServidorRef.current = res.itemsOcultos;
         setOcultos(res.itemsOcultos);
         setMensaje(nota);
         setFocoId(foco);
