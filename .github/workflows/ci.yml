@@ -4,11 +4,18 @@ name: CI
 # - «rapido» corre en cada PR que no sea borrador y en main: tipos, lint y pruebas del núcleo.
 # - «completo» suma copias, compilación, Playwright y los controles negativos del acceso.
 #   Corre solo con la etiqueta «listo-para-merge» o a mano (workflow_dispatch).
-#   Tiene tope de 60 minutos: los 47 controles negativos de acceso tardan ~21 s cada uno
+#   Tiene tope de 60 minutos: los 48 controles negativos de acceso tardan ~21 s cada uno
 #   y el job completo tarda ~32 min (medido en la corrida 50510175908: 13 min 51 s de
-#   pasos previos más los 47 controles; con tope de 30 se cancelaba a los 45 de 47).
+#   pasos previos más los 48 controles; con tope de 30 se cancelaba a los 46 de 48).
 # - «controles» corre en paralelo los controles negativos de Mis finanzas y Google:
 #   en PR solo si toca sus rutas, y además semanal en main (schedule) y a mano.
+#   Con ubuntu-latest cada job corre en una máquina nueva de GitHub, así que no comparten
+#   contenedores ni puertos.
+# - Antes de cualquier descarga o instalación, cada job reserva los puertos de Supabase
+#   (54321, 54322 y 54324) fuera del rango efímero del kernel con
+#   net.ipv4.ip_local_reserved_ports: si una conexión saliente (por ejemplo la descarga
+#   de imágenes de Docker) toma uno de esos puertos, db:start falla con «address already
+#   in use» aunque no haya otro Supabase corriendo.
 # - Si llega un push nuevo a la misma rama, se cancela la corrida anterior.
 # - Los PR que solo tocan documentación no corren el CI.
 # Antes de subir, los bots corren todo en local; el CI es la verificación independiente.
@@ -60,6 +67,8 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
+      - name: Reservar los puertos de Supabase fuera del rango efímero
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54321,54322,54324
       - name: Descargar el repositorio
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Configurar Node.js
@@ -76,7 +85,13 @@ jobs:
       - name: Ejecutar lint
         run: pnpm lint
       - name: Levantar Postgres, Auth y el buzón local de Supabase
-        run: pnpm db:start > /dev/null
+        run: |
+          if ! pnpm db:start > /tmp/db-start.log 2>&1; then
+            cat /tmp/db-start.log
+            sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports || true
+            ss -tanp | grep -E ':(54321|54322|54324)\b' || true
+            exit 1
+          fi
       - name: Probar el núcleo con Postgres
         run: pnpm test
       - name: Apagar el Postgres de prueba
@@ -96,6 +111,8 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 60
     steps:
+      - name: Reservar los puertos de Supabase fuera del rango efímero
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54321,54322,54324
       - name: Descargar el repositorio
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Configurar Node.js
@@ -112,7 +129,13 @@ jobs:
       - name: Ejecutar lint
         run: pnpm lint
       - name: Levantar Postgres, Auth y el buzón local de Supabase
-        run: pnpm db:start > /dev/null
+        run: |
+          if ! pnpm db:start > /tmp/db-start.log 2>&1; then
+            cat /tmp/db-start.log
+            sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports || true
+            ss -tanp | grep -E ':(54321|54322|54324)\b' || true
+            exit 1
+          fi
       - name: Probar el núcleo con Postgres
         run: pnpm test
       - name: Instalar el cliente de PostgreSQL 17 y age
@@ -156,6 +179,8 @@ jobs:
       contents: read
       pull-requests: read
     steps:
+      - name: Reservar los puertos de Supabase fuera del rango efímero
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54321,54322,54324
       - name: Filtrar rutas de los controles
         id: filtro
         if: github.event_name == 'pull_request'
@@ -192,7 +217,13 @@ jobs:
           pnpm install --frozen-lockfile
       - name: Levantar Postgres, Auth y el buzón local de Supabase
         if: github.event_name != 'pull_request' || steps.filtro.outputs.controles == 'true'
-        run: pnpm db:start > /dev/null
+        run: |
+          if ! pnpm db:start > /tmp/db-start.log 2>&1; then
+            cat /tmp/db-start.log
+            sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports || true
+            ss -tanp | grep -E ':(54321|54322|54324)\b' || true
+            exit 1
+          fi
       - name: Ejecutar los controles negativos de Mis finanzas
         if: github.event_name != 'pull_request' || steps.filtro.outputs.controles == 'true'
         run: |

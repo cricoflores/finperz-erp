@@ -1,5 +1,5 @@
 import {
-  consultarAsiento, consultarPermiso, ErrorOperacion, listarAsientos, listarCuentas, listarPersonasParaSalida,
+  consultarAsiento, consultarPermiso, ErrorOperacion, listarAsientosPagina, listarCuentas, listarPersonasParaSalida,
   type AsientoLeido, type DetalleAsientoLeido,
 } from '@finperz/motor';
 import Link from 'next/link';
@@ -10,6 +10,7 @@ import { DisposicionLibro } from '../disposicion-libro';
 import { formatearCentavos, hoyArgentino } from '../formato-dinero';
 import { VistaDeSesion } from '../historial';
 import { listarLibrosVisibles } from '../libro-actual';
+import { Paginacion, RangoVisible } from '../paginacion';
 import { enArgentino } from '../tablero';
 import { filtrarMovimientos } from './acciones';
 import { FormularioMovimientoManual, FormularioReversa } from './formulario';
@@ -72,6 +73,7 @@ export default async function PaginaMovimientos({
     origen?: string;
     texto?: string;
     asiento?: string;
+    pagina?: string;
   }>;
 }) {
   const persona = await leerPersona();
@@ -95,10 +97,12 @@ export default async function PaginaMovimientos({
       throw error;
     }),
     listarPersonasParaSalida(persona, activo.libroId).then((r) => r.personas).catch(() => []),
-    listarAsientos(persona, activo.libroId, Object.keys(filtros).length > 0 ? filtros : undefined)
-      .then((asientos) => ({ asientos, error: null as string | null }))
+    listarAsientosPagina(persona, activo.libroId, filtros, query.pagina)
+      .then((lista) => ({ ...lista, error: null as string | null }))
       .catch((error: unknown) => {
-        if (error instanceof ErrorOperacion) return { asientos: [] as AsientoLeido[], error: error.message };
+        if (error instanceof ErrorOperacion) return {
+          asientos: [] as AsientoLeido[], ultimo_mes: null, total: 0, pagina: 1, total_paginas: 1, error: error.message,
+        };
         throw error;
       }),
     query.asiento
@@ -110,8 +114,10 @@ export default async function PaginaMovimientos({
         })
       : Promise.resolve(null),
   ]);
-  const asientos = resultadoAsientos.asientos;
-  const errorFiltro = resultadoAsientos.error;
+  const { asientos, error: errorFiltro, ultimo_mes: ultimoMes, ...paginado } = resultadoAsientos;
+  // Abrir o cerrar un asiento conserva los filtros y la página; un filtro nuevo no lleva página y vuelve a la 1.
+  const enPagina = (pagina: number): Record<string, string> => (pagina > 1 ? { ...filtros, pagina: String(pagina) } : filtros);
+  const vista = enPagina(paginado.pagina);
   let asientoAbierto: DetalleAsientoLeido | null = null;
   if (asientoEncontrado && asientoEncontrado.libro_id === activo.libroId) asientoAbierto = asientoEncontrado;
 
@@ -120,7 +126,7 @@ export default async function PaginaMovimientos({
   const cuentasMedioSalida = cuentasManuales.filter((c) =>
     c.tipo === 'activo' && /^1\.1\.01\.(01|02|03|04)(\.|$)/.test(c.codigo));
   const hayFiltros = Object.keys(filtros).length > 0;
-  const mesActual = (asientos.at(-1)?.fecha ?? hoyArgentino()).slice(0, 7);
+  const mesActual = ultimoMes ?? hoyArgentino().slice(0, 7);
 
   return (
     <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes} mes={mesActual}>
@@ -195,13 +201,13 @@ export default async function PaginaMovimientos({
                 <p className="etiqueta">/ Asiento #{asientoAbierto.numero} · {enArgentino(asientoAbierto.fecha)} · {etiquetasTipo[asientoAbierto.tipo] ?? asientoAbierto.tipo} :</p>
                 <h2 id="detalle-asiento">{asientoAbierto.motivo}</h2>
               </div>
-              <Link className="enlace" href={enlaceConFiltros(activo.libroId, filtros)}>Cerrar detalle</Link>
+              <Link className="enlace" href={enlaceConFiltros(activo.libroId, vista)}>Cerrar detalle</Link>
             </div>
 
             {asientoAbierto.revertido_por && (
               <p className="aviso" role="note">
                 Este asiento fue revertido por el{' '}
-                <Link className="enlace" href={enlaceConFiltros(activo.libroId, filtros, asientoAbierto.revertido_por)}>
+                <Link className="enlace" href={enlaceConFiltros(activo.libroId, vista, asientoAbierto.revertido_por)}>
                   asiento #{asientoAbierto.revertido_por_numero}
                 </Link>.
               </p>
@@ -209,7 +215,7 @@ export default async function PaginaMovimientos({
             {asientoAbierto.revierte_a && (
               <p className="aviso" role="note">
                 Reversa del{' '}
-                <Link className="enlace" href={enlaceConFiltros(activo.libroId, filtros, asientoAbierto.revierte_a)}>
+                <Link className="enlace" href={enlaceConFiltros(activo.libroId, vista, asientoAbierto.revierte_a)}>
                   asiento #{asientoAbierto.revierte_a_numero}
                 </Link>.
               </p>
@@ -310,7 +316,8 @@ export default async function PaginaMovimientos({
 
         <section className="tarjeta mov-bloque" aria-labelledby="titulo-lista-movimientos">
           <div className="mov-cabecera-bloque">
-            <h2 id="titulo-lista-movimientos">Asientos ({asientos.length})</h2>
+            <h2 id="titulo-lista-movimientos">Asientos ({paginado.total})</h2>
+            <RangoVisible {...paginado} />
           </div>
 
           {asientos.length === 0 ? (
@@ -363,7 +370,7 @@ export default async function PaginaMovimientos({
                       </td>
                       <td>
                         <span className="mov-dato-etiqueta">Acción</span>
-                        <Link className="enlace" href={enlaceConFiltros(activo.libroId, filtros, asiento.id)}>
+                        <Link className="enlace" href={enlaceConFiltros(activo.libroId, vista, asiento.id)}>
                           Abrir
                         </Link>
                       </td>
@@ -373,6 +380,7 @@ export default async function PaginaMovimientos({
               </table>
             </div>
           )}
+          <Paginacion {...paginado} enlace={(n) => enlaceConFiltros(activo.libroId, enPagina(n))} />
         </section>
       </VistaDeSesion>
     </DisposicionLibro>
