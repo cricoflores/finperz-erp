@@ -107,6 +107,11 @@ beforeAll(async () => {
   }), contexto(libroCafeId)), 201);
   const [{ id: propuestaId }] = await conPostgres((bd) => bd<{ id: string }[]>`
     select id from public.propuestas where importacion_id = ${importacionId}`);
+  const cajasG5 = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.01.04').id;
+  const ventaG5 = await conEstado(registrarAsiento(solicitud(dueno.token, `/libros/${libroCafeId}/asientos`, 'POST', {
+    fecha: '2026-01-03', tipo: 'manual', motivo: 'Venta G5 inventada',
+    renglones: [{ cuenta_id: cajasG5, debe: '100' }, { cuenta_id: ventas, haber: '100' }],
+  }), contexto(libroCafeId)), 201);
   await conEstado(corregirPropuesta(solicitud(dueno.token, `/propuestas/${propuestaId}`, 'PATCH', {
     contrapartida_id: ventas, ensenar_regla: 'venta',
   }), contexto(propuestaId)), 200);
@@ -225,6 +230,11 @@ beforeAll(async () => {
       insert into public.turnos (libro_id, nombre, orden) values (${libroCafeId}, 'Turno G5', 1) returning id`;
     await bd`insert into public.mapeo_cajas_fudo (libro_id, caja_fudo, sucursal_id, turno_id)
       values (${libroCafeId}, 'Caja G5', ${sucursalG5}, ${turnoG5})`;
+    const [{ id: renglonG5 }] = await bd<{ id: string }[]>`
+      select r.id from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+      where r.asiento_id = ${ventaG5.id} and c.codigo = '4.1.01'`;
+    await bd`insert into public.renglones_dimensiones (renglon_id, libro_id, sucursal_id, turno_id, actualizado_por)
+      values (${renglonG5}, ${libroCafeId}, ${sucursalG5}, ${turnoG5}, ${dueno.id})`;
     await bd`insert into public.presupuestos_personales (libro_id, cuenta_id, mes, monto_centavos, actualizado_por)
       select ${libroCafeId}, id, '2026-03-01', 100000, ${dueno.id}
       from public.cuentas where libro_id = ${libroCafeId} and id <> ${cuentaConMovimientos} limit 1`;
@@ -368,6 +378,8 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.turnos').toHaveLength(0);
   expect(await bd`select id from public.mapeo_cajas_fudo where libro_id = ${libroCafeId}`,
     'aislamiento de public.mapeo_cajas_fudo').toHaveLength(0);
+  expect(await bd`select renglon_id from public.renglones_dimensiones where libro_id = ${libroCafeId}`,
+    'aislamiento de public.renglones_dimensiones').toHaveLength(0);
   expect(await bd`select libro_id from public.stock_inicial where libro_id = ${libroCafeId}`,
     'aislamiento de public.stock_inicial').toHaveLength(0);
   expect(await bd`select libro_id from public.aperturas where libro_id = ${libroCafeId}`,
