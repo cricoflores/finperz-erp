@@ -1,6 +1,6 @@
 # Maqueta: resultado por sucursal y turno
 
-Paso 3 de la ficha [#238](https://github.com/cricoflores/finperz-erp/issues/238). Es para mirar y decidir: no toca la app. El modelo de datos de la ficha y el menú de la maqueta [#239](https://github.com/cricoflores/finperz-erp/pull/239), que esta copia, **todavía no están aprobados**.
+Paso 3 de la ficha [#238](https://github.com/cricoflores/finperz-erp/issues/238). **Cristian la aprobó el 22/12/2026.** No toca la app. El menú es el de la maqueta [#239](https://github.com/cricoflores/finperz-erp/pull/239), ya aprobada y en `main`.
 
 **Cómo verla:** abrí `index.html` en el navegador. No necesita servidor ni internet. Al pie, «Ir a un estado» lleva a cada uno. El botón redondo de arriba cambia entre claro y oscuro; para un enlace directo en oscuro, poné `?tema=oscuro` antes del `#`.
 
@@ -25,7 +25,10 @@ Todo arranca en el Inicio (`#inicio`). En el teléfono, el menú se abre con «M
 | 6. Mes cerrado, sin cambios | `#mes-cerrado` | Libro diario › Mes octubre › Filtrar |
 | 6. Cargar con fecha de un mes cerrado | `#cargar-mes-cerrado` | Nuevo movimiento manual, con fecha de octubre |
 | 7. Sucursales y turnos | `#sucursales` | Menú › Configuración › Sucursales y turnos |
-| 8. Teléfono | `#resultado` y `#resultado-sucursal` a 375 px | Achicar la ventana |
+| 8. Cargar una compra común | `#compra-comun` | Nuevo movimiento manual, cuenta 5.1.01, Sucursal «Común a todos los locales» |
+| 8. Marcar una compra como común | `#corregir-comun` | Libro diario › Cambiar en «Compra de café en grano» |
+| 8. Ver las compras comunes | `#compras-comunes` | Resultado › enlace debajo del estado, o Libro diario › Sucursal «Compras comunes» |
+| 9. Teléfono | `#resultado` y `#resultado-sucursal` a 375 px | Achicar la ventana |
 
 Guardar y corregir recalcula el resultado. Al recargar la página, todo vuelve a empezar.
 
@@ -35,10 +38,7 @@ No hay tabla para arrastrar de costado. Se ve **un mes por vez**, con botones pa
 
 ## Debajo del estado
 
-Dos cuadros que **no suman en A a F**, con los mismos números que el Inicio:
-
-- **Propinas:** cobradas, repartidas y neto, como hoy en Resultado. Con varios meses, suma el período.
-- **Ventas por medio de pago:** medio, % e importe, las columnas que hoy tiene ese cuadro en el Inicio. La pantalla Resultado de la app todavía no lo tiene.
+El cuadro de **propinas**: cobradas, repartidas y neto, como hoy en Resultado y con los mismos números que el Inicio. **No suma en A a F.** Con varios meses, suma el período. Con un filtro puesto, aclara que es de todo el negocio.
 
 **Entre 641 y 1180 px**, si las columnas no entran, la tabla del estado y la de aportes se deslizan de costado dentro de su cuadro, con el nombre del renglón del estado fijo. La página no se desborda.
 
@@ -50,19 +50,18 @@ Dos cuadros que **no suman en A a F**, con los mismos números que el Inicio:
 
 - Personal es un renglón propio dentro de gastos fijos.
 - Costo de ventas en tres renglones: Mercadería, Descartables y envases, Otros.
-- En un mes sin ventas, lo común se reparte en partes iguales entre las sucursales, con un aviso que no se puede plegar.
+- **Mes sin ventas:** partes iguales entre las sucursales y también entre los turnos de cada una, con un aviso que no se puede plegar. Vale igual para un gasto de una sucursal o de un turno que no vendió ese mes.
+- **Sucursal y turno:** van en cada ingreso o gasto y se corrigen solo con el mes abierto. Con un solo local son opcionales y no dan aviso.
+- **Compra común:** una compra de mercadería se puede marcar como «Común a todos los locales», al cargar o al corregir, con motivo obligatorio. Se reparte según las ventas del mes y deja de dar el aviso «Falta asignar sucursal». Cuántas hay se ve debajo del estado de resultados y en el Libro diario.
+- **Un solo porcentaje:** Inicio y Resultado usan los ingresos netos (16,2 % en noviembre).
 
-## Para confirmar
+## Decidido por Cristian, para la app
 
-1. **Turnos en un mes sin ventas.** Lo decidido habla de sucursales. La maqueta supone partes iguales también entre los turnos de cada una.
-2. **Sin ventas en una parte.** Si un gasto es de una sucursal o de un turno que no vendió ese mes, se usa el mismo criterio de partes iguales.
-3. **Mes cerrado sin ventas.** Las partes iguales dependen de cuántas sucursales hay. Si después se agrega o desactiva una, cambiaría un mes ya cerrado. Hay que fijar qué sucursales contaban en ese mes.
-4. **Compras comunes.** Una compra de mercadería sin sucursal siempre da aviso. Falta decidir si se puede marcar como común a propósito.
-5. **Dos porcentajes distintos.** El Inicio divide el resultado por las ventas (15,1 % en noviembre) y esta pantalla, por los ingresos netos (16,2 %). Conviene unificarlos o aclararlo.
+- **Mes cerrado:** al cerrar se guarda qué sucursales y turnos contaban. Así, agregar o desactivar uno después no cambia un mes cerrado. La maqueta no lo guarda, porque no dibuja el cierre.
 
 ## Qué queda afuera
 
-- La apertura de propinas y medios de pago por sucursal o turno: con un filtro puesto, la pantalla avisa que son de todo el negocio.
+- La apertura de propinas por sucursal o turno.
 - La asignación por hora al importar de Fudo: las ventas van sumadas por mes.
 - Bandeja, Cierre, Mis finanzas y las demás pantallas: al tocarlas, la maqueta avisa que no están.
 - `calculo.js` existe solo para que los números dibujados cierren. No es el motor de la app.

@@ -29,6 +29,10 @@
   var ambito = function () { return est.suc && est.turno ? nomSuc(est.suc) + ", " + nomTurno(est.turno) : est.suc ? nomSuc(est.suc) : est.turno ? nomTurno(est.turno) : ""; };
   var meses = function () { return D.MESES.filter(function (m) { return m.id >= est.desde && m.id <= est.hasta; }); };
 
+  // Solo una compra de mercadería se puede marcar como común a propósito, y siempre con motivo.
+  var esCompra = function (cuenta) { return cuenta === "5.1.01"; };
+  var varias = function () { return activas(D.SUCURSALES).length > 1; };
+
   // ---------- Resultado ----------
   function haySinTurno(ms) { return ms.some(function (m) { return C.partirMes(D, m.id).base.some(function (c) { return c.turno === "sin" && c.base; }); }); }
   function columnas() {
@@ -101,7 +105,7 @@
       if (m.pendientes) items.push(["provisorio", m.pendientes + " propuestas pendientes en la bandeja", "El resultado es provisorio hasta que las confirmes.", '<button type="button" class="boton boton--secundario boton--chico" data-en-app="La bandeja se abre igual que hoy.">Ir a la bandeja</button>']);
       if (a.faltanCargas) items.push(["cargas", "Falta cargar cargas sociales", "Hay sueldos registrados y las cargas sociales están en cero. La utilidad se ve más alta de lo que es.", '<button type="button" class="boton boton--secundario boton--chico" data-cargar-cargas="' + m.id + '">Cargar cargas sociales</button>']);
       if (a.sinTurno) items.push(["sin-turno", "Ventas sin turno: " + pct(a.sinTurno, a.ventas) + " del mes", 'Son <span class="monto">' + pesos(a.sinTurno) + "</span> que llegaron sin hora. Cuentan en su sucursal y aparecen como «Sin turno».", '<a class="boton boton--secundario boton--chico" href="#diario" data-lista="sin-turno" data-mes="' + m.id + '">Asignar turno</a>']);
-      if (a.sinSucursal.length) items.push(["sin-sucursal", "Falta asignar sucursal: " + (a.sinSucursal.length === 1 ? "1 movimiento" : a.sinSucursal.length + " movimientos"), "Son ventas o costos que deberían ser de una sola sucursal: " + a.sinSucursal.map(function (x) { return x.concepto + ' (<span class="monto">' + pesos(x.importe) + "</span>)"; }).join("; ") + ". Mientras tanto se reparten según las ventas.", '<a class="boton boton--secundario boton--chico" href="#diario" data-lista="sin-sucursal" data-mes="' + m.id + '">Asignar sucursal</a>']);
+      if (a.sinSucursal.length) items.push(["sin-sucursal", "Falta asignar sucursal: " + (a.sinSucursal.length === 1 ? "1 movimiento" : a.sinSucursal.length + " movimientos"), "Son ventas o costos que deberían ser de una sola sucursal: " + a.sinSucursal.map(function (x) { return x.concepto + ' (<span class="monto">' + pesos(x.importe) + "</span>)"; }).join("; ") + ". Mientras tanto se reparten según las ventas." + (a.sinSucursal.some(function (x) { return esCompra(x.cuenta); }) ? " Si una compra es de todos los locales, marcala como común." : ""), '<a class="boton boton--secundario boton--chico" href="#diario" data-lista="sin-sucursal" data-mes="' + m.id + '">Asignar sucursal</a>']);
       if (items.length) html += '<details class="aviso-mes" data-mes-aviso="' + m.id + '"' + (est.avisos[m.id] ? " open" : "") + "><summary><span><strong>" + (items.length === 1 ? "1 aviso" : items.length + " avisos") + " en " + m.nombre + ".</strong> El resultado puede cambiar.</span>" + M.FLECHA + '</summary><ul class="lista-avisos">' + items.map(function (i) { return '<li data-aviso="' + i[0] + '"><div><h3>' + i[1] + "</h3><p>" + i[2] + "</p></div>" + i[3] + "</li>"; }).join("") + "</ul></details>";
       return html;
     }).join("");
@@ -124,19 +128,20 @@
       l.map(function (x) { return '<li><span class="comun-que"><span>' + D.CUENTAS[x.cuenta][0] + "</span><small>" + de(x) + (x.parejo ? " · partes iguales" : "") + '</small></span><span class="comun-cuenta monto"><small>' + pct(Math.abs(x.parte), Math.abs(x.importe)) + " de " + pesos(x.importe, true) + "</small></span>" + '<span class="comun-parte monto">' + imp(x.parte) + "</span></li>"; }).join("") +
       '<li class="fila-total"><span>Parte de lo común en la utilidad neta</span><span></span><span class="comun-parte monto" data-suma-comun>' + imp(suma) + "</span></li></ul></section>";
   }
-  // Los dos cuadros que acompañan al estado: usan los mismos números que el Inicio y no suman en A a F.
-  function fueraDelEstado(ms, periodo, quien) {
-    var cobradas = 0, repartidas = 0, medios = {}, en = ms.length > 1 ? "en el período" : "en el mes";
-    ms.forEach(function (m) {
-      cobradas += D.PROPINAS[m.id].cobradas; repartidas += D.PROPINAS[m.id].repartidas;
-      D.MEDIOS[m.id].forEach(function (x) { medios[x[0]] = (medios[x[0]] || 0) + x[1]; });
-    });
-    var l = Object.keys(medios).map(function (n) { return [n, medios[n]]; });
+  // Propinas: usan los mismos números que el Inicio y no suman en A a F.
+  function propinas(ms, periodo, quien) {
+    var cobradas = 0, repartidas = 0, en = ms.length > 1 ? "en el período" : "en el mes";
+    ms.forEach(function (m) { cobradas += D.PROPINAS[m.id].cobradas; repartidas += D.PROPINAS[m.id].repartidas; });
     var fila = function (n, v, clase) { return "<li" + (clase || "") + "><span>" + n + '</span><span class="importe monto">' + imp(v) + "</span></li>"; };
-    return (quien ? '<p class="ayuda">Los dos cuadros que siguen son de todo el negocio: las propinas y los cobros no están abiertos por sucursal ni turno.</p>' : "") +
-      '<div class="grilla grilla--fuera"><section class="tarjeta" id="propinas"><div class="tarjeta-cab"><h2>Propinas ' + (ms.length > 1 ? "del período" : "del mes") + '</h2><p class="etiqueta">/ ' + periodo + ' :</p></div><p class="ayuda">Van a Propinas a distribuir (pasivo). No son venta: no suman a los ingresos ni al resultado.</p>' +
-      '<ul class="filas filas--dos">' + fila("Cobradas " + en, cobradas) + fila("Repartidas " + en, -repartidas) + fila("Neto en propinas", cobradas - repartidas, ' class="fila-total"') + "</ul></section>" +
-      (l.length ? M.reparto("Ventas por medio de pago", l, { nombre: periodo }) : '<section class="tarjeta"><div class="tarjeta-cab"><h2>Ventas por medio de pago</h2><p class="etiqueta">/ ' + periodo + ' :</p></div><p class="ayuda">Sin cobros de Fudo cargados para ' + periodo + ".</p></section>") + "</div>";
+    return '<section class="tarjeta" id="propinas"><div class="tarjeta-cab"><h2>Propinas ' + (ms.length > 1 ? "del período" : "del mes") + '</h2><p class="etiqueta">/ ' + periodo + ' :</p></div><p class="ayuda">Van a Propinas a distribuir (pasivo). No son venta: no suman a los ingresos ni al resultado.' + (quien ? " Son de todo el negocio: no están abiertas por sucursal ni turno." : "") + "</p>" +
+      '<ul class="filas filas--dos">' + fila("Cobradas " + en, cobradas) + fila("Repartidas " + en, -repartidas) + fila("Neto en propinas", cobradas - repartidas, ' class="fila-total"') + "</ul></section>";
+  }
+  // Cuántas compras se marcaron como comunes: que no den aviso no las vuelve invisibles.
+  function comprasComunes(ms) {
+    var l = ms.map(function (m) { return { m: m, x: C.avisos(D, m.id).comunes }; }).filter(function (y) { return y.x.length; });
+    return l.length ? '<p class="ayuda" data-compras-comunes>Compras comunes a todos los locales: ' + lista(l.map(function (y) {
+      return '<a class="enlace" href="#diario" data-lista="compras-comunes" data-mes="' + y.m.id + '">' + y.x.length + " en " + y.m.nombre + '</a> (<span class="monto">' + pesos(y.x.reduce(function (t, x) { return t + x.importe; }, 0)) + "</span>)";
+    })) + ".</p>" : "";
   }
   function pintarResultado() {
     var ms = meses(), cols = columnas(), quien = ambito(), sin = haySinTurno(ms);
@@ -149,16 +154,20 @@
       campo("f-suc", "Sucursal", selector("f-suc", [["", "Total"]].concat(usables(D.SUCURSALES)), est.suc)) + campo("f-turno", "Turno", selector("f-turno", [["", "Total"]].concat(usables(D.TURNOS), sin ? [["sin", "Sin turno"]] : []), est.turno)) +
       '<button type="submit" class="boton boton--secundario boton--chico">Ver</button></form>' + avisosHtml(ms) +
       (quien ? '<div class="que-incluye"><p><strong>' + quien + "</strong> suma lo propio más su parte de lo común (lo que se cargó como «Total»)." + (cols.length > 1 ? '<span class="solo-ancho-linea"> Abrí un renglón para ver cada parte.</span>' : "") + '</p><button type="button" class="boton boton--secundario boton--chico" id="ver-todo">Ver todo el negocio</button></div>' : "") +
-      '<section class="res-bloque" aria-label="Estado de resultados">' + tabla(cols) + telefono(cols) + '<p class="ayuda">Los porcentajes son sobre los ingresos netos (A) de cada columna. «Ingresos antes de deducciones» es informativo: va antes de descuentos, comisiones e impuestos, y por eso pasa el 100 %.</p></section>' +
-      matriz(ms) + (quien && cols.length === 1 ? loComun(cols[0]) : "") + fueraDelEstado(ms, periodo, quien) + "</div>";
+      '<section class="res-bloque" aria-label="Estado de resultados">' + tabla(cols) + telefono(cols) + '<p class="ayuda">Los porcentajes son sobre los ingresos netos (A) de cada columna. «Ingresos antes de deducciones» es informativo: va antes de descuentos, comisiones e impuestos, y por eso pasa el 100 %.</p>' + comprasComunes(ms) + '</section>' +
+      matriz(ms) + (quien && cols.length === 1 ? loComun(cols[0]) : "") + propinas(ms, periodo, quien) + "</div>";
   }
 
   // ---------- Movimientos: asignar al cargar y corregir después ----------
   var esAsignable = function (l, actual) { return l.filter(function (x) { return x.activa || x.id === actual; }).map(function (x) { return [x.id, esc(x.nombre)]; }); };
-  function selectoresDe(pre, suc, turno, venta) {
-    return campo(pre + "-suc", "Sucursal", selector(pre + "-suc", [["", venta ? "Sin asignar" : "Total (común a todas)"]].concat(esAsignable(D.SUCURSALES, suc)), suc)) +
-      campo(pre + "-turno", "Turno", selector(pre + "-turno", [["", venta ? "Sin turno" : "Total (todos los turnos)"]].concat(esAsignable(D.TURNOS, turno)), turno));
+  // suc "comun" es la compra marcada como común a todos los locales; motivo es por qué.
+  function selectoresDe(pre, cuenta, suc, turno, motivo) {
+    var venta = C.esVenta(cuenta), marcable = esCompra(cuenta) && (varias() || suc === "comun");
+    return campo(pre + "-suc", "Sucursal", selector(pre + "-suc", [["", venta || marcable ? "Sin asignar" : "Total (común a todas)"]].concat(esAsignable(D.SUCURSALES, suc), marcable ? [["comun", "Común a todos los locales"]] : []), suc)) +
+      campo(pre + "-turno", "Turno", selector(pre + "-turno", [["", venta ? "Sin turno" : "Total (todos los turnos)"]].concat(esAsignable(D.TURNOS, turno)), turno)) +
+      (marcable ? '<div class="campo-comun" id="' + pre + '-caja-comun"' + (suc === "comun" ? "" : " hidden") + ">" + campo(pre + "-comun", "Por qué es común", '<input id="' + pre + '-comun" type="text" maxlength="300" required aria-describedby="' + pre + '-comun-ayuda" placeholder="Ej. Se compra junta para los dos locales" value="' + esc(motivo) + '">', "Obligatorio. Se reparte según las ventas del mes y no da aviso.") + "</div>" : "");
   }
+  var FALTA_COMUN = "Falta escribir por qué la compra es común a todos los locales.";
   function mesCerradoDe(f) { var m = mesDe(String(f).slice(0, 7)); return m && m.cerrado ? m : null; }
   function formulario() {
     var f = est.form;
@@ -168,28 +177,30 @@
       '<div class="dos">' + campo("m-fecha", "Fecha", '<input id="m-fecha" type="date" value="' + esc(f.fecha) + '"' + (cerrado ? ' aria-invalid="true" aria-describedby="m-cerrado"' : "") + ">") + campo("m-motivo", "Motivo", '<input id="m-motivo" type="text" maxlength="300" placeholder="Ej. Pago de mantenimiento en efectivo" value="' + esc(f.motivo) + '">') + "</div>" +
       (cerrado ? '<p class="aviso aviso--alerta" id="m-cerrado" role="alert">' + may(cerrado.nombre) + " está cerrado: no acepta movimientos ni cambios de sucursal o turno. Elegí una fecha de un mes abierto.</p>" : "") +
       '<fieldset class="renglon"><legend>Renglón 1</legend><div class="tres">' + campo("m-cuenta", "Cuenta", selector("m-cuenta", [["", "Elegí una cuenta"]].concat(ctas), f.cuenta)) + campo("m-debe", "Debe ($)", '<input id="m-debe" class="monto" type="text" inputmode="decimal" placeholder="0,00" value="' + esc(f.debe) + '">') + campo("m-haber", "Haber ($)", '<input id="m-haber" class="monto" type="text" inputmode="decimal" placeholder="0,00" value="' + esc(f.haber) + '">') + "</div>" +
-      '<div class="asigna"><div class="dos">' + selectoresDe("m", f.suc, f.turno) + '</div><p class="ayuda">Con «Total», el importe se reparte según las ventas del mes. Si es de un solo local, como el alquiler, elegí esa sucursal.</p></div></fieldset>' +
+      '<div class="asigna"><div class="dos">' + selectoresDe("m", f.cuenta, f.suc, f.turno, f.comun) + '</div><p class="ayuda">' + (esCompra(f.cuenta) && varias() ? "Si la compra es de un solo local, elegí esa sucursal. Si es de todos, marcala como común." : "Con «Total», el importe se reparte según las ventas del mes. Si es de un solo local, como el alquiler, elegí esa sucursal.") + '</p></div></fieldset>' +
       '<fieldset class="renglon"><legend>Renglón 2</legend><div class="tres">' + campo("m-medio", "Cuenta", selector("m-medio", [["caja", "1.1.01.01 Caja"], ["banco", "1.1.01.02 Banco"], ["pagar", "2.1.01 Sueldos y cargas a pagar"]], f.medio)) + campo("m-debe2", "Debe ($)", '<input id="m-debe2" class="monto" type="text" placeholder="0,00" readonly value="' + esc(f.haber) + '">') + campo("m-haber2", "Haber ($)", '<input id="m-haber2" class="monto" type="text" placeholder="0,00" readonly value="' + esc(f.debe) + '">') + '</div><p class="ayuda">Esta cuenta no forma parte del resultado: no lleva sucursal ni turno.</p></fieldset>' +
       (est.error ? '<p class="aviso aviso--alerta" role="alert">' + est.error + "</p>" : "") + '<div class="acciones"><button type="submit" class="boton boton--tinta"' + (cerrado ? " disabled" : "") + ">Guardar movimiento</button></div></form></section>";
   }
   function pintarDiario() {
-    var L = est.lista, mes = mesDe(L.mes), falta = C.avisos(D, L.mes).sinSucursal;
+    var L = est.lista, mes = mesDe(L.mes), av = C.avisos(D, L.mes), falta = av.sinSucursal, nc = av.comunes.length;
     var filas = D.MOVIMIENTOS.filter(function (x) {
       if (x.mes !== L.mes) return false;
       if (L.ver === "sin-sucursal") return falta.indexOf(x) >= 0;
       if (L.ver === "sin-turno") return C.esVenta(x.cuenta) && !x.turno;
       if (L.ver === "comunes") return !x.suc;
+      if (L.ver === "compras-comunes") return !!x.comun;
       return !L.ver || x.suc === L.ver;
     }).sort(function (a, b) { return b.dia - a.dia || b.id - a.id; });
-    var ver = [["", "Todas"]].concat(D.SUCURSALES.map(function (s) { return [s.id, esc(s.nombre)]; }), [["comunes", "Total (comunes)"], ["sin-sucursal", "Falta asignar sucursal"], ["sin-turno", "Ventas sin turno"]]);
+    var ver = [["", "Todas"]].concat(D.SUCURSALES.map(function (s) { return [s.id, esc(s.nombre)]; }), [["comunes", "Total (comunes)"], ["compras-comunes", "Compras comunes"], ["sin-sucursal", "Falta asignar sucursal"], ["sin-turno", "Ventas sin turno"]]);
     $("#contenido").innerHTML = '<div class="pagina">' + encabezado("Movimientos (libro diario)", "Movimientos del libro", "La sucursal y el turno se eligen al cargar y se pueden corregir después, mientras el mes esté abierto.") +
       '<p class="mensaje" role="status">' + est.mensaje + "</p>" + formulario() +
       '<section class="tarjeta"><div class="tarjeta-cab"><h2>' + may(mes.nombre) + '</h2><p class="etiqueta">/ ' + (mes.cerrado ? "Mes cerrado" : "Mes abierto") + " · " + filas.length + (filas.length === 1 ? " movimiento" : " movimientos") + ' :</p></div>' +
       '<form class="filtros filtros--lista" id="filtros-lista">' + campo("l-mes", "Mes", selector("l-mes", D.MESES.map(function (m) { return [m.id, m.nombre]; }), L.mes)) + campo("l-ver", "Sucursal", selector("l-ver", ver, L.ver)) + '<button type="submit" class="boton boton--secundario boton--chico">Filtrar</button></form>' +
       (mes.cerrado ? '<p class="aviso" role="note" data-aviso="mes-cerrado"><strong>' + may(mes.nombre) + " está cerrado.</strong> La sucursal y el turno de sus movimientos ya no se pueden cambiar, así el resultado que miraste al cerrar queda igual.</p>" : "") +
+      (nc ? '<p class="ayuda" data-compras-comunes>' + (nc === 1 ? "1 compra marcada como común" : nc + " compras marcadas como comunes") + " a todos los locales en " + mes.nombre + ".</p>" : "") +
       (filas.length ? '<div class="mov-lista" role="table" aria-label="Movimientos de ' + mes.nombre + '"><div class="mov-fila mov-cab" role="row"><span role="columnheader">Fecha</span><span role="columnheader">Movimiento</span><span role="columnheader" class="num">Importe</span><span role="columnheader">Sucursal</span><span role="columnheader">Turno</span><span role="columnheader"><span class="solo-lectura">Acción</span></span></div>' + filas.map(function (x) {
         var venta = C.esVenta(x.cuenta), sg = D.ESTRUCTURA.filter(function (e) { return e.r === D.CUENTAS[x.cuenta][1]; })[0].signo, f = falta.indexOf(x) >= 0, ft = venta && !x.turno;
-        return '<div class="mov-fila" role="row" data-mov="' + x.id + '"><span role="cell" class="mov-fecha monto">' + fecha(x) + '</span><span role="cell" class="mov-que"><span>' + esc(x.concepto) + "</span><small>" + x.cuenta + " " + D.CUENTAS[x.cuenta][0] + '</small></span><span role="cell" class="num monto mov-importe">' + imp(sg * x.importe) + '</span><span role="cell" class="mov-dim"><small>Sucursal</small>' + (f ? '<span class="falta">Falta asignar</span>' : nomSuc(x.suc)) + '</span><span role="cell" class="mov-dim"><small>Turno</small>' + (ft ? '<span class="falta">Sin turno</span>' : nomTurno(x.turno)) + '</span><span role="cell" class="mov-accion">' + (mes.cerrado ? '<span class="cerrado">Cerrado</span>' : '<button type="button" class="boton boton--secundario boton--chico" data-editar="' + x.id + '" aria-label="Cambiar sucursal y turno de ' + esc(x.concepto) + '">Cambiar</button>') + "</span></div>";
+        return '<div class="mov-fila" role="row" data-mov="' + x.id + '"><span role="cell" class="mov-fecha monto">' + fecha(x) + '</span><span role="cell" class="mov-que"><span>' + esc(x.concepto) + "</span><small>" + x.cuenta + " " + D.CUENTAS[x.cuenta][0] + "</small>" + (x.comun ? "<small>Motivo: " + esc(x.comun) + "</small>" : "") + '</span><span role="cell" class="num monto mov-importe">' + imp(sg * x.importe) + '</span><span role="cell" class="mov-dim"><small>Sucursal</small>' + (f ? '<span class="falta">Falta asignar</span>' : x.comun ? "Común" : nomSuc(x.suc)) + '</span><span role="cell" class="mov-dim"><small>Turno</small>' + (ft ? '<span class="falta">Sin turno</span>' : nomTurno(x.turno)) + '</span><span role="cell" class="mov-accion">' + (mes.cerrado ? '<span class="cerrado">Cerrado</span>' : '<button type="button" class="boton boton--secundario boton--chico" data-editar="' + x.id + '" aria-label="Cambiar sucursal y turno de ' + esc(x.concepto) + '">Cambiar</button>') + "</span></div>";
       }).join("") + "</div>" : '<p class="ayuda">No hay movimientos con ese filtro en ' + mes.nombre + ".</p>") + "</section></div>";
   }
 
@@ -211,9 +222,9 @@
     dlg.showModal(); $(foco).focus();
   }
   function editarMov(id) {
-    var x = D.MOVIMIENTOS.filter(function (m) { return m.id === id; })[0], venta = C.esVenta(x.cuenta);
+    var x = D.MOVIMIENTOS.filter(function (m) { return m.id === id; })[0];
     est.editar = { mov: x };
-    abrirDialogo("Cambiar sucursal y turno", '<p class="dlg-mov"><strong>' + esc(x.concepto) + '</strong><span class="monto">' + pesos(x.importe) + "</span><small>" + fecha(x) + " · " + x.cuenta + " " + D.CUENTAS[x.cuenta][0] + "</small></p>" + '<div class="dos">' + selectoresDe("e", x.suc, x.turno, venta) + '</div><p class="ayuda">El movimiento registrado no cambia: ni la fecha, ni la cuenta, ni el importe. Solo cambia dónde se cuenta en el resultado, y queda anotado quién lo cambió.</p>', "Guardar cambio", "#e-suc", '[data-editar="' + id + '"]');
+    abrirDialogo("Cambiar sucursal y turno", '<p class="dlg-mov"><strong>' + esc(x.concepto) + '</strong><span class="monto">' + pesos(x.importe) + "</span><small>" + fecha(x) + " · " + x.cuenta + " " + D.CUENTAS[x.cuenta][0] + "</small></p>" + '<div class="dos">' + selectoresDe("e", x.cuenta, x.comun ? "comun" : x.suc, x.turno, x.comun) + '</div><p class="aviso aviso--alerta" id="dlg-error" role="alert" hidden></p><p class="ayuda">El movimiento registrado no cambia: ni la fecha, ni la cuenta, ni el importe. Solo cambia dónde se cuenta en el resultado, y queda anotado quién lo cambió.</p>', "Guardar cambio", "#e-suc", '[data-editar="' + id + '"]');
   }
   function editarCatalogo(clave) {
     var p = clave.split("|"), turno = p[0] === "turno", x = turno ? turnoDe(p[1]) : sucDe(p[1]);
@@ -233,8 +244,10 @@
     e.preventDefault();
     var ed = est.editar;
     if (ed.mov) {
-      ed.mov.suc = $("#e-suc").value; ed.mov.turno = $("#e-turno").value;
-      est.mensaje = "Guardado. " + esc(ed.mov.concepto) + ": sucursal " + (ed.mov.suc ? nomSuc(ed.mov.suc) : "Total") + ", turno " + (ed.mov.turno ? nomTurno(ed.mov.turno) : C.esVenta(ed.mov.cuenta) ? "sin asignar" : "Total") + ".";
+      var comun = $("#e-suc").value === "comun", motivo = comun ? $("#e-comun").value.trim() : "";
+      if (comun && !motivo) { $("#dlg-error").hidden = false; $("#dlg-error").textContent = FALTA_COMUN; $("#e-comun").setAttribute("aria-invalid", "true"); $("#e-comun").focus(); return; }
+      ed.mov.comun = motivo; ed.mov.suc = comun ? "" : $("#e-suc").value; ed.mov.turno = $("#e-turno").value;
+      est.mensaje = "Guardado. " + esc(ed.mov.concepto) + ": " + (comun ? "común a todos los locales" : "sucursal " + (ed.mov.suc ? nomSuc(ed.mov.suc) : C.avisos(D, ed.mov.mes).sinSucursal.indexOf(ed.mov) >= 0 ? "sin asignar" : "Total")) + ", turno " + (ed.mov.turno ? nomTurno(ed.mov.turno) : C.esVenta(ed.mov.cuenta) ? "sin asignar" : "Total") + ".";
     } else {
       var n = $("#c-nombre").value.trim(), d = ed.turno ? +$("#c-desde").value : undefined, h = ed.turno ? +$("#c-hasta").value : undefined, mal = problema(ed.turno ? D.TURNOS : D.SUCURSALES, n, d, h, ed.cat);
       if (mal) { $("#dlg-error").hidden = false; $("#dlg-error").innerHTML = mal; return; }
@@ -252,7 +265,7 @@
   function foco(s) { var b = Array.from(document.querySelectorAll(s)).filter(function (x) { return x.offsetParent; })[0]; if (b) b.focus({ preventScroll: true }); }
   var reloj;
   function nota(t) { $(".nota-app").textContent = t; clearTimeout(reloj); if (t) reloj = setTimeout(function () { nota(""); }, 5000); }
-  function leerForm() { var f = est.form; ["fecha", "motivo", "cuenta", "debe", "haber", "suc", "turno", "medio"].forEach(function (k) { f[k] = $("#m-" + k).value; }); return f; }
+  function leerForm() { var f = est.form; ["fecha", "motivo", "cuenta", "debe", "haber", "suc", "turno", "medio"].forEach(function (k) { f[k] = $("#m-" + k).value; }); f.comun = $("#m-comun") ? $("#m-comun").value : ""; if (f.suc === "comun" && !esCompra(f.cuenta)) f.suc = ""; return f; }
   document.addEventListener("click", function (e) {
     var b = e.target.closest("button,a[href],summary"); if (!b) { if (!e.target.closest(".selector-empresa")) M.abrirSelector(false); return; }
     var d = b.dataset;
@@ -282,6 +295,8 @@
     var t = e.target;
     if (t.dataset.caja) { var c = t.dataset.caja.split("|"); D.CAJAS[+c[0]][+c[1]] = t.value; est.mensaje = "Guardado. Vale para las ventas que importes desde ahora."; est.error = ""; var id = t.id; pintar(); foco("#" + id); }
     else if (t.id === "m-fecha") { leerForm(); est.error = ""; pintar(); foco("#m-fecha"); }
+    else if (t.id === "m-cuenta") { leerForm(); est.error = ""; pintar(); foco("#m-cuenta"); }
+    else if ((t.id === "m-suc" || t.id === "e-suc") && $("#" + t.id[0] + "-caja-comun")) $("#" + t.id[0] + "-caja-comun").hidden = t.value !== "comun";
     else if (t.id === "m-debe" || t.id === "m-haber") $(t.id === "m-debe" ? "#m-haber2" : "#m-debe2").value = t.value;
   });
   function centavos(t) { var p = /^(\d{1,12})(?:,(\d{1,2}))?$/.exec(t.trim().replace(/\.(?=\d{3}(\D|$))/g, "")); return p ? +p[1] * 100 + +(p[2] || "").padEnd(2, "0") : t.trim() ? null : 0; }
@@ -296,13 +311,13 @@
     } else if (id === "filtros-lista") { est.lista = { mes: $("#l-mes").value, ver: $("#l-ver").value }; est.mensaje = ""; if (est.form) leerForm(); pintar(); foco("#filtros-lista button"); }
     else if (id === "form-mov") {
       var f = leerForm(), dv = centavos(f.debe), h = centavos(f.haber), mes = mesDe(f.fecha.slice(0, 7));
-      est.error = !mes ? "Elegí una fecha entre septiembre y diciembre de 2026: son los meses de esta maqueta." : mes.cerrado ? "" : !f.motivo.trim() ? "Falta el motivo." : !f.cuenta ? "Falta elegir la cuenta." : dv === null || h === null || !(dv || h) || (dv && h) ? "Escribí el importe en el debe o en el haber, por ejemplo 12.500,00." : "";
+      est.error = !mes ? "Elegí una fecha entre septiembre y diciembre de 2026: son los meses de esta maqueta." : mes.cerrado ? "" : !f.motivo.trim() ? "Falta el motivo." : !f.cuenta ? "Falta elegir la cuenta." : dv === null || h === null || !(dv || h) || (dv && h) ? "Escribí el importe en el debe o en el haber, por ejemplo 12.500,00." : f.suc === "comun" && !f.comun.trim() ? FALTA_COMUN : "";
       if (!est.error && !mes.cerrado) {
-        var ingreso = f.cuenta[0] === "4";
-        D.MOVIMIENTOS.push({ id: D.MOVIMIENTOS.length + 101, mes: mes.id, dia: +f.fecha.slice(8), cuenta: f.cuenta, concepto: f.motivo.trim(), suc: f.suc, turno: f.turno, importe: (dv - h) * (ingreso ? -1 : 1) });
-        est.lista = { mes: mes.id, ver: "" }; est.form = null; est.mensaje = "Guardado en " + mes.nombre + ": sucursal " + nomSuc(f.suc) + ", turno " + nomTurno(f.turno) + ".";
+        var ingreso = f.cuenta[0] === "4", comun = f.suc === "comun", nuevo;
+        D.MOVIMIENTOS.push(nuevo = { id: D.MOVIMIENTOS.length + 101, mes: mes.id, dia: +f.fecha.slice(8), cuenta: f.cuenta, concepto: f.motivo.trim(), suc: comun ? "" : f.suc, turno: f.turno, comun: comun ? f.comun.trim() : "", importe: (dv - h) * (ingreso ? -1 : 1) });
+        est.lista = { mes: mes.id, ver: "" }; est.form = null; est.mensaje = "Guardado en " + mes.nombre + ": " + (comun ? "común a todos los locales" : "sucursal " + (C.avisos(D, mes.id).sinSucursal.indexOf(nuevo) >= 0 ? "sin asignar" : nomSuc(f.suc))) + ", turno " + nomTurno(f.turno) + ".";
       }
-      pintar(); foco(est.form ? "#m-motivo" : "#nuevo-mov");
+      pintar(); foco(est.error === FALTA_COMUN ? "#m-comun" : est.form ? "#m-motivo" : "#nuevo-mov");
     } else if (tipo) {
       var turno = tipo === "turno", l = turno ? D.TURNOS : D.SUCURSALES, n = $("#n-" + tipo).value.trim(), de = turno ? +$("#n-desde").value : undefined, a = turno ? +$("#n-hasta").value : undefined;
       est.error = problema(l, n, de, a); est.mensaje = "";
@@ -310,7 +325,7 @@
       pintar(); if (est.error) $("#n-" + tipo).value = n; foco("#n-" + tipo);
     } else if ($("#mes")) { M.estado.mes = $("#mes").value; pintar(); $("#mes").focus(); }
   });
-  function nuevoForm(f, cuenta, motivo, medio) { return { fecha: f, motivo: motivo, cuenta: cuenta, debe: "", haber: "", suc: "", turno: "", medio: medio }; }
+  function nuevoForm(f, cuenta, motivo, medio) { return { fecha: f, motivo: motivo, cuenta: cuenta, debe: "", haber: "", suc: "", turno: "", comun: "", medio: medio }; }
 
   // ---------- Estados por enlace directo ----------
   function irA(hash) {
@@ -321,13 +336,14 @@
     if (R[h]) {
       M.estado.vista = "resultado"; est.desde = R[h][0]; est.hasta = R[h][1]; est.suc = R[h][2]; est.turno = R[h][3];
       est.abiertas = h === "resultado-sucursal-meses" ? { personal: 1, administrativos: 1 } : {}; est.avisos = h === "avisos" ? { "2026-11": 1 } : {}; est.col = meses().length - 1;
-    } else if (["diario", "cargar", "cargar-mes-cerrado", "corregir", "sin-sucursal", "mes-cerrado"].indexOf(h) >= 0) {
+    } else if (["diario", "cargar", "cargar-mes-cerrado", "compra-comun", "corregir", "corregir-comun", "compras-comunes", "sin-sucursal", "mes-cerrado"].indexOf(h) >= 0) {
       M.estado.vista = "diario";
-      if (!est.saltar) { est.form = null; est.lista = { mes: h.indexOf("mes-cerrado") >= 0 ? "2026-10" : nov, ver: h === "corregir" || h === "sin-sucursal" ? "sin-sucursal" : "" }; }
+      if (!est.saltar) { est.form = null; est.lista = { mes: h.indexOf("mes-cerrado") >= 0 ? "2026-10" : nov, ver: h === "compras-comunes" ? h : h.indexOf("corregir") === 0 || h === "sin-sucursal" ? "sin-sucursal" : "" }; }
       if (h.indexOf("cargar") === 0) { est.form = nuevoForm(h === "cargar" ? "2026-11-27" : "2026-10-27", "5.3.15", "Arreglo de la cafetera", "caja"); est.form.debe = "38.500,00"; est.form.suc = "norte"; est.form.turno = "tarde"; }
+      if (h === "compra-comun") { est.form = nuevoForm("2026-11-27", "5.1.01", "Compra de té por caja", "caja"); est.form.debe = "24.000,00"; est.form.suc = "comun"; est.form.comun = "Se compra junto para los dos locales"; }
     } else M.estado.vista = h === "sucursales" ? "sucursales" : "inicio";
     est.saltar = false; pintar(); window.scrollTo(0, 0);
-    if (h === "corregir") { var x = C.avisos(D, nov).sinSucursal[0] || D.MOVIMIENTOS.filter(function (y) { return y.mes === nov; })[0]; editarMov(x.id); }
+    if (h.indexOf("corregir") === 0) { var x = C.avisos(D, nov).sinSucursal.filter(function (y) { return h === "corregir" || esCompra(y.cuenta); })[0] || D.MOVIMIENTOS.filter(function (y) { return y.mes === nov; })[0]; editarMov(x.id); if (h === "corregir-comun" && $("#e-caja-comun")) { $("#e-suc").value = "comun"; $("#e-caja-comun").hidden = false; $("#e-comun").focus(); } }
   }
   window.addEventListener("hashchange", function () { irA(location.hash); if (!dlg.open) $("#contenido").focus({ preventScroll: true }); });
   M.tema(/[?&]tema=oscuro/.test(location.search) ? "dark" : "light");

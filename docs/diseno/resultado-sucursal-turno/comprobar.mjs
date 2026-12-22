@@ -53,15 +53,28 @@ for (const m of D.MESES) {
     cerca(`${m.id} ${cta} en ${s.id}`, parte, neta("") ? comunes[cta] * neta(s.id) / neta("") : s.activa ? comunes[cta] / activas : 0, 3);
   }
 }
-// Los cuadros de abajo del estado: los cobros suman las ventas del mes y ninguno entra en A a F.
+// Los medios de pago del Inicio suman las ventas del mes, y las propinas no entran en A a F.
 for (const m of D.MESES) {
   const p = D.PROPINAS[m.id];
-  igual(`${m.id}: medios de pago contra ventas`, suma(D.MEDIOS[m.id].map((x) => x[1])), suma(D.MOVIMIENTOS.filter((x) => x.mes === m.id && ["4.1.01", "4.1.02"].includes(x.cuenta)).map((x) => x.importe)));
+  if (D.MEDIOS[m.id]) igual(`${m.id}: medios de pago contra ventas`, suma(D.MEDIOS[m.id].map((x) => x[1])), suma(D.MOVIMIENTOS.filter((x) => x.mes === m.id && ["4.1.01", "4.1.02"].includes(x.cuenta)).map((x) => x.importe)));
   igual(`${m.id}: propinas repartidas hasta lo cobrado`, p.repartidas <= p.cobradas, true);
 }
 igual("las propinas no están en ningún renglón", Object.values(D.CUENTAS).some((c) => /propina/i.test(c[0])), false);
 // Viáticos y movilidad está en Administrativos y tiene importe en los meses con ventas.
 igual("5.3.13 en Administrativos", D.CUENTAS["5.3.13"].join(), "Viáticos y movilidad,administrativos");
 for (const m of D.MESES.slice(0, 3)) igual(`${m.id}: 5.3.13 cargada`, D.MOVIMIENTOS.filter((x) => x.mes === m.id && x.cuenta === "5.3.13").length, 1);
+// Compra común a propósito: deja de dar aviso y no cambia ningún importe. Con un solo local no se pide sucursal.
+const nov = "2026-11", foto = () => JSON.stringify(["", ...sucs].flatMap((suc) => ["", ...turnos].map((turno) => C.estado(D, [nov], { suc, turno }).sub)));
+const antes = foto(), sinAsignar = C.avisos(D, nov).sinSucursal, compra = sinAsignar.find((x) => x.cuenta === "5.1.01");
+igual("toda marca de común es de una compra sin sucursal", D.MOVIMIENTOS.filter((x) => x.comun).every((x) => x.cuenta === "5.1.01" && !x.suc), true);
+igual("compras comunes de noviembre", C.avisos(D, nov).comunes.length, 1);
+compra.comun = "Prueba";
+igual("marcarla saca su aviso", C.avisos(D, nov).sinSucursal.length, sinAsignar.length - 1);
+igual("marcarla suma al contador", C.avisos(D, nov).comunes.length, 2);
+igual("marcarla no cambia el resultado", foto(), antes);
+compra.comun = "";
+D.SUCURSALES[1].activa = false;
+igual("con un solo local no falta asignar", C.avisos(D, nov).sinSucursal.length, 0);
+D.SUCURSALES[1].activa = true;
 if (fallas.length) { console.error(fallas.slice(0, 20).join("\n")); console.error(`${fallas.length} fallas en ${hechas} comprobaciones.`); process.exit(1); }
 console.log(`${hechas} comprobaciones, todas cierran.`);

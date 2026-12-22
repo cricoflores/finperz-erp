@@ -2,7 +2,8 @@
 (function (raiz) {
   "use strict";
   var VENTAS = ["4.1.01", "4.1.02"], BASE = VENTAS.concat("4.1.03");
-  // Lo que sigue a la venta no debería ser común: si llega sin sucursal, se avisa.
+  // Lo que sigue a la venta no debería ser común: si llega sin sucursal, se avisa. No avisa si es una compra
+  // marcada como común con su motivo, ni si hay un solo local.
   var DE_SUCURSAL = ["salon", "delivery", "descuentos", "comisiones", "mercaderia"];
 
   // Reparte centavos enteros por mayor resto; a igual resto, por orden de la lista.
@@ -82,12 +83,13 @@
   function avisos(datos, mes) {
     var del = datos.MOVIMIENTOS.filter(function (x) { return x.mes === mes; }), total = function (f) { return del.filter(f).reduce(function (a, x) { return a + x.importe; }, 0); };
     var ventas = total(function (x) { return VENTAS.indexOf(x.cuenta) >= 0; });
-    var sinSuc = del.filter(function (x) { return !x.suc && DE_SUCURSAL.indexOf(datos.CUENTAS[x.cuenta][1]) >= 0; });
+    var varios = datos.SUCURSALES.filter(function (s) { return s.activa; }).length > 1;
+    var sinSuc = del.filter(function (x) { return varios && !x.suc && !x.comun && DE_SUCURSAL.indexOf(datos.CUENTAS[x.cuenta][1]) >= 0; });
     return {
       sinVentas: ventas <= 0 && del.length > 0,
       faltanCargas: total(function (x) { return x.cuenta === "5.2.01"; }) > 0 && total(function (x) { return x.cuenta === "5.2.02"; }) === 0,
       ventas: ventas, sinTurno: total(function (x) { return VENTAS.indexOf(x.cuenta) >= 0 && !x.turno; }),
-      sinSucursal: sinSuc
+      sinSucursal: sinSuc, comunes: del.filter(function (x) { return x.comun; })
     };
   }
   var api = { repartir: repartir, partirMes: partirMes, estado: estado, avisos: avisos, esVenta: function (c) { return BASE.indexOf(c) >= 0; }, DE_SUCURSAL: DE_SUCURSAL };

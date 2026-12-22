@@ -63,7 +63,8 @@
     "5.5.01": ["Intereses de préstamos", "financieros"], "5.5.04": ["Costo financiero de ventas con tarjeta", "financieros"],
     "5.6.01": ["Diferencias de caja", "dif-caja"], "5.7.01": ["Gastos extraordinarios", "gastos-ext"]
   };
-  // cuenta, concepto, sucursal ("" = Total), turno ("" = Total; en ventas, sin turno), día, sep, oct, nov, dic
+  // cuenta, concepto, sucursal ("" = Total), turno ("" = Total; en ventas, sin turno), día, sep, oct, nov, dic,
+  // motivo si es una compra común a todos los locales a propósito
   var c = "centro", n = "norte", m = "manana", t = "tarde";
   var FILAS = [
     ["4.1.01", "Ventas de salón, Caja 1", c, m, 30, 2845100, 2890250, 3120400, 0],
@@ -88,7 +89,8 @@
     ["5.4.04", "Tasa municipal", n, "", 20, 48300, 49700, 51200, 0],
     ["5.1.01", "Compra de café, lácteos y panificados", c, "", 12, 1181816.67, 1208256.67, 1494646.67, 0],
     ["5.1.01", "Compra de café, lácteos y panificados", n, "", 12, 694200, 721400, 738500, 0],
-    ["5.1.01", "Compra de café en grano", "", "", 24, 0, 0, 180000, 0],
+    ["5.1.01", "Compra de café en grano", "", "", 24, 0, 0, 110000, 0],
+    ["5.1.01", "Compra de azúcar por bulto", "", "", 18, 0, 0, 70000, 0, "Se compra junta para los dos locales"],
     ["5.1.02", "Vasos, tapas y bolsas", c, "", 9, 121300, 128400, 142600, 0],
     ["5.1.02", "Vasos, tapas y bolsas", n, "", 9, 70200, 74100, 78900, 0],
     ["5.1.03", "Flete de mercadería", c, "", 15, 28000, 31500, 36000, 0],
@@ -132,12 +134,11 @@
   FILAS.forEach(function (f) {
     MESES.forEach(function (mes, i) {
       var importe = Math.round(f[5 + i] * 100);
-      if (importe) MOVIMIENTOS.push({ id: MOVIMIENTOS.length + 101, mes: mes.id, dia: f[4], cuenta: f[0], concepto: f[1], suc: f[2], turno: f[3], importe: importe });
+      if (importe) MOVIMIENTOS.push({ id: MOVIMIENTOS.length + 101, mes: mes.id, dia: f[4], cuenta: f[0], concepto: f[1], suc: f[2], turno: f[3], importe: importe, comun: f[9] || "" });
     });
   });
-  // Cobros de las ventas y propinas, en centavos. Son de todo el negocio y no suman en A a F; el Inicio usa los mismos.
+  // Medios de pago (solo se ven en el Inicio) y propinas, en centavos. Son de todo el negocio y no suman en A a F.
   var MEDIOS = {
-    "2026-09": [["Mercado Pago", 382415000], ["Efectivo", 253180000], ["Tarjeta de débito", 138720000], ["Tarjeta de crédito", 95900000]],
     "2026-10": [["Mercado Pago", 391240000], ["Efectivo", 258690000], ["Tarjeta de débito", 142100000], ["Tarjeta de crédito", 97500000]],
     "2026-11": [["Mercado Pago", 442185000], ["Efectivo", 271930000], ["Tarjeta de débito", 159420000], ["Tarjeta de crédito", 111000000]],
     "2026-12": []

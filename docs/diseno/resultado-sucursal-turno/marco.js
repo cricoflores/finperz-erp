@@ -181,9 +181,9 @@
     if (!d.canal) {
       cuerpo = '<section class="tarjeta tarjeta--entera tarjeta--vacia"><h2>Todavía no hay ventas de Fudo cargadas para ' + d.nombre + '.</h2><p class="ayuda">Cuando las importes, acá aparecen las ventas, el resultado, las propinas, el ticket promedio y los repartos del mes.</p><div class="acciones"><button type="button" class="boton boton--tinta" data-en-app="«Importar ventas de Fudo» abre el importador que ya existe.">Importar ventas de Fudo</button></div></section>' + cierre(d);
     } else {
-      var v = d.ventas, r = CALCULO.estado(DATOS, [estado.mes], {}).sub.F.total;
+      var v = d.ventas, sub = CALCULO.estado(DATOS, [estado.mes], {}).sub, r = sub.F.total;
       cuerpo = kpi("Ventas de " + d.nombre, pesos(v), contra(d.ventas, d.ventasAnterior, d.anterior) + "<span>Sin propinas</span>", "tarjeta--tinta") +
-        kpi("Resultado del mes", '<span' + (r < 0 ? ' class="negativo"' : "") + ">" + pesos(r, true) + "</span>", "<span>Margen <strong>" + pct(r, v) + "</strong></span>" + (d.cierre[1] ? "<span>Provisorio (" + d.cierre[1] + " pendientes)</span>" : "")) +
+        kpi("Resultado del mes", '<span' + (r < 0 ? ' class="negativo"' : "") + ">" + pesos(r, true) + "</span>", "<span>Margen <strong>" + pct(r, sub.A.total) + "</strong> sobre ingresos netos</span>" + (d.cierre[1] ? "<span>Provisorio (" + d.cierre[1] + " pendientes)</span>" : "")) +
         kpi("Ticket promedio", pesos(d.ticket), "<span>" + String(d.tickets).replace(/\B(?=(\d{3})+$)/g, ".") + " tickets</span>" + contra(d.ticket, d.ticketAnterior, d.anterior), "", true) +
         kpi("Propinas del mes", pesos(d.propinas), "<span>Repartidas <strong>" + pesos(d.repartidas) + "</strong></span><span>No suman a ventas</span>", "", true) +
         ventasPorDia(d) + reparto("Ventas por canal", d.canal, d) + reparto("Ventas por medio de pago", d.medio, d) +
@@ -221,5 +221,5 @@
   $(".selector-de-tema").addEventListener("click", function () { tema(raiz.dataset.theme === "dark" ? "light" : "dark"); });
 
 
-  window.MARCO = { estado: estado, pesos: pesos, pct: pct, reparto: reparto, svg: svg, FLECHA: FLECHA, pintarMenu: pintarMenu, pintarInicio: pintarInicio, abrirMenu: abrirMenu, abrirSelector: abrirSelector, tema: tema };
+  window.MARCO = { estado: estado, pesos: pesos, pct: pct, svg: svg, FLECHA: FLECHA, pintarMenu: pintarMenu, pintarInicio: pintarInicio, abrirMenu: abrirMenu, abrirSelector: abrirSelector, tema: tema };
 })();
