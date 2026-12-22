@@ -4,7 +4,8 @@ import {
   type CierreAprobado, type CredencialAsistente,
 } from '@finperz/db';
 import {
-  ENCABEZADOS_FUDO, ErrorDeFormato, leerArchivoFudo, leerCsvGenerico, leerFudoAdiciones, leerFudoProductos, leerMovimientosMp, leerVentasMp, type TipoArchivoFudo,
+  ENCABEZADOS_FUDO, ErrorDeFormato, inspeccionarPlanilla, leerArchivoFudo, leerCsvGenerico, leerFudoAdiciones, leerFudoProductos, leerMovimientosMp,
+  leerPlanillaMovimientos, leerVentasMp, type TipoArchivoFudo,
 } from '@finperz/importadores';
 import { z } from 'zod';
 
@@ -147,6 +148,13 @@ const patronDeRegla = z.string().trim().toLowerCase().min(2).max(120);
 
 // R0-A · cuestionario de entrada. Los importes no aparecen; los porcentajes viajan en centésimos enteros.
 const textoCorto = (maximo: number) => z.string().trim().min(1).max(maximo);
+const columnaPlanilla = z.int().min(0).max(49);
+const lecturaPlanilla = z.strictObject({
+  mapeo: z.strictObject({ fecha: columnaPlanilla, motivo: columnaPlanilla, importe: columnaPlanilla, cuenta: columnaPlanilla }),
+  hoja: z.string().min(1).max(200).optional(),
+  primera_fila_son_datos: z.boolean().default(false),
+});
+const lineasPlanilla = z.array(z.int().min(1)).max(5000);
 const momentoMp = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/);
 const centavosMp = z.string().regex(/^-?\d{1,18}$/);
 const especialidad = z.enum(['contador', 'estudio_contable', 'liquidador_de_sueldos', 'asesor']);
@@ -450,6 +458,28 @@ const datosComando = {
       requiere_ia: z.boolean(),
     })).min(1).max(5000),
   }),
+  importar_planilla: z.strictObject({
+    libro_id: identificador,
+    nombre_archivo: z.string().trim().min(1).max(200),
+    huella: z.string().regex(/^[0-9a-f]{64}$/),
+    lectura: lecturaPlanilla,
+    incluir_lineas: lineasPlanilla,
+    filas: z.array(z.strictObject({
+      linea: z.int().min(1),
+      fecha: z.iso.date().nullable(),
+      concepto: z.string().trim().min(1).max(200).nullable(),
+      sentido: z.enum(['entrada', 'salida']).nullable(),
+      importe: centavos.nullable(),
+      cuenta: z.string().max(301), // el lector recorta a 300 y suma «…»
+      motivo: z.string().min(1).nullable(),
+    })).max(5000),
+  }),
+  confirmar_lote_planilla: z.strictObject({
+    libro_id: identificador,
+    importacion_id: identificador.optional(),
+    propuestas: z.array(identificador).min(1).max(5000).optional(),
+  }).refine((d) => d.importacion_id ?? d.propuestas, 'Indicá la importación o las filas a confirmar.'),
+  descartar_propuesta_planilla: z.strictObject({ libro_id: identificador, propuesta_id: identificador }),
   importar_archivo: pedidoImportacion.extend({
     huella: z.string().regex(/^[0-9a-f]{64}$/, 'debe tener 64 caracteres hexadecimales'),
     filas: z.array(movimientoImportado).min(1).max(5000),
@@ -575,11 +605,11 @@ function traducirErrorDb(
       || comando === 'fijar_fecha_arranque' || comando === 'importar_productos_fudo'
       || comando === 'costear_venta_fudo' || comando === 'importar_ventas_mp' || comando === 'fijar_tolerancia_desvio_mp'
       || comando === 'guardar_tablero_inicio' || comando === 'confirmar_resumenes_ventas_fudo_lote'
-      || comando === 'registrar_arqueo_caja'
+      || comando === 'registrar_arqueo_caja' || comando === 'importar_planilla' || comando === 'confirmar_lote_planilla'
       || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
-    if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas') {
+    if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas' || comando === 'descartar_propuesta_planilla') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró la propuesta en el libro.');
     }
     const entidad = comando === 'cambiar_permisos_contador' ? 'la membresía'
@@ -2002,6 +2032,111 @@ export async function importarFudo(usuario: ActorOperacion, clave: unknown, entr
     total_propinas_centavos: resumen.totalPropinasCentavos.toString(),
     gastos_pendientes_pago: resumen.gastosPendientesPago,
   };
+}
+
+const pedidoPlanilla = z.strictObject({
+  libro_id: identificador,
+  nombre_archivo: z.string().trim().min(1).max(200),
+  contenido_base64: z.string().min(1).max(10_000_000),
+  ...lecturaPlanilla.shape,
+  incluir_lineas: lineasPlanilla.default([]),
+});
+const pedidoVistaPlanilla = pedidoPlanilla.partial({ mapeo: true });
+
+type FilaAnalizada = {
+  linea: number; estado: 'lista' | 'ya_importada' | 'repetida_en_archivo' | 'con_problema'; motivo: string | null;
+  igual_a: number | null; entra: boolean; cuenta_id: string | null; contrapartida_id: string | null; regla_id: string | null;
+};
+
+// El archivo se lee acá, fuera de la base (G8). Viajan todas las filas: la base suma los motivos que dependen del libro.
+function leerPlanilla(bytes: Uint8Array, pedido: z.output<typeof pedidoPlanilla>) {
+  const { mapeo, hoja, primera_fila_son_datos: primeraFilaSonDatos } = pedido;
+  const { validas, conProblema } = leerPlanillaMovimientos(bytes, mapeo, { nombre: pedido.nombre_archivo, hoja, primeraFilaSonDatos });
+  return [
+    ...validas.map((f) => ({
+      linea: f.linea, fecha: f.fecha, concepto: f.concepto, cuenta: f.cuentaTexto, motivo: null,
+      firmado: f.sentido === 'entrada' ? f.importeCentavos : -f.importeCentavos,
+    })),
+    ...conProblema.map((f) => ({
+      linea: f.linea, fecha: f.fechaCruda, concepto: f.conceptoCrudo, cuenta: f.cuentaCruda, motivo: f.motivo,
+      firmado: f.importeCentavosConSigno,
+    })),
+  ].sort((a, b) => a.linea - b.linea);
+}
+
+type FilaPlanilla = ReturnType<typeof leerPlanilla>[number];
+
+function filasParaLaBase(filas: readonly FilaPlanilla[]) {
+  return filas.map(({ linea, fecha, concepto, cuenta, motivo, firmado }) => (motivo !== null || firmado === null
+    ? { linea, fecha: null, concepto: null, sentido: null, importe: null, cuenta, motivo }
+    : {
+      linea, fecha, concepto, sentido: firmado > 0n ? 'entrada' : 'salida',
+      importe: (firmado > 0n ? firmado : -firmado).toString(), cuenta, motivo,
+    }));
+}
+
+/** Une lo leído con el análisis de la base. Los totales se suman en centavos enteros (G6) y salen como texto. */
+function detallarPlanilla(filas: readonly FilaPlanilla[], analisis: readonly FilaAnalizada[]) {
+  const porLinea = new Map(analisis.map((fila) => [fila.linea, fila]));
+  const detalle = filas.map(({ firmado, ...fila }) => ({
+    ...fila, ...porLinea.get(fila.linea)!, importe_centavos: firmado === null ? null : firmado.toString(),
+  }));
+  const sumar = (entra: boolean) => {
+    let entradas = 0n;
+    let salidas = 0n;
+    for (const { linea, firmado } of filas) {
+      if (firmado === null || porLinea.get(linea)!.entra !== entra) continue;
+      if (firmado > 0n) entradas += firmado; else salidas -= firmado;
+    }
+    return { entradas: entradas.toString(), salidas: salidas.toString(), neto: (entradas - salidas).toString() };
+  };
+  return {
+    listas: detalle.filter(({ estado }) => estado === 'lista'),
+    repetidas: detalle.filter(({ estado }) => estado === 'ya_importada' || estado === 'repetida_en_archivo').map((fila) => ({
+      ...fila, motivo: fila.igual_a === null ? 'Ya importada' : `Repetida en este archivo (igual a la fila ${fila.igual_a})`,
+    })),
+    con_problemas: detalle.filter(({ estado }) => estado === 'con_problema'),
+    totales: { entran: sumar(true), quedan_afuera: sumar(false) },
+  };
+}
+
+/** Solo lectura. Sin `mapeo` devuelve la estructura del archivo, para elegir las columnas. */
+export async function previsualizarImportacionPlanilla(usuario: ActorOperacion, entrada: unknown) {
+  const { mapeo, ...pedido } = validar(pedidoVistaPlanilla, entrada);
+  const bytes = bytesFudo(pedido.contenido_base64);
+  const { estructura, filas } = await leerHojaFudo(async () => ({
+    estructura: inspeccionarPlanilla(bytes, {
+      nombre: pedido.nombre_archivo, hoja: pedido.hoja, primeraFilaSonDatos: pedido.primera_fila_son_datos,
+    }),
+    filas: mapeo ? leerPlanilla(bytes, { ...pedido, mapeo }) : null,
+  }));
+  const analisis = await comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', pedido.libro_id).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    if (!filas) return [];
+    const consulta = await sql<FilaAnalizada>`
+      select linea, estado, motivo, igual_a, entra, cuenta_id, contrapartida_id, regla_id from public.analizar_planilla(
+        ${pedido.libro_id}::uuid, ${JSON.stringify(filasParaLaBase(filas))}::text::jsonb, ${pedido.incluir_lineas}::integer[])
+    `.execute(tx);
+    return consulta.rows;
+  });
+  return { estructura, detalle: filas && detallarPlanilla(filas, analisis) };
+}
+
+export async function importarPlanilla(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const pedido = validar(pedidoPlanilla, entrada);
+  const bytes = bytesFudo(pedido.contenido_base64);
+  const filas = await leerHojaFudo(async () => leerPlanilla(bytes, pedido));
+  const respuesta = await ejecutarComando(usuario, 'importar_planilla', idempotencia, {
+    libro_id: pedido.libro_id,
+    nombre_archivo: pedido.nombre_archivo,
+    huella: createHash('sha256').update(bytes).digest('hex'),
+    lectura: { mapeo: pedido.mapeo, hoja: pedido.hoja, primera_fila_son_datos: pedido.primera_fila_son_datos },
+    incluir_lineas: pedido.incluir_lineas,
+    filas: filasParaLaBase(filas),
+  }) as unknown as { id: string | null; importadas: number; analisis: FilaAnalizada[] };
+  return { id: respuesta.id, importadas: respuesta.importadas, detalle: detallarPlanilla(filas, respuesta.analisis) };
 }
 
 const nombreCredencial = z.string().trim().min(1).max(120);
