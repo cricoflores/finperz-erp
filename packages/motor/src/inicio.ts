@@ -286,6 +286,126 @@ export type MetricasVentasInicio = Readonly<{
   tiene_horarios: boolean;
 }>;
 
+export type ResumenVentasFudoInicio = Readonly<{
+  mes: Readonly<{ total_centavos: string; tickets: number; total_tickets_positivos_centavos: string }>;
+  anterior: Readonly<{ total_centavos: string; tickets: number; total_tickets_positivos_centavos: string }>;
+  dias: readonly Readonly<{ dia: number; importe_centavos: string }>[];
+  medios: readonly Readonly<{ medio_pago_id: string | null; importe_centavos: string; orden: string }>[];
+  franjas: readonly Readonly<{ clave: ClaveFranja; importe_centavos: string; tickets: number }>[];
+  tiene_horarios: boolean;
+}>;
+
+export type MedioPagoDeInicio = Readonly<{ id: string; nombre: string; canal: string | null }>;
+
+// Mismas métricas que calcularMetricasVentasInicio, armadas desde el agregado que devuelve Postgres.
+// La aritmética de importes sigue en bigint (G6): el resumen SQL trae strings, nunca floats.
+export function metricasVentasInicioDesdeAgregado(
+  mes: string,
+  resumen: ResumenVentasFudoInicio,
+  catalogoMedios: readonly MedioPagoDeInicio[],
+): MetricasVentasInicio {
+  const actualTotal = BigInt(resumen.mes.total_centavos);
+  const anteriorTotal = BigInt(resumen.anterior.total_centavos);
+  const actualTickets = resumen.mes.tickets;
+  const anteriorTickets = resumen.anterior.tickets;
+  const actualPromedio = actualTickets > 0
+    ? dividirRedondeado(BigInt(resumen.mes.total_tickets_positivos_centavos), BigInt(actualTickets)) : 0n;
+  const anteriorPromedio = anteriorTickets > 0
+    ? dividirRedondeado(BigInt(resumen.anterior.total_tickets_positivos_centavos), BigInt(anteriorTickets)) : 0n;
+
+  const diasMes = cantidadDiasDelMes(mes);
+  const porDiaMap = new Map(resumen.dias.map((d) => [d.dia, BigInt(d.importe_centavos)]));
+  const porDia: VentaPorDia[] = [];
+  let mejorDia: VentaPorDia | null = null;
+  let mejorMonto = 0n;
+  for (let d = 1; d <= diasMes; d += 1) {
+    const monto = porDiaMap.get(d) ?? 0n;
+    const item: VentaPorDia = {
+      dia: d,
+      fecha: `${mes}-${String(d).padStart(2, '0')}`,
+      importe_centavos: monto.toString(),
+    };
+    porDia.push(item);
+    if (monto > mejorMonto) {
+      mejorMonto = monto;
+      mejorDia = item;
+    }
+  }
+
+  const promedioDiario = actualTotal !== 0n ? dividirRedondeado(actualTotal, BigInt(diasMes)) : 0n;
+
+  const mediosPorId = new Map(catalogoMedios.map((m) => [m.id, m]));
+  const porCanalMap = new Map<string, { nombre: string; total: bigint }>();
+  const porMedioMap = new Map<string, { nombre: string; total: bigint }>();
+  const mediosOrdenados = [...resumen.medios].sort((a, b) => (a.orden < b.orden ? -1 : a.orden > b.orden ? 1 : 0));
+  for (const grupo of mediosOrdenados) {
+    const monto = BigInt(grupo.importe_centavos);
+    const medio = grupo.medio_pago_id ? mediosPorId.get(grupo.medio_pago_id) : undefined;
+    const claveCanal = medio?.canal === 'salon' ? 'salon' : medio?.canal === 'delivery' ? 'delivery' : 'sin_asignar';
+    const nombreCanal = claveCanal === 'salon' ? 'Salón' : claveCanal === 'delivery' ? 'Delivery y apps' : 'Sin asignar';
+    const accCanal = porCanalMap.get(claveCanal);
+    porCanalMap.set(claveCanal, { nombre: nombreCanal, total: (accCanal?.total ?? 0n) + monto });
+
+    const nombreMedio = medio?.nombre.trim() || 'Sin medio';
+    const claveMedio = nombreMedio.toLowerCase();
+    const accMedio = porMedioMap.get(claveMedio);
+    porMedioMap.set(claveMedio, { nombre: accMedio?.nombre ?? nombreMedio, total: (accMedio?.total ?? 0n) + monto });
+  }
+
+  const armarGrupos = (mapa: Map<string, { nombre: string; total: bigint }>): VentaPorGrupo[] => {
+    const lista = [...mapa.entries()]
+      .filter(([, v]) => v.total !== 0n)
+      .sort((a, b) => (b[1].total > a[1].total ? 1 : b[1].total < a[1].total ? -1 : a[1].nombre.localeCompare(b[1].nombre, 'es')));
+    const sumaPositiva = lista.reduce((acc, [, v]) => acc + (v.total > 0n ? v.total : 0n), 0n);
+    return lista.map(([clave, v]) => ({
+      clave,
+      nombre: v.nombre,
+      importe_centavos: v.total.toString(),
+      porcentaje_decimas: sumaPositiva > 0n ? (porcentajeDecimas(v.total, sumaPositiva) ?? 0) : 0,
+    }));
+  };
+
+  const franjasPorClave = new Map(resumen.franjas.map((f) => [f.clave, f]));
+  const sumaFranjas = resumen.franjas.reduce((acc, f) => {
+    const total = BigInt(f.importe_centavos);
+    return acc + (total > 0n ? total : 0n);
+  }, 0n);
+  const porFranja: VentaPorFranja[] = [];
+  for (const def of FRANJAS_HORARIAS) {
+    const agg = franjasPorClave.get(def.clave);
+    const total = agg ? BigInt(agg.importe_centavos) : 0n;
+    const tickets = agg?.tickets ?? 0;
+    if (def.clave === 'madrugada' && total === 0n && tickets === 0) continue;
+    porFranja.push({
+      clave: def.clave,
+      etiqueta: def.etiqueta,
+      rango: def.rango,
+      importe_centavos: total.toString(),
+      tickets,
+      porcentaje_decimas: sumaFranjas > 0n ? (porcentajeDecimas(total, sumaFranjas) ?? 0) : 0,
+    });
+  }
+
+  return {
+    total_mes_centavos: actualTotal.toString(),
+    total_mes_anterior_centavos: anteriorTotal.toString(),
+    diferencia_centavos: (actualTotal - anteriorTotal).toString(),
+    variacion_decimas: variacionDecimas(actualTotal, anteriorTotal),
+    tickets_mes: actualTickets,
+    tickets_mes_anterior: anteriorTickets,
+    ticket_promedio_centavos: actualPromedio.toString(),
+    ticket_promedio_anterior_centavos: anteriorPromedio.toString(),
+    ticket_variacion_decimas: variacionDecimas(actualPromedio, anteriorPromedio),
+    por_dia: porDia,
+    promedio_diario_centavos: promedioDiario.toString(),
+    mejor_dia: mejorDia,
+    por_canal: armarGrupos(porCanalMap),
+    por_medio_pago: armarGrupos(porMedioMap),
+    por_franja: porFranja,
+    tiene_horarios: resumen.tiene_horarios,
+  };
+}
+
 function sumarTickets(filas: readonly FilaVentaFudoInicio[]): { total: bigint; tickets: number; promedio: bigint } {
   let total = 0n;
   const porVenta = new Map<string, bigint>();
