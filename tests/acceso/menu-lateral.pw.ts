@@ -82,6 +82,7 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   await expect(menu.getByRole('link', { name: 'Inicio', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(menu.getByRole('link', { name: 'Medios de pago', exact: true })).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Sucursales y turnos', exact: true })).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Bandeja, 0 pendientes', exact: true }).locator('.menu-lateral-num')).toHaveCount(0);
   await expect(menu.getByText('Subir un archivo a mano', { exact: true })).toBeVisible();
   await expect(menu.getByText('Conexiones automáticas con clave', { exact: true })).toBeVisible();
@@ -104,7 +105,7 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   // 4 y 5. Destinos próximos visibles, atenuados sin bajar opacidad, con etiqueta y sin navegar.
   const proximos = menu.locator('[data-proximo="true"]');
   await expect(proximos).toHaveCount(16);
-  await expect(menu.getByRole('link')).toHaveCount(12);
+  await expect(menu.getByRole('link')).toHaveCount(13);
   await expect(proximos.locator('a, [role="link"]')).toHaveCount(0);
   await expect(proximos.locator('.solo-lectura')).toHaveText(Array(16).fill(', no disponible todavía'));
   await expect(menu.getByText('Bancos', { exact: true })).toHaveCount(2);
@@ -318,7 +319,7 @@ test('R1.1 (#180) · profesional invitado: ve Medios de pago y no ve Nueva cuent
     await pagina.goto(`/?sujeto=${encodeURIComponent(negocio.sujeto_id)}&mes=2026-11`);
     const menu = pagina.getByRole('navigation', { name: 'Menú del negocio' });
     await expect(menu).toBeVisible();
-    await expect(menu.locator('a[href]')).toHaveCount(10);
+    await expect(menu.locator('a[href]')).toHaveCount(11);
     await unSoloSalir(pagina);
     await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true }),
       'Nueva cuenta es solo para el dueño y no se muestra deshabilitada al profesional.').toHaveCount(0);

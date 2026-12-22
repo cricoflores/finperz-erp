@@ -822,6 +822,7 @@ export type CatalogosDimensiones = {
   sucursales: { id: string; nombre: string; orden: number; activa: boolean }[];
   turnos: { id: string; nombre: string; hora_desde: number | null; hora_hasta: number | null; orden: number; activa: boolean }[];
   mapeo_cajas_fudo: { id: string; caja_fudo: string; sucursal_id: string; turno_id: string | null }[];
+  cajas_fudo: { caja_fudo: string; sucursal_id: string | null; turno_id: string | null }[];
 };
 export function listarCatalogosDimensiones(usuario: ActorOperacion, id: string): Promise<CatalogosDimensiones> {
   const libroId = validar(identificador, id, 'libro_id');
@@ -832,7 +833,16 @@ export function listarCatalogosDimensiones(usuario: ActorOperacion, id: string):
       select
         coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'nombre', s.nombre, 'orden', s.orden, 'activa', s.activa) order by s.orden, s.id) from public.sucursales s where s.libro_id = ${libroId}::uuid), '[]'::jsonb) as sucursales,
         coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'nombre', t.nombre, 'hora_desde', t.hora_desde, 'hora_hasta', t.hora_hasta, 'orden', t.orden, 'activa', t.activa) order by t.orden, t.id) from public.turnos t where t.libro_id = ${libroId}::uuid), '[]'::jsonb) as turnos,
-        coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'caja_fudo', m.caja_fudo, 'sucursal_id', m.sucursal_id, 'turno_id', m.turno_id) order by m.caja_normalizada, m.id) from public.mapeo_cajas_fudo m where m.libro_id = ${libroId}::uuid), '[]'::jsonb) as mapeo_cajas_fudo
+        coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'caja_fudo', m.caja_fudo, 'sucursal_id', m.sucursal_id, 'turno_id', m.turno_id) order by m.caja_normalizada, m.id) from public.mapeo_cajas_fudo m where m.libro_id = ${libroId}::uuid), '[]'::jsonb) as mapeo_cajas_fudo,
+        coalesce((with importadas as (
+            select distinct on (public.normalizar_nombre(btrim(p.fudo_detalle->>'caja'))) public.normalizar_nombre(btrim(p.fudo_detalle->>'caja')) as clave, btrim(p.fudo_detalle->>'caja') as caja_fudo
+            from public.propuestas p where p.libro_id = ${libroId}::uuid and nullif(btrim(p.fudo_detalle->>'caja'), '') is not null order by 1, 2
+          ), mapeadas as (
+            select m.caja_normalizada as clave, m.caja_fudo from public.mapeo_cajas_fudo m where m.libro_id = ${libroId}::uuid
+          ), todas as (
+            select clave, caja_fudo from mapeadas union all select i.clave, i.caja_fudo from importadas i where not exists (select 1 from mapeadas m where m.clave = i.clave)
+          ) select jsonb_agg(jsonb_build_object('caja_fudo', t.caja_fudo, 'sucursal_id', m.sucursal_id, 'turno_id', m.turno_id) order by t.clave)
+          from todas t left join public.mapeo_cajas_fudo m on m.libro_id = ${libroId}::uuid and m.caja_normalizada = t.clave), '[]'::jsonb) as cajas_fudo
     `.execute(tx);
     return datos;
   });
