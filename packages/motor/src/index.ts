@@ -946,7 +946,31 @@ const filtrosAsientos = z.strictObject({
   }
 });
 
-export type FiltrosAsientos = z.infer<typeof filtrosAsientos>;
+// #216: paginación de las pantallas. La página pedida llega de la URL: lo que no es un entero positivo es la 1.
+export const TAMANO_PAGINA = 50;
+
+export type Pagina = { total: number; pagina: number; total_paginas: number };
+
+function paginaPedida(valor: unknown) {
+  const texto = typeof valor === 'string' || typeof valor === 'number' ? String(valor) : '';
+  return /^0*[1-9]\d*$/.test(texto) ? texto : '1';
+}
+
+// La base ubica la página: el total, el tope y las filas salen de la misma lectura.
+function ubicarPagina(contar: ReturnType<typeof sql>, pedida: string) {
+  return sql`ubicacion as materialized (
+    select c.total, t.total_paginas, least(${pedida}::numeric, t.total_paginas)::int as pagina
+    from (${contar}) c cross join lateral (
+      select greatest(1, ceil(c.total / ${TAMANO_PAGINA}::numeric))::int as total_paginas
+    ) t
+  )`;
+}
+
+const recorte = sql`limit ${TAMANO_PAGINA}::int offset (select (u.pagina - 1) * ${TAMANO_PAGINA}::int from ubicacion u)`;
+const datosPagina = sql`(select to_jsonb(u) from ubicacion u) as ubicacion`;
+
+// La página no es un filtro del contrato: solo la pone listarAsientosPagina.
+export type FiltrosAsientos = z.infer<typeof filtrosAsientos> & { pagina?: string };
 
 function escaparLike(texto: string) {
   return texto.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
@@ -987,10 +1011,22 @@ function leerAsientos(
           )
         )`
     : sql`a.id = ${filtro.asiento}::uuid`;
-  return sql<DetalleAsientoLeido>`
-    with base as materialized (
+  // Con página, renglones, propuestas e identidades se arman solo para los asientos que se ven.
+  const base = f.pagina === undefined
+    ? sql`base as materialized (
       select a.* from public.asientos a where ${condicion}
+    )`
+    : sql`filtrados as materialized (
+      select a.id, a.numero from public.asientos a where ${condicion}
     ),
+    ${ubicarPagina(sql`select count(*)::int as total from filtrados`, f.pagina)},
+    base as materialized (
+      select a.* from public.asientos a where a.id in (
+        select f.id from filtrados f order by f.numero ${recorte}
+      )
+    )`;
+  return sql<DetalleAsientoLeido & { ubicacion?: Pagina }>`
+    with ${base},
     identidades as materialized (
       select x.libro_id, x.usuario_id, i.es_miembro, i.nombre, i.correo
       from (
@@ -1044,6 +1080,7 @@ function leerAsientos(
       a.registrado_en,
       coalesce(op.origen_propuestas, '[]'::jsonb) as origen_propuestas,
       re.renglones as renglones
+      ${f.pagina === undefined ? sql`` : sql`, ${datosPagina}`}
     from base a
       left join identidades reg on reg.libro_id = a.libro_id and reg.usuario_id = a.registrado_por
       left join identidades apr on apr.libro_id = a.libro_id and apr.usuario_id = a.aprobado_por
@@ -1053,20 +1090,44 @@ function leerAsientos(
   `.execute(tx);
 }
 
+function sinCorreos(fila: DetalleAsientoLeido & { ubicacion?: Pagina }) {
+  const asiento: Record<string, unknown> = { ...fila };
+  delete asiento.registrado_por_correo;
+  delete asiento.aprobado_por_correo;
+  delete asiento.confirmado_por_correo;
+  delete asiento.ubicacion;
+  return asiento as AsientoLeido;
+}
+
 export function listarAsientos(usuario: ActorOperacion, id: string, filtros?: unknown): Promise<AsientoLeido[]> {
   const libroId = validar(identificador, id, 'libro_id');
   const limpios = filtros === undefined ? {} : validar(filtrosAsientos, filtros);
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    const filas = (await leerAsientos(tx, { libro: libroId, filtros: limpios })).rows;
-    return filas.map((fila) => {
-      const asiento: Record<string, unknown> = { ...fila };
-      delete asiento.registrado_por_correo;
-      delete asiento.aprobado_por_correo;
-      delete asiento.confirmado_por_correo;
-      return asiento as AsientoLeido;
-    });
+    return (await leerAsientos(tx, { libro: libroId, filtros: limpios })).rows.map(sinCorreos);
+  });
+}
+
+export type PaginaAsientos = Pagina & { asientos: AsientoLeido[]; ultimo_mes: string | null };
+
+/** Una página de /movimientos. El total es el de los filtros; ultimo_mes, el del último asiento del libro. */
+export function listarAsientosPagina(
+  usuario: ActorOperacion, id: string, filtros: unknown, pagina: unknown,
+): Promise<PaginaAsientos> {
+  const libroId = validar(identificador, id, 'libro_id');
+  const limpios = validar(filtrosAsientos, filtros);
+  const pedida = paginaPedida(pagina);
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [libro] } = await sql<{ ultimo_mes: string | null }>`
+      select (select to_char(a.fecha, 'YYYY-MM') from public.asientos a
+        where a.libro_id = l.id order by a.numero desc limit 1) as ultimo_mes
+      from public.libros l where l.id = ${libroId}::uuid
+    `.execute(tx);
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const { rows } = await leerAsientos(tx, { libro: libroId, filtros: { ...limpios, pagina: pedida } });
+    const ubicacion = rows[0]?.ubicacion ?? { total: 0, pagina: 1, total_paginas: 1 };
+    return { asientos: rows.map(sinCorreos), ultimo_mes: libro.ultimo_mes, ...ubicacion };
   });
 }
 
@@ -1678,15 +1739,29 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
   });
 }
 
-export function consultarBandeja(usuario: ActorOperacion, id: string, estado: 'pendiente' | 'confirmada') {
+type Bandeja = { propuestas: ReturnType<typeof mapearPropuestas>; pendientes_total: number; ultimo_mes: string | null };
+
+// Sin página devuelve la lista entera. Con página, solo esas filas; los contadores siguen siendo los del libro.
+export function consultarBandeja(usuario: ActorOperacion, id: string, estado: 'pendiente' | 'confirmada'): Promise<Bandeja>;
+export function consultarBandeja(
+  usuario: ActorOperacion, id: string, estado: 'pendiente' | 'confirmada', pagina: { pagina: unknown },
+): Promise<Bandeja & Pagina>;
+export function consultarBandeja(
+  usuario: ActorOperacion, id: string, estado: 'pendiente' | 'confirmada', pagina?: { pagina: unknown },
+): Promise<Bandeja & Partial<Pagina>> {
   const libroId = validar(identificador, id, 'libro_id');
   const filtro = validar(z.enum(['pendiente', 'confirmada']), estado, 'estado');
+  const pedida = pagina && paginaPedida(pagina.pagina);
+  const paginar = pedida !== undefined;
+  const ubicacion = paginar ? sql`with ${ubicarPagina(sql`select count(*)::int as total from public.propuestas p
+    where p.libro_id = ${libroId}::uuid and p.estado = ${filtro}::text and not p.descartada`, pedida)}` : sql``;
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     const { rows: [fila] } = await sql<{
-      propuestas: FilaPropuesta[]; pendientes_total: number; ultimo_mes: string | null;
+      propuestas: FilaPropuesta[]; pendientes_total: number; ultimo_mes: string | null; ubicacion?: Pagina;
     }>`
+      ${ubicacion}
       select
         coalesce((
           select jsonb_agg(x)
@@ -1695,18 +1770,21 @@ export function consultarBandeja(usuario: ActorOperacion, id: string, estado: 'p
             where p.libro_id = ${libroId}::uuid
               and not p.descartada
               and p.estado = ${filtro}::text
-            order by p.fecha, p.importacion_id, p.linea
+            order by p.fecha, p.importacion_id, p.linea, p.id
+            ${paginar ? recorte : sql``}
           ) x
         ), '[]'::jsonb) as propuestas,
         (select count(*)::int from public.propuestas p
           where p.libro_id = ${libroId}::uuid and p.estado = 'pendiente' and not p.descartada) as pendientes_total,
         (select to_char(max(p.fecha), 'YYYY-MM') from public.propuestas p
           where p.libro_id = ${libroId}::uuid and not p.descartada) as ultimo_mes
+        ${paginar ? sql`, ${datosPagina}` : sql``}
     `.execute(tx);
     return {
       propuestas: mapearPropuestas(fila.propuestas),
       pendientes_total: fila.pendientes_total,
       ultimo_mes: fila.ultimo_mes,
+      ...fila.ubicacion,
     };
   });
 }
@@ -2709,20 +2787,47 @@ export type LoteResumenesFudo = {
   observados: string[];
 };
 
-export function consultarLoteResumenesFudo(usuario: ActorOperacion, libro: string, mes: string) {
+function errorDeLote(error: unknown): never {
+  if (error instanceof Error && 'code' in error && error.code === 'P0002') {
+    throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+  }
+  return traducirErrorDb(error);
+}
+
+export type AlcanceLoteFudo = LoteResumenesFudo & {
+  propuestas: number; neto_centavos: string; huella: string; propuestas_fuera: number; dias_fuera: number;
+};
+
+/** Qué abarca hoy el lote del mes y cuánto queda fuera de las propuestas que la persona tiene a la vista. */
+export function consultarAlcanceLoteFudo(
+  usuario: ActorOperacion, libro: string, mes: string, visibles: string[] = [],
+): Promise<AlcanceLoteFudo> {
   const libroId = validar(identificador, libro, 'libro_id');
   const periodo = validar(mesContable, mes, 'mes');
+  const aLaVista = JSON.stringify(validar(z.array(identificador), visibles, 'visibles'));
   return comoUsuario(usuario, async (tx) => {
-    const consulta = await sql<{ lote: LoteResumenesFudo }>`
-      select public.consultar_resumenes_ventas_fudo_lote(${libroId}::uuid, ${`${periodo}-01`}::date) as lote
+    // Mismas filas y mismo signo que confirmar_resumen_ventas_fudo, solo para los días elegibles.
+    const consulta = await sql<{ lote: LoteResumenesFudo } & Omit<AlcanceLoteFudo, keyof LoteResumenesFudo>>`
+      with lote as materialized (
+        select public.consultar_resumenes_ventas_fudo_lote(${libroId}::uuid, ${`${periodo}-01`}::date) as lote
+      ),
+      alcanzadas as (
+        select p.id, p.fecha, case when p.fudo_tipo = 'anulacion' or p.sentido = 'salida' then -p.importe else p.importe end as neto,
+          p.id::text not in (select jsonb_array_elements_text(${aLaVista}::text::jsonb)) as fuera
+        from public.propuestas p
+        where p.libro_id = ${libroId}::uuid and p.fudo_tipo in ('venta', 'anulacion')
+          and p.asiento_id is null and not p.descartada
+          and p.fecha in (select jsonb_array_elements_text(lote->'elegibles')::date from lote)
+      )
+      select (select lote from lote) as lote, count(*)::int as propuestas, coalesce(sum(neto), 0)::text as neto_centavos,
+        coalesce(md5(string_agg(id || ':' || neto, ',' order by id)), '') as huella,
+        (count(*) filter (where fuera))::int as propuestas_fuera,
+        (count(distinct fecha) filter (where fuera))::int as dias_fuera
+      from alcanzadas
     `.execute(tx);
-    return consulta.rows[0].lote;
-  }).catch((error: unknown) => {
-    if (error instanceof Error && 'code' in error && error.code === 'P0002') {
-      throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    }
-    return traducirErrorDb(error);
-  });
+    const { lote, ...alcance } = consulta.rows[0];
+    return { ...lote, ...alcance };
+  }).catch(errorDeLote);
 }
 
 export function importarCreditosMp(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
