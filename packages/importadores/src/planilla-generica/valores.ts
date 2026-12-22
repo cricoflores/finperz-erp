@@ -35,19 +35,63 @@ export function leerFecha({ texto }: Celda): Lectura<string> {
   return { valor: `${anio}-${mes}-${dia}` };
 }
 
+/** Cadena decimal del Excel, también con exponente, como entero y cantidad de decimales. Sin flotantes. */
+function leerDecimal(texto: string) {
+  const partes = /^([+-]?)(\d{1,40})(?:\.(\d{0,40}))?(?:e([+-]?\d{1,3}))?$/i.exec(texto);
+  if (!partes) return null;
+  const [, signo, enteros, decimales = '', exponente = '0'] = partes;
+  return { negativo: signo === '-', digitos: BigInt(enteros + decimales), decimales: decimales.length - parseInt(exponente, 10) };
+}
+
+/** Serial de Excel a AAAA-MM-DD, en UTC. Null si no corresponde a un día real. */
+export function fechaDeSerial(texto: string, desde1904: boolean): string | null {
+  const numero = leerDecimal(texto);
+  if (!numero || numero.negativo) return null;
+  const { digitos, decimales } = numero;
+  const serial = decimales > 0 ? digitos / 10n ** BigInt(decimales) : digitos * 10n ** BigInt(-decimales);
+  // En el calendario 1900, Excel inventó el 29/02/1900 (serial 60): desde ahí todo corre un día.
+  if (serial > 2_958_465n || (!desde1904 && (serial === 0n || serial === 60n))) return null;
+  const base = desde1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, serial < 60n ? 31 : 30);
+  const fecha = new Date(base + parseInt(serial.toString(), 10) * 86_400_000).toISOString();
+  return fecha.startsWith('+') ? null : fecha.slice(0, 10);
+}
+
+/** Centavos exactos de un número nativo de Excel, o null si tiene más de dos decimales. */
+function centavosDeNumero(digitos: bigint, decimales: number): bigint | null {
+  if (decimales <= 2) return digitos * 10n ** BigInt(2 - decimales);
+  const divisor = 10n ** BigInt(decimales - 2);
+  const resto = digitos % divisor;
+  if (resto === 0n) return digitos / divisor;
+  // Excel guarda 4,36 como 4.3600000000000003: 17 cifras, con ruido de hasta 11 unidades en la última.
+  // Solo se descarta ese ruido, y con al menos seis decimales, para no confundirlo con milésimos escritos a propósito.
+  if (digitos.toString().length !== 17 || divisor < 10_000n) return null;
+  if (resto <= 11n) return digitos / divisor;
+  return divisor - resto <= 11n ? digitos / divisor + 1n : null;
+}
+
 /** Centavos con signo. Los textos van en formato argentino estricto: punto de miles y coma decimal. */
-export function leerImporte({ texto }: Celda): Lectura<bigint> {
+export function leerImporte({ clase, texto }: Celda): Lectura<bigint> {
   if (texto === '') return { motivo: 'Falta el importe. Completalo en tu planilla.' };
-  const partes = /^([-−+]?) ?(?:ARS ?)?(?:\$ ?)?([-−+]?) ?([1-9]\d{0,2}(?:\.\d{3})+|\d+)(?:,(\d+))?$/i.exec(texto.replace(/\s+/g, ' '));
-  if (!partes || (partes[1] && partes[2])) {
-    return { motivo: texto.startsWith('=')
-      ? `El importe ${citar(texto)} es una fórmula. Poné el resultado en tu planilla.`
-      : `No se entiende el importe ${citar(texto)}. Usá punto para los miles y coma para los decimales, por ejemplo 12.500,50.` };
+  const demasiadosDecimales = { motivo: `El importe ${citar(texto)} tiene más de dos decimales. Redondealo en tu planilla.` };
+  let negativo: boolean;
+  let centavos: bigint | null;
+  const numero = clase === 'numero' ? leerDecimal(texto) : null;
+  if (numero) {
+    negativo = numero.negativo;
+    centavos = centavosDeNumero(numero.digitos, numero.decimales);
+    if (centavos === null) return demasiadosDecimales;
+  } else {
+    const partes = /^([-−+]?) ?(?:ARS ?)?(?:\$ ?)?([-−+]?) ?([1-9]\d{0,2}(?:\.\d{3})+|\d+)(?:,(\d+))?$/i.exec(texto.replace(/\s+/g, ' '));
+    if (!partes || (partes[1] && partes[2])) {
+      return { motivo: texto.startsWith('=')
+        ? `El importe ${citar(texto)} es una fórmula. Poné el resultado en tu planilla.`
+        : `No se entiende el importe ${citar(texto)}. Usá punto para los miles y coma para los decimales, por ejemplo 12.500,50.` };
+    }
+    const [, antes, despues, enteros, decimales = ''] = partes;
+    if (decimales.length > 2) return demasiadosDecimales;
+    negativo = /[-−]/.test(antes + despues);
+    centavos = BigInt(enteros.replace(/\./g, '') + decimales.padEnd(2, '0'));
   }
-  const [, antes, despues, enteros, decimales = ''] = partes;
-  if (decimales.length > 2) return { motivo: `El importe ${citar(texto)} tiene más de dos decimales. Redondealo en tu planilla.` };
-  const negativo = /[-−]/.test(antes + despues);
-  const centavos = BigInt(enteros.replace(/\./g, '') + decimales.padEnd(2, '0'));
   if (centavos === 0n) return { motivo: 'El importe es cero. Poné un número distinto de cero.' };
   if (centavos >= MAXIMO_CENTAVOS) return { motivo: `El importe ${citar(texto)} es demasiado grande. Revisalo en tu planilla.` };
   return { valor: negativo ? -centavos : centavos };

@@ -146,10 +146,3 @@ test('limpia el motivo, exige de 1 a 200 caracteres y junta todos los problemas 
   expect(leerFila(';;;x').conProblema[0].motivo).toMatch(/^Falta la fecha.* Falta el motivo.* Falta el importe/);
   expect(leerFila('03/11/2026;Venta;1;').conProblema[0].motivo).toContain('Falta la cuenta');
 });
-
-test('rechaza un Excel con un mensaje claro, aunque diga ser CSV', () => {
-  for (const firma of [[0x50, 0x4b, 0x03, 0x04], [0xd0, 0xcf, 0x11, 0xe0]]) {
-    expect(() => inspeccionarPlanilla(new Uint8Array([...firma, 0]), { nombre: 'x.csv' })).toThrow('solo leemos CSV');
-  }
-  for (const nombre of ['a.xls', 'a.XLSM', 'a.xlsb']) expect(() => inspeccionarPlanilla(bytesDe('a;b'), { nombre })).toThrow('solo leemos CSV');
-});
