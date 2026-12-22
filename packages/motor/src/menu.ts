@@ -1,0 +1,137 @@
+import { comoUsuario, sql } from '@finperz/db';
+import { z } from 'zod';
+
+import type { ActorOperacion } from './auth';
+import { ErrorOperacion } from './errores';
+import { validarEntrada } from './validacion';
+
+export const ITEMS_MENU_OCULTABLES = [
+  'resumen',
+  'cajas', 'bancos', 'plataformas-cobro', 'plataformas-venta', 'deliverys',
+  'cheques-propios', 'cheques-terceros',
+  'compras', 'arqueo', 'financieros-varios',
+  'pos',
+  'productos-reventa', 'productos-fabricacion',
+  'diario', 'mayor', 'resultado',
+  'fudo', 'importar-planilla', 'imp-bancos',
+  'ia', 'agentes',
+] as const;
+
+export const ITEMS_MENU_RESERVADOS = [
+  'inicio', 'bandeja', 'cierre', 'medios-pago', 'nueva-cuenta', 'personalizar-menu',
+] as const;
+
+export type ItemMenuOcultable = (typeof ITEMS_MENU_OCULTABLES)[number];
+
+export const datosGuardarMenuEmpresa = z.strictObject({
+  libro_id: z.uuid(),
+  items_ocultos: z.array(z.string().trim().min(1).max(80)).max(100),
+});
+
+export type UsoItemMenu = Readonly<{
+  saldo_centavos: string;
+  cantidad_movimientos: number;
+  tiene_datos: boolean;
+}>;
+
+export type MenuEmpresa = Readonly<{
+  libro_id: string;
+  items_ocultos: string[];
+  uso_por_item: Record<ItemMenuOcultable, UsoItemMenu>;
+}>;
+
+export type RespuestaMenuEmpresa = Readonly<{
+  libro_id: string;
+  items_ocultos: string[];
+}>;
+
+const itemUuid = z.uuid();
+
+// Una sola consulta: ocultos del libro, conteos de uso y saldos/movimientos de Mis tenencias.
+export function consultarMenuEmpresa(usuario: ActorOperacion, libro: string): Promise<MenuEmpresa> {
+  const libroId = validarEntrada(itemUuid, libro, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [fila] } = await sql<{
+      items_ocultos: string[] | null;
+      asientos: number;
+      arqueos: number;
+      fudo: number;
+      planilla: number;
+      tenencias: Record<string, { saldo_centavos: string; cantidad_movimientos: number }> | null;
+    }>`
+      with libro as (
+        select l.id from public.libros l
+        where l.id = ${libroId}::uuid and public.tiene_permiso(l.sujeto_id, 'ver')
+      ), ocultos as (
+        select coalesce((select me.items_ocultos from public.menu_empresa me
+          where me.libro_id = (select id from libro)), '{}'::text[]) as items
+      ), conteos as (
+        select
+          (select count(*)::int from public.asientos a
+            where a.libro_id = (select id from libro) and a.tipo <> 'apertura') as asientos,
+          (select count(*)::int from public.arqueos_caja r
+            where r.libro_id = (select id from libro)) as arqueos,
+          (select count(*)::int from public.propuestas p
+            join public.importaciones i on i.id = p.importacion_id
+            where p.libro_id = (select id from libro) and not p.descartada
+              and i.formato in ('fudo_ventas', 'fudo_gastos', 'fudo_movimientos_caja')) as fudo,
+          (select count(*)::int from public.propuestas p
+            join public.importaciones i on i.id = p.importacion_id
+            where p.libro_id = (select id from libro) and not p.descartada
+              and i.formato = 'planilla_generica') as planilla
+      ), tenencias as (
+        select coalesce(jsonb_object_agg(t.clave, jsonb_build_object(
+          'saldo_centavos', t.saldo::text, 'cantidad_movimientos', t.movimientos)), '{}'::jsonb) as por_item
+        from (
+          select v.clave, coalesce(sum(r.debe - r.haber), 0)::bigint as saldo,
+            count(r.id)::int as movimientos
+          from (values
+            ('cajas', 'rol', 'caja'),
+            ('bancos', 'tipo', 'bancos'),
+            ('plataformas-cobro', 'tipo', 'billetera_mp'),
+            ('plataformas-cobro', 'tipo', 'pasarela_cobro'),
+            ('plataformas-venta', 'tipo', 'ecommerce'),
+            ('deliverys', 'tipo', 'plataforma_delivery'),
+            ('cheques-propios', 'tipo', 'cheques_emitidos'),
+            ('cheques-terceros', 'tipo', 'cheques_cartera')
+          ) as v(clave, clase, valor)
+          join libro l on true
+          left join public.cuentas c on c.libro_id = l.id and c.activa
+            and ((v.clase = 'rol' and c.rol = v.valor) or (v.clase = 'tipo' and c.tipo_cuenta = v.valor))
+          left join public.renglones r on r.cuenta_id = c.id
+          group by v.clave
+        ) as t
+      )
+      select o.items as items_ocultos, c.asientos, c.arqueos, c.fudo, c.planilla, t.por_item as tenencias
+      from libro l, ocultos o, conteos c, tenencias t
+    `.execute(tx);
+    if (!fila) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+
+    const tenencias = fila.tenencias ?? {};
+    const uso = {} as Record<ItemMenuOcultable, UsoItemMenu>;
+    const desdeConteo = (cantidad: number): UsoItemMenu => ({
+      saldo_centavos: '0', cantidad_movimientos: cantidad, tiene_datos: cantidad > 0,
+    });
+    for (const clave of ITEMS_MENU_OCULTABLES) {
+      if (clave in tenencias) {
+        const datos = tenencias[clave];
+        uso[clave] = {
+          saldo_centavos: datos.saldo_centavos,
+          cantidad_movimientos: datos.cantidad_movimientos,
+          tiene_datos: datos.cantidad_movimientos > 0 || BigInt(datos.saldo_centavos) !== 0n,
+        };
+      } else if (clave === 'diario' || clave === 'mayor' || clave === 'resultado') {
+        uso[clave] = desdeConteo(fila.asientos);
+      } else if (clave === 'arqueo') {
+        uso[clave] = desdeConteo(fila.arqueos);
+      } else if (clave === 'fudo') {
+        uso[clave] = desdeConteo(fila.fudo);
+      } else if (clave === 'importar-planilla') {
+        uso[clave] = desdeConteo(fila.planilla);
+      } else {
+        uso[clave] = desdeConteo(0);
+      }
+    }
+    return { libro_id: libroId, items_ocultos: fila.items_ocultos ?? [], uso_por_item: uso };
+  });
+}
