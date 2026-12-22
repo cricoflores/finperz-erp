@@ -58,7 +58,7 @@
     "5.3.01": ["Alquiler", "administrativos"], "5.3.02": ["Energía", "administrativos"], "5.3.03": ["Gas, agua e internet", "administrativos"], "5.3.04": ["Limpieza y mantenimiento", "administrativos"],
     "5.3.05": ["Comisiones de tarjetas, QR y apps", "comisiones"], "5.3.06": ["Gastos bancarios", "bancarios"], "5.3.08": ["Amortizaciones", "amortizaciones"],
     "5.3.09": ["Publicidad y promociones", "comercializacion"], "5.3.10": ["Honorarios", "administrativos"], "5.3.11": ["Software", "administrativos"], "5.3.12": ["Seguros", "administrativos"],
-    "5.3.14": ["Librería y papelería", "administrativos"], "5.3.15": ["Reparaciones", "administrativos"],
+    "5.3.13": ["Viáticos y movilidad", "administrativos"], "5.3.14": ["Librería y papelería", "administrativos"], "5.3.15": ["Reparaciones", "administrativos"],
     "5.4.01": ["Monotributo, componente impositivo", "impuestos"], "5.4.02": ["Monotributo, aportes del titular", "impuestos"], "5.4.03": ["Ingresos Brutos, régimen simplificado", "impuestos"], "5.4.04": ["Tasa municipal sobre ventas", "imp-ventas"],
     "5.5.01": ["Intereses de préstamos", "financieros"], "5.5.04": ["Costo financiero de ventas con tarjeta", "financieros"],
     "5.6.01": ["Diferencias de caja", "dif-caja"], "5.7.01": ["Gastos extraordinarios", "gastos-ext"]
@@ -106,9 +106,10 @@
     ["5.3.03", "Internet y teléfono", "", "", 10, 45333.33, 45333.33, 45333.33, 45333.33],
     ["5.3.04", "Limpieza", c, "", 16, 54000, 54000, 62000, 0],
     ["5.3.04", "Limpieza", n, "", 16, 36000, 36000, 41000, 0],
-    ["5.3.10", "Honorarios del contador", "", "", 8, 190000, 190000, 210000, 210000],
+    ["5.3.10", "Honorarios del contador", "", "", 8, 170000, 170000, 190000, 210000],
     ["5.3.11", "Software de gestión", "", "", 3, 70000, 70000, 70000, 70000],
     ["5.3.12", "Seguro integral", "", "", 6, 88400, 88400, 88400, 88400],
+    ["5.3.13", "Traslados entre locales y trámites", "", "", 27, 20000, 20000, 20000, 0],
     ["5.3.14", "Resmas y rollos", "", "", 11, 14200, 16900, 18600, 0],
     ["5.3.15", "Reparación de heladera", n, m, 19, 0, 0, 54000, 0],
     ["5.3.09", "Publicidad en redes", "", "", 17, 110000, 120000, 150000, 0],
@@ -134,6 +135,17 @@
       if (importe) MOVIMIENTOS.push({ id: MOVIMIENTOS.length + 101, mes: mes.id, dia: f[4], cuenta: f[0], concepto: f[1], suc: f[2], turno: f[3], importe: importe });
     });
   });
-  var datos = { MESES: MESES, SUCURSALES: SUCURSALES, TURNOS: TURNOS, CAJAS: CAJAS, ESTRUCTURA: ESTRUCTURA, CUENTAS: CUENTAS, MOVIMIENTOS: MOVIMIENTOS };
+  // Cobros de las ventas y propinas, en centavos. Son de todo el negocio y no suman en A a F; el Inicio usa los mismos.
+  var MEDIOS = {
+    "2026-09": [["Mercado Pago", 382415000], ["Efectivo", 253180000], ["Tarjeta de débito", 138720000], ["Tarjeta de crédito", 95900000]],
+    "2026-10": [["Mercado Pago", 391240000], ["Efectivo", 258690000], ["Tarjeta de débito", 142100000], ["Tarjeta de crédito", 97500000]],
+    "2026-11": [["Mercado Pago", 442185000], ["Efectivo", 271930000], ["Tarjeta de débito", 159420000], ["Tarjeta de crédito", 111000000]],
+    "2026-12": []
+  };
+  var PROPINAS = {
+    "2026-09": { cobradas: 32780000, repartidas: 32780000 }, "2026-10": { cobradas: 34210000, repartidas: 34210000 },
+    "2026-11": { cobradas: 38645000, repartidas: 31200000 }, "2026-12": { cobradas: 0, repartidas: 0 }
+  };
+  var datos = { MESES: MESES, SUCURSALES: SUCURSALES, TURNOS: TURNOS, CAJAS: CAJAS, ESTRUCTURA: ESTRUCTURA, CUENTAS: CUENTAS, MOVIMIENTOS: MOVIMIENTOS, MEDIOS: MEDIOS, PROPINAS: PROPINAS };
   raiz.DATOS = datos;
 })(globalThis);

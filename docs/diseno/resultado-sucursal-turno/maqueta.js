@@ -51,6 +51,7 @@
   }
   // Informativo: suma los ingresos antes de descuentos, comisiones e impuestos. No cambia ningún subtotal.
   var brutas = function (c, k) { return ["salon", "delivery", "otros-ing"].reduce(function (a, r) { return a + c.e.renglones[r][k]; }, 0); };
+  var ayudaSub = function (e) { return e.ayuda ? '<small class="sub-ayuda">' + e.ayuda + ".</small>" : ""; };
   function tabla(cols) {
     var uno = cols.length === 1 && ambito();
     var celdas = function (valor) {
@@ -63,11 +64,11 @@
     var ancho = 1 + cols.length * 2 + (uno ? 2 : 0);
     var cuerpo = D.ESTRUCTURA.map(function (e) {
       if (e.seccion) return '<tr class="fila-seccion"><th colspan="' + ancho + '" scope="colgroup"><span>' + e.seccion + "</span></th></tr>";
-      if (e.sub) return '<tr class="fila-sub' + (e.sub === "F" ? " fila-final" : "") + '" data-sub="' + e.sub + '"><th scope="row"><span class="letra">' + e.sub + "</span> " + e.n + "</th>" + celdas(function (c, k) { return c.e.sub[e.sub][k]; }) + "</tr>";
+      if (e.sub) return '<tr class="fila-sub' + (e.sub === "F" ? " fila-final" : "") + '" data-sub="' + e.sub + '"><th scope="row"><span class="letra">' + e.sub + "</span> " + e.n + ayudaSub(e) + "</th>" + celdas(function (c, k) { return c.e.sub[e.sub][k]; }) + "</tr>";
       var det = detalleDe(e.r, cols), abierta = !!est.abiertas[e.r];
       return '<tr data-renglon="' + e.r + '"><th scope="row">' + (det.length ? '<button type="button" class="abrir" data-abrir="' + e.r + '" aria-expanded="' + abierta + '">' + M.FLECHA + "<span>" + e.n + "</span></button>" : '<span class="sin-abrir">' + e.n + "</span>") + "</th>" + celdas(function (c, k) { return c.e.renglones[e.r][k]; }) + "</tr>" +
         (abierta ? det.map(function (d) { return '<tr class="fila-detalle"><th scope="row">' + d[0] + "</th>" + celdas(d[1]) + "</tr>"; }).join("") : "") +
-        (e.r === "otros-ing" ? '<tr class="fila-info" data-brutas><th scope="row"><span class="sin-abrir">Ventas brutas</span></th>' + celdas(brutas) + "</tr>" : "");
+        (e.r === "otros-ing" ? '<tr class="fila-info" data-brutas><th scope="row"><span class="sin-abrir">Ingresos antes de deducciones</span></th>' + celdas(brutas) + "</tr>" : "");
     }).join("");
     return '<div class="tabla-marco solo-ancho" tabindex="0" role="region" aria-label="Estado de resultados, tabla"><table class="tabla-res' + (uno ? " tabla-res--abierta" : "") + '"><thead><tr><th scope="col">En pesos</th>' + cols.map(function (c) {
       return uno ? '<th class="num" scope="col">Propio</th><th class="num" scope="col">Parte de lo común</th><th class="num" scope="col">' + c.t + '</th><th class="num porc" scope="col">%</th>'
@@ -79,16 +80,16 @@
     if (est.col >= cols.length) est.col = 0;
     var c = cols[est.col], a = c.e.sub.A.total, filtrado = !!ambito();
     var linea = function (nombre, v, p) { return '<li><span>' + nombre + '</span><span class="monto">' + imp(v) + '</span><span class="monto porc">' + p + "</span></li>"; };
+    var partes = function (propio, comun) { return filtrado && comun ? '<span class="tel-pie">Propio ' + pesos(propio, true) + "<br>Común " + pesos(comun, true) + "</span>" : ""; };
     var filas = D.ESTRUCTURA.map(function (e) {
       if (e.seccion) return '<li class="tel-seccion"><h3>' + e.seccion + "</h3></li>";
       var valor = function (x) { return e.sub ? x.e.sub[e.sub] : x.e.renglones[e.r]; }, v = valor(c), id = e.sub || e.r, abierta = !!est.abiertas["tel-" + id];
       var det = e.r && !filtrado ? detalleDe(e.r, [c]) : [], abre = cols.length > 1 || det.length;
-      var frente = '<span class="tel-izq"><span class="tel-nombre">' + (e.sub ? '<span class="letra">' + e.sub + "</span> " : "") + e.n + '</span><span class="tel-pie">' +
-        (filtrado && v.repartido ? "Propio " + pesos(v.propio, true) + "<br>Común " + pesos(v.repartido, true) : "") + '</span></span><span class="tel-der"><span class="monto">' + imp(v.total) + '</span><span class="monto porc">' + pct(v.total, a) + "</span></span>";
+      var frente = '<span class="tel-izq"><span class="tel-nombre">' + (e.sub ? '<span class="letra">' + e.sub + "</span> " : "") + e.n + "</span>" + ayudaSub(e) + partes(v.propio, v.repartido) + '</span><span class="tel-der"><span class="monto">' + imp(v.total) + '</span><span class="monto porc">' + pct(v.total, a) + "</span></span>";
       return '<li class="tel-fila' + (e.sub ? " tel-sub" + (e.sub === "F" ? " fila-final" : "") : "") + '" data-tel="' + id + '">' + (abre ? '<button type="button" class="tel-abrir" data-abrir="tel-' + id + '" aria-expanded="' + abierta + '">' + frente + M.FLECHA + "</button>" : '<div class="tel-abrir">' + frente + "</div>") +
         (abre && abierta ? '<div class="tel-detalle">' + (det.length ? '<p class="etiqueta">Cuentas, ' + c.t + '</p><ul>' + det.map(function (d) { return linea(d[0], d[1](c), pct(d[1](c), a)); }).join("") + "</ul>" : "") +
           (cols.length > 1 ? '<p class="etiqueta">Mes a mes</p><ul>' + cols.map(function (x) { return linea(may(x.t), valor(x).total, pct(valor(x).total, x.e.sub.A.total)); }).join("") + "</ul>" : "") + "</div>" : "") + "</li>" +
-        (e.r === "otros-ing" ? '<li class="tel-fila tel-info"><div class="tel-abrir"><span class="tel-izq">Ventas brutas</span><span class="tel-der"><span class="monto">' + imp(brutas(c, "total")) + '</span><span class="monto porc">' + pct(brutas(c, "total"), a) + "</span></span></div></li>" : "");
+        (e.r === "otros-ing" ? '<li class="tel-fila tel-info" data-tel="brutas"><div class="tel-abrir"><span class="tel-izq">Ingresos antes de deducciones' + partes(brutas(c, "propio"), brutas(c, "repartido")) + '</span><span class="tel-der"><span class="monto">' + imp(brutas(c, "total")) + '</span><span class="monto porc">' + pct(brutas(c, "total"), a) + "</span></span></div></li>" : "");
     }).join("");
     return '<div class="solo-angosto">' + (cols.length > 1 ? '<div class="meses-tel" role="group" aria-label="Mes a la vista">' + cols.map(function (x, i) { return '<button type="button" data-col="' + i + '" aria-pressed="' + (i === est.col) + '" aria-label="' + x.t + '">' + may(x.corto) + "</button>"; }).join("") + "</div>" : "") +
       '<p class="tel-mes"><strong>' + may(c.t) + "</strong><span>" + (cols.length > 1 ? "Tocá un renglón para verlo mes a mes" : "En pesos y % de ingresos netos") + '</span></p><ul class="tel-lista">' + filas + "</ul></div>";
@@ -119,9 +120,23 @@
     if (!l.length) return "";
     var de = function (x) { return x.suc ? "Los turnos de " + nomSuc(x.suc) : x.turno ? "Las sucursales, turno " + nomTurno(x.turno) : "Todo el negocio"; };
     var suma = l.reduce(function (a, x) { return a + x.parte; }, 0);
-    return '<section class="tarjeta"><h2>De dónde sale la parte de lo común</h2><p class="ayuda">' + (l.some(function (x) { return !x.parejo; }) ? "Cada importe común se reparte según las ventas del mes, sin descuentos. Esto es lo que le tocó a " + quien + "." : "Sin ventas en el mes, cada importe común se dividió en partes iguales. Esto es lo que le tocó a " + quien + ".") + '</p><ul class="lista-comun">' +
+    return '<section class="tarjeta"><h2>De dónde sale la parte de lo común</h2><p class="ayuda">' + (l.some(function (x) { return !x.parejo; }) ? "Cada importe común se reparte según las ventas del mes, ya descontados los descuentos. Esto es lo que le tocó a " + quien + "." : "Sin ventas en el mes, cada importe común se dividió en partes iguales. Esto es lo que le tocó a " + quien + ".") + '</p><ul class="lista-comun">' +
       l.map(function (x) { return '<li><span class="comun-que"><span>' + D.CUENTAS[x.cuenta][0] + "</span><small>" + de(x) + (x.parejo ? " · partes iguales" : "") + '</small></span><span class="comun-cuenta monto"><small>' + pct(Math.abs(x.parte), Math.abs(x.importe)) + " de " + pesos(x.importe, true) + "</small></span>" + '<span class="comun-parte monto">' + imp(x.parte) + "</span></li>"; }).join("") +
       '<li class="fila-total"><span>Parte de lo común en la utilidad neta</span><span></span><span class="comun-parte monto" data-suma-comun>' + imp(suma) + "</span></li></ul></section>";
+  }
+  // Los dos cuadros que acompañan al estado: usan los mismos números que el Inicio y no suman en A a F.
+  function fueraDelEstado(ms, periodo, quien) {
+    var cobradas = 0, repartidas = 0, medios = {}, en = ms.length > 1 ? "en el período" : "en el mes";
+    ms.forEach(function (m) {
+      cobradas += D.PROPINAS[m.id].cobradas; repartidas += D.PROPINAS[m.id].repartidas;
+      D.MEDIOS[m.id].forEach(function (x) { medios[x[0]] = (medios[x[0]] || 0) + x[1]; });
+    });
+    var l = Object.keys(medios).map(function (n) { return [n, medios[n]]; });
+    var fila = function (n, v, clase) { return "<li" + (clase || "") + "><span>" + n + '</span><span class="importe monto">' + imp(v) + "</span></li>"; };
+    return (quien ? '<p class="ayuda">Los dos cuadros que siguen son de todo el negocio: las propinas y los cobros no están abiertos por sucursal ni turno.</p>' : "") +
+      '<div class="grilla grilla--fuera"><section class="tarjeta" id="propinas"><div class="tarjeta-cab"><h2>Propinas ' + (ms.length > 1 ? "del período" : "del mes") + '</h2><p class="etiqueta">/ ' + periodo + ' :</p></div><p class="ayuda">Van a Propinas a distribuir (pasivo). No son venta: no suman a los ingresos ni al resultado.</p>' +
+      '<ul class="filas filas--dos">' + fila("Cobradas " + en, cobradas) + fila("Repartidas " + en, -repartidas) + fila("Neto en propinas", cobradas - repartidas, ' class="fila-total"') + "</ul></section>" +
+      (l.length ? M.reparto("Ventas por medio de pago", l, { nombre: periodo }) : '<section class="tarjeta"><div class="tarjeta-cab"><h2>Ventas por medio de pago</h2><p class="etiqueta">/ ' + periodo + ' :</p></div><p class="ayuda">Sin cobros de Fudo cargados para ' + periodo + ".</p></section>") + "</div>";
   }
   function pintarResultado() {
     var ms = meses(), cols = columnas(), quien = ambito(), sin = haySinTurno(ms);
@@ -134,8 +149,8 @@
       campo("f-suc", "Sucursal", selector("f-suc", [["", "Total"]].concat(usables(D.SUCURSALES)), est.suc)) + campo("f-turno", "Turno", selector("f-turno", [["", "Total"]].concat(usables(D.TURNOS), sin ? [["sin", "Sin turno"]] : []), est.turno)) +
       '<button type="submit" class="boton boton--secundario boton--chico">Ver</button></form>' + avisosHtml(ms) +
       (quien ? '<div class="que-incluye"><p><strong>' + quien + "</strong> suma lo propio más su parte de lo común (lo que se cargó como «Total»)." + (cols.length > 1 ? '<span class="solo-ancho-linea"> Abrí un renglón para ver cada parte.</span>' : "") + '</p><button type="button" class="boton boton--secundario boton--chico" id="ver-todo">Ver todo el negocio</button></div>' : "") +
-      '<section class="res-bloque" aria-label="Estado de resultados">' + tabla(cols) + telefono(cols) + '<p class="ayuda">Los porcentajes son sobre los ingresos netos (A) de cada columna. Las ventas brutas son informativas: van antes de descuentos, comisiones e impuestos, y por eso pasan el 100 %.</p></section>' +
-      matriz(ms) + (quien && cols.length === 1 ? loComun(cols[0]) : "") + "</div>";
+      '<section class="res-bloque" aria-label="Estado de resultados">' + tabla(cols) + telefono(cols) + '<p class="ayuda">Los porcentajes son sobre los ingresos netos (A) de cada columna. «Ingresos antes de deducciones» es informativo: va antes de descuentos, comisiones e impuestos, y por eso pasa el 100 %.</p></section>' +
+      matriz(ms) + (quien && cols.length === 1 ? loComun(cols[0]) : "") + fueraDelEstado(ms, periodo, quien) + "</div>";
   }
 
   // ---------- Movimientos: asignar al cargar y corregir después ----------

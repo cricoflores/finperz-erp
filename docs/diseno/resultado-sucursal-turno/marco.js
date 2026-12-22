@@ -10,17 +10,15 @@
     "2026-10": {
       nombre: "octubre 2026", anterior: "septiembre 2026", ventasAnterior: 870215000, ticketAnterior: 838500, tickets: 1034,
       canal: [["Salón", 574180000], ["Mostrador", 201365000], ["Delivery", 113985000]],
-      medio: [["Mercado Pago", 391240000], ["Efectivo", 258690000], ["Tarjeta de débito", 142100000], ["Tarjeta de crédito", 97500000]],
       franjas: [["Mañana", "6 a 12 h", 338056000], ["Mediodía", "12 a 15 h", 186821000], ["Tarde", "15 a 20 h", 275784000], ["Noche", "20 a 6 h", 88869000]],
-      propinas: 34210000, repartidas: 34210000, dias: 31, primerDia: 4,
+      dias: 31, primerDia: 4,
       cierre: ["Cerrado", 0, 0, 0]
     },
     "2026-11": {
       nombre: "noviembre 2026", anterior: "octubre 2026", tickets: 1112,
       canal: [["Salón", 641230000], ["Mostrador", 215840000], ["Delivery", 127465000]],
-      medio: [["Mercado Pago", 442185000], ["Efectivo", 271930000], ["Tarjeta de débito", 159420000], ["Tarjeta de crédito", 111000000]],
       franjas: null,
-      propinas: 38645000, repartidas: 31200000, dias: 30, primerDia: 0,
+      dias: 30, primerDia: 0,
       cierre: ["Abierto", 3, 0, 2]
     },
     "2026-12": { nombre: "diciembre 2026", canal: null, cierre: ["Abierto", 0, 0, 4] }
@@ -29,6 +27,9 @@
   Object.keys(MESES).forEach(function (m) {
     var d = MESES[m];
     if (!d.canal) return;
+    d.medio = DATOS.MEDIOS[m];
+    d.propinas = DATOS.PROPINAS[m].cobradas;
+    d.repartidas = DATOS.PROPINAS[m].repartidas;
     d.ventas = suma(d.canal);
     d.ticket = Math.round(d.ventas / d.tickets);
   });
@@ -220,5 +221,5 @@
   $(".selector-de-tema").addEventListener("click", function () { tema(raiz.dataset.theme === "dark" ? "light" : "dark"); });
 
 
-  window.MARCO = { estado: estado, pesos: pesos, pct: pct, svg: svg, FLECHA: FLECHA, pintarMenu: pintarMenu, pintarInicio: pintarInicio, abrirMenu: abrirMenu, abrirSelector: abrirSelector, tema: tema };
+  window.MARCO = { estado: estado, pesos: pesos, pct: pct, reparto: reparto, svg: svg, FLECHA: FLECHA, pintarMenu: pintarMenu, pintarInicio: pintarInicio, abrirMenu: abrirMenu, abrirSelector: abrirSelector, tema: tema };
 })();

@@ -53,5 +53,15 @@ for (const m of D.MESES) {
     cerca(`${m.id} ${cta} en ${s.id}`, parte, neta("") ? comunes[cta] * neta(s.id) / neta("") : s.activa ? comunes[cta] / activas : 0, 3);
   }
 }
+// Los cuadros de abajo del estado: los cobros suman las ventas del mes y ninguno entra en A a F.
+for (const m of D.MESES) {
+  const p = D.PROPINAS[m.id];
+  igual(`${m.id}: medios de pago contra ventas`, suma(D.MEDIOS[m.id].map((x) => x[1])), suma(D.MOVIMIENTOS.filter((x) => x.mes === m.id && ["4.1.01", "4.1.02"].includes(x.cuenta)).map((x) => x.importe)));
+  igual(`${m.id}: propinas repartidas hasta lo cobrado`, p.repartidas <= p.cobradas, true);
+}
+igual("las propinas no están en ningún renglón", Object.values(D.CUENTAS).some((c) => /propina/i.test(c[0])), false);
+// Viáticos y movilidad está en Administrativos y tiene importe en los meses con ventas.
+igual("5.3.13 en Administrativos", D.CUENTAS["5.3.13"].join(), "Viáticos y movilidad,administrativos");
+for (const m of D.MESES.slice(0, 3)) igual(`${m.id}: 5.3.13 cargada`, D.MOVIMIENTOS.filter((x) => x.mes === m.id && x.cuenta === "5.3.13").length, 1);
 if (fallas.length) { console.error(fallas.slice(0, 20).join("\n")); console.error(`${fallas.length} fallas en ${hechas} comprobaciones.`); process.exit(1); }
 console.log(`${hechas} comprobaciones, todas cierran.`);

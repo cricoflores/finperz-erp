@@ -33,6 +33,19 @@ Guardar y corregir recalcula el resultado. Al recargar la página, todo vuelve a
 
 No hay tabla para arrastrar de costado. Se ve **un mes por vez**, con botones para cambiar de mes que quedan fijos arriba. Cada renglón muestra el importe y, debajo, su %. Al tocarlo se abre «Mes a mes». Con un filtro puesto, debajo del nombre aparecen «Propio» y «Común».
 
+## Debajo del estado
+
+Dos cuadros que **no suman en A a F**, con los mismos números que el Inicio:
+
+- **Propinas:** cobradas, repartidas y neto, como hoy en Resultado. Con varios meses, suma el período.
+- **Ventas por medio de pago:** medio, % e importe, las columnas que hoy tiene ese cuadro en el Inicio. La pantalla Resultado de la app todavía no lo tiene.
+
+**Entre 641 y 1180 px**, si las columnas no entran, la tabla del estado y la de aportes se deslizan de costado dentro de su cuadro, con el nombre del renglón del estado fijo. La página no se desborda.
+
+## Diferencia con la app de hoy
+
+**«Mis finanzas» va al final de la página en todos los anchos.** En la app es así hasta 920 px; desde 921 px flota y tapa importes y botones mientras se baja. La maqueta propone que no flote en ninguno.
+
 ## Decidido por Cristian, ya dibujado
 
 - Personal es un renglón propio dentro de gastos fijos.
@@ -46,11 +59,10 @@ No hay tabla para arrastrar de costado. Se ve **un mes por vez**, con botones pa
 3. **Mes cerrado sin ventas.** Las partes iguales dependen de cuántas sucursales hay. Si después se agrega o desactiva una, cambiaría un mes ya cerrado. Hay que fijar qué sucursales contaban en ese mes.
 4. **Compras comunes.** Una compra de mercadería sin sucursal siempre da aviso. Falta decidir si se puede marcar como común a propósito.
 5. **Dos porcentajes distintos.** El Inicio divide el resultado por las ventas (15,1 % en noviembre) y esta pantalla, por los ingresos netos (16,2 %). Conviene unificarlos o aclararlo.
-6. **«Mis finanzas».** El botón flotante sigue como hoy y tapa parte de la última columna mientras se baja.
 
 ## Qué queda afuera
 
-- Las propinas y el cuadro por medio de pago que hoy tiene Resultado: siguen, pero no están dibujados.
+- La apertura de propinas y medios de pago por sucursal o turno: con un filtro puesto, la pantalla avisa que son de todo el negocio.
 - La asignación por hora al importar de Fudo: las ventas van sumadas por mes.
 - Bandeja, Cierre, Mis finanzas y las demás pantallas: al tocarlas, la maqueta avisa que no están.
 - `calculo.js` existe solo para que los números dibujados cierren. No es el motor de la app.

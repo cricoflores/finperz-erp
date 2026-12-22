@@ -212,10 +212,11 @@ a.menu-item[aria-current]:hover { background: var(--ink); }
 .lista-menu .boton { min-inline-size: 6.5rem; }
 
 /* ---------- Propio de la maqueta ---------- */
-.flotante-finanzas { position: fixed; z-index: 2; inset-block-end: var(--space-4); inset-inline-end: var(--space-4); display: inline-flex; align-items: center; min-block-size: 44px; padding: 0 var(--space-4); border: 1px solid var(--piedra-raised); border-radius: var(--radius-pill); background: var(--ink); color: var(--piedra-raised); font-size: .875rem; font-weight: 500; text-decoration: none; }
+/* Al final de la página en todos los anchos: hasta 920 px es como la app (#207); desde 921 px, la app de hoy lo deja flotando. */
+.flotante-finanzas { display: flex; inline-size: fit-content; margin: var(--space-2) var(--space-4) var(--space-4) auto; align-items: center; min-block-size: 44px; padding: 0 var(--space-4); border: 1px solid var(--piedra-raised); border-radius: var(--radius-pill); background: var(--ink); color: var(--piedra-raised); font-size: .875rem; font-weight: 500; text-decoration: none; }
 .nota-app { position: fixed; z-index: 3; inset-block-end: var(--space-4); inset-inline-start: var(--space-4); max-inline-size: min(26rem, calc(100vw - 11rem)); padding: var(--space-3) var(--space-4); border: 1px solid var(--ink); border-radius: var(--radius-md); background: var(--piedra-raised); font-size: .875rem; line-height: 1.25rem; }
 .nota-app:empty { display: none; }
-.estados { padding: var(--space-4) 9rem var(--space-2) var(--space-2); color: var(--ink-muted); font-size: .8125rem; }
+.estados { padding: var(--space-4) var(--space-2) var(--space-2); color: var(--ink-muted); font-size: .8125rem; }
 .estados summary { min-block-size: 32px; }
 .estados ul { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); padding-block: var(--space-2); }
 .estados a { color: var(--ink); text-underline-offset: 3px; }
@@ -293,6 +294,11 @@ a.menu-item[aria-current]:hover { background: var(--ink); }
 
 .filtros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; align-items: end; gap: var(--space-3); }
 .filtros--lista { grid-template-columns: repeat(2, minmax(0, 15rem)) auto; justify-content: start; }
+
+.sub-ayuda { display: block; max-inline-size: 22rem; color: var(--ink-muted); font-size: .75rem; font-weight: 400; line-height: 1.125rem; }
+.tabla-res .sub-ayuda { padding-inline-start: 20px; }
+.grilla--fuera { align-items: start; }
+.filas--dos li { grid-template-columns: minmax(0, 1fr) auto; }
 
 /* Avisos del mes */
 .aviso-mes { border: 1px solid var(--line); border-inline-start: 3px solid var(--fuego); border-radius: var(--radius-sm); font-size: .875rem; }
@@ -396,7 +402,10 @@ a.menu-item[aria-current]:hover { background: var(--ink); }
 
 @media (max-width: 1180px) {
   .mov-fila { grid-template-columns: 6rem minmax(0, 1fr) auto; }
-  .mov-cab { display: none; }
+  /* Se ocultan a la vista, no a los lectores de pantalla. */
+  .mov-lista .mov-cab { position: absolute; inline-size: 1px; block-size: 1px; min-block-size: 0; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+  .filtros, .filtros--lista { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filtros .boton { grid-column: 1 / -1; justify-self: start; }
   .mov-dim small { display: block; color: var(--ink-muted); font-size: .75rem; }
   .mov-accion { grid-column: 3; }
   .mov-dim { grid-row: 2; }
@@ -405,12 +414,18 @@ a.menu-item[aria-current]:hover { background: var(--ink); }
   .mov-lista .mov-fila:nth-child(2) { border-block-start: 1px solid var(--line); }
 }
 
+@container (max-width: 44rem) {
+  .lista-comun li { grid-template-columns: minmax(0, 1fr) auto; }
+  .lista-comun .comun-parte { grid-column: 2; grid-row: 1; }
+  .lista-comun .comun-cuenta { grid-column: 1 / -1; }
+}
+
 /* ---------- Teléfono ---------- */
 @media (max-width: 640px) {
   .solo-ancho, .solo-ancho-linea { display: none; }
   .solo-angosto { display: block; }
   .filtros, .filtros--lista, .dos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
-  .filtros .boton { grid-column: 1 / -1; }
+  .filtros .boton { grid-column: 1 / -1; justify-self: stretch; }
   .campo select, .campo input { padding-inline: var(--space-2); }
   .tres { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
   .tres .campo:first-child { grid-column: 1 / -1; }
@@ -445,9 +460,6 @@ a.menu-item[aria-current]:hover { background: var(--ink); }
   .matriz-tel li { display: flex; align-items: center; justify-content: space-between; border-block-end: 1px solid var(--line); font-size: .875rem; }
   .matriz-tel .celda { padding-inline-end: 0; }
   .matriz-tel .celda[aria-current] { padding-inline-end: var(--space-2); }
-  .lista-comun li { grid-template-columns: minmax(0, 1fr) auto; }
-  .lista-comun .comun-parte { grid-column: 2; grid-row: 1; }
-  .lista-comun .comun-cuenta { grid-column: 1 / -1; }
 
   .mov-fila { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: var(--space-2) var(--space-3); padding-block: var(--space-4); }
   .mov-que { grid-column: 1 / -1; grid-row: 1; }
@@ -463,4 +475,8 @@ a.menu-item[aria-current]:hover { background: var(--ink); }
   .lista-cajas strong, .lista-cajas .falta { grid-column: 1 / -1; }
   .dialogo { padding: var(--space-6) var(--space-4); }
   .dialogo .acciones .boton { flex: 1 1 auto; }
+}
+@media (max-width: 420px) { .filtros--lista { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 350px) {
+  .filtros, .dos, .tres, .lista-cajas li { grid-template-columns: minmax(0, 1fr); }
 }
