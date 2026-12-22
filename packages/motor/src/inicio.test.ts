@@ -5,6 +5,7 @@ import {
   TABLERO_INICIO_BASE,
   calcularMetricasVentasInicio,
   clasificarFranjaHoraria,
+  metricasVentasInicioDesdeAgregado,
   datosGuardarTableroInicio,
   mesAnteriorA,
   normalizarBloquesInicio,
@@ -84,6 +85,43 @@ describe('Inicio modular — lógica pura y aritmética entera (G6)', () => {
       ['mediodia', '2000000', 1],
       ['tarde', '0', 0],
       ['noche', '0', 0],
+    ]);
+  });
+
+  test('metricasVentasInicioDesdeAgregado conserva tickets, canal, medio, días y franjas desde el resumen SQL', () => {
+    const metricas = metricasVentasInicioDesdeAgregado(
+      '2026-11',
+      {
+        mes: { total_centavos: '160000', tickets: 2, total_tickets_positivos_centavos: '180000' },
+        anterior: { total_centavos: '100000', tickets: 1, total_tickets_positivos_centavos: '100000' },
+        dias: [{ dia: 2, importe_centavos: '150000' }, { dia: 5, importe_centavos: '10000' }],
+        medios: [
+          { medio_pago_id: 'm-1', importe_centavos: '150000', orden: '2026-11-02|a' },
+          { medio_pago_id: null, importe_centavos: '10000', orden: '2026-11-05|b' },
+        ],
+        franjas: [
+          { clave: 'manana', importe_centavos: '150000', tickets: 1 },
+          { clave: 'madrugada', importe_centavos: '0', tickets: 0 },
+        ],
+        tiene_horarios: true,
+      },
+      [{ id: 'm-1', nombre: 'Efectivo', canal: 'salon' }],
+    );
+
+    expect(metricas.total_mes_centavos).toBe('160000');
+    expect(metricas.tickets_mes).toBe(2);
+    expect(metricas.ticket_promedio_centavos).toBe('90000'); // 180000 / 2 tickets positivos, no 160000 / 2
+    expect(metricas.variacion_decimas).toBe(600);
+    expect(metricas.ticket_variacion_decimas).toBe(-100);
+    expect(metricas.mejor_dia).toEqual({ dia: 2, fecha: '2026-11-02', importe_centavos: '150000' });
+    expect(metricas.por_canal.map((c) => [c.clave, c.importe_centavos, c.porcentaje_decimas])).toEqual([
+      ['salon', '150000', 938], ['sin_asignar', '10000', 63],
+    ]);
+    expect(metricas.por_medio_pago.map((m) => [m.nombre, m.importe_centavos])).toEqual([
+      ['Efectivo', '150000'], ['Sin medio', '10000'],
+    ]);
+    expect(metricas.por_franja.map((f) => [f.clave, f.tickets, f.porcentaje_decimas])).toEqual([
+      ['manana', 1, 1000], ['mediodia', 0, 0], ['tarde', 0, 0], ['noche', 0, 0],
     ]);
   });
 
