@@ -5,6 +5,40 @@ import { completarIngreso, tokenDePrueba } from './ayudas';
 
 test.use({ locale: 'es-AR' });
 
+async function sinDesbordeHorizontal(page: Page, ancho: number) {
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho);
+  expect(await page.evaluate(() => window.innerWidth)).toBe(ancho);
+}
+
+function palabrasPartidasEnPantalla() {
+  const raiz = document.querySelector('.contenido');
+  if (!raiz) return ['sin contenido'];
+  const partidas: string[] = [];
+  const walker = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+  let nodo: Node | null;
+  while ((nodo = walker.nextNode())) {
+    const padre = nodo.parentElement;
+    if (!padre || padre.closest('.solo-lectores, .solo-lectura')) continue;
+    if (!(padre as HTMLElement).getClientRects().length) continue;
+    for (const coincidencia of (nodo.textContent ?? '').matchAll(/\S+/g)) {
+      if (coincidencia[0].length < 3) continue;
+      const inicio = coincidencia.index ?? 0;
+      const primero = document.createRange();
+      primero.setStart(nodo, inicio);
+      primero.setEnd(nodo, inicio + 1);
+      const ultimo = document.createRange();
+      ultimo.setStart(nodo, inicio + coincidencia[0].length - 1);
+      ultimo.setEnd(nodo, inicio + coincidencia[0].length);
+      const a = primero.getBoundingClientRect();
+      const b = ultimo.getBoundingClientRect();
+      if (a.width > 0 && b.width > 0 && Math.abs(a.top - b.top) > 1) {
+        partidas.push(`${coincidencia[0]} en ${padre.textContent?.trim().slice(0, 40)}`);
+      }
+    }
+  }
+  return partidas.slice(0, 20);
+}
+
 async function prepararLibroD(page: Page, nombre: string, cajaInicial: string) {
   await completarIngreso(page);
   const headers = { Authorization: `Bearer ${await tokenDePrueba(page)}` };
@@ -427,4 +461,182 @@ test('Mayor · debe, haber y saldo por naturaleza', async ({ page }, info) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await retiroBancario.getByText('saldo acreedor', { exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('banco-celular.png'), fullPage: true });
+});
+
+test('R1.3c (#203) · teléfono: asientos y renglones como tarjetas etiquetadas sin desborde', async ({ page }, info) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { headers, libro, caja, alquiler } = await prepararNegocioD(page);
+  const manualRes = await page.request.post(`/api/v1/libros/${encodeURIComponent(libro)}/asientos`, {
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+    data: {
+      fecha: '2026-11-12', tipo: 'manual', motivo: 'Pago alquiler inventado en tarjeta',
+      renglones: [
+        { cuenta_id: alquiler.id, debe: '80,00' },
+        { cuenta_id: caja.id, haber: '80,00' },
+      ],
+    },
+  });
+  expect(manualRes.status(), await manualRes.text()).toBe(201);
+  const manual = await manualRes.json() as { id: string; numero: number };
+  const reversaRes = await page.request.post(`/api/v1/asientos/${encodeURIComponent(manual.id)}/reversa`, {
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+    data: { fecha: '2026-11-12', motivo: 'Reversa en tarjeta inventada' },
+  });
+  expect(reversaRes.status(), await reversaRes.text()).toBe(201);
+  const reversa = await reversaRes.json() as { numero: number };
+
+  await page.goto(`/movimientos?libro=${encodeURIComponent(libro)}`);
+  const tabla = page.locator('table.mov-tabla-diario');
+  await expect(tabla).toBeVisible();
+  await expect(tabla.getByRole('columnheader')).toHaveText(['#', 'Fecha', 'Origen', 'Motivo', 'Importe', 'Acción']);
+  expect(await tabla.evaluate((el) => getComputedStyle(el).display)).toBe('table');
+  await expect(tabla.locator('.mov-dato-etiqueta').first()).toBeHidden();
+  const filas = await tabla.locator('tbody tr').count();
+  expect(filas).toBeGreaterThanOrEqual(7);
+  const filaManual = tabla.locator('tbody tr').filter({ hasText: 'Pago alquiler inventado en tarjeta' });
+  await expect(filaManual).toContainText(`Revertido por #${reversa.numero}`);
+  const filaReversa = tabla.locator('tbody tr').filter({ hasText: 'Reversa en tarjeta inventada' });
+  await expect(filaReversa).toContainText(`Reversa de #${manual.numero}`);
+  for (const width of [641, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/movimientos?libro=${encodeURIComponent(libro)}`);
+    expect(await tabla.evaluate((el) => getComputedStyle(el).display)).toBe('table');
+    await expect(tabla.locator('thead')).toBeVisible();
+    await expect(tabla.locator('.mov-dato-etiqueta').first()).toBeHidden();
+    await sinDesbordeHorizontal(page, width);
+  }
+
+  for (const { width, height } of [{ width: 375, height: 812 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/movimientos?libro=${encodeURIComponent(libro)}`);
+    await expect(page.getByRole('heading', { name: 'Movimientos del libro' })).toBeVisible();
+    await expect(tabla).toBeVisible();
+    expect(await tabla.evaluate((el) => getComputedStyle(el).display)).toBe('block');
+    await expect(tabla.locator('thead')).toBeHidden();
+    await expect(tabla.locator('tbody')).toHaveCSS('display', 'grid');
+    await sinDesbordeHorizontal(page, width);
+    expect(await page.evaluate(palabrasPartidasEnPantalla)).toEqual([]);
+
+    const filasTarjeta = tabla.locator('tbody tr');
+    await expect(filasTarjeta).toHaveCount(filas);
+    const datos = await filasTarjeta.evaluateAll((filasDom) => filasDom.map((fila) => {
+      const celdas = [...fila.children] as HTMLElement[];
+      const valorDe = (celda: HTMLElement) => {
+        const copia = celda.cloneNode(true) as HTMLElement;
+        copia.querySelectorAll('.mov-dato-etiqueta, .mov-dato-vacio').forEach((nodo) => nodo.remove());
+        return copia.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+      };
+      const rect = fila.getBoundingClientRect();
+      return {
+        display: getComputedStyle(fila).display,
+        ancho: rect.width,
+        alto: rect.height,
+        etiquetas: celdas.map((celda) => celda.querySelector('.mov-dato-etiqueta')?.textContent?.trim() ?? ''),
+        etiquetasVisibles: celdas.every((celda) => {
+          const etiqueta = celda.querySelector('.mov-dato-etiqueta') as HTMLElement | null;
+          if (!etiqueta) return false;
+          const r = etiqueta.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && getComputedStyle(etiqueta).display !== 'none';
+        }),
+        valores: celdas.map(valorDe),
+        celdasSinCorte: celdas.every((celda) => celda.scrollWidth <= celda.clientWidth + 1),
+        enlaces: [...fila.querySelectorAll('a')].map((a) => ({
+          href: a.getAttribute('href') ?? '',
+          texto: a.textContent?.trim() ?? '',
+          alto: a.getBoundingClientRect().height,
+        })),
+      };
+    }));
+    expect(datos).toHaveLength(filas);
+    const anchos = await tabla.evaluate((el) => {
+      const t = el.getBoundingClientRect();
+      const c = document.querySelector('.contenido')!.getBoundingClientRect();
+      return { tablaAncho: t.width, tablaDerecha: t.right, contenidoDerecha: c.right };
+    });
+    expect(anchos.tablaDerecha).toBeLessThanOrEqual(anchos.contenidoDerecha + 1);
+    for (const [indice, fila] of datos.entries()) {
+      expect(fila.display, `fila ${indice + 1} tarjeta`).toBe('grid');
+      expect(fila.etiquetasVisibles, `fila ${indice + 1} etiquetas visibles`).toBe(true);
+      expect(fila.etiquetas, `fila ${indice + 1} etiquetas`).toEqual([
+        'Asiento #', 'Fecha', 'Origen', 'Motivo', 'Importe', 'Acción',
+      ]);
+      expect(fila.valores[0], `fila ${indice + 1} número`).toMatch(/^\d+$/);
+      expect(fila.valores[1], `fila ${indice + 1} fecha`).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+      expect(fila.valores[4], `fila ${indice + 1} importe`).toMatch(/^\$ [\d.]+,\d{2}$/);
+      expect(fila.valores[5], `fila ${indice + 1} acción`).toBe('Abrir');
+      expect(fila.celdasSinCorte, `fila ${indice + 1} sin recorte`).toBe(true);
+      expect(fila.alto, `fila ${indice + 1} alto`).toBeGreaterThan(44);
+      expect(fila.ancho, `fila ${indice + 1} ancho`).toBeGreaterThan(250);
+      expect(fila.ancho).toBeLessThanOrEqual(anchos.tablaAncho + 1);
+      expect(fila.enlaces, `fila ${indice + 1} enlace`).toHaveLength(1);
+      expect(fila.enlaces[0].href).toContain(`/movimientos?libro=${libro}&asiento=`);
+      expect(fila.enlaces[0].alto, `fila ${indice + 1} alto táctil`).toBeGreaterThanOrEqual(44);
+    }
+
+    await expect(filaManual.locator('td').nth(2)).toContainText('Manual');
+    await expect(filaManual.locator('td').nth(3)).toContainText('Pago alquiler inventado en tarjeta');
+    await expect(filaManual.locator('td').nth(3)).toContainText(`Revertido por #${reversa.numero}`);
+    await expect(filaManual.locator('td').nth(4)).toHaveText(/^\s*Importe\s*\$ 80,00\s*$/);
+    await expect(filaReversa.locator('td').nth(2)).toContainText('Reversa');
+    await expect(filaReversa.locator('td').nth(4)).toHaveText(/^\s*Importe\s*\$ 80,00\s*$/);
+    const estiloImporte = await filaManual.locator('td').nth(4).evaluate((el) => {
+      const estilo = getComputedStyle(el);
+      return { textAlign: estilo.textAlign, fontFamily: estilo.fontFamily, whiteSpace: estilo.whiteSpace };
+    });
+    expect(estiloImporte.textAlign).toBe('right');
+    expect(estiloImporte.fontFamily).toContain('Mono');
+    expect(estiloImporte.whiteSpace).toBe('nowrap');
+
+    await page.screenshot({ path: info.outputPath(`movimientos-${width}-claro.png`), animations: 'disabled', fullPage: true });
+    await page.getByRole('button', { name: 'Cambiar a modo oscuro' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await sinDesbordeHorizontal(page, width);
+    expect(await page.evaluate(palabrasPartidasEnPantalla)).toEqual([]);
+    await page.screenshot({ path: info.outputPath(`movimientos-${width}-oscuro.png`), animations: 'disabled', fullPage: true });
+    await page.getByRole('button', { name: 'Cambiar a modo claro' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  }
+
+  // Abrir el asiento con teclado desde la tarjeta y ver los renglones como tarjetas etiquetadas.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`/movimientos?libro=${encodeURIComponent(libro)}`);
+  const accion = filaManual.getByRole('link', { name: 'Abrir', exact: true });
+  await accion.focus();
+  await expect(accion).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/movimientos\\?libro=${libro}&asiento=${manual.id}$`));
+  await expect(page.getByRole('heading', { level: 2, name: 'Pago alquiler inventado en tarjeta' })).toBeVisible();
+  await expect(tabla.locator('tr.mov-fila-activa')).toHaveCount(1);
+  await expect(tabla.locator('tr.mov-fila-activa')).toContainText('Pago alquiler inventado en tarjeta');
+
+  const renglones = page.locator('table.mov-tabla-renglones');
+  await expect(renglones).toBeVisible();
+  await expect(renglones.locator('thead')).toBeHidden();
+  await expect(renglones.locator('tbody tr')).toHaveCount(3);
+  const filaDebe = renglones.locator('tbody tr').first();
+  await expect(filaDebe.locator('.mov-dato-etiqueta')).toHaveText(['Cuenta', 'Debe', 'Haber']);
+  await expect(filaDebe.locator('td').nth(1)).toContainText('$ 80,00');
+  await expect(filaDebe.locator('td').nth(2).locator('.mov-dato-vacio')).toHaveText('—');
+  await expect(filaDebe.locator('td').nth(2).locator('.mov-dato-vacio')).toBeVisible();
+  const filaHaber = renglones.locator('tbody tr').nth(1);
+  await expect(filaHaber.locator('td').nth(1).locator('.mov-dato-vacio')).toBeVisible();
+  await expect(filaHaber.locator('td').nth(2)).toContainText('$ 80,00');
+  const filaTotal = renglones.locator('tbody tr.mov-fila-total');
+  await expect(filaTotal.locator('td').first()).toBeHidden();
+  await expect(filaTotal.locator('.mov-dato-etiqueta')).toHaveText(['Total debe', 'Total haber']);
+  await expect(filaTotal.locator('td').nth(1)).toContainText('$ 80,00');
+  await expect(filaTotal.locator('td').nth(2)).toContainText('$ 80,00');
+  const enlacesCuenta = renglones.locator('tbody tr:not(.mov-fila-total) a.enlace');
+  await expect(enlacesCuenta).toHaveCount(2);
+  for (const enlace of await enlacesCuenta.all()) {
+    await expect(enlace).toHaveAttribute('href', /^\/mayor\?/);
+    expect((await enlace.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  for (const etiqueta of await renglones.locator('.mov-dato-etiqueta').all()) {
+    await expect(etiqueta).toBeVisible();
+  }
+  await sinDesbordeHorizontal(page, 375);
+  expect(await page.evaluate(palabrasPartidasEnPantalla)).toEqual([]);
+  await page.screenshot({ path: info.outputPath('movimientos-detalle-375-claro.png'), animations: 'disabled', fullPage: true });
 });

@@ -940,6 +940,7 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .mov-reversa { display: grid; gap: var(--space-3); padding-block-start: var(--space-4); border-block-start: 1px solid var(--line); }
 .mov-fila-total td { font-weight: 500; border-block-start: 2px solid var(--ink); border-block-end: 0; }
 .mov-fila-activa { background: var(--piedra); }
+.mov-dato-etiqueta, .mov-dato-vacio { display: none; }
 .tabla-scroll { overflow-x: auto; }
 .arqueo-tabla { min-inline-size: 42rem; }
 .arqueo-tabla th { white-space: nowrap; }
@@ -966,6 +967,84 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
   .mov-campos-cabecera, .mov-renglon-grid, .res-dos-col { grid-template-columns: minmax(0, 1fr); }
   .mayor-tabla th, .mayor-tabla td { padding-inline: var(--space-2); }
   .mayor-tabla .mayor-saldo-leyenda { display: block; }
+}
+
+/* R1.3c (#203): en teléfono los asientos y sus renglones son tarjetas etiquetadas */
+@media (max-width: 640px) {
+  .tabla-fudo.mov-tabla { display: block; inline-size: 100%; border-collapse: separate; }
+  .mov-tabla thead { display: none; }
+  .mov-tabla tbody { display: grid; gap: var(--space-3); min-inline-size: 0; }
+  .mov-tabla tr {
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--piedra);
+  }
+  .mov-tabla td {
+    display: grid;
+    grid-template-columns: 5.25rem minmax(0, 1fr);
+    gap: var(--space-2);
+    align-items: baseline;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    font-size: .875rem;
+    overflow-wrap: anywhere;
+  }
+  .mov-tabla .mov-dato-etiqueta {
+    display: block;
+    grid-column: 1;
+    color: var(--ink-muted);
+    font: 500 10px/13px var(--font-mono);
+    letter-spacing: .08em;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .mov-tabla .mov-dato-vacio { display: block; grid-column: 2; color: var(--ink-muted); text-align: right; }
+  .mov-tabla td > div { grid-column: 2; min-inline-size: 0; }
+  .mov-tabla td > a.enlace { grid-column: 2; }
+  .mov-tabla td.tabla-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+  .mov-tabla-diario tr { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
+  .mov-tabla-diario tr.mov-fila-activa { border-color: var(--ink); }
+  .mov-tabla-diario td:nth-child(1),
+  .mov-tabla-diario td:nth-child(2) { display: flex; gap: 6px; align-items: baseline; min-inline-size: 0; }
+  .mov-tabla-diario td:nth-child(2) { justify-content: flex-end; white-space: nowrap; }
+  .mov-tabla-diario td:nth-child(n+3) { grid-column: 1 / -1; }
+  .mov-tabla-diario td:nth-child(5) {
+    padding-block-start: var(--space-2);
+    border-block-start: 1px solid var(--line);
+  }
+  .mov-tabla-diario td:nth-child(6) { align-items: center; }
+  .mov-tabla-diario td:nth-child(6) .enlace {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+
+  .mov-tabla-renglones tr { grid-template-columns: minmax(0, 1fr); }
+  .mov-tabla-renglones td { grid-column: 1 / -1; }
+  .mov-tabla-renglones td:nth-child(1) { align-items: start; }
+  .mov-tabla-renglones td > .enlace {
+    display: block;
+    align-self: start;
+    max-inline-size: 100%;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    overflow-wrap: anywhere;
+  }
+  .mov-tabla-renglones td:nth-child(2) {
+    padding-block-start: var(--space-2);
+    border-block-start: 1px solid var(--line);
+  }
+  .mov-tabla-renglones tr.mov-fila-total { border-color: var(--ink); }
+  .mov-tabla-renglones tr.mov-fila-total td:first-child { display: none; }
 }
 
 /* R1-E · Inicio del negocio modular */
