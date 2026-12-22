@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 22/12/2026, después de mergear #225 (importar movimientos desde planilla: motor, base, repetidas y mes cerrado, ficha #219).
+- **Actualizado:** 22/12/2026, después de mergear #231 (permisos por libro acotados a las membresías propias, ficha #229).
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -14,6 +14,9 @@
 ## Mergeado el 22/12
 | Qué | Issue | PR | Commit en `main` |
 |---|---|---|---|
+| Rendimiento/RLS: `libros_visibles_ids()` parte de las membresías propias en vez de llamar `tiene_permiso` por libro (migración `20261223100000_libros_visibles_acotado.sql`) | #229 | #231 | `63ceb92e8ef1` |
+| Pruebas: la medición de la paginación ya no depende del plan de Postgres | #227 | #228 | `da918dc53efb` |
+| Estado del proyecto al 22/12: fichas en curso y base de prueba pendiente (solo docs) | — | #230 | `70b2c5cc170c` |
 | Importar planilla: motor, base, repetidas por huella y mes cerrado (R1.4b) | #219 | #225 | `9c5e62e5e284` |
 | Importadores: lector propio de Excel `.xlsx` para planillas (2 de 2 de #218) | #218 | #224 | `e11ff56abfc5` |
 | Bandeja: control del lote de ventas en la misma transacción y ajustes de paginación | #222 | #226 | `d1bdfe6c9665` |
@@ -58,7 +61,7 @@ Sobre el #187, para quien retome:
 | Maquetas de R2 (bancos y billeteras), aprobadas por Cristian, con el Inicio y el menú lateral | #161 | #162 | `b254bb3271a3cc3b8bb67195dce65c101e5b61db` |
 | `docs/vision/fase-2.md`: compras de mercadería al gasto (5.1.01), ajuste de stock y propinas desde Mercado Pago | #178 | #179 | `be97b67e0e963fafb62c50329b16e3b86885780a` |
 
-Después del #177, Cristian volvió a correr «Actualizar base de pruebas» y **terminó bien** (corrida 50664525500): la base de prueba quedó al día en ese momento. Después entraron tres migraciones más; hoy está pendiente de actualizar (ver Entornos).
+Después del #177, Cristian volvió a correr «Actualizar base de pruebas» y **terminó bien** (corrida 50664525500): la base de prueba quedó al día en ese momento. Después entraron cuatro migraciones más; hoy está pendiente de actualizar (ver Entornos).
 
 ## Mergeado el 19/12 (después del traspaso)
 | Qué | Issue | PR | Commit en `main` |
@@ -78,17 +81,15 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
-| #220 | R1.4c · Importar movimientos desde planilla: pantalla de importación y menú | Prog - Opus 5.6 3K | En programación |
-| #221 | R1.4d · Importar movimientos desde planilla: lote en la bandeja, pases y confirmación | Prog - Deepseek 1214 | En programación |
-| #229 | Rendimiento: acotar los permisos por libro a las membresías del usuario | Prog - Opus 5.6 CF | En programación |
-| #209 | Ajustes chicos: texto de carga, número cortado en Resultado y un dato de prueba | Prog - Deepseek 1214 3 | En programación |
-| #227 | Prueba de rendimiento de la paginación inestable (54 filas contra 50) | Prog - Opus 5.6 CF | PR #228 en verificación final |
+| #220 | R1.4c · Importar movimientos desde planilla: pantalla de importación y menú | Prog - Opus 5.6 3K | PR #232 con las tres aprobaciones sobre `6217c54`; espera que entre antes #233 porque sus textos mandan a «Descartar» en la bandeja |
+| #221 | R1.4d · Importar movimientos desde planilla: lote en la bandeja, pases y confirmación | Prog - Deepseek 1214 | PR #233, 1.ª ronda con cambios pedidos; corrección en curso |
+| #209 | Ajustes chicos: texto de carga, número cortado en Resultado y un dato de prueba | Prog - Deepseek 1214 3 | Retomada, sin PR |
 
 Sobre importar planillas (#218, #219, #220, #221), para quien retome:
 - **Decisiones de Cristian del 22/12:** una fila cuenta como repetida solo si la anterior sigue vigente (pendiente o confirmada con asiento no revertido; una descartada o revertida no bloquea); se pueden hacer pases entre cuentas propias (nunca la misma cuenta contra sí misma) y hay «Descartar» por fila en el lote; se elige la hoja si el Excel trae varias y se aceptan planillas sin títulos («La primera fila son datos», columnas A, B…), con una sola columna de importe con signo.
 - **Decisiones anteriores:** 50 ítems por página en `/movimientos` y `/bandeja` (#216, PR #217); la confirmación en lote de ventas avisa cuántas filas quedan en otras páginas y pide un sí explícito antes de confirmar (#216/PR #217; el control de la huella en la misma transacción se cerró en #222/PR #226).
 - **Sin comprobar:** planillas guardadas por Excel, Google Sheets y LibreOffice reales.
-- **Para una ficha futura:** avisar en la vista previa si un pase viene por las dos puntas.
+- **Ficha futura:** avisar en la vista previa cuando un pase viene por las dos puntas.
 
 Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Qué pidió Cristian:** reorganizar la barra lateral en secciones (Mapa de movimientos, Finanzas con «Mis tenencias» y sus 7 subniveles, Contabilidad y reportes, Importadores, Conectores) y elegir empresa con foto, en la onda de una referencia visual que mandó, respetando el manual de marca.
@@ -99,7 +100,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 
 ## Lo que sigue
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
-   - **Base de prueba pendiente:** la última actualización fue la corrida 50664525500 (`39acadd`, 20/12); después entraron tres migraciones: `20261220100000_rendimiento_rls_indices.sql` (#187), `20261222120000_lote_huella_esperada.sql` (#226) y `20261222150000_importar_planilla.sql` (#225). Pendiente: Cristian corre «Actualizar base de pruebas»; hasta entonces la Bandeja publicada puede fallar.
+   - **Base de prueba pendiente:** la última actualización fue la corrida 50664525500 (`39acadd`, 20/12); faltan aplicar cuatro migraciones: `20261220100000_rendimiento_rls_indices.sql` (#187), `20261222120000_lote_huella_esperada.sql` (#226), `20261222150000_importar_planilla.sql` (#225) y `20261223100000_libros_visibles_acotado.sql` (#231). Pendiente: Cristian corre «Actualizar base de pruebas» desde `main`; hasta entonces la Bandeja publicada puede fallar.
    - Su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
    - Regla general: cada vez que entran migraciones nuevas hay que volver a correr ese action antes de probar (lo corre Cristian: el CTO no tiene permiso de `actions: write`).
 2. **Orden nuevo de Cristian (20/12/2026):** antes de los importadores de extractos de R2, se trabaja para que el ERP **se pueda usar a mano**. Los importadores se suman **de a uno** después. La primera ficha de ese tramo es el **menú lateral en la app real** (#180), que reemplaza los botones píldora del Inicio.
@@ -125,7 +126,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Prueba:**
   - Supabase finperz-prueba (pooler `aws-0-sa-east-1`) y Vercel finperz.vercel.app.
   - Alta solo por invitación (trigger `registro_solo_invitacion`).
-  - Base de prueba: la última actualización fue el 20/12 con «Actualizar base de pruebas» (corrida 50664525500, `39acadd`), ya con `--include-all`; desde entonces entraron las migraciones de #187, #226 y #225. Pendiente: Cristian corre «Actualizar base de pruebas»; hasta entonces la Bandeja publicada puede fallar.
+  - Base de prueba: la última actualización fue el 20/12 con «Actualizar base de pruebas» (corrida 50664525500, `39acadd`), ya con `--include-all`; faltan aplicar las migraciones `20261220100000`, `20261222120000`, `20261222150000` y `20261223100000`. Pendiente: Cristian corre «Actualizar base de pruebas» desde `main`; hasta entonces la Bandeja publicada puede fallar.
 - **El proyecto de Supabase de Raus no se toca.**
 - **Repositorio público** desde el 17/12: Actions es gratis.
   - Activados el secret scanning y la push protection.
