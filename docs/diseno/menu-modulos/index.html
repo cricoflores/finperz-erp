@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es-AR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Menú con módulos e Inicio con más aire · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+<div class="marco">
+  <div class="panel">
+    <header class="cabecera">
+      <span class="marca">finperz</span>
+      <div class="cabecera-cuenta">
+        <button class="boton boton--secundario boton--chico" type="button" data-en-app="Salir cierra la sesión, igual que hoy.">Salir</button>
+        <button class="selector-de-tema" type="button"></button>
+      </div>
+    </header>
+
+    <div class="disposicion-libro">
+      <div class="columna-menu">
+        <div class="selector-empresa">
+          <button class="selector-actual" type="button" aria-expanded="false" aria-controls="lista-empresas" aria-label="Café Ejemplo, empresa activa">
+            <span class="empresa-distintivo distintivo-tono-2" aria-hidden="true">CE</span>
+            <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
+            <svg class="flecha" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+          </button>
+          <div id="lista-empresas" class="selector-panel" hidden></div>
+        </div>
+        <button class="menu-boton" type="button" aria-expanded="false" aria-controls="menu-negocio">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
+          <span>Menú</span>
+        </button>
+        <nav id="menu-negocio" class="menu-nav" data-abierto="false" aria-label="Menú del negocio"></nav>
+      </div>
+      <main class="contenido" id="contenido" tabindex="-1"></main>
+    </div>
+  </div>
+  <a class="flotante-finanzas" href="#" data-en-app="Mis finanzas se abre igual que hoy.">Mis finanzas</a>
+
+  <details class="estados">
+    <summary>Maqueta con datos inventados · Ir a un estado</summary>
+    <ul>
+      <li><a href="#inicio">Inicio nuevo</a></li>
+      <li><a href="#inicio-octubre">Inicio con franja horaria</a></li>
+      <li><a href="#inicio-sin-ventas">Inicio de un mes sin ventas</a></li>
+      <li><a href="#empresas">Selector de empresas abierto</a></li>
+      <li><a href="#menu-desplegado">Menú desplegado</a></li>
+      <li><a href="#personalizar">Personalizar menú</a></li>
+      <li><a href="#personalizar-oculto">Un ítem oculto</a></li>
+      <li><a href="#personalizar-aviso">Aviso de saldo</a></li>
+      <li><a href="#personalizar-movimientos">Aviso de movimientos</a></li>
+    </ul>
+  </details>
+</div>
+
+<p class="nota-app" role="status" aria-live="polite"></p>
+
+<dialog class="aviso-saldo" aria-labelledby="aviso-titulo" aria-describedby="aviso-texto">
+  <p class="etiqueta" id="aviso-etiqueta"></p>
+  <h2 id="aviso-titulo"></h2>
+  <div id="aviso-dato"></div>
+  <p id="aviso-texto">Si lo ocultás no se borra nada: sigue contando en el libro, en el resultado y en el cierre. Solo deja de verse en el menú, y podés volver a mostrarlo cuando quieras.</p>
+  <div class="acciones">
+    <button class="boton boton--secundario" type="button" id="aviso-dejar">Dejarlo visible</button>
+    <button class="boton boton--tinta" type="button" id="aviso-ocultar">Ocultar igual</button>
+  </div>
+</dialog>
+</body>
+</html>
