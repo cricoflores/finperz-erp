@@ -219,6 +219,12 @@ beforeAll(async () => {
         ${permisoAgente}, ${dueno.id}, ${dueno.id})`;
     await bd`insert into public.menu_empresa (libro_id, items_ocultos, actualizado_por)
       values (${libroCafeId}, array['cheques-terceros'], ${dueno.id})`;
+    const [{ id: sucursalG5 }] = await bd<{ id: string }[]>`
+      insert into public.sucursales (libro_id, nombre, orden) values (${libroCafeId}, 'Sucursal G5', 1) returning id`;
+    const [{ id: turnoG5 }] = await bd<{ id: string }[]>`
+      insert into public.turnos (libro_id, nombre, orden) values (${libroCafeId}, 'Turno G5', 1) returning id`;
+    await bd`insert into public.mapeo_cajas_fudo (libro_id, caja_fudo, sucursal_id, turno_id)
+      values (${libroCafeId}, 'Caja G5', ${sucursalG5}, ${turnoG5})`;
     await bd`insert into public.presupuestos_personales (libro_id, cuenta_id, mes, monto_centavos, actualizado_por)
       select ${libroCafeId}, id, '2026-03-01', 100000, ${dueno.id}
       from public.cuentas where libro_id = ${libroCafeId} and id <> ${cuentaConMovimientos} limit 1`;
@@ -356,6 +362,12 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.cuentas_uso_mixto').toHaveLength(0);
   expect(await bd`select id from public.periodos where libro_id = ${libroCafeId}`,
     'aislamiento de public.periodos').toHaveLength(0);
+  expect(await bd`select id from public.sucursales where libro_id = ${libroCafeId}`,
+    'aislamiento de public.sucursales').toHaveLength(0);
+  expect(await bd`select id from public.turnos where libro_id = ${libroCafeId}`,
+    'aislamiento de public.turnos').toHaveLength(0);
+  expect(await bd`select id from public.mapeo_cajas_fudo where libro_id = ${libroCafeId}`,
+    'aislamiento de public.mapeo_cajas_fudo').toHaveLength(0);
   expect(await bd`select libro_id from public.stock_inicial where libro_id = ${libroCafeId}`,
     'aislamiento de public.stock_inicial').toHaveLength(0);
   expect(await bd`select libro_id from public.aperturas where libro_id = ${libroCafeId}`,
