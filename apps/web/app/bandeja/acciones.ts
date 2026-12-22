@@ -1,6 +1,6 @@
 'use server';
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { centavosDesdeDecimal, consultarAlcanceLoteFudo, consultarBandeja, ejecutarComando, ErrorOperacion } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -122,4 +122,80 @@ export async function elegirMes(campos: FormData) {
   const libro = String(campos.get('libro') ?? '');
   const mes = String(campos.get('mes') ?? '');
   redirect(`/bandeja?${new URLSearchParams({ libro, mes })}`);
+}
+
+function clavePorFila(clave: string, propuestaId: string) {
+  const h = createHash('sha256').update(`${clave}:${propuestaId}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+export async function guardarYConfirmarLote(_: string | null, campos: FormData): Promise<string | null> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  const libro_id = String(campos.get('libro_id') ?? '');
+  const importacion_id = String(campos.get('importacion_id') ?? '');
+  const pagina = String(campos.get('pagina') ?? '');
+  const clave = String(campos.get('clave') || randomUUID());
+  let asignaciones: { id: string; cuenta: string }[];
+  try {
+    asignaciones = JSON.parse(String(campos.get('asignaciones') ?? '[]')) as { id: string; cuenta: string }[];
+  } catch {
+    return 'No pudimos leer las cuentas elegidas.';
+  }
+  try {
+    // Las cuentas elegidas en la fila se guardan con corregir_propuesta; después se confirma el lote entero.
+    for (const { id, cuenta } of asignaciones) {
+      if (!cuenta) continue;
+      await ejecutarComando(persona, 'corregir_propuesta', clavePorFila(clave, id), {
+        propuesta_id: id, contrapartida_id: cuenta,
+      });
+    }
+    const bandeja = await consultarBandeja(persona, libro_id, 'pendiente', { pagina });
+    const lote = bandeja.lotes_planilla?.find((l) => l.importacion_id === importacion_id);
+    if (lote) {
+      const enPagina = bandeja.propuestas.filter((p) => p.importacion_id === importacion_id
+        && p.formato === 'planilla_generica' && p.contrapartida_id).length;
+      if (lote.con_cuenta > enPagina && campos.get('alcance_confirmado') !== 'si') {
+        revalidatePath('/bandeja');
+        return `Hay ${lote.con_cuenta - enPagina} filas con cuenta en otras páginas: en esta página hay ${enPagina}, `
+          + `en otras páginas hay ${lote.con_cuenta - enPagina} y en total hay ${lote.con_cuenta}. Volvé a confirmar todo el lote.`;
+      }
+    }
+    await ejecutarComando(persona, 'confirmar_lote_planilla', clave, { libro_id, importacion_id });
+  } catch (error) {
+    if (error instanceof ErrorOperacion) {
+      if (error.codigo === 'sin_sesion') redirect('/entrar');
+      if (error.codigo === 'conflicto') revalidatePath('/bandeja');
+      return error.message;
+    }
+    return 'No pudimos confirmar el lote. Probá de nuevo.';
+  }
+  revalidatePath('/bandeja');
+  revalidatePath('/');
+  revalidatePath('/cierre');
+  revalidatePath('/movimientos');
+  revalidatePath('/mayor');
+  revalidatePath('/resultado');
+  return null;
+}
+
+export async function descartarPropuestaPlanilla(_: string | null, campos: FormData): Promise<string | null> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  const libro_id = String(campos.get('libro_id') ?? '');
+  const propuesta_id = String(campos.get('propuesta_id') ?? '');
+  const clave = String(campos.get('clave') || randomUUID());
+  try {
+    await ejecutarComando(persona, 'descartar_propuesta_planilla', clave, { libro_id, propuesta_id });
+  } catch (error) {
+    if (error instanceof ErrorOperacion) {
+      if (error.codigo === 'sin_sesion') redirect('/entrar');
+      if (error.codigo === 'conflicto') revalidatePath('/bandeja');
+      return error.message;
+    }
+    return 'No pudimos descartar la fila. Probá de nuevo.';
+  }
+  revalidatePath('/bandeja');
+  revalidatePath('/');
+  return null;
 }
