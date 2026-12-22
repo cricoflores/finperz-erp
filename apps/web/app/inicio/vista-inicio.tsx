@@ -414,7 +414,7 @@ export function InicioModular({
           </form>
           <button
             type="button"
-            className="boton boton--chico"
+            className="boton boton--secundario boton--chico"
             aria-pressed={editando}
             onClick={() => {
               setEditando((v) => !v);
