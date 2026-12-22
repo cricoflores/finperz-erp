@@ -49,6 +49,9 @@ function hrefParaEmpresa(ruta: string, consulta: string, empresa: EmpresaVisible
   if (ruta === '/configuracion/cuentas/nueva' && !empresa.esDueno) {
     return `/?sujeto=${encodeURIComponent(empresa.sujetoId)}`;
   }
+  if (ruta === '/configuracion/personalizar-menu' && !empresa.esDueno) {
+    return `/?sujeto=${encodeURIComponent(empresa.sujetoId)}`;
+  }
   const parametros = new URLSearchParams(consulta);
   parametros.delete('sujeto');
   parametros.set('libro', empresa.libroId);

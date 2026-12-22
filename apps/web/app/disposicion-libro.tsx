@@ -37,7 +37,14 @@ export async function DisposicionLibro({
   }));
   const menu = (
     <SelectorEmpresas empresas={empresas} activaId={libroId}>
-      <MenuLateral libroId={libroId} sujetoId={sujetoId} pendientes={cantidad} esDueno={dueno} mes={mes} />
+      <MenuLateral
+        libroId={libroId}
+        sujetoId={sujetoId}
+        pendientes={cantidad}
+        esDueno={dueno}
+        itemsOcultos={activo?.itemsOcultos ?? []}
+        mes={mes}
+      />
     </SelectorEmpresas>
   );
   return (

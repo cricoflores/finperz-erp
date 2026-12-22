@@ -1,0 +1,36 @@
+/* Personalizar menú (M4 · #245). Hoja propia, sin tocar estilos.css. */
+.personalizar-menu { display: grid; gap: var(--space-6); }
+.personalizar-menu:focus { outline: none; }
+.personalizar-menu .personalizar-menu-encabezado { display: grid; gap: var(--space-2); }
+.personalizar-menu .titulo { margin: 0; }
+.personalizar-menu .bajada { margin: 0; max-inline-size: 42rem; color: var(--ink-muted); }
+.personalizar-menu .personalizar-menu-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); min-block-size: 2.75rem; }
+.personalizar-menu .resultado { margin: 0; min-block-size: 1.5rem; font-size: .875rem; font-weight: 500; }
+.personalizar-menu .tarjeta { padding: var(--space-6); gap: var(--space-4); }
+.personalizar-menu .tarjeta h2 { margin: 0; font-size: 1.125rem; font-weight: 500; line-height: 1.5rem; }
+.personalizar-menu .lista-menu { list-style: none; margin: 0; padding: 0; display: grid; }
+.personalizar-menu .lista-menu li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); min-block-size: 60px; padding-block: var(--space-2); border-block-end: 1px solid var(--line); }
+.personalizar-menu .lista-menu li:last-child { border: 0; }
+.personalizar-menu .lista-menu .que { display: grid; gap: 2px; min-inline-size: 0; }
+.personalizar-menu .lista-menu .que small { color: var(--ink-muted); font-size: .8125rem; line-height: 1.125rem; }
+.personalizar-menu .lista-menu [data-oculto="si"] .que > span { color: var(--ink-muted); text-decoration: line-through; }
+.personalizar-menu .lista-menu .boton { min-inline-size: 6.5rem; }
+
+.personalizar-menu .aviso-saldo { inline-size: min(32rem, calc(100vw - 2 * var(--space-4))); max-block-size: calc(100svh - 2 * var(--space-4)); overflow: auto; padding: var(--space-8); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--piedra-raised); color: var(--ink); }
+.personalizar-menu .aviso-saldo[open] { display: grid; gap: var(--space-4); }
+.personalizar-menu .aviso-saldo::backdrop { background: var(--piedra); opacity: .8; }
+[data-theme="light"] .personalizar-menu .aviso-saldo::backdrop { background: var(--ink); opacity: .55; }
+.personalizar-menu .aviso-saldo h2 { margin: 0; font-size: 1.75rem; font-weight: 400; line-height: 1.2; letter-spacing: -.02em; }
+.personalizar-menu .aviso-saldo .etiqueta { margin: 0; }
+.personalizar-menu .aviso-saldo .ayuda { margin: 0; }
+.personalizar-menu .aviso-saldo .dato { margin: 0; font-size: 2rem; font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -.03em; line-height: 1.2; white-space: nowrap; }
+.personalizar-menu .aviso-saldo .acciones { justify-content: end; margin-block-start: var(--space-2); }
+
+@media (max-width: 640px) {
+  .personalizar-menu { gap: var(--space-4); }
+  .personalizar-menu .tarjeta { padding: var(--space-6) var(--space-4); }
+  .personalizar-menu .lista-menu li { gap: var(--space-3); }
+  .personalizar-menu .aviso-saldo { padding: var(--space-6) var(--space-4); }
+  .personalizar-menu .aviso-saldo .acciones { justify-content: stretch; }
+  .personalizar-menu .aviso-saldo .acciones .boton { flex: 1 1 100%; }
+}
