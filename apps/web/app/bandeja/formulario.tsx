@@ -185,8 +185,11 @@ export function CostoConsumo() {
   );
 }
 
-export function FormularioLote({ libroId, mes, dias, observados }: {
-  libroId: string; mes: string; dias: number; observados: number;
+export function FormularioLote({
+  libroId, mes, dias, observados, huella: alcance, propuestas, propuestasFuera, diasFuera, nombreMes, fechas, neto,
+}: {
+  libroId: string; mes: string; dias: number; observados: number; huella: string; propuestas: number;
+  propuestasFuera: number; diasFuera: number; nombreMes: string; fechas: string; neto: string;
 }) {
   const [error, accion, enviando] = useActionState(confirmarLote, null);
   const [clave, setClave] = useState('');
@@ -205,7 +208,13 @@ export function FormularioLote({ libroId, mes, dias, observados }: {
       <input type="hidden" name="clave" value={clave} readOnly />
       <input type="hidden" name="libro_id" value={libroId} />
       <input type="hidden" name="mes" value={mes} />
+      <input type="hidden" name="alcance" value={alcance} />
+      <input type="hidden" name="fuera" value={propuestasFuera} />
       <h2 id="lote-titulo">Resúmenes diarios de Fudo</h2>
+      <p>
+        <strong>Mes: {nombreMes}.</strong> {dias === 1 ? '1 día' : `${dias} días`} sin observaciones ({fechas}),{' '}
+        con {propuestas === 1 ? '1 propuesta' : `${propuestas} propuestas`} por un neto de <strong>{neto}</strong>.
+      </p>
       <p className="ayuda">
         {observados > 0
           ? (observados === 1
@@ -214,6 +223,20 @@ export function FormularioLote({ libroId, mes, dias, observados }: {
           : 'No hay días con observaciones en este mes. '}
         Se genera un asiento resumen por cada día sin observaciones. Los gastos, retiros y otros movimientos siguen resolviéndose como siempre.
       </p>
+      {propuestasFuera > 0 && (
+        <div className="aviso" role="note">
+          <p>
+            {propuestasFuera === 1 ? '1 de esas propuestas está' : `${propuestasFuera} de esas propuestas están`} en otras páginas
+            {' '}y no la{propuestasFuera === 1 ? '' : 's'} estás viendo ({diasFuera === 1 ? '1 día' : `${diasFuera} días`}).
+          </p>
+          <CamposActivos>
+            <label className="casilla">
+              <input type="checkbox" name="alcance_confirmado" value="si" required />
+              Quiero confirmar todo el alcance, también lo que está en otras páginas.
+            </label>
+          </CamposActivos>
+        </div>
+      )}
       <div className="bandeja-botones">
         <button className="boton boton--tinta" name="accion" value="confirmar_lote" disabled={enviando}>
           Confirmar resúmenes sin observaciones ({dias} {dias === 1 ? 'día' : 'días'})

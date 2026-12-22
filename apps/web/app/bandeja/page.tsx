@@ -1,5 +1,5 @@
 import {
-  consultarBandeja, consultarDesvioMp, consultarLoteResumenesFudo, consultarPermiso, ErrorOperacion, listarCuentas,
+  consultarAlcanceLoteFudo, consultarBandeja, consultarDesvioMp, consultarPermiso, ErrorOperacion, listarCuentas,
   listarPersonasParaSalida, listarPropuestas,
 } from '@finperz/motor';
 import Link from 'next/link';
@@ -7,8 +7,10 @@ import { redirect } from 'next/navigation';
 
 import { leerPersona } from '../../auth/sesion';
 import { DisposicionLibro } from '../disposicion-libro';
+import { formatearCentavos, nombreMes } from '../formato-dinero';
 import { VistaDeSesion } from '../historial';
 import { listarLibrosVisibles } from '../libro-actual';
+import { Paginacion, RangoVisible } from '../paginacion';
 import { enArgentino } from '../tablero';
 import { elegirMes } from './acciones';
 import {
@@ -172,17 +174,17 @@ function AvisosMercadoPago({ avisos, libro, mes }: { avisos: Aviso[]; libro: str
   );
 }
 
-export default async function PaginaBandeja({ searchParams }: { searchParams: Promise<{ libro?: string; mes?: string; vista?: string }> }) {
+export default async function PaginaBandeja({ searchParams }: { searchParams: Promise<{ libro?: string; mes?: string; vista?: string; pagina?: string }> }) {
   const persona = await leerPersona();
   if (!persona) redirect('/entrar');
-  const { libro, mes: mesPedido, vista } = await searchParams;
+  const { libro, mes: mesPedido, vista, pagina } = await searchParams;
   const libros = await listarLibrosVisibles(persona);
   const activo = libro ? libros.find((l) => l.libroId === libro) : libros[0];
   if (!activo) redirect('/');
 
   const resueltos = vista === 'resueltos';
   const [bandeja, cuentasLibro, puedeResolver, personasSalida] = await Promise.all([
-    consultarBandeja(persona, activo.libroId, resueltos ? 'confirmada' : 'pendiente'),
+    consultarBandeja(persona, activo.libroId, resueltos ? 'confirmada' : 'pendiente', { pagina }),
     listarCuentas(persona, activo.libroId),
     consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
       if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
@@ -194,11 +196,13 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
     ? mesPedido : (bandeja.ultimo_mes ?? mesArgentino());
   const [{ avisos }, lote] = await Promise.all([
     consultarDesvioMp(persona, activo.libroId, mes),
-    puedeResolver ? consultarLoteResumenesFudo(persona, activo.libroId, mes) : Promise.resolve(null),
+    puedeResolver && !resueltos
+      ? consultarAlcanceLoteFudo(persona, activo.libroId, mes, bandeja.propuestas.map((p) => p.id)) : Promise.resolve(null),
   ]);
   const cuentas = cuentasLibro.filter((c) => c.activa && c.imputable && c.moneda === activo.monedaBase);
   const filas = bandeja.propuestas;
   const ruta = `/bandeja?${new URLSearchParams({ libro: activo.libroId, mes })}`;
+  const rutaVista = resueltos ? `${ruta}&vista=resueltos` : ruta;
 
   return (
     <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes} mes={mes}>
@@ -223,9 +227,13 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
         </nav>
         {lote && lote.elegibles.length > 0 && (
           <section className="tarjeta bandeja-lote" aria-labelledby="lote-titulo">
-            <FormularioLote libroId={activo.libroId} mes={mes} dias={lote.elegibles.length} observados={lote.observados.length} />
+            <FormularioLote key={`${mes}-${bandeja.pagina}`} libroId={activo.libroId} mes={mes} dias={lote.elegibles.length}
+              observados={lote.observados.length} huella={lote.huella} propuestas={lote.propuestas}
+              propuestasFuera={lote.propuestas_fuera} diasFuera={lote.dias_fuera}
+              nombreMes={nombreMes(mes)} fechas={lote.elegibles.map(enArgentino).join(', ')} neto={formatearCentavos(lote.neto_centavos)} />
           </section>
         )}
+        {bandeja.total_paginas > 1 && <RangoVisible {...bandeja} />}
         <div className="bandeja-listado">
           {filas.map((propuesta) =>
             <TarjetaPropuesta key={propuesta.id} propuesta={propuesta} libro={activo.libroId} cuentas={cuentas} personas={personasSalida} puedeResolver={puedeResolver} />)}
@@ -233,6 +241,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
             <p className="tarjeta">{resueltos ? 'Todavía no hay propuestas confirmadas.' : 'No queda nada para revisar.'}</p>
           )}
         </div>
+        <Paginacion {...bandeja} enlace={(n) => (n > 1 ? `${rutaVista}&pagina=${n}` : rutaVista)} />
         <AvisosMercadoPago avisos={avisos} libro={activo.libroId} mes={mes} />
       </VistaDeSesion>
     </DisposicionLibro>

@@ -1,7 +1,7 @@
 'use server';
 
 import { randomUUID } from 'node:crypto';
-import { centavosDesdeDecimal, ejecutarComando, ErrorOperacion } from '@finperz/motor';
+import { centavosDesdeDecimal, consultarAlcanceLoteFudo, ejecutarComando, ErrorOperacion } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
@@ -91,6 +91,15 @@ export async function confirmarLote(_: string | null, campos: FormData): Promise
   const mes = String(campos.get('mes') ?? '');
   const clave = String(campos.get('clave') || randomUUID());
   try {
+    // Se confirma solo lo que la persona leyó: si el lote cambió, o abarca filas de otras páginas, no alcanza con el clic.
+    const { huella } = await consultarAlcanceLoteFudo(persona, libro_id, mes);
+    if (huella !== campos.get('alcance')) {
+      revalidatePath('/bandeja');
+      return 'El lote cambió mientras lo mirabas y no se confirmó con este clic. Revisá los datos y volvé a confirmar.';
+    }
+    if (campos.get('fuera') !== '0' && campos.get('alcance_confirmado') !== 'si') {
+      return 'Hay propuestas del lote en otras páginas. Marcá que querés confirmar todo el alcance.';
+    }
     await ejecutarComando(persona, 'confirmar_resumenes_ventas_fudo_lote', clave, { libro_id, mes });
   } catch (error) {
     if (error instanceof ErrorOperacion) {
