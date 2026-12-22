@@ -174,6 +174,13 @@ function AvisosMercadoPago({ avisos, libro, mes }: { avisos: Aviso[]; libro: str
   );
 }
 
+// Hasta cinco días se nombran; con más, alcanza con el primero, el último y cuántos son.
+function resumirFechas(fechas: string[]) {
+  if (fechas.length <= 5) return fechas.map(enArgentino).join(', ');
+  const [desde, hasta] = [fechas[0], fechas[fechas.length - 1]].map((f) => enArgentino(f).slice(0, 5));
+  return `del ${desde} al ${hasta}, ${fechas.length} días`;
+}
+
 export default async function PaginaBandeja({ searchParams }: { searchParams: Promise<{ libro?: string; mes?: string; vista?: string; pagina?: string }> }) {
   const persona = await leerPersona();
   if (!persona) redirect('/entrar');
@@ -227,10 +234,10 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
         </nav>
         {lote && lote.elegibles.length > 0 && (
           <section className="tarjeta bandeja-lote" aria-labelledby="lote-titulo">
-            <FormularioLote key={`${mes}-${bandeja.pagina}`} libroId={activo.libroId} mes={mes} dias={lote.elegibles.length}
+            <FormularioLote key={`${mes}-${bandeja.pagina}`} libroId={activo.libroId} mes={mes} pagina={bandeja.pagina} dias={lote.elegibles.length}
               observados={lote.observados.length} huella={lote.huella} propuestas={lote.propuestas}
               propuestasFuera={lote.propuestas_fuera} diasFuera={lote.dias_fuera}
-              nombreMes={nombreMes(mes)} fechas={lote.elegibles.map(enArgentino).join(', ')} neto={formatearCentavos(lote.neto_centavos)} />
+              nombreMes={nombreMes(mes)} fechas={resumirFechas(lote.elegibles)} neto={formatearCentavos(lote.neto_centavos)} />
           </section>
         )}
         {bandeja.total_paginas > 1 && <RangoVisible {...bandeja} />}

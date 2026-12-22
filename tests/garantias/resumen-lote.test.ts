@@ -5,9 +5,10 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { herramientasMcp } from '../../apps/web/app/operaciones';
 import { POST as confirmarLoteApi } from '../../apps/web/app/api/v1/libros/[id]/ventas-fudo/resumen-lote/route';
+import { consultarAlcanceLoteFudo } from '../../packages/motor/src/index';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import {
-  comoUsuarioSQL, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion,
+  comoUsuarioSQL, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion,
 } from './entorno';
 
 let titular: Sesion;
@@ -36,8 +37,8 @@ async function mutar(tx: TransaccionPrueba, firma: string, original: string, cam
   await tx.unsafe(definicion.replace(original, cambio));
 }
 
-async function preparar(tx: TransaccionPrueba) {
-  await comoUsuarioSQL(tx, titular.id, { actor_tipo: 'persona', canal: 'api' });
+async function preparar(tx: TransaccionPrueba, persona = titular.id) {
+  await comoUsuarioSQL(tx, persona, { actor_tipo: 'persona', canal: 'api' });
   await comando(tx, 'responder_vos', { nombre: 'Titular Ejemplo', profesionales: [] });
   await comando(tx, 'responder_finanzas', { lleva_finanzas_personales: false });
   const { respuesta: negocio } = await comando(tx, 'responder_negocio', {
@@ -395,5 +396,186 @@ test('G3: una falla forzada en el último día deshace todo el lote y el control
       '    v_resultado := finperz_privado.confirmar_resumen_ventas_fudo(p_libro, v_fecha_txt::date);',
       "    begin\n      v_resultado := finperz_privado.confirmar_resumen_ventas_fudo(p_libro, v_fecha_txt::date);\n    exception when others then\n      v_resultado := '{}'::jsonb;\n    end;");
     await expect(comprobar(tx)).rejects.toThrow();
+  });
+});
+
+// #222: huella_esperada. Lo que se confirma es lo que la persona leyó, controlado en la misma transacción.
+const FIRMA_HUELLA = 'finperz_privado.confirmar_resumenes_ventas_fudo_lote(uuid,date,text)';
+const CAMBIO = { code: 'FZ409', constraint_name: 'resumen_lote_cambio' };
+
+async function huellaDelLote(tx: TransaccionPrueba, libro: string) {
+  const { elegibles } = await consultarLote(tx, libro);
+  const [{ huella }] = await tx<{ huella: string }[]>`
+    select public.huella_resumenes_ventas_fudo_lote(${libro}::uuid, ${JSON.stringify(elegibles)}::text::jsonb) as huella`;
+  return huella;
+}
+
+const asientosDe = (tx: TransaccionPrueba, libro: string) =>
+  tx<{ fecha: string }[]>`select fecha::text as fecha from public.asientos where libro_id = ${libro} order by fecha`;
+
+test('#222: la pantalla y la API comparten huella; anulación, observado y neto cero; reintento y contrato sin huella', async () => {
+  const persona = await entrar(`alcance-lote-${randomUUID()}@example.com`, true);
+  const comoPersona = <T>(hacer: (tx: TransaccionPrueba) => Promise<T>) => conPostgres((bd) => bd.begin(async (tx) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    return hacer(tx);
+  })) as Promise<T>;
+  const libro = await comoPersona(async (tx) => {
+    const n = await preparar(tx, persona.id);
+    await importarVentas(tx, n.libro, [
+      { fecha: '2026-11-02', importe: '10000', ventaId: 'A-1' },
+      { fecha: '2026-11-03', importe: '10000', ventaId: 'A-2' },
+      { fecha: '2026-11-03', importe: '2000', sentido: 'salida', tipo: 'anulacion', ventaId: 'A-2-A' },
+      { fecha: '2026-11-04', importe: '3000', ventaId: 'A-3' },
+      { fecha: '2026-11-04', importe: '3000', sentido: 'salida', tipo: 'anulacion', ventaId: 'A-3-A' },
+      { fecha: '2026-11-05', importe: '7000', requiereIa: true, ventaId: 'A-4' },
+    ]);
+    return n.libro;
+  });
+  const actor = { id: persona.id, contexto: { actor_tipo: 'persona', canal: 'app' }, confirmarSegundoFactor: async () => {} } as const;
+  const alcance = await consultarAlcanceLoteFudo(actor, libro, '2026-11');
+  expect(alcance).toMatchObject({
+    elegibles: ['2026-11-02', '2026-11-03', '2026-11-04'], observados: ['2026-11-05'], propuestas: 5, neto_centavos: '18000',
+  });
+  expect(alcance.huella).toMatch(/^[0-9a-f]{32}$/);
+  expect(await comoPersona((tx) => huellaDelLote(tx, libro))).toBe(alcance.huella);
+  // La seguridad por fila vale también para la función nueva: otra persona no obtiene la huella.
+  await enTransaccionDePrueba(async (tx) => {
+    await comoUsuarioSQL(tx, lector.id, { actor_tipo: 'persona', canal: 'api' });
+    const [fila] = await tx`select public.huella_resumenes_ventas_fudo_lote(${libro}::uuid, '["2026-11-02"]'::jsonb) as huella`;
+    expect(fila.huella).toBe('');
+  });
+
+  const pedir = (extra: object, estado: number, clave: string = randomUUID()) => conEstado(confirmarLoteApi(
+    solicitud(persona.token, `/libros/${libro}/ventas-fudo/resumen-lote`, 'POST', { mes: '2026-11', ...extra }, clave), contexto(libro)), estado);
+  await pedir({ huella_esperada: 'cualquiera' }, 400);
+  const rechazo = await pedir({ huella_esperada: 'a'.repeat(32) }, 409);
+  expect(JSON.stringify(rechazo)).toContain('El lote cambió mientras lo mirabas y no se confirmó nada.');
+  expect(await comoPersona((tx) => asientosDe(tx, libro))).toEqual([]);
+
+  const clave = randomUUID();
+  const hecho = await pedir({ huella_esperada: alcance.huella }, 200, clave);
+  const caja = await comoPersona((tx) => tx<{ saldo: string }[]>`
+    select sum(r.debe - r.haber)::text as saldo from public.renglones r
+    join public.cuentas c on c.id = r.cuenta_id where c.libro_id = ${libro} and c.codigo = '1.1.01.01'`);
+  expect(caja[0].saldo, 'El total mostrado es lo que entra en Caja.').toBe(alcance.neto_centavos);
+  const asientos = await comoPersona((tx) => asientosDe(tx, libro));
+  expect(asientos.map((a) => a.fecha), 'El día que da cero no genera asiento.').toEqual(['2026-11-02', '2026-11-03']);
+
+  // El lote ya no es el mismo, pero el reintento con la misma clave devuelve lo que se hizo.
+  await comoPersona((tx) => importarVentas(tx, libro, [{ fecha: '2026-11-06', importe: '4000', ventaId: 'A-5' }]));
+  expect(await pedir({ huella_esperada: alcance.huella }, 200, clave)).toEqual(hecho);
+  await pedir({ huella_esperada: alcance.huella }, 409);
+  expect(await comoPersona((tx) => asientosDe(tx, libro))).toEqual(asientos);
+  // Sin huella, el contrato es el de siempre: confirma lo que haya.
+  await pedir({}, 200);
+  expect((await comoPersona((tx) => asientosDe(tx, libro))).at(-1)).toEqual({ fecha: '2026-11-06' });
+}, 60_000);
+
+test('#222: con huella, un lector y un mes cerrado reciben el rechazo de siempre', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    const n = await preparar(tx);
+    await importarVentas(tx, n.libro, [{ fecha: '2026-11-02', ventaId: 'P-1' }]);
+    const datos = { libro_id: n.libro, mes: '2026-11', huella_esperada: 'a'.repeat(32) };
+    await tx`reset role`;
+    await tx`insert into public.usuarios (id) values (${lector.id}) on conflict do nothing`;
+    await comoUsuarioSQL(tx, lector.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => comando(sp, 'confirmar_resumenes_ventas_fudo_lote', datos))).rejects.toMatchObject({ code: 'P0002' });
+    await tx`reset role`;
+    await tx`insert into public.membresias (sujeto_id, usuario_id, rol, permisos) values (${n.sujeto}, ${lector.id}, 'lectura', array['ver'])`;
+    await tx`insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo,
+      preparado_canal, aprobado_por, nombre_aprobador, aprobado_en)
+      values (${n.libro}, '2026-11-01', 'ok', ${titular.id}, 'persona', 'app', ${titular.id}, 'Titular Ejemplo', now())`;
+    for (const [persona, code] of [[lector, '42501'], [titular, 'FZ409']] as const) {
+      await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+      await expect(tx.savepoint((sp) => comando(sp, 'confirmar_resumenes_ventas_fudo_lote', datos))).rejects.toMatchObject({
+        code, constraint_name: code === 'FZ409' ? 'periodo_cerrado' : 'propuestas_permiso_confirmar',
+      });
+    }
+  });
+});
+
+test('#222: una importación que entra entre el control y la confirmación frena el lote; sin el control, se cuela', async () => {
+  // Dos conexiones reales: la importación tiene el libro tomado y la confirmación, con la huella ya leída, la espera.
+  const carrera = async (romper?: (tx: TransaccionPrueba) => Promise<void>) => {
+    const { id } = await entrar(`carrera-lote-${randomUUID()}@example.com`, true);
+    const sesion = <T>(hacer: (tx: TransaccionPrueba) => Promise<T>) => conPostgres((bd) => bd.begin(async (tx) => {
+      await comoUsuarioSQL(tx, id, { actor_tipo: 'persona', canal: 'api' });
+      return hacer(tx);
+    })) as Promise<T>;
+    const { libro, huella } = await sesion(async (tx) => {
+      const n = await preparar(tx, id);
+      await importarVentas(tx, n.libro, [{ fecha: '2026-11-02', ventaId: 'K-1' }, { fecha: '2026-11-03', ventaId: 'K-2' }]);
+      return { ...n, huella: await huellaDelLote(tx, n.libro) };
+    });
+    let importada!: () => void;
+    let soltar!: () => void;
+    const yaImporto = new Promise<void>((listo) => { importada = listo; });
+    const permiso = new Promise<void>((listo) => { soltar = listo; });
+    const importacion = sesion(async (tx) => {
+      await importarVentas(tx, libro, [{ fecha: '2026-11-04', ventaId: 'K-3' }]);
+      importada();
+      await permiso;
+    });
+    await Promise.race([yaImporto, importacion]);
+    let pid = 0;
+    let fechas: string[] = [];
+    const confirmacion = conPostgres((bd) => bd.begin(async (tx) => {
+      await romper?.(tx);
+      [{ pid }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+      await comoUsuarioSQL(tx, id, { actor_tipo: 'persona', canal: 'api' });
+      await comando(tx, 'confirmar_resumenes_ventas_fudo_lote', { libro_id: libro, mes: '2026-11', huella_esperada: huella });
+      fechas = (await asientosDe(tx, libro)).map((a) => a.fecha);
+      // Siempre se deshace: el control negativo no puede dejar guardada la función sin el control.
+      throw new Error('confirmado y deshecho');
+    })).catch((error: unknown) => error);
+    try {
+      await conPostgres((bd) => expect.poll(async () =>
+        (await bd<{ espera: boolean }[]>`select cardinality(pg_blocking_pids(${pid}::int)) > 0 as espera`)[0].espera,
+      { timeout: 10_000 }).toBe(true));
+    } finally {
+      soltar();
+    }
+    await importacion;
+    return { resultado: await confirmacion, fechas };
+  };
+  const { resultado, fechas } = await carrera();
+  expect(resultado).toMatchObject(CAMBIO);
+  expect(fechas).toEqual([]);
+
+  // Control negativo (el cambio vive solo en esa transacción): se confirma un día que nadie vio.
+  const sinControl = await carrera((tx) => mutar(tx, FIRMA_HUELLA,
+    '  if public.huella_resumenes_ventas_fudo_lote(p_libro, v_fechas) = p_huella then', '  if true then'));
+  expect(sinControl.resultado).toMatchObject({ message: 'confirmado y deshecho' });
+  expect(sinControl.fechas).toEqual(['2026-11-02', '2026-11-03', '2026-11-04']);
+}, 60_000);
+
+test('#222: si entre el control y la confirmación cambia qué días entran, no se confirma nada', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const n = await preparar(tx);
+    const [banco] = await tx<{ id: string }[]>`select id from public.cuentas
+      where libro_id = ${n.libro} and imputable and activa and tipo = 'activo' and moneda = 'ARS' and codigo <> '1.1.01.01' and tipo_cuenta is distinct from 'cc_clientes'
+      order by codigo limit 1`;
+    await comando(tx, 'configurar_medio_pago', {
+      libro_id: n.libro, nombre: 'Medio Ejemplo', tipo_destino: 'cuenta', cuenta_id: banco.id, canal: 'salon',
+    });
+    await importarVentas(tx, n.libro, [
+      { fecha: '2026-11-02', ventaId: 'M-1' }, { fecha: '2026-11-03', medio: 'Medio Ejemplo', ventaId: 'M-2' },
+    ]);
+    await tx`reset role`;
+    await tx`update public.cuentas set activa = false where id = ${banco.id}`;
+    // Simula a otra persona que reactiva la cuenta justo después de comparar la huella: el 03/11 pasa a entrar.
+    const confirmar = '    v_respuesta := finperz_privado.confirmar_resumenes_ventas_fudo_lote(p_libro, p_mes);';
+    await mutar(tx, FIRMA_HUELLA, confirmar, `    update public.cuentas set activa = true where id = '${banco.id}';\n${confirmar}`);
+    await comoUsuarioSQL(tx, titular.id, { actor_tipo: 'persona', canal: 'api' });
+    expect(await consultarLote(tx, n.libro)).toMatchObject({ elegibles: ['2026-11-02'], observados: ['2026-11-03'] });
+    const huella = await huellaDelLote(tx, n.libro);
+    await expect(tx.savepoint((sp) => comando(sp, 'confirmar_resumenes_ventas_fudo_lote',
+      { libro_id: n.libro, mes: '2026-11', huella_esperada: huella }))).rejects.toMatchObject(CAMBIO);
+    expect(await asientosDe(tx, n.libro)).toEqual([]);
+  };
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, FIRMA_HUELLA, "  if v_respuesta->'fechas' is distinct from v_fechas then", '  if v_respuesta is null then');
+    await expect(comprobar(tx)).rejects.toThrow('resolved');
   });
 });

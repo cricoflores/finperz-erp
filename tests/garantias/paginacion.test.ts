@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 
 import {
-  consultarAlcanceLoteFudo, consultarBandeja, listarAsientos, listarAsientosPagina, TAMANO_PAGINA, type ActorOperacion,
+  consultarAlcanceLoteFudo, consultarBandeja, listarAsientos, listarAsientosPagina, TAMANO_PAGINA, type ActorOperacion, type FiltrosAsientos,
 } from '../../packages/motor/src/index';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import { comoUsuarioSQL, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, type Sesion } from './entorno';
@@ -199,7 +199,14 @@ test('Páginas inválidas van a la 1 y las que se pasan, a la última con filas'
   for (const mala of ['0', '-1', 'texto', '', '1.5', '2 or 1=1', undefined, null, ['2', '3'], 0, -4, NaN]) {
     expect(await leer(mala), String(mala)).toEqual([1, 1]);
   }
-  for (const lejos of ['8', '99999999999999999999', 5000]) expect(await leer(lejos), String(lejos)).toEqual([7, 3]);
+  // #222: con 200.000 cifras tampoco falla la base; se acota antes de mandarlo.
+  for (const lejos of ['8', '2147483648', '99999999999999999999', '9'.repeat(200_000), 5000]) {
+    expect(await leer(lejos), String(lejos).slice(0, 25)).toEqual([7, 3]);
+  }
+  expect(await leer(`${'0'.repeat(200_000)}2`)).toEqual([2, 2]);
+  // @ts-expect-error #222: la página no es parte del tipo público de filtros (lo controla `pnpm typecheck`).
+  const conPagina: FiltrosAsientos = { pagina: '2' };
+  expect(() => listarAsientos(actor(dueno.id), libro, conPagina)).toThrow('pagina: no se admite este campo.');
   const ultima = await listarAsientosPagina(actor(dueno.id), libro, {}, '999');
   expect(ultima.asientos).toHaveLength(ASIENTOS % TAMANO_PAGINA);
   expect(ultima.total).toBe(ASIENTOS);

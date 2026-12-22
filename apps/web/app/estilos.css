@@ -844,6 +844,7 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
   min-inline-size: 0;
 }
 .bandeja-lote .casilla { min-block-size: 44px; }
+.bandeja-lote__total { white-space: nowrap; }
 .bandeja-menu {
   margin-block-end: var(--space-4);
 }

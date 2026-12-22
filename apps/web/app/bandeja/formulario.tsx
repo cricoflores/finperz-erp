@@ -186,9 +186,9 @@ export function CostoConsumo() {
 }
 
 export function FormularioLote({
-  libroId, mes, dias, observados, huella: alcance, propuestas, propuestasFuera, diasFuera, nombreMes, fechas, neto,
+  libroId, mes, pagina, dias, observados, huella: alcance, propuestas, propuestasFuera, diasFuera, nombreMes, fechas, neto,
 }: {
-  libroId: string; mes: string; dias: number; observados: number; huella: string; propuestas: number;
+  libroId: string; mes: string; pagina: number; dias: number; observados: number; huella: string; propuestas: number;
   propuestasFuera: number; diasFuera: number; nombreMes: string; fechas: string; neto: string;
 }) {
   const [error, accion, enviando] = useActionState(confirmarLote, null);
@@ -209,11 +209,12 @@ export function FormularioLote({
       <input type="hidden" name="libro_id" value={libroId} />
       <input type="hidden" name="mes" value={mes} />
       <input type="hidden" name="alcance" value={alcance} />
-      <input type="hidden" name="fuera" value={propuestasFuera} />
+      <input type="hidden" name="pagina" value={pagina} />
       <h2 id="lote-titulo">Resúmenes diarios de Fudo</h2>
       <p>
         <strong>Mes: {nombreMes}.</strong> {dias === 1 ? '1 día' : `${dias} días`} sin observaciones ({fechas}),{' '}
-        con {propuestas === 1 ? '1 propuesta' : `${propuestas} propuestas`} por un neto de <strong>{neto}</strong>.
+        con {propuestas === 1 ? '1 propuesta' : `${propuestas} propuestas`} por un total de ventas, menos anulaciones, de{' '}
+        <strong className="bandeja-lote__total">{neto}.</strong>
       </p>
       <p className="ayuda">
         {observados > 0
