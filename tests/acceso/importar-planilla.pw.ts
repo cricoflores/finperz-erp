@@ -181,7 +181,7 @@ test('220 · Del menú a la bandeja: importa lo bueno, explica lo malo y en el s
   expect(await asientos(), 'Solo está la apertura: importar no toca el libro diario.').toBe(1);
   await page.getByRole('link', { name: 'Ir a la bandeja' }).click();
   await expect(page).toHaveURL(`/bandeja?libro=${libro}`);
-  await expect(page.getByRole('article')).toHaveCount(6);
+  await expect(page.getByRole('region', { name: 'Lote importado' }).locator('tbody tr')).toHaveCount(6);
   await expect(page.getByRole('link', { name: 'Bandeja, 6 pendientes', exact: true })).toBeVisible();
 
   // Segundo intento, con la planilla corregida.
@@ -223,7 +223,7 @@ test('220 · Del menú a la bandeja: importa lo bueno, explica lo malo y en el s
   await expect(boton(page, 'Importar 0 movimientos a la bandeja')).toBeDisabled();
   await expect(page.getByText(/^No hay filas para importar/)).toBeVisible();
   await page.goto(`/bandeja?libro=${libro}`);
-  await expect(page.getByRole('article')).toHaveCount(10);
+  await expect(page.getByRole('region', { name: 'Lote importado' }).locator('tbody tr')).toHaveCount(10);
   expect(await asientos()).toBe(1);
 });
 

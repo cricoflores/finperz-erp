@@ -151,93 +151,69 @@ export function SelectorEmpresas({
   };
 
   return (
-    <>
-      <nav className="rail-empresas" aria-label="Empresas">
-        <ul className="rail-lista">
-          {empresas.map((empresa) => {
-            const esActiva = empresa.libroId === activaId;
-            return (
-              <li key={empresa.libroId}>
-                <Link
-                  href={hrefParaEmpresa(ruta, consulta, empresa)}
-                  className="rail-empresa"
-                  aria-label={empresa.negocio}
-                  title={empresa.negocio}
-                  aria-current={esActiva ? 'true' : undefined}
-                  onClick={() => setAbierto(false)}
-                >
-                  <Distintivo empresa={empresa} />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+    <div className="columna-menu">
+      <div className="selector-empresa" ref={contenedor} onBlur={alSalirFoco}>
+        <button
+          ref={disparador}
+          type="button"
+          className="selector-actual"
+          aria-expanded={abierto}
+          aria-controls={idLista}
+          aria-label={`${activa.negocio}, empresa activa`}
+          title={activa.negocio}
+          onClick={() => {
+            if (abierto) setAbierto(false);
+            else abrirConFoco();
+          }}
+          onKeyDown={alPresionarDisparador}
+        >
+          <Distintivo empresa={activa} />
+          <span className="selector-texto">
+            <strong>{activa.negocio}</strong>
+            <small>Empresa activa</small>
+          </span>
+          <svg className="selector-chevron" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m7 10 5 5 5-5" />
+          </svg>
+        </button>
 
-      <div className="columna-menu">
-        <div className="selector-empresa" ref={contenedor} onBlur={alSalirFoco}>
-          <button
-            ref={disparador}
-            type="button"
-            className="selector-actual"
-            aria-expanded={abierto}
-            aria-controls={idLista}
-            aria-label={`${activa.negocio}, empresa activa`}
-            title={activa.negocio}
-            onClick={() => {
-              if (abierto) setAbierto(false);
-              else abrirConFoco();
-            }}
-            onKeyDown={alPresionarDisparador}
-          >
-            <Distintivo empresa={activa} />
-            <span className="selector-texto">
-              <strong>{activa.negocio}</strong>
-              <small>Empresa activa</small>
-            </span>
-            <svg className="selector-chevron" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m7 10 5 5 5-5" />
-            </svg>
-          </button>
-
-          {abierto && (
-            <div id={idLista} className="selector-panel" onKeyDown={alPresionarLista}>
-              <p className="selector-lista-titulo">Tus empresas</p>
-              <ul className="selector-lista">
-                {empresas.map((empresa, indice) => {
-                  const esActiva = empresa.libroId === activaId;
-                  const rubro = rubroLegible(empresa.tipoNegocio);
-                  return (
-                    <li key={empresa.libroId}>
-                      <Link
-                        ref={(elemento) => { opciones.current[indice] = elemento; }}
-                        href={hrefParaEmpresa(ruta, consulta, empresa)}
-                        className="selector-opcion"
-                        aria-label={`${empresa.negocio}, ${rubro}${esActiva ? ', empresa activa' : ''}`}
-                        title={empresa.negocio}
-                        aria-current={esActiva ? 'true' : undefined}
-                        onClick={() => setAbierto(false)}
-                      >
-                        <Distintivo empresa={empresa} />
-                        <span className="selector-opcion-texto">
-                          <strong>{empresa.negocio}</strong>
-                          <small>{rubro}</small>
-                        </span>
-                        {esActiva && (
-                          <svg className="selector-check" viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="m5 12.5 4.2 4.2L19 6.8" />
-                          </svg>
-                        )}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-        </div>
-        {children}
+        {abierto && (
+          <div id={idLista} className="selector-panel" onKeyDown={alPresionarLista}>
+            <p className="selector-lista-titulo">Tus empresas</p>
+            <ul className="selector-lista">
+              {empresas.map((empresa, indice) => {
+                const esActiva = empresa.libroId === activaId;
+                const rubro = rubroLegible(empresa.tipoNegocio);
+                return (
+                  <li key={empresa.libroId}>
+                    <Link
+                      ref={(elemento) => { opciones.current[indice] = elemento; }}
+                      href={hrefParaEmpresa(ruta, consulta, empresa)}
+                      className="selector-opcion"
+                      aria-label={`${empresa.negocio}, ${rubro}${esActiva ? ', empresa activa' : ''}`}
+                      title={empresa.negocio}
+                      aria-current={esActiva ? 'true' : undefined}
+                      onClick={() => setAbierto(false)}
+                    >
+                      <Distintivo empresa={empresa} />
+                      <span className="selector-opcion-texto">
+                        <strong>{empresa.negocio}</strong>
+                        <small>{rubro}</small>
+                      </span>
+                      {esActiva && (
+                        <svg className="selector-check" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="m5 12.5 4.2 4.2L19 6.8" />
+                        </svg>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </div>
-    </>
+      {children}
+    </div>
   );
 }

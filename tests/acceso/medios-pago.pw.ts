@@ -108,11 +108,12 @@ test('2 · Desde Inicio elige el segundo negocio, importa Fudo, frena duplicados
 
   // Arranca en Inicio (sin escribir ?libro= a mano) y cambia al segundo negocio.
   await page.goto('/');
-  await expect(page.getByRole('navigation', { name: 'Empresas' })).toBeVisible();
-  await page.getByRole('navigation', { name: 'Empresas' }).getByRole('link', { name: 'Panadería Ejemplo' }).click();
+  await page.getByRole('button', { name: /, empresa activa$/ }).click();
+  await page.getByRole('link', { name: /^Panadería Ejemplo, / }).click();
   await expect(page.locator('.etiqueta').first()).toContainText('Panadería Ejemplo');
 
   // Entra a Importar Fudo desde Inicio.
+  await page.getByRole('button', { name: 'Puntos de venta', exact: true }).click();
   await page.getByRole('link', { name: 'Importar Fudo' }).click();
   await expect(page.getByRole('heading', { name: 'Importar Fudo' })).toBeVisible();
   await expect(page.locator('.etiqueta').first()).toContainText('Panadería Ejemplo');

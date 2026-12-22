@@ -1,4 +1,4 @@
-// R1.3b (#191): selector de empresas en tirita y desplegable. Datos inventados: Café Ejemplo y Panadería Ejemplo.
+// R1.3b (#191): selector de empresas desplegable; desde #242, sin tirita. Datos inventados: Café Ejemplo y Panadería Ejemplo.
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { completarIngreso, cuentaInventada, entrarConUsuario, tokenDePrueba } from './ayudas';
@@ -102,35 +102,14 @@ async function sinDesborde(page: Page, ancho: number) {
   await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThanOrEqual(ancho);
 }
 
-test('R1.3b (#191) · dos empresas: tirita, desplegable y cambio conservando la pantalla', async ({ page }) => {
+test('R1.3b (#191) · dos empresas: desplegable sin tirita y cambio conservando la pantalla', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const { cafe, panaderia } = await crearDosEmpresas(page);
 
   await page.goto(`/?sujeto=${encodeURIComponent(cafe.sujeto_id)}`);
-  const rail = page.getByRole('navigation', { name: 'Empresas' });
-  await expect(rail).toBeVisible();
+  await expect(page.locator('.rail-empresas')).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Empresas' })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Elegir negocio' })).toHaveCount(0);
-  await expect(rail.getByRole('link')).toHaveCount(2);
-  const railCafe = rail.getByRole('link', { name: 'Café Ejemplo', exact: true });
-  const railPanaderia = rail.getByRole('link', { name: 'Panadería Ejemplo', exact: true });
-  await expect(railCafe).toHaveAttribute('aria-current', 'true');
-  await expect(railCafe).toHaveAttribute('title', 'Café Ejemplo');
-  await expect(railPanaderia).not.toHaveAttribute('aria-current', 'true');
-  await expect(railPanaderia).toHaveAttribute('title', 'Panadería Ejemplo');
-  const marcas = await railCafe.evaluate((elemento) => {
-    const sonda = document.createElement('span');
-    sonda.style.color = 'var(--fuego)';
-    document.body.append(sonda);
-    const fuego = getComputedStyle(sonda).color;
-    sonda.remove();
-    const estilo = getComputedStyle(elemento);
-    const barra = getComputedStyle(elemento, '::before');
-    return { fuego, borde: estilo.borderTopColor, barra: barra.backgroundColor, anchoBarra: parseFloat(barra.width) };
-  });
-  expect(marcas.borde).toBe(marcas.fuego);
-  expect(marcas.barra).toBe(marcas.fuego);
-  expect(marcas.anchoBarra).toBeGreaterThan(0);
-
   const disparador = page.getByRole('button', { name: 'Café Ejemplo, empresa activa', exact: true });
   await expect(disparador).toBeVisible();
   await expect(disparador).toHaveAttribute('title', 'Café Ejemplo');
@@ -155,15 +134,15 @@ test('R1.3b (#191) · dos empresas: tirita, desplegable y cambio conservando la 
   await opcionPanaderia.click();
   await expect(page).toHaveURL(new RegExp(`^http://127\\.0\\.0\\.1:3000/\\?sujeto=${panaderia.sujeto_id}$`));
   await expect(page.locator('.contenido .etiqueta').first()).toContainText('Panadería Ejemplo');
-  await expect(railPanaderia).toHaveAttribute('aria-current', 'true');
   await expect(page.getByRole('button', { name: 'Panadería Ejemplo, empresa activa', exact: true })).toBeVisible();
 
-  // Desde la tirita en Inicio: vuelve a Café Ejemplo.
-  await railCafe.click();
+  // Y vuelve a Café Ejemplo.
+  await page.getByRole('button', { name: 'Panadería Ejemplo, empresa activa', exact: true }).click();
+  await page.getByRole('link', { name: 'Café Ejemplo, Gastronomía', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`^http://127\\.0\\.0\\.1:3000/\\?sujeto=${cafe.sujeto_id}$`));
   await expect(page.locator('.contenido .etiqueta').first()).toContainText('Café Ejemplo');
 
-  // En otra pantalla: conserva la ruta y cambia ?libro= desde el desplegable y desde la tirita.
+  // En otra pantalla: conserva la ruta y cambia ?libro=, de ida y de vuelta.
   const menu = page.getByRole('navigation', { name: 'Menú del negocio' });
   await menu.getByRole('link', { name: 'Libro diario', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/movimientos\\?libro=${cafe.libro_id}`));
@@ -172,7 +151,8 @@ test('R1.3b (#191) · dos empresas: tirita, desplegable y cambio conservando la 
   await expect(page).toHaveURL(new RegExp(`/movimientos\\?libro=${panaderia.libro_id}`));
   await expect(page.getByRole('heading', { name: 'Movimientos del libro' })).toBeVisible();
   await expect(page.locator('.contenido .etiqueta').first()).toContainText('Panadería Ejemplo');
-  await page.getByRole('navigation', { name: 'Empresas' }).getByRole('link', { name: 'Café Ejemplo', exact: true }).click();
+  await page.getByRole('button', { name: 'Panadería Ejemplo, empresa activa', exact: true }).click();
+  await page.getByRole('link', { name: 'Café Ejemplo, Gastronomía', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/movimientos\\?libro=${cafe.libro_id}`));
   await expect(page.locator('.contenido .etiqueta').first()).toContainText('Café Ejemplo');
 });
@@ -278,11 +258,9 @@ test('R1.3b (#191) · aislamiento: el invitado solo ve la empresa a la que perte
     await entrarConUsuario(paginaInvitado, invitado);
     await aceptarInvitacion(paginaInvitado, cafe.sujeto_id);
     await paginaInvitado.goto('/');
-    const rail = paginaInvitado.getByRole('navigation', { name: 'Empresas' });
-    await expect(rail.getByRole('link')).toHaveCount(1);
-    await expect(rail.getByRole('link', { name: 'Café Ejemplo', exact: true })).toHaveAttribute('aria-current', 'true');
-    await expect(paginaInvitado.getByText('Panadería Ejemplo')).toHaveCount(0);
     const disparador = paginaInvitado.getByRole('button', { name: 'Café Ejemplo, empresa activa', exact: true });
+    await expect(disparador).toBeVisible();
+    await expect(paginaInvitado.getByText('Panadería Ejemplo')).toHaveCount(0);
     await disparador.click();
     await expect(paginaInvitado.locator('.selector-opcion')).toHaveCount(1);
     await expect(paginaInvitado.locator('.selector-opcion')).toContainText('Café Ejemplo');
@@ -297,23 +275,19 @@ test('R1.3b (#191) · 1280×900, 375×812 y 390×844: sin desborde y capturas en
   await crearDosEmpresas(page);
   await page.goto('/');
 
-  const rails = page.getByRole('navigation', { name: 'Empresas' });
   const disparador = page.getByRole('button', { name: 'Café Ejemplo, empresa activa', exact: true });
-  await expect(rails).toBeVisible();
   await expect(disparador).toBeVisible();
   await sinDesborde(page, 1280);
   const escritorio = await page.evaluate(() => {
     const disposicion = document.querySelector('.disposicion-libro')!;
-    const rail = disposicion.querySelector('.rail-empresas')!.getBoundingClientRect();
     const columna = disposicion.querySelector('.columna-menu')!.getBoundingClientRect();
     const contenido = disposicion.querySelector('.contenido')!.getBoundingClientRect();
-    return { rail: rail.width, columna: columna.width, contenido: contenido.width, columnas: getComputedStyle(disposicion).gridTemplateColumns };
+    return { columna: columna.width, contenido: contenido.width, columnas: getComputedStyle(disposicion).gridTemplateColumns };
   });
-  expect(escritorio.rail).toBe(68);
   expect(escritorio.columna).toBeGreaterThanOrEqual(280);
   expect(escritorio.columna).toBeLessThanOrEqual(320);
   expect(escritorio.contenido).toBeGreaterThan(0);
-  expect(escritorio.columnas.split(' ')).toHaveLength(3);
+  expect(escritorio.columnas.split(' ')).toHaveLength(2);
   await page.screenshot({ path: info.outputPath('selector-escritorio-claro-cerrado.png'), animations: 'disabled', fullPage: true });
 
   await disparador.click();
@@ -333,11 +307,11 @@ test('R1.3b (#191) · 1280×900, 375×812 y 390×844: sin desborde y capturas en
   await page.getByRole('button', { name: 'Cambiar a modo claro' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
-  // R1.3c (#198): en teléfono la tirita no se muestra y el contenido ocupa todo el ancho.
+  // R1.3c (#198): en teléfono el contenido ocupa todo el ancho.
   for (const { width, height } of [{ width: 375, height: 812 }, { width: 390, height: 844 }]) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
-    await expect(page.locator('.rail-empresas')).toBeHidden();
+    await expect(page.locator('.rail-empresas')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Menú', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Café Ejemplo, empresa activa', exact: true })).toBeVisible();
     await sinDesborde(page, width);
@@ -368,11 +342,7 @@ test('R1.3c (#198) · teléfono: sin tirita, una sola barra, panel a ancho compl
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
 
-  const rail = page.locator('.rail-empresas');
-  await expect(rail).toBeHidden();
-  await expect(rail).toHaveCSS('display', 'none');
-  await expect(page.getByRole('navigation', { name: 'Empresas' })).toHaveCount(0);
-  for (const enlace of await rail.locator('a').all()) await expect(enlace).toBeHidden();
+  await expect(page.locator('.rail-empresas')).toHaveCount(0);
   await sinDesborde(page, 375);
 
   const botonMenu = page.getByRole('button', { name: 'Menú', exact: true });
@@ -481,41 +451,30 @@ test('R1.3c (#198) · teléfono: sin tirita, una sola barra, panel a ancho compl
   await expect(page.getByRole('button', { name: 'Menú', exact: true })).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('R1.3c (#198) · 640, 641 y 768: la tirita vuelve en tablet como hoy', async ({ page }) => {
+test('Menú 1 (#242) · 640, 641, 768 y 920: la misma barra que en teléfono, sin tirita; 921 vuelve a dos columnas', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const { panaderia } = await crearDosEmpresas(page);
-
-  await page.setViewportSize({ width: 640, height: 900 });
   await page.goto('/');
-  await expect(page.locator('.rail-empresas')).toBeHidden();
-  await sinDesborde(page, 640);
-
-  await page.setViewportSize({ width: 641, height: 900 });
-  await expect(page.locator('.rail-empresas')).toBeVisible();
-  await sinDesborde(page, 641);
+  const botonMenu = page.getByRole('button', { name: 'Menú', exact: true });
+  const disparador = page.getByRole('button', { name: 'Café Ejemplo, empresa activa', exact: true });
+  for (const width of [640, 641, 768, 920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(botonMenu).toBeVisible();
+    await expect(page.locator('.rail-empresas')).toHaveCount(0);
+    const cajaMenu = (await botonMenu.boundingBox())!;
+    const cajaDisparador = (await disparador.boundingBox())!;
+    expect(Math.abs(cajaMenu.y - cajaDisparador.y)).toBeLessThanOrEqual(1);
+    expect(cajaMenu.x + cajaMenu.width).toBeLessThanOrEqual(cajaDisparador.x);
+    await sinDesborde(page, width);
+  }
+  await page.setViewportSize({ width: 921, height: 900 });
+  await expect(botonMenu).toBeHidden();
+  await expect(page.getByRole('navigation', { name: 'Menú del negocio' })).toBeVisible();
+  await sinDesborde(page, 921);
 
   await page.setViewportSize({ width: 768, height: 1024 });
-  await page.goto('/');
-  const rail = page.getByRole('navigation', { name: 'Empresas' });
-  await expect(rail).toBeVisible();
-  await sinDesborde(page, 768);
-  const medidas = await page.evaluate(() => {
-    const railRect = document.querySelector('.rail-empresas')!.getBoundingClientRect();
-    const empresa = document.querySelector('.rail-empresa')!.getBoundingClientRect();
-    const distintivo = document.querySelector('.rail-empresa .empresa-distintivo')!.getBoundingClientRect();
-    return {
-      rail: railRect.width, empresaW: empresa.width, empresaH: empresa.height,
-      distintivoW: distintivo.width, distintivoH: distintivo.height,
-    };
-  });
-  expect(medidas.rail).toBe(52);
-  expect(medidas.empresaW).toBe(40);
-  expect(medidas.empresaH).toBe(40);
-  expect(medidas.distintivoW).toBe(30);
-  expect(medidas.distintivoH).toBe(30);
-
-  await rail.getByRole('link', { name: 'Panadería Ejemplo', exact: true }).click();
+  await disparador.click();
+  await page.getByRole('link', { name: 'Panadería Ejemplo, Comercio', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`^http://127\\.0\\.0\\.1:3000/\\?sujeto=${panaderia.sujeto_id}$`));
   await expect(page.locator('.contenido .etiqueta').first()).toContainText('Panadería Ejemplo');
-  await expect(rail.getByRole('link', { name: 'Panadería Ejemplo', exact: true })).toHaveAttribute('aria-current', 'true');
 });
