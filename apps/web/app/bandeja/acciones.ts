@@ -1,7 +1,7 @@
 'use server';
 
 import { randomUUID } from 'node:crypto';
-import { centavosDesdeDecimal, consultarAlcanceLoteFudo, ejecutarComando, ErrorOperacion } from '@finperz/motor';
+import { centavosDesdeDecimal, consultarAlcanceLoteFudo, consultarBandeja, ejecutarComando, ErrorOperacion } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
@@ -89,21 +89,24 @@ export async function confirmarLote(_: string | null, campos: FormData): Promise
   if (!persona) redirect('/entrar');
   const libro_id = String(campos.get('libro_id') ?? '');
   const mes = String(campos.get('mes') ?? '');
+  const huella_esperada = String(campos.get('alcance') ?? '');
   const clave = String(campos.get('clave') || randomUUID());
   try {
-    // Se confirma solo lo que la persona leyó: si el lote cambió, o abarca filas de otras páginas, no alcanza con el clic.
-    const { huella } = await consultarAlcanceLoteFudo(persona, libro_id, mes);
-    if (huella !== campos.get('alcance')) {
-      revalidatePath('/bandeja');
-      return 'El lote cambió mientras lo mirabas y no se confirmó con este clic. Revisá los datos y volvé a confirmar.';
+    // Lo que queda fuera de la página lo cuenta el servidor. Si el lote cambió, responde el comando:
+    // compara la huella en la misma transacción, o devuelve lo ya hecho si es un reintento.
+    if (campos.get('alcance_confirmado') !== 'si') {
+      const { propuestas } = await consultarBandeja(persona, libro_id, 'pendiente', { pagina: campos.get('pagina') });
+      const lote = await consultarAlcanceLoteFudo(persona, libro_id, mes, propuestas.map((p) => p.id));
+      if (lote.huella === huella_esperada && lote.propuestas_fuera > 0) {
+        revalidatePath('/bandeja');
+        return 'Hay propuestas del lote en otras páginas. Marcá que querés confirmar todo el alcance.';
+      }
     }
-    if (campos.get('fuera') !== '0' && campos.get('alcance_confirmado') !== 'si') {
-      return 'Hay propuestas del lote en otras páginas. Marcá que querés confirmar todo el alcance.';
-    }
-    await ejecutarComando(persona, 'confirmar_resumenes_ventas_fudo_lote', clave, { libro_id, mes });
+    await ejecutarComando(persona, 'confirmar_resumenes_ventas_fudo_lote', clave, { libro_id, mes, huella_esperada });
   } catch (error) {
     if (error instanceof ErrorOperacion) {
       if (error.codigo === 'sin_sesion') redirect('/entrar');
+      if (error.codigo === 'conflicto') revalidatePath('/bandeja');
       return error.message;
     }
     return 'No pudimos confirmar los resúmenes. Probá de nuevo.';

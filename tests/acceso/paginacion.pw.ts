@@ -219,6 +219,9 @@ test('Bandeja · pasar de página conserva mes y vista, y vaciar la última no d
   await expect(paginacion(page)).toHaveCount(0);
 });
 
+const renglonesDelTotal = (lote: Locator) =>
+  lote.locator('.bandeja-lote__total').evaluate((e) => new Set([...e.getClientRects()].map((r) => Math.round(r.top))).size);
+
 test('Bandeja · el lote avisa lo que está en otras páginas y no confirma sin aceptar el alcance', async ({ page }, info) => {
   test.setTimeout(90_000);
   const { libro, consultar, importarVentas } = await preparar(page);
@@ -236,7 +239,7 @@ test('Bandeja · el lote avisa lo que está en otras páginas y no confirma sin 
   const boton = lote.getByRole('button', { name: 'Confirmar resúmenes sin observaciones (3 días)' });
   const casilla = lote.getByRole('checkbox', { name: /Quiero confirmar todo el alcance/ });
   await expect(lote.getByText('Mes: noviembre 2026.')).toBeVisible();
-  await expect(lote).toContainText('3 días sin observaciones (02/11/2026, 03/11/2026, 04/11/2026), con 60 propuestas por un neto de $ 61.785,00.');
+  await expect(lote).toContainText('3 días sin observaciones (02/11/2026, 03/11/2026, 04/11/2026), con 60 propuestas por un total de ventas, menos anulaciones, de $ 61.785,00.');
   await expect(lote.getByRole('note')).toContainText('10 de esas propuestas están en otras páginas y no las estás viendo (1 día).');
   for (const [ancho, alto] of [[1280, 900], [375, 812], [390, 844]] as const) {
     await page.setViewportSize({ width: ancho, height: alto });
@@ -245,6 +248,7 @@ test('Bandeja · el lote avisa lo que está en otras páginas y no confirma sin 
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho);
       expect((await casilla.locator('..').boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await lote.scrollIntoViewIfNeeded();
+      expect(await renglonesDelTotal(lote), 'El importe no se corta entre líneas.').toBe(1);
       await page.screenshot({ path: info.outputPath(`lote-${ancho}-${tema}.png`), animations: 'disabled' });
     }
   }
@@ -259,7 +263,11 @@ test('Bandeja · el lote avisa lo que está en otras páginas y no confirma sin 
   // Sin marcar la casilla no se envía; y si el navegador no la exige, lo frena el servidor.
   await boton.click();
   expect(await casilla.evaluate((e: HTMLInputElement) => e.validity.valueMissing)).toBe(true);
-  await casilla.evaluate((e) => e.removeAttribute('required'));
+  // El servidor cuenta lo que queda fuera: que el formulario diga cero no cambia nada.
+  await casilla.evaluate((e) => {
+    e.removeAttribute('required');
+    e.closest('form')!.insertAdjacentHTML('beforeend', '<input type="hidden" name="fuera" value="0">');
+  });
   await boton.click();
   await expect(lote.getByRole('alert')).toHaveText('Hay propuestas del lote en otras páginas. Marcá que querés confirmar todo el alcance.');
   expect(await resumenes()).toEqual([]);
@@ -270,10 +278,11 @@ test('Bandeja · el lote avisa lo que está en otras páginas y no confirma sin 
   await boton.click();
   await expect(lote.getByRole('alert')).toContainText('El lote cambió mientras lo mirabas');
   expect(await resumenes()).toEqual([]);
-  await expect(lote).toContainText('con 61 propuestas por un neto de $ 62.285,00.');
+  await expect(lote).toContainText('con 61 propuestas por un total de ventas, menos anulaciones, de $ 62.285,00.');
   await expect(casilla).not.toBeChecked();
 
   await casilla.check();
+  const envio = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/bandeja'));
   await lote.getByRole('button', { name: 'Confirmar resúmenes sin observaciones (4 días)' }).click();
   await expect(page.getByText('No queda nada para revisar.')).toBeVisible();
   const confirmados = await resumenes();
@@ -285,4 +294,36 @@ test('Bandeja · el lote avisa lo que está en otras páginas y no confirma sin 
   const caja = (await consultar<Asiento[]>('/asientos')).flatMap((a) => a.renglones).filter((r) => r.codigo === '1.1.01.01')
     .reduce((saldo, r) => saldo + BigInt(r.debe_centavos) - BigInt(r.haber_centavos), 0n);
   expect(caja).toBe(100_000n + centavos + 50_000n);
+
+  // Reintento del mismo envío (por ejemplo, si se cortó la conexión) con otra venta ya importada: devuelve lo hecho.
+  await importarVentas([{ id: 'P-62', importe: '700,00', dia: '06/11/2026' }]);
+  const original = await envio;
+  const reintento = await page.request.post(original.url(), {
+    headers: Object.fromEntries(Object.entries(await original.allHeaders()).filter(([k]) => !k.startsWith(':') && k !== 'content-length')),
+    data: original.postDataBuffer()!,
+  });
+  expect(reintento.status()).toBe(200);
+  const cuerpo = await reintento.text();
+  expect(cuerpo).toContain('P-62');
+  expect(cuerpo).not.toContain('El lote cambió');
+  expect(await resumenes()).toHaveLength(4);
+});
+
+test('Bandeja · con muchos días el lote resume las fechas y el importe largo no se corta', async ({ page }, info) => {
+  const { libro, importarVentas } = await preparar(page);
+  const dias = Array.from({ length: 29 }, (_, i) => i + 2).filter((d) => d !== 15);
+  await importarVentas(dias.map((d) => ({ id: `D-${d}`, importe: '1.234.567,89', dia: `${String(d).padStart(2, '0')}/11/2026` })));
+  await abrir(page, `/bandeja?libro=${libro}&mes=2026-11`);
+  const lote = page.getByRole('region', { name: 'Resúmenes diarios de Fudo' });
+  await expect(lote).toContainText('28 días sin observaciones (del 02/11 al 30/11, 28 días), con 28 propuestas por un total de ventas, menos anulaciones, de $ 34.567.900,92.');
+  for (const [ancho, alto] of [[1280, 900], [390, 844], [375, 812]] as const) {
+    await page.setViewportSize({ width: ancho, height: alto });
+    for (const tema of ['claro', 'oscuro'] as const) {
+      await ponerTema(page, tema);
+      expect(await renglonesDelTotal(lote)).toBe(1);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho);
+      await lote.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath(`lote-fechas-${ancho}-${tema}.png`), animations: 'disabled' });
+    }
+  }
 });

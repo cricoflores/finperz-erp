@@ -413,7 +413,10 @@ const datosComando = {
     motivo: textoCorto(300).optional(),
   }),
   confirmar_resumen_ventas_fudo: z.strictObject({ libro_id: identificador, fecha: z.iso.date() }),
-  confirmar_resumenes_ventas_fudo_lote: z.strictObject({ libro_id: identificador, mes: mesContable }),
+  confirmar_resumenes_ventas_fudo_lote: z.strictObject({
+    libro_id: identificador, mes: mesContable,
+    huella_esperada: z.string().regex(/^[0-9a-f]{32}$/, 'tiene que ser la huella del lote que se mostró').optional(),
+  }),
   registrar_arqueo_caja: z.strictObject({
     libro_id: identificador,
     fecha: z.iso.date(),
@@ -954,7 +957,9 @@ export type Pagina = { total: number; pagina: number; total_paginas: number };
 
 function paginaPedida(valor: unknown) {
   const texto = typeof valor === 'string' || typeof valor === 'number' ? String(valor) : '';
-  return /^0*[1-9]\d*$/.test(texto) ? texto : '1';
+  const numero = /^0*([1-9]\d*)$/.exec(texto)?.[1] ?? '1';
+  // Más de nueve cifras ya se pasa de cualquier última página: así entra siempre en un entero de la base.
+  return numero.length > 9 ? '999999999' : numero;
 }
 
 // La base ubica la página: el total, el tope y las filas salen de la misma lectura.
@@ -970,8 +975,10 @@ function ubicarPagina(contar: ReturnType<typeof sql>, pedida: string) {
 const recorte = sql`limit ${TAMANO_PAGINA}::int offset (select (u.pagina - 1) * ${TAMANO_PAGINA}::int from ubicacion u)`;
 const datosPagina = sql`(select to_jsonb(u) from ubicacion u) as ubicacion`;
 
-// La página no es un filtro del contrato: solo la pone listarAsientosPagina.
-export type FiltrosAsientos = z.infer<typeof filtrosAsientos> & { pagina?: string };
+// La página no es un filtro del contrato: adentro la pone listarAsientosPagina; el tipo que se exporta no la acepta.
+type FiltrosPublicos = z.infer<typeof filtrosAsientos>;
+type FiltrosAsientos = FiltrosPublicos & { pagina?: string };
+export type { FiltrosPublicos as FiltrosAsientos };
 
 function escaparLike(texto: string) {
   return texto.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
@@ -2821,7 +2828,7 @@ export function consultarAlcanceLoteFudo(
           and p.fecha in (select jsonb_array_elements_text(lote->'elegibles')::date from lote)
       )
       select (select lote from lote) as lote, count(*)::int as propuestas, coalesce(sum(neto), 0)::text as neto_centavos,
-        coalesce(md5(string_agg(id || ':' || neto, ',' order by id)), '') as huella,
+        (select public.huella_resumenes_ventas_fudo_lote(${libroId}::uuid, lote->'elegibles') from lote) as huella,
         (count(*) filter (where fuera))::int as propuestas_fuera,
         (count(distinct fecha) filter (where fuera))::int as dias_fuera
       from alcanzadas
