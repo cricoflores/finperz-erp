@@ -1,5 +1,5 @@
 import {
-  aprobarCierre, comandosMisFinanzas, comandosProducto, comandosSalidaPersona, darBajaAgente, importarFudo, listarAgentes, otorgarPermisoAgente, renombrarAgente,
+  aprobarCierre, comandosMisFinanzas, comandosProducto, comandosSalidaPersona, darBajaAgente, importarFudo, importarPlanilla, listarAgentes, otorgarPermisoAgente, renombrarAgente,
   revertirResumenVentasFudo, revocarPermisoAgente, costearVentaFudo, consultarApertura, consultarAsiento, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarMayor, consultarMisFinanzas, consultarPendientesCierre,
   consultarCuenta, consultarDesvioMp, consultarInicioNegocio, consultarResultadoMes, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosStockInicial,
   ejecutarComando, ErrorOperacion, fijarToleranciaDesvioMp, guardarTableroInicio, importarArchivo, importarMovimientosMp, importarProductosFudo, importarVentasMp, listarAsientos, listarBilleterasMp, listarCredencialesAsistente,
@@ -174,6 +174,16 @@ const operacionesMcp = {
     ...libro, nombre: z.string(), cuenta_acreditar_id: id, cuenta_disponible_id: id,
     alias_propios: z.array(z.string()).max(20).optional(),
   }), (actor, d, clave) => ejecutarComando(actor, 'configurar_billetera_mp', clave, d), true),
+  importar_planilla: operacion(z.strictObject({
+    ...libro, nombre_archivo: z.string(), contenido_base64: z.string(),
+    mapeo: z.strictObject({ fecha: z.int(), motivo: z.int(), importe: z.int(), cuenta: z.int() }),
+    hoja: z.string().optional(), primera_fila_son_datos: z.boolean().optional(), incluir_lineas: z.array(z.int()).optional(),
+  }), (actor, d, clave) => importarPlanilla(actor, clave, d), true),
+  confirmar_lote_planilla: operacion(z.strictObject({
+    ...libro, importacion_id: id.optional(), propuestas: z.array(id).optional(),
+  }), (actor, d, clave) => ejecutarComando(actor, 'confirmar_lote_planilla', clave, d), true),
+  descartar_propuesta_planilla: operacion(z.strictObject({ ...libro, propuesta_id: id }),
+    (actor, d, clave) => ejecutarComando(actor, 'descartar_propuesta_planilla', clave, d), true),
   importar_archivo: operacion(z.strictObject({
     ...libro, cuenta_id: id, formato: z.literal('csv_generico'), nombre_archivo: z.string(),
     contenido: z.string().max(1_000_000),
@@ -256,6 +266,9 @@ export const herramientasMcp = {
   editar_asiento: 'Consultá el rechazo que protege un asiento registrado al intentar editarlo.',
   borrar_asiento: 'Consultá el rechazo que protege un asiento registrado al intentar borrarlo.',
   registrar_cotizacion: 'La registración de una cotización está reservada a personas.',
+  importar_planilla: 'La importación de una planilla de movimientos está reservada a personas.',
+  confirmar_lote_planilla: 'Confirmar las filas con cuenta contable de una planilla está reservado a personas.',
+  descartar_propuesta_planilla: 'Descartar una fila pendiente de una planilla está reservado a personas.',
   importar_archivo: 'La importación de un archivo está reservada a personas.',
   consultar_cuestionario: 'Consultá el cuestionario de entrada con el que se creó el sujeto, sus pendientes y avisos.',
   responder_vos: 'Responder el cuestionario de entrada está reservado a la persona titular.',
