@@ -24,6 +24,16 @@
   outline-offset: 2px;
 }
 
+/* #207: en teléfono y tablet no flota; queda al final de la página, después del contenido. */
+@media (max-width: 920px) {
+  .boton-flotante-finanzas {
+    position: static;
+    display: flex;
+    inline-size: fit-content;
+    margin: 0 var(--space-4) var(--space-4) auto;
+  }
+}
+
 .mf-cabecera {
   display: flex;
   flex-wrap: wrap;
