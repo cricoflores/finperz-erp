@@ -295,9 +295,12 @@ test('220 · Con solo ver hay aviso y no hay formulario; sin sesión o con otro 
     await entrarConUsuario(otra, lector);
     const headers = { Authorization: `Bearer ${await tokenDePrueba(otra)}` };
     const [invitacion] = await (await otra.request.get('/api/v1/invitaciones', { headers })).json();
-    // Antes de aceptar la invitación, el libro no es visible.
+    // Antes de aceptar la invitación, el libro no es visible: pasa por «/» y termina en la bienvenida.
+    // Hay que esperar ese destino final: el último salto lo hace el navegador y corta la navegación que siga.
     await otra.goto(`/importar/planilla?libro=${libro}`);
-    await expect(otra).not.toHaveURL(/importar/);
+    await expect(otra).toHaveURL('/empezar');
+    await expect(otra.getByRole('heading', { name: 'Armemos tu finperz.' })).toBeVisible();
+    await otra.waitForLoadState();
     expect((await otra.request.get(`/importar/planilla/plantilla?libro=${libro}`)).status()).toBe(404);
     const aceptada = await otra.request.post('/api/v1/invitaciones', {
       headers: { ...headers, 'Idempotency-Key': randomUUID() }, data: { invitacion_id: invitacion.id },
