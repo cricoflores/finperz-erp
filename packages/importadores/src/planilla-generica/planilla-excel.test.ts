@@ -5,15 +5,24 @@ import { describe, expect, test } from 'vitest';
 
 import { inspeccionarPlanilla, leerPlanillaMovimientos } from '@finperz/importadores';
 
+import { abrirZip } from './zip';
+
 const MAPEO = { fecha: 0, motivo: 1, importe: 2, cuenta: 3 };
 const bytesDe = (texto: string) => new TextEncoder().encode(texto);
 
-type EntradaZip = { nombre: string; datos: string | Buffer; declarado?: number; marcas?: number };
+type EntradaZip = {
+  nombre: string; datos: string | Buffer; declarado?: number; marcas?: number;
+  /** Bytes de más después de lo comprimido, y cuánto suma el índice a la longitud comprimida real. */
+  relleno?: number; comprimidoDeMas?: number;
+  /** Lo que dice la cabecera local, si no coincide con el índice. `pisa` apunta a la cabecera de la entrada anterior. */
+  local?: { nombre?: string; metodo?: number; marcas?: number }; pisa?: boolean;
+};
 function crearZip(entradas: EntradaZip[]): Uint8Array {
   const locales: Buffer[] = [];
   const indice: Buffer[] = [];
   let inicio = 0;
-  for (const { nombre, datos, declarado, marcas = 0 } of entradas) {
+  let anterior = 0;
+  for (const { nombre, datos, declarado, marcas = 0, relleno = 0, comprimidoDeMas = 0, local: enLocal, pisa } of entradas) {
     const original = Buffer.from(datos);
     const comprimido = deflateRawSync(original);
     const comun = Buffer.alloc(26);
@@ -24,9 +33,17 @@ function crearZip(entradas: EntradaZip[]): Uint8Array {
     comun.writeUInt32LE(comprimido.length, 14);
     comun.writeUInt32LE(declarado ?? original.length, 18);
     comun.writeUInt16LE(Buffer.byteLength(nombre), 22);
-    const local = Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), comun, Buffer.from(nombre), comprimido]);
+    const comunLocal = Buffer.from(comun);
+    comunLocal.writeUInt16LE(enLocal?.marcas ?? marcas, 2);
+    comunLocal.writeUInt16LE(enLocal?.metodo ?? 8, 4);
+    comunLocal.writeUInt16LE(Buffer.byteLength(enLocal?.nombre ?? nombre), 22);
+    comun.writeUInt32LE(comprimido.length + comprimidoDeMas, 14);
+    const local = Buffer.concat([
+      Buffer.from('PK\x03\x04', 'latin1'), comunLocal, Buffer.from(enLocal?.nombre ?? nombre), comprimido, Buffer.alloc(relleno),
+    ]);
     const cola = Buffer.alloc(14);
-    cola.writeUInt32LE(inicio, 10);
+    cola.writeUInt32LE(pisa ? anterior : inicio, 10);
+    anterior = inicio;
     indice.push(Buffer.concat([Buffer.from('PK\x01\x02\x14\x00', 'latin1'), comun, cola, Buffer.from(nombre)]));
     locales.push(local);
     inicio += local.length;
@@ -99,13 +116,15 @@ describe('Excel', () => {
     ['4.3600000000000003', 436n], ['0.30000000000000004', 30n], ['12.5000', 1250n],
   ])('número nativo %s, exacto', (valor, centavos) => expect(leerNumero(valor).validas).toMatchObject([{ importeCentavos: centavos }]));
 
-  test.each([['12.345', 'más de dos'], ['90071992547409.938', 'más de dos'], ['1E-300', 'más de dos'], ['1E+300', 'demasiado grande'], ['0', 'cero'], ['1E999999999', 'No se entiende']])(
+  test.each([['12.345', 'más de dos'], ['90071992547409.938', 'más de dos'],
+    ['90071992547409.011', 'más de dos'], ['90071992547409.091', 'más de dos'], ['10000000000000.005', 'más de dos'], ['1000000000000.0011', 'más de dos'],
+    ['100000000000.00001', 'más de dos'], ['1E-300', 'más de dos'], ['1E+300', 'demasiado grande'], ['0', 'cero'], ['1E999999999', 'No se entiende']])(
     'rechaza el número nativo %s', (valor, motivo) => expect(leerNumero(valor).conProblema[0].motivo).toContain(motivo),
   );
 
   // Con 17 cifras, hasta 11 unidades en la última es ruido de Excel; de 12 en adelante, un decimal de más.
   test.each([
-    ['4.3600000000000011', 436n], ['4.3600000000000012', null], ['4.3599999999999989', 436n], ['4.3599999999999988', null],
+    ['4.3600000000000003', 436n], ['4.3600000000000011', 436n], ['4.3600000000000012', null], ['4.3599999999999989', 436n], ['4.3599999999999988', null],
     ['-4.3600000000000011', -436n], ['4.360000000000003', null], ['4.36000000000000003', null],
   ])('borde del ruido decimal: %s', (valor, centavos) => {
     const { validas, conProblema } = leerNumero(valor);
@@ -126,6 +145,25 @@ describe('Excel', () => {
     const vacio = await armar([]);
     expect(() => inspeccionarPlanilla(vacio)).toThrow('Todas las hojas visibles del Excel están vacías');
   });
+
+  test('una fórmula sin resultado frena la fila; una que da texto vacío es una celda en blanco', () => {
+    const leer = (celda: string) => leerPlanillaMovimientos(excelAMano(filaXml(celda)), MAPEO, { primeraFilaSonDatos: true }).conProblema[0].motivo;
+    expect(leer('<c r="C1"><f>1+1</f><v/></c>')).toContain('sin resultado guardado');
+    expect(leer('<c r="C1" t="str"><f>""</f><v></v></c>')).toContain('Falta el importe');
+    const enBlanco = '<row r="2"><c r="A2" t="str"><f>""</f><v></v></c></row>';
+    expect(inspeccionarPlanilla(excelAMano(filaXml('').replace('</sheetData>', `${enBlanco}</sheetData>`)), { primeraFilaSonDatos: true }).totalFilas).toBe(1);
+  });
+
+  test.each(['worksheets/sheet1.xml', './worksheets/sheet1.xml', 'worksheets\\sheet1.xml', '/xl/worksheets/sheet1.xml', '../xl/worksheets/sheet1.xml'])(
+    'encuentra la hoja con la ruta %s', (ruta) => {
+      const bytes = crearZip([
+        { nombre: '[Content_Types].xml', datos: '<Types/>' }, { nombre: 'xl/workbook.xml', datos: '<w><sheet name="H" r:id="a"/></w>' },
+        { nombre: 'xl/_rels/workbook.xml.rels', datos: `<R><Relationship Id="a" Type="/worksheet" Target="${ruta}"/></R>` },
+        { nombre: 'xl/worksheets/sheet1.xml', datos: filaXml('') },
+      ]);
+      expect(inspeccionarPlanilla(bytes, { primeraFilaSonDatos: true }).totalFilas).toBe(1);
+    },
+  );
 
   test.each([
     ['1', false, '1900-01-01'], ['59', false, '1900-02-28'], ['60', false, null], ['61', false, '1900-03-01'], ['46329.999', false, '2026-11-03'],
@@ -176,9 +214,82 @@ describe('Excel hostil', () => {
     ]))).toThrow('ocupa demasiado al descomprimirse');
   });
 
+  test('las entradas no se pisan ni contradicen su cabecera local', () => {
+    const con = (...extras: EntradaZip[]) => () => inspeccionarPlanilla(excelAMano(filaXml('<c><v>1</v></c>'), extras));
+    const x = { nombre: 'x', datos: 'x' };
+    expect(con({ ...x, marcas: 8 }, { nombre: 'y', datos: 'y', relleno: 16 })).not.toThrow();
+    expect(con({ ...x, comprimidoDeMas: 5 }, { nombre: 'y', datos: 'y' }), 'invade la entrada siguiente').toThrow('dañado');
+    expect(con({ ...x, comprimidoDeMas: 1 }), 'invade el directorio').toThrow('dañado');
+    expect(con(x, { ...x, nombre: 'y', pisa: true }), 'dos nombres para los mismos bytes').toThrow('dañado');
+    expect(con(x, x), 'nombre repetido').toThrow('dañado');
+    for (const local of [{ nombre: 'z' }, { nombre: 'xx' }, { metodo: 0 }, { marcas: 1 }]) {
+      expect(con({ ...x, local }), JSON.stringify(local)).toThrow('dañado');
+    }
+  });
+
+  test('la relación 100:1 cuenta los bytes comprimidos que se usaron, no los declarados', () => {
+    const bomba = { nombre: 'x', datos: Buffer.alloc(1_000_000) };
+    expect(() => abrirZip(crearZip([bomba]))).toThrow('ocupa demasiado');
+    const inflada = abrirZip(crearZip([{ ...bomba, relleno: 20_000, comprimidoDeMas: 20_000 }]));
+    expect(() => inflada.leer('x')).toThrow('dañado');
+    expect(() => abrirZip(crearZip([{ nombre: 'x', datos: 'hola', comprimidoDeMas: -1 }])).leer('x')).toThrow('dañado');
+  });
+
+  test('el total descomprimido nunca pasa 20 MB, aunque se relea la misma entrada', () => {
+    const zip = abrirZip(crearZip([{ nombre: 'a', datos: ruido(9_000_000) }, { nombre: 'b', datos: ruido(3_000_000) }]));
+    let total = 0;
+    for (const nombre of ['a', 'a']) total += zip.leer(nombre).length;
+    expect(() => { total += zip.leer('b').length; }).toThrow('ocupa demasiado');
+    expect(() => { total += zip.leer('a').length; }).toThrow('ocupa demasiado');
+    expect(total).toBe(18_000_000);
+  });
+
+  test('una misma parte no puede cumplir dos papeles', () => {
+    const libro = (hojas: string, relaciones: string) => crearZip([
+      { nombre: '[Content_Types].xml', datos: '<Types/>' }, { nombre: 'xl/workbook.xml', datos: `<w>${hojas}</w>` },
+      { nombre: 'xl/_rels/workbook.xml.rels', datos: `<R><Relationship Id="a" Type="/worksheet" Target="h.xml"/>${relaciones}</R>` },
+      { nombre: 'xl/h.xml', datos: '<s/>' },
+    ]);
+    const hoja = '<sheet name="H" r:id="a"/>';
+    expect(() => inspeccionarPlanilla(libro(hoja, ''))).toThrow('están vacías');
+    expect(() => inspeccionarPlanilla(libro(hoja, '<Relationship Id="b" Type="/sharedStrings" Target="./h.xml"/>'))).toThrow('dañado');
+    expect(() => inspeccionarPlanilla(libro(`${hoja}<sheet name="I" r:id="a"/>`, ''))).toThrow('dañado');
+  });
+
+  test('el índice de un texto compartido son solo dígitos', () => {
+    const libro = (indice: string) => () => inspeccionarPlanilla(crearZip([
+      { nombre: '[Content_Types].xml', datos: '<Types/>' }, { nombre: 'xl/workbook.xml', datos: '<w><sheet name="H" r:id="a"/></w>' },
+      { nombre: 'xl/_rels/workbook.xml.rels', datos: '<R><Relationship Id="a" Type="/worksheet" Target="h"/><Relationship Id="b" Type="/sharedStrings" Target="p"/></R>' },
+      { nombre: 'xl/h', datos: `<s><row><c t="s"><v>${indice}</v></c></row></s>` }, { nombre: 'xl/p', datos: '<s><si><t>uno</t></si><si><t>dos</t></si></s>' },
+    ]));
+    expect(libro('1')).not.toThrow();
+    for (const indice of ['1x', '1.5', '-1', '2']) expect(libro(indice), indice).toThrow('dañado');
+  });
+
+  test('topes de textos, estilos y relaciones', () => {
+    const libro = (tipo: string, datos: string, relaciones = '') => () => inspeccionarPlanilla(crearZip([
+      { nombre: '[Content_Types].xml', datos: '<Types/>' }, { nombre: 'xl/workbook.xml', datos: '<w><sheet name="H" r:id="a"/></w>' },
+      { nombre: 'xl/_rels/workbook.xml.rels', datos: `<R><Relationship Id="a" Type="/worksheet" Target="h"/><Relationship Id="b" Type="/${tipo}" Target="p"/>${relaciones}</R>` },
+      { nombre: 'xl/h', datos: '<s><row><c><v>1</v></c></row></s>' }, { nombre: 'xl/p', datos },
+    ]));
+    const varios = (cantidad: number, armar: (n: number) => string) => Array.from({ length: cantidad }, (_, n) => armar(n)).join('');
+    const textos = (cantidad: number) => `<s>${varios(cantidad, (n) => `<si><t>${n}</t></si>`)}</s>`;
+    const estilos = (cantidad: number) => `<s><cellXfs>${varios(cantidad, (n) => `<xf numFmtId="${n}"/>`)}</cellXfs></s>`;
+    const relaciones = (cantidad: number) => varios(cantidad, (n) => `<Relationship Id="r${n}" Type="/worksheet" Target="${n}"/>`);
+    expect(libro('sharedStrings', textos(260_000))).not.toThrow();
+    expect(libro('sharedStrings', textos(260_001))).toThrow('ocupa demasiado');
+    expect(libro('styles', estilos(65_536))).not.toThrow();
+    expect(libro('styles', estilos(65_537))).toThrow('ocupa demasiado');
+    expect(libro('styles', '<s/>', relaciones(198))).not.toThrow();
+    expect(libro('styles', '<s/>', relaciones(199))).toThrow('ocupa demasiado');
+  });
+
   test('macros, binarios, formatos viejos y contraseña', () => {
     expect(() => inspeccionarPlanilla(excelAMano('<s/>', [{ nombre: 'xl/vbaProject.bin', datos: 'x' }]))).toThrow('macros');
     expect(() => inspeccionarPlanilla(excelAMano('<s/>', [], '<T a="application/vnd.ms-excel.sheet.macroEnabled.main+xml"/>'))).toThrow('macros');
+    expect(() => inspeccionarPlanilla(excelAMano('<s/>', [{ nombre: 'xl/printerSettings/vbaProject.bin', datos: 'x' }]))).toThrow('macros');
+    expect(() => inspeccionarPlanilla(excelAMano('<s/>', [{ nombre: 'otra/printerSettings1.bin', datos: 'x' }]))).toThrow('macros');
+    expect(() => inspeccionarPlanilla(excelAMano('<s/>', [{ nombre: 'xl/printerSettings/printerSettings1.bin', datos: 'x' }]))).toThrow('están vacías');
     expect(() => inspeccionarPlanilla(excelAMano('<s/>', [{ nombre: 'xl/workbook.bin', datos: 'x' }]))).toThrow('binarios');
     expect(() => inspeccionarPlanilla(excelAMano('<s/>', [{ nombre: 'x', datos: 'x', marcas: 1 }]))).toThrow('contraseña');
     expect(() => inspeccionarPlanilla(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1]))).toThrow('sin contraseña');
@@ -209,7 +320,7 @@ describe('Excel hostil', () => {
     expect(inspeccionarPlanilla(sano)).toMatchObject({ hoja: 'A & B' });
     for (let largo = 4; largo < sano.length; largo += 37) expect(() => inspeccionarPlanilla(sano.slice(0, largo))).toThrow('dañado');
     expect(() => inspeccionarPlanilla(excelAMano('<s><row><c a="1'))).toThrow('dañado');
-    expect(() => inspeccionarPlanilla(excelAMano('<s><row><c t="s"><v>9</v></c></row></s>'))).toThrow('dañado');
+    for (const indice of ['9', '-1', '1x', '']) expect(() => inspeccionarPlanilla(excelAMano(`<s><row><c t="s"><v>${indice}</v></c></row></s>`))).toThrow('dañado');
     expect(() => inspeccionarPlanilla(excelAMano('<s><row><c t="inlineStr"><is><t>&#x110000;</t></is></c></row></s>'))).toThrow('dañado');
   });
 });

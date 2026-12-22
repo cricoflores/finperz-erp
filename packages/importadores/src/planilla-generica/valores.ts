@@ -60,13 +60,13 @@ export function fechaDeSerial(texto: string, desde1904: boolean): string | null 
 function centavosDeNumero(digitos: bigint, decimales: number): bigint | null {
   if (decimales <= 2) return digitos * 10n ** BigInt(2 - decimales);
   const divisor = 10n ** BigInt(decimales - 2);
-  if (digitos % divisor === 0n) return digitos / divisor;
+  const resto = digitos % divisor;
+  if (resto === 0n) return digitos / divisor;
   // Excel guarda 4,36 como 4.3600000000000003: 17 cifras, con ruido de hasta 11 unidades en la última.
-  // Solo se descarta ese ruido; cualquier otro decimal de más se rechaza.
-  const ruido = digitos % 100n;
-  if (digitos.toString().length !== 17 || (ruido > 11n && ruido < 89n)) return null;
-  const limpio = digitos - ruido + (ruido > 11n ? 100n : 0n);
-  return limpio % divisor === 0n ? limpio / divisor : null;
+  // Solo se descarta ese ruido, y con al menos seis decimales, para no confundirlo con milésimos escritos a propósito.
+  if (digitos.toString().length !== 17 || divisor < 10_000n) return null;
+  if (resto <= 11n) return digitos / divisor;
+  return divisor - resto <= 11n ? digitos / divisor + 1n : null;
 }
 
 /** Centavos con signo. Los textos van en formato argentino estricto: punto de miles y coma decimal. */
