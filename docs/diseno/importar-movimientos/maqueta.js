@@ -237,5 +237,34 @@
     }
     selects.forEach(function (s) { s.addEventListener("change", pintarMapeo); });
     pintarMapeo();
+
+    // ---- Vista previa: una fila repetida se puede incluir igual ----
+    todos(".incluir-igual").forEach(function (boton) {
+      boton.addEventListener("click", function () {
+        var incluida = boton.getAttribute("aria-pressed") === "true";
+        boton.setAttribute("aria-pressed", incluida ? "false" : "true");
+        boton.textContent = incluida ? "Incluir igual" : "Se incluye igual";
+        var fila = boton.closest("tr");
+        if (fila) fila.classList.toggle("fila-incluida", !incluida);
+      });
+    });
+
+    // ---- Bandeja: el botón cuenta solo las filas que ya tienen cuenta contable ----
+    var cuentasContables = todos(".cuenta-contable");
+    var confirmarLote = document.getElementById("confirmar-lote");
+    var loteCantidad = document.getElementById("lote-cantidad");
+    function pintarBandeja() {
+      var conCuenta = cuentasContables.filter(function (s) { return s.value !== ""; }).length;
+      var sinCuenta = cuentasContables.length - conCuenta;
+      if (confirmarLote) {
+        confirmarLote.textContent = conCuenta === 1
+          ? "Confirmar 1 con cuenta"
+          : "Confirmar los " + conCuenta + " con cuenta";
+        confirmarLote.disabled = conCuenta === 0;
+      }
+      if (loteCantidad) loteCantidad.textContent = conCuenta + " con cuenta · " + sinCuenta + " sin asignar";
+    }
+    cuentasContables.forEach(function (s) { s.addEventListener("change", pintarBandeja); });
+    pintarBandeja();
   });
 })();

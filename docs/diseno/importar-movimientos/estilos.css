@@ -1085,6 +1085,78 @@ button { font: inherit; }
 .problema strong { font-weight: 500; }
 .tabla-preview { margin-top: 2px; }
 .tabla-preview td { vertical-align: top; }
+.fila-repetida td { background: var(--piedra-raised); }
+.fila-repetida td:first-child { box-shadow: inset 3px 0 0 var(--line); }
+.fila-incluida td { background: var(--piedra); }
+.fila-incluida td:first-child { box-shadow: inset 3px 0 0 var(--fuego); }
+.celda-repetida { display: grid; gap: 4px; justify-items: start; }
+.estado-repetida {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-muted);
+  font: 500 10px/14px var(--font-mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.incluir-igual { font-size: 11.5px; line-height: 16px; text-align: left; }
+.incluir-igual[aria-pressed="true"]::after { content: " ✓"; }
+.totales-resultado { gap: 10px; }
+.totales-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.totales-grupo {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--piedra-raised);
+}
+.totales-grupo .label { margin: 0; font-size: 9.5px; line-height: 12px; }
+.totales-lista { margin: 0; display: grid; gap: 0; }
+.totales-lista div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 5px;
+  border-top: 1px solid var(--line);
+}
+.totales-lista div:first-child { border-top: 0; padding-top: 0; }
+.totales-lista dt { color: var(--ink-muted); font: 400 12.5px/18px var(--font-sans); }
+.totales-lista dd {
+  margin: 0;
+  color: var(--ink);
+  font: 500 12.5px/18px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.totales-lista dd.negativo { color: var(--negativo); }
+.totales-grupo .ayuda { margin: 0; font-size: 12px; line-height: 17px; }
+.cuenta-contable-wrap { display: grid; gap: 3px; justify-items: start; min-inline-size: 0; }
+.cuenta-contable {
+  inline-size: 100%;
+  max-inline-size: 170px;
+  min-block-size: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--piedra);
+  color: var(--ink);
+  font: 400 12px/17px var(--font-sans);
+}
+.cuenta-contable:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.cuenta-origen {
+  color: var(--ink-muted);
+  font: 500 9px/12px var(--font-mono);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
 
 /* Tablas apiladas en celular (mismo criterio que R2: la fila queda como ficha) */
 @media (max-width: 640px) {
@@ -1109,7 +1181,20 @@ button { font: inherit; }
     padding-inline-start: 4px;
   }
   .tabla-movil tr.fila-problema td { background: transparent; box-shadow: none; }
-  .tabla-movil .estado-lista { white-space: normal; }
+  .tabla-movil tr.fila-repetida {
+    background: var(--piedra-raised);
+    box-shadow: inset 3px 0 0 var(--line);
+    padding-inline-start: 4px;
+  }
+  .tabla-movil tr.fila-repetida td { background: transparent; box-shadow: none; }
+  .tabla-movil tr.fila-incluida {
+    background: var(--piedra);
+    box-shadow: inset 3px 0 0 var(--fuego);
+  }
+  .tabla-movil tr.fila-incluida td { background: transparent; box-shadow: none; }
+  .tabla-movil .estado-lista, .tabla-movil .estado-repetida { white-space: normal; }
+  .tabla-movil .cuenta-contable { max-inline-size: none; min-block-size: 44px; font-size: 14px; }
+  .totales-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---- 3 · Vista previa ---- */

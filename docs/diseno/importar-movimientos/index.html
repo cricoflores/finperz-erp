@@ -425,13 +425,26 @@
             <ul class="lista-requisitos">
               <li><span class="requisito-nombre">Fecha</span><span>Cuándo entró o salió la plata. Por ejemplo: 05/11/2026.</span></li>
               <li><span class="requisito-nombre">Motivo</span><span>Una descripción corta para reconocerlo. Por ejemplo: «Compra de café y leche».</span></li>
-              <li><span class="requisito-nombre">Importe</span><span>Cuánto fue. Si salió, con signo menos. Por ejemplo: -12850.</span></li>
+              <li><span class="requisito-nombre">Importe</span><span>Cuánto fue, en pesos. Si salió de ese medio, con signo menos. Por ejemplo: -12850.</span></li>
               <li><span class="requisito-nombre">Cuenta o medio de pago</span><span>De dónde salió o dónde entró. Por ejemplo: Caja, Banco Norte o Mercado Pago.</span></li>
             </ul>
             <p class="ayuda">Los títulos de tus columnas pueden ser distintos: en el paso siguiente nos decís cuál es cada dato. Un CSV es una planilla guardada como texto; si tu archivo es Excel, también se lee.</p>
             <a class="btn btn-sec btn-chico" href="movimientos-cafe-ejemplo-noviembre.csv" download>Descargar un ejemplo (CSV)</a>
           </section>
         </div>
+
+        <section class="tarjeta" aria-labelledby="t-frena">
+          <p class="label">/ Qué frena una fila :</p>
+          <h3 id="t-frena">Si una fila tiene alguno de estos problemas, queda afuera.</h3>
+          <ul class="lista-requisitos lista-frenos">
+            <li><span class="requisito-nombre">Fecha vacía, ilegible o inexistente</span><span>Escribila como día/mes/año con una fecha real: el 31/11/2026, por ejemplo, no existe.</span></li>
+            <li><span class="requisito-nombre">Fecha anterior al inicio del libro</span><span>No puede ser anterior al día en que arrancó el libro: esa plata ya está en la apertura.</span></li>
+            <li><span class="requisito-nombre">Fecha en un mes cerrado</span><span>Ese mes ya está cerrado; la corrección va como reversa en un mes abierto.</span></li>
+            <li><span class="requisito-nombre">Importe vacío, cero o no numérico</span><span>Poné un número distinto de cero, en pesos. Si salió de ese medio, con signo menos (por ejemplo, -12850).</span></li>
+            <li><span class="requisito-nombre">Cuenta o medio de pago que no existe en el libro</span><span>Tiene que ser una cuenta de dinero de tu libro, como Caja, Banco Norte o Mercado Pago.</span></li>
+          </ul>
+          <p class="ayuda">Si una fila queda afuera, las demás que estén bien igual entran a la bandeja. Los importes son en pesos; el signo menos quiere decir que salió de ese medio.</p>
+        </section>
       </section>
 
       <!-- ===== 2 · ASOCIAR COLUMNAS ===== -->
@@ -702,10 +715,109 @@
               </tbody>
             </table>
           </div>
-          <p class="ayuda">La fila es la de tu planilla: los títulos están en la fila 1.</p>
+          <p class="ayuda">La fila es la de tu planilla: los títulos están en la fila 1. La cuenta contable (a qué rubro va cada movimiento) no viene en la planilla: se completa en la bandeja, por una regla aprendida o a mano. Los importes son en pesos; el signo menos indica que salió de ese medio.</p>
         </section>
 
         <p class="aviso" role="note"><strong>Todavía no se guardó nada.</strong> Cuando aprietes «Importar», los 6 movimientos que están bien van a la bandeja como pendientes; recién cuando los confirmes pasan al libro diario. Las 3 filas con problemas quedan afuera.</p>
+
+        <section class="tarjeta tarjeta-tabla tarjeta-segundo" aria-labelledby="t-segundo">
+          <div class="tarjeta-cab">
+            <div>
+              <p class="label">/ Segundo intento :</p>
+              <h3 id="t-segundo">Volvés a subir el archivo corregido</h3>
+            </div>
+          </div>
+          <p class="ayuda">Las 6 filas que ya entraron se reconocen y no se cargan otra vez. Las 3 corregidas ahora sí están listas para entrar a la bandeja.</p>
+          <div class="tabla-scroll">
+            <table class="tabla tabla-movil tabla-preview tabla-segundo" aria-label="Filas al volver a subir el archivo corregido">
+              <thead>
+                <tr>
+                  <th scope="col">Fila</th>
+                  <th scope="col">Fecha</th>
+                  <th scope="col">Motivo</th>
+                  <th scope="col" class="num">Importe</th>
+                  <th scope="col">Cuenta o medio de pago</th>
+                  <th scope="col">Qué pasa</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="fila-repetida">
+                  <td class="fila-num" data-etiqueta="Fila">2</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">03/11/2026</td>
+                  <td data-etiqueta="Motivo">Alquiler del local</td>
+                  <td class="num negativo" data-etiqueta="Importe">− $ 45.000,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Banco Norte</td>
+                  <td data-etiqueta="Qué pasa"><div class="celda-repetida"><span class="estado-repetida">Ya importada</span><button class="enlace-boton incluir-igual" type="button" aria-pressed="false">Incluir igual</button></div></td>
+                </tr>
+                <tr class="fila-repetida">
+                  <td class="fila-num" data-etiqueta="Fila">3</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">04/11/2026</td>
+                  <td data-etiqueta="Motivo">Compra de café y leche</td>
+                  <td class="num negativo" data-etiqueta="Importe">− $ 12.850,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Caja</td>
+                  <td data-etiqueta="Qué pasa"><div class="celda-repetida"><span class="estado-repetida">Ya importada</span><button class="enlace-boton incluir-igual" type="button" aria-pressed="false">Incluir igual</button></div></td>
+                </tr>
+                <tr>
+                  <td class="fila-num" data-etiqueta="Fila">4</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">28/11/2026</td>
+                  <td data-etiqueta="Motivo">Expensas</td>
+                  <td class="num negativo" data-etiqueta="Importe">− $ 42.000,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Banco Norte</td>
+                  <td data-etiqueta="Qué pasa"><span class="estado-lista"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Lista</span></td>
+                </tr>
+                <tr class="fila-repetida">
+                  <td class="fila-num" data-etiqueta="Fila">5</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">05/11/2026</td>
+                  <td data-etiqueta="Motivo">Cobro de catering</td>
+                  <td class="num" data-etiqueta="Importe">+ $ 85.000,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Mercado Pago</td>
+                  <td data-etiqueta="Qué pasa"><div class="celda-repetida"><span class="estado-repetida">Ya importada</span><button class="enlace-boton incluir-igual" type="button" aria-pressed="false">Incluir igual</button></div></td>
+                </tr>
+                <tr>
+                  <td class="fila-num" data-etiqueta="Fila">6</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">06/11/2026</td>
+                  <td data-etiqueta="Motivo">Pan y facturas</td>
+                  <td class="num negativo" data-etiqueta="Importe">− $ 6.500,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Banco Norte</td>
+                  <td data-etiqueta="Qué pasa"><span class="estado-lista"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Lista</span></td>
+                </tr>
+                <tr class="fila-repetida">
+                  <td class="fila-num" data-etiqueta="Fila">7</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">07/11/2026</td>
+                  <td data-etiqueta="Motivo">Venta de viandas</td>
+                  <td class="num" data-etiqueta="Importe">+ $ 32.000,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Mercado Pago</td>
+                  <td data-etiqueta="Qué pasa"><div class="celda-repetida"><span class="estado-repetida">Ya importada</span><button class="enlace-boton incluir-igual" type="button" aria-pressed="false">Incluir igual</button></div></td>
+                </tr>
+                <tr>
+                  <td class="fila-num" data-etiqueta="Fila">8</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">09/11/2026</td>
+                  <td data-etiqueta="Motivo">Compra de vasos</td>
+                  <td class="num negativo" data-etiqueta="Importe">− $ 14.500,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Caja</td>
+                  <td data-etiqueta="Qué pasa"><span class="estado-lista"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Lista</span></td>
+                </tr>
+                <tr class="fila-repetida">
+                  <td class="fila-num" data-etiqueta="Fila">9</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">10/11/2026</td>
+                  <td data-etiqueta="Motivo">Reposición de caja</td>
+                  <td class="num" data-etiqueta="Importe">+ $ 5.000,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Caja</td>
+                  <td data-etiqueta="Qué pasa"><div class="celda-repetida"><span class="estado-repetida">Ya importada</span><button class="enlace-boton incluir-igual" type="button" aria-pressed="false">Incluir igual</button></div></td>
+                </tr>
+                <tr class="fila-repetida">
+                  <td class="fila-num" data-etiqueta="Fila">10</td>
+                  <td class="fecha-dato" data-etiqueta="Fecha">11/11/2026</td>
+                  <td data-etiqueta="Motivo">Internet del local</td>
+                  <td class="num negativo" data-etiqueta="Importe">− $ 18.900,00</td>
+                  <td data-etiqueta="Cuenta o medio de pago">Banco Norte</td>
+                  <td data-etiqueta="Qué pasa"><div class="celda-repetida"><span class="estado-repetida">Ya importada</span><button class="enlace-boton incluir-igual" type="button" aria-pressed="false">Incluir igual</button></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="ayuda">Dos movimientos legítimos pueden ser idénticos (misma fecha, motivo, importe y medio). Si una fila figura como «Ya importada» y es otra compra o venta de verdad, tocá «Incluir igual» para cargarla de todos modos.</p>
+        </section>
 
         <div class="acciones-pasos">
           <button class="btn btn-sec" type="button" data-ir="2">Volver a asociar columnas</button>
@@ -734,7 +846,7 @@
           <span class="acento" aria-hidden="true"></span>
           <p class="label">/ Resultado de la importación :</p>
           <h3 id="t-resultado">6 movimientos entraron a la bandeja.</h3>
-          <p class="resultado-texto">Quedaron como pendientes para revisar. <strong>Todavía no están en el libro diario:</strong> recién cuando los confirmes.</p>
+          <p class="resultado-texto">Quedaron como pendientes para revisar. <strong>Todavía no están en el libro diario:</strong> recién cuando los confirmes. Si corregís las 3 filas y volvés a subir el archivo, las 6 que ya entraron se reconocen y no se cargan otra vez.</p>
           <div class="resultado-cifras">
             <div class="resultado-cifra"><strong>6</strong><span>entraron a la bandeja</span></div>
             <div class="resultado-cifra"><strong>3</strong><span>quedaron afuera</span></div>
@@ -746,6 +858,35 @@
           </div>
         </section>
 
+        <section class="tarjeta totales-resultado" aria-labelledby="t-totales">
+          <div class="tarjeta-cab">
+            <div>
+              <p class="label">/ Totales en pesos :</p>
+              <h3 id="t-totales">Sumas de lo que entró y de lo que quedó afuera</h3>
+            </div>
+          </div>
+          <div class="totales-grid">
+            <div class="totales-grupo">
+              <p class="label">/ Entraron a la bandeja :</p>
+              <dl class="totales-lista">
+                <div><dt>Entradas</dt><dd class="positivo">+ $ 122.000,00</dd></div>
+                <div><dt>Salidas</dt><dd class="negativo">− $ 76.750,00</dd></div>
+                <div><dt>Neto</dt><dd>+ $ 45.250,00</dd></div>
+              </dl>
+            </div>
+            <div class="totales-grupo">
+              <p class="label">/ Quedaron afuera :</p>
+              <dl class="totales-lista">
+                <div><dt>Entradas</dt><dd>$ 0,00</dd></div>
+                <div><dt>Salidas</dt><dd class="negativo">− $ 56.500,00</dd></div>
+                <div><dt>Neto</dt><dd class="negativo">− $ 56.500,00</dd></div>
+              </dl>
+              <p class="ayuda">La fila 6 no tiene importe, así que no suma en el total.</p>
+            </div>
+          </div>
+          <p class="ayuda">Importes en pesos. El signo menos quiere decir que salió de ese medio.</p>
+        </section>
+
         <section class="tarjeta" aria-labelledby="t-afuera">
           <p class="label">/ Quedaron afuera :</p>
           <h3 id="t-afuera">3 filas no se importaron.</h3>
@@ -754,7 +895,7 @@
             <li><span class="afuera-fila">Fila 6</span><span>Falta el importe. Completalo en tu planilla.</span></li>
             <li><span class="afuera-fila">Fila 8</span><span>No existe una cuenta o medio de pago llamada «Caja chica». En tu libro tenés: Caja, Banco Norte y Mercado Pago.</span></li>
           </ul>
-          <p class="ayuda">Estas filas no entraron a la bandeja. Corregilas en tu planilla cuando quieras.</p>
+          <p class="ayuda">Estas filas no entraron a la bandeja. Corregilas en tu planilla y volvé a subir el archivo: las 6 que ya entraron se reconocen y no se cargan de nuevo. Si alguna repetida es un movimiento legítimo distinto, se puede incluir igual en la vista previa.</p>
         </section>
       </section>
 
@@ -776,7 +917,7 @@
               <p class="lote-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> movimientos-cafe-ejemplo-noviembre.csv</p>
               <p class="lote-fecha">Importado el 21/12/2026 a las 09:15</p>
             </div>
-            <span class="lote-cantidad">6 pendientes</span>
+            <span class="lote-cantidad" id="lote-cantidad">4 con cuenta · 2 sin asignar</span>
           </header>
           <div class="tabla-scroll">
             <table class="tabla tabla-movil" aria-label="Movimientos del lote importado">
@@ -786,6 +927,7 @@
                   <th scope="col">Motivo</th>
                   <th scope="col" class="num">Importe</th>
                   <th scope="col">Cuenta o medio de pago</th>
+                  <th scope="col">Cuenta contable</th>
                 </tr>
               </thead>
               <tbody>
@@ -794,43 +936,122 @@
                   <td data-etiqueta="Motivo">Alquiler del local</td>
                   <td class="num negativo" data-etiqueta="Importe">− $ 45.000,00</td>
                   <td data-etiqueta="Cuenta o medio de pago">Banco Norte</td>
+                  <td data-etiqueta="Cuenta contable">
+                    <div class="cuenta-contable-wrap">
+                      <select class="cuenta-contable" aria-label="Cuenta contable para Alquiler del local">
+                        <option value="">Sin asignar</option>
+                        <option selected>Alquileres</option>
+                        <option>Mercaderías</option>
+                        <option>Ventas</option>
+                        <option>Servicios</option>
+                        <option>Otros gastos</option>
+                      </select>
+                      <span class="cuenta-origen">Sugerida por regla</span>
+                    </div>
+                  </td>
                 </tr>
                 <tr>
                   <td class="fecha-dato" data-etiqueta="Fecha">04/11/2026</td>
                   <td data-etiqueta="Motivo">Compra de café y leche</td>
                   <td class="num negativo" data-etiqueta="Importe">− $ 12.850,00</td>
                   <td data-etiqueta="Cuenta o medio de pago">Caja</td>
+                  <td data-etiqueta="Cuenta contable">
+                    <div class="cuenta-contable-wrap">
+                      <select class="cuenta-contable" aria-label="Cuenta contable para Compra de café y leche">
+                        <option value="">Sin asignar</option>
+                        <option>Alquileres</option>
+                        <option selected>Mercaderías</option>
+                        <option>Ventas</option>
+                        <option>Servicios</option>
+                        <option>Otros gastos</option>
+                      </select>
+                      <span class="cuenta-origen">Sugerida por regla</span>
+                    </div>
+                  </td>
                 </tr>
                 <tr>
                   <td class="fecha-dato" data-etiqueta="Fecha">05/11/2026</td>
                   <td data-etiqueta="Motivo">Cobro de catering</td>
                   <td class="num" data-etiqueta="Importe">+ $ 85.000,00</td>
                   <td data-etiqueta="Cuenta o medio de pago">Mercado Pago</td>
+                  <td data-etiqueta="Cuenta contable">
+                    <div class="cuenta-contable-wrap">
+                      <select class="cuenta-contable" aria-label="Cuenta contable para Cobro de catering">
+                        <option value="">Sin asignar</option>
+                        <option>Alquileres</option>
+                        <option>Mercaderías</option>
+                        <option selected>Ventas</option>
+                        <option>Servicios</option>
+                        <option>Otros gastos</option>
+                      </select>
+                      <span class="cuenta-origen">Sugerida por regla</span>
+                    </div>
+                  </td>
                 </tr>
                 <tr>
                   <td class="fecha-dato" data-etiqueta="Fecha">07/11/2026</td>
                   <td data-etiqueta="Motivo">Venta de viandas</td>
                   <td class="num" data-etiqueta="Importe">+ $ 32.000,00</td>
                   <td data-etiqueta="Cuenta o medio de pago">Mercado Pago</td>
+                  <td data-etiqueta="Cuenta contable">
+                    <div class="cuenta-contable-wrap">
+                      <select class="cuenta-contable" aria-label="Cuenta contable para Venta de viandas">
+                        <option value="">Sin asignar</option>
+                        <option>Alquileres</option>
+                        <option>Mercaderías</option>
+                        <option selected>Ventas</option>
+                        <option>Servicios</option>
+                        <option>Otros gastos</option>
+                      </select>
+                      <span class="cuenta-origen">Sugerida por regla</span>
+                    </div>
+                  </td>
                 </tr>
                 <tr>
                   <td class="fecha-dato" data-etiqueta="Fecha">10/11/2026</td>
                   <td data-etiqueta="Motivo">Reposición de caja</td>
                   <td class="num" data-etiqueta="Importe">+ $ 5.000,00</td>
                   <td data-etiqueta="Cuenta o medio de pago">Caja</td>
+                  <td data-etiqueta="Cuenta contable">
+                    <div class="cuenta-contable-wrap">
+                      <select class="cuenta-contable" aria-label="Cuenta contable para Reposición de caja">
+                        <option value="" selected>Sin asignar</option>
+                        <option>Alquileres</option>
+                        <option>Mercaderías</option>
+                        <option>Ventas</option>
+                        <option>Servicios</option>
+                        <option>Otros gastos</option>
+                      </select>
+                      <span class="cuenta-origen">Elegila acá</span>
+                    </div>
+                  </td>
                 </tr>
                 <tr>
                   <td class="fecha-dato" data-etiqueta="Fecha">11/11/2026</td>
                   <td data-etiqueta="Motivo">Internet del local</td>
                   <td class="num negativo" data-etiqueta="Importe">− $ 18.900,00</td>
                   <td data-etiqueta="Cuenta o medio de pago">Banco Norte</td>
+                  <td data-etiqueta="Cuenta contable">
+                    <div class="cuenta-contable-wrap">
+                      <select class="cuenta-contable" aria-label="Cuenta contable para Internet del local">
+                        <option value="" selected>Sin asignar</option>
+                        <option>Alquileres</option>
+                        <option>Mercaderías</option>
+                        <option>Ventas</option>
+                        <option>Servicios</option>
+                        <option>Otros gastos</option>
+                      </select>
+                      <span class="cuenta-origen">Elegila acá</span>
+                    </div>
+                  </td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <p class="ayuda">La cuenta o medio de pago es la cuenta de plata (dónde entró o salió). La cuenta contable es el rubro al que va (por ejemplo, Alquileres o Ventas): algunas filas ya la traen sugerida por una regla y las demás dicen «Sin asignar» hasta que las elijas.</p>
           <footer class="lote-pie">
-            <p class="ayuda">Se confirman los 6 juntos, de una sola vez. Recién ahí pasan al libro diario.</p>
-            <button class="btn btn-fuego" type="button" id="confirmar-lote" title="En la maqueta no se registra nada">Confirmar los 6 movimientos</button>
+            <p class="ayuda">Se confirman de una sola vez los movimientos que ya tienen cuenta contable. Los que siguen «Sin asignar» quedan pendientes en la bandeja. Recién al confirmar pasan al libro diario.</p>
+            <button class="btn btn-fuego" type="button" id="confirmar-lote" title="En la maqueta no se registra nada">Confirmar los 4 con cuenta</button>
           </footer>
         </article>
 
