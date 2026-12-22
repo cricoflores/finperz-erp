@@ -420,6 +420,24 @@ test('M4 (#245) · claro y oscuro a 1440 y 375, con avisos y capturas de cada es
   await abrirAvisoConTeclado('Ocultar Cajas');
   await page.screenshot({ path: info.outputPath('aviso-saldo-375-light.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await ponerTema('dark');
+  let fallo = true;
+  await page.route('**/configuracion/personalizar-menu**', async (ruta) => {
+    if (fallo && ruta.request().method() === 'POST' && ruta.request().headers()['next-action']) {
+      fallo = false;
+      await ruta.abort();
+      return;
+    }
+    await ruta.continue();
+  });
+  await abrirAvisoConTeclado('Ocultar Arqueos de caja');
+  await page.getByRole('dialog').getByRole('button', { name: 'Ocultar igual' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog').locator('.error[role="alert"]')).toContainText('No pudimos guardar el menú');
+  await page.screenshot({ path: info.outputPath('aviso-error-375-dark.png'), animations: 'disabled' });
+  await page.keyboard.press('Escape');
+  await page.unroute('**/configuracion/personalizar-menu**');
 });
 
 test('M4 (#245) · dos empresas propias: la lista sigue a cada una y no pisa los ocultos de la otra', async ({ page }) => {
@@ -609,4 +627,120 @@ test('M4 (#245) · acción de guardar directa: otro rol y sesión sin segundo fa
   } finally {
     await contextoPrimerFactor.close();
   }
+});
+
+
+test('M4 (#245) · Escape y «Dejarlo visible» no cierran el aviso mientras guarda y el foco no cae al cuerpo', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const { libro_id: libroId } = await prepararNegocio(page);
+  await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
+  await page.getByRole('button', { name: 'Ocultar Arqueos de caja' }).click();
+  const dialogo = page.getByRole('dialog');
+  await expect(dialogo).toBeVisible();
+  await page.route('**/configuracion/personalizar-menu**', async (ruta) => {
+    if (ruta.request().method() === 'POST' && ruta.request().headers()['next-action']) {
+      await new Promise((listo) => setTimeout(listo, 600));
+    }
+    await ruta.continue();
+  });
+  const ocultarIgual = dialogo.getByRole('button', { name: 'Ocultar igual' });
+  await ocultarIgual.click();
+  await expect(ocultarIgual).toBeDisabled();
+  await expect(dialogo.getByRole('button', { name: 'Dejarlo visible' })).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => {
+    const activo = document.activeElement;
+    const abierto = document.querySelector('dialog');
+    return Boolean(activo && activo !== document.body && abierto?.contains(activo));
+  })).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialogo).toBeVisible();
+  await expect(dialogo.getByRole('button', { name: 'Dejarlo visible' })).toBeDisabled();
+  await expect(dialogo).toHaveCount(0, { timeout: 5000 });
+  await expect(page.locator('[data-item="arqueo"]')).toHaveText('Mostrar');
+  await expect(page.getByRole('button', { name: 'Mostrar Arqueos de caja' })).toBeFocused();
+  await page.unroute('**/configuracion/personalizar-menu**');
+});
+
+test('M4 (#245) · si falla «Ocultar igual» el aviso queda abierto con el error y se puede cancelar o reintentar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const { libro_id: libroId, token } = await prepararNegocio(page);
+  await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
+  const abrir = async () => {
+    await page.getByRole('button', { name: 'Ocultar Arqueos de caja' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  };
+  await abrir();
+  let fallos = 2;
+  await page.route('**/configuracion/personalizar-menu**', async (ruta) => {
+    if (fallos > 0 && ruta.request().method() === 'POST' && ruta.request().headers()['next-action']) {
+      fallos--;
+      await ruta.abort();
+      return;
+    }
+    await ruta.continue();
+  });
+  const dialogo = page.getByRole('dialog');
+  await dialogo.getByRole('button', { name: 'Ocultar igual' }).click();
+  await expect(dialogo).toBeVisible();
+  await expect(dialogo.locator('.error[role="alert"]')).toContainText('No pudimos guardar el menú. Probá de nuevo.');
+  await expect(page.locator('.error[role="alert"]')).toHaveCount(1);
+  await expect(page.locator('.personalizar-menu > .error')).toHaveCount(0);
+  await expect(page.locator('[data-item="arqueo"]').locator('xpath=..')).toHaveAttribute('data-oculto', 'no');
+  await expect(dialogo.getByRole('button', { name: 'Dejarlo visible' })).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(dialogo).toHaveCount(0);
+  await expect(page.locator('.error[role="alert"]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ocultar Arqueos de caja' })).toBeFocused();
+
+  await abrir();
+  await page.getByRole('dialog').getByRole('button', { name: 'Ocultar igual' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog').locator('.error[role="alert"]')).toContainText('No pudimos guardar el menú');
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Dejarlo visible' })).toBeFocused();
+  await page.getByRole('dialog').getByRole('button', { name: 'Ocultar igual' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('status')).toContainText('Arqueos de caja: oculto en el menú');
+  await expect(page.locator('[data-item="arqueo"]')).toHaveText('Mostrar');
+  await expect(page.getByRole('button', { name: 'Mostrar Arqueos de caja' })).toBeFocused();
+  expect(await leerOcultos(page, libroId, token)).toEqual(['arqueo']);
+  await page.unroute('**/configuracion/personalizar-menu**');
+});
+
+test('M4 (#245) · si falla un guardado sin aviso abajo en la página, el error queda a la vista y el foco en el botón', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const { libro_id: libroId, token } = await prepararNegocio(page);
+  await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
+  const boton = page.getByRole('button', { name: 'Ocultar Inteligencia artificial' });
+  await boton.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(boton).toBeInViewport();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(400);
+  let fallar = true;
+  await page.route('**/configuracion/personalizar-menu**', async (ruta) => {
+    if (fallar && ruta.request().method() === 'POST' && ruta.request().headers()['next-action']) {
+      fallar = false;
+      await ruta.abort();
+      return;
+    }
+    await ruta.continue();
+  });
+  await boton.click();
+  const error = page.locator('.personalizar-menu > .error[role="alert"]');
+  await expect(error).toContainText('No pudimos guardar el menú. Probá de nuevo.');
+  await expect(page.locator('.error[role="alert"]')).toHaveCount(1);
+  const caja = await error.boundingBox();
+  expect(caja, 'El error tiene caja visible.').not.toBeNull();
+  expect(caja!.y).toBeGreaterThanOrEqual(0);
+  expect(caja!.y + caja!.height).toBeLessThanOrEqual(720);
+  await expect(boton).toBeFocused();
+  await expect(page.locator('[data-item="ia"]').locator('xpath=..')).toHaveAttribute('data-oculto', 'no');
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+
+  await boton.click();
+  await expect(error).toHaveCount(0);
+  await expect(page.locator('[data-item="ia"]')).toHaveText('Mostrar');
+  await expect(page.getByRole('button', { name: 'Mostrar Inteligencia artificial' })).toBeFocused();
+  expect(await leerOcultos(page, libroId, token)).toEqual(['ia']);
+  await page.unroute('**/configuracion/personalizar-menu**');
 });

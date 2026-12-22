@@ -54,6 +54,7 @@ export function VistaPersonalizarMenu({
   const [ocultos, setOcultos] = useState(itemsOcultos);
   const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [errorAviso, setErrorAviso] = useState<string | null>(null);
   const [guardando, startTransition] = useTransition();
   const [pendiente, setPendiente] = useState<DefinicionItemOcultable | null>(null);
   const [focoId, setFocoId] = useState<string | null>(null);
@@ -63,10 +64,12 @@ export function VistaPersonalizarMenu({
   const contenidoRef = useRef<HTMLDivElement>(null);
   const firmaServidor = itemsOcultos.join('\u0000');
   const firmaServidorRef = useRef(firmaServidor);
+  const itemsServidorRef = useRef(itemsOcultos);
 
   useEffect(() => {
     if (firmaServidor === firmaServidorRef.current) return;
     firmaServidorRef.current = firmaServidor;
+    itemsServidorRef.current = itemsOcultos;
     if (!guardandoRef.current) setOcultos(itemsOcultos);
   }, [firmaServidor, itemsOcultos]);
 
@@ -85,7 +88,9 @@ export function VistaPersonalizarMenu({
       if (cancelado) return;
       const elemento = focoId === '__contenido'
         ? contenidoRef.current
-        : document.querySelector<HTMLButtonElement>(`[data-item="${focoId}"]`);
+        : focoId === '__mostrar-todo'
+          ? document.querySelector<HTMLButtonElement>('[data-mostrar-todo]')
+          : document.querySelector<HTMLButtonElement>(`[data-item="${focoId}"]`);
       if (!elemento || (elemento instanceof HTMLButtonElement && elemento.disabled)) {
         cuadro = requestAnimationFrame(intentar);
         return;
@@ -100,40 +105,85 @@ export function VistaPersonalizarMenu({
     };
   }, [focoId, ocultos]);
 
-  const guardar = (nuevos: string[], nota: string, foco: string, alTerminar?: () => void) => {
+  useEffect(() => {
+    if (!errorAviso || !pendiente) return;
+    let cancelado = false;
+    let cuadro = 0;
+    const intentar = () => {
+      if (cancelado) return;
+      const boton = dialogoRef.current?.querySelector<HTMLButtonElement>('[data-dejar-visible]');
+      if (!boton || boton.disabled) {
+        cuadro = requestAnimationFrame(intentar);
+        return;
+      }
+      boton.focus();
+    };
+    cuadro = requestAnimationFrame(intentar);
+    return () => {
+      cancelado = true;
+      cancelAnimationFrame(cuadro);
+    };
+  }, [errorAviso, pendiente]);
+
+  const guardar = (
+    nuevos: string[],
+    nota: string,
+    foco: string,
+    opciones: { enAviso?: boolean; focoError?: string; alExito?: () => void } = {},
+  ) => {
     if (guardandoRef.current) return;
     guardandoRef.current = true;
+    const { enAviso = false, focoError = foco, alExito } = opciones;
     setError(null);
+    setErrorAviso(null);
     setMensaje('');
     startTransition(async () => {
+      let ok = false;
       try {
         const res = await guardarMenuPersonalizado(libroId, [...new Set(nuevos)]);
         if (!res.ok) {
-          setError(res.error);
+          if (enAviso) setErrorAviso(res.error);
+          else {
+            setError(res.error);
+            setFocoId(focoError);
+          }
           return;
         }
+        ok = true;
         setOcultos(res.itemsOcultos);
         setMensaje(nota);
         setFocoId(foco);
+        alExito?.();
         router.refresh();
       } catch {
-        setError('No pudimos guardar el menú. Probá de nuevo.');
+        const texto = 'No pudimos guardar el menú. Probá de nuevo.';
+        if (enAviso) setErrorAviso(texto);
+        else {
+          setError(texto);
+          setFocoId(focoError);
+        }
       } finally {
         guardandoRef.current = false;
-        alTerminar?.();
+        if (!ok) setOcultos(itemsServidorRef.current);
       }
     });
   };
 
   const cerrarDialogo = () => {
-    const disparador = disparadorRef.current;
+    if (guardandoRef.current) return;
+    const clave = pendiente?.clave;
     if (dialogoRef.current?.open) dialogoRef.current.close();
     setPendiente(null);
-    requestAnimationFrame(() => disparador?.focus());
+    setError(null);
+    setErrorAviso(null);
+    if (clave) setFocoId(clave);
+    else requestAnimationFrame(() => disparadorRef.current?.focus());
   };
 
   const ocultar = (item: DefinicionItemOcultable) => {
     if (guardandoRef.current || ocultos.includes(item.clave)) return;
+    setError(null);
+    setErrorAviso(null);
     const uso = usoPorItem[item.clave];
     if (!uso || !uso.tiene_datos) {
       guardar([...ocultos, item.clave], `${item.etiqueta}: oculto en el menú. No se borró nada.`, item.clave);
@@ -146,9 +196,14 @@ export function VistaPersonalizarMenu({
   const ocultarIgual = () => {
     if (!pendiente || guardandoRef.current || ocultos.includes(pendiente.clave)) return;
     const item = pendiente;
-    guardar([...ocultos, item.clave], `${item.etiqueta}: oculto en el menú. No se borró nada.`, item.clave, () => {
-      if (dialogoRef.current?.open) dialogoRef.current.close();
-      setPendiente(null);
+    dialogoRef.current?.focus();
+    guardar([...ocultos, item.clave], `${item.etiqueta}: oculto en el menú. No se borró nada.`, item.clave, {
+      enAviso: true,
+      alExito: () => {
+        if (dialogoRef.current?.open) dialogoRef.current.close();
+        setPendiente(null);
+        setErrorAviso(null);
+      },
     });
   };
 
@@ -159,7 +214,7 @@ export function VistaPersonalizarMenu({
 
   const mostrarTodo = () => {
     if (guardandoRef.current || ocultos.length === 0) return;
-    guardar([], 'Todo el menú está a la vista.', '__contenido');
+    guardar([], 'Todo el menú está a la vista.', '__contenido', { focoError: '__mostrar-todo' });
   };
 
   const usoPendiente = pendiente ? usoPorItem[pendiente.clave] : null;
@@ -183,12 +238,12 @@ export function VistaPersonalizarMenu({
       <div className="personalizar-menu-barra">
         <p className="resultado" role="status">{mensaje}</p>
         {ocultos.length > 0 && (
-          <button type="button" className="boton boton--secundario boton--chico" disabled={guardando} onClick={mostrarTodo}>
+          <button type="button" className="boton boton--secundario boton--chico" data-mostrar-todo disabled={guardando} onClick={mostrarTodo}>
             Mostrar todo
           </button>
         )}
       </div>
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && !pendiente && <p className="error" role="alert">{error}</p>}
 
       {secciones.map(({ seccion, filas }) => (
         <section key={seccion.id} className="tarjeta" aria-labelledby={seccion.titulo ? `personalizar-${seccion.id}` : undefined}>
@@ -232,6 +287,8 @@ export function VistaPersonalizarMenu({
         <dialog
           ref={dialogoRef}
           className="aviso-saldo"
+          tabIndex={-1}
+          aria-busy={guardando}
           aria-labelledby="aviso-titulo"
           aria-describedby="aviso-dato aviso-texto"
           onCancel={(evento) => {
@@ -258,8 +315,9 @@ export function VistaPersonalizarMenu({
             Si lo ocultás no se borra nada: sigue contando en las cuentas, en el resultado y en el cierre. Solo deja
             de verse en el menú, y podés volver a mostrarlo cuando quieras.
           </p>
+          {errorAviso && <p className="error" role="alert">{errorAviso}</p>}
           <div className="acciones">
-            <button type="button" className="boton boton--secundario" data-dejar-visible onClick={cerrarDialogo}>
+            <button type="button" className="boton boton--secundario" data-dejar-visible disabled={guardando} onClick={cerrarDialogo}>
               Dejarlo visible
             </button>
             <button type="button" className="boton boton--tinta" disabled={guardando} onClick={ocultarIgual}>
