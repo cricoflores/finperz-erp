@@ -53,21 +53,23 @@ export function LoteImportado({
   total: number; conCuenta: number; huella: string; filas: FilaLotePlanilla[]; grupos: GrupoCuentas[];
   puedeResolver: boolean;
 }) {
-  const [seleccion, setSeleccion] = useState<Record<string, string>>(() =>
-    Object.fromEntries(filas.map((f) => [f.id, f.contrapartidaId])));
+  const [seleccion, setSeleccion] = useState<Record<string, string>>({});
   const [avisoAbierto, setAvisoAbierto] = useState(false);
   const [clave, setClave] = useState('');
   const [resultado, accion, enviando] = useActionState(guardarYConfirmarLote, null);
 
-  useEffect(() => setAvisoAbierto(false), [filas, huella]);
+  useEffect(() => {
+    setAvisoAbierto(false);
+    setSeleccion({});
+  }, [huella]);
 
   const enPagina = filas.filter((f) => seleccion[f.id] ?? f.contrapartidaId).length;
   const fuera = Math.max(0, conCuentaGlobal - filas.filter((f) => f.contrapartidaId).length);
   const conCuenta = fuera + enPagina;
   const sinAsignar = total - conCuenta;
   const cambios = filas.flatMap((f) => {
-    const cuenta = seleccion[f.id] ?? f.contrapartidaId;
-    return cuenta !== f.contrapartidaId ? [{ id: f.id, cuenta }] : [];
+    const cuenta = seleccion[f.id];
+    return cuenta && cuenta !== f.contrapartidaId ? [{ id: f.id, cuenta }] : [];
   });
   const textoConfirmar = conCuenta === 1 ? 'Confirmar 1 con cuenta' : `Confirmar los ${conCuenta} con cuenta`;
   const textoConfirmarSi = conCuenta === 1 ? 'Sí, confirmar 1 con cuenta' : `Sí, confirmar los ${conCuenta} con cuenta`;
@@ -122,7 +124,12 @@ export function LoteImportado({
                               aria-label={`Cuenta contable para ${fila.motivo} del ${fila.fecha}`}
                               value={valor} onChange={(evento) => {
                                 const nueva = evento.target.value;
-                                setSeleccion((actual) => ({ ...actual, [fila.id]: nueva }));
+                                setSeleccion((actual) => {
+                                  const siguiente = { ...actual };
+                                  if (!nueva || nueva === fila.contrapartidaId) delete siguiente[fila.id];
+                                  else siguiente[fila.id] = nueva;
+                                  return siguiente;
+                                });
                                 setAvisoAbierto(false);
                               }}>
                               {!fila.contrapartidaId && <option value="">Sin asignar</option>}
