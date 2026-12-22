@@ -1,5 +1,5 @@
-// #209 · En /resultado ningún importe se parte en dos líneas ni se recorta, con importes inventados
-// de 11 dígitos enteros, positivos y negativos, en escritorio y celular.
+// #209 · En /resultado ningún importe se parte en dos líneas ni se recorta, y las palabras y
+// códigos de cuenta de la tabla no se cortan a mitad. Todo con datos inventados, en escritorio y celular.
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { completarIngreso, tokenDePrueba } from './ayudas';
@@ -38,24 +38,42 @@ async function prepararResultadoGrande(page: Page) {
   });
 
   const api = `/api/v1/libros/${libro}`;
-  const cuentas = await (await page.request.get(`${api}/cuentas`, { headers })).json() as { id: string; codigo: string }[];
+  const cuentas = await (await page.request.get(`${api}/cuentas`, { headers })).json() as { id: string; codigo: string; nombre: string }[];
   const porCodigo = (codigo: string) => cuentas.find((c) => c.codigo === codigo)!;
   const caja = porCodigo('1.1.01.01');
   const ventas = porCodigo('4.1.01');
   const propinas = porCodigo('2.1.06.01');
   const gasto = porCodigo('5.3.01');
+  const grupoVentas = porCodigo('4.1');
+  const grupoGastos = porCodigo('5.3');
+  // Cuentas propias de nombre largo inventadas, para comprobar que no se parten a mitad de palabra.
+  const ventaLarga = await escribir(`/api/v1/cuentas/${grupoVentas.id}/subcuentas`, {
+    nombre: 'Catering de celebraciones extraordinarias',
+  }, 201) as { id: string; codigo: string; nombre: string };
+  const gastoLargo = await escribir(`/api/v1/cuentas/${grupoGastos.id}/subcuentas`, {
+    nombre: 'Mantenimiento preventivo extraordinario',
+  }, 201) as { id: string; codigo: string; nombre: string };
   const asiento = (fecha: string, motivo: string, renglones: object[]) =>
     escribir(`${api}/asientos`, { fecha, tipo: 'manual', motivo, renglones }, 201);
   const ONCE = '12345678901,00';
   const ONCE_MAS = '23456789012,00';
+  const SIETE = '1234567,00';
+  const SIETE_MAS = '2345678,00';
 
-  // Noviembre: ingreso 23.456.789.012,00; egreso 12.345.678.901,00; neto positivo 11.111.110.111,00.
+  // Noviembre: importes de 11 dígitos enteros, positivos y negativos, en cuentas cortas y largas.
+  // Ingresos 35.802.467.913,00; egresos 24.691.357.802,00; neto positivo 11.111.110.111,00.
   // Propinas cobradas y repartidas de 12.345.678.901,00 para probar el indicador y su detalle.
   await asiento('2026-11-05', 'Venta inventada 209', [
     { cuenta_id: caja.id, debe: ONCE_MAS }, { cuenta_id: ventas.id, haber: ONCE_MAS },
   ]);
+  await asiento('2026-11-05', 'Catering inventado 209', [
+    { cuenta_id: caja.id, debe: ONCE }, { cuenta_id: ventaLarga.id, haber: ONCE },
+  ]);
   await asiento('2026-11-06', 'Gasto inventado 209', [
     { cuenta_id: gasto.id, debe: ONCE }, { cuenta_id: caja.id, haber: ONCE },
+  ]);
+  await asiento('2026-11-06', 'Mantenimiento inventado 209', [
+    { cuenta_id: gastoLargo.id, debe: ONCE }, { cuenta_id: caja.id, haber: ONCE },
   ]);
   await asiento('2026-11-07', 'Propinas cobradas inventadas 209', [
     { cuenta_id: caja.id, debe: ONCE }, { cuenta_id: propinas.id, haber: ONCE },
@@ -63,24 +81,53 @@ async function prepararResultadoGrande(page: Page) {
   await asiento('2026-11-08', 'Propinas repartidas inventadas 209', [
     { cuenta_id: propinas.id, debe: ONCE }, { cuenta_id: caja.id, haber: ONCE },
   ]);
-  // Diciembre: ingreso 12.345.678.901,00; egreso 23.456.789.012,00; neto negativo 11.111.110.111,00.
+
+  // Diciembre: importes de 11 dígitos enteros con neto negativo 11.111.110.111,00.
   await asiento('2026-12-05', 'Venta inventada diciembre 209', [
     { cuenta_id: caja.id, debe: ONCE }, { cuenta_id: ventas.id, haber: ONCE },
   ]);
+  await asiento('2026-12-05', 'Catering inventado diciembre 209', [
+    { cuenta_id: caja.id, debe: ONCE }, { cuenta_id: ventaLarga.id, haber: ONCE },
+  ]);
   await asiento('2026-12-06', 'Gasto inventado diciembre 209', [
     { cuenta_id: gasto.id, debe: ONCE_MAS }, { cuenta_id: caja.id, haber: ONCE_MAS },
+  ]);
+  await asiento('2026-12-06', 'Mantenimiento inventado diciembre 209', [
+    { cuenta_id: gastoLargo.id, debe: ONCE }, { cuenta_id: caja.id, haber: ONCE },
+  ]);
+
+  // Octubre: importes comunes de 7 dígitos enteros, también en las cuentas de nombre largo.
+  // Ingresos 3.580.245,00; egresos 2.469.134,00; neto positivo 1.111.111,00.
+  await asiento('2026-10-05', 'Venta común inventada 209', [
+    { cuenta_id: caja.id, debe: SIETE_MAS }, { cuenta_id: ventas.id, haber: SIETE_MAS },
+  ]);
+  await asiento('2026-10-05', 'Catering común inventado 209', [
+    { cuenta_id: caja.id, debe: SIETE }, { cuenta_id: ventaLarga.id, haber: SIETE },
+  ]);
+  await asiento('2026-10-06', 'Gasto común inventado 209', [
+    { cuenta_id: gasto.id, debe: SIETE }, { cuenta_id: caja.id, haber: SIETE },
+  ]);
+  await asiento('2026-10-06', 'Mantenimiento común inventado 209', [
+    { cuenta_id: gastoLargo.id, debe: SIETE }, { cuenta_id: caja.id, haber: SIETE },
+  ]);
+  await asiento('2026-10-07', 'Propinas cobradas comunes 209', [
+    { cuenta_id: caja.id, debe: SIETE }, { cuenta_id: propinas.id, haber: SIETE },
+  ]);
+  await asiento('2026-10-08', 'Propinas repartidas comunes 209', [
+    { cuenta_id: propinas.id, debe: SIETE }, { cuenta_id: caja.id, haber: SIETE },
   ]);
 
   return { libro };
 }
 
-async function problemasDeImportes(page: Page) {
+async function problemasDeResultado(page: Page) {
   return page.evaluate(() => {
     const problemas: string[] = [];
     const raiz = document.documentElement;
     if (raiz.scrollWidth > window.innerWidth) {
       problemas.push(`La página se desplaza horizontalmente: ${raiz.scrollWidth}px de ancho contra ${window.innerWidth}px visibles.`);
     }
+
     const montos = [...document.querySelectorAll<HTMLElement>('.monto')].filter((el) => el.getClientRects().length > 0);
     if (montos.length === 0) problemas.push('No se encontraron importes visibles en la pantalla.');
     for (const el of montos) {
@@ -115,28 +162,96 @@ async function problemasDeImportes(page: Page) {
         contenedor = contenedor.parentElement;
       }
     }
+
+    // Ninguna palabra ni código de cuenta de las tablas de Resultado se parte a mitad.
+    const tablas = [...document.querySelectorAll<HTMLElement>('.res-dos-col table')];
+    if (tablas.length !== 2) problemas.push(`Se esperaban 2 tablas de Resultado y hay ${tablas.length}.`);
+    for (const tabla of tablas) {
+      const nombreTabla = tabla.getAttribute('aria-label') ?? 'sin nombre';
+      for (const celda of tabla.querySelectorAll<HTMLElement>('th, td')) {
+        if (celda.getClientRects().length === 0) continue;
+        const recorrido = document.createTreeWalker(celda, NodeFilter.SHOW_TEXT);
+        for (let nodo = recorrido.nextNode(); nodo; nodo = recorrido.nextNode()) {
+          const texto = nodo.textContent ?? '';
+          for (const coincidencia of texto.matchAll(/\S+/g)) {
+            const rango = document.createRange();
+            const inicio = coincidencia.index ?? 0;
+            rango.setStart(nodo, inicio);
+            rango.setEnd(nodo, inicio + coincidencia[0].length);
+            const tops: number[] = [];
+            for (const r of rango.getClientRects()) {
+              if (r.width <= 1 || r.height <= 1) continue;
+              if (!tops.some((t) => Math.abs(t - r.top) <= 4)) tops.push(r.top);
+            }
+            if (tops.length > 1) {
+              problemas.push(`En «${nombreTabla}», «${coincidencia[0]}» se parte a mitad de palabra en ${tops.length} líneas.`);
+            }
+          }
+        }
+      }
+      let contenedor = tabla.closest<HTMLElement>('.tabla-scroll');
+      while (contenedor && contenedor !== document.body) {
+        if (contenedor.scrollWidth > contenedor.clientWidth + 1) {
+          problemas.push(`La tabla «${nombreTabla}» obliga a desplazar «${contenedor.className}» horizontalmente.`);
+          break;
+        }
+        contenedor = contenedor.parentElement?.closest<HTMLElement>('.tabla-scroll') ?? null;
+      }
+    }
     return problemas;
   });
 }
 
-test('#209 · En /resultado ningún importe de 11 dígitos se parte, se recorta ni desborda', async ({ page }, info) => {
+test('#209 · En /resultado los importes, palabras y códigos de cuenta se leen enteros sin desbordar', async ({ page }, info) => {
   const { libro } = await prepararResultadoGrande(page);
   const casos = [
     { ancho: 1280, alto: 900 }, { ancho: 1440, alto: 900 }, { ancho: 390, alto: 844 }, { ancho: 375, alto: 812 },
   ];
+  const meses = [
+    { mes: '2026-11', nombre: 'noviembre 2026' },
+    { mes: '2026-12', nombre: 'diciembre 2026' },
+    { mes: '2026-10', nombre: 'octubre 2026' },
+  ];
+  const problemas: string[] = [];
+  let visitado = false;
   for (const { ancho, alto } of casos) {
     await page.setViewportSize({ width: ancho, height: alto });
-    for (const mes of ['2026-11', '2026-12']) {
+    for (const { mes, nombre } of meses) {
       await page.goto(`/resultado?libro=${encodeURIComponent(libro)}&mes=${mes}`);
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      const texto = mes === '2026-11' ? 'noviembre 2026' : 'diciembre 2026';
-      await expect(page.getByRole('heading', { level: 1, name: new RegExp(texto, 'i') })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: new RegExp(nombre, 'i') })).toBeVisible();
       await expect(page.locator('.res-propinas .mov-kpi')).toBeVisible();
-      const problemas = await problemasDeImportes(page);
-      expect(problemas, `A ${ancho}×${alto} en ${mes}`).toEqual([]);
+      if (!visitado) {
+        // La semántica de tabla sigue disponible para lectores de pantalla también en pantallas angostas.
+        for (const nombreTabla of ['Ingresos del mes', 'Gastos y egresos del mes']) {
+          const tabla = page.getByRole('table', { name: nombreTabla });
+          await expect(tabla).toBeVisible();
+          await expect(tabla.getByRole('columnheader')).toHaveCount(2);
+          await expect(tabla.getByRole('cell').first()).toBeVisible();
+        }
+        visitado = true;
+      }
+      await expect(page.locator('.res-dos-col').getByText('Mantenimiento preventivo extraordinario')).toBeVisible();
+      await expect(page.locator('.res-dos-col').getByText('Catering de celebraciones extraordinarias')).toBeVisible();
+      for (const problema of await problemasDeResultado(page)) {
+        problemas.push(`${ancho}×${alto} ${mes}: ${problema}`);
+      }
       if (ancho === 1280 || ancho === 375) {
         await page.screenshot({ path: info.outputPath(`resultado-${mes}-${ancho}.png`), fullPage: true });
       }
     }
   }
+  expect(problemas, 'Resultado con importes y nombres inventados').toEqual([]);
+
+  // Captura de celular en modo oscuro, con los mismos datos inventados.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`/resultado?libro=${encodeURIComponent(libro)}&mes=2026-11`);
+  await expect(page.getByRole('heading', { level: 1, name: /noviembre 2026/i })).toBeVisible();
+  await page.getByRole('button', { name: 'Cambiar a modo oscuro' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('.res-propinas .mov-kpi')).toBeVisible();
+  expect(
+    await problemasDeResultado(page),
+    'A 375×812 en 2026-11, modo oscuro',
+  ).toEqual([]);
+  await page.screenshot({ path: info.outputPath('resultado-2026-11-375-oscuro.png'), fullPage: true });
 });
