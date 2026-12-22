@@ -1,0 +1,183 @@
+import { ErrorDeFormato } from '../csv-generico';
+import { celdaDeTexto, juntarFilas, type Celda, type Fila } from './filas';
+import { fechaDeSerial } from './valores';
+import { abrirZip, archivoDaniado } from './zip';
+
+const ENTIDADES: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
+
+function decodificar(texto: string): string {
+  return texto.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w{2,4}));/gi, (todo, decimal, hexa, nombre) => (
+    nombre ? ENTIDADES[nombre] ?? todo : String.fromCodePoint(parseInt(decimal ?? hexa, decimal ? 10 : 16))
+  )).replace(/_x([\dA-F]{4})_/g, (_, hexa) => String.fromCharCode(parseInt(hexa, 16)));
+}
+
+type Atributos = Readonly<Record<string, string | undefined>>;
+
+function leerAtributos(texto: string): Atributos {
+  const atributos = Object.create(null) as Record<string, string>;
+  for (const [, nombre, valor] of texto.matchAll(/(?<=\s)(?:[\w.-]+:)?([\w.-]+)\s*=\s*("[^"]*"|'[^']*')/g)) {
+    atributos[nombre] = decodificar(valor.slice(1, -1));
+  }
+  return atributos;
+}
+
+/** Recorre el XML de a una etiqueta, sin armar árbol. No admite DOCTYPE, así que no hay entidades propias ni externas. */
+function recorrer(xml: string, abrir: (nombre: string, atributos: () => Atributos) => void, cerrar?: (nombre: string, texto: string) => void) {
+  const etiqueta = /<(\/?)(?:[\w.-]+:)?([\w.-]+)(?=[\s/>])((?:[^"'>]|"[^"]*"|'[^']*')*)>/y;
+  const saltear = (desde: number, marca: string) => {
+    const hasta = xml.indexOf(marca, desde);
+    if (hasta < 0) throw archivoDaniado();
+    return hasta + marca.length;
+  };
+  let texto = '';
+  let i = 0;
+  while (i < xml.length) {
+    const menor = xml.indexOf('<', i);
+    if (menor < 0) break;
+    texto += decodificar(xml.slice(i, menor));
+    if (xml.startsWith('<?', menor)) i = saltear(menor, '?>');
+    else if (xml.startsWith('<!--', menor)) i = saltear(menor, '-->');
+    else if (xml.startsWith('<![CDATA[', menor)) {
+      i = saltear(menor, ']]>');
+      texto += xml.slice(menor + 9, i - 3);
+    } else {
+      etiqueta.lastIndex = menor;
+      const partes = etiqueta.exec(xml);
+      if (!partes) throw archivoDaniado();
+      const [, cierra, nombre, resto] = partes;
+      if (!cierra) abrir(nombre, () => leerAtributos(resto));
+      if (cierra || resto.endsWith('/')) cerrar?.(nombre, cierra ? texto : '');
+      texto = '';
+      i = etiqueta.lastIndex;
+    }
+  }
+}
+
+function leerTextos(xml: string): Celda[] {
+  const textos: Celda[] = [];
+  let texto = '';
+  let fonetico = false; // <rPh> es la guía de pronunciación, no parte del texto
+  recorrer(xml, (nombre) => {
+    if (nombre === 'si') texto = '';
+    if (nombre === 'rPh') fonetico = true;
+  }, (nombre, contenido) => {
+    if (nombre === 'rPh') fonetico = false;
+    if (nombre === 't' && !fonetico) texto += contenido;
+    if (nombre === 'si') textos.push(celdaDeTexto(texto));
+  });
+  return textos;
+}
+
+/** Para cada estilo de celda, si muestra una fecha. */
+function leerEstilosDeFecha(xml: string): boolean[] {
+  const propios = new Map<number, boolean>();
+  const estilos: boolean[] = [];
+  let enCeldas = false;
+  recorrer(xml, (nombre, atributos) => {
+    if (nombre === 'cellXfs') enCeldas = true;
+    if (nombre === 'numFmt') {
+      const { numFmtId = '', formatCode = '' } = atributos();
+      propios.set(parseInt(numFmtId, 10), /[dy]/i.test(formatCode.slice(0, 255).replace(/"[^"]*"|\[[^\]]*\]|[\\_*]./g, '')));
+    }
+    if (nombre === 'xf' && enCeldas) {
+      const id = parseInt(atributos().numFmtId ?? '0', 10);
+      estilos.push(propios.get(id) ?? ((id >= 14 && id <= 17) || id === 22 || (id >= 27 && id <= 36) || (id >= 50 && id <= 58)));
+    }
+  }, (nombre) => { if (nombre === 'cellXfs') enCeldas = false; });
+  return estilos;
+}
+
+function numeroDeColumna(referencia: string): number {
+  const letras = /^[A-Z]{1,3}(?=\d+$)/.exec(referencia)?.[0];
+  if (!letras) throw archivoDaniado();
+  return [...letras].reduce((numero, letra) => numero * 26 + letra.charCodeAt(0) - 64, 0) - 1;
+}
+
+function leerHoja(xml: string, textos: Celda[], esFecha: boolean[], desde1904: boolean, primeraFilaSonDatos: boolean): Fila[] {
+  const { filas, poner, cerrar } = juntarFilas(primeraFilaSonDatos);
+  let linea = 0;
+  let columna = -1;
+  let celda: Atributos = {};
+  let valor: string | null = null;
+  let enLinea = '';
+  let formula = false;
+  let fonetico = false;
+
+  const armarCelda = (): Celda => {
+    if (celda.t === 'inlineStr') return celdaDeTexto(enLinea);
+    if (valor === null) return formula ? { clase: 'error', texto: 'fórmula sin resultado guardado' } : celdaDeTexto('');
+    if (celda.t === 's') return textos[parseInt(valor, 10)] ?? (() => { throw archivoDaniado(); })();
+    if (celda.t === 'e') return { clase: 'error', texto: valor.trim() || 'error' };
+    if (celda.t === 'b') return celdaDeTexto(valor.trim() === '1' ? 'VERDADERO' : 'FALSO');
+    if (celda.t === 'str' || celda.t === 'd') return celdaDeTexto(valor);
+    const fecha = esFecha[parseInt(celda.s ?? '0', 10)] ? fechaDeSerial(valor.trim(), desde1904) : null;
+    return fecha ? celdaDeTexto(fecha) : { ...celdaDeTexto(valor), clase: 'numero' };
+  };
+
+  recorrer(xml, (nombre, atributos) => {
+    if (nombre === 'row') {
+      const siguiente = parseInt(atributos().r ?? `${linea + 1}`, 10);
+      if (!(siguiente > linea)) throw archivoDaniado();
+      linea = siguiente;
+      columna = -1;
+    } else if (nombre === 'c') {
+      celda = atributos();
+      columna = celda.r === undefined ? columna + 1 : numeroDeColumna(celda.r);
+      valor = null;
+      enLinea = '';
+      formula = false;
+    } else if (nombre === 'f') formula = true;
+    else if (nombre === 'rPh') fonetico = true;
+  }, (nombre, texto) => {
+    if (nombre === 'v') valor = texto;
+    else if (nombre === 't' && !fonetico) enLinea += texto;
+    else if (nombre === 'rPh') fonetico = false;
+    else if (nombre === 'c') poner(columna, armarCelda());
+    else if (nombre === 'row') cerrar(linea);
+  });
+  return filas;
+}
+
+export function leerXlsx(bytes: Uint8Array, hojaPedida: string | undefined, primeraFilaSonDatos: boolean) {
+  const zip = abrirZip(bytes);
+  if (zip.nombres.some((nombre) => /vbaProject|\.bin$/i.test(nombre) && !/printerSettings/i.test(nombre))
+    || /macroEnabled|sheet\.binary/i.test(zip.leer('[Content_Types].xml'))) {
+    throw new ErrorDeFormato(null, 'No aceptamos Excel con macros ni binarios (.xlsm, .xlsb). Guardalo como .xlsx y volvé a subirlo.');
+  }
+  const destinos = new Map<string, string>();
+  const unicos = new Map<string, string>();
+  recorrer(zip.leer('xl/_rels/workbook.xml.rels'), (nombre, atributos) => {
+    if (nombre !== 'Relationship') return;
+    const { Id = '', Type = '', Target = '' } = atributos();
+    const destino = Target.startsWith('/') ? Target.slice(1) : `xl/${Target}`;
+    const tipo = Type.slice(Type.lastIndexOf('/') + 1);
+    if (tipo === 'worksheet') destinos.set(Id, destino);
+    else unicos.set(tipo, destino);
+  });
+  const hojas = new Map<string, string>();
+  let desde1904 = false;
+  recorrer(zip.leer('xl/workbook.xml'), (nombre, atributos) => {
+    if (nombre === 'workbookPr') desde1904 = /^(?:1|true)$/.test(atributos().date1904 ?? '');
+    if (nombre !== 'sheet') return;
+    const { name = '', id = '', state = 'visible' } = atributos();
+    const destino = destinos.get(id);
+    if (destino && state === 'visible') hojas.set(name, destino);
+  });
+  if (hojas.size === 0) throw new ErrorDeFormato(null, 'El Excel no tiene hojas visibles para leer.');
+  if (hojaPedida !== undefined && !hojas.has(hojaPedida)) throw new ErrorDeFormato(null, `El Excel no tiene una hoja visible llamada «${hojaPedida}».`);
+  const rutaTextos = unicos.get('sharedStrings');
+  const rutaEstilos = unicos.get('styles');
+  const textos = rutaTextos ? leerTextos(zip.leer(rutaTextos)) : [];
+  const esFecha = rutaEstilos ? leerEstilosDeFecha(zip.leer(rutaEstilos)) : [];
+  // Sin hoja elegida va la primera que tenga algo. Cada archivo interno se lee una vez, aunque el índice lo repita.
+  const vistos = new Set<string>();
+  for (const [hoja, destino] of hojas) {
+    if (vistos.has(destino) || (hojaPedida !== undefined && hoja !== hojaPedida)) continue;
+    vistos.add(destino);
+    const filas = leerHoja(zip.leer(destino), textos, esFecha, desde1904, primeraFilaSonDatos);
+    if (filas.length > 0) return { hojas: [...hojas.keys()], hoja, filas };
+  }
+  throw new ErrorDeFormato(null, hojaPedida === undefined
+    ? 'Todas las hojas visibles del Excel están vacías. Si los movimientos están en una hoja oculta, mostrala y volvé a subirlo.'
+    : `La hoja «${hojaPedida}» está vacía. Elegí otra.`);
+}

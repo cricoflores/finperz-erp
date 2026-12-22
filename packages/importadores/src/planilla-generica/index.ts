@@ -1,11 +1,13 @@
 import { ErrorDeFormato } from '../csv-generico';
 import { celdaDeTexto, type Celda, type Fila } from './filas';
 import { leerCsv } from './leer-csv';
+import { leerXlsx } from './leer-xlsx';
 import type {
   ColumnaPlanilla, DatoPlanilla, FilaConProblema, FilaValida, InspeccionPlanilla, LecturaPlanilla, MapeoPlanilla,
   OpcionesLectura, OpcionesPlanilla, TotalesPlanilla,
 } from './tipos';
 import { leerFecha, leerImporte, leerTexto, recortar, type Lectura } from './valores';
+import { archivoDaniado } from './zip';
 
 export type * from './tipos';
 
@@ -20,12 +22,18 @@ function empiezaCon(bytes: Uint8Array, firma: readonly number[]): boolean {
 
 function leerArchivo(bytes: Uint8Array, { nombre = '', hoja, primeraFilaSonDatos = false }: OpcionesPlanilla) {
   if (bytes.length > MAXIMO_BYTES) throw new ErrorDeFormato(null, 'El archivo supera el límite de 5 MB.');
-  // Un Excel es un ZIP; los .xls y los .xlsx con contraseña usan el contenedor viejo de Office.
-  if (/\.xls[mb]?$/i.test(nombre.trim()) || empiezaCon(bytes, [0x50, 0x4b, 0x03, 0x04]) || empiezaCon(bytes, [0xd0, 0xcf, 0x11, 0xe0])) {
-    throw new ErrorDeFormato(null, 'Por ahora solo leemos CSV. Guardá tu Excel como «CSV UTF-8» y volvé a subirlo.');
+  if (/\.xls[mb]?$/i.test(nombre.trim()) || empiezaCon(bytes, [0xd0, 0xcf, 0x11, 0xe0])) {
+    throw new ErrorDeFormato(null, 'Solo aceptamos CSV o Excel .xlsx sin contraseña ni macros. Guardalo así y volvé a subirlo.');
   }
-  if (hoja !== undefined && hoja !== 'CSV') throw new ErrorDeFormato(null, `El archivo no tiene una hoja llamada «${hoja}».`);
-  return { tipo: 'csv' as const, hojas: ['CSV'], hoja: 'CSV', filas: leerCsv(bytes, primeraFilaSonDatos) };
+  if (!empiezaCon(bytes, [0x50, 0x4b, 0x03, 0x04])) {
+    if (hoja !== undefined && hoja !== 'CSV') throw new ErrorDeFormato(null, `El archivo no tiene una hoja llamada «${hoja}».`);
+    return { tipo: 'csv' as const, hojas: ['CSV'], hoja: 'CSV', filas: leerCsv(bytes, primeraFilaSonDatos) };
+  }
+  try {
+    return { tipo: 'xlsx' as const, ...leerXlsx(bytes, hoja, primeraFilaSonDatos) };
+  } catch (error) {
+    throw error instanceof ErrorDeFormato ? error : archivoDaniado();
+  }
 }
 
 function armarColumnas(filas: readonly Fila[], titulos: Fila | undefined): ColumnaPlanilla[] {
@@ -83,13 +91,18 @@ export function leerPlanillaMovimientos(bytes: Uint8Array, mapeo: MapeoPlanilla,
   const validas: FilaValida[] = [];
   const conProblema: FilaConProblema[] = [];
   for (const { linea, celdas } of datos) {
-    const leer = <T>(dato: DatoPlanilla, lector: (celda: Celda) => Lectura<T>) => lector(celdas[mapeo[dato]] ?? VACIA);
-    const fecha = leer('fecha', leerFecha);
-    const concepto = leer('motivo', (celda) => leerTexto(
+    const leer = <T>(dato: DatoPlanilla, nombre: string, lector: (celda: Celda) => Lectura<T>): Lectura<T> => {
+      const celda = celdas[mapeo[dato]] ?? VACIA;
+      return celda.clase === 'error'
+        ? { motivo: `No se puede leer ${nombre}: la celda trae «${recortar(celda.texto, 60)}». Corregila en tu planilla.` }
+        : lector(celda);
+    };
+    const fecha = leer('fecha', 'la fecha', leerFecha);
+    const concepto = leer('motivo', 'el motivo', (celda) => leerTexto(
       celda, 'Falta el motivo. Completalo en tu planilla.', 'El motivo es muy largo: puede tener hasta 200 caracteres.',
     ));
-    const importe = leer('importe', leerImporte);
-    const cuenta = leer('cuenta', (celda) => {
+    const importe = leer('importe', 'el importe', leerImporte);
+    const cuenta = leer('cuenta', 'la cuenta o medio de pago', (celda) => {
       const lectura = leerTexto(
         celda, 'Falta la cuenta o medio de pago. Completala en tu planilla.', 'La cuenta o medio de pago es muy larga: puede tener hasta 200 caracteres.',
       );

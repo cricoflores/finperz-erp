@@ -4,7 +4,8 @@ const MAXIMO_FILAS = 5000;
 const MAXIMO_COLUMNAS = 50;
 const MAXIMO_TEXTO = 32_767; // el tope de una celda de Excel
 
-export type Celda = Readonly<{ clase: 'texto'; texto: string }>;
+/** `numero` conserva la cadena decimal del Excel; `error` es un valor que Excel no pudo calcular. */
+export type Celda = Readonly<{ clase: 'texto' | 'numero' | 'error'; texto: string }>;
 export type Fila = Readonly<{ linea: number; celdas: readonly (Celda | undefined)[] }>;
 
 export function celdaDeTexto(texto: string): Celda {
