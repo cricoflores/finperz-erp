@@ -78,11 +78,11 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
-| #220 | R1.4c · Importar movimientos desde planilla: pantalla de importación y menú | — | Issue abierto; falta la pantalla `/importar/planilla` |
-| #221 | R1.4d · Importar movimientos desde planilla: lote en la bandeja, pases y confirmación | — | Issue abierto |
-| #229 | Rendimiento: acotar los permisos por libro a las membresías del usuario | — | Issue abierto |
-| #209 | Ajustes chicos: texto de carga, número cortado en Resultado y un dato de prueba | — | Issue abierto |
-| #227 | Prueba de rendimiento de la paginación inestable (54 filas contra 50) | — | PR #228 en verificación final |
+| #220 | R1.4c · Importar movimientos desde planilla: pantalla de importación y menú | Prog - Opus 5.6 3K | En programación |
+| #221 | R1.4d · Importar movimientos desde planilla: lote en la bandeja, pases y confirmación | Prog - Deepseek 1214 | En programación |
+| #229 | Rendimiento: acotar los permisos por libro a las membresías del usuario | Prog - Opus 5.6 CF | En programación |
+| #209 | Ajustes chicos: texto de carga, número cortado en Resultado y un dato de prueba | Prog - Deepseek 1214 3 | En programación |
+| #227 | Prueba de rendimiento de la paginación inestable (54 filas contra 50) | Prog - Opus 5.6 CF | PR #228 en verificación final |
 
 Sobre importar planillas (#218, #219, #220, #221), para quien retome:
 - **Decisiones de Cristian del 22/12:** una fila cuenta como repetida solo si la anterior sigue vigente (pendiente o confirmada con asiento no revertido; una descartada o revertida no bloquea); se pueden hacer pases entre cuentas propias (nunca la misma cuenta contra sí misma) y hay «Descartar» por fila en el lote; se elige la hoja si el Excel trae varias y se aceptan planillas sin títulos («La primera fila son datos», columnas A, B…), con una sola columna de importe con signo.
