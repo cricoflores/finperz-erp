@@ -2766,44 +2766,42 @@ export type InicioNegocio = Readonly<{
 }>;
 
 // R1.2b (#210): agregación de ventas Fudo en Postgres bajo RLS (una sola fila jsonb, sin listado crudo).
-// Recibe identificadores ya validados (uuid y fechas AAAA-MM-DD); se vuelve a validar por defensa.
-export function sqlVentasFudoInicio(libroId: string, inicioMes: string, inicioMesAnterior: string): string {
-  validar(identificador, libroId, 'libro_id');
-  validar(z.iso.date(), inicioMes, 'inicio_mes');
-  validar(z.iso.date(), inicioMesAnterior, 'inicio_mes_anterior');
-  return `
+// SQL parametrizado ($1 libro, $2 inicio del mes, $3 inicio del mes anterior) para Kysely y las pruebas.
+export const SQL_VENTAS_FUDO_INICIO = `
     with base as materialized (
       select
-        case when p.fecha >= '${inicioMes}'::date then 'mes' else 'anterior' end as periodo,
         p.id,
         p.fecha,
-        case when p.fudo_tipo = 'anulacion' or p.sentido = 'salida' then -p.importe else p.importe end as monto,
+        p.medio_pago_id,
         p.fudo_venta_id,
-        case when p.fudo_venta_id is null then p.id::text else '' end as clave_fila,
-        p.medio_pago_id::text as medio_pago_id,
-        case when coalesce(p.fudo_detalle->>'hora_venta', '') ~ '^[0-9]{1,2}$'
-          and (p.fudo_detalle->>'hora_venta')::integer between 0 and 23
-          then (p.fudo_detalle->>'hora_venta')::integer else null end as hora_venta
+        p.fecha >= $2::date as es_mes,
+        case when p.fudo_tipo = 'anulacion' or p.sentido = 'salida' then -p.importe else p.importe end as monto,
+        case when p.fudo_venta_id is null then p.id else null end as clave_fila,
+        case when p.fecha >= $2::date then
+          case when coalesce(p.fudo_detalle->>'hora_venta', '') ~ '^[0-9]{1,2}$'
+            and (p.fudo_detalle->>'hora_venta')::integer between 0 and 23
+            then (p.fudo_detalle->>'hora_venta')::integer else null end
+        end as hora_venta
       from public.propuestas p
-      where p.libro_id = '${libroId}'::uuid
+      where p.libro_id = $1::uuid
         and p.fudo_tipo in ('venta', 'anulacion')
         and not p.descartada
         and not p.requiere_ia
-        and p.fecha >= '${inicioMesAnterior}'::date
-        and p.fecha < ('${inicioMes}'::date + interval '1 month')::date
+        and p.fecha >= $3::date
+        and p.fecha < ($2::date + interval '1 month')::date
     ),
     tickets as (
-      select periodo, fudo_venta_id, clave_fila, sum(monto) as neto
+      select es_mes, fudo_venta_id, clave_fila, sum(monto) as neto
       from base
-      group by periodo, fudo_venta_id, clave_fila
+      group by es_mes, fudo_venta_id, clave_fila
     ),
     por_mes as (
-      select periodo,
+      select es_mes,
         sum(neto)::text as total_centavos,
         count(*) filter (where neto > 0)::int as tickets,
         coalesce(sum(neto) filter (where neto > 0), 0)::text as total_tickets_positivos_centavos
       from tickets
-      group by periodo
+      group by es_mes
     ),
     franja_ticket as (
       select
@@ -2814,49 +2812,47 @@ export function sqlVentasFudoInicio(libroId: string, inicioMes: string, inicioMe
           else 'madrugada' end as clave,
         fudo_venta_id, clave_fila, sum(monto) as neto
       from base
-      where periodo = 'mes' and hora_venta is not null
+      where es_mes and hora_venta is not null
       group by 1, fudo_venta_id, clave_fila
     ),
     meses as (
       select
-        coalesce(max(total_centavos) filter (where periodo = 'mes'), '0') as mes_total,
-        coalesce(max(tickets) filter (where periodo = 'mes'), 0) as mes_tickets,
-        coalesce(max(total_tickets_positivos_centavos) filter (where periodo = 'mes'), '0') as mes_positivos,
-        coalesce(max(total_centavos) filter (where periodo = 'anterior'), '0') as ant_total,
-        coalesce(max(tickets) filter (where periodo = 'anterior'), 0) as ant_tickets,
-        coalesce(max(total_tickets_positivos_centavos) filter (where periodo = 'anterior'), '0') as ant_positivos
+        coalesce(max(total_centavos) filter (where es_mes), '0') as mes_total,
+        coalesce(max(tickets) filter (where es_mes), 0) as mes_tickets,
+        coalesce(max(total_tickets_positivos_centavos) filter (where es_mes), '0') as mes_positivos,
+        coalesce(max(total_centavos) filter (where not es_mes), '0') as ant_total,
+        coalesce(max(tickets) filter (where not es_mes), 0) as ant_tickets,
+        coalesce(max(total_tickets_positivos_centavos) filter (where not es_mes), '0') as ant_positivos
       from por_mes
     ),
     dias as (
       select coalesce(jsonb_agg(jsonb_build_object('dia', d.dia, 'importe_centavos', d.total_centavos) order by d.dia), '[]'::jsonb) as js
       from (
         select extract(day from fecha)::int as dia, sum(monto)::text as total_centavos
-        from base where periodo = 'mes' group by 1
+        from base where es_mes group by 1
       ) d
     ),
     medios as (
       select coalesce(jsonb_agg(jsonb_build_object(
-        'medio_pago_id', g.medio_pago_id, 'importe_centavos', g.total_centavos, 'orden', g.orden
+        'medio_pago_id', g.medio_pago_id::text, 'importe_centavos', g.total_centavos, 'orden', g.orden
       ) order by g.orden), '[]'::jsonb) as js
       from (
         select medio_pago_id, sum(monto)::text as total_centavos,
           min(fecha::text || '|' || id::text) as orden
-        from base where periodo = 'mes'
+        from base where es_mes
         group by medio_pago_id
       ) g
     ),
     franjas as (
-      select coalesce(jsonb_agg(jsonb_build_object(
-        'clave', f.clave, 'importe_centavos', f.total_centavos, 'tickets', f.tickets
-      ) order by f.clave), '[]'::jsonb) as js
+      select
+        coalesce(jsonb_agg(jsonb_build_object(
+          'clave', f.clave, 'importe_centavos', f.total_centavos, 'tickets', f.tickets
+        ) order by f.clave), '[]'::jsonb) as js,
+        count(*) > 0 as tiene_horarios
       from (
         select clave, sum(neto)::text as total_centavos, count(*) filter (where neto > 0)::int as tickets
         from franja_ticket group by clave
       ) f
-    ),
-    horarios as (
-      select count(*) filter (where hora_venta is not null) > 0 as js
-      from base where periodo = 'mes'
     )
     select jsonb_build_object(
       'mes', jsonb_build_object('total_centavos', m.mes_total, 'tickets', m.mes_tickets,
@@ -2866,14 +2862,28 @@ export function sqlVentasFudoInicio(libroId: string, inicioMes: string, inicioMe
       'dias', d.js,
       'medios', me.js,
       'franjas', f.js,
-      'tiene_horarios', h.js
+      'tiene_horarios', f.tiene_horarios
     ) as resumen
     from meses m
       cross join dias d
       cross join medios me
       cross join franjas f
-      cross join horarios h
-  `;
+`;
+
+function consultaVentasFudoInicio(libroId: string, inicioMes: string, inicioMesAnterior: string) {
+  validar(identificador, libroId, 'libro_id');
+  validar(z.iso.date(), inicioMes, 'inicio_mes');
+  validar(z.iso.date(), inicioMesAnterior, 'inicio_mes_anterior');
+  const valores = new Map<string, string>([
+    ['$1', libroId],
+    ['$2', inicioMes],
+    ['$3', inicioMesAnterior],
+  ]);
+  const partes = SQL_VENTAS_FUDO_INICIO.split(/(\$[123])/).map((parte) => {
+    const valor = valores.get(parte);
+    return valor === undefined ? sql.raw(parte) : sql`${valor}`;
+  });
+  return sql<{ resumen: ResumenVentasFudoInicio }>`${sql.join(partes, sql.raw(''))}`;
 }
 
 export function consultarInicioNegocio(usuario: ActorOperacion, libro: string, mes?: string | null): Promise<InicioNegocio> {
@@ -2894,7 +2904,7 @@ export function consultarInicioNegocio(usuario: ActorOperacion, libro: string, m
       resumen_cierre: {
         estado: string; resultado_control: string | null; propuestas_pendientes: number; faltantes: string[];
       };
-      medios_pendientes: string[];
+      catalogo_medios: { id: string; nombre: string; canal: string | null; estado: string }[];
     }>`
       select
         (select t.bloques from public.tableros_inicio t
@@ -2906,24 +2916,20 @@ export function consultarInicioNegocio(usuario: ActorOperacion, libro: string, m
           or exists (select 1 from public.tableros_inicio t where t.usuario_id = auth.uid() and t.libro_id = ${libroId}::uuid)
         ) as tiene_actividad,
         public.consultar_pendientes_cierre(${libroId}::uuid, ${inicioMes}::date) as resumen_cierre,
-        coalesce((select array_agg(mp.nombre order by mp.nombre_normalizado)
-          from public.medios_pago mp where mp.libro_id = ${libroId}::uuid and mp.estado = 'pendiente'), '{}'::text[]) as medios_pendientes
+        coalesce((
+          select jsonb_agg(jsonb_build_object(
+            'id', mp.id, 'nombre', mp.nombre, 'canal', mp.canal, 'estado', mp.estado
+          ) order by mp.nombre_normalizado)
+          from public.medios_pago mp
+          where mp.libro_id = ${libroId}::uuid
+        ), '[]'::jsonb) as catalogo_medios
     `.execute(tx);
 
-    const { rows: [agregado] } = await sql<{ resumen: ResumenVentasFudoInicio }>`
-      ${sql.raw(sqlVentasFudoInicio(libroId, inicioMes, inicioMesAnterior))}
-    `.execute(tx);
-    const idsMedios = [...new Set(
-      agregado.resumen.medios.map((m) => m.medio_pago_id).filter((id): id is string => id !== null),
-    )];
-    const catalogoMedios = idsMedios.length === 0 ? [] : (await sql<{
-      id: string; nombre: string; canal: string | null;
-    }>`
-      select id, nombre, canal from public.medios_pago
-      where id = any(${idsMedios}::uuid[])
-    `.execute(tx)).rows;
-
-    const ventas = metricasVentasInicioDesdeAgregado(periodo, agregado.resumen, catalogoMedios);
+    const { rows: [agregado] } = await consultaVentasFudoInicio(libroId, inicioMes, inicioMesAnterior).execute(tx);
+    const ventas = metricasVentasInicioDesdeAgregado(periodo, agregado.resumen, meta.catalogo_medios);
+    const mediosPendientes = meta.catalogo_medios
+      .filter((medio) => medio.estado === 'pendiente')
+      .map((medio) => medio.nombre);
 
     const { rows: cuentasResultado } = await sql<{ tipo: string; importe_centavos: string }>`
       select c.tipo,
@@ -2972,7 +2978,7 @@ export function consultarInicioNegocio(usuario: ActorOperacion, libro: string, m
     `.execute(tx);
 
     const faltantes = [...meta.resumen_cierre.faltantes];
-    if (meta.medios_pendientes.length > 0 && meta.resumen_cierre.estado !== 'cerrado') {
+    if (mediosPendientes.length > 0 && meta.resumen_cierre.estado !== 'cerrado') {
       faltantes.push('medios_pago_sin_asignar');
     }
 
@@ -2997,7 +3003,7 @@ export function consultarInicioNegocio(usuario: ActorOperacion, libro: string, m
         estado: meta.resumen_cierre.estado,
         resultado_control: meta.resumen_cierre.resultado_control,
         propuestas_pendientes: meta.resumen_cierre.propuestas_pendientes,
-        medios_pendientes: meta.medios_pendientes,
+        medios_pendientes: mediosPendientes,
         faltantes,
       },
     };

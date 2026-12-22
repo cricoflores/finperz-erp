@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import {
-  consultarInicioNegocio, sqlVentasFudoInicio, type ActorOperacion,
+  consultarInicioNegocio, SQL_VENTAS_FUDO_INICIO, type ActorOperacion,
 } from '../../packages/motor/src/index';
 import {
   calcularMetricasVentasInicio, mesAnteriorA, type FilaVentaFudoInicio, type ResumenVentasFudoInicio,
@@ -316,8 +316,9 @@ async function resumenComo(
     await tx`select set_config('request.jwt.claims', ${JSON.stringify({
       sub, role: 'authenticated', aal: 'aal2', actor_tipo: 'persona', canal: 'app', ...extraClaims,
     })}, true)`;
-    const filas = await tx.unsafe(sqlVentasFudoInicio(libroId, inicioMes, inicioMesAnterior));
-    return filas[0].resumen as ResumenVentasFudoInicio;
+    const filas = await tx.unsafe<{ resumen: ResumenVentasFudoInicio }[]>(
+      SQL_VENTAS_FUDO_INICIO, [libroId, inicioMes, inicioMesAnterior]);
+    return filas[0].resumen;
   }));
 }
 
@@ -423,8 +424,9 @@ test('R1.2b (#210) · G5: RLS en la agregación, perfiles sin acceso y control n
   await enTransaccionDePrueba(async (tx) => {
     await tx`alter table public.propuestas disable row level security`;
     await comoUsuarioSQL(tx, perfiles.tercero.id, { actor_tipo: 'persona', canal: 'app' });
-    const filas = await tx.unsafe(sqlVentasFudoInicio(libroA.libroId, '2026-11-01', '2026-10-01'));
-    const resumenSinRls = filas[0].resumen as ResumenVentasFudoInicio;
+    const filas = await tx.unsafe<{ resumen: ResumenVentasFudoInicio }[]>(
+      SQL_VENTAS_FUDO_INICIO, [libroA.libroId, '2026-11-01', '2026-10-01']);
+    const resumenSinRls = filas[0].resumen;
     expect(resumenSinRls.mes.total_centavos).not.toBe('0');
     expect(resumenSinRls, 'con RLS apagada el tercero ve lo mismo que el dueño').toEqual(resumenDueno);
   });
@@ -439,7 +441,8 @@ test('R1.2b (#210) · plan con índice propuestas_fudo_inicio, InitPlan único y
       sub: perfiles.duenoA.id, role: 'authenticated', aal: 'aal2', actor_tipo: 'persona', canal: 'app',
     })}, true)`;
     const filas = await tx.unsafe(
-      `explain (analyze, buffers, verbose, format text) ${sqlVentasFudoInicio(libroA.libroId, '2026-11-01', '2026-10-01')}`,
+      `explain (analyze, buffers, verbose, format text) ${SQL_VENTAS_FUDO_INICIO}`,
+      [libroA.libroId, '2026-11-01', '2026-10-01'],
     ) as unknown as Record<string, unknown>[];
     return textoDelPlan(filas);
   }));
