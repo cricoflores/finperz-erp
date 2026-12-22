@@ -217,6 +217,8 @@ beforeAll(async () => {
         permiso_id, otorgado_por, persona_id)
       values (${libroCafeId}, '2026-01-02', ${movimiento.id}, ${agente}, 'Asistente de prueba', ${credencial},
         ${permisoAgente}, ${dueno.id}, ${dueno.id})`;
+    await bd`insert into public.menu_empresa (libro_id, items_ocultos, actualizado_por)
+      values (${libroCafeId}, array['cheques-terceros'], ${dueno.id})`;
     await bd`insert into public.presupuestos_personales (libro_id, cuenta_id, mes, monto_centavos, actualizado_por)
       select ${libroCafeId}, id, '2026-03-01', 100000, ${dueno.id}
       from public.cuentas where libro_id = ${libroCafeId} and id <> ${cuentaConMovimientos} limit 1`;
@@ -369,7 +371,7 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.permisos_agente').toHaveLength(0);
   expect(await bd`select id from public.resumenes_agente where libro_id = ${libroCafeId}`,
     'aislamiento de public.resumenes_agente').toHaveLength(0);
-  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela', 'tableros_inicio', 'presupuestos_personales', 'propuestas_personales']) {
+  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela', 'tableros_inicio', 'menu_empresa', 'presupuestos_personales', 'propuestas_personales']) {
     expect(await bd`select libro_id from public.${bd(tabla)} where libro_id = ${libroCafeId}`,
       `aislamiento de public.${tabla}`).toHaveLength(0);
   }

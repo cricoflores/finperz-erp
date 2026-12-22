@@ -27,6 +27,7 @@ export {
   aceptaBancoDestino, previsualizarMapaCobro, type CaminoCobro, type ControlCobro, type CuentaPlanMapa,
   type CuentaUsoMixtoMapa, type EstructuraMapaCobro, type NodoCobro,
 } from './mapa-cobro';
+import { datosGuardarMenuEmpresa, type RespuestaMenuEmpresa } from './menu';
 import {
   comandosMisFinanzas,
   interpretarTextoChatPersonal,
@@ -41,6 +42,7 @@ export { type FuenteCotizaciones } from './cotizaciones';
 export { validarClaveIdempotencia, validarEntrada } from './validacion';
 export { tienePrefijoDeAsistente } from './formato-credencial';
 export { LIMITES_MCP } from './limites';
+export * from './menu';
 export { ENCABEZADOS_FUDO };
 export {
   BLOQUES_INICIO, datosGuardarTableroInicio, TABLERO_INICIO_BASE,
@@ -520,6 +522,7 @@ const datosComando = {
   revertir_asiento: z.strictObject({ asiento_id: identificador, fecha: z.iso.date().optional(), motivo: motivo.optional() }),
   cargar_plan_gastronomia: z.object({ libro_id: identificador }),
   guardar_tablero_inicio: datosGuardarTableroInicio,
+  guardar_menu_empresa: datosGuardarMenuEmpresa,
   ...comandosMisFinanzas,
   ...comandosSalidaPersona,
   desactivar_cuenta: cuentaEnLibro,
@@ -604,7 +607,8 @@ function traducirErrorDb(
       || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro'
       || comando === 'fijar_fecha_arranque' || comando === 'importar_productos_fudo'
       || comando === 'costear_venta_fudo' || comando === 'importar_ventas_mp' || comando === 'fijar_tolerancia_desvio_mp'
-      || comando === 'guardar_tablero_inicio' || comando === 'confirmar_resumenes_ventas_fudo_lote'
+      || comando === 'guardar_tablero_inicio' || comando === 'guardar_menu_empresa'
+      || comando === 'confirmar_resumenes_ventas_fudo_lote'
       || comando === 'registrar_arqueo_caja' || comando === 'importar_planilla' || comando === 'confirmar_lote_planilla'
       || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
@@ -782,7 +786,7 @@ export function consultarSujeto(usuario: ActorOperacion, id: string, enFecha: st
 
 export type LibroVisible = {
   libroId: string; sujetoId: string; negocio: string; tipoNegocio: string | null; monedaBase: 'ARS' | 'USD';
-  esDueno: boolean; pendientes: number;
+  esDueno: boolean; pendientes: number; itemsOcultos: string[];
 };
 
 // Lectura única de contexto para la navegación: libros visibles, dueño y pendientes por libro.
@@ -790,13 +794,14 @@ export function listarLibrosVisibles(usuario: ActorOperacion): Promise<LibroVisi
   return comoUsuario(usuario, async (tx) => {
     const { rows } = await sql<{
       libro_id: string; sujeto_id: string; negocio: string; tipo_negocio: string | null; moneda_base: string;
-      es_dueno: boolean; pendientes: number;
+      es_dueno: boolean; pendientes: number; items_ocultos: string[] | null;
     }>`
       select l.id as libro_id, s.id as sujeto_id, s.nombre as negocio, s.tipo_negocio, l.moneda_base,
         exists (select 1 from public.membresias m
           where m.sujeto_id = s.id and m.usuario_id = auth.uid() and m.rol = 'dueño') as es_dueno,
         (select count(*)::int from public.propuestas p
-          where p.libro_id = l.id and p.estado = 'pendiente' and not p.descartada) as pendientes
+          where p.libro_id = l.id and p.estado = 'pendiente' and not p.descartada) as pendientes,
+        coalesce((select me.items_ocultos from public.menu_empresa me where me.libro_id = l.id), '{}'::text[]) as items_ocultos
       from public.sujetos s
         join lateral (
           select b.id, b.moneda_base from public.libros b
@@ -809,7 +814,7 @@ export function listarLibrosVisibles(usuario: ActorOperacion): Promise<LibroVisi
       libroId: fila.libro_id, sujetoId: fila.sujeto_id, negocio: fila.negocio,
       tipoNegocio: fila.tipo_negocio ?? null,
       monedaBase: fila.moneda_base === 'USD' ? 'USD' as const : 'ARS' as const,
-      esDueno: fila.es_dueno, pendientes: fila.pendientes,
+      esDueno: fila.es_dueno, pendientes: fila.pendientes, itemsOcultos: fila.items_ocultos ?? [],
     }));
   });
 }
@@ -3359,6 +3364,16 @@ export async function guardarTableroInicio(
   const idempotencia = validarClaveIdempotencia(clave);
   const pedido = validar(datosGuardarTableroInicio, entrada);
   return (await ejecutarComando(usuario, 'guardar_tablero_inicio', idempotencia, pedido)) as unknown as RespuestaTableroInicio;
+}
+
+export async function guardarMenuEmpresa(
+  usuario: ActorOperacion,
+  clave: unknown,
+  entrada: unknown,
+): Promise<RespuestaMenuEmpresa> {
+  const idempotencia = validarClaveIdempotencia(clave);
+  const pedido = validar(datosGuardarMenuEmpresa, entrada);
+  return (await ejecutarComando(usuario, 'guardar_menu_empresa', idempotencia, pedido)) as unknown as RespuestaMenuEmpresa;
 }
 
 export * from './mis-finanzas';

@@ -279,7 +279,7 @@ test('#229 · con identificadores válidos o ausentes devuelve lo mismo que el c
   expect(nueva).toEqual(anterior);
 });
 
-test('#229 · la función conserva firma, resguardos y las siete políticas que la usan', async () => {
+test('#229 · la función conserva firma, resguardos y las ocho políticas que la usan', async () => {
   const forma = await enPrueba(async (tx) => {
     const [funcion] = await tx`select prosecdef, provolatile, proconfig, prorettype::regtype::text as devuelve,
         array(select r from unnest(array['anon', 'authenticated', 'service_role', 'finperz_mcp']) r
@@ -291,7 +291,7 @@ test('#229 · la función conserva firma, resguardos y las siete políticas que 
   });
   expect(forma).toEqual({
     funcion: { prosecdef: true, provolatile: 's', proconfig: ['search_path=""'], devuelve: 'uuid[]', ejecutan: ['authenticated'] },
-    politicas: ['asientos', 'cuentas', 'importaciones', 'libros', 'propuestas', 'reglas', 'renglones'],
+    politicas: ['asientos', 'cuentas', 'importaciones', 'libros', 'menu_empresa', 'propuestas', 'reglas', 'renglones'],
   });
 });
 
