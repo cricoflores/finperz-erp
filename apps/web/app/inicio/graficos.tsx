@@ -177,7 +177,7 @@ export function GraficoFranjaHoraria({
           className="inicio-svg"
           viewBox={`0 0 ${ancho} ${alto}`}
           role="img"
-          aria-label={`Ventas por franja horaria en ${nombreMesTexto}: ${franjas.map((f) => `${f.etiqueta} ${formatearCentavos(BigInt(f.importe_centavos), { moneda })}`).join(', ')}.`}
+          aria-label={`Ventas por franja horaria en ${nombreMesTexto}: ${franjas.map((f) => `${f.etiqueta} (${f.rango}): ${formatearCentavos(BigInt(f.importe_centavos), { moneda })} · ${formatearDecimasPorcentaje(f.porcentaje_decimas)} · ${f.tickets} ${f.tickets === 1 ? 'ticket' : 'tickets'}`).join(', ')}.`}
         >
           <line x1={0} x2={ancho} y1={margenArriba + altoUtil} y2={margenArriba + altoUtil} className="inicio-svg-base" />
           {franjas.map((item, idx) => {
@@ -214,9 +214,9 @@ export function GraficoFranjaHoraria({
         {franjas.map((item) => (
           <div key={item.clave} className="inicio-franja-rotulo">
             <span className="inicio-franja-nombre">{item.etiqueta}</span>
-            <span className="inicio-franja-detalle">
-              {item.rango} · {formatearDecimasPorcentaje(item.porcentaje_decimas)}
-            </span>
+            <span className="inicio-franja-rango inicio-franja-rango--largo">{item.rango}</span>
+            <span className="inicio-franja-rango inicio-franja-rango--corto">{item.rango.replace(' a ', '–')}</span>
+            <span className="inicio-franja-pct">{formatearDecimasPorcentaje(item.porcentaje_decimas)}</span>
           </div>
         ))}
       </div>

@@ -50,6 +50,23 @@ async function crearVentasGrandeSinHoraBase64() {
   return Buffer.from(buf).toString('base64');
 }
 
+async function crearVentasUnaFranjaBase64() {
+  const wb = new ExcelJS.Workbook();
+  const hV = wb.addWorksheet('Ventas');
+  hV.addRow(['Reporte inventado']);
+  hV.addRow(['Café Ejemplo']);
+  hV.addRow([]);
+  hV.addRow(['Id', 'Fecha', 'Creación', 'Estado', 'Total']);
+  hV.addRow(['V-ENE-243', '15/01/2027', '15/01/2027 13:00', 'Cerrada', '10000']);
+
+  const hP = wb.addWorksheet('Pagos');
+  hP.addRow(['Id. Venta', 'Fecha Pago', 'Medio de Pago', 'Monto', 'Cancelado']);
+  hP.addRow(['V-ENE-243', '15/01/2027', 'Efectivo', '10000', 'No']);
+
+  const buf = await wb.xlsx.writeBuffer();
+  return Buffer.from(buf).toString('base64');
+}
+
 async function problemasDeInicio(page: Page, requiereImportes = true) {
   return page.evaluate((requiere) => {
     const problemas: string[] = [];
@@ -164,12 +181,26 @@ async function problemasDeRotulos(page: Page) {
       if (!(tamano >= 11 - 0.05)) problemas.push(`El rótulo «${texto}» mide ${tamano.toFixed(2)} px reales.`);
       const rect = el.getBoundingClientRect();
       cajas.push({ texto, rect });
+      const rango = document.createRange();
+      rango.selectNodeContents(el);
+      const tops = [...rango.getClientRects()]
+        .filter((r) => r.width > 0.5 && r.height > 0.5)
+        .map((r) => Math.round(r.top));
+      const lineas = new Set(tops).size;
+      if (lineas > 1) problemas.push(`El rótulo «${texto}» ocupa ${lineas} líneas.`);
       const tarjeta = el.closest<HTMLElement>('.inicio-bloque');
       if (tarjeta) {
         const caja = tarjeta.getBoundingClientRect();
         if (rect.left < caja.left - 0.5 || rect.right > caja.right + 0.5
           || rect.top < caja.top - 0.5 || rect.bottom > caja.bottom + 0.5) {
           problemas.push(`El rótulo «${texto}» se sale de su tarjeta.`);
+        }
+      }
+      const columna = el.closest<HTMLElement>('.inicio-franja-rotulo');
+      if (columna) {
+        const caja = columna.getBoundingClientRect();
+        if (rect.left < caja.left - 0.5 || rect.right > caja.right + 0.5) {
+          problemas.push(`El rótulo «${texto}» se sale de su columna.`);
         }
       }
       if (rect.left < -0.5 || rect.right > window.innerWidth + 0.5) {
@@ -276,6 +307,18 @@ test('R1-E · Inicio del negocio modular: métricas de Fudo y personalización p
     },
   });
   expect(resImpOct.status(), await resImpOct.text()).toBe(201);
+
+  // Enero 2027: una sola venta al mediodía para probar el rótulo «100,0 %».
+  const resImpEne = await page.request.post(`/api/v1/libros/${negocio.libro_id}/importaciones/fudo`, {
+    headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() },
+    data: {
+      formato: 'fudo_ventas',
+      nombre_archivo: 'ventas-ene-inventado-243.xlsx',
+      contenido_base64: await crearVentasUnaFranjaBase64(),
+    },
+  });
+  expect(resImpEne.status(), await resImpEne.text()).toBe(201);
+
   const cuentas = await (await page.request.get(`/api/v1/libros/${negocio.libro_id}/cuentas`, {
     headers: { Authorization: `Bearer ${token}` },
   })).json() as { id: string; codigo: string }[];
@@ -302,6 +345,8 @@ test('R1-E · Inicio del negocio modular: métricas de Fudo y personalización p
   await expect(page.locator('[data-bloque="k_ticket"]')).toContainText('$ 17.500,00');
   await expect(page.locator('[data-bloque="k_ticket"]')).toContainText('2 tickets');
   await expect(page.locator('[data-bloque="g_franja"]')).toContainText('mediodía');
+  await expect(page.locator('[data-bloque="g_franja"] .inicio-franja-rango').first()).toHaveText(/^\d+ a \d+ h$/);
+  await expect(page.locator('[data-bloque="g_franja"] .inicio-franja-pct').first()).toHaveText(/^\d+,\d %$/);
   await expect(page.locator('[data-bloque="c_cierre"]')).toContainText('Cierre de noviembre 2026');
 
   // M2: grilla de 2 columnas, Ventas en tinta y jerarquía de KPI.
@@ -405,6 +450,12 @@ test('R1-E · Inicio del negocio modular: métricas de Fudo y personalización p
       expect(await fuente('k_ventas')).toBeGreaterThan(await fuente('k_ticket'));
       expect(await fuente('k_resultado')).toBeGreaterThan(await fuente('k_propinas'));
       await page.screenshot({ path: info.outputPath(`inicio-243-${ancho}-${tema}.png`), fullPage: true, animations: 'disabled' });
+      if (ancho === 375 || ancho === 1280) {
+        await page.locator('[data-bloque="g_franja"]').screenshot({
+          path: info.outputPath(`inicio-243-franja-${ancho}-${tema}.png`),
+          animations: 'disabled',
+        });
+      }
     }
     await ponerTema('light');
   }
@@ -423,6 +474,27 @@ test('R1-E · Inicio del negocio modular: métricas de Fudo y personalización p
       expect(await problemasDeInicio(page), `9 cifras ${ancho}px en ${tema}`).toEqual([]);
       expect(await problemasDeRotulos(page), `Rótulos de 9 cifras ${ancho}px en ${tema}`).toEqual([]);
       await page.screenshot({ path: info.outputPath(`inicio-243-2026-10-${ancho}-${tema}.png`), fullPage: true, animations: 'disabled' });
+    }
+    await ponerTema('light');
+  }
+
+  // Enero 2027: una sola venta al mediodía, rótulo «100,0 %» en dos renglones a 1280 y 375, claro y oscuro.
+  for (const { ancho, alto } of [{ ancho: 1280, alto: 900 }, { ancho: 375, alto: 812 }]) {
+    await page.setViewportSize({ width: ancho, height: alto });
+    await page.goto(`/?sujeto=${encodeURIComponent(negocio.sujeto_id)}&mes=2027-01`);
+    await expect(page.getByRole('heading', { name: 'Cómo viene enero 2027' })).toBeVisible();
+    await ponerTema('light');
+    for (const tema of ['light', 'dark'] as const) {
+      await ponerTema(tema);
+      await expect(page.locator('[data-bloque="g_franja"]')).toContainText('100,0 %');
+      expect(await problemasDeInicio(page), `100,0 % ${ancho}px en ${tema}`).toEqual([]);
+      expect(await problemasDeRotulos(page), `Rótulos de 100,0 % a ${ancho}px en ${tema}`).toEqual([]);
+      if (ancho === 375 && tema === 'light') {
+        await page.locator('[data-bloque="g_franja"]').screenshot({
+          path: info.outputPath('inicio-243-franja-100-375-light.png'),
+          animations: 'disabled',
+        });
+      }
     }
     await ponerTema('light');
   }

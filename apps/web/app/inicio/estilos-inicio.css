@@ -57,9 +57,12 @@
 .inicio-modular .inicio-eje-dias .inicio-eje-dia--ultimo { inset-inline-end: 0; inset-inline-start: auto; transform: none; }
 .inicio-modular .inicio-eje-dias .inicio-eje-dia--fuego { color: var(--fuego-text); font-weight: 600; }
 .inicio-modular .inicio-franja-rotulos { display: grid; gap: var(--space-1); margin-block-start: var(--space-2); }
-.inicio-modular .inicio-franja-rotulo { display: grid; gap: 2px; justify-items: center; align-content: start; min-inline-size: 0; font-size: 11px; line-height: 1rem; text-align: center; }
+.inicio-modular .inicio-franja-rotulo { display: grid; gap: 1px; justify-items: center; align-content: start; min-inline-size: 0; font-size: 11px; line-height: 1rem; text-align: center; overflow-wrap: normal; word-break: normal; }
+.inicio-modular .inicio-franja-rotulo span { white-space: nowrap; }
 .inicio-modular .inicio-franja-nombre { color: var(--ink); font-family: var(--font-sans); font-weight: 500; }
-.inicio-modular .inicio-franja-detalle { color: var(--ink-muted); font-family: var(--font-mono); font-variant-numeric: tabular-nums; overflow-wrap: normal; word-break: normal; }
+.inicio-modular .inicio-franja-rango,
+.inicio-modular .inicio-franja-pct { color: var(--ink-muted); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.inicio-modular .inicio-franja-rango--corto { display: none; }
 
 .inicio-modular .inicio-vacia { gap: var(--space-6); padding: var(--space-8); }
 .inicio-modular .inicio-vacia h2 { margin: 0; font-size: 1.75rem; font-weight: 400; line-height: 1.2; letter-spacing: -.02em; }
@@ -97,4 +100,9 @@
   .inicio-modular .inicio-cierre-lista li:last-child { border-block-end: 0; }
   .inicio-modular .inicio-cierre-lista strong { grid-column: 2; grid-row: 1; font-size: 1.25rem; line-height: 1.5rem; }
   .inicio-modular .inicio-cierre-lista span { grid-column: 1; grid-row: 1; }
+}
+
+@container tarjeta (max-width: 19rem) {
+  .inicio-modular .inicio-franja-rango--largo { display: none; }
+  .inicio-modular .inicio-franja-rango--corto { display: block; }
 }
