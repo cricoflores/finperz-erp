@@ -597,8 +597,10 @@ test('dos confirmaciones simultáneas, con y sin cambio de cuenta, no terminan e
     libro_id: libro, importacion_id: importacion, huella: huella!, asignaciones: [], propuestas: [fila.id],
   };
   const antes = await conteos();
-  // La barrera frena a la primera confirmación con la fila de propuestas ya bloqueada.
-  // Con el orden viejo (propuestas -> libros) la segunda tomaba libros y se producía 40P01.
+  // La barrera frena a la primera confirmación dentro del UPDATE de propuestas.
+  // Se espera a que la primera figure esperando el advisory y a que la segunda
+  // figure bloqueada por la primera; recién ahí se suelta la barrera. Con el orden
+  // viejo (propuestas -> libros) esa segunda tiene libros y se produce 40P01.
   await conPostgres((bd) => bd.unsafe(`
     create function public.barrera_lote_236() returns trigger language plpgsql as $$
     begin
@@ -612,27 +614,71 @@ test('dos confirmaciones simultáneas, con y sin cambio de cuenta, no terminan e
   try {
     const resultados = await conPostgres(async (control) => {
       await control`select pg_advisory_lock(236236::bigint)`;
-      let primera!: Promise<{ confirmadas: number }>;
-      let segunda!: Promise<{ confirmadas: number }>;
-      const esperarActivas = async (n: number) => {
-        for (let intento = 0; intento < 150; intento++) {
-          const [activas] = await control<{ n: number }[]>`
-            select count(*)::int as n from pg_stat_activity
-            where datname = current_database() and state = 'active' and query ilike '%ejecutar_comando%'`;
-          if (activas.n >= n) return;
+      type Estado = 'pendiente' | 'cumplida' | 'rechazada';
+      let estadoPrimera: Estado = 'pendiente';
+      let estadoSegunda: Estado = 'pendiente';
+      const lanzadas: Promise<{ confirmadas: number }>[] = [];
+      const esperarFrenada = async (
+        estado: () => Estado, mensaje: string, consulta: () => Promise<{ pid: number }[]>,
+      ) => {
+        for (let intento = 0; intento < 300; intento += 1) {
+          if (estado() !== 'pendiente') throw new Error(`${mensaje} La confirmación terminó ${estado()}.`);
+          const [fila] = await consulta();
+          if (fila) return fila.pid;
           await new Promise((r) => setTimeout(r, 20));
         }
-        throw new Error('No llegaron las dos confirmaciones simultáneas.');
+        throw new Error(mensaje);
       };
+      let errorEspera: unknown;
       try {
-        primera = guardarYConfirmarLotePlanilla(dueno, randomUUID(), conCambio);
-        await esperarActivas(1);
-        segunda = guardarYConfirmarLotePlanilla(dueno, randomUUID(), sinCambio);
-        await esperarActivas(2);
+        const primera = guardarYConfirmarLotePlanilla(dueno, randomUUID(), conCambio);
+        lanzadas.push(primera);
+        void primera.then(() => { estadoPrimera = 'cumplida'; }, () => { estadoPrimera = 'rechazada'; });
+        const pidPrimera = await esperarFrenada(
+          () => estadoPrimera,
+          'La primera confirmación no se frenó en la barrera advisory (Lock/advisory).',
+          async () => (await control<{ pid: number }[]>`
+            select a.pid
+            from pg_stat_activity a
+            join pg_locks l on l.pid = a.pid
+            where a.datname = current_database()
+              and a.usename = 'finperz_motor'
+              and a.query ilike '%ejecutar_comando%'
+              and a.state = 'active'
+              and a.wait_event_type = 'Lock'
+              and a.wait_event = 'advisory'
+              and l.locktype = 'advisory'
+              and not l.granted
+              and l.classid = 0
+              and l.objid = '236236'::oid
+              and l.objsubid = 1`),
+        );
+        const segunda = guardarYConfirmarLotePlanilla(dueno, randomUUID(), sinCambio);
+        lanzadas.push(segunda);
+        void segunda.then(() => { estadoSegunda = 'cumplida'; }, () => { estadoSegunda = 'rechazada'; });
+        await esperarFrenada(
+          () => estadoSegunda,
+          'La segunda confirmación no quedó frenada por un bloqueo de la primera (Lock distinto de advisory).',
+          async () => (await control<{ pid: number }[]>`
+            select a.pid
+            from pg_stat_activity a
+            where a.datname = current_database()
+              and a.usename = 'finperz_motor'
+              and a.query ilike '%ejecutar_comando%'
+              and a.state = 'active'
+              and a.pid <> ${pidPrimera}
+              and a.wait_event_type = 'Lock'
+              and a.wait_event <> 'advisory'
+              and ${pidPrimera}::int = any(pg_blocking_pids(a.pid))`),
+        );
+      } catch (error) {
+        errorEspera = error;
       } finally {
         await control`select pg_advisory_unlock(236236::bigint)`;
       }
-      return Promise.allSettled([primera, segunda]);
+      const resultados = await Promise.allSettled(lanzadas);
+      if (errorEspera) throw errorEspera;
+      return resultados;
     });
     expect(resultados.filter((resultado) => resultado.status === 'fulfilled')).toHaveLength(1);
     const rechazo = resultados.find((resultado) => resultado.status === 'rejected');
@@ -650,7 +696,7 @@ test('dos confirmaciones simultáneas, con y sin cambio de cuenta, no terminan e
     await conPostgres((bd) => bd.unsafe(
       'drop trigger barrera_lote_236 on public.propuestas; drop function public.barrera_lote_236()'));
   }
-});
+}, 20_000);
 
 test('G5 y G8: guardar_y_confirmar_lote_planilla rechaza solo ver, tercero, aal1 e IA por MCP', async () => {
   const { id: importacion } = await subir(csv(['28/11/2026', 'Lote permisos atómico', '-400', 'Banco Norte']));

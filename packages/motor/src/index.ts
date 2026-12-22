@@ -295,7 +295,7 @@ const datosGuardarLotePlanilla = z.strictObject({
   propuestas: z.array(identificador).min(1).max(5000).optional(),
 }).transform((datos) => ({
   ...datos,
-  asignaciones: [...datos.asignaciones].sort((a, b) => a.id.localeCompare(b.id)),
+  asignaciones: [...datos.asignaciones].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
   ...(datos.propuestas ? { propuestas: [...datos.propuestas].sort() } : {}),
 }));
 
