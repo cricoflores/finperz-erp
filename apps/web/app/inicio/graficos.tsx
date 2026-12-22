@@ -47,13 +47,15 @@ export function GraficoVentasDia({
 
   const promedio = BigInt(promedioCentavos);
   const ancho = 600;
-  const alto = 180;
+  const alto = 156;
   const margenArriba = 20;
-  const margenAbajo = 24;
+  const margenAbajo = 8;
   const altoUtil = alto - margenArriba - margenAbajo;
   const paso = ancho / dias.length;
   const anchoBarra = Math.max(4, paso * 0.68);
   const yProm = margenArriba + altoUtil - (proporcionMil(promedio, maximo) * altoUtil) / 1000;
+  const diasConEtiqueta = new Set([1, 5, 10, 15, 20, 25, dias.length]);
+  const etiquetas = dias.filter((item) => diasConEtiqueta.has(item.dia));
 
   return (
     <>
@@ -71,7 +73,6 @@ export function GraficoVentasDia({
             const x = idx * paso + (paso - anchoBarra) / 2;
             const y = margenArriba + altoUtil - h;
             const esMejor = mejorDia !== null && mejorDia.dia === item.dia;
-            const mostrarEtiqueta = item.dia === 1 || item.dia % 5 === 0 || item.dia === dias.length;
             return (
               <g key={item.fecha}>
                 {val > 0n && (
@@ -86,16 +87,6 @@ export function GraficoVentasDia({
                     <title>{`Día ${item.dia}: ${formatearCentavos(val, { moneda })}`}</title>
                   </rect>
                 )}
-                {mostrarEtiqueta && (
-                  <text
-                    x={x + anchoBarra / 2}
-                    y={alto - 6}
-                    textAnchor="middle"
-                    className={esMejor ? 'inicio-svg-etiqueta inicio-svg-etiqueta--fuego' : 'inicio-svg-etiqueta'}
-                  >
-                    {item.dia}
-                  </text>
-                )}
               </g>
             );
           })}
@@ -103,6 +94,26 @@ export function GraficoVentasDia({
             <line x1={0} x2={ancho} y1={yProm} y2={yProm} className="inicio-svg-promedio" />
           )}
         </svg>
+      </div>
+      <div className="inicio-eje-dias" aria-hidden="true">
+        {etiquetas.map((item) => {
+          const esUltimo = item.dia === dias.length;
+          const esMejor = mejorDia !== null && mejorDia.dia === item.dia;
+          const clase = [
+            'inicio-eje-dia',
+            esUltimo ? 'inicio-eje-dia--ultimo' : '',
+            esMejor ? 'inicio-eje-dia--fuego' : '',
+          ].filter(Boolean).join(' ');
+          return (
+            <span
+              key={item.fecha}
+              className={clase}
+              style={esUltimo ? undefined : { left: `${((item.dia - 0.5) / dias.length) * 100}%` }}
+            >
+              {item.dia}
+            </span>
+          );
+        })}
       </div>
       <p className="ayuda inicio-pie">
         Promedio diario: <strong className="monto">{formatearCentavos(promedio, { moneda })}</strong> (línea punteada).
@@ -151,9 +162,9 @@ export function GraficoFranjaHoraria({
   }
 
   const ancho = 480;
-  const alto = 190;
-  const margenArriba = 22;
-  const margenAbajo = 44;
+  const alto = 150;
+  const margenArriba = 20;
+  const margenAbajo = 8;
   const altoUtil = alto - margenArriba - margenAbajo;
   const paso = ancho / franjas.length;
   const anchoBarra = Math.min(64, paso * 0.52);
@@ -166,7 +177,7 @@ export function GraficoFranjaHoraria({
           className="inicio-svg"
           viewBox={`0 0 ${ancho} ${alto}`}
           role="img"
-          aria-label={`Ventas por franja horaria en ${nombreMesTexto}: ${franjas.map((f) => `${f.etiqueta} ${formatearCentavos(BigInt(f.importe_centavos), { moneda })}`).join(', ')}.`}
+          aria-label={`Ventas por franja horaria en ${nombreMesTexto}: ${franjas.map((f) => `${f.etiqueta} (${f.rango}): ${formatearCentavos(BigInt(f.importe_centavos), { moneda })} · ${formatearDecimasPorcentaje(f.porcentaje_decimas)} · ${f.tickets} ${f.tickets === 1 ? 'ticket' : 'tickets'}`).join(', ')}.`}
         >
           <line x1={0} x2={ancho} y1={margenArriba + altoUtil} y2={margenArriba + altoUtil} className="inicio-svg-base" />
           {franjas.map((item, idx) => {
@@ -190,16 +201,24 @@ export function GraficoFranjaHoraria({
                     <title>{`${item.etiqueta} (${item.rango}): ${formatearCentavos(val, { moneda })} · ${item.tickets} tickets`}</title>
                   </rect>
                 )}
-                <text x={cx} y={alto - 24} textAnchor="middle" className="inicio-svg-etiqueta inicio-svg-etiqueta--fuerte">
-                  {item.etiqueta}
-                </text>
-                <text x={cx} y={alto - 8} textAnchor="middle" className="inicio-svg-etiqueta">
-                  {item.rango} · {formatearDecimasPorcentaje(item.porcentaje_decimas)}
-                </text>
               </g>
             );
           })}
         </svg>
+      </div>
+      <div
+        className="inicio-franja-rotulos"
+        style={{ gridTemplateColumns: `repeat(${franjas.length}, minmax(0, 1fr))` }}
+        aria-hidden="true"
+      >
+        {franjas.map((item) => (
+          <div key={item.clave} className="inicio-franja-rotulo">
+            <span className="inicio-franja-nombre">{item.etiqueta}</span>
+            <span className="inicio-franja-rango inicio-franja-rango--largo">{item.rango}</span>
+            <span className="inicio-franja-rango inicio-franja-rango--corto">{item.rango.replace(' a ', '–')}</span>
+            <span className="inicio-franja-pct">{formatearDecimasPorcentaje(item.porcentaje_decimas)}</span>
+          </div>
+        ))}
       </div>
       {mayor && (
         <p className="ayuda inicio-pie">
