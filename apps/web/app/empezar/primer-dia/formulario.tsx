@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { Fragment, useActionState, useEffect, useId, useRef, useState, useTransition, type FormEvent } from 'react';
+import { Fragment, useActionState, useId, useRef, useState, useTransition, type FormEvent } from 'react';
+import { CamposActivos } from '../../campos-activos';
 import { formatearCentavos } from '../../formato-dinero';
 import { fechaEnArgentino as enArgentino } from './dinero';
 import { Errores } from '../controles';
@@ -114,8 +115,6 @@ export function FormularioPrimerDia({
   const [consultandoCotizacion, iniciarConsultaCotizacion] = useTransition();
   const [guardandoCotizacion, iniciarCargaCotizacion] = useTransition();
   const consultaCotizacionRef = useRef(0);
-  const [hidratado, setHidratado] = useState(false);
-  useEffect(() => setHidratado(true), []);
 
   const [saldos, setSaldos] = useState<Record<string, string>>(() => {
     const mapa: Record<string, string> = {};
@@ -470,7 +469,7 @@ export function FormularioPrimerDia({
 
   return (
     <form className="formulario" action={enviarApertura} onSubmit={alEnviar} aria-busy={abriendo} noValidate>
-      <fieldset className="campo" disabled={!hidratado}>
+      <CamposActivos className="campo">
       <input type="hidden" name="datos" defaultValue="" />
       <input type="hidden" name="clave_idempotencia" defaultValue={claveApertura} />
 
@@ -1031,7 +1030,7 @@ export function FormularioPrimerDia({
           {abriendo ? 'Abriendo el libro…' : 'Abrir el libro'}
         </button>
       </div>
-      </fieldset>
+      </CamposActivos>
     </form>
   );
 }

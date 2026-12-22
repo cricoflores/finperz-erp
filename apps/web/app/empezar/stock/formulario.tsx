@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useActionState, useState, type FormEvent } from 'react';
+import { CamposActivos } from '../../campos-activos';
 import { formatearCentavos } from '../../formato-dinero';
 import { Errores, Opciones } from '../controles';
 import { formatearInputCentavos, parsearImporteArgentino } from '../primer-dia/dinero';
@@ -111,6 +112,7 @@ export function FormularioStock({
 
   return (
     <form className="formulario" action={enviar} onSubmit={alEnviar} aria-busy={pendiente} noValidate>
+      <CamposActivos>
       <input type="hidden" name="clave_idempotencia" value={clave} />
       <input type="hidden" name="datos" value={JSON.stringify(armarDatos())} />
       {sujetoId && <input type="hidden" name="sujeto_id" value={sujetoId} />}
@@ -212,6 +214,7 @@ export function FormularioStock({
         <Link className="boton boton--secundario" href={rutaMapa}>Volver</Link>
         <button className="boton boton--fuego" type="submit" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Seguir'}</button>
       </div>
+      </CamposActivos>
     </form>
   );
 }

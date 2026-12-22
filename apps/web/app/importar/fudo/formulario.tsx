@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useActionState } from 'react';
+import { CamposActivos } from '../../campos-activos';
 import { importarArchivoFudo, type EstadoImportacionFudo } from './acciones';
 
 const inicial: EstadoImportacionFudo = {};
@@ -27,6 +28,7 @@ export function FormularioImportarFudo({ libroId }: { libroId: string }) {
   return (
     <div className="formulario">
       <form action={accion} className="tarjeta">
+        <CamposActivos>
         <input type="hidden" name="libro_id" value={libroId} />
 
         <div className="campo">
@@ -51,6 +53,7 @@ export function FormularioImportarFudo({ libroId }: { libroId: string }) {
             {enviando ? 'Importando…' : 'Importar archivo'}
           </button>
         </div>
+        </CamposActivos>
       </form>
 
       {estado.error && (

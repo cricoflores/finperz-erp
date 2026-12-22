@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useId, useState } from 'react';
+import { CamposActivos } from '../../campos-activos';
 import { responderFinanzas } from '../acciones';
 import { Acciones, Errores, ListaDeNombres, Opciones } from '../controles';
 import type { Cuenta, Finanzas } from '../cuestionario';
@@ -56,6 +57,7 @@ export function FormularioFinanzas({ guardadas }: { guardadas: Finanzas | null }
 
   return (
     <form className="formulario" action={enviar} aria-busy={pendiente} noValidate>
+      <CamposActivos>
       <input type="hidden" name="datos" value={datos} />
       <Opciones leyenda="¿Llevás tus finanzas personales?" oculta nombre="lleva-personales" valor={lleva}
         alElegir={elegirLleva}
@@ -132,6 +134,7 @@ export function FormularioFinanzas({ guardadas }: { guardadas: Finanzas | null }
 
       <Errores mensajes={estado.errores} />
       <Acciones atras="/empezar/vos" pendiente={pendiente} />
+      </CamposActivos>
     </form>
   );
 }

@@ -6,6 +6,7 @@ import {
 } from '@finperz/motor/mapa-cobro';
 import Link from 'next/link';
 import { Fragment, useActionState, useMemo, useState } from 'react';
+import { CamposActivos } from '../../campos-activos';
 import { Errores } from '../controles';
 import type { EstructuraGuardada } from '../estructura/formulario';
 import { guardarMapa, type EstadoMapa } from './acciones';
@@ -79,6 +80,7 @@ export function FormularioMapa({
 
   return (
     <form action={enviar}>
+      <CamposActivos>
       <input type="hidden" name="clave_idempotencia" value={claveInicial} />
       <input type="hidden" name="datos" value={datos} />
       <input type="hidden" name="servicios" value={esServicios ? 'si' : 'no'} />
@@ -170,6 +172,7 @@ export function FormularioMapa({
         <Link className="boton boton--secundario" href={rutaEstructura}>Volver</Link>
         <button className="boton boton--fuego" type="submit" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Está bien, seguir'}</button>
       </div>
+      </CamposActivos>
     </form>
   );
 }

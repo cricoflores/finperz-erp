@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useActionState, useEffect, useState } from 'react';
 import type { EstadoMisFinanzas, PropuestaPersonalResumen } from '@finperz/motor';
+import { CamposActivos } from '../campos-activos';
 import { formatearCentavos, hoyArgentino, nombreMes } from '../formato-dinero';
 import {
   confirmarPropuestaPersonalAccion,
@@ -462,6 +463,7 @@ export function VistaMisFinanzas({ estado }: { estado: EstadoMisFinanzas }) {
                 </div>
                 <div className="mf-form-inline">
                   <form action={enviarConf}>
+                    <CamposActivos>
                     <input type="hidden" name="libro_id" value={libroId} />
                     <input type="hidden" name="propuesta_id" value={prop.id} />
                     <input type="hidden" name="clave" value={claveConf} />
@@ -493,6 +495,7 @@ export function VistaMisFinanzas({ estado }: { estado: EstadoMisFinanzas }) {
                     <button type="submit" className="boton boton--primario boton--chico" disabled={pendConf}>
                       Confirmar
                     </button>
+                    </CamposActivos>
                   </form>
                   <form action={enviarDesc}>
                     <input type="hidden" name="libro_id" value={libroId} />

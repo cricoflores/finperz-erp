@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useId, useState, type FormEvent } from 'react';
+import { CamposActivos } from '../../campos-activos';
 import { guardarEstructura } from '../acciones';
 import { CampoCuit } from '../campo-cuit';
 import { Acciones, Errores, Opciones } from '../controles';
@@ -392,6 +393,7 @@ export function FormularioEstructura({
 
   return (
     <form className="formulario" action={enviar} onSubmit={validarEnvio} aria-busy={pendiente} noValidate>
+      <CamposActivos>
       <input type="hidden" name="datos" value={JSON.stringify(armarDatos())} />
 
       {avisosServidor.map((aviso) => <p className="aviso" key={aviso}>{aviso}</p>)}
@@ -730,6 +732,7 @@ export function FormularioEstructura({
 
       <Errores mensajes={estado.errores} />
       <Acciones atras="/empezar/resumen" pendiente={pendiente} siguiente="Guardar estructura" />
+      </CamposActivos>
     </form>
   );
 }
