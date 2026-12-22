@@ -675,3 +675,68 @@ test('Lote importado · si el mes se cerró después de importar, falla sin asie
   const alquiler = pendientes.find((p) => p.concepto === 'Alquiler con mes cerrado')!;
   expect(alquiler.contrapartida_id).toBe(porCodigo('5.3.01').id);
 });
+
+test('Lote importado · segunda tanda sin tocar selectores usa una clave nueva si cambió la huella', async ({ page }) => {
+  test.setTimeout(240_000);
+  const { libro, porCodigo, importar, ensenarReglas, consultar, operar } = await preparar(page);
+  await ensenarReglas([
+    { motivo: 'Alquiler de prueba', patron: 'alquiler', codigo: '5.3.01' },
+    { motivo: 'Compra de prueba', patron: 'compra', codigo: '5.1.01' },
+  ]);
+  await importar('lote-segunda-tanda-inventado.csv', [
+    ['03/11/2026', 'Alquiler primera tanda', '-1.000,00', 'Banco Norte'],
+    ['04/11/2026', 'Compra primera tanda', '-2.000,00', 'Banco Norte'],
+    ['05/11/2026', 'Sin regla para segunda tanda', '-3.000,00', 'Caja'],
+    ['06/11/2026', 'Fila a descartar para revalidar', '-4.000,00', 'Caja'],
+  ]);
+  await page.goto(`/bandeja?libro=${libro}&mes=2026-11`);
+  const lote = page.getByRole('region', { name: 'Lote importado' });
+  await expect(lote.getByText('2 con cuenta · 2 sin asignar', { exact: true })).toBeVisible();
+  const asientosAntes = await consultar<AsientoApi[]>('/asientos');
+
+  await lote.getByRole('button', { name: 'Confirmar los 2 con cuenta', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Para revisar (2)', exact: true })).toBeVisible();
+  await expect(lote.getByText('0 con cuenta · 2 sin asignar', { exact: true })).toBeVisible();
+  const asientosTanda1 = await consultar<AsientoApi[]>('/asientos');
+  expect(asientosTanda1.filter((a) => !asientosAntes.some((b) => b.id === a.id))).toHaveLength(2);
+
+  const pendientes = await consultar<{ id: string; concepto: string }[]>('/propuestas?estado=pendiente');
+  const aConfirmar = pendientes.find((p) => p.concepto === 'Sin regla para segunda tanda')!;
+  await operar('corregir_propuesta', { propuesta_id: aConfirmar.id, contrapartida_id: porCodigo('5.3.01').id });
+  const filaDescartar = lote.locator('tbody tr').filter({ hasText: 'Fila a descartar para revalidar' });
+  await filaDescartar.getByRole('button', { name: 'Descartar', exact: true }).click();
+  await filaDescartar.getByRole('button', { name: 'Sí, descartar', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Para revisar (1)', exact: true })).toBeVisible();
+  await expect(lote.getByText('1 con cuenta · 0 sin asignar', { exact: true })).toBeVisible();
+  const fila = lote.locator('tbody tr').filter({ hasText: 'Sin regla para segunda tanda' });
+  await expect(fila.getByRole('combobox')).toHaveValue(porCodigo('5.3.01').id);
+
+  await lote.getByRole('button', { name: 'Confirmar 1 con cuenta', exact: true }).click();
+  await expect(page.getByText('No queda nada para revisar.')).toBeVisible();
+  const asientosFinal = await consultar<AsientoApi[]>('/asientos');
+  expect(asientosFinal.filter((a) => !asientosTanda1.some((b) => b.id === a.id))).toHaveLength(1);
+});
+
+test('Lote importado · doble envío de la misma tanda conserva la clave', async ({ page }) => {
+  test.setTimeout(180_000);
+  const { libro, importar, ensenarReglas } = await preparar(page);
+  await ensenarReglas([{ motivo: 'Alquiler de prueba', patron: 'alquiler', codigo: '5.3.01' }]);
+  await importar('lote-doble-envio-inventado.csv', [
+    ['03/11/2026', 'Alquiler doble envío', '-100,00', 'Banco Norte'],
+  ]);
+  await page.goto(`/bandeja?libro=${libro}&mes=2026-11`);
+  const form = page.getByRole('region', { name: 'Lote importado' }).locator('form.lote-confirmar');
+  await expect(form.getByRole('button', { name: 'Confirmar 1 con cuenta', exact: true })).toBeEnabled();
+  await page.route('**/bandeja?**', (ruta) => ruta.request().method() === 'POST' ? ruta.abort() : ruta.continue());
+  const claves = await form.evaluate((elemento) => {
+    const formulario = elemento as HTMLFormElement;
+    const input = formulario.elements.namedItem('clave') as HTMLInputElement;
+    const enviar = () => formulario.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }));
+    enviar();
+    const primera = input.value;
+    enviar();
+    return { primera, segunda: input.value };
+  });
+  expect(claves.primera).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  expect(claves.segunda).toBe(claves.primera);
+});

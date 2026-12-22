@@ -177,9 +177,9 @@ export function LoteImportado({
             setAvisoAbierto(true);
             return;
           }
-          const huella = JSON.stringify([seleccion, avisoAbierto]);
-          if (evento.currentTarget.dataset.huella === huella) return;
-          evento.currentTarget.dataset.huella = huella;
+          const firmaEnvio = JSON.stringify([huella, seleccion, avisoAbierto]);
+          if (evento.currentTarget.dataset.huella === firmaEnvio) return;
+          evento.currentTarget.dataset.huella = firmaEnvio;
           const campo = evento.currentTarget.elements.namedItem('clave') as HTMLInputElement;
           campo.value = crypto.randomUUID();
           setClave(campo.value);

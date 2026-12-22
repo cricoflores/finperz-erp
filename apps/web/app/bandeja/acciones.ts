@@ -2,8 +2,8 @@
 
 import { randomUUID } from 'node:crypto';
 import {
-  AVISO_LOTE_CAMBIO, centavosDesdeDecimal, consultarAlcanceLoteFudo, consultarBandeja, ejecutarComando, ErrorOperacion,
-  guardarYConfirmarLotePlanilla, listarCuentas, listarLibrosVisibles,
+  centavosDesdeDecimal, consultarAlcanceLoteFudo, consultarBandeja, ejecutarComando, ErrorOperacion,
+  guardarYConfirmarLotePlanilla,
 } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -171,50 +171,29 @@ export async function guardarYConfirmarLote(_: ResultadoLote | null, campos: For
     return { error: 'Los datos del lote no son válidos. Actualizá la bandeja.' };
   }
   try {
-    const [bandeja, bandejaPagina, cuentas, libros] = await Promise.all([
-      consultarBandeja(persona, libro_id, 'pendiente'),
-      consultarBandeja(persona, libro_id, 'pendiente', { pagina }),
-      listarCuentas(persona, libro_id),
-      listarLibrosVisibles(persona),
-    ]);
-    const libro = libros.find((l) => l.libroId === libro_id);
-    const lote = bandeja.lotes_planilla?.find((l) => l.importacion_id === importacion_id);
-    const filasLote = bandeja.propuestas.filter((p) => p.importacion_id === importacion_id
-      && p.formato === 'planilla_generica');
-    if (!libro || !lote || filasLote.length === 0 || lote.huella !== huella) {
-      revalidatePath('/bandeja');
-      return { error: AVISO_LOTE_CAMBIO };
-    }
-    const porId = new Map(filasLote.map((p) => [p.id, p]));
-    for (const { id, cuenta: cuentaId } of asignaciones) {
-      const fila = porId.get(id);
-      if (!fila) {
-        revalidatePath('/bandeja');
-        return { error: 'Una de las filas elegidas no pertenece a este lote. Actualizá la bandeja.' };
-      }
-      const cuenta = cuentas.find((c) => c.id === cuentaId);
-      if (!cuenta || !cuenta.activa || !cuenta.imputable || cuenta.moneda !== libro.monedaBase
-        || cuentaId === fila.cuenta_origen_id) {
-        revalidatePath('/bandeja');
-        return { error: 'Elegí una cuenta activa, imputable y en pesos que no sea la misma cuenta o medio de pago de origen.' };
+    // El aviso de filas en otras páginas solo aplica si la huella del lote todavía es la mostrada.
+    // La validación de cuentas y la idempotencia las resuelve el comando, incluso tras un COMMIT.
+    if (campos.get('alcance_confirmado') !== 'si') {
+      const [bandeja, bandejaPagina] = await Promise.all([
+        consultarBandeja(persona, libro_id, 'pendiente'),
+        consultarBandeja(persona, libro_id, 'pendiente', { pagina }),
+      ]);
+      const lote = bandeja.lotes_planilla?.find((l) => l.importacion_id === importacion_id);
+      if (lote?.huella === huella) {
+        const porAsignar = new Map(asignaciones.map((a) => [a.id, a.cuenta]));
+        const filasLote = bandeja.propuestas.filter((p) => p.importacion_id === importacion_id
+          && p.formato === 'planilla_generica');
+        const conCuenta = filasLote.filter((p) => porAsignar.has(p.id) || p.contrapartida_id !== null).length;
+        const enPagina = bandejaPagina.propuestas.filter((p) => p.importacion_id === importacion_id
+          && p.formato === 'planilla_generica' && (porAsignar.has(p.id) || p.contrapartida_id !== null)).length;
+        if (conCuenta > enPagina) {
+          revalidatePath('/bandeja');
+          return { error: `Hay ${conCuenta - enPagina} filas con cuenta en otras páginas. Volvé a confirmar todo el lote.` };
+        }
       }
     }
-    const porAsignar = new Map(asignaciones.map((a) => [a.id, a.cuenta]));
-    const idsConCuenta = filasLote
-      .filter((p) => porAsignar.has(p.id) || p.contrapartida_id !== null)
-      .map((p) => p.id)
-      .sort();
-    if (idsConCuenta.length === 0) { revalidatePath('/bandeja'); return { error: 'No hay filas con cuenta para confirmar en este lote.' }; }
-    const filasPagina = bandejaPagina.propuestas.filter((p) => p.importacion_id === importacion_id
-      && p.formato === 'planilla_generica');
-    const enPagina = filasPagina.filter((p) => porAsignar.has(p.id) || p.contrapartida_id !== null).length;
-    if (idsConCuenta.length > enPagina && campos.get('alcance_confirmado') !== 'si') {
-      revalidatePath('/bandeja');
-      return { error: `Hay ${idsConCuenta.length - enPagina} filas con cuenta en otras páginas. Volvé a confirmar todo el lote.` };
-    }
-    // Recién con todo validado se escriben las cuentas elegidas y se confirma el conjunto exacto de IDs en una sola transacción.
     const respuesta = await guardarYConfirmarLotePlanilla(persona, clave, {
-      libro_id, importacion_id, huella, asignaciones, propuestas: idsConCuenta,
+      libro_id, importacion_id, huella, asignaciones,
     });
     revalidatePath('/bandeja');
     revalidatePath('/');
