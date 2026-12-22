@@ -42,7 +42,7 @@ export const BLOQUES_INICIO: readonly DefinicionBloqueInicio[] = Object.freeze([
     anchoPorDefecto: 1,
     permiteAnchoDoble: false,
     titulo: 'Resultado del mes',
-    descripcion: 'Ingresos menos egresos del libro, con margen sobre ventas.',
+    descripcion: 'Ingresos menos egresos del libro, con margen sobre ingresos netos.',
   }),
   Object.freeze({
     id: 'k_propinas',

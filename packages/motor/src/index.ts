@@ -19,7 +19,7 @@ import { LIMITES_MCP } from './limites';
 import { registrarEventoMcp } from './registro';
 import {
   datosGuardarTableroInicio, mesAnteriorA, metricasVentasInicioDesdeAgregado, normalizarBloquesInicio,
-  porcentajeDecimas, TABLERO_INICIO_BASE, type BloqueInicioConfig, type MetricasVentasInicio,
+  TABLERO_INICIO_BASE, type BloqueInicioConfig, type MetricasVentasInicio,
   type ResumenVentasFudoInicio,
 } from './inicio';
 import { tableroDelMapa, type CaminoCobro } from './mapa-cobro';
@@ -28,6 +28,7 @@ export {
   type CuentaUsoMixtoMapa, type EstructuraMapaCobro, type NodoCobro,
 } from './mapa-cobro';
 import { datosGuardarMenuEmpresa, type RespuestaMenuEmpresa } from './menu';
+import { margenDecimas, RENGLONES_RESULTADO } from './resultado';
 import {
   comandosMisFinanzas,
   interpretarTextoChatPersonal,
@@ -43,6 +44,7 @@ export { validarClaveIdempotencia, validarEntrada } from './validacion';
 export { tienePrefijoDeAsistente } from './formato-credencial';
 export { LIMITES_MCP } from './limites';
 export * from './menu';
+export * from './resultado';
 export { ENCABEZADOS_FUDO };
 export {
   BLOQUES_INICIO, datosGuardarTableroInicio, TABLERO_INICIO_BASE,
@@ -3264,9 +3266,12 @@ export function consultarInicioNegocio(usuario: ActorOperacion, libro: string, m
       .filter((medio) => medio.estado === 'pendiente')
       .map((medio) => medio.nombre);
 
-    const { rows: cuentasResultado } = await sql<{ tipo: string; importe_centavos: string }>`
-      select c.tipo,
-        (case when c.tipo = 'ingreso' then sum(r.haber - r.debe) else sum(r.debe - r.haber) end)::text as importe_centavos
+    const { rows: cuentasResultado } = await sql<{
+      tipo: string; renglon_resultado: string | null; naturaleza: string | null; importe_centavos: string;
+    }>`
+      select c.tipo, c.renglon_resultado, c.naturaleza,
+        (case when coalesce(c.naturaleza, '') = 'deudora' or c.tipo = 'egreso'
+          then sum(r.debe - r.haber) else sum(r.haber - r.debe) end)::text as importe_centavos
       from public.renglones r
         join public.asientos a on a.id = r.asiento_id
         join public.cuentas c on c.id = r.cuenta_id
@@ -3274,14 +3279,19 @@ export function consultarInicioNegocio(usuario: ActorOperacion, libro: string, m
         and c.tipo in ('ingreso', 'egreso')
         and a.fecha >= ${inicioMes}::date
         and a.fecha < (${inicioMes}::date + interval '1 month')::date
-      group by c.tipo
+      group by c.tipo, c.renglon_resultado, c.naturaleza
     `.execute(tx);
 
     let totalIngresos = 0n;
     let totalEgresos = 0n;
+    let ingresosNetos = 0n;
+    const signosIngresosNetos = new Map<string, 1 | -1>(RENGLONES_RESULTADO.filter((r) => r.seccion === 'Ingresos').map((r) => [r.codigo, r.signo]));
     for (const fila of cuentasResultado) {
-      if (fila.tipo === 'ingreso') totalIngresos += BigInt(fila.importe_centavos);
-      else if (fila.tipo === 'egreso') totalEgresos += BigInt(fila.importe_centavos);
+      const importe = BigInt(fila.importe_centavos);
+      if (fila.tipo === 'ingreso') totalIngresos += fila.naturaleza === 'deudora' ? -importe : importe;
+      else if (fila.tipo === 'egreso') totalEgresos += fila.naturaleza === 'acreedora' ? -importe : importe;
+      const signo = fila.renglon_resultado ? signosIngresosNetos.get(fila.renglon_resultado) : undefined;
+      if (signo !== undefined) ingresosNetos += importe * BigInt(signo);
     }
     const resultadoNeto = totalIngresos - totalEgresos;
 
@@ -3328,7 +3338,7 @@ export function consultarInicioNegocio(usuario: ActorOperacion, libro: string, m
         total_ingresos_centavos: totalIngresos.toString(),
         total_egresos_centavos: totalEgresos.toString(),
         resultado_centavos: resultadoNeto.toString(),
-        margen_decimas: totalIngresos > 0n ? porcentajeDecimas(resultadoNeto, totalIngresos) : null,
+        margen_decimas: margenDecimas(resultadoNeto, ingresosNetos),
         propuestas_pendientes_mes: pendientesMes.cantidad,
       },
       propinas,
