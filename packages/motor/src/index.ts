@@ -1602,7 +1602,7 @@ type FilaPropuesta = {
   fudo_propina_centavos: string | null; fudo_venta_id: string | null; requiere_ia: boolean;
   fudo_detalle: { estado_origen?: string; proveedor?: string; comentario?: string; hoja?: string;
     propina_fudo_revisada?: boolean; costo_centavos?: string } | null;
-  formato: string; nombre_archivo: string; importado_en: string;
+  formato: string;
   socio_id: string | null;
   beneficiario_retiro_id: string | null;
   clasificacion_retiro: 'retiro' | 'anticipo_utilidades' | 'prestamo' | 'sueldo' | null;
@@ -1695,7 +1695,6 @@ const SELECCION_PROPUESTAS = sql`
         p.importe::text as importe_centavos, p.cuenta_origen_id, p.contrapartida_id, c.codigo as contrapartida_codigo,
         origen.codigo as cuenta_origen_codigo, origen.nombre as cuenta_origen_nombre, c.nombre as contrapartida_nombre,
         coalesce(i.formato, 'propuesta_ia') as formato,
-        coalesce(i.nombre_archivo, '') as nombre_archivo, i.importado_en::text as importado_en,
         p.regla_id, r.patron as regla_patron, r.aprobada_por as regla_aprobada_por,
         p.corregida_por, p.estado, p.asiento_id, p.operacion_mp, p.canal_mp,
         p.medio_pago_id, mp.nombre as medio_pago_nombre, mp.estado as medio_pago_estado,
@@ -1780,7 +1779,7 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
 
 export type LotePlanillaBandeja = {
   importacion_id: string; nombre_archivo: string; importado_en: string;
-  total: number; con_cuenta: number; sin_asignar: number;
+  total: number; con_cuenta: number; sin_asignar: number; huella: string;
 };
 type Bandeja = {
   propuestas: ReturnType<typeof mapearPropuestas>; pendientes_total: number; ultimo_mes: string | null;
@@ -1828,15 +1827,16 @@ export function consultarBandeja(
         (select coalesce(jsonb_agg(jsonb_build_object(
             'importacion_id', l.importacion_id, 'nombre_archivo', l.nombre_archivo,
             'importado_en', l.importado_en, 'total', l.total, 'con_cuenta', l.con_cuenta,
-            'sin_asignar', l.sin_asignar) order by l.importado_en, l.importacion_id), '[]'::jsonb)
+            'sin_asignar', l.sin_asignar, 'huella', l.huella) order by l.importado_en, l.importacion_id), '[]'::jsonb)
           from (
             select p.importacion_id, i.nombre_archivo, i.importado_en::text as importado_en,
               count(*)::int as total,
               count(*) filter (where p.contrapartida_id is not null)::int as con_cuenta,
-              count(*) filter (where p.contrapartida_id is null)::int as sin_asignar
+              count(*) filter (where p.contrapartida_id is null)::int as sin_asignar,
+              md5(string_agg(p.id::text || ':' || coalesce(p.contrapartida_id::text, '-'), ',' order by p.id)) as huella
             from public.propuestas p join public.importaciones i on i.id = p.importacion_id
             where p.libro_id = ${libroId}::uuid and p.estado = 'pendiente' and not p.descartada
-              and i.formato = 'planilla_generica' and ${filtro}::text = 'pendiente'
+              and i.libro_id = ${libroId}::uuid and i.formato = 'planilla_generica' and ${filtro}::text = 'pendiente'
             group by p.importacion_id, i.nombre_archivo, i.importado_en
           ) l) as lotes_planilla
         ${paginar ? sql`, ${datosPagina}` : sql``}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useId, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import { CamposActivos } from '../campos-activos';
 import { descartarPropuestaPlanilla, guardarYConfirmarLote } from './acciones';
 
@@ -47,19 +47,19 @@ function DescartarFila({ libroId, propuestaId }: { libroId: string; propuestaId:
 
 export function LoteImportado({
   libroId, importacionId, nombreArchivo, importadoEn, pagina, total, conCuenta: conCuentaGlobal,
-  filas, grupos, puedeResolver,
+  huella, filas, grupos, puedeResolver,
 }: {
   libroId: string; importacionId: string; nombreArchivo: string; importadoEn: string; pagina: number;
-  total: number; conCuenta: number; filas: FilaLotePlanilla[]; grupos: GrupoCuentas[]; puedeResolver: boolean;
+  total: number; conCuenta: number; huella: string; filas: FilaLotePlanilla[]; grupos: GrupoCuentas[];
+  puedeResolver: boolean;
 }) {
-  const tituloId = useId();
   const [seleccion, setSeleccion] = useState<Record<string, string>>(() =>
     Object.fromEntries(filas.map((f) => [f.id, f.contrapartidaId])));
   const [avisoAbierto, setAvisoAbierto] = useState(false);
   const [clave, setClave] = useState('');
-  const [error, accion, enviando] = useActionState(guardarYConfirmarLote, null);
+  const [resultado, accion, enviando] = useActionState(guardarYConfirmarLote, null);
 
-  useEffect(() => setAvisoAbierto(false), [filas]);
+  useEffect(() => setAvisoAbierto(false), [filas, huella]);
 
   const enPagina = filas.filter((f) => seleccion[f.id] ?? f.contrapartidaId).length;
   const fuera = Math.max(0, conCuentaGlobal - filas.filter((f) => f.contrapartidaId).length);
@@ -81,7 +81,7 @@ export function LoteImportado({
       <header className="lote-cab">
         <div className="lote-cab-texto">
           <span className="etiqueta etiqueta-fuego">Lote importado</span>
-          <h2 id={tituloId}>{total === 1 ? '1 movimiento de una planilla.' : `${total} movimientos de una planilla.`}</h2>
+          <h2>{total === 1 ? '1 movimiento de una planilla.' : `${total} movimientos de una planilla.`}</h2>
           <p className="lote-archivo">{nombreArchivo}</p>
           <p className="lote-fecha">Importado el {importadoEn}</p>
         </div>
@@ -118,7 +118,8 @@ export function LoteImportado({
                       {puedeResolver ? (
                         <>
                           <CamposActivos>
-                            <select className="cuenta-contable" aria-label={`Cuenta contable para ${fila.motivo}`}
+                            <select className="cuenta-contable"
+                              aria-label={`Cuenta contable para ${fila.motivo} del ${fila.fecha}`}
                               value={valor} onChange={(evento) => {
                                 const nueva = evento.target.value;
                                 setSeleccion((actual) => ({ ...actual, [fila.id]: nueva }));
@@ -158,7 +159,8 @@ export function LoteImportado({
         algunas filas ya la traen sugerida por una regla y las demás dicen «Sin asignar» hasta que la elijas.
       </p>
       <p className="ayuda">
-        Si las dos puntas de un pase entre cuentas propias vinieron en la planilla, confirmá solo una: la otra manda a la misma cuenta.
+        Si las dos puntas de un pase entre cuentas propias vinieron en la planilla, confirmá una y descartá la otra con
+        «Descartar». Si confirmás las dos, el pase queda dos veces en el libro.
       </p>
 
       {puedeResolver && (
@@ -179,6 +181,7 @@ export function LoteImportado({
           <input type="hidden" name="libro_id" value={libroId} />
           <input type="hidden" name="importacion_id" value={importacionId} />
           <input type="hidden" name="pagina" value={pagina} />
+          <input type="hidden" name="huella" value={huella} />
           <input type="hidden" name="alcance_confirmado" value={avisoAbierto ? 'si' : ''} />
           <input type="hidden" name="asignaciones" value={JSON.stringify(cambios)} />
           <div className="lote-pie">
@@ -206,7 +209,12 @@ export function LoteImportado({
               )}
             </CamposActivos>
           </div>
-          {error && <p className="error" role="alert">{error}</p>}
+          {resultado?.error && <p className="error" role="alert">{resultado.error}</p>}
+          {resultado?.confirmados !== undefined && (
+            <p className="ayuda" role="status">
+              {resultado.confirmados === 1 ? 'Se confirmó 1 movimiento.' : `Se confirmaron ${resultado.confirmados} movimientos.`}
+            </p>
+          )}
         </form>
       )}
     </section>

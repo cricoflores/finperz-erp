@@ -220,7 +220,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   const gruposCuenta: GrupoCuentas[] = [
     { etiqueta: 'Egresos', cuentas: cuentas.filter((c) => c.tipo === 'egreso') },
     { etiqueta: 'Ingresos', cuentas: cuentas.filter((c) => c.tipo === 'ingreso') },
-    { etiqueta: 'Pasivos y otros', cuentas: cuentas.filter((c) => !['egreso', 'ingreso'].includes(c.tipo) && !esCuentaDinero(c.codigo)) },
+    { etiqueta: 'Activos, pasivos y patrimonio', cuentas: cuentas.filter((c) => !['egreso', 'ingreso'].includes(c.tipo) && !esCuentaDinero(c.codigo)) },
     { etiqueta: 'Otras cuentas de dinero (pase entre cuentas propias)', cuentas: cuentas.filter((c) => esCuentaDinero(c.codigo)) },
   ].map((grupo) => ({ ...grupo, cuentas: grupo.cuentas.map(({ id, codigo, nombre }) => ({ id, codigo, nombre })) }))
     .filter((grupo) => grupo.cuentas.length > 0);
@@ -267,7 +267,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
         )}
         {[...lotesPlanilla].map(([importacionId, filasLote]) => {
           const resumen = bandeja.lotes_planilla?.find((lote) => lote.importacion_id === importacionId);
-          const primera = filasLote[0];
+          if (!resumen) return null;
           const filasDelLote: FilaLotePlanilla[] = filasLote.map((p) => ({
             id: p.id, fecha: enArgentino(p.fecha), motivo: p.concepto, importe: importe(p.importe_centavos, p.sentido),
             salida: p.sentido === 'salida', cuentaOrigenId: p.cuenta_origen_id, cuentaOrigen: p.cuenta_origen_nombre,
@@ -276,10 +276,9 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
           return (
             <LoteImportado key={`${importacionId}:${bandeja.pagina}`} libroId={activo.libroId}
               importacionId={importacionId}
-              nombreArchivo={resumen?.nombre_archivo ?? primera.nombre_archivo}
-              importadoEn={fechaHoraArgentina(resumen?.importado_en ?? primera.importado_en)}
-              pagina={bandeja.pagina} total={resumen?.total ?? filasLote.length}
-              conCuenta={resumen?.con_cuenta ?? filasLote.filter((p) => p.contrapartida_id).length}
+              nombreArchivo={resumen.nombre_archivo}
+              importadoEn={fechaHoraArgentina(resumen.importado_en)}
+              pagina={bandeja.pagina} total={resumen.total} conCuenta={resumen.con_cuenta} huella={resumen.huella}
               filas={filasDelLote} grupos={gruposCuenta} puedeResolver={puedeResolver} />
           );
         })}

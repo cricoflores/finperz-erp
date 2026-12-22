@@ -2,6 +2,7 @@
 // Todos los datos son inventados (Café Inventado, Caja, Banco Norte).
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { conPostgres } from '../../packages/db/test/postgres';
 import { completarIngreso, cuentaInventada, entrarConUsuario, tokenDePrueba } from './ayudas';
 
 test.use({ locale: 'es-AR' });
@@ -14,6 +15,8 @@ type AsientoApi = {
 
 const usuarioDeToken = (token: string) =>
   (JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')) as { sub: string }).sub;
+
+const csv = (filas: string[][]) => ['Día;Motivo;Importe;Cuenta', ...filas.map((f) => f.join(';'))].join('\n');
 
 async function preparar(page: Page) {
   await completarIngreso(page, 'Titular Lote Inventado');
@@ -58,7 +61,6 @@ async function preparar(page: Page) {
   const cuentas = await consultar<CuentaApi[]>('/cuentas');
   const porCodigo = (codigo: string) => cuentas.find((c) => c.codigo === codigo)!;
   const banco = cuentas.find((c) => c.nombre === 'Banco Norte')!;
-  const csv = (filas: string[][]) => ['Día;Motivo;Importe;Cuenta', ...filas.map((f) => f.join(';'))].join('\n');
   async function importar(nombre_archivo: string, filas: string[][], extra: object = {}) {
     return escribir(`${api}/importaciones/planilla`, {
       nombre_archivo, contenido_base64: Buffer.from(csv(filas)).toString('base64'),
@@ -126,6 +128,7 @@ test('Lote importado · contadores, pase entre cuentas propias, capturas, confir
   await expect(lote).toContainText(/Importado el \d{2}\/\d{2}\/\d{4} a las \d{2}:\d{2}/);
   await expect(lote.getByRole('heading', { name: '6 movimientos de una planilla.' })).toBeVisible();
   await expect(lote.getByText('4 con cuenta · 2 sin asignar', { exact: true })).toBeVisible();
+  await expect(lote).toContainText('confirmá una y descartá la otra con «Descartar». Si confirmás las dos, el pase queda dos veces en el libro.');
   const tabla = lote.getByRole('table', { name: 'Movimientos del lote importado' });
   await expect(tabla.getByRole('columnheader')).toHaveText([
     'Fecha', 'Motivo', 'Importe', 'Cuenta o medio de pago', 'Cuenta contable',
@@ -144,7 +147,7 @@ test('Lote importado · contadores, pase entre cuentas propias, capturas, confir
 
   // Asignar una quinta cuenta cambia el botón y volver a «Sin asignar» lo devuelve a cuatro.
   const reposicion = fila('Reposición de caja');
-  const selectReposicion = reposicion.getByLabel('Cuenta contable para Reposición de caja');
+  const selectReposicion = reposicion.getByRole('combobox', { name: /^Cuenta contable para Reposición de caja del \d{2}\/\d{2}\/\d{4}$/ });
   await expect(selectReposicion).toHaveValue('');
   await selectReposicion.selectOption(banco.id);
   await expect(lote.getByText('5 con cuenta · 1 sin asignar', { exact: true })).toBeVisible();
@@ -161,7 +164,7 @@ test('Lote importado · contadores, pase entre cuentas propias, capturas, confir
   expect(opciones.some((o) => o.valor === banco.id && o.texto?.includes('Banco Norte'))).toBe(true);
   const grupos = [...new Set(opciones.map((o) => o.grupo).filter(Boolean))];
   expect(grupos).toEqual(expect.arrayContaining([
-    'Egresos', 'Ingresos', 'Pasivos y otros', 'Otras cuentas de dinero (pase entre cuentas propias)',
+    'Egresos', 'Ingresos', 'Activos, pasivos y patrimonio', 'Otras cuentas de dinero (pase entre cuentas propias)',
   ]));
   expect(opciones.find((o) => o.valor === banco.id)!.grupo).toBe('Otras cuentas de dinero (pase entre cuentas propias)');
   // Un rubro de resultado usa el nombre real del plan de cuentas vigente.
@@ -190,6 +193,7 @@ test('Lote importado · contadores, pase entre cuentas propias, capturas, confir
   await expect(page.getByRole('link', { name: 'Para revisar (2)', exact: true })).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Bandeja, 2 pendientes', exact: true })).toBeVisible();
   await expect(lote.getByText('0 con cuenta · 2 sin asignar', { exact: true })).toBeVisible();
+  await expect(lote.getByRole('status')).toHaveText('Se confirmaron 4 movimientos.');
   await expect(lote.getByRole('button', { name: 'Confirmar los 0 con cuenta', exact: true })).toBeDisabled();
   await expect(lote.getByRole('combobox')).toHaveCount(2);
   const asientosDespues = await consultar<AsientoApi[]>('/asientos');
@@ -228,7 +232,7 @@ test('Lote importado · contadores, pase entre cuentas propias, capturas, confir
   const mayorCajaAntes = await consultar<{ saldo_final_centavos: string }>(`/cuentas/${caja.id}/mayor?mes=2026-11`);
   const mayorBancoAntes = await consultar<{ saldo_final_centavos: string }>(`/cuentas/${banco.id}/mayor?mes=2026-11`);
   const reposicionActual = fila('Reposición de caja');
-  await reposicionActual.getByLabel('Cuenta contable para Reposición de caja').selectOption(banco.id);
+  await reposicionActual.getByRole('combobox', { name: /^Cuenta contable para Reposición de caja del \d{2}\/\d{2}\/\d{4}$/ }).selectOption(banco.id);
   await expect(lote.getByText('1 con cuenta · 0 sin asignar', { exact: true })).toBeVisible();
   await expect(lote.getByRole('button', { name: 'Confirmar 1 con cuenta', exact: true })).toBeEnabled();
   await lote.getByRole('button', { name: 'Confirmar 1 con cuenta', exact: true }).click();
@@ -365,4 +369,190 @@ test('Lote importado · con permiso solo «ver» la tabla es de solo lectura, si
   } finally {
     await contexto.close();
   }
+});
+
+test('Lote importado · asignaciones de otro lote o de otro libro se rechazan sin tocar contrapartidas', async ({ page }) => {
+  test.setTimeout(180_000);
+  const { libro, headers, banco, escribir, consultar, importar, ensenarReglas } = await preparar(page);
+  await ensenarReglas([{ motivo: 'Alquiler de prueba', patron: 'alquiler', codigo: '5.3.01' }]);
+  await importar('lote-a-inventado.csv', [['03/11/2026', 'Alquiler del lote A', '-1.000,00', 'Banco Norte']]);
+  await importar('lote-b-inventado.csv', [['04/11/2026', 'Fila del lote B', '-2.000,00', 'Caja']]);
+
+  const { id: sujeto2 } = await escribir('/api/v1/sujetos', {
+    nombre: 'Café Inventado Segundo', tipo: 'persona_humana', cuit: '20123456786',
+    condicion: 'monotributo', categoria: 'D', desde: '2026-01-01',
+  }, 201) as { id: string };
+  const vista2 = await (await page.request.get(`/api/v1/sujetos/${sujeto2}`, { headers })).json() as { libros: { id: string }[] };
+  const libro2 = vista2.libros[0].id;
+  await escribir(`/api/v1/libros/${libro2}/cuentas`, {}, 201);
+  const api2 = `/api/v1/libros/${libro2}`;
+  const loteC = await escribir(`${api2}/importaciones/planilla`, {
+    nombre_archivo: 'lote-c-inventado.csv',
+    contenido_base64: Buffer.from(csv([['05/11/2026', 'Fila de otro libro', '-3.000,00', '1.1.01.01']])).toString('base64'),
+    mapeo: { fecha: 0, motivo: 1, importe: 2, cuenta: 3 },
+  }, 201) as { importadas: number };
+  expect(loteC.importadas).toBe(1);
+
+  const pendientes = await consultar<{ id: string; concepto: string; contrapartida_id: string | null; asiento_id: string | null }[]>(
+    '/propuestas?estado=pendiente');
+  const deA = pendientes.find((p) => p.concepto === 'Alquiler del lote A')!;
+  const deB = pendientes.find((p) => p.concepto === 'Fila del lote B')!;
+  const propuestas2 = await (await page.request.get(`${api2}/propuestas?estado=pendiente`, { headers })).json() as {
+    id: string; concepto: string; contrapartida_id: string | null;
+  }[];
+  const deC = propuestas2.find((p) => p.concepto === 'Fila de otro libro')!;
+  expect(deA.asiento_id).toBeNull();
+  expect(deB.contrapartida_id).toBeNull();
+  expect(deC.contrapartida_id).toBeNull();
+
+  const antes = await consultar<AsientoApi[]>('/asientos');
+  await page.goto(`/bandeja?libro=${libro}&mes=2026-11`);
+  const lote = page.getByRole('region', { name: 'Lote importado' }).filter({ hasText: 'lote-a-inventado.csv' });
+  await expect(lote).toBeVisible();
+  const boton = lote.getByRole('button', { name: 'Confirmar 1 con cuenta', exact: true });
+  const asignaciones = lote.locator('input[name="asignaciones"]');
+
+  await asignaciones.evaluate((el, valor) => { (el as HTMLInputElement).value = valor; },
+    JSON.stringify([{ id: deB.id, cuenta: banco.id }]));
+  await boton.click();
+  await expect(lote.getByRole('alert')).toContainText('no pertenece a este lote');
+  const trasB = await consultar<{ id: string; contrapartida_id: string | null; asiento_id: string | null }[]>(
+    '/propuestas?estado=pendiente');
+  expect(trasB.find((p) => p.id === deB.id)).toMatchObject({ contrapartida_id: null, asiento_id: null });
+  expect(trasB.find((p) => p.id === deA.id)).toMatchObject({ asiento_id: null });
+  expect(await consultar<AsientoApi[]>('/asientos')).toHaveLength(antes.length);
+
+  await asignaciones.evaluate((el, valor) => { (el as HTMLInputElement).value = valor; },
+    JSON.stringify([{ id: deC.id, cuenta: banco.id }]));
+  await boton.click();
+  await expect(lote.getByRole('alert')).toContainText('no pertenece a este lote');
+  const props2Despues = await (await page.request.get(`${api2}/propuestas?estado=pendiente`, { headers })).json() as {
+    id: string; contrapartida_id: string | null;
+  }[];
+  expect(props2Despues.find((p) => p.id === deC.id)?.contrapartida_id).toBeNull();
+  expect(await consultar<AsientoApi[]>('/asientos')).toHaveLength(antes.length);
+});
+
+test('Lote importado · paginado rechaza el segundo sí si asignan cuentas entre el aviso y la confirmación', async ({ page }) => {
+  test.setTimeout(240_000);
+  const { libro, consultar, importar, ensenarReglas, operar, porCodigo } = await preparar(page);
+  await ensenarReglas([{ motivo: 'Alquiler de prueba', patron: 'alquiler', codigo: '5.3.01' }]);
+  const filas: string[][] = [
+    ...Array.from({ length: 53 }, (_, i): string[] => ['05/11/2026', `Alquiler paginado ${i + 1}`, '-100,00', 'Banco Norte']),
+    ['05/11/2026', 'Sin regla asignada A', '-1.000,00', 'Banco Norte'],
+    ['05/11/2026', 'Sin regla asignada B', '-1.000,00', 'Banco Norte'],
+  ];
+  await importar('lote-paginado-asignan-inventado.csv', filas);
+  await page.goto(`/bandeja?libro=${libro}&mes=2026-11`);
+  const lote = page.getByRole('region', { name: 'Lote importado' });
+  await expect(lote.getByText('53 con cuenta · 2 sin asignar', { exact: true })).toBeVisible();
+  const asientosAntes = await consultar<AsientoApi[]>('/asientos');
+  await lote.getByRole('button', { name: 'Confirmar los 53 con cuenta', exact: true }).click();
+  await expect(lote.getByRole('note')).toContainText(
+    'En esta página hay 50 filas con cuenta y en otras páginas hay 3. En total se van a confirmar 53.');
+  const pendientes = await consultar<{ id: string; concepto: string }[]>('/propuestas?estado=pendiente');
+  for (const motivo of ['Sin regla asignada A', 'Sin regla asignada B']) {
+    const propuesta = pendientes.find((p) => p.concepto === motivo)!;
+    await operar('corregir_propuesta', { propuesta_id: propuesta.id, contrapartida_id: porCodigo('5.3.01').id });
+  }
+  await lote.getByRole('button', { name: 'Sí, confirmar los 53 con cuenta', exact: true }).click();
+  await expect(lote.getByRole('alert')).toContainText('El lote cambió mientras lo mirabas');
+  await expect(lote.getByRole('button', { name: 'Confirmar los 55 con cuenta', exact: true })).toBeVisible();
+  expect(await consultar<AsientoApi[]>('/asientos')).toHaveLength(asientosAntes.length);
+});
+
+test('Lote importado · paginado rechaza el segundo sí si descartan una fila entre el aviso y la confirmación', async ({ page }) => {
+  test.setTimeout(240_000);
+  const { libro, consultar, importar, ensenarReglas, operar } = await preparar(page);
+  await ensenarReglas([{ motivo: 'Alquiler de prueba', patron: 'alquiler', codigo: '5.3.01' }]);
+  const filas: string[][] = [
+    ...Array.from({ length: 54 }, (_, i): string[] => ['05/11/2026', `Alquiler descartado ${i + 1}`, '-100,00', 'Banco Norte']),
+    ['05/11/2026', 'Sin regla a descartar', '-1.000,00', 'Banco Norte'],
+  ];
+  await importar('lote-paginado-descartan-inventado.csv', filas);
+  await page.goto(`/bandeja?libro=${libro}&mes=2026-11`);
+  const lote = page.getByRole('region', { name: 'Lote importado' });
+  const asientosAntes = await consultar<AsientoApi[]>('/asientos');
+  await lote.getByRole('button', { name: 'Confirmar los 54 con cuenta', exact: true }).click();
+  await expect(lote.getByRole('note')).toContainText(
+    'En esta página hay 50 filas con cuenta y en otras páginas hay 4. En total se van a confirmar 54.');
+  const pendientes = await consultar<{ id: string; concepto: string }[]>('/propuestas?estado=pendiente');
+  const sinRegla = pendientes.find((p) => p.concepto === 'Sin regla a descartar')!;
+  await operar('descartar_propuesta_planilla', { libro_id: libro, propuesta_id: sinRegla.id });
+  await lote.getByRole('button', { name: 'Sí, confirmar los 54 con cuenta', exact: true }).click();
+  await expect(lote.getByRole('alert')).toContainText('El lote cambió mientras lo mirabas');
+  expect(await consultar<AsientoApi[]>('/asientos')).toHaveLength(asientosAntes.length);
+});
+
+test('Lote importado · GET /api/v1/libros/:id/propuestas conserva las claves de main', async ({ page }) => {
+  const { libro, headers, importar } = await preparar(page);
+  await importar('claves-propuestas-inventado.csv', [['03/11/2026', 'Clave inventada', '-100,00', 'Caja']]);
+  const res = await page.request.get(`/api/v1/libros/${libro}/propuestas?estado=pendiente`, { headers });
+  expect(res.status()).toBe(200);
+  const propuestas = await res.json() as Record<string, unknown>[];
+  expect(propuestas).toHaveLength(1);
+  expect(Object.keys(propuestas[0]).sort()).toEqual([
+    'id', 'importacion_id', 'linea', 'fecha', 'concepto', 'sentido', 'importe_centavos',
+    'cuenta_origen_id', 'cuenta_origen_codigo', 'cuenta_origen_nombre',
+    'contrapartida_id', 'contrapartida_codigo', 'contrapartida_nombre',
+    'regla_id', 'regla_patron', 'regla_aprobada_por', 'corregida_por', 'estado', 'asiento_id',
+    'formato', 'socio_id', 'beneficiario_retiro_id', 'clasificacion_retiro', 'persona_nombre',
+  ].sort());
+  expect(propuestas[0]).not.toHaveProperty('nombre_archivo');
+  expect(propuestas[0]).not.toHaveProperty('importado_en');
+});
+
+test('Lote importado · tarjeta de crédito: pago positivo y consumo negativo con su asiento', async ({ page }) => {
+  test.setTimeout(180_000);
+  const { libro, banco, porCodigo, consultar, importar } = await preparar(page);
+  const tarjetaId = await conPostgres(async (bd) => {
+    const [fila] = await bd<{ id: string }[]>`insert into public.cuentas
+      (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, activa)
+      select ${libro}::uuid, padre.id, '2.1.02.50', 'Tarjeta de crédito inventada', padre.tipo, padre.naturaleza, 'ARS', true
+      from public.cuentas padre where padre.libro_id = ${libro}::uuid and padre.codigo = '2.1.02'
+      returning id`;
+    if (!fila) throw new Error('No se creó la tarjeta de prueba');
+    return fila.id;
+  });
+  const importado = await importar('tarjeta-inventada.csv', [
+    ['05/11/2026', 'Pago de tarjeta inventado', '5.000,00', 'Tarjeta de crédito inventada'],
+    ['06/11/2026', 'Consumo de tarjeta inventado', '-3.000,00', 'Tarjeta de crédito inventada'],
+  ]);
+  expect(importado.importadas).toBe(2);
+  await page.goto(`/bandeja?libro=${libro}&mes=2026-11`);
+  const lote = page.getByRole('region', { name: 'Lote importado' });
+  const pago = lote.locator('tbody tr').filter({ hasText: 'Pago de tarjeta inventado' });
+  const consumo = lote.locator('tbody tr').filter({ hasText: 'Consumo de tarjeta inventado' });
+  await expect(pago.getByRole('cell').nth(2)).toContainText('+ $ 5.000,00');
+  await expect(consumo.getByRole('cell').nth(2)).toContainText('− $ 3.000,00');
+  await expect(pago.getByRole('cell').nth(3)).toContainText('Tarjeta de crédito inventada');
+  const selectPago = pago.getByRole('combobox');
+  const valoresPago = await selectPago.locator('option').evaluateAll((els) => els.map((e) => (e as HTMLOptionElement).value));
+  expect(valoresPago).not.toContain(tarjetaId);
+  expect(valoresPago).toContain(banco.id);
+  await selectPago.selectOption(banco.id);
+  await consumo.getByRole('combobox').selectOption(porCodigo('5.3.01').id);
+  const antes = await consultar<AsientoApi[]>('/asientos');
+  await expect(lote.getByRole('button', { name: 'Confirmar los 2 con cuenta', exact: true })).toBeEnabled();
+  await lote.getByRole('button', { name: 'Confirmar los 2 con cuenta', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Para revisar (0)', exact: true })).toBeVisible();
+  const despues = await consultar<AsientoApi[]>('/asientos');
+  const nuevos = despues.filter((a) => !antes.some((b) => b.id === a.id));
+  expect(nuevos).toHaveLength(2);
+  for (const asiento of nuevos) {
+    expect(asiento.renglones.reduce((s, r) => s + BigInt(r.debe_centavos), 0n))
+      .toBe(asiento.renglones.reduce((s, r) => s + BigInt(r.haber_centavos), 0n));
+  }
+  const asientoPago = nuevos.find((a) => a.renglones.some((r) => r.cuenta_id === tarjetaId && r.debe_centavos === '500000'))!;
+  expect(asientoPago).toBeDefined();
+  expect(asientoPago.renglones).toEqual(expect.arrayContaining([
+    expect.objectContaining({ cuenta_id: tarjetaId, debe_centavos: '500000', haber_centavos: '0' }),
+    expect.objectContaining({ cuenta_id: banco.id, debe_centavos: '0', haber_centavos: '500000' }),
+  ]));
+  const asientoConsumo = nuevos.find((a) => a.renglones.some((r) => r.cuenta_id === tarjetaId && r.haber_centavos === '300000'))!;
+  expect(asientoConsumo).toBeDefined();
+  expect(asientoConsumo.renglones).toEqual(expect.arrayContaining([
+    expect.objectContaining({ cuenta_id: porCodigo('5.3.01').id, debe_centavos: '300000', haber_centavos: '0' }),
+    expect.objectContaining({ cuenta_id: tarjetaId, debe_centavos: '0', haber_centavos: '300000' }),
+  ]));
 });

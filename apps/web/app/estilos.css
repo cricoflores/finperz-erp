@@ -954,7 +954,7 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .lote-tabla .cuenta-contable {
   inline-size: 100%; min-inline-size: 0; min-block-size: 44px; padding: 0 var(--space-2);
   border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra-raised);
-  color: var(--ink); font-size: .75rem;
+  color: var(--ink); font: 400 .75rem/1.4 var(--font-sans);
 }
 .lote-tabla .cuenta-contable:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .lote-importado .cuenta-origen { color: var(--ink-muted); font: 500 .625rem/1rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
