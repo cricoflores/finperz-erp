@@ -471,6 +471,7 @@ const protecciones: {
     quitar: async (tx: TransaccionPrueba) => {
       await quitarTrigger('asientos', 'asientos_inmutables_truncate')(tx);
       await quitarTrigger('renglones', 'renglones_inmutables_truncate')(tx);
+      await quitarTrigger('renglones_dimensiones', 'renglones_dimensiones_inmutables_truncate')(tx);
     },
     // Desde F1-06 las propuestas también apuntan a los asientos: el vaciado de asientos va con cascade.
     comprobar: async (tx: TransaccionPrueba) => {

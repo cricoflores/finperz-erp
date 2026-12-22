@@ -540,7 +540,12 @@ const datosComando = {
   actualizar_sucursal: z.strictObject({ libro_id: identificador, sucursal_id: identificador, nombre: textoCorto(120).optional(), orden: z.int().min(1).max(999).optional(), activa: z.boolean().optional() }),
   crear_turno: z.strictObject({ libro_id: identificador, nombre: textoCorto(120), hora_desde: z.int().min(0).max(23).nullable().optional(), hora_hasta: z.int().min(0).max(23).nullable().optional() }),
   actualizar_turno: z.strictObject({ libro_id: identificador, turno_id: identificador, nombre: textoCorto(120).optional(), hora_desde: z.int().min(0).max(23).nullable().optional(), hora_hasta: z.int().min(0).max(23).nullable().optional(), orden: z.int().min(1).max(999).optional(), activa: z.boolean().optional() }),
-  configurar_mapeo_caja_fudo: z.strictObject({ libro_id: identificador, caja_fudo: textoCorto(120), sucursal_id: identificador, turno_id: identificador.nullable().optional() }),
+  configurar_mapeo_caja_fudo: z.strictObject({ libro_id: identificador, caja_fudo: textoCorto(120), sucursal_id: identificador.nullable(), turno_id: identificador.nullable().optional() }),
+  reclasificar_dimension_renglon: z.strictObject({
+    libro_id: identificador, renglon_id: identificador,
+    sucursal_id: identificador.nullable().optional(), turno_id: identificador.nullable().optional(),
+    comun_confirmado: z.boolean().optional(), motivo_comun: textoCorto(300).nullable().optional(),
+  }),
   ...comandosMisFinanzas,
   ...comandosSalidaPersona,
   desactivar_cuenta: cuentaEnLibro,
@@ -633,6 +638,7 @@ function traducirErrorDb(
       || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
+    if (comando === 'reclasificar_dimension_renglon') throw new ErrorOperacion('no_encontrado', 'No se encontró el renglón en el libro.');
     if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas' || comando === 'descartar_propuesta_planilla') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró la propuesta en el libro.');
     }
