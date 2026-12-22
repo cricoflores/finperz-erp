@@ -226,6 +226,8 @@ button:disabled { cursor: wait; opacity: .72; }
 .marco--bienvenida .contenido, .marco--recorrido .contenido { max-inline-size: 54rem; margin-inline: auto; }
 
 /* Menú lateral y selector de empresas (R1.3a #190 · R1.3b #191) */
+/* R1.3d (#206): en escritorio el menú y la tirita van enteros y se desplazan con la página,
+   sin tope de alto ni barra propia. El comportamiento por debajo de 921 px sigue en su media query. */
 .disposicion-libro {
   display: grid;
   grid-template-columns: 68px minmax(17.5rem, 20rem) minmax(0, 1fr);
@@ -240,20 +242,14 @@ button:disabled { cursor: wait; opacity: .72; }
 .marco--recorrido .disposicion-libro > .contenido { margin-block: 0; padding-block: 0 var(--space-14); }
 .rail-empresas {
   grid-area: rail;
-  position: sticky;
-  inset-block-start: var(--space-4);
-  align-self: start;
+  align-self: stretch;
   display: flex;
   flex-direction: column;
   align-items: center;
   min-inline-size: 0;
-  block-size: calc(100svh - 9rem);
-  max-block-size: calc(100svh - 9rem);
   padding: 16px 0;
   border-inline-end: 1px solid var(--line);
   background: var(--piedra);
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 .rail-lista {
   list-style: none;
@@ -311,15 +307,10 @@ button:disabled { cursor: wait; opacity: .72; }
 .distintivo-tono-4 { background: var(--piedra-raised); color: var(--ink); border-color: var(--ink-muted); }
 .columna-menu {
   grid-area: columna;
-  position: sticky;
-  inset-block-start: var(--space-4);
   display: grid;
   gap: var(--space-3);
   align-content: start;
   min-inline-size: 0;
-  max-block-size: calc(100svh - 9rem);
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 .selector-empresa {
   position: relative;
@@ -574,11 +565,16 @@ button:disabled { cursor: wait; opacity: .72; }
     row-gap: var(--space-4);
   }
   .marco--recorrido .disposicion-libro { padding-block-start: var(--space-6); }
+  /* R1.3d (#206): en tablet y teléfono la tirita conserva el sticky de antes de #206. */
   .rail-empresas {
+    position: sticky;
+    inset-block-start: var(--space-4);
+    align-self: start;
     block-size: auto;
     max-block-size: none;
     padding: 10px 0;
     overflow: visible;
+    overscroll-behavior: contain;
   }
   .rail-empresa { inline-size: 40px; block-size: 40px; }
   .rail-empresa .empresa-distintivo { inline-size: 30px; block-size: 30px; font-size: 10px; }
