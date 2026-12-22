@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 21/12/2026 a la noche, después de mergear #199 (teléfono: tirita escondida y una sola barra arriba, ficha #198).
+- **Actualizado:** 22/12/2026, después de mergear #225 (importar movimientos desde planilla: motor, base, repetidas y mes cerrado, ficha #219).
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -8,7 +8,26 @@
   - **R0** completa, con la reversa de apertura 1/3 a 3/3 (#155, #158, #160) y el #57 cerrado.
   - **R1 y R1b**: todas las fichas mergeadas (#85 a #92; #141 es el PR de la ficha #92).
   - **R1.1** completa: arqueo web (#165, PR #168), set de prueba Fudo (#164, PR #167) y confirmación en lote (#166, PR #169).
+  - **R1.4** (importar movimientos desde planilla): lectores CSV y Excel (#218, PR #223 y #224) y motor/base con repetidas y mes cerrado (#219, PR #225) mergeados; faltan la pantalla (#220) y el lote en la bandeja (#221).
 - **Cierre de R1:** el Arquitecto y el Experto publicaron sus cinco partes en el #123.
+
+## Mergeado el 22/12
+| Qué | Issue | PR | Commit en `main` |
+|---|---|---|---|
+| Importar planilla: motor, base, repetidas por huella y mes cerrado (R1.4b) | #219 | #225 | `9c5e62e5e284` |
+| Importadores: lector propio de Excel `.xlsx` para planillas (2 de 2 de #218) | #218 | #224 | `e11ff56abfc5` |
+| Bandeja: control del lote de ventas en la misma transacción y ajustes de paginación | #222 | #226 | `d1bdfe6c9665` |
+| Importadores: lector puro de planillas CSV (1 de 2 de #218) | #218 | #223 | `4b4cd4ee6d76` |
+| Rendimiento: paginación de 50 por página en `/movimientos` y `/bandeja`, con totales globales | #216 | #217 | `92329550ff39` |
+| CI: reservar 54321, 54322 y 54324 fuera del rango efímero en los tres jobs, sin serializar `completo` y `controles` | #200 | #201 | `d044d9504e1a` |
+| Rendimiento: agregación en SQL de ventas Fudo en `consultarInicioNegocio` | #210 | #213 | `53d84c07ad92` |
+| Formularios cliente: no perder lo escrito antes de que la pantalla termine de cargar (`CamposActivos`) | #208 | #215 | `e20ac5bf53ad` |
+| Menú lateral entero sin barra propia en escritorio (se desplaza con la página) | #206 | #214 | `3492b3e18280` |
+| Teléfono: «Mis finanzas» deja de tapar el contenido (pasa al final, debajo de 920 px) | #207 | #211 | `b00d823ff47b` |
+| Maqueta de importar movimientos desde planilla a la bandeja (4 pasos) | #204 | #205 | `7efa713f9a3e` |
+| Teléfono: tabla de asientos de `/movimientos` como tarjetas etiquetadas | #203 | #212 | `822da5123adb` |
+
+La causa real de #200 (PR #201) no fue una carrera entre jobs: conexiones salientes del propio job podían tomar los puertos 54321, 54322 o 54324 del rango efímero del kernel; ahora cada job los reserva con `net.ipv4.ip_local_reserved_ports` como primer paso.
 
 ## Mergeado el 21/12
 | Qué | Issue | PR | Commit en `main` |
@@ -39,7 +58,7 @@ Sobre el #187, para quien retome:
 | Maquetas de R2 (bancos y billeteras), aprobadas por Cristian, con el Inicio y el menú lateral | #161 | #162 | `b254bb3271a3cc3b8bb67195dce65c101e5b61db` |
 | `docs/vision/fase-2.md`: compras de mercadería al gasto (5.1.01), ajuste de stock y propinas desde Mercado Pago | #178 | #179 | `be97b67e0e963fafb62c50329b16e3b86885780a` |
 
-Después del #177, Cristian volvió a correr «Actualizar base de pruebas» y **terminó bien** (corrida 50664525500): la base de prueba quedó al día.
+Después del #177, Cristian volvió a correr «Actualizar base de pruebas» y **terminó bien** (corrida 50664525500): la base de prueba quedó al día en ese momento. Después entraron tres migraciones más; hoy está pendiente de actualizar (ver Entornos).
 
 ## Mergeado el 19/12 (después del traspaso)
 | Qué | Issue | PR | Commit en `main` |
@@ -59,12 +78,17 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
-| #200 | CI: `completo` y `controles` se pisan los puertos al levantar Supabase | Prog - Deepseek 1214 copy | PR #201 en borrador, probando dos corridas verdes seguidas |
-| #195 | Spike de Laravel Rust (evaluación, no se mergea) | — | PR #196 en borrador; el stack no cambia |
+| #220 | R1.4c · Importar movimientos desde planilla: pantalla de importación y menú | — | Issue abierto; falta la pantalla `/importar/planilla` |
+| #221 | R1.4d · Importar movimientos desde planilla: lote en la bandeja, pases y confirmación | — | Issue abierto |
+| #229 | Rendimiento: acotar los permisos por libro a las membresías del usuario | — | Issue abierto |
+| #209 | Ajustes chicos: texto de carga, número cortado en Resultado y un dato de prueba | — | Issue abierto |
+| #227 | Prueba de rendimiento de la paginación inestable (54 filas contra 50) | — | PR #228 en verificación final |
 
-Sobre la #200, para quien retome: el 21/12 el PR #199 se cayó dos veces seguidas en el job «completo» sin correr una sola prueba, con `address already in use` en 54322 (corrida 50909547108) y 54324 (corrida 50905191796) al hacer `pnpm db:start`. Los jobs `completo` y `controles` corren en paralelo en el mismo runner con el mismo id de proyecto y los mismos puertos fijos; además, una corrida cancelada puede dejar contenedores `supabase_*_finperz-erp` vivos. El PR #199 pasó en verde al relanzarlo con el otro job ya terminado (corrida 50913869472). El token del bot **no puede** usar `gh run rerun`: para relanzar hay que sacar y volver a poner la etiqueta `listo-para-merge`, que es uno de los disparadores de `ci.yml`.
-
-Ninguna otra ficha de producto en curso al 21/12 a la noche: con el #194 y el #199 quedó completo el pedido del menú nuevo (secciones, selector de empresas y vista de teléfono).
+Sobre importar planillas (#218, #219, #220, #221), para quien retome:
+- **Decisiones de Cristian del 22/12:** una fila cuenta como repetida solo si la anterior sigue vigente (pendiente o confirmada con asiento no revertido; una descartada o revertida no bloquea); se pueden hacer pases entre cuentas propias (nunca la misma cuenta contra sí misma) y hay «Descartar» por fila en el lote; se elige la hoja si el Excel trae varias y se aceptan planillas sin títulos («La primera fila son datos», columnas A, B…), con una sola columna de importe con signo.
+- **Decisiones anteriores:** 50 ítems por página en `/movimientos` y `/bandeja` (#216, PR #217); la confirmación en lote de ventas avisa cuántas filas quedan en otras páginas y pide un sí explícito antes de confirmar (#216/PR #217; el control de la huella en la misma transacción se cerró en #222/PR #226).
+- **Sin comprobar:** planillas guardadas por Excel, Google Sheets y LibreOffice reales.
+- **Para una ficha futura:** avisar en la vista previa si un pase viene por las dos puntas.
 
 Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Qué pidió Cristian:** reorganizar la barra lateral en secciones (Mapa de movimientos, Finanzas con «Mis tenencias» y sus 7 subniveles, Contabilidad y reportes, Importadores, Conectores) y elegir empresa con foto, en la onda de una referencia visual que mandó, respetando el manual de marca.
@@ -75,7 +99,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 
 ## Lo que sigue
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
-   - **Base de prueba al día:** después del #177, Cristian volvió a correr «Actualizar base de pruebas» y terminó bien (corrida 50664525500).
+   - **Base de prueba pendiente:** la última actualización fue la corrida 50664525500 (`39acadd`, 20/12); después entraron tres migraciones: `20261220100000_rendimiento_rls_indices.sql` (#187), `20261222120000_lote_huella_esperada.sql` (#226) y `20261222150000_importar_planilla.sql` (#225). Pendiente: Cristian corre «Actualizar base de pruebas»; hasta entonces la Bandeja publicada puede fallar.
    - Su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
    - Regla general: cada vez que entran migraciones nuevas hay que volver a correr ese action antes de probar (lo corre Cristian: el CTO no tiene permiso de `actions: write`).
 2. **Orden nuevo de Cristian (20/12/2026):** antes de los importadores de extractos de R2, se trabaja para que el ERP **se pueda usar a mano**. Los importadores se suman **de a uno** después. La primera ficha de ese tramo es el **menú lateral en la app real** (#180), que reemplaza los botones píldora del Inicio.
@@ -92,23 +116,16 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 4. **Lanzamiento comercial:** con el primer cliente que pague se pasa a Vercel Pro y Supabase Pro (unos USD 45 por mes). El plan gratis de Vercel no permite uso comercial.
 
 ## Deudas técnicas (sin ficha todavía)
-- Corregir «47 controles» → «48» en el comentario de cabecera de `ci.yml`, en el próximo PR que toque ese archivo.
 - Acotar `--include-all` antes del piloto (por ejemplo, validando marcas de tiempo en el CI).
-- Extender `<fieldset disabled={!hidratado}>` a los otros 14 formularios de cliente: hoy solo lo tiene `/empezar/primer-dia`, y el mismo defecto (perder lo tecleado antes de hidratar) puede aparecer en cualquiera.
-- Corregir el texto de `apps/web/app/loading.tsx`: dice «Leyendo el libro…» también en `/entrar` y `/empezar/*`, donde no hay libro.
-- Mejora menor señalada por Gemini CF en `tests/garantias/rendimiento.test.ts:183` (`actor_tipo = 'ia'` con `aprobado_por = null`).
-- Segunda ficha de rendimiento (punto 6 del diagnóstico): paginación en `/movimientos` y `/bandeja`, y agregación en SQL de los datos de Fudo en `consultarInicioNegocio`.
 - Las maquetas de R1 `03-bandeja` y `05-resultado` muestran la propina como automática y quedaron viejas después de D-011.
-- El KPI del resultado parte el último dígito en 1280×900.
 - Unificar `Destino` y `DestinoProximo` en `menu-lateral.tsx` cuando R2 active los subniveles de «Mis tenencias».
 - Subir logos propios de cada empresa: hoy el distintivo son iniciales de color porque no hay columna ni storage de logos.
-- La píldora flotante «Mis finanzas» (`position: fixed`, PR #141) se superpone al contenido en teléfono. Lo confirmó Gemini CF al revisar el #199; viene de antes y no es de esa ficha.
 
 ## Entornos
 - **Prueba:**
   - Supabase finperz-prueba (pooler `aws-0-sa-east-1`) y Vercel finperz.vercel.app.
   - Alta solo por invitación (trigger `registro_solo_invitacion`).
-  - Base de prueba actualizada el 20/12 con «Actualizar base de pruebas» (corrida 50664525500), ya con `--include-all`.
+  - Base de prueba: la última actualización fue el 20/12 con «Actualizar base de pruebas» (corrida 50664525500, `39acadd`), ya con `--include-all`; desde entonces entraron las migraciones de #187, #226 y #225. Pendiente: Cristian corre «Actualizar base de pruebas»; hasta entonces la Bandeja publicada puede fallar.
 - **El proyecto de Supabase de Raus no se toca.**
 - **Repositorio público** desde el 17/12: Actions es gratis.
   - Activados el secret scanning y la push protection.
