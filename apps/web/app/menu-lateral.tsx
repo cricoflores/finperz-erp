@@ -286,6 +286,12 @@ export function MenuLateral({
       icono: <IconoImportarFudo />,
     },
     {
+      clave: 'importar-planilla',
+      href: conQuery('/importar/planilla', { libro: libroId }),
+      etiqueta: 'Movimientos desde planilla',
+      icono: <IconoImportarFudo />,
+    },
+    {
       clave: 'cierre',
       href: conQuery('/cierre', { libro: libroId, mes }),
       etiqueta: 'Cierre del mes',
@@ -316,6 +322,7 @@ export function MenuLateral({
   const activa = (clave: string) => {
     if (clave === 'inicio') return ruta === '/';
     if (clave === 'importar-fudo') return ruta === '/importar/fudo' || ruta.startsWith('/importar/fudo/');
+    if (clave === 'importar-planilla') return ruta === '/importar/planilla' || ruta.startsWith('/importar/planilla/');
     if (clave === 'cierre') return ruta === '/cierre' || ruta.startsWith('/cierre/');
     if (clave === 'arqueo') return ruta === '/arqueo' || ruta.startsWith('/arqueo/');
     return ruta === `/${clave}` || ruta.startsWith(`/${clave}/`);
@@ -419,6 +426,7 @@ export function MenuLateral({
           </div>
           <ul className="menu-lateral-lista">
             <li>{item('importar-fudo')}</li>
+            <li>{item('importar-planilla')}</li>
             <li><ItemProximo destino={DESTINO_BANCOS} /></li>
           </ul>
         </section>
