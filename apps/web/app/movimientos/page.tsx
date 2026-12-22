@@ -248,7 +248,7 @@ export default async function PaginaMovimientos({
             </dl>
 
             <div className="tabla-scroll">
-              <table className="tabla-fudo" aria-label="Renglones del asiento">
+              <table className="tabla-fudo mov-tabla mov-tabla-renglones" aria-label="Renglones del asiento">
                 <thead>
                   <tr>
                     <th>Cuenta</th>
@@ -260,6 +260,7 @@ export default async function PaginaMovimientos({
                   {asientoAbierto.renglones.map((r) => (
                     <tr key={r.orden}>
                       <td>
+                        <span className="mov-dato-etiqueta">Cuenta</span>
                         <Link
                           className="enlace"
                           href={`/mayor?${new URLSearchParams({ libro: activo.libroId, cuenta: r.cuenta_id, mes: asientoAbierto.fecha.slice(0, 7) })}`}
@@ -268,17 +269,29 @@ export default async function PaginaMovimientos({
                         </Link>
                       </td>
                       <td className="tabla-num monto">
-                        {BigInt(r.debe_centavos) > 0n ? formatearCentavos(r.debe_centavos) : ''}
+                        <span className="mov-dato-etiqueta">Debe</span>
+                        {BigInt(r.debe_centavos) > 0n
+                          ? formatearCentavos(r.debe_centavos)
+                          : <span className="mov-dato-vacio" aria-hidden="true">—</span>}
                       </td>
                       <td className="tabla-num monto">
-                        {BigInt(r.haber_centavos) > 0n ? formatearCentavos(r.haber_centavos) : ''}
+                        <span className="mov-dato-etiqueta">Haber</span>
+                        {BigInt(r.haber_centavos) > 0n
+                          ? formatearCentavos(r.haber_centavos)
+                          : <span className="mov-dato-vacio" aria-hidden="true">—</span>}
                       </td>
                     </tr>
                   ))}
                   <tr className="mov-fila-total">
                     <td>Total</td>
-                    <td className="tabla-num monto">{formatearCentavos(totalDebeAsiento(asientoAbierto))}</td>
-                    <td className="tabla-num monto">{formatearCentavos(totalHaberAsiento(asientoAbierto))}</td>
+                    <td className="tabla-num monto">
+                      <span className="mov-dato-etiqueta">Total debe</span>
+                      {formatearCentavos(totalDebeAsiento(asientoAbierto))}
+                    </td>
+                    <td className="tabla-num monto">
+                      <span className="mov-dato-etiqueta">Total haber</span>
+                      {formatearCentavos(totalHaberAsiento(asientoAbierto))}
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -308,7 +321,7 @@ export default async function PaginaMovimientos({
             </p>
           ) : (
             <div className="tabla-scroll">
-              <table className="tabla-fudo" aria-label="Libro diario">
+              <table className="tabla-fudo mov-tabla mov-tabla-diario" aria-label="Libro diario">
                 <thead>
                   <tr>
                     <th>#</th>
@@ -322,10 +335,20 @@ export default async function PaginaMovimientos({
                 <tbody>
                   {asientos.map((asiento) => (
                     <tr key={asiento.id} className={asiento.id === asientoAbierto?.id ? 'mov-fila-activa' : undefined}>
-                      <td className="monto">{asiento.numero}</td>
-                      <td>{enArgentino(asiento.fecha)}</td>
-                      <td>{etiquetasTipo[asiento.tipo] ?? asiento.tipo}</td>
+                      <td className="monto">
+                        <span className="mov-dato-etiqueta">Asiento #</span>
+                        {asiento.numero}
+                      </td>
                       <td>
+                        <span className="mov-dato-etiqueta">Fecha</span>
+                        {enArgentino(asiento.fecha)}
+                      </td>
+                      <td>
+                        <span className="mov-dato-etiqueta">Origen</span>
+                        {etiquetasTipo[asiento.tipo] ?? asiento.tipo}
+                      </td>
+                      <td>
+                        <span className="mov-dato-etiqueta">Motivo</span>
                         <div>{asiento.motivo}</div>
                         {asiento.revertido_por_numero && (
                           <div className="ayuda">Revertido por #{asiento.revertido_por_numero}</div>
@@ -334,8 +357,12 @@ export default async function PaginaMovimientos({
                           <div className="ayuda">Reversa de #{asiento.revierte_a_numero}</div>
                         )}
                       </td>
-                      <td className="tabla-num monto">{formatearCentavos(totalDebeAsiento(asiento))}</td>
+                      <td className="tabla-num monto">
+                        <span className="mov-dato-etiqueta">Importe</span>
+                        {formatearCentavos(totalDebeAsiento(asiento))}
+                      </td>
                       <td>
+                        <span className="mov-dato-etiqueta">Acción</span>
                         <Link className="enlace" href={enlaceConFiltros(activo.libroId, filtros, asiento.id)}>
                           Abrir
                         </Link>
