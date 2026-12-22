@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useId, useState } from 'react';
+import { CamposActivos } from '../../campos-activos';
 import { responderVos } from '../acciones';
 import { Acciones, Errores, Opciones } from '../controles';
 import type { Especialidad, Profesional } from '../cuestionario';
@@ -47,6 +48,7 @@ export function FormularioVos({ nombreGuardado, profesionalesGuardados }: {
 
   return (
     <form className="formulario" action={enviar} aria-busy={pendiente} noValidate>
+      <CamposActivos>
       <input type="hidden" name="datos" value={datos} />
       <div className="campo">
         <label htmlFor={`${base}-nombre`}>Nombre</label>
@@ -114,6 +116,7 @@ export function FormularioVos({ nombreGuardado, profesionalesGuardados }: {
       <p className="ayuda">Después te preguntamos por tus finanzas personales y por tu negocio. Cada uno va en un libro separado.</p>
       <Errores mensajes={estado.errores} />
       <Acciones atras="/empezar" pendiente={pendiente} />
+      </CamposActivos>
     </form>
   );
 }

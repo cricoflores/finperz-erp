@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useId, useState, type ReactNode } from 'react';
+import { CamposActivos } from '../campos-activos';
 import { confirmarLote, revisar } from './acciones';
 
 export type Cuenta = { id: string; codigo: string; nombre: string; tipo_cuenta: string | null };
@@ -36,9 +37,9 @@ export function FormularioRevision({ libroId, propuestaId, fecha, children }: Fo
       <input type="hidden" name="libro_id" value={libroId} />
       <input type="hidden" name="propuesta_id" value={propuestaId} />
       <input type="hidden" name="fecha" value={fecha} />
-      <fieldset className="bandeja-formulario" disabled={enviando}>
+      <CamposActivos className="bandeja-formulario" disabled={enviando}>
         {children}
-      </fieldset>
+      </CamposActivos>
       {error && <p className="error" role="alert">{error}</p>}
     </form>
   );

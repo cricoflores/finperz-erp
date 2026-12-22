@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
+import { CamposActivos } from '../../campos-activos';
 import { guardarMedioPago, type EstadoMedioPago } from './acciones';
 
 export type CuentaOpcion = {
@@ -41,6 +42,7 @@ function FilaMedioPago({
 
   return (
     <form action={accion} className="tarjeta" data-medio={medio.nombre} data-estado={medio.estado}>
+      <CamposActivos>
       <input type="hidden" name="libro_id" value={libroId} />
       <input type="hidden" name="nombre" value={medio.nombre} />
       <div className="medio-cabecera">
@@ -90,6 +92,7 @@ function FilaMedioPago({
 
       {estado.error && <p className="error" role="alert">{estado.error}</p>}
       {estado.ok && <p className="ayuda" role="status">{estado.ok}</p>}
+      </CamposActivos>
     </form>
   );
 }
@@ -99,6 +102,7 @@ function NuevoMedioPago({ libroId, cuentas }: { libroId: string; cuentas: Cuenta
 
   return (
     <form action={accion} className="tarjeta tarjeta--interna">
+      <CamposActivos>
       <input type="hidden" name="libro_id" value={libroId} />
       <p className="etiqueta">/ Agregar medio de pago :</p>
       <div className="medio-campos">
@@ -137,6 +141,7 @@ function NuevoMedioPago({ libroId, cuentas }: { libroId: string; cuentas: Cuenta
 
       {estado.error && <p className="error" role="alert">{estado.error}</p>}
       {estado.ok && <p className="ayuda" role="status">{estado.ok}</p>}
+      </CamposActivos>
     </form>
   );
 }

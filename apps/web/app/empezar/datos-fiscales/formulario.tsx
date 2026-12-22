@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useId, useState, type FormEvent } from 'react';
+import { CamposActivos } from '../../campos-activos';
 import { completarDatosFiscales } from '../acciones';
 import { CampoCuit } from '../campo-cuit';
 import { Acciones, Errores, Opciones } from '../controles';
@@ -56,6 +57,7 @@ export function FormularioDatosFiscales({
 
   return (
     <form className="formulario" action={enviar} onSubmit={validarEnvio} aria-busy={pendiente} noValidate>
+      <CamposActivos>
       <input type="hidden" name="datos" value={JSON.stringify(armarDatos())} />
       <div className="tarjeta">
         <div className="campo">
@@ -140,6 +142,7 @@ export function FormularioDatosFiscales({
 
       <Errores mensajes={estado.errores} />
       <Acciones atras="/empezar/resumen" pendiente={pendiente} siguiente="Guardar datos fiscales" />
+      </CamposActivos>
     </form>
   );
 }

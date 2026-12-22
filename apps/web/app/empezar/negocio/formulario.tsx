@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useId, useState, type FormEvent } from 'react';
+import { CamposActivos } from '../../campos-activos';
 import { responderNegocio } from '../acciones';
 import { CampoCuit } from '../campo-cuit';
 import { Acciones, Errores, ListaDeNombres, Opciones } from '../controles';
@@ -111,6 +112,7 @@ export function FormularioNegocio({
 
   return (
     <form className="formulario" action={enviar} onSubmit={validarEnvio} aria-busy={pendiente} noValidate>
+      <CamposActivos>
       <input type="hidden" name="datos" value={JSON.stringify(armarDatos())} />
       {!sujetoId && (
         <Opciones leyenda="¿Llevás tu negocio?" oculta nombre="lleva-negocio" valor={lleva} alElegir={elegirLleva}
@@ -329,6 +331,7 @@ export function FormularioNegocio({
 
       <Errores mensajes={estado.errores} />
       <Acciones atras={sujetoId ? '/empezar/resumen' : '/empezar/finanzas'} pendiente={pendiente} />
+      </CamposActivos>
     </form>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useState } from 'react';
+import { CamposActivos } from '../campos-activos';
 import { formatearCentavos } from '../formato-dinero';
 import { registrarArqueo, saldoCajaALaFecha, type EstadoArqueo } from './acciones';
 
@@ -71,6 +72,7 @@ export function FormularioArqueo({
         <h2 id="titulo-cargar-arqueo">Efectivo contado en Caja</h2>
       </div>
       <form action={enviar} className="mov-form-manual">
+        <CamposActivos>
         <input type="hidden" name="libro_id" value={libroId} />
         <input type="hidden" name="clave" value={clave} />
         <div className="mov-campos-cabecera">
@@ -130,6 +132,7 @@ export function FormularioArqueo({
             {enviando ? 'Registrando…' : 'Registrar arqueo'}
           </button>
         </div>
+        </CamposActivos>
       </form>
     </section>
   );

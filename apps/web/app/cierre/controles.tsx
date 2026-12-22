@@ -4,6 +4,7 @@ import type { ControlesCierreFudo } from '@finperz/motor';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 
+import { CamposActivos } from '../campos-activos';
 import { formatearCentavos, nombreMes } from '../formato-dinero';
 import { confirmarElCierre, dejarListoElCierre, verificarControl } from './acciones';
 
@@ -207,6 +208,7 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, pu
       {pedido && puedeAprobar && !factor && <p className="aviso">Usá un autenticador verificado para aprobar el cierre.</p>}
       {pedido && puedeAprobar && factor && (
         <form className="tarjeta cierre-aprobar" onSubmit={confirmar} aria-busy={enviando} aria-labelledby="cierre-aprobacion">
+          <CamposActivos>
           <h2 id="cierre-aprobacion">Aprobá y bloqueá {mesTexto}</h2>
           <div className="campo">
             <label htmlFor="codigo-de-cierre">Código del autenticador</label>
@@ -214,6 +216,7 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, pu
               pattern="[0-9]{6}" maxLength={6} required />
           </div>
           <button className="boton" disabled={enviando || revisando}>{enviando ? 'Aprobando…' : `Aprobar y bloquear ${mesTexto}`}</button>
+          </CamposActivos>
         </form>
       )}
     </>

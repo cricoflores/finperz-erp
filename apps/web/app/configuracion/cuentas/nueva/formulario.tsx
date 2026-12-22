@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useActionState, useEffect, useState } from 'react';
 import type { TipoCuentaDisponible } from '@finperz/motor';
 
+import { CamposActivos } from '../../../campos-activos';
 import { crearCuentaPorTipo, type EstadoNuevaCuenta } from './acciones';
 
 const inicial: EstadoNuevaCuenta = {};
@@ -46,6 +47,7 @@ export function FormularioNuevaCuenta({
 
   return (
     <form action={accion} className="tarjeta formulario">
+      <CamposActivos>
       <input type="hidden" name="libro_id" value={libroId} />
       <input type="hidden" name="clave_idempotencia" value={claveIdempotencia} />
 
@@ -149,6 +151,7 @@ export function FormularioNuevaCuenta({
           {enviando ? 'Creando…' : 'Crear cuenta'}
         </button>
       </div>
+      </CamposActivos>
     </form>
   );
 }

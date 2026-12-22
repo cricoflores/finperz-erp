@@ -1,0 +1,32 @@
+/* Campos a la espera de que el formulario esté activo (#208). */
+
+/* Sin caja propia: los campos se acomodan como hijos directos del formulario. */
+.campos-activos { display: contents; }
+
+/* La espera no se ve. Lo deshabilitado por una regla propia lleva su atributo y conserva su aspecto. */
+fieldset[data-en-espera] :is(select, button):not([disabled]) { opacity: 1; }
+
+/* Lo mismo para los colores que pone el navegador. Con `:where`, cualquier regla de la app gana. */
+:where(fieldset[data-en-espera] button:not([disabled])) { color: buttontext; background-color: buttonface; border-color: buttonborder; }
+:where(fieldset[data-en-espera] :is(select, textarea, input:not([type="radio"], [type="checkbox"])):not([disabled])) { color: fieldtext; background-color: field; }
+
+/* Una casilla nativa deshabilitada se pinta gris: durante la espera se dibuja como la activa. */
+fieldset[data-en-espera] :is([type="checkbox"], [type="radio"]):not([disabled]) {
+  appearance: none;
+  border: 1px solid light-dark(#767676, #858585);
+  border-radius: 3px;
+  background: light-dark(#fff, #3b3b3b);
+}
+fieldset[data-en-espera] [type="checkbox"]:checked:not([disabled]) { border-color: var(--ink); background: var(--ink); }
+fieldset[data-en-espera] [type="checkbox"]:checked:not([disabled])::before {
+  content: "";
+  display: block;
+  block-size: 100%;
+  background: light-dark(#fff, #3b3b3b);
+  clip-path: polygon(11% 52%, 23% 40%, 39% 56%, 78% 11%, 91% 23%, 40% 82%);
+}
+fieldset[data-en-espera] [type="radio"]:not([disabled]) { border-radius: 50%; }
+fieldset[data-en-espera] [type="radio"]:checked:not([disabled]) {
+  border-color: var(--ink);
+  background: radial-gradient(circle, var(--ink) 40%, light-dark(#fff, #3b3b3b) 46%);
+}
