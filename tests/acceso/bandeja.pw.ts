@@ -128,7 +128,8 @@ test('Bandeja · corregir y confirmar actualiza el menú; ambas reglas solo leen
     { id: 'c', proveedor: 'Verdulería de prueba y más', comentario: 'Proveedor parecido' },
     { id: 'd', proveedor: 'Hielo', comentario: 'Verdulería de prueba', categoria: 'Hielo' },
   ]));
-  await page.getByRole('link', { name: 'Importar Fudo', exact: true }).click();
+  await menu.getByRole('button', { name: 'Puntos de venta', exact: true }).click();
+  await menu.getByRole('link', { name: 'Importar Fudo', exact: true }).click();
   await page.getByRole('link', { name: 'Bandeja, 4 pendientes', exact: true }).click();
   const sugerida = page.getByRole('article').filter({ hasText: 'Bananas' });
   await expect(sugerida.getByText(/^5\.3\.01 /)).toBeVisible();

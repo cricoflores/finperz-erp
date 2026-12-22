@@ -1,7 +1,7 @@
-// R1.1 (#180) + R1.3a (#190): menú lateral por secciones, «Mis tenencias», destinos próximos y responsive.
+// R1.1 (#180) + R1.3a (#190) + Menú 1 (#242): menú por secciones, grupos plegados, «Salir» arriba, próximos y responsive.
 // Datos inventados: Café Ejemplo.
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { completarIngreso, cuentaInventada, entrarConUsuario, tokenDePrueba } from './ayudas';
 
 test.use({ locale: 'es-AR' });
@@ -41,6 +41,21 @@ async function prepararNegocio(page: Page, profesionales: string[] = []) {
   return negocio;
 }
 
+const GRUPOS = ['Mis tenencias', 'Mis productos', 'Puntos de venta', /^Inteligencia artificial/];
+
+async function desplegar(menu: Locator, abierto = true) {
+  for (const nombre of GRUPOS) {
+    const grupo = menu.getByRole('button', { name: nombre, exact: true });
+    if ((await grupo.getAttribute('aria-expanded')) !== String(abierto)) await grupo.click();
+    await expect(grupo).toHaveAttribute('aria-expanded', String(abierto));
+  }
+}
+
+async function unSoloSalir(page: Page) {
+  await expect(page.getByRole('button', { name: 'Salir' }), 'Hay un solo «Salir» en pantalla.').toHaveCount(1);
+  await expect(page.locator('.cabecera').getByRole('button', { name: 'Salir', exact: true })).toBeVisible();
+}
+
 async function sinDesborde(page: Page, ancho: number) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho);
   await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThanOrEqual(ancho);
@@ -56,7 +71,7 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
 
   // 2. Secciones en orden, sin enlaces muertos ni aria-disabled navegables.
   await expect(menu.locator('.menu-lateral-titulo')).toHaveText([
-    'MAPA DE MOVIMIENTOS', 'FINANZAS', 'CONTABILIDAD Y REPORTES', 'IMPORTADORES', 'CONECTORES', 'CONFIGURACIÓN',
+    'MAPA DE MOVIMIENTOS', 'FINANZAS', 'VENTAS', 'PRODUCTOS', 'CONTABILIDAD Y REPORTES', 'IMPORTADORES', 'CONECTORES', 'CONFIGURACIÓN',
   ]);
   await expect(menu.locator('a[href="#"]')).toHaveCount(0);
   await expect(menu.locator('[aria-disabled="true"]')).toHaveCount(0);
@@ -68,18 +83,32 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   await expect(menu.getByRole('link', { name: 'Medios de pago', exact: true })).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Bandeja, 0 pendientes', exact: true }).locator('.menu-lateral-num')).toHaveCount(0);
-  await expect(menu.getByText('Punto de venta → Fudo', { exact: true })).toBeVisible();
   await expect(menu.getByText('Subir un archivo a mano', { exact: true })).toBeVisible();
   await expect(menu.getByText('Conexiones automáticas con clave', { exact: true })).toBeVisible();
 
+  // #242 · Sin tirita, un solo «Salir» y todos los grupos arrancan plegados.
+  await expect(page.locator('.rail-empresas')).toHaveCount(0);
+  await unSoloSalir(page);
+  await expect(menu.locator('[aria-expanded]')).toHaveCount(GRUPOS.length);
+  await expect(menu.locator('[aria-expanded="false"]')).toHaveCount(GRUPOS.length);
+  await expect(menu.getByRole('link', { name: 'Importar Fudo', exact: true })).toHaveCount(0);
+  await expect(menu.getByText('Cajas', { exact: true })).toBeHidden();
+  await sinDesborde(page, 1280);
+  await page.screenshot({ path: info.outputPath('menu-lateral-escritorio-plegado.png'), animations: 'disabled', fullPage: true });
+  await desplegar(menu);
+  await expect(menu.getByRole('link', { name: 'Importar Fudo', exact: true })).toHaveText('Fudo');
+  await expect(menu.locator('#menu-lateral-productos li')).toHaveText([/^De reventa/, /^De fabricación propia/]);
+  await expect(menu.locator('#menu-lateral-puntos-venta li')).toHaveText(['Fudo']);
+  await expect(menu.locator('#menu-lateral-ia li')).toHaveText(['Todavía no hay ninguna conexión de este tipo.']);
+
   // 4 y 5. Destinos próximos visibles, atenuados sin bajar opacidad, con etiqueta y sin navegar.
   const proximos = menu.locator('[data-proximo="true"]');
-  await expect(proximos).toHaveCount(12);
+  await expect(proximos).toHaveCount(16);
   await expect(menu.getByRole('link')).toHaveCount(11);
   await expect(proximos.locator('a, [role="link"]')).toHaveCount(0);
-  await expect(proximos.locator('.solo-lectura')).toHaveText(Array(12).fill(', no disponible todavía'));
+  await expect(proximos.locator('.solo-lectura')).toHaveText(Array(16).fill(', no disponible todavía'));
   await expect(menu.getByText('Bancos', { exact: true })).toHaveCount(2);
-  await expect(proximos.locator('.menu-lateral-proximo-marca')).toHaveText(Array(12).fill('Próximo'));
+  await expect(proximos.locator('.menu-lateral-proximo-marca')).toHaveText(Array(16).fill('Próximo'));
   await expect(proximos.locator('.menu-lateral-proximo-marca').first()).toHaveAttribute('aria-hidden', 'true');
   const datosProximos = await page.evaluate(() => {
     const sonda = document.createElement('span');
@@ -95,6 +124,9 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
           color: estilo.color,
           opacity: estilo.opacity,
           cursor: estilo.cursor,
+          // El único que recibe foco es un grupo: se despliega en el lugar y no navega.
+          grupo: elemento.matches('button[aria-expanded]'),
+          foco: (elemento as HTMLElement).tabIndex >= 0 || elemento.querySelector('a, button, [tabindex]') !== null,
           href: elemento.getAttribute('href'),
           role: elemento.getAttribute('role'),
           ariaLabel: elemento.getAttribute('aria-label'),
@@ -103,10 +135,12 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
       }),
     };
   });
+  expect(datosProximos.items.filter((item) => item.foco)).toHaveLength(1);
   for (const item of datosProximos.items) {
+    expect(item.foco).toBe(item.grupo);
     expect(item.color).toBe(datosProximos.muted);
     expect(item.opacity).toBe('1');
-    expect(item.cursor).toBe('default');
+    expect(item.cursor).toBe(item.grupo ? 'pointer' : 'default');
     expect(item.href).toBeNull();
     expect(item.role).toBeNull();
     expect(item.ariaLabel).toBeNull();
@@ -114,12 +148,18 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   }
   for (const nombre of [
     'El resumen con los movimientos posibles', 'Cajas', 'Bancos', 'Plataformas de cobro', 'Plataformas de venta',
-    'Deliverys', 'Cheques propios', 'Cheques de terceros', 'Compras', 'Ventas', 'Movimientos financieros varios',
+    'Deliverys', 'Cheques propios', 'Cheques de terceros', 'Compras', 'Movimientos financieros varios',
+    'Punto de venta (POS)', 'De reventa', 'De fabricación propia', 'Inteligencia artificial', 'Agentes',
   ]) {
     await expect(menu.getByText(nombre, { exact: true }).first()).toBeVisible();
   }
   const urlAntes = page.url();
   for (const proximo of await proximos.all()) await proximo.click();
+  expect(page.url()).toBe(urlAntes);
+  const inteligencia = menu.getByRole('button', { name: GRUPOS[3] });
+  await expect(inteligencia).toHaveAttribute('aria-expanded', 'false');
+  await inteligencia.press('Enter');
+  await expect(inteligencia).toHaveAttribute('aria-expanded', 'true');
   expect(page.url()).toBe(urlAntes);
 
   const conectores = menu.locator('section', { hasText: 'CONECTORES' });
@@ -192,14 +232,25 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   await expect(page.getByRole('heading', { name: 'Bandeja', exact: true })).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Bandeja, 0 pendientes', exact: true })).toHaveAttribute('aria-current', 'page');
 
+  // #242 · Fudo está dentro de «Puntos de venta»: al entrar, el grupo queda abierto; al salir, vuelve a arrancar plegado.
+  const puntosVenta = menu.getByRole('button', { name: 'Puntos de venta', exact: true });
+  await expect(puntosVenta).toHaveAttribute('aria-expanded', 'false');
+  await puntosVenta.click();
   await menu.getByRole('link', { name: 'Importar Fudo', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/importar/fudo\\?libro=${libroId}`));
   await expect(page.getByRole('heading', { name: 'Importar Fudo' })).toBeVisible();
+  await page.reload();
   await expect(menu.getByRole('link', { name: 'Importar Fudo', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(puntosVenta).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu.locator('[aria-expanded="true"]')).toHaveCount(1);
+  await expect(menu.locator('[aria-current="page"]')).toHaveCount(1);
+  await unSoloSalir(page);
+  await page.screenshot({ path: info.outputPath('menu-lateral-fudo.png'), animations: 'disabled', fullPage: true });
 
   await menu.getByRole('link', { name: 'Cierre del mes', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/cierre\\?libro=${libroId}`));
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Cierre de');
+  await expect(puntosVenta).toHaveAttribute('aria-expanded', 'false');
 
   await menu.getByRole('link', { name: 'Medios de pago', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/configuracion/medios-pago\\?libro=${libroId}`));
@@ -224,8 +275,17 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   await boton.click();
   await expect(boton).toHaveAttribute('aria-expanded', 'true');
   await expect(menu.getByRole('link', { name: 'Libro mayor', exact: true })).toBeVisible();
+  await unSoloSalir(page);
+  await desplegar(menu);
   await sinDesborde(page, 375);
+  const cortados = await menu.evaluate((nav) => [...nav.querySelectorAll<HTMLElement>('.menu-lateral-item, .menu-lateral-subitem')]
+    .filter((fila) => fila.scrollWidth > fila.clientWidth || fila.getBoundingClientRect().height < 44)
+    .map((fila) => fila.textContent));
+  expect(cortados, 'Cada fila entra completa y se puede tocar con el dedo.').toEqual([]);
   await page.screenshot({ path: info.outputPath('menu-lateral-celular-abierto.png'), animations: 'disabled', fullPage: true });
+  await page.getByRole('button', { name: 'Cambiar a modo oscuro' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.screenshot({ path: info.outputPath('menu-lateral-celular-abierto-oscuro.png'), animations: 'disabled', fullPage: true });
   await page.keyboard.press('Escape');
   await expect(boton).toHaveAttribute('aria-expanded', 'false');
   await expect(menu.getByRole('link', { name: 'Libro mayor', exact: true })).toBeHidden();
@@ -259,6 +319,7 @@ test('R1.1 (#180) · profesional invitado: ve Medios de pago y no ve Nueva cuent
     const menu = pagina.getByRole('navigation', { name: 'Menú del negocio' });
     await expect(menu).toBeVisible();
     await expect(menu.locator('a[href]')).toHaveCount(10);
+    await unSoloSalir(pagina);
     await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true }),
       'Nueva cuenta es solo para el dueño y no se muestra deshabilitada al profesional.').toHaveCount(0);
     await expect(menu.getByText('Nueva cuenta', { exact: true })).toHaveCount(0);
@@ -282,43 +343,26 @@ test('R1.3d (#206) · escritorio: menú entero sin barra propia, página corta y
   await page.goto(`/configuracion/productos?libro=${libroId}`);
   const menu = page.getByRole('navigation', { name: 'Menú del negocio' });
   const columna = page.locator('.columna-menu');
-  const rail = page.getByRole('navigation', { name: 'Empresas' });
-  await expect(rail).toBeVisible();
-  const tenencias = menu.getByRole('button', { name: 'Mis tenencias', exact: true });
-  await expect(tenencias).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu).toBeVisible();
 
   const medir = () => page.evaluate(() => {
     const c = document.querySelector('.columna-menu') as HTMLElement;
-    const r = document.querySelector('.rail-empresas') as HTMLElement;
     const estiloC = getComputedStyle(c);
-    const estiloR = getComputedStyle(r);
-    const rc = c.getBoundingClientRect();
-    const rr = r.getBoundingClientRect();
     return {
-      columnaScroll: c.scrollHeight, columnaClient: c.clientHeight, columnaH: rc.height, columnaBottom: rc.bottom,
+      columnaScroll: c.scrollHeight, columnaClient: c.clientHeight,
       columnaOverflow: estiloC.overflowY, columnaMax: estiloC.maxHeight, columnaPos: estiloC.position,
-      railScroll: r.scrollHeight, railClient: r.clientHeight, railH: rr.height, railBottom: rr.bottom,
-      railOverflow: estiloR.overflowY, railPos: estiloR.position,
     };
   });
 
-  // Criterio 1 y 4: sin tope ni barra propia, con Mis tenencias desplegado y plegado.
+  // Criterio 1 y 4: sin tope ni barra propia, con los grupos desplegados y plegados.
   for (const abierto of [true, false]) {
-    if (!abierto) await tenencias.click();
-    await expect(tenencias).toHaveAttribute('aria-expanded', String(abierto));
+    await desplegar(menu, abierto);
     const medidas = await medir();
-    expect(medidas.columnaScroll, `Menú con Mis tenencias ${abierto ? 'desplegado' : 'plegado'}`).toBe(medidas.columnaClient);
+    expect(medidas.columnaScroll, `Menú ${abierto ? 'desplegado' : 'plegado'}`).toBe(medidas.columnaClient);
     expect(medidas.columnaOverflow).toBe('visible');
     expect(medidas.columnaMax).toBe('none');
     expect(medidas.columnaPos).not.toBe('sticky');
-    expect(medidas.railScroll).toBe(medidas.railClient);
-    expect(medidas.railOverflow).toBe('visible');
-    expect(medidas.railPos).not.toBe('sticky');
-    expect(medidas.railH).toBeGreaterThanOrEqual(medidas.columnaH - 1);
-    expect(medidas.railBottom).toBeGreaterThanOrEqual(medidas.columnaBottom - 1);
   }
-  await tenencias.click();
-  await expect(tenencias).toHaveAttribute('aria-expanded', 'true');
 
   // Criterio 5: el panel para elegir empresa abre completo y sin recortes.
   const selector = page.getByRole('button', { name: 'Café Ejemplo, empresa activa', exact: true });
@@ -390,9 +434,7 @@ test('R1.3d (#206) · escritorio: menú entero sin barra propia, página corta y
         await expect(page.locator('html')).toHaveAttribute('data-theme', tema);
       }
       for (const abierto of [true, false]) {
-        const botonTenencias = menu.getByRole('button', { name: 'Mis tenencias', exact: true });
-        if ((await botonTenencias.getAttribute('aria-expanded')) !== String(abierto)) await botonTenencias.click();
-        await expect(botonTenencias).toHaveAttribute('aria-expanded', String(abierto));
+        await desplegar(menu, abierto);
         await sinDesborde(page, ancho);
         await page.screenshot({
           path: info.outputPath(`menu-sin-barra-${ancho}x${alto}-${oscuro ? 'oscuro' : 'claro'}-${abierto ? 'desplegado' : 'plegado'}.png`),

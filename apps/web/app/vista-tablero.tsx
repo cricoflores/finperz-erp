@@ -7,14 +7,6 @@ import { VistaDeSesion } from './historial';
 import { InicioModular } from './inicio/vista-inicio';
 import { enArgentino, type Tablero } from './tablero';
 
-function Salir() {
-  return (
-    <form method="post" action="/acceso/salir" className="salir">
-      <button className="boton boton--secundario boton--chico">Salir</button>
-    </form>
-  );
-}
-
 function Foto({ etiqueta, titulo, children }: { etiqueta: string; titulo: string; children?: ReactNode }) {
   return (
     <section className="foto" aria-label="Tablero">
@@ -44,7 +36,6 @@ export function TableroSinNegocio({ nombre, llevaFinanzasPersonales }: { nombre:
             <Link className="boton boton--secundario" href="/empezar/negocio">Tengo un negocio: cargarlo</Link>
           </div>
         </div>
-        <Salir />
       </VistaDeSesion>
     </Disposicion>
   );
@@ -57,7 +48,6 @@ export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; ta
       <DisposicionLibro persona={persona} libroId={libroId} sujetoId={sujetoId} mes={tablero.inicio?.mes}>
         <VistaDeSesion>
           <Foto etiqueta={negocio} titulo="Este libro todavía no se abrió." />
-          <Salir />
         </VistaDeSesion>
       </DisposicionLibro>
     );
@@ -74,7 +64,6 @@ export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; ta
             esDueno={esDueno}
             apruebaCierre={apruebaCierre}
           />
-          <Salir />
         </VistaDeSesion>
       </DisposicionLibro>
     );
@@ -111,7 +100,6 @@ export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; ta
             </div>
           )}
         </div>
-        <Salir />
       </VistaDeSesion>
     </DisposicionLibro>
   );

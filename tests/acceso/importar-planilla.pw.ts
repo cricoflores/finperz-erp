@@ -181,7 +181,7 @@ test('220 · Del menú a la bandeja: importa lo bueno, explica lo malo y en el s
   expect(await asientos(), 'Solo está la apertura: importar no toca el libro diario.').toBe(1);
   await page.getByRole('link', { name: 'Ir a la bandeja' }).click();
   await expect(page).toHaveURL(`/bandeja?libro=${libro}`);
-  await expect(page.getByRole('article')).toHaveCount(6);
+  await expect(page.getByRole('region', { name: 'Lote importado' }).locator('tbody tr')).toHaveCount(6);
   await expect(page.getByRole('link', { name: 'Bandeja, 6 pendientes', exact: true })).toBeVisible();
 
   // Segundo intento, con la planilla corregida.
@@ -223,7 +223,7 @@ test('220 · Del menú a la bandeja: importa lo bueno, explica lo malo y en el s
   await expect(boton(page, 'Importar 0 movimientos a la bandeja')).toBeDisabled();
   await expect(page.getByText(/^No hay filas para importar/)).toBeVisible();
   await page.goto(`/bandeja?libro=${libro}`);
-  await expect(page.getByRole('article')).toHaveCount(10);
+  await expect(page.getByRole('region', { name: 'Lote importado' }).locator('tbody tr')).toHaveCount(10);
   expect(await asientos()).toBe(1);
 });
 
@@ -295,9 +295,12 @@ test('220 · Con solo ver hay aviso y no hay formulario; sin sesión o con otro 
     await entrarConUsuario(otra, lector);
     const headers = { Authorization: `Bearer ${await tokenDePrueba(otra)}` };
     const [invitacion] = await (await otra.request.get('/api/v1/invitaciones', { headers })).json();
-    // Antes de aceptar la invitación, el libro no es visible.
+    // Antes de aceptar la invitación, el libro no es visible: pasa por «/» y termina en la bienvenida.
+    // Hay que esperar ese destino final: el último salto lo hace el navegador y corta la navegación que siga.
     await otra.goto(`/importar/planilla?libro=${libro}`);
-    await expect(otra).not.toHaveURL(/importar/);
+    await expect(otra).toHaveURL('/empezar');
+    await expect(otra.getByRole('heading', { name: 'Armemos tu finperz.' })).toBeVisible();
+    await otra.waitForLoadState();
     expect((await otra.request.get(`/importar/planilla/plantilla?libro=${libro}`)).status()).toBe(404);
     const aceptada = await otra.request.post('/api/v1/invitaciones', {
       headers: { ...headers, 'Idempotency-Key': randomUUID() }, data: { invitacion_id: invitacion.id },

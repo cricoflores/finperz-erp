@@ -8,7 +8,7 @@ type Destino = {
   clave: string;
   href: string;
   etiqueta: string;
-  icono: ReactNode;
+  icono?: ReactNode;
   ariaLabel?: string;
   numero?: number;
 };
@@ -70,6 +70,32 @@ function IconoVentas() {
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M6 4.5h12v15l-3-2-3 2-3-2-3 2z" />
       <path d="M9 9h6M9 12.5h6" />
+    </svg>
+  );
+}
+
+function IconoProductos() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 8 12 4l8 4v8.5L12 20.5l-8-4z" />
+      <path d="m4 8 8 4 8-4M12 12v8.5" />
+    </svg>
+  );
+}
+
+function IconoInteligencia() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M11 5.5 12.8 10.7 18 12.5 12.8 14.3 11 19.5 9.2 14.3 4 12.5 9.2 10.7zM18.5 4v4M16.5 6h4" />
+    </svg>
+  );
+}
+
+function IconoAgentes() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="4.5" y="8" width="15" height="11" rx="2" />
+      <path d="M12 8V4.5M9 12.5v1.5M15 12.5v1.5M2.5 12v3M21.5 12v3" />
     </svg>
   );
 }
@@ -172,11 +198,9 @@ function IconoMenu() {
   );
 }
 
-const DESTINO_BANCOS: DestinoProximo = { clave: 'bancos', etiqueta: 'Bancos', icono: <IconoBanco /> };
-
 const SUBITEMS_TENENCIAS: DestinoProximo[] = [
   { clave: 'cajas', etiqueta: 'Cajas' },
-  DESTINO_BANCOS,
+  { clave: 'bancos', etiqueta: 'Bancos' },
   { clave: 'plataformas-cobro', etiqueta: 'Plataformas de cobro' },
   { clave: 'plataformas-venta', etiqueta: 'Plataformas de venta' },
   { clave: 'deliverys', etiqueta: 'Deliverys' },
@@ -184,11 +208,19 @@ const SUBITEMS_TENENCIAS: DestinoProximo[] = [
   { clave: 'cheques-terceros', etiqueta: 'Cheques de terceros' },
 ];
 
-const RESTO_PROXIMOS: DestinoProximo[] = [
-  { clave: 'compras', etiqueta: 'Compras', icono: <IconoCompras /> },
-  { clave: 'ventas', etiqueta: 'Ventas', icono: <IconoVentas /> },
-  { clave: 'financieros-varios', etiqueta: 'Movimientos financieros varios', icono: <IconoVarios /> },
+const SUBITEMS_PRODUCTOS: DestinoProximo[] = [
+  { clave: 'productos-reventa', etiqueta: 'De reventa' },
+  { clave: 'productos-fabricacion', etiqueta: 'De fabricación propia' },
 ];
+
+function MarcaProximo() {
+  return (
+    <>
+      <span className="solo-lectura">, no disponible todavía</span>
+      <span className="menu-lateral-proximo-marca" aria-hidden="true">Próximo</span>
+    </>
+  );
+}
 
 function ItemProximo({ destino, subitem = false }: { destino: DestinoProximo; subitem?: boolean }) {
   return (
@@ -196,11 +228,45 @@ function ItemProximo({ destino, subitem = false }: { destino: DestinoProximo; su
       className={subitem ? 'menu-lateral-subitem menu-lateral-proximo' : 'menu-lateral-item menu-lateral-proximo'}
       data-proximo="true"
     >
-      {!subitem && destino.icono}
+      {destino.icono}
       <span>{destino.etiqueta}</span>
-      <span className="solo-lectura">, no disponible todavía</span>
-      <span className="menu-lateral-proximo-marca" aria-hidden="true">Próximo</span>
+      <MarcaProximo />
     </span>
+  );
+}
+
+// Arranca plegado, salvo que la pantalla actual esté adentro. Uno «Próximo» se despliega, pero no lleva a ningún lado.
+function Grupo({ clave, etiqueta, icono, conActiva = false, proximo = false, children }: {
+  clave: string;
+  etiqueta: string;
+  icono: ReactNode;
+  conActiva?: boolean;
+  proximo?: boolean;
+  children: ReactNode;
+}) {
+  const [abierto, setAbierto] = useState(conActiva);
+  useEffect(() => {
+    if (conActiva) setAbierto(true);
+  }, [conActiva]);
+  return (
+    <li>
+      <button
+        type="button"
+        className={`menu-lateral-item menu-lateral-toggle${proximo ? ' menu-lateral-proximo' : ''}`}
+        data-proximo={proximo || undefined}
+        aria-expanded={abierto}
+        aria-controls={`menu-lateral-${clave}`}
+        onClick={() => setAbierto((valor) => !valor)}
+      >
+        {icono}
+        <span>{etiqueta}</span>
+        {proximo && <MarcaProximo />}
+        <svg className="menu-lateral-flecha" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m7 10 5 5 5-5" />
+        </svg>
+      </button>
+      <ul id={`menu-lateral-${clave}`} className="menu-lateral-subnivel" hidden={!abierto}>{children}</ul>
+    </li>
   );
 }
 
@@ -219,7 +285,6 @@ export function MenuLateral({
 }) {
   const ruta = usePathname() ?? '';
   const [abierto, setAbierto] = useState(false);
-  const [tenenciasAbiertas, setTenenciasAbiertas] = useState(true);
 
   useEffect(() => {
     setAbierto(false);
@@ -281,9 +346,8 @@ export function MenuLateral({
     {
       clave: 'importar-fudo',
       href: conQuery('/importar/fudo', { libro: libroId }),
-      etiqueta: 'Punto de venta → Fudo',
+      etiqueta: 'Fudo',
       ariaLabel: 'Importar Fudo',
-      icono: <IconoImportarFudo />,
     },
     {
       clave: 'importar-planilla',
@@ -328,11 +392,11 @@ export function MenuLateral({
     return ruta === `/${clave}` || ruta.startsWith(`/${clave}/`);
   };
 
-  const item = (clave: string) => {
+  const item = (clave: string, subitem = false) => {
     const destino = destinos.find((d) => d.clave === clave)!;
     return (
       <Link
-        className="menu-lateral-item"
+        className={subitem ? 'menu-lateral-subitem' : 'menu-lateral-item'}
         href={destino.href}
         aria-label={destino.ariaLabel}
         aria-current={activa(destino.clave) ? 'page' : undefined}
@@ -380,30 +444,38 @@ export function MenuLateral({
             <h2 className="menu-lateral-titulo">FINANZAS</h2>
           </div>
           <ul className="menu-lateral-lista">
-            <li>
-              <button
-                type="button"
-                className="menu-lateral-item menu-lateral-toggle"
-                aria-expanded={tenenciasAbiertas}
-                aria-controls="menu-lateral-tenencias"
-                onClick={() => setTenenciasAbiertas((valor) => !valor)}
-              >
-                <IconoTenencias />
-                <span>Mis tenencias</span>
-                <svg className="menu-lateral-flecha" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="m7 10 5 5 5-5" />
-                </svg>
-              </button>
-              <ul id="menu-lateral-tenencias" className="menu-lateral-subnivel" hidden={!tenenciasAbiertas}>
-                {SUBITEMS_TENENCIAS.map((destino) => (
-                  <li key={destino.clave}><ItemProximo destino={destino} subitem /></li>
-                ))}
-              </ul>
-            </li>
-            <li><ItemProximo destino={RESTO_PROXIMOS[0]} /></li>
-            <li><ItemProximo destino={RESTO_PROXIMOS[1]} /></li>
+            <Grupo clave="tenencias" etiqueta="Mis tenencias" icono={<IconoTenencias />}>
+              {SUBITEMS_TENENCIAS.map((destino) => (
+                <li key={destino.clave}><ItemProximo destino={destino} subitem /></li>
+              ))}
+            </Grupo>
+            <li><ItemProximo destino={{ clave: 'compras', etiqueta: 'Compras', icono: <IconoCompras /> }} /></li>
             <li>{item('arqueo')}</li>
-            <li><ItemProximo destino={RESTO_PROXIMOS[2]} /></li>
+            <li>
+              <ItemProximo destino={{ clave: 'financieros-varios', etiqueta: 'Movimientos financieros varios', icono: <IconoVarios /> }} />
+            </li>
+          </ul>
+        </section>
+
+        <section className="menu-lateral-seccion">
+          <div className="menu-lateral-grupo-cab">
+            <h2 className="menu-lateral-titulo">VENTAS</h2>
+          </div>
+          <ul className="menu-lateral-lista">
+            <li><ItemProximo destino={{ clave: 'pos', etiqueta: 'Punto de venta (POS)', icono: <IconoVentas /> }} /></li>
+          </ul>
+        </section>
+
+        <section className="menu-lateral-seccion">
+          <div className="menu-lateral-grupo-cab">
+            <h2 className="menu-lateral-titulo">PRODUCTOS</h2>
+          </div>
+          <ul className="menu-lateral-lista">
+            <Grupo clave="productos" etiqueta="Mis productos" icono={<IconoProductos />}>
+              {SUBITEMS_PRODUCTOS.map((destino) => (
+                <li key={destino.clave}><ItemProximo destino={destino} subitem /></li>
+              ))}
+            </Grupo>
           </ul>
         </section>
 
@@ -425,9 +497,11 @@ export function MenuLateral({
             <p className="menu-lateral-desc">Subir un archivo a mano</p>
           </div>
           <ul className="menu-lateral-lista">
-            <li>{item('importar-fudo')}</li>
+            <Grupo clave="puntos-venta" etiqueta="Puntos de venta" icono={<IconoImportarFudo />} conActiva={activa('importar-fudo')}>
+              <li>{item('importar-fudo', true)}</li>
+            </Grupo>
             <li>{item('importar-planilla')}</li>
-            <li><ItemProximo destino={DESTINO_BANCOS} /></li>
+            <li><ItemProximo destino={{ clave: 'imp-bancos', etiqueta: 'Bancos', icono: <IconoBanco /> }} /></li>
           </ul>
         </section>
 
@@ -437,6 +511,17 @@ export function MenuLateral({
             <p className="menu-lateral-desc">Conexiones automáticas con clave</p>
           </div>
           <p className="menu-lateral-aviso">Todavía sin conexiones automáticas · llega en R2</p>
+          <ul className="menu-lateral-lista">
+            <Grupo clave="ia" etiqueta="Inteligencia artificial" icono={<IconoInteligencia />} proximo>
+              <li className="menu-lateral-aviso">Todavía no hay ninguna conexión de este tipo.</li>
+            </Grupo>
+          </ul>
+        </section>
+
+        <section className="menu-lateral-seccion">
+          <ul className="menu-lateral-lista">
+            <li><ItemProximo destino={{ clave: 'agentes', etiqueta: 'Agentes', icono: <IconoAgentes /> }} /></li>
+          </ul>
         </section>
 
         <section className="menu-lateral-seccion">

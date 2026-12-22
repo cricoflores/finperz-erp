@@ -87,6 +87,8 @@ button:disabled { cursor: wait; opacity: .72; }
   gap: var(--space-4);
 }
 
+.cabecera-cuenta { display: flex; align-items: center; gap: var(--space-3); }
+
 .marca {
   font: 800 1.875rem/1 var(--font-logo);
   letter-spacing: -.055em;
@@ -226,68 +228,19 @@ button:disabled { cursor: wait; opacity: .72; }
 .marco--bienvenida .contenido, .marco--recorrido .contenido { max-inline-size: 54rem; margin-inline: auto; }
 
 /* Menú lateral y selector de empresas (R1.3a #190 · R1.3b #191) */
-/* R1.3d (#206): en escritorio el menú y la tirita van enteros y se desplazan con la página,
-   sin tope de alto ni barra propia. El comportamiento por debajo de 921 px sigue en su media query. */
+/* R1.3d (#206): en escritorio el menú va entero y se desplaza con la página, sin tope de alto ni barra propia.
+   Desde #242 no hay tirita de empresas: se cambia de empresa con el selector. */
 .disposicion-libro {
   display: grid;
-  grid-template-columns: 68px minmax(17.5rem, 20rem) minmax(0, 1fr);
-  grid-template-areas: "rail columna contenido";
-  column-gap: var(--space-4);
-  row-gap: var(--space-4);
+  grid-template-columns: 18rem minmax(0, 1fr);
+  column-gap: var(--space-14);
+  row-gap: var(--space-6);
   align-items: start;
   flex: 1;
 }
 .marco--recorrido .disposicion-libro { padding-block-start: var(--space-6); }
-.disposicion-libro > .contenido { grid-area: contenido; min-inline-size: 0; }
-.marco--recorrido .disposicion-libro > .contenido { margin-block: 0; padding-block: 0 var(--space-14); }
-.rail-empresas {
-  grid-area: rail;
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-inline-size: 0;
-  padding: 16px 0;
-  border-inline-end: 1px solid var(--line);
-  background: var(--piedra);
-}
-.rail-lista {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  justify-items: center;
-  gap: var(--space-2);
-  min-inline-size: 0;
-}
-.rail-empresa {
-  position: relative;
-  display: grid;
-  place-items: center;
-  inline-size: 44px;
-  block-size: 44px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-lg);
-  background: transparent;
-  color: var(--ink);
-  text-decoration: none;
-  transition: background-color .15s ease, border-color .15s ease;
-}
-.rail-empresa:hover { background: var(--piedra-raised); }
-.rail-empresa[aria-current="true"] {
-  background: var(--piedra-raised);
-  border-color: var(--fuego);
-}
-.rail-empresa[aria-current="true"]::before {
-  content: "";
-  position: absolute;
-  left: -12px;
-  top: 12px;
-  bottom: 12px;
-  inline-size: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--fuego);
-}
+.disposicion-libro > .contenido { min-inline-size: 0; }
+.marco--recorrido .disposicion-libro > .contenido { margin: 0; padding-block: 0 var(--space-14); }
 .empresa-distintivo {
   flex: none;
   display: grid;
@@ -306,9 +259,8 @@ button:disabled { cursor: wait; opacity: .72; }
 .distintivo-tono-3 { background: var(--ink-muted); color: var(--piedra-raised); border-color: var(--ink-muted); }
 .distintivo-tono-4 { background: var(--piedra-raised); color: var(--ink); border-color: var(--ink-muted); }
 .columna-menu {
-  grid-area: columna;
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-4);
   align-content: start;
   min-inline-size: 0;
 }
@@ -324,7 +276,7 @@ button:disabled { cursor: wait; opacity: .72; }
   align-items: center;
   gap: 9px;
   inline-size: 100%;
-  min-block-size: 44px;
+  min-block-size: 52px;
   padding: 5px 9px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -430,9 +382,9 @@ button:disabled { cursor: wait; opacity: .72; }
 .menu-lateral-nav { display: grid; gap: 0; min-inline-size: 0; }
 .menu-lateral-seccion { display: grid; gap: 3px; min-inline-size: 0; }
 .menu-lateral-seccion + .menu-lateral-seccion {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--line);
+  margin-block-start: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--line);
 }
 .menu-lateral-grupo-cab { display: grid; gap: 2px; padding: 0 8px; }
 .menu-lateral-titulo {
@@ -457,18 +409,18 @@ button:disabled { cursor: wait; opacity: .72; }
   align-items: center;
   gap: 9px;
   inline-size: 100%;
-  min-block-size: 30px;
+  min-block-size: 36px;
   padding: 4px 8px;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--ink);
-  font: 400 13px/17px var(--font-sans);
+  font: 400 14px/19px var(--font-sans);
   text-align: left;
   text-decoration: none;
   cursor: pointer;
 }
-.menu-lateral-item > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.menu-lateral-item > span { min-inline-size: 0; }
 .menu-lateral-item svg {
   flex: none;
   inline-size: 17px;
@@ -481,11 +433,12 @@ button:disabled { cursor: wait; opacity: .72; }
   color: var(--ink-muted);
   opacity: 1;
 }
-.menu-lateral-item:not(.menu-lateral-proximo):hover { background: var(--piedra); }
-.menu-lateral-item:not(.menu-lateral-proximo):hover svg { color: var(--ink); }
-.menu-lateral-item[aria-current="page"] { background: var(--ink); color: var(--piedra-raised); font-weight: 500; }
+.menu-lateral-toggle.menu-lateral-toggle:hover,
+.menu-lateral-nav a:not([aria-current="page"]):hover { background: var(--piedra); }
+.menu-lateral-item:not(.menu-lateral-proximo, [aria-current="page"]):hover svg { color: var(--ink); }
+.menu-lateral-item[aria-current="page"], .menu-lateral-subitem[aria-current="page"] { background: var(--ink); color: var(--piedra-raised); font-weight: 500; }
 .menu-lateral-item[aria-current="page"] svg { color: var(--piedra-raised); }
-.menu-lateral-item[aria-current="page"]::before {
+.menu-lateral-item[aria-current="page"]::before, .menu-lateral-subitem[aria-current="page"]::before {
   content: "";
   position: absolute;
   inset-inline-start: 0;
@@ -503,39 +456,32 @@ button:disabled { cursor: wait; opacity: .72; }
 .menu-lateral-toggle[aria-expanded="true"] .menu-lateral-flecha { transform: rotate(180deg); }
 .menu-lateral-num { margin-inline-start: auto; font: 500 .75rem/1 var(--font-mono); font-variant-numeric: tabular-nums; }
 .menu-lateral-subnivel {
-  margin: 1px 0 2px 17px;
+  margin: 2px 0 var(--space-1) 17px;
   padding-inline-start: 9px;
   border-inline-start: 1px solid var(--line);
-  gap: 0;
 }
 .menu-lateral-subnivel[hidden] { display: none; }
 .menu-lateral-subitem {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 7px;
-  min-block-size: 22px;
+  min-block-size: 32px;
   padding: 2px 8px;
   border-radius: var(--radius-sm);
-  color: var(--ink-muted);
-  font: 400 12px/16px var(--font-sans);
+  color: var(--ink);
+  font: 400 13px/17px var(--font-sans);
   text-decoration: none;
 }
-.menu-lateral-subitem::before {
-  content: "";
-  flex: none;
-  inline-size: 4px;
-  block-size: 4px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: .5;
-}
-.menu-lateral-subitem > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.menu-lateral-subitem > span { min-inline-size: 0; }
 .menu-lateral-proximo, .menu-lateral-proximo:hover {
   color: var(--ink-muted);
   background: transparent;
   opacity: 1;
   cursor: default;
 }
+.menu-lateral-toggle.menu-lateral-proximo { cursor: pointer; }
+.menu-lateral-proximo-marca + .menu-lateral-flecha { margin-inline-start: 0; }
 .menu-lateral-proximo svg { color: var(--ink-muted); opacity: 1; }
 .menu-lateral-proximo-marca {
   flex: none;
@@ -557,36 +503,20 @@ button:disabled { cursor: wait; opacity: .72; }
   font: 400 12px/16px var(--font-sans);
   opacity: 1;
 }
+/* R1.3c (#198) y #242: hasta 920 px, menú y empresa comparten una barra y se tocan con el dedo */
 @media (max-width: 920px) {
-  .disposicion-libro {
-    grid-template-columns: 52px minmax(0, 1fr);
-    grid-template-areas: "rail columna" "rail contenido";
-    column-gap: var(--space-3);
-    row-gap: var(--space-4);
-  }
-  .marco--recorrido .disposicion-libro { padding-block-start: var(--space-6); }
-  /* R1.3d (#206): en tablet y teléfono la tirita conserva el sticky de antes de #206. */
-  .rail-empresas {
-    position: sticky;
-    inset-block-start: var(--space-4);
-    align-self: start;
-    block-size: auto;
-    max-block-size: none;
-    padding: 10px 0;
-    overflow: visible;
-    overscroll-behavior: contain;
-  }
-  .rail-empresa { inline-size: 40px; block-size: 40px; }
-  .rail-empresa .empresa-distintivo { inline-size: 30px; block-size: 30px; font-size: 10px; }
-  .rail-empresa[aria-current="true"]::before { left: -6px; top: 10px; bottom: 10px; }
-  .columna-menu { position: static; max-block-size: none; overflow: visible; }
-  .menu-lateral { position: static; max-block-size: none; overflow: visible; }
+  .disposicion-libro { grid-template-columns: minmax(0, 1fr); }
+  .columna-menu { grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2); }
+  .selector-empresa, .menu-lateral { display: contents; }
+  .selector-actual { grid-area: 1 / 2; min-inline-size: 0; }
+  .selector-panel, .menu-lateral-nav { grid-column: 1 / -1; min-inline-size: 0; }
+  .selector-opcion, .menu-lateral-item, .menu-lateral-subitem { min-block-size: 44px; }
   .menu-lateral-boton {
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    inline-size: 100%;
-    min-block-size: 44px;
+    grid-area: 1 / 1;
+    min-block-size: 52px;
     padding: 0 var(--space-3);
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
@@ -594,6 +524,7 @@ button:disabled { cursor: wait; opacity: .72; }
     color: var(--ink);
     font-weight: 500;
     text-align: left;
+    white-space: nowrap;
   }
   .menu-lateral-boton svg {
     flex: none;
@@ -608,46 +539,14 @@ button:disabled { cursor: wait; opacity: .72; }
   .menu-lateral-boton[aria-expanded="true"] { background: var(--piedra); }
   .menu-lateral-nav {
     display: none;
-    margin-block-start: var(--space-2);
     padding: var(--space-2);
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     background: var(--piedra);
   }
   .menu-lateral-nav[data-abierto="true"] { display: grid; }
-}
-
-/* R1.3c (#198): en teléfono la tirita no se muestra y menú + empresa comparten una barra */
-@media (max-width: 640px) {
-  .disposicion-libro {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "columna" "contenido";
-    column-gap: 0;
-  }
-  .rail-empresas { display: none; }
-  .columna-menu {
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: var(--space-2);
-    align-items: center;
-  }
-  .selector-empresa, .menu-lateral { display: contents; }
-  .menu-lateral-boton {
-    grid-column: 1;
-    grid-row: 1;
-    inline-size: auto;
-    white-space: nowrap;
-  }
-  .selector-actual {
-    grid-column: 2;
-    grid-row: 1;
-    min-inline-size: 0;
-  }
-  .selector-panel, .menu-lateral-nav {
-    grid-column: 1 / -1;
-    min-inline-size: 0;
-  }
-  .selector-opcion { min-block-size: 44px; }
-  .menu-lateral-nav { margin-block-start: 0; }
+  .menu-lateral-toggle.menu-lateral-toggle:hover,
+  .menu-lateral-nav a:not([aria-current="page"]):hover { background: var(--piedra-raised); }
 }
 
 /* Recorrido de puesta en marcha (R0) */
@@ -791,7 +690,6 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .bloque-tinta .boton--secundario:hover { background: transparent; text-decoration: underline; text-underline-offset: 3px; }
 .enlace--tinta { color: inherit; display: inline; min-block-size: 0; }
 .foto + .aviso, .aviso + .bloque-tinta { margin-block-start: var(--space-4); }
-.salir { margin-block-start: var(--space-2); }
 
 @media (max-width: 740px) {
   .fila-local, .fila-porcentaje { grid-template-columns: minmax(0, 1fr); }

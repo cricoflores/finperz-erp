@@ -18,7 +18,14 @@ export async function Disposicion({ children, vista, menu }: {
       <div className="panel">
         <header className="cabecera">
           <span className="marca">finperz</span>
-          <SelectorDeTema inicial={tema} />
+          <div className="cabecera-cuenta">
+            {vista === 'recorrido' && (
+              <form method="post" action="/acceso/salir">
+                <button className="boton boton--secundario boton--chico">Salir</button>
+              </form>
+            )}
+            <SelectorDeTema inicial={tema} />
+          </div>
         </header>
         {menu ? (
           <div className="disposicion-libro">
