@@ -10,7 +10,7 @@ import { comoUsuarioSQL, enTransaccionDePrueba, entrar, liberarMotor, prepararMo
 
 // Espía de la capa de datos: guarda la consulta exacta que manda el motor, para medirla y repetirla como otra persona.
 const espia = vi.hoisted(() => ({
-  consultas: null as { sql: string; parameters: readonly unknown[]; plan?: Nodo }[] | null, medir: false,
+  consultas: null as { sql: string; parameters: readonly unknown[]; plan?: Nodo }[] | null, medir: false, soloIndices: false,
 }));
 vi.mock('../../packages/db/src/index', async (original) => {
   const db = await original<typeof import('../../packages/db/src/index')>();
@@ -27,6 +27,12 @@ vi.mock('../../packages/db/src/index', async (original) => {
       const { sql, parameters } = compilada;
       const consulta: NonNullable<typeof espia.consultas>[number] = { sql, parameters };
       if (espia.medir) {
+        // Vale solo en esta transacción: se ve hasta dónde puede acotar la consulta, no qué le sale más barato al planificador.
+        if (espia.soloIndices) {
+          for (const forma of ['seqscan', 'hashjoin', 'mergejoin']) {
+            await tx.executeQuery({ ...compilada, sql: `set local enable_${forma} = off`, parameters: [] });
+          }
+        }
         const { rows } = await tx.executeQuery({ ...compilada, sql: `explain (analyze, buffers, format json) ${sql}` });
         consulta.plan = (rows[0] as FilaPlan)['QUERY PLAN'][0].Plan;
       }
@@ -38,27 +44,30 @@ vi.mock('../../packages/db/src/index', async (original) => {
 });
 
 type Nodo = {
-  'Node Type': string; 'Subplan Name'?: string; 'Relation Name'?: string; 'Actual Rows': number; 'Actual Loops': number;
+  'Node Type': string; 'Subplan Name'?: string; 'Relation Name'?: string; 'Actual Rows': number; 'Actual Loops': number; 'Parent Relationship'?: string;
   'Shared Hit Blocks': number; 'Shared Read Blocks': number; Plans?: Nodo[];
 };
 type FilaPlan = { 'QUERY PLAN': { Plan: Nodo }[] };
 const nodos = (n: Nodo): Nodo[] => [n, ...(n.Plans ?? []).flatMap(nodos)];
 
-async function capturar<T>(medir: boolean, leer: () => Promise<T>) {
+async function capturar<T>(medir: boolean, leer: () => Promise<T>, soloIndices = false) {
   espia.consultas = [];
   espia.medir = medir;
+  espia.soloIndices = soloIndices;
   try {
     const respuesta = await leer();
     return { respuesta, consultas: espia.consultas };
   } finally {
     espia.consultas = null;
     espia.medir = false;
+    espia.soloIndices = false;
   }
 }
 
 const ASIENTOS = 323;
 const PENDIENTES = 123;
 const CONFIRMADAS = 57;
+const DE_OTRO_LIBRO = 3000;
 const actor = (id: string): ActorOperacion => ({
   id, contexto: { actor_tipo: 'persona', canal: 'app' }, confirmarSegundoFactor: async () => {},
 });
@@ -217,25 +226,62 @@ test('Páginas inválidas van a la 1 y las que se pasan, a la última con filas'
     .toEqual({ propuestas: [], pendientes_total: 0, ultimo_mes: null, total: 0, pagina: 1, total_paginas: 1 });
 });
 
+// #227: con tablas chicas, Postgres elige leer `propuestas` entera o buscar por índice según el tamaño y las estadísticas
+// del momento. Por eso no se mide lo que lee ese plan, sino lo que la consulta arma (igual con cualquier plan) y,
+// aparte y con volumen, que alcance con buscar por índice los asientos de la página.
 test('Con 323 asientos, renglones y propuestas se arman solo para los 50 de la página', async () => {
-  const medir = async (leer: () => Promise<unknown>) => {
-    const { consultas } = await capturar(true, leer);
+  const medir = async (leer: () => Promise<unknown>, soloIndices = false) => {
+    const { consultas } = await capturar(true, leer, soloIndices);
     const plan = consultas.find((c) => c.sql.includes('origen_propuestas'))!.plan!;
-    const cte = (nombre: string) => nodos(plan).find((n) => n['Subplan Name'] === `CTE ${nombre}`)?.['Actual Rows'];
-    return { plan, cte, bloques: plan['Shared Hit Blocks'] + plan['Shared Read Blocks'] };
+    const nodoCte = (nombre: string) => nodos(plan).find((n) => n['Subplan Name'] === `CTE ${nombre}`)!;
+    return {
+      cte: (nombre: string) => nodoCte(nombre)?.['Actual Rows'],
+      // Filas que llegan a agruparse en cada lista: es resultado de la consulta, no del plan.
+      armadas: (nombre: string) => nodoCte(nombre).Plans!.find((n) => n['Parent Relationship'] === 'Outer')!['Actual Rows'],
+      leidas: (tabla: string) => nodos(plan).filter((n) => n['Relation Name'] === tabla)
+        .reduce((suma, n) => suma + n['Actual Rows'] * n['Actual Loops'], 0),
+      bloques: plan['Shared Hit Blocks'] + plan['Shared Read Blocks'],
+    };
   };
-  const completo = await medir(() => listarAsientos(actor(dueno.id), libro));
-  const pagina = await medir(() => listarAsientosPagina(actor(dueno.id), libro, {}, '3'));
-  console.info(`EXPLAIN #216 · bloques leídos: ${completo.bloques} sin paginar, ${pagina.bloques} una página`);
+  // Los 50 asientos de la página 1 tienen propuesta confirmada; en total hay 57.
+  const leerTodo = () => listarAsientos(actor(dueno.id), libro);
+  const leerPagina = () => listarAsientosPagina(actor(dueno.id), libro, {}, '1');
+  const completo = await medir(leerTodo);
+  const pagina = await medir(leerPagina);
   expect(completo.cte('base')).toBe(ASIENTOS);
+  expect(completo.armadas('rens')).toBe(ASIENTOS * 2);
+  expect(completo.armadas('props')).toBe(CONFIRMADAS);
   expect(pagina.cte('filtrados')).toBe(ASIENTOS);
   expect(pagina.cte('base')).toBe(TAMANO_PAGINA);
-  const leidos = (plan: Nodo, tabla: string) => nodos(plan).filter((n) => n['Relation Name'] === tabla)
-    .reduce((suma, n) => suma + n['Actual Rows'] * n['Actual Loops'], 0);
-  expect(leidos(completo.plan, 'renglones')).toBe(ASIENTOS * 2);
-  expect(leidos(pagina.plan, 'renglones')).toBe(TAMANO_PAGINA * 2);
-  expect(leidos(pagina.plan, 'propuestas')).toBeLessThanOrEqual(TAMANO_PAGINA);
-  expect(pagina.bloques).toBeLessThan(completo.bloques);
+  expect(pagina.armadas('rens')).toBe(TAMANO_PAGINA * 2);
+  expect(pagina.armadas('props')).toBe(TAMANO_PAGINA);
+
+  await conPostgres(async (bd) => {
+    await bd.begin(async (tx) => {
+      const otro = (await crearLibro(tx, 'Café Con Volumen')).libro;
+      const [cuenta] = await tx<{ id: string }[]>`select id from public.cuentas where libro_id = ${otro} and rol = 'caja'`;
+      await tx`set local session_replication_role = replica`;
+      const [importacion] = await tx<{ id: string }[]>`
+        insert into public.importaciones (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas, importado_por, actor_tipo, canal)
+        values (${otro}, 'fudo_gastos', ${hex()}, 'volumen-inventado.xlsx', ${cuenta.id}, ${DE_OTRO_LIBRO}, ${dueno.id}, 'persona', 'app') returning id`;
+      await tx`insert into public.asientos (libro_id, numero, fecha, tipo, motivo, registrado_por, actor_tipo, canal)
+        select ${otro}::uuid, g, date '2026-11-01', 'manual', 'Volumen inventado', ${dueno.id}::uuid, 'persona', 'app'
+        from generate_series(1, ${DE_OTRO_LIBRO}::int) g`;
+      await tx`insert into public.renglones (cuenta_id, asiento_id, orden, debe, haber, moneda)
+        select ${cuenta.id}::uuid, a.id, orden, 100 * (2 - orden), 100 * (orden - 1), 'ARS'
+        from public.asientos a cross join generate_series(1, 2) orden where a.libro_id = ${otro}::uuid`;
+      await tx`insert into public.propuestas (libro_id, importacion_id, linea, fecha, concepto, sentido, importe, cuenta_origen_id, contrapartida_id, asiento_id)
+        select ${otro}::uuid, ${importacion.id}::uuid, a.numero + 1, a.fecha, 'Volumen inventado', 'salida', 100, ${cuenta.id}::uuid, ${cuenta.id}::uuid, a.id
+        from public.asientos a where a.libro_id = ${otro}::uuid`;
+    });
+    await bd`analyze public.libros, public.cuentas, public.importaciones, public.asientos, public.renglones, public.propuestas`;
+  });
+  const acotado = await medir(leerTodo, true);
+  const acotada = await medir(leerPagina, true);
+  console.info(`EXPLAIN #216 · bloques leídos por índice: ${acotado.bloques} sin paginar, ${acotada.bloques} una página`);
+  expect(acotada.leidas('renglones')).toBe(TAMANO_PAGINA * 2);
+  expect(acotada.leidas('propuestas')).toBe(TAMANO_PAGINA);
+  expect(acotada.bloques).toBeLessThan(acotado.bloques);
 }, 30_000);
 
 test('RLS · quien no puede ver el libro no recibe filas, totales, páginas ni mes', async () => {
