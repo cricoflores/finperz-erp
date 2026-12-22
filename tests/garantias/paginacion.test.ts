@@ -38,7 +38,7 @@ vi.mock('../../packages/db/src/index', async (original) => {
 });
 
 type Nodo = {
-  'Node Type': string; 'Subplan Name'?: string; 'Relation Name'?: string; 'Actual Rows': number; 'Actual Loops': number;
+  'Node Type': string; 'Subplan Name'?: string; 'Relation Name'?: string; 'Actual Rows': number; 'Actual Loops': number; 'Parent Relationship'?: string;
   'Shared Hit Blocks': number; 'Shared Read Blocks': number; Plans?: Nodo[];
 };
 type FilaPlan = { 'QUERY PLAN': { Plan: Nodo }[] };
@@ -59,6 +59,7 @@ async function capturar<T>(medir: boolean, leer: () => Promise<T>) {
 const ASIENTOS = 323;
 const PENDIENTES = 123;
 const CONFIRMADAS = 57;
+const DE_OTRO_LIBRO = 3000;
 const actor = (id: string): ActorOperacion => ({
   id, contexto: { actor_tipo: 'persona', canal: 'app' }, confirmarSegundoFactor: async () => {},
 });
@@ -71,6 +72,7 @@ let libro: string;
 let vacio: string;
 let caja: string;
 let gasto: string;
+const sujetosPropios: string[] = [];
 
 async function crearLibro(tx: TransaccionPrueba, nombre: string) {
   await tx`insert into public.usuarios (id) values (${dueno.id}) on conflict do nothing`;
@@ -97,7 +99,9 @@ beforeAll(async () => {
   await conPostgres((bd) => bd.begin(async (tx) => {
     const lleno = await crearLibro(tx, 'Café Paginado');
     libro = lleno.libro;
-    vacio = (await crearLibro(tx, 'Café Sin Movimientos')).libro;
+    const sinMovimientos = await crearLibro(tx, 'Café Sin Movimientos');
+    vacio = sinMovimientos.libro;
+    sujetosPropios.push(lleno.sujeto, sinMovimientos.sujeto);
     await tx`insert into public.usuarios (id) values (${sinVer.id}), (${ajeno.id}) on conflict do nothing`;
     const cuentas = await tx<{ id: string; rol: string | null; tipo: string; imputable: boolean }[]>`
       select id, rol, tipo, imputable from public.cuentas where libro_id = ${libro} order by codigo`;
@@ -138,9 +142,37 @@ beforeAll(async () => {
       select ${libro}::uuid, ${importacion.id}::uuid, 2000 + g, date '2027-01-15', 'Descartada inventada ' || g, 'salida', 500,
         ${caja}::uuid, ${gasto}::uuid, true, 'Duplicada inventada'
       from generate_series(1, 9) g`;
+    // Con estadísticas de tablas vacías, Postgres elige planes varias veces más lentos.
+    await tx`analyze public.membresias, public.libros, public.cuentas, public.importaciones, public.asientos, public.renglones, public.propuestas`;
   }));
 }, 60_000);
-afterAll(liberarMotor);
+
+// El motor lee con su propia conexión, así que estos libros se guardan de verdad. Se borran siempre, también si algo falla:
+// `libros_visibles_ids()` puede revisar todos los libros de la base y cada corrida haría más lenta a la siguiente (#227).
+async function borrarLibrosPropios() {
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    // Solo en esta transacción y solo lo creado acá: sin esto, los asientos no se pueden borrar.
+    await tx`set local session_replication_role = replica`;
+    const libros = tx`select id from public.libros where sujeto_id = any(${sujetosPropios}::uuid[])`;
+    await tx`delete from public.propuestas where libro_id in (${libros})`;
+    await tx`delete from public.renglones where asiento_id in (select id from public.asientos where libro_id in (${libros}))`;
+    for (const tabla of ['asientos', 'importaciones', 'cuentas']) {
+      await tx`delete from ${tx(`public.${tabla}`)} where libro_id in (${libros})`;
+    }
+    for (const tabla of ['libros', 'beneficiarios_retiros', 'membresias', 'auditoria']) {
+      await tx`delete from ${tx(`public.${tabla}`)} where sujeto_id = any(${sujetosPropios}::uuid[])`;
+    }
+    await tx`with borrados as (delete from public.sujetos where id = any(${sujetosPropios}::uuid[]) returning contribuyente_id)
+      delete from public.contribuyentes where id in (select contribuyente_id from borrados)`;
+  }));
+}
+afterAll(async () => {
+  try {
+    await borrarLibrosPropios();
+  } finally {
+    await liberarMotor();
+  }
+}, 30_000);
 
 async function recorrerAsientos(filtros: object) {
   const primera = await listarAsientosPagina(actor(dueno.id), libro, filtros, undefined);
@@ -217,25 +249,75 @@ test('Páginas inválidas van a la 1 y las que se pasan, a la última con filas'
     .toEqual({ propuestas: [], pendientes_total: 0, ultimo_mes: null, total: 0, pagina: 1, total_paginas: 1 });
 });
 
+// #227: con tablas chicas, Postgres elige leer `propuestas` entera o buscar por índice según el tamaño y las estadísticas
+// del momento. Por eso no se mide lo que lee ese plan, sino lo que la consulta arma (igual con cualquier plan) y,
+// aparte y con volumen, que alcance con buscar por índice los asientos de la página.
 test('Con 323 asientos, renglones y propuestas se arman solo para los 50 de la página', async () => {
+  const resumir = (plan: Nodo) => {
+    const nodoCte = (nombre: string) => nodos(plan).find((n) => n['Subplan Name'] === `CTE ${nombre}`)!;
+    return {
+      cte: (nombre: string) => nodoCte(nombre)?.['Actual Rows'],
+      // Filas que llegan a agruparse en cada lista: es resultado de la consulta, no del plan.
+      armadas: (nombre: string) => nodoCte(nombre).Plans!.find((n) => n['Parent Relationship'] === 'Outer')!['Actual Rows'],
+      leidas: (tabla: string) => nodos(plan).filter((n) => n['Relation Name'] === tabla)
+        .reduce((suma, n) => suma + n['Actual Rows'] * n['Actual Loops'], 0),
+      bloques: plan['Shared Hit Blocks'] + plan['Shared Read Blocks'],
+    };
+  };
   const medir = async (leer: () => Promise<unknown>) => {
     const { consultas } = await capturar(true, leer);
-    const plan = consultas.find((c) => c.sql.includes('origen_propuestas'))!.plan!;
-    const cte = (nombre: string) => nodos(plan).find((n) => n['Subplan Name'] === `CTE ${nombre}`)?.['Actual Rows'];
-    return { plan, cte, bloques: plan['Shared Hit Blocks'] + plan['Shared Read Blocks'] };
+    const consulta = consultas.find((c) => c.sql.includes('origen_propuestas'))!;
+    return { ...resumir(consulta.plan!), consulta };
   };
-  const completo = await medir(() => listarAsientos(actor(dueno.id), libro));
-  const pagina = await medir(() => listarAsientosPagina(actor(dueno.id), libro, {}, '3'));
-  console.info(`EXPLAIN #216 · bloques leídos: ${completo.bloques} sin paginar, ${pagina.bloques} una página`);
+  // Los 50 asientos de la página 1 tienen propuesta confirmada; en total hay 57.
+  const leerTodo = () => listarAsientos(actor(dueno.id), libro);
+  const leerPagina = () => listarAsientosPagina(actor(dueno.id), libro, {}, '1');
+  const completo = await medir(leerTodo);
+  const pagina = await medir(leerPagina);
   expect(completo.cte('base')).toBe(ASIENTOS);
+  expect(completo.armadas('rens')).toBe(ASIENTOS * 2);
+  expect(completo.armadas('props')).toBe(CONFIRMADAS);
   expect(pagina.cte('filtrados')).toBe(ASIENTOS);
   expect(pagina.cte('base')).toBe(TAMANO_PAGINA);
-  const leidos = (plan: Nodo, tabla: string) => nodos(plan).filter((n) => n['Relation Name'] === tabla)
-    .reduce((suma, n) => suma + n['Actual Rows'] * n['Actual Loops'], 0);
-  expect(leidos(completo.plan, 'renglones')).toBe(ASIENTOS * 2);
-  expect(leidos(pagina.plan, 'renglones')).toBe(TAMANO_PAGINA * 2);
-  expect(leidos(pagina.plan, 'propuestas')).toBeLessThanOrEqual(TAMANO_PAGINA);
-  expect(pagina.bloques).toBeLessThan(completo.bloques);
+  expect(pagina.armadas('rens')).toBe(TAMANO_PAGINA * 2);
+  expect(pagina.armadas('props')).toBe(TAMANO_PAGINA);
+
+  // El volumen, sus estadísticas y los caminos apagados viven en una transacción que siempre se deshace, también si algo falla.
+  // Adentro solo se mide; se compara afuera para que una falla muestre su valor.
+  const planes: Nodo[] = [];
+  await enTransaccionDePrueba(async (tx) => {
+    const otro = (await crearLibro(tx, 'Café Con Volumen')).libro;
+    const [cuenta] = await tx<{ id: string }[]>`select id from public.cuentas where libro_id = ${otro} and rol = 'caja'`;
+    await tx`set local session_replication_role = replica`;
+    const [importacion] = await tx<{ id: string }[]>`
+      insert into public.importaciones (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas, importado_por, actor_tipo, canal)
+      values (${otro}, 'fudo_gastos', ${hex()}, 'volumen-inventado.xlsx', ${cuenta.id}, ${DE_OTRO_LIBRO}, ${dueno.id}, 'persona', 'app') returning id`;
+    await tx`insert into public.asientos (libro_id, numero, fecha, tipo, motivo, registrado_por, actor_tipo, canal)
+      select ${otro}::uuid, g, date '2026-11-01', 'manual', 'Volumen inventado', ${dueno.id}::uuid, 'persona', 'app'
+      from generate_series(1, ${DE_OTRO_LIBRO}::int) g`;
+    await tx`insert into public.renglones (cuenta_id, asiento_id, orden, debe, haber, moneda)
+      select ${cuenta.id}::uuid, a.id, orden, 100 * (2 - orden), 100 * (orden - 1), 'ARS'
+      from public.asientos a cross join generate_series(1, 2) orden where a.libro_id = ${otro}::uuid`;
+    await tx`insert into public.propuestas (libro_id, importacion_id, linea, fecha, concepto, sentido, importe, cuenta_origen_id, contrapartida_id, asiento_id)
+      select ${otro}::uuid, ${importacion.id}::uuid, a.numero + 1, a.fecha, 'Volumen inventado', 'salida', 100, ${cuenta.id}::uuid, ${cuenta.id}::uuid, a.id
+      from public.asientos a where a.libro_id = ${otro}::uuid`;
+    await tx`set local session_replication_role = origin`;
+    await tx`analyze public.libros, public.cuentas, public.importaciones, public.asientos, public.renglones, public.propuestas`;
+    // Se ve hasta dónde puede acotar la consulta, no qué le sale más barato al planificador.
+    for (const forma of ['seqscan', 'hashjoin', 'mergejoin']) await tx.unsafe(`set local enable_${forma} = off`);
+    // La consulta exacta del motor, con el mismo usuario y con RLS.
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'app' });
+    for (const { sql, parameters } of [completo.consulta, pagina.consulta]) {
+      const [fila] = await tx.unsafe<FilaPlan[]>(`explain (analyze, buffers, format json) ${sql}`, parameters as never[]);
+      planes.push(fila['QUERY PLAN'][0].Plan);
+    }
+  });
+  const [acotado, acotada] = planes.map(resumir);
+  expect(acotado.cte('base')).toBe(ASIENTOS);
+  console.info(`EXPLAIN #216 · bloques leídos por índice: ${acotado.bloques} sin paginar, ${acotada.bloques} una página`);
+  expect(acotada.leidas('renglones')).toBe(TAMANO_PAGINA * 2);
+  expect(acotada.leidas('propuestas')).toBe(TAMANO_PAGINA);
+  expect(acotada.bloques).toBeLessThan(acotado.bloques);
 }, 30_000);
 
 test('RLS · quien no puede ver el libro no recibe filas, totales, páginas ni mes', async () => {
