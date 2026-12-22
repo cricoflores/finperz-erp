@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es-AR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Resultado por sucursal y turno · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<script src="datos.js" defer></script>
+<script src="calculo.js" defer></script>
+<script src="marco.js" defer></script>
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+<div class="marco">
+  <div class="panel">
+    <header class="cabecera">
+      <span class="marca">finperz</span>
+      <div class="cabecera-cuenta">
+        <button class="boton boton--secundario boton--chico" type="button" data-en-app="Salir cierra la sesión, igual que hoy.">Salir</button>
+        <button class="selector-de-tema" type="button"></button>
+      </div>
+    </header>
+
+    <div class="disposicion-libro">
+      <div class="columna-menu">
+        <div class="selector-empresa">
+          <button class="selector-actual" type="button" aria-expanded="false" aria-controls="lista-empresas" aria-label="Café Ejemplo, empresa activa">
+            <span class="empresa-distintivo distintivo-tono-2" aria-hidden="true">CE</span>
+            <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
+            <svg class="flecha" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+          </button>
+          <div id="lista-empresas" class="selector-panel" hidden></div>
+        </div>
+        <button class="menu-boton" type="button" aria-expanded="false" aria-controls="menu-negocio">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
+          <span>Menú</span>
+        </button>
+        <nav id="menu-negocio" class="menu-nav" data-abierto="false" aria-label="Menú del negocio"></nav>
+      </div>
+      <main class="contenido" id="contenido" tabindex="-1"></main>
+    </div>
+  </div>
+  <a class="flotante-finanzas" href="#" data-en-app="Mis finanzas se abre igual que hoy.">Mis finanzas</a>
+
+  <details class="estados">
+    <summary>Maqueta con datos inventados · Ir a un estado</summary>
+    <ul>
+      <li><a href="#inicio">Inicio</a></li>
+      <li><a href="#resultado">1 · Varios meses</a></li>
+      <li><a href="#resultado-sucursal">2 · Una sucursal</a></li>
+      <li><a href="#resultado-sucursal-meses">2 · Una sucursal, varios meses</a></li>
+      <li><a href="#resultado-sucursal-turno">3 · Sucursal y turno</a></li>
+      <li><a href="#sin-ventas">4 · Mes sin ventas</a></li>
+      <li><a href="#sin-ventas-sucursal">4 · Mes sin ventas, una sucursal</a></li>
+      <li><a href="#avisos">5 · Avisos</a></li>
+      <li><a href="#cargar">6 · Asignar al cargar</a></li>
+      <li><a href="#sin-sucursal">6 · Falta asignar sucursal</a></li>
+      <li><a href="#corregir">6 · Corregir después</a></li>
+      <li><a href="#mes-cerrado">6 · Mes cerrado</a></li>
+      <li><a href="#cargar-mes-cerrado">6 · Cargar en un mes cerrado</a></li>
+      <li><a href="#sucursales">7 · Sucursales y turnos</a></li>
+    </ul>
+  </details>
+</div>
+
+<p class="nota-app" role="status" aria-live="polite"></p>
+
+<dialog class="dialogo" id="dialogo" aria-labelledby="dlg-titulo">
+  <form id="dlg-form" novalidate>
+    <h2 id="dlg-titulo"></h2>
+    <div id="dlg-cuerpo"></div>
+    <div class="acciones">
+      <button class="boton boton--secundario" type="button" id="dlg-no">Cancelar</button>
+      <button class="boton boton--tinta" type="submit" id="dlg-ok"></button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>
