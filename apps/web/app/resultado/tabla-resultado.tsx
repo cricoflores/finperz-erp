@@ -69,7 +69,7 @@ export function TablaResultado({ libro, moneda, filtrado, columnas, filas }: Dat
               return (
                 <Fragment key={fila.id}>
                   {fila.seccion && <tr className="er-seccion"><th scope="colgroup" colSpan={1 + columnas.length * 2 + (abierta ? 2 : 0)}><span>{fila.seccion}</span></th></tr>}
-                  <tr data-fila={fila.id} className={fila.letra ? `er-sub${fila.letra === 'F' ? ' er-final' : ''}` : undefined}>
+                  <tr data-fila={fila.id} className={fila.letra ? `er-sub${fila.letra === 'F' ? ' er-final' : ''}` : fila.informativa ? 'er-info' : undefined}>
                     <th scope="row">
                       {fila.letra ? <><span className="er-letra">{fila.letra}</span> {fila.nombre}{fila.ayuda && <small>{fila.ayuda}</small>}</>
                         : abre ? <button type="button" className="er-abrir" aria-expanded={vista} onClick={() => alternar(fila.id)}><Flecha /><span>{fila.nombre}</span></button>
@@ -106,7 +106,7 @@ export function TablaResultado({ libro, moneda, filtrado, columnas, filas }: Dat
           {filas.map((fila) => {
             const celda = fila.celdas[elegida];
             const cuentas = fila.cuentas.filter((c) => c.celdas[elegida].total !== '0');
-            const abre = varios || cuentas.length > 0;
+            const abre = !fila.informativa && (varios || cuentas.length > 0);
             const vista = abre && abiertas.has(fila.id);
             const frente = (
               <>
@@ -123,7 +123,7 @@ export function TablaResultado({ libro, moneda, filtrado, columnas, filas }: Dat
             return (
               <Fragment key={fila.id}>
                 {fila.seccion && <li className="er-tel-seccion"><h3>{fila.seccion}</h3></li>}
-                <li data-tel={fila.id} className={`er-tel-fila${fila.letra ? ' er-tel-sub' : ''}${fila.letra === 'F' ? ' er-final' : ''}`}>
+                <li data-tel={fila.id} className={`er-tel-fila${fila.letra ? ' er-tel-sub' : ''}${fila.letra === 'F' ? ' er-final' : ''}${fila.informativa ? ' er-tel-info' : ''}`}>
                   {abre ? <button type="button" className="er-tel-abrir" aria-expanded={vista} onClick={() => alternar(fila.id)}>{frente}<Flecha /></button>
                     : <div className="er-tel-abrir">{frente}</div>}
                   {vista && (

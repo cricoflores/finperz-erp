@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 import { formatearCentavos, nombreMes } from '../formato-dinero';
 import { Flecha } from './flecha';
-import { avisoDe, decimasEnTexto, mayuscula } from './modelo';
+import { avisoDe, decimasEnTexto, mayuscula, ultimoDia } from './modelo';
 
 type Texto = { titulo: string; detalle: ReactNode; accion?: { texto: string; href: string } };
 const listar = (partes: string[]) => (partes.length < 2 ? partes.join('') : `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}`);
@@ -13,10 +13,11 @@ const FIRMES = new Set(['mes_sin_ventas', 'reparto_partes_iguales']);
 function textoDe(aviso: AvisoResultado, columna: ColumnaEstadoResultados, { libro_id: libro, moneda }: EstadoResultados): Texto {
   const { mes } = columna;
   const importe = (centavos: unknown) => <span className="monto">{formatearCentavos(String(centavos), { moneda })}</span>;
-  const diario = {
-    texto: 'Ver en el Libro diario',
-    href: `/movimientos?${new URLSearchParams({ libro, desde: `${mes}-01`, hasta: ultimoDia(mes) })}`,
-  };
+  const enlaceDiario = (extra: Record<string, string> = {}) => `/movimientos?${new URLSearchParams({
+    libro, desde: `${mes}-01`, hasta: ultimoDia(mes), ...extra,
+  }).toString()}`;
+  const diario = { texto: 'Ver en el Libro diario', href: enlaceDiario() };
+  const abierto = columna.estado_periodo !== 'cerrado';
   switch (aviso.codigo) {
     case 'provisorio': {
       const cantidad = Number(aviso.cantidad);
@@ -41,7 +42,7 @@ function textoDe(aviso: AvisoResultado, columna: ColumnaEstadoResultados, { libr
       return {
         titulo: `Ventas sin turno${parte}`,
         detalle: <>Son {importe(aviso.importe_centavos)} que llegaron sin hora. Aparecen como «Sin turno».</>,
-        accion: diario,
+        accion: { texto: abierto ? 'Asignar turno' : 'Ver en el Libro diario', href: enlaceDiario({ turno_id: 'sin_turno' }) },
       };
     }
     case 'falta_asignar_sucursal': {
@@ -51,7 +52,7 @@ function textoDe(aviso: AvisoResultado, columna: ColumnaEstadoResultados, { libr
         titulo: `Falta asignar sucursal: ${codigos.length === 1 ? '1 cuenta' : `${codigos.length} cuentas`}`,
         detalle: `Son ventas o costos que deberían ser de una sola sucursal${
           nombres.length === codigos.length ? `: ${listar(nombres)}` : ''}. Mientras tanto se reparten según las ventas.`,
-        accion: diario,
+        accion: { texto: abierto ? 'Asignar sucursal' : 'Ver en el Libro diario', href: enlaceDiario({ sucursal_id: 'sin_asignar' }) },
       };
     }
     case 'falta_cargar_cargas_sociales': return {
@@ -74,14 +75,13 @@ function textoDe(aviso: AvisoResultado, columna: ColumnaEstadoResultados, { libr
         ))}.</>,
       };
     }
+    case 'ventas_netas_no_positivas': return {
+      titulo: aviso.mensaje || 'Las ventas netas del mes no son positivas (descuentos, devoluciones o anulaciones).',
+      detalle: null,
+    };
     // Un aviso que esta pantalla todavía no conoce se muestra con el texto del motor.
     default: return { titulo: aviso.mensaje || 'Hay algo para revisar en este mes', detalle: null };
   }
-}
-
-function ultimoDia(mes: string) {
-  const [anio, numero] = mes.split('-').map(Number);
-  return `${mes}-${new Date(Date.UTC(anio, numero, 0)).getUTCDate()}`;
 }
 
 // Lo que cambia cómo se leen los números queda siempre a la vista: no se puede plegar.
@@ -90,13 +90,24 @@ function AvisoFirme({ columna, estado }: { columna: ColumnaEstadoResultados; est
   const parejo = avisoDe(columna, 'reparto_partes_iguales');
   if (!sinVentas && !parejo) return null;
   const mes = nombreMes(columna.mes);
+  const sucursalesUsadas = columna.sucursales_usadas ?? [];
+  const turnosUsados = columna.turnos_usados ?? [];
   const alcances = ((parejo?.alcances ?? []) as string[]).filter((a) => a !== 'total').map((alcance) => {
     const [tipo, id] = alcance.split(':');
-    const nombre = (tipo === 'sucursal' ? estado.sucursales : estado.turnos).find((d) => d.id === id)?.nombre;
+    const usadas = tipo === 'sucursal' ? sucursalesUsadas : turnosUsados;
+    const catalogo = tipo === 'sucursal' ? estado.sucursales : estado.turnos;
+    const nombre = usadas.find((d) => d.id === id)?.nombre ?? catalogo.find((d) => d.id === id)?.nombre;
     return nombre ? `${tipo === 'turno' ? 'el turno ' : ''}${nombre}` : `${tipo === 'turno' ? 'un turno' : 'una sucursal'}`;
   });
-  const entre = !estado.sucursales.length ? 'los turnos'
-    : `las sucursales${estado.turnos.length ? ' y, dentro de cada sucursal, entre sus turnos' : ''}`;
+  const nombresSuc = sucursalesUsadas.map((d) => d.nombre);
+  const nombresTurno = turnosUsados.map((d) => d.nombre);
+  const lasSuc = nombresSuc.length === 1 ? `la sucursal ${nombresSuc[0]}` : `las sucursales ${listar(nombresSuc)}`;
+  const losTurnos = nombresTurno.length === 1 ? `el turno ${nombresTurno[0]}` : `los turnos ${listar(nombresTurno)}`;
+  const entre = nombresSuc.length
+    ? (nombresTurno.length
+      ? `${lasSuc} y, dentro de ${nombresSuc.length === 1 ? 'ella' : 'cada una'}, entre ${losTurnos}`
+      : lasSuc)
+    : nombresTurno.length ? losTurnos : 'las partes del negocio';
   const titulo = sinVentas
     ? `${mayuscula(mes)} no tiene ventas${parejo ? ': lo común se repartió en partes iguales' : ''}`
     : `En ${mes}, una parte de lo común se repartió en partes iguales`;

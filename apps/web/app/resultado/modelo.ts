@@ -8,10 +8,13 @@ type Importes = Omit<FilaCuentaResultado, 'cuenta_id' | 'codigo' | 'nombre'>;
 export type CeldaVista = { propio: string; comun: string; total: string; porcentaje: string };
 export type CuentaVista = { id: string; codigo: string; nombre: string; celdas: CeldaVista[] };
 export type FilaVista = {
-  id: string; nombre: string; seccion?: string; letra?: string; ayuda?: string; celdas: CeldaVista[]; cuentas: CuentaVista[];
+  id: string; nombre: string; seccion?: string; letra?: string; ayuda?: string; informativa?: boolean;
+  celdas: CeldaVista[]; cuentas: CuentaVista[];
 };
 // `mes` es nulo en la columna acumulada: el mayor se abre de a un mes.
 export type ColumnaVista = { mes: string | null; titulo: string; corto: string };
+
+const BRUTAS = ['ventas_salon', 'ventas_delivery', 'otros_ingresos_op'] as const;
 
 const SUBTOTAL_DE: Record<string, 'A' | 'B' | 'C' | 'D' | 'E'> = {
   Ingresos: 'A', 'Costo de ventas': 'B', 'Gastos fijos': 'C', Amortizaciones: 'D', 'Financieros e impuestos': 'E',
@@ -58,6 +61,20 @@ export function armarFilas(estado: EstadoResultados): { columnas: ColumnaVista[]
   // Un renglón o una cuenta puede estar en un mes y faltar en otro.
   const renglones = new Map(datos.flatMap((columna) => columna.renglones.map((r) => [r.codigo, r] as const)));
   const lista = [...renglones.values()];
+  const brutas = (): FilaVista => ({
+    id: 'brutas', nombre: 'Ingresos antes de deducciones', informativa: true, cuentas: [],
+    celdas: datos.map((columna) => {
+      const sumar = (clave: 'propio_centavos' | 'repartido_centavos' | 'total_centavos') =>
+        BRUTAS.reduce((suma, codigo) => suma + BigInt(columna.renglones.find((r) => r.codigo === codigo)?.[clave] ?? '0'), 0n);
+      const propio = sumar('propio_centavos');
+      const comun = sumar('repartido_centavos');
+      const total = sumar('total_centavos');
+      return {
+        propio: propio.toString(), comun: comun.toString(), total: total.toString(),
+        porcentaje: decimasEnTexto(margenDecimas(total, BigInt(columna.ingresos_netos_centavos))),
+      };
+    }),
+  });
   const filas = lista.flatMap(({ codigo, nombre, seccion }, i) => {
     const deColumna = datos.map((columna) => columna.renglones.find((r) => r.codigo === codigo));
     const cuentas = new Map(deColumna.flatMap((r) => r?.cuentas ?? []).map((c) => [c.cuenta_id, c]));
@@ -71,7 +88,8 @@ export function armarFilas(estado: EstadoResultados): { columnas: ColumnaVista[]
       })),
     };
     const letra = SUBTOTAL_DE[seccion];
-    return letra && lista[i + 1]?.seccion !== seccion ? [fila, subtotal(letra)] : [fila];
+    const conSubtotal = letra && lista[i + 1]?.seccion !== seccion ? [fila, subtotal(letra)] : [fila];
+    return codigo === 'otros_ingresos_op' ? [...conSubtotal, brutas()] : conSubtotal;
   });
   const columnas = datos.map((columna): ColumnaVista => (columna === estado.acumulado
     ? { mes: null, titulo: 'Acumulado', corto: 'Total' }
@@ -81,3 +99,8 @@ export function armarFilas(estado: EstadoResultados): { columnas: ColumnaVista[]
 
 export const avisoDe = (columna: ColumnaEstadoResultados, codigo: string): AvisoResultado | undefined =>
   columna.avisos.find((aviso) => aviso.codigo === codigo);
+
+export function ultimoDia(mes: string) {
+  const [anio, numero] = mes.split('-').map(Number);
+  return `${mes}-${new Date(Date.UTC(anio, numero, 0)).getUTCDate()}`;
+}
