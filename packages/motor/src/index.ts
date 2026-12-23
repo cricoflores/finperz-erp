@@ -76,10 +76,14 @@ const renglonEnCentavos = z.union([
   z.strictObject({
     cuenta_id: identificador, debe: centavos, cotizacion_id: cotizacionUsada,
     socio_id: identificador.optional(), beneficiario_retiro_id: identificador.optional(),
+    sucursal_id: identificador.nullable().optional(), turno_id: identificador.nullable().optional(),
+    comun_confirmado: z.boolean().optional(), motivo_comun: z.string().trim().max(300).nullable().optional(),
   }),
   z.strictObject({
     cuenta_id: identificador, haber: centavos, cotizacion_id: cotizacionUsada,
     socio_id: identificador.optional(), beneficiario_retiro_id: identificador.optional(),
+    sucursal_id: identificador.nullable().optional(), turno_id: identificador.nullable().optional(),
+    comun_confirmado: z.boolean().optional(), motivo_comun: z.string().trim().max(300).nullable().optional(),
   }),
 ]);
 const importe = z.string().trim().max(24);
@@ -87,10 +91,14 @@ const renglonEscrito = z.union([
   z.strictObject({
     cuenta_id: identificador, debe: importe, cotizacion_id: cotizacionUsada,
     socio_id: identificador.optional(), beneficiario_retiro_id: identificador.optional(),
+    sucursal_id: identificador.nullable().optional(), turno_id: identificador.nullable().optional(),
+    comun_confirmado: z.boolean().optional(), motivo_comun: z.string().trim().max(300).nullable().optional(),
   }),
   z.strictObject({
     cuenta_id: identificador, haber: importe, cotizacion_id: cotizacionUsada,
     socio_id: identificador.optional(), beneficiario_retiro_id: identificador.optional(),
+    sucursal_id: identificador.nullable().optional(), turno_id: identificador.nullable().optional(),
+    comun_confirmado: z.boolean().optional(), motivo_comun: z.string().trim().max(300).nullable().optional(),
   }),
 ]);
 
@@ -444,6 +452,8 @@ const datosComando = {
     fecha: z.iso.date(),
     saldo_contado_centavos: centavos,
     motivo: textoCorto(300).optional(),
+    sucursal_id: identificador.nullable().optional(),
+    turno_id: identificador.nullable().optional(),
   }),
   configurar_medio_pago: z.strictObject({
     libro_id: identificador,
@@ -511,8 +521,14 @@ const datosComando = {
     socio_id: identificador.optional(),
     beneficiario_retiro_id: identificador.optional(),
     clasificacion_retiro: clasificacionSalidaPersona.optional(),
+    sucursal_id: identificador.nullable().optional(),
+    turno_id: identificador.nullable().optional(),
+    comun_confirmado: z.boolean().optional(),
+    motivo_comun: z.string().trim().max(300).nullable().optional(),
   }).superRefine((datos, ctx) => {
     const esPersona = Boolean(datos.socio_id || datos.beneficiario_retiro_id);
+    const tieneDimensiones = datos.sucursal_id !== undefined || datos.turno_id !== undefined
+      || datos.comun_confirmado !== undefined || datos.motivo_comun !== undefined;
     if (datos.campo_regla_fudo && !datos.ensenar_regla) {
       ctx.addIssue({ code: 'custom', path: ['ensenar_regla'], message: 'indicá el proveedor o el texto del comentario' });
     }
@@ -521,7 +537,11 @@ const datosComando = {
     )) {
       ctx.addIssue({ code: 'custom', path: ['contrapartida_id'], message: 'elegí la cuenta de la propuesta' });
     }
-    if (!esPersona && !datos.contrapartida_id && !datos.cliente_cuenta_id && !datos.costo_centavos && !datos.aprobar_revision_propina) {
+    if (datos.ensenar_regla !== undefined && !datos.contrapartida_id) {
+      ctx.addIssue({ code: 'custom', path: ['contrapartida_id'], message: 'elegí la cuenta para enseñar la regla' });
+    }
+    if (!esPersona && !datos.contrapartida_id && !datos.cliente_cuenta_id && !datos.costo_centavos
+      && !datos.aprobar_revision_propina && !tieneDimensiones) {
       ctx.addIssue({ code: 'custom', path: ['contrapartida_id'], message: 'es obligatorio' });
     }
   }),

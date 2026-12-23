@@ -68,6 +68,10 @@ const operacionesMcp = {
     beneficiario_retiro_id: id.optional(),
     clasificacion_retiro: z.enum(['retiro', 'anticipo_utilidades', 'prestamo', 'sueldo']).optional(),
     confirmar: z.literal(true).optional(),
+    sucursal_id: id.nullable().optional(),
+    turno_id: id.nullable().optional(),
+    comun_confirmado: z.boolean().optional(),
+    motivo_comun: z.string().trim().max(300).nullable().optional(),
   }), (actor, d, clave) => ejecutarComando(actor, 'corregir_propuesta', clave, d), true),
   registrar_asiento: operacion(z.strictObject({
     ...libro, fecha: z.iso.date().optional(), tipo: z.enum(['apertura', 'manual']), motivo: z.string(),
@@ -75,10 +79,14 @@ const operacionesMcp = {
       z.strictObject({
         cuenta_id: id, debe: z.string(), cotizacion_id: z.string().optional(),
         socio_id: id.optional(), beneficiario_retiro_id: id.optional(),
+        sucursal_id: id.nullable().optional(), turno_id: id.nullable().optional(),
+        comun_confirmado: z.boolean().optional(), motivo_comun: z.string().trim().max(300).nullable().optional(),
       }),
       z.strictObject({
         cuenta_id: id, haber: z.string(), cotizacion_id: z.string().optional(),
         socio_id: id.optional(), beneficiario_retiro_id: id.optional(),
+        sucursal_id: id.nullable().optional(), turno_id: id.nullable().optional(),
+        comun_confirmado: z.boolean().optional(), motivo_comun: z.string().trim().max(300).nullable().optional(),
       }),
     ])).min(2).max(1000),
   }), (actor, d, clave) => registrarAsiento(actor, clave, d), true),
@@ -127,6 +135,7 @@ const operacionesMcp = {
   }), (actor, d, clave) => importarFudo(actor, clave, d), true),
   registrar_arqueo_caja: operacion(z.strictObject({
     ...libro, fecha: z.iso.date(), saldo_contado_centavos: z.string(), motivo: z.string().optional(),
+    sucursal_id: id.nullable().optional(), turno_id: id.nullable().optional(),
   }), (actor, d, clave) => ejecutarComando(actor, 'registrar_arqueo_caja', clave, d), true),
   importar_movimientos_mp: operacion(z.strictObject({
     ...libro, billetera_id: id, nombre_archivo: z.string(), contenido: z.string().max(5_000_000),
