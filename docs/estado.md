@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 23/12/2026, después de mergear #276.
+- **Actualizado:** 23/12/2026, después de mergear #281.
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -14,6 +14,7 @@
 ## Mergeado el 23/12
 | Qué | Issue | PR | Commit en `main` |
 |---|---|---|---|
+| EERR 7b-1 · Quién aporta, origen de lo común y compras comunes (motor, API y MCP) | #278 | #281 | `4a8d43cb64d1` |
 | EERR 6c · Ver y filtrar lo que falta asignar en el Libro diario | #271 | #276 | `241f8ca47f09` |
 | Estado del proyecto (solo docs) | — | #277 | `43dd7c411c2e` |
 | EERR 4b · Sucursal, turno y compra común en la planilla de movimientos y su lote (motor y base) | #266 | #273 | `4d6339551632` |
@@ -124,19 +125,18 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
-| #278 | EERR 7b-1 · Quién aporta, origen de lo común y compras comunes (motor, API y MCP) | Prog - Deepseek 1214 2 | Asignada; en programación |
-| #279 | EERR 7b-2 · Quién aporta a la utilidad y de dónde sale lo común (pantalla de Resultado) | — | Espera a 7b-1 (#278) |
+| #279 | EERR 7b-2 · Quién aporta a la utilidad y de dónde sale lo común (pantalla de Resultado) | Prog - Deepseek 1214 | Asignada; en curso |
 | 6b (sin ficha) | EERR 6b · Sucursal, turno y compra común en planilla y lote (maqueta) | — | Maqueta en PR #274, aprobada por los revisores; espera el visto bueno de Cristian y no se programa hasta entonces; después salen las fichas 6b-1 «Importar planilla» y 6b-2 «Lote en la Bandeja» |
-| #238 | Estado de resultados por sucursal y turno: estructura, reparto y maqueta | — | Mergeadas 1 (#241), 2a (#254), 2b (#256), 3 (#260), 4a (#261), 5 (#257), 7a (#268), 4b (#266), 6a (#267) y 6c (#271); 7b partida en 7b-1 (#278, motor, API y MCP), en programación con Prog - Deepseek 1214 2, y 7b-2 (#279, pantalla), que espera a 7b-1; maqueta de 6b aprobada por los revisores (PR #274), esperando el visto bueno de Cristian, y después salen las fichas 6b-1 y 6b-2; pregunta abierta para Cristian sobre «Pendiente de repartir» en propinas |
+| #238 | Estado de resultados por sucursal y turno: estructura, reparto y maqueta | — | Mergeadas 1 (#241), 2a (#254), 2b (#256), 3 (#260), 4a (#261), 5 (#257), 7a (#268), 4b (#266), 6a (#267), 6c (#271) y 7b-1 (#278); 7b-2 (#279, pantalla) asignada a Prog - Deepseek 1214 y en curso; maqueta de 6b aprobada por los revisores (PR #274), esperando el visto bueno de Cristian, y después salen las fichas 6b-1 y 6b-2; pregunta abierta para Cristian sobre «Pendiente de repartir» en propinas |
 
 Sobre el menú con módulos nuevos (#237), para quien retome:
 - **Decisiones de Cristian del 22/12:** maqueta aprobada (PR #239); ocultar módulos es solo del dueño y vale para toda la empresa.
 - **Programación:** #242 (menú, PR #249), #243 (Inicio, PR #248), #244 (base y permisos, PR #250) y #245 (pantalla «Personalizar menú» y menú filtrado, PR #252) ya están mergeadas; #237 quedó completa y cerrada.
 
 Sobre el estado de resultados por sucursal y turno (#238), para quien retome:
-- **Aprobado por Cristian el 22/12:** ver decisiones arriba; la maqueta es el PR #240 y el modelo de sucursales, turnos y reparto quedó aprobado. La ficha 1 (#241, plan de cuentas ampliado y `renglon_resultado`) ya está mergeada (PR #247, `25dd3b5`); la 2a (#254, sucursales, turnos, cajas de Fudo y foto al cerrar el mes) también (PR #255, `4f6164a`); la 2b (#256, sucursal y turno en cada ingreso o gasto y compra común con motivo) también (PR #259, `5807d50`); la 3 (#260, cálculo y margen único; PR #264, `0d72e50`) también; la 4a (#261, entrada de datos; PR #263, `7304e59`, con migración `20261224140000_entrada_dimensiones.sql`) también; la 5 (#257, pantalla «Sucursales y turnos») también (PR #262, `66fa81a`); la 7a (#268, pantalla de Resultado con varios meses, sucursal y turno; PR #272, `b6cb034`) también; la 4b (#266, planilla y lote; PR #273, `4d63395`, con migración `20261224170000_planilla_dimensiones.sql`) también; la 6a (#267, Libro diario; PR #270, `4c1d560`) también; y la 6c (#271, ver y filtrar lo que falta asignar en el Libro diario; PR #276, `241f8ca`) también. La maqueta de la 6b (sucursal, turno y compra común en planilla y lote) está en el PR #274, aprobada por los revisores y esperando el visto bueno de Cristian; no se programa hasta que Cristian la apruebe. Después salen dos fichas: 6b-1 «Importar planilla» y 6b-2 «Lote en la Bandeja». La 7b quedó partida en dos: la 7b-1 (#278, motor, API y MCP, asignada a Prog - Deepseek 1214 2) está en programación, y la 7b-2 (#279, pantalla de Resultado) espera a la 7b-1.
+- **Aprobado por Cristian el 22/12:** ver decisiones arriba; la maqueta es el PR #240 y el modelo de sucursales, turnos y reparto quedó aprobado. La ficha 1 (#241, plan de cuentas ampliado y `renglon_resultado`) ya está mergeada (PR #247, `25dd3b5`); la 2a (#254, sucursales, turnos, cajas de Fudo y foto al cerrar el mes) también (PR #255, `4f6164a`); la 2b (#256, sucursal y turno en cada ingreso o gasto y compra común con motivo) también (PR #259, `5807d50`); la 3 (#260, cálculo y margen único; PR #264, `0d72e50`) también; la 4a (#261, entrada de datos; PR #263, `7304e59`, con migración `20261224140000_entrada_dimensiones.sql`) también; la 5 (#257, pantalla «Sucursales y turnos») también (PR #262, `66fa81a`); la 7a (#268, pantalla de Resultado con varios meses, sucursal y turno; PR #272, `b6cb034`) también; la 4b (#266, planilla y lote; PR #273, `4d63395`, con migración `20261224170000_planilla_dimensiones.sql`) también; la 6a (#267, Libro diario; PR #270, `4c1d560`) también; la 6c (#271, ver y filtrar lo que falta asignar en el Libro diario; PR #276, `241f8ca`) también; y la 7b-1 (#278, motor, API y MCP; PR #281, `4a8d43c`) también. La maqueta de la 6b (sucursal, turno y compra común en planilla y lote) está en el PR #274, aprobada por los revisores y esperando el visto bueno de Cristian; no se programa hasta que Cristian la apruebe. Después salen dos fichas: 6b-1 «Importar planilla» y 6b-2 «Lote en la Bandeja». La 7b-2 (#279, pantalla de Resultado) está asignada a Prog - Deepseek 1214 y en curso.
 - **Criterio 11 de #256 (reversas):** la reversa copia las dimensiones del asiento y un asiento revertido no se puede reasignar de sucursal o turno.
-- **7b partida en dos:** la 7b-1 (#278, motor, API y MCP; Prog - Deepseek 1214 2) está en programación; la 7b-2 (#279, pantalla de Resultado) espera a la 7b-1. Sigue pendiente definir con Cristian cómo se elige el renglón de una cuenta propia; hoy hereda el del padre.
+- **7b-1 mergeada (PR #281, sin migraciones):** el motor, la API y MCP devuelven quién aporta a la utilidad neta por sucursal y turno, de dónde sale la parte de lo común (con filtro), las compras comunes por mes y las sucursales y turnos usados por mes; suma el aviso `ventas_netas_no_positivas`. Sigue pendiente definir con Cristian cómo se elige el renglón de una cuenta propia; hoy hereda el del padre.
 - **Preguntas abiertas para Cristian:** qué muestra «Pendiente de repartir» en propinas. Opción 1, recomendada: el saldo que se le debe al personal, con lo que quedó de meses anteriores. Opción 2: solo el neto del período, con ese nombre. Todavía sin respuesta.
 - **Criterios de la partición final:** la marca de compra común vale solo para mercadería (`5.1.01`), y el motivo es obligatorio solo cuando está elegida; en propinas va «Pendiente de repartir» en lugar de «Neto en propinas»; con ingresos netos en cero el margen muestra «—» también en Inicio; el Resultado no lleva cuadro de medios de cobro (ese dato está en Inicio). La tasa municipal (`5.4.04`) queda en `impuestos_directos_venta` y su base está pendiente de validar con fuente oficial.
 
@@ -177,6 +177,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - Las maquetas de R1 `03-bandeja` y `05-resultado` muestran la propina como automática y quedaron viejas después de D-011.
 - Unificar `Destino` y `DestinoProximo` en `menu-lateral.tsx` cuando R2 active los subniveles de «Mis tenencias».
 - Subir logos propios de cada empresa: hoy el distintivo son iniciales de color porque no hay columna ni storage de logos.
+- **7b-1, opcionales anotados:** una sucursal o un turno inactivo cuyos importes se compensan entre meses queda visible con todo en 0; en un mes cerrado, las sucursales se muestran con su nombre actual, no con el que tenían al cerrar.
 
 ## Entornos
 - **Prueba:**
