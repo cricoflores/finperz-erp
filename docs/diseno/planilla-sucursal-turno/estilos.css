@@ -660,6 +660,11 @@ a.menu-item[aria-current]:hover { background: var(--ink); }
 .problema .ico { inline-size: 15px; block-size: 15px; margin-top: 3px; color: var(--negativo); }
 .problema strong { font-weight: 500; }
 .estado-ya { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: .8125rem; line-height: 1.3rem; }
+.planilla-incluir { white-space: nowrap; }
+.planilla-incluir[aria-pressed="true"] { color: var(--ink); }
+.tabla-planilla tbody.fila-incluida { background: var(--piedra); }
+.tabla-planilla tbody.fila-incluida .fila-datos td:first-child,
+.tabla-planilla tbody.fila-incluida .fila-estado td { box-shadow: inset 3px 0 0 var(--fuego); }
 
 /* ===== 3 · Bandeja y lote ===== */
 .lote-importado { padding: 22px 24px 20px; gap: 14px; }
@@ -954,7 +959,10 @@ a.menu-item[aria-current]:hover { background: var(--ink); }
   .tabla-planilla tbody.fila-problema .fila-datos td:first-child,
   .tabla-planilla tbody.fila-problema .fila-estado td,
   .tabla-planilla tbody.fila-repetida .fila-datos td:first-child,
-  .tabla-planilla tbody.fila-repetida .fila-estado td { box-shadow: none; }
+  .tabla-planilla tbody.fila-repetida .fila-estado td,
+  .tabla-planilla tbody.fila-incluida .fila-datos td:first-child,
+  .tabla-planilla tbody.fila-incluida .fila-estado td { box-shadow: none; }
+  .tabla-planilla tbody.fila-incluida { border-inline-start-color: var(--fuego); }
   .tabla-planilla tbody.fila tr.fila-estado { display: block; }
   .tabla-planilla tbody.fila tr.fila-estado td {
     margin-top: 10px;

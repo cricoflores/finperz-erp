@@ -81,12 +81,15 @@
     { id: "mapeo", n: "1 · Mapeo" },
     { id: "vista-previa", n: "2 · Vista previa" },
     { id: "ya-importada", n: "3 · Ya importada" },
+    { id: "ya-importada-incluida", n: "3b · Ya importada incluida" },
     { id: "lote", n: "4 · Lote" },
     { id: "lote-comun", n: "5 · Lote común" },
+    { id: "lote-comun-otra-cuenta", n: "5b · Común con gasto" },
     { id: "lote-error", n: "6 · Lote con error" },
     { id: "lote-otra-cuenta", n: "7 · Otra cuenta" },
     { id: "un-local", n: "8 · Un local" },
-    { id: "un-local-mapeo", n: "8b · Mapeo de un local" }
+    { id: "un-local-mapeo", n: "8b · Mapeo de un local" },
+    { id: "un-local-vista-previa", n: "8c · Vista previa de un local" }
   ];
 
   // Datos inventados.
@@ -96,7 +99,7 @@
     { id: "ventas", codigo: "4.1.01", nombre: "Ventas", grupo: "Ingresos", tipo: "venta" },
     { id: "mercaderias", codigo: "5.1.01", nombre: "Mercaderías", grupo: "Costo de ventas", tipo: "mercaderia" },
     { id: "alquileres", codigo: "5.3.01", nombre: "Alquileres", grupo: "Gastos", tipo: "gasto" },
-    { id: "otros", codigo: "5.9.01", nombre: "Otros gastos", grupo: "Gastos", tipo: "gasto" },
+    { id: "gastos_varios", codigo: "5.3.07", nombre: "Gastos varios", grupo: "Gastos", tipo: "gasto" },
     { id: "pasivo", codigo: "2.1.01.01", nombre: "Cuentas a pagar", grupo: "Pasivo", tipo: "pasivo" }
   ];
   var CUENTAS_POR_ID = {};
@@ -109,13 +112,19 @@
     var signo = centavos < 0 ? "−" : (conSigno && centavos > 0 ? "+" : "");
     return (signo ? signo + "\u00a0" : "") + "$ " + entero + "," + ("0" + (abs % 100)).slice(-2);
   }
+  function contar(n, uno, varios) { return n + " " + (n === 1 ? uno : varios); }
 
   var MUESTRA_PLANILLA = [
     { "Día": "03/11/2026", "Concepto": "Alquiler del local Centro", "Monto": "-150000", "Medio": "Banco Norte", "Local": "Centro", "Turno": "", "¿Común?": "No", "Motivo común": "", "Aclaración": "Noviembre" },
     { "Día": "04/11/2026", "Concepto": "Compra de café en grano", "Monto": "-48000", "Medio": "Caja", "Local": "", "Turno": "", "¿Común?": "Sí", "Motivo común": "Se compra junto para los dos locales", "Aclaración": "" },
     { "Día": "05/11/2026", "Concepto": "Pan para el salón", "Monto": "-20000", "Medio": "Caja", "Local": "Norte", "Turno": "Mañana", "¿Común?": "No", "Motivo común": "", "Aclaración": "Proveedor del barrio" },
     { "Día": "06/11/2026", "Concepto": "Seguro del local", "Monto": "-30000", "Medio": "Banco Norte", "Local": "Sur", "Turno": "", "¿Común?": "No", "Motivo común": "", "Aclaración": "Vence en diciembre" },
-    { "Día": "10/11/2026", "Concepto": "Cobro de catering", "Monto": "850000", "Medio": "Mercado Pago", "Local": "Centro", "Turno": "Mañana", "¿Común?": "No", "Motivo común": "", "Aclaración": "" }
+    { "Día": "10/11/2026", "Concepto": "Cobro de catering", "Monto": "85000", "Medio": "Mercado Pago", "Local": "Centro", "Turno": "Mañana", "¿Común?": "No", "Motivo común": "", "Aclaración": "" }
+  ];
+  var MUESTRA_UN_LOCAL = [
+    { "Día": "03/11/2026", "Concepto": "Alquiler del local", "Monto": "-45000", "Medio": "Banco Norte", "Aclaración": "Noviembre" },
+    { "Día": "04/11/2026", "Concepto": "Compra de café y leche", "Monto": "-12850", "Medio": "Caja", "Aclaración": "" },
+    { "Día": "05/11/2026", "Concepto": "Cobro de catering", "Monto": "85000", "Medio": "Mercado Pago", "Aclaración": "" }
   ];
 
   var PREVIEW_ROWS = [
@@ -127,9 +136,15 @@
     { linea: 7, fecha: "09/11/2026", motivo: "Gasto sin marca", importe: -500000, medio: "Mercado Pago", sucursal: "Total", turno: "Total", comun: "tal vez", comunMala: true, estado: "problema", problema: "No se entiende si es compra común «tal vez». Usá «Sí» o «No» (o dejalo vacío)." },
     { linea: 8, fecha: "10/11/2026", motivo: "Cobro de catering", importe: 8500000, medio: "Mercado Pago", sucursal: "Centro", turno: "Mañana", comun: "No", estado: "lista" }
   ];
+  var PREVIEW_ROWS_UN_LOCAL = [
+    { linea: 2, fecha: "03/11/2026", motivo: "Alquiler del local", importe: -4500000, medio: "Banco Norte", estado: "lista" },
+    { linea: 3, fecha: "04/11/2026", motivo: "Compra de café y leche", importe: -1285000, medio: "Caja", estado: "lista" },
+    { linea: 4, fecha: "05/11/2026", motivo: "Cobro de catering", importe: 8500000, medio: "Mercado Pago", estado: "lista" }
+  ];
   var TEXTO_YA = "Ya estaba cargada: queda como está, sin la sucursal, el turno ni la marca de este archivo. Cambialos en la Bandeja (si sigue pendiente) o en el Libro diario («Cambiar»).";
+  var TEXTO_YA_INCLUIDA = "Se carga como un movimiento nuevo, con la sucursal, el turno y la marca de este archivo.";
   var YA_ROWS = [
-    { linea: 2, fecha: "03/11/2026", motivo: "Alquiler del local Centro", importe: -15000000, medio: "Banco Norte", estado: "ya_importada" },
+    { linea: 2, fecha: "03/11/2026", motivo: "Alquiler del local Centro", importe: -15000000, medio: "Banco Norte", sucursal: "Centro", turno: "Total", comun: "No", estado: "ya_importada" },
     { linea: 5, fecha: "06/11/2026", motivo: "Seguro del local", importe: -3000000, medio: "Banco Norte", sucursal: "Centro", turno: "Total", comun: "No", estado: "lista" },
     { linea: 6, fecha: "07/11/2026", motivo: "Compra de leche", importe: -900000, medio: "Caja", sucursal: "Total", turno: "Total", comun: "Común a todos los locales", motivoComun: "Mismo motivo", estado: "lista" },
     { linea: 7, fecha: "09/11/2026", motivo: "Gasto sin marca", importe: -500000, medio: "Mercado Pago", sucursal: "Total", turno: "Total", comun: "No", estado: "lista" }
@@ -194,7 +209,7 @@
         (esBandeja ? '<span class="menu-num" aria-hidden="true">' + num + "</span>" : "") + "</a>";
     }
     if (x.id === "importar-planilla") {
-      var esImport = est.vista === "mapeo" || est.vista === "vista-previa" || est.vista === "ya-importada" || est.vista === "un-local-mapeo";
+      var esImport = est.vista === "mapeo" || est.vista === "vista-previa" || est.vista === "ya-importada" || est.vista === "ya-importada-incluida" || est.vista === "un-local-mapeo" || est.vista === "un-local-vista-previa";
       var hrefImport = est.modoLocal ? "#un-local-mapeo" : "#mapeo";
       return '<a class="' + clase + '" href="' + hrefImport + '"' + (esImport ? ' aria-current="page"' : "") + ">" + icono + nombre + "</a>";
     }
@@ -304,7 +319,8 @@
     var rolPorCol = {};
     m.campos.forEach(function (f) { if (f.valor) rolPorCol[f.valor] = f.chip; });
     var colsMuestra = m.columnas.filter(function (c) { return c !== "Aclaración"; });
-    var filasMuestra = (m.unLocal ? MUESTRA_PLANILLA.slice(0, 3) : MUESTRA_PLANILLA).map(function (fila) {
+    var filasFuente = m.unLocal ? MUESTRA_UN_LOCAL : MUESTRA_PLANILLA;
+    var filasMuestra = filasFuente.map(function (fila) {
       return "<tr>" + colsMuestra.map(function (col) {
         var valor = fila[col];
         var rol = rolPorCol[col];
@@ -347,11 +363,11 @@
           "<thead><tr>" + colsMuestra.map(function (col) {
             return '<th scope="col">' + esc(col) + ' <span class="marca-col">' + esc(rolPorCol[col] || "") + "</span></th>";
           }).join("") + "</tr></thead><tbody>" + filasMuestra + "</tbody></table></div>" +
-        '<p class="ayuda">' + (m.unLocal ? "Mostramos las 3 filas." : "Mostramos las primeras " + MUESTRA_PLANILLA.length + " filas. En la vista previa ves todas.") + "</p>" +
+        '<p class="ayuda">' + (m.unLocal ? "Mostramos las " + filasFuente.length + " filas." : "Mostramos las primeras " + filasFuente.length + " filas. En la vista previa ves todas.") + "</p>" +
       "</section>" +
       '<div class="acciones-pasos">' +
         '<button class="boton boton--secundario" type="button" data-note="Volver al paso anterior es igual que hoy.">Volver</button>' +
-        '<button class="boton boton--fuego" type="button" data-ir="' + (m.unLocal ? "un-local" : "vista-previa") + '" id="ver-preview"' + (error ? " disabled" : "") + ">" + (m.unLocal ? "Ir a la bandeja de un local" : "Ver la vista previa") + "</button>" +
+        '<button class="boton boton--fuego" type="button" data-ir="' + (m.unLocal ? "un-local-vista-previa" : "vista-previa") + '" id="ver-preview"' + (error ? " disabled" : "") + ">Ver la vista previa</button>" +
       "</div>" +
     "</div>";
   }
@@ -369,16 +385,20 @@
     return '<td data-etiqueta="' + esc(etiqueta) + '"' + (clase ? ' class="' + clase + '"' : "") + ">" + contenido + "</td>";
   }
 
-  function filaPreviewHtml(f) {
+  function filaPreviewHtml(f, opciones) {
+    opciones = opciones || {};
+    var unLocal = !!opciones.unLocal;
+    var incluida = !!opciones.incluida && f.estado === "ya_importada";
     var esProblema = f.estado === "problema";
     var esYa = f.estado === "ya_importada";
-    var clase = "fila" + (esProblema ? " fila-problema" : esYa ? " fila-repetida" : "");
-    var suc = esYa ? "—" : (f.sucursal || "Total");
-    var tur = esYa ? "—" : (f.turno || "Total");
-    var sucHtml = f.sucursalMala ? '<span class="celda-mala">' + esc(suc) + "</span>" : esc(suc);
+    var clase = "fila" + (esProblema ? " fila-problema" : esYa ? " fila-repetida" + (incluida ? " fila-incluida" : "") : "");
+    var ocultarYa = esYa && !incluida;
+    var suc = ocultarYa ? "—" : (f.sucursal || "Total");
+    var tur = ocultarYa ? "—" : (f.turno || "Total");
+    var sucHtml = f.sucursalMala && !ocultarYa ? '<span class="celda-mala">' + esc(suc) + "</span>" : esc(suc);
     var turHtml = esc(tur);
     var comunHtml;
-    if (esYa) comunHtml = "—";
+    if (ocultarYa) comunHtml = "—";
     else if (f.comun === "Común a todos los locales") {
       comunHtml = '<span class="celda-comun"><strong>' + esc(f.comun) + "</strong>" + (f.motivoComun ? "<small>" + esc(f.motivoComun) + "</small>" : "") + "</span>";
     } else {
@@ -388,10 +408,19 @@
     if (esProblema) {
       estadoHtml = '<div class="problema">' + ico("alerta") + "<span><strong>Línea " + f.linea + " («" + esc(f.motivo) + "»):</strong> " + esc(f.problema) + "</span></div>";
     } else if (esYa) {
-      estadoHtml = '<div class="estado-ya"><span class="estado-repetida">Ya importada</span><span>' + esc(TEXTO_YA) + "</span></div>";
+      var textoYa = incluida ? TEXTO_YA_INCLUIDA : TEXTO_YA;
+      var botonIncluir = '<button type="button" class="enlace-boton planilla-incluir" aria-pressed="' + (incluida ? "true" : "false") +
+        '" aria-label="Incluir igual la fila ' + f.linea + '" data-ir="' + (incluida ? "ya-importada" : "ya-importada-incluida") + '">' +
+        (incluida ? "Se incluye igual ✓" : "Incluir igual") + "</button>";
+      estadoHtml = '<div class="estado-ya"><span class="estado-repetida">Ya importada</span><span>' + esc(textoYa) + "</span>" + botonIncluir + "</div>";
     } else {
       estadoHtml = '<span class="estado-lista">' + ico("check") + "Lista</span>";
     }
+    var dims = unLocal ? "" :
+      celda("Sucursal", sucHtml) +
+      celda("Turno", turHtml) +
+      celda("Compra común", comunHtml);
+    var columnas = unLocal ? 5 : 8;
     return '<tbody class="' + clase + '">' +
       '<tr class="fila-datos">' +
         celda("Fila", String(f.linea), "fila-num") +
@@ -399,45 +428,58 @@
         celda("Motivo", esc(f.motivo)) +
         celda("Importe", '<span class="monto' + (f.importe < 0 ? " negativo" : "") + '">' + pesos(f.importe, true) + "</span>", "num") +
         celda("Cuenta o medio de pago", esc(f.medio)) +
-        celda("Sucursal", sucHtml) +
-        celda("Turno", turHtml) +
-        celda("Compra común", comunHtml) +
+        dims +
       "</tr>" +
-      '<tr class="fila-estado"><td colspan="8"><div class="estado-contenido"><span class="estado-etiqueta">Qué encontramos</span><div class="estado-texto">' + estadoHtml + "</div></div></td></tr>" +
+      '<tr class="fila-estado"><td colspan="' + columnas + '"><div class="estado-contenido"><span class="estado-etiqueta">Qué encontramos</span><div class="estado-texto">' + estadoHtml + "</div></div></td></tr>" +
     "</tbody>";
   }
 
   function renderPreviewHtml(tipo) {
-    var esYa = tipo === "ya-importada";
-    var filas = esYa ? YA_ROWS : PREVIEW_ROWS;
+    var unLocal = tipo === "un-local-vista-previa";
+    var esYa = tipo === "ya-importada" || tipo === "ya-importada-incluida";
+    var incluida = tipo === "ya-importada-incluida";
+    var filas = unLocal ? PREVIEW_ROWS_UN_LOCAL : esYa ? YA_ROWS : PREVIEW_ROWS;
     var listas = filas.filter(function (f) { return f.estado === "lista"; }).length;
     var problemas = filas.filter(function (f) { return f.estado === "problema"; }).length;
     var yaImportadas = filas.filter(function (f) { return f.estado === "ya_importada"; }).length;
-    var resumen = esYa ? listas + " listas · " + yaImportadas + " ya importada" : listas + " listas · " + problemas + " con problemas";
+    var resumen = [
+      contar(listas, "lista", "listas"),
+      contar(yaImportadas, "ya importada", "ya importadas"),
+      contar(problemas, "con problema", "con problemas")
+    ].join(" · ");
+    var aImportar = listas + (incluida ? 1 : 0);
     var filasLeidas = filas.length + " filas leídas";
+    var colgroup = unLocal
+      ? '<colgroup><col class="col-fila"><col class="col-fecha"><col class="col-motivo"><col class="col-importe"><col class="col-medio"></colgroup>'
+      : '<colgroup><col class="col-fila"><col class="col-fecha"><col class="col-motivo"><col class="col-importe"><col class="col-medio"><col class="col-sucursal"><col class="col-turno"><col class="col-comun"></colgroup>';
+    var thead = unLocal
+      ? '<thead><tr><th scope="col">Fila</th><th scope="col">Fecha</th><th scope="col">Motivo</th><th scope="col" class="num">Importe</th><th scope="col">Cuenta o medio de pago</th></tr></thead>'
+      : '<thead><tr><th scope="col">Fila</th><th scope="col">Fecha</th><th scope="col">Motivo</th><th scope="col" class="num">Importe</th><th scope="col">Cuenta o medio de pago</th><th scope="col">Sucursal</th><th scope="col">Turno</th><th scope="col">Compra común</th></tr></thead>';
+    var ayudaEspecial = "";
+    if (!unLocal) {
+      if (esYa && !incluida) ayudaEspecial = '<p class="ayuda">Las celdas «—» son datos del archivo que no se aplican a una fila ya cargada.</p>';
+      else if (!esYa) ayudaEspecial = '<p class="ayuda">En Sucursal y Turno, una celda vacía o «Total» se muestra «Total».</p>';
+    }
     return '<div class="pagina">' +
       '<header class="encabezado"><div>' +
         '<p class="etiqueta">/ Importadores · Movimientos desde planilla :</p>' +
-        '<h1 class="titulo">' + (esYa ? "Así quedó al volver a subir tu planilla." : "Mirá qué leímos de tu planilla.") + "</h1>" +
-        '<p class="bajada">' + (esYa
-          ? "Volviste a subir el archivo corregido. Las filas que ya estaban cargadas se reconocen y no se cargan otra vez."
-          : "Estas son las " + filas.length + " filas de tu archivo. Las que tienen un problema no se importan: quedan afuera para que las corrijas. Las demás van a la bandeja como pendientes.") + "</p>" +
+        '<h1 class="titulo">Mirá qué leímos de tu planilla.</h1>' +
+        '<p class="bajada">Todavía no guardamos nada. Las filas con un problema quedan afuera para que las corrijas; las demás van a la bandeja como pendientes, y ahí completás la cuenta contable.</p>' +
       "</div></header>" +
       renderPasos(3) +
       '<div class="resumen-filas"><p class="planilla-resumen" role="status">' + resumen + '</p><span class="etiqueta">/ ' + filasLeidas + " :</span></div>" +
       '<section class="tarjeta tarjeta-tabla" aria-labelledby="t-filas">' +
         '<div class="tarjeta-cab"><h2 class="tarjeta-titulo" id="t-filas">Fila por fila</h2><span class="etiqueta">/ Tu archivo :</span></div>' +
         '<div class="tabla-scroll"><table class="tabla-planilla" aria-label="Filas de tu planilla">' +
-          '<colgroup><col class="col-fila"><col class="col-fecha"><col class="col-motivo"><col class="col-importe"><col class="col-medio"><col class="col-sucursal"><col class="col-turno"><col class="col-comun"></colgroup>' +
-          '<thead><tr><th scope="col">Fila</th><th scope="col">Fecha</th><th scope="col">Motivo</th><th scope="col" class="num">Importe</th><th scope="col">Cuenta o medio de pago</th><th scope="col">Sucursal</th><th scope="col">Turno</th><th scope="col">Compra común</th></tr></thead>' +
-          filas.map(filaPreviewHtml).join("") +
+          colgroup + thead +
+          filas.map(function (f) { return filaPreviewHtml(f, { unLocal: unLocal, incluida: incluida }); }).join("") +
         "</table></div>" +
         '<p class="ayuda">La fila es la de tu planilla: los títulos están en la fila 1. La cuenta contable (a qué rubro va cada movimiento) se completa en la bandeja. Los importes son en pesos; el signo menos indica que salió de ese medio.</p>' +
-        '<p class="ayuda">' + (esYa ? "Las celdas «—» son datos del archivo que no se aplican a una fila ya cargada." : "En Sucursal y Turno, una celda vacía o «Total» se muestra «Total».") + "</p>" +
+        ayudaEspecial +
       "</section>" +
       '<div class="acciones-pasos">' +
-        '<button class="boton boton--secundario" type="button" data-ir="mapeo">Volver a asociar columnas</button>' +
-        '<button class="boton boton--fuego" type="button" data-ir="lote">Importar ' + listas + (listas === 1 ? " movimiento" : " movimientos") + " a la bandeja</button>" +
+        '<button class="boton boton--secundario" type="button" data-ir="' + (unLocal ? "un-local-mapeo" : "mapeo") + '">Volver a asociar columnas</button>' +
+        '<button class="boton boton--fuego" type="button" data-ir="' + (unLocal ? "un-local" : "lote") + '">Importar ' + contar(aImportar, "movimiento", "movimientos") + " a la bandeja</button>" +
       "</div>" +
     "</div>";
   }
@@ -458,6 +500,11 @@
       f3.sucursal = "centro";
       f3.motivoComun = "";
       f3.avisoQuita = true;
+    }
+    if (tipo === "lote-comun-otra-cuenta") {
+      var f3g = fila("l3");
+      f3g.cuentaId = "gastos_varios";
+      f3g.sugerida = false;
     }
     if (tipo === "lote-error") {
       var f3e = fila("l3");
@@ -500,7 +547,7 @@
   }
   function puedeComun(fila) {
     var c = cuentaDe(fila);
-    return (!!c && c.tipo === "mercaderia" && SUCURSALES.length > 1) || fila.comun;
+    return !!c && c.tipo === "mercaderia" && SUCURSALES.length > 1;
   }
 
   function opcionesCuenta(selected) {
@@ -519,11 +566,13 @@
   function opcionesSucursal(fila) {
     var c = cuentaDe(fila);
     var vacia = !c ? "Total" : (c.tipo === "venta" || c.tipo === "mercaderia") ? "Sin asignar" : "Total (común a todas)";
-    var html = '<option value=""' + (!fila.comun && !fila.sucursal ? " selected" : "") + ">" + esc(vacia) + "</option>";
+    var ofreceComun = puedeComun(fila);
+    var seleccion = fila.comun && ofreceComun ? "comun" : (fila.sucursal || "");
+    var html = '<option value=""' + (!seleccion ? " selected" : "") + ">" + esc(vacia) + "</option>";
     SUCURSALES.forEach(function (s) {
-      html += '<option value="' + s.id + '"' + (!fila.comun && fila.sucursal === s.id ? " selected" : "") + ">" + esc(s.nombre) + "</option>";
+      html += '<option value="' + s.id + '"' + (seleccion === s.id ? " selected" : "") + ">" + esc(s.nombre) + "</option>";
     });
-    if (puedeComun(fila)) html += '<option value="comun"' + (fila.comun ? " selected" : "") + ">Común a todos los locales</option>";
+    if (ofreceComun) html += '<option value="comun"' + (seleccion === "comun" ? " selected" : "") + ">Común a todos los locales</option>";
     return html;
   }
 
@@ -570,12 +619,19 @@
     var desc = avisoId ? ' aria-describedby="' + avisoId + '"' : "";
     var sucSelect = '<select class="select-dim" id="suc-' + fila.id + '" data-lote-suc="' + fila.id + '"' + disabled + desc + ">" + opcionesSucursal(fila) + "</select>";
     var turSelect = '<select class="select-dim" id="tur-' + fila.id + '" data-lote-turno="' + fila.id + '"' + disabled + desc + ">" + opcionesTurno(fila) + "</select>";
+    var cta = cuentaDe(fila);
+    var comunNoVale = fila.comun && !noRes && !(cta && cta.tipo === "mercaderia");
     var motivoHtml = "";
     if (fila.comun) {
-      var inv = error ? ' aria-invalid="true" aria-describedby="err-' + fila.id + '"' : "";
+      var inv = error ? ' aria-invalid="true"' : "";
+      var motivoDisabled = (noRes || comunNoVale) ? " disabled" : "";
+      var idsDescritos = [];
+      if (error) idsDescritos.push("err-" + fila.id);
+      if (comunNoVale) idsDescritos.push("aviso-comun-" + fila.id);
+      var descMotivo = idsDescritos.length ? ' aria-describedby="' + idsDescritos.join(" ") + '"' : "";
       motivoHtml = '<div class="dim-campo dim-campo--motivo">' +
         '<label for="mot-' + fila.id + '">Por qué es común <span class="dim-obligatorio">Obligatorio</span></label>' +
-        '<input class="input-motivo" id="mot-' + fila.id + '" data-lote-motivo="' + fila.id + '" type="text" maxlength="300" aria-required="true" placeholder="Ej. Se compra junto para todos los locales" value="' + esc(fila.motivoComun || "") + '"' + disabled + inv + ">" +
+        '<input class="input-motivo" id="mot-' + fila.id + '" data-lote-motivo="' + fila.id + '" type="text" maxlength="300" aria-required="true" placeholder="Ej. Se compra junto para todos los locales" value="' + esc(fila.motivoComun || "") + '"' + motivoDisabled + inv + descMotivo + ">" +
         (error ? '<p class="campo-error" id="err-' + fila.id + '">' + esc(error.texto) + "</p>" : "") +
       "</div>";
     }
@@ -584,6 +640,7 @@
       '<div class="dim-campo dim-campo--turno"><label for="tur-' + fila.id + '">Turno</label>' + turSelect + "</div>" +
       motivoHtml +
       (fila.avisoQuita ? '<p class="dim-aviso">Al confirmar se quita la marca de compra común y su motivo.</p>' : "") +
+      (comunNoVale ? '<p class="dim-aviso dim-aviso--alerta" id="aviso-comun-' + fila.id + '">La compra común solo vale para mercadería (5.1.01): al confirmar se quitan la marca y su motivo.</p>' : "") +
       (conAviso ? '<p class="dim-aviso dim-aviso--alerta" id="' + avisoId + '">Sucursal, turno y compra común solo van en cuentas de ingreso o gasto: al confirmar se quitan.</p>' : "") +
     "</div></td></tr>";
     return '<tbody class="lote-fila" data-lote-fila="' + fila.id + '">' + principal + extra + "</tbody>";
@@ -641,7 +698,7 @@
     if (!main) return;
     var html;
     if (est.vista === "mapeo" || est.vista === "un-local-mapeo") html = renderMapeoHtml();
-    else if (est.vista === "vista-previa" || est.vista === "ya-importada") html = renderPreviewHtml(est.vista);
+    else if (est.vista === "vista-previa" || est.vista === "ya-importada" || est.vista === "ya-importada-incluida" || est.vista === "un-local-vista-previa") html = renderPreviewHtml(est.vista);
     else html = renderLoteHtml();
     main.innerHTML = html;
   }
@@ -683,7 +740,9 @@
   function cargarEstado() {
     var id = idDeHash();
     est.vista = id;
-    est.modoLocal = id === "un-local" || id === "un-local-mapeo";
+    est.modoLocal = id === "un-local" || id === "un-local-mapeo" || id === "un-local-vista-previa";
+    est.mapeo = null;
+    est.lote = null;
     if (id === "mapeo") est.mapeo = crearMapeo(false);
     else if (id === "un-local-mapeo") est.mapeo = crearMapeo(true);
     else if (id === "un-local") est.lote = crearLoteUnLocal();
