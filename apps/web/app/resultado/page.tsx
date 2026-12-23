@@ -1,199 +1,120 @@
-import { consultarResultadoMes } from '@finperz/motor';
+import { consultarEstadoResultados, listarCatalogosDimensiones, type EstadoResultados } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { leerPersona } from '../../auth/sesion';
 import { DisposicionLibro } from '../disposicion-libro';
-import { esMesValido, formatearCentavos, mesArgentinoActual, nombreMes } from '../formato-dinero';
+import { formatearCentavos, mesArgentinoActual, nombreMes } from '../formato-dinero';
 import { VistaDeSesion } from '../historial';
-import { listarLibrosVisibles } from '../libro-actual';
-import { elegirMesResultado } from './acciones';
+import { resolverLibroActivo } from '../libro-actual';
+import { AvisosResultado } from './avisos';
+import { armarFilas, columnasDe, leerPeriodo, mayuscula } from './modelo';
+import { TablaResultado } from './tabla-resultado';
+import './estilos-resultado.css';
 
-export default async function PaginaResultado({
-  searchParams,
-}: {
-  searchParams: Promise<{ libro?: string; mes?: string }>;
-}) {
+const importeDe = (centavos: string | bigint, moneda: string) => (
+  <span className={`monto${BigInt(centavos) < 0n ? ' er-negativo' : ''}`}>{formatearCentavos(centavos, { moneda, conSigno: true })}</span>
+);
+
+export default async function PaginaResultado({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const persona = await leerPersona();
   if (!persona) redirect('/entrar');
 
   const query = await searchParams;
-  const libros = await listarLibrosVisibles(persona);
-  const activo = query.libro ? libros.find((l) => l.libroId === query.libro) : libros[0];
+  const leer = (clave: string) => { const valor = query[clave]; return (Array.isArray(valor) ? valor[0] : valor) || undefined; };
+  const activo = await resolverLibroActivo(persona, leer('libro'));
   if (!activo) redirect('/');
 
-  const mes = esMesValido(query.mes) ? query.mes : mesArgentinoActual();
-  const resultado = await consultarResultadoMes(persona, activo.libroId, mes);
-  const totalIngresos = BigInt(resultado.total_ingresos_centavos);
-  const totalEgresos = BigInt(resultado.total_egresos_centavos);
-  const neto = BigInt(resultado.resultado_centavos);
-  const propinasCobradas = BigInt(resultado.propinas.cobradas_centavos);
-  const propinasRepartidas = BigInt(resultado.propinas.repartidas_centavos);
-  const propinasSaldo = BigInt(resultado.propinas.saldo_mes_centavos);
-  const moneda = resultado.moneda;
+  const { sucursales, turnos } = await listarCatalogosDimensiones(persona, activo.libroId);
+  const periodo = leerPeriodo({ desde: leer('desde'), hasta: leer('hasta'), mes: leer('mes') });
+  const [sucursalId, turnoId] = [leer('sucursal'), leer('turno')];
+  const sucursal = sucursales.find((s) => s.id === sucursalId);
+  const sinTurno = turnoId === 'sin_turno' && turnos.length > 0;
+  const turno = turnos.find((t) => t.id === turnoId);
+  const ajeno = (sucursalId && !sucursal) || (turnoId && !turno && !sinTurno);
+  const error = periodo.error ?? (ajeno ? 'No encontramos esa sucursal o ese turno en este negocio. Elegí otro y tocá «Ver».' : null);
+  const estado = error ? null : await consultarEstadoResultados(persona, activo.libroId, {
+    meses: periodo.meses, sucursal_id: sucursal?.id, turno_id: sinTurno ? 'sin_turno' : turno?.id,
+  });
+
+  const ambito = [sucursal?.nombre, sinTurno ? 'Sin turno' : turno?.nombre].filter(Boolean).join(', ');
+  const varios = periodo.meses.length > 1;
+  const nombrePeriodo = varios ? `${nombreMes(periodo.desde)} a ${nombreMes(periodo.hasta)}` : nombreMes(periodo.hasta);
+  const opciones = (lista: typeof sucursales) => lista.map((d) => <option key={d.id} value={d.id}>{d.nombre}{d.activa ? '' : ' (inactiva)'}</option>);
 
   return (
-    <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes} mes={mes}>
+    <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes} mes={error ? mesArgentinoActual() : periodo.hasta}>
       <VistaDeSesion>
-        <p className="etiqueta">/ Resultado del mes · {activo.negocio} :</p>
-        <h1 className="titulo">Lo que entró y lo que salió en {nombreMes(mes)}</h1>
-        <p className="ayuda">
-          Ventas menos gastos (estado de resultados) con lo que ya está registrado en el libro. Las propinas van aparte: son de los empleados, no del negocio.
-        </p>
-
-        <section className="tarjeta mov-bloque" aria-labelledby="selector-resultado">
-          <form action={elegirMesResultado} className="mov-filtros">
+        <div className="er-vista">
+          <header>
+            <p className="etiqueta">/ Resultado · {activo.negocio} :</p>
+            <h1 className="titulo">{ambito ? `Resultado de ${ambito}` : 'Resultado del negocio'}</h1>
+            {!error && <p className="bajada">Estado de resultados, {nombrePeriodo}.</p>}
+          </header>
+          <form action="/resultado" className="er-filtros" key={`${periodo.desde}|${periodo.hasta}|${sucursalId}|${turnoId}`}>
             <input type="hidden" name="libro" value={activo.libroId} />
-            <div className="campo">
-              <label htmlFor="resultado-mes">Mes</label>
-              <input id="resultado-mes" name="mes" type="month" defaultValue={mes} required />
-            </div>
-            <div className="mov-filtros-acciones">
-              <button type="submit" className="boton boton--secundario">Ver resultado</button>
-            </div>
+            <div className="campo"><label htmlFor="er-desde">Desde</label><input id="er-desde" name="desde" type="month" defaultValue={periodo.desde} required /></div>
+            <div className="campo"><label htmlFor="er-hasta">Hasta</label><input id="er-hasta" name="hasta" type="month" defaultValue={periodo.hasta} required /></div>
+            {sucursales.length > 0 && (
+              <div className="campo"><label htmlFor="er-sucursal">Sucursal</label>
+                <select id="er-sucursal" name="sucursal" defaultValue={sucursal?.id ?? ''}><option value="">Total</option>{opciones(sucursales)}</select></div>
+            )}
+            {turnos.length > 0 && (
+              <div className="campo"><label htmlFor="er-turno">Turno</label>
+                <select id="er-turno" name="turno" defaultValue={sinTurno ? 'sin_turno' : turno?.id ?? ''}><option value="">Total</option>{opciones(turnos)}<option value="sin_turno">Sin turno</option></select></div>
+            )}
+            <button type="submit" className="boton boton--secundario boton--chico">Ver</button>
           </form>
-        </section>
-
-        {resultado.propuestas_pendientes_mes > 0 && (
-          <p className="aviso" role="note">
-            <strong>Resultado provisorio.</strong> Todavía hay{' '}
-            {resultado.propuestas_pendientes_mes === 1
-              ? '1 propuesta pendiente'
-              : `${resultado.propuestas_pendientes_mes} propuestas pendientes`}{' '}
-            en la bandeja para {nombreMes(mes)}.{' '}
-            <Link className="enlace" href={`/bandeja?libro=${encodeURIComponent(activo.libroId)}&mes=${encodeURIComponent(mes)}`}>
-              Ir a la bandeja
-            </Link>
-          </p>
-        )}
-
-        <div className="res-dos-col">
-          <section className="tarjeta" aria-labelledby="titulo-estado-resultados">
-            <h2 id="titulo-estado-resultados">Estado de resultados ({nombreMes(mes)})</h2>
-
-            <div className="tabla-scroll">
-              <table className="tabla-fudo" aria-label="Ingresos del mes">
-                <thead>
-                  <tr>
-                    <th>Ventas e ingresos</th>
-                    <th className="tabla-num">{nombreMes(mes)}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {resultado.ingresos.length === 0 ? (
-                    <tr>
-                      <td className="ayuda">Sin ingresos registrados en este mes.</td>
-                      <td className="tabla-num monto">{formatearCentavos(0n, { moneda })}</td>
-                    </tr>
-                  ) : (
-                    resultado.ingresos.map((linea) => {
-                      const val = BigInt(linea.importe_centavos);
-                      return (
-                        <tr key={linea.cuenta_id}>
-                          <td>
-                            <Link
-                              className="enlace"
-                              href={`/mayor?${new URLSearchParams({ libro: activo.libroId, cuenta: linea.cuenta_id, mes })}`}
-                            >
-                              <span className="cuenta-codigo">{linea.codigo}</span> {linea.nombre}
-                            </Link>
-                          </td>
-                          <td className={`tabla-num monto${val < 0n ? ' bandeja-egreso' : ''}`}>
-                            {formatearCentavos(val, { moneda, conSigno: true })}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                  <tr className="mov-fila-total">
-                    <td>Total de ingresos</td>
-                    <td className={`tabla-num monto${totalIngresos < 0n ? ' bandeja-egreso' : ''}`}>
-                      {formatearCentavos(totalIngresos, { moneda, conSigno: true })}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div className="tabla-scroll res-seccion">
-              <table className="tabla-fudo" aria-label="Gastos y egresos del mes">
-                <thead>
-                  <tr>
-                    <th>Gastos y egresos</th>
-                    <th className="tabla-num">{nombreMes(mes)}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {resultado.egresos.length === 0 ? (
-                    <tr>
-                      <td className="ayuda">Sin gastos registrados en este mes.</td>
-                      <td className="tabla-num monto">{formatearCentavos(0n, { moneda })}</td>
-                    </tr>
-                  ) : (
-                    resultado.egresos.map((linea) => {
-                      const val = -BigInt(linea.importe_centavos);
-                      return (
-                        <tr key={linea.cuenta_id}>
-                          <td>
-                            <Link
-                              className="enlace"
-                              href={`/mayor?${new URLSearchParams({ libro: activo.libroId, cuenta: linea.cuenta_id, mes })}`}
-                            >
-                              <span className="cuenta-codigo">{linea.codigo}</span> {linea.nombre}
-                            </Link>
-                          </td>
-                          <td className={`tabla-num monto${val < 0n ? ' bandeja-egreso' : ''}`}>
-                            {formatearCentavos(val, { moneda, conSigno: true })}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                  <tr className="mov-fila-total">
-                    <td>Total de egresos</td>
-                    <td className={`tabla-num monto${totalEgresos > 0n ? ' bandeja-egreso' : ''}`}>
-                      {totalEgresos === 0n ? formatearCentavos(0n, { moneda }) : formatearCentavos(-totalEgresos, { moneda })}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div className="res-neto">
-              <span>Resultado de {nombreMes(mes)}</span>
-              <strong className={`monto${neto < 0n ? ' bandeja-egreso' : ''}`}>
-                {formatearCentavos(neto, { moneda, conSigno: true })}
-              </strong>
-            </div>
-          </section>
-
-          <aside className="res-lateral">
-            <section className="bloque-tinta res-propinas" aria-labelledby="titulo-propinas">
-              <p className="etiqueta">/ Propinas cobradas :</p>
-              <h2 id="titulo-propinas" className="mov-kpi monto">{formatearCentavos(propinasCobradas, { moneda })}</h2>
-              <p className="ayuda ayuda--tinta">
-                Van a Propinas a distribuir (pasivo). No son venta: no suman a ingresos ni al resultado del mes.
-              </p>
-              <dl className="res-propinas-detalle">
-                <div>
-                  <dt>Cobradas en el mes</dt>
-                  <dd className="monto">{formatearCentavos(propinasCobradas, { moneda, conSigno: true })}</dd>
-                </div>
-                <div>
-                  <dt>Repartidas en el mes</dt>
-                  <dd className="monto">
-                    {propinasRepartidas > 0n ? formatearCentavos(-propinasRepartidas, { moneda }) : formatearCentavos(0n, { moneda })}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Neto del mes en propinas</dt>
-                  <dd className="monto">{formatearCentavos(propinasSaldo, { moneda })}</dd>
-                </div>
-              </dl>
-            </section>
-          </aside>
+          {error && <p className="aviso aviso--alerta" role="alert">{error}</p>}
+          {estado && <Informe estado={estado} ambito={ambito} nombrePeriodo={nombrePeriodo}
+            verTodo={`/resultado?${new URLSearchParams({ libro: activo.libroId, desde: periodo.desde, hasta: periodo.hasta })}`} />}
         </div>
       </VistaDeSesion>
     </DisposicionLibro>
+  );
+}
+
+function Informe({ estado, ambito, nombrePeriodo, verTodo }: { estado: EstadoResultados; ambito: string; nombrePeriodo: string; verTodo: string }) {
+  const { moneda, acumulado } = estado;
+  const columnas = columnasDe(estado);
+  const { propinas } = columnas[columnas.length - 1];
+  const en = acumulado ? 'en el período' : 'en el mes';
+  // Sin sucursales ni turnos no hay nada que repartir: todo es del negocio.
+  const sinRepartir = estado.sucursales.length + estado.turnos.length > 0
+    ? columnas.filter((c) => c.renglones.some((r) => r.sin_repartir_centavos !== '0')) : [];
+  return (
+    <>
+      <AvisosResultado estado={estado} />
+      {ambito && (
+        <div className="er-incluye">
+          <p><strong>{ambito}</strong> suma lo propio más su parte de lo común (lo que se cargó como «Total»).{acumulado && <span className="er-solo-ancho"> Abrí un renglón para ver cada parte.</span>}</p>
+          <Link className="boton boton--secundario boton--chico" href={verTodo}>Ver todo el negocio</Link>
+        </div>
+      )}
+      <section className="er-bloque" aria-label="Estado de resultados">
+        <TablaResultado key={verTodo + ambito} libro={estado.libro_id} moneda={moneda} filtrado={ambito !== ''} {...armarFilas(estado)} />
+        <p className="ayuda">Los porcentajes son sobre los ingresos netos (A) de cada columna.</p>
+      </section>
+      {sinRepartir.length > 0 && (
+        <section className="tarjeta" aria-labelledby="titulo-sin-repartir">
+          <h2 id="titulo-sin-repartir">Sin repartir</h2>
+          <p className="ayuda">{ambito
+            ? `No se pudo asignar a ninguna sucursal ni turno. No está sumado en ${ambito}; sí en el total del negocio.`
+            : 'No se pudo asignar a ninguna sucursal ni turno. Ya está sumado en el total del negocio.'}</p>
+          <ul className="er-lista">{sinRepartir.map((c) => (
+            <li key={c.mes}><span>{c === acumulado ? 'Acumulado' : mayuscula(nombreMes(c.mes))}</span>{importeDe(c.sin_repartir_centavos, moneda)}</li>
+          ))}</ul>
+        </section>
+      )}
+      <section className="tarjeta" aria-labelledby="titulo-propinas">
+        <div className="er-tarjeta-cab"><h2 id="titulo-propinas">Propinas {acumulado ? 'del período' : 'del mes'}</h2><p className="etiqueta">/ {nombrePeriodo} :</p></div>
+        <p className="ayuda">Van a Propinas a distribuir (pasivo). No son venta: no suman a los ingresos ni al resultado.{ambito && ' Son de todo el negocio: no están abiertas por sucursal ni turno.'}</p>
+        <ul className="er-lista">
+          <li><span>Cobradas {en}</span>{importeDe(propinas.cobradas_centavos, moneda)}</li>
+          <li><span>Repartidas {en}</span>{importeDe(-BigInt(propinas.repartidas_centavos), moneda)}</li>
+          <li><span>Pendiente de repartir</span>{importeDe(propinas.saldo_mes_centavos, moneda)}</li>
+        </ul>
+      </section>
+    </>
   );
 }

@@ -132,10 +132,10 @@ async function problemasDeResultado(page: Page) {
     if (montos.length === 0) problemas.push('No se encontraron importes visibles en la pantalla.');
     for (const el of montos) {
       const texto = el.textContent?.trim() ?? '';
-      const nodos = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
       const rango = document.createRange();
       const tops: number[] = [];
-      for (const nodo of nodos) {
+      const textos = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let nodo = textos.nextNode(); nodo; nodo = textos.nextNode()) {
         rango.selectNodeContents(nodo);
         for (const r of rango.getClientRects()) if (r.width > 1 && r.height > 1) tops.push(r.top);
       }
@@ -163,12 +163,12 @@ async function problemasDeResultado(page: Page) {
       }
     }
 
-    // Ninguna palabra ni código de cuenta de las tablas de Resultado se parte a mitad.
-    const tablas = [...document.querySelectorAll<HTMLElement>('.res-dos-col table')];
-    if (tablas.length !== 2) problemas.push(`Se esperaban 2 tablas de Resultado y hay ${tablas.length}.`);
+    // Ninguna palabra ni código de cuenta del informe se parte a mitad, en la tabla ni en la lista del celular.
+    const tablas = [...document.querySelectorAll<HTMLElement>('.er-tabla, .er-telefono')].filter((el) => el.getClientRects().length > 0);
+    if (tablas.length !== 1) problemas.push(`Se esperaba 1 vista del informe y hay ${tablas.length}.`);
     for (const tabla of tablas) {
-      const nombreTabla = tabla.getAttribute('aria-label') ?? 'sin nombre';
-      for (const celda of tabla.querySelectorAll<HTMLElement>('th, td')) {
+      const nombreTabla = tabla.getAttribute('aria-label') ?? 'lista del celular';
+      for (const celda of tabla.querySelectorAll<HTMLElement>('th, td, li')) {
         if (celda.getClientRects().length === 0) continue;
         const recorrido = document.createTreeWalker(celda, NodeFilter.SHOW_TEXT);
         for (let nodo = recorrido.nextNode(); nodo; nodo = recorrido.nextNode()) {
@@ -189,17 +189,27 @@ async function problemasDeResultado(page: Page) {
           }
         }
       }
-      let contenedor = tabla.closest<HTMLElement>('.tabla-scroll');
+      let contenedor = tabla.closest<HTMLElement>('.er-marco');
       while (contenedor && contenedor !== document.body) {
         if (contenedor.scrollWidth > contenedor.clientWidth + 1) {
           problemas.push(`La tabla «${nombreTabla}» obliga a desplazar «${contenedor.className}» horizontalmente.`);
           break;
         }
-        contenedor = contenedor.parentElement?.closest<HTMLElement>('.tabla-scroll') ?? null;
+        contenedor = contenedor.parentElement?.closest<HTMLElement>('.er-marco') ?? null;
       }
     }
     return problemas;
   });
+}
+
+// Espera la pantalla del mes y abre los renglones que tienen las cuentas de nombre largo.
+async function abrirInforme(page: Page, mes: string) {
+  await expect(page.getByText(`Estado de resultados, ${mes}.`)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Propinas del mes' })).toBeVisible();
+  const informe = page.locator('.er-marco:visible, .er-telefono:visible');
+  await informe.getByRole('button', { name: /Ventas de salón/ }).click();
+  await informe.getByRole('button', { name: /Administrativos/ }).click();
+  return informe;
 }
 
 test('#209 · En /resultado los importes, palabras y códigos de cuenta se leen enteros sin desbordar', async ({ page }, info) => {
@@ -218,20 +228,17 @@ test('#209 · En /resultado los importes, palabras y códigos de cuenta se leen 
     await page.setViewportSize({ width: ancho, height: alto });
     for (const { mes, nombre } of meses) {
       await page.goto(`/resultado?libro=${encodeURIComponent(libro)}&mes=${mes}`);
-      await expect(page.getByRole('heading', { level: 1, name: new RegExp(nombre, 'i') })).toBeVisible();
-      await expect(page.locator('.res-propinas .mov-kpi')).toBeVisible();
+      const informe = await abrirInforme(page, nombre);
       if (!visitado) {
-        // La semántica de tabla sigue disponible para lectores de pantalla también en pantallas angostas.
-        for (const nombreTabla of ['Ingresos del mes', 'Gastos y egresos del mes']) {
-          const tabla = page.getByRole('table', { name: nombreTabla });
-          await expect(tabla).toBeVisible();
-          await expect(tabla.getByRole('columnheader')).toHaveCount(2);
-          await expect(tabla.getByRole('cell').first()).toBeVisible();
-        }
+        // La semántica de tabla está disponible para lectores de pantalla.
+        const tabla = page.getByRole('table', { name: 'Estado de resultados' });
+        await expect(tabla).toBeVisible();
+        await expect(tabla.locator('thead').getByRole('columnheader')).toHaveCount(3);
+        await expect(tabla.getByRole('cell').first()).toBeVisible();
         visitado = true;
       }
-      await expect(page.locator('.res-dos-col').getByText('Mantenimiento preventivo extraordinario')).toBeVisible();
-      await expect(page.locator('.res-dos-col').getByText('Catering de celebraciones extraordinarias')).toBeVisible();
+      await expect(informe.getByText('Mantenimiento preventivo extraordinario')).toBeVisible();
+      await expect(informe.getByText('Catering de celebraciones extraordinarias')).toBeVisible();
       for (const problema of await problemasDeResultado(page)) {
         problemas.push(`${ancho}×${alto} ${mes}: ${problema}`);
       }
@@ -245,10 +252,10 @@ test('#209 · En /resultado los importes, palabras y códigos de cuenta se leen 
   // Captura de celular en modo oscuro, con los mismos datos inventados.
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(`/resultado?libro=${encodeURIComponent(libro)}&mes=2026-11`);
-  await expect(page.getByRole('heading', { level: 1, name: /noviembre 2026/i })).toBeVisible();
+  await abrirInforme(page, 'noviembre 2026');
   await page.getByRole('button', { name: 'Cambiar a modo oscuro' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.locator('.res-propinas .mov-kpi')).toBeVisible();
+  await expect(page.locator('.er-tel-detalle').first()).toBeVisible();
   expect(
     await problemasDeResultado(page),
     'A 375×812 en 2026-11, modo oscuro',

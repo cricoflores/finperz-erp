@@ -261,11 +261,13 @@ test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle 
 
   // 3. Resultado del mes (escritorio + celular).
   await page.goto(`/resultado?libro=${encodeURIComponent(libro)}&mes=2026-11`);
-  await expect(page.getByRole('heading', { level: 1, name: /noviembre 2026/i })).toBeVisible();
-  await expect(page.getByRole('table', { name: 'Ingresos del mes' }).getByText('+ $ 3.000,00').first()).toBeVisible();
-  await expect(page.getByRole('table', { name: 'Gastos y egresos del mes' }).getByText('− $ 350,00').first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Resultado del negocio' })).toBeVisible();
+  await expect(page.getByText('Estado de resultados, noviembre 2026.')).toBeVisible();
+  const informe = page.getByRole('table', { name: 'Estado de resultados' });
+  await expect(informe.getByRole('row', { name: /Ingresos netos/ })).toContainText('+ $ 3.000,00');
+  await expect(informe.locator('tr:not(.er-sub)').getByText('− $ 350,00').first()).toBeVisible();
   await expect.soft(
-    page.locator('aside').getByRole('heading', { name: '$ 400,00' }),
+    page.getByRole('region', { name: 'Propinas del mes' }).getByRole('listitem').filter({ hasText: 'Cobradas' }).getByText('+ $ 400,00', { exact: true }),
     'El resultado del mes muestra las propinas aparte sin sumarlas a ventas.',
   ).toBeVisible({ timeout: 500 });
   await page.screenshot({ path: info.outputPath('resultado-escritorio.png'), fullPage: true });
