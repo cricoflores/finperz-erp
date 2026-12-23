@@ -535,6 +535,34 @@ describe('EERR 3 (#260) · cálculo puro y estado de resultados', () => {
     expect((await columna(conSub.libro, '2026-10')).avisos_codigos).not.toContain('falta_cargar_depreciaciones');
   });
 
+  test('cuenta sin renglón en varias sucursales y turnos: el aviso trae la suma, en orden de código', async () => {
+    const { libro, cuentas } = await crearLibro();
+    const d = await crearDimensiones(libro);
+    // Como en un plan personal: cuentas de resultado sin renglón.
+    await conPostgres((bd) => bd`
+      update public.cuentas set renglon_resultado = null where libro_id = ${libro} and codigo in ('4.1.02', '5.3.11')`);
+    await mov(libro, cuentas, '2026-11-02', '5.3.11', '1000000', { sucursal_id: d.centro, turno_id: d.manana });
+    await mov(libro, cuentas, '2026-11-03', '5.3.11', '500000', { sucursal_id: d.norte, turno_id: d.tarde });
+    await mov(libro, cuentas, '2026-11-04', '5.3.11', '70000', { sucursal_id: d.norte });
+    await asiento(libro, '2026-11-05', [
+      { cuenta_id: cuentas['1.1.01.01'], debe: '20000' }, { cuenta_id: cuentas['5.3.11'], haber: '20000' },
+    ]);
+    await mov(libro, cuentas, '2026-11-06', '4.1.02', '300000', { sucursal_id: d.norte, turno_id: d.manana });
+    await mov(libro, cuentas, '2026-11-07', '4.1.02', '40000', { turno_id: d.tarde });
+
+    const col = await columna(libro, '2026-11');
+    const aviso = col.avisos.find((a) => a.codigo === 'cuenta_sin_renglon') as unknown as {
+      cuentas: { cuenta_id: string; codigo: string; importe_centavos: string }[];
+    };
+    expect(aviso.cuentas.map((c) => [c.cuenta_id, c.codigo, c.importe_centavos])).toEqual([
+      [cuentas['4.1.02'], '4.1.02', '340000'],
+      [cuentas['5.3.11'], '5.3.11', '1550000'],
+    ]);
+    // El renglón resta los egresos; el aviso los muestra en positivo.
+    const enRenglon = col.renglones.find((r) => r.codigo === 'sin_renglon')?.cuentas;
+    expect(enRenglon?.map((c) => [c.codigo, c.total_centavos])).toEqual([['4.1.02', '340000'], ['5.3.11', '-1550000']]);
+  });
+
   test('mismo resultado en app, REST y MCP; permisos, aislamiento, validaciones y acumulado', async () => {
     const { sujeto, libro, cuentas } = await crearLibro();
     const d = await crearDimensiones(libro);

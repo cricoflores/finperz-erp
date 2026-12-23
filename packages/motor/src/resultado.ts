@@ -304,7 +304,7 @@ function calcularMes(
   let ventasSinTurno = 0n;
   const naturalPorNombre = new Map<string, bigint>();
   const sinSucursal = new Set<string>();
-  const sinRenglon = new Map<string, Record<string, string>>();
+  const sinRenglon = new Map<string, { codigo: string; nombre: string; importe: bigint }>();
   for (const mov of movs) {
     const original = mov.nombre_original ?? mov.nombre;
     naturalPorNombre.set(original, (naturalPorNombre.get(original) ?? 0n) + importeNatural(mov));
@@ -320,9 +320,9 @@ function calcularMes(
       faltaSucursal = mov.sucursal_id === null && DE_SUCURSAL.has(mov.renglon ?? '') && !compraComun;
     }
     if (faltaSucursal && sucursalesActivas.length > 1) sinSucursal.add(mov.codigo);
-    if (!CODIGOS_RENGLON.has(mov.renglon ?? '') && !sinRenglon.has(mov.cuenta_id)) {
-      const { cuenta_id, codigo, nombre } = mov;
-      sinRenglon.set(cuenta_id, { cuenta_id, codigo, nombre, importe_centavos: importeNatural(mov).toString() });
+    if (!CODIGOS_RENGLON.has(mov.renglon ?? '')) {
+      const importe = (sinRenglon.get(mov.cuenta_id)?.importe ?? 0n) + importeNatural(mov);
+      sinRenglon.set(mov.cuenta_id, { codigo: mov.codigo, nombre: mov.nombre, importe });
     }
   }
 
@@ -409,7 +409,9 @@ function calcularMes(
     avisar('falta_cargar_depreciaciones', 'Faltan cargar las depreciaciones.');
   }
   if (sinRenglon.size > 0) {
-    const lista = [...sinRenglon.values()];
+    const lista = [...sinRenglon]
+      .map(([cuenta_id, { codigo, nombre, importe }]) => ({ cuenta_id, codigo, nombre, importe_centavos: importe.toString() }))
+      .sort((a, b) => a.codigo.localeCompare(b.codigo));
     avisar('cuenta_sin_renglon', 'Hay cuentas con movimientos sin renglón de resultado.', { cuentas: lista });
   }
   const { pendientes, propinas } = extras;
