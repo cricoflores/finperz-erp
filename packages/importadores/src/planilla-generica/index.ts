@@ -88,18 +88,11 @@ export function leerPlanillaMovimientos(bytes: Uint8Array, mapeo: MapeoPlanilla,
     throw new ErrorDeFormato(null, 'Cada columna se usa una sola vez. Revisá que no hayas elegido la misma en dos datos.');
   }
 
-  const indiceOpcional = (...claves: readonly string[]) => {
-    for (const clave of claves) {
-      const indice = (mapeo as Readonly<Record<string, number | undefined>>)[clave];
-      if (indice !== undefined) return indice;
-    }
-    return undefined;
-  };
   const opcionales = {
-    sucursal: indiceOpcional('sucursal', 'sucursal_id'),
-    turno: indiceOpcional('turno', 'turno_id'),
-    comun: indiceOpcional('comun_confirmado', 'comun', 'compra_comun', 'marca', 'es_comun'),
-    motivoComun: indiceOpcional('motivo_comun'),
+    sucursal: mapeo.sucursal,
+    turno: mapeo.turno,
+    comun: mapeo.comun,
+    motivoComun: mapeo.motivo_comun,
   };
   const usados = new Set(DATOS.map((dato) => mapeo[dato]));
   for (const indice of Object.values(opcionales)) {
@@ -113,17 +106,21 @@ export function leerPlanillaMovimientos(bytes: Uint8Array, mapeo: MapeoPlanilla,
     usados.add(indice);
   }
 
-  const textoOpcional = (celdas: readonly (Celda | undefined)[], indice: number | undefined, nombre: string): Lectura<string | undefined> => {
+  const textoOpcional = (celdas: readonly (Celda | undefined)[], indice: number | undefined, nombre: string, maximo = 400): Lectura<string | undefined> => {
     if (indice === undefined) return { valor: undefined };
     const celda = celdas[indice] ?? VACIA;
     if (celda.clase === 'error') {
       return { motivo: `No se puede leer ${nombre}: la celda trae «${recortar(celda.texto, 60)}». Corregila en tu planilla.` };
     }
-    return { valor: celda.texto.replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 400) };
+    const texto = celda.texto.replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim();
+    return { valor: maximo === 400 ? texto.slice(0, 400) : recortar(texto, maximo) };
   };
   const leerComun = (celdas: readonly (Celda | undefined)[], indice: number | undefined): Lectura<boolean | undefined> => {
     if (indice === undefined) return { valor: undefined };
     const celda = celdas[indice] ?? VACIA;
+    if (celda.clase === 'error') {
+      return { motivo: `No se puede leer la compra común: la celda trae «${recortar(celda.texto, 60)}». Corregila en tu planilla.` };
+    }
     const texto = celda.texto.replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim();
     const clave = texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     if (['', 'no', 'n', '0', 'false', 'falso'].includes(clave)) return { valor: false };
@@ -155,8 +152,8 @@ export function leerPlanillaMovimientos(bytes: Uint8Array, mapeo: MapeoPlanilla,
       return problema ? { motivo: problema } : lectura;
     });
 
-    const sucursal = textoOpcional(celdas, opcionales.sucursal, 'la sucursal');
-    const turno = textoOpcional(celdas, opcionales.turno, 'el turno');
+    const sucursal = textoOpcional(celdas, opcionales.sucursal, 'la sucursal', 300);
+    const turno = textoOpcional(celdas, opcionales.turno, 'el turno', 300);
     const comun = leerComun(celdas, opcionales.comun);
     const motivoComun = textoOpcional(celdas, opcionales.motivoComun, 'el motivo de la compra común');
     const problemasOpcionales = [sucursal, turno, comun, motivoComun].flatMap((lectura) => ('motivo' in lectura ? [lectura.motivo] : []));

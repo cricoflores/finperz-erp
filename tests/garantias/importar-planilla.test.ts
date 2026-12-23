@@ -433,7 +433,7 @@ test('G5, G7 y G8: quién puede previsualizar, importar, confirmar y descartar',
       sujeto_id: sujeto, nombre: 'Asistente', segundo_factor: sesion.segundoFactor(),
     }) as { token: string };
     for (const [nombre, datos] of [
-      ['confirmar_lote_planilla', { libro_id: libro, importacion_id: importacion }],
+      ['importar_planilla', pedido(nuevo)], ['confirmar_lote_planilla', { libro_id: libro, importacion_id: importacion }],
       ['descartar_propuesta_planilla', { libro_id: libro, propuesta_id: fila.id }],
     ] as const) expect(await herramienta(servidor.url, token, nombre, datos), nombre).toMatchObject({ estado: 403 });
   } finally {

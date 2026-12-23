@@ -9,10 +9,14 @@ returns table (linea integer, estado text, motivo text, igual_a integer, entra b
 language sql stable set search_path = '' as $$
   with libro as materialized (
     select l.id, l.fecha_arranque, l.moneda_base,
-      coalesce((select string_agg(format('«%s»', s.nombre), ', ' order by s.orden) from public.sucursales s
-        where s.libro_id = l.id and s.activa), '') as sucursales_ok,
-      coalesce((select string_agg(format('«%s»', t.nombre), ', ' order by t.orden) from public.turnos t
-        where t.libro_id = l.id and t.activa), '') as turnos_ok
+      (select count(*) from public.sucursales s where s.libro_id = l.id and s.activa) as sucursales_n,
+      (select count(*) from public.turnos t where t.libro_id = l.id and t.activa) as turnos_n,
+      coalesce((select string_agg(format('«%s»', x.nombre), ', ' order by x.orden, x.nombre) from (
+        select s.nombre, s.orden from public.sucursales s where s.libro_id = l.id and s.activa
+        order by s.orden, s.id limit 20) x), '') as sucursales_ok,
+      coalesce((select string_agg(format('«%s»', x.nombre), ', ' order by x.orden, x.nombre) from (
+        select t.nombre, t.orden from public.turnos t where t.libro_id = l.id and t.activa
+        order by t.orden, t.id limit 20) x), '') as turnos_ok
     from public.libros l where l.id = p_libro and public.tiene_permiso(l.sujeto_id, 'ver')
   ), filas as materialized (
     select f.*, public.normalizar_nombre(f.cuenta) as clave,
@@ -20,11 +24,10 @@ language sql stable set search_path = '' as $$
         else public.normalizar_nombre(f.sucursal) end as suc_clave,
       case when public.normalizar_nombre(coalesce(f.turno, '')) in ('', 'total') then null
         else public.normalizar_nombre(f.turno) end as tur_clave,
-      coalesce(f.comun_confirmado, f.comun, f.marca, f.compra_comun, false) as es_comun,
+      coalesce(f.comun, false) as es_comun,
       nullif(btrim(coalesce(f.motivo_comun, '')), '') as motivo_com
     from libro, jsonb_to_recordset(p_filas) as f(linea integer, fecha date, concepto text, sentido text,
-      importe bigint, cuenta text, motivo text, sucursal text, turno text, comun_confirmado boolean,
-      comun boolean, marca boolean, compra_comun boolean, motivo_comun text)
+      importe bigint, cuenta text, motivo text, sucursal text, turno text, comun boolean, motivo_comun text)
   ), nombres as (
     select c.id, public.normalizar_nombre(c.nombre) as clave from public.cuentas c where c.libro_id = p_libro
     union select c.id, public.normalizar_nombre(c.codigo) from public.cuentas c where c.libro_id = p_libro
@@ -62,17 +65,19 @@ language sql stable set search_path = '' as $$
           then 'Ese mes ya está cerrado; la corrección va como reversa en un mes abierto.'
       end, case
         when f.suc_clave is not null and (suc.id is null or not suc.activa) then format(
-          'La sucursal «%s» no existe o está desactivada. Sucursales aceptadas: %s.',
-          btrim(f.sucursal), case when l.sucursales_ok = '' then 'vacío/«Total»' else l.sucursales_ok || ' o vacío/«Total»' end)
+          'La sucursal «%s» no existe o está desactivada. Sucursales aceptadas: %s%s.',
+          btrim(f.sucursal), case when l.sucursales_ok = '' then 'vacío/«Total»' else l.sucursales_ok || ' o vacío/«Total»' end,
+          case when l.sucursales_n > 20 then format(' (y %s más)', l.sucursales_n - 20) else '' end)
       end, case
         when f.tur_clave is not null and (tur.id is null or not tur.activa) then format(
-          'El turno «%s» no existe o está desactivado. Turnos aceptados: %s.',
-          btrim(f.turno), case when l.turnos_ok = '' then 'vacío/«Total»' else l.turnos_ok || ' o vacío/«Total»' end)
+          'El turno «%s» no existe o está desactivado. Turnos aceptados: %s%s.',
+          btrim(f.turno), case when l.turnos_ok = '' then 'vacío/«Total»' else l.turnos_ok || ' o vacío/«Total»' end,
+          case when l.turnos_n > 20 then format(' (y %s más)', l.turnos_n - 20) else '' end)
       end, case when f.es_comun and f.suc_clave is not null
         then 'Una compra común no puede tener sucursal. Dejá Sucursal vacía o «Total».' end, case
         when f.es_comun and (f.motivo_com is null or length(f.motivo_com) > 300)
           then 'La compra común necesita un motivo de 1 a 300 caracteres.' end, case
-        when not f.es_comun and f.motivo_com is not null
+        when not f.es_comun and f.motivo_com is not null and coalesce(f.motivo, '') = ''
           then 'Indicá que la compra es común para cargar un motivo.' end), '') as problema
     from libro l, filas f left join resueltas r on r.clave = f.clave
       left join public.sucursales suc on suc.libro_id = p_libro and suc.nombre_normalizado = f.suc_clave
@@ -145,11 +150,26 @@ select finperz_privado.parchear_funcion_266('finperz_privado.verificar_dimension
     raise sqlstate 'FZ400' using message = 'La compra común solo vale para mercadería (5.1.01).';
   end if;$a$);
 
+select finperz_privado.parchear_funcion_266('finperz_privado.confirmar_propuestas(uuid,jsonb)'::regprocedure,
+  $a$    perform finperz_privado.exigir_confirmacion(v_propuesta);$a$,
+  $a$    perform finperz_privado.exigir_confirmacion(v_propuesta);
+    if v_propuesta.contrapartida_id is not null
+       and (v_propuesta.sucursal_id is not null or v_propuesta.turno_id is not null
+         or v_propuesta.comun_confirmado or v_propuesta.motivo_comun is not null)
+       and exists (select 1 from public.importaciones i where i.id = v_propuesta.importacion_id
+         and i.libro_id = p_libro and i.formato = 'planilla_generica')
+       and not exists (select 1 from public.cuentas c
+         where c.id = finperz_privado.cuenta_destino_propuesta(v_propuesta)
+           and c.libro_id = p_libro and c.tipo in ('ingreso', 'egreso')) then
+      raise sqlstate 'FZ400' using message = format(
+        'La línea %s («%s») tiene sucursal, turno o compra común y la cuenta no es de resultado (ingreso o gasto).',
+        v_propuesta.linea, v_propuesta.concepto);
+    end if;$a$);
+
 select finperz_privado.parchear_funcion_266('finperz_privado.guardar_y_confirmar_lote_planilla(uuid,jsonb)'::regprocedure,
   $a$         md5(string_agg(p.id::text || ':' || coalesce(p.contrapartida_id::text, '-'), ',' order by p.id))$a$,
-  $a$         md5(string_agg(concat_ws(':', p.id::text, coalesce(p.contrapartida_id::text, '-'),
-           coalesce(p.sucursal_id::text, '-'), coalesce(p.turno_id::text, '-'), p.comun_confirmado::text,
-           coalesce(p.motivo_comun, '-')), ',' order by p.id))$a$);
+  $a$         md5(jsonb_agg(jsonb_build_array(p.id, p.contrapartida_id, p.sucursal_id, p.turno_id,
+           p.comun_confirmado, p.motivo_comun) order by p.id)::text)$a$);
 
 select finperz_privado.parchear_funcion_266('finperz_privado.guardar_y_confirmar_lote_planilla(uuid,jsonb)'::regprocedure,
   $a$  for v_asignacion in
@@ -173,28 +193,8 @@ select finperz_privado.parchear_funcion_266('finperz_privado.guardar_y_confirmar
   end loop;$a$);
 
 select finperz_privado.parchear_funcion_266('finperz_privado.guardar_y_confirmar_lote_planilla(uuid,jsonb)'::regprocedure,
-  $a$  v_confirmacion := finperz_privado.confirmar_lote_planilla(p_libro, v_importacion, to_jsonb(v_ids));$a$,
-  $a$  if exists (select 1 from public.propuestas p join public.cuentas c on c.id = p.contrapartida_id
-    where p.id = any(v_ids) and c.tipo not in ('ingreso', 'egreso')
-      and (p.sucursal_id is not null or p.turno_id is not null or p.comun_confirmado or p.motivo_comun is not null)) then
-    raise sqlstate 'FZ400' using message = 'Sucursal, turno y compra común solo van en una cuenta de resultado.';
-  end if;
-  v_confirmacion := finperz_privado.confirmar_lote_planilla(p_libro, v_importacion, to_jsonb(v_ids));$a$);
-
-select finperz_privado.parchear_funcion_266('finperz_privado.confirmar_lote_planilla(uuid,uuid,jsonb)'::regprocedure,
-  $a$  -- confirmar_propuestas admite hasta 500 por vez; todas las tandas van en esta misma transacción.
-  for v_desde in 1..cardinality(v_con_cuenta) by 500 loop$a$,
-  $a$  if exists (select 1 from public.propuestas p join public.cuentas c on c.id = p.contrapartida_id
-    where p.id = any(v_con_cuenta) and c.tipo not in ('ingreso', 'egreso')
-      and (p.sucursal_id is not null or p.turno_id is not null or p.comun_confirmado or p.motivo_comun is not null)) then
-    raise sqlstate 'FZ400' using message = 'Sucursal, turno y compra común solo van en una cuenta de resultado.';
-  end if;
-  -- confirmar_propuestas admite hasta 500 por vez; todas las tandas van en esta misma transacción.
-  for v_desde in 1..cardinality(v_con_cuenta) by 500 loop$a$);
-
-select finperz_privado.parchear_funcion_266('public.ejecutar_comando(uuid,text,jsonb)'::regprocedure,
-  $a$      'importar_fudo', 'confirmar_resumen_ventas_fudo')$a$,
-  $a$      'importar_fudo', 'importar_planilla', 'confirmar_resumen_ventas_fudo')$a$);
+  $a$    select distinct on ((a->>'id')::uuid) (a->>'id')::uuid as id, (a->>'cuenta')::uuid as cuenta$a$,
+  $a$    select distinct on ((a->>'id')::uuid) (a->>'id')::uuid as id, nullif(a->>'cuenta', '')::uuid as cuenta$a$);
 
 drop function finperz_privado.parchear_funcion_266(regprocedure,text,text);
 revoke all on function public.analizar_planilla(uuid, jsonb, integer[])

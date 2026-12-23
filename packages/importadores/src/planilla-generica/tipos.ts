@@ -1,7 +1,6 @@
 /** Datos que la persona asocia a una columna de su planilla. */
 export type DatoPlanilla = 'fecha' | 'motivo' | 'importe' | 'cuenta';
-export type DatoPlanillaOpcional = 'sucursal' | 'turno' | 'comun' | 'comun_confirmado' | 'compra_comun' | 'marca' | 'motivo_comun'
-  | 'sucursal_id' | 'turno_id' | 'es_comun';
+export type DatoPlanillaOpcional = 'sucursal' | 'turno' | 'comun' | 'motivo_comun';
 
 /** Para cada dato, el `indice` de la columna elegida (el que devuelve `inspeccionarPlanilla`). */
 export type MapeoPlanilla = Readonly<Record<DatoPlanilla, number>> & Readonly<Partial<Record<DatoPlanillaOpcional, number>>>;

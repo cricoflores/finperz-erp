@@ -164,10 +164,7 @@ const columnaPlanilla = z.int().min(0).max(49);
 const mapeoPlanilla = z.strictObject({
   fecha: columnaPlanilla, motivo: columnaPlanilla, importe: columnaPlanilla, cuenta: columnaPlanilla,
   sucursal: columnaPlanilla.optional(), turno: columnaPlanilla.optional(),
-  sucursal_id: columnaPlanilla.optional(), turno_id: columnaPlanilla.optional(),
-  comun: columnaPlanilla.optional(), comun_confirmado: columnaPlanilla.optional(),
-  compra_comun: columnaPlanilla.optional(), marca: columnaPlanilla.optional(), es_comun: columnaPlanilla.optional(),
-  motivo_comun: columnaPlanilla.optional(),
+  comun: columnaPlanilla.optional(), motivo_comun: columnaPlanilla.optional(),
 });
 const lecturaPlanilla = z.strictObject({
   mapeo: mapeoPlanilla,
@@ -512,7 +509,7 @@ const datosComando = {
       motivo: z.string().min(1).nullable(),
       sucursal: z.string().max(301).nullable().optional(),
       turno: z.string().max(301).nullable().optional(),
-      comun_confirmado: z.boolean().nullable().optional(),
+      comun: z.boolean().nullable().optional(),
       motivo_comun: z.string().max(1000).nullable().optional(),
     })).max(5000),
   }),
@@ -1699,7 +1696,7 @@ export function importarArchivo(usuario: ActorOperacion, clave: unknown, entrada
   });
 }
 
-type FilaPropuesta = {
+type FilaPropuestaBase = {
   id: string; importacion_id: string | null; linea: number; fecha: string; concepto: string; sentido: 'entrada' | 'salida';
   importe_centavos: string; cuenta_origen_id: string; cuenta_origen_codigo: string; cuenta_origen_nombre: string;
   contrapartida_id: string | null; contrapartida_codigo: string | null; contrapartida_nombre: string | null;
@@ -1717,6 +1714,8 @@ type FilaPropuesta = {
   beneficiario_retiro_id: string | null;
   clasificacion_retiro: 'retiro' | 'anticipo_utilidades' | 'prestamo' | 'sueldo' | null;
   persona_nombre: string | null;
+};
+type FilaPropuesta = FilaPropuestaBase & {
   sucursal_id: string | null;
   sucursal_nombre: string | null;
   turno_id: string | null;
@@ -1833,7 +1832,7 @@ const seleccionPropuestas = (conDimensiones: boolean) => sql`
         left join public.turnos tur on tur.id = p.turno_id and tur.libro_id = p.libro_id` : sql``}
 `;
 
-function mapearPropuestas(filas: FilaPropuesta[]) {
+function mapearPropuestas<T extends FilaPropuestaBase>(filas: T[]) {
   return filas.map(({
     operacion_mp, canal_mp, medio_pago_id, medio_pago_nombre, medio_pago_estado, medio_pago_tipo_destino,
     fudo_tipo, fudo_propina_centavos, fudo_venta_id, requiere_ia, fudo_detalle, cliente_cuenta_id, descartada, ...propuesta
@@ -1886,7 +1885,7 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    const resultado = await sql<FilaPropuesta>`
+    const resultado = await sql<FilaPropuestaBase>`
       ${seleccionPropuestas(false)}
       where p.libro_id = ${libroId}::uuid
         and not p.descartada
@@ -1902,7 +1901,7 @@ export type LotePlanillaBandeja = {
   total: number; con_cuenta: number; sin_asignar: number; huella: string;
 };
 type Bandeja = {
-  propuestas: ReturnType<typeof mapearPropuestas>; pendientes_total: number; ultimo_mes: string | null;
+  propuestas: ReturnType<typeof mapearPropuestas<FilaPropuesta>>; pendientes_total: number; ultimo_mes: string | null;
   lotes_planilla?: LotePlanillaBandeja[];
 };
 
@@ -1953,9 +1952,8 @@ export function consultarBandeja(
               count(*)::int as total,
               count(*) filter (where p.contrapartida_id is not null)::int as con_cuenta,
               count(*) filter (where p.contrapartida_id is null)::int as sin_asignar,
-              md5(string_agg(concat_ws(':', p.id::text, coalesce(p.contrapartida_id::text, '-'),
-                coalesce(p.sucursal_id::text, '-'), coalesce(p.turno_id::text, '-'), p.comun_confirmado::text,
-                coalesce(p.motivo_comun, '-')), ',' order by p.id)) as huella
+              md5(jsonb_agg(jsonb_build_array(p.id, p.contrapartida_id, p.sucursal_id, p.turno_id,
+                p.comun_confirmado, p.motivo_comun) order by p.id)::text) as huella
             from public.propuestas p join public.importaciones i on i.id = p.importacion_id
             where p.libro_id = ${libroId}::uuid and p.estado = 'pendiente' and not p.descartada
               and i.libro_id = ${libroId}::uuid and i.formato = 'planilla_generica' and ${filtro}::text = 'pendiente'
@@ -2228,7 +2226,7 @@ function filasParaLaBase(filas: readonly FilaPlanilla[]) {
     const dims = {
       ...(sucursal !== undefined ? { sucursal } : {}),
       ...(turno !== undefined ? { turno } : {}),
-      ...(comun_confirmado !== undefined ? { comun_confirmado } : {}),
+      ...(comun_confirmado !== undefined ? { comun: comun_confirmado } : {}),
       ...(motivo_comun !== undefined ? { motivo_comun } : {}),
     };
     return motivo !== null || firmado === null

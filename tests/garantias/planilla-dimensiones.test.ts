@@ -118,10 +118,9 @@ async function enSql(tx: TransaccionPrueba, operacion: string, datos: object) {
 }
 const huellaSql = async (tx: TransaccionPrueba, importacion: string, ignorarSucursal = false, ignorarTurno = false) => {
   const [fila] = await tx<{ h: string }[]>`
-    select md5(string_agg(concat_ws(':', p.id::text, coalesce(p.contrapartida_id::text, '-'),
-      ${ignorarSucursal ? tx`'-'::text` : tx`coalesce(p.sucursal_id::text, '-')`},
-      ${ignorarTurno ? tx`'-'::text` : tx`coalesce(p.turno_id::text, '-')`},
-      p.comun_confirmado::text, coalesce(p.motivo_comun, '-')), ',' order by p.id)) as h
+    select md5(jsonb_agg(jsonb_build_array(p.id, p.contrapartida_id,
+      ${ignorarSucursal ? tx`null::uuid` : tx`p.sucursal_id`}, ${ignorarTurno ? tx`null::uuid` : tx`p.turno_id`},
+      p.comun_confirmado, p.motivo_comun) order by p.id)::text) as h
     from public.propuestas p where p.importacion_id = ${importacion} and p.asiento_id is null and not p.descartada`;
   return fila.h;
 };
@@ -411,7 +410,7 @@ test('controles negativos en rojo: huella sin sucursal, sucursal ajena y confirm
     await tx`reset role`;
     const [{ def }] = await tx<{ def: string }[]>`
       select pg_get_functiondef('finperz_privado.guardar_y_confirmar_lote_planilla(uuid,jsonb)'::regprocedure) as def`;
-    const sinSuc = def.replace("coalesce(p.sucursal_id::text, '-')", "'-'");
+    const sinSuc = def.replace('p.sucursal_id, p.turno_id', 'null::uuid, p.turno_id');
     expect(sinSuc).not.toBe(def);
     await tx.unsafe(sinSuc);
     await comoPersona(tx);
@@ -473,37 +472,126 @@ test('controles negativos en rojo: huella sin sucursal, sucursal ajena y confirm
   })).rejects.toThrow(/RED-COPIA/);
 });
 
-test('IA: puede importar la planilla, no corrige ni confirma el lote; REST y MCP aplican las mismas reglas', async () => {
+test('confirmación general rechaza dimensiones de planilla contra cuenta no de resultado sin asientos ni dimensiones', async () => {
+  const impA = await subir(csvExt(
+    ['26/11/2026', 'Cuenta sola a pasivo', '-100', '1.1.01.01', 'Centro', 'Mañana', 'No', ''],
+  ), { mapeo: MAPEO_EXT });
+  const [propA] = await propuestasDe(impA.id!);
+  await op(dueno, 'corregir_propuesta', { propuesta_id: propA.id, contrapartida_id: cuentas['2.1.01.01'] });
+  const antesA = await conteos();
+  await expect(op(dueno, 'confirmar_propuestas', { libro_id: libro, propuestas: [propA.id] }))
+    .rejects.toMatchObject({ codigo: 'entrada', message: expect.stringMatching(/línea 2.*Cuenta sola a pasivo.*resultado/i) });
+  await expect(op(dueno, 'corregir_propuesta', {
+    propuesta_id: propA.id, contrapartida_id: cuentas['2.1.01.01'], confirmar: true,
+  })).rejects.toMatchObject({ codigo: 'entrada', message: expect.stringContaining('resultado') });
+  expect(await conteos()).toEqual(antesA);
+  expect((await propuestasDe(impA.id!))[0]).toMatchObject({
+    contrapartida_id: cuentas['2.1.01.01'], asiento_id: null, sucursal_id: centro.id,
+  });
+
+  const base = await subir(csv(['26/11/2026', 'Origen regla pasivo', '-100', '1.1.01.01']));
+  const [propBase] = await propuestasDe(base.id!);
+  await op(dueno, 'corregir_propuesta', {
+    propuesta_id: propBase.id, contrapartida_id: cuentas['2.1.01.01'], ensenar_regla: 'origen regla pasivo',
+  });
+  const impB = await subir(csvExt(
+    ['26/11/2026', 'Origen regla pasivo compra', '-200', '1.1.01.01', 'Centro', 'Mañana', 'No', ''],
+  ), { mapeo: MAPEO_EXT });
+  const [propB] = await propuestasDe(impB.id!);
+  expect(propB).toMatchObject({ contrapartida_id: cuentas['2.1.01.01'], sucursal_id: centro.id });
+  const antesB = await conteos();
+  await expect(op(dueno, 'confirmar_propuestas', { libro_id: libro, propuestas: [propB.id] }))
+    .rejects.toMatchObject({ codigo: 'entrada', message: expect.stringMatching(/línea 2.*Origen regla pasivo compra.*resultado/i) });
+  expect(await conteos()).toEqual(antesB);
+  expect((await propuestasDe(impB.id!))[0]).toMatchObject({ contrapartida_id: cuentas['2.1.01.01'], asiento_id: null });
+});
+
+test('huella del lote no colisiona con comas ni dos puntos en el motivo', async () => {
+  const importada = await subir(csvExt(
+    ['27/11/2026', 'Colisión A', '-100', '1.1.01.01', '', '', 'Sí', 'A'],
+    ['27/11/2026', 'Colisión B', '-200', '1.1.01.01', '', '', 'No', ''],
+  ), { mapeo: MAPEO_EXT });
+  const [p1, p2] = [...await propuestasDe(importada.id!)].sort((a, b) => a.id.localeCompare(b.id));
+  if (!p1.comun_confirmado || p1.motivo_comun !== 'A') {
+    await op(dueno, 'corregir_propuesta', {
+      propuesta_id: p1.id, sucursal_id: null, turno_id: null, comun_confirmado: true, motivo_comun: 'A',
+    });
+  }
+  if (p2.comun_confirmado || p2.motivo_comun !== null) {
+    await op(dueno, 'corregir_propuesta', {
+      propuesta_id: p2.id, sucursal_id: null, turno_id: null, comun_confirmado: false, motivo_comun: null,
+    });
+  }
+  const antes = (await huellaDe(importada.id!))!;
+  await op(dueno, 'descartar_propuesta_planilla', { libro_id: libro, propuesta_id: p2.id });
+  await op(dueno, 'corregir_propuesta', { propuesta_id: p1.id, motivo_comun: `A,${p2.id}:-:-:-:false:-` });
+  const despues = (await huellaDe(importada.id!))!;
+  expect(despues).not.toBe(antes);
+  const conteo = await conteos();
+  await expect(guardarYConfirmarLotePlanilla(dueno, randomUUID(), {
+    libro_id: libro, importacion_id: importada.id!, huella: antes,
+    asignaciones: [{ id: p1.id, cuenta: cuentas['5.1.01'] }],
+  })).rejects.toMatchObject({ codigo: 'conflicto' });
+  expect(await conteos()).toEqual(conteo);
+  expect(await guardarYConfirmarLotePlanilla(dueno, randomUUID(), {
+    libro_id: libro, importacion_id: importada.id!, huella: despues,
+    asignaciones: [{ id: p1.id, cuenta: cuentas['5.1.01'] }],
+  })).toEqual({ confirmadas: 1 });
+});
+
+test('límite de sucursal y turno alineado y mapeo canónico sin alias', async () => {
+  const sucursalLarga = `Sucursal ${'x'.repeat(311)}`;
+  const turnoLargo = `Turno ${'y'.repeat(314)}`;
+  const archivo = csvExt(
+    ['28/11/2026', 'Válida límite', '-100', '1.1.01.01', 'Centro', 'Mañana', 'No', ''],
+    ['28/11/2026', 'Sucursal 320', '-200', '1.1.01.01', sucursalLarga, '', 'No', ''],
+    ['28/11/2026', 'Turno 320', '-300', '1.1.01.01', '', turnoLargo, 'No', ''],
+  );
+  const vista = await ver(archivo, { mapeo: MAPEO_EXT });
+  expect(vista.listas.map((f) => f.linea)).toEqual([2]);
+  expect(vista.con_problemas.map((f) => f.linea)).toEqual([3, 4]);
+  expect(vista.con_problemas[0].motivo).toContain('…');
+  expect(vista.con_problemas[1].motivo).toContain('…');
+  const importada = await subir(archivo, { mapeo: MAPEO_EXT });
+  expect(importada.importadas).toBe(1);
+  expect(importada.detalle.con_problemas.map((f) => f.linea)).toEqual([3, 4]);
+  expect((await propuestasDe(importada.id!)).map((p) => p.linea)).toEqual([2]);
+  await expect(ver(csv(['29/11/2026', 'Alias', '-100', '1.1.01.01']), {
+    mapeo: { ...MAPEO_EXT, sucursal_id: 4 },
+  })).rejects.toMatchObject({ codigo: 'entrada' });
+});
+
+test('IA: no importa, corrige ni confirma la planilla; una persona crea el lote y REST y MCP aplican las mismas reglas', async () => {
   const [sujeto] = await conPostgres((bd) => bd<{ sujeto_id: string }[]>`
     select sujeto_id from public.libros where id = ${libro}`);
   const ia = await crearAsistente(sujeto.sujeto_id);
   const archivo = csvExt(['24/11/2026', 'Planilla IA', '-100', '1.1.01.01', 'Centro', 'Mañana', 'No', '']);
   const antes = await conteos();
-  const importada = await operacionMcp('importar_planilla').ejecutar(ia, pedido(archivo, { mapeo: MAPEO_EXT }), randomUUID()) as {
-    id: string; importadas: number;
-  };
+  await expect(operacionMcp('importar_planilla').ejecutar(ia, pedido(archivo, { mapeo: MAPEO_EXT }), randomUUID()))
+    .rejects.toMatchObject({ codigo: 'prohibido' });
+  expect(await conteos()).toEqual(antes);
+  const importada = await subir(archivo, { mapeo: MAPEO_EXT });
   expect(importada.importadas).toBe(1);
-  const [prop] = await propuestasDe(importada.id);
+  const [prop] = await propuestasDe(importada.id!);
   expect(prop).toMatchObject({ sucursal_id: centro.id, turno_id: manana.id, contrapartida_id: null, asiento_id: null });
-  expect((await conteos())).toEqual({ ...antes, importaciones: antes.importaciones + 1, propuestas: antes.propuestas + 1 });
-  const huella = (await huellaDe(importada.id))!;
+  const huella = (await huellaDe(importada.id!))!;
   await expect(operacionMcp('confirmar_lote_planilla').ejecutar(ia, {
-    libro_id: libro, importacion_id: importada.id,
+    libro_id: libro, importacion_id: importada.id!,
   }, randomUUID())).rejects.toMatchObject({ codigo: 'prohibido' });
   await expect(op(ia, 'guardar_y_confirmar_lote_planilla', {
-    libro_id: libro, importacion_id: importada.id, huella,
+    libro_id: libro, importacion_id: importada.id!, huella,
     asignaciones: [{ id: prop.id, cuenta: cuentas['5.3.02'] }],
   })).rejects.toMatchObject({ codigo: 'prohibido' });
   await expect(op(ia, 'corregir_propuesta', { propuesta_id: prop.id, sucursal_id: norte.id }))
     .rejects.toMatchObject({ codigo: 'prohibido' });
-  expect((await propuestasDe(importada.id))[0]).toMatchObject({ contrapartida_id: null, asiento_id: null, sucursal_id: centro.id });
+  expect((await propuestasDe(importada.id!))[0]).toMatchObject({ contrapartida_id: null, asiento_id: null, sucursal_id: centro.id });
   expect((await conteos()).asientos).toBe(antes.asientos);
 
-  const propRest = (await propuestasDe(importada.id))[0];
+  const propRest = (await propuestasDe(importada.id!))[0];
   await conEstado(corregirPropuestaRuta(solicitud(sesion.token, `/propuestas/${propRest.id}`, 'PATCH', {
     sucursal_id: norte.id,
   }), contexto(propRest.id)), 200);
-  expect((await propuestasDe(importada.id))[0].sucursal_id).toBe(norte.id);
+  expect((await propuestasDe(importada.id!))[0].sucursal_id).toBe(norte.id);
 });
 
 test('mes cerrado: la fila queda con problema y el lote rechaza todo sin cambios a medias', async () => {
@@ -531,4 +619,20 @@ test('mes cerrado: la fila queda con problema y el lote rechaza todo sin cambios
   expect((await propuestasDe(importada.id!))[0]).toMatchObject({
     contrapartida_id: null, asiento_id: null, sucursal_id: null,
   });
+});
+
+test('mensaje de sucursal y turno inexistente lista hasta 20 aceptados y «y N más»', async () => {
+  for (let i = 1; i <= 21; i += 1) {
+    await op(dueno, 'crear_sucursal', { libro_id: libro, nombre: `Extra ${i}` });
+    await op(dueno, 'crear_turno', { libro_id: libro, nombre: `Extra turno ${i}` });
+  }
+  const vista = await ver(csvExt(
+    ['30/11/2026', 'Fuera de lista', '-100', '1.1.01.01', 'No existe 266', 'No existe turno 266', 'No', ''],
+  ), { mapeo: MAPEO_EXT });
+  const motivo = vista.con_problemas[0].motivo ?? '';
+  expect(motivo).toContain('y 3 más');
+  expect((motivo.match(/«Extra \d+»/g) ?? [])).toHaveLength(18);
+  expect((motivo.match(/«Extra turno \d+»/g) ?? [])).toHaveLength(18);
+  expect(motivo).not.toContain('Extra 21');
+  expect(motivo).toContain('vacío/«Total»');
 });
