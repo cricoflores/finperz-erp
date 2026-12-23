@@ -587,6 +587,7 @@ const datosComando = {
   ...comandosSalidaPersona,
   desactivar_cuenta: cuentaEnLibro,
   borrar_cuenta: cuentaEnLibro,
+  reactivar_cuenta: cuentaEnLibro,
   guardar_cotizacion_manual: pedidoCotizacion.extend({
     valor_millonesimas: z.string().regex(/^\d{1,19}$/, 'debe ser un entero en millonésimas de hasta 19 dígitos'),
   }),
@@ -850,9 +851,105 @@ export function listarCuentas(usuario: ActorOperacion, id: string) {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     return tx.selectFrom('cuentas').select([
-      'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'tipo', 'naturaleza', 'moneda', 'activa', 'imputable', 'tipo_cuenta', 'rol',
+      'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'tipo', 'naturaleza', 'moneda', 'activa', 'imputable',
+      'es_base', 'nombre_original', 'subcuentas', 'es_minima', 'tipo_cuenta', 'rol',
       sql<string | null>`renglon_resultado`.as('renglon_resultado'),
     ]).where('libro_id', '=', libroId).orderBy('codigo').execute();
+  });
+}
+
+export type CuentaPlanCuentas = {
+  id: string; libro_id: string; padre_id: string | null; codigo: string; nombre: string;
+  tipo: string; naturaleza: 'deudora' | 'acreedora'; moneda: string | null; activa: boolean; imputable: boolean;
+  es_base: boolean; nombre_original: string | null; subcuentas: 'rubro' | 'opcional' | 'no' | null;
+  es_minima: boolean; rol: string | null; tipo_cuenta: string | null; renglon_resultado: string | null;
+  proteccion: 'minima' | 'rol' | null;
+  saldo_centavos: string; saldo_original_centavos: string;
+  en_mapa_cobro: boolean; admite_alta_libre: boolean; siguiente_codigo: string | null;
+};
+export type PlanCuentas = {
+  libro_id: string; moneda_base: string; es_dueno: boolean; cuentas: CuentaPlanCuentas[];
+};
+
+// Lectura dedicada del Plan de cuentas: una sola consulta con saldos, mapa, alta libre y próximo código.
+export function consultarPlanCuentas(usuario: ActorOperacion, libro: string): Promise<PlanCuentas> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [fila] } = await sql<PlanCuentas>`
+      with recursive saldos as (
+        select r.cuenta_id,
+          coalesce(sum(r.debe) - sum(r.haber), 0) as pesos,
+          coalesce(sum(case when r.debe > 0 then coalesce(r.importe_original, r.debe)
+            else -coalesce(r.importe_original, r.haber) end), 0) as original
+        from public.renglones r
+        where r.cuenta_id in (select id from public.cuentas where libro_id = ${libroId}::uuid)
+        group by r.cuenta_id
+      ), arbol as (
+        select c.id as cuenta_id, c.id as ancestro_id, c.padre_id as siguiente_id, c.rol as rol
+        from public.cuentas c where c.libro_id = ${libroId}::uuid
+        union all
+        select a.cuenta_id, p.id, p.padre_id, p.rol
+        from arbol a join public.cuentas p on p.id = a.siguiente_id and p.libro_id = ${libroId}::uuid
+      ), roles as (
+        select a.cuenta_id,
+          bool_or(a.rol is not null and exists (
+            select 1 from public.tipos_cuenta t where t.rubro_rol = a.rol
+          )) as rubro_tipo,
+          bool_or(a.rol in ('socios', 'cuentas_particulares', 'retiros_titular', 'anticipos_utilidades', 'utilidades_a_pagar')) as rubro_socio
+        from arbol a group by a.cuenta_id
+      ), proteccion as (
+        select * from public.proteccion_cuentas_plan(${libroId}::uuid)
+      ), evaluadas as (
+        select c.*, coalesce(s.pesos, 0) as saldo_pesos, coalesce(s.original, 0) as saldo_original,
+          exists (select 1 from public.mapas_cobro_nodos n where n.libro_id = c.libro_id and n.cuenta_id = c.id) as en_mapa_cobro,
+          p.proteccion,
+          (
+            c.activa and coalesce(c.subcuentas in ('rubro', 'opcional'), false)
+            and not coalesce(r.rubro_tipo, false)
+            and not coalesce(r.rubro_socio, false)
+            and c.tipo <> 'patrimonio'
+            and not (c.imputable and coalesce(s.pesos, 0) <> 0)
+          ) as admite_alta_libre
+        from public.cuentas c
+        left join saldos s on s.cuenta_id = c.id
+        left join roles r on r.cuenta_id = c.id
+        left join proteccion p on p.cuenta_id = c.id
+        where c.libro_id = ${libroId}::uuid
+      ), con_codigo as (
+        select c.*,
+          greatest(coalesce((
+            select max(split_part(substr(h.codigo, length(c.codigo) + 2), '.', 1)::int)
+            from public.cuentas h
+            where h.libro_id = c.libro_id and h.padre_id = c.id
+              and substr(h.codigo, length(c.codigo) + 2) ~ '^[0-9]{1,3}$'
+          ), case when c.rol = 'otros_creditos' then 69 else 49 end),
+          case when c.rol = 'otros_creditos' then 69 else 49 end) + 1 as siguiente_numero,
+          case when c.rol in ('cc_clientes', 'proveedores') then 3 else 2 end as siguiente_digitos
+        from evaluadas c
+      )
+      select l.id as libro_id, l.moneda_base,
+        exists (select 1 from public.membresias m where m.sujeto_id = l.sujeto_id
+          and m.usuario_id = auth.uid() and m.rol = 'dueño') as es_dueno,
+        coalesce((
+          select jsonb_agg(jsonb_build_object(
+            'id', c.id, 'libro_id', c.libro_id, 'padre_id', c.padre_id, 'codigo', c.codigo, 'nombre', c.nombre,
+            'tipo', c.tipo, 'naturaleza', c.naturaleza, 'moneda', c.moneda, 'activa', c.activa, 'imputable', c.imputable,
+            'es_base', c.es_base, 'nombre_original', c.nombre_original, 'subcuentas', c.subcuentas,
+            'es_minima', c.es_minima, 'rol', c.rol, 'tipo_cuenta', c.tipo_cuenta, 'renglon_resultado', c.renglon_resultado,
+            'proteccion', c.proteccion,
+            'saldo_centavos', c.saldo_pesos::text, 'saldo_original_centavos', c.saldo_original::text,
+            'en_mapa_cobro', c.en_mapa_cobro, 'admite_alta_libre', c.admite_alta_libre,
+            'siguiente_codigo', case when c.admite_alta_libre
+              and c.siguiente_numero <= case when c.siguiente_digitos = 3 then 999 else 99 end
+              then c.codigo || '.' || lpad(c.siguiente_numero::text, c.siguiente_digitos, '0') end
+          ) order by c.codigo)
+          from con_codigo c
+        ), '[]'::jsonb) as cuentas
+      from public.libros l
+      where l.id = ${libroId}::uuid and public.tiene_permiso(l.sujeto_id, 'ver')
+    `.execute(tx);
+    if (!fila) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    return fila;
   });
 }
 
@@ -913,13 +1010,13 @@ export function consultarCuenta(usuario: ActorOperacion, libro: string, cuenta: 
   const [libroId, cuentaId] = [validar(identificador, libro, 'libro_id'), validar(identificador, cuenta, 'cuenta_id')];
   return comoUsuario(usuario, async (tx) => {
     const registro = await tx.selectFrom('cuentas').select([
-      'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'nombre_original', 'es_base', 'subcuentas',
+      'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'nombre_original', 'es_base', 'subcuentas', 'es_minima',
       'tipo', 'naturaleza', 'moneda', 'activa', 'imputable', 'tipo_cuenta',
     ]).where('libro_id', '=', libroId).where('id', '=', cuentaId).executeTakeFirst();
     if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró la cuenta.');
     const { subcuentas, ...detalle } = registro;
     // Una cuenta propia admite subcuentas; una base, según el plan base.
-    return { ...detalle, admite_subcuentas: subcuentas !== 'no' };
+    return { ...detalle, subcuentas, admite_subcuentas: subcuentas !== 'no' };
   });
 }
 

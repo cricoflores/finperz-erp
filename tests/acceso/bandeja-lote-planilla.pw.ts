@@ -56,7 +56,6 @@ async function preparar(page: Page) {
   }
   const iniciales = await consultar<CuentaApi[]>('/cuentas');
   const caja = iniciales.find((c) => c.codigo === '1.1.01.01')!;
-  await escribir(`/api/v1/cuentas/${caja.id}/nombre`, { nombre: 'Caja' }, 200, 'put');
   await escribir(`${api}/cuentas/alta`, { tipo_cuenta: 'bancos', nombre: 'Banco Norte', moneda: 'ARS' }, 201);
   const cuentas = await consultar<CuentaApi[]>('/cuentas');
   const porCodigo = (codigo: string) => cuentas.find((c) => c.codigo === codigo)!;
@@ -69,7 +68,7 @@ async function preparar(page: Page) {
   }
   async function ensenarReglas(reglas: { motivo: string; patron: string; codigo: string }[]) {
     const { importadas } = await importar('reglas-inventadas.csv',
-      reglas.map((r, i) => [`0${i + 1}/10/2026`, r.motivo, '-1,00', 'Caja']));
+      reglas.map((r, i) => [`0${i + 1}/10/2026`, r.motivo, '-1,00', 'Efectivo en poder (caja)']));
     expect(importadas).toBe(reglas.length);
     const pendientes = await consultar<{ id: string; concepto: string }[]>('/propuestas?estado=pendiente');
     const ids: string[] = [];
@@ -114,10 +113,10 @@ const REGLAS_LOTE = [
 
 const FILAS_LOTE = [
   ['03/11/2026', 'Alquiler del local', '-45.000,00', 'Banco Norte'],
-  ['04/11/2026', 'Compra de café y leche', '-12.850,00', 'Caja'],
+  ['04/11/2026', 'Compra de café y leche', '-12.850,00', 'Efectivo en poder (caja)'],
   ['05/11/2026', 'Cobro de catering', '85.000,00', 'Banco Norte'],
-  ['07/11/2026', 'Venta de viandas', '32.000,00', 'Caja'],
-  ['10/11/2026', 'Reposición de caja', '5.000,00', 'Caja'],
+  ['07/11/2026', 'Venta de viandas', '32.000,00', 'Efectivo en poder (caja)'],
+  ['10/11/2026', 'Reposición de caja', '5.000,00', 'Efectivo en poder (caja)'],
   ['11/11/2026', 'Internet del local', '-18.900,00', 'Banco Norte'],
 ];
 
@@ -337,7 +336,7 @@ test('Lote importado · con permiso solo «ver» la tabla es de solo lectura, si
   test.setTimeout(180_000);
   const { token, sujeto, libro, importar } = await preparar(page);
   await importar('lote-lectura-inventado.csv', [
-    ['03/11/2026', 'Movimiento para lectura 1', '-2.000,00', 'Caja'],
+    ['03/11/2026', 'Movimiento para lectura 1', '-2.000,00', 'Efectivo en poder (caja)'],
     ['04/11/2026', 'Movimiento para lectura 2', '3.500,00', 'Banco Norte'],
   ]);
   const lector = await cuentaInventada('Lector Lote Inventado');
@@ -386,7 +385,7 @@ test('Lote importado · asignaciones de otro lote o de otro libro se rechazan si
   const { libro, headers, banco, escribir, consultar, importar, ensenarReglas } = await preparar(page);
   await ensenarReglas([{ motivo: 'Alquiler de prueba', patron: 'alquiler', codigo: '5.3.01' }]);
   await importar('lote-a-inventado.csv', [['03/11/2026', 'Alquiler del lote A', '-1.000,00', 'Banco Norte']]);
-  await importar('lote-b-inventado.csv', [['04/11/2026', 'Fila del lote B', '-2.000,00', 'Caja']]);
+  await importar('lote-b-inventado.csv', [['04/11/2026', 'Fila del lote B', '-2.000,00', 'Efectivo en poder (caja)']]);
 
   const { id: sujeto2 } = await escribir('/api/v1/sujetos', {
     nombre: 'Café Inventado Segundo', tipo: 'persona_humana', cuit: '20123456786',
@@ -496,7 +495,7 @@ test('Lote importado · paginado rechaza el segundo sí si descartan una fila en
 
 test('Lote importado · GET /api/v1/libros/:id/propuestas conserva las claves de main', async ({ page }) => {
   const { libro, headers, importar } = await preparar(page);
-  await importar('claves-propuestas-inventado.csv', [['03/11/2026', 'Clave inventada', '-100,00', 'Caja']]);
+  await importar('claves-propuestas-inventado.csv', [['03/11/2026', 'Clave inventada', '-100,00', 'Efectivo en poder (caja)']]);
   const res = await page.request.get(`/api/v1/libros/${libro}/propuestas?estado=pendiente`, { headers });
   expect(res.status()).toBe(200);
   const propuestas = await res.json() as Record<string, unknown>[];
@@ -620,7 +619,7 @@ test('Lote importado · si otra sesión cambia la cuenta de una fila asignada, t
   ]);
   await importar('lote-cambio-cuenta-inventado.csv', [
     ['03/11/2026', 'Alquiler con cambio inventado', '-45.000,00', 'Banco Norte'],
-    ['04/11/2026', 'Compra con cambio inventado', '-12.000,00', 'Caja'],
+    ['04/11/2026', 'Compra con cambio inventado', '-12.000,00', 'Efectivo en poder (caja)'],
   ]);
   await page.goto(`/bandeja?libro=${libro}&mes=2026-11`);
   const lote = page.getByRole('region', { name: 'Lote importado' });
@@ -686,8 +685,8 @@ test('Lote importado · segunda tanda sin tocar selectores usa una clave nueva s
   await importar('lote-segunda-tanda-inventado.csv', [
     ['03/11/2026', 'Alquiler primera tanda', '-1.000,00', 'Banco Norte'],
     ['04/11/2026', 'Compra primera tanda', '-2.000,00', 'Banco Norte'],
-    ['05/11/2026', 'Sin regla para segunda tanda', '-3.000,00', 'Caja'],
-    ['06/11/2026', 'Fila a descartar para revalidar', '-4.000,00', 'Caja'],
+    ['05/11/2026', 'Sin regla para segunda tanda', '-3.000,00', 'Efectivo en poder (caja)'],
+    ['06/11/2026', 'Fila a descartar para revalidar', '-4.000,00', 'Efectivo en poder (caja)'],
   ]);
   await page.goto(`/bandeja?libro=${libro}&mes=2026-11`);
   const lote = page.getByRole('region', { name: 'Lote importado' });

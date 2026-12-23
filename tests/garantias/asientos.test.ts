@@ -352,19 +352,20 @@ test('desactivar una cuenta con saldo se rechaza; con saldo cero se desactiva y 
     });
   };
   const mensaje = { error: 'La cuenta tiene saldo distinto de cero. Dejala en cero antes de desactivarla.' };
-  expect(await conEstado(ruta('1.1.01.01'), 409)).toEqual(mensaje);
+  expect(await conEstado(ruta('1.2.01'), 409)).toEqual(mensaje);
   expect(await conEstado(ruta('2.1.05.50'), 409)).toEqual(mensaje);
 
+  // 1.1.05.01 es del plan base y el motor la busca por rol: ya no se desactiva. Se usa una cuenta sin rol.
   const adelanto = await conEstado(registrarComo(dueno, cuerpo('Adelanto inventado', [
-    { cuenta: '1.1.05.01', debe: '500' }, { cuenta: '1.1.01.01', haber: '500' },
+    { cuenta: '1.1.01.02', debe: '500' }, { cuenta: '1.1.01.01', haber: '500' },
   ])), 201);
-  expect(await conEstado(ruta('1.1.05.01'), 409)).toEqual(mensaje);
+  expect(await conEstado(ruta('1.1.01.02'), 409)).toEqual(mensaje);
   await conEstado(revertirComo(dueno, adelanto.id, { fecha: '2026-01-05' }), 201);
-  await conEstado(ruta('1.1.05.01'), 200);
+  await conEstado(ruta('1.1.01.02'), 200);
 
   expect(await conEstado(registrarComo(dueno, cuerpo('Adelanto inventado', [
-    { cuenta: '1.1.05.01', debe: '500' }, { cuenta: '1.1.01.01', haber: '500' },
-  ])), 400)).toEqual({ error: 'Renglón 1: la cuenta 1.1.05.01 está desactivada.' });
+    { cuenta: '1.1.01.02', debe: '500' }, { cuenta: '1.1.01.01', haber: '500' },
+  ])), 400)).toEqual({ error: 'Renglón 1: la cuenta 1.1.01.02 está desactivada.' });
 });
 
 test('cada asiento muestra quién lo hizo y por qué canal; si vino de la IA, qué persona lo aprobó', async () => {
@@ -596,7 +597,7 @@ const protecciones: {
   {
     nombre: 'Experto · una cuenta con saldo no se desactiva',
     quitar: quitarTrigger('cuentas', 'cuentas_saldo_cero_al_desactivar'),
-    comprobar: (tx: TransaccionPrueba) => rechaza(tx, (sp) => sp`update public.cuentas set activa = false where id = ${cuenta('1.1.01.01')}`,
+    comprobar: (tx: TransaccionPrueba) => rechaza(tx, (sp) => sp`update public.cuentas set activa = false where id = ${cuenta('1.2.01')}`,
       { code: '23514', constraint_name: 'cuentas_saldo_cero_al_desactivar' }),
   },
   {

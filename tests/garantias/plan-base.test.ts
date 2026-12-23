@@ -163,7 +163,7 @@ test('un libro existente queda marcado por código con la sentencia de la migrac
   await enTransaccionDePrueba(async (tx) => {
     // Simula un libro anterior a la migración: sin marcas y con una cuenta propia que no es del plan.
     await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
-    await tx`update public.cuentas set es_base = false, nombre_original = null, subcuentas = null where libro_id = ${libro}`;
+    await tx`update public.cuentas set es_base = false, nombre_original = null, subcuentas = null, es_minima = false where libro_id = ${libro}`;
     await tx`alter table public.cuentas enable trigger cuentas_base_inmutables`;
     await tx`alter table public.cuentas disable trigger cuentas_plan_base`;
     await tx`insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
