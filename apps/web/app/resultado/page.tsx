@@ -114,9 +114,10 @@ function Informe({ estado, ambito, nombrePeriodo, verTodo }: { estado: EstadoRes
         <div className="er-tarjeta-cab"><h2 id="titulo-propinas">Propinas {acumulado ? 'del período' : 'del mes'}</h2><p className="etiqueta">/ {nombrePeriodo} :</p></div>
         <p className="ayuda">Van a Propinas a distribuir (pasivo). No son venta: no suman a los ingresos ni al resultado.{ambito && ' Son de todo el negocio: no están abiertas por sucursal ni turno.'}</p>
         <ul className="er-lista">
+          <li><span>Quedaba de antes</span>{importeDe(propinas.saldo_anterior_centavos, moneda)}</li>
           <li><span>Cobradas {en}</span>{importeDe(propinas.cobradas_centavos, moneda)}</li>
           <li><span>Repartidas {en}</span>{importeDe(-BigInt(propinas.repartidas_centavos), moneda)}</li>
-          <li><span>Pendiente de repartir</span>{importeDe(propinas.saldo_mes_centavos, moneda)}</li>
+          <li><span>Pendiente de repartir</span>{importeDe(propinas.saldo_final_centavos, moneda)}</li>
         </ul>
       </section>
     </>
