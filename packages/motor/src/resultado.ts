@@ -95,6 +95,9 @@ type Catalogo = { sucursales: Sucursal[]; turnos: Turno[] };
 type Dimension = { id: string; orden: number; activa: boolean };
 type Dimensiones = { sucursales: Dimension[]; turnos: Dimension[] };
 type Periodo = { mes: string; estado: string; aprobado: boolean; dimensiones_cierre: Dimensiones | null };
+// Propinas es saldo corrido (haber − debe): cobradas y repartidas del mes, saldo anterior y final a la fecha.
+// En el acumulado, con meses seguidos se cumple anterior + cobradas − repartidas = final; con meses salteados,
+// la diferencia es lo movido en los meses no pedidos.
 type Propinas = {
   cobradas_centavos: string; repartidas_centavos: string; saldo_mes_centavos: string;
   saldo_anterior_centavos: string; saldo_final_centavos: string;
@@ -581,6 +584,9 @@ function acumular(columnas: ColumnaEstadoResultados[], sinFiltro: boolean): Colu
   const base = armarColumna({
     mes: 'acumulado', estadoPeriodo: 'acumulado',
     pendientes: columnas.reduce((suma, c) => suma + c.propuestas_pendientes_mes, 0),
+    // Acumulado de propinas: anterior del primer mes pedido y final del último, reales a su fecha. Suma solo los
+    // meses pedidos; con meses seguidos cierra (anterior + cobradas − repartidas = final) y con huecos la diferencia
+    // es lo movido en los meses no pedidos.
     propinas: {
       cobradas_centavos: total((c) => c.propinas.cobradas_centavos).toString(),
       repartidas_centavos: total((c) => c.propinas.repartidas_centavos).toString(),
@@ -608,6 +614,19 @@ export function consultaContextoResultado(libroId: string, meses: readonly strin
       where c.libro_id = ${libroId}::uuid and c.nombre_original = 'Bienes de uso'
       union
       select hija.id from public.cuentas hija join bienes_de_uso b on hija.padre_id = b.id
+    ),
+    propinas_mes as materialized (
+      select
+        case when a.fecha < ${desde}::date then null::date
+          else date_trunc('month', a.fecha)::date end as mes,
+        sum(r.haber) as haber, sum(r.debe) as debe
+      from public.cuentas c
+        join public.renglones r on r.cuenta_id = c.id
+        join public.asientos a on a.id = r.asiento_id
+      where c.libro_id = ${libroId}::uuid and c.rol = 'propinas'
+        and a.libro_id = ${libroId}::uuid
+        and a.fecha < (${hasta}::date + interval '1 month')::date
+      group by 1
     )
     select l.moneda_base,
       coalesce((
@@ -644,31 +663,19 @@ export function consultaContextoResultado(libroId: string, meses: readonly strin
         select jsonb_agg(jsonb_build_object(
           'mes', to_char(m.mes, 'YYYY-MM'),
           'importes', jsonb_build_object(
-            'cobradas_centavos', p.haber::text,
-            'repartidas_centavos', p.debe::text,
-            'saldo_mes_centavos', (p.haber - p.debe)::text,
-            'saldo_anterior_centavos', p.anterior::text,
-            'saldo_final_centavos', (p.anterior + p.haber - p.debe)::text
+            'cobradas_centavos', coalesce(pm.haber, 0)::text,
+            'repartidas_centavos', coalesce(pm.debe, 0)::text,
+            'saldo_mes_centavos', (coalesce(pm.haber, 0) - coalesce(pm.debe, 0))::text,
+            'saldo_anterior_centavos', a.anterior::text,
+            'saldo_final_centavos', (a.anterior + coalesce(pm.haber, 0) - coalesce(pm.debe, 0))::text
           )
         ) order by m.mes)
         from unnest(${dias}::date[]) m(mes)
+        left join propinas_mes pm on pm.mes = m.mes
         cross join lateral (
-          select
-            coalesce((
-              select sum(r0.haber - r0.debe)
-              from public.renglones r0
-                join public.asientos a0 on a0.id = r0.asiento_id
-                join public.cuentas c0 on c0.id = r0.cuenta_id
-              where a0.libro_id = l.id and c0.rol = 'propinas' and a0.fecha < m.mes
-            ), 0) as anterior,
-            coalesce(sum(r.haber), 0) as haber,
-            coalesce(sum(r.debe), 0) as debe
-          from public.renglones r
-            join public.asientos a on a.id = r.asiento_id
-            join public.cuentas c on c.id = r.cuenta_id
-          where a.libro_id = l.id and c.rol = 'propinas'
-            and a.fecha >= m.mes and a.fecha < (m.mes + interval '1 month')::date
-        ) p
+          select coalesce(sum(p0.haber - p0.debe) filter (where p0.mes is null or p0.mes < m.mes), 0) as anterior
+          from propinas_mes p0
+        ) a
       ), '[]'::jsonb) as propinas,
       coalesce((
         select jsonb_agg(jsonb_build_object('mes', to_char(m.mes, 'YYYY-MM'), 'saldo_centavos', coalesce((

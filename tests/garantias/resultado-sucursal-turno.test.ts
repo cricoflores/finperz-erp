@@ -343,12 +343,24 @@ describe('EERR 3 (#260) · cálculo puro y estado de resultados', () => {
       .toEqual([['2026-01', '0', '5000'], ['2026-04', '15000', '20000']]);
     expect(estado.acumulado).toMatchObject({ desde: '2026-01', hasta: '2026-04', resultado_centavos: '2000000', propuestas_pendientes_mes: 2 });
     expect(estado.acumulado!.propinas).toMatchObject({
-      saldo_mes_centavos: '10000', saldo_anterior_centavos: '0', saldo_final_centavos: '20000',
+      cobradas_centavos: '10000', repartidas_centavos: '0', saldo_mes_centavos: '10000',
+      saldo_anterior_centavos: '0', saldo_final_centavos: '20000',
     });
+    // Meses salteados: los saldos de enero y abril son reales a su fecha y la diferencia frente a la cuenta
+    // (anterior + cobradas − repartidas) es exactamente lo movido en los meses no pedidos.
+    const omitidos = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-02', '2026-03'] });
+    const movidoOmitidos = omitidos.meses.reduce((suma, m) => (
+      suma + BigInt(m.propinas.cobradas_centavos) - BigInt(m.propinas.repartidas_centavos)
+    ), 0n);
+    const acumulado = estado.acumulado!.propinas;
+    expect(movidoOmitidos).toBe(10000n);
+    expect(BigInt(acumulado.saldo_final_centavos) - (
+      BigInt(acumulado.saldo_anterior_centavos) + BigInt(acumulado.cobradas_centavos) - BigInt(acumulado.repartidas_centavos)
+    )).toBe(movidoOmitidos);
   });
 
   test('EERR 8 (#285) · propinas corridas: saldo anterior, final, meses vacíos, cierre, cambio de año, reversas y filtro', async () => {
-    const { libro, cuentas } = await crearLibro(`Empresa ${randomUUID().slice(0, 8)}`, '2025-12-01');
+    const { sujeto, libro, cuentas } = await crearLibro(`Empresa ${randomUUID().slice(0, 8)}`, '2025-12-01');
     const d = await crearDimensiones(libro);
     const [propinas] = await conPostgres((bd) => bd<{ id: string }[]>`
       select id from public.cuentas where libro_id = ${libro} and rol = 'propinas' and imputable`);
@@ -455,6 +467,24 @@ describe('EERR 3 (#260) · cálculo puro y estado de resultados', () => {
     });
     expect(propinasDe((api as { acumulado: { propinas: unknown } }).acumulado)).toMatchObject({
       saldo_anterior_centavos: '8000', saldo_final_centavos: '5000',
+    });
+
+    // Meses seguidos por MCP: el acumulado de propinas coincide con el motor.
+    const cred = await crearCredencialAsistente(actorDueno, randomUUID(), {
+      sujeto_id: sujeto, nombre: 'Asistente propinas #285', dias: 7, segundo_factor: dueno.segundoFactor(),
+    });
+    if (!('token' in cred)) throw new Error('Se esperaba el token MCP.');
+    const cuerpoMcp = await (await mcp(new Request('http://127.0.0.1:3000/api/mcp', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${cred.token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
+        name: 'consultar_estado_resultados', arguments: { datos: { libro_id: libro, meses: ['2026-01', '2026-02', '2026-03'] } },
+      } }),
+    }))).json();
+    expect(cuerpoMcp.result.isError).not.toBe(true);
+    expect(propinasDe(cuerpoMcp.result.structuredContent.acumulado)).toEqual({
+      saldo_anterior_centavos: '8000', cobradas_centavos: '15000', repartidas_centavos: '25000',
+      saldo_mes_centavos: '-10000', saldo_final_centavos: '-2000',
     });
   });
 
