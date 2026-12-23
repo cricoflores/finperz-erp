@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es-AR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Sucursal, turno y compra común en planilla y lote · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+<header class="cabecera-maqueta">
+  <span class="cabecera-etiqueta">Maqueta</span>
+  <h1 class="cabecera-titulo">Sucursal, turno y compra común en la planilla y su lote</h1>
+  <span class="cabecera-nota">Datos inventados</span>
+</header>
+
+<nav class="recorrido-maqueta" id="recorrido" aria-label="Estados de la maqueta"></nav>
+
+<div class="marco">
+  <div class="panel">
+    <header class="cabecera">
+      <span class="marca">finperz</span>
+      <div class="cabecera-cuenta">
+        <button class="boton boton--secundario boton--chico" type="button" data-en-app="Salir cierra la sesión, igual que hoy.">Salir</button>
+        <button class="selector-de-tema" type="button" aria-label="Cambiar a modo oscuro" title="Modo oscuro"></button>
+      </div>
+    </header>
+    <div class="disposicion-libro disposicion-libro--ancha">
+      <div class="columna-menu">
+        <div class="selector-empresa" id="selector-empresa"></div>
+        <button class="menu-boton" type="button" aria-expanded="false" aria-controls="menu-negocio">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
+          <span>Menú</span>
+        </button>
+        <nav id="menu-negocio" class="menu-nav" data-abierto="false" aria-label="Menú del negocio"></nav>
+      </div>
+      <main class="contenido" id="contenido" tabindex="-1"></main>
+    </div>
+  </div>
+  <a class="flotante-finanzas" href="#" data-en-app="Mis finanzas se abre igual que hoy.">Mis finanzas</a>
+</div>
+
+<p class="nota-app" role="status" aria-live="polite"></p>
+</body>
+</html>
