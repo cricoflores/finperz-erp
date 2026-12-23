@@ -25,6 +25,15 @@
 .planilla-requisitos dd { margin: 0; font-size: .875rem; line-height: 1.45; }
 .planilla-resumen { margin: 0; font-size: 1.5rem; font-weight: 300; line-height: 1.25; }
 .planilla-marca { display: inline-block; padding: 1px var(--space-2); border: 1px solid var(--fuego-text); border-radius: var(--radius-pill); color: var(--fuego-text); }
+.planilla-grupo { display: grid; gap: var(--space-3); min-inline-size: 0; }
+.planilla-grupo-titulo { margin: 0; color: var(--ink-muted); font: 500 .6875rem/1rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.planilla-grupo--opcionales { gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--piedra); }
+.planilla-grupo--opcionales .planilla-grupo-titulo { color: var(--fuego-text); }
+.planilla-grupo--opcionales select { background: var(--piedra-raised); }
+.planilla-opcional { color: var(--ink-muted); font: 500 .625rem/1rem var(--font-mono); letter-spacing: .05em; text-transform: uppercase; }
+.planilla-comun strong { display: block; font-weight: 500; }
+.planilla-comun small { display: block; margin-top: 2px; color: var(--ink-muted); font-size: .75rem; line-height: 1.1rem; }
+.planilla-repetida { display: inline-flex; align-items: center; padding: 1px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--ink-muted); font: 500 .625rem/1rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .planilla-tabla th, .planilla-tabla td { vertical-align: top; overflow-wrap: break-word; }
 .planilla-tabla .monto { white-space: nowrap; }
 .planilla-tabla .planilla-incluir { display: block; white-space: nowrap; }
@@ -36,6 +45,17 @@
 .planilla-totales { margin: 0; }
 .planilla-totales div { grid-template-columns: 5rem minmax(0, 1fr); }
 .planilla-afuera li { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-2); font-size: .875rem; line-height: 1.45; }
+@media (min-width: 641px) {
+  .planilla-tabla--dimensiones, .planilla-tabla--dimensiones thead, .planilla-tabla--dimensiones tbody { display: block; inline-size: 100%; }
+  .planilla-tabla--dimensiones thead tr { display: grid; grid-template-columns: 2.8rem 5.2rem minmax(8rem, 1fr) 7.6rem 6.2rem 4.5rem 4rem 7rem; gap: 0 var(--space-2); }
+  .planilla-tabla--dimensiones thead th { padding-inline: var(--space-1); }
+  .planilla-tabla--dimensiones thead th:last-child { display: none; }
+  .planilla-tabla--dimensiones tbody tr { display: grid; grid-template-columns: 2.8rem 5.2rem minmax(8rem, 1fr) 7.6rem 6.2rem 4.5rem 4rem 7rem; gap: 0 var(--space-2); padding-block: var(--space-2); border-block-end: 1px solid var(--line); }
+  .planilla-tabla--dimensiones tbody td { padding: var(--space-1); border: 0; }
+  .planilla-tabla--dimensiones tbody td:last-child { grid-column: 1 / -1; display: grid; grid-template-columns: 7.25rem minmax(0, 1fr); gap: var(--space-2); padding-block-start: var(--space-2); }
+  .planilla-tabla--dimensiones tbody td:last-child::before { content: "Qué encontramos"; padding-block-start: 2px; color: var(--ink-muted); font: 500 .5625rem/1rem var(--font-mono); letter-spacing: .07em; text-transform: uppercase; }
+  .planilla-estado { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); font-size: .8125rem; line-height: 1.3rem; }
+}
 @media (max-width: 640px) {
   .planilla-dos { grid-template-columns: minmax(0, 1fr); }
   .planilla-pasos .nombre-del-paso { letter-spacing: 0; }

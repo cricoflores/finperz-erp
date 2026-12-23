@@ -7,7 +7,10 @@ import { leerPersona } from '../../../auth/sesion';
 
 export type PedidoPlanilla = {
   libro_id: string; hoja?: string; primera_fila_son_datos: boolean; incluir_lineas?: number[];
-  mapeo?: { fecha: number; motivo: number; importe: number; cuenta: number };
+  mapeo?: {
+    fecha: number; motivo: number; importe: number; cuenta: number;
+    sucursal?: number; turno?: number; comun?: number; motivo_comun?: number;
+  };
 };
 export type VistaPlanilla = Awaited<ReturnType<typeof previsualizarImportacionPlanilla>>;
 export type ResultadoPlanilla = Awaited<ReturnType<typeof importarPlanilla>> & { cuando: string };
