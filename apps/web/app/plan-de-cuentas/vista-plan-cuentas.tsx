@@ -177,8 +177,8 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
       : cuenta.proteccion === 'rol' ? 'La app la necesita para funcionar: no se puede desactivar.' : null;
     const puedeMayor = cuenta.imputable || cuenta.subcuentas === 'opcional';
     const enGrupo = esGrupo(cuenta);
-    const agrupadora = enGrupo || cuenta.subcuentas === 'opcional';
     const tieneCuentasDebajo = (hijos.get(cuenta.id)?.length ?? 0) > 0;
+    const agrupadora = tieneCuentasDebajo;
     const textoMovimientos = puedeMayor
       ? (agrupadora
           ? 'El Libro mayor de esta cuenta incluye los movimientos de las cuentas de abajo.'

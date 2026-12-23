@@ -264,6 +264,11 @@ test('Plan de cuentas · árbol, búsqueda, detalle y Libro mayor en claro y osc
   await expect(filaCaja).toBeFocused();
 
   // 3c · Saldos a liquidar: protegida, detalle y enlace consolidado al Libro mayor.
+  await operar(page, token, 'crear_cuenta', {
+    libro_id: libroId, tipo_cuenta: 'plataforma_delivery', nombre: 'Delivery de Saldos inventado', moneda: 'ARS',
+  });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Plan de cuentas', exact: true })).toBeVisible();
   await filaSaldos.click();
   const tituloSaldos = page.getByRole('heading', { name: 'Saldos a liquidar', exact: true });
   await expect(tituloSaldos).toBeFocused();
@@ -311,6 +316,16 @@ test('Plan de cuentas · árbol, búsqueda, detalle y Libro mayor en claro y osc
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole('button', { name: '← Volver al plan de cuentas' }).click();
   await expect(abrirGastos).toBeFocused();
+
+  // 3f · Cuenta opcional sin subcuentas: movimientos propios y enlace al Libro mayor.
+  const filaProveedores = page.getByRole('button', { name: 'Ver detalle de 2.1.01.01 Proveedores' });
+  await filaProveedores.click();
+  await expect(page.getByRole('heading', { name: 'Proveedores', exact: true })).toBeFocused();
+  await expect(page.locator('.plan-movimientos')).toContainText('Los movimientos de esta cuenta están en el Libro mayor.');
+  await expect(page.locator('.plan-movimientos')).not.toContainText('cuentas de abajo');
+  await expect(page.getByRole('link', { name: 'Ver movimientos en el Libro mayor' })).toBeVisible();
+  await page.getByRole('button', { name: '← Volver al plan de cuentas' }).click();
+  await expect(filaProveedores).toBeFocused();
 
   // Capturas 1280 y 390, claro y oscuro, con cabecera de grupo con marca y control de detalle.
   await buscar.fill('otros créditos');
