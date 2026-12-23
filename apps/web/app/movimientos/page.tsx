@@ -48,6 +48,13 @@ function esReversible(asiento: AsientoLeido): boolean {
 
 const renglonesResultado = (asiento: AsientoLeido) =>
   asiento.renglones.filter((r) => r.tipo_cuenta === 'ingreso' || r.tipo_cuenta === 'egreso');
+function estadoDimension(asiento: AsientoLeido, cerrado: boolean, hayDimensiones: boolean): string | null {
+  if (!hayDimensiones || renglonesResultado(asiento).length === 0) return null;
+  if (cerrado) return 'Cerrado';
+  if (asiento.revertido_por) return 'No se cambia: está revertido';
+  if (asiento.revierte_a !== null || asiento.tipo === 'reversa') return 'No se cambia: es una reversa';
+  return null;
+}
 function textoDimensiones(asiento: AsientoLeido) {
   const renglones = renglonesResultado(asiento);
   const unicos = (valores: string[]) => [...new Set(valores)].join(', ');
@@ -149,6 +156,8 @@ export default async function PaginaMovimientos({
   const cuentasMedioSalida = cuentasManuales.filter((c) =>
     c.tipo === 'activo' && /^1\.1\.01\.(01|02|03|04)(\.|$)/.test(c.codigo));
   const hayFiltros = Object.keys(filtros).length > 0;
+  const hayCerradoEnLista = puedeRegistrar && hayDimensiones
+    && asientos.some((a) => estadoDimension(a, cerrados.includes(a.fecha.slice(0, 7)), true) === 'Cerrado');
   const mesActual = ultimoMes ?? hoyArgentino().slice(0, 7);
 
   return (
@@ -374,6 +383,12 @@ export default async function PaginaMovimientos({
             <RangoVisible {...paginado} />
           </div>
 
+          {hayCerradoEnLista && (
+            <p className="aviso" role="note">
+              Los movimientos con “Cerrado” son de un mes cerrado. Su sucursal y su turno ya no se pueden cambiar, así el resultado que miraste al cerrar queda igual.
+            </p>
+          )}
+
           {asientos.length === 0 ? (
             <p className="ayuda">
               {hayFiltros
@@ -397,9 +412,9 @@ export default async function PaginaMovimientos({
                 <tbody>
                   {asientos.map((asiento) => {
                     const dimensiones = textoDimensiones(asiento), resultado = renglonesResultado(asiento);
-                    const congelado = Boolean(asiento.revertido_por) || asiento.revierte_a !== null || asiento.tipo === 'reversa';
-                    const puedeCambiar = puedeRegistrar && hayDimensiones && resultado.length > 0
-                      && !cerrados.includes(asiento.fecha.slice(0, 7)) && !congelado;
+                    const estado = puedeRegistrar
+                      ? estadoDimension(asiento, cerrados.includes(asiento.fecha.slice(0, 7)), hayDimensiones) : null;
+                    const puedeCambiar = puedeRegistrar && hayDimensiones && resultado.length > 0 && !estado;
                     return (
                     <tr key={asiento.id} className={asiento.id === asientoAbierto?.id ? 'mov-fila-activa' : undefined}>
                       <td className="monto">
@@ -442,8 +457,15 @@ export default async function PaginaMovimientos({
                         <Link className="enlace" href={enlaceConFiltros(activo.libroId, vista, asiento.id)}>
                           Abrir
                         </Link>
-                        {puedeCambiar && <CorregirDimension libroId={activo.libroId} numero={asiento.numero} motivo={asiento.motivo}
-                          renglones={resultado} sucursales={sucursales} turnos={turnos} />}
+                        {puedeCambiar && <CorregirDimension libroId={activo.libroId} numero={asiento.numero} fecha={asiento.fecha}
+                          motivo={asiento.motivo} sucursales={sucursales} turnos={turnos}
+                          renglones={resultado.map((r) => ({
+                            id: r.id, codigo: r.codigo, cuenta: r.cuenta, rol: r.rol, renglon_resultado: r.renglon_resultado,
+                            sucursal_id: r.sucursal_id, turno_id: r.turno_id, comun_confirmado: r.comun_confirmado,
+                            motivo_comun: r.motivo_comun,
+                            importe_centavos: BigInt(r.debe_centavos) > 0n ? r.debe_centavos : r.haber_centavos,
+                          }))} />}
+                        {estado && <span className="mov-dim-estado">{estado}</span>}
                       </td>
                     </tr>
                     );

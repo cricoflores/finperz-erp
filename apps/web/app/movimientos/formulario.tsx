@@ -40,6 +40,7 @@ const filaVacia = (id: number): FilaManual => ({ id, cuentaId: '', debe: '', hab
 const esCuentaResultado = (cuenta?: CuentaOpcion) => cuenta?.tipo === 'ingreso' || cuenta?.tipo === 'egreso';
 const esVenta = (cuenta?: CuentaOpcion) =>
   ['ventas_salon', 'ventas_delivery', 'descuentos_apps'].includes(cuenta?.renglon_resultado ?? '');
+const mesCapital = (mes: string) => { const n = nombreMes(mes); return n.charAt(0).toUpperCase() + n.slice(1); };
 
 function parsearCentavosSeguro(texto: string): bigint | null {
   const limpio = texto.trim();
@@ -80,6 +81,7 @@ export function FormularioMovimientoManual({
   const [personaClave, setPersonaClave] = useState('');
   const [clasificacion, setClasificacion] = useState('');
   const [fecha, setFecha] = useState(fechaPorDefecto);
+  const [fechaSalida, setFechaSalida] = useState(fechaPorDefecto);
   const [motivoGeneral, setMotivoGeneral] = useState('');
   const [filas, setFilas] = useState<FilaManual[]>(() => [filaVacia(1), filaVacia(2)]);
   const [estado, enviar, enviando] = useActionState(registrarMovimientoManual, estadoInicial);
@@ -87,9 +89,9 @@ export function FormularioMovimientoManual({
 
   const personaElegida = personas.find((p) => p.clave === personaClave) ?? null;
   const cuentasPorId = new Map(cuentas.map((c) => [c.id, c]));
-  const mesFecha = fecha.slice(0, 7);
-  const mesCerrado = cerrados.includes(mesFecha);
-  const mesTexto = mesCerrado ? `${nombreMes(mesFecha).charAt(0).toUpperCase()}${nombreMes(mesFecha).slice(1)}` : '';
+  const mesFecha = fecha.slice(0, 7), mesSalida = fechaSalida.slice(0, 7);
+  const mesCerrado = cerrados.includes(mesFecha), mesCerradoSalida = cerrados.includes(mesSalida);
+  const varias = sucursales.filter((s) => s.activa).length > 1;
 
   useEffect(() => {
     if (estado.asientoId) {
@@ -108,6 +110,7 @@ export function FormularioMovimientoManual({
       setClavePersona(crypto.randomUUID());
       setPersonaClave('');
       setClasificacion('');
+      setFechaSalida(fechaPorDefecto);
       router.push(`/movimientos?${new URLSearchParams({ libro: libroId, asiento: estadoPersona.asientoId })}`);
     }
   }, [estadoPersona.asientoId, libroId, router]);
@@ -201,7 +204,7 @@ export function FormularioMovimientoManual({
               <div className="mov-campos-cabecera">
                 <div className="campo">
                   <label htmlFor="salida-fecha">Fecha</label>
-                  <input id="salida-fecha" name="fecha" type="date" defaultValue={fechaPorDefecto} required />
+                  <input id="salida-fecha" name="fecha" type="date" value={fechaSalida} onChange={(e) => setFechaSalida(e.target.value)} required />
                 </div>
                 <div className="campo">
                   <label htmlFor="salida-persona">Persona</label>
@@ -269,10 +272,11 @@ export function FormularioMovimientoManual({
                 <input id="salida-motivo" name="motivo" type="text" maxLength={300} placeholder="Ej. Retiro en efectivo" />
               </div>
 
+              {mesCerradoSalida && <p className="aviso aviso--alerta" role="alert">{mesCapital(mesSalida)} está cerrado: no acepta movimientos ni cambios de sucursal o turno. Elegí una fecha de un mes abierto.</p>}
               {estadoPersona.error && <p className="aviso aviso--alerta" role="alert">{estadoPersona.error}</p>}
 
               <div className="acciones">
-                <button type="submit" className="boton" disabled={enviandoPersona}>
+                <button type="submit" className="boton boton--tinta" disabled={enviandoPersona || mesCerradoSalida}>
                   {enviandoPersona ? 'Guardando…' : 'Guardar salida'}
                 </button>
               </div>
@@ -294,7 +298,7 @@ export function FormularioMovimientoManual({
             </div>
           </div>
 
-          {mesCerrado && <p className="aviso aviso--alerta" role="alert">{mesTexto} está cerrado: no acepta movimientos ni cambios de sucursal o turno. Elegí una fecha de un mes abierto.</p>}
+          {mesCerrado && <p className="aviso aviso--alerta" role="alert">{mesCapital(mesFecha)} está cerrado: no acepta movimientos ni cambios de sucursal o turno. Elegí una fecha de un mes abierto.</p>}
 
           <div className="mov-renglones">
             {filas.map((fila, indice) => {
@@ -357,9 +361,9 @@ export function FormularioMovimientoManual({
                   <div className="mov-dim-fila">
                     <div className="campo"><label htmlFor={`sucursal-${fila.id}`}>Sucursal</label>
                       <select id={`sucursal-${fila.id}`} name="sucursal_id" value={fila.sucursalId} onChange={(e) => cambiarDimension(fila.id, 'sucursalId', e.target.value)}>
-                        <option value="">{esVenta(cuenta) ? 'Sin asignar' : 'Total (común a todas)'}</option>
+                        <option value="">{esVenta(cuenta) || cuenta?.rol === 'cmv' ? 'Sin asignar' : 'Total (común a todas)'}</option>
                         {sucursales.filter((s) => s.activa || s.id === fila.sucursalId).map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
-                        {cuenta?.rol === 'cmv' && <option value="__comun">Común a todos los locales</option>}
+                        {cuenta?.rol === 'cmv' && (varias || comun) && <option value="__comun">Común a todos los locales</option>}
                       </select></div>
                     <div className="campo"><label htmlFor={`turno-${fila.id}`}>Turno</label>
                       <select id={`turno-${fila.id}`} name="turno_id" value={fila.turnoId} onChange={(e) => cambiarDimension(fila.id, 'turnoId', e.target.value)}>
@@ -372,7 +376,7 @@ export function FormularioMovimientoManual({
                           onChange={(e) => cambiarDimension(fila.id, 'motivoComun', e.target.value)} placeholder="Ej. Se compra junto para todos los locales" />
                         <p className="ayuda">Obligatorio. Se reparte según las ventas del mes y no da aviso.</p></div>
                     ) : <input type="hidden" name="motivo_comun" value="" />}
-                    <p className="ayuda mov-dim-ayuda">{cuenta?.rol === 'cmv'
+                    <p className="ayuda mov-dim-ayuda">{cuenta?.rol === 'cmv' && (varias || comun)
                       ? 'Si la compra es de un solo local, elegí esa sucursal. Si es de todos, marcala como común.'
                       : 'Con «Total», el importe se reparte según las ventas del mes. Si es de un solo local, como el alquiler, elegí esa sucursal.'}</p>
                   </div>
@@ -403,7 +407,7 @@ export function FormularioMovimientoManual({
           {estado.error && <p className="aviso aviso--alerta" role="alert">{estado.error}</p>}
 
           <div className="acciones">
-            <button type="submit" className="boton" disabled={enviando || mesCerrado}>
+            <button type="submit" className="boton boton--tinta" disabled={enviando || mesCerrado}>
               {enviando ? 'Guardando…' : 'Guardar movimiento'}
             </button>
           </div>
@@ -475,7 +479,7 @@ export function FormularioReversa({
           </div>
           {estado.error && <p className="aviso aviso--alerta" role="alert">{estado.error}</p>}
           <div className="bandeja-botones">
-            <button type="submit" className="boton" disabled={enviando}>
+            <button type="submit" className="boton boton--tinta" disabled={enviando}>
               {enviando ? 'Registrando reversa…' : 'Confirmar reversa'}
             </button>
             <button

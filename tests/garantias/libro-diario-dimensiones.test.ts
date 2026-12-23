@@ -107,6 +107,9 @@ const form = (datos: Record<string, string>) => {
   for (const [k, v] of Object.entries(datos)) datosForm.set(k, v);
   return datosForm;
 };
+const dimensionDe = async (renglonId: string) => (await conPostgres((bd) => bd<{
+  sucursal_id: string | null; turno_id: string | null; comun_confirmado: boolean; motivo_comun: string | null;
+}[]>`select sucursal_id, turno_id, comun_confirmado, motivo_comun from public.renglones_dimensiones where renglon_id = ${renglonId}`))[0] ?? null;
 
 test('lectura: dimensiones, filtros, totales/paginación del filtro y consultas fijas', async () => {
   const e = await crearLibro();
@@ -119,7 +122,21 @@ test('lectura: dimensiones, filtros, totales/paginación del filtro y consultas 
   const comun = await asientoManual(e, '2026-01-12', 'Compra común', '5.1.01', {
     comun_confirmado: true, motivo_comun: 'Compra común inventada',
   });
-  await asientoManual(e, '2026-01-13', 'Gasto total', '5.3.01');
+  const gastoTotal = await asientoManual(e, '2026-01-13', 'Gasto total', '5.3.01');
+  const doble = await op<{ id: string }>(actorDueno, 'registrar_asiento', {
+    libro_id: e.libro, fecha: '2026-01-14', tipo: 'manual', motivo: 'Doble renglón inventado', renglones: [
+      { cuenta_id: e.cuentas['5.1.01'], debe: '1000', sucursal_id: e.centro.id, turno_id: e.manana.id },
+      { cuenta_id: e.cuentas['5.3.01'], debe: '2000', sucursal_id: e.norte.id, turno_id: e.tarde.id },
+      { cuenta_id: e.cuentas['1.1.01.01'], haber: '3000' },
+    ],
+  });
+  const cruzado = await op<{ id: string }>(actorDueno, 'registrar_asiento', {
+    libro_id: e.libro, fecha: '2026-01-14', tipo: 'manual', motivo: 'Común y sucursal inventados', renglones: [
+      { cuenta_id: e.cuentas['5.1.01'], debe: '1000', comun_confirmado: true, motivo_comun: 'Compra común cruzada inventada' },
+      { cuenta_id: e.cuentas['5.3.01'], debe: '500', sucursal_id: e.centro.id, turno_id: e.manana.id },
+      { cuenta_id: e.cuentas['1.1.01.01'], haber: '1500' },
+    ],
+  });
 
   // 55 movimientos extra con Centro/Mañana para que el filtro tenga dos páginas.
   await conPostgres((bd) => bd.begin(async (tx) => {
@@ -143,31 +160,42 @@ test('lectura: dimensiones, filtros, totales/paginación del filtro y consultas 
     sucursal_id: e.centro.id, turno_id: e.manana.id,
   }, undefined));
   expect(porCentro.consultas).toHaveLength(2);
-  expect(porCentro.respuesta.total).toBe(56);
+  expect(porCentro.respuesta.total).toBe(58);
   expect(porCentro.respuesta.total_paginas).toBe(2);
   expect(porCentro.respuesta.asientos).toHaveLength(50);
   const leidoCompra = porCentro.respuesta.asientos.find((a) => a.id === compra.id)!;
   expect(leidoCompra.renglones[0]).toMatchObject({
-    id: compra.renglonId, tipo_cuenta: 'egreso', sucursal_id: e.centro.id, sucursal: 'Centro',
-    turno_id: e.manana.id, turno: 'Mañana', comun_confirmado: false, motivo_comun: null,
+    id: compra.renglonId, tipo_cuenta: 'egreso', renglon_resultado: 'cmv_mercaderia',
+    sucursal_id: e.centro.id, sucursal: 'Centro', turno_id: e.manana.id, turno: 'Mañana',
+    comun_confirmado: false, motivo_comun: null,
   });
   expect(leidoCompra.renglones[1]).toMatchObject({ tipo_cuenta: 'activo', sucursal_id: null, sucursal: null, turno_id: null, turno: null });
   const segunda = await capturar(() => listarAsientosPagina(actorDueno, e.libro, { sucursal_id: e.centro.id }, '2'));
   expect(segunda.consultas).toHaveLength(2);
-  expect(segunda.respuesta.asientos).toHaveLength(6);
+  expect(segunda.respuesta.asientos).toHaveLength(8);
   const completo = await listarAsientos(actorDueno, e.libro, { sucursal_id: e.centro.id, turno_id: e.manana.id });
   expect([...porCentro.respuesta.asientos, ...segunda.respuesta.asientos].map((a) => a.id)).toEqual(completo.map((a) => a.id));
 
   const porTarde = await listarAsientosPagina(actorDueno, e.libro, { turno_id: e.tarde.id }, undefined);
-  expect(porTarde.total).toBe(1);
+  expect(porTarde.total).toBe(2);
   expect(porTarde.asientos[0].id).toBe(venta.id);
   expect(porTarde.asientos[0].renglones[1]).toMatchObject({ sucursal: 'Norte', turno: 'Tarde' });
+  expect(porTarde.asientos.some((a) => a.id === doble.id)).toBe(true);
   const porComun = await listarAsientosPagina(actorDueno, e.libro, { comun_confirmado: true }, undefined);
-  expect(porComun.total).toBe(1);
-  expect(porComun.asientos[0].id).toBe(comun.id);
-  expect(porComun.asientos[0].renglones[0]).toMatchObject({
+  expect(porComun.total).toBe(2);
+  expect(porComun.asientos.find((a) => a.id === comun.id)!.renglones[0]).toMatchObject({
     sucursal_id: null, turno_id: null, comun_confirmado: true, motivo_comun: 'Compra común inventada',
   });
+  expect(porComun.asientos.some((a) => a.id === cruzado.id)).toBe(true);
+
+  // Filtros de dimensión en el mismo renglón; comun_confirmado=false incluye los asientos sin fila de dimensiones.
+  expect(await listarAsientos(actorDueno, e.libro, { sucursal_id: e.centro.id, turno_id: e.tarde.id })).toEqual([]);
+  expect(await listarAsientos(actorDueno, e.libro, { sucursal_id: e.centro.id, comun_confirmado: true })).toEqual([]);
+  expect((await listarAsientos(actorDueno, e.libro, { sucursal_id: e.centro.id, turno_id: e.manana.id }))
+    .some((a) => a.id === doble.id)).toBe(true);
+  const sinComunes = await listarAsientos(actorDueno, e.libro, { comun_confirmado: false });
+  expect(sinComunes.some((a) => a.id === gastoTotal.id)).toBe(true);
+  expect(sinComunes.some((a) => a.id === comun.id || a.id === cruzado.id)).toBe(false);
 
   // Al desactivar después, la lectura sigue mostrando el nombre ya asignado y el filtro lo encuentra.
   await op(actorDueno, 'actualizar_sucursal', { libro_id: e.libro, sucursal_id: e.centro.id, activa: false });
@@ -224,6 +252,29 @@ test('acción directa: permisos, idempotencia, compra común, mes cerrado, rever
   expect((await listarAsientos(actorDueno, e.libro)).find((a) => a.id === compra.id)!.renglones[0])
     .toMatchObject({ comun_confirmado: true, motivo_comun: 'Motivo común inventado' });
   expect(reversa.id).toBeTruthy();
+
+  // Rechazo directo sobre un renglón de la reversa misma, con dimensiones intactas.
+  const [renglonReversa] = await conPostgres((bd) => bd<{ id: string }[]>`
+    select r.id from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+    where r.asiento_id = ${reversa.id} and c.codigo = '5.1.01'`);
+  const antesReversa = await dimensionDe(renglonReversa.id);
+  const errorRenglonReversa = (await corregirDimensionMovimiento({ error: null }, form({
+    libro_id: e.libro, renglon_id: renglonReversa.id, sucursal_id: e.centro.id, turno_id: '', motivo_comun: '', clave: randomUUID(),
+  }))).error;
+  expect(errorRenglonReversa).toMatch(/reversa|congeladas/i);
+  expect(await dimensionDe(renglonReversa.id)).toEqual(antesReversa);
+
+  // Rechazo directo sobre un renglón de otro libro, con dimensiones intactas.
+  const otro = await crearLibro();
+  const ajeno = await asientoManual(otro, '2026-01-10', 'Compra de otro libro inventada', '5.1.01', {
+    sucursal_id: otro.centro.id, turno_id: otro.manana.id,
+  });
+  const antesAjeno = await dimensionDe(ajeno.renglonId);
+  const errorAjeno = (await corregirDimensionMovimiento({ error: null }, form({
+    libro_id: e.libro, renglon_id: ajeno.renglonId, sucursal_id: otro.norte.id, turno_id: '', motivo_comun: '', clave: randomUUID(),
+  }))).error;
+  expect(errorAjeno).toBeTruthy();
+  expect(await dimensionDe(ajeno.renglonId)).toEqual(antesAjeno);
 
   // Mes cerrado: listarMesesCerrados lo informa y la acción directa rechaza sin cambios.
   await conPostgres((bd) => bd`

@@ -320,7 +320,7 @@ export const herramientasMcp = {
   guardar_estructura: 'Guardar la estructura está reservado a la persona dueña del negocio.',
   cambiar_condicion_fiscal: 'Cambiar la condición fiscal está reservado a la persona dueña del contribuyente.',
   emitir_invitaciones: 'Emitir las invitaciones a profesionales está reservado a la persona dueña.',
-  listar_asientos: 'Consultá los movimientos (libro diario) del libro con filtros opcionales por fecha, cuenta, origen y texto.',
+  listar_asientos: 'Consultá los movimientos (libro diario) del libro con filtros opcionales por fecha, cuenta, origen, texto, sucursal, turno y compras comunes (comun_confirmado).',
   consultar_asiento: 'Consultá el detalle de un asiento con sus renglones y origen (archivo, renglón y quién confirmó).',
   revertir_asiento: 'Revertir un asiento está reservado a personas con permiso para confirmar propuestas.',
   consultar_mayor: 'Consultá el mayor de una cuenta para un mes (AAAA-MM), con detalle de la cuenta, saldo inicial y saldo acumulado por día.',

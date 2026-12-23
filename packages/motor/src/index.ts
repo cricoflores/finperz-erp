@@ -1035,6 +1035,7 @@ export type RenglonAsientoLeido = {
   cuenta: string;
   tipo_cuenta: string;
   rol: string | null;
+  renglon_resultado: string | null;
   debe_centavos: string;
   haber_centavos: string;
   moneda: string;
@@ -1140,18 +1141,20 @@ function leerAsientos(
         and (${f.cuenta_id ?? null}::uuid is null or exists (
           select 1 from public.renglones rf where rf.asiento_id = a.id and rf.cuenta_id = ${f.cuenta_id ?? null}::uuid
         ))
-        and (${f.sucursal_id ?? null}::uuid is null or exists (
-          select 1 from public.renglones rs join public.renglones_dimensiones ds on ds.renglon_id = rs.id
-          where rs.asiento_id = a.id and ds.sucursal_id = ${f.sucursal_id ?? null}::uuid
-        ))
-        and (${f.turno_id ?? null}::uuid is null or exists (
-          select 1 from public.renglones rt join public.renglones_dimensiones dt on dt.renglon_id = rt.id
-          where rt.asiento_id = a.id and dt.turno_id = ${f.turno_id ?? null}::uuid
-        ))
-        and (${f.comun_confirmado ?? null}::boolean is null or exists (
-          select 1 from public.renglones rc join public.renglones_dimensiones dc on dc.renglon_id = rc.id
-          where rc.asiento_id = a.id and dc.comun_confirmado = ${f.comun_confirmado ?? null}::boolean
-        ))
+        and ((${f.sucursal_id ?? null}::uuid is null and ${f.turno_id ?? null}::uuid is null
+            and ${f.comun_confirmado ?? null}::boolean is distinct from true)
+          or exists (
+            select 1 from public.renglones rdf join public.renglones_dimensiones ddf on ddf.renglon_id = rdf.id
+            where rdf.asiento_id = a.id
+              and (${f.sucursal_id ?? null}::uuid is null or ddf.sucursal_id = ${f.sucursal_id ?? null}::uuid)
+              and (${f.turno_id ?? null}::uuid is null or ddf.turno_id = ${f.turno_id ?? null}::uuid)
+              and (${f.comun_confirmado ?? null}::boolean is distinct from true or ddf.comun_confirmado = true)
+          ))
+        and (${f.comun_confirmado ?? null}::boolean is distinct from false
+          or not exists (
+            select 1 from public.renglones rdc join public.renglones_dimensiones ddc on ddc.renglon_id = rdc.id
+            where rdc.asiento_id = a.id and ddc.comun_confirmado = true
+          ))
         and (${textoBuscado}::text is null
           or a.motivo ilike ${textoBuscado} escape '\\'
           or exists (
@@ -1207,7 +1210,7 @@ function leerAsientos(
     rens as materialized (
       select r.asiento_id, jsonb_agg(jsonb_build_object(
           'id', r.id, 'orden', r.orden, 'cuenta_id', r.cuenta_id, 'codigo', c.codigo, 'cuenta', c.nombre, 'tipo_cuenta', c.tipo, 'rol', c.rol,
-          'debe_centavos', r.debe::text, 'haber_centavos', r.haber::text, 'moneda', r.moneda,
+          'renglon_resultado', c.renglon_resultado, 'debe_centavos', r.debe::text, 'haber_centavos', r.haber::text, 'moneda', r.moneda,
           'importe_original_centavos', r.importe_original::text, 'cotizacion_id', r.cotizacion_id::text,
           'cotizacion_millonesimas', r.cotizacion_millonesimas::text,
           'sucursal_id', d.sucursal_id, 'sucursal', s.nombre, 'turno_id', d.turno_id, 'turno', t.nombre,
