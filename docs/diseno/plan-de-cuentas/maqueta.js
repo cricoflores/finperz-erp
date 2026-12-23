@@ -50,7 +50,7 @@
     { fija: true, items: [{ clave: "inicio", etiqueta: "Inicio", icono: "inicio" }, { clave: "bandeja", etiqueta: "Bandeja", icono: "bandeja", num: 2 }] },
     { titulo: "Mapa de movimientos", items: [{ clave: "resumen", etiqueta: "El resumen con los movimientos posibles", icono: "resumen", proximo: true }] },
     { titulo: "Finanzas", items: [
-      { clave: "tenencias", etiqueta: "Mis tenencias", icono: "tenencias", proximo: true, hijos: [
+      { clave: "tenencias", etiqueta: "Mis tenencias", icono: "tenencias", hijos: [
         { clave: "cajas", etiqueta: "Cajas", proximo: true }, { clave: "bancos", etiqueta: "Bancos", proximo: true },
         { clave: "plataformas-cobro", etiqueta: "Plataformas de cobro", proximo: true },
         { clave: "plataformas-venta", etiqueta: "Plataformas de venta", proximo: true },
@@ -60,7 +60,7 @@
       { clave: "arqueo", etiqueta: "Arqueos de caja", icono: "arqueo" },
       { clave: "financieros-varios", etiqueta: "Movimientos financieros varios", icono: "varios", proximo: true }] },
     { titulo: "Ventas", items: [{ clave: "pos", etiqueta: "Punto de venta (POS)", icono: "ventas", proximo: true }] },
-    { titulo: "Productos", items: [{ clave: "productos", etiqueta: "Mis productos", icono: "productos", proximo: true, hijos: [
+    { titulo: "Productos", items: [{ clave: "productos", etiqueta: "Mis productos", icono: "productos", hijos: [
       { clave: "productos-reventa", etiqueta: "De reventa", proximo: true },
       { clave: "productos-fabricacion", etiqueta: "De fabricación propia", proximo: true }] }] },
     { titulo: "Contabilidad y reportes", items: [
@@ -93,26 +93,34 @@
     { id: "renombrar", n: "4 · Renombrar" },
     { id: "desactivar", n: "5 · Desactivar" },
     { id: "desactivar-no", n: "5b · No se puede desactivar" },
+    { id: "minima", n: "5c · Cuenta mínima" },
+    { id: "desactivar-activo", n: "5d · Activo con saldo" },
     { id: "agregar", n: "6 · Agregar cuenta" },
     { id: "solo-lectura", n: "7 · Solo lectura" },
-    { id: "celular", n: "8 · Celular" }
+    { id: "celular", n: "8 · Celular" },
+    { id: "reactivar", n: "9 · Reactivar cuenta" },
+    { id: "reactivar-no", n: "9b · No se puede reactivar" }
   ];
   var TIPOS = { activo: "Activo", pasivo: "Pasivo", patrimonio: "Patrimonio neto", ingreso: "Ingreso", egreso: "Egreso" };
   var ROLES_ALTA_POR_TIPO = ["bancos_plataformas", "saldos_a_liquidar", "cc_clientes"];
-  var SALDOS_INVENTADOS = { "1.1.01.01": 10000000, "1.1.01.03": 32000000, "5.3.01": 15000000 };
+  // Ejemplo provisorio de cuenta mínima protegida; la lista completa es propuesta del Experto Contable.
+  var CUENTAS_MINIMAS_PROVISORIAS = ["1.1.01.01"];
+  var CUENTAS_IVA = ["1.1.05.04", "1.1.05.05", "1.1.05.06", "2.1.04.04", "2.1.04.05"];
+  var CONDICION_FISCAL_EJEMPLO = "monotributo";
+  var SALDOS_INVENTADOS = { "1.1.01.01": 10000000, "1.1.01.03": 32000000, "1.1.06.01": 25000000, "5.3.01": 15000000 };
   var EN_MAPA_COBRO = { "1.1.01.01": true, "1.1.01.03": true };
 
   var est = {
     vista: "inicio", vistaBase: "inicio", soloLectura: false, cuentas: [],
     abiertos: {}, busqueda: "", verInactivas: false, detalle: null, mayorCodigo: null,
-    dialogo: null, menuAbierto: false, menuGrupos: {}, selectorAbierto: false
+    dialogo: null, menuAbierto: false, menuGrupos: {}, selectorAbierto: false, reactivada: false
   };
   var relojNota = null;
 
   function pesos(centavos) {
     var abs = Math.abs(centavos);
     var entero = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+$)/g, ".");
-    return (centavos < 0 ? "−\u00a0" : "") + "$ " + entero + "," + ("0" + (abs % 100)).slice(-2);
+    return (centavos < 0 ? "−\u00a0" : "") + "$\u00a0" + entero + "," + ("0" + (abs % 100)).slice(-2);
   }
   function nota(texto) {
     var n = $(".nota-app");
@@ -176,6 +184,7 @@
     return est.cuentas.filter(function (c) { return padreDe(c.codigo) === null; }).sort(function (a, b) { return cmpCodigo(a.codigo, b.codigo); });
   }
   function esGrupo(c) { return c.subcuentas === "rubro" || hijosDe(c.codigo).length > 0; }
+  function esMinima(c) { return CUENTAS_MINIMAS_PROVISORIAS.indexOf(c.codigo) >= 0; }
   function normalizar(t) {
     return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   }
@@ -197,13 +206,31 @@
     }
     var saldo = SALDOS_INVENTADOS[c.codigo] || 0;
     if (saldo !== 0) {
-      return "Tiene movimientos con saldo de " + pesos(saldo) + ". Para desactivarla, primero tiene que quedar en cero.";
+      if (c.tipo === "ingreso" || c.tipo === "egreso") {
+        return "Tiene movimientos en noviembre de 2026, que sigue abierto. Vas a poder desactivarla cuando cierres ese mes, si no queda nada pendiente que la use.";
+      }
+      return "Tiene saldo de " + pesos(saldo) + ". Para desactivarla, primero tiene que quedar en cero.";
+    }
+    return "";
+  }
+  function motivoBloqueoReactivar(c) {
+    if (!c || c.activa) return "";
+    var codigoPadre = padreDe(c.codigo);
+    var padre = codigoPadre ? cuenta(codigoPadre) : null;
+    if (padre && !padre.activa) {
+      return "El rubro de arriba (" + padre.codigo + " " + padre.nombre + ") está inactivo. Primero reactivá ese rubro y después esta cuenta.";
+    }
+    if (CUENTAS_IVA.indexOf(c.codigo) >= 0 && CONDICION_FISCAL_EJEMPLO === "monotributo") {
+      return "Es una cuenta de IVA y la condición fiscal vigente es monotributo. Para reactivarla tiene que cambiar la condición fiscal.";
+    }
+    if (c.codigo.indexOf("3.1.02.") === 0) {
+      return "Las cuentas particulares de socios se reactivan desde su flujo, no desde acá.";
     }
     return "";
   }
   function puedeAgregar(c) {
     if (est.soloLectura || !c || !esGrupo(c) || !c.activa) return false;
-    if (c.codigo === "1.1.05.07" || c.codigo === "2.1.06.04" || c.codigo === "3.1.02") return false;
+    if (c.codigo === "1.1.05.07" || c.codigo === "2.1.06.04" || c.codigo === "3.1" || c.codigo === "3.2" || c.codigo === "3.1.02") return false;
     var actual = c;
     while (actual) {
       if (ROLES_ALTA_POR_TIPO.indexOf(actual.rol) >= 0) return false;
@@ -278,8 +305,11 @@
     if (item.clave === "inicio") {
       return '<a class="' + clase + '" href="#inicio"' + (est.vista === "inicio" ? ' aria-current="page"' : "") + ' aria-label="Inicio">' + icono + nombre + "</a>";
     }
+    if (item.clave === "mayor") {
+      return '<a class="' + clase + '" href="#mayor"' + (est.vistaBase === "mayor" ? ' aria-current="page"' : "") + ' aria-label="Libro mayor">' + icono + nombre + "</a>";
+    }
     if (item.clave === "plan-cuentas") {
-      return '<a class="' + clase + '" href="#arbol"' + (est.vista !== "inicio" ? ' aria-current="page"' : "") + ' aria-label="Plan de cuentas">' + icono + nombre + "</a>";
+      return '<a class="' + clase + '" href="#arbol"' + (est.vista !== "inicio" && est.vistaBase !== "mayor" ? ' aria-current="page"' : "") + ' aria-label="Plan de cuentas">' + icono + nombre + "</a>";
     }
     if (item.clave === "bandeja") {
       return '<a class="' + clase + '" href="#" data-en-app="Bandeja se abre igual que hoy." aria-label="Bandeja, 2 pendientes">' + icono + nombre + '<span class="menu-lateral-num" aria-hidden="true">2</span></a>';
@@ -339,7 +369,7 @@
           '<div class="inicio-bloque-cuerpo">' +
             '<div class="inicio-cab-bloque"><h2>Cierre de noviembre 2026</h2><span class="etiqueta">/ Abierto :</span></div>' +
             '<ul class="inicio-cierre-lista">' +
-              "<li><strong>3</strong><span>Propuestas pendientes</span></li>" +
+              "<li><strong>2</strong><span>Propuestas pendientes</span></li>" +
               "<li><strong>0</strong><span>Medios de pago sin asignar</span></li>" +
               "<li><strong>2</strong><span>Controles pendientes</span></li>" +
             "</ul>" +
@@ -455,14 +485,22 @@
     var padre = padreDe(c.codigo) ? cuenta(padreDe(c.codigo)) : null;
     var renglon = c.renglon && RENGLONES[c.renglon] ? RENGLONES[c.renglon] : null;
     var esResultado = c.tipo === "ingreso" || c.tipo === "egreso";
+    var minima = esMinima(c);
     var botones = "";
-    if (!est.soloLectura) {
+    if (!est.soloLectura && !minima) {
       botones += '<button type="button" class="boton boton--secundario boton--chico" data-renombrar="' + esc(c.codigo) + '">Renombrar</button>';
       if (c.activa) botones += '<button type="button" class="boton boton--secundario boton--chico plan-boton-peligro" data-desactivar="' + esc(c.codigo) + '">Desactivar cuenta</button>';
+      else botones += '<button type="button" class="boton boton--tinta boton--chico" data-reactivar="' + esc(c.codigo) + '">Reactivar cuenta</button>';
       if (puedeAgregar(c)) botones += '<button type="button" class="boton boton--tinta boton--chico" data-agregar="' + esc(c.codigo) + '">Agregar una cuenta</button>';
     }
     var banner = est.soloLectura
-      ? '<p class="aviso" role="note"><strong>Solo lectura.</strong> Podés ver esta cuenta y sus movimientos. Para renombrarla, desactivarla o crear cuentas, necesitás ser la persona dueña del libro.</p>'
+      ? '<p class="aviso" role="note"><strong>Solo lectura.</strong> Podés ver esta cuenta y sus movimientos. Para renombrarla, desactivarla, reactivarla o crear cuentas, necesitás ser la persona dueña del libro.</p>'
+      : "";
+    var proteccion = minima
+      ? '<p class="aviso" role="note"><strong>Cuenta mínima.</strong> La usan los recorridos de caja y arqueo: no se puede renombrar ni desactivar.</p>'
+      : "";
+    var avisoReactivada = est.reactivada && c.activa
+      ? '<p class="aviso" role="note"><strong>Cuenta reactivada.</strong> Vuelve a estar activa con el mismo código, nombre y renglón: ya se puede elegir en movimientos nuevos.</p>'
       : "";
     var renglonHtml = renglon
       ? "<strong>" + esc(renglon) + "</strong>" + '<p class="ayuda">' + (c.propia ? "Lo hereda de la cuenta de arriba." : "Lo define el plan base; no se cambia desde acá.") + "</p>"
@@ -477,6 +515,7 @@
           '<div class="plan-marcas">' +
             '<span class="plan-marca">' + (c.propia ? "Propia de este libro" : "Del plan base") + "</span>" +
             '<span class="plan-marca ' + (c.activa ? "plan-marca--activa" : "plan-marca--inactiva") + '">' + (c.activa ? "Activa" : "Inactiva") + "</span>" +
+            (minima ? '<span class="plan-marca">Mínima</span>' : "") +
             (c.moneda ? '<span class="plan-marca">' + esc(c.moneda) + "</span>" : "") +
           "</div>" +
           (c.nombreOriginal && c.nombreOriginal !== c.nombre
@@ -484,7 +523,9 @@
         "</div>" +
         (botones ? '<div class="plan-acciones">' + botones + "</div>" : "") +
       "</header>" +
-      (!c.activa ? '<p class="aviso" role="note">Esta cuenta está inactiva: no se puede elegir en movimientos nuevos. Se conserva su historial.</p>' : "") +
+      proteccion +
+      avisoReactivada +
+      (!c.activa ? '<p class="aviso" role="note">Esta cuenta está inactiva: no se puede elegir en movimientos nuevos ni acepta reversas de asientos viejos. Se conserva su historial.</p>' : "") +
       '<section class="tarjeta plan-datos" aria-labelledby="plan-datos-titulo">' +
         '<h2 class="plan-seccion-titulo" id="plan-datos-titulo">Datos de la cuenta</h2>' +
         '<dl class="plan-dl">' +
@@ -549,12 +590,35 @@
       return '<form class="plan-dialogo-form" id="plan-dialogo-form">' +
         '<h2 id="plan-dialogo-titulo">Desactivar cuenta</h2>' +
         '<p class="plan-dialogo-cuenta"><span class="plan-codigo">' + esc(cd.codigo) + "</span> " + esc(cd.nombre) + "</p>" +
-        '<p class="ayuda">La cuenta queda inactiva: no se puede elegir en movimientos nuevos. Los movimientos que ya tiene se conservan.</p>' +
-        '<p class="aviso">Hoy no se puede volver a activar desde la app. Se puede seguir viendo si marcás «Ver desactivadas».</p>' +
+        '<p class="ayuda">La cuenta queda inactiva: no se puede elegir en movimientos nuevos y tampoco acepta reversas de asientos viejos. Los movimientos que ya tiene se conservan.</p>' +
+        '<p class="aviso">Para revertir un asiento viejo o volver a usarla, primero hay que reactivarla. La podés reactivar después, con el mismo código. Se puede seguir viendo si marcás «Ver desactivadas».</p>' +
         '<div class="plan-dialogo-acciones">' +
           '<button type="button" class="boton boton--secundario" data-cerrar-dialogo>Cancelar</button>' +
           '<button type="submit" class="boton boton--fuego">Desactivar cuenta</button>' +
         "</div></form>";
+    }
+    if (d.tipo === "reactivar") {
+      var cr = cuenta(d.codigo) || { nombre: "" };
+      return '<form class="plan-dialogo-form" id="plan-dialogo-form">' +
+        '<h2 id="plan-dialogo-titulo">Reactivar cuenta</h2>' +
+        '<p class="plan-dialogo-cuenta"><span class="plan-codigo">' + esc(cr.codigo) + "</span> " + esc(cr.nombre) + "</p>" +
+        '<p class="ayuda">Vuelve a estar activa con el mismo código, nombre y renglón. Se puede elegir en movimientos nuevos y conserva su historial.</p>' +
+        '<p class="ayuda">Si el rubro de arriba está inactivo, primero se reactiva ese.</p>' +
+        '<div class="plan-dialogo-acciones">' +
+          '<button type="button" class="boton boton--secundario" data-cerrar-dialogo>Cancelar</button>' +
+          '<button type="submit" class="boton boton--tinta">Reactivar cuenta</button>' +
+        "</div></form>";
+    }
+    if (d.tipo === "bloqueo-reactivar") {
+      var crb = cuenta(d.codigo) || { nombre: "" };
+      var motivoRe = d.motivo || motivoBloqueoReactivar(crb);
+      return '<div class="plan-dialogo-form">' +
+        '<h2 id="plan-dialogo-titulo">No se puede reactivar ' + esc(crb.codigo + " " + crb.nombre) + "</h2>" +
+        '<p class="aviso aviso--alerta" role="alert">' + esc(motivoRe) + "</p>" +
+        '<p class="ayuda">Mientras tanto la cuenta sigue inactiva y no se puede elegir en movimientos nuevos.</p>' +
+        '<div class="plan-dialogo-acciones">' +
+          '<button type="button" class="boton boton--secundario" data-cerrar-dialogo>Entendido</button>' +
+        "</div></div>";
     }
     if (d.tipo === "bloqueo") {
       var cb = cuenta(d.codigo) || { nombre: "" };
@@ -562,7 +626,7 @@
       return '<div class="plan-dialogo-form">' +
         '<h2 id="plan-dialogo-titulo">No se puede desactivar ' + esc(cb.codigo + " " + cb.nombre) + "</h2>" +
         '<p class="aviso aviso--alerta" role="alert">' + esc(motivo) + "</p>" +
-        '<p class="ayuda">Podés ver sus movimientos en el Libro mayor. También se bloquea si la cuenta se usa en el mapa de cobro.</p>' +
+        '<p class="ayuda">Podés ver sus movimientos en el Libro mayor.</p>' +
         '<div class="plan-dialogo-acciones">' +
           '<button type="button" class="boton boton--secundario" data-cerrar-dialogo>Entendido</button>' +
           '<button type="button" class="boton boton--tinta" data-mayor="' + esc(cb.codigo) + '">Ver movimientos en el Libro mayor</button>' +
@@ -581,7 +645,7 @@
         '<div class="campo"><label for="plan-moneda">Moneda</label>' +
         '<select id="plan-moneda" name="moneda"><option value="ARS"' + (d.moneda !== "USD" ? " selected" : "") + '>ARS</option><option value="USD"' + (d.moneda === "USD" ? " selected" : "") + ">USD</option></select></div>" +
         '<div class="plan-previa">' +
-          "<p><strong>Código nuevo:</strong> <span class=\"plan-codigo\">" + esc(codigoNuevo) + "</span> · lo asigna el sistema.</p>" +
+          "<p><strong>Código estimado:</strong> <span class=\"plan-codigo\">" + esc(codigoNuevo) + "</span> · lo confirma el sistema al guardar.</p>" +
           "<p><strong>Va al Resultado:</strong> " + esc(renglonPadre) + " · lo hereda de " + esc(padre ? padre.codigo + " " + padre.nombre : "") + ".</p>" +
           '<p class="ayuda">No se elige el renglón: las cuentas propias van al mismo renglón que la cuenta de arriba.</p>' +
         "</div>" +
@@ -659,6 +723,7 @@
     est.dialogo = null;
     est.menuAbierto = false;
     est.selectorAbierto = false;
+    est.reactivada = false;
     if (vista === "inicio") { est.vistaBase = "inicio"; return; }
     if (vista === "arbol") return;
     if (vista === "buscar") { est.busqueda = "iva"; est.verInactivas = true; return; }
@@ -680,6 +745,16 @@
       est.dialogo = { tipo: "bloqueo", codigo: "5.3.01", motivo: motivoBloqueo(c01) };
       return;
     }
+    if (vista === "minima") {
+      est.vistaBase = "detalle"; est.detalle = "1.1.01.01";
+      return;
+    }
+    if (vista === "desactivar-activo") {
+      est.vistaBase = "detalle"; est.detalle = "1.1.06.01";
+      var cAct = cuenta("1.1.06.01");
+      est.dialogo = { tipo: "bloqueo", codigo: "1.1.06.01", motivo: motivoBloqueo(cAct) };
+      return;
+    }
     if (vista === "agregar") {
       est.vistaBase = "arbol";
       soloAbiertos(["5", "5.3"]);
@@ -693,6 +768,19 @@
     if (vista === "celular") {
       est.vistaBase = "arbol";
       soloAbiertos(["5", "5.3"]);
+      return;
+    }
+    if (vista === "reactivar") {
+      est.vistaBase = "detalle"; est.detalle = "5.3.50";
+      var cRe = cuenta("5.3.50");
+      if (cRe) cRe.activa = false;
+      est.dialogo = { tipo: "reactivar", codigo: "5.3.50" };
+      return;
+    }
+    if (vista === "reactivar-no") {
+      est.vistaBase = "detalle"; est.detalle = "1.1.05.04";
+      var cIva = cuenta("1.1.05.04");
+      est.dialogo = { tipo: "bloqueo-reactivar", codigo: "1.1.05.04", motivo: motivoBloqueoReactivar(cIva) };
       return;
     }
   }
@@ -757,6 +845,7 @@
       est.detalle = fila.getAttribute("data-cuenta");
       est.vistaBase = "detalle";
       est.mensaje = "";
+      est.reactivada = false;
       pintar();
       window.scrollTo(0, 0);
       return;
@@ -765,6 +854,7 @@
     if (volver) {
       est.vistaBase = "arbol";
       est.detalle = null;
+      est.reactivada = false;
       pintar();
       window.scrollTo(0, 0);
       return;
@@ -775,6 +865,17 @@
       est.vistaBase = "detalle";
       pintar();
       window.scrollTo(0, 0);
+      return;
+    }
+    var reactivar = objetivo.closest("[data-reactivar]");
+    if (reactivar) {
+      var cRe = cuenta(reactivar.getAttribute("data-reactivar"));
+      if (!cRe) return;
+      var motivoRe = motivoBloqueoReactivar(cRe);
+      est.dialogo = motivoRe
+        ? { tipo: "bloqueo-reactivar", codigo: cRe.codigo, motivo: motivoRe }
+        : { tipo: "reactivar", codigo: cRe.codigo };
+      pintar();
       return;
     }
     var renombrar = objetivo.closest("[data-renombrar]");
@@ -882,8 +983,20 @@
         est.dialogo = null;
         est.vistaBase = "detalle";
         est.detalle = cd ? cd.codigo : est.detalle;
+        est.reactivada = false;
         pintar();
         nota("Se desactivó " + (cd ? cd.codigo + " " + cd.nombre : "la cuenta") + ". Se conserva su historial.");
+        return;
+      }
+      if (est.dialogo.tipo === "reactivar") {
+        var cReact = cuenta(est.dialogo.codigo);
+        if (cReact) cReact.activa = true;
+        est.dialogo = null;
+        est.vistaBase = "detalle";
+        est.detalle = cReact ? cReact.codigo : est.detalle;
+        est.reactivada = true;
+        pintar();
+        nota("Se reactivó " + (cReact ? cReact.codigo + " " + cReact.nombre : "la cuenta") + ". Conserva código, nombre y renglón; ya se puede elegir en movimientos nuevos.");
         return;
       }
       if (est.dialogo.tipo === "agregar") {
