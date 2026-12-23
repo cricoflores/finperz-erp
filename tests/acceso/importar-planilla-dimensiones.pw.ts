@@ -1,6 +1,7 @@
 // EERR 6b-1 (#286): importar planilla con sucursal, turno y compra común. Todos los datos son inventados.
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import ExcelJS from 'exceljs';
 import { conPostgres } from '../../packages/db/test/postgres';
 import { completarIngreso, cuentaInventada, entrarConUsuario, tokenDePrueba } from './ayudas';
 
@@ -414,6 +415,10 @@ test('286 · Fila con otro problema de lectura y «Sí» en el archivo: «—» 
   await subir(page, archivoCsv(csv([
     ['Día', 'Concepto', 'Monto', 'Medio', 'Local', 'Turno', '¿Común?', 'Motivo común'],
     ['no es fecha', 'Compra con fecha ilegible', '-9000', 'Caja', 'Centro', 'Mañana', 'Sí', 'Mismo motivo'],
+    ['31/11/2026', 'Compra con fecha inexistente', '-9000', 'Caja', 'Sur', 'Mañana', 'Sí', 'Mismo motivo'],
+    ['03/11/2026', 'Compra con importe fórmula', '=1+1', 'Caja', 'Centro', 'Noche', 'Sí', 'Mismo motivo'],
+    ['03/11/2026', 'Compra con cuenta inexistente', '-9000', 'Falta caja', 'Centro', 'Mañana', 'Sí', 'Mismo motivo'],
+    ['03/11/2026', 'Compra con sucursal Falta definir', '-9000', 'Caja', 'Falta definir', 'Mañana', 'Sí', 'Mismo motivo'],
   ]), 'lectura.csv'));
   await asociar(page, MAPEO_COMPLETO);
   await verPrevia(page);
@@ -421,6 +426,46 @@ test('286 · Fila con otro problema de lectura y «Sí» en el archivo: «—» 
   await expect(celda(page, 'Compra con fecha ilegible', 'Turno')).toHaveText('Mañana');
   await expect(celda(page, 'Compra con fecha ilegible', 'Compra común')).toHaveText('—');
   await expect(celda(page, 'Compra con fecha ilegible', 'Qué encontramos')).toContainText('No se entiende la fecha');
+
+  await expect(celda(page, 'Compra con fecha inexistente', 'Compra común')).toHaveText('—');
+  await expect(celda(page, 'Compra con fecha inexistente', 'Compra común')).not.toHaveText('No');
+  await expect(celda(page, 'Compra con fecha inexistente', 'Sucursal').locator('.planilla-mala')).toHaveText('Sur');
+  await expect(celda(page, 'Compra con fecha inexistente', 'Qué encontramos')).toContainText('no existe. Revisá el día');
+
+  await expect(celda(page, 'Compra con importe fórmula', 'Compra común')).toHaveText('—');
+  await expect(celda(page, 'Compra con importe fórmula', 'Turno').locator('.planilla-mala')).toHaveText('Noche');
+  await expect(celda(page, 'Compra con importe fórmula', 'Qué encontramos')).toContainText('es una fórmula');
+
+  for (const concepto of ['Compra con cuenta inexistente', 'Compra con sucursal Falta definir']) {
+    await expect(celda(page, concepto, 'Compra común')).toContainText('Común a todos los locales');
+    await expect(celda(page, concepto, 'Compra común')).toContainText('Mismo motivo');
+  }
+  await expect(celda(page, 'Compra con cuenta inexistente', 'Qué encontramos')).toContainText('No existe una cuenta de dinero');
+  await expect(celda(page, 'Compra con sucursal Falta definir', 'Sucursal').locator('.planilla-mala')).toHaveText('Falta definir');
+});
+
+test('286 · Celda de sucursal o turno ilegible: «—», no «Total»', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { libro } = await preparar(page);
+  await page.goto(`/importar/planilla?libro=${libro}`);
+  const excel = new ExcelJS.Workbook();
+  excel.addWorksheet('Noviembre').addRows([
+    ['Día', 'Concepto', 'Monto', 'Medio', 'Local', 'Turno', '¿Común?', 'Motivo común'],
+    ['03/11/2026', 'Compra con sucursal ilegible', '-9000', 'Caja', { error: '#VALUE!' }, 'Mañana', 'No', ''],
+    ['04/11/2026', 'Compra con turno ilegible', '-8000', 'Caja', 'Centro', { error: '#VALUE!' }, 'No', ''],
+  ]);
+  await subir(page, {
+    name: 'ilegibles.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(await excel.xlsx.writeBuffer()),
+  });
+  await asociar(page, MAPEO_COMPLETO);
+  await verPrevia(page);
+  await expect(celda(page, 'Compra con sucursal ilegible', 'Sucursal')).toHaveText('—');
+  await expect(celda(page, 'Compra con sucursal ilegible', 'Turno')).toHaveText('Mañana');
+  await expect(celda(page, 'Compra con turno ilegible', 'Sucursal')).toHaveText('Centro');
+  await expect(celda(page, 'Compra con turno ilegible', 'Turno')).toHaveText('—');
+  await expect(celda(page, 'Compra con sucursal ilegible', 'Qué encontramos')).toContainText('No se puede leer la sucursal');
+  await expect(celda(page, 'Compra con turno ilegible', 'Qué encontramos')).toContainText('No se puede leer el turno');
 });
 
 test('286 · En solo lectura, los nombres de sucursales y turnos no viajan en el HTML', async ({ page, browser, baseURL }) => {

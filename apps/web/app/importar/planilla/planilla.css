@@ -52,7 +52,7 @@
 .planilla-tabla--dimensiones .planilla-col-fila { width: 2.5rem; } .planilla-tabla--dimensiones .planilla-col-fecha { width: 5.2rem; } .planilla-tabla--dimensiones .planilla-col-importe { width: 8rem; } .planilla-tabla--dimensiones .planilla-col-medio { width: 6rem; } .planilla-tabla--dimensiones .planilla-col-sucursal { width: 4.4rem; } .planilla-tabla--dimensiones .planilla-col-turno { width: 3.8rem; } .planilla-tabla--dimensiones .planilla-col-comun { width: 9.2rem; }
 .planilla-tabla--dimensiones th { padding: 8px 6px 10px; border-block-end: 1px solid var(--line); font-size: .625rem; line-height: 1rem; letter-spacing: .06em; }
 .planilla-tabla--dimensiones tbody.fila { border-block-end: 1px solid var(--line); } .planilla-tabla--dimensiones tbody.fila:last-child { border-block-end: 0; }
-.planilla-tabla--dimensiones tbody.fila td { padding: 12px 6px 4px; border: 0; } .planilla-tabla--dimensiones tbody.fila td.num { text-align: right; } .planilla-tabla--dimensiones tbody.fila tr.fila-estado td { padding: 0 6px 12px; }
+.planilla-tabla--dimensiones tbody.fila td { padding: 12px 6px 4px; border: 0; } .planilla-tabla--dimensiones tbody.fila tr.fila-estado td { padding: 0 6px 12px; }
 .planilla-tabla--dimensiones tbody.fila-problema, .planilla-tabla--dimensiones tbody.fila-repetida, .planilla-tabla--dimensiones tbody.fila-incluida { background: var(--piedra); }
 .planilla-tabla--dimensiones tbody.fila-problema .fila-datos td:first-child, .planilla-tabla--dimensiones tbody.fila-problema .fila-estado td { box-shadow: inset 3px 0 0 var(--negativo); }
 .planilla-tabla--dimensiones tbody.fila-repetida .fila-datos td:first-child, .planilla-tabla--dimensiones tbody.fila-repetida .fila-estado td { box-shadow: inset 3px 0 0 var(--line); }

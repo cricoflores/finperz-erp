@@ -196,16 +196,16 @@ export function ImportarPlanilla({ libroId, aceptadas, sucursales, turnos }: { l
     const esYa = fila.estado === 'ya_importada';
     const ocultarYa = esYa && !incluida;
     const conProblema = fila.estado === 'con_problema';
-    const motivo = fila.motivo ?? '';
-    const problemaDelLibro = /No existe una cuenta de dinero|Hay más de una cuenta que coincide|está desactivada\. Reactivala|y la planilla se importa en |La fecha es anterior al inicio del libro|Ese mes ya está cerrado|Sucursales aceptadas:|Turnos aceptados:|Una compra común no puede tener sucursal|La compra común necesita un motivo|Indicá que la compra es común|agrupa varias cuentas|no es una cuenta de dinero ni una tarjeta/.test(motivo);
-    const problemaLectura = conProblema && (!problemaDelLibro || /No se puede leer |Falta |No se entiende |El motivo es muy largo|es muy larga|tiene más de dos decimales|El importe es cero/.test(motivo));
-    const comunNoEntendida = conProblema && /No se entiende si es compra común|No se puede leer la compra común/.test(motivo);
-    const sucursalMala = conProblema && (motivo.includes('Una compra común no puede tener sucursal') || (motivo.includes('La sucursal «') && motivo.includes('no existe o está desactivada')));
-    const turnoMalo = conProblema && motivo.includes('El turno «') && motivo.includes('no existe o está desactivado');
-    const sucursal = ocultarYa || (conProblema && (motivo.includes('No se puede leer la sucursal') || fila.sucursal === undefined)) ? '—' : textoDimension(fila.sucursal);
-    const turno = ocultarYa || (conProblema && (motivo.includes('No se puede leer el turno') || fila.turno === undefined)) ? '—' : textoDimension(fila.turno);
-    const comun = ocultarYa || (conProblema && problemaLectura && !comunNoEntendida) ? '—' : comunNoEntendida ? 'No se entiende' : fila.comun_confirmado ? null : 'No';
-    const motivoComunMalo = conProblema && motivo.includes('La compra común necesita un motivo');
+    const motivo = fila.motivo ?? ''; const sinCitas = motivo.replace(/«[^»]*»/g, '«»');
+    const problemaDelLibro = /No existe una cuenta de dinero|Hay más de una cuenta que coincide|está desactivada\. Reactivala|y la planilla se importa en |La fecha es anterior al inicio del libro|Ese mes ya está cerrado|Sucursales aceptadas:|Turnos aceptados:|Una compra común no puede tener sucursal|La compra común necesita un motivo|Indicá que la compra es común|agrupa varias cuentas|no es una cuenta de dinero ni una tarjeta/.test(sinCitas);
+    const problemaLectura = conProblema && (!problemaDelLibro || /No se puede leer |Falta |No se entiende |El motivo es muy largo|es muy larga|tiene más de dos decimales|El importe es cero|tiene el año con dos cifras|parece estar como mes\/día\/año|no existe\. Revisá el día|es anterior a 1900|es una fórmula|es demasiado grande/.test(sinCitas));
+    const comunNoEntendida = conProblema && !fila.comun_confirmado && /No se entiende si es compra común|No se puede leer la compra común/.test(sinCitas);
+    const sucursalMala = conProblema && (sinCitas.includes('Una compra común no puede tener sucursal') || (sinCitas.includes('La sucursal «') && sinCitas.includes('no existe o está desactivada')));
+    const turnoMalo = conProblema && sinCitas.includes('El turno «') && sinCitas.includes('no existe o está desactivado');
+    const sucursal = ocultarYa || (conProblema && (sinCitas.includes('No se puede leer la sucursal') || fila.sucursal === undefined)) ? '—' : textoDimension(fila.sucursal);
+    const turno = ocultarYa || (conProblema && (sinCitas.includes('No se puede leer el turno') || fila.turno === undefined)) ? '—' : textoDimension(fila.turno);
+    const comun = ocultarYa ? '—' : fila.comun_confirmado ? null : comunNoEntendida ? 'No se entiende' : conProblema && problemaLectura ? '—' : 'No';
+    const motivoComunMalo = conProblema && sinCitas.includes('La compra común necesita un motivo');
     const celdas = (
       <>
         <td data-etiqueta="Fila" className="monto">{fila.linea}</td><td data-etiqueta="Fecha" className="monto">{fechaVisible(fila.fecha) || '—'}</td>
