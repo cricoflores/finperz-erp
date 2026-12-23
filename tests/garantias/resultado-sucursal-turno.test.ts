@@ -7,10 +7,11 @@ import { POST as mcp } from '../../apps/web/app/api/mcp/route';
 import { GET as estadoApi } from '../../apps/web/app/api/v1/libros/[id]/estado-resultados/route';
 import { GET as resultadoApi } from '../../apps/web/app/api/v1/libros/[id]/resultado/route';
 import { operarEnApp } from '../../apps/web/app/operaciones';
+import { comoUsuario } from '../../packages/db/src';
 import { conPostgres } from '../../packages/db/test/postgres';
 import {
-  aprobarCierre, consultarEstadoResultados, consultarInicioNegocio, consultarResultadoMes, crearCredencialAsistente,
-  ejecutarComando, margenDecimas, porcentajeCentesimos, prepararCierre, RENGLONES_RESULTADO, repartirCentavos,
+  aprobarCierre, consultaContextoResultado, consultaMovimientosResultado, consultarEstadoResultados, consultarInicioNegocio,
+  consultarResultadoMes, crearCredencialAsistente, ejecutarComando, margenDecimas, porcentajeCentesimos, prepararCierre, RENGLONES_RESULTADO, repartirCentavos,
   UsuarioAutenticado, type ActorOperacion,
 } from '../../packages/motor/src';
 import { conEstado, contexto, entrar, liberarMotor, prepararMotor, solicitud, type Sesion } from './entorno';
@@ -66,6 +67,39 @@ async function mov(libro: string, cuentas: Record<string, string>, fecha: string
     where r.asiento_id = ${asientoId} and c.codigo = ${codigo}`);
   if (dim) await op(actorDueno, 'reclasificar_dimension_renglon', { libro_id: libro, renglon_id: renglon.id, ...dim });
   return { asientoId, renglonId: renglon.id };
+}
+
+// Columna de un mes, con o sin filtro.
+async function columna(libro: string, mes: string, filtro: { sucursal_id?: string; turno_id?: string } = {}) {
+  return (await consultarEstadoResultados(actorDueno, libro, { meses: [mes], ...filtro })).meses[0];
+}
+
+async function asiento(libro: string, fecha: string, renglones: { cuenta_id: string; debe?: string; haber?: string }[]) {
+  await op(actorDueno, 'registrar_asiento', { libro_id: libro, fecha, tipo: 'manual', motivo: 'Asiento inventado #260', renglones });
+}
+
+// Cuenta inventada con la naturaleza cruzada: el motor no la crea, así que entra directo en la base de prueba.
+async function cuentaCruzada(libro: string, cuentas: Record<string, string>, padre: string, codigo: string, renglon: string | null) {
+  const [tipo, naturaleza] = codigo.startsWith('4.') ? ['ingreso', 'deudora'] : ['egreso', 'acreedora'];
+  const [fila] = await conPostgres((bd) => bd<{ id: string }[]>`
+    insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, activa)
+    select ${libro}, id, ${codigo}, 'Cuenta cruzada inventada', ${tipo}, ${naturaleza}, 'ARS', true
+    from public.cuentas where libro_id = ${libro} and codigo = ${padre} returning id`);
+  await conPostgres((bd) => bd`update public.cuentas set renglon_resultado = ${renglon} where id = ${fila.id}`);
+  cuentas[codigo] = fila.id;
+}
+
+async function cerrarMes(libro: string, mes: string) {
+  const { id } = await prepararCierre(actorDueno, randomUUID(), { libro_id: libro, mes, resultado_control: 'ok' }) as { id: string };
+  await aprobarCierre(actorDueno, randomUUID(), id, { segundo_factor: dueno.segundoFactor() });
+}
+
+// La foto de un mes cerrado no se toca: solo la prueba, sin triggers, simula un cierre viejo o una carga anterior a la foto.
+async function cambiarFoto(libro: string, foto: object | null) {
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`;
+    await tx`update public.periodos set dimensiones_cierre = ${foto === null ? null : tx.json(foto as never)} where libro_id = ${libro}`;
+  }));
 }
 
 describe('EERR 3 (#260) · cálculo puro y estado de resultados', () => {
@@ -255,6 +289,165 @@ describe('EERR 3 (#260) · cálculo puro y estado de resultados', () => {
     expect(jul.margen_decimas).toBeNull();
     expect((await consultarInicioNegocio(actorDueno, libro, '2026-07')).resultado.margen_decimas).toBeNull();
   });
+
+  test('repartirCentavos: pesos no positivos valen cero, la suma es el importe y sin pesos hay error', () => {
+    expect(repartirCentavos(100n, [10n, -3n])).toEqual([100n, 0n]);
+    expect(repartirCentavos(1n, [4n, -1n, -1n])).toEqual([1n, 0n, 0n]);
+    expect(repartirCentavos(-100n, [1n, 0n, 1n, -5n, 1n])).toEqual([-34n, 0n, -33n, 0n, -33n]);
+    expect(repartirCentavos(0n, [1n, 1n])).toEqual([0n, 0n]);
+    for (const importe of [1n, -7n, 100n, 999999999999999999n]) {
+      expect(repartirCentavos(importe, [3n, -2n, 7n, 0n, 11n]).reduce((a, b) => a + b, 0n)).toBe(importe);
+    }
+    for (const pesos of [[], [0n], [-1n, 0n, -4n]]) {
+      expect(() => repartirCentavos(100n, pesos)).toThrow(/al menos un peso mayor que cero/);
+    }
+  });
+
+  test('dos meses separados: SQL lee solo los pedidos, no los del medio', async () => {
+    const { libro, cuentas } = await crearLibro();
+    const [propinas] = await conPostgres((bd) => bd<{ codigo: string }[]>`
+      select codigo from public.cuentas where libro_id = ${libro} and rol = 'propinas' and imputable`);
+    for (const mes of ['2026-01', '2026-02', '2026-03', '2026-04']) {
+      await mov(libro, cuentas, `${mes}-28`, '4.1.01', '1000000');
+      await asiento(libro, `${mes}-28`, [
+        { cuenta_id: cuentas['1.1.01.01'], debe: '5000' }, { cuenta_id: cuentas[propinas.codigo], haber: '5000' },
+      ]);
+      await prepararCierre(actorDueno, randomUUID(), { libro_id: libro, mes, resultado_control: 'ok' });
+    }
+    await conPostgres((bd) => bd.begin(async (tx) => {
+      const [importacion] = await tx<{ id: string }[]>`
+        insert into public.importaciones (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas, importado_por, actor_tipo, canal)
+        values (${libro}, 'csv_generico', ${randomUUID().replaceAll('-', '').repeat(2)}, 'inventado.csv', ${cuentas['1.1.01.01']}, 4,
+          ${dueno.id}, 'persona', 'app') returning id`;
+      await tx`
+        insert into public.propuestas (libro_id, importacion_id, linea, fecha, concepto, sentido, importe, cuenta_origen_id, contrapartida_id)
+        select ${libro}, ${importacion.id}, n + 1, make_date(2026, n, 28), 'Compra inventada', 'salida', 1000,
+          ${cuentas['1.1.01.01']}, ${cuentas['5.3.11']} from generate_series(1, 4) n`;
+    }));
+    const pedidos = ['2026-01', '2026-04'];
+    const { contexto: meta, movimientos } = await comoUsuario(actorDueno, async (tx) => ({
+      contexto: (await consultaContextoResultado(libro, pedidos).execute(tx)).rows[0],
+      movimientos: (await consultaMovimientosResultado(libro, pedidos).execute(tx)).rows,
+    }));
+    const mesesDe = (filas: { mes: string }[]) => filas.map((f) => f.mes).sort();
+    expect(mesesDe(meta.activos), 'cortes de bienes de uso').toEqual(pedidos);
+    expect(mesesDe(meta.periodos)).toEqual(pedidos);
+    expect(mesesDe(meta.pendientes)).toEqual(pedidos);
+    expect(mesesDe(meta.propinas)).toEqual(pedidos);
+    expect(mesesDe(movimientos)).toEqual(pedidos);
+
+    const estado = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-04', '2026-01'] });
+    expect(estado.meses.map((m) => [m.mes, m.resultado_centavos, m.propuestas_pendientes_mes, m.propinas.saldo_mes_centavos]))
+      .toEqual([['2026-01', '1000000', 1, '5000'], ['2026-04', '1000000', 1, '5000']]);
+    expect(estado.acumulado).toMatchObject({ desde: '2026-01', hasta: '2026-04', resultado_centavos: '2000000', propuestas_pendientes_mes: 2 });
+    expect(estado.acumulado!.propinas.saldo_mes_centavos).toBe('10000');
+  });
+
+  test('la venta tiene una sola celda, sin sucursales o con una sola, y siempre es propia', async () => {
+    const sinLocales = await crearLibro();
+    const turno = (libro: string, nombre: string, desde: number) => op<{ id: string }>(actorDueno, 'crear_turno', {
+      libro_id: libro, nombre, hora_desde: desde, hora_hasta: desde + 6,
+    });
+    const manana = await turno(sinLocales.libro, 'Mañana', 8);
+    const tarde = await turno(sinLocales.libro, 'Tarde', 14);
+    await mov(sinLocales.libro, sinLocales.cuentas, '2026-11-02', '4.1.01', '30000000', { sucursal_id: null, turno_id: manana.id });
+    await mov(sinLocales.libro, sinLocales.cuentas, '2026-11-03', '4.1.01', '10000000', { sucursal_id: null, turno_id: tarde.id });
+    await mov(sinLocales.libro, sinLocales.cuentas, '2026-11-04', '5.3.11', '4000000');
+    expect((await columna(sinLocales.libro, '2026-11')).avisos_codigos).not.toContain('reparto_partes_iguales');
+    const deTurno = async (turno_id: string) => (await columna(sinLocales.libro, '2026-11', { turno_id })).subtotales.F;
+    expect(await deTurno(manana.id)).toMatchObject({ propio_centavos: '30000000', repartido_centavos: '-3000000' });
+    expect(await deTurno(tarde.id)).toMatchObject({ propio_centavos: '10000000', repartido_centavos: '-1000000' });
+
+    // Venta sin turno en un libro sin sucursales: va a «sin turno», como propia.
+    await mov(sinLocales.libro, sinLocales.cuentas, '2026-10-02', '4.1.01', '5000000');
+    expect((await columna(sinLocales.libro, '2026-10', { turno_id: 'sin_turno' })).subtotales.F)
+      .toMatchObject({ propio_centavos: '5000000', repartido_centavos: '0' });
+    expect((await columna(sinLocales.libro, '2026-10', { turno_id: manana.id })).resultado_centavos).toBe('0');
+
+    const unLocal = await crearLibro();
+    const centro = await op<{ id: string }>(actorDueno, 'crear_sucursal', { libro_id: unLocal.libro, nombre: 'Centro' });
+    const unTurno = await turno(unLocal.libro, 'Mañana', 8);
+    await mov(unLocal.libro, unLocal.cuentas, '2026-11-02', '4.1.01', '6000000', { sucursal_id: centro.id, turno_id: unTurno.id });
+    await mov(unLocal.libro, unLocal.cuentas, '2026-11-03', '4.1.01', '4000000');
+    const enCentro = { sucursal_id: centro.id };
+    expect((await columna(unLocal.libro, '2026-11', { ...enCentro, turno_id: unTurno.id })).subtotales.A)
+      .toMatchObject({ propio_centavos: '6000000', repartido_centavos: '0' });
+    expect((await columna(unLocal.libro, '2026-11', { ...enCentro, turno_id: 'sin_turno' })).subtotales.A)
+      .toMatchObject({ propio_centavos: '4000000', repartido_centavos: '0' });
+    expect((await columna(unLocal.libro, '2026-11', enCentro)).subtotales.A)
+      .toMatchObject({ propio_centavos: '10000000', repartido_centavos: '0' });
+  });
+
+  test('una celda con ventas netas negativas no recibe reparto y nada se pierde', async () => {
+    const { libro, cuentas } = await crearLibro();
+    const d = await crearDimensiones(libro);
+    await mov(libro, cuentas, '2026-11-02', '4.1.01', '10000000', { sucursal_id: d.centro, turno_id: d.manana });
+    await mov(libro, cuentas, '2026-11-03', '4.1.03', '2000000', { sucursal_id: d.norte, turno_id: d.tarde });
+    await mov(libro, cuentas, '2026-11-04', '5.3.11', '1000000');
+    expect((await columna(libro, '2026-11')).resultado_centavos).toBe('7000000');
+    expect((await columna(libro, '2026-11', { sucursal_id: d.centro })).resultado_centavos).toBe('9000000');
+    const norte = await columna(libro, '2026-11', { sucursal_id: d.norte });
+    expect(norte.subtotales.F).toMatchObject({ propio_centavos: '-2000000', repartido_centavos: '0' });
+  });
+
+  test('naturaleza cruzada: Inicio, Resultado y estado de resultados dan lo mismo', async () => {
+    const { libro, cuentas } = await crearLibro();
+    await cuentaCruzada(libro, cuentas, '5.3', '5.3.98', 'administrativos');
+    await cuentaCruzada(libro, cuentas, '4.1', '4.1.98', null);
+    const caja = cuentas['1.1.01.01'];
+    await mov(libro, cuentas, '2026-11-02', '4.1.01', '8500000');
+    await mov(libro, cuentas, '2026-11-03', '5.3.11', '1000000');
+    await asiento(libro, '2026-11-04', [{ cuenta_id: cuentas['5.3.98'], debe: '500000' }, { cuenta_id: caja, haber: '500000' }]);
+    const comparar = async (ingresos: string, egresos: string, resultado: string) => {
+      const esperado = { total_ingresos_centavos: ingresos, total_egresos_centavos: egresos, resultado_centavos: resultado };
+      const inicio = (await consultarInicioNegocio(actorDueno, libro, '2026-11')).resultado;
+      const col = await columna(libro, '2026-11');
+      expect(inicio).toMatchObject(esperado);
+      expect(await consultarResultadoMes(actorDueno, libro, '2026-11')).toMatchObject(esperado);
+      expect(col.resultado_centavos).toBe(resultado);
+      expect(inicio.margen_decimas).toBe(col.margen_decimas);
+      return col;
+    };
+    await comparar('8500000', '1500000', '7000000');
+
+    // Un ingreso deudor sin renglón, al debe, resta; 4.1.03 (descuentos) sigue restando igual que siempre.
+    await asiento(libro, '2026-11-05', [{ cuenta_id: cuentas['4.1.98'], debe: '300000' }, { cuenta_id: caja, haber: '300000' }]);
+    await mov(libro, cuentas, '2026-11-06', '4.1.03', '200000');
+    const col = await comparar('8000000', '1500000', '6500000');
+    expect(col.renglones.find((r) => r.codigo === 'sin_renglon')).toMatchObject({ total_centavos: '-300000' });
+    expect(col.renglones.find((r) => r.codigo === 'descuentos_apps')).toMatchObject({ total_centavos: '-200000' });
+    expect(col.ingresos_netos_centavos).toBe('8300000');
+  });
+
+  test('mes cerrado sin foto, o con dimensiones que la foto no tiene, avisa; sin sucursales ni turnos no', async () => {
+    const { libro, cuentas } = await crearLibro();
+    const d = await crearDimensiones(libro);
+    await mov(libro, cuentas, '2026-01-10', '4.1.01', '3000000', { sucursal_id: d.centro, turno_id: d.manana });
+    await mov(libro, cuentas, '2026-01-11', '4.1.01', '1000000', { sucursal_id: d.norte, turno_id: d.tarde });
+    await cerrarMes(libro, '2026-01');
+    const avisosDeCierre = ['cierre_sin_foto', 'movimientos_fuera_del_cierre'];
+    const deCierre = async (id: string) => (await columna(id, '2026-01')).avisos.filter((a) => avisosDeCierre.includes(a.codigo));
+    expect(await deCierre(libro)).toEqual([]);
+
+    await cambiarFoto(libro, {
+      sucursales: [{ id: d.centro, orden: 1, activa: true }],
+      turnos: [{ id: d.manana, orden: 1, activa: true }, { id: d.tarde, orden: 2, activa: true }],
+    });
+    expect(await deCierre(libro)).toMatchObject([{ codigo: 'movimientos_fuera_del_cierre', importe_centavos: '1000000' }]);
+    expect(await columna(libro, '2026-01')).toMatchObject({ resultado_centavos: '4000000', sin_repartir_centavos: '1000000' });
+
+    await cambiarFoto(libro, null);
+    expect((await deCierre(libro)).map((a) => a.codigo)).toEqual(['cierre_sin_foto']);
+    expect(await columna(libro, '2026-01')).toMatchObject({ resultado_centavos: '4000000', sin_repartir_centavos: '4000000' });
+    expect((await columna(libro, '2026-01', { sucursal_id: d.centro })).resultado_centavos).toBe('0');
+
+    const simple = await crearLibro();
+    await mov(simple.libro, simple.cuentas, '2026-01-10', '4.1.01', '1000000');
+    await cerrarMes(simple.libro, '2026-01');
+    await cambiarFoto(simple.libro, null);
+    expect(await deCierre(simple.libro)).toEqual([]);
+  });
+
   test('catálogo completo de renglones, cuenta sin renglón, reversas, sobrante, un local y avisos de cargas', async () => {
     expect(RENGLONES_RESULTADO.map((r) => r.codigo)).toEqual([
       'ventas_salon', 'ventas_delivery', 'otros_ingresos_op', 'descuentos_apps', 'comisiones_venta', 'impuestos_directos_venta',
@@ -262,8 +455,14 @@ describe('EERR 3 (#260) · cálculo puro y estado de resultados', () => {
       'diferencias_caja', 'depreciaciones', 'financieros', 'intereses_ganados', 'impuestos', 'gastos_extraordinarios', 'ingresos_extraordinarios',
     ]);
     expect(new Set(RENGLONES_RESULTADO.map((r) => r.codigo)).size).toBe(20);
-    expect(RENGLONES_RESULTADO.find((r) => r.codigo === 'personal')).toMatchObject({ seccion: 'Gastos fijos', signo: -1 });
-    expect(RENGLONES_RESULTADO.find((r) => r.codigo === 'cmv_descartables')).toMatchObject({ seccion: 'Costo de ventas', signo: -1 });
+    expect(RENGLONES_RESULTADO.map((r) => [r.seccion, r.signo])).toEqual([
+      ['Ingresos', 1], ['Ingresos', 1], ['Ingresos', 1], ['Ingresos', -1], ['Ingresos', -1], ['Ingresos', -1],
+      ['Costo de ventas', -1], ['Costo de ventas', -1], ['Costo de ventas', -1],
+      ['Gastos fijos', -1], ['Gastos fijos', -1], ['Gastos fijos', -1], ['Gastos fijos', -1], ['Gastos fijos', -1],
+      ['Amortizaciones', -1],
+      ['Financieros e impuestos', -1], ['Financieros e impuestos', 1], ['Financieros e impuestos', -1],
+      ['Extraordinarios', -1], ['Extraordinarios', 1],
+    ]);
 
     const { libro, cuentas } = await crearLibro();
     const padre = await conPostgres((bd) => bd<{ id: string }[]>`select id from public.cuentas where libro_id = ${libro} and codigo = '5.3'`);
@@ -324,6 +523,16 @@ describe('EERR 3 (#260) · cálculo puro y estado de resultados', () => {
     const sinAvisos = (await consultarEstadoResultados(actorDueno, avisos.libro, { meses: ['2026-11'] })).meses[0];
     expect(sinAvisos.avisos_codigos).not.toContain('falta_cargar_cargas_sociales');
     expect(sinAvisos.avisos_codigos).not.toContain('falta_cargar_depreciaciones');
+
+    // El bien cargado en una subcuenta de «Bienes de uso», de cualquier nivel, también avisa.
+    const conSub = await crearLibro();
+    const equipos = await op<{ id: string }>(actorDueno, 'crear_cuenta', { cuenta_id: conSub.cuentas['1.2.01'], nombre: 'Equipos inventados' });
+    const hornos = await op<{ id: string }>(actorDueno, 'crear_cuenta', { cuenta_id: equipos.id, nombre: 'Hornos inventados' });
+    await asiento(conSub.libro, '2026-11-04', [
+      { cuenta_id: hornos.id, debe: '1000000' }, { cuenta_id: conSub.cuentas['1.1.01.01'], haber: '1000000' },
+    ]);
+    expect((await columna(conSub.libro, '2026-11')).avisos_codigos).toContain('falta_cargar_depreciaciones');
+    expect((await columna(conSub.libro, '2026-10')).avisos_codigos).not.toContain('falta_cargar_depreciaciones');
   });
 
   test('mismo resultado en app, REST y MCP; permisos, aislamiento, validaciones y acumulado', async () => {
@@ -353,14 +562,14 @@ describe('EERR 3 (#260) · cálculo puro y estado de resultados', () => {
       sujeto_id: sujeto, nombre: 'Asistente EERR', dias: 7, segundo_factor: dueno.segundoFactor(),
     });
     if (!('token' in cred)) throw new Error('Se esperaba el token MCP.');
-    const respuestaMcp = await mcp(new Request('http://127.0.0.1:3000/api/mcp', {
+    const llamarMcp = async (filtro: object) => (await mcp(new Request('http://127.0.0.1:3000/api/mcp', {
       method: 'POST',
       headers: { authorization: `Bearer ${cred.token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
-        name: 'consultar_estado_resultados', arguments: { datos: { libro_id: libro, meses: ['2026-11'], sucursal_id: d.centro } },
+        name: 'consultar_estado_resultados', arguments: { datos: { libro_id: libro, meses: ['2026-11'], ...filtro } },
       } }),
-    }));
-    const cuerpoMcp = await respuestaMcp.json();
+    }))).json();
+    const cuerpoMcp = await llamarMcp({ sucursal_id: d.centro });
     expect(cuerpoMcp.result.isError).not.toBe(true);
     expect(cuerpoMcp.result.structuredContent).toEqual(await consultarEstadoResultados(actorDueno, libro, {
       meses: ['2026-11'], sucursal_id: d.centro,
@@ -375,6 +584,21 @@ describe('EERR 3 (#260) · cálculo puro y estado de resultados', () => {
     await expect(consultarEstadoResultados(actorDueno, libro, { meses: ['2026-11', '2026-11'] })).rejects.toMatchObject({ codigo: 'entrada' });
     await expect(consultarEstadoResultados(actorDueno, libro, { meses: ['2026-11'], sucursal_id: randomUUID() })).rejects.toMatchObject({ codigo: 'no_encontrado' });
     await expect(consultarEstadoResultados(actorDueno, libro, { meses: ['2026-11'], turno_id: randomUUID() })).rejects.toMatchObject({ codigo: 'no_encontrado' });
+
+    // Una sucursal o un turno de otro libro da el mismo error que uno que no existe, por REST y por MCP.
+    const otro = await crearDimensiones((await crearLibro()).libro);
+    for (const [campo, ajeno] of [['sucursal_id', otro.centro], ['turno_id', otro.manana]] as const) {
+      const errores = [];
+      for (const valor of [ajeno, randomUUID()]) {
+        const rest = await conEstado(
+          estadoApi(solicitud(dueno.token, `/libros/${libro}/estado-resultados?meses=2026-11&${campo}=${valor}`), contexto(libro)), 404);
+        const { result } = await llamarMcp({ [campo]: valor });
+        expect(result.isError).toBe(true);
+        errores.push(rest.error, result.structuredContent.error);
+      }
+      expect(errores[0]).toMatch(/^No se encontró (la sucursal|el turno)\.$/);
+      expect(errores).toEqual(Array(4).fill(errores[0]));
+    }
     const todas = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-11'], sucursal_id: 'todas', turno_id: 'todos' });
     expect(todas.meses[0].resultado_centavos).toBe('5000000');
   });

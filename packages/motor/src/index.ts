@@ -3267,11 +3267,9 @@ export function consultarInicioNegocio(usuario: ActorOperacion, libro: string, m
       .map((medio) => medio.nombre);
 
     const { rows: cuentasResultado } = await sql<{
-      tipo: string; renglon_resultado: string | null; naturaleza: string | null; importe_centavos: string;
+      tipo: string; renglon_resultado: string | null; efecto_centavos: string;
     }>`
-      select c.tipo, c.renglon_resultado, c.naturaleza,
-        (case when coalesce(c.naturaleza, '') = 'deudora' or c.tipo = 'egreso'
-          then sum(r.debe - r.haber) else sum(r.haber - r.debe) end)::text as importe_centavos
+      select c.tipo, c.renglon_resultado, sum(r.haber - r.debe)::text as efecto_centavos
       from public.renglones r
         join public.asientos a on a.id = r.asiento_id
         join public.cuentas c on c.id = r.cuenta_id
@@ -3279,19 +3277,21 @@ export function consultarInicioNegocio(usuario: ActorOperacion, libro: string, m
         and c.tipo in ('ingreso', 'egreso')
         and a.fecha >= ${inicioMes}::date
         and a.fecha < (${inicioMes}::date + interval '1 month')::date
-      group by c.tipo, c.renglon_resultado, c.naturaleza
+      group by c.tipo, c.renglon_resultado
     `.execute(tx);
 
     let totalIngresos = 0n;
     let totalEgresos = 0n;
     let ingresosNetos = 0n;
-    const signosIngresosNetos = new Map<string, 1 | -1>(RENGLONES_RESULTADO.filter((r) => r.seccion === 'Ingresos').map((r) => [r.codigo, r.signo]));
+    const deIngresosNetos = new Set<string | null>(
+      RENGLONES_RESULTADO.filter((r) => r.seccion === 'Ingresos').map((r) => r.codigo),
+    );
+    // Haber menos debe, sin mirar la naturaleza: el mismo signo que el estado de resultados.
     for (const fila of cuentasResultado) {
-      const importe = BigInt(fila.importe_centavos);
-      if (fila.tipo === 'ingreso') totalIngresos += fila.naturaleza === 'deudora' ? -importe : importe;
-      else if (fila.tipo === 'egreso') totalEgresos += fila.naturaleza === 'acreedora' ? -importe : importe;
-      const signo = fila.renglon_resultado ? signosIngresosNetos.get(fila.renglon_resultado) : undefined;
-      if (signo !== undefined) ingresosNetos += importe * BigInt(signo);
+      const efecto = BigInt(fila.efecto_centavos);
+      if (fila.tipo === 'ingreso') totalIngresos += efecto;
+      else totalEgresos -= efecto;
+      if (deIngresosNetos.has(fila.renglon_resultado)) ingresosNetos += efecto;
     }
     const resultadoNeto = totalIngresos - totalEgresos;
 
