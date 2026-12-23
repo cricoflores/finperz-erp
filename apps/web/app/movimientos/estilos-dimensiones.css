@@ -1,0 +1,36 @@
+/* Libro diario · sucursal, turno y compra común (EERR 6a · #267): hoja propia, sin tocar estilos.css. */
+.mov-dim-fila { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-3); align-items: start; padding-block-start: var(--space-3); border-block-start: 1px dashed var(--line); }
+.mov-dim-fila .campo input, .mov-dim-fila .campo select, .mov-dim-form .campo input, .mov-dim-form .campo select { inline-size: 100%; min-inline-size: 0; font-size: .875rem; }
+.mov-dim-ayuda { grid-column: 1 / -1; margin: 0; }
+.mov-dim-detalle { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-block-start: var(--space-1); font-size: .8125rem; color: var(--ink-muted); }
+.mov-dim-marca { margin-block-start: var(--space-1); color: var(--ink); }
+.mov-dim-dialogo { inline-size: min(46rem, calc(100vw - 2 * var(--space-4))); max-block-size: calc(100dvh - 2 * var(--space-4)); overflow: auto; padding: var(--space-8); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--piedra-raised); color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
+.mov-dim-dialogo::backdrop { background: var(--piedra); opacity: .8; }
+[data-theme="light"] .mov-dim-dialogo::backdrop { background: var(--ink); opacity: .55; }
+.mov-dim-dialogo-cab { display: grid; gap: var(--space-1); }
+.mov-dim-dialogo h2 { margin: 0; font-size: 1.75rem; font-weight: 400; line-height: 1.2; letter-spacing: -.02em; }
+.mov-dim-dialogo > .ayuda { margin-block: var(--space-2) var(--space-4); }
+.mov-dim-form { display: grid; gap: var(--space-3); padding-block: var(--space-4); border-block-start: 1px solid var(--line); }
+.mov-dim-cuenta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin: 0; }
+.mov-dim-cuenta strong { font-weight: 500; overflow-wrap: anywhere; }
+.mov-dim-cuenta span { font-family: var(--font-mono); font-size: .8125rem; color: var(--ink-muted); }
+.mov-dim-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-3); align-items: start; }
+.mov-dim-form .acciones { justify-content: end; }
+.mov-tabla--dim th, .mov-tabla--dim td { padding-inline: var(--space-2); }
+.mov-tabla--dim th { white-space: nowrap; }
+.mov-tabla--dim td { overflow-wrap: normal; }
+.mov-tabla--dim td:nth-child(1), .mov-tabla--dim td:nth-child(2), .mov-tabla--dim td:nth-child(3),
+.mov-tabla--dim td:nth-child(5), .mov-tabla--dim td:nth-child(6), .mov-tabla--dim td:nth-child(7),
+.mov-tabla--dim td:nth-child(8) { white-space: nowrap; }
+.mov-tabla--dim td:nth-child(4) { min-inline-size: 11rem; overflow-wrap: anywhere; }
+.mov-filtros .campo select { padding-inline: var(--space-2); }
+.mov-tabla-diario td:last-child .boton { margin-inline-start: var(--space-2); }
+@media (max-width: 640px) {
+  .mov-tabla.mov-tabla-diario.mov-tabla--dim td { white-space: normal; overflow-wrap: anywhere; }
+  .mov-tabla.mov-tabla-diario td:nth-child(5), .mov-tabla.mov-tabla-diario td:nth-child(6) { padding-block-start: 0; border-block-start: 0; }
+  .mov-tabla.mov-tabla-diario td:nth-child(7) { padding-block-start: var(--space-2); border-block-start: 1px solid var(--line); }
+  .mov-tabla.mov-tabla-diario td:nth-child(8) { align-items: center; }
+  .mov-tabla.mov-tabla-diario td:nth-child(8) .enlace, .mov-tabla.mov-tabla-diario td:nth-child(8) .boton { min-block-size: 44px; min-inline-size: 44px; }
+  .mov-tabla-diario td:last-child .boton { grid-column: 2; justify-self: start; margin-inline-start: 0; }
+  .mov-dim-dialogo { padding: var(--space-6) var(--space-4); }
+}

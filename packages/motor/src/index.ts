@@ -834,6 +834,7 @@ export function listarCuentas(usuario: ActorOperacion, id: string) {
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     return tx.selectFrom('cuentas').select([
       'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'tipo', 'naturaleza', 'moneda', 'activa', 'imputable', 'tipo_cuenta', 'rol',
+      sql<string | null>`renglon_resultado`.as('renglon_resultado'),
     ]).where('libro_id', '=', libroId).orderBy('codigo').execute();
   });
 }
@@ -1027,16 +1028,25 @@ export type OrigenPropuestaAsiento = {
 };
 
 export type RenglonAsientoLeido = {
+  id: string;
   orden: number;
   cuenta_id: string;
   codigo: string;
   cuenta: string;
+  tipo_cuenta: string;
+  rol: string | null;
   debe_centavos: string;
   haber_centavos: string;
   moneda: string;
   importe_original_centavos: string | null;
   cotizacion_id: string | null;
   cotizacion_millonesimas: string | null;
+  sucursal_id: string | null;
+  sucursal: string | null;
+  turno_id: string | null;
+  turno: string | null;
+  comun_confirmado: boolean;
+  motivo_comun: string | null;
 };
 
 export type AsientoLeido = {
@@ -1066,6 +1076,9 @@ const filtrosAsientos = z.strictObject({
   cuenta_id: identificador.optional(),
   origen: z.enum(['apertura', 'manual', 'reversa', 'automatico', 'reclasificacion', 'complemento_apertura']).optional(),
   texto: z.string().trim().max(200).optional(),
+  sucursal_id: identificador.optional(),
+  turno_id: identificador.optional(),
+  comun_confirmado: z.boolean().optional(),
 }).superRefine((datos, ctx) => {
   if (datos.desde && datos.hasta && datos.desde > datos.hasta) {
     ctx.addIssue({ code: 'custom', path: ['desde'], message: 'tiene que ser anterior o igual a hasta' });
@@ -1127,6 +1140,18 @@ function leerAsientos(
         and (${f.cuenta_id ?? null}::uuid is null or exists (
           select 1 from public.renglones rf where rf.asiento_id = a.id and rf.cuenta_id = ${f.cuenta_id ?? null}::uuid
         ))
+        and (${f.sucursal_id ?? null}::uuid is null or exists (
+          select 1 from public.renglones rs join public.renglones_dimensiones ds on ds.renglon_id = rs.id
+          where rs.asiento_id = a.id and ds.sucursal_id = ${f.sucursal_id ?? null}::uuid
+        ))
+        and (${f.turno_id ?? null}::uuid is null or exists (
+          select 1 from public.renglones rt join public.renglones_dimensiones dt on dt.renglon_id = rt.id
+          where rt.asiento_id = a.id and dt.turno_id = ${f.turno_id ?? null}::uuid
+        ))
+        and (${f.comun_confirmado ?? null}::boolean is null or exists (
+          select 1 from public.renglones rc join public.renglones_dimensiones dc on dc.renglon_id = rc.id
+          where rc.asiento_id = a.id and dc.comun_confirmado = ${f.comun_confirmado ?? null}::boolean
+        ))
         and (${textoBuscado}::text is null
           or a.motivo ilike ${textoBuscado} escape '\\'
           or exists (
@@ -1181,12 +1206,17 @@ function leerAsientos(
     ),
     rens as materialized (
       select r.asiento_id, jsonb_agg(jsonb_build_object(
-          'orden', r.orden, 'cuenta_id', r.cuenta_id, 'codigo', c.codigo, 'cuenta', c.nombre,
+          'id', r.id, 'orden', r.orden, 'cuenta_id', r.cuenta_id, 'codigo', c.codigo, 'cuenta', c.nombre, 'tipo_cuenta', c.tipo, 'rol', c.rol,
           'debe_centavos', r.debe::text, 'haber_centavos', r.haber::text, 'moneda', r.moneda,
           'importe_original_centavos', r.importe_original::text, 'cotizacion_id', r.cotizacion_id::text,
-          'cotizacion_millonesimas', r.cotizacion_millonesimas::text
+          'cotizacion_millonesimas', r.cotizacion_millonesimas::text,
+          'sucursal_id', d.sucursal_id, 'sucursal', s.nombre, 'turno_id', d.turno_id, 'turno', t.nombre,
+          'comun_confirmado', coalesce(d.comun_confirmado, false), 'motivo_comun', d.motivo_comun
         ) order by r.orden) as renglones
       from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+        left join public.renglones_dimensiones d on d.renglon_id = r.id
+        left join public.sucursales s on s.id = d.sucursal_id
+        left join public.turnos t on t.id = d.turno_id
       where r.asiento_id in (select id from base)
       group by r.asiento_id
     )
@@ -1574,6 +1604,16 @@ export function consultarPeriodo(usuario: ActorOperacion, id: string, mes: strin
     return await leerPeriodos(tx).where('libro_id', '=', libroId)
       .where(sql<boolean>`mes = ${`${periodo}-01`}::date`).executeTakeFirst()
       ?? { libro_id: libroId, mes: periodo, estado: 'abierto' };
+  });
+}
+
+export function listarMesesCerrados(usuario: ActorOperacion, id: string): Promise<string[]> {
+  const libroId = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    return (await leerPeriodos(tx).where('libro_id', '=', libroId)
+      .where('aprobado_por', 'is not', null).orderBy('mes').execute()).map((p) => p.mes);
   });
 }
 
