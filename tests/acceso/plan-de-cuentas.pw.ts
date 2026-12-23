@@ -223,6 +223,7 @@ test('Plan de cuentas · árbol, búsqueda, detalle y Libro mayor en claro y osc
   await expect(datos).toContainText('5.3 Gastos de funcionamiento');
   await expect(datos).toContainText('Administrativos');
   await expect(datos).toContainText('Lo define el plan base; no se cambia desde acá.');
+  await expect(datos).not.toContainText('Cada cuenta de abajo tiene su propio renglón.');
   await expect(datos).toContainText('ARS');
   await expect(page.locator('.contenido').getByRole('button', { name: /Renombrar|Desactivar|Reactivar|Agregar cuenta/i })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('plan-cuentas-detalle-1280-claro.png'), animations: 'disabled', fullPage: true });
@@ -268,6 +269,7 @@ test('Plan de cuentas · árbol, búsqueda, detalle y Libro mayor en claro y osc
   await expect(tituloSaldos).toBeFocused();
   await expect(page.locator('.plan-detalle-cab')).toContainText('Cuenta protegida');
   await expect(page.getByRole('note').first()).toContainText('no se puede renombrar ni desactivar');
+  await expect(page.locator('.plan-movimientos')).toContainText('El Libro mayor de esta cuenta incluye los movimientos de las cuentas de abajo.');
   const linkSaldos = page.getByRole('link', { name: 'Ver movimientos en el Libro mayor' });
   await expect(linkSaldos).toHaveAttribute('href', `/mayor?libro=${libroId}&cuenta=${inicial.porCodigo('1.1.01.06').id}`);
   await linkSaldos.click();
@@ -285,6 +287,30 @@ test('Plan de cuentas · árbol, búsqueda, detalle y Libro mayor en claro y osc
   await expect(page.locator('.plan-movimientos')).toContainText('agrupa otras cuentas');
   await page.getByRole('button', { name: '← Volver al plan de cuentas' }).click();
   await expect(abrirProtegido).toBeFocused();
+
+  // 3e · Grupo vacío y detalle de un grupo de egreso con su texto propio; capturas 1280 y 390.
+  await abrirVacio.click();
+  await expect(page.getByRole('heading', { name: 'Anticipos de utilidades/dividendos', exact: true })).toBeFocused();
+  await expect(page.locator('.plan-movimientos')).toContainText('Todavía no tiene cuentas.');
+  await expect(page.getByRole('link', { name: 'Ver movimientos en el Libro mayor' })).toHaveCount(0);
+  await page.getByRole('button', { name: '← Volver al plan de cuentas' }).click();
+  await expect(abrirVacio).toBeFocused();
+  const abrirGastos = page.getByRole('button', { name: 'Ver detalle de 5.3 Gastos de funcionamiento' });
+  await abrirGastos.click();
+  await expect(page.getByRole('heading', { name: 'Gastos de funcionamiento', exact: true })).toBeFocused();
+  const datosGastos = page.locator('.plan-datos');
+  await expect(datosGastos).toContainText('Cada cuenta de abajo tiene su propio renglón.');
+  await expect(datosGastos).toContainText('Las cuentas nuevas que se creen acá heredan: Administrativos.');
+  await expect(datosGastos).not.toContainText('Lo define el plan base');
+  await expect(datosGastos).not.toContainText('Lo hereda de la cuenta de arriba.');
+  await expect(page.locator('.plan-movimientos')).toContainText('Esta cuenta agrupa otras cuentas. Sus movimientos se consultan en cada cuenta de abajo.');
+  await page.screenshot({ path: info.outputPath('plan-cuentas-grupo-5-3-detalle-1280-claro.png'), animations: 'disabled', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await sinDesborde(page, 390);
+  await page.screenshot({ path: info.outputPath('plan-cuentas-grupo-5-3-detalle-390-claro.png'), animations: 'disabled', fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole('button', { name: '← Volver al plan de cuentas' }).click();
+  await expect(abrirGastos).toBeFocused();
 
   // Capturas 1280 y 390, claro y oscuro, con cabecera de grupo con marca y control de detalle.
   await buscar.fill('otros créditos');

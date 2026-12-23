@@ -176,6 +176,16 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
       ? 'La app la necesita para funcionar: no se puede renombrar ni desactivar.'
       : cuenta.proteccion === 'rol' ? 'La app la necesita para funcionar: no se puede desactivar.' : null;
     const puedeMayor = cuenta.imputable || cuenta.subcuentas === 'opcional';
+    const enGrupo = esGrupo(cuenta);
+    const agrupadora = enGrupo || cuenta.subcuentas === 'opcional';
+    const tieneCuentasDebajo = (hijos.get(cuenta.id)?.length ?? 0) > 0;
+    const textoMovimientos = puedeMayor
+      ? (agrupadora
+          ? 'El Libro mayor de esta cuenta incluye los movimientos de las cuentas de abajo.'
+          : 'Los movimientos de esta cuenta están en el Libro mayor.')
+      : (enGrupo && !tieneCuentasDebajo
+          ? 'Todavía no tiene cuentas.'
+          : 'Esta cuenta agrupa otras cuentas. Sus movimientos se consultan en cada cuenta de abajo.');
     const mayor = `/mayor?${new URLSearchParams({ libro: libroId, cuenta: cuenta.id }).toString()}`;
     return (
       <div className="plan-pagina">
@@ -217,14 +227,23 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
             <div>
               <dt>Va al Resultado</dt>
               <dd>
-                {renglon
+                {enGrupo && esResultado
                   ? <>
-                      <strong>{renglon}</strong>
-                      <p className="ayuda">{cuenta.es_base
-                        ? 'Lo define el plan base; no se cambia desde acá.'
-                        : 'Lo hereda de la cuenta de arriba.'}</p>
+                      Cada cuenta de abajo tiene su propio renglón.
+                      {renglon && (
+                        <p className="ayuda">
+                          Las cuentas nuevas que se creen acá heredan: <strong>{renglon}</strong>.
+                        </p>
+                      )}
                     </>
-                  : esResultado ? 'Sin renglón asignado' : 'No va al Resultado'}
+                  : renglon
+                    ? <>
+                        <strong>{renglon}</strong>
+                        <p className="ayuda">{cuenta.es_base
+                          ? 'Lo define el plan base; no se cambia desde acá.'
+                          : 'Lo hereda de la cuenta de arriba.'}</p>
+                      </>
+                    : esResultado ? 'Sin renglón asignado' : 'No va al Resultado'}
               </dd>
             </div>
             <div><dt>Moneda</dt><dd>{cuenta.moneda ?? '—'}</dd></div>
@@ -234,9 +253,7 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
         <section className="tarjeta plan-movimientos" aria-labelledby="plan-mov-titulo">
           <div>
             <h2 className="plan-seccion-titulo" id="plan-mov-titulo">Movimientos</h2>
-            <p className="ayuda">{puedeMayor
-              ? 'Los movimientos de esta cuenta están en el Libro mayor.'
-              : 'Esta cuenta agrupa otras cuentas. Sus movimientos se consultan en cada cuenta de abajo.'}</p>
+            <p className="ayuda">{textoMovimientos}</p>
           </div>
           {puedeMayor && <Link className="boton boton--secundario boton--chico" href={mayor}>Ver movimientos en el Libro mayor</Link>}
         </section>
