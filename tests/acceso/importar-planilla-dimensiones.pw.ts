@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { conPostgres } from '../../packages/db/test/postgres';
-import { completarIngreso, tokenDePrueba } from './ayudas';
+import { completarIngreso, cuentaInventada, entrarConUsuario, tokenDePrueba } from './ayudas';
 
 test.use({ locale: 'es-AR' });
 
@@ -17,12 +17,33 @@ const opcional = (page: Page, nombre: string) => page.getByLabel(`${nombre} (opc
 const alerta = (page: Page) => page.locator('main').getByRole('alert');
 const paso = (page: Page, nombre: string) =>
   expect(page.getByRole('list', { name: 'Pasos de la importación' }).locator('[aria-current="step"]')).toHaveText(nombre);
-const lecturas = (page: Page) => page.getByRole('table', { name: 'Filas de tu planilla' }).locator('tbody tr');
-const filaDe = (page: Page, concepto: string) => lecturas(page).filter({ hasText: concepto });
+const tablaFilas = (page: Page) => page.getByRole('table', { name: 'Filas de tu planilla' });
+const lecturas = (page: Page) => tablaFilas(page).locator('tbody.fila, tbody:not(.fila) > tr');
+const filaDe = (page: Page, concepto: string) => tablaFilas(page).locator('tbody').filter({ hasText: concepto });
 const celda = (page: Page, concepto: string, etiqueta: string) =>
   filaDe(page, concepto).locator(`td[data-etiqueta="${etiqueta}"]`);
 
-async function preparar(page: Page, dims: Dims = VARIOS) {
+async function comprobarTablaReal(page: Page) {
+  const datos = await tablaFilas(page).evaluate((el) => {
+    const t = el as HTMLTableElement;
+    const cuerpo = t.tBodies[0];
+    const fila = cuerpo.rows[0];
+    return {
+      tabla: getComputedStyle(t).display, thead: getComputedStyle(t.tHead!).display,
+      tbody: getComputedStyle(cuerpo).display, fila: getComputedStyle(fila).display,
+      celda: getComputedStyle(fila.cells[0]).display,
+      cabeceras: t.tHead!.rows[0].cells.length, celdas: fila.cells.length,
+      colSpan: cuerpo.rows[1].cells[0].colSpan, filasCuerpo: cuerpo.rows.length,
+      scroll: t.parentElement!.scrollWidth, cliente: t.parentElement!.clientWidth,
+    };
+  });
+  expect(datos).toMatchObject({ tabla: 'table', thead: 'table-header-group', tbody: 'table-row-group', fila: 'table-row', celda: 'table-cell', filasCuerpo: 2 });
+  expect(datos.celdas).toBe(datos.cabeceras);
+  expect(datos.colSpan).toBe(datos.cabeceras);
+  expect(datos.scroll).toBeLessThanOrEqual(datos.cliente + 1);
+}
+
+async function preparar(page: Page, dims: Dims = VARIOS, profesional?: string) {
   await completarIngreso(page, 'Titular Planilla Dimensiones');
   const headers = { Authorization: `Bearer ${await tokenDePrueba(page)}` };
   async function escribir(url: string, data: object, esperado = 200, metodo: 'post' | 'put' = 'post') {
@@ -31,7 +52,10 @@ async function preparar(page: Page, dims: Dims = VARIOS) {
     return res.json();
   }
   const operar = (op: string, data: object) => escribir(`/app/operaciones/${op}`, data);
-  await operar('responder_vos', { nombre: 'Titular Planilla Dimensiones', profesionales: [] });
+  await operar('responder_vos', {
+    nombre: 'Titular Planilla Dimensiones',
+    profesionales: profesional ? [{ correo: profesional, especialidad: 'contador', confirmar_propuestas: false, aprobar_cierre: false }] : [],
+  });
   await operar('responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
   const { sujeto_id: sujeto, libro_id: libro } = await operar('responder_negocio', {
     lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café Ejemplo', forma: 'persona_humana', datos_fiscales: 'despues',
@@ -204,8 +228,13 @@ test('286 · Mapeo completo, claves opcionales y vista previa con problemas de l
   await expect(celda(page, 'Compra de leche', 'Qué encontramos')).toContainText('Una compra común no puede tener sucursal. Dejá Sucursal vacía o «Total».');
   await expect(celda(page, 'Gasto sin marca', 'Qué encontramos')).toContainText('Línea 7 («Gasto sin marca»):');
   await expect(celda(page, 'Gasto sin marca', 'Qué encontramos')).toContainText('No se entiende si es compra común «tal vez». Usá «Sí» o «No» (o dejalo vacío).');
+  await expect(celda(page, 'Gasto sin marca', 'Compra común')).toHaveText('No se entiende');
+  await expect(celda(page, 'Gasto sin marca', 'Compra común').locator('.planilla-mala')).toHaveText('No se entiende');
+  await expect(celda(page, 'Seguro del local', 'Sucursal').locator('.planilla-mala')).toHaveText('Sur');
+  await expect(celda(page, 'Compra de leche', 'Sucursal').locator('.planilla-mala')).toHaveText('Centro');
   await expect(page.getByText('En Sucursal y Turno, una celda vacía o «Total» se muestra «Total».')).toBeVisible();
   await capturar(page, info, 'vista-previa');
+  await comprobarTablaReal(page);
 });
 
 test('286 · Mapeo sin columnas nuevas envía lo mismo que hoy', async ({ page }) => {
@@ -266,6 +295,7 @@ test('286 · Fila ya importada: celdas «—», original intacta e «Incluir igu
     await expect(celda(page, concepto, 'Qué encontramos')).toContainText('Ya estaba cargada: queda como está, sin la sucursal, el turno ni la marca de este archivo. Cambialos en la Bandeja (si sigue pendiente) o en el Libro diario («Cambiar»).');
   }
   await expect(page.getByText('Las celdas «—» son datos del archivo que no se aplican a una fila ya cargada.')).toBeVisible();
+  await expect(page.getByText('En Sucursal y Turno, una celda vacía o «Total» se muestra «Total».')).toHaveCount(0);
   expect(await propuestas()).toEqual(originales);
   await capturar(page, info, 'ya-importada');
 
@@ -279,6 +309,8 @@ test('286 · Fila ya importada: celdas «—», original intacta e «Incluir igu
   await expect(celda(page, 'Alquiler del local', 'Qué encontramos')).toContainText('Se carga como un movimiento nuevo, con la sucursal, el turno y la marca de este archivo.');
   await expect(celda(page, 'Compra de café en grano', 'Sucursal')).toHaveText('—');
   await expect(boton(page, 'Importar 1 movimiento a la bandeja')).toBeVisible();
+  await expect(page.getByText('Las celdas «—» son datos del archivo que no se aplican a una fila ya cargada.')).toBeVisible();
+  await expect(page.getByText('En Sucursal y Turno, una celda vacía o «Total» se muestra «Total».')).toBeVisible();
 
   const incluirCafe = boton(page, 'Incluir igual la fila 3');
   await incluirCafe.click();
@@ -287,6 +319,7 @@ test('286 · Fila ya importada: celdas «—», original intacta e «Incluir igu
   await expect(celda(page, 'Compra de café en grano', 'Compra común')).toContainText('Común a todos los locales');
   await expect(celda(page, 'Compra de café en grano', 'Compra común')).toContainText('Otro motivo para los locales');
   await expect(boton(page, 'Importar 2 movimientos a la bandeja')).toBeVisible();
+  await expect(page.getByText('Las celdas «—» son datos del archivo que no se aplican a una fila ya cargada.')).toHaveCount(0);
   await capturar(page, info, 'ya-importada-incluida');
 
   await boton(page, 'Importar 2 movimientos a la bandeja').click();
@@ -312,6 +345,8 @@ test('286 · Un solo local sin turnos: sin columnas opcionales y pantalla como h
     ['05/11/2026', 'Cobro de catering', '85000', 'Mercado Pago', ''],
   ]), 'un-local.csv'));
   await expect(page.getByRole('group', { name: 'Columnas opcionales' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Datos obligatorios' })).toHaveCount(0);
+  await expect(page.getByText('Datos obligatorios', { exact: true })).toHaveCount(0);
   for (const nombre of ['Sucursal', 'Turno', '¿Es compra común?', 'Por qué es común']) await expect(opcional(page, nombre)).toHaveCount(0);
   await asociar(page, { Fecha: 'Día', Motivo: 'Concepto', Importe: 'Monto', 'Cuenta o medio de pago': 'Medio' });
   await capturar(page, info, 'un-local-mapeo');
@@ -322,8 +357,8 @@ test('286 · Un solo local sin turnos: sin columnas opcionales y pantalla como h
   await capturar(page, info, 'un-local-vista-previa');
 });
 
-test('286 · Un solo local con turnos: solo se ofrece Turno', async ({ page }) => {
-  test.setTimeout(120_000);
+test('286 · Un solo local con turnos: solo se ofrece Turno', async ({ page }, info) => {
+  test.setTimeout(150_000);
   const conTurnos = await preparar(page, { sucursales: [{ nombre: 'Centro' }], turnos: ['Mañana', 'Tarde'] });
   await page.goto(`/importar/planilla?libro=${conTurnos.libro}`);
   await subir(page, archivoCsv(csv([
@@ -338,10 +373,14 @@ test('286 · Un solo local con turnos: solo se ofrece Turno', async ({ page }) =
   await expect(page.getByRole('columnheader', { name: 'Turno', exact: true })).toBeVisible();
   for (const nombre of ['Sucursal', 'Compra común']) await expect(page.getByRole('columnheader', { name: nombre, exact: true })).toHaveCount(0);
   await expect(celda(page, 'Alquiler del local', 'Turno')).toHaveText('Mañana');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await comprobarTablaReal(page);
+  await expect(tablaFilas(page).getByRole('columnheader')).toHaveCount(6);
+  await capturar(page, info, 'una-opcional');
 });
 
-test('286 · Varios locales sin turnos: Sucursal y compra común, sin Turno', async ({ page }) => {
-  test.setTimeout(120_000);
+test('286 · Varios locales sin turnos: Sucursal y compra común, sin Turno', async ({ page }, info) => {
+  test.setTimeout(150_000);
   const variosSinTurnos = await preparar(page, { sucursales: [{ nombre: 'Centro' }, { nombre: 'Norte' }], turnos: [] });
   await page.goto(`/importar/planilla?libro=${variosSinTurnos.libro}`);
   await subir(page, archivoCsv(csv([
@@ -360,6 +399,58 @@ test('286 · Varios locales sin turnos: Sucursal y compra común, sin Turno', as
   await expect(page.getByRole('columnheader', { name: 'Compra común', exact: true })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: 'Turno', exact: true })).toHaveCount(0);
   await expect(celda(page, 'Alquiler del local', 'Sucursal')).toHaveText('Centro');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await comprobarTablaReal(page);
+  await expect(tablaFilas(page).getByRole('columnheader')).toHaveCount(7);
+  const anchoComun = await celda(page, 'Alquiler del local', 'Compra común').evaluate((el) => el.getBoundingClientRect().width);
+  expect(anchoComun).toBeGreaterThanOrEqual(120);
+  await capturar(page, info, 'dos-opcionales');
+});
+
+test('286 · Fila con otro problema de lectura y «Sí» en el archivo: «—» en Compra común', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { libro } = await preparar(page);
+  await page.goto(`/importar/planilla?libro=${libro}`);
+  await subir(page, archivoCsv(csv([
+    ['Día', 'Concepto', 'Monto', 'Medio', 'Local', 'Turno', '¿Común?', 'Motivo común'],
+    ['no es fecha', 'Compra con fecha ilegible', '-9000', 'Caja', 'Centro', 'Mañana', 'Sí', 'Mismo motivo'],
+  ]), 'lectura.csv'));
+  await asociar(page, MAPEO_COMPLETO);
+  await verPrevia(page);
+  await expect(celda(page, 'Compra con fecha ilegible', 'Sucursal')).toHaveText('Centro');
+  await expect(celda(page, 'Compra con fecha ilegible', 'Turno')).toHaveText('Mañana');
+  await expect(celda(page, 'Compra con fecha ilegible', 'Compra común')).toHaveText('—');
+  await expect(celda(page, 'Compra con fecha ilegible', 'Qué encontramos')).toContainText('No se entiende la fecha');
+});
+
+test('286 · En solo lectura, los nombres de sucursales y turnos no viajan en el HTML', async ({ page, browser, baseURL }) => {
+  test.setTimeout(120_000);
+  const lector = await cuentaInventada('Lector Dimensiones 286');
+  const { libro } = await preparar(page, {
+    sucursales: [{ nombre: 'Sucursal Secreta' }, { nombre: 'Sucursal Oculta' }],
+    turnos: ['Turno Secreto'],
+  }, lector.email);
+  const contexto = await browser.newContext({ baseURL, locale: 'es-AR' });
+  try {
+    const otra = await contexto.newPage();
+    await entrarConUsuario(otra, lector);
+    const headers = { Authorization: `Bearer ${await tokenDePrueba(otra)}` };
+    const [invitacion] = await (await otra.request.get('/api/v1/invitaciones', { headers })).json();
+    const aceptada = await otra.request.post('/api/v1/invitaciones', {
+      headers: { ...headers, 'Idempotency-Key': randomUUID() }, data: { invitacion_id: invitacion.id },
+    });
+    expect(aceptada.status()).toBe(201);
+    await otra.goto(`/importar/planilla?libro=${libro}`);
+    await expect(otra.getByText('Tenés acceso de solo lectura a Café Ejemplo.')).toBeVisible();
+    await expect(otra.getByLabel('Archivo de movimientos')).toHaveCount(0);
+    const recibido = await (await otra.request.get(`/importar/planilla?libro=${libro}`)).text();
+    expect(recibido).toContain('Tenés acceso de solo lectura');
+    for (const nombre of ['Sucursal Secreta', 'Sucursal Oculta', 'Turno Secreto']) {
+      expect(recibido, `El nombre ${nombre} no viaja al navegador.`).not.toContain(nombre);
+    }
+  } finally {
+    await contexto.close();
+  }
 });
 
 test('286 · Cambiar de empresa limpia el mapeo y usa los catálogos del libro activo', async ({ page }) => {
