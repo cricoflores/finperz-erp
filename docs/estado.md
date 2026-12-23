@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 23/12/2026, después de mergear #265, #263 y #264 (docs, EERR 4a y EERR 3), con #266, #267 y #268 en programación, después 6b y 7b de #238, y la base de prueba pendiente de tres migraciones.
+- **Actualizado:** 23/12/2026, después de mergear #269 y #272 (docs y EERR 7a), con #270 en verificación final, #273 aprobada esperando merge, #271 en programación, 6b en maqueta, 7b pendiente y la base de prueba pendiente de tres migraciones (más `20261224170000_planilla_dimensiones.sql` cuando entre #273).
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -14,6 +14,8 @@
 ## Mergeado el 23/12
 | Qué | Issue | PR | Commit en `main` |
 |---|---|---|---|
+| EERR 7a · Resultado con varios meses, sucursal y turno (pantalla) | #268 | #272 | `b6cb034590c8` |
+| Estado del proyecto al 23/12 tras EERR 3 y 4a (solo docs) | — | #269 | `a714cb10fb31` |
 | EERR 3 · Cálculo del resultado por sucursal y turno, y margen único con Inicio (motor, REST y MCP) | #260 | #264 | `0d72e5053ef8` |
 | EERR 4a · Sucursal y turno al cargar a mano, en el arqueo y desde Fudo (motor y base) | #261 | #263 | `7304e598e7c6` |
 | Estado del proyecto al 23/12 tras EERR 2b y pantalla «Sucursales y turnos» (solo docs) | — | #265 | `33aaa249d0c8` |
@@ -97,7 +99,7 @@ Sobre el #187, para quien retome:
 | Maquetas de R2 (bancos y billeteras), aprobadas por Cristian, con el Inicio y el menú lateral | #161 | #162 | `b254bb3271a3cc3b8bb67195dce65c101e5b61db` |
 | `docs/vision/fase-2.md`: compras de mercadería al gasto (5.1.01), ajuste de stock y propinas desde Mercado Pago | #178 | #179 | `be97b67e0e963fafb62c50329b16e3b86885780a` |
 
-Después del #177, Cristian volvió a correr «Actualizar base de pruebas» y **terminó bien** (corrida 50664525500): la base de prueba quedó al día en ese momento. Después entraron diez migraciones más: las corridas 51054870882 sobre `fb2ed66`, 51127070947 sobre `af0b3d3` (22/12, 17:46 UTC) y 51145091712 sobre `a54258c` (22/12, 19:09 UTC) aplicaron las siete primeras; quedan pendientes `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256) y `20261224140000_entrada_dimensiones.sql` (#261), que aplica Cristian en una sola corrida de «Actualizar base de pruebas» (ver Entornos).
+Después del #177, Cristian volvió a correr «Actualizar base de pruebas» y **terminó bien** (corrida 50664525500): la base de prueba quedó al día en ese momento. Después entraron diez migraciones más: las corridas 51054870882 sobre `fb2ed66`, 51127070947 sobre `af0b3d3` (22/12, 17:46 UTC) y 51145091712 sobre `a54258c` (22/12, 19:09 UTC) aplicaron las siete primeras; quedan pendientes `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256) y `20261224140000_entrada_dimensiones.sql` (#261), que aplica Cristian en una sola corrida de «Actualizar base de pruebas» (ver Entornos). Cuando se mergee #273 (#266) se suma `20261224170000_planilla_dimensiones.sql`.
 
 ## Mergeado el 19/12 (después del traspaso)
 | Qué | Issue | PR | Commit en `main` |
@@ -117,19 +119,20 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
-| #266 | EERR 4b · Sucursal, turno y compra común en la planilla de movimientos y su lote (motor y base) | Prog - Deepseek 1214 | Asignada; en programación; 6b depende de esta |
-| #267 | EERR 6a · Cargar y corregir sucursal, turno y compra común en el Libro diario (pantalla) | Prog - Deepseek 1214 2 | Asignada; en programación |
-| #268 | EERR 7a · Resultado con varios meses, sucursal y turno (pantalla) | Prog - Opus 5.6 3K | Asignada; en programación |
-| #238 | Estado de resultados por sucursal y turno: estructura, reparto y maqueta | — | Mergeadas 1 (#241), 2a (#254), 2b (#256), 3 (#260), 4a (#261) y 5 (#257); en programación 4b (#266), 6a (#267) y 7a (#268); después 6b (depende de #266) y 7b (después de 7a, sin ficha) |
+| #267 | EERR 6a · Cargar y corregir sucursal, turno y compra común en el Libro diario (pantalla) | Prog - Deepseek 1214 2 | PR #270 en verificación final, todavía sin mergear |
+| #266 | EERR 4b · Sucursal, turno y compra común en la planilla de movimientos y su lote (motor y base) | Prog - Deepseek 1214 | PR #273 aprobado, espera turno de merge; suma `20261224170000_planilla_dimensiones.sql` |
+| #271 | EERR 6c · Ver y filtrar lo que falta asignar en el Libro diario | Prog - Deepseek 1214 2 | Asignada; en programación |
+| 6b (sin ficha) | EERR 6b · Sucursal, turno y compra común en planilla y lote (maqueta) | — | Maqueta en corrección (PR #274); no se programa hasta que Cristian la apruebe; depende de #266 |
+| #238 | Estado de resultados por sucursal y turno: estructura, reparto y maqueta | — | Mergeadas 1 (#241), 2a (#254), 2b (#256), 3 (#260), 4a (#261), 5 (#257) y 7a (#268); en verificación final 6a (#267); aprobada esperando merge 4b (#266); en programación 6c (#271); maqueta de 6b en corrección (PR #274); pendiente 7b sin ficha |
 
 Sobre el menú con módulos nuevos (#237), para quien retome:
 - **Decisiones de Cristian del 22/12:** maqueta aprobada (PR #239); ocultar módulos es solo del dueño y vale para toda la empresa.
 - **Programación:** #242 (menú, PR #249), #243 (Inicio, PR #248), #244 (base y permisos, PR #250) y #245 (pantalla «Personalizar menú» y menú filtrado, PR #252) ya están mergeadas; #237 quedó completa y cerrada.
 
 Sobre el estado de resultados por sucursal y turno (#238), para quien retome:
-- **Aprobado por Cristian el 22/12:** ver decisiones arriba; la maqueta es el PR #240 y el modelo de sucursales, turnos y reparto quedó aprobado. La ficha 1 (#241, plan de cuentas ampliado y `renglon_resultado`) ya está mergeada (PR #247, `25dd3b5`); la 2a (#254, sucursales, turnos, cajas de Fudo y foto al cerrar el mes) también (PR #255, `4f6164a`); la 2b (#256, sucursal y turno en cada ingreso o gasto y compra común con motivo) también (PR #259, `5807d50`); la 3 (#260, cálculo y margen único; PR #264, `0d72e50`) también; la 4a (#261, entrada de datos; PR #263, `7304e59`, con migración `20261224140000_entrada_dimensiones.sql`) también; y la 5 (#257, pantalla «Sucursales y turnos») también (PR #262, `66fa81a`). En programación están la 4b (#266, planilla y lote, asignada a Prog - Deepseek 1214), la 6a (#267, cargar y corregir en el Libro diario, asignada a Prog - Deepseek 1214 2) y la 7a (#268, pantalla de Resultado con varios meses, sucursal y turno, asignada a Prog - Opus 5.6 3K). Después siguen la 6b (depende de #266) y la 7b (quién aporta, detalle de lo común y compras comunes; después de 7a, todavía sin ficha).
+- **Aprobado por Cristian el 22/12:** ver decisiones arriba; la maqueta es el PR #240 y el modelo de sucursales, turnos y reparto quedó aprobado. La ficha 1 (#241, plan de cuentas ampliado y `renglon_resultado`) ya está mergeada (PR #247, `25dd3b5`); la 2a (#254, sucursales, turnos, cajas de Fudo y foto al cerrar el mes) también (PR #255, `4f6164a`); la 2b (#256, sucursal y turno en cada ingreso o gasto y compra común con motivo) también (PR #259, `5807d50`); la 3 (#260, cálculo y margen único; PR #264, `0d72e50`) también; la 4a (#261, entrada de datos; PR #263, `7304e59`, con migración `20261224140000_entrada_dimensiones.sql`) también; la 5 (#257, pantalla «Sucursales y turnos») también (PR #262, `66fa81a`); y la 7a (#268, pantalla de Resultado con varios meses, sucursal y turno; PR #272, `b6cb034`) también. En verificación final está la 6a (#267, Libro diario; PR #270, sin mergear). Aprobada y esperando turno de merge está la 4b (#266, planilla y lote; PR #273, suma `20261224170000_planilla_dimensiones.sql`). En programación está la 6c (#271, ver y filtrar lo que falta asignar en el Libro diario, asignada a Prog - Deepseek 1214 2). La maqueta de la 6b (sucursal, turno y compra común en planilla y lote) está en corrección (PR #274) y no se programa hasta que Cristian la apruebe; depende de #266. Después sigue la 7b (quién aporta a la utilidad, detalle de lo común y compras comunes; sin ficha).
 - **Criterio 11 de #256 (reversas):** la reversa copia las dimensiones del asiento y un asiento revertido no se puede reasignar de sucursal o turno.
-- **Pendiente para la ficha 7b (fuera de 7a):** definir con Cristian cómo se elige el renglón de una cuenta propia; hoy hereda el del padre.
+- **Pendiente 7b, sin ficha:** lo que falta de la pantalla Resultado (quién aporta a la utilidad, de dónde sale la parte de lo común). Sigue pendiente definir con Cristian cómo se elige el renglón de una cuenta propia; hoy hereda el del padre.
 - **Criterios de la partición final:** la marca de compra común vale solo para mercadería (`5.1.01`), y el motivo es obligatorio solo cuando está elegida; en propinas va «Pendiente de repartir» en lugar de «Neto en propinas»; con ingresos netos en cero el margen muestra «—» también en Inicio; la ficha 7 no lleva cuadro de medios de cobro en Resultado (ese dato está en Inicio). La tasa municipal (`5.4.04`) queda en `impuestos_directos_venta` y su base está pendiente de validar con fuente oficial.
 
 Sobre importar planillas (#218, #219, #220, #221), para quien retome:
@@ -147,7 +150,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 
 ## Lo que sigue
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
-   - **Base de prueba pendiente de tres migraciones:** la última actualización fue la corrida 51145091712 sobre `a54258c` (22/12, 19:09 UTC), que aplicó `20261224110000_lote_planilla_atomico.sql` (#253). Faltan `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256) y `20261224140000_entrada_dimensiones.sql` (#261); las aplica Cristian en una sola corrida de «Actualizar base de pruebas» desde `main`.
+   - **Base de prueba pendiente de Cristian:** falta correr «Actualizar base de pruebas» en `main`. La última actualización fue la corrida 51145091712 sobre `a54258c` (22/12, 19:09 UTC), que aplicó `20261224110000_lote_planilla_atomico.sql` (#253). Esa corrida aplicará `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256) y `20261224140000_entrada_dimensiones.sql` (#261); cuando se mergee #273 se suma `20261224170000_planilla_dimensiones.sql`.
    - Su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
    - Regla general: cada vez que entran migraciones nuevas hay que volver a correr ese action antes de probar (lo corre Cristian: el CTO no tiene permiso de `actions: write`).
 2. **Orden nuevo de Cristian (20/12/2026):** antes de los importadores de extractos de R2, se trabaja para que el ERP **se pueda usar a mano**. Los importadores se suman **de a uno** después. La primera ficha de ese tramo es el **menú lateral en la app real** (#180), que reemplaza los botones píldora del Inicio.
@@ -174,7 +177,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Prueba:**
   - Supabase finperz-prueba (pooler `aws-0-sa-east-1`) y Vercel finperz.vercel.app.
   - Alta solo por invitación (trigger `registro_solo_invitacion`).
-  - Base de prueba: pendiente de tres migraciones. La última actualización fue la corrida 51145091712 sobre `a54258c` (22/12, 19:09 UTC, ya con `--include-all`), que aplicó `20261224110000_lote_planilla_atomico.sql` (#253). Faltan `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256) y `20261224140000_entrada_dimensiones.sql` (#261), que aplica Cristian en una sola corrida de «Actualizar base de pruebas».
+  - Base de prueba: pendiente de que Cristian corra «Actualizar base de pruebas» en `main`. La última actualización fue la corrida 51145091712 sobre `a54258c` (22/12, 19:09 UTC, ya con `--include-all`), que aplicó `20261224110000_lote_planilla_atomico.sql` (#253). Esa corrida aplica `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256) y `20261224140000_entrada_dimensiones.sql` (#261); cuando se mergee #273 se suma `20261224170000_planilla_dimensiones.sql`.
 - **El proyecto de Supabase de Raus no se toca.**
 - **Repositorio público** desde el 17/12: Actions es gratis.
   - Activados el secret scanning y la push protection.
