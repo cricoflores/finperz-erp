@@ -652,6 +652,7 @@ test('una propuesta nueva sin confirmar no deja tomado el libro para otra sesió
     soltar();
     await tarea;
   }
+  if (errorTarea) throw errorTarea;
 }, 20_000);
 
 test('reactivar_cuenta: dueño, idempotencia, auditoría, permisos y reglas con controles negativos', async () => {
