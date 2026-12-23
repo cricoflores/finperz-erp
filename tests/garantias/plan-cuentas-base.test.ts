@@ -194,6 +194,7 @@ async function correrCruce(datos: Cruce) {
       libro_id: datos.libro, importacion_id: datos.importacion, huella: datos.huella, asignaciones: [],
     });
   }));
+  const resultados = Promise.allSettled([tareaA, tareaB]);
   let errorEspera: unknown;
   try {
     await expect.poll(async () => conPostgres(async (bd) => {
@@ -206,7 +207,7 @@ async function correrCruce(datos: Cruce) {
     errorEspera = error;
   }
   soltarA();
-  const [a, b] = await Promise.allSettled([tareaA, tareaB]);
+  const [a, b] = await resultados;
   if (errorEspera) throw errorEspera;
   return { a, b };
 }
@@ -540,12 +541,13 @@ test('propuestas pendientes y reglas activas se serializan con la desactivación
         }));
         await esperaLista;
         const tareaB = conPostgres((bd) => bd.begin((tx) => desactivar(tx as Tx, libro, cuenta)));
+        const rechazoB = expect(tareaB).rejects.toMatchObject({
+          code: 'FZ409', constraint_name: tipo === 'propuesta' ? 'cuenta_en_propuestas_pendientes' : 'cuenta_en_reglas_activas',
+        });
         await esperarBloqueo(pid);
         soltar();
         await tareaA;
-        await expect(tareaB).rejects.toMatchObject({
-          code: 'FZ409', constraint_name: tipo === 'propuesta' ? 'cuenta_en_propuestas_pendientes' : 'cuenta_en_reglas_activas',
-        });
+        await rechazoB;
         expect(await estaActiva(cuenta)).toBe(true);
       } else {
         const tareaC = conPostgres((bd) => bd.begin(async (tx) => {
@@ -556,12 +558,13 @@ test('propuestas pendientes y reglas activas se serializan con la desactivación
         }));
         await esperaLista;
         const tareaD = conPostgres((bd) => bd.begin((tx) => insertar(tx as Tx, tipo, libro, cuenta, caja)));
+        const rechazoD = expect(tareaD).rejects.toMatchObject({
+          code: 'FZ409', constraint_name: tipo === 'propuesta' ? 'cuenta_inactiva_en_propuesta' : 'cuenta_inactiva_en_regla',
+        });
         await esperarBloqueo(pid);
         soltar();
         await tareaC;
-        await expect(tareaD).rejects.toMatchObject({
-          code: 'FZ409', constraint_name: tipo === 'propuesta' ? 'cuenta_inactiva_en_propuesta' : 'cuenta_inactiva_en_regla',
-        });
+        await rechazoD;
         expect(await estaActiva(cuenta)).toBe(false);
       }
     }
@@ -628,6 +631,7 @@ test('una propuesta nueva sin confirmar no deja tomado el libro para otra sesió
   const espera = new Promise<void>((r) => { soltar = r; });
   let lista!: () => void;
   const esperaLista = new Promise<void>((r) => { lista = r; });
+  let errorTarea: unknown;
   const tarea = conPostgres((bd) => bd.begin(async (tx) => {
     const [{ id: importacion }] = await tx<{ id: string }[]>`
       insert into public.importaciones (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas, importado_por, actor_tipo, canal)
@@ -636,9 +640,10 @@ test('una propuesta nueva sin confirmar no deja tomado el libro para otra sesió
     await tx`insert into public.propuestas (libro_id, importacion_id, linea, fecha, concepto, sentido, importe, cuenta_origen_id, contrapartida_id)
       values (${libro}, ${importacion}, 2, '2026-02-10', 'Pendiente sin libro tomado', 'salida', 1000, ${caja}, ${gasto})`;
     lista(); await espera;
-  }));
+  })).catch((error: unknown) => { errorTarea = error; lista(); });
   await esperaLista;
   try {
+    if (errorTarea) throw errorTarea;
     await conPostgres(async (bd) => {
       const filas = await bd<{ id: string }[]>`select id from public.libros where id = ${libro} for no key update nowait`;
       expect(filas).toHaveLength(1);
