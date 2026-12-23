@@ -140,6 +140,15 @@ function IconoResultado() {
   );
 }
 
+function IconoPlanCuentas() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 6.5h16M8 12h12M12 17.5h8" />
+      <path d="M4.7 12h.6M8.7 17.5h.6" />
+    </svg>
+  );
+}
+
 function IconoImportarFudo() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -228,6 +237,7 @@ const ICONOS: Record<string, ReactNode> = {
   movimientos: <IconoMovimientos />,
   mayor: <IconoMayor />,
   resultado: <IconoResultado />,
+  cuentas: <IconoPlanCuentas />,
   importar: <IconoImportarFudo />,
   cierre: <IconoCierre />,
   arqueo: <IconoArqueo />,

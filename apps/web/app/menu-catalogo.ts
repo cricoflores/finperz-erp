@@ -113,6 +113,7 @@ export const SECCIONES_MENU: readonly DefinicionSeccionMenu[] = [
       it('diario', 'Libro diario', { ruta: '/movimientos', params: 'libro', icono: 'movimientos' }),
       it('mayor', 'Libro mayor', { ruta: '/mayor', params: 'mes', icono: 'mayor' }),
       it('resultado', 'Resultado', { ruta: '/resultado', params: 'mes', icono: 'resultado' }),
+      it('plan-cuentas', 'Plan de cuentas', { ruta: '/plan-de-cuentas', params: 'libro', icono: 'cuentas' }),
       fijo('cierre', 'Cierre del mes', { ruta: '/cierre', params: 'mes', icono: 'cierre' }),
     ],
   },

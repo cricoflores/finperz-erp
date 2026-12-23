@@ -151,4 +151,6 @@ probar_control stock-cantidad-invalida '57-2 · Paso 6: cantidad negativa' 'Una 
 probar_control stock-sin-enlace-tablero '57-4 · Paso 6: lo cargo después' 'El pendiente de stock del tablero enlaza a cargar el stock inicial.'
 probar_control stock-condicion-hoy '57-6 · Paso 6: B1 condición fiscal a la fecha de arranque' 'La leyenda de IVA usa la condición fiscal de la fecha de arranque.'
 probar_control stock-campos-vacios '57-7 · Paso 6: B2 campos vacíos no guardan cero' 'El costo unitario vacío no se guarda como cero.'
+probar_control plan-cuentas-sin-filtro-desactivadas 'Plan de cuentas · filtro de desactivadas' 'El filtro de desactivadas viene desmarcado y oculta la cuenta inactiva.'
+probar_control plan-cuentas-sin-ocultar-item 'Plan de cuentas · ítem oculto en Personalizar menú' 'El ítem Plan de cuentas desaparece del menú cuando se oculta en Personalizar menú.'
 comprobar_arbol_limpio

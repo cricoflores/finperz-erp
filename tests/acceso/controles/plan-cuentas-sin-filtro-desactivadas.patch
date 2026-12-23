@@ -1,0 +1,10 @@
+--- a/apps/web/app/plan-de-cuentas/vista-plan-cuentas.tsx
++++ b/apps/web/app/plan-de-cuentas/vista-plan-cuentas.tsx
+@@ -37,7 +37,6 @@
+   const esGrupo = (c: CuentaPlanCuentas) => c.subcuentas === 'rubro' || (hijos.get(c.id)?.length ?? 0) > 0;
+   const q = normalizar(busqueda.trim());
+   const visible = (c: CuentaPlanCuentas): boolean => {
+-    if (!verInactivas && !c.activa) return false;
+     const ch = hijos.get(c.id) ?? [];
+     if (esGrupo(c)) return q ? ch.some(visible) : ch.length === 0 || ch.some(visible);
+     return !q || normalizar(`${c.codigo} ${c.nombre}`).includes(q);

@@ -164,7 +164,7 @@ test('M4 (#245) · ocultar sin datos, avisos de saldo y movimientos, Escape, foc
   await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
   await expect(page.getByRole('heading', { name: 'Personalizar menú' })).toBeVisible();
   await expect(page.locator('.contenido .etiqueta').first()).toContainText('Café Ejemplo');
-  await expect(page.locator('[data-item]')).toHaveCount(22);
+  await expect(page.locator('[data-item]')).toHaveCount(23);
   await expect(page.getByRole('button', { name: 'Mostrar todo' })).toHaveCount(0);
   await expect(page.locator('[data-item="cajas"]').locator('xpath=..')).toContainText('Mis tenencias · Tiene saldo');
   await expect(page.locator('[data-item="plataformas-cobro"]').locator('xpath=..')).toContainText('Mis tenencias · Tiene saldo');

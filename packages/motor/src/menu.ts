@@ -12,7 +12,7 @@ export const ITEMS_MENU_OCULTABLES = [
   'compras', 'arqueo', 'financieros-varios',
   'pos',
   'productos-reventa', 'productos-fabricacion',
-  'diario', 'mayor', 'resultado',
+  'diario', 'mayor', 'resultado', 'plan-cuentas',
   'fudo', 'importar-planilla', 'imp-bancos',
   'ia', 'agentes',
 ] as const;
@@ -121,7 +121,7 @@ export function consultarMenuEmpresa(usuario: ActorOperacion, libro: string): Pr
           cantidad_movimientos: datos.cantidad_movimientos,
           tiene_datos: datos.cantidad_movimientos > 0 || BigInt(datos.saldo_centavos) !== 0n,
         };
-      } else if (clave === 'diario' || clave === 'mayor' || clave === 'resultado') {
+      } else if (clave === 'diario' || clave === 'mayor' || clave === 'resultado' || clave === 'plan-cuentas') {
         uso[clave] = desdeConteo(fila.asientos);
       } else if (clave === 'arqueo') {
         uso[clave] = desdeConteo(fila.arqueos);

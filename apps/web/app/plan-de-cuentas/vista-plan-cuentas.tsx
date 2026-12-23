@@ -1,0 +1,218 @@
+'use client';
+
+import type { CuentaPlanCuentas } from '@finperz/motor';
+import Link from 'next/link';
+import { useState, type ReactNode } from 'react';
+
+const TIPOS: Record<string, string> = {
+  activo: 'Activo', pasivo: 'Pasivo', patrimonio: 'Patrimonio neto', ingreso: 'Ingreso', egreso: 'Egreso',
+};
+const normalizar = (texto: string) => texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const textoCuentas = (n: number) => (n === 0 ? 'Sin cuentas' : n === 1 ? '1 cuenta' : `${n} cuentas`);
+
+function Flecha() {
+  return <svg className="plan-flecha" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>;
+}
+
+export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura }: {
+  libroId: string;
+  cuentas: CuentaPlanCuentas[];
+  nombresRenglon: Record<string, string>;
+  soloLectura: boolean;
+}) {
+  const [busqueda, setBusqueda] = useState('');
+  const [verInactivas, setVerInactivas] = useState(false);
+  const [plegados, setPlegados] = useState<Record<string, boolean>>({});
+  const [detalleId, setDetalleId] = useState<string | null>(null);
+
+  const porId = new Map(cuentas.map((c) => [c.id, c]));
+  const hijos = new Map<string, CuentaPlanCuentas[]>();
+  for (const c of cuentas) {
+    if (!c.padre_id) continue;
+    const lista = hijos.get(c.padre_id);
+    if (lista) lista.push(c);
+    else hijos.set(c.padre_id, [c]);
+  }
+  const raices = cuentas.filter((c) => c.padre_id === null);
+  const esGrupo = (c: CuentaPlanCuentas) => c.subcuentas === 'rubro' || (hijos.get(c.id)?.length ?? 0) > 0;
+  const q = normalizar(busqueda.trim());
+  const visible = (c: CuentaPlanCuentas): boolean => {
+    if (!verInactivas && !c.activa) return false;
+    const ch = hijos.get(c.id) ?? [];
+    if (esGrupo(c)) return q ? ch.some(visible) : ch.length === 0 || ch.some(visible);
+    return !q || normalizar(`${c.codigo} ${c.nombre}`).includes(q);
+  };
+  const contar = (c: CuentaPlanCuentas): number => (esGrupo(c)
+    ? (hijos.get(c.id) ?? []).reduce((suma, h) => suma + contar(h), 0)
+    : visible(c) ? 1 : 0);
+  const hojas = cuentas.filter((c) => !esGrupo(c));
+  const visibles = hojas.filter(visible).length;
+  const inactivasOcultas = verInactivas ? 0 : hojas.filter((c) => !c.activa).length;
+  const ocultas = inactivasOcultas === 1 ? '1 desactivada oculta.' : `${inactivasOcultas} desactivadas ocultas.`;
+  const resumen = `${q
+    ? (visibles === 1 ? '1 cuenta encontrada.' : `${visibles} cuentas encontradas.`)
+    : `Mostrando ${visibles} de ${hojas.length} cuentas.`}${inactivasOcultas ? ` ${ocultas}` : ''}`;
+  const raicesVisibles = raices.filter(visible);
+
+  const nodo = (c: CuentaPlanCuentas, nivel: number): ReactNode => {
+    if (!visible(c)) return null;
+    const ch = (hijos.get(c.id) ?? []).filter(visible);
+    if (esGrupo(c)) {
+      const abierto = q ? true : !plegados[c.id];
+      const contenido = (
+        <>
+          <Flecha /><span className="plan-codigo">{c.codigo}</span>
+          <span className="plan-grupo-nombre">{c.nombre}</span>
+          <span className="plan-cuenta-num">{textoCuentas(contar(c))}</span>
+        </>
+      );
+      const cab = ch.length > 0
+        ? <button type="button" className="plan-toggle" aria-expanded={abierto} aria-controls={`plan-grupo-${c.id}`}
+            onClick={() => setPlegados((p) => ({ ...p, [c.id]: !p[c.id] }))}>{contenido}</button>
+        : <div className="plan-toggle">{contenido}</div>;
+      const cuerpo = abierto && ch.length > 0
+        ? <div id={`plan-grupo-${c.id}`} className={nivel === 0 ? 'plan-rubro-cuerpo' : 'plan-grupo-cuerpo'}>
+            {ch.map((h) => nodo(h, nivel + 1))}
+          </div>
+        : null;
+      return nivel === 0
+        ? <section key={c.id} className="plan-rubro"><div className="plan-rubro-cab">{cab}</div>{cuerpo}</section>
+        : <div key={c.id} className="plan-grupo"><div className="plan-grupo-cab">{cab}</div>{cuerpo}</div>;
+    }
+    const renglon = (c.tipo === 'ingreso' || c.tipo === 'egreso') && c.renglon_resultado
+      ? nombresRenglon[c.renglon_resultado] ?? null : null;
+    return (
+      <div key={c.id} className="plan-cuenta-bloque">
+        <button type="button" className={`plan-fila${c.activa ? '' : ' plan-fila--inactiva'}`}
+          aria-label={`Ver detalle de ${c.codigo} ${c.nombre}`} onClick={() => setDetalleId(c.id)}>
+          <span className="plan-codigo">{c.codigo}</span>
+          <span className="plan-nombre">{c.nombre}</span>
+          <span className="plan-fila-lado">
+            {renglon && <span className="plan-renglon">Resultado: <strong>{renglon}</strong></span>}
+            <span className="plan-marcas">
+              {!c.es_base && <span className="plan-marca plan-marca--propia">Propia</span>}
+              {!c.activa && <span className="plan-marca plan-marca--inactiva">Inactiva</span>}
+              {c.proteccion && <span className="plan-marca">Protegida</span>}
+            </span>
+          </span>
+        </button>
+      </div>
+    );
+  };
+
+  const cuenta = detalleId ? porId.get(detalleId) : null;
+  if (cuenta) {
+    const padre = cuenta.padre_id ? porId.get(cuenta.padre_id) : null;
+    const renglon = cuenta.renglon_resultado ? nombresRenglon[cuenta.renglon_resultado] ?? null : null;
+    const esResultado = cuenta.tipo === 'ingreso' || cuenta.tipo === 'egreso';
+    const origen = cuenta.es_base ? 'Del plan base' : 'Propia de este libro';
+    const nombreBase = cuenta.es_base && cuenta.nombre_original && cuenta.nombre_original !== cuenta.nombre
+      ? cuenta.nombre_original : null;
+    const proteccion = cuenta.proteccion === 'minima'
+      ? 'La app la necesita para funcionar: no se puede renombrar ni desactivar.'
+      : cuenta.proteccion === 'rol' ? 'La app la necesita para funcionar: no se puede desactivar.' : null;
+    const mayor = `/mayor?${new URLSearchParams({ libro: libroId, cuenta: cuenta.id }).toString()}`;
+    return (
+      <div className="plan-pagina">
+        <button type="button" className="plan-volver" onClick={() => setDetalleId(null)}>← Volver al plan de cuentas</button>
+        {soloLectura && (
+          <p className="aviso" role="note"><strong>Solo lectura.</strong> Podés ver esta cuenta y sus movimientos. Para renombrarla, desactivarla, reactivarla o crear cuentas, necesitás ser la persona dueña del libro.</p>
+        )}
+        <header className="plan-detalle-cab">
+          <div>
+            <p className="etiqueta">/ Contabilidad y reportes · Plan de cuentas :</p>
+            <div className="plan-detalle-titulo">
+              <span className="plan-codigo plan-codigo--grande">{cuenta.codigo}</span>
+              <h1 className="titulo">{cuenta.nombre}</h1>
+            </div>
+            <div className="plan-marcas">
+              <span className="plan-marca">{origen}</span>
+              <span className={`plan-marca ${cuenta.activa ? 'plan-marca--activa' : 'plan-marca--inactiva'}`}>
+                {cuenta.activa ? 'Activa' : 'Inactiva'}
+              </span>
+              {cuenta.proteccion && <span className="plan-marca">Cuenta protegida</span>}
+              {cuenta.moneda && <span className="plan-marca">{cuenta.moneda}</span>}
+            </div>
+            {nombreBase && <p className="ayuda plan-original">Nombre en el plan base: <strong>{nombreBase}</strong></p>}
+          </div>
+        </header>
+        {proteccion && <p className="aviso" role="note"><strong>Cuenta protegida.</strong> {proteccion}</p>}
+        {!cuenta.activa && (
+          <p className="aviso" role="note">
+            Esta cuenta está inactiva: no se puede elegir en movimientos nuevos ni acepta reversas de asientos viejos.
+            Se conserva su historial.
+          </p>
+        )}
+        <section className="tarjeta plan-datos" aria-labelledby="plan-datos-titulo">
+          <h2 className="plan-seccion-titulo" id="plan-datos-titulo">Datos de la cuenta</h2>
+          <dl className="plan-dl">
+            <div><dt>Código</dt><dd className="plan-codigo">{cuenta.codigo}</dd></div>
+            <div><dt>Tipo</dt><dd>{TIPOS[cuenta.tipo] ?? cuenta.tipo}</dd></div>
+            <div><dt>Rubro de arriba</dt><dd>{padre ? `${padre.codigo} ${padre.nombre}` : '—'}</dd></div>
+            <div>
+              <dt>Va al Resultado</dt>
+              <dd>
+                {renglon
+                  ? <>
+                      <strong>{renglon}</strong>
+                      <p className="ayuda">{cuenta.es_base
+                        ? 'Lo define el plan base; no se cambia desde acá.'
+                        : 'Lo hereda de la cuenta de arriba.'}</p>
+                    </>
+                  : esResultado ? 'Sin renglón asignado' : 'No va al Resultado'}
+              </dd>
+            </div>
+            <div><dt>Moneda</dt><dd>{cuenta.moneda ?? '—'}</dd></div>
+            <div><dt>Origen</dt><dd>{origen}</dd></div>
+          </dl>
+        </section>
+        <section className="tarjeta plan-movimientos" aria-labelledby="plan-mov-titulo">
+          <div>
+            <h2 className="plan-seccion-titulo" id="plan-mov-titulo">Movimientos</h2>
+            <p className="ayuda">Los movimientos de esta cuenta están en el Libro mayor.</p>
+          </div>
+          <Link className="boton boton--secundario boton--chico" href={mayor}>Ver movimientos en el Libro mayor</Link>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="plan-pagina">
+      <header className="plan-cabecera">
+        <p className="etiqueta">/ Contabilidad y reportes · Plan de cuentas :</p>
+        <h1 className="titulo">Plan de cuentas</h1>
+        <p className="bajada">Todas las cuentas del libro, ordenadas por rubro. Tocá una cuenta para ver su detalle o ir a sus movimientos.</p>
+      </header>
+      {soloLectura && (
+        <p className="aviso" role="note"><strong>Solo lectura.</strong> Podés ver el plan de cuentas. Para crear, renombrar o desactivar cuentas necesitás ser la persona dueña del libro.</p>
+      )}
+      <section className="plan-herramientas" aria-label="Buscar y filtrar cuentas">
+        <div className="plan-busqueda">
+          <label htmlFor="plan-buscar">Buscar</label>
+          <input id="plan-buscar" type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Nombre o código. Ej. 5.3.01" autoComplete="off" />
+        </div>
+        <label className="casilla plan-filtro" htmlFor="plan-inactivas">
+          <input id="plan-inactivas" type="checkbox" checked={verInactivas}
+            onChange={(e) => setVerInactivas(e.target.checked)} />
+          <span>Ver desactivadas</span>
+        </label>
+      </section>
+      <div className="plan-resumen-fila">
+        <p className="plan-resumen" role="status">{resumen}</p>
+        <span className="etiqueta">/ {q ? 'Búsqueda' : 'Plan del negocio'} :</span>
+      </div>
+      <div className="plan-rubros">
+        {raicesVisibles.length === 0
+          ? (
+              <div className="plan-vacio">
+                <h2>{q ? `No encontramos cuentas con «${busqueda}».` : 'No hay cuentas para mostrar.'}</h2>
+                <p className="ayuda">Probá con un código o un nombre. Si buscás una cuenta desactivada, marcá «Ver desactivadas».</p>
+              </div>
+            )
+          : raicesVisibles.map((r) => nodo(r, 0))}
+      </div>
+    </div>
+  );
+}
