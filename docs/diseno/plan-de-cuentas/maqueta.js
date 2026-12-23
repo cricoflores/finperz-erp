@@ -93,8 +93,9 @@
     { id: "renombrar", n: "4 · Renombrar" },
     { id: "desactivar", n: "5 · Desactivar" },
     { id: "desactivar-no", n: "5b · No se puede desactivar" },
-    { id: "minima", n: "5c · Cuenta mínima" },
+    { id: "minima", n: "5c · Cuenta protegida" },
     { id: "desactivar-activo", n: "5d · Activo con saldo" },
+    { id: "protegida-rol", n: "5e · Protegida con rol" },
     { id: "agregar", n: "6 · Agregar cuenta" },
     { id: "solo-lectura", n: "7 · Solo lectura" },
     { id: "celular", n: "8 · Celular" },
@@ -103,11 +104,21 @@
   ];
   var TIPOS = { activo: "Activo", pasivo: "Pasivo", patrimonio: "Patrimonio neto", ingreso: "Ingreso", egreso: "Egreso" };
   var ROLES_ALTA_POR_TIPO = ["bancos_plataformas", "saldos_a_liquidar", "cc_clientes"];
-  // Ejemplo provisorio de cuenta mínima protegida; la lista completa es propuesta del Experto Contable.
-  var CUENTAS_MINIMAS_PROVISORIAS = ["1.1.01.01"];
+  // Cuentas protegidas según la ficha #296: las mínimas de la visión no se renombran ni se desactivan;
+  // las demás cuentas del plan base con rol se pueden renombrar pero no desactivar.
+  var CUENTAS_PROTEGIDAS_VISION = [
+    "1.1.01.01", "1.1.01.06", "1.1.05.02", "1.1.06.01", "2.1.02", "2.1.03.01",
+    "2.1.06.01", "3.1.01", "3.1.02", "3.1.02.01", "3.2.01", "5.1.01", "5.5.03",
+    "5.6.01", "5.6.02"
+  ];
+  var CUENTAS_PROTEGIDAS_ROL = [
+    "1.1.01.03", "1.1.03.01", "1.1.04", "1.1.05", "1.1.05.01", "1.1.05.07",
+    "1.2.02", "2.1.01.01", "2.1.06.04", "4.1.01", "4.1.02", "4.1.03",
+    "5.2.01", "5.3.09"
+  ];
   var CUENTAS_IVA = ["1.1.05.04", "1.1.05.05", "1.1.05.06", "2.1.04.04", "2.1.04.05"];
   var CONDICION_FISCAL_EJEMPLO = "monotributo";
-  var SALDOS_INVENTADOS = { "1.1.01.01": 10000000, "1.1.01.03": 32000000, "1.1.06.01": 25000000, "5.3.01": 15000000 };
+  var SALDOS_INVENTADOS = { "1.1.01.01": 10000000, "1.1.01.03": 32000000, "1.2.05": 25000000, "5.3.01": 15000000 };
   var EN_MAPA_COBRO = { "1.1.01.01": true, "1.1.01.03": true };
 
   var est = {
@@ -184,7 +195,14 @@
     return est.cuentas.filter(function (c) { return padreDe(c.codigo) === null; }).sort(function (a, b) { return cmpCodigo(a.codigo, b.codigo); });
   }
   function esGrupo(c) { return c.subcuentas === "rubro" || hijosDe(c.codigo).length > 0; }
-  function esMinima(c) { return CUENTAS_MINIMAS_PROVISORIAS.indexOf(c.codigo) >= 0; }
+  function esProtegidaVision(c) { return CUENTAS_PROTEGIDAS_VISION.indexOf(c.codigo) >= 0; }
+  function esProtegidaRol(c) { return CUENTAS_PROTEGIDAS_ROL.indexOf(c.codigo) >= 0; }
+  function esProtegida(c) { return esProtegidaVision(c) || esProtegidaRol(c); }
+  function motivoProteccion(c) {
+    if (esProtegidaVision(c)) return "La app la necesita para funcionar: no se puede renombrar ni desactivar.";
+    if (esProtegidaRol(c)) return "La app la necesita para funcionar: no se puede desactivar.";
+    return "";
+  }
   function normalizar(t) {
     return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   }
@@ -201,6 +219,8 @@
     return padreCodigo + "." + String(max + 1).padStart(2, "0");
   }
   function motivoBloqueo(c) {
+    var proteccion = motivoProteccion(c);
+    if (proteccion) return proteccion;
     if (EN_MAPA_COBRO[c.codigo]) {
       return "Se usa en el mapa de cobro. Cambiá ese mapa para que use otra cuenta y volvé a intentar.";
     }
@@ -485,19 +505,24 @@
     var padre = padreDe(c.codigo) ? cuenta(padreDe(c.codigo)) : null;
     var renglon = c.renglon && RENGLONES[c.renglon] ? RENGLONES[c.renglon] : null;
     var esResultado = c.tipo === "ingreso" || c.tipo === "egreso";
-    var minima = esMinima(c);
+    var protegidaVision = esProtegidaVision(c);
+    var protegida = esProtegida(c);
     var botones = "";
-    if (!est.soloLectura && !minima) {
-      botones += '<button type="button" class="boton boton--secundario boton--chico" data-renombrar="' + esc(c.codigo) + '">Renombrar</button>';
-      if (c.activa) botones += '<button type="button" class="boton boton--secundario boton--chico plan-boton-peligro" data-desactivar="' + esc(c.codigo) + '">Desactivar cuenta</button>';
-      else botones += '<button type="button" class="boton boton--tinta boton--chico" data-reactivar="' + esc(c.codigo) + '">Reactivar cuenta</button>';
+    if (!est.soloLectura) {
+      if (!protegidaVision) botones += '<button type="button" class="boton boton--secundario boton--chico" data-renombrar="' + esc(c.codigo) + '">Renombrar</button>';
+      if (c.activa) {
+        if (!protegida) botones += '<button type="button" class="boton boton--secundario boton--chico plan-boton-peligro" data-desactivar="' + esc(c.codigo) + '">Desactivar cuenta</button>';
+      } else {
+        botones += '<button type="button" class="boton boton--tinta boton--chico" data-reactivar="' + esc(c.codigo) + '">Reactivar cuenta</button>';
+      }
       if (puedeAgregar(c)) botones += '<button type="button" class="boton boton--tinta boton--chico" data-agregar="' + esc(c.codigo) + '">Agregar una cuenta</button>';
     }
     var banner = est.soloLectura
       ? '<p class="aviso" role="note"><strong>Solo lectura.</strong> Podés ver esta cuenta y sus movimientos. Para renombrarla, desactivarla, reactivarla o crear cuentas, necesitás ser la persona dueña del libro.</p>'
       : "";
-    var proteccion = minima
-      ? '<p class="aviso" role="note"><strong>Cuenta mínima.</strong> La usan los recorridos de caja y arqueo: no se puede renombrar ni desactivar.</p>'
+    var motivoProtegida = motivoProteccion(c);
+    var proteccion = motivoProtegida
+      ? '<p class="aviso" role="note"><strong>Cuenta protegida.</strong> ' + esc(motivoProtegida) + '</p>'
       : "";
     var avisoReactivada = est.reactivada && c.activa
       ? '<p class="aviso" role="note"><strong>Cuenta reactivada.</strong> Vuelve a estar activa con el mismo código, nombre y renglón: ya se puede elegir en movimientos nuevos.</p>'
@@ -515,7 +540,7 @@
           '<div class="plan-marcas">' +
             '<span class="plan-marca">' + (c.propia ? "Propia de este libro" : "Del plan base") + "</span>" +
             '<span class="plan-marca ' + (c.activa ? "plan-marca--activa" : "plan-marca--inactiva") + '">' + (c.activa ? "Activa" : "Inactiva") + "</span>" +
-            (minima ? '<span class="plan-marca">Mínima</span>' : "") +
+            (protegida ? '<span class="plan-marca">Cuenta protegida</span>' : "") +
             (c.moneda ? '<span class="plan-marca">' + esc(c.moneda) + "</span>" : "") +
           "</div>" +
           (c.nombreOriginal && c.nombreOriginal !== c.nombre
@@ -750,9 +775,13 @@
       return;
     }
     if (vista === "desactivar-activo") {
-      est.vistaBase = "detalle"; est.detalle = "1.1.06.01";
-      var cAct = cuenta("1.1.06.01");
-      est.dialogo = { tipo: "bloqueo", codigo: "1.1.06.01", motivo: motivoBloqueo(cAct) };
+      est.vistaBase = "detalle"; est.detalle = "1.2.05";
+      var cAct = cuenta("1.2.05");
+      est.dialogo = { tipo: "bloqueo", codigo: "1.2.05", motivo: motivoBloqueo(cAct) };
+      return;
+    }
+    if (vista === "protegida-rol") {
+      est.vistaBase = "detalle"; est.detalle = "4.1.01";
       return;
     }
     if (vista === "agregar") {
@@ -881,7 +910,7 @@
     var renombrar = objetivo.closest("[data-renombrar]");
     if (renombrar) {
       var cr = cuenta(renombrar.getAttribute("data-renombrar"));
-      if (!cr) return;
+      if (!cr || esProtegidaVision(cr)) return;
       est.dialogo = { tipo: "renombrar", codigo: cr.codigo, nombre: cr.nombre, error: "" };
       pintar({ foco: "plan-nombre" });
       return;
