@@ -25,6 +25,15 @@
 .planilla-requisitos dd { margin: 0; font-size: .875rem; line-height: 1.45; }
 .planilla-resumen { margin: 0; font-size: 1.5rem; font-weight: 300; line-height: 1.25; }
 .planilla-marca { display: inline-block; padding: 1px var(--space-2); border: 1px solid var(--fuego-text); border-radius: var(--radius-pill); color: var(--fuego-text); }
+.planilla-grupo { display: grid; gap: var(--space-3); min-inline-size: 0; }
+.planilla-grupo-titulo { margin: 0; color: var(--ink-muted); font: 500 .6875rem/1rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.planilla-grupo--opcionales { gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--piedra); }
+.planilla-grupo--opcionales .planilla-grupo-titulo { color: var(--fuego-text); }
+.planilla-grupo--opcionales select { background: var(--piedra-raised); }
+.planilla-opcional { color: var(--ink-muted); font: 500 .625rem/1rem var(--font-mono); letter-spacing: .05em; text-transform: uppercase; }
+.planilla-comun strong { display: block; font-weight: 500; }
+.planilla-comun small { display: block; margin-top: 2px; color: var(--ink-muted); font-size: .75rem; line-height: 1.1rem; }
+.planilla-repetida { display: inline-flex; align-items: center; padding: 1px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--ink-muted); font: 500 .625rem/1rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .planilla-tabla th, .planilla-tabla td { vertical-align: top; overflow-wrap: break-word; }
 .planilla-tabla .monto { white-space: nowrap; }
 .planilla-tabla .planilla-incluir { display: block; white-space: nowrap; }
@@ -36,6 +45,21 @@
 .planilla-totales { margin: 0; }
 .planilla-totales div { grid-template-columns: 5rem minmax(0, 1fr); }
 .planilla-afuera li { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-2); font-size: .875rem; line-height: 1.45; }
+.planilla-tabla .planilla-marca { white-space: nowrap; }
+.planilla-tabla--muestra th { white-space: nowrap; }
+.planilla-mala, .planilla-comun small.planilla-mala { color: var(--negativo); font-weight: 500; }
+.planilla-tabla--dimensiones { table-layout: fixed; font-size: .8125rem; line-height: 1.3rem; }
+.planilla-tabla--dimensiones .planilla-col-fila { width: 2.5rem; } .planilla-tabla--dimensiones .planilla-col-fecha { width: 5.2rem; } .planilla-tabla--dimensiones .planilla-col-importe { width: 8rem; } .planilla-tabla--dimensiones .planilla-col-medio { width: 6rem; } .planilla-tabla--dimensiones .planilla-col-sucursal { width: 4.4rem; } .planilla-tabla--dimensiones .planilla-col-turno { width: 3.8rem; } .planilla-tabla--dimensiones .planilla-col-comun { width: 9.2rem; }
+.planilla-tabla--dimensiones th { padding: 8px 6px 10px; border-block-end: 1px solid var(--line); font-size: .625rem; line-height: 1rem; letter-spacing: .06em; }
+.planilla-tabla--dimensiones tbody.fila { border-block-end: 1px solid var(--line); } .planilla-tabla--dimensiones tbody.fila:last-child { border-block-end: 0; }
+.planilla-tabla--dimensiones tbody.fila td { padding: 12px 6px 4px; border: 0; } .planilla-tabla--dimensiones tbody.fila tr.fila-estado td { padding: 0 6px 12px; }
+.planilla-tabla--dimensiones tbody.fila-problema, .planilla-tabla--dimensiones tbody.fila-repetida, .planilla-tabla--dimensiones tbody.fila-incluida { background: var(--piedra); }
+.planilla-tabla--dimensiones tbody.fila-problema .fila-datos td:first-child, .planilla-tabla--dimensiones tbody.fila-problema .fila-estado td { box-shadow: inset 3px 0 0 var(--negativo); }
+.planilla-tabla--dimensiones tbody.fila-repetida .fila-datos td:first-child, .planilla-tabla--dimensiones tbody.fila-repetida .fila-estado td { box-shadow: inset 3px 0 0 var(--line); }
+.planilla-tabla--dimensiones tbody.fila-incluida .fila-datos td:first-child, .planilla-tabla--dimensiones tbody.fila-incluida .fila-estado td { box-shadow: inset 3px 0 0 var(--fuego); }
+.planilla-estado-contenido { display: grid; grid-template-columns: 7.25rem minmax(0, 1fr); gap: 10px; align-items: start; }
+.planilla-estado-etiqueta { padding-block-start: 1px; color: var(--ink-muted); font: 500 .5625rem/1rem var(--font-mono); letter-spacing: .07em; text-transform: uppercase; }
+.planilla-tabla--dimensiones .planilla-estado { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: .8125rem; line-height: 1.3rem; }
 @media (max-width: 640px) {
   .planilla-dos { grid-template-columns: minmax(0, 1fr); }
   .planilla-pasos .nombre-del-paso { letter-spacing: 0; }
@@ -46,4 +70,13 @@
   .planilla-tabla tr { padding: var(--space-3); border-block-end: 1px solid var(--line); }
   .planilla-tabla td, .planilla-tabla td.tabla-num { padding: var(--space-1) 0; border: 0; text-align: left; overflow-wrap: anywhere; }
   .planilla-tabla td::before { content: attr(data-etiqueta); display: block; color: var(--ink-muted); font: 500 .6875rem/1rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+  .planilla-tabla--dimensiones tbody.fila { margin-block-end: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--piedra-raised); } .planilla-tabla--dimensiones tbody.fila:last-child { margin-block-end: 0; }
+  .planilla-tabla--dimensiones tbody.fila tr { padding: 0; border: 0; }
+  .planilla-tabla--dimensiones tbody.fila tr.fila-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+  .planilla-tabla--dimensiones tbody.fila tr.fila-datos td { padding: 0; text-align: left; } .planilla-tabla--dimensiones tbody.fila tr.fila-datos td::before { font-size: .5625rem; }
+  .planilla-tabla--dimensiones tbody.fila tr.fila-datos td[data-etiqueta="Motivo"], .planilla-tabla--dimensiones tbody.fila tr.fila-datos td[data-etiqueta="Compra común"] { grid-column: 1 / -1; }
+  .planilla-tabla--dimensiones tbody.fila tr.fila-estado { display: block; margin-block-start: 10px; padding-block-start: 10px; border-block-start: 1px solid var(--line); } .planilla-tabla--dimensiones tbody.fila tr.fila-estado td { padding: 0; } .planilla-tabla--dimensiones tbody.fila tr.fila-estado td::before { content: none; }
+  .planilla-tabla--dimensiones .planilla-estado-contenido { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .planilla-tabla--dimensiones tbody.fila-problema { background: var(--piedra); border-inline-start: 3px solid var(--negativo); } .planilla-tabla--dimensiones tbody.fila-repetida { background: var(--piedra); border-inline-start: 3px solid var(--line); } .planilla-tabla--dimensiones tbody.fila-incluida { background: var(--piedra); border-inline-start: 3px solid var(--fuego); }
+  .planilla-tabla--dimensiones tbody.fila-problema .fila-datos td:first-child, .planilla-tabla--dimensiones tbody.fila-problema .fila-estado td, .planilla-tabla--dimensiones tbody.fila-repetida .fila-datos td:first-child, .planilla-tabla--dimensiones tbody.fila-repetida .fila-estado td, .planilla-tabla--dimensiones tbody.fila-incluida .fila-datos td:first-child, .planilla-tabla--dimensiones tbody.fila-incluida .fila-estado td { box-shadow: none; }
 }

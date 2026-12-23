@@ -21,6 +21,14 @@ const DATOS = [
   ['importe', 'Importe', 'Cuánto fue, en pesos. Si salió de ese medio, con signo menos. Por ejemplo: -12.850,00.'],
   ['cuenta', 'Cuenta o medio de pago', 'De dónde salió o dónde entró. Tiene que existir en tu libro.'],
 ] as const;
+const OPCIONALES = [
+  ['sucursal', 'Sucursal', 'Dejá la celda vacía o escribí «Total» si es de todos.', 'Sucursal'],
+  ['turno', 'Turno', 'Dejá la celda vacía o escribí «Total» si es de todos.', 'Turno'],
+  ['comun', '¿Es compra común?', '«Sí» o «No» (o vacío); vale solo para mercadería.', 'Común'],
+  ['motivo_comun', 'Por qué es común', 'Si es común, tiene que traer su motivo.', 'Motivo común'],
+] as const;
+const TEXTO_YA = 'Ya estaba cargada: queda como está, sin la sucursal, el turno ni la marca de este archivo. Cambialos en la Bandeja (si sigue pendiente) o en el Libro diario («Cambiar»).';
+const TEXTO_YA_INCLUIDA = 'Se carga como un movimiento nuevo, con la sucursal, el turno y la marca de este archivo.';
 const FRENOS = [
   ['Fecha vacía, ilegible o inexistente', 'Escribila como día/mes/año con una fecha real: el 31/11/2026, por ejemplo, no existe.'],
   ['Fecha anterior al inicio del libro', 'Esa plata queda cubierta por los saldos de apertura.'],
@@ -36,6 +44,7 @@ type Fila = Detalle['listas'][number];
 const enOrden = (filas: Fila[]) => filas.sort((a, b) => a.linea - b.linea);
 const fechaVisible = (fecha: string) => (/^\d{4}-\d\d-\d\d$/.test(fecha) ? fecha.split('-').reverse().join('/') : fecha);
 const contar = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+const textoDimension = (valor?: string) => { const texto = valor?.trim(); return !texto || texto.toLowerCase() === 'total' ? 'Total' : texto; };
 
 function Requisitos({ items }: { items: readonly (readonly [string, string])[] }) {
   return <dl className="planilla-requisitos">{items.map(([que, como]) => <div key={que}><dt>{que}</dt><dd>{como}</dd></div>)}</dl>;
@@ -65,7 +74,7 @@ function Totales({ titulo, totales }: { titulo: string; totales: Detalle['totale
   );
 }
 
-export function ImportarPlanilla({ libroId, aceptadas }: { libroId: string; aceptadas: CuentaAceptada[] }) {
+export function ImportarPlanilla({ libroId, aceptadas, sucursales, turnos }: { libroId: string; aceptadas: CuentaAceptada[]; sucursales: string[]; turnos: string[] }) {
   const [paso, setPaso] = useState(1);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [estructura, setEstructura] = useState<VistaPlanilla['estructura'] | null>(null);
@@ -79,6 +88,7 @@ export function ImportarPlanilla({ libroId, aceptadas }: { libroId: string; acep
   const intento = useRef({ pedido: '', clave: '' });
   const titulo = useRef<HTMLHeadingElement>(null);
   const pasoVisto = useRef(paso);
+  const opciones = OPCIONALES.filter(([dato]) => (dato === 'turno' ? turnos.length > 0 : sucursales.length > 1));
 
   // Al cambiar de paso, el foco va al título nuevo para que también lo anuncie el lector de pantalla.
   useEffect(() => {
@@ -116,15 +126,28 @@ export function ImportarPlanilla({ libroId, aceptadas }: { libroId: string; acep
     });
   }
 
-  const pedido = (): PedidoPlanilla => ({
-    libro_id: libroId, primera_fila_son_datos: sinTitulos, mapeo: mapeo as PedidoPlanilla['mapeo'],
-    hoja: estructura?.tipo === 'xlsx' ? estructura.hoja ?? undefined : undefined,
-  });
+  function elegirColumna(dato: keyof Mapeo, indice: number | undefined) {
+    setError('');
+    setMapeo((previo) => {
+      const siguiente = { ...previo };
+      if (indice === undefined) delete siguiente[dato]; else siguiente[dato] = indice;
+      return siguiente;
+    });
+  }
+
+  const pedido = (): PedidoPlanilla => {
+    const elegido: Record<string, number> = {};
+    for (const [dato] of [...DATOS, ...opciones]) { const indice = mapeo[dato]; if (indice !== undefined) elegido[dato] = indice; }
+    return {
+      libro_id: libroId, primera_fila_son_datos: sinTitulos, mapeo: elegido as NonNullable<PedidoPlanilla['mapeo']>,
+      hoja: estructura?.tipo === 'xlsx' ? estructura.hoja ?? undefined : undefined,
+    };
+  };
 
   function verPrevia(evento: FormEvent) {
     evento.preventDefault();
-    const usadas = DATOS.map(([dato]) => mapeo[dato]);
-    if (usadas.includes(undefined)) return setError('Elegí una columna para cada dato.');
+    const usadas = [...DATOS, ...opciones].map(([dato]) => mapeo[dato]).filter((indice): indice is number => indice !== undefined);
+    if (DATOS.some(([dato]) => mapeo[dato] === undefined)) return setError('Elegí una columna para cada dato.');
     if (new Set(usadas).size < usadas.length) return setError('Cada columna se usa una sola vez. Revisá que no hayas elegido la misma en dos datos.');
     pedir(() => previsualizar(archivo!, pedido()), (vista) => { setDetalle(vista.detalle); setIncluir([]); setPaso(3); });
   }
@@ -141,7 +164,26 @@ export function ImportarPlanilla({ libroId, aceptadas }: { libroId: string; acep
   function empezarDeNuevo() { elegir(undefined); setPaso(1); }
 
   const aviso = error && <p className="aviso aviso--alerta" role="alert">{error}</p>;
-  const deCadaColumna = (indice: number) => DATOS.filter(([dato]) => mapeo[dato] === indice).map(([, nombre]) => nombre).join(' y ');
+  const deCadaColumna = (indice: number) => [
+    ...DATOS.filter(([dato]) => mapeo[dato] === indice).map(([, nombre]) => nombre), ...OPCIONALES.filter(([dato]) => mapeo[dato] === indice).map(([, , , chip]) => chip),
+  ].join(' y ');
+  const conSucursal = mapeo.sucursal !== undefined;
+  const conTurno = mapeo.turno !== undefined;
+  const conComun = mapeo.comun !== undefined || mapeo.motivo_comun !== undefined;
+  const conDimensiones = conSucursal || conTurno || conComun;
+  const columnas = 5 + Number(conSucursal) + Number(conTurno) + Number(conComun);
+  const campoMapeo = (dato: keyof Mapeo, nombre: string, ayuda: string, opcional: boolean) => (
+    <div className="campo" key={dato}>
+      <label htmlFor={`planilla-${dato}`}>{nombre}{opcional && <> <span className="planilla-opcional">(opcional)</span></>}</label>
+      <select id={`planilla-${dato}`} aria-describedby={`planilla-${dato}-ayuda`} value={mapeo[dato] ?? ''}
+        onChange={({ target }) => elegirColumna(dato, estructura?.columnas[target.selectedIndex - 1]?.indice)}>
+        <option value="">{opcional ? 'No usar' : 'Elegí una columna…'}</option>
+        {(estructura?.columnas ?? []).map(({ indice, titulo: columna }) => <option key={indice} value={indice}>{columna}</option>)}
+      </select>
+      <p className="ayuda" id={`planilla-${dato}-ayuda`}>{ayuda}</p>
+    </div>
+  );
+  const camposObligatorios = DATOS.map(([dato, nombre, ayuda]) => campoMapeo(dato, nombre, ayuda, false));
   const aImportar = detalle ? detalle.listas.length + incluir.length : 0;
   const enArchivo = detalle ? detalle.repetidas.filter(({ estado }) => estado === 'repetida_en_archivo').length : 0;
   const afuera = resultado ? enOrden([...resultado.detalle.repetidas, ...resultado.detalle.con_problemas].filter(({ entra }) => !entra)) : [];
@@ -149,6 +191,62 @@ export function ImportarPlanilla({ libroId, aceptadas }: { libroId: string; acep
   const yaImportadas = afuera.filter(({ estado }) => estado === 'ya_importada').length;
   const repetidasEnArchivo = afuera.filter(({ estado }) => estado === 'repetida_en_archivo').length;
   const conProblemas = resultado?.detalle.con_problemas.length ?? 0;
+  const filasVista = detalle ? enOrden([...detalle.listas, ...detalle.repetidas, ...detalle.con_problemas]).map((fila) => {
+    const incluida = incluir.includes(fila.linea);
+    const esYa = fila.estado === 'ya_importada';
+    const ocultarYa = esYa && !incluida;
+    const conProblema = fila.estado === 'con_problema';
+    const motivo = fila.motivo ?? ''; const sinCitas = motivo.replace(/«[^»]*»/g, '«»');
+    const problemaDelLibro = /No existe una cuenta de dinero|Hay más de una cuenta que coincide|está desactivada\. Reactivala|y la planilla se importa en |La fecha es anterior al inicio del libro|Ese mes ya está cerrado|Sucursales aceptadas:|Turnos aceptados:|Una compra común no puede tener sucursal|La compra común necesita un motivo|Indicá que la compra es común|agrupa varias cuentas|no es una cuenta de dinero ni una tarjeta/.test(sinCitas);
+    const problemaLectura = conProblema && (!problemaDelLibro || /No se puede leer |Falta |No se entiende |El motivo es muy largo|es muy larga|tiene más de dos decimales|El importe es cero|tiene el año con dos cifras|parece estar como mes\/día\/año|no existe\. Revisá el día|es anterior a 1900|es una fórmula|es demasiado grande/.test(sinCitas));
+    const comunNoEntendida = conProblema && !fila.comun_confirmado && /No se entiende si es compra común|No se puede leer la compra común/.test(sinCitas);
+    const sucursalMala = conProblema && (sinCitas.includes('Una compra común no puede tener sucursal') || (sinCitas.includes('La sucursal «') && sinCitas.includes('no existe o está desactivada')));
+    const turnoMalo = conProblema && sinCitas.includes('El turno «') && sinCitas.includes('no existe o está desactivado');
+    const sucursal = ocultarYa || (conProblema && (sinCitas.includes('No se puede leer la sucursal') || fila.sucursal === undefined)) ? '—' : textoDimension(fila.sucursal);
+    const turno = ocultarYa || (conProblema && (sinCitas.includes('No se puede leer el turno') || fila.turno === undefined)) ? '—' : textoDimension(fila.turno);
+    const comun = ocultarYa ? '—' : fila.comun_confirmado ? null : comunNoEntendida ? 'No se entiende' : conProblema && problemaLectura ? '—' : 'No';
+    const motivoComunMalo = conProblema && sinCitas.includes('La compra común necesita un motivo');
+    const celdas = (
+      <>
+        <td data-etiqueta="Fila" className="monto">{fila.linea}</td><td data-etiqueta="Fecha" className="monto">{fechaVisible(fila.fecha) || '—'}</td>
+        <td data-etiqueta="Motivo">{fila.concepto || '—'}</td>
+        <td data-etiqueta="Importe" className="tabla-num monto">
+          {fila.importe_centavos === null ? 'Sin importe válido' : formatearCentavos(fila.importe_centavos, { conSigno: true })}
+        </td>
+        <td data-etiqueta="Cuenta o medio de pago">{fila.cuenta || '—'}</td>
+        {conSucursal && <td data-etiqueta="Sucursal">{sucursalMala ? <span className="planilla-mala">{sucursal}</span> : sucursal}</td>}
+        {conTurno && <td data-etiqueta="Turno">{turnoMalo ? <span className="planilla-mala">{turno}</span> : turno}</td>}
+        {conComun && (
+          <td data-etiqueta="Compra común">
+            {comunNoEntendida ? <span className="planilla-mala">No se entiende</span> : comun !== null ? comun : (
+              <span className="planilla-comun">
+                <strong>Común a todos los locales</strong>
+                {fila.motivo_comun && <small className={motivoComunMalo ? 'planilla-mala' : undefined}>{fila.motivo_comun}</small>}
+              </span>
+            )}
+          </td>
+        )}
+      </>
+    );
+    const estado = (
+      <>
+        {fila.estado === 'lista' ? 'Lista' : conProblema ? (
+          <span><strong>Línea {fila.linea} («{fila.concepto || '—'}»):</strong> {fila.motivo}</span>
+        ) : esYa && conDimensiones ? (
+          <><span className="planilla-repetida">Ya importada</span> <span>{incluida ? TEXTO_YA_INCLUIDA : TEXTO_YA}</span></>
+        ) : fila.motivo}
+        {fila.estado !== 'lista' && !conProblema && (
+          <button type="button" className="enlace planilla-incluir" aria-pressed={incluida} aria-label={`Incluir igual la fila ${fila.linea}`}
+            onClick={() => setIncluir(incluida ? incluir.filter((linea) => linea !== fila.linea) : [...incluir, fila.linea])}>
+            {incluida ? 'Se incluye igual ✓' : 'Incluir igual'}
+          </button>
+        )}
+      </>
+    );
+    const clase = conProblema ? 'fila fila-problema' : esYa ? `fila fila-repetida${incluida ? ' fila-incluida' : ''}` : incluida ? 'fila fila-incluida' : 'fila';
+    return { fila, incluida, celdas, estado, clase, sucursal, turno };
+  }) : [];
+  const hayValorDimension = (conSucursal && filasVista.some(({ sucursal }) => sucursal !== '—')) || (conTurno && filasVista.some(({ turno }) => turno !== '—'));
 
   return (
     <CamposActivos disabled={ocupado}>
@@ -226,24 +324,25 @@ export function ImportarPlanilla({ libroId, aceptadas }: { libroId: string; acep
               <input type="checkbox" checked={sinTitulos} onChange={(evento) => leerEstructura(evento.target.checked, pedido().hoja, mapeo)} />
               La primera fila son datos
             </label>
-            <div className="planilla-dos">
-              {DATOS.map(([dato, nombre, ayuda]) => (
-                <div className="campo" key={dato}>
-                  <label htmlFor={`planilla-${dato}`}>{nombre}</label>
-                  <select id={`planilla-${dato}`} aria-describedby={`planilla-${dato}-ayuda`} value={mapeo[dato] ?? ''}
-                    onChange={({ target }) => { setError(''); setMapeo({ ...mapeo, [dato]: estructura.columnas[target.selectedIndex - 1]?.indice }); }}>
-                    <option value="">Elegí una columna…</option>
-                    {estructura.columnas.map(({ indice, titulo: columna }) => <option key={indice} value={indice}>{columna}</option>)}
-                  </select>
-                  <p className="ayuda" id={`planilla-${dato}-ayuda`}>{ayuda}</p>
+            {opciones.length > 0 ? (
+              <div className="planilla-grupo" role="group" aria-labelledby="planilla-obligatorios">
+                <h3 className="planilla-grupo-titulo" id="planilla-obligatorios">Datos obligatorios</h3>
+                <div className="planilla-dos">{camposObligatorios}</div>
+              </div>
+            ) : <div className="planilla-dos">{camposObligatorios}</div>}
+            {opciones.length > 0 && (
+              <div className="planilla-grupo planilla-grupo--opcionales" role="group" aria-labelledby="planilla-opcionales">
+                <h3 className="planilla-grupo-titulo" id="planilla-opcionales">Columnas opcionales</h3>
+                <div className="planilla-dos">
+                  {opciones.map(([dato, nombre, ayuda]) => campoMapeo(dato, nombre, ayuda, true))}
                 </div>
-              ))}
-            </div>
+              </div>
+            )}
           </section>
           <section className="tarjeta">
             <h2 className="planilla-subtitulo">Así vienen las primeras filas</h2>
             <div className="tabla-scroll">
-              <table className="tabla-fudo planilla-tabla" aria-label="Primeras filas de tu planilla">
+              <table className="tabla-fudo planilla-tabla planilla-tabla--muestra" aria-label="Primeras filas de tu planilla">
                 <thead><tr>{estructura.columnas.map(({ indice, titulo: columna }) => (
                   <th key={indice} scope="col">{columna} {deCadaColumna(indice) && <span className="planilla-marca">{deCadaColumna(indice)}</span>}</th>
                 ))}</tr></thead>
@@ -274,36 +373,42 @@ export function ImportarPlanilla({ libroId, aceptadas }: { libroId: string; acep
           <section className="tarjeta">
             <h2 className="planilla-subtitulo">Fila por fila</h2>
             <div className="tabla-scroll">
-            <table className="tabla-fudo planilla-tabla" aria-label="Filas de tu planilla">
+            <table className={`tabla-fudo planilla-tabla${conDimensiones ? ' planilla-tabla--dimensiones' : ''}`} aria-label="Filas de tu planilla">
+              {conDimensiones && (
+                <colgroup>
+                  <col className="planilla-col-fila" /><col className="planilla-col-fecha" /><col /><col className="planilla-col-importe" /><col className="planilla-col-medio" />
+                  {conSucursal && <col className="planilla-col-sucursal" />}{conTurno && <col className="planilla-col-turno" />}{conComun && <col className="planilla-col-comun" />}
+                </colgroup>
+              )}
               <thead><tr>
                 <th scope="col">Fila</th><th scope="col">Fecha</th><th scope="col">Motivo</th><th scope="col" className="tabla-num">Importe</th>
-                <th scope="col">Cuenta o medio de pago</th><th scope="col">Qué encontramos</th>
+                <th scope="col">Cuenta o medio de pago</th>
+                {conSucursal && <th scope="col">Sucursal</th>}{conTurno && <th scope="col">Turno</th>}{conComun && <th scope="col">Compra común</th>}
+                {!conDimensiones && <th scope="col">Qué encontramos</th>}
               </tr></thead>
-              <tbody>{enOrden([...detalle.listas, ...detalle.repetidas, ...detalle.con_problemas]).map((fila) => {
-                const incluida = incluir.includes(fila.linea);
-                return (
-                  <tr key={fila.linea} className={fila.estado === 'con_problema' ? 'planilla-problema' : incluida ? 'planilla-incluida' : undefined}>
-                    <td data-etiqueta="Fila" className="monto">{fila.linea}</td>
-                    <td data-etiqueta="Fecha" className="monto">{fechaVisible(fila.fecha) || '—'}</td>
-                    <td data-etiqueta="Motivo">{fila.concepto || '—'}</td>
-                    <td data-etiqueta="Importe" className="tabla-num monto">
-                      {fila.importe_centavos === null ? 'Sin importe válido' : formatearCentavos(fila.importe_centavos, { conSigno: true })}
-                    </td>
-                    <td data-etiqueta="Cuenta o medio de pago">{fila.cuenta || '—'}</td>
-                    <td data-etiqueta="Qué encontramos">
-                      {fila.estado === 'lista' ? 'Lista' : fila.motivo}
-                      {fila.estado !== 'lista' && fila.estado !== 'con_problema' && (
-                        <button type="button" className="enlace planilla-incluir" aria-pressed={incluida} aria-label={`Incluir igual la fila ${fila.linea}`}
-                          onClick={() => setIncluir(incluida ? incluir.filter((linea) => linea !== fila.linea) : [...incluir, fila.linea])}>
-                          {incluida ? 'Se incluye igual ✓' : 'Incluir igual'}
-                        </button>
-                      )}
+              {conDimensiones ? filasVista.map(({ fila, celdas, estado, clase }) => (
+                <tbody key={fila.linea} className={clase}>
+                  <tr className="fila-datos">{celdas}</tr>
+                  <tr className="fila-estado">
+                    <td data-etiqueta="Qué encontramos" colSpan={columnas}>
+                      <div className="planilla-estado-contenido"><span className="planilla-estado-etiqueta">Qué encontramos</span><div className="planilla-estado">{estado}</div></div>
                     </td>
                   </tr>
-                );
-              })}</tbody>
+                </tbody>
+              )) : (
+                <tbody>{filasVista.map(({ fila, incluida, celdas, estado }) => (
+                  <tr key={fila.linea} className={fila.estado === 'con_problema' ? 'planilla-problema' : incluida ? 'planilla-incluida' : undefined}>
+                    {celdas}
+                    <td data-etiqueta="Qué encontramos"><div className="planilla-estado">{estado}</div></td>
+                  </tr>
+                ))}</tbody>
+              )}
             </table>
             </div>
+            {hayValorDimension && <p className="ayuda">En Sucursal y Turno, una celda vacía o «Total» se muestra «Total».</p>}
+            {conDimensiones && detalle.repetidas.some(({ estado, linea }) => estado === 'ya_importada' && !incluir.includes(linea)) && (
+              <p className="ayuda">Las celdas «—» son datos del archivo que no se aplican a una fila ya cargada.</p>
+            )}
             <NombresAceptados aceptadas={aceptadas} filas={detalle.con_problemas} />
             {detalle.repetidas.length > 0 && <p className="ayuda">Si una fila repetida es otra compra o venta de verdad, tocá «Incluir igual».</p>}
           </section>
