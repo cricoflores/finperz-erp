@@ -21,10 +21,15 @@
 .plan-grupo-cuerpo { padding-inline-start: 14px; }
 .plan-toggle { display: flex; align-items: center; gap: 10px; flex: 1 1 16rem; min-inline-size: 0; padding: 4px 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .plan-toggle:hover { background: var(--piedra-raised); }
+.plan-toggle--quiet, .plan-toggle--quiet:hover { background: transparent; cursor: default; }
 .plan-flecha { flex: none; inline-size: 16px; block-size: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; color: var(--ink-muted); transition: transform .15s ease; }
 .plan-toggle[aria-expanded="false"] .plan-flecha { transform: rotate(-90deg); }
 .plan-grupo-nombre { min-inline-size: 0; overflow-wrap: anywhere; }
-.plan-cuenta-num { margin-inline-start: auto; padding-inline-start: 8px; color: var(--ink-muted); font: 500 .6875rem/1rem var(--font-mono); letter-spacing: .02em; white-space: nowrap; }
+.plan-grupo-nombre--inactiva { color: var(--ink-muted); }
+.plan-grupo-lado { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; margin-inline-start: auto; }
+.plan-detalle-btn { min-inline-size: 44px; min-block-size: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra-raised); color: var(--ink); font: 500 .8125rem/1.2 var(--font-sans); cursor: pointer; }
+.plan-detalle-btn:hover { border-color: var(--fuego-text); color: var(--fuego-text); }
+.plan-cuenta-num { color: var(--ink-muted); font: 500 .6875rem/1rem var(--font-mono); letter-spacing: .02em; white-space: nowrap; }
 .plan-codigo { flex: none; color: var(--ink-muted); font: 500 .75rem/1.25rem var(--font-mono); letter-spacing: .02em; white-space: nowrap; }
 .plan-cuenta-bloque { min-inline-size: 0; }
 .plan-fila { display: grid; grid-template-columns: 6.4rem minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; inline-size: 100%; min-block-size: 48px; padding: 9px 14px 9px 24px; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
@@ -72,6 +77,7 @@
   .plan-rubro-cab .plan-toggle { min-block-size: 52px; }
   .plan-grupo-cab { padding-inline: 4px 8px; }
   .plan-grupo-cab .plan-toggle { min-block-size: 48px; }
+  .plan-detalle-btn { min-block-size: 44px; }
   .plan-grupo-cuerpo { padding-inline-start: 0; }
   .plan-fila { grid-template-columns: 5.4rem minmax(0, 1fr); gap: 2px 10px; min-block-size: 52px; padding: 12px 12px 12px 16px; }
   .plan-fila-lado { grid-column: 1 / -1; justify-content: flex-start; padding-block-start: 2px; }

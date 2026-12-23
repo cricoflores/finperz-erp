@@ -153,4 +153,5 @@ probar_control stock-condicion-hoy '57-6 · Paso 6: B1 condición fiscal a la fe
 probar_control stock-campos-vacios '57-7 · Paso 6: B2 campos vacíos no guardan cero' 'El costo unitario vacío no se guarda como cero.'
 probar_control plan-cuentas-sin-filtro-desactivadas 'Plan de cuentas · filtro de desactivadas' 'El filtro de desactivadas viene desmarcado y oculta la cuenta inactiva.'
 probar_control plan-cuentas-sin-ocultar-item 'Plan de cuentas · ítem oculto en Personalizar menú' 'El ítem Plan de cuentas desaparece del menú cuando se oculta en Personalizar menú.'
+probar_control plan-cuentas-grupo-activo-sin-hijas 'Plan de cuentas · grupo activo con todas sus hijas desactivadas' 'Un grupo activo con todas sus hijas desactivadas sigue visible con Sin cuentas.'
 comprobar_arbol_limpio
