@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 23/12/2026, después de mergear #295.
+- **Actualizado:** 23/12/2026, después de mergear #298.
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -10,13 +10,15 @@
   - **R1.1** completa: arqueo web (#165, PR #168), set de prueba Fudo (#164, PR #167) y confirmación en lote (#166, PR #169).
   - **R1.4** (importar movimientos desde planilla): completa. Lectores CSV y Excel (#218, PR #223 y #224), motor/base con repetidas y mes cerrado (#219, PR #225), pantalla de importación, vista previa y menú (#220, PR #232), lote en la bandeja, pases y confirmación por lote (#221, PR #233) y reintento, clave de la segunda tanda y orden de bloqueos (#236, PR #253) mergeados.
 - **Estado de resultados por sucursal y turno (#238, cerrada):** partición completa y mergeada, con propinas como saldo corrido (#285).
-- **Plan de cuentas (#294):** maqueta aprobada por Cristian y mergeada (PR #295, `29ee9cf9`); la ficha sigue abierta en tres partes en orden: A base, motor y API (#296, en programación), B pantalla de lectura y menú y C acciones del dueño.
+- **Plan de cuentas (#294):** maqueta aprobada y mergeada (#295); parte A, base, motor y API (#296), mergeada en el PR #298, `a77bc524`; parte B, pantalla de lectura y menú (#299), en programación; parte C, acciones del dueño, pendiente y después de B. #294 sigue abierta.
 - **CI (#291):** mergeado el PR #292 (`d1a5a5f7`): el job «acceso» corre los 48 controles negativos del acceso en paralelo con «completo». Desde entonces, para mergear hacen falta tres jobs en verde: «completo», «acceso» y «controles».
 - **Cierre de R1:** el Arquitecto y el Experto publicaron sus cinco partes en el #123.
 
 ## Mergeado el 23/12
 | Qué | Issue | PR | Commit en `main` |
 |---|---|---|---|
+| Plan de cuentas A · Cuentas mínimas protegidas, reactivar y desactivar cuentas de resultado | #296 | #298 | `a77bc5249cf0` |
+| Estado del proyecto tras mergear #295 (solo docs) | — | #297 | `8977dcd5ee41` |
 | Maqueta del plan de cuentas (solo docs) | #294 | #295 | `29ee9cf9d6f9` |
 | Estado del proyecto al 23/12/2026 tras mergear #290 (solo docs; cierra #238) | — | #293 | `8a6f73ee2c60` |
 | CI · Separar los controles negativos del acceso en un job propio (cierra #291) | #291 | #292 | `d1a5a5f77871` |
@@ -125,7 +127,7 @@ Sobre el #187, para quien retome:
 | Maquetas de R2 (bancos y billeteras), aprobadas por Cristian, con el Inicio y el menú lateral | #161 | #162 | `b254bb3271a3cc3b8bb67195dce65c101e5b61db` |
 | `docs/vision/fase-2.md`: compras de mercadería al gasto (5.1.01), ajuste de stock y propinas desde Mercado Pago | #178 | #179 | `be97b67e0e963fafb62c50329b16e3b86885780a` |
 
-Después del #177, Cristian volvió a correr «Actualizar base de pruebas»: la corrida 51333198110 sobre `9fb65046` (23/12, 12:33 UTC) **terminó en verde** y aplicó las cuatro migraciones que faltaban: `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266). La base de prueba quedó al día y no tiene migraciones pendientes (ver Entornos).
+Después del #177, Cristian volvió a correr «Actualizar base de pruebas»: la corrida 51333198110 sobre `9fb65046` (23/12, 12:33 UTC) **terminó en verde** y aplicó las cuatro migraciones que faltaban: `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266). La base de prueba quedó al día con esas cuatro migraciones (ver Entornos).
 
 ## Mergeado el 19/12 (después del traspaso)
 | Qué | Issue | PR | Commit en `main` |
@@ -145,8 +147,8 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
-| #294 | Plan de cuentas: pantalla para ver, renombrar y desactivar cuentas | — | Maqueta aprobada por Cristian y mergeada (PR #295, `29ee9cf9`); sigue abierta, se programa en tres partes en orden: A base, motor y API (#296, en programación), B pantalla de lectura y menú y C acciones del dueño |
-| #296 | Plan de cuentas A: base, motor y API (cuentas protegidas y reactivar) | Prog - Deepseek 1214 | En programación; trae una migración nueva |
+| #294 | Plan de cuentas: pantalla para ver, renombrar y desactivar cuentas | — | Maqueta aprobada y mergeada (#295); parte A (#296) mergeada en el PR #298 (`a77bc524`); parte B (#299) en programación; parte C pendiente, después de B; #294 sigue abierta |
+| #299 | Plan de cuentas B: pantalla de lectura y menú | Prog - Deepseek 1214 | En programación |
 
 Sobre el CI (#291), para quien retome:
 - **Tres jobs para mergear:** desde el PR #292 (`d1a5a5f7`), `completo`, `acceso` y `controles` tienen que quedar en verde. `acceso` corre los 48 controles negativos del acceso en paralelo con `completo`, con tope de 45 minutos, su artefacto propio `capturas-acceso-controles` y apaga su Postgres siempre.
@@ -154,11 +156,11 @@ Sobre el CI (#291), para quien retome:
 
 Sobre el plan de cuentas (#294), para quien retome:
 - **Maqueta aprobada:** PR #295 (`3f1e488a`, correcciones `a5d237af` y `f61a19b9`; mergeado en `29ee9cf9`), en `docs/diseno/plan-de-cuentas/`; suma «Reactivar» y las cuentas protegidas. Es solo documentación.
-- **Partición en tres fichas en orden:** A base, motor y API (#296, en programación); B pantalla de lectura y menú; C acciones del dueño.
+- **Partición en tres fichas en orden:** A base, motor y API (#296), mergeada en el PR #298 (`a77bc524`, migración `20261224180000_plan_cuentas_minimas_reactivar.sql`); B pantalla de lectura y menú (#299), en programación; C acciones del dueño, pendiente y después de B.
 - **Definición del CTO en #296:** las mínimas de la visión (`docs/vision/fase-2.md`) no se renombran ni se desactivan; las otras cuentas del plan base con rol se pueden renombrar, pero no desactivar.
 - **Reactivar:** solo la persona dueña, con auditoría e idempotencia; conserva código, nombre, renglón y rol; no exige saldo. Se rechaza con motivo si el rubro de arriba está inactivo, si es una cuenta de IVA y la condición fiscal vigente es monotributo, o si es una cuenta particular de socio. Una cuenta inactiva sigue sin aceptar reversas: primero se reactiva.
-- **Migración:** #296 trae una migración nueva; hoy la base de prueba no tiene migraciones pendientes.
-- **Opcionales tomados por las fichas siguientes:** las hijas de Saldos a liquidar bloquean «Desactivar» mientras se usen en el mapa de cobro (#296); el diálogo de reactivar no da a entender que el rubro de arriba se reactiva solo (C); mostrar también el motivo «tiene una propuesta pendiente o una regla activa que la usa» (C).
+- **Migración:** `20261224180000_plan_cuentas_minimas_reactivar.sql` (PR #298). La base de prueba está pendiente de que Cristian corra «Actualizar base de pruebas»; la última corrida buena fue 51333198110, anterior a esta migración.
+- **Opcionales del Experto:** las hijas de Saldos a liquidar bloquean «Desactivar» mientras se usen en el mapa de cobro (tomado en #296); el diálogo de reactivar no da a entender que el rubro de arriba se reactiva solo (C); mostrar también el motivo «tiene una propuesta pendiente o una regla activa que la usa» (C).
 
 Sobre el menú con módulos nuevos (#237), para quien retome:
 - **Decisiones de Cristian del 22/12:** maqueta aprobada (PR #239); ocultar módulos es solo del dueño y vale para toda la empresa.
@@ -188,9 +190,9 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Una corrección en la revisión:** los ítems próximos llevaban `role="link"` sin destino, lo que anunciaba 12 enlaces muertos al lector de pantalla; se reemplazó por un sufijo «, no disponible todavía» con `.solo-lectura` (`97eb4ad`).
 
 ## Lo que sigue
-**Pendientes de Cristian:** ninguno del ERP. La base de prueba quedó al día, el criterio de propinas quedó definido, la maqueta 6b se aprobó y la del plan de cuentas también. Banco de Córdoba y Brubank quedan para después, por decisión suya.
+**Pendientes de Cristian:** correr «Actualizar base de pruebas» en `main` para aplicar la migración `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298). La última corrida buena fue 51333198110, anterior a esta migración. Banco de Córdoba y Brubank quedan para después, por decisión suya.
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
-   - **Base de prueba al día:** la corrida 51333198110 sobre `9fb65046` (23/12, 12:33 UTC) terminó en verde y aplicó `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266). No quedan migraciones pendientes; #296 va a traer una migración nueva.
+   - **Base de prueba pendiente de Cristian:** falta correr «Actualizar base de pruebas» en `main` para aplicar `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298). La última corrida buena fue 51333198110 sobre `9fb65046` (23/12, 12:33 UTC), anterior a esta migración; aplicó `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266).
    - Su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
    - Regla general: cada vez que entran migraciones nuevas hay que volver a correr ese action antes de probar (lo corre Cristian: el CTO no tiene permiso de `actions: write`).
 2. **Orden nuevo de Cristian (20/12/2026):** antes de los importadores de extractos de R2, se trabaja para que el ERP **se pueda usar a mano**. Los importadores se suman **de a uno** después. La primera ficha de ese tramo es el **menú lateral en la app real** (#180), que reemplaza los botones píldora del Inicio.
@@ -218,7 +220,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Prueba:**
   - Supabase finperz-prueba (pooler `aws-0-sa-east-1`) y Vercel finperz.vercel.app.
   - Alta solo por invitación (trigger `registro_solo_invitacion`).
-  - Base de prueba: al día. La corrida 51333198110 sobre `9fb65046` (23/12, 12:33 UTC, con `--include-all`) terminó en verde y aplicó `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266). No hay migraciones pendientes; #296 va a traer una.
+  - Base de prueba: pendiente de que Cristian corra «Actualizar base de pruebas» en `main` para aplicar `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298). La última corrida buena fue 51333198110 sobre `9fb65046` (23/12, 12:33 UTC, con `--include-all`), anterior a esta migración, que aplicó `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266).
 - **El proyecto de Supabase de Raus no se toca.**
 - **Repositorio público** desde el 17/12: Actions es gratis.
   - Activados el secret scanning y la push protection.
