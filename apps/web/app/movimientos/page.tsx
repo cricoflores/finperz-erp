@@ -1,6 +1,6 @@
 import {
-  consultarAsiento, consultarPermiso, ErrorOperacion, listarAsientosPagina, listarCuentas, listarPersonasParaSalida,
-  type AsientoLeido, type DetalleAsientoLeido,
+  consultarAsiento, consultarPermiso, ErrorOperacion, listarAsientosPagina, listarCuentas, listarMesesCerrados,
+  listarPersonasParaSalida, listarSucursales, listarTurnos, type AsientoLeido, type DetalleAsientoLeido,
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -13,6 +13,7 @@ import { listarLibrosVisibles } from '../libro-actual';
 import { Paginacion, RangoVisible } from '../paginacion';
 import { enArgentino } from '../tablero';
 import { filtrarMovimientos } from './acciones';
+import { CorregirDimension } from './dimensiones';
 import { FormularioMovimientoManual, FormularioReversa } from './formulario';
 
 const etiquetasTipo: Record<string, string> = {
@@ -45,6 +46,25 @@ function esReversible(asiento: AsientoLeido): boolean {
   return !['reversa', 'reclasificacion', 'complemento_apertura'].includes(asiento.tipo);
 }
 
+const renglonesResultado = (asiento: AsientoLeido) =>
+  asiento.renglones.filter((r) => r.tipo_cuenta === 'ingreso' || r.tipo_cuenta === 'egreso');
+function estadoDimension(asiento: AsientoLeido, cerrado: boolean, hayDimensiones: boolean): string | null {
+  if (!hayDimensiones || renglonesResultado(asiento).length === 0) return null;
+  if (cerrado) return 'Cerrado';
+  if (asiento.revertido_por) return 'No se cambia: está revertido';
+  if (asiento.revierte_a !== null || asiento.tipo === 'reversa') return 'No se cambia: es una reversa';
+  return null;
+}
+function textoDimensiones(asiento: AsientoLeido) {
+  const renglones = renglonesResultado(asiento);
+  const unicos = (valores: string[]) => [...new Set(valores)].join(', ');
+  return {
+    sucursal: renglones.length === 0 ? '—' : unicos(renglones.map((r) => r.comun_confirmado ? 'Común' : r.sucursal ?? 'Total')),
+    turno: renglones.length === 0 ? '—' : unicos(renglones.map((r) => r.turno ?? 'Total')),
+    comunes: renglones.filter((r) => r.comun_confirmado),
+  };
+}
+
 function formatoFechaHora(fecha: Date | string): string {
   const d = typeof fecha === 'string' ? new Date(fecha) : fecha;
   return new Intl.DateTimeFormat('es-AR', {
@@ -72,6 +92,9 @@ export default async function PaginaMovimientos({
     cuenta_id?: string;
     origen?: string;
     texto?: string;
+    sucursal_id?: string;
+    turno_id?: string;
+    comun_confirmado?: string;
     asiento?: string;
     pagina?: string;
   }>;
@@ -85,19 +108,25 @@ export default async function PaginaMovimientos({
   if (!activo) redirect('/');
 
   const filtros: Record<string, string> = {};
-  for (const clave of ['desde', 'hasta', 'cuenta_id', 'origen', 'texto'] as const) {
+  for (const clave of ['desde', 'hasta', 'cuenta_id', 'origen', 'texto', 'sucursal_id', 'turno_id', 'comun_confirmado'] as const) {
     const v = query[clave]?.trim();
     if (v) filtros[clave] = v;
   }
+  const filtrosLectura = {
+    ...filtros, ...(filtros.comun_confirmado ? { comun_confirmado: filtros.comun_confirmado === 'true' ? true : filtros.comun_confirmado === 'false' ? false : filtros.comun_confirmado } : {}),
+  };
 
-  const [cuentasLibro, puedeRegistrar, personasSalida, resultadoAsientos, asientoEncontrado] = await Promise.all([
+  const [cuentasLibro, puedeRegistrar, personasSalida, sucursales, turnos, cerrados, resultadoAsientos, asientoEncontrado] = await Promise.all([
     listarCuentas(persona, activo.libroId),
     consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
       if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
       throw error;
     }),
     listarPersonasParaSalida(persona, activo.libroId).then((r) => r.personas).catch(() => []),
-    listarAsientosPagina(persona, activo.libroId, filtros, query.pagina)
+    listarSucursales(persona, activo.libroId),
+    listarTurnos(persona, activo.libroId),
+    listarMesesCerrados(persona, activo.libroId),
+    listarAsientosPagina(persona, activo.libroId, filtrosLectura, query.pagina)
       .then((lista) => ({ ...lista, error: null as string | null }))
       .catch((error: unknown) => {
         if (error instanceof ErrorOperacion) return {
@@ -114,6 +143,7 @@ export default async function PaginaMovimientos({
         })
       : Promise.resolve(null),
   ]);
+  const hayDimensiones = sucursales.length > 0 || turnos.length > 0;
   const { asientos, error: errorFiltro, ultimo_mes: ultimoMes, ...paginado } = resultadoAsientos;
   // Abrir o cerrar un asiento conserva los filtros y la página; un filtro nuevo no lleva página y vuelve a la 1.
   const enPagina = (pagina: number): Record<string, string> => (pagina > 1 ? { ...filtros, pagina: String(pagina) } : filtros);
@@ -126,6 +156,8 @@ export default async function PaginaMovimientos({
   const cuentasMedioSalida = cuentasManuales.filter((c) =>
     c.tipo === 'activo' && /^1\.1\.01\.(01|02|03|04)(\.|$)/.test(c.codigo));
   const hayFiltros = Object.keys(filtros).length > 0;
+  const hayCerradoEnLista = puedeRegistrar && hayDimensiones
+    && asientos.some((a) => estadoDimension(a, cerrados.includes(a.fecha.slice(0, 7)), true) === 'Cerrado');
   const mesActual = ultimoMes ?? hoyArgentino().slice(0, 7);
 
   return (
@@ -144,6 +176,10 @@ export default async function PaginaMovimientos({
             cuentas={cuentasManuales}
             cuentasMedio={cuentasMedioSalida}
             personas={personasSalida}
+            sucursales={sucursales}
+            turnos={turnos}
+            cerrados={cerrados}
+            hayDimensiones={hayDimensiones}
           />
         )}
 
@@ -184,6 +220,27 @@ export default async function PaginaMovimientos({
               <label htmlFor="filtro-texto">Texto</label>
               <input id="filtro-texto" name="texto" type="text" defaultValue={filtros.texto ?? ''} placeholder="Motivo, cuenta o archivo" />
             </div>
+            {hayDimensiones && sucursales.length > 0 && (
+              <div className="campo"><label htmlFor="filtro-sucursal">Sucursal</label>
+                <select id="filtro-sucursal" name="sucursal_id" defaultValue={filtros.sucursal_id ?? ''}>
+                  <option value="">Todas</option>
+                  {sucursales.map((s) => <option key={s.id} value={s.id}>{s.nombre}{s.activa ? '' : ' (inactiva)'}</option>)}
+                </select></div>
+            )}
+            {hayDimensiones && turnos.length > 0 && (
+              <div className="campo"><label htmlFor="filtro-turno">Turno</label>
+                <select id="filtro-turno" name="turno_id" defaultValue={filtros.turno_id ?? ''}>
+                  <option value="">Todos</option>
+                  {turnos.map((t) => <option key={t.id} value={t.id}>{t.nombre}{t.activa ? '' : ' (inactivo)'}</option>)}
+                </select></div>
+            )}
+            {hayDimensiones && (
+              <div className="campo"><label htmlFor="filtro-comunes">Compras comunes</label>
+                <select id="filtro-comunes" name="comun_confirmado" defaultValue={filtros.comun_confirmado ?? ''}>
+                  <option value="">Todas las compras</option>
+                  <option value="true">Solo compras comunes</option>
+                </select></div>
+            )}
             <div className="mov-filtros-acciones">
               <button type="submit" className="boton boton--secundario">Filtrar</button>
               {hayFiltros && (
@@ -273,6 +330,12 @@ export default async function PaginaMovimientos({
                         >
                           <span className="cuenta-codigo">{r.codigo}</span> {r.cuenta}
                         </Link>
+                        {hayDimensiones && ['ingreso', 'egreso'].includes(r.tipo_cuenta) && (
+                          <div className="mov-dim-detalle">
+                            <span>Sucursal: {r.comun_confirmado ? 'Común a todos los locales' : r.sucursal ?? 'Total'}</span>
+                            <span>Turno: {r.turno ?? 'Total'}</span>{r.comun_confirmado && r.motivo_comun && <span>Motivo: {r.motivo_comun}</span>}
+                          </div>
+                        )}
                       </td>
                       <td className="tabla-num monto">
                         <span className="mov-dato-etiqueta">Debe</span>
@@ -320,6 +383,12 @@ export default async function PaginaMovimientos({
             <RangoVisible {...paginado} />
           </div>
 
+          {hayCerradoEnLista && (
+            <p className="aviso" role="note">
+              Los movimientos con “Cerrado” son de un mes cerrado. Su sucursal y su turno ya no se pueden cambiar, así el resultado que miraste al cerrar queda igual.
+            </p>
+          )}
+
           {asientos.length === 0 ? (
             <p className="ayuda">
               {hayFiltros
@@ -328,19 +397,25 @@ export default async function PaginaMovimientos({
             </p>
           ) : (
             <div className="tabla-scroll">
-              <table className="tabla-fudo mov-tabla mov-tabla-diario" aria-label="Libro diario">
+              <table className={`tabla-fudo mov-tabla mov-tabla-diario${hayDimensiones ? ' mov-tabla--dim' : ''}`} aria-label="Libro diario">
                 <thead>
                   <tr>
                     <th>#</th>
                     <th>Fecha</th>
                     <th>Origen</th>
                     <th>Motivo</th>
+                    {hayDimensiones && <><th>Sucursal</th><th>Turno</th></>}
                     <th className="tabla-num">Importe</th>
                     <th>Acción</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {asientos.map((asiento) => (
+                  {asientos.map((asiento) => {
+                    const dimensiones = textoDimensiones(asiento), resultado = renglonesResultado(asiento);
+                    const estado = puedeRegistrar
+                      ? estadoDimension(asiento, cerrados.includes(asiento.fecha.slice(0, 7)), hayDimensiones) : null;
+                    const puedeCambiar = puedeRegistrar && hayDimensiones && resultado.length > 0 && !estado;
+                    return (
                     <tr key={asiento.id} className={asiento.id === asientoAbierto?.id ? 'mov-fila-activa' : undefined}>
                       <td className="monto">
                         <span className="mov-dato-etiqueta">Asiento #</span>
@@ -363,7 +438,16 @@ export default async function PaginaMovimientos({
                         {asiento.revierte_a_numero && (
                           <div className="ayuda">Reversa de #{asiento.revierte_a_numero}</div>
                         )}
+                        {dimensiones.comunes.map((r) => (
+                          <div key={r.id} className="ayuda mov-dim-marca"><strong>Común a todos los locales</strong>{r.motivo_comun ? `: ${r.motivo_comun}` : ''}</div>
+                        ))}
                       </td>
+                      {hayDimensiones && (
+                        <>
+                          <td><span className="mov-dato-etiqueta">Sucursal</span>{dimensiones.sucursal}</td>
+                          <td><span className="mov-dato-etiqueta">Turno</span>{dimensiones.turno}</td>
+                        </>
+                      )}
                       <td className="tabla-num monto">
                         <span className="mov-dato-etiqueta">Importe</span>
                         {formatearCentavos(totalDebeAsiento(asiento))}
@@ -373,9 +457,19 @@ export default async function PaginaMovimientos({
                         <Link className="enlace" href={enlaceConFiltros(activo.libroId, vista, asiento.id)}>
                           Abrir
                         </Link>
+                        {puedeCambiar && <CorregirDimension libroId={activo.libroId} numero={asiento.numero} fecha={asiento.fecha}
+                          motivo={asiento.motivo} sucursales={sucursales} turnos={turnos}
+                          renglones={resultado.map((r) => ({
+                            id: r.id, codigo: r.codigo, cuenta: r.cuenta, rol: r.rol, renglon_resultado: r.renglon_resultado,
+                            sucursal_id: r.sucursal_id, turno_id: r.turno_id, comun_confirmado: r.comun_confirmado,
+                            motivo_comun: r.motivo_comun,
+                            importe_centavos: BigInt(r.debe_centavos) > 0n ? r.debe_centavos : r.haber_centavos,
+                          }))} />}
+                        {estado && <span className="mov-dim-estado">{estado}</span>}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
