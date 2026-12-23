@@ -88,6 +88,48 @@ export function leerPlanillaMovimientos(bytes: Uint8Array, mapeo: MapeoPlanilla,
     throw new ErrorDeFormato(null, 'Cada columna se usa una sola vez. Revisá que no hayas elegido la misma en dos datos.');
   }
 
+  const opcionales = {
+    sucursal: mapeo.sucursal,
+    turno: mapeo.turno,
+    comun: mapeo.comun,
+    motivoComun: mapeo.motivo_comun,
+  };
+  const usados = new Set(DATOS.map((dato) => mapeo[dato]));
+  for (const indice of Object.values(opcionales)) {
+    if (indice === undefined) continue;
+    if (!columnas.some(({ indice: columna }) => columna === indice)) {
+      throw new ErrorDeFormato(null, 'Elegí una columna de la planilla para cada dato.');
+    }
+    if (usados.has(indice)) {
+      throw new ErrorDeFormato(null, 'Cada columna se usa una sola vez. Revisá que no hayas elegido la misma en dos datos.');
+    }
+    usados.add(indice);
+  }
+
+  const textoOpcional = (celdas: readonly (Celda | undefined)[], indice: number | undefined, nombre: string, maximo = 400): Lectura<string | undefined> => {
+    if (indice === undefined) return { valor: undefined };
+    const celda = celdas[indice] ?? VACIA;
+    if (celda.clase === 'error') {
+      return { motivo: `No se puede leer ${nombre}: la celda trae «${recortar(celda.texto, 60)}». Corregila en tu planilla.` };
+    }
+    const texto = celda.texto.replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim();
+    return { valor: maximo === 400 ? texto.slice(0, 400) : recortar(texto, maximo) };
+  };
+  const leerComun = (celdas: readonly (Celda | undefined)[], indice: number | undefined): Lectura<boolean | undefined> => {
+    if (indice === undefined) return { valor: undefined };
+    const celda = celdas[indice] ?? VACIA;
+    if (celda.clase === 'error') {
+      return { motivo: `No se puede leer la compra común: la celda trae «${recortar(celda.texto, 60)}». Corregila en tu planilla.` };
+    }
+    const texto = celda.texto.replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim();
+    const clave = texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    if (['', 'no', 'n', '0', 'false', 'falso'].includes(clave)) return { valor: false };
+    if (['si', 's', 'x', '1', 'true', 'verdadero', 'comun', 'comun a todos', 'comun a todos los locales'].includes(clave)) {
+      return { valor: true };
+    }
+    return { motivo: `No se entiende si es compra común «${recortar(texto, 60)}». Usá «Sí» o «No» (o dejalo vacío).` };
+  };
+
   const validas: FilaValida[] = [];
   const conProblema: FilaConProblema[] = [];
   for (const { linea, celdas } of datos) {
@@ -110,18 +152,35 @@ export function leerPlanillaMovimientos(bytes: Uint8Array, mapeo: MapeoPlanilla,
       return problema ? { motivo: problema } : lectura;
     });
 
-    if ('valor' in fecha && 'valor' in concepto && 'valor' in importe && 'valor' in cuenta) {
+    const sucursal = textoOpcional(celdas, opcionales.sucursal, 'la sucursal', 300);
+    const turno = textoOpcional(celdas, opcionales.turno, 'el turno', 300);
+    const comun = leerComun(celdas, opcionales.comun);
+    const motivoComun = textoOpcional(celdas, opcionales.motivoComun, 'el motivo de la compra común');
+    const problemasOpcionales = [sucursal, turno, comun, motivoComun].flatMap((lectura) => ('motivo' in lectura ? [lectura.motivo] : []));
+    const valor = <T>(lectura: Lectura<T | undefined>) => ('valor' in lectura ? lectura.valor : undefined);
+
+    if ('valor' in fecha && 'valor' in concepto && 'valor' in importe && 'valor' in cuenta && problemasOpcionales.length === 0) {
       const entra = importe.valor > 0n;
+      const motivoLeido = valor(motivoComun);
       validas.push({
         linea, fecha: fecha.valor, concepto: concepto.valor, sentido: entra ? 'entrada' : 'salida',
         importeCentavos: entra ? importe.valor : -importe.valor, cuentaTexto: cuenta.valor,
+        ...(opcionales.sucursal !== undefined ? { sucursalTexto: valor(sucursal) ?? '' } : {}),
+        ...(opcionales.turno !== undefined ? { turnoTexto: valor(turno) ?? '' } : {}),
+        ...(opcionales.comun !== undefined ? { comunConfirmado: valor(comun) ?? false } : {}),
+        ...(opcionales.motivoComun !== undefined ? { motivoComun: motivoLeido?.trim() ? motivoLeido : null } : {}),
       });
     } else {
       const crudo = (dato: DatoPlanilla) => recortar(celdas[mapeo[dato]]?.texto ?? '');
+      const motivoLeido = valor(motivoComun);
       conProblema.push({
-        linea, motivo: [fecha, concepto, importe, cuenta].flatMap((lectura) => ('motivo' in lectura ? [lectura.motivo] : [])).join(' '),
+        linea, motivo: [fecha, concepto, importe, cuenta].flatMap((lectura) => ('motivo' in lectura ? [lectura.motivo] : []))
+          .concat(problemasOpcionales).join(' '),
         fechaCruda: crudo('fecha'), conceptoCrudo: crudo('motivo'),
         importeCentavosConSigno: 'valor' in importe ? importe.valor : null, cuentaCruda: crudo('cuenta'),
+        ...(opcionales.sucursal !== undefined ? { sucursalTexto: valor(sucursal) ?? '' } : {}),
+        ...(opcionales.turno !== undefined ? { turnoTexto: valor(turno) ?? '' } : {}),
+        ...(opcionales.motivoComun !== undefined ? { motivoComun: motivoLeido?.trim() ? motivoLeido : null } : {}),
       });
     }
   }

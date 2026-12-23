@@ -185,7 +185,11 @@ const operacionesMcp = {
   }), (actor, d, clave) => ejecutarComando(actor, 'configurar_billetera_mp', clave, d), true),
   importar_planilla: operacion(z.strictObject({
     ...libro, nombre_archivo: z.string(), contenido_base64: z.string(),
-    mapeo: z.strictObject({ fecha: z.int(), motivo: z.int(), importe: z.int(), cuenta: z.int() }),
+    mapeo: z.strictObject({
+      fecha: z.int(), motivo: z.int(), importe: z.int(), cuenta: z.int(),
+      sucursal: z.int().optional(), turno: z.int().optional(), comun: z.int().optional(),
+      motivo_comun: z.int().optional(),
+    }),
     hoja: z.string().optional(), primera_fila_son_datos: z.boolean().optional(), incluir_lineas: z.array(z.int()).optional(),
   }), (actor, d, clave) => importarPlanilla(actor, clave, d), true),
   confirmar_lote_planilla: operacion(z.strictObject({
