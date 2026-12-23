@@ -209,10 +209,10 @@ test('R1-D (#88) · Mayor con saldo por día, detalle de cuenta base renombrada 
   const ventasSalon = porCodigo('4.1.01');
   const alquiler = porCodigo('5.3.01');
 
-  // Renombramos la cuenta base 1.1.01.01 («Efectivo en caja» -> «Caja Principal Inventada»).
-  await conEstado(renombrarCuenta(solicitud(dueno.token, `/cuentas/${caja.id}/nombre`, 'PUT', {
-    nombre: 'Caja Principal Inventada',
-  }), contexto(caja.id)), 200);
+  // Renombramos una cuenta base con rol (4.1.01, que sí se puede renombrar): «Ventas de salón» -> «Ventas Salón Inventadas».
+  await conEstado(renombrarCuenta(solicitud(dueno.token, `/cuentas/${ventasSalon.id}/nombre`, 'PUT', {
+    nombre: 'Ventas Salón Inventadas',
+  }), contexto(ventasSalon.id)), 200);
 
   // Creamos también una cuenta propia (no base).
   const clientePropio = await conEstado(altaPorTipo(solicitud(dueno.token, `/libros/${libro}/cuentas/alta`, 'POST', {
@@ -244,12 +244,12 @@ test('R1-D (#88) · Mayor con saldo por día, detalle de cuenta base renombrada 
     { params: Promise.resolve({ id: libro, cuentaId: caja.id }) },
   ), 200);
 
-  // Detalle de cuenta base renombrada: nombre actual y nombre original distinto.
+  // Detalle de cuenta base no renombrada (mínima): nombre === nombre_original.
   expect(mayorCaja.cuenta).toMatchObject({
     id: caja.id,
     codigo: '1.1.01.01',
     es_base: true,
-    nombre: 'Caja Principal Inventada',
+    nombre: 'Efectivo en poder (caja)',
     nombre_original: 'Efectivo en poder (caja)',
   });
   expect(mayorCaja.saldo_inicial_centavos).toBe('100000');
@@ -296,6 +296,10 @@ test('R1-D (#88) · Mayor con saldo por día, detalle de cuenta base renombrada 
     { params: Promise.resolve({ id: libro, cuentaId: ventasSalon.id }) },
   ), 200);
   expect(mayorVentas.cuenta.naturaleza).toBe('acreedora');
+  // Detalle de cuenta base renombrada: nombre actual y nombre original distinto.
+  expect(mayorVentas.cuenta).toMatchObject({
+    id: ventasSalon.id, es_base: true, nombre: 'Ventas Salón Inventadas', nombre_original: 'Ventas de salón',
+  });
   expect(mayorVentas.saldo_inicial_centavos).toBe('-100000');
   expect(mayorVentas.saldo_final_centavos).toBe('-225050');
 

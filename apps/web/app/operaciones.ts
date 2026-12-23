@@ -178,6 +178,8 @@ const operacionesMcp = {
   })(),
   renombrar_cuenta: operacion(z.strictObject({ cuenta_id: id, nombre: z.string() }),
     (actor, d, clave) => ejecutarComando(actor, 'renombrar_cuenta', clave, d), true),
+  reactivar_cuenta: operacion(z.strictObject({ libro_id: id, cuenta_id: id }),
+    (actor, d, clave) => ejecutarComando(actor, 'reactivar_cuenta', clave, d), true),
   listar_billeteras_mp: operacion(z.strictObject(libro), (actor, d) => listarBilleterasMp(actor, d.libro_id)),
   configurar_billetera_mp: operacion(z.strictObject({
     ...libro, nombre: z.string(), cuenta_acreditar_id: id, cuenta_disponible_id: id,
@@ -318,6 +320,7 @@ export const herramientasMcp = {
   listar_tipos_cuenta: 'Consultá los tipos de cuenta habilitados para crear cuentas propias en el libro y sus próximos códigos libres.',
   crear_cuenta: 'Crear una cuenta propia está reservado a la persona dueña del libro.',
   renombrar_cuenta: 'Renombrar una cuenta está reservado a la persona dueña del libro.',
+  reactivar_cuenta: 'Reactivar una cuenta está reservado a la persona dueña del libro.',
   listar_billeteras_mp: 'Consultá las billeteras de Mercado Pago del libro y sus cuentas a acreditar y disponible.',
   configurar_billetera_mp: 'Configurar una billetera de Mercado Pago está reservado a personas con permiso para confirmar propuestas.',
   consultar_estructura: 'Consultá los locales, cuentas y canales del negocio asociado a la credencial.',

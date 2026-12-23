@@ -47,8 +47,7 @@ async function preparar(page: Page, nombreNegocio = 'Café Ejemplo') {
   }
   const cuentas = await consultar<CuentaApi[]>('/cuentas');
   const porCodigo = (codigo: string) => cuentas.find((c) => c.codigo === codigo)!;
-  await escribir(`/api/v1/cuentas/${porCodigo('1.1.01.01').id}/nombre`, { nombre: 'Caja' }, 200, 'put');
-  for (const [codigo, nombre] of [['4.1.01', 'Ventas'], ['5.1.01', 'Mercaderías'], ['5.3.01', 'Alquileres'], ['5.3.07', 'Gastos varios']] as const) {
+  for (const [codigo, nombre] of [['4.1.01', 'Ventas'], ['5.3.01', 'Alquileres'], ['5.3.07', 'Gastos varios']] as const) {
     const cuenta = porCodigo(codigo);
     if (cuenta) await escribir(`/api/v1/cuentas/${cuenta.id}/nombre`, { nombre }, 200, 'put');
   }
@@ -71,7 +70,7 @@ async function preparar(page: Page, nombreNegocio = 'Café Ejemplo') {
   }
   async function ensenarReglas(reglas: { motivo: string; patron: string; codigo: string }[]) {
     const { importadas } = await importar('reglas-inventadas.csv',
-      reglas.map((r, i) => [`0${i + 1}/10/2026`, r.motivo, '-1,00', 'Caja']), false);
+      reglas.map((r, i) => [`0${i + 1}/10/2026`, r.motivo, '-1,00', 'Efectivo en poder (caja)']), false);
     expect(importadas).toBe(reglas.length);
     const pendientes = await consultar<{ id: string; concepto: string }[]>('/propuestas?estado=pendiente');
     const ids: string[] = [];
@@ -120,10 +119,10 @@ test('Bandeja lote dimensiones · selectores, común, errores, avisos y Resultad
   await venta('2026-11-02', 'Venta inventada Centro', '300000,00', centro.id, manana.id);
   await venta('2026-11-03', 'Venta inventada Norte', '100000,00', norte.id, manana.id);
   const importada = await importar('movimientos-cafe-ejemplo-noviembre.csv', [
-    ['03/11/2026', 'Alquiler del local', '-150000,00', 'Caja', 'Centro', '', 'No', ''],
-    ['04/11/2026', 'Compra de café en grano', '-48000,00', 'Caja', '', '', 'Sí', 'Se compra junto para los dos locales'],
-    ['05/11/2026', 'Pan para el salón', '-20000,00', 'Caja', 'Norte', 'Mañana', 'No', ''],
-    ['10/11/2026', 'Cobro de catering', '85000,00', 'Caja', 'Centro', 'Mañana', 'No', ''],
+    ['03/11/2026', 'Alquiler del local', '-150000,00', 'Efectivo en poder (caja)', 'Centro', '', 'No', ''],
+    ['04/11/2026', 'Compra de café en grano', '-48000,00', 'Efectivo en poder (caja)', '', '', 'Sí', 'Se compra junto para los dos locales'],
+    ['05/11/2026', 'Pan para el salón', '-20000,00', 'Efectivo en poder (caja)', 'Norte', 'Mañana', 'No', ''],
+    ['10/11/2026', 'Cobro de catering', '85000,00', 'Efectivo en poder (caja)', 'Centro', 'Mañana', 'No', ''],
   ]);
   expect(importada.importadas).toBe(4);
   await page.goto(`/bandeja?libro=${libro}&mes=2026-11`);
@@ -286,8 +285,8 @@ test('Bandeja lote dimensiones · un solo local sin turnos y con turnos', async 
   await page.setViewportSize({ width: 1280, height: 900 });
   const { libro, importar, crearSucursal, crearTurno, porCodigo } = await preparar(page);
   await importar('lote-un-local-inventado.csv', [
-    ['03/11/2026', 'Alquiler del local', '-45000,00', 'Caja'],
-    ['05/11/2026', 'Cobro de catering', '85000,00', 'Caja'],
+    ['03/11/2026', 'Alquiler del local', '-45000,00', 'Efectivo en poder (caja)'],
+    ['05/11/2026', 'Cobro de catering', '85000,00', 'Efectivo en poder (caja)'],
   ], false);
   await page.goto(`/bandeja?libro=${libro}&mes=2026-11`);
   const lote = page.getByRole('region', { name: 'Lote importado' });
@@ -358,9 +357,9 @@ test('Bandeja lote dimensiones · sucursal desactivada y cuenta que no es de res
   const manana = await crearTurno('Mañana', 8, 14);
   const tarde = await crearTurno('Tarde', 14, 22);
   await importar('lote-desactivada-inventado.csv', [
-    ['03/11/2026', 'Seguro del local', '-30000,00', 'Caja', 'Sur', 'Tarde', 'No', ''],
-    ['04/11/2026', 'Alquiler activo', '-1000,00', 'Caja', 'Centro', '', 'No', ''],
-    ['05/11/2026', 'Gasto sin dimensiones', '-500,00', 'Caja', '', '', 'No', ''],
+    ['03/11/2026', 'Seguro del local', '-30000,00', 'Efectivo en poder (caja)', 'Sur', 'Tarde', 'No', ''],
+    ['04/11/2026', 'Alquiler activo', '-1000,00', 'Efectivo en poder (caja)', 'Centro', '', 'No', ''],
+    ['05/11/2026', 'Gasto sin dimensiones', '-500,00', 'Efectivo en poder (caja)', '', '', 'No', ''],
   ]);
   await conPostgres(async (bd) => {
     await bd`update public.sucursales set activa = false where id = ${sur.id}::uuid`;
@@ -432,8 +431,8 @@ test('Bandeja lote dimensiones · solo lectura muestra dimensiones como texto y 
   await crearSucursal('Norte');
   await crearTurno('Mañana', 8, 14);
   await importar('lote-lectura-dimensiones.csv', [
-    ['03/11/2026', 'Compra común de lectura', '-100,00', 'Caja', '', '', 'Sí', 'Motivo inventado'],
-    ['04/11/2026', 'Gasto de lectura', '-200,00', 'Caja', 'Centro', 'Mañana', 'No', ''],
+    ['03/11/2026', 'Compra común de lectura', '-100,00', 'Efectivo en poder (caja)', '', '', 'Sí', 'Motivo inventado'],
+    ['04/11/2026', 'Gasto de lectura', '-200,00', 'Efectivo en poder (caja)', 'Centro', 'Mañana', 'No', ''],
   ]);
   const lector = await cuentaInventada('Lector Dimensiones');
   const invitacionRes = await page.request.post(`/api/v1/sujetos/${sujeto}/invitaciones`, {
@@ -491,8 +490,8 @@ test('Bandeja lote dimensiones · mes cerrado entre importar y confirmar falla c
   await crearSucursal('Norte');
   await ensenarReglas([{ motivo: 'Alquiler de prueba', patron: 'alquiler', codigo: '5.3.01' }]);
   await importar('lote-mes-cerrado.csv', [
-    ['20/10/2026', 'Alquiler octubre abierto', '-1000,00', 'Caja', 'Centro', '', 'No', ''],
-    ['21/11/2026', 'Alquiler noviembre cerrado', '-2000,00', 'Caja', 'Centro', '', 'No', ''],
+    ['20/10/2026', 'Alquiler octubre abierto', '-1000,00', 'Efectivo en poder (caja)', 'Centro', '', 'No', ''],
+    ['21/11/2026', 'Alquiler noviembre cerrado', '-2000,00', 'Efectivo en poder (caja)', 'Centro', '', 'No', ''],
   ]);
   const usuario = usuarioDeToken(token);
   await conPostgres(async (bd) => {
@@ -610,8 +609,8 @@ test('Bandeja lote dimensiones · fila sin cuenta común sin motivo no traba la 
   await crearSucursal('Centro');
   await crearSucursal('Norte');
   const importada = await importar('lote-sin-cuenta-comun.csv', [
-    ['03/11/2026', 'Alquiler con cuenta', '-1000,00', 'Caja', 'Centro', '', 'No', ''],
-    ['04/11/2026', 'Compra común sin cuenta', '-500,00', 'Caja', '', '', 'Sí', 'Motivo guardado inventado'],
+    ['03/11/2026', 'Alquiler con cuenta', '-1000,00', 'Efectivo en poder (caja)', 'Centro', '', 'No', ''],
+    ['04/11/2026', 'Compra común sin cuenta', '-500,00', 'Efectivo en poder (caja)', '', '', 'Sí', 'Motivo guardado inventado'],
   ]);
   expect(importada.importadas).toBe(2);
   await page.goto(`/bandeja?libro=${libro}&mes=2026-11`);

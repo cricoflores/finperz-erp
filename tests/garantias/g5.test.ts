@@ -552,10 +552,11 @@ test('carga el modelo completo de gastronomía y protege la cuenta con movimient
 
   const paramsCuenta = (cuentaId: string) => ({ params: Promise.resolve({ id: libroCafeId, cuentaId }) });
   const protegida = `${uri}/${caja.id}`;
-  // Caja es del plan base: no se borra (#95). Una cuenta propia con movimientos tampoco; sin movimientos, sí.
+  // Caja es mínima del plan base: no se borra ni se desactiva (#95, #296). Una cuenta propia con movimientos tampoco; sin movimientos, sí.
   const rechazo = await conEstado(borrarCuenta(solicitud(dueno.token, protegida, 'DELETE'), paramsCuenta(caja.id)), 409);
   expect(rechazo.error).toContain('plan base');
-  await conEstado(desactivarCuenta(solicitud(dueno.token, protegida, 'PATCH'), paramsCuenta(caja.id)), 200);
+  const rechazoDesactivar = await conEstado(desactivarCuenta(solicitud(dueno.token, protegida, 'PATCH'), paramsCuenta(caja.id)), 409);
+  expect(rechazoDesactivar.error).toContain('mínima');
   await conEstado(borrarCuenta(solicitud(dueno.token, protegida, 'DELETE'), paramsCuenta(caja.id)), 409);
   const disponibilidades = porCodigo.get('1.1.01')!.id;
   const propia = await conEstado(crearSubcuenta(solicitud(dueno.token, `/cuentas/${disponibilidades}/subcuentas`, 'POST', {
@@ -574,9 +575,15 @@ test('carga el modelo completo de gastronomía y protege la cuenta con movimient
   }), contexto(disponibilidades)), 201);
   expect(vacia).toMatchObject({ codigo: '1.1.01.51' });
   await conEstado(borrarCuenta(solicitud(dueno.token, `${uri}/${vacia.id}`, 'DELETE'), paramsCuenta(vacia.id)), 200);
+  const desactivable = await conEstado(crearSubcuenta(solicitud(dueno.token, `/cuentas/${disponibilidades}/subcuentas`, 'POST', {
+    nombre: 'Cuenta propia para desactivar',
+  }), contexto(disponibilidades)), 201);
+  expect(desactivable).toMatchObject({ codigo: '1.1.01.51' });
+  await conEstado(desactivarCuenta(solicitud(dueno.token, `${uri}/${desactivable.id}`, 'PATCH'), paramsCuenta(desactivable.id)), 200);
 
   const luego = await conEstado(consultar(), 200);
-  expect(luego).toContainEqual(expect.objectContaining({ id: caja.id, activa: false }));
+  expect(luego).toContainEqual(expect.objectContaining({ id: caja.id, activa: true }));
+  expect(luego).toContainEqual(expect.objectContaining({ id: desactivable.id, activa: false }));
   expect(luego).not.toContainEqual(expect.objectContaining({ id: vacia.id }));
   await conPostgres(async (bd) => {
     expect(await bd`select id from public.renglones where cuenta_id = ${caja.id}`).toHaveLength(2);

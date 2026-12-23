@@ -86,8 +86,8 @@ async function prepararNegocioD(page: Page) {
   const alquiler = porCodigo('5.3.01');
   const energia = porCodigo('5.3.02');
 
-  // Renombramos la cuenta base 1.1.01.01 («Efectivo en caja» -> «Caja Principal Inventada»).
-  await escribir(`/api/v1/cuentas/${caja.id}/nombre`, { nombre: 'Caja Principal Inventada' }, 200, 'put');
+  // Renombramos una cuenta base con rol (4.1.01, que sí se puede renombrar).
+  await escribir(`/api/v1/cuentas/${ventasSalon.id}/nombre`, { nombre: 'Ventas Salón Inventadas' }, 200, 'put');
 
   // Saldo anterior en octubre para la cuenta acreedora 2.1.06.01 Propinas ($ 100,00).
   await escribir(`${api}/asientos`, {
@@ -174,7 +174,7 @@ async function prepararNegocioD(page: Page) {
 }
 
 test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle renombrada/no) y Resultado del mes', async ({ page }, info) => {
-  const { headers, libro, rubroActivo, caja, propinas, alquiler, energia, asientoGuionId, asientoDicId, cajaOtroLibroId } = await prepararNegocioD(page);
+  const { headers, libro, rubroActivo, caja, propinas, ventasSalon, alquiler, energia, asientoGuionId, asientoDicId, cajaOtroLibroId } = await prepararNegocioD(page);
   const correoDueno = (JSON.parse(
     Buffer.from(headers.Authorization.slice(7).split('.')[1], 'base64url').toString('utf8'),
   ) as { email: string }).email;
@@ -219,17 +219,20 @@ test('R1-D · Movimientos (filtros, origen, manual, reversa G1), Mayor (detalle 
   await page.getByRole('button', { name: 'Confirmar reversa', exact: true }).click();
   await expect(page.getByText(/Reversa del asiento #/)).toBeVisible();
 
-  // 2. Mayor y Detalle de cuenta: base renombrada vs no renombrada.
+  // 2. Mayor y Detalle de cuenta: base renombrada (Ventas de salón) vs no renombrada (Caja mínima).
+  await page.goto(`/mayor?libro=${encodeURIComponent(libro)}&cuenta=${encodeURIComponent(ventasSalon.id)}&mes=2026-11`);
+  const fichaRenombrada = page.locator('section', { has: page.getByRole('heading', { name: 'Ventas Salón Inventadas' }) });
+  await expect(fichaRenombrada.getByText('Ventas Salón Inventadas').first()).toBeVisible();
+  await expect.soft(fichaRenombrada.getByText('Ventas de salón', { exact: true }), 'La cuenta base renombrada muestra su nombre original.').toBeVisible({ timeout: 500 });
+  await page.screenshot({ path: info.outputPath('mayor-renombrada-escritorio.png'), fullPage: true });
   await page.goto(`/mayor?libro=${encodeURIComponent(libro)}&cuenta=${encodeURIComponent(caja.id)}&mes=2026-11`);
-  const fichaCuenta = page.locator('section', { has: page.getByRole('heading', { name: 'Caja Principal Inventada' }) });
-  await expect(fichaCuenta.getByText('Caja Principal Inventada').first()).toBeVisible();
-  await expect.soft(fichaCuenta.getByText('Efectivo en poder (caja)', { exact: true }), 'La cuenta base renombrada muestra su nombre original.').toBeVisible({ timeout: 500 });
+  const fichaCuenta = page.locator('section', { has: page.getByRole('heading', { name: 'Efectivo en poder (caja)' }) });
+  await expect(fichaCuenta.getByText('Efectivo en poder (caja)').first()).toBeVisible();
   await expect(page.getByRole('table', { name: 'Mayor por día' }).getByRole('columnheader')).toHaveText([
     'Día y detalle', /^(Debe|Entradas \(debe\))$/, /^(Haber|Salidas \(haber\))$/, 'Saldo del día',
   ]);
   await expect(page.getByRole('table', { name: 'Mayor por día' }).getByText('05/11/2026')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Mayor por día' }).getByText('$ 4.500,00')).toBeVisible();
-  await page.screenshot({ path: info.outputPath('mayor-renombrada-escritorio.png'), fullPage: true });
 
   // Propinas a distribuir: saldo normal sin leyenda y saldo contrario como «saldo deudor».
   await page.goto(`/mayor?libro=${encodeURIComponent(libro)}&cuenta=${encodeURIComponent(propinas.id)}&mes=2026-11`);
