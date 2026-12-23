@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   centavosDesdeDecimal, consultarAlcanceLoteFudo, consultarBandeja, ejecutarComando, ErrorOperacion,
-  guardarYConfirmarLotePlanilla,
+  guardarYConfirmarLotePlanilla, listarCuentas,
 } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -127,30 +127,60 @@ export async function elegirMes(campos: FormData) {
   redirect(`/bandeja?${new URLSearchParams({ libro, mes })}`);
 }
 
-export type ResultadoLote = { error?: string; confirmados?: number };
-
+export type AsignacionLote = {
+  id: string; cuenta?: string | null; sucursal_id?: string | null; turno_id?: string | null;
+  comun_confirmado?: boolean; motivo_comun?: string | null;
+};
+export type ResultadoLote = { error?: string; errores?: { id: string; texto: string }[]; confirmados?: number };
 const formaUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CAMPOS = ['cuenta', 'sucursal_id', 'turno_id', 'comun_confirmado', 'motivo_comun'] as const;
 
-function leerAsignaciones(campo: FormDataEntryValue | null): { id: string; cuenta: string }[] | null {
-  let valor: unknown;
-  try {
-    valor = JSON.parse(String(campo ?? '[]'));
-  } catch {
-    return null;
-  }
+function leerAsignaciones(campo: FormDataEntryValue | null): AsignacionLote[] | null {
+  let valor: unknown; try { valor = JSON.parse(String(campo ?? '[]')); } catch { return null; }
   if (!Array.isArray(valor) || valor.length > 5000) return null;
-  const vistos = new Set<string>();
-  const lista: { id: string; cuenta: string }[] = [];
+  const vistos = new Set<string>(), lista: AsignacionLote[] = [];
+  const uuidONulo = (v: unknown) => v === null || (typeof v === 'string' && formaUuid.test(v));
   for (const item of valor) {
     if (typeof item !== 'object' || item === null || Array.isArray(item)) return null;
-    const claves = Object.keys(item);
-    if (claves.length !== 2 || !claves.includes('id') || !claves.includes('cuenta')) return null;
-    const { id, cuenta } = item as { id?: unknown; cuenta?: unknown };
-    if (typeof id !== 'string' || typeof cuenta !== 'string' || !formaUuid.test(id) || !formaUuid.test(cuenta) || vistos.has(id)) return null;
-    vistos.add(id);
-    lista.push({ id, cuenta });
+    const it = item as Record<string, unknown>, claves = Object.keys(it);
+    if (!claves.includes('id') || claves.some((k) => k !== 'id' && !CAMPOS.includes(k as typeof CAMPOS[number]))) return null;
+    if (typeof it.id !== 'string' || !formaUuid.test(it.id) || vistos.has(it.id)) return null;
+    if (('cuenta' in it && !uuidONulo(it.cuenta)) || ('sucursal_id' in it && !uuidONulo(it.sucursal_id)) || ('turno_id' in it && !uuidONulo(it.turno_id))) return null;
+    if ('comun_confirmado' in it && typeof it.comun_confirmado !== 'boolean') return null;
+    if ('motivo_comun' in it && it.motivo_comun !== null && (typeof it.motivo_comun !== 'string' || it.motivo_comun.trim().length > 300)) return null;
+    vistos.add(it.id);
+    lista.push(Object.fromEntries([['id', it.id], ...CAMPOS.filter((k) => k in it).map((k) => [k, it[k]])]) as unknown as AsignacionLote);
   }
   return lista;
+}
+
+const cuentaEfectiva = (a: AsignacionLote | undefined, p: { contrapartida_id: string | null }) =>
+  !a || !('cuenta' in a) ? p.contrapartida_id : a.cuenta ?? null;
+
+async function mapearErrorLote(persona: Parameters<typeof consultarBandeja>[0], libro_id: string, importacion_id: string, asignaciones: AsignacionLote[], mensaje: string) {
+  try {
+    const conLinea = mensaje.match(/^La línea (\d+) \(«(.+?)»\) ([\s\S]+)$/), [bandeja, cuentas] = await Promise.all([consultarBandeja(persona, libro_id, 'pendiente'), listarCuentas(persona, libro_id)]);
+    const delLote = bandeja.propuestas.filter((p) => p.importacion_id === importacion_id && p.formato === 'planilla_generica');
+    if (conLinea) {
+      const [, linea, concepto, resto] = conLinea, p = delLote.find((x) => x.linea === Number(linea));
+      return { id: p?.id ?? '', texto: `Línea ${linea} («${concepto}»): ${resto.charAt(0).toUpperCase()}${resto.slice(1)}` };
+    }
+    const porId = new Map(asignaciones.map((a) => [a.id, a])), cuentasPorId = new Map(cuentas.map((c) => [c.id, c]));
+    const filas = delLote.map((p) => {
+      const a = porId.get(p.id), usa = (k: keyof AsignacionLote) => !!a && k in a, cuenta = cuentaEfectiva(a, p);
+      return { id: p.id, linea: p.linea, concepto: p.concepto, fecha: p.fecha, cuenta, tipo: cuenta ? cuentasPorId.get(cuenta) : undefined,
+        sucursal: usa('sucursal_id') ? a!.sucursal_id ?? null : p.sucursal_id, turno: usa('turno_id') ? a!.turno_id ?? null : p.turno_id,
+        comun: usa('comun_confirmado') ? a!.comun_confirmado ?? false : p.comun_confirmado, motivo: usa('motivo_comun') ? a!.motivo_comun ?? null : p.motivo_comun,
+        cambiaSucursal: usa('sucursal_id') && a!.sucursal_id !== p.sucursal_id, cambiaTurno: usa('turno_id') && a!.turno_id !== p.turno_id };
+    }).filter((f) => f.cuenta !== null).sort((a, b) => (a.fecha === b.fecha ? a.linea - b.linea : a.fecha < b.fecha ? -1 : 1));
+    const cerrado = mensaje.match(/período (\d{2})\/(\d{4}) está cerrado/), m = mensaje.toLowerCase();
+    const fila = (cerrado && filas.find((f) => f.fecha.slice(5, 7) === cerrado[1] && f.fecha.slice(0, 4) === cerrado[2]))
+      || ((m.includes('compra común') || m.includes('motivo')) ? filas.find((f) => f.comun && !f.motivo?.trim()) ?? filas.find((f) => f.comun && f.tipo && f.tipo.rol !== 'cmv') ?? filas.find((f) => !f.comun && Boolean(f.motivo?.trim())) : undefined)
+      || ((m.includes('ingreso o gasto') || m.includes('resultado')) ? filas.find((f) => f.tipo && f.tipo.tipo !== 'ingreso' && f.tipo.tipo !== 'egreso' && (f.sucursal !== null || f.turno !== null || f.comun || Boolean(f.motivo))) : undefined)
+      || (m.includes('sucursal') ? filas.find((f) => f.cambiaSucursal) : undefined)
+      || (m.includes('turno') ? filas.find((f) => f.cambiaTurno) : undefined);
+    return fila ? { id: fila.id, texto: `Línea ${fila.linea} («${fila.concepto}»): ${mensaje.charAt(0).toUpperCase()}${mensaje.slice(1)}` } : null;
+  } catch { return null; }
 }
 
 export async function guardarYConfirmarLote(_: ResultadoLote | null, campos: FormData): Promise<ResultadoLote> {
@@ -164,7 +194,7 @@ export async function guardarYConfirmarLote(_: ResultadoLote | null, campos: For
   const asignaciones = leerAsignaciones(campos.get('asignaciones'));
   if (!asignaciones) {
     revalidatePath('/bandeja');
-    return { error: 'Las cuentas elegidas no tienen el formato esperado. Actualizá la bandeja.' };
+    return { error: 'Las cuentas o dimensiones elegidas no tienen el formato esperado. Actualizá la bandeja.' };
   }
   if (!formaUuid.test(libro_id) || !formaUuid.test(importacion_id) || !/^[0-9a-f]{32}$/i.test(huella)) {
     revalidatePath('/bandeja');
@@ -180,12 +210,12 @@ export async function guardarYConfirmarLote(_: ResultadoLote | null, campos: For
       ]);
       const lote = bandeja.lotes_planilla?.find((l) => l.importacion_id === importacion_id);
       if (lote?.huella === huella) {
-        const porAsignar = new Map(asignaciones.map((a) => [a.id, a.cuenta]));
+        const porAsignar = new Map(asignaciones.map((a) => [a.id, a]));
         const filasLote = bandeja.propuestas.filter((p) => p.importacion_id === importacion_id
           && p.formato === 'planilla_generica');
-        const conCuenta = filasLote.filter((p) => porAsignar.has(p.id) || p.contrapartida_id !== null).length;
+        const conCuenta = filasLote.filter((p) => cuentaEfectiva(porAsignar.get(p.id), p) !== null).length;
         const enPagina = bandejaPagina.propuestas.filter((p) => p.importacion_id === importacion_id
-          && p.formato === 'planilla_generica' && (porAsignar.has(p.id) || p.contrapartida_id !== null)).length;
+          && p.formato === 'planilla_generica' && cuentaEfectiva(porAsignar.get(p.id), p) !== null).length;
         if (conCuenta > enPagina) {
           revalidatePath('/bandeja');
           return { error: `Hay ${conCuenta - enPagina} filas con cuenta en otras páginas. Volvé a confirmar todo el lote.` };
@@ -206,7 +236,8 @@ export async function guardarYConfirmarLote(_: ResultadoLote | null, campos: For
     revalidatePath('/bandeja');
     if (error instanceof ErrorOperacion) {
       if (error.codigo === 'sin_sesion') redirect('/entrar');
-      return { error: error.message };
+      const fila = await mapearErrorLote(persona, libro_id, importacion_id, asignaciones, error.message);
+      return fila ? { error: fila.texto, errores: [fila] } : { error: error.message };
     }
     return { error: 'No pudimos confirmar el lote. Probá de nuevo.' };
   }

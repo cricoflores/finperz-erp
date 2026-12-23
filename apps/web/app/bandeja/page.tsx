@@ -1,6 +1,6 @@
 import {
   consultarAlcanceLoteFudo, consultarBandeja, consultarDesvioMp, consultarPermiso, ErrorOperacion, listarCuentas,
-  listarPersonasParaSalida, listarPropuestas,
+  listarPersonasParaSalida, listarPropuestas, listarSucursales, listarTurnos,
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -198,7 +198,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   if (!activo) redirect('/');
 
   const resueltos = vista === 'resueltos';
-  const [bandeja, cuentasLibro, puedeResolver, personasSalida] = await Promise.all([
+  const [bandeja, cuentasLibro, puedeResolver, personasSalida, sucursales, turnos] = await Promise.all([
     consultarBandeja(persona, activo.libroId, resueltos ? 'confirmada' : 'pendiente', { pagina }),
     listarCuentas(persona, activo.libroId),
     consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
@@ -206,6 +206,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
       throw error;
     }),
     listarPersonasParaSalida(persona, activo.libroId).then((r) => r.personas).catch(() => []),
+    listarSucursales(persona, activo.libroId), listarTurnos(persona, activo.libroId),
   ]);
   const mes = typeof mesPedido === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(mesPedido) && !mesPedido.startsWith('0000')
     ? mesPedido : (bandeja.ultimo_mes ?? mesArgentino());
@@ -222,7 +223,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
     { etiqueta: 'Ingresos', cuentas: cuentas.filter((c) => c.tipo === 'ingreso') },
     { etiqueta: 'Activos, pasivos y patrimonio', cuentas: cuentas.filter((c) => !['egreso', 'ingreso'].includes(c.tipo) && !esCuentaDinero(c.codigo)) },
     { etiqueta: 'Otras cuentas de dinero (pase entre cuentas propias)', cuentas: cuentas.filter((c) => esCuentaDinero(c.codigo)) },
-  ].map((grupo) => ({ ...grupo, cuentas: grupo.cuentas.map(({ id, codigo, nombre }) => ({ id, codigo, nombre })) }))
+  ].map((grupo) => ({ ...grupo, cuentas: grupo.cuentas.map(({ id, codigo, nombre, tipo, rol, renglon_resultado }) => ({ id, codigo, nombre, tipo, rol: rol ?? null, renglon_resultado: renglon_resultado ?? null })) }))
     .filter((grupo) => grupo.cuentas.length > 0);
   const lotesPlanilla = new Map<string, typeof filas>();
   if (!resueltos) {
@@ -269,17 +270,19 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
           const resumen = bandeja.lotes_planilla?.find((lote) => lote.importacion_id === importacionId);
           if (!resumen) return null;
           const filasDelLote: FilaLotePlanilla[] = filasLote.map((p) => ({
-            id: p.id, fecha: enArgentino(p.fecha), motivo: p.concepto, importe: importe(p.importe_centavos, p.sentido),
+            id: p.id, linea: p.linea, fecha: enArgentino(p.fecha), motivo: p.concepto, importe: importe(p.importe_centavos, p.sentido),
             salida: p.sentido === 'salida', cuentaOrigenId: p.cuenta_origen_id, cuentaOrigen: p.cuenta_origen_nombre,
             contrapartidaId: p.contrapartida_id ?? '', sugerida: Boolean(p.regla_id),
+            sucursalId: p.sucursal_id ?? '', turnoId: p.turno_id ?? '', comunConfirmado: p.comun_confirmado, motivoComun: p.motivo_comun ?? '',
           }));
           return (
-            <LoteImportado key={`${importacionId}:${bandeja.pagina}`} libroId={activo.libroId}
+            <LoteImportado key={`${activo.libroId}:${importacionId}:${bandeja.pagina}`} libroId={activo.libroId}
               importacionId={importacionId}
               nombreArchivo={resumen.nombre_archivo}
               importadoEn={fechaHoraArgentina(resumen.importado_en)}
               pagina={bandeja.pagina} total={resumen.total} conCuenta={resumen.con_cuenta} huella={resumen.huella}
-              filas={filasDelLote} grupos={gruposCuenta} puedeResolver={puedeResolver} />
+              filas={filasDelLote} grupos={gruposCuenta} puedeResolver={puedeResolver}
+              sucursales={sucursales} turnos={turnos} />
           );
         })}
         {bandeja.total_paginas > 1 && <RangoVisible {...bandeja} />}

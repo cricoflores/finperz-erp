@@ -1,0 +1,22 @@
+/* Bandeja · lote con sucursal, turno y compra común (EERR 6b-2 · #287): hoja propia, sin tocar estilos.css. */
+.lote-tabla.lote-tabla--dim tr.lote-principal td { border-block-end: 0; padding-block: var(--space-3) var(--space-1); vertical-align: top; }
+.lote-tabla.lote-tabla--dim tr.lote-dim-fila td { border-block-end: 1px solid var(--line); padding-block: 0 var(--space-3); white-space: normal; } .lote-tabla.lote-tabla--dim tbody tr:last-child td { border-block-end: 0; }
+.lote-dims { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-4); } .lote-dim-campo { display: grid; gap: var(--space-1); min-inline-size: 0; }
+.lote-dim-campo > label, .lote-dim-etiqueta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-block-size: 1.25rem; color: var(--ink-muted); font: 500 .625rem/1rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+.lote-dim-campo--sucursal { flex: 0 1 13rem; } .lote-dim-campo--turno { flex: 0 1 12rem; } .lote-dim-campo--motivo { flex: 1 1 18rem; min-inline-size: 14rem; }
+.lote-dim-campo--motivo > label { color: var(--ink); font: 500 .8125rem/1.2rem var(--font-sans); letter-spacing: 0; text-transform: none; } .lote-dim-obligatorio { color: var(--ink-muted); font: 500 .5625rem/1rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+.lote-dim-campo select, .lote-dim-campo input[type="text"] { inline-size: 100%; min-inline-size: 0; min-block-size: 40px; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra); color: var(--ink); font: 400 .8125rem/1.2rem var(--font-sans); }
+.lote-dim-campo select:focus-visible, .lote-dim-campo input[type="text"]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; } .lote-dim-campo select:disabled, .lote-dim-campo input[type="text"]:disabled { color: var(--ink-muted); cursor: not-allowed; opacity: .85; }
+.lote-dim-campo input[aria-invalid="true"] { border-color: var(--negativo); } .lote-dim-valor { font-size: .8125rem; line-height: 1.3; overflow-wrap: anywhere; }
+.lote-dim-aviso { flex: 1 1 100%; margin: 0; color: var(--ink-muted); font-size: .8125rem; line-height: 1.25rem; } .lote-dim-aviso--alerta, .lote-dim-error { color: var(--negativo); }
+.lote-dim-error { flex: 1 1 100%; margin: 0; font-size: .75rem; line-height: 1.15rem; } .lote-alerta { display: grid; gap: 4px; } .lote-alerta p { margin: 0; }
+@media (max-width: 640px) {
+  .lote-importado .lote-tabla.lote-tabla--dim { display: block; table-layout: auto; } .lote-tabla.lote-tabla--dim tbody { display: block; }
+  .lote-tabla.lote-tabla--dim tr { display: block; padding: 0; border: 0; border-radius: 0; background: transparent; } .lote-tabla.lote-tabla--dim tr.lote-principal td { display: block; padding: 0; border: 0; text-align: left; }
+  .lote-tabla.lote-tabla--dim tr.lote-principal { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); margin-block-start: var(--space-3); padding: var(--space-3) var(--space-3) 0; border: 1px solid var(--line); border-block-end: 0; border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--piedra-raised); }
+  .lote-tabla.lote-tabla--dim td .mov-dato-etiqueta { display: block; margin-block-end: 2px; white-space: normal; } .lote-tabla.lote-tabla--dim tr.lote-principal td[data-etiqueta="Motivo"] { grid-column: 1 / -1; order: -1; font-weight: 500; }
+  .lote-tabla.lote-tabla--dim tr.lote-principal td[data-etiqueta="Cuenta contable"] { grid-column: 1 / -1; } .lote-tabla.lote-tabla--dim td > div { grid-column: auto; }
+  .lote-tabla.lote-tabla--dim tr.lote-dim-fila { margin-block-end: var(--space-3); padding: 0 var(--space-3) var(--space-3); border: 1px solid var(--line); border-block-start: 0; border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--piedra-raised); }
+  .lote-tabla.lote-tabla--dim tr.lote-dim-fila td { display: block; padding: 0; border: 0; } .lote-dims { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .lote-dim-campo--sucursal, .lote-dim-campo--turno, .lote-dim-campo--motivo { flex: none; min-inline-size: 0; }
+}
