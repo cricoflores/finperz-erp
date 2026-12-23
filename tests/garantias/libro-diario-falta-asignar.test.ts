@@ -106,9 +106,12 @@ test('una regla: Resultado, marcas, filtros sin asignar/sin turno, API y MCP', a
   const porMotivo = (motivo: string) => lista.find((a) => a.motivo === motivo)!;
   const resultadoDe = (motivo: string) => porMotivo(motivo).renglones.find((r) => r.tipo_cuenta === 'ingreso' || r.tipo_cuenta === 'egreso')!;
   for (const asiento of lista) {
-    const r = asiento.renglones.find((fila) => fila.tipo_cuenta === 'ingreso' || fila.tipo_cuenta === 'egreso')!;
-    expect(r.falta_asignar_sucursal, asiento.motivo).toBe(faltaAsignarSucursal(r.renglon_resultado, r.sucursal_id, r.comun_confirmado, 2));
-    expect(r.venta_sin_turno, asiento.motivo).toBe(esVentaSinTurno(r.renglon_resultado, r.turno_id));
+    for (const r of asiento.renglones) {
+      expect(typeof r.falta_asignar_sucursal, `${asiento.motivo} ${r.codigo}`).toBe('boolean');
+      expect(typeof r.venta_sin_turno, `${asiento.motivo} ${r.codigo}`).toBe('boolean');
+      expect(r.falta_asignar_sucursal, `${asiento.motivo} ${r.codigo}`).toBe(faltaAsignarSucursal(r.renglon_resultado, r.sucursal_id, r.comun_confirmado, 2));
+      expect(r.venta_sin_turno, `${asiento.motivo} ${r.codigo}`).toBe(esVentaSinTurno(r.renglon_resultado, r.turno_id, true));
+    }
   }
   expect(resultadoDe('Venta sin local ni turno')).toMatchObject({ falta_asignar_sucursal: true, venta_sin_turno: true });
   expect(resultadoDe('Venta en Centro sin turno')).toMatchObject({ falta_asignar_sucursal: false, venta_sin_turno: true });
@@ -190,6 +193,130 @@ test('mes cerrado usa la foto y un solo local activo no marca falta asignar', as
   expect(oct.avisos_codigos).toContain('falta_asignar_sucursal');
   expect(nov.avisos_codigos).not.toContain('falta_asignar_sucursal');
   expect(nov.avisos_codigos).toContain('ventas_sin_turno');
+});
+
+async function comprobarMes(libro: string, mes: string) {
+  const [anio, numero] = mes.split('-').map(Number);
+  const ultimo = new Date(Date.UTC(anio, numero, 0)).getUTCDate();
+  const rango = { desde: `${mes}-01`, hasta: `${mes}-${String(ultimo).padStart(2, '0')}` };
+  const col = (await consultarEstadoResultados(actorDueno, libro, { meses: [mes] })).meses[0];
+  const todos = await listarAsientos(actorDueno, libro, rango);
+  for (const asiento of todos) for (const r of asiento.renglones) {
+    expect(typeof r.falta_asignar_sucursal, `${mes} ${asiento.motivo} ${r.codigo}`).toBe('boolean');
+    expect(typeof r.venta_sin_turno, `${mes} ${asiento.motivo} ${r.codigo}`).toBe('boolean');
+  }
+  const porFalta = await listarAsientos(actorDueno, libro, { ...rango, sucursal_id: 'sin_asignar' });
+  const porTurno = await listarAsientos(actorDueno, libro, { ...rango, turno_id: 'sin_turno' });
+  const ids = (asientos: { id: string }[]) => asientos.map((a) => a.id).sort();
+  expect(ids(porFalta), `${mes} filtro contra marcas`).toEqual(
+    ids(todos.filter((a) => a.renglones.some((r) => r.falta_asignar_sucursal))),
+  );
+  expect(ids(porTurno), `${mes} filtro contra marcas`).toEqual(
+    ids(todos.filter((a) => a.renglones.some((r) => r.venta_sin_turno))),
+  );
+  const avisoFalta = col.avisos.find((a) => a.codigo === 'falta_asignar_sucursal');
+  const cuentasFalta = [...new Set(porFalta.flatMap((a) => a.renglones
+    .filter((r) => r.falta_asignar_sucursal).map((r) => r.codigo)))].sort();
+  expect(cuentasFalta, `${mes} cuentas contra aviso`).toEqual(avisoFalta ? avisoFalta.renglones : []);
+  const avisoTurno = col.avisos.find((a) => a.codigo === 'ventas_sin_turno');
+  const importeTurno = porTurno.flatMap((a) => a.renglones.filter((r) => r.venta_sin_turno))
+    .reduce((suma, r) => suma + BigInt(r.haber_centavos) - BigInt(r.debe_centavos), 0n);
+  expect(importeTurno.toString(), `${mes} importe contra aviso`).toBe(avisoTurno ? avisoTurno.importe_centavos : '0');
+  return { col, todos, porFalta, porTurno };
+}
+
+test('reversas: el par del mismo mes no marca ni filtra; en otro mes aparecen los dos', async () => {
+  const e = await crearLibro();
+  const ventaPar = await mov(e, '2026-03-02', 'Venta sin local ni turno con reversa del mismo mes', '4.1.01');
+  const reversaPar = await op<{ id: string }>(actorDueno, 'revertir_asiento', {
+    asiento_id: ventaPar.id, fecha: '2026-03-03', motivo: 'Reversa del mismo mes',
+  });
+  const marzo = await comprobarMes(e.libro, '2026-03');
+  expect(marzo.col.avisos_codigos).not.toContain('falta_asignar_sucursal');
+  expect(marzo.col.avisos_codigos).not.toContain('ventas_sin_turno');
+  expect(marzo.todos.map((a) => a.id).sort()).toEqual([ventaPar.id, reversaPar.id].sort());
+  expect(marzo.porFalta).toEqual([]);
+  expect(marzo.porTurno).toEqual([]);
+  for (const a of marzo.todos) for (const r of a.renglones) {
+    expect(r.falta_asignar_sucursal, `${a.motivo} ${r.codigo}`).toBe(false);
+    expect(r.venta_sin_turno, `${a.motivo} ${r.codigo}`).toBe(false);
+  }
+
+  const ventaOtroMes = await mov(e, '2026-04-02', 'Venta sin local ni turno con reversa en mayo', '4.1.01');
+  const reversaOtroMes = await op<{ id: string }>(actorDueno, 'revertir_asiento', {
+    asiento_id: ventaOtroMes.id, fecha: '2026-05-03', motivo: 'Reversa en otro mes',
+  });
+  const abril = await comprobarMes(e.libro, '2026-04');
+  expect(abril.col.avisos_codigos).toEqual(expect.arrayContaining(['falta_asignar_sucursal', 'ventas_sin_turno']));
+  expect(abril.porFalta.map((a) => a.id)).toEqual([ventaOtroMes.id]);
+  expect(abril.porTurno.map((a) => a.id)).toEqual([ventaOtroMes.id]);
+  expect(abril.porFalta[0].renglones.find((r) => r.codigo === '4.1.01'))
+    .toMatchObject({ falta_asignar_sucursal: true, venta_sin_turno: true });
+  const mayo = await comprobarMes(e.libro, '2026-05');
+  expect(mayo.col.avisos_codigos).toEqual(expect.arrayContaining(['falta_asignar_sucursal', 'ventas_sin_turno']));
+  expect(mayo.porFalta.map((a) => a.id)).toEqual([reversaOtroMes.id]);
+  expect(mayo.porTurno.map((a) => a.id)).toEqual([reversaOtroMes.id]);
+  expect(mayo.porFalta[0].renglones.find((r) => r.codigo === '4.1.01'))
+    .toMatchObject({ falta_asignar_sucursal: true, venta_sin_turno: true });
+});
+
+test('deducción, asiento mixto y todos los renglones booleanos, Caja y cuenta sin renglón', async () => {
+  const e = await crearLibro();
+  const [propia] = await conPostgres(async (bd) => {
+    const [creada] = await bd<{ id: string }[]>`
+      insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, activa)
+      select ${e.libro}::uuid, id, '5.3.99', 'Cuenta sin renglón inventada', 'egreso', 'deudora', 'ARS', true
+      from public.cuentas where libro_id = ${e.libro}::uuid and codigo = '5.3'
+      returning id`;
+    const [actualizada] = await bd<{ id: string; renglon_resultado: string | null }[]>`
+      update public.cuentas set renglon_resultado = null where id = ${creada.id}
+      returning id, renglon_resultado`;
+    return [actualizada];
+  });
+  expect(propia.renglon_resultado).toBeNull();
+  e.cuentas['5.3.99'] = propia.id;
+
+  const deduccion = await mov(e, '2026-07-04', 'Deducción de apps sin local ni turno', '4.1.03');
+  const julio = await comprobarMes(e.libro, '2026-07');
+  expect(julio.col.avisos.find((a) => a.codigo === 'falta_asignar_sucursal')!.renglones).toEqual(['4.1.03']);
+  expect(julio.col.avisos.find((a) => a.codigo === 'ventas_sin_turno')!.importe_centavos).toBe('-100000');
+  expect(julio.porFalta.map((a) => a.id)).toEqual([deduccion.id]);
+  expect(julio.porTurno.map((a) => a.id)).toEqual([deduccion.id]);
+  expect(julio.porFalta[0].renglones.find((r) => r.codigo === '4.1.03'))
+    .toMatchObject({ falta_asignar_sucursal: true, venta_sin_turno: true });
+
+  const mixto = await op<{ id: string }>(actorDueno, 'registrar_asiento', {
+    libro_id: e.libro, fecha: '2026-08-05', tipo: 'manual', motivo: 'Venta asignada y mercadería sin local',
+    renglones: [
+      { cuenta_id: e.cuentas['5.1.01'], debe: '100000' },
+      { cuenta_id: e.cuentas['4.1.01'], haber: '100000', sucursal_id: e.centro.id, turno_id: e.manana.id },
+    ],
+  });
+  const agosto = await comprobarMes(e.libro, '2026-08');
+  expect(agosto.col.avisos.find((a) => a.codigo === 'falta_asignar_sucursal')!.renglones).toEqual(['5.1.01']);
+  expect(agosto.col.avisos_codigos).not.toContain('ventas_sin_turno');
+  expect(agosto.porFalta.map((a) => a.id)).toEqual([mixto.id]);
+  expect(agosto.porTurno).toEqual([]);
+  expect(agosto.porFalta[0].renglones.find((r) => r.codigo === '5.1.01'))
+    .toMatchObject({ falta_asignar_sucursal: true, venta_sin_turno: false });
+  expect(agosto.porFalta[0].renglones.find((r) => r.codigo === '4.1.01'))
+    .toMatchObject({ falta_asignar_sucursal: false, venta_sin_turno: false });
+
+  const sinRenglon = await mov(e, '2026-10-04', 'Cuenta sin renglón sin local', '5.3.99');
+  const octubre = await comprobarMes(e.libro, '2026-10');
+  expect(octubre.porFalta).toEqual([]);
+  expect(octubre.porTurno).toEqual([]);
+  const filaSinRenglon = octubre.todos.find((a) => a.id === sinRenglon.id)!;
+  for (const r of filaSinRenglon.renglones) {
+    expect(r.falta_asignar_sucursal, r.codigo).toBe(false);
+    expect(r.venta_sin_turno, r.codigo).toBe(false);
+  }
+  expect(filaSinRenglon.renglones.find((r) => r.codigo === '1.1.01.01')).toMatchObject({
+    renglon_resultado: null, falta_asignar_sucursal: false, venta_sin_turno: false,
+  });
+  expect(filaSinRenglon.renglones.find((r) => r.codigo === '5.3.99')).toMatchObject({
+    renglon_resultado: null, falta_asignar_sucursal: false, venta_sin_turno: false,
+  });
 });
 
 test('paginación y totales del filtro en dos consultas fijas', async () => {

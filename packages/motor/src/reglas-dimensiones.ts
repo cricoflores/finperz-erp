@@ -7,8 +7,8 @@ const VENTAS = new Set<string>(RENGLONES_VENTA);
 const DE_SUCURSAL = new Set<string>(RENGLONES_DE_SUCURSAL);
 
 export const esRenglonVenta = (renglon: string | null) => VENTAS.has(renglon ?? '');
-export const esVentaSinTurno = (renglon: string | null, turnoId: string | null) =>
-  VENTAS.has(renglon ?? '') && turnoId === null;
+export const esVentaSinTurno = (renglon: string | null, turnoId: string | null, hayTurnos: boolean) =>
+  hayTurnos && VENTAS.has(renglon ?? '') && turnoId === null;
 export function faltaAsignarSucursal(
   renglon: string | null, sucursalId: string | null, comun: boolean, sucursalesActivas: number,
 ) {
@@ -31,15 +31,26 @@ const tieneTurnosDelMes = sql<boolean>`case when exists (select 1 from public.pe
   ), false)
   else exists (select 1 from public.turnos t where t.libro_id = a.libro_id) end`;
 
+// En Resultado, un asiento y su reversa del mismo mes ya salen solos por el neto del grupo (efecto cero).
+// Acá se excluye el par del mismo mes para que filtros y marcas del Libro diario cuenten lo mismo.
+const sinReversaDelMismoMes = sql`not exists (
+  select 1 from public.asientos par
+  where par.libro_id = a.libro_id
+    and date_trunc('month', par.fecha) = date_trunc('month', a.fecha)
+    and (par.revierte_a = a.id or par.id = a.revierte_a)
+)`;
+
 // Réplica SQL de las reglas de arriba para filtros y marcas; espera los alias a (asiento), c (cuenta) y d (dimensiones).
-export const expresionFaltaAsignarSucursal = sql<boolean>`(
-  ${activasDelMes} > 1
+export const expresionFaltaAsignarSucursal = sql<boolean>`coalesce((
+  ${sinReversaDelMismoMes}
+  and ${activasDelMes} > 1
   and d.sucursal_id is null
   and c.renglon_resultado in (${lista(RENGLONES_DE_SUCURSAL)})
   and not (c.renglon_resultado = 'cmv_mercaderia' and coalesce(d.comun_confirmado, false))
-)`;
-export const expresionVentaSinTurno = sql<boolean>`(
-  ${tieneTurnosDelMes}
+), false)`;
+export const expresionVentaSinTurno = sql<boolean>`coalesce((
+  ${sinReversaDelMismoMes}
+  and ${tieneTurnosDelMes}
   and d.turno_id is null
   and c.renglon_resultado in (${lista(RENGLONES_VENTA)})
-)`;
+), false)`;

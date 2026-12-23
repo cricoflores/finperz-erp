@@ -228,3 +228,59 @@ test('Libro diario · Falta asignar y ventas sin turno: marcas, filtros, un solo
   await expect(page).toHaveURL(/pagina=2/);
   await expect(page.getByText('Mostrando 51–54 de 54', { exact: true })).toBeVisible();
 });
+
+test('Libro diario · mes cerrado con dos sucursales y hoy una sola activa conserva el filtro al re-filtrar', async ({ page }) => {
+  test.setTimeout(120_000);
+  const base = await preparar(page);
+  const { libro, porCodigo, norte } = base;
+  const operar = async (op: string, data: object) => {
+    const res = await page.request.post(`/app/operaciones/${op}`, {
+      headers: { ...base.headers, 'Idempotency-Key': randomUUID() }, data,
+    });
+    expect(res.status(), `${op}: ${res.ok() ? '' : await res.text()}`).toBe(200);
+    return res.json();
+  };
+  await operar('registrar_asiento', {
+    libro_id: libro, fecha: '2026-10-05', tipo: 'manual', motivo: 'Venta octubre sin local', renglones: [
+      { cuenta_id: porCodigo['1.1.01.01'], debe: '1500' },
+      { cuenta_id: porCodigo['4.1.01'], haber: '1500' },
+    ],
+  });
+  const foto = await conPostgres(async (bd) => {
+    const sucursales = await bd<{ id: string; orden: number; activa: boolean }[]>`
+      select id, orden, activa from public.sucursales where libro_id = ${libro}::uuid order by orden, id`;
+    const turnos = await bd<{ id: string; orden: number; activa: boolean }[]>`
+      select id, orden, activa from public.turnos where libro_id = ${libro}::uuid order by orden, id`;
+    const [fila] = await bd<{ usuario_id: string }[]>`
+      select registrado_por as usuario_id from public.asientos
+      where libro_id = ${libro}::uuid and motivo = 'Venta octubre sin local'`;
+    return { dimensiones: { sucursales, turnos }, usuarioId: fila.usuario_id };
+  });
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`;
+    await tx`insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo,
+        preparado_canal, aprobado_por, nombre_aprobador, aprobado_en, dimensiones_cierre)
+      values (${libro}::uuid, '2026-10-01'::date, 'ok', ${foto.usuarioId}::uuid, 'persona',
+        'app', ${foto.usuarioId}::uuid, 'Titular Falta', now(), ${tx.json(foto.dimensiones)}::jsonb)`;
+  }));
+
+  await conPostgres((bd) => bd`update public.sucursales set activa=false where id=${norte.id}`);
+  try {
+    await page.goto(`/movimientos?libro=${libro}&desde=2026-10-01&hasta=2026-10-31&sucursal_id=sin_asignar`);
+    const selectSucursal = page.getByLabel('Sucursal', { exact: true });
+    await expect(page.getByRole('heading', { name: 'Asientos (1)' })).toBeVisible();
+    await expect(selectSucursal).toHaveValue('sin_asignar');
+    await expect(selectSucursal.locator('option[value="sin_asignar"]')).toHaveCount(1);
+    const filaOctubre = filaDiario(page, 'Venta octubre sin local');
+    await expect(celdaSucursal(filaOctubre).getByText('Falta asignar', { exact: true })).toHaveClass(/mov-dim-falta/);
+
+    await page.getByRole('button', { name: 'Filtrar', exact: true }).click();
+    await expect(page).toHaveURL(/sucursal_id=sin_asignar/);
+    await expect(page.getByRole('heading', { name: 'Asientos (1)' })).toBeVisible();
+    await expect(selectSucursal).toHaveValue('sin_asignar');
+    await expect(celdaSucursal(filaDiario(page, 'Venta octubre sin local')).getByText('Falta asignar', { exact: true }))
+      .toHaveClass(/mov-dim-falta/);
+  } finally {
+    await conPostgres((bd) => bd`update public.sucursales set activa=true where id=${norte.id}`);
+  }
+});

@@ -309,7 +309,7 @@ function calcularMes(
     if (esRenglonVenta(mov.renglon)) {
       const celda = celdaDeVenta(mov);
       ventasNetas += mov.efecto;
-      if (esVentaSinTurno(mov.renglon, mov.turno_id)) ventasSinTurno += mov.efecto;
+      if (esVentaSinTurno(mov.renglon, mov.turno_id, turnos.length > 0)) ventasSinTurno += mov.efecto;
       if (celda) celda.base += mov.efecto;
     }
     if (faltaAsignarSucursal(mov.renglon, mov.sucursal_id, mov.comun, sucursalesActivas.length)) {

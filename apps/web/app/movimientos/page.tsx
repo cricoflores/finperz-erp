@@ -4,6 +4,7 @@ import {
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { Fragment } from 'react';
 
 import { leerPersona } from '../../auth/sesion';
 import { DisposicionLibro } from '../disposicion-libro';
@@ -74,9 +75,10 @@ function ValoresDimension({ valores }: { valores: ValorDimension[] }) {
   return (
     <span className="mov-dim-valores">
       {valores.map((v, i) => (
-        <span key={`${v.texto}-${i}`} className={v.alerta ? 'mov-dim-falta' : undefined}>
-          {i > 0 ? ', ' : ''}{v.texto}
-        </span>
+        <Fragment key={`${v.texto}-${i}`}>
+          {i > 0 ? ', ' : ''}
+          <span className={v.alerta ? 'mov-dim-falta' : undefined}>{v.texto}</span>
+        </Fragment>
       ))}
     </span>
   );
@@ -242,7 +244,7 @@ export default async function PaginaMovimientos({
                 <select id="filtro-sucursal" name="sucursal_id" defaultValue={filtros.sucursal_id ?? ''}>
                   <option value="">Todas</option>
                   {sucursales.map((s) => <option key={s.id} value={s.id}>{s.nombre}{s.activa ? '' : ' (inactiva)'}</option>)}
-                  {sucursales.filter((s) => s.activa).length > 1 && <option value="sin_asignar">Falta asignar sucursal</option>}
+                  {(sucursales.filter((s) => s.activa).length > 1 || filtros.sucursal_id === 'sin_asignar') && <option value="sin_asignar">Falta asignar sucursal</option>}
                 </select></div>
             )}
             {hayDimensiones && turnos.length > 0 && (
