@@ -35,15 +35,15 @@
    return (
 --- a/apps/web/app/resultado/page.tsx
 +++ b/apps/web/app/resultado/page.tsx
-@@ -162,7 +162,7 @@ export default async function PaginaResultado({
-           <aside className="res-lateral">
-             <section className="bloque-tinta res-propinas" aria-labelledby="titulo-propinas">
-               <p className="etiqueta">/ Propinas cobradas :</p>
--              <h2 id="titulo-propinas" className="mov-kpi monto">{formatearCentavos(propinasCobradas, { moneda })}</h2>
-+              <h2 id="titulo-propinas" className="mov-kpi monto">{formatearCentavos(0n, { moneda })}</h2>
-               <p className="ayuda ayuda--tinta">
-                 Van a Propinas a distribuir (pasivo). No son venta: no suman a ingresos ni al resultado del mes.
-               </p>
+@@ -110,7 +110,7 @@
+         <div className="er-tarjeta-cab"><h2 id="titulo-propinas">Propinas {acumulado ? 'del período' : 'del mes'}</h2><p className="etiqueta">/ {nombrePeriodo} :</p></div>
+         <p className="ayuda">Van a Propinas a distribuir (pasivo). No son venta: no suman a los ingresos ni al resultado.{ambito && ' Son de todo el negocio: no están abiertas por sucursal ni turno.'}</p>
+         <ul className="er-lista">
+-          <li><span>Cobradas {en}</span>{importeDe(propinas.cobradas_centavos, moneda)}</li>
++          <li><span>Cobradas {en}</span>{importeDe('0', moneda)}</li>
+           <li><span>Repartidas {en}</span>{importeDe(-BigInt(propinas.repartidas_centavos), moneda)}</li>
+           <li><span>Pendiente de repartir</span>{importeDe(propinas.saldo_mes_centavos, moneda)}</li>
+         </ul>
 --- a/packages/motor/src/index.ts
 +++ b/packages/motor/src/index.ts
 @@ -797,25 +797,25 @@ export type FiltrosAsientos = z.infer<typeof filtrosAsientos>;

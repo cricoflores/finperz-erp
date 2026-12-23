@@ -129,7 +129,8 @@ test('R1.1 (#165) · desde /cierre cargo arqueos con motivo, cuadre sin motivo y
   await expect(page.getByRole('heading', { name: 'Efectivo en poder (caja), noviembre 2026' })).toBeVisible();
   await expect(page.getByText('Arqueo de caja: Vuelto mal dado')).toBeVisible();
   await page.goto(`/resultado?libro=${libroId}&mes=${mes}`);
-  const egresos = page.getByRole('table', { name: 'Gastos y egresos del mes' });
+  const egresos = page.getByRole('table', { name: 'Estado de resultados' });
+  await egresos.getByRole('button', { name: 'Diferencias de caja y redondeo' }).click();
   await expect(egresos.getByRole('row', { name: /5\.6\.01/ })).toContainText('Diferencias de caja');
   await expect(egresos.getByRole('row', { name: /5\.6\.01/ })).toContainText('− $ 500,00');
 

@@ -215,7 +215,8 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
 
   await menu.getByRole('link', { name: 'Resultado', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/resultado\\?libro=${libroId}&mes=2026-11`));
-  await expect(page.getByRole('heading', { name: 'Lo que entró y lo que salió en noviembre 2026' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Resultado del negocio' })).toBeVisible();
+  await expect(page.getByText('Estado de resultados, noviembre 2026.')).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Resultado', exact: true })).toHaveAttribute('aria-current', 'page');
 
   await menu.getByRole('link', { name: 'Cierre del mes', exact: true }).click();
