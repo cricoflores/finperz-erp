@@ -1,8 +1,10 @@
 /** Datos que la persona asocia a una columna de su planilla. */
 export type DatoPlanilla = 'fecha' | 'motivo' | 'importe' | 'cuenta';
+export type DatoPlanillaOpcional = 'sucursal' | 'turno' | 'comun' | 'comun_confirmado' | 'compra_comun' | 'marca' | 'motivo_comun'
+  | 'sucursal_id' | 'turno_id' | 'es_comun';
 
 /** Para cada dato, el `indice` de la columna elegida (el que devuelve `inspeccionarPlanilla`). */
-export type MapeoPlanilla = Readonly<Record<DatoPlanilla, number>>;
+export type MapeoPlanilla = Readonly<Record<DatoPlanilla, number>> & Readonly<Partial<Record<DatoPlanillaOpcional, number>>>;
 
 export type OpcionesPlanilla = Readonly<{
   nombre?: string;
@@ -37,6 +39,10 @@ export type FilaValida = Readonly<{
   sentido: 'entrada' | 'salida';
   importeCentavos: bigint;
   cuentaTexto: string;
+  sucursalTexto?: string;
+  turnoTexto?: string;
+  comunConfirmado?: boolean;
+  motivoComun?: string | null;
 }>;
 
 export type FilaConProblema = Readonly<{
@@ -47,6 +53,9 @@ export type FilaConProblema = Readonly<{
   /** Null si el importe no se pudo leer. */
   importeCentavosConSigno: bigint | null;
   cuentaCruda: string;
+  sucursalTexto?: string;
+  turnoTexto?: string;
+  motivoComun?: string | null;
 }>;
 
 /** En centavos. `salidas` va en positivo y `neto` es entradas menos salidas. */

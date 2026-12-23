@@ -185,7 +185,13 @@ const operacionesMcp = {
   }), (actor, d, clave) => ejecutarComando(actor, 'configurar_billetera_mp', clave, d), true),
   importar_planilla: operacion(z.strictObject({
     ...libro, nombre_archivo: z.string(), contenido_base64: z.string(),
-    mapeo: z.strictObject({ fecha: z.int(), motivo: z.int(), importe: z.int(), cuenta: z.int() }),
+    mapeo: z.strictObject({
+      fecha: z.int(), motivo: z.int(), importe: z.int(), cuenta: z.int(),
+      sucursal: z.int().optional(), turno: z.int().optional(), comun: z.int().optional(),
+      sucursal_id: z.int().optional(), turno_id: z.int().optional(), es_comun: z.int().optional(),
+      comun_confirmado: z.int().optional(), compra_comun: z.int().optional(), marca: z.int().optional(),
+      motivo_comun: z.int().optional(),
+    }),
     hoja: z.string().optional(), primera_fila_son_datos: z.boolean().optional(), incluir_lineas: z.array(z.int()).optional(),
   }), (actor, d, clave) => importarPlanilla(actor, clave, d), true),
   confirmar_lote_planilla: operacion(z.strictObject({
@@ -279,7 +285,7 @@ export const herramientasMcp = {
   editar_asiento: 'Consultá el rechazo que protege un asiento registrado al intentar editarlo.',
   borrar_asiento: 'Consultá el rechazo que protege un asiento registrado al intentar borrarlo.',
   registrar_cotizacion: 'La registración de una cotización está reservada a personas.',
-  importar_planilla: 'La importación de una planilla de movimientos está reservada a personas.',
+  importar_planilla: 'Importá movimientos desde una planilla CSV o Excel. Quedan como propuestas pendientes para que una persona los confirme.',
   confirmar_lote_planilla: 'Confirmar las filas con cuenta contable de una planilla está reservado a personas.',
   descartar_propuesta_planilla: 'Descartar una fila pendiente de una planilla está reservado a personas.',
   importar_archivo: 'La importación de un archivo está reservada a personas.',

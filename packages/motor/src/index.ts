@@ -159,8 +159,16 @@ const patronDeRegla = z.string().trim().toLowerCase().min(2).max(120);
 // R0-A · cuestionario de entrada. Los importes no aparecen; los porcentajes viajan en centésimos enteros.
 const textoCorto = (maximo: number) => z.string().trim().min(1).max(maximo);
 const columnaPlanilla = z.int().min(0).max(49);
+const mapeoPlanilla = z.strictObject({
+  fecha: columnaPlanilla, motivo: columnaPlanilla, importe: columnaPlanilla, cuenta: columnaPlanilla,
+  sucursal: columnaPlanilla.optional(), turno: columnaPlanilla.optional(),
+  sucursal_id: columnaPlanilla.optional(), turno_id: columnaPlanilla.optional(),
+  comun: columnaPlanilla.optional(), comun_confirmado: columnaPlanilla.optional(),
+  compra_comun: columnaPlanilla.optional(), marca: columnaPlanilla.optional(), es_comun: columnaPlanilla.optional(),
+  motivo_comun: columnaPlanilla.optional(),
+});
 const lecturaPlanilla = z.strictObject({
-  mapeo: z.strictObject({ fecha: columnaPlanilla, motivo: columnaPlanilla, importe: columnaPlanilla, cuenta: columnaPlanilla }),
+  mapeo: mapeoPlanilla,
   hoja: z.string().min(1).max(200).optional(),
   primera_fila_son_datos: z.boolean().default(false),
 });
@@ -299,7 +307,11 @@ const datosGuardarLotePlanilla = z.strictObject({
   libro_id: identificador,
   importacion_id: identificador,
   huella: z.string().regex(/^[0-9a-f]{32}$/i),
-  asignaciones: z.array(z.strictObject({ id: identificador, cuenta: identificador })).max(5000),
+  asignaciones: z.array(z.strictObject({
+    id: identificador, cuenta: identificador.nullable().optional(),
+    sucursal_id: identificador.nullable().optional(), turno_id: identificador.nullable().optional(),
+    comun_confirmado: z.boolean().optional(), motivo_comun: z.string().trim().max(300).nullable().optional(),
+  })).max(5000),
   propuestas: z.array(identificador).min(1).max(5000).optional(),
 }).transform((datos) => ({
   ...datos,
@@ -496,6 +508,10 @@ const datosComando = {
       importe: centavos.nullable(),
       cuenta: z.string().max(301), // el lector recorta a 300 y suma «…»
       motivo: z.string().min(1).nullable(),
+      sucursal: z.string().max(301).nullable().optional(),
+      turno: z.string().max(301).nullable().optional(),
+      comun_confirmado: z.boolean().nullable().optional(),
+      motivo_comun: z.string().max(1000).nullable().optional(),
     })).max(5000),
   }),
   confirmar_lote_planilla: z.strictObject({
@@ -1699,6 +1715,12 @@ type FilaPropuesta = {
   beneficiario_retiro_id: string | null;
   clasificacion_retiro: 'retiro' | 'anticipo_utilidades' | 'prestamo' | 'sueldo' | null;
   persona_nombre: string | null;
+  sucursal_id: string | null;
+  sucursal_nombre: string | null;
+  turno_id: string | null;
+  turno_nombre: string | null;
+  comun_confirmado: boolean;
+  motivo_comun: string | null;
 };
 
 export type OpcionSalidaPersona = {
@@ -1782,7 +1804,7 @@ export function listarPersonasParaSalida(usuario: ActorOperacion, id: string): P
   });
 }
 
-const SELECCION_PROPUESTAS = sql`
+const seleccionPropuestas = (conDimensiones: boolean) => sql`
       select p.id, p.importacion_id, p.linea, p.fecha::text as fecha, p.concepto, p.sentido,
         p.importe::text as importe_centavos, p.cuenta_origen_id, p.contrapartida_id, c.codigo as contrapartida_codigo,
         origen.codigo as cuenta_origen_codigo, origen.nombre as cuenta_origen_nombre, c.nombre as contrapartida_nombre,
@@ -1795,6 +1817,8 @@ const SELECCION_PROPUESTAS = sql`
         p.fudo_detalle, p.cliente_cuenta_id, p.descartada,
         p.socio_id, p.beneficiario_retiro_id, p.clasificacion_retiro,
         coalesce(sp.nombre, bp.nombre) as persona_nombre
+        ${conDimensiones ? sql`, p.sucursal_id, suc.nombre as sucursal_nombre, p.turno_id, tur.nombre as turno_nombre,
+        p.comun_confirmado, p.motivo_comun` : sql``}
       from public.propuestas p
         left join public.importaciones i on i.id = p.importacion_id
         left join public.cuentas origen on origen.id = p.cuenta_origen_id
@@ -1803,6 +1827,8 @@ const SELECCION_PROPUESTAS = sql`
         left join public.medios_pago mp on mp.id = p.medio_pago_id
         left join public.socios sp on sp.id = p.socio_id
         left join public.beneficiarios_retiros bp on bp.id = p.beneficiario_retiro_id
+        ${conDimensiones ? sql`left join public.sucursales suc on suc.id = p.sucursal_id and suc.libro_id = p.libro_id
+        left join public.turnos tur on tur.id = p.turno_id and tur.libro_id = p.libro_id` : sql``}
 `;
 
 function mapearPropuestas(filas: FilaPropuesta[]) {
@@ -1859,7 +1885,7 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     const resultado = await sql<FilaPropuesta>`
-      ${SELECCION_PROPUESTAS}
+      ${seleccionPropuestas(false)}
       where p.libro_id = ${libroId}::uuid
         and not p.descartada
         and (${filtro}::text is null or p.estado = ${filtro}::text)
@@ -1904,7 +1930,7 @@ export function consultarBandeja(
         coalesce((
           select jsonb_agg(x)
           from (
-            ${SELECCION_PROPUESTAS}
+            ${seleccionPropuestas(true)}
             where p.libro_id = ${libroId}::uuid
               and not p.descartada
               and p.estado = ${filtro}::text
@@ -1925,7 +1951,9 @@ export function consultarBandeja(
               count(*)::int as total,
               count(*) filter (where p.contrapartida_id is not null)::int as con_cuenta,
               count(*) filter (where p.contrapartida_id is null)::int as sin_asignar,
-              md5(string_agg(p.id::text || ':' || coalesce(p.contrapartida_id::text, '-'), ',' order by p.id)) as huella
+              md5(string_agg(concat_ws(':', p.id::text, coalesce(p.contrapartida_id::text, '-'),
+                coalesce(p.sucursal_id::text, '-'), coalesce(p.turno_id::text, '-'), p.comun_confirmado::text,
+                coalesce(p.motivo_comun, '-')), ',' order by p.id)) as huella
             from public.propuestas p join public.importaciones i on i.id = p.importacion_id
             where p.libro_id = ${libroId}::uuid and p.estado = 'pendiente' and not p.descartada
               and i.libro_id = ${libroId}::uuid and i.formato = 'planilla_generica' and ${filtro}::text = 'pendiente'
@@ -2162,41 +2190,69 @@ const pedidoVistaPlanilla = pedidoPlanilla.partial({ mapeo: true });
 type FilaAnalizada = {
   linea: number; estado: 'lista' | 'ya_importada' | 'repetida_en_archivo' | 'con_problema'; motivo: string | null;
   igual_a: number | null; entra: boolean; cuenta_id: string | null; contrapartida_id: string | null; regla_id: string | null;
+  sucursal_id: string | null; turno_id: string | null; comun_confirmado: boolean; motivo_comun: string | null;
+};
+
+type FilaPlanilla = {
+  linea: number; fecha: string; concepto: string; cuenta: string; motivo: string | null; firmado: bigint | null;
+  sucursal?: string; turno?: string; comun_confirmado?: boolean; motivo_comun?: string | null;
 };
 
 // El archivo se lee acá, fuera de la base (G8). Viajan todas las filas: la base suma los motivos que dependen del libro.
-function leerPlanilla(bytes: Uint8Array, pedido: z.output<typeof pedidoPlanilla>) {
+function leerPlanilla(bytes: Uint8Array, pedido: z.output<typeof pedidoPlanilla>): FilaPlanilla[] {
   const { mapeo, hoja, primera_fila_son_datos: primeraFilaSonDatos } = pedido;
   const { validas, conProblema } = leerPlanillaMovimientos(bytes, mapeo, { nombre: pedido.nombre_archivo, hoja, primeraFilaSonDatos });
   return [
     ...validas.map((f) => ({
       linea: f.linea, fecha: f.fecha, concepto: f.concepto, cuenta: f.cuentaTexto, motivo: null,
       firmado: f.sentido === 'entrada' ? f.importeCentavos : -f.importeCentavos,
+      ...(f.sucursalTexto !== undefined ? { sucursal: f.sucursalTexto } : {}),
+      ...(f.turnoTexto !== undefined ? { turno: f.turnoTexto } : {}),
+      ...(f.comunConfirmado !== undefined ? { comun_confirmado: f.comunConfirmado } : {}),
+      ...(f.motivoComun !== undefined ? { motivo_comun: f.motivoComun } : {}),
     })),
     ...conProblema.map((f) => ({
       linea: f.linea, fecha: f.fechaCruda, concepto: f.conceptoCrudo, cuenta: f.cuentaCruda, motivo: f.motivo,
       firmado: f.importeCentavosConSigno,
+      ...(f.sucursalTexto !== undefined ? { sucursal: f.sucursalTexto } : {}),
+      ...(f.turnoTexto !== undefined ? { turno: f.turnoTexto } : {}),
+      ...(f.motivoComun !== undefined ? { motivo_comun: f.motivoComun } : {}),
     })),
   ].sort((a, b) => a.linea - b.linea);
 }
 
-type FilaPlanilla = ReturnType<typeof leerPlanilla>[number];
-
 function filasParaLaBase(filas: readonly FilaPlanilla[]) {
-  return filas.map(({ linea, fecha, concepto, cuenta, motivo, firmado }) => (motivo !== null || firmado === null
-    ? { linea, fecha: null, concepto: null, sentido: null, importe: null, cuenta, motivo }
-    : {
-      linea, fecha, concepto, sentido: firmado > 0n ? 'entrada' : 'salida',
-      importe: (firmado > 0n ? firmado : -firmado).toString(), cuenta, motivo,
-    }));
+  return filas.map(({ linea, fecha, concepto, cuenta, motivo, firmado, sucursal, turno, comun_confirmado, motivo_comun }) => {
+    const dims = {
+      ...(sucursal !== undefined ? { sucursal } : {}),
+      ...(turno !== undefined ? { turno } : {}),
+      ...(comun_confirmado !== undefined ? { comun_confirmado } : {}),
+      ...(motivo_comun !== undefined ? { motivo_comun } : {}),
+    };
+    return motivo !== null || firmado === null
+      ? { linea, fecha: null, concepto: null, sentido: null, importe: null, cuenta, motivo, ...dims }
+      : {
+        linea, fecha, concepto, sentido: firmado > 0n ? 'entrada' : 'salida',
+        importe: (firmado > 0n ? firmado : -firmado).toString(), cuenta, motivo, ...dims,
+      };
+  });
 }
 
 /** Une lo leído con el análisis de la base. Los totales se suman en centavos enteros (G6) y salen como texto. */
 function detallarPlanilla(filas: readonly FilaPlanilla[], analisis: readonly FilaAnalizada[]) {
   const porLinea = new Map(analisis.map((fila) => [fila.linea, fila]));
-  const detalle = filas.map(({ firmado, ...fila }) => ({
-    ...fila, ...porLinea.get(fila.linea)!, importe_centavos: firmado === null ? null : firmado.toString(),
-  }));
+  const detalle = filas.map(({ firmado, ...fila }) => {
+    const analizada = porLinea.get(fila.linea)!;
+    if ('sucursal' in fila || 'turno' in fila || 'comun_confirmado' in fila || 'motivo_comun' in fila) {
+      return { ...fila, ...analizada, importe_centavos: firmado === null ? null : firmado.toString() };
+    }
+    const anterior: Partial<FilaAnalizada> = { ...analizada };
+    delete anterior.sucursal_id;
+    delete anterior.turno_id;
+    delete anterior.comun_confirmado;
+    delete anterior.motivo_comun;
+    return { ...fila, ...anterior, importe_centavos: firmado === null ? null : firmado.toString() };
+  });
   const sumar = (entra: boolean) => {
     let entradas = 0n;
     let salidas = 0n;
@@ -2231,7 +2287,8 @@ export async function previsualizarImportacionPlanilla(usuario: ActorOperacion, 
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     if (!filas) return [];
     const consulta = await sql<FilaAnalizada>`
-      select linea, estado, motivo, igual_a, entra, cuenta_id, contrapartida_id, regla_id from public.analizar_planilla(
+      select linea, estado, motivo, igual_a, entra, cuenta_id, contrapartida_id, regla_id,
+        sucursal_id, turno_id, comun_confirmado, motivo_comun from public.analizar_planilla(
         ${pedido.libro_id}::uuid, ${JSON.stringify(filasParaLaBase(filas))}::text::jsonb, ${pedido.incluir_lineas}::integer[])
     `.execute(tx);
     return consulta.rows;
