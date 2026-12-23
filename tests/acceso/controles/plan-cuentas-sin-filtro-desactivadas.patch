@@ -1,0 +1,11 @@
+--- a/apps/web/app/plan-de-cuentas/vista-plan-cuentas.tsx
++++ b/apps/web/app/plan-de-cuentas/vista-plan-cuentas.tsx
+@@ -73,7 +73,7 @@
+     if (guardado !== undefined) return guardado;
+     let resultado: boolean;
+     if (!esGrupo(c)) {
+-      resultado = (verInactivas || c.activa) && (forzar || q === '' || coincide(c));
++      resultado = forzar || q === '' || coincide(c);
+     } else {
+       const ch = hijos.get(c.id) ?? [];
+       if (forzar || q === '' || coincide(c)) {
