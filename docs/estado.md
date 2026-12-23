@@ -150,7 +150,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 
 ## Lo que sigue
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
-   - **Base de prueba pendiente de Cristian:** falta correr «Actualizar base de pruebas» en `main`. La última actualización fue la corrida 51145091712 sobre `a54258c` (22/12, 19:09 UTC), que aplicó `20261224110000_lote_planilla_atomico.sql` (#253). Esa corrida aplicará `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256) y `20261224140000_entrada_dimensiones.sql` (#261); cuando se mergee #273 se suma `20261224170000_planilla_dimensiones.sql`.
+   - **Base de prueba pendiente de Cristian:** falta correr «Actualizar base de pruebas» en `main`. La última actualización fue la corrida 51145091712 sobre `a54258c` (22/12, 19:09 UTC), que aplicó `20261224110000_lote_planilla_atomico.sql` (#253). La próxima corrida, que todavía no se hizo, aplicará `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256) y `20261224140000_entrada_dimensiones.sql` (#261); cuando se mergee #273 se suma `20261224170000_planilla_dimensiones.sql`.
    - Su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
    - Regla general: cada vez que entran migraciones nuevas hay que volver a correr ese action antes de probar (lo corre Cristian: el CTO no tiene permiso de `actions: write`).
 2. **Orden nuevo de Cristian (20/12/2026):** antes de los importadores de extractos de R2, se trabaja para que el ERP **se pueda usar a mano**. Los importadores se suman **de a uno** después. La primera ficha de ese tramo es el **menú lateral en la app real** (#180), que reemplaza los botones píldora del Inicio.
@@ -177,7 +177,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Prueba:**
   - Supabase finperz-prueba (pooler `aws-0-sa-east-1`) y Vercel finperz.vercel.app.
   - Alta solo por invitación (trigger `registro_solo_invitacion`).
-  - Base de prueba: pendiente de que Cristian corra «Actualizar base de pruebas» en `main`. La última actualización fue la corrida 51145091712 sobre `a54258c` (22/12, 19:09 UTC, ya con `--include-all`), que aplicó `20261224110000_lote_planilla_atomico.sql` (#253). Esa corrida aplica `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256) y `20261224140000_entrada_dimensiones.sql` (#261); cuando se mergee #273 se suma `20261224170000_planilla_dimensiones.sql`.
+  - Base de prueba: pendiente de que Cristian corra «Actualizar base de pruebas» en `main`. La última actualización fue la corrida 51145091712 sobre `a54258c` (22/12, 19:09 UTC, ya con `--include-all`), que aplicó `20261224110000_lote_planilla_atomico.sql` (#253). La próxima corrida, que todavía no se hizo, aplicará `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256) y `20261224140000_entrada_dimensiones.sql` (#261); cuando se mergee #273 se suma `20261224170000_planilla_dimensiones.sql`.
 - **El proyecto de Supabase de Raus no se toca.**
 - **Repositorio público** desde el 17/12: Actions es gratis.
   - Activados el secret scanning y la push protection.
