@@ -33,7 +33,7 @@ const tieneTurnosDelMes = sql<boolean>`case when exists (select 1 from public.pe
 
 // El orden importa: primero las condiciones baratas en memoria y al final las subconsultas correlacionadas.
 // En Resultado, un asiento y su reversa del mismo mes ya salen solos por el neto del grupo (efecto cero).
-const sinReversaDelMismoMes = sql`(
+export const sinReversaDelMismoMes = sql`(
   not exists (
     select 1 from public.asientos rev
     where rev.libro_id = a.libro_id

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { ActorOperacion } from './auth';
 import { ErrorOperacion } from './errores';
 import { dividirRedondeado, porcentajeDecimas } from './inicio';
-import { esRenglonVenta, esVentaSinTurno, faltaAsignarSucursal } from './reglas-dimensiones';
+import { esRenglonVenta, esVentaSinTurno, faltaAsignarSucursal, sinReversaDelMismoMes } from './reglas-dimensiones';
 import { validarEntrada as validar } from './validacion';
 
 // Código, nombre, sección y signo con el que se muestra cada renglón, en el orden del informe.
@@ -105,7 +105,24 @@ type FilaContexto = Catalogo & {
   pendientes: { mes: string; cantidad: number }[];
   propinas: { mes: string; importes: Propinas }[];
   activos: { mes: string; saldo_centavos: string }[];
+  compras_comunes: CompraComunResultado[];
 };
+export type DimensionUsada = { id: string; nombre: string };
+export type AporteCelda = { sucursal_id: string | null; turno_id: string | null; importe_centavos: string };
+export type AporteFila = { sucursal_id: string | null; total_centavos: string; celdas: AporteCelda[] };
+export type AporteColumna = { turno_id: string | null; total_centavos: string };
+export type AportesResultado = {
+  filas: AporteFila[];
+  columnas: AporteColumna[];
+  total_centavos: string;
+  sin_repartir_centavos: string;
+};
+export type DetalleComunResultado = {
+  mes: string; cuenta_id: string; codigo: string; nombre: string;
+  sucursal_id: string | null; turno_id: string | null;
+  importe_base_centavos: string; parte_centavos: string; partes_iguales: boolean;
+};
+export type CompraComunResultado = { mes: string; cantidad: number; importe_neto_centavos: string };
 type FilaMovimiento = {
   mes: string;
   cuenta_id: string; codigo: string; nombre: string; nombre_original: string | null;
@@ -141,6 +158,8 @@ export type ColumnaEstadoResultados = {
   sin_repartir_centavos: string;
   propinas: Propinas;
   avisos: AvisoResultado[]; avisos_codigos: string[];
+  sucursales_usadas: DimensionUsada[];
+  turnos_usados: DimensionUsada[];
 };
 type ColumnaAcumulada = ColumnaEstadoResultados & { desde: string; hasta: string };
 export type EstadoResultados = {
@@ -149,6 +168,9 @@ export type EstadoResultados = {
   sucursales: Sucursal[]; turnos: Turno[];
   meses: ColumnaEstadoResultados[];
   acumulado?: ColumnaAcumulada;
+  aportes: AportesResultado;
+  compras_comunes: CompraComunResultado[];
+  detalle_comun?: DetalleComunResultado[];
 };
 
 const uuid = z.uuid();
@@ -194,6 +216,16 @@ type DatosColumna = {
   mes: string; estadoPeriodo: string; pendientes: number; propinas: Propinas;
   valores: Map<string, Valor>; cuentas: Map<string, CuentaValor>;
   sinRepartir: bigint; avisos: AvisoResultado[];
+  sucursalesUsadas: DimensionUsada[]; turnosUsadas: DimensionUsada[];
+};
+type AportesMes = {
+  valores: Map<string, bigint>;
+  sucursales: (string | null)[];
+  turnos: (string | null)[];
+  sinRepartir: bigint;
+};
+type MesCalculado = {
+  columna: ColumnaEstadoResultados; aportes: AportesMes; detalleComun: DetalleComunResultado[];
 };
 
 function armarColumna(datos: DatosColumna, sinFiltro: boolean): ColumnaEstadoResultados {
@@ -246,6 +278,8 @@ function armarColumna(datos: DatosColumna, sinFiltro: boolean): ColumnaEstadoRes
     propinas: datos.propinas,
     avisos,
     avisos_codigos: avisos.map((a) => a.codigo),
+    sucursales_usadas: datos.sucursalesUsadas,
+    turnos_usados: datos.turnosUsadas,
   };
 }
 
@@ -257,7 +291,7 @@ const importeNatural = (mov: Movimiento) => (
 function calcularMes(
   mes: string, periodo: Periodo | undefined, movimientos: Movimiento[],
   vivo: Catalogo, filtro: Filtro, extras: Extras,
-): ColumnaEstadoResultados {
+): MesCalculado {
   const movs = movimientos.filter((mov) => mov.efecto !== 0n);
   const catalogo = catalogoEfectivo(periodo, vivo);
   const { sucursales, turnos } = catalogo;
@@ -266,6 +300,12 @@ function calcularMes(
   const celdas = crearCeldas(catalogo);
   const celdaPorClave = new Map(celdas.map((c) => [c.clave, c]));
   const sinFiltro = !filtro.sucursal && !filtro.turno;
+  const usadas = (dimensiones: Dimension[], vivos: { id: string; nombre: string }[]): DimensionUsada[] =>
+    dimensiones.filter((d) => d.activa).map((d) => ({
+      id: d.id, nombre: vivos.find((v) => v.id === d.id)?.nombre ?? d.id,
+    }));
+  const sucursalesUsadas = usadas(sucursales, vivo.sucursales);
+  const turnosUsadas = usadas(turnos, vivo.turnos);
 
   const valores = new Map<string, Valor>();
   const cuentas = new Map<string, CuentaValor>();
@@ -280,9 +320,12 @@ function calcularMes(
     cuentas.set(clave, cuenta);
     return [valor, cuenta];
   };
+  const aportesCelda = new Map<string, bigint>(celdas.map((c) => [c.clave, 0n]));
+  const celdaEnFiltro = (celda: Celda) => (!filtro.sucursal || celda.sucursal_id === filtro.sucursal)
+    && (!filtro.turno || celda.turno_id === (filtro.turno === 'sin_turno' ? null : filtro.turno));
   const sumarEnCelda = (mov: Movimiento, celda: Celda, monto: bigint, parte: 'propio' | 'repartido') => {
-    if (filtro.sucursal && celda.sucursal_id !== filtro.sucursal) return;
-    if (filtro.turno && celda.turno_id !== (filtro.turno === 'sin_turno' ? null : filtro.turno)) return;
+    aportesCelda.set(celda.clave, (aportesCelda.get(celda.clave) ?? 0n) + monto);
+    if (!celdaEnFiltro(celda)) return;
     for (const destino of destinos(mov)) destino[parte] += monto;
   };
   const sumarSinRepartir = (mov: Movimiento) => {
@@ -300,6 +343,7 @@ function calcularMes(
 
   let ventasNetas = 0n;
   let ventasSinTurno = 0n;
+  let hayVentas = false;
   const naturalPorNombre = new Map<string, bigint>();
   const sinSucursal = new Set<string>();
   const sinRenglon = new Map<string, { codigo: string; nombre: string; importe: bigint }>();
@@ -307,6 +351,7 @@ function calcularMes(
     const original = mov.nombre_original ?? mov.nombre;
     naturalPorNombre.set(original, (naturalPorNombre.get(original) ?? 0n) + importeNatural(mov));
     if (esRenglonVenta(mov.renglon)) {
+      hayVentas = true;
       const celda = celdaDeVenta(mov);
       ventasNetas += mov.efecto;
       if (esVentaSinTurno(mov.renglon, mov.turno_id, turnos.length > 0)) ventasSinTurno += mov.efecto;
@@ -334,6 +379,7 @@ function calcularMes(
       .filter((c) => c !== undefined);
   };
   const alcancesIguales = new Set<string>();
+  const detalleComun: DetalleComunResultado[] = [];
   for (const mov of movs) {
     const venta = esRenglonVenta(mov.renglon);
     if (venta ? ventaUbicada(mov) : mov.sucursal_id !== null && mov.turno_id !== null) {
@@ -358,6 +404,15 @@ function calcularMes(
       && (!filtro.turno || mov.turno_id === filtro.turno);
     const cuotas = repartirCentavos(mov.efecto, elegidas.map((c) => (conVentas.length > 0 ? c.base : 1n)));
     elegidas.forEach((celda, i) => sumarEnCelda(mov, celda, cuotas[i], esPropio ? 'propio' : 'repartido'));
+    if (!esPropio && elegidas.some(celdaEnFiltro)) {
+      const parte = elegidas.reduce((suma, celda, i) => (celdaEnFiltro(celda) ? suma + cuotas[i] : suma), 0n);
+      detalleComun.push({
+        mes, cuenta_id: mov.cuenta_id, codigo: mov.codigo, nombre: mov.nombre,
+        sucursal_id: mov.sucursal_id, turno_id: mov.turno_id,
+        importe_base_centavos: mov.efecto.toString(), parte_centavos: parte.toString(),
+        partes_iguales: conVentas.length === 0,
+      });
+    }
   }
 
   const avisos: AvisoResultado[] = [];
@@ -381,7 +436,10 @@ function calcularMes(
         { importe_centavos });
     }
   }
-  if (ventasNetas <= 0n && movs.length > 0) avisar('mes_sin_ventas', 'El mes no tuvo ventas.');
+  if (movs.length > 0) {
+    if (!hayVentas) avisar('mes_sin_ventas', 'El mes no tuvo ventas.');
+    else if (ventasNetas <= 0n) avisar('ventas_netas_no_positivas', 'Las ventas del mes no superan los descuentos.');
+  }
   if (alcancesIguales.size > 0) {
     const alcances = [...alcancesIguales].sort();
     avisar('reparto_partes_iguales', 'Se repartió en partes iguales porque no hubo ventas en el alcance.', { alcances });
@@ -411,7 +469,64 @@ function calcularMes(
   }
   const { pendientes, propinas } = extras;
   const estadoPeriodo = periodo?.estado ?? 'abierto';
-  return armarColumna({ mes, estadoPeriodo, pendientes, propinas, valores, cuentas, sinRepartir, avisos }, sinFiltro);
+  const columna = armarColumna({
+    mes, estadoPeriodo, pendientes, propinas, valores, cuentas, sinRepartir, avisos, sucursalesUsadas, turnosUsadas,
+  }, sinFiltro);
+  const valorAporte = (c: Celda) => aportesCelda.get(c.clave) ?? 0n;
+  const sucursalesAporte = sucursales.length === 0
+    ? (celdas.length > 0 ? [null] : [])
+    : sucursales.filter((s) => s.activa || celdas.some((c) => c.sucursal_id === s.id && valorAporte(c) !== 0n))
+      .map((s) => s.id);
+  const haySinTurno = celdas.some((c) => c.turno_id === null && valorAporte(c) !== 0n);
+  const turnosAporte: (string | null)[] = [
+    ...turnos.filter((t) => t.activa || celdas.some((c) => c.turno_id === t.id && valorAporte(c) !== 0n))
+      .map((t) => t.id),
+    ...(haySinTurno ? [null] : []),
+  ];
+  return {
+    columna,
+    aportes: {
+      valores: new Map(celdas.map((c) => [c.clave, valorAporte(c)])),
+      sucursales: sucursalesAporte, turnos: turnosAporte, sinRepartir,
+    },
+    detalleComun,
+  };
+}
+
+function sumarAportes(meses: { mes: string; aportes: AportesMes }[], meta: Catalogo): AportesResultado {
+  const valores = new Map<string, bigint>();
+  const filas = new Set<string | null>();
+  const turnos = new Set<string | null>();
+  let sinRepartir = 0n;
+  for (const { aportes } of meses) {
+    for (const id of aportes.sucursales) filas.add(id);
+    for (const id of aportes.turnos) turnos.add(id);
+    for (const [clave, valor] of aportes.valores) valores.set(clave, (valores.get(clave) ?? 0n) + valor);
+    sinRepartir += aportes.sinRepartir;
+  }
+  const ordenSucursal = new Map(meta.sucursales.map((s, i) => [s.id, i]));
+  const ordenTurno = new Map(meta.turnos.map((t, i) => [t.id, i]));
+  const ordenar = (ids: Set<string | null>, orden: Map<string, number>) => [...ids].sort((a, b) => {
+    if (a === null) return b === null ? 0 : 1;
+    if (b === null) return -1;
+    return (orden.get(a) ?? 9999) - (orden.get(b) ?? 9999) || a.localeCompare(b);
+  });
+  const idsSucursales = ordenar(filas, ordenSucursal);
+  const idsTurnos = ordenar(turnos, ordenTurno);
+  const importe = (s: string | null, t: string | null) => valores.get(claveCelda(s, t)) ?? 0n;
+  const totalFila = (s: string | null) => idsTurnos.reduce((suma, t) => suma + importe(s, t), 0n);
+  const totalColumna = (t: string | null) => idsSucursales.reduce((suma, s) => suma + importe(s, t), 0n);
+  const filasAporte = idsSucursales.map((s) => ({
+    sucursal_id: s,
+    total_centavos: totalFila(s).toString(),
+    celdas: idsTurnos.map((t) => ({ sucursal_id: s, turno_id: t, importe_centavos: importe(s, t).toString() })),
+  }));
+  return {
+    filas: filasAporte,
+    columnas: idsTurnos.map((t) => ({ turno_id: t, total_centavos: totalColumna(t).toString() })),
+    total_centavos: filasAporte.reduce((suma, f) => suma + BigInt(f.total_centavos), 0n).toString(),
+    sin_repartir_centavos: sinRepartir.toString(),
+  };
 }
 
 function acumular(columnas: ColumnaEstadoResultados[], sinFiltro: boolean): ColumnaAcumulada {
@@ -435,6 +550,11 @@ function acumular(columnas: ColumnaEstadoResultados[], sinFiltro: boolean): Colu
   }
   const total = (leer: (c: ColumnaEstadoResultados) => string) =>
     columnas.reduce((suma, c) => suma + BigInt(leer(c)), 0n);
+  const usadas = (leer: (c: ColumnaEstadoResultados) => DimensionUsada[]) => {
+    const mapa = new Map<string, DimensionUsada>();
+    for (const columna of columnas) for (const d of leer(columna)) if (!mapa.has(d.id)) mapa.set(d.id, d);
+    return [...mapa.values()];
+  };
   const base = armarColumna({
     mes: 'acumulado', estadoPeriodo: 'acumulado',
     pendientes: columnas.reduce((suma, c) => suma + c.propuestas_pendientes_mes, 0),
@@ -444,6 +564,7 @@ function acumular(columnas: ColumnaEstadoResultados[], sinFiltro: boolean): Colu
       saldo_mes_centavos: total((c) => c.propinas.saldo_mes_centavos).toString(),
     },
     valores, cuentas, sinRepartir: total((c) => c.sin_repartir_centavos), avisos: [],
+    sucursalesUsadas: usadas((c) => c.sucursales_usadas), turnosUsadas: usadas((c) => c.turnos_usados),
   }, sinFiltro);
   return { ...base, desde: columnas[0].mes, hasta: columnas[columnas.length - 1].mes };
 }
@@ -515,7 +636,25 @@ export function consultaContextoResultado(libroId: string, meses: readonly strin
             and a.fecha < (m.mes + interval '1 month')::date
         ), 0)::text))
         from unnest(${dias}::date[]) m(mes)
-      ), '[]'::jsonb) as activos
+      ), '[]'::jsonb) as activos,
+      coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'mes', to_char(m.mes, 'YYYY-MM'), 'cantidad', coalesce(x.cantidad, 0),
+          'importe_neto_centavos', coalesce(x.importe_neto_centavos, '0')
+        ) order by m.mes)
+        from unnest(${dias}::date[]) m(mes)
+        left join lateral (
+          select count(*)::int as cantidad, coalesce(sum(r.debe - r.haber), 0)::text as importe_neto_centavos
+          from public.renglones r
+            join public.asientos a on a.id = r.asiento_id
+            join public.cuentas c on c.id = r.cuenta_id
+            left join public.renglones_dimensiones d on d.renglon_id = r.id
+          where a.libro_id = l.id and c.renglon_resultado = 'cmv_mercaderia'
+            and coalesce(d.comun_confirmado, false)
+            and date_trunc('month', a.fecha)::date = m.mes
+            and ${sinReversaDelMismoMes}
+        ) x on true
+      ), '[]'::jsonb) as compras_comunes
     from public.libros l where l.id = ${libroId}::uuid
   `;
 }
@@ -560,7 +699,7 @@ export async function consultarEstadoResultados(
     const { rows } = await consultaMovimientosResultado(libroId, meses).execute(tx);
     const movimientos = rows.map((fila): Movimiento => ({ ...fila, efecto: BigInt(fila.efecto_centavos) }));
 
-    const columnas = meses.map((mes) => {
+    const calculados = meses.map((mes) => {
       const deEsteMes = (fila: { mes: string }) => fila.mes === mes;
       return calcularMes(mes, meta.periodos.find(deEsteMes), movimientos.filter(deEsteMes), meta, filtro, {
         pendientes: meta.pendientes.find(deEsteMes)?.cantidad ?? 0,
@@ -568,11 +707,23 @@ export async function consultarEstadoResultados(
         activoSaldo: BigInt(meta.activos.find(deEsteMes)?.saldo_centavos ?? '0'),
       });
     });
+    const columnas = calculados.map((c) => c.columna);
+    const conFiltro = Boolean(filtro.sucursal || filtro.turno);
+    const detalleComun = conFiltro
+      ? calculados.flatMap((c) => c.detalleComun).sort((a, b) => (
+        a.mes.localeCompare(b.mes) || a.codigo.localeCompare(b.codigo) || a.cuenta_id.localeCompare(b.cuenta_id)
+        || (a.sucursal_id ?? '').localeCompare(b.sucursal_id ?? '') || (a.turno_id ?? '').localeCompare(b.turno_id ?? '')
+      ))
+      : undefined;
     return {
       libro_id: libroId,
       moneda: meta.moneda_base,
       filtros: { sucursal_id: filtro.sucursal, turno_id: filtro.turno },
       sucursales: meta.sucursales, turnos: meta.turnos, meses: columnas,
+      compras_comunes: meses.map((mes) => meta.compras_comunes.find((c) => c.mes === mes)
+        ?? { mes, cantidad: 0, importe_neto_centavos: '0' }),
+      ...(detalleComun ? { detalle_comun: detalleComun } : {}),
+      aportes: sumarAportes(calculados.map((c) => ({ mes: c.columna.mes, aportes: c.aportes })), meta),
       ...(columnas.length > 1 ? { acumulado: acumular(columnas, !filtro.sucursal && !filtro.turno) } : {}),
     };
   });
