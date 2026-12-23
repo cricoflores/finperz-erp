@@ -36,8 +36,7 @@ type ValorProps = {
 function Valor({ estado, valor, sucursalId, turnoId, etiqueta, filtro, plano }: ValorProps) {
   const monto = <Monto centavos={valor} moneda={estado.moneda} />;
   if (plano) return <span className="er-celda-plana">{monto}</span>;
-  const actual = (filtro.sucursal !== null || filtro.turno !== null)
-    && filtro.sucursal === sucursalId && filtro.turno === turnoId;
+  const actual = filtro.sucursal === sucursalId && filtro.turno === turnoId;
   return (
     <Link className="er-celda" href={enlace(estado, sucursalId, turnoId)} aria-current={actual ? 'true' : undefined}
       aria-label={`Ver ${etiqueta}: ${formatearCentavos(BigInt(valor), { moneda: estado.moneda, conSigno: true })}`}>

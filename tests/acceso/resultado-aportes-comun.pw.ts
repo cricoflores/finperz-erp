@@ -180,6 +180,10 @@ test('EERR 7b-2 · brutas, aportes y su filtro, origen de lo común y compras co
     expect(nombreTurno[c.turno_id!]).toBeTruthy();
     expect(limpiar([(await filasMatriz.last().locator('td').nth(i).textContent())!])[0]).toBe(pesos(c.total_centavos));
   }
+  await expect(page.locator('.er-matriz-marco [aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('.er-matriz-tel [aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('.er-matriz-marco [aria-current="true"]')).toHaveText(totalEsperado);
+  await expect(page.locator('.er-matriz-tel [aria-current="true"]')).toHaveText(totalEsperado);
   await capturar(page, info.outputPath('7b2-resultado'));
 
   const celda = filasMatriz.nth(0).locator('td').nth(0).getByRole('link');
@@ -191,6 +195,8 @@ test('EERR 7b-2 · brutas, aportes y su filtro, origen de lo común y compras co
   expect(url.searchParams.get('sucursal')).toBe(d.centro);
   expect(url.searchParams.get('turno')).toBe(d.manana);
   expect(limpiar([(await celdas(fila(page, 'F')))[2]])[0]).toBe(montoCelda);
+  await expect(page.locator('.er-matriz-marco [aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('.er-matriz-tel [aria-current="true"]')).toHaveCount(1);
   await expect(page.getByRole('region', { name: 'Quién aporta a la utilidad neta, tabla' }).locator('.er-celda[aria-current="true"]')).toHaveText(montoCelda);
 
   const comun = page.getByRole('region', { name: 'De dónde sale la parte de lo común' });
@@ -294,9 +300,16 @@ test('EERR 7b-2 · solo sucursales: tabla de una dimensión y filtro sin turno',
   const links = tabla.locator('tbody .er-celda');
   for (const [i, f] of estado.aportes.filas.entries()) await expect(links.nth(i)).toHaveText(pesos(f.total_centavos));
   await expect(links.last()).toHaveText(pesos(estado.aportes.total_centavos));
+  await expect(page.locator('.er-matriz-marco [aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('.er-matriz-tel [aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('.er-matriz-marco [aria-current="true"]')).toHaveText(pesos(estado.aportes.total_centavos));
+  await expect(page.locator('.er-matriz-tel [aria-current="true"]')).toHaveText(pesos(estado.aportes.total_centavos));
   await capturar(page, info.outputPath('7b2-solo-sucursales'));
   const monto = limpiar([(await links.first().textContent())!])[0];
   await links.first().click();
+  await expect(page.locator('.er-matriz-marco [aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('.er-matriz-tel [aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('.er-matriz-marco [aria-current="true"]')).toHaveText(monto);
   await expect(page.getByRole('heading', { level: 1, name: 'Resultado de Centro' })).toBeVisible();
   const url = new URL(page.url());
   expect(url.searchParams.get('sucursal')).toBe(d.centro);
@@ -320,9 +333,16 @@ test('EERR 7b-2 · solo turnos: tabla de una dimensión y filtro sin sucursal', 
   const links = tabla.locator('tbody .er-celda');
   for (const [i, c] of estado.aportes.columnas.entries()) await expect(links.nth(i)).toHaveText(pesos(c.total_centavos));
   await expect(links.last()).toHaveText(pesos(estado.aportes.total_centavos));
+  await expect(page.locator('.er-matriz-marco [aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('.er-matriz-tel [aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('.er-matriz-marco [aria-current="true"]')).toHaveText(pesos(estado.aportes.total_centavos));
+  await expect(page.locator('.er-matriz-tel [aria-current="true"]')).toHaveText(pesos(estado.aportes.total_centavos));
   await capturar(page, info.outputPath('7b2-solo-turnos'));
   const monto = limpiar([(await links.nth(1).textContent())!])[0];
   await links.nth(1).click();
+  await expect(page.locator('.er-matriz-marco [aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('.er-matriz-tel [aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('.er-matriz-marco [aria-current="true"]')).toHaveText(monto);
   await expect(page.getByRole('heading', { level: 1, name: 'Resultado de Tarde' })).toBeVisible();
   const url = new URL(page.url());
   expect(url.searchParams.get('turno')).toBe(d.tarde);
@@ -394,8 +414,12 @@ test('EERR 7b-2 · rango mixto: una sola fila Total, Sin sucursal sin enlace y u
     ...estado.aportes.columnas.map((c) => pesos(sin.celdas.find((x) => x.turno_id === c.turno_id)!.importe_centavos)),
     pesos(sin.total_centavos),
   ]);
-  await expect(page.locator('.er-matriz-marco [aria-current="true"]')).toHaveCount(0);
-  await expect(page.locator('.er-matriz-tel [aria-current="true"]')).toHaveCount(0);
+  const totalMixto = pesos(BigInt(estado.aportes.total_centavos) + BigInt(estado.aportes.sin_repartir_centavos));
+  await expect(page.locator('.er-matriz-marco [aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('.er-matriz-tel [aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('.er-matriz-marco [aria-current="true"]')).toHaveText(totalMixto);
+  await expect(page.locator('.er-matriz-tel [aria-current="true"]')).toHaveText(totalMixto);
+  await expect(tabla.locator('tbody tr.er-fila-total [aria-current="true"]')).toHaveCount(1);
   await capturar(page, info.outputPath('7b2-mixto'));
   await page.goto(ruta(libro, { ...rango, sucursal: d.centro, turno: d.manana }));
   await expect(page.locator('.er-matriz-marco [aria-current="true"]')).toHaveCount(1);
