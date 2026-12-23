@@ -863,6 +863,7 @@ export type CuentaPlanCuentas = {
   tipo: string; naturaleza: 'deudora' | 'acreedora'; moneda: string | null; activa: boolean; imputable: boolean;
   es_base: boolean; nombre_original: string | null; subcuentas: 'rubro' | 'opcional' | 'no' | null;
   es_minima: boolean; rol: string | null; tipo_cuenta: string | null; renglon_resultado: string | null;
+  proteccion: 'minima' | 'rol' | null;
   saldo_centavos: string; saldo_original_centavos: string;
   en_mapa_cobro: boolean; admite_alta_libre: boolean; siguiente_codigo: string | null;
 };
@@ -896,9 +897,12 @@ export function consultarPlanCuentas(usuario: ActorOperacion, libro: string): Pr
           )) as rubro_tipo,
           bool_or(a.rol in ('socios', 'cuentas_particulares', 'retiros_titular', 'anticipos_utilidades', 'utilidades_a_pagar')) as rubro_socio
         from arbol a group by a.cuenta_id
+      ), proteccion as (
+        select * from public.proteccion_cuentas_plan(${libroId}::uuid)
       ), evaluadas as (
         select c.*, coalesce(s.pesos, 0) as saldo_pesos, coalesce(s.original, 0) as saldo_original,
           exists (select 1 from public.mapas_cobro_nodos n where n.libro_id = c.libro_id and n.cuenta_id = c.id) as en_mapa_cobro,
+          p.proteccion,
           (
             c.activa and coalesce(c.subcuentas in ('rubro', 'opcional'), false)
             and not coalesce(r.rubro_tipo, false)
@@ -909,7 +913,19 @@ export function consultarPlanCuentas(usuario: ActorOperacion, libro: string): Pr
         from public.cuentas c
         left join saldos s on s.cuenta_id = c.id
         left join roles r on r.cuenta_id = c.id
+        left join proteccion p on p.cuenta_id = c.id
         where c.libro_id = ${libroId}::uuid
+      ), con_codigo as (
+        select c.*,
+          greatest(coalesce((
+            select max(split_part(substr(h.codigo, length(c.codigo) + 2), '.', 1)::int)
+            from public.cuentas h
+            where h.libro_id = c.libro_id and h.padre_id = c.id
+              and substr(h.codigo, length(c.codigo) + 2) ~ '^[0-9]{1,3}$'
+          ), case when c.rol = 'otros_creditos' then 69 else 49 end),
+          case when c.rol = 'otros_creditos' then 69 else 49 end) + 1 as siguiente_numero,
+          case when c.rol in ('cc_clientes', 'proveedores') then 3 else 2 end as siguiente_digitos
+        from evaluadas c
       )
       select l.id as libro_id, l.moneda_base,
         exists (select 1 from public.membresias m where m.sujeto_id = l.sujeto_id
@@ -920,21 +936,14 @@ export function consultarPlanCuentas(usuario: ActorOperacion, libro: string): Pr
             'tipo', c.tipo, 'naturaleza', c.naturaleza, 'moneda', c.moneda, 'activa', c.activa, 'imputable', c.imputable,
             'es_base', c.es_base, 'nombre_original', c.nombre_original, 'subcuentas', c.subcuentas,
             'es_minima', c.es_minima, 'rol', c.rol, 'tipo_cuenta', c.tipo_cuenta, 'renglon_resultado', c.renglon_resultado,
+            'proteccion', c.proteccion,
             'saldo_centavos', c.saldo_pesos::text, 'saldo_original_centavos', c.saldo_original::text,
             'en_mapa_cobro', c.en_mapa_cobro, 'admite_alta_libre', c.admite_alta_libre,
-            'siguiente_codigo', case when c.admite_alta_libre then
-              c.codigo || '.' || lpad((
-                greatest(coalesce((
-                  select max(split_part(substr(h.codigo, length(c.codigo) + 2), '.', 1)::int)
-                  from public.cuentas h
-                  where h.libro_id = c.libro_id and h.padre_id = c.id
-                    and substr(h.codigo, length(c.codigo) + 2) ~ '^[0-9]{1,3}$'
-                ), case when c.rol = 'otros_creditos' then 69 else 49 end),
-                case when c.rol = 'otros_creditos' then 69 else 49 end) + 1
-              )::text, case when c.rol in ('cc_clientes', 'proveedores') then 3 else 2 end, '0')
-            end
+            'siguiente_codigo', case when c.admite_alta_libre
+              and c.siguiente_numero <= case when c.siguiente_digitos = 3 then 999 else 99 end
+              then c.codigo || '.' || lpad(c.siguiente_numero::text, c.siguiente_digitos, '0') end
           ) order by c.codigo)
-          from evaluadas c
+          from con_codigo c
         ), '[]'::jsonb) as cuentas
       from public.libros l
       where l.id = ${libroId}::uuid and public.tiene_permiso(l.sujeto_id, 'ver')

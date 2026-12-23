@@ -4,10 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
+import { POST as mcp } from '../../apps/web/app/api/mcp/route';
 import { GET as listarCuentasApi, POST as cargarPlanApi } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
 import { DELETE as borrarCuentaApi, GET as detalleCuentaApi, PATCH as desactivarCuentaApi } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/route';
 import { POST as reactivarCuentaApi } from '../../apps/web/app/api/v1/libros/[id]/cuentas/[cuentaId]/reactivar/route';
 import { PUT as renombrarCuentaApi } from '../../apps/web/app/api/v1/cuentas/[id]/nombre/route';
+import { POST as credencialApi } from '../../apps/web/app/api/v1/sujetos/[id]/credenciales/route';
 import { operarEnApp, herramientasMcp } from '../../apps/web/app/operaciones';
 import { conPostgres } from '../../packages/db/test/postgres';
 import {
@@ -24,6 +26,10 @@ const enRojo = { name: 'AssertionError' };
 const MINIMAS = [
   '1.1.01.01', '1.1.01.06', '1.1.05.02', '1.1.06.01', '2.1.02', '2.1.03.01',
   '2.1.06.01', '3.1.01', '3.1.02', '3.1.02.01', '3.2.01', '5.1.01', '5.5.03', '5.6.01', '5.6.02',
+];
+const ROLES_PROTEGIDAS = [
+  '1.1.01.03', '1.1.03.01', '1.1.04', '1.1.05', '1.1.05.01', '1.1.05.07', '1.2.02',
+  '2.1.01.01', '2.1.06.03', '2.1.06.04', '4.1.01', '4.1.02', '4.1.03', '5.2.01', '5.3.09',
 ];
 let dueno: Sesion;
 let lector: Sesion;
@@ -111,6 +117,30 @@ async function cerrarMes(libro: string, mes: string) {
   await aprobarCierre(actorDueno, randomUUID(), id, { segundo_factor: dueno.segundoFactor() });
 }
 
+async function crearPersonal() {
+  const persona = await entrar(`pc-personal-${randomUUID()}@example.com`, true);
+  const actor = await UsuarioAutenticado.desdeToken(persona.token, 'app');
+  await op(actor, 'responder_vos', { nombre: 'Persona Inventada' });
+  await op(actor, 'responder_finanzas', {
+    lleva_finanzas_personales: true,
+    cuentas_personales: [{ tipo: 'banco', nombre: 'Banco Personal Inventado' }],
+    uso_mixto: [],
+  });
+  const init = await op<{ libro_id: string }>(actor, 'inicializar_mis_finanzas', {});
+  await conPostgres((bd) => bd`update public.libros set fecha_arranque = '2026-01-01' where id = ${init.libro_id}`);
+  const filas = await conPostgres((bd) => bd<{ id: string; codigo: string }[]>`
+    select id, codigo from public.cuentas where libro_id = ${init.libro_id}`);
+  return { persona, actor, libro: init.libro_id, cuentas: Object.fromEntries(filas.map((c) => [c.codigo, c.id])) as Record<string, string> };
+}
+
+async function esperarBloqueo(pid: number) {
+  await expect.poll(async () => conPostgres(async (bd) => {
+    const [{ n }] = await bd<{ n: number }[]>`
+      select count(*)::int as n from pg_stat_activity a where ${pid} = any(pg_blocking_pids(a.pid))`;
+    return n;
+  }), { timeout: 10_000 }).toBeGreaterThan(0);
+}
+
 test('mínimas: plan base de negocio, backfill sin revertir estados y R1b intacto', async () => {
   const { sujeto, libro, cuentas } = await crearLibro();
   const datos = await conPostgres(async (bd) => {
@@ -179,10 +209,52 @@ test('mínimas: plan base de negocio, backfill sin revertir estados y R1b intact
   expect(sujeto).toBeTruthy();
 });
 
+test('plan personal intacto: desactiva mínima, cuenta con rol y egreso compensado; con saldo da 23514', async () => {
+  const { persona, actor, libro, cuentas } = await crearPersonal();
+  const estaActiva = async (cuenta: string) => (await conPostgres((bd) => bd<{ activa: boolean }[]>`
+    select activa from public.cuentas where id = ${cuenta}`))[0].activa;
+
+  await op(actor, 'desactivar_cuenta', { libro_id: libro, cuenta_id: cuentas['5.1.01'] });
+  expect(await estaActiva(cuentas['5.1.01'])).toBe(false);
+  await op(actor, 'desactivar_cuenta', { libro_id: libro, cuenta_id: cuentas['4.1.01'] });
+  expect(await estaActiva(cuentas['4.1.01'])).toBe(false);
+
+  const efectivo = cuentas['1.1.01.01'];
+  const vivienda = cuentas['5.1.02'];
+  await op(actor, 'registrar_asiento', {
+    libro_id: libro, fecha: '2026-02-10', tipo: 'manual', motivo: 'Gasto personal inventado',
+    renglones: [{ cuenta_id: vivienda, debe: '1000' }, { cuenta_id: efectivo, haber: '1000' }],
+  });
+  await op(actor, 'registrar_asiento', {
+    libro_id: libro, fecha: '2026-02-11', tipo: 'manual', motivo: 'Compensación personal inventada',
+    renglones: [{ cuenta_id: efectivo, debe: '1000' }, { cuenta_id: vivienda, haber: '1000' }],
+  });
+  await op(actor, 'desactivar_cuenta', { libro_id: libro, cuenta_id: vivienda });
+  expect(await estaActiva(vivienda)).toBe(false);
+
+  const servicios = cuentas['5.1.03'];
+  await op(actor, 'registrar_asiento', {
+    libro_id: libro, fecha: '2026-02-12', tipo: 'manual', motivo: 'Servicio personal inventado',
+    renglones: [{ cuenta_id: servicios, debe: '500' }, { cuenta_id: efectivo, haber: '500' }],
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'desactivar_cuenta', { libro_id: libro, cuenta_id: servicios })))
+      .rejects.toMatchObject({ code: '23514', constraint_name: 'cuentas_saldo_cero_al_desactivar' });
+  });
+  expect(await estaActiva(servicios)).toBe(true);
+});
+
 test('mínimas y cuentas base con rol: base y comandos bloquean, con controles negativos', async () => {
   const { libro, cuentas } = await crearLibro();
   const caja = cuentas['1.1.01.01'];
   const ventas = cuentas['4.1.01'];
+  const deudasSocios = cuentas['2.1.06.03'];
+
+  const conRol = await conPostgres((bd) => bd<{ codigo: string }[]>`
+    select codigo from finperz_privado.plan_base
+    where plan = 'negocio' and semilla and rol is not null and not es_minima order by codigo`);
+  expect(conRol.map((c) => c.codigo)).toEqual(ROLES_PROTEGIDAS);
 
   expect((await conEstado(renombrarApi(dueno, caja, 'Caja cambiada'), 409)).error).toContain('mínima');
   expect((await conEstado(desactivarApi(dueno, libro, caja), 409)).error).toContain('mínima');
@@ -190,8 +262,12 @@ test('mínimas y cuentas base con rol: base y comandos bloquean, con controles n
 
   const renombrada = await conEstado(renombrarApi(dueno, ventas, 'Ventas inventadas'), 200);
   expect(renombrada).toMatchObject({ codigo: '4.1.01', nombre: 'Ventas inventadas', nombre_original: 'Ventas de salón' });
-  expect((await conEstado(desactivarApi(dueno, libro, ventas), 409)).error).toContain('rol');
-  expect((await conEstado(borrarApi(dueno, libro, ventas), 409)).error).toContain('rol');
+  expect((await conEstado(desactivarApi(dueno, libro, ventas), 409)).error)
+    .toBe('La app necesita la cuenta 4.1.01 para funcionar: no se puede desactivar.');
+  expect((await conEstado(borrarApi(dueno, libro, ventas), 409)).error)
+    .toBe('La app necesita la cuenta 4.1.01 para funcionar: no se puede desactivar ni borrar.');
+  expect((await conEstado(desactivarApi(dueno, libro, deudasSocios), 409)).error)
+    .toBe('La app necesita la cuenta 2.1.06.03 para funcionar: no se puede desactivar.');
 
   const renombrarMin = async (tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0]) => {
     await expect(tx.savepoint((sp) => sp`update public.cuentas set nombre = 'Otra caja' where id = ${caja}`))
@@ -224,7 +300,7 @@ test('mínimas y cuentas base con rol: base y comandos bloquean, con controles n
   });
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.proteger_cuenta_base()',
-      'if old.es_base and not old.es_minima and old.rol is not null', 'if false');
+      'if old.es_base and not old.es_minima and old.rol is not null', 'if false and not old.es_minima and old.rol is not null');
     await expect(desactivarConRol(tx)).rejects.toMatchObject(enRojo);
   });
 
@@ -251,6 +327,19 @@ test('mínimas y cuentas base con rol: base y comandos bloquean, con controles n
     await cambiarFuncion(tx, 'finperz_privado.modificar_cuenta(uuid,uuid,boolean)', 'if v_cuenta.es_minima then', 'if false then');
     await expect(desactivarComando(tx)).rejects.toMatchObject(enRojo);
   });
+  const desactivarRolComando = async (tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0]) => {
+    await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'desactivar_cuenta', { libro_id: libro, cuenta_id: ventas })))
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cuentas_base_con_rol_protegidas' });
+  };
+  await enTransaccionDePrueba(desactivarRolComando);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.modificar_cuenta(uuid,uuid,boolean)',
+      'if v_cuenta.es_base and not v_cuenta.es_minima and v_cuenta.rol is not null',
+      'if false and not v_cuenta.es_minima and v_cuenta.rol is not null');
+    await expect(desactivarRolComando(tx)).rejects.toMatchObject(enRojo);
+  });
 });
 
 test('desactivar cuentas de ingreso o egreso: meses abiertos, propuestas, reglas y cerrado conserva Resultado', async () => {
@@ -260,7 +349,9 @@ test('desactivar cuentas de ingreso o egreso: meses abiertos, propuestas, reglas
 
   const abierto = await crearGasto(libro, padre, 'Gasto abierto inventado');
   await asiento(libro, '2026-02-10', [{ cuenta_id: abierto.id, debe: '1000' }, { cuenta_id: caja, haber: '1000' }]);
-  expect((await conEstado(desactivarApi(dueno, libro, abierto.id), 409)).error).toContain('meses abiertos');
+  const errorAbierto = (await conEstado(desactivarApi(dueno, libro, abierto.id), 409)).error as string;
+  expect(errorAbierto).toContain('La cuenta tiene movimientos en meses abiertos. Cerrá esos meses antes de desactivarla.');
+  expect(errorAbierto).not.toContain('revertí');
   const comprobarAbierto = async (tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0]) => {
     await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
     await expect(tx.savepoint((sp) => enSql(sp, 'desactivar_cuenta', { libro_id: libro, cuenta_id: abierto.id })))
@@ -269,7 +360,7 @@ test('desactivar cuentas de ingreso o egreso: meses abiertos, propuestas, reglas
   await enTransaccionDePrueba(comprobarAbierto);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.verificar_saldo_al_desactivar()',
-      "if new.tipo in ('ingreso', 'egreso') then", 'if false then');
+      "if new.tipo in ('ingreso', 'egreso') and finperz_privado.plan_de_libro(new.libro_id) = 'negocio' then", 'if false then');
     await expect(comprobarAbierto(tx)).rejects.toMatchObject(enRojo);
   });
 
@@ -336,11 +427,123 @@ test('desactivar cuentas de ingreso o egreso: meses abiertos, propuestas, reglas
   });
 });
 
+test('propuestas pendientes y reglas activas se serializan con la desactivación en ambos órdenes', async () => {
+  type Tx = Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0];
+  const insertar = async (tx: Tx, tipo: 'propuesta' | 'regla', libro: string, cuenta: string, caja: string) => {
+    if (tipo === 'propuesta') {
+      const [{ id: importacion }] = await tx<{ id: string }[]>`
+        insert into public.importaciones (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas, importado_por, actor_tipo, canal)
+        values (${libro}, 'csv_generico', ${randomUUID().replaceAll('-', '').repeat(2)}, 'carrera.csv', ${caja}, 1,
+          ${dueno.id}, 'persona', 'app') returning id`;
+      await tx`insert into public.propuestas (libro_id, importacion_id, linea, fecha, concepto, sentido, importe, cuenta_origen_id, contrapartida_id)
+        values (${libro}, ${importacion}, 2, '2026-02-10', 'Carrera inventada', 'salida', 1000, ${caja}, ${cuenta})`;
+      return;
+    }
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+    await tx`reset role`;
+    await tx`insert into public.reglas (libro_id, campo, patron, contrapartida_id, aprobada_por)
+      values (${libro}, 'concepto', 'carrera inventada', ${cuenta}, ${dueno.id})`;
+  };
+  const desactivar = async (tx: Tx, libro: string, cuenta: string) => {
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx, 'desactivar_cuenta', { libro_id: libro, cuenta_id: cuenta });
+  };
+  const estaActiva = async (cuenta: string) => (await conPostgres((bd) => bd<{ activa: boolean }[]>`
+    select activa from public.cuentas where id = ${cuenta}`))[0].activa;
+
+  for (const tipo of ['propuesta', 'regla'] as const) {
+    for (const orden of ['guardar_primero', 'desactivar_primero'] as const) {
+      const { libro, cuentas } = await crearLibro();
+      const caja = cuentas['1.1.01.01'];
+      const cuenta = (await crearGasto(libro, cuentas['5.3'], `Carrera ${tipo} ${orden} inventada`)).id;
+      let soltar!: () => void;
+      const espera = new Promise<void>((r) => { soltar = r; });
+      let lista!: () => void;
+      const esperaLista = new Promise<void>((r) => { lista = r; });
+      let pid = 0;
+      if (orden === 'guardar_primero') {
+        const tareaA = conPostgres((bd) => bd.begin(async (tx) => {
+          const [{ pid: propio }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+          pid = propio;
+          await insertar(tx as Tx, tipo, libro, cuenta, caja);
+          lista(); await espera;
+        }));
+        await esperaLista;
+        const tareaB = conPostgres((bd) => bd.begin((tx) => desactivar(tx as Tx, libro, cuenta)));
+        await esperarBloqueo(pid);
+        soltar();
+        await tareaA;
+        await expect(tareaB).rejects.toMatchObject({
+          code: 'FZ409', constraint_name: tipo === 'propuesta' ? 'cuenta_en_propuestas_pendientes' : 'cuenta_en_reglas_activas',
+        });
+        expect(await estaActiva(cuenta)).toBe(true);
+      } else {
+        const tareaC = conPostgres((bd) => bd.begin(async (tx) => {
+          const [{ pid: propio }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+          pid = propio;
+          await desactivar(tx as Tx, libro, cuenta);
+          lista(); await espera;
+        }));
+        await esperaLista;
+        const tareaD = conPostgres((bd) => bd.begin((tx) => insertar(tx as Tx, tipo, libro, cuenta, caja)));
+        await esperarBloqueo(pid);
+        soltar();
+        await tareaC;
+        await expect(tareaD).rejects.toMatchObject({
+          code: 'FZ409', constraint_name: tipo === 'propuesta' ? 'cuenta_inactiva_en_propuesta' : 'cuenta_inactiva_en_regla',
+        });
+        expect(await estaActiva(cuenta)).toBe(false);
+      }
+    }
+  }
+
+  // Control negativo: sin la comprobación del trigger, la cuenta inactiva acepta la propuesta o la regla.
+  for (const tipo of ['propuesta', 'regla'] as const) {
+    const { libro, cuentas } = await crearLibro();
+    const caja = cuentas['1.1.01.01'];
+    const cuenta = (await crearGasto(libro, cuentas['5.3'], `Control ${tipo} inventado`)).id;
+    await conEstado(desactivarApi(dueno, libro, cuenta), 200);
+    const comprobar = async (tx: Tx) => {
+      await expect(tx.savepoint(async (sp) => insertar(sp as Tx, tipo, libro, cuenta, caja)))
+        .rejects.toMatchObject({
+          code: 'FZ409', constraint_name: tipo === 'propuesta' ? 'cuenta_inactiva_en_propuesta' : 'cuenta_inactiva_en_regla',
+        });
+    };
+    await enTransaccionDePrueba(comprobar);
+    await enTransaccionDePrueba(async (tx) => {
+      await cambiarFuncion(tx, 'finperz_privado.validar_cuenta_resultado_en_uso()', 'if not v_cuenta.activa then', 'if false then');
+      await expect(comprobar(tx)).rejects.toMatchObject(enRojo);
+    });
+  }
+});
+
 test('reactivar_cuenta: dueño, idempotencia, auditoría, permisos y reglas con controles negativos', async () => {
   const { sujeto, libro, cuentas } = await crearLibro();
   const padre = cuentas['5.3'];
   const cuenta = await crearGasto(libro, padre, 'Gasto a reactivar inventado');
   await conEstado(desactivarApi(dueno, libro, cuenta.id), 200);
+
+  // Adaptador MCP: la IA recibe rechazo y la cuenta sigue inactiva.
+  const credencial = await conEstado(credencialApi(solicitud(dueno.token, `/sujetos/${sujeto}/credenciales`, 'POST', {
+    nombre: 'Asistente Reactivar Inventado', segundo_factor: dueno.segundoFactor(),
+  }), contexto(sujeto)), 201) as { token: string };
+  const rechazoIa = await mcp(new Request('http://127.0.0.1/api/mcp', {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${credencial.token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: {
+        name: 'reactivar_cuenta',
+        arguments: { sujeto_id: sujeto, datos: { libro_id: libro, cuenta_id: cuenta.id }, clave_idempotencia: randomUUID() },
+      },
+    }),
+  }));
+  const cuerpoIa = await rechazoIa.json();
+  expect(cuerpoIa.result?.structuredContent, JSON.stringify(cuerpoIa)).toMatchObject({ estado: 403 });
+  expect((await conPostgres((bd) => bd<{ activa: boolean }[]>`select activa from public.cuentas where id = ${cuenta.id}`))[0].activa).toBe(false);
+
   const antes = (await conPostgres((bd) => bd`select codigo, nombre, rol, renglon_resultado from public.cuentas where id = ${cuenta.id}`))[0];
   const clave = randomUUID();
   const primera = await conEstado(reactivarApi(dueno, libro, cuenta.id, clave), 200);
@@ -419,21 +622,25 @@ test('reactivar_cuenta: dueño, idempotencia, auditoría, permisos y reglas con 
     await expect(reactivarIva(tx)).rejects.toMatchObject(enRojo);
   });
 
-  // Cuenta particular de socio: va por su flujo.
-  const particular = cuentas['3.1.02.01'];
-  expect(particular, 'cuenta particular del titular').toBeDefined();
+  // Cuenta particular archivada por una sociedad (activa = false, rol = null): va por su flujo.
+  const particulares = ['3.1.02', '3.1.02.01'];
+  expect(cuentas[particulares[0]] && cuentas[particulares[1]], 'cuentas particulares del titular').toBeTruthy();
   const reactivarParticular = async (tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0]) => {
     await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
-    await tx`update public.cuentas set activa = false where id = ${particular}`;
+    for (const codigo of particulares) {
+      await tx`update public.cuentas set activa = false, rol = null where id = ${cuentas[codigo]}`;
+    }
     await tx`alter table public.cuentas enable trigger cuentas_base_inmutables`;
     await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
-    await expect(tx.savepoint((sp) => enSql(sp, 'reactivar_cuenta', { libro_id: libro, cuenta_id: particular })))
-      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cuenta_particular_por_flujo' });
+    for (const codigo of particulares) {
+      await expect(tx.savepoint((sp) => enSql(sp, 'reactivar_cuenta', { libro_id: libro, cuenta_id: cuentas[codigo] })))
+        .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cuenta_particular_por_flujo' });
+    }
   };
   await enTransaccionDePrueba(reactivarParticular);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.reactivar_cuenta(uuid,uuid)',
-      "if finperz_privado.pertenece_a_rubro(p_cuenta, p_libro, 'cuentas_particulares') then", 'if false then');
+      "where pb.plan = v_plan and pb.rol = 'cuentas_particulares'", "where false and pb.rol = 'cuentas_particulares'");
     await expect(reactivarParticular(tx)).rejects.toMatchObject(enRojo);
   });
   // Una mínima inactiva de un libro previo sí se puede reactivar y conserva código, nombre, rol y renglón.
@@ -476,11 +683,15 @@ test('consultarPlanCuentas: una consulta con saldos, mapa, alta libre, próximo 
       { cuenta_id: bancos, haber: '100000,00' },
     ],
   });
-  await conPostgres((bd) => bd.begin(async (tx) => {
-    await tx`insert into public.mapas_cobro (libro_id, caminos) values (${libro}, '[]'::jsonb)`;
-    await tx`insert into public.mapas_cobro_nodos (libro_id, canal, orden, nombre, cuenta_id)
-      values (${libro}, 'mercado_pago', 1, 'Nodo inventado', ${credito.id})`;
-  }));
+  await conPostgres(async (bd) => {
+    await bd.begin(async (tx) => {
+      await tx`insert into public.mapas_cobro (libro_id, caminos) values (${libro}, '[]'::jsonb)`;
+      await tx`insert into public.mapas_cobro_nodos (libro_id, canal, orden, nombre, cuenta_id)
+        values (${libro}, 'mercado_pago', 1, 'Nodo inventado', ${credito.id})`;
+    });
+    await bd`insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
+      values (${libro}, ${cuentas['1.1.01.06']}, '1.1.01.06.01', 'Payway inventado', 'activo', 'deudora', 'ARS')`;
+  });
   await agregarMiembro(sujeto, lector.id);
 
   const plan = await consultarPlanCuentas(actorDueno, libro);
@@ -488,11 +699,15 @@ test('consultarPlanCuentas: una consulta con saldos, mapa, alta libre, próximo 
   expect(plan.moneda_base).toBe('ARS');
   expect(plan.es_dueno).toBe(true);
   const porCodigo = Object.fromEntries(plan.cuentas.map((c) => [c.codigo, c]));
-  expect(plan.cuentas).toHaveLength(Object.keys(cuentas).length + 2); // gasto y caja USD nuevas
+  expect(plan.cuentas).toHaveLength(Object.keys(cuentas).length + 3); // gasto, caja USD y cobro nuevas
   expect(porCodigo['1.1.01.01']).toMatchObject({
-    es_minima: true, saldo_centavos: '7345', saldo_original_centavos: '7345', en_mapa_cobro: false, admite_alta_libre: false,
+    es_minima: true, proteccion: 'minima', saldo_centavos: '7345', saldo_original_centavos: '7345',
+    en_mapa_cobro: false, admite_alta_libre: false,
   });
-  expect(porCodigo['4.1.01'].saldo_centavos).toBe('-12345');
+  expect(porCodigo['4.1.01']).toMatchObject({ saldo_centavos: '-12345', proteccion: 'rol' });
+  expect(porCodigo['2.1.06.03'].proteccion).toBe('rol');
+  expect(porCodigo['1.1.01.06.01']).toMatchObject({ es_minima: false, proteccion: null });
+  expect(porCodigo['5.3'].proteccion).toBeNull();
   expect(porCodigo['1.1.06.01']).toMatchObject({ saldo_centavos: '5000', admite_alta_libre: false, siguiente_codigo: null });
   expect(porCodigo[usd.codigo]).toMatchObject({
     moneda: 'USD', saldo_centavos: '10000000', saldo_original_centavos: '10000', admite_alta_libre: false,
@@ -508,4 +723,12 @@ test('consultarPlanCuentas: una consulta con saldos, mapa, alta libre, próximo 
   expect(comoLector.es_dueno).toBe(false);
   expect(comoLector.cuentas).toEqual(plan.cuentas);
   await expect(consultarPlanCuentas(actorTercero, libro)).rejects.toMatchObject({ codigo: 'no_encontrado' });
+
+  // Sin códigos libres bajo el rubro, el próximo código sugerido es null (igual que siguiente_codigo).
+  await conPostgres((bd) => bd`
+    insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
+    select ${libro}, ${cuentas['5.3']}, '5.3.' || n, 'Gasto inventado ' || n, 'egreso', 'deudora', 'ARS'
+    from generate_series(51, 99) as n`);
+  const lleno = await consultarPlanCuentas(actorDueno, libro);
+  expect(lleno.cuentas.find((c) => c.codigo === '5.3')).toMatchObject({ admite_alta_libre: true, siguiente_codigo: null });
 });
