@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { ActorOperacion } from './auth';
 import { ErrorOperacion } from './errores';
 import { dividirRedondeado, porcentajeDecimas } from './inicio';
+import { esRenglonVenta, esVentaSinTurno, faltaAsignarSucursal } from './reglas-dimensiones';
 import { validarEntrada as validar } from './validacion';
 
 // Código, nombre, sección y signo con el que se muestra cada renglón, en el orden del informe.
@@ -51,8 +52,6 @@ const SUBTOTALES = [
   ['D', 'Utilidad operativa'], ['E', 'Utilidad neta normal'], ['F', 'Utilidad neta con extraordinarios'],
 ] as const;
 type CodigoSubtotal = typeof SUBTOTALES[number][0];
-const VENTAS = new Set(['ventas_salon', 'ventas_delivery', 'descuentos_apps']);
-const DE_SUCURSAL = new Set([...VENTAS, 'comisiones_venta', 'cmv_mercaderia']);
 const SIN_RENGLON = 'sin_renglon';
 const SIN_TURNO = 'sin';
 
@@ -250,7 +249,6 @@ function armarColumna(datos: DatosColumna, sinFiltro: boolean): ColumnaEstadoRes
   };
 }
 
-const esVenta = (mov: Movimiento) => VENTAS.has(mov.renglon ?? '');
 // El importe como se lee en la cuenta: un egreso o un ingreso deudor se muestra en positivo cuando va al debe.
 const importeNatural = (mov: Movimiento) => (
   mov.tipo === 'egreso' || mov.naturaleza === 'deudora' ? -mov.efecto : mov.efecto
@@ -308,18 +306,15 @@ function calcularMes(
   for (const mov of movs) {
     const original = mov.nombre_original ?? mov.nombre;
     naturalPorNombre.set(original, (naturalPorNombre.get(original) ?? 0n) + importeNatural(mov));
-    let faltaSucursal: boolean;
-    if (esVenta(mov)) {
+    if (esRenglonVenta(mov.renglon)) {
       const celda = celdaDeVenta(mov);
       ventasNetas += mov.efecto;
-      if (mov.turno_id === null) ventasSinTurno += mov.efecto;
+      if (esVentaSinTurno(mov.renglon, mov.turno_id, turnos.length > 0)) ventasSinTurno += mov.efecto;
       if (celda) celda.base += mov.efecto;
-      faltaSucursal = !celda;
-    } else {
-      const compraComun = mov.renglon === 'cmv_mercaderia' && mov.comun;
-      faltaSucursal = mov.sucursal_id === null && DE_SUCURSAL.has(mov.renglon ?? '') && !compraComun;
     }
-    if (faltaSucursal && sucursalesActivas.length > 1) sinSucursal.add(mov.codigo);
+    if (faltaAsignarSucursal(mov.renglon, mov.sucursal_id, mov.comun, sucursalesActivas.length)) {
+      sinSucursal.add(mov.codigo);
+    }
     if (!CODIGOS_RENGLON.has(mov.renglon ?? '')) {
       const importe = (sinRenglon.get(mov.cuenta_id)?.importe ?? 0n) + importeNatural(mov);
       sinRenglon.set(mov.cuenta_id, { codigo: mov.codigo, nombre: mov.nombre, importe });
@@ -340,7 +335,7 @@ function calcularMes(
   };
   const alcancesIguales = new Set<string>();
   for (const mov of movs) {
-    const venta = esVenta(mov);
+    const venta = esRenglonVenta(mov.renglon);
     if (venta ? ventaUbicada(mov) : mov.sucursal_id !== null && mov.turno_id !== null) {
       const celda = venta ? celdaDeVenta(mov) : celdaPorClave.get(claveCelda(mov.sucursal_id, mov.turno_id));
       if (celda) sumarEnCelda(mov, celda, mov.efecto, 'propio');

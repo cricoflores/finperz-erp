@@ -4,6 +4,7 @@ import {
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { Fragment } from 'react';
 
 import { leerPersona } from '../../auth/sesion';
 import { DisposicionLibro } from '../disposicion-libro';
@@ -55,14 +56,32 @@ function estadoDimension(asiento: AsientoLeido, cerrado: boolean, hayDimensiones
   if (asiento.revierte_a !== null || asiento.tipo === 'reversa') return 'No se cambia: es una reversa';
   return null;
 }
+type ValorDimension = { texto: string; alerta?: boolean };
 function textoDimensiones(asiento: AsientoLeido) {
   const renglones = renglonesResultado(asiento);
-  const unicos = (valores: string[]) => [...new Set(valores)].join(', ');
+  if (renglones.length === 0) return { sucursal: [{ texto: '—' }], turno: [{ texto: '—' }], comunes: [] };
+  const unicos = (items: ValorDimension[]) => items.filter((x, i) => items.findIndex((y) =>
+    y.texto === x.texto && !!y.alerta === !!x.alerta) === i);
   return {
-    sucursal: renglones.length === 0 ? '—' : unicos(renglones.map((r) => r.comun_confirmado ? 'Común' : r.sucursal ?? 'Total')),
-    turno: renglones.length === 0 ? '—' : unicos(renglones.map((r) => r.turno ?? 'Total')),
+    sucursal: unicos(renglones.map((r): ValorDimension => r.comun_confirmado ? { texto: 'Común' }
+      : r.falta_asignar_sucursal ? { texto: 'Falta asignar', alerta: true }
+        : { texto: r.sucursal ?? 'Total' })),
+    turno: unicos(renglones.map((r): ValorDimension =>
+      r.venta_sin_turno ? { texto: 'Sin turno', alerta: true } : { texto: r.turno ?? 'Total' })),
     comunes: renglones.filter((r) => r.comun_confirmado),
   };
+}
+function ValoresDimension({ valores }: { valores: ValorDimension[] }) {
+  return (
+    <span className="mov-dim-valores">
+      {valores.map((v, i) => (
+        <Fragment key={`${v.texto}-${i}`}>
+          {i > 0 ? ', ' : ''}
+          <span className={v.alerta ? 'mov-dim-falta' : undefined}>{v.texto}</span>
+        </Fragment>
+      ))}
+    </span>
+  );
 }
 
 function formatoFechaHora(fecha: Date | string): string {
@@ -225,6 +244,7 @@ export default async function PaginaMovimientos({
                 <select id="filtro-sucursal" name="sucursal_id" defaultValue={filtros.sucursal_id ?? ''}>
                   <option value="">Todas</option>
                   {sucursales.map((s) => <option key={s.id} value={s.id}>{s.nombre}{s.activa ? '' : ' (inactiva)'}</option>)}
+                  {(sucursales.filter((s) => s.activa).length > 1 || filtros.sucursal_id === 'sin_asignar') && <option value="sin_asignar">Falta asignar sucursal</option>}
                 </select></div>
             )}
             {hayDimensiones && turnos.length > 0 && (
@@ -232,6 +252,7 @@ export default async function PaginaMovimientos({
                 <select id="filtro-turno" name="turno_id" defaultValue={filtros.turno_id ?? ''}>
                   <option value="">Todos</option>
                   {turnos.map((t) => <option key={t.id} value={t.id}>{t.nombre}{t.activa ? '' : ' (inactivo)'}</option>)}
+                  <option value="sin_turno">Ventas sin turno</option>
                 </select></div>
             )}
             {hayDimensiones && (
@@ -444,8 +465,8 @@ export default async function PaginaMovimientos({
                       </td>
                       {hayDimensiones && (
                         <>
-                          <td><span className="mov-dato-etiqueta">Sucursal</span>{dimensiones.sucursal}</td>
-                          <td><span className="mov-dato-etiqueta">Turno</span>{dimensiones.turno}</td>
+                          <td><span className="mov-dato-etiqueta">Sucursal</span><ValoresDimension valores={dimensiones.sucursal} /></td>
+                          <td><span className="mov-dato-etiqueta">Turno</span><ValoresDimension valores={dimensiones.turno} /></td>
                         </>
                       )}
                       <td className="tabla-num monto">
