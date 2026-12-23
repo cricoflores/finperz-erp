@@ -252,7 +252,7 @@ export function InicioModular({
             </p>
             <div className="inicio-compara">
               <span className="inicio-compara-item">
-                Margen sobre ingresos{' '}
+                Margen sobre ingresos netos{' '}
                 <strong>
                   {inicio.resultado.margen_decimas === null
                     ? '—'
