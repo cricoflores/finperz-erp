@@ -114,7 +114,8 @@
     { "Día": "03/11/2026", "Concepto": "Alquiler del local Centro", "Monto": "-150000", "Medio": "Banco Norte", "Local": "Centro", "Turno": "", "¿Común?": "No", "Motivo común": "", "Aclaración": "Noviembre" },
     { "Día": "04/11/2026", "Concepto": "Compra de café en grano", "Monto": "-48000", "Medio": "Caja", "Local": "", "Turno": "", "¿Común?": "Sí", "Motivo común": "Se compra junto para los dos locales", "Aclaración": "" },
     { "Día": "05/11/2026", "Concepto": "Pan para el salón", "Monto": "-20000", "Medio": "Caja", "Local": "Norte", "Turno": "Mañana", "¿Común?": "No", "Motivo común": "", "Aclaración": "Proveedor del barrio" },
-    { "Día": "06/11/2026", "Concepto": "Seguro del local", "Monto": "-30000", "Medio": "Banco Norte", "Local": "Sur", "Turno": "", "¿Común?": "No", "Motivo común": "", "Aclaración": "Vence en diciembre" }
+    { "Día": "06/11/2026", "Concepto": "Seguro del local", "Monto": "-30000", "Medio": "Banco Norte", "Local": "Sur", "Turno": "", "¿Común?": "No", "Motivo común": "", "Aclaración": "Vence en diciembre" },
+    { "Día": "10/11/2026", "Concepto": "Cobro de catering", "Monto": "850000", "Medio": "Mercado Pago", "Local": "Centro", "Turno": "Mañana", "¿Común?": "No", "Motivo común": "", "Aclaración": "" }
   ];
 
   var PREVIEW_ROWS = [
@@ -123,7 +124,8 @@
     { linea: 4, fecha: "05/11/2026", motivo: "Pan para el salón", importe: -2000000, medio: "Caja", sucursal: "Norte", turno: "Mañana", comun: "No", estado: "lista" },
     { linea: 5, fecha: "06/11/2026", motivo: "Seguro del local", importe: -3000000, medio: "Banco Norte", sucursal: "Sur", sucursalMala: true, turno: "Total", comun: "No", estado: "problema", problema: "La sucursal «Sur» no existe o está desactivada. Sucursales aceptadas: «Centro», «Norte» o vacío/«Total»." },
     { linea: 6, fecha: "07/11/2026", motivo: "Compra de leche", importe: -900000, medio: "Caja", sucursal: "Centro", sucursalMala: true, turno: "Total", comun: "Común a todos los locales", motivoComun: "Mismo motivo", estado: "problema", problema: "Una compra común no puede tener sucursal. Dejá Sucursal vacía o «Total»." },
-    { linea: 7, fecha: "09/11/2026", motivo: "Gasto sin marca", importe: -500000, medio: "Mercado Pago", sucursal: "Total", turno: "Total", comun: "tal vez", comunMala: true, estado: "problema", problema: "No se entiende si es compra común «tal vez». Usá «Sí» o «No» (o dejalo vacío)." }
+    { linea: 7, fecha: "09/11/2026", motivo: "Gasto sin marca", importe: -500000, medio: "Mercado Pago", sucursal: "Total", turno: "Total", comun: "tal vez", comunMala: true, estado: "problema", problema: "No se entiende si es compra común «tal vez». Usá «Sí» o «No» (o dejalo vacío)." },
+    { linea: 8, fecha: "10/11/2026", motivo: "Cobro de catering", importe: 8500000, medio: "Mercado Pago", sucursal: "Centro", turno: "Mañana", comun: "No", estado: "lista" }
   ];
   var TEXTO_YA = "Ya estaba cargada: queda como está, sin la sucursal, el turno ni la marca de este archivo. Cambialos en la Bandeja (si sigue pendiente) o en el Libro diario («Cambiar»).";
   var YA_ROWS = [
@@ -320,7 +322,7 @@
       renderPasos(2) +
       '<div class="chip-archivo">' +
         '<span class="chip-archivo-ico" aria-hidden="true">' + ico("planilla") + "</span>" +
-        '<span class="chip-archivo-texto"><strong>movimientos-cafe-ejemplo-noviembre.csv</strong><small>CSV · ' + (m.unLocal ? "3" : "6") + " filas de movimientos</small></span>" +
+        '<span class="chip-archivo-texto"><strong>movimientos-cafe-ejemplo-noviembre.csv</strong><small>CSV · ' + (m.unLocal ? "3" : String(PREVIEW_ROWS.length)) + " filas de movimientos</small></span>" +
         '<button class="enlace-boton" type="button" data-note="En la maqueta el archivo es el de ejemplo.">Cambiar archivo</button>' +
       "</div>" +
       '<section class="tarjeta" aria-labelledby="t-mapeo">' +
@@ -329,12 +331,10 @@
         '<div class="mapa-clientes">' +
           '<div class="mapa-grupo" role="group" aria-labelledby="t-obligatorios">' +
             '<h3 class="mapa-grupo-titulo" id="t-obligatorios">Datos obligatorios</h3>' +
-            '<p class="mapa-grupo-ayuda">Elegí una columna para cada dato.</p>' +
             '<div class="mapa-grid">' + req.map(campoMapeoHtml).join("") + "</div>" +
           "</div>" +
           (opc.length ? '<div class="mapa-grupo mapa-grupo--opcionales" role="group" aria-labelledby="t-opcionales">' +
             '<h3 class="mapa-grupo-titulo" id="t-opcionales">Columnas opcionales</h3>' +
-            '<p class="mapa-grupo-ayuda">Si tu planilla las trae, elegí dónde están; si no, dejalas en «No usar». Sucursal y Turno: celda vacía o «Total» si es de todos. Compra común: «Sí» o «No» (o vacío); solo mercadería, y si es común pide motivo.</p>' +
             '<div class="mapa-grid">' + opc.map(campoMapeoHtml).join("") + "</div>" +
           "</div>" : "") +
         "</div>" +
@@ -347,7 +347,7 @@
           "<thead><tr>" + colsMuestra.map(function (col) {
             return '<th scope="col">' + esc(col) + ' <span class="marca-col">' + esc(rolPorCol[col] || "") + "</span></th>";
           }).join("") + "</tr></thead><tbody>" + filasMuestra + "</tbody></table></div>" +
-        '<p class="ayuda">' + (m.unLocal ? "Mostramos las 3 filas." : "Mostramos las primeras 4 filas. En la vista previa ves todas.") + "</p>" +
+        '<p class="ayuda">' + (m.unLocal ? "Mostramos las 3 filas." : "Mostramos las primeras " + MUESTRA_PLANILLA.length + " filas. En la vista previa ves todas.") + "</p>" +
       "</section>" +
       '<div class="acciones-pasos">' +
         '<button class="boton boton--secundario" type="button" data-note="Volver al paso anterior es igual que hoy.">Volver</button>' +
@@ -410,15 +410,18 @@
   function renderPreviewHtml(tipo) {
     var esYa = tipo === "ya-importada";
     var filas = esYa ? YA_ROWS : PREVIEW_ROWS;
-    var resumen = esYa ? "3 listas · 1 ya importada" : "3 listas · 3 con problemas";
-    var filasLeidas = esYa ? "4 filas leídas" : "6 filas leídas";
+    var listas = filas.filter(function (f) { return f.estado === "lista"; }).length;
+    var problemas = filas.filter(function (f) { return f.estado === "problema"; }).length;
+    var yaImportadas = filas.filter(function (f) { return f.estado === "ya_importada"; }).length;
+    var resumen = esYa ? listas + " listas · " + yaImportadas + " ya importada" : listas + " listas · " + problemas + " con problemas";
+    var filasLeidas = filas.length + " filas leídas";
     return '<div class="pagina">' +
       '<header class="encabezado"><div>' +
         '<p class="etiqueta">/ Importadores · Movimientos desde planilla :</p>' +
         '<h1 class="titulo">' + (esYa ? "Así quedó al volver a subir tu planilla." : "Mirá qué leímos de tu planilla.") + "</h1>" +
         '<p class="bajada">' + (esYa
           ? "Volviste a subir el archivo corregido. Las filas que ya estaban cargadas se reconocen y no se cargan otra vez."
-          : "Estas son las 6 filas de tu archivo. Las que tienen un problema no se importan: quedan afuera para que las corrijas. Las demás van a la bandeja como pendientes.") + "</p>" +
+          : "Estas son las " + filas.length + " filas de tu archivo. Las que tienen un problema no se importan: quedan afuera para que las corrijas. Las demás van a la bandeja como pendientes.") + "</p>" +
       "</div></header>" +
       renderPasos(3) +
       '<div class="resumen-filas"><p class="planilla-resumen" role="status">' + resumen + '</p><span class="etiqueta">/ ' + filasLeidas + " :</span></div>" +
@@ -434,7 +437,7 @@
       "</section>" +
       '<div class="acciones-pasos">' +
         '<button class="boton boton--secundario" type="button" data-ir="mapeo">Volver a asociar columnas</button>' +
-        '<button class="boton boton--fuego" type="button" data-ir="lote">Importar 3 movimientos a la bandeja</button>' +
+        '<button class="boton boton--fuego" type="button" data-ir="lote">Importar ' + listas + (listas === 1 ? " movimiento" : " movimientos") + " a la bandeja</button>" +
       "</div>" +
     "</div>";
   }
@@ -443,19 +446,23 @@
   function crearLote(tipo) {
     var filas = [
       { id: "l2", linea: 2, fecha: "03/11/2026", motivo: "Alquiler del local Centro", importe: -15000000, medio: "Banco Norte", cuentaId: "alquileres", sucursal: "centro", turno: "", comun: false, motivoComun: "", avisoQuita: false, sugerida: true },
-      { id: "l3", linea: 3, fecha: "04/11/2026", motivo: "Compra de café en grano", importe: -4800000, medio: "Caja", cuentaId: "mercaderias", sucursal: "", turno: "", comun: false, motivoComun: "", avisoQuita: false, sugerida: true },
-      { id: "l4", linea: 4, fecha: "05/11/2026", motivo: "Pan para el salón", importe: -2000000, medio: "Caja", cuentaId: "", sucursal: "", turno: "", comun: false, motivoComun: "", avisoQuita: false, sugerida: false },
-      { id: "l5", linea: 5, fecha: "06/11/2026", motivo: "Cobro de catering", importe: 8500000, medio: "Mercado Pago", cuentaId: "ventas", sucursal: "centro", turno: "manana", comun: false, motivoComun: "", avisoQuita: false, sugerida: true }
+      { id: "l3", linea: 3, fecha: "04/11/2026", motivo: "Compra de café en grano", importe: -4800000, medio: "Caja", cuentaId: "mercaderias", sucursal: "", turno: "", comun: true, motivoComun: "Se compra junto para los dos locales", avisoQuita: false, sugerida: true },
+      { id: "l4", linea: 4, fecha: "05/11/2026", motivo: "Pan para el salón", importe: -2000000, medio: "Caja", cuentaId: "", sucursal: "norte", turno: "manana", comun: false, motivoComun: "", avisoQuita: false, sugerida: false },
+      { id: "l5", linea: 8, fecha: "10/11/2026", motivo: "Cobro de catering", importe: 8500000, medio: "Mercado Pago", cuentaId: "ventas", sucursal: "centro", turno: "manana", comun: false, motivoComun: "", avisoQuita: false, sugerida: true }
     ];
     var l = { tipo: tipo, unLocal: false, filas: filas, error: null };
     function fila(id) { return l.filas.filter(function (f) { return f.id === id; })[0]; }
-    if (tipo === "lote-comun" || tipo === "lote-error") {
+    if (tipo === "lote-comun") {
       var f3 = fila("l3");
-      f3.comun = true;
-      f3.sucursal = "";
-      f3.motivoComun = tipo === "lote-comun" ? "Se compra junto para los dos locales" : "";
+      f3.comun = false;
+      f3.sucursal = "centro";
+      f3.motivoComun = "";
+      f3.avisoQuita = true;
     }
     if (tipo === "lote-error") {
+      var f3e = fila("l3");
+      f3e.comun = true;
+      f3e.motivoComun = "";
       l.error = [{ filaId: "l3", linea: 3, concepto: "Compra de café en grano", texto: "Línea 3 («Compra de café en grano»): Falta escribir por qué la compra es común a todos los locales." }];
     }
     if (tipo === "lote-otra-cuenta") {
