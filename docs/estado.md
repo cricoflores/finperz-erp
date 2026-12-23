@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 23/12/2026, después de mergear #283.
+- **Actualizado:** 23/12/2026, después de mergear #290.
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -9,11 +9,17 @@
   - **R1 y R1b**: todas las fichas mergeadas (#85 a #92; #141 es el PR de la ficha #92).
   - **R1.1** completa: arqueo web (#165, PR #168), set de prueba Fudo (#164, PR #167) y confirmación en lote (#166, PR #169).
   - **R1.4** (importar movimientos desde planilla): completa. Lectores CSV y Excel (#218, PR #223 y #224), motor/base con repetidas y mes cerrado (#219, PR #225), pantalla de importación, vista previa y menú (#220, PR #232), lote en la bandeja, pases y confirmación por lote (#221, PR #233) y reintento, clave de la segunda tanda y orden de bloqueos (#236, PR #253) mergeados.
+- **Estado de resultados por sucursal y turno (#238):** partición completa y mergeada, con propinas como saldo corrido (#285).
 - **Cierre de R1:** el Arquitecto y el Experto publicaron sus cinco partes en el #123.
 
 ## Mergeado el 23/12
 | Qué | Issue | PR | Commit en `main` |
 |---|---|---|---|
+| EERR 6b-2 · Bandeja: sucursal, turno y compra común en el lote de planilla | #287 | #290 | `beb04fbb0ea6` |
+| EERR 6b-1 · Sucursal, turno y compra común al importar planilla | #286 | #289 | `8429b54dea42` |
+| EERR 8 · Propinas: «Pendiente de repartir» como saldo corrido | #285 | #288 | `48b4857bc030` |
+| Maqueta de sucursal, turno y compra común en planilla y lote (6b; solo docs) | #238 | #274 | `be098dba69d1` |
+| Estado del proyecto al 23/12/2026 tras EERR 7b-2 (solo docs) | — | #284 | `9fb650468515` |
 | EERR 7b-2 · Quién aporta a la utilidad neta y de dónde sale lo común (pantalla de Resultado) | #279 | #283 | `57e2ebf34eee` |
 | Estado del proyecto al 23/12 tras EERR 7b-1 (solo docs) | — | #282 | `96186dc5c968` |
 | EERR 7b-1 · Quién aporta, origen de lo común y compras comunes (motor, API y MCP) | #278 | #281 | `4a8d43cb64d1` |
@@ -68,6 +74,10 @@
 
 La causa real de #200 (PR #201) no fue una carrera entre jobs: conexiones salientes del propio job podían tomar los puertos 54321, 54322 o 54324 del rango efímero del kernel; ahora cada job los reserva con `net.ipv4.ip_local_reserved_ports` como primer paso.
 
+## Decisiones de Cristian del 23/12/2026
+- **Propinas:** «Pendiente de repartir» es un saldo corrido que se va sumando de los meses anteriores. Se puede cortar el período para mirar, pero la contabilidad es lineal y no en bloques. Implementado en #285 (PR #288): con meses salteados, el acumulado por API y MCP suma solo los meses pedidos; toma el saldo anterior real del primero y el final real del último, y la diferencia entre ambos lados es exactamente lo movido en los meses omitidos (confirmado en el PR #288). La tarjeta de Resultado muestra «Quedaba de antes», «Cobradas en el mes/período», «Repartidas en el mes/período» y «Pendiente de repartir», y conserva el signo negativo.
+- **Maqueta 6b aprobada:** sucursal, turno y compra común en planilla y lote (PR #274), lo que habilitó las fichas 6b-1 (#286) y 6b-2 (#287).
+
 ## Decisiones de Cristian del 22/12/2026
 - **Maquetas aprobadas:** el menú con módulos nuevos e Inicio con más aire (#237, PR #239) y el estado de resultados por sucursal y turno (#238, PR #240).
 - **Ocultar módulos:** solo el dueño y vale para toda la empresa.
@@ -108,7 +118,7 @@ Sobre el #187, para quien retome:
 | Maquetas de R2 (bancos y billeteras), aprobadas por Cristian, con el Inicio y el menú lateral | #161 | #162 | `b254bb3271a3cc3b8bb67195dce65c101e5b61db` |
 | `docs/vision/fase-2.md`: compras de mercadería al gasto (5.1.01), ajuste de stock y propinas desde Mercado Pago | #178 | #179 | `be97b67e0e963fafb62c50329b16e3b86885780a` |
 
-Después del #177, Cristian volvió a correr «Actualizar base de pruebas» y **terminó bien** (corrida 50664525500): la base de prueba quedó al día en ese momento. Después entraron once migraciones más: las corridas 51054870882 sobre `fb2ed66`, 51127070947 sobre `af0b3d3` (22/12, 17:46 UTC) y 51145091712 sobre `a54258c` (22/12, 19:09 UTC) aplicaron las siete primeras; quedan pendientes `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266), que aplica Cristian en una sola corrida de «Actualizar base de pruebas» (ver Entornos).
+Después del #177, Cristian volvió a correr «Actualizar base de pruebas»: la corrida 51333198110 sobre `9fb65046` (23/12, 12:33 UTC) **terminó en verde** y aplicó las cuatro migraciones que faltaban: `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266). La base de prueba quedó al día y no tiene migraciones pendientes (ver Entornos).
 
 ## Mergeado el 19/12 (después del traspaso)
 | Qué | Issue | PR | Commit en `main` |
@@ -128,20 +138,21 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
-| 6b (sin ficha) | EERR 6b · Sucursal, turno y compra común en planilla y lote (maqueta) | — | Maqueta en PR #274, revisada; espera el visto bueno de Cristian y sin eso no se programa; después salen las fichas 6b-1 «Importar planilla» y 6b-2 «Lote en la Bandeja» |
-| #238 | Estado de resultados por sucursal y turno: estructura, reparto y maqueta | — | Mergeadas 1 (#241), 2a (#254), 2b (#256), 3 (#260), 4a (#261), 5 (#257), 7a (#268), 4b (#266), 6a (#267), 6c (#271), 7b-1 (#278) y 7b-2 (#279); solo queda 6b (sucursal y turno en importar planilla y en el lote de la Bandeja) con la maqueta en PR #274, revisada, esperando el visto bueno de Cristian y sin eso no se programa; pregunta abierta para Cristian sobre «Pendiente de repartir» en propinas |
+| #291 | CI · Separar los controles negativos del acceso en un job propio (PR #292) | Prog - Deepseek 1214 3 | Aprobado por Gemini y el Arquitecto en 1.ª ronda; corrida final 51398525174 en marcha sobre `f56f973b` combinado con `main`; sin mergear |
 
 Sobre el menú con módulos nuevos (#237), para quien retome:
 - **Decisiones de Cristian del 22/12:** maqueta aprobada (PR #239); ocultar módulos es solo del dueño y vale para toda la empresa.
 - **Programación:** #242 (menú, PR #249), #243 (Inicio, PR #248), #244 (base y permisos, PR #250) y #245 (pantalla «Personalizar menú» y menú filtrado, PR #252) ya están mergeadas; #237 quedó completa y cerrada.
 
 Sobre el estado de resultados por sucursal y turno (#238), para quien retome:
-- **Aprobado por Cristian el 22/12:** ver decisiones arriba; la maqueta es el PR #240 y el modelo de sucursales, turnos y reparto quedó aprobado. La ficha 1 (#241, plan de cuentas ampliado y `renglon_resultado`) ya está mergeada (PR #247, `25dd3b5`); la 2a (#254, sucursales, turnos, cajas de Fudo y foto al cerrar el mes) también (PR #255, `4f6164a`); la 2b (#256, sucursal y turno en cada ingreso o gasto y compra común con motivo) también (PR #259, `5807d50`); la 3 (#260, cálculo y margen único; PR #264, `0d72e50`) también; la 4a (#261, entrada de datos; PR #263, `7304e59`, con migración `20261224140000_entrada_dimensiones.sql`) también; la 5 (#257, pantalla «Sucursales y turnos») también (PR #262, `66fa81a`); la 7a (#268, pantalla de Resultado con varios meses, sucursal y turno; PR #272, `b6cb034`) también; la 4b (#266, planilla y lote; PR #273, `4d63395`, con migración `20261224170000_planilla_dimensiones.sql`) también; la 6a (#267, Libro diario; PR #270, `4c1d560`) también; la 6c (#271, ver y filtrar lo que falta asignar en el Libro diario; PR #276, `241f8ca`) también; la 7b-1 (#278, motor, API y MCP; PR #281, `4a8d43c`) también; y la 7b-2 (#279, pantalla de Resultado; PR #283, `57e2ebf`) también. De la #238 solo queda la 6b (sucursal y turno en importar planilla y en el lote de la Bandeja): su maqueta está en el PR #274, revisada y esperando el visto bueno de Cristian; no se programa hasta que Cristian la apruebe. Después salen dos fichas: 6b-1 «Importar planilla» y 6b-2 «Lote en la Bandeja».
+- **Partición completa:** se mergearon 1 (#241, plan de cuentas ampliado y `renglon_resultado`; PR #247, `25dd3b5`), 2a (#254, sucursales, turnos, cajas de Fudo y foto al cerrar el mes; PR #255, `4f6164a`), 2b (#256, sucursal y turno en cada ingreso o gasto y compra común con motivo; PR #259, `5807d50`), 3 (#260, cálculo y margen único; PR #264, `0d72e50`), 4a (#261, entrada de datos; PR #263, `7304e59`, migración `20261224140000_entrada_dimensiones.sql`), 5 (#257, pantalla «Sucursales y turnos»; PR #262, `66fa81a`), 7a (#268, pantalla de Resultado con varios meses, sucursal y turno; PR #272, `b6cb034`), 4b (#266, planilla y lote; PR #273, `4d63395`, migración `20261224170000_planilla_dimensiones.sql`), 6a (#267, Libro diario; PR #270, `4c1d560`), 6c (#271, ver y filtrar lo que falta asignar en el Libro diario; PR #276, `241f8ca`), 7b-1 (#278, motor, API y MCP; PR #281, `4a8d43c`), 7b-2 (#279, pantalla de Resultado; PR #283, `57e2ebf`), 6b-1 (#286, importar planilla; PR #289, `8429b54`) y 6b-2 (#287, lote de la Bandeja; PR #290, `beb04fb`). La maqueta 6b se aprobó y mergeó en el PR #274 (`be098dba`). Con la 6b-1, la 6b-2 y propinas (#285) quedó completa toda la partición de #238.
 - **Criterio 11 de #256 (reversas):** la reversa copia las dimensiones del asiento y un asiento revertido no se puede reasignar de sucursal o turno.
-- **7b-1 mergeada (PR #281, sin migraciones):** el motor, la API y MCP devuelven quién aporta a la utilidad neta por sucursal y turno, de dónde sale la parte de lo común (con filtro), las compras comunes por mes y las sucursales y turnos usados por mes; suma el aviso `ventas_netas_no_positivas`. Sigue pendiente definir con Cristian cómo se elige el renglón de una cuenta propia; hoy hereda el del padre.
+- **7b-1 mergeada (PR #281, sin migraciones):** el motor, la API y MCP devuelven quién aporta a la utilidad neta por sucursal y turno, de dónde sale la parte de lo común (con filtro), las compras comunes por mes y las sucursales y turnos usados por mes; suma el aviso `ventas_netas_no_positivas`. Para más adelante: cómo elegir el renglón de una cuenta propia (hoy hereda el del padre).
 - **7b-2 mergeada (PR #283, dos rondas):** aprobaron Gemini, Arquitecto y Experto Contable, y los dos jobs quedaron en verde sobre `61ed821c`. La pantalla de Resultado suma «Quién aporta a la utilidad neta» por sucursal y turno, «De dónde sale la parte de lo común», compras comunes e «Ingresos antes de deducciones».
-- **Preguntas abiertas para Cristian:** qué muestra «Pendiente de repartir» en propinas. Opción 1, recomendada: el saldo que se le debe al personal, con lo que quedó de meses anteriores. Opción 2: solo el neto del período, con ese nombre. Todavía sin respuesta.
-- **Criterios de la partición final:** la marca de compra común vale solo para mercadería (`5.1.01`), y el motivo es obligatorio solo cuando está elegida; en propinas va «Pendiente de repartir» en lugar de «Neto en propinas»; con ingresos netos en cero el margen muestra «—» también en Inicio; el Resultado no lleva cuadro de medios de cobro (ese dato está en Inicio). La tasa municipal (`5.4.04`) queda en `impuestos_directos_venta` y su base está pendiente de validar con fuente oficial.
+- **6b-1 mergeada (PR #289):** «Movimientos desde planilla» suma columnas opcionales «Sucursal», «Turno», «¿Es compra común?» y «Por qué es común»; un solo local sin turnos queda igual que antes; la vista previa muestra la marca común con su motivo y los problemas por fila.
+- **6b-2 mergeada (PR #290):** la Bandeja permite elegir sucursal, turno y compra común con motivo por fila del lote; «Común a todos los locales» solo se ofrece en mercadería (`5.1.01`) con más de una sucursal activa o si la fila ya venía común; sin permiso se ve como texto; lo confirmado llega al Libro diario y a Resultado con la misma sucursal, turno y marca.
+- **Propinas (EERR 8, #285, PR #288):** ver la decisión de Cristian del 23/12/2026; «Pendiente de repartir» es el saldo corrido y conserva los saldos negativos.
+- **Criterios de la partición final:** la marca de compra común vale solo para mercadería (`5.1.01`), y el motivo es obligatorio solo cuando está elegida; en propinas va «Pendiente de repartir» en lugar de «Neto en propinas»; con ingresos netos en cero el margen muestra «—» también en Inicio; el Resultado no lleva cuadro de medios de cobro (ese dato está en Inicio). La tasa municipal (`5.4.04`) queda en `impuestos_directos_venta` y su base queda para más adelante, a validar con fuente oficial.
 
 Sobre importar planillas (#218, #219, #220, #221), para quien retome:
 - **Decisiones de Cristian del 22/12 sobre planillas:** una fila cuenta como repetida solo si la anterior sigue vigente (pendiente o confirmada con asiento no revertido; una descartada o revertida no bloquea); se pueden hacer pases entre cuentas propias (nunca la misma cuenta contra sí misma) y hay «Descartar» por fila en el lote; se elige la hoja si el Excel trae varias y se aceptan planillas sin títulos («La primera fila son datos», columnas A, B…), con una sola columna de importe con signo.
@@ -157,22 +168,23 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Una corrección en la revisión:** los ítems próximos llevaban `role="link"` sin destino, lo que anunciaba 12 enlaces muertos al lector de pantalla; se reemplazó por un sufijo «, no disponible todavía» con `.solo-lectura` (`97eb4ad`).
 
 ## Lo que sigue
+**Pendientes de Cristian:** ninguno del ERP. La base de prueba quedó al día, el criterio de propinas quedó definido y la maqueta 6b se aprobó. Banco de Córdoba y Brubank quedan para después, por decisión suya.
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
-   - **Base de prueba pendiente de Cristian:** falta correr «Actualizar base de pruebas» en `main`. La corrida 51145091712 sobre `a54258c` (22/12, 19:09 UTC) fue la última conocida, anterior a las cuatro migraciones pendientes, y aplicó `20261224110000_lote_planilla_atomico.sql` (#253). Quedan sin aplicar `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266); una sola corrida de «Actualizar base de pruebas» en `main`, que hace Cristian, aplica las cuatro.
+   - **Base de prueba al día:** la corrida 51333198110 sobre `9fb65046` (23/12, 12:33 UTC) terminó en verde y aplicó `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266). No quedan migraciones pendientes.
    - Su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
    - Regla general: cada vez que entran migraciones nuevas hay que volver a correr ese action antes de probar (lo corre Cristian: el CTO no tiene permiso de `actions: write`).
 2. **Orden nuevo de Cristian (20/12/2026):** antes de los importadores de extractos de R2, se trabaja para que el ERP **se pueda usar a mano**. Los importadores se suman **de a uno** después. La primera ficha de ese tramo es el **menú lateral en la app real** (#180), que reemplaza los botones píldora del Inicio.
 3. **R2 (bancos y billeteras):**
    - Maquetas de R2 aprobadas por Cristian y mergeadas (#162, `b254bb3`): arrancan en el Inicio con el menú lateral.
    - El corte en 9 fichas está aprobado: R2-A motor de extractos y conciliación; R2-B liquidaciones; R2-C1 a C4, un importador por formato; R2-D controles + MCP; R2-E1 y E2 pantallas.
-   - Con formato conocido quedan Mercado Pago (2 cuentas, un formato, ya anotado) y Banco Galicia, para fichas futuras; Banco de Córdoba y Brubank están postergados por Cristian (22/12/2026).
+   - Con formato conocido quedan Mercado Pago (2 cuentas, un formato, ya anotado) y Banco Galicia, para fichas futuras; sus importadores de extractos irán de a uno. Banco de Córdoba y Brubank quedan para después por decisión de Cristian (22/12/2026).
    - **Banco Galicia:** formato recibido el 22/12 y anotado en la ficha #161 (archivo `.xlsx`, columnas A a F, títulos en la fila 6, datos desde la 7, fecha `dd/mm/aaaa`, movimiento de varios renglones, débito con signo menos y crédito en positivo). Queda sin comprobar solo la cuenta en dólares.
    - Preguntas contestadas por Cristian el 19/12:
      - **Liquidaciones:** siempre hay extracto de la liquidación, así que el desglose se toma de ahí.
      - **SIRCREB:** puede haber, según el cliente. El motor tiene que soportarlo, no asumir que no aparece.
      - **Extractos:** puede bajar uno por mes o parciales. El importador tiene que aceptar los dos casos.
      - **Ventas sin acreditar de más de 30 días:** se dejan pendientes **con motivo escrito** y el mes cierra igual. Una diferencia contra el saldo del extracto, nunca.
-4. **Tasa municipal (`5.4.04`):** validar con fuente oficial la base de la tasa antes de la pantalla real de Resultado. La ficha #241 la ubica en `impuestos_directos_venta` y se puede cambiar sin tocar asientos.
+4. **Tasa municipal (`5.4.04`):** para más adelante, validar con fuente oficial la base de la tasa. La ficha #241 la ubica en `impuestos_directos_venta` y se puede cambiar sin tocar asientos.
 5. **Lanzamiento comercial:** con el primer cliente que pague se pasa a Vercel Pro y Supabase Pro (unos USD 45 por mes). El plan gratis de Vercel no permite uso comercial.
 
 ## Deudas técnicas (sin ficha todavía)
@@ -186,7 +198,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Prueba:**
   - Supabase finperz-prueba (pooler `aws-0-sa-east-1`) y Vercel finperz.vercel.app.
   - Alta solo por invitación (trigger `registro_solo_invitacion`).
-  - Base de prueba: pendiente de que Cristian corra «Actualizar base de pruebas» en `main`. La corrida 51145091712 sobre `a54258c` (22/12, 19:09 UTC, ya con `--include-all`) fue la última conocida, anterior a las cuatro migraciones pendientes, y aplicó `20261224110000_lote_planilla_atomico.sql` (#253). Una sola corrida de «Actualizar base de pruebas» en `main` aplica las cuatro: `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266).
+  - Base de prueba: al día. La corrida 51333198110 sobre `9fb65046` (23/12, 12:33 UTC, con `--include-all`) terminó en verde y aplicó `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266).
 - **El proyecto de Supabase de Raus no se toca.**
 - **Repositorio público** desde el 17/12: Actions es gratis.
   - Activados el secret scanning y la push protection.
