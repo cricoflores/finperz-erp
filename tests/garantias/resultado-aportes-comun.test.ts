@@ -209,9 +209,10 @@ test('C3 y C4: mes sin ventas y ventas netas no positivas', async () => {
   expect(colAbril.resultado_centavos).toBe('-4000000');
   expect(colAbril.avisos_codigos).toEqual(expect.arrayContaining(['ventas_netas_no_positivas', 'reparto_partes_iguales']));
   expect(colAbril.avisos_codigos).not.toContain('mes_sin_ventas');
-  expect(colAbril.avisos.find((a) => a.codigo === 'ventas_netas_no_positivas')!.mensaje).toMatch(/descuentos/);
+  expect(colAbril.avisos.find((a) => a.codigo === 'ventas_netas_no_positivas')!.mensaje)
+    .toBe('Las ventas netas del mes no son positivas (descuentos, devoluciones o anulaciones).');
   expect(abril.aportes.filas.flatMap((f) => f.celdas.map((c) => c.importe_centavos)))
-    .toEqual(Array(4).fill('-1000000'));
+    .toEqual(Array(2).fill(['-1000000', '-1000000', '0']).flat());
   expect(abril.aportes.total_centavos).toBe('-4000000');
 });
 
@@ -257,6 +258,129 @@ test('C5: ventas sin turno, aportes con columna Sin turno y detalle con filtro',
   ]);
   expect(sinTurno.detalle_comun![0].parte_centavos).toBe(sinTurno.meses[0].subtotales.F.repartido_centavos);
   expect(sinTurno.aportes).toEqual(estado.aportes);
+});
+
+test('Sin turno con utilidad cero y solo sucursales sin movimientos', async () => {
+  const cero = await crearLibro();
+  const d = await crearDimensiones(cero.libro);
+  await mov(cero.libro, cero.cuentas, '2026-11-02', '4.1.01', '10000000', { sucursal_id: d.centro, turno_id: null });
+  await mov(cero.libro, cero.cuentas, '2026-11-03', '5.3.11', '10000000', { sucursal_id: d.centro, turno_id: null });
+  const estadoCero = await consultarEstadoResultados(actorDueno, cero.libro, { meses: ['2026-11'] });
+  expect(estadoCero.meses[0].avisos_codigos).toContain('ventas_sin_turno');
+  expect(estadoCero.aportes.columnas).toEqual([
+    { turno_id: d.manana, total_centavos: '0' },
+    { turno_id: d.tarde, total_centavos: '0' },
+    { turno_id: null, total_centavos: '0' },
+  ]);
+  expect(estadoCero.aportes.filas.find((f) => f.sucursal_id === d.centro)!.celdas)
+    .toContainEqual({ sucursal_id: d.centro, turno_id: null, importe_centavos: '0' });
+
+  const soloSucursales = await crearLibro();
+  const centro = await op<{ id: string }>(actorDueno, 'crear_sucursal', { libro_id: soloSucursales.libro, nombre: 'Centro' });
+  const norte = await op<{ id: string }>(actorDueno, 'crear_sucursal', { libro_id: soloSucursales.libro, nombre: 'Norte' });
+  const vacio = await consultarEstadoResultados(actorDueno, soloSucursales.libro, { meses: ['2026-11'] });
+  expect(vacio.aportes.columnas).toEqual([{ turno_id: null, total_centavos: '0' }]);
+  expect(vacio.aportes.filas).toEqual([
+    { sucursal_id: centro.id, total_centavos: '0', celdas: [{ sucursal_id: centro.id, turno_id: null, importe_centavos: '0' }] },
+    { sucursal_id: norte.id, total_centavos: '0', celdas: [{ sucursal_id: norte.id, turno_id: null, importe_centavos: '0' }] },
+  ]);
+});
+
+test('sin_repartir distinto de cero en un mes y en un rango', async () => {
+  const { libro, cuentas } = await crearLibro();
+  await mov(libro, cuentas, '2026-11-02', '4.1.01', '3000000');
+  await mov(libro, cuentas, '2026-11-03', '5.3.11', '1000000');
+  await mov(libro, cuentas, '2026-12-02', '4.1.01', '2000000');
+  const nov = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-11'] });
+  expect(nov.aportes).toMatchObject({ filas: [], columnas: [], total_centavos: '0', sin_repartir_centavos: '2000000' });
+  expect(BigInt(nov.aportes.total_centavos) + BigInt(nov.aportes.sin_repartir_centavos))
+    .toBe(BigInt(nov.meses[0].subtotales.F.total_centavos));
+  const rango = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-11', '2026-12'] });
+  const f = rango.meses.reduce((suma, m) => suma + BigInt(m.subtotales.F.total_centavos), 0n);
+  expect(rango.aportes.sin_repartir_centavos).toBe('4000000');
+  expect(BigInt(rango.aportes.total_centavos) + BigInt(rango.aportes.sin_repartir_centavos)).toBe(f);
+});
+
+test('compra común con reversa en otro mes suma por mes y en el rango', async () => {
+  const { libro, cuentas } = await crearLibro();
+  await crearDimensiones(libro);
+  const compra = await mov(libro, cuentas, '2026-11-04', '5.1.01', '3000000', {
+    comun_confirmado: true, motivo_comun: 'Compra común con reversa en diciembre',
+  });
+  await op(actorDueno, 'revertir_asiento', {
+    asiento_id: compra.asientoId, fecha: '2026-12-05', motivo: 'Reversa en diciembre',
+  });
+  const nov = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-11'] });
+  expect(nov.compras_comunes).toEqual([{ mes: '2026-11', cantidad: 1, importe_neto_centavos: '3000000' }]);
+  const dic = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-12'] });
+  expect(dic.compras_comunes).toEqual([{ mes: '2026-12', cantidad: 1, importe_neto_centavos: '-3000000' }]);
+  const rango = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-11', '2026-12'] });
+  expect(rango.compras_comunes).toEqual([
+    { mes: '2026-11', cantidad: 1, importe_neto_centavos: '3000000' },
+    { mes: '2026-12', cantidad: 1, importe_neto_centavos: '-3000000' },
+  ]);
+});
+
+test('un asiento con dos renglones comunes cuenta una compra y suma los dos importes', async () => {
+  const { libro, cuentas } = await crearLibro();
+  await crearDimensiones(libro);
+  const asiento = await op<{ id: string }>(actorDueno, 'registrar_asiento', {
+    libro_id: libro, fecha: '2026-11-05', tipo: 'manual', motivo: 'Compra común de dos renglones',
+    renglones: [
+      { cuenta_id: cuentas['5.1.01'], debe: '100000' },
+      { cuenta_id: cuentas['5.1.01'], debe: '200000' },
+      { cuenta_id: cuentas['1.1.01.01'], haber: '300000' },
+    ],
+  });
+  const renglones = await conPostgres((bd) => bd<{ id: string }[]>`
+    select r.id from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+    where r.asiento_id = ${asiento.id} and c.codigo = '5.1.01' order by r.orden`);
+  for (const r of renglones) {
+    await op(actorDueno, 'reclasificar_dimension_renglon', {
+      libro_id: libro, renglon_id: r.id, comun_confirmado: true, motivo_comun: 'Compra común de dos renglones',
+    });
+  }
+  const estado = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-11'] });
+  expect(estado.compras_comunes).toEqual([{ mes: '2026-11', cantidad: 1, importe_neto_centavos: '300000' }]);
+});
+
+test('mes cerrado sin foto deja aportes vacío y todo en sin repartir', async () => {
+  const { libro, cuentas } = await crearLibro();
+  await op(actorDueno, 'fijar_fecha_arranque', {
+    libro_id: libro, fecha_arranque: '2026-11-01', confirma_condicion_desde_arranque: true,
+  });
+  const d = await crearDimensiones(libro);
+  await mov(libro, cuentas, '2026-11-02', '4.1.01', '10000000', { sucursal_id: d.centro, turno_id: d.manana });
+  await cerrarMes(libro, '2026-11');
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`;
+    await tx`update public.periodos set dimensiones_cierre = null where libro_id = ${libro}::uuid and mes = '2026-11-01'::date`;
+  }));
+  const nov = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-11'] });
+  expect(nov.aportes).toEqual({
+    filas: [], columnas: [], total_centavos: '0', sin_repartir_centavos: '10000000',
+  });
+  expect(nov.meses[0].sucursales_usadas).toEqual([]);
+  expect(nov.meses[0].turnos_usados).toEqual([]);
+  expect(BigInt(nov.aportes.total_centavos) + BigInt(nov.aportes.sin_repartir_centavos))
+    .toBe(BigInt(nov.meses[0].subtotales.F.total_centavos));
+});
+
+test('detalle_comun une las compras del mismo mes, cuenta, alcance y partes iguales', async () => {
+  const { libro, cuentas } = await crearLibro();
+  const d = await crearDimensiones(libro);
+  await mov(libro, cuentas, '2026-11-02', '4.1.01', '10000000', { sucursal_id: d.centro, turno_id: d.manana });
+  await mov(libro, cuentas, '2026-11-03', '4.1.01', '10000000', { sucursal_id: d.norte, turno_id: d.manana });
+  await mov(libro, cuentas, '2026-11-04', '5.1.01', '3000000', { comun_confirmado: true, motivo_comun: 'Compra común agrupada' });
+  await mov(libro, cuentas, '2026-11-05', '5.1.01', '1000000');
+  const centro = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-11'], sucursal_id: d.centro });
+  expect(centro.detalle_comun).toEqual([
+    expect.objectContaining({
+      mes: '2026-11', cuenta_id: cuentas['5.1.01'], codigo: '5.1.01', sucursal_id: null, turno_id: null,
+      importe_base_centavos: '-4000000', parte_centavos: '-2000000', partes_iguales: false,
+    }),
+  ]);
+  expect(centro.detalle_comun![0].parte_centavos).toBe(centro.meses[0].subtotales.F.repartido_centavos);
 });
 
 test('C6: compra común y su reversa del mismo mes no suman; el Libro diario sí muestra el par', async () => {

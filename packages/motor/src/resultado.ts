@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { ActorOperacion } from './auth';
 import { ErrorOperacion } from './errores';
 import { dividirRedondeado, porcentajeDecimas } from './inicio';
-import { esRenglonVenta, esVentaSinTurno, faltaAsignarSucursal, sinReversaDelMismoMes } from './reglas-dimensiones';
+import { esRenglonVenta, esVentaSinTurno, faltaAsignarSucursal, RENGLON_MERCADERIA, sinReversaDelMismoMes } from './reglas-dimensiones';
 import { validarEntrada as validar } from './validacion';
 
 // Código, nombre, sección y signo con el que se muestra cada renglón, en el orden del informe.
@@ -344,6 +344,7 @@ function calcularMes(
   let ventasNetas = 0n;
   let ventasSinTurno = 0n;
   let hayVentas = false;
+  let hayVentasSinTurno = false;
   const naturalPorNombre = new Map<string, bigint>();
   const sinSucursal = new Set<string>();
   const sinRenglon = new Map<string, { codigo: string; nombre: string; importe: bigint }>();
@@ -354,7 +355,10 @@ function calcularMes(
       hayVentas = true;
       const celda = celdaDeVenta(mov);
       ventasNetas += mov.efecto;
-      if (esVentaSinTurno(mov.renglon, mov.turno_id, turnos.length > 0)) ventasSinTurno += mov.efecto;
+      if (esVentaSinTurno(mov.renglon, mov.turno_id, turnos.length > 0)) {
+        ventasSinTurno += mov.efecto;
+        hayVentasSinTurno = true;
+      }
       if (celda) celda.base += mov.efecto;
     }
     if (faltaAsignarSucursal(mov.renglon, mov.sucursal_id, mov.comun, sucursalesActivas.length)) {
@@ -438,7 +442,7 @@ function calcularMes(
   }
   if (movs.length > 0) {
     if (!hayVentas) avisar('mes_sin_ventas', 'El mes no tuvo ventas.');
-    else if (ventasNetas <= 0n) avisar('ventas_netas_no_positivas', 'Las ventas del mes no superan los descuentos.');
+    else if (ventasNetas <= 0n) avisar('ventas_netas_no_positivas', 'Las ventas netas del mes no son positivas (descuentos, devoluciones o anulaciones).');
   }
   if (alcancesIguales.size > 0) {
     const alcances = [...alcancesIguales].sort();
@@ -477,19 +481,32 @@ function calcularMes(
     ? (celdas.length > 0 ? [null] : [])
     : sucursales.filter((s) => s.activa || celdas.some((c) => c.sucursal_id === s.id && valorAporte(c) !== 0n))
       .map((s) => s.id);
-  const haySinTurno = celdas.some((c) => c.turno_id === null && valorAporte(c) !== 0n);
+  const haySinTurno = hayVentasSinTurno || celdas.some((c) => c.turno_id === null && valorAporte(c) !== 0n);
   const turnosAporte: (string | null)[] = [
     ...turnos.filter((t) => t.activa || celdas.some((c) => c.turno_id === t.id && valorAporte(c) !== 0n))
       .map((t) => t.id),
-    ...(haySinTurno ? [null] : []),
+    ...(turnos.length === 0
+      ? (celdas.length > 0 ? [null] : [])
+      : (haySinTurno ? [null] : [])),
   ];
+  const detalleUnido = new Map<string, DetalleComunResultado>();
+  for (const d of detalleComun) {
+    const clave = [d.mes, d.cuenta_id, d.sucursal_id ?? '', d.turno_id ?? '', d.partes_iguales].join('|');
+    const previo = detalleUnido.get(clave);
+    if (previo) {
+      previo.importe_base_centavos = (BigInt(previo.importe_base_centavos) + BigInt(d.importe_base_centavos)).toString();
+      previo.parte_centavos = (BigInt(previo.parte_centavos) + BigInt(d.parte_centavos)).toString();
+    } else {
+      detalleUnido.set(clave, { ...d });
+    }
+  }
   return {
     columna,
     aportes: {
       valores: new Map(celdas.map((c) => [c.clave, valorAporte(c)])),
       sucursales: sucursalesAporte, turnos: turnosAporte, sinRepartir,
     },
-    detalleComun,
+    detalleComun: [...detalleUnido.values()],
   };
 }
 
@@ -638,22 +655,21 @@ export function consultaContextoResultado(libroId: string, meses: readonly strin
         from unnest(${dias}::date[]) m(mes)
       ), '[]'::jsonb) as activos,
       coalesce((
-        select jsonb_agg(jsonb_build_object(
-          'mes', to_char(m.mes, 'YYYY-MM'), 'cantidad', coalesce(x.cantidad, 0),
-          'importe_neto_centavos', coalesce(x.importe_neto_centavos, '0')
-        ) order by m.mes)
-        from unnest(${dias}::date[]) m(mes)
-        left join lateral (
-          select count(*)::int as cantidad, coalesce(sum(r.debe - r.haber), 0)::text as importe_neto_centavos
+        select jsonb_agg(to_jsonb(x) order by x.mes) from (
+          select to_char(a.fecha, 'YYYY-MM') as mes,
+            count(distinct a.id)::int as cantidad,
+            coalesce(sum(r.debe - r.haber), 0)::text as importe_neto_centavos
           from public.renglones r
             join public.asientos a on a.id = r.asiento_id
             join public.cuentas c on c.id = r.cuenta_id
-            left join public.renglones_dimensiones d on d.renglon_id = r.id
-          where a.libro_id = l.id and c.renglon_resultado = 'cmv_mercaderia'
-            and coalesce(d.comun_confirmado, false)
-            and date_trunc('month', a.fecha)::date = m.mes
+            inner join public.renglones_dimensiones d
+              on d.renglon_id = r.id and d.libro_id = l.id and d.comun_confirmado
+          where a.libro_id = l.id and c.renglon_resultado = ${RENGLON_MERCADERIA}
+            and a.fecha >= ${desde}::date and a.fecha < (${hasta}::date + interval '1 month')::date
+            and date_trunc('month', a.fecha)::date = any(${dias}::date[])
             and ${sinReversaDelMismoMes}
-        ) x on true
+          group by 1
+        ) x
       ), '[]'::jsonb) as compras_comunes
     from public.libros l where l.id = ${libroId}::uuid
   `;
