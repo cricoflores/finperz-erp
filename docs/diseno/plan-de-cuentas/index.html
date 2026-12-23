@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es-AR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Plan de cuentas · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<script src="datos.js" defer></script>
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+<header class="cabecera-maqueta">
+  <span class="cabecera-etiqueta">Maqueta</span>
+  <h1 class="cabecera-titulo">Plan de cuentas: ver, renombrar, desactivar y agregar</h1>
+  <span class="cabecera-nota">Datos inventados · Ficha #294</span>
+</header>
+
+<nav class="recorrido-maqueta" id="recorrido" aria-label="Estados de la maqueta"></nav>
+
+<div class="marco marco--recorrido">
+  <div class="panel">
+    <header class="cabecera">
+      <span class="marca">finperz</span>
+      <div class="cabecera-cuenta">
+        <button class="boton boton--secundario boton--chico" type="button" data-en-app="Salir cierra la sesión, igual que hoy.">Salir</button>
+        <button class="selector-de-tema" type="button" aria-label="Cambiar a modo oscuro" title="Modo oscuro"></button>
+      </div>
+    </header>
+    <div class="disposicion-libro">
+      <div class="columna-menu">
+        <div class="selector-empresa" id="selector-empresa"></div>
+        <aside class="menu-lateral">
+          <button class="menu-lateral-boton" type="button" aria-expanded="false" aria-controls="menu-lateral-negocio">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
+            <span>Menú</span>
+          </button>
+          <nav id="menu-lateral-negocio" class="menu-lateral-nav" data-abierto="false" aria-label="Menú del negocio"></nav>
+        </aside>
+      </div>
+      <main class="contenido" id="contenido" tabindex="-1"></main>
+    </div>
+  </div>
+</div>
+
+<p class="nota-app" role="status" aria-live="polite"></p>
+
+<dialog class="plan-dialogo" id="plan-dialogo" aria-labelledby="plan-dialogo-titulo"></dialog>
+</body>
+</html>
