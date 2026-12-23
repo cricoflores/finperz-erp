@@ -537,6 +537,9 @@ const datosComando = {
     )) {
       ctx.addIssue({ code: 'custom', path: ['contrapartida_id'], message: 'elegí la cuenta de la propuesta' });
     }
+    if (datos.ensenar_regla !== undefined && !datos.contrapartida_id) {
+      ctx.addIssue({ code: 'custom', path: ['contrapartida_id'], message: 'elegí la cuenta para enseñar la regla' });
+    }
     if (!esPersona && !datos.contrapartida_id && !datos.cliente_cuenta_id && !datos.costo_centavos
       && !datos.aprobar_revision_propina && !tieneDimensiones) {
       ctx.addIssue({ code: 'custom', path: ['contrapartida_id'], message: 'es obligatorio' });

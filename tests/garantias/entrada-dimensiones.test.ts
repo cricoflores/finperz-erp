@@ -6,7 +6,7 @@ import { PATCH as corregirPropuestaRuta } from '../../apps/web/app/api/v1/propue
 import { operacionMcp } from '../../apps/web/app/operaciones';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import {
-  ejecutarComando, revertirResumenVentasFudo, UsuarioAutenticado, type ActorOperacion,
+  ejecutarComando, listarPersonasParaSalida, revertirResumenVentasFudo, UsuarioAutenticado, type ActorOperacion,
 } from '../../packages/motor/src';
 import {
   comoUsuarioSQL, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor,
@@ -148,6 +148,20 @@ async function crearResumenAgente(libro: string, sujeto: string, asientoId: stri
   });
 }
 
+async function crearAsistente(sujeto: string): Promise<ActorOperacion> {
+  return conPostgres(async (bd) => {
+    const [{ id: agente }] = await bd<{ id: string }[]>`
+      insert into public.agentes (sujeto_id, persona_id, nombre, creado_por)
+      values (${sujeto}, ${dueno.id}, 'Asistente 261 sin permiso', ${dueno.id}) returning id`;
+    const [{ id: credencial }] = await bd<{ id: string }[]>`
+      insert into finperz_privado.credenciales_mcp (sujeto_id, creador_id, nombre, hash, vence_en, agente_id)
+      values (${sujeto}, ${dueno.id}, 'Asistente 261 sin permiso', ${randomBytes(32).toString('hex')},
+        statement_timestamp() + interval '1 day', ${agente}) returning id`;
+    return { id: dueno.id, contexto: { actor_tipo: 'ia' as const, canal: 'mcp' as const,
+      credencial_id: credencial, agente_id: agente }, confirmarSegundoFactor: async () => {} };
+  });
+}
+
 function filaFudo(linea: number, fecha: string, extra: Record<string, unknown> = {}) {
   return {
     linea, fecha, concepto: `Movimiento Fudo inventado #${linea}`, sentido: 'entrada', importe: '1000',
@@ -176,6 +190,11 @@ test('manual: registrar_asiento guarda sucursal, turno, común y motivo solo en 
   expect(filas.find((f) => f.codigo === '1.1.01.01')).toMatchObject({
     sucursal_id: null, turno_id: null, comun_confirmado: null, motivo_comun: null,
   });
+  const renglonManual = filas.find((f) => f.codigo === '5.1.01')!;
+  await expect(op(actorDueno, 'reclasificar_dimension_renglon', {
+    libro_id: e.libro, renglon_id: renglonManual.renglon_id, sucursal_id: e.norte.id, motivo_comun: 'Motivo sobrante',
+  })).rejects.toMatchObject({ codigo: 'entrada', message: expect.stringContaining('compra común') });
+  expect(await dimensionesDeAsiento(asiento.id)).toEqual(filas);
 
   const comun = await op<{ id: string }>(actorDueno, 'registrar_asiento', {
     libro_id: e.libro, fecha: '2026-01-11', tipo: 'manual', motivo: 'Compra común manual',
@@ -200,6 +219,8 @@ test('manual: registrar_asiento guarda sucursal, turno, común y motivo solo en 
   expect((await dimensionesDeAsiento(sinDims.id)).every((f) => f.sucursal_id === null)).toBe(true);
 
   for (const renglones of [
+    [{ cuenta_id: e.cuentas['5.1.01'], debe: '100', sucursal_id: e.norte.id, motivo_comun: 'Motivo sobrante' },
+      { cuenta_id: e.cuentas['1.1.01.01'], haber: '100' }],
     [{ cuenta_id: e.cuentas['5.3.01'], debe: '100', comun_confirmado: true, motivo_comun: 'No es mercadería' },
       { cuenta_id: e.cuentas['1.1.01.01'], haber: '100' }],
     [{ cuenta_id: e.cuentas['5.1.01'], debe: '100', comun_confirmado: true },
@@ -257,6 +278,17 @@ test('arqueo: guarda sucursal y turno en el renglón de 5.6.01 si hay diferencia
   expect(cuadra).toMatchObject({ asiento_id: null, diferencia_centavos: '0' });
 
   await expect(op(actorDueno, 'registrar_arqueo_caja', {
+    libro_id: e.libro, fecha: '2026-01-12', saldo_contado_centavos: '1000', sucursal_id: randomUUID(),
+  })).rejects.toMatchObject({ codigo: 'entrada' });
+  await expect(op(actorDueno, 'registrar_arqueo_caja', {
+    libro_id: e.libro, fecha: '2026-01-12', saldo_contado_centavos: '1000', turno_id: randomUUID(),
+  })).rejects.toMatchObject({ codigo: 'entrada' });
+  await op(actorDueno, 'actualizar_turno', { libro_id: e.libro, turno_id: e.tarde.id, activa: false });
+  await expect(op(actorDueno, 'registrar_arqueo_caja', {
+    libro_id: e.libro, fecha: '2026-01-12', saldo_contado_centavos: '1000', turno_id: e.tarde.id,
+  })).rejects.toMatchObject({ codigo: 'conflicto' });
+
+  await expect(op(actorDueno, 'registrar_arqueo_caja', {
     libro_id: e.libro, fecha: '2026-01-13', saldo_contado_centavos: '500', motivo: 'Sucursal ajena',
     sucursal_id: randomUUID(),
   })).rejects.toMatchObject({ codigo: 'entrada' });
@@ -264,6 +296,9 @@ test('arqueo: guarda sucursal y turno en el renglón de 5.6.01 si hay diferencia
   await expect(op(actorDueno, 'registrar_arqueo_caja', {
     libro_id: e.libro, fecha: '2026-01-13', saldo_contado_centavos: '500', motivo: 'Sucursal inactiva',
     sucursal_id: e.sur.id,
+  })).rejects.toMatchObject({ codigo: 'conflicto' });
+  await expect(op(actorDueno, 'registrar_arqueo_caja', {
+    libro_id: e.libro, fecha: '2026-01-12', saldo_contado_centavos: '1000', sucursal_id: e.sur.id,
   })).rejects.toMatchObject({ codigo: 'conflicto' });
 });
 
@@ -301,6 +336,7 @@ test('Fudo: caja y turno en propuestas, horario medianoche/00:00, inactivos y re
     filaFudo(10, '2026-01-10', { detalle: { caja: 'Caja Norte', hora_venta: '9' } }),
     filaFudo(11, '2026-01-10', { detalle: { caja: 'Caja Sur Apagada', hora_venta: '9' } }),
     filaFudo(12, '2026-01-10', { detalle: { caja: 'Caja Turno Apagado', hora_venta: '9' } }),
+    filaFudo(13, '2026-01-10', { detalle: { hora_venta: '10' } }),
   ];
   const importacion = await op(actorDueno, 'importar_fudo', {
     libro_id: e.libro, formato: 'fudo_ventas', nombre_archivo: 'ventas-261.xlsx', huella, filas,
@@ -319,24 +355,46 @@ test('Fudo: caja y turno en propuestas, horario medianoche/00:00, inactivos y re
     5: { sucursal_id: e.centro.id, turno_id: e.noche.id },
     6: { sucursal_id: e.centro.id, turno_id: e.cero.id },
     7: { sucursal_id: e.centro.id, turno_id: null },
-    8: { sucursal_id: null, turno_id: null },
+    8: { sucursal_id: null, turno_id: e.manana.id },
     9: { sucursal_id: e.centro.id, turno_id: null },
     10: { sucursal_id: e.norte.id, turno_id: e.tarde.id },
     11: { sucursal_id: null, turno_id: e.manana.id },
     12: { sucursal_id: e.centro.id, turno_id: null },
+    13: { sucursal_id: null, turno_id: e.manana.id },
   };
   for (const [linea, dim] of Object.entries(esperado)) expect(await dims(Number(linea)), `línea ${linea}`).toEqual(dim);
 
   const gastos = await op<{ id: string }>(actorDueno, 'importar_fudo', {
     libro_id: e.libro, formato: 'fudo_gastos', nombre_archivo: 'gastos-261.xlsx', huella: randomBytes(32).toString('hex'),
+    filas: [
+      filaFudo(2, '2026-01-10', {
+        tipo_movimiento: 'gasto', sentido: 'salida', venta_id: null,
+        detalle: { caja: 'Caja Norte', hora_venta: '9', comentario: 'Gasto inventado' },
+      }),
+      filaFudo(3, '2026-01-10', {
+        tipo_movimiento: 'gasto', sentido: 'salida', venta_id: null,
+        detalle: { caja: 'Caja Libre', hora_venta: '10', comentario: 'Gasto libre inventado' },
+      }),
+    ],
+  });
+  const gastosLeidos = await conPostgres((bd) => bd<{ linea: number; sucursal_id: string | null; turno_id: string | null }[]>`
+    select linea, sucursal_id, turno_id from public.propuestas where importacion_id = ${gastos.id} order by linea`);
+  expect(gastosLeidos).toEqual([
+    { linea: 2, sucursal_id: e.norte.id, turno_id: null },
+    { linea: 3, sucursal_id: e.centro.id, turno_id: null },
+  ]);
+
+  const movimientos = await op<{ id: string }>(actorDueno, 'importar_fudo', {
+    libro_id: e.libro, formato: 'fudo_movimientos_caja', nombre_archivo: 'movimientos-261.xlsx',
+    huella: randomBytes(32).toString('hex'),
     filas: [filaFudo(2, '2026-01-10', {
-      tipo_movimiento: 'gasto', sentido: 'salida', venta_id: null,
-      detalle: { caja: 'Caja Norte', comentario: 'Gasto inventado' },
+      tipo_movimiento: 'movimiento_caja', sentido: 'salida', venta_id: null,
+      detalle: { caja: 'Caja Centro', hora_venta: '18', comentario: 'Movimiento inventado' },
     })],
   });
-  const [gasto] = await conPostgres((bd) => bd<{ sucursal_id: string | null; turno_id: string | null }[]>`
-    select sucursal_id, turno_id from public.propuestas where importacion_id = ${gastos.id}`);
-  expect(gasto).toEqual({ sucursal_id: e.norte.id, turno_id: e.tarde.id });
+  expect(await conPostgres((bd) => bd<{ sucursal_id: string | null; turno_id: string | null }[]>`
+    select sucursal_id, turno_id from public.propuestas where importacion_id = ${movimientos.id}`))
+    .toEqual([{ sucursal_id: e.centro.id, turno_id: null }]);
 
   const [prop] = await conPostgres((bd) => bd<{ id: string }[]>`
     select id from public.propuestas where importacion_id = ${(importacion as { id: string }).id} and linea = 2`);
@@ -493,8 +551,11 @@ test('propuestas: corregir cambia sucursal, turno y marca; al cambiar cuenta sol
   expect(await leerPropuesta(prop)).toMatchObject({
     contrapartida_id: e.cuentas['5.1.01'], comun_confirmado: true, motivo_comun: 'Motivo común de compra',
   });
-  await op(actorDueno, 'corregir_propuesta', {
+  const mixta = await op<Record<string, unknown>>(actorDueno, 'corregir_propuesta', {
     propuesta_id: prop, contrapartida_id: e.cuentas['5.3.01'], comun_confirmado: false,
+  });
+  expect(mixta).toMatchObject({
+    id: prop, sucursal_id: null, turno_id: e.tarde.id, comun_confirmado: false, motivo_comun: null,
   });
   expect(await leerPropuesta(prop)).toMatchObject({
     contrapartida_id: e.cuentas['5.3.01'], sucursal_id: null, turno_id: e.tarde.id,
@@ -502,8 +563,11 @@ test('propuestas: corregir cambia sucursal, turno y marca; al cambiar cuenta sol
   });
 
   const prop2 = await crearPropuesta(e.libro, e.cuentas, '5.3.01');
-  await op(actorDueno, 'corregir_propuesta', {
+  const mixta2 = await op<Record<string, unknown>>(actorDueno, 'corregir_propuesta', {
     propuesta_id: prop2, contrapartida_id: e.cuentas['5.1.01'], comun_confirmado: true, motivo_comun: 'Otra común',
+  });
+  expect(mixta2).toMatchObject({
+    id: prop2, sucursal_id: null, turno_id: null, comun_confirmado: true, motivo_comun: 'Otra común',
   });
   expect(await leerPropuesta(prop2)).toMatchObject({
     contrapartida_id: e.cuentas['5.1.01'], comun_confirmado: true, motivo_comun: 'Otra común',
@@ -511,6 +575,14 @@ test('propuestas: corregir cambia sucursal, turno y marca; al cambiar cuenta sol
   await op(actorDueno, 'corregir_propuesta', { propuesta_id: prop2, sucursal_id: e.norte.id });
   expect(await leerPropuesta(prop2)).toMatchObject({
     sucursal_id: e.norte.id, comun_confirmado: false, motivo_comun: null,
+  });
+
+  const propMotivo = await crearPropuesta(e.libro, e.cuentas, '5.1.01');
+  await expect(op(actorDueno, 'corregir_propuesta', {
+    propuesta_id: propMotivo, sucursal_id: e.centro.id, motivo_comun: 'Motivo sobrante',
+  })).rejects.toMatchObject({ codigo: 'entrada', message: expect.stringContaining('compra común') });
+  expect(await leerPropuesta(propMotivo)).toMatchObject({
+    sucursal_id: null, turno_id: null, comun_confirmado: false, motivo_comun: null,
   });
 
   const propNoCmv = await crearPropuesta(e.libro, e.cuentas, '5.3.01');
@@ -638,7 +710,238 @@ test('API, REST y MCP: mismas reglas de dimensiones y la IA no corrige ni confir
   })).rejects.toMatchObject({ codigo: 'entrada' });
   await expect(op(actorIa, 'corregir_propuesta', {
     propuesta_id: propMcp, sucursal_id: e.centro.id,
-  })).rejects.toMatchObject({ codigo: 'prohibido' });
-  await expect(op(actorIa, 'confirmar_propuestas', { libro_id: e.libro, propuestas: [propMcp] })).rejects.toThrow();
+  })).rejects.toMatchObject({ codigo: 'prohibido', message: 'No tenés permiso para esta operación.' });
+  const ia = await crearAsistente(e.sujeto);
+  await expect(op(ia, 'confirmar_propuestas', { libro_id: e.libro, propuestas: [propMcp] })).rejects.toMatchObject({
+    codigo: 'prohibido', message: 'La llave del libro está en modo aprobación: la IA no confirma propuestas.',
+  });
   expect(await leerPropuesta(propMcp)).toMatchObject({ asiento_id: null });
+});
+
+test('propuestas: confirmar, regla Fudo y persona no ignoran dimensiones; enseñar regla exige cuenta', async () => {
+  const e = await crearEscenario();
+  const propConf = await crearPropuesta(e.libro, e.cuentas, '5.1.01');
+  const resConf = await op<Record<string, unknown>>(actorDueno, 'corregir_propuesta', {
+    propuesta_id: propConf, contrapartida_id: e.cuentas['5.2.01'],
+    sucursal_id: e.centro.id, turno_id: e.manana.id, confirmar: true,
+  });
+  expect(resConf).toMatchObject({
+    sucursal_id: e.centro.id, turno_id: e.manana.id,
+  });
+  const guardadaConf = await leerPropuesta(propConf);
+  expect(guardadaConf).toMatchObject({
+    contrapartida_id: e.cuentas['5.2.01'], sucursal_id: e.centro.id, turno_id: e.manana.id,
+  });
+  expect(guardadaConf.asiento_id).toBeTruthy();
+  const filasConf = await dimensionesDeAsiento(guardadaConf.asiento_id!);
+  expect(filasConf.find((f) => f.codigo === '5.2.01')).toMatchObject({
+    sucursal_id: e.centro.id, turno_id: e.manana.id, comun_confirmado: false, motivo_comun: null,
+  });
+  expect(filasConf.find((f) => f.codigo === '1.1.01.01')).toMatchObject({ sucursal_id: null, turno_id: null });
+
+  const propQuitar = await crearPropuesta(e.libro, e.cuentas, '5.1.01');
+  await op(actorDueno, 'corregir_propuesta', {
+    propuesta_id: propQuitar, comun_confirmado: true, motivo_comun: 'Compra común a quitar',
+  });
+  const resQuitar = await op<Record<string, unknown>>(actorDueno, 'corregir_propuesta', {
+    propuesta_id: propQuitar, contrapartida_id: e.cuentas['5.3.01'], comun_confirmado: false, confirmar: true,
+  });
+  expect(resQuitar).toMatchObject({
+    comun_confirmado: false, motivo_comun: null,
+  });
+  const guardadaQuitar = await leerPropuesta(propQuitar);
+  expect(guardadaQuitar).toMatchObject({
+    contrapartida_id: e.cuentas['5.3.01'], sucursal_id: null, turno_id: null,
+    comun_confirmado: false, motivo_comun: null,
+  });
+  expect(guardadaQuitar.asiento_id).toBeTruthy();
+  expect((await dimensionesDeAsiento(guardadaQuitar.asiento_id!)).every((f) => f.sucursal_id === null
+    && f.turno_id === null && f.comun_confirmado === null && f.motivo_comun === null)).toBe(true);
+
+  const reglaImport = await op<{ id: string }>(actorDueno, 'importar_fudo', {
+    libro_id: e.libro, formato: 'fudo_gastos', nombre_archivo: 'regla-261.xlsx',
+    huella: randomBytes(32).toString('hex'),
+    filas: [filaFudo(2, '2026-01-10', {
+      concepto: 'Compra de hielo inventada', tipo_movimiento: 'gasto', sentido: 'salida', venta_id: null,
+      detalle: { proveedor: 'Proveedor Inventado', comentario: 'Hielo inventado' },
+    })],
+  });
+  const [propRegla] = await conPostgres((bd) => bd<{ id: string }[]>`
+    select id from public.propuestas where importacion_id = ${reglaImport.id}`);
+  const reglasAntes = await conPostgres((bd) => bd<{ n: number }[]>`
+    select count(*)::int as n from public.reglas where libro_id = ${e.libro}`);
+  const resRegla = await op<Record<string, unknown>>(actorDueno, 'corregir_propuesta', {
+    propuesta_id: propRegla.id, contrapartida_id: e.cuentas['5.3.01'],
+    campo_regla_fudo: 'proveedor', ensenar_regla: 'Proveedor Inventado',
+    sucursal_id: e.norte.id, turno_id: e.tarde.id, confirmar: true,
+  });
+  expect(resRegla).toMatchObject({
+    sucursal_id: e.norte.id, turno_id: e.tarde.id,
+  });
+  const guardadaRegla = await leerPropuesta(propRegla.id);
+  expect(guardadaRegla).toMatchObject({
+    contrapartida_id: e.cuentas['5.3.01'], sucursal_id: e.norte.id, turno_id: e.tarde.id,
+  });
+  expect(guardadaRegla.asiento_id).toBeTruthy();
+  const filasRegla = await dimensionesDeAsiento(guardadaRegla.asiento_id!);
+  expect(filasRegla.find((f) => f.codigo === '5.3.01')).toMatchObject({
+    sucursal_id: e.norte.id, turno_id: e.tarde.id,
+  });
+  expect(filasRegla.find((f) => f.codigo === '1.1.01.01')).toMatchObject({ sucursal_id: null, turno_id: null });
+  const reglasDespues = await conPostgres((bd) => bd<{ n: number; campo: string }[]>`
+    select count(*)::int as n, min(campo) as campo from public.reglas where libro_id = ${e.libro}`);
+  expect(reglasDespues[0]).toEqual({ n: reglasAntes[0].n + 1, campo: 'proveedor' });
+
+  const { personas } = await listarPersonasParaSalida(actorDueno, e.libro);
+  const titular = personas[0];
+  expect(titular).toBeDefined();
+  const propRetiro = await crearPropuesta(e.libro, e.cuentas, '5.1.01');
+  await expect(op(actorDueno, 'corregir_propuesta', {
+    propuesta_id: propRetiro, beneficiario_retiro_id: titular.id, clasificacion_retiro: 'retiro',
+    sucursal_id: e.centro.id, turno_id: e.manana.id,
+  })).rejects.toMatchObject({ codigo: 'entrada', message: expect.stringContaining('resultado') });
+  expect(await leerPropuesta(propRetiro)).toMatchObject({
+    contrapartida_id: e.cuentas['5.1.01'], sucursal_id: null, turno_id: null,
+    comun_confirmado: false, motivo_comun: null, asiento_id: null,
+  });
+
+  const propPersona = await crearPropuesta(e.libro, e.cuentas, '5.1.01');
+  await op(actorDueno, 'corregir_propuesta', {
+    propuesta_id: propPersona, comun_confirmado: true, motivo_comun: 'Compra común de persona',
+  });
+  await op(actorDueno, 'corregir_propuesta', {
+    propuesta_id: propPersona, beneficiario_retiro_id: titular.id, clasificacion_retiro: 'retiro',
+    comun_confirmado: false, confirmar: true,
+  });
+  const guardadaPersona = await leerPropuesta(propPersona);
+  expect(guardadaPersona).toMatchObject({
+    sucursal_id: null, turno_id: null, comun_confirmado: false, motivo_comun: null,
+  });
+  expect(guardadaPersona.contrapartida_id).not.toBe(e.cuentas['5.1.01']);
+  expect(guardadaPersona.asiento_id).toBeTruthy();
+  expect((await dimensionesDeAsiento(guardadaPersona.asiento_id!)).every((f) => f.sucursal_id === null
+    && f.turno_id === null && f.comun_confirmado === null && f.motivo_comun === null)).toBe(true);
+
+  const propPrevia = await crearPropuesta(e.libro, e.cuentas, '5.1.01');
+  await op(actorDueno, 'corregir_propuesta', { propuesta_id: propPrevia, sucursal_id: e.centro.id, turno_id: e.manana.id });
+  await op(actorDueno, 'corregir_propuesta', { propuesta_id: propPrevia, contrapartida_id: e.cuentas['5.3.01'] });
+  const confirmadaPrevia = await op<{ asientos: { asiento_id: string }[] }>(actorDueno, 'confirmar_propuestas', {
+    libro_id: e.libro, propuestas: [propPrevia],
+  });
+  const filasPrevia = await dimensionesDeAsiento(confirmadaPrevia.asientos[0].asiento_id);
+  expect(filasPrevia.find((f) => f.codigo === '5.3.01')).toMatchObject({
+    sucursal_id: e.centro.id, turno_id: e.manana.id,
+  });
+  expect(filasPrevia.find((f) => f.codigo === '1.1.01.01')).toMatchObject({ sucursal_id: null, turno_id: null });
+
+  const propReglaSinCuenta = await crearPropuesta(e.libro, e.cuentas, '5.1.01');
+  await expect(op(actorDueno, 'corregir_propuesta', {
+    propuesta_id: propReglaSinCuenta, sucursal_id: e.centro.id, ensenar_regla: 'Compra inventada',
+  })).rejects.toMatchObject({ codigo: 'entrada', message: expect.stringContaining('cuenta') });
+  expect(await leerPropuesta(propReglaSinCuenta)).toMatchObject({ sucursal_id: null, turno_id: null });
+  expect(await conPostgres((bd) => bd<{ n: number }[]>`
+    select count(*)::int as n from public.reglas where libro_id = ${e.libro}`)).toEqual(reglasDespues.map(({ n }) => ({ n })));
+  await enTransaccionDePrueba(async (tx) => {
+    await comoActorSql(tx, dueno.id, { actor_tipo: 'persona', canal: 'app' });
+    await expect(tx.savepoint((sp) => ejecutarEnSql(sp, 'corregir_propuesta', {
+      propuesta_id: propReglaSinCuenta, sucursal_id: e.centro.id, ensenar_regla: 'Compra inventada',
+    }))).rejects.toMatchObject({ code: 'FZ400', message: expect.stringContaining('regla') });
+  });
+  expect(await leerPropuesta(propReglaSinCuenta)).toMatchObject({ sucursal_id: null, turno_id: null });
+});
+
+test('Fudo: anulación y consumo interno con dimensiones en el resumen y al confirmar', async () => {
+  const e = await crearEscenario();
+  await op(actorDueno, 'configurar_medio_pago', {
+    libro_id: e.libro, nombre: 'Efectivo', tipo_destino: 'cuenta', cuenta_id: e.cuentas['1.1.01.01'], canal: 'salon',
+  });
+  await op(actorDueno, 'configurar_medio_pago', {
+    libro_id: e.libro, nombre: 'Marketing', tipo_destino: 'consumo_interno', canal: 'salon',
+  });
+  await op(actorDueno, 'configurar_mapeo_caja_fudo', {
+    libro_id: e.libro, caja_fudo: 'Caja Centro', sucursal_id: e.centro.id, turno_id: e.manana.id,
+  });
+  await op(actorDueno, 'configurar_mapeo_caja_fudo', {
+    libro_id: e.libro, caja_fudo: 'Caja Norte', sucursal_id: e.norte.id, turno_id: e.tarde.id,
+  });
+  const importacion = await op<{ id: string }>(actorDueno, 'importar_fudo', {
+    libro_id: e.libro, formato: 'fudo_ventas', nombre_archivo: 'anulacion-consumo-261.xlsx',
+    huella: randomBytes(32).toString('hex'),
+    filas: [
+      filaFudo(2, '2026-01-10', { importe: '1000', medio_pago: 'Efectivo',
+        detalle: { caja: 'Caja Centro', hora_venta: '18' } }),
+      filaFudo(3, '2026-01-10', { importe: '400', medio_pago: 'Efectivo', tipo_movimiento: 'anulacion',
+        detalle: { caja: 'Caja Centro', hora_venta: '18' } }),
+      filaFudo(4, '2026-01-10', { importe: '200', medio_pago: 'Efectivo',
+        detalle: { caja: 'Caja Norte', hora_venta: '10' } }),
+      filaFudo(5, '2026-01-10', { importe: '630', medio_pago: 'Marketing',
+        detalle: { caja: 'Caja Centro', hora_venta: '10', costo_centavos: '630' } }),
+    ],
+  });
+  const propsConsumo = await conPostgres((bd) => bd<{
+    id: string; linea: number; fudo_tipo: string; sucursal_id: string | null; turno_id: string | null;
+  }[]>`
+    select id, linea, fudo_tipo, sucursal_id, turno_id from public.propuestas
+    where importacion_id = ${importacion.id} order by linea`);
+  expect(propsConsumo.find((p) => p.linea === 5)).toMatchObject({
+    fudo_tipo: 'consumo_interno', sucursal_id: e.centro.id, turno_id: e.manana.id,
+  });
+  const consumo = propsConsumo.find((p) => p.linea === 5)!;
+  const confConsumo = await op<{ asientos: { asiento_id: string }[] }>(actorDueno, 'confirmar_propuestas', {
+    libro_id: e.libro, propuestas: [consumo.id],
+  });
+  const filasConsumo = await dimensionesDeAsiento(confConsumo.asientos[0].asiento_id);
+  expect(filasConsumo).toHaveLength(2);
+  for (const fila of filasConsumo) expect(fila).toMatchObject({
+    sucursal_id: e.centro.id, turno_id: e.manana.id, comun_confirmado: false, motivo_comun: null,
+  });
+
+  const resumen = await op<{ asiento_id: string; propuestas: number }>(actorDueno, 'confirmar_resumen_ventas_fudo', {
+    libro_id: e.libro, fecha: '2026-01-10',
+  });
+  expect(resumen.propuestas).toBe(3);
+  const filas = await dimensionesDeAsiento(resumen.asiento_id);
+  const cobro = filas.filter((f) => f.codigo === '1.1.01.01');
+  expect(cobro).toHaveLength(1);
+  expect(cobro[0]).toMatchObject({ debe: '800', haber: '0', sucursal_id: null, turno_id: null });
+  const ventas = filas.filter((f) => f.codigo === '4.1.01').map((f) => [f.sucursal_id, f.turno_id, f.haber]);
+  expect(ventas).toHaveLength(2);
+  expect(ventas).toEqual(expect.arrayContaining([
+    [e.centro.id, e.manana.id, '600'],
+    [e.norte.id, e.tarde.id, '200'],
+  ]));
+});
+
+test('IA: sin autorizaciones no confirma ni corrige dimensiones, con rechazo exacto y sin cambios', async () => {
+  const e = await crearEscenario();
+  const ia = await crearAsistente(e.sujeto);
+  const prop = await crearPropuesta(e.libro, e.cuentas, '5.1.01');
+  await op(actorDueno, 'corregir_propuesta', {
+    propuesta_id: prop, sucursal_id: e.centro.id, turno_id: e.manana.id,
+  });
+  const asientosAntes = await conPostgres((bd) => bd<{ n: number }[]>`
+    select count(*)::int as n from public.asientos where libro_id = ${e.libro}`);
+  await expect(op(ia, 'confirmar_propuestas', { libro_id: e.libro, propuestas: [prop] }))
+    .rejects.toMatchObject({ codigo: 'prohibido',
+      message: 'La llave del libro está en modo aprobación: la IA no confirma propuestas.' });
+  await expect(op(ia, 'confirmar_resumen_ventas_fudo', { libro_id: e.libro, fecha: '2026-01-10' }))
+    .rejects.toMatchObject({ codigo: 'prohibido',
+      message: 'El agente no tiene permiso vigente para confirmar el resumen diario de ventas de este libro: lo confirma una persona.' });
+  expect(await leerPropuesta(prop)).toMatchObject({
+    asiento_id: null, sucursal_id: e.centro.id, turno_id: e.manana.id,
+  });
+  expect(await conPostgres((bd) => bd<{ n: number }[]>`
+    select count(*)::int as n from public.asientos where libro_id = ${e.libro}`)).toEqual(asientosAntes);
+
+  for (const datos of [
+    { propuesta_id: prop, turno_id: e.tarde.id },
+    { propuesta_id: prop, contrapartida_id: e.cuentas['5.3.01'], sucursal_id: e.norte.id, confirmar: true },
+  ]) {
+    await expect(op(ia, 'corregir_propuesta', datos))
+      .rejects.toMatchObject({ codigo: 'prohibido', message: 'No tenés permiso para esta operación.' });
+  }
+  expect(await leerPropuesta(prop)).toMatchObject({
+    asiento_id: null, contrapartida_id: e.cuentas['5.1.01'], sucursal_id: e.centro.id, turno_id: e.manana.id,
+    comun_confirmado: false, motivo_comun: null,
+  });
 });

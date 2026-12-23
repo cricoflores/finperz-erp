@@ -1,26 +1,31 @@
 -- EERR 4a (#261): dimensiones en carga manual, arqueo, propuestas y Fudo.
 begin;
-create function finperz_privado.resolver_dimension_fudo(p_libro uuid, p_detalle jsonb)
+create function finperz_privado.resolver_dimension_fudo(p_libro uuid, p_detalle jsonb, p_con_turno boolean)
 returns table (sucursal_id uuid, turno_id uuid) language plpgsql stable set search_path = '' as $$
 declare v_caja text := nullif(btrim(coalesce(p_detalle->>'caja', '')), '');
-  v_mapeo public.mapeo_cajas_fudo; v_turno uuid; v_hora integer;
+  v_sucursal uuid; v_fijo uuid; v_turno uuid; v_hora integer;
 begin
-  if v_caja is null then return query select null::uuid, null::uuid; return; end if;
-  select * into v_mapeo from public.mapeo_cajas_fudo m
-    where m.libro_id = p_libro and m.caja_normalizada = public.normalizar_nombre(v_caja);
-  if not found then return query select null::uuid, null::uuid; return; end if;
-  if v_mapeo.turno_id is not null then
-    if exists (select 1 from public.turnos t where t.id = v_mapeo.turno_id and t.activa) then v_turno := v_mapeo.turno_id; end if;
-  elsif coalesce(p_detalle->>'hora_venta', '') ~ '^[0-9]{1,2}$'
-        and (p_detalle->>'hora_venta')::integer between 0 and 23 then
-    v_hora := (p_detalle->>'hora_venta')::integer;
-    select t.id into v_turno from public.turnos t
-      where t.libro_id = p_libro and t.activa and t.hora_desde is not null
-        and case when t.hora_desde < t.hora_hasta then v_hora >= t.hora_desde and v_hora < t.hora_hasta
-                 else v_hora >= t.hora_desde or v_hora < t.hora_hasta end
-      order by t.orden, t.id limit 1;
+  if v_caja is not null then
+    select (select s.id from public.sucursales s where s.id = m.sucursal_id and s.libro_id = p_libro and s.activa),
+      case when p_con_turno then m.turno_id end
+      into v_sucursal, v_fijo
+      from public.mapeo_cajas_fudo m
+      where m.libro_id = p_libro and m.caja_normalizada = public.normalizar_nombre(v_caja);
   end if;
-  return query select (select s.id from public.sucursales s where s.id = v_mapeo.sucursal_id and s.libro_id = p_libro and s.activa), v_turno;
+  if p_con_turno then
+    if v_fijo is not null then
+      if exists (select 1 from public.turnos t where t.id = v_fijo and t.activa) then v_turno := v_fijo; end if;
+    elsif coalesce(p_detalle->>'hora_venta', '') ~ '^[0-9]{1,2}$'
+          and (p_detalle->>'hora_venta')::integer between 0 and 23 then
+      v_hora := (p_detalle->>'hora_venta')::integer;
+      select t.id into v_turno from public.turnos t
+        where t.libro_id = p_libro and t.activa and t.hora_desde is not null
+          and case when t.hora_desde < t.hora_hasta then v_hora >= t.hora_desde and v_hora < t.hora_hasta
+                   else v_hora >= t.hora_desde or v_hora < t.hora_hasta end
+        order by t.orden, t.id limit 1;
+    end if;
+  end if;
+  return query select v_sucursal, v_turno;
 end;
 $$;
 create function finperz_privado.copiar_dimensiones_propuesta(p_propuesta public.propuestas, p_asiento uuid)
@@ -68,7 +73,8 @@ begin
   v_turno := case when p_datos ? 'turno_id' then nullif(p_datos->>'turno_id', '')::uuid else v_propuesta.turno_id end;
   v_comun := case when p_datos ? 'comun_confirmado' then coalesce((p_datos->>'comun_confirmado')::boolean, false) else v_propuesta.comun_confirmado end;
   if v_sucursal is not null then
-    if p_datos ? 'comun_confirmado' and coalesce((p_datos->>'comun_confirmado')::boolean, false) then
+    if (p_datos ? 'comun_confirmado' and coalesce((p_datos->>'comun_confirmado')::boolean, false))
+       or (p_datos ? 'motivo_comun' and nullif(btrim(coalesce(p_datos->>'motivo_comun', '')), '') is not null) then
       raise sqlstate 'FZ400' using message = 'Una compra común no puede tener sucursal.'; end if;
     v_comun := false; v_motivo := null;
   elsif v_comun then
@@ -100,22 +106,40 @@ create function finperz_privado.corregir_propuesta(
   p_dimensiones jsonb
 ) returns jsonb language plpgsql set search_path = '' as $$
 declare v_dim boolean := p_dimensiones is not null and (p_dimensiones ? 'sucursal_id' or p_dimensiones ? 'turno_id' or p_dimensiones ? 'comun_confirmado' or p_dimensiones ? 'motivo_comun');
+  v_valor boolean := p_dimensiones is not null and (
+    nullif(btrim(coalesce(p_dimensiones->>'sucursal_id', '')), '') is not null
+    or nullif(btrim(coalesce(p_dimensiones->>'turno_id', '')), '') is not null
+    or coalesce((p_dimensiones->>'comun_confirmado')::boolean, false)
+    or nullif(btrim(coalesce(p_dimensiones->>'motivo_comun', '')), '') is not null);
   v_solo boolean := p_cuenta is null and p_cliente_cuenta is null and p_costo_centavos is null and p_socio_id is null and p_beneficiario_id is null and not coalesce(p_aprobar_revision_propina, false);
-  v_res jsonb;
+  v_res jsonb; v_dres jsonb; v_ok boolean;
 begin
+  if nullif(btrim(coalesce(p_patron, '')), '') is not null and p_cuenta is null then
+    raise sqlstate 'FZ400' using message = 'Para enseñar una regla, elegí la cuenta de la propuesta.';
+  end if;
   if v_solo then
     if not v_dim then raise sqlstate 'FZ400' using message = 'Indicá qué corregir de la propuesta.'; end if;
-    return finperz_privado.corregir_dimensiones_propuesta(p_propuesta, p_dimensiones);
-  end if;
-  if v_dim and ((p_dimensiones ? 'sucursal_id' and coalesce(p_dimensiones->>'sucursal_id', '') <> '')
+    v_res := finperz_privado.corregir_dimensiones_propuesta(p_propuesta, p_dimensiones);
+  elsif v_dim and ((p_dimensiones ? 'sucursal_id' and nullif(btrim(coalesce(p_dimensiones->>'sucursal_id', '')), '') is not null)
       or (p_dimensiones ? 'comun_confirmado' and not coalesce((p_dimensiones->>'comun_confirmado')::boolean, false))) then
-    perform finperz_privado.corregir_dimensiones_propuesta(p_propuesta, p_dimensiones);
-    return finperz_privado.corregir_propuesta(p_propuesta, p_cuenta, p_patron, p_cliente_cuenta, p_costo_centavos,
+    v_dres := finperz_privado.corregir_dimensiones_propuesta(p_propuesta, p_dimensiones);
+    v_res := finperz_privado.corregir_propuesta(p_propuesta, p_cuenta, p_patron, p_cliente_cuenta, p_costo_centavos,
+      p_aprobar_revision_propina, p_socio_id, p_beneficiario_id, p_clasificacion_retiro) || v_dres;
+  else
+    v_res := finperz_privado.corregir_propuesta(p_propuesta, p_cuenta, p_patron, p_cliente_cuenta, p_costo_centavos,
       p_aprobar_revision_propina, p_socio_id, p_beneficiario_id, p_clasificacion_retiro);
+    if v_dim then
+      v_dres := finperz_privado.corregir_dimensiones_propuesta(p_propuesta, p_dimensiones);
+      v_res := v_res || v_dres;
+    end if;
   end if;
-  v_res := finperz_privado.corregir_propuesta(p_propuesta, p_cuenta, p_patron, p_cliente_cuenta, p_costo_centavos,
-    p_aprobar_revision_propina, p_socio_id, p_beneficiario_id, p_clasificacion_retiro);
-  if v_dim then perform finperz_privado.corregir_dimensiones_propuesta(p_propuesta, p_dimensiones); end if;
+  if v_valor then
+    select not exists (select 1 from public.propuestas p join public.cuentas c on c.id = p.contrapartida_id
+      where p.id = p_propuesta and c.tipo not in ('ingreso', 'egreso')) into v_ok;
+    if not v_ok then
+      raise sqlstate 'FZ400' using message = 'Sucursal, turno y compra común solo van en una cuenta de resultado.';
+    end if;
+  end if;
   return v_res;
 end;
 $$;
@@ -153,6 +177,13 @@ select finperz_privado.parchear_funcion_261('finperz_privado.registrar_arqueo_ca
   $a$  v_arqueo_id uuid; v_renglon_dif uuid;
   v_sucursal uuid := nullif(p_datos->>'sucursal_id', '')::uuid; v_turno uuid := nullif(p_datos->>'turno_id', '')::uuid;$a$);
 select finperz_privado.parchear_funcion_261('finperz_privado.registrar_arqueo_caja(uuid,jsonb)'::regprocedure,
+  $a$  v_diferencia := v_contado - v_saldo_libro;$a$,
+  $a$  v_diferencia := v_contado - v_saldo_libro;
+  if v_sucursal is not null and not exists (select 1 from public.sucursales s where s.id = v_sucursal and s.libro_id = p_libro) then raise sqlstate 'FZ400' using message = 'La sucursal no pertenece a este libro.'; end if;
+  if v_sucursal is not null and not exists (select 1 from public.sucursales s where s.id = v_sucursal and s.activa) then raise sqlstate 'FZ409' using message = 'La sucursal está desactivada.'; end if;
+  if v_turno is not null and not exists (select 1 from public.turnos t where t.id = v_turno and t.libro_id = p_libro) then raise sqlstate 'FZ400' using message = 'El turno no pertenece a este libro.'; end if;
+  if v_turno is not null and not exists (select 1 from public.turnos t where t.id = v_turno and t.activa) then raise sqlstate 'FZ409' using message = 'El turno está desactivado.'; end if;$a$);
+select finperz_privado.parchear_funcion_261('finperz_privado.registrar_arqueo_caja(uuid,jsonb)'::regprocedure,
   $a$        0, abs(v_diferencia), v_libro.moneda_base);$a$,
   $a$        0, abs(v_diferencia), v_libro.moneda_base);
     select id into v_renglon_dif from public.renglones where asiento_id = v_asiento.id and cuenta_id = v_cta_dif.id;
@@ -165,7 +196,7 @@ select finperz_privado.parchear_funcion_261('finperz_privado.importar_fudo_en_li
 select finperz_privado.parchear_funcion_261('finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)'::regprocedure,
   $a$    insert into public.propuestas (
       libro_id, importacion_id, linea, fecha, concepto, sentido, importe,$a$,
-  $a$    select * into v_dim from finperz_privado.resolver_dimension_fudo(p_libro, v_fila.detalle);
+  $a$    select * into v_dim from finperz_privado.resolver_dimension_fudo(p_libro, v_fila.detalle, v_fudo_tipo in ('venta', 'anulacion', 'consumo_interno'));
     insert into public.propuestas (
       libro_id, importacion_id, linea, fecha, concepto, sentido, importe,$a$);
 select finperz_privado.parchear_funcion_261('finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)'::regprocedure,
@@ -236,6 +267,12 @@ select finperz_privado.parchear_funcion_261('finperz_privado.confirmar_resumen_v
 
 -- 6. Despachador de corregir_propuesta: dimensiones con o sin corrección de cuenta en la misma operación.
 select finperz_privado.parchear_funcion_261('public.ejecutar_comando(uuid,text,jsonb)'::regprocedure,
+  $a$          p_datos->>'clasificacion_retiro'
+        );$a$,
+  $a$          p_datos->>'clasificacion_retiro',
+          p_datos
+        );$a$);
+select finperz_privado.parchear_funcion_261('public.ejecutar_comando(uuid,text,jsonb)'::regprocedure,
   $a$      else
         respuesta := finperz_privado.corregir_propuesta(
           (p_datos->>'propuesta_id')::uuid,
@@ -258,8 +295,22 @@ select finperz_privado.parchear_funcion_261('public.ejecutar_comando(uuid,text,j
         );
       end if;$a$);
 
+select finperz_privado.parchear_funcion_261('finperz_privado.revisar_propuesta_bandeja(jsonb)'::regprocedure,
+  $a$  v_respuesta := finperz_privado.corregir_propuesta(
+    v_propuesta.id, v_cuenta, case when v_campo is null then v_patron end
+  );$a$,
+  $a$  v_respuesta := finperz_privado.corregir_propuesta(
+    v_propuesta.id, v_cuenta, case when v_campo is null then v_patron end,
+    null, null, false, null, null, null, p_datos
+  );$a$);
+
+select finperz_privado.parchear_funcion_261('finperz_privado.reclasificar_dimension_renglon(uuid,jsonb)'::regprocedure,
+  $a$    if coalesce((p_datos->>'comun_confirmado')::boolean, false) then raise sqlstate 'FZ400' using message = 'Una compra común no puede tener sucursal.'; end if;$a$,
+  $a$    if coalesce((p_datos->>'comun_confirmado')::boolean, false)
+       or (p_datos ? 'motivo_comun' and nullif(btrim(coalesce(p_datos->>'motivo_comun', '')), '') is not null) then raise sqlstate 'FZ400' using message = 'Una compra común no puede tener sucursal.'; end if;$a$);
+
 drop function finperz_privado.parchear_funcion_261(regprocedure,text,text);
-revoke all on function finperz_privado.resolver_dimension_fudo(uuid,jsonb),
+revoke all on function finperz_privado.resolver_dimension_fudo(uuid,jsonb,boolean),
   finperz_privado.copiar_dimensiones_propuesta(public.propuestas,uuid),
   finperz_privado.poner_dimension_renglon(uuid,uuid,uuid,uuid,boolean,text),
   finperz_privado.corregir_dimensiones_propuesta(uuid,jsonb),
