@@ -37,7 +37,9 @@ test('Productos permite aceptar o rechazar la sugerencia y libera la venta al re
 
   await page.goto(`/importar/fudo?libro=${libro}`);
   await page.getByRole('link', { name: 'Productos', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Productos' })).toBeVisible();
+  await expect(page).toHaveURL((url) => url.pathname === '/configuracion/productos');
+  // El menú tiene un grupo con el mismo nombre (h2): acá importa el título de la pantalla.
+  await expect(page.getByRole('heading', { level: 1, name: 'Productos' })).toBeVisible();
   const cafe = page.getByRole('article', { name: nombre });
   await expect(cafe.getByRole('button', { name: 'Es combo', exact: true })).toBeVisible();
   await cafe.getByRole('button', { name: 'No es combo', exact: true }).click();

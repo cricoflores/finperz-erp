@@ -40,7 +40,7 @@ export default async function PaginaResultado({ searchParams }: { searchParams: 
   const ambito = [sucursal?.nombre, sinTurno ? 'Sin turno' : turno?.nombre].filter(Boolean).join(', ');
   const varios = periodo.meses.length > 1;
   const nombrePeriodo = varios ? `${nombreMes(periodo.desde)} a ${nombreMes(periodo.hasta)}` : nombreMes(periodo.hasta);
-  const opciones = (lista: typeof sucursales) => lista.map((d) => <option key={d.id} value={d.id}>{d.nombre}{d.activa ? '' : ' (inactiva)'}</option>);
+  const opciones = (lista: typeof sucursales, inactiva: string) => lista.map((d) => <option key={d.id} value={d.id}>{d.nombre}{d.activa ? '' : ` (${inactiva})`}</option>);
 
   return (
     <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes} mes={error ? mesArgentinoActual() : periodo.hasta}>
@@ -57,11 +57,11 @@ export default async function PaginaResultado({ searchParams }: { searchParams: 
             <div className="campo"><label htmlFor="er-hasta">Hasta</label><input id="er-hasta" name="hasta" type="month" defaultValue={periodo.hasta} required /></div>
             {sucursales.length > 0 && (
               <div className="campo"><label htmlFor="er-sucursal">Sucursal</label>
-                <select id="er-sucursal" name="sucursal" defaultValue={sucursal?.id ?? ''}><option value="">Total</option>{opciones(sucursales)}</select></div>
+                <select id="er-sucursal" name="sucursal" defaultValue={sucursal?.id ?? ''}><option value="">Total</option>{opciones(sucursales, 'inactiva')}</select></div>
             )}
             {turnos.length > 0 && (
               <div className="campo"><label htmlFor="er-turno">Turno</label>
-                <select id="er-turno" name="turno" defaultValue={sinTurno ? 'sin_turno' : turno?.id ?? ''}><option value="">Total</option>{opciones(turnos)}<option value="sin_turno">Sin turno</option></select></div>
+                <select id="er-turno" name="turno" defaultValue={sinTurno ? 'sin_turno' : turno?.id ?? ''}><option value="">Total</option>{opciones(turnos, 'inactivo')}<option value="sin_turno">Sin turno</option></select></div>
             )}
             <button type="submit" className="boton boton--secundario boton--chico">Ver</button>
           </form>

@@ -95,9 +95,8 @@ function AvisoFirme({ columna, estado }: { columna: ColumnaEstadoResultados; est
     const nombre = (tipo === 'sucursal' ? estado.sucursales : estado.turnos).find((d) => d.id === id)?.nombre;
     return nombre ? `${tipo === 'turno' ? 'el turno ' : ''}${nombre}` : `${tipo === 'turno' ? 'un turno' : 'una sucursal'}`;
   });
-  const entre = listar([
-    ...(estado.sucursales.length ? ['las sucursales'] : []), ...(estado.turnos.length ? ['los turnos'] : []),
-  ]);
+  const entre = !estado.sucursales.length ? 'los turnos'
+    : `las sucursales${estado.turnos.length ? ' y, dentro de cada sucursal, entre sus turnos' : ''}`;
   const titulo = sinVentas
     ? `${mayuscula(mes)} no tiene ventas${parejo ? ': lo común se repartió en partes iguales' : ''}`
     : `En ${mes}, una parte de lo común se repartió en partes iguales`;

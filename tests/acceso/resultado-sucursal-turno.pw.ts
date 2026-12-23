@@ -160,6 +160,7 @@ test('EERR 7a · meses, filtros en la dirección, propio y común, mayor, partes
   // Criterio 4: el aviso de partes iguales está a la vista y no se puede plegar.
   const firme = page.getByRole('note').filter({ hasText: 'Diciembre 2026 no tiene ventas: lo común se repartió en partes iguales' });
   await expect(firme).toBeVisible();
+  await expect(firme).toContainText('en partes iguales entre las sucursales y, dentro de cada sucursal, entre sus turnos.');
   await expect(firme.locator('summary, button')).toHaveCount(0);
   expect(await firme.evaluate((el) => el.closest('details'))).toBeNull();
 
