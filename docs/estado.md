@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 23/12/2026, después de mergear #290.
+- **Actualizado:** 23/12/2026, después de mergear #295.
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -9,12 +9,17 @@
   - **R1 y R1b**: todas las fichas mergeadas (#85 a #92; #141 es el PR de la ficha #92).
   - **R1.1** completa: arqueo web (#165, PR #168), set de prueba Fudo (#164, PR #167) y confirmación en lote (#166, PR #169).
   - **R1.4** (importar movimientos desde planilla): completa. Lectores CSV y Excel (#218, PR #223 y #224), motor/base con repetidas y mes cerrado (#219, PR #225), pantalla de importación, vista previa y menú (#220, PR #232), lote en la bandeja, pases y confirmación por lote (#221, PR #233) y reintento, clave de la segunda tanda y orden de bloqueos (#236, PR #253) mergeados.
-- **Estado de resultados por sucursal y turno (#238):** partición completa y mergeada, con propinas como saldo corrido (#285).
+- **Estado de resultados por sucursal y turno (#238, cerrada):** partición completa y mergeada, con propinas como saldo corrido (#285).
+- **Plan de cuentas (#294):** maqueta aprobada por Cristian y mergeada (PR #295, `29ee9cf9`); la ficha sigue abierta en tres partes en orden: A base, motor y API (#296, en programación), B pantalla de lectura y menú y C acciones del dueño.
+- **CI (#291):** mergeado el PR #292 (`d1a5a5f7`): el job «acceso» corre los 48 controles negativos del acceso en paralelo con «completo». Desde entonces, para mergear hacen falta tres jobs en verde: «completo», «acceso» y «controles».
 - **Cierre de R1:** el Arquitecto y el Experto publicaron sus cinco partes en el #123.
 
 ## Mergeado el 23/12
 | Qué | Issue | PR | Commit en `main` |
 |---|---|---|---|
+| Maqueta del plan de cuentas (solo docs) | #294 | #295 | `29ee9cf9d6f9` |
+| Estado del proyecto al 23/12/2026 tras mergear #290 (solo docs; cierra #238) | — | #293 | `8a6f73ee2c60` |
+| CI · Separar los controles negativos del acceso en un job propio (cierra #291) | #291 | #292 | `d1a5a5f77871` |
 | EERR 6b-2 · Bandeja: sucursal, turno y compra común en el lote de planilla | #287 | #290 | `beb04fbb0ea6` |
 | EERR 6b-1 · Sucursal, turno y compra común al importar planilla | #286 | #289 | `8429b54dea42` |
 | EERR 8 · Propinas: «Pendiente de repartir» como saldo corrido | #285 | #288 | `48b4857bc030` |
@@ -75,6 +80,8 @@
 La causa real de #200 (PR #201) no fue una carrera entre jobs: conexiones salientes del propio job podían tomar los puertos 54321, 54322 o 54324 del rango efímero del kernel; ahora cada job los reserva con `net.ipv4.ip_local_reserved_ports` como primer paso.
 
 ## Decisiones de Cristian del 23/12/2026
+- **Plan de cuentas (#294):** sumar «Reactivar» una cuenta desactivada.
+- **Desactivar cuentas de ingreso o gasto (#296):** una cuenta de ingreso o gasto se puede desactivar aunque tenga saldo acumulado si no tiene movimientos en meses abiertos ni nada pendiente que la use (propuesta pendiente o regla activa); lo cerrado no cambia. Activo, pasivo y patrimonio siguen exigiendo saldo cero, y el mapa de cobro y las cuentas protegidas siguen bloqueando siempre.
 - **Propinas:** «Pendiente de repartir» es un saldo corrido que se va sumando de los meses anteriores. Se puede cortar el período para mirar, pero la contabilidad es lineal y no en bloques. Implementado en #285 (PR #288): con meses salteados, el acumulado por API y MCP suma solo los meses pedidos; toma el saldo anterior real del primero y el final real del último, y la diferencia entre ambos lados es exactamente lo movido en los meses omitidos (confirmado en el PR #288). La tarjeta de Resultado muestra «Quedaba de antes», «Cobradas en el mes/período», «Repartidas en el mes/período» y «Pendiente de repartir», y conserva el signo negativo.
 - **Maqueta 6b aprobada:** sucursal, turno y compra común en planilla y lote (PR #274), lo que habilitó las fichas 6b-1 (#286) y 6b-2 (#287).
 
@@ -138,14 +145,27 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
-| #291 | CI · Separar los controles negativos del acceso en un job propio (PR #292) | Prog - Deepseek 1214 3 | Aprobado por Gemini y el Arquitecto en 1.ª ronda; corrida final 51398525174 en marcha sobre `f56f973b` combinado con `main`; sin mergear |
+| #294 | Plan de cuentas: pantalla para ver, renombrar y desactivar cuentas | — | Maqueta aprobada por Cristian y mergeada (PR #295, `29ee9cf9`); sigue abierta, se programa en tres partes en orden: A base, motor y API (#296, en programación), B pantalla de lectura y menú y C acciones del dueño |
+| #296 | Plan de cuentas A: base, motor y API (cuentas protegidas y reactivar) | Prog - Deepseek 1214 | En programación; trae una migración nueva |
+
+Sobre el CI (#291), para quien retome:
+- **Tres jobs para mergear:** desde el PR #292 (`d1a5a5f7`), `completo`, `acceso` y `controles` tienen que quedar en verde. `acceso` corre los 48 controles negativos del acceso en paralelo con `completo`, con tope de 45 minutos, su artefacto propio `capturas-acceso-controles` y apaga su Postgres siempre.
+- **Medido en la corrida final (`51398525174`):** `acceso` detectó las 48 fallas esperadas en 21 min 30 s y `completo` tardó 32 min 12 s, contra 41 a 52 minutos de las tres corridas anteriores que terminaron.
+
+Sobre el plan de cuentas (#294), para quien retome:
+- **Maqueta aprobada:** PR #295 (`3f1e488a`, correcciones `a5d237af` y `f61a19b9`; mergeado en `29ee9cf9`), en `docs/diseno/plan-de-cuentas/`; suma «Reactivar» y las cuentas protegidas. Es solo documentación.
+- **Partición en tres fichas en orden:** A base, motor y API (#296, en programación); B pantalla de lectura y menú; C acciones del dueño.
+- **Definición del CTO en #296:** las mínimas de la visión (`docs/vision/fase-2.md`) no se renombran ni se desactivan; las otras cuentas del plan base con rol se pueden renombrar, pero no desactivar.
+- **Reactivar:** solo la persona dueña, con auditoría e idempotencia; conserva código, nombre, renglón y rol; no exige saldo. Se rechaza con motivo si el rubro de arriba está inactivo, si es una cuenta de IVA y la condición fiscal vigente es monotributo, o si es una cuenta particular de socio. Una cuenta inactiva sigue sin aceptar reversas: primero se reactiva.
+- **Migración:** #296 trae una migración nueva; hoy la base de prueba no tiene migraciones pendientes.
+- **Opcionales tomados por las fichas siguientes:** las hijas de Saldos a liquidar bloquean «Desactivar» mientras se usen en el mapa de cobro (#296); el diálogo de reactivar no da a entender que el rubro de arriba se reactiva solo (C); mostrar también el motivo «tiene una propuesta pendiente o una regla activa que la usa» (C).
 
 Sobre el menú con módulos nuevos (#237), para quien retome:
 - **Decisiones de Cristian del 22/12:** maqueta aprobada (PR #239); ocultar módulos es solo del dueño y vale para toda la empresa.
 - **Programación:** #242 (menú, PR #249), #243 (Inicio, PR #248), #244 (base y permisos, PR #250) y #245 (pantalla «Personalizar menú» y menú filtrado, PR #252) ya están mergeadas; #237 quedó completa y cerrada.
 
 Sobre el estado de resultados por sucursal y turno (#238), para quien retome:
-- **Partición completa:** se mergearon 1 (#241, plan de cuentas ampliado y `renglon_resultado`; PR #247, `25dd3b5`), 2a (#254, sucursales, turnos, cajas de Fudo y foto al cerrar el mes; PR #255, `4f6164a`), 2b (#256, sucursal y turno en cada ingreso o gasto y compra común con motivo; PR #259, `5807d50`), 3 (#260, cálculo y margen único; PR #264, `0d72e50`), 4a (#261, entrada de datos; PR #263, `7304e59`, migración `20261224140000_entrada_dimensiones.sql`), 5 (#257, pantalla «Sucursales y turnos»; PR #262, `66fa81a`), 7a (#268, pantalla de Resultado con varios meses, sucursal y turno; PR #272, `b6cb034`), 4b (#266, planilla y lote; PR #273, `4d63395`, migración `20261224170000_planilla_dimensiones.sql`), 6a (#267, Libro diario; PR #270, `4c1d560`), 6c (#271, ver y filtrar lo que falta asignar en el Libro diario; PR #276, `241f8ca`), 7b-1 (#278, motor, API y MCP; PR #281, `4a8d43c`), 7b-2 (#279, pantalla de Resultado; PR #283, `57e2ebf`), 6b-1 (#286, importar planilla; PR #289, `8429b54`) y 6b-2 (#287, lote de la Bandeja; PR #290, `beb04fb`). La maqueta 6b se aprobó y mergeó en el PR #274 (`be098dba`). Con la 6b-1, la 6b-2 y propinas (#285) quedó completa toda la partición de #238.
+- **Partición completa:** se mergearon 1 (#241, plan de cuentas ampliado y `renglon_resultado`; PR #247, `25dd3b5`), 2a (#254, sucursales, turnos, cajas de Fudo y foto al cerrar el mes; PR #255, `4f6164a`), 2b (#256, sucursal y turno en cada ingreso o gasto y compra común con motivo; PR #259, `5807d50`), 3 (#260, cálculo y margen único; PR #264, `0d72e50`), 4a (#261, entrada de datos; PR #263, `7304e59`, migración `20261224140000_entrada_dimensiones.sql`), 5 (#257, pantalla «Sucursales y turnos»; PR #262, `66fa81a`), 7a (#268, pantalla de Resultado con varios meses, sucursal y turno; PR #272, `b6cb034`), 4b (#266, planilla y lote; PR #273, `4d63395`, migración `20261224170000_planilla_dimensiones.sql`), 6a (#267, Libro diario; PR #270, `4c1d560`), 6c (#271, ver y filtrar lo que falta asignar en el Libro diario; PR #276, `241f8ca`), 7b-1 (#278, motor, API y MCP; PR #281, `4a8d43c`), 7b-2 (#279, pantalla de Resultado; PR #283, `57e2ebf`), 6b-1 (#286, importar planilla; PR #289, `8429b54`) y 6b-2 (#287, lote de la Bandeja; PR #290, `beb04fb`). La maqueta 6b se aprobó y mergeó en el PR #274 (`be098dba`). Con la 6b-1, la 6b-2 y propinas (#285) quedó completa toda la partición de #238; la ficha quedó cerrada con el PR #293.
 - **Criterio 11 de #256 (reversas):** la reversa copia las dimensiones del asiento y un asiento revertido no se puede reasignar de sucursal o turno.
 - **7b-1 mergeada (PR #281, sin migraciones):** el motor, la API y MCP devuelven quién aporta a la utilidad neta por sucursal y turno, de dónde sale la parte de lo común (con filtro), las compras comunes por mes y las sucursales y turnos usados por mes; suma el aviso `ventas_netas_no_positivas`. Para más adelante: cómo elegir el renglón de una cuenta propia (hoy hereda el del padre).
 - **7b-2 mergeada (PR #283, dos rondas):** aprobaron Gemini, Arquitecto y Experto Contable, y los dos jobs quedaron en verde sobre `61ed821c`. La pantalla de Resultado suma «Quién aporta a la utilidad neta» por sucursal y turno, «De dónde sale la parte de lo común», compras comunes e «Ingresos antes de deducciones».
@@ -168,9 +188,9 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Una corrección en la revisión:** los ítems próximos llevaban `role="link"` sin destino, lo que anunciaba 12 enlaces muertos al lector de pantalla; se reemplazó por un sufijo «, no disponible todavía» con `.solo-lectura` (`97eb4ad`).
 
 ## Lo que sigue
-**Pendientes de Cristian:** ninguno del ERP. La base de prueba quedó al día, el criterio de propinas quedó definido y la maqueta 6b se aprobó. Banco de Córdoba y Brubank quedan para después, por decisión suya.
+**Pendientes de Cristian:** ninguno del ERP. La base de prueba quedó al día, el criterio de propinas quedó definido, la maqueta 6b se aprobó y la del plan de cuentas también. Banco de Córdoba y Brubank quedan para después, por decisión suya.
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
-   - **Base de prueba al día:** la corrida 51333198110 sobre `9fb65046` (23/12, 12:33 UTC) terminó en verde y aplicó `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266). No quedan migraciones pendientes.
+   - **Base de prueba al día:** la corrida 51333198110 sobre `9fb65046` (23/12, 12:33 UTC) terminó en verde y aplicó `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266). No quedan migraciones pendientes; #296 va a traer una migración nueva.
    - Su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
    - Regla general: cada vez que entran migraciones nuevas hay que volver a correr ese action antes de probar (lo corre Cristian: el CTO no tiene permiso de `actions: write`).
 2. **Orden nuevo de Cristian (20/12/2026):** antes de los importadores de extractos de R2, se trabaja para que el ERP **se pueda usar a mano**. Los importadores se suman **de a uno** después. La primera ficha de ese tramo es el **menú lateral en la app real** (#180), que reemplaza los botones píldora del Inicio.
@@ -198,7 +218,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Prueba:**
   - Supabase finperz-prueba (pooler `aws-0-sa-east-1`) y Vercel finperz.vercel.app.
   - Alta solo por invitación (trigger `registro_solo_invitacion`).
-  - Base de prueba: al día. La corrida 51333198110 sobre `9fb65046` (23/12, 12:33 UTC, con `--include-all`) terminó en verde y aplicó `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266).
+  - Base de prueba: al día. La corrida 51333198110 sobre `9fb65046` (23/12, 12:33 UTC, con `--include-all`) terminó en verde y aplicó `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266). No hay migraciones pendientes; #296 va a traer una.
 - **El proyecto de Supabase de Raus no se toca.**
 - **Repositorio público** desde el 17/12: Actions es gratis.
   - Activados el secret scanning y la push protection.
