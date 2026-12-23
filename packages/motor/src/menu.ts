@@ -18,7 +18,7 @@ export const ITEMS_MENU_OCULTABLES = [
 ] as const;
 
 export const ITEMS_MENU_RESERVADOS = [
-  'inicio', 'bandeja', 'cierre', 'medios-pago', 'nueva-cuenta', 'personalizar-menu',
+  'inicio', 'bandeja', 'cierre', 'medios-pago', 'nueva-cuenta', 'sucursales-turnos', 'personalizar-menu',
 ] as const;
 
 export type ItemMenuOcultable = (typeof ITEMS_MENU_OCULTABLES)[number];

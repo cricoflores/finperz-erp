@@ -194,6 +194,15 @@ function IconoMenu() {
   );
 }
 
+function IconoSucursales() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 10v9.5h16V10M3 10l2-5.5h14L21 10z" />
+      <path d="M9.5 19.5V14h5v5.5" />
+    </svg>
+  );
+}
+
 function IconoAjustar() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -224,6 +233,7 @@ const ICONOS: Record<string, ReactNode> = {
   arqueo: <IconoArqueo />,
   medios: <IconoMediosPago />,
   cuenta: <IconoNuevaCuenta />,
+  sucursales: <IconoSucursales />,
   ajustar: <IconoAjustar />,
 };
 
