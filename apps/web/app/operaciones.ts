@@ -330,7 +330,7 @@ export const herramientasMcp = {
   revertir_asiento: 'Revertir un asiento está reservado a personas con permiso para confirmar propuestas.',
   consultar_mayor: 'Consultá el mayor de una cuenta para un mes (AAAA-MM), con detalle de la cuenta, saldo inicial y saldo acumulado por día.',
   consultar_resultado_mes: 'Consultá el resultado del mes (AAAA-MM): ingresos, egresos, resultado neto y propinas aparte.',
-  consultar_estado_resultados: 'Consultá el estado de resultados A–F de 1 a 12 meses por sucursal y turno, con lo propio, lo repartido, el total y el porcentaje sobre ingresos netos.',
+  consultar_estado_resultados: 'Consultá el estado de resultados A–F de 1 a 12 meses por sucursal y turno, con lo propio, lo repartido, el total, aportes por sucursal y turno, detalle de lo común con filtro, compras comunes por mes y el porcentaje sobre ingresos netos.',
   consultar_inicio_negocio: 'Consultá el Inicio del negocio para un mes (AAAA-MM): ventas contra el mes anterior, ventas por día, por canal, por medio de pago y por franja horaria, propinas, resultado, ticket promedio y estado compacto del cierre.',
   guardar_tablero_inicio: 'Personalizar los bloques, el orden o el ancho del tablero de Inicio está reservado a personas.',
   consultar_menu_empresa: 'Consultá qué ítems del menú de la empresa están ocultos y, por ítem, su saldo en centavos, cantidad de movimientos y si tiene datos.',
