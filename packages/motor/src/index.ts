@@ -29,6 +29,7 @@ export {
 } from './mapa-cobro';
 import { datosGuardarMenuEmpresa, type RespuestaMenuEmpresa } from './menu';
 import { margenDecimas, RENGLONES_RESULTADO } from './resultado';
+import { expresionFaltaAsignarSucursal, expresionVentaSinTurno } from './reglas-dimensiones';
 import {
   comandosMisFinanzas,
   interpretarTextoChatPersonal,
@@ -45,6 +46,7 @@ export { tienePrefijoDeAsistente } from './formato-credencial';
 export { LIMITES_MCP } from './limites';
 export * from './menu';
 export * from './resultado';
+export { esRenglonVenta, esVentaSinTurno, faltaAsignarSucursal } from './reglas-dimensiones';
 export { ENCABEZADOS_FUDO };
 export {
   BLOQUES_INICIO, datosGuardarTableroInicio, TABLERO_INICIO_BASE,
@@ -1038,6 +1040,8 @@ export type RenglonAsientoLeido = {
   tipo_cuenta: string;
   rol: string | null;
   renglon_resultado: string | null;
+  falta_asignar_sucursal: boolean;
+  venta_sin_turno: boolean;
   debe_centavos: string;
   haber_centavos: string;
   moneda: string;
@@ -1079,8 +1083,8 @@ const filtrosAsientos = z.strictObject({
   cuenta_id: identificador.optional(),
   origen: z.enum(['apertura', 'manual', 'reversa', 'automatico', 'reclasificacion', 'complemento_apertura']).optional(),
   texto: z.string().trim().max(200).optional(),
-  sucursal_id: identificador.optional(),
-  turno_id: identificador.optional(),
+  sucursal_id: z.union([identificador, z.literal('sin_asignar')]).optional(),
+  turno_id: z.union([identificador, z.literal('sin_turno')]).optional(),
   comun_confirmado: z.boolean().optional(),
 }).superRefine((datos, ctx) => {
   if (datos.desde && datos.hasta && datos.desde > datos.hasta) {
@@ -1143,14 +1147,19 @@ function leerAsientos(
         and (${f.cuenta_id ?? null}::uuid is null or exists (
           select 1 from public.renglones rf where rf.asiento_id = a.id and rf.cuenta_id = ${f.cuenta_id ?? null}::uuid
         ))
-        and ((${f.sucursal_id ?? null}::uuid is null and ${f.turno_id ?? null}::uuid is null
+        and ((${f.sucursal_id ?? null}::text is null and ${f.turno_id ?? null}::text is null
             and ${f.comun_confirmado ?? null}::boolean is distinct from true)
           or exists (
-            select 1 from public.renglones rdf join public.renglones_dimensiones ddf on ddf.renglon_id = rdf.id
-            where rdf.asiento_id = a.id
-              and (${f.sucursal_id ?? null}::uuid is null or ddf.sucursal_id = ${f.sucursal_id ?? null}::uuid)
-              and (${f.turno_id ?? null}::uuid is null or ddf.turno_id = ${f.turno_id ?? null}::uuid)
-              and (${f.comun_confirmado ?? null}::boolean is distinct from true or ddf.comun_confirmado = true)
+            select 1 from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+              left join public.renglones_dimensiones d on d.renglon_id = r.id
+            where r.asiento_id = a.id
+              and (${f.sucursal_id ?? null}::text is null
+                or (${f.sucursal_id ?? null}::text = 'sin_asignar' and ${expresionFaltaAsignarSucursal})
+                or d.sucursal_id = nullif(${f.sucursal_id ?? null}::text, 'sin_asignar')::uuid)
+              and (${f.turno_id ?? null}::text is null
+                or (${f.turno_id ?? null}::text = 'sin_turno' and ${expresionVentaSinTurno})
+                or d.turno_id = nullif(${f.turno_id ?? null}::text, 'sin_turno')::uuid)
+              and (${f.comun_confirmado ?? null}::boolean is distinct from true or coalesce(d.comun_confirmado, false))
           ))
         and (${f.comun_confirmado ?? null}::boolean is distinct from false
           or not exists (
@@ -1212,13 +1221,15 @@ function leerAsientos(
     rens as materialized (
       select r.asiento_id, jsonb_agg(jsonb_build_object(
           'id', r.id, 'orden', r.orden, 'cuenta_id', r.cuenta_id, 'codigo', c.codigo, 'cuenta', c.nombre, 'tipo_cuenta', c.tipo, 'rol', c.rol,
-          'renglon_resultado', c.renglon_resultado, 'debe_centavos', r.debe::text, 'haber_centavos', r.haber::text, 'moneda', r.moneda,
+          'renglon_resultado', c.renglon_resultado, 'falta_asignar_sucursal', ${expresionFaltaAsignarSucursal},
+          'venta_sin_turno', ${expresionVentaSinTurno}, 'debe_centavos', r.debe::text, 'haber_centavos', r.haber::text, 'moneda', r.moneda,
           'importe_original_centavos', r.importe_original::text, 'cotizacion_id', r.cotizacion_id::text,
           'cotizacion_millonesimas', r.cotizacion_millonesimas::text,
           'sucursal_id', d.sucursal_id, 'sucursal', s.nombre, 'turno_id', d.turno_id, 'turno', t.nombre,
           'comun_confirmado', coalesce(d.comun_confirmado, false), 'motivo_comun', d.motivo_comun
         ) order by r.orden) as renglones
       from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+        join public.asientos a on a.id = r.asiento_id
         left join public.renglones_dimensiones d on d.renglon_id = r.id
         left join public.sucursales s on s.id = d.sucursal_id
         left join public.turnos t on t.id = d.turno_id
