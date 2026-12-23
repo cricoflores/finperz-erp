@@ -220,7 +220,8 @@ begin
     end if;
     v_ids := array[new.contrapartida_id];
   end if;
-  select l.plan into v_plan from public.libros l where l.id = new.libro_id for no key update;
+  if cardinality(v_ids) = 0 then return new; end if;
+  select l.plan into v_plan from public.libros l where l.id = new.libro_id;
   if v_plan is distinct from 'negocio' then return new; end if;
   for v_cuenta in
     select c.* from public.cuentas c
@@ -271,7 +272,7 @@ begin
       message = 'Las cuentas particulares se reactivan desde el flujo de socios, no desde esta acción.';
   end if;
   if v_cuenta.padre_id is not null then
-    select * into v_padre from public.cuentas where id = v_cuenta.padre_id and libro_id = p_libro for key share;
+    select * into v_padre from public.cuentas where id = v_cuenta.padre_id and libro_id = p_libro for share;
     if not found then raise no_data_found; end if;
     if not v_padre.activa then
       raise sqlstate 'FZ409' using constraint = 'cuenta_padre_inactiva',

@@ -141,6 +141,76 @@ async function esperarBloqueo(pid: number) {
   }), { timeout: 10_000 }).toBeGreaterThan(0);
 }
 
+type TxSql = Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0];
+type Cruce = { libro: string; importacion: string; propuesta: string; gasto2: string; huella: string };
+
+async function prepararCruce(): Promise<Cruce> {
+  const { libro, cuentas } = await crearLibro();
+  const caja = cuentas['1.1.01.01'];
+  const gasto1 = await crearGasto(libro, cuentas['5.3'], 'Gasto inicial cruce inventado');
+  const gasto2 = await crearGasto(libro, cuentas['5.3'], 'Gasto final cruce inventado');
+  const datos = await conPostgres((bd) => bd.begin(async (tx) => {
+    const [{ id: importacion }] = await tx<{ id: string }[]>`
+      insert into public.importaciones (libro_id, formato, huella, nombre_archivo, filas, importado_por, actor_tipo, canal)
+      values (${libro}, 'planilla_generica', ${randomUUID().replaceAll('-', '').repeat(2)}, 'cruce.csv', 1,
+        ${dueno.id}, 'persona', 'app') returning id`;
+    const [{ id: propuesta }] = await tx<{ id: string }[]>`
+      insert into public.propuestas (libro_id, importacion_id, linea, fecha, concepto, sentido, importe, cuenta_origen_id, contrapartida_id)
+      values (${libro}, ${importacion}, 2, '2026-02-10', 'Cruce de lotes inventado', 'salida', 1000, ${caja}, ${gasto1.id})
+      returning id`;
+    const [{ huella }] = await tx<{ huella: string }[]>`
+      select md5(jsonb_agg(jsonb_build_array(p.id, ${gasto2.id}::uuid, p.sucursal_id, p.turno_id,
+        p.comun_confirmado, p.motivo_comun) order by p.id)::text) as huella
+      from public.propuestas p join public.importaciones i on i.id = p.importacion_id
+      where p.libro_id = ${libro} and p.importacion_id = ${importacion}
+        and p.estado = 'pendiente' and not p.descartada and i.libro_id = ${libro} and i.formato = 'planilla_generica'`;
+    return { importacion, propuesta, huella };
+  }));
+  return { libro, ...datos, gasto2: gasto2.id };
+}
+
+async function correrCruce(datos: Cruce) {
+  let soltarA!: () => void;
+  const esperaA = new Promise<void>((r) => { soltarA = r; });
+  let listaA!: () => void;
+  const esperaListaA = new Promise<void>((r) => { listaA = r; });
+  let pidA = 0;
+  const tareaA = conPostgres((bd) => bd.begin(async (tx) => {
+    const [{ pid }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+    pidA = pid;
+    await tx`select 1 from public.propuestas where id = ${datos.propuesta} for update`;
+    await comoUsuarioSQL(tx as TxSql, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+    listaA(); await esperaA;
+    await enSql(tx as TxSql, 'corregir_propuesta', { propuesta_id: datos.propuesta, contrapartida_id: datos.gasto2 });
+  }));
+  await esperaListaA;
+
+  let pidB = 0;
+  const tareaB = conPostgres((bd) => bd.begin(async (tx) => {
+    const [{ pid }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+    pidB = pid;
+    await comoUsuarioSQL(tx as TxSql, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+    await enSql(tx as TxSql, 'guardar_y_confirmar_lote_planilla', {
+      libro_id: datos.libro, importacion_id: datos.importacion, huella: datos.huella, asignaciones: [],
+    });
+  }));
+  let errorEspera: unknown;
+  try {
+    await expect.poll(async () => conPostgres(async (bd) => {
+      const [{ n }] = await bd<{ n: number }[]>`
+        select count(*)::int as n from pg_stat_activity a
+        where a.pid = ${pidB} and ${pidA} = any(pg_blocking_pids(a.pid))`;
+      return n;
+    }), { timeout: 10_000 }).toBeGreaterThan(0);
+  } catch (error) {
+    errorEspera = error;
+  }
+  soltarA();
+  const [a, b] = await Promise.allSettled([tareaA, tareaB]);
+  if (errorEspera) throw errorEspera;
+  return { a, b };
+}
+
 test('mínimas: plan base de negocio, backfill sin revertir estados y R1b intacto', async () => {
   const { sujeto, libro, cuentas } = await crearLibro();
   const datos = await conPostgres(async (bd) => {
@@ -517,6 +587,68 @@ test('propuestas pendientes y reglas activas se serializan con la desactivación
   }
 });
 
+test('cruce de corrección individual con el lote de planilla no da 40P01; con el bloqueo viejo falla', async () => {
+  const datos = await prepararCruce();
+  const resultado = await correrCruce(datos);
+  for (const r of [resultado.a, resultado.b]) {
+    if (r.status === 'rejected') throw r.reason;
+  }
+  expect(resultado.a.status).toBe('fulfilled');
+  expect(resultado.b.status).toBe('fulfilled');
+  const [fila] = await conPostgres((bd) => bd<{ contrapartida_id: string; asiento_id: string | null }[]>`
+    select contrapartida_id, asiento_id from public.propuestas where id = ${datos.propuesta}`);
+  expect(fila).toEqual({ contrapartida_id: datos.gasto2, asiento_id: expect.any(String) });
+
+  // Control negativo: si el trigger vuelve a pedir el libro con for no key update, el mismo cruce da 40P01.
+  const [{ def }] = await conPostgres((bd) => bd<{ def: string }[]>`
+    select pg_get_functiondef('finperz_privado.validar_cuenta_resultado_en_uso()'::regprocedure) as def`);
+  const vieja = def.replace(
+    'select l.plan into v_plan from public.libros l where l.id = new.libro_id;',
+    'select l.plan into v_plan from public.libros l where l.id = new.libro_id for no key update;');
+  expect(vieja).not.toBe(def);
+  try {
+    await conPostgres((bd) => bd.unsafe(vieja));
+    const datosViejos = await prepararCruce();
+    const conBloqueoLibro = await correrCruce(datosViejos);
+    const codigos = [conBloqueoLibro.a, conBloqueoLibro.b].flatMap((r) => {
+      if (r.status !== 'rejected') return [];
+      return [(r.reason as { code?: string }).code ?? 'sin_codigo'];
+    });
+    expect(codigos).toContain('40P01');
+  } finally {
+    await conPostgres((bd) => bd.unsafe(def));
+  }
+}, 30_000);
+
+test('una propuesta nueva sin confirmar no deja tomado el libro para otra sesión', async () => {
+  const { libro, cuentas } = await crearLibro();
+  const caja = cuentas['1.1.01.01'];
+  const gasto = (await crearGasto(libro, cuentas['5.3'], 'Gasto pendiente sin libro inventado')).id;
+  let soltar!: () => void;
+  const espera = new Promise<void>((r) => { soltar = r; });
+  let lista!: () => void;
+  const esperaLista = new Promise<void>((r) => { lista = r; });
+  const tarea = conPostgres((bd) => bd.begin(async (tx) => {
+    const [{ id: importacion }] = await tx<{ id: string }[]>`
+      insert into public.importaciones (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas, importado_por, actor_tipo, canal)
+      values (${libro}, 'csv_generico', ${randomUUID().replaceAll('-', '').repeat(2)}, 'pendiente.csv', ${caja}, 1,
+        ${dueno.id}, 'persona', 'app') returning id`;
+    await tx`insert into public.propuestas (libro_id, importacion_id, linea, fecha, concepto, sentido, importe, cuenta_origen_id, contrapartida_id)
+      values (${libro}, ${importacion}, 2, '2026-02-10', 'Pendiente sin libro tomado', 'salida', 1000, ${caja}, ${gasto})`;
+    lista(); await espera;
+  }));
+  await esperaLista;
+  try {
+    await conPostgres(async (bd) => {
+      const filas = await bd<{ id: string }[]>`select id from public.libros where id = ${libro} for no key update nowait`;
+      expect(filas).toHaveLength(1);
+    });
+  } finally {
+    soltar();
+    await tarea;
+  }
+}, 20_000);
+
 test('reactivar_cuenta: dueño, idempotencia, auditoría, permisos y reglas con controles negativos', async () => {
   const { sujeto, libro, cuentas } = await crearLibro();
   const padre = cuentas['5.3'];
@@ -723,6 +855,22 @@ test('consultarPlanCuentas: una consulta con saldos, mapa, alta libre, próximo 
   expect(comoLector.es_dueno).toBe(false);
   expect(comoLector.cuentas).toEqual(plan.cuentas);
   await expect(consultarPlanCuentas(actorTercero, libro)).rejects.toMatchObject({ codigo: 'no_encontrado' });
+
+  // La lectura directa de la protección también respeta el permiso ver.
+  await enTransaccionDePrueba(async (tx) => {
+    await comoUsuarioSQL(tx, lector.id, { actor_tipo: 'persona', canal: 'api' });
+    const filas = await tx<{ cuenta_id: string; proteccion: string | null }[]>`
+      select cuenta_id, proteccion from public.proteccion_cuentas_plan(${libro}::uuid)`;
+    expect(filas.length).toBeGreaterThan(0);
+    expect(filas.some((f) => f.proteccion === 'minima')).toBe(true);
+    expect(filas.some((f) => f.proteccion === 'rol')).toBe(true);
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await comoUsuarioSQL(tx, tercero.id, { actor_tipo: 'persona', canal: 'api' });
+    const [{ n }] = await tx<{ n: number }[]>`
+      select count(*)::int as n from public.proteccion_cuentas_plan(${libro}::uuid)`;
+    expect(n).toBe(0);
+  });
 
   // Sin códigos libres bajo el rubro, el próximo código sugerido es null (igual que siguiente_codigo).
   await conPostgres((bd) => bd`
