@@ -2,11 +2,12 @@ name: CI
 
 # Para gastar menos minutos de GitHub Actions (2026-12-11):
 # - «rapido» corre en cada PR que no sea borrador y en main: tipos, lint y pruebas del núcleo.
-# - «completo» suma copias, compilación, Playwright y los controles negativos del acceso.
+# - «completo» suma copias, compilación y Playwright (sin los controles negativos del acceso).
 #   Corre solo con la etiqueta «listo-para-merge» o a mano (workflow_dispatch).
-#   Tiene tope de 60 minutos: los 48 controles negativos de acceso tardan ~21 s cada uno
-#   y el job completo tarda ~32 min (medido en la corrida 50510175908: 13 min 51 s de
-#   pasos previos más los 48 controles; con tope de 30 se cancelaba a los 46 de 48).
+#   Tiene tope de 60 minutos: en una máquina normal tarda entre 22 y 29 min sin los controles
+#   negativos (corridas 51364672750 y 51353796149, que duraron 41 a 48 min con ellos).
+# - «acceso» corre en paralelo, con las mismas condiciones que «completo», los 48 controles
+#   negativos del acceso (~19 min medidos en la corrida 51353796149). Tope: 45 minutos.
 # - «controles» corre en paralelo los controles negativos de Mis finanzas y Google:
 #   en PR solo si toca sus rutas, y además semanal en main (schedule) y a mano.
 #   Con ubuntu-latest cada job corre en una máquina nueva de GitHub, así que no comparten
@@ -150,14 +151,62 @@ jobs:
         run: |
           export FINPERZ_TEST_SUPABASE_PUBLIC_KEY="$(pnpm exec supabase status -o env | awk -F'"' '/^PUBLISHABLE_KEY=/{print $2; exit}')"
           pnpm test:acceso
+      - name: Guardar capturas de acceso
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: capturas-acceso
+          path: .cache/acceso-e2e/**/*.png
+          include-hidden-files: true
+      - name: Apagar el Postgres de prueba
+        if: always()
+        run: pnpm db:stop
+
+  acceso:
+    name: Controles negativos del acceso
+    # Mismas condiciones que «completo»: corren en paralelo.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.completo) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.draft == false &&
+       contains(github.event.pull_request.labels.*.name, 'listo-para-merge') &&
+       (github.event.action != 'labeled' || github.event.label.name == 'listo-para-merge'))
+    # Para pasar al runner propio basta con definir la variable de repo CI_RUNNER (p. ej. «finperz-ci»).
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    steps:
+      - name: Reservar los puertos de Supabase fuera del rango efímero
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54321,54322,54324
+      - name: Descargar el repositorio
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Configurar Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Instalar dependencias
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Levantar Postgres, Auth y el buzón local de Supabase
+        run: |
+          if ! pnpm db:start > /tmp/db-start.log 2>&1; then
+            cat /tmp/db-start.log
+            sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports || true
+            ss -tanp | grep -E ':(54321|54322|54324)\b' || true
+            exit 1
+          fi
+      - name: Instalar Chromium para la prueba de acceso
+        run: pnpm exec playwright install --with-deps chromium
       - name: Ejecutar los controles negativos del acceso
         run: |
           export FINPERZ_TEST_SUPABASE_PUBLIC_KEY="$(pnpm exec supabase status -o env | awk -F'"' '/^PUBLISHABLE_KEY=/{print $2; exit}')"
           bash tests/acceso/controles-negativos.sh
-      - name: Guardar capturas de acceso
+      - name: Guardar capturas de acceso de los controles negativos
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: capturas-acceso
+          name: capturas-acceso-controles
           path: .cache/acceso-e2e/**/*.png
           include-hidden-files: true
       - name: Apagar el Postgres de prueba
