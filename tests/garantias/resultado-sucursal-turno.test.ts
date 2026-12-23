@@ -11,7 +11,7 @@ import { comoUsuario } from '../../packages/db/src';
 import { conPostgres } from '../../packages/db/test/postgres';
 import {
   aprobarCierre, consultaContextoResultado, consultaMovimientosResultado, consultarEstadoResultados, consultarInicioNegocio,
-  consultarResultadoMes, crearCredencialAsistente, ejecutarComando, margenDecimas, porcentajeCentesimos, prepararCierre, RENGLONES_RESULTADO, repartirCentavos,
+  consultarMayor, consultarResultadoMes, crearCredencialAsistente, ejecutarComando, margenDecimas, porcentajeCentesimos, prepararCierre, RENGLONES_RESULTADO, repartirCentavos,
   UsuarioAutenticado, type ActorOperacion,
 } from '../../packages/motor/src';
 import { conEstado, contexto, entrar, liberarMotor, prepararMotor, solicitud, type Sesion } from './entorno';
@@ -31,9 +31,9 @@ function op<T = Record<string, unknown>>(actor: ActorOperacion, comando: Comando
   return ejecutarComando(actor, comando, clave, datos) as Promise<T>;
 }
 
-async function crearLibro(nombre = `Empresa ${randomUUID().slice(0, 8)}`) {
+async function crearLibro(nombre = `Empresa ${randomUUID().slice(0, 8)}`, desde = '2026-01-01') {
   const { id: sujeto } = await op<{ id: string }>(actorDueno, 'crear_sujeto', {
-    nombre, tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'D', desde: '2026-01-01',
+    nombre, tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'D', desde,
   });
   const [fila] = await conPostgres((bd) => bd<{ id: string }[]>`
     select id from public.libros where sujeto_id = ${sujeto} and nombre = 'Negocio'`);
@@ -339,8 +339,123 @@ describe('EERR 3 (#260) · cálculo puro y estado de resultados', () => {
     const estado = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-04', '2026-01'] });
     expect(estado.meses.map((m) => [m.mes, m.resultado_centavos, m.propuestas_pendientes_mes, m.propinas.saldo_mes_centavos]))
       .toEqual([['2026-01', '1000000', 1, '5000'], ['2026-04', '1000000', 1, '5000']]);
+    expect(estado.meses.map((m) => [m.mes, m.propinas.saldo_anterior_centavos, m.propinas.saldo_final_centavos]))
+      .toEqual([['2026-01', '0', '5000'], ['2026-04', '15000', '20000']]);
     expect(estado.acumulado).toMatchObject({ desde: '2026-01', hasta: '2026-04', resultado_centavos: '2000000', propuestas_pendientes_mes: 2 });
-    expect(estado.acumulado!.propinas.saldo_mes_centavos).toBe('10000');
+    expect(estado.acumulado!.propinas).toMatchObject({
+      saldo_mes_centavos: '10000', saldo_anterior_centavos: '0', saldo_final_centavos: '20000',
+    });
+  });
+
+  test('EERR 8 (#285) · propinas corridas: saldo anterior, final, meses vacíos, cierre, cambio de año, reversas y filtro', async () => {
+    const { libro, cuentas } = await crearLibro(`Empresa ${randomUUID().slice(0, 8)}`, '2025-12-01');
+    const d = await crearDimensiones(libro);
+    const [propinas] = await conPostgres((bd) => bd<{ id: string }[]>`
+      select id from public.cuentas where libro_id = ${libro} and rol = 'propinas' and imputable`);
+    const caja = cuentas['1.1.01.01'];
+    const cobrar = (fecha: string, importe: string) => asiento(libro, fecha, [
+      { cuenta_id: caja, debe: importe }, { cuenta_id: propinas.id, haber: importe },
+    ]);
+    const repartir = (fecha: string, importe: string) => asiento(libro, fecha, [
+      { cuenta_id: propinas.id, debe: importe }, { cuenta_id: caja, haber: importe },
+    ]);
+
+    // Cambio de año: lo cobrado en diciembre queda como «Quedaba de antes» de enero.
+    await cobrar('2025-12-10', '8000');
+    await cerrarMes(libro, '2025-12');
+    await cobrar('2026-01-10', '12000');
+    await repartir('2026-01-20', '15000');
+    await cerrarMes(libro, '2026-01');
+    // Febrero sin movimientos; marzo reparte de más y queda saldo negativo.
+    await cobrar('2026-03-10', '3000');
+    await repartir('2026-03-20', '10000');
+    // Abril: una reversa en el mismo mes y otra en mayo, que sigue la fecha de cada asiento.
+    await cobrar('2026-04-05', '7000');
+    const deAbril = (await conPostgres((bd) => bd<{ id: string }[]>`
+      select a.id from public.asientos a join public.renglones r on r.asiento_id = a.id
+      where a.libro_id = ${libro} and a.fecha = '2026-04-05' and r.cuenta_id = ${propinas.id}`))[0].id;
+    await op(actorDueno, 'revertir_asiento', { asiento_id: deAbril, fecha: '2026-05-05', motivo: 'Reversa inventada #285' });
+    const abrilCobro = await op<{ id: string }>(actorDueno, 'registrar_asiento', {
+      libro_id: libro, fecha: '2026-04-15', tipo: 'manual', motivo: 'Cobro inventado #285',
+      renglones: [{ cuenta_id: caja, debe: '1000' }, { cuenta_id: propinas.id, haber: '1000' }],
+    });
+    await op(actorDueno, 'revertir_asiento', { asiento_id: abrilCobro.id, fecha: '2026-04-20', motivo: 'Reversa del mismo mes #285' });
+
+    const propinasDe = (columna: { propinas: unknown }) => columna.propinas as {
+      cobradas_centavos: string; repartidas_centavos: string; saldo_mes_centavos: string;
+      saldo_anterior_centavos: string; saldo_final_centavos: string;
+    };
+    const trimestre = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-01', '2026-02', '2026-03'] });
+    expect(trimestre.meses.map((m) => [m.mes, propinasDe(m)])).toEqual([
+      ['2026-01', {
+        saldo_anterior_centavos: '8000', cobradas_centavos: '12000', repartidas_centavos: '15000',
+        saldo_mes_centavos: '-3000', saldo_final_centavos: '5000',
+      }],
+      ['2026-02', {
+        saldo_anterior_centavos: '5000', cobradas_centavos: '0', repartidas_centavos: '0',
+        saldo_mes_centavos: '0', saldo_final_centavos: '5000',
+      }],
+      ['2026-03', {
+        saldo_anterior_centavos: '5000', cobradas_centavos: '3000', repartidas_centavos: '10000',
+        saldo_mes_centavos: '-7000', saldo_final_centavos: '-2000',
+      }],
+    ]);
+    // Criterio 4: el acumulado toma el saldo inicial del primero y el final del último; no suma saldos.
+    expect(propinasDe(trimestre.acumulado!)).toEqual({
+      saldo_anterior_centavos: '8000', cobradas_centavos: '15000', repartidas_centavos: '25000',
+      saldo_mes_centavos: '-10000', saldo_final_centavos: '-2000',
+    });
+    for (const columna of [...trimestre.meses, trimestre.acumulado!]) {
+      const p = propinasDe(columna);
+      expect(BigInt(p.saldo_anterior_centavos) + BigInt(p.cobradas_centavos) - BigInt(p.repartidas_centavos))
+        .toBe(BigInt(p.saldo_final_centavos));
+    }
+
+    // Criterio 2 y comparación con el Libro mayor: propinas es acreedora, el mayor muestra debe menos haber.
+    const soloEnero = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-01'] });
+    expect(propinasDe(soloEnero.meses[0])).toEqual(propinasDe(trimestre.meses[0]));
+    const mayorEnero = await consultarMayor(actorDueno, libro, propinas.id, '2026-01');
+    expect(-BigInt(mayorEnero.saldo_inicial_centavos)).toBe(BigInt(propinasDe(soloEnero.meses[0]).saldo_anterior_centavos));
+    expect(-BigInt(mayorEnero.saldo_final_centavos)).toBe(BigInt(propinasDe(soloEnero.meses[0]).saldo_final_centavos));
+    expect(-BigInt(mayorEnero.saldo_final_centavos)).toBe(5000n);
+    const mayorMarzo = await consultarMayor(actorDueno, libro, propinas.id, '2026-03');
+    expect(-BigInt(mayorMarzo.saldo_final_centavos)).toBe(BigInt(propinasDe(trimestre.meses[2]).saldo_final_centavos));
+    expect(-BigInt(mayorMarzo.saldo_final_centavos)).toBe(-2000n);
+
+    // Criterio 7: reversa del mismo mes y reversa al mes siguiente, cada una en su fecha.
+    const abrilMayo = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-04', '2026-05'] });
+    expect(abrilMayo.meses.map((m) => [m.mes, propinasDe(m)])).toEqual([
+      ['2026-04', {
+        saldo_anterior_centavos: '-2000', cobradas_centavos: '8000', repartidas_centavos: '1000',
+        saldo_mes_centavos: '7000', saldo_final_centavos: '5000',
+      }],
+      ['2026-05', {
+        saldo_anterior_centavos: '5000', cobradas_centavos: '0', repartidas_centavos: '7000',
+        saldo_mes_centavos: '-7000', saldo_final_centavos: '-2000',
+      }],
+    ]);
+
+    // Criterio 8: con filtro de sucursal o turno los importes de propinas son los mismos de todo el negocio.
+    for (const filtro of [{ sucursal_id: d.centro }, { turno_id: d.manana }, { sucursal_id: d.norte, turno_id: d.tarde }]) {
+      const filtrado = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-03'], ...filtro });
+      expect(propinasDe(filtrado.meses[0])).toEqual(propinasDe(trimestre.meses[2]));
+    }
+
+    // Criterio 10: un período sin movimientos (febrero) o futuro (junio) muestra el saldo que venía.
+    const futuro = await consultarEstadoResultados(actorDueno, libro, { meses: ['2026-06'] });
+    expect(propinasDe(futuro.meses[0])).toEqual({
+      saldo_anterior_centavos: '-2000', cobradas_centavos: '0', repartidas_centavos: '0',
+      saldo_mes_centavos: '0', saldo_final_centavos: '-2000',
+    });
+
+    // La API devuelve los mismos campos nuevos por mes y en el acumulado.
+    const api = await conEstado(estadoApi(solicitud(dueno.token, `/libros/${libro}/estado-resultados?meses=2026-01,2026-02`), contexto(libro)), 200);
+    expect(propinasDe((api as { meses: { propinas: unknown }[] }).meses[1])).toMatchObject({
+      saldo_anterior_centavos: '5000', saldo_final_centavos: '5000',
+    });
+    expect(propinasDe((api as { acumulado: { propinas: unknown } }).acumulado)).toMatchObject({
+      saldo_anterior_centavos: '8000', saldo_final_centavos: '5000',
+    });
   });
 
   test('la venta tiene una sola celda, sin sucursales o con una sola, y siempre es propia', async () => {

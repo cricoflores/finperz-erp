@@ -202,7 +202,10 @@ test('EERR 7a · meses, filtros en la dirección, propio y común, mayor, partes
 
   // Criterio 9: las propinas van aparte y con filtro se aclara que son de todo el negocio.
   const propinas = page.getByRole('region', { name: 'Propinas del mes' });
-  await expect(propinas.getByRole('listitem')).toHaveText([/Cobradas en el mes\+ \$\s40\.000,00/, /Repartidas en el mes− \$\s15\.000,00/, /Pendiente de repartir\+ \$\s25\.000,00/]);
+  await expect(propinas.getByRole('listitem')).toHaveText([
+    /Quedaba de antes\$\s0,00/, /Cobradas en el mes\+ \$\s40\.000,00/, /Repartidas en el mes− \$\s15\.000,00/,
+    /Pendiente de repartir\+ \$\s25\.000,00/,
+  ]);
   await expect(propinas).toContainText('Son de todo el negocio');
   await expect(tabla(page)).not.toContainText('Propina');
 

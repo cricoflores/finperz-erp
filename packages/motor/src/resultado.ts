@@ -95,7 +95,10 @@ type Catalogo = { sucursales: Sucursal[]; turnos: Turno[] };
 type Dimension = { id: string; orden: number; activa: boolean };
 type Dimensiones = { sucursales: Dimension[]; turnos: Dimension[] };
 type Periodo = { mes: string; estado: string; aprobado: boolean; dimensiones_cierre: Dimensiones | null };
-type Propinas = { cobradas_centavos: string; repartidas_centavos: string; saldo_mes_centavos: string };
+type Propinas = {
+  cobradas_centavos: string; repartidas_centavos: string; saldo_mes_centavos: string;
+  saldo_anterior_centavos: string; saldo_final_centavos: string;
+};
 type Filtro = { sucursal: string | null; turno: string | null };
 type Extras = { pendientes: number; propinas: Propinas; activoSaldo: bigint };
 
@@ -203,7 +206,10 @@ function crearCeldas({ sucursales, turnos }: Dimensiones): Celda[] {
   })));
 }
 
-const PROPINAS_CERO: Propinas = { cobradas_centavos: '0', repartidas_centavos: '0', saldo_mes_centavos: '0' };
+const PROPINAS_CERO: Propinas = {
+  cobradas_centavos: '0', repartidas_centavos: '0', saldo_mes_centavos: '0',
+  saldo_anterior_centavos: '0', saldo_final_centavos: '0',
+};
 const valorCero = (): Valor => ({ propio: 0n, repartido: 0n, sinRepartir: 0n });
 const enTexto = (v: Valor, sinFiltro: boolean): ImportesResultado => ({
   propio_centavos: v.propio.toString(),
@@ -579,6 +585,8 @@ function acumular(columnas: ColumnaEstadoResultados[], sinFiltro: boolean): Colu
       cobradas_centavos: total((c) => c.propinas.cobradas_centavos).toString(),
       repartidas_centavos: total((c) => c.propinas.repartidas_centavos).toString(),
       saldo_mes_centavos: total((c) => c.propinas.saldo_mes_centavos).toString(),
+      saldo_anterior_centavos: columnas[0].propinas.saldo_anterior_centavos,
+      saldo_final_centavos: columnas[columnas.length - 1].propinas.saldo_final_centavos,
     },
     valores, cuentas, sinRepartir: total((c) => c.sin_repartir_centavos), avisos: [],
     sucursalesUsadas: usadas((c) => c.sucursales_usadas), turnosUsadas: usadas((c) => c.turnos_usados),
@@ -633,17 +641,34 @@ export function consultaContextoResultado(libroId: string, meses: readonly strin
         ) x
       ), '[]'::jsonb) as pendientes,
       coalesce((
-        select jsonb_agg(to_jsonb(x)) from (
-          select to_char(a.fecha, 'YYYY-MM') as mes, jsonb_build_object(
-            'cobradas_centavos', sum(r.haber)::text, 'repartidas_centavos', sum(r.debe)::text,
-            'saldo_mes_centavos', sum(r.haber - r.debe)::text) as importes
-          from public.renglones r join public.asientos a on a.id = r.asiento_id
+        select jsonb_agg(jsonb_build_object(
+          'mes', to_char(m.mes, 'YYYY-MM'),
+          'importes', jsonb_build_object(
+            'cobradas_centavos', p.haber::text,
+            'repartidas_centavos', p.debe::text,
+            'saldo_mes_centavos', (p.haber - p.debe)::text,
+            'saldo_anterior_centavos', p.anterior::text,
+            'saldo_final_centavos', (p.anterior + p.haber - p.debe)::text
+          )
+        ) order by m.mes)
+        from unnest(${dias}::date[]) m(mes)
+        cross join lateral (
+          select
+            coalesce((
+              select sum(r0.haber - r0.debe)
+              from public.renglones r0
+                join public.asientos a0 on a0.id = r0.asiento_id
+                join public.cuentas c0 on c0.id = r0.cuenta_id
+              where a0.libro_id = l.id and c0.rol = 'propinas' and a0.fecha < m.mes
+            ), 0) as anterior,
+            coalesce(sum(r.haber), 0) as haber,
+            coalesce(sum(r.debe), 0) as debe
+          from public.renglones r
+            join public.asientos a on a.id = r.asiento_id
             join public.cuentas c on c.id = r.cuenta_id
           where a.libro_id = l.id and c.rol = 'propinas'
-            and a.fecha >= ${desde}::date and a.fecha < (${hasta}::date + interval '1 month')::date
-            and date_trunc('month', a.fecha)::date = any(${dias}::date[])
-          group by 1
-        ) x
+            and a.fecha >= m.mes and a.fecha < (m.mes + interval '1 month')::date
+        ) p
       ), '[]'::jsonb) as propinas,
       coalesce((
         select jsonb_agg(jsonb_build_object('mes', to_char(m.mes, 'YYYY-MM'), 'saldo_centavos', coalesce((
