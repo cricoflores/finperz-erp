@@ -168,6 +168,7 @@ test('Bandeja lote dimensiones · selectores, común, errores, avisos y Resultad
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho);
       await lote.scrollIntoViewIfNeeded();
       await page.screenshot({ path: info.outputPath(`lote-${ancho}-${tema}.png`), fullPage: true, animations: 'disabled' });
+      await page.screenshot({ path: info.outputPath(`punto4-${ancho}-${tema}.png`), fullPage: true, animations: 'disabled' });
     }
   }
   await ponerTema(page, 'claro');
@@ -232,6 +233,13 @@ test('Bandeja lote dimensiones · selectores, común, errores, avisos y Resultad
   await page.screenshot({ path: info.outputPath('lote-otra-cuenta-1280-claro.png'), fullPage: true, animations: 'disabled' });
   await principal('Pan para el salón').getByRole('combobox', { name: /^Cuenta contable para / })
     .selectOption(porCodigo('5.1.01').id);
+
+  // Fila que no venía marcada común no avisa que se quita la marca al volver a una sucursal.
+  await pan.getByLabel('Sucursal').selectOption('__comun');
+  await expect(pan.getByLabel(/^Por qué es común/)).toBeVisible();
+  await pan.getByLabel('Sucursal').selectOption(centro.id);
+  await expect(pan.getByText('Al confirmar se quita la marca de compra común y su motivo.')).toHaveCount(0);
+  await expect(pan.getByLabel(/^Por qué es común/)).toHaveCount(0);
   await pan.getByLabel('Sucursal').selectOption(norte.id);
   await pan.getByLabel('Turno').selectOption(manana.id);
 
@@ -276,7 +284,7 @@ test('Bandeja lote dimensiones · selectores, común, errores, avisos y Resultad
 test('Bandeja lote dimensiones · un solo local sin turnos y con turnos', async ({ page }, info) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1280, height: 900 });
-  const { libro, importar, crearSucursal, crearTurno } = await preparar(page);
+  const { libro, importar, crearSucursal, crearTurno, porCodigo } = await preparar(page);
   await importar('lote-un-local-inventado.csv', [
     ['03/11/2026', 'Alquiler del local', '-45000,00', 'Caja'],
     ['05/11/2026', 'Cobro de catering', '85000,00', 'Caja'],
@@ -296,6 +304,24 @@ test('Bandeja lote dimensiones · un solo local sin turnos y con turnos', async 
       await ponerTema(page, tema);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho);
       await page.screenshot({ path: info.outputPath(`un-local-${ancho}-${tema}.png`), fullPage: true, animations: 'disabled' });
+    }
+  }
+  await ponerTema(page, 'claro');
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // Punto 2: un solo local sin turnos y cuenta no resultado no activa la fila de dimensiones ni avisa.
+  const filaUnLocal = tabla.locator('tbody tr').filter({ hasText: 'Alquiler del local' });
+  await filaUnLocal.getByRole('combobox', { name: /^Cuenta contable para / }).selectOption(porCodigo('2.1.01.01').id);
+  await expect(tabla).not.toHaveClass(/lote-tabla--dim/);
+  await expect(lote.locator('tr.lote-dim-fila')).toHaveCount(0);
+  await expect(lote.getByLabel('Sucursal')).toHaveCount(0);
+  await expect(lote.getByText('Sucursal, turno y compra común solo van en cuentas de ingreso o gasto: al confirmar se quitan.')).toHaveCount(0);
+  for (const ancho of [1280, 375]) {
+    await page.setViewportSize({ width: ancho, height: ancho === 375 ? 812 : 900 });
+    for (const tema of ['claro', 'oscuro'] as const) {
+      await ponerTema(page, tema);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho);
+      await page.screenshot({ path: info.outputPath(`punto2-un-local-${ancho}-${tema}.png`), fullPage: true, animations: 'disabled' });
     }
   }
   await ponerTema(page, 'claro');
@@ -326,14 +352,15 @@ test('Bandeja lote dimensiones · sucursal desactivada y cuenta que no es de res
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1280, height: 900 });
   const { libro, porCodigo, importar, crearSucursal, crearTurno, consultar } = await preparar(page);
-  await crearSucursal('Centro');
+  const centro = await crearSucursal('Centro');
   await crearSucursal('Norte');
   const sur = await crearSucursal('Sur');
-  await crearTurno('Mañana', 8, 14);
+  const manana = await crearTurno('Mañana', 8, 14);
   const tarde = await crearTurno('Tarde', 14, 22);
   await importar('lote-desactivada-inventado.csv', [
     ['03/11/2026', 'Seguro del local', '-30000,00', 'Caja', 'Sur', 'Tarde', 'No', ''],
     ['04/11/2026', 'Alquiler activo', '-1000,00', 'Caja', 'Centro', '', 'No', ''],
+    ['05/11/2026', 'Gasto sin dimensiones', '-500,00', 'Caja', '', '', 'No', ''],
   ]);
   await conPostgres(async (bd) => {
     await bd`update public.sucursales set activa = false where id = ${sur.id}::uuid`;
@@ -349,10 +376,37 @@ test('Bandeja lote dimensiones · sucursal desactivada y cuenta que no es de res
   expect(await seguro.getByLabel('Sucursal').locator('option').allTextContents()).toEqual(['Total', 'Centro', 'Norte', 'Sur (inactiva)']);
   await expect(seguro.getByLabel('Turno')).toHaveValue(tarde.id);
   expect(await seguro.getByLabel('Turno').locator('option').allTextContents()).toEqual(['Total (todos los turnos)', 'Mañana', 'Tarde (inactivo)']);
+  // La opción inactiva original se conserva para poder volver a ella.
+  await seguro.getByLabel('Sucursal').selectOption(centro.id);
+  await expect(seguro.getByLabel('Sucursal').locator(`option[value="${sur.id}"]`)).toHaveText('Sur (inactiva)');
+  await seguro.getByLabel('Sucursal').selectOption(sur.id);
+  await expect(seguro.getByLabel('Sucursal')).toHaveValue(sur.id);
+  await seguro.getByLabel('Turno').selectOption(manana.id);
+  await expect(seguro.getByLabel('Turno').locator(`option[value="${tarde.id}"]`)).toHaveText('Tarde (inactivo)');
+  await seguro.getByLabel('Turno').selectOption(tarde.id);
+  await expect(seguro.getByLabel('Turno')).toHaveValue(tarde.id);
   const alquiler = dims('Alquiler activo');
   expect(await alquiler.getByLabel('Sucursal').locator('option').allTextContents()).toEqual(['Total', 'Centro', 'Norte']);
   expect(await alquiler.getByLabel('Turno').locator('option').allTextContents()).toEqual(['Total (todos los turnos)', 'Mañana']);
   await page.screenshot({ path: info.outputPath('lote-desactivada-1280-claro.png'), fullPage: true, animations: 'disabled' });
+
+  // Punto 2: varios locales, fila sin dimensiones y cuenta no resultado: selectores deshabilitados y sin aviso.
+  const sinDims = dims('Gasto sin dimensiones');
+  const cuentaSinDims = principal('Gasto sin dimensiones').getByRole('combobox', { name: /^Cuenta contable para / });
+  await cuentaSinDims.selectOption(porCodigo('2.1.01.01').id);
+  await expect(sinDims.getByLabel('Sucursal')).toBeDisabled();
+  await expect(sinDims.getByLabel('Turno')).toBeDisabled();
+  await expect(sinDims.getByText('Sucursal, turno y compra común solo van en cuentas de ingreso o gasto: al confirmar se quitan.')).toHaveCount(0);
+  for (const ancho of [1280, 375]) {
+    await page.setViewportSize({ width: ancho, height: ancho === 375 ? 812 : 900 });
+    for (const tema of ['claro', 'oscuro'] as const) {
+      await ponerTema(page, tema);
+      await page.screenshot({ path: info.outputPath(`punto2-varias-sin-aviso-${ancho}-${tema}.png`), fullPage: true, animations: 'disabled' });
+    }
+  }
+  await ponerTema(page, 'claro');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await cuentaSinDims.selectOption('');
 
   await principal('Seguro del local').getByRole('combobox', { name: /^Cuenta contable para / })
     .selectOption(porCodigo('2.1.01.01').id);
@@ -416,7 +470,14 @@ test('Bandeja lote dimensiones · solo lectura muestra dimensiones como texto y 
     await expect(dims('Compra común de lectura')).toContainText('Por qué es común: Motivo inventado');
     await expect(dims('Gasto de lectura')).toContainText('Centro');
     await expect(dims('Gasto de lectura')).toContainText('Mañana');
-    await lectorPagina.screenshot({ path: info.outputPath('lote-solo-lectura-1280-claro.png'), fullPage: true, animations: 'disabled' });
+    await expect(lote.getByText(/Sucursal y turno se eligen por fila/)).toHaveCount(0);
+    for (const ancho of [1280, 375]) {
+      await lectorPagina.setViewportSize({ width: ancho, height: ancho === 375 ? 812 : 900 });
+      for (const tema of ['claro', 'oscuro'] as const) {
+        await ponerTema(lectorPagina, tema);
+        await lectorPagina.screenshot({ path: info.outputPath(`punto5-solo-lectura-${ancho}-${tema}.png`), fullPage: true, animations: 'disabled' });
+      }
+    }
   } finally {
     await contexto.close();
   }
@@ -540,4 +601,36 @@ test('Bandeja lote dimensiones · común sin cuenta no avisa y cambio de empresa
   await expect(page).toHaveURL(new RegExp(`/bandeja\\?libro=${cafe.libro_id}`));
   await expect(dims('Gasto de prueba').getByLabel('Sucursal')).toHaveValue('');
   await page.screenshot({ path: info.outputPath('lote-cambio-empresa-1280-claro.png'), fullPage: true, animations: 'disabled' });
+});
+
+test('Bandeja lote dimensiones · fila sin cuenta común sin motivo no traba la confirmación de las demás', async ({ page }, info) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { libro, porCodigo, importar, crearSucursal } = await preparar(page);
+  await crearSucursal('Centro');
+  await crearSucursal('Norte');
+  const importada = await importar('lote-sin-cuenta-comun.csv', [
+    ['03/11/2026', 'Alquiler con cuenta', '-1000,00', 'Caja', 'Centro', '', 'No', ''],
+    ['04/11/2026', 'Compra común sin cuenta', '-500,00', 'Caja', '', '', 'Sí', 'Motivo guardado inventado'],
+  ]);
+  expect(importada.importadas).toBe(2);
+  await page.goto(`/bandeja?libro=${libro}&mes=2026-11`);
+  const lote = page.getByRole('region', { name: 'Lote importado' });
+  const tabla = lote.getByRole('table', { name: 'Movimientos del lote importado' });
+  const principal = (motivo: string) => tabla.locator('tr.lote-principal').filter({ hasText: motivo });
+  const dims = (motivo: string) => principal(motivo).locator('xpath=following-sibling::tr[1]');
+  await principal('Alquiler con cuenta').getByRole('combobox', { name: /^Cuenta contable para / })
+    .selectOption(porCodigo('5.3.01').id);
+  const comun = dims('Compra común sin cuenta');
+  await expect(comun.getByLabel(/^Por qué es común/)).toHaveValue('Motivo guardado inventado');
+  await comun.getByLabel(/^Por qué es común/).fill('');
+  await lote.getByRole('button', { name: 'Confirmar 1 con cuenta', exact: true }).click();
+  await expect(lote.getByRole('status')).toHaveText('Se confirmó 1 movimiento.');
+  const estado = await conPostgres((bd) => bd<{ estado: string; comun_confirmado: boolean; motivo_comun: string | null; asiento_id: string | null }[]>`
+    select estado, comun_confirmado, motivo_comun, asiento_id from public.propuestas
+    where libro_id = ${libro}::uuid order by linea`);
+  expect(estado[0].asiento_id).not.toBeNull();
+  expect(estado[1]).toMatchObject({ estado: 'pendiente', asiento_id: null, comun_confirmado: true, motivo_comun: 'Motivo guardado inventado' });
+  await expect(dims('Compra común sin cuenta').getByLabel(/^Por qué es común/)).toHaveValue('Motivo guardado inventado');
+  await page.screenshot({ path: info.outputPath('lote-sin-cuenta-comun-1280-claro.png'), fullPage: true, animations: 'disabled' });
 });

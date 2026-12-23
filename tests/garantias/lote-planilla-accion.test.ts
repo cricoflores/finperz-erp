@@ -156,6 +156,71 @@ function formLote(libroId: string, importacionId: string, huella: string, asigna
 const contarAsientos = async (libroId: string) => (await conPostgres((bd) => bd<{ n: number }[]>`
   select count(*)::int as n from public.asientos where libro_id = ${libroId}`))[0].n;
 
+async function desactivarSucursal(id: string) {
+  await conPostgres((bd) => bd`update public.sucursales set activa = false where id = ${id}::uuid`);
+}
+
+test('action lote con dimensiones: el error de sucursal señala la fila desactivada y no una inocente', async () => {
+  const { libro: libroErr, cuentas: c, centro, norte } = await crearLibro(`Café Acción Error ${randomUUID().slice(0, 6)}`);
+  const importada = await importarExt(libroErr, [
+    ['03/11/2026', 'Fila uno activa', '-1000', '1.1.01.01', '', '', 'No', ''],
+    ['04/11/2026', 'Fila dos desactivada', '-2000', '1.1.01.01', '', '', 'No', ''],
+  ]);
+  const [f1, f2] = await propsDe(libroErr, importada.id!);
+  await desactivarSucursal(norte);
+  const antes = await contarAsientos(libroErr);
+  const huella = await huellaDe(libroErr, importada.id!);
+  const resultado = await guardarYConfirmarLote(null, formLote(libroErr, importada.id!, huella, [
+    { id: f1.id, cuenta: c['5.3.01'], sucursal_id: centro, turno_id: null, comun_confirmado: false, motivo_comun: null },
+    { id: f2.id, cuenta: c['5.3.01'], sucursal_id: norte, turno_id: null, comun_confirmado: false, motivo_comun: null },
+  ]));
+  expect(resultado.error).toMatch(/^Línea 3 \(«Fila dos desactivada»\): La sucursal está desactivada\./);
+  expect(resultado.errores?.[0].id).toBe(f2.id);
+  expect(resultado.errores?.[0].id).not.toBe(f1.id);
+  expect(await contarAsientos(libroErr)).toBe(antes);
+  expect(await propsDe(libroErr, importada.id!)).toEqual([f1, f2]);
+
+  const comunConSucursal = await guardarYConfirmarLote(null, formLote(libroErr, importada.id!, huella, [
+    { id: f1.id, cuenta: c['5.3.01'], sucursal_id: centro, turno_id: null, comun_confirmado: false, motivo_comun: null },
+    { id: f2.id, cuenta: c['5.1.01'], sucursal_id: centro, turno_id: null, comun_confirmado: true, motivo_comun: 'Se compra junto' },
+  ]));
+  expect(comunConSucursal.error).toMatch(/^Línea 3 \(«Fila dos desactivada»\): Una compra común no puede tener sucursal\./);
+  expect(comunConSucursal.errores?.[0].id).toBe(f2.id);
+  expect(await contarAsientos(libroErr)).toBe(antes);
+});
+
+test('action lote con dimensiones: una fila sin cuenta con sucursal desactivada también se señala', async () => {
+  const { libro: libroSinCuenta, cuentas: c, centro, norte } = await crearLibro(`Café Acción Sin Cuenta ${randomUUID().slice(0, 6)}`);
+  const importada = await importarExt(libroSinCuenta, [
+    ['03/11/2026', 'Fila con cuenta activa', '-400', '1.1.01.01', '', '', 'No', ''],
+    ['04/11/2026', 'Sin cuenta sucursal caída', '-500', '1.1.01.01', '', '', 'No', ''],
+  ]);
+  const [f1, f2] = await propsDe(libroSinCuenta, importada.id!);
+  await desactivarSucursal(norte);
+  const antes = await contarAsientos(libroSinCuenta);
+  const resultado = await guardarYConfirmarLote(null, formLote(libroSinCuenta, importada.id!, await huellaDe(libroSinCuenta, importada.id!), [
+    { id: f1.id, cuenta: c['5.3.01'], sucursal_id: centro },
+    { id: f2.id, sucursal_id: norte },
+  ]));
+  expect(resultado.error).toBe(`Línea ${f2.linea} («Sin cuenta sucursal caída»): La sucursal está desactivada.`);
+  expect(resultado.errores?.[0].id).toBe(f2.id);
+  expect(await contarAsientos(libroSinCuenta)).toBe(antes);
+  expect(await propsDe(libroSinCuenta, importada.id!)).toEqual([f1, f2]);
+});
+
+test('action lote con dimensiones: una causa no identificable queda como error general sin línea', async () => {
+  const { libro: libroGeneral } = await crearLibro(`Café Acción General ${randomUUID().slice(0, 6)}`);
+  const importada = await importarExt(libroGeneral, [
+    ['03/11/2026', 'Fila con lote viejo', '-1000', '1.1.01.01', '', '', 'No', ''],
+  ]);
+  const antes = await contarAsientos(libroGeneral);
+  const resultado = await guardarYConfirmarLote(null, formLote(libroGeneral, importada.id!, '0'.repeat(32), []));
+  expect(resultado.error).toMatch(/El lote cambió mientras lo mirabas/);
+  expect(resultado.errores).toBeUndefined();
+  expect(resultado.error).not.toMatch(/^Línea /);
+  expect(await contarAsientos(libroGeneral)).toBe(antes);
+});
+
 test('action lote con dimensiones: motivo faltante, limpieza explícita y cuenta no resultado', async () => {
   const { libro: libroDims, cuentas: c, centro } = await crearLibro(`Café Acción Dim ${randomUUID().slice(0, 6)}`);
   const importada = await importarExt(libroDims, [

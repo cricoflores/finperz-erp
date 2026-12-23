@@ -83,15 +83,15 @@ export function LoteImportado({
     return calcularFila(f, e, cuentaPorId.get(e.cuenta), varias);
   };
   const usarDim = varias || hayTurnos || filas.some((f) => f.sucursalId || f.turnoId || f.comunConfirmado
-    || f.motivoComun || calcDe(f).noResultado);
+    || f.motivoComun);
   const enPagina = filas.filter((f) => estadoDe(f).cuenta !== '').length;
   const fuera = Math.max(0, conCuentaGlobal - filas.filter((f) => f.contrapartidaId).length);
   const conCuenta = fuera + enPagina;
   const sinAsignar = total - conCuenta;
   const cambios = filas.flatMap((f) => {
     const e = estadoDe(f), c = calcDe(f), cc = e.cuenta !== f.contrapartidaId;
-    const cd = c.sucursal !== f.sucursalId || c.turno !== f.turnoId || c.comun !== f.comunConfirmado
-      || c.motivo !== f.motivoComun.trim();
+    const cd = !(c.cuenta === '' && c.comun && !c.motivo) && (c.sucursal !== f.sucursalId || c.turno !== f.turnoId || c.comun !== f.comunConfirmado
+      || c.motivo !== f.motivoComun.trim());
     if (!cc && !cd) return [];
     return [{
       id: f.id, ...(cc ? { cuenta: e.cuenta || null } : {}),
@@ -208,7 +208,7 @@ export function LoteImportado({
         La cuenta o medio de pago es la cuenta de plata (dónde entró o salió). La cuenta contable es el rubro al que va:
         algunas filas ya la traen sugerida por una regla y las demás dicen «Sin asignar» hasta que la elijas.
       </p>
-      {varias && (
+      {puedeResolver && varias && (
         <p className="ayuda">
           Sucursal y turno se eligen por fila. Si la cuenta contable es mercadería, podés marcar «Común a todos los locales» y escribir por qué es común.
         </p>
@@ -222,7 +222,7 @@ export function LoteImportado({
         <form action={accion} className="lote-confirmar" onSubmit={(evento) => {
           const errores: ErrorFila[] = filas.flatMap((fila) => {
             const calc = calcDe(fila);
-            return calc.comun && !calc.motivo ? [{
+            return calc.cuenta !== '' && calc.comun && !calc.motivo ? [{
               id: fila.id, texto: `Línea ${fila.linea} («${fila.motivo}»): Falta escribir por qué la compra es común a todos los locales.`,
             }] : [];
           });

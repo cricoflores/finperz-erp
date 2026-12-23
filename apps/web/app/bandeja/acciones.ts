@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   centavosDesdeDecimal, consultarAlcanceLoteFudo, consultarBandeja, ejecutarComando, ErrorOperacion,
-  guardarYConfirmarLotePlanilla, listarCuentas,
+  guardarYConfirmarLotePlanilla, listarCuentas, listarSucursales, listarTurnos,
 } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -159,26 +159,35 @@ const cuentaEfectiva = (a: AsignacionLote | undefined, p: { contrapartida_id: st
 
 async function mapearErrorLote(persona: Parameters<typeof consultarBandeja>[0], libro_id: string, importacion_id: string, asignaciones: AsignacionLote[], mensaje: string) {
   try {
-    const conLinea = mensaje.match(/^La línea (\d+) \(«(.+?)»\) ([\s\S]+)$/), [bandeja, cuentas] = await Promise.all([consultarBandeja(persona, libro_id, 'pendiente'), listarCuentas(persona, libro_id)]);
+    const conLinea = mensaje.match(/^La línea (\d+) \(«(.+?)»\) ([\s\S]+)$/);
+    const [bandeja, cuentas, sucursales, turnos] = await Promise.all([
+      consultarBandeja(persona, libro_id, 'pendiente'), listarCuentas(persona, libro_id),
+      listarSucursales(persona, libro_id), listarTurnos(persona, libro_id),
+    ]);
     const delLote = bandeja.propuestas.filter((p) => p.importacion_id === importacion_id && p.formato === 'planilla_generica');
     if (conLinea) {
       const [, linea, concepto, resto] = conLinea, p = delLote.find((x) => x.linea === Number(linea));
       return { id: p?.id ?? '', texto: `Línea ${linea} («${concepto}»): ${resto.charAt(0).toUpperCase()}${resto.slice(1)}` };
     }
     const porId = new Map(asignaciones.map((a) => [a.id, a])), cuentasPorId = new Map(cuentas.map((c) => [c.id, c]));
+    const sucursalesPorId = new Map(sucursales.map((s) => [s.id, s])), turnosPorId = new Map(turnos.map((t) => [t.id, t]));
     const filas = delLote.map((p) => {
       const a = porId.get(p.id), usa = (k: keyof AsignacionLote) => !!a && k in a, cuenta = cuentaEfectiva(a, p);
       return { id: p.id, linea: p.linea, concepto: p.concepto, fecha: p.fecha, cuenta, tipo: cuenta ? cuentasPorId.get(cuenta) : undefined,
         sucursal: usa('sucursal_id') ? a!.sucursal_id ?? null : p.sucursal_id, turno: usa('turno_id') ? a!.turno_id ?? null : p.turno_id,
-        comun: usa('comun_confirmado') ? a!.comun_confirmado ?? false : p.comun_confirmado, motivo: usa('motivo_comun') ? a!.motivo_comun ?? null : p.motivo_comun,
-        cambiaSucursal: usa('sucursal_id') && a!.sucursal_id !== p.sucursal_id, cambiaTurno: usa('turno_id') && a!.turno_id !== p.turno_id };
-    }).filter((f) => f.cuenta !== null).sort((a, b) => (a.fecha === b.fecha ? a.linea - b.linea : a.fecha < b.fecha ? -1 : 1));
+        comun: usa('comun_confirmado') ? a!.comun_confirmado ?? false : p.comun_confirmado, motivo: usa('motivo_comun') ? a!.motivo_comun ?? null : p.motivo_comun };
+    }).filter((f) => f.cuenta !== null || porId.has(f.id)).sort((a, b) => (a.fecha === b.fecha ? a.linea - b.linea : a.fecha < b.fecha ? -1 : 1));
     const cerrado = mensaje.match(/período (\d{2})\/(\d{4}) está cerrado/), m = mensaje.toLowerCase();
+    const sucursalMala = (f: typeof filas[number]) => f.sucursal !== null && (!sucursalesPorId.has(f.sucursal) || !sucursalesPorId.get(f.sucursal)!.activa);
+    const turnoMalo = (f: typeof filas[number]) => f.turno !== null && (!turnosPorId.has(f.turno) || !turnosPorId.get(f.turno)!.activa);
     const fila = (cerrado && filas.find((f) => f.fecha.slice(5, 7) === cerrado[1] && f.fecha.slice(0, 4) === cerrado[2]))
-      || ((m.includes('compra común') || m.includes('motivo')) ? filas.find((f) => f.comun && !f.motivo?.trim()) ?? filas.find((f) => f.comun && f.tipo && f.tipo.rol !== 'cmv') ?? filas.find((f) => !f.comun && Boolean(f.motivo?.trim())) : undefined)
-      || ((m.includes('ingreso o gasto') || m.includes('resultado')) ? filas.find((f) => f.tipo && f.tipo.tipo !== 'ingreso' && f.tipo.tipo !== 'egreso' && (f.sucursal !== null || f.turno !== null || f.comun || Boolean(f.motivo))) : undefined)
-      || (m.includes('sucursal') ? filas.find((f) => f.cambiaSucursal) : undefined)
-      || (m.includes('turno') ? filas.find((f) => f.cambiaTurno) : undefined);
+      || (m.includes('no puede tener sucursal') ? filas.find((f) => f.comun && f.sucursal !== null) : undefined)
+      || (m.includes('solo vale para mercadería') ? filas.find((f) => f.comun && f.tipo && f.tipo.rol !== 'cmv') : undefined)
+      || (m.includes('indicá que la compra es común') ? filas.find((f) => !f.comun && Boolean(f.motivo?.trim())) : undefined)
+      || (m.includes('necesita un motivo') ? filas.find((f) => f.comun && !f.motivo?.trim()) : undefined)
+      || ((m.includes('ingreso o gasto') || m.includes('cuenta de resultado')) ? filas.find((f) => f.tipo && f.tipo.tipo !== 'ingreso' && f.tipo.tipo !== 'egreso' && (f.sucursal !== null || f.turno !== null || f.comun || Boolean(f.motivo))) : undefined)
+      || (m.includes('sucursal') ? filas.find(sucursalMala) : undefined)
+      || (m.includes('turno') ? filas.find(turnoMalo) : undefined);
     return fila ? { id: fila.id, texto: `Línea ${fila.linea} («${fila.concepto}»): ${mensaje.charAt(0).toUpperCase()}${mensaje.slice(1)}` } : null;
   } catch { return null; }
 }

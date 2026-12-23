@@ -16,7 +16,7 @@
   .lote-tabla.lote-tabla--dim tr.lote-principal { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); margin-block-start: var(--space-3); padding: var(--space-3) var(--space-3) 0; border: 1px solid var(--line); border-block-end: 0; border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--piedra-raised); }
   .lote-tabla.lote-tabla--dim td .mov-dato-etiqueta { display: block; margin-block-end: 2px; white-space: normal; } .lote-tabla.lote-tabla--dim tr.lote-principal td[data-etiqueta="Motivo"] { grid-column: 1 / -1; order: -1; font-weight: 500; }
   .lote-tabla.lote-tabla--dim tr.lote-principal td[data-etiqueta="Cuenta contable"] { grid-column: 1 / -1; } .lote-tabla.lote-tabla--dim td > div { grid-column: auto; }
-  .lote-tabla.lote-tabla--dim tr.lote-dim-fila { margin-block-end: var(--space-3); padding: 0 var(--space-3) var(--space-3); border: 1px solid var(--line); border-block-start: 0; border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--piedra-raised); }
+  .lote-tabla.lote-tabla--dim tr.lote-dim-fila { margin-block-end: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-3); border: 1px solid var(--line); border-block-start: 0; border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--piedra-raised); }
   .lote-tabla.lote-tabla--dim tr.lote-dim-fila td { display: block; padding: 0; border: 0; } .lote-dims { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
   .lote-dim-campo--sucursal, .lote-dim-campo--turno, .lote-dim-campo--motivo { flex: none; min-inline-size: 0; }
 }
