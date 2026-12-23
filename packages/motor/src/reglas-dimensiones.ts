@@ -31,26 +31,36 @@ const tieneTurnosDelMes = sql<boolean>`case when exists (select 1 from public.pe
   ), false)
   else exists (select 1 from public.turnos t where t.libro_id = a.libro_id) end`;
 
+// El orden importa: primero las condiciones baratas en memoria y al final las subconsultas correlacionadas.
 // En Resultado, un asiento y su reversa del mismo mes ya salen solos por el neto del grupo (efecto cero).
-// Acá se excluye el par del mismo mes para que filtros y marcas del Libro diario cuenten lo mismo.
-const sinReversaDelMismoMes = sql`not exists (
-  select 1 from public.asientos par
-  where par.libro_id = a.libro_id
-    and date_trunc('month', par.fecha) = date_trunc('month', a.fecha)
-    and (par.revierte_a = a.id or par.id = a.revierte_a)
+const sinReversaDelMismoMes = sql`(
+  not exists (
+    select 1 from public.asientos rev
+    where rev.libro_id = a.libro_id
+      and rev.revierte_a = a.id
+      and date_trunc('month', rev.fecha) = date_trunc('month', a.fecha)
+  )
+  and (a.revierte_a is null or not exists (
+    select 1 from public.asientos orig
+    where orig.libro_id = a.libro_id
+      and orig.id = a.revierte_a
+      and date_trunc('month', orig.fecha) = date_trunc('month', a.fecha)
+  ))
 )`;
 
 // Réplica SQL de las reglas de arriba para filtros y marcas; espera los alias a (asiento), c (cuenta) y d (dimensiones).
 export const expresionFaltaAsignarSucursal = sql<boolean>`coalesce((
-  ${sinReversaDelMismoMes}
-  and ${activasDelMes} > 1
+  c.renglon_resultado is not null
   and d.sucursal_id is null
   and c.renglon_resultado in (${lista(RENGLONES_DE_SUCURSAL)})
   and not (c.renglon_resultado = 'cmv_mercaderia' and coalesce(d.comun_confirmado, false))
+  and ${activasDelMes} > 1
+  and ${sinReversaDelMismoMes}
 ), false)`;
 export const expresionVentaSinTurno = sql<boolean>`coalesce((
-  ${sinReversaDelMismoMes}
-  and ${tieneTurnosDelMes}
+  c.renglon_resultado is not null
   and d.turno_id is null
   and c.renglon_resultado in (${lista(RENGLONES_VENTA)})
+  and ${tieneTurnosDelMes}
+  and ${sinReversaDelMismoMes}
 ), false)`;
