@@ -64,12 +64,41 @@ body:has(.er-vista) .boton-flotante-finanzas { position: static; display: flex; 
 .er-vista :is(.er-detalle, .er-tel-detalle) a { color: inherit; text-underline-offset: 3px; }
 .er-tabla--abierta .monto { font-size: .8125rem; letter-spacing: 0; word-spacing: 0; }
 .er-tabla--abierta :is(th, td) { padding-inline: var(--space-3); }
+.er-tabla .er-info > *, .er-tel-info { font-style: italic; }
 .er-sin-abrir { display: block; padding-inline-start: 20px; }
 .er-abrir { display: flex; align-items: start; gap: var(--space-1); padding: 0; border: 0; background: transparent; color: inherit; font: inherit; line-height: inherit; text-align: start; }
 .er-abrir .er-flecha { margin-block-start: 2px; transform: rotate(-90deg); }
 .er-abrir[aria-expanded="true"] .er-flecha { transform: none; }
 .er-abrir:hover span { text-decoration: underline; text-underline-offset: 3px; }
 .er-telefono { display: none; }
+.er-matriz-marco { overflow-x: auto; }
+.er-matriz { inline-size: 100%; border-collapse: collapse; font-size: .875rem; }
+.er-matriz th { padding: var(--space-2) var(--space-3); font-weight: 400; text-align: start; }
+.er-matriz th.num { text-align: end; }
+.er-matriz thead th { color: var(--ink-muted); font-size: .8125rem; font-weight: 500; }
+.er-matriz th:first-child { padding-inline-start: 0; }
+.er-matriz tr > * { border-block-end: 1px solid var(--line); }
+.er-matriz .er-fila-total > *, .er-fila-total { font-weight: 500; }
+.er-matriz :is(th, td).num { text-align: end; }
+.er-celda-plana { display: inline-flex; align-items: center; min-block-size: 44px; padding: var(--space-1) var(--space-3); font-size: .8125rem; }
+.er-matriz tbody tr:last-child > * { border: 0; }
+.er-celda { display: inline-flex; align-items: center; min-block-size: 44px; padding: var(--space-1) var(--space-3); border: 1px solid transparent; border-radius: var(--radius-sm); color: inherit; font-size: .8125rem; font-weight: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
+.er-celda:hover { background: var(--piedra); }
+.er-celda[aria-current] { border-color: var(--ink); text-decoration: none; }
+.er-matriz-tel { display: none; }
+.er-lista-comun { display: grid; }
+.er-lista-comun li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(9rem, auto); align-items: baseline; gap: var(--space-1) var(--space-6); padding-block: var(--space-3); border-block-end: 1px solid var(--line); font-size: .875rem; }
+.er-lista-comun li:last-child { padding-block-end: 0; border: 0; }
+.er-lista-comun .er-fila-total { font-weight: 500; }
+.er-lista-comun small { color: var(--ink-muted); font-size: .8125rem; }
+.er-comun-que { display: grid; }
+.er-comun-parte { text-align: end; }
+
+@media (max-width: 1000px) {
+  .er-lista-comun li { grid-template-columns: minmax(0, 1fr) auto; }
+  .er-lista-comun .er-comun-parte { grid-column: 2; grid-row: 1; }
+  .er-lista-comun .er-comun-cuenta { grid-column: 1 / -1; }
+}
 
 @media (max-width: 1180px) {
   .er-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -109,6 +138,14 @@ body:has(.er-vista) .boton-flotante-finanzas { position: static; display: flex; 
   .er-tel-detalle li > :first-child { flex: 1 1 6.5rem; min-inline-size: min-content; }
   .er-tel-detalle .monto { font-size: .75rem; }
   .er-tel-detalle .er-porc { min-inline-size: 3.75rem; }
+  .er-matriz-marco { display: none; }
+  .er-matriz-tel { display: block; }
+  .er-matriz-tel h3 { font-size: .9375rem; font-weight: 500; }
+  .er-matriz-tel h3 + ul { margin-block-end: var(--space-4); }
+  .er-matriz-tel li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); border-block-end: 1px solid var(--line); font-size: .875rem; }
+  .er-matriz-tel .er-celda, .er-matriz-tel .er-celda-plana { padding-inline-end: 0; }
+  .er-matriz-tel .er-celda[aria-current] { padding-inline-end: var(--space-2); }
+  .er-matriz-tel .er-sin-repartir { min-block-size: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) { .er-flecha { transition: none; } }

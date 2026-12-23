@@ -7,6 +7,7 @@ import { DisposicionLibro } from '../disposicion-libro';
 import { formatearCentavos, mesArgentinoActual, nombreMes } from '../formato-dinero';
 import { VistaDeSesion } from '../historial';
 import { resolverLibroActivo } from '../libro-actual';
+import { AportesUtilidad, ComprasComunes, OrigenComun } from './aportes-y-comun';
 import { AvisosResultado } from './avisos';
 import { armarFilas, columnasDe, leerPeriodo, mayuscula } from './modelo';
 import { TablaResultado } from './tabla-resultado';
@@ -93,8 +94,11 @@ function Informe({ estado, ambito, nombrePeriodo, verTodo }: { estado: EstadoRes
       )}
       <section className="er-bloque" aria-label="Estado de resultados">
         <TablaResultado key={verTodo + ambito} libro={estado.libro_id} moneda={moneda} filtrado={ambito !== ''} {...armarFilas(estado)} />
-        <p className="ayuda">Los porcentajes son sobre los ingresos netos (A) de cada columna.</p>
+        <p className="ayuda">Los porcentajes son sobre los ingresos netos (A) de cada columna. «Ingresos antes de deducciones» es informativo: va antes de descuentos, comisiones e impuestos, y por eso puede pasar el 100 %.</p>
+        <ComprasComunes estado={estado} />
       </section>
+      <AportesUtilidad estado={estado} />
+      {ambito && <OrigenComun estado={estado} ambito={ambito} />}
       {sinRepartir.length > 0 && (
         <section className="tarjeta" aria-labelledby="titulo-sin-repartir">
           <h2 id="titulo-sin-repartir">Sin repartir</h2>
