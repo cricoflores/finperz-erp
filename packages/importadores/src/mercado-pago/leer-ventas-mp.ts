@@ -153,9 +153,11 @@ export function leerVentasMp(
     const brutoCentavos = importe('transaction_amount');
     if (brutoCentavos === null) throw new ErrorDeFormato(linea, 'falta transaction_amount.');
     const comisionMpCentavos = importe('mercadopago_fee');
-    const comisionMarketplaceCentavos = importe('marketplace_fee');
-    const envioCentavos = importe('shipping_cost');
-    const cuponCentavos = importe('coupon_fee');
+    // Columna presente con la celda vacía es cero; sin la columna no se sabe, y queda en null (#354).
+    const cargo = (clave: Clave) => importe(clave) ?? (columnas.has(clave) ? 0n : null);
+    const comisionMarketplaceCentavos = cargo('marketplace_fee');
+    const envioCentavos = cargo('shipping_cost');
+    const cuponCentavos = cargo('coupon_fee');
     const financiacionCentavos = importe('financing_fee');
     const netoCentavos = importe('net_received_amount');
     const cuadraIdentidad = estado.toLowerCase() === 'approved'
