@@ -47,7 +47,7 @@
       { tipo: "grupo", id: "puntos-venta", etiqueta: "Puntos de venta", icono: "importar", abierto: true, hijos: [
         { tipo: "item", clave: "fudo", etiqueta: "Fudo", ariaLabel: "Importar Fudo", vistaImport: true }
       ] },
-      { tipo: "item", etiqueta: "Movimientos desde planilla", icono: "planilla", nota: "Movimientos desde planilla" },
+      { tipo: "item", etiqueta: "Movimientos desde planilla", icono: "importar", nota: "Movimientos desde planilla" },
       { tipo: "item", etiqueta: "Bancos", icono: "banco", proximo: true }
     ] },
     { id: "conectores", titulo: "Conectores", descripcion: "Conexiones automáticas con clave",
@@ -68,9 +68,12 @@
   // Propuestas en la bandeja según el estado (datos inventados del set de noviembre).
   var PENDIENTES = {
     inicio: 0, "1": 0, "2": 40, "3": 40, "4": 48, "5": 48, "6": 49, "7": 49,
-    "8": 40, "9": 41, "10": 48, "11": 40, "12": 48, "13": 40, "14": 0, bandeja: 49
+    "8": 40, "9": 41, "10": 48, "11": 40, "12": 0, "13": 40, "14": 0,
+    "15": 0, "16": 0, "17": 8, "18": 8, "19": 9, "20": 9,
+    "21": 0, "22": 1, "23": 1, "24": 0, "25": 8, "26": 40, bandeja: 49
   };
-  var VISTAS_IMPORTAR = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"];
+  var VISTAS_IMPORTAR = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
+    "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26"];
 
   var abiertos = { "puntos-venta": true };
   var vistaActual = "inicio";
@@ -224,12 +227,10 @@
     if (!input || !nombre) return;
     var n = input.getAttribute("data-subida");
     var elegido = document.getElementById("archivo-" + n);
-    var acciones = document.getElementById("acciones-" + n);
     if (elegido) {
       elegido.textContent = "Archivo elegido: " + nombre;
       elegido.hidden = false;
     }
-    if (acciones) acciones.hidden = false;
   }
 
   document.addEventListener("DOMContentLoaded", function () {

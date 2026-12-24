@@ -134,50 +134,11 @@ button { font: inherit; }
 /* ===== Marco de la aplicación ===== */
 .app-marco {
   display: grid;
-  grid-template-columns: 68px 320px minmax(0, 1fr);
+  grid-template-columns: 320px minmax(0, 1fr);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--piedra);
   overflow: hidden;
-}
-
-/* ===== Tirita de empresas ===== */
-.rail-empresas {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 16px 10px;
-  border-right: 1px solid var(--line);
-  background: var(--piedra);
-}
-.rail-empresa {
-  position: relative;
-  display: grid;
-  place-items: center;
-  inline-size: 44px;
-  block-size: 44px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-lg);
-  background: transparent;
-  cursor: pointer;
-  transition: background-color .15s ease, border-color .15s ease;
-}
-.rail-empresa:hover { background: var(--piedra-raised); }
-.rail-empresa[aria-pressed="true"] {
-  background: var(--piedra-raised);
-  border-color: var(--fuego);
-}
-.rail-empresa[aria-pressed="true"]::before {
-  content: "";
-  position: absolute;
-  left: -11px;
-  top: 12px;
-  bottom: 12px;
-  inline-size: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--fuego);
 }
 
 /* ===== Logos inventados de las empresas ===== */
@@ -674,15 +635,13 @@ button { font: inherit; }
 
 /* ===== Adaptación ===== */
 @media (max-width: 1100px) {
-  .app-marco { grid-template-columns: 64px 292px minmax(0, 1fr); }
+  .app-marco { grid-template-columns: 280px minmax(0, 1fr); }
   .conector-estado { font-size: 8px; }
 }
 @media (max-width: 920px) {
-  .app-marco { grid-template-columns: 58px minmax(0, 1fr); }
-  .rail-empresas { grid-row: 1 / span 2; padding-inline: 7px; }
-  .rail-empresa[aria-pressed="true"]::before { left: -8px; }
-  .menu-lateral { grid-column: 2; border-right: 0; border-bottom: 1px solid var(--line); }
-  .panel-principal { grid-column: 2; }
+  .app-marco { grid-template-columns: minmax(0, 1fr); }
+  .menu-lateral { grid-column: 1; border-right: 0; border-bottom: 1px solid var(--line); }
+  .panel-principal { grid-column: 1; }
   .rejilla-cuentas, .mapa-movs { grid-template-columns: 1fr; }
   .notas-maqueta { grid-template-columns: 1fr; }
   .orden-pasos { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
@@ -691,10 +650,7 @@ button { font: inherit; }
 @media (max-width: 640px) {
   .cabecera-maqueta { padding: 10px 12px 8px; }
   .pagina { padding: 0 12px 36px; gap: 22px; }
-  .app-marco { grid-template-columns: 52px minmax(0, 1fr); }
-  .rail-empresas { padding: 12px 4px; }
-  .rail-empresa { inline-size: 40px; block-size: 40px; }
-  .rail-empresa .empresa-logo { inline-size: 30px; block-size: 30px; }
+  .app-marco { grid-template-columns: minmax(0, 1fr); }
   .panel-principal { padding: 16px; }
   .menu-lateral { padding: 12px 8px 14px; }
   .tabla-scroll { margin-inline: -8px; }
@@ -710,8 +666,8 @@ button { font: inherit; }
 
 /* =====================================================================
    Maqueta · Importar movimientos desde una planilla
-   Reusa la base de docs/diseno/menu-lateral/estilos.css (tokens, menú,
-   rail y selector). Acá van solo el recorrido de estados y las pantallas
+   Reusa la base de docs/diseno/menu-lateral/estilos.css (tokens, menú
+   y selector). Acá van solo el recorrido de estados y las pantallas
    de la importación. Todos los datos son inventados.
    ===================================================================== */
 
@@ -803,7 +759,6 @@ button { font: inherit; }
 }
 @media (max-width: 640px) {
   .app-marco { grid-template-columns: minmax(0, 1fr); }
-  .rail-empresas { display: none; }
   .menu-lateral, .panel-principal { grid-column: 1; }
   .menu-lateral { border-right: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
   .recorrido-maqueta { padding: 0 12px; gap: 5px; margin-bottom: 12px; }
@@ -1385,7 +1340,7 @@ button { font: inherit; }
 
 /* =====================================================================
    Maqueta · Importar Fudo por pasos
-   Reusa la base visual de las maquetas anteriores (tokens, menú, rail,
+   Reusa la base visual de las maquetas anteriores (tokens, menú,
    tablas y pasos) y suma solo lo propio del recorrido de Fudo.
    ===================================================================== */
 
@@ -1628,4 +1583,314 @@ button.menu-subitem {
   .resumen-paso { padding: 14px; }
   .resumen-paso h3 { font-size: 15px; }
   .nota-maqueta { padding: 0 12px; }
+}
+
+/* =====================================================================
+   Corrección de revisión · Importar Fudo por pasos
+   Pantallas más cortas, una tarjeta de subida, resumen en filas y el
+   Inicio modular real de la app (sin tirita de empresas).
+   ===================================================================== */
+
+/* Sin tirita de empresas: el menú ocupa toda la columna izquierda */
+.app-marco { grid-template-columns: 320px minmax(0, 1fr); }
+
+.solo-movil { display: none; }
+.ayuda code { font: 500 12px/17px var(--font-mono); }
+
+/* ---- Subida: una sola tarjeta corta ---- */
+.tarjeta-subida { max-inline-size: 760px; width: 100%; }
+.tarjeta-subida .zona-subida { margin-top: 4px; }
+.hojas-archivo {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.hojas-archivo li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--piedra);
+  color: var(--ink);
+  font: 400 12px/16px var(--font-sans);
+  white-space: nowrap;
+}
+.hojas-archivo .hojas-titulo {
+  border: 0;
+  background: transparent;
+  padding: 0 2px 0 0;
+  color: var(--ink-muted);
+  font: 500 9px/12px var(--font-mono);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.hojas-archivo em {
+  color: var(--ink-muted);
+  font-style: normal;
+  font-size: 11px;
+}
+.acciones-paso { margin-top: 2px; }
+.acciones-paso .btn-ink { color: var(--piedra-raised); }
+
+/* ---- Resultado corto ---- */
+.aviso > div > p:first-child { margin-top: 0; }
+.aviso > div > p + p { margin-top: 6px; }
+.vista > .ayuda { margin-top: 0; }
+
+/* ---- Resumen final en filas ---- */
+.resumen-pasos { padding: var(--space-4); max-inline-size: 760px; width: 100%; }
+.resumen-filas { list-style: none; margin: 0; padding: 0; display: grid; }
+.resumen-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.resumen-fila:first-child { padding-top: 0; border-top: 0; }
+.resumen-fila:last-child { padding-bottom: 0; }
+.resumen-nombre { color: var(--ink); font: 500 14px/20px var(--font-sans); }
+.resumen-fila .etiqueta { justify-self: start; white-space: normal; }
+.resumen-cantidad {
+  color: var(--ink-muted);
+  font: 400 13px/18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.resumen-cantidad strong { color: var(--ink); font-weight: 500; }
+.etiqueta-estado-cerrado {
+  border-color: var(--ink-muted);
+  color: var(--ink);
+  border-style: solid;
+}
+.resumen-filas .etiqueta-estado-cerrado { white-space: normal; }
+
+.resumen-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  max-inline-size: 760px;
+  width: 100%;
+}
+.resumen-total .label { margin: 0 0 4px; }
+.resumen-total-cifra {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+.resumen-total-cifra strong {
+  color: var(--ink);
+  font: 300 clamp(34px, 4vw, 46px)/1 var(--font-sans);
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+}
+.resumen-total-cifra span {
+  display: block;
+  color: var(--ink-muted);
+  font: 500 10px/14px var(--font-mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.resumen-total .acciones-resultado { margin-top: 0; }
+
+.lista-falta {
+  margin: 4px 0 0;
+  padding-inline-start: 20px;
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+  font: 400 13.5px/19px var(--font-sans);
+}
+.lista-falta strong { font-weight: 500; }
+
+/* ---- Inicio modular real (estado vacío) ---- */
+.inicio-modular { display: grid; gap: var(--space-4); }
+.inicio-encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.inicio-controles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.inicio-mes-form { display: flex; align-items: center; gap: var(--space-2); }
+.inicio-mes-label { color: var(--ink-muted); font: 500 13px/18px var(--font-sans); }
+.inicio-mes-form input[type="month"] {
+  min-block-size: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--piedra-raised);
+  color: var(--ink);
+  font: 400 13px/18px var(--font-sans);
+  color-scheme: light;
+}
+[data-theme="dark"] .inicio-mes-form input[type="month"] { color-scheme: dark; }
+.inicio-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: stretch;
+}
+.inicio-bloque { display: grid; gap: var(--space-3); align-content: start; margin-block: 0; }
+.inicio-bloque--ancho { grid-column: 1 / -1; }
+.inicio-vacia { padding: var(--space-8); gap: var(--space-4); }
+.inicio-vacia h3 {
+  margin: 0;
+  color: var(--ink);
+  font: 400 clamp(20px, 2.4vw, 28px)/1.2 var(--font-sans);
+  letter-spacing: -.02em;
+}
+.inicio-vacia .ayuda { margin: 0; max-inline-size: 48ch; font-size: 14px; line-height: 20px; }
+.inicio-vacia .acciones { margin-top: 2px; }
+.inicio-cab-bloque {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.inicio-cab-bloque h3 { margin: 0; }
+.inicio-cierre-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.inicio-cierre-lista li {
+  display: grid;
+  gap: 2px;
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--line);
+}
+.inicio-cierre-lista strong {
+  color: var(--ink);
+  font: 300 28px/32px var(--font-sans);
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+}
+.inicio-cierre-lista span { color: var(--ink-muted); font: 400 12px/17px var(--font-sans); }
+
+/* ---- Bandeja: solo destino ---- */
+.tarjeta-destino { max-inline-size: 760px; width: 100%; }
+.tarjeta-destino .ayuda { margin: 0; }
+
+/* ---- Ajustes de ancho ---- */
+@media (max-width: 920px) {
+  .app-marco { grid-template-columns: minmax(0, 1fr); }
+  .menu-lateral, .panel-principal { grid-column: 1; }
+  .menu-lateral { border-right: 0; border-bottom: 1px solid var(--line); }
+}
+@media (max-width: 760px) {
+  .resumen-fila { grid-template-columns: minmax(0, 1fr) auto; }
+  .resumen-fila .etiqueta { grid-column: 2; grid-row: 1; justify-self: end; }
+  .resumen-cantidad { grid-column: 1 / -1; white-space: normal; }
+  .inicio-grid { grid-template-columns: minmax(0, 1fr); }
+  .inicio-vacia { padding: var(--space-6) var(--space-4); }
+}
+@media (max-width: 640px) {
+  .solo-escritorio { display: none; }
+  .solo-movil { display: inline; }
+  .tarjeta-subida, .resumen-pasos, .resumen-total, .tarjeta-destino { max-inline-size: none; }
+  .resumen-total { align-items: flex-start; }
+  .resumen-total .acciones-resultado { flex: 1 1 100%; }
+  .inicio-mes-form { flex-wrap: wrap; }
+  .inicio-cierre-lista { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .inicio-cierre-lista li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--space-3);
+    padding: 10px 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .inicio-cierre-lista li:first-child { border-top: 0; padding-top: 0; }
+  .inicio-cierre-lista strong { grid-column: 2; grid-row: 1; font-size: 24px; line-height: 28px; }
+  .inicio-cierre-lista span { grid-column: 1; grid-row: 1; }
+  .inicio-bloque { padding: 14px; }
+  .inicio-vacia { padding: 20px 16px; }
+  .hojas-archivo li { font-size: 11.5px; }
+  .recorrido-maqueta { max-inline-size: 100%; }
+}
+
+/* Recorrido: estados extra plegados para no tapar la pantalla */
+.recorrido-extra { position: relative; }
+.recorrido-extra > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  font: 500 11px/15px var(--font-mono);
+  letter-spacing: .03em;
+  cursor: pointer;
+}
+.recorrido-extra > summary::-webkit-details-marker { display: none; }
+.recorrido-extra > summary:hover { background: var(--piedra-raised); }
+.recorrido-extra[open] > summary { background: var(--ink); border-color: var(--ink); color: var(--piedra-raised); }
+.recorrido-extra-lista {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  inline-size: min(94vw, 680px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--piedra-raised);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .18);
+}
+.recorrido-extra-lista button { background: var(--piedra); }
+@media (max-width: 640px) {
+  .recorrido-extra-lista { position: static; inline-size: 100%; margin-top: 6px; }
+}
+
+@media (max-width: 640px) {
+  .recorrido-maqueta {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-block-end: 6px;
+    scrollbar-width: thin;
+  }
+  .recorrido-titulo { flex: none; inline-size: auto; margin: 0 2px 0 0; }
+  .recorrido-maqueta > button, .recorrido-extra { flex: none; }
+  .recorrido-extra-lista {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    inline-size: auto;
+    max-height: 65vh;
+    overflow-y: auto;
+    margin: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .recorrido-extra-lista { top: auto; bottom: 12px; }
+}
+
+@media (max-width: 760px) {
+  .resumen-fila { grid-template-columns: minmax(0, 1fr) auto; }
+  .resumen-nombre { grid-column: 1 / -1; grid-row: 1; }
+  .resumen-fila .etiqueta { grid-column: 1; grid-row: 2; justify-self: start; }
+  .resumen-cantidad { grid-column: 2; grid-row: 2; justify-self: end; white-space: nowrap; }
 }
