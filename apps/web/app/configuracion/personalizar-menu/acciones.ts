@@ -4,7 +4,6 @@ import { ErrorOperacion, guardarMenuEmpresa } from '@finperz/motor';
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 
-import { esClaveMenuOcultable } from '../../menu-catalogo';
 import { leerPersona } from '../../../auth/sesion';
 
 export type ResultadoGuardarMenu =
@@ -17,7 +16,7 @@ export async function guardarMenuPersonalizado(libroId: string, itemsOcultos: st
   try {
     const respuesta = await guardarMenuEmpresa(persona, randomUUID(), {
       libro_id: libroId,
-      items_ocultos: itemsOcultos.filter(esClaveMenuOcultable),
+      items_ocultos: itemsOcultos.filter((clave) => clave !== 'plan-cuentas'),
     });
     revalidatePath('/', 'layout');
     revalidatePath('/configuracion/personalizar-menu');

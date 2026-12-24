@@ -660,6 +660,23 @@ test('#305 · empresa que ya tenía Plan de cuentas oculto lo vuelve a ver y pue
   await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toHaveCount(0);
 });
 
+test('#305 · la acción de guardar solo descarta plan-cuentas y rechaza claves desconocidas', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { libro_id: libroId } = await prepararNegocio(page);
+  await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
+  const accion = accionGuardarMenu();
+  const token = await tokenDePrueba(page);
+  const vieja = await llamarGuardarDirecto(page, accion, libroId, ['plan-cuentas', 'ia']);
+  expect(vieja.status()).toBe(200);
+  expect(await vieja.text()).toContain('"ok":true');
+  expect(await leerOcultos(page, libroId, token)).toEqual(['ia']);
+  const invalida = await llamarGuardarDirecto(page, accion, libroId, ['no-existe']);
+  expect(invalida.status()).toBe(200);
+  expect(await invalida.text()).toContain('"ok":false');
+  expect(await invalida.text()).toContain('no existe en el catálogo del menú');
+  expect(await leerOcultos(page, libroId, token)).toEqual(['ia']);
+});
+
 test('M4 (#245) · acción de guardar directa: otro rol y sesión sin segundo factor se rechazan sin cambios', async ({ page, browser }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const titular = await cuentaInventada('Titular Ejemplo');

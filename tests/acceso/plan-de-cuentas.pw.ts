@@ -583,7 +583,8 @@ test('Plan de cuentas · fijo en Configuración y fuera de Personalizar menú', 
   const enConfiguracion = configuracion.getByRole('link', { name: 'Plan de cuentas', exact: true });
   await expect(enConfiguracion).toBeVisible();
   await expect(enConfiguracion).toHaveAttribute('href', `/plan-de-cuentas?libro=${libroId}`);
-  await expect(menu.getByText('Inteligencia artificial', { exact: true })).toHaveCount(0);
+  await expect(menu.getByText('Inteligencia artificial', { exact: true }),
+    'Inteligencia artificial sigue oculta cuando el menú la oculta.').toHaveCount(0);
   await enConfiguracion.click();
   await expect(page).toHaveURL(new RegExp(`/plan-de-cuentas\\?libro=${libroId}`));
   await expect(page.getByRole('heading', { name: 'Plan de cuentas', exact: true })).toBeVisible();
