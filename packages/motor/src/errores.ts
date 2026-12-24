@@ -1,3 +1,5 @@
+import type { TipoArchivoFudo } from '@finperz/importadores';
+
 export class ErrorOperacion extends Error {
   constructor(
     readonly codigo:
@@ -6,6 +8,8 @@ export class ErrorOperacion extends Error {
     mensaje: string,
     /** Segundos hasta poder reintentar (solo para demasiadas_solicitudes). */
     readonly reintentarEn?: number,
+    /** Paso de Fudo al que parece corresponder un archivo subido en otro paso. */
+    readonly formatoSugerido?: TipoArchivoFudo,
   ) {
     super(mensaje);
   }

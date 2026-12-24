@@ -1,0 +1,101 @@
+# Versiones de FINPERZ ERP
+
+- **Cómo se numera:** la 0.0.1 es todo lo que ya está en `main` al 24/12/2026 (`b6c64941`). Después, cada mejora visible para quien usa el sistema suma 0.0.2, 0.0.3… y lo más nuevo va arriba.
+- **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
+- **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
+
+## 0.0.1 — 24/12/2026
+
+Primera versión anotada. Resume lo que está mergeado en `main` al 24/12/2026 (`b6c64941`), por módulo. Las pruebas y ejemplos del proyecto usan datos inventados.
+
+### Acceso, empresas y permisos
+- Se entra con correo y enlace, y después hace falta el código de seis dígitos del autenticador (segundo factor obligatorio) (R0-0, PR #65). «Ingresar con Google» se puede habilitar y mantiene el segundo factor (ficha #129, PR #139).
+- El alta es solo por invitación o lista de autorizadas: nadie crea una cuenta nueva sin estar habilitado (ficha #130, PR #138).
+- Una persona puede tener varias empresas, cada una con su libro y su plan de cuentas; el selector de empresas permite cambiar de negocio y conserva la pantalla actual (ficha #191, PR #194; PR #249).
+- El profesional vinculado (contador o asesor) se invita por correo y tiene permisos separados para confirmar propuestas y aprobar el cierre; si no tiene permiso de aprobar, ve el negocio pero no puede cerrar el mes (PR #66, #67).
+- Las finanzas personales quedan aparte del negocio: el contador no ve el libro personal (ficha #92, PR #141).
+
+### Puesta en marcha
+- Cuestionario guiado en siete pasos: quién sos y profesionales, finanzas personales, tu negocio y datos fiscales, tu estructura (locales, punto de venta, bancos, billeteras, tarjetas, cobros y delivery), mapa de cobro, stock inicial y primer día (R0, PR #66, #67, #69, #71, #72, #73, #150, #153).
+- Al terminar crea el negocio, su libro y el plan de cuentas de gastronomía; en la apertura registra un solo asiento que cuadra los saldos iniciales, las tarjetas (con sus cuotas pendientes), las cuentas de socios y el stock. Si no cuadra, no abre y dice cuánto falta o sobra (PR #72, #150, #153).
+- Las cuentas en dólares usan la última cotización BNA vendedor disponible de hasta siete días antes del arranque, y guardan la fecha y la fuente (PR #151).
+- Al registrar un retiro de una persona se pregunta si es retiro, préstamo o sueldo, y los retiros quedan separados por persona (fichas #133 y #134, PR #147, #148).
+- El asiento de apertura no se revierte: se corrige con un asiento de ajuste (R0-F, PR #73).
+
+### Inicio, menú y navegación
+- Inicio con tarjetas y gráficos: ventas del mes contra el mes anterior (sin propinas), resultado del mes, propinas, ticket promedio, ventas por día, por canal, por medio de pago, por franja horaria y estado del cierre. Las tarjetas se pueden agregar, quitar, mover, cambiar de ancho y restablecer; la personalización se guarda por persona y negocio (ficha #89, PR #136; PR #248).
+- Si no hay ventas o faltan datos, el Inicio lo muestra con un estado claro en lugar de números vacíos (PR #248).
+- Menú lateral por secciones, con contador de pendientes de la Bandeja y marca de la pantalla actual (ficha #190, PR #192; PR #183, #249).
+- «Personalizar menú» (solo la persona dueña) oculta o muestra ítems para toda la empresa; las secciones fijas no se ocultan (fichas #244 y #245, PR #250, #252).
+- Los destinos que todavía no tienen pantalla se ven como «Próximo», en gris y sin ser clicables; Conectores avisa que todavía no hay conexiones automáticas (PR #192, #249).
+- En el celular el menú se abre con un botón, la tabla de asientos se muestra como tarjetas y «Mis finanzas» queda debajo del contenido (fichas #198, #203, #207, PR #199, #211, #212).
+
+### Bandeja de revisión
+- Los archivos importados no escriben en el libro: crean propuestas en la Bandeja. Ahí se revisan, se corrige la cuenta, se enseña una regla (por proveedor o por texto del comentario), se confirma o se descarta. El menú muestra cuántas propuestas esperan revisión (ficha #87, PR #115; PR #226).
+- Los avisos de Mercado Pago sobre diferencias entre cobros y ventas de Fudo se muestran en solo lectura; no bloquean el cierre ni cuentan como propuestas pendientes (PR #112, #115, #163).
+- Los resúmenes diarios de ventas de Fudo se confirman día por día o en lote para los días sin observaciones; si quedan días en otras páginas, se avisa antes de confirmar (ficha #166, PR #169; PR #217, #226).
+- Los lotes importados desde planilla se revisan por filas: se elige cuenta, sucursal, turno y compra común con su motivo, se puede descartar una fila y se confirma el lote completo o no se confirma nada. Se permiten pases entre cuentas propias (fichas #221, #236, #287, PR #233, #253, #273, #290).
+
+### Movimientos (Libro diario)
+- Lista de asientos con filtros por fecha, cuenta, origen, texto, sucursal, turno y compras comunes; paginación de 50 por página con totales globales (ficha #88, PR #118; ficha #216, PR #217; PR #270, #276).
+- Cada asiento muestra sus renglones, el archivo y la línea de origen si vino de una importación, y quién lo confirmó (ficha #88, PR #118; PR #128, #270).
+- Se puede cargar un movimiento a mano con fecha, motivo y renglones que suman igual en el debe y en el haber, y corregir con una reversa. Un asiento registrado no se edita ni se borra (ficha #88, PR #118; F1-04, PR #40).
+- Si hay sucursales o turnos cargados, muestra sucursal, turno y marca de compra común, permite filtrar lo que falta asignar y cambiar esos datos mientras el mes está abierto (fichas #267 y #271, PR #270, #276; ficha #261, PR #263).
+
+### Libro mayor
+- Saldo de una cuenta por mes: saldo anterior, debe, haber, saldo por día y saldo al cierre, respetando si la cuenta es deudora o acreedora. Un saldo contrario se ve en rojo; el detalle muestra el nombre original si la cuenta fue renombrada (ficha #88, PR #118; ficha #125, PR #127).
+- El mayor de una cuenta agrupadora incluye las cuentas que tiene debajo. Se llega desde el Plan de cuentas y desde las cifras del Resultado (PR #302, #283).
+
+### Resultado (Estado de resultados)
+- Resultado de un mes o de varios meses en columnas, con filtros por sucursal y turno. Renglones: A Ingresos netos, B Utilidad bruta, C EBITDA, D Utilidad operativa, E Utilidad neta normal y F Utilidad neta con extraordinarios; los porcentajes se calculan sobre los ingresos netos de cada columna. «Ingresos antes de deducciones» es informativo (fichas #260 y #268, PR #264, #272; ficha #241, PR #247).
+- Lo cargado como «Total» es común a todos los locales: se reparte según las ventas de cada mes y, si un mes no tuvo ventas, en partes iguales con un aviso visible. Al cerrar el mes se guarda qué sucursales y turnos contaban (fichas #254, #256 y #260, PR #255, #259, #264).
+- Muestra «Quién aporta a la utilidad neta», «De dónde sale la parte de lo común», las compras comunes y lo que quedó «Sin repartir». Al mirar por sucursal o turno, cada renglón se puede abrir para ver cuánto es propio y cuánto es parte de lo común (fichas #278 y #279, PR #281, #283).
+- Las propinas se muestran aparte, porque no son venta y no suman al resultado: «Quedaba de antes», «Cobradas», «Repartidas» y «Pendiente de repartir», como saldo corrido que conserva los saldos negativos (decisión del 23/12/2026, ficha #285, PR #288).
+- Avisos del mes: propuestas pendientes, mes cerrado sin guardar sus sucursales y turnos, ventas sin turno, falta asignar sucursal, cargas sociales o amortizaciones sin cargar, cuentas sin renglón y ventas netas no positivas (PR #272, #283).
+
+### Plan de cuentas
+- Pantalla «Plan de cuentas», hoy en Contabilidad y reportes, que se puede ocultar con «Personalizar menú»: árbol completo por rubro, búsqueda por código o nombre, filtro «Ver desactivadas» (desmarcado por defecto), detalle de cuentas y de rubros, marcas (Propia, Inactiva, Protegida), renglón del Resultado y enlace al Libro mayor (fichas #299 y #300, PR #302, #309).
+- Solo la persona dueña puede renombrar, desactivar, reactivar y agregar cuentas; el resto ve la pantalla en solo lectura y la API rechaza las acciones (ficha #300, PR #309).
+- Renombrar conserva código, historial y nombre original. Desactivar pide confirmación y explica el motivo cuando no se puede. Reactivar conserva código, nombre, renglón y rol, no exige saldo y no reactiva el rubro de arriba. Agregar solo se ofrece en rubros que lo permiten, con código estimado y renglón heredado del rubro; los rubros con alta por tipo llevan a «Nueva cuenta» (PR #309).
+- Reglas de protección: las cuentas mínimas no se renombran ni se desactivan; otras cuentas del plan base con rol se pueden renombrar pero no desactivar; una cuenta con cuentas activas debajo no se desactiva en ningún nivel; una cuenta de ingreso o gasto se desactiva si no tiene movimientos en meses abiertos ni una propuesta pendiente o regla activa que la use, aunque tenga saldo; activo, pasivo y patrimonio siguen exigiendo saldo cero; una cuenta inactiva no acepta reversas hasta reactivarla (fichas #296, #300 y #304, PR #298, #309, #308; decisiones del 23/12/2026).
+
+### Cierre del mes
+- Pantalla «Cierre del mes»: corre los controles y muestra «Listo para aprobar» o lo que falta. Compara la caja del libro contra Fudo día por día (si hay diferencia, muestra el primer día y sus renglones), las ventas del libro contra Fudo sin propinas, que la Bandeja esté vacía y que los arqueos con diferencia tengan motivo (ficha #90, PR #140).
+- Aprueba y bloquea el mes la persona dueña o quien tenga permiso para aprobar el cierre, con su código del autenticador. La IA puede preparar el pedido, pero nunca aprobarlo. El mes cerrado no acepta altas, cambios ni bajas, y los cierres se aprueban en orden desde el mes de arranque (ficha #90, PR #140; F1-05, PR #41).
+
+### Arqueos de caja
+- Pantalla «Arqueos de caja»: se cuenta el efectivo de Caja y se compara con el saldo del libro a esa fecha. Muestra si falta o sobra; si hay diferencia, pide un motivo obligatorio (hasta 300 caracteres) y registra el asiento en Diferencias de caja contra Caja. Si cuadra, no genera asiento (ficha #165, PR #168).
+- Se listan los arqueos del mes. Quien no tiene permiso para confirmar propuestas puede consultarlos, pero no cargar arqueos nuevos (PR #168).
+
+### Importar Fudo
+- Pantalla «Importar Fudo»: se elige un archivo Excel `.xlsx` de Ventas (hojas Ventas, Pagos y Propinas), Gastos (hojas Gastos y Pagos) o Movimientos de caja. El lector usa reglas fijas, sin IA; repetir el mismo archivo no duplica nada (fichas #85 y #86, PR #93, #106).
+- Lo importado queda como propuestas en la Bandeja. El resultado informa propuestas creadas, clasificadas, pagos divididos, ventas canceladas omitidas, gastos «A pagar» y propinas detectadas; los días de meses cerrados se rechazan y se listan con su motivo; los medios de pago nuevos quedan esperando asignación en Medios de pago (PR #93, #106).
+- La pantalla «Productos» lista los productos del negocio y permite revisar si un producto sugerido por Fudo es combo o no, para quien tiene permiso de confirmar propuestas (ficha #96, PR #98).
+
+### Importar movimientos desde planilla
+- Pantalla en cuatro pasos: subir archivo, asociar columnas, vista previa e importar. Acepta CSV o Excel `.xlsx` de hasta 5 MB, permite elegir la hoja, indicar si la primera fila son datos o títulos y descargar una plantilla CSV (fichas #218 y #220, PR #223, #224, #232).
+- Datos obligatorios: fecha, motivo, importe y cuenta de dinero. Opcionales: sucursal, turno, «¿Es compra común?» y «Por qué es común». Cada columna del archivo se usa una sola vez (ficha #286, PR #289).
+- La vista previa muestra las filas con sus problemas y repetidas; lo válido se importa a la Bandeja para revisar y confirmar. Una fila cuenta como repetida solo si la anterior sigue vigente; una compra común se marca solo en mercadería y el motivo es obligatorio cuando se elige (fichas #219, #221, #236 y #266, PR #225, #233, #253, #273; PR #290).
+
+### Mis finanzas (personal)
+- Botón flotante «Mis finanzas» en todas las pantallas (oculto en ingreso, segundo factor y la propia pantalla). Es un espacio personal aparte del negocio; si no se activó, se activa explícitamente y crea el libro personal y sus cuentas (ficha #92, PR #141).
+- Tres secciones: «Mis cuentas», «Categorías de gasto» y «Presupuesto». Se cargan gastos, ingresos, pagos de tarjeta y movimientos entre cuentas a mano, saldos iniciales y cuentas nuevas (banco, billetera, tarjeta, inversión o préstamo); el presupuesto mensual muestra el uso por categoría (PR #141).
+- La carga por chat propone un movimiento y la persona lo confirma o lo descarta. Las operaciones entre el negocio y la persona quedan vinculadas para no contar dos veces la misma plata. En pantalla no aparecen códigos ni palabras contables (PR #141).
+
+### Configuración
+- **Medios de pago:** lista los medios que vienen de Fudo, marca cuáles esperan asignación y cuántos renglones de la Bandeja dependen de ellos; se asigna cada uno a una cuenta, a cuenta corriente de clientes o a consumo interno al costo, con canal Salón o Delivery. También se agregan medios nuevos (fichas #85 y #86, PR #93, #106).
+- **Sucursales y turnos:** se agregan, editan, desactivan y reactivan sucursales y turnos con horario (sin superponer, también pueden cruzar la medianoche); cada caja de Fudo se asigna a una sucursal y un turno. Lo inactivo conserva su historia y no se ofrece en movimientos nuevos (fichas #254 y #257, PR #255, #262).
+- **Nueva cuenta:** alta guiada por tipo (bancos, billeteras, Mercado Pago, clientes, delivery y otros); el sistema asigna rubro y código, se elige nombre y moneda ARS o USD. En billeteras de Mercado Pago crea el par de cuentas (disponible y a acreditar) y permite marcar «Cobra con QR o Point» (fichas #100 y #105, PR #104, #107).
+- **Personalizar menú:** la persona dueña elige qué ítems se ven en el menú de toda la empresa (ficha #244, PR #250, #252).
+
+### Asistentes de IA y API
+- La app, la API REST y el servidor MCP usan las mismas reglas, permisos y auditoría. El asistente entra por MCP con una credencial propia por sujeto, creada con segundo factor, que vence a los 30 días por defecto (máximo 90) y se puede revocar; sus actos quedan registrados como hechos por IA en nombre de una persona (fichas #32 y #91, PR #46, #146).
+- Por MCP puede consultar saldos, pendientes de cierre, propuestas y productos; preparar el cierre para que lo apruebe una persona; confirmar propuestas que salgan de reglas aprobadas si la llave de IA del libro está prendida; importar archivos de Fudo (Ventas, Gastos o Movimientos de caja), que crean solo propuestas en la Bandeja y nunca asientos; y confirmar el resumen diario de ventas de Fudo solo si el dueño le dio permiso a ese agente para esa tarea y todos los controles del día cuadran al centavo (PR #46, #146).
+- Lo reservado a personas se rechaza por MCP: aprobar el cierre, cambiar la llave de IA, aprobar reglas, registrar asientos, importar planillas, reportes de Mercado Pago, el catálogo de productos de Fudo u otros archivos, y las demás acciones reservadas a personas (PR #46, #146). Un asiento registrado no lo edita ni lo borra nadie, tampoco por MCP: se corrige solo con su reversa (G1).
+
+### Copias de seguridad
+- Tareas automáticas para copiar la base diariamente cifrada fuera de Supabase (en un destino compatible con S3) y para restaurar la última copia cada semana en una base vacía y comparar los saldos de todas las cuentas. Quedan inactivas hasta que se cargan los secretos correspondientes (F1-08, PR #48; ver `docs/operacion/copias.md`).
+
+### Debajo de todo
+- Los importes se guardan en centavos enteros y con su moneda; las operaciones en dólares guardan su cotización y su equivalente en pesos, con un único redondeo al centavo (F1-03, PR #38).
+- Un asiento siempre tiene que cuadrar debe y haber, no se edita ni se borra y se corrige con una reversa; los meses cerrados están bloqueados; las operaciones son atómicas y repetir el mismo envío no duplica nada; los permisos los controla la base y cada asiento guarda quién lo hizo y por qué canal (F1-02 a F1-07, PR #36, #38, #40, #41, #44, #46).
