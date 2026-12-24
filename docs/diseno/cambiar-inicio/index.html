@@ -54,7 +54,7 @@
   <symbol id="i-productos" viewBox="0 0 24 24">
     <path d="M4 8 12 4l8 4v8.5L12 20.5l-8-4z"/><path d="m4 8 8 4 8-4M12 12v8.5"/>
   </symbol>
-  <symbol id="i-arqueos" viewBox="0 0 24 24">
+  <symbol id="i-arqueo" viewBox="0 0 24 24">
     <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10.3h17M9.5 14.2h5"/>
   </symbol>
   <symbol id="i-varios" viewBox="0 0 24 24">
@@ -116,13 +116,13 @@
   <symbol id="i-calendario" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 14.5l2 2 4-4"/></symbol>
 </svg>
 
+
 <header class="cabecera-maqueta">
   <div class="cabecera-texto">
     <span class="cabecera-etiqueta">Maqueta</span>
     <h1 class="cabecera-titulo">Cambiar la fecha de inicio del libro</h1>
     <span class="cabecera-nota">Datos inventados · Ficha #329</span>
   </div>
-  <button class="tema" type="button" aria-label="Cambiar a modo oscuro" title="Modo oscuro"></button>
 </header>
 
 <nav class="recorrido-maqueta" aria-label="Estados de la maqueta">
@@ -140,590 +140,705 @@
 </nav>
 
 <main class="pagina">
-  <div class="app-marco">
-    <aside class="menu-lateral">
-      <a class="marca" href="#1" data-ir="1" aria-label="finperz">finperz</a>
+  <div class="marco">
+    <div class="panel">
+      <header class="cabecera">
+        <span class="marca">finperz</span>
+        <div class="cabecera-cuenta">
+          <button class="boton boton--secundario boton--chico" type="button" data-en-app="Salir">Salir</button>
+          <button class="selector-de-tema" type="button" aria-label="Cambiar a modo oscuro" title="Modo oscuro"></button>
+        </div>
+      </header>
 
-      <button class="menu-lateral-boton" type="button" aria-expanded="false" aria-controls="menu-nav-principal">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-menu"/></svg>
-        <span>Menú</span>
-      </button>
-
-      <div class="selector-empresa" data-abierto="false">
-        <button class="selector-actual" type="button" aria-expanded="false" aria-controls="selector-lista-empresas">
-          <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
-          <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
-          <svg class="ico ico-chebron" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chebron"/></svg>
-        </button>
-        <ul class="selector-lista" id="selector-lista-empresas" aria-label="Elegir empresa" hidden>
-          <li class="selector-lista-titulo">Tus empresas</li>
-          <li>
-            <button class="selector-opcion" type="button" aria-pressed="true">
-              <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
-              <span class="selector-opcion-texto"><strong>Café Ejemplo</strong><small>Gastronomía</small></span>
-              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+      <div class="disposicion-libro">
+        <div class="columna-menu">
+          <div class="selector-empresa" data-abierto="false">
+            <button class="selector-actual" type="button" aria-expanded="false" aria-controls="selector-lista-empresas" aria-label="Café Ejemplo, empresa activa" title="Café Ejemplo">
+              <span class="empresa-distintivo distintivo-tono-2" aria-hidden="true">CE</span>
+              <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
+              <svg class="selector-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
             </button>
-          </li>
-          <li>
-            <button class="selector-opcion" type="button" aria-pressed="false">
-              <span class="empresa-logo logo-pan" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-pan"/></svg></span>
-              <span class="selector-opcion-texto"><strong>Panadería Ejemplo</strong><small>Panadería</small></span>
-              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
-            </button>
-          </li>
-          <li>
-            <button class="selector-opcion" type="button" aria-pressed="false">
-              <span class="empresa-logo logo-almacen" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-almacen"/></svg></span>
-              <span class="selector-opcion-texto"><strong>Almacén Ejemplo</strong><small>Almacén de barrio</small></span>
-              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
-            </button>
-          </li>
-          <li>
-            <button class="selector-opcion" type="button" aria-pressed="false">
-              <span class="empresa-logo logo-estudio" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-estudio"/></svg></span>
-              <span class="selector-opcion-texto"><strong>Estudio Ejemplo</strong><small>Estudio contable</small></span>
-              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
-            </button>
-          </li>
-        </ul>
-      </div>
-
-      <nav class="menu-nav" id="menu-nav-principal" aria-label="Menú de Café Ejemplo"></nav>
-    </aside>
-
-    <div class="panel-principal">
-
-      <!-- ===== 1 · Punto de entrada ===== -->
-      <section class="vista" data-vista="1" hidden aria-labelledby="t-1">
-        <header class="panel-cab">
-          <div>
-            <p class="migaja">/ Configuración · Inicio del libro :</p>
-            <h2 class="pantalla-titulo" id="t-1">Inicio del libro</h2>
-            <p class="panel-bajada">Café Ejemplo ya está abierto. El libro arranca el 16/09/2026.</p>
-          </div>
-        </header>
-
-        <section class="tarjeta" aria-label="Fecha de inicio actual">
-          <div class="fecha-actual-bloque">
-            <div>
-              <p class="label">/ Fecha de inicio actual :</p>
-              <p class="fecha-grande">16/09/2026</p>
+            <div class="selector-panel" id="selector-lista-empresas" hidden>
+              <p class="selector-lista-titulo">Tus empresas</p>
+              <ul class="selector-lista" aria-label="Elegir empresa">
+                <li>
+                  <button class="selector-opcion" type="button" aria-current="true" title="Café Ejemplo" aria-label="Café Ejemplo, Gastronomía, empresa activa">
+                    <span class="empresa-distintivo distintivo-tono-2" aria-hidden="true">CE</span>
+                    <span class="selector-opcion-texto"><strong>Café Ejemplo</strong><small>Gastronomía</small></span>
+                    <svg class="selector-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 6.8"/></svg>
+                  </button>
+                </li>
+                <li>
+                  <button class="selector-opcion" type="button" data-en-app="Cambiar a Panadería Ejemplo" title="Panadería Ejemplo" aria-label="Panadería Ejemplo, Comercio">
+                    <span class="empresa-distintivo distintivo-tono-1" aria-hidden="true">PE</span>
+                    <span class="selector-opcion-texto"><strong>Panadería Ejemplo</strong><small>Comercio</small></span>
+                    <svg class="selector-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 6.8"/></svg>
+                  </button>
+                </li>
+                <li>
+                  <button class="selector-opcion" type="button" data-en-app="Cambiar a Almacén Ejemplo" title="Almacén Ejemplo" aria-label="Almacén Ejemplo, Comercio">
+                    <span class="empresa-distintivo distintivo-tono-4" aria-hidden="true">AE</span>
+                    <span class="selector-opcion-texto"><strong>Almacén Ejemplo</strong><small>Comercio</small></span>
+                    <svg class="selector-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 6.8"/></svg>
+                  </button>
+                </li>
+                <li>
+                  <button class="selector-opcion" type="button" data-en-app="Cambiar a Estudio Ejemplo" title="Estudio Ejemplo" aria-label="Estudio Ejemplo, Servicios">
+                    <span class="empresa-distintivo distintivo-tono-1" aria-hidden="true">EE</span>
+                    <span class="selector-opcion-texto"><strong>Estudio Ejemplo</strong><small>Servicios</small></span>
+                    <svg class="selector-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 6.8"/></svg>
+                  </button>
+                </li>
+              </ul>
             </div>
-            <button class="btn btn-ink" type="button" data-ir="2">Cambiar fecha de inicio</button>
           </div>
-          <p class="ayuda">Cambiar la fecha sirve para mover el inicio a un día anterior y poder cargar los días que quedaron antes. Solo se puede mover hacia atrás: una fecha posterior no se ofrece.</p>
-          <p class="ayuda">Al cambiarla, se vuelven a declarar los saldos al comienzo del día nuevo y se corrige la inversión en Mis finanzas. Si el libro tiene un mes cerrado o listo para cerrar, el cambio no se puede hacer.</p>
-        </section>
 
-        <p class="aviso">Tu libro ya está abierto: el cambio no crea un libro nuevo ni borra lo que ya cargaste.</p>
-      </section>
-
-      <!-- ===== 2 · Paso 1: elegir la fecha ===== -->
-      <section class="vista" data-vista="2" hidden aria-labelledby="t-2">
-        <header class="panel-cab">
-          <div>
-            <p class="migaja">/ Configuración · Inicio del libro :</p>
-            <h2 class="pantalla-titulo" id="t-2">Paso 1 · Elegí la nueva fecha</h2>
-            <p class="panel-bajada">Podés mover el inicio solo a una fecha anterior. Vas a volver a declarar los saldos al comienzo del día nuevo para no contar dos veces lo que pasó en el medio.</p>
-          </div>
-        </header>
-
-        <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
-          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Ahora</span></span></li>
-          <li><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos</span></li>
-          <li><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa</span></li>
-        </ol>
-
-        <section class="tarjeta" aria-label="Nueva fecha de inicio">
-          <div class="campo-fecha">
-            <label for="nueva-fecha">Nueva fecha de inicio</label>
-            <input id="nueva-fecha" type="date" value="2026-09-01" max="2026-09-15" aria-describedby="ayuda-fecha">
-          </div>
-          <p class="ayuda" id="ayuda-fecha">Fecha actual de inicio: 16/09/2026. Solo se pueden elegir fechas anteriores.</p>
-          <p class="ayuda">Te conviene el primer día de un mes: así el primer cierre es un mes entero. En el ejemplo, la nueva fecha es el <strong>01/09/2026</strong> y se suman los días 01/09 al 15/09.</p>
-        </section>
-
-        <div class="acciones-cambio">
-          <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="1">Volver</button></div>
-          <div class="acciones-der"><button class="btn btn-fuego" type="button" data-ir="3">Seguir: saldos</button></div>
-        </div>
-      </section>
-
-      <!-- ===== 3 · Paso 2: saldos al comienzo del día nuevo (con stock recontado) ===== -->
-      <section class="vista" data-vista="3" hidden aria-labelledby="t-3">
-        <header class="panel-cab">
-          <div>
-            <p class="migaja">/ Configuración · Inicio del libro :</p>
-            <h2 class="pantalla-titulo" id="t-3">Paso 2 · Saldos al comienzo del día nuevo</h2>
-            <p class="panel-bajada">Nueva fecha: <span class="dato-fecha dato-fecha--fuego">01/09/2026</span> · Antes: <span class="dato-fecha">16/09/2026</span>. Cargá lo que tenías y debías al terminar el 31/08/2026.</p>
-          </div>
-        </header>
-
-        <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
-          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
-          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Ahora</span></span></li>
-          <li><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa</span></li>
-        </ol>
-
-        <section class="tarjeta" aria-label="Saldos por cuenta">
-          <div class="tarjeta-cab">
-            <h3>Saldos por cuenta</h3>
-            <span class="label">/ Antes y ahora :</span>
-          </div>
-          <div class="tabla-scroll">
-            <table class="tabla-saldos">
-              <thead>
-                <tr>
-                  <th scope="col">Cuenta</th>
-                  <th scope="col" class="num">Antes · 16/09/2026</th>
-                  <th scope="col" class="num">Ahora · 01/09/2026</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr class="grupo-cuenta"><td colspan="3">Lo que tenés</td></tr>
-                <tr>
-                  <td><strong>Caja</strong><span class="cuenta-codigo">1.1.01.01</span></td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 80.000,00</td>
-                  <td class="num ahora cambio-si" data-etiqueta="Ahora · 01/09/2026">$ 30.000,00</td>
-                </tr>
-                <tr>
-                  <td><strong>Banco</strong><span class="cuenta-codigo">1.1.01.03</span></td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 200.000,00</td>
-                  <td class="num ahora cambio-si" data-etiqueta="Ahora · 01/09/2026">$ 260.000,00</td>
-                </tr>
-                <tr>
-                  <td><strong>Caja de ahorro en dólares</strong><span class="cuenta-codigo">1.1.01.02</span>
-                    <span class="detalle-cuenta">USD 100,00 × BNA vendedor 15/09/2026 $ 1.040,00 = $ 104.000,00 · Ahora: USD 100,00 × BNA vendedor 31/08/2026 $ 1.020,00 = $ 102.000,00</span>
-                  </td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 104.000,00</td>
-                  <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">$ 102.000,00</td>
-                </tr>
-                <tr>
-                  <td><strong>Mercaderías e insumos</strong><span class="cuenta-codigo">1.1.06.01</span><span class="detalle-cuenta">Stock recontado al 01/09/2026.</span></td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 30.000,00</td>
-                  <td class="num ahora cambio-si" data-etiqueta="Ahora · 01/09/2026">$ 35.000,00</td>
-                </tr>
-                <tr class="grupo-cuenta"><td colspan="3">Lo que debés</td></tr>
-                <tr>
-                  <td><strong>Proveedores</strong><span class="cuenta-codigo">2.1.01.01</span></td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 0,00</td>
-                  <td class="num ahora cambio-si" data-etiqueta="Ahora · 01/09/2026">$ 60.000,00</td>
-                </tr>
-                <tr>
-                  <td><strong>Préstamo en dólares</strong><span class="cuenta-codigo">2.1.01.02</span><span class="detalle-cuenta">Mismo capital USD 100,00 convertido con la cotización BNA vendedor de cada fecha.</span></td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 104.000,00</td>
-                  <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">$ 102.000,00</td>
-                </tr>
-                <tr>
-                  <td><strong>Financiación de mercadería</strong><span class="cuenta-codigo">2.1.01.03</span><span class="detalle-cuenta">Acompaña el stock declarado al 01/09/2026.</span></td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 30.000,00</td>
-                  <td class="num ahora cambio-si" data-etiqueta="Ahora · 01/09/2026">$ 35.000,00</td>
-                </tr>
-                <tr class="grupo-cuenta"><td colspan="3">Lo que es tuyo</td></tr>
-                <tr class="fila-capital">
-                  <td><strong>Capital</strong><span class="cuenta-codigo">3.1.01</span></td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 280.000,00</td>
-                  <td class="num ahora cambio-si" data-etiqueta="Ahora · 01/09/2026">$ 230.000,00</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="bloque-ink" aria-label="Capital resultante">
-          <div class="cuadre-cambio">
-            <div><div class="etiqueta">/ Lo que tenés :</div><div class="cuadre-num monto">$ 414.000,00</div></div>
-            <div><div class="etiqueta">/ Lo que debés :</div><div class="cuadre-num monto">$ 134.000,00</div></div>
-            <div><div class="etiqueta">/ Capital resultante :</div><div class="cuadre-num monto">$ 230.000,00</div></div>
-          </div>
-          <p class="cuadre-nota">La apertura cuadra: lo que tenés es igual a lo que debés más el capital.</p>
-        </section>
-
-        <section class="tarjeta condicion-fiscal" aria-label="Condición fiscal">
-          <div class="tarjeta-cab">
-            <h3>Condición fiscal</h3>
-            <span class="label">/ Confirmación :</span>
-          </div>
-          <p class="ayuda">Tu condición fiscal registrada es <strong>Monotributo</strong> desde el 10/09/2026. La nueva fecha 01/09/2026 es anterior a esa fecha.</p>
-          <label class="casilla-cambio">
-            <input type="checkbox" checked>
-            <span>Confirmo que mi condición fiscal ya era la misma el 01/09/2026.</span>
-          </label>
-          <p class="ayuda">Si cambia la condición fiscal, también cambia cómo se valúa el stock; en este ejemplo se mantiene Monotributo.</p>
-        </section>
-
-        <div class="acciones-cambio">
-          <div class="acciones-izq">
-            <button class="btn btn-sec" type="button" data-ir="2">Volver a la fecha</button>
-            <button class="enlace-boton" type="button" data-ir="4">Cambiar cómo cargar el stock</button>
-          </div>
-          <div class="acciones-der"><button class="btn btn-fuego" type="button" data-ir="5">Seguir: vista previa</button></div>
-        </div>
-      </section>
-
-      <!-- ===== 4 · Stock dentro del paso 2: cargar después ===== -->
-      <section class="vista" data-vista="4" hidden aria-labelledby="t-4">
-        <header class="panel-cab">
-          <div>
-            <p class="migaja">/ Configuración · Inicio del libro :</p>
-            <h2 class="pantalla-titulo" id="t-4">Paso 2 · Saldos y stock</h2>
-            <p class="panel-bajada">Nueva fecha: <span class="dato-fecha dato-fecha--fuego">01/09/2026</span>. El stock se puede recontar al día nuevo o quedar para después.</p>
-          </div>
-        </header>
-
-        <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
-          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
-          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Ahora</span></span></li>
-          <li><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa</span></li>
-        </ol>
-
-        <section class="tarjeta" aria-label="Stock al día nuevo">
-          <div class="tarjeta-cab">
-            <h3>Stock al 01/09/2026</h3>
-            <span class="label">/ Elegí una opción :</span>
-          </div>
-          <p class="ayuda">El stock anterior era <strong>$ 30.000,00</strong>. Si lo recontás al 01/09/2026, se suma al activo del día nuevo y al capital; si lo dejás para después, queda en <strong>$ 0,00</strong> hasta que lo cargues.</p>
-          <div class="opciones-stock">
-            <label class="opcion-stock">
-              <input type="radio" name="stock-opcion" value="recontar">
-              <span><strong>Recontar stock al 01/09/2026</strong><small>En el ejemplo el valor recontado es $ 35.000,00. Se suma al activo y a la financiación de mercadería.</small></span>
-            </label>
-            <label class="opcion-stock">
-              <input type="radio" name="stock-opcion" value="despues" checked>
-              <span><strong>Cargar después</strong><small>El stock queda en $ 0,00 y el cierre del primer mes no se puede aprobar hasta cargarlo. Al cargarlo, también se ajusta la inversión en Mis finanzas.</small></span>
-            </label>
-          </div>
-          <p class="ayuda">Elegiste <strong>Cargar después</strong>: la apertura nueva no incluye stock y la financiación de mercadería queda en $ 0,00.</p>
-        </section>
-
-        <section class="tarjeta" aria-label="Saldos por cuenta con stock después">
-          <div class="tarjeta-cab">
-            <h3>Saldos por cuenta</h3>
-            <span class="label">/ Antes y ahora :</span>
-          </div>
-          <div class="tabla-scroll">
-            <table class="tabla-saldos">
-              <thead>
-                <tr>
-                  <th scope="col">Cuenta</th>
-                  <th scope="col" class="num">Antes · 16/09/2026</th>
-                  <th scope="col" class="num">Ahora · 01/09/2026</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr class="grupo-cuenta"><td colspan="3">Lo que tenés</td></tr>
-                <tr>
-                  <td><strong>Caja</strong><span class="cuenta-codigo">1.1.01.01</span></td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 80.000,00</td>
-                  <td class="num ahora cambio-si" data-etiqueta="Ahora · 01/09/2026">$ 30.000,00</td>
-                </tr>
-                <tr>
-                  <td><strong>Banco</strong><span class="cuenta-codigo">1.1.01.03</span></td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 200.000,00</td>
-                  <td class="num ahora cambio-si" data-etiqueta="Ahora · 01/09/2026">$ 260.000,00</td>
-                </tr>
-                <tr>
-                  <td><strong>Caja de ahorro en dólares</strong><span class="cuenta-codigo">1.1.01.02</span>
-                    <span class="detalle-cuenta">USD 100,00 × BNA vendedor 15/09/2026 $ 1.040,00 = $ 104.000,00 · Ahora: USD 100,00 × BNA vendedor 31/08/2026 $ 1.020,00 = $ 102.000,00</span>
-                  </td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 104.000,00</td>
-                  <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">$ 102.000,00</td>
-                </tr>
-                <tr>
-                  <td><strong>Mercaderías e insumos</strong><span class="cuenta-codigo">1.1.06.01</span><span class="detalle-cuenta">Se carga después: queda en $ 0,00 por ahora.</span></td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 30.000,00</td>
-                  <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">$ 0,00</td>
-                </tr>
-                <tr class="grupo-cuenta"><td colspan="3">Lo que debés</td></tr>
-                <tr>
-                  <td><strong>Proveedores</strong><span class="cuenta-codigo">2.1.01.01</span></td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 0,00</td>
-                  <td class="num ahora cambio-si" data-etiqueta="Ahora · 01/09/2026">$ 60.000,00</td>
-                </tr>
-                <tr>
-                  <td><strong>Préstamo en dólares</strong><span class="cuenta-codigo">2.1.01.02</span><span class="detalle-cuenta">Mismo capital USD 100,00 convertido con la cotización BNA vendedor de cada fecha.</span></td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 104.000,00</td>
-                  <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">$ 102.000,00</td>
-                </tr>
-                <tr>
-                  <td><strong>Financiación de mercadería</strong><span class="cuenta-codigo">2.1.01.03</span><span class="detalle-cuenta">Queda en $ 0,00 hasta cargar el stock.</span></td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 30.000,00</td>
-                  <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">$ 0,00</td>
-                </tr>
-                <tr class="grupo-cuenta"><td colspan="3">Lo que es tuyo</td></tr>
-                <tr class="fila-capital">
-                  <td><strong>Capital</strong><span class="cuenta-codigo">3.1.01</span></td>
-                  <td class="num" data-etiqueta="Antes · 16/09/2026">$ 280.000,00</td>
-                  <td class="num ahora cambio-si" data-etiqueta="Ahora · 01/09/2026">$ 230.000,00</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="bloque-ink" aria-label="Capital resultante con stock después">
-          <div class="cuadre-cambio">
-            <div><div class="etiqueta">/ Lo que tenés :</div><div class="cuadre-num monto">$ 392.000,00</div></div>
-            <div><div class="etiqueta">/ Lo que debés :</div><div class="cuadre-num monto">$ 162.000,00</div></div>
-            <div><div class="etiqueta">/ Capital resultante :</div><div class="cuadre-num monto">$ 230.000,00</div></div>
-          </div>
-          <p class="cuadre-nota">La apertura cuadra. El stock quedó pendiente para después.</p>
-        </section>
-
-        <div class="acciones-cambio">
-          <div class="acciones-izq">
-            <button class="btn btn-sec" type="button" data-ir="2">Volver a la fecha</button>
-            <button class="enlace-boton" type="button" data-ir="3">Ver con stock recontado</button>
-          </div>
-          <div class="acciones-der"><button class="btn btn-fuego" type="button" data-ir="5">Seguir: vista previa</button></div>
-        </div>
-      </section>
-
-      <!-- ===== 5 · Paso 3: vista previa ===== -->
-      <section class="vista" data-vista="5" hidden aria-labelledby="t-5">
-        <header class="panel-cab">
-          <div>
-            <p class="migaja">/ Configuración · Inicio del libro :</p>
-            <h2 class="pantalla-titulo" id="t-5">Paso 3 · Vista previa</h2>
-            <p class="panel-bajada">Nada se guarda hasta que confirmes. Revisá el resumen del negocio y el ajuste de Mis finanzas.</p>
-          </div>
-        </header>
-
-        <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
-          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
-          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Hecho</span></span></li>
-          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa <span class="paso-marca">Ahora</span></span></li>
-        </ol>
-
-        <section class="tarjeta" aria-label="Resumen del negocio">
-          <div class="tarjeta-cab">
-            <h3>Café Ejemplo</h3>
-            <span class="label">/ Resumen del negocio :</span>
-          </div>
-          <div class="resumen-bloque">
-            <div class="resumen-fila-cambio"><span>Inicio del libro</span><span class="monto-cambio">16/09/2026</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">01/09/2026</span></div>
-            <div class="resumen-fila-cambio"><span>Capital</span><span class="monto-cambio">$ 280.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 230.000,00</span></div>
-            <div class="resumen-fila-cambio"><span>Caja</span><span class="monto-cambio">$ 80.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 30.000,00</span></div>
-            <div class="resumen-fila-cambio"><span>Banco</span><span class="monto-cambio">$ 200.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 260.000,00</span></div>
-            <div class="resumen-fila-cambio"><span>Proveedores</span><span class="monto-cambio">$ 0,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 60.000,00</span></div>
-          </div>
-        </section>
-
-        <section class="tarjeta" aria-label="Mis finanzas">
-          <div class="tarjeta-cab">
-            <h3>Mis finanzas</h3>
-            <span class="label">/ Inversión en Café Ejemplo :</span>
-          </div>
-          <p class="inversion-cifra"><span class="antes">$ 280.000,00</span> <span class="flecha-cambio">→</span> <span class="despues">$ 230.000,00</span></p>
-          <div class="inversion-meta">
-            <p class="ayuda">El ajuste baja <strong>$ 50.000,00</strong> en Inversión en Café Ejemplo contra Patrimonio inicial.</p>
-            <p class="ayuda">Fecha del ajuste: <strong>20/09/2026</strong>, la fecha del movimiento «Inversión inicial en Café Ejemplo».</p>
-          </div>
-          <dl class="sin-cambios">
-            <div><dt>Efectivo personal</dt><dd>$ 100.000,00 · sin cambios</dd></div>
-            <div><dt>Banco personal</dt><dd>$ 80.000,00 · sin cambios</dd></div>
-          </dl>
-          <p class="ayuda">La fecha de inicio del libro personal no se mueve. Los aportes y retiros que cargues después en esos días se registran con su fecha real.</p>
-        </section>
-
-        <div class="acciones-cambio">
-          <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="3">Volver a saldos</button></div>
-          <div class="acciones-der"><button class="btn btn-fuego" type="button" data-ir="7">Seguir: confirmar</button></div>
-        </div>
-      </section>
-
-      <!-- ===== 6 · La misma vista previa con el mes personal cerrado ===== -->
-      <section class="vista" data-vista="6" hidden aria-labelledby="t-6">
-        <header class="panel-cab">
-          <div>
-            <p class="migaja">/ Configuración · Inicio del libro :</p>
-            <h2 class="pantalla-titulo" id="t-6">Paso 3 · Vista previa con Mis finanzas cerrado</h2>
-            <p class="panel-bajada">Nada se guarda hasta que confirmes. El mes cerrado de Mis finanzas queda como está.</p>
-          </div>
-        </header>
-
-        <p class="aviso aviso-malo"><strong>Septiembre 2026 de Mis finanzas está cerrado.</strong> El ajuste de este cambio cae el primer día abierto: <strong>01/10/2026</strong>. El mes cerrado no se modifica.</p>
-
-        <section class="tarjeta" aria-label="Resumen del negocio">
-          <div class="tarjeta-cab">
-            <h3>Café Ejemplo</h3>
-            <span class="label">/ Resumen del negocio :</span>
-          </div>
-          <div class="resumen-bloque">
-            <div class="resumen-fila-cambio"><span>Inicio del libro</span><span class="monto-cambio">16/09/2026</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">01/09/2026</span></div>
-            <div class="resumen-fila-cambio"><span>Capital</span><span class="monto-cambio">$ 280.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 230.000,00</span></div>
-          </div>
-        </section>
-
-        <section class="tarjeta" aria-label="Mis finanzas con mes cerrado">
-          <div class="tarjeta-cab">
-            <h3>Mis finanzas</h3>
-            <span class="label">/ Inversión en Café Ejemplo :</span>
-          </div>
-          <p class="inversion-cifra"><span class="antes">$ 280.000,00</span> <span class="flecha-cambio">→</span> <span class="despues">$ 230.000,00</span></p>
-          <div class="inversion-meta">
-            <p class="ayuda">El ajuste baja <strong>$ 50.000,00</strong> en Inversión en Café Ejemplo contra Patrimonio inicial.</p>
-            <p class="ayuda"><strong>Fecha del ajuste: 01/10/2026.</strong> El mes de septiembre de Mis finanzas está cerrado, así que el ajuste cae el primer día abierto. El asiento «Inversión inicial en Café Ejemplo» fue del 20/09/2026.</p>
-          </div>
-          <dl class="sin-cambios">
-            <div><dt>Efectivo personal</dt><dd>$ 100.000,00 · sin cambios</dd></div>
-            <div><dt>Banco personal</dt><dd>$ 80.000,00 · sin cambios</dd></div>
-          </dl>
-          <p class="ayuda">La fecha de inicio del libro personal no se mueve. Los aportes y retiros que cargues después en esos días se registran con su fecha real.</p>
-        </section>
-
-        <div class="acciones-cambio">
-          <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="3">Volver a saldos</button></div>
-          <div class="acciones-der"><button class="btn btn-fuego" type="button" data-ir="7">Seguir: confirmar</button></div>
-        </div>
-      </section>
-
-      <!-- ===== 7 · Avisos antes de confirmar ===== -->
-      <section class="vista" data-vista="7" hidden aria-labelledby="t-7">
-        <header class="panel-cab">
-          <div>
-            <p class="migaja">/ Configuración · Inicio del libro :</p>
-            <h2 class="pantalla-titulo" id="t-7">Antes de confirmar</h2>
-            <p class="panel-bajada">Revisá estos dos avisos antes de registrar el cambio.</p>
-          </div>
-        </header>
-
-        <div class="lista-avisos-confirmar">
-          <div class="aviso aviso-cambio">
-            <strong>Los retiros ya registrados quedan como están.</strong>
-            <p class="ayuda">No se cambian ni se vuelven a repartir. En el ejemplo, el retiro de $ 20.000,00 del 10/09/2026 sigue registrado como devolución de ganancia.</p>
-          </div>
-          <div class="aviso aviso-cambio">
-            <strong>Si algo de esos días ya se anotó a mano en Mis finanzas, hay que revertirlo antes de registrarlo.</strong>
-            <p class="ayuda">Si cargaste a mano un aporte, un retiro o un gasto del 01/09 al 15/09 en Mis finanzas, deshacelo antes de confirmar este cambio. Si no, esa plata se contaría dos veces.</p>
-          </div>
+          <aside class="menu-lateral">
+            <button class="menu-lateral-boton" type="button" aria-expanded="false" aria-controls="menu-nav-principal">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
+              <span>Menú</span>
+            </button>
+            <nav class="menu-lateral-nav" id="menu-nav-principal" aria-label="Menú de Café Ejemplo"></nav>
+          </aside>
         </div>
 
-        <section class="tarjeta" aria-label="Resumen a confirmar">
-          <h3>Lo que se va a registrar</h3>
-          <p class="ayuda">Inicio del negocio: <strong>16/09/2026 → 01/09/2026</strong>. Apertura nueva al <strong>01/09/2026</strong> con los saldos declarados.</p>
-          <p class="ayuda">Mis finanzas: Inversión en Café Ejemplo de <strong>$ 280.000,00 a $ 230.000,00</strong>, con fecha de ajuste <strong>20/09/2026</strong>. Efectivo y banco personales no cambian.</p>
-          <label class="casilla-cambio">
-            <input type="checkbox" checked>
-            <span>Entiendo los avisos y quiero confirmar el cambio.</span>
-          </label>
-        </section>
+        <div class="panel-principal">
 
-        <div class="acciones-cambio">
-          <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="5">Volver a la vista previa</button></div>
-          <div class="acciones-der"><button class="btn btn-fuego" type="button" data-ir="10">Confirmar cambio</button></div>
+          <!-- ===== 1 · Punto de entrada ===== -->
+          <section class="vista" data-vista="1" hidden aria-labelledby="t-1">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-1">Inicio del libro</h2>
+                <p class="panel-bajada">Café Ejemplo ya está abierto. El libro arranca el 16/09/2026.</p>
+              </div>
+            </header>
+
+            <section class="tarjeta" aria-label="Fecha de inicio actual">
+              <div class="fecha-actual-bloque">
+                <div>
+                  <p class="label">/ Fecha de inicio actual :</p>
+                  <p class="fecha-grande">16/09/2026</p>
+                </div>
+                <button class="btn btn-ink" type="button" data-ir="2">Cambiar fecha de inicio</button>
+              </div>
+              <p class="ayuda">Cambiar la fecha sirve para mover el inicio a un día anterior y poder cargar los días que quedaron antes. Solo se puede mover hacia atrás: una fecha posterior no se ofrece.</p>
+              <p class="ayuda">Al cambiarla, se vuelven a declarar los saldos al comienzo del día nuevo y se corrige la inversión en Mis finanzas. Si el libro tiene un mes cerrado o listo para cerrar, el cambio no se puede hacer.</p>
+            </section>
+
+            <p class="aviso">Tu libro ya está abierto: el cambio no crea un libro nuevo ni borra lo que ya cargaste.</p>
+          </section>
+
+          <!-- ===== 2 · Paso 1: elegir la fecha ===== -->
+          <section class="vista" data-vista="2" hidden aria-labelledby="t-2">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-2">Paso 1 · Elegí la nueva fecha</h2>
+                <p class="panel-bajada">Podés mover el inicio solo a una fecha anterior. Vas a volver a declarar los saldos al comienzo del día nuevo para no contar dos veces lo que pasó en el medio.</p>
+              </div>
+            </header>
+
+            <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
+              <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Ahora</span></span></li>
+              <li><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos</span></li>
+              <li><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa</span></li>
+            </ol>
+
+            <section class="tarjeta" aria-label="Nueva fecha de inicio">
+              <div class="campo-fecha">
+                <label for="nueva-fecha">Nueva fecha de inicio</label>
+                <div class="campo-fecha-control">
+                  <input id="nueva-fecha" type="text" inputmode="numeric" autocomplete="off" value="01/09/2026" aria-describedby="ayuda-fecha">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-calendario"/></svg>
+                </div>
+              </div>
+              <p class="ayuda" id="ayuda-fecha">Fecha actual de inicio: 16/09/2026. Solo se pueden elegir fechas anteriores.</p>
+              <p class="ayuda">Te conviene el primer día de un mes: así el primer cierre es un mes entero. La nueva fecha es el <strong>01/09/2026</strong> y se suman los días 01/09 al 15/09.</p>
+            </section>
+
+            <div class="acciones-cambio">
+              <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="1">Volver</button></div>
+              <div class="acciones-der"><button class="btn btn-fuego" type="button" data-ir="3">Seguir: saldos</button></div>
+            </div>
+          </section>
+
+          <!-- ===== 3 · Paso 2: saldos al comienzo del día nuevo (stock recontado) ===== -->
+          <section class="vista" data-vista="3" hidden aria-labelledby="t-3">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-3">Paso 2 · Saldos al comienzo del día nuevo</h2>
+                <p class="panel-bajada">Nueva fecha: <span class="dato-fecha dato-fecha--fuego">01/09/2026</span> · Antes: <span class="dato-fecha">16/09/2026</span>. Cargá lo que tenías y debías al terminar el 31/08/2026.</p>
+              </div>
+            </header>
+
+            <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
+              <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Ahora</span></span></li>
+              <li><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa</span></li>
+            </ol>
+
+            <section class="tarjeta" aria-label="Saldos por cuenta">
+              <div class="tarjeta-cab">
+                <h3>Saldos por cuenta</h3>
+                <span class="label">/ Antes y ahora :</span>
+              </div>
+              <div class="tabla-scroll">
+                <table class="tabla-saldos">
+                  <thead>
+                    <tr>
+                      <th scope="col">Cuenta</th>
+                      <th scope="col" class="num">Antes · 16/09/2026</th>
+                      <th scope="col" class="num">Ahora · 01/09/2026</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr class="grupo-cuenta"><td colspan="3">Lo que tenés</td></tr>
+                    <tr>
+                      <td><strong>Caja</strong><span class="cuenta-codigo">1.1.01.01</span></td>
+                      <td class="num" data-etiqueta="Antes · 16/09/2026">$ 80.000,00</td>
+                      <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">
+                        <label class="sr" for="s3-caja">Caja al 01/09/2026</label>
+                        <span class="entrada-monto">
+                          <span class="signo" aria-hidden="true">$</span>
+                          <input class="campo-saldo" id="s3-caja" data-campo="caja" data-nombre="Caja" type="text" inputmode="decimal" autocomplete="off" value="30.000,00" aria-describedby="ayuda-saldos-3">
+                        </span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Banco</strong><span class="cuenta-codigo">1.1.01.03</span></td>
+                      <td class="num" data-etiqueta="Antes · 16/09/2026">$ 200.000,00</td>
+                      <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">
+                        <label class="sr" for="s3-banco">Banco al 01/09/2026</label>
+                        <span class="entrada-monto">
+                          <span class="signo" aria-hidden="true">$</span>
+                          <input class="campo-saldo" id="s3-banco" data-campo="banco" data-nombre="Banco" type="text" inputmode="decimal" autocomplete="off" value="260.000,00" aria-describedby="ayuda-saldos-3">
+                        </span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Efectivo en otras monedas</strong><span class="cuenta-codigo">1.1.01.02</span>
+                        <span class="detalle-cuenta">BNA vendedor: 15/09/2026 $ 1.040,00 · 31/08/2026 $ 1.020,00.</span>
+                      </td>
+                      <td class="num" data-etiqueta="Antes · 16/09/2026">$ 104.000,00<span class="detalle-celda">USD 100,00 × $ 1.040,00</span></td>
+                      <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">
+                        <label class="sr" for="s3-usd">Dólares al 01/09/2026, cantidad en USD</label>
+                        <span class="entrada-usd">
+                          <span class="signo" aria-hidden="true">USD</span>
+                          <input class="campo-saldo campo-saldo--usd" id="s3-usd" data-campo="usd" data-nombre="Dólares" type="text" inputmode="decimal" autocomplete="off" value="100,00" aria-describedby="ayuda-saldos-3">
+                        </span>
+                        <span class="calculo-usd">× $ 1.020,00 = <output data-out="usd-ars">$ 102.000,00</output></span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Mercaderías e insumos</strong><span class="cuenta-codigo">1.1.06.01</span><span class="detalle-cuenta">Stock recontado al 01/09/2026.</span></td>
+                      <td class="num" data-etiqueta="Antes · 16/09/2026">$ 30.000,00</td>
+                      <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">
+                        <label class="sr" for="s3-stock">Mercaderías e insumos (stock) al 01/09/2026</label>
+                        <span class="entrada-monto">
+                          <span class="signo" aria-hidden="true">$</span>
+                          <input class="campo-saldo" id="s3-stock" data-campo="stock" data-nombre="Mercaderías e insumos" type="text" inputmode="decimal" autocomplete="off" value="35.000,00" aria-describedby="ayuda-saldos-3">
+                        </span>
+                      </td>
+                    </tr>
+                    <tr class="grupo-cuenta"><td colspan="3">Lo que debés</td></tr>
+                    <tr>
+                      <td><strong>Proveedores</strong><span class="cuenta-codigo">2.1.01.01</span></td>
+                      <td class="num" data-etiqueta="Antes · 16/09/2026">$ 0,00</td>
+                      <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">
+                        <label class="sr" for="s3-proveedores">Proveedores al 01/09/2026</label>
+                        <span class="entrada-monto">
+                          <span class="signo" aria-hidden="true">$</span>
+                          <input class="campo-saldo" id="s3-proveedores" data-campo="proveedores" data-nombre="Proveedores" type="text" inputmode="decimal" autocomplete="off" value="60.000,00" aria-describedby="ayuda-saldos-3">
+                        </span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Tarjetas de crédito a pagar</strong><span class="cuenta-codigo">2.1.02</span><span class="detalle-cuenta">Deuda total a esa fecha: resumen, consumos posteriores y cuotas que faltan.</span></td>
+                      <td class="num" data-etiqueta="Antes · 16/09/2026">$ 0,00</td>
+                      <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">
+                        <label class="sr" for="s3-tarjetas">Tarjetas de crédito a pagar al 01/09/2026</label>
+                        <span class="entrada-monto">
+                          <span class="signo" aria-hidden="true">$</span>
+                          <input class="campo-saldo" id="s3-tarjetas" data-campo="tarjetas" data-nombre="Tarjetas de crédito" type="text" inputmode="decimal" autocomplete="off" value="0,00" aria-describedby="ayuda-saldos-3">
+                        </span>
+                      </td>
+                    </tr>
+                    <tr class="grupo-cuenta"><td colspan="3">Lo que es tuyo</td></tr>
+                    <tr class="fila-capital">
+                      <td><strong>Capital</strong><span class="cuenta-codigo">3.1.01</span></td>
+                      <td class="num" data-etiqueta="Antes · 16/09/2026">$ 414.000,00</td>
+                      <td class="num ahora" data-etiqueta="Ahora · 01/09/2026"><output data-out="capital">$ 367.000,00</output></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="ayuda" id="ayuda-saldos-3">Podés corregir los saldos de la columna «Ahora». En dólares va la cantidad en USD y se convierte con BNA vendedor. Un campo vacío no es cero: si una cuenta ya estaba declarada, escribí su saldo aunque sea 0.</p>
+              <p class="error-campo" data-out="error" role="alert" hidden></p>
+            </section>
+
+            <section class="bloque-ink" aria-label="Capital resultante">
+              <div class="cuadre-cambio">
+                <div><div class="etiqueta">/ Lo que tenés :</div><div class="cuadre-num monto" data-out="activos">$ 427.000,00</div></div>
+                <div><div class="etiqueta">/ Lo que debés :</div><div class="cuadre-num monto" data-out="pasivos">$ 60.000,00</div></div>
+                <div><div class="etiqueta">/ Capital resultante :</div><div class="cuadre-num monto" data-out="capital">$ 367.000,00</div></div>
+              </div>
+              <p class="cuadre-nota" data-out="nota" data-ok="La apertura cuadra: lo que tenés es igual a lo que debés más el capital.">La apertura cuadra: lo que tenés es igual a lo que debés más el capital.</p>
+            </section>
+
+            <section class="tarjeta condicion-fiscal" aria-label="Condición fiscal">
+              <div class="tarjeta-cab">
+                <h3>Condición fiscal</h3>
+                <span class="label">/ Confirmación :</span>
+              </div>
+              <p class="ayuda">Tu condición fiscal registrada es <strong>Monotributo</strong> desde el 10/09/2026. Si confirmás que ya era la misma el 01/09/2026, <strong>Monotributo pasa a regir desde el 01/09/2026</strong>.</p>
+              <label class="casilla-cambio">
+                <input type="checkbox" id="confirmo-fiscal">
+                <span>Confirmo que mi condición fiscal ya era la misma el 01/09/2026.</span>
+              </label>
+              <p class="ayuda">Si el 01/09/2026 no era Monotributo, cargá la condición anterior: también cambia cómo se valúa el stock. <button class="enlace-boton" type="button" data-en-app="Cargar la condición anterior">Cargar la condición anterior</button></p>
+            </section>
+
+            <div class="acciones-cambio">
+              <div class="acciones-izq">
+                <button class="btn btn-sec" type="button" data-ir="2">Volver a la fecha</button>
+                <button class="enlace-boton" type="button" data-ir="4">Cambiar cómo cargar el stock</button>
+              </div>
+              <div class="acciones-der">
+                <p class="ayuda acciones-ayuda" id="s3-ayuda-confirmar">Tildá la confirmación de la condición fiscal para poder seguir.</p>
+                <button class="btn btn-fuego" type="button" data-ir="5" id="s3-seguir" disabled aria-describedby="s3-ayuda-confirmar">Seguir: vista previa</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- ===== 4 · Stock dentro del paso 2: cargar después ===== -->
+          <section class="vista" data-vista="4" hidden aria-labelledby="t-4">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-4">Paso 2 · Saldos y stock</h2>
+                <p class="panel-bajada">Nueva fecha: <span class="dato-fecha dato-fecha--fuego">01/09/2026</span>. El stock se puede recontar al día nuevo o quedar para después.</p>
+              </div>
+            </header>
+
+            <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
+              <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Ahora</span></span></li>
+              <li><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa</span></li>
+            </ol>
+
+            <section class="tarjeta" aria-label="Stock al día nuevo">
+              <div class="tarjeta-cab">
+                <h3>Stock al 01/09/2026</h3>
+                <span class="label">/ Elegí una opción :</span>
+              </div>
+              <p class="ayuda">El stock anterior era <strong>$ 30.000,00</strong>. Si lo recontás al 01/09/2026, se suma al activo y al capital; si lo dejás para después, queda en <strong>$ 0,00</strong> hasta que lo cargues.</p>
+              <div class="opciones-stock">
+                <label class="opcion-stock">
+                  <input type="radio" name="stock-opcion" value="recontar">
+                  <span><strong>Recontar stock al 01/09/2026</strong><small>El stock recontado se suma al activo y al capital. Se declara en la columna «Ahora» de los saldos.</small></span>
+                </label>
+                <label class="opcion-stock">
+                  <input type="radio" name="stock-opcion" value="despues" checked>
+                  <span><strong>Cargar después</strong><small>El stock queda en $ 0,00 hasta que lo cargues y el cierre del primer mes no se puede aprobar hasta cargarlo. Al cargarlo por $ 35.000,00, el capital y la Inversión en Café Ejemplo suben a $ 367.000,00.</small></span>
+                </label>
+              </div>
+              <p class="ayuda">Elegiste <strong>Cargar después</strong>: la apertura nueva no incluye stock. Con el stock pendiente, el capital y la Inversión en Café Ejemplo quedan en $ 332.000,00 y el ajuste en Mis finanzas baja $ 82.000,00.</p>
+            </section>
+
+            <section class="tarjeta" aria-label="Saldos por cuenta con stock después">
+              <div class="tarjeta-cab">
+                <h3>Saldos por cuenta</h3>
+                <span class="label">/ Antes y ahora :</span>
+              </div>
+              <div class="tabla-scroll">
+                <table class="tabla-saldos">
+                  <thead>
+                    <tr>
+                      <th scope="col">Cuenta</th>
+                      <th scope="col" class="num">Antes · 16/09/2026</th>
+                      <th scope="col" class="num">Ahora · 01/09/2026</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr class="grupo-cuenta"><td colspan="3">Lo que tenés</td></tr>
+                    <tr>
+                      <td><strong>Caja</strong><span class="cuenta-codigo">1.1.01.01</span></td>
+                      <td class="num" data-etiqueta="Antes · 16/09/2026">$ 80.000,00</td>
+                      <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">
+                        <label class="sr" for="s4-caja">Caja al 01/09/2026</label>
+                        <span class="entrada-monto">
+                          <span class="signo" aria-hidden="true">$</span>
+                          <input class="campo-saldo" id="s4-caja" data-campo="caja" data-nombre="Caja" type="text" inputmode="decimal" autocomplete="off" value="30.000,00" aria-describedby="ayuda-saldos-4">
+                        </span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Banco</strong><span class="cuenta-codigo">1.1.01.03</span></td>
+                      <td class="num" data-etiqueta="Antes · 16/09/2026">$ 200.000,00</td>
+                      <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">
+                        <label class="sr" for="s4-banco">Banco al 01/09/2026</label>
+                        <span class="entrada-monto">
+                          <span class="signo" aria-hidden="true">$</span>
+                          <input class="campo-saldo" id="s4-banco" data-campo="banco" data-nombre="Banco" type="text" inputmode="decimal" autocomplete="off" value="260.000,00" aria-describedby="ayuda-saldos-4">
+                        </span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Efectivo en otras monedas</strong><span class="cuenta-codigo">1.1.01.02</span>
+                        <span class="detalle-cuenta">BNA vendedor: 15/09/2026 $ 1.040,00 · 31/08/2026 $ 1.020,00.</span>
+                      </td>
+                      <td class="num" data-etiqueta="Antes · 16/09/2026">$ 104.000,00<span class="detalle-celda">USD 100,00 × $ 1.040,00</span></td>
+                      <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">
+                        <label class="sr" for="s4-usd">Dólares al 01/09/2026, cantidad en USD</label>
+                        <span class="entrada-usd">
+                          <span class="signo" aria-hidden="true">USD</span>
+                          <input class="campo-saldo campo-saldo--usd" id="s4-usd" data-campo="usd" data-nombre="Dólares" type="text" inputmode="decimal" autocomplete="off" value="100,00" aria-describedby="ayuda-saldos-4">
+                        </span>
+                        <span class="calculo-usd">× $ 1.020,00 = <output data-out="usd-ars">$ 102.000,00</output></span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Mercaderías e insumos</strong><span class="cuenta-codigo">1.1.06.01</span><span class="detalle-cuenta">Se carga después: queda en $ 0,00 por ahora.</span></td>
+                      <td class="num" data-etiqueta="Antes · 16/09/2026">$ 30.000,00</td>
+                      <td class="num ahora" data-etiqueta="Ahora · 01/09/2026"><span class="monto">$ 0,00</span><span class="detalle-celda">Pendiente: se carga después.</span></td>
+                    </tr>
+                    <tr class="grupo-cuenta"><td colspan="3">Lo que debés</td></tr>
+                    <tr>
+                      <td><strong>Proveedores</strong><span class="cuenta-codigo">2.1.01.01</span></td>
+                      <td class="num" data-etiqueta="Antes · 16/09/2026">$ 0,00</td>
+                      <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">
+                        <label class="sr" for="s4-proveedores">Proveedores al 01/09/2026</label>
+                        <span class="entrada-monto">
+                          <span class="signo" aria-hidden="true">$</span>
+                          <input class="campo-saldo" id="s4-proveedores" data-campo="proveedores" data-nombre="Proveedores" type="text" inputmode="decimal" autocomplete="off" value="60.000,00" aria-describedby="ayuda-saldos-4">
+                        </span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Tarjetas de crédito a pagar</strong><span class="cuenta-codigo">2.1.02</span><span class="detalle-cuenta">Deuda total a esa fecha: resumen, consumos posteriores y cuotas que faltan.</span></td>
+                      <td class="num" data-etiqueta="Antes · 16/09/2026">$ 0,00</td>
+                      <td class="num ahora" data-etiqueta="Ahora · 01/09/2026">
+                        <label class="sr" for="s4-tarjetas">Tarjetas de crédito a pagar al 01/09/2026</label>
+                        <span class="entrada-monto">
+                          <span class="signo" aria-hidden="true">$</span>
+                          <input class="campo-saldo" id="s4-tarjetas" data-campo="tarjetas" data-nombre="Tarjetas de crédito" type="text" inputmode="decimal" autocomplete="off" value="0,00" aria-describedby="ayuda-saldos-4">
+                        </span>
+                      </td>
+                    </tr>
+                    <tr class="grupo-cuenta"><td colspan="3">Lo que es tuyo</td></tr>
+                    <tr class="fila-capital">
+                      <td><strong>Capital</strong><span class="cuenta-codigo">3.1.01</span></td>
+                      <td class="num" data-etiqueta="Antes · 16/09/2026">$ 414.000,00</td>
+                      <td class="num ahora" data-etiqueta="Ahora · 01/09/2026"><output data-out="capital">$ 332.000,00</output></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="ayuda" id="ayuda-saldos-4">Podés corregir los saldos de la columna «Ahora». En dólares va la cantidad en USD y se convierte con BNA vendedor. Un campo vacío no es cero: si una cuenta ya estaba declarada, escribí su saldo aunque sea 0.</p>
+              <p class="error-campo" data-out="error" role="alert" hidden></p>
+            </section>
+
+            <section class="bloque-ink" aria-label="Capital resultante con stock después">
+              <div class="cuadre-cambio">
+                <div><div class="etiqueta">/ Lo que tenés :</div><div class="cuadre-num monto" data-out="activos">$ 392.000,00</div></div>
+                <div><div class="etiqueta">/ Lo que debés :</div><div class="cuadre-num monto" data-out="pasivos">$ 60.000,00</div></div>
+                <div><div class="etiqueta">/ Capital resultante :</div><div class="cuadre-num monto" data-out="capital">$ 332.000,00</div></div>
+              </div>
+              <p class="cuadre-nota" data-out="nota" data-ok="La apertura cuadra. El stock quedó pendiente para después.">La apertura cuadra. El stock quedó pendiente para después.</p>
+            </section>
+
+            <div class="acciones-cambio">
+              <div class="acciones-izq">
+                <button class="btn btn-sec" type="button" data-ir="2">Volver a la fecha</button>
+                <button class="enlace-boton" type="button" data-ir="3">Ver con stock recontado</button>
+              </div>
+              <div class="acciones-der"><button class="btn btn-fuego" type="button" data-ir="5" id="s4-seguir">Seguir: vista previa</button></div>
+            </div>
+          </section>
+
+          <!-- ===== 5 · Paso 3: vista previa ===== -->
+          <section class="vista" data-vista="5" hidden aria-labelledby="t-5">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-5">Paso 3 · Vista previa</h2>
+                <p class="panel-bajada">Nada se guarda hasta que confirmes. Revisá el resumen del negocio y el ajuste de Mis finanzas.</p>
+              </div>
+            </header>
+
+            <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Hecho</span></span></li>
+              <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa <span class="paso-marca">Ahora</span></span></li>
+            </ol>
+
+            <section class="tarjeta" aria-label="Resumen del negocio">
+              <div class="tarjeta-cab">
+                <h3>Café Ejemplo</h3>
+                <span class="label">/ Resumen del negocio :</span>
+              </div>
+              <div class="resumen-bloque">
+                <div class="resumen-fila-cambio"><span>Inicio del libro</span><span class="monto-cambio">16/09/2026</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">01/09/2026</span></div>
+                <div class="resumen-fila-cambio"><span>Caja</span><span class="monto-cambio">$ 80.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 30.000,00</span></div>
+                <div class="resumen-fila-cambio"><span>Banco</span><span class="monto-cambio">$ 200.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 260.000,00</span></div>
+                <div class="resumen-fila-cambio"><span>Dólares (USD 100,00)</span><span class="monto-cambio">$ 104.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 102.000,00</span></div>
+                <div class="resumen-fila-cambio"><span>Stock (Mercaderías e insumos)</span><span class="monto-cambio">$ 30.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 35.000,00</span></div>
+                <div class="resumen-fila-cambio"><span>Proveedores</span><span class="monto-cambio">$ 0,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 60.000,00</span></div>
+                <div class="resumen-fila-cambio"><span>Lo que tenés</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 427.000,00</span></div>
+                <div class="resumen-fila-cambio"><span>Lo que debés</span><span class="monto-cambio">$ 0,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 60.000,00</span></div>
+                <div class="resumen-fila-cambio"><span>Capital</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 367.000,00</span></div>
+              </div>
+            </section>
+
+            <section class="tarjeta" aria-label="Mis finanzas">
+              <div class="tarjeta-cab">
+                <h3>Mis finanzas</h3>
+                <span class="label">/ Inversión en Café Ejemplo :</span>
+              </div>
+              <p class="inversion-cifra"><span class="antes">$ 414.000,00</span> <span class="flecha-cambio">→</span> <span class="despues">$ 367.000,00</span></p>
+              <div class="inversion-meta">
+                <p class="ayuda">El ajuste baja <strong>$ 47.000,00</strong> en la Inversión en Café Ejemplo. No cambia tu efectivo ni tu banco personales.</p>
+                <p class="ayuda">Fecha del ajuste: <strong>20/09/2026</strong>, la misma fecha de la Inversión inicial en Café Ejemplo.</p>
+              </div>
+              <dl class="sin-cambios">
+                <div><dt>Efectivo personal</dt><dd>$ 100.000,00 · sin cambios</dd></div>
+                <div><dt>Banco personal</dt><dd>$ 80.000,00 · sin cambios</dd></div>
+              </dl>
+              <p class="ayuda">La fecha de inicio del libro personal no se mueve. Los aportes y retiros que cargues después en esos días se registran con su fecha real.</p>
+            </section>
+
+            <div class="acciones-cambio">
+              <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="3">Volver a saldos</button></div>
+              <div class="acciones-der"><button class="btn btn-fuego" type="button" data-ir="7">Seguir: confirmar</button></div>
+            </div>
+          </section>
+
+          <!-- ===== 6 · La misma vista previa con el mes personal cerrado ===== -->
+          <section class="vista" data-vista="6" hidden aria-labelledby="t-6">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-6">Paso 3 · Vista previa</h2>
+                <p class="panel-bajada">Nada se guarda hasta que confirmes. El mes cerrado de Mis finanzas queda como está.</p>
+              </div>
+            </header>
+
+            <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Hecho</span></span></li>
+              <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa <span class="paso-marca">Ahora</span></span></li>
+            </ol>
+
+            <div class="aviso aviso-cambio" role="status">
+              <strong>Septiembre 2026 de Mis finanzas está cerrado.</strong>
+              <p class="ayuda">El ajuste de este cambio cae el primer día abierto: <strong>01/10/2026</strong>. El mes cerrado queda como está.</p>
+            </div>
+
+            <section class="tarjeta" aria-label="Resumen del negocio">
+              <div class="tarjeta-cab">
+                <h3>Café Ejemplo</h3>
+                <span class="label">/ Resumen del negocio :</span>
+              </div>
+              <div class="resumen-bloque">
+                <div class="resumen-fila-cambio"><span>Inicio del libro</span><span class="monto-cambio">16/09/2026</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">01/09/2026</span></div>
+                <div class="resumen-fila-cambio"><span>Caja</span><span class="monto-cambio">$ 80.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 30.000,00</span></div>
+                <div class="resumen-fila-cambio"><span>Banco</span><span class="monto-cambio">$ 200.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 260.000,00</span></div>
+                <div class="resumen-fila-cambio"><span>Dólares (USD 100,00)</span><span class="monto-cambio">$ 104.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 102.000,00</span></div>
+                <div class="resumen-fila-cambio"><span>Stock (Mercaderías e insumos)</span><span class="monto-cambio">$ 30.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 35.000,00</span></div>
+                <div class="resumen-fila-cambio"><span>Proveedores</span><span class="monto-cambio">$ 0,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 60.000,00</span></div>
+                <div class="resumen-fila-cambio"><span>Lo que tenés</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 427.000,00</span></div>
+                <div class="resumen-fila-cambio"><span>Lo que debés</span><span class="monto-cambio">$ 0,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 60.000,00</span></div>
+                <div class="resumen-fila-cambio"><span>Capital</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 367.000,00</span></div>
+              </div>
+            </section>
+
+            <section class="tarjeta" aria-label="Mis finanzas con mes cerrado">
+              <div class="tarjeta-cab">
+                <h3>Mis finanzas</h3>
+                <span class="label">/ Inversión en Café Ejemplo :</span>
+              </div>
+              <p class="inversion-cifra"><span class="antes">$ 414.000,00</span> <span class="flecha-cambio">→</span> <span class="despues">$ 367.000,00</span></p>
+              <div class="inversion-meta">
+                <p class="ayuda">El ajuste baja <strong>$ 47.000,00</strong> en la Inversión en Café Ejemplo. No cambia tu efectivo ni tu banco personales.</p>
+                <p class="ayuda"><strong>Fecha del ajuste: 01/10/2026.</strong> Septiembre de Mis finanzas está cerrado, así que el ajuste cae el primer día abierto. La Inversión inicial en Café Ejemplo es del 20/09/2026.</p>
+              </div>
+              <dl class="sin-cambios">
+                <div><dt>Efectivo personal</dt><dd>$ 100.000,00 · sin cambios</dd></div>
+                <div><dt>Banco personal</dt><dd>$ 80.000,00 · sin cambios</dd></div>
+              </dl>
+              <p class="ayuda">La fecha de inicio del libro personal no se mueve. Los aportes y retiros que cargues después en esos días se registran con su fecha real.</p>
+            </section>
+
+            <div class="acciones-cambio">
+              <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="3">Volver a saldos</button></div>
+              <div class="acciones-der"><button class="btn btn-fuego" type="button" data-ir="7">Seguir: confirmar</button></div>
+            </div>
+          </section>
+
+          <!-- ===== 7 · Avisos antes de confirmar ===== -->
+          <section class="vista" data-vista="7" hidden aria-labelledby="t-7">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-7">Antes de confirmar</h2>
+                <p class="panel-bajada">Revisá estos dos avisos antes de registrar el cambio.</p>
+              </div>
+            </header>
+
+            <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Hecho</span></span></li>
+              <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa <span class="paso-marca">Ahora</span></span></li>
+            </ol>
+
+            <div class="lista-avisos-confirmar">
+              <div class="aviso aviso-cambio">
+                <strong>Los retiros ya registrados quedan como están.</strong>
+                <p class="ayuda">Conservan su reparto entre ganancia y devolución de inversión, aunque con los días sumados habría más ganancia. No se cambian ni se vuelven a repartir.</p>
+              </div>
+              <div class="aviso aviso-cambio">
+                <strong>Si ya anotaste a mano la plata de un aporte o retiro de esos días, revertí ese movimiento antes de cargarlo como aporte o retiro. Tus otros gastos no se tocan.</strong>
+                <p class="ayuda">Esto aplica cuando cargues cada aporte o retiro de esos días, después del cambio de fecha.</p>
+              </div>
+            </div>
+
+            <section class="tarjeta" aria-label="Resumen a confirmar">
+              <h3>Lo que se va a registrar</h3>
+              <p class="ayuda">Se reversa la apertura del 16/09/2026 (y el ajuste de stock, si lo había) y se registra la nueva al 01/09/2026. En Mis finanzas se agrega un ajuste; «Inversión inicial» no se toca.</p>
+              <p class="ayuda">Apertura nueva al <strong>01/09/2026</strong>: Caja <strong>$ 30.000,00</strong>, Banco <strong>$ 260.000,00</strong>, Efectivo en otras monedas <strong>$ 102.000,00</strong> (USD 100,00 × BNA vendedor $ 1.020,00), Mercaderías e insumos <strong>$ 35.000,00</strong> y Proveedores <strong>$ 60.000,00</strong>. Capital: <strong>$ 367.000,00</strong> (antes $ 414.000,00).</p>
+              <p class="ayuda">En Mis finanzas, la Inversión en Café Ejemplo pasa de <strong>$ 414.000,00</strong> a <strong>$ 367.000,00</strong> (baja <strong>$ 47.000,00</strong>), con fecha de ajuste <strong>20/09/2026</strong>. Efectivo y banco personales no cambian.</p>
+              <label class="casilla-cambio">
+                <input type="checkbox" id="confirmo-cambio">
+                <span>Entiendo los avisos y quiero confirmar el cambio.</span>
+              </label>
+            </section>
+
+            <div class="acciones-cambio">
+              <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="5">Volver a la vista previa</button></div>
+              <div class="acciones-der">
+                <p class="ayuda acciones-ayuda" id="s7-ayuda-confirmar">Tildá la confirmación para poder confirmar el cambio.</p>
+                <button class="btn btn-fuego" type="button" data-ir="10" id="btn-confirmar-cambio" disabled aria-describedby="s7-ayuda-confirmar">Confirmar cambio</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- ===== 8 · Bloqueado por mes cerrado o listo para cerrar ===== -->
+          <section class="vista" data-vista="8" hidden aria-labelledby="t-8">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-8">No se puede cambiar la fecha de inicio</h2>
+                <p class="panel-bajada">El cambio se frena si el negocio tiene un mes cerrado o listo para cerrar.</p>
+              </div>
+            </header>
+
+            <section class="tarjeta" aria-label="Bloqueo por mes cerrado">
+              <div class="bloqueado-cab">
+                <span class="sello-bloqueo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg> Bloqueado</span>
+                <span class="label">/ Café Ejemplo :</span>
+              </div>
+              <div class="aviso-bloqueo">
+                <h3>No se puede cambiar la fecha de inicio</h3>
+                <p>Este libro ya tiene meses cerrados o listos para cerrar.</p>
+                <p class="muted">Un error de un mes cerrado se corrige con una reversa en un mes abierto.</p>
+              </div>
+              <p class="ayuda">En Café Ejemplo, septiembre de 2026 está cerrado. Fecha de inicio actual: <span class="dato-fecha">16/09/2026</span>.</p>
+            </section>
+
+            <div class="acciones-cambio">
+              <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="1">Volver a Inicio del libro</button></div>
+            </div>
+          </section>
+
+          <!-- ===== 9 · Bloqueado por saldos ===== -->
+          <section class="vista" data-vista="9" hidden aria-labelledby="t-9">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-9">No se puede cambiar la fecha con estos saldos</h2>
+                <p class="panel-bajada">El cambio no se absorbe ni se fuerza: primero hay que corregir la diferencia.</p>
+              </div>
+            </header>
+
+            <section class="tarjeta" aria-label="Bloqueo por inversión negativa">
+              <div class="bloqueado-cab">
+                <span class="sello-bloqueo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg> Bloqueado</span>
+                <span class="label">/ Inversión en Café Ejemplo :</span>
+              </div>
+              <div class="aviso-bloqueo">
+                <h3>La Inversión en Café Ejemplo quedaría negativa.</h3>
+                <p>Con estos saldos, lo ya devuelto supera el capital. Revisá los saldos iniciales.</p>
+                <dl class="bloqueo-datos">
+                  <div><dt>Capital nuevo del negocio</dt><dd>$ 367.000,00</dd></div>
+                  <div><dt>Devoluciones ya registradas</dt><dd>$ 390.000,00</dd></div>
+                  <div><dt>Inversión resultante</dt><dd class="negativo">−$ 23.000,00</dd></div>
+                </dl>
+                <p class="muted">Qué hacer: revisá los saldos iniciales del negocio o las devoluciones ya cargadas en Mis finanzas. Si corregís los saldos, volvé a intentar.</p>
+              </div>
+            </section>
+
+            <section class="tarjeta" aria-label="Bloqueo si ya no coincidía">
+              <h3>También se bloquea si la inversión ya no coincidía antes del cambio.</h3>
+              <p class="ayuda">Si la Inversión en Café Ejemplo ya era distinta del capital del negocio antes de mover la fecha (por un movimiento anotado a mano en Mis finanzas), primero corregí esa diferencia. El cambio no absorbe diferencias anteriores.</p>
+              <p class="ayuda"><strong>Qué hacer:</strong> revisá el movimiento que no coincide en Mis finanzas, corregilo o deshacelo, y después volvé a intentar el cambio.</p>
+            </section>
+
+            <section class="tarjeta" aria-label="Bloqueo por Mis finanzas de otra persona">
+              <h3>Si el libro de Mis finanzas es de otra persona, solo su titular puede hacer el cambio.</h3>
+              <p class="ayuda">Desde acá no se muestran sus saldos ni se toca nada de ese libro.</p>
+            </section>
+
+            <div class="acciones-cambio">
+              <div class="acciones-izq">
+                <button class="btn btn-sec" type="button" data-ir="3">Volver a saldos</button>
+                <button class="btn btn-sec" type="button" data-ir="1">Volver a Inicio del libro</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- ===== 10 · Listo ===== -->
+          <section class="vista" data-vista="10" hidden aria-labelledby="t-10">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-10">Listo: la fecha de inicio cambió</h2>
+                <p class="panel-bajada">Café Ejemplo ahora arranca el <span class="dato-fecha dato-fecha--fuego">01/09/2026</span>.</p>
+              </div>
+            </header>
+
+            <section class="tarjeta" aria-label="Qué quedó registrado">
+              <div class="tarjeta-cab">
+                <h3>Qué quedó registrado</h3>
+                <span class="label">/ Resumen :</span>
+              </div>
+              <ul class="lista-hecha">
+                <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>Se reversó la apertura anterior del 16/09/2026 y se registró la nueva al 01/09/2026 con los saldos recién declarados.</span></li>
+                <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>El capital del negocio pasó de $ 414.000,00 a $ 367.000,00.</span></li>
+                <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>En Mis finanzas, la Inversión en Café Ejemplo pasó de $ 414.000,00 a $ 367.000,00 (baja de $ 47.000,00) con fecha de ajuste 20/09/2026. Efectivo y banco personales no cambiaron.</span></li>
+              </ul>
+            </section>
+
+            <section class="tarjeta" aria-label="Próximos pasos">
+              <div class="tarjeta-cab">
+                <h3>Próximos pasos, en orden</h3>
+                <span class="label">/ Para seguir :</span>
+              </div>
+              <ol class="lista-siguientes">
+                <li><strong>Cargá las ventas y los gastos del 01/09 al 15/09.</strong><p>Volvé a subir el mismo archivo de Fudo de septiembre: ahora entran los días que antes se habían salteado. Los días que ya estaban cargados no se duplican.</p></li>
+                <li><strong>Después cargá los aportes y retiros de esos días.</strong><p>Cargalos con su fecha real. Si ya anotaste a mano la plata de un aporte o retiro de esos días, revertí ese movimiento antes de cargarlo como aporte o retiro. Tus otros gastos no se tocan.</p></li>
+              </ol>
+            </section>
+
+            <div class="acciones-cambio">
+              <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="1">Volver a Inicio del libro</button></div>
+              <div class="acciones-der"><button class="btn btn-ink" type="button" data-en-app="Importar Fudo se abre en el paso de Ventas, igual que hoy">Ir a Importar Fudo</button></div>
+            </div>
+          </section>
+
         </div>
-      </section>
-
-      <!-- ===== 8 · Bloqueado por mes cerrado o listo para cerrar ===== -->
-      <section class="vista" data-vista="8" hidden aria-labelledby="t-8">
-        <header class="panel-cab">
-          <div>
-            <p class="migaja">/ Configuración · Inicio del libro :</p>
-            <h2 class="pantalla-titulo" id="t-8">No se puede cambiar la fecha de inicio</h2>
-            <p class="panel-bajada">El cambio se frena si el negocio tiene un mes cerrado o listo para cerrar.</p>
-          </div>
-        </header>
-
-        <section class="tarjeta" aria-label="Bloqueo por mes cerrado">
-          <div class="bloqueado-cab">
-            <span class="sello-bloqueo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg> Bloqueado</span>
-            <span class="label">/ Café Ejemplo :</span>
-          </div>
-          <div class="aviso-bloqueo">
-            <h3>El negocio tiene un mes cerrado o listo para cerrar.</h3>
-            <p>Septiembre 2026 ya está cerrado. También se bloquea si hay un mes listo para cerrar.</p>
-            <p class="muted">Para cambiar la fecha de inicio, todos los meses del negocio tienen que estar abiertos. Un mes cerrado no se reabre desde acá. Si hay un mes listo para cerrar, descartá ese cierre primero. Si necesitás corregir algo del mes cerrado, hacelo desde el cierre del mes.</p>
-          </div>
-          <p class="ayuda">Fecha de inicio actual: <span class="dato-fecha">16/09/2026</span>.</p>
-        </section>
-
-        <div class="acciones-cambio">
-          <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="1">Volver a Inicio del libro</button></div>
-        </div>
-      </section>
-
-      <!-- ===== 9 · Bloqueado por saldos ===== -->
-      <section class="vista" data-vista="9" hidden aria-labelledby="t-9">
-        <header class="panel-cab">
-          <div>
-            <p class="migaja">/ Configuración · Inicio del libro :</p>
-            <h2 class="pantalla-titulo" id="t-9">No se puede cambiar la fecha con estos saldos</h2>
-            <p class="panel-bajada">El cambio no se absorbe ni se fuerza: primero hay que corregir la diferencia.</p>
-          </div>
-        </header>
-
-        <section class="tarjeta" aria-label="Bloqueo por inversión negativa">
-          <div class="bloqueado-cab">
-            <span class="sello-bloqueo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg> Bloqueado</span>
-            <span class="label">/ Inversión en Café Ejemplo :</span>
-          </div>
-          <div class="aviso-bloqueo">
-            <h3>La Inversión en Café Ejemplo quedaría negativa.</h3>
-            <p>Con estos saldos, lo ya devuelto supera el capital. Revisá los saldos iniciales.</p>
-            <dl class="bloqueo-datos">
-              <div><dt>Capital nuevo del negocio</dt><dd>$ 230.000,00</dd></div>
-              <div><dt>Devoluciones ya registradas</dt><dd>$ 250.000,00</dd></div>
-              <div><dt>Inversión resultante</dt><dd class="negativo">−$ 20.000,00</dd></div>
-            </dl>
-            <p class="muted">Qué hacer: revisá los saldos iniciales del negocio o las devoluciones ya cargadas en Mis finanzas. Si corregís los saldos, volvé a intentar.</p>
-          </div>
-        </section>
-
-        <section class="tarjeta" aria-label="Bloqueo si ya no coincidía">
-          <h3>También se bloquea si la inversión ya no coincidía antes del cambio.</h3>
-          <p class="ayuda">Si la Inversión en Café Ejemplo ya era distinta del capital del negocio antes de mover la fecha (por ejemplo, por un movimiento anotado a mano en Mis finanzas), primero corregí esa diferencia. El cambio no absorbe diferencias anteriores.</p>
-          <p class="ayuda"><strong>Qué hacer:</strong> revisá el movimiento que no coincide en Mis finanzas, corregilo o deshacelo, y después volvé a intentar el cambio.</p>
-        </section>
-
-        <div class="acciones-cambio">
-          <div class="acciones-izq">
-            <button class="btn btn-sec" type="button" data-ir="3">Volver a saldos</button>
-            <button class="btn btn-sec" type="button" data-ir="1">Volver a Inicio del libro</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- ===== 10 · Listo ===== -->
-      <section class="vista" data-vista="10" hidden aria-labelledby="t-10">
-        <header class="panel-cab">
-          <div>
-            <p class="migaja">/ Configuración · Inicio del libro :</p>
-            <h2 class="pantalla-titulo" id="t-10">Listo: la fecha de inicio cambió</h2>
-            <p class="panel-bajada">Café Ejemplo ahora arranca el <span class="dato-fecha dato-fecha--fuego">01/09/2026</span>.</p>
-          </div>
-        </header>
-
-        <section class="tarjeta" aria-label="Qué quedó registrado">
-          <div class="tarjeta-cab">
-            <h3>Qué quedó registrado</h3>
-            <span class="label">/ Resumen :</span>
-          </div>
-          <ul class="lista-hecha">
-            <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>La apertura anterior quedó anulada con su fecha 16/09/2026 y la apertura nueva quedó al 01/09/2026 con los saldos recién declarados.</span></li>
-            <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>El capital del negocio pasó de $ 280.000,00 a $ 230.000,00.</span></li>
-            <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>En Mis finanzas, la Inversión en Café Ejemplo pasó de $ 280.000,00 a $ 230.000,00 con fecha de ajuste 20/09/2026. Efectivo y banco personales no cambiaron.</span></li>
-          </ul>
-        </section>
-
-        <section class="tarjeta" aria-label="Próximos pasos">
-          <div class="tarjeta-cab">
-            <h3>Próximos pasos, en orden</h3>
-            <span class="label">/ Para seguir :</span>
-          </div>
-          <ol class="lista-siguientes">
-            <li><strong>Cargá las ventas y los gastos del 01/09 al 15/09.</strong><p>Volvé a subir el mismo archivo de Fudo de septiembre: ahora entran los días que antes se habían salteado. Los días que ya estaban cargados no se duplican.</p></li>
-            <li><strong>Después cargá los aportes y retiros de esos días.</strong><p>Cargalos con su fecha real. Si ya habías anotado algo a mano en Mis finanzas de esos días, revertilo antes.</p></li>
-          </ol>
-          <p class="ayuda">Si elegiste «Cargar después» para el stock, cargalo antes de cerrar el primer mes.</p>
-        </section>
-
-        <div class="acciones-cambio">
-          <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="1">Volver a Inicio del libro</button></div>
-          <div class="acciones-der"><button class="btn btn-ink" type="button" data-en-app="Importar Fudo se abre en el paso de Ventas, igual que hoy">Ir a Importar Fudo</button></div>
-        </div>
-      </section>
-
+      </div>
     </div>
   </div>
 </main>
