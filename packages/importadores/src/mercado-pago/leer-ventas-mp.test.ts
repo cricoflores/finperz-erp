@@ -52,6 +52,9 @@ describe('leerVentasMp', () => {
       tipoOperacion: 'regular_payment',
       brutoCentavos: 123456n,
       comisionMpCentavos: 5000n,
+      comisionMarketplaceCentavos: null,
+      envioCentavos: null,
+      cuponCentavos: null,
       financiacionCentavos: 0n,
       netoCentavos: 115000n,
       devueltoCentavos: 0n,
@@ -60,6 +63,8 @@ describe('leerVentasMp', () => {
       subUnidad: null,
       localId: 'LOCAL-1',
       cajaId: 'CAJA-1',
+      marketplace: null,
+      cuadraIdentidad: false,
     });
   });
 
