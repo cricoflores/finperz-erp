@@ -1,0 +1,778 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Bandeja de ventas de Fudo · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="logo-cafe" viewBox="0 0 32 32">
+    <path d="M8.5 13.5h13v5.6a5.8 5.8 0 0 1-5.8 5.8h-1.4a5.8 5.8 0 0 1-5.8-5.8z" fill="currentColor"/>
+    <path d="M21.5 15.4h1.9a2.9 2.9 0 0 1 0 5.8h-1.9" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M12.5 10.2c0-1.7 1.8-2.1 1.8-4M17 10.2c0-1.7 1.8-2.1 1.8-4" fill="none" stroke="var(--fuego)" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-pan" viewBox="0 0 32 32">
+    <path d="M5.8 18.3c0-4.8 4.3-7.9 10.2-7.9s10.2 3.1 10.2 7.9c0 2.4-1.8 3.9-4.5 3.9H10.3c-2.7 0-4.5-1.5-4.5-3.9z" fill="currentColor"/>
+    <path d="M10.8 15.2l2.5 4.1M15.1 13.5l2.9 4.6M19.5 15l2.3 3.4" fill="none" stroke="var(--fuego)" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-almacen" viewBox="0 0 32 32">
+    <path d="M7.4 11.2h17.2l-1.6 12.3H9z" fill="currentColor"/>
+    <path d="M11.6 11.2V9.5a4.4 4.4 0 0 1 8.8 0v1.7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-estudio" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="m20.6 11.4-2.7 6.5-6.5 2.7 2.7-6.5z" fill="var(--fuego)" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+    <circle cx="16" cy="16" r="1.3" fill="var(--piedra-raised)" stroke="currentColor" stroke-width="1"/>
+  </symbol>
+  <symbol id="i-inicio" viewBox="0 0 24 24">
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>
+  </symbol>
+  <symbol id="i-bandeja" viewBox="0 0 24 24">
+    <path d="M4 5.5h16v13H4z"/><path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20"/>
+  </symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></symbol>
+  <symbol id="i-resumen" viewBox="0 0 24 24">
+    <circle cx="5" cy="7" r="1.5"/><circle cx="5" cy="17" r="1.5"/><circle cx="19" cy="12" r="1.7"/>
+    <path d="M6.5 7.6H10l3.3 4.4h4.2M6.5 16.4H10l3.3-4.4"/>
+  </symbol>
+  <symbol id="i-tenencias" viewBox="0 0 24 24">
+    <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h10A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-10A2.5 2.5 0 0 1 4 16.5z"/>
+    <path d="M15.5 10.5H20v4h-4.5a2 2 0 0 1 0-4z"/>
+  </symbol>
+  <symbol id="i-compras" viewBox="0 0 24 24">
+    <path d="M5.5 8.5h13l1 10.5h-15z"/><path d="M9 8.5V6.8a3 3 0 0 1 6 0v1.7"/>
+  </symbol>
+  <symbol id="i-ventas" viewBox="0 0 24 24">
+    <path d="M6 3.8h12v16.7l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z"/>
+    <path d="M9 8.4h6M9 12h6M9 15.6h3.5"/>
+  </symbol>
+  <symbol id="i-productos" viewBox="0 0 24 24">
+    <path d="M4 8 12 4l8 4v8.5L12 20.5l-8-4z"/><path d="m4 8 8 4 8-4M12 12v8.5"/>
+  </symbol>
+  <symbol id="i-arqueos" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10.3h17M9.5 14.2h5"/>
+  </symbol>
+  <symbol id="i-varios" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-diario" viewBox="0 0 24 24">
+    <path d="M6.5 4H18a1 1 0 0 1 1 1v14.5H7a2.5 2.5 0 0 1-2.5-2.5V6.5A2.5 2.5 0 0 1 6.5 4z"/>
+    <path d="M4.5 16.5H19M8.5 8.2h6.5M8.5 11.6h4.5"/>
+  </symbol>
+  <symbol id="i-mayor" viewBox="0 0 24 24">
+    <path d="M5 4.5h13.5v15H6.5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z"/>
+    <path d="M4.5 17.5a2 2 0 0 1 2-2h12M8.5 8h6M8.5 11.5h4"/>
+  </symbol>
+  <symbol id="i-resultado" viewBox="0 0 24 24">
+    <path d="M4 19.5h16"/><path d="M7.5 19.5v-6M12 19.5V6.5M16.5 19.5V11"/>
+  </symbol>
+  <symbol id="i-importar" viewBox="0 0 24 24">
+    <path d="M12 15V4M8.5 7.5 12 4l3.5 3.5"/><path d="M5 14v4.5h14V14"/>
+  </symbol>
+  <symbol id="i-pos" viewBox="0 0 24 24">
+    <rect x="5" y="3.5" width="14" height="17" rx="2"/>
+    <path d="M8.5 7.5h7M8.5 11.5h2M13 11.5h2.5M8.5 15.5h7"/>
+  </symbol>
+  <symbol id="i-banco" viewBox="0 0 24 24">
+    <path d="M3.5 9.5 12 4l8.5 5.5z"/>
+    <path d="M5.5 10.5v6M10 10.5v6M14 10.5v6M18.5 10.5v6M3.5 19.5h17"/>
+  </symbol>
+  <symbol id="i-planilla" viewBox="0 0 24 24">
+    <rect x="4" y="3.5" width="16" height="17" rx="2"/>
+    <path d="M4 9h16M4 14.5h16M9.5 3.5v17"/>
+  </symbol>
+  <symbol id="i-chebron" viewBox="0 0 24 24"><path d="m7 9.5 5 5 5-5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 6.8"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.2M12 16v.2"/></symbol>
+  <symbol id="i-cuentas" viewBox="0 0 24 24">
+    <path d="M4 6.5h16M8 12h12M12 17.5h8"/><path d="M4.7 12h.6M8.7 17.5h.6"/>
+  </symbol>
+  <symbol id="i-medios" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10h17M7 14.5h4"/>
+  </symbol>
+  <symbol id="i-cierre" viewBox="0 0 24 24">
+    <rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 14.5l2 2 4-4"/>
+  </symbol>
+  <symbol id="i-movimientos" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-sucursales" viewBox="0 0 24 24">
+    <path d="M4 10v9.5h16V10M3 10l2-5.5h14L21 10z"/><path d="M9.5 19.5V14h5v5.5"/>
+  </symbol>
+  <symbol id="i-ajustar" viewBox="0 0 24 24">
+    <path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="15" cy="7.5" r="2"/><circle cx="9" cy="16.5" r="2"/>
+  </symbol>
+  <symbol id="i-agentes" viewBox="0 0 24 24">
+    <rect x="4.5" y="8" width="15" height="11" rx="2"/><path d="M12 8V4.5M9 12.5v1.5M15 12.5v1.5M2.5 12v3M21.5 12v3"/>
+  </symbol>
+  <symbol id="i-ia" viewBox="0 0 24 24">
+    <path d="M11 5.5 12.8 10.7 18 12.5 12.8 14.3 11 19.5 9.2 14.3 4 12.5 9.2 10.7zM18.5 4v4M16.5 6h4"/>
+  </symbol>
+</svg>
+
+<header class="cabecera-maqueta">
+  <div class="cabecera-texto">
+    <span class="cabecera-etiqueta">Maqueta</span>
+    <h1 class="cabecera-titulo">Bandeja de ventas de Fudo y Configuración de Fudo</h1>
+    <span class="cabecera-nota">Datos inventados</span>
+  </div>
+  <button class="tema" type="button" aria-label="Cambiar a modo oscuro" title="Modo oscuro"></button>
+</header>
+
+<nav class="recorrido-maqueta" aria-label="Estados de la maqueta">
+  <span class="recorrido-titulo">Recorrido</span>
+  <button type="button" data-ir="1">1 · Inicio</button>
+  <button type="button" data-ir="2">2 · Bandeja agrupada</button>
+  <button type="button" data-ir="3">3 · Día abierto</button>
+  <button type="button" data-ir="4">4 · Lo frenado</button>
+  <button type="button" data-ir="5">5 · Configuración de Fudo</button>
+  <button type="button" data-ir="6">6 · Aviso cuenta disponible</button>
+  <button type="button" data-ir="7">7 · Propinas en grupo</button>
+  <button type="button" data-ir="8">8 · Elegir y confirmar</button>
+  <button type="button" data-ir="9">9 · Resultado</button>
+  <button type="button" data-ir="10">10 · Celular</button>
+</nav>
+
+<main class="pagina">
+  <div class="app-marco">
+    <aside class="menu-lateral">
+      <a class="marca" href="#1" data-ir="1" aria-label="finperz">finperz</a>
+      <button class="menu-lateral-boton" type="button" aria-expanded="false" aria-controls="menu-nav-principal">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-menu"/></svg>
+        <span>Menú</span>
+      </button>
+      <div class="selector-empresa" data-abierto="false">
+        <button class="selector-actual" type="button" aria-expanded="false" aria-controls="selector-lista-empresas">
+          <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+          <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
+          <svg class="ico ico-chebron" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chebron"/></svg>
+        </button>
+        <ul class="selector-lista" id="selector-lista-empresas" aria-label="Elegir empresa" hidden>
+          <li class="selector-lista-titulo">Tus empresas</li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="true">
+              <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Café Ejemplo</strong><small>Gastronomía</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="false">
+              <span class="empresa-logo logo-pan" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-pan"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Panadería Ejemplo</strong><small>Panadería</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="false">
+              <span class="empresa-logo logo-almacen" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-almacen"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Almacén Ejemplo</strong><small>Almacén de barrio</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="false">
+              <span class="empresa-logo logo-estudio" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-estudio"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Estudio Ejemplo</strong><small>Estudio contable</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+        </ul>
+      </div>
+      <nav class="menu-nav" id="menu-nav-principal" aria-label="Menú de Café Ejemplo"></nav>
+    </aside>
+
+    <div class="panel-principal">
+
+      <!-- ===== 1 · Inicio con aviso de ventas por aprobar ===== -->
+      <section class="vista" data-vista="1" aria-labelledby="t-1">
+        <div class="inicio-modular">
+          <header class="inicio-encabezado">
+            <div>
+              <p class="label">/ Inicio · Café Ejemplo :</p>
+              <h2 class="pantalla-titulo" id="t-1">Cómo viene noviembre 2026</h2>
+            </div>
+            <div class="inicio-controles">
+              <div class="inicio-mes-form">
+                <label class="inicio-mes-label" for="inicio-mes">Mes</label>
+                <input id="inicio-mes" type="month" value="2026-11">
+                <button class="btn btn-sec btn-chico" type="button" data-en-app="se consulta el mes elegido">Ver</button>
+              </div>
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="se abre la personalización del inicio">Personalizar inicio</button>
+            </div>
+          </header>
+
+          <div class="inicio-grid">
+            <section class="tarjeta inicio-bloque inicio-bloque--ancho bf-inicio-aviso" aria-labelledby="t-aviso-fudo">
+              <div class="aviso-fuego aviso bf-aviso-pendiente">
+                <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+                <div>
+                  <h3 id="t-aviso-fudo">Hay <span data-dato="total-ventas">430</span> ventas de Fudo esperando tu aprobación</h3>
+                  <p>Se importaron las ventas de noviembre. <strong><span data-dato="dias-listos">22</span> días están listos</strong> para confirmar y <strong><span data-dato="dias-frenados">8</span> días están frenados</strong> por 5 motivos.</p>
+                  <p>Nada se anota en tus cuentas hasta que confirmes los días.</p>
+                  <div class="acciones-resultado bf-acciones-inicio">
+                    <button class="btn btn-fuego" type="button" data-ir="2">Revisar ventas en la bandeja</button>
+                    <button class="btn btn-sec" type="button" data-ir="5">Ir a Configuración de Fudo</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="tarjeta inicio-bloque" aria-label="Ventas de Fudo por aprobar">
+              <p class="label">/ Ventas de Fudo por aprobar :</p>
+              <p class="inicio-kpi" data-dato="total-ventas">430</p>
+              <p class="ayuda"><span data-dato="dias-listos">22</span> días listos · <span data-dato="ventas-listos">332</span> ventas · <strong data-dato="total-listos">$ 0,00</strong></p>
+              <p class="ayuda"><span data-dato="dias-frenados">8</span> días frenados · <span data-dato="ventas-frenados">98</span> ventas · <strong data-dato="total-frenados">$ 0,00</strong></p>
+            </section>
+
+            <section class="tarjeta inicio-bloque" aria-label="Cierre de noviembre 2026">
+              <div class="inicio-cab-bloque">
+                <h3>Cierre de noviembre 2026</h3>
+                <span class="label">/ Abierto :</span>
+              </div>
+              <ul class="inicio-cierre-lista bf-cierre-lista">
+                <li><strong data-dato="total-propuestas">439</strong><span>Propuestas pendientes</span></li>
+                <li><strong>1</strong><span>Medio de pago sin asignar</span></li>
+                <li><strong data-dato="controles-pendientes">2</strong><span>Controles pendientes</span></li>
+              </ul>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 2 · Bandeja agrupada ===== -->
+      <section class="vista" data-vista="2" hidden aria-labelledby="t-2">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-2">Bandeja</h2>
+            <p class="panel-bajada">Ventas de Fudo de noviembre 2026. Un día se confirma entero y genera un solo asiento resumen.</p>
+          </div>
+        </header>
+
+        <nav class="acciones bf-tabs" aria-label="Qué mostrar en la bandeja">
+          <button class="btn btn-ink btn-chico" type="button" aria-current="page"><span>Para revisar (<span data-dato="total-propuestas">439</span>)</span></button>
+          <button class="btn btn-sec btn-chico" type="button" data-en-app="se muestra la vista de ya resueltos">Ya resueltos</button>
+        </nav>
+
+        <div class="bf-resumen-doble">
+          <section class="tarjeta bf-resumen-listos" aria-labelledby="t-res-listos">
+            <p class="label">/ Días listos :</p>
+            <p class="bf-cifra" id="t-res-listos"><strong data-dato="dias-listos">22</strong><span>días</span></p>
+            <p class="ayuda"><span data-dato="ventas-listos">332</span> ventas · <strong data-dato="total-listos">$ 0,00</strong></p>
+            <p class="ayuda bf-sel-info"><strong id="bf2-sel-dias">22</strong> días seleccionados · <span id="bf2-sel-ventas">332</span> ventas · <strong id="bf2-sel-total">$ 0,00</strong></p>
+            <div class="acciones-resultado">
+              <button class="btn btn-fuego" type="button" id="bf2-elegir" data-ir="8">Elegir días y confirmar</button>
+            </div>
+          </section>
+          <section class="tarjeta bf-resumen-frenados" aria-labelledby="t-res-frenados">
+            <p class="label">/ Días frenados :</p>
+            <p class="bf-cifra" id="t-res-frenados"><strong data-dato="dias-frenados">8</strong><span>días</span></p>
+            <p class="ayuda"><span data-dato="ventas-frenados">98</span> ventas · <strong data-dato="total-frenados">$ 0,00</strong> · 5 motivos</p>
+            <p class="ayuda">Van aparte y se resuelven por grupo: un día con algo pendiente no frena a los demás.</p>
+            <div class="acciones-resultado">
+              <button class="btn btn-sec" type="button" data-ir="4">Ver lo frenado</button>
+            </div>
+          </section>
+        </div>
+
+        <section class="tarjeta bf-tabla-dias" aria-labelledby="t-dias-listos">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ Bandeja agrupada :</p>
+              <h3 id="t-dias-listos">Días listos para confirmar</h3>
+            </div>
+            <span class="etiqueta">Una fila por día</span>
+          </div>
+          <div class="tabla-scroll">
+            <table class="tabla bf-tabla tabla-movil">
+              <thead>
+                <tr>
+                  <th class="bf-col-check"><input type="checkbox" id="bf2-todos" aria-label="Elegir todos los días listos"></th>
+                  <th>Día</th>
+                  <th class="num">Ventas</th>
+                  <th class="num">Total</th>
+                  <th>Por medio de pago</th>
+                  <th><span class="sr">Detalle</span></th>
+                </tr>
+              </thead>
+              <tbody id="bf-dias-listos"></tbody>
+            </table>
+          </div>
+          <p class="ayuda">Seleccioná los días que quieras aprobar. Antes de confirmar vas a ver la cantidad de días, ventas y total.</p>
+        </section>
+
+        <section class="tarjeta bf-otras-propuestas" aria-labelledby="t-otras-propuestas">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ Resto de la bandeja :</p>
+              <h3 id="t-otras-propuestas">Gastos y movimientos de caja · quedan como hoy</h3>
+            </div>
+            <span class="etiqueta" data-dato="otras-resumen">8 gastos · 1 movimiento</span>
+          </div>
+          <p class="ayuda">No entran en la agrupación por día ni en la confirmación en lote. Se revisan en sus propias tarjetas, de a una, como hoy.</p>
+          <ul class="bf-otras-lista">
+            <li>
+              <div><strong>Gastos de Fudo</strong><span><span data-dato="gastos-cantidad">8</span> gastos pagados de Caja esperando revisión</span></div>
+              <button class="enlace-boton" type="button" data-en-app="se abre la tarjeta del gasto, como hoy">Ver propuesta</button>
+            </li>
+            <li>
+              <div><strong>Movimientos de caja</strong><span><span data-dato="movimientos-cantidad">1</span> retiro del titular esperando revisión</span></div>
+              <button class="enlace-boton" type="button" data-en-app="se abre la tarjeta del movimiento de caja, como hoy">Ver propuesta</button>
+            </li>
+          </ul>
+          <p class="ayuda">Con las 430 ventas de Fudo suman las 439 propuestas pendientes de la bandeja.</p>
+        </section>
+      </section>
+
+      <!-- ===== 3 · Un día abierto ===== -->
+      <section class="vista" data-vista="3" hidden aria-labelledby="t-3">
+        <button class="enlace-boton bf-volver" type="button" data-ir="2">← Volver a la bandeja</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-3"><span id="bf-dia-titulo">Viernes 13 de noviembre de 2026</span></h2>
+            <p class="panel-bajada"><strong id="bf-dia-resumen">15 ventas</strong> · <span id="bf-dia-total">$ 0,00</span> · <span class="etiqueta etiqueta-fuego" id="bf-dia-estado">Listo para confirmar</span></p>
+          </div>
+          <div class="acciones-resultado" id="bf-dia-acciones"></div>
+        </header>
+        <section class="tarjeta bf-dia-desvio" id="bf-dia-desvio" hidden aria-label="Aviso de desvío de Mercado Pago"></section>
+        <div class="bf-resumen-medios" id="bf-dia-medios"></div>
+        <section class="tarjeta bf-tabla-dias" aria-labelledby="t-ventas-dia">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ Ventas del día :</p>
+              <h3 id="t-ventas-dia">Ventas de la fecha</h3>
+            </div>
+            <span class="label" id="bf-dia-paginacion-info"></span>
+          </div>
+          <div class="tabla-scroll">
+            <table class="tabla bf-tabla tabla-movil">
+              <thead><tr><th>Hora</th><th>Venta</th><th>Medio</th><th class="num">Propina</th><th class="num">Importe</th></tr></thead>
+              <tbody id="bf-dia-filas"></tbody>
+            </table>
+          </div>
+          <div class="bf-paginacion" aria-label="Páginas de ventas del día">
+            <button class="btn btn-sec btn-chico" type="button" id="bf-dia-anterior">Anterior</button>
+            <div class="bf-paginas" id="bf-dia-paginas"></div>
+            <button class="btn btn-sec btn-chico" type="button" id="bf-dia-siguiente">Siguiente</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 4 · Lo frenado, agrupado por motivo ===== -->
+      <section class="vista" data-vista="4" hidden aria-labelledby="t-4">
+        <button class="enlace-boton bf-volver" type="button" data-ir="2">← Volver a la bandeja</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-4">Lo frenado</h2>
+            <p class="panel-bajada"><strong><span data-dato="dias-frenados">8</span> días</strong> y <strong><span data-dato="ventas-frenados">98</span> ventas</strong> están aparte porque tienen algo para resolver. Se agrupan por motivo y lo que comparte respuesta se resuelve en grupo. Las propinas en efectivo no se registran; los desvíos son avisos que se confirman de a un día.</p>
+          </div>
+        </header>
+        <div class="bf-motivos" id="bf-bloqueados"></div>
+      </section>
+
+      <!-- ===== 5 · Configuración de Fudo ===== -->
+      <section class="vista" data-vista="5" hidden aria-labelledby="t-5">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Configuración · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-5">Configuración de Fudo</h2>
+            <p class="panel-bajada">Asigná adónde va cada medio que aparece en las ventas de Fudo. Lo que falta asignar va primero y los medios ya asignados se pueden cambiar.</p>
+          </div>
+        </header>
+
+        <section class="aviso aviso-fuego bf-aviso-falta" aria-label="Falta asignar un medio de pago">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3>Falta asignar 1 medio: Efectivo mostrador</h3>
+            <p>Frena <strong>2 días</strong> y <strong>24 ventas</strong> en la bandeja. Las ventas de esos días quedan esperando hasta que tenga destino y canal.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta bf-medio-pendiente" aria-labelledby="t-pendiente">
+          <div class="bf-medio-cab">
+            <div>
+              <p class="label">/ Falta asignar :</p>
+              <h3 id="t-pendiente">Efectivo mostrador</h3>
+              <p class="ayuda">Aparece en las ventas de Fudo. Elegí el destino y el canal.</p>
+            </div>
+            <span class="etiqueta etiqueta-fuego">Esperando asignación</span>
+          </div>
+          <div class="bf-campos">
+            <div class="campo">
+              <label for="destino-mostrador">Destino</label>
+              <select id="destino-mostrador">
+                <option value="">Elegí un destino</option>
+                <option value="cuenta_corriente_clientes">Cuenta corriente de clientes (subcuenta por persona)</option>
+                <option value="consumo_interno">Consumo interno al costo (Publicidad / CMV)</option>
+                <optgroup label="Efectivo">
+                  <option value="1.1.01.01">1.1.01.01 · Efectivo en poder (caja)</option>
+                </optgroup>
+                <optgroup label="Cuentas a acreditar">
+                  <option value="1.1.01.06.01">1.1.01.06.01 · Payway a acreditar</option>
+                  <option value="1.1.01.06.02">1.1.01.06.02 · Getnet a acreditar</option>
+                  <option value="1.1.01.06.03">1.1.01.06.03 · Nave a acreditar</option>
+                  <option value="1.1.01.06.04">1.1.01.06.04 · Mercado Pago Delivery a acreditar</option>
+                  <option value="1.1.01.06.05">1.1.01.06.05 · PedidosYa a acreditar</option>
+                  <option value="1.1.01.06.06">1.1.01.06.06 · Rappi a acreditar</option>
+                  <option value="1.1.01.06.07">1.1.01.06.07 · Uber Eats a acreditar</option>
+                  <option value="1.1.01.06.50">1.1.01.06.50 · Mercado Pago QR y Point a acreditar</option>
+                </optgroup>
+                <optgroup label="Bancos">
+                  <option value="1.1.02">1.1.02 · Banco – cuenta corriente (ejemplo)</option>
+                </optgroup>
+                <optgroup label="Cuenta disponible de Mercado Pago">
+                  <option value="1.1.01.03.50">1.1.01.03.50 · Mercado Pago disponible</option>
+                </optgroup>
+              </select>
+            </div>
+            <div class="campo">
+              <label for="canal-mostrador">Canal</label>
+              <select id="canal-mostrador">
+                <option value="">Elegí un canal</option>
+                <option value="salon">Salón</option>
+                <option value="delivery">Delivery</option>
+              </select>
+            </div>
+            <button class="btn btn-ink" type="button" data-en-app="se guarda el destino y el canal del medio">Guardar</button>
+          </div>
+        </section>
+
+        <section class="tarjeta bf-guia" aria-labelledby="t-guia">
+          <p class="label">/ Guía de destino :</p>
+          <h3 id="t-guia">A qué cuenta va cada medio</h3>
+          <ul class="bf-guia-lista" id="bf-guia-5"></ul>
+        </section>
+
+        <section class="tarjeta bf-medios-asignados" aria-labelledby="t-asignados">
+          <p class="label">/ Medios ya asignados :</p>
+          <h3 id="t-asignados">Los que ya tienen destino</h3>
+          <ul class="bf-medios-lista" id="bf-config-5"></ul>
+        </section>
+
+        <div class="acciones bf-config-pie">
+          <button class="btn btn-sec" type="button" data-ir="2">Volver a la bandeja</button>
+          <button class="btn btn-sec" type="button" data-en-app="se abre Importar Fudo">Importar archivos de Fudo</button>
+        </div>
+      </section>
+
+      <!-- ===== 6 · Configuración de Fudo con cuenta disponible elegida ===== -->
+      <section class="vista" data-vista="6" hidden aria-labelledby="t-6">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Configuración · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-6">Configuración de Fudo</h2>
+            <p class="panel-bajada">Asigná adónde va cada medio que aparece en las ventas de Fudo. Lo que falta asignar va primero y los medios ya asignados se pueden cambiar.</p>
+          </div>
+        </header>
+
+        <section class="aviso aviso-fuego bf-aviso-falta" aria-label="Falta asignar un medio de pago">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3>Falta asignar 1 medio: Efectivo mostrador</h3>
+            <p>Frena <strong>2 días</strong> y <strong>24 ventas</strong> en la bandeja. Las ventas de esos días quedan esperando hasta que tenga destino y canal.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta bf-medio-pendiente" aria-labelledby="t-pendiente-6">
+          <div class="bf-medio-cab">
+            <div>
+              <p class="label">/ Falta asignar :</p>
+              <h3 id="t-pendiente-6">Efectivo mostrador</h3>
+              <p class="ayuda">Aparece en las ventas de Fudo. Elegí el destino y el canal.</p>
+            </div>
+            <span class="etiqueta etiqueta-fuego">Esperando asignación</span>
+          </div>
+          <div class="bf-campos">
+            <div class="campo">
+              <label for="destino-mostrador-6">Destino</label>
+              <select id="destino-mostrador-6">
+                <option value="">Elegí un destino</option>
+                <option value="cuenta_corriente_clientes">Cuenta corriente de clientes (subcuenta por persona)</option>
+                <option value="consumo_interno">Consumo interno al costo (Publicidad / CMV)</option>
+                <optgroup label="Efectivo">
+                  <option value="1.1.01.01">1.1.01.01 · Efectivo en poder (caja)</option>
+                </optgroup>
+                <optgroup label="Cuentas a acreditar">
+                  <option value="1.1.01.06.01">1.1.01.06.01 · Payway a acreditar</option>
+                  <option value="1.1.01.06.02">1.1.01.06.02 · Getnet a acreditar</option>
+                  <option value="1.1.01.06.03">1.1.01.06.03 · Nave a acreditar</option>
+                  <option value="1.1.01.06.04">1.1.01.06.04 · Mercado Pago Delivery a acreditar</option>
+                  <option value="1.1.01.06.05">1.1.01.06.05 · PedidosYa a acreditar</option>
+                  <option value="1.1.01.06.06">1.1.01.06.06 · Rappi a acreditar</option>
+                  <option value="1.1.01.06.07">1.1.01.06.07 · Uber Eats a acreditar</option>
+                  <option value="1.1.01.06.50">1.1.01.06.50 · Mercado Pago QR y Point a acreditar</option>
+                </optgroup>
+                <optgroup label="Bancos">
+                  <option value="1.1.02">1.1.02 · Banco – cuenta corriente (ejemplo)</option>
+                </optgroup>
+                <optgroup label="Cuenta disponible de Mercado Pago">
+                  <option value="1.1.01.03.50">1.1.01.03.50 · Mercado Pago disponible</option>
+                </optgroup>
+              </select>
+            </div>
+            <div class="campo">
+              <label for="canal-mostrador-6">Canal</label>
+              <select id="canal-mostrador-6">
+                <option value="">Elegí un canal</option>
+                <option value="salon">Salón</option>
+                <option value="delivery">Delivery</option>
+              </select>
+            </div>
+            <button class="btn btn-ink" type="button" data-en-app="se guarda el destino y el canal del medio">Guardar</button>
+          </div>
+        </section>
+
+        <section class="tarjeta bf-guia" aria-labelledby="t-guia-6">
+          <p class="label">/ Guía de destino :</p>
+          <h3 id="t-guia-6">A qué cuenta va cada medio</h3>
+          <ul class="bf-guia-lista" id="bf-guia-6"></ul>
+        </section>
+
+        <section class="tarjeta bf-medios-asignados" aria-labelledby="t-asignados-6">
+          <p class="label">/ Medios ya asignados :</p>
+          <h3 id="t-asignados-6">Los que ya tienen destino</h3>
+          <ul class="bf-medios-lista" id="bf-config-6"></ul>
+        </section>
+
+        <div class="acciones bf-config-pie">
+          <button class="btn btn-sec" type="button" data-ir="2">Volver a la bandeja</button>
+          <button class="btn btn-sec" type="button" data-en-app="se abre Importar Fudo">Importar archivos de Fudo</button>
+        </div>
+      </section>
+
+      <!-- ===== 7 · Propinas revisadas en grupo ===== -->
+      <section class="vista" data-vista="7" hidden aria-labelledby="t-7">
+        <button class="enlace-boton bf-volver" type="button" data-ir="4">← Volver a lo frenado</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Lo frenado · Propinas :</p>
+            <h2 class="pantalla-titulo" id="t-7">Revisar propinas en grupo</h2>
+            <p class="panel-bajada"><strong><span data-dato="tips-cantidad">5</span> propinas de Mercado Pago</strong> en <strong><span data-dato="tips-dias">2</span> días</strong> comparten una misma respuesta. Solo entran las ventas cobradas por Mercado Pago. Las de otros medios quedan aparte y las de efectivo no se registran.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta bf-propinas-seccion" aria-labelledby="t-propinas-lista">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ Propinas de Mercado Pago por revisar :</p>
+              <h3 id="t-propinas-lista">Ventas cobradas por Mercado Pago</h3>
+            </div>
+            <span class="etiqueta">Total: <strong data-dato="tips-total">$ 0,00</strong></span>
+          </div>
+          <div class="tabla-scroll">
+            <table class="tabla bf-tabla tabla-movil">
+              <thead>
+                <tr>
+                  <th class="bf-col-check"><input type="checkbox" id="bf-propinas-todos" aria-label="Elegir todas las propinas de Mercado Pago"></th>
+                  <th>Día</th>
+                  <th>Venta</th>
+                  <th>Medio</th>
+                  <th class="num">Propina</th>
+                </tr>
+              </thead>
+              <tbody id="bf-propinas-filas"></tbody>
+            </table>
+          </div>
+          <p class="ayuda" id="bf-propinas-sel-info">5 seleccionadas · $ 0,00</p>
+        </section>
+
+        <section class="tarjeta bf-propinas-grupo" aria-labelledby="t-propinas-respuesta">
+          <p class="label">/ Respuesta en grupo :</p>
+          <h3 id="t-propinas-respuesta">Estas propinas no se asientan con la venta. ¿Entran por Mercado Pago?</h3>
+          <p class="ayuda">La respuesta se guarda para las <strong><span id="bf-propinas-sel-cantidad">5</span> propinas seleccionadas</strong>. Después, los <strong><span data-dato="tips-dias">2</span> días</strong> vuelven a la bandeja para confirmar si ya están listos.</p>
+          <p class="ayuda bf-propinas-fija">La propina queda registrada como deuda recién cuando confirmás su transferencia, que llega aparte en los movimientos de Mercado Pago.</p>
+          <div class="bf-opciones" role="radiogroup" aria-label="Respuesta para las propinas de Mercado Pago">
+            <label class="bf-opcion"><input type="radio" name="respuesta-propinas" value="si"> <span>Sí, entran por Mercado Pago</span></label>
+            <label class="bf-opcion"><input type="radio" name="respuesta-propinas" value="no"> <span>No sé / no: dejarlas pendientes</span></label>
+          </div>
+          <div class="acciones-resultado">
+            <button class="btn btn-ink" type="button" id="bf-propinas-guardar" disabled data-ir="2">Guardar respuesta y volver a la bandeja</button>
+          </div>
+        </section>
+
+        <div class="bf-propinas-aparte-grid">
+          <section class="tarjeta bf-propinas-aparte" aria-labelledby="t-propinas-aparte">
+            <div class="bf-propinas-cab">
+              <div>
+                <p class="label">/ Aparte, pendientes de revisión :</p>
+                <h3 id="t-propinas-aparte">Propinas que no entran en el grupo</h3>
+              </div>
+              <span class="etiqueta"><span data-dato="tips-otras-cantidad">2</span> para revisar</span>
+            </div>
+            <p class="ayuda">Las de tarjeta, delivery, cuenta corriente, anulaciones o medios mezclados no se cobran por Mercado Pago y se revisan de a una.</p>
+            <ul class="bf-lista-simple" id="bf-propinas-aparte"></ul>
+          </section>
+
+          <section class="tarjeta bf-propinas-efectivo" aria-labelledby="t-propinas-efectivo">
+            <div class="bf-propinas-cab">
+              <div>
+                <p class="label">/ Propinas en efectivo :</p>
+                <h3 id="t-propinas-efectivo">Las propinas en efectivo no se registran</h3>
+              </div>
+              <span class="etiqueta">Solo informadas</span>
+            </div>
+            <p class="ayuda">Se informan aparte y no frenan la venta ni el día. No se asientan ni cambian ningún total.</p>
+            <ul class="bf-lista-simple" id="bf-propinas-efectivo"></ul>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== 8 · Elegir días y confirmar ===== -->
+      <section class="vista" data-vista="8" hidden aria-labelledby="t-8">
+        <button class="enlace-boton bf-volver" type="button" data-ir="2">← Volver a la bandeja</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Confirmar días :</p>
+            <h2 class="pantalla-titulo" id="t-8">Elegir días y confirmar</h2>
+            <p class="panel-bajada">Un día se confirma entero y genera un solo asiento resumen. No cambia ningún número.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta bf8-resumen" aria-labelledby="t-confirmar-resumen">
+          <p class="label">/ Lo que vas a confirmar :</p>
+          <h3 id="t-confirmar-resumen"><span id="bf8-titulo">22 días elegidos</span></h3>
+          <div class="bf8-cifras">
+            <div class="bf8-cifra">
+              <span class="label">Días</span>
+              <p class="bf-cifra-grande"><strong id="bf8-dias">22</strong><span>días</span></p>
+            </div>
+            <div class="bf8-cifra">
+              <span class="label">Ventas netas de anulaciones</span>
+              <p class="bf8-num" id="bf8-ventas">332</p>
+              <small class="bf8-small">sin anulaciones en los días elegidos</small>
+            </div>
+            <div class="bf8-cifra">
+              <span class="label">Total</span>
+              <p class="bf8-num bf8-num-total" id="bf8-total">$ 0,00</p>
+            </div>
+            <div class="bf8-cifra">
+              <span class="label">Asientos</span>
+              <p class="bf8-num" id="bf8-asientos">22</p>
+              <small class="bf8-small">uno por día confirmado</small>
+            </div>
+          </div>
+          <div class="bf8-desgloses">
+            <div class="bf8-bloque">
+              <p class="label">/ Total por medio de pago :</p>
+              <ul class="bf-desglose-lista" id="bf8-por-medio"></ul>
+            </div>
+            <div class="bf8-bloque">
+              <p class="label">/ Total por canal :</p>
+              <ul class="bf-desglose-lista bf-desglose-canal" id="bf8-por-canal"></ul>
+              <div class="bf-propinas-aparte" id="bf8-propinas-aparte"></div>
+            </div>
+          </div>
+          <p class="ayuda">El total es la suma de los días elegidos. Las ventas de cada día no se confirman por separado.</p>
+        </section>
+
+        <div class="bf-confirmar-grid">
+          <section class="tarjeta bf8-dias" aria-labelledby="t-bf8-dias">
+            <div class="bf-tabla-cab">
+              <div>
+                <p class="label">/ Días elegidos :</p>
+                <h3 id="t-bf8-dias">Días a la vista</h3>
+              </div>
+              <span class="etiqueta" id="bf8-badge">10 días a la vista · 22 seleccionados</span>
+            </div>
+            <div class="tabla-scroll">
+              <table class="tabla bf-tabla tabla-movil">
+                <thead>
+                  <tr>
+                    <th class="bf-col-check"><span class="sr">Elegir</span></th>
+                    <th>Día</th>
+                    <th class="num">Ventas</th>
+                    <th class="num">Total</th>
+                  </tr>
+                </thead>
+                <tbody id="bf8-dias-filas"></tbody>
+              </table>
+            </div>
+            <p class="ayuda">Podés destildar días a la vista o volver a la bandeja para cambiar los demás.</p>
+          </section>
+
+          <section class="tarjeta bf-confirmar-visible" aria-labelledby="t-confirmar-visible">
+            <div id="bf8-ocultos"></div>
+            <div class="acciones-resultado bf8-acciones">
+              <button class="btn btn-sec" type="button" data-ir="2">Volver a la bandeja</button>
+              <button class="btn btn-fuego" type="button" id="bf8-confirmar" data-confirmar-dias="8" disabled>Confirmar <span id="bf8-confirmar-dias">22</span> días</button>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== 9 · Resultado ===== -->
+      <section class="vista" data-vista="9" hidden aria-labelledby="t-9">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Confirmar días :</p>
+            <h2 class="pantalla-titulo" id="t-9">Resultado de la confirmación</h2>
+            <p class="panel-bajada" id="bf9-bajada">Se confirmaron 22 días. Los días con algo pendiente siguen en la bandeja.</p>
+          </div>
+        </header>
+
+        <section class="aviso aviso-ok bf-resultado-ok" aria-labelledby="t-res-ok">
+          <svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>
+          <div>
+            <h3 id="t-res-ok"><span id="bf9-titulo">Se confirmaron 22 días</span></h3>
+            <p><strong id="bf9-aviso-ventas">332 ventas</strong> · <strong id="bf9-aviso-total">$ 1.435.114,83</strong>. Se creó un asiento resumen por cada día confirmado.</p>
+          </div>
+        </section>
+
+        <div class="bf-resultado-grid">
+          <section class="tarjeta bf-resultado-bloque" aria-labelledby="t-resultado-ok">
+            <p class="label">/ Confirmados :</p>
+            <p class="bf-cifra-grande" id="t-resultado-ok"><strong id="bf9-conf-dias">22</strong><span>días</span></p>
+            <p class="ayuda" id="bf9-conf-ayuda">332 ventas confirmadas en 22 asientos resumen. Nada de esto se repite al reimportar.</p>
+          </section>
+          <section class="tarjeta bf-resultado-bloque" aria-labelledby="t-resultado-no">
+            <p class="label">/ No se confirmaron :</p>
+            <p class="bf-cifra-grande" id="t-resultado-no"><strong id="bf9-noconf-dias">8</strong><span>días</span></p>
+            <p class="ayuda" id="bf9-noconf-ayuda">98 ventas siguen en la bandeja. Cada motivo dice cuántos días y ventas frena.</p>
+            <ul class="bf-resultado-motivos" id="bf-resultado-motivos"></ul>
+            <p class="ayuda" id="bf9-otras">Además siguen en la bandeja los 8 gastos y el movimiento de caja, como hoy.</p>
+          </section>
+        </div>
+
+        <div class="acciones-resultado">
+          <button class="btn btn-sec" type="button" data-ir="4">Ver lo frenado</button>
+          <button class="btn btn-ink" type="button" data-ir="2">Volver a la bandeja</button>
+        </div>
+      </section>
+
+      <!-- ===== 10 · Celular (375 px) ===== -->
+      <section class="vista" data-vista="10" hidden aria-labelledby="t-10">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Celular :</p>
+            <h2 class="pantalla-titulo" id="t-10">Celular (375 px)</h2>
+            <p class="panel-bajada">La bandeja agrupada y la confirmación se ven igual en el celular, con casillas para elegir días y los mismos totales.</p>
+          </div>
+        </header>
+        <div class="bf-celulares">
+          <div class="bf-celular-marco">
+            <div class="bf-celular-cab">Bandeja agrupada · 375 px</div>
+            <div class="bf-celular-pantalla" id="bf-mobile-bandeja"></div>
+          </div>
+          <div class="bf-celular-marco">
+            <div class="bf-celular-cab">Confirmación · 375 px</div>
+            <div class="bf-celular-pantalla" id="bf-mobile-confirmacion"></div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</main>
+
+<p class="nota-maqueta" id="nota-maqueta" role="status" aria-live="polite"></p>
+
+</body>
+</html>
