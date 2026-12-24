@@ -508,6 +508,7 @@ test('Plan de cuentas · cambio de empresa y solo lectura', async ({ page, brows
       'En solo lectura no aparecen botones de edición.').toBe(true);
     expect(await pagina.locator('.contenido').getByRole('link', { name: enlacesAlta }).count() === 0,
       'En solo lectura no aparecen enlaces de alta por tipo.').toBe(true);
+    await expect(pagina.getByRole('link', { name: 'Nueva cuenta por tipo', exact: true })).toHaveCount(0);
     await pagina.getByLabel('Buscar', { exact: true }).fill('alquiler');
     await expect(pagina.getByRole('button', { name: /Alquiler inventado/ })).toBeVisible();
     await pagina.getByRole('button', { name: /Alquiler inventado/ }).click();
@@ -556,33 +557,67 @@ test('Plan de cuentas · cambio de empresa y solo lectura', async ({ page, brows
   }
 });
 
-test('Plan de cuentas · ítem oculto en Personalizar menú', async ({ page }) => {
+test('Plan de cuentas · fijo en Configuración y fuera de Personalizar menú', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const { token, libro_id: libroId } = await prepararNegocio(page);
   const menu = page.getByRole('navigation', { name: 'Menú del negocio' });
   await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
-  await expect(page.locator('[data-item="plan-cuentas"]')).toBeVisible();
-  await page.getByRole('button', { name: 'Ocultar Plan de cuentas', exact: true }).click();
-  if (await page.getByRole('dialog').count() > 0) {
-    await page.getByRole('dialog').getByRole('button', { name: 'Ocultar igual' }).click();
-  }
-  await expect(page.getByRole('status')).toContainText('Plan de cuentas: oculto en el menú');
-  await expect(page.locator('[data-item="plan-cuentas"]')).toHaveText('Mostrar');
+  await expect(page.getByRole('heading', { name: 'Personalizar menú', exact: true })).toBeVisible();
+  const enMenu = await menu.getByRole('link', { name: 'Plan de cuentas', exact: true }).count();
+  expect(enMenu > 0, 'Plan de cuentas queda fijo y visible en el menú.').toBe(true);
+  const enPersonalizar = await page.locator('[data-item="plan-cuentas"]').count();
+  expect(enPersonalizar === 0, 'Plan de cuentas no se ofrece en Personalizar menú.').toBe(true);
+  await expect(page.locator('.personalizar-menu').getByText('Plan de cuentas', { exact: true })).toHaveCount(0);
 
-  await page.goto(`/plan-de-cuentas?libro=${libroId}`);
-  await expect(page.getByRole('heading', { name: 'Plan de cuentas', exact: true })).toBeVisible();
-  expect(await menu.getByRole('link', { name: 'Plan de cuentas', exact: true }).count() > 0,
-    'El ítem Plan de cuentas desaparece del menú cuando se oculta en Personalizar menú.').toBe(false);
+  const configuracion = menu.locator('section').filter({ has: page.getByRole('heading', { name: 'CONFIGURACIÓN' }) });
+  await expect(configuracion.getByRole('link')).toHaveText([
+    'Medios de pago', 'Plan de cuentas', 'Sucursales y turnos', 'Personalizar menú',
+  ]);
+  const contabilidad = menu.locator('section').filter({ has: page.getByRole('heading', { name: 'CONTABILIDAD Y REPORTES' }) });
+  await expect(contabilidad.getByRole('link', { name: 'Plan de cuentas', exact: true })).toHaveCount(0);
+  await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toHaveCount(0);
 
-  // Una empresa con un menú personalizado anterior conserva lo oculto y ve el ítem nuevo.
+  // Una empresa con un menú personalizado anterior conserva lo oculto y ve el ítem fijo en Configuración.
   await escribir(page, token, 'put', `/api/v1/libros/${libroId}/menu`, { items_ocultos: ['ia'] });
   await page.reload();
-  await expect(menu.getByRole('link', { name: 'Plan de cuentas', exact: true })).toBeVisible();
-  await expect(menu.getByText('Inteligencia artificial', { exact: true })).toHaveCount(0);
+  const enConfiguracion = configuracion.getByRole('link', { name: 'Plan de cuentas', exact: true });
+  await expect(enConfiguracion).toBeVisible();
+  await expect(enConfiguracion).toHaveAttribute('href', `/plan-de-cuentas?libro=${libroId}`);
+  await expect(menu.getByText('Inteligencia artificial', { exact: true }),
+    'Inteligencia artificial sigue oculta cuando el menú la oculta.').toHaveCount(0);
+  await enConfiguracion.click();
+  await expect(page).toHaveURL(new RegExp(`/plan-de-cuentas\\?libro=${libroId}`));
+  await expect(page.getByRole('heading', { name: 'Plan de cuentas', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Plan de cuentas', exact: true })).toHaveAttribute('aria-current', 'page');
+});
 
-  await escribir(page, token, 'put', `/api/v1/libros/${libroId}/menu`, { items_ocultos: [] });
-  await page.reload();
-  await expect(menu.getByRole('link', { name: 'Plan de cuentas', exact: true })).toBeVisible();
+test('Plan de cuentas · acceso general al alta por tipo, vuelta y menú activo', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { token, libro_id: libroId } = await prepararNegocio(page);
+  await operar(page, token, 'crear_cuenta', {
+    libro_id: libroId, tipo_cuenta: 'plataforma_delivery', nombre: 'Delivery previo inventado', moneda: 'ARS',
+  });
+  const menu = page.getByRole('navigation', { name: 'Menú del negocio' });
+  await page.goto(`/plan-de-cuentas?libro=${libroId}`);
+  await expect(page.getByRole('heading', { name: 'Plan de cuentas', exact: true })).toBeVisible();
+  const acceso = page.locator('.plan-cabecera').getByRole('link', { name: 'Nueva cuenta por tipo', exact: true });
+  await expect(acceso).toBeVisible();
+  await expect(acceso).toHaveAttribute('href', `/configuracion/cuentas/nueva?libro=${libroId}`);
+  const porRubro = page.getByRole('link', { name: 'Nueva cuenta por tipo en 1.1.01.06 Saldos a liquidar' });
+  await page.getByLabel('Buscar', { exact: true }).fill('saldos a liquidar');
+  await expect(porRubro).toBeVisible();
+  await expect(porRubro).toHaveText('Nueva cuenta por tipo');
+  await page.getByLabel('Buscar', { exact: true }).fill('');
+  await expect(page.getByRole('button', { name: 'Agregar cuenta en 5.3 Gastos de funcionamiento' })).toBeVisible();
+
+  await acceso.click();
+  await expect(page).toHaveURL(new RegExp(`/configuracion/cuentas/nueva\\?libro=${libroId}`));
+  await expect(page.getByRole('heading', { name: 'Nueva cuenta', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Plan de cuentas', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Cancelar', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/plan-de-cuentas\\?libro=${libroId}`));
+  await expect(page.getByRole('heading', { name: 'Plan de cuentas', exact: true })).toBeVisible();
 });
 
 test('Plan de cuentas · acciones del dueño: renombrar, desactivar, reactivar y agregar', async ({ page }, info) => {
@@ -713,8 +748,8 @@ test('Plan de cuentas · acciones del dueño: renombrar, desactivar, reactivar y
   await expect(filaNueva).toContainText('Resultado: Administrativos');
   await filaNueva.click();
   await expect(page.getByRole('heading', { name: nombreNueva, exact: true })).toBeFocused();
-  await expect(page.getByRole('link', { name: 'Nueva cuenta por tipo', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Agregar una cuenta|Agregar cuenta/i })).toHaveCount(0);
+  await expect(page.locator('.plan-detalle-cab').getByRole('link', { name: 'Nueva cuenta por tipo', exact: true })).toHaveCount(0);
+  await expect(page.locator('.plan-detalle-cab').getByRole('button', { name: /Agregar una cuenta|Agregar cuenta/i })).toHaveCount(0);
   for (const [ancho, tema] of [[1280, 'claro'], [1280, 'oscuro'], [390, 'claro'], [390, 'oscuro']] as const) {
     await page.setViewportSize({ width: ancho, height: ancho === 1280 ? 900 : 844 });
     await ponerTema(page, tema);
@@ -739,14 +774,14 @@ test('Plan de cuentas · acciones del dueño: renombrar, desactivar, reactivar y
   await page.setViewportSize({ width: 1280, height: 900 });
   await ponerTema(page, 'claro');
   await page.getByRole('button', { name: 'Ver detalle de 1.1.01.06 Saldos a liquidar' }).click();
-  const linkAltaTipo = page.getByRole('link', { name: 'Nueva cuenta por tipo', exact: true });
+  const linkAltaTipo = page.locator('.plan-detalle-cab').getByRole('link', { name: 'Nueva cuenta por tipo', exact: true });
   await expect(linkAltaTipo).toHaveAttribute('href', `/configuracion/cuentas/nueva?libro=${libroId}`);
-  await expect(page.getByRole('button', { name: /Agregar una cuenta|Agregar cuenta/i })).toHaveCount(0);
+  await expect(page.locator('.plan-detalle-cab').getByRole('button', { name: /Agregar una cuenta|Agregar cuenta/i })).toHaveCount(0);
   await page.getByRole('button', { name: '← Volver al plan de cuentas' }).click();
   await page.getByLabel('Buscar', { exact: true }).fill('proveedores');
   await page.getByRole('button', { name: 'Ver detalle de 2.1.01.01 Proveedores' }).click();
-  await expect(page.getByRole('link', { name: 'Nueva cuenta por tipo', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Agregar una cuenta|Agregar cuenta/i })).toHaveCount(0);
+  await expect(page.locator('.plan-detalle-cab').getByRole('link', { name: 'Nueva cuenta por tipo', exact: true })).toHaveCount(0);
+  await expect(page.locator('.plan-detalle-cab').getByRole('button', { name: /Agregar una cuenta|Agregar cuenta/i })).toHaveCount(0);
 });
 
 test('Plan de cuentas · motivos de desactivación y reactivación', async ({ page }, info) => {

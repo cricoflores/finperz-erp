@@ -19,7 +19,7 @@ type Unidad = { singular: string; plural: string; femenino?: boolean };
 function unidadDe(clave: string): Unidad {
   if (clave === 'arqueo') return { singular: 'arqueo', plural: 'arqueos' };
   if (clave === 'fudo' || clave === 'importar-planilla') return { singular: 'propuesta', plural: 'propuestas', femenino: true };
-  if (clave === 'diario' || clave === 'mayor' || clave === 'resultado' || clave === 'plan-cuentas') return { singular: 'asiento', plural: 'asientos' };
+  if (clave === 'diario' || clave === 'mayor' || clave === 'resultado') return { singular: 'asiento', plural: 'asientos' };
   return { singular: 'movimiento', plural: 'movimientos' };
 }
 

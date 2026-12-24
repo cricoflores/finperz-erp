@@ -12,13 +12,13 @@ export const ITEMS_MENU_OCULTABLES = [
   'compras', 'arqueo', 'financieros-varios',
   'pos',
   'productos-reventa', 'productos-fabricacion',
-  'diario', 'mayor', 'resultado', 'plan-cuentas',
+  'diario', 'mayor', 'resultado',
   'fudo', 'importar-planilla', 'imp-bancos',
   'ia', 'agentes',
 ] as const;
 
 export const ITEMS_MENU_RESERVADOS = [
-  'inicio', 'bandeja', 'cierre', 'medios-pago', 'nueva-cuenta', 'sucursales-turnos', 'personalizar-menu',
+  'inicio', 'bandeja', 'cierre', 'medios-pago', 'plan-cuentas', 'sucursales-turnos', 'personalizar-menu',
 ] as const;
 
 export type ItemMenuOcultable = (typeof ITEMS_MENU_OCULTABLES)[number];
@@ -121,7 +121,7 @@ export function consultarMenuEmpresa(usuario: ActorOperacion, libro: string): Pr
           cantidad_movimientos: datos.cantidad_movimientos,
           tiene_datos: datos.cantidad_movimientos > 0 || BigInt(datos.saldo_centavos) !== 0n,
         };
-      } else if (clave === 'diario' || clave === 'mayor' || clave === 'resultado' || clave === 'plan-cuentas') {
+      } else if (clave === 'diario' || clave === 'mayor' || clave === 'resultado') {
         uso[clave] = desdeConteo(fila.asientos);
       } else if (clave === 'arqueo') {
         uso[clave] = desdeConteo(fila.arqueos);
@@ -133,6 +133,8 @@ export function consultarMenuEmpresa(usuario: ActorOperacion, libro: string): Pr
         uso[clave] = desdeConteo(0);
       }
     }
-    return { libro_id: libroId, items_ocultos: fila.items_ocultos ?? [], uso_por_item: uso };
+    const ocultosValidos = (fila.items_ocultos ?? []).filter((clave): clave is ItemMenuOcultable =>
+      (ITEMS_MENU_OCULTABLES as readonly string[]).includes(clave));
+    return { libro_id: libroId, items_ocultos: ocultosValidos, uso_por_item: uso };
   });
 }

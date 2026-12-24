@@ -164,7 +164,7 @@ test('M4 (#245) · ocultar sin datos, avisos de saldo y movimientos, Escape, foc
   await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
   await expect(page.getByRole('heading', { name: 'Personalizar menú' })).toBeVisible();
   await expect(page.locator('.contenido .etiqueta').first()).toContainText('Café Ejemplo');
-  await expect(page.locator('[data-item]')).toHaveCount(23);
+  await expect(page.locator('[data-item]')).toHaveCount(22);
   await expect(page.getByRole('button', { name: 'Mostrar todo' })).toHaveCount(0);
   await expect(page.locator('[data-item="cajas"]').locator('xpath=..')).toContainText('Mis tenencias · Tiene saldo');
   await expect(page.locator('[data-item="plataformas-cobro"]').locator('xpath=..')).toContainText('Mis tenencias · Tiene saldo');
@@ -618,6 +618,63 @@ test('M4 (#245) · avisos: «Saldo actual», «Saldo actual a pagar» y singular
   await page.getByRole('button', { name: 'Ocultar Fudo' }).click();
   await expect(page.getByRole('dialog')).toContainText('2 propuestas registradas.');
   await page.keyboard.press('Escape');
+});
+
+test('#305 · empresa que ya tenía Plan de cuentas oculto lo vuelve a ver y puede guardar el menú', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { libro_id: libroId } = await prepararNegocio(page);
+  const token = await tokenDePrueba(page);
+  const menu = page.getByRole('navigation', { name: 'Menú del negocio' });
+  const guardar = await page.request.put(`/api/v1/libros/${libroId}/menu`, {
+    headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() }, data: { items_ocultos: ['ia'] },
+  });
+  expect(guardar.status()).toBe(200);
+  await conPostgres(async (bd) => {
+    await bd`alter table public.menu_empresa drop constraint menu_empresa_items_validos`;
+    await bd`update public.menu_empresa set items_ocultos = array['plan-cuentas', 'ia'] where libro_id = ${libroId}`;
+  });
+  try {
+    await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
+    await expect(page.getByRole('heading', { name: 'Personalizar menú', exact: true })).toBeVisible();
+    await expect(page.locator('[data-item="plan-cuentas"]')).toHaveCount(0);
+    await expect(page.locator('.personalizar-menu').getByText('Plan de cuentas', { exact: true })).toHaveCount(0);
+    const configuracion = menu.locator('section').filter({ has: page.getByRole('heading', { name: 'CONFIGURACIÓN' }) });
+    await expect(configuracion.getByRole('link', { name: 'Plan de cuentas', exact: true })).toBeVisible();
+    await expect(configuracion.getByRole('link', { name: 'Nueva cuenta', exact: true })).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Ocultar Arqueos de caja' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Ocultar igual' }).click();
+    await expect(page.getByRole('status')).toContainText('Arqueos de caja: oculto en el menú');
+    expect(await leerOcultos(page, libroId, token)).toEqual(['ia', 'arqueo']);
+  } finally {
+    await conPostgres(async (bd) => {
+      await bd`update public.menu_empresa set items_ocultos = array_remove(items_ocultos, 'plan-cuentas') where libro_id = ${libroId}`;
+      await bd`alter table public.menu_empresa add constraint menu_empresa_items_validos check (finperz_privado.items_menu_validos(items_ocultos))`;
+    });
+  }
+  const configuracion = menu.locator('section').filter({ has: page.getByRole('heading', { name: 'CONFIGURACIÓN' }) });
+  await expect(configuracion.getByRole('link', { name: 'Plan de cuentas', exact: true })).toBeVisible();
+  await page.goto(`/plan-de-cuentas?libro=${libroId}`);
+  await expect(page.getByRole('heading', { name: 'Plan de cuentas', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Plan de cuentas', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toHaveCount(0);
+});
+
+test('#305 · la acción de guardar solo descarta plan-cuentas y rechaza claves desconocidas', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { libro_id: libroId } = await prepararNegocio(page);
+  await page.goto(`/configuracion/personalizar-menu?libro=${libroId}`);
+  const accion = accionGuardarMenu();
+  const token = await tokenDePrueba(page);
+  const vieja = await llamarGuardarDirecto(page, accion, libroId, ['plan-cuentas', 'ia']);
+  expect(vieja.status()).toBe(200);
+  expect(await vieja.text()).toContain('"ok":true');
+  expect(await leerOcultos(page, libroId, token)).toEqual(['ia']);
+  const invalida = await llamarGuardarDirecto(page, accion, libroId, ['no-existe']);
+  expect(invalida.status()).toBe(200);
+  expect(await invalida.text()).toContain('"ok":false');
+  expect(await invalida.text()).toContain('no existe en el catálogo del menú');
+  expect(await leerOcultos(page, libroId, token)).toEqual(['ia']);
 });
 
 test('M4 (#245) · acción de guardar directa: otro rol y sesión sin segundo factor se rechazan sin cambios', async ({ page, browser }) => {

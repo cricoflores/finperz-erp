@@ -358,6 +358,9 @@ export function MenuLateral({
 
   const activaRuta = (rutaItem: string) => {
     if (rutaItem === '/') return ruta === '/';
+    if (rutaItem === '/plan-de-cuentas' && (ruta === '/configuracion/cuentas/nueva' || ruta.startsWith('/configuracion/cuentas/nueva/'))) {
+      return true;
+    }
     return ruta === rutaItem || ruta.startsWith(`${rutaItem}/`);
   };
 

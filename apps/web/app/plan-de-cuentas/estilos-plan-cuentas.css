@@ -1,7 +1,9 @@
 /* Plan de cuentas B (#299): hoja propia, tokens de la app, claro y oscuro. */
 .plan-pagina { display: grid; gap: 20px; min-inline-size: 0; }
-.plan-cabecera { display: grid; gap: 6px; }
+.plan-cabecera { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 20px; }
+.plan-cabecera > div { display: grid; gap: 6px; min-inline-size: 0; }
 .plan-cabecera .titulo, .plan-cabecera .bajada { margin: 0; }
+.plan-cabecera .boton { min-block-size: 44px; }
 .plan-herramientas { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--piedra-raised); }
 .plan-busqueda { flex: 1 1 20rem; display: grid; gap: 6px; min-inline-size: 0; }
 .plan-busqueda label { font-size: .875rem; font-weight: 500; }
@@ -93,6 +95,7 @@
 }
 @media (max-width: 640px) {
   .plan-pagina { gap: 16px; }
+  .plan-cabecera .boton { inline-size: 100%; }
   .plan-herramientas { padding: 14px; }
   .plan-filtro { min-block-size: 44px; }
   .plan-rubro-cab .plan-toggle { min-block-size: 52px; }

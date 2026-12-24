@@ -113,7 +113,6 @@ export const SECCIONES_MENU: readonly DefinicionSeccionMenu[] = [
       it('diario', 'Libro diario', { ruta: '/movimientos', params: 'libro', icono: 'movimientos' }),
       it('mayor', 'Libro mayor', { ruta: '/mayor', params: 'mes', icono: 'mayor' }),
       it('resultado', 'Resultado', { ruta: '/resultado', params: 'mes', icono: 'resultado' }),
-      it('plan-cuentas', 'Plan de cuentas', { ruta: '/plan-de-cuentas', params: 'libro', icono: 'cuentas' }),
       fijo('cierre', 'Cierre del mes', { ruta: '/cierre', params: 'mes', icono: 'cierre' }),
     ],
   },
@@ -144,7 +143,7 @@ export const SECCIONES_MENU: readonly DefinicionSeccionMenu[] = [
     id: 'configuracion', titulo: 'Configuración', fija: true,
     nodos: [
       fijo('medios-pago', 'Medios de pago', { ruta: '/configuracion/medios-pago', params: 'libro', icono: 'medios' }),
-      fijo('nueva-cuenta', 'Nueva cuenta', { ruta: '/configuracion/cuentas/nueva', params: 'libro', icono: 'cuenta', soloDueno: true }),
+      fijo('plan-cuentas', 'Plan de cuentas', { ruta: '/plan-de-cuentas', params: 'libro', icono: 'cuentas' }),
       fijo('sucursales-turnos', 'Sucursales y turnos', { ruta: '/configuracion/sucursales-turnos', params: 'libro', icono: 'sucursales' }),
       fijo('personalizar-menu', 'Personalizar menú', { ruta: '/configuracion/personalizar-menu', params: 'libro', icono: 'ajustar', soloDueno: true }),
     ],
