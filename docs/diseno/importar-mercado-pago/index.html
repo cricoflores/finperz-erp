@@ -132,10 +132,12 @@
   <button type="button" data-ir="4">4 · Mes cerrado</button>
   <button type="button" data-ir="5">5 · Archivo que no entra</button>
   <button type="button" data-ir="6">6 · Archivo repetido</button>
-  <button type="button" data-ir="7">7 · Cobros: vista previa</button>
-  <button type="button" data-ir="8">8 · Resumen</button>
-  <button type="button" data-ir="9">9 · Bandeja</button>
-  <button type="button" data-ir="10">10 · Celular 375 px</button>
+  <button type="button" data-ir="7">7 · Cobros: cuenta y archivo</button>
+  <button type="button" data-ir="8">8 · Cobros: vista previa</button>
+  <button type="button" data-ir="9">9 · Diferencias con Fudo</button>
+  <button type="button" data-ir="10">10 · Resumen</button>
+  <button type="button" data-ir="11">11 · Bandeja</button>
+  <button type="button" data-ir="12">12 · Celular 375 px</button>
 </nav>
 
 <main class="pagina">
@@ -288,6 +290,7 @@
             <button class="btn btn-ink" type="button" data-ir="3">Importar movimientos</button>
             <button class="btn btn-sec" type="button" data-ir="1">Volver al inicio</button>
           </div>
+          <p class="ayuda">¿Ya tenés el reporte de cobros? <button type="button" class="enlace-boton" data-ir="7">Subirlo primero</button></p>
           <p class="ayuda">Se aceptan CSV y Excel. Si el saldo inicial más los movimientos no da el saldo final, no se importa nada y se muestra la diferencia. Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
         </section>
 
@@ -365,7 +368,7 @@
               <div class="desglose-card">
                 <strong>4</strong>
                 <span>Nuevas a la bandeja</span>
-                <small>2 cobros QR, 1 devolución y 1 cobro de Mercado Delivery. Los 4 tienen propuesta.</small>
+                <small>3 acreditaciones y 1 devolución. Los 4 tienen propuesta.</small>
               </div>
               <div class="desglose-card">
                 <strong>0</strong>
@@ -392,7 +395,7 @@
             <div class="liquidar-card liquidar-card--unica">
               <p class="label">/ Sumados hasta tener el reporte de cobros :</p>
               <p class="liquidar-monto">$ 15.726,00</p>
-              <p class="ayuda">Hasta importar el paso 2 · Cobros, las dos cuentas a liquidar se muestran sumadas: Mercado Pago (QR y Point) y Mercado Delivery. <strong>No se estima la comisión:</strong> sale del reporte de cobros, que trae el bruto, la comisión y el neto de cada cobro.</p>
+              <p class="ayuda">Hasta importar el paso 2 · Cobros, las dos cuentas a liquidar se muestran sumadas: Mercado Pago (QR y Point) y Mercado Delivery. <strong>No se estima la comisión:</strong> sale del reporte de cobros, que trae el bruto, la comisión y el neto de cada cobro. Los $ 15.726,00 incluyen las comisiones ($ 5.726,00) y la devolución ($ 10.000,00) que todavía no se restaron: salen del paso 2 · Cobros.</p>
             </div>
             <div class="acciones-paso">
               <button class="btn btn-fuego" type="button" data-ir="7">Seguir con el paso 2 · Cobros</button>
@@ -421,11 +424,11 @@
             </div>
             <div class="kpis-resumen kpis-saldos">
               <div class="kpi-tarjeta"><p class="label">/ Saldo inicial :</p><p class="kpi-numero">$ 80.000,00</p></div>
-              <div class="kpi-tarjeta"><p class="label">/ Créditos :</p><p class="kpi-numero">+$ 1.150,00</p></div>
+              <div class="kpi-tarjeta"><p class="label">/ Créditos :</p><p class="kpi-numero">+$ 1.350,00</p></div>
               <div class="kpi-tarjeta"><p class="label">/ Débitos :</p><p class="kpi-numero">−$ 30.500,00</p></div>
-              <div class="kpi-tarjeta"><p class="label">/ Saldo final :</p><p class="kpi-numero">$ 50.650,00</p></div>
+              <div class="kpi-tarjeta"><p class="label">/ Saldo final :</p><p class="kpi-numero">$ 50.850,00</p></div>
             </div>
-            <p class="ayuda">Control: $ 80.000,00 + $ 1.150,00 − $ 30.500,00 = $ 50.650,00.</p>
+            <p class="ayuda">Control: $ 80.000,00 + $ 1.350,00 − $ 30.500,00 = $ 50.850,00.</p>
           </section>
 
           <section class="tarjeta" aria-labelledby="t-desglose-3b">
@@ -440,7 +443,7 @@
               <div class="desglose-card">
                 <strong>4</strong>
                 <span>Nuevas a la bandeja</span>
-                <small>2 con propuesta: propina por el neto ($ 1.000,00) y rendimiento a Intereses ganados ($ 150,00). 2 sin propuesta: cuota de préstamo a revisar a mano y movimiento desconocido.</small>
+                <small>2 con propuesta: propina a distribuir por el importe entero ($ 1.200,00), vinculada al cobro de Mercado Delivery del 30/11 (bruto $ 12.000,00, 10 %), y rendimiento a Intereses ganados ($ 150,00). 2 sin propuesta: cuota de préstamo a revisar a mano y movimiento desconocido.</small>
               </div>
               <div class="desglose-card">
                 <strong>0</strong>
@@ -469,6 +472,30 @@
             </div>
           </section>
         </div>
+        <section class="tarjeta" aria-labelledby="t-propinas-3">
+          <div class="cab-tarjeta">
+            <div>
+              <p class="label">/ Propinas en el reporte de movimientos :</p>
+              <h3 id="t-propinas-3">Transferencia recibida, no un cobro</h3>
+            </div>
+            <span class="etiqueta">Paso 1</span>
+          </div>
+          <p class="ayuda">La propina no viene dentro del cobro: es un renglón del reporte de movimientos, una transferencia recibida a nombre del propio negocio (o con texto «Propina»), justo después de un cobro del mismo día y por un 8, 10 o 12 % de su bruto. Sin fila en Cobros y sin comisión propia. Se propone como <strong>Propina a distribuir</strong>, diciendo de qué cobro viene, por el importe entero y sin comisión. Si Fudo ya trajo esa propina, el renglón de Mercado Pago no la registra de nuevo. Nada se asienta solo.</p>
+          <div class="desglose-grid desglose-grid--dos">
+            <div class="desglose-card">
+              <p class="label">/ Detectada :</p>
+              <strong>$ 1.200,00</strong>
+              <span>Billetera Sur B · 30/11/2026 · 10 % del cobro 6010-0009</span>
+              <small>Transferencia recibida a nombre de Café Ejemplo, justo después del cobro de Mercado Delivery (bruto $ 12.000,00). Sin fila en Cobros. Se propone como «Propina a distribuir», vinculada a ese cobro, por el importe entero y sin comisión.</small>
+            </div>
+            <div class="desglose-card desglose-card--aviso">
+              <p class="label">/ Para revisar · falta una señal :</p>
+              <strong>$ 4.000,00</strong>
+              <span>Billetera Sur A · 05/11/2026 · texto «Propina»</span>
+              <small>Transferencia recibida a nombre de Café Ejemplo, dos días después del cobro de $ 40.000,00 del 03/11. No está justo después de un cobro del mismo día: queda para revisar y no se propone sola. Es un ejemplo aparte; no suma a los saldos de arriba.</small>
+            </div>
+          </div>
+        </section>
       </section>
 
       <!-- ===== 4 · PASO 1 · DÍAS DE MES CERRADO ===== -->
@@ -524,7 +551,7 @@
             <div class="desglose-card">
               <strong>4</strong>
               <span>Nuevas a la bandeja</span>
-              <small>2 cobros QR, 1 devolución y 1 cobro de Mercado Delivery.</small>
+              <small>3 acreditaciones y 1 devolución.</small>
             </div>
             <div class="desglose-card">
               <strong>0</strong>
@@ -561,17 +588,17 @@
                 <tr>
                   <td class="fecha" data-etiqueta="Día rechazado">30/10/2026</td>
                   <td class="num" data-etiqueta="Movimientos">1</td>
-                  <td data-etiqueta="Motivo">Octubre de 2026 está cerrado: no se registra nada de ese día. Si algo de octubre está mal, se corrige con una reversa en un mes abierto.</td>
+                  <td data-etiqueta="Motivo">No se registran. Si no estaban cargados por otro lado, el saldo de la billetera en el libro puede diferir del extracto en $ 500,00; se ajusta en un mes abierto.</td>
                 </tr>
                 <tr>
                   <td class="fecha" data-etiqueta="Día rechazado">31/10/2026</td>
                   <td class="num" data-etiqueta="Movimientos">1</td>
-                  <td data-etiqueta="Motivo">Octubre de 2026 está cerrado: no se registra nada de ese día. Si algo de octubre está mal, se corrige con una reversa en un mes abierto.</td>
+                  <td data-etiqueta="Motivo">No se registran. Si no estaban cargados por otro lado, el saldo de la billetera en el libro puede diferir del extracto en $ 500,00; se ajusta en un mes abierto.</td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <p class="ayuda">Los movimientos de octubre no entran a la bandeja. Los 4 movimientos nuevos de noviembre siguen su curso y se invita a seguir con el paso 2 · Cobros.</p>
+          <p class="ayuda">Los movimientos de octubre no entran a la bandeja. Los 4 movimientos nuevos de noviembre siguen su curso; para continuar, cargá el reporte de cobros en el paso 2.</p>
         </section>
 
         <section class="tarjeta" aria-labelledby="t-liquidar-4">
@@ -649,7 +676,7 @@
           <p class="migaja">Archivo elegido: <strong>ventas-fudo-noviembre-ejemplo.xlsx</strong></p>
           <div class="aviso-archivo-error" role="alert">
             <strong>No pudimos leer este archivo como reporte de movimientos de Mercado Pago.</strong>
-            <small>Revisá que sea el archivo correcto en CSV o Excel, con el resumen de saldos y la lista de movimientos; que las fechas existan; que los números de operación no vengan en notación científica; y que no supere 5 MB ni 5000 movimientos. No se importó nada.</small>
+            <small>Revisá que sea el archivo correcto en CSV o Excel, con el resumen de saldos y la lista de movimientos; que las fechas existan; que los números de operación no vengan cortados ni en formato 1,23E+11 (notación científica); y que no supere 5 MB ni 5000 movimientos. No se importó nada.</small>
           </div>
           <p class="ayuda">Si es un archivo de Fudo, se sube desde <strong>Importadores › Puntos de venta › Fudo</strong>. También frena si faltan columnas o si el reporte es de otra cuenta.</p>
         </section>
@@ -734,12 +761,76 @@
         </div>
       </section>
 
-      <!-- ===== 7 · PASO 2 · COBROS: VISTA PREVIA ===== -->
+      <!-- ===== 7 · PASO 2 · COBROS: CUENTA Y ARCHIVO ===== -->
       <section class="vista" data-vista="7" hidden aria-labelledby="t-7">
         <header class="panel-cab">
           <div>
             <p class="migaja">/ Importadores · Bancos y billeteras :</p>
             <h2 class="pantalla-titulo" id="t-7">Paso 2 · Cobros</h2>
+            <p class="panel-bajada">Elegí la cuenta de Mercado Pago y subí el reporte de cobros. Trae el bruto, la comisión, el envío, los cupones y el neto de cada cobro.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Mercado Pago">
+          <li><span class="paso-barra"></span><span class="paso-nombre">Movimientos</span></li>
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Cobros <span class="paso-marca">Ahora</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Resumen</span></li>
+        </ol>
+
+        <section class="tarjeta tarjeta-subida" aria-labelledby="t-subir-7">
+          <p class="label">/ Paso 2 · Cobros :</p>
+          <h3 id="t-subir-7">Elegí la cuenta y subí el reporte de cobros.</h3>
+
+          <fieldset class="grupo-campo">
+            <legend class="grupo-titulo">Cuenta de Mercado Pago</legend>
+            <div class="opciones-cuenta">
+              <label class="opcion-cuenta">
+                <input type="radio" name="cuenta-mp" value="a" checked>
+                <span class="caja"><strong>Billetera Sur A</strong><small>Mercado Pago · cuenta en pesos</small></span>
+              </label>
+              <label class="opcion-cuenta">
+                <input type="radio" name="cuenta-mp" value="b">
+                <span class="caja"><strong>Billetera Sur B</strong><small>Mercado Pago · cuenta en pesos</small></span>
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="grupo-campo">
+            <p class="grupo-titulo">Archivo de cobros</p>
+            <label class="zona-subida">
+              <svg class="ico ico-grande" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-importar"/></svg>
+              <strong class="solo-escritorio">Arrastrá tu archivo acá o elegilo desde tu compu.</strong>
+              <strong class="solo-movil">Elegí tu archivo.</strong>
+              <span class="small muted">CSV o Excel (.xlsx), hasta 5 MB y 5000 cobros.</span>
+              <span class="btn btn-fuego">Elegir archivo</span>
+              <input type="file" data-subida="7" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Reporte de cobros de Mercado Pago">
+            </label>
+            <p class="archivo-elegido" id="archivo-7" hidden></p>
+            <p class="ayuda" data-solo-cuenta="a">Archivo de ejemplo: <strong>reporte-cobros-billetera-sur-a-noviembre-2026.xlsx</strong>.</p>
+            <p class="ayuda" data-solo-cuenta="b" hidden>Archivo de ejemplo: <strong>reporte-cobros-billetera-sur-b-noviembre-2026.xlsx</strong>.</p>
+          </div>
+
+          <div class="acciones-paso">
+            <button class="btn btn-ink" type="button" data-ir="8">Ver la vista previa de cobros</button>
+            <button class="btn btn-sec" type="button" data-ir="2">Volver al paso 1 · Movimientos</button>
+          </div>
+          <p class="ayuda">Se aceptan CSV y Excel. La comisión lleva la fecha de aprobación del cobro; si ese mes está cerrado, se propone el primer día abierto, con aviso. Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+        </section>
+
+        <div class="aviso aviso-info" role="note">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p><strong>Las ventas no se cargan de nuevo.</strong> El reporte de cobros solo calcula la comisión de cada cobro, las devoluciones y los saldos a liquidar. Las comisiones y devoluciones quedan en la bandeja para confirmar.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 8 · PASO 2 · COBROS: VISTA PREVIA ===== -->
+      <section class="vista" data-vista="8" hidden aria-labelledby="t-8">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Bancos y billeteras :</p>
+            <h2 class="pantalla-titulo" id="t-8">Paso 2 · Cobros</h2>
             <p class="panel-bajada">Vista previa del reporte de cobros: bruto, comisión y neto. Todavía no se guardó nada de este paso.</p>
           </div>
         </header>
@@ -784,11 +875,11 @@
             </div>
           </section>
 
-          <section class="tarjeta" aria-labelledby="t-mp-7">
+          <section class="tarjeta" aria-labelledby="t-mp-8">
             <div class="cab-tarjeta">
               <div>
                 <p class="label">/ Mercado Pago · QR y Point :</p>
-                <h3 id="t-mp-7">1 cobro vigente, cruzado con un movimiento</h3>
+                <h3 id="t-mp-8">1 cobro vigente, cruzado con un movimiento</h3>
               </div>
               <span class="etiqueta etiqueta-estado-hecho">1 de 1 cruzado</span>
             </div>
@@ -825,11 +916,11 @@
             <p class="ayuda">La comisión de $ 726,00 se registra con fecha de aprobación del cobro, 03/11/2026, que está en un mes abierto.</p>
           </section>
 
-          <section class="tarjeta tarjeta-delivery" aria-labelledby="t-delivery-7">
+          <section class="tarjeta tarjeta-delivery" aria-labelledby="t-delivery-8">
             <div class="cab-tarjeta">
               <div>
                 <p class="label">/ Mercado Delivery · separado de Mercado Pago :</p>
-                <h3 id="t-delivery-7">1 cobro vigente, cruzado con un movimiento</h3>
+                <h3 id="t-delivery-8">1 cobro vigente, cruzado con un movimiento</h3>
               </div>
               <span class="etiqueta etiqueta-estado-hecho">1 de 1 cruzado</span>
             </div>
@@ -866,11 +957,11 @@
             <p class="ayuda">Mercado Delivery tiene su propia cuenta a liquidar y su comisión se registra separada de Mercado Pago. Comisión, envío y cupones van juntos a la cuenta de comisiones. Si el cobro ya había entrado contra la cuenta de Mercado Pago y sigue pendiente en la bandeja, se corrige solo; si ya está confirmado, se propone una reclasificación.</p>
           </section>
 
-          <section class="tarjeta" aria-labelledby="t-novigentes-7">
+          <section class="tarjeta" aria-labelledby="t-novigentes-8">
             <div class="cab-tarjeta">
               <div>
                 <p class="label">/ Filas que no son cobros vigentes :</p>
-                <h3 id="t-novigentes-7">Devuelto, rechazado y cancelado</h3>
+                <h3 id="t-novigentes-8">Devuelto, rechazado y cancelado</h3>
               </div>
               <span class="etiqueta">3 filas</span>
             </div>
@@ -893,7 +984,7 @@
                     <td data-etiqueta="Estado"><span class="etiqueta">Devuelto</span></td>
                     <td class="num" data-etiqueta="Bruto">$ 10.000,00</td>
                     <td class="num" data-etiqueta="Comisión y costos">$ 200,00 devuelto</td>
-                    <td data-etiqueta="Qué se hace">Cobro QR 2 después devuelto entero: vuelve el cargo y no queda comisión. Se cruza con los movimientos del 10/11 (+$ 9.800,00) y del 20/11 (−$ 9.800,00). Resta de venta $ 10.000,00 contra Saldo a liquidar Mercado Pago (QR y Point), con aviso «¿Fudo ya anuló la venta?».</td>
+                    <td data-etiqueta="Qué se hace">Cobro QR 2 después devuelto entero: vuelve el cargo y no queda comisión. Se cruza con los movimientos del 10/11 (+$ 9.800,00) y del 20/11 (−$ 9.800,00). El 20/11/2026 resta $ 10.000,00 de Ventas de salón contra Saldo a liquidar Mercado Pago (QR y Point), con aviso «¿Fudo ya anuló la venta?».</td>
                   </tr>
                   <tr>
                     <td class="fecha" data-etiqueta="Fecha">14/11/2026</td>
@@ -918,7 +1009,8 @@
           </section>
 
           <div class="acciones-resultado">
-            <button class="btn btn-fuego" type="button" data-ir="8">Importar los cobros y ver el resumen</button>
+            <button class="btn btn-fuego" type="button" data-ir="9">Importar los cobros y ver las diferencias con Fudo</button>
+            <button class="btn btn-sec" type="button" data-ir="7">Cambiar archivo de cobros</button>
             <button class="btn btn-sec" type="button" data-ir="3">Volver al paso 1 · Movimientos</button>
           </div>
         </div>
@@ -954,11 +1046,11 @@
               </div>
             </div>
           </section>
-          <section class="tarjeta tarjeta-delivery" aria-labelledby="t-delivery-7b">
+          <section class="tarjeta tarjeta-delivery" aria-labelledby="t-delivery-8b">
             <div class="cab-tarjeta">
               <div>
                 <p class="label">/ Mercado Delivery · separado de Mercado Pago :</p>
-                <h3 id="t-delivery-7b">1 cobro vigente, pendiente de acreditar</h3>
+                <h3 id="t-delivery-8b">1 cobro vigente, pendiente de acreditar</h3>
               </div>
               <span class="etiqueta etiqueta-fuego">Pendiente de acreditar</span>
             </div>
@@ -994,24 +1086,401 @@
             </dl>
             <p class="ayuda">El cobro sin movimiento se muestra como pendiente de acreditar, no como error. La comisión se registra separada de Mercado Pago.</p>
           </section>
-          <section class="tarjeta" aria-labelledby="t-sin-novigentes-7b">
+          <section class="tarjeta" aria-labelledby="t-sin-novigentes-8b">
             <p class="label">/ Filas que no son cobros vigentes :</p>
-            <h3 id="t-sin-novigentes-7b">0 en este ejemplo</h3>
+            <h3 id="t-sin-novigentes-8b">0 en este ejemplo</h3>
             <p class="ayuda">No hay filas rechazadas, canceladas ni devueltas en este ejemplo. Las ventas ya están en el libro por Fudo: este paso no carga ventas nuevas.</p>
           </section>
           <div class="acciones-resultado">
-            <button class="btn btn-fuego" type="button" data-ir="8">Importar los cobros y ver el resumen</button>
+            <button class="btn btn-fuego" type="button" data-ir="9">Importar los cobros y ver las diferencias con Fudo</button>
+            <button class="btn btn-sec" type="button" data-ir="7">Cambiar archivo de cobros</button>
             <button class="btn btn-sec" type="button" data-ir="3">Volver al paso 1 · Movimientos</button>
           </div>
         </div>
+        <section class="tarjeta" aria-labelledby="t-comision-cerrada-8">
+          <div class="cab-tarjeta">
+            <div>
+              <p class="label">/ Caso de comisión en un mes cerrado :</p>
+              <h3 id="t-comision-cerrada-8">La comisión se propone en el primer día abierto</h3>
+            </div>
+            <span class="etiqueta etiqueta-fuego">Octubre cerrado</span>
+          </div>
+          <p class="ayuda">Caso aparte con otra venta de octubre; no suma a los totales de noviembre. Cobro aprobado el <strong>30/10/2026</strong>: bruto $ 20.000,00, comisión $ 1.210,00 y neto $ 18.790,00.</p>
+          <div class="aviso" role="note">
+            <p><strong>La comisión se propone con fecha 01/11/2026</strong>, primer día abierto de noviembre, porque el mes de aprobación (octubre) está cerrado. La venta y el movimiento no cambian; la propuesta de comisión queda en la bandeja para confirmar.</p>
+          </div>
+          <dl class="desglose">
+            <div><dt>Fecha de aprobación del cobro</dt><dd>30/10/2026</dd></div>
+            <div><dt>Mes de la comisión</dt><dd>Octubre de 2026 (cerrado)</dd></div>
+            <div><dt>Fecha propuesta para la comisión</dt><dd class="destacado">01/11/2026</dd></div>
+            <div><dt>Comisiones a registrar</dt><dd>$ 1.210,00</dd></div>
+          </dl>
+        </section>
+
       </section>
 
-      <!-- ===== 8 · PASO 3 · RESUMEN ===== -->
-      <section class="vista" data-vista="8" hidden aria-labelledby="t-8">
+      <!-- ===== 9 · PASO 2 · DIFERENCIAS CON FUDO ===== -->
+      <section class="vista" data-vista="9" hidden aria-labelledby="t-9">
         <header class="panel-cab">
           <div>
             <p class="migaja">/ Importadores · Bancos y billeteras :</p>
-            <h2 class="pantalla-titulo" id="t-8">Paso 3 · Resumen</h2>
+            <h2 class="pantalla-titulo" id="t-9">Diferencias con Fudo</h2>
+            <p class="panel-bajada">Paso 2 · Cobros. Una fila por día y billetera: qué falta y qué sobra contra lo que cargó Fudo.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Mercado Pago">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Movimientos <span class="paso-marca">Hecho</span></span></li>
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Cobros <span class="paso-marca">Ahora</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Resumen</span></li>
+        </ol>
+
+        <div class="aviso aviso-info" role="note">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p><strong>Se compara bruto contra venta + propina de Fudo: la comisión no es una diferencia.</strong> Una fila por día y billetera. <strong>Es el neto del día:</strong> lo que falta y lo que sobra dentro del mismo día se compensan; entre días no se compensa, cada total va por separado. El total de Mercado Pago suma cobros + propinas detectadas en movimientos. Las diferencias no frenan los cobros que coinciden y nada se asienta ni se ajusta solo.</p>
+            <p>Podés volver a esta lista más tarde desde <strong>Bandeja › Avisos de Mercado Pago</strong>.</p>
+          </div>
+        </div>
+
+        <section class="tarjeta" aria-labelledby="t-dif-nov-9">
+          <div class="cab-tarjeta">
+            <div>
+              <p class="label">/ Noviembre 2026 · Billetera Sur A :</p>
+              <h3 id="t-dif-nov-9">Sin diferencias con Fudo</h3>
+            </div>
+            <span class="etiqueta etiqueta-estado-hecho">3 días coinciden</span>
+          </div>
+          <p class="ayuda">Los 3 días de Billetera Sur A coinciden: Fudo $ 70.000,00 y Mercado Pago $ 70.000,00. 0 días con falta y 0 días con sobra. En Billetera Sur B, la propina detectada de $ 1.200,00 se suma al total de Mercado Pago del día.</p>
+        </section>
+
+        <section class="tarjeta dif-ejemplo" aria-labelledby="t-dif-9">
+          <div class="cab-tarjeta">
+            <div>
+              <p class="label">/ Revisión con diferencias · otra fecha :</p>
+              <h3 id="t-dif-9">Billetera Sur A · Diciembre 2026</h3>
+            </div>
+            <span class="etiqueta etiqueta-fuego">2 coinciden · 1 falta · 1 sobra</span>
+          </div>
+          <p class="ayuda">Ventas de Fudo: $ 10.000,00, $ 4.000,00 y $ 6.000,00; el 05/12 además una propina de $ 600,00. Mercado Pago (bruto): cobros de $ 10.000,00, $ 6.000,00 y $ 3.000,00 sin identificar; más la propina detectada de $ 600,00 (10 % del cobro de $ 6.000,00). La comisión no es una diferencia. El total de Mercado Pago suma cobros + propinas detectadas.</p>
+          <div class="desglose-grid">
+            <div class="desglose-card">
+              <p class="label">/ Días que coinciden :</p>
+              <strong>2 días</strong>
+              <span>Fudo $ 14.600,00 · Mercado Pago $ 14.600,00</span>
+              <small>03/12 y 05/12. El 05/12 incluye propina detectada en movimientos.</small>
+            </div>
+            <div class="desglose-card desglose-card--aviso">
+              <p class="label">/ Días con falta :</p>
+              <strong>$ 4.000,00</strong>
+              <span>1 día · Fudo registró más que Mercado Pago</span>
+              <small>Fudo $ 14.000,00 · Mercado Pago $ 10.000,00.</small>
+            </div>
+            <div class="desglose-card">
+              <p class="label">/ Días con sobra :</p>
+              <strong>$ 3.000,00</strong>
+              <span>1 día · Mercado Pago cobró más que Fudo</span>
+              <small>Fudo $ 0,00 · Mercado Pago $ 3.000,00.</small>
+            </div>
+          </div>
+          <p class="ayuda">Cada total va por separado: no se compensa un día con otro. Dentro del mismo día, la diferencia es el neto entre lo que falta y lo que sobra.</p>
+          <div class="tabla-scroll">
+            <table class="tabla tabla-movil tabla-cobros dif-dia" aria-label="Diferencias con Fudo por día y billetera">
+              <thead>
+                <tr>
+                  <th scope="col">Fecha</th>
+                  <th scope="col">Billetera</th>
+                  <th scope="col" class="num">Fudo<br><span class="ayuda">ventas + propinas</span></th>
+                  <th scope="col" class="num">Mercado Pago<br><span class="ayuda">cobros + propinas detectadas</span></th>
+                  <th scope="col" class="num">Diferencia</th>
+                  <th scope="col">Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="fecha" data-etiqueta="Fecha">03/12/2026</td>
+                  <td data-etiqueta="Billetera">Billetera Sur A</td>
+                  <td class="num" data-etiqueta="Fudo (ventas + propinas)">$ 8.000,00<br><span class="ayuda">Venta $ 8.000,00 · propina $ 0,00</span></td>
+                  <td class="num" data-etiqueta="Mercado Pago (cobros + propinas detectadas)">$ 8.000,00<br><span class="ayuda">Cobro $ 8.000,00 · propina detectada $ 0,00</span></td>
+                  <td class="num" data-etiqueta="Diferencia">$ 0,00</td>
+                  <td data-etiqueta="Estado"><span class="etiqueta etiqueta-estado-hecho">Coincide</span></td>
+                </tr>
+                <tr>
+                  <td class="fecha" data-etiqueta="Fecha">04/12/2026</td>
+                  <td data-etiqueta="Billetera">Billetera Sur A</td>
+                  <td class="num" data-etiqueta="Fudo (ventas + propinas)">$ 14.000,00<br><span class="ayuda">Ventas $ 10.000,00 + $ 4.000,00 · propina $ 0,00</span></td>
+                  <td class="num" data-etiqueta="Mercado Pago (cobros + propinas detectadas)">$ 10.000,00<br><span class="ayuda">Cobro $ 10.000,00 · propina detectada $ 0,00</span></td>
+                  <td class="num" data-etiqueta="Diferencia">+$ 4.000,00</td>
+                  <td data-etiqueta="Estado"><span class="etiqueta etiqueta-fuego">Falta</span></td>
+                </tr>
+                <tr>
+                  <td class="fecha" data-etiqueta="Fecha">05/12/2026</td>
+                  <td data-etiqueta="Billetera">Billetera Sur A</td>
+                  <td class="num" data-etiqueta="Fudo (ventas + propinas)">$ 6.600,00<br><span class="ayuda">Venta $ 6.000,00 · propina $ 600,00</span></td>
+                  <td class="num" data-etiqueta="Mercado Pago (cobros + propinas detectadas)">$ 6.600,00<br><span class="ayuda">Cobro $ 6.000,00 + propina detectada $ 600,00</span></td>
+                  <td class="num" data-etiqueta="Diferencia">$ 0,00</td>
+                  <td data-etiqueta="Estado"><span class="etiqueta etiqueta-estado-hecho">Coincide</span></td>
+                </tr>
+                <tr>
+                  <td class="fecha" data-etiqueta="Fecha">06/12/2026</td>
+                  <td data-etiqueta="Billetera">Billetera Sur A</td>
+                  <td class="num" data-etiqueta="Fudo (ventas + propinas)">$ 0,00<br><span class="ayuda">Sin ventas · propina $ 0,00</span></td>
+                  <td class="num" data-etiqueta="Mercado Pago (cobros + propinas detectadas)">$ 3.000,00<br><span class="ayuda">Cobro $ 3.000,00 sin identificar · propina detectada $ 0,00</span></td>
+                  <td class="num" data-etiqueta="Diferencia">−$ 3.000,00</td>
+                  <td data-etiqueta="Estado"><span class="etiqueta etiqueta-fuego">Sobra</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="ayuda"><strong>Es el neto del día:</strong> lo que falta y lo que sobra dentro del mismo día se compensan. El 04/12 Fudo registró $ 14.000,00 y Mercado Pago $ 10.000,00: Falta $ 4.000,00. El 06/12 Mercado Pago cobró $ 3.000,00 sin venta en Fudo: Sobra $ 3.000,00. Entre días no se compensa: los días con falta y los días con sobra se muestran con sus totales por separado. Cómo queda Saldo a liquidar Mercado Pago con los cobros ya acreditados y las comisiones restadas: ventas + propinas de Fudo $ 28.600,00 − cobros + propinas detectadas de Mercado Pago $ 27.600,00 − falta del 04/12 resuelta en efectivo $ 4.000,00 = −$ 3.000,00. Ese resto es la sobra de $ 3.000,00 que queda abierta.</p>
+          <details class="resolver dia-abierto">
+            <summary class="btn btn-sec btn-chico">Ver el 05/12: cómo se suma la propina detectada</summary>
+            <div class="resolver-panel">
+              <div class="dif-par">
+                <div>
+                  <p class="label">/ Fudo · ventas + propinas :</p>
+                  <ul class="dia-lista">
+                    <li><span>Venta 1</span><strong>$ 6.000,00</strong></li>
+                    <li><span>Propina</span><strong>$ 600,00</strong></li>
+                  </ul>
+                  <p class="dia-total"><span>Total Fudo</span><strong>$ 6.600,00</strong></p>
+                </div>
+                <div>
+                  <p class="label">/ Mercado Pago · cobros + propinas detectadas :</p>
+                  <ul class="dia-lista">
+                    <li><span>Cobro 1 · bruto</span><strong>$ 6.000,00</strong></li>
+                    <li><span>Propina detectada · 10 % · transferencia en movimientos</span><strong>$ 600,00</strong></li>
+                  </ul>
+                  <p class="dia-total"><span>Total Mercado Pago</span><strong>$ 6.600,00</strong></p>
+                </div>
+              </div>
+              <p class="ayuda">La propina no viene dentro del cobro: es la transferencia recibida a nombre del negocio, justo después del cobro, sin fila en Cobros y sin comisión. Se suma al total de Mercado Pago del día para no mostrar un faltante falso. Si Fudo ya trajo esa propina, el renglón de Mercado Pago no la registra de nuevo.</p>
+            </div>
+          </details>
+        </section>
+
+        <section class="tarjeta dif-lista" aria-labelledby="t-dias-dif-9">
+          <div class="cab-tarjeta">
+            <div>
+              <p class="label">/ Días con diferencia :</p>
+              <h3 id="t-dias-dif-9">Se revisa y se resuelve por día</h3>
+            </div>
+            <span class="etiqueta">1 falta · 1 sobra</span>
+          </div>
+
+          <article class="dif-card" aria-labelledby="dif-d-1">
+            <div class="bandeja-cabecera">
+              <div>
+                <p class="migaja">/ 04/12/2026 · Billetera Sur A :</p>
+                <h3 id="dif-d-1">Falta $ 4.000,00 en el día</h3>
+              </div>
+              <p class="bandeja-monto">Falta $ 4.000,00</p>
+            </div>
+            <p class="bandeja-desc"><strong>Es el neto del día:</strong> Fudo $ 14.000,00 − Mercado Pago $ 10.000,00 = Falta $ 4.000,00. Lo que falta y lo que sobra dentro del mismo día se compensan.</p>
+            <details class="resolver dia-abierto" open>
+              <summary class="btn btn-sec btn-chico">Ver el día: ventas de Fudo y cobros de Mercado Pago</summary>
+              <div class="resolver-panel">
+                <p class="ayuda">Solo consulta. No hay botones por venta ni por cobro: la diferencia se revisa y se resuelve por día.</p>
+                <div class="dif-par">
+                  <div>
+                    <p class="label">/ Fudo · ventas + propinas :</p>
+                    <ul class="dia-lista">
+                      <li><span>Venta 1</span><strong>$ 10.000,00</strong></li>
+                      <li><span>Venta 2</span><strong>$ 4.000,00</strong></li>
+                      <li><span>Propinas</span><strong>$ 0,00</strong></li>
+                    </ul>
+                    <p class="dia-total"><span>Total Fudo</span><strong>$ 14.000,00</strong></p>
+                  </div>
+                  <div>
+                    <p class="label">/ Mercado Pago · cobros + propinas detectadas :</p>
+                    <ul class="dia-lista">
+                      <li><span>Cobro 1 · bruto</span><strong>$ 10.000,00</strong></li>
+                      <li><span>Propinas detectadas</span><strong>$ 0,00</strong></li>
+                    </ul>
+                    <p class="dia-total"><span>Total Mercado Pago</span><strong>$ 10.000,00</strong></p>
+                    <p class="ayuda">La comisión no se compara: el control es por bruto.</p>
+                  </div>
+                </div>
+                <p class="ayuda">Neto del día: Fudo $ 14.000,00 − Mercado Pago $ 10.000,00 = Falta $ 4.000,00.</p>
+              </div>
+            </details>
+            <details class="resolver" open>
+              <summary class="btn btn-sec btn-chico">Resolver</summary>
+              <div class="resolver-panel">
+                <fieldset class="resolver-opciones">
+                  <legend>¿Qué pasó con la diferencia de $ 4.000,00?</legend>
+                  <label class="resolver-opcion"><input type="radio" name="resolver-d1" data-registra="Entra a Caja $ 4.000,00 y baja Saldo a liquidar Mercado Pago $ 4.000,00. Si el arqueo de ese día ya registró ese sobrante, va a Diferencias de caja para no sumar la plata dos veces." checked><span><strong>Fue efectivo</strong><small>Se cobró en efectivo.</small></span></label>
+                  <label class="resolver-opcion"><input type="radio" name="resolver-d1" data-registra="Entra a la cuenta del medio que elijas $ 4.000,00 y baja Saldo a liquidar Mercado Pago $ 4.000,00."><span><strong>Se cobró por otro medio (posnet o transferencia)</strong><small>Elegís el medio que corresponde.</small></span></label>
+                  <label class="resolver-opcion"><input type="radio" name="resolver-d1" data-registra="Queda en la cuenta corriente del cliente $ 4.000,00 y baja Saldo a liquidar Mercado Pago $ 4.000,00."><span><strong>Queda en cuenta corriente del cliente</strong><small>El cliente todavía debe.</small></span></label>
+                  <label class="resolver-opcion"><input type="radio" name="resolver-d1" data-registra="Se registra en Gastos varios $ 4.000,00 y baja Saldo a liquidar Mercado Pago $ 4.000,00. La venta queda."><span><strong>No se va a cobrar</strong><small>Se fue sin pagar o es incobrable.</small></span></label>
+                  <label class="resolver-opcion"><input type="radio" name="resolver-d1" data-registra="Cuando se anule en Fudo, la anulación entra como propuesta: baja Ventas $ 4.000,00 y Saldo a liquidar Mercado Pago $ 4.000,00."><span><strong>La venta no existió: anularla en Fudo y reimportar</strong><small>La anulación de Fudo entra como propuesta.</small></span></label>
+                  <label class="resolver-opcion"><input type="radio" name="resolver-d1" data-registra="Pasa Saldo a liquidar Mercado Pago de esta billetera a Saldo a liquidar Mercado Pago de la otra billetera por $ 4.000,00."><span><strong>Cobrado en otra billetera</strong><small>Elegís el cobro de la otra billetera.</small></span></label>
+                  <label class="resolver-opcion"><input type="radio" name="resolver-d1" data-registra="No se registra nada hasta responder «¿Fudo ya la anuló?». Si Fudo la anula, la anulación se registra desde Fudo."><span><strong>Devolución: Fudo todavía no la anuló</strong><small>Primero se pregunta «¿Fudo ya la anuló?».</small></span></label>
+                  <label class="resolver-opcion"><input type="radio" name="resolver-d1" data-registra="No se registra nada más: la devolución ya queda explicada por la anulación de Fudo y el paso 2 no propone la misma devolución."><span><strong>Devolución: Fudo ya la anuló</strong><small>Queda explicada por devolución.</small></span></label>
+                </fieldset>
+                <div class="resolver-previa" role="status">
+                  <p class="label">/ Lo que se registra :</p>
+                  <p class="resolver-previa-texto">Entra a Caja $ 4.000,00 y baja Saldo a liquidar Mercado Pago $ 4.000,00. Si el arqueo de ese día ya registró ese sobrante, va a Diferencias de caja para no sumar la plata dos veces.</p>
+                </div>
+                <div class="resolver-pie">
+                  <p class="ayuda">Nada se registra hasta que confirmes.</p>
+                  <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar y registrar deja el movimiento propuesto en el libro diario">Confirmar y registrar</button>
+                  <button class="btn btn-sec btn-chico" type="button" data-en-app="Cancelar cierra las opciones sin registrar">Cancelar</button>
+                </div>
+              </div>
+            </details>
+            <details class="dejar-abierta">
+              <summary class="btn btn-sec btn-chico">Dejar abierta</summary>
+              <div class="resolver-panel">
+                <fieldset>
+                  <label for="motivo-d1">Motivo</label>
+                  <textarea id="motivo-d1" placeholder="Escribí por qué queda abierta"></textarea>
+                </fieldset>
+                <div class="resolver-pie">
+                  <p class="ayuda">Queda abierta en Saldo a liquidar Mercado Pago con el motivo escrito. No se ajusta sola ni va contra Ventas.</p>
+                  <button class="btn btn-ink btn-chico" type="button" data-en-app="Dejar abierta guarda el motivo de esta diferencia">Dejar abierta</button>
+                </div>
+              </div>
+            </details>
+          </article>
+
+          <article class="dif-card dif-card--sobra" aria-labelledby="dif-d-2">
+            <div class="bandeja-cabecera">
+              <div>
+                <p class="migaja">/ 06/12/2026 · Billetera Sur A :</p>
+                <h3 id="dif-d-2">Sobra $ 3.000,00 en el día</h3>
+              </div>
+              <p class="bandeja-monto">Sobra $ 3.000,00</p>
+            </div>
+            <p class="bandeja-desc"><strong>Es el neto del día:</strong> Mercado Pago $ 3.000,00 − Fudo $ 0,00 = Sobra $ 3.000,00. Mercado Pago cobró $ 3.000,00 sin venta en Fudo y sin propina detectada.</p>
+            <details class="resolver dia-abierto">
+              <summary class="btn btn-sec btn-chico">Ver el día: ventas de Fudo y cobros de Mercado Pago</summary>
+              <div class="resolver-panel">
+                <p class="ayuda">Solo consulta. No hay botones por venta ni por cobro: la diferencia se revisa y se resuelve por día.</p>
+                <div class="dif-par">
+                  <div>
+                    <p class="label">/ Fudo · ventas + propinas :</p>
+                    <ul class="dia-lista">
+                      <li><span>Ventas</span><strong>$ 0,00</strong></li>
+                      <li><span>Propinas</span><strong>$ 0,00</strong></li>
+                    </ul>
+                    <p class="dia-total"><span>Total Fudo</span><strong>$ 0,00</strong></p>
+                  </div>
+                  <div>
+                    <p class="label">/ Mercado Pago · cobros + propinas detectadas :</p>
+                    <ul class="dia-lista">
+                      <li><span>Cobro 1 · bruto · sin identificar</span><strong>$ 3.000,00</strong></li>
+                      <li><span>Propinas detectadas</span><strong>$ 0,00</strong></li>
+                    </ul>
+                    <p class="dia-total"><span>Total Mercado Pago</span><strong>$ 3.000,00</strong></p>
+                    <p class="ayuda">La comisión no se compara: el control es por bruto.</p>
+                  </div>
+                </div>
+                <p class="ayuda">Neto del día: Mercado Pago $ 3.000,00 − Fudo $ 0,00 = Sobra $ 3.000,00.</p>
+              </div>
+            </details>
+            <details class="resolver">
+              <summary class="btn btn-sec btn-chico">Resolver</summary>
+              <div class="resolver-panel">
+                <fieldset class="resolver-opciones">
+                  <legend>¿Qué es la diferencia de $ 3.000,00?</legend>
+                  <label class="resolver-opcion"><input type="radio" name="resolver-d2" data-registra="La venta se carga en Fudo y se reimporta. Mercado Pago no crea ventas." checked><span><strong>Cargar la venta en Fudo y reimportar</strong><small>La venta la crea Fudo; Mercado Pago no crea ventas.</small></span></label>
+                  <label class="resolver-opcion"><input type="radio" name="resolver-d2" data-registra="El importe entero va a Propinas a distribuir: $ 3.000,00. No es venta ni suma al monotributo."><span><strong>Es propina</strong><small>La propina se registra por el importe entero y sin comisión.</small></span></label>
+                  <label class="resolver-opcion"><input type="radio" name="resolver-d2" data-registra="Entra a Saldo a liquidar Mercado Pago $ 3.000,00 y sale de Caja $ 3.000,00. Si el arqueo ya registró el faltante, sale de Diferencias de caja."><span><strong>Se cobró por Mercado Pago (en Fudo figuraba efectivo)</strong><small>Medio mal elegido en Fudo.</small></span></label>
+                  <label class="resolver-opcion"><input type="radio" name="resolver-d2" data-registra="Pasa Saldo a liquidar Mercado Pago de la billetera de Fudo a Saldo a liquidar Mercado Pago de la billetera real por $ 3.000,00."><span><strong>Billetera mal elegida: elegir la venta</strong><small>La venta existe en Fudo, pero en la otra billetera.</small></span></label>
+                  <label class="resolver-opcion"><input type="radio" name="resolver-d2" data-registra="Entra a Saldo a liquidar Mercado Pago $ 3.000,00 y queda en Señas de clientes $ 3.000,00."><span><strong>Es una seña</strong><small>Seña de cliente.</small></span></label>
+                  <label class="resolver-opcion"><input type="radio" name="resolver-d2" data-registra="Entra a Saldo a liquidar Mercado Pago $ 3.000,00 y queda en Cuenta particular del titular $ 3.000,00."><span><strong>Es plata personal del titular: no es del negocio</strong><small>No es plata del negocio.</small></span></label>
+                  <label class="resolver-opcion"><input type="radio" name="resolver-d2" data-registra="Queda abierta con motivo escrito. No se registra nada: el cobro y la devolución del extracto se cancelan entre sí."><span><strong>Es plata de un tercero, a devolver</strong><small>Queda abierta con motivo.</small></span></label>
+                </fieldset>
+                <div class="resolver-previa" role="status">
+                  <p class="label">/ Lo que se registra :</p>
+                  <p class="resolver-previa-texto">La venta se carga en Fudo y se reimporta. Mercado Pago no crea ventas.</p>
+                </div>
+                <div class="resolver-pie">
+                  <p class="ayuda">Nada se registra hasta que confirmes.</p>
+                  <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar y registrar deja el movimiento propuesto en el libro diario">Confirmar y registrar</button>
+                  <button class="btn btn-sec btn-chico" type="button" data-en-app="Cancelar cierra las opciones sin registrar">Cancelar</button>
+                </div>
+              </div>
+            </details>
+            <details class="dejar-abierta" open>
+              <summary class="btn btn-sec btn-chico">Dejar abierta</summary>
+              <div class="resolver-panel">
+                <fieldset>
+                  <label for="motivo-d2">Motivo</label>
+                  <textarea id="motivo-d2">Sin identificar: cobro de $ 3.000,00 sin venta en Fudo. Queda abierta para revisar con el titular.</textarea>
+                </fieldset>
+                <div class="resolver-pie">
+                  <p class="ayuda">Queda abierta en Saldo a liquidar Mercado Pago con este motivo. No se ajusta sola ni va contra Ventas.</p>
+                  <button class="btn btn-ink btn-chico" type="button" data-en-app="Dejar abierta guarda el motivo de esta diferencia">Dejar abierta</button>
+                </div>
+              </div>
+            </details>
+          </article>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-abiertas-9">
+          <div class="cab-tarjeta">
+            <div>
+              <p class="label">/ Diferencias sin explicación :</p>
+              <h3 id="t-abiertas-9">Qué pasa cuando una diferencia queda abierta</h3>
+            </div>
+            <span class="etiqueta">Solo lectura</span>
+          </div>
+          <ul class="lista-requisitos">
+            <li><span class="requisito-nombre">Queda abierta</span><span>en Saldo a liquidar Mercado Pago, con motivo escrito. No se ajusta sola ni va contra Ventas.</span></li>
+            <li><span class="requisito-nombre">Más de 30 días</span><span>una persona puede darla de baja: un faltante va a Gastos varios y un sobrante a Otros ingresos operativos. Cómo computa ese sobrante para el monotributo está a validar.</span></li>
+            <li><span class="requisito-nombre">Cierre del mes</span><span>solo avisa. No frena el cierre ni pide motivo.</span></li>
+            <li><span class="requisito-nombre">Resúmenes confirmados</span><span>el asiento original no se toca. La corrección es un movimiento nuevo con la fecha del día; si el mes está cerrado, se propone el primer día abierto, con aviso. Una venta agregada después en Fudo entra como pendiente y se confirma aparte.</span></li>
+            <li><span class="requisito-nombre">Mes cerrado</span><span>una venta omitida en Fudo se carga a mano en el primer día abierto; el tratamiento impositivo de la fecha está a validar.</span></li>
+            <li><span class="requisito-nombre">Centavos</span><span>dentro de la tolerancia no generan aviso ni movimiento.</span></li>
+            <li><span class="requisito-nombre">Reimportar Fudo</span><span>cambiar el medio de una venta ya importada o agregarle un pago no corrige la diferencia: se informa como diferencia. Una venta nueva sí entra.</span></li>
+            <li><span class="requisito-nombre">Propinas</span><span>se detectan en el paso 1 · Movimientos como transferencia recibida a nombre del negocio; se suman al total de Mercado Pago del día para no mostrar un faltante falso. Si Fudo ya trajo esa propina, no se registra de nuevo.</span></li>
+          </ul>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-medianoche-9">
+          <div class="cab-tarjeta">
+            <div>
+              <p class="label">/ Ventas cerca de medianoche :</p>
+              <h3 id="t-medianoche-9">Unir el par de dos días, si la persona lo elige</h3>
+            </div>
+            <span class="etiqueta">Caso aparte</span>
+          </div>
+          <p class="ayuda">Fudo usa la fecha de la venta y Mercado Pago la de creación (hora argentina). Si una venta de Fudo y un cobro de Mercado Pago caen en días seguidos, se ofrecen como candidatos. Caso aparte de Billetera Sur B; no suma a los totales de arriba.</p>
+          <div class="dif-par">
+            <div>
+              <p class="label">/ Venta de Fudo :</p>
+              <p><strong>31/12/2026 · 23:52 · $ 2.500,00</strong></p>
+              <p class="ayuda">Billetera Sur B.</p>
+            </div>
+            <div>
+              <p class="label">/ Cobro de Mercado Pago :</p>
+              <p><strong>01/01/2027 · 00:04 · $ 2.500,00</strong></p>
+              <p class="ayuda">Cruce de mes: se lista como borde.</p>
+            </div>
+          </div>
+          <div class="bandeja-acciones">
+            <button class="btn btn-ink btn-chico" type="button" data-en-app="Unir el par marca las dos puntas como del otro día">Unir el par: es del otro día</button>
+            <button class="btn btn-sec btn-chico" type="button" data-en-app="No unir deja las dos diferencias por separado">No unir</button>
+          </div>
+          <p class="ayuda">No se registra ningún movimiento: las dos puntas ya están en Saldo a liquidar Mercado Pago. Unir un par lo elige la persona; la app no compensa sola por importe.</p>
+        </section>
+
+        <div class="acciones-resultado">
+          <button class="btn btn-fuego" type="button" data-ir="10">Seguir al resumen</button>
+          <button class="btn btn-sec" type="button" data-ir="8">Volver a la vista previa de cobros</button>
+          <button class="btn btn-sec" type="button" data-ir="11">Ir a la bandeja</button>
+        </div>
+        <p class="ayuda">Podés volver a esta lista más tarde desde Bandeja › Avisos de Mercado Pago.</p>
+      </section>
+
+      <!-- ===== 10 · PASO 3 · RESUMEN ===== -->
+      <section class="vista" data-vista="10" hidden aria-labelledby="t-10">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Bancos y billeteras :</p>
+            <h2 class="pantalla-titulo" id="t-10">Paso 3 · Resumen</h2>
             <p class="panel-bajada">Lo que entró de los dos reportes de Mercado Pago y cómo quedan los saldos a liquidar.</p>
           </div>
         </header>
@@ -1023,25 +1492,25 @@
         </ol>
 
         <div class="grupo-cuenta" data-solo-cuenta="a">
-          <section class="bloque-ink resultado-bloque" aria-labelledby="t-res-8">
+          <section class="bloque-ink resultado-bloque" aria-labelledby="t-res-10">
             <span class="acento" aria-hidden="true"></span>
             <p class="label">/ Resumen de la importación :</p>
-            <h3 id="t-res-8">Billetera Sur A quedó en la bandeja.</h3>
+            <h3 id="t-res-10">Billetera Sur A quedó en la bandeja.</h3>
             <p class="resultado-texto">Importamos el reporte de movimientos y el de cobros de noviembre. <strong>Nada se anotó en el libro diario:</strong> todo espera en la bandeja para revisar y confirmar.</p>
             <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> extracto-billetera-sur-a-noviembre-2026.xlsx · 23/12/2026 a las 09:40</p>
             <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> reporte-cobros-billetera-sur-a-noviembre-2026.xlsx · 23/12/2026 a las 09:45</p>
             <div class="resultado-acciones">
-              <button class="btn btn-fuego" type="button" data-ir="9">Ir a la bandeja</button>
+              <button class="btn btn-fuego" type="button" data-ir="11">Ir a la bandeja</button>
+              <button class="btn btn-sec" type="button" data-ir="9">Ver diferencias con Fudo</button>
               <button class="btn btn-sec" type="button" data-ir="2" data-elegir="b">Importar la otra cuenta</button>
             </div>
-            <p class="resultado-nota">La conciliación y el control del cierre quedan para la etapa siguiente.</p>
-          </section>
+                      </section>
 
-          <section class="tarjeta" aria-labelledby="t-saldos-8a">
+          <section class="tarjeta" aria-labelledby="t-saldos-10a">
             <div class="cab-tarjeta">
               <div>
                 <p class="label">/ Movimientos · control de saldos :</p>
-                <h3 id="t-saldos-8a">Billetera Sur A · noviembre 2026</h3>
+                <h3 id="t-saldos-10a">Billetera Sur A · noviembre 2026</h3>
               </div>
               <span class="etiqueta etiqueta-estado-hecho">Cierra</span>
             </div>
@@ -1057,14 +1526,14 @@
               <li class="resumen-fila"><span class="resumen-nombre">Ya estaban en Fudo</span><span class="resumen-cantidad"><strong>0</strong> movimientos</span></li>
               <li class="resumen-fila"><span class="resumen-nombre">Días rechazados</span><span class="resumen-cantidad"><strong>0</strong> días</span></li>
             </ul>
-            <p class="ayuda">Control: $ 10.000,00 + $ 64.074,00 − $ 9.800,00 = $ 64.274,00. Disponible subió <strong>+$ 54.274,00</strong>.</p>
+            <p class="ayuda">Control: $ 10.000,00 + $ 64.074,00 − $ 9.800,00 = $ 64.274,00. Cuando confirmes las <strong>7 propuestas</strong> (4 de movimientos y 3 de cobros: dos comisiones y una devolución), Disponible sube <strong>+$ 54.274,00</strong> y los saldos a liquidar quedan en <strong>$ 0,00</strong>.</p>
           </section>
 
-          <section class="tarjeta" aria-labelledby="t-cobros-8a">
+          <section class="tarjeta" aria-labelledby="t-cobros-10a">
             <div class="cab-tarjeta">
               <div>
                 <p class="label">/ Cobros · vista previa aplicada :</p>
-                <h3 id="t-cobros-8a">Comisiones, devolución y saldos a liquidar</h3>
+                <h3 id="t-cobros-10a">Comisiones, devolución y saldos a liquidar</h3>
               </div>
               <span class="etiqueta etiqueta-fuego">Comisión total $ 5.726,00</span>
             </div>
@@ -1072,12 +1541,12 @@
               <div class="liquidar-card">
                 <p class="label">/ Mercado Pago · QR y Point :</p>
                 <p class="liquidar-monto">$ 726,00</p>
-                <p class="ayuda">1 cobro vigente, cruzado con su movimiento. Bruto $ 40.000,00 · Comisión $ 726,00 · Neto $ 39.274,00. Devolución QR 2: resta de Ventas $ 10.000,00, sin comisión. <strong>Saldo a liquidar Mercado Pago (QR y Point): $ 0,00.</strong></p>
+                <p class="ayuda">1 cobro vigente, cruzado con su movimiento. Bruto $ 40.000,00 · Comisión $ 726,00 · Neto $ 39.274,00. Devolución QR 2 del 20/11/2026: resta de Ventas de salón $ 10.000,00, sin comisión. <strong>Al confirmar, Saldo a liquidar Mercado Pago (QR y Point) queda en $ 0,00.</strong></p>
               </div>
               <div class="liquidar-card">
                 <p class="label">/ Mercado Delivery :</p>
                 <p class="liquidar-monto">$ 5.000,00</p>
-                <p class="ayuda">1 cobro vigente, cruzado con su movimiento. Bruto $ 20.000,00 · Comisión $ 5.000,00 · Neto $ 15.000,00. <strong>Saldo a liquidar Mercado Delivery: $ 0,00.</strong></p>
+                <p class="ayuda">1 cobro vigente, cruzado con su movimiento. Bruto $ 20.000,00 · Comisión $ 5.000,00 · Neto $ 15.000,00. <strong>Al confirmar, Saldo a liquidar Mercado Delivery queda en $ 0,00.</strong></p>
               </div>
             </div>
             <dl class="desglose">
@@ -1086,73 +1555,57 @@
               <div><dt>Pendientes de acreditar</dt><dd>0</dd></div>
               <div><dt>Filas que no son cobros vigentes (devuelto, rechazado, cancelado)</dt><dd>3</dd></div>
               <div><dt>Comisión total a registrar</dt><dd class="destacado">$ 5.726,00</dd></div>
-              <div><dt>Devolución a restar de Ventas</dt><dd>$ 10.000,00</dd></div>
+              <div><dt>Devolución a restar de Ventas de salón (20/11/2026)</dt><dd>$ 10.000,00</dd></div>
               <div><dt>Ventas netas menos comisiones</dt><dd>$ 60.000,00 − $ 5.726,00 = $ 54.274,00</dd></div>
-              <div><dt>Disponible</dt><dd class="destacado">+$ 54.274,00</dd></div>
+              <div><dt>Disponible cuando confirmes las 7 propuestas</dt><dd class="destacado">+$ 54.274,00</dd></div>
             </dl>
-            <p class="ayuda">Las ventas no se cargaron de nuevo: ya estaban en el libro por Fudo ($ 70.000,00 brutos; $ 60.000,00 netos después de la devolución). Mercado Delivery quedó separado de Mercado Pago, con su cuenta a liquidar propia. Comisión, envío y cupones van juntos a comisiones.</p>
+            <p class="ayuda">Las ventas no se cargaron de nuevo: ya estaban en el libro por Fudo ($ 70.000,00 brutos; $ 60.000,00 netos después de la devolución). Mercado Delivery quedó separado de Mercado Pago, con su cuenta a liquidar propia. Comisión, envío y cupones van juntos a comisiones. La comisión lleva la fecha de aprobación del cobro; si ese mes está cerrado, se propone el primer día abierto, con aviso.</p>
           </section>
 
-          <section class="tarjeta" aria-labelledby="t-criterios-8">
-            <div class="cab-tarjeta">
-              <div>
-                <p class="label">/ Criterios aplicados :</p>
-                <h3 id="t-criterios-8">Cómo se resolvió cada caso</h3>
-              </div>
-            </div>
-            <ul class="lista-pendientes">
-              <li>Los dos reportes se pueden subir en cualquier orden; el recomendado es <strong>Movimientos → Cobros</strong>.</li>
-              <li>Hasta tener el paso 2, las dos cuentas «a liquidar» se muestran <strong>sumadas</strong> y no se estima la comisión.</li>
-              <li><strong>Comisión, envío y cupones</strong> van juntos a la cuenta de comisiones. La comisión lleva la fecha de aprobación del cobro; si ese mes está cerrado, se propone el primer día abierto, con aviso.</li>
-              <li><strong>Mercado Delivery</strong> usa su propia cuenta a liquidar. Si el cobro ya había entrado contra la de Mercado Pago y sigue pendiente en bandeja, se corrige solo; si ya está confirmado, se propone una reclasificación.</li>
-              <li><strong>Propina cobrada por QR:</strong> va por el neto. <strong>Rendimientos:</strong> Intereses ganados. <strong>Cuota de préstamo:</strong> a revisar a mano. <strong>Desconocido:</strong> sin propuesta.</li>
-              <li>Un cobro aprobado sin movimiento todavía se muestra como <strong>pendiente de acreditar</strong>, no como error.</li>
-            </ul>
-          </section>
         </div>
 
         <div class="grupo-cuenta" data-solo-cuenta="b" hidden>
-          <section class="bloque-ink resultado-bloque" aria-labelledby="t-res-8b">
+          <section class="bloque-ink resultado-bloque" aria-labelledby="t-res-10b">
             <span class="acento" aria-hidden="true"></span>
             <p class="label">/ Resumen de la importación :</p>
-            <h3 id="t-res-8b">Billetera Sur B quedó en la bandeja.</h3>
+            <h3 id="t-res-10b">Billetera Sur B quedó en la bandeja.</h3>
             <p class="resultado-texto">Importamos el reporte de movimientos y el de cobros de noviembre. <strong>Nada se anotó en el libro diario:</strong> todo espera en la bandeja para revisar y confirmar.</p>
             <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> extracto-billetera-sur-b-noviembre-2026.xlsx · 23/12/2026 a las 09:44</p>
             <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> reporte-cobros-billetera-sur-b-noviembre-2026.xlsx · 23/12/2026 a las 09:46</p>
             <div class="resultado-acciones">
-              <button class="btn btn-fuego" type="button" data-ir="9">Ir a la bandeja</button>
+              <button class="btn btn-fuego" type="button" data-ir="11">Ir a la bandeja</button>
+              <button class="btn btn-sec" type="button" data-ir="9">Ver diferencias con Fudo</button>
               <button class="btn btn-sec" type="button" data-ir="2" data-elegir="a">Importar la otra cuenta</button>
             </div>
-            <p class="resultado-nota">La conciliación y el control del cierre quedan para la etapa siguiente.</p>
-          </section>
+                      </section>
 
-          <section class="tarjeta" aria-labelledby="t-saldos-8b">
+          <section class="tarjeta" aria-labelledby="t-saldos-10b">
             <div class="cab-tarjeta">
               <div>
                 <p class="label">/ Movimientos · control de saldos :</p>
-                <h3 id="t-saldos-8b">Billetera Sur B · noviembre 2026</h3>
+                <h3 id="t-saldos-10b">Billetera Sur B · noviembre 2026</h3>
               </div>
               <span class="etiqueta etiqueta-estado-hecho">Cierra</span>
             </div>
             <div class="kpis-resumen kpis-saldos">
               <div class="kpi-tarjeta"><p class="label">/ Saldo inicial :</p><p class="kpi-numero">$ 80.000,00</p></div>
-              <div class="kpi-tarjeta"><p class="label">/ Créditos :</p><p class="kpi-numero">+$ 1.150,00</p></div>
+              <div class="kpi-tarjeta"><p class="label">/ Créditos :</p><p class="kpi-numero">+$ 1.350,00</p></div>
               <div class="kpi-tarjeta"><p class="label">/ Débitos :</p><p class="kpi-numero">−$ 30.500,00</p></div>
-              <div class="kpi-tarjeta"><p class="label">/ Saldo final :</p><p class="kpi-numero">$ 50.650,00</p></div>
+              <div class="kpi-tarjeta"><p class="label">/ Saldo final :</p><p class="kpi-numero">$ 50.850,00</p></div>
             </div>
             <ul class="resumen-filas">
               <li class="resumen-fila"><span class="resumen-nombre">Nuevas a la bandeja</span><span class="resumen-cantidad"><strong>4</strong> movimientos</span></li>
               <li class="resumen-fila"><span class="resumen-nombre">Ya estaban cargadas</span><span class="resumen-cantidad"><strong>0</strong></span></li>
               <li class="resumen-fila"><span class="resumen-nombre">Ya estaban en Fudo</span><span class="resumen-cantidad"><strong>0</strong></span></li>
             </ul>
-            <p class="ayuda">Control: $ 80.000,00 + $ 1.150,00 − $ 30.500,00 = $ 50.650,00. 2 con propuesta (propina por el neto y rendimiento a Intereses ganados) y 2 sin propuesta (cuota de préstamo a revisar a mano y desconocido).</p>
+            <p class="ayuda">Control: $ 80.000,00 + $ 1.350,00 − $ 30.500,00 = $ 50.850,00. 2 con propuesta (propina a distribuir por el importe entero de $ 1.200,00, vinculada al cobro de Mercado Delivery del 30/11 y sin comisión, y rendimiento a Intereses ganados) y 2 sin propuesta (cuota de préstamo a revisar a mano y desconocido). Cuando confirmes las 3 propuestas (esas 2 y la comisión de Mercado Delivery), Disponible sube +$ 1.350,00 y el saldo a liquidar de Mercado Delivery queda en $ 9.000,00 pendiente de acreditar.</p>
           </section>
 
-          <section class="tarjeta" aria-labelledby="t-cobros-8b">
+          <section class="tarjeta" aria-labelledby="t-cobros-10b">
             <div class="cab-tarjeta">
               <div>
                 <p class="label">/ Cobros · vista previa aplicada :</p>
-                <h3 id="t-cobros-8b">Cobro de Mercado Delivery pendiente de acreditar</h3>
+                <h3 id="t-cobros-10b">Cobro de Mercado Delivery pendiente de acreditar</h3>
               </div>
               <span class="etiqueta etiqueta-fuego">Pendiente de acreditar</span>
             </div>
@@ -1161,39 +1614,117 @@
         </div>
       </section>
 
-      <!-- ===== 9 · BANDEJA ===== -->
-      <section class="vista" data-vista="9" hidden aria-labelledby="t-9">
+      <!-- ===== 11 · BANDEJA ===== -->
+      <section class="vista" data-vista="11" hidden aria-labelledby="t-11">
         <header class="panel-cab">
           <div>
             <p class="migaja">/ Bandeja · Café Ejemplo :</p>
-            <h2 class="pantalla-titulo" id="t-9">Bandeja</h2>
-            <p class="panel-bajada">Propuestas y movimientos de Mercado Pago para revisar y confirmar. Nada se anota en el libro diario hasta confirmarlo acá. Ejemplos inventados de Mercado Pago, Mercado Delivery y Billetera Sur A / B.</p>
+            <h2 class="pantalla-titulo" id="t-11">Bandeja</h2>
+            <p class="panel-bajada">Propuestas y movimientos de Mercado Pago para revisar y confirmar. Nada se anota en el libro diario hasta confirmarlo acá.</p>
           </div>
         </header>
 
-        <div class="bandeja-filtros">
-          <span class="etiqueta etiqueta-fuego">Para revisar</span>
-          <span class="ayuda">Ocho ejemplos de cómo se ve cada caso en la bandeja.</span>
+        <div class="bandeja-filtros" role="tablist" aria-label="Propuestas de la bandeja">
+          <button type="button" class="bandeja-tab bandeja-tab--activa" role="tab" aria-selected="true" data-en-app="filtrar propuestas para revisar">Para revisar (9)</button>
+          <button type="button" class="bandeja-tab" role="tab" aria-selected="false" data-en-app="ver propuestas ya resueltas">Ya resueltos (0)</button>
         </div>
 
+        <section class="tarjeta lote-importado bandeja-lote" aria-labelledby="t-lote-mp">
+          <header class="lote-cab">
+            <div class="lote-cab-texto">
+              <span class="etiqueta etiqueta-fuego">Lote de Mercado Pago</span>
+              <h3 id="t-lote-mp">5 propuestas listas para confirmar</h3>
+              <p class="lote-fecha">Billetera Sur A y Billetera Sur B · Noviembre 2026</p>
+            </div>
+            <span class="lote-cantidad">5 con cuenta · 4 para revisar</span>
+          </header>
+          <p class="ayuda">Entran solo las propuestas que ya tienen cuenta y no piden decidir nada. Quedan de a una: devoluciones, propinas, movimientos sin propuesta y posibles duplicados.</p>
+          <div class="tabla-scroll">
+            <table class="tabla tabla-movil lote-tabla" aria-label="Totales del lote por cuenta">
+              <thead>
+                <tr><th scope="col">Cuenta</th><th scope="col" class="num">Total</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td data-etiqueta="Cuenta"><strong>Billetera Sur A</strong><br><span class="ayuda">Cobro acreditado +$ 39.274,00 · pase entre cuentas +$ 10.000,00</span></td>
+                  <td class="num" data-etiqueta="Total">+$ 49.274,00</td>
+                </tr>
+                <tr>
+                  <td data-etiqueta="Cuenta"><strong>Billetera Sur B</strong><br><span class="ayuda">Rendimiento +$ 150,00 · pase entre cuentas −$ 10.000,00</span></td>
+                  <td class="num" data-etiqueta="Total">−$ 9.850,00</td>
+                </tr>
+                <tr>
+                  <td data-etiqueta="Cuenta"><strong>Saldo a liquidar Mercado Pago · QR y Point</strong></td>
+                  <td class="num" data-etiqueta="Total">−$ 40.000,00</td>
+                </tr>
+                <tr>
+                  <td data-etiqueta="Cuenta"><strong>Saldo a liquidar Mercado Delivery</strong></td>
+                  <td class="num" data-etiqueta="Total">−$ 3.000,00</td>
+                </tr>
+                <tr>
+                  <td data-etiqueta="Cuenta"><strong>Comisiones de tarjetas, QR y apps</strong></td>
+                  <td class="num" data-etiqueta="Total">$ 3.726,00</td>
+                </tr>
+                <tr>
+                  <td data-etiqueta="Cuenta"><strong>Intereses ganados</strong></td>
+                  <td class="num" data-etiqueta="Total">$ 150,00</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="ayuda">Las cuentas muestran el efecto neto de las 5 propuestas de esta página. Comisiones suma $ 726,00 del cobro QR 1 y $ 3.000,00 de Mercado Delivery.</p>
+          <div class="lote-pie">
+            <p class="ayuda">Se confirman de una sola vez las 5 propuestas de esta página que ya tienen cuenta y no piden decidir nada. Recién al confirmar pasan al libro diario.</p>
+            <div class="bandeja-acciones">
+              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar las 5 propuestas registra los asientos">Confirmar las 5 propuestas</button>
+            </div>
+          </div>
+          <div class="aviso lote-aviso" role="note">
+            <p><strong>En otras páginas hay 2 propuestas listas.</strong> Son 7 en total con las de esta página; si no marcás el casillero, se confirman solo las 5 de acá.</p>
+            <label class="casilla"><input type="checkbox"> <span>Quiero confirmar todo el alcance, también lo que está en otras páginas.</span></label>
+            <div class="bandeja-acciones">
+              <button class="btn btn-fuego btn-chico" type="button" data-en-app="Sí, confirmar las 7 propuestas registra también las de otras páginas">Sí, confirmar las 7 propuestas</button>
+            </div>
+          </div>
+        </section>
+
         <div class="bandeja-lista">
-          <article class="tarjeta bandeja-card" aria-labelledby="b-1">
+          <article class="tarjeta bandeja-card" aria-labelledby="b-1a">
             <div class="bandeja-cabecera">
               <div>
                 <p class="migaja">/ 03/11/2026 · Mercado Pago · Billetera Sur A · Operación 6001-0001 :</p>
-                <h3 id="b-1">Cobro con comisión</h3>
+                <h3 id="b-1a">Cobro con comisión · paso 1: la plata que entra</h3>
               </div>
               <p class="bandeja-monto">+$ 39.274,00</p>
             </div>
             <p class="bandeja-desc">Cobro QR 1 · la venta de Fudo del 03/11 por $ 40.000,00 ya está cargada: no se vuelve a cargar.</p>
             <div class="bandeja-cuenta">
               <p><span class="label">Entra a</span> <strong>Billetera Sur A</strong> <span class="num">+$ 39.274,00</span></p>
-              <p><span class="label">Comisión y costos a</span> <strong>Comisiones de tarjetas, QR y apps</strong> <span class="num">$ 726,00</span></p>
+              <p><span class="label">Se cancela en</span> <strong>Saldo a liquidar Mercado Pago · QR y Point</strong> <span class="num">$ 39.274,00</span></p>
+            </div>
+            <p class="aviso">Fecha del movimiento: 03/11/2026. Se cruzó con el movimiento del 03/11. La venta de $ 40.000,00 ya está en Fudo; la comisión de $ 726,00 se registra en la propuesta siguiente.</p>
+            <div class="bandeja-acciones">
+              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar registra el asiento en el libro diario">Confirmar</button>
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="Corregir permite cambiar la cuenta propuesta">Corregir</button>
+            </div>
+          </article>
+
+          <article class="tarjeta bandeja-card" aria-labelledby="b-1b">
+            <div class="bandeja-cabecera">
+              <div>
+                <p class="migaja">/ 03/11/2026 · Mercado Pago · Billetera Sur A · Operación 6001-0001 :</p>
+                <h3 id="b-1b">Cobro con comisión · paso 2: la comisión</h3>
+              </div>
+              <p class="bandeja-monto">−$ 726,00</p>
+            </div>
+            <p class="bandeja-desc">Comisión, envío y cupones del cobro QR 1 · se registra con la fecha de aprobación del cobro, 03/11/2026.</p>
+            <div class="bandeja-cuenta">
+              <p><span class="label">Va a</span> <strong>Comisiones de tarjetas, QR y apps</strong> <span class="num">$ 726,00</span></p>
               <p><span class="label">Se cancela en</span> <strong>Saldo a liquidar Mercado Pago · QR y Point</strong> <span class="num">$ 726,00</span></p>
             </div>
-            <p class="aviso">Se cruzó con el movimiento del 03/11. Comisión, envío y cupones van juntos a comisiones. La comisión lleva la fecha de aprobación, 03/11/2026.</p>
+            <p class="aviso">Fecha de aprobación: 03/11/2026 (mes abierto). La comisión no toca Disponible. La comisión lleva la fecha de aprobación del cobro; si ese mes está cerrado, se propone el primer día abierto, con aviso.</p>
             <div class="bandeja-acciones">
-              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar deja la propuesta lista para el asiento">Confirmar</button>
+              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar registra el asiento en el libro diario">Confirmar</button>
               <button class="btn btn-sec btn-chico" type="button" data-en-app="Corregir permite cambiar la cuenta propuesta">Corregir</button>
             </div>
           </article>
@@ -1201,39 +1732,39 @@
           <article class="tarjeta bandeja-card" aria-labelledby="b-2">
             <div class="bandeja-cabecera">
               <div>
-                <p class="migaja">/ 10/11/2026 · Mercado Pago · Billetera Sur A · Operación 6001-0002 :</p>
-                <h3 id="b-2">Cobro devuelto entero</h3>
+                <p class="migaja">/ 20/11/2026 · Mercado Pago · Billetera Sur A · Operación 6001-0002 :</p>
+                <h3 id="b-2">Devolución de cobro</h3>
               </div>
               <p class="bandeja-monto">−$ 10.000,00</p>
             </div>
-            <p class="bandeja-desc">Cobro QR 2 devuelto entero · el cargo de $ 200,00 volvió, así que no queda comisión.</p>
+            <p class="bandeja-desc">Cobro QR 2 devuelto entero el 20/11/2026 · el cargo de $ 200,00 volvió, así que no queda comisión.</p>
             <div class="bandeja-cuenta">
-              <p><span class="label">Se resta de</span> <strong>Ventas</strong> <span class="num">$ 10.000,00</span></p>
+              <p><span class="label">Se resta de</span> <strong>Ventas de salón</strong> <span class="num">$ 10.000,00</span></p>
               <p><span class="label">Se cancela en</span> <strong>Saldo a liquidar Mercado Pago · QR y Point</strong> <span class="num">$ 10.000,00</span></p>
             </div>
-            <p class="aviso">Se cruzó con los movimientos del 10/11 (+$ 9.800,00) y del 20/11 (−$ 9.800,00). Resta de la venta del mes en que ocurre y no toca meses cerrados. <strong>¿Fudo ya anuló la venta?</strong></p>
+            <p class="aviso">Se cruzó con los movimientos del 10/11 (+$ 9.800,00) y del 20/11 (−$ 9.800,00). Resta de la venta del mes en que ocurre, el 20/11/2026, y no toca meses cerrados. <strong>¿Fudo ya anuló la venta?</strong></p>
             <div class="bandeja-acciones">
-              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar deja la propuesta lista para el asiento">Confirmar</button>
-              <button class="btn btn-sec btn-chico" type="button" data-en-app="Corregir permite cambiar la cuenta propuesta">Corregir</button>
+              <button class="btn btn-ink btn-chico" type="button" data-en-app="Restar de Ventas registra la devolución del 20/11 en Ventas de salón">No la anuló: restar de Ventas</button>
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="Descartar quita la devolución de la bandeja">Ya la anuló: descartar</button>
             </div>
           </article>
 
           <article class="tarjeta bandeja-card" aria-labelledby="b-3">
             <div class="bandeja-cabecera">
               <div>
-                <p class="migaja">/ 22/11/2026 · Mercado Pago · Billetera Sur B · Operación 7001-0003 :</p>
-                <h3 id="b-3">Propina</h3>
+                <p class="migaja">/ 30/11/2026 · Mercado Pago · Billetera Sur B · Operación 7001-0003 :</p>
+                <h3 id="b-3">Propina a distribuir</h3>
               </div>
-              <p class="bandeja-monto">+$ 1.000,00</p>
+              <p class="bandeja-monto">+$ 1.200,00</p>
             </div>
-            <p class="bandeja-desc">Crédito sin venta de Fudo ni cobro que lo concilie.</p>
+            <p class="bandeja-desc">Transferencia recibida a nombre de Café Ejemplo, justo después del cobro de Mercado Delivery 6010-0009 (bruto $ 12.000,00) · 10 % del bruto · sin fila en Cobros.</p>
             <div class="bandeja-cuenta">
-              <p><span class="label">Entra a</span> <strong>Billetera Sur B</strong> <span class="num">+$ 1.000,00</span></p>
-              <p><span class="label">Va a</span> <strong>Propinas a distribuir</strong> <span class="num">$ 1.000,00</span></p>
+              <p><span class="label">Entra a</span> <strong>Billetera Sur B</strong> <span class="num">+$ 1.200,00</span></p>
+              <p><span class="label">Va a</span> <strong>Propinas a distribuir</strong> <span class="num">$ 1.200,00</span></p>
             </div>
-            <p class="aviso">Propina cobrada por QR: va por el neto, como hoy. La confirma una persona. No es venta: no suma a ingresos ni al semáforo del monotributo. Si no es propina, se descarta con «No es propina».</p>
+            <p class="aviso">Propina a distribuir: va por el importe entero y sin comisión, porque la propina no viene dentro del cobro. La confirma una persona. No es venta: no suma a ingresos ni al semáforo del monotributo. Si no es propina, se descarta con «No es propina».</p>
             <div class="bandeja-acciones">
-              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar propina registra que esta propina se toma de Mercado Pago">Confirmar propina</button>
+              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar propina registra la propina del 30/11 por el importe entero">Confirmar propina</button>
               <button class="btn btn-sec btn-chico" type="button" data-en-app="No es propina descarta la propuesta">No es propina</button>
             </div>
           </article>
@@ -1246,7 +1777,7 @@
               </div>
               <p class="bandeja-monto">−$ 10.000,00</p>
             </div>
-            <p class="bandeja-desc">Transferencia entre billeteras propias.</p>
+            <p class="bandeja-desc">Transferencia entre billeteras propias. Ejemplo aparte: no forma parte de los 4 movimientos de A ni de B.</p>
             <div class="bandeja-cuenta">
               <p><span class="label">Entra a</span> <strong>Billetera Sur A</strong> <span class="num">+$ 10.000,00</span></p>
               <p><span class="label">Sale de</span> <strong>Billetera Sur B</strong> <span class="num">−$ 10.000,00</span></p>
@@ -1270,9 +1801,9 @@
               <p><span class="label">Entra a</span> <strong>Billetera Sur B</strong> <span class="num">+$ 150,00</span></p>
               <p><span class="label">Va a</span> <strong>Intereses ganados</strong> <span class="num">$ 150,00</span></p>
             </div>
-            <p class="aviso">Se propone como Intereses ganados, como definió Cristian.</p>
+            <p class="aviso">Se propone como Intereses ganados.</p>
             <div class="bandeja-acciones">
-              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar deja la propuesta lista para el asiento">Confirmar</button>
+              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar registra el asiento en el libro diario">Confirmar</button>
               <button class="btn btn-sec btn-chico" type="button" data-en-app="Corregir permite cambiar la cuenta propuesta">Corregir</button>
             </div>
           </article>
@@ -1290,7 +1821,7 @@
               <p><span class="label">Sale de</span> <strong>Billetera Sur B</strong> <span class="num">−$ 18.000,00</span></p>
               <p><span class="label">Cuenta propuesta</span> <strong>Sin propuesta</strong></p>
             </div>
-            <p class="aviso">Parece una cuota de préstamo. Queda sin propuesta y se revisa a mano, como definió Cristian.</p>
+            <p class="aviso">Parece una cuota de préstamo. Queda sin propuesta y se revisa a mano.</p>
             <div class="bandeja-acciones">
               <button class="btn btn-ink btn-chico" type="button" data-en-app="Corregir permite elegir la cuenta a mano">Corregir</button>
             </div>
@@ -1319,39 +1850,52 @@
             <div class="bandeja-cabecera">
               <div>
                 <p class="migaja">/ 30/11/2026 · Mercado Delivery · Billetera Sur B · Operación 6010-0009 :</p>
-                <h3 id="b-8">Cobro de Mercado Delivery pendiente de acreditar</h3>
+                <h3 id="b-8">Comisión de cobro de Mercado Delivery pendiente de acreditar</h3>
               </div>
-              <p class="bandeja-monto">+$ 9.000,00</p>
+              <p class="bandeja-monto">−$ 3.000,00</p>
             </div>
             <p class="bandeja-desc">Cobro de Mercado Delivery · la venta de Fudo del 30/11 por $ 12.000,00 ya está cargada: no se vuelve a cargar.</p>
             <div class="bandeja-cuenta">
-              <p><span class="label">Comisión y costos a</span> <strong>Comisiones de tarjetas, QR y apps</strong> <span class="num">$ 3.000,00</span></p>
-              <p><span class="label">Neto a acreditar</span> <strong>Saldo a liquidar Mercado Delivery</strong> <span class="num">$ 9.000,00</span></p>
+              <p><span class="label">Va a</span> <strong>Comisiones de tarjetas, QR y apps</strong> <span class="num">$ 3.000,00</span></p>
+              <p><span class="label">Se cancela en</span> <strong>Saldo a liquidar Mercado Delivery</strong> <span class="num">$ 3.000,00</span></p>
             </div>
+            <p class="bandeja-desc"><strong>Quedan $ 9.000,00 pendientes de acreditar.</strong></p>
             <p class="aviso"><span class="etiqueta etiqueta-fuego">Pendiente de acreditar</span> No es un error: el movimiento todavía no llegó a la billetera. La comisión de Mercado Delivery se registra separada de Mercado Pago.</p>
             <div class="bandeja-acciones">
-              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar deja la propuesta lista para el asiento">Confirmar</button>
+              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar registra el asiento de la comisión en el libro diario">Confirmar</button>
               <button class="btn btn-sec btn-chico" type="button" data-en-app="Corregir permite cambiar la cuenta propuesta">Corregir</button>
             </div>
           </article>
         </div>
-
-        <p class="ayuda">Estos ejemplos son inventados y muestran cómo se ve cada caso en la bandeja; no son todas las propuestas del mes. La conciliación y el control del cierre quedan para la etapa siguiente.</p>
+        <p class="ayuda">Al confirmar una propuesta se registra el asiento en el libro diario.</p>
+        <section class="tarjeta" aria-labelledby="t-avisos-mp-11">
+          <div class="cab-tarjeta">
+            <div>
+              <p class="label">/ Avisos de Mercado Pago :</p>
+              <h3 id="t-avisos-mp-11">Diferencias con Fudo</h3>
+            </div>
+            <span class="etiqueta">Solo lectura</span>
+          </div>
+          <p class="ayuda">La comparación entre Fudo y Mercado Pago se revisa por día y por billetera. Las diferencias no bloquean los cobros que coinciden y nada se asienta ni se ajusta solo.</p>
+          <div class="bandeja-acciones">
+            <button class="btn btn-sec btn-chico" type="button" data-ir="9">Abrir Diferencias con Fudo</button>
+          </div>
+        </section>
       </section>
 
-      <!-- ===== 10 · CELULAR 375 PX ===== -->
-      <section class="vista" data-vista="10" hidden aria-labelledby="t-10">
+      <!-- ===== 12 · CELULAR 375 PX ===== -->
+      <section class="vista" data-vista="12" hidden aria-labelledby="t-12">
         <header class="panel-cab">
           <div>
-            <p class="migaja">/ Maqueta · Celular :</p>
-            <h2 class="pantalla-titulo" id="t-10">Celular · 375 px</h2>
-            <p class="panel-bajada">La vista previa del paso 2 · Cobros en una pantalla de 375 px de ancho, para revisar que se lea sin arrastrar de costado.</p>
+            <p class="migaja">/ Importadores · Bancos y billeteras :</p>
+            <h2 class="pantalla-titulo" id="t-12">Celular · 375 px</h2>
+            <p class="panel-bajada">La vista previa del paso 2 · Cobros en una pantalla de 375 px de ancho, con la billetera elegida, para revisar que se lea sin arrastrar de costado.</p>
           </div>
         </header>
         <div class="marco-celular">
-          <iframe id="marco-celular" title="Paso 2 · Cobros en una pantalla de 375 px" width="375" height="812" src="index.html?tema=claro#7"></iframe>
+          <iframe id="marco-celular" title="Paso 2 · Cobros en una pantalla de 375 px" width="375" height="812" src="index.html?tema=claro&cuenta=a#8"></iframe>
         </div>
-        <p class="ayuda">El marco tiene 375 px de ancho. El contenido de adentro se puede desplazar en vertical y repite el estado 7 · Cobros: vista previa.</p>
+        <p class="ayuda">El marco tiene 375 px de ancho. El contenido de adentro se puede desplazar en vertical y repite la vista previa del paso 2 · Cobros (estado 8) con la billetera elegida.</p>
       </section>
 
     </div>

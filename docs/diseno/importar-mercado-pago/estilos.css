@@ -2122,7 +2122,7 @@ button.menu-subitem {
   background: var(--piedra);
 }
 
-/* ---- Modo incrustado (el iframe del estado 10) ---- */
+/* ---- Modo incrustado (el iframe del estado 12) ---- */
 html.embed .cabecera-maqueta,
 html.embed .recorrido-maqueta { display: none; }
 html.embed .pagina { padding: 0; gap: 0; max-inline-size: none; }
@@ -2154,4 +2154,187 @@ html.embed .nota-maqueta { padding: 0 12px; }
 @media (max-width: 520px) {
   .desglose-grid, .desglose-grid--dos, .desglose-grid--cuatro { grid-template-columns: minmax(0, 1fr); }
   .kpis-cobros { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ===== Ajustes de revisión #326: subida de cobros, lote y bandeja ===== */
+.bandeja-tab {
+  min-block-size: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-muted);
+  font: 500 12px/17px var(--font-sans);
+  cursor: pointer;
+}
+.bandeja-tab:hover { background: var(--piedra-raised); color: var(--ink); }
+.bandeja-tab--activa { border-color: var(--ink); background: var(--ink); color: var(--piedra-raised); }
+.bandeja-tab--activa:hover { background: var(--ink); color: var(--piedra-raised); }
+.bandeja-lote { max-inline-size: 920px; width: 100%; }
+.lote-tabla td .ayuda { display: block; margin: 1px 0 0; font-size: 11.5px; line-height: 16px; }
+.lote-tabla th:first-child, .lote-tabla td:first-child { inline-size: auto; }
+.lote-tabla td:first-child { white-space: normal; }
+.lote-tabla td.num { white-space: nowrap; }
+.casilla { display: inline-flex; align-items: center; gap: 8px; min-block-size: 44px; color: var(--ink); font: 500 13px/18px var(--font-sans); cursor: pointer; }
+.casilla input[type="checkbox"] { inline-size: 18px; block-size: 18px; accent-color: var(--ink); }
+.lote-aviso {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--fuego);
+  border-radius: var(--radius-sm);
+  background: var(--piedra);
+}
+.lote-aviso p { margin: 0; color: var(--ink); font: 400 13px/18px var(--font-sans); }
+.lote-aviso .ayuda { margin: 0; }
+@media (max-width: 640px) {
+  .bandeja-lote { padding: 14px; }
+  .lote-tabla td:first-child { white-space: normal; }
+  .lote-tabla td.num { white-space: normal; }
+}
+
+/* ===== Estado 9 · Diferencias con Fudo ===== */
+.dif-ejemplo { border-left: 4px solid var(--fuego); }
+.dif-dia th .ayuda {
+  display: block;
+  margin: 1px 0 0;
+  color: var(--ink-muted);
+  font: 400 10.5px/14px var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.dif-dia td .ayuda { display: block; margin: 1px 0 0; font-size: 11px; line-height: 15px; white-space: normal; }
+.dif-dia td.num { white-space: nowrap; }
+.dif-dia tr.fila-total td { border-top: 1px solid var(--ink); color: var(--ink); font-weight: 500; }
+.dif-lista { gap: 12px; }
+.dif-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--fuego);
+  border-radius: var(--radius-md);
+  background: var(--piedra-raised);
+  min-inline-size: 0;
+}
+.dif-card--sobra { border-left-color: var(--ink); }
+.dif-par { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.dif-par > div {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--piedra);
+  min-inline-size: 0;
+}
+.dif-par .label { margin: 0; font-size: 9px; line-height: 13px; }
+.dif-par p { margin: 0; color: var(--ink); font: 400 13px/18px var(--font-sans); }
+.dif-par p strong { font-weight: 500; }
+.dif-par .ayuda { margin: 0; font-size: 12px; line-height: 17px; }
+.resolver, .dejar-abierta { display: grid; gap: 8px; min-inline-size: 0; }
+.resolver > summary, .dejar-abierta > summary { justify-self: start; list-style: none; }
+.resolver > summary::-webkit-details-marker, .dejar-abierta > summary::-webkit-details-marker { display: none; }
+.resolver > summary::after, .dejar-abierta > summary::after {
+  content: "+";
+  margin-inline-start: 2px;
+  font: 500 15px/1 var(--font-mono);
+}
+.resolver[open] > summary::after, .dejar-abierta[open] > summary::after { content: "−"; }
+.resolver[open] > summary, .dejar-abierta[open] > summary { border-color: var(--ink); }
+.resolver-panel {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--piedra);
+  min-inline-size: 0;
+}
+.resolver-opciones { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.resolver-opciones legend { padding: 0; margin-bottom: 3px; color: var(--ink); font: 500 13px/18px var(--font-sans); }
+.resolver-opcion {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--piedra-raised);
+  cursor: pointer;
+  min-inline-size: 0;
+}
+.resolver-opcion input { flex: none; inline-size: 18px; block-size: 18px; margin: 1px 0 0; accent-color: var(--ink); }
+.resolver-opcion span { display: grid; gap: 1px; min-inline-size: 0; color: var(--ink); font: 400 13px/18px var(--font-sans); }
+.resolver-opcion strong { font-weight: 500; }
+.resolver-opcion small { color: var(--ink-muted); font: 400 11.5px/16px var(--font-sans); }
+.resolver-opcion:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.resolver-previa {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--fuego);
+  border-radius: var(--radius-sm);
+  background: var(--piedra-raised);
+}
+.resolver-previa .label { margin: 0; }
+.resolver-previa p:last-child { margin: 0; color: var(--ink); font: 400 13px/19px var(--font-sans); }
+.resolver-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.resolver-pie .ayuda { flex: 1 1 180px; margin: 0; }
+.dejar-abierta fieldset { display: grid; gap: 5px; margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.dejar-abierta label { color: var(--ink); font: 500 13px/18px var(--font-sans); }
+.dejar-abierta textarea {
+  inline-size: 100%;
+  min-block-size: 76px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--piedra-raised);
+  color: var(--ink);
+  font: 400 13px/19px var(--font-sans);
+  resize: vertical;
+}
+.dejar-abierta textarea:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+@media (max-width: 640px) {
+  .dif-par { grid-template-columns: minmax(0, 1fr); }
+  .dif-card { padding: 14px; }
+  .resolver-panel { padding: 10px 11px; }
+  .resolver-pie .btn { flex: 1 1 100%; }
+  .dif-dia td.num { white-space: normal; }
+}
+
+/* ===== Propinas y detalle de día en Diferencias con Fudo ===== */
+.desglose-card .label { margin: 0; font-size: 9.5px; line-height: 12px; }
+.dia-lista { list-style: none; margin: 4px 0 0; padding: 0; display: grid; }
+.dia-lista li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font: 400 12.5px/17px var(--font-sans);
+}
+.dia-lista li:first-child { border-top: 0; }
+.dia-lista li strong { font: 500 12px/17px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dia-lista .dia-subitem { padding-inline-start: 10px; color: var(--ink-muted); font-size: 12px; }
+.dia-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 4px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--ink);
+  color: var(--ink);
+  font: 500 12.5px/17px var(--font-sans);
+}
+.dia-total strong { font: 500 12.5px/17px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 640px) {
+  .dia-lista li, .dia-total { flex-wrap: wrap; }
+  .dia-lista li strong, .dia-total strong { white-space: normal; }
 }

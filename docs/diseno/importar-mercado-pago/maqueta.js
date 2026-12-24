@@ -1,6 +1,7 @@
 // Maqueta · Importar extractos de Mercado Pago en dos pasos · finperz.
-// Solo tema, menú real, recorrido entre 10 estados, cuenta de ejemplo y la
-// ayuda visual de la zona de subida. No lee archivos ni guarda datos.
+// Solo tema, menú real, recorrido entre 12 estados, cuenta de ejemplo, la
+// ayuda visual de la zona de subida y la previa de las opciones de resolver.
+// No lee archivos ni guarda datos.
 (function () {
   "use strict";
 
@@ -15,7 +16,7 @@
   var MENU = [
     { id: "inicio", fija: true, nodos: [
       { tipo: "item", clave: "inicio", etiqueta: "Inicio", icono: "inicio", vista: "1" },
-      { tipo: "item", clave: "bandeja", etiqueta: "Bandeja", icono: "bandeja", vista: "9" }
+      { tipo: "item", clave: "bandeja", etiqueta: "Bandeja", icono: "bandeja", vista: "11" }
     ] },
     { id: "mapa", titulo: "Mapa de movimientos", nodos: [
       { tipo: "item", etiqueta: "El resumen con los movimientos posibles", icono: "resumen", proximo: true }
@@ -28,7 +29,7 @@
         { etiqueta: "Cheques de terceros", proximo: true }
       ] },
       { tipo: "item", etiqueta: "Compras", icono: "compras", proximo: true },
-      { tipo: "item", etiqueta: "Arqueos de caja", icono: "arqueo", nota: "Arqueos de caja" },
+      { tipo: "item", etiqueta: "Arqueos de caja", icono: "arqueos", nota: "Arqueos de caja" },
       { tipo: "item", etiqueta: "Movimientos financieros varios", icono: "varios", proximo: true }
     ] },
     { id: "ventas", titulo: "Ventas", nodos: [
@@ -67,7 +68,7 @@
     ] }
   ];
 
-  var VISTAS_BANCOS = ["2", "3", "4", "5", "6", "7", "8", "10"];
+  var VISTAS_BANCOS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "12"];
   var abiertos = {};
   var vistaActual = "1";
   var cuentaSeleccionada = "a";
@@ -190,7 +191,7 @@
   function normalizarEstado(id) {
     var valor = String(id || "");
     if (valor === "inicio") return "1";
-    if (valor === "bandeja") return "9";
+    if (valor === "bandeja") return "11";
     return valor;
   }
   function actualizarCuenta() {
@@ -205,7 +206,7 @@
     var iframe = document.getElementById("marco-celular");
     if (!iframe) return;
     var tema = temaActual() === "dark" ? "oscuro" : "claro";
-    var destino = "index.html?tema=" + tema + "#7";
+    var destino = "index.html?tema=" + tema + "&cuenta=" + cuentaSeleccionada + "#8";
     if (iframe.getAttribute("src") !== destino) iframe.setAttribute("src", destino);
   }
   function mostrarEstado(id, inicial) {
@@ -224,7 +225,7 @@
     renderMenu();
     cerrarMenu();
     cerrarSelector();
-    if (id === "10") actualizarIframe();
+    if (id === "12") actualizarIframe();
     if (!inicial) {
       window.scrollTo(0, 0);
       var titulo = document.querySelector('.vista[data-vista="' + id + '"] .pantalla-titulo');
@@ -260,7 +261,7 @@
         document.documentElement.setAttribute("data-theme", nuevo);
         try { localStorage.setItem(CLAVE_TEMA, nuevo); } catch (e) {}
         pintarTema(btnTema);
-        if (vistaActual === "10") actualizarIframe();
+        if (vistaActual === "12") actualizarIframe();
       });
     }
 
@@ -363,12 +364,24 @@
       }
     });
 
+    // Resolver: muestra qué se registra según la opción elegida
+    document.addEventListener("change", function (evento) {
+      var radio = evento.target;
+      if (!radio || !radio.matches || !radio.matches('.resolver-opcion input[type="radio"]')) return;
+      var panel = radio.closest(".resolver-panel");
+      if (!panel) return;
+      var previa = panel.querySelector(".resolver-previa-texto");
+      if (previa) previa.textContent = radio.getAttribute("data-registra") || "";
+    });
+
     window.addEventListener("hashchange", function () {
       var h = normalizarEstado((location.hash || "").replace(/^#/, ""));
       if (h && h !== vistaActual) mostrarEstado(h);
     });
 
+    var cuentaUrl = new URLSearchParams(location.search).get("cuenta");
+    if (cuentaUrl === "a" || cuentaUrl === "b") cuentaSeleccionada = cuentaUrl;
     var hash = normalizarEstado((location.hash || "").replace(/^#/, ""));
-    mostrarEstado(hash || (EMBEBIDO ? "7" : "1"), true);
+    mostrarEstado(hash || (EMBEBIDO ? "8" : "1"), true);
   });
 })();
