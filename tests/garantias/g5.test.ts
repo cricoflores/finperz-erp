@@ -199,8 +199,8 @@ beforeAll(async () => {
       values (${libroCafeId}, 'venta-inventada', '2026-01-01', '[]', '[{"motivo":"sin_costo"}]')`;
     await bd`insert into public.cuentas_qr_ambiguas (libro_id, cuenta_id, codigo_anterior)
       select ${libroCafeId}, id, codigo from public.cuentas where libro_id = ${libroCafeId} and codigo = '1.1.01.06'`;
-    await bd`insert into public.movimientos_mp (libro_id, billetera_mp_id, importacion_id, operacion_mp_id, fecha, tipo_transaccion, monto_neto_centavos, estado_r1)
-      select ${libroCafeId}, b.id, ${importacionId}, 'MP-G5-1', '2026-03-02', 'Rendimientos', 100, 'para_r2'
+    await bd`insert into public.movimientos_mp (libro_id, billetera_mp_id, importacion_id, operacion_mp_id, fecha, tipo_transaccion, monto_neto_centavos, estado_r1, mp_clave)
+      select ${libroCafeId}, b.id, ${importacionId}, 'MP-G5-1', '2026-03-02', 'Rendimientos', 100, 'para_r2', repeat('a', 64)
       from public.billeteras_mp b where b.libro_id = ${libroCafeId} limit 1`;
     await bd`insert into public.arqueos_caja (libro_id, fecha, saldo_libro_centavos, saldo_contado_centavos, diferencia_centavos, registrado_por)
       values (${libroCafeId}, '2026-03-02', 0, 0, 0, ${dueno.id})`;

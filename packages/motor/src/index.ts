@@ -4,7 +4,7 @@ import {
   type CierreAprobado, type CredencialAsistente,
 } from '@finperz/db';
 import {
-  ENCABEZADOS_FUDO, ErrorDeFormato, inspeccionarPlanilla, leerArchivoFudo, leerCsvGenerico, leerFudoAdiciones, leerFudoProductos, leerMovimientosMp,
+  ENCABEZADOS_FUDO, ErrorDeFormato, inspeccionarPlanilla, leerArchivoFudo, leerCsvGenerico, leerFudoAdiciones, leerFudoProductos, leerReporteMovimientosMp,
   leerPlanillaMovimientos, leerVentasMp, type MovimientoFudo, type TipoArchivoFudo,
 } from '@finperz/importadores';
 import { z } from 'zod';
@@ -427,7 +427,11 @@ const datosComando = {
     billetera_id: identificador,
     nombre_archivo: z.string().trim().min(1).max(200),
     huella: z.string().regex(/^[0-9a-f]{64}$/),
+    resumen: z.strictObject({
+      saldo_inicial_centavos: centavosMp, creditos_centavos: centavosMp, debitos_centavos: centavosMp, saldo_final_centavos: centavosMp,
+    }).optional(),
     filas: z.array(z.strictObject({
+      linea: z.number().int().min(2).max(999_999),
       fecha: z.iso.date(),
       tipo_transaccion: textoCorto(200),
       operacion_mp_id: textoCorto(120),
@@ -632,7 +636,7 @@ function traducirErrorDb(
     'cierre_actor_persona', 'cierre_aal2', 'contexto_actor_requerido', 'propuestas_permiso_confirmar', 'ia_llave_apagada',
     'ia_sin_regla_aprobada', 'propuestas_actor_confirmar', 'llave_ia_solo_dueno', 'reglas_aprobadas_por_persona',
     'equivalencia_producto_solo_persona', 'propina_mp_solo_persona', 'resolver_venta_fudo_solo_persona',
-    'descartar_anulacion_consumo_interno_solo_persona', 'ventas_mp_solo_persona', 'tolerancia_desvio_mp_solo_persona',
+    'descartar_anulacion_consumo_interno_solo_persona', 'ventas_mp_solo_persona', 'movimientos_mp_solo_persona', 'tolerancia_desvio_mp_solo_persona',
     'agentes_gestion_persona', 'permiso_agente_solo_dueno', 'agente_rotar_solo_titular', 'resumen_agente_no_coincide',
     'resumen_agente_otro_sujeto', 'resumen_sin_permiso_agente', 'propuesta_sin_permiso_agente', 'resumen_reversa_solo_persona',
   ].includes(String(restriccion))) {
@@ -3188,19 +3192,28 @@ export function importarMovimientosMp(usuario: ActorOperacion, clave: unknown, e
     nombre_archivo: z.string().trim().min(1).max(200),
     contenido: z.string().min(1).max(5_000_000),
   }), entrada);
-  let filas: ReturnType<typeof leerMovimientosMp>;
+  let reporte: ReturnType<typeof leerReporteMovimientosMp>;
   try {
-    filas = leerMovimientosMp(pedido.contenido);
+    reporte = leerReporteMovimientosMp(pedido.contenido);
   } catch (error) {
     if (error instanceof ErrorDeFormato) throw new ErrorOperacion('entrada', error.message);
     throw error;
   }
+  const { resumen, movimientos } = reporte;
+  if (movimientos.length === 0) throw new ErrorOperacion('entrada', 'El reporte de Mercado Pago no trae movimientos.');
   return ejecutarComando(usuario, 'importar_movimientos_mp', idempotencia, {
     libro_id: pedido.libro_id,
     billetera_id: pedido.billetera_id,
     nombre_archivo: pedido.nombre_archivo,
     huella: createHash('sha256').update(pedido.contenido, 'utf8').digest('hex'),
-    filas: filas.map((f) => ({
+    ...(resumen ? {
+      resumen: {
+        saldo_inicial_centavos: resumen.saldoInicialCentavos.toString(), creditos_centavos: resumen.creditosCentavos.toString(),
+        debitos_centavos: resumen.debitosCentavos.toString(), saldo_final_centavos: resumen.saldoFinalCentavos.toString(),
+      },
+    } : {}),
+    filas: movimientos.map((f) => ({
+      linea: f.linea,
       fecha: f.fecha,
       tipo_transaccion: f.tipoTransaccion,
       operacion_mp_id: f.operacionMpId,
@@ -3219,7 +3232,8 @@ export function listarMovimientosMp(usuario: ActorOperacion, id: string) {
     const resultado = await sql<Record<string, unknown>>`
       select id, billetera_mp_id, importacion_id, operacion_mp_id, fecha::text as fecha,
         tipo_transaccion, contraparte, monto_neto_centavos::text as monto_neto_centavos,
-        saldo_centavos::text as saldo_centavos, estado_r1, par_traspaso_id, propuesta_id, aviso
+        saldo_centavos::text as saldo_centavos, estado_r1, par_traspaso_id, propuesta_id, aviso,
+        linea, condicion, venta_pasarela_id
       from public.movimientos_mp
       where libro_id = ${libroId}::uuid
       order by fecha, id
