@@ -220,8 +220,7 @@ const pedidoCreditosMp = z.strictObject({
   billetera_id: identificador.optional(),
 });
 
-export const datosStockInicial = z.strictObject({
-  libro_id: identificador,
+const camposStockInicial = {
   modo: z.enum(['detalle', 'total', 'despues']),
   items: z.array(z.strictObject({
     insumo: textoCorto(120),
@@ -230,7 +229,10 @@ export const datosStockInicial = z.strictObject({
     costo_unitario_centavos: centavos,
   })).min(1).max(1000).optional(),
   total_centavos: centavos.optional(),
-}).superRefine(({ modo, items, total_centavos }, contexto) => {
+};
+function verificarStockInicial(
+  { modo, items, total_centavos }: { modo: string; items?: unknown; total_centavos?: string }, contexto: z.core.$RefinementCtx,
+) {
   for (const [campo, presente, esperado] of [
     ['items', items !== undefined, modo === 'detalle'],
     ['total_centavos', total_centavos !== undefined, modo === 'total'],
@@ -239,7 +241,8 @@ export const datosStockInicial = z.strictObject({
       contexto.addIssue({ code: 'custom', path: [campo], message: esperado ? 'es obligatorio' : 'no se admite en este modo' });
     }
   }
-});
+}
+export const datosStockInicial = z.strictObject({ libro_id: identificador, ...camposStockInicial }).superRefine(verificarStockInicial);
 
 const pendienteStock = { codigo: 'stock_inicial', texto: 'Falta el stock inicial' };
 
@@ -270,6 +273,11 @@ export const datosApertura = z.strictObject({
   tarjetas: z.array(z.union([tarjetaConDetalle, tarjetaConTotal])).max(60).default([]),
   otras: z.array(z.strictObject({ cuenta_codigo: textoCorto(24), centavos })).max(100).default([]),
   resultados_anteriores: z.strictObject({ capital_centavos: centavosConSigno, resultados_centavos: centavosConSigno }).optional(),
+});
+
+// #347 · los mismos saldos de la apertura, declarados de nuevo, más el stock al día nuevo. Qué falta lo decide la base.
+export const datosAdelantarInicio = datosApertura.omit({ inicializar_pendientes: true }).extend({
+  stock: z.strictObject(camposStockInicial).superRefine(verificarStockInicial).optional(),
 });
 
 const datosEditablesProducto = {
@@ -377,6 +385,7 @@ const datosComando = {
   }),
   emitir_invitaciones: z.strictObject({ sujeto_id: identificador }),
   abrir_libro: datosApertura,
+  adelantar_fecha_arranque: datosAdelantarInicio,
   fijar_fecha_arranque: z.strictObject({
     libro_id: identificador, fecha_arranque: z.iso.date(), confirma_condicion_desde_arranque: confirmaCondicion,
   }),
@@ -676,7 +685,7 @@ function traducirErrorDb(
     if (comando === 'registrar_asiento') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'importar_creditos_mp'
       || comando === 'importar_fudo' || comando === 'configurar_medio_pago' || comando === 'configurar_billetera_mp'
-      || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro'
+      || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro' || comando === 'adelantar_fecha_arranque'
       || comando === 'fijar_fecha_arranque' || comando === 'importar_productos_fudo'
       || comando === 'costear_venta_fudo' || comando === 'importar_ventas_mp' || comando === 'fijar_tolerancia_desvio_mp'
       || comando === 'guardar_tablero_inicio' || comando === 'guardar_menu_empresa'
@@ -2870,6 +2879,27 @@ export function consultarApertura(usuario: ActorOperacion, libro: string) {
       select public.consultar_apertura(${libroId}::uuid) as apertura`.execute(tx);
     return apertura;
   }).catch((error: unknown) => traducirErrorDb(error, 'abrir_libro'));
+}
+
+export type VistaPreviaInicio = {
+  libro_id: string; fecha_anterior: string; fecha_arranque: string | null; puede_confirmar: boolean;
+  bloqueos: { codigo: string; mensaje: string }[];
+  faltantes: { campo: string; valor?: string; nombre: string }[];
+  filas: Record<string, unknown>[];
+  cuentas: (Record<'codigo' | 'nombre' | 'moneda' | 'antes_centavos', string>
+    & Record<'ahora_centavos' | 'antes_original_centavos' | 'ahora_original_centavos', string | null>)[];
+  avisos: string[];
+  diferencias_apertura_anterior: Record<'codigo' | 'nombre' | 'calculado_centavos' | 'apertura_anterior_centavos' | 'diferencia_centavos', string>[];
+};
+
+/** No escribe nada: la base hace el cambio y lo deshace en el mismo pedido. */
+export function previsualizarCambioInicio(usuario: ActorOperacion, contenido: unknown) {
+  const { libro_id, ...datos } = validar(datosAdelantarInicio.partial({ fecha_arranque: true }), contenido);
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [{ vista }] } = await sql<{ vista: VistaPreviaInicio }>`
+      select public.previsualizar_cambio_inicio(${libro_id}::uuid, ${JSON.stringify(datos)}::text::jsonb) as vista`.execute(tx);
+    return vista;
+  }).catch((error: unknown) => traducirErrorDb(error, 'adelantar_fecha_arranque'));
 }
 
 function avisoNodoMapaSinCuenta(
