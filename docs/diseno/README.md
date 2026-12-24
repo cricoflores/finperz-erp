@@ -12,3 +12,7 @@
 
 ## Regla de trabajo
 Antes de cambiar pantallas o código de UI, se muestra qué se va a tocar y Cristian lo aprueba. Excepción (2026-12-09): si Cristian ya aprobó qué hace la pantalla, los textos (botones, avisos, etiquetas) los decide el CEO.
+
+## Maquetas
+
+- [Cambiar la fecha de inicio del libro (#329)](cambiar-inicio/README.md): recorrido estático de 10 estados para mover el inicio hacia atrás, revisar saldos, stock, Mis finanzas y bloqueos.
