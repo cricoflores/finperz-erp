@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es-AR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Versión en la app y ajustes chicos · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<script src="datos.js" defer></script>
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+<header class="maqueta-cabecera">
+  <div class="maqueta-cabecera-texto">
+    <span class="maqueta-etiqueta">Maqueta</span>
+    <h1 class="maqueta-titulo">Versión en la app, Mis finanzas y Plan de cuentas</h1>
+    <span class="maqueta-nota">Datos inventados · Ficha #327</span>
+  </div>
+  <button class="selector-de-tema" type="button" data-tema aria-label="Cambiar a modo oscuro" title="Modo oscuro"></button>
+</header>
+
+<nav class="recorrido-maqueta" id="recorrido" aria-label="Estados de la maqueta">
+  <span class="recorrido-titulo">Estados</span>
+  <button type="button" data-ir="1">1 · Inicio</button>
+  <button type="button" data-ir="2">2 · Qué cambió</button>
+  <button type="button" data-ir="3">3 · Celular 375</button>
+  <button type="button" data-ir="4">4 · Mis finanzas</button>
+  <button type="button" data-ir="5">5 · Plan de cuentas</button>
+</nav>
+
+<main class="pagina-maqueta" id="pagina-maqueta"></main>
+<p class="nota-maqueta" id="nota-maqueta" role="status" aria-live="polite"></p>
+
+<dialog class="cambio-dialogo" id="cambio-dialogo" aria-labelledby="cambio-titulo">
+  <div class="cambio-cabecera">
+    <div>
+      <p class="etiqueta">/ Versión actual 0.0.5 :</p>
+      <h2 id="cambio-titulo">Qué cambió</h2>
+      <p class="ayuda">Lo último que cambió en finperz, en palabras simples.</p>
+    </div>
+    <button type="button" class="cambio-cerrar" data-cerrar-cambio aria-label="Cerrar Qué cambió">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <div class="cambio-lista">
+    <article class="cambio-version cambio-version--actual">
+      <div class="cambio-version-cab">
+        <h3>Versión 0.0.5</h3>
+        <span class="cambio-fecha">24/12/2026</span>
+      </div>
+      <ul>
+        <li>Los archivos grandes de Fudo se importan más rápido.</li>
+        <li>Si un renglón no se puede cargar, se frena la carga completa y no queda nada a medias.</li>
+        <li>Cuando todo lo nuevo cae en meses cerrados, un aviso claro explica que no se importó ningún renglón nuevo.</li>
+      </ul>
+    </article>
+    <article class="cambio-version">
+      <div class="cambio-version-cab">
+        <h3>Versión 0.0.4</h3>
+        <span class="cambio-fecha">24/12/2026</span>
+      </div>
+      <ul>
+        <li>Importar Fudo va en tres pasos: Ventas, Gastos y Movimientos de caja, con un resumen final que dice qué entró y qué falta resolver.</li>
+        <li>Se puede saltear un paso o volver a uno anterior. Si el archivo es de otro paso, te dice en cuál va.</li>
+        <li>Si se corta la conexión, reintentar el mismo archivo no lo carga dos veces.</li>
+        <li>Quien tiene acceso de solo lectura ve una explicación en lugar del formulario.</li>
+      </ul>
+    </article>
+    <article class="cambio-version">
+      <div class="cambio-version-cab">
+        <h3>Versión 0.0.3</h3>
+        <span class="cambio-fecha">24/12/2026</span>
+      </div>
+      <ul>
+        <li>Si un archivo de Fudo trae pagos que ya estaban cargados, entran solo los nuevos y la pantalla dice cuántos ya estaban.</li>
+        <li>Si un pago cambió o se canceló después de cargado, no se toca y queda para revisar.</li>
+        <li>Si una venta ya tenía una anulación cargada y llega otra anulación distinta, tampoco entra y se avisa para revisarla.</li>
+      </ul>
+    </article>
+    <article class="cambio-version">
+      <div class="cambio-version-cab">
+        <h3>Versión 0.0.2</h3>
+        <span class="cambio-fecha">24/12/2026</span>
+      </div>
+      <ul>
+        <li>Plan de cuentas pasa a Configuración y queda siempre visible.</li>
+        <li>Las cuentas se agregan desde Plan de cuentas: con «+ Agregar cuenta» en cada rubro o con «Nueva cuenta por tipo».</li>
+      </ul>
+    </article>
+  </div>
+  <div class="cambio-pie">
+    <p class="cambio-nota">Estás viendo la versión 0.0.5.</p>
+    <button type="button" class="boton boton--tinta boton--chico" data-cerrar-cambio>Cerrar</button>
+  </div>
+</dialog>
+</body>
+</html>
