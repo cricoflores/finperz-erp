@@ -451,6 +451,12 @@ test('nadie puede activar la autorización por su cuenta: ni con la tabla, ni co
     await expect(tx.savepoint(moverFecha), 'marca vieja').rejects.toMatchObject({ constraint_name: 'libros_arranque_fijo' });
   };
   await falsoSinProteccion(marcaVieja, (tx) => cambiar(tx, 'finperz_privado.cambio_arranque_autorizado(uuid,uuid)', 'and transaccion = pg_current_xact_id()', ''));
+  // La marca de otro libro no abre este, aunque sea de la misma transacción.
+  const otro = await negocio();
+  await falsoSinProteccion(async (tx) => {
+    await tx`insert into finperz_privado.cambios_arranque (libro_id, asientos) values (${otro.libro}, array[${base.vieja}]::uuid[])`;
+    await expect(tx.savepoint(moverFecha), 'marca de otro libro').rejects.toMatchObject({ constraint_name: 'libros_arranque_fijo' });
+  }, (tx) => cambiar(tx, 'finperz_privado.cambio_arranque_autorizado(uuid,uuid)', 'libro_id = p_libro and', ''));
   // La marca vale solo para los asientos que nombra: otra apertura no se puede revertir con ella.
   await enTransaccionDePrueba(async (tx) => {
     await tx`insert into finperz_privado.cambios_arranque (libro_id, asientos) values (${base.libro}, array[${randomUUID()}]::uuid[])`;
@@ -626,5 +632,28 @@ test('si con los saldos nuevos el capital no alcanza para lo ya devuelto al titu
   await enTransaccionDePrueba(async (tx) => {
     await adelantarSql(tx, n);
     expect(await saldoAl(tx, n.libro, CAPITAL, '2026-12-31')).toBe($(367_000));
+  });
+}, 60_000);
+
+test('si el préstamo nuevo no alcanza para lo ya devuelto, no se confirma: del titular al negocio y del negocio al titular', async () => {
+  const DEUDA = '2.1.06.03', PRESTADO = '1.1.04';
+  const prestamos = (base: typeof cambio | typeof aperturaVieja, deuda: number, prestado: number) => ({
+    ...base, otras: [...base.otras, { cuenta_codigo: DEUDA, centavos: $(deuda) }, { cuenta_codigo: PRESTADO, centavos: $(prestado) }],
+  });
+  const n = await negocio({ apertura: prestamos(aperturaVieja, 40_000, 40_000) });
+  const tipos = ['devolucion_prestamo_a_negocio', 'devolucion_prestamo_de_negocio'];
+  for (const tipo of tipos) {
+    await operar(n, 'registrar_operacion_vinculada', { tipo, negocio_libro_id: n.libro, cuenta_negocio_id: n.cuenta(CAJA), fecha: '2026-09-20', monto_centavos: $(30_000) });
+  }
+  const error = { code: 'FZ409', constraint_name: 'cambio_inicio_deja_negativo', message: 'Con estos saldos, lo ya devuelto supera el préstamo. Revisá los saldos iniciales.' };
+  // Cada sentido por separado: sin su control, el cambio pasaría.
+  for (const [i, datos] of [prestamos(cambio, 10_000, 30_000), prestamos(cambio, 30_000, 10_000)].entries()) {
+    await falsoSinProteccion((tx) => rechaza(tx, n, datos, error, tipos[i]),
+      (tx) => cambiar(tx, 'finperz_privado.exigir_piso_del_titular(uuid)', `'${tipos[0]}', '${tipos[1]}')`, `'${tipos[1 - i]}')`));
+  }
+  await enTransaccionDePrueba(async (tx) => {
+    await rechaza(tx, n, prestamos(cambio, 10_000, 10_000), error, 'los dos a la vez: se nombra una sola vez');
+    await adelantarSql(tx, n, prestamos(cambio, 30_000, 30_000));
+    expect([await saldoAl(tx, n.libro, DEUDA, '2026-12-31'), await saldoAl(tx, n.libro, PRESTADO, '2026-12-31')]).toEqual(['0', '0']);
   });
 }, 60_000);

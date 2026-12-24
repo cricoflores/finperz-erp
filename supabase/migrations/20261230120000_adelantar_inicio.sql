@@ -85,9 +85,7 @@ select finperz_privado.parchear_funcion_347('finperz_privado.proteger_complement
     and not finperz_privado.cambio_arranque_autorizado(new.libro_id, new.revierte_a) then$q$]]);
 -- El piso de lo ya devuelto se controla con la apertura nueva puesta (exigir_piso_del_titular), no a mitad de camino.
 select finperz_privado.parchear_funcion_347('finperz_privado.proteger_reversa_saldo_espejo()', array[
-  array[$q$  -- Bloqueo explícito del libro del negocio solo$q$,
-    $q$  if finperz_privado.cambio_arranque_autorizado(new.libro_id, new.revierte_a) then return new; end if;
-  -- Bloqueo explícito del libro del negocio solo$q$]]);
+  array[E'\nbegin\n', E'\nbegin\n  if finperz_privado.cambio_arranque_autorizado(new.libro_id, new.revierte_a) then return new; end if;\n']]);
 select finperz_privado.parchear_funcion_347('finperz_privado.exigir_arranque_sin_movimientos()', array[
   array[$q$  if exists (select 1 from public.asientos where libro_id = new.id)$q$,
     $q$  if new.fecha_arranque < old.fecha_arranque and finperz_privado.cambio_arranque_autorizado(new.id)
@@ -209,7 +207,7 @@ create function finperz_privado.exigir_piso_del_titular(p_libro uuid)
 returns void language plpgsql stable set search_path = '' as $$
 declare v_que text;
 begin
-  select string_agg(x.que, ' y ' order by x.que) into v_que from (
+  select string_agg(distinct x.que, ' y ' order by x.que) into v_que from (
     select case o.tipo when 'retiro' then 'el capital' else 'el préstamo' end as que
     from (
       select ov.tipo, case ov.tipo when 'retiro' then 'capital'
