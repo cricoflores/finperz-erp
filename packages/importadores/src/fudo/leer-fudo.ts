@@ -177,6 +177,53 @@ function buscarHoja(libro: ExcelJS.Workbook, nombreEsperado: string): ExcelJS.Wo
   return libro.worksheets.find((hoja) => normalizarClave(hoja.name) === objetivo);
 }
 
+function tieneColumnas(hoja: ExcelJS.Worksheet, columnas: readonly string[]): boolean {
+  const limite = hoja.rowCount < MAXIMO_FILAS_ENCABEZADO ? hoja.rowCount : MAXIMO_FILAS_ENCABEZADO;
+  for (let fila = 1; fila <= limite; fila += 1) {
+    const mapa = mapearFila(hoja.getRow(fila));
+    if (columnas.every((columna) => mapa.has(normalizarClave(columna)))) return true;
+  }
+  return false;
+}
+
+// Reconoce el archivo por sus hojas y encabezados característicos de cada paso, para no dar una pista falsa.
+function formatoFudoReconocido(libro: ExcelJS.Workbook): TipoArchivoFudo | null {
+  const ventas = ENCABEZADOS_FUDO.ventas;
+  const gastos = ENCABEZADOS_FUDO.gastos;
+  const movimientos = ENCABEZADOS_FUDO.movimientosCaja;
+  const hojaVentas = buscarHoja(libro, ventas.hojaVentas);
+  const hojaGastos = buscarHoja(libro, gastos.hojaGastos);
+  const hojaPagos = buscarHoja(libro, ventas.hojaPagos);
+  const hojaMovimientos = buscarHoja(libro, movimientos.hoja);
+  if (hojaVentas && hojaPagos && tieneColumnas(hojaVentas, [ventas.ventas.id, ventas.ventas.fecha, ventas.ventas.total])
+    && tieneColumnas(hojaPagos, [ventas.pagos.ventaId, ventas.pagos.fecha, ventas.pagos.medioPago, ventas.pagos.importe])) {
+    return 'fudo_ventas';
+  }
+  if (hojaGastos && hojaPagos && tieneColumnas(hojaGastos, [gastos.gastos.id, gastos.gastos.fecha, gastos.gastos.importe])
+    && tieneColumnas(hojaPagos, [gastos.pagos.gastoId, gastos.pagos.fecha, gastos.pagos.importe, gastos.pagos.medioPago])) {
+    return 'fudo_gastos';
+  }
+  if (hojaMovimientos
+    && tieneColumnas(hojaMovimientos, [movimientos.columnas.fecha, movimientos.columnas.tipo, movimientos.columnas.importe])) {
+    return 'fudo_movimientos_caja';
+  }
+  return null;
+}
+
+function formatoSugeridoPara(libro: ExcelJS.Workbook, esperado: TipoArchivoFudo): TipoArchivoFudo | undefined {
+  const reconocido = formatoFudoReconocido(libro);
+  return reconocido && reconocido !== esperado ? reconocido : undefined;
+}
+
+function buscarHojaMovimientos(libro: ExcelJS.Workbook): ExcelJS.Worksheet | undefined {
+  const cfg = ENCABEZADOS_FUDO.movimientosCaja;
+  const esperada = buscarHoja(libro, cfg.hoja);
+  if (esperada) return esperada;
+  // Compatibilidad: una hoja renombrada que traiga las columnas de Movimientos sigue entrando.
+  const columnas = [cfg.columnas.fecha, cfg.columnas.tipo, cfg.columnas.importe];
+  return libro.worksheets.find((hoja) => tieneColumnas(hoja, columnas));
+}
+
 function mapearFila(fila: ExcelJS.Row): Map<string, number> {
   const mapa = new Map<string, number>();
   fila.eachCell({ includeEmpty: false }, (celda, numeroColumna) => {
@@ -263,10 +310,18 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
   const hojaPropinas = buscarHoja(libro, cfg.hojaPropinas);
 
   if (!hojaVentas) {
-    throw new ErrorDeFormato(null, `El archivo de Ventas de Fudo debe incluir la hoja "${cfg.hojaVentas}".`);
+    throw new ErrorDeFormato(
+      null,
+      `El archivo de Ventas de Fudo debe incluir la hoja "${cfg.hojaVentas}".`,
+      formatoSugeridoPara(libro, 'fudo_ventas'),
+    );
   }
   if (!hojaPagos) {
-    throw new ErrorDeFormato(null, `El archivo de Ventas de Fudo debe incluir la hoja "${cfg.hojaPagos}".`);
+    throw new ErrorDeFormato(
+      null,
+      `El archivo de Ventas de Fudo debe incluir la hoja "${cfg.hojaPagos}".`,
+      formatoSugeridoPara(libro, 'fudo_ventas'),
+    );
   }
 
   // 1. Leer hoja Ventas (encabezado detectado, fila 4 en Fudo real por 3 filas de título).
@@ -485,10 +540,18 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
   const hojaGastos = buscarHoja(libro, cfg.hojaGastos);
   const hojaPagos = buscarHoja(libro, cfg.hojaPagos);
   if (!hojaGastos) {
-    throw new ErrorDeFormato(null, `El archivo de Gastos de Fudo debe incluir la hoja "${cfg.hojaGastos}".`);
+    throw new ErrorDeFormato(
+      null,
+      `El archivo de Gastos de Fudo debe incluir la hoja "${cfg.hojaGastos}".`,
+      formatoSugeridoPara(libro, 'fudo_gastos'),
+    );
   }
   if (!hojaPagos) {
-    throw new ErrorDeFormato(null, `El archivo de Gastos de Fudo debe incluir la hoja "${cfg.hojaPagos}".`);
+    throw new ErrorDeFormato(
+      null,
+      `El archivo de Gastos de Fudo debe incluir la hoja "${cfg.hojaPagos}".`,
+      formatoSugeridoPara(libro, 'fudo_gastos'),
+    );
   }
 
   // 1. Leer hoja Gastos (encabezado detectado, fila 4 en Fudo real por 3 filas de título).
@@ -731,9 +794,13 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
 export async function leerFudoMovimientosCaja(contenido: Uint8Array): Promise<ResumenFudo> {
   const libro = await abrirExcel(contenido);
   const cfg = ENCABEZADOS_FUDO.movimientosCaja;
-  const hoja = buscarHoja(libro, cfg.hoja) ?? libro.worksheets[0];
+  const hoja = buscarHojaMovimientos(libro);
   if (!hoja) {
-    throw new ErrorDeFormato(null, `El archivo de Movimientos de caja de Fudo debe incluir la hoja "${cfg.hoja}".`);
+    throw new ErrorDeFormato(
+      null,
+      `El archivo de Movimientos de caja de Fudo debe incluir la hoja "${cfg.hoja}".`,
+      formatoSugeridoPara(libro, 'fudo_movimientos_caja'),
+    );
   }
 
   // Encabezado detectado automáticamente (fila 4 en Fudo real por 3 filas de título).

@@ -2271,7 +2271,9 @@ async function leerHojaFudo<T>(leer: () => Promise<T>) {
   try {
     return await leer();
   } catch (error) {
-    if (error instanceof ErrorDeFormato) throw new ErrorOperacion('entrada', error.message);
+    if (error instanceof ErrorDeFormato) {
+      throw new ErrorOperacion('entrada', error.message, undefined, error.formatoSugerido);
+    }
     throw error;
   }
 }
@@ -2288,6 +2290,7 @@ export async function importarFudo(usuario: ActorOperacion, clave: unknown, entr
   const pedido = validar(pedidoImportacionFudo, entrada);
   const bytes = bytesFudo(pedido.contenido_base64);
   const resumen = await leerHojaFudo(() => leerArchivoFudo(pedido.formato as TipoArchivoFudo, bytes));
+  const mesesArchivo = [...new Set(resumen.movimientos.map((m) => m.fecha.slice(0, 7)))].sort();
   const huella = createHash('sha256').update(bytes).digest('hex');
   const respuesta = await ejecutarComando(usuario, 'importar_fudo', idempotencia, {
     libro_id: pedido.libro_id,
@@ -2320,6 +2323,7 @@ export async function importarFudo(usuario: ActorOperacion, clave: unknown, entr
   });
   return {
     ...respuesta,
+    meses_archivo: mesesArchivo,
     medios_detectados: [...resumen.mediosDetectados],
     ventas_canceladas_omitidas: resumen.ventasCanceladasOmitidas,
     cortesias_omitidas: resumen.cortesiasOmitidas,
@@ -2327,6 +2331,47 @@ export async function importarFudo(usuario: ActorOperacion, clave: unknown, entr
     total_propinas_centavos: resumen.totalPropinasCentavos.toString(),
     gastos_pendientes_pago: resumen.gastosPendientesPago,
   };
+}
+
+export type EstadoImportacionFudo = {
+  formatos_por_mes: Record<string, TipoArchivoFudo[]>;
+  medios_pendientes: string[];
+};
+
+/** Qué formatos de Fudo ya tienen propuestas vigentes por mes y qué medios siguen pendientes, bajo RLS. */
+export function consultarEstadoImportacionFudo(
+  usuario: ActorOperacion,
+  libro: string,
+): Promise<EstadoImportacionFudo> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [fila] } = await sql<{
+      existe: boolean;
+      formatos_por_mes: Record<string, TipoArchivoFudo[]>;
+      medios_pendientes: string[];
+    }>`
+      with libro as (
+        select l.id from public.libros l where l.id = ${libroId}::uuid
+      ), pares as (
+        select distinct to_char(p.fecha, 'YYYY-MM') as mes, i.formato
+        from public.importaciones i
+          join public.propuestas p on p.importacion_id = i.id
+          join libro l on l.id = i.libro_id
+        where i.formato in ('fudo_ventas', 'fudo_gastos', 'fudo_movimientos_caja')
+          and not p.descartada
+      ), formatos as (
+        select mes, array_agg(formato order by formato) as formatos
+        from pares group by mes
+      )
+      select exists(select 1 from libro) as existe,
+        coalesce((select jsonb_object_agg(mes, to_jsonb(formatos)) from formatos), '{}'::jsonb) as formatos_por_mes,
+        coalesce((select array_agg(mp.nombre order by mp.nombre_normalizado)
+          from public.medios_pago mp join libro l on l.id = mp.libro_id
+          where mp.estado = 'pendiente'), '{}'::text[]) as medios_pendientes
+    `.execute(tx);
+    if (!fila.existe) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    return { formatos_por_mes: fila.formatos_por_mes, medios_pendientes: fila.medios_pendientes };
+  });
 }
 
 const pedidoPlanilla = z.strictObject({

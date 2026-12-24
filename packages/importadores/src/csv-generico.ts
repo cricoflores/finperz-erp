@@ -9,8 +9,14 @@
 // separador de miles): positivo entra a la cuenta de origen, negativo sale. La última línea es de
 // control, con la cantidad de movimientos y su suma: si falta o no coincide, el archivo está cortado.
 
+import type { TipoArchivoFudo } from './fudo/tipos';
+
 export class ErrorDeFormato extends Error {
-  constructor(readonly linea: number | null, mensaje: string) {
+  constructor(
+    readonly linea: number | null,
+    mensaje: string,
+    readonly formatoSugerido?: TipoArchivoFudo,
+  ) {
     super(linea === null ? mensaje : `Línea ${linea}: ${mensaje}`);
   }
 }
