@@ -73,6 +73,8 @@
   var abiertos = {};
   var vistaActual = "1";
   var cuentaSeleccionada = "a";
+  var cuenta2Elegida = null;
+  var archivo2Elegido = false;
   var paso7DesdePaso1 = false;
   var relojNota = null;
 
@@ -204,6 +206,11 @@
       radio.checked = radio.value === cuentaSeleccionada;
     });
   }
+  function actualizarImportar2() {
+    var boton = document.getElementById("importar-2");
+    if (!boton) return;
+    boton.disabled = !(cuenta2Elegida && archivo2Elegido);
+  }
   function actualizarIframe() {
     var iframe = document.getElementById("marco-celular");
     if (!iframe) return;
@@ -231,6 +238,7 @@
       else b.removeAttribute("aria-current");
     });
     actualizarCuenta();
+    actualizarImportar2();
     actualizarPaso7();
     renderMenu();
     cerrarMenu();
@@ -286,10 +294,27 @@
         } else if (ir.closest(".recorrido-maqueta") || ir.closest(".menu-nav") || ir.closest(".marca")) {
           cuentaSeleccionada = "a";
         }
-        if (ir.getAttribute("data-ir") === "7") {
+        var destino = ir.getAttribute("data-ir");
+        if (destino === "2") {
+          if (elegir === "a" || elegir === "b") {
+            cuenta2Elegida = elegir;
+            var radio2 = document.querySelector('input[name="cuenta-mp-2"][value="' + elegir + '"]');
+            if (radio2) radio2.checked = true;
+          } else if (ir.closest(".recorrido-maqueta") || ir.closest(".menu-nav") || ir.closest(".marca")) {
+            cuenta2Elegida = null;
+            archivo2Elegido = false;
+            todos('input[name="cuenta-mp-2"]').forEach(function (r) { r.checked = false; });
+            var input2 = document.querySelector('section.vista[data-vista="2"] input[type="file"]');
+            if (input2) input2.value = "";
+            var archivo2 = document.getElementById("archivo-2");
+            if (archivo2) { archivo2.textContent = ""; archivo2.hidden = true; }
+          }
+          actualizarImportar2();
+        }
+        if (destino === "7") {
           paso7DesdePaso1 = ir.hasAttribute("data-desde-paso1");
         }
-        mostrarEstado(ir.getAttribute("data-ir"));
+        mostrarEstado(destino);
         return;
       }
       var grupo = evento.target.closest ? evento.target.closest("[data-grupo]") : null;
@@ -302,6 +327,15 @@
         if (deNuevo) deNuevo.focus();
         return;
       }
+      var ejemplo = evento.target.closest ? evento.target.closest("[data-ejemplo]") : null;
+      if (ejemplo) {
+        evento.preventDefault();
+        archivo2Elegido = true;
+        var inputEjemplo = document.querySelector('section.vista[data-vista="2"] input[type="file"]');
+        mostrarArchivo(inputEjemplo, ejemplo.getAttribute("data-ejemplo"));
+        actualizarImportar2();
+        return;
+      }
       var noop = evento.target.closest ? evento.target.closest("[data-en-app]") : null;
       if (noop) {
         evento.preventDefault();
@@ -309,7 +343,21 @@
       }
     });
 
-    // Cuenta de ejemplo en el paso 1
+    // Cuenta elegida en el paso 1 (estado 2): sin cuenta ni archivo no se puede importar
+    todos('input[name="cuenta-mp-2"]').forEach(function (radio) {
+      radio.addEventListener("change", function () {
+        if (!radio.checked) return;
+        cuenta2Elegida = radio.value;
+        cuentaSeleccionada = radio.value;
+        archivo2Elegido = false;
+        var inputCuenta = document.querySelector('section.vista[data-vista="2"] input[type="file"]');
+        if (inputCuenta) inputCuenta.value = "";
+        var archivoCuenta = document.getElementById("archivo-2");
+        if (archivoCuenta) { archivoCuenta.textContent = ""; archivoCuenta.hidden = true; }
+        actualizarCuenta();
+        actualizarImportar2();
+      });
+    });
     todos('input[name="cuenta-mp"]').forEach(function (radio) {
       radio.addEventListener("change", function () {
         if (!radio.checked) return;
@@ -363,7 +411,13 @@
     todos('input[type="file"][data-subida]').forEach(function (input) {
       input.addEventListener("change", function () {
         var f = input.files && input.files[0];
-        if (f) mostrarArchivo(input, f.name);
+        if (f) {
+          mostrarArchivo(input, f.name);
+          if (input.getAttribute("data-subida") === "2") {
+            archivo2Elegido = true;
+            actualizarImportar2();
+          }
+        }
       });
       var zona = input.closest(".zona-subida");
       if (zona) {
@@ -372,7 +426,13 @@
         });
         zona.addEventListener("drop", function (evento) {
           var f = evento.dataTransfer && evento.dataTransfer.files && evento.dataTransfer.files[0];
-          if (f) mostrarArchivo(input, f.name);
+          if (f) {
+            mostrarArchivo(input, f.name);
+            if (input.getAttribute("data-subida") === "2") {
+              archivo2Elegido = true;
+              actualizarImportar2();
+            }
+          }
         });
       }
     });
@@ -484,7 +544,13 @@
     });
 
     var cuentaUrl = new URLSearchParams(location.search).get("cuenta");
-    if (cuentaUrl === "a" || cuentaUrl === "b") cuentaSeleccionada = cuentaUrl;
+    if (cuentaUrl === "a" || cuentaUrl === "b") {
+      cuentaSeleccionada = cuentaUrl;
+      cuenta2Elegida = cuentaUrl;
+      var radio2Url = document.querySelector('input[name="cuenta-mp-2"][value="' + cuentaUrl + '"]');
+      if (radio2Url) radio2Url.checked = true;
+    }
+    actualizarImportar2();
     var hash = normalizarEstado((location.hash || "").replace(/^#/, ""));
     mostrarEstado(hash || (EMBEBIDO ? "8" : "1"), true);
   });

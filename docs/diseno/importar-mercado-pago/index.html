@@ -261,11 +261,11 @@
             <legend class="grupo-titulo">Cuenta de Mercado Pago</legend>
             <div class="opciones-cuenta">
               <label class="opcion-cuenta">
-                <input type="radio" name="cuenta-mp" value="a" checked>
+                <input type="radio" name="cuenta-mp-2" value="a">
                 <span class="caja"><strong>Billetera Sur A</strong><small>Mercado Pago · cuenta en pesos</small></span>
               </label>
               <label class="opcion-cuenta">
-                <input type="radio" name="cuenta-mp" value="b">
+                <input type="radio" name="cuenta-mp-2" value="b">
                 <span class="caja"><strong>Billetera Sur B</strong><small>Mercado Pago · cuenta en pesos</small></span>
               </label>
             </div>
@@ -282,12 +282,12 @@
               <input type="file" data-subida="2" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Reporte de movimientos de Mercado Pago">
             </label>
             <p class="archivo-elegido" id="archivo-2" hidden></p>
-            <p class="ayuda" data-solo-cuenta="a">Archivo de ejemplo: <strong>extracto-billetera-sur-a-noviembre-2026.xlsx</strong>.</p>
-            <p class="ayuda" data-solo-cuenta="b" hidden>Archivo de ejemplo: <strong>extracto-billetera-sur-b-noviembre-2026.xlsx</strong>.</p>
+            <p class="ayuda" data-solo-cuenta="a">Archivo de ejemplo: <strong>extracto-billetera-sur-a-noviembre-2026.xlsx</strong>. <button type="button" class="enlace-boton" data-ejemplo="extracto-billetera-sur-a-noviembre-2026.xlsx">Usar archivo de ejemplo</button></p>
+            <p class="ayuda" data-solo-cuenta="b" hidden>Archivo de ejemplo: <strong>extracto-billetera-sur-b-noviembre-2026.xlsx</strong>. <button type="button" class="enlace-boton" data-ejemplo="extracto-billetera-sur-b-noviembre-2026.xlsx">Usar archivo de ejemplo</button></p>
           </div>
 
           <div class="acciones-paso">
-            <button class="btn btn-ink" type="button" data-ir="3">Importar movimientos</button>
+            <button class="btn btn-ink" type="button" id="importar-2" data-ir="3" disabled>Importar movimientos</button>
             <button class="btn btn-sec" type="button" data-ir="1">Volver al inicio</button>
           </div>
           <p class="ayuda">¿Ya tenés el reporte de cobros? <button type="button" class="enlace-boton" data-ir="7">Subirlo primero</button></p>
@@ -1263,7 +1263,7 @@
               </tbody>
             </table>
           </div>
-          <p class="ayuda">Queda así Saldo a liquidar Mercado Pago: ventas de Fudo $ 28.000,00 − cobros de Mercado Pago $ 27.000,00 − falta del 04/12 resuelta en efectivo $ 4.000,00 = −$ 3.000,00. Ese resto es la sobra de $ 3.000,00 del 06/12 y queda abierta.</p>
+          <p class="ayuda"><strong>Hoy quedan $ 1.000,00 a liquidar</strong> (28.000 − 27.000). Si resolvés la falta del 04/12 en efectivo, pasa a −$ 3.000,00: es la sobra del 06/12.</p>
           <details class="resolver dia-abierto">
             <summary class="btn btn-sec btn-chico">Ver el 05/12: la propina va aparte, solo como dato</summary>
             <div class="resolver-panel">
@@ -1643,12 +1643,12 @@
           <div>
             <p class="migaja">/ Bandeja · Café Ejemplo :</p>
             <h2 class="pantalla-titulo" id="t-11">Bandeja</h2>
-            <p class="panel-bajada">Propuestas y movimientos de Mercado Pago para revisar y confirmar. Nada se anota en el libro diario hasta confirmarlo acá.</p>
+            <p class="panel-bajada">Propuestas y movimientos de Mercado Pago para revisar y confirmar. Hay 13 propuestas para revisar en todas las páginas: 9 se ven en esta página y 4 están en otras páginas. Nada se anota en el libro diario hasta confirmarlo acá.</p>
           </div>
         </header>
 
         <nav class="bandeja-filtros" aria-label="Qué mostrar">
-          <button type="button" class="bandeja-tab bandeja-tab--activa" aria-current="page" data-en-app="filtrar propuestas para revisar">Para revisar (9)</button>
+          <button type="button" class="bandeja-tab bandeja-tab--activa" aria-current="page" data-en-app="filtrar propuestas para revisar">Para revisar (13)</button>
           <button type="button" class="bandeja-tab" data-en-app="ver propuestas ya resueltas">Ya resueltos (0)</button>
         </nav>
 
@@ -1663,39 +1663,49 @@
           </header>
           <p class="ayuda">Entran solo las propuestas que ya tienen cuenta y no piden decidir nada. Quedan de a una: devoluciones, propinas, movimientos sin propuesta y posibles duplicados.</p>
           <div class="tabla-scroll">
-            <table class="tabla tabla-movil lote-tabla" aria-label="Totales del lote por cuenta">
+            <table class="tabla tabla-movil lote-tabla lote-tabla--doble" aria-label="Totales del lote: esta página y todo el lote">
               <thead>
-                <tr><th scope="col">Cuenta</th><th scope="col" class="num">Total</th></tr>
+                <tr>
+                  <th scope="col">Cuenta</th>
+                  <th scope="col" class="num">Esta página (5)</th>
+                  <th scope="col" class="num">Todo el lote (9)</th>
+                </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td data-etiqueta="Cuenta"><strong>Billetera Sur A</strong><br><span class="ayuda">Cobro QR 1 +$ 39.274,00 · cobro QR 2 +$ 9.800,00 · movimiento QR 2 −$ 9.800,00 · cobro Delivery +$ 15.000,00 · pase entre cuentas +$ 10.000,00</span></td>
-                  <td class="num" data-etiqueta="Total">+$ 64.274,00</td>
+                  <td data-etiqueta="Cuenta"><strong>Billetera Sur A</strong><br><span class="ayuda">Esta página: cobro QR 1 +$ 39.274,00 · pase +$ 10.000,00. Otras páginas: cobros QR 2 y Delivery, más el movimiento negativo de QR 2.</span></td>
+                  <td class="num" data-etiqueta="Esta página (5)">+$ 49.274,00</td>
+                  <td class="num" data-etiqueta="Todo el lote (9)">+$ 64.274,00</td>
                 </tr>
                 <tr>
-                  <td data-etiqueta="Cuenta"><strong>Billetera Sur B</strong><br><span class="ayuda">Rendimiento +$ 150,00 · pase entre cuentas −$ 10.000,00</span></td>
-                  <td class="num" data-etiqueta="Total">−$ 9.850,00</td>
+                  <td data-etiqueta="Cuenta"><strong>Billetera Sur B</strong><br><span class="ayuda">Rendimiento +$ 150,00 · pase entre cuentas −$ 10.000,00.</span></td>
+                  <td class="num" data-etiqueta="Esta página (5)">−$ 9.850,00</td>
+                  <td class="num" data-etiqueta="Todo el lote (9)">−$ 9.850,00</td>
                 </tr>
                 <tr>
-                  <td data-etiqueta="Cuenta"><strong>Saldo a liquidar Mercado Pago · QR y Point</strong></td>
-                  <td class="num" data-etiqueta="Total">−$ 40.000,00</td>
+                  <td data-etiqueta="Cuenta"><strong>Saldo a liquidar Mercado Pago · QR y Point</strong><br><span class="ayuda">Igual en las dos columnas.</span></td>
+                  <td class="num" data-etiqueta="Esta página (5)">−$ 40.000,00</td>
+                  <td class="num" data-etiqueta="Todo el lote (9)">−$ 40.000,00</td>
                 </tr>
                 <tr>
-                  <td data-etiqueta="Cuenta"><strong>Saldo a liquidar Mercado Delivery</strong></td>
-                  <td class="num" data-etiqueta="Total">−$ 23.000,00</td>
+                  <td data-etiqueta="Cuenta"><strong>Saldo a liquidar Mercado Delivery</strong><br><span class="ayuda">Esta página: comisión de Delivery de B −$ 3.000,00. Todo el lote suma el cobro de Delivery de A −$ 15.000,00 y su comisión −$ 5.000,00.</span></td>
+                  <td class="num" data-etiqueta="Esta página (5)">−$ 3.000,00</td>
+                  <td class="num" data-etiqueta="Todo el lote (9)">−$ 23.000,00</td>
                 </tr>
                 <tr>
-                  <td data-etiqueta="Cuenta"><strong>Comisiones de tarjetas, QR y apps</strong></td>
-                  <td class="num" data-etiqueta="Total">$ 8.726,00</td>
+                  <td data-etiqueta="Cuenta"><strong>Comisiones de tarjetas, QR y apps</strong><br><span class="ayuda">Esta página: $ 726,00 del cobro QR 1 + $ 3.000,00 de Delivery de B. Todo el lote suma $ 5.000,00 de la comisión de Delivery de A.</span></td>
+                  <td class="num" data-etiqueta="Esta página (5)">$ 3.726,00</td>
+                  <td class="num" data-etiqueta="Todo el lote (9)">$ 8.726,00</td>
                 </tr>
                 <tr>
-                  <td data-etiqueta="Cuenta"><strong>Intereses ganados</strong></td>
-                  <td class="num" data-etiqueta="Total">$ 150,00</td>
+                  <td data-etiqueta="Cuenta"><strong>Intereses ganados</strong><br><span class="ayuda">Igual en las dos columnas.</span></td>
+                  <td class="num" data-etiqueta="Esta página (5)">$ 150,00</td>
+                  <td class="num" data-etiqueta="Todo el lote (9)">$ 150,00</td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <p class="ayuda">Las cuentas muestran el efecto neto de las 9 propuestas listas del lote: 5 de esta página y 4 de otras páginas. Comisiones suma $ 726,00 del cobro QR 1, $ 5.000,00 de la comisión de Mercado Delivery de Billetera Sur A y $ 3.000,00 de la de Billetera Sur B.</p>
+          <p class="ayuda">La columna <strong>Esta página (5)</strong> es lo que registra «Confirmar las 5 propuestas». <strong>Todo el lote (9)</strong> suma las 4 propuestas listas de otras páginas. Comisiones de esta página: $ 726,00 + $ 3.000,00 = $ 3.726,00. Comisiones de todo el lote: $ 3.726,00 + $ 5.000,00 = $ 8.726,00.</p>
           <div class="lote-pie">
             <p class="ayuda">Se confirman de una sola vez las 5 propuestas de esta página que ya tienen cuenta y no piden decidir nada. Recién al confirmar pasan al libro diario.</p>
             <div class="bandeja-acciones">
