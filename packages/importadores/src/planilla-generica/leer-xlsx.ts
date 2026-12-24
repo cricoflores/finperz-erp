@@ -1,12 +1,42 @@
 import { ErrorDeFormato } from '../csv-generico';
-import { celdaDeTexto, juntarFilas, type Celda, type Fila } from './filas';
-import { fechaDeSerial } from './valores';
+import { celdaDeTexto, type Celda, type Fila } from './filas';
+import { fechaDeSerial, fechaHoraDeSerial } from './valores';
 import { abrirZip, archivoDaniado, demasiadoGrande } from './zip';
 
 // Topes de lo que queda en memoria: una celda por texto en la planilla más grande, y los estilos que admite Excel.
 const MAXIMO_TEXTOS = 260_000;
 const MAXIMO_ESTILOS = 65_536;
 const MAXIMO_PARTES = 200;
+const MAXIMO_FILAS = 5000;
+const MAXIMO_COLUMNAS = 50;
+
+export type OpcionesXlsx = Readonly<{
+  maximoFilas?: number;
+  maximoColumnas?: number;
+  conservarHora?: boolean;
+  alDeterminarHojas?: (hojas: readonly string[]) => void;
+}>;
+
+function juntarFilasConLimites(primeraFilaSonDatos: boolean, maximoFilas: number, maximoColumnas: number) {
+  const filas: Fila[] = [];
+  let celdas: (Celda | undefined)[] = [];
+  return {
+    filas,
+    poner(columna: number, celda: Celda) {
+      if (celda.texto === '') return;
+      if (columna >= maximoColumnas) throw new ErrorDeFormato(null, `La planilla admite hasta ${maximoColumnas} columnas.`);
+      celdas[columna] = celda;
+    },
+    cerrar(linea: number) {
+      if (celdas.length === 0) return;
+      if (filas.length === maximoFilas + (primeraFilaSonDatos ? 0 : 1)) {
+        throw new ErrorDeFormato(null, `La planilla admite hasta ${maximoFilas} movimientos. Partila en archivos más chicos.`);
+      }
+      filas.push({ linea, celdas });
+      celdas = [];
+    },
+  };
+}
 
 function topear(cantidad: number, maximo: number) {
   if (cantidad > maximo) throw demasiadoGrande();
@@ -105,8 +135,11 @@ function numeroDeColumna(referencia: string): number {
   return [...letras].reduce((numero, letra) => numero * 26 + letra.charCodeAt(0) - 64, 0) - 1;
 }
 
-function leerHoja(xml: string, textos: Celda[], esFecha: boolean[], desde1904: boolean, primeraFilaSonDatos: boolean): Fila[] {
-  const { filas, poner, cerrar } = juntarFilas(primeraFilaSonDatos);
+function leerHoja(
+  xml: string, textos: Celda[], esFecha: boolean[], desde1904: boolean, primeraFilaSonDatos: boolean,
+  opciones: { maximoFilas: number; maximoColumnas: number; conservarHora: boolean },
+): Fila[] {
+  const { filas, poner, cerrar } = juntarFilasConLimites(primeraFilaSonDatos, opciones.maximoFilas, opciones.maximoColumnas);
   let linea = 0;
   let columna = -1;
   let celda: Atributos = {};
@@ -127,7 +160,9 @@ function leerHoja(xml: string, textos: Celda[], esFecha: boolean[], desde1904: b
     if (celda.t === 'e') return { clase: 'error', texto: valor.trim() || 'error' };
     if (celda.t === 'b') return celdaDeTexto(valor.trim() === '1' ? 'VERDADERO' : 'FALSO');
     if (celda.t === 'str' || celda.t === 'd') return celdaDeTexto(valor);
-    const fecha = esFecha[parseInt(celda.s ?? '0', 10)] ? fechaDeSerial(valor.trim(), desde1904) : null;
+    const fecha = esFecha[parseInt(celda.s ?? '0', 10)]
+      ? (opciones.conservarHora ? fechaHoraDeSerial(valor.trim(), desde1904) : fechaDeSerial(valor.trim(), desde1904))
+      : null;
     return fecha ? celdaDeTexto(fecha) : { ...celdaDeTexto(valor), clase: 'numero' };
   };
 
@@ -166,7 +201,10 @@ function resolverRuta(destino: string): string {
   return partes.join('/');
 }
 
-export function leerXlsx(bytes: Uint8Array, hojaPedida: string | undefined, primeraFilaSonDatos: boolean) {
+export function leerXlsx(
+  bytes: Uint8Array, hojaPedida: string | undefined, primeraFilaSonDatos: boolean, opciones: OpcionesXlsx = {},
+) {
+  const { maximoFilas = MAXIMO_FILAS, maximoColumnas = MAXIMO_COLUMNAS, conservarHora = false } = opciones;
   const zip = abrirZip(bytes);
   const usadas = new Set<string>();
   const leer = (ruta: string) => { // cada parte cumple un solo papel
@@ -201,6 +239,7 @@ export function leerXlsx(bytes: Uint8Array, hojaPedida: string | undefined, prim
     topear(hojas.size, MAXIMO_PARTES);
   });
   if (hojas.size === 0) throw new ErrorDeFormato(null, 'El Excel no tiene hojas visibles para leer.');
+  opciones.alDeterminarHojas?.([...hojas.keys()]);
   if (hojaPedida !== undefined && !hojas.has(hojaPedida)) throw new ErrorDeFormato(null, `El Excel no tiene una hoja visible llamada «${hojaPedida}».`);
   const rutaTextos = unicos.get('sharedStrings');
   const rutaEstilos = unicos.get('styles');
@@ -209,7 +248,7 @@ export function leerXlsx(bytes: Uint8Array, hojaPedida: string | undefined, prim
   // Sin hoja elegida va la primera que tenga algo.
   for (const [hoja, destino] of hojas) {
     if (hojaPedida !== undefined && hoja !== hojaPedida) continue;
-    const filas = leerHoja(leer(destino), textos, esFecha, desde1904, primeraFilaSonDatos);
+    const filas = leerHoja(leer(destino), textos, esFecha, desde1904, primeraFilaSonDatos, { maximoFilas, maximoColumnas, conservarHora });
     if (filas.length > 0) return { hojas: [...hojas.keys()], hoja, filas };
   }
   throw new ErrorDeFormato(null, hojaPedida === undefined

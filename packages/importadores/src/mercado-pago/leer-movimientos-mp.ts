@@ -1,4 +1,11 @@
 import { ErrorDeFormato } from '../csv-generico';
+import {
+  celdaDe, centavosMp, ErrorSaldoMp, fechaMp, identificadorMp, leerFilasMp, MAXIMO_FILAS_MP,
+  normalizarCabecera, textoDe, type EntradaMp, type EstadoDecimal, type FilaMp,
+} from './comun';
+
+export { ErrorArchivoFudoMp, ErrorSaldoMp } from './comun';
+export type { EntradaMp } from './comun';
 
 export type MovimientoMpLeido = Readonly<{
   linea: number;
@@ -10,84 +17,35 @@ export type MovimientoMpLeido = Readonly<{
   saldoCentavos: bigint | null;
 }>;
 
-function normalizarCabecera(texto: string): string {
-  return texto
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ');
-}
+export type ResumenSaldosMp = Readonly<{
+  saldoInicialCentavos: bigint;
+  creditosCentavos: bigint;
+  debitosCentavos: bigint;
+  saldoFinalCentavos: bigint;
+}>;
 
-function partirLineaCsv(linea: string, separador: string): string[] {
-  const celdas: string[] = [];
-  let actual = '';
-  let enComillas = false;
-  for (let i = 0; i < linea.length; i += 1) {
-    const ch = linea[i];
-    if (ch === '"') {
-      if (enComillas && linea[i + 1] === '"') {
-        actual += '"';
-        i += 1;
-      } else {
-        enComillas = !enComillas;
-      }
-    } else if (ch === separador && !enComillas) {
-      celdas.push(actual.trim());
-      actual = '';
-    } else {
-      actual += ch;
-    }
-  }
-  celdas.push(actual.trim());
-  return celdas;
-}
+export type ReporteMovimientosMp = Readonly<{
+  resumen: ResumenSaldosMp | null;
+  movimientos: MovimientoMpLeido[];
+}>;
 
-function parsearFechaMp(valor: string, linea: number): string {
-  const limpio = valor.trim().split(' ')[0] ?? '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(limpio)) return limpio;
-  const dmy = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(limpio);
-  if (dmy) {
-    const dia = dmy[1].padStart(2, '0');
-    const mes = dmy[2].padStart(2, '0');
-    const anio = dmy[3];
-    return `${anio}-${mes}-${dia}`;
-  }
-  throw new ErrorDeFormato(linea, `Línea ${linea}: fecha de Mercado Pago inválida («${valor}»).`);
-}
+const ALIAS_MOV = {
+  fecha: ['fecha', 'release_date'],
+  tipo: ['tipo transaccion', 'tipo de transaccion', 'transaction_type'],
+  id: ['id', 'id operacion', 'reference_id'],
+  monto: ['monto neto', 'monto', 'transaction_net_amount'],
+  saldo: ['saldo', 'partial_balance'],
+} as const;
 
-function parsearCentavosConSigno(valor: string, linea: number, campo: string): bigint {
-  let limpio = valor.trim().replace(/\$/g, '').replace(/\s+/g, '');
-  if (!limpio) throw new ErrorDeFormato(linea, `Línea ${linea}: falta ${campo}.`);
-  const negativo = limpio.startsWith('-');
-  if (negativo || limpio.startsWith('+')) limpio = limpio.slice(1);
+const ALIAS_RESUMEN = {
+  inicial: ['initial_balance', 'saldo inicial'],
+  creditos: ['credits', 'creditos'],
+  debitos: ['debits', 'debitos'],
+  final: ['final_balance', 'saldo final'],
+} as const;
 
-  let enteros: string;
-  let decimales = '00';
-  if (limpio.includes(',')) {
-    const partes = limpio.split(',');
-    if (partes.length !== 2 || !/^\d{1,2}$/.test(partes[1])) {
-      throw new ErrorDeFormato(linea, `Línea ${linea}: ${campo} inválido («${valor}»).`);
-    }
-    enteros = partes[0].replace(/\./g, '');
-    decimales = partes[1].padEnd(2, '0');
-  } else if (/^\d{1,3}(\.\d{3})+$/.test(limpio)) {
-    enteros = limpio.replace(/\./g, '');
-  } else if (/^\d+\.\d{1,2}$/.test(limpio)) {
-    const [e, d] = limpio.split('.');
-    enteros = e;
-    decimales = d.padEnd(2, '0');
-  } else if (/^\d+$/.test(limpio)) {
-    enteros = limpio;
-  } else {
-    throw new ErrorDeFormato(linea, `Línea ${linea}: ${campo} inválido («${valor}»).`);
-  }
-
-  if (!/^\d+$/.test(enteros)) {
-    throw new ErrorDeFormato(linea, `Línea ${linea}: ${campo} inválido («${valor}»).`);
-  }
-  const magnitud = BigInt(enteros) * 100n + BigInt(decimales);
-  return negativo ? -magnitud : magnitud;
+function indiceDe(normalizadas: readonly string[], alias: readonly string[]): number {
+  return normalizadas.findIndex((cabecera) => alias.includes(cabecera));
 }
 
 function extraerContraparte(tipoTransaccion: string): string | null {
@@ -95,41 +53,91 @@ function extraerContraparte(tipoTransaccion: string): string | null {
   return match ? match[1].trim() : null;
 }
 
-export function leerMovimientosMp(contenido: string): MovimientoMpLeido[] {
-  const lineas = contenido.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim().length > 0);
-  if (lineas.length < 2) {
-    throw new ErrorDeFormato(null, 'El reporte de movimientos de Mercado Pago tiene que traer encabezado y al menos una fila.');
+function importeDe(fila: FilaMp, indice: number, campo: string, estado: EstadoDecimal): bigint {
+  const celda = celdaDe(fila, indice);
+  return centavosMp(celda?.texto ?? '', fila.linea, campo, estado, { celdaNumerica: celda?.clase === 'numero' });
+}
+
+export function leerReporteMovimientosMp(contenido: EntradaMp): ReporteMovimientosMp {
+  const filas = leerFilasMp(contenido);
+  let idxResumen = -1;
+  let colsResumen: { inicial: number; creditos: number; debitos: number; final: number } | null = null;
+  let idxMov = -1;
+  let colsMov: Record<'fecha' | 'tipo' | 'id' | 'monto' | 'saldo', number> | null = null;
+
+  for (let i = 0; i < filas.length; i += 1) {
+    const norm = filas[i].celdas.map((c) => normalizarCabecera(c?.texto ?? ''));
+    if (idxResumen === -1) {
+      const resumen = {
+        inicial: indiceDe(norm, ALIAS_RESUMEN.inicial),
+        creditos: indiceDe(norm, ALIAS_RESUMEN.creditos),
+        debitos: indiceDe(norm, ALIAS_RESUMEN.debitos),
+        final: indiceDe(norm, ALIAS_RESUMEN.final),
+      };
+      if (resumen.inicial >= 0 && resumen.creditos >= 0 && resumen.debitos >= 0 && resumen.final >= 0) {
+        idxResumen = i;
+        colsResumen = resumen;
+        continue;
+      }
+    }
+    if (idxMov === -1) {
+      const mov = {
+        fecha: indiceDe(norm, ALIAS_MOV.fecha),
+        tipo: indiceDe(norm, ALIAS_MOV.tipo),
+        id: indiceDe(norm, ALIAS_MOV.id),
+        monto: indiceDe(norm, ALIAS_MOV.monto),
+        saldo: indiceDe(norm, ALIAS_MOV.saldo),
+      };
+      if (mov.fecha >= 0 && mov.tipo >= 0 && mov.id >= 0 && mov.monto >= 0) {
+        idxMov = i;
+        colsMov = mov;
+        break;
+      }
+    }
   }
 
-  const primera = lineas[0];
-  const separador = primera.includes(';') ? ';' : primera.includes('\t') ? '\t' : ',';
-  const cabeceras = partirLineaCsv(primera, separador).map(normalizarCabecera);
-
-  const idxFecha = cabeceras.findIndex((c) => c === 'fecha');
-  const idxTipo = cabeceras.findIndex((c) => c === 'tipo transaccion' || c === 'tipo de transaccion');
-  const idxId = cabeceras.findIndex((c) => c === 'id' || c === 'id operacion');
-  const idxMonto = cabeceras.findIndex((c) => c === 'monto neto' || c === 'monto');
-  const idxSaldo = cabeceras.findIndex((c) => c === 'saldo');
-
-  if (idxFecha === -1 || idxTipo === -1 || idxId === -1 || idxMonto === -1) {
+  if (idxMov === -1 || !colsMov) {
     throw new ErrorDeFormato(null, 'Faltan columnas obligatorias en el reporte de Mercado Pago (FECHA, TIPO TRANSACCIÓN, ID, MONTO NETO).');
   }
+  const cabeceraMov = filas[idxMov].celdas.map((c) => normalizarCabecera(c?.texto ?? ''));
+  const esIngles = cabeceraMov.includes('release_date') || cabeceraMov.includes('transaction_net_amount');
+  if (esIngles && (idxResumen === -1 || !colsResumen)) {
+    throw new ErrorDeFormato(null, 'Falta el bloque de saldos del reporte de Mercado Pago (INITIAL_BALANCE, CREDITS, DEBITS, FINAL_BALANCE).');
+  }
 
-  const resultados: MovimientoMpLeido[] = [];
-  for (let i = 1; i < lineas.length; i += 1) {
-    const numeroLinea = i + 1;
-    const celdas = partirLineaCsv(lineas[i], separador);
-    const fecha = parsearFechaMp(celdas[idxFecha] ?? '', numeroLinea);
-    const tipoTransaccion = (celdas[idxTipo] ?? '').trim();
-    const operacionMpId = (celdas[idxId] ?? '').trim();
-    if (!tipoTransaccion) throw new ErrorDeFormato(numeroLinea, `Línea ${numeroLinea}: falta TIPO TRANSACCIÓN.`);
-    if (!operacionMpId) throw new ErrorDeFormato(numeroLinea, `Línea ${numeroLinea}: falta ID.`);
-    const montoNetoCentavos = parsearCentavosConSigno(celdas[idxMonto] ?? '', numeroLinea, 'MONTO NETO');
-    const saldoRaw = idxSaldo >= 0 ? (celdas[idxSaldo] ?? '').trim() : '';
-    const saldoCentavos = saldoRaw ? parsearCentavosConSigno(saldoRaw, numeroLinea, 'SALDO') : null;
+  const estado: EstadoDecimal = { convencion: null };
+  let resumen: ResumenSaldosMp | null = null;
+  let esperado: bigint | null = null;
+  if (idxResumen >= 0 && colsResumen) {
+    const filaValores = filas[idxResumen + 1];
+    if (!filaValores) throw new ErrorDeFormato(null, 'Faltan los importes del bloque de saldos del reporte de Mercado Pago.');
+    const saldoInicialCentavos = importeDe(filaValores, colsResumen.inicial, 'INITIAL_BALANCE', estado);
+    const creditosCentavos = importeDe(filaValores, colsResumen.creditos, 'CREDITS', estado);
+    const debitosCentavos = importeDe(filaValores, colsResumen.debitos, 'DEBITS', estado);
+    const saldoFinalCentavos = importeDe(filaValores, colsResumen.final, 'FINAL_BALANCE', estado);
+    resumen = { saldoInicialCentavos, creditosCentavos, debitosCentavos, saldoFinalCentavos };
+    esperado = saldoInicialCentavos;
+  }
 
-    resultados.push({
-      linea: numeroLinea,
+  const movimientos: MovimientoMpLeido[] = [];
+  for (let i = idxMov + 1; i < filas.length; i += 1) {
+    const fila = filas[i];
+    const linea = fila.linea;
+    const fecha = fechaMp(textoDe(fila, colsMov.fecha), linea, esIngles ? 'RELEASE_DATE' : 'FECHA');
+    const tipoTransaccion = textoDe(fila, colsMov.tipo);
+    if (!tipoTransaccion) throw new ErrorDeFormato(linea, esIngles ? 'falta TRANSACTION_TYPE.' : 'falta TIPO TRANSACCIÓN.');
+    const operacionMpId = identificadorMp(textoDe(fila, colsMov.id), linea, esIngles ? 'REFERENCE_ID' : 'ID');
+    const montoNetoCentavos = importeDe(fila, colsMov.monto, esIngles ? 'TRANSACTION_NET_AMOUNT' : 'MONTO NETO', estado);
+    const saldoRaw = textoDe(fila, colsMov.saldo);
+    const saldoCentavos = saldoRaw
+      ? importeDe(fila, colsMov.saldo, esIngles ? 'PARTIAL_BALANCE' : 'SALDO', estado)
+      : null;
+    if (movimientos.length >= MAXIMO_FILAS_MP) {
+      throw new ErrorDeFormato(linea, 'El reporte de movimientos de Mercado Pago admite hasta 5000 movimientos.');
+    }
+    if (esperado !== null) esperado += montoNetoCentavos;
+    movimientos.push({
+      linea,
       fecha,
       tipoTransaccion,
       operacionMpId,
@@ -138,5 +146,16 @@ export function leerMovimientosMp(contenido: string): MovimientoMpLeido[] {
       saldoCentavos,
     });
   }
-  return resultados;
+
+  if (idxResumen === -1 && movimientos.length === 0) {
+    throw new ErrorDeFormato(null, 'El reporte de movimientos de Mercado Pago tiene que traer encabezado y al menos una fila.');
+  }
+  if (esperado !== null && resumen !== null && esperado !== resumen.saldoFinalCentavos) {
+    throw new ErrorSaldoMp(esperado, resumen.saldoFinalCentavos, esperado - resumen.saldoFinalCentavos);
+  }
+  return { resumen, movimientos };
+}
+
+export function leerMovimientosMp(contenido: EntradaMp): MovimientoMpLeido[] {
+  return leerReporteMovimientosMp(contenido).movimientos;
 }
