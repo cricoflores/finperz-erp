@@ -69,7 +69,8 @@ export function consultarMenuEmpresa(usuario: ActorOperacion, libro: string): Pr
       ), conteos as (
         select
           (select count(*)::int from public.asientos a
-            where a.libro_id = (select id from libro) and a.tipo <> 'apertura') as asientos,
+            where a.libro_id = (select id from libro) and a.tipo <> 'apertura'
+              and not exists (select 1 from public.asientos o where o.id = a.revierte_a and o.tipo = 'apertura')) as asientos,
           (select count(*)::int from public.arqueos_caja r
             where r.libro_id = (select id from libro)) as arqueos,
           (select count(*)::int from public.propuestas p
