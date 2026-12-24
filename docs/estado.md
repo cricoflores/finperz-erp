@@ -180,7 +180,10 @@ El #167 entró con la reversión que pidió Cristian: **las compras de mercader�
 El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le faltaba ~1 minuto de los controles negativos de acceso). Por eso la ficha #172, que lo destrabó.
 
 ## En curso
-No hay fichas en curso.
+| Ficha | Qué | Quién | Estado |
+|---|---|---|---|
+| #326 | Mercado Pago: importar sus movimientos (primer extracto de R2) | Arquitecto y Experto Contable | Definen alcance y criterios; después, maqueta adaptada para que la apruebe Cristian; no hay programación |
+| #327 | Detalles: mostrar la versión en la app, que «Mis finanzas» no tape contenido y retoques del plan de cuentas | Prog - Deepseek 1214 4 | Maqueta en `docs/diseno/detalles-version/`; no hay programación |
 
 **La base de pruebas está al día:** la corrida `51580001127` (24/12/2026) sobre `92c3cbbc` aplicó `20261225110000`, `20261225130000` y `20261226120000_fudo_alta_en_bloque.sql`. Ya no hay que esperar para subir archivos reales de Fudo.
 
@@ -243,9 +246,9 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Una corrección en la revisión:** los ítems próximos llevaban `role="link"` sin destino, lo que anunciaba 12 enlaces muertos al lector de pantalla; se reemplazó por un sufijo «, no disponible todavía» con `.solo-lectura` (`97eb4ad`).
 
 ## Lo que sigue
-**Pendientes de Cristian:** elegir el próximo tramo (Banco Galicia, Mercado Pago o pulir detalles), confirmar si Vercel corre con Fluid Compute y, cuando lo decida, el salto de versión a 0.1.0 al empezar a usarse con datos reales. Los tiempos de archivos grandes siguen sin medirse en la versión publicada. Banco de Córdoba y Brubank quedan para después, por decisión suya.
+**Pendientes de Cristian:** confirmar si Vercel corre con Fluid Compute y, cuando lo decida, el salto de versión a 0.1.0 al empezar a usarse con datos reales. Los tiempos de archivos grandes siguen sin medirse en la versión publicada. Banco de Córdoba y Brubank quedan para después, por decisión suya.
 
-**Próximo tramo:** lo siguiente lo define el CTO con Cristian entre los pendientes ya listados (Banco Galicia, Mercado Pago o pulir detalles). La base de pruebas está al día y ya no hay que esperar para subir archivos reales de Fudo.
+**Próximo tramo:** elegido por Cristian el 24/12: #326 (Mercado Pago, importar sus movimientos) y #327 (detalles: versión en la app y ajustes chicos de pantalla). Banco Galicia queda para después de Mercado Pago. La base de pruebas está al día y ya no hay que esperar para subir archivos reales de Fudo.
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
    - **Base de prueba al día:** Cristian ya corrió «Actualizar base de pruebas»; la corrida `51580001127` (24/12/2026, 11:57 UTC) sobre `92c3cbbc` **terminó en verde** y aplicó `20261225110000_menu_plan_cuentas_configuracion.sql` (#305, PR #316), `20261225130000_fudo_dedup_filas.sql` (#312, PR #317) y `20261226120000_fudo_alta_en_bloque.sql` (#319, PR #324). La corrida anterior buena fue 51492195255 sobre `2b0f2d93` (24/12), que aplicó `20261225100000_plan_cuentas_rubro_con_cuentas.sql` (#304, PR #308); las migraciones `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302) las aplicó la corrida 51468874515 sobre `9c623b31`. #309, #313, #315, #318, #320, #321, #322, #323 y #325 no traen migración.
    - Su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
@@ -254,7 +257,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 3. **R2 (bancos y billeteras):**
    - Maquetas de R2 aprobadas por Cristian y mergeadas (#162, `b254bb3`): arrancan en el Inicio con el menú lateral.
    - El corte en 9 fichas está aprobado: R2-A motor de extractos y conciliación; R2-B liquidaciones; R2-C1 a C4, un importador por formato; R2-D controles + MCP; R2-E1 y E2 pantallas.
-   - Con formato conocido quedan Mercado Pago (2 cuentas, un formato, ya anotado) y Banco Galicia, para fichas futuras; sus importadores de extractos irán de a uno. Banco de Córdoba y Brubank quedan para después por decisión de Cristian (22/12/2026).
+   - Con formato conocido, Mercado Pago (2 cuentas, un formato, ya anotado) es el primer extracto de R2 (#326); Banco Galicia queda para después de Mercado Pago. Los importadores de extractos van de a uno. Banco de Córdoba y Brubank quedan para después por decisión de Cristian (22/12/2026).
    - **Banco Galicia:** formato recibido el 22/12 y anotado en la ficha #161 (archivo `.xlsx`, columnas A a F, títulos en la fila 6, datos desde la 7, fecha `dd/mm/aaaa`, movimiento de varios renglones, débito con signo menos y crédito en positivo). Queda sin comprobar solo la cuenta en dólares.
    - Preguntas contestadas por Cristian el 19/12:
      - **Liquidaciones:** siempre hay extracto de la liquidación, así que el desglose se toma de ahí.
