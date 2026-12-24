@@ -106,6 +106,13 @@ async function deactivarOk(sesion: Sesion, libro: string, cuenta: string) {
   await conEstado(desactivarApi(sesion, libro, cuenta), 200);
 }
 
+async function cambiarFuncion(tx: Tx, firma: string, original: string, nuevo: string) {
+  const [{ definicion }] = await tx<{ definicion: string }[]>`
+    select pg_get_functiondef(${firma}::regprocedure) as definicion`;
+  expect(definicion.split(original), firma).toHaveLength(2);
+  await tx.unsafe(definicion.replace(original, nuevo));
+}
+
 async function deactivarHijasCon(sesion: Sesion, libro: string, rubro: string) {
   const hijas = (await hijosActivosDe(libro, rubro)).filter((c) => c.codigo !== rubro && c.activa);
   for (const hija of hijas) await deactivarOk(sesion, libro, hija.id);
@@ -193,6 +200,37 @@ test('un rubro con cuentas activas directas o anidadas no se desactiva: API, tab
   });
 });
 
+test('un padre inactivo de otro libro se rechaza por la regla existente y no se bloquea ni nombra la cuenta ajena', async () => {
+  const propio = await crearLibro('Café Libro Propio #304');
+  const ajeno = await crearLibro('Café Libro Ajeno #304');
+  const padreAjeno = ajeno.cuentas['1.1.02'];
+  await deactivarOk(dueno, ajeno.libro, padreAjeno);
+  const [cuentaAjena] = await conPostgres((bd) => bd<{ id: string; codigo: string; nombre: string }[]>`
+    select id, codigo, nombre from public.cuentas where id = ${padreAjeno}`);
+  expect(cuentaAjena).toMatchObject({ codigo: '1.1.02', nombre: 'Inversiones de corto plazo' });
+
+  const intentar = (tx: Tx) => tx.savepoint((sp) => sp`
+    insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
+    select ${propio.libro}, c.id, c.codigo || '.50', 'Hija bajo padre ajeno inventada #304', c.tipo, c.naturaleza, 'ARS'
+    from public.cuentas c where c.id = ${cuentaAjena.id}`);
+  const comprobar = async (tx: Tx) => {
+    const error = await intentar(tx).then(() => null, (e: unknown) => e) as { code?: string; message?: string } | null;
+    expect(error, 'el padre de otro libro se rechaza').not.toBeNull();
+    expect(error!.code).toMatch(/^(23503|23514)$/);
+    expect(error!.message).not.toContain(cuentaAjena.codigo);
+    expect(error!.message).not.toContain(cuentaAjena.nombre);
+    expect(error!.message).not.toContain('cuenta de arriba');
+  };
+  await enTransaccionDePrueba(comprobar);
+
+  // Control negativo: sin filtrar por libro, el trigger encontraba al padre ajeno inactivo y lo nombraba.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.verificar_ancestros_activos()',
+      'where id = v_actual and libro_id = new.libro_id for share', 'where id = v_actual for share');
+    await expect(comprobar(tx)).rejects.toMatchObject(enRojo);
+  });
+});
+
 test('rubro con todas sus cuentas desactivadas o sin cuentas se desactiva; la baja conjunta de rubro e hijas pasa', async () => {
   const { libro, cuentas } = await crearLibro();
   const hijos = await hijosActivosDe(libro, '5.4');
@@ -210,7 +248,8 @@ test('rubro con todas sus cuentas desactivadas o sin cuentas se desactiva; la ba
   expect((await conPostgres((bd) => bd<{ activa: boolean }[]>`
     select activa from public.cuentas where id = ${cuentas['1.1.02']}`))[0].activa).toBe(false);
 
-  // Como en socios: un solo UPDATE desactiva el rubro y sus cuentas; el AFTER ve el estado final del statement.
+  // Como en socios (el flujo real de socios lo cubre tests/garantias/socios-cuestionario.test.ts):
+  // un solo UPDATE desactiva el rubro y sus cuentas; el AFTER ve el estado final del statement.
   const otro = await crearLibro('Café Baja Conjunta Inventado');
   const antes = (await hijosActivosDe(otro.libro, '5.4')).filter((c) => c.activa);
   expect(antes.length).toBeGreaterThan(1);

@@ -17,7 +17,8 @@ begin
   end if;
   v_actual := new.padre_id;
   while v_actual is not null loop
-    select * into v_padre from public.cuentas where id = v_actual for share;
+    select * into v_padre from public.cuentas
+      where id = v_actual and libro_id = new.libro_id for share;
     exit when not found;
     if not v_padre.activa then
       raise sqlstate 'FZ409' using
