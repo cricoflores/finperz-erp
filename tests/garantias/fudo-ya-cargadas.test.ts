@@ -1042,7 +1042,7 @@ test('migración · propuestas_confirmadas_inmutables queda habilitado tras el b
 test('índices parciales · EXPLAIN usa los índices también en las consultas con OR', async () => {
   const libro = await crearLibro('Café Ejemplo índices Fudo');
   const cajaId = libro.cuentas.get('1.1.01.01')!;
-  await conPostgres((bd) => bd.begin(async (tx) => {
+  await enTransaccionDePrueba(async (tx) => {
     const lotes: [number, FormatoFudo, number][] = [
       [1, 'fudo_ventas', 5000], [2, 'fudo_ventas', 5000], [3, 'fudo_gastos', 5000], [4, 'fudo_movimientos_caja', 5000],
     ];
@@ -1068,44 +1068,44 @@ test('índices parciales · EXPLAIN usa los índices también en las consultas c
           encode(sha256(convert_to('indice|' || ${lote} || '|' || n, 'UTF8')), 'hex'), false
         from generate_series(1, ${cantidad}) n`;
     }
-  }));
-  await conPostgres((bd) => bd`analyze public.propuestas, public.importaciones, public.medios_pago`);
+    await tx`analyze public.propuestas, public.importaciones, public.medios_pago`;
 
-  const [claves] = await conPostgres((bd) => bd<{ venta: string; gasto: string; movimiento: string }[]>`
-    select
-      (select fudo_clave from public.propuestas where libro_id = ${libro.libroId} and fudo_venta_id = 'V-312-1-100') as venta,
-      (select fudo_clave from public.propuestas where libro_id = ${libro.libroId} and fudo_venta_id = 'G-312-3-100') as gasto,
-      (select fudo_clave from public.propuestas where libro_id = ${libro.libroId} and fudo_venta_id = 'M-312-4-100') as movimiento`);
-  expect(claves).toMatchObject({ venta: expect.stringMatching(/^[0-9a-f]{64}$/), gasto: expect.stringMatching(/^[0-9a-f]{64}$/), movimiento: expect.stringMatching(/^[0-9a-f]{64}$/) });
-  const plan = async (sql: string) => {
-    const filas = await conPostgres((bd) => bd.unsafe(`explain (format text) ${sql}`)) as unknown as Record<string, string>[];
-    return filas.map((fila) => fila['QUERY PLAN']).join('\n');
-  };
-  const venta = await plan(`select 1 from public.propuestas p where p.libro_id = '${libro.libroId}'
-    and p.fudo_tipo in ('venta', 'consumo_interno') and p.fudo_venta_id = 'V-312-1-100' limit 1`);
-  expect(venta).toContain('propuestas_fudo_venta_id');
-  const propina = await plan(`select 1 from public.propuestas p where p.libro_id = '${libro.libroId}'
-    and p.fudo_tipo in ('venta', 'consumo_interno') and p.fudo_venta_id = 'V-312-1-100' and p.fudo_propina > 0 limit 1`);
-  expect(propina).toContain('propuestas_fudo_venta_id');
-  const gasto = await plan(`with candidatas as materialized (
-      select p.id, p.fudo_venta_id, p.fecha, p.importe, p.medio_pago_id
-      from public.propuestas p
-      where p.libro_id = '${libro.libroId}' and p.fudo_tipo = 'gasto'
-        and (p.fudo_clave = '${claves.gasto}' or p.fudo_detalle->>'pago_id' = 'P-312-3-100')
-    )
-    select c.fudo_venta_id, c.fecha, c.importe, lower(btrim(coalesce(m.nombre, ''))) as medio_norm
-    from candidatas c left join public.medios_pago m on m.id = c.medio_pago_id and m.libro_id = '${libro.libroId}'
-    order by c.id limit 1`);
-  expect(gasto).toContain('propuestas_fudo_clave_unica');
-  expect(gasto).toContain('propuestas_fudo_pago_id');
-  expect(gasto).toContain('BitmapOr');
-  const movimiento = await plan(`select p.fecha from public.propuestas p
-    where p.libro_id = '${libro.libroId}' and p.fudo_tipo = 'movimiento_caja'
-      and (p.fudo_clave = '${claves.movimiento}' or p.fudo_venta_id = 'M-312-4-100')
-    order by p.id limit 1`);
-  expect(movimiento).toContain('propuestas_fudo_clave_unica');
-  expect(movimiento).toContain('propuestas_fudo_venta_id');
-  expect(movimiento).toContain('BitmapOr');
+    const [claves] = await tx<{ venta: string; gasto: string; movimiento: string }[]>`
+      select
+        (select fudo_clave from public.propuestas where libro_id = ${libro.libroId} and fudo_venta_id = 'V-312-1-100') as venta,
+        (select fudo_clave from public.propuestas where libro_id = ${libro.libroId} and fudo_venta_id = 'G-312-3-100') as gasto,
+        (select fudo_clave from public.propuestas where libro_id = ${libro.libroId} and fudo_venta_id = 'M-312-4-100') as movimiento`;
+    expect(claves).toMatchObject({ venta: expect.stringMatching(/^[0-9a-f]{64}$/), gasto: expect.stringMatching(/^[0-9a-f]{64}$/), movimiento: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    const plan = async (sql: string) => {
+      const filas = await tx.unsafe(`explain (format text) ${sql}`) as unknown as Record<string, string>[];
+      return filas.map((fila) => fila['QUERY PLAN']).join('\n');
+    };
+    const venta = await plan(`select 1 from public.propuestas p where p.libro_id = '${libro.libroId}'
+      and p.fudo_tipo in ('venta', 'consumo_interno') and p.fudo_venta_id = 'V-312-1-100' limit 1`);
+    expect(venta).toContain('propuestas_fudo_venta_id');
+    const propina = await plan(`select 1 from public.propuestas p where p.libro_id = '${libro.libroId}'
+      and p.fudo_tipo in ('venta', 'consumo_interno') and p.fudo_venta_id = 'V-312-1-100' and p.fudo_propina > 0 limit 1`);
+    expect(propina).toContain('propuestas_fudo_venta_id');
+    const gasto = await plan(`with candidatas as materialized (
+        select p.id, p.fudo_venta_id, p.fecha, p.importe, p.medio_pago_id
+        from public.propuestas p
+        where p.libro_id = '${libro.libroId}' and p.fudo_tipo = 'gasto'
+          and (p.fudo_clave = '${claves.gasto}' or p.fudo_detalle->>'pago_id' = 'P-312-3-100')
+      )
+      select c.fudo_venta_id, c.fecha, c.importe, lower(btrim(coalesce(m.nombre, ''))) as medio_norm
+      from candidatas c left join public.medios_pago m on m.id = c.medio_pago_id and m.libro_id = '${libro.libroId}'
+      order by c.id limit 1`);
+    expect(gasto).toContain('propuestas_fudo_clave_unica');
+    expect(gasto).toContain('propuestas_fudo_pago_id');
+    expect(gasto).toContain('BitmapOr');
+    const movimiento = await plan(`select p.fecha from public.propuestas p
+      where p.libro_id = '${libro.libroId}' and p.fudo_tipo = 'movimiento_caja'
+        and (p.fudo_clave = '${claves.movimiento}' or p.fudo_venta_id = 'M-312-4-100')
+      order by p.id limit 1`);
+    expect(movimiento).toContain('propuestas_fudo_clave_unica');
+    expect(movimiento).toContain('propuestas_fudo_venta_id');
+    expect(movimiento).toContain('BitmapOr');
+  });
 }, 60_000);
 
 // ---------- Controles negativos nuevos de #312 ----------
