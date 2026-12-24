@@ -355,6 +355,99 @@ describe('importador puro de Fudo (G6 y G8 · encabezados reales confirmados)', 
     await expect(leerFudoVentas(sinColumnaMonto)).rejects.toThrow(/Monto/);
   });
 
+  test('detecta el archivo de otro paso con formatoSugerido y no inventa pista para un archivo ajeno', async () => {
+    const ventasCfg = ENCABEZADOS_FUDO.ventas;
+    const { ventas, pagos, propinas } = ventasCfg;
+    const gastosCfg = ENCABEZADOS_FUDO.gastos;
+    const movimientosCfg = ENCABEZADOS_FUDO.movimientosCaja;
+    const archivoVentas = await crearXlsx({
+      [ventasCfg.hojaVentas]: [...TITULO_3_FILAS, [ventas.id, ventas.fecha, ventas.total],
+        ['V-1', '02/11/2026', '1.000,00']],
+      [ventasCfg.hojaPagos]: [[pagos.ventaId, pagos.fecha, pagos.medioPago, pagos.importe],
+        ['V-1', '02/11/2026 10:00', 'Efectivo', '1.000,00']],
+      [ventasCfg.hojaPropinas]: [[propinas.ventaId, propinas.valor, propinas.cancelada]],
+    });
+    const archivoGastos = await crearXlsx({
+      [gastosCfg.hojaGastos]: [...TITULO_3_FILAS,
+        [gastosCfg.gastos.id, gastosCfg.gastos.fecha, gastosCfg.gastos.estadoPago, gastosCfg.gastos.importe],
+        ['G-1', '02/11/2026', 'Pagado', '1.000,00']],
+      [gastosCfg.hojaPagos]: [['Resumen de pagos'],
+        [gastosCfg.pagos.gastoId, gastosCfg.pagos.pagoId, gastosCfg.pagos.fecha, gastosCfg.pagos.importe,
+          gastosCfg.pagos.medioPago, gastosCfg.pagos.deCaja, gastosCfg.pagos.cancelado],
+        ['G-1', 'P-1', '02/11/2026', '1.000,00', 'Efectivo', 'Si', 'No']],
+    });
+    const archivoMovimientos = await crearXlsx({
+      [movimientosCfg.hoja]: [...TITULO_3_FILAS,
+        [movimientosCfg.columnas.fecha, movimientosCfg.columnas.tipo, movimientosCfg.columnas.importe],
+        ['02/11/2026', 'Egreso', '1.000,00']],
+    });
+    const archivoAjeno = await crearXlsx({
+      Datos: [['Nombre', 'Valor'], ['Ejemplo', '1']],
+      // Una hoja llamada Ventas que no tiene los encabezados de Fudo no es una pista válida.
+      Ventas: [['Producto', 'Cantidad'], ['Ejemplo', '2']],
+    });
+
+    await expect(leerFudoVentas(archivoGastos)).rejects.toMatchObject({
+      message: 'El archivo de Ventas de Fudo debe incluir la hoja "Ventas".',
+      formatoSugerido: 'fudo_gastos',
+    });
+    await expect(leerFudoVentas(archivoMovimientos)).rejects.toMatchObject({
+      message: 'El archivo de Ventas de Fudo debe incluir la hoja "Ventas".',
+      formatoSugerido: 'fudo_movimientos_caja',
+    });
+    await expect(leerFudoGastos(archivoVentas)).rejects.toMatchObject({
+      message: 'El archivo de Gastos de Fudo debe incluir la hoja "Gastos".',
+      formatoSugerido: 'fudo_ventas',
+    });
+    await expect(leerFudoGastos(archivoMovimientos)).rejects.toMatchObject({
+      message: 'El archivo de Gastos de Fudo debe incluir la hoja "Gastos".',
+      formatoSugerido: 'fudo_movimientos_caja',
+    });
+    await expect(leerFudoMovimientosCaja(archivoVentas)).rejects.toMatchObject({
+      message: 'El archivo de Movimientos de caja de Fudo debe incluir la hoja "Movimientos de caja".',
+      formatoSugerido: 'fudo_ventas',
+    });
+    await expect(leerFudoMovimientosCaja(archivoGastos)).rejects.toMatchObject({
+      message: 'El archivo de Movimientos de caja de Fudo debe incluir la hoja "Movimientos de caja".',
+      formatoSugerido: 'fudo_gastos',
+    });
+
+    for (const leer of [leerFudoVentas, leerFudoGastos, leerFudoMovimientosCaja]) {
+      await expect(leer(archivoAjeno)).rejects.toMatchObject({ formatoSugerido: undefined });
+    }
+  });
+
+  test('Movimientos no toma una primera hoja ajena y sigue aceptando una hoja renombrada con las columnas de Movimientos', async () => {
+    const { hoja, columnas } = ENCABEZADOS_FUDO.movimientosCaja;
+    const renombrada = await crearXlsx({
+      'Hoja de caja': [...TITULO_3_FILAS,
+        [columnas.fecha, columnas.tipo, columnas.importe],
+        ['22/11/2026', 'Egreso', '45.000,00']],
+    });
+    const res = await leerFudoMovimientosCaja(renombrada);
+    expect(res.movimientos).toHaveLength(1);
+    expect(res.movimientos[0]).toMatchObject({
+      fecha: '2026-11-22', sentido: 'salida', importe: 4500000n, comentario: null, requiereIa: true,
+    });
+
+    const conPortada = await crearXlsx({
+      Portada: [['Café Ejemplo']],
+      [hoja]: [...TITULO_3_FILAS,
+        [columnas.fecha, columnas.tipo, columnas.importe],
+        ['22/11/2026', 'Egreso', '45.000,00']],
+    });
+    expect((await leerFudoMovimientosCaja(conPortada)).movimientos).toHaveLength(1);
+
+    const conPrimeraAjena = await crearXlsx({
+      Portada: [['Café Ejemplo']],
+      Otra: [['Dato'], ['1']],
+    });
+    await expect(leerFudoMovimientosCaja(conPrimeraAjena)).rejects.toMatchObject({
+      message: 'El archivo de Movimientos de caja de Fudo debe incluir la hoja "Movimientos de caja".',
+      formatoSugerido: undefined,
+    });
+  });
+
   test('extrae horaVenta desde Creación (texto y Date) y deja null cuando no trae hora', async () => {
     const { hojaVentas, hojaPagos, ventas, pagos } = ENCABEZADOS_FUDO.ventas;
     const archivo = await crearXlsx({

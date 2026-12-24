@@ -11,10 +11,15 @@ const estado = {
   demasiadas_solicitudes: 429,
 };
 
-export function detalleError(error: unknown) {
-  return error instanceof ErrorOperacion
-    ? { estado: estado[error.codigo], error: error.message }
-    : { estado: 500, error: 'No se pudo completar la operación.' };
+export function detalleError(error: unknown): { estado: number; error: string; formatoSugerido?: string } {
+  if (!(error instanceof ErrorOperacion)) {
+    return { estado: 500, error: 'No se pudo completar la operación.' };
+  }
+  return {
+    estado: estado[error.codigo],
+    error: error.message,
+    ...(error.formatoSugerido ? { formatoSugerido: error.formatoSugerido } : {}),
+  };
 }
 
 /** Encabezados de una respuesta de error: Retry-After en los 429 (G v4, L1, L2 y L4). */
@@ -43,7 +48,10 @@ export async function responder(
     return Response.json(await operacion(actor), { status: exito, headers });
   } catch (error) {
     const detalle = detalleError(error);
-    return Response.json({ error: detalle.error }, { status: detalle.estado, headers: { ...headers, ...encabezadosError(error) } });
+    return Response.json({
+      error: detalle.error,
+      ...(detalle.formatoSugerido ? { formatoSugerido: detalle.formatoSugerido } : {}),
+    }, { status: detalle.estado, headers: { ...headers, ...encabezadosError(error) } });
   }
 }
 
