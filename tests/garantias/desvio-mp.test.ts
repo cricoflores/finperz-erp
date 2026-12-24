@@ -16,6 +16,7 @@ import { GET as listarCuentas } from '../../apps/web/app/api/v1/libros/[id]/cuen
 import { GET as desvios } from '../../apps/web/app/api/v1/libros/[id]/desvios-mp/route';
 import { PUT as fijarArranque } from '../../apps/web/app/api/v1/libros/[id]/fecha-arranque/route';
 import { GET as listarVentas, POST as importarVentas } from '../../apps/web/app/api/v1/libros/[id]/importaciones/mercado-pago/ventas/route';
+import { POST as importarMovimientos } from '../../apps/web/app/api/v1/libros/[id]/importaciones/mercado-pago/movimientos/route';
 import { PATCH as cambiarLlave } from '../../apps/web/app/api/v1/libros/[id]/llave-ia/route';
 import { PUT as guardarMapa } from '../../apps/web/app/api/v1/libros/[id]/mapa/route';
 import { PUT as configurarMedio } from '../../apps/web/app/api/v1/libros/[id]/medios-pago/route';
@@ -163,6 +164,17 @@ async function cobros(n: Libro, semillaCaja = false): Promise<Cobros> {
   return { ...n, ...par, caja, ventas };
 }
 
+async function cuentaDelivery(n: Libro) {
+  const id = await conPostgres(async (bd) => {
+    await bd`select finperz_privado.asegurar_cuenta_cobro(${n.libro}::uuid, 'mercado_pago_delivery')`;
+    return (await bd<{ id: string }[]>`select id from public.cuentas where libro_id = ${n.libro} and rol = 'mp_delivery_a_acreditar'`)[0].id;
+  });
+  await conEstado(configurarMedio(solicitud(n.persona.token, `/libros/${n.libro}/medios-pago`, 'PUT', {
+    nombre: 'Mercado Pago Delivery', tipo_destino: 'cuenta', cuenta_id: id, canal: 'delivery',
+  }), contexto(n.libro)), 200);
+  return id;
+}
+
 async function enSql(tx: TransaccionPrueba, operacion: string, datos: object) {
   const [{ respuesta }] = await tx<{ respuesta: Record<string, unknown> }[]>`
     select respuesta from public.ejecutar_comando(${randomUUID()}::uuid, ${operacion}, ${JSON.stringify(datos)}::text::jsonb)`;
@@ -213,15 +225,15 @@ const importarMp = (n: Cobros, contenido: string, estado = 201, billetera = n.bi
 const ventasGuardadas = async (n: Libro) =>
   conEstado(listarVentas(solicitud(n.persona.token, `/libros/${n.libro}/importaciones/mercado-pago/ventas`), contexto(n.libro)), 200);
 
-type Aviso = { fecha: string; billetera_id: string; resultado: string; mensaje: string; monto_centavos: string; detalle: Record<string, unknown> };
-type Desvio = { tolerancia_centavos: string; avisos: Aviso[]; sin_aviso: { fecha: string; billetera_id: string; detalle: Record<string, unknown> }[] };
+type Aviso = { fecha: string; billetera_id: string; billetera: string; canal: string; resultado: string; mensaje: string; monto_centavos: string; detalle: Record<string, unknown> };
+type Desvio = { tolerancia_centavos: string; avisos: Aviso[]; sin_aviso: { fecha: string; billetera_id: string; billetera: string; canal: string; detalle: Record<string, unknown> }[] };
 
 const consultar = async (n: Libro, mes = '2026-11', billetera?: string): Promise<Desvio> => conEstado(desvios(
   solicitud(n.persona.token, `/libros/${n.libro}/desvios-mp?mes=${mes}${billetera ? `&billetera_id=${billetera}` : ''}`), contexto(n.libro)), 200);
 
-async function consultarEnSql(tx: TransaccionPrueba, n: Libro): Promise<Desvio> {
+async function consultarEnSql(tx: TransaccionPrueba, n: Libro, mes = '2026-11'): Promise<Desvio> {
   await comoUsuarioSQL(tx, n.persona.id, { actor_tipo: 'persona', canal: 'api' });
-  const [{ desvio }] = await tx<{ desvio: Desvio }[]>`select public.consultar_desvio_mp(${n.libro}::uuid, '2026-11-01'::date, null) as desvio`;
+  const [{ desvio }] = await tx<{ desvio: Desvio }[]>`select public.consultar_desvio_mp(${n.libro}::uuid, ${`${mes}-01`}::date, null) as desvio`;
   return desvio;
 }
 
@@ -485,7 +497,7 @@ test('R1-B2 casos A-I, L y M · aviso por día con cruce de arqueo, propinas, de
     { op: 'MP-B', creada: '2026-11-11T13:00:00.000-03:00', bruto: '22.500,00' },
     { op: 'MP-C', creada: '2026-11-12T13:00:00.000-03:00', bruto: '47.000,00' },
     { op: 'MP-D', creada: '2026-11-13T13:00:00.000-03:00', bruto: '47.000,00' },
-    { op: 'MP-E', creada: '2026-11-14T13:00:00.000-03:00', bruto: '31.500,00' },
+    { op: 'MP-E', creada: '2026-11-14T13:00:00.000-03:00', bruto: '30.000,00' },
     // G: 22:30 en Argentina es el 16/11 en UTC; cuenta para el 15/11.
     { op: 'MP-G', creada: '2026-11-15T22:30:00.000-03:00', bruto: '10.000,00' },
     { op: 'MP-H', creada: '2026-11-16T13:00:00.000-03:00', bruto: '12.000,00' },
@@ -525,8 +537,8 @@ test('R1-B2 casos A-I, L y M · aviso por día con cruce de arqueo, propinas, de
   expect(aviso('2026-11-13').detalle.arqueos).toEqual([expect.objectContaining({ diferencia_centavos: '300000', posterior_al_resumen: false })]);
   expect(aviso('2026-11-19').detalle).toMatchObject({ diferencia_caja_centavos: '300000', arqueos: [expect.anything(), expect.anything()] });
   expect(aviso('2026-11-20').detalle).toMatchObject({ hay_fudo: true, hay_reporte_mp: false });
-  // E: la propina cobrada por QR suma al total Fudo y se ve en el detalle. F: «Transferencia MP» (disponible) no suma.
-  expect(sinAviso('2026-11-14').detalle).toMatchObject({ total_fudo_centavos: '3150000', propinas_fudo_centavos: '150000', total_mp_centavos: '3150000' });
+  // E: la propina de Fudo ya no suma al total (solo queda en el detalle) y el cobro de MP se compara bruto. F: «Transferencia MP» (disponible) no suma.
+  expect(sinAviso('2026-11-14').detalle).toMatchObject({ total_fudo_centavos: '3000000', propinas_fudo_centavos: '150000', propinas_mp_centavos: '0', total_mp_centavos: '3000000' });
   expect(sinAviso('2026-11-14').detalle.lineas).toContain('Propinas Fudo en MP: $ 1.500,00');
   // H: la devolución se ve en el detalle. I: rechazado y pendiente no suman.
   expect(sinAviso('2026-11-16').detalle).toMatchObject({ total_mp_centavos: '1200000', devoluciones_centavos: '1200000' });
@@ -550,7 +562,7 @@ test('R1-B2 casos A-I, L y M · aviso por día con cruce de arqueo, propinas, de
   const mutaciones: [string, [string, string][]][] = [
     ['F: también la cuenta disponible', [['m.cuenta_id = b.cuenta_acreditar_id',
       'm.cuenta_id in (b.cuenta_acreditar_id, (select x.cuenta_disponible_id from public.billeteras_mp x where x.id = b.id))']]],
-    ['E: sin sumar propinas', [['v_total_fudo := v_dia.fudo_importe + v_dia.fudo_propinas;', 'v_total_fudo := v_dia.fudo_importe;']]],
+    ['E: volver a sumar la propina de Fudo', [['v_total_fudo := v_dia.fudo_importe;', 'v_total_fudo := v_dia.fudo_importe + v_dia.fudo_propinas;']]],
     ['G: día en UTC', [["at time zone 'America/Argentina/Buenos_Aires'", "at time zone 'UTC'"]]],
     ['H: aprobado por status', [
       ['v.importacion_id, v.aprobada_en,', 'v.importacion_id, v.aprobada_en, v.estado,'],
@@ -639,7 +651,7 @@ test('R1-B2 criterio 7 · un mes cerrado rechaza sus días y los lista', async (
   expect(await ventasGuardadas(n)).toHaveLength(1);
 }, 120_000);
 
-test('R1-B2 criterio 10 · con un desvío abierto, preparar el cierre llega a listo_para_cerrar', async () => {
+test('R1-B2 criterio 10 · con un desvío abierto, preparar y aprobar el cierre no se frena (control negativo: un guard que bloquee por MP sí lo frena)', async () => {
   const n = await cobros(await libroB2());
   await importarFudo(n, [{ fecha: '2026-11-10', venta: 'V-CIERRE', importe: '5000000' }], '3');
   await resumen(n, '2026-11-10');
@@ -647,10 +659,27 @@ test('R1-B2 criterio 10 · con un desvío abierto, preparar el cierre llega a li
   const antes = await consultar(n);
   expect(antes.avisos).toEqual([expect.objectContaining({ fecha: '2026-11-10', resultado: 'desvio_mp_sin_arqueo', monto_centavos: '300000' })]);
 
+  // Control negativo: si un guard bloqueara el cierre por diferencias abiertas de Mercado Pago, preparar falla.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.exigir_controles_cierre_fudo(uuid,date)',
+      "  for v_control in select unnest(array['caja', 'ventas', 'bandeja', 'arqueos']) loop",
+      "  if jsonb_array_length(public.consultar_desvio_mp(p_libro, p_mes, null)->'avisos') > 0 then\n    raise sqlstate 'FZ409' using constraint = 'cierre_mp_diferencias', message = 'Control negativo: diferencias de Mercado Pago abiertas.';\n  end if;\n  for v_control in select unnest(array['caja', 'ventas', 'bandeja', 'arqueos']) loop");
+    await comoUsuarioSQL(tx, n.persona.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => enSql(sp, 'preparar_cierre', { libro_id: n.libro, mes: '2026-11-01', resultado_control: 'ok' })))
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cierre_mp_diferencias' });
+  });
+
   const { id } = await conEstado(preparar(
     solicitud(n.persona.token, `/libros/${n.libro}/periodos`, 'POST', { mes: '2026-11', resultado_control: 'ok' }), contexto(n.libro)), 201);
   const [periodo] = await conPostgres((bd) => bd<{ estado: string }[]>`select estado from public.periodos where id = ${id}`);
   expect(periodo.estado).toBe('listo_para_cerrar');
+  expect((await consultar(n)).avisos).toEqual(antes.avisos);
+
+  const aprobado = await conEstado(aprobar(
+    solicitud(n.persona.token, `/cierres/${id}`, 'POST', { segundo_factor: n.persona.segundoFactor() }), contexto(id)), 200);
+  expect(aprobado).toMatchObject({ id, estado: 'cerrado' });
+  const [cerrado] = await conPostgres((bd) => bd<{ estado: string }[]>`select estado from public.periodos where id = ${id}`);
+  expect(cerrado.estado).toBe('cerrado');
   expect((await consultar(n)).avisos).toEqual(antes.avisos);
 }, 120_000);
 
@@ -930,4 +959,131 @@ test('R1-B2b (#114) punto 3 · la API rechaza con 400 un archivo con convencione
   expect(punto).toMatchObject({ insertadas: 1 });
   const fila = (await ventasGuardadas(n)).find((f: { operacion_id: string }) => f.operacion_id === 'MP-114-DEC-4');
   expect(fila).toMatchObject({ bruto_centavos: '123456', comision_centavos: '5000', neto_centavos: '115000' });
+}, 120_000);
+
+test('#355 ejemplo 41 · Fudo sin propinas contra MP bruto: 03/12 coincide, 04/12 falta 4.000, 05/12 coincide con propina 600 aparte y 06/12 sobra 3.000', async () => {
+  const n = await cobros(await libroB2('2026-12-01'));
+  await importarFudo(n, [
+    { fecha: '2026-12-03', venta: 'V-41-03', importe: '800000' },
+    { fecha: '2026-12-04', venta: 'V-41-04A', importe: '1000000' },
+    { fecha: '2026-12-04', venta: 'V-41-04B', importe: '400000' },
+    { fecha: '2026-12-05', venta: 'V-41-05', importe: '600000', propina: '60000' },
+  ], '8');
+  await importarMp(n, csvVentas([
+    { op: 'MP-41-03', creada: '2026-12-03T12:00:00.000-03:00', bruto: '8.000,00' },
+    { op: 'MP-41-04', creada: '2026-12-04T12:00:00.000-03:00', bruto: '10.000,00' },
+    { op: 'MP-41-05', creada: '2026-12-05T12:00:00.000-03:00', bruto: '6.000,00' },
+    { op: 'MP-41-06', creada: '2026-12-06T12:00:00.000-03:00', bruto: '3.000,00' },
+  ]));
+  // El cobro del 05/12 y la transferencia recibida inmediatamente después al 10 % (propina detectada de 600).
+  const movimientos = [
+    'INITIAL_BALANCE;CREDITS;DEBITS;FINAL_BALANCE',
+    '0,00;6.600,00;0,00;6.600,00',
+    '',
+    'RELEASE_DATE;TRANSACTION_TYPE;REFERENCE_ID;TRANSACTION_NET_AMOUNT;PARTIAL_BALANCE',
+    '05-12-2026;Liquidación de dinero;MP-41-05;6.000,00;6.000,00',
+    '05-12-2026;Transferencia recibida Propina;TIP-41-05;600,00;6.600,00',
+  ].join('\n');
+  const importado = await conEstado(importarMovimientos(
+    solicitud(n.persona.token, `/libros/${n.libro}/importaciones/mercado-pago/movimientos`, 'POST', {
+      billetera_id: n.billetera, nombre_archivo: 'movimientos-355.csv', contenido: movimientos,
+    }), contexto(n.libro)), 201);
+  expect(importado).toMatchObject({ insertadas: 2 });
+
+  const d = await consultar(n, '2026-12');
+  const porFecha = (fecha: string) => d.sin_aviso.find((s) => s.fecha === fecha) ?? d.avisos.find((a) => a.fecha === fecha);
+  expect(resultados(d)).toEqual({
+    '2026-12-03': 'sin_aviso',
+    '2026-12-04': 'desvio_mp_sin_arqueo:400000',
+    '2026-12-05': 'sin_aviso',
+    '2026-12-06': 'desvio_mp_sin_arqueo:300000',
+  });
+  expect(porFecha('2026-12-03')!.detalle).toMatchObject({ total_fudo_centavos: '800000', propinas_fudo_centavos: '0', propinas_mp_centavos: '0', total_mp_centavos: '800000', diferencia_centavos: '0' });
+  expect(porFecha('2026-12-04')!.detalle).toMatchObject({ total_fudo_centavos: '1400000', propinas_fudo_centavos: '0', propinas_mp_centavos: '0', total_mp_centavos: '1000000', diferencia_centavos: '400000' });
+  expect(porFecha('2026-12-05')!.detalle).toMatchObject({ total_fudo_centavos: '600000', propinas_fudo_centavos: '60000', propinas_mp_centavos: '60000', total_mp_centavos: '600000', diferencia_centavos: '0' });
+  expect(porFecha('2026-12-06')!.detalle).toMatchObject({ total_fudo_centavos: '0', propinas_fudo_centavos: '0', propinas_mp_centavos: '0', total_mp_centavos: '300000', diferencia_centavos: '-300000' });
+  expect(d.avisos.map((a) => [a.fecha, a.resultado, a.monto_centavos])).toEqual([
+    ['2026-12-04', 'desvio_mp_sin_arqueo', '400000'], ['2026-12-06', 'desvio_mp_sin_arqueo', '300000'],
+  ]);
+  expect(porFecha('2026-12-05')!.detalle.lineas).toContain('Propinas Fudo en MP: $ 600,00');
+  expect(porFecha('2026-12-05')!.detalle.lineas).toContain('Propinas MP detectadas: $ 600,00');
+
+  // Control negativo: volver a sumar la propina de Fudo al total hace fallar el ejemplo (05/12 ya no coincide).
+  const comprobar = async (tx: TransaccionPrueba) => expect(resultados(await consultarEnSql(tx, n, '2026-12'))).toEqual({
+    '2026-12-03': 'sin_aviso',
+    '2026-12-04': 'desvio_mp_sin_arqueo:400000',
+    '2026-12-05': 'sin_aviso',
+    '2026-12-06': 'desvio_mp_sin_arqueo:300000',
+  });
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'public.consultar_desvio_mp(uuid,date,uuid)',
+      'v_total_fudo := v_dia.fudo_importe;', 'v_total_fudo := v_dia.fudo_importe + v_dia.fudo_propinas;');
+    await expect(comprobar(tx)).rejects.toThrow(/to deeply equal/);
+  });
+}, 120_000);
+
+test('#355 Delivery se compara aparte contra su propia cuenta a liquidar; sin marketplace o con otro valor queda como QR', async () => {
+  const n = await cobros(await libroB2('2026-12-01'));
+  const deliveryId = await cuentaDelivery(n);
+  await importarFudo(n, [
+    { fecha: '2026-12-03', venta: 'V-D-03-QR', importe: '800000' },
+    { fecha: '2026-12-03', venta: 'V-D-03-DEL', importe: '500000', medio: 'Mercado Pago Delivery' },
+    { fecha: '2026-12-04', venta: 'V-D-04-QR', importe: '1000000' },
+    { fecha: '2026-12-04', venta: 'V-D-04-DEL', importe: '700000', medio: 'Mercado Pago Delivery' },
+    { fecha: '2026-12-05', venta: 'V-D-05-QR', importe: '600000' },
+    { fecha: '2026-12-05', venta: 'V-D-05-DEL', importe: '400000', medio: 'Mercado Pago Delivery' },
+    { fecha: '2026-12-06', venta: 'V-D-06-QR', importe: '300000' },
+    { fecha: '2026-12-06', venta: 'V-D-06-DEL', importe: '200000', medio: 'Mercado Pago Delivery' },
+  ], '9');
+  await importarMp(n, csvVentas([
+    { op: 'MP-D-03-QR', creada: '2026-12-03T12:00:00.000-03:00', bruto: '8.000,00' },
+    { op: 'MP-D-03-DEL', creada: '2026-12-03T13:00:00.000-03:00', bruto: '5.000,00' },
+    { op: 'MP-D-04-QR', creada: '2026-12-04T12:00:00.000-03:00', bruto: '10.000,00' },
+    { op: 'MP-D-04-DEL', creada: '2026-12-04T13:00:00.000-03:00', bruto: '7.000,00' },
+    { op: 'MP-D-05-QR', creada: '2026-12-05T12:00:00.000-03:00', bruto: '5.000,00' },
+    { op: 'MP-D-05-DEL', creada: '2026-12-05T13:00:00.000-03:00', bruto: '5.000,00' },
+    { op: 'MP-D-06-QR', creada: '2026-12-06T12:00:00.000-03:00', bruto: '3.000,00' },
+    { op: 'MP-D-06-DEL', creada: '2026-12-06T13:00:00.000-03:00', bruto: '2.000,00' },
+  ]));
+  // Los cobros de Delivery se marcan como MELI; uno de QR con otro marketplace sigue siendo QR.
+  await conPostgres(async (bd) => {
+    await bd`update public.ventas_pasarela set marketplace = 'MELI' where libro_id = ${n.libro} and operacion_id like 'MP-D-%-DEL'`;
+    await bd`update public.ventas_pasarela set marketplace = 'OTRO' where libro_id = ${n.libro} and operacion_id = 'MP-D-04-QR'`;
+  });
+
+  const d = await consultar(n, '2026-12');
+  const filas = [...d.avisos, ...d.sin_aviso];
+  const fila = (fecha: string, canal: string) => filas.find((x) => x.fecha === fecha && x.canal === canal);
+  expect(fila('2026-12-03', 'mp')).toMatchObject({ billetera_id: n.billetera, billetera: 'MP Cobros Ejemplo' });
+  expect(fila('2026-12-03', 'delivery')).toMatchObject({ billetera_id: deliveryId, billetera: expect.stringContaining('Delivery') });
+  expect(fila('2026-12-03', 'mp')!.detalle).toMatchObject({ total_fudo_centavos: '800000', total_mp_centavos: '800000', canal: 'mp' });
+  expect(fila('2026-12-03', 'delivery')!.detalle).toMatchObject({ total_fudo_centavos: '500000', total_mp_centavos: '500000', canal: 'delivery' });
+  expect(fila('2026-12-04', 'mp')!.detalle).toMatchObject({ total_fudo_centavos: '1000000', total_mp_centavos: '1000000' });
+  expect(fila('2026-12-04', 'delivery')!.detalle).toMatchObject({ total_fudo_centavos: '700000', total_mp_centavos: '700000' });
+  expect(fila('2026-12-06', 'mp')!.detalle).toMatchObject({ total_fudo_centavos: '300000', total_mp_centavos: '300000' });
+  expect(fila('2026-12-06', 'delivery')!.detalle).toMatchObject({ total_fudo_centavos: '200000', total_mp_centavos: '200000' });
+  // 05/12: QR falta 1.000 y Delivery sobra 1.000. Si se mezclaran los canales, el día daría cero y no habría avisos.
+  const esperados05 = [
+    ['mp', 'desvio_mp_sin_arqueo', '100000', '100000'],
+    ['delivery', 'desvio_mp_sin_arqueo', '100000', '-100000'],
+  ];
+  const avisos05 = d.avisos.filter((a) => a.fecha === '2026-12-05').map((a) => [a.canal, a.resultado, a.monto_centavos, a.detalle.diferencia_centavos]);
+  expect(avisos05).toEqual(expect.arrayContaining(esperados05));
+  expect(avisos05).toHaveLength(2);
+
+  // Control negativo: si el importe con marketplace MELI se deja de separar, el 05/12 ya no da los dos avisos de 1.000.
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const r = await consultarEnSql(tx, n, '2026-12');
+    const avisos = r.avisos.filter((a) => a.fecha === '2026-12-05').map((a) => [a.canal, a.resultado, a.monto_centavos, a.detalle.diferencia_centavos]);
+    expect(avisos).toHaveLength(2);
+    expect(avisos).toEqual(expect.arrayContaining(esperados05));
+  };
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'public.consultar_desvio_mp(uuid,date,uuid)',
+      "case when upper(btrim(coalesce(v.marketplace, ''))) = 'MELI' then v_cuenta_delivery else v.billetera_mp_id end as clave\n      from public.ventas_pasarela v",
+      "v.billetera_mp_id as clave\n      from public.ventas_pasarela v");
+    await expect(comprobar(tx)).rejects.toThrow(/to deeply equal|to have length/);
+  });
 }, 120_000);
