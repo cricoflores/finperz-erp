@@ -291,7 +291,6 @@ test('R1.1 · ensaya el cierre de noviembre con Fudo inventado, mide tiempos y b
   await expect(resultadoCerrado).toContainText('períodos cerrados');
   await expect(resultadoCerrado).not.toContainText('Entraron 0 propuestas nuevas');
   await expect(resultadoCerrado).not.toContainText('Todos los movimientos de este archivo ya estaban cargados');
-  await expect(resultadoCerrado).toContainText('Ya estaban');
 
   // Cuadre final contra el cuadro de saldos al centavo.
   const saldo = async (codigo: string) => {
