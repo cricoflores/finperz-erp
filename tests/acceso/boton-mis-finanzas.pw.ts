@@ -49,8 +49,8 @@ async function contenidoTapado(page: Page) {
       window.scrollTo({ top: y, behavior: 'instant' });
       await new Promise(requestAnimationFrame);
       const b = control.getBoundingClientRect();
-      for (const elemento of document.querySelectorAll('.contenido *')) {
-        if (elemento === control || !elemento.checkVisibility()) continue;
+      for (const elemento of document.querySelectorAll('body *')) {
+        if (elemento === control || elemento.contains(control) || control.contains(elemento) || !elemento.checkVisibility()) continue;
         const r = elemento.getBoundingClientRect();
         if (r.width && r.height && r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1) {
           tapados.add(`${elemento.tagName.toLowerCase()}.${elemento.className}`);

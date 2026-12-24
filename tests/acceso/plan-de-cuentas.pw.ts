@@ -385,6 +385,36 @@ test('Plan de cuentas · filtro de desactivadas', async ({ page }) => {
   await expect(estado).toContainText('Mostrando');
   await expect(estado).not.toContainText('desactivada oculta');
   await expect(pista).toHaveText('Queda 1 cuenta desactivada oculta: marcá «Ver desactivadas» para verla.');
+  // A 375 y 320 px la pista no puede partir palabras entre líneas (p. ej. «Que / da»).
+  const palabrasPartidas = () => page.evaluate(() => {
+    const pista = document.querySelector('.plan-pista')!;
+    const partidas: string[] = [];
+    const caminante = document.createTreeWalker(pista, NodeFilter.SHOW_TEXT);
+    for (let nodo = caminante.nextNode(); nodo; nodo = caminante.nextNode()) {
+      const texto = nodo.textContent ?? '';
+      for (const encontrada of texto.matchAll(/\S+/g)) {
+        const rango = document.createRange();
+        rango.setStart(nodo, encontrada.index!);
+        rango.setEnd(nodo, encontrada.index! + encontrada[0].length);
+        const lineas = new Set(Array.from(rango.getClientRects())
+          .filter((r) => r.width > 0 && r.height > 0)
+          .map((r) => Math.round(r.top + r.height / 2)));
+        if (lineas.size > 1) partidas.push(encontrada[0]);
+      }
+    }
+    return partidas;
+  });
+  const partidas: { ancho: number; palabras: string[] }[] = [];
+  for (const ancho of [375, 320]) {
+    await page.setViewportSize({ width: ancho, height: ancho === 375 ? 812 : 720 });
+    await expect(pista).toBeVisible();
+    partidas.push({ ancho, palabras: await palabrasPartidas() });
+  }
+  expect(partidas, 'La pista no parte palabras a 375 ni a 320 px.').toEqual([
+    { ancho: 375, palabras: [] },
+    { ancho: 320, palabras: [] },
+  ]);
+  await page.setViewportSize({ width: 1280, height: 900 });
   await verInactivas.check();
   await expect(filaInactiva).toBeVisible();
   await expect(filaInactiva).toContainText('Inactiva');

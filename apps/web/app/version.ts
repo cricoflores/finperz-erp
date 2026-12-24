@@ -13,7 +13,7 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     version: VERSION_ACTUAL,
     fecha: '24/12/2026',
     cambios: [
-      'La versión de la app ahora se ve al pie del menú. Al tocarla, contás qué cambió en las últimas cuatro versiones.',
+      'La versión de la app ahora se ve al pie del menú. Al tocarla, te cuenta qué cambió en las últimas cuatro versiones.',
       '«Mis finanzas» pasa a la cabecera, al lado de «Salir», y ya no tapa el contenido.',
       'En Plan de cuentas, el botón «Nueva cuenta por tipo» queda alineado y un aviso cuenta cuántas cuentas desactivadas están ocultas.',
     ],

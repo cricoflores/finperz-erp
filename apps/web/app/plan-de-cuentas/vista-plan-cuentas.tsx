@@ -557,9 +557,11 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
         <div className="plan-resumen-bloque">
           <p className="plan-resumen" role="status">{resumen}{mensaje ? ` ${mensaje}` : ''}</p>
           <p className="plan-pista" hidden={inactivasOcultas === 0}>
-            {inactivasOcultas === 1
-              ? <>Queda <strong>1</strong> cuenta desactivada oculta: marcá «Ver desactivadas» para verla.</>
-              : <>Quedan <strong>{inactivasOcultas}</strong> cuentas desactivadas ocultas: marcá «Ver desactivadas» para verlas.</>}
+            <span>
+              {inactivasOcultas === 1
+                ? <>Queda <strong>1</strong> cuenta desactivada oculta: marcá «Ver desactivadas» para verla.</>
+                : <>Quedan <strong>{inactivasOcultas}</strong> cuentas desactivadas ocultas: marcá «Ver desactivadas» para verlas.</>}
+            </span>
           </p>
         </div>
         <span className="etiqueta">/ {q ? 'Búsqueda' : 'Plan del negocio'} :</span>
