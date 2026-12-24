@@ -2356,7 +2356,8 @@ export async function importarFudo(usuario: ActorOperacion, clave: unknown, entr
     ventas_canceladas_omitidas: resumen.ventasCanceladasOmitidas,
     cortesias_omitidas: resumen.cortesiasOmitidas,
     pagos_divididos: resumen.pagosDivididos,
-    total_propinas_centavos: datos.total_propinas_centavos ?? '0',
+    total_propinas_centavos: datos.total_propinas_centavos
+      ?? ((respuesta as { repetida?: boolean }).repetida ? resumen.totalPropinasCentavos.toString() : '0'),
     gastos_pendientes_pago: resumen.gastosPendientesPago,
   };
 }

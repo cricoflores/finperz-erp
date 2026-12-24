@@ -68,16 +68,19 @@ export function FormularioImportarFudo({ libroId }: { libroId: string }) {
             <p className="aviso" role="status">{res.aviso}</p>
           )}
 
-          {res.ya_importadas > 0 && !res.repetida && (
+          {!res.repetida && res.ya_importadas > 0 && (
+            res.propuestas > 0 || res.dias_rechazados.length === 0
+          ) && (
             <p className="aviso" role="status">
-              {res.propuestas === 0 && res.pagos_no_coinciden.length === 0 && res.dias_rechazados.length === 0
-                && (res.ventas_canceladas_omitidas ?? 0) === 0 && (res.cortesias_omitidas ?? 0) === 0
-                ? res.formato === 'fudo_gastos'
-                  ? 'Todos los gastos de este archivo ya estaban cargados. No se creó ninguna propuesta nueva.'
-                  : res.formato === 'fudo_movimientos_caja'
-                    ? 'Todos los movimientos de este archivo ya estaban cargados. No se creó ninguna propuesta nueva.'
-                    : 'Todas las ventas de este archivo ya estaban cargadas. No se creó ninguna propuesta nueva.'
-                : `Entraron ${res.propuestas} propuestas nuevas. ${res.ya_importadas} ya estaban y no se volvieron a cargar.`}
+              {res.propuestas === 0
+                ? res.pagos_no_coinciden.length > 0
+                  ? `No entraron propuestas nuevas. ${res.ya_importadas === 1 ? '1 ya estaba y no se volvió a cargar.' : `${res.ya_importadas} ya estaban y no se volvieron a cargar.`}`
+                  : res.formato === 'fudo_gastos'
+                    ? 'Todos los gastos de este archivo ya estaban cargados. No se creó ninguna propuesta nueva.'
+                    : res.formato === 'fudo_movimientos_caja'
+                      ? 'Todos los movimientos de este archivo ya estaban cargados. No se creó ninguna propuesta nueva.'
+                      : 'Todas las ventas de este archivo ya estaban cargadas. No se creó ninguna propuesta nueva.'
+                : `${res.propuestas === 1 ? 'Entró 1 propuesta nueva.' : `Entraron ${res.propuestas} propuestas nuevas.`} ${res.ya_importadas === 1 ? '1 ya estaba y no se volvió a cargar.' : `${res.ya_importadas} ya estaban y no se volvieron a cargar.`}`}
             </p>
           )}
 

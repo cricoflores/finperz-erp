@@ -83,10 +83,11 @@ function ventasHasta(hastaDia: number, sinAnulacion = false) {
   return hojas;
 }
 
-function cambiarPagoVenta(hojas: Hojas, ventaId: string, cambio: 'medio' | 'importe' | 'cancelado', valor: string) {
+function cambiarPagoVenta(hojas: Hojas, ventaId: string, cambio: 'medio' | 'importe' | 'cancelado' | 'fecha', valor: string) {
   const cfg = ENCABEZADOS_FUDO.ventas;
   const pagos = hojas[cfg.hojaPagos];
-  const col = cambio === 'medio' ? cfg.pagos.medioPago : cambio === 'importe' ? cfg.pagos.importe : cfg.pagos.cancelado;
+  const col = cambio === 'medio' ? cfg.pagos.medioPago : cambio === 'importe' ? cfg.pagos.importe
+    : cambio === 'fecha' ? cfg.pagos.fecha : cfg.pagos.cancelado;
   const indice = (pagos[0] as string[]).indexOf(col);
   expect(indice).toBeGreaterThanOrEqual(0);
   for (const fila of pagos.slice(1)) {
@@ -94,8 +95,11 @@ function cambiarPagoVenta(hojas: Hojas, ventaId: string, cambio: 'medio' | 'impo
   }
   if (cambio === 'medio') {
     const ventas = hojas[cfg.hojaVentas];
-    const colMedio = (ventas[3] as string[]).indexOf(cfg.ventas.medioPago);
-    for (const fila of ventas.slice(4)) if (String(fila[0]) === ventaId) fila[colMedio] = valor;
+    const filaEncabezado = ventas.findIndex((fila) => (fila as string[]).includes(cfg.ventas.id));
+    const colMedio = filaEncabezado >= 0 ? (ventas[filaEncabezado] as string[]).indexOf(cfg.ventas.medioPago) : -1;
+    if (colMedio >= 0) {
+      for (const fila of ventas.slice(filaEncabezado + 1)) if (String(fila[0]) === ventaId) fila[colMedio] = valor;
+    }
   }
   return hojas;
 }
@@ -120,9 +124,10 @@ function agregarPagoVenta(hojas: Hojas, ventaId: string, fechaPago: string, medi
 function ventasCustom(
   ventas: { id: string; fecha: string; total: string }[],
   pagos: { ventaId: string; fecha: string; medio: string; importe: string; cancelado?: string }[],
+  propinas?: { ventaId: string; valor: string }[],
 ) {
   const cfg = ENCABEZADOS_FUDO.ventas;
-  return {
+  const hojas: Hojas = {
     [cfg.hojaVentas]: [
       [cfg.ventas.id, cfg.ventas.fecha, cfg.ventas.estado, cfg.ventas.total],
       ...ventas.map((v) => [v.id, v.fecha, 'Cerrada', v.total]),
@@ -131,7 +136,14 @@ function ventasCustom(
       [cfg.pagos.ventaId, cfg.pagos.fecha, cfg.pagos.medioPago, cfg.pagos.importe, cfg.pagos.cancelado],
       ...pagos.map((p) => [p.ventaId, p.fecha, p.medio, p.importe, p.cancelado ?? 'No']),
     ],
-  } satisfies Hojas;
+  };
+  if (propinas) {
+    hojas[cfg.hojaPropinas] = [
+      [cfg.propinas.ventaId, cfg.propinas.valor, cfg.propinas.cancelada],
+      ...propinas.map((p) => [p.ventaId, p.valor, 'No']),
+    ];
+  }
+  return hojas;
 }
 
 function gastosHasta(hastaDia: number) {
@@ -209,6 +221,50 @@ function movimientosSinId() {
   const indice = (filas[3] as string[]).indexOf(cfg.columnas.id);
   expect(indice).toBeGreaterThanOrEqual(0);
   hojas[cfg.hoja] = filas.map((fila) => fila.filter((_, i) => i !== indice));
+  return hojas;
+}
+
+function movimientoUnicoSinId() {
+  const hojas = movimientosSinId();
+  const cfg = ENCABEZADOS_FUDO.movimientosCaja;
+  const filas = hojas[cfg.hoja];
+  hojas[cfg.hoja] = [...filas.slice(0, 4), filas[4]];
+  return hojas;
+}
+
+function agregarCanceladoMovimiento(hojas: Hojas, canceladaAntes: boolean) {
+  const cfg = ENCABEZADOS_FUDO.movimientosCaja;
+  const filas = hojas[cfg.hoja];
+  const indice = (filas[3] as string[]).indexOf(cfg.columnas.cancelado);
+  expect(indice).toBeGreaterThanOrEqual(0);
+  const vigente = filas[4];
+  const cancelada = copia(vigente);
+  cancelada[indice] = 'Sí';
+  hojas[cfg.hoja] = [...filas.slice(0, 4), ...(canceladaAntes ? [cancelada, vigente] : [vigente, cancelada])];
+  return hojas;
+}
+
+function gastoUnicoSinIdPago() {
+  const hojas = gastosSinIdPago();
+  const cfg = ENCABEZADOS_FUDO.gastos;
+  const gastos = hojas[cfg.hojaGastos];
+  const pagos = hojas[cfg.hojaPagos];
+  const gasto = gastos.slice(4).find((fila) => String(fila[0]) === 'G-20261103-01')!;
+  const pago = pagos.slice(2).find((fila) => String(fila[0]) === 'G-20261103-01')!;
+  hojas[cfg.hojaGastos] = [...gastos.slice(0, 4), gasto];
+  hojas[cfg.hojaPagos] = [...pagos.slice(0, 2), pago];
+  return hojas;
+}
+
+function agregarCanceladoGasto(hojas: Hojas, canceladaAntes: boolean) {
+  const cfg = ENCABEZADOS_FUDO.gastos;
+  const pagos = hojas[cfg.hojaPagos];
+  const indice = (pagos[1] as string[]).indexOf(cfg.pagos.cancelado);
+  expect(indice).toBeGreaterThanOrEqual(0);
+  const vigente = pagos[2];
+  const cancelada = copia(vigente);
+  cancelada[indice] = 'Sí';
+  hojas[cfg.hojaPagos] = [...pagos.slice(0, 2), ...(canceladaAntes ? [cancelada, vigente] : [vigente, cancelada])];
   return hojas;
 }
 
@@ -383,11 +439,18 @@ test('caso 1 · 1.ª quincena y después el mes completo: entran 21, ya 19, prop
   expect(mes).toMatchObject({ propuestas: 21, ya_importadas: 19, pagos_no_coinciden: [], total_propinas_centavos: '25000' });
   expect(mes.meses_archivo).toEqual(['2026-11']);
 
-  const [fila] = await conPostgres((bd) => bd<{ propuestas: number; neto: string }[]>`
+  const [fila] = await conPostgres((bd) => bd<{ propuestas: number; neto: string; primera: string; segunda: string }[]>`
     select count(*)::int as propuestas,
-      coalesce(sum(case when fudo_tipo = 'anulacion' or sentido = 'salida' then -importe else importe end), 0)::text as neto
+      coalesce(sum(case when fudo_tipo = 'anulacion' or sentido = 'salida' then -importe else importe end), 0)::text as neto,
+      coalesce(sum(case when fecha <= '2026-11-15' then (case when fudo_tipo = 'anulacion' or sentido = 'salida' then -importe else importe end) else 0 end), 0)::text as primera,
+      coalesce(sum(case when fecha > '2026-11-15' then (case when fudo_tipo = 'anulacion' or sentido = 'salida' then -importe else importe end) else 0 end), 0)::text as segunda
     from public.propuestas where libro_id = ${libro.libroId} and not descartada`);
-  expect(fila).toEqual({ propuestas: 40, neto: String(CUADRO_ESPERADO.ventasTotalesSinPropinasCentavos) });
+  expect(fila).toEqual({
+    propuestas: 40,
+    neto: String(CUADRO_ESPERADO.ventasTotalesSinPropinasCentavos),
+    primera: '37537765',
+    segunda: '41852785',
+  });
 });
 
 test('caso 2 · mes completo y después la 1.ª quincena: 0 nuevas, 19 ya estaban y no crea importación', async () => {
@@ -405,13 +468,15 @@ test('caso 3 · con la 1.ª quincena confirmada, el mes completo entra igual y l
   await configurarMedios(libro);
   const fechasQuincena = fechasDePagos(ventasHasta(15));
   await confirmarDiasVentas(libro, fechasQuincena);
-  const asientosAntes = await conPostgres((bd) => bd<{ id: string }[]>`
-    select id from public.asientos where libro_id = ${libro.libroId} order by id`);
+  const asientosSql = () => conPostgres((bd) => bd<Record<string, unknown>[]>`
+    select a.id::text, a.fecha::text, a.tipo, a.motivo, a.numero, r.orden, r.cuenta_id::text, r.debe::text, r.haber::text
+    from public.asientos a join public.renglones r on r.asiento_id = a.id
+    where a.libro_id = ${libro.libroId} order by a.id, r.orden`);
+  const asientosAntes = await asientosSql();
 
   const mes = await importar(libro, 'fudo_ventas', ventasHasta(30), 'ventas-mes.xlsx');
   expect(mes).toMatchObject({ propuestas: 21, ya_importadas: 19, total_propinas_centavos: '25000' });
-  const asientosDespues = await conPostgres((bd) => bd<{ id: string }[]>`
-    select id from public.asientos where libro_id = ${libro.libroId} order by id`);
+  const asientosDespues = await asientosSql();
   expect(asientosDespues).toEqual(asientosAntes);
 
   const fechasRestantes = fechasDePagos(ventasHasta(30)).filter((fecha) => !fechasQuincena.includes(fecha));
@@ -600,6 +665,212 @@ test('caso 11 · Movimientos: retiro ya cargado y movimiento nuevo entra', async
   });
 });
 
+test('regresión Seguridad · cancelados no corren la numeración de vigentes sin identificador (Caja y Gastos)', async () => {
+  for (const canceladaAntes of [true, false]) {
+    const caja = await crearLibro(`Café Ejemplo caja sin Id ${canceladaAntes ? 'antes' : 'después'}`);
+    await importar(caja, 'fudo_movimientos_caja', movimientoUnicoSinId(), 'caja-sin-id.xlsx');
+    const conCancelada = await importar(
+      caja, 'fudo_movimientos_caja', agregarCanceladoMovimiento(movimientoUnicoSinId(), canceladaAntes), 'caja-sin-id-cancelada.xlsx',
+    );
+    expect(conCancelada, `Caja orden ${canceladaAntes ? 'cancelada antes' : 'cancelada después'}`).toMatchObject({
+      id: null, propuestas: 0, ya_importadas: 1,
+    });
+    expect(conCancelada.pagos_no_coinciden).toHaveLength(1);
+    expect(conCancelada.pagos_no_coinciden[0]).toMatchObject({
+      formato: 'fudo_movimientos_caja', id: null, fecha: '2026-11-22', medio_pago: null,
+      importe_centavos: '4500000', cancelado: true,
+    });
+    expect((await conPostgres((bd) => bd<{ n: number }[]>`
+      select count(*)::int as n from public.propuestas where libro_id = ${caja.libroId}`))[0].n).toBe(1);
+
+    const gastos = await crearLibro(`Café Ejemplo gastos sin Id Pago ${canceladaAntes ? 'antes' : 'después'}`);
+    await importar(gastos, 'fudo_gastos', gastoUnicoSinIdPago(), 'gasto-sin-pagoid.xlsx');
+    const conCanceladaGasto = await importar(
+      gastos, 'fudo_gastos', agregarCanceladoGasto(gastoUnicoSinIdPago(), canceladaAntes), 'gasto-sin-pagoid-cancelado.xlsx',
+    );
+    expect(conCanceladaGasto, `Gastos orden ${canceladaAntes ? 'cancelada antes' : 'cancelada después'}`).toMatchObject({
+      id: null, propuestas: 0, ya_importadas: 1,
+    });
+    expect(conCanceladaGasto.pagos_no_coinciden).toHaveLength(1);
+    expect(conCanceladaGasto.pagos_no_coinciden[0]).toMatchObject({
+      formato: 'fudo_gastos', id: 'G-20261103-01', pago_id: null, fecha: '2026-11-03',
+      medio_pago: 'Efectivo', importe_centavos: '1850000', cancelado: true,
+    });
+    expect((await conPostgres((bd) => bd<{ n: number }[]>`
+      select count(*)::int as n from public.propuestas where libro_id = ${gastos.libroId}`))[0].n).toBe(1);
+  }
+});
+
+test('regresión Seguridad · sin separar la numeración de cancelados, el caso anterior falla', async () => {
+  const caja = await crearLibro('Café Ejemplo control numeración cancelados');
+  await importar(caja, 'fudo_movimientos_caja', movimientoUnicoSinId(), 'caja-sin-id.xlsx');
+  const datos = await datosImportacion(caja.libroId, 'fudo_movimientos_caja',
+    agregarCanceladoMovimiento(movimientoUnicoSinId(), true), 'caja-sin-id-cancelada.xlsx');
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.preparar_importacion_fudo(uuid,jsonb)',
+      `select c.*, row_number() over (
+        partition by cancelado,
+          case when v_formato = 'fudo_ventas' then concat_ws('|', tipo, venta_id, fecha, medio_norm, importe_firmado)`,
+      `select c.*, row_number() over (
+        partition by
+          case when v_formato = 'fudo_ventas' then concat_ws('|', tipo, venta_id, fecha, medio_norm, importe_firmado)`);
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+    const resultado = await enSql(tx, 'importar_fudo', datos);
+    expect(resultado).toMatchObject({ propuestas: 1, ya_importadas: 0 });
+  });
+});
+
+test('archivo idéntico · Propinas detectadas conserva el total del Excel como antes del PR', async () => {
+  const libro = await crearLibro('Café Ejemplo archivo idéntico propinas');
+  const bytes = await xlsx(ventasHasta(30));
+  const primera = await conEstado(subir(dueno, libro.libroId, 'fudo_ventas', 'ventas-mes.xlsx', bytes), 201);
+  expect(primera).toMatchObject({ propuestas: 40, total_propinas_centavos: '40000' });
+  const repetida = await conEstado(subir(dueno, libro.libroId, 'fudo_ventas', 'ventas-mes.xlsx', bytes), 201);
+  expect(repetida).toMatchObject({ repetida: true, propuestas: 0, total_propinas_centavos: '40000' });
+});
+
+test('B1 · anulación ya cargada que cambió medio, fecha o importe no entra y se avisa', async () => {
+  const libro = await crearLibro('Café Ejemplo anulación cambiada');
+  await importar(libro, 'fudo_ventas', ventasHasta(30), 'ventas-mes.xlsx');
+  const original = await conPostgres((bd) => bd<Record<string, unknown>[]>`
+    select p.id, p.fecha::text, p.importe::text, p.sentido, p.fudo_tipo, m.nombre as medio
+    from public.propuestas p left join public.medios_pago m on m.id = p.medio_pago_id
+    where p.libro_id = ${libro.libroId} and p.fudo_venta_id = 'V-20261117-ANUL'`);
+  const casos: ['medio' | 'fecha' | 'importe', string, string, string, string][] = [
+    ['medio', 'Mercado Pago QR', '2026-11-17', 'Mercado Pago QR', '-420000'],
+    ['fecha', '18/11/2026', '2026-11-18', 'Efectivo', '-420000'],
+    ['importe', '-4.300,00', '2026-11-17', 'Efectivo', '-430000'],
+  ];
+  for (const [campo, valor, fecha, medio, importe] of casos) {
+    const cambiado = cambiarPagoVenta(ventasHasta(30), 'V-20261117-ANUL', campo, valor);
+    const resultado = await importar(libro, 'fudo_ventas', cambiado, `ventas-anulacion-${campo}.xlsx`);
+    expect(resultado, `anulación con ${campo} cambiado`).toMatchObject({ id: null, propuestas: 0, ya_importadas: 39 });
+    expect(resultado.pagos_no_coinciden).toHaveLength(1);
+    expect(resultado.pagos_no_coinciden[0]).toMatchObject({
+      formato: 'fudo_ventas', tipo: 'anulacion', id: 'V-20261117-ANUL', fecha, medio_pago: medio, importe_centavos: importe,
+    });
+  }
+  const despues = await conPostgres((bd) => bd<Record<string, unknown>[]>`
+    select p.id, p.fecha::text, p.importe::text, p.sentido, p.fudo_tipo, m.nombre as medio
+    from public.propuestas p left join public.medios_pago m on m.id = p.medio_pago_id
+    where p.libro_id = ${libro.libroId} and p.fudo_venta_id = 'V-20261117-ANUL'`);
+  expect(despues).toEqual(original);
+  expect((await contar(libro.libroId)).propuestas).toBe(40);
+});
+
+test('B1 · segunda anulación distinta de una venta ya cargada tampoco entra y se avisa', async () => {
+  const libro = await crearLibro('Café Ejemplo segunda anulación');
+  await importar(libro, 'fudo_ventas', ventasHasta(30), 'ventas-mes.xlsx');
+  const conOtra = agregarPagoVenta(ventasHasta(30), 'V-20261117-ANUL', '19/11/2026 10:00', 'Efectivo', '-1.000,00');
+  const resultado = await importar(libro, 'fudo_ventas', conOtra, 'ventas-anulacion-dos.xlsx');
+  expect(resultado).toMatchObject({ id: null, propuestas: 0, ya_importadas: 40 });
+  expect(resultado.pagos_no_coinciden).toHaveLength(1);
+  expect(resultado.pagos_no_coinciden[0]).toMatchObject({
+    tipo: 'anulacion', id: 'V-20261117-ANUL', fecha: '2026-11-19', importe_centavos: '-100000',
+  });
+  expect((await contar(libro.libroId)).propuestas).toBe(40);
+});
+
+test('B1 · dos anulaciones nuevas de la misma venta en un mismo archivo entran las dos', async () => {
+  const libro = await crearLibro('Café Ejemplo dos anulaciones nuevas');
+  const simple = ventasCustom(
+    [{ id: 'V-ANU2-312', fecha: '15/11/2026', total: '1.000,00' }],
+    [{ ventaId: 'V-ANU2-312', fecha: '15/11/2026 10:00', medio: 'Efectivo', importe: '1.000,00' }],
+  );
+  await importar(libro, 'fudo_ventas', simple, 'venta-base.xlsx');
+  const conDos = ventasCustom(
+    [{ id: 'V-ANU2-312', fecha: '15/11/2026', total: '1.000,00' }],
+    [
+      { ventaId: 'V-ANU2-312', fecha: '15/11/2026 10:00', medio: 'Efectivo', importe: '1.000,00' },
+      { ventaId: 'V-ANU2-312', fecha: '16/11/2026 10:00', medio: 'Efectivo', importe: '-100,00' },
+      { ventaId: 'V-ANU2-312', fecha: '17/11/2026 10:00', medio: 'Efectivo', importe: '-200,00' },
+    ],
+  );
+  const resultado = await importar(libro, 'fudo_ventas', conDos, 'venta-dos-anulaciones.xlsx');
+  expect(resultado).toMatchObject({ propuestas: 2, ya_importadas: 1, pagos_no_coinciden: [] });
+  const [filas] = await conPostgres((bd) => bd<{ total: number; anulaciones: number }[]>`
+    select count(*)::int as total, count(*) filter (where fudo_tipo = 'anulacion')::int as anulaciones
+    from public.propuestas where libro_id = ${libro.libroId}`);
+  expect(filas).toEqual({ total: 3, anulaciones: 2 });
+});
+
+test('B2 · ventas con medio de consumo interno se reconocen antes y después de la migración', async () => {
+  const configurarConsumoInterno = (libro: Libro) => conEstado(configurarMedio(solicitud(dueno.token,
+    `/libros/${libro.libroId}/medios-pago`, 'PUT', {
+      nombre: 'Consumo interno', tipo_destino: 'consumo_interno', canal: 'salon',
+    }), contexto(libro.libroId)), 200);
+  const simple = ventasCustom(
+    [{ id: 'V-CONSUMO-312', fecha: '15/11/2026', total: '1.000,00' }],
+    [{ ventaId: 'V-CONSUMO-312', fecha: '15/11/2026 10:00', medio: 'Consumo interno', importe: '1.000,00' }],
+  );
+  const libro = await crearLibro('Café Ejemplo consumo interno');
+  await configurarConsumoInterno(libro);
+  expect((await importar(libro, 'fudo_ventas', simple, 'venta-consumo.xlsx')).propuestas).toBe(1);
+  expect((await conPostgres((bd) => bd<{ fudo_tipo: string }[]>`
+    select fudo_tipo from public.propuestas where libro_id = ${libro.libroId}`))[0].fudo_tipo).toBe('consumo_interno');
+
+  const igual = await importar(libro, 'fudo_ventas', marcarArchivoDistinto(copia(simple)), 'venta-consumo-copia.xlsx');
+  expect(igual).toMatchObject({ id: null, propuestas: 0, ya_importadas: 1, pagos_no_coinciden: [] });
+
+  const porImporte = await importar(libro, 'fudo_ventas',
+    cambiarPagoVenta(copia(simple), 'V-CONSUMO-312', 'importe', '1.100,00'), 'venta-consumo-importe.xlsx');
+  expect(porImporte).toMatchObject({ id: null, propuestas: 0, ya_importadas: 0 });
+  expect(porImporte.pagos_no_coinciden).toHaveLength(1);
+  expect(porImporte.pagos_no_coinciden[0]).toMatchObject({
+    tipo: 'venta', id: 'V-CONSUMO-312', medio_pago: 'Consumo interno', importe_centavos: '110000',
+  });
+
+  const porMedio = await importar(libro, 'fudo_ventas',
+    cambiarPagoVenta(copia(simple), 'V-CONSUMO-312', 'medio', 'Efectivo'), 'venta-consumo-medio.xlsx');
+  expect(porMedio).toMatchObject({ id: null, propuestas: 0, ya_importadas: 0 });
+  expect(porMedio.pagos_no_coinciden).toHaveLength(1);
+  expect(porMedio.pagos_no_coinciden[0]).toMatchObject({
+    tipo: 'venta', id: 'V-CONSUMO-312', medio_pago: 'Efectivo', importe_centavos: '100000',
+  });
+  const [original] = await conPostgres((bd) => bd<{ fudo_tipo: string; importe: string; medio: string }[]>`
+    select p.fudo_tipo, p.importe::text, m.nombre as medio from public.propuestas p
+      left join public.medios_pago m on m.id = p.medio_pago_id where p.libro_id = ${libro.libroId}`);
+  expect(original).toEqual({ fudo_tipo: 'consumo_interno', importe: '100000', medio: 'Consumo interno' });
+
+  // Variante anterior a la migración: la fila vieja no tiene clave y el backfill debe generarla como venta.
+  const viejo = await crearLibro('Café Ejemplo consumo interno previo');
+  await configurarConsumoInterno(viejo);
+  await importar(viejo, 'fudo_ventas', simple, 'venta-consumo-vieja.xlsx');
+  await conPostgres((bd) => bd`update public.propuestas set fudo_clave = null where libro_id = ${viejo.libroId}`);
+  const migracion = readFileSync(new URL('../../supabase/migrations/20261225130000_fudo_dedup_filas.sql', import.meta.url), 'utf8');
+  const backfill = /-- BACKFILL_FUDO_CLAVE_INICIO\s+([\s\S]+?)\s+-- BACKFILL_FUDO_CLAVE_FIN/.exec(migracion)?.[1];
+  expect(backfill).toBeDefined();
+  await conPostgres((bd) => bd.unsafe(backfill!));
+  const reimportViejo = await importar(viejo, 'fudo_ventas', marcarArchivoDistinto(copia(simple)), 'venta-consumo-vieja-copia.xlsx');
+  expect(reimportViejo).toMatchObject({ id: null, propuestas: 0, ya_importadas: 1, pagos_no_coinciden: [] });
+  const cambioViejo = await importar(viejo, 'fudo_ventas',
+    cambiarPagoVenta(copia(simple), 'V-CONSUMO-312', 'importe', '1.100,00'), 'venta-consumo-vieja-importe.xlsx');
+  expect(cambioViejo).toMatchObject({ id: null, propuestas: 0, ya_importadas: 0 });
+  expect(cambioViejo.pagos_no_coinciden).toHaveLength(1);
+});
+
+test('propinas · venta con pagos en día cerrado y abierto no duplica y no carga la propina del cerrado', async () => {
+  const libro = await crearLibro('Café Ejemplo propina días', '2026-11-01');
+  const archivo = ventasCustom(
+    [{ id: 'V-PROP-DUAL', fecha: '30/11/2026', total: '2.000,00' }],
+    [
+      { ventaId: 'V-PROP-DUAL', fecha: '30/11/2026 10:00', medio: 'Efectivo', importe: '1.000,00' },
+      { ventaId: 'V-PROP-DUAL', fecha: '01/12/2026 10:00', medio: 'Efectivo', importe: '1.000,00' },
+    ],
+    [{ ventaId: 'V-PROP-DUAL', valor: '100,00' }],
+  );
+  await cerrarMesSql(libro.libroId, '2026-11-01');
+  const primera = await importar(libro, 'fudo_ventas', archivo, 'venta-propina-dias.xlsx');
+  expect(primera).toMatchObject({ propuestas: 1, ya_importadas: 0, total_propinas_centavos: '0' });
+  expect(primera.dias_rechazados).toMatchObject([{ fecha: '2026-11-30', renglones: 1 }]);
+  const filas = await conPostgres((bd) => bd<{ fecha: string; propina: string }[]>`
+    select fecha::text, fudo_propina::text as propina from public.propuestas where libro_id = ${libro.libroId}`);
+  expect(filas).toEqual([{ fecha: '2026-12-01', propina: '0' }]);
+  const segunda = await importar(libro, 'fudo_ventas', marcarArchivoDistinto(copia(archivo)), 'venta-propina-dias-copia.xlsx');
+  expect(segunda).toMatchObject({ id: null, propuestas: 0, ya_importadas: 1, total_propinas_centavos: '0' });
+  expect((await contar(libro.libroId)).propuestas).toBe(1);
+});
+
 test('caso 12 · primero reconoce lo ya cargado y después rechaza los días de mes cerrado', async () => {
   const libro = await crearLibro('Café Ejemplo caso 12', '2026-11-01');
   await importar(libro, 'fudo_ventas', ventasHasta(15), 'ventas-quincena.xlsx');
@@ -718,18 +989,135 @@ test('clave compuesta · Gastos sin Id. Pago y Movimientos sin Id tampoco duplic
   expect(repetidoMovs).toMatchObject({ id: null, propuestas: 0, ya_importadas: 1, pagos_no_coinciden: [] });
 });
 
+test('cancelados inválidos se rechazan en SQL antes de tomar el bloqueo del libro', async () => {
+  const libro = await crearLibro('Café Ejemplo cancelados inválidos');
+  const datosBase = await datosImportacion(libro.libroId, 'fudo_movimientos_caja', movimientoUnicoSinId(), 'caja.xlsx');
+  await enTransaccionDePrueba(async (tx) => {
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+    for (const cancelados of [{ no: 'es lista' }, 'texto', Array.from({ length: 5001 }, () => ({ linea: 2 }))]) {
+      const rechazo = await tx.savepoint((sp) => enSql(sp, 'importar_fudo', { ...datosBase, cancelados }))
+        .catch((error: unknown) => error);
+      expect(rechazo, 'cancelados inválido').toMatchObject({
+        code: 'FZ400', message: 'cancelados: tiene que ser una lista de hasta 5000 elementos.',
+      });
+    }
+  });
+});
+
+test('migración · propuestas_confirmadas_inmutables queda habilitado tras el backfill y rechaza cambios en confirmadas', async () => {
+  const libro = await crearLibro('Café Ejemplo trigger confirmadas');
+  const simple = ventasCustom(
+    [{ id: 'V-CONF-312', fecha: '15/11/2026', total: '1.000,00' }],
+    [{ ventaId: 'V-CONF-312', fecha: '15/11/2026 10:00', medio: 'Efectivo', importe: '1.000,00' }],
+  );
+  await importar(libro, 'fudo_ventas', simple, 'venta-confirmada.xlsx');
+  await configurarMedios(libro, ['Efectivo']);
+  await confirmarDiasVentas(libro, ['2026-11-15']);
+  const [confirmada] = await conPostgres((bd) => bd<{ id: string }[]>`
+    select id from public.propuestas where libro_id = ${libro.libroId} and asiento_id is not null limit 1`);
+  expect(confirmada).toBeDefined();
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await tx`alter table public.propuestas disable trigger propuestas_confirmadas_inmutables`;
+    await tx`update public.propuestas set fudo_clave = null where id = ${confirmada.id}`;
+    await tx`alter table public.propuestas enable trigger propuestas_confirmadas_inmutables`;
+  }));
+
+  const migracion = readFileSync(new URL('../../supabase/migrations/20261225130000_fudo_dedup_filas.sql', import.meta.url), 'utf8');
+  const backfill = /-- BACKFILL_FUDO_CLAVE_INICIO\s+([\s\S]+?)\s+-- BACKFILL_FUDO_CLAVE_FIN/.exec(migracion)?.[1];
+  expect(backfill).toBeDefined();
+  await conPostgres((bd) => bd.unsafe(backfill!));
+
+  const [trigger] = await conPostgres((bd) => bd<{ tgenabled: string }[]>`
+    select tgenabled from pg_trigger
+    where tgname = 'propuestas_confirmadas_inmutables' and tgrelid = 'public.propuestas'::regclass`);
+  expect(trigger.tgenabled, 'trigger habilitado después del backfill').toBe('O');
+  const [clave] = await conPostgres((bd) => bd<{ fudo_clave: string }[]>`
+    select fudo_clave from public.propuestas where id = ${confirmada.id}`);
+  expect(clave.fudo_clave).toMatch(/^[0-9a-f]{64}$/);
+  await expect(conPostgres((bd) => bd`
+    update public.propuestas set importe = importe + 1 where id = ${confirmada.id}`))
+    .rejects.toMatchObject({ code: '23001', constraint_name: 'propuestas_confirmadas_inmutables' });
+});
+
+test('índices parciales · EXPLAIN usa los índices también en las consultas con OR', async () => {
+  const libro = await crearLibro('Café Ejemplo índices Fudo');
+  const cajaId = libro.cuentas.get('1.1.01.01')!;
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    const lotes: [number, FormatoFudo, number][] = [
+      [1, 'fudo_ventas', 5000], [2, 'fudo_ventas', 5000], [3, 'fudo_gastos', 5000], [4, 'fudo_movimientos_caja', 5000],
+    ];
+    for (const [lote, formato, cantidad] of lotes) {
+      const [{ id }] = await tx<{ id: string }[]>`
+        insert into public.importaciones (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas,
+          importado_por, actor_tipo, canal, fudo_resumen)
+        values (${libro.libroId}, ${formato}, ${createHash('sha256').update(`${libro.libroId}-${lote}`).digest('hex')},
+          ${`indices-${lote}.xlsx`}, ${cajaId}, ${cantidad}, ${dueno.id}, 'persona', 'api', '{}'::jsonb)
+        returning id`;
+      await tx`
+        insert into public.propuestas (libro_id, importacion_id, linea, fecha, concepto, sentido, importe,
+          cuenta_origen_id, fudo_tipo, fudo_venta_id, fudo_detalle, fudo_clave, requiere_ia)
+        select ${libro.libroId}, ${id}, n + 1, '2026-01-15'::date, 'Índice ' || n, 'entrada', 100000, ${cajaId},
+          case ${formato} when 'fudo_ventas' then 'venta' when 'fudo_gastos' then 'gasto' else 'movimiento_caja' end,
+          case ${formato}
+            when 'fudo_ventas' then 'V-312-' || ${lote} || '-' || n
+            when 'fudo_gastos' then 'G-312-' || ${lote} || '-' || n
+            else 'M-312-' || ${lote} || '-' || n end,
+          case when ${formato} = 'fudo_gastos'
+            then jsonb_build_object('pago_id', 'P-312-' || ${lote} || '-' || n, 'hoja', 'Pagos')
+            else jsonb_build_object('hoja', 'Pagos') end,
+          encode(sha256(convert_to('indice|' || ${lote} || '|' || n, 'UTF8')), 'hex'), false
+        from generate_series(1, ${cantidad}) n`;
+    }
+  }));
+  await conPostgres((bd) => bd`analyze public.propuestas, public.importaciones, public.medios_pago`);
+
+  const [claves] = await conPostgres((bd) => bd<{ venta: string; gasto: string; movimiento: string }[]>`
+    select
+      (select fudo_clave from public.propuestas where libro_id = ${libro.libroId} and fudo_venta_id = 'V-312-1-100') as venta,
+      (select fudo_clave from public.propuestas where libro_id = ${libro.libroId} and fudo_venta_id = 'G-312-3-100') as gasto,
+      (select fudo_clave from public.propuestas where libro_id = ${libro.libroId} and fudo_venta_id = 'M-312-4-100') as movimiento`);
+  expect(claves).toMatchObject({ venta: expect.stringMatching(/^[0-9a-f]{64}$/), gasto: expect.stringMatching(/^[0-9a-f]{64}$/), movimiento: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  const plan = async (sql: string) => {
+    const filas = await conPostgres((bd) => bd.unsafe(`explain (format text) ${sql}`)) as unknown as Record<string, string>[];
+    return filas.map((fila) => fila['QUERY PLAN']).join('\n');
+  };
+  const venta = await plan(`select 1 from public.propuestas p where p.libro_id = '${libro.libroId}'
+    and p.fudo_tipo in ('venta', 'consumo_interno') and p.fudo_venta_id = 'V-312-1-100' limit 1`);
+  expect(venta).toContain('propuestas_fudo_venta_id');
+  const propina = await plan(`select 1 from public.propuestas p where p.libro_id = '${libro.libroId}'
+    and p.fudo_tipo in ('venta', 'consumo_interno') and p.fudo_venta_id = 'V-312-1-100' and p.fudo_propina > 0 limit 1`);
+  expect(propina).toContain('propuestas_fudo_venta_id');
+  const gasto = await plan(`with candidatas as materialized (
+      select p.id, p.fudo_venta_id, p.fecha, p.importe, p.medio_pago_id
+      from public.propuestas p
+      where p.libro_id = '${libro.libroId}' and p.fudo_tipo = 'gasto'
+        and (p.fudo_clave = '${claves.gasto}' or p.fudo_detalle->>'pago_id' = 'P-312-3-100')
+    )
+    select c.fudo_venta_id, c.fecha, c.importe, lower(btrim(coalesce(m.nombre, ''))) as medio_norm
+    from candidatas c left join public.medios_pago m on m.id = c.medio_pago_id and m.libro_id = '${libro.libroId}'
+    order by c.id limit 1`);
+  expect(gasto).toContain('propuestas_fudo_clave_unica');
+  expect(gasto).toContain('propuestas_fudo_pago_id');
+  expect(gasto).toContain('BitmapOr');
+  const movimiento = await plan(`select p.fecha from public.propuestas p
+    where p.libro_id = '${libro.libroId}' and p.fudo_tipo = 'movimiento_caja'
+      and (p.fudo_clave = '${claves.movimiento}' or p.fudo_venta_id = 'M-312-4-100')
+    order by p.id limit 1`);
+  expect(movimiento).toContain('propuestas_fudo_clave_unica');
+  expect(movimiento).toContain('propuestas_fudo_venta_id');
+  expect(movimiento).toContain('BitmapOr');
+}, 60_000);
+
 // ---------- Controles negativos nuevos de #312 ----------
 
 test('control negativo 1 · sin el índice único, un archivo solapado duplica', async () => {
   const libro = await crearLibro('Café Ejemplo control 1');
   await importar(libro, 'fudo_ventas', ventasHasta(15), 'ventas-quincena.xlsx');
   const datosMes = await datosImportacion(libro.libroId, 'fudo_ventas', ventasHasta(30), 'ventas-mes.xlsx');
-  const ancla = `    elsif v_formato = 'fudo_ventas' then
-      v_estado := case
-        when exists (select 1 from public.propuestas p where p.libro_id = p_libro and p.fudo_clave = v_clave) then 'ya'`;
-  const reemplazo = `    elsif v_formato = 'fudo_ventas' then
-      v_estado := case
-        when exists (select 1 from public.propuestas p where p.libro_id = p_libro and p.fudo_clave = v_clave) then 'nueva'`;
+  const ancla = `        when b.formato = 'fudo_ventas' then case
+          when b.coincide_clave then 'ya'`;
+  const reemplazo = `        when b.formato = 'fudo_ventas' then case
+          when b.coincide_clave then 'nueva'`;
 
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.preparar_importacion_fudo(uuid,jsonb)', ancla, reemplazo);
@@ -810,10 +1198,10 @@ test('control negativo 4 · sin distinguir tipo/signo en Ventas, la anulación n
   const datos = await datosImportacion(libro.libroId, 'fudo_ventas', conAnulacion, 'venta-con-anulacion.xlsx');
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.preparar_importacion_fudo(uuid,jsonb)',
-      `      v_clave := encode(sha256(convert_to('v1:ventas|' || coalesce(v_fila.tipo, '') || '|' || coalesce(v_fila.venta_id, '') || '|' ||
-        v_fila.fecha::text || '|' || v_fila.medio_norm || '|' || v_fila.importe_firmado::text || '|' || v_fila.k::text, 'UTF8')), 'hex');`,
-      `      v_clave := encode(sha256(convert_to('v1:ventas|' || coalesce(v_fila.venta_id, '') || '|' ||
-        v_fila.fecha::text || '|' || v_fila.medio_norm || '|' || abs(v_fila.importe_firmado)::text || '|' || v_fila.k::text, 'UTF8')), 'hex');`);
+      `        when v_formato = 'fudo_ventas' then encode(sha256(convert_to('v1:ventas|' || coalesce(n.tipo, '') || '|' ||
+          coalesce(n.venta_id, '') || '|' || n.fecha::text || '|' || n.medio_norm || '|' || n.importe_firmado::text || '|' || n.k::text, 'UTF8')), 'hex')`,
+      `        when v_formato = 'fudo_ventas' then encode(sha256(convert_to('v1:ventas|' ||
+          coalesce(n.venta_id, '') || '|' || n.fecha::text || '|' || n.medio_norm || '|' || abs(n.importe_firmado)::text || '|' || n.k::text, 'UTF8')), 'hex')`);
     await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
     expect(await enSql(tx, 'importar_fudo', datosSimple)).toMatchObject({ propuestas: 1 });
     const resultado = await enSql(tx, 'importar_fudo', datos);
