@@ -1,0 +1,1364 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Importar extractos de Mercado Pago en dos pasos · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="logo-cafe" viewBox="0 0 32 32">
+    <path d="M8.5 13.5h13v5.6a5.8 5.8 0 0 1-5.8 5.8h-1.4a5.8 5.8 0 0 1-5.8-5.8z" fill="currentColor"/>
+    <path d="M21.5 15.4h1.9a2.9 2.9 0 0 1 0 5.8h-1.9" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M12.5 10.2c0-1.7 1.8-2.1 1.8-4M17 10.2c0-1.7 1.8-2.1 1.8-4" fill="none" stroke="var(--fuego)" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-pan" viewBox="0 0 32 32">
+    <path d="M5.8 18.3c0-4.8 4.3-7.9 10.2-7.9s10.2 3.1 10.2 7.9c0 2.4-1.8 3.9-4.5 3.9H10.3c-2.7 0-4.5-1.5-4.5-3.9z" fill="currentColor"/>
+    <path d="M10.8 15.2l2.5 4.1M15.1 13.5l2.9 4.6M19.5 15l2.3 3.4" fill="none" stroke="var(--fuego)" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-almacen" viewBox="0 0 32 32">
+    <path d="M7.4 11.2h17.2l-1.6 12.3H9z" fill="currentColor"/>
+    <path d="M11.6 11.2V9.5a4.4 4.4 0 0 1 8.8 0v1.7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-estudio" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="m20.6 11.4-2.7 6.5-6.5 2.7 2.7-6.5z" fill="var(--fuego)" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+    <circle cx="16" cy="16" r="1.3" fill="var(--piedra-raised)" stroke="currentColor" stroke-width="1"/>
+  </symbol>
+  <symbol id="i-inicio" viewBox="0 0 24 24">
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>
+  </symbol>
+  <symbol id="i-bandeja" viewBox="0 0 24 24">
+    <path d="M4 5.5h16v13H4z"/><path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20"/>
+  </symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></symbol>
+  <symbol id="i-resumen" viewBox="0 0 24 24">
+    <circle cx="5" cy="7" r="1.5"/><circle cx="5" cy="17" r="1.5"/><circle cx="19" cy="12" r="1.7"/>
+    <path d="M6.5 7.6H10l3.3 4.4h4.2M6.5 16.4H10l3.3-4.4"/>
+  </symbol>
+  <symbol id="i-tenencias" viewBox="0 0 24 24">
+    <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h10A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-10A2.5 2.5 0 0 1 4 16.5z"/>
+    <path d="M15.5 10.5H20v4h-4.5a2 2 0 0 1 0-4z"/>
+  </symbol>
+  <symbol id="i-compras" viewBox="0 0 24 24">
+    <path d="M5.5 8.5h13l1 10.5h-15z"/><path d="M9 8.5V6.8a3 3 0 0 1 6 0v1.7"/>
+  </symbol>
+  <symbol id="i-ventas" viewBox="0 0 24 24">
+    <path d="M6 3.8h12v16.7l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z"/>
+    <path d="M9 8.4h6M9 12h6M9 15.6h3.5"/>
+  </symbol>
+  <symbol id="i-productos" viewBox="0 0 24 24">
+    <path d="M4 8 12 4l8 4v8.5L12 20.5l-8-4z"/><path d="m4 8 8 4 8-4M12 12v8.5"/>
+  </symbol>
+  <symbol id="i-arqueos" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10.3h17M9.5 14.2h5"/>
+  </symbol>
+  <symbol id="i-varios" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-diario" viewBox="0 0 24 24">
+    <path d="M6.5 4H18a1 1 0 0 1 1 1v14.5H7a2.5 2.5 0 0 1-2.5-2.5V6.5A2.5 2.5 0 0 1 6.5 4z"/>
+    <path d="M4.5 16.5H19M8.5 8.2h6.5M8.5 11.6h4.5"/>
+  </symbol>
+  <symbol id="i-mayor" viewBox="0 0 24 24">
+    <path d="M5 4.5h13.5v15H6.5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z"/>
+    <path d="M4.5 17.5a2 2 0 0 1 2-2h12M8.5 8h6M8.5 11.5h4"/>
+  </symbol>
+  <symbol id="i-resultado" viewBox="0 0 24 24">
+    <path d="M4 19.5h16"/><path d="M7.5 19.5v-6M12 19.5V6.5M16.5 19.5V11"/>
+  </symbol>
+  <symbol id="i-importar" viewBox="0 0 24 24">
+    <path d="M12 15V4M8.5 7.5 12 4l3.5 3.5"/><path d="M5 14v4.5h14V14"/>
+  </symbol>
+  <symbol id="i-pos" viewBox="0 0 24 24">
+    <rect x="5" y="3.5" width="14" height="17" rx="2"/>
+    <path d="M8.5 7.5h7M8.5 11.5h2M13 11.5h2.5M8.5 15.5h7"/>
+  </symbol>
+  <symbol id="i-banco" viewBox="0 0 24 24">
+    <path d="M3.5 9.5 12 4l8.5 5.5z"/>
+    <path d="M5.5 10.5v6M10 10.5v6M14 10.5v6M18.5 10.5v6M3.5 19.5h17"/>
+  </symbol>
+  <symbol id="i-planilla" viewBox="0 0 24 24">
+    <rect x="4" y="3.5" width="16" height="17" rx="2"/>
+    <path d="M4 9h16M4 14.5h16M9.5 3.5v17"/>
+  </symbol>
+  <symbol id="i-chebron" viewBox="0 0 24 24"><path d="m7 9.5 5 5 5-5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 6.8"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.2M12 16v.2"/></symbol>
+  <symbol id="i-cuentas" viewBox="0 0 24 24">
+    <path d="M4 6.5h16M8 12h12M12 17.5h8"/><path d="M4.7 12h.6M8.7 17.5h.6"/>
+  </symbol>
+  <symbol id="i-medios" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10h17M7 14.5h4"/>
+  </symbol>
+  <symbol id="i-cierre" viewBox="0 0 24 24">
+    <rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 14.5l2 2 4-4"/>
+  </symbol>
+  <symbol id="i-movimientos" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-sucursales" viewBox="0 0 24 24">
+    <path d="M4 10v9.5h16V10M3 10l2-5.5h14L21 10z"/><path d="M9.5 19.5V14h5v5.5"/>
+  </symbol>
+  <symbol id="i-ajustar" viewBox="0 0 24 24">
+    <path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="15" cy="7.5" r="2"/><circle cx="9" cy="16.5" r="2"/>
+  </symbol>
+  <symbol id="i-agentes" viewBox="0 0 24 24">
+    <rect x="4.5" y="8" width="15" height="11" rx="2"/><path d="M12 8V4.5M9 12.5v1.5M15 12.5v1.5M2.5 12v3M21.5 12v3"/>
+  </symbol>
+  <symbol id="i-ia" viewBox="0 0 24 24">
+    <path d="M11 5.5 12.8 10.7 18 12.5 12.8 14.3 11 19.5 9.2 14.3 4 12.5 9.2 10.7zM18.5 4v4M16.5 6h4"/>
+  </symbol>
+</svg>
+
+<header class="cabecera-maqueta">
+  <div class="cabecera-texto">
+    <span class="cabecera-etiqueta">Maqueta</span>
+    <h1 class="cabecera-titulo">Importar extractos de Mercado Pago en dos pasos</h1>
+    <span class="cabecera-nota">Datos inventados</span>
+  </div>
+  <button class="tema" type="button" aria-label="Cambiar a modo oscuro" title="Modo oscuro"></button>
+</header>
+
+<nav class="recorrido-maqueta" aria-label="Estados de la maqueta">
+  <span class="recorrido-titulo">Recorrido</span>
+  <button type="button" data-ir="1" aria-current="true">1 · Inicio y menú</button>
+  <button type="button" data-ir="2">2 · Cuenta y archivo</button>
+  <button type="button" data-ir="3">3 · Movimientos: resultado</button>
+  <button type="button" data-ir="4">4 · Mes cerrado</button>
+  <button type="button" data-ir="5">5 · Archivo que no entra</button>
+  <button type="button" data-ir="6">6 · Archivo repetido</button>
+  <button type="button" data-ir="7">7 · Cobros: vista previa</button>
+  <button type="button" data-ir="8">8 · Resumen</button>
+  <button type="button" data-ir="9">9 · Bandeja</button>
+  <button type="button" data-ir="10">10 · Celular 375 px</button>
+</nav>
+
+<main class="pagina">
+  <div class="app-marco">
+    <aside class="menu-lateral">
+      <a class="marca" href="#1" data-ir="1" aria-label="finperz">finperz</a>
+
+      <button class="menu-lateral-boton" type="button" aria-expanded="false" aria-controls="menu-nav-principal">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-menu"/></svg>
+        <span>Menú</span>
+      </button>
+
+      <div class="selector-empresa" data-abierto="false">
+        <button class="selector-actual" type="button" aria-expanded="false" aria-controls="selector-lista-empresas">
+          <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+          <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
+          <svg class="ico ico-chebron" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chebron"/></svg>
+        </button>
+        <ul class="selector-lista" id="selector-lista-empresas" aria-label="Elegir empresa" hidden>
+          <li class="selector-lista-titulo">Tus empresas</li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="true">
+              <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Café Ejemplo</strong><small>Gastronomía</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="false">
+              <span class="empresa-logo logo-pan" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-pan"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Panadería Ejemplo</strong><small>Panadería</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="false">
+              <span class="empresa-logo logo-almacen" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-almacen"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Almacén Ejemplo</strong><small>Almacén de barrio</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="false">
+              <span class="empresa-logo logo-estudio" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-estudio"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Estudio Ejemplo</strong><small>Estudio contable</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+        </ul>
+      </div>
+
+      <nav class="menu-nav" id="menu-nav-principal" aria-label="Menú de Café Ejemplo"></nav>
+    </aside>
+
+    <div class="panel-principal">
+
+      <!-- ===== 1 · INICIO Y MENÚ ===== -->
+      <section class="vista" data-vista="1" aria-labelledby="t-1">
+        <div class="inicio-modular">
+          <header class="inicio-encabezado">
+            <div>
+              <p class="label">/ Inicio · Café Ejemplo :</p>
+              <h2 class="pantalla-titulo" id="t-1">Cómo viene noviembre 2026</h2>
+            </div>
+            <div class="inicio-controles">
+              <div class="inicio-mes-form">
+                <label class="inicio-mes-label" for="inicio-mes">Mes</label>
+                <input id="inicio-mes" type="month" value="2026-11">
+                <button class="btn btn-sec btn-chico" type="button" data-en-app="se consulta el mes elegido">Ver</button>
+              </div>
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="se abre la personalización del inicio">Personalizar inicio</button>
+            </div>
+          </header>
+
+          <div class="inicio-grid">
+            <section class="tarjeta inicio-bloque inicio-bloque--ancho inicio-vacia" aria-label="Bancos y billeteras">
+              <p class="label">/ Importadores · Bancos y billeteras :</p>
+              <h3>Todavía no importaste los extractos de Mercado Pago de noviembre 2026.</h3>
+              <p class="ayuda">Importá primero los movimientos de la billetera y después el reporte de cobros. Las ventas ya entran por Fudo; acá se registran los cobros, las comisiones y los saldos a liquidar. Todo queda en la bandeja para revisar y confirmar.</p>
+              <div class="acciones">
+                <button class="btn btn-ink" type="button" data-ir="2">Importar extracto de Mercado Pago</button>
+              </div>
+            </section>
+
+            <section class="tarjeta inicio-bloque inicio-bloque--ancho" aria-label="Cierre de noviembre 2026">
+              <div class="inicio-cab-bloque">
+                <h3>Cierre de noviembre 2026</h3>
+                <span class="label">/ Abierto :</span>
+              </div>
+              <ul class="inicio-cierre-lista">
+                <li><strong>0</strong><span>Propuestas pendientes</span></li>
+                <li><strong>0</strong><span>Medios de pago sin asignar</span></li>
+                <li><strong>0</strong><span>Controles pendientes</span></li>
+              </ul>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 2 · PASO 1 · CUENTA Y ARCHIVO ===== -->
+      <section class="vista" data-vista="2" hidden aria-labelledby="t-2">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Bancos y billeteras :</p>
+            <h2 class="pantalla-titulo" id="t-2">Paso 1 · Movimientos</h2>
+            <p class="panel-bajada">Elegí la cuenta de Mercado Pago y subí el reporte de movimientos. Hace de banco: muestra el neto que entra y sale de la billetera.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Mercado Pago">
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Movimientos <span class="paso-marca">Ahora</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Cobros</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Resumen</span></li>
+        </ol>
+
+        <section class="tarjeta tarjeta-subida" aria-labelledby="t-subir-2">
+          <p class="label">/ Paso 1 · Movimientos :</p>
+          <h3 id="t-subir-2">Elegí la cuenta y subí el reporte de movimientos.</h3>
+
+          <fieldset class="grupo-campo">
+            <legend class="grupo-titulo">Cuenta de Mercado Pago</legend>
+            <div class="opciones-cuenta">
+              <label class="opcion-cuenta">
+                <input type="radio" name="cuenta-mp" value="a" checked>
+                <span class="caja"><strong>Billetera Sur A</strong><small>Mercado Pago · cuenta en pesos</small></span>
+              </label>
+              <label class="opcion-cuenta">
+                <input type="radio" name="cuenta-mp" value="b">
+                <span class="caja"><strong>Billetera Sur B</strong><small>Mercado Pago · cuenta en pesos</small></span>
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="grupo-campo">
+            <p class="grupo-titulo">Archivo de movimientos</p>
+            <label class="zona-subida">
+              <svg class="ico ico-grande" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-importar"/></svg>
+              <strong class="solo-escritorio">Arrastrá tu archivo acá o elegilo desde tu compu.</strong>
+              <strong class="solo-movil">Elegí tu archivo.</strong>
+              <span class="small muted">CSV o Excel (.xlsx), hasta 5 MB y 5000 movimientos.</span>
+              <span class="btn btn-fuego">Elegir archivo</span>
+              <input type="file" data-subida="2" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Reporte de movimientos de Mercado Pago">
+            </label>
+            <p class="archivo-elegido" id="archivo-2" hidden></p>
+            <p class="ayuda" data-solo-cuenta="a">Archivo de ejemplo: <strong>extracto-billetera-sur-a-noviembre-2026.xlsx</strong>.</p>
+            <p class="ayuda" data-solo-cuenta="b" hidden>Archivo de ejemplo: <strong>extracto-billetera-sur-b-noviembre-2026.xlsx</strong>.</p>
+          </div>
+
+          <div class="acciones-paso">
+            <button class="btn btn-ink" type="button" data-ir="3">Importar movimientos</button>
+            <button class="btn btn-sec" type="button" data-ir="1">Volver al inicio</button>
+          </div>
+          <p class="ayuda">Se aceptan CSV y Excel. Si el saldo inicial más los movimientos no da el saldo final, no se importa nada y se muestra la diferencia. Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+        </section>
+
+        <div class="aviso aviso-info" role="note">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p><strong>Después de este paso sigue el reporte de cobros.</strong> Hasta importarlo, las dos cuentas a liquidar (Mercado Pago y Mercado Delivery) se muestran sumadas y no se estima la comisión. Los dos reportes se pueden subir en cualquier orden; el recomendado es Movimientos → Cobros. Al llegar el paso 2, Mercado Delivery se muestra separado, con su propia comisión y su saldo a liquidar.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 3 · PASO 1 · MOVIMIENTOS: RESULTADO ===== -->
+      <section class="vista" data-vista="3" hidden aria-labelledby="t-3">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Bancos y billeteras :</p>
+            <h2 class="pantalla-titulo" id="t-3">Paso 1 · Movimientos</h2>
+            <p class="panel-bajada">Resultado del reporte de movimientos y control de saldos.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Mercado Pago">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Movimientos <span class="paso-marca">Hecho</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Cobros</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Resumen</span></li>
+        </ol>
+
+        <div class="grupo-cuenta" data-solo-cuenta="a">
+          <div class="aviso aviso-ok" role="status">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            <div>
+              <h3>El reporte cierra: los saldos coinciden.</h3>
+              <p>El saldo inicial más los créditos menos los débitos da el saldo final. <strong>Quedaron 4 movimientos nuevos en la bandeja.</strong> Todavía falta el paso 2 · Cobros.</p>
+            </div>
+          </div>
+
+          <section class="tarjeta" aria-labelledby="t-saldos-3a">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ Control de saldos :</p>
+                <h3 id="t-saldos-3a">Billetera Sur A · noviembre 2026</h3>
+              </div>
+              <span class="etiqueta etiqueta-estado-hecho">Cierra</span>
+            </div>
+            <div class="kpis-resumen kpis-saldos">
+              <div class="kpi-tarjeta">
+                <p class="label">/ Saldo inicial :</p>
+                <p class="kpi-numero">$ 10.000,00</p>
+              </div>
+              <div class="kpi-tarjeta">
+                <p class="label">/ Créditos :</p>
+                <p class="kpi-numero">+$ 64.074,00</p>
+              </div>
+              <div class="kpi-tarjeta">
+                <p class="label">/ Débitos :</p>
+                <p class="kpi-numero">−$ 9.800,00</p>
+              </div>
+              <div class="kpi-tarjeta">
+                <p class="label">/ Saldo final :</p>
+                <p class="kpi-numero">$ 64.274,00</p>
+              </div>
+            </div>
+            <p class="ayuda">Control: $ 10.000,00 + $ 64.074,00 − $ 9.800,00 = $ 64.274,00. Neto que entra a Disponible: <strong>+$ 54.274,00</strong>.</p>
+          </section>
+
+          <section class="tarjeta" aria-labelledby="t-desglose-3a">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ Qué pasó con los 4 movimientos :</p>
+                <h3 id="t-desglose-3a">Nuevos, repetidos y ya cargados en Fudo</h3>
+              </div>
+              <span class="etiqueta">4 leídos</span>
+            </div>
+            <div class="desglose-grid">
+              <div class="desglose-card">
+                <strong>4</strong>
+                <span>Nuevas a la bandeja</span>
+                <small>2 cobros QR, 1 devolución y 1 cobro de Mercado Delivery. Los 4 tienen propuesta.</small>
+              </div>
+              <div class="desglose-card">
+                <strong>0</strong>
+                <span>Ya estaban cargadas</span>
+                <small>No se duplican.</small>
+              </div>
+              <div class="desglose-card">
+                <strong>0</strong>
+                <span>Ya estaba en Fudo</span>
+                <small>Si un movimiento ya pasó por Fudo, aparece acá y no se vuelve a cargar.</small>
+              </div>
+            </div>
+            <p class="ayuda">Días rechazados: 0. Nada se anotó en el libro diario: las propuestas esperan en la bandeja. Las ventas ya están en Fudo por $ 70.000,00 y no se cargan de nuevo.</p>
+          </section>
+
+          <section class="tarjeta tarjeta-liquidar" aria-labelledby="t-liquidar-3a">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ Saldos a liquidar pendientes :</p>
+                <h3 id="t-liquidar-3a">Saldo a liquidar (Mercado Pago + Mercado Delivery)</h3>
+              </div>
+              <span class="etiqueta etiqueta-fuego">Falta el paso 2</span>
+            </div>
+            <div class="liquidar-card liquidar-card--unica">
+              <p class="label">/ Sumados hasta tener el reporte de cobros :</p>
+              <p class="liquidar-monto">$ 15.726,00</p>
+              <p class="ayuda">Hasta importar el paso 2 · Cobros, las dos cuentas a liquidar se muestran sumadas: Mercado Pago (QR y Point) y Mercado Delivery. <strong>No se estima la comisión:</strong> sale del reporte de cobros, que trae el bruto, la comisión y el neto de cada cobro.</p>
+            </div>
+            <div class="acciones-paso">
+              <button class="btn btn-fuego" type="button" data-ir="7">Seguir con el paso 2 · Cobros</button>
+              <button class="btn btn-sec" type="button" data-ir="2" data-elegir="a">Volver al paso 1</button>
+            </div>
+            <p class="ayuda">Los dos reportes se pueden subir en cualquier orden; el recomendado es Movimientos → Cobros.</p>
+          </section>
+        </div>
+
+        <div class="grupo-cuenta" data-solo-cuenta="b" hidden>
+          <div class="aviso aviso-ok" role="status">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            <div>
+              <h3>El reporte cierra: los saldos coinciden.</h3>
+              <p>El saldo inicial más los créditos menos los débitos da el saldo final. <strong>Quedaron 4 movimientos nuevos en la bandeja.</strong> Todavía falta el paso 2 · Cobros.</p>
+            </div>
+          </div>
+
+          <section class="tarjeta" aria-labelledby="t-saldos-3b">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ Control de saldos :</p>
+                <h3 id="t-saldos-3b">Billetera Sur B · noviembre 2026</h3>
+              </div>
+              <span class="etiqueta etiqueta-estado-hecho">Cierra</span>
+            </div>
+            <div class="kpis-resumen kpis-saldos">
+              <div class="kpi-tarjeta"><p class="label">/ Saldo inicial :</p><p class="kpi-numero">$ 80.000,00</p></div>
+              <div class="kpi-tarjeta"><p class="label">/ Créditos :</p><p class="kpi-numero">+$ 1.150,00</p></div>
+              <div class="kpi-tarjeta"><p class="label">/ Débitos :</p><p class="kpi-numero">−$ 30.500,00</p></div>
+              <div class="kpi-tarjeta"><p class="label">/ Saldo final :</p><p class="kpi-numero">$ 50.650,00</p></div>
+            </div>
+            <p class="ayuda">Control: $ 80.000,00 + $ 1.150,00 − $ 30.500,00 = $ 50.650,00.</p>
+          </section>
+
+          <section class="tarjeta" aria-labelledby="t-desglose-3b">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ Qué pasó con los 4 movimientos :</p>
+                <h3 id="t-desglose-3b">Nuevos a la bandeja</h3>
+              </div>
+              <span class="etiqueta">4 leídos</span>
+            </div>
+            <div class="desglose-grid desglose-grid--dos">
+              <div class="desglose-card">
+                <strong>4</strong>
+                <span>Nuevas a la bandeja</span>
+                <small>2 con propuesta: propina por el neto ($ 1.000,00) y rendimiento a Intereses ganados ($ 150,00). 2 sin propuesta: cuota de préstamo a revisar a mano y movimiento desconocido.</small>
+              </div>
+              <div class="desglose-card">
+                <strong>0</strong>
+                <span>Ya estaban cargadas o en Fudo</span>
+                <small>No hay movimientos repetidos en este ejemplo.</small>
+              </div>
+            </div>
+          </section>
+
+          <section class="tarjeta" aria-labelledby="t-liquidar-3b">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ Saldos a liquidar pendientes :</p>
+                <h3 id="t-liquidar-3b">Saldo a liquidar (Mercado Pago + Mercado Delivery)</h3>
+              </div>
+              <span class="etiqueta etiqueta-fuego">Falta el paso 2</span>
+            </div>
+            <div class="liquidar-card liquidar-card--unica">
+              <p class="label">/ Sumados hasta tener el reporte de cobros :</p>
+              <p class="liquidar-monto">$ 12.000,00</p>
+              <p class="ayuda">Venta de Mercado Delivery ya cargada por Fudo que todavía no tiene acreditación en la billetera. Hasta el paso 2 se muestra sumada; no se estima la comisión.</p>
+            </div>
+            <div class="acciones-paso">
+              <button class="btn btn-fuego" type="button" data-ir="7">Seguir con el paso 2 · Cobros</button>
+              <button class="btn btn-sec" type="button" data-ir="2" data-elegir="b">Volver al paso 1</button>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== 4 · PASO 1 · DÍAS DE MES CERRADO ===== -->
+      <section class="vista" data-vista="4" hidden aria-labelledby="t-4">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Bancos y billeteras :</p>
+            <h2 class="pantalla-titulo" id="t-4">Paso 1 · Movimientos</h2>
+            <p class="panel-bajada">Resultado del reporte de movimientos con días de un mes cerrado.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Mercado Pago">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Movimientos <span class="paso-marca">Hecho</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Cobros</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Resumen</span></li>
+        </ol>
+
+        <div class="aviso aviso-fuego" role="status">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3>El reporte cierra, pero 2 días de octubre están cerrados.</h3>
+            <p>El saldo inicial más los créditos menos los débitos da el saldo final. De los 6 movimientos, 2 son de octubre y no se importan porque ese mes ya está cerrado. <strong>Quedaron 4 movimientos nuevos en la bandeja.</strong></p>
+          </div>
+        </div>
+
+        <section class="tarjeta" aria-labelledby="t-saldos-4">
+          <div class="cab-tarjeta">
+            <div>
+              <p class="label">/ Control de saldos :</p>
+              <h3 id="t-saldos-4">Billetera Sur A · octubre y noviembre 2026</h3>
+            </div>
+            <span class="etiqueta etiqueta-estado-hecho">Cierra</span>
+          </div>
+          <div class="kpis-resumen kpis-saldos">
+            <div class="kpi-tarjeta"><p class="label">/ Saldo inicial :</p><p class="kpi-numero">$ 9.500,00</p></div>
+            <div class="kpi-tarjeta"><p class="label">/ Créditos :</p><p class="kpi-numero">+$ 65.074,00</p></div>
+            <div class="kpi-tarjeta"><p class="label">/ Débitos :</p><p class="kpi-numero">−$ 10.300,00</p></div>
+            <div class="kpi-tarjeta"><p class="label">/ Saldo final :</p><p class="kpi-numero">$ 64.274,00</p></div>
+          </div>
+          <p class="ayuda">Control: $ 9.500,00 + $ 65.074,00 − $ 10.300,00 = $ 64.274,00. Archivo de ejemplo: <strong>extracto-billetera-sur-a-octubre-noviembre-2026.csv</strong>.</p>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-desglose-4">
+          <div class="cab-tarjeta">
+            <div>
+              <p class="label">/ Qué pasó con los 6 movimientos :</p>
+              <h3 id="t-desglose-4">Nuevos, repetidos, en Fudo y rechazados</h3>
+            </div>
+            <span class="etiqueta">6 leídos</span>
+          </div>
+          <div class="desglose-grid desglose-grid--cuatro">
+            <div class="desglose-card">
+              <strong>4</strong>
+              <span>Nuevas a la bandeja</span>
+              <small>2 cobros QR, 1 devolución y 1 cobro de Mercado Delivery.</small>
+            </div>
+            <div class="desglose-card">
+              <strong>0</strong>
+              <span>Ya estaban cargadas</span>
+              <small>No se duplican.</small>
+            </div>
+            <div class="desglose-card">
+              <strong>0</strong>
+              <span>Ya estaba en Fudo</span>
+              <small>No hay movimientos repetidos en Fudo en este archivo.</small>
+            </div>
+            <div class="desglose-card desglose-card--aviso">
+              <strong>2</strong>
+              <span>Rechazados por mes cerrado</span>
+              <small>Días 30/10 y 31/10: no se registran.</small>
+            </div>
+          </div>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-rechazados-4">
+          <div class="cab-tarjeta">
+            <div>
+              <p class="label">/ Días rechazados :</p>
+              <h3 id="t-rechazados-4">2 días de octubre, mes cerrado</h3>
+            </div>
+            <span class="etiqueta etiqueta-fuego">No se importan</span>
+          </div>
+          <div class="tabla-scroll">
+            <table class="tabla tabla-movil tabla-rechazos">
+              <thead>
+                <tr><th scope="col">Día rechazado</th><th scope="col" class="num">Movimientos</th><th scope="col">Motivo</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="fecha" data-etiqueta="Día rechazado">30/10/2026</td>
+                  <td class="num" data-etiqueta="Movimientos">1</td>
+                  <td data-etiqueta="Motivo">Octubre de 2026 está cerrado: no se registra nada de ese día. Si algo de octubre está mal, se corrige con una reversa en un mes abierto.</td>
+                </tr>
+                <tr>
+                  <td class="fecha" data-etiqueta="Día rechazado">31/10/2026</td>
+                  <td class="num" data-etiqueta="Movimientos">1</td>
+                  <td data-etiqueta="Motivo">Octubre de 2026 está cerrado: no se registra nada de ese día. Si algo de octubre está mal, se corrige con una reversa en un mes abierto.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="ayuda">Los movimientos de octubre no entran a la bandeja. Los 4 movimientos nuevos de noviembre siguen su curso y se invita a seguir con el paso 2 · Cobros.</p>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-liquidar-4">
+          <div class="cab-tarjeta">
+            <div>
+              <p class="label">/ Saldos a liquidar pendientes :</p>
+              <h3 id="t-liquidar-4">Saldo a liquidar (Mercado Pago + Mercado Delivery)</h3>
+            </div>
+            <span class="etiqueta etiqueta-fuego">Falta el paso 2</span>
+          </div>
+          <div class="liquidar-card liquidar-card--unica">
+            <p class="label">/ Sumados hasta tener el reporte de cobros :</p>
+            <p class="liquidar-monto">$ 15.726,00</p>
+            <p class="ayuda">Las dos cuentas a liquidar se muestran sumadas hasta el paso 2 · Cobros. No se estima la comisión.</p>
+          </div>
+          <div class="acciones-paso">
+            <button class="btn btn-fuego" type="button" data-ir="7">Seguir con el paso 2 · Cobros</button>
+            <button class="btn btn-sec" type="button" data-ir="2" data-elegir="a">Volver a elegir archivo</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 5 · PASO 1 · ARCHIVO QUE NO ENTRA ===== -->
+      <section class="vista" data-vista="5" hidden aria-labelledby="t-5">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Bancos y billeteras :</p>
+            <h2 class="pantalla-titulo" id="t-5">Paso 1 · Movimientos</h2>
+            <p class="panel-bajada">El archivo no entra: no se importa nada y se explica el motivo.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Mercado Pago">
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Movimientos <span class="paso-marca">Ahora</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Cobros</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Resumen</span></li>
+        </ol>
+
+        <section class="tarjeta" aria-labelledby="t-error-saldo-5">
+          <div class="cab-tarjeta">
+            <div>
+              <p class="label">/ Ejemplo 1 · El saldo no cierra :</p>
+              <h3 id="t-error-saldo-5">Los saldos no cierran. No se importó nada.</h3>
+            </div>
+            <span class="etiqueta etiqueta-fuego">Se frena</span>
+          </div>
+          <p class="migaja">Billetera Sur A · <strong>extracto-billetera-sur-a-noviembre-2026-error.xlsx</strong></p>
+          <div class="aviso-archivo-error" role="alert">
+            <strong>El saldo inicial más los créditos menos los débitos no coincide con el saldo final que informa el archivo.</strong>
+            <small>Revisá que sea el extracto correcto o volvé a descargarlo de Mercado Pago. No se guardó ninguna propuesta ni se tocó la bandeja.</small>
+          </div>
+          <div class="tabla-scroll">
+            <table class="tabla tabla-saldos">
+              <tbody>
+                <tr><th scope="row">Saldo inicial</th><td class="num">$ 10.000,00</td></tr>
+                <tr><th scope="row">+ Créditos</th><td class="num">+$ 64.074,00</td></tr>
+                <tr><th scope="row">− Débitos</th><td class="num">−$ 9.800,00</td></tr>
+                <tr class="fila-total"><th scope="row">= Saldo final esperado</th><td class="num">$ 64.274,00</td></tr>
+                <tr><th scope="row">Saldo final informado en el archivo</th><td class="num">$ 64.000,00</td></tr>
+                <tr class="fila-diferencia"><th scope="row">Diferencia</th><td class="num">$ 274,00</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="ayuda">El archivo informa $ 274,00 menos de lo que debería dar. También frena si algún saldo parcial no acompaña al movimiento anterior.</p>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-error-formato-5">
+          <div class="cab-tarjeta">
+            <div>
+              <p class="label">/ Ejemplo 2 · Archivo inválido o de otro formato :</p>
+              <h3 id="t-error-formato-5">No pudimos leer este archivo</h3>
+            </div>
+            <span class="etiqueta etiqueta-fuego">Se frena</span>
+          </div>
+          <p class="migaja">Archivo elegido: <strong>ventas-fudo-noviembre-ejemplo.xlsx</strong></p>
+          <div class="aviso-archivo-error" role="alert">
+            <strong>No pudimos leer este archivo como reporte de movimientos de Mercado Pago.</strong>
+            <small>Revisá que sea el archivo correcto en CSV o Excel, con el resumen de saldos y la lista de movimientos; que las fechas existan; que los números de operación no vengan en notación científica; y que no supere 5 MB ni 5000 movimientos. No se importó nada.</small>
+          </div>
+          <p class="ayuda">Si es un archivo de Fudo, se sube desde <strong>Importadores › Puntos de venta › Fudo</strong>. También frena si faltan columnas o si el reporte es de otra cuenta.</p>
+        </section>
+
+        <div class="acciones-resultado">
+          <button class="btn btn-ink" type="button" data-ir="2" data-elegir="a">Elegir otro archivo</button>
+          <button class="btn btn-sec" type="button" data-ir="1">Volver al inicio</button>
+        </div>
+      </section>
+
+      <!-- ===== 6 · PASO 1 · ARCHIVO REPETIDO ===== -->
+      <section class="vista" data-vista="6" hidden aria-labelledby="t-6">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Bancos y billeteras :</p>
+            <h2 class="pantalla-titulo" id="t-6">Paso 1 · Movimientos</h2>
+            <p class="panel-bajada">El mismo archivo otra vez: primero en la misma cuenta y después en la otra.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Mercado Pago">
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Movimientos <span class="paso-marca">Ahora</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Cobros</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Resumen</span></li>
+        </ol>
+
+        <div class="rejilla-dos rejilla-dos--iguales">
+          <section class="tarjeta" aria-labelledby="t-rep-same-6">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ En la misma cuenta :</p>
+                <h3 id="t-rep-same-6">Ya estaba importado</h3>
+              </div>
+              <span class="etiqueta etiqueta-estado-hecho">0 nuevas</span>
+            </div>
+            <div class="chip-archivo">
+              <span class="chip-archivo-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg></span>
+              <span class="chip-archivo-texto"><strong>extracto-billetera-sur-a-noviembre-2026.xlsx</strong><small>Billetera Sur A · Mercado Pago</small></span>
+            </div>
+            <div class="aviso aviso-ok" role="status">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+              <div>
+                <p><strong>Este archivo ya se importó en Billetera Sur A el 23/12/2026 a las 09:40.</strong> No se creó ninguna propuesta nueva: 0 duplicados.</p>
+              </div>
+            </div>
+            <dl class="desglose">
+              <div><dt>Movimientos leídos</dt><dd>4</dd></div>
+              <div><dt>Nuevas a la bandeja</dt><dd>0</dd></div>
+              <div><dt>Ya estaban cargadas</dt><dd>4</dd></div>
+              <div><dt>Ya estaban en Fudo</dt><dd>0</dd></div>
+            </dl>
+            <p class="ayuda">Siguen en la bandeja las propuestas que ya estaban de esta cuenta.</p>
+          </section>
+
+          <section class="tarjeta" aria-labelledby="t-rep-other-6">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ En la otra cuenta :</p>
+                <h3 id="t-rep-other-6">No se puede importar en otra cuenta</h3>
+              </div>
+              <span class="etiqueta etiqueta-fuego">0 nuevas</span>
+            </div>
+            <div class="chip-archivo chip-archivo-malo">
+              <span class="chip-archivo-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg></span>
+              <span class="chip-archivo-texto"><strong>extracto-billetera-sur-a-noviembre-2026.xlsx</strong><small>Elegida: Billetera Sur B · Mercado Pago</small></span>
+            </div>
+            <div class="aviso-archivo-error" role="alert">
+              <strong>Este archivo ya se importó en Billetera Sur A el 23/12/2026 a las 09:40.</strong>
+              <small>No se puede importar en Billetera Sur B: cada archivo pertenece a una sola cuenta. Cambiá la cuenta a Billetera Sur A o elegí el extracto de Billetera Sur B. No se creó ninguna propuesta nueva: 0 duplicados.</small>
+            </div>
+            <dl class="desglose">
+              <div><dt>Movimientos leídos</dt><dd>4</dd></div>
+              <div><dt>Nuevas a la bandeja</dt><dd>0</dd></div>
+            </dl>
+            <p class="ayuda">Un archivo repetido no rompe nada: solo se avisa en qué cuenta ya se había cargado.</p>
+          </section>
+        </div>
+
+        <div class="acciones-resultado">
+          <button class="btn btn-ink" type="button" data-ir="2" data-elegir="a">Volver a elegir cuenta y archivo</button>
+          <button class="btn btn-sec" type="button" data-ir="1">Volver al inicio</button>
+        </div>
+      </section>
+
+      <!-- ===== 7 · PASO 2 · COBROS: VISTA PREVIA ===== -->
+      <section class="vista" data-vista="7" hidden aria-labelledby="t-7">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Bancos y billeteras :</p>
+            <h2 class="pantalla-titulo" id="t-7">Paso 2 · Cobros</h2>
+            <p class="panel-bajada">Vista previa del reporte de cobros: bruto, comisión y neto. Todavía no se guardó nada de este paso.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Mercado Pago">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Movimientos <span class="paso-marca">Hecho</span></span></li>
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Cobros <span class="paso-marca">Ahora</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Resumen</span></li>
+        </ol>
+
+        <div class="grupo-cuenta" data-solo-cuenta="a">
+          <div class="aviso aviso-info" role="note">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+            <div>
+              <p><strong>Las ventas no se cargan de nuevo.</strong> Ya están en el libro por Fudo. Este paso solo registra la comisión de cada cobro (comisión, envío y cupones juntos), las devoluciones y actualiza los saldos a liquidar.</p>
+              <p><strong>Orden y fechas:</strong> los dos reportes se pueden subir en cualquier orden; el recomendado es Movimientos → Cobros. La comisión lleva la fecha de aprobación del cobro; si ese mes está cerrado, se propone el primer día abierto, con aviso.</p>
+            </div>
+          </div>
+
+          <section class="tarjeta" aria-label="Resumen de la vista previa de cobros">
+            <div class="kpis-resumen kpis-cobros">
+              <div class="kpi-tarjeta">
+                <p class="label">/ Cobros vigentes :</p>
+                <p class="kpi-numero">2</p>
+                <p class="kpi-nota">1 de Mercado Pago (QR y Point) y 1 de Mercado Delivery.</p>
+              </div>
+              <div class="kpi-tarjeta">
+                <p class="label">/ Cruzados con un movimiento :</p>
+                <p class="kpi-numero">2</p>
+                <p class="kpi-nota">Los dos cobros vigentes coinciden al centavo con su movimiento.</p>
+              </div>
+              <div class="kpi-tarjeta">
+                <p class="label">/ Pendientes de acreditar :</p>
+                <p class="kpi-numero">0</p>
+                <p class="kpi-nota">En este archivo no hay. Un cobro sin movimiento se muestra como pendiente de acreditar, no como error.</p>
+              </div>
+              <div class="kpi-tarjeta kpi-tarjeta--destacada">
+                <p class="label">/ Comisión total a registrar :</p>
+                <p class="kpi-numero">$ 5.726,00</p>
+                <p class="kpi-nota">Mercado Pago $ 726,00 + Mercado Delivery $ 5.000,00.</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="tarjeta" aria-labelledby="t-mp-7">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ Mercado Pago · QR y Point :</p>
+                <h3 id="t-mp-7">1 cobro vigente, cruzado con un movimiento</h3>
+              </div>
+              <span class="etiqueta etiqueta-estado-hecho">1 de 1 cruzado</span>
+            </div>
+            <div class="tabla-scroll">
+              <table class="tabla tabla-movil tabla-cobros">
+                <thead>
+                  <tr>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Cobro</th>
+                    <th scope="col" class="num">Bruto</th>
+                    <th scope="col" class="num">Comisión y costos</th>
+                    <th scope="col" class="num">Neto</th>
+                    <th scope="col">Cruce</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="fecha" data-etiqueta="Fecha">03/11/2026</td>
+                    <td data-etiqueta="Cobro"><strong>Operación 6001-0001</strong><br><span class="ayuda">Cobro QR 1 · venta de Fudo del 03/11 por $ 40.000,00</span></td>
+                    <td class="num" data-etiqueta="Bruto">$ 40.000,00</td>
+                    <td class="num" data-etiqueta="Comisión y costos">$ 726,00</td>
+                    <td class="num" data-etiqueta="Neto">$ 39.274,00</td>
+                    <td data-etiqueta="Cruce"><span class="estado-lista"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg> Cruzado con el movimiento del 03/11</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <dl class="desglose">
+              <div><dt>Bruto total</dt><dd>$ 40.000,00</dd></div>
+              <div><dt>Comisión total a registrar (comisión, envío y cupones)</dt><dd>$ 726,00</dd></div>
+              <div><dt>Neto total</dt><dd>$ 39.274,00</dd></div>
+              <div><dt>Saldo a liquidar Mercado Pago (QR y Point) después de la comisión y la devolución</dt><dd class="destacado">$ 0,00</dd></div>
+            </dl>
+            <p class="ayuda">La comisión de $ 726,00 se registra con fecha de aprobación del cobro, 03/11/2026, que está en un mes abierto.</p>
+          </section>
+
+          <section class="tarjeta tarjeta-delivery" aria-labelledby="t-delivery-7">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ Mercado Delivery · separado de Mercado Pago :</p>
+                <h3 id="t-delivery-7">1 cobro vigente, cruzado con un movimiento</h3>
+              </div>
+              <span class="etiqueta etiqueta-estado-hecho">1 de 1 cruzado</span>
+            </div>
+            <div class="tabla-scroll">
+              <table class="tabla tabla-movil tabla-cobros">
+                <thead>
+                  <tr>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Cobro</th>
+                    <th scope="col" class="num">Bruto</th>
+                    <th scope="col" class="num">Comisión y costos</th>
+                    <th scope="col" class="num">Neto</th>
+                    <th scope="col">Cruce</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="fecha" data-etiqueta="Fecha">23/11/2026</td>
+                    <td data-etiqueta="Cobro"><strong>Operación 6010-0001</strong><br><span class="ayuda">Cobro de Mercado Delivery · venta de Fudo del 23/11 por $ 20.000,00</span></td>
+                    <td class="num" data-etiqueta="Bruto">$ 20.000,00</td>
+                    <td class="num" data-etiqueta="Comisión y costos">$ 5.000,00</td>
+                    <td class="num" data-etiqueta="Neto">$ 15.000,00</td>
+                    <td data-etiqueta="Cruce"><span class="estado-lista"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg> Cruzado con el movimiento del 23/11</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <dl class="desglose">
+              <div><dt>Bruto total</dt><dd>$ 20.000,00</dd></div>
+              <div><dt>Comisión de Mercado Delivery a registrar</dt><dd>$ 5.000,00</dd></div>
+              <div><dt>Neto total</dt><dd>$ 15.000,00</dd></div>
+              <div><dt>Saldo a liquidar Mercado Delivery después de la comisión</dt><dd class="destacado">$ 0,00</dd></div>
+            </dl>
+            <p class="ayuda">Mercado Delivery tiene su propia cuenta a liquidar y su comisión se registra separada de Mercado Pago. Comisión, envío y cupones van juntos a la cuenta de comisiones. Si el cobro ya había entrado contra la cuenta de Mercado Pago y sigue pendiente en la bandeja, se corrige solo; si ya está confirmado, se propone una reclasificación.</p>
+          </section>
+
+          <section class="tarjeta" aria-labelledby="t-novigentes-7">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ Filas que no son cobros vigentes :</p>
+                <h3 id="t-novigentes-7">Devuelto, rechazado y cancelado</h3>
+              </div>
+              <span class="etiqueta">3 filas</span>
+            </div>
+            <div class="tabla-scroll">
+              <table class="tabla tabla-movil tabla-cobros">
+                <thead>
+                  <tr>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Operación</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col" class="num">Bruto</th>
+                    <th scope="col" class="num">Comisión y costos</th>
+                    <th scope="col">Qué se hace</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="fecha" data-etiqueta="Fecha">10/11/2026</td>
+                    <td data-etiqueta="Operación">6001-0002</td>
+                    <td data-etiqueta="Estado"><span class="etiqueta">Devuelto</span></td>
+                    <td class="num" data-etiqueta="Bruto">$ 10.000,00</td>
+                    <td class="num" data-etiqueta="Comisión y costos">$ 200,00 devuelto</td>
+                    <td data-etiqueta="Qué se hace">Cobro QR 2 después devuelto entero: vuelve el cargo y no queda comisión. Se cruza con los movimientos del 10/11 (+$ 9.800,00) y del 20/11 (−$ 9.800,00). Resta de venta $ 10.000,00 contra Saldo a liquidar Mercado Pago (QR y Point), con aviso «¿Fudo ya anuló la venta?».</td>
+                  </tr>
+                  <tr>
+                    <td class="fecha" data-etiqueta="Fecha">14/11/2026</td>
+                    <td data-etiqueta="Operación">6001-0005</td>
+                    <td data-etiqueta="Estado"><span class="etiqueta">Rechazado</span></td>
+                    <td class="num" data-etiqueta="Bruto">$ 3.000,00</td>
+                    <td class="num" data-etiqueta="Comisión y costos">—</td>
+                    <td data-etiqueta="Qué se hace">No es un cobro vigente: no registra comisión ni se propone.</td>
+                  </tr>
+                  <tr>
+                    <td class="fecha" data-etiqueta="Fecha">16/11/2026</td>
+                    <td data-etiqueta="Operación">6001-0006</td>
+                    <td data-etiqueta="Estado"><span class="etiqueta">Cancelado</span></td>
+                    <td class="num" data-etiqueta="Bruto">$ 4.000,00</td>
+                    <td class="num" data-etiqueta="Comisión y costos">—</td>
+                    <td data-etiqueta="Qué se hace">No es un cobro vigente: no registra comisión ni se propone.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="ayuda">Estas filas no suman en los totales de cobros vigentes ni en la comisión total. La devolución se resta de la venta del mes en que ocurre y no toca meses cerrados.</p>
+          </section>
+
+          <div class="acciones-resultado">
+            <button class="btn btn-fuego" type="button" data-ir="8">Importar los cobros y ver el resumen</button>
+            <button class="btn btn-sec" type="button" data-ir="3">Volver al paso 1 · Movimientos</button>
+          </div>
+        </div>
+
+        <div class="grupo-cuenta" data-solo-cuenta="b" hidden>
+          <div class="aviso aviso-info" role="note">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+            <div>
+              <p><strong>Un cobro sin movimiento todavía se muestra como «pendiente de acreditar», no como error.</strong> Billetera Sur B tiene 1 cobro de Mercado Delivery en esa situación. Las ventas ya están en el libro por Fudo: no se cargan de nuevo.</p>
+            </div>
+          </div>
+          <section class="tarjeta" aria-label="Resumen de la vista previa de cobros">
+            <div class="kpis-resumen kpis-cobros">
+              <div class="kpi-tarjeta">
+                <p class="label">/ Cobros vigentes :</p>
+                <p class="kpi-numero">1</p>
+                <p class="kpi-nota">Mercado Delivery.</p>
+              </div>
+              <div class="kpi-tarjeta">
+                <p class="label">/ Cruzados con un movimiento :</p>
+                <p class="kpi-numero">0</p>
+                <p class="kpi-nota">El movimiento llega cuando Mercado Delivery libera los fondos.</p>
+              </div>
+              <div class="kpi-tarjeta">
+                <p class="label">/ Pendientes de acreditar :</p>
+                <p class="kpi-numero">1</p>
+                <p class="kpi-nota">No es error.</p>
+              </div>
+              <div class="kpi-tarjeta kpi-tarjeta--destacada">
+                <p class="label">/ Comisión total a registrar :</p>
+                <p class="kpi-numero">$ 3.000,00</p>
+                <p class="kpi-nota">Mercado Delivery $ 3.000,00.</p>
+              </div>
+            </div>
+          </section>
+          <section class="tarjeta tarjeta-delivery" aria-labelledby="t-delivery-7b">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ Mercado Delivery · separado de Mercado Pago :</p>
+                <h3 id="t-delivery-7b">1 cobro vigente, pendiente de acreditar</h3>
+              </div>
+              <span class="etiqueta etiqueta-fuego">Pendiente de acreditar</span>
+            </div>
+            <div class="tabla-scroll">
+              <table class="tabla tabla-movil tabla-cobros">
+                <thead>
+                  <tr>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Cobro</th>
+                    <th scope="col" class="num">Bruto</th>
+                    <th scope="col" class="num">Comisión y costos</th>
+                    <th scope="col" class="num">Neto</th>
+                    <th scope="col">Cruce</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="fecha" data-etiqueta="Fecha">30/11/2026</td>
+                    <td data-etiqueta="Cobro"><strong>Operación 6010-0009</strong><br><span class="ayuda">Cobro de Mercado Delivery · venta de Fudo del 30/11 por $ 12.000,00</span></td>
+                    <td class="num" data-etiqueta="Bruto">$ 12.000,00</td>
+                    <td class="num" data-etiqueta="Comisión y costos">$ 3.000,00</td>
+                    <td class="num" data-etiqueta="Neto">$ 9.000,00</td>
+                    <td data-etiqueta="Cruce"><span class="estado-lista">Sin movimiento todavía · pendiente de acreditar</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <dl class="desglose">
+              <div><dt>Bruto total</dt><dd>$ 12.000,00</dd></div>
+              <div><dt>Comisión de Mercado Delivery a registrar</dt><dd>$ 3.000,00</dd></div>
+              <div><dt>Neto total</dt><dd>$ 9.000,00</dd></div>
+              <div><dt>Saldo a liquidar Mercado Delivery</dt><dd class="destacado">$ 9.000,00 pendiente de acreditar</dd></div>
+            </dl>
+            <p class="ayuda">El cobro sin movimiento se muestra como pendiente de acreditar, no como error. La comisión se registra separada de Mercado Pago.</p>
+          </section>
+          <section class="tarjeta" aria-labelledby="t-sin-novigentes-7b">
+            <p class="label">/ Filas que no son cobros vigentes :</p>
+            <h3 id="t-sin-novigentes-7b">0 en este ejemplo</h3>
+            <p class="ayuda">No hay filas rechazadas, canceladas ni devueltas en este ejemplo. Las ventas ya están en el libro por Fudo: este paso no carga ventas nuevas.</p>
+          </section>
+          <div class="acciones-resultado">
+            <button class="btn btn-fuego" type="button" data-ir="8">Importar los cobros y ver el resumen</button>
+            <button class="btn btn-sec" type="button" data-ir="3">Volver al paso 1 · Movimientos</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 8 · PASO 3 · RESUMEN ===== -->
+      <section class="vista" data-vista="8" hidden aria-labelledby="t-8">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Bancos y billeteras :</p>
+            <h2 class="pantalla-titulo" id="t-8">Paso 3 · Resumen</h2>
+            <p class="panel-bajada">Lo que entró de los dos reportes de Mercado Pago y cómo quedan los saldos a liquidar.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Mercado Pago">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Movimientos <span class="paso-marca">Hecho</span></span></li>
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Cobros <span class="paso-marca">Hecho</span></span></li>
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Resumen <span class="paso-marca">Ahora</span></span></li>
+        </ol>
+
+        <div class="grupo-cuenta" data-solo-cuenta="a">
+          <section class="bloque-ink resultado-bloque" aria-labelledby="t-res-8">
+            <span class="acento" aria-hidden="true"></span>
+            <p class="label">/ Resumen de la importación :</p>
+            <h3 id="t-res-8">Billetera Sur A quedó en la bandeja.</h3>
+            <p class="resultado-texto">Importamos el reporte de movimientos y el de cobros de noviembre. <strong>Nada se anotó en el libro diario:</strong> todo espera en la bandeja para revisar y confirmar.</p>
+            <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> extracto-billetera-sur-a-noviembre-2026.xlsx · 23/12/2026 a las 09:40</p>
+            <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> reporte-cobros-billetera-sur-a-noviembre-2026.xlsx · 23/12/2026 a las 09:45</p>
+            <div class="resultado-acciones">
+              <button class="btn btn-fuego" type="button" data-ir="9">Ir a la bandeja</button>
+              <button class="btn btn-sec" type="button" data-ir="2" data-elegir="b">Importar la otra cuenta</button>
+            </div>
+            <p class="resultado-nota">La conciliación y el control del cierre quedan para la etapa siguiente.</p>
+          </section>
+
+          <section class="tarjeta" aria-labelledby="t-saldos-8a">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ Movimientos · control de saldos :</p>
+                <h3 id="t-saldos-8a">Billetera Sur A · noviembre 2026</h3>
+              </div>
+              <span class="etiqueta etiqueta-estado-hecho">Cierra</span>
+            </div>
+            <div class="kpis-resumen kpis-saldos">
+              <div class="kpi-tarjeta"><p class="label">/ Saldo inicial :</p><p class="kpi-numero">$ 10.000,00</p></div>
+              <div class="kpi-tarjeta"><p class="label">/ Créditos :</p><p class="kpi-numero">+$ 64.074,00</p></div>
+              <div class="kpi-tarjeta"><p class="label">/ Débitos :</p><p class="kpi-numero">−$ 9.800,00</p></div>
+              <div class="kpi-tarjeta"><p class="label">/ Saldo final :</p><p class="kpi-numero">$ 64.274,00</p></div>
+            </div>
+            <ul class="resumen-filas">
+              <li class="resumen-fila"><span class="resumen-nombre">Nuevas a la bandeja</span><span class="resumen-cantidad"><strong>4</strong> movimientos</span></li>
+              <li class="resumen-fila"><span class="resumen-nombre">Ya estaban cargadas</span><span class="resumen-cantidad"><strong>0</strong> movimientos</span></li>
+              <li class="resumen-fila"><span class="resumen-nombre">Ya estaban en Fudo</span><span class="resumen-cantidad"><strong>0</strong> movimientos</span></li>
+              <li class="resumen-fila"><span class="resumen-nombre">Días rechazados</span><span class="resumen-cantidad"><strong>0</strong> días</span></li>
+            </ul>
+            <p class="ayuda">Control: $ 10.000,00 + $ 64.074,00 − $ 9.800,00 = $ 64.274,00. Disponible subió <strong>+$ 54.274,00</strong>.</p>
+          </section>
+
+          <section class="tarjeta" aria-labelledby="t-cobros-8a">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ Cobros · vista previa aplicada :</p>
+                <h3 id="t-cobros-8a">Comisiones, devolución y saldos a liquidar</h3>
+              </div>
+              <span class="etiqueta etiqueta-fuego">Comisión total $ 5.726,00</span>
+            </div>
+            <div class="liquidar-grid">
+              <div class="liquidar-card">
+                <p class="label">/ Mercado Pago · QR y Point :</p>
+                <p class="liquidar-monto">$ 726,00</p>
+                <p class="ayuda">1 cobro vigente, cruzado con su movimiento. Bruto $ 40.000,00 · Comisión $ 726,00 · Neto $ 39.274,00. Devolución QR 2: resta de Ventas $ 10.000,00, sin comisión. <strong>Saldo a liquidar Mercado Pago (QR y Point): $ 0,00.</strong></p>
+              </div>
+              <div class="liquidar-card">
+                <p class="label">/ Mercado Delivery :</p>
+                <p class="liquidar-monto">$ 5.000,00</p>
+                <p class="ayuda">1 cobro vigente, cruzado con su movimiento. Bruto $ 20.000,00 · Comisión $ 5.000,00 · Neto $ 15.000,00. <strong>Saldo a liquidar Mercado Delivery: $ 0,00.</strong></p>
+              </div>
+            </div>
+            <dl class="desglose">
+              <div><dt>Cobros vigentes</dt><dd>2</dd></div>
+              <div><dt>Cruzados con un movimiento</dt><dd>2</dd></div>
+              <div><dt>Pendientes de acreditar</dt><dd>0</dd></div>
+              <div><dt>Filas que no son cobros vigentes (devuelto, rechazado, cancelado)</dt><dd>3</dd></div>
+              <div><dt>Comisión total a registrar</dt><dd class="destacado">$ 5.726,00</dd></div>
+              <div><dt>Devolución a restar de Ventas</dt><dd>$ 10.000,00</dd></div>
+              <div><dt>Ventas netas menos comisiones</dt><dd>$ 60.000,00 − $ 5.726,00 = $ 54.274,00</dd></div>
+              <div><dt>Disponible</dt><dd class="destacado">+$ 54.274,00</dd></div>
+            </dl>
+            <p class="ayuda">Las ventas no se cargaron de nuevo: ya estaban en el libro por Fudo ($ 70.000,00 brutos; $ 60.000,00 netos después de la devolución). Mercado Delivery quedó separado de Mercado Pago, con su cuenta a liquidar propia. Comisión, envío y cupones van juntos a comisiones.</p>
+          </section>
+
+          <section class="tarjeta" aria-labelledby="t-criterios-8">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ Criterios aplicados :</p>
+                <h3 id="t-criterios-8">Cómo se resolvió cada caso</h3>
+              </div>
+            </div>
+            <ul class="lista-pendientes">
+              <li>Los dos reportes se pueden subir en cualquier orden; el recomendado es <strong>Movimientos → Cobros</strong>.</li>
+              <li>Hasta tener el paso 2, las dos cuentas «a liquidar» se muestran <strong>sumadas</strong> y no se estima la comisión.</li>
+              <li><strong>Comisión, envío y cupones</strong> van juntos a la cuenta de comisiones. La comisión lleva la fecha de aprobación del cobro; si ese mes está cerrado, se propone el primer día abierto, con aviso.</li>
+              <li><strong>Mercado Delivery</strong> usa su propia cuenta a liquidar. Si el cobro ya había entrado contra la de Mercado Pago y sigue pendiente en bandeja, se corrige solo; si ya está confirmado, se propone una reclasificación.</li>
+              <li><strong>Propina cobrada por QR:</strong> va por el neto. <strong>Rendimientos:</strong> Intereses ganados. <strong>Cuota de préstamo:</strong> a revisar a mano. <strong>Desconocido:</strong> sin propuesta.</li>
+              <li>Un cobro aprobado sin movimiento todavía se muestra como <strong>pendiente de acreditar</strong>, no como error.</li>
+            </ul>
+          </section>
+        </div>
+
+        <div class="grupo-cuenta" data-solo-cuenta="b" hidden>
+          <section class="bloque-ink resultado-bloque" aria-labelledby="t-res-8b">
+            <span class="acento" aria-hidden="true"></span>
+            <p class="label">/ Resumen de la importación :</p>
+            <h3 id="t-res-8b">Billetera Sur B quedó en la bandeja.</h3>
+            <p class="resultado-texto">Importamos el reporte de movimientos y el de cobros de noviembre. <strong>Nada se anotó en el libro diario:</strong> todo espera en la bandeja para revisar y confirmar.</p>
+            <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> extracto-billetera-sur-b-noviembre-2026.xlsx · 23/12/2026 a las 09:44</p>
+            <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> reporte-cobros-billetera-sur-b-noviembre-2026.xlsx · 23/12/2026 a las 09:46</p>
+            <div class="resultado-acciones">
+              <button class="btn btn-fuego" type="button" data-ir="9">Ir a la bandeja</button>
+              <button class="btn btn-sec" type="button" data-ir="2" data-elegir="a">Importar la otra cuenta</button>
+            </div>
+            <p class="resultado-nota">La conciliación y el control del cierre quedan para la etapa siguiente.</p>
+          </section>
+
+          <section class="tarjeta" aria-labelledby="t-saldos-8b">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ Movimientos · control de saldos :</p>
+                <h3 id="t-saldos-8b">Billetera Sur B · noviembre 2026</h3>
+              </div>
+              <span class="etiqueta etiqueta-estado-hecho">Cierra</span>
+            </div>
+            <div class="kpis-resumen kpis-saldos">
+              <div class="kpi-tarjeta"><p class="label">/ Saldo inicial :</p><p class="kpi-numero">$ 80.000,00</p></div>
+              <div class="kpi-tarjeta"><p class="label">/ Créditos :</p><p class="kpi-numero">+$ 1.150,00</p></div>
+              <div class="kpi-tarjeta"><p class="label">/ Débitos :</p><p class="kpi-numero">−$ 30.500,00</p></div>
+              <div class="kpi-tarjeta"><p class="label">/ Saldo final :</p><p class="kpi-numero">$ 50.650,00</p></div>
+            </div>
+            <ul class="resumen-filas">
+              <li class="resumen-fila"><span class="resumen-nombre">Nuevas a la bandeja</span><span class="resumen-cantidad"><strong>4</strong> movimientos</span></li>
+              <li class="resumen-fila"><span class="resumen-nombre">Ya estaban cargadas</span><span class="resumen-cantidad"><strong>0</strong></span></li>
+              <li class="resumen-fila"><span class="resumen-nombre">Ya estaban en Fudo</span><span class="resumen-cantidad"><strong>0</strong></span></li>
+            </ul>
+            <p class="ayuda">Control: $ 80.000,00 + $ 1.150,00 − $ 30.500,00 = $ 50.650,00. 2 con propuesta (propina por el neto y rendimiento a Intereses ganados) y 2 sin propuesta (cuota de préstamo a revisar a mano y desconocido).</p>
+          </section>
+
+          <section class="tarjeta" aria-labelledby="t-cobros-8b">
+            <div class="cab-tarjeta">
+              <div>
+                <p class="label">/ Cobros · vista previa aplicada :</p>
+                <h3 id="t-cobros-8b">Cobro de Mercado Delivery pendiente de acreditar</h3>
+              </div>
+              <span class="etiqueta etiqueta-fuego">Pendiente de acreditar</span>
+            </div>
+            <p class="ayuda">Cobros vigentes: 1 · Cruzados con un movimiento: 0 · Pendientes de acreditar: 1 (no es error) · Comisión total a registrar: $ 3.000,00 · Saldo a liquidar Mercado Delivery: $ 9.000,00 pendiente de acreditar. Las ventas ya estaban en el libro por Fudo.</p>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== 9 · BANDEJA ===== -->
+      <section class="vista" data-vista="9" hidden aria-labelledby="t-9">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-9">Bandeja</h2>
+            <p class="panel-bajada">Propuestas y movimientos de Mercado Pago para revisar y confirmar. Nada se anota en el libro diario hasta confirmarlo acá. Ejemplos inventados de Mercado Pago, Mercado Delivery y Billetera Sur A / B.</p>
+          </div>
+        </header>
+
+        <div class="bandeja-filtros">
+          <span class="etiqueta etiqueta-fuego">Para revisar</span>
+          <span class="ayuda">Ocho ejemplos de cómo se ve cada caso en la bandeja.</span>
+        </div>
+
+        <div class="bandeja-lista">
+          <article class="tarjeta bandeja-card" aria-labelledby="b-1">
+            <div class="bandeja-cabecera">
+              <div>
+                <p class="migaja">/ 03/11/2026 · Mercado Pago · Billetera Sur A · Operación 6001-0001 :</p>
+                <h3 id="b-1">Cobro con comisión</h3>
+              </div>
+              <p class="bandeja-monto">+$ 39.274,00</p>
+            </div>
+            <p class="bandeja-desc">Cobro QR 1 · la venta de Fudo del 03/11 por $ 40.000,00 ya está cargada: no se vuelve a cargar.</p>
+            <div class="bandeja-cuenta">
+              <p><span class="label">Entra a</span> <strong>Billetera Sur A</strong> <span class="num">+$ 39.274,00</span></p>
+              <p><span class="label">Comisión y costos a</span> <strong>Comisiones de tarjetas, QR y apps</strong> <span class="num">$ 726,00</span></p>
+              <p><span class="label">Se cancela en</span> <strong>Saldo a liquidar Mercado Pago · QR y Point</strong> <span class="num">$ 726,00</span></p>
+            </div>
+            <p class="aviso">Se cruzó con el movimiento del 03/11. Comisión, envío y cupones van juntos a comisiones. La comisión lleva la fecha de aprobación, 03/11/2026.</p>
+            <div class="bandeja-acciones">
+              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar deja la propuesta lista para el asiento">Confirmar</button>
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="Corregir permite cambiar la cuenta propuesta">Corregir</button>
+            </div>
+          </article>
+
+          <article class="tarjeta bandeja-card" aria-labelledby="b-2">
+            <div class="bandeja-cabecera">
+              <div>
+                <p class="migaja">/ 10/11/2026 · Mercado Pago · Billetera Sur A · Operación 6001-0002 :</p>
+                <h3 id="b-2">Cobro devuelto entero</h3>
+              </div>
+              <p class="bandeja-monto">−$ 10.000,00</p>
+            </div>
+            <p class="bandeja-desc">Cobro QR 2 devuelto entero · el cargo de $ 200,00 volvió, así que no queda comisión.</p>
+            <div class="bandeja-cuenta">
+              <p><span class="label">Se resta de</span> <strong>Ventas</strong> <span class="num">$ 10.000,00</span></p>
+              <p><span class="label">Se cancela en</span> <strong>Saldo a liquidar Mercado Pago · QR y Point</strong> <span class="num">$ 10.000,00</span></p>
+            </div>
+            <p class="aviso">Se cruzó con los movimientos del 10/11 (+$ 9.800,00) y del 20/11 (−$ 9.800,00). Resta de la venta del mes en que ocurre y no toca meses cerrados. <strong>¿Fudo ya anuló la venta?</strong></p>
+            <div class="bandeja-acciones">
+              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar deja la propuesta lista para el asiento">Confirmar</button>
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="Corregir permite cambiar la cuenta propuesta">Corregir</button>
+            </div>
+          </article>
+
+          <article class="tarjeta bandeja-card" aria-labelledby="b-3">
+            <div class="bandeja-cabecera">
+              <div>
+                <p class="migaja">/ 22/11/2026 · Mercado Pago · Billetera Sur B · Operación 7001-0003 :</p>
+                <h3 id="b-3">Propina</h3>
+              </div>
+              <p class="bandeja-monto">+$ 1.000,00</p>
+            </div>
+            <p class="bandeja-desc">Crédito sin venta de Fudo ni cobro que lo concilie.</p>
+            <div class="bandeja-cuenta">
+              <p><span class="label">Entra a</span> <strong>Billetera Sur B</strong> <span class="num">+$ 1.000,00</span></p>
+              <p><span class="label">Va a</span> <strong>Propinas a distribuir</strong> <span class="num">$ 1.000,00</span></p>
+            </div>
+            <p class="aviso">Propina cobrada por QR: va por el neto, como hoy. La confirma una persona. No es venta: no suma a ingresos ni al semáforo del monotributo. Si no es propina, se descarta con «No es propina».</p>
+            <div class="bandeja-acciones">
+              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar propina registra que esta propina se toma de Mercado Pago">Confirmar propina</button>
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="No es propina descarta la propuesta">No es propina</button>
+            </div>
+          </article>
+
+          <article class="tarjeta bandeja-card" aria-labelledby="b-4">
+            <div class="bandeja-cabecera">
+              <div>
+                <p class="migaja">/ 18/11/2026 · Mercado Pago · Billetera Sur B → Billetera Sur A · Operación 7001-0006 :</p>
+                <h3 id="b-4">Pase entre cuentas propias</h3>
+              </div>
+              <p class="bandeja-monto">−$ 10.000,00</p>
+            </div>
+            <p class="bandeja-desc">Transferencia entre billeteras propias.</p>
+            <div class="bandeja-cuenta">
+              <p><span class="label">Entra a</span> <strong>Billetera Sur A</strong> <span class="num">+$ 10.000,00</span></p>
+              <p><span class="label">Sale de</span> <strong>Billetera Sur B</strong> <span class="num">−$ 10.000,00</span></p>
+            </div>
+            <p class="aviso">Una sola propuesta para las dos billeteras. No es ingreso ni gasto: no hay resultado.</p>
+            <div class="bandeja-acciones">
+              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar registra el pase con una sola propuesta">Confirmar</button>
+            </div>
+          </article>
+
+          <article class="tarjeta bandeja-card" aria-labelledby="b-5">
+            <div class="bandeja-cabecera">
+              <div>
+                <p class="migaja">/ 24/11/2026 · Mercado Pago · Billetera Sur B · Operación 7001-0004 :</p>
+                <h3 id="b-5">Rendimiento</h3>
+              </div>
+              <p class="bandeja-monto">+$ 150,00</p>
+            </div>
+            <p class="bandeja-desc">Rendimiento del saldo de la billetera.</p>
+            <div class="bandeja-cuenta">
+              <p><span class="label">Entra a</span> <strong>Billetera Sur B</strong> <span class="num">+$ 150,00</span></p>
+              <p><span class="label">Va a</span> <strong>Intereses ganados</strong> <span class="num">$ 150,00</span></p>
+            </div>
+            <p class="aviso">Se propone como Intereses ganados, como definió Cristian.</p>
+            <div class="bandeja-acciones">
+              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar deja la propuesta lista para el asiento">Confirmar</button>
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="Corregir permite cambiar la cuenta propuesta">Corregir</button>
+            </div>
+          </article>
+
+          <article class="tarjeta bandeja-card" aria-labelledby="b-6">
+            <div class="bandeja-cabecera">
+              <div>
+                <p class="migaja">/ 20/11/2026 · Mercado Pago · Billetera Sur B · Operación 7001-0002 :</p>
+                <h3 id="b-6">Cuota de préstamo</h3>
+              </div>
+              <p class="bandeja-monto">−$ 18.000,00</p>
+            </div>
+            <p class="bandeja-desc">Débito por una cuota de préstamo.</p>
+            <div class="bandeja-cuenta">
+              <p><span class="label">Sale de</span> <strong>Billetera Sur B</strong> <span class="num">−$ 18.000,00</span></p>
+              <p><span class="label">Cuenta propuesta</span> <strong>Sin propuesta</strong></p>
+            </div>
+            <p class="aviso">Parece una cuota de préstamo. Queda sin propuesta y se revisa a mano, como definió Cristian.</p>
+            <div class="bandeja-acciones">
+              <button class="btn btn-ink btn-chico" type="button" data-en-app="Corregir permite elegir la cuenta a mano">Corregir</button>
+            </div>
+          </article>
+
+          <article class="tarjeta bandeja-card" aria-labelledby="b-7">
+            <div class="bandeja-cabecera">
+              <div>
+                <p class="migaja">/ 25/11/2026 · Mercado Pago · Billetera Sur B · Operación 7001-0005 :</p>
+                <h3 id="b-7">Movimiento desconocido</h3>
+              </div>
+              <p class="bandeja-monto">−$ 12.500,00</p>
+            </div>
+            <p class="bandeja-desc">Débito con una contraparte que no reconocemos.</p>
+            <div class="bandeja-cuenta">
+              <p><span class="label">Sale de</span> <strong>Billetera Sur B</strong> <span class="num">−$ 12.500,00</span></p>
+              <p><span class="label">Cuenta propuesta</span> <strong>Sin propuesta</strong></p>
+            </div>
+            <p class="aviso">No encontramos una venta, un proveedor ni un pase que coincida. Queda en la bandeja sin propuesta para que lo revises.</p>
+            <div class="bandeja-acciones">
+              <button class="btn btn-ink btn-chico" type="button" data-en-app="Corregir permite elegir la cuenta a mano">Corregir</button>
+            </div>
+          </article>
+
+          <article class="tarjeta bandeja-card bandeja-card--delivery" aria-labelledby="b-8">
+            <div class="bandeja-cabecera">
+              <div>
+                <p class="migaja">/ 30/11/2026 · Mercado Delivery · Billetera Sur B · Operación 6010-0009 :</p>
+                <h3 id="b-8">Cobro de Mercado Delivery pendiente de acreditar</h3>
+              </div>
+              <p class="bandeja-monto">+$ 9.000,00</p>
+            </div>
+            <p class="bandeja-desc">Cobro de Mercado Delivery · la venta de Fudo del 30/11 por $ 12.000,00 ya está cargada: no se vuelve a cargar.</p>
+            <div class="bandeja-cuenta">
+              <p><span class="label">Comisión y costos a</span> <strong>Comisiones de tarjetas, QR y apps</strong> <span class="num">$ 3.000,00</span></p>
+              <p><span class="label">Neto a acreditar</span> <strong>Saldo a liquidar Mercado Delivery</strong> <span class="num">$ 9.000,00</span></p>
+            </div>
+            <p class="aviso"><span class="etiqueta etiqueta-fuego">Pendiente de acreditar</span> No es un error: el movimiento todavía no llegó a la billetera. La comisión de Mercado Delivery se registra separada de Mercado Pago.</p>
+            <div class="bandeja-acciones">
+              <button class="btn btn-ink btn-chico" type="button" data-en-app="Confirmar deja la propuesta lista para el asiento">Confirmar</button>
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="Corregir permite cambiar la cuenta propuesta">Corregir</button>
+            </div>
+          </article>
+        </div>
+
+        <p class="ayuda">Estos ejemplos son inventados y muestran cómo se ve cada caso en la bandeja; no son todas las propuestas del mes. La conciliación y el control del cierre quedan para la etapa siguiente.</p>
+      </section>
+
+      <!-- ===== 10 · CELULAR 375 PX ===== -->
+      <section class="vista" data-vista="10" hidden aria-labelledby="t-10">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Maqueta · Celular :</p>
+            <h2 class="pantalla-titulo" id="t-10">Celular · 375 px</h2>
+            <p class="panel-bajada">La vista previa del paso 2 · Cobros en una pantalla de 375 px de ancho, para revisar que se lea sin arrastrar de costado.</p>
+          </div>
+        </header>
+        <div class="marco-celular">
+          <iframe id="marco-celular" title="Paso 2 · Cobros en una pantalla de 375 px" width="375" height="812" src="index.html?tema=claro#7"></iframe>
+        </div>
+        <p class="ayuda">El marco tiene 375 px de ancho. El contenido de adentro se puede desplazar en vertical y repite el estado 7 · Cobros: vista previa.</p>
+      </section>
+
+    </div>
+  </div>
+</main>
+
+<p class="nota-maqueta" id="nota-maqueta" role="status" aria-live="polite"></p>
+
+</body>
+</html>
