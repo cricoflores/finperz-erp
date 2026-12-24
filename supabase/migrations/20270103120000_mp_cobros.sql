@@ -3,7 +3,12 @@
 
 -- Vacío si el archivo no trae esas columnas o es de antes: podía ser de Delivery sin que se sepa, y no se propone hasta que venga en otro.
 alter table public.ventas_pasarela
-  add column marketplace_fee_centavos bigint, add column shipping_cost_centavos bigint, add column coupon_fee_centavos bigint;
+  add column marketplace_fee_centavos bigint, add column shipping_cost_centavos bigint, add column coupon_fee_centavos bigint,
+  add constraint ventas_pasarela_detalle_completo check (num_nonnulls(marketplace_fee_centavos, shipping_cost_centavos, coupon_fee_centavos) in (0, 3));
+-- El detalle es todo o nada. Sin la columna, el renglón no trae la clave (o trae el cargo en null); una celda vacía viene como marketplace null o cargo '0'.
+create function finperz_privado.trae_detalle_mp(p_fila jsonb) returns boolean language sql immutable set search_path = '' as $$
+  select p_fila ? 'marketplace' and num_nonnulls(p_fila->>'marketplace_fee_centavos', p_fila->>'shipping_cost_centavos', p_fila->>'coupon_fee_centavos') = 3;
+$$;
 -- La calcula la base, así no puede quedar vieja ni venir mal en el pedido.
 alter table public.ventas_pasarela add column cuadra_identidad boolean not null generated always as (estado <> 'approved' or coalesce(
   bruto_centavos + coalesce(comision_centavos, 0) + coalesce(marketplace_fee_centavos, 0) + coalesce(shipping_cost_centavos, 0)
@@ -57,11 +62,11 @@ begin
     where v.libro_id = p_libro and v.pasarela = 'mercado_pago' and v.marketplace_fee_centavos is not null
       and v.tipo_operacion is distinct from 'account_fund' and v.estado in ('approved', 'refunded', 'charged_back')
   ), anuladas as (
-    -- Fila 24: lo que Fudo ya anuló, por cuenta, importe y día de la venta.
+    -- Fila 24: lo que Fudo ya anuló, por cuenta, importe y día de la venta. También si el día dio cero y el resumen las descartó.
     select a.cuenta_origen_id as liq, a.importe, coalesce(o.fecha, a.fecha) as dia, count(*) as cuantas
     from public.propuestas a left join (select fudo_venta_id, min(fecha) as fecha from public.propuestas
       where libro_id = p_libro and fudo_tipo = 'venta' and fudo_venta_id is not null group by 1) o on o.fudo_venta_id = a.fudo_venta_id
-    where a.libro_id = p_libro and a.fudo_tipo = 'anulacion' and not a.descartada
+    where a.libro_id = p_libro and a.fudo_tipo = 'anulacion' and (not a.descartada or a.motivo_descarte = 'neto_cero_del_dia')
       and not exists (select 1 from public.asientos r where r.libro_id = p_libro and r.revierte_a = a.asiento_id)
     group by 1, 2, 3
   ), devueltos as (
@@ -133,9 +138,10 @@ create function finperz_privado.conteos_cobros_mp(p_libro uuid, p_billetera uuid
 language sql stable set search_path = '' set enable_nestloop = off as $$
   with cobros as materialized (
     select v.*, coalesce(upper(btrim(v.marketplace)) = 'MELI', false) as delivery, v.neto_centavos - v.bruto_centavos as cargos,
-      v.tipo_operacion is not distinct from 'account_fund' as fondeo, m.op is not null as acreditado
+      v.tipo_operacion is not distinct from 'account_fund' as fondeo, m.op is not null as acreditado,
+      a.detalle and v.marketplace_fee_centavos is not null as con_detalle
     from public.ventas_pasarela v
-    join (select distinct btrim(f->>'operacion_id') as op from jsonb_array_elements(p_filas) f) a on a.op = v.operacion_id
+    join (select btrim(f->>'operacion_id') as op, bool_and(finperz_privado.trae_detalle_mp(f)) as detalle from jsonb_array_elements(p_filas) f group by 1) a on a.op = v.operacion_id
     left join (select distinct operacion_mp_id as op from public.movimientos_mp
       where libro_id = p_libro and billetera_mp_id = p_billetera and monto_neto_centavos > 0) m on m.op = v.operacion_id
     where v.libro_id = p_libro and v.billetera_mp_id = p_billetera and v.pasarela = 'mercado_pago'
@@ -156,7 +162,7 @@ language sql stable set search_path = '' set enable_nestloop = off as $$
       'operaciones_no_cuadran', to_jsonb((array_agg(operacion_id order by operacion_id) filter (where not cuadra_identidad))[1:50])) from vigentes)
     || (select jsonb_build_object('fondeos', count(*) filter (where fondeo), 'rechazados', count(*) filter (where not fondeo and estado = 'rejected'),
       'cancelados', count(*) filter (where not fondeo and estado = 'cancelled'),
-      'sin_detalle', count(*) filter (where not fondeo and marketplace_fee_centavos is null and estado in ('approved', 'refunded', 'charged_back')),
+      'sin_detalle', count(*) filter (where not fondeo and not con_detalle and estado in ('approved', 'refunded', 'charged_back')),
       'devueltos', count(*) filter (where not fondeo and estado in ('refunded', 'charged_back')),
       'otros', count(*) filter (where not fondeo and estado not in ('approved', 'rejected', 'cancelled', 'refunded', 'charged_back'))) from cobros)
     || (select jsonb_build_object('comisiones', count(*) filter (where clave like 'comision:%'),
@@ -187,16 +193,18 @@ select finperz_privado.parchear_funcion_354('finperz_privado.importar_ventas_mp(
   -- Filas 32 y 33: de un mes cerrado entra solo lo que tiene algo para proponer en el mes abierto, o el cobro que ya estaba.
   array[$q$p.aprobado_por is not null
     ) then$q$, $q$p.aprobado_por is not null
-    ) and not (v_raw->>'marketplace_fee_centavos' is not null and (v_raw->>'estado' in ('refunded', 'charged_back')
+    ) and not (finperz_privado.trae_detalle_mp(v_raw) and (v_raw->>'estado' in ('refunded', 'charged_back')
         or coalesce((v_raw->>'devuelto_centavos')::bigint, 0) <> 0
         or (v_raw->>'estado' = 'approved' and coalesce(v_raw->>'neto_centavos' <> v_raw->>'bruto_centavos', false)))
       or exists (select 1 from public.ventas_pasarela v where v.libro_id = p_libro and v.pasarela = 'mercado_pago' and v.operacion_id = v_op)
     ) then$q$],
   array[$q$    v_id := null;
-$q$, $q$    v_nueva.marketplace := finperz_privado.texto_mp(v_raw->>'marketplace', v_linea, 'marketplace', 60);
-    v_nueva.marketplace_fee_centavos := (v_raw->>'marketplace_fee_centavos')::bigint;
-    v_nueva.shipping_cost_centavos := (v_raw->>'shipping_cost_centavos')::bigint;
-    v_nueva.coupon_fee_centavos := (v_raw->>'coupon_fee_centavos')::bigint;
+$q$, $q$    if finperz_privado.trae_detalle_mp(v_raw) then
+      v_nueva.marketplace := finperz_privado.texto_mp(v_raw->>'marketplace', v_linea, 'marketplace', 60);
+      v_nueva.marketplace_fee_centavos := (v_raw->>'marketplace_fee_centavos')::bigint;
+      v_nueva.shipping_cost_centavos := (v_raw->>'shipping_cost_centavos')::bigint;
+      v_nueva.coupon_fee_centavos := (v_raw->>'coupon_fee_centavos')::bigint;
+    end if;
     v_id := null;
 $q$],
   array['sub_unidad, local_id, caja_id)', 'sub_unidad, local_id, caja_id, marketplace, marketplace_fee_centavos, shipping_cost_centavos, coupon_fee_centavos)'],
@@ -204,11 +212,15 @@ $q$],
     on conflict$q$, $q$v_nueva.local_id, v_nueva.caja_id,
       v_nueva.marketplace, v_nueva.marketplace_fee_centavos, v_nueva.shipping_cost_centavos, v_nueva.coupon_fee_centavos)
     on conflict$q$],
-  -- Un archivo sin esas columnas no borra lo que ya se sabía.
+  -- Un archivo incompleto no borra lo que ya se sabía: ni el detalle ni los otros importes que entran en la cuenta.
   array[$q$    if v_actual.billetera_mp_id is distinct$q$, $q$    if v_nueva.marketplace_fee_centavos is null then
       v_nueva.marketplace := v_actual.marketplace; v_nueva.marketplace_fee_centavos := v_actual.marketplace_fee_centavos;
       v_nueva.shipping_cost_centavos := v_actual.shipping_cost_centavos; v_nueva.coupon_fee_centavos := v_actual.coupon_fee_centavos;
     end if;
+    v_nueva.comision_centavos := coalesce(v_nueva.comision_centavos, v_actual.comision_centavos);
+    v_nueva.financiacion_centavos := coalesce(v_nueva.financiacion_centavos, v_actual.financiacion_centavos);
+    v_nueva.neto_centavos := coalesce(v_nueva.neto_centavos, v_actual.neto_centavos);
+    v_nueva.devuelto_centavos := coalesce(v_nueva.devuelto_centavos, v_actual.devuelto_centavos);
     if v_actual.billetera_mp_id is distinct$q$],
   array['v_actual.local_id, v_actual.caja_id)', $q$v_actual.local_id, v_actual.caja_id,
         v_actual.marketplace, v_actual.marketplace_fee_centavos, v_actual.shipping_cost_centavos, v_actual.coupon_fee_centavos)$q$],
@@ -227,7 +239,7 @@ $q$, $q$  if v_anterior is not null then
         actualizada_por_importacion_id = v_anterior, actualizado_en = now()
       from jsonb_array_elements(p_datos->'filas') with ordinality as x(f, o)
       where v.libro_id = p_libro and v.billetera_mp_id = v_billetera.id and v.pasarela = 'mercado_pago' and v.operacion_id = btrim(f->>'operacion_id')
-        and v.marketplace_fee_centavos is null and f->>'marketplace_fee_centavos' is not null and v.bruto_centavos::text = f->>'bruto_centavos';
+        and v.marketplace_fee_centavos is null and finperz_privado.trae_detalle_mp(f) and v.bruto_centavos::text = f->>'bruto_centavos';
     get diagnostics v_actualizadas = row_count;
     if v_actualizadas > 0 then
       perform finperz_privado.reevaluar_movimientos_mp(p_libro);
@@ -269,4 +281,4 @@ create trigger ventas_pasarela_relacionada_fija before update of id, libro_id, b
 drop function finperz_privado.parchear_funcion_354(regprocedure, text[]);
 
 revoke all on function finperz_privado.primer_dia_abierto(uuid, date), finperz_privado.proponer_cobros_mp(uuid),
-  finperz_privado.conteos_cobros_mp(uuid, uuid, jsonb) from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;
+  finperz_privado.conteos_cobros_mp(uuid, uuid, jsonb), finperz_privado.trae_detalle_mp(jsonb) from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;

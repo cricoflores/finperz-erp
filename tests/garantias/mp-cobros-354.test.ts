@@ -45,6 +45,8 @@ const FUDO = 'Fudo no la anuló: resta de tus ventas.';
 const SIN_SALIDA = 'Lleva la fecha del cobro: todavía no figura la salida.';
 let dueno: Sesion;
 
+/** Como si el reporte no trajera la columna: la clave no viaja. */
+const sinMarketplaceEn = <T extends object>(fila: T) => Object.fromEntries(Object.entries(fila).filter(([clave]) => clave !== 'marketplace'));
 const pesos = (n: number) => n.toFixed(2).replace('.', ',');
 const sha = (texto: string) => createHash('sha256').update(texto).digest('hex');
 const fechaMov = (f: string) => f.split('-').reverse().join('-');
@@ -317,7 +319,7 @@ test('volver a subir el mismo reporte completa el marketplace de lo importado an
   expect(await vivas(n)).toHaveProperty(['comision:viejo']);
   await enTransaccionDePrueba(async (tx) => {
     await cambiar(tx, IMPORTAR, ['if v_nueva.marketplace_fee_centavos is null then', 'if false then']);
-    await enSql(tx, n, 'importar_ventas_mp', { ...datosSql(n), filas: datosSql(n, cobros.slice(0, 1)).filas.map((f) => ({ ...f, marketplace: null, marketplace_fee_centavos: null })) });
+    await enSql(tx, n, 'importar_ventas_mp', { ...datosSql(n), filas: datosSql(n, cobros.slice(0, 1)).filas.map((f) => ({ ...f, marketplace_fee_centavos: null })) });
     expect(await vivas(n, tx), 'sin la guarda se pierde').not.toHaveProperty(['comision:viejo']);
   });
   // Control negativo: sin mirar que esté vacío, repetir pisa lo guardado.
@@ -329,6 +331,182 @@ test('volver a subir el mismo reporte completa el marketplace de lo importado an
     expect(await enSql(tx, n, 'importar_ventas_mp', repetido)).toMatchObject({ actualizadas: 1 });
   });
 }, 60_000);
+
+const DETALLE = ['marketplace', 'marketplace_fee', 'shipping_cost', 'coupon_fee'];
+const subirSin = (n: Libro, cobros: Cobro[], sin: string[]) => conEstado(pedirCobros(n, csvCobros(cobros, sin)), 201);
+/** El detalle guardado de cada cobro y sus importes. */
+const detalles = (n: Libro) => conPostgres(async (bd) => [...await bd`select operacion_id, marketplace, marketplace_fee_centavos::text, shipping_cost_centavos::text,
+  coupon_fee_centavos::text, comision_centavos::text, financiacion_centavos::text, neto_centavos::text, devuelto_centavos::text
+  from public.ventas_pasarela where libro_id = ${n.libro} order by operacion_id`]);
+
+test('reporte incompleto · en la primera subida, si falta cualquiera de las cuatro columnas no se propone nada y se cuenta', async () => {
+  const n = await crearLibro();
+  const cobros: Cobro[] = [{ op: 'x1', bruto: 20_000, mk: -5_000, meli: true }, { op: 'x2', bruto: 1_000, estado: 'refunded', devuelto: 1_000 }];
+  for (const columna of DETALLE) {
+    expect((await subirSin(n, cobros, [columna])).resumen, columna).toMatchObject({ sin_detalle: 2, comisiones: 0, devoluciones: 0 });
+    expect(await vivas(n), columna).toEqual({});
+  }
+  // Lo mismo llamando a la base sin el lector. Control negativo: si no se exige todo el detalle, sale contra QR.
+  const incompleto = () => datosSql(n, [{ op: 'x1', bruto: 20_000, mk: -5_000, meli: true }]);
+  const sinMarketplace = () => { const d = incompleto(); return { ...d, filas: d.filas.map(sinMarketplaceEn) }; };
+  await enTransaccionDePrueba(async (tx) => {
+    expect((await enSql(tx, n, 'importar_ventas_mp', sinMarketplace())).resumen).toMatchObject({ sin_detalle: 1, comisiones: 0 });
+    for (const cargo of ['marketplace_fee_centavos', 'shipping_cost_centavos', 'coupon_fee_centavos']) {
+      const d = incompleto();
+      expect((await enSql(tx, n, 'importar_ventas_mp', { ...d, filas: d.filas.map((f) => ({ ...f, [cargo]: null })) })).resumen, cargo).toMatchObject({ sin_detalle: 1, comisiones: 0 });
+    }
+    await cambiar(tx, IMPORTAR, ['if finperz_privado.trae_detalle_mp(v_raw) then', 'if true then']);
+    await enSql(tx, n, 'importar_ventas_mp', sinMarketplace());
+    expect((await vivas(n, tx))['comision:x1'].slice(0, 3)).toEqual(['5.3.05', 'QR', 5_000]);
+  });
+  // Con las columnas presentes, la celda vacía de marketplace es QR y la de un cargo es cero.
+  expect((await subirCobros(n, [{ op: 'vacias', bruto: 1_000, mp: -10 }])).resumen).toMatchObject({ sin_detalle: 0, comisiones: 1 });
+  expect((await vivas(n))['comision:vacias'].slice(0, 3)).toEqual(['5.3.05', 'QR', 10]);
+}, 60_000);
+
+test('reporte incompleto · casos A y B: no cambia el detalle guardado ni las propuestas, y se cuenta; tampoco si falta otro importe', async () => {
+  const n = await crearLibro();
+  const cobros: Cobro[] = [{ op: 'a', bruto: 20_000, mk: -5_000, meli: true }, { op: 'b', bruto: 10_000, mp: -200, envio: -500, cupon: -100 },
+    { op: 'c', bruto: 6_000, mp: -100, fin: -300 }, { op: 'd', bruto: 8_000, devuelto: 3_000 }];
+  await subirCobros(n, cobros);
+  const [propuestas, guardado] = [await vivas(n), await detalles(n)];
+  expect(Object.fromEntries(Object.entries(propuestas).map(([k, v]) => [k, v.slice(0, 3)]))).toEqual({ 'comision:a': ['5.3.05', 'Delivery', 5_000],
+    'comision:b': ['5.3.05', 'QR', 800], 'comision:c': ['5.3.05', 'QR', 400], 'devolucion:d': ['4.1.01', 'QR', 3_000] });
+  for (const sin of [['marketplace'], ['shipping_cost', 'coupon_fee'], ['marketplace_fee'], DETALLE]) {
+    expect((await subirSin(n, cobros, sin)).resumen, sin.join()).toMatchObject({ sin_detalle: 4, no_cuadran: 0 });
+    expect(await vivas(n), sin.join()).toEqual(propuestas);
+    expect(await detalles(n), sin.join()).toEqual(guardado);
+  }
+  // Los otros importes pueden faltar sin ocultar si es Delivery: se conserva lo sabido y no cuentan como «sin detalle».
+  for (const columna of ['financing_fee', 'mercadopago_fee', 'net_received_amount', 'amount_refunded']) {
+    expect((await subirSin(n, cobros, [columna])).resumen, columna).toMatchObject({ sin_detalle: 0, no_cuadran: 0 });
+    expect(await vivas(n), columna).toEqual(propuestas);
+    expect(await detalles(n), columna).toEqual(guardado);
+  }
+  // Controles negativos: cada regla quitada cambia lo que ya estaba bien.
+  const conCambio = (par: [string, string], quitar: string, mirar: (v: Awaited<ReturnType<typeof vivas>>) => void) => enTransaccionDePrueba(async (tx) => {
+    await cambiar(tx, IMPORTAR, par);
+    const d = datosSql(n, cobros);
+    const filas = d.filas.map((f, i) => Object.fromEntries(Object.entries({ ...f, financiacion_centavos: String((cobros[i].fin ?? 0) * 100),
+      shipping_cost_centavos: String((cobros[i].envio ?? 0) * 100), coupon_fee_centavos: String((cobros[i].cupon ?? 0) * 100),
+      neto_centavos: guardado[i].neto_centavos }).filter(([k]) => k !== quitar)));
+    await enSql(tx, n, 'importar_ventas_mp', { ...d, filas });
+    mirar(await vivas(n, tx));
+  });
+  await conCambio(['if finperz_privado.trae_detalle_mp(v_raw) then', 'if true then'], 'marketplace', (v) => expect(v['comision:a'][1], 'caso A').toBe('QR'));
+  await conCambio(['if v_nueva.marketplace_fee_centavos is null then', 'if false then'], 'shipping_cost_centavos', (v) => expect(v, 'caso B').not.toHaveProperty(['comision:b']));
+  for (const [campo, clave] of [['comision', 'comision:b'], ['financiacion', 'comision:c'], ['neto', 'comision:a'], ['devuelto', 'devolucion:d']]) {
+    await conCambio([`coalesce(v_nueva.${campo}_centavos, v_actual.${campo}_centavos)`, `v_nueva.${campo}_centavos`], `${campo}_centavos`,
+      (v) => expect(v, campo).not.toHaveProperty([clave]));
+  }
+}, 90_000);
+
+test('reporte incompleto · la devolución posterior se registra y sale contra la cuenta ya conocida, Delivery', async () => {
+  const n = await crearLibro();
+  const cobro: Cobro = { op: 'deli', bruto: 20_000, mk: -5_000, meli: true };
+  await subirCobros(n, [cobro]);
+  await conEstado(confirmar(n, [(await efectos(n))['comision:deli'].id]), 201);
+  await subirSin(n, [{ ...cobro, estado: 'refunded', devuelto: 20_000 }], ['marketplace']);
+  const delivery = await conPostgres(async (bd) => (await bd<{ codigo: string }[]>`select codigo from public.cuentas where libro_id = ${n.libro} and rol = 'ventas_delivery'`)[0].codigo);
+  expect((await vivas(n))['devolucion:deli'].slice(0, 3)).toEqual([delivery, 'Delivery', 20_000]);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiar(tx, IMPORTAR, ['if finperz_privado.trae_detalle_mp(v_raw) then', 'if true then']);
+    const d = datosSql(n, [{ ...cobro, estado: 'refunded', devuelto: 20_000 }]);
+    await enSql(tx, n, 'importar_ventas_mp', { ...d, filas: d.filas.map(sinMarketplaceEn) });
+    expect((await vivas(n, tx))['devolucion:deli'].slice(0, 2), 'sin la regla, contra QR').toEqual(['4.1.01', 'QR']);
+  });
+}, 60_000);
+
+test('una comisión corregida por una persona no se pisa con la subida siguiente', async () => {
+  const n = await crearLibro();
+  await subirCobros(n, [{ op: 'corr', bruto: 10_000, mp: -200 }]);
+  const { id } = (await efectos(n))['comision:corr'];
+  const [{ id: otra }] = await conPostgres((bd) => bd<{ id: string }[]>`select id from public.cuentas where libro_id = ${n.libro} and codigo = '4.1.01'`);
+  await conEstado(corregirPropuesta(solicitud(dueno.token, `/propuestas/${id}`, 'PATCH', { contrapartida_id: otra }), contexto(id)), 200);
+  await subirCobros(n, [{ op: 'corr', bruto: 10_000, mp: -200 }, { op: 'otro', bruto: 1_000 }]);
+  expect((await efectos(n))['comision:corr']).toMatchObject({ id, debe: '4.1.01', haber: 'QR', pesos: 200, viva: true });
+  await sinRegla(n, [['and asiento_id is null and corregida_por is null', 'and asiento_id is null']], (v) => expect(v['comision:corr'][0], 'sin la regla se pisa').toBe('5.3.05'));
+});
+
+test('mes cerrado · el cobro que ya estaba se actualiza y retira su comisión; la devolución parcial de uno aprobado entra', async () => {
+  const n = await crearLibro();
+  await subirCobros(n, [{ op: 'estaba', bruto: 10_000, mp: -200, fecha: '2026-10-30' }]);
+  await conPostgres((bd) => bd.begin((tx) => cerrar(tx, n, '2026-10-01')));
+  const sinCargos: Cobro[] = [{ op: 'estaba', bruto: 10_000, fecha: '2026-10-30' }];
+  const parcial: Cobro[] = [{ op: 'parcial', bruto: 8_000, devuelto: 3_000, fecha: '2026-10-30' }];
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiar(tx, IMPORTAR, ["or exists (select 1 from public.ventas_pasarela v where v.libro_id = p_libro and v.pasarela = 'mercado_pago' and v.operacion_id = v_op)", '']);
+    expect(await enSql(tx, n, 'importar_ventas_mp', datosSql(n, sinCargos))).toMatchObject({ actualizadas: 0, dias_rechazados: [{ renglones: 1 }] });
+    expect(await vivas(n, tx), 'sin la regla queda viva una comisión que ya no existe').toHaveProperty(['comision:estaba']);
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiar(tx, IMPORTAR, ["or coalesce((v_raw->>'devuelto_centavos')::bigint, 0) <> 0", '']);
+    expect(await enSql(tx, n, 'importar_ventas_mp', datosSql(n, parcial))).toMatchObject({ insertadas: 0, dias_rechazados: [{ renglones: 1 }] });
+    expect(await vivas(n, tx), 'sin la regla la devolución se pierde').not.toHaveProperty(['devolucion:parcial']);
+  });
+  expect(await subirCobros(n, sinCargos)).toMatchObject({ actualizadas: 1, dias_rechazados: [] });
+  expect(await vivas(n)).toEqual({});
+  expect(await subirCobros(n, parcial)).toMatchObject({ insertadas: 1, dias_rechazados: [] });
+  expect((await vivas(n))['devolucion:parcial'].slice(0, 5)).toEqual(['4.1.01', 'QR', 3_000, '2026-11-01', 'de_a_una']);
+}, 60_000);
+
+test('si alguien está justo con una propuesta, la subida no la espera ni la pisa', async () => {
+  const n = await crearLibro();
+  await subirCobros(n, [{ op: 'tomada', bruto: 10_000, mp: -200 }]);
+  const previa = (await efectos(n))['comision:tomada'];
+  await conPostgres((otro) => otro.begin(async (tomada) => {
+    await tomada`select 1 from public.propuestas where id = ${previa.id} for update`;
+    const nuevo = () => datosSql(n, [{ op: 'tomada', bruto: 10_000, mp: -300 }, { op: 'nuevo', bruto: 100, mp: -1 }]);
+    await enTransaccionDePrueba(async (tx) => {
+      await tx`set local lock_timeout = '1s'`;
+      expect(await enSql(tx, n, 'importar_ventas_mp', nuevo())).toMatchObject({ insertadas: 1, actualizadas: 1 });
+      expect((await efectos(n, tx))['comision:tomada']).toEqual(previa);
+    });
+    await enTransaccionDePrueba(async (tx) => {
+      await tx`set local lock_timeout = '1s'`;
+      await cambiar(tx, PROPONER, ['for no key update skip locked', 'for no key update']);
+      await expect(tx.savepoint((sp) => enSql(sp, n, 'importar_ventas_mp', nuevo())), 'sin la regla queda esperando').rejects.toMatchObject({ code: '55P03' });
+    });
+  }));
+}, 60_000);
+
+test('fila 24 · la anulación de Fudo cuyo asiento se revirtió ya no cuenta: la devolución se propone', async () => {
+  const n = await crearLibro();
+  await subirFudo(n, [['2026-11-02', 'V-otra', 5_000, 'QR'], ['2026-11-02', 'V-24', 9_000, 'QR'], ['2026-11-02', 'V-24', 9_000, 'QR', 'anulacion']]);
+  await subirCobros(n, [{ op: 'rev', bruto: 9_000, estado: 'refunded', devuelto: 9_000 }]);
+  expect(await vivas(n)).toEqual({});
+  const anulacion = () => conPostgres(async (bd) => (await bd<{ asiento_id: string }[]>`select asiento_id from public.propuestas
+    where libro_id = ${n.libro} and fudo_tipo = 'anulacion'`)[0]);
+  await conEstado(confirmarResumenFudo(solicitud(dueno.token, `/libros/${n.libro}/ventas-fudo/resumen`, 'POST', { fecha: '2026-11-02' }), contexto(n.libro)), 200);
+  await subirCobros(n, [{ op: 'rev', bruto: 9_000, estado: 'refunded', devuelto: 9_000 }, { op: 'z1', bruto: 1 }]);
+  expect(await vivas(n), 'asentada, sigue contando').toEqual({});
+  const { asiento_id: asiento } = await anulacion();
+  await conEstado(revertir(solicitud(dueno.token, `/asientos/${asiento}/reversa`, 'POST', { motivo: 'Anulación equivocada de ejemplo' }), contexto(asiento)), 201);
+  await subirCobros(n, [{ op: 'rev', bruto: 9_000, estado: 'refunded', devuelto: 9_000 }, { op: 'z2', bruto: 1 }]);
+  expect((await vivas(n))['devolucion:rev'].slice(0, 3)).toEqual(['4.1.01', 'QR', 9_000]);
+  await sinRegla(n, [['r.revierte_a = a.asiento_id)', 'false)']], (v) => expect(v, 'sin la regla no se propone').not.toHaveProperty(['devolucion:rev']));
+}, 60_000);
+
+test('fila 24 · si la venta y su anulación dan cero en el día, confirmar el resumen no hace proponer la devolución', async () => {
+  const n = await crearLibro();
+  await subirFudo(n, [['2026-11-02', 'V-24', 9_000, 'QR'], ['2026-11-02', 'V-24', 9_000, 'QR', 'anulacion']]);
+  await conEstado(confirmarResumenFudo(solicitud(dueno.token, `/libros/${n.libro}/ventas-fudo/resumen`, 'POST', { fecha: '2026-11-02' }), contexto(n.libro)), 200);
+  expect(await contar(n)).toMatchObject({ asientos: 0 });
+  await subirCobros(n, [{ op: 'cero', bruto: 9_000, estado: 'refunded', devuelto: 9_000 }]);
+  expect(await vivas(n)).toEqual({});
+  await sinRegla(n, [["(not a.descartada or a.motivo_descarte = 'neto_cero_del_dia')", 'not a.descartada']],
+    (v) => expect(v, 'restaría una venta que nunca se asentó').toHaveProperty(['devolucion:cero']));
+});
+
+test('fila 24 en el otro orden · si Fudo trae la anulación después del cobro, la devolución pendiente se retira', async () => {
+  const n = await crearLibro();
+  await subirCobros(n, [{ op: 'orden', bruto: 9_000, estado: 'refunded', devuelto: 9_000 }]);
+  await subirFudo(n, [['2026-11-02', 'V-24', 9_000, 'QR']]);
+  expect(await vivas(n)).toHaveProperty(['devolucion:orden']);
+  await subirFudo(n, [['2026-11-02', 'V-24', 9_000, 'QR'], ['2026-11-02', 'V-24', 9_000, 'QR', 'anulacion']]);
+  expect(await vivas(n)).toEqual({});
+  await sinRegla(n, [['and d.orden > coalesce(a.cuantas, 0)', '']], (v) => expect(v).toHaveProperty(['devolucion:orden']));
+});
 
 test('fecha · la comisión lleva el día de aprobación en hora argentina', async () => {
   const n = await crearLibro();
@@ -523,7 +701,7 @@ const datosSql = (n: Libro, cobros = COBROS_35, b = n.a) => ({
     const creada = `${c.fecha ?? '2026-11-02'}T10:00:00-03:00`;
     const centavos = (x = 0) => String(x * 100);
     return { linea: i + 2, operacion_id: c.op, creada_en: creada, aprobada_en: creada, estado: c.estado ?? 'approved', tipo_operacion: 'regular_payment',
-      bruto_centavos: centavos(c.bruto), comision_centavos: centavos(c.mp), marketplace_fee_centavos: centavos(c.mk), marketplace: c.meli ? 'MELI' : null,
+      bruto_centavos: centavos(c.bruto), comision_centavos: centavos(c.mp), marketplace_fee_centavos: centavos(c.mk), shipping_cost_centavos: '0', coupon_fee_centavos: '0', marketplace: c.meli ? 'MELI' : null,
       neto_centavos: centavos(c.bruto + (c.mp ?? 0) + (c.mk ?? 0)), devuelto_centavos: centavos(c.devuelto) };
   }),
 });
@@ -573,7 +751,7 @@ test('permisos · 403 con solo lectura, 404 en libro ajeno, 400 con billetera de
       await sp`select public.ejecutar_comando(${randomUUID()}::uuid, 'importar_ventas_mp', ${JSON.stringify({ libro_id: n.libro, ...datosSql(n) })}::text::jsonb)`;
     })).rejects.toMatchObject({ code: '42501' });
     await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
-    for (const llamada of [`proponer_cobros_mp('${n.libro}')`, `primer_dia_abierto('${n.libro}', '2026-11-01')`, `conteos_cobros_mp('${n.libro}', '${n.a.id}', '[]')`]) {
+    for (const llamada of [`proponer_cobros_mp('${n.libro}')`, `primer_dia_abierto('${n.libro}', '2026-11-01')`, `conteos_cobros_mp('${n.libro}', '${n.a.id}', '[]')`, `trae_detalle_mp('{}')`]) {
       await expect(tx.savepoint((sp) => sp.unsafe(`select finperz_privado.${llamada}`)), llamada).rejects.toMatchObject({ code: '42501' });
     }
   });

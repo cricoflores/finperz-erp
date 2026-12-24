@@ -63,7 +63,7 @@ describe('leerVentasMp', () => {
       subUnidad: null,
       localId: 'LOCAL-1',
       cajaId: 'CAJA-1',
-      marketplace: null,
+      marketplace: undefined, // el archivo no trae la columna (#354)
       cuadraIdentidad: false,
     });
   });

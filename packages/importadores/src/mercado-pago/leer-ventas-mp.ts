@@ -33,7 +33,8 @@ export type VentaMpLeida = Readonly<{
   subUnidad: string | null;
   localId: string | null;
   cajaId: string | null;
-  marketplace: string | null;
+  /** null: celda vacía (no es Delivery); undefined: el archivo no trae la columna (#354). */
+  marketplace: string | null | undefined;
   cuadraIdentidad: boolean | null;
 }>;
 
@@ -152,13 +153,13 @@ export function leerVentasMp(
     if (!creadaEn) throw new ErrorDeFormato(linea, 'falta date_created.');
     const brutoCentavos = importe('transaction_amount');
     if (brutoCentavos === null) throw new ErrorDeFormato(linea, 'falta transaction_amount.');
-    const comisionMpCentavos = importe('mercadopago_fee');
     // Columna presente con la celda vacía es cero; sin la columna no se sabe, y queda en null (#354).
     const cargo = (clave: Clave) => importe(clave) ?? (columnas.has(clave) ? 0n : null);
+    const comisionMpCentavos = cargo('mercadopago_fee');
     const comisionMarketplaceCentavos = cargo('marketplace_fee');
     const envioCentavos = cargo('shipping_cost');
     const cuponCentavos = cargo('coupon_fee');
-    const financiacionCentavos = importe('financing_fee');
+    const financiacionCentavos = cargo('financing_fee');
     const netoCentavos = importe('net_received_amount');
     const cuadraIdentidad = estado.toLowerCase() === 'approved'
       ? netoCentavos !== null
@@ -187,7 +188,7 @@ export function leerVentasMp(
       subUnidad: texto(celda('sub_unit'), linea, 'sub_unit'),
       localId: texto(celda('store_id'), linea, 'store_id'),
       cajaId: texto(celda('pos_id'), linea, 'pos_id'),
-      marketplace: texto(celda('marketplace'), linea, 'marketplace', 60),
+      marketplace: columnas.has('marketplace') ? texto(celda('marketplace'), linea, 'marketplace', 60) : undefined,
       cuadraIdentidad,
     };
   });
