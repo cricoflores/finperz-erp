@@ -16,7 +16,7 @@ export async function guardarMenuPersonalizado(libroId: string, itemsOcultos: st
   try {
     const respuesta = await guardarMenuEmpresa(persona, randomUUID(), {
       libro_id: libroId,
-      items_ocultos: itemsOcultos,
+      items_ocultos: itemsOcultos.filter((clave) => clave !== 'plan-cuentas'),
     });
     revalidatePath('/', 'layout');
     revalidatePath('/configuracion/personalizar-menu');

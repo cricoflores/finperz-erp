@@ -55,6 +55,7 @@ export async function crearCuentaPorTipo(_: EstadoNuevaCuenta, campos: FormData)
 
     revalidatePath('/configuracion/cuentas/nueva');
     revalidatePath('/configuracion/medios-pago');
+    revalidatePath('/plan-de-cuentas');
     return { creadas };
   } catch (error) {
     if (error instanceof ErrorOperacion) {

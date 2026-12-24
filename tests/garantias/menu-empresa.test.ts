@@ -176,7 +176,7 @@ describe('M3 (#244) · base, permisos y API de Personalizar menú', () => {
     expect(mcpGuardar.structuredContent?.estado).toBe(403);
     await conEstado(guardar(tercero.token, ['ia']), 404);
 
-    for (const protegido of ['inicio', 'bandeja', 'cierre', 'medios-pago', 'nueva-cuenta', 'personalizar-menu']) {
+    for (const protegido of ['inicio', 'bandeja', 'cierre', 'medios-pago', 'plan-cuentas', 'sucursales-turnos', 'personalizar-menu']) {
       const r = await conEstado(guardar(dueno.token, [protegido]), 400);
       expect(r.error, protegido).toContain('no se puede ocultar');
     }

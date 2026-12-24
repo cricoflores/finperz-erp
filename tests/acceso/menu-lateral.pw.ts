@@ -81,7 +81,12 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   }
   await expect(menu.getByRole('link', { name: 'Inicio', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(menu.getByRole('link', { name: 'Medios de pago', exact: true })).toBeVisible();
-  await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toBeVisible();
+  const configuracion = menu.locator('section').filter({ has: page.getByRole('heading', { name: 'CONFIGURACIÓN' }) });
+  await expect(configuracion.getByRole('link')).toHaveText([
+    'Medios de pago', 'Plan de cuentas', 'Sucursales y turnos', 'Personalizar menú',
+  ]);
+  await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toHaveCount(0);
+  await expect(menu.getByText('Nueva cuenta', { exact: true })).toHaveCount(0);
   await expect(menu.getByRole('link', { name: 'Sucursales y turnos', exact: true })).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Bandeja, 0 pendientes', exact: true }).locator('.menu-lateral-num')).toHaveCount(0);
   await expect(menu.getByText('Subir un archivo a mano', { exact: true })).toBeVisible();
@@ -105,7 +110,7 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   // 4 y 5. Destinos próximos visibles, atenuados sin bajar opacidad, con etiqueta y sin navegar.
   const proximos = menu.locator('[data-proximo="true"]');
   await expect(proximos).toHaveCount(16);
-  await expect(menu.getByRole('link')).toHaveCount(14);
+  await expect(menu.getByRole('link')).toHaveCount(13);
   await expect(proximos.locator('a, [role="link"]')).toHaveCount(0);
   await expect(proximos.locator('.solo-lectura')).toHaveText(Array(16).fill(', no disponible todavía'));
   await expect(menu.getByText('Bancos', { exact: true })).toHaveCount(2);
@@ -259,11 +264,17 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   await expect(page.getByRole('heading', { name: 'Medios de pago', exact: true })).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Medios de pago', exact: true })).toHaveAttribute('aria-current', 'page');
 
-  await menu.getByRole('link', { name: 'Nueva cuenta', exact: true }).click();
+  await menu.getByRole('link', { name: 'Plan de cuentas', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/plan-de-cuentas\\?libro=${libroId}`));
+  await expect(page.getByRole('heading', { name: 'Plan de cuentas', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Plan de cuentas', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(menu.getByRole('link', { name: 'Medios de pago', exact: true })).not.toHaveAttribute('aria-current', 'page');
+
+  await page.locator('.plan-cabecera').getByRole('link', { name: 'Nueva cuenta por tipo', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/configuracion/cuentas/nueva\\?libro=${libroId}`));
   await expect(page.getByRole('heading', { name: 'Nueva cuenta', exact: true })).toBeVisible();
-  await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(menu.getByRole('link', { name: 'Medios de pago', exact: true })).not.toHaveAttribute('aria-current', 'page');
+  await expect(menu.getByRole('link', { name: 'Plan de cuentas', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toHaveCount(0);
 
   // 8. En 375×812: cerrado/abierto sin desborde, Escape cierra y navegar también.
   await page.setViewportSize({ width: 375, height: 812 });
@@ -298,7 +309,7 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   await expect(menu.getByRole('link', { name: 'Libro mayor', exact: true })).toBeHidden();
 });
 
-test('R1.1 (#180) · profesional invitado: ve Medios de pago y no ve Nueva cuenta en el menú', async ({ page, browser }) => {
+test('R1.1 (#180) · profesional invitado: ve Medios de pago y Plan de cuentas, y no ve altas ni Personalizar menú', async ({ page, browser }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const profesional = await cuentaInventada('Beto Ejemplo');
   const negocio = await prepararNegocio(page, [profesional.email]);
@@ -323,14 +334,25 @@ test('R1.1 (#180) · profesional invitado: ve Medios de pago y no ve Nueva cuent
     await expect(menu.locator('a[href]')).toHaveCount(12);
     await unSoloSalir(pagina);
     await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true }),
-      'Nueva cuenta es solo para el dueño y no se muestra deshabilitada al profesional.').toHaveCount(0);
+      'Nueva cuenta sale del menú para todos.').toHaveCount(0);
     await expect(menu.getByText('Nueva cuenta', { exact: true })).toHaveCount(0);
+    const plan = menu.getByRole('link', { name: 'Plan de cuentas', exact: true });
+    await expect(plan).toBeVisible();
+    await expect(menu.getByRole('link', { name: 'Personalizar menú' })).toHaveCount(0);
     const medios = menu.getByRole('link', { name: 'Medios de pago', exact: true });
     await expect(medios).toBeVisible();
     await medios.click();
     await expect(pagina).toHaveURL(new RegExp(`/configuracion/medios-pago\\?libro=${negocio.libro_id}`));
     await expect(pagina.getByRole('heading', { name: 'Medios de pago', exact: true })).toBeVisible();
     await expect(medios).toHaveAttribute('aria-current', 'page');
+    await plan.click();
+    await expect(pagina).toHaveURL(new RegExp(`/plan-de-cuentas\\?libro=${negocio.libro_id}`));
+    await expect(pagina.getByRole('heading', { name: 'Plan de cuentas', exact: true })).toBeVisible();
+    await expect(plan).toHaveAttribute('aria-current', 'page');
+    await expect(pagina.getByRole('link', { name: /Nueva cuenta/i }),
+      'El profesional no ve el acceso general ni los enlaces de alta por tipo.').toHaveCount(0);
+    await expect(pagina.getByRole('button', { name: /Agregar( una)? cuenta/i }),
+      'El profesional no ve botones de alta libre.').toHaveCount(0);
   } finally {
     await contexto.close();
   }
@@ -389,7 +411,7 @@ test('R1.3d (#206) · escritorio: menú entero sin barra propia, página corta y
   // Criterio 3: 1280×720, contenido más corto que el menú; se llega al último ítem con la página.
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`/configuracion/productos?libro=${libroId}`);
-  const ultimo = menu.getByRole('link', { name: 'Nueva cuenta', exact: true });
+  const ultimo = menu.getByRole('link', { name: 'Personalizar menú', exact: true });
   await expect(ultimo).toHaveCount(1);
   const alturas = await page.evaluate(() => {
     const c = document.querySelector('.columna-menu') as HTMLElement;
@@ -415,9 +437,9 @@ test('R1.3d (#206) · escritorio: menú entero sin barra propia, página corta y
   let enfocado = false;
   for (let pasos = 0; pasos < 40 && !enfocado; pasos++) {
     await page.keyboard.press('Tab');
-    enfocado = await page.evaluate(() => Boolean(document.activeElement?.textContent?.includes('Nueva cuenta')));
+    enfocado = await page.evaluate(() => Boolean(document.activeElement?.textContent?.includes('Personalizar menú')));
   }
-  expect(enfocado, 'Tab tiene que llegar a Nueva cuenta en el menú.').toBe(true);
+  expect(enfocado, 'Tab tiene que llegar a Personalizar menú en el menú.').toBe(true);
   await expect(ultimo).toBeFocused();
   await expect(ultimo).toBeInViewport();
   expect(await columna.evaluate((elemento) => elemento.scrollTop)).toBe(0);

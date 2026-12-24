@@ -11,12 +11,10 @@ const inicial: EstadoNuevaCuenta = {};
 
 export function FormularioNuevaCuenta({
   libroId,
-  sujetoId,
   monedaInicial = 'ARS',
   tipos,
 }: {
   libroId: string;
-  sujetoId: string;
   monedaInicial?: 'ARS' | 'USD';
   tipos: TipoCuentaDisponible[];
 }) {
@@ -32,6 +30,7 @@ export function FormularioNuevaCuenta({
   }, [estado.creadas]);
 
   const tipoActual = tipos.find((t) => t.codigo === tipoCodigo) ?? tipos[0];
+  const volverAlPlan = `/plan-de-cuentas?libro=${encodeURIComponent(libroId)}`;
   const esBilleteraMp = Boolean(tipoActual?.admite_par_cobro);
   const creaPar = esBilleteraMp && cobraQrPoint;
   const nombreVisible = nombre.trim() || (esBilleteraMp ? 'MP Local Centro' : 'Cliente Ejemplo');
@@ -140,11 +139,12 @@ export function FormularioNuevaCuenta({
               </li>
             ))}
           </ul>
+          <Link className="boton boton--secundario" href={volverAlPlan}>Volver a Plan de cuentas</Link>
         </div>
       )}
 
       <div className="acciones">
-        <Link className="boton boton--secundario" href={`/?sujeto=${encodeURIComponent(sujetoId)}`}>
+        <Link className="boton boton--secundario" href={volverAlPlan}>
           Cancelar
         </Link>
         <button type="submit" className="boton" disabled={enviando}>

@@ -1,11 +1,16 @@
 --- a/apps/web/app/menu-lateral.tsx
 +++ b/apps/web/app/menu-lateral.tsx
-@@ -364,7 +364,7 @@
+@@ -367,10 +367,10 @@
    const etiquetaBandeja = pendientes === 1 ? 'Bandeja, 1 pendiente' : `Bandeja, ${pendientes} pendientes`;
  
    const visibleItem = (item: DefinicionItemMenu) =>
 -    !(item.soloDueno && !esDueno) && (item.fijo || !ocultos.has(item.clave));
-+    !(item.soloDueno && !esDueno) && (item.fijo || item.clave === 'plan-cuentas' || !ocultos.has(item.clave));
++    !(item.soloDueno && !esDueno) && (item.fijo || !ocultos.has(item.clave) || item.clave === 'ia');
  
    const visibleNodo = (nodo: DefinicionNodoMenu): boolean => {
      if (esGrupoMenu(nodo)) {
+-      if (nodo.clave) return !ocultos.has(nodo.clave);
++      if (nodo.clave) return !ocultos.has(nodo.clave) || nodo.clave === 'ia';
+       const hijos = nodo.hijos ?? [];
+       return hijos.length === 0 || hijos.some(visibleItem);
+     }
