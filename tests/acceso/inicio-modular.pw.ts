@@ -416,7 +416,7 @@ test('R1-E · Inicio del negocio modular: métricas de Fudo y personalización p
   const vacia = page.locator('.inicio-vacia');
   await expect(vacia).toBeVisible();
   await expect(vacia.getByRole('link', { name: 'Importar ventas de Fudo' }))
-    .toHaveAttribute('href', `/importar/fudo?libro=${encodeURIComponent(negocio.libro_id)}`);
+    .toHaveAttribute('href', `/importar/fudo?libro=${encodeURIComponent(negocio.libro_id)}&mes=2026-12`);
   await expect(page.locator('[data-bloque="c_cierre"]')).toContainText('Cierre de diciembre 2026');
   await expect(page.locator('[data-bloque="k_ventas"]')).toHaveCount(0);
   await expect(page.locator('.inicio-sin-datos')).toHaveCount(0);

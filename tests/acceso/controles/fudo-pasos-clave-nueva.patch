@@ -1,0 +1,11 @@
+--- a/apps/web/app/importar/fudo/acciones.ts
++++ b/apps/web/app/importar/fudo/acciones.ts
+@@ -61,7 +61,7 @@
+ 
+   try {
+     // G4: la clave la manda la pantalla y se repite al reintentar; así un corte de red no importa dos veces.
+-    const resultado = await importarFudo(persona, clave, {
++    const resultado = await importarFudo(persona, clave && crypto.randomUUID(), {
+       libro_id: pedido.libro_id,
+       formato: pedido.formato,
+       nombre_archivo: archivo.name || 'fudo.xlsx',

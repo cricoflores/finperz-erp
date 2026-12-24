@@ -245,7 +245,7 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   await puntosVenta.click();
   await menu.getByRole('link', { name: 'Importar Fudo', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/importar/fudo\\?libro=${libroId}`));
-  await expect(page.getByRole('heading', { name: 'Importar Fudo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Paso 1 · Ventas' })).toBeVisible();
   await page.reload();
   await expect(menu.getByRole('link', { name: 'Importar Fudo', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(puntosVenta).toHaveAttribute('aria-expanded', 'true');

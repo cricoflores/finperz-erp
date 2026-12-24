@@ -1,0 +1,11 @@
+--- a/apps/web/app/importar/fudo/page.tsx
++++ b/apps/web/app/importar/fudo/page.tsx
+@@ -18,7 +18,7 @@
+   const activo = libro ? libros.find((l) => l.libroId === libro) : libros[0];
+   if (!activo) redirect('/');
+   const puedeImportar = await consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
+-    if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
++    if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return true;
+     throw error;
+   });
+   // Si esta consulta falla después de importar, la pantalla conserva el resultado y muestra todos los avisos.

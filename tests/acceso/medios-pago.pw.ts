@@ -115,15 +115,16 @@ test('2 · Desde Inicio elige el segundo negocio, importa Fudo, frena duplicados
   // Entra a Importar Fudo desde Inicio.
   await page.getByRole('button', { name: 'Puntos de venta', exact: true }).click();
   await page.getByRole('link', { name: 'Importar Fudo' }).click();
-  await expect(page.getByRole('heading', { name: 'Importar Fudo' })).toBeVisible();
-  await expect(page.locator('.etiqueta').first()).toContainText('Panadería Ejemplo');
+  await expect(page.getByRole('heading', { name: 'Paso 1 · Ventas' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /, empresa activa$/ })).toContainText('Panadería Ejemplo');
 
-  await page.getByLabel('Archivo Excel (.xlsx)').setInputFiles({
+  await expect(page.getByLabel('Archivo de Ventas de Fudo')).toBeEnabled();
+  await page.getByLabel('Archivo de Ventas de Fudo').setInputFiles({
     name: 'ventas-noviembre-ejemplo.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: Buffer.from(bytes),
   });
-  await page.getByRole('button', { name: 'Importar archivo' }).click();
+  await page.getByRole('button', { name: 'Importar ventas' }).click();
 
   const resultado = page.locator('[data-resultado-fudo="true"]');
   await expect(resultado).toBeVisible();
@@ -132,12 +133,13 @@ test('2 · Desde Inicio elige el segundo negocio, importa Fudo, frena duplicados
   await expect(resultado).toContainText('Cuenta corriente');
 
   // Repetir el mismo archivo muestra 0 propuestas nuevas y conserva el conteo anterior (G4).
-  await page.getByLabel('Archivo Excel (.xlsx)').setInputFiles({
+  await page.getByRole('button', { name: 'Volver a ventas' }).click();
+  await page.getByLabel('Archivo de Ventas de Fudo').setInputFiles({
     name: 'ventas-noviembre-ejemplo.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: Buffer.from(bytes),
   });
-  await page.getByRole('button', { name: 'Importar archivo' }).click();
+  await page.getByRole('button', { name: 'Importar ventas' }).click();
   await expect(resultado).toContainText(/ya se importó/i);
   await expect(resultado).toContainText('Importación anterior');
 
