@@ -1,39 +1,5 @@
 /* Estilos dedicados de Mis finanzas (R1b #92) usando únicamente tokens de finperz-ui. */
 
-.boton-flotante-finanzas {
-  position: fixed;
-  right: var(--space-4);
-  bottom: var(--space-4);
-  z-index: 40;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--ink);
-  background: var(--ink);
-  color: var(--piedra-raised);
-  font-size: 14px;
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.boton-flotante-finanzas:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-/* #207: en teléfono y tablet no flota; queda al final de la página, después del contenido. */
-@media (max-width: 920px) {
-  .boton-flotante-finanzas {
-    position: static;
-    display: flex;
-    inline-size: fit-content;
-    margin: 0 var(--space-4) var(--space-4) auto;
-  }
-}
-
 .mf-cabecera {
   display: flex;
   flex-wrap: wrap;
@@ -203,7 +169,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .boton-flotante-finanzas,
   .mf-nav__tab {
     transition: none;
   }

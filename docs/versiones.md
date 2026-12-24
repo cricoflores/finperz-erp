@@ -4,6 +4,16 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.6 — 24/12/2026
+
+Versión visible en la app, «Mis finanzas» en la cabecera y retoques del Plan de cuentas (ficha #327).
+
+### Menú, Mis finanzas y Plan de cuentas
+- Al pie del menú se ve la versión vigente; al tocarla se abre «Qué cambió» con las últimas cuatro versiones en palabras simples. Cierra con la X, «Cerrar», Escape o tocando afuera, y el foco vuelve al botón (ficha #327).
+- «Mis finanzas» pasa a la cabecera, al lado de «Salir», en computadora y en el celular; deja de flotar y de tapar contenido (ficha #327).
+- En Plan de cuentas, el botón «Nueva cuenta por tipo» queda alineado con el título en computadora y a ancho completo en el celular (ficha #327).
+- Plan de cuentas avisa cuántas cuentas desactivadas quedan ocultas; el aviso desaparece al marcar «Ver desactivadas» y no se muestra si no hay ninguna (ficha #327).
+
 ## 0.0.5 — 24/12/2026
 
 Fudo: los archivos grandes se importan mucho más rápido (ficha #319, PR #324).

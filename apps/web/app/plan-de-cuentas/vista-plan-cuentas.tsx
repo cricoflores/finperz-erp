@@ -323,13 +323,12 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
   const hojas = cuentas.filter((c) => !esGrupo(c));
   const visibles = raicesVisibles.reduce((suma, r) => suma + (esGrupo(r) ? contar(r, false) : 1), 0);
   const inactivasOcultas = verInactivas ? 0 : hojas.filter((c) => !c.activa).length;
-  const ocultas = inactivasOcultas === 1 ? '1 desactivada oculta.' : `${inactivasOcultas} desactivadas ocultas.`;
   const encontrado = q
     ? (visibles === 0 && grupos > 0
         ? (grupos === 1 ? '1 grupo encontrado sin cuentas.' : `${grupos} grupos encontrados sin cuentas.`)
         : (visibles === 1 ? '1 cuenta encontrada.' : `${visibles} cuentas encontradas.`))
     : `Mostrando ${visibles} de ${hojas.length} cuentas.`;
-  const resumen = `${encontrado}${inactivasOcultas ? ` ${ocultas}` : ''}`;
+  const resumen = encontrado;
 
   const abrir = (id: string) => { origenFoco.current = id; setMensaje(''); setDetalleId(id); };
   const volver = () => { volviendo.current = true; setMensaje(''); setDetalleId(null); };
@@ -555,7 +554,14 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
         </label>
       </section>
       <div className="plan-resumen-fila">
-        <p className="plan-resumen" role="status">{resumen}{mensaje ? ` ${mensaje}` : ''}</p>
+        <div className="plan-resumen-bloque">
+          <p className="plan-resumen" role="status">{resumen}{mensaje ? ` ${mensaje}` : ''}</p>
+          <p className="plan-pista" hidden={inactivasOcultas === 0}>
+            {inactivasOcultas === 1
+              ? <>Queda <strong>1</strong> cuenta desactivada oculta: marcá «Ver desactivadas» para verla.</>
+              : <>Quedan <strong>{inactivasOcultas}</strong> cuentas desactivadas ocultas: marcá «Ver desactivadas» para verlas.</>}
+          </p>
+        </div>
         <span className="etiqueta">/ {q ? 'Búsqueda' : 'Plan del negocio'} :</span>
       </div>
       <div className="plan-rubros">

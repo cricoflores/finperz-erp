@@ -1,7 +1,5 @@
 /* Resultado con varios meses, sucursal y turno (EERR 7a · #268): estilos propios, sin tocar estilos.css. */
 .disposicion-libro > .contenido:has(.er-vista) { max-inline-size: 74rem; }
-/* En esta pantalla «Mis finanzas» no flota en ningún ancho: queda al final, después del contenido. */
-body:has(.er-vista) .boton-flotante-finanzas { position: static; display: flex; inline-size: fit-content; margin: 0 var(--space-4) var(--space-4) auto; }
 .er-vista { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); overflow-wrap: break-word; }
 .er-vista :is(h2, h3, p, ul) { margin: 0; }
 .er-vista ul { padding: 0; list-style: none; }

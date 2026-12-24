@@ -1,16 +1,21 @@
 /* Plan de cuentas B (#299): hoja propia, tokens de la app, claro y oscuro. */
 .plan-pagina { display: grid; gap: 20px; min-inline-size: 0; }
-.plan-cabecera { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 20px; }
+.plan-cabecera { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px 20px; }
 .plan-cabecera > div { display: grid; gap: 6px; min-inline-size: 0; }
 .plan-cabecera .titulo, .plan-cabecera .bajada { margin: 0; }
-.plan-cabecera .boton { min-block-size: 44px; }
+.plan-cabecera .boton { min-block-size: 44px; margin-block-start: 24px; white-space: nowrap; }
 .plan-herramientas { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--piedra-raised); }
 .plan-busqueda { flex: 1 1 20rem; display: grid; gap: 6px; min-inline-size: 0; }
 .plan-busqueda label { font-size: .875rem; font-weight: 500; }
 .plan-busqueda input { inline-size: 100%; min-inline-size: 0; min-block-size: 46px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra); color: var(--ink); font: 400 .9375rem/1.3 var(--font-sans); }
 .plan-filtro { min-block-size: 46px; padding-block: 4px; white-space: nowrap; }
 .plan-resumen-fila { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.plan-resumen-bloque { display: grid; gap: 2px; min-inline-size: 0; }
 .plan-resumen { margin: 0; font-size: 1rem; line-height: 1.4; }
+.plan-pista { display: flex; align-items: baseline; gap: 6px; margin: 0; color: var(--ink-muted); font-size: .8125rem; line-height: 1.35; }
+.plan-pista::before { content: ""; flex: none; inline-size: 6px; block-size: 6px; border-radius: 50%; background: var(--fuego); transform: translateY(-1px); }
+.plan-pista strong { color: var(--ink); font-weight: 500; }
+.plan-pista[hidden] { display: none; }
 .plan-rubros { display: grid; gap: 14px; min-inline-size: 0; }
 .plan-rubro { min-inline-size: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--piedra-raised); }
 .plan-rubro-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 12px 6px 8px; background: var(--piedra); border-block-end: 1px solid var(--line); }
@@ -95,7 +100,8 @@
 }
 @media (max-width: 640px) {
   .plan-pagina { gap: 16px; }
-  .plan-cabecera .boton { inline-size: 100%; }
+  .plan-cabecera { grid-template-columns: minmax(0, 1fr); }
+  .plan-cabecera .boton { inline-size: 100%; margin-block-start: 0; }
   .plan-herramientas { padding: 14px; }
   .plan-filtro { min-block-size: 44px; }
   .plan-rubro-cab .plan-toggle { min-block-size: 52px; }

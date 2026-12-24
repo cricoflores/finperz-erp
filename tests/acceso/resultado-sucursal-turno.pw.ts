@@ -114,7 +114,7 @@ async function ponerTema(page: Page, tema: 'claro' | 'oscuro') {
 // Recorre la página de arriba abajo y junta lo que «Mis finanzas» pisa en cada posición.
 async function contenidoTapado(page: Page) {
   return page.evaluate(async () => {
-    const enlace = document.querySelector('.boton-flotante-finanzas')!;
+    const enlace = document.querySelector('.cabecera-finanzas')!;
     const tapados = new Set<string>();
     const tope = document.documentElement.scrollHeight - window.innerHeight;
     for (let y = 0; ; y = Math.min(y + 80, tope)) {
@@ -430,7 +430,7 @@ test('EERR 7a · celular de a un mes, tabla con nombre fijo, «Mis finanzas» si
   // Criterio 13: «Mis finanzas» no tapa importes ni botones en ningún ancho.
   for (const [ancho, alto] of [[375, 812], [641, 900], [920, 900], [1000, 800], [1280, 900], [1440, 900]]) {
     await page.setViewportSize({ width: ancho, height: alto });
-    await expect(page.locator('.boton-flotante-finanzas')).toBeVisible();
+    await expect(page.locator('.cabecera-finanzas')).toBeVisible();
     expect(await contenidoTapado(page), `«Mis finanzas» no tapa nada a ${ancho} px`).toEqual([]);
   }
 });
