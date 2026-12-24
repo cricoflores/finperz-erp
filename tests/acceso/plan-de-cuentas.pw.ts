@@ -490,14 +490,20 @@ test('Plan de cuentas · cambio de empresa y solo lectura', async ({ page, brows
     await expect(menuLector.getByRole('link', { name: 'Plan de cuentas', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(menuLector.getByRole('link', { name: /Personalizar menú/ })).toHaveCount(0);
     await expect(pagina.getByRole('note')).toContainText('Solo lectura.');
-    expect(await pagina.locator('.contenido').getByRole('button', { name: /Renombrar|Desactivar|Reactivar|Agregar cuenta/i }).count() === 0,
+    const botonesEdicion = /Renombrar|Desactivar|Reactivar|Agregar( una)? cuenta/i;
+    const enlacesAlta = /Nueva cuenta/i;
+    expect(await pagina.locator('.contenido').getByRole('button', { name: botonesEdicion }).count() === 0,
       'En solo lectura no aparecen botones de edición.').toBe(true);
+    expect(await pagina.locator('.contenido').getByRole('link', { name: enlacesAlta }).count() === 0,
+      'En solo lectura no aparecen enlaces de alta por tipo.').toBe(true);
     await pagina.getByLabel('Buscar', { exact: true }).fill('alquiler');
     await expect(pagina.getByRole('button', { name: /Alquiler inventado/ })).toBeVisible();
     await pagina.getByRole('button', { name: /Alquiler inventado/ }).click();
     await expect(pagina.getByRole('link', { name: 'Ver movimientos en el Libro mayor' })).toBeVisible();
-    expect(await pagina.locator('.contenido').getByRole('button', { name: /Renombrar|Desactivar|Reactivar|Agregar cuenta/i }).count() === 0,
+    expect(await pagina.locator('.contenido').getByRole('button', { name: botonesEdicion }).count() === 0,
       'En solo lectura tampoco aparecen botones en el detalle.').toBe(true);
+    expect(await pagina.locator('.contenido').getByRole('link', { name: enlacesAlta }).count() === 0,
+      'En solo lectura tampoco aparecen enlaces de alta por tipo en el detalle.').toBe(true);
     const urlApi = `/api/v1/libros/${libroId}/cuentas`;
     const cabeceraLector = () => ({ Authorization: 'Bearer ' + tokenLector, 'Idempotency-Key': randomUUID() });
     const rechazos = [
@@ -505,8 +511,9 @@ test('Plan de cuentas · cambio de empresa y solo lectura', async ({ page, brows
       await pagina.request.patch(`${urlApi}/${propia.id}`, { headers: cabeceraLector(), data: {} }),
       await pagina.request.post(`${urlApi}/${inactiva.id}/reactivar`, { headers: cabeceraLector(), data: {} }),
       await pagina.request.post('/app/operaciones/crear_cuenta', { headers: cabeceraLector(), data: { libro_id: libroId, tipo_cuenta: 'plataforma_delivery', nombre: 'Cuenta prohibida inventada' } }),
+      await pagina.request.post(`/api/v1/cuentas/${alquiler.id}/subcuentas`, { headers: cabeceraLector(), data: { nombre: 'Cuenta libre prohibida inventada', moneda: 'ARS' } }),
     ];
-    expect(rechazos.map((r) => r.status()), 'El servidor rechaza las acciones de un lector.').toEqual([403, 403, 403, 403]);
+    expect(rechazos.map((r) => r.status()), 'El servidor rechaza las acciones de un lector.').toEqual([403, 403, 403, 403, 403]);
     await pagina.getByRole('link', { name: 'Ver movimientos en el Libro mayor' }).click();
     await expect(pagina).toHaveURL(new RegExp(`/mayor\\?libro=${libroId}&cuenta=`));
 
@@ -604,6 +611,7 @@ test('Plan de cuentas · acciones del dueño: renombrar, desactivar, reactivar y
     id: alquiler.id, nombre: 'Alquiler renombrado inventado', nombre_original: 'Alquiler',
   });
   await page.getByRole('button', { name: '← Volver al plan de cuentas' }).click();
+  await expect(page.locator('.plan-resumen')).not.toContainText('Nombre guardado');
   await page.getByLabel('Buscar', { exact: true }).fill('');
 
   // 2 · Desactivar y reactivar una cuenta propia, con Escape, foco, aviso y resultado guardado.
@@ -645,6 +653,7 @@ test('Plan de cuentas · acciones del dueño: renombrar, desactivar, reactivar y
   await page.setViewportSize({ width: 1280, height: 900 });
   await ponerTema(page, 'claro');
   await page.getByRole('button', { name: '← Volver al plan de cuentas' }).click();
+  await expect(page.locator('.plan-resumen')).not.toContainText('Cuenta reactivada');
 
   // 3 · Agregar cuenta: alta libre, código estimado, renglón heredado, moneda, doble envío y enlace de alta por tipo.
   const agregarHeader = page.getByRole('button', { name: 'Agregar cuenta en 5.3 Gastos de funcionamiento' });
@@ -661,6 +670,8 @@ test('Plan de cuentas · acciones del dueño: renombrar, desactivar, reactivar y
   await expect(agregarHeader).toBeFocused();
   await page.getByRole('button', { name: 'Ver detalle de 5.3 Gastos de funcionamiento' }).click();
   await expect(page.getByRole('heading', { name: 'Gastos de funcionamiento', exact: true })).toBeFocused();
+  await expect(page.locator('.plan-aviso')).toHaveText('');
+  await expect(page.locator('.plan-aviso')).toHaveCSS('position', 'absolute');
   await ponerTema(page, 'oscuro');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Agregar una cuenta', exact: true }).click();
@@ -688,10 +699,41 @@ test('Plan de cuentas · acciones del dueño: renombrar, desactivar, reactivar y
   const filaNueva = page.getByRole('button', { name: `Ver detalle de 5.3.52 ${nombreNueva}` });
   await expect(filaNueva).toContainText('Propia');
   await expect(filaNueva).toContainText('Resultado: Administrativos');
-  await page.getByLabel('Buscar', { exact: true }).fill('proveedores');
-  await page.getByRole('button', { name: 'Ver detalle de 2.1.01.01 Proveedores' }).click();
+  await filaNueva.click();
+  await expect(page.getByRole('heading', { name: nombreNueva, exact: true })).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Nueva cuenta por tipo', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Agregar una cuenta|Agregar cuenta/i })).toHaveCount(0);
+  for (const [ancho, tema] of [[1280, 'claro'], [1280, 'oscuro'], [390, 'claro'], [390, 'oscuro']] as const) {
+    await page.setViewportSize({ width: ancho, height: ancho === 1280 ? 900 : 844 });
+    await ponerTema(page, tema);
+    await sinDesborde(page, ancho);
+    await page.screenshot({ path: info.outputPath(`plan-cuentas-detalle-hoja-${ancho}-${tema}.png`), animations: 'disabled' });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await ponerTema(page, 'claro');
+  await page.getByRole('button', { name: '← Volver al plan de cuentas' }).click();
+  await operar(page, token, 'crear_cuenta', {
+    libro_id: libroId, tipo_cuenta: 'plataforma_delivery', nombre: 'Delivery de tipo inventado', moneda: 'ARS',
+  });
+  await page.goto(`/plan-de-cuentas?libro=${libroId}`);
+  await page.getByLabel('Buscar', { exact: true }).fill('saldos a liquidar');
+  await expect(page.getByRole('link', { name: 'Nueva cuenta por tipo en 1.1.01.06 Saldos a liquidar' })).toBeVisible();
+  for (const [ancho, tema] of [[1280, 'claro'], [1280, 'oscuro'], [390, 'claro'], [390, 'oscuro']] as const) {
+    await page.setViewportSize({ width: ancho, height: ancho === 1280 ? 900 : 844 });
+    await ponerTema(page, tema);
+    await sinDesborde(page, ancho);
+    await page.screenshot({ path: info.outputPath(`plan-cuentas-alta-por-tipo-${ancho}-${tema}.png`), animations: 'disabled', fullPage: true });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await ponerTema(page, 'claro');
+  await page.getByRole('button', { name: 'Ver detalle de 1.1.01.06 Saldos a liquidar' }).click();
   const linkAltaTipo = page.getByRole('link', { name: 'Nueva cuenta por tipo', exact: true });
   await expect(linkAltaTipo).toHaveAttribute('href', `/configuracion/cuentas/nueva?libro=${libroId}`);
+  await expect(page.getByRole('button', { name: /Agregar una cuenta|Agregar cuenta/i })).toHaveCount(0);
+  await page.getByRole('button', { name: '← Volver al plan de cuentas' }).click();
+  await page.getByLabel('Buscar', { exact: true }).fill('proveedores');
+  await page.getByRole('button', { name: 'Ver detalle de 2.1.01.01 Proveedores' }).click();
+  await expect(page.getByRole('link', { name: 'Nueva cuenta por tipo', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Agregar una cuenta|Agregar cuenta/i })).toHaveCount(0);
 });
 
@@ -711,16 +753,33 @@ test('Plan de cuentas · motivos de desactivación y reactivación', async ({ pa
   await abrirDetalle('5 EGRESOS', 'egresos');
   await page.getByRole('button', { name: 'Desactivar cuenta', exact: true }).click();
   await expect(dlg.getByRole('heading', { name: 'No se puede desactivar 5 EGRESOS' })).toBeVisible();
-  await expect(dlg.getByRole('alert')).toContainText('Tiene cuentas activas adentro. Desactivá primero esas cuentas.');
-  await page.screenshot({ path: info.outputPath('plan-cuentas-acciones-bloqueo-1280-claro.png'), animations: 'disabled' });
+  await expect(dlg.locator('.plan-dialogo-cuenta')).toHaveCount(0);
+  await expect(dlg.getByRole('alert')).toContainText('Tiene cuentas activas adentro:');
+  await expect(dlg.getByRole('alert')).toContainText(/y \d+ más/);
+  await expect(dlg.getByRole('alert')).toContainText('Desactivá primero esas cuentas.');
+  await expect(dlg).not.toContainText('Podés ver sus movimientos en el Libro mayor.');
   await page.keyboard.press('Escape');
+  for (const [ancho, tema] of [[1280, 'claro'], [1280, 'oscuro'], [390, 'claro'], [390, 'oscuro']] as const) {
+    await page.setViewportSize({ width: ancho, height: ancho === 1280 ? 900 : 844 });
+    await ponerTema(page, tema);
+    await page.getByRole('button', { name: 'Desactivar cuenta', exact: true }).click();
+    await expect(dlg.getByRole('alert')).toContainText('Tiene cuentas activas adentro:');
+    await sinDesborde(page, ancho);
+    await page.screenshot({ path: info.outputPath(`plan-cuentas-bloqueo-rubro-${ancho}-${tema}.png`), animations: 'disabled' });
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await ponerTema(page, 'claro');
   await page.goto(`/plan-de-cuentas?libro=${libroId}`);
   await page.getByLabel('Ver desactivadas', { exact: true }).check();
   await page.getByLabel('Buscar', { exact: true }).fill('energia');
   await expect(page.getByRole('button', { name: 'Ver detalle de 5 EGRESOS' })).toBeVisible();
   await page.getByRole('button', { name: 'Ver detalle de 5 EGRESOS' }).click();
   await page.getByRole('button', { name: 'Desactivar cuenta', exact: true }).click();
-  await expect(dlg.getByRole('alert')).toContainText('Tiene cuentas activas adentro. Desactivá primero esas cuentas.');
+  await expect(dlg.getByRole('alert')).toContainText('Tiene cuentas activas adentro:');
+  await expect(dlg.getByRole('alert')).toContainText('Desactivá primero esas cuentas.');
+  await expect(dlg).not.toContainText('Podés ver sus movimientos en el Libro mayor.');
   await page.keyboard.press('Escape');
   expect((await cuentasDe(page, token, libroId)).porCodigo('5').activa).toBe(true);
 
@@ -835,7 +894,129 @@ test('Plan de cuentas · motivos de desactivación y reactivación', async ({ pa
   await escribir(page, token, 'post', `/api/v1/libros/${libroId}/cuentas/${inactiva.id}/reactivar`, {});
   await dlg.getByRole('button', { name: 'Reactivar cuenta', exact: true }).click();
   await expect(dlg.getByRole('heading', { name: `No se puede reactivar ${inactiva.codigo} Cuenta desactivada inventada` })).toBeVisible();
+  await expect(dlg.locator('.plan-dialogo-cuenta')).toHaveCount(0);
   await expect(dlg.getByRole('alert')).toContainText('ya está activa');
+  await expect(dlg).not.toContainText('sigue inactiva');
   await page.keyboard.press('Escape');
   expect((await cuentasDe(page, token, libroId)).porCodigo(inactiva.codigo).activa).toBe(true);
+});
+
+test('Plan de cuentas · corte de red: diálogo destrabado y reintento sin duplicar', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { token, libro_id: libroId } = await prepararNegocio(page);
+  await page.goto(`/plan-de-cuentas?libro=${libroId}`);
+  await expect(page.getByRole('heading', { name: 'Plan de cuentas', exact: true })).toBeVisible();
+  const dlg = page.getByRole('dialog');
+
+  // 1 · Renombrar con corte total de red: aviso, botones habilitados, Escape cierra y devuelve el foco.
+  let cortar = false;
+  await page.route('**/plan-de-cuentas**', async (route) => {
+    if (route.request().method() !== 'POST' || !cortar) return route.continue();
+    cortar = false;
+    await route.abort();
+  });
+  await page.getByLabel('Buscar', { exact: true }).fill('alquiler inventado');
+  await page.getByRole('button', { name: 'Ver detalle de 5.3.01 Alquiler inventado' }).click();
+  for (const [ancho, tema] of [[1280, 'claro'], [1280, 'oscuro'], [390, 'claro'], [390, 'oscuro']] as const) {
+    await page.setViewportSize({ width: ancho, height: ancho === 1280 ? 900 : 844 });
+    await ponerTema(page, tema);
+    await page.getByRole('button', { name: 'Renombrar', exact: true }).click();
+    await dlg.getByLabel('Nombre nuevo').fill('Alquiler con corte inventado');
+    cortar = true;
+    await dlg.getByRole('button', { name: 'Guardar nombre' }).click();
+    await expect(dlg.getByRole('alert')).toContainText('No pudimos guardar el cambio. Probá de nuevo.');
+    await expect(dlg.getByRole('button', { name: 'Guardar nombre' })).toBeEnabled();
+    await expect(dlg.getByRole('button', { name: 'Cancelar' })).toBeEnabled();
+    await sinDesborde(page, ancho);
+    await page.screenshot({ path: info.outputPath(`plan-cuentas-error-red-${ancho}-${tema}.png`), animations: 'disabled' });
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Renombrar', exact: true })).toBeFocused();
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await ponerTema(page, 'claro');
+  await page.unroute('**/plan-de-cuentas**');
+  await page.getByRole('button', { name: 'Renombrar', exact: true }).click();
+  await dlg.getByLabel('Nombre nuevo').fill('Alquiler con corte inventado');
+  await dlg.getByRole('button', { name: 'Guardar nombre' }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Alquiler con corte inventado', exact: true })).toBeVisible();
+
+  // 2 · Agregar: el servidor procesa pero se pierde la respuesta; reintentar en el mismo diálogo conserva la clave.
+  await page.getByRole('button', { name: '← Volver al plan de cuentas' }).click();
+  await page.getByLabel('Buscar', { exact: true }).fill('gastos de funcionamiento');
+  await page.getByRole('button', { name: 'Ver detalle de 5.3 Gastos de funcionamiento' }).click();
+  let primera = true;
+  await page.route('**/plan-de-cuentas**', async (route) => {
+    if (route.request().method() !== 'POST' || !primera) return route.continue();
+    primera = false;
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByRole('button', { name: 'Agregar una cuenta', exact: true }).click();
+  const nombre = 'Cuenta con red cortada inventada';
+  await dlg.getByLabel('Nombre', { exact: true }).fill(nombre);
+  await dlg.getByRole('button', { name: 'Crear cuenta' }).click();
+  await expect(dlg.getByRole('alert')).toContainText('No pudimos guardar el cambio. Probá de nuevo.');
+  await expect(dlg.getByRole('button', { name: 'Crear cuenta' })).toBeEnabled();
+  expect((await cuentasDe(page, token, libroId)).lista.filter((c) => c.nombre === nombre)).toHaveLength(1);
+  await dlg.getByRole('button', { name: 'Crear cuenta' }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(page.getByRole('status')).toContainText(nombre);
+  expect((await cuentasDe(page, token, libroId)).lista.filter((c) => c.nombre === nombre),
+    'El reintento con la misma clave no duplica la cuenta.').toHaveLength(1);
+  await page.unroute('**/plan-de-cuentas**');
+});
+
+test('Plan de cuentas · coherencia entre empresas del mismo dueño', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { token, libro_id: libroA } = await prepararNegocio(page, 'Café Alfa');
+  const sujetoB = await escribir(page, token, 'post', '/api/v1/sujetos', {
+    nombre: 'Panadería Beta', tipo: 'persona_humana', cuit: '20111111112',
+    condicion: 'monotributo', categoria: 'A', desde: '2026-01-01',
+  }, 201) as { id: string };
+  const detalle = await (await page.request.get(`/api/v1/sujetos/${sujetoB.id}`, { headers: { Authorization: 'Bearer ' + token } })).json() as {
+    libros: { id: string }[];
+  };
+  const libroB = detalle.libros[0].id;
+  await escribir(page, token, 'post', `/api/v1/libros/${libroB}/cuentas`, {}, 201);
+  const nombreB = (await cuentasDe(page, token, libroB)).porCodigo('5.3.01').nombre;
+  let cruzar = false;
+  let reemplazo = false;
+  await page.route('**/plan-de-cuentas**', async (route) => {
+    if (!cruzar || route.request().method() !== 'POST') return route.continue();
+    cruzar = false;
+    const body = route.request().postData() ?? '';
+    if (!body.includes(libroA)) return route.continue();
+    reemplazo = true;
+    return route.continue({ postData: body.replaceAll(libroA, libroB) });
+  });
+  await page.goto(`/plan-de-cuentas?libro=${libroA}`);
+  await page.getByLabel('Buscar', { exact: true }).fill('alquiler inventado');
+  await page.getByRole('button', { name: 'Ver detalle de 5.3.01 Alquiler inventado' }).click();
+  const dlg = page.getByRole('dialog');
+  await page.getByRole('button', { name: 'Renombrar', exact: true }).click();
+  await dlg.getByLabel('Nombre nuevo').fill('Nombre cruzado inventado');
+  cruzar = true;
+  await dlg.getByRole('button', { name: 'Guardar nombre' }).click();
+  await expect(dlg.getByRole('alert')).toContainText('La cuenta no pertenece al libro.');
+  expect(reemplazo, 'La petición cambió el libro declarado por la otra empresa.').toBe(true);
+  expect((await cuentasDe(page, token, libroA)).porCodigo('5.3.01').nombre).toBe('Alquiler inventado');
+  expect((await cuentasDe(page, token, libroB)).porCodigo('5.3.01').nombre).toBe(nombreB);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '← Volver al plan de cuentas' }).click();
+  await page.getByLabel('Buscar', { exact: true }).fill('gastos de funcionamiento');
+  await page.getByRole('button', { name: 'Ver detalle de 5.3 Gastos de funcionamiento' }).click();
+  await page.getByRole('button', { name: 'Agregar una cuenta', exact: true }).click();
+  await dlg.getByLabel('Nombre', { exact: true }).fill('Cuenta cruzada inventada');
+  cruzar = true;
+  reemplazo = false;
+  await dlg.getByRole('button', { name: 'Crear cuenta' }).click();
+  await expect(dlg.getByRole('alert')).toContainText('El rubro no pertenece al libro.');
+  expect(reemplazo).toBe(true);
+  expect((await cuentasDe(page, token, libroA)).lista.some((c) => c.nombre === 'Cuenta cruzada inventada')).toBe(false);
+  expect((await cuentasDe(page, token, libroB)).lista.some((c) => c.nombre === 'Cuenta cruzada inventada')).toBe(false);
+  await page.unroute('**/plan-de-cuentas**');
 });

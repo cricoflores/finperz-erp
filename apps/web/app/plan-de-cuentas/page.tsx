@@ -26,7 +26,7 @@ export default async function PaginaPlanCuentas({ searchParams }: { searchParams
     ...(activo.esDueno ? {
       es_minima: c.es_minima, en_mapa_cobro: c.en_mapa_cobro, saldo_centavos: c.saldo_centavos,
       saldo_original_centavos: c.saldo_original_centavos, admite_alta_libre: c.admite_alta_libre,
-      alta_por_tipo: c.rubro_tipo, siguiente_codigo: c.siguiente_codigo,
+      admite_alta_por_tipo: c.admite_alta_por_tipo, siguiente_codigo: c.siguiente_codigo,
     } : {}),
   }));
 

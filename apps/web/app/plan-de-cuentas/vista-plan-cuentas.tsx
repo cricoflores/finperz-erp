@@ -5,12 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
-import { accionCuentaPlan } from './acciones';
+import { accionCuentaPlan, type ResultadoCuentaPlan } from './acciones';
 
 export type CuentaVistaPlan = Pick<CuentaPlanCuentas,
   'id' | 'padre_id' | 'codigo' | 'nombre' | 'tipo' | 'activa' | 'imputable' | 'es_base' | 'nombre_original'
   | 'subcuentas' | 'renglon_resultado' | 'proteccion' | 'moneda'> & Partial<Pick<CuentaPlanCuentas,
-    'es_minima' | 'en_mapa_cobro' | 'saldo_centavos' | 'saldo_original_centavos' | 'admite_alta_libre' | 'siguiente_codigo'>> & { alta_por_tipo?: boolean };
+    'es_minima' | 'en_mapa_cobro' | 'saldo_centavos' | 'saldo_original_centavos' | 'admite_alta_libre' | 'admite_alta_por_tipo' | 'siguiente_codigo'>>;
 
 type Dialogo =
   | { tipo: 'renombrar' | 'desactivar' | 'reactivar'; cuentaId: string }
@@ -82,12 +82,20 @@ function DialogoCuenta({ libroId, dialogo, cuenta, padre, nombresRenglon, moneda
     cerrojo.current = true;
     setEnviando(true);
     setError(null);
-    const r = await accionCuentaPlan({
-      tipo: tipo as 'renombrar' | 'desactivar' | 'reactivar' | 'agregar', libro_id: libroId, clave,
-      ...(tipo === 'agregar'
-        ? { padre_id: padre?.id, nombre: limpio, moneda }
-        : { cuenta_id: cuenta?.id, ...(tipo === 'renombrar' ? { nombre: limpio } : {}) }),
-    });
+    let r: ResultadoCuentaPlan;
+    try {
+      r = await accionCuentaPlan({
+        tipo: tipo as 'renombrar' | 'desactivar' | 'reactivar' | 'agregar', libro_id: libroId, clave,
+        ...(tipo === 'agregar'
+          ? { padre_id: padre?.id, nombre: limpio, moneda }
+          : { cuenta_id: cuenta?.id, ...(tipo === 'renombrar' ? { nombre: limpio } : {}) }),
+      });
+    } catch {
+      cerrojo.current = false;
+      setEnviando(false);
+      setError('No pudimos guardar el cambio. Probá de nuevo.');
+      return;
+    }
     if (!r.ok) {
       cerrojo.current = false;
       setEnviando(false);
@@ -119,11 +127,10 @@ function DialogoCuenta({ libroId, dialogo, cuenta, padre, nombresRenglon, moneda
       {bloqueo ? (
         <div className="plan-dialogo-form">
           <h2 id="plan-dialogo-titulo">{titulo}</h2>
-          {cuenta && <p className="plan-dialogo-cuenta"><span className="plan-codigo">{cuenta.codigo}</span> {cuenta.nombre}</p>}
           <p className="aviso aviso--alerta" role="alert">{bloqueo}</p>
-          <p className="ayuda">{motivoReactivar
-            ? 'Mientras tanto la cuenta sigue inactiva y no se puede elegir en movimientos nuevos.'
-            : 'Podés ver sus movimientos en el Libro mayor.'}</p>
+          {motivoReactivar
+            ? (!bloqueo.includes('ya está activa') && <p className="ayuda">Mientras tanto la cuenta sigue inactiva y no se puede elegir en movimientos nuevos.</p>)
+            : (puedeMayor && <p className="ayuda">Podés ver sus movimientos en el Libro mayor.</p>)}
           <div className="plan-dialogo-acciones">
             {!motivoReactivar && puedeMayor && (
               <Link className="boton boton--secundario" href={mayor}>Ver movimientos en el Libro mayor</Link>
@@ -245,11 +252,17 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
   }
   const raices = cuentas.filter((c) => c.padre_id === null);
   const esGrupo = (c: CuentaVistaPlan) => c.subcuentas === 'rubro' || (hijos.get(c.id)?.length ?? 0) > 0;
-  const activasDebajo = (id: string): boolean => (hijos.get(id) ?? []).some((h) => h.activa || activasDebajo(h.id));
+  const activasDebajo = (id: string): CuentaVistaPlan[] => (hijos.get(id) ?? []).flatMap((h) => [
+    ...(h.activa ? [h] : []), ...activasDebajo(h.id),
+  ]);
   const motivoBloqueo = (c: CuentaVistaPlan): string | null => {
     if (c.proteccion === 'minima') return 'La app la necesita para funcionar: no se puede renombrar ni desactivar.';
     if (c.proteccion === 'rol') return 'La app la necesita para funcionar: no se puede desactivar.';
-    if (activasDebajo(c.id)) return 'Tiene cuentas activas adentro. Desactivá primero esas cuentas.';
+    const activas = activasDebajo(c.id);
+    if (activas.length) {
+      const muestra = activas.slice(0, 3).map((a) => `${a.codigo} ${a.nombre}`).join(', ');
+      return `Tiene cuentas activas adentro: ${muestra}${activas.length > 3 ? ` y ${activas.length - 3} más` : ''}. Desactivá primero esas cuentas.`;
+    }
     if (c.en_mapa_cobro) return 'Se usa en el mapa de cobro. Cambiá ese mapa para que use otra cuenta y volvé a intentar.';
     if (c.tipo !== 'ingreso' && c.tipo !== 'egreso') {
       const conSaldo = (valor?: string) => !!valor && !/^-?0+$/.test(valor);
@@ -318,8 +331,8 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
     : `Mostrando ${visibles} de ${hojas.length} cuentas.`;
   const resumen = `${encontrado}${inactivasOcultas ? ` ${ocultas}` : ''}`;
 
-  const abrir = (id: string) => { origenFoco.current = id; setDetalleId(id); };
-  const volver = () => { volviendo.current = true; setDetalleId(null); };
+  const abrir = (id: string) => { origenFoco.current = id; setMensaje(''); setDetalleId(id); };
+  const volver = () => { volviendo.current = true; setMensaje(''); setDetalleId(null); };
 
   const nodo = (c: CuentaVistaPlan, nivel: number, forzar: boolean): ReactNode => {
     if (!visible(c, forzar)) return null;
@@ -347,7 +360,7 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
                 aria-label={`Agregar cuenta en ${c.codigo} ${c.nombre}`}
                 onClick={() => abrirAccion({ tipo: 'agregar', padreId: c.id }, `plan-agregar-${c.id}`)}>+ Agregar cuenta</button>
             )}
-            {!soloLectura && !c.admite_alta_libre && c.alta_por_tipo && (
+            {!soloLectura && !c.admite_alta_libre && c.admite_alta_por_tipo && (
               <Link className="plan-agregar" href={`/configuracion/cuentas/nueva?libro=${libroId}`}
                 aria-label={`Nueva cuenta por tipo en ${c.codigo} ${c.nombre}`}>Nueva cuenta</Link>
             )}
@@ -454,7 +467,7 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
                 <button type="button" id="plan-agregar" className="boton boton--tinta boton--chico"
                   onClick={() => abrirAccion({ tipo: 'agregar', padreId: cuenta.id }, 'plan-agregar')}>Agregar una cuenta</button>
               )}
-              {!cuenta.admite_alta_libre && cuenta.alta_por_tipo && (
+              {!cuenta.admite_alta_libre && cuenta.admite_alta_por_tipo && (
                 <Link id="plan-alta-tipo" className="boton boton--secundario boton--chico"
                   href={`/configuracion/cuentas/nueva?libro=${libroId}`}>Nueva cuenta por tipo</Link>
               )}

@@ -1,7 +1,7 @@
 'use server';
 
 import { randomUUID } from 'node:crypto';
-import { ejecutarComando, ErrorOperacion } from '@finperz/motor';
+import { consultarCuenta, ejecutarComando, ErrorOperacion } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
@@ -21,11 +21,16 @@ export async function accionCuentaPlan(datos: {
   if (!persona) redirect('/entrar');
   const libroId = texto(datos.libro_id);
   if (!libroId) return { error: 'No se encontró el libro.' };
+  const enLibro = async (id: string) => {
+    try { await consultarCuenta(persona, libroId, id); return true; } catch { return false; }
+  };
   try {
     let resultado: unknown;
     if (datos.tipo === 'renombrar') {
+      const cuentaId = texto(datos.cuenta_id);
+      if (!cuentaId || !(await enLibro(cuentaId))) return { error: 'La cuenta no pertenece al libro.' };
       resultado = await ejecutarComando(persona, 'renombrar_cuenta', clave(datos.clave), {
-        cuenta_id: texto(datos.cuenta_id), nombre: texto(datos.nombre),
+        cuenta_id: cuentaId, nombre: texto(datos.nombre),
       });
     } else if (datos.tipo === 'desactivar') {
       resultado = await ejecutarComando(persona, 'desactivar_cuenta', clave(datos.clave), {
@@ -36,9 +41,11 @@ export async function accionCuentaPlan(datos: {
         libro_id: libroId, cuenta_id: texto(datos.cuenta_id),
       });
     } else if (datos.tipo === 'agregar') {
+      const padreId = texto(datos.padre_id);
+      if (!padreId || !(await enLibro(padreId))) return { error: 'El rubro no pertenece al libro.' };
       const moneda = texto(datos.moneda);
       resultado = await ejecutarComando(persona, 'crear_cuenta', clave(datos.clave), {
-        cuenta_id: texto(datos.padre_id), nombre: texto(datos.nombre), ...(moneda ? { moneda } : {}),
+        cuenta_id: padreId, nombre: texto(datos.nombre), ...(moneda ? { moneda } : {}),
       });
     } else {
       return { error: 'Acción no reconocida.' };
