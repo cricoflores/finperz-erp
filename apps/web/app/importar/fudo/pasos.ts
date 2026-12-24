@@ -1,0 +1,106 @@
+// Los tres pasos de Importar Fudo y las cuentas que hace la pantalla con lo que respondió el servidor (#310).
+import { nombreMes } from '../../formato-dinero';
+import type { DiaRechazado, FormatoFudo, ResultadoImportacionFudo } from './acciones';
+
+export type Paso = 0 | 1 | 2;
+export type Carga = { resultado: ResultadoImportacionFudo; cuando: string; archivo: string };
+/** Vive solo en memoria: cada carga del paso queda en la lista, así volver y subir otro archivo suma. */
+export type AvancePaso = { cargas: Carga[]; salteado: boolean };
+export type EstadoPaso = 'pendiente' | 'hecho' | 'salteado' | 'cerrado';
+export type YaImportado = { formatos_por_mes: Record<string, FormatoFudo[]>; medios_pendientes: string[] } | null;
+
+export const PASOS = [
+  {
+    formato: 'fudo_ventas', nombre: 'Ventas', corto: 'ventas', hojas: ['Ventas', 'Pagos', 'Propinas'],
+    todos: 'Las ventas', quedaron: 'Las ventas quedaron en la bandeja.', acepta: 'no las acepta',
+    yaEstaban: 'Todas las ventas de este archivo ya estaban cargadas. No se creó ninguna propuesta nueva.',
+    sin: 'Sin Ventas, no entran las ventas del mes y el resultado y el cierre quedan incompletos.',
+  },
+  {
+    formato: 'fudo_gastos', nombre: 'Gastos', corto: 'gastos', hojas: ['Gastos', 'Pagos'],
+    todos: 'Los gastos', quedaron: 'Los gastos quedaron en la bandeja.', acepta: 'no los acepta',
+    yaEstaban: 'Todos los gastos de este archivo ya estaban cargados. No se creó ninguna propuesta nueva.',
+    sin: 'Sin Gastos, la caja y el resultado del mes quedan incompletos y el cierre no lo avisa.',
+  },
+  {
+    formato: 'fudo_movimientos_caja', nombre: 'Movimientos de caja', corto: 'movimientos de caja', hojas: ['Movimientos de caja'],
+    todos: 'Los movimientos', quedaron: 'Los movimientos de caja quedaron en la bandeja.', acepta: 'no los acepta',
+    yaEstaban: 'Todos los movimientos de este archivo ya estaban cargados. No se creó ninguna propuesta nueva.',
+    sin: 'Sin Movimientos de caja, la caja del mes queda incompleta y el cierre no lo avisa.',
+  },
+] as const satisfies readonly { formato: FormatoFudo; [dato: string]: unknown }[];
+
+export const contar = (n: number, uno: string, varios: string) => (n === 1 ? uno : varios);
+export const unir = (nombres: string[]) => new Intl.ListFormat('es-AR').format(nombres);
+export const fechaCompleta = (iso: string) => iso.split('-').reverse().join('/');
+
+export const esCargaCerrada = ({ propuestas, ya_importadas, repetida, dias_rechazados }: ResultadoImportacionFudo) =>
+  !repetida && propuestas === 0 && ya_importadas === 0 && dias_rechazados.length > 0;
+
+export function estadoDe({ cargas, salteado }: AvancePaso): EstadoPaso {
+  if (cargas.some(({ resultado }) => !esCargaCerrada(resultado))) return 'hecho';
+  if (cargas.length > 0) return 'cerrado';
+  return salteado ? 'salteado' : 'pendiente';
+}
+
+export const propuestasDe = ({ cargas }: AvancePaso) => cargas.reduce((suma, { resultado }) => suma + resultado.propuestas, 0);
+
+// Un archivo repetido vuelve con las propinas de la primera vez: ya se contaron.
+export const propinasDe = (resultado: ResultadoImportacionFudo) => (resultado.repetida ? 0n : BigInt(resultado.total_propinas_centavos || '0'));
+
+export function diasRechazados(cargas: Carga[]): DiaRechazado[] {
+  const porFecha = new Map(cargas.flatMap(({ resultado }) => resultado.dias_rechazados).map((dia) => [dia.fecha, dia]));
+  return [...porFecha.values()].sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+
+const mesSolo = (mes: string) => nombreMes(mes).split(' ')[0];
+const mesesDe = (dias: DiaRechazado[]) => [...new Set(dias.map(({ fecha }) => fecha.slice(0, 7)))];
+
+export function textoMesCerrado(dias: DiaRechazado[]): string {
+  const meses = mesesDe(dias);
+  const nombres = unir(meses.map(mesSolo));
+  return `${nombres[0].toUpperCase()}${nombres.slice(1)} ${contar(meses.length, 'está cerrado y no acepta', 'están cerrados y no aceptan')} movimientos nuevos. No se importó nada de esos días.`;
+}
+
+export const fechasCortas = (dias: DiaRechazado[]) =>
+  (dias.length > 3 ? `${dias.length} días` : unir(dias.map(({ fecha }) => fechaCompleta(fecha).slice(0, 5))));
+
+/** Una línea por mes cerrado: «Los movimientos del 22/11 no están en el libro: noviembre no los acepta.» */
+export function lineasFuera(paso: Paso, dias: DiaRechazado[]): string[] {
+  return mesesDe(dias).map((mes) => {
+    const delMes = dias.filter(({ fecha }) => fecha.startsWith(mes));
+    const cuales = delMes.length > 3 ? `de ${delMes.length} días de ${mesSolo(mes)}` : `del ${fechasCortas(delMes)}`;
+    return `${PASOS[paso].todos} ${cuales} no están en el libro: ${mesSolo(mes)} ${PASOS[paso].acepta}.`;
+  });
+}
+
+/** Mes de referencia: el de los archivos de esta sesión; si todavía no hay, el pedido en la dirección o el actual. */
+export function mesesDeReferencia(avance: AvancePaso[], mesPedido: string): string[] {
+  const deArchivos = avance.flatMap(({ cargas }) => cargas).flatMap(({ resultado }) => [...resultado.meses_archivo, ...mesesDe(resultado.dias_rechazados)]);
+  return deArchivos.length > 0 ? [...new Set(deArchivos)].sort() : [mesPedido];
+}
+
+/** «Sin …» de los pasos salteados, salvo que ese archivo ya se haya importado para el mes. */
+export function avisosDeSalteo(avance: AvancePaso[], hasta: number, meses: string[], yaImportado: YaImportado): string[] {
+  return PASOS.filter(({ formato }, i) => i < hasta && estadoDe(avance[i]) === 'salteado'
+    && !meses.every((mes) => yaImportado?.formatos_por_mes[mes]?.includes(formato))).map(({ sin }) => sin);
+}
+
+export function bajadaDeSubida(paso: Paso, avance: AvancePaso[]): string {
+  if (paso === 0) return 'Primero, las ventas del mes.';
+  const [ventas, gastos] = avance.map(estadoDe);
+  const comoQuedo = (nombre: string, estado: EstadoPaso) => (estado === 'cerrado' ? `${nombre} no entró por mes cerrado.` : `${nombre} quedó salteado.`);
+  if (paso === 1) return `${ventas === 'hecho' ? 'Ya importaste las ventas.' : comoQuedo('Ventas', ventas)} Ahora, los gastos del mes.`;
+  if (ventas === 'hecho' && gastos === 'hecho') return 'Ya importaste Ventas y Gastos. Falta Movimientos de caja.';
+  const antes = gastos === 'hecho' ? 'Gastos hecho.'
+    : ventas === 'salteado' && gastos === 'salteado' ? 'Ventas y Gastos quedaron salteados.' : comoQuedo('Gastos', gastos);
+  return `${antes} Seguí con Movimientos de caja.`;
+}
+
+/** A qué paso vuelve el resumen: el último si no falta ninguno; si no, el primero salteado. */
+export function pasoParaVolver(avance: AvancePaso[]): Paso {
+  const salteados = avance.map((paso) => estadoDe(paso) === 'salteado');
+  if (salteados[0] && salteados[2] && !salteados[1]) return 1;
+  const primero = salteados.indexOf(true);
+  return (primero === -1 ? 2 : primero) as Paso;
+}

@@ -1,167 +1,198 @@
 'use client';
 
-import Link from 'next/link';
-import { useActionState } from 'react';
+import { unstable_rethrow } from 'next/navigation';
+import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { CamposActivos } from '../../campos-activos';
-import { importarArchivoFudo, type EstadoImportacionFudo } from './acciones';
+import { importarArchivoFudo, type FormatoFudo } from './acciones';
+import { PASOS, avisosDeSalteo, bajadaDeSubida, estadoDe, mesesDeReferencia, type AvancePaso, type Paso, type YaImportado } from './pasos';
+import { AvisosDeSalteo } from './piezas';
+import { ResultadoFudo } from './resultado';
+import { ResumenFudo } from './resumen';
+import './fudo.css';
 
-const inicial: EstadoImportacionFudo = {};
+type Vista =
+  | { tipo: 'subir' | 'resultado'; paso: Paso }
+  | { tipo: 'equivocado'; paso: Paso; archivo: string; mensaje: string; sugerido: FormatoFudo | null }
+  | { tipo: 'resumen' };
 
-function formatearFecha(iso: string) {
-  const [anio, mes, dia] = iso.split('-');
-  return `${dia}/${mes}/${anio}`;
+const NADA_SE_ANOTA = 'Nada se anota en el libro diario hasta confirmarlo en la bandeja.';
+const NO_SE_GUARDA = 'El avance de los pasos no se guarda: si salís, lo importado queda en la bandeja y el recorrido empieza de nuevo.';
+const MARCAS = { pendiente: '', hecho: 'Hecho', salteado: 'Salteado', cerrado: 'No entró' } as const;
+const vacio: AvancePaso = { cargas: [], salteado: false };
+
+function BarraDePasos({ avance, actual }: { avance: AvancePaso[]; actual: Paso | null }) {
+  return (
+    <ol className="pasos fudo-pasos" aria-label="Pasos de la importación de Fudo">
+      {PASOS.map(({ nombre }, i) => {
+        const ahora = i === actual;
+        const estado = estadoDe(avance[i]);
+        const marca = ahora ? 'Ahora' : MARCAS[estado];
+        return (
+          <li key={nombre} className={ahora ? 'actual' : estado} aria-current={ahora ? 'step' : undefined}>
+            <span className="segmento" />
+            <span className="nombre-del-paso">{nombre}{marca && <> <span className="fudo-marca">{marca}</span></>}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
-function formatearPesos(centavosTexto: string) {
-  const valor = BigInt(centavosTexto || '0');
-  const negativo = valor < 0n;
-  const abs = negativo ? -valor : valor;
-  const enteros = (abs / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  const decimales = (abs % 100n).toString().padStart(2, '0');
-  return `${negativo ? '− ' : ''}$ ${enteros},${decimales}`;
-}
+export function ImportarFudoPorPasos({ libroId, sujetoId, mesPedido, yaImportado }: {
+  libroId: string; sujetoId: string; mesPedido: string; yaImportado: YaImportado;
+}) {
+  const [vista, setVista] = useState<Vista>({ tipo: 'subir', paso: 0 });
+  const [avance, setAvance] = useState<AvancePaso[]>([vacio, vacio, vacio]);
+  const [archivo, setArchivo] = useState<File | null>(null);
+  const [error, setError] = useState('');
+  const [ocupado, empezar] = useTransition();
+  const intento = useRef({ firma: '', clave: '' });
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const vista0 = useRef(vista);
 
-export function FormularioImportarFudo({ libroId }: { libroId: string }) {
-  const [estado, accion, enviando] = useActionState(importarArchivoFudo, inicial);
-  const res = estado.resultado;
+  // Al cambiar de vista, el foco va al título nuevo para que también lo anuncie el lector de pantalla.
+  useEffect(() => {
+    if (vista0.current !== vista) titulo.current?.focus();
+    vista0.current = vista;
+  }, [vista]);
+
+  function ir(destino: Vista) {
+    setError('');
+    setArchivo(null);
+    setVista(destino);
+  }
+  const cambiarPaso = (paso: Paso, cambio: (previo: AvancePaso) => AvancePaso) =>
+    setAvance((previo) => previo.map((dato, i) => (i === paso ? cambio(dato) : dato)));
+  const seguir = (paso: Paso) => ir(paso === 2 ? { tipo: 'resumen' } : { tipo: 'subir', paso: (paso + 1) as Paso });
+  const volverA = (paso: Paso) => ir({ tipo: avance[paso].cargas.length > 0 ? 'resultado' : 'subir', paso });
+  function saltear(paso: Paso) {
+    cambiarPaso(paso, (previo) => ({ ...previo, salteado: true }));
+    seguir(paso);
+  }
+
+  function elegir(elegido: File | undefined) {
+    const motivo = !elegido ? '' : !/\.xlsx$/i.test(elegido.name) ? 'Elegí un archivo Excel (.xlsx) exportado de Fudo.'
+      : elegido.size > 5_000_000 ? 'El archivo supera el límite de 5 MB.' : elegido.size === 0 ? 'El archivo está vacío.' : '';
+    setError(motivo);
+    setArchivo(motivo ? null : elegido ?? null);
+  }
+
+  function importar(evento: FormEvent, paso: Paso) {
+    evento.preventDefault();
+    if (!archivo) return setError('Elegí un archivo Excel (.xlsx) exportado de Fudo.');
+    const { formato } = PASOS[paso];
+    // G4: el mismo archivo en el mismo paso reintenta con la misma clave; otro archivo la renueva.
+    const firma = [formato, archivo.name, archivo.size, archivo.lastModified].join('|');
+    if (intento.current.firma !== firma) intento.current = { firma, clave: crypto.randomUUID() };
+    setError('');
+    empezar(async () => {
+      try {
+        const respuesta = await importarArchivoFudo(archivo, { libro_id: libroId, formato }, intento.current.clave);
+        if ('resultado' in respuesta) {
+          intento.current = { firma: '', clave: '' };
+          cambiarPaso(paso, ({ cargas }) => ({ salteado: false, cargas: [...cargas, { ...respuesta, archivo: archivo.name }] }));
+          ir({ tipo: 'resultado', paso });
+        } else if (respuesta.equivocado) {
+          ir({ tipo: 'equivocado', paso, archivo: archivo.name, mensaje: respuesta.error, sugerido: respuesta.equivocado.sugerido });
+        } else setError(respuesta.error);
+      } catch (falla) {
+        unstable_rethrow(falla);
+        setError('Se cortó la conexión o cambió el archivo. Probá de nuevo; si sigue, volvé a elegir el archivo.');
+      }
+    });
+  }
+
+  const encabezado = (texto: string, bajada?: string) => (
+    <header className="fudo-encabezado">
+      <h1 className="titulo" ref={titulo} tabIndex={-1}>{texto}</h1>
+      {bajada && <p className="bajada">{bajada}</p>}
+    </header>
+  );
+  const meses = mesesDeReferencia(avance, mesPedido);
+  const salteos = (hasta: number) => avisosDeSalteo(avance, hasta, meses, yaImportado);
+  const ayuda = <p className="ayuda">{NADA_SE_ANOTA}</p>;
+
+  if (vista.tipo === 'resumen') {
+    const conArchivos = avance.some(({ cargas }) => cargas.length > 0);
+    return (
+      <ResumenFudo avance={avance} salteos={salteos(3)} yaImportado={yaImportado} encabezado={encabezado} volverA={volverA}
+        ayuda={<p className="ayuda">{NO_SE_GUARDA}</p>} libroId={libroId} inicio={`/?sujeto=${encodeURIComponent(sujetoId)}`}
+        bandeja={`/bandeja?libro=${encodeURIComponent(libroId)}${conArchivos ? `&mes=${meses[meses.length - 1]}` : ''}`} />
+    );
+  }
+
+  const { paso } = vista;
+  const { nombre, corto, hojas } = PASOS[paso];
+  if (vista.tipo === 'resultado') {
+    return (
+      <ResultadoFudo paso={paso} carga={avance[paso].cargas[avance[paso].cargas.length - 1]} salteos={salteos(paso)} encabezado={encabezado} ayuda={ayuda}
+        barra={(ahora) => <BarraDePasos avance={avance} actual={ahora ? paso : null} />}
+        libroId={libroId} seguir={() => seguir(paso)} otroArchivo={() => ir({ tipo: 'subir', paso })} />
+    );
+  }
+
+  const listaDeHojas = (
+    <ul className="fudo-hojas" aria-label={`Hojas del archivo de ${nombre}`}>
+      <li className="fudo-hojas-titulo">{hojas.length === 1 ? 'Hoja' : 'Hojas'}</li>
+      {hojas.map((hoja) => <li key={hoja}>{hoja}{hoja === 'Propinas' && <em> opcional</em>}</li>)}
+    </ul>
+  );
+  const sinArchivo = <button type="button" className="boton boton--secundario" onClick={() => saltear(paso)}>No tengo este archivo</button>;
+  const tarjeta = (subtitulo: string, contenido: ReactNode) => (
+    <section className="tarjeta fudo-tarjeta" aria-labelledby="fudo-subtitulo">
+      <p className="etiqueta">/ Paso {paso + 1} · {nombre} :</p>
+      <h2 className="fudo-subtitulo" id="fudo-subtitulo">{subtitulo}</h2>
+      {contenido}
+      <p className="ayuda">{paso === 0 && vista.tipo === 'subir' ? `${NO_SE_GUARDA} ${NADA_SE_ANOTA}` : NADA_SE_ANOTA}</p>
+    </section>
+  );
 
   return (
-    <div className="formulario">
-      <form action={accion} className="tarjeta">
-        <CamposActivos>
-        <input type="hidden" name="libro_id" value={libroId} />
-
-        <div className="campo">
-          <label htmlFor="fudo-formato">Archivo de Fudo</label>
-          <select id="fudo-formato" name="formato" defaultValue="fudo_ventas" required>
-            <option value="fudo_ventas">Ventas (hojas Ventas, Pagos y Propinas)</option>
-            <option value="fudo_gastos">Gastos (hojas Gastos y Pagos)</option>
-            <option value="fudo_movimientos_caja">Movimientos de caja</option>
-          </select>
-        </div>
-
-        <div className="campo">
-          <label htmlFor="fudo-archivo">Archivo Excel (.xlsx)</label>
-          <input id="fudo-archivo" name="archivo" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required />
-          <p className="ayuda">
-            El importador lee el archivo con reglas fijas, sin IA. Repetir el mismo archivo no duplica nada.
+    <div className="fudo-vista">
+      {encabezado(`Paso ${paso + 1} · ${nombre}`, vista.tipo === 'subir' ? bajadaDeSubida(paso, avance) : undefined)}
+      <BarraDePasos avance={avance} actual={paso} />
+      <AvisosDeSalteo lineas={salteos(paso)} />
+      {vista.tipo === 'equivocado' ? tarjeta(`Este archivo no es el de ${nombre}.`, (
+        <>
+          <p className="fudo-chip"><strong>{vista.archivo}</strong><small>Elegido en el paso {paso + 1} · {nombre}</small></p>
+          <p className="aviso aviso--alerta" role="alert">
+            {vista.mensaje}
+            {PASOS.map(({ formato, nombre: otro }, i) => formato === vista.sugerido && <small key={formato}> El de {otro} va en el paso {i + 1}.</small>)}
           </p>
-        </div>
-
-        <div className="acciones">
-          <button type="submit" className="boton boton--fuego" disabled={enviando}>
-            {enviando ? 'Importando…' : 'Importar archivo'}
-          </button>
-        </div>
-        </CamposActivos>
-      </form>
-
-      {estado.error && (
-        <p className="error" role="alert">{estado.error}</p>
-      )}
-
-      {res && (
-        <section className="tarjeta" aria-live="polite" data-resultado-fudo="true">
-          <p className="etiqueta">/ Resultado de la importación :</p>
-
-          {res.aviso && (
-            <p className="aviso" role="status">{res.aviso}</p>
-          )}
-
-          {!res.repetida && res.ya_importadas > 0 && (
-            res.propuestas > 0 || res.dias_rechazados.length === 0
-          ) && (
-            <p className="aviso" role="status">
-              {res.propuestas === 0
-                ? res.pagos_no_coinciden.length > 0
-                  ? `No entraron propuestas nuevas. ${res.ya_importadas === 1 ? '1 ya estaba y no se volvió a cargar.' : `${res.ya_importadas} ya estaban y no se volvieron a cargar.`}`
-                  : res.formato === 'fudo_gastos'
-                    ? 'Todos los gastos de este archivo ya estaban cargados. No se creó ninguna propuesta nueva.'
-                    : res.formato === 'fudo_movimientos_caja'
-                      ? 'Todos los movimientos de este archivo ya estaban cargados. No se creó ninguna propuesta nueva.'
-                      : 'Todas las ventas de este archivo ya estaban cargadas. No se creó ninguna propuesta nueva.'
-                : `${res.propuestas === 1 ? 'Entró 1 propuesta nueva.' : `Entraron ${res.propuestas} propuestas nuevas.`} ${res.ya_importadas === 1 ? '1 ya estaba y no se volvió a cargar.' : `${res.ya_importadas} ya estaban y no se volvieron a cargar.`}`}
-            </p>
-          )}
-
-          {res.pagos_no_coinciden.length > 0 && (
-            <div className="aviso" role="status">
-              <p>
-                {res.pagos_no_coinciden.length === 1
-                  ? '1 pago no coincide con lo que ya estaba cargado. No se cargó ni se tocó nada: revisalo en Fudo.'
-                  : `${res.pagos_no_coinciden.length} pagos no coinciden con lo que ya estaba cargado. No se cargaron ni se tocó nada: revisalos en Fudo.`}
-              </p>
-              <ul>
-                {res.pagos_no_coinciden.map((item, indice) => (
-                  <li key={`${item.formato}-${item.id ?? ''}-${item.pago_id ?? ''}-${item.fecha}-${indice}`}>
-                    {item.cancelado ? 'Cancelado en Fudo: ' : ''}
-                    {item.tipo === 'gasto' ? 'Gasto' : item.tipo === 'movimiento_caja' ? 'Movimiento' : item.tipo === 'anulacion' ? 'Anulación' : 'Venta'}{' '}
-                    {item.id ? `#${item.id}` : 'sin Id.'}
-                    {item.pago_id ? ` · Pago #${item.pago_id}` : ''} · {formatearFecha(item.fecha)} · {item.medio_pago ?? 'Sin medio de pago'} · {formatearPesos(item.importe_centavos)}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <dl className="resumen">
-            <div><dt>Propuestas creadas</dt><dd className="monto">{res.propuestas}</dd></div>
-            {!res.repetida && res.ya_importadas > 0 && (
-              <div><dt>Ya estaban</dt><dd className="monto">{res.ya_importadas}</dd></div>
-            )}
-            {res.repetida && typeof res.propuestas_anteriores === 'number' && (
-              <div><dt>Importación anterior</dt><dd className="monto">{res.propuestas_anteriores}</dd></div>
-            )}
-            <div><dt>Clasificadas</dt><dd className="monto">{res.clasificadas}</dd></div>
-            {res.pagos_divididos > 0 && (
-              <div><dt>Pagos divididos</dt><dd className="monto">{res.pagos_divididos}</dd></div>
-            )}
-            {res.ventas_canceladas_omitidas > 0 && (
-              <div><dt>Canceladas omitidas</dt><dd className="monto">{res.ventas_canceladas_omitidas}</dd></div>
-            )}
-            {(res.gastos_pendientes_pago ?? 0) > 0 && (
-              <div><dt>Gastos «A pagar» (deuda)</dt><dd className="monto">{res.gastos_pendientes_pago}</dd></div>
-            )}
-            {BigInt(res.total_propinas_centavos || '0') > 0n && (
-              <div><dt>Propinas detectadas</dt><dd className="monto">{formatearPesos(res.total_propinas_centavos)}</dd></div>
-            )}
-          </dl>
-
-          {res.dias_rechazados.length > 0 && (
-            <div className="formulario" role="alert">
-              <p className="error">
-                Rechazamos {res.dias_rechazados.length === 1 ? '1 día' : `${res.dias_rechazados.length} días`} de períodos cerrados.
-              </p>
-              <table className="tabla-fudo">
-                <thead>
-                  <tr>
-                    <th>Fecha</th>
-                    <th className="tabla-num">Renglones</th>
-                    <th>Motivo</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {res.dias_rechazados.map((dia) => (
-                    <tr key={dia.fecha}>
-                      <td>{formatearFecha(dia.fecha)}</td>
-                      <td className="tabla-num monto">{dia.renglones}</td>
-                      <td>{dia.motivo}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {res.medios_pendientes.length > 0 && (
-            <div className="aviso" role="status">
-              <strong>Faltan asignar medios de pago:</strong> {res.medios_pendientes.join(', ')}. El control del cierre queda en Esperando hasta asignarlos.{' '}
-              <Link className="enlace" href={`/configuracion/medios-pago?libro=${encodeURIComponent(libroId)}`}>
-                Ir a Medios de pago
-              </Link>
-            </div>
-          )}
-        </section>
+          {listaDeHojas}
+          <div className="fudo-acciones">
+            <button type="button" className="boton boton--fuego" onClick={() => ir({ tipo: 'subir', paso })}>Elegir otro archivo</button>
+            {sinArchivo}
+          </div>
+        </>
+      )) : (
+        <form onSubmit={(evento) => importar(evento, paso)} aria-busy={ocupado}>
+          <CamposActivos disabled={ocupado}>
+            {tarjeta(`Subí tu exportación de ${nombre}.`, (
+              <>
+                <div className="fudo-zona">
+                  <strong className="fudo-escritorio">Arrastrá tu archivo acá o elegilo desde tu compu.</strong>
+                  <strong className="fudo-movil">Elegí tu archivo.</strong>
+                  <span className="ayuda">Excel de Fudo (.xlsx), hasta 5 MB.</span>
+                  <span className="boton boton--fuego" aria-hidden="true">Elegir archivo</span>
+                  <input key={paso} type="file" aria-label={`Archivo de ${nombre} de Fudo`}
+                    accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    onChange={({ target }) => elegir(target.files?.[0])} />
+                </div>
+                <p className="fudo-elegido" role="status">{archivo && `Elegiste ${archivo.name}`}</p>
+                {error && <p className="aviso aviso--alerta" role="alert">{error}</p>}
+                {listaDeHojas}
+                <div className="fudo-acciones">
+                  <button type="submit" className="boton boton--tinta">{ocupado ? 'Importando…' : `Importar ${corto}`}</button>
+                  {sinArchivo}
+                  {paso > 0 && (
+                    <button type="button" className="boton boton--secundario" onClick={() => volverA((paso - 1) as Paso)}>Volver a {PASOS[paso - 1].corto}</button>
+                  )}
+                </div>
+              </>
+            ))}
+          </CamposActivos>
+        </form>
       )}
     </div>
   );

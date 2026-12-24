@@ -82,10 +82,11 @@ test('R1.1 · ensaya el cierre de noviembre con Fudo inventado, mide tiempos y b
     expect(res.status()).toBe(200);
     return await res.json() as unknown[];
   };
-  async function subir(formato: string, nombreArchivo: string, propuestas: number) {
-    await page.getByLabel('Archivo de Fudo').selectOption(formato);
-    await page.getByLabel('Archivo Excel (.xlsx)').setInputFiles(archivo(nombreArchivo));
-    await page.getByRole('button', { name: 'Importar archivo' }).click();
+  async function subir(paso: string, nombreArchivo: string, propuestas: number) {
+    const entrada = page.getByLabel(`Archivo de ${paso} de Fudo`);
+    await expect(entrada).toBeEnabled(); // setInputFiles no espera a que el campo se active.
+    await entrada.setInputFiles(archivo(nombreArchivo));
+    await page.getByRole('button', { name: `Importar ${paso.toLowerCase()}`, exact: true }).click();
     await expect(page.locator('[data-resultado-fudo="true"] dl dd').first()).toHaveText(String(propuestas));
   }
   async function resolverBotones(nombreBoton: string) {
@@ -113,17 +114,20 @@ test('R1.1 · ensaya el cierre de noviembre con Fudo inventado, mide tiempos y b
 
   await medir('importacion', async () => {
     await page.goto(`/importar/fudo?libro=${n.libro_id}`);
-    await expect(page.getByRole('heading', { name: 'Importar Fudo' })).toBeVisible();
-    await subir('fudo_ventas', 'ventas-noviembre-ejemplo.xlsx', 40);
+    await expect(page.getByRole('heading', { name: 'Paso 1 · Ventas' })).toBeVisible();
+    await subir('Ventas', 'ventas-noviembre-ejemplo.xlsx', 40);
     await expect(page.locator('[data-resultado-fudo="true"]')).toContainText('Faltan asignar medios de pago');
-    await subir('fudo_gastos', 'gastos-noviembre-ejemplo.xlsx', 8);
-    await subir('fudo_movimientos_caja', 'movimientos-caja-noviembre-ejemplo.xlsx', 1);
+    await page.getByRole('button', { name: 'Seguir: gastos' }).click();
+    await subir('Gastos', 'gastos-noviembre-ejemplo.xlsx', 8);
+    await page.getByRole('button', { name: 'Seguir: movimientos de caja' }).click();
+    await subir('Movimientos de caja', 'movimientos-caja-noviembre-ejemplo.xlsx', 1);
 
     // G4: reimportar el mismo .xlsx desde la UI no duplica propuestas ni asientos.
     const antesPropuestas = (await pendientes()).length;
     const antesAsientos = (await asientos()).length;
     expect(antesPropuestas).toBe(40 + 8 + 1);
-    await subir('fudo_ventas', 'ventas-noviembre-ejemplo.xlsx', 0);
+    await page.goto(`/importar/fudo?libro=${n.libro_id}`);
+    await subir('Ventas', 'ventas-noviembre-ejemplo.xlsx', 0);
     const repetido = page.locator('[data-resultado-fudo="true"]');
     await expect(repetido).toContainText(/ya se importó/i);
     await expect(repetido).toContainText('Importación anterior');
@@ -279,13 +283,15 @@ test('R1.1 · ensaya el cierre de noviembre con Fudo inventado, mide tiempos y b
   libroCerrado.getWorksheet('Movimientos de caja')!.getCell('A5').value = 'M-20261129-01';
   libroCerrado.getWorksheet('Movimientos de caja')!.getCell('B5').value = '29/11/2026';
   await page.goto(`/importar/fudo?libro=${n.libro_id}`);
-  await page.getByLabel('Archivo de Fudo').selectOption('fudo_movimientos_caja');
-  await page.getByLabel('Archivo Excel (.xlsx)').setInputFiles({
+  await page.getByRole('button', { name: 'No tengo este archivo' }).click();
+  await expect(page.getByRole('heading', { name: 'Paso 2 · Gastos' })).toBeVisible();
+  await page.getByRole('button', { name: 'No tengo este archivo' }).click();
+  await page.getByLabel('Archivo de Movimientos de caja de Fudo').setInputFiles({
     name: 'movimientos-mes-cerrado.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: Buffer.from(await libroCerrado.xlsx.writeBuffer()),
   });
-  await page.getByRole('button', { name: 'Importar archivo' }).click();
+  await page.getByRole('button', { name: 'Importar movimientos de caja' }).click();
   const resultadoCerrado = page.locator('[data-resultado-fudo="true"]');
   await expect(resultadoCerrado.locator('dl dd').first()).toHaveText('0');
   await expect(resultadoCerrado).toContainText('períodos cerrados');

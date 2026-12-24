@@ -156,4 +156,8 @@ probar_control plan-cuentas-sin-ocultar-item 'Plan de cuentas · fijo en Configu
 probar_control plan-cuentas-grupo-activo-sin-hijas 'Plan de cuentas · grupo activo con todas sus hijas desactivadas' 'Un grupo activo con todas sus hijas desactivadas sigue visible con Sin cuentas.'
 probar_control plan-cuentas-acciones-solo-lectura 'Plan de cuentas · cambio de empresa y solo lectura' 'En solo lectura tampoco aparecen botones en el detalle.'
 probar_control plan-cuentas-acciones-protegida 'Plan de cuentas · árbol, búsqueda, detalle y Libro mayor en claro y oscuro' 'Una cuenta mínima protegida no ofrece Renombrar ni Desactivar.'
+probar_control fudo-pasos-solo-lectura '310 · Con solo ver' 'Sin permiso para confirmar no aparece la subida.'
+probar_control fudo-pasos-salteo-ya-importado '310 · Saltear algo ya importado' 'Saltear Ventas ya importadas para el mes no avisa que faltan.'
+probar_control fudo-pasos-archivo-equivocado '310 · Un archivo equivocado' 'El archivo de otro paso dice en cuál va.'
+probar_control fudo-pasos-clave-nueva '310 · Si se corta la conexión' 'Reintentar tras un corte devuelve la misma importación.'
 comprobar_arbol_limpio

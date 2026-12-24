@@ -1,0 +1,11 @@
+--- a/apps/web/app/importar/fudo/formulario.tsx
++++ b/apps/web/app/importar/fudo/formulario.tsx
+@@ -157,7 +157,7 @@
+           <p className="fudo-chip"><strong>{vista.archivo}</strong><small>Elegido en el paso {paso + 1} · {nombre}</small></p>
+           <p className="aviso aviso--alerta" role="alert">
+             {vista.mensaje}
+-            {PASOS.map(({ formato, nombre: otro }, i) => formato === vista.sugerido && <small key={formato}> El de {otro} va en el paso {i + 1}.</small>)}
++            {PASOS.map(({ formato, nombre: otro }, i) => formato === vista.sugerido && <small key={formato}> El de {otro} va en el paso {i}.</small>)}
+           </p>
+           {listaDeHojas}
+           <div className="fudo-acciones">

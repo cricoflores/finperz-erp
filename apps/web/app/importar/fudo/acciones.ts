@@ -1,16 +1,13 @@
 'use server';
 
 import { ErrorOperacion, importarFudo } from '@finperz/motor';
-import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { leerPersona } from '../../../auth/sesion';
 
-export type DiaRechazado = {
-  fecha: string;
-  renglones: number;
-  motivo: string;
-};
+export type FormatoFudo = 'fudo_ventas' | 'fudo_gastos' | 'fudo_movimientos_caja';
+
+export type DiaRechazado = { fecha: string; renglones: number; motivo: string };
 
 export type PagoNoCoincide = {
   formato: string;
@@ -30,13 +27,11 @@ export type ResultadoImportacionFudo = {
   propuestas_anteriores?: number;
   ya_importadas: number;
   pagos_no_coinciden: PagoNoCoincide[];
-  clasificadas: number;
   repetida: boolean;
   aviso?: string;
   dias_rechazados: DiaRechazado[];
-  medios_nuevos: string[];
   medios_pendientes: string[];
-  medios_detectados: string[];
+  meses_archivo: string[];
   ventas_canceladas_omitidas: number;
   cortesias_omitidas: number;
   pagos_divididos: number;
@@ -44,46 +39,48 @@ export type ResultadoImportacionFudo = {
   gastos_pendientes_pago?: number;
 };
 
-export type EstadoImportacionFudo = {
-  error?: string;
-  resultado?: ResultadoImportacionFudo;
+/** `equivocado`: el archivo es de otro paso (`sugerido`) o no parece ser de Fudo (`sugerido: null`). */
+export type RespuestaImportarFudo =
+  | { resultado: ResultadoImportacionFudo; cuando: string }
+  | { error: string; equivocado?: { sugerido: FormatoFudo | null } };
+
+const hojaPrincipal: Record<FormatoFudo, string> = {
+  fudo_ventas: 'Ventas', fudo_gastos: 'Gastos', fudo_movimientos_caja: 'Movimientos de caja',
 };
 
-const formatosValidos = new Set(['fudo_ventas', 'fudo_gastos', 'fudo_movimientos_caja']);
-
-export async function importarArchivoFudo(_: EstadoImportacionFudo, campos: FormData): Promise<EstadoImportacionFudo> {
+export async function importarArchivoFudo(
+  archivo: File, pedido: { libro_id: string; formato: FormatoFudo }, clave: string,
+): Promise<RespuestaImportarFudo> {
   const persona = await leerPersona();
   if (!persona) redirect('/entrar');
-
-  const libroId = String(campos.get('libro_id') ?? '');
-  const formato = String(campos.get('formato') ?? '');
-  const archivo = campos.get('archivo');
-
-  if (!formatosValidos.has(formato)) {
+  if (!Object.hasOwn(hojaPrincipal, pedido.formato)) {
     return { error: 'Elegí el tipo de archivo de Fudo (Ventas, Gastos o Movimientos de caja).' };
   }
-  if (!(archivo instanceof File) || archivo.size === 0) {
-    return { error: 'Elegí un archivo Excel (.xlsx) exportado de Fudo.' };
-  }
-  if (archivo.size > 5_000_000) {
-    return { error: 'El archivo supera el límite de 5 MB.' };
-  }
+  if (!(archivo instanceof File) || archivo.size === 0) return { error: 'Elegí un archivo Excel (.xlsx) exportado de Fudo.' };
+  if (archivo.size > 5_000_000) return { error: 'El archivo supera el límite de 5 MB.' };
 
-  const bytes = Buffer.from(await archivo.arrayBuffer());
   try {
-    const resultado = await importarFudo(persona, randomUUID(), {
-      libro_id: libroId,
-      formato,
+    // G4: la clave la manda la pantalla y se repite al reintentar; así un corte de red no importa dos veces.
+    const resultado = await importarFudo(persona, clave, {
+      libro_id: pedido.libro_id,
+      formato: pedido.formato,
       nombre_archivo: archivo.name || 'fudo.xlsx',
-      contenido_base64: bytes.toString('base64'),
+      contenido_base64: Buffer.from(await archivo.arrayBuffer()).toString('base64'),
     }) as unknown as ResultadoImportacionFudo;
-    revalidatePath('/configuracion/medios-pago');
-    return { resultado };
+    for (const ruta of ['/importar/fudo', '/bandeja', '/configuracion/medios-pago', '/']) revalidatePath(ruta);
+    const cuando = new Intl.DateTimeFormat('es-AR', {
+      timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).format(new Date()).replace(', ', ' a las ');
+    return { resultado, cuando };
   } catch (error) {
-    if (error instanceof ErrorOperacion) {
-      if (error.codigo === 'sin_sesion') redirect('/entrar');
-      return { error: error.message };
+    if (!(error instanceof ErrorOperacion)) {
+      return { error: 'No pudimos importar el archivo. Revisá que sea un .xlsx de Fudo y probá de nuevo.' };
     }
-    return { error: 'No pudimos importar el archivo. Revisá que sea un .xlsx de Fudo y probá de nuevo.' };
+    if (error.codigo === 'sin_sesion') redirect('/entrar');
+    if (error.formatoSugerido) return { error: error.message, equivocado: { sugerido: error.formatoSugerido } };
+    if (error.message.includes(`debe incluir la hoja "${hojaPrincipal[pedido.formato]}"`)) {
+      return { error: 'Este archivo no parece ser de Fudo. Revisá cuál exportaste.', equivocado: { sugerido: null } };
+    }
+    return { error: error.message };
   }
 }

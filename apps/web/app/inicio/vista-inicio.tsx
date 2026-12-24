@@ -459,7 +459,7 @@ export function InicioModular({
             <h2>Todavía no hay ventas de Fudo cargadas para {mesTexto}.</h2>
             <p className="ayuda">Cuando las importes, acá aparecen las ventas, el resultado, las propinas, el ticket promedio y los repartos del mes.</p>
             <div className="acciones">
-              <Link className="boton boton--tinta" href={`/importar/fudo?libro=${encodeURIComponent(inicio.libro_id)}`}>
+              <Link className="boton boton--tinta" href={`/importar/fudo?libro=${encodeURIComponent(inicio.libro_id)}&mes=${inicio.mes}`}>
                 Importar ventas de Fudo
               </Link>
             </div>

@@ -1,0 +1,11 @@
+--- a/apps/web/app/importar/fudo/pasos.ts
++++ b/apps/web/app/importar/fudo/pasos.ts
+@@ -83,7 +83,7 @@
+ /** «Sin …» de los pasos salteados, salvo que ese archivo ya se haya importado para el mes. */
+ export function avisosDeSalteo(avance: AvancePaso[], hasta: number, meses: string[], yaImportado: YaImportado): string[] {
+   return PASOS.filter(({ formato }, i) => i < hasta && estadoDe(avance[i]) === 'salteado'
+-    && !meses.every((mes) => yaImportado?.formatos_por_mes[mes]?.includes(formato))).map(({ sin }) => sin);
++    && !(meses.length < 0 && meses.every((mes) => yaImportado?.formatos_por_mes[mes]?.includes(formato)))).map(({ sin }) => sin);
+ }
+ 
+ export function bajadaDeSubida(paso: Paso, avance: AvancePaso[]): string {
