@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { cookies } from 'next/headers';
+import { leerPersona } from '../auth/sesion';
+import { BotonMisFinanzas } from './boton-mis-finanzas';
 import { SelectorDeTema } from './tema';
 import { cookieTema, type Tema } from './preferencia';
 
@@ -12,13 +14,14 @@ export async function Disposicion({ children, vista, menu }: {
   vista: 'acceso' | 'bienvenida' | 'recorrido';
   menu?: ReactNode;
 }) {
-  const tema = await leerTema();
+  const [tema, persona] = await Promise.all([leerTema(), leerPersona()]);
   return (
     <div className={`marco marco--${vista}`}>
       <div className="panel">
         <header className="cabecera">
           <span className="marca">finperz</span>
           <div className="cabecera-cuenta">
+            {persona && <BotonMisFinanzas />}
             {vista === 'recorrido' && (
               <form method="post" action="/acceso/salir">
                 <button className="boton boton--secundario boton--chico">Salir</button>

@@ -21,17 +21,17 @@ async function leerTextosYAtributos(page: import('@playwright/test').Page) {
   });
 }
 
-test('R1b · Mis finanzas: botón flotante, activación explícita (no en GET), saldos iniciales, tres secciones, sin códigos ni vocabulario contable, chat G8 y presupuesto 80%/100%', async ({ page }) => {
-  // Sin sesión, en /entrar NO aparece el botón flotante de Mis finanzas.
+test('R1b · Mis finanzas: enlace de la cabecera, activación explícita (no en GET), saldos iniciales, tres secciones, sin códigos ni vocabulario contable, chat G8 y presupuesto 80%/100%', async ({ page }) => {
+  // Sin sesión, en /entrar NO aparece el enlace de la cabecera de Mis finanzas.
   await page.goto('/entrar');
-  await expect(page.getByRole('link', { name: 'Mis finanzas' }), 'Sin sesión no debe verse el botón flotante de Mis finanzas.').toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Mis finanzas' }), 'Sin sesión no debe verse el enlace de la cabecera de Mis finanzas.').toHaveCount(0);
 
   // Ingresa una persona con segundo factor (aal2).
   const usuario = await completarIngreso(page);
 
-  // Botón flotante visible en la app para la persona autenticada.
+  // Enlace de la cabecera visible en la app para la persona autenticada.
   const botonFlotante = page.getByRole('link', { name: 'Mis finanzas' });
-  await expect(botonFlotante, 'El botón flotante Mis finanzas debe ser visible para la persona autenticada.').toBeVisible();
+  await expect(botonFlotante, 'El enlace de la cabecera Mis finanzas debe ser visible para la persona autenticada.').toBeVisible();
   await botonFlotante.click();
   await expect(page).toHaveURL('/mis-finanzas');
 

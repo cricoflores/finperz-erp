@@ -279,7 +279,7 @@ test('Sucursales y turnos · dueño: alta, edición, baja, horarios, cajas, erro
         await control.focus();
         const tapado = await control.evaluate((el) => {
           const rect = el.getBoundingClientRect();
-          const boton = document.querySelector('.boton-flotante-finanzas')?.getBoundingClientRect();
+          const boton = document.querySelector('.cabecera-finanzas')?.getBoundingClientRect();
           const visible = rect.top >= 0 && rect.bottom <= window.innerHeight && rect.left >= 0 && rect.right <= window.innerWidth;
           const cruza = boton ? !(rect.right <= boton.left || rect.left >= boton.right || rect.bottom <= boton.top || rect.top >= boton.bottom) : false;
           return { visible, cruza };

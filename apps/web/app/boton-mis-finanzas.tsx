@@ -9,7 +9,7 @@ export function BotonMisFinanzas() {
     return null;
   }
   return (
-    <Link href="/mis-finanzas" className="boton-flotante-finanzas">
+    <Link href="/mis-finanzas" className="boton boton--secundario boton--chico cabecera-finanzas">
       Mis finanzas
     </Link>
   );

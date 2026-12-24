@@ -8,6 +8,7 @@ import {
   esClaveMenuOcultable, esGrupoMenu, SECCIONES_MENU,
   type DefinicionGrupoMenu, type DefinicionItemMenu, type DefinicionNodoMenu,
 } from './menu-catalogo';
+import { VersionYCambios } from './panel-cambios';
 
 type DestinoProximo = {
   clave: string;
@@ -334,7 +335,7 @@ export function MenuLateral({
   useEffect(() => {
     if (!abierto) return;
     const alEscape = (evento: KeyboardEvent) => {
-      if (evento.key === 'Escape' && !evento.defaultPrevented) setAbierto(false);
+      if (evento.key === 'Escape' && !evento.defaultPrevented && !document.querySelector('dialog[open]')) setAbierto(false);
     };
     document.addEventListener('keydown', alEscape);
     return () => document.removeEventListener('keydown', alEscape);
@@ -461,6 +462,7 @@ export function MenuLateral({
             </section>
           );
         })}
+        <VersionYCambios />
       </nav>
     </aside>
   );
