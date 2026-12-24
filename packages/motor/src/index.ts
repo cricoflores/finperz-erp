@@ -3354,9 +3354,11 @@ export function fijarToleranciaDesvioMp(usuario: ActorOperacion, clave: unknown,
   });
 }
 
+type DetalleDesvioMp = Record<string, unknown> & { propinas_mp_centavos: string };
+
 export type AvisoDesvioMp = {
-  fecha: string; billetera_id: string; billetera: string; resultado: string; mensaje: string; monto_centavos: string;
-  detalle: Record<string, unknown>;
+  fecha: string; billetera_id: string; billetera: string; canal: string; resultado: string; mensaje: string; monto_centavos: string;
+  detalle: DetalleDesvioMp;
 };
 
 export function consultarDesvioMp(usuario: ActorOperacion, libro: string, mes: string, billetera?: string | null) {
@@ -3367,7 +3369,7 @@ export function consultarDesvioMp(usuario: ActorOperacion, libro: string, mes: s
   return comoUsuario(usuario, async (tx) => {
     const consulta = await sql<{ desvio: {
       libro_id: string; mes: string; tolerancia_centavos: string; avisos: AvisoDesvioMp[];
-      sin_aviso: { fecha: string; billetera_id: string; billetera: string; detalle: Record<string, unknown> }[];
+      sin_aviso: { fecha: string; billetera_id: string; billetera: string; canal: string; detalle: DetalleDesvioMp }[];
     } }>`
       select public.consultar_desvio_mp(${libroId}::uuid, ${`${periodo}-01`}::date, ${billeteraId}::uuid) as desvio
     `.execute(tx);
