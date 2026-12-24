@@ -2337,8 +2337,10 @@ export async function importarFudo(usuario: ActorOperacion, clave: unknown, entr
     filas: resumen.movimientos.map((m) => filaImportacionFudo(m, false)),
     cancelados: resumen.cancelados.map((m) => filaImportacionFudo(m, true)),
   });
-  const diasRechazados = (respuesta as { dias_rechazados?: { fecha: string }[] }).dias_rechazados ?? [];
-  const fechasRechazadas = new Set(diasRechazados.map((dia) => dia.fecha));
+  const { dias_rechazados: diasRechazados = [], dias_anteriores_inicio: diasAnteriores = [], filas_anteriores_inicio: filasAnteriores = 0 } = respuesta as {
+    dias_rechazados?: { fecha: string }[]; dias_anteriores_inicio?: Record<string, unknown>[]; filas_anteriores_inicio?: number;
+  };
+  const fechasRechazadas = new Set([...diasRechazados, ...diasAnteriores].map((dia) => dia.fecha));
   const mesesArchivo = [...new Set(resumen.movimientos
     .filter((m) => !fechasRechazadas.has(m.fecha))
     .map((m) => m.fecha.slice(0, 7)))].sort();
@@ -2350,6 +2352,8 @@ export async function importarFudo(usuario: ActorOperacion, clave: unknown, entr
   return {
     ...respuesta,
     meses_archivo: mesesArchivo,
+    dias_anteriores_inicio: diasAnteriores,
+    filas_anteriores_inicio: filasAnteriores,
     ya_importadas: datos.ya_importadas ?? 0,
     pagos_no_coinciden: datos.pagos_no_coinciden ?? [],
     medios_detectados: [...resumen.mediosDetectados],

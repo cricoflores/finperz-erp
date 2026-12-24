@@ -6,15 +6,16 @@
 .pasos.fudo-pasos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .fudo-pasos .nombre-del-paso { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); overflow-wrap: normal; }
 .pasos.fudo-pasos .hecho .segmento { background: var(--fuego); opacity: .55; }
-.fudo-pasos .salteado .segmento, .fudo-pasos .cerrado .segmento { background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 10px); }
+.fudo-pasos .salteado .segmento, .fudo-pasos .cerrado .segmento, .fudo-pasos .anterior .segmento { background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 10px); }
 .fudo-marca { justify-self: start; padding: 1px 6px; border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--ink-muted); font: 500 .625rem/1rem var(--font-mono); letter-spacing: .05em; text-transform: uppercase; }
 .hecho .fudo-marca, .fudo-marca--hecho { border-color: var(--fuego-text); color: var(--fuego-text); }
-.actual .fudo-marca, .fudo-marca--cerrado { border-color: var(--ink); color: var(--ink); }
+.actual .fudo-marca, .fudo-marca--cerrado, .fudo-marca--anterior { border-color: var(--ink); color: var(--ink); }
 .salteado .fudo-marca, .fudo-marca--salteado { border-style: dashed; }
 .fudo-tarjeta, .fudo-vista .aviso { max-inline-size: 760px; }
 .fudo-tarjeta { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 .fudo-tarjeta .etiqueta { margin: 0; }
 .fudo-subtitulo { margin: 0; font-size: 1.25rem; font-weight: 400; line-height: 1.3; }
+.fudo-subtitulo + p { margin: 0; }
 .fudo-vista .aviso p { margin: 0; }
 .fudo-vista .aviso p + p { margin-block-start: var(--space-2); }
 .fudo-vista .aviso ul { margin: var(--space-2) 0 0; padding-inline-start: var(--space-4); overflow-wrap: anywhere; }
@@ -71,7 +72,7 @@ form .fudo-acciones, .fudo-hojas + .fudo-acciones { padding-block-start: var(--s
   .fudo-pasos .nombre-del-paso, .pasos.fudo-pasos .actual .nombre-del-paso { display: flex; font-size: .625rem; line-height: .875rem; letter-spacing: .02em; }
   .fudo-pasos .fudo-marca { padding-inline: 4px; font-size: .5625rem; line-height: .8125rem; letter-spacing: 0; }
   .fudo-filas li { grid-template-columns: minmax(0, 1fr) auto; }
-  .fudo-cantidad, .fudo-filas .fudo-marca--cerrado { grid-column: 1 / -1; }
+  .fudo-cantidad, .fudo-filas .fudo-marca--cerrado, .fudo-filas .fudo-marca--anterior { grid-column: 1 / -1; }
 }
 @media (max-width: 640px) {
   .fudo-escritorio { display: none; }
@@ -82,5 +83,5 @@ form .fudo-acciones, .fudo-hojas + .fudo-acciones { padding-block-start: var(--s
   .fudo-dias thead { display: none; }
   .fudo-dias tr { padding-block: var(--space-2); border-block-end: 1px solid var(--line); }
   .fudo-dias td, .fudo-dias td.tabla-num { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; border: 0; text-align: end; }
-  .fudo-dias td::before { content: attr(data-etiqueta); color: var(--ink-muted); font: 500 .6875rem/1.25rem var(--font-mono); text-transform: uppercase; }
+  .fudo-dias td::before { flex: none; content: attr(data-etiqueta); color: var(--ink-muted); font: 500 .6875rem/1.25rem var(--font-mono); text-transform: uppercase; }
 }

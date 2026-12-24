@@ -2,12 +2,12 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { formatearCentavos } from '../../formato-dinero';
 import {
-  PASOS, contar, diasRechazados, estadoDe, fechasCortas, lineasFuera, pasoParaVolver, propinasDe, propuestasDe, textoMesCerrado,
+  PASOS, contar, diasDe, estadoDe, fechasCortas, lineasFuera, pasoParaVolver, propinasDe, propuestasDe, textoMesCerrado,
   type AvancePaso, type Paso, type YaImportado,
 } from './pasos';
 import { AvisosDeSalteo, EnlaceMedios } from './piezas';
 
-const ESTADOS = { hecho: 'Hecho', salteado: 'Salteado', cerrado: 'No entró por mes cerrado', pendiente: 'Pendiente' } as const;
+const ESTADOS = { hecho: 'Hecho', salteado: 'Salteado', cerrado: 'No entró por mes cerrado', anterior: 'Anterior al inicio', pendiente: 'Pendiente' } as const;
 
 export function ResumenFudo({ avance, salteos, yaImportado, encabezado, ayuda, volverA, libroId, inicio, bandeja }: {
   avance: AvancePaso[]; salteos: string[]; yaImportado: YaImportado; encabezado: (texto: string, bajada: string) => ReactNode;
@@ -17,9 +17,10 @@ export function ResumenFudo({ avance, salteos, yaImportado, encabezado, ayuda, v
   const total = avance.reduce((suma, paso) => suma + propuestasDe(paso), 0);
   const propinas = cargas.reduce((suma, { resultado }) => suma + propinasDe(resultado), 0n);
   const noCoinciden = cargas.reduce((suma, { resultado }) => suma + resultado.pagos_no_coinciden.length, 0);
-  const fuera = avance.map((paso) => diasRechazados(paso.cargas));
+  const fuera = avance.map((paso) => diasDe(paso.cargas, 'dias_rechazados'));
+  const previos = avance.map((paso) => diasDe(paso.cargas, 'dias_anteriores_inicio'));
   const hayFuera = fuera.some((dias) => dias.length > 0);
-  const nadaPorCierre = total === 0 && avance.some((paso) => estadoDe(paso) === 'cerrado') && !avance.some((paso) => estadoDe(paso) === 'hecho');
+  const nadaEntro = total === 0 && avance.some((paso) => ['cerrado', 'anterior'].includes(estadoDe(paso))) && !avance.some((paso) => estadoDe(paso) === 'hecho');
   // Lo pendiente real del libro: un archivo repetido no lo informa, y acá se nombra una sola vez.
   const medios = cargas.length === 0 ? [] : yaImportado?.medios_pendientes ?? [...new Set(cargas.flatMap(({ resultado }) => resultado.medios_pendientes))];
   const volver = pasoParaVolver(avance);
@@ -36,7 +37,7 @@ export function ResumenFudo({ avance, salteos, yaImportado, encabezado, ayuda, v
   return (
     <div className="fudo-vista">
       {encabezado('Resumen final', total > 0 ? 'Nada se anotó en el libro diario: todo está en la bandeja para revisar y confirmar.'
-        : nadaPorCierre ? 'No se anotó nada de este archivo.' : 'Nada se anotó en el libro diario.')}
+        : nadaEntro ? 'No se anotó nada de este archivo.' : 'Nada se anotó en el libro diario.')}
       <section className="tarjeta fudo-tarjeta" aria-label="Lo que entró en cada paso">
         <ul className="fudo-filas">
           {PASOS.map(({ nombre }, i) => {
@@ -48,12 +49,14 @@ export function ResumenFudo({ avance, salteos, yaImportado, encabezado, ayuda, v
                 <span className={`fudo-marca fudo-marca--${estado}`}>{ESTADOS[estado]}</span>
                 <span className="fudo-cantidad"><strong>{cantidad}</strong> {contar(cantidad, 'propuesta', 'propuestas')}</span>
                 {estado === 'hecho' && fuera[i].length > 0 && <small>Quedó afuera por mes cerrado: {fechasCortas(fuera[i])}.</small>}
+                {previos[i].length > 0 && <small>Quedó afuera por ser anterior al inicio: {fechasCortas(previos[i])}.</small>}
               </li>
             );
           })}
         </ul>
       </section>
-      <AvisosDeSalteo lineas={[...(hayFuera ? [textoMesCerrado(fuera.flat())] : []), ...(nadaPorCierre ? [] : salteos)]} />
+      <AvisosDeSalteo lineas={[...(hayFuera ? [textoMesCerrado(fuera.flat())] : []),
+        ...(previos.some((dias) => dias.length > 0) ? ['Las filas anteriores al inicio del libro no se importaron: quedan cubiertas por los saldos de apertura.'] : []), ...(nadaEntro ? [] : salteos)]} />
       <section className="tarjeta fudo-tarjeta fudo-total" aria-label="Total">
         <div>
           <p className="etiqueta">/ Total de esta carga :</p>
@@ -69,7 +72,7 @@ export function ResumenFudo({ avance, salteos, yaImportado, encabezado, ayuda, v
         <h2 className="etiqueta" id="fudo-falta">/ Qué falta resolver :</h2>
         {total === 0 && falta.length === 1 ? <p className="ayuda">{falta[0]}</p> : <ol className="fudo-falta">{falta.map((item, i) => <li key={i}>{item}</li>)}</ol>}
       </section>
-      {!nadaPorCierre && ayuda}
+      {!nadaEntro && ayuda}
     </div>
   );
 }
