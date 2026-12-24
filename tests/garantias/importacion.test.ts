@@ -395,7 +395,7 @@ const protecciones: {
 }[] = [
   {
     nombre: 'G4 · el mismo archivo no entra dos veces en el mismo libro',
-    quitar: (tx) => tx`alter table public.importaciones drop constraint importaciones_huella_unica`,
+    quitar: (tx) => tx`drop index public.importaciones_huella_unica`,
     comprobar: (tx) => rechaza(tx, (sp) => sp`insert into public.importaciones
       (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas, importado_por, actor_tipo, canal)
       select libro_id, formato, huella, 'otro-nombre.csv', cuenta_origen_id, filas, importado_por, actor_tipo, canal

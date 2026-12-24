@@ -4,6 +4,16 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.7 — 24/12/2026
+
+Fudo: las filas anteriores al inicio del libro se saltean y se avisan, sin frenar el resto del archivo (ficha #331, PR #337).
+
+### Importar Fudo
+- En Ventas, Gastos y Movimientos de caja, las filas con fecha anterior al inicio del libro ya no frenan el archivo: se saltean, no se cargan y el resto sigue igual (ficha #331, PR #337).
+- El resultado avisa cuántas filas quedaron afuera, de qué días y cuánto suman en pesos, con el texto «quedan cubiertas por los saldos de apertura», separado del aviso de mes cerrado (ficha #331, PR #337).
+- Si todo el archivo es anterior al inicio del libro, se avisa con claridad, sin error, no se crea ninguna propuesta y no se registra la importación (ficha #331, PR #337).
+- Repetir el mismo archivo conserva el aviso (ficha #331, PR #337).
+
 ## 0.0.6 — 24/12/2026
 
 Versión visible en la app, «Mis finanzas» en la cabecera y retoques del Plan de cuentas (ficha #327).
