@@ -607,7 +607,7 @@ test('9 · G5 permisos y controles negativos (RLS en medios_pago y huella única
     await expect(intentarDuplicar()).rejects.toThrow();
     await tx`rollback to savepoint antes_duplicado`;
 
-    await tx`alter table public.importaciones drop constraint importaciones_huella_unica`;
+    await tx`drop index public.importaciones_huella_unica`;
     await expect(intentarDuplicar()).resolves.toBeDefined();
   });
 });
