@@ -414,6 +414,21 @@ test('«Mis finanzas» activada antes de abrir: la inversión que nunca entró s
       expect(await ver(tx, n, con(cambio))).toMatchObject({ puede_confirmar: true });
     }, (tx) => cambiar(tx, SIN_ENTRAR, "and a.tipo <> 'apertura'", 'and false'));
   }
+  // Cuenta por cuenta: los dos préstamos entran aunque no cambien, cada uno de su lado contra Patrimonio inicial.
+  await enTransaccionDePrueba(async (tx) => {
+    const m = await personal(tx, n);
+    const prestamos = (b: typeof aperturaVieja | typeof cambio) => ({ ...con(b), otras: [...con(b).otras, { cuenta_codigo: PRESTADO, centavos: $(15_000) }] });
+    await pedir(tx, n, 'abrir_libro', { libro_id: n.libro, ...prestamos(aperturaVieja) });
+    await adelantar(tx, n, prestamos(cambio));
+    expect((await ajustes(tx, m)).map((a) => a.renglones)).toEqual([
+      [[m.inversion, 342_000, 0], [m.patrimonio, 0, 342_000]], [[m.prestamo, 40_000, 0], [m.patrimonio, 0, 40_000]], [[m.patrimonio, 15_000, 0], [m.deuda, 0, 15_000]]]);
+  });
+  // Si el saldo esperado es negativo, bloquea.
+  await enTransaccionDePrueba(async (tx) => {
+    await preparar(tx);
+    await rechaza(tx, n, con({ ...cambio, otras: [...cambio.otras.slice(0, 2), { cuenta_codigo: PROVEEDORES, centavos: $(900_000) }] }), 'espejo_negativo',
+      'Con estos saldos, tu inversión o un préstamo con el negocio quedaría negativo en «Mis finanzas». Revisá los saldos iniciales.');
+  });
   // Un aporte y un retiro que cargó el contador esperan la confirmación del titular: el ajuste no los da por hechos.
   await enTransaccionDePrueba(async (tx) => {
     const m = await preparar(tx);

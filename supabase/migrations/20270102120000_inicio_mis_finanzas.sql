@@ -25,8 +25,8 @@ returns void language sql set search_path = '' as $$
 $$;
 
 -- Quien activó «Mis finanzas» antes de abrir el negocio tiene la cuenta en cero, sin ningún asiento: ese saldo todavía no entró y el
--- ajuste lo lleva completo. No vale si el negocio tiene un movimiento que falta en el libro personal: el ajuste lo taparía.
--- Los aportes y préstamos con propuesta pendiente no molestan: el saldo esperado no los cuenta hasta que se confirman.
+-- ajuste lo lleva completo, cuenta por cuenta y aunque ese préstamo no cambie. No vale si el negocio tiene un movimiento vigente que no
+-- pasó por una operación vinculada: el ajuste lo taparía. Las vinculadas pendientes no molestan: el saldo esperado ya las resta.
 create function finperz_privado.espejo_sin_entrar(p_libro uuid, p_cuenta uuid, p_rol text)
 returns boolean language sql stable set search_path = '' as $$
   select not exists (select 1 from public.renglones where cuenta_id = p_cuenta) and not exists (
@@ -35,8 +35,7 @@ returns boolean language sql stable set search_path = '' as $$
         when 'prestamos_a_negocios' then 'deudas_socios' else 'socios' end)).id
       and a.tipo <> 'apertura' and a.apertura_complementada_id is null and a.revierte_a is null
       and not exists (select 1 from public.asientos rev where rev.revierte_a = a.id)
-      and not exists (select 1 from public.operaciones_vinculadas ov where ov.asiento_negocio_id = a.id
-        and ov.estado_espejo in ('sin_libro_personal', 'pendiente_personal')));
+      and not exists (select 1 from public.operaciones_vinculadas ov where ov.asiento_negocio_id = a.id));
 $$;
 
 -- Qué impide ajustar. A quien no es titular del libro personal no se le dice nada de ese libro, ni siquiera que existe.
