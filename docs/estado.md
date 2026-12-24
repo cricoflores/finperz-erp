@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 24/12/2026, después de mergear #317.
+- **Actualizado:** 24/12/2026, después de mergear #320.
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -19,6 +19,7 @@
 ## Mergeado el 24/12
 | Qué | Issue | PR | Commit en `main` |
 |---|---|---|---|
+| Versión 0.0.3 y estado al 24/12/2026 tras #317 (solo docs) | — | #320 | `7ac11f46223c` |
 | Fudo: pagos ya cargados, solo entran los nuevos y se informan las diferencias | #312 | #317 | `6a6354395d89` |
 | Versión 0.0.2 y estado al 24/12/2026 tras #316 (solo docs) | — | #318 | `5c21cb313055` |
 | Menú: «Plan de cuentas» pasa a Configuración y «Nueva cuenta» sale del menú | #305 | #316 | `73a1227190ea` |
@@ -27,6 +28,8 @@
 | Plan de cuentas C · Acciones de la persona dueña (renombrar, desactivar, reactivar y agregar) | #300 | #309 | `b6c649418ce7` |
 | Plan de cuentas: no se desactiva un rubro con cuentas activas debajo | #304 | #308 | `2b0f2d931dfc` |
 | Maqueta de Importar Fudo por pasos (solo docs) | #306 | #307 | `7a8336d0fd6c` |
+
+Los PR que solo actualizan este archivo se anotan en la actualización siguiente.
 
 ## Mergeado el 23/12
 | Qué | Issue | PR | Commit en `main` |
