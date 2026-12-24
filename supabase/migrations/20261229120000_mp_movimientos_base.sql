@@ -14,11 +14,56 @@ alter table public.movimientos_mp
   add column mp_clave text check (mp_clave ~ '^[0-9a-f]{64}$'),
   add column venta_pasarela_id uuid,
   add column condicion text check (condicion in ('lista', 'de_a_una', 'revisar')),
-  add constraint movimientos_mp_condicion_con_propuesta check (condicion is null or condicion = 'revisar' or propuesta_id is not null);
+  add constraint movimientos_mp_condicion_con_propuesta check (
+    condicion is null or (condicion = 'revisar' and propuesta_id is null) or (condicion <> 'revisar' and propuesta_id is not null));
+create unique index movimientos_mp_importacion_linea_unica on public.movimientos_mp (importacion_id, linea) where linea is not null;
 comment on column public.movimientos_mp.linea is 'Posición del renglón en el archivo. Vacía en lo importado antes de #343.';
 comment on column public.movimientos_mp.venta_pasarela_id is
-  'Cobro conocido al importar, del mismo libro y billetera. Sin clave foránea: taparía el control que impide vaciar ventas_pasarela.';
+  'Cobro conocido al importar, del mismo libro y billetera. La cuidan dos triggers: una clave foránea taparía el control que impide vaciar ventas_pasarela.';
 comment on column public.movimientos_mp.condicion is 'Cómo se confirma. Vacía en los renglones del formato sin saldos.';
+
+-- Cumplen el papel de la clave foránea en los dos sentidos. El cobro queda tomado para que no se borre mientras se lo relaciona.
+create function finperz_privado.exigir_venta_del_movimiento_mp() returns trigger language plpgsql set search_path = '' as $$
+begin
+  perform 1 from public.ventas_pasarela v
+    where v.id = new.venta_pasarela_id and v.libro_id = new.libro_id and v.billetera_mp_id = new.billetera_mp_id for key share;
+  if not found then
+    raise foreign_key_violation using constraint = 'movimientos_mp_venta_pasarela_fk', table = 'movimientos_mp', schema = 'public',
+      message = 'El cobro relacionado tiene que existir en el mismo libro y en la misma billetera.';
+  end if;
+  return new;
+end;
+$$;
+create trigger movimientos_mp_venta_del_libro before insert or update of venta_pasarela_id, libro_id, billetera_mp_id
+  on public.movimientos_mp for each row when (new.venta_pasarela_id is not null)
+  execute function finperz_privado.exigir_venta_del_movimiento_mp();
+
+create function finperz_privado.proteger_venta_relacionada_mp() returns trigger language plpgsql set search_path = '' as $$
+begin
+  -- Si se borra el libro entero, sus movimientos se van con él.
+  if exists (select 1 from public.movimientos_mp m join public.libros l on l.id = m.libro_id where m.venta_pasarela_id = old.id) then
+    raise foreign_key_violation using constraint = 'movimientos_mp_venta_pasarela_fk', table = 'ventas_pasarela', schema = 'public',
+      message = 'El cobro está relacionado con un movimiento de Mercado Pago: no se puede borrar.';
+  end if;
+  return old;
+end;
+$$;
+create trigger ventas_pasarela_relacionada before delete on public.ventas_pasarela
+  for each row execute function finperz_privado.proteger_venta_relacionada_mp();
+create index movimientos_mp_venta_pasarela on public.movimientos_mp (venta_pasarela_id) where venta_pasarela_id is not null;
+
+-- Cada renglón ocupa una sola posición. El formato viejo puede no traerla: vale el orden del archivo.
+create function finperz_privado.exigir_lineas_mp(p_datos jsonb) returns void language plpgsql immutable set search_path = '' as $$
+begin
+  if jsonb_typeof(p_datos->'filas') = 'array' and (
+    select count(*) <> count(distinct x.linea) or min(x.linea) < 2 from (
+      select coalesce((f->>'linea')::integer, case when not p_datos ? 'resumen' then n::integer + 1 end) as linea
+      from jsonb_array_elements(p_datos->'filas') with ordinality as e(f, n)) x
+  ) then
+    raise sqlstate 'FZ400' using message = 'El reporte de Mercado Pago trae una línea repetida o sin número. No se importó nada.';
+  end if;
+end;
+$$;
 
 -- El renglón se reconoce por billetera, fecha, tipo, operación, importe con signo y número de repetición dentro del archivo.
 create function finperz_privado.clave_movimiento_mp(
@@ -58,8 +103,10 @@ begin
   elsif v_tipo ~ '\y(prestamos?|mercado credito)\y' or (p_monto < 0 and v_tipo ~ '\ycuotas?\y') then
     aviso := case when p_monto < 0 then 'Parece cuota de préstamo: separá capital e intereses.' else 'Parece un préstamo recibido.' end;
   elsif v_tipo ~ '^retencion' and p_monto < 0 then
-    if v_tipo ~ '\y(ganancias|iva|suss)\y' then
+    if v_tipo ~ '\y(ganancias|iva|suss|seguridad social|sellos|cheques?|debitos?|creditos?|monotributo)\y' then
       aviso := 'Es una retención de otro impuesto: elegí la cuenta.';
+    elsif v_tipo !~ '\y(iibb|ingresos brutos|sircreb)\y' then
+      aviso := 'Retención sin impuesto identificado: puede ser plata retenida por un reclamo.';
     else
       destino := 'sircreb'; condicion := 'de_a_una';
       aviso := 'Retención: la norma y la alícuota están a validar.';
@@ -70,8 +117,7 @@ begin
     aviso := 'Retiro sin destino identificado.';
   elsif v_tipo ~ '^transferencia' or p_venta.tipo_operacion = 'account_fund' then
     aviso := 'Falta identificar de quién viene o a quién va.';
-  elsif p_monto > 0 and v_tipo ~ '^(liquidacion|acreditacion)(( de)? (dinero|ventas?|cobros?|qr|point|delivery)\y|$)'
-    and v_tipo !~ '\y(cancelad|anulad)' then
+  elsif p_monto > 0 and v_tipo ~ '^(liquidacion|acreditacion)(( de)? (dinero|ventas?|cobros?|qr|point|delivery))?$' then
     destino := v_a_liquidar; condicion := 'lista';
   elsif p_monto < 0 and v_tipo ~ '\y(devolucion|reembolso|contracargo|reclamo|cancelad|anulad)' then
     if -p_monto <= p_venta.bruto_centavos
@@ -90,7 +136,7 @@ create function finperz_privado.importar_reporte_movimientos_mp(p_libro uuid, p_
 returns jsonb language plpgsql set search_path = '' as $$
 declare
   v_libro public.libros; v_contexto record; v_billetera public.billeteras_mp; v_anterior public.importaciones;
-  v_saldos jsonb := p_datos->'resumen'; v_cuentas jsonb; v_filas jsonb; v_resumen jsonb; v_id uuid; v_aviso text;
+  v_saldos jsonb; v_cuentas jsonb; v_filas jsonb; v_resumen jsonb; v_id uuid; v_aviso text;
 begin
   -- El libro queda tomado: dos subidas simultáneas se ordenan y la segunda ve lo que cargó la primera.
   select * into v_libro from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver') for no key update;
@@ -125,10 +171,25 @@ begin
   if jsonb_typeof(p_datos->'filas') is distinct from 'array' or jsonb_array_length(p_datos->'filas') not between 1 and 5000 then
     raise sqlstate 'FZ400' using message = 'El reporte de Mercado Pago tiene que traer entre 1 y 5000 movimientos.';
   end if;
+  -- Del pedido se guardan solo los cuatro saldos, y los cuatro tienen que ser enteros.
+  select jsonb_object_agg(k, (p_datos->'resumen'->>k)::bigint::text) into v_saldos
+    from unnest(array['saldo_inicial_centavos', 'creditos_centavos', 'debitos_centavos', 'saldo_final_centavos']) k
+    where p_datos->'resumen'->>k ~ '^-?\d{1,18}$';
+  if v_saldos is null or not v_saldos ?& array['saldo_inicial_centavos', 'creditos_centavos', 'debitos_centavos', 'saldo_final_centavos'] then
+    raise sqlstate 'FZ400' using
+      message = 'El saldo de Mercado Pago no cierra: falta alguno de los cuatro saldos o no es un importe válido. No se importó nada.';
+  end if;
   if ((v_saldos->>'saldo_inicial_centavos')::numeric
       + (select sum((f->>'monto_neto_centavos')::numeric) from jsonb_array_elements(p_datos->'filas') f))
     is distinct from (v_saldos->>'saldo_final_centavos')::numeric then
     raise sqlstate 'FZ400' using message = 'El saldo de Mercado Pago no cierra. No se importó nada.';
+  end if;
+  -- Los débitos se comparan sin signo: el reporte los trae negativos, y en positivo dicen lo mismo.
+  if (select (sum(greatest(m, 0)), sum(greatest(-m, 0))) is distinct from
+        ((v_saldos->>'creditos_centavos')::numeric, abs((v_saldos->>'debitos_centavos')::numeric))
+      from (select (f->>'monto_neto_centavos')::numeric as m from jsonb_array_elements(p_datos->'filas') f) x) then
+    raise sqlstate 'FZ400' using
+      message = 'Los créditos o débitos del reporte de Mercado Pago no coinciden con la suma de sus movimientos. No se importó nada.';
   end if;
 
   -- Cuentas que se pueden proponer. La de Delivery se crea la primera vez que un cobro la necesita, en una sentencia
@@ -218,8 +279,8 @@ begin
     select p_libro, v_billetera.id, v_id, x.operacion, x.fecha, x.tipo, x.contraparte,
       x.monto, x.saldo, 'para_r2', x.linea, x.clave, x.venta_id, x.condicion, x.aviso, p.id
       from jsonb_to_recordset(v_filas) as x(linea integer, fecha date, tipo text, operacion text, contraparte text, monto bigint,
-        saldo bigint, clave text, situacion text, venta_id uuid, condicion text, aviso text)
-      left join public.propuestas p on p.importacion_id = v_id and p.linea = x.linea
+        saldo bigint, clave text, situacion text, venta_id uuid, cuenta_id uuid, condicion text, aviso text)
+      left join public.propuestas p on p.importacion_id = v_id and p.linea = x.linea and x.cuenta_id is not null
       where x.situacion = 'nueva';
     perform finperz_privado.auditar(v_libro.sujeto_id, 'importar_movimientos_mp', jsonb_build_object(
       'libro_id', p_libro, 'billetera_id', v_billetera.id, 'importacion_id', v_id, 'resumen', v_resumen));
@@ -238,6 +299,7 @@ begin
   foreach v_par slice 1 in array array[
     array[$q$begin
   select * into v_libro from public.libros$q$, $q$begin
+  perform finperz_privado.exigir_lineas_mp(p_datos);
   if p_datos ? 'resumen' then return finperz_privado.importar_reporte_movimientos_mp(p_libro, p_datos); end if;
   select * into v_libro from public.libros$q$],
     array[$q$ else null end as saldo_centavos
@@ -265,7 +327,8 @@ $q$],
 end;
 $parche$;
 
-revoke all on function finperz_privado.clave_movimiento_mp(uuid, date, text, text, bigint, bigint),
+revoke all on function finperz_privado.exigir_venta_del_movimiento_mp(), finperz_privado.proteger_venta_relacionada_mp(),
+  finperz_privado.exigir_lineas_mp(jsonb), finperz_privado.clave_movimiento_mp(uuid, date, text, text, bigint, bigint),
   finperz_privado.clasificar_movimiento_mp(text, bigint, public.ventas_pasarela),
   finperz_privado.importar_reporte_movimientos_mp(uuid, jsonb)
   from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;

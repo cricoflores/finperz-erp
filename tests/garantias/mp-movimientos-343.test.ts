@@ -110,7 +110,8 @@ function datosSQL(n: Libro, billetera: Billetera, filas: Renglon[], cambios: Rec
   return {
     libro_id: n.libro, billetera_id: billetera.id, nombre_archivo: 'sql-343.csv',
     huella: createHash('sha256').update(csv(filas)).digest('hex'),
-    resumen: { saldo_inicial_centavos: '0', creditos_centavos: '0', debitos_centavos: '0', saldo_final_centavos: String(suma(filas)) },
+    resumen: { saldo_inicial_centavos: '0', creditos_centavos: String(suma(filas.filter(([, , , i]) => i > 0))),
+      debitos_centavos: String(suma(filas.filter(([, , , i]) => i < 0))), saldo_final_centavos: String(suma(filas)) },
     filas: filas.map(([dia, tipo, op, importe], i) => ({
       linea: i + 5, fecha: dia.split('-').reverse().join('-'), tipo_transaccion: tipo, operacion_mp_id: op,
       contraparte: null, monto_neto_centavos: String(importe), saldo_centavos: null,
@@ -126,8 +127,8 @@ async function importarSQL(tx: TransaccionPrueba, datos: object, actor: Paramete
   return respuesta;
 }
 
-async function cambiar(tx: TransaccionPrueba, de: string, a: string) {
-  const [{ def }] = await tx<{ def: string }[]>`select pg_get_functiondef(${NUEVA}::regprocedure) as def`;
+async function cambiar(tx: TransaccionPrueba, de: string, a: string, funcion = NUEVA) {
+  const [{ def }] = await tx<{ def: string }[]>`select pg_get_functiondef(${funcion}::regprocedure) as def`;
   expect(def.split(de)).toHaveLength(2);
   await tx.unsafe(def.replace(de, a));
 }
@@ -168,6 +169,15 @@ test('filas de la tabla contable · Debe, Haber y condición; importar no asient
     [['07-11-2026', 'Liquidación de dinero cancelada', '1017', 10_000], null, 'revisar', /desconocido/],
     [['07-11-2026', 'Contracargo', '1018', -5_000], '1.1.01.06.04', 'lista', null], // devolución de Delivery
     [['07-11-2026', 'Comisión inventada', '1003', -1_000], null, 'revisar', /desconocido/], // cobro devuelto, pero no es devolución
+    [['08-11-2026', 'Retención SIRCREB', '1019', -1_000], '1.1.05.02', 'de_a_una', /norma y la alícuota están a validar/],
+    [['08-11-2026', 'Retención de Ingresos Brutos', '1020', -1_000], '1.1.05.02', 'de_a_una', /norma y la alícuota están a validar/],
+    [['08-11-2026', 'Retención de dinero', '1021', -1_000], null, 'revisar', /sin impuesto identificado/],
+    [['08-11-2026', 'Retención preventiva por contracargo', '1022', -1_000], null, 'revisar', /sin impuesto identificado/],
+    [['08-11-2026', 'Retención IIBB y Ganancias', '1023', -1_000], null, 'revisar', /otro impuesto/],
+    [['09-11-2026', 'Acreditación de dinero', '1024', 1_000], 'qr', 'lista', null],
+    [['09-11-2026', 'Acreditación de dinero por reintegro', '1025', 1_000], null, 'revisar', /desconocido/],
+    [['09-11-2026', 'Acreditación de dinero desde tu banco', '1026', 1_000], null, 'revisar', /desconocido/],
+    [['09-11-2026', 'Liquidación de dinero por ajuste', '1027', 1_000], null, 'revisar', /desconocido/],
   ];
   const respuesta = await importar(n, n.a, csv(filas.map(([f]) => f)));
   const propuestas = filas.filter(([, cuenta]) => cuenta).length;
@@ -372,5 +382,127 @@ test('controles negativos · sin mp_clave se duplica y sin la guarda de otra cue
     await expect(tx.savepoint((sp) => importarSQL(sp, enOtra))).rejects.toMatchObject({ code: 'FZ409', message: expect.stringContaining('Sur A Ejemplo') });
     await cambiar(tx, 'if v_anterior.cuenta_origen_id <> v_billetera.cuenta_disponible_id then', 'if false then');
     expect(await importarSQL(tx, enOtra)).toMatchObject({ repetida: true });
+  });
+}, 60_000);
+
+test('cobro relacionado · tiene que existir en el mismo libro y billetera, y mientras esté relacionado no se borra', async () => {
+  const n = await crearLibro();
+  const ajeno = await crearLibro();
+  await cobro(n, n.a, '9201');
+  await cobro(n, n.a, '9202');
+  await cobro(n, n.b, '9203');
+  await cobro(ajeno, ajeno.a, '9204');
+  await importar(n, n.a, csv([['02-11-2026', LIQ, '9201', 100_000], ['02-11-2026', LIQ, '9299', 100_000]]));
+  const idCobro = async (tx: TransaccionPrueba, op: string) =>
+    (await tx<{ id: string }[]>`select id from public.ventas_pasarela where operacion_id = ${op} and libro_id in (${n.libro}, ${ajeno.libro})`)[0].id;
+  const relacionar = (tx: TransaccionPrueba, id: string) => tx.savepoint((sp) => sp`
+    update public.movimientos_mp set venta_pasarela_id = ${id} where libro_id = ${n.libro} and operacion_mp_id = '9299'`);
+  const insertar = (tx: TransaccionPrueba, id: string) => tx.savepoint((sp) => sp`
+    insert into public.movimientos_mp (libro_id, billetera_mp_id, importacion_id, operacion_mp_id, fecha, tipo_transaccion,
+      monto_neto_centavos, estado_r1, mp_clave, venta_pasarela_id)
+    select libro_id, billetera_mp_id, importacion_id, '9298', fecha, tipo_transaccion, 1, 'para_r2', repeat('a', 64), ${id}
+    from public.movimientos_mp where libro_id = ${n.libro} and operacion_mp_id = '9299'`);
+  const rechazo = { code: '23503', constraint_name: 'movimientos_mp_venta_pasarela_fk' };
+  const falsos = async (tx: TransaccionPrueba) => [randomUUID(), await idCobro(tx, '9203'), await idCobro(tx, '9204')];
+
+  await enTransaccionDePrueba(async (tx) => {
+    for (const id of await falsos(tx)) {
+      await expect(relacionar(tx, id), 'al modificar').rejects.toMatchObject(rechazo);
+      await expect(insertar(tx, id), 'al insertar').rejects.toMatchObject(rechazo);
+    }
+    await relacionar(tx, await idCobro(tx, '9202'));
+    await insertar(tx, await idCobro(tx, '9202'));
+    await expect(tx.savepoint((sp) => sp`update public.movimientos_mp set billetera_mp_id = ${n.b.id} where libro_id = ${n.libro} and operacion_mp_id = '9201'`))
+      .rejects.toMatchObject(rechazo);
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    const usado = await idCobro(tx, '9201');
+    await expect(tx.savepoint((sp) => sp`delete from public.ventas_pasarela where id = ${usado}`)).rejects.toMatchObject(rechazo);
+    expect((await tx`delete from public.ventas_pasarela where id = ${await idCobro(tx, '9202')}`).count, 'sin relacionar se puede').toBe(1);
+  });
+  // Controles negativos: sin cada trigger, pasa lo que tenía que rechazar.
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`drop trigger movimientos_mp_venta_del_libro on public.movimientos_mp`;
+    for (const id of await falsos(tx)) await relacionar(tx, id);
+    await tx`drop trigger ventas_pasarela_relacionada on public.ventas_pasarela`;
+    expect((await tx`delete from public.ventas_pasarela where id = ${await idCobro(tx, '9201')}`).count).toBe(1);
+  });
+}, 60_000);
+
+test('línea repetida · se rechaza entera en los dos formatos, y la base no deja una propuesta en «revisar»', async () => {
+  const n = await crearLibro();
+  const datos = datosSQL(n, n.a, [['02-11-2026', LIQ, '9301', 100_000], ['02-11-2026', 'Propina', '9302', 5_000]]);
+  const conLineas = (...lineas: (number | null)[]) => ({ ...datos, filas: datos.filas.map((f, i) => ({ ...f, linea: lineas[i] })) });
+  const viejo = (pedido: object) => ({ ...pedido, resumen: undefined });
+  await enTransaccionDePrueba(async (tx) => {
+    for (const pedido of [conLineas(5, 5), conLineas(5, null), conLineas(1, 2), viejo(conLineas(5, 5)), viejo(conLineas(3, null))]) {
+      await expect(tx.savepoint((sp) => importarSQL(sp, pedido))).rejects.toMatchObject({ code: 'FZ400', message: expect.stringContaining('línea repetida') });
+    }
+    expect(await tx`select 1 from public.importaciones where libro_id = ${n.libro}`).toHaveLength(0);
+  });
+  // El formato viejo sin posición sigue entrando y usa el orden del archivo.
+  await enTransaccionDePrueba(async (tx) => {
+    expect(await importarSQL(tx, viejo(conLineas(null, null)))).toMatchObject({ insertadas: 2 });
+    expect((await tx`select linea, condicion from public.movimientos_mp where libro_id = ${n.libro} order by linea`).map((m) => ({ ...m })))
+      .toEqual([{ linea: 2, condicion: null }, { linea: 3, condicion: null }]);
+  });
+  // Controles negativos: sin el rechazo frena el índice; sin el índice ni el filtro, el check; sin el check, se cruza la propuesta.
+  await enTransaccionDePrueba(async (tx) => {
+    const repetida = conLineas(5, 5);
+    await cambiar(tx, 'count(*) <> count(distinct x.linea)', 'false', 'finperz_privado.exigir_lineas_mp(jsonb)');
+    await expect(tx.savepoint((sp) => importarSQL(sp, repetida))).rejects.toMatchObject({ code: '23505', constraint_name: 'movimientos_mp_importacion_linea_unica' });
+    await tx`drop index public.movimientos_mp_importacion_linea_unica`;
+    await cambiar(tx, 'and p.linea = x.linea and x.cuenta_id is not null', 'and p.linea = x.linea');
+    await expect(tx.savepoint((sp) => importarSQL(sp, repetida))).rejects.toMatchObject({ code: '23514', constraint_name: 'movimientos_mp_condicion_con_propuesta' });
+    await tx`alter table public.movimientos_mp drop constraint movimientos_mp_condicion_con_propuesta`;
+    await importarSQL(tx, repetida);
+    expect(await tx`select 1 from public.movimientos_mp where libro_id = ${n.libro} and condicion = 'revisar' and propuesta_id is not null`).toHaveLength(1);
+  });
+}, 60_000);
+
+test('saldos del pedido · los cuatro enteros, nada más se guarda, y créditos y débitos coinciden con los renglones', async () => {
+  const n = await crearLibro();
+  const filas: Renglon[] = [['02-11-2026', LIQ, '9401', 100_000], ['03-11-2026', 'Débito inventado', '9402', -30_000]];
+  const datos = datosSQL(n, n.a, filas);
+  const con = (cambios: object) => ({ ...datos, resumen: { ...datos.resumen, ...cambios } });
+  const incompletos = [{ ...datos, resumen: {} }, { ...datos, resumen: null }, { ...datos, resumen: [] },
+    ...['NaN', 'Infinity', '1.5', '', null].map((v) => con({ saldo_inicial_centavos: v, saldo_final_centavos: v })),
+    ...Object.keys(datos.resumen).map((clave) => con({ [clave]: undefined }))];
+  // Los saldos inicial y final cierran en todos: solo mienten los créditos o los débitos.
+  const descuadrados = [con({ creditos_centavos: '99900' }), con({ debitos_centavos: '-30001' }),
+    con({ creditos_centavos: '70000', debitos_centavos: '0' }), con({ creditos_centavos: '-100000' })];
+  await enTransaccionDePrueba(async (tx) => {
+    for (const pedido of incompletos) {
+      await expect(tx.savepoint((sp) => importarSQL(sp, pedido)), JSON.stringify(pedido.resumen))
+        .rejects.toMatchObject({ code: 'FZ400', message: expect.stringContaining('cuatro saldos') });
+    }
+    for (const pedido of descuadrados) {
+      await expect(tx.savepoint((sp) => importarSQL(sp, pedido)), JSON.stringify(pedido.resumen))
+        .rejects.toMatchObject({ code: 'FZ400', message: expect.stringContaining('no coinciden con la suma') });
+    }
+  });
+  // Por la pantalla: el mismo archivo con los créditos cambiados.
+  const mentido = await pedir(n, n.a, csv(filas).replace('0,00;1000,00;-300,00;700,00', '0,00;999,00;-300,00;700,00'));
+  expect(mentido.status).toBe(400);
+  expect(await mentido.text()).toContain('no coinciden con la suma');
+  expect(await contar(n)).toMatchObject({ importaciones: 0, movimientos: 0, propuestas: 0 });
+
+  // Entra con los débitos en negativo, como los trae el reporte, o en positivo; un dato de más no se guarda ni se audita.
+  for (const debitos of ['-30000', '30000']) {
+    await enTransaccionDePrueba(async (tx) => {
+      const { resumen } = await importarSQL(tx, con({ debitos_centavos: debitos, dni: 'dato-inventado' }));
+      expect(resumen).toMatchObject({ creditos_centavos: '100000', debitos_centavos: debitos, nuevas: 2 });
+      const [{ guardado, auditado }] = await tx`select mp_resumen as guardado,
+        (select detalle->'resumen' from public.auditoria where sujeto_id = ${n.sujeto} and accion = 'importar_movimientos_mp') as auditado
+        from public.importaciones where libro_id = ${n.libro}`;
+      expect(guardado).toEqual(resumen);
+      expect(auditado).toEqual(resumen);
+      expect(guardado).not.toHaveProperty('dni');
+    });
+  }
+  // Control negativo: sin la comparación, el dato falso se guarda.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiar(tx, 'sum(greatest(-m, 0))) is distinct from', 'sum(greatest(-m, 0))) is null and (0, 0) is distinct from');
+    expect(await importarSQL(tx, descuadrados[0])).toMatchObject({ insertadas: 2, resumen: { creditos_centavos: '99900' } });
   });
 }, 60_000);
