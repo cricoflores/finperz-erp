@@ -69,6 +69,43 @@ function centavosDeNumero(digitos: bigint, decimales: number): bigint | null {
   return divisor - resto <= 11n ? digitos / divisor + 1n : null;
 }
 
+/** Centavos exactos de la cadena de un número nativo de Excel, con el descarte de ruido IEEE-754 del repo. */
+export function centavosDeNumeroExcel(texto: string): bigint | null {
+  const numero = leerDecimal(texto);
+  if (!numero) return null;
+  const centavos = centavosDeNumero(numero.digitos, numero.decimales);
+  if (centavos === null) return null;
+  return numero.negativo ? -centavos : centavos;
+}
+
+/** Serial de Excel con su hora, en hora argentina. No cambia `fechaDeSerial` de las planillas. */
+export function fechaHoraDeSerial(texto: string, desde1904: boolean): string | null {
+  const numero = leerDecimal(texto);
+  if (!numero || numero.negativo) return null;
+  let dia: bigint;
+  let resto: bigint;
+  let denominador: bigint;
+  if (numero.decimales >= 0) {
+    denominador = 10n ** BigInt(numero.decimales);
+    dia = numero.digitos / denominador;
+    resto = numero.digitos % denominador;
+  } else {
+    dia = numero.digitos * 10n ** BigInt(-numero.decimales);
+    resto = 0n;
+    denominador = 1n;
+  }
+  let segundos = denominador > 1n ? (resto * 86_400n + denominador / 2n) / denominador : 0n;
+  if (segundos >= 86_400n) {
+    dia += 1n;
+    segundos -= 86_400n;
+  }
+  if (dia > 2_958_465n || (!desde1904 && (dia === 0n || dia === 60n))) return null;
+  const base = desde1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, dia < 60n ? 31 : 30);
+  const fecha = new Date(base + parseInt(dia.toString(), 10) * 86_400_000 + parseInt(segundos.toString(), 10) * 1000).toISOString();
+  if (fecha.startsWith('+')) return null;
+  return `${fecha.slice(0, 19)}-03:00`;
+}
+
 /** Centavos con signo. Los textos van en formato argentino estricto: punto de miles y coma decimal. */
 export function leerImporte({ clase, texto }: Celda): Lectura<bigint> {
   if (texto === '') return { motivo: 'Falta el importe. Completalo en tu planilla.' };
