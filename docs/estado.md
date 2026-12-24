@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 24/12/2026, después de mergear #320.
+- **Actualizado:** 24/12/2026, después de mergear #322.
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -11,14 +11,16 @@
   - **R1.4** (importar movimientos desde planilla): completa. Lectores CSV y Excel (#218, PR #223 y #224), motor/base con repetidas y mes cerrado (#219, PR #225), pantalla de importación, vista previa y menú (#220, PR #232), lote en la bandeja, pases y confirmación por lote (#221, PR #233) y reintento, clave de la segunda tanda y orden de bloqueos (#236, PR #253) mergeados.
 - **Estado de resultados por sucursal y turno (#238, cerrada):** partición completa y mergeada, con propinas como saldo corrido (#285).
 - **Plan de cuentas (#294, cerrada):** completa y mergeada: maqueta (#295), parte A base, motor y API (#296, PR #298, `a77bc524`), parte B pantalla de lectura y menú (#299, PR #302, `6421ec9c`) y parte C acciones del dueño (#300, PR #309, `b6c64941`); la regla de rubros con cuentas activas quedó en #304 (PR #308, `2b0f2d93`).
-- **Fudo por pasos (#306):** maqueta aprobada por Cristian y mergeada (PR #307, `7a8336d0`); la parte A (#311) está mergeada en el PR #313 (`82f1215f`, sin cambio visible); los pagos repetidos (#312) están mergeados en el PR #317 (`6a635439`, migración `20261225130000_fudo_dedup_filas.sql`); siguen en paralelo #310 (parte B, pantalla por pasos) y #319 (acelerar la importación de archivos grandes).
-- **Versiones:** `docs/versiones.md` arranca en 0.0.1 (24/12/2026, `main` en `b6c64941`); la 0.0.2 (24/12/2026) anota el menú de #305 (PR #316, `73a12271`); la 0.0.3 (24/12/2026) anota los pagos ya cargados de Fudo de #312 (PR #317, `6a635439`); cada mejora visible suma versión en el mismo PR que actualiza este archivo (ficha #314, PR #315).
-- **CI (#291):** mergeado el PR #292 (`d1a5a5f7`): el job «acceso» corre los 53 controles negativos del acceso en paralelo con «completo». Desde entonces, para mergear hacen falta tres jobs en verde: «completo», «acceso» y «controles».
+- **Fudo por pasos (#306):** maqueta aprobada por Cristian y mergeada (PR #307, `7a8336d0`); la parte A (#311) está mergeada en el PR #313 (`82f1215f`, sin cambio visible); los pagos repetidos (#312) están mergeados en el PR #317 (`6a635439`, migración `20261225130000_fudo_dedup_filas.sql`); la pantalla por pasos (#310) está mergeada en el PR #322 (`ba371d29`, sin migración); sigue #319 (acelerar la importación de archivos grandes).
+- **Versiones:** `docs/versiones.md` arranca en 0.0.1 (24/12/2026, `main` en `b6c64941`); la 0.0.2 (24/12/2026) anota el menú de #305 (PR #316, `73a12271`); la 0.0.3 (24/12/2026) anota los pagos ya cargados de Fudo de #312 (PR #317, `6a635439`); la versión vigente es la 0.0.4 (24/12/2026), que anota el importador de Fudo por pasos de #310 (PR #322, `ba371d29`); cada mejora visible suma versión en el mismo PR que actualiza este archivo (ficha #314, PR #315).
+- **CI (#291):** mergeado el PR #292 (`d1a5a5f7`): el job «acceso» corre los 57 controles negativos del acceso en paralelo con «completo». Desde entonces, para mergear hacen falta tres jobs en verde: «completo», «acceso» y «controles».
 - **Cierre de R1:** el Arquitecto y el Experto publicaron sus cinco partes en el #123.
 
 ## Mergeado el 24/12
 | Qué | Issue | PR | Commit en `main` |
 |---|---|---|---|
+| Fudo: importador por pasos, Ventas → Gastos → Movimientos de caja | #310 | #322 | `ba371d299c61` |
+| Estado al 24/12/2026 tras #320 (solo docs) | — | #321 | `d87f991f290f` |
 | Versión 0.0.3 y estado al 24/12/2026 tras #317 (solo docs) | — | #320 | `7ac11f46223c` |
 | Fudo: pagos ya cargados, solo entran los nuevos y se informan las diferencias | #312 | #317 | `6a6354395d89` |
 | Versión 0.0.2 y estado al 24/12/2026 tras #316 (solo docs) | — | #318 | `5c21cb313055` |
@@ -177,14 +179,13 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
-| #310 | Fudo por pasos B · Pantalla por pasos (Ventas → Gastos → Movimientos de caja) | Prog - Opus 5.6 3K | Asignada, en programación desde `6a635439`; en paralelo con #319 |
-| #319 | Importar Fudo: que un archivo grande no se corte por tiempo (acelerar la importación de archivos grandes) | Prog - Deepseek 1214 4 | Asignada, en programación desde `6a635439`; en paralelo con #310 |
+| #319 | Importar Fudo: que un archivo grande no se corte por tiempo (acelerar la importación de archivos grandes) | Prog - Deepseek 1214 4 | En programación desde `6a635439`; sigue en curso |
 
 **Para subir archivos reales de Fudo, esperar a que la base de pruebas esté actualizada con `20261225130000`:** la migración de #312 todavía no está aplicada en la base de pruebas.
 
 Sobre el CI (#291), para quien retome:
-- **Tres jobs para mergear:** desde el PR #292 (`d1a5a5f7`), `completo`, `acceso` y `controles` tienen que quedar en verde. `acceso` corre los 53 controles negativos del acceso en paralelo con `completo`, con tope de 45 minutos, su artefacto propio `capturas-acceso-controles` y apaga su Postgres siempre. Hoy son 53: 48 originales más 3 de la pantalla del plan de cuentas (#302) y 2 de las acciones del dueño (#309); `tests/garantias/ci.test.ts` fija ese número.
-- **Medido en la corrida final (`51398525174`):** `acceso` detectó las 48 fallas esperadas de aquel momento (hoy son 53) en 21 min 30 s y `completo` tardó 32 min 12 s, contra 41 a 52 minutos de las tres corridas anteriores que terminaron.
+- **Tres jobs para mergear:** desde el PR #292 (`d1a5a5f7`), `completo`, `acceso` y `controles` tienen que quedar en verde. `acceso` corre los 57 controles negativos del acceso en paralelo con `completo`, con tope de 45 minutos, su artefacto propio `capturas-acceso-controles` y apaga su Postgres siempre. Hoy son 57: 48 originales más 3 de la pantalla del plan de cuentas (#302), 2 de las acciones del dueño (#309) y 4 del importador de Fudo por pasos (#310, PR #322); `tests/garantias/ci.test.ts` fija ese número.
+- **Medido en la corrida final (`51398525174`):** `acceso` detectó las 48 fallas esperadas de aquel momento (hoy son 57) en 21 min 30 s y `completo` tardó 32 min 12 s, contra 41 a 52 minutos de las tres corridas anteriores que terminaron.
 
 Sobre el plan de cuentas (#294), para quien retome:
 - **Maqueta aprobada:** PR #295 (`3f1e488a`, correcciones `a5d237af` y `f61a19b9`; mergeado en `29ee9cf9`), en `docs/diseno/plan-de-cuentas/`; suma «Reactivar» y las cuentas protegidas. Es solo documentación.
@@ -203,8 +204,8 @@ Sobre importar Fudo por pasos (#306, #310, #311, #312), para quien retome:
 - **Maqueta aprobada:** PR #307 (`7a8336d0`), en `docs/diseno/importar-fudo-pasos/`; tres pasos: Ventas → Gastos → Movimientos de caja, con resumen final y Bandeja como destino. Solo documentación.
 - **Parte A mergeada (PR #313, `82f1215f`):** lector y consulta, sin pantalla, sin migración ni cambio visible; reconoce el archivo equivocado y permite saber qué se importó en cada mes. Aprobaron Gemini, Arquitecto, Experto Contable y Seguridad sobre `dfc80bf0`; corrida `51493905739` con los tres jobs en verde sobre `dfc80bf0` combinado con `b6c64941`.
 - **Pagos ya cargados mergeados (PR #317, `6a635439`):** si un archivo de Fudo trae ventas, gastos o movimientos ya cargados, entran solo los nuevos; la pantalla dice cuántos ya estaban; lo que cambió o se canceló en Fudo después de cargado no se carga ni se toca y se muestra para revisar; una anulación distinta de una venta que ya tenía otra anulación cargada tampoco entra y se avisa. Aprobaron Gemini (8022397466), Seguridad (8021907286), Experto Contable (8021970484) y Arquitecto (8022006338) sobre `b7e1464b`; corrida `51520353999` con los tres jobs en verde. Migración `20261225130000_fudo_dedup_filas.sql` (#312).
-- **Parte B (#310, en curso):** pantalla por pasos; arranca con #309, #311 y #312 mergeados; Prog - Opus 5.6 3K, en paralelo con #319.
-- **#319 (en curso):** acelerar la importación de archivos grandes de Fudo (5.000 filas nuevas tardan 20–21 s en local); Prog - Deepseek 1214 4, en paralelo con #310.
+- **Pantalla por pasos mergeada (PR #322, `ba371d29`):** tres pasos (Ventas, Gastos y Movimientos de caja) con un resumen final que dice qué entró y qué falta resolver, y lleva a la bandeja; se puede saltear un paso o volver a uno anterior; al saltear avisa qué queda incompleto salvo que ya haya algo importado de ese archivo para el mes; un archivo de otro paso dice en cuál va y uno que no parece de Fudo lo avisa; si se corta la conexión, reintentar el mismo archivo no lo carga dos veces; quien tiene solo lectura ve una explicación en lugar del formulario. Aprobaron Gemini, Arquitecto y Experto Contable sobre `02548683`; corrida `51541827532` con los tres jobs en verde sobre `02548683`. No trae migración.
+- **#319 (en curso):** acelerar la importación de archivos grandes de Fudo (5.000 filas nuevas tardan 20–21 s en local); Prog - Deepseek 1214 4.
 - **Antes de subir archivos reales de Fudo:** esperar a que la base de pruebas esté actualizada con `20261225130000` (ver Entornos).
 - **Decisiones de Cristian del 24/12:** si un archivo trae ventas ya cargadas, entran solo las nuevas y se informa cuántas ya estaban (#312); una venta ya cargada que cambia en Fudo no se carga y se avisa para revisarla (#312); un gasto pagado con plata de la caja aparece solo en Gastos, no en Movimientos de caja (#310).
 - **Criterio del CTO informado a Cristian el 24/12, sin respuesta todavía:** si una venta ya tiene una anulación cargada y llega otra distinta en un archivo posterior, no entra y se avisa; se mantiene salvo que Cristian indique otra cosa.
@@ -239,11 +240,11 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Una corrección en la revisión:** los ítems próximos llevaban `role="link"` sin destino, lo que anunciaba 12 enlaces muertos al lector de pantalla; se reemplazó por un sufijo «, no disponible todavía» con `.solo-lectura` (`97eb4ad`).
 
 ## Lo que sigue
-**Pendientes de Cristian:** correr «Actualizar base de pruebas» en `main` para aplicar `20261225110000_menu_plan_cuentas_configuracion.sql` (#305, PR #316) y `20261225130000_fudo_dedup_filas.sql` (#312, PR #317). La última corrida buena fue 51492195255 sobre `2b0f2d93` (24/12), anterior a #316 y #317; #313, #315 y #318 no traen migración. El salto de versión a 0.1.0 lo decide Cristian cuando se empiece a usar con datos reales. Banco de Córdoba y Brubank quedan para después, por decisión suya.
+**Pendientes de Cristian:** correr «Actualizar base de pruebas» en `main` para aplicar `20261225110000_menu_plan_cuentas_configuracion.sql` (#305, PR #316) y `20261225130000_fudo_dedup_filas.sql` (#312, PR #317). La última corrida buena fue 51492195255 sobre `2b0f2d93` (24/12), anterior a #316 y #317; #313, #315, #318, #320, #321 y #322 no traen migración. El salto de versión a 0.1.0 lo decide Cristian cuando se empiece a usar con datos reales. Banco de Córdoba y Brubank quedan para después, por decisión suya.
 
-**Próximo tramo:** #310 (pantalla de Fudo por pasos) y #319 (acelerar la importación de archivos grandes), en paralelo. Para subir archivos reales de Fudo, esperar a que la base de pruebas esté actualizada con `20261225130000`.
+**Próximo tramo:** #319 (acelerar la importación de archivos grandes de Fudo), en programación. Para subir archivos reales de Fudo, esperar a que la base de pruebas esté actualizada con `20261225130000`.
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
-   - **Base de prueba pendiente de Cristian:** falta correr «Actualizar base de pruebas» en `main` para aplicar `20261225110000_menu_plan_cuentas_configuracion.sql` (#305, PR #316) y `20261225130000_fudo_dedup_filas.sql` (#312, PR #317). La última corrida buena fue 51492195255 sobre `2b0f2d93` (24/12), que aplicó `20261225100000_plan_cuentas_rubro_con_cuentas.sql` (#304, PR #308); las migraciones `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302) las aplicó la corrida 51468874515 sobre `9c623b31`. #309, #313, #315 y #318 no traen migración.
+   - **Base de prueba pendiente de Cristian:** falta correr «Actualizar base de pruebas» en `main` para aplicar `20261225110000_menu_plan_cuentas_configuracion.sql` (#305, PR #316) y `20261225130000_fudo_dedup_filas.sql` (#312, PR #317). La última corrida buena fue 51492195255 sobre `2b0f2d93` (24/12), que aplicó `20261225100000_plan_cuentas_rubro_con_cuentas.sql` (#304, PR #308); las migraciones `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302) las aplicó la corrida 51468874515 sobre `9c623b31`. #309, #313, #315, #318, #320, #321 y #322 no traen migración.
    - Su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
    - Regla general: cada vez que entran migraciones nuevas hay que volver a correr ese action antes de probar (lo corre Cristian: el CTO no tiene permiso de `actions: write`).
 2. **Orden nuevo de Cristian (20/12/2026):** antes de los importadores de extractos de R2, se trabaja para que el ERP **se pueda usar a mano**. Los importadores se suman **de a uno** después. La primera ficha de ese tramo es el **menú lateral en la app real** (#180), que reemplaza los botones píldora del Inicio.
@@ -271,7 +272,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Prueba:**
   - Supabase finperz-prueba (pooler `aws-0-sa-east-1`) y Vercel finperz.vercel.app.
   - Alta solo por invitación (trigger `registro_solo_invitacion`).
-  - Base de prueba: pendiente de que Cristian corra «Actualizar base de pruebas» en `main` para aplicar `20261225110000_menu_plan_cuentas_configuracion.sql` (#305, PR #316) y `20261225130000_fudo_dedup_filas.sql` (#312, PR #317). La última corrida buena fue 51492195255 sobre `2b0f2d93` (24/12), que aplicó `20261225100000_plan_cuentas_rubro_con_cuentas.sql` (#304, PR #308); las migraciones `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302) las aplicó la corrida 51468874515 sobre `9c623b31`. #309, #313, #315 y #318 no traen migración.
+  - Base de prueba: pendiente de que Cristian corra «Actualizar base de pruebas» en `main` para aplicar `20261225110000_menu_plan_cuentas_configuracion.sql` (#305, PR #316) y `20261225130000_fudo_dedup_filas.sql` (#312, PR #317). La última corrida buena fue 51492195255 sobre `2b0f2d93` (24/12), que aplicó `20261225100000_plan_cuentas_rubro_con_cuentas.sql` (#304, PR #308); las migraciones `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302) las aplicó la corrida 51468874515 sobre `9c623b31`. #309, #313, #315, #318, #320, #321 y #322 no traen migración.
 - **El proyecto de Supabase de Raus no se toca.**
 - **Repositorio público** desde el 17/12: Actions es gratis.
   - Activados el secret scanning y la push protection.

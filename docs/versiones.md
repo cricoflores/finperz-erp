@@ -4,6 +4,17 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.4 — 24/12/2026
+
+Fudo: importar por pasos, Ventas → Gastos → Movimientos de caja (ficha #310, PR #322).
+
+### Importar Fudo
+- Importar Fudo va en tres pasos (Ventas, Gastos y Movimientos de caja) con un resumen final que dice qué entró y qué falta resolver, y lleva a la bandeja (ficha #310, PR #322).
+- Se puede saltear un paso o volver a uno anterior. Al saltear, avisa qué queda incompleto, salvo que ya haya algo importado de ese archivo para el mes (ficha #310, PR #322).
+- Si el archivo es de otro paso, dice en cuál va; si no parece de Fudo, lo avisa (ficha #310, PR #322).
+- Si se corta la conexión, reintentar el mismo archivo no lo carga dos veces (ficha #310, PR #322).
+- Quien tiene acceso de solo lectura ve una explicación en lugar del formulario (ficha #310, PR #322).
+
 ## 0.0.3 — 24/12/2026
 
 Fudo: pagos ya cargados, solo entran los nuevos y se muestran las diferencias (ficha #312, PR #317).
