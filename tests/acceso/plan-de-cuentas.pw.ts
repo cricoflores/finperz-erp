@@ -420,10 +420,22 @@ test('Plan de cuentas · rubro inactivo con marca y sin enlace al mayor', async 
   await page.setViewportSize({ width: 1280, height: 900 });
   const { token, libro_id: libroId } = await prepararNegocio(page);
   const cuentas = await cuentasDe(page, token, libroId);
-  const rubro = cuentas.porCodigo('5.2');
-  await escribir(page, token, 'patch', `/api/v1/libros/${libroId}/cuentas/${rubro.id}`, {});
+  // 5.2.01 es cuenta de rol protegida y no se puede desactivar por API; 5.4 tiene hijas desactivables.
+  const rubro = cuentas.porCodigo('5.4');
+  const hijas = new Map<string, CuentaApi[]>();
+  for (const cuenta of cuentas.lista) {
+    if (cuenta.padre_id) hijas.set(cuenta.padre_id, [...(hijas.get(cuenta.padre_id) ?? []), cuenta]);
+  }
+  const apagar = async (id: string): Promise<void> => {
+    for (const hija of hijas.get(id) ?? []) await apagar(hija.id);
+    if (cuentas.lista.find((cuenta) => cuenta.id === id)?.activa) {
+      await escribir(page, token, 'patch', `/api/v1/libros/${libroId}/cuentas/${id}`, {});
+    }
+  };
+  await apagar(rubro.id);
   await page.goto(`/plan-de-cuentas?libro=${libroId}`);
   await expect(page.getByRole('heading', { name: 'Plan de cuentas', exact: true })).toBeVisible();
+  await page.getByLabel('Ver desactivadas', { exact: true }).check();
   const abrir = page.getByRole('button', { name: `Ver detalle de ${rubro.codigo} ${rubro.nombre}` });
   const cabecera = page.locator('.plan-grupo-cab').filter({ has: abrir });
   await expect(cabecera).toContainText('Inactiva');

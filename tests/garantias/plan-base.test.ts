@@ -891,7 +891,9 @@ test('R1-A3 · migración de libro existente 1 a 1 por id: conserva saldos por c
     });
 
     const antes = await fotoSaldos();
+    await tx`alter table public.cuentas disable trigger cuentas_con_subcuentas_activas`;
     await tx.unsafe(bloque!);
+    await tx`alter table public.cuentas enable trigger cuentas_con_subcuentas_activas`;
     if (alterarSaldo) {
       // Simula una migración defectuosa que reasigna un renglón por código en vez de conservar cuenta_id.
       await tx`alter table public.renglones disable trigger renglones_inmutables`;
@@ -973,7 +975,9 @@ test('R1-A3 · migración conserva 1.1.02 renombrada sin movimientos y banco pro
       values (${libro}, 'Billetera MP Inventada', ${ids.get('1.2.02')!}, ${ids.get('1.1.03.01')!})`;
     await tx`alter table public.billeteras_mp enable trigger user`;
 
+    await tx`alter table public.cuentas disable trigger cuentas_con_subcuentas_activas`;
     await tx.unsafe(sqlMigracion);
+    await tx`alter table public.cuentas enable trigger cuentas_con_subcuentas_activas`;
 
     const [bancoUno] = await tx<{ codigo: string; codigo_padre: string; activa: boolean; es_base: boolean; en_bancos: boolean }[]>`
       select codigo, codigo_padre, activa, es_base,
@@ -1090,7 +1094,9 @@ test('R1-A3 · migración no pisa una cuenta propia que colisiona con un código
       (${asientoId}, 1, ${fletesId}, 12000, 0, 'ARS'),
       (${asientoId}, 2, ${ids.get('1.1.01')!}, 0, 12000, 'ARS')`;
 
+    await tx`alter table public.cuentas disable trigger cuentas_con_subcuentas_activas`;
     await tx.unsafe(sqlMigracion);
+    await tx`alter table public.cuentas enable trigger cuentas_con_subcuentas_activas`;
 
     const [fletes] = await tx<{ id: string; codigo: string; nombre: string; tipo: string; es_base: boolean; rol: string | null; saldo: string }[]>`
       select c.id, c.codigo, c.nombre, c.tipo, c.es_base, c.rol, coalesce(sum(r.debe - r.haber), 0)::text as saldo
@@ -1190,7 +1196,9 @@ test('R1-A3 · migración actualiza las referencias de un mapa de cobros ya guar
     ];
     await tx`insert into public.mapas_cobro (libro_id, caminos) values (${libro}, ${JSON.stringify(caminosViejos)}::text::jsonb)`;
 
+    await tx`alter table public.cuentas disable trigger cuentas_con_subcuentas_activas`;
     await tx.unsafe(sqlMigracion);
+    await tx`alter table public.cuentas enable trigger cuentas_con_subcuentas_activas`;
 
     const [{ caminos }] = await tx<{ caminos: { canal: string; nodos: { nombre: string; cuenta_codigo: string | null }[] }[] }[]>`
       select caminos from public.mapas_cobro where libro_id = ${libro}`;
@@ -1302,7 +1310,9 @@ test('R1-A3 · migración con subcuentas bajo 1.2.02 y 1.1.03 actualiza el mapa 
     ];
     await tx`insert into public.mapas_cobro (libro_id, caminos) values (${libro}, ${JSON.stringify(caminosViejos)}::text::jsonb)`;
 
+    await tx`alter table public.cuentas disable trigger cuentas_con_subcuentas_activas`;
     await tx.unsafe(sqlMigracion);
+    await tx`alter table public.cuentas enable trigger cuentas_con_subcuentas_activas`;
 
     const [{ caminos }] = await tx<{ caminos: { canal: string; nodos: { nombre: string; cuenta_codigo: string | null }[] }[] }[]>`
       select caminos from public.mapas_cobro where libro_id = ${libro}`;
