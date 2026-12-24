@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 24/12/2026, después de mergear #338.
+- **Actualizado:** 24/12/2026, después de mergear #341.
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -13,6 +13,7 @@
 - **Plan de cuentas (#294, cerrada):** completa y mergeada: maqueta (#295), parte A base, motor y API (#296, PR #298, `a77bc524`), parte B pantalla de lectura y menú (#299, PR #302, `6421ec9c`) y parte C acciones del dueño (#300, PR #309, `b6c64941`); la regla de rubros con cuentas activas quedó en #304 (PR #308, `2b0f2d93`).
 - **Fudo por pasos (#306, completa):** maqueta aprobada por Cristian y mergeada (PR #307, `7a8336d0`); la parte A (#311) está mergeada en el PR #313 (`82f1215f`, sin cambio visible); los pagos repetidos (#312) están mergeados en el PR #317 (`6a635439`, migración `20261225130000_fudo_dedup_filas.sql`); la pantalla por pasos (#310) está mergeada en el PR #322 (`ba371d29`, sin migración); y la importación en bloque de archivos grandes (#319) está mergeada en el PR #324 (`14ed0d2a`, migración `20261226120000_fudo_alta_en_bloque.sql`).
 - **Fudo: filas anteriores al inicio (#331, cerrada):** mergeada en el PR #337 (`1ebdebc6`, migración `20261227120000_fudo_anteriores_inicio.sql`); las filas anteriores al inicio del libro se saltean y avisan sin frenar el resto del archivo (versión 0.0.7).
+- **Mercado Pago (#326):** la parte 1 (#339) está mergeada en el PR #341 (`e1db5af3b04d`): lectores de los reportes de movimientos y de cobros, sin cambio visible ni migración; falta probar con un archivo real. La parte 2 se dividió en #343 (base y motor) y #344 (cruces con Fudo, propinas y cuentas propias).
 - **Versiones:** `docs/versiones.md` arranca en 0.0.1 y la vigente es la 0.0.7; historial en `docs/versiones.md`. Cada mejora visible suma versión en el mismo PR que actualiza este archivo; los cambios solo de documentación o pruebas no suman versión (ficha #314, PR #315).
 - **CI (#291):** mergeado el PR #292 (`d1a5a5f7`): el job «acceso» corre los 58 controles negativos del acceso en paralelo con «completo». Desde entonces, para mergear hacen falta tres jobs en verde: «completo», «acceso» y «controles».
 - **Cierre de R1:** el Arquitecto y el Experto publicaron sus cinco partes en el #123.
@@ -20,6 +21,7 @@
 ## Mergeado el 24/12
 | Qué | Issue | PR | Commit en `main` |
 |---|---|---|---|
+| Lectores de reportes de Mercado Pago (movimientos y cobros), sin cambio visible ni migración | #339 | #341 | `e1db5af3b04d` |
 | Versión visible en la app, «Qué cambió», «Mis finanzas» en cabecera y retoques del Plan de cuentas | #327 | #338 | `59a538c51993` |
 | Fudo: saltear y avisar las filas anteriores al inicio del libro | #331 | #337 | `1ebdebc61d22` |
 | Maqueta de cambiar la fecha de inicio del libro (solo docs) | #329 | #335 | `3401ad4d9c77` |
@@ -189,8 +191,8 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
-| #326 | Mercado Pago: importar sus movimientos (primer extracto de R2) | Prog - Deepseek 1214 (parte 1) | Parte 1 (#339, lectores) en PR #341, aprobada y en prueba completa; la parte 2 (#343) ya tiene ficha y arranca cuando se integre la parte 1 |
-| #329 | Cambiar la fecha de inicio de un libro ya abierto | Prog - Opus 5.6 3K (parte 1) | Maqueta aprobada (PR #335); parte 1 (#342) asignada sobre `1ebdebc6`; la partición quedó en cuatro fichas |
+| #326 | Mercado Pago: importar sus movimientos (primer extracto de R2) | Prog - Opus 5.6 CF (parte 2) | Parte 1 integrada (#339, PR #341); parte 2 dividida en #343 (base, en programación) y #344 (cruces, definida, espera #343) |
+| #329 | Cambiar la fecha de inicio de un libro ya abierto | Prog - Opus 5.6 3K (parte 1) | Maqueta aprobada (PR #335); parte 1 (#342) en programación |
 | #333 | Bandeja: agrupar las ventas de Fudo por día y aprobarlas en lote | Prog - Deepseek 1214 copy | Maqueta en PR #336 (borrador); espera la aprobación de Cristian; no hay programación |
 | #334 | Configuración de Fudo: renombrar «Medios de pago» y guiar a qué cuenta va cada medio | Prog - Deepseek 1214 copy | Maqueta en PR #336 (borrador); espera la aprobación de Cristian; no hay programación |
 
@@ -260,7 +262,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 
 **Próximo tramo:** elegido por Cristian el 24/12: #326 (Mercado Pago, importar sus movimientos) y #327 (detalles, ya mergeada en el PR #338); también está en curso #329 (cambiar la fecha de inicio del libro) y #333 y #334 esperan la aprobación de la maqueta (PR #336). Banco Galicia queda para después de Mercado Pago. La base de pruebas falta actualizarla por #337 (ver Entornos).
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
-   - **Base de prueba pendiente de Cristian:** falta correr «Actualizar base de pruebas» en `main` para aplicar `20261227120000_fudo_anteriores_inicio.sql` (#331, PR #337). La última corrida buena fue `51580001127` (24/12/2026, 11:57 UTC) sobre `92c3cbbc`, que aplicó `20261225110000_menu_plan_cuentas_configuracion.sql` (#305, PR #316), `20261225130000_fudo_dedup_filas.sql` (#312, PR #317) y `20261226120000_fudo_alta_en_bloque.sql` (#319, PR #324); antes, 51492195255 sobre `2b0f2d93` (24/12) aplicó `20261225100000_plan_cuentas_rubro_con_cuentas.sql` (#304, PR #308) y 51468874515 sobre `9c623b31` aplicó `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302). #309, #313, #315, #318, #320, #321, #322, #323, #325, #327 (PR #338) y las maquetas #328, #330, #332 y #335 no traen migración.
+   - **Base de prueba pendiente de Cristian:** falta correr «Actualizar base de pruebas» en `main` para aplicar `20261227120000_fudo_anteriores_inicio.sql` (#331, PR #337). La última corrida buena fue `51580001127` (24/12/2026, 11:57 UTC) sobre `92c3cbbc`, que aplicó `20261225110000_menu_plan_cuentas_configuracion.sql` (#305, PR #316), `20261225130000_fudo_dedup_filas.sql` (#312, PR #317) y `20261226120000_fudo_alta_en_bloque.sql` (#319, PR #324); antes, 51492195255 sobre `2b0f2d93` (24/12) aplicó `20261225100000_plan_cuentas_rubro_con_cuentas.sql` (#304, PR #308) y 51468874515 sobre `9c623b31` aplicó `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302). #309, #313, #315, #318, #320, #321, #322, #323, #325, #327 (PR #338), #339 (PR #341) y las maquetas #328, #330, #332 y #335 no traen migración.
    - Su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
    - Regla general: cada vez que entran migraciones nuevas hay que volver a correr ese action antes de probar (lo corre Cristian: el CTO no tiene permiso de `actions: write`).
 2. **Orden nuevo de Cristian (20/12/2026):** antes de los importadores de extractos de R2, se trabaja para que el ERP **se pueda usar a mano**. Los importadores se suman **de a uno** después. La primera ficha de ese tramo es el **menú lateral en la app real** (#180), que reemplaza los botones píldora del Inicio.
@@ -288,7 +290,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Prueba:**
   - Supabase finperz-prueba (pooler `aws-0-sa-east-1`) y Vercel finperz.vercel.app.
   - Alta solo por invitación (trigger `registro_solo_invitacion`).
-  - Base de prueba: pendiente de que Cristian corra «Actualizar base de pruebas» en `main` para aplicar `20261227120000_fudo_anteriores_inicio.sql` (#331, PR #337). La última corrida buena fue `51580001127` (24/12/2026, 11:57 UTC) sobre `92c3cbbc`, que aplicó `20261225110000_menu_plan_cuentas_configuracion.sql` (#305, PR #316), `20261225130000_fudo_dedup_filas.sql` (#312, PR #317) y `20261226120000_fudo_alta_en_bloque.sql` (#319, PR #324); antes, 51492195255 sobre `2b0f2d93` (24/12) aplicó `20261225100000_plan_cuentas_rubro_con_cuentas.sql` (#304, PR #308) y 51468874515 sobre `9c623b31` aplicó `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302). #309, #313, #315, #318, #320, #321, #322, #323, #325, #327 (PR #338) y las maquetas #328, #330, #332 y #335 no traen migración.
+  - Base de prueba: pendiente de que Cristian corra «Actualizar base de pruebas» en `main` para aplicar `20261227120000_fudo_anteriores_inicio.sql` (#331, PR #337). La última corrida buena fue `51580001127` (24/12/2026, 11:57 UTC) sobre `92c3cbbc`, que aplicó `20261225110000_menu_plan_cuentas_configuracion.sql` (#305, PR #316), `20261225130000_fudo_dedup_filas.sql` (#312, PR #317) y `20261226120000_fudo_alta_en_bloque.sql` (#319, PR #324); antes, 51492195255 sobre `2b0f2d93` (24/12) aplicó `20261225100000_plan_cuentas_rubro_con_cuentas.sql` (#304, PR #308) y 51468874515 sobre `9c623b31` aplicó `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302). #309, #313, #315, #318, #320, #321, #322, #323, #325, #327 (PR #338), #339 (PR #341) y las maquetas #328, #330, #332 y #335 no traen migración.
 - **El proyecto de Supabase de Raus no se toca.**
 - **Repositorio público** desde el 17/12: Actions es gratis.
   - Activados el secret scanning y la push protection.
