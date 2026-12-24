@@ -124,9 +124,9 @@
   function pesos(centavos) {
     return "$ " + fmtPesos.format(centavos / 100);
   }
-  function pesosSigno(centavos) {
-    if (centavos === 0) return "$ 0,00";
-    return (centavos > 0 ? "+ " : "− ") + pesos(Math.abs(centavos));
+  function textoDiferencia(centavos) {
+    if (centavos === 0) return "Sin diferencia";
+    return (centavos > 0 ? "Sobra " : "Falta ") + pesos(Math.abs(centavos));
   }
   function fechaCorta(dia) {
     var d = new Date(Date.UTC(2026, 10, dia));
@@ -154,7 +154,7 @@
       var medioId = ROTACION[(dia + i) % ROTACION.length];
       if (bloqueos.indexOf("medio") !== -1) medioId = "efectivo_mostrador";
       if (bloqueos.indexOf("cliente") !== -1 && i === cantidad - 1) medioId = "cc";
-      if (tieneDesvio) medioId = "mp";
+      if (tieneDesvio) medioId = (i % 3 === 0) ? "efectivo" : ((i % 3 === 1) ? "mp" : "tarjeta");
       if (esPropinaMp) medioId = "mp";
       if (esPropinaTarjeta) medioId = "tarjeta";
       if (esPropinaDelivery) medioId = "pedidosya";
@@ -172,14 +172,16 @@
     }
     var total = 0;
     var porMedio = {};
+    var ventasMp = 0;
     ventas.forEach(function (v) {
       total += v.importe;
       porMedio[v.medioId] = (porMedio[v.medioId] || 0) + v.importe;
+      if (v.medioId === "mp") ventasMp += v.importe;
     });
     DIAS.push({
       dia: dia, etiqueta: fechaCorta(dia), etiquetaLarga: fechaLarga(dia),
-      ventas: ventas, bloqueos: bloqueos, total: total, porMedio: porMedio,
-      cobrosMp: tieneDesvio ? total + (dia === 29 ? 245000 : -178000) : null
+      ventas: ventas, bloqueos: bloqueos, total: total, porMedio: porMedio, ventasMp: ventasMp,
+      cobrosMp: tieneDesvio ? ventasMp + (dia === 29 ? 245000 : -178000) : null
     });
   }
 
@@ -351,6 +353,7 @@
     return LISTOS.filter(function (d) { return !!seleccionDias[d.dia]; }).sort(function (a, b) { return a.dia - b.dia; });
   }
   var VISIBLES_8 = LISTOS.slice().sort(function (a, b) { return a.dia - b.dia; }).slice(0, 10);
+  var PRIMERAS_MOVIL = LISTOS.slice().sort(function (a, b) { return b.dia - a.dia; }).slice(0, 3);
 
   function calcularTotalesSel() {
     var dias = diasSeleccionados();
@@ -495,18 +498,19 @@
     if (desvioCont) {
       if (tieneDesvio) {
         desvioCont.hidden = false;
-        var dif = d.cobrosMp - d.total;
+        var dif = d.cobrosMp - d.ventasMp;
         var panelId = "bf-dia-desvio-panel";
         desvioCont.innerHTML =
           '<div class="aviso aviso-fuego bf-aviso-desvio">' +
             '<svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>' +
             '<div><strong>Desvío de Mercado Pago</strong>' +
-            '<p>Es un aviso, no un error de las ventas. Este día queda fuera del lote y se confirma de a un día, con un sí explícito.</p></div>' +
+            '<p>Es un aviso, no un error de las ventas. Se comparan solo las ventas de Fudo cobradas por Mercado Pago, sin propinas; el resto de los medios del día no entra en este control. Este día queda fuera del lote y se confirma de a un día, con un sí explícito.</p></div>' +
           '</div>' +
           '<dl class="bf-desvio-lineas">' +
-            '<div><dt>Ventas de Fudo (sin propinas)</dt><dd>' + pesos(d.total) + '</dd></div>' +
+            '<div><dt>Ventas de Fudo cobradas por Mercado Pago (sin propinas)</dt><dd>' + pesos(d.ventasMp) + '</dd></div>' +
             '<div><dt>Cobros de Mercado Pago</dt><dd>' + pesos(d.cobrosMp) + '</dd></div>' +
-            '<div><dt>Diferencia</dt><dd><strong>' + pesosSigno(dif) + '</strong></dd></div>' +
+            '<div><dt>Diferencia</dt><dd><strong>' + textoDiferencia(dif) + '</strong></dd></div>' +
+            '<div><dt>Otras ventas del día (no se comparan)</dt><dd>' + pesos(d.total - d.ventasMp) + '</dd></div>' +
           '</dl>' +
           '<div class="acciones bf-desvio-acciones">' +
             '<button class="btn btn-sec" type="button" data-confirmar-desvio="' + d.dia + '" data-panel="' + panelId + '">Confirmar este día igual</button>' +
@@ -561,14 +565,15 @@
 
   // ---------- Lo frenado ----------
   function bloqueDesvioDia(d, prefijo) {
-    var dif = d.cobrosMp - d.total;
+    var dif = d.cobrosMp - d.ventasMp;
     var panelId = "bf-desvio-panel-" + prefijo + "-" + d.dia;
     return '<div class="bf-desvio-dia">' +
       '<div class="bf-desvio-cab"><strong>' + esc(d.etiquetaLarga) + '</strong><span>' + d.ventas.length + ' ventas</span></div>' +
       '<dl class="bf-desvio-lineas">' +
-        '<div><dt>Ventas de Fudo (sin propinas)</dt><dd>' + pesos(d.total) + '</dd></div>' +
+        '<div><dt>Ventas de Fudo cobradas por Mercado Pago (sin propinas)</dt><dd>' + pesos(d.ventasMp) + '</dd></div>' +
         '<div><dt>Cobros de Mercado Pago</dt><dd>' + pesos(d.cobrosMp) + '</dd></div>' +
-        '<div><dt>Diferencia</dt><dd><strong>' + pesosSigno(dif) + '</strong></dd></div>' +
+        '<div><dt>Diferencia</dt><dd><strong>' + textoDiferencia(dif) + '</strong></dd></div>' +
+        '<div><dt>Otras ventas del día (no se comparan)</dt><dd>' + pesos(d.total - d.ventasMp) + '</dd></div>' +
       '</dl>' +
       '<div class="acciones bf-desvio-acciones">' +
         '<button class="enlace-boton" type="button" data-dia="' + d.dia + '">Ver ventas</button>' +
@@ -612,7 +617,7 @@
           '<button class="btn btn-ink btn-chico" type="button" data-en-app="se confirman las ' + sanas + ' ventas sanas del día y la venta en revisión queda aparte">Confirmar el resto (' + sanas + ' ventas)</button>';
       } else {
         titulo = "Desvío de Mercado Pago o posible cruce";
-        texto = "Es un aviso, no un error de las ventas. Fudo registra un importe distinto al de los cobros de Mercado Pago, o hay un posible cruce. Quedan fuera del lote y se confirman de a un día, con un sí explícito.";
+        texto = "Es un aviso, no un error de las ventas. Se comparan solo las ventas de Fudo cobradas por Mercado Pago, sin propinas, contra los cobros de Mercado Pago; el resto de los medios del día no entra en este control. También marca un posible cruce. Quedan fuera del lote y se confirman de a un día, con un sí explícito.";
         botones = "";
       }
       var cuerpo = '<p class="ayuda">' + esc(texto) + "</p>";
@@ -952,9 +957,9 @@
     var confirmacion = document.getElementById("bf-mobile-confirmacion");
     if (!bandeja || !confirmacion) return;
     var calc = calcularTotalesSel();
-    var ocultos = cuentaOcultos(calc);
+    var ocultos = calc.dias.filter(function (d) { return PRIMERAS_MOVIL.indexOf(d) === -1; }).length;
     if (ocultos === 0) confirmoOcultos10 = false;
-    var primeras = LISTOS.slice().sort(function (a, b) { return b.dia - a.dia; }).slice(0, 3);
+    var primeras = PRIMERAS_MOVIL;
     var todosMarcados = calc.diasCount === LISTOS.length;
     var algunoMarcado = calc.diasCount > 0 && calc.diasCount < LISTOS.length;
     bandeja.innerHTML =

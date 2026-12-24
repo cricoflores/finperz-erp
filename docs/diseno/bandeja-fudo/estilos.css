@@ -2461,3 +2461,31 @@ button.menu-subitem {
 @media (max-width: 680px) {
   .bf8-cifras { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* =====================================================================
+   Corrección 2.ª ronda · desvío mezclado, [hidden], celular y ajustes
+   ===================================================================== */
+.bf-aviso-disponible[hidden] { display: none !important; }
+.bf-dia-desvio[hidden],
+.bf-confirmar-desvio[hidden],
+.vista[hidden],
+.selector-lista[hidden],
+.menu-subnivel[hidden] { display: none !important; }
+
+.bf-motivo .acciones,
+.bf-desvio-dia .acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+#bf8-ocultos { display: grid; gap: 10px; align-content: start; }
+#bf8-ocultos > p,
+#bf8-ocultos > h3 { margin: 0; }
+#bf8-ocultos .bf-check { margin-top: 0; }
+.bf-movil-bloque > .bf-check { margin-top: 2px; }
+
+.menu-proximo-marca { flex-shrink: 0; }
+.menu-item > span:not(.menu-proximo-marca),
+.menu-subitem > span:not(.menu-proximo-marca) { min-inline-size: 0; }
