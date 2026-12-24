@@ -2673,3 +2673,21 @@ button.menu-subitem {
   .inversion-cifra { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
   .acciones-ayuda { text-align: left; }
 }
+
+/* Variante de stock: por defecto (o desde el estado 3) recontado; desde el 4 o con ?stock=despues, cargar después. */
+[data-stock="recontado"] [data-variant="despues"],
+[data-stock="despues"] [data-variant="recontado"] { display: none !important; }
+.marca-pendiente {
+  display: inline-block;
+  margin-inline-start: 4px;
+  padding: 0 5px;
+  border: 1px solid var(--fuego-text);
+  border-radius: var(--radius-pill);
+  color: var(--fuego-text);
+  font: 500 8.5px/13px var(--font-mono);
+  font-style: normal;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  vertical-align: middle;
+  white-space: nowrap;
+}

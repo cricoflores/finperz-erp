@@ -82,6 +82,11 @@
     tarjetas: "Tarjetas de crédito"
   };
 
+  // Variante de stock: por defecto (o desde el estado 3) es recontado.
+  // Se puede abrir directo con ?stock=despues#5 y se mantiene al recorrer los estados.
+  var varianteStock = new URLSearchParams(location.search).get("stock") === "despues" ? "despues" : "recontado";
+  document.documentElement.setAttribute("data-stock", varianteStock);
+
   var abiertos = {};
   var vistaActual = "1";
   var relojNota = null;
@@ -251,7 +256,11 @@
   function actualizarBotonSeguir(vistaId, saldosOk) {
     if (vistaId === "4") {
       var btn4 = document.getElementById("s4-seguir");
-      if (btn4) btn4.disabled = !saldosOk;
+      var fiscal4 = document.getElementById("confirmo-fiscal-4");
+      var ayuda4 = document.getElementById("s4-ayuda-confirmar");
+      var confirmado4 = !!(fiscal4 && fiscal4.checked);
+      if (btn4) btn4.disabled = !(saldosOk && confirmado4);
+      if (ayuda4) ayuda4.hidden = confirmado4;
       return;
     }
     var btn3 = document.getElementById("s3-seguir");
@@ -347,6 +356,19 @@
   }
 
   // ---------- Recorrido ----------
+  function aplicarVarianteStock() {
+    document.documentElement.setAttribute("data-stock", varianteStock);
+  }
+  function irAEstado(id) {
+    if (id === "3") {
+      varianteStock = "recontado";
+    } else if (id === "5" || id === "6" || id === "7" || id === "10") {
+      if (vistaActual === "4") varianteStock = "despues";
+      else if (vistaActual === "3") varianteStock = "recontado";
+    }
+    aplicarVarianteStock();
+    mostrarEstado(id);
+  }
   function mostrarEstado(id, inicial) {
     var existe = todos(".vista").some(function (v) { return v.getAttribute("data-vista") === id; });
     if (!existe) id = "1";
@@ -362,7 +384,13 @@
     cerrarMenu(false);
     cerrarSelector(false);
     if (!inicial) window.scrollTo(0, 0);
-    try { history.replaceState(null, "", "#" + id); } catch (e) {}
+    try {
+      var params = new URLSearchParams(location.search);
+      if (varianteStock === "despues") params.set("stock", "despues");
+      else params.delete("stock");
+      var consulta = params.toString();
+      history.replaceState(null, "", location.pathname + (consulta ? "?" + consulta : "") + "#" + id);
+    } catch (e) {}
   }
 
   document.addEventListener("DOMContentLoaded", function () {
@@ -384,7 +412,7 @@
       var ir = evento.target.closest ? evento.target.closest("[data-ir]") : null;
       if (ir) {
         evento.preventDefault();
-        mostrarEstado(ir.getAttribute("data-ir"));
+        irAEstado(ir.getAttribute("data-ir"));
         return;
       }
       var grupo = evento.target.closest ? evento.target.closest("[data-grupo]") : null;
@@ -447,7 +475,7 @@
 
     window.addEventListener("hashchange", function () {
       var h = (location.hash || "").replace(/^#/, "");
-      if (h && h !== vistaActual) mostrarEstado(h);
+      if (h && h !== vistaActual) irAEstado(h);
     });
 
     // Saldos editables y confirmaciones
@@ -457,6 +485,10 @@
     var confirmoFiscal = document.getElementById("confirmo-fiscal");
     if (confirmoFiscal) {
       confirmoFiscal.addEventListener("change", function () { actualizarTabla("3"); });
+    }
+    var confirmoFiscal4 = document.getElementById("confirmo-fiscal-4");
+    if (confirmoFiscal4) {
+      confirmoFiscal4.addEventListener("change", function () { actualizarTabla("4"); });
     }
 
     var confirmoCambio = document.getElementById("confirmo-cambio");
@@ -476,7 +508,7 @@
         if (radio.checked && radio.value === "recontar") {
           var despues = document.querySelector('input[name="stock-opcion"][value="despues"]');
           if (despues) despues.checked = true;
-          mostrarEstado("3");
+          irAEstado("3");
         }
       });
     });

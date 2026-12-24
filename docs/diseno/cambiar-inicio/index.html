@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es-AR">
+<html lang="es-AR" data-stock="recontado">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -400,13 +400,13 @@
               <p class="ayuda">Si el 01/09/2026 no era Monotributo, cargá la condición anterior: también cambia cómo se valúa el stock. <button class="enlace-boton" type="button" data-en-app="Cargar la condición anterior">Cargar la condición anterior</button></p>
             </section>
 
+            <p class="ayuda acciones-ayuda" id="s3-ayuda-confirmar">Tildá la confirmación de la condición fiscal para poder seguir.</p>
             <div class="acciones-cambio">
               <div class="acciones-izq">
                 <button class="btn btn-sec" type="button" data-ir="2">Volver a la fecha</button>
                 <button class="enlace-boton" type="button" data-ir="4">Cambiar cómo cargar el stock</button>
               </div>
               <div class="acciones-der">
-                <p class="ayuda acciones-ayuda" id="s3-ayuda-confirmar">Tildá la confirmación de la condición fiscal para poder seguir.</p>
                 <button class="btn btn-fuego" type="button" data-ir="5" id="s3-seguir" disabled aria-describedby="s3-ayuda-confirmar">Seguir: vista previa</button>
               </div>
             </div>
@@ -549,12 +549,26 @@
               <p class="cuadre-nota" data-out="nota" data-ok="La apertura cuadra. El stock quedó pendiente para después.">La apertura cuadra. El stock quedó pendiente para después.</p>
             </section>
 
+            <section class="tarjeta condicion-fiscal" aria-label="Condición fiscal">
+              <div class="tarjeta-cab">
+                <h3>Condición fiscal</h3>
+                <span class="label">/ Confirmación :</span>
+              </div>
+              <p class="ayuda">Tu condición fiscal registrada es <strong>Monotributo</strong> desde el 10/09/2026. Si confirmás que ya era la misma el 01/09/2026, <strong>Monotributo pasa a regir desde el 01/09/2026</strong>.</p>
+              <label class="casilla-cambio">
+                <input type="checkbox" id="confirmo-fiscal-4">
+                <span>Confirmo que mi condición fiscal ya era la misma el 01/09/2026.</span>
+              </label>
+              <p class="ayuda">Si el 01/09/2026 no era Monotributo, cargá la condición anterior: también cambia cómo se valúa el stock. <button class="enlace-boton" type="button" data-en-app="Cargar la condición anterior">Cargar la condición anterior</button></p>
+            </section>
+
+            <p class="ayuda acciones-ayuda" id="s4-ayuda-confirmar">Tildá la confirmación de la condición fiscal para poder seguir.</p>
             <div class="acciones-cambio">
               <div class="acciones-izq">
                 <button class="btn btn-sec" type="button" data-ir="2">Volver a la fecha</button>
                 <button class="enlace-boton" type="button" data-ir="3">Ver con stock recontado</button>
               </div>
-              <div class="acciones-der"><button class="btn btn-fuego" type="button" data-ir="5" id="s4-seguir">Seguir: vista previa</button></div>
+              <div class="acciones-der"><button class="btn btn-fuego" type="button" data-ir="5" id="s4-seguir" disabled aria-describedby="s4-ayuda-confirmar">Seguir: vista previa</button></div>
             </div>
           </section>
 
@@ -584,12 +598,16 @@
                 <div class="resumen-fila-cambio"><span>Caja</span><span class="monto-cambio">$ 80.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 30.000,00</span></div>
                 <div class="resumen-fila-cambio"><span>Banco</span><span class="monto-cambio">$ 200.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 260.000,00</span></div>
                 <div class="resumen-fila-cambio"><span>Dólares (USD 100,00)</span><span class="monto-cambio">$ 104.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 102.000,00</span></div>
-                <div class="resumen-fila-cambio"><span>Stock (Mercaderías e insumos)</span><span class="monto-cambio">$ 30.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 35.000,00</span></div>
+                <div class="resumen-fila-cambio" data-variant="recontado"><span>Stock (Mercaderías e insumos)</span><span class="monto-cambio">$ 30.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 35.000,00</span></div>
+                <div class="resumen-fila-cambio" data-variant="despues"><span>Stock (Mercaderías e insumos) <em class="marca-pendiente">pendiente</em></span><span class="monto-cambio">$ 30.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 0,00</span></div>
                 <div class="resumen-fila-cambio"><span>Proveedores</span><span class="monto-cambio">$ 0,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 60.000,00</span></div>
-                <div class="resumen-fila-cambio"><span>Lo que tenés</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 427.000,00</span></div>
+                <div class="resumen-fila-cambio" data-variant="recontado"><span>Lo que tenés</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 427.000,00</span></div>
+                <div class="resumen-fila-cambio" data-variant="despues"><span>Lo que tenés</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 392.000,00</span></div>
                 <div class="resumen-fila-cambio"><span>Lo que debés</span><span class="monto-cambio">$ 0,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 60.000,00</span></div>
-                <div class="resumen-fila-cambio"><span>Capital</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 367.000,00</span></div>
+                <div class="resumen-fila-cambio" data-variant="recontado"><span>Capital</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 367.000,00</span></div>
+                <div class="resumen-fila-cambio" data-variant="despues"><span>Capital</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 332.000,00</span></div>
               </div>
+              <p class="ayuda" data-variant="despues">El stock quedó pendiente en $ 0,00. Al cargarlo después por $ 35.000,00, el capital y la Inversión en Café Ejemplo suben a $ 367.000,00.</p>
             </section>
 
             <section class="tarjeta" aria-label="Mis finanzas">
@@ -597,9 +615,11 @@
                 <h3>Mis finanzas</h3>
                 <span class="label">/ Inversión en Café Ejemplo :</span>
               </div>
-              <p class="inversion-cifra"><span class="antes">$ 414.000,00</span> <span class="flecha-cambio">→</span> <span class="despues">$ 367.000,00</span></p>
+              <p class="inversion-cifra" data-variant="recontado"><span class="antes">$ 414.000,00</span> <span class="flecha-cambio">→</span> <span class="despues">$ 367.000,00</span></p>
+              <p class="inversion-cifra" data-variant="despues"><span class="antes">$ 414.000,00</span> <span class="flecha-cambio">→</span> <span class="despues">$ 332.000,00</span></p>
               <div class="inversion-meta">
-                <p class="ayuda">El ajuste baja <strong>$ 47.000,00</strong> en la Inversión en Café Ejemplo. No cambia tu efectivo ni tu banco personales.</p>
+                <p class="ayuda" data-variant="recontado">El ajuste baja <strong>$ 47.000,00</strong> en la Inversión en Café Ejemplo. No cambia tu efectivo ni tu banco personales.</p>
+                <p class="ayuda" data-variant="despues">El ajuste baja <strong>$ 82.000,00</strong> en la Inversión en Café Ejemplo. No cambia tu efectivo ni tu banco personales.</p>
                 <p class="ayuda">Fecha del ajuste: <strong>20/09/2026</strong>, la misma fecha de la Inversión inicial en Café Ejemplo.</p>
               </div>
               <dl class="sin-cambios">
@@ -610,7 +630,10 @@
             </section>
 
             <div class="acciones-cambio">
-              <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="3">Volver a saldos</button></div>
+              <div class="acciones-izq">
+                <button class="btn btn-sec" type="button" data-ir="3" data-variant="recontado">Volver a saldos</button>
+                <button class="btn btn-sec" type="button" data-ir="4" data-variant="despues">Volver a saldos</button>
+              </div>
               <div class="acciones-der"><button class="btn btn-fuego" type="button" data-ir="7">Seguir: confirmar</button></div>
             </div>
           </section>
@@ -646,12 +669,16 @@
                 <div class="resumen-fila-cambio"><span>Caja</span><span class="monto-cambio">$ 80.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 30.000,00</span></div>
                 <div class="resumen-fila-cambio"><span>Banco</span><span class="monto-cambio">$ 200.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 260.000,00</span></div>
                 <div class="resumen-fila-cambio"><span>Dólares (USD 100,00)</span><span class="monto-cambio">$ 104.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 102.000,00</span></div>
-                <div class="resumen-fila-cambio"><span>Stock (Mercaderías e insumos)</span><span class="monto-cambio">$ 30.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 35.000,00</span></div>
+                <div class="resumen-fila-cambio" data-variant="recontado"><span>Stock (Mercaderías e insumos)</span><span class="monto-cambio">$ 30.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 35.000,00</span></div>
+                <div class="resumen-fila-cambio" data-variant="despues"><span>Stock (Mercaderías e insumos) <em class="marca-pendiente">pendiente</em></span><span class="monto-cambio">$ 30.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 0,00</span></div>
                 <div class="resumen-fila-cambio"><span>Proveedores</span><span class="monto-cambio">$ 0,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 60.000,00</span></div>
-                <div class="resumen-fila-cambio"><span>Lo que tenés</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 427.000,00</span></div>
+                <div class="resumen-fila-cambio" data-variant="recontado"><span>Lo que tenés</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 427.000,00</span></div>
+                <div class="resumen-fila-cambio" data-variant="despues"><span>Lo que tenés</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 392.000,00</span></div>
                 <div class="resumen-fila-cambio"><span>Lo que debés</span><span class="monto-cambio">$ 0,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 60.000,00</span></div>
-                <div class="resumen-fila-cambio"><span>Capital</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 367.000,00</span></div>
+                <div class="resumen-fila-cambio" data-variant="recontado"><span>Capital</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 367.000,00</span></div>
+                <div class="resumen-fila-cambio" data-variant="despues"><span>Capital</span><span class="monto-cambio">$ 414.000,00</span><span class="flecha-cambio">→</span><span class="monto-cambio monto-cambio--nuevo">$ 332.000,00</span></div>
               </div>
+              <p class="ayuda" data-variant="despues">El stock quedó pendiente en $ 0,00. Al cargarlo después por $ 35.000,00, el capital y la Inversión en Café Ejemplo suben a $ 367.000,00.</p>
             </section>
 
             <section class="tarjeta" aria-label="Mis finanzas con mes cerrado">
@@ -659,9 +686,11 @@
                 <h3>Mis finanzas</h3>
                 <span class="label">/ Inversión en Café Ejemplo :</span>
               </div>
-              <p class="inversion-cifra"><span class="antes">$ 414.000,00</span> <span class="flecha-cambio">→</span> <span class="despues">$ 367.000,00</span></p>
+              <p class="inversion-cifra" data-variant="recontado"><span class="antes">$ 414.000,00</span> <span class="flecha-cambio">→</span> <span class="despues">$ 367.000,00</span></p>
+              <p class="inversion-cifra" data-variant="despues"><span class="antes">$ 414.000,00</span> <span class="flecha-cambio">→</span> <span class="despues">$ 332.000,00</span></p>
               <div class="inversion-meta">
-                <p class="ayuda">El ajuste baja <strong>$ 47.000,00</strong> en la Inversión en Café Ejemplo. No cambia tu efectivo ni tu banco personales.</p>
+                <p class="ayuda" data-variant="recontado">El ajuste baja <strong>$ 47.000,00</strong> en la Inversión en Café Ejemplo. No cambia tu efectivo ni tu banco personales.</p>
+                <p class="ayuda" data-variant="despues">El ajuste baja <strong>$ 82.000,00</strong> en la Inversión en Café Ejemplo. No cambia tu efectivo ni tu banco personales.</p>
                 <p class="ayuda"><strong>Fecha del ajuste: 01/10/2026.</strong> Septiembre de Mis finanzas está cerrado, así que el ajuste cae el primer día abierto. La Inversión inicial en Café Ejemplo es del 20/09/2026.</p>
               </div>
               <dl class="sin-cambios">
@@ -672,7 +701,10 @@
             </section>
 
             <div class="acciones-cambio">
-              <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="3">Volver a saldos</button></div>
+              <div class="acciones-izq">
+                <button class="btn btn-sec" type="button" data-ir="3" data-variant="recontado">Volver a saldos</button>
+                <button class="btn btn-sec" type="button" data-ir="4" data-variant="despues">Volver a saldos</button>
+              </div>
               <div class="acciones-der"><button class="btn btn-fuego" type="button" data-ir="7">Seguir: confirmar</button></div>
             </div>
           </section>
@@ -707,8 +739,11 @@
             <section class="tarjeta" aria-label="Resumen a confirmar">
               <h3>Lo que se va a registrar</h3>
               <p class="ayuda">Se reversa la apertura del 16/09/2026 (y el ajuste de stock, si lo había) y se registra la nueva al 01/09/2026. En Mis finanzas se agrega un ajuste; «Inversión inicial» no se toca.</p>
-              <p class="ayuda">Apertura nueva al <strong>01/09/2026</strong>: Caja <strong>$ 30.000,00</strong>, Banco <strong>$ 260.000,00</strong>, Efectivo en otras monedas <strong>$ 102.000,00</strong> (USD 100,00 × BNA vendedor $ 1.020,00), Mercaderías e insumos <strong>$ 35.000,00</strong> y Proveedores <strong>$ 60.000,00</strong>. Capital: <strong>$ 367.000,00</strong> (antes $ 414.000,00).</p>
-              <p class="ayuda">En Mis finanzas, la Inversión en Café Ejemplo pasa de <strong>$ 414.000,00</strong> a <strong>$ 367.000,00</strong> (baja <strong>$ 47.000,00</strong>), con fecha de ajuste <strong>20/09/2026</strong>. Efectivo y banco personales no cambian.</p>
+              <p class="ayuda" data-variant="recontado">Apertura nueva al <strong>01/09/2026</strong>: Caja <strong>$ 30.000,00</strong>, Banco <strong>$ 260.000,00</strong>, Efectivo en otras monedas <strong>$ 102.000,00</strong> (USD 100,00 × BNA vendedor $ 1.020,00), Mercaderías e insumos <strong>$ 35.000,00</strong> y Proveedores <strong>$ 60.000,00</strong>. Capital: <strong>$ 367.000,00</strong> (antes $ 414.000,00).</p>
+              <p class="ayuda" data-variant="despues">Apertura nueva al <strong>01/09/2026</strong>: Caja <strong>$ 30.000,00</strong>, Banco <strong>$ 260.000,00</strong>, Efectivo en otras monedas <strong>$ 102.000,00</strong> (USD 100,00 × BNA vendedor $ 1.020,00), Mercaderías e insumos <strong>$ 0,00</strong> (pendiente: se carga después) y Proveedores <strong>$ 60.000,00</strong>. Capital: <strong>$ 332.000,00</strong> (antes $ 414.000,00).</p>
+              <p class="ayuda" data-variant="recontado">En Mis finanzas, la Inversión en Café Ejemplo pasa de <strong>$ 414.000,00</strong> a <strong>$ 367.000,00</strong> (baja <strong>$ 47.000,00</strong>), con fecha de ajuste <strong>20/09/2026</strong>. Efectivo y banco personales no cambian.</p>
+              <p class="ayuda" data-variant="despues">En Mis finanzas, la Inversión en Café Ejemplo pasa de <strong>$ 414.000,00</strong> a <strong>$ 332.000,00</strong> (baja <strong>$ 82.000,00</strong>), con fecha de ajuste <strong>20/09/2026</strong>. Efectivo y banco personales no cambian.</p>
+              <p class="ayuda" data-variant="despues">El stock queda pendiente en $ 0,00. Al cargarlo después por $ 35.000,00, el capital y la Inversión en Café Ejemplo suben a $ 367.000,00.</p>
               <label class="casilla-cambio">
                 <input type="checkbox" id="confirmo-cambio">
                 <span>Entiendo los avisos y quiero confirmar el cambio.</span>
@@ -815,8 +850,10 @@
               </div>
               <ul class="lista-hecha">
                 <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>Se reversó la apertura anterior del 16/09/2026 y se registró la nueva al 01/09/2026 con los saldos recién declarados.</span></li>
-                <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>El capital del negocio pasó de $ 414.000,00 a $ 367.000,00.</span></li>
-                <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>En Mis finanzas, la Inversión en Café Ejemplo pasó de $ 414.000,00 a $ 367.000,00 (baja de $ 47.000,00) con fecha de ajuste 20/09/2026. Efectivo y banco personales no cambiaron.</span></li>
+                <li data-variant="recontado"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>El capital del negocio pasó de $ 414.000,00 a $ 367.000,00.</span></li>
+                <li data-variant="despues"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>El capital del negocio pasó de $ 414.000,00 a $ 332.000,00, con el stock pendiente en $ 0,00.</span></li>
+                <li data-variant="recontado"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>En Mis finanzas, la Inversión en Café Ejemplo pasó de $ 414.000,00 a $ 367.000,00 (baja de $ 47.000,00) con fecha de ajuste 20/09/2026. Efectivo y banco personales no cambiaron.</span></li>
+                <li data-variant="despues"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>En Mis finanzas, la Inversión en Café Ejemplo pasó de $ 414.000,00 a $ 332.000,00 (baja de $ 82.000,00) con fecha de ajuste 20/09/2026. Efectivo y banco personales no cambiaron.</span></li>
               </ul>
             </section>
 
@@ -828,6 +865,7 @@
               <ol class="lista-siguientes">
                 <li><strong>Cargá las ventas y los gastos del 01/09 al 15/09.</strong><p>Volvé a subir el mismo archivo de Fudo de septiembre: ahora entran los días que antes se habían salteado. Los días que ya estaban cargados no se duplican.</p></li>
                 <li><strong>Después cargá los aportes y retiros de esos días.</strong><p>Cargalos con su fecha real. Si ya anotaste a mano la plata de un aporte o retiro de esos días, revertí ese movimiento antes de cargarlo como aporte o retiro. Tus otros gastos no se tocan.</p></li>
+                <li data-variant="despues"><strong>Cargá el stock pendiente antes de cerrar el primer mes.</strong><p>El stock quedó en $ 0,00. Con los $ 35.000,00, el capital y la Inversión en Café Ejemplo suben a $ 367.000,00. Hasta entonces no se puede aprobar el cierre del primer mes.</p></li>
               </ol>
             </section>
 
