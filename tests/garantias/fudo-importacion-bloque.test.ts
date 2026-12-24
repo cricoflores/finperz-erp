@@ -347,6 +347,13 @@ async function verificarIdsAuditoria(
   for (const fila of filasAuditoria) {
     expect(fila.detalle.libro_id, 'auditoría del libro').toBe(libro.libroId);
     expect(idsImportacion.has(fila.detalle.importacion_id as string), 'auditoría de importación recién creada').toBe(true);
+    const importacion = importaciones.find((item) => item.id === fila.detalle.importacion_id);
+    expect(importacion, 'auditoría con huella y formato de su importación').toMatchObject({
+      id: fila.detalle.importacion_id,
+      libro_id: libro.libroId,
+      huella: fila.detalle.huella,
+      formato: fila.detalle.formato,
+    });
   }
   for (let i = 0; i < archivos.length; i += 1) {
     const resultado = resultados[i]!;
@@ -574,8 +581,10 @@ test('guardas · triggers activos, rechazos y cuentas desactivadas', async () =>
   const [{ id: cuentaMedio }] = await conPostgres((bd) => bd<{ id: string }[]>`
     select c.id from public.cuentas c
     where c.libro_id = ${libro.libroId} and c.tipo = 'egreso' and c.activa and c.imputable and not c.es_minima
+      and c.rol is null
       and not exists (select 1 from public.reglas r where r.libro_id = c.libro_id and r.activa and r.contrapartida_id = c.id)
       and not exists (select 1 from public.cuentas h where h.libro_id = c.libro_id and h.padre_id = c.id)
+    order by c.codigo
     limit 1`);
   let errorMedio: unknown;
   await enTransaccionDePrueba(async (tx) => {
@@ -662,7 +671,8 @@ async function prepararBench(tx: TransaccionPrueba, libro: Libro) {
 test('tiempo · preparar_importacion_fudo <= 2,5 s e importar_fudo <= 8 s (anti-regresión) con 5000 filas nuevas sobre 5000 previas', async () => {
   const libro = await crearLibroBase('Café Ejemplo tiempo 319');
   libro.cuentasDb = await conPostgres((bd) => bd<CuentaDb[]>`
-    select id, codigo, rol, tipo, tipo_cuenta, activa, imputable, es_minima, padre_id from public.cuentas where libro_id = ${libro.libroId}`);
+    select id, codigo, rol, tipo, tipo_cuenta, activa, imputable, es_minima, padre_id
+    from public.cuentas where libro_id = ${libro.libroId} order by codigo`);
   const patrones = Array.from({ length: 20 }, (_, i) => `r${String(i + 1).padStart(2, '0')}`).join(' ');
   const medios = ['Efectivo', 'Mercado Pago QR', 'PedidosYa', 'Cuenta Corriente Cliente', 'Consumo Interno', 'Medio Pendiente', 'Medio Nuevo A'];
   const filas = Array.from({ length: 5000 }, (_, i) => ({
