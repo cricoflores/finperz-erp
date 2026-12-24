@@ -878,11 +878,23 @@ test('caso 12 · primero reconoce lo ya cargado y después rechaza los días de 
   const importacionesAntes = (await contar(libro.libroId)).importaciones;
   const resultado = await importar(libro, 'fudo_ventas', ventasHasta(30), 'ventas-mes.xlsx');
   expect(resultado).toMatchObject({ id: null, propuestas: 0, ya_importadas: 19 });
+  expect(resultado.aviso).toBe('Todos los renglones nuevos del archivo pertenecen a períodos cerrados. No se importó ningún renglón nuevo.');
   const rechazados = resultado.dias_rechazados as { fecha: string; renglones: number; motivo: string }[];
   expect(rechazados.reduce((total, dia) => total + dia.renglones, 0)).toBe(21);
   expect(rechazados.every((dia) => dia.fecha > '2026-11-15' && dia.motivo === 'Período cerrado (11/2026)')).toBe(true);
   expect(resultado.meses_archivo).toEqual(['2026-11']);
   expect((await contar(libro.libroId)).importaciones).toBe(importacionesAntes);
+});
+
+test('aviso de mes cerrado · archivo solo con días cerrados', async () => {
+  const libro = await crearLibro('Café Ejemplo aviso mes cerrado', '2026-11-01');
+  await cerrarMesSql(libro.libroId, '2026-11-01');
+  const resultado = await importar(libro, 'fudo_ventas', ventasHasta(30), 'ventas-mes-cerrado.xlsx');
+  expect(resultado).toMatchObject({
+    id: null, propuestas: 0, ya_importadas: 0, pagos_no_coinciden: [],
+    aviso: 'Todos los renglones nuevos del archivo pertenecen a períodos cerrados. No se importó ningún renglón nuevo.',
+  });
+  expect(resultado.dias_rechazados.length).toBeGreaterThan(0);
 });
 
 test('caso 13 · dos subidas simultáneas con dos sesiones no duplican: 40 pagos exactos', async () => {
@@ -1039,72 +1051,36 @@ test('migración · propuestas_confirmadas_inmutables queda habilitado tras el b
     .rejects.toMatchObject({ code: '23001', constraint_name: 'propuestas_confirmadas_inmutables' });
 });
 
-test('índices parciales · EXPLAIN usa los índices también en las consultas con OR', async () => {
-  const libro = await crearLibro('Café Ejemplo índices Fudo');
+test('índice propuestas_fudo_pago_id eliminado · EXPLAIN real usa propuestas_fudo_venta_id', async () => {
+  const libro = await crearLibro('Café Ejemplo índice real venta');
   const cajaId = libro.cuentas.get('1.1.01.01')!;
   await enTransaccionDePrueba(async (tx) => {
-    const lotes: [number, FormatoFudo, number][] = [
-      [1, 'fudo_ventas', 5000], [2, 'fudo_ventas', 5000], [3, 'fudo_gastos', 5000], [4, 'fudo_movimientos_caja', 5000],
-    ];
-    for (const [lote, formato, cantidad] of lotes) {
-      const [{ id }] = await tx<{ id: string }[]>`
+    const indices = await tx<{ indexname: string }[]>`
+      select indexname from pg_indexes where schemaname = 'public' and tablename = 'propuestas'`;
+    expect(indices.map((i) => i.indexname)).not.toContain('propuestas_fudo_pago_id');
+    expect(indices.map((i) => i.indexname)).toContain('propuestas_fudo_venta_id');
+    expect(indices.map((i) => i.indexname)).toContain('propuestas_fudo_clave_unica');
+    for (let lote = 1; lote <= 4; lote += 1) {
+      const [{ id: importacionId }] = await tx<{ id: string }[]>`
         insert into public.importaciones (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas,
           importado_por, actor_tipo, canal, fudo_resumen)
-        values (${libro.libroId}, ${formato}, ${createHash('sha256').update(`${libro.libroId}-${lote}`).digest('hex')},
-          ${`indices-${lote}.xlsx`}, ${cajaId}, ${cantidad}, ${dueno.id}, 'persona', 'api', '{}'::jsonb)
+        values (${libro.libroId}, 'fudo_ventas', ${createHash('sha256').update(`idx|${libro.libroId}|${lote}`).digest('hex')},
+          ${`idx-${lote}.xlsx`}, ${cajaId}, 5000, ${dueno.id}, 'persona', 'api', '{}'::jsonb)
         returning id`;
       await tx`
         insert into public.propuestas (libro_id, importacion_id, linea, fecha, concepto, sentido, importe,
           cuenta_origen_id, fudo_tipo, fudo_venta_id, fudo_detalle, fudo_clave, requiere_ia)
-        select ${libro.libroId}, ${id}, n + 1, '2026-01-15'::date, 'Índice ' || n, 'entrada', 100000, ${cajaId},
-          case ${formato} when 'fudo_ventas' then 'venta' when 'fudo_gastos' then 'gasto' else 'movimiento_caja' end,
-          case ${formato}
-            when 'fudo_ventas' then 'V-312-' || ${lote} || '-' || n
-            when 'fudo_gastos' then 'G-312-' || ${lote} || '-' || n
-            else 'M-312-' || ${lote} || '-' || n end,
-          case when ${formato} = 'fudo_gastos'
-            then jsonb_build_object('pago_id', 'P-312-' || ${lote} || '-' || n, 'hoja', 'Pagos')
-            else jsonb_build_object('hoja', 'Pagos') end,
-          encode(sha256(convert_to('indice|' || ${lote} || '|' || n, 'UTF8')), 'hex'), false
-        from generate_series(1, ${cantidad}) n`;
+        select ${libro.libroId}, ${importacionId}, n + 1, '2026-01-15'::date, 'Índice ' || n, 'entrada', 100000, ${cajaId},
+          'venta', 'V-312-' || (${(lote - 1) * 5000} + n), '{"hoja":"Pagos"}'::jsonb,
+          encode(sha256(convert_to('indice|' || ${(lote - 1) * 5000} || '|' || n, 'UTF8')), 'hex'), false
+        from generate_series(1, 5000) n`;
     }
-    await tx`analyze public.propuestas, public.importaciones, public.medios_pago`;
-
-    const [claves] = await tx<{ venta: string; gasto: string; movimiento: string }[]>`
-      select
-        (select fudo_clave from public.propuestas where libro_id = ${libro.libroId} and fudo_venta_id = 'V-312-1-100') as venta,
-        (select fudo_clave from public.propuestas where libro_id = ${libro.libroId} and fudo_venta_id = 'G-312-3-100') as gasto,
-        (select fudo_clave from public.propuestas where libro_id = ${libro.libroId} and fudo_venta_id = 'M-312-4-100') as movimiento`;
-    expect(claves).toMatchObject({ venta: expect.stringMatching(/^[0-9a-f]{64}$/), gasto: expect.stringMatching(/^[0-9a-f]{64}$/), movimiento: expect.stringMatching(/^[0-9a-f]{64}$/) });
-    const plan = async (sql: string) => {
-      const filas = await tx.unsafe(`explain (format text) ${sql}`) as unknown as Record<string, string>[];
-      return filas.map((fila) => fila['QUERY PLAN']).join('\n');
-    };
-    const venta = await plan(`select 1 from public.propuestas p where p.libro_id = '${libro.libroId}'
-      and p.fudo_tipo in ('venta', 'consumo_interno') and p.fudo_venta_id = 'V-312-1-100' limit 1`);
-    expect(venta).toContain('propuestas_fudo_venta_id');
-    const propina = await plan(`select 1 from public.propuestas p where p.libro_id = '${libro.libroId}'
-      and p.fudo_tipo in ('venta', 'consumo_interno') and p.fudo_venta_id = 'V-312-1-100' and p.fudo_propina > 0 limit 1`);
-    expect(propina).toContain('propuestas_fudo_venta_id');
-    const gasto = await plan(`with candidatas as materialized (
-        select p.id, p.fudo_venta_id, p.fecha, p.importe, p.medio_pago_id
-        from public.propuestas p
-        where p.libro_id = '${libro.libroId}' and p.fudo_tipo = 'gasto'
-          and (p.fudo_clave = '${claves.gasto}' or p.fudo_detalle->>'pago_id' = 'P-312-3-100')
-      )
-      select c.fudo_venta_id, c.fecha, c.importe, lower(btrim(coalesce(m.nombre, ''))) as medio_norm
-      from candidatas c left join public.medios_pago m on m.id = c.medio_pago_id and m.libro_id = '${libro.libroId}'
-      order by c.id limit 1`);
-    expect(gasto).toContain('propuestas_fudo_clave_unica');
-    expect(gasto).toContain('propuestas_fudo_pago_id');
-    expect(gasto).toContain('BitmapOr');
-    const movimiento = await plan(`select p.fecha from public.propuestas p
-      where p.libro_id = '${libro.libroId}' and p.fudo_tipo = 'movimiento_caja'
-        and (p.fudo_clave = '${claves.movimiento}' or p.fudo_venta_id = 'M-312-4-100')
-      order by p.id limit 1`);
-    expect(movimiento).toContain('propuestas_fudo_clave_unica');
-    expect(movimiento).toContain('propuestas_fudo_venta_id');
-    expect(movimiento).toContain('BitmapOr');
+    await tx`analyze public.propuestas`;
+    const plan = await tx.unsafe(`explain (format text)
+      select id from public.propuestas
+      where libro_id = '${libro.libroId}' and fudo_venta_id = 'V-312-100'
+      order by id for update`) as unknown as Record<string, string>[];
+    expect(plan.map((fila) => fila['QUERY PLAN']).join('\n')).toContain('propuestas_fudo_venta_id');
   });
 }, 60_000);
 

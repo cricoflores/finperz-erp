@@ -1871,8 +1871,8 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
   await enTransaccionDePrueba(comprobarAnulacionConsumoInterno);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)',
-      "    if (v_fudo_tipo = 'consumo_interno' and v_fila.sentido = 'entrada')\n       or (v_formato = 'fudo_ventas' and v_fudo_tipo = 'venta' and v_fila.sentido = 'entrada'\n           and not v_requiere_ia\n           and v_medio.id is not null and v_medio.estado = 'asignado' and v_medio.tipo_destino = 'consumo_interno') then",
-      "    if v_fudo_tipo = 'consumo_interno'\n       or (v_formato = 'fudo_ventas' and v_medio.id is not null and v_medio.estado = 'asignado' and v_medio.tipo_destino = 'consumo_interno') then");
+      "      coalesce((c.tipo_movimiento = 'consumo_interno' and c.sentido = 'entrada')\n       or (v_formato = 'fudo_ventas' and c.tipo_movimiento = 'venta' and c.sentido = 'entrada'\n           and not c.requiere_ia and c.medio_id is not null and c.medio_estado = 'asignado'\n           and c.medio_tipo_destino = 'consumo_interno'), false) as rama_a",
+      "      coalesce((c.tipo_movimiento = 'consumo_interno' and c.sentido = 'entrada')\n       or (v_formato = 'fudo_ventas' and c.medio_id is not null and c.medio_estado = 'asignado'\n           and c.medio_tipo_destino = 'consumo_interno'), false) as rama_a");
     await expect(comprobarAnulacionConsumoInterno(tx)).rejects.toThrow(/consumo_interno/);
   });
 
@@ -2340,8 +2340,8 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
   await enTransaccionDePrueba(comprobarEliminadaConsumoInternoNoSeConvierte);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)',
-      '           and not v_requiere_ia',
-      '           and true');
+      '           and not c.requiere_ia and c.medio_id is not null',
+      '           and c.medio_id is not null');
     await expect(comprobarEliminadaConsumoInternoNoSeConvierte(tx)).rejects.toThrow(/consumo_interno/);
   });
 
@@ -3547,8 +3547,8 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
   await enTransaccionDePrueba(comprobarK36bPropinaSinContrapartida);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)',
-      '        v_cuenta_origen := v_medio.cuenta_id;\n        if not v_requiere_ia and coalesce(v_fila.propina::bigint, 0) = 0 then',
-      '        v_cuenta_origen := v_medio.cuenta_id;\n        if not v_requiere_ia then');
+      '          when not b.requiere_ia and b.propina = 0 then case',
+      '          when not b.requiere_ia then case');
     await expect(comprobarK36bPropinaSinContrapartida(tx)).rejects.toThrow(/to deeply equal/);
   });
 
@@ -3577,8 +3577,8 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
   await enTransaccionDePrueba(comprobarK36bPropinaCuentaCorriente);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)',
-      '          v_cuenta_origen := v_cliente_cuenta;\n          if not v_requiere_ia and coalesce(v_fila.propina::bigint, 0) = 0 then',
-      '          v_cuenta_origen := v_cliente_cuenta;\n          if not v_requiere_ia then');
+      '          when not b.requiere_ia and b.propina = 0 then case',
+      '          when not b.requiere_ia then case');
     await expect(comprobarK36bPropinaCuentaCorriente(tx)).rejects.toThrow(/to be null/);
   });
 
