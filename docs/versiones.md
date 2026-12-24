@@ -4,6 +4,15 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.5 — 24/12/2026
+
+Fudo: los archivos grandes se importan mucho más rápido (ficha #319, PR #324).
+
+### Importar Fudo
+- Un archivo de 5.000 renglones pasa de unos 30 segundos a unos 3 (medido en base local, no en la versión publicada) (ficha #319, PR #324).
+- Si algún renglón no se pudiera cargar, se frena la carga completa y muestra un error; no queda nada a medias (ficha #319, PR #324).
+- Aviso más claro cuando todo lo nuevo cae en meses cerrados: «Todos los renglones nuevos del archivo pertenecen a períodos cerrados. No se importó ningún renglón nuevo.» (ficha #319, PR #324).
+
 ## 0.0.4 — 24/12/2026
 
 Fudo: importar por pasos, Ventas → Gastos → Movimientos de caja (ficha #310, PR #322).
