@@ -63,6 +63,10 @@ async function xlsx(formato: Formato, filas: Fila[], cancelados: string[] = []) 
     'Movimientos de caja': [['Id', 'Fecha', 'Caja', 'Tipo', 'Monto', 'Comentario', 'Cancelado'],
       ...filas.map(([id, dia, importe]) => [id, dia, 'Caja Principal', importe.startsWith('-') ? 'Egreso' : 'Ingreso', importe.replace('-', ''), 'Movimiento inventado', no(id)])],
   };
+  return armar(hojas);
+}
+
+async function armar(hojas: Record<string, string[][]>) {
   const libro = new ExcelJS.Workbook();
   for (const [nombre, renglones] of Object.entries(hojas)) libro.addWorksheet(nombre).addRows(renglones);
   return new Uint8Array(await libro.xlsx.writeBuffer());
@@ -100,6 +104,13 @@ async function importarSQL(tx: TransaccionPrueba, libro: string, filas: object[]
   return respuesta;
 }
 
+/** Cambia una función solo dentro de la transacción de prueba, para los controles negativos. */
+async function cambiar(tx: TransaccionPrueba, funcion: string, de: string, a: string) {
+  const [{ def }] = await tx<{ def: string }[]>`select pg_get_functiondef(${`finperz_privado.${funcion}(uuid,jsonb)`}::regprocedure) as def`;
+  expect(def.split(de), funcion).toHaveLength(2);
+  await tx.unsafe(def.replace(de, a));
+}
+
 beforeAll(async () => {
   await prepararMotor();
   dueno = await entrar(`dueno-331-${randomUUID()}@example.com`, true);
@@ -132,7 +143,7 @@ test.each(casos)('%s · archivo mixto: entra desde el inicio, informa y guarda l
   expect(guardado.fechas).toHaveLength(2);
   expect(guardado.fechas[0], 'el día de inicio entra').toBe('2026-11-01');
   expect(guardado.resumenes).toEqual([{
-    dias_rechazados: [], propuestas_anteriores: 2, dias_anteriores_inicio: dias, filas_anteriores_inicio: cuantas,
+    dias_rechazados: [], propuestas_anteriores: 2, dias_anteriores_inicio: dias, filas_anteriores_inicio: cuantas, filas_sin_importe_legible: 0,
   }]);
 
   expect(await conEstado(subir(libro, formato, archivo), 201)).toMatchObject({
@@ -178,29 +189,112 @@ test.each(casos)('%s · con mes cerrado van los dos avisos, cada uno con lo suyo
   expect((await estado(libro)).resumenes).toEqual([expect.objectContaining({ dias_rechazados: rechazados, dias_anteriores_inicio: dias })]);
 }, 60_000);
 
-test('lo anterior se excluye antes de validar importes y propinas y de comparar pagos', async () => {
+test('lo anterior se excluye antes de validar importes y propinas', async () => {
   const { libro } = await crearLibro();
   await enTransaccionDePrueba(async (tx) => {
     const malas = [filaSQL(2, '2026-10-30', { importe: 'abc' }), filaSQL(3, '2026-10-30', { importe: '0' }),
       filaSQL(4, '2026-10-31', { propina: '-1' }), filaSQL(5, '2026-10-31', { importe: null }),
       filaSQL(6, '2026-10-31', { sentido: 'salida', tipo_movimiento: 'anulacion', importe: '30000' })];
     expect(await importarSQL(tx, libro, [...malas, filaSQL(7, '2026-11-02')])).toMatchObject({
-      propuestas: 1, filas_anteriores_inicio: 5, dias_anteriores_inicio: [dia('2026-10-30', 2, '0', '0'), dia('2026-10-31', 3, '100000', '30000')],
-    });
-    // La misma venta con otra fecha: desde el inicio no coincide; antes del inicio no se compara.
-    expect((await importarSQL(tx, libro, [filaSQL(7, '2026-11-03')])).pagos_no_coinciden).toHaveLength(1);
-    expect(await importarSQL(tx, libro, [filaSQL(7, '2026-10-20'), filaSQL(8, '2026-11-03')])).toMatchObject({
-      propuestas: 1, pagos_no_coinciden: [], filas_anteriores_inicio: 1,
-    });
-    // Los cancelados anteriores tampoco se comparan ni se cuentan; los que ya estaban cargados sí avisan.
-    expect(await importarSQL(tx, libro, [filaSQL(9, '2026-10-20')], [filaSQL(10, '2026-10-20', { importe: 'abc' }), filaSQL(7, '2026-11-02')])).toMatchObject({
-      id: null, aviso: AVISO_TODO, filas_anteriores_inicio: 1, pagos_no_coinciden: [expect.objectContaining({ id: 'V-7', cancelado: true })],
+      propuestas: 1, filas_anteriores_inicio: 5, filas_sin_importe_legible: 2, dias_anteriores_inicio: [dia('2026-10-30', 2, '0', '0'), dia('2026-10-31', 3, '100000', '30000')],
     });
     // Desde el inicio, las validaciones siguen iguales.
     await expect(tx.savepoint((sp) => importarSQL(sp, libro, [filaSQL(11, '2026-10-20'), filaSQL(12, '2026-11-04', { importe: '0' })])))
       .rejects.toMatchObject({ code: 'FZ400', message: 'Línea 12: el importe no es válido.' });
   });
 });
+
+// Regla única (#331): lo que ya está en el libro se avisa siempre y lo que no está se excluye siempre.
+const movidos = casos.flatMap(([formato]) => [false, true].flatMap((cancelado) => [false, true].map((conOtra) => [formato, cancelado, conOtra] as const)));
+test.each(movidos)('%s · un pago ya cargado que pasa a antes del inicio se avisa siempre (cancelado: %s, con otra fila anterior: %s)', async (formato, cancelado, conOtra) => {
+  const { libro } = await crearLibro();
+  await conEstado(subir(libro, formato, await xlsx(formato, [['N-1', '02/11/2026', '100,00']])), 201);
+  const otras: Fila[] = conOtra ? [['A-9', '29/10/2026', '7,00']] : [];
+  const movido: Fila = ['N-1', '30/10/2026', '100,00'];
+  const respuesta = await conEstado(subir(libro, formato,
+    await xlsx(formato, [movido, ['N-2', '03/11/2026', '50,00'], ...otras], cancelado ? ['N-1'] : [])), 201);
+  const aviso = expect.objectContaining({
+    id: 'N-1', fecha: '2026-10-30', importe_centavos: '10000', cancelado, anterior_inicio: true, ...(formato === 'fudo_gastos' ? { pago_id: 'P-N-1' } : {}),
+  });
+  expect(respuesta).toMatchObject({ propuestas: 1, filas_anteriores_inicio: otras.length, pagos_no_coinciden: [aviso], meses_archivo: ['2026-11'] });
+  expect(respuesta.dias_anteriores_inicio, 'el pago ya cargado no figura como cubierto por la apertura').toHaveLength(otras.length);
+  expect((await estado(libro)).fechas, 'lo cargado no se toca').toEqual(['2026-11-02', '2026-11-03']);
+
+  // El mismo pago sin nada más desde el inicio: tampoco se registra ni se dice que todo quedó cubierto.
+  if (cancelado) return;
+  const solo = await conEstado(subir(libro, formato, await xlsx(formato, [movido, ...otras])), 201);
+  expect(solo).toMatchObject({ id: null, propuestas: 0, filas_anteriores_inicio: otras.length, pagos_no_coinciden: [aviso], meses_archivo: [] });
+  expect(solo).not.toHaveProperty('aviso');
+}, 60_000);
+
+test.each(casos)('%s · un cancelado anterior que no está en el libro se excluye, con y sin otra fila anterior', async (formato) => {
+  const { libro } = await crearLibro();
+  for (const [n, otras] of ([[], [['A-9', '29/10/2026', '7,00']]] as Fila[][]).entries()) {
+    expect(await conEstado(subir(libro, formato,
+      await xlsx(formato, [['A-1', '30/10/2026', '100,00'], [`N-${n}`, '03/11/2026', '50,00'], ...otras], ['A-1'])), 201))
+      .toMatchObject({ propuestas: 1, filas_anteriores_inicio: otras.length, pagos_no_coinciden: [] });
+  }
+}, 60_000);
+
+test('una venta pagada en partes, antes y después del inicio, no da un aviso falso', async () => {
+  const { libro } = await crearLibro();
+  await enTransaccionDePrueba(async (tx) => {
+    const parte = (linea: number, fecha: string, cambios = {}) => filaSQL(linea, fecha, { venta_id: 'V-1', ...cambios });
+    const partes = [parte(2, '2026-10-31'), parte(3, '2026-11-01'), parte(4, '2026-10-31', { importe: '7000' })];
+    expect(await importarSQL(tx, libro, partes)).toMatchObject({ propuestas: 1, filas_anteriores_inicio: 2, pagos_no_coinciden: [] });
+    // La parte del 01/11 viene igual: la del 31/10, del mismo importe, es otro pago.
+    expect(await importarSQL(tx, libro, [...partes, filaSQL(5, '2026-11-02')])).toMatchObject({
+      propuestas: 1, ya_importadas: 1, filas_anteriores_inicio: 2, pagos_no_coinciden: [],
+    });
+    // Otro medio u otro importe tampoco son el pago cargado; el mismo, corrido de fecha, sí.
+    expect(await importarSQL(tx, libro, [parte(2, '2026-10-31', { medio_pago: 'Tarjeta' }), parte(3, '2026-10-31', { importe: '7000' }), parte(4, '2026-10-30')]))
+      .toMatchObject({ propuestas: 0, filas_anteriores_inicio: 2, pagos_no_coinciden: [expect.objectContaining({ id: 'V-1', fecha: '2026-10-30' })] });
+  });
+});
+
+/** Un Excel con una fila cuyo importe (o propina) no sirve, en el día pedido, y otra buena del 03/11. */
+function conMala(formato: Formato, dia: string, importe: string, propina = '0') {
+  return armar(formato === 'fudo_ventas' ? {
+    Ventas: [['Id', 'Fecha', 'Total'], ['X-1', dia, '100,00'], ['N-1', '03/11/2026', '50,00']],
+    Propinas: [['Id. Venta', 'Valor'], ['X-1', propina]],
+    Pagos: [['Id. Venta', 'Fecha Pago', 'Medio de Pago', 'Monto', 'Cancelado'], ['X-1', dia, 'Efectivo', importe, 'No'], ['N-1', '03/11/2026', 'Efectivo', '50,00', 'No']],
+  } : formato === 'fudo_gastos' ? {
+    Gastos: [['Id', 'Fecha', 'Proveedor', 'Importe'], ['X-1', dia, 'Proveedor Ejemplo', propina === '0' ? '100,00' : propina], ['N-1', '03/11/2026', 'Proveedor Ejemplo', '50,00']],
+    Pagos: [['Id. Gasto', 'Id. Pago', 'Fecha de pago', 'Importe', 'Medio de pago', 'Cancelado'],
+      ['X-1', 'P-1', dia, importe, 'Efectivo', 'No'], ['N-1', 'P-2', '03/11/2026', '50,00', 'Efectivo', 'No']],
+  } : {
+    'Movimientos de caja': [['Id', 'Fecha', 'Caja', 'Tipo', 'Monto', 'Comentario'],
+      ['X-1', dia, 'Caja Principal', 'Ingreso', importe, 'Movimiento inventado'], ['N-1', '03/11/2026', 'Caja Principal', 'Ingreso', '50,00', 'Movimiento inventado']],
+  });
+}
+
+// Formato, importe, propina (en Gastos, el importe de la hoja Gastos), mensaje de siempre, filas sin importe legible, entradas y salidas.
+const malas: [Formato, string, string, string, number, string, string][] = [
+  ['fudo_ventas', '0,00', '10,00', 'Línea 2: Hoja Pagos: el importe del pago no puede ser cero.', 0, '0', '0'],
+  ['fudo_ventas', '12.50', '0', 'Línea 2: Hoja Pagos: Monto ("12.50") no tiene un formato de importe argentino válido', 1, '0', '0'],
+  ['fudo_ventas', '100,00', '-5,00', 'Línea 2: Hoja Propinas: la propina no puede ser negativa.', 0, '10000', '0'],
+  ['fudo_ventas', '100,00', 'nada', 'Línea 2: Hoja Propinas: Valor ("nada") no tiene un formato', 0, '10000', '0'],
+  ['fudo_gastos', '0,00', '0', 'Línea 2: Hoja Pagos: el importe del pago de gasto no puede ser cero.', 0, '0', '0'],
+  ['fudo_gastos', '-5,00', '0', 'Línea 2: Hoja Pagos: el importe del pago de gasto es negativo.', 1, '0', '0'],
+  ['fudo_gastos', 'nada', '0', 'Línea 2: Hoja Pagos: Importe ("nada") no tiene un formato', 1, '0', '0'],
+  ['fudo_gastos', '100,00', '0,00', 'Línea 2: Hoja Gastos: el importe del gasto no puede ser cero.', 0, '0', '10000'],
+  ['fudo_movimientos_caja', '0,00', '0', 'Línea 2: Hoja Movimientos de caja: el monto del movimiento no puede ser cero.', 0, '0', '0'],
+  ['fudo_movimientos_caja', '-5,00', '0', 'Línea 2: Hoja Movimientos de caja: el monto del movimiento es negativo.', 1, '0', '0'],
+  ['fudo_movimientos_caja', '12.50', '0', 'Línea 2: Hoja Movimientos de caja: Monto ("12.50") no tiene un formato', 1, '0', '0'],
+];
+test.each(malas)('%s · un importe que no sirve (%s, %s) no frena si es anterior al inicio y frena igual que siempre desde el inicio', async (formato, importe, propina, mensaje, ilegibles, entradas, salidas) => {
+  const { libro } = await crearLibro();
+  const respuesta = await subir(libro, formato, await conMala(formato, '01/11/2026', importe, propina));
+  expect(respuesta.status, 'desde el inicio').toBe(400);
+  expect(JSON.stringify(await respuesta.json()).replaceAll('\\"', '"')).toContain(mensaje);
+  expect(await estado(libro)).toEqual({ fechas: [], resumenes: [] });
+
+  const archivo = await conMala(formato, '31/10/2026', importe, propina);
+  const esperado = { filas_anteriores_inicio: 1, filas_sin_importe_legible: ilegibles, dias_anteriores_inicio: [dia('2026-10-31', 1, entradas, salidas)] };
+  expect(await conEstado(subir(libro, formato, archivo), 201)).toMatchObject({ propuestas: 1, pagos_no_coinciden: [], ...esperado });
+  expect(await conEstado(subir(libro, formato, archivo), 201), 'repetir lo conserva').toMatchObject({ repetida: true, ...esperado });
+  expect(await estado(libro)).toMatchObject({ fechas: ['2026-11-03'], resumenes: [esperado] });
+}, 60_000);
 
 test('quien solo ve no puede importar, tampoco un archivo entero anterior', async () => {
   const { libro, sujetoId } = await crearLibro();
@@ -216,20 +310,42 @@ test('quien solo ve no puede importar, tampoco un archivo entero anterior', asyn
 test('control negativo: sin el filtro el archivo se frena, y sin la guarda además entrarían filas anteriores', async () => {
   const { libro } = await crearLibro();
   const filas = [filaSQL(2, '2026-10-30'), filaSQL(3, '2026-11-02')];
-  const cambiar = async (tx: TransaccionPrueba, funcion: string, de: string, a: string, veces: number) => {
-    const [{ def }] = await tx<{ def: string }[]>`select pg_get_functiondef(${`finperz_privado.${funcion}(uuid,jsonb)`}::regprocedure) as def`;
-    expect(def.split(de), funcion).toHaveLength(veces + 1);
-    await tx.unsafe(def.replaceAll(de, a));
-  };
   await enTransaccionDePrueba(async (tx) => {
     expect((await importarSQL(tx, libro, filas)).propuestas).toBe(1);
   });
   await enTransaccionDePrueba(async (tx) => {
-    await cambiar(tx, 'preparar_importacion_fudo', `where ((f->>'fecha')::date < v_arranque) is not true`, '', 2);
+    await cambiar(tx, 'preparar_importacion_fudo', 'when b.anterior then case', 'when false then case');
     await expect(tx.savepoint((sp) => importarSQL(sp, libro, filas))).rejects.toMatchObject({
       code: 'FZ400', message: 'Línea 2: la fecha es anterior al inicio del libro (01/11/2026).',
     });
-    await cambiar(tx, 'importar_fudo_en_libro_bloqueado', `where (f->>'fecha')::date < v_libro.fecha_arranque`, 'where false', 1);
+    await cambiar(tx, 'importar_fudo_en_libro_bloqueado', `where (f->>'fecha')::date < v_libro.fecha_arranque`, 'where false');
     expect((await importarSQL(tx, libro, filas)).propuestas, 'sin ninguna guarda entraría la fila anterior').toBe(2);
+  });
+});
+
+test('control negativo: sin la regla única, un pago ya cargado quedaría como cubierto por la apertura o sin aviso', async () => {
+  const { libro } = await crearLibro();
+  const movida = (tx: TransaccionPrueba, cancelada: boolean) => importarSQL(tx, libro,
+    [filaSQL(5, '2026-11-04'), ...(cancelada ? [] : [filaSQL(2, '2026-10-30')])], cancelada ? [filaSQL(2, '2026-10-30')] : []);
+  for (const cancelada of [false, true]) {
+    await enTransaccionDePrueba(async (tx) => {
+      await importarSQL(tx, libro, [filaSQL(2, '2026-11-02')]);
+      await tx.savepoint(async (sp) => {
+        expect(await movida(sp, cancelada)).toMatchObject({ filas_anteriores_inicio: 0, pagos_no_coinciden: [{ id: 'V-2', cancelado: cancelada }] });
+        throw new Error('volver');
+      }).catch((error: Error) => expect(error.message).toBe('volver'));
+      await cambiar(tx, 'preparar_importacion_fudo', `when b.anterior_cargada then 'diferencia'`, '');
+      expect(await movida(tx, cancelada)).toMatchObject({ filas_anteriores_inicio: cancelada ? 0 : 1, pagos_no_coinciden: [] });
+    });
+  }
+});
+
+test('control negativo: sin el freno de la base, una fila desde el inicio con el importe mal no daría el mensaje del lector', async () => {
+  const { libro } = await crearLibro();
+  const filas = [filaSQL(2, '2026-11-02', { propina: '0', error_formato: 'Línea 2: Hoja Propinas: la propina no puede ser negativa.' })];
+  await enTransaccionDePrueba(async (tx) => {
+    await expect(tx.savepoint((sp) => importarSQL(sp, libro, filas))).rejects.toMatchObject({ code: 'FZ400', message: 'Línea 2: Hoja Propinas: la propina no puede ser negativa.' });
+    await cambiar(tx, 'preparar_importacion_fudo', 'if found then raise', 'if false then raise');
+    expect((await importarSQL(tx, libro, filas)).propuestas, 'entraría sin la propina').toBe(1);
   });
 });

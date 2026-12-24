@@ -1,11 +1,11 @@
 --- a/apps/web/app/importar/fudo/resultado.tsx
 +++ b/apps/web/app/importar/fudo/resultado.tsx
-@@ -129,7 +129,7 @@
+@@ -130,7 +130,7 @@
            </table>
          </section>
        )}
--      <DiasAnteriores paso={paso} filas={res.filas_anteriores_inicio} dias={previos} />
-+      <DiasAnteriores paso={paso} filas={res.filas_anteriores_inicio} dias={[]} />
+-      <DiasAnteriores paso={paso} filas={res.filas_anteriores_inicio} ilegibles={res.filas_sin_importe_legible} dias={previos} />
++      <DiasAnteriores paso={paso} filas={res.filas_anteriores_inicio} ilegibles={res.filas_sin_importe_legible} dias={[]} />
        {res.medios_pendientes.length > 0 && (
          <p className="aviso" role="status">
            <strong>Faltan asignar medios de pago: {res.medios_pendientes.join(', ')}.</strong>{' '}

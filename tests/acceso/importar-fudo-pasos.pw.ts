@@ -604,3 +604,27 @@ test('331 · Con mes cerrado aparecen los dos avisos, cada uno con lo suyo', asy
   await revisar(page, info, '44-resumen-anteriores-y-mes-cerrado');
   expect(await pendientes()).toBe(1);
 });
+
+test('331 · Un pago ya cargado que pasa a antes del inicio y una fila sin importe legible se avisan juntos', async ({ page }, info) => {
+  test.setTimeout(150_000);
+  const { libro, pendientes } = await preparar(page);
+  const caja = (id: string, dia: string, importe: string) => [id, dia, 'Caja Principal', 'Ingreso', importe, 'Movimiento inventado', 'No'];
+  const archivo = (nombre: string, ...renglones: string[][]) => libroExcel(nombre, {
+    'Movimientos de caja': [['Id', 'Fecha', 'Caja', 'Tipo', 'Monto', 'Comentario', 'Cancelado'], ...renglones],
+  });
+  await abrir(page, libro);
+  await saltear(page);
+  await saltear(page);
+  await subir(page, 'Movimientos de caja', await archivo('caja-1.xlsx', caja('M-1', '02/11/2026', '100,00')), 1);
+  await boton(page, 'Volver a movimientos de caja').click();
+  await subir(page, 'Movimientos de caja', await archivo('caja-2.xlsx',
+    caja('M-1', '30/10/2026', '100,00'), caja('M-2', '30/10/2026', '40,00'), caja('M-3', '31/10/2026', '12.50')), 0);
+  await expect(resultado(page)).toContainText('1 pago no coincide con lo que ya estaba cargado. No se cargó ni se tocó nada: revisalo en Fudo.');
+  await expect(resultado(page).getByRole('listitem').filter({ hasText: '#M-1' })).toHaveText(/^Movimiento #M-1 · 30\/10\/2026 · Sin medio de pago · \$\s100,00$/);
+  await expect(resultado(page)).toContainText('2 filas del 30/10 y 31/10 son anteriores al inicio del libro: quedan cubiertas por los saldos de apertura.');
+  await expect(resultado(page)).not.toContainText('Todas las filas del archivo son anteriores');
+  await expect(anteriores(page)).toContainText(/Entradas: \$\s40,00\. Salidas: \$\s0,00\./);
+  await expect(anteriores(page)).toContainText('1 fila tiene un importe negativo o ilegible y no está incluida en el total.');
+  await revisarAnteriores(page, info, '45-anteriores-y-no-coincide');
+  expect(await pendientes()).toBe(1);
+});

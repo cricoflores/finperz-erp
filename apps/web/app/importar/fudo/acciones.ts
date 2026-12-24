@@ -21,6 +21,9 @@ export type PagoNoCoincide = {
   medio_pago: string | null;
   importe_centavos: string;
   cancelado: boolean;
+  /** Ya estaba en el libro y ahora viene con fecha anterior al inicio (#331). */
+  anterior_inicio?: boolean;
+  importe_ilegible?: boolean;
 };
 
 export type ResultadoImportacionFudo = {
@@ -35,6 +38,7 @@ export type ResultadoImportacionFudo = {
   dias_rechazados: DiaRechazado[];
   dias_anteriores_inicio: DiaAnterior[];
   filas_anteriores_inicio: number;
+  filas_sin_importe_legible: number;
   medios_pendientes: string[];
   meses_archivo: string[];
   ventas_canceladas_omitidas: number;

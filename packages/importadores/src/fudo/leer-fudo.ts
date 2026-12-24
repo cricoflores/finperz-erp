@@ -172,6 +172,26 @@ export function centavosDesdeCelda(valor: ExcelJS.CellValue, linea: number, hoja
   );
 }
 
+type ImporteLeido = { centavos: bigint; error?: string; ilegible?: boolean };
+
+// #331: un importe o una propina que no sirven no frenan acá, porque el lector no conoce el inicio del libro.
+// La fila viaja marcada con el mensaje de siempre y la base decide: la saltea si es anterior o frena el archivo.
+function leerImporte(leer: () => bigint, validar?: (centavos: bigint) => void): ImporteLeido {
+  let leido: bigint | undefined;
+  try {
+    leido = leer();
+    validar?.(leido);
+    return { centavos: leido };
+  } catch (error) {
+    if (!(error instanceof ErrorDeFormato)) throw error;
+    // El cero se puede sumar; lo ilegible y lo negativo, no.
+    return { centavos: 0n, error: error.message, ilegible: leido !== 0n };
+  }
+}
+
+const marcas = (error: string | undefined, ilegible?: boolean) =>
+  (error ? { errorFormato: error.slice(0, 300), ...(ilegible ? { importeIlegible: true } : {}) } : {});
+
 function buscarHoja(libro: ExcelJS.Workbook, nombreEsperado: string): ExcelJS.Worksheet | undefined {
   const objetivo = normalizarClave(nombreEsperado);
   return libro.worksheets.find((hoja) => normalizarClave(hoja.name) === objetivo);
@@ -339,7 +359,7 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
     estadoNorm: string;
     cliente: string | null;
     comentario: string | null;
-    totalCentavos: bigint;
+    total: ImporteLeido;
     horaVenta: number | null;
   };
   const ventasPorId = new Map<string, InfoVenta>();
@@ -350,7 +370,7 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
     const id = textoDeCelda(fila.getCell(colVId).value);
     if (!id) continue;
     const estadoOriginal = colVEstado ? textoDeCelda(fila.getCell(colVEstado).value) || null : null;
-    const totalCentavos = centavosDesdeCelda(fila.getCell(colVTotal).value, i, hojaVentas.name, cfg.ventas.total);
+    const total = leerImporte(() => centavosDesdeCelda(fila.getCell(colVTotal).value, i, hojaVentas.name, cfg.ventas.total));
     const horaCreacion = colVCreacion ? horaDesdeCelda(fila.getCell(colVCreacion).value, true) : null;
     const horaFecha = horaDesdeCelda(fila.getCell(colVFecha).value, false);
     ventasPorId.set(id, {
@@ -358,13 +378,14 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
       estadoNorm: estadoOriginal ? normalizarClave(estadoOriginal) : '',
       cliente: colVCliente ? textoDeCelda(fila.getCell(colVCliente).value) || null : null,
       comentario: colVComentario ? textoDeCelda(fila.getCell(colVComentario).value) || null : null,
-      totalCentavos,
+      total,
       horaVenta: horaCreacion ?? horaFecha,
     });
   }
 
   // 2. Leer hoja Propinas (opcional; encabezado detectado, fila 1 en Fudo real).
   const propinasPorVenta = new Map<string, bigint>();
+  const errorPropinaPorVenta = new Map<string, string>();
   if (hojaPropinas && hojaPropinas.rowCount > 0) {
     const encProp = detectarEncabezado(hojaPropinas, [cfg.propinas.ventaId, cfg.propinas.valor]);
     const colPVentaId = columnaObligatoria(encProp.columnas, cfg.propinas.ventaId, hojaPropinas.name, encProp.filaEncabezado);
@@ -377,10 +398,13 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
       if (colPCancelada && esAfirmativo(fila.getCell(colPCancelada).value)) continue;
       const ventaId = textoDeCelda(fila.getCell(colPVentaId).value);
       if (!ventaId) continue;
-      const valor = centavosDesdeCelda(fila.getCell(colPValor).value, i, hojaPropinas.name, cfg.propinas.valor);
-      if (valor < 0n) {
-        throw new ErrorDeFormato(i, `Hoja ${hojaPropinas.name}: la propina no puede ser negativa.`);
-      }
+      const { centavos: valor, error } = leerImporte(
+        () => centavosDesdeCelda(fila.getCell(colPValor).value, i, hojaPropinas.name, cfg.propinas.valor),
+        (centavos) => {
+          if (centavos < 0n) throw new ErrorDeFormato(i, `Hoja ${hojaPropinas.name}: la propina no puede ser negativa.`);
+        },
+      );
+      if (error && !errorPropinaPorVenta.has(ventaId)) errorPropinaPorVenta.set(ventaId, error);
       if (valor > 0n) {
         propinasPorVenta.set(ventaId, (propinasPorVenta.get(ventaId) ?? 0n) + valor);
       }
@@ -454,18 +478,20 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
     if (!medioPago) {
       throw new ErrorDeFormato(i, `Hoja ${hojaPagos.name}: falta el medio de pago.`);
     }
-    const importeConSigno = centavosDesdeCelda(fila.getCell(colImporte).value, i, hojaPagos.name, cfg.pagos.importe);
+    const pago = leerImporte(() => centavosDesdeCelda(fila.getCell(colImporte).value, i, hojaPagos.name, cfg.pagos.importe));
+    const importeConSigno = pago.centavos;
+    let errorFormato = venta.total.error ?? errorPropinaPorVenta.get(ventaId) ?? pago.error;
 
     const propinaVenta = ventaId && !propinasAsignadas.has(ventaId)
       ? (propinasPorVenta.get(ventaId) ?? 0n)
       : 0n;
 
-    if (importeConSigno === 0n && (venta?.totalCentavos === 0n || propinaVenta === 0n)) {
-      cortesiasOmitidas += 1;
-      continue;
-    }
-    if (importeConSigno === 0n) {
-      throw new ErrorDeFormato(i, `Hoja ${hojaPagos.name}: el importe del pago no puede ser cero.`);
+    if (!errorFormato && importeConSigno === 0n) {
+      if (venta.total.centavos === 0n || propinaVenta === 0n) {
+        cortesiasOmitidas += 1;
+        continue;
+      }
+      errorFormato = new ErrorDeFormato(i, `Hoja ${hojaPagos.name}: el importe del pago no puede ser cero.`).message;
     }
 
     if (movimientos.length >= MAXIMO_FILAS) {
@@ -527,6 +553,7 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
       tipoMovimiento: esAnulacion ? 'anulacion' : 'venta',
       requiereIa,
       horaVenta: venta?.horaVenta ?? horaDesdeCelda(fila.getCell(colFecha).value, false),
+      ...marcas(errorFormato, pago.ilegible),
     }));
   }
 
@@ -587,8 +614,7 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
   type InfoGasto = {
     linea: number;
     id: string;
-    fecha: string;
-    importe: bigint;
+    error?: string;
     proveedor: string | null;
     categoria: string | null;
     subcategoria: string | null;
@@ -613,25 +639,27 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
       continue;
     }
 
-    const fecha = fechaIsoDesdeCelda(fila.getCell(colGFecha).value, i, hojaGastos.name);
-    const importe = centavosDesdeCelda(fila.getCell(colGImporte).value, i, hojaGastos.name, cfg.gastos.importe);
-    if (importe < 0n) {
-      throw new ErrorDeFormato(
-        i,
-        `Hoja ${hojaGastos.name}: el importe del gasto es negativo. Revisalo antes de importar (puede ser una nota de crédito o devolución).`,
-      );
-    }
-    if (importe === 0n) {
-      throw new ErrorDeFormato(i, `Hoja ${hojaGastos.name}: el importe del gasto no puede ser cero.`);
-    }
+    fechaIsoDesdeCelda(fila.getCell(colGFecha).value, i, hojaGastos.name);
+    // La fecha que manda es la de cada pago: el problema del gasto viaja con sus pagos.
+    const { error } = leerImporte(
+      () => centavosDesdeCelda(fila.getCell(colGImporte).value, i, hojaGastos.name, cfg.gastos.importe),
+      (importe) => {
+        if (importe < 0n) {
+          throw new ErrorDeFormato(
+            i,
+            `Hoja ${hojaGastos.name}: el importe del gasto es negativo. Revisalo antes de importar (puede ser una nota de crédito o devolución).`,
+          );
+        }
+        if (importe === 0n) throw new ErrorDeFormato(i, `Hoja ${hojaGastos.name}: el importe del gasto no puede ser cero.`);
+      },
+    );
 
     const estadoPagoOriginal = colGEstadoPago ? textoDeCelda(fila.getCell(colGEstadoPago).value) || null : null;
     gastosIds.add(id);
     gastosOrdenados.push({
       linea: i,
       id,
-      fecha,
-      importe,
+      error,
       proveedor: colGProveedor ? textoDeCelda(fila.getCell(colGProveedor).value) || null : null,
       categoria: colGCategoria ? textoDeCelda(fila.getCell(colGCategoria).value) || null : null,
       subcategoria: colGSubcategoria ? textoDeCelda(fila.getCell(colGSubcategoria).value) || null : null,
@@ -662,7 +690,7 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
     gastoId: string;
     pagoId: string | null;
     fecha: string;
-    importe: bigint;
+    importe: ImporteLeido;
     medioPago: string | null;
     deCaja: boolean | null;
     caja: string | null;
@@ -696,16 +724,18 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
     if (!gastoId || gastosCancelados.has(gastoId)) continue;
 
     const fecha = fechaIsoDesdeCelda(fila.getCell(colPFecha).value, i, hojaPagos.name);
-    const importe = centavosDesdeCelda(fila.getCell(colPImporte).value, i, hojaPagos.name, cfg.pagos.importe);
-    if (importe < 0n) {
-      throw new ErrorDeFormato(
-        i,
-        `Hoja ${hojaPagos.name}: el importe del pago de gasto es negativo. Revisalo antes de importar (puede ser una devolución).`,
-      );
-    }
-    if (importe === 0n) {
-      throw new ErrorDeFormato(i, `Hoja ${hojaPagos.name}: el importe del pago de gasto no puede ser cero.`);
-    }
+    const importe = leerImporte(
+      () => centavosDesdeCelda(fila.getCell(colPImporte).value, i, hojaPagos.name, cfg.pagos.importe),
+      (centavos) => {
+        if (centavos < 0n) {
+          throw new ErrorDeFormato(
+            i,
+            `Hoja ${hojaPagos.name}: el importe del pago de gasto es negativo. Revisalo antes de importar (puede ser una devolución).`,
+          );
+        }
+        if (centavos === 0n) throw new ErrorDeFormato(i, `Hoja ${hojaPagos.name}: el importe del pago de gasto no puede ser cero.`);
+      },
+    );
 
     const deCajaTxt = colPDeCaja ? normalizarClave(textoDeCelda(fila.getCell(colPDeCaja).value)) : '';
     const pago: PagoGasto = {
@@ -760,7 +790,7 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
         fecha: pago.fecha,
         concepto: conceptoBase,
         sentido: 'salida',
-        importe: pago.importe,
+        importe: pago.importe.centavos,
         propina: 0n,
         medioPago: pago.medioPago,
         ventaId: gasto.id,
@@ -774,6 +804,7 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
         tipoMovimiento: 'gasto',
         requiereIa,
         pagoId: pago.pagoId,
+        ...marcas(gasto.error ?? pago.importe.error, pago.importe.ilegible),
       }));
     }
   }
@@ -792,7 +823,7 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
       fecha: pago.fecha,
       concepto: recortarConcepto(`Pago de gasto Fudo #${pago.gastoId}`),
       sentido: 'salida',
-      importe: pago.importe,
+      importe: pago.importe.centavos,
       propina: 0n,
       medioPago: pago.medioPago,
       ventaId: pago.gastoId,
@@ -806,6 +837,7 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
       tipoMovimiento: 'gasto',
       requiereIa: true,
       pagoId: pago.pagoId,
+      ...marcas(pago.importe.error, pago.importe.ilegible),
     }));
   }
 
@@ -890,16 +922,18 @@ export async function leerFudoMovimientosCaja(contenido: Uint8Array): Promise<Re
     const fecha = fechaIsoDesdeCelda(fila.getCell(colFecha).value, i, hoja.name);
     const tipoOriginal = textoDeCelda(fila.getCell(colTipo).value);
     const tipoNorm = normalizarClave(tipoOriginal);
-    const importe = centavosDesdeCelda(fila.getCell(colImporte).value, i, hoja.name, cfg.columnas.importe);
-    if (importe < 0n) {
-      throw new ErrorDeFormato(
-        i,
-        `Hoja ${hoja.name}: el monto del movimiento es negativo. En Fudo el sentido sale de Tipo (Ingreso/Egreso).`,
-      );
-    }
-    if (importe === 0n) {
-      throw new ErrorDeFormato(i, `Hoja ${hoja.name}: el monto del movimiento no puede ser cero.`);
-    }
+    const { centavos: importe, error, ilegible } = leerImporte(
+      () => centavosDesdeCelda(fila.getCell(colImporte).value, i, hoja.name, cfg.columnas.importe),
+      (centavos) => {
+        if (centavos < 0n) {
+          throw new ErrorDeFormato(
+            i,
+            `Hoja ${hoja.name}: el monto del movimiento es negativo. En Fudo el sentido sale de Tipo (Ingreso/Egreso).`,
+          );
+        }
+        if (centavos === 0n) throw new ErrorDeFormato(i, `Hoja ${hoja.name}: el monto del movimiento no puede ser cero.`);
+      },
+    );
     if (movimientos.length >= MAXIMO_FILAS) {
       throw new ErrorDeFormato(i, `El archivo supera el máximo de ${MAXIMO_FILAS} movimientos.`);
     }
@@ -942,6 +976,7 @@ export async function leerFudoMovimientosCaja(contenido: Uint8Array): Promise<Re
       caja: colCaja ? textoDeCelda(fila.getCell(colCaja).value) || null : null,
       tipoMovimiento: 'movimiento_caja',
       requiereIa,
+      ...marcas(error, ilegible),
     }));
   }
 

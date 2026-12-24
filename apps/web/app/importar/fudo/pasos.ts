@@ -39,7 +39,8 @@ export const esCargaCerrada = ({ propuestas, ya_importadas, repetida, dias_recha
 
 /** Todo el archivo es de antes del inicio del libro: no entra nada y no falta nada. */
 export const esCargaAnterior = (r: ResultadoImportacionFudo) => !r.repetida && r.propuestas === 0 && r.ya_importadas === 0
-  && r.dias_rechazados.length === 0 && r.dias_anteriores_inicio.length > 0 && r.pagos_no_coinciden.every(({ cancelado }) => cancelado);
+  && r.dias_rechazados.length === 0 && r.dias_anteriores_inicio.length > 0
+  && r.pagos_no_coinciden.every(({ cancelado, anterior_inicio }) => cancelado || anterior_inicio);
 
 export function estadoDe({ cargas, salteado }: AvancePaso): EstadoPaso {
   if (cargas.some(({ resultado }) => !esCargaCerrada(resultado) && !esCargaAnterior(resultado))) return 'hecho';

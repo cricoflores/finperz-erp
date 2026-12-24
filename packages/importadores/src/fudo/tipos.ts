@@ -23,6 +23,10 @@ export type MovimientoFudo = Readonly<{
   requiereIa: boolean;
   horaVenta?: number | null;
   pagoId?: string | null;
+  /** El importe o la propina no sirven (#331): la base saltea la fila si es anterior al inicio del libro y, si no, frena con este mensaje. */
+  errorFormato?: string;
+  /** Además, el importe no se puede sumar (ilegible o con un signo que no corresponde): viaja en cero y se cuenta aparte. */
+  importeIlegible?: boolean;
 }>;
 
 export type ResumenFudo = Readonly<{

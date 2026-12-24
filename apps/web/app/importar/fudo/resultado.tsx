@@ -19,7 +19,7 @@ function PagosQueNoCoinciden({ pagos }: { pagos: PagoNoCoincide[] }) {
         {pagos.map((pago, i) => (
           <li key={i}>
             {pago.cancelado ? 'Cancelado en Fudo: ' : ''}{TIPOS[pago.tipo ?? ''] ?? 'Venta'} {pago.id ? `#${pago.id}` : 'sin Id.'}
-            {pago.pago_id ? ` · Pago #${pago.pago_id}` : ''} · {fechaCompleta(pago.fecha)} · {pago.medio_pago ?? 'Sin medio de pago'} · <span className="fudo-monto">{formatearCentavos(pago.importe_centavos)}</span>
+            {pago.pago_id ? ` · Pago #${pago.pago_id}` : ''} · {fechaCompleta(pago.fecha)} · {pago.medio_pago ?? 'Sin medio de pago'} · {pago.importe_ilegible ? 'importe negativo o ilegible' : <span className="fudo-monto">{formatearCentavos(pago.importe_centavos)}</span>}
           </li>
         ))}
       </ul>
@@ -27,7 +27,7 @@ function PagosQueNoCoinciden({ pagos }: { pagos: PagoNoCoincide[] }) {
   );
 }
 
-function DiasAnteriores({ paso, filas, dias }: { paso: Paso; filas: number; dias: DiaAnterior[] }) {
+function DiasAnteriores({ paso, filas, ilegibles, dias }: { paso: Paso; filas: number; ilegibles: number; dias: DiaAnterior[] }) {
   const total = importesAnteriores(paso, dias);
   return dias.length > 0 && (
     <section className="tarjeta fudo-tarjeta" role="status" aria-labelledby="fudo-anteriores">
@@ -39,6 +39,7 @@ function DiasAnteriores({ paso, filas, dias }: { paso: Paso; filas: number; dias
         {contar(filas, 'Queda cubierta', 'Quedan cubiertas')} por los saldos de apertura.{' '}
         {total.map(([dato, centavos]) => <span key={dato}>{dato === 'Importe' ? 'Total' : dato}: <strong className="fudo-monto">{formatearCentavos(centavos)}</strong>. </span>)}
       </p>
+      {ilegibles > 0 && <p><strong>{ilegibles} {contar(ilegibles, 'fila tiene', 'filas tienen')} un importe negativo o ilegible y no {contar(ilegibles, 'está incluida', 'están incluidas')} en el total.</strong></p>}
       <table className="tabla-fudo fudo-dias">
         <thead>
           <tr>
@@ -78,7 +79,7 @@ export function ResultadoFudo({ paso, carga, salteos, encabezado, barra, ayuda, 
       : res.pagos_no_coinciden.length > 0 || previos.length > 0 ? `No entraron propuestas nuevas. ${anteriores}` : yaEstaban;
   const textos = [
     res.aviso, textoYaEstaban, !res.repetida && dias.length > 0 && textoMesCerrado(dias),
-    !res.repetida && previos.length > 0 && !esCargaAnterior(res) && textoAnteriores(res.filas_anteriores_inicio, previos),
+    !res.repetida && previos.length > 0 && !(esCargaAnterior(res) && res.aviso) && textoAnteriores(res.filas_anteriores_inicio, previos),
   ].filter(Boolean);
   const cifras = [
     [contar(res.propuestas, 'propuesta creada', 'propuestas creadas'), res.propuestas],
@@ -129,7 +130,7 @@ export function ResultadoFudo({ paso, carga, salteos, encabezado, barra, ayuda, 
           </table>
         </section>
       )}
-      <DiasAnteriores paso={paso} filas={res.filas_anteriores_inicio} dias={previos} />
+      <DiasAnteriores paso={paso} filas={res.filas_anteriores_inicio} ilegibles={res.filas_sin_importe_legible} dias={previos} />
       {res.medios_pendientes.length > 0 && (
         <p className="aviso" role="status">
           <strong>Faltan asignar medios de pago: {res.medios_pendientes.join(', ')}.</strong>{' '}
