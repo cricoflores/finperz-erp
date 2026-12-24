@@ -2888,6 +2888,8 @@ export type VistaPreviaInicio = {
   filas: Record<string, unknown>[];
   cuentas: (Record<'codigo' | 'nombre' | 'moneda' | 'antes_centavos', string>
     & Record<'ahora_centavos' | 'antes_original_centavos' | 'ahora_original_centavos', string | null>)[];
+  /** Lo que cambia en «Mis finanzas» del titular; `fecha` es null si no hace falta ajustar. */
+  mis_finanzas: { concepto: 'inversión' | 'préstamo' | 'deuda'; cuenta: string; antes_centavos: string; despues_centavos: string; fecha: string | null }[];
   avisos: string[];
   diferencias_apertura_anterior: Record<'codigo' | 'nombre' | 'calculado_centavos' | 'apertura_anterior_centavos' | 'diferencia_centavos', string>[];
 };
@@ -3614,7 +3616,8 @@ export function consultarInicioNegocio(usuario: ActorOperacion, libro: string, m
           where t.usuario_id = auth.uid() and t.libro_id = ${libroId}::uuid) as bloques,
         exists (select 1 from public.tableros_inicio t
           where t.usuario_id = auth.uid() and t.libro_id = ${libroId}::uuid) as personalizado,
-        (exists (select 1 from public.asientos a where a.libro_id = ${libroId}::uuid and a.tipo <> 'apertura')
+        (exists (select 1 from public.asientos a where a.libro_id = ${libroId}::uuid and a.tipo <> 'apertura'
+            and not exists (select 1 from public.asientos o where o.id = a.revierte_a and o.tipo = 'apertura'))
           or exists (select 1 from public.propuestas p where p.libro_id = ${libroId}::uuid and not p.descartada)
           or exists (select 1 from public.tableros_inicio t where t.usuario_id = auth.uid() and t.libro_id = ${libroId}::uuid)
         ) as tiene_actividad,
