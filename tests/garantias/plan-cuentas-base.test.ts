@@ -765,7 +765,7 @@ test('reactivar_cuenta: dueño, idempotencia, auditoría, permisos y reglas con 
   expect(cuentas[particulares[0]] && cuentas[particulares[1]], 'cuentas particulares del titular').toBeTruthy();
   const reactivarParticular = async (tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0]) => {
     await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
-    for (const codigo of particulares) {
+    for (const codigo of [...particulares].reverse()) {
       await tx`update public.cuentas set activa = false, rol = null where id = ${cuentas[codigo]}`;
     }
     await tx`alter table public.cuentas enable trigger cuentas_base_inmutables`;
