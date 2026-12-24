@@ -1,0 +1,1484 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Importar Fudo por pasos · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="logo-cafe" viewBox="0 0 32 32">
+    <path d="M8.5 13.5h13v5.6a5.8 5.8 0 0 1-5.8 5.8h-1.4a5.8 5.8 0 0 1-5.8-5.8z" fill="currentColor"/>
+    <path d="M21.5 15.4h1.9a2.9 2.9 0 0 1 0 5.8h-1.9" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M12.5 10.2c0-1.7 1.8-2.1 1.8-4M17 10.2c0-1.7 1.8-2.1 1.8-4" fill="none" stroke="var(--fuego)" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-pan" viewBox="0 0 32 32">
+    <path d="M5.8 18.3c0-4.8 4.3-7.9 10.2-7.9s10.2 3.1 10.2 7.9c0 2.4-1.8 3.9-4.5 3.9H10.3c-2.7 0-4.5-1.5-4.5-3.9z" fill="currentColor"/>
+    <path d="M10.8 15.2l2.5 4.1M15.1 13.5l2.9 4.6M19.5 15l2.3 3.4" fill="none" stroke="var(--fuego)" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-almacen" viewBox="0 0 32 32">
+    <path d="M7.4 11.2h17.2l-1.6 12.3H9z" fill="currentColor"/>
+    <path d="M11.6 11.2V9.5a4.4 4.4 0 0 1 8.8 0v1.7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-estudio" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="m20.6 11.4-2.7 6.5-6.5 2.7 2.7-6.5z" fill="var(--fuego)" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+    <circle cx="16" cy="16" r="1.3" fill="var(--piedra-raised)" stroke="currentColor" stroke-width="1"/>
+  </symbol>
+  <symbol id="i-inicio" viewBox="0 0 24 24">
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>
+  </symbol>
+  <symbol id="i-bandeja" viewBox="0 0 24 24">
+    <path d="M4 5.5h16v13H4z"/><path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20"/>
+  </symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></symbol>
+  <symbol id="i-resumen" viewBox="0 0 24 24">
+    <circle cx="5" cy="7" r="1.5"/><circle cx="5" cy="17" r="1.5"/><circle cx="19" cy="12" r="1.7"/>
+    <path d="M6.5 7.6H10l3.3 4.4h4.2M6.5 16.4H10l3.3-4.4"/>
+  </symbol>
+  <symbol id="i-tenencias" viewBox="0 0 24 24">
+    <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h10A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-10A2.5 2.5 0 0 1 4 16.5z"/>
+    <path d="M15.5 10.5H20v4h-4.5a2 2 0 0 1 0-4z"/>
+  </symbol>
+  <symbol id="i-compras" viewBox="0 0 24 24">
+    <path d="M5.5 8.5h13l1 10.5h-15z"/><path d="M9 8.5V6.8a3 3 0 0 1 6 0v1.7"/>
+  </symbol>
+  <symbol id="i-ventas" viewBox="0 0 24 24">
+    <path d="M6 3.8h12v16.7l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z"/>
+    <path d="M9 8.4h6M9 12h6M9 15.6h3.5"/>
+  </symbol>
+  <symbol id="i-productos" viewBox="0 0 24 24">
+    <path d="M4 8 12 4l8 4v8.5L12 20.5l-8-4z"/><path d="m4 8 8 4 8-4M12 12v8.5"/>
+  </symbol>
+  <symbol id="i-arqueos" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10.3h17M9.5 14.2h5"/>
+  </symbol>
+  <symbol id="i-varios" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-diario" viewBox="0 0 24 24">
+    <path d="M6.5 4H18a1 1 0 0 1 1 1v14.5H7a2.5 2.5 0 0 1-2.5-2.5V6.5A2.5 2.5 0 0 1 6.5 4z"/>
+    <path d="M4.5 16.5H19M8.5 8.2h6.5M8.5 11.6h4.5"/>
+  </symbol>
+  <symbol id="i-mayor" viewBox="0 0 24 24">
+    <path d="M5 4.5h13.5v15H6.5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z"/>
+    <path d="M4.5 17.5a2 2 0 0 1 2-2h12M8.5 8h6M8.5 11.5h4"/>
+  </symbol>
+  <symbol id="i-resultado" viewBox="0 0 24 24">
+    <path d="M4 19.5h16"/><path d="M7.5 19.5v-6M12 19.5V6.5M16.5 19.5V11"/>
+  </symbol>
+  <symbol id="i-importar" viewBox="0 0 24 24">
+    <path d="M12 15V4M8.5 7.5 12 4l3.5 3.5"/><path d="M5 14v4.5h14V14"/>
+  </symbol>
+  <symbol id="i-pos" viewBox="0 0 24 24">
+    <rect x="5" y="3.5" width="14" height="17" rx="2"/>
+    <path d="M8.5 7.5h7M8.5 11.5h2M13 11.5h2.5M8.5 15.5h7"/>
+  </symbol>
+  <symbol id="i-banco" viewBox="0 0 24 24">
+    <path d="M3.5 9.5 12 4l8.5 5.5z"/>
+    <path d="M5.5 10.5v6M10 10.5v6M14 10.5v6M18.5 10.5v6M3.5 19.5h17"/>
+  </symbol>
+  <symbol id="i-planilla" viewBox="0 0 24 24">
+    <rect x="4" y="3.5" width="16" height="17" rx="2"/>
+    <path d="M4 9h16M4 14.5h16M9.5 3.5v17"/>
+  </symbol>
+  <symbol id="i-chebron" viewBox="0 0 24 24"><path d="m7 9.5 5 5 5-5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 6.8"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.2M12 16v.2"/></symbol>
+  <symbol id="i-cuentas" viewBox="0 0 24 24">
+    <path d="M4 6.5h16M8 12h12M12 17.5h8"/><path d="M4.7 12h.6M8.7 17.5h.6"/>
+  </symbol>
+  <symbol id="i-medios" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10h17M7 14.5h4"/>
+  </symbol>
+  <symbol id="i-cierre" viewBox="0 0 24 24">
+    <rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 14.5l2 2 4-4"/>
+  </symbol>
+  <symbol id="i-movimientos" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-sucursales" viewBox="0 0 24 24">
+    <path d="M4 10v9.5h16V10M3 10l2-5.5h14L21 10z"/><path d="M9.5 19.5V14h5v5.5"/>
+  </symbol>
+  <symbol id="i-ajustar" viewBox="0 0 24 24">
+    <path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="15" cy="7.5" r="2"/><circle cx="9" cy="16.5" r="2"/>
+  </symbol>
+  <symbol id="i-agentes" viewBox="0 0 24 24">
+    <rect x="4.5" y="8" width="15" height="11" rx="2"/><path d="M12 8V4.5M9 12.5v1.5M15 12.5v1.5M2.5 12v3M21.5 12v3"/>
+  </symbol>
+  <symbol id="i-ia" viewBox="0 0 24 24">
+    <path d="M11 5.5 12.8 10.7 18 12.5 12.8 14.3 11 19.5 9.2 14.3 4 12.5 9.2 10.7zM18.5 4v4M16.5 6h4"/>
+  </symbol>
+</svg>
+
+<header class="cabecera-maqueta">
+  <div class="cabecera-texto">
+    <span class="cabecera-etiqueta">Maqueta</span>
+    <h1 class="cabecera-titulo">Importar Fudo por pasos</h1>
+    <span class="cabecera-nota">Datos inventados</span>
+  </div>
+  <button class="tema" type="button" aria-label="Cambiar a modo oscuro" title="Modo oscuro"></button>
+</header>
+
+<nav class="recorrido-maqueta" aria-label="Estados de la maqueta">
+  <span class="recorrido-titulo">Recorrido</span>
+  <button type="button" data-ir="inicio" aria-current="true">Inicio</button>
+  <button type="button" data-ir="1">1 · Ventas</button>
+  <button type="button" data-ir="2">2 · Ventas · resultado</button>
+  <button type="button" data-ir="3">3 · Gastos</button>
+  <button type="button" data-ir="4">4 · Gastos · resultado</button>
+  <button type="button" data-ir="5">5 · Movimientos de caja</button>
+  <button type="button" data-ir="6">6 · Movimientos · resultado</button>
+  <button type="button" data-ir="7">7 · Resumen final</button>
+  <button type="button" data-ir="8">8 · Gastos salteado</button>
+  <button type="button" data-ir="9">9 · Resumen sin gastos</button>
+  <button type="button" data-ir="10">10 · Resumen sin movimientos</button>
+  <button type="button" data-ir="11">11 · Aviso medio sin asignar</button>
+  <button type="button" data-ir="12">12 · Aviso mes cerrado</button>
+  <button type="button" data-ir="13">13 · Aviso archivo repetido</button>
+  <button type="button" data-ir="14">14 · Aviso archivo equivocado</button>
+  <button type="button" data-ir="bandeja">Bandeja · destino</button>
+  <details class="recorrido-extra">
+    <summary>Salteos y mes cerrado (15–26)</summary>
+    <div class="recorrido-extra-lista">
+      <button type="button" data-ir="15">15 · Resumen con mes cerrado</button>
+      <button type="button" data-ir="16">16 · Paso 2 · Ventas salteado</button>
+      <button type="button" data-ir="17">17 · Gastos · resultado sin Ventas</button>
+      <button type="button" data-ir="18">18 · Paso 3 · sin Ventas</button>
+      <button type="button" data-ir="19">19 · Movimientos · resultado sin Ventas</button>
+      <button type="button" data-ir="20">20 · Resumen sin Ventas</button>
+      <button type="button" data-ir="21">21 · Paso 3 · Ventas y Gastos salteados</button>
+      <button type="button" data-ir="22">22 · Movimientos · resultado sin Ventas ni Gastos</button>
+      <button type="button" data-ir="23">23 · Resumen solo Movimientos</button>
+      <button type="button" data-ir="24">24 · Resumen todo salteado</button>
+      <button type="button" data-ir="25">25 · Resumen sin Ventas ni Movimientos</button>
+      <button type="button" data-ir="26">26 · Resumen sin Gastos ni Movimientos</button>
+    </div>
+  </details>
+</nav>
+
+<main class="pagina">
+  <div class="app-marco">
+    <aside class="menu-lateral">
+      <a class="marca" href="#inicio" data-ir="inicio" aria-label="finperz">finperz</a>
+
+      <button class="menu-lateral-boton" type="button" aria-expanded="false" aria-controls="menu-nav-principal">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-menu"/></svg>
+        <span>Menú</span>
+      </button>
+
+      <div class="selector-empresa" data-abierto="false">
+        <button class="selector-actual" type="button" aria-expanded="false" aria-controls="selector-lista-empresas">
+          <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+          <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
+          <svg class="ico ico-chebron" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chebron"/></svg>
+        </button>
+        <ul class="selector-lista" id="selector-lista-empresas" aria-label="Elegir empresa" hidden>
+          <li class="selector-lista-titulo">Tus empresas</li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="true">
+              <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Café Ejemplo</strong><small>Gastronomía</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="false">
+              <span class="empresa-logo logo-pan" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-pan"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Panadería Ejemplo</strong><small>Panadería</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="false">
+              <span class="empresa-logo logo-almacen" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-almacen"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Almacén Ejemplo</strong><small>Almacén de barrio</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="false">
+              <span class="empresa-logo logo-estudio" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-estudio"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Estudio Ejemplo</strong><small>Estudio contable</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+        </ul>
+      </div>
+
+      <nav class="menu-nav" id="menu-nav-principal" aria-label="Menú de Café Ejemplo"></nav>
+    </aside>
+
+    <div class="panel-principal">
+
+      <!-- ===== INICIO REAL (sin ventas importadas) ===== -->
+      <section class="vista" data-vista="inicio" aria-labelledby="t-inicio">
+        <div class="inicio-modular">
+          <header class="inicio-encabezado">
+            <div>
+              <p class="label">/ Inicio · Café Ejemplo :</p>
+              <h2 class="pantalla-titulo" id="t-inicio">Cómo viene noviembre 2026</h2>
+            </div>
+            <div class="inicio-controles">
+              <div class="inicio-mes-form">
+                <label class="inicio-mes-label" for="inicio-mes">Mes</label>
+                <input id="inicio-mes" type="month" value="2026-11">
+                <button class="btn btn-sec btn-chico" type="button" data-en-app="se consulta el mes elegido">Ver</button>
+              </div>
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="se abre la personalización del inicio">Personalizar inicio</button>
+            </div>
+          </header>
+
+          <div class="inicio-grid">
+            <section class="tarjeta inicio-bloque inicio-bloque--ancho inicio-vacia" aria-label="Sin ventas del mes">
+              <h3>Todavía no hay ventas de Fudo cargadas para noviembre 2026.</h3>
+              <p class="ayuda">Cuando las importes, acá aparecen las ventas, el resultado, las propinas, el ticket promedio y los repartos del mes.</p>
+              <div class="acciones">
+                <button class="btn btn-ink" type="button" data-ir="1">Importar ventas de Fudo</button>
+              </div>
+            </section>
+
+            <section class="tarjeta inicio-bloque inicio-bloque--ancho" aria-label="Cierre de noviembre 2026">
+              <div class="inicio-cab-bloque">
+                <h3>Cierre de noviembre 2026</h3>
+                <span class="label">/ Abierto :</span>
+              </div>
+              <ul class="inicio-cierre-lista">
+                <li><strong>0</strong><span>Propuestas pendientes</span></li>
+                <li><strong>0</strong><span>Medios de pago sin asignar</span></li>
+                <li><strong>0</strong><span>Controles pendientes</span></li>
+              </ul>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 1 · PASO 1 · VENTAS ===== -->
+      <section class="vista" data-vista="1" hidden aria-labelledby="t-1">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-1">Paso 1 · Ventas</h2>
+            <p class="panel-bajada">Primero, las ventas del mes.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Ahora</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Gastos</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja</span></li>
+        </ol>
+
+        <section class="tarjeta tarjeta-subida" aria-labelledby="t-subir-1">
+          <p class="label">/ Paso 1 · Ventas :</p>
+          <h3 id="t-subir-1">Subí tu exportación de Ventas.</h3>
+          <label class="zona-subida">
+            <svg class="ico ico-grande" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-importar"/></svg>
+            <strong class="solo-escritorio">Arrastrá tu archivo acá o elegilo desde tu compu.</strong>
+            <strong class="solo-movil">Elegí tu archivo.</strong>
+            <span class="small muted">Excel de Fudo (.xlsx), hasta 5 MB.</span>
+            <span class="btn btn-fuego">Elegir archivo</span>
+            <input type="file" data-subida="1" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Archivo de Ventas de Fudo">
+          </label>
+          <p class="archivo-elegido" id="archivo-1" hidden></p>
+          <ul class="hojas-archivo" aria-label="Hojas del archivo de Ventas">
+            <li class="hojas-titulo">Hojas</li>
+            <li>Ventas</li>
+            <li>Pagos</li>
+            <li>Propinas <em>opcional</em></li>
+          </ul>
+          <div class="acciones-paso">
+            <button class="btn btn-ink" type="button" data-ir="2">Importar ventas</button>
+            <button class="btn btn-sec" type="button" data-ir="16">No tengo este archivo</button>
+          </div>
+          <p class="ayuda">El avance de los pasos no se guarda: si salís, lo importado queda en la bandeja y el recorrido empieza de nuevo. Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+        </section>
+      </section>
+
+      <!-- ===== 2 · VENTAS · RESULTADO ===== -->
+      <section class="vista" data-vista="2" hidden aria-labelledby="t-2">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-2">Ventas: quedaron en la bandeja</h2>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Hecho</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Gastos</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja</span></li>
+        </ol>
+
+        <section class="bloque-ink resultado-bloque" aria-labelledby="t-res-2">
+          <span class="acento" aria-hidden="true"></span>
+          <p class="label">/ Resultado del paso 1 :</p>
+          <h3 id="t-res-2">Las ventas quedaron en la bandeja.</h3>
+          <div class="resultado-cifras">
+            <div class="resultado-cifra"><strong>40</strong><span>propuestas creadas</span></div>
+            <div class="resultado-cifra"><strong>$ 400,00</strong><span>propinas detectadas</span></div>
+          </div>
+          <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> ventas-noviembre-ejemplo.xlsx · importado el 21/12/2026 a las 09:15</p>
+          <div class="resultado-acciones">
+            <button class="btn btn-fuego" type="button" data-ir="3">Seguir: gastos</button>
+            <button class="btn btn-sec" type="button" data-ir="1">Volver a ventas</button>
+          </div>
+        </section>
+
+        <div class="aviso aviso-fuego" role="status">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p><strong>Faltan asignar medios de pago: Billetera Nueva Ejemplo.</strong> El control del cierre queda en Esperando hasta asignarlos. <a class="enlace-boton" href="#" data-en-app="se abre Configuración · Medios de pago para asignar Billetera Nueva Ejemplo">Ir a Medios de pago</a></p>
+          </div>
+        </div>
+
+        <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+      </section>
+
+      <!-- ===== 3 · PASO 2 · GASTOS ===== -->
+      <section class="vista" data-vista="3" hidden aria-labelledby="t-3">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-3">Paso 2 · Gastos</h2>
+            <p class="panel-bajada">Ya importaste las ventas. Ahora, los gastos del mes.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Hecho</span></span></li>
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Gastos <span class="paso-marca">Ahora</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja</span></li>
+        </ol>
+
+        <section class="tarjeta tarjeta-subida" aria-labelledby="t-subir-3">
+          <p class="label">/ Paso 2 · Gastos :</p>
+          <h3 id="t-subir-3">Subí tu exportación de Gastos.</h3>
+          <label class="zona-subida">
+            <svg class="ico ico-grande" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-importar"/></svg>
+            <strong class="solo-escritorio">Arrastrá tu archivo acá o elegilo desde tu compu.</strong>
+            <strong class="solo-movil">Elegí tu archivo.</strong>
+            <span class="small muted">Excel de Fudo (.xlsx), hasta 5 MB.</span>
+            <span class="btn btn-fuego">Elegir archivo</span>
+            <input type="file" data-subida="3" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Archivo de Gastos de Fudo">
+          </label>
+          <p class="archivo-elegido" id="archivo-3" hidden></p>
+          <ul class="hojas-archivo" aria-label="Hojas del archivo de Gastos">
+            <li class="hojas-titulo">Hojas</li>
+            <li>Gastos</li>
+            <li>Pagos</li>
+          </ul>
+          <div class="acciones-paso">
+            <button class="btn btn-ink" type="button" data-ir="4">Importar gastos</button>
+            <button class="btn btn-sec" type="button" data-ir="8">No tengo este archivo</button>
+            <button class="btn btn-sec" type="button" data-ir="2">Volver a ventas</button>
+          </div>
+          <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+        </section>
+      </section>
+
+      <!-- ===== 4 · GASTOS · RESULTADO ===== -->
+      <section class="vista" data-vista="4" hidden aria-labelledby="t-4">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-4">Gastos: quedaron en la bandeja</h2>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Hecho</span></span></li>
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Gastos <span class="paso-marca">Hecho</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja</span></li>
+        </ol>
+
+        <section class="bloque-ink resultado-bloque" aria-labelledby="t-res-4">
+          <span class="acento" aria-hidden="true"></span>
+          <p class="label">/ Resultado del paso 2 :</p>
+          <h3 id="t-res-4">Los gastos quedaron en la bandeja.</h3>
+          <div class="resultado-cifras">
+            <div class="resultado-cifra"><strong>8</strong><span>propuestas creadas</span></div>
+          </div>
+          <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> gastos-noviembre-ejemplo.xlsx · importado el 21/12/2026 a las 09:16</p>
+          <div class="resultado-acciones">
+            <button class="btn btn-fuego" type="button" data-ir="5">Seguir: movimientos de caja</button>
+            <button class="btn btn-sec" type="button" data-ir="3">Volver a gastos</button>
+          </div>
+        </section>
+
+        <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+      </section>
+
+      <!-- ===== 5 · PASO 3 · MOVIMIENTOS DE CAJA ===== -->
+      <section class="vista" data-vista="5" hidden aria-labelledby="t-5">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-5">Paso 3 · Movimientos de caja</h2>
+            <p class="panel-bajada">Ya importaste Ventas y Gastos. Falta Movimientos de caja.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Hecho</span></span></li>
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Gastos <span class="paso-marca">Hecho</span></span></li>
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja <span class="paso-marca">Ahora</span></span></li>
+        </ol>
+
+        <section class="tarjeta tarjeta-subida" aria-labelledby="t-subir-5">
+          <p class="label">/ Paso 3 · Movimientos de caja :</p>
+          <h3 id="t-subir-5">Subí tu exportación de Movimientos de caja.</h3>
+          <label class="zona-subida">
+            <svg class="ico ico-grande" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-importar"/></svg>
+            <strong class="solo-escritorio">Arrastrá tu archivo acá o elegilo desde tu compu.</strong>
+            <strong class="solo-movil">Elegí tu archivo.</strong>
+            <span class="small muted">Excel de Fudo (.xlsx), hasta 5 MB.</span>
+            <span class="btn btn-fuego">Elegir archivo</span>
+            <input type="file" data-subida="5" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Archivo de Movimientos de caja de Fudo">
+          </label>
+          <p class="archivo-elegido" id="archivo-5" hidden></p>
+          <ul class="hojas-archivo" aria-label="Hojas del archivo de Movimientos de caja">
+            <li class="hojas-titulo">Hoja</li>
+            <li>Movimientos de caja</li>
+          </ul>
+          <div class="acciones-paso">
+            <button class="btn btn-ink" type="button" data-ir="6">Importar movimientos de caja</button>
+            <button class="btn btn-sec" type="button" data-ir="10">No tengo este archivo</button>
+            <button class="btn btn-sec" type="button" data-ir="4">Volver a gastos</button>
+          </div>
+          <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+        </section>
+      </section>
+
+      <!-- ===== 6 · MOVIMIENTOS · RESULTADO ===== -->
+      <section class="vista" data-vista="6" hidden aria-labelledby="t-6">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-6">Movimientos de caja: quedaron en la bandeja</h2>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Hecho</span></span></li>
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Gastos <span class="paso-marca">Hecho</span></span></li>
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja <span class="paso-marca">Hecho</span></span></li>
+        </ol>
+
+        <section class="bloque-ink resultado-bloque" aria-labelledby="t-res-6">
+          <span class="acento" aria-hidden="true"></span>
+          <p class="label">/ Resultado del paso 3 :</p>
+          <h3 id="t-res-6">Los movimientos de caja quedaron en la bandeja.</h3>
+          <div class="resultado-cifras">
+            <div class="resultado-cifra"><strong>1</strong><span>propuesta creada</span></div>
+          </div>
+          <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> movimientos-caja-noviembre-ejemplo.xlsx · importado el 21/12/2026 a las 09:17</p>
+          <div class="resultado-acciones">
+            <button class="btn btn-fuego" type="button" data-ir="7">Ver resumen final</button>
+            <button class="btn btn-sec" type="button" data-ir="5">Volver a movimientos de caja</button>
+          </div>
+        </section>
+
+        <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+      </section>
+
+      <!-- ===== 7 · RESUMEN FINAL ===== -->
+      <section class="vista" data-vista="7" hidden aria-labelledby="t-7">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-7">Resumen final</h2>
+            <p class="panel-bajada">Nada se anotó en el libro diario: todo está en la bandeja para revisar y confirmar.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta resumen-pasos" aria-label="Lo que entró en cada paso">
+          <ul class="resumen-filas">
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 1 · Ventas</span>
+              <span class="etiqueta etiqueta-estado-hecho">Hecho</span>
+              <span class="resumen-cantidad"><strong>40</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 2 · Gastos</span>
+              <span class="etiqueta etiqueta-estado-hecho">Hecho</span>
+              <span class="resumen-cantidad"><strong>8</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 3 · Movimientos de caja</span>
+              <span class="etiqueta etiqueta-estado-hecho">Hecho</span>
+              <span class="resumen-cantidad"><strong>1</strong> propuesta</span>
+            </li>
+          </ul>
+        </section>
+
+        <section class="tarjeta resumen-total" aria-labelledby="t-total-7">
+          <div>
+            <p class="label">/ Total en la bandeja :</p>
+            <p class="resumen-total-cifra" id="t-total-7"><strong>49</strong><span>propuestas pendientes de confirmar</span></p>
+          </div>
+          <div class="acciones-resultado">
+            <button class="btn btn-fuego" type="button" data-ir="bandeja">Ir a la bandeja</button>
+            <button class="btn btn-sec" type="button" data-ir="6">Volver a movimientos de caja</button>
+          </div>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-falta-7">
+          <p class="label">/ Qué falta resolver :</p>
+          <ol class="lista-falta" id="t-falta-7">
+            <li>Medios de pago sin asignar: <strong>Billetera Nueva Ejemplo</strong>. El control del cierre queda en Esperando hasta asignarlos. <a class="enlace-boton" href="#" data-en-app="se abre Configuración · Medios de pago">Ir a Medios de pago</a></li>
+            <li>Propinas por confirmar: <strong>$ 400,00</strong> (no se asientan).</li>
+            <li>Revisá y confirmá el resto en la bandeja.</li>
+          </ol>
+        </section>
+
+        <p class="ayuda">El avance de los pasos no se guarda: si salís, lo importado queda en la bandeja y el recorrido empieza de nuevo.</p>
+      </section>
+
+      <!-- ===== 8 · PASO 3 · GASTOS SALTEADO ===== -->
+      <section class="vista" data-vista="8" hidden aria-labelledby="t-8">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-8">Paso 3 · Movimientos de caja</h2>
+            <p class="panel-bajada">Gastos quedó salteado. Seguí con Movimientos de caja.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Hecho</span></span></li>
+          <li class="salteado"><span class="paso-barra"></span><span class="paso-nombre">Gastos <span class="paso-marca">Salteado</span></span></li>
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja <span class="paso-marca">Ahora</span></span></li>
+        </ol>
+
+        <div class="aviso aviso-info" role="status">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p>Sin Gastos, la caja y el resultado del mes quedan incompletos y el cierre no lo avisa.</p>
+          </div>
+        </div>
+
+        <section class="tarjeta tarjeta-subida" aria-labelledby="t-subir-8">
+          <p class="label">/ Paso 3 · Movimientos de caja :</p>
+          <h3 id="t-subir-8">Subí tu exportación de Movimientos de caja.</h3>
+          <label class="zona-subida">
+            <svg class="ico ico-grande" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-importar"/></svg>
+            <strong class="solo-escritorio">Arrastrá tu archivo acá o elegilo desde tu compu.</strong>
+            <strong class="solo-movil">Elegí tu archivo.</strong>
+            <span class="small muted">Excel de Fudo (.xlsx), hasta 5 MB.</span>
+            <span class="btn btn-fuego">Elegir archivo</span>
+            <input type="file" data-subida="8" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Archivo de Movimientos de caja de Fudo">
+          </label>
+          <p class="archivo-elegido" id="archivo-8" hidden></p>
+          <ul class="hojas-archivo" aria-label="Hojas del archivo de Movimientos de caja">
+            <li class="hojas-titulo">Hoja</li>
+            <li>Movimientos de caja</li>
+          </ul>
+          <div class="acciones-paso">
+            <button class="btn btn-ink" type="button" data-ir="9">Importar movimientos de caja</button>
+            <button class="btn btn-sec" type="button" data-ir="26">No tengo este archivo</button>
+            <button class="btn btn-sec" type="button" data-ir="3">Volver a gastos</button>
+          </div>
+          <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+        </section>
+      </section>
+
+      <!-- ===== 9 · RESUMEN CON GASTOS SALTEADO ===== -->
+      <section class="vista" data-vista="9" hidden aria-labelledby="t-9">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-9">Resumen final</h2>
+            <p class="panel-bajada">Nada se anotó en el libro diario: todo está en la bandeja para revisar y confirmar.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta resumen-pasos" aria-label="Lo que entró en cada paso">
+          <ul class="resumen-filas">
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 1 · Ventas</span>
+              <span class="etiqueta etiqueta-estado-hecho">Hecho</span>
+              <span class="resumen-cantidad"><strong>40</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 2 · Gastos</span>
+              <span class="etiqueta etiqueta-estado-salteado">Salteado</span>
+              <span class="resumen-cantidad"><strong>0</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 3 · Movimientos de caja</span>
+              <span class="etiqueta etiqueta-estado-hecho">Hecho</span>
+              <span class="resumen-cantidad"><strong>1</strong> propuesta</span>
+            </li>
+          </ul>
+        </section>
+
+        <div class="aviso aviso-info" role="status">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p>Sin Gastos, la caja y el resultado del mes quedan incompletos y el cierre no lo avisa.</p>
+          </div>
+        </div>
+
+        <section class="tarjeta resumen-total" aria-labelledby="t-total-9">
+          <div>
+            <p class="label">/ Total en la bandeja :</p>
+            <p class="resumen-total-cifra" id="t-total-9"><strong>41</strong><span>propuestas pendientes de confirmar</span></p>
+          </div>
+          <div class="acciones-resultado">
+            <button class="btn btn-fuego" type="button" data-ir="bandeja">Ir a la bandeja</button>
+            <button class="btn btn-sec" type="button" data-ir="3">Volver a gastos</button>
+          </div>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-falta-9">
+          <p class="label">/ Qué falta resolver :</p>
+          <ol class="lista-falta" id="t-falta-9">
+            <li>Medios de pago sin asignar: <strong>Billetera Nueva Ejemplo</strong>. El control del cierre queda en Esperando hasta asignarlos. <a class="enlace-boton" href="#" data-en-app="se abre Configuración · Medios de pago">Ir a Medios de pago</a></li>
+            <li>Propinas por confirmar: <strong>$ 400,00</strong> (no se asientan).</li>
+            <li>Revisá y confirmá el resto en la bandeja.</li>
+          </ol>
+        </section>
+
+        <p class="ayuda">El avance de los pasos no se guarda: si salís, lo importado queda en la bandeja y el recorrido empieza de nuevo.</p>
+      </section>
+
+      <!-- ===== 10 · RESUMEN CON MOVIMIENTOS SALTEADO ===== -->
+      <section class="vista" data-vista="10" hidden aria-labelledby="t-10">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-10">Resumen final</h2>
+            <p class="panel-bajada">Nada se anotó en el libro diario: todo está en la bandeja para revisar y confirmar.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta resumen-pasos" aria-label="Lo que entró en cada paso">
+          <ul class="resumen-filas">
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 1 · Ventas</span>
+              <span class="etiqueta etiqueta-estado-hecho">Hecho</span>
+              <span class="resumen-cantidad"><strong>40</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 2 · Gastos</span>
+              <span class="etiqueta etiqueta-estado-hecho">Hecho</span>
+              <span class="resumen-cantidad"><strong>8</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 3 · Movimientos de caja</span>
+              <span class="etiqueta etiqueta-estado-salteado">Salteado</span>
+              <span class="resumen-cantidad"><strong>0</strong> propuestas</span>
+            </li>
+          </ul>
+        </section>
+
+        <div class="aviso aviso-info" role="status">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p>Sin Movimientos de caja, la caja del mes queda incompleta y el cierre no lo avisa.</p>
+          </div>
+        </div>
+
+        <section class="tarjeta resumen-total" aria-labelledby="t-total-10">
+          <div>
+            <p class="label">/ Total en la bandeja :</p>
+            <p class="resumen-total-cifra" id="t-total-10"><strong>48</strong><span>propuestas pendientes de confirmar</span></p>
+          </div>
+          <div class="acciones-resultado">
+            <button class="btn btn-fuego" type="button" data-ir="bandeja">Ir a la bandeja</button>
+            <button class="btn btn-sec" type="button" data-ir="5">Volver a movimientos de caja</button>
+          </div>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-falta-10">
+          <p class="label">/ Qué falta resolver :</p>
+          <ol class="lista-falta" id="t-falta-10">
+            <li>Medios de pago sin asignar: <strong>Billetera Nueva Ejemplo</strong>. El control del cierre queda en Esperando hasta asignarlos. <a class="enlace-boton" href="#" data-en-app="se abre Configuración · Medios de pago">Ir a Medios de pago</a></li>
+            <li>Propinas por confirmar: <strong>$ 400,00</strong> (no se asientan).</li>
+            <li>Revisá y confirmá el resto en la bandeja.</li>
+          </ol>
+        </section>
+
+        <p class="ayuda">El avance de los pasos no se guarda: si salís, lo importado queda en la bandeja y el recorrido empieza de nuevo.</p>
+      </section>
+
+      <!-- ===== 11 · PASO 1 · AVISO MEDIO SIN ASIGNAR ===== -->
+      <section class="vista" data-vista="11" hidden aria-labelledby="t-11">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-11">Paso 1 · Ventas</h2>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Hecho</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Gastos</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja</span></li>
+        </ol>
+
+        <section class="bloque-ink resultado-bloque" aria-labelledby="t-res-11">
+          <span class="acento" aria-hidden="true"></span>
+          <p class="label">/ Resultado del paso 1 :</p>
+          <h3 id="t-res-11">40 propuestas creadas en la bandeja.</h3>
+          <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> ventas-noviembre-ejemplo.xlsx · importado el 21/12/2026 a las 09:15</p>
+          <div class="resultado-acciones">
+            <button class="btn btn-fuego" type="button" data-ir="3">Seguir: gastos</button>
+            <button class="btn btn-sec" type="button" data-ir="1">Volver a ventas</button>
+          </div>
+        </section>
+
+        <div class="aviso aviso-fuego" role="status">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p><strong>Faltan asignar medios de pago: Billetera Nueva Ejemplo.</strong> El control del cierre queda en Esperando hasta asignarlos. <a class="enlace-boton" href="#" data-en-app="se abre Configuración · Medios de pago para asignar Billetera Nueva Ejemplo">Ir a Medios de pago</a></p>
+          </div>
+        </div>
+
+        <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+      </section>
+
+      <!-- ===== 12 · PASO 3 · AVISO MES CERRADO ===== -->
+      <section class="vista" data-vista="12" hidden aria-labelledby="t-12">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-12">Paso 3 · Movimientos de caja</h2>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="salteado"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Salteado</span></span></li>
+          <li class="salteado"><span class="paso-barra"></span><span class="paso-nombre">Gastos <span class="paso-marca">Salteado</span></span></li>
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja <span class="paso-marca">Ahora</span></span></li>
+        </ol>
+
+        <section class="bloque-ink resultado-bloque" aria-labelledby="t-res-12">
+          <span class="acento" aria-hidden="true"></span>
+          <p class="label">/ Resultado del paso 3 :</p>
+          <h3 id="t-res-12">0 propuestas creadas en la bandeja.</h3>
+          <p class="resultado-texto" role="status"><strong>Noviembre está cerrado y no acepta movimientos nuevos. No se importó nada de esos días.</strong></p>
+          <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> movimientos-caja-noviembre-ejemplo.xlsx · intentado el 21/12/2026 a las 09:18</p>
+          <div class="resultado-acciones">
+            <button class="btn btn-fuego" type="button" data-ir="15">Ver resumen final</button>
+            <button class="btn btn-sec" type="button" data-ir="21">Elegir otro archivo</button>
+          </div>
+        </section>
+
+        <section class="tarjeta tarjeta-tabla" role="alert" aria-labelledby="t-aviso12-tabla">
+          <p class="label">/ Días rechazados :</p>
+          <h3 id="t-aviso12-tabla">Rechazamos 1 día de períodos cerrados.</h3>
+          <div class="tabla-scroll">
+            <table class="tabla tabla-movil">
+              <thead>
+                <tr>
+                  <th scope="col">Fecha</th>
+                  <th scope="col" class="num">Renglones</th>
+                  <th scope="col">Motivo</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="fecha-dato" data-etiqueta="Fecha">22/11/2026</td>
+                  <td class="num" data-etiqueta="Renglones">1</td>
+                  <td data-etiqueta="Motivo">Período cerrado (11/2026)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+      </section>
+
+      <!-- ===== 13 · PASO 1 · AVISO ARCHIVO REPETIDO ===== -->
+      <section class="vista" data-vista="13" hidden aria-labelledby="t-13">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-13">Paso 1 · Ventas</h2>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Hecho</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Gastos</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja</span></li>
+        </ol>
+
+        <section class="bloque-ink resultado-bloque" aria-labelledby="t-res-13">
+          <span class="acento" aria-hidden="true"></span>
+          <p class="label">/ Resultado del paso 1 :</p>
+          <h3 id="t-res-13">Este archivo ya se importó.</h3>
+          <p class="resultado-texto" role="status"><strong>Este archivo ya se importó el 21/12/2026 (40 propuestas). No se creó ninguna propuesta nueva.</strong></p>
+          <div class="resultado-cifras">
+            <div class="resultado-cifra"><strong>0</strong><span>propuestas creadas</span></div>
+            <div class="resultado-cifra"><strong>40</strong><span>importación anterior</span></div>
+          </div>
+          <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> ventas-noviembre-ejemplo.xlsx · repetido el 21/12/2026 a las 09:19</p>
+          <div class="resultado-acciones">
+            <button class="btn btn-fuego" type="button" data-ir="3">Seguir: gastos</button>
+            <button class="btn btn-sec" type="button" data-ir="1">Elegir otro archivo</button>
+          </div>
+        </section>
+
+        <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+      </section>
+
+      <!-- ===== 14 · PASO 1 · AVISO ARCHIVO EQUIVOCADO ===== -->
+      <section class="vista" data-vista="14" hidden aria-labelledby="t-14">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-14">Paso 1 · Ventas</h2>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Ahora</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Gastos</span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja</span></li>
+        </ol>
+
+        <section class="tarjeta tarjeta-subida" aria-labelledby="t-subir-14">
+          <p class="label">/ Paso 1 · Ventas :</p>
+          <h3 id="t-subir-14">Este archivo no es el de Ventas.</h3>
+          <div class="chip-archivo chip-archivo-malo">
+            <span class="chip-archivo-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><use href="#i-planilla"/></svg></span>
+            <span class="chip-archivo-texto">
+              <strong>gastos-noviembre-ejemplo.xlsx</strong>
+              <small>Elegido en el paso 1 · Ventas</small>
+            </span>
+          </div>
+          <p class="aviso-archivo-error" role="alert">El archivo de Ventas de Fudo debe incluir la hoja "Ventas".<small>El de Gastos va en el paso 2.</small></p>
+          <ul class="hojas-archivo" aria-label="Hojas del archivo de Ventas">
+            <li class="hojas-titulo">Hojas</li>
+            <li>Ventas</li>
+            <li>Pagos</li>
+            <li>Propinas <em>opcional</em></li>
+          </ul>
+          <div class="acciones-paso">
+            <button class="btn btn-fuego" type="button" data-ir="1">Elegir otro archivo</button>
+            <button class="btn btn-sec" type="button" data-ir="16">No tengo este archivo</button>
+          </div>
+          <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+        </section>
+      </section>
+
+      <!-- ===== 15 · RESUMEN CON MOVIMIENTOS NO ENTRÓ POR MES CERRADO ===== -->
+      <section class="vista" data-vista="15" hidden aria-labelledby="t-15">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-15">Resumen final</h2>
+            <p class="panel-bajada">No se anotó nada de este archivo.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta resumen-pasos" aria-label="Lo que entró en cada paso">
+          <ul class="resumen-filas">
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 1 · Ventas</span>
+              <span class="etiqueta etiqueta-estado-salteado">Salteado</span>
+              <span class="resumen-cantidad"><strong>0</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 2 · Gastos</span>
+              <span class="etiqueta etiqueta-estado-salteado">Salteado</span>
+              <span class="resumen-cantidad"><strong>0</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 3 · Movimientos de caja</span>
+              <span class="etiqueta etiqueta-estado-cerrado">No entró por mes cerrado</span>
+              <span class="resumen-cantidad"><strong>0</strong> propuestas</span>
+            </li>
+          </ul>
+        </section>
+
+        <div class="aviso aviso-info" role="status">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p>Noviembre está cerrado y no acepta movimientos nuevos. No se importó nada de esos días.</p>
+          </div>
+        </div>
+
+        <section class="tarjeta resumen-total" aria-labelledby="t-total-15">
+          <div>
+            <p class="label">/ Total :</p>
+            <p class="resumen-total-cifra" id="t-total-15"><strong>0</strong><span>propuestas pendientes de confirmar</span></p>
+          </div>
+          <div class="acciones-resultado">
+            <button class="btn btn-fuego" type="button" data-ir="inicio">Volver al inicio</button>
+            <button class="btn btn-sec" type="button" data-ir="bandeja">Ir a la bandeja</button>
+          </div>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-falta-15">
+          <p class="label">/ Qué falta resolver :</p>
+          <p class="ayuda" id="t-falta-15">Los movimientos del 22/11 no están en el libro: noviembre no los acepta.</p>
+        </section>
+      </section>
+
+      <!-- ===== 16 · PASO 2 · VENTAS SALTEADO ===== -->
+      <section class="vista" data-vista="16" hidden aria-labelledby="t-16">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-16">Paso 2 · Gastos</h2>
+            <p class="panel-bajada">Ventas quedó salteado. Ahora, los gastos del mes.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="salteado"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Salteado</span></span></li>
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Gastos <span class="paso-marca">Ahora</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja</span></li>
+        </ol>
+
+        <div class="aviso aviso-info" role="status">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p>Sin Ventas, no entran las ventas del mes y el resultado y el cierre quedan incompletos.</p>
+          </div>
+        </div>
+
+        <section class="tarjeta tarjeta-subida" aria-labelledby="t-subir-16">
+          <p class="label">/ Paso 2 · Gastos :</p>
+          <h3 id="t-subir-16">Subí tu exportación de Gastos.</h3>
+          <label class="zona-subida">
+            <svg class="ico ico-grande" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-importar"/></svg>
+            <strong class="solo-escritorio">Arrastrá tu archivo acá o elegilo desde tu compu.</strong>
+            <strong class="solo-movil">Elegí tu archivo.</strong>
+            <span class="small muted">Excel de Fudo (.xlsx), hasta 5 MB.</span>
+            <span class="btn btn-fuego">Elegir archivo</span>
+            <input type="file" data-subida="16" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Archivo de Gastos de Fudo">
+          </label>
+          <p class="archivo-elegido" id="archivo-16" hidden></p>
+          <ul class="hojas-archivo" aria-label="Hojas del archivo de Gastos">
+            <li class="hojas-titulo">Hojas</li>
+            <li>Gastos</li>
+            <li>Pagos</li>
+          </ul>
+          <div class="acciones-paso">
+            <button class="btn btn-ink" type="button" data-ir="17">Importar gastos</button>
+            <button class="btn btn-sec" type="button" data-ir="21">No tengo este archivo</button>
+            <button class="btn btn-sec" type="button" data-ir="1">Volver a ventas</button>
+          </div>
+          <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+        </section>
+      </section>
+
+      <!-- ===== 17 · GASTOS · RESULTADO SIN VENTAS ===== -->
+      <section class="vista" data-vista="17" hidden aria-labelledby="t-17">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-17">Gastos: quedaron en la bandeja</h2>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="salteado"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Salteado</span></span></li>
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Gastos <span class="paso-marca">Hecho</span></span></li>
+          <li><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja</span></li>
+        </ol>
+
+        <section class="bloque-ink resultado-bloque" aria-labelledby="t-res-17">
+          <span class="acento" aria-hidden="true"></span>
+          <p class="label">/ Resultado del paso 2 :</p>
+          <h3 id="t-res-17">Los gastos quedaron en la bandeja.</h3>
+          <div class="resultado-cifras">
+            <div class="resultado-cifra"><strong>8</strong><span>propuestas creadas</span></div>
+          </div>
+          <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> gastos-noviembre-ejemplo.xlsx · importado el 21/12/2026 a las 09:16</p>
+          <div class="resultado-acciones">
+            <button class="btn btn-fuego" type="button" data-ir="18">Seguir: movimientos de caja</button>
+            <button class="btn btn-sec" type="button" data-ir="16">Volver a gastos</button>
+          </div>
+        </section>
+
+        <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+      </section>
+
+      <!-- ===== 18 · PASO 3 · SIN VENTAS ===== -->
+      <section class="vista" data-vista="18" hidden aria-labelledby="t-18">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-18">Paso 3 · Movimientos de caja</h2>
+            <p class="panel-bajada">Gastos hecho. Seguí con Movimientos de caja.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="salteado"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Salteado</span></span></li>
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Gastos <span class="paso-marca">Hecho</span></span></li>
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja <span class="paso-marca">Ahora</span></span></li>
+        </ol>
+
+        <section class="tarjeta tarjeta-subida" aria-labelledby="t-subir-18">
+          <p class="label">/ Paso 3 · Movimientos de caja :</p>
+          <h3 id="t-subir-18">Subí tu exportación de Movimientos de caja.</h3>
+          <label class="zona-subida">
+            <svg class="ico ico-grande" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-importar"/></svg>
+            <strong class="solo-escritorio">Arrastrá tu archivo acá o elegilo desde tu compu.</strong>
+            <strong class="solo-movil">Elegí tu archivo.</strong>
+            <span class="small muted">Excel de Fudo (.xlsx), hasta 5 MB.</span>
+            <span class="btn btn-fuego">Elegir archivo</span>
+            <input type="file" data-subida="18" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Archivo de Movimientos de caja de Fudo">
+          </label>
+          <p class="archivo-elegido" id="archivo-18" hidden></p>
+          <ul class="hojas-archivo" aria-label="Hojas del archivo de Movimientos de caja">
+            <li class="hojas-titulo">Hoja</li>
+            <li>Movimientos de caja</li>
+          </ul>
+          <div class="acciones-paso">
+            <button class="btn btn-ink" type="button" data-ir="19">Importar movimientos de caja</button>
+            <button class="btn btn-sec" type="button" data-ir="25">No tengo este archivo</button>
+            <button class="btn btn-sec" type="button" data-ir="16">Volver a gastos</button>
+          </div>
+          <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+        </section>
+      </section>
+
+      <!-- ===== 19 · MOVIMIENTOS · RESULTADO SIN VENTAS ===== -->
+      <section class="vista" data-vista="19" hidden aria-labelledby="t-19">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-19">Movimientos de caja: quedaron en la bandeja</h2>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="salteado"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Salteado</span></span></li>
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Gastos <span class="paso-marca">Hecho</span></span></li>
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja <span class="paso-marca">Hecho</span></span></li>
+        </ol>
+
+        <section class="bloque-ink resultado-bloque" aria-labelledby="t-res-19">
+          <span class="acento" aria-hidden="true"></span>
+          <p class="label">/ Resultado del paso 3 :</p>
+          <h3 id="t-res-19">Los movimientos de caja quedaron en la bandeja.</h3>
+          <div class="resultado-cifras">
+            <div class="resultado-cifra"><strong>1</strong><span>propuesta creada</span></div>
+          </div>
+          <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> movimientos-caja-noviembre-ejemplo.xlsx · importado el 21/12/2026 a las 09:17</p>
+          <div class="resultado-acciones">
+            <button class="btn btn-fuego" type="button" data-ir="20">Ver resumen final</button>
+            <button class="btn btn-sec" type="button" data-ir="18">Volver a movimientos de caja</button>
+          </div>
+        </section>
+
+        <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+      </section>
+
+      <!-- ===== 20 · RESUMEN SIN VENTAS ===== -->
+      <section class="vista" data-vista="20" hidden aria-labelledby="t-20">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-20">Resumen final</h2>
+            <p class="panel-bajada">Nada se anotó en el libro diario: todo está en la bandeja para revisar y confirmar.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta resumen-pasos" aria-label="Lo que entró en cada paso">
+          <ul class="resumen-filas">
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 1 · Ventas</span>
+              <span class="etiqueta etiqueta-estado-salteado">Salteado</span>
+              <span class="resumen-cantidad"><strong>0</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 2 · Gastos</span>
+              <span class="etiqueta etiqueta-estado-hecho">Hecho</span>
+              <span class="resumen-cantidad"><strong>8</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 3 · Movimientos de caja</span>
+              <span class="etiqueta etiqueta-estado-hecho">Hecho</span>
+              <span class="resumen-cantidad"><strong>1</strong> propuesta</span>
+            </li>
+          </ul>
+        </section>
+
+        <div class="aviso aviso-info" role="status">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p>Sin Ventas, no entran las ventas del mes y el resultado y el cierre quedan incompletos.</p>
+          </div>
+        </div>
+
+        <section class="tarjeta resumen-total" aria-labelledby="t-total-20">
+          <div>
+            <p class="label">/ Total en la bandeja :</p>
+            <p class="resumen-total-cifra" id="t-total-20"><strong>9</strong><span>propuestas pendientes de confirmar</span></p>
+          </div>
+          <div class="acciones-resultado">
+            <button class="btn btn-fuego" type="button" data-ir="bandeja">Ir a la bandeja</button>
+            <button class="btn btn-sec" type="button" data-ir="1">Volver a ventas</button>
+          </div>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-falta-20">
+          <p class="label">/ Qué falta resolver :</p>
+          <ol class="lista-falta" id="t-falta-20">
+            <li>Revisá y confirmá las propuestas en la bandeja.</li>
+          </ol>
+        </section>
+
+        <p class="ayuda">El avance de los pasos no se guarda: si salís, lo importado queda en la bandeja y el recorrido empieza de nuevo.</p>
+      </section>
+
+      <!-- ===== 21 · PASO 3 · VENTAS Y GASTOS SALTEADOS ===== -->
+      <section class="vista" data-vista="21" hidden aria-labelledby="t-21">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-21">Paso 3 · Movimientos de caja</h2>
+            <p class="panel-bajada">Ventas y Gastos quedaron salteados. Seguí con Movimientos de caja.</p>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="salteado"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Salteado</span></span></li>
+          <li class="salteado"><span class="paso-barra"></span><span class="paso-nombre">Gastos <span class="paso-marca">Salteado</span></span></li>
+          <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja <span class="paso-marca">Ahora</span></span></li>
+        </ol>
+
+        <div class="aviso aviso-info" role="status">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p>Sin Ventas, no entran las ventas del mes y el resultado y el cierre quedan incompletos.</p>
+            <p>Sin Gastos, la caja y el resultado del mes quedan incompletos y el cierre no lo avisa.</p>
+          </div>
+        </div>
+
+        <section class="tarjeta tarjeta-subida" aria-labelledby="t-subir-21">
+          <p class="label">/ Paso 3 · Movimientos de caja :</p>
+          <h3 id="t-subir-21">Subí tu exportación de Movimientos de caja.</h3>
+          <label class="zona-subida">
+            <svg class="ico ico-grande" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-importar"/></svg>
+            <strong class="solo-escritorio">Arrastrá tu archivo acá o elegilo desde tu compu.</strong>
+            <strong class="solo-movil">Elegí tu archivo.</strong>
+            <span class="small muted">Excel de Fudo (.xlsx), hasta 5 MB.</span>
+            <span class="btn btn-fuego">Elegir archivo</span>
+            <input type="file" data-subida="21" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Archivo de Movimientos de caja de Fudo">
+          </label>
+          <p class="archivo-elegido" id="archivo-21" hidden></p>
+          <ul class="hojas-archivo" aria-label="Hojas del archivo de Movimientos de caja">
+            <li class="hojas-titulo">Hoja</li>
+            <li>Movimientos de caja</li>
+          </ul>
+          <div class="acciones-paso">
+            <button class="btn btn-ink" type="button" data-ir="12">Importar movimientos de caja</button>
+            <button class="btn btn-sec" type="button" data-ir="24">No tengo este archivo</button>
+            <button class="btn btn-sec" type="button" data-ir="16">Volver a gastos</button>
+          </div>
+          <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+        </section>
+      </section>
+
+      <!-- ===== 22 · MOVIMIENTOS · RESULTADO SIN VENTAS NI GASTOS ===== -->
+      <section class="vista" data-vista="22" hidden aria-labelledby="t-22">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-22">Movimientos de caja: quedaron en la bandeja</h2>
+          </div>
+        </header>
+
+        <ol class="pasos-importar pasos-fudo" aria-label="Pasos de la importación de Fudo">
+          <li class="salteado"><span class="paso-barra"></span><span class="paso-nombre">Ventas <span class="paso-marca">Salteado</span></span></li>
+          <li class="salteado"><span class="paso-barra"></span><span class="paso-nombre">Gastos <span class="paso-marca">Salteado</span></span></li>
+          <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">Movimientos de caja <span class="paso-marca">Hecho</span></span></li>
+        </ol>
+
+        <section class="bloque-ink resultado-bloque" aria-labelledby="t-res-22">
+          <span class="acento" aria-hidden="true"></span>
+          <p class="label">/ Resultado del paso 3 :</p>
+          <h3 id="t-res-22">Los movimientos de caja quedaron en la bandeja.</h3>
+          <div class="resultado-cifras">
+            <div class="resultado-cifra"><strong>1</strong><span>propuesta creada</span></div>
+          </div>
+          <p class="resultado-archivo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-planilla"/></svg> movimientos-caja-noviembre-ejemplo.xlsx · importado el 21/12/2026 a las 09:17</p>
+          <div class="resultado-acciones">
+            <button class="btn btn-fuego" type="button" data-ir="23">Ver resumen final</button>
+            <button class="btn btn-sec" type="button" data-ir="21">Volver a movimientos de caja</button>
+          </div>
+        </section>
+
+        <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+      </section>
+
+      <!-- ===== 23 · RESUMEN SOLO MOVIMIENTOS ===== -->
+      <section class="vista" data-vista="23" hidden aria-labelledby="t-23">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-23">Resumen final</h2>
+            <p class="panel-bajada">Nada se anotó en el libro diario: todo está en la bandeja para revisar y confirmar.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta resumen-pasos" aria-label="Lo que entró en cada paso">
+          <ul class="resumen-filas">
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 1 · Ventas</span>
+              <span class="etiqueta etiqueta-estado-salteado">Salteado</span>
+              <span class="resumen-cantidad"><strong>0</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 2 · Gastos</span>
+              <span class="etiqueta etiqueta-estado-salteado">Salteado</span>
+              <span class="resumen-cantidad"><strong>0</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 3 · Movimientos de caja</span>
+              <span class="etiqueta etiqueta-estado-hecho">Hecho</span>
+              <span class="resumen-cantidad"><strong>1</strong> propuesta</span>
+            </li>
+          </ul>
+        </section>
+
+        <div class="aviso aviso-info" role="status">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p>Sin Ventas, no entran las ventas del mes y el resultado y el cierre quedan incompletos.</p>
+            <p>Sin Gastos, la caja y el resultado del mes quedan incompletos y el cierre no lo avisa.</p>
+          </div>
+        </div>
+
+        <section class="tarjeta resumen-total" aria-labelledby="t-total-23">
+          <div>
+            <p class="label">/ Total en la bandeja :</p>
+            <p class="resumen-total-cifra" id="t-total-23"><strong>1</strong><span>propuesta pendiente de confirmar</span></p>
+          </div>
+          <div class="acciones-resultado">
+            <button class="btn btn-fuego" type="button" data-ir="bandeja">Ir a la bandeja</button>
+            <button class="btn btn-sec" type="button" data-ir="1">Volver a ventas</button>
+          </div>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-falta-23">
+          <p class="label">/ Qué falta resolver :</p>
+          <ol class="lista-falta" id="t-falta-23">
+            <li>Revisá y confirmá las propuestas en la bandeja.</li>
+          </ol>
+        </section>
+
+        <p class="ayuda">El avance de los pasos no se guarda: si salís, lo importado queda en la bandeja y el recorrido empieza de nuevo.</p>
+      </section>
+
+      <!-- ===== 24 · RESUMEN TODO SALTEADO ===== -->
+      <section class="vista" data-vista="24" hidden aria-labelledby="t-24">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-24">Resumen final</h2>
+            <p class="panel-bajada">Nada se anotó en el libro diario.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta resumen-pasos" aria-label="Lo que entró en cada paso">
+          <ul class="resumen-filas">
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 1 · Ventas</span>
+              <span class="etiqueta etiqueta-estado-salteado">Salteado</span>
+              <span class="resumen-cantidad"><strong>0</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 2 · Gastos</span>
+              <span class="etiqueta etiqueta-estado-salteado">Salteado</span>
+              <span class="resumen-cantidad"><strong>0</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 3 · Movimientos de caja</span>
+              <span class="etiqueta etiqueta-estado-salteado">Salteado</span>
+              <span class="resumen-cantidad"><strong>0</strong> propuestas</span>
+            </li>
+          </ul>
+        </section>
+
+        <div class="aviso aviso-info" role="status">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p>Sin Ventas, no entran las ventas del mes y el resultado y el cierre quedan incompletos.</p>
+            <p>Sin Gastos, la caja y el resultado del mes quedan incompletos y el cierre no lo avisa.</p>
+            <p>Sin Movimientos de caja, la caja del mes queda incompleta y el cierre no lo avisa.</p>
+          </div>
+        </div>
+
+        <section class="tarjeta resumen-total" aria-labelledby="t-total-24">
+          <div>
+            <p class="label">/ Total en la bandeja :</p>
+            <p class="resumen-total-cifra" id="t-total-24"><strong>0</strong><span>propuestas pendientes de confirmar</span></p>
+          </div>
+          <div class="acciones-resultado">
+            <button class="btn btn-fuego" type="button" data-ir="inicio">Volver al inicio</button>
+            <button class="btn btn-sec" type="button" data-ir="bandeja">Ir a la bandeja</button>
+          </div>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-falta-24">
+          <p class="label">/ Qué falta resolver :</p>
+          <p class="ayuda" id="t-falta-24">No hay propuestas para confirmar.</p>
+        </section>
+
+        <p class="ayuda">El avance de los pasos no se guarda: si salís, lo importado queda en la bandeja y el recorrido empieza de nuevo.</p>
+      </section>
+
+      <!-- ===== 25 · RESUMEN SIN VENTAS NI MOVIMIENTOS ===== -->
+      <section class="vista" data-vista="25" hidden aria-labelledby="t-25">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-25">Resumen final</h2>
+            <p class="panel-bajada">Nada se anotó en el libro diario: todo está en la bandeja para revisar y confirmar.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta resumen-pasos" aria-label="Lo que entró en cada paso">
+          <ul class="resumen-filas">
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 1 · Ventas</span>
+              <span class="etiqueta etiqueta-estado-salteado">Salteado</span>
+              <span class="resumen-cantidad"><strong>0</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 2 · Gastos</span>
+              <span class="etiqueta etiqueta-estado-hecho">Hecho</span>
+              <span class="resumen-cantidad"><strong>8</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 3 · Movimientos de caja</span>
+              <span class="etiqueta etiqueta-estado-salteado">Salteado</span>
+              <span class="resumen-cantidad"><strong>0</strong> propuestas</span>
+            </li>
+          </ul>
+        </section>
+
+        <div class="aviso aviso-info" role="status">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p>Sin Ventas, no entran las ventas del mes y el resultado y el cierre quedan incompletos.</p>
+            <p>Sin Movimientos de caja, la caja del mes queda incompleta y el cierre no lo avisa.</p>
+          </div>
+        </div>
+
+        <section class="tarjeta resumen-total" aria-labelledby="t-total-25">
+          <div>
+            <p class="label">/ Total en la bandeja :</p>
+            <p class="resumen-total-cifra" id="t-total-25"><strong>8</strong><span>propuestas pendientes de confirmar</span></p>
+          </div>
+          <div class="acciones-resultado">
+            <button class="btn btn-fuego" type="button" data-ir="bandeja">Ir a la bandeja</button>
+            <button class="btn btn-sec" type="button" data-ir="16">Volver a gastos</button>
+          </div>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-falta-25">
+          <p class="label">/ Qué falta resolver :</p>
+          <ol class="lista-falta" id="t-falta-25">
+            <li>Revisá y confirmá las propuestas en la bandeja.</li>
+          </ol>
+        </section>
+
+        <p class="ayuda">El avance de los pasos no se guarda: si salís, lo importado queda en la bandeja y el recorrido empieza de nuevo.</p>
+      </section>
+
+      <!-- ===== 26 · RESUMEN SIN GASTOS NI MOVIMIENTOS ===== -->
+      <section class="vista" data-vista="26" hidden aria-labelledby="t-26">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Importadores · Puntos de venta · Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-26">Resumen final</h2>
+            <p class="panel-bajada">Nada se anotó en el libro diario: todo está en la bandeja para revisar y confirmar.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta resumen-pasos" aria-label="Lo que entró en cada paso">
+          <ul class="resumen-filas">
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 1 · Ventas</span>
+              <span class="etiqueta etiqueta-estado-hecho">Hecho</span>
+              <span class="resumen-cantidad"><strong>40</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 2 · Gastos</span>
+              <span class="etiqueta etiqueta-estado-salteado">Salteado</span>
+              <span class="resumen-cantidad"><strong>0</strong> propuestas</span>
+            </li>
+            <li class="resumen-fila">
+              <span class="resumen-nombre">Paso 3 · Movimientos de caja</span>
+              <span class="etiqueta etiqueta-estado-salteado">Salteado</span>
+              <span class="resumen-cantidad"><strong>0</strong> propuestas</span>
+            </li>
+          </ul>
+        </section>
+
+        <div class="aviso aviso-info" role="status">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <p>Sin Gastos, la caja y el resultado del mes quedan incompletos y el cierre no lo avisa.</p>
+            <p>Sin Movimientos de caja, la caja del mes queda incompleta y el cierre no lo avisa.</p>
+          </div>
+        </div>
+
+        <section class="tarjeta resumen-total" aria-labelledby="t-total-26">
+          <div>
+            <p class="label">/ Total en la bandeja :</p>
+            <p class="resumen-total-cifra" id="t-total-26"><strong>40</strong><span>propuestas pendientes de confirmar</span></p>
+          </div>
+          <div class="acciones-resultado">
+            <button class="btn btn-fuego" type="button" data-ir="bandeja">Ir a la bandeja</button>
+            <button class="btn btn-sec" type="button" data-ir="3">Volver a gastos</button>
+          </div>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-falta-26">
+          <p class="label">/ Qué falta resolver :</p>
+          <ol class="lista-falta" id="t-falta-26">
+            <li>Medios de pago sin asignar: <strong>Billetera Nueva Ejemplo</strong>. El control del cierre queda en Esperando hasta asignarlos. <a class="enlace-boton" href="#" data-en-app="se abre Configuración · Medios de pago">Ir a Medios de pago</a></li>
+            <li>Propinas por confirmar: <strong>$ 400,00</strong> (no se asientan).</li>
+            <li>Revisá y confirmá el resto en la bandeja.</li>
+          </ol>
+        </section>
+
+        <p class="ayuda">El avance de los pasos no se guarda: si salís, lo importado queda en la bandeja y el recorrido empieza de nuevo.</p>
+      </section>
+
+      <!-- ===== BANDEJA · DESTINO ===== -->
+      <section class="vista" data-vista="bandeja" hidden aria-labelledby="t-bandeja">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-bandeja">Bandeja</h2>
+          </div>
+        </header>
+
+        <section class="tarjeta tarjeta-destino" aria-labelledby="t-destino">
+          <p class="label">/ Destino :</p>
+          <h3 id="t-destino">Acá llegan las propuestas para revisar y confirmar.</h3>
+          <p class="ayuda">Nada se anota en el libro diario hasta confirmarlo en la bandeja.</p>
+          <div class="acciones-resultado">
+            <button class="btn btn-sec" type="button" data-ir="7">Volver al resumen final</button>
+            <button class="btn btn-sec" type="button" data-ir="inicio">Volver al inicio</button>
+          </div>
+        </section>
+      </section>
+
+    </div>
+  </div>
+</main>
+
+<p class="nota-maqueta" id="nota-maqueta" role="status" aria-live="polite"></p>
+
+</body>
+</html>
