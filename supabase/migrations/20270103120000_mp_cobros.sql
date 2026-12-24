@@ -187,7 +187,7 @@ $$;
 select finperz_privado.parchear_funcion_354('finperz_privado.importar_ventas_mp(uuid,jsonb)', array[
   array[$q$'sub_unidad', 'local_id', 'caja_id'];$q$,
     $q$'sub_unidad', 'local_id', 'caja_id', 'marketplace', 'marketplace_fee_centavos', 'shipping_cost_centavos', 'coupon_fee_centavos'];$q$],
-  array[$q$    v_creada := finperz_privado.momento_mp($q$, $q$    perform finperz_privado.importe_mp(v_raw->>k || '_centavos', v_linea, k, false) from unnest(array['marketplace_fee', 'shipping_cost', 'coupon_fee']) k;
+  array[$q$    v_creada := finperz_privado.momento_mp($q$, $q$    perform finperz_privado.importe_mp(v_raw->>(k || '_centavos'), v_linea, k, false) from unnest(array['marketplace_fee', 'shipping_cost', 'coupon_fee']) k;
     perform finperz_privado.texto_mp(v_raw->>'marketplace', v_linea, 'marketplace', 60);
     v_creada := finperz_privado.momento_mp($q$],
   -- Filas 32 y 33: de un mes cerrado entra solo lo que tiene algo para proponer en el mes abierto, o el cobro que ya estaba.
@@ -220,7 +220,8 @@ $q$],
     v_nueva.comision_centavos := coalesce(v_nueva.comision_centavos, v_actual.comision_centavos);
     v_nueva.financiacion_centavos := coalesce(v_nueva.financiacion_centavos, v_actual.financiacion_centavos);
     v_nueva.neto_centavos := coalesce(v_nueva.neto_centavos, v_actual.neto_centavos);
-    v_nueva.devuelto_centavos := coalesce(v_nueva.devuelto_centavos, v_actual.devuelto_centavos);
+    -- Lo devuelto solo vale para el mismo estado: una parcial de antes no puede tapar la devolución total.
+    v_nueva.devuelto_centavos := coalesce(v_nueva.devuelto_centavos, case when v_nueva.estado = v_actual.estado then v_actual.devuelto_centavos end);
     if v_actual.billetera_mp_id is distinct$q$],
   array['v_actual.local_id, v_actual.caja_id)', $q$v_actual.local_id, v_actual.caja_id,
         v_actual.marketplace, v_actual.marketplace_fee_centavos, v_actual.shipping_cost_centavos, v_actual.coupon_fee_centavos)$q$],

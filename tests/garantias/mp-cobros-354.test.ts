@@ -30,9 +30,9 @@ type Billetera = { id: string; disponible: string; acreditar: string };
 type Libro = { libro: string; sujeto: string; a: Billetera; b: Billetera; delivery: string };
 /** [fecha, tipo, operación, pesos] */
 type Renglon = [string, string, string, number];
-/** En pesos; los cargos vienen negativos, como en el reporte. El neto sale de la suma salvo que se indique. */
+/** En pesos; los cargos vienen negativos, como en el reporte. El neto sale de la suma salvo que se indique; devuelto null es la celda vacía. */
 type Cobro = {
-  op: string; bruto: number; mp?: number; mk?: number; envio?: number; cupon?: number; fin?: number; neto?: number; devuelto?: number;
+  op: string; bruto: number; mp?: number; mk?: number; envio?: number; cupon?: number; fin?: number; neto?: number; devuelto?: number | null;
   estado?: string; tipo?: string; meli?: boolean; fecha?: string; hora?: string;
 };
 type Venta = [fecha: string, venta: string, pesos: number, medio: 'QR' | 'Delivery', tipo?: 'venta' | 'anulacion'];
@@ -41,6 +41,7 @@ const LIQ = 'Liquidación de dinero';
 const DEV = 'Devolución de dinero';
 const PROPONER = 'finperz_privado.proponer_cobros_mp(uuid)';
 const IMPORTAR = 'finperz_privado.importar_ventas_mp(uuid,jsonb)';
+const DEVUELTO = 'coalesce(v_nueva.devuelto_centavos, case when v_nueva.estado = v_actual.estado then v_actual.devuelto_centavos end)';
 const FUDO = 'Fudo no la anuló: resta de tus ventas.';
 const SIN_SALIDA = 'Lleva la fecha del cobro: todavía no figura la salida.';
 let dueno: Sesion;
@@ -68,7 +69,7 @@ function csvCobros(cobros: Cobro[], sin: string[] = []) {
     const estado = c.estado ?? 'approved';
     const cargos = [c.mp, c.mk, c.envio, c.cupon, c.fin].reduce<number>((t, x) => t + (x ?? 0), 0);
     return [creada, ['approved', 'refunded', 'charged_back'].includes(estado) ? creada : '', c.op, estado, c.tipo ?? 'regular_payment', pesos(c.bruto),
-      ...[c.mp, c.mk, c.envio, c.cupon, c.fin].map((x) => x === undefined ? '' : pesos(x)), pesos(c.neto ?? c.bruto + cargos), pesos(c.devuelto ?? 0), c.meli ? 'MELI' : ''];
+      ...[c.mp, c.mk, c.envio, c.cupon, c.fin].map((x) => x === undefined ? '' : pesos(x)), pesos(c.neto ?? c.bruto + cargos), c.devuelto === null ? '' : pesos(c.devuelto ?? 0), c.meli ? 'MELI' : ''];
   });
   const quedan = COLUMNAS.map((_, i) => i).filter((i) => !sin.includes(COLUMNAS[i]));
   return [COLUMNAS.map((c) => `Columna (${c})`), ...filas].map((f) => quedan.map((i) => f[i]).join(';')).join('\n');
@@ -364,6 +365,64 @@ test('reporte incompleto · en la primera subida, si falta cualquiera de las cua
   expect((await vivas(n))['comision:vacias'].slice(0, 3)).toEqual(['5.3.05', 'QR', 10]);
 }, 60_000);
 
+test('reporte incompleto · el mismo archivo sin marketplace, subido dos veces, no completa ni propone nada', async () => {
+  const n = await crearLibro();
+  const cobros: Cobro[] = [{ op: 'x1', bruto: 20_000, mk: -5_000, meli: true }];
+  await subirSin(n, cobros, ['marketplace']);
+  expect(await subirSin(n, cobros, ['marketplace'])).toMatchObject({ repetida: true, actualizadas: 0, resumen: { sin_detalle: 1, comisiones: 0 } });
+  expect(await vivas(n)).toEqual({});
+  // Control negativo, directo a la base: mirando solo el cargo de marketplace, propone 5.000 contra QR.
+  await enTransaccionDePrueba(async (tx) => {
+    const d = datosSql(n, cobros);
+    const repetido = { ...d, filas: d.filas.map(sinMarketplaceEn) };
+    await enSql(tx, n, 'importar_ventas_mp', repetido);
+    expect(await enSql(tx, n, 'importar_ventas_mp', repetido)).toMatchObject({ repetida: true, actualizadas: 0 });
+    await cambiar(tx, IMPORTAR, ['finperz_privado.trae_detalle_mp(f) and', "f->>'marketplace_fee_centavos' is not null and"]);
+    expect(await enSql(tx, n, 'importar_ventas_mp', repetido)).toMatchObject({ repetida: true, actualizadas: 1 });
+    expect((await vivas(n, tx))['comision:x1'].slice(0, 3)).toEqual(['5.3.05', 'QR', 5_000]);
+  });
+});
+
+test('reporte incompleto · en un mes cerrado, el cobro que no estaba se rechaza y figura en los días rechazados', async () => {
+  const n = await crearLibro();
+  await conPostgres((bd) => bd.begin((tx) => cerrar(tx, n, '2026-10-01')));
+  const cobros: Cobro[] = [{ op: 'x1', bruto: 20_000, mk: -5_000, meli: true, fecha: '2026-10-30' }];
+  const rechazo = { insertadas: 0, dias_rechazados: [{ renglones: 1 }] };
+  // Control negativo: sin exigir el detalle, entra al mes cerrado un cobro que no propone nada.
+  await enTransaccionDePrueba(async (tx) => {
+    const incompleto = () => { const d = datosSql(n, cobros); return { ...d, filas: d.filas.map(sinMarketplaceEn) }; };
+    expect(await enSql(tx, n, 'importar_ventas_mp', incompleto())).toMatchObject(rechazo);
+    await cambiar(tx, IMPORTAR, ['finperz_privado.trae_detalle_mp(v_raw) and (v_raw', 'true and (v_raw']);
+    expect(await enSql(tx, n, 'importar_ventas_mp', incompleto())).toMatchObject({ insertadas: 1, dias_rechazados: [] });
+    expect(await vivas(n, tx)).toEqual({});
+  });
+  expect(await subirSin(n, cobros, ['marketplace'])).toMatchObject(rechazo);
+  expect(await contar(n)).toMatchObject({ cobros: 0, propuestas: 0 });
+});
+
+test('un cargo que no es un entero de centavos, mandado directo a la base, da 400 con su línea', async () => {
+  const n = await crearLibro();
+  const cargos = ['marketplace_fee_centavos', 'shipping_cost_centavos', 'coupon_fee_centavos'];
+  const con = (cargo: string, valor: string | null) => {
+    const d = datosSql(n, [{ op: 'bien', bruto: 1_000 }, { op: 'mal', bruto: 1_000, mp: -10 }]);
+    return { ...d, filas: d.filas.map((f, i) => i === 1 ? { ...f, [cargo]: valor } : f) };
+  };
+  await enTransaccionDePrueba(async (tx) => {
+    const pedir = (cargo: string) => tx.savepoint((sp) => enSql(sp, n, 'importar_ventas_mp', con(cargo, '1.5')));
+    for (const cargo of cargos) {
+      await expect(pedir(cargo), cargo).rejects.toMatchObject({ code: 'FZ400', message: expect.stringMatching(new RegExp(`3.*${cargo.replace('_centavos', '')}`, 'i')) });
+    }
+    // Un cargo en null no es un error: es «sin detalle».
+    await expect(tx.savepoint(async (sp) => {
+      expect((await enSql(sp, n, 'importar_ventas_mp', con(cargos[0], null))).resumen).toMatchObject({ sin_detalle: 1 });
+      throw new Error('deshacer');
+    })).rejects.toThrow('deshacer');
+    // Control negativo: con los paréntesis mal puestos no se valida y sale el error crudo de la base.
+    await cambiar(tx, IMPORTAR, ["v_raw->>(k || '_centavos')", "v_raw->>k || '_centavos'"]);
+    await expect(pedir(cargos[0]), 'sin la regla').rejects.toMatchObject({ code: '22P02' });
+  });
+});
+
 test('reporte incompleto · casos A y B: no cambia el detalle guardado ni las propuestas, y se cuenta; tampoco si falta otro importe', async () => {
   const n = await crearLibro();
   const cobros: Cobro[] = [{ op: 'a', bruto: 20_000, mk: -5_000, meli: true }, { op: 'b', bruto: 10_000, mp: -200, envio: -500, cupon: -100 },
@@ -396,7 +455,7 @@ test('reporte incompleto · casos A y B: no cambia el detalle guardado ni las pr
   await conCambio(['if finperz_privado.trae_detalle_mp(v_raw) then', 'if true then'], 'marketplace', (v) => expect(v['comision:a'][1], 'caso A').toBe('QR'));
   await conCambio(['if v_nueva.marketplace_fee_centavos is null then', 'if false then'], 'shipping_cost_centavos', (v) => expect(v, 'caso B').not.toHaveProperty(['comision:b']));
   for (const [campo, clave] of [['comision', 'comision:b'], ['financiacion', 'comision:c'], ['neto', 'comision:a'], ['devuelto', 'devolucion:d']]) {
-    await conCambio([`coalesce(v_nueva.${campo}_centavos, v_actual.${campo}_centavos)`, `v_nueva.${campo}_centavos`], `${campo}_centavos`,
+    await conCambio([campo === 'devuelto' ? DEVUELTO : `coalesce(v_nueva.${campo}_centavos, v_actual.${campo}_centavos)`, `v_nueva.${campo}_centavos`], `${campo}_centavos`,
       (v) => expect(v, campo).not.toHaveProperty([clave]));
   }
 }, 90_000);
@@ -416,6 +475,45 @@ test('reporte incompleto · la devolución posterior se registra y sale contra l
     expect((await vivas(n, tx))['devolucion:deli'].slice(0, 2), 'sin la regla, contra QR').toEqual(['4.1.01', 'QR']);
   });
 }, 60_000);
+
+test.each(['refunded', 'charged_back'])('una devolución parcial guardada no tapa la total que llega después en %s sin el importe devuelto', async (estado) => {
+  const parcial: Cobro = { op: 'p', bruto: 8_000, mp: -100, devuelto: 3_000 };
+  const importes = async (n: Libro, tx?: TransaccionPrueba) => Object.fromEntries(Object.entries(await vivas(n, tx)).map(([k, v]) => [k, v[2]]));
+  const guardado = (n: Libro) => conPostgres(async (bd) => (await bd<{ estado: string; devuelto: string | null; neto: string }[]>`
+    select estado, devuelto_centavos::text as devuelto, neto_centavos::text as neto from public.ventas_pasarela where libro_id = ${n.libro}`)[0]);
+  const [pendiente, confirmada] = [await crearLibro(), await crearLibro()];
+  for (const n of [pendiente, confirmada]) {
+    await subirCobros(n, [parcial]);
+    // Mismo estado, sin la columna o con la celda vacía: sigue igual.
+    await subirSin(n, [parcial], ['amount_refunded']);
+    await subirCobros(n, [{ ...parcial, devuelto: null }]);
+    expect(await importes(n)).toEqual({ 'comision:p': 100, 'devolucion:p': 3_000 });
+    expect(await guardado(n)).toEqual({ estado: 'approved', devuelto: '300000', neto: '790000' });
+  }
+  await conEstado(confirmar(confirmada, [(await efectos(confirmada))['devolucion:p'].id]), 201);
+
+  // Control negativo: conservando siempre lo guardado, la total queda en 3.000 y no avisa nada.
+  const total: Cobro = { ...parcial, estado, devuelto: null };
+  for (const n of [pendiente, confirmada]) {
+    await enTransaccionDePrueba(async (tx) => {
+      await cambiar(tx, IMPORTAR, [DEVUELTO, 'coalesce(v_nueva.devuelto_centavos, v_actual.devuelto_centavos)']);
+      await enSql(tx, n, 'importar_ventas_mp', datosSql(n, [total]));
+      expect(await importes(n, tx), 'sin la regla').toEqual({ 'devolucion:p': 3_000 });
+    });
+  }
+  // El reporte trae el neto y no el importe devuelto: se toma el bruto, no el neto. Primero sin la columna, después con la celda vacía.
+  for (const subir of [(n: Libro) => subirSin(n, [total], ['amount_refunded']), (n: Libro) => subirCobros(n, [total])]) {
+    for (const n of [pendiente, confirmada]) await subir(n);
+    expect(await guardado(pendiente)).toEqual({ estado, devuelto: null, neto: '790000' });
+    expect(await importes(pendiente)).toEqual({ 'devolucion:p': 8_000 });
+    expect(await importes(confirmada)).toEqual({ 'devolucion:p': 3_000, 'devolucion.2:p': 5_000 });
+  }
+  // Lo mismo si el pase a devuelto llega directo con la celda vacía.
+  const directo = await crearLibro();
+  await subirCobros(directo, [parcial]);
+  await subirCobros(directo, [total]);
+  expect(await importes(directo)).toEqual({ 'devolucion:p': 8_000 });
+}, 90_000);
 
 test('una comisión corregida por una persona no se pisa con la subida siguiente', async () => {
   const n = await crearLibro();
@@ -702,7 +800,7 @@ const datosSql = (n: Libro, cobros = COBROS_35, b = n.a) => ({
     const centavos = (x = 0) => String(x * 100);
     return { linea: i + 2, operacion_id: c.op, creada_en: creada, aprobada_en: creada, estado: c.estado ?? 'approved', tipo_operacion: 'regular_payment',
       bruto_centavos: centavos(c.bruto), comision_centavos: centavos(c.mp), marketplace_fee_centavos: centavos(c.mk), shipping_cost_centavos: '0', coupon_fee_centavos: '0', marketplace: c.meli ? 'MELI' : null,
-      neto_centavos: centavos(c.bruto + (c.mp ?? 0) + (c.mk ?? 0)), devuelto_centavos: centavos(c.devuelto) };
+      neto_centavos: centavos(c.bruto + (c.mp ?? 0) + (c.mk ?? 0)), devuelto_centavos: c.devuelto === null ? null : centavos(c.devuelto) };
   }),
 });
 
