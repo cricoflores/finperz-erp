@@ -1,0 +1,11 @@
+--- a/apps/web/app/plan-de-cuentas/vista-plan-cuentas.tsx
++++ b/apps/web/app/plan-de-cuentas/vista-plan-cuentas.tsx
+@@ -429,7 +429,7 @@
+             </div>
+             {nombreBase && <p className="ayuda plan-original">Nombre en el plan base: <strong>{nombreBase}</strong></p>}
+           </div>
+-          {!soloLectura && (
++          {soloLectura && (
+             <div className="plan-acciones">
+               {!cuenta.es_minima && cuenta.proteccion !== 'minima' && (
+                 <button type="button" id="plan-renombrar" className="boton boton--secundario boton--chico"

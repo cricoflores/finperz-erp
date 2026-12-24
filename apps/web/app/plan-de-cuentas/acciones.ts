@@ -1,0 +1,56 @@
+'use server';
+
+import { randomUUID } from 'node:crypto';
+import { ejecutarComando, ErrorOperacion } from '@finperz/motor';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+
+import { leerPersona } from '../../auth/sesion';
+
+export type ResultadoCuentaPlan = { ok?: true; error?: string; codigo?: string; nombre?: string };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const clave = (valor: string) => UUID.test(valor) ? valor : randomUUID();
+const texto = (valor: unknown) => typeof valor === 'string' ? valor.trim() : '';
+
+export async function accionCuentaPlan(datos: {
+  tipo: 'renombrar' | 'desactivar' | 'reactivar' | 'agregar';
+  libro_id: string; cuenta_id?: string; padre_id?: string;
+  nombre?: string; moneda?: string; clave: string;
+}): Promise<ResultadoCuentaPlan> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  const libroId = texto(datos.libro_id);
+  if (!libroId) return { error: 'No se encontró el libro.' };
+  try {
+    let resultado: unknown;
+    if (datos.tipo === 'renombrar') {
+      resultado = await ejecutarComando(persona, 'renombrar_cuenta', clave(datos.clave), {
+        cuenta_id: texto(datos.cuenta_id), nombre: texto(datos.nombre),
+      });
+    } else if (datos.tipo === 'desactivar') {
+      resultado = await ejecutarComando(persona, 'desactivar_cuenta', clave(datos.clave), {
+        libro_id: libroId, cuenta_id: texto(datos.cuenta_id),
+      });
+    } else if (datos.tipo === 'reactivar') {
+      resultado = await ejecutarComando(persona, 'reactivar_cuenta', clave(datos.clave), {
+        libro_id: libroId, cuenta_id: texto(datos.cuenta_id),
+      });
+    } else if (datos.tipo === 'agregar') {
+      const moneda = texto(datos.moneda);
+      resultado = await ejecutarComando(persona, 'crear_cuenta', clave(datos.clave), {
+        cuenta_id: texto(datos.padre_id), nombre: texto(datos.nombre), ...(moneda ? { moneda } : {}),
+      });
+    } else {
+      return { error: 'Acción no reconocida.' };
+    }
+    revalidatePath('/plan-de-cuentas');
+    const dato = resultado && typeof resultado === 'object' ? resultado as { codigo?: string; nombre?: string } : {};
+    return { ok: true, codigo: dato.codigo, nombre: dato.nombre };
+  } catch (error) {
+    if (error instanceof ErrorOperacion) {
+      if (error.codigo === 'sin_sesion') redirect('/entrar');
+      return { error: error.message };
+    }
+    return { error: 'No pudimos guardar el cambio. Probá de nuevo.' };
+  }
+}

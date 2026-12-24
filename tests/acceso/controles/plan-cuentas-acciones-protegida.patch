@@ -1,0 +1,11 @@
+--- a/apps/web/app/plan-de-cuentas/vista-plan-cuentas.tsx
++++ b/apps/web/app/plan-de-cuentas/vista-plan-cuentas.tsx
+@@ -435,7 +435,7 @@
+                 <button type="button" id="plan-renombrar" className="boton boton--secundario boton--chico"
+                   onClick={() => abrirAccion({ tipo: 'renombrar', cuentaId: cuenta.id }, 'plan-renombrar')}>Renombrar</button>
+               )}
+-              {cuenta.activa && !cuenta.proteccion && (
++              {cuenta.activa && (
+                 <button type="button" id="plan-desactivar" className="boton boton--secundario boton--chico plan-boton-peligro"
+                   onClick={() => {
+                     const motivo = motivoBloqueo(cuenta);

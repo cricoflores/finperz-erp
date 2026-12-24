@@ -66,6 +66,26 @@
 .plan-dl .ayuda { margin-block-start: 2px; font-size: .8125rem; line-height: 1.3rem; }
 .plan-movimientos { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px 20px; }
 .plan-movimientos .ayuda { margin-block-start: 4px; }
+.plan-aviso { margin: 0; font-size: .875rem; line-height: 1.4; }
+.plan-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.plan-acciones .boton { min-block-size: 44px; }
+.plan-boton-peligro { border-color: var(--negativo); color: var(--negativo); }
+.plan-agregar { min-block-size: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--piedra-raised); color: var(--ink); font: 500 .75rem/1.2 var(--font-sans); cursor: pointer; }
+.plan-agregar:hover { border-color: var(--fuego-text); color: var(--fuego-text); }
+.plan-dialogo { inline-size: min(34rem, calc(100vw - 32px)); max-block-size: calc(100svh - 32px); margin: auto; padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--piedra-raised); color: var(--ink); }
+.plan-dialogo::backdrop { background: rgba(17, 17, 16, .5); }
+.plan-dialogo-form { display: grid; gap: 16px; padding: 24px; }
+.plan-dialogo-form h2 { margin: 0; font-size: 1.375rem; font-weight: 400; line-height: 1.25; text-wrap: balance; }
+.plan-dialogo-cuenta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: .9375rem; }
+.plan-dialogo .campo { display: grid; gap: 6px; }
+.plan-dialogo .campo label { font-size: .875rem; font-weight: 500; }
+.plan-dialogo .campo input, .plan-dialogo .campo select { inline-size: 100%; min-inline-size: 0; min-block-size: 46px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra); color: var(--ink); font: inherit; }
+.plan-dialogo .campo .ayuda, .plan-dialogo-form > .ayuda { margin: 0; }
+.plan-dialogo-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding-block-start: 4px; }
+.plan-dialogo-acciones .boton { min-block-size: 46px; }
+.plan-previa { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra); font-size: .875rem; line-height: 1.4; }
+.plan-previa p { margin: 0; }
+.plan-dialogo .aviso { margin: 0; }
 
 @media (max-width: 920px) {
   .plan-rubro-cab { padding-inline: 8px 12px; }
@@ -84,4 +104,10 @@
   .plan-dl { grid-template-columns: minmax(0, 1fr); }
   .plan-movimientos { grid-template-columns: minmax(0, 1fr); }
   .plan-movimientos .boton { inline-size: 100%; }
+  .plan-acciones { inline-size: 100%; }
+  .plan-acciones .boton { flex: 1 1 auto; }
+  .plan-agregar { min-block-size: 44px; }
+  .plan-dialogo { inline-size: calc(100vw - 20px); max-block-size: calc(100svh - 20px); }
+  .plan-dialogo-form { padding: 18px 16px; }
+  .plan-dialogo-acciones .boton { flex: 1 1 auto; }
 }
