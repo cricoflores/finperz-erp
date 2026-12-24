@@ -2,11 +2,20 @@
 
 import type { CuentaPlanCuentas } from '@finperz/motor';
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+
+import { accionCuentaPlan, type ResultadoCuentaPlan } from './acciones';
 
 export type CuentaVistaPlan = Pick<CuentaPlanCuentas,
   'id' | 'padre_id' | 'codigo' | 'nombre' | 'tipo' | 'activa' | 'imputable' | 'es_base' | 'nombre_original'
-  | 'subcuentas' | 'renglon_resultado' | 'proteccion' | 'moneda'>;
+  | 'subcuentas' | 'renglon_resultado' | 'proteccion' | 'moneda'> & Partial<Pick<CuentaPlanCuentas,
+    'es_minima' | 'en_mapa_cobro' | 'saldo_centavos' | 'saldo_original_centavos' | 'admite_alta_libre' | 'admite_alta_por_tipo' | 'siguiente_codigo'>>;
+
+type Dialogo =
+  | { tipo: 'renombrar' | 'desactivar' | 'reactivar'; cuentaId: string }
+  | { tipo: 'agregar'; padreId: string }
+  | { tipo: 'bloqueo-desactivar' | 'bloqueo-reactivar'; cuentaId: string; motivo: string };
 
 const TIPOS: Record<string, string> = {
   activo: 'Activo', pasivo: 'Pasivo', patrimonio: 'Patrimonio neto', ingreso: 'Ingreso', egreso: 'Egreso',
@@ -28,19 +37,188 @@ function Marcas({ c }: { c: CuentaVistaPlan }) {
   );
 }
 
-export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura }: {
+function DialogoCuenta({ libroId, dialogo, cuenta, padre, nombresRenglon, monedaBase, onCerrar, onListo }: {
+  libroId: string; dialogo: Dialogo; cuenta: CuentaVistaPlan | null; padre: CuentaVistaPlan | null;
+  nombresRenglon: Record<string, string>; monedaBase: string; onCerrar: () => void; onListo: (aviso: string) => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const nombreRef = useRef<HTMLInputElement>(null);
+  const cerrarRef = useRef<HTMLButtonElement>(null);
+  const entendidoRef = useRef<HTMLButtonElement>(null);
+  const cerrojo = useRef(false);
+  const inicialBloqueo = dialogo.tipo === 'bloqueo-desactivar' || dialogo.tipo === 'bloqueo-reactivar' ? dialogo.motivo : null;
+  const [nombre, setNombre] = useState(dialogo.tipo === 'renombrar' ? cuenta?.nombre ?? '' : '');
+  const [moneda, setMoneda] = useState(monedaBase === 'USD' ? 'USD' : 'ARS');
+  const [clave, setClave] = useState(() => crypto.randomUUID());
+  const [error, setError] = useState<string | null>(null);
+  const [bloqueo, setBloqueo] = useState<string | null>(inicialBloqueo);
+  const [enviando, setEnviando] = useState(false);
+
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (!d.open) d.showModal();
+    if (nombreRef.current) nombreRef.current.focus();
+    else if (bloqueo) entendidoRef.current?.focus();
+    else cerrarRef.current?.focus();
+  }, [bloqueo]);
+
+  const cerrar = () => { if (!enviando) onCerrar(); };
+  const motivoReactivar = dialogo.tipo === 'bloqueo-reactivar' || dialogo.tipo === 'reactivar';
+  const renglonPadre = padre && (padre.tipo === 'ingreso' || padre.tipo === 'egreso')
+    ? (padre.renglon_resultado ? nombresRenglon[padre.renglon_resultado] ?? 'Sin renglón asignado' : 'Sin renglón asignado')
+    : 'No va al Resultado';
+
+  async function enviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (cerrojo.current) return;
+    const tipo = dialogo.tipo;
+    const limpio = nombre.trim();
+    if ((tipo === 'renombrar' || tipo === 'agregar') && (limpio.length < 1 || limpio.length > 120)) {
+      setError('Escribí un nombre de 1 a 120 caracteres.');
+      nombreRef.current?.focus();
+      return;
+    }
+    cerrojo.current = true;
+    setEnviando(true);
+    setError(null);
+    let r: ResultadoCuentaPlan;
+    try {
+      r = await accionCuentaPlan({
+        tipo: tipo as 'renombrar' | 'desactivar' | 'reactivar' | 'agregar', libro_id: libroId, clave,
+        ...(tipo === 'agregar'
+          ? { padre_id: padre?.id, nombre: limpio, moneda }
+          : { cuenta_id: cuenta?.id, ...(tipo === 'renombrar' ? { nombre: limpio } : {}) }),
+      });
+    } catch {
+      cerrojo.current = false;
+      setEnviando(false);
+      setError('No pudimos guardar el cambio. Probá de nuevo.');
+      return;
+    }
+    if (!r.ok) {
+      cerrojo.current = false;
+      setEnviando(false);
+      const mensaje = r.error ?? 'No pudimos guardar el cambio. Probá de nuevo.';
+      if (tipo === 'desactivar' || tipo === 'reactivar') setBloqueo(mensaje);
+      else setError(mensaje);
+      return;
+    }
+    const nombreFinal = r.nombre ?? cuenta?.nombre ?? limpio;
+    const aviso = tipo === 'renombrar' ? `Nombre guardado: ${nombreFinal}.`
+      : tipo === 'desactivar' ? `Cuenta desactivada: ${nombreFinal}.`
+        : tipo === 'reactivar' ? `Cuenta reactivada: ${nombreFinal}.`
+          : `Cuenta creada: ${r.codigo ? `${r.codigo} ` : ''}${nombreFinal}.`;
+    onListo(aviso);
+  }
+
+  const titulo = bloqueo
+    ? `No se puede ${motivoReactivar ? 'reactivar' : 'desactivar'} ${cuenta?.codigo ?? ''} ${cuenta?.nombre ?? ''}`
+    : dialogo.tipo === 'renombrar' ? 'Renombrar cuenta'
+      : dialogo.tipo === 'desactivar' ? 'Desactivar cuenta'
+        : dialogo.tipo === 'reactivar' ? 'Reactivar cuenta'
+          : `Nueva cuenta en ${padre?.codigo ?? ''} ${padre?.nombre ?? ''}`;
+  const puedeMayor = cuenta && (cuenta.imputable || cuenta.subcuentas === 'opcional');
+  const mayor = cuenta ? `/mayor?${new URLSearchParams({ libro: libroId, cuenta: cuenta.id }).toString()}` : '';
+  return (
+    <dialog ref={ref} className="plan-dialogo" aria-labelledby="plan-dialogo-titulo"
+      onCancel={(evento) => { evento.preventDefault(); cerrar(); }}
+      onClick={(evento) => { if (evento.target === ref.current) cerrar(); }}>
+      {bloqueo ? (
+        <div className="plan-dialogo-form">
+          <h2 id="plan-dialogo-titulo">{titulo}</h2>
+          <p className="aviso aviso--alerta" role="alert">{bloqueo}</p>
+          {motivoReactivar
+            ? (!bloqueo.includes('ya está activa') && <p className="ayuda">Mientras tanto la cuenta sigue inactiva y no se puede elegir en movimientos nuevos.</p>)
+            : (puedeMayor && <p className="ayuda">Podés ver sus movimientos en el Libro mayor.</p>)}
+          <div className="plan-dialogo-acciones">
+            {!motivoReactivar && puedeMayor && (
+              <Link className="boton boton--secundario" href={mayor}>Ver movimientos en el Libro mayor</Link>
+            )}
+            <button ref={entendidoRef} type="button" className="boton boton--secundario" onClick={cerrar}>Entendido</button>
+          </div>
+        </div>
+      ) : (
+        <form className="plan-dialogo-form" onSubmit={enviar} noValidate>
+          <h2 id="plan-dialogo-titulo">{titulo}</h2>
+          {cuenta && <p className="plan-dialogo-cuenta"><span className="plan-codigo">{cuenta.codigo}</span> {cuenta.nombre}</p>}
+          {dialogo.tipo === 'renombrar' && (
+            <>
+              <div className="campo">
+                <label htmlFor="plan-dialogo-nombre">Nombre nuevo</label>
+                <input ref={nombreRef} id="plan-dialogo-nombre" type="text" maxLength={120} autoComplete="off" value={nombre}
+                  onChange={(e) => { setNombre(e.target.value); setClave(crypto.randomUUID()); setError(null); }} />
+              </div>
+              <p className="ayuda">De 1 a 120 caracteres. El código no cambia y los movimientos siguen en esta cuenta.</p>
+            </>
+          )}
+          {dialogo.tipo === 'desactivar' && (
+            <>
+              <p className="ayuda">La cuenta queda inactiva: no se puede elegir en movimientos nuevos y tampoco acepta reversas de asientos viejos. Los movimientos que ya tiene se conservan.</p>
+              <p className="aviso">Para revertir un asiento viejo o volver a usarla, primero hay que reactivarla. La podés reactivar después, con el mismo código. Se puede seguir viendo si marcás «Ver desactivadas».</p>
+            </>
+          )}
+          {dialogo.tipo === 'reactivar' && (
+            <>
+              <p className="ayuda">Vuelve a estar activa con el mismo código, nombre y renglón. Se puede elegir en movimientos nuevos y conserva su historial.</p>
+              <p className="ayuda">Reactivar esta cuenta no reactiva el rubro de arriba: si está inactivo, primero reactivá ese.</p>
+            </>
+          )}
+          {dialogo.tipo === 'agregar' && (
+            <>
+              <p className="ayuda">Va a quedar dentro de este rubro.</p>
+              <div className="campo">
+                <label htmlFor="plan-dialogo-nombre">Nombre</label>
+                <input ref={nombreRef} id="plan-dialogo-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej. Limpieza de vidrieras"
+                  value={nombre} onChange={(e) => { setNombre(e.target.value); setClave(crypto.randomUUID()); setError(null); }} />
+              </div>
+              <div className="campo">
+                <label htmlFor="plan-dialogo-moneda">Moneda</label>
+                <select id="plan-dialogo-moneda" value={moneda} onChange={(e) => { setMoneda(e.target.value); setClave(crypto.randomUUID()); }}>
+                  <option value="ARS">ARS</option><option value="USD">USD</option>
+                </select>
+              </div>
+              <div className="plan-previa">
+                <p><strong>Código estimado:</strong> {padre?.siguiente_codigo
+                  ? <><span className="plan-codigo">{padre.siguiente_codigo}</span> · lo confirma el sistema al guardar.</>
+                  : 'lo asigna el sistema al guardar.'}</p>
+                <p><strong>Va al Resultado:</strong> {renglonPadre} · lo hereda de {padre?.codigo} {padre?.nombre}.</p>
+                <p className="ayuda">No se elige el renglón: la cuenta lo hereda de arriba y no se cambia después.</p>
+              </div>
+            </>
+          )}
+          {error && <p className="aviso aviso--alerta" role="alert">{error}</p>}
+          <div className="plan-dialogo-acciones">
+            <button ref={cerrarRef} type="button" className="boton boton--secundario" onClick={cerrar} disabled={enviando}>Cancelar</button>
+            <button type="submit" className={`boton ${dialogo.tipo === 'desactivar' ? 'boton--fuego' : 'boton--tinta'}`} disabled={enviando}>
+              {enviando ? 'Guardando…' : dialogo.tipo === 'renombrar' ? 'Guardar nombre' : dialogo.tipo === 'desactivar' ? 'Desactivar cuenta' : dialogo.tipo === 'reactivar' ? 'Reactivar cuenta' : 'Crear cuenta'}
+            </button>
+          </div>
+        </form>
+      )}
+    </dialog>
+  );
+}
+
+export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura, monedaBase = 'ARS' }: {
   libroId: string;
   cuentas: CuentaVistaPlan[];
   nombresRenglon: Record<string, string>;
   soloLectura: boolean;
+  monedaBase?: string;
 }) {
   const [busqueda, setBusqueda] = useState('');
   const [verInactivas, setVerInactivas] = useState(false);
   const [plegados, setPlegados] = useState<Record<string, boolean>>({});
   const [detalleId, setDetalleId] = useState<string | null>(null);
+  const [dialogo, setDialogo] = useState<Dialogo | null>(null);
+  const [mensaje, setMensaje] = useState('');
   const origenFoco = useRef<string | null>(null);
   const volviendo = useRef(false);
+  const focoVolver = useRef<string | null>(null);
+  const enfocarTitulo = useRef(false);
   const tituloDetalle = useRef<HTMLHeadingElement>(null);
+  const router = useRouter();
 
   useEffect(() => {
     if (detalleId) {
@@ -50,6 +228,19 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
       if (origenFoco.current) document.getElementById(`plan-abrir-${origenFoco.current}`)?.focus();
     }
   }, [detalleId]);
+
+  useEffect(() => {
+    if (dialogo) return;
+    if (enfocarTitulo.current) {
+      enfocarTitulo.current = false;
+      (tituloDetalle.current ?? document.getElementById('plan-buscar'))?.focus();
+      return;
+    }
+    if (!focoVolver.current) return;
+    const id = focoVolver.current;
+    focoVolver.current = null;
+    (document.getElementById(id) ?? tituloDetalle.current ?? document.getElementById('plan-buscar'))?.focus();
+  }, [dialogo]);
 
   const porId = new Map(cuentas.map((c) => [c.id, c]));
   const hijos = new Map<string, CuentaVistaPlan[]>();
@@ -61,6 +252,37 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
   }
   const raices = cuentas.filter((c) => c.padre_id === null);
   const esGrupo = (c: CuentaVistaPlan) => c.subcuentas === 'rubro' || (hijos.get(c.id)?.length ?? 0) > 0;
+  const activasDebajo = (id: string): CuentaVistaPlan[] => (hijos.get(id) ?? []).flatMap((h) => [
+    ...(h.activa ? [h] : []), ...activasDebajo(h.id),
+  ]);
+  const motivoBloqueo = (c: CuentaVistaPlan): string | null => {
+    if (c.proteccion === 'minima') return 'La app la necesita para funcionar: no se puede renombrar ni desactivar.';
+    if (c.proteccion === 'rol') return 'La app la necesita para funcionar: no se puede desactivar.';
+    const activas = activasDebajo(c.id);
+    if (activas.length) {
+      const muestra = activas.slice(0, 3).map((a) => `${a.codigo} ${a.nombre}`).join(', ');
+      return `Tiene cuentas activas adentro: ${muestra}${activas.length > 3 ? ` y ${activas.length - 3} más` : ''}. Desactivá primero esas cuentas.`;
+    }
+    if (c.en_mapa_cobro) return 'Se usa en el mapa de cobro. Cambiá ese mapa para que use otra cuenta y volvé a intentar.';
+    if (c.tipo !== 'ingreso' && c.tipo !== 'egreso') {
+      const conSaldo = (valor?: string) => !!valor && !/^-?0+$/.test(valor);
+      if (conSaldo(c.saldo_centavos) || conSaldo(c.saldo_original_centavos)) {
+        return 'Tiene saldo. Para desactivarla, primero tiene que quedar en cero.';
+      }
+    }
+    return null;
+  };
+  const abrirAccion = (d: Dialogo, foco: string) => { focoVolver.current = foco; enfocarTitulo.current = false; setMensaje(''); setDialogo(d); };
+  const listaAccion = (aviso: string) => {
+    if (dialogo?.tipo === 'desactivar' || dialogo?.tipo === 'reactivar') { focoVolver.current = null; enfocarTitulo.current = true; }
+    setMensaje(aviso); setDialogo(null); router.refresh();
+  };
+  const cuentaDialogo = dialogo ? porId.get(dialogo.tipo === 'agregar' ? dialogo.padreId : dialogo.cuentaId) ?? null : null;
+  const dialogoEl = dialogo && cuentaDialogo
+    ? <DialogoCuenta libroId={libroId} dialogo={dialogo} cuenta={dialogo.tipo === 'agregar' ? null : cuentaDialogo}
+        padre={dialogo.tipo === 'agregar' ? cuentaDialogo : null} nombresRenglon={nombresRenglon}
+        monedaBase={monedaBase} onCerrar={() => setDialogo(null)} onListo={listaAccion} />
+    : null;
   const q = normalizar(busqueda.trim());
   const coincide = (c: CuentaVistaPlan) => normalizar(`${c.codigo} ${c.nombre}`).includes(q);
   const modoHijas = (c: CuentaVistaPlan, forzar: boolean) => forzar || (q !== '' && coincide(c));
@@ -109,8 +331,8 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
     : `Mostrando ${visibles} de ${hojas.length} cuentas.`;
   const resumen = `${encontrado}${inactivasOcultas ? ` ${ocultas}` : ''}`;
 
-  const abrir = (id: string) => { origenFoco.current = id; setDetalleId(id); };
-  const volver = () => { volviendo.current = true; setDetalleId(null); };
+  const abrir = (id: string) => { origenFoco.current = id; setMensaje(''); setDetalleId(id); };
+  const volver = () => { volviendo.current = true; setMensaje(''); setDetalleId(null); };
 
   const nodo = (c: CuentaVistaPlan, nivel: number, forzar: boolean): ReactNode => {
     if (!visible(c, forzar)) return null;
@@ -133,6 +355,15 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
           <span className="plan-grupo-lado">
             <span className="plan-marcas"><Marcas c={c} /></span>
             <span className="plan-cuenta-num">{textoCuentas(contar(c, forzar))}</span>
+            {!soloLectura && c.admite_alta_libre && (
+              <button type="button" className="plan-agregar" id={`plan-agregar-${c.id}`}
+                aria-label={`Agregar cuenta en ${c.codigo} ${c.nombre}`}
+                onClick={() => abrirAccion({ tipo: 'agregar', padreId: c.id }, `plan-agregar-${c.id}`)}>+ Agregar cuenta</button>
+            )}
+            {!soloLectura && !c.admite_alta_libre && c.admite_alta_por_tipo && (
+              <Link className="plan-agregar" href={`/configuracion/cuentas/nueva?libro=${libroId}`}
+                aria-label={`Nueva cuenta por tipo en ${c.codigo} ${c.nombre}`}>Nueva cuenta</Link>
+            )}
             <button type="button" className="plan-detalle-btn" id={`plan-abrir-${c.id}`}
               aria-label={`Ver detalle de ${c.codigo} ${c.nombre}`} onClick={() => abrir(c.id)}>Detalle</button>
           </span>
@@ -190,6 +421,7 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
     return (
       <div className="plan-pagina">
         <button type="button" className="plan-volver" onClick={volver}>← Volver al plan de cuentas</button>
+        <p className="plan-aviso" role="status">{mensaje}</p>
         {soloLectura && (
           <p className="aviso" role="note"><strong>Solo lectura.</strong> Podés ver esta cuenta y sus movimientos. Para renombrarla, desactivarla, reactivarla o crear cuentas, necesitás ser la persona dueña del libro.</p>
         )}
@@ -210,6 +442,37 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
             </div>
             {nombreBase && <p className="ayuda plan-original">Nombre en el plan base: <strong>{nombreBase}</strong></p>}
           </div>
+          {!soloLectura && (
+            <div className="plan-acciones">
+              {!cuenta.es_minima && cuenta.proteccion !== 'minima' && (
+                <button type="button" id="plan-renombrar" className="boton boton--secundario boton--chico"
+                  onClick={() => abrirAccion({ tipo: 'renombrar', cuentaId: cuenta.id }, 'plan-renombrar')}>Renombrar</button>
+              )}
+              {cuenta.activa && !cuenta.proteccion && (
+                <button type="button" id="plan-desactivar" className="boton boton--secundario boton--chico plan-boton-peligro"
+                  onClick={() => {
+                    const motivo = motivoBloqueo(cuenta);
+                    abrirAccion(motivo ? { tipo: 'bloqueo-desactivar', cuentaId: cuenta.id, motivo } : { tipo: 'desactivar', cuentaId: cuenta.id }, 'plan-desactivar');
+                  }}>Desactivar cuenta</button>
+              )}
+              {!cuenta.activa && (
+                <button type="button" id="plan-reactivar" className="boton boton--tinta boton--chico"
+                  onClick={() => {
+                    const motivo = padre && !padre.activa
+                      ? `El rubro de arriba (${padre.codigo} ${padre.nombre}) está inactivo. Primero reactivá ese rubro y después esta cuenta.` : null;
+                    abrirAccion(motivo ? { tipo: 'bloqueo-reactivar', cuentaId: cuenta.id, motivo } : { tipo: 'reactivar', cuentaId: cuenta.id }, 'plan-reactivar');
+                  }}>Reactivar cuenta</button>
+              )}
+              {cuenta.admite_alta_libre && (
+                <button type="button" id="plan-agregar" className="boton boton--tinta boton--chico"
+                  onClick={() => abrirAccion({ tipo: 'agregar', padreId: cuenta.id }, 'plan-agregar')}>Agregar una cuenta</button>
+              )}
+              {!cuenta.admite_alta_libre && cuenta.admite_alta_por_tipo && (
+                <Link id="plan-alta-tipo" className="boton boton--secundario boton--chico"
+                  href={`/configuracion/cuentas/nueva?libro=${libroId}`}>Nueva cuenta por tipo</Link>
+              )}
+            </div>
+          )}
         </header>
         {proteccion && <p className="aviso" role="note"><strong>Cuenta protegida.</strong> {proteccion}</p>}
         {!cuenta.activa && (
@@ -257,6 +520,7 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
           </div>
           {puedeMayor && <Link className="boton boton--secundario boton--chico" href={mayor}>Ver movimientos en el Libro mayor</Link>}
         </section>
+        {dialogoEl}
       </div>
     );
   }
@@ -284,7 +548,7 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
         </label>
       </section>
       <div className="plan-resumen-fila">
-        <p className="plan-resumen" role="status">{resumen}</p>
+        <p className="plan-resumen" role="status">{resumen}{mensaje ? ` ${mensaje}` : ''}</p>
         <span className="etiqueta">/ {q ? 'Búsqueda' : 'Plan del negocio'} :</span>
       </div>
       <div className="plan-rubros">
@@ -297,6 +561,7 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
             )
           : raicesVisibles.map((r) => nodo(r, 0, false))}
       </div>
+      {dialogoEl}
     </div>
   );
 }

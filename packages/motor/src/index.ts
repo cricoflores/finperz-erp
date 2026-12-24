@@ -865,7 +865,7 @@ export type CuentaPlanCuentas = {
   es_minima: boolean; rol: string | null; tipo_cuenta: string | null; renglon_resultado: string | null;
   proteccion: 'minima' | 'rol' | null;
   saldo_centavos: string; saldo_original_centavos: string;
-  en_mapa_cobro: boolean; admite_alta_libre: boolean; siguiente_codigo: string | null;
+  en_mapa_cobro: boolean; admite_alta_libre: boolean; admite_alta_por_tipo: boolean; siguiente_codigo: string | null;
 };
 export type PlanCuentas = {
   libro_id: string; moneda_base: string; es_dueno: boolean; cuentas: CuentaPlanCuentas[];
@@ -902,7 +902,12 @@ export function consultarPlanCuentas(usuario: ActorOperacion, libro: string): Pr
       ), evaluadas as (
         select c.*, coalesce(s.pesos, 0) as saldo_pesos, coalesce(s.original, 0) as saldo_original,
           exists (select 1 from public.mapas_cobro_nodos n where n.libro_id = c.libro_id and n.cuenta_id = c.id) as en_mapa_cobro,
-          p.proteccion,
+          p.proteccion, coalesce(r.rubro_tipo, false) as rubro_tipo,
+          (
+            c.activa and coalesce(c.subcuentas in ('rubro', 'opcional'), false)
+            and c.rol is not null
+            and exists (select 1 from public.tipos_cuenta t where t.rubro_rol = c.rol and t.activo)
+          ) as admite_alta_por_tipo,
           (
             c.activa and coalesce(c.subcuentas in ('rubro', 'opcional'), false)
             and not coalesce(r.rubro_tipo, false)
@@ -939,6 +944,7 @@ export function consultarPlanCuentas(usuario: ActorOperacion, libro: string): Pr
             'proteccion', c.proteccion,
             'saldo_centavos', c.saldo_pesos::text, 'saldo_original_centavos', c.saldo_original::text,
             'en_mapa_cobro', c.en_mapa_cobro, 'admite_alta_libre', c.admite_alta_libre,
+            'admite_alta_por_tipo', c.admite_alta_por_tipo,
             'siguiente_codigo', case when c.admite_alta_libre
               and c.siguiente_numero <= case when c.siguiente_digitos = 3 then 999 else 99 end
               then c.codigo || '.' || lpad(c.siguiente_numero::text, c.siguiente_digitos, '0') end

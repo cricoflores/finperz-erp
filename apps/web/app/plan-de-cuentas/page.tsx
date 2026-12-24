@@ -18,11 +18,16 @@ export default async function PaginaPlanCuentas({ searchParams }: { searchParams
 
   const plan = await consultarPlanCuentas(persona, activo.libroId);
   const nombresRenglon = Object.fromEntries(RENGLONES_RESULTADO.map((r) => [r.codigo, r.nombre]));
-  // Solo los campos que usa la pantalla: sin saldos, mapa de cobro, alta libre ni próximo código.
+  // Solo los campos que usa la pantalla; los de las acciones van únicamente para la persona dueña.
   const cuentas: CuentaVistaPlan[] = plan.cuentas.map((c) => ({
     id: c.id, padre_id: c.padre_id, codigo: c.codigo, nombre: c.nombre, tipo: c.tipo, activa: c.activa,
     imputable: c.imputable, es_base: c.es_base, nombre_original: c.nombre_original, subcuentas: c.subcuentas,
     renglon_resultado: c.renglon_resultado, proteccion: c.proteccion, moneda: c.moneda,
+    ...(activo.esDueno ? {
+      es_minima: c.es_minima, en_mapa_cobro: c.en_mapa_cobro, saldo_centavos: c.saldo_centavos,
+      saldo_original_centavos: c.saldo_original_centavos, admite_alta_libre: c.admite_alta_libre,
+      admite_alta_por_tipo: c.admite_alta_por_tipo, siguiente_codigo: c.siguiente_codigo,
+    } : {}),
   }));
 
   return (
@@ -34,6 +39,7 @@ export default async function PaginaPlanCuentas({ searchParams }: { searchParams
           cuentas={cuentas}
           nombresRenglon={nombresRenglon}
           soloLectura={!activo.esDueno}
+          monedaBase={activo.esDueno ? plan.moneda_base : undefined}
         />
       </VistaDeSesion>
     </DisposicionLibro>
