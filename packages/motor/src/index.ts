@@ -2290,7 +2290,6 @@ export async function importarFudo(usuario: ActorOperacion, clave: unknown, entr
   const pedido = validar(pedidoImportacionFudo, entrada);
   const bytes = bytesFudo(pedido.contenido_base64);
   const resumen = await leerHojaFudo(() => leerArchivoFudo(pedido.formato as TipoArchivoFudo, bytes));
-  const mesesArchivo = [...new Set(resumen.movimientos.map((m) => m.fecha.slice(0, 7)))].sort();
   const huella = createHash('sha256').update(bytes).digest('hex');
   const respuesta = await ejecutarComando(usuario, 'importar_fudo', idempotencia, {
     libro_id: pedido.libro_id,
@@ -2321,6 +2320,11 @@ export async function importarFudo(usuario: ActorOperacion, clave: unknown, entr
       requiere_ia: m.requiereIa,
     })),
   });
+  const diasRechazados = (respuesta as { dias_rechazados?: { fecha: string }[] }).dias_rechazados ?? [];
+  const fechasRechazadas = new Set(diasRechazados.map((dia) => dia.fecha));
+  const mesesArchivo = [...new Set(resumen.movimientos
+    .filter((m) => !fechasRechazadas.has(m.fecha))
+    .map((m) => m.fecha.slice(0, 7)))].sort();
   return {
     ...respuesta,
     meses_archivo: mesesArchivo,
@@ -2338,7 +2342,10 @@ export type EstadoImportacionFudo = {
   medios_pendientes: string[];
 };
 
-/** Qué formatos de Fudo ya tienen propuestas vigentes por mes y qué medios siguen pendientes, bajo RLS. */
+/**
+ * Formatos de Fudo con propuestas vigentes por mes y medios pendientes, bajo RLS.
+ * Significa «hay propuestas vigentes en ese mes», no «mes completo» ni «al día».
+ */
 export function consultarEstadoImportacionFudo(
   usuario: ActorOperacion,
   libro: string,
@@ -2355,7 +2362,7 @@ export function consultarEstadoImportacionFudo(
       ), pares as (
         select distinct to_char(p.fecha, 'YYYY-MM') as mes, i.formato
         from public.importaciones i
-          join public.propuestas p on p.importacion_id = i.id
+          join public.propuestas p on p.importacion_id = i.id and p.libro_id = i.libro_id
           join libro l on l.id = i.libro_id
         where i.formato in ('fudo_ventas', 'fudo_gastos', 'fudo_movimientos_caja')
           and not p.descartada

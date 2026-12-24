@@ -6,9 +6,11 @@ import path from 'node:path';
 import ExcelJS from 'exceljs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
+import { POST as aprobar } from '../../apps/web/app/api/v1/cierres/[id]/route';
 import { POST as cargarPlan, GET as listarCuentas } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
 import { POST as importarFudoRuta } from '../../apps/web/app/api/v1/libros/[id]/importaciones/fudo/route';
 import { PUT as configurarMedio } from '../../apps/web/app/api/v1/libros/[id]/medios-pago/route';
+import { POST as preparar } from '../../apps/web/app/api/v1/libros/[id]/periodos/route';
 import { POST as confirmarPropuestas } from '../../apps/web/app/api/v1/libros/[id]/propuestas/confirmacion/route';
 import { PATCH as corregirPropuesta } from '../../apps/web/app/api/v1/propuestas/[id]/route';
 import { POST as crearSujeto } from '../../apps/web/app/api/v1/sujetos/route';
@@ -36,9 +38,9 @@ let libroId: string;
 let libroTercero: string;
 const cuentas = new Map<string, string>();
 
-async function crearNegocio(sesion: Sesion, nombre: string, cuit: string) {
+async function crearNegocio(sesion: Sesion, nombre: string, cuit: string, desde = '2026-01-01') {
   const { id: sujetoId } = await conEstado(crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
-    nombre, tipo: 'persona_humana', cuit, condicion: 'monotributo', categoria: 'A de prueba', desde: '2026-01-01',
+    nombre, tipo: 'persona_humana', cuit, condicion: 'monotributo', categoria: 'A de prueba', desde,
   })), 201);
   const detalle = await conEstado(verSujeto(solicitud(sesion.token, `/sujetos/${sujetoId}`), contexto(sujetoId)), 200) as {
     libros: { id: string; nombre: string }[];
@@ -256,3 +258,53 @@ test('consulta de estado: pendientes y confirmadas cuentan, descartadas no; medi
     expect(sinRls.medios).toBeGreaterThan(0);
   });
 }, 30_000);
+
+test('meses_archivo excluye días de mes cerrado: todo rechazado da [] y mixto deja sólo el mes abierto', async () => {
+  const cerradoDueno = await entrar(`dueno-311-cerrado-${randomUUID()}@example.com`, true);
+  const { libro: libroCerrado } = await crearNegocio(cerradoDueno, 'Café Cerrado Ejemplo', '20123456786', '2026-11-01');
+  const { id: cierreNoviembre } = await conEstado(preparar(
+    solicitud(cerradoDueno.token, `/libros/${libroCerrado}/periodos`, 'POST', { mes: '2026-11', resultado_control: 'ok' }),
+    contexto(libroCerrado),
+  ), 201);
+  await conEstado(aprobar(
+    solicitud(cerradoDueno.token, `/cierres/${cierreNoviembre}`, 'POST', { segundo_factor: cerradoDueno.segundoFactor() }),
+    contexto(cierreNoviembre),
+  ), 200);
+
+  const soloCerrado = await xlsx({
+    'Movimientos de caja': [
+      ['Id', 'Fecha', 'Caja', 'Tipo', 'Monto', 'Comentario'],
+      ['M-CERRADO-311', '22/11/2026', 'Caja Principal', 'Egreso', '45.000,00', 'Retiro del titular'],
+    ],
+  });
+  const claveCerrado = randomUUID();
+  const rechazado = await conEstado(subir(
+    cerradoDueno, libroCerrado, 'fudo_movimientos_caja', 'movimientos-noviembre-cerrado.xlsx', soloCerrado, claveCerrado,
+  ), 201);
+  expect(rechazado).toMatchObject({
+    id: null,
+    propuestas: 0,
+    meses_archivo: [],
+    dias_rechazados: [{ fecha: '2026-11-22', renglones: 1, motivo: 'Período cerrado (11/2026)' }],
+  });
+  const reintento = await conEstado(subir(
+    cerradoDueno, libroCerrado, 'fudo_movimientos_caja', 'movimientos-noviembre-cerrado.xlsx', soloCerrado, claveCerrado,
+  ), 201);
+  expect(reintento).toEqual(rechazado);
+
+  const mixto = await xlsx({
+    'Movimientos de caja': [
+      ['Id', 'Fecha', 'Caja', 'Tipo', 'Monto', 'Comentario'],
+      ['M-MIXTO-CERRADO', '22/11/2026', 'Caja Principal', 'Egreso', '10.000,00', 'Egreso cerrado'],
+      ['M-MIXTO-ABIERTO', '02/12/2026', 'Caja Principal', 'Egreso', '20.000,00', 'Egreso abierto'],
+    ],
+  });
+  const parcial = await conEstado(subir(
+    cerradoDueno, libroCerrado, 'fudo_movimientos_caja', 'movimientos-mixto.xlsx', mixto,
+  ), 201);
+  expect(parcial).toMatchObject({
+    propuestas: 1,
+    meses_archivo: ['2026-12'],
+    dias_rechazados: [{ fecha: '2026-11-22', renglones: 1, motivo: 'Período cerrado (11/2026)' }],
+  });
+}, 60_000);
