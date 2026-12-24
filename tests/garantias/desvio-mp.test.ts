@@ -1182,13 +1182,24 @@ test('#355 B2 · cobro MELI sin cuenta Delivery: el cobro y su propina quedan co
   expect(fila.detalle).toMatchObject({ total_fudo_centavos: '500000', total_mp_centavos: '500000', propinas_mp_centavos: '50000' });
 
   // Control negativo: quitar la condición de cuenta deja la clave nula y el cobro desaparece de la comparación.
-  const comprobar = async (tx: TransaccionPrueba) => expect(resultados(await consultarEnSql(tx, n, '2026-12'))).toEqual({ '2026-12-04': 'sin_aviso' });
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const r = await consultarEnSql(tx, n, '2026-12');
+    expect(resultados(r)).toEqual({ '2026-12-04': 'sin_aviso' });
+    expect(r.sin_aviso.find((x) => x.fecha === '2026-12-04')!.detalle.propinas_mp_centavos).toBe('50000');
+  };
   await enTransaccionDePrueba(comprobar);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'public.consultar_desvio_mp(uuid,date,uuid)',
       "case when upper(btrim(coalesce(v.marketplace, ''))) = 'MELI' and v_cuenta_delivery is not null then v_cuenta_delivery else v.billetera_mp_id end as clave",
       "case when upper(btrim(coalesce(v.marketplace, ''))) = 'MELI' then v_cuenta_delivery else v.billetera_mp_id end as clave");
     await expect(comprobar(tx)).rejects.toThrow(/to deeply equal/);
+  });
+  // Control negativo (opcional): la propina MELI de mp_propinas también usa la cuenta Delivery solo si existe.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'public.consultar_desvio_mp(uuid,date,uuid)',
+      "case when upper(btrim(coalesce(v.marketplace, ''))) = 'MELI' and v_cuenta_delivery is not null then v_cuenta_delivery else m.billetera_mp_id end as clave",
+      "case when upper(btrim(coalesce(v.marketplace, ''))) = 'MELI' then v_cuenta_delivery else m.billetera_mp_id end as clave");
+    await expect(comprobar(tx)).rejects.toThrow(/to have property|to be/);
   });
 }, 120_000);
 
@@ -1331,4 +1342,43 @@ test('#355 R2 · un cobro importado después de cerrado su mes no cuenta para el
     '2026-10-31': 'desvio_mp_sin_pagos_en_reporte:50000',
   });
   expect(resultados(await consultar(n, '2026-11'))).toEqual({ '2026-11-03': 'sin_aviso' });
+}, 120_000);
+
+test('#355 B1b · dos importaciones de Fudo separadas no cubren el día sin ventas que queda entre ambas', async () => {
+  const n = await cobros(await libroB2('2026-12-01'));
+  await importarFudo(n, [
+    { fecha: '2026-12-09', venta: 'V-B1B-09', importe: '100000' },
+    { fecha: '2026-12-10', venta: 'V-B1B-10', importe: '200000' },
+  ], '0');
+  await importarFudo(n, [
+    { fecha: '2026-12-15', venta: 'V-B1B-15', importe: '300000' },
+    { fecha: '2026-12-16', venta: 'V-B1B-16', importe: '400000' },
+  ], '1');
+  await importarMp(n, csvVentas([
+    { op: 'MP-B1B-09', creada: '2026-12-09T12:00:00.000-03:00', bruto: '1.000,00' },
+    { op: 'MP-B1B-10', creada: '2026-12-10T12:00:00.000-03:00', bruto: '2.000,00' },
+    { op: 'MP-B1B-12', creada: '2026-12-12T12:00:00.000-03:00', bruto: '1.000,00' },
+    { op: 'MP-B1B-15', creada: '2026-12-15T12:00:00.000-03:00', bruto: '3.000,00' },
+    { op: 'MP-B1B-16', creada: '2026-12-16T12:00:00.000-03:00', bruto: '4.000,00' },
+  ]));
+  const esperado = {
+    '2026-12-09': 'sin_aviso',
+    '2026-12-10': 'sin_aviso',
+    '2026-12-12': 'esperando_importacion:100000',
+    '2026-12-15': 'sin_aviso',
+    '2026-12-16': 'sin_aviso',
+  };
+  expect(resultados(await consultar(n, '2026-12'))).toEqual(esperado);
+
+  // Control negativo: unir todas las importaciones en un solo rango global cubriría el 12/12 y lo convertiría en desvío falso.
+  const comprobar = async (tx: TransaccionPrueba) => expect(resultados(await consultarEnSql(tx, n, '2026-12'))).toEqual(esperado);
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'public.consultar_desvio_mp(uuid,date,uuid)',
+      'select p.importacion_id, min(p.fecha) as desde, max(p.fecha) as hasta from public.propuestas p',
+      'select null::uuid as importacion_id, min(p.fecha) as desde, max(p.fecha) as hasta from public.propuestas p');
+    await cambiarFuncion(tx, 'public.consultar_desvio_mp(uuid,date,uuid)',
+      'not p.descartada group by p.importacion_id),', 'not p.descartada),');
+    await expect(comprobar(tx)).rejects.toThrow(/to deeply equal/);
+  });
 }, 120_000);
