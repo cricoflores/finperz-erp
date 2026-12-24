@@ -362,7 +362,7 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
             )}
             {!soloLectura && !c.admite_alta_libre && c.admite_alta_por_tipo && (
               <Link className="plan-agregar" href={`/configuracion/cuentas/nueva?libro=${libroId}`}
-                aria-label={`Nueva cuenta por tipo en ${c.codigo} ${c.nombre}`}>Nueva cuenta</Link>
+                aria-label={`Nueva cuenta por tipo en ${c.codigo} ${c.nombre}`}>Nueva cuenta por tipo</Link>
             )}
             <button type="button" className="plan-detalle-btn" id={`plan-abrir-${c.id}`}
               aria-label={`Ver detalle de ${c.codigo} ${c.nombre}`} onClick={() => abrir(c.id)}>Detalle</button>
@@ -427,7 +427,7 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
         )}
         <header className="plan-detalle-cab">
           <div>
-            <p className="etiqueta">/ Contabilidad y reportes · Plan de cuentas :</p>
+            <p className="etiqueta">/ Configuración · Plan de cuentas :</p>
             <div className="plan-detalle-titulo">
               <span className="plan-codigo plan-codigo--grande">{cuenta.codigo}</span>
               <h1 className="titulo" ref={tituloDetalle} tabIndex={-1}>{cuenta.nombre}</h1>
@@ -528,9 +528,16 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
   return (
     <div className="plan-pagina">
       <header className="plan-cabecera">
-        <p className="etiqueta">/ Contabilidad y reportes · Plan de cuentas :</p>
-        <h1 className="titulo">Plan de cuentas</h1>
-        <p className="bajada">Todas las cuentas del libro, ordenadas por rubro. Tocá una cuenta para ver su detalle o ir a sus movimientos.</p>
+        <div>
+          <p className="etiqueta">/ Configuración · Plan de cuentas :</p>
+          <h1 className="titulo">Plan de cuentas</h1>
+          <p className="bajada">Todas las cuentas del libro, ordenadas por rubro. Tocá una cuenta para ver su detalle o ir a sus movimientos.</p>
+        </div>
+        {!soloLectura && (
+          <Link className="boton boton--tinta" href={`/configuracion/cuentas/nueva?libro=${libroId}`}>
+            Nueva cuenta por tipo
+          </Link>
+        )}
       </header>
       {soloLectura && (
         <p className="aviso" role="note"><strong>Solo lectura.</strong> Podés ver el plan de cuentas. Para crear, renombrar o desactivar cuentas necesitás ser la persona dueña del libro.</p>

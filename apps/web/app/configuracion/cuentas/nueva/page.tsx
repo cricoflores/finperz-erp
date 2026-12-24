@@ -24,7 +24,6 @@ export default async function PaginaNuevaCuenta({ searchParams }: { searchParams
         <h1 className="titulo">Nueva cuenta</h1>
         <FormularioNuevaCuenta
           libroId={activo.libroId}
-          sujetoId={activo.sujetoId}
           monedaInicial={activo.monedaBase}
           tipos={tipos}
         />

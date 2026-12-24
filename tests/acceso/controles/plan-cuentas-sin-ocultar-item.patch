@@ -1,11 +1,10 @@
---- a/apps/web/app/menu-lateral.tsx
-+++ b/apps/web/app/menu-lateral.tsx
-@@ -364,7 +364,7 @@
-   const etiquetaBandeja = pendientes === 1 ? 'Bandeja, 1 pendiente' : `Bandeja, ${pendientes} pendientes`;
- 
-   const visibleItem = (item: DefinicionItemMenu) =>
--    !(item.soloDueno && !esDueno) && (item.fijo || !ocultos.has(item.clave));
-+    !(item.soloDueno && !esDueno) && (item.fijo || item.clave === 'plan-cuentas' || !ocultos.has(item.clave));
- 
-   const visibleNodo = (nodo: DefinicionNodoMenu): boolean => {
-     if (esGrupoMenu(nodo)) {
+--- a/apps/web/app/menu-catalogo.ts
++++ b/apps/web/app/menu-catalogo.ts
+@@ -146,7 +146,6 @@
+     id: 'configuracion', titulo: 'Configuración', fija: true,
+     nodos: [
+       fijo('medios-pago', 'Medios de pago', { ruta: '/configuracion/medios-pago', params: 'libro', icono: 'medios' }),
+-      fijo('plan-cuentas', 'Plan de cuentas', { ruta: '/plan-de-cuentas', params: 'libro', icono: 'cuentas' }),
+       fijo('sucursales-turnos', 'Sucursales y turnos', { ruta: '/configuracion/sucursales-turnos', params: 'libro', icono: 'sucursales' }),
+       fijo('personalizar-menu', 'Personalizar menú', { ruta: '/configuracion/personalizar-menu', params: 'libro', icono: 'ajustar', soloDueno: true }),
+     ],

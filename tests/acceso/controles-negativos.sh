@@ -152,7 +152,7 @@ probar_control stock-sin-enlace-tablero '57-4 · Paso 6: lo cargo después' 'El 
 probar_control stock-condicion-hoy '57-6 · Paso 6: B1 condición fiscal a la fecha de arranque' 'La leyenda de IVA usa la condición fiscal de la fecha de arranque.'
 probar_control stock-campos-vacios '57-7 · Paso 6: B2 campos vacíos no guardan cero' 'El costo unitario vacío no se guarda como cero.'
 probar_control plan-cuentas-sin-filtro-desactivadas 'Plan de cuentas · filtro de desactivadas' 'El filtro de desactivadas viene desmarcado y oculta la cuenta inactiva.'
-probar_control plan-cuentas-sin-ocultar-item 'Plan de cuentas · ítem oculto en Personalizar menú' 'El ítem Plan de cuentas desaparece del menú cuando se oculta en Personalizar menú.'
+probar_control plan-cuentas-sin-ocultar-item 'Plan de cuentas · fijo en Configuración y fuera de Personalizar menú' 'Plan de cuentas queda fijo y visible en el menú.'
 probar_control plan-cuentas-grupo-activo-sin-hijas 'Plan de cuentas · grupo activo con todas sus hijas desactivadas' 'Un grupo activo con todas sus hijas desactivadas sigue visible con Sin cuentas.'
 probar_control plan-cuentas-acciones-solo-lectura 'Plan de cuentas · cambio de empresa y solo lectura' 'En solo lectura tampoco aparecen botones en el detalle.'
 probar_control plan-cuentas-acciones-protegida 'Plan de cuentas · árbol, búsqueda, detalle y Libro mayor en claro y oscuro' 'Una cuenta mínima protegida no ofrece Renombrar ni Desactivar.'

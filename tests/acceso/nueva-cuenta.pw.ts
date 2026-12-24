@@ -20,6 +20,11 @@ test('Nueva cuenta muestra los 5 tipos de R1, vista previa y crea par MP, client
 
   await page.goto(`/configuracion/cuentas/nueva?libro=${libro}`);
   await expect(page.getByRole('heading', { name: 'Nueva cuenta' })).toBeVisible();
+  const menu = page.getByRole('navigation', { name: 'Menú del negocio' });
+  await expect(menu.getByRole('link', { name: 'Plan de cuentas', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Cancelar', exact: true }))
+    .toHaveAttribute('href', `/plan-de-cuentas?libro=${libro}`);
 
   const selectorTipo = page.getByLabel('Tipo de cuenta');
   const opciones = await selectorTipo.locator('option').allTextContents();
@@ -44,6 +49,8 @@ test('Nueva cuenta muestra los 5 tipos de R1, vista previa y crea par MP, client
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
   await expect(page.getByRole('status')).toContainText('MP Local Centro · disponible');
   await expect(page.getByRole('status')).toContainText('MP Local Centro · a acreditar');
+  await expect(page.getByRole('link', { name: 'Volver a Plan de cuentas', exact: true }))
+    .toHaveAttribute('href', `/plan-de-cuentas?libro=${libro}`);
 
   // Al cambiar a Cuenta corriente de cliente, la casilla de QR/Point desaparece y muestra una sola línea.
   await selectorTipo.selectOption('cc_clientes');
