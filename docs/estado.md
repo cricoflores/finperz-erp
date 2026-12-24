@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 23/12/2026, después de mergear #302.
+- **Actualizado:** 24/12/2026, después de mergear #309.
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -10,13 +10,23 @@
   - **R1.1** completa: arqueo web (#165, PR #168), set de prueba Fudo (#164, PR #167) y confirmación en lote (#166, PR #169).
   - **R1.4** (importar movimientos desde planilla): completa. Lectores CSV y Excel (#218, PR #223 y #224), motor/base con repetidas y mes cerrado (#219, PR #225), pantalla de importación, vista previa y menú (#220, PR #232), lote en la bandeja, pases y confirmación por lote (#221, PR #233) y reintento, clave de la segunda tanda y orden de bloqueos (#236, PR #253) mergeados.
 - **Estado de resultados por sucursal y turno (#238, cerrada):** partición completa y mergeada, con propinas como saldo corrido (#285).
-- **Plan de cuentas (#294):** maqueta aprobada y mergeada (#295); parte A, base, motor y API (#296), mergeada en el PR #298 (`a77bc524`); parte B, pantalla de lectura y menú (#299), mergeada en el PR #302 (`6421ec9c`); parte C (#300), acciones del dueño, en espera de una decisión de Cristian sobre desactivar un rubro con cuentas activas debajo (propuesta: no; necesitaría una migración); #294 sigue abierta.
-- **CI (#291):** mergeado el PR #292 (`d1a5a5f7`): el job «acceso» corre los 48 controles negativos del acceso en paralelo con «completo». Desde entonces, para mergear hacen falta tres jobs en verde: «completo», «acceso» y «controles».
+- **Plan de cuentas (#294, cerrada):** completa y mergeada: maqueta (#295), parte A base, motor y API (#296, PR #298, `a77bc524`), parte B pantalla de lectura y menú (#299, PR #302, `6421ec9c`) y parte C acciones del dueño (#300, PR #309, `b6c64941`); la regla de rubros con cuentas activas quedó en #304 (PR #308, `2b0f2d93`).
+- **Fudo por pasos (#306):** maqueta aprobada por Cristian y mergeada (PR #307, `7a8336d0`); la programación sigue en #311 (parte A, PR #313), #312 y #310 (parte B).
+- **Versiones:** `docs/versiones.md` arranca en 0.0.1 (24/12/2026, `main` en `b6c64941`); cada mejora visible suma versión en el mismo PR que actualiza este archivo (ficha #314).
+- **CI (#291):** mergeado el PR #292 (`d1a5a5f7`): el job «acceso» corre los 53 controles negativos del acceso en paralelo con «completo». Desde entonces, para mergear hacen falta tres jobs en verde: «completo», «acceso» y «controles».
 - **Cierre de R1:** el Arquitecto y el Experto publicaron sus cinco partes en el #123.
+
+## Mergeado el 24/12
+| Qué | Issue | PR | Commit en `main` |
+|---|---|---|---|
+| Plan de cuentas C · Acciones de la persona dueña (renombrar, desactivar, reactivar y agregar) | #300 | #309 | `b6c649418ce7` |
+| Plan de cuentas: no se desactiva un rubro con cuentas activas debajo | #304 | #308 | `2b0f2d931dfc` |
+| Maqueta de Importar Fudo por pasos (solo docs) | #306 | #307 | `7a8336d0fd6c` |
 
 ## Mergeado el 23/12
 | Qué | Issue | PR | Commit en `main` |
 |---|---|---|---|
+| Estado del proyecto al 23/12/2026 tras mergear #302 (solo docs) | — | #303 | `9c623b31d4f5` |
 | Plan de cuentas B · Pantalla de lectura y menú ocultable | #299 | #302 | `6421ec9c987e` |
 | Estado del proyecto al 23/12/2026 tras mergear #298 (solo docs) | — | #301 | `8d7b447174fe` |
 | Plan de cuentas A · Cuentas mínimas protegidas, reactivar y desactivar cuentas de resultado | #296 | #298 | `a77bc5249cf0` |
@@ -88,6 +98,16 @@ La causa real de #200 (PR #201) no fue una carrera entre jobs: conexiones salien
 - **Desactivar cuentas de ingreso o gasto (#296):** una cuenta de ingreso o gasto se puede desactivar aunque tenga saldo acumulado si no tiene movimientos en meses abiertos ni nada pendiente que la use (propuesta pendiente o regla activa); lo cerrado no cambia. Activo, pasivo y patrimonio siguen exigiendo saldo cero, y el mapa de cobro y las cuentas protegidas siguen bloqueando siempre.
 - **Propinas:** «Pendiente de repartir» es un saldo corrido que se va sumando de los meses anteriores. Se puede cortar el período para mirar, pero la contabilidad es lineal y no en bloques. Implementado en #285 (PR #288): con meses salteados, el acumulado por API y MCP suma solo los meses pedidos; toma el saldo anterior real del primero y el final real del último, y la diferencia entre ambos lados es exactamente lo movido en los meses omitidos (confirmado en el PR #288). La tarjeta de Resultado muestra «Quedaba de antes», «Cobradas en el mes/período», «Repartidas en el mes/período» y «Pendiente de repartir», y conserva el signo negativo.
 - **Maqueta 6b aprobada:** sucursal, turno y compra común en planilla y lote (PR #274), lo que habilitó las fichas 6b-1 (#286) y 6b-2 (#287).
+- **Rubros con cuentas activas (#304):** un rubro con cuentas activas adentro, en cualquier nivel, no se puede desactivar; primero se desactivan esas cuentas. Las que ya están desactivadas no impiden desactivar el rubro.
+- **Menú (#305):** «Plan de cuentas» pasa a Configuración en el lugar de «Nueva cuenta», y «Nueva cuenta» sale del menú.
+- **Fudo por pasos (#306):** importar Fudo en tres pasos: Ventas, Gastos y Movimientos de caja.
+
+## Decisiones de Cristian del 24/12/2026
+- **Maqueta de Fudo aprobada:** importar Fudo por pasos (PR #307, ficha #306), lo que habilitó la programación en #310/#311.
+- **Ventas ya cargadas (#312):** si un archivo trae ventas ya cargadas, entran solo las nuevas y se informa cuántas ya estaban.
+- **Gastos pagados con plata de la caja (#310):** aparecen solo en Gastos, no en Movimientos de caja; no hace falta una regla para ese cruce.
+- **Venta que cambia en Fudo (#312):** una venta ya cargada que después cambia en Fudo (importe, medio de pago o un pago agregado) no se carga y se avisa para revisarla; las demás ventas nuevas del archivo entran igual.
+- **Versiones del sistema (#314):** llevar versiones, empezando en 0.0.x; cada mejora visible se anota en `docs/versiones.md` y los cambios solo de documentación o pruebas no suman versión. El paso a 0.1.0 lo decide Cristian cuando se empiece a usar con datos reales.
 
 ## Decisiones de Cristian del 22/12/2026
 - **Maquetas aprobadas:** el menú con módulos nuevos e Inicio con más aire (#237, PR #239) y el estado de resultados por sucursal y turno (#238, PR #240).
@@ -129,7 +149,7 @@ Sobre el #187, para quien retome:
 | Maquetas de R2 (bancos y billeteras), aprobadas por Cristian, con el Inicio y el menú lateral | #161 | #162 | `b254bb3271a3cc3b8bb67195dce65c101e5b61db` |
 | `docs/vision/fase-2.md`: compras de mercadería al gasto (5.1.01), ajuste de stock y propinas desde Mercado Pago | #178 | #179 | `be97b67e0e963fafb62c50329b16e3b86885780a` |
 
-Después del #177, Cristian volvió a correr «Actualizar base de pruebas»: la corrida 51333198110 sobre `9fb65046` (23/12, 12:33 UTC) **terminó en verde** y aplicó las cuatro migraciones que faltaban: `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266). La base de prueba quedó al día con esas cuatro migraciones; después entraron `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302), pendientes de aplicar (ver Entornos).
+Después del #177, Cristian volvió a correr «Actualizar base de pruebas»: la corrida 51333198110 sobre `9fb65046` (23/12, 12:33 UTC) **terminó en verde** y aplicó las cuatro migraciones que faltaban: `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266). La base de prueba quedó al día con esas cuatro migraciones; después entraron `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298), `20261225090000_menu_plan_cuentas.sql` (#299, PR #302) y `20261225100000_plan_cuentas_rubro_con_cuentas.sql` (#304, PR #308), ya aplicadas en las corridas posteriores (ver Entornos).
 
 ## Mergeado el 19/12 (después del traspaso)
 | Qué | Issue | PR | Commit en `main` |
@@ -149,26 +169,36 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 ## En curso
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
-| #294 | Plan de cuentas: pantalla para ver, renombrar y desactivar cuentas | — | Maqueta aprobada y mergeada (#295); parte A (#296) mergeada en el PR #298 (`a77bc524`); parte B (#299) mergeada en el PR #302 (`6421ec9c`); falta la parte C (#300), en espera de una decisión de Cristian; #294 sigue abierta hasta mergear C |
-| #300 | Plan de cuentas C: acciones de la persona dueña (renombrar, desactivar, reactivar y agregar) | — | En espera de una decisión de Cristian: si se puede desactivar un rubro con cuentas activas debajo. La propuesta es que no, y necesitaría una migración; no está decidida |
+| #311 | Fudo por pasos A · Reconocer el archivo equivocado y saber qué se importó en cada mes | Prog - Deepseek 1214 4 | PR #313 aprobado por los cuatro revisores sobre `dfc80bf0`; en verificación completa sobre `b6c64941` |
+| #305 | Menú: «Plan de cuentas» pasa a Configuración y «Nueva cuenta» sale del menú | Prog - Deepseek 1214 copy | Asignada |
+
+Después: #312 (Fudo: si un archivo trae ventas ya cargadas, entran solo las nuevas) y luego #310 (pantalla de Fudo por pasos).
 
 Sobre el CI (#291), para quien retome:
-- **Tres jobs para mergear:** desde el PR #292 (`d1a5a5f7`), `completo`, `acceso` y `controles` tienen que quedar en verde. `acceso` corre los 48 controles negativos del acceso en paralelo con `completo`, con tope de 45 minutos, su artefacto propio `capturas-acceso-controles` y apaga su Postgres siempre.
-- **Medido en la corrida final (`51398525174`):** `acceso` detectó las 48 fallas esperadas en 21 min 30 s y `completo` tardó 32 min 12 s, contra 41 a 52 minutos de las tres corridas anteriores que terminaron.
+- **Tres jobs para mergear:** desde el PR #292 (`d1a5a5f7`), `completo`, `acceso` y `controles` tienen que quedar en verde. `acceso` corre los 53 controles negativos del acceso en paralelo con `completo`, con tope de 45 minutos, su artefacto propio `capturas-acceso-controles` y apaga su Postgres siempre. Hoy son 53: 48 originales más 3 de la pantalla del plan de cuentas (#302) y 2 de las acciones del dueño (#309); `tests/garantias/ci.test.ts` fija ese número.
+- **Medido en la corrida final (`51398525174`):** `acceso` detectó las 48 fallas esperadas de aquel momento (hoy son 53) en 21 min 30 s y `completo` tardó 32 min 12 s, contra 41 a 52 minutos de las tres corridas anteriores que terminaron.
 
 Sobre el plan de cuentas (#294), para quien retome:
 - **Maqueta aprobada:** PR #295 (`3f1e488a`, correcciones `a5d237af` y `f61a19b9`; mergeado en `29ee9cf9`), en `docs/diseno/plan-de-cuentas/`; suma «Reactivar» y las cuentas protegidas. Es solo documentación.
-- **Partición en tres fichas en orden:** A base, motor y API (#296), mergeada en el PR #298 (`a77bc524`, migración `20261224180000_plan_cuentas_minimas_reactivar.sql`); B pantalla de lectura y menú (#299), mergeada en el PR #302 (`6421ec9c`, migración `20261225090000_menu_plan_cuentas.sql`); C acciones del dueño (#300), en espera de una decisión de Cristian sobre desactivar un rubro con cuentas activas debajo (la propuesta es que no, y necesitaría una migración; no está decidida). #294 sigue abierta hasta mergear C.
+- **Partición completa:** A base, motor y API (#296), PR #298 (`a77bc524`, migración `20261224180000_plan_cuentas_minimas_reactivar.sql`); B pantalla de lectura y menú (#299), PR #302 (`6421ec9c`, migración `20261225090000_menu_plan_cuentas.sql`); C acciones del dueño (#300), PR #309 (`b6c64941`, sin migración). La regla de rubros con cuentas activas es #304, PR #308 (`2b0f2d93`, migración `20261225100000_plan_cuentas_rubro_con_cuentas.sql`). #294, #300 y #304 quedaron cerradas.
 - **Parte B mergeada (PR #302):** pantalla de lectura «Plan de cuentas» en Contabilidad y reportes, con árbol por rubro, búsqueda, filtro de desactivadas, detalle de cuentas y rubros, enlace al Libro mayor e ítem en «Personalizar menú». Aprobaron Gemini, Arquitecto, Experto Contable y Seguridad sobre `0ee023ee`; corrida `51456099097` con los tres jobs en verde.
+- **Parte C mergeada (PR #309):** solo la persona dueña renombra, desactiva, reactiva y agrega cuentas; quien tiene solo lectura no ve botones y la API rechaza con 403. Renombrar conserva código, historial y nombre del plan base; desactivar explica que se puede reactivar y muestra el motivo cuando no se puede; reactivar no reactiva el rubro de arriba; agregar avisa que el renglón se hereda y no se cambia después. Aprobaron Gemini, Arquitecto, Experto Contable y Seguridad sobre `10316326`; corrida `51489883612` con los tres jobs en verde sobre `10316326` combinado con #308. El pase del ítem a Configuración y la salida de «Nueva cuenta» del menú quedan en #305.
+- **Regla de rubros (#304, PR #308):** no se desactiva una cuenta que tenga cuentas activas debajo, en cualquier nivel; error `FZ409` «Tiene cuentas activas adentro. Desactivá primero esas cuentas.». Vale para todos los libros, también personales; tampoco se crea, reactiva o mueve una cuenta activa debajo de un ancestro inactivo. Las cuentas ya desactivadas no impiden desactivar el rubro.
 - **Definición del CTO en #296:** las mínimas de la visión (`docs/vision/fase-2.md`) no se renombran ni se desactivan; las otras cuentas del plan base con rol se pueden renombrar, pero no desactivar.
 - **Reactivar:** solo la persona dueña, con auditoría e idempotencia; conserva código, nombre, renglón y rol; no exige saldo. Se rechaza con motivo si el rubro de arriba está inactivo, si es una cuenta de IVA y la condición fiscal vigente es monotributo, o si es una cuenta particular de socio. Una cuenta inactiva sigue sin aceptar reversas: primero se reactiva.
-- **Migraciones pendientes:** `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302). La base de prueba está pendiente de que Cristian corra «Actualizar base de pruebas»; la última corrida buena fue 51333198110, anterior a las dos.
-- **Opcionales del Experto:** las hijas de Saldos a liquidar bloquean «Desactivar» mientras se usen en el mapa de cobro (tomado en #296); el diálogo de reactivar no da a entender que el rubro de arriba se reactiva solo (C); mostrar también el motivo «tiene una propuesta pendiente o una regla activa que la usa» (C).
-- **Puntos para la parte C (#300):** al agregar una cuenta, avisar antes de confirmar que hereda el renglón del rubro y que no se cambia después; si una subcuenta de Saldos a liquidar no se puede desactivar por el mapa de cobro, explicar ese motivo; el detalle de grupos ya quedó resuelto en B.
+- **Migraciones:** `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298), `20261225090000_menu_plan_cuentas.sql` (#299, PR #302) y `20261225100000_plan_cuentas_rubro_con_cuentas.sql` (#304, PR #308). La base de prueba está al día (ver Entornos); #309 no trae migración.
+- **Opcionales del Experto:** las hijas de Saldos a liquidar bloquean «Desactivar» mientras se usen en el mapa de cobro (tomado en #296); el diálogo de reactivar no da a entender que el rubro de arriba se reactiva solo y se muestra el motivo «tiene una propuesta pendiente o una regla activa que la usa» (tomados en #300).
+
+Sobre importar Fudo por pasos (#306, #310, #311, #312), para quien retome:
+- **Maqueta aprobada:** PR #307 (`7a8336d0`), en `docs/diseno/importar-fudo-pasos/`; tres pasos: Ventas → Gastos → Movimientos de caja, con resumen final y Bandeja como destino. Solo documentación.
+- **Parte A (#311):** lector y consulta, sin pantalla ni migración. PR #313 aprobado por Gemini, Arquitecto, Experto Contable y Seguridad sobre `dfc80bf0`; en verificación completa sobre `b6c64941`.
+- **Parte B (#310):** pantalla por pasos; arranca con #309 y #311 mergeados y va después de #312.
+- **Decisiones de Cristian del 24/12:** si un archivo trae ventas ya cargadas, entran solo las nuevas y se informa cuántas ya estaban (#312); una venta ya cargada que cambia en Fudo no se carga y se avisa para revisarla (#312); un gasto pagado con plata de la caja aparece solo en Gastos, no en Movimientos de caja (#310).
 
 Sobre el menú con módulos nuevos (#237), para quien retome:
 - **Decisiones de Cristian del 22/12:** maqueta aprobada (PR #239); ocultar módulos es solo del dueño y vale para toda la empresa.
 - **Programación:** #242 (menú, PR #249), #243 (Inicio, PR #248), #244 (base y permisos, PR #250) y #245 (pantalla «Personalizar menú» y menú filtrado, PR #252) ya están mergeadas; #237 quedó completa y cerrada.
+- **Cambio pedido el 23/12 (#305, en curso):** «Plan de cuentas» pasa a Configuración en el lugar de «Nueva cuenta», y «Nueva cuenta» sale del menú; el alta por tipo sigue funcionando desde «Agregar cuenta» en Plan de cuentas.
 
 Sobre el estado de resultados por sucursal y turno (#238), para quien retome:
 - **Partición completa:** se mergearon 1 (#241, plan de cuentas ampliado y `renglon_resultado`; PR #247, `25dd3b5`), 2a (#254, sucursales, turnos, cajas de Fudo y foto al cerrar el mes; PR #255, `4f6164a`), 2b (#256, sucursal y turno en cada ingreso o gasto y compra común con motivo; PR #259, `5807d50`), 3 (#260, cálculo y margen único; PR #264, `0d72e50`), 4a (#261, entrada de datos; PR #263, `7304e59`, migración `20261224140000_entrada_dimensiones.sql`), 5 (#257, pantalla «Sucursales y turnos»; PR #262, `66fa81a`), 7a (#268, pantalla de Resultado con varios meses, sucursal y turno; PR #272, `b6cb034`), 4b (#266, planilla y lote; PR #273, `4d63395`, migración `20261224170000_planilla_dimensiones.sql`), 6a (#267, Libro diario; PR #270, `4c1d560`), 6c (#271, ver y filtrar lo que falta asignar en el Libro diario; PR #276, `241f8ca`), 7b-1 (#278, motor, API y MCP; PR #281, `4a8d43c`), 7b-2 (#279, pantalla de Resultado; PR #283, `57e2ebf`), 6b-1 (#286, importar planilla; PR #289, `8429b54`) y 6b-2 (#287, lote de la Bandeja; PR #290, `beb04fb`). La maqueta 6b se aprobó y mergeó en el PR #274 (`be098dba`). Con la 6b-1, la 6b-2 y propinas (#285) quedó completa toda la partición de #238; la ficha quedó cerrada con el PR #293.
@@ -194,9 +224,11 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Una corrección en la revisión:** los ítems próximos llevaban `role="link"` sin destino, lo que anunciaba 12 enlaces muertos al lector de pantalla; se reemplazó por un sufijo «, no disponible todavía» con `.solo-lectura` (`97eb4ad`).
 
 ## Lo que sigue
-**Pendientes de Cristian:** correr «Actualizar base de pruebas» en `main` para aplicar `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302); la última corrida buena fue 51333198110, anterior a las dos. También decidir si se puede desactivar un rubro con cuentas activas debajo: la propuesta es que no, y necesitaría una migración; no está decidida. Banco de Córdoba y Brubank quedan para después, por decisión suya.
+**Pendientes de Cristian:** ninguno del ERP. La base de prueba quedó al día con la corrida 51492195255 y la decisión de rubros se tomó. El salto de versión a 0.1.0 lo decide Cristian cuando se empiece a usar con datos reales. Banco de Córdoba y Brubank quedan para después, por decisión suya.
+
+**Próximo tramo:** #311 (PR #313 en verificación completa), #305 (menú), después #312 (ventas ya cargadas) y luego #310 (pantalla de Fudo por pasos).
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
-   - **Base de prueba pendiente de Cristian:** falta correr «Actualizar base de pruebas» en `main` para aplicar `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302). La última corrida buena fue 51333198110 sobre `9fb65046` (23/12, 12:33 UTC), anterior a las dos; aplicó `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266).
+   - **Base de prueba al día:** la corrida 51492195255 terminó en verde el 24/12/2026 sobre `2b0f2d93` y aplicó `20261225100000_plan_cuentas_rubro_con_cuentas.sql` (#304, PR #308). Las migraciones `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302) las aplicó la corrida 51468874515 sobre `9c623b31`; la 51333198110 había quedado anterior. #309 no trae migración.
    - Su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
    - Regla general: cada vez que entran migraciones nuevas hay que volver a correr ese action antes de probar (lo corre Cristian: el CTO no tiene permiso de `actions: write`).
 2. **Orden nuevo de Cristian (20/12/2026):** antes de los importadores de extractos de R2, se trabaja para que el ERP **se pueda usar a mano**. Los importadores se suman **de a uno** después. La primera ficha de ese tramo es el **menú lateral en la app real** (#180), que reemplaza los botones píldora del Inicio.
@@ -224,7 +256,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 - **Prueba:**
   - Supabase finperz-prueba (pooler `aws-0-sa-east-1`) y Vercel finperz.vercel.app.
   - Alta solo por invitación (trigger `registro_solo_invitacion`).
-  - Base de prueba: pendiente de que Cristian corra «Actualizar base de pruebas» en `main` para aplicar `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302). La última corrida buena fue 51333198110 sobre `9fb65046` (23/12, 12:33 UTC, con `--include-all`), anterior a las dos, que aplicó `20261224120000_sucursales_turnos.sql` (#255), `20261224130000_dimensiones_renglon.sql` (#256), `20261224140000_entrada_dimensiones.sql` (#261) y `20261224170000_planilla_dimensiones.sql` (#266).
+  - Base de prueba: al día. La corrida 51492195255 terminó en verde el 24/12/2026 sobre `2b0f2d93` y aplicó `20261225100000_plan_cuentas_rubro_con_cuentas.sql` (#304, PR #308); las migraciones `20261224180000_plan_cuentas_minimas_reactivar.sql` (#296, PR #298) y `20261225090000_menu_plan_cuentas.sql` (#299, PR #302) las aplicó la corrida 51468874515 sobre `9c623b31`. #309 no trae migración.
 - **El proyecto de Supabase de Raus no se toca.**
 - **Repositorio público** desde el 17/12: Actions es gratis.
   - Activados el secret scanning y la push protection.
