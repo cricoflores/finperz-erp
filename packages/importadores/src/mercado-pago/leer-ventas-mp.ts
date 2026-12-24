@@ -76,7 +76,7 @@ function momento(valor: string, linea: number, clave: string): string {
     hora = partes[4] ?? hora; minuto = partes[5] ?? minuto; segundo = partes[6] ?? segundo; fraccion = partes[7] ?? '';
     if (partes[8] === 'Z') huso = '+00:00';
     else if (partes[8]) huso = partes[8].includes(':') ? partes[8] : `${partes[8].slice(0, 3)}:${partes[8].slice(3)}`;
-  } else if ((partes = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(texto))) {
+  } else if ((partes = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(texto))) {
     [dia, mes, anio] = [partes[1].padStart(2, '0'), partes[2].padStart(2, '0'), partes[3]];
     hora = (partes[4] ?? hora).padStart(2, '0'); minuto = partes[5] ?? minuto; segundo = partes[6] ?? segundo;
   } else {
@@ -110,7 +110,7 @@ export function leerVentasMp(
 
   const columnas = new Map<Clave, number>();
   filas[0].celdas.forEach((encabezado, indice) => {
-    const clave = claveDeEncabezado(encabezado ?? '');
+    const clave = claveDeEncabezado(encabezado?.texto ?? '');
     if (!clave || !(CLAVES_LEIDAS_VENTAS_MP as readonly string[]).includes(clave)) return;
     if (columnas.has(clave as Clave)) {
       throw new ErrorDeFormato(null, `La clave ${clave} aparece en más de una columna del reporte de ventas de Mercado Pago.`);
@@ -126,12 +126,18 @@ export function leerVentasMp(
   const vistos = new Map<string, number>();
   const estadoConvencion: EstadoDecimal = { convencion: null };
   return filas.slice(1).map(({ linea, celdas }) => {
-    const celda = (clave: Clave) => {
+    const celdaLeida = (clave: Clave) => {
       const indice = columnas.get(clave);
-      return indice === undefined ? '' : (celdas[indice] ?? '').trim();
+      return indice === undefined ? undefined : celdas[indice];
     };
-    const importe = (clave: Clave) => celda(clave) === '' ? null
-      : centavosMp(celda(clave), linea, clave, estadoConvencion, opciones);
+    const celda = (clave: Clave) => (celdaLeida(clave)?.texto ?? '').trim();
+    const importe = (clave: Clave) => {
+      const valor = celda(clave);
+      if (valor === '') return null;
+      return centavosMp(valor, linea, clave, estadoConvencion, {
+        ...opciones, celdaNumerica: celdaLeida(clave)?.clase === 'numero',
+      });
+    };
     const fecha = (clave: Clave) => celda(clave) === '' ? null : momento(celda(clave), linea, clave);
 
     const operacionId = identificadorMp(celda('operation_id'), linea, 'operation_id');
