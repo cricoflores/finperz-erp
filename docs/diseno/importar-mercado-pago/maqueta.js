@@ -11,8 +11,9 @@
   var EMBEBIDO = false;
   try { EMBEBIDO = window.self !== window.top; } catch (e) { EMBEBIDO = true; }
 
-  // Menú de apps/web/app/menu-catalogo.ts con los dos cambios pedidos en #305:
-  // «Plan de cuentas» pasa a Configuración en el lugar de «Nueva cuenta», y «Nueva cuenta» sale.
+  // Menú de apps/web/app/menu-catalogo.ts con los cambios pedidos en #305 y #334:
+  // «Plan de cuentas» pasa a Configuración en el lugar de «Nueva cuenta», «Nueva cuenta» sale
+  // y «Medios de pago» pasa a llamarse «Configuración de Fudo».
   var MENU = [
     { id: "inicio", fija: true, nodos: [
       { tipo: "item", clave: "inicio", etiqueta: "Inicio", icono: "inicio", vista: "1" },
@@ -61,7 +62,7 @@
       { tipo: "item", etiqueta: "Agentes", icono: "agentes", proximo: true }
     ] },
     { id: "configuracion", titulo: "Configuración", fija: true, nodos: [
-      { tipo: "item", etiqueta: "Medios de pago", icono: "medios", nota: "Medios de pago" },
+      { tipo: "item", etiqueta: "Configuración de Fudo", icono: "medios", nota: "Configuración de Fudo" },
       { tipo: "item", etiqueta: "Plan de cuentas", icono: "cuentas", nota: "Plan de cuentas" },
       { tipo: "item", etiqueta: "Sucursales y turnos", icono: "sucursales", nota: "Sucursales y turnos" },
       { tipo: "item", etiqueta: "Personalizar menú", icono: "ajustar", nota: "Personalizar menú" }
@@ -72,6 +73,7 @@
   var abiertos = {};
   var vistaActual = "1";
   var cuentaSeleccionada = "a";
+  var paso7DesdePaso1 = false;
   var relojNota = null;
 
   function todos(selector) {
@@ -209,6 +211,13 @@
     var destino = "index.html?tema=" + tema + "&cuenta=" + cuentaSeleccionada + "#8";
     if (iframe.getAttribute("src") !== destino) iframe.setAttribute("src", destino);
   }
+  function actualizarPaso7() {
+    var li = document.getElementById("paso7-movimientos");
+    var marca = document.getElementById("paso7-movimientos-marca");
+    if (!li) return;
+    li.classList.toggle("hecho", paso7DesdePaso1);
+    if (marca) marca.hidden = !paso7DesdePaso1;
+  }
   function mostrarEstado(id, inicial) {
     id = normalizarEstado(id);
     var existe = todos(".vista").some(function (v) { return v.getAttribute("data-vista") === id; });
@@ -222,6 +231,7 @@
       else b.removeAttribute("aria-current");
     });
     actualizarCuenta();
+    actualizarPaso7();
     renderMenu();
     cerrarMenu();
     cerrarSelector();
@@ -275,6 +285,9 @@
           cuentaSeleccionada = elegir;
         } else if (ir.closest(".recorrido-maqueta") || ir.closest(".menu-nav") || ir.closest(".marca")) {
           cuentaSeleccionada = "a";
+        }
+        if (ir.getAttribute("data-ir") === "7") {
+          paso7DesdePaso1 = ir.hasAttribute("data-desde-paso1");
         }
         mostrarEstado(ir.getAttribute("data-ir"));
         return;
@@ -364,19 +377,110 @@
       }
     });
 
-    // Resolver: muestra qué se registra según la opción elegida
-    document.addEventListener("change", function (evento) {
-      var radio = evento.target;
-      if (!radio || !radio.matches || !radio.matches('.resolver-opcion input[type="radio"]')) return;
-      var panel = radio.closest(".resolver-panel");
+    // Resolver: sin opción premarcada; muestra qué se registra y pide
+    // cliente o medio antes de habilitar la confirmación.
+    function actualizarResolver(panel) {
       if (!panel) return;
+      var elegido = panel.querySelector('.resolver-opciones input[type="radio"]:checked');
       var previa = panel.querySelector(".resolver-previa-texto");
-      if (previa) previa.textContent = radio.getAttribute("data-registra") || "";
+      var boton = panel.querySelector(".btn-resolver-accion");
+      var resultado = panel.querySelector(".resolver-resultado");
+      if (resultado) {
+        resultado.hidden = true;
+        resultado.textContent = "";
+      }
+      todos(".resolver-campo").forEach(function (caja) {
+        if (panel.contains(caja)) {
+          var idCaja = caja.getAttribute("data-campo-de");
+          caja.hidden = !(elegido && elegido.getAttribute("data-campo") === idCaja);
+        }
+      });
+      if (!elegido) {
+        if (previa) previa.textContent = panel.getAttribute("data-previa-vacia") || "Elegí una opción para ver qué se registra.";
+        if (boton) {
+          boton.hidden = false;
+          boton.disabled = true;
+          boton.textContent = "Confirmar y registrar";
+          boton.setAttribute("data-modo", "registrar");
+        }
+        return;
+      }
+      var accion = elegido.getAttribute("data-accion") || "registrar";
+      var registra = elegido.getAttribute("data-registra") || "";
+      if (accion === "nada") {
+        if (previa) previa.textContent = registra;
+        if (boton) {
+          boton.hidden = true;
+          boton.disabled = true;
+        }
+        return;
+      }
+      if (boton) {
+        boton.hidden = false;
+        boton.textContent = accion === "guardar" ? "Guardar" : "Confirmar y registrar";
+        boton.setAttribute("data-modo", accion);
+      }
+      var campoId = elegido.getAttribute("data-campo");
+      if (campoId) {
+        var control = document.getElementById(campoId);
+        var valor = control ? String(control.value || "").trim() : "";
+        if (!valor) {
+          var esLista = control && control.tagName === "SELECT";
+          if (previa) previa.textContent = esLista
+            ? "Elegí el medio para ver qué se registra; hace falta para confirmar."
+            : "Escribí el cliente para ver qué se registra; hace falta para confirmar.";
+          if (boton) boton.disabled = true;
+          return;
+        }
+        registra = registra.replace("{valor}", valor);
+      }
+      if (previa) previa.textContent = registra;
+      if (boton) boton.disabled = false;
+    }
+    todos(".resolver-opciones").forEach(function (opciones) {
+      actualizarResolver(opciones.closest(".resolver-panel"));
     });
+    document.addEventListener("change", function (evento) {
+      var control = evento.target;
+      if (!control || !control.matches) return;
+      if (!control.matches('.resolver-opciones input[type="radio"], .resolver-campo .campo-control')) return;
+      var panel = control.closest(".resolver-panel");
+      if (panel) actualizarResolver(panel);
+    });
+    document.addEventListener("input", function (evento) {
+      var control = evento.target;
+      if (!control || !control.matches || !control.matches(".resolver-campo .campo-control")) return;
+      var panel = control.closest(".resolver-panel");
+      if (panel) actualizarResolver(panel);
+    });
+    document.addEventListener("click", function (evento) {
+      var boton = evento.target.closest ? evento.target.closest(".btn-resolver-accion") : null;
+      if (!boton || boton.disabled) return;
+      var panel = boton.closest(".resolver-panel");
+      var resultado = panel && panel.querySelector(".resolver-resultado");
+      if (!resultado) return;
+      var modo = boton.getAttribute("data-modo") || "registrar";
+      resultado.textContent = modo === "guardar"
+        ? "Listo: quedó guardado. No registra nada en el libro."
+        : "Listo: quedó registrado en el libro.";
+      resultado.hidden = false;
+    });
+
+    // Lote: confirmar todo el alcance solo se habilita al marcar la casilla
+    var casillaAlcance = document.getElementById("alcance-lote");
+    var botonAlcance = document.getElementById("confirmar-alcance");
+    if (casillaAlcance && botonAlcance) {
+      var actualizarAlcance = function () { botonAlcance.disabled = !casillaAlcance.checked; };
+      casillaAlcance.addEventListener("change", actualizarAlcance);
+      actualizarAlcance();
+    }
 
     window.addEventListener("hashchange", function () {
       var h = normalizarEstado((location.hash || "").replace(/^#/, ""));
-      if (h && h !== vistaActual) mostrarEstado(h);
+      if (h && h !== vistaActual) {
+        if (h === "7") paso7DesdePaso1 = false;
+        mostrarEstado(h);
+      }
     });
 
     var cuentaUrl = new URLSearchParams(location.search).get("cuenta");
