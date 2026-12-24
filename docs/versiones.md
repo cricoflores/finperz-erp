@@ -4,6 +4,15 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.3 — 24/12/2026
+
+Fudo: pagos ya cargados, solo entran los nuevos y se muestran las diferencias (ficha #312, PR #317).
+
+### Importar Fudo
+- Si un archivo de Fudo trae ventas, gastos o movimientos que ya estaban cargados, entran solo los nuevos y la pantalla dice cuántos ya estaban (ficha #312, PR #317).
+- Si un pago ya cargado cambió o se canceló en Fudo después de cargado, no se carga ni se toca y se muestra para revisar (ficha #312, PR #317).
+- Si una venta ya tenía una anulación cargada y llega otra anulación distinta en un archivo posterior, tampoco entra y se avisa para revisarla; si la venta no tenía una anulación cargada, la anulación nueva entra (ficha #312, PR #317).
+
 ## 0.0.2 — 24/12/2026
 
 Plan de cuentas en Configuración y alta de cuentas desde ahí (ficha #305, PR #316).
