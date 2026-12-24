@@ -105,6 +105,7 @@ describe('importador puro de Fudo (G6 y G8 · encabezados reales confirmados)', 
 
     expect(primera).toEqual(segunda);
     expect(primera.ventasCanceladasOmitidas).toBe(1);
+    expect(primera.cancelados).toMatchObject([{ ventaId: 'V-101', fecha: '2026-11-02', medioPago: 'PedidosYa', importe: 1250000n }]);
     expect(primera.cortesiasOmitidas).toBe(1);
     expect(primera.pagosDivididos).toBe(1);
     expect(primera.totalPropinasCentavos).toBe(100000n);
@@ -227,6 +228,8 @@ describe('importador puro de Fudo (G6 y G8 · encabezados reales confirmados)', 
     expect(resumen.ventasCanceladasOmitidas).toBe(1);
     expect(resumen.gastosPendientesPago).toBe(1);
     expect(resumen.movimientos).toHaveLength(2);
+    expect(resumen.movimientos[0]).toMatchObject({ pagoId: 'P-1' });
+    expect(resumen.movimientos[1]).toMatchObject({ pagoId: 'P-2' });
     expect(resumen.movimientos[0]).toMatchObject({
       fecha: '2026-11-05', // Fecha del pago (noviembre), no del gasto (octubre)
       sentido: 'salida',
@@ -286,6 +289,29 @@ describe('importador puro de Fudo (G6 y G8 · encabezados reales confirmados)', 
     await expect(leerFudoGastos(soloCancelado)).rejects.toThrow(/pagos vigentes/i);
   });
 
+  test('lee Id. Pago en Gastos y deja los pagos cancelados aparte, sin mezclarlos con los movimientos', async () => {
+    const { hojaGastos, hojaPagos, gastos, pagos } = ENCABEZADOS_FUDO.gastos;
+    const archivo = await crearXlsx({
+      [hojaGastos]: [
+        ...TITULO_3_FILAS,
+        [gastos.id, gastos.fecha, gastos.proveedor, gastos.estadoPago, gastos.importe, gastos.cancelado],
+        ['G-1', '05/11/2026', 'Proveedor Ejemplo', 'Pagado', '1.000,00', 'No'],
+        ['G-2', '05/11/2026', 'Proveedor Cancelado', 'Pagado', '2.000,00', 'No'],
+      ],
+      [hojaPagos]: [
+        ['Resumen de pagos'],
+        [pagos.gastoId, pagos.pagoId, pagos.fecha, pagos.importe, pagos.medioPago, pagos.deCaja, pagos.caja, pagos.cancelado],
+        ['G-1', 'P-1', '05/11/2026', '1.000,00', 'Efectivo', 'Si', 'Caja Principal', 'No'],
+        ['G-2', 'P-2', '05/11/2026', '2.000,00', 'Efectivo', 'Si', 'Caja Principal', 'Sí'],
+      ],
+    });
+    const resumen = await leerFudoGastos(archivo);
+    expect(resumen.movimientos).toHaveLength(1);
+    expect(resumen.movimientos[0]).toMatchObject({ ventaId: 'G-1', pagoId: 'P-1' });
+    expect(resumen.cancelados).toMatchObject([{ ventaId: 'G-2', pagoId: 'P-2', importe: 200000n, sentido: 'salida' }]);
+    expect(resumen.ventasCanceladasOmitidas).toBe(0);
+  });
+
   test('rechaza un gasto con monto negativo en vez de invertirle el signo', async () => {
     const { hojaGastos, hojaPagos, gastos, pagos } = ENCABEZADOS_FUDO.gastos;
     const archivo = await crearXlsx({
@@ -319,6 +345,7 @@ describe('importador puro de Fudo (G6 y G8 · encabezados reales confirmados)', 
 
     const resumen = await leerFudoMovimientosCaja(archivo);
     expect(resumen.ventasCanceladasOmitidas).toBe(1);
+    expect(resumen.cancelados).toMatchObject([{ ventaId: 'M-4', importe: 100000n, comentario: 'Anulado' }]);
     expect(resumen.movimientos).toHaveLength(3);
     expect(resumen.movimientos[0]).toMatchObject({
       sentido: 'salida',
