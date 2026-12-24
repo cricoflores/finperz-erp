@@ -1,8 +1,17 @@
 # Versiones de FINPERZ ERP
 
-- **Cómo se numera:** la 0.0.1 es todo lo que ya está en `main` al 24/12/2026 (`b6c64941`). Después, cada mejora visible para quien usa el sistema suma 0.0.2, 0.0.3… y lo más nuevo va arriba.
+- **Cómo se numera:** la 0.0.1 es todo lo que ya está en `main` al 24/12/2026 (`b6c64941`). Después, cada mejora visible para quien usa el sistema suma una versión nueva (0.0.2, 0.0.3…) y lo más nuevo va arriba.
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
+
+## 0.0.2 — 24/12/2026
+
+Plan de cuentas en Configuración y alta de cuentas desde ahí (ficha #305, PR #316).
+
+### Menú y Plan de cuentas
+- «Plan de cuentas» pasa a Configuración y queda siempre visible: no se ofrece en «Personalizar menú» ni se puede ocultar; una empresa que lo tenía oculto lo vuelve a ver (ficha #305, PR #316).
+- «Nueva cuenta» sale del menú, para todos (ficha #305, PR #316).
+- Las cuentas se agregan desde Plan de cuentas: con «+ Agregar cuenta» en cada rubro (alta libre) o con «Nueva cuenta por tipo» (alta guiada por tipo, solo para la persona dueña); al terminar o cancelar se vuelve a Plan de cuentas (ficha #305, PR #316).
 
 ## 0.0.1 — 24/12/2026
 
@@ -54,7 +63,7 @@ Primera versión anotada. Resume lo que está mergeado en `main` al 24/12/2026 (
 - Avisos del mes: propuestas pendientes, mes cerrado sin guardar sus sucursales y turnos, ventas sin turno, falta asignar sucursal, cargas sociales o amortizaciones sin cargar, cuentas sin renglón y ventas netas no positivas (PR #272, #283).
 
 ### Plan de cuentas
-- Pantalla «Plan de cuentas», hoy en Contabilidad y reportes, que se puede ocultar con «Personalizar menú»: árbol completo por rubro, búsqueda por código o nombre, filtro «Ver desactivadas» (desmarcado por defecto), detalle de cuentas y de rubros, marcas (Propia, Inactiva, Protegida), renglón del Resultado y enlace al Libro mayor (fichas #299 y #300, PR #302, #309).
+- Pantalla «Plan de cuentas», en Contabilidad y reportes en la 0.0.1, que se puede ocultar con «Personalizar menú»: árbol completo por rubro, búsqueda por código o nombre, filtro «Ver desactivadas» (desmarcado por defecto), detalle de cuentas y de rubros, marcas (Propia, Inactiva, Protegida), renglón del Resultado y enlace al Libro mayor (fichas #299 y #300, PR #302, #309).
 - Solo la persona dueña puede renombrar, desactivar, reactivar y agregar cuentas; el resto ve la pantalla en solo lectura y la API rechaza las acciones (ficha #300, PR #309).
 - Renombrar conserva código, historial y nombre original. Desactivar pide confirmación y explica el motivo cuando no se puede. Reactivar conserva código, nombre, renglón y rol, no exige saldo y no reactiva el rubro de arriba. Agregar solo se ofrece en rubros que lo permiten, con código estimado y renglón heredado del rubro; los rubros con alta por tipo llevan a «Nueva cuenta» (PR #309).
 - Reglas de protección: las cuentas mínimas no se renombran ni se desactivan; otras cuentas del plan base con rol se pueden renombrar pero no desactivar; una cuenta con cuentas activas debajo no se desactiva en ningún nivel; una cuenta de ingreso o gasto se desactiva si no tiene movimientos en meses abiertos ni una propuesta pendiente o regla activa que la use, aunque tenga saldo; activo, pasivo y patrimonio siguen exigiendo saldo cero; una cuenta inactiva no acepta reversas hasta reactivarla (fichas #296, #300 y #304, PR #298, #309, #308; decisiones del 23/12/2026).
