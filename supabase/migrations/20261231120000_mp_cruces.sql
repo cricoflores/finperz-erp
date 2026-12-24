@@ -1,6 +1,6 @@
 -- #344: relaciona los movimientos de Mercado Pago con lo que el libro ya conoce: Fudo, pases propios, propinas y nombres conocidos.
--- Se recalcula todo lo pendiente que nadie tocó cada vez que entra un archivo de Movimientos, de Cobros o de Fudo: por eso el
--- orden de subida no cambia el resultado. Nada se asienta solo y ningún renglón crea ventas.
+-- Se recalcula todo lo pendiente que nadie tocó cada vez que un archivo de Movimientos, de Cobros o de Fudo trae algo nuevo: por eso
+-- el orden de subida no cambia el resultado. Repetir un archivo no recalcula. Nada se asienta solo y ningún renglón crea ventas.
 
 alter table public.movimientos_mp
   drop constraint movimientos_mp_condicion_check, drop constraint movimientos_mp_condicion_con_propuesta,
@@ -32,10 +32,14 @@ begin
     select 1 from public.movimientos_mp m join public.ventas_pasarela v on v.libro_id = m.libro_id
       and v.billetera_mp_id = m.billetera_mp_id and v.operacion_id = m.operacion_mp_id
     where m.libro_id = p_libro and m.condicion is not null and upper(btrim(v.marketplace)) = 'MELI');
-  perform finperz_privado.asegurar_subcuenta_persona(p_libro, 'socios', s.id, null) from public.socios s
-    where s.contribuyente_id = v_sujeto.contribuyente_id and (finperz_privado.cuenta_por_rol(p_libro, 'socios')).id is not null and exists (select 1 from public.movimientos_mp m
-      where m.libro_id = p_libro and m.condicion is not null and m.monto_neto_centavos < 0
-        and finperz_privado.normalizar_texto_mp(m.tipo_transaccion) = 'transferencia enviada ' || finperz_privado.normalizar_texto_mp(s.nombre));
+  begin
+    perform finperz_privado.asegurar_subcuenta_persona(p_libro, 'socios', s.id, null) from public.socios s
+      where s.contribuyente_id = v_sujeto.contribuyente_id and (finperz_privado.cuenta_por_rol(p_libro, 'socios')).id is not null and exists (select 1 from public.movimientos_mp m
+        where m.libro_id = p_libro and m.condicion is not null and m.monto_neto_centavos < 0
+          and finperz_privado.normalizar_texto_mp(m.tipo_transaccion) = 'transferencia enviada ' || finperz_privado.normalizar_texto_mp(s.nombre));
+  exception when sqlstate 'FZ409' or unique_violation then
+    null; -- Rubro lleno o código tomado en este instante: el archivo entra igual y esos renglones quedan a revisar.
+  end;
   select jsonb_object_agg(coalesce(rol, renglon_resultado), id) into v_cuentas from public.cuentas where libro_id = p_libro
     and (rol in ('sircreb', 'mp_delivery_a_acreditar', 'propinas') or (es_base and imputable and renglon_resultado = 'intereses_ganados'));
 
@@ -49,21 +53,22 @@ begin
     select b.id as billetera, finperz_privado.normalizar_texto_mp(a) as nombre
     from public.billeteras_mp b, unnest(b.alias_propios) a where b.libro_id = p_libro and btrim(a) <> ''
   ), vivos as materialized (
-    -- Lo que sigue pendiente en meses abiertos.
+    -- Lo que sigue pendiente en meses abiertos. Un pase queda quieto si está cerrado el mes de cualquiera de sus puntas.
     select m.*, b.cuenta_disponible_id as disponible, v.id as venta_id, k.condicion as base_condicion, k.aviso as base_aviso,
       case k.destino when 'a_liquidar' then b.cuenta_acreditar_id when 'delivery' then (v_cuentas->>'mp_delivery_a_acreditar')::uuid
         else (v_cuentas->>k.destino)::uuid end as base_cuenta,
       t.tipo, coalesce(substring(t.tipo from '^transferencia (?:enviada|recibida) (.+)$'), '') as nombre
     from public.movimientos_mp m
-    join public.billeteras_mp b on b.id = m.billetera_mp_id
+    join public.billeteras_mp b on b.id = m.billetera_mp_id and b.libro_id = p_libro
     left join public.ventas_pasarela v on v.libro_id = p_libro and v.pasarela = 'mercado_pago'
       and v.billetera_mp_id = m.billetera_mp_id and v.operacion_id = m.operacion_mp_id
     cross join lateral (select finperz_privado.normalizar_texto_mp(m.tipo_transaccion) as tipo) t
     cross join lateral finperz_privado.clasificar_movimiento_mp(m.tipo_transaccion, m.monto_neto_centavos, v) k
     where m.libro_id = p_libro and m.condicion is not null and m.estado_r1 = 'para_r2'
       and case when m.condicion in ('lista', 'de_a_una') then m.propuesta_id = any (v_pendientes) else m.propuesta_id is null end
-      and not exists (select 1 from public.periodos c where c.libro_id = p_libro
-        and c.mes = date_trunc('month', m.fecha::timestamp)::date and c.aprobado_por is not null)
+      and not exists (select 1 from public.periodos c
+        join public.movimientos_mp y on y.libro_id = p_libro and y.id in (m.id, m.par_traspaso_id)
+        where c.libro_id = p_libro and c.mes = date_trunc('month', y.fecha::timestamp)::date and c.aprobado_por is not null)
   ), fudo as (
     -- Fila 13: misma cuenta, fecha, importe y sentido. Es seguro solo si hay uno de cada lado.
     select x.id, count(*) = 1 and (select count(*) from public.movimientos_mp o where o.libro_id = p_libro
@@ -228,7 +233,39 @@ select finperz_privado.parchear_funcion_344('finperz_privado.importar_ventas_mp(
 select finperz_privado.parchear_funcion_344('finperz_privado.importar_fudo(uuid,jsonb)', array[
   array[$q$  return v_resultado || v_anteriores$q$, $q$  perform finperz_privado.reevaluar_movimientos_mp(p_libro);
   return v_resultado || v_anteriores$q$]]);
+
+-- El código de la cuenta particular de un socio es 49 + su número. Si lo ocupa otra cuenta, va el próximo libre del rubro, dejando
+-- para el final los números de otros socios. La guarda acepta otro código solo en ese caso; los demás rubros siguen igual.
+select finperz_privado.parchear_funcion_344('finperz_privado.asegurar_subcuenta_persona(uuid,text,uuid,uuid)', array[
+  array[$q$    v_codigo := v_padre.codigo || '.' || lpad((49 + v_orden)::text, 2, '0');
+    v_etiqueta := case p_rol_padre$q$, $q$    v_codigo := v_padre.codigo || '.' || lpad((49 + v_orden)::text, 2, '0');
+    if p_rol_padre = 'socios' and exists (select 1 from public.cuentas where libro_id = p_libro and codigo = v_codigo) then
+      select min(v_padre.codigo || '.' || n) into v_codigo from (select n from generate_series(50, 99) n
+        where not exists (select 1 from public.cuentas c where c.libro_id = p_libro and c.codigo = v_padre.codigo || '.' || n)
+        order by exists (select 1 from public.socios yo join public.socios s on s.contribuyente_id = yo.contribuyente_id
+          where yo.id = p_socio_id and s.orden = n - 49), n limit 1) libre;
+      if v_codigo is null then
+        raise sqlstate 'FZ409' using message = format('No quedan códigos libres bajo %s.', v_padre.codigo);
+      end if;
+    end if;
+    v_etiqueta := case p_rol_padre$q$]]);
+select finperz_privado.parchear_funcion_344('finperz_privado.verificar_cuenta_socio()', array[
+  array[$q$and new.codigo = padre.codigo || '.' || lpad((49 + x.orden)::text, 2, '0')$q$,
+    $q$and (new.codigo = padre.codigo || '.' || lpad((49 + x.orden)::text, 2, '0')
+        or (padre.rol = 'socios' and new.codigo in (select padre.codigo || '.' || n from generate_series(50, 99) n) and exists (select 1 from public.cuentas o
+          where o.libro_id = l.id and o.id <> new.id and o.codigo = padre.codigo || '.' || lpad((49 + x.orden)::text, 2, '0'))))$q$]]);
 drop function finperz_privado.parchear_funcion_344(regprocedure, text[]);
 
-revoke all on function finperz_privado.reevaluar_movimientos_mp(uuid), finperz_privado.conteos_movimientos_mp(uuid)
-  from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;
+-- Con la pantalla vieja alguien puede corregir o descartar una propuesta que una subida ya retiró: se rechaza, igual que confirmarla.
+create function finperz_privado.cuidar_propuesta_reclasificada() returns trigger language plpgsql set search_path = '' as $$
+begin
+  raise sqlstate 'FZ409' using message = 'Esta propuesta cambió con la última subida. Actualizá la pantalla para ver cómo quedó.';
+end;
+$$;
+create trigger propuestas_reclasificada_no_se_toca before update on public.propuestas for each row
+  when (old.descartada and old.motivo_descarte = 'reclasificada_mp' and (new.corregida_en is distinct from old.corregida_en
+    or (new.descartada and new.motivo_descarte is distinct from old.motivo_descarte)))
+  execute function finperz_privado.cuidar_propuesta_reclasificada();
+
+revoke all on function finperz_privado.reevaluar_movimientos_mp(uuid), finperz_privado.conteos_movimientos_mp(uuid),
+  finperz_privado.cuidar_propuesta_reclasificada() from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;

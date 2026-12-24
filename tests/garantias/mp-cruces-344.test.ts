@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { POST as negocio } from '../../apps/web/app/api/v1/cuestionario/negocio/route';
 import { POST as finanzas } from '../../apps/web/app/api/v1/cuestionario/finanzas/route';
 import { POST as vos } from '../../apps/web/app/api/v1/cuestionario/vos/route';
+import { POST as revertir } from '../../apps/web/app/api/v1/asientos/[id]/reversa/route';
 import { POST as altaPorTipo } from '../../apps/web/app/api/v1/libros/[id]/cuentas/alta/route';
 import { POST as cargarPlan } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
 import { POST as importarMovimientos } from '../../apps/web/app/api/v1/libros/[id]/importaciones/mercado-pago/movimientos/route';
@@ -23,7 +24,7 @@ import {
   comoUsuarioSQL, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion,
 } from './entorno';
 
-/** [día de noviembre, tipo, operación, importe en centavos] */
+/** [día de noviembre (31 es el 1/12), tipo, operación, importe en centavos] */
 type Renglon = [number, string, string, number];
 type Billetera = { id: string; disponible: string; acreditar: string };
 type Libro = { libro: string; a: Billetera; b: Billetera; persona: Sesion };
@@ -40,6 +41,7 @@ let dueno: Sesion;
 const pesos = (centavos: number) => (centavos / 100).toFixed(2).replace('.', ',');
 const suma = (filas: Renglon[]) => filas.reduce((total, [, , , importe]) => total + importe, 0);
 const dia = (n: number) => String(n).padStart(2, '0');
+const fechaCsv = (n: number) => n > 30 ? `${dia(n - 30)}-12-2026` : `${dia(n)}-11-2026`;
 const sha = (texto: string) => createHash('sha256').update(texto).digest('hex');
 
 function csv(filas: Renglon[], inicial = 0) {
@@ -48,7 +50,7 @@ function csv(filas: Renglon[], inicial = 0) {
   return ['INITIAL_BALANCE;CREDITS;DEBITS;FINAL_BALANCE',
     [inicial, creditos, suma(filas) - creditos, inicial + suma(filas)].map(pesos).join(';'), '',
     'RELEASE_DATE;TRANSACTION_TYPE;REFERENCE_ID;TRANSACTION_NET_AMOUNT;PARTIAL_BALANCE',
-    ...filas.map(([d, tipo, op, importe]) => [`${dia(d)}-11-2026`, tipo, op, pesos(importe), pesos(saldo += importe)].join(';'))].join('\n');
+    ...filas.map(([d, tipo, op, importe]) => [fechaCsv(d), tipo, op, pesos(importe), pesos(saldo += importe)].join(';'))].join('\n');
 }
 
 const alta = (persona: Sesion, libro: string, tipo_cuenta: string, nombre: string, mas: object = {}) => conEstado(altaPorTipo(
@@ -150,6 +152,19 @@ const contar = (n: Libro) => conPostgres(async (bd) => (await bd<Record<string, 
 const cuenta = async (n: Libro, codigo: string) => conPostgres(async (bd) => (await bd<{ id: string }[]>`
   select id from public.cuentas where libro_id = ${n.libro} and codigo = ${codigo}`)[0]?.id);
 
+const noEs = (n: Libro, propuesta: string) => noEsPropina(solicitud(n.persona.token, `/libros/${n.libro}/propuestas/${propuesta}/no-es-propina`, 'POST', {}),
+  { params: Promise.resolve({ id: n.libro, propuestaId: propuesta }) });
+const corregir = (n: Libro, propuesta: string, datos: object) => corregirPropuesta(
+  solicitud(n.persona.token, `/propuestas/${propuesta}`, 'PATCH', datos), contexto(propuesta));
+/** Noviembre queda aprobado sin pasar por el recorrido del cierre, que no es lo que se prueba acá. */
+async function aprobarNoviembre(tx: TransaccionPrueba, n: Libro) {
+  await tx`alter table public.periodos disable trigger user`;
+  await tx`insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo, preparado_canal, aprobado_por, nombre_aprobador, aprobado_en)
+    values (${n.libro}, '2026-11-01', 'ok', ${n.persona.id}, 'persona', 'api', ${n.persona.id}, 'Dueño de Ejemplo', now())`;
+  await tx`set constraints all immediate`;
+  await tx`alter table public.periodos enable trigger user`;
+}
+
 const confirmar = (n: Libro, ...propuestas: (string | null)[]) => confirmarPropuestas(
   solicitud(n.persona.token, `/libros/${n.libro}/propuestas/confirmacion`, 'POST', { propuestas }), contexto(n.libro));
 
@@ -214,6 +229,38 @@ test('Fudo · lo ya cargado queda cruzado sin propuesta; con más de un candidat
   await sinGuarda(n, "p.fudo_tipo <> 'propina_mp'", 'false', (x) => expect(x['101'].condicion).toBe('lista'));
   await sinGuarda(n, 'count(*) = 1 and (select count(*) from public.movimientos_mp o where o.libro_id = p_libro', 'true or (select count(*) from public.movimientos_mp o where o.libro_id = p_libro',
     (x) => expect([x['102'].condicion, x['104'].condicion]).toEqual(['cruzada', 'cruzada']));
+}, 60_000);
+
+test('Fudo · un gasto confirmado y revertido ya no da por cargado el movimiento', async () => {
+  const n = await crearLibro();
+  await subirFudo(n, [[3, 800_000, 'Transferencia A']]);
+  const [gasto] = await conPostgres((bd) => bd<{ id: string }[]>`select id from public.propuestas where libro_id = ${n.libro}`);
+  await conEstado(corregir(n, gasto.id, { contrapartida_id: await conPostgres(async (bd) => (await bd<{ id: string }[]>`select id from public.cuentas
+    where libro_id = ${n.libro} and tipo = 'egreso' and imputable and activa and rol is null order by codigo limit 1`)[0].id) }), 200);
+  await conEstado(confirmar(n, gasto.id), 201);
+  await importar(n, n.a, [[3, 'Retención IIBB Ejemplo', '111', -800_000]], 5_000_000);
+  expect((await estado(n))['111'], 'confirmado sigue contando').toMatchObject({ condicion: 'cruzada', propuesta: null });
+  const [{ asiento }] = await conPostgres((bd) => bd<{ asiento: string }[]>`select asiento_id as asiento from public.propuestas where id = ${gasto.id}`);
+  await conEstado(revertir(solicitud(n.persona.token, `/asientos/${asiento}/reversa`, 'POST', {}), contexto(asiento)), 201);
+  await importar(n, n.a, [[9, LIQ, '112', 100]]);
+  expect((await estado(n))['111']).toMatchObject({ condicion: 'de_a_una', propuesta: expect.any(String), importe: '800000' });
+  await sinGuarda(n, 'r.revierte_a = p.asiento_id', 'false', (x) => expect(x['111'], 'sin mirar la reversa, el gasto falta sin aviso')
+    .toMatchObject({ condicion: 'cruzada', propuesta: null }));
+}, 60_000);
+
+test('pase · con el mes de una punta aprobado, otra subida no lo rompe y se puede confirmar', async () => {
+  const n = await crearLibro();
+  await importar(n, n.b, [[30, ENVIADA, '321', -1_000_000]], 5_000_000);
+  await importar(n, n.a, [[31, RECIBIDA, '221', 1_000_000]]);
+  const antes = await estado(n);
+  expect(antes['221']).toMatchObject({ condicion: 'lista', par: '321', propuesta: expect.any(String) });
+  expect(antes['321']).toMatchObject({ condicion: 'lista', par: '221', propuesta: antes['221'].propuesta });
+  await conPostgres((bd) => bd.begin((tx) => aprobarNoviembre(tx, n)));
+  await importar(n, n.a, [[32, LIQ, '222', 100]], 1_000_000);
+  const { 221: entrada, 321: salida } = await estado(n);
+  expect({ 221: entrada, 321: salida }).toEqual(antes);
+  await sinGuarda(n, 'y.id in (m.id, m.par_traspaso_id)', 'y.id = m.id', (x) => expect(x['221'], 'mirando solo su mes').toMatchObject(revisar));
+  await conEstado(confirmar(n, antes['221'].propuesta), 201);
 }, 60_000);
 
 test('pase · una sola propuesta por par; sin el otro extracto o con varios pares, a revisar', async () => {
@@ -330,7 +377,7 @@ test('nombres conocidos · nombre completo idéntico y único entre banco, titul
   });
 }, 60_000);
 
-test('socio de una sociedad · va a su cuenta particular, aunque todavía no exista', async () => {
+async function crearSociedad(): Promise<Libro> {
   const persona = await entrar(`socia-344-${randomUUID()}@example.com`, true);
   await conEstado(vos(solicitud(persona.token, '/cuestionario/vos', 'POST', { nombre: 'Persona Ejemplo' })), 200);
   await conEstado(finanzas(solicitud(persona.token, '/cuestionario/finanzas', 'POST', { lleva_finanzas_personales: false, uso_mixto: [] })), 200);
@@ -344,7 +391,11 @@ test('socio de una sociedad · va a su cuenta particular, aunque todavía no exi
   } }), contexto(sujeto)), 200);
   await conEstado(guardarMapa(solicitud(persona.token, `/libros/${libro}/mapa`, 'PUT', {}), contexto(libro)), 200);
   await conEstado(fijarArranque(solicitud(persona.token, `/libros/${libro}/fecha-arranque`, 'PUT', { fecha_arranque: '2026-11-01' }), contexto(libro)), 200);
-  const n = await conBilleteras(persona, libro);
+  return conBilleteras(persona, libro);
+}
+
+test('socio de una sociedad · va a su cuenta particular, aunque todavía no exista', async () => {
+  const n = await crearSociedad();
   await importar(n, n.a, [[3, 'Transferencia enviada Socia Ejemplo', '501', -2_000_000]], 5_000_000);
   const e = (await estado(n))['501'];
   expect(e).toMatchObject({ condicion: 'lista', haber: n.a.disponible, importe: '2000000' });
@@ -354,6 +405,57 @@ test('socio de una sociedad · va a su cuenta particular, aunque todavía no exi
   await proveedor(n, 'Socia Ejemplo');
   await importar(n, n.a, [[4, LIQ, '502', 100]]);
   expect((await estado(n))['501']).toMatchObject(revisar);
+}, 60_000);
+
+test('socio de una sociedad · con su código ocupado por una cuenta creada a mano, usa el próximo libre', async () => {
+  const n = await crearSociedad();
+  const rubro = await conPostgres(async (bd) => (await bd<{ id: string; codigo: string }[]>`
+    select id, codigo from public.cuentas where libro_id = ${n.libro} and rol = 'socios'`)[0]);
+  await guardar(n, 'crear_cuenta', { cuenta_id: rubro.id, nombre: 'Préstamo inventado' });
+  const hijas = () => conPostgres(async (bd) => [...await bd<{ codigo: string; nombre: string; con_socio: boolean }[]>`
+    select replace(codigo, ${rubro.codigo}, '') as codigo, nombre, socio_id is not null as con_socio from public.cuentas where padre_id = ${rubro.id} order by codigo`]);
+  const manual = { codigo: '.50', nombre: 'Préstamo inventado', con_socio: false };
+  expect(await hijas()).toEqual([manual]);
+
+  // Control negativo: con el código fijo de antes, el archivo entero no entra.
+  const filas = [{ linea: 5, fecha: '2026-11-03', tipo_transaccion: 'Transferencia enviada Socia Ejemplo', operacion_mp_id: '501', monto_neto_centavos: '-100' }];
+  const saldos = { saldo_inicial_centavos: '100', creditos_centavos: '0', debitos_centavos: '-100', saldo_final_centavos: '0' };
+  const subir = (tx: TransaccionPrueba) => enSql(tx, n, 'importar_movimientos_mp', { billetera_id: n.a.id, nombre_archivo: 'x.csv', huella: sha('socia'), filas, resumen: saldos });
+  const codigoFijo = (tx: TransaccionPrueba) => cambiar(tx, "if p_rol_padre = 'socios' and exists (select 1 from public.cuentas where libro_id = p_libro and codigo = v_codigo) then", 'if false then',
+      'finperz_privado.asegurar_subcuenta_persona(uuid,text,uuid,uuid)');
+  await enTransaccionDePrueba(async (tx) => {
+    await codigoFijo(tx);
+    await subir(tx);
+    expect((await estado(n, tx))['501'], 'sin otro código, a revisar').toMatchObject(revisar);
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await codigoFijo(tx);
+    await cambiar(tx, "'FZ409' or unique_violation", "'FZ409'");
+    await expect(tx.savepoint((sp) => subir(sp))).rejects.toMatchObject({ code: '23505', constraint_name: 'cuentas_libro_id_codigo_key' });
+  });
+  // Con el rubro lleno el archivo entra igual y el renglón queda a revisar.
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
+      select libro_id, id, codigo || '.' || n, 'Cuenta inventada ' || n, tipo, naturaleza, 'ARS' from public.cuentas, generate_series(51, 99) n where id = ${rubro.id}`;
+    await subir(tx);
+    expect((await estado(n, tx))['501']).toMatchObject(revisar);
+  });
+
+  await importar(n, n.a, [[3, 'Transferencia enviada Socia Ejemplo', '501', -2_000_000]], 5_000_000);
+  const esperadas = [manual, { codigo: '.52', nombre: 'Cuenta particular – Socia Ejemplo', con_socio: true }];
+  expect(await hijas(), 'el .51 es el número del otro socio').toEqual(esperadas);
+  const primera = (await estado(n))['501'];
+  expect(primera).toMatchObject({ condicion: 'lista', haber: n.a.disponible });
+  await importar(n, n.a, [[4, 'Transferencia enviada Socia Ejemplo', '502', -100]], 3_000_000);
+  expect(await hijas(), 'la segunda subida no crea otra').toEqual(esperadas);
+  expect((await estado(n))['502']).toMatchObject({ condicion: 'lista', debe: primera.debe });
+  // El otro socio conserva su número; y con el número libre no se acepta otro código.
+  await importar(n, n.a, [[5, 'Transferencia enviada Otro Socio Ejemplo', '503', -100]], 2_000_000);
+  expect((await hijas()).map((h) => h.codigo)).toEqual(['.50', '.51', '.52']);
+  await enTransaccionDePrueba(async (tx) => {
+    await expect(tx.savepoint((sp) => sp`update public.cuentas set codigo = ${`${rubro.codigo}.60`} where padre_id = ${rubro.id} and codigo = ${`${rubro.codigo}.51`}`))
+      .rejects.toMatchObject({ code: '23514', constraint_name: 'cuentas_socio_de_persona_juridica' });
+  });
 }, 60_000);
 
 test('el orden de subida no cambia el resultado, y lo que llega después corrige lo pendiente', async () => {
@@ -404,11 +506,9 @@ test('lo confirmado, descartado o corregido no cambia, y volver a clasificar no 
   await importar(n, n.a, [[2, RECIBIDA, 'descartada', 120_000], [3, RECIBIDA, 'confirmada', 120_000],
     [4, 'Rendimientos', 'corregida', 5_000], [5, 'Retención IIBB Ejemplo', 'libre', -7_000], [6, 'Rendimientos', 'cerrada', 9_000]]);
   const e = await estado(n);
-  await conEstado(noEsPropina(solicitud(dueno.token, `/libros/${n.libro}/propuestas/${e.descartada.propuesta}/no-es-propina`, 'POST', {}),
-    { params: Promise.resolve({ id: n.libro, propuestaId: e.descartada.propuesta! }) }), 200);
+  await conEstado(noEs(n, e.descartada.propuesta!), 200);
   await conEstado(confirmar(n, e.confirmada.propuesta), 201);
-  await conEstado(corregirPropuesta(solicitud(dueno.token, `/propuestas/${e.corregida.propuesta}`, 'PATCH', { contrapartida_id: await cuenta(n, '4.1.01') }),
-    contexto(e.corregida.propuesta!)), 200);
+  await conEstado(corregir(n, e.corregida.propuesta!, { contrapartida_id: await cuenta(n, '4.1.01') }), 200);
   const foto = () => conPostgres((bd) => bd`select m.*, to_jsonb(p) as propuesta from public.movimientos_mp m left join public.propuestas p on p.id = m.propuesta_id
     where m.libro_id = ${n.libro} and m.operacion_mp_id in ('descartada', 'confirmada', 'corregida') order by m.operacion_mp_id`);
   const antes = [...await foto()];
@@ -435,9 +535,7 @@ test('lo confirmado, descartado o corregido no cambia, y volver a clasificar no 
     expect((await estado(n, tx)).corregida.haber, 'vuelve a la cuenta de antes').toBe(e.corregida.haber);
   });
   await enTransaccionDePrueba(async (tx) => {
-    await tx`alter table public.periodos disable trigger user`;
-    await tx`insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo, preparado_canal, aprobado_por, nombre_aprobador, aprobado_en)
-      values (${n.libro}, '2026-11-01', 'ok', ${dueno.id}, 'persona', 'api', ${dueno.id}, 'Dueño de Ejemplo', now())`;
+    await aprobarNoviembre(tx, n);
     await tx`alter table public.cuentas disable trigger user`;
     await tx`update public.cuentas set activa = false where libro_id = ${n.libro} and es_base and renglon_resultado = 'intereses_ganados'`;
     await reevaluar(tx, n);
@@ -448,12 +546,59 @@ test('lo confirmado, descartado o corregido no cambia, y volver a clasificar no 
   });
 }, 60_000);
 
+test('propuesta retirada · «no es propina» y corregir se rechazan, y la subida siguiente la reactiva', async () => {
+  const mensaje = 'Esta propuesta cambió con la última subida. Actualizá la pantalla para ver cómo quedó.';
+  const acciones: [string, (n: Libro, propuesta: string) => Promise<Response>][] = [
+    ['no es propina', noEs],
+    ['corregir la cuenta', async (n, propuesta) => corregir(n, propuesta, { contrapartida_id: await cuenta(n, '2.1.06.01') })],
+    ['corregir la sucursal o el turno', (n, propuesta) => corregir(n, propuesta, { turno_id: null })],
+  ];
+  for (const [nombre, accion] of acciones) {
+    const n = await crearLibro();
+    await subirCobros(n, n.a, [['c3', 1_200_000, { dia: 3 }]]);
+    await importar(n, n.a, [[3, RECIBIDA, 'p3', 120_000]]);
+    const propuesta = (await estado(n)).p3.propuesta!;
+    await subirCobros(n, n.a, [['d3', 1_000_000, { dia: 3 }]]);
+    const foto = async () => [...await conPostgres((bd) => bd`select p.*, m.estado_r1 from public.propuestas p, public.movimientos_mp m
+      where p.id = ${propuesta} and m.libro_id = ${n.libro}`)];
+    const retirada = await foto();
+    expect(retirada, nombre).toMatchObject([{ descartada: true, motivo_descarte: 'reclasificada_mp' }]);
+    const respuesta = await accion(n, propuesta);
+    expect(respuesta.status, nombre).toBe(409);
+    expect(JSON.stringify(await respuesta.json()), nombre).toContain(mensaje);
+    expect(await foto(), nombre).toEqual(retirada);
+    // Control negativo: sin la guarda, la acción entra y la propuesta queda tocada.
+    await enTransaccionDePrueba(async (tx) => {
+      await tx`alter table public.propuestas disable trigger propuestas_reclasificada_no_se_toca`;
+      const pedido = nombre === 'no es propina' ? { operacion: 'descartar_propina_mp', datos: {} } : { operacion: 'corregir_propuesta',
+        datos: nombre === 'corregir la cuenta' ? { contrapartida_id: await cuenta(n, '2.1.06.01') } : { turno_id: null } };
+      await enSql(tx, n, pedido.operacion, { propuesta_id: propuesta, ...pedido.datos });
+      const [tocada] = await tx`select motivo_descarte, corregida_por from public.propuestas where id = ${propuesta}`;
+      expect(tocada.motivo_descarte === 'no_es_propina' || tocada.corregida_por === n.persona.id, nombre).toBe(true);
+    });
+    await importar(n, n.a, [[3, LIQ, 'd3', 1_000_000]], 55);
+    expect((await estado(n)).p3, nombre).toMatchObject({ propuesta, condicion: 'de_a_una', cobro: 'c3', estado_r1: 'para_r2' });
+    await conEstado(confirmar(n, propuesta), 201);
+  }
+}, 60_000);
+
 test('aislamiento y permisos · otra empresa no cruza nada, los cobros se buscan por libro y las funciones no se llaman directo', async () => {
   const [n, ajeno] = [await crearLibro(), await crearLibro()];
   await subirCobros(ajeno, ajeno.a, [['c3', 1_200_000, { dia: 3 }]]);
   await subirFudo(ajeno, [[4, 800_000, 'Transferencia A']]);
   await proveedor(ajeno, 'Distribuidora Ejemplo');
   await importar(ajeno, ajeno.b, [[5, ENVIADA, 'y5', -1_000_000]], 5_000_000);
+  // Foto completa del otro libro: todas las tablas que dependen de un libro.
+  const foto = () => conPostgres(async (bd) => {
+    const tablas = await bd<{ tabla: string }[]>`select c.table_name as tabla from information_schema.columns c join information_schema.tables t
+      using (table_schema, table_name) where c.table_schema = 'public' and c.column_name = 'libro_id' and t.table_type = 'BASE TABLE' order by 1`;
+    const filas: Record<string, unknown> = {};
+    for (const { tabla } of tablas) filas[tabla] = (await bd`select to_jsonb(t) as fila from ${bd(`public.${tabla}`)} t
+      where libro_id = ${ajeno.libro} order by to_jsonb(t)::text`).map(({ fila }) => fila);
+    return filas;
+  });
+  const antes = await foto();
+  for (const tabla of ['movimientos_mp', 'propuestas', 'ventas_pasarela', 'importaciones', 'cuentas']) expect(antes[tabla], tabla).not.toHaveLength(0);
   await importar(n, n.a, [[3, RECIBIDA, 'p3', 120_000], [4, 'Pago inventado', 'g4', -800_000], [5, RECIBIDA, 'x5', 1_000_000],
     [6, 'Transferencia enviada Distribuidora Ejemplo', 'd6', -100]], 5_000_000);
   for (const [op, m] of Object.entries(await estado(n))) expect(m, op).toMatchObject({ ...revisar, cobro: null, par: null });
@@ -475,9 +620,7 @@ test('aislamiento y permisos · otra empresa no cruza nada, los cobros se buscan
       await expect(tx.savepoint((sp) => sp.unsafe(`select finperz_privado.${funcion}('${n.libro}')`)), funcion).rejects.toMatchObject({ code: '42501' });
     }
   });
-  // Toda lectura de venta_pasarela_id filtra por libro.
-  const [{ def }] = await conPostgres((bd) => bd<{ def: string }[]>`select pg_get_functiondef(${MOTOR}::regprocedure) as def`);
-  expect(def).toContain('o.libro_id = p_libro and o.venta_pasarela_id = v.id');
+  expect(await foto(), 'el otro libro quedó idéntico').toEqual(antes);
 }, 60_000);
 
 test('pedidos simultáneos · Movimientos, Cobros y Fudo a la vez terminan igual y sin duplicar', async () => {
@@ -496,6 +639,21 @@ test('pedidos simultáneos · Movimientos, Cobros y Fudo a la vez terminan igual
     await tx`select 1 from public.propuestas where id = ${e.p3.propuesta} for update`;
     await subirCobros(n, n.a, [['d3', 1_000_000, { dia: 3 }]]);
     expect((await estado(n)).p3).toMatchObject({ propuesta: e.p3.propuesta, condicion: 'de_a_una' });
+  }));
+}, 60_000);
+
+test('Cobros toma el libro desde el principio y espera a quien lo tenga', async () => {
+  const n = await crearLibro();
+  await conPostgres((otro) => otro.begin(async (tomado) => {
+    await tomado`select 1 from public.libros where id = ${n.libro} for no key update`;
+    const subir = (tx: TransaccionPrueba) => enSql(tx, n, 'importar_ventas_mp', datosCobros(n.a, [['c3', 1_200_000]]));
+    await enTransaccionDePrueba(async (tx) => {
+      await tx`set local lock_timeout = '1s'`;
+      await expect(tx.savepoint((sp) => subir(sp))).rejects.toMatchObject({ code: '55P03' });
+      // Control negativo: sin tomarlo, pasa de largo.
+      await cambiar(tx, "public.tiene_permiso(sujeto_id, 'ver') for no key update;", "public.tiene_permiso(sujeto_id, 'ver');", 'finperz_privado.importar_ventas_mp(uuid,jsonb)');
+      expect(await subir(tx)).toMatchObject({ insertadas: 1 });
+    });
   }));
 }, 60_000);
 
