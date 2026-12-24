@@ -92,7 +92,8 @@ export function ResultadoFudo({ paso, carga, salteos, encabezado, barra, ayuda, 
       {res.medios_pendientes.length > 0 && (
         <p className="aviso" role="status">
           <strong>Faltan asignar medios de pago: {res.medios_pendientes.join(', ')}.</strong>{' '}
-          {paso === 1 ? 'Los gastos pagados con esos medios no se pueden confirmar en la bandeja hasta asignarlos.' : 'El control del cierre queda en Esperando hasta asignarlos.'}{' '}
+          {paso === 1 ? 'Los gastos pagados con esos medios no se pueden confirmar en la bandeja hasta asignarlos.'
+            : 'Esas ventas no se pueden confirmar en la bandeja y el control del cierre queda en Esperando hasta asignarlos.'}{' '}
           <EnlaceMedios libroId={libroId} />
         </p>
       )}

@@ -49,11 +49,11 @@ const hojaPrincipal: Record<FormatoFudo, string> = {
 };
 
 export async function importarArchivoFudo(
-  archivo: File, pedido: { libro_id: string; formato: FormatoFudo }, clave: string,
+  archivo: File, pedido: { libro_id: string; formato: FormatoFudo } | null, clave: string,
 ): Promise<RespuestaImportarFudo> {
   const persona = await leerPersona();
   if (!persona) redirect('/entrar');
-  if (!Object.hasOwn(hojaPrincipal, pedido.formato)) {
+  if (!pedido || !Object.hasOwn(hojaPrincipal, pedido.formato)) {
     return { error: 'Elegí el tipo de archivo de Fudo (Ventas, Gastos o Movimientos de caja).' };
   }
   if (!(archivo instanceof File) || archivo.size === 0) return { error: 'Elegí un archivo Excel (.xlsx) exportado de Fudo.' };

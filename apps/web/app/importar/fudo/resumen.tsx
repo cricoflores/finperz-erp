@@ -25,7 +25,7 @@ export function ResumenFudo({ avance, salteos, yaImportado, encabezado, ayuda, v
   const volver = pasoParaVolver(avance);
 
   const falta: ReactNode[] = [];
-  if (medios.length > 0) falta.push(<>Medios de pago sin asignar: <strong>{medios.join(', ')}</strong>. El control del cierre queda en Esperando hasta asignarlos. <EnlaceMedios libroId={libroId} /></>);
+  if (medios.length > 0) falta.push(<>Medios de pago sin asignar: <strong>{medios.join(', ')}</strong>. Hasta asignarlos, no se pueden confirmar las propuestas que los usan y, si son ventas, el control del cierre queda en Esperando. <EnlaceMedios libroId={libroId} /></>);
   if (propinas > 0n) falta.push(<>Propinas por confirmar: <strong>{formatearCentavos(propinas)}</strong> (no se asientan).</>);
   if (noCoinciden > 0) falta.push(<>Pagos que no coinciden con lo que ya estaba cargado: <strong>{noCoinciden}</strong>. Revisalos en Fudo.</>);
   fuera.forEach((dias, i) => falta.push(...lineasFuera(i as Paso, dias)));
@@ -56,8 +56,8 @@ export function ResumenFudo({ avance, salteos, yaImportado, encabezado, ayuda, v
       <AvisosDeSalteo lineas={[...(hayFuera ? [textoMesCerrado(fuera.flat())] : []), ...(nadaPorCierre ? [] : salteos)]} />
       <section className="tarjeta fudo-tarjeta fudo-total" aria-label="Total">
         <div>
-          <p className="etiqueta">/ {nadaPorCierre ? 'Total' : 'Total en la bandeja'} :</p>
-          <p className="fudo-total-cifra"><strong>{total}</strong> <span>{contar(total, 'propuesta pendiente', 'propuestas pendientes')} de confirmar</span></p>
+          <p className="etiqueta">/ Total de esta carga :</p>
+          <p className="fudo-total-cifra"><strong>{total}</strong> <span>{contar(total, 'propuesta nueva', 'propuestas nuevas')}{total > 0 && ' por confirmar'}</span></p>
         </div>
         <div className="fudo-acciones">
           {total === 0 && <Link className="boton boton--fuego" href={inicio}>Volver al inicio</Link>}

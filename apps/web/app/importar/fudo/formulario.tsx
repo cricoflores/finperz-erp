@@ -81,8 +81,8 @@ export function ImportarFudoPorPasos({ libroId, sujetoId, mesPedido, yaImportado
     evento.preventDefault();
     if (!archivo) return setError('Elegí un archivo Excel (.xlsx) exportado de Fudo.');
     const { formato } = PASOS[paso];
-    // G4: el mismo archivo en el mismo paso reintenta con la misma clave; otro archivo la renueva.
-    const firma = [formato, archivo.name, archivo.size, archivo.lastModified].join('|');
+    // G4: el mismo archivo en el mismo paso y negocio reintenta con la misma clave; otro archivo la renueva.
+    const firma = [libroId, formato, archivo.name, archivo.size, archivo.lastModified].join('|');
     if (intento.current.firma !== firma) intento.current = { firma, clave: crypto.randomUUID() };
     setError('');
     empezar(async () => {

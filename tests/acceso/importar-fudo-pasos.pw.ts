@@ -142,7 +142,7 @@ test('310 · Recorre los tres pasos, resume y lleva a la bandeja sin asentar nad
   await expect(cifra(page, 'propuestas creadas')).toHaveText('40');
   await expect(cifra(page, 'propinas detectadas')).toHaveText(/^\$\s400,00$/);
   await expect(resultado(page)).toContainText('Faltan asignar medios de pago: Billetera Nueva Ejemplo.');
-  await expect(resultado(page)).toContainText('El control del cierre queda en Esperando hasta asignarlos.');
+  await expect(resultado(page)).toContainText('Esas ventas no se pueden confirmar en la bandeja y el control del cierre queda en Esperando hasta asignarlos.');
   await expect(resultado(page).getByRole('link', { name: 'Ir a Medios de pago' })).toHaveAttribute('href', `/configuracion/medios-pago?libro=${libro}`);
   await expect(page.getByText('Nada se anota en el libro diario hasta confirmarlo en la bandeja.')).toHaveCount(1);
   await revisar(page, info, '02-ventas-resultado');
@@ -167,9 +167,9 @@ test('310 · Recorre los tres pasos, resume y lleva a la bandeja sin asentar nad
   await titulo(page, 'Resumen final');
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   await expect(filas(page)).toHaveText([/Hecho\s*40 propuestas/, /Hecho\s*8 propuestas/, /Hecho\s*1 propuesta$/]);
-  await expect(page.locator('.fudo-total-cifra')).toHaveText('49 propuestas pendientes de confirmar');
+  await expect(page.locator('.fudo-total-cifra')).toHaveText('49 propuestas nuevas por confirmar');
   await expect(falta(page).getByRole('listitem')).toHaveText([
-    /^Medios de pago sin asignar: Billetera Nueva Ejemplo\. El control del cierre queda en Esperando hasta asignarlos\./,
+    /^Medios de pago sin asignar: Billetera Nueva Ejemplo\. Hasta asignarlos, no se pueden confirmar las propuestas que los usan y, si son ventas, el control del cierre queda en Esperando\./,
     /^Propinas por confirmar: \$\s400,00 \(no se asientan\)\.$/, 'Revisá y confirmá el resto en la bandeja.',
   ]);
   await revisar(page, info, '07-resumen');
@@ -209,6 +209,7 @@ test('310 · Saltear avisa lo que falta y volver permite subirlo', async ({ page
   await expect(lineas).toHaveText([SIN_VENTAS, SIN_GASTOS, SIN_MOVIMIENTOS]);
   await expect(filas(page)).toHaveText([/Salteado\s*0 propuestas/, /Salteado\s*0 propuestas/, /Salteado\s*0 propuestas/]);
   await expect(falta(page)).toContainText('No hay propuestas para confirmar.');
+  await expect(page.locator('.fudo-total-cifra')).toHaveText('0 propuestas nuevas');
   await expect(page.locator('main').getByRole('link', { name: 'Volver al inicio' })).toBeVisible();
   await revisar(page, info, '24-resumen-todo-salteado');
   expect(await pendientes()).toBe(0);
@@ -263,14 +264,14 @@ test('310 · Los demás recorridos con salteos muestran solo lo que falta', asyn
   await subir(page, 'Movimientos de caja', MOVIMIENTOS, 1);
   await revisar(page, info, '19-movimientos-sin-ventas');
   await boton(page, 'Ver resumen final').click();
-  await expect(page.locator('.fudo-total-cifra')).toHaveText('9 propuestas pendientes de confirmar');
+  await expect(page.locator('.fudo-total-cifra')).toHaveText('9 propuestas nuevas por confirmar');
   await expect(lineas).toHaveText([SIN_VENTAS]);
   await revisar(page, info, '20-resumen-sin-ventas');
 });
 
 test('310 · Saltear algo ya importado para el mes no avisa', async ({ page }, info) => {
   test.setTimeout(240_000);
-  const { libro } = await preparar(page);
+  const { libro, pendientes } = await preparar(page);
   await abrir(page, libro);
   await subir(page, 'Ventas', VENTAS, 40);
   await boton(page, 'Seguir: gastos').click();
@@ -295,6 +296,11 @@ test('310 · Saltear algo ya importado para el mes no avisa', async ({ page }, i
   await subir(page, 'Movimientos de caja', MOVIMIENTOS, 1);
   await boton(page, 'Ver resumen final').click();
   await expect(lineas).toHaveCount(0);
+  // El total cuenta solo lo de este recorrido, aunque la bandeja ya tenga 48 de antes.
+  await expect(page.locator('.fudo-total')).toContainText('Total de esta carga');
+  await expect(page.locator('.fudo-total-cifra')).toHaveText('1 propuesta nueva por confirmar');
+  expect(await pendientes()).toBe(49);
+  await revisar(page, info, '36-resumen-bandeja-ya-cargada');
 
   // Para octubre no hay nada importado: ahí sí avisa.
   await abrir(page, libro, '2026-10');
@@ -344,12 +350,14 @@ test('310 · Repetido, ya estaban, pagos que no coinciden y gastos «A pagar» s
   test.setTimeout(240_000);
   const { libro, pendientes } = await preparar(page);
   const venta = (id: string, importe: string) => ({ id, medio: 'Efectivo', estado: 'Cerrada', importe, dia: '10/11/2026' });
+  // Se genera una sola vez: el .xlsx guarda la hora, y generarlo de nuevo daría otro archivo.
+  const ventas1 = xlsx('ventas-1.xlsx', await fudoVentasBandeja([venta('V-1', '1.000,00'), venta('V-2', '2.000,00')]));
   await abrir(page, libro);
-  await subir(page, 'Ventas', xlsx('ventas-1.xlsx', await fudoVentasBandeja([venta('V-1', '1.000,00'), venta('V-2', '2.000,00')])), 2);
+  await subir(page, 'Ventas', ventas1, 2);
 
   // El mismo archivo otra vez (G4).
   await boton(page, 'Volver a ventas').click();
-  await subir(page, 'Ventas', xlsx('ventas-1.xlsx', await fudoVentasBandeja([venta('V-1', '1.000,00'), venta('V-2', '2.000,00')])), 0);
+  await subir(page, 'Ventas', ventas1, 0);
   await titulo(page, 'Paso 1 · Ventas');
   await expect(resultado(page)).toContainText(/ya se importó el .*\(2 propuestas\)\. No se creó ninguna propuesta nueva\./);
   await expect(cifra(page, 'Importación anterior')).toHaveText('2');

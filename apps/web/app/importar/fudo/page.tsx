@@ -22,7 +22,12 @@ export default async function PaginaImportarFudo({ searchParams }: { searchParam
     throw error;
   });
   // Si esta consulta falla después de importar, la pantalla conserva el resultado y muestra todos los avisos.
-  const yaImportado = puedeImportar ? await consultarEstadoImportacionFudo(persona, activo.libroId).catch(() => null) : null;
+  const yaImportado = puedeImportar ? await consultarEstadoImportacionFudo(persona, activo.libroId).catch((error: unknown) => {
+    if (error instanceof ErrorOperacion && error.codigo === 'sin_sesion') redirect('/entrar');
+    // Solo la clase de error: nada de la persona ni del archivo.
+    console.error('Importar Fudo: no se pudo consultar lo ya importado.', error instanceof ErrorOperacion ? error.codigo : error instanceof Error ? error.name : 'desconocido');
+    return null;
+  }) : null;
 
   return (
     <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes}>

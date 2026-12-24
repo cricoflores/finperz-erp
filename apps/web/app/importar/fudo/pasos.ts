@@ -76,8 +76,11 @@ export function lineasFuera(paso: Paso, dias: DiaRechazado[]): string[] {
 
 /** Mes de referencia: el de los archivos de esta sesión; si todavía no hay, el pedido en la dirección o el actual. */
 export function mesesDeReferencia(avance: AvancePaso[], mesPedido: string): string[] {
-  const deArchivos = avance.flatMap(({ cargas }) => cargas).flatMap(({ resultado }) => [...resultado.meses_archivo, ...mesesDe(resultado.dias_rechazados)]);
-  return deArchivos.length > 0 ? [...new Set(deArchivos)].sort() : [mesPedido];
+  const resultados = avance.flatMap(({ cargas }) => cargas).map(({ resultado }) => resultado);
+  const deArchivos = resultados.flatMap(({ meses_archivo }) => meses_archivo);
+  // Los días rechazados cuentan solo si ningún archivo informó su mes.
+  const meses = deArchivos.length > 0 ? deArchivos : mesesDe(resultados.flatMap(({ dias_rechazados }) => dias_rechazados));
+  return meses.length > 0 ? [...new Set(meses)].sort() : [mesPedido];
 }
 
 /** «Sin …» de los pasos salteados, salvo que ese archivo ya se haya importado para el mes. */
