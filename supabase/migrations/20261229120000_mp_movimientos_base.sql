@@ -156,7 +156,7 @@ begin
   end if;
 
   select * into v_anterior from public.importaciones
-    where libro_id = p_libro and formato = 'mercado_pago_movimientos' and huella = p_datos->>'huella';
+    where libro_id = p_libro and formato = 'mercado_pago_movimientos' and huella = p_datos->>'huella' and reemplazada_por is null;
   if found then
     select format('Este archivo ya se importó en %s el %s.', c.nombre,
         to_char(v_anterior.importado_en at time zone 'America/Argentina/Buenos_Aires', 'DD/MM/YYYY')) into v_aviso
