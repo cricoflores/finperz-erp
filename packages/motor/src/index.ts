@@ -5,7 +5,7 @@ import {
 } from '@finperz/db';
 import {
   ENCABEZADOS_FUDO, ErrorDeFormato, inspeccionarPlanilla, leerArchivoFudo, leerCsvGenerico, leerFudoAdiciones, leerFudoProductos, leerMovimientosMp,
-  leerPlanillaMovimientos, leerVentasMp, type TipoArchivoFudo,
+  leerPlanillaMovimientos, leerVentasMp, type MovimientoFudo, type TipoArchivoFudo,
 } from '@finperz/importadores';
 import { z } from 'zod';
 
@@ -320,6 +320,22 @@ const datosGuardarLotePlanilla = z.strictObject({
   ...(datos.propuestas ? { propuestas: [...datos.propuestas].sort() } : {}),
 }));
 
+const filaFudoImportada = z.strictObject({
+  linea: z.int().min(2),
+  fecha: z.iso.date(),
+  concepto: z.string().trim().min(1).max(200),
+  sentido: z.enum(['entrada', 'salida']),
+  importe: centavos,
+  propina: centavos,
+  medio_pago: z.string().trim().min(1).max(120).nullable(),
+  tipo_movimiento: z.enum(['venta', 'anulacion', 'gasto', 'movimiento_caja', 'consumo_interno']),
+  venta_id: z.string().trim().min(1).max(120).nullable(),
+  canal_origen: z.string().trim().min(1).max(80).nullable(),
+  detalle: z.record(z.string(), z.union([z.string(), z.boolean()]).nullable()),
+  requiere_ia: z.boolean(),
+  cancelado: z.boolean().optional(),
+});
+
 const datosComando = {
   ...comandosProducto,
   importar_productos_fudo: z.strictObject({
@@ -480,20 +496,8 @@ const datosComando = {
     formato: z.enum(['fudo_ventas', 'fudo_gastos', 'fudo_movimientos_caja']),
     nombre_archivo: z.string().trim().min(1).max(200),
     huella: z.string().regex(/^[0-9a-f]{64}$/),
-    filas: z.array(z.strictObject({
-      linea: z.int().min(2),
-      fecha: z.iso.date(),
-      concepto: z.string().trim().min(1).max(200),
-      sentido: z.enum(['entrada', 'salida']),
-      importe: centavos,
-      propina: centavos,
-      medio_pago: z.string().trim().min(1).max(120).nullable(),
-      tipo_movimiento: z.enum(['venta', 'anulacion', 'gasto', 'movimiento_caja', 'consumo_interno']),
-      venta_id: z.string().trim().min(1).max(120).nullable(),
-      canal_origen: z.string().trim().min(1).max(80).nullable(),
-      detalle: z.record(z.string(), z.union([z.string(), z.boolean()]).nullable()),
-      requiere_ia: z.boolean(),
-    })).min(1).max(5000),
+    filas: z.array(filaFudoImportada).min(1).max(5000),
+    cancelados: z.array(filaFudoImportada).max(5000).optional(),
   }),
   importar_planilla: z.strictObject({
     libro_id: identificador,
@@ -2284,6 +2288,34 @@ async function leerHojaFudo<T>(leer: () => Promise<T>) {
   }
 }
 
+function filaImportacionFudo(m: MovimientoFudo, cancelado: boolean) {
+  return {
+    linea: m.linea,
+    fecha: m.fecha,
+    concepto: m.concepto,
+    sentido: m.sentido,
+    importe: m.importe.toString(),
+    propina: m.propina.toString(),
+    medio_pago: m.medioPago,
+    tipo_movimiento: m.tipoMovimiento,
+    venta_id: m.ventaId,
+    canal_origen: m.canalOrigen,
+    cancelado,
+    detalle: {
+      hoja: m.hoja,
+      proveedor: m.proveedor,
+      cliente: m.cliente,
+      comentario: m.comentario,
+      estado_origen: m.estadoOrigen,
+      de_caja: m.deCaja,
+      caja: m.caja,
+      hora_venta: m.horaVenta !== null && m.horaVenta !== undefined ? String(m.horaVenta) : null,
+      ...(m.pagoId ? { pago_id: m.pagoId } : {}),
+    },
+    requiere_ia: m.requiereIa,
+  };
+}
+
 const pedidoImportacionFudo = z.strictObject({
   libro_id: identificador,
   formato: z.enum(['fudo_ventas', 'fudo_gastos', 'fudo_movimientos_caja']),
@@ -2302,43 +2334,29 @@ export async function importarFudo(usuario: ActorOperacion, clave: unknown, entr
     formato: pedido.formato,
     nombre_archivo: pedido.nombre_archivo,
     huella,
-    filas: resumen.movimientos.map((m) => ({
-      linea: m.linea,
-      fecha: m.fecha,
-      concepto: m.concepto,
-      sentido: m.sentido,
-      importe: m.importe.toString(),
-      propina: m.propina.toString(),
-      medio_pago: m.medioPago,
-      tipo_movimiento: m.tipoMovimiento,
-      venta_id: m.ventaId,
-      canal_origen: m.canalOrigen,
-      detalle: {
-        hoja: m.hoja,
-        proveedor: m.proveedor,
-        cliente: m.cliente,
-        comentario: m.comentario,
-        estado_origen: m.estadoOrigen,
-        de_caja: m.deCaja,
-        caja: m.caja,
-        hora_venta: m.horaVenta !== null && m.horaVenta !== undefined ? String(m.horaVenta) : null,
-      },
-      requiere_ia: m.requiereIa,
-    })),
+    filas: resumen.movimientos.map((m) => filaImportacionFudo(m, false)),
+    cancelados: resumen.cancelados.map((m) => filaImportacionFudo(m, true)),
   });
   const diasRechazados = (respuesta as { dias_rechazados?: { fecha: string }[] }).dias_rechazados ?? [];
   const fechasRechazadas = new Set(diasRechazados.map((dia) => dia.fecha));
   const mesesArchivo = [...new Set(resumen.movimientos
     .filter((m) => !fechasRechazadas.has(m.fecha))
     .map((m) => m.fecha.slice(0, 7)))].sort();
+  const datos = respuesta as {
+    ya_importadas?: number;
+    pagos_no_coinciden?: Record<string, unknown>[];
+    total_propinas_centavos?: string;
+  };
   return {
     ...respuesta,
     meses_archivo: mesesArchivo,
+    ya_importadas: datos.ya_importadas ?? 0,
+    pagos_no_coinciden: datos.pagos_no_coinciden ?? [],
     medios_detectados: [...resumen.mediosDetectados],
     ventas_canceladas_omitidas: resumen.ventasCanceladasOmitidas,
     cortesias_omitidas: resumen.cortesiasOmitidas,
     pagos_divididos: resumen.pagosDivididos,
-    total_propinas_centavos: resumen.totalPropinasCentavos.toString(),
+    total_propinas_centavos: datos.total_propinas_centavos ?? '0',
     gastos_pendientes_pago: resumen.gastosPendientesPago,
   };
 }

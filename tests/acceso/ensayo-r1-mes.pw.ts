@@ -275,6 +275,8 @@ test('R1.1 · ensaya el cierre de noviembre con Fudo inventado, mide tiempos y b
   expect((await cerrado.json() as { error: string }).error).toMatch(/cerrado/i);
   const libroCerrado = new ExcelJS.Workbook();
   await libroCerrado.xlsx.load(readFileSync(path.join(FIXTURES, 'movimientos-caja-noviembre-ejemplo.xlsx')) as unknown as ExcelJS.Buffer);
+  // #312: un mismo Id con fecha distinta se informa como diferencia; para probar el día cerrado va un Id nuevo.
+  libroCerrado.getWorksheet('Movimientos de caja')!.getCell('A5').value = 'M-20261129-01';
   libroCerrado.getWorksheet('Movimientos de caja')!.getCell('B5').value = '29/11/2026';
   await page.goto(`/importar/fudo?libro=${n.libro_id}`);
   await page.getByLabel('Archivo de Fudo').selectOption('fudo_movimientos_caja');

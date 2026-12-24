@@ -12,11 +12,24 @@ export type DiaRechazado = {
   motivo: string;
 };
 
+export type PagoNoCoincide = {
+  formato: string;
+  tipo: string | null;
+  id: string | null;
+  pago_id?: string | null;
+  fecha: string;
+  medio_pago: string | null;
+  importe_centavos: string;
+  cancelado: boolean;
+};
+
 export type ResultadoImportacionFudo = {
   id: string | null;
   formato: string;
   propuestas: number;
   propuestas_anteriores?: number;
+  ya_importadas: number;
+  pagos_no_coinciden: PagoNoCoincide[];
   clasificadas: number;
   repetida: boolean;
   aviso?: string;

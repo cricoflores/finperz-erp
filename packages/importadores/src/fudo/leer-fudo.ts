@@ -403,6 +403,7 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
   const colCaja = columnaOpcional(encPagos.columnas, cfg.pagos.caja);
 
   const movimientos: MovimientoFudo[] = [];
+  const cancelados: MovimientoFudo[] = [];
   const mediosSet = new Map<string, string>();
   const conteoPorVenta = new Map<string, number>();
   const propinasAsignadas = new Set<string>();
@@ -417,6 +418,22 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
     // Anulación de pago: columna Cancelado (Si/Sí/No).
     if (colCancelado && esAfirmativo(fila.getCell(colCancelado).value)) {
       ventasCanceladasOmitidas += 1;
+      try {
+        const ventaIdC = textoDeCelda(fila.getCell(colVentaId).value) || null;
+        const fechaC = fechaIsoDesdeCelda(fila.getCell(colFecha).value, i, hojaPagos.name);
+        const medioC = textoDeCelda(fila.getCell(colMedio).value) || null;
+        const importeC = centavosDesdeCelda(fila.getCell(colImporte).value, i, hojaPagos.name, cfg.pagos.importe);
+        if (ventaIdC && importeC !== 0n) {
+          const anulada = importeC < 0n;
+          cancelados.push(Object.freeze({
+            linea: i, hoja: hojaPagos.name, fecha: fechaC, concepto: `Pago cancelado · #${ventaIdC}`, sentido: anulada ? 'salida' : 'entrada',
+            importe: anulada ? -importeC : importeC, propina: 0n, medioPago: medioC, ventaId: ventaIdC, canalOrigen: null, proveedor: null,
+            cliente: null, comentario: null, estadoOrigen: ventasPorId.get(ventaIdC)?.estadoOriginal ?? null, deCaja: null,
+            caja: colCaja ? textoDeCelda(fila.getCell(colCaja).value) || null : null, tipoMovimiento: anulada ? 'anulacion' : 'venta',
+            requiereIa: false, horaVenta: null,
+          }));
+        }
+      } catch { /* una fila cancelada mal formada no bloquea la importación */ }
       continue;
     }
 
@@ -525,6 +542,7 @@ export async function leerFudoVentas(contenido: Uint8Array): Promise<ResumenFudo
   return Object.freeze({
     tipo: 'fudo_ventas',
     movimientos: Object.freeze(movimientos),
+    cancelados: Object.freeze(cancelados),
     mediosDetectados: Object.freeze([...mediosSet.values()].sort((a, b) => a.localeCompare(b, 'es'))),
     ventasCanceladasOmitidas,
     cortesiasOmitidas,
@@ -637,10 +655,12 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
   const colPDeCaja = columnaOpcional(encPagos.columnas, cfg.pagos.deCaja);
   const colPCaja = columnaOpcional(encPagos.columnas, cfg.pagos.caja);
   const colPCancelado = columnaOpcional(encPagos.columnas, cfg.pagos.cancelado);
+  const colPPagoId = columnaOpcional(encPagos.columnas, cfg.pagos.pagoId);
 
   type PagoGasto = {
     linea: number;
     gastoId: string;
+    pagoId: string | null;
     fecha: string;
     importe: bigint;
     medioPago: string | null;
@@ -649,11 +669,28 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
   };
   const pagosPorGasto = new Map<string, PagoGasto[]>();
   const pagosHuerfanos: PagoGasto[] = [];
+  const cancelados: MovimientoFudo[] = [];
 
   for (let i = encPagos.filaEncabezado + 1; i <= hojaPagos.rowCount; i += 1) {
     const fila = hojaPagos.getRow(i);
     if (filaVacia(fila, [colPGastoId, colPFecha, colPImporte])) continue;
-    if (colPCancelado && esAfirmativo(fila.getCell(colPCancelado).value)) continue;
+    if (colPCancelado && esAfirmativo(fila.getCell(colPCancelado).value)) {
+      try {
+        const gastoIdC = textoDeCelda(fila.getCell(colPGastoId).value) || null;
+        const fechaC = fechaIsoDesdeCelda(fila.getCell(colPFecha).value, i, hojaPagos.name);
+        const importeC = centavosDesdeCelda(fila.getCell(colPImporte).value, i, hojaPagos.name, cfg.pagos.importe);
+        if (gastoIdC && importeC > 0n) {
+          cancelados.push(Object.freeze({
+            linea: i, hoja: hojaPagos.name, fecha: fechaC, concepto: `Pago cancelado · #${gastoIdC}`, sentido: 'salida', importe: importeC,
+            propina: 0n, medioPago: textoDeCelda(fila.getCell(colPMedio).value) || null, ventaId: gastoIdC, canalOrigen: null,
+            proveedor: null, cliente: null, comentario: null, estadoOrigen: null, deCaja: null,
+            caja: colPCaja ? textoDeCelda(fila.getCell(colPCaja).value) || null : null, tipoMovimiento: 'gasto', requiereIa: false,
+            pagoId: colPPagoId ? textoDeCelda(fila.getCell(colPPagoId).value) || null : null,
+          }));
+        }
+      } catch { /* una fila cancelada mal formada no bloquea la importación */ }
+      continue;
+    }
 
     const gastoId = textoDeCelda(fila.getCell(colPGastoId).value);
     if (!gastoId || gastosCancelados.has(gastoId)) continue;
@@ -674,6 +711,7 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
     const pago: PagoGasto = {
       linea: i,
       gastoId,
+      pagoId: colPPagoId ? textoDeCelda(fila.getCell(colPPagoId).value) || null : null,
       fecha,
       importe,
       medioPago: textoDeCelda(fila.getCell(colPMedio).value) || null,
@@ -735,6 +773,7 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
         caja: pago.caja,
         tipoMovimiento: 'gasto',
         requiereIa,
+        pagoId: pago.pagoId,
       }));
     }
   }
@@ -766,6 +805,7 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
       caja: pago.caja,
       tipoMovimiento: 'gasto',
       requiereIa: true,
+      pagoId: pago.pagoId,
     }));
   }
 
@@ -782,6 +822,7 @@ export async function leerFudoGastos(contenido: Uint8Array): Promise<ResumenFudo
   return Object.freeze({
     tipo: 'fudo_gastos',
     movimientos: Object.freeze(movimientos),
+    cancelados: Object.freeze(cancelados),
     mediosDetectados: Object.freeze([...mediosSet.values()].sort((a, b) => a.localeCompare(b, 'es'))),
     ventasCanceladasOmitidas,
     cortesiasOmitidas: 0,
@@ -816,6 +857,7 @@ export async function leerFudoMovimientosCaja(contenido: Uint8Array): Promise<Re
   const tiposEntrada = new Set<string>(cfg.tiposEntrada);
   const tiposSalida = new Set<string>(cfg.tiposSalida);
   const movimientos: MovimientoFudo[] = [];
+  const cancelados: MovimientoFudo[] = [];
   let ventasCanceladasOmitidas = 0;
 
   for (let i = enc.filaEncabezado + 1; i <= hoja.rowCount; i += 1) {
@@ -824,6 +866,24 @@ export async function leerFudoMovimientosCaja(contenido: Uint8Array): Promise<Re
 
     if (colCancelado && esAfirmativo(fila.getCell(colCancelado).value)) {
       ventasCanceladasOmitidas += 1;
+      try {
+        const fechaC = fechaIsoDesdeCelda(fila.getCell(colFecha).value, i, hoja.name);
+        const tipoOriginalC = textoDeCelda(fila.getCell(colTipo).value);
+        const tipoNormC = normalizarClave(tipoOriginalC);
+        const importeC = centavosDesdeCelda(fila.getCell(colImporte).value, i, hoja.name, cfg.columnas.importe);
+        const comentarioC = colComentario ? textoDeCelda(fila.getCell(colComentario).value) || null : null;
+        if (importeC > 0n) {
+          const partesC = [comentarioC, tipoOriginalC || 'Movimiento de caja'].filter(Boolean);
+          cancelados.push(Object.freeze({
+            linea: i, hoja: hoja.name, fecha: fechaC, concepto: recortarConcepto(partesC.join(' · ')),
+            sentido: tiposEntrada.has(tipoNormC) ? 'entrada' : 'salida', importe: importeC, propina: 0n, medioPago: null,
+            ventaId: colId ? textoDeCelda(fila.getCell(colId).value) || null : null, canalOrigen: null, proveedor: null,
+            cliente: null, comentario: comentarioC, estadoOrigen: tipoOriginalC || null, deCaja: null,
+            caja: colCaja ? textoDeCelda(fila.getCell(colCaja).value) || null : null, tipoMovimiento: 'movimiento_caja',
+            requiereIa: !comentarioC || (!tiposEntrada.has(tipoNormC) && !tiposSalida.has(tipoNormC)),
+          }));
+        }
+      } catch { /* una fila cancelada mal formada no bloquea la importación */ }
       continue;
     }
 
@@ -892,6 +952,7 @@ export async function leerFudoMovimientosCaja(contenido: Uint8Array): Promise<Re
   return Object.freeze({
     tipo: 'fudo_movimientos_caja',
     movimientos: Object.freeze(movimientos),
+    cancelados: Object.freeze(cancelados),
     mediosDetectados: Object.freeze([]),
     ventasCanceladasOmitidas,
     cortesiasOmitidas: 0,

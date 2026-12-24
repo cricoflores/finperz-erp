@@ -22,11 +22,13 @@ export type MovimientoFudo = Readonly<{
   tipoMovimiento: TipoMovimientoFudo;
   requiereIa: boolean;
   horaVenta?: number | null;
+  pagoId?: string | null;
 }>;
 
 export type ResumenFudo = Readonly<{
   tipo: TipoArchivoFudo;
   movimientos: readonly MovimientoFudo[];
+  cancelados: readonly MovimientoFudo[];
   mediosDetectados: readonly string[];
   ventasCanceladasOmitidas: number;
   cortesiasOmitidas: number;

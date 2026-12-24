@@ -68,8 +68,44 @@ export function FormularioImportarFudo({ libroId }: { libroId: string }) {
             <p className="aviso" role="status">{res.aviso}</p>
           )}
 
+          {res.ya_importadas > 0 && !res.repetida && (
+            <p className="aviso" role="status">
+              {res.propuestas === 0 && res.pagos_no_coinciden.length === 0 && res.dias_rechazados.length === 0
+                && (res.ventas_canceladas_omitidas ?? 0) === 0 && (res.cortesias_omitidas ?? 0) === 0
+                ? res.formato === 'fudo_gastos'
+                  ? 'Todos los gastos de este archivo ya estaban cargados. No se creó ninguna propuesta nueva.'
+                  : res.formato === 'fudo_movimientos_caja'
+                    ? 'Todos los movimientos de este archivo ya estaban cargados. No se creó ninguna propuesta nueva.'
+                    : 'Todas las ventas de este archivo ya estaban cargadas. No se creó ninguna propuesta nueva.'
+                : `Entraron ${res.propuestas} propuestas nuevas. ${res.ya_importadas} ya estaban y no se volvieron a cargar.`}
+            </p>
+          )}
+
+          {res.pagos_no_coinciden.length > 0 && (
+            <div className="aviso" role="status">
+              <p>
+                {res.pagos_no_coinciden.length === 1
+                  ? '1 pago no coincide con lo que ya estaba cargado. No se cargó ni se tocó nada: revisalo en Fudo.'
+                  : `${res.pagos_no_coinciden.length} pagos no coinciden con lo que ya estaba cargado. No se cargaron ni se tocó nada: revisalos en Fudo.`}
+              </p>
+              <ul>
+                {res.pagos_no_coinciden.map((item, indice) => (
+                  <li key={`${item.formato}-${item.id ?? ''}-${item.pago_id ?? ''}-${item.fecha}-${indice}`}>
+                    {item.cancelado ? 'Cancelado en Fudo: ' : ''}
+                    {item.tipo === 'gasto' ? 'Gasto' : item.tipo === 'movimiento_caja' ? 'Movimiento' : item.tipo === 'anulacion' ? 'Anulación' : 'Venta'}{' '}
+                    {item.id ? `#${item.id}` : 'sin Id.'}
+                    {item.pago_id ? ` · Pago #${item.pago_id}` : ''} · {formatearFecha(item.fecha)} · {item.medio_pago ?? 'Sin medio de pago'} · {formatearPesos(item.importe_centavos)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <dl className="resumen">
             <div><dt>Propuestas creadas</dt><dd className="monto">{res.propuestas}</dd></div>
+            {!res.repetida && res.ya_importadas > 0 && (
+              <div><dt>Ya estaban</dt><dd className="monto">{res.ya_importadas}</dd></div>
+            )}
             {res.repetida && typeof res.propuestas_anteriores === 'number' && (
               <div><dt>Importación anterior</dt><dd className="monto">{res.propuestas_anteriores}</dd></div>
             )}
