@@ -2489,3 +2489,11 @@ button.menu-subitem {
 .menu-proximo-marca { flex-shrink: 0; }
 .menu-item > span:not(.menu-proximo-marca),
 .menu-subitem > span:not(.menu-proximo-marca) { min-inline-size: 0; }
+
+
+/* Último retoque · textos de propinas y separación en celular */
+.bf-movil-bloque.bf-movil-ocultos { display: grid; gap: 10px; align-content: start; }
+.bf-movil-ocultos > p,
+.bf-movil-ocultos > h3 { margin: 0; }
+.bf-movil-ocultos .bf-aviso-ocultos { margin: 0; }
+.bf-movil-ocultos .bf-check { margin-top: 0; }

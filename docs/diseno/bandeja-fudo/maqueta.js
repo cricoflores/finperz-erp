@@ -841,7 +841,7 @@
       : "Las propinas en efectivo no se registran.";
     return '<p class="label">/ Propinas aparte :</p>' +
       '<p class="bf-propinas-aparte-monto"><strong class="bf-monto">' + pesos(calc.propinasEfectivo) + '</strong> <span>no entran en estos asientos</span></p>' +
-      '<p class="ayuda">' + esc(detalle) + ' Las propinas de Mercado Pago se registran cuando se asienta su cobro y tampoco entran en estos asientos.</p>';
+      '<p class="ayuda">' + esc(detalle) + ' Las propinas de Mercado Pago tampoco entran en estos asientos: llegan como transferencia aparte en los movimientos de Mercado Pago y se registran cuando confirmás ese movimiento.</p>';
   }
   function cuentaOcultos(calc) {
     return calc.dias.filter(function (d) { return VISIBLES_8.indexOf(d) === -1; }).length;
@@ -987,7 +987,7 @@
     if (calc.diasCount === 0) {
       ocultosHtml = '<div class="bf-movil-bloque"><p class="label">/ Días elegidos :</p><p class="ayuda">No hay días elegidos. Volvé a la bandeja para elegir días listos.</p></div>';
     } else if (ocultos > 0) {
-      ocultosHtml = '<div class="bf-movil-bloque">' +
+      ocultosHtml = '<div class="bf-movil-bloque bf-movil-ocultos">' +
         '<p class="label">/ Días que no están a la vista :</p>' +
         '<p class="bf-movil-subtitulo">Incluye ' + ocultos + ' días que no están a la vista</p>' +
         '<div class="aviso aviso-fuego bf-aviso-ocultos"><svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>' +
