@@ -1382,3 +1382,25 @@ test('#355 B1b · dos importaciones de Fudo separadas no cubren el día sin vent
     await expect(comprobar(tx)).rejects.toThrow(/to deeply equal/);
   });
 }, 120_000);
+
+test('#355 B1c · una importación de Fudo descartada no cubre días y el día sin ventas queda esperando importación', async () => {
+  const n = await cobros(await libroB2('2026-12-01'));
+  await importarFudo(n, [{ fecha: '2026-12-10', venta: 'V-B1C-10', importe: '100000' }], '2');
+  // Se fuerza el descarte en la base, como si la única venta de esa importación no hubiera sido venta.
+  await conPostgres((bd) => bd`update public.propuestas set descartada = true, motivo_descarte = 'fudo_estado_no_venta'
+    where libro_id = ${n.libro} and fudo_tipo = 'venta'`);
+  await importarMp(n, csvVentas([{ op: 'MP-B1C-10', creada: '2026-12-10T12:00:00.000-03:00', bruto: '1.000,00' }]));
+
+  const esperado = { '2026-12-10': 'esperando_importacion:100000' };
+  expect(resultados(await consultar(n, '2026-12'))).toEqual(esperado);
+
+  // Control negativo: si la cobertura incluyera la importación descartada, el 10/12 daría un desvío falso de 1.000.
+  const comprobar = async (tx: TransaccionPrueba) => expect(resultados(await consultarEnSql(tx, n, '2026-12'))).toEqual(esperado);
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'public.consultar_desvio_mp(uuid,date,uuid)',
+      "and not p.descartada group by p.importacion_id),", 'group by p.importacion_id),');
+    await expect(comprobar(tx)).rejects.toThrow(/to deeply equal/);
+    expect(resultados(await consultarEnSql(tx, n, '2026-12'))).toEqual({ '2026-12-10': 'desvio_mp_sin_arqueo:100000' });
+  });
+}, 120_000);
