@@ -5,7 +5,6 @@ import type { TransaccionPrueba } from '../../packages/db/test/postgres';
 import { comoUsuarioSQL, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, type Sesion } from './entorno';
 
 const revision = 'finperz_privado.revisar_propuesta_bandeja(jsonb)';
-const matcher = 'finperz_privado.coincide_regla(text,text,text,jsonb)';
 let titular: Sesion;
 let lector: Sesion;
 
@@ -93,13 +92,15 @@ test('R1-C · Las reglas por proveedor y comentario rechazan coincidencias en ot
 
   await enTransaccionDePrueba(comprobar);
   await enTransaccionDePrueba(async (tx) => {
-    await mutar(tx, matcher, "p_patron = lower(btrim(p_detalle->>'proveedor'))",
-      "position(p_patron in lower(p_detalle->>'proveedor')) > 0");
+    await mutar(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)',
+      "          when 'proveedor' then r.patron = b.proveedor_lower",
+      "          when 'proveedor' then position(r.patron in b.proveedor_lower) > 0");
     await expect(comprobar(tx)).rejects.toThrow('el proveedor parecido queda sin clasificar');
   });
   await enTransaccionDePrueba(async (tx) => {
-    await mutar(tx, matcher, "position(p_patron in lower(p_detalle->>'comentario')) > 0",
-      "position(p_patron in lower(concat_ws(' ', p_concepto, p_detalle->>'comentario'))) > 0");
+    await mutar(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)',
+      "          when 'comentario' then position(r.patron in b.comentario_lower) > 0",
+      "          when 'comentario' then position(r.patron in concat_ws(' ', lower(b.concepto), b.comentario_lower)) > 0");
     await expect(comprobar(tx)).rejects.toThrow('el texto en el campo equivocado queda sin clasificar');
   });
 });
@@ -410,7 +411,7 @@ test('R1-C · Las reglas de proveedor y comentario de un libro no tocan otro lib
   await enTransaccionDePrueba(comprobar);
   await enTransaccionDePrueba(async (tx) => {
     await mutar(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)',
-      'r.libro_id = p_libro and r.activa and finperz_privado.coincide_regla', 'r.activa and finperz_privado.coincide_regla');
+      'where r.libro_id = p_libro and r.activa', 'where r.activa');
     await expect(comprobar(tx)).rejects.toThrow('las reglas de Café Ejemplo no clasifican otro libro');
   });
   await enTransaccionDePrueba(async (tx) => {
@@ -457,7 +458,7 @@ test('R1-C · La bandeja exige permiso para confirmar aunque se abran las guarda
 const movimiento = (sentido: 'entrada' | 'salida', comentario: string, proveedor = ''): Fila => ({
   concepto: `${comentario} · Movimiento de caja`, proveedor, comentario, sentido,
 });
-const filtroSentido = '\n            and (r.sentido is null or r.sentido = v_fila.sentido)';
+const filtroSentido = 'and (r.sentido is null or r.sentido = b.sentido)';
 
 test('R1-C2 · Una regla aprendida con un sentido no se aplica al sentido contrario', async () => {
   const comprobar = async (tx: TransaccionPrueba) => {
@@ -490,7 +491,7 @@ test('R1-C2 · Una regla aprendida con un sentido no se aplica al sentido contra
     await expect(comprobar(tx)).rejects.toThrow('una regla de salida no se aplica a una entrada');
   });
   await enTransaccionDePrueba(async (tx) => {
-    await mutar(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)', 'r.sentido is null or r.sentido = v_fila.sentido', 'r.sentido = v_fila.sentido');
+    await mutar(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)', 'r.sentido is null or r.sentido = b.sentido', 'r.sentido = b.sentido');
     await expect(comprobar(tx)).rejects.toThrow('una regla de concepto vale para los dos sentidos');
   });
 });
