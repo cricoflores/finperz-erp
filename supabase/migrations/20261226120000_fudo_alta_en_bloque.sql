@@ -139,13 +139,9 @@ begin
   )
   returning id into v_id;
   select * into v_cta_salon from finperz_privado.cuenta_por_rol(p_libro, 'ventas_salon');
-  if v_cta_salon.imputable and v_cta_salon.activa and v_cta_salon.moneda = v_libro.moneda_base then
-    v_venta_salon := v_cta_salon.id;
-  end if;
+  if v_cta_salon.imputable and v_cta_salon.activa and v_cta_salon.moneda = v_libro.moneda_base then v_venta_salon := v_cta_salon.id; end if;
   select * into v_cta_delivery from finperz_privado.cuenta_por_rol(p_libro, 'ventas_delivery');
-  if v_cta_delivery.imputable and v_cta_delivery.activa and v_cta_delivery.moneda = v_libro.moneda_base then
-    v_venta_delivery := v_cta_delivery.id;
-  end if;
+  if v_cta_delivery.imputable and v_cta_delivery.activa and v_cta_delivery.moneda = v_libro.moneda_base then v_venta_delivery := v_cta_delivery.id; end if;
   select * into v_cta_publicidad from finperz_privado.cuenta_por_rol(p_libro, 'publicidad');
   select * into v_cta_cmv from finperz_privado.cuenta_por_rol(p_libro, 'cmv');
   select * into v_cta_propinas from finperz_privado.cuenta_por_rol(p_libro, 'propinas');
@@ -208,19 +204,19 @@ begin
     left join public.medios_pago m on m.libro_id = p_libro and m.nombre_normalizado = lower(b.medio_nombre)
   ), ramas as (
     select c.*,
-      ((c.tipo_movimiento = 'consumo_interno' and c.sentido = 'entrada')
+      coalesce((c.tipo_movimiento = 'consumo_interno' and c.sentido = 'entrada')
        or (v_formato = 'fudo_ventas' and c.tipo_movimiento = 'venta' and c.sentido = 'entrada'
            and not c.requiere_ia and c.medio_id is not null and c.medio_estado = 'asignado'
-           and c.medio_tipo_destino = 'consumo_interno')) as rama_a
+           and c.medio_tipo_destino = 'consumo_interno'), false) as rama_a
     from con_medio c
   ), ramas2 as (
-    select r.*, not r.rama_a and v_formato = 'fudo_ventas' and r.medio_id is not null
-      and r.medio_estado = 'asignado' and r.medio_tipo_destino = 'consumo_interno' as rama_b
+    select r.*, coalesce(not r.rama_a and v_formato = 'fudo_ventas' and r.medio_id is not null
+      and r.medio_estado = 'asignado' and r.medio_tipo_destino = 'consumo_interno', false) as rama_b
     from ramas r
   ), ramas3 as (
     select r.*,
-      not r.rama_a and not r.rama_b and v_formato = 'fudo_ventas' as rama_c,
-      not r.rama_a and not r.rama_b and v_formato <> 'fudo_ventas' as rama_d
+      coalesce(not r.rama_a and not r.rama_b and v_formato = 'fudo_ventas', false) as rama_c,
+      coalesce(not r.rama_a and not r.rama_b and v_formato <> 'fudo_ventas', false) as rama_d
     from ramas2 r
   ), con_norm as (
     select r.*,
@@ -236,12 +232,12 @@ begin
       lower(r.concepto) as concepto_lower,
       lower(btrim(r.detalle->>'proveedor')) as proveedor_lower,
       lower(r.detalle->>'comentario') as comentario_lower,
-      (r.rama_d and v_formato = 'fudo_movimientos_caja' and r.sentido = 'salida'
-       and r.concepto_norm like '%propina%' and v_propinas_ok) as es_propina_caja,
-      (r.rama_d and v_formato = 'fudo_movimientos_caja' and r.sentido = 'salida'
-       and r.concepto_norm like '%adelanto%' and v_adelantos_ok) as es_adelanto_caja,
-      (r.rama_d and v_formato = 'fudo_movimientos_caja'
-       and nullif(btrim(coalesce(r.detalle->>'comentario', '')), '') is null) as es_comentario_vacio_caja
+      coalesce(r.rama_d and v_formato = 'fudo_movimientos_caja' and r.sentido = 'salida'
+       and r.concepto_norm like '%propina%' and v_propinas_ok, false) as es_propina_caja,
+      coalesce(r.rama_d and v_formato = 'fudo_movimientos_caja' and r.sentido = 'salida'
+       and r.concepto_norm like '%adelanto%' and v_adelantos_ok, false) as es_adelanto_caja,
+      coalesce(r.rama_d and v_formato = 'fudo_movimientos_caja'
+       and nullif(btrim(coalesce(r.detalle->>'comentario', '')), '') is null, false) as es_comentario_vacio_caja
     from con_norm r
   ), cc as (
     select r.orden, min(c.id::text)::uuid as cuenta_id
@@ -265,6 +261,7 @@ begin
     union all
     select b.*, rg.id as regla_id, rg.contrapartida_id as regla_contrapartida_id
     from base_con_cc b
+    -- Espeja coincide_regla (campos, comparación y desempate) inlineado por rendimiento.
     left join lateral (
       select r.id, r.contrapartida_id
       from public.reglas r
@@ -338,6 +335,7 @@ begin
       end as clasificada
     from con_cuentas c
   ), turnos_hora as (
+    -- Espeja resolver_dimension_fudo (turnos que cruzan medianoche; el turno fijo de la caja manda).
     select h.hora, (
       select t.id from public.turnos t
       where t.libro_id = p_libro and t.activa and t.hora_desde is not null
@@ -350,7 +348,7 @@ begin
     select r.*,
       case when m.id is not null then s.id else null end as sucursal_id,
       case
-        when r.fudo_tipo_out not in ('venta', 'anulacion', 'consumo_interno') then null::uuid
+        when coalesce(r.fudo_tipo_out, '') not in ('venta', 'anulacion', 'consumo_interno') then null::uuid
         when m.turno_id is not null then case when tf.id is not null then m.turno_id else null end
         when r.hora_venta between 0 and 23 then th.turno_id
         else null end as turno_id
@@ -378,6 +376,9 @@ begin
   select (select count(*)::integer from final where clasificada),
          (select count(*)::integer from ins)
   into v_clasificadas, v_insertadas;
+  if v_insertadas <> v_cantidad then
+    raise sqlstate 'FZ400' using message = 'No se pudieron cargar todas las filas del archivo.';
+  end if;
   perform finperz_privado.auditar(v_libro.sujeto_id, 'importar_fudo', jsonb_build_object(
     'importacion_id', v_id, 'libro_id', p_libro, 'formato', v_formato, 'huella', v_huella,
     'filas', v_cantidad, 'dias_rechazados', jsonb_array_length(v_rechazados),

@@ -1871,8 +1871,8 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
   await enTransaccionDePrueba(comprobarAnulacionConsumoInterno);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)',
-      "      ((c.tipo_movimiento = 'consumo_interno' and c.sentido = 'entrada')\n       or (v_formato = 'fudo_ventas' and c.tipo_movimiento = 'venta' and c.sentido = 'entrada'\n           and not c.requiere_ia and c.medio_id is not null and c.medio_estado = 'asignado'\n           and c.medio_tipo_destino = 'consumo_interno')) as rama_a",
-      "      ((c.tipo_movimiento = 'consumo_interno' and c.sentido = 'entrada')\n       or (v_formato = 'fudo_ventas' and c.medio_id is not null and c.medio_estado = 'asignado'\n           and c.medio_tipo_destino = 'consumo_interno')) as rama_a");
+      "      coalesce((c.tipo_movimiento = 'consumo_interno' and c.sentido = 'entrada')\n       or (v_formato = 'fudo_ventas' and c.tipo_movimiento = 'venta' and c.sentido = 'entrada'\n           and not c.requiere_ia and c.medio_id is not null and c.medio_estado = 'asignado'\n           and c.medio_tipo_destino = 'consumo_interno'), false) as rama_a",
+      "      coalesce((c.tipo_movimiento = 'consumo_interno' and c.sentido = 'entrada')\n       or (v_formato = 'fudo_ventas' and c.medio_id is not null and c.medio_estado = 'asignado'\n           and c.medio_tipo_destino = 'consumo_interno'), false) as rama_a");
     await expect(comprobarAnulacionConsumoInterno(tx)).rejects.toThrow(/consumo_interno/);
   });
 
