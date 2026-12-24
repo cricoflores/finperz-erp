@@ -214,7 +214,7 @@
                 <div>
                   <h3 id="t-aviso-fudo">Hay <span data-dato="total-ventas">430</span> ventas de Fudo esperando tu aprobación</h3>
                   <p>Se importaron las ventas de noviembre. <strong><span data-dato="dias-listos">22</span> días están listos</strong> para confirmar y <strong><span data-dato="dias-frenados">8</span> días están frenados</strong> por 5 motivos.</p>
-                  <p>Nada se anota en el libro diario hasta que confirmes los días.</p>
+                  <p>Nada se anota en tus cuentas hasta que confirmes los días.</p>
                   <div class="acciones-resultado bf-acciones-inicio">
                     <button class="btn btn-fuego" type="button" data-ir="2">Revisar ventas en la bandeja</button>
                     <button class="btn btn-sec" type="button" data-ir="5">Ir a Configuración de Fudo</button>
@@ -236,9 +236,9 @@
                 <span class="label">/ Abierto :</span>
               </div>
               <ul class="inicio-cierre-lista bf-cierre-lista">
-                <li><strong data-dato="total-ventas">430</strong><span>Propuestas pendientes</span></li>
+                <li><strong data-dato="total-propuestas">439</strong><span>Propuestas pendientes</span></li>
                 <li><strong>1</strong><span>Medio de pago sin asignar</span></li>
-                <li><strong>0</strong><span>Controles pendientes</span></li>
+                <li><strong data-dato="controles-pendientes">2</strong><span>Controles pendientes</span></li>
               </ul>
             </section>
           </div>
@@ -256,7 +256,7 @@
         </header>
 
         <nav class="acciones bf-tabs" aria-label="Qué mostrar en la bandeja">
-          <button class="btn btn-ink btn-chico" type="button" aria-current="page"><span>Para revisar (<span data-dato="total-ventas">430</span>)</span></button>
+          <button class="btn btn-ink btn-chico" type="button" aria-current="page"><span>Para revisar (<span data-dato="total-propuestas">439</span>)</span></button>
           <button class="btn btn-sec btn-chico" type="button" data-en-app="se muestra la vista de ya resueltos">Ya resueltos</button>
         </nav>
 
@@ -265,9 +265,9 @@
             <p class="label">/ Días listos :</p>
             <p class="bf-cifra" id="t-res-listos"><strong data-dato="dias-listos">22</strong><span>días</span></p>
             <p class="ayuda"><span data-dato="ventas-listos">332</span> ventas · <strong data-dato="total-listos">$ 0,00</strong></p>
-            <p class="ayuda bf-sel-info"><span data-dato="dias-listos">22</span> días seleccionados · <span data-dato="ventas-listos">332</span> ventas · <strong data-dato="total-listos">$ 0,00</strong></p>
+            <p class="ayuda bf-sel-info"><strong id="bf2-sel-dias">22</strong> días seleccionados · <span id="bf2-sel-ventas">332</span> ventas · <strong id="bf2-sel-total">$ 0,00</strong></p>
             <div class="acciones-resultado">
-              <button class="btn btn-fuego" type="button" data-ir="8">Elegir días y confirmar</button>
+              <button class="btn btn-fuego" type="button" id="bf2-elegir" data-ir="8">Elegir días y confirmar</button>
             </div>
           </section>
           <section class="tarjeta bf-resumen-frenados" aria-labelledby="t-res-frenados">
@@ -293,7 +293,7 @@
             <table class="tabla bf-tabla tabla-movil">
               <thead>
                 <tr>
-                  <th class="bf-col-check"><span class="sr">Elegir</span></th>
+                  <th class="bf-col-check"><input type="checkbox" id="bf2-todos" aria-label="Elegir todos los días listos"></th>
                   <th>Día</th>
                   <th class="num">Ventas</th>
                   <th class="num">Total</th>
@@ -306,6 +306,28 @@
           </div>
           <p class="ayuda">Seleccioná los días que quieras aprobar. Antes de confirmar vas a ver la cantidad de días, ventas y total.</p>
         </section>
+
+        <section class="tarjeta bf-otras-propuestas" aria-labelledby="t-otras-propuestas">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ Resto de la bandeja :</p>
+              <h3 id="t-otras-propuestas">Gastos y movimientos de caja · quedan como hoy</h3>
+            </div>
+            <span class="etiqueta" data-dato="otras-resumen">8 gastos · 1 movimiento</span>
+          </div>
+          <p class="ayuda">No entran en la agrupación por día ni en la confirmación en lote. Se revisan en sus propias tarjetas, de a una, como hoy.</p>
+          <ul class="bf-otras-lista">
+            <li>
+              <div><strong>Gastos de Fudo</strong><span><span data-dato="gastos-cantidad">8</span> gastos pagados de Caja esperando revisión</span></div>
+              <button class="enlace-boton" type="button" data-en-app="se abre la tarjeta del gasto, como hoy">Ver propuesta</button>
+            </li>
+            <li>
+              <div><strong>Movimientos de caja</strong><span><span data-dato="movimientos-cantidad">1</span> retiro del titular esperando revisión</span></div>
+              <button class="enlace-boton" type="button" data-en-app="se abre la tarjeta del movimiento de caja, como hoy">Ver propuesta</button>
+            </li>
+          </ul>
+          <p class="ayuda">Con las 430 ventas de Fudo suman las 439 propuestas pendientes de la bandeja.</p>
+        </section>
       </section>
 
       <!-- ===== 3 · Un día abierto ===== -->
@@ -314,13 +336,12 @@
         <header class="panel-cab">
           <div>
             <p class="migaja">/ Bandeja · Café Ejemplo :</p>
-            <h2 class="pantalla-titulo" id="t-3"><span id="bf-dia-titulo">Viernes 13 de noviembre</span></h2>
-            <p class="panel-bajada"><strong id="bf-dia-resumen">15 ventas</strong> · <span id="bf-dia-total">$ 0,00</span> · <span class="etiqueta etiqueta-fuego">Listo para confirmar</span></p>
+            <h2 class="pantalla-titulo" id="t-3"><span id="bf-dia-titulo">Viernes 13 de noviembre de 2026</span></h2>
+            <p class="panel-bajada"><strong id="bf-dia-resumen">15 ventas</strong> · <span id="bf-dia-total">$ 0,00</span> · <span class="etiqueta etiqueta-fuego" id="bf-dia-estado">Listo para confirmar</span></p>
           </div>
-          <div class="acciones-resultado">
-            <button class="btn btn-fuego" type="button" data-en-app="se confirma este día entero con un solo asiento resumen">Confirmar el día</button>
-          </div>
+          <div class="acciones-resultado" id="bf-dia-acciones"></div>
         </header>
+        <section class="tarjeta bf-dia-desvio" id="bf-dia-desvio" hidden aria-label="Aviso de desvío de Mercado Pago"></section>
         <div class="bf-resumen-medios" id="bf-dia-medios"></div>
         <section class="tarjeta bf-tabla-dias" aria-labelledby="t-ventas-dia">
           <div class="bf-tabla-cab">
@@ -351,7 +372,7 @@
           <div>
             <p class="migaja">/ Bandeja · Café Ejemplo :</p>
             <h2 class="pantalla-titulo" id="t-4">Lo frenado</h2>
-            <p class="panel-bajada"><strong><span data-dato="dias-frenados">8</span> días</strong> y <strong><span data-dato="ventas-frenados">98</span> ventas</strong> están aparte porque tienen algo para resolver. Se agrupan por motivo y se resuelven en grupo cuando la respuesta es la misma.</p>
+            <p class="panel-bajada"><strong><span data-dato="dias-frenados">8</span> días</strong> y <strong><span data-dato="ventas-frenados">98</span> ventas</strong> están aparte porque tienen algo para resolver. Se agrupan por motivo y lo que comparte respuesta se resuelve en grupo. Las propinas en efectivo no se registran; los desvíos son avisos que se confirman de a un día.</p>
           </div>
         </header>
         <div class="bf-motivos" id="bf-bloqueados"></div>
@@ -363,7 +384,7 @@
           <div>
             <p class="migaja">/ Configuración · Café Ejemplo :</p>
             <h2 class="pantalla-titulo" id="t-5">Configuración de Fudo</h2>
-            <p class="panel-bajada">Asigná adónde va cada medio que aparece en las ventas de Fudo. Lo que falta asignar va primero.</p>
+            <p class="panel-bajada">Asigná adónde va cada medio que aparece en las ventas de Fudo. Lo que falta asignar va primero y los medios ya asignados se pueden cambiar.</p>
           </div>
         </header>
 
@@ -389,16 +410,26 @@
               <label for="destino-mostrador">Destino</label>
               <select id="destino-mostrador">
                 <option value="">Elegí un destino</option>
+                <option value="cuenta_corriente_clientes">Cuenta corriente de clientes (subcuenta por persona)</option>
+                <option value="consumo_interno">Consumo interno al costo (Publicidad / CMV)</option>
                 <optgroup label="Efectivo">
-                  <option>1.1.01.01 · Efectivo en poder (caja)</option>
+                  <option value="1.1.01.01">1.1.01.01 · Efectivo en poder (caja)</option>
                 </optgroup>
                 <optgroup label="Cuentas a acreditar">
-                  <option>1.1.01.06.50 · Mercado Pago QR · a acreditar</option>
-                  <option>1.1.01.06.51 · PedidosYa · a acreditar</option>
-                  <option>1.1.01.06.52 · Tarjeta · a acreditar</option>
+                  <option value="1.1.01.06.01">1.1.01.06.01 · Payway a acreditar</option>
+                  <option value="1.1.01.06.02">1.1.01.06.02 · Getnet a acreditar</option>
+                  <option value="1.1.01.06.03">1.1.01.06.03 · Nave a acreditar</option>
+                  <option value="1.1.01.06.04">1.1.01.06.04 · Mercado Pago Delivery a acreditar</option>
+                  <option value="1.1.01.06.05">1.1.01.06.05 · PedidosYa a acreditar</option>
+                  <option value="1.1.01.06.06">1.1.01.06.06 · Rappi a acreditar</option>
+                  <option value="1.1.01.06.07">1.1.01.06.07 · Uber Eats a acreditar</option>
+                  <option value="1.1.01.06.50">1.1.01.06.50 · Mercado Pago QR y Point a acreditar</option>
                 </optgroup>
-                <optgroup label="Cuentas disponibles (no usar en Fudo)">
-                  <option>1.1.01.03.50 · Mercado Pago QR · disponible</option>
+                <optgroup label="Bancos">
+                  <option value="1.1.02">1.1.02 · Banco – cuenta corriente (ejemplo)</option>
+                </optgroup>
+                <optgroup label="Cuenta disponible de Mercado Pago">
+                  <option value="1.1.01.03.50">1.1.01.03.50 · Mercado Pago disponible</option>
                 </optgroup>
               </select>
             </div>
@@ -406,55 +437,30 @@
               <label for="canal-mostrador">Canal</label>
               <select id="canal-mostrador">
                 <option value="">Elegí un canal</option>
-                <option>Salón</option>
-                <option>Delivery</option>
+                <option value="salon">Salón</option>
+                <option value="delivery">Delivery</option>
               </select>
             </div>
-            <button class="btn btn-tinta" type="button" data-en-app="se guarda el destino y el canal del medio">Guardar</button>
+            <button class="btn btn-ink" type="button" data-en-app="se guarda el destino y el canal del medio">Guardar</button>
           </div>
         </section>
 
         <section class="tarjeta bf-guia" aria-labelledby="t-guia">
           <p class="label">/ Guía de destino :</p>
           <h3 id="t-guia">A qué cuenta va cada medio</h3>
-          <ul class="bf-guia-lista">
-            <li>
-              <strong>Efectivo</strong>
-              <span>Va a <strong>Caja · 1.1.01.01 Efectivo en poder (caja)</strong> y canal <strong>Salón</strong>.</span>
-            </li>
-            <li>
-              <strong>Billetera o tarjeta</strong>
-              <span>Va a su cuenta <strong>«a acreditar»</strong>. Nunca a la cuenta «disponible».</span>
-            </li>
-            <li>
-              <strong>App de delivery</strong>
-              <span>Va a su cuenta <strong>«a acreditar»</strong>, por ejemplo <strong>1.1.01.06.51 PedidosYa · a acreditar</strong>, y lleva canal <strong>Delivery</strong>.</span>
-            </li>
-          </ul>
+          <ul class="bf-guia-lista" id="bf-guia-5"></ul>
         </section>
 
         <section class="tarjeta bf-medios-asignados" aria-labelledby="t-asignados">
           <p class="label">/ Medios ya asignados :</p>
           <h3 id="t-asignados">Los que ya tienen destino</h3>
-          <ul class="bf-medios-lista">
-            <li>
-              <div><strong>Efectivo</strong><span>1.1.01.01 · Efectivo en poder (caja) · Salón</span></div>
-              <span class="etiqueta">Asignado</span>
-            </li>
-            <li>
-              <div><strong>Mercado Pago QR</strong><span>1.1.01.06.50 · Mercado Pago QR · a acreditar · Salón</span></div>
-              <span class="etiqueta">Asignado</span>
-            </li>
-            <li>
-              <div><strong>PedidosYa</strong><span>1.1.01.06.51 · PedidosYa · a acreditar · Delivery</span></div>
-              <span class="etiqueta">Asignado</span>
-            </li>
-            <li>
-              <div><strong>Tarjeta</strong><span>1.1.01.06.52 · Tarjeta · a acreditar · Salón</span></div>
-              <span class="etiqueta">Asignado</span>
-            </li>
-          </ul>
+          <ul class="bf-medios-lista" id="bf-config-5"></ul>
         </section>
+
+        <div class="acciones bf-config-pie">
+          <button class="btn btn-sec" type="button" data-ir="2">Volver a la bandeja</button>
+          <button class="btn btn-sec" type="button" data-en-app="se abre Importar Fudo">Importar archivos de Fudo</button>
+        </div>
       </section>
 
       <!-- ===== 6 · Configuración de Fudo con cuenta disponible elegida ===== -->
@@ -463,7 +469,7 @@
           <div>
             <p class="migaja">/ Configuración · Café Ejemplo :</p>
             <h2 class="pantalla-titulo" id="t-6">Configuración de Fudo</h2>
-            <p class="panel-bajada">Asigná adónde va cada medio que aparece en las ventas de Fudo. Lo que falta asignar va primero.</p>
+            <p class="panel-bajada">Asigná adónde va cada medio que aparece en las ventas de Fudo. Lo que falta asignar va primero y los medios ya asignados se pueden cambiar.</p>
           </div>
         </header>
 
@@ -489,79 +495,57 @@
               <label for="destino-mostrador-6">Destino</label>
               <select id="destino-mostrador-6">
                 <option value="">Elegí un destino</option>
-                <option>1.1.01.01 · Efectivo en poder (caja)</option>
-                <option>1.1.01.06.50 · Mercado Pago QR · a acreditar</option>
-                <option>1.1.01.06.51 · PedidosYa · a acreditar</option>
-                <option>1.1.01.06.52 · Tarjeta · a acreditar</option>
+                <option value="cuenta_corriente_clientes">Cuenta corriente de clientes (subcuenta por persona)</option>
+                <option value="consumo_interno">Consumo interno al costo (Publicidad / CMV)</option>
+                <optgroup label="Efectivo">
+                  <option value="1.1.01.01">1.1.01.01 · Efectivo en poder (caja)</option>
+                </optgroup>
+                <optgroup label="Cuentas a acreditar">
+                  <option value="1.1.01.06.01">1.1.01.06.01 · Payway a acreditar</option>
+                  <option value="1.1.01.06.02">1.1.01.06.02 · Getnet a acreditar</option>
+                  <option value="1.1.01.06.03">1.1.01.06.03 · Nave a acreditar</option>
+                  <option value="1.1.01.06.04">1.1.01.06.04 · Mercado Pago Delivery a acreditar</option>
+                  <option value="1.1.01.06.05">1.1.01.06.05 · PedidosYa a acreditar</option>
+                  <option value="1.1.01.06.06">1.1.01.06.06 · Rappi a acreditar</option>
+                  <option value="1.1.01.06.07">1.1.01.06.07 · Uber Eats a acreditar</option>
+                  <option value="1.1.01.06.50">1.1.01.06.50 · Mercado Pago QR y Point a acreditar</option>
+                </optgroup>
+                <optgroup label="Bancos">
+                  <option value="1.1.02">1.1.02 · Banco – cuenta corriente (ejemplo)</option>
+                </optgroup>
+                <optgroup label="Cuenta disponible de Mercado Pago">
+                  <option value="1.1.01.03.50">1.1.01.03.50 · Mercado Pago disponible</option>
+                </optgroup>
               </select>
             </div>
             <div class="campo">
               <label for="canal-mostrador-6">Canal</label>
               <select id="canal-mostrador-6">
                 <option value="">Elegí un canal</option>
-                <option>Salón</option>
-                <option>Delivery</option>
+                <option value="salon">Salón</option>
+                <option value="delivery">Delivery</option>
               </select>
             </div>
-            <button class="btn btn-tinta" type="button" data-en-app="se guarda el destino y el canal del medio">Guardar</button>
+            <button class="btn btn-ink" type="button" data-en-app="se guarda el destino y el canal del medio">Guardar</button>
           </div>
         </section>
 
         <section class="tarjeta bf-guia" aria-labelledby="t-guia-6">
           <p class="label">/ Guía de destino :</p>
           <h3 id="t-guia-6">A qué cuenta va cada medio</h3>
-          <ul class="bf-guia-lista">
-            <li><strong>Efectivo</strong><span>Va a <strong>Caja · 1.1.01.01 Efectivo en poder (caja)</strong> y canal <strong>Salón</strong>.</span></li>
-            <li><strong>Billetera o tarjeta</strong><span>Va a su cuenta <strong>«a acreditar»</strong>. Nunca a la cuenta «disponible».</span></li>
-            <li><strong>App de delivery</strong><span>Va a su cuenta <strong>«a acreditar»</strong>, por ejemplo <strong>1.1.01.06.51 PedidosYa · a acreditar</strong>, y lleva canal <strong>Delivery</strong>.</span></li>
-          </ul>
+          <ul class="bf-guia-lista" id="bf-guia-6"></ul>
         </section>
 
         <section class="tarjeta bf-medios-asignados" aria-labelledby="t-asignados-6">
           <p class="label">/ Medios ya asignados :</p>
           <h3 id="t-asignados-6">Los que ya tienen destino</h3>
-          <ul class="bf-medios-lista">
-            <li>
-              <div><strong>Efectivo</strong><span>1.1.01.01 · Efectivo en poder (caja) · Salón</span></div>
-              <span class="etiqueta">Asignado</span>
-            </li>
-            <li class="bf-medio-con-aviso">
-              <div class="bf-medio-editando">
-                <div>
-                  <strong>Mercado Pago QR</strong>
-                  <span>Billetera · ventas de Fudo</span>
-                </div>
-                <span class="etiqueta">Asignado</span>
-                <div class="bf-campos bf-campos-inline">
-                  <div class="campo">
-                    <label for="destino-mp">Destino</label>
-                    <select id="destino-mp">
-                      <option>1.1.01.03.50 · Mercado Pago QR · disponible</option>
-                      <option>1.1.01.06.50 · Mercado Pago QR · a acreditar</option>
-                    </select>
-                  </div>
-                  <div class="campo">
-                    <label for="canal-mp">Canal</label>
-                    <select id="canal-mp"><option>Salón</option><option>Delivery</option></select>
-                  </div>
-                  <button class="btn btn-sec btn-chico" type="button" data-en-app="se guarda el destino de Mercado Pago QR">Guardar</button>
-                </div>
-              </div>
-              <div class="aviso aviso-malo bf-aviso-disponible" role="alert">
-                <strong>La plata se contaría dos veces.</strong>
-                <span>Ya entra en las ventas de Fudo y vuelve a entrar al importar los movimientos de Mercado Pago. Para Fudo usá la cuenta «a acreditar»: 1.1.01.06.50 · Mercado Pago QR · a acreditar.</span>
-              </div>
-            </li>
-            <li>
-              <div><strong>PedidosYa</strong><span>1.1.01.06.51 · PedidosYa · a acreditar · Delivery</span></div>
-              <span class="etiqueta">Asignado</span>
-            </li>
-            <li>
-              <div><strong>Tarjeta</strong><span>1.1.01.06.52 · Tarjeta · a acreditar · Salón</span></div>
-              <span class="etiqueta">Asignado</span>
-            </li>
-          </ul>
+          <ul class="bf-medios-lista" id="bf-config-6"></ul>
         </section>
+
+        <div class="acciones bf-config-pie">
+          <button class="btn btn-sec" type="button" data-ir="2">Volver a la bandeja</button>
+          <button class="btn btn-sec" type="button" data-en-app="se abre Importar Fudo">Importar archivos de Fudo</button>
+        </div>
       </section>
 
       <!-- ===== 7 · Propinas revisadas en grupo ===== -->
@@ -571,23 +555,23 @@
           <div>
             <p class="migaja">/ Bandeja · Lo frenado · Propinas :</p>
             <h2 class="pantalla-titulo" id="t-7">Revisar propinas en grupo</h2>
-            <p class="panel-bajada"><strong><span data-dato="tips-cantidad">5</span> propinas</strong> en <strong><span data-dato="tips-dias">2</span> días</strong> tienen la misma respuesta posible. Revisalas una vez y se aplica a todas.</p>
+            <p class="panel-bajada"><strong><span data-dato="tips-cantidad">5</span> propinas de Mercado Pago</strong> en <strong><span data-dato="tips-dias">2</span> días</strong> comparten una misma respuesta. Solo entran las ventas cobradas por Mercado Pago. Las de otros medios quedan aparte y las de efectivo no se registran.</p>
           </div>
         </header>
 
-        <section class="tarjeta bf-tabla-dias" aria-labelledby="t-propinas-lista">
+        <section class="tarjeta bf-propinas-seccion" aria-labelledby="t-propinas-lista">
           <div class="bf-tabla-cab">
             <div>
               <p class="label">/ Propinas de Mercado Pago por revisar :</p>
-              <h3 id="t-propinas-lista">Ventas con propina</h3>
+              <h3 id="t-propinas-lista">Ventas cobradas por Mercado Pago</h3>
             </div>
-            <span class="etiqueta">Total propinas: <span data-dato="tips-total">$ 0,00</span></span>
+            <span class="etiqueta">Total: <strong data-dato="tips-total">$ 0,00</strong></span>
           </div>
           <div class="tabla-scroll">
             <table class="tabla bf-tabla tabla-movil">
               <thead>
                 <tr>
-                  <th class="bf-col-check"><span class="sr">Elegir</span></th>
+                  <th class="bf-col-check"><input type="checkbox" id="bf-propinas-todos" aria-label="Elegir todas las propinas de Mercado Pago"></th>
                   <th>Día</th>
                   <th>Venta</th>
                   <th>Medio</th>
@@ -597,20 +581,48 @@
               <tbody id="bf-propinas-filas"></tbody>
             </table>
           </div>
+          <p class="ayuda" id="bf-propinas-sel-info">5 seleccionadas · $ 0,00</p>
         </section>
 
         <section class="tarjeta bf-propinas-grupo" aria-labelledby="t-propinas-respuesta">
           <p class="label">/ Respuesta en grupo :</p>
-          <h3 id="t-propinas-respuesta">¿La propina se toma de Mercado Pago?</h3>
-          <p class="ayuda">La respuesta se guarda para las <strong><span data-dato="tips-cantidad">5</span> propinas</strong> seleccionadas. Después, los <strong><span data-dato="tips-dias">2</span> días</strong> vuelven a la bandeja para confirmar si ya están listos.</p>
-          <div class="bf-opciones" role="radiogroup" aria-label="Respuesta para las propinas">
-            <label class="bf-opcion"><input type="radio" name="respuesta-propinas" checked> <span>Sí, se toma de Mercado Pago</span></label>
-            <label class="bf-opcion"><input type="radio" name="respuesta-propinas"> <span>No es propina</span></label>
+          <h3 id="t-propinas-respuesta">Estas propinas no se asientan con la venta. ¿Entran por Mercado Pago?</h3>
+          <p class="ayuda">La respuesta se guarda para las <strong><span id="bf-propinas-sel-cantidad">5</span> propinas seleccionadas</strong>. Después, los <strong><span data-dato="tips-dias">2</span> días</strong> vuelven a la bandeja para confirmar si ya están listos.</p>
+          <p class="ayuda bf-propinas-fija">La propina queda registrada como deuda recién cuando se asienta el cobro en Mercado Pago.</p>
+          <div class="bf-opciones" role="radiogroup" aria-label="Respuesta para las propinas de Mercado Pago">
+            <label class="bf-opcion"><input type="radio" name="respuesta-propinas" value="si"> <span>Sí, entran por Mercado Pago</span></label>
+            <label class="bf-opcion"><input type="radio" name="respuesta-propinas" value="no"> <span>No sé / no: dejarlas pendientes</span></label>
           </div>
           <div class="acciones-resultado">
-            <button class="btn btn-tinta" type="button" data-ir="2">Guardar respuesta y volver a la bandeja</button>
+            <button class="btn btn-ink" type="button" id="bf-propinas-guardar" disabled data-ir="2">Guardar respuesta y volver a la bandeja</button>
           </div>
         </section>
+
+        <div class="bf-propinas-aparte-grid">
+          <section class="tarjeta bf-propinas-aparte" aria-labelledby="t-propinas-aparte">
+            <div class="bf-propinas-cab">
+              <div>
+                <p class="label">/ Aparte, pendientes de revisión :</p>
+                <h3 id="t-propinas-aparte">Propinas que no entran en el grupo</h3>
+              </div>
+              <span class="etiqueta"><span data-dato="tips-otras-cantidad">2</span> para revisar</span>
+            </div>
+            <p class="ayuda">Las de tarjeta, delivery, cuenta corriente, anulaciones o medios mezclados no se cobran por Mercado Pago y se revisan de a una.</p>
+            <ul class="bf-lista-simple" id="bf-propinas-aparte"></ul>
+          </section>
+
+          <section class="tarjeta bf-propinas-efectivo" aria-labelledby="t-propinas-efectivo">
+            <div class="bf-propinas-cab">
+              <div>
+                <p class="label">/ Propinas en efectivo :</p>
+                <h3 id="t-propinas-efectivo">Las propinas en efectivo no se registran</h3>
+              </div>
+              <span class="etiqueta">Solo informadas</span>
+            </div>
+            <p class="ayuda">Se informan aparte y no frenan la venta ni el día. No se asientan ni cambian ningún total.</p>
+            <ul class="bf-lista-simple" id="bf-propinas-efectivo"></ul>
+          </section>
+        </div>
       </section>
 
       <!-- ===== 8 · Elegir días y confirmar ===== -->
@@ -624,36 +636,73 @@
           </div>
         </header>
 
+        <section class="tarjeta bf8-resumen" aria-labelledby="t-confirmar-resumen">
+          <p class="label">/ Lo que vas a confirmar :</p>
+          <h3 id="t-confirmar-resumen"><span id="bf8-titulo">22 días elegidos</span></h3>
+          <div class="bf8-cifras">
+            <div class="bf8-cifra">
+              <span class="label">Días</span>
+              <p class="bf-cifra-grande"><strong id="bf8-dias">22</strong><span>días</span></p>
+            </div>
+            <div class="bf8-cifra">
+              <span class="label">Ventas netas de anulaciones</span>
+              <p class="bf8-num" id="bf8-ventas">332</p>
+              <small class="bf8-small">sin anulaciones en los días elegidos</small>
+            </div>
+            <div class="bf8-cifra">
+              <span class="label">Total</span>
+              <p class="bf8-num bf8-num-total" id="bf8-total">$ 0,00</p>
+            </div>
+            <div class="bf8-cifra">
+              <span class="label">Asientos</span>
+              <p class="bf8-num" id="bf8-asientos">22</p>
+              <small class="bf8-small">uno por día confirmado</small>
+            </div>
+          </div>
+          <div class="bf8-desgloses">
+            <div class="bf8-bloque">
+              <p class="label">/ Total por medio de pago :</p>
+              <ul class="bf-desglose-lista" id="bf8-por-medio"></ul>
+            </div>
+            <div class="bf8-bloque">
+              <p class="label">/ Total por canal :</p>
+              <ul class="bf-desglose-lista bf-desglose-canal" id="bf8-por-canal"></ul>
+              <div class="bf-propinas-aparte" id="bf8-propinas-aparte"></div>
+            </div>
+          </div>
+          <p class="ayuda">El total es la suma de los días elegidos. Las ventas de cada día no se confirman por separado.</p>
+        </section>
+
         <div class="bf-confirmar-grid">
-          <section class="tarjeta bf-confirmar-resumen" aria-labelledby="t-confirmar-resumen">
-            <p class="label">/ Lo que vas a confirmar :</p>
-            <h3 id="t-confirmar-resumen"><strong><span data-dato="dias-listos">22</span> días listos</strong></h3>
-            <p class="bf-cifra-grande"><strong data-dato="dias-listos">22</strong><span>días</span></p>
-            <dl class="bf-resumen-lineas">
-              <div><dt>Ventas</dt><dd><span data-dato="ventas-listos">332</span></dd></div>
-              <div><dt>Total</dt><dd><strong data-dato="total-listos">$ 0,00</strong></dd></div>
-              <div><dt>Asientos</dt><dd><span data-dato="dias-listos">22</span> · uno por día</dd></div>
-            </dl>
-            <p class="ayuda">El total es la suma de los <span data-dato="dias-listos">22</span> días. Las ventas de cada día no se confirman por separado.</p>
+          <section class="tarjeta bf8-dias" aria-labelledby="t-bf8-dias">
+            <div class="bf-tabla-cab">
+              <div>
+                <p class="label">/ Días elegidos :</p>
+                <h3 id="t-bf8-dias">Días a la vista</h3>
+              </div>
+              <span class="etiqueta" id="bf8-badge">10 días a la vista · 22 seleccionados</span>
+            </div>
+            <div class="tabla-scroll">
+              <table class="tabla bf-tabla tabla-movil">
+                <thead>
+                  <tr>
+                    <th class="bf-col-check"><span class="sr">Elegir</span></th>
+                    <th>Día</th>
+                    <th class="num">Ventas</th>
+                    <th class="num">Total</th>
+                  </tr>
+                </thead>
+                <tbody id="bf8-dias-filas"></tbody>
+              </table>
+            </div>
+            <p class="ayuda">Podés destildar días a la vista o volver a la bandeja para cambiar los demás.</p>
           </section>
 
           <section class="tarjeta bf-confirmar-visible" aria-labelledby="t-confirmar-visible">
-            <p class="label">/ Días que no están a la vista :</p>
-            <h3 id="t-confirmar-visible">Incluye <span data-dato="dias-ocultos">12</span> días que no están en esta página</h3>
-            <p class="ayuda">En esta página se ven 10 días de los <span data-dato="dias-listos">22</span> seleccionados. Si confirmás, también se aprueban los <span data-dato="dias-ocultos">12</span> días que no ves.</p>
-            <div class="aviso aviso-fuego bf-aviso-ocultos">
-              <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
-              <div>
-                <p>Se van a confirmar días que no están a la vista. Revisá el total antes de dar el sí.</p>
-              </div>
-            </div>
-            <label class="bf-check">
-              <input type="checkbox" checked>
-              <span>Sí, confirmo también los <span data-dato="dias-ocultos">12</span> días que no están a la vista.</span>
-            </label>
-            <div class="acciones-resultado">
+            <div id="bf8-ocultos"></div>
+            <div class="acciones-resultado bf8-acciones">
               <button class="btn btn-sec" type="button" data-ir="2">Volver a la bandeja</button>
-              <button class="btn btn-fuego" type="button" data-ir="9"><span>Confirmar <span data-dato="dias-listos">22</span> días</span></button>
+              <button class="btn btn-fuego" type="button" id="bf8-confirmar" data-confirmar-dias="8" disabled>Confirmar <span id="bf8-confirmar-dias">22</span> días</button>
             </div>
           </section>
         </div>
@@ -665,35 +714,36 @@
           <div>
             <p class="migaja">/ Bandeja · Confirmar días :</p>
             <h2 class="pantalla-titulo" id="t-9">Resultado de la confirmación</h2>
-            <p class="panel-bajada">Se confirmaron <strong><span data-dato="dias-listos">22</span> días</strong>. Los días con algo pendiente siguen en la bandeja.</p>
+            <p class="panel-bajada" id="bf9-bajada">Se confirmaron 22 días. Los días con algo pendiente siguen en la bandeja.</p>
           </div>
         </header>
 
         <section class="aviso aviso-ok bf-resultado-ok" aria-labelledby="t-res-ok">
           <svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>
           <div>
-            <h3 id="t-res-ok">Se confirmaron <span data-dato="dias-listos">22</span> días</h3>
-            <p><strong><span data-dato="ventas-listos">332</span> ventas</strong> · <strong><span data-dato="total-listos">$ 0,00</span></strong>. Se creó un asiento resumen por cada día confirmado.</p>
+            <h3 id="t-res-ok"><span id="bf9-titulo">Se confirmaron 22 días</span></h3>
+            <p><strong id="bf9-aviso-ventas">332 ventas</strong> · <strong id="bf9-aviso-total">$ 1.435.114,83</strong>. Se creó un asiento resumen por cada día confirmado.</p>
           </div>
         </section>
 
         <div class="bf-resultado-grid">
           <section class="tarjeta bf-resultado-bloque" aria-labelledby="t-resultado-ok">
             <p class="label">/ Confirmados :</p>
-            <p class="bf-cifra-grande" id="t-resultado-ok"><strong data-dato="dias-listos">22</strong><span>días</span></p>
-            <p class="ayuda"><span data-dato="ventas-listos">332</span> ventas confirmadas en <span data-dato="dias-listos">22</span> asientos resumen. Nada de esto se repite al reimportar.</p>
+            <p class="bf-cifra-grande" id="t-resultado-ok"><strong id="bf9-conf-dias">22</strong><span>días</span></p>
+            <p class="ayuda" id="bf9-conf-ayuda">332 ventas confirmadas en 22 asientos resumen. Nada de esto se repite al reimportar.</p>
           </section>
           <section class="tarjeta bf-resultado-bloque" aria-labelledby="t-resultado-no">
             <p class="label">/ No se confirmaron :</p>
-            <p class="bf-cifra-grande" id="t-resultado-no"><strong data-dato="dias-frenados">8</strong><span>días</span></p>
-            <p class="ayuda"><span data-dato="ventas-frenados">98</span> ventas siguen en la bandeja. Cada motivo dice cuántos días y ventas frena.</p>
+            <p class="bf-cifra-grande" id="t-resultado-no"><strong id="bf9-noconf-dias">8</strong><span>días</span></p>
+            <p class="ayuda" id="bf9-noconf-ayuda">98 ventas siguen en la bandeja. Cada motivo dice cuántos días y ventas frena.</p>
             <ul class="bf-resultado-motivos" id="bf-resultado-motivos"></ul>
+            <p class="ayuda" id="bf9-otras">Además siguen en la bandeja los 8 gastos y el movimiento de caja, como hoy.</p>
           </section>
         </div>
 
         <div class="acciones-resultado">
           <button class="btn btn-sec" type="button" data-ir="4">Ver lo frenado</button>
-          <button class="btn btn-tinta" type="button" data-ir="2">Volver a la bandeja</button>
+          <button class="btn btn-ink" type="button" data-ir="2">Volver a la bandeja</button>
         </div>
       </section>
 
@@ -703,7 +753,7 @@
           <div>
             <p class="migaja">/ Bandeja · Celular :</p>
             <h2 class="pantalla-titulo" id="t-10">Celular (375 px)</h2>
-            <p class="panel-bajada">La bandeja agrupada y la confirmación se ven igual en el celular, sin desborde.</p>
+            <p class="panel-bajada">La bandeja agrupada y la confirmación se ven igual en el celular, con casillas para elegir días y los mismos totales.</p>
           </div>
         </header>
         <div class="bf-celulares">

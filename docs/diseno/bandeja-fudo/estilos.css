@@ -2196,3 +2196,268 @@ button.menu-subitem {
   .bf-celular-marco { max-inline-size: 375px; }
   .bf-movil-resumen { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* =====================================================================
+   Corrección de revisión · Bandeja de Fudo y Configuración de Fudo
+   Selección, propinas, desvío, cuentas reales y totales antes del sí.
+   ===================================================================== */
+.etiqueta { gap: 4px; }
+.bf-monto {
+  color: var(--ink);
+  font: 500 12.5px/17px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---- Resto de la bandeja: gastos y movimientos de caja ---- */
+.bf-otras-propuestas { display: grid; gap: 8px; }
+.bf-otras-lista, .bf-lista-simple { list-style: none; margin: 4px 0 0; padding: 0; display: grid; }
+.bf-otras-lista li, .bf-lista-simple li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.bf-otras-lista li:first-child, .bf-lista-simple li:first-child { border-top: 0; padding-top: 0; }
+.bf-otras-lista li > div, .bf-lista-simple li > div { display: grid; gap: 2px; min-inline-size: 0; }
+.bf-otras-lista strong, .bf-lista-simple strong { color: var(--ink); font: 500 13px/18px var(--font-sans); }
+.bf-otras-lista span, .bf-lista-simple span { color: var(--ink-muted); font: 400 12px/17px var(--font-sans); overflow-wrap: anywhere; }
+
+/* ---- Configuración de Fudo: editar medios asignados ---- */
+.bf-medios-lista > li > .bf-medio-derecha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-inline-size: 0;
+}
+.bf-medios-lista > li > .bf-medio-derecha .etiqueta { color: var(--ink); }
+.bf-medios-lista .bf-medio-editando {
+  display: grid !important;
+  gap: 10px;
+  inline-size: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--piedra);
+}
+.bf-config-cab { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 14px; }
+.bf-config-cab > div { display: grid; gap: 2px; min-inline-size: 0; }
+.bf-config-cab strong { color: var(--ink); font: 500 13.5px/19px var(--font-sans); }
+.bf-config-cab > div > span { color: var(--ink-muted); font: 400 12px/17px var(--font-sans); overflow-wrap: anywhere; }
+.bf-medio-editando .bf-campos-inline { inline-size: 100%; }
+.bf-config-nota-guardar { margin: 0; }
+.bf-config-acciones { margin-top: 0; }
+.bf-config-pie { justify-content: flex-start; }
+.bf-aviso-disponible {
+  display: grid;
+  gap: 3px;
+  margin-top: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--negativo);
+  border-radius: var(--radius-sm);
+  background: var(--piedra-raised);
+  color: var(--ink);
+  font: 400 12.5px/18px var(--font-sans);
+}
+.bf-aviso-disponible strong { color: var(--ink); font-weight: 500; }
+.bf-aviso-disponible span { color: var(--ink-muted); }
+
+/* ---- Desvío de Mercado Pago: aviso, no error ---- */
+.bf-dia-desvio { display: grid; gap: 10px; border-left: 4px solid var(--fuego-text); }
+.bf-aviso-desvio { margin: 0; }
+.bf-aviso-desvio strong { display: block; }
+.bf-desvio-lista { display: grid; gap: 10px; }
+.bf-desvio-dia {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--piedra);
+}
+.bf-desvio-cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.bf-desvio-cab strong { color: var(--ink); font: 500 13px/18px var(--font-sans); }
+.bf-desvio-cab span { color: var(--ink-muted); font: 500 10px/14px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; }
+.bf-desvio-lineas { margin: 0; display: grid; }
+.bf-desvio-lineas div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.bf-desvio-lineas div:first-child { border-top: 0; padding-top: 0; }
+.bf-desvio-lineas dt { color: var(--ink-muted); font: 400 12px/17px var(--font-sans); }
+.bf-desvio-lineas dd {
+  margin: 0;
+  color: var(--ink);
+  font: 500 12px/17px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.bf-desvio-acciones { align-items: center; }
+.bf-confirmar-desvio {
+  display: grid;
+  gap: 8px;
+  flex: 1 1 100%;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--piedra-raised);
+}
+
+/* ---- Propinas: grupo, aparte y efectivo ---- */
+.bf-propina-no-registra {
+  display: block;
+  margin-top: 1px;
+  color: var(--ink-muted);
+  font: 500 9px/12px var(--font-mono);
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.bf-propinas-seccion { display: grid; gap: 8px; }
+.bf-propinas-fija { color: var(--ink); font-weight: 500; }
+.bf-opcion:has(input:checked) { border-color: var(--ink); background: var(--piedra-raised); }
+.bf-propinas-aparte-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.bf-propinas-aparte, .bf-propinas-efectivo { display: grid; gap: 8px; align-content: start; }
+.bf-propinas-cab { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 12px; }
+.bf-propinas-cab .label { margin: 0 0 2px; }
+.bf-propinas-cab h3 { margin: 0; }
+.bf-propinas-efectivo h3 { color: var(--ink); }
+
+/* ---- Confirmar: resumen B4 antes del sí ---- */
+.bf8-resumen { display: grid; gap: 10px; }
+.bf8-resumen h3 { margin: 0; }
+.bf8-cifras {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.bf8-cifra { display: grid; gap: 3px; align-content: start; min-inline-size: 0; }
+.bf8-cifra .label { margin: 0; }
+.bf8-num {
+  margin: 0;
+  color: var(--ink);
+  font: 500 20px/24px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bf8-num-total { font-size: clamp(15px, 1.5vw, 21px); }
+.bf8-small { color: var(--ink-muted); font: 400 11px/15px var(--font-sans); }
+.bf8-desgloses {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.bf8-bloque { display: grid; gap: 6px; align-content: start; min-inline-size: 0; }
+.bf8-bloque .label { margin: 0; }
+.bf-desglose-lista { list-style: none; margin: 0; padding: 0; display: grid; }
+.bf-desglose-lista li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.bf-desglose-lista li:first-child { border-top: 0; padding-top: 0; }
+.bf-desglose-lista li > div { display: grid; gap: 1px; min-inline-size: 0; }
+.bf-desglose-lista strong { color: var(--ink); font: 500 12px/17px var(--font-sans); }
+.bf-desglose-lista span { color: var(--ink-muted); font: 400 11px/15px var(--font-sans); overflow-wrap: anywhere; }
+.bf-desglose-lista .bf-monto { flex: none; }
+.bf-desglose-vacio { color: var(--ink-muted); font: 400 12px/17px var(--font-sans); }
+.bf-propinas-aparte {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.bf-propinas-aparte .label { margin: 0; }
+.bf-propinas-aparte-monto {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--ink);
+  font: 500 13px/18px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.bf-propinas-aparte-monto span { color: var(--ink-muted); font: 400 12px/17px var(--font-sans); }
+.bf-propinas-aparte .ayuda { margin: 0; font-size: 12px; line-height: 17px; }
+.bf8-dias { display: grid; gap: 8px; align-content: start; }
+.bf-confirmar-visible { display: grid; gap: 10px; align-content: start; }
+.bf-confirmar-visible h3 { margin: 0; }
+.bf8-acciones { margin-top: 2px; }
+
+/* ---- Celular 375: casillas y totales B4 ---- */
+.bf-movil-check-todos {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--piedra-raised);
+  color: var(--ink);
+  font: 500 11.5px/16px var(--font-sans);
+  cursor: pointer;
+}
+.bf-movil-check-todos input, .bf-movil-dia-check input {
+  inline-size: 18px;
+  block-size: 18px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--fuego-text);
+}
+.bf-movil-dia-check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.bf-movil-dia-check .bf-movil-dia-cab { flex: 1 1 auto; min-inline-size: 0; }
+.bf-movil-dia-check .bf-movil-dia-cab span { white-space: nowrap; }
+.bf-movil-totales { gap: 5px; }
+.bf-movil-titulo { margin: 0; color: var(--ink); font: 500 14px/19px var(--font-sans); }
+.bf-movil-lineas div { padding: 5px 0; }
+.bf-movil-lineas dt { font-size: 11px; line-height: 15px; }
+.bf-movil-lineas dd { font-size: 11.5px; line-height: 15px; white-space: nowrap; }
+.bf-movil-bloque { align-content: start; }
+.bf-movil-bloque .label { margin: 0 0 3px; }
+.bf-movil-subtitulo { margin: 0 0 5px; color: var(--ink); font: 500 12.5px/17px var(--font-sans); }
+.bf-desglose-movil li { padding: 5px 0; gap: 6px 8px; }
+.bf-desglose-movil strong { font-size: 11px; line-height: 15px; }
+.bf-desglose-movil span { font-size: 9.5px; line-height: 13px; }
+.bf-desglose-movil .bf-monto { font-size: 10.5px; line-height: 15px; font-variant-numeric: tabular-nums; }
+.bf-movil-bloque .ayuda { margin-top: 0; font-size: 11px; line-height: 15px; }
+.bf-movil-bloque .bf-aviso-ocultos { padding: 8px 9px; }
+.bf-movil-bloque .bf-aviso-ocultos p { font-size: 11px; line-height: 15px; }
+.bf-movil-bloque .bf-check { padding: 8px 9px; font-size: 11.5px; line-height: 16px; }
+.bf-movil-ayuda { margin: 0; font-size: 11.5px; line-height: 16px; }
+.bf-movil-bloque .bf-propinas-aparte { margin-top: 0; padding-top: 0; border-top: 0; }
+.bf-movil-bloque .bf-propinas-aparte-monto { font-size: 11.5px; line-height: 16px; }
+.bf-movil-bloque .bf-propinas-aparte-monto span { font-size: 11px; line-height: 15px; }
+.bf-movil-acciones .btn { white-space: nowrap; }
+
+@media (max-width: 900px) {
+  .bf8-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bf8-desgloses, .bf-propinas-aparte-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 680px) {
+  .bf8-cifras { grid-template-columns: minmax(0, 1fr); }
+}
