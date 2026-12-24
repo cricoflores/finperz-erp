@@ -18,7 +18,7 @@ Abrí `index.html` en el navegador. No necesita servidor ni internet: el CSS, el
 
 ## Decisión de ubicación: «Mis finanzas»
 
-**Una sola ubicación: la cabecera de la app, al lado de «Salir» y del cambio de tema.** Queda en el flujo normal de la página, visible sin abrir el menú y sin flotar sobre el contenido, tanto en computadora como a 375 px. Es un espacio personal, no una pantalla del negocio, por eso no va dentro del menú del libro. Se mantiene oculta en ingreso, segundo factor y la propia pantalla de Mis finanzas, igual que hoy. En el celular los controles de la cabecera se compactan para entrar en una fila.
+**Una sola ubicación: la cabecera de la app, al lado de «Salir» y del cambio de tema.** Queda en el flujo normal de la página, visible sin abrir el menú y sin flotar sobre el contenido, tanto en computadora como a 375 px. Es un espacio personal, no una pantalla del negocio, por eso no va dentro del menú del libro. Se mantiene oculta en ingreso, segundo factor y la propia pantalla de Mis finanzas, igual que hoy. En el celular los controles de la cabecera se compactan para entrar en una fila con botones de 44 px de alto; si a 320 px no entran, pasan juntos a una segunda fila.
 
 ## Plan de cuentas
 
@@ -29,5 +29,5 @@ Abrí `index.html` en el navegador. No necesita servidor ni internet: el CSS, el
 
 - **Datos inventados:** negocio Café Ejemplo y mes noviembre de 2026. Los códigos y nombres del plan base son los del ejemplo del repo; las dos cuentas propias (`4.1.50 Talleres y cursos` y `5.3.50 Alquiler de depósito`) son inventadas.
 - **Qué no hace:** no navega a pantallas reales ni cambia datos; los botones de la app muestran una nota de que abren la pantalla de siempre. No incluye diálogos de detalle/alta del Plan de cuentas ni la importación real. No se programó ninguna pantalla de producto.
-- **Revisada en Chromium** a 1280 px y 375 px, en claro y oscuro, todos los estados, con teclado (abrir y cerrar «Qué cambió» con Enter y Escape) y sin desborde horizontal. No se probó en Firefox, Safari ni dispositivo real.
+- **Revisada en Chromium** a 1280, 375 y 320 px, en claro y oscuro, todos los estados, con teclado (abrir y cerrar «Qué cambió» con Enter y Escape) y sin desborde horizontal. No se probó en Firefox, Safari ni dispositivo real.
 - **Fuentes:** las mismas locales de las maquetas anteriores (Geist Variable, Geist Mono Variable y Archivo 800; licencia SIL OFL 1.1, ver `fuentes/LEEME.txt`).

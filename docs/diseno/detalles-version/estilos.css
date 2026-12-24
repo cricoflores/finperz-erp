@@ -1558,11 +1558,11 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 }
 .dispositivo-celular .marco { padding: 16px; }
 .es-movil .panel { padding: 24px; }
-.es-movil .cabecera { gap: 8px; }
+.es-movil .cabecera { gap: 8px; flex-wrap: wrap; row-gap: 8px; }
 .es-movil .marca { font-size: 1.6rem; }
-.es-movil .cabecera-cuenta { gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.es-movil .cabecera-cuenta { gap: 6px; flex-wrap: nowrap; justify-content: flex-end; margin-inline-start: auto; }
 .es-movil .cabecera-cuenta .boton { min-block-size: 44px; padding: 4px 9px; font-size: .8125rem; }
-.es-movil .cabecera-cuenta .selector-de-tema { flex-basis: 38px; inline-size: 38px; block-size: 38px; }
+.es-movil .cabecera-cuenta .selector-de-tema { flex-basis: 44px; inline-size: 44px; block-size: 44px; }
 .es-movil .disposicion-libro { grid-template-columns: minmax(0, 1fr); }
 .es-movil .columna-menu { grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2); }
 .es-movil .selector-empresa, .es-movil .menu-lateral { display: contents; }
@@ -1742,11 +1742,11 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
   .recorrido-maqueta button { min-block-size: 34px; padding: 3px 10px; font-size: .75rem; }
   .pagina-maqueta { padding: 0 12px 24px; }
   .pagina-maqueta .marco--recorrido .panel { padding: 24px; }
-  .cabecera { gap: 8px; }
+  .cabecera { gap: 8px; flex-wrap: wrap; row-gap: 8px; }
   .marca { font-size: 1.6rem; }
-  .cabecera-cuenta { gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .cabecera-cuenta { gap: 6px; flex-wrap: nowrap; justify-content: flex-end; margin-inline-start: auto; }
   .cabecera-cuenta .boton { min-block-size: 44px; padding: 4px 9px; font-size: .8125rem; }
-  .cabecera-cuenta .selector-de-tema { flex-basis: 38px; inline-size: 38px; block-size: 38px; }
+  .cabecera-cuenta .selector-de-tema { flex-basis: 44px; inline-size: 44px; block-size: 44px; }
   .cambio-cabecera { padding: 16px 16px 12px; }
   .cambio-lista { padding: 4px 16px 6px; }
   .cambio-pie { padding: 12px 16px 14px; }

@@ -97,7 +97,8 @@
     ] },
     { id: "conectores", titulo: "Conectores", descripcion: "Conexiones automáticas con clave",
       aviso: "Todavía sin conexiones automáticas · llega en R2", nodos: [
-        { clave: "ia", etiqueta: "Inteligencia artificial", icono: "ia", proximo: true }
+        { grupo: "ia", clave: "ia", etiqueta: "Inteligencia artificial", icono: "ia", proximo: true,
+          texto: "Todavía no hay ninguna conexión de este tipo." }
       ] },
     { id: "agentes", titulo: "Agentes", sinTituloMenu: true, nodos: [
       { clave: "agentes", etiqueta: "Agentes", icono: "agentes", proximo: true }
@@ -120,6 +121,7 @@
   // ---------- Estado de la maqueta ----------
   var estado = 1;
   var ignorarCierreDialogo = false;
+  var botonCambio = null;
   var planEstado = { busqueda: "", verInactivas: false, plegados: {} };
   var planCuentas = [];
 
@@ -204,10 +206,18 @@
         "<span>" + esc(nodo.etiqueta) + "</span></a>";
     }
     function renderGrupo(grupo) {
-      var id = "menu-" + sufijo + "-" + grupo.grupo;
-      var hijos = grupo.hijos.map(function (h) { return "<li>" + renderItem(h, true) + "</li>"; }).join("");
-      return '<li><button type="button" class="menu-lateral-item menu-lateral-toggle" aria-expanded="false" aria-controls="' + esc(id) + '">' +
-        icono(grupo.icono) + "<span>" + esc(grupo.etiqueta) + "</span>" + ICO_FLECHA_MENU +
+      var clave = grupo.grupo || grupo.clave;
+      var id = "menu-" + sufijo + "-" + clave;
+      var hijos = grupo.hijos && grupo.hijos.length
+        ? grupo.hijos.map(function (h) { return "<li>" + renderItem(h, true) + "</li>"; }).join("")
+        : (grupo.texto ? '<li class="menu-lateral-aviso">' + esc(grupo.texto) + "</li>" : "");
+      var marca = grupo.proximo
+        ? '<span class="solo-lectura">, no disponible todavía</span><span class="menu-lateral-proximo-marca" aria-hidden="true">Próximo</span>'
+        : "";
+      return '<li><button type="button" class="menu-lateral-item menu-lateral-toggle' + (grupo.proximo ? " menu-lateral-proximo" : "") + '"' +
+        (grupo.proximo ? ' data-proximo="true"' : "") +
+        ' aria-expanded="false" aria-controls="' + esc(id) + '">' +
+        icono(grupo.icono) + "<span>" + esc(grupo.etiqueta) + "</span>" + marca + ICO_FLECHA_MENU +
         "</button>" +
         '<ul id="' + esc(id) + '" class="menu-lateral-subnivel" hidden>' + hijos + "</ul></li>";
     }
@@ -550,9 +560,10 @@
       else boton.removeAttribute("aria-current");
     });
   }
-  function abrirDialogo() {
+  function abrirDialogo(disparador) {
     var dialogo = $("#cambio-dialogo");
     if (!dialogo) return;
+    if (disparador) botonCambio = disparador;
     dialogo.classList.toggle("cambio-dialogo--movil", estado === 3);
     if (!dialogo.open) {
       if (typeof dialogo.showModal === "function") dialogo.showModal();
@@ -561,6 +572,8 @@
   }
   function cerrarDialogo() {
     var dialogo = $("#cambio-dialogo");
+    var disparador = botonCambio;
+    botonCambio = null;
     if (dialogo && dialogo.open) {
       ignorarCierreDialogo = true;
       dialogo.close();
@@ -573,12 +586,19 @@
       actualizarRecorrido();
       var abrir = $("[data-abrir-cambio]");
       if (abrir) abrir.focus();
+      return;
+    }
+    if (disparador && document.contains(disparador)) disparador.focus();
+    else {
+      var actual = $("[data-abrir-cambio]");
+      if (actual) actual.focus();
     }
   }
   function irA(n) {
     var dialogo = $("#cambio-dialogo");
     if (dialogo && dialogo.open) {
       ignorarCierreDialogo = true;
+      botonCambio = null;
       dialogo.close();
       ignorarCierreDialogo = false;
     }
@@ -643,7 +663,7 @@
         if (location.hash !== "#2") history.replaceState(null, "", "#2");
         irA(2);
       } else {
-        abrirDialogo();
+        abrirDialogo(abrirCambio);
       }
       return;
     }
@@ -728,6 +748,8 @@
 
   document.addEventListener("keydown", function (evento) {
     if (evento.key !== "Escape") return;
+    var dialogo = $("#cambio-dialogo");
+    if (dialogo && dialogo.open) return;
     var abiertoSelector = $(".selector-actual[aria-expanded='true']");
     if (abiertoSelector) {
       var cont = abiertoSelector.closest(".selector-empresa");
