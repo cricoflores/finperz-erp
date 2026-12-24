@@ -334,6 +334,9 @@ const filaFudoImportada = z.strictObject({
   detalle: z.record(z.string(), z.union([z.string(), z.boolean()]).nullable()),
   requiere_ia: z.boolean(),
   cancelado: z.boolean().optional(),
+  // Los pone el lector; solo la base sabe si la fila es anterior al inicio del libro (#331).
+  error_formato: z.string().trim().min(1).max(300).optional(),
+  importe_ilegible: z.boolean().optional(),
 });
 
 const datosComando = {
@@ -2313,6 +2316,7 @@ function filaImportacionFudo(m: MovimientoFudo, cancelado: boolean) {
       ...(m.pagoId ? { pago_id: m.pagoId } : {}),
     },
     requiere_ia: m.requiereIa,
+    ...(m.errorFormato ? { error_formato: m.errorFormato, importe_ilegible: m.importeIlegible ?? false } : {}),
   };
 }
 
@@ -2337,21 +2341,28 @@ export async function importarFudo(usuario: ActorOperacion, clave: unknown, entr
     filas: resumen.movimientos.map((m) => filaImportacionFudo(m, false)),
     cancelados: resumen.cancelados.map((m) => filaImportacionFudo(m, true)),
   });
-  const diasRechazados = (respuesta as { dias_rechazados?: { fecha: string }[] }).dias_rechazados ?? [];
-  const fechasRechazadas = new Set(diasRechazados.map((dia) => dia.fecha));
+  const datos = respuesta as {
+    dias_rechazados?: { fecha: string }[];
+    dias_anteriores_inicio?: { fecha: string; renglones: number; motivo: string; entradas_centavos: string; salidas_centavos: string }[];
+    filas_anteriores_inicio?: number;
+    filas_sin_importe_legible?: number;
+    ya_importadas?: number;
+    pagos_no_coinciden?: { fecha: string; anterior_inicio?: boolean; [dato: string]: unknown }[];
+    total_propinas_centavos?: string;
+  };
+  const { dias_rechazados: diasRechazados = [], dias_anteriores_inicio: diasAnteriores = [], pagos_no_coinciden: noCoinciden = [] } = datos;
+  const fechasRechazadas = new Set([...diasRechazados, ...diasAnteriores, ...noCoinciden.filter((pago) => pago.anterior_inicio)].map(({ fecha }) => fecha));
   const mesesArchivo = [...new Set(resumen.movimientos
     .filter((m) => !fechasRechazadas.has(m.fecha))
     .map((m) => m.fecha.slice(0, 7)))].sort();
-  const datos = respuesta as {
-    ya_importadas?: number;
-    pagos_no_coinciden?: Record<string, unknown>[];
-    total_propinas_centavos?: string;
-  };
   return {
     ...respuesta,
     meses_archivo: mesesArchivo,
+    dias_anteriores_inicio: diasAnteriores,
+    filas_anteriores_inicio: datos.filas_anteriores_inicio ?? 0,
+    filas_sin_importe_legible: datos.filas_sin_importe_legible ?? 0,
     ya_importadas: datos.ya_importadas ?? 0,
-    pagos_no_coinciden: datos.pagos_no_coinciden ?? [],
+    pagos_no_coinciden: noCoinciden,
     medios_detectados: [...resumen.mediosDetectados],
     ventas_canceladas_omitidas: resumen.ventasCanceladasOmitidas,
     cortesias_omitidas: resumen.cortesiasOmitidas,

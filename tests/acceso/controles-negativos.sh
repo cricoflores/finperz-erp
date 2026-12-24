@@ -160,4 +160,5 @@ probar_control fudo-pasos-solo-lectura '310 · Con solo ver' 'Sin permiso para c
 probar_control fudo-pasos-salteo-ya-importado '310 · Saltear algo ya importado' 'Saltear Ventas ya importadas para el mes no avisa que faltan.'
 probar_control fudo-pasos-archivo-equivocado '310 · Un archivo equivocado' 'El archivo de otro paso dice en cuál va.'
 probar_control fudo-pasos-clave-nueva '310 · Si se corta la conexión' 'Reintentar tras un corte devuelve la misma importación.'
+probar_control fudo-anteriores-sin-aviso '331 · Un archivo mixto' 'Lo anterior al inicio se avisa en su propia sección.'
 comprobar_arbol_limpio

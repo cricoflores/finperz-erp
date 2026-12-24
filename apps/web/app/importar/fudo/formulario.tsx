@@ -17,7 +17,7 @@ type Vista =
 
 const NADA_SE_ANOTA = 'Nada se anota en el libro diario hasta confirmarlo en la bandeja.';
 const NO_SE_GUARDA = 'El avance de los pasos no se guarda: si salís, lo importado queda en la bandeja y el recorrido empieza de nuevo.';
-const MARCAS = { pendiente: '', hecho: 'Hecho', salteado: 'Salteado', cerrado: 'No entró' } as const;
+const MARCAS = { pendiente: '', hecho: 'Hecho', salteado: 'Salteado', cerrado: 'No entró', anterior: 'No entró' } as const;
 const vacio: AvancePaso = { cargas: [], salteado: false };
 
 function BarraDePasos({ avance, actual }: { avance: AvancePaso[]; actual: Paso | null }) {

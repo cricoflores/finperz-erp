@@ -9,6 +9,9 @@ export type FormatoFudo = 'fudo_ventas' | 'fudo_gastos' | 'fudo_movimientos_caja
 
 export type DiaRechazado = { fecha: string; renglones: number; motivo: string };
 
+/** Filas de antes del inicio del libro: no entran porque ya están en los saldos de apertura (#331). */
+export type DiaAnterior = DiaRechazado & { entradas_centavos: string; salidas_centavos: string };
+
 export type PagoNoCoincide = {
   formato: string;
   tipo: string | null;
@@ -18,6 +21,9 @@ export type PagoNoCoincide = {
   medio_pago: string | null;
   importe_centavos: string;
   cancelado: boolean;
+  /** Ya estaba en el libro y ahora viene con fecha anterior al inicio (#331). */
+  anterior_inicio?: boolean;
+  importe_ilegible?: boolean;
 };
 
 export type ResultadoImportacionFudo = {
@@ -30,6 +36,9 @@ export type ResultadoImportacionFudo = {
   repetida: boolean;
   aviso?: string;
   dias_rechazados: DiaRechazado[];
+  dias_anteriores_inicio: DiaAnterior[];
+  filas_anteriores_inicio: number;
+  filas_sin_importe_legible: number;
   medios_pendientes: string[];
   meses_archivo: string[];
   ventas_canceladas_omitidas: number;

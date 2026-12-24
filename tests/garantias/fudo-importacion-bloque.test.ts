@@ -540,8 +540,11 @@ test('guardas · triggers activos, rechazos y cuentas desactivadas', async () =>
   };
   const [{ fecha_arranque: arranque }] = await conPostgres((bd) => bd<{ fecha_arranque: string }[]>`
     select to_char(fecha_arranque, 'DD/MM/YYYY') as fecha_arranque from public.libros where id = ${libro.libroId}`);
-  expect(await rechazo(dueno, libro.libroId, datos({ fecha: '2020-01-01' }))).toMatchObject({
-    code: 'FZ400', message: `Línea 2: la fecha es anterior al inicio del libro (${arranque}).`,
+  // Desde #331 las filas anteriores se saltean antes; el importador en bloque conserva su guarda si una le llegara igual.
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: dueno.id, role: 'authenticated', aal: 'aal2', actor_tipo: 'persona', canal: 'api' })}, true)`;
+    await expect(tx`select finperz_privado.importar_fudo_en_libro_bloqueado(${libro.libroId}::uuid, ${JSON.stringify(datos({ fecha: '2020-01-01' }))}::text::jsonb)`)
+      .rejects.toMatchObject({ code: 'FZ400', message: `Línea 2: la fecha es anterior al inicio del libro (${arranque}).` });
   });
   expect(await rechazo(dueno, libro.libroId, datos({ importe: '0' }))).toMatchObject({
     code: 'FZ400', message: 'Línea 2: el importe no es válido.',

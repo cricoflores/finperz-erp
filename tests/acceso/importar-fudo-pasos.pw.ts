@@ -497,3 +497,134 @@ test('310 · Cambiar de empresa empieza el recorrido de nuevo', async ({ page })
   await expect(page.getByRole('heading', { name: 'Paso 2 · Gastos' })).toHaveCount(0);
   await expect(page.getByText('Ventas quedó salteado.')).toHaveCount(0);
 });
+
+// #331: lo anterior al inicio del libro se saltea y se avisa aparte del mes cerrado.
+const anteriores = (page: Page) => resultado(page).getByRole('status').filter({ has: page.getByRole('heading', { name: /al inicio del libro\.$/ }) });
+const CUBIERTAS = 'Las filas anteriores al inicio del libro no se importaron: quedan cubiertas por los saldos de apertura.';
+const importaciones = (libro: string) => conPostgres(async (bd) =>
+  (await bd<{ n: number }[]>`select count(*)::integer as n from public.importaciones where libro_id = ${libro}`)[0].n);
+async function revisarAnteriores(page: Page, info: TestInfo, nombre: string) {
+  await revisar(page, info, nombre);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.screenshot({ path: info.outputPath(`${nombre}-375-claro.png`), animations: 'disabled', fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+}
+async function libroExcel(nombre: string, hojas: Record<string, string[][]>) {
+  const { default: ExcelJS } = await import('exceljs');
+  const libro = new ExcelJS.Workbook();
+  for (const [hoja, renglones] of Object.entries(hojas)) libro.addWorksheet(hoja).addRows(renglones);
+  return xlsx(nombre, new Uint8Array(await libro.xlsx.writeBuffer()));
+}
+
+test('331 · Un archivo mixto entra desde el inicio del libro y avisa aparte lo anterior', async ({ page }, info) => {
+  test.setTimeout(240_000);
+  const { libro, pendientes } = await preparar(page);
+  const ventas = xlsx('ventas-octubre-noviembre.xlsx', await fudoVentasConMesCerrado());
+  await abrir(page, libro);
+  await subir(page, 'Ventas', ventas, 1);
+  await titulo(page, 'Ventas: quedaron en la bandeja');
+  await expect(anteriores(page), 'Lo anterior al inicio se avisa en su propia sección.').toHaveCount(1);
+  await expect(anteriores(page).getByRole('heading')).toHaveText('No importamos 2 filas de 2 días anteriores al inicio del libro.');
+  await expect(anteriores(page)).toContainText(/Quedan cubiertas por los saldos de apertura\. Total: \$\s11\.000,00\./);
+  await expect(anteriores(page).locator('tbody tr')).toHaveText([
+    /^30\/10\/2026\s*1\s*\$\s5\.000,00\s*Anterior al inicio del libro \(01\/11\/2026\)$/, /^31\/10\/2026\s*1\s*\$\s6\.000,00\s*Anterior al inicio/,
+  ]);
+  await expect(resultado(page)).toContainText('2 filas del 30/10 y 31/10 son anteriores al inicio del libro: quedan cubiertas por los saldos de apertura.');
+  await expect(resultado(page)).not.toContainText(/cerrado|Rechazamos/);
+  await revisarAnteriores(page, info, '37-anteriores-en-parte');
+
+  // El mismo archivo otra vez conserva el aviso.
+  await boton(page, 'Volver a ventas').click();
+  await subir(page, 'Ventas', ventas, 0);
+  await expect(resultado(page)).toContainText('Este archivo ya se importó.');
+  await expect(anteriores(page).locator('tbody tr')).toHaveCount(2);
+  await revisar(page, info, '38-anteriores-repetido');
+
+  await boton(page, 'Seguir: gastos').click();
+  const gasto = (id: string, dia: string, importe: string) => [id, dia, 'Proveedor Ejemplo', 'Varios', 'Gasto inventado', 'Pagado', importe, 'No'];
+  await subir(page, 'Gastos', await libroExcel('gastos-mixto.xlsx', {
+    Gastos: [['Id', 'Fecha', 'Proveedor', 'Categoría', 'Comentario', 'Estado del pago', 'Importe', 'Cancelado'], gasto('G-1', '31/10/2026', '700,00'), gasto('G-2', '01/11/2026', '800,00')],
+    Pagos: [['Id. Gasto', 'Id. Pago', 'Fecha de pago', 'Importe', 'Medio de pago', 'De Caja', 'Cancelado'],
+      ['G-1', 'P-1', '31/10/2026', '700,00', 'Efectivo', 'No', 'No'], ['G-2', 'P-2', '01/11/2026', '800,00', 'Efectivo', 'No', 'No']],
+  }), 1);
+  await expect(anteriores(page)).toContainText(/No importamos 1 fila de 1 día anterior al inicio del libro\.\s*Queda cubierta por los saldos de apertura\. Total: \$\s700,00\./);
+  await boton(page, 'Seguir: movimientos de caja').click();
+  const caja = (id: string, dia: string, tipo: string, importe: string) => [id, dia, 'Caja Principal', tipo, importe, 'Movimiento inventado', 'No'];
+  await subir(page, 'Movimientos de caja', await libroExcel('caja-mixto.xlsx', { 'Movimientos de caja': [
+    ['Id', 'Fecha', 'Caja', 'Tipo', 'Monto', 'Comentario', 'Cancelado'],
+    caja('M-1', '30/10/2026', 'Ingreso', '1.500,00'), caja('M-2', '30/10/2026', 'Egreso', '400,00'), caja('M-3', '02/11/2026', 'Ingreso', '20,00'),
+  ] }), 1);
+  await expect(anteriores(page), 'En caja, lo que entró y lo que salió van por separado.').toContainText(/Entradas: \$\s1\.500,00\. Salidas: \$\s400,00\./);
+  await revisarAnteriores(page, info, '39-anteriores-movimientos');
+  await boton(page, 'Ver resumen final').click();
+  await expect(filas(page)).toHaveText([/Hecho\s*1 propuesta\s*Quedó afuera por ser anterior al inicio: 30\/10 y 31\/10\./,
+    /Hecho\s*1 propuesta\s*Quedó afuera por ser anterior al inicio: 31\/10\./, /Hecho\s*1 propuesta\s*Quedó afuera por ser anterior al inicio: 30\/10\./]);
+  await expect(page.locator('.fudo-info p')).toHaveText([CUBIERTAS]);
+  await expect(falta(page), 'No falta nada: lo anterior ya está en los saldos.').not.toContainText('no están en el libro');
+  await revisar(page, info, '40-resumen-anteriores');
+  expect(await pendientes()).toBe(3);
+});
+
+test('331 · Un archivo entero anterior al inicio avisa y no registra nada', async ({ page }, info) => {
+  test.setTimeout(240_000);
+  const { libro, pendientes } = await preparar(page, { arranque: '2026-12-01' });
+  await abrir(page, libro);
+  for (const [i, [paso, archivo]] of ([['Ventas', VENTAS], ['Gastos', GASTOS], ['Movimientos de caja', MOVIMIENTOS]] as const).entries()) {
+    await subir(page, paso, archivo, 0);
+    await titulo(page, `Paso ${i + 1} · ${paso}`);
+    await expect(resultado(page)).toContainText('Todas las filas del archivo son anteriores al inicio del libro (01/12/2026): quedan cubiertas por los saldos de apertura. No se creó ninguna propuesta.');
+    await expect(anteriores(page)).toHaveCount(1);
+    await expect(page.locator('main').getByRole('alert')).toHaveCount(0);
+    if (i === 0) await revisarAnteriores(page, info, '41-todo-anterior');
+    await boton(page, i === 2 ? 'Ver resumen final' : i === 0 ? 'Seguir: gastos' : 'Seguir: movimientos de caja').click();
+  }
+  await expect(filas(page)).toHaveText(Array(3).fill(/Anterior al inicio\s*0 propuestas/));
+  await expect(page.getByText('No se anotó nada de este archivo.')).toBeVisible();
+  await expect(page.locator('.fudo-info p')).toHaveText([CUBIERTAS]);
+  await revisar(page, info, '42-resumen-todo-anterior');
+  expect(await pendientes()).toBe(0);
+  expect(await importaciones(libro)).toBe(0);
+});
+
+test('331 · Con mes cerrado aparecen los dos avisos, cada uno con lo suyo', async ({ page }, info) => {
+  test.setTimeout(150_000);
+  const { libro, pendientes } = await preparar(page, { arranque: '2026-10-31' });
+  await cerrarMes(libro, '2026-10-01');
+  await abrir(page, libro);
+  await subir(page, 'Ventas', xlsx('ventas-octubre-noviembre.xlsx', await fudoVentasConMesCerrado()), 1);
+  await expect(anteriores(page).locator('tbody tr')).toHaveText([/^30\/10\/2026.*Anterior al inicio del libro \(31\/10\/2026\)$/]);
+  await expect(resultado(page).getByRole('alert')).toContainText('Rechazamos 1 día de períodos cerrados.');
+  await expect(resultado(page).getByRole('alert').locator('tbody tr')).toHaveText([/^31\/10\/2026\s*1\s*Período cerrado \(10\/2026\)$/]);
+  await revisarAnteriores(page, info, '43-anteriores-y-mes-cerrado');
+  await boton(page, 'Seguir: gastos').click();
+  await saltear(page);
+  await saltear(page);
+  await expect(filas(page).first()).toHaveText(/Quedó afuera por mes cerrado: 31\/10\.\s*Quedó afuera por ser anterior al inicio: 30\/10\./);
+  await expect(falta(page)).toContainText('Las ventas del 31/10 no están en el libro: octubre no las acepta.');
+  await revisar(page, info, '44-resumen-anteriores-y-mes-cerrado');
+  expect(await pendientes()).toBe(1);
+});
+
+test('331 · Un pago ya cargado que pasa a antes del inicio y una fila sin importe legible se avisan juntos', async ({ page }, info) => {
+  test.setTimeout(150_000);
+  const { libro, pendientes } = await preparar(page);
+  const caja = (id: string, dia: string, importe: string) => [id, dia, 'Caja Principal', 'Ingreso', importe, 'Movimiento inventado', 'No'];
+  const archivo = (nombre: string, ...renglones: string[][]) => libroExcel(nombre, {
+    'Movimientos de caja': [['Id', 'Fecha', 'Caja', 'Tipo', 'Monto', 'Comentario', 'Cancelado'], ...renglones],
+  });
+  await abrir(page, libro);
+  await saltear(page);
+  await saltear(page);
+  await subir(page, 'Movimientos de caja', await archivo('caja-1.xlsx', caja('M-1', '02/11/2026', '100,00')), 1);
+  await boton(page, 'Volver a movimientos de caja').click();
+  await subir(page, 'Movimientos de caja', await archivo('caja-2.xlsx',
+    caja('M-1', '30/10/2026', '100,00'), caja('M-2', '30/10/2026', '40,00'), caja('M-3', '31/10/2026', '12.50')), 0);
+  await expect(resultado(page)).toContainText('1 pago no coincide con lo que ya estaba cargado. No se cargó ni se tocó nada: revisalo en Fudo.');
+  await expect(resultado(page).getByRole('listitem').filter({ hasText: '#M-1' })).toHaveText(/^Movimiento #M-1 · 30\/10\/2026 · Sin medio de pago · \$\s100,00$/);
+  await expect(resultado(page)).toContainText('2 filas del 30/10 y 31/10 son anteriores al inicio del libro: quedan cubiertas por los saldos de apertura.');
+  await expect(resultado(page)).not.toContainText('Todas las filas del archivo son anteriores');
+  await expect(anteriores(page)).toContainText(/Entradas: \$\s40,00\. Salidas: \$\s0,00\./);
+  await expect(anteriores(page)).toContainText('1 fila tiene un importe negativo o ilegible y no está incluida en el total.');
+  await revisarAnteriores(page, info, '45-anteriores-y-no-coincide');
+  expect(await pendientes()).toBe(1);
+});

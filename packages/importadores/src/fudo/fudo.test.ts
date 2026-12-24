@@ -312,7 +312,7 @@ describe('importador puro de Fudo (G6 y G8 · encabezados reales confirmados)', 
     expect(resumen.ventasCanceladasOmitidas).toBe(0);
   });
 
-  test('rechaza un gasto con monto negativo en vez de invertirle el signo', async () => {
+  test('marca un gasto con monto negativo en vez de invertirle el signo', async () => {
     const { hojaGastos, hojaPagos, gastos, pagos } = ENCABEZADOS_FUDO.gastos;
     const archivo = await crearXlsx({
       [hojaGastos]: [
@@ -327,7 +327,9 @@ describe('importador puro de Fudo (G6 y G8 · encabezados reales confirmados)', 
       ],
     });
 
-    await expect(leerFudoGastos(archivo)).rejects.toThrow(/negativo/i);
+    // La base lo rechaza con ese mensaje, salvo que sea anterior al inicio del libro (#331).
+    const { movimientos: [pago] } = await leerFudoGastos(archivo);
+    expect(pago).toMatchObject({ importe: 0n, importeIlegible: true, errorFormato: expect.stringMatching(/^Línea 5: Hoja Gastos: .*negativo/) });
   });
 
   test('lee Movimientos de caja (fila 4): Tipo da el sentido, Comentario va para reglas de bandeja y Cancelado se omite', async () => {
