@@ -1,0 +1,2620 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Propinas · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="logo-cafe" viewBox="0 0 32 32">
+    <path d="M8.5 13.5h13v5.6a5.8 5.8 0 0 1-5.8 5.8h-1.4a5.8 5.8 0 0 1-5.8-5.8z" fill="currentColor"/>
+    <path d="M21.5 15.4h1.9a2.9 2.9 0 0 1 0 5.8h-1.9" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M12.5 10.2c0-1.7 1.8-2.1 1.8-4M17 10.2c0-1.7 1.8-2.1 1.8-4" fill="none" stroke="var(--fuego)" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-pan" viewBox="0 0 32 32">
+    <path d="M5.8 18.3c0-4.8 4.3-7.9 10.2-7.9s10.2 3.1 10.2 7.9c0 2.4-1.8 3.9-4.5 3.9H10.3c-2.7 0-4.5-1.5-4.5-3.9z" fill="currentColor"/>
+    <path d="M10.8 15.2l2.5 4.1M15.1 13.5l2.9 4.6M19.5 15l2.3 3.4" fill="none" stroke="var(--fuego)" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-almacen" viewBox="0 0 32 32">
+    <path d="M7.4 11.2h17.2l-1.6 12.3H9z" fill="currentColor"/>
+    <path d="M11.6 11.2V9.5a4.4 4.4 0 0 1 8.8 0v1.7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-estudio" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="m20.6 11.4-2.7 6.5-6.5 2.7 2.7-6.5z" fill="var(--fuego)" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+    <circle cx="16" cy="16" r="1.3" fill="var(--piedra-raised)" stroke="currentColor" stroke-width="1"/>
+  </symbol>
+  <symbol id="i-inicio" viewBox="0 0 24 24">
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>
+  </symbol>
+  <symbol id="i-bandeja" viewBox="0 0 24 24">
+    <path d="M4 5.5h16v13H4z"/><path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20"/>
+  </symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></symbol>
+  <symbol id="i-resumen" viewBox="0 0 24 24">
+    <circle cx="5" cy="7" r="1.5"/><circle cx="5" cy="17" r="1.5"/><circle cx="19" cy="12" r="1.7"/>
+    <path d="M6.5 7.6H10l3.3 4.4h4.2M6.5 16.4H10l3.3-4.4"/>
+  </symbol>
+  <symbol id="i-tenencias" viewBox="0 0 24 24">
+    <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h10A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-10A2.5 2.5 0 0 1 4 16.5z"/>
+    <path d="M15.5 10.5H20v4h-4.5a2 2 0 0 1 0-4z"/>
+  </symbol>
+  <symbol id="i-compras" viewBox="0 0 24 24">
+    <path d="M5.5 8.5h13l1 10.5h-15z"/><path d="M9 8.5V6.8a3 3 0 0 1 6 0v1.7"/>
+  </symbol>
+  <symbol id="i-ventas" viewBox="0 0 24 24">
+    <path d="M6 3.8h12v16.7l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z"/>
+    <path d="M9 8.4h6M9 12h6M9 15.6h3.5"/>
+  </symbol>
+  <symbol id="i-productos" viewBox="0 0 24 24">
+    <path d="M4 8 12 4l8 4v8.5L12 20.5l-8-4z"/><path d="m4 8 8 4 8-4M12 12v8.5"/>
+  </symbol>
+  <symbol id="i-arqueos" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10.3h17M9.5 14.2h5"/>
+  </symbol>
+  <symbol id="i-varios" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-diario" viewBox="0 0 24 24">
+    <path d="M6.5 4H18a1 1 0 0 1 1 1v14.5H7a2.5 2.5 0 0 1-2.5-2.5V6.5A2.5 2.5 0 0 1 6.5 4z"/>
+    <path d="M4.5 16.5H19M8.5 8.2h6.5M8.5 11.6h4.5"/>
+  </symbol>
+  <symbol id="i-mayor" viewBox="0 0 24 24">
+    <path d="M5 4.5h13.5v15H6.5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z"/>
+    <path d="M4.5 17.5a2 2 0 0 1 2-2h12M8.5 8h6M8.5 11.5h4"/>
+  </symbol>
+  <symbol id="i-resultado" viewBox="0 0 24 24">
+    <path d="M4 19.5h16"/><path d="M7.5 19.5v-6M12 19.5V6.5M16.5 19.5V11"/>
+  </symbol>
+  <symbol id="i-importar" viewBox="0 0 24 24">
+    <path d="M12 15V4M8.5 7.5 12 4l3.5 3.5"/><path d="M5 14v4.5h14V14"/>
+  </symbol>
+  <symbol id="i-pos" viewBox="0 0 24 24">
+    <rect x="5" y="3.5" width="14" height="17" rx="2"/>
+    <path d="M8.5 7.5h7M8.5 11.5h2M13 11.5h2.5M8.5 15.5h7"/>
+  </symbol>
+  <symbol id="i-banco" viewBox="0 0 24 24">
+    <path d="M3.5 9.5 12 4l8.5 5.5z"/>
+    <path d="M5.5 10.5v6M10 10.5v6M14 10.5v6M18.5 10.5v6M3.5 19.5h17"/>
+  </symbol>
+  <symbol id="i-planilla" viewBox="0 0 24 24">
+    <rect x="4" y="3.5" width="16" height="17" rx="2"/>
+    <path d="M4 9h16M4 14.5h16M9.5 3.5v17"/>
+  </symbol>
+  <symbol id="i-chebron" viewBox="0 0 24 24"><path d="m7 9.5 5 5 5-5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 6.8"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.2M12 16v.2"/></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-cuentas" viewBox="0 0 24 24">
+    <path d="M4 6.5h16M8 12h12M12 17.5h8"/><path d="M4.7 12h.6M8.7 17.5h.6"/>
+  </symbol>
+  <symbol id="i-medios" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10h17M7 14.5h4"/>
+  </symbol>
+  <symbol id="i-cierre" viewBox="0 0 24 24">
+    <rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 14.5l2 2 4-4"/>
+  </symbol>
+  <symbol id="i-movimientos" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-sucursales" viewBox="0 0 24 24">
+    <path d="M4 10v9.5h16V10M3 10l2-5.5h14L21 10z"/><path d="M9.5 19.5V14h5v5.5"/>
+  </symbol>
+  <symbol id="i-ajustar" viewBox="0 0 24 24">
+    <path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="15" cy="7.5" r="2"/><circle cx="9" cy="16.5" r="2"/>
+  </symbol>
+  <symbol id="i-agentes" viewBox="0 0 24 24">
+    <rect x="4.5" y="8" width="15" height="11" rx="2"/><path d="M12 8V4.5M9 12.5v1.5M15 12.5v1.5M2.5 12v3M21.5 12v3"/>
+  </symbol>
+  <symbol id="i-ia" viewBox="0 0 24 24">
+    <path d="M11 5.5 12.8 10.7 18 12.5 12.8 14.3 11 19.5 9.2 14.3 4 12.5 9.2 10.7zM18.5 4v4M16.5 6h4"/>
+  </symbol>
+  <symbol id="i-propinas" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8.5"/><path d="M12 7.2v9.6M14.5 9.4c-.8-.8-4.7-1.1-4.7 1 0 2.2 4.8 1 4.8 3.1 0 2.1-4.1 1.9-4.9.8"/>
+  </symbol>
+</svg>
+
+<header class="cabecera-maqueta">
+  <div class="cabecera-texto">
+    <span class="cabecera-etiqueta">Maqueta</span>
+    <h1 class="cabecera-titulo">Propinas: activación, grupo de Mercado Pago y correcciones</h1>
+    <span class="cabecera-nota">Fichas #385, #386 y #387 · madre #377 · datos inventados</span>
+  </div>
+  <button class="tema" type="button" aria-label="Cambiar a modo oscuro" title="Modo oscuro"></button>
+</header>
+
+<nav class="recorrido-maqueta pr-recorrido" aria-label="Estados de la maqueta">
+  <div class="pr-recorrido-grupo">
+    <span class="pr-recorrido-nombre">Activación</span>
+    <div class="pr-recorrido-botones">
+      <button type="button" data-ir="1">1 · Inicio</button>
+      <button type="button" data-ir="2">2 · Alta: sin responder</button>
+      <button type="button" data-ir="3">3 · Alta: error</button>
+      <button type="button" data-ir="4">4 · Pregunta única</button>
+      <button type="button" data-ir="5">5 · Config: encendidas</button>
+      <button type="button" data-ir="6">6 · Config: apagadas</button>
+      <button type="button" data-ir="7">7 · Config: detectadas</button>
+      <button type="button" data-ir="8">8 · Confirmar encender</button>
+      <button type="button" data-ir="9">9 · Confirmar apagar</button>
+      <button type="button" data-ir="10">10 · Apagar: saldo</button>
+      <button type="button" data-ir="11">11 · Apagar: pendientes</button>
+      <button type="button" data-ir="12">12 · Vista sin ser dueño</button>
+      <button type="button" data-ir="13">13 · Día con propina apagada</button>
+    </div>
+  </div>
+  <div class="pr-recorrido-grupo">
+    <span class="pr-recorrido-nombre">Grupo de Mercado Pago</span>
+    <div class="pr-recorrido-botones">
+      <button type="button" data-ir="14">14 · Bandeja sin propinas</button>
+      <button type="button" data-ir="15">15 · Lista sin selección</button>
+      <button type="button" data-ir="16">16 · Algunas elegidas</button>
+      <button type="button" data-ir="17">17 · Todas elegidas</button>
+      <button type="button" data-ir="18">18 · Dudosas aparte</button>
+      <button type="button" data-ir="19">19 · Confirmar cantidad y total</button>
+      <button type="button" data-ir="20">20 · Guardando</button>
+      <button type="button" data-ir="21">21 · Confirmado</button>
+      <button type="button" data-ir="22">22 · Cambió algo</button>
+    </div>
+  </div>
+  <div class="pr-recorrido-grupo">
+    <span class="pr-recorrido-nombre">Corregir una</span>
+    <div class="pr-recorrido-botones">
+      <button type="button" data-ir="23">23 · No es propina</button>
+      <button type="button" data-ir="24">24 · Corregir: formulario</button>
+      <button type="button" data-ir="25">25 · Vista previa: mes abierto</button>
+      <button type="button" data-ir="26">26 · Vista previa: cierre preparado</button>
+      <button type="button" data-ir="27">27 · Vista previa: mes cerrado</button>
+      <button type="button" data-ir="28">28 · Mes cerrado: «No sé»</button>
+      <button type="button" data-ir="29">29 · Vista previa: saldo deudor</button>
+      <button type="button" data-ir="30">30 · Falta otra corrección</button>
+      <button type="button" data-ir="31">31 · Corregida: historia abierta</button>
+      <button type="button" data-ir="32">32 · Corregida: historia cerrada</button>
+      <button type="button" data-ir="33">33 · Sin permiso</button>
+    </div>
+  </div>
+  <div class="pr-recorrido-grupo">
+    <span class="pr-recorrido-nombre">Corregir propina de Fudo</span>
+    <div class="pr-recorrido-botones">
+      <button type="button" data-ir="34">34 · Fudo: formulario</button>
+      <button type="button" data-ir="35">35 · Fudo: era consumo</button>
+      <button type="button" data-ir="36">36 · Fudo: incluía propina</button>
+      <button type="button" data-ir="37">37 · Fudo: día sin asiento</button>
+      <button type="button" data-ir="38">38 · Fudo: cierre preparado</button>
+      <button type="button" data-ir="39">39 · Fudo: mes cerrado</button>
+      <button type="button" data-ir="40">40 · Fudo: resultado</button>
+      <button type="button" data-ir="41">41 · Fudo: día con propina</button>
+      <button type="button" data-ir="42">42 · Fudo: propinas apagadas</button>
+      <button type="button" data-ir="43">43 · Fudo: cerrado y preparado</button>
+    </div>
+  </div>
+</nav>
+
+<main class="pagina">
+  <div class="app-marco">
+    <aside class="menu-lateral">
+      <a class="marca" href="#1" data-ir="1" aria-label="finperz">finperz</a>
+      <button class="menu-lateral-boton" type="button" aria-expanded="false" aria-controls="menu-nav-principal">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-menu"/></svg>
+        <span>Menú</span>
+      </button>
+      <div class="selector-empresa" data-abierto="false">
+        <button class="selector-actual" type="button" aria-expanded="false" aria-controls="selector-lista-empresas">
+          <span class="empresa-logo logo-cafe" id="selector-logo" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use id="selector-logo-uso" href="#logo-cafe"/></svg></span>
+          <span class="selector-texto"><strong id="selector-empresa">Café Ejemplo</strong><small id="selector-sub">Empresa activa</small></span>
+          <svg class="ico ico-chebron" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chebron"/></svg>
+        </button>
+        <ul class="selector-lista" id="selector-lista-empresas" aria-label="Elegir empresa" hidden>
+          <li class="selector-lista-titulo">Tus empresas</li>
+          <li>
+            <button class="selector-opcion" type="button" data-ir="1" data-selector-empresa="cafe" aria-pressed="true">
+              <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Café Ejemplo</strong><small>Gastronomía</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" data-ir="4" data-selector-empresa="almacen" aria-pressed="false">
+              <span class="empresa-logo logo-almacen" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-almacen"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Almacén Ejemplo</strong><small>Almacén de barrio</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" data-en-app="se cambia a Estudio Ejemplo en la app" aria-pressed="false">
+              <span class="empresa-logo logo-estudio" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-estudio"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Estudio Ejemplo</strong><small>Estudio contable</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion selector-opcion--nueva" type="button" data-ir="2" data-selector-empresa="nueva" aria-pressed="false">
+              <span class="empresa-logo" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 24 24"><use href="#i-mas"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Crear una empresa nueva</strong><small>Empezar el alta</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+        </ul>
+      </div>
+      <nav class="menu-nav" id="menu-nav-principal" aria-label="Menú de Café Ejemplo"></nav>
+    </aside>
+
+    <div class="panel-principal">
+
+      <!-- ===== 1 · Inicio ===== -->
+      <section class="vista" data-vista="1" hidden aria-labelledby="t-1">
+        <div class="inicio-modular">
+          <header class="inicio-encabezado">
+            <div>
+              <p class="label">/ Inicio · Café Ejemplo :</p>
+              <h2 class="pantalla-titulo" id="t-1">Cómo viene noviembre 2026</h2>
+            </div>
+            <div class="inicio-controles">
+              <div class="inicio-mes-form">
+                <label class="inicio-mes-label" for="inicio-mes">Mes</label>
+                <input id="inicio-mes" type="month" value="2026-11">
+                <button class="btn btn-sec btn-chico" type="button" data-en-app="se consulta el mes elegido">Ver</button>
+              </div>
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="se abre la personalización del inicio">Personalizar inicio</button>
+            </div>
+          </header>
+
+          <div class="inicio-grid">
+            <section class="tarjeta inicio-bloque inicio-bloque--ancho pr-inicio-aviso" aria-labelledby="t-aviso-propinas">
+              <div class="aviso aviso-fuego">
+                <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+                <div>
+                  <h3 id="t-aviso-propinas">Hay 5 propinas de Mercado Pago listas para registrar</h3>
+                  <p>Si las registrás todas, quedan <strong>$ 6.000,00</strong> en Propinas a distribuir: es plata por entregar a terceros. Podés elegir ninguna, algunas o todas: <strong>cada propina lleva su propio asiento</strong>.</p>
+                  <p>Tres propinas más quedan aparte para revisar de a una.</p>
+                  <div class="acciones-resultado">
+                    <button class="btn btn-fuego" type="button" data-ir="15">Revisar propinas en la bandeja</button>
+                    <button class="btn btn-sec" type="button" data-ir="5">Ver configuración de propinas</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <div class="inicio-bloque--ancho pr-inicio-grid">
+              <section class="tarjeta inicio-bloque pr-inicio-card" aria-labelledby="t-inicio-propinas">
+                <p class="label">/ PROPINAS DE MERCADO PAGO :</p>
+                <h3 id="t-inicio-propinas">Listas para elegir</h3>
+                <p class="inicio-kpi">5</p>
+                <p class="ayuda"><strong>$ 6.000,00 por entregar</strong> · una por cada venta de $ 12.000,00</p>
+                <p class="ayuda">Nada viene elegido. Si falta una señal, la propina queda aparte y se revisa de a una.</p>
+              </section>
+              <section class="tarjeta inicio-bloque pr-inicio-card" aria-labelledby="t-inicio-cierre">
+                <p class="label">/ CIERRE DE NOVIEMBRE 2026 :</p>
+                <h3 id="t-inicio-cierre">Abierto</h3>
+                <ul class="pr-lista-plana">
+                  <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><strong>5</strong> propuestas de propinas listas para revisar</span></li>
+                  <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><strong>3</strong> propinas aparte esperando una mirada</span></li>
+                  <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><strong>$ 0,00</strong> en Propinas a distribuir: nada se registra hasta confirmar</span></li>
+                </ul>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 2 · Alta sin responder ===== -->
+      <section class="vista" data-vista="2" hidden aria-labelledby="t-2">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Empezar · Tu negocio :</p>
+            <h2 class="pantalla-titulo" id="t-2">Tu negocio</h2>
+            <p class="panel-bajada">Crear una empresa nueva · Café Ejemplo no se modifica.</p>
+          </div>
+        </header>
+        <div class="pr-pasos-scroll" aria-label="Pasos del alta">
+          <ol class="pr-pasos">
+            <li class="hecho"><span class="segmento"></span><span class="nombre-del-paso">Vos</span></li>
+            <li class="hecho"><span class="segmento"></span><span class="nombre-del-paso">Tus finanzas</span></li>
+            <li class="actual" aria-current="step"><span class="segmento"></span><span class="nombre-del-paso">Tu negocio</span></li>
+            <li><span class="segmento"></span><span class="nombre-del-paso">Tu estructura</span></li>
+            <li><span class="segmento"></span><span class="nombre-del-paso">Tu mapa</span></li>
+            <li><span class="segmento"></span><span class="nombre-del-paso">Tu stock</span></li>
+            <li><span class="segmento"></span><span class="nombre-del-paso">Primer día</span></li>
+          </ol>
+        </div>
+        <section class="tarjeta pr-alta-bloque" aria-labelledby="t-2-pregunta">
+          <div class="pr-alta-cab">
+            <p class="label">/ PASO 3 DE 7 :</p>
+            <h3 class="pr-alta-pregunta" id="t-2-pregunta">¿Tu negocio maneja propinas?</h3>
+            <p class="ayuda">Esto vale para toda la empresa. Más adelante, solo la persona dueña puede cambiarlo.</p>
+          </div>
+          <div class="pr-opciones" role="radiogroup" aria-label="¿Tu negocio maneja propinas?">
+            <label class="pr-opcion">
+              <input type="radio" name="alta-propinas-2" value="si" data-alta-opcion="2">
+              <span><strong>Sí, maneja propinas</strong><small>Revisamos las que informa Fudo y registramos las que llegan por Mercado Pago. Las cuentas y los avisos de propinas quedan disponibles.</small></span>
+            </label>
+            <label class="pr-opcion">
+              <input type="radio" name="alta-propinas-2" value="no" data-alta-opcion="2">
+              <span><strong>No, no maneja propinas</strong><small>No vas a ver cuentas, preguntas ni avisos de propinas. Si un día las necesitás, la persona dueña puede activarlas en Configuración.</small></span>
+            </label>
+          </div>
+          <div class="pr-acciones-form">
+            <button class="btn btn-ink js-alta-seguir" type="button" data-alta-form="2">Seguir</button>
+            <button class="btn btn-sec" type="button" data-en-app="se vuelve al paso anterior del alta">Volver</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 3 · Alta con error por no responder ===== -->
+      <section class="vista" data-vista="3" hidden aria-labelledby="t-3">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Empezar · Tu negocio :</p>
+            <h2 class="pantalla-titulo" id="t-3">Tu negocio</h2>
+            <p class="panel-bajada">Crear una empresa nueva · Café Ejemplo no se modifica.</p>
+          </div>
+        </header>
+        <div class="pr-pasos-scroll" aria-label="Pasos del alta">
+          <ol class="pr-pasos">
+            <li class="hecho"><span class="segmento"></span><span class="nombre-del-paso">Vos</span></li>
+            <li class="hecho"><span class="segmento"></span><span class="nombre-del-paso">Tus finanzas</span></li>
+            <li class="actual" aria-current="step"><span class="segmento"></span><span class="nombre-del-paso">Tu negocio</span></li>
+            <li><span class="segmento"></span><span class="nombre-del-paso">Tu estructura</span></li>
+            <li><span class="segmento"></span><span class="nombre-del-paso">Tu mapa</span></li>
+            <li><span class="segmento"></span><span class="nombre-del-paso">Tu stock</span></li>
+            <li><span class="segmento"></span><span class="nombre-del-paso">Primer día</span></li>
+          </ol>
+        </div>
+        <section class="tarjeta pr-alta-bloque" aria-labelledby="t-3-pregunta">
+          <div class="pr-alta-cab">
+            <p class="label">/ PASO 3 DE 7 :</p>
+            <h3 class="pr-alta-pregunta" id="t-3-pregunta">¿Tu negocio maneja propinas?</h3>
+            <p class="ayuda">Esto vale para toda la empresa. Más adelante, solo la persona dueña puede cambiarlo.</p>
+          </div>
+          <p class="pr-error" id="pr-alta-error" role="alert" tabindex="-1">
+            <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+            <span>Elegí una opción para poder seguir. No hay ninguna respuesta marcada de antemano.</span>
+          </p>
+          <div class="pr-opciones" role="radiogroup" aria-label="¿Tu negocio maneja propinas?">
+            <label class="pr-opcion">
+              <input type="radio" name="alta-propinas-3" value="si" data-alta-opcion="3">
+              <span><strong>Sí, maneja propinas</strong><small>Revisamos las que informa Fudo y registramos las que llegan por Mercado Pago. Las cuentas y los avisos de propinas quedan disponibles.</small></span>
+            </label>
+            <label class="pr-opcion">
+              <input type="radio" name="alta-propinas-3" value="no" data-alta-opcion="3">
+              <span><strong>No, no maneja propinas</strong><small>No vas a ver cuentas, preguntas ni avisos de propinas. Si un día las necesitás, la persona dueña puede activarlas en Configuración.</small></span>
+            </label>
+          </div>
+          <div class="pr-acciones-form">
+            <button class="btn btn-ink js-alta-seguir" type="button" data-alta-form="3">Seguir</button>
+            <button class="btn btn-sec" type="button" data-en-app="se vuelve al paso anterior del alta">Volver</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 4 · Pregunta única para empresa existente ===== -->
+      <section class="vista" data-vista="4" hidden aria-labelledby="t-4">
+        <div class="inicio-modular">
+          <header class="inicio-encabezado">
+            <div>
+              <p class="label">/ Inicio · Almacén Ejemplo :</p>
+              <h2 class="pantalla-titulo" id="t-4">Cómo viene noviembre 2026</h2>
+            </div>
+            <div class="inicio-controles">
+              <div class="inicio-mes-form">
+                <label class="inicio-mes-label" for="inicio-mes-4">Mes</label>
+                <input id="inicio-mes-4" type="month" value="2026-11">
+                <button class="btn btn-sec btn-chico" type="button" data-en-app="se consulta el mes elegido">Ver</button>
+              </div>
+            </div>
+          </header>
+
+          <section class="tarjeta pr-estado pr-estado--detectada" id="pr-unica-caja" aria-labelledby="t-unica">
+            <div class="pr-estado-cab">
+              <p class="label">/ UNA PREGUNTA · SOLO LA VE LA PERSONA DUEÑA :</p>
+              <span class="pr-tag">Aparece una sola vez</span>
+            </div>
+            <h3 class="pr-estado-titulo" id="t-unica">¿Almacén Ejemplo maneja propinas?</h3>
+            <p>No encontramos movimientos de propinas en esta empresa. Hasta que respondas, las propinas siguen igual que hoy.</p>
+            <form id="pr-unica-form" class="pr-form">
+              <div class="pr-opciones" role="radiogroup" aria-label="¿Almacén Ejemplo maneja propinas?">
+                <label class="pr-opcion">
+                  <input type="radio" name="unica-propinas" value="si">
+                  <span><strong>Sí, maneja propinas</strong><small>Habilitamos las cuentas y los avisos de propinas de la empresa.</small></span>
+                </label>
+                <label class="pr-opcion">
+                  <input type="radio" name="unica-propinas" value="no">
+                  <span><strong>No, no maneja propinas</strong><small>Ocultamos cuentas, preguntas y avisos de propinas. Podés activarlas cuando quieras.</small></span>
+                </label>
+              </div>
+              <div class="pr-acciones-form">
+                <button class="btn btn-ink" type="button" id="pr-unica-confirmar" disabled>Confirmar respuesta</button>
+              </div>
+            </form>
+            <div id="pr-unica-resultado" hidden></div>
+          </section>
+
+          <div class="pr-inicio-grid">
+            <section class="tarjeta inicio-bloque pr-inicio-card">
+              <p class="label">/ ESTADO ACTUAL :</p>
+              <h3>Sin respuesta por ahora</h3>
+              <p class="ayuda">Almacén Ejemplo sigue con el comportamiento de siempre. La pregunta no frena ventas, importaciones ni el cierre.</p>
+            </section>
+            <section class="tarjeta inicio-bloque pr-inicio-card">
+              <p class="label">/ QUIÉN LA VE :</p>
+              <h3>Solo la persona dueña</h3>
+              <p class="ayuda">Si entra un contador o alguien con permiso de lectura, no ve esta pregunta. Después de responder, no vuelve a aparecer.</p>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 5 · Configuración: encendidas ===== -->
+      <section class="vista" data-vista="5" hidden aria-labelledby="t-5">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Configuración · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-5">Propinas</h2>
+            <p class="panel-bajada">Decidí si Café Ejemplo trabaja con propinas. Esta opción vale para toda la empresa y solo la cambia la persona dueña.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta pr-estado" aria-labelledby="t-5-estado">
+          <div class="pr-estado-cab">
+            <p class="label">/ ESTADO ACTUAL :</p>
+            <span class="pr-estado-chip" data-estado="on"><span class="pr-chip-dot" aria-hidden="true"></span>Activadas</span>
+          </div>
+          <h3 class="pr-estado-titulo" id="t-5-estado">Las propinas están activadas</h3>
+          <p>Café Ejemplo trabaja con propinas. Las de Mercado Pago se proponen en grupo y se registran <strong>de a una</strong>.</p>
+          <div class="pr-estado-acciones">
+            <button class="btn btn-sec" type="button" data-ir="9">Desactivar propinas</button>
+            <span class="ayuda">Solo la persona dueña puede cambiarlo.</span>
+          </div>
+        </section>
+
+        <div class="pr-dos-columnas">
+          <section class="tarjeta pr-bloque" aria-labelledby="t-5-que">
+            <p class="label">/ QUÉ CAMBIA CON LAS PROPINAS ACTIVAS :</p>
+            <h3 id="t-5-que">Lo que ves mientras están encendidas</h3>
+            <ul class="pr-lista-plana">
+              <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Las propinas de Mercado Pago se proponen en grupo, sin nada elegido, y <strong>cada una crea su propio asiento</strong>.</span></li>
+              <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Revisamos las que informa Fudo y registramos las que llegan por Mercado Pago.</span></li>
+              <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>La cuenta <strong>Propinas a distribuir (2.1.06.01)</strong> está disponible en los selectores.</span></li>
+            </ul>
+          </section>
+          <section class="tarjeta pr-bloque" aria-labelledby="t-5-historial">
+            <p class="label">/ HISTORIAL :</p>
+            <h3 id="t-5-historial">Último cambio</h3>
+            <p id="pr-hist-5"><strong>01/11/2026 09:10</strong> · Activadas por Cristina Ejemplo (dueña) · antes: desactivadas.</p>
+            <hr class="pr-separador">
+            <p class="ayuda">Cambiar esta opción no crea, borra ni modifica asientos. Si la desactivás, los reportes de meses con movimientos siguen mostrando la cuenta.</p>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== 6 · Configuración: apagadas ===== -->
+      <section class="vista" data-vista="6" hidden aria-labelledby="t-6">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Configuración · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-6">Propinas</h2>
+            <p class="panel-bajada">Decidí si Café Ejemplo trabaja con propinas. Esta opción vale para toda la empresa y solo la cambia la persona dueña.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta pr-estado pr-estado--off" aria-labelledby="t-6-estado">
+          <div class="pr-estado-cab">
+            <p class="label">/ ESTADO ACTUAL :</p>
+            <span class="pr-estado-chip" data-estado="off"><span class="pr-chip-dot" aria-hidden="true"></span>Desactivadas</span>
+          </div>
+          <h3 class="pr-estado-titulo" id="t-6-estado">Las propinas están desactivadas</h3>
+          <p>Café Ejemplo no registra propinas. Si Fudo informa una, <strong>no frena la venta ni pregunta</strong>: se muestra una línea solo en el detalle de ese día.</p>
+          <div class="pr-estado-acciones">
+            <button class="btn btn-ink" type="button" data-ir="8">Activar propinas</button>
+            <button class="enlace-boton" type="button" data-ir="13">Ver un día de Fudo con propina</button>
+          </div>
+          <p class="ayuda">Solo la persona dueña puede cambiarlo. Para activarlas no hace falta saldo ni propuestas pendientes.</p>
+        </section>
+
+        <div class="pr-dos-columnas">
+          <section class="tarjeta pr-bloque" aria-labelledby="t-6-que">
+            <p class="label">/ QUÉ PASA MIENTRAS ESTÁN DESACTIVADAS :</p>
+            <h3 id="t-6-que">La app no pregunta ni propone propinas</h3>
+            <ul class="pr-lista-plana">
+              <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Fudo asienta la venta <strong>sin la propina</strong> y no frena. El importe de la propina queda guardado como dato de la venta.</span></li>
+              <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Si un movimiento de Mercado Pago parece propina, <strong>queda en Revisar</strong>. No se propone ni se descarta solo.</span></li>
+              <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Las salidas de caja de Fudo con «propina» quedan sin cuenta para que una persona elija.</span></li>
+              <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>La cuenta Propinas a distribuir no se borra: se oculta de los selectores y sigue en reportes de meses con movimientos.</span></li>
+            </ul>
+          </section>
+          <section class="tarjeta pr-bloque" aria-labelledby="t-6-historial">
+            <p class="label">/ HISTORIAL :</p>
+            <h3 id="t-6-historial">Último cambio</h3>
+            <p id="pr-hist-6"><strong>20/11/2026 18:20</strong> · Desactivadas por Cristina Ejemplo (dueña) · antes: activadas.</p>
+            <hr class="pr-separador">
+            <p class="ayuda">El historial de propinas anteriores queda igual. Si más adelante las activás, se vuelve a evaluar lo que está en Revisar y nadie tocó, sin asentar nada solo.</p>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== 7 · Configuración: detectadas ===== -->
+      <section class="vista" data-vista="7" hidden aria-labelledby="t-7">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Configuración · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-7">Propinas</h2>
+            <p class="panel-bajada">Decidí si Café Ejemplo trabaja con propinas. Esta opción vale para toda la empresa y solo la cambia la persona dueña.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta pr-estado pr-estado--detectada" aria-labelledby="t-7-estado">
+          <div class="pr-estado-cab">
+            <p class="label">/ ESTADO ACTUAL :</p>
+            <span class="pr-estado-chip" data-estado="on"><span class="pr-chip-dot" aria-hidden="true"></span>Activadas · detectada</span>
+          </div>
+          <h3 class="pr-estado-titulo" id="t-7-estado">Ya usás propinas</h3>
+          <p>Encontramos <strong>$ 1.200,00 en Propinas a distribuir (2.1.06.01)</strong> y 5 propinas de Mercado Pago listas para registrar. Por eso Café Ejemplo quedó con las propinas activadas automáticamente.</p>
+          <div class="pr-estado-acciones">
+            <button class="btn btn-sec" type="button" data-ir="10">Desactivar propinas</button>
+            <span class="ayuda">Solo la persona dueña puede cambiarlo.</span>
+          </div>
+        </section>
+
+        <div class="pr-dos-columnas">
+          <section class="tarjeta pr-bloque" aria-labelledby="t-7-origen">
+            <p class="label">/ POR QUÉ QUEDÓ ASÍ :</p>
+            <h3 id="t-7-origen">La detectamos, no la respondiste</h3>
+            <p>Una empresa existente queda activada si ya tiene renglones en Propinas a distribuir, propuestas de propina de Mercado Pago o ventas de Fudo con propina. Entonces mostramos <strong>«Ya usás propinas»</strong> en lugar de preguntar.</p>
+            <p class="ayuda">Si esta empresa no trabaja con propinas, primero resolvé el saldo de $ 1.200,00 y después desactivalas.</p>
+          </section>
+          <section class="tarjeta pr-bloque" aria-labelledby="t-7-historial">
+            <p class="label">/ HISTORIAL :</p>
+            <h3 id="t-7-historial">Origen detectado</h3>
+            <p><strong>01/11/2026 09:00</strong> · Activadas automáticamente porque ya había movimientos en Propinas · origen: detectada.</p>
+            <hr class="pr-separador">
+            <p class="ayuda">La detección no tocó asientos, propuestas ni movimientos. Solo completó el estado inicial de la empresa.</p>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== 8 · Confirmar encender ===== -->
+      <section class="vista" data-vista="8" hidden aria-labelledby="t-8">
+        <button class="enlace-boton bf-volver" type="button" data-ir="6">← Volver a Propinas</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Configuración · Propinas :</p>
+            <h2 class="pantalla-titulo" id="t-8">Activar propinas</h2>
+            <p class="panel-bajada">Confirmá el cambio para Café Ejemplo.</p>
+          </div>
+        </header>
+        <section class="tarjeta pr-seccion" aria-labelledby="t-8-confirmar">
+          <p class="label">/ CONFIRMAR :</p>
+          <h3 id="t-8-confirmar">¿Querés activar las propinas?</h3>
+          <p class="ayuda">Al activarlas, Café Ejemplo vuelve a trabajar con propinas. Esto es lo que cambia:</p>
+          <ul class="pr-lista-plana">
+            <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Volvemos a evaluar lo que está en Revisar y nadie tocó. <strong>No se asienta nada solo</strong> ni se propone en meses cerrados.</span></li>
+            <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Los selectores vuelven a ofrecer <strong>Propinas a distribuir (2.1.06.01)</strong>.</span></li>
+            <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Las propinas de Mercado Pago se proponen en grupo, sin nada elegido, y cada una se registra por separado.</span></li>
+            <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Si Fudo informa una propina en una venta, se revisa con el día según corresponda.</span></li>
+          </ul>
+          <p class="ayuda"><strong>Este cambio no crea, borra ni modifica asientos.</strong> Solo la persona dueña puede hacerlo y queda registrado quién y cuándo.</p>
+          <div class="pr-acciones-form">
+            <button class="btn btn-fuego" type="button" data-ir="5">Sí, activar propinas</button>
+            <button class="btn btn-sec" type="button" data-ir="6">Volver</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 9 · Confirmar apagar ===== -->
+      <section class="vista" data-vista="9" hidden aria-labelledby="t-9">
+        <button class="enlace-boton bf-volver" type="button" data-ir="5">← Volver a Propinas</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Configuración · Propinas :</p>
+            <h2 class="pantalla-titulo" id="t-9">Desactivar propinas</h2>
+            <p class="panel-bajada">Confirmá el cambio para Café Ejemplo.</p>
+          </div>
+        </header>
+        <section class="tarjeta pr-seccion" aria-labelledby="t-9-confirmar">
+          <p class="label">/ CONFIRMAR :</p>
+          <h3 id="t-9-confirmar">¿Querés desactivar las propinas?</h3>
+          <p class="ayuda">Al desactivarlas, dejamos de proponer y registrar propinas en Café Ejemplo. Esto es lo que cambia:</p>
+          <ul class="pr-lista-plana">
+            <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Si Fudo informa una propina, <strong>no frena ni pregunta</strong>: se muestra una línea solo en el detalle de ese día.</span></li>
+            <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Un movimiento de Mercado Pago que parece propina <strong>queda en Revisar</strong>; no se propone.</span></li>
+            <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>La cuenta Propinas a distribuir deja de ofrecerse en los selectores. <strong>No se borra ni se toca ningún asiento.</strong></span></li>
+            <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Las respuestas pendientes de propina en ventas de Fudo dejan de preguntarse y no frenan la venta.</span></li>
+          </ul>
+          <p class="ayuda">Para desactivar, Propinas a distribuir tiene que estar en <strong>$ 0,00</strong> y no puede haber propuestas pendientes. Al confirmar se vuelve a controlar. Solo la persona dueña puede hacerlo y queda registrado quién y cuándo.</p>
+          <div class="pr-acciones-form">
+            <button class="btn btn-fuego" type="button" data-ir="6">Sí, desactivar propinas</button>
+            <button class="btn btn-sec" type="button" data-ir="5">Volver</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 10 · Apagado impedido por saldo ===== -->
+      <section class="vista" data-vista="10" hidden aria-labelledby="t-10">
+        <button class="enlace-boton bf-volver" type="button" data-ir="5">← Volver a Propinas</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Configuración · Propinas :</p>
+            <h2 class="pantalla-titulo" id="t-10">No se puede desactivar</h2>
+            <p class="panel-bajada">Hay plata en Propinas a distribuir. Primero se resuelve y después se vuelve a intentar.</p>
+          </div>
+        </header>
+
+        <section class="aviso aviso-fuego pr-aviso-malo" aria-labelledby="t-10-aviso">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3 id="t-10-aviso">Propinas a distribuir tiene $ 1.200,00 por entregar</h3>
+            <p>La cuenta <strong>2.1.06.01</strong> tiene <strong>$ 1.200,00 por entregar</strong>. Si apagáramos las propinas ahora, esa plata quedaría sin un lugar claro para compensarse.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-10-saldo">
+          <p class="label">/ SALDO ACTUAL :</p>
+          <h3 id="t-10-saldo">2.1.06.01 · Propinas a distribuir</h3>
+          <div class="pr-saldo-caja">
+            <div><span>Propinas por entregar</span><strong>$ 1.200,00</strong></div>
+            <span>Actualizado al 25/11/2026</span>
+          </div>
+          <p class="ayuda">La app no manda ese saldo sola a ingreso ni a gasto: lo tiene que resolver una persona.</p>
+        </section>
+
+        <div class="pr-dos-columnas">
+          <section class="tarjeta pr-bloque" aria-labelledby="t-10-como">
+            <p class="label">/ CÓMO RESOLVERLO :</p>
+            <h3 id="t-10-como">Elegí el camino que corresponda</h3>
+            <ul class="pr-lista-plana">
+              <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Si la propina <strong>ya se entregó y falta registrarlo</strong>, registrá la entrega con su fecha (Propinas a distribuir / Caja). Se registra importando Movimientos de caja de Fudo, con «propina» en el comentario de la salida.</span></li>
+              <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Si lo que entró <strong>no era propina</strong>, corregí el movimiento que la originó. <button class="enlace-boton" type="button" data-ir="24">Corregir una propina</button></span></li>
+              <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Si <strong>todavía no se entregó</strong>, entregala y registrala cuando la entregues para que Propinas a distribuir quede en $ 0,00.</span></li>
+            </ul>
+          </section>
+          <section class="tarjeta pr-bloque" aria-labelledby="t-10-despues">
+            <p class="label">/ DESPUÉS :</p>
+            <h3 id="t-10-despues">Cuando esté en $ 0,00</h3>
+            <p>Volvé a Configuración › Propinas y intentá desactivar de nuevo. El saldo tiene que estar en cero, sin importar si quedó por entregar o entregado de más.</p>
+            <p class="ayuda">No se borra ningún asiento. La corrección y la entrega quedan en el historial.</p>
+            <div class="pr-estado-acciones">
+              <button class="btn btn-ink" type="button" data-ir="5">Volver a Propinas</button>
+              <button class="btn btn-sec" type="button" disabled>Desactivar propinas</button>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== 11 · Apagado impedido por pendientes ===== -->
+      <section class="vista" data-vista="11" hidden aria-labelledby="t-11">
+        <button class="enlace-boton bf-volver" type="button" data-ir="5">← Volver a Propinas</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Configuración · Propinas :</p>
+            <h2 class="pantalla-titulo" id="t-11">No se puede desactivar</h2>
+            <p class="panel-bajada">Hay propuestas de propinas pendientes. Primero se resuelven y después se vuelve a intentar.</p>
+          </div>
+        </header>
+
+        <section class="aviso aviso-fuego pr-aviso-malo" aria-labelledby="t-11-aviso">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3 id="t-11-aviso">Hay 9 propuestas de propinas pendientes</h3>
+            <p>Mientras haya entradas de Mercado Pago o salidas de caja contra Propinas sin resolver, no se pueden desactivar las propinas.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-11-lista">
+          <p class="label">/ PROPUESTAS PENDIENTES :</p>
+          <h3 id="t-11-lista">Qué falta resolver</h3>
+          <ul class="pr-dudosas-lista">
+            <li class="pr-dudosa">
+              <div class="pr-dudosa-datos">
+                <strong>8 propinas de Mercado Pago</strong>
+                <span class="pr-dudosa-monto">$ 1.200,00 cada una · Billetera Sur A y B · 25/11/2026 al 28/11/2026</span>
+                <span>5 listas para registrar y 3 aparte para revisar: las 8 suman $ 9.600,00.</span>
+              </div>
+              <div class="pr-dudosa-acciones"><button class="btn btn-sec btn-chico" type="button" data-ir="15">Revisar en la bandeja</button></div>
+            </li>
+            <li class="pr-dudosa">
+              <div class="pr-dudosa-datos">
+                <strong>Salida de caja de Fudo</strong>
+                <span class="pr-dudosa-monto">$ 1.200,00 · Caja · 26/11/2026</span>
+                <span>Salida con el texto «propina»: falta que una persona elija la cuenta.</span>
+              </div>
+              <div class="pr-dudosa-acciones"><button class="btn btn-sec btn-chico" type="button" data-en-app="se abre la salida de caja pendiente en la bandeja">Ver movimiento de caja</button></div>
+            </li>
+          </ul>
+          <p class="ayuda">Las <strong>respuestas pendientes</strong> de propina en ventas de Fudo no impiden desactivar: no mueven plata. Dejan de preguntarse y la venta queda lista si no tiene otro freno.</p>
+          <div class="pr-estado-acciones">
+            <button class="btn btn-sec" type="button" disabled>Desactivar propinas</button>
+            <button class="btn btn-sec" type="button" data-ir="5">Volver a Propinas</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 12 · Vista de quien no es dueño ===== -->
+      <section class="vista" data-vista="12" hidden aria-labelledby="t-12">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Configuración · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-12">Propinas</h2>
+            <p class="panel-bajada">Vista de Marta Ejemplo · contadora vinculada con permiso para consultar.</p>
+          </div>
+        </header>
+
+        <section class="aviso aviso-info" aria-labelledby="t-12-aviso">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3 id="t-12-aviso">Solo la persona dueña puede cambiar esta opción</h3>
+            <p>Vos podés consultar el estado de Café Ejemplo. Para activar o desactivar las propinas, pedíselo a quien administra el negocio.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-estado" aria-labelledby="t-12-estado">
+          <div class="pr-estado-cab">
+            <p class="label">/ ESTADO ACTUAL :</p>
+            <span class="pr-estado-chip" data-estado="on"><span class="pr-chip-dot" aria-hidden="true"></span>Activadas · solo lectura</span>
+          </div>
+          <h3 class="pr-estado-titulo" id="t-12-estado">Las propinas están activadas</h3>
+          <p>Café Ejemplo trabaja con propinas. Las propinas de Mercado Pago se proponen en grupo y se registran de a una.</p>
+          <div class="pr-estado-acciones">
+            <button class="btn btn-sec" type="button" disabled aria-describedby="t-12-aviso">Desactivar propinas</button>
+            <span class="ayuda">Deshabilitado: hace falta ser la persona dueña.</span>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-bloque pr-panel-angosto" aria-labelledby="t-12-que">
+          <p class="label">/ QUÉ PODÉS HACER DESDE ESTA CUENTA :</p>
+          <h3 id="t-12-que">Consultar, sin cambiar la configuración</h3>
+          <ul class="pr-lista-plana">
+            <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Ver si la empresa maneja propinas y desde cuándo.</span></li>
+            <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Revisar propinas en la bandeja si tenés permiso para confirmar propuestas.</span></li>
+            <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Pedirle a la persona dueña que active o desactive la opción.</span></li>
+          </ul>
+          <p class="ayuda">La IA y los procesos automáticos tampoco pueden cambiar esta opción.</p>
+        </section>
+      </section>
+
+      <!-- ===== 13 · Detalle del día con propina de Fudo y opción apagada ===== -->
+      <section class="vista" data-vista="13" hidden aria-labelledby="t-13">
+        <button class="enlace-boton bf-volver" type="button" data-ir="14">← Volver a la bandeja</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-13">Miércoles 25 de noviembre de 2026</h2>
+            <p class="panel-bajada"><strong>1 venta</strong> · <strong>$ 12.000,00</strong> · <span class="pr-tag pr-tag--ink">Listo para confirmar</span></p>
+          </div>
+          <div class="pr-cab-der">
+            <button class="btn btn-sec btn-chico" type="button" data-en-app="se confirma el día por $ 12.000,00; la propina no se asienta">Confirmar este día</button>
+          </div>
+        </header>
+
+        <p class="pr-linea-dato">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <span>Fudo informa <strong>$ 1.200,00</strong> de propina; propinas desactivadas</span>
+        </p>
+
+        <div class="bf-resumen-medios">
+          <div class="bf-medio-total">
+            <p class="label">Mercado Pago QR</p>
+            <strong>$ 12.000,00</strong>
+          </div>
+          <div class="bf-medio-total">
+            <p class="label">Propinas</p>
+            <strong>Desactivadas</strong>
+          </div>
+        </div>
+
+        <section class="tarjeta bf-tabla-dias" aria-labelledby="t-13-ventas">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ VENTAS DEL DÍA :</p>
+              <h3 id="t-13-ventas">Venta informada por Fudo</h3>
+            </div>
+            <span class="etiqueta">1 venta</span>
+          </div>
+          <div class="tabla-scroll">
+            <table class="tabla bf-tabla tabla-movil">
+              <thead><tr><th>Hora</th><th>Venta</th><th>Medio</th><th class="num">Importe</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td data-etiqueta="Hora">12:40</td>
+                  <td data-etiqueta="Venta"><strong>1042</strong></td>
+                  <td data-etiqueta="Medio">Mercado Pago QR</td>
+                  <td class="num" data-etiqueta="Importe">$ 12.000,00</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="ayuda">La propina de $ 1.200,00 queda guardada como dato de la venta. No suma a Ventas, no mueve Propinas a distribuir y no agrega una pregunta.</p>
+        </section>
+      </section>
+
+      <!-- ===== 14 · Bandeja sin propinas ===== -->
+      <section class="vista" data-vista="14" hidden aria-labelledby="t-14">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-14">Bandeja</h2>
+            <p class="panel-bajada">Noviembre de 2026. Acá llegan las propuestas antes de convertirse en asientos.</p>
+          </div>
+        </header>
+
+        <nav class="acciones bf-tabs" aria-label="Qué mostrar en la bandeja">
+          <button class="btn btn-ink btn-chico" type="button" aria-current="page"><span>Para revisar (4)</span></button>
+          <button class="btn btn-sec btn-chico" type="button" data-en-app="se muestra la vista de ya resueltos">Ya resueltos</button>
+        </nav>
+
+        <section class="tarjeta pr-bloque" aria-labelledby="t-14-vacio">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ PROPUESTAS DE MERCADO PAGO :</p>
+              <h3 id="t-14-vacio">Sin propinas para revisar</h3>
+            </div>
+            <span class="etiqueta">0 propinas</span>
+          </div>
+          <p>No hay propinas de Mercado Pago para revisar en noviembre. Cuando llegue un movimiento que parezca propina y tenga todas las señales, aparece acá para elegir varias y registrarlas de a una.</p>
+          <p class="ayuda">Si falta una señal, el cobro todavía no se acreditó o hay más de un cobro posible, la propina queda aparte para revisarla de a una. No se descarta ni se asienta sola.</p>
+        </section>
+
+        <section class="tarjeta pr-bloque" aria-labelledby="t-14-resto">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ RESTO DE LA BANDEJA :</p>
+              <h3 id="t-14-resto">Otras propuestas, como siempre</h3>
+            </div>
+            <span class="etiqueta">4 pendientes</span>
+          </div>
+          <ul class="bf-otras-lista">
+            <li>
+              <div><strong>3 días de ventas de Fudo</strong><span>el día 25/11 incluye la venta 1042 con una propina marcada y la venta 1080 sin propina marcada</span></div>
+              <button class="enlace-boton" type="button" data-en-app="se abre la bandeja de ventas de Fudo">Ver días</button>
+            </li>
+            <li>
+              <div><strong>Gasto de Fudo</strong><span>$ 3.500,00 pagados de Caja · 25/11/2026</span></div>
+              <button class="enlace-boton" type="button" data-en-app="se abre la propuesta del gasto">Ver propuesta</button>
+            </li>
+          </ul>
+        </section>
+      </section>
+
+      <!-- ===== 15 · Grupo de Mercado Pago: lista sin selección ===== -->
+      <section class="vista" data-vista="15" hidden aria-labelledby="t-15">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-15">Bandeja</h2>
+            <p class="panel-bajada">Noviembre de 2026. Las propinas de Mercado Pago se proponen en grupo, pero se registran de a una.</p>
+          </div>
+        </header>
+
+        <nav class="acciones bf-tabs" aria-label="Qué mostrar en la bandeja">
+          <button class="btn btn-ink btn-chico" type="button" aria-current="page"><span>Para revisar (12)</span></button>
+          <button class="btn btn-sec btn-chico" type="button" data-en-app="se muestra la vista de ya resueltos">Ya resueltos</button>
+        </nav>
+
+        <section class="tarjeta pr-grupo" aria-labelledby="t-15-grupo">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ PROPUESTAS DE MERCADO PAGO :</p>
+              <h3 id="t-15-grupo">Propinas listas para registrar</h3>
+            </div>
+            <span class="etiqueta">5 listas</span>
+          </div>
+          <p class="ayuda">Se registran de a una: cada propina confirmada crea su propio asiento con su número de operación. <strong>Nunca se hace un asiento por la suma.</strong> Nada viene elegido: marcá las que quieras registrar.</p>
+          <div class="pr-grupo-toolbar">
+            <button class="pr-sel-todas" type="button" data-sel-todas="15" aria-pressed="false"><span class="pr-check-marca" aria-hidden="true"></span><span>Seleccionar todas</span></button>
+            <p class="pr-sel-info" data-grupo-info="15">0 de 5 seleccionadas · <strong>$ 0,00</strong></p>
+          </div>
+          <div class="pr-tips" data-grupo-tips="15"></div>
+          <div class="pr-grupo-pie">
+            <p class="ayuda">Si una está mal, se corrige solo esa. Las demás no se tocan.</p>
+            <button class="btn btn-ink" type="button" data-grupo-confirmar="15" disabled>Registrar propinas seleccionadas</button>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-bloque" aria-labelledby="t-15-aparte">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ QUEDAN APARTE :</p>
+              <h3 id="t-15-aparte">3 propinas necesitan una mirada</h3>
+            </div>
+            <span class="etiqueta">No entran al grupo</span>
+          </div>
+          <p class="ayuda">Falta una señal, el cobro todavía no se acreditó o hay más de un cobro posible. Se revisan de a una y no se pueden seleccionar acá.</p>
+          <div><button class="btn btn-sec btn-chico" type="button" data-ir="18">Ver las 3 y sus motivos</button></div>
+        </section>
+
+        <section class="tarjeta pr-bloque" aria-labelledby="t-15-resto">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ RESTO DE LA BANDEJA :</p>
+              <h3 id="t-15-resto">Otras propuestas, como siempre</h3>
+            </div>
+            <span class="etiqueta">4 pendientes</span>
+          </div>
+          <ul class="bf-otras-lista">
+            <li>
+              <div><strong>3 días de ventas de Fudo</strong><span>el día 25/11 incluye la venta 1042 con una propina marcada y la venta 1080 sin propina marcada</span></div>
+              <div class="pr-otras-acciones">
+                <button class="enlace-boton" type="button" data-ir="41">Ver el día 25/11</button>
+                <button class="enlace-boton" type="button" data-ir="34" data-origen-fudo="15">Corregir propina de Fudo</button>
+              </div>
+            </li>
+            <li>
+              <div><strong>Gasto de Fudo</strong><span>$ 3.500,00 pagados de Caja · 25/11/2026</span></div>
+              <button class="enlace-boton" type="button" data-en-app="se abre la propuesta del gasto">Ver propuesta</button>
+            </li>
+          </ul>
+        </section>
+      </section>
+
+      <!-- ===== 16 · Grupo de Mercado Pago: algunas elegidas ===== -->
+      <section class="vista" data-vista="16" hidden aria-labelledby="t-16">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-16">Bandeja</h2>
+            <p class="panel-bajada">Noviembre de 2026. Las propinas de Mercado Pago se proponen en grupo, pero se registran de a una.</p>
+          </div>
+        </header>
+
+        <nav class="acciones bf-tabs" aria-label="Qué mostrar en la bandeja">
+          <button class="btn btn-ink btn-chico" type="button" aria-current="page"><span>Para revisar (12)</span></button>
+          <button class="btn btn-sec btn-chico" type="button" data-en-app="se muestra la vista de ya resueltos">Ya resueltos</button>
+        </nav>
+
+        <section class="tarjeta pr-grupo" aria-labelledby="t-16-grupo">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ PROPUESTAS DE MERCADO PAGO :</p>
+              <h3 id="t-16-grupo">Propinas listas para registrar</h3>
+            </div>
+            <span class="etiqueta">5 listas</span>
+          </div>
+          <p class="ayuda">Se registran de a una: cada propina confirmada crea su propio asiento con su número de operación. <strong>Nunca se hace un asiento por la suma.</strong> Nada viene elegido: marcá las que quieras registrar.</p>
+          <div class="pr-grupo-toolbar">
+            <button class="pr-sel-todas" type="button" data-sel-todas="16" aria-pressed="false"><span class="pr-check-marca" aria-hidden="true"></span><span>Seleccionar todas</span></button>
+            <p class="pr-sel-info" data-grupo-info="16">3 de 5 seleccionadas · <strong>$ 3.600,00</strong></p>
+          </div>
+          <div class="pr-tips" data-grupo-tips="16"></div>
+          <div class="pr-grupo-pie">
+            <p class="ayuda">Si una está mal, se corrige solo esa. Las demás no se tocan.</p>
+            <button class="btn btn-ink" type="button" data-grupo-confirmar="16">Registrar 3 propinas</button>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-bloque" aria-labelledby="t-16-aparte">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ QUEDAN APARTE :</p>
+              <h3 id="t-16-aparte">3 propinas necesitan una mirada</h3>
+            </div>
+            <span class="etiqueta">No entran al grupo</span>
+          </div>
+          <p class="ayuda">Falta una señal, el cobro todavía no se acreditó o hay más de un cobro posible. Se revisan de a una y no se pueden seleccionar acá.</p>
+          <div><button class="btn btn-sec btn-chico" type="button" data-ir="18">Ver las 3 y sus motivos</button></div>
+        </section>
+
+        <section class="tarjeta pr-bloque" aria-labelledby="t-16-resto">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ RESTO DE LA BANDEJA :</p>
+              <h3 id="t-16-resto">Otras propuestas, como siempre</h3>
+            </div>
+            <span class="etiqueta">4 pendientes</span>
+          </div>
+          <ul class="bf-otras-lista">
+            <li>
+              <div><strong>3 días de ventas de Fudo</strong><span>el día 25/11 incluye la venta 1042 con una propina marcada y la venta 1080 sin propina marcada</span></div>
+              <div class="pr-otras-acciones">
+                <button class="enlace-boton" type="button" data-ir="41">Ver el día 25/11</button>
+                <button class="enlace-boton" type="button" data-ir="34" data-origen-fudo="15">Corregir propina de Fudo</button>
+              </div>
+            </li>
+            <li>
+              <div><strong>Gasto de Fudo</strong><span>$ 3.500,00 pagados de Caja · 25/11/2026</span></div>
+              <button class="enlace-boton" type="button" data-en-app="se abre la propuesta del gasto">Ver propuesta</button>
+            </li>
+          </ul>
+        </section>
+      </section>
+
+      <!-- ===== 17 · Grupo de Mercado Pago: todas elegidas ===== -->
+      <section class="vista" data-vista="17" hidden aria-labelledby="t-17">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-17">Bandeja</h2>
+            <p class="panel-bajada">Noviembre de 2026. Las propinas de Mercado Pago se proponen en grupo, pero se registran de a una.</p>
+          </div>
+        </header>
+
+        <nav class="acciones bf-tabs" aria-label="Qué mostrar en la bandeja">
+          <button class="btn btn-ink btn-chico" type="button" aria-current="page"><span>Para revisar (12)</span></button>
+          <button class="btn btn-sec btn-chico" type="button" data-en-app="se muestra la vista de ya resueltos">Ya resueltos</button>
+        </nav>
+
+        <section class="tarjeta pr-grupo" aria-labelledby="t-17-grupo">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ PROPUESTAS DE MERCADO PAGO :</p>
+              <h3 id="t-17-grupo">Propinas listas para registrar</h3>
+            </div>
+            <span class="etiqueta">5 listas</span>
+          </div>
+          <p class="ayuda">Se registran de a una: cada propina confirmada crea su propio asiento con su número de operación. <strong>Nunca se hace un asiento por la suma.</strong> Nada viene elegido: marcá las que quieras registrar.</p>
+          <div class="pr-grupo-toolbar">
+            <button class="pr-sel-todas" type="button" data-sel-todas="17" aria-pressed="true"><span class="pr-check-marca" aria-hidden="true"></span><span>Seleccionar todas</span></button>
+            <p class="pr-sel-info" data-grupo-info="17">5 de 5 seleccionadas · <strong>$ 6.000,00</strong></p>
+          </div>
+          <div class="pr-tips" data-grupo-tips="17"></div>
+          <div class="pr-grupo-pie">
+            <p class="ayuda">Si una está mal, se corrige solo esa. Las demás no se tocan.</p>
+            <button class="btn btn-ink" type="button" data-grupo-confirmar="17">Registrar 5 propinas</button>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-bloque" aria-labelledby="t-17-aparte">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ QUEDAN APARTE :</p>
+              <h3 id="t-17-aparte">3 propinas necesitan una mirada</h3>
+            </div>
+            <span class="etiqueta">No entran al grupo</span>
+          </div>
+          <p class="ayuda">Falta una señal, el cobro todavía no se acreditó o hay más de un cobro posible. Se revisan de a una y no se pueden seleccionar acá.</p>
+          <div><button class="btn btn-sec btn-chico" type="button" data-ir="18">Ver las 3 y sus motivos</button></div>
+        </section>
+
+        <section class="tarjeta pr-bloque" aria-labelledby="t-17-resto">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ RESTO DE LA BANDEJA :</p>
+              <h3 id="t-17-resto">Otras propuestas, como siempre</h3>
+            </div>
+            <span class="etiqueta">4 pendientes</span>
+          </div>
+          <ul class="bf-otras-lista">
+            <li>
+              <div><strong>3 días de ventas de Fudo</strong><span>el día 25/11 incluye la venta 1042 con una propina marcada y la venta 1080 sin propina marcada</span></div>
+              <div class="pr-otras-acciones">
+                <button class="enlace-boton" type="button" data-ir="41">Ver el día 25/11</button>
+                <button class="enlace-boton" type="button" data-ir="34" data-origen-fudo="15">Corregir propina de Fudo</button>
+              </div>
+            </li>
+            <li>
+              <div><strong>Gasto de Fudo</strong><span>$ 3.500,00 pagados de Caja · 25/11/2026</span></div>
+              <button class="enlace-boton" type="button" data-en-app="se abre la propuesta del gasto">Ver propuesta</button>
+            </li>
+          </ul>
+        </section>
+      </section>
+
+      <!-- ===== 18 · Dudosas aparte ===== -->
+      <section class="vista" data-vista="18" hidden aria-labelledby="t-18">
+        <button class="enlace-boton bf-volver" type="button" data-ir="15">← Volver al grupo de propinas</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Propinas de Mercado Pago :</p>
+            <h2 class="pantalla-titulo" id="t-18">Quedan de a una</h2>
+            <p class="panel-bajada">Estas 3 propinas no entran al grupo porque falta una señal o hay algo para confirmar. No se descartan: se revisan de a una.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-18-lista">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ PROPUESTAS QUE NO ENTRAN AL GRUPO :</p>
+              <h3 id="t-18-lista">Propinas aparte, con su motivo</h3>
+            </div>
+            <span class="etiqueta">3 para revisar</span>
+          </div>
+          <ul class="pr-dudosas-lista">
+            <li class="pr-dudosa">
+              <div class="pr-dudosa-datos">
+                <strong>Transferencia con texto «Propina»</strong>
+                <span class="pr-dudosa-monto">$ 1.200,00 · 27/11/2026 18:20 · Operación 884401 · Billetera Sur A</span>
+                <span>Podría venir de una venta de $ 12.000,00, pero no tiene venta relacionada.</span>
+                <span class="pr-motivo"><svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg><span>Motivo: falta la señal de estar justo después de un cobro del mismo día.</span></span>
+              </div>
+              <div class="pr-dudosa-acciones">
+                <button class="enlace-boton" type="button" data-en-app="se abre la propina para revisarla sola">Revisar</button>
+                <button class="btn btn-sec btn-chico" type="button" data-noes="884401">No es propina</button>
+              </div>
+            </li>
+            <li class="pr-dudosa">
+              <div class="pr-dudosa-datos">
+                <strong>Propina de venta 1072</strong>
+                <span class="pr-dudosa-monto">$ 1.200,00 · 28/11/2026 10:05 · Operación 884450 · Billetera Sur B</span>
+                <span>Venta relacionada: 1072 · consumo $ 12.000,00.</span>
+                <span class="pr-motivo"><svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg><span>Motivo: el cobro de $ 12.000,00 todavía no se acreditó.</span></span>
+              </div>
+              <div class="pr-dudosa-acciones">
+                <button class="enlace-boton" type="button" data-en-app="se abre la propina para revisarla sola">Revisar</button>
+                <button class="btn btn-sec btn-chico" type="button" data-noes="884450">No es propina</button>
+              </div>
+            </li>
+            <li class="pr-dudosa">
+              <div class="pr-dudosa-datos">
+                <strong>Propina de venta 1075</strong>
+                <span class="pr-dudosa-monto">$ 1.200,00 · 28/11/2026 13:30 · Operación 884471 · Billetera Sur A</span>
+                <span>Venta relacionada: 1075 · consumo $ 12.000,00.</span>
+                <span class="pr-motivo"><svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg><span>Motivo: hay dos cobros posibles de $ 12.000,00 para la misma propina.</span></span>
+              </div>
+              <div class="pr-dudosa-acciones">
+                <button class="enlace-boton" type="button" data-en-app="se abre la propina para revisarla sola">Revisar</button>
+                <button class="btn btn-sec btn-chico" type="button" data-noes="884471">No es propina</button>
+              </div>
+            </li>
+          </ul>
+          <p class="ayuda">También quedan aparte las anulaciones, los medios mezclados, la cuenta corriente y los posibles duplicados.</p>
+          <div class="pr-dudosas-pie">
+            <p class="ayuda">Ninguna de estas tres se registra sola ni se puede seleccionar en el grupo.</p>
+            <button class="btn btn-sec btn-chico" type="button" data-ir="15">Volver al grupo</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 19 · Confirmación con cantidad y total ===== -->
+      <section class="vista" data-vista="19" hidden aria-labelledby="t-19">
+        <button class="enlace-boton bf-volver" type="button" data-volver-lote>← Volver a la selección</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Propinas de Mercado Pago :</p>
+            <h2 class="pantalla-titulo" id="t-19">Confirmar propinas</h2>
+            <p class="panel-bajada">Revisá la cantidad y el total antes de registrar. Se guarda una propina por vez.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta pr-seccion pr-confirmar" aria-labelledby="t-19-resumen">
+          <p class="label">/ LO QUE VAS A REGISTRAR :</p>
+          <h3 id="t-19-resumen"><span id="pr19-cantidad">3</span> propinas de Mercado Pago</h3>
+          <div class="pr-resumen-cifras">
+            <div><span class="label">Propinas</span><strong class="pr-num-grande" id="pr19-count">3</strong><small>elegidas de las 5 listas</small></div>
+            <div><span class="label">Total</span><strong id="pr19-total">$ 3.600,00</strong><small>la suma de las elegidas</small></div>
+            <div><span class="label">Asientos</span><strong class="pr-num-grande" id="pr19-asientos">3</strong><small>uno por propina, no uno por la suma</small></div>
+          </div>
+          <ul class="pr-confirmar-lista" id="pr19-lista"></ul>
+          <p class="ayuda">Cada propina crea su asiento con su número de operación. Si algo cambió desde que miraste la lista, <strong>no se registra ninguna</strong> y te pedimos que mires de nuevo.</p>
+          <div class="acciones-resultado">
+            <button class="btn btn-fuego" type="button" id="pr19-confirmar">Confirmar y registrar 3 propinas</button>
+            <button class="btn btn-sec" type="button" data-volver-lote>Volver</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 20 · Guardando ===== -->
+      <section class="vista" data-vista="20" hidden aria-labelledby="t-20">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Propinas de Mercado Pago :</p>
+            <h2 class="pantalla-titulo" id="t-20">Registrando propinas</h2>
+            <p class="panel-bajada">Se hace una por una. No cierres esta ventana.</p>
+          </div>
+        </header>
+        <section class="tarjeta pr-seccion" aria-labelledby="t-20-guardando">
+          <p class="label">/ GUARDANDO :</p>
+          <h3 id="t-20-guardando">Estamos registrando <span id="pr20-cantidad">3</span> propinas</h3>
+          <div class="pr-progreso" id="pr20-progreso" aria-hidden="true"></div>
+          <p class="ayuda">Total: <strong id="pr20-total">$ 3.600,00</strong>. Cada propina se guarda por separado, con su asiento y su número de operación.</p>
+          <p class="ayuda">Si se corta la conexión, podés reintentar: se manda la misma operación y <strong>no se duplica ninguna</strong>.</p>
+          <div class="acciones-resultado">
+            <button class="btn btn-ink" type="button" disabled><span class="pr-spinner" aria-hidden="true"></span>Guardando…</button>
+            <button class="btn btn-sec" type="button" data-ir="21">Ver resultado</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 21 · Confirmado ===== -->
+      <section class="vista" data-vista="21" hidden aria-labelledby="t-21">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Propinas de Mercado Pago :</p>
+            <h2 class="pantalla-titulo" id="t-21">Listo: se registraron <span id="pr21-cantidad-titulo">3</span> propinas</h2>
+            <p class="panel-bajada">Cada una tiene su propio asiento. Las que no elegiste siguen igual.</p>
+          </div>
+        </header>
+
+        <section class="aviso aviso-ok" aria-labelledby="t-21-ok">
+          <svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>
+          <div>
+            <h3 id="t-21-ok">Se registraron <span id="pr21-cantidad">3</span> propinas por <span id="pr21-total">$ 3.600,00</span></h3>
+            <p>Se creó un asiento por cada propina. Reimportar el archivo no duplica nada.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-21-lista">
+          <p class="label">/ PROPUESTAS CONFIRMADAS :</p>
+          <h3 id="t-21-lista">Una por una, con su rastro</h3>
+          <ul class="pr-resultado-lista" id="pr21-lista"></ul>
+          <p class="ayuda" id="pr21-restantes">Quedan 2 propinas sin elegir; siguen en la bandeja sin cambios.</p>
+          <p class="ayuda"><strong>Propinas a distribuir</strong> queda con <strong id="pr21-saldo">$ 3.600,00</strong> por entregar por estas <span id="pr21-cantidad-saldo">3</span> propinas.</p>
+          <div class="acciones-resultado">
+            <button class="btn btn-ink" type="button" data-ir="15">Volver a la bandeja</button>
+            <button class="btn btn-sec" type="button" data-en-app="se abre el libro diario">Ver los movimientos</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 22 · Cambió algo, mirá de nuevo ===== -->
+      <section class="vista" data-vista="22" hidden aria-labelledby="t-22">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Propinas de Mercado Pago :</p>
+            <h2 class="pantalla-titulo" id="t-22">Cambió algo mientras mirabas</h2>
+            <p class="panel-bajada">Antes de registrar volvemos a controlar la lista completa.</p>
+          </div>
+        </header>
+
+        <section class="aviso aviso-fuego pr-aviso-malo" aria-labelledby="t-22-aviso">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3 id="t-22-aviso">No registramos ninguna propina</h3>
+            <p>La propina de la <strong>operación 884117</strong> ya no está disponible: el cobro de <strong>$ 12.000,00</strong> se anuló. Por eso no se registró ninguna de las 3 que habías elegido.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-bloque pr-panel-angosto" aria-labelledby="t-22-que">
+          <p class="label">/ QUÉ HACER :</p>
+          <h3 id="t-22-que">Mirá la lista actualizada y volvé a elegir</h3>
+          <p>Lo que ves ahora puede ser distinto de lo anterior. No quedó nada a medias: o se registran todas las elegidas o no se registra ninguna.</p>
+          <div class="acciones-resultado">
+            <button class="btn btn-ink" type="button" data-ir="15">Mirar de nuevo</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 23 · No es propina, con sus tres respuestas ===== -->
+      <section class="vista" data-vista="23" hidden aria-labelledby="t-23">
+        <button class="enlace-boton bf-volver" type="button" data-volver-23>← Volver a la bandeja</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Propinas de Mercado Pago :</p>
+            <h2 class="pantalla-titulo" id="t-23">No es propina</h2>
+            <p class="panel-bajada">Este movimiento no se va a registrar como propina. Elegí qué era en realidad.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta pr-contexto" aria-label="Movimiento que no es propina">
+          <div class="pr-contexto-cab">
+            <strong id="pr23-titulo">Transferencia recibida con el texto «Propina»</strong>
+            <span class="pr-monto">$ 1.200,00</span>
+          </div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte" id="pr23-fecha">27/11/2026 · 18:20</li>
+            <li id="pr23-operacion">Operación 884401</li>
+            <li id="pr23-billetera">Billetera Sur A</li>
+            <li id="pr23-estado">No entró al grupo</li>
+          </ul>
+          <p class="ayuda" id="pr23-ayuda">Llegó dos días después de un cobro de $ 12.000,00. Por eso quedó aparte: falta la señal de estar justo después de un cobro del mismo día.</p>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-23-form">
+          <form id="pr23-form" class="pr-form">
+            <div class="pr-form-bloque">
+              <p class="label" id="t-23-form">/ QUÉ ERA EN REALIDAD :</p>
+              <div class="pr-opciones" role="radiogroup" aria-labelledby="t-23-form">
+                <label class="pr-opcion">
+                  <input type="radio" name="no-es-propina" value="venta">
+                  <span><strong>Era una venta</strong><small>Pasa a A liquidar Mercado Pago (QR y Point), pendiente de confirmar. Todavía no se asienta.</small></span>
+                </label>
+                <label class="pr-opcion">
+                  <input type="radio" name="no-es-propina" value="otra">
+                  <span><strong>Era otra cosa</strong><small>Pasa a la cuenta que elijas, pendiente de confirmar. Todavía no se asienta.</small></span>
+                </label>
+                <label class="pr-opcion">
+                  <input type="radio" name="no-es-propina" value="revisar">
+                  <span><strong>No sé</strong><small>Sale de la propuesta y el movimiento vuelve a Revisar. No se registra nada.</small></span>
+                </label>
+              </div>
+              <div class="pr-campo pr-cuenta-otra" id="pr23-cuenta-campo" hidden>
+                <label for="pr23-cuenta-otra">¿A qué cuenta va?</label>
+                <select id="pr23-cuenta-otra">
+                  <option value="">Elegí una cuenta</option>
+                  <option value="Señas de clientes">Señas de clientes</option>
+                  <option value="Gastos varios">Gastos varios</option>
+                  <option value="Movimientos personales">Movimientos personales</option>
+                </select>
+              </div>
+            </div>
+            <p class="ayuda">Queda guardado <strong>quién y cuándo</strong> dijo que no era propina. Desde ese momento, finperz no la vuelve a proponer en las próximas subidas. No se asienta nada en Propinas.</p>
+            <div class="pr-acciones-form">
+              <button class="btn btn-ink" type="button" id="pr23-confirmar" disabled>Confirmar respuesta</button>
+              <button class="btn btn-sec" type="button" data-volver-23>Cancelar</button>
+            </div>
+          </form>
+          <div id="pr23-resultado" hidden></div>
+        </section>
+      </section>
+
+      <!-- ===== 24 · Corregir una: formulario ===== -->
+      <section class="vista" data-vista="24" hidden aria-labelledby="t-24">
+        <button class="enlace-boton bf-volver" type="button" data-ir="21">← Volver a la propina</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Corregir una propina :</p>
+            <h2 class="pantalla-titulo" id="t-24">Corregir solo esta propina</h2>
+            <p class="panel-bajada">Si una propina se identificó mal, se corrige esta sola. Las demás y el resumen del día quedan igual.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta pr-contexto" aria-label="Propina que se va a corregir">
+          <div class="pr-contexto-cab">
+            <strong>Propina de Mercado Pago</strong>
+            <span class="pr-monto">$ 1.200,00</span>
+          </div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">25/11/2026 · 12:40</li>
+            <li>Operación 884102</li>
+            <li>Venta 1042 · consumo $ 12.000,00</li>
+            <li>Billetera Sur A</li>
+            <li>Asiento #481</li>
+          </ul>
+          <p class="ayuda">Registrada como propina el 25/11/2026. El mes de noviembre está abierto.</p>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-24-form">
+          <p class="label" id="t-24-form">/ CORREGIR UNA SOLA :</p>
+          <p class="ayuda">Se ve la vista previa antes de confirmar. Todo se hace en una sola operación: o entra completa o no cambia nada.</p>
+          <form id="pr24-form" class="pr-form">
+            <div class="pr-form-bloque">
+              <p class="pr-grupo-rotulo">¿Qué era en realidad?</p>
+              <div class="pr-opciones" role="radiogroup" aria-label="¿Qué era en realidad?">
+                <label class="pr-opcion">
+                  <input type="radio" name="pr24-que-era" value="venta">
+                  <span><strong>Era una venta</strong><small>Sale de Propinas y pasa a A liquidar Mercado Pago (QR y Point). La venta 1042 ya está en Fudo con $ 1.200,00 marcados como propina: no cargues otra. Después de confirmar, corregí en finperz la venta 1042.</small></span>
+                </label>
+                <label class="pr-opcion">
+                  <input type="radio" name="pr24-que-era" value="otra">
+                  <span><strong>Era otra cosa</strong><small>Sale de Propinas y pasa a la cuenta que elijas.</small></span>
+                </label>
+                <label class="pr-opcion">
+                  <input type="radio" name="pr24-que-era" value="revisar">
+                  <span><strong>No sé</strong><small>Sale de Propinas y el movimiento vuelve a Revisar. No se asienta en otra cuenta.</small></span>
+                </label>
+              </div>
+              <div class="pr-campo pr-cuenta-otra" id="pr24-cuenta-campo" hidden>
+                <label for="pr24-cuenta-otra">¿A qué cuenta va?</label>
+                <select id="pr24-cuenta-otra">
+                  <option value="">Elegí una cuenta</option>
+                  <option value="Señas de clientes">Señas de clientes</option>
+                  <option value="Gastos varios">Gastos varios</option>
+                  <option value="Movimientos personales">Movimientos personales</option>
+                </select>
+              </div>
+            </div>
+            <div class="pr-campo">
+              <label for="pr24-motivo">Motivo de la corrección</label>
+              <textarea id="pr24-motivo" maxlength="200" placeholder="Ej.: la propina de la venta 1042 estaba mal marcada"></textarea>
+              <p class="ayuda">El motivo queda guardado en el historial junto con tu nombre y la fecha.</p>
+            </div>
+            <div class="pr-acciones-form">
+              <button class="btn btn-fuego" type="button" id="pr24-ver" disabled>Ver vista previa</button>
+              <button class="btn btn-sec" type="button" data-ir="21">Cancelar</button>
+            </div>
+          </form>
+        </section>
+      </section>
+
+      <!-- ===== 25 · Vista previa: mes abierto ===== -->
+      <section class="vista" data-vista="25" hidden aria-labelledby="t-25">
+        <button class="enlace-boton bf-volver" type="button" data-ir="24">← Volver a la corrección</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Corregir una propina :</p>
+            <h2 class="pantalla-titulo" id="t-25">Vista previa de la corrección</h2>
+            <p class="panel-bajada">Revisá qué cambia antes de confirmar. Noviembre de 2026 está abierto.</p>
+          </div>
+          <div class="pr-cab-der"><span class="pr-tag pr-tag--fuego">Mes abierto</span></div>
+        </header>
+
+        <section class="tarjeta pr-contexto" aria-label="Propina que se va a corregir">
+          <div class="pr-contexto-cab"><strong>Propina de Mercado Pago</strong><span class="pr-monto">$ 1.200,00</span></div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">25/11/2026 · 12:40</li>
+            <li>Operación 884102</li>
+            <li>Venta 1042</li>
+            <li>Billetera Sur A</li>
+            <li>Asiento #481</li>
+          </ul>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-25-cambia">
+          <p class="label">/ QUÉ CAMBIA :</p>
+          <h3 id="t-25-cambia">Era una venta</h3>
+          <p class="pr-motivo-resumen" id="pr25-motivo"><strong>Motivo:</strong> «La propina de la venta 1042 estaba mal marcada» · Cristina Ejemplo (dueña) · 27/11/2026 09:15</p>
+          <section class="aviso aviso-fuego pr-aviso-alerta" id="pr25-aviso-otra" aria-labelledby="t-25-aviso">
+            <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+            <div>
+              <h3 id="t-25-aviso">Falta la otra corrección</h3>
+              <p>La <strong>venta 1042 tiene $ 1.200,00 marcados como propina</strong>. Primero confirmá esta corrección. Después, corregí en finperz la venta 1042 para que esos $ 1.200,00 queden como consumo: <strong>A liquidar Mercado Pago → Ventas de salón por $ 1.200,00</strong>.</p>
+              <p>La app <strong>no hace esa segunda corrección sola</strong>; la vista previa solo te avisa.</p>
+            </div>
+          </section>
+          <dl class="pr-impacto">
+            <div><dt>Propinas a distribuir (2.1.06.01)</dt><dd id="pr25-propinas">$ 3.600,00 → $ 2.400,00</dd></div>
+            <div><dt id="pr25-destino-nombre">A liquidar Mercado Pago (QR y Point)</dt><dd id="pr25-destino-valor">baja $ 1.200,00</dd></div>
+            <div><dt data-corr-billetera>Billetera Sur A</dt><dd>no cambia</dd></div>
+            <div><dt>Fecha de la corrección</dt><dd>25/11/2026, la del original</dd></div>
+          </dl>
+          <details class="pr-asientos">
+            <summary id="pr25-resumen-asientos">Ver los asientos: original, reversa y nuevo</summary>
+            <div class="pr-asientos-cuerpo">
+              <div class="pr-asiento">
+                <p class="pr-asiento-cab">Original · 25/11/2026 · asiento #481</p>
+                <p class="pr-asiento-nota">La propina que se registró desde Mercado Pago.</p>
+                <dl class="pr-lineas">
+                  <div><dt>Debe</dt><dd>Billetera Sur A</dd><dd class="num">$ 1.200,00</dd></div>
+                  <div><dt>Haber</dt><dd>2.1.06.01 · Propinas a distribuir</dd><dd class="num">$ 1.200,00</dd></div>
+                </dl>
+              </div>
+              <div class="pr-asiento">
+                <p class="pr-asiento-cab">Reversa · 25/11/2026 · asiento #526</p>
+                <p class="pr-asiento-nota">Anula el asiento original sin editarlo ni borrarlo.</p>
+                <dl class="pr-lineas">
+                  <div><dt>Debe</dt><dd>2.1.06.01 · Propinas a distribuir</dd><dd class="num">$ 1.200,00</dd></div>
+                  <div><dt>Haber</dt><dd>Billetera Sur A</dd><dd class="num">$ 1.200,00</dd></div>
+                </dl>
+              </div>
+              <div class="pr-asiento" id="pr25-asiento-nuevo">
+                <p class="pr-asiento-cab">Nuevo · 25/11/2026 · asiento #527</p>
+                <p class="pr-asiento-nota">Cita el original y la operación 884102.</p>
+                <dl class="pr-lineas">
+                  <div><dt>Debe</dt><dd>Billetera Sur A</dd><dd class="num">$ 1.200,00</dd></div>
+                  <div><dt>Haber</dt><dd id="pr25-asiento-nuevo-haber">1.1.01.06.50 · A liquidar Mercado Pago (QR y Point)</dd><dd class="num">$ 1.200,00</dd></div>
+                </dl>
+              </div>
+            </div>
+          </details>
+          <div class="pr-preview-pie">
+            <p class="ayuda" id="pr25-pie-ayuda">A liquidar Mercado Pago baja $ 1.200,00. La venta 1042 tiene $ 1.200,00 marcados como propina: falta corregirla en finperz. Las otras dos propinas registradas ($ 2.400,00) y el resumen del día no se tocan. Reimportar el archivo no crea nada.</p>
+            <div class="pr-acciones-form">
+              <button class="btn btn-sec" type="button" data-ir="24">Volver</button>
+              <button class="btn btn-fuego" type="button" data-ir="31">Confirmar corrección</button>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 26 · Vista previa: cierre preparado ===== -->
+      <section class="vista" data-vista="26" hidden aria-labelledby="t-26">
+        <button class="enlace-boton bf-volver" type="button" data-ir="24">← Volver a la corrección</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Corregir una propina :</p>
+            <h2 class="pantalla-titulo" id="t-26">Vista previa de la corrección</h2>
+            <p class="panel-bajada">Noviembre de 2026 tiene el cierre preparado.</p>
+          </div>
+          <div class="pr-cab-der"><span class="pr-tag pr-tag--fuego">Cierre preparado</span></div>
+        </header>
+
+        <section class="aviso aviso-fuego pr-aviso-malo" aria-labelledby="t-26-aviso">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3 id="t-26-aviso">No se puede corregir con el cierre preparado</h3>
+            <p>Noviembre de 2026 tiene el cierre preparado. <strong>Descartá el cierre preparado</strong>, después hacé la corrección y por último volvé a prepararlo.</p>
+            <p>No se tocó nada: no se creó ninguna reversa ni ningún asiento nuevo.</p>
+            <div class="acciones-resultado">
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="se abre el cierre del mes para descartar el preparado">Ir al cierre del mes</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-contexto" aria-label="Propina que se quería corregir">
+          <div class="pr-contexto-cab"><strong>Propina de Mercado Pago</strong><span class="pr-monto">$ 1.200,00</span></div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">25/11/2026 · 12:40</li>
+            <li>Operación 884102</li>
+            <li>Venta 1042</li>
+            <li>Billetera Sur A</li>
+            <li>Era una venta</li>
+          </ul>
+        </section>
+
+        <div class="pr-pie-acciones">
+          <button class="btn btn-ink" type="button" disabled>Confirmar corrección</button>
+          <button class="btn btn-sec" type="button" data-ir="24">Volver</button>
+        </div>
+      </section>
+
+      <!-- ===== 27 · Vista previa: mes cerrado ===== -->
+      <section class="vista" data-vista="27" hidden aria-labelledby="t-27">
+        <button class="enlace-boton bf-volver" type="button" data-ir="24">← Volver a la corrección</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Corregir una propina :</p>
+            <h2 class="pantalla-titulo" id="t-27">Vista previa de la corrección</h2>
+            <p class="panel-bajada">Noviembre de 2026 está cerrado. La corrección va al primer día abierto.</p>
+          </div>
+          <div class="pr-cab-der"><span class="pr-tag">Mes cerrado</span></div>
+        </header>
+
+        <section class="aviso aviso-info" aria-labelledby="t-27-aviso">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3 id="t-27-aviso">No se reescribe noviembre</h3>
+            <p>El asiento original #481 queda igual. Se registra <strong>un solo asiento el 01/12/2026</strong>, primer día abierto, que cita el original.</p>
+            <p>Si la corrección toca Ventas, el efecto impositivo queda a validar.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-27-cambia">
+          <p class="label">/ QUÉ CAMBIA :</p>
+          <h3 id="t-27-cambia">Era una venta</h3>
+          <p class="pr-motivo-resumen" id="pr27-motivo"><strong>Motivo:</strong> «La propina de la venta 1042 estaba mal marcada» · Cristina Ejemplo (dueña) · 01/12/2026 09:15</p>
+          <section class="aviso aviso-fuego pr-aviso-alerta" id="pr27-aviso-otra" aria-labelledby="t-27-aviso-falta">
+            <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+            <div>
+              <h3 id="t-27-aviso-falta">Falta la otra corrección</h3>
+              <p>La <strong>venta 1042 tiene $ 1.200,00 marcados como propina</strong>. Primero confirmá esta corrección. Después, corregí en finperz la venta 1042 para que esos $ 1.200,00 queden como consumo: <strong>A liquidar Mercado Pago → Ventas de salón por $ 1.200,00</strong>.</p>
+              <p>La app <strong>no hace esa segunda corrección sola</strong>; la vista previa solo te avisa.</p>
+            </div>
+          </section>
+          <dl class="pr-impacto">
+            <div><dt>Propinas a distribuir (2.1.06.01)</dt><dd id="pr27-propinas">$ 3.600,00 → $ 2.400,00</dd></div>
+            <div><dt id="pr27-destino-nombre">A liquidar Mercado Pago (QR y Point)</dt><dd id="pr27-destino-valor">baja $ 1.200,00</dd></div>
+            <div><dt data-corr-billetera>Billetera Sur A</dt><dd>no cambia</dd></div>
+            <div><dt>Fecha del asiento</dt><dd>01/12/2026, primer día abierto</dd></div>
+          </dl>
+          <details class="pr-asientos">
+            <summary>Ver el asiento de corrección del 01/12/2026</summary>
+            <div class="pr-asientos-cuerpo">
+              <div class="pr-asiento">
+                <p class="pr-asiento-cab">Corrección · 01/12/2026 · asiento #530</p>
+                <p class="pr-asiento-nota">Cita el asiento original #481 del 25/11/2026 y la operación 884102.</p>
+                <dl class="pr-lineas">
+                  <div><dt>Debe</dt><dd>2.1.06.01 · Propinas a distribuir</dd><dd class="num">$ 1.200,00</dd></div>
+                  <div><dt>Haber</dt><dd id="pr27-asiento-haber">1.1.01.06.50 · A liquidar Mercado Pago (QR y Point)</dd><dd class="num">$ 1.200,00</dd></div>
+                </dl>
+              </div>
+            </div>
+          </details>
+          <p class="ayuda" id="pr27-pie-ayuda">No hay reversa en noviembre: el mes cerrado queda idéntico. El asiento de diciembre explica la diferencia. A liquidar Mercado Pago baja $ 1.200,00 y queda en menos hasta que corrijas en finperz la venta 1042.</p>
+          <div class="pr-acciones-form">
+            <button class="btn btn-sec" type="button" data-ir="24">Volver</button>
+            <button class="btn btn-fuego" type="button" data-ir="32">Confirmar corrección</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 28 · Mes cerrado con «No sé» no disponible ===== -->
+      <section class="vista" data-vista="28" hidden aria-labelledby="t-28">
+        <button class="enlace-boton bf-volver" type="button" data-ir="21">← Volver a la propina</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Corregir una propina :</p>
+            <h2 class="pantalla-titulo" id="t-28">Corregir solo esta propina</h2>
+            <p class="panel-bajada">Noviembre de 2026 está cerrado: la corrección se registra el 01/12/2026.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta pr-contexto" aria-label="Propina que se va a corregir">
+          <div class="pr-contexto-cab"><strong>Propina de Mercado Pago</strong><span class="pr-monto">$ 1.200,00</span></div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">25/11/2026 · 12:40</li>
+            <li>Operación 884102</li>
+            <li>Venta 1042</li>
+            <li>Billetera Sur A</li>
+            <li>Asiento #481</li>
+          </ul>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-28-form">
+          <p class="label" id="t-28-form">/ CORREGIR UNA SOLA · MES CERRADO :</p>
+          <p class="ayuda">Nada viene elegido. Se ve la vista previa antes de confirmar y todo se registra el 01/12/2026.</p>
+          <form id="pr28-form" class="pr-form">
+            <div class="pr-form-bloque">
+              <p class="pr-grupo-rotulo">¿Qué era en realidad?</p>
+              <div class="pr-opciones" role="radiogroup" aria-label="¿Qué era en realidad?">
+                <label class="pr-opcion">
+                  <input type="radio" name="pr28-que-era" value="venta">
+                  <span><strong>Era una venta</strong><small>Se registra el 01/12/2026 de Propinas a distribuir a A liquidar Mercado Pago (QR y Point).</small></span>
+                </label>
+                <label class="pr-opcion">
+                  <input type="radio" name="pr28-que-era" value="otra">
+                  <span><strong>Era otra cosa</strong><small>Se registra el 01/12/2026 de Propinas a distribuir a la cuenta que elijas.</small></span>
+                </label>
+                <label class="pr-opcion pr-opcion--deshab" data-deshabilitada="true">
+                  <input type="radio" name="pr28-que-era" value="revisar" disabled>
+                  <span><strong>No sé · no disponible</strong><small>En un mes cerrado «No sé» se rechaza: no se puede sacar la plata de la billetera sin saber a dónde va. Elegí a qué cuenta va.</small></span>
+                </label>
+              </div>
+              <div class="pr-campo pr-cuenta-otra" id="pr28-cuenta-campo" hidden>
+                <label for="pr28-cuenta-otra">¿A qué cuenta va?</label>
+                <select id="pr28-cuenta-otra">
+                  <option value="">Elegí una cuenta</option>
+                  <option value="Señas de clientes">Señas de clientes</option>
+                  <option value="Gastos varios">Gastos varios</option>
+                  <option value="Movimientos personales">Movimientos personales</option>
+                </select>
+              </div>
+            </div>
+            <div class="pr-campo">
+              <label for="pr28-motivo">Motivo de la corrección</label>
+              <textarea id="pr28-motivo" maxlength="200" placeholder="Ej.: la propina de la venta 1042 estaba mal marcada"></textarea>
+              <p class="ayuda">El motivo queda guardado en el historial junto con tu nombre y la fecha.</p>
+            </div>
+            <div class="pr-acciones-form">
+              <button class="btn btn-fuego" type="button" id="pr28-ver" disabled>Ver vista previa</button>
+              <button class="btn btn-sec" type="button" data-ir="21">Cancelar</button>
+            </div>
+          </form>
+        </section>
+      </section>
+
+      <!-- ===== 29 · Vista previa: saldo deudor ===== -->
+      <section class="vista" data-vista="29" hidden aria-labelledby="t-29">
+        <button class="enlace-boton bf-volver" type="button" data-ir="24">← Volver a la corrección</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Corregir una propina :</p>
+            <h2 class="pantalla-titulo" id="t-29">Vista previa de la corrección</h2>
+            <p class="panel-bajada">Las 3 propinas registradas ya se entregaron: Propinas a distribuir hoy está en $ 0,00. La corrección se permite con aviso.</p>
+          </div>
+          <div class="pr-cab-der"><span class="pr-tag pr-tag--fuego">Mes abierto · Ya entregada</span></div>
+        </header>
+
+        <section class="aviso aviso-fuego pr-aviso-alerta" aria-labelledby="t-29-aviso">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3 id="t-29-aviso">Propinas a distribuir queda con $ 1.200,00 entregados de más</h3>
+            <p>Si la corregís, <strong>Propinas a distribuir queda con $ 1.200,00 entregados de más; se compensa con las próximas propinas</strong>. Se permite: te avisamos y no hace falta otro asiento.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-29-cambia">
+          <p class="label">/ QUÉ CAMBIA :</p>
+          <h3 id="t-29-cambia">Era una venta</h3>
+          <p class="pr-motivo-resumen"><strong>Motivo:</strong> «La propina de la venta 1042 estaba mal marcada» · Cristina Ejemplo (dueña) · 27/11/2026 09:15</p>
+          <dl class="pr-impacto">
+            <div><dt>Saldo de Propinas a distribuir hoy</dt><dd>$ 0,00</dd></div>
+            <div><dt>Saldo después de corregir</dt><dd class="pr-deudor">$ 1.200,00 entregados de más</dd></div>
+            <div><dt>Compensación</dt><dd class="pr-suave">se compensa con las próximas propinas</dd></div>
+            <div><dt>A liquidar Mercado Pago (QR y Point)</dt><dd>baja $ 1.200,00</dd></div>
+            <div><dt data-corr-billetera>Billetera Sur A</dt><dd>no cambia</dd></div>
+            <div><dt>Fecha de la corrección</dt><dd>25/11/2026, la del original</dd></div>
+          </dl>
+          <p class="ayuda">La próxima propina que confirmes primero compensa este saldo. <strong>No hace falta un asiento extra de compensación.</strong></p>
+          <details class="pr-asientos">
+            <summary>Ver los asientos: original, reversa y nuevo</summary>
+            <div class="pr-asientos-cuerpo">
+              <div class="pr-asiento">
+                <p class="pr-asiento-cab">Original · 25/11/2026 · asiento #481</p>
+                <dl class="pr-lineas">
+                  <div><dt>Debe</dt><dd>Billetera Sur A</dd><dd class="num">$ 1.200,00</dd></div>
+                  <div><dt>Haber</dt><dd>2.1.06.01 · Propinas a distribuir</dd><dd class="num">$ 1.200,00</dd></div>
+                </dl>
+              </div>
+              <div class="pr-asiento">
+                <p class="pr-asiento-cab">Reversa · 25/11/2026 · asiento #526</p>
+                <dl class="pr-lineas">
+                  <div><dt>Debe</dt><dd>2.1.06.01 · Propinas a distribuir</dd><dd class="num">$ 1.200,00</dd></div>
+                  <div><dt>Haber</dt><dd>Billetera Sur A</dd><dd class="num">$ 1.200,00</dd></div>
+                </dl>
+              </div>
+              <div class="pr-asiento">
+                <p class="pr-asiento-cab">Nuevo · 25/11/2026 · asiento #527</p>
+                <dl class="pr-lineas">
+                  <div><dt>Debe</dt><dd>Billetera Sur A</dd><dd class="num">$ 1.200,00</dd></div>
+                  <div><dt>Haber</dt><dd>1.1.01.06.50 · A liquidar Mercado Pago (QR y Point)</dd><dd class="num">$ 1.200,00</dd></div>
+                </dl>
+              </div>
+            </div>
+          </details>
+          <div class="pr-acciones-form">
+            <button class="btn btn-sec" type="button" data-ir="24">Volver</button>
+            <button class="btn btn-fuego" type="button" data-ir="31">Confirmar corrección</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 30 · Vista previa: falta la otra corrección ===== -->
+      <section class="vista" data-vista="30" hidden aria-labelledby="t-30">
+        <button class="enlace-boton bf-volver" type="button" data-ir="24">← Volver a la corrección</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Corregir una propina :</p>
+            <h2 class="pantalla-titulo" id="t-30">Vista previa de la corrección</h2>
+            <p class="panel-bajada">La venta 1042 de Fudo tiene $ 1.200,00 marcados como propina.</p>
+          </div>
+          <div class="pr-cab-der"><span class="pr-tag pr-tag--fuego">Mes abierto</span></div>
+        </header>
+
+        <section class="aviso aviso-fuego pr-aviso-alerta" aria-labelledby="t-30-aviso">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3 id="t-30-aviso">Falta la otra corrección</h3>
+            <p>La <strong>venta 1042 tiene $ 1.200,00 marcados como propina</strong>. Primero confirmá esta corrección. Después, corregí en finperz la venta 1042 para que esos $ 1.200,00 queden como consumo: <strong>A liquidar Mercado Pago → Ventas de salón por $ 1.200,00</strong>.</p>
+            <p>La app <strong>no hace esa segunda corrección sola</strong>; la vista previa solo te avisa.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-30-cambia">
+          <p class="label">/ QUÉ CAMBIA EN ESTA PROPUESTA :</p>
+          <h3 id="t-30-cambia">Era una venta</h3>
+          <p class="pr-motivo-resumen"><strong>Motivo:</strong> «La propina de la venta 1042 estaba mal marcada» · Cristina Ejemplo (dueña) · 27/11/2026 09:15</p>
+          <dl class="pr-impacto">
+            <div><dt>Propinas a distribuir (2.1.06.01)</dt><dd>$ 3.600,00 → $ 2.400,00</dd></div>
+            <div><dt>A liquidar Mercado Pago (QR y Point)</dt><dd>baja $ 1.200,00</dd></div>
+            <div><dt data-corr-billetera>Billetera Sur A</dt><dd>no cambia</dd></div>
+            <div><dt>Falta después</dt><dd class="pr-suave">corregir en finperz la venta 1042</dd></div>
+          </dl>
+          <details class="pr-asientos">
+            <summary>Ver los asientos: original, reversa y nuevo</summary>
+            <div class="pr-asientos-cuerpo">
+              <div class="pr-asiento">
+                <p class="pr-asiento-cab">Original · 25/11/2026 · asiento #481</p>
+                <dl class="pr-lineas">
+                  <div><dt>Debe</dt><dd>Billetera Sur A</dd><dd class="num">$ 1.200,00</dd></div>
+                  <div><dt>Haber</dt><dd>2.1.06.01 · Propinas a distribuir</dd><dd class="num">$ 1.200,00</dd></div>
+                </dl>
+              </div>
+              <div class="pr-asiento">
+                <p class="pr-asiento-cab">Reversa · 25/11/2026 · asiento #526</p>
+                <dl class="pr-lineas">
+                  <div><dt>Debe</dt><dd>2.1.06.01 · Propinas a distribuir</dd><dd class="num">$ 1.200,00</dd></div>
+                  <div><dt>Haber</dt><dd>Billetera Sur A</dd><dd class="num">$ 1.200,00</dd></div>
+                </dl>
+              </div>
+              <div class="pr-asiento">
+                <p class="pr-asiento-cab">Nuevo · 25/11/2026 · asiento #527</p>
+                <dl class="pr-lineas">
+                  <div><dt>Debe</dt><dd>Billetera Sur A</dd><dd class="num">$ 1.200,00</dd></div>
+                  <div><dt>Haber</dt><dd>1.1.01.06.50 · A liquidar Mercado Pago (QR y Point)</dd><dd class="num">$ 1.200,00</dd></div>
+                </dl>
+              </div>
+            </div>
+          </details>
+          <div class="pr-acciones-form">
+            <button class="btn btn-sec" type="button" data-ir="24">Volver</button>
+            <button class="btn btn-fuego" type="button" data-ir="31">Confirmar esta corrección</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 31 · Corregida con su historia: mes abierto ===== -->
+      <section class="vista" data-vista="31" hidden aria-labelledby="t-31">
+        <button class="enlace-boton bf-volver" type="button" data-ir="15">← Volver a la bandeja</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Ya resueltos :</p>
+            <h2 class="pantalla-titulo" id="t-31">Propina corregida</h2>
+            <p class="panel-bajada">Se corrigió esta sola. Las otras dos propinas registradas ($ 2.400,00) y el resumen del día quedaron intactos.</p>
+          </div>
+          <div class="pr-cab-der"><span class="pr-tag pr-tag--ink">Corregida</span></div>
+        </header>
+
+        <section class="tarjeta pr-contexto" aria-label="Propina corregida">
+          <div class="pr-contexto-cab"><strong>Propina de Mercado Pago · ahora es una venta</strong><span class="pr-monto">$ 1.200,00</span></div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">25/11/2026 · 12:40</li>
+            <li>Operación 884102</li>
+            <li>Venta 1042</li>
+            <li>Billetera Sur A</li>
+            <li>Ahora va a: A liquidar Mercado Pago (QR y Point)</li>
+          </ul>
+          <p class="ayuda">El asiento original no se editó ni se borró: se anuló con una reversa y se creó uno nuevo con la fecha del original. Reimportar el archivo no crea nada.</p>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-31-historia">
+          <p class="label">/ HISTORIA DE ESTA PROPUESTA :</p>
+          <h3 id="t-31-historia">Todo lo que pasó, en orden</h3>
+          <ol class="pr-historia">
+            <li class="pr-historia-item">
+              <p class="pr-historia-fecha">25/11/2026 · 12:40</p>
+              <p class="pr-historia-titulo">Se registró como propina de Mercado Pago</p>
+              <p class="pr-historia-nota">Asiento #481 · Confirmó Cristina Ejemplo (dueña) · Operación 884102.</p>
+              <details class="pr-asientos">
+                <summary>Ver asiento original #481</summary>
+                <div class="pr-asientos-cuerpo">
+                  <div class="pr-asiento">
+                    <p class="pr-asiento-cab">Original · 25/11/2026 · asiento #481</p>
+                    <dl class="pr-lineas">
+                      <div><dt>Debe</dt><dd>Billetera Sur A</dd><dd class="num">$ 1.200,00</dd></div>
+                      <div><dt>Haber</dt><dd>2.1.06.01 · Propinas a distribuir</dd><dd class="num">$ 1.200,00</dd></div>
+                    </dl>
+                  </div>
+                </div>
+              </details>
+            </li>
+            <li class="pr-historia-item">
+              <p class="pr-historia-fecha">27/11/2026 · 09:15</p>
+              <p class="pr-historia-titulo">Corrección: era una venta</p>
+              <p class="pr-historia-nota">Motivo: «La propina de la venta 1042 estaba mal marcada» · Corrigió Cristina Ejemplo (dueña).</p>
+              <details class="pr-asientos">
+                <summary>Ver reversa #526 y asiento nuevo #527</summary>
+                <div class="pr-asientos-cuerpo">
+                  <div class="pr-asiento">
+                    <p class="pr-asiento-cab">Reversa · 25/11/2026 · asiento #526</p>
+                    <p class="pr-asiento-nota">Anula el original #481.</p>
+                    <dl class="pr-lineas">
+                      <div><dt>Debe</dt><dd>2.1.06.01 · Propinas a distribuir</dd><dd class="num">$ 1.200,00</dd></div>
+                      <div><dt>Haber</dt><dd>Billetera Sur A</dd><dd class="num">$ 1.200,00</dd></div>
+                    </dl>
+                  </div>
+                  <div class="pr-asiento">
+                    <p class="pr-asiento-cab">Nuevo · 25/11/2026 · asiento #527</p>
+                    <p class="pr-asiento-nota">Cita el original #481 y la operación 884102.</p>
+                    <dl class="pr-lineas">
+                      <div><dt>Debe</dt><dd>Billetera Sur A</dd><dd class="num">$ 1.200,00</dd></div>
+                      <div><dt>Haber</dt><dd>1.1.01.06.50 · A liquidar Mercado Pago (QR y Point)</dd><dd class="num">$ 1.200,00</dd></div>
+                    </dl>
+                  </div>
+                </div>
+              </details>
+            </li>
+          </ol>
+          <p class="ayuda">Propinas a distribuir queda con $ 2.400,00 por entregar por las otras dos propinas registradas. Si las 3 ya se habían entregado, queda con $ 1.200,00 entregados de más; se compensa con las próximas propinas. Si necesitás corregir algo de nuevo, se actúa sobre el último asiento vigente.</p>
+          <div class="acciones-resultado">
+            <button class="btn btn-sec" type="button" data-en-app="se abre el listado de propinas ya resueltas">Ver en ya resueltos</button>
+            <button class="btn btn-sec" type="button" data-ir="24">Corregir de nuevo</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 32 · Corregida con su historia: mes cerrado ===== -->
+      <section class="vista" data-vista="32" hidden aria-labelledby="t-32">
+        <button class="enlace-boton bf-volver" type="button" data-ir="15">← Volver a la bandeja</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Ya resueltos :</p>
+            <h2 class="pantalla-titulo" id="t-32">Propina corregida en diciembre</h2>
+            <p class="panel-bajada">Noviembre estaba cerrado. La corrección se registró el primer día abierto y citó el asiento original.</p>
+          </div>
+          <div class="pr-cab-der"><span class="pr-tag pr-tag--ink">Corregida · mes cerrado</span></div>
+        </header>
+
+        <section class="tarjeta pr-contexto" aria-label="Propina corregida en mes cerrado">
+          <div class="pr-contexto-cab"><strong>Propina de Mercado Pago · ahora es una venta</strong><span class="pr-monto">$ 1.200,00</span></div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">Original: 25/11/2026 · 12:40</li>
+            <li>Operación 884102</li>
+            <li>Venta 1042</li>
+            <li>Billetera Sur A</li>
+            <li>Corrección: 01/12/2026</li>
+          </ul>
+          <p class="ayuda">Noviembre de 2026 quedó idéntico. No hay reversa en el mes cerrado: hay un solo asiento el 01/12/2026 que cita el original #481. Reimportar el archivo no crea nada.</p>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-32-historia">
+          <p class="label">/ HISTORIA DE ESTA PROPUESTA :</p>
+          <h3 id="t-32-historia">Original en noviembre, corrección en diciembre</h3>
+          <ol class="pr-historia">
+            <li class="pr-historia-item">
+              <p class="pr-historia-fecha">25/11/2026 · 12:40</p>
+              <p class="pr-historia-titulo">Se registró como propina de Mercado Pago</p>
+              <p class="pr-historia-nota">Asiento #481 · Confirmó Cristina Ejemplo (dueña) · Operación 884102.</p>
+              <details class="pr-asientos">
+                <summary>Ver asiento original #481</summary>
+                <div class="pr-asientos-cuerpo">
+                  <div class="pr-asiento">
+                    <p class="pr-asiento-cab">Original · 25/11/2026 · asiento #481</p>
+                    <dl class="pr-lineas">
+                      <div><dt>Debe</dt><dd>Billetera Sur A</dd><dd class="num">$ 1.200,00</dd></div>
+                      <div><dt>Haber</dt><dd>2.1.06.01 · Propinas a distribuir</dd><dd class="num">$ 1.200,00</dd></div>
+                    </dl>
+                  </div>
+                </div>
+              </details>
+            </li>
+            <li class="pr-historia-item">
+              <p class="pr-historia-fecha">01/12/2026 · 10:05</p>
+              <p class="pr-historia-titulo">Corrección en el primer día abierto: era una venta</p>
+              <p class="pr-historia-nota">Motivo: «La propina de la venta 1042 estaba mal marcada» · Corrigió Cristina Ejemplo (dueña).</p>
+              <details class="pr-asientos">
+                <summary>Ver asiento de corrección #530</summary>
+                <div class="pr-asientos-cuerpo">
+                  <div class="pr-asiento">
+                    <p class="pr-asiento-cab">Corrección · 01/12/2026 · asiento #530</p>
+                    <p class="pr-asiento-nota">Cita el asiento original #481 del 25/11/2026 y la operación 884102.</p>
+                    <dl class="pr-lineas">
+                      <div><dt>Debe</dt><dd>2.1.06.01 · Propinas a distribuir</dd><dd class="num">$ 1.200,00</dd></div>
+                      <div><dt>Haber</dt><dd>1.1.01.06.50 · A liquidar Mercado Pago (QR y Point)</dd><dd class="num">$ 1.200,00</dd></div>
+                    </dl>
+                  </div>
+                </div>
+              </details>
+            </li>
+          </ol>
+          <p class="ayuda">Si tocara Ventas, el efecto impositivo queda a validar.</p>
+          <div class="acciones-resultado">
+            <button class="btn btn-ink" type="button" data-ir="15">Volver a la bandeja</button>
+            <button class="btn btn-sec" type="button" data-en-app="se abre el cierre de diciembre">Ver cierre de diciembre</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 33 · Corregir sin permiso ===== -->
+      <section class="vista" data-vista="33" hidden aria-labelledby="t-33">
+        <button class="enlace-boton bf-volver" type="button" data-ir="15">← Volver a la bandeja</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Propinas de Mercado Pago :</p>
+            <h2 class="pantalla-titulo" id="t-33">Corregir una propina</h2>
+            <p class="panel-bajada">Vista de Andrés Ejemplo · acceso de solo lectura.</p>
+          </div>
+        </header>
+
+        <section class="aviso aviso-info" aria-labelledby="t-33-aviso">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3 id="t-33-aviso">No tenés permiso para corregir propinas</h3>
+            <p>Podés ver el detalle de esta propina, pero para corregirla necesitás <strong>permiso para confirmar propuestas</strong>. Pedíselo a quien administra el negocio.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-contexto" aria-label="Propina que no se puede corregir">
+          <div class="pr-contexto-cab"><strong>Propina de Mercado Pago</strong><span class="pr-monto">$ 1.200,00</span></div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">25/11/2026 · 12:40</li>
+            <li>Operación 884102</li>
+            <li>Venta 1042</li>
+            <li>Billetera Sur A</li>
+            <li>Asiento #481</li>
+            <li>Estado: registrada</li>
+          </ul>
+          <p class="ayuda">La IA y los procesos automáticos tampoco pueden corregir una propina. Solo una persona con permiso para confirmar propuestas.</p>
+        </section>
+
+        <div class="pr-pie-acciones">
+          <button class="btn btn-ink" type="button" disabled aria-describedby="t-33-aviso">Corregir esta propina</button>
+          <button class="btn btn-sec" type="button" data-ir="15">Volver a la bandeja</button>
+        </div>
+      </section>
+
+
+      <!-- ===== 34 · Corregir propina de Fudo: formulario ===== -->
+      <section class="vista" data-vista="34" hidden aria-labelledby="t-34">
+        <button class="enlace-boton bf-volver" type="button" data-volver-34>← Volver al día</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Corregir una propina de Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-34">Corregir la propina de la venta 1042</h2>
+            <p class="panel-bajada">Se corrige solo esta venta de Fudo. Nada viene elegido: marcá qué era en realidad y escribí el motivo.</p>
+          </div>
+        </header>
+
+        <section class="tarjeta pr-contexto" id="pr34-contexto-1042" aria-label="Venta de Fudo que se va a corregir">
+          <div class="pr-contexto-cab"><strong>Venta 1042 de Fudo</strong><span class="pr-monto">$ 12.000,00</span></div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">25/11/2026 · 12:40</li>
+            <li>Medio: Mercado Pago QR</li>
+            <li>Cuenta: A liquidar Mercado Pago (QR y Point)</li>
+            <li>Propina marcada: $ 1.200,00</li>
+            <li>Quién: Cristina Ejemplo (dueña)</li>
+          </ul>
+          <p class="ayuda">Fudo informó la venta 1042 por $ 12.000,00 y marcó $ 1.200,00 como propina. Si esa marca está mal, se corrige acá sin editar ni borrar el asiento original.</p>
+        </section>
+
+        <section class="tarjeta pr-contexto" id="pr34-contexto-1080" aria-label="Venta 1080 de Fudo sin propina marcada" hidden>
+          <div class="pr-contexto-cab"><strong>Venta 1080 de Fudo</strong><span class="pr-monto">$ 13.200,00</span></div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">25/11/2026 · 13:05</li>
+            <li>Medio: Mercado Pago QR</li>
+            <li>Cuenta: A liquidar Mercado Pago (QR y Point)</li>
+            <li>Propina marcada: ninguna</li>
+            <li>Consumo cargado: $ 13.200,00</li>
+            <li>Quién: Cristina Ejemplo (dueña)</li>
+          </ul>
+          <p class="ayuda">Fudo informó la venta 1080 por $ 13.200,00 como consumo, sin propina marcada. Si ese consumo incluía propina, se corrige acá sin editar ni borrar el asiento original.</p>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-34-form">
+          <p class="label" id="t-34-form">/ CORREGIR LA PROPINA MARCADA EN FUDO :</p>
+          <form id="pr34-form" class="pr-form" novalidate>
+            <div class="pr-form-bloque">
+              <p class="pr-grupo-rotulo">¿Qué era en realidad?</p>
+              <div class="pr-opciones" role="radiogroup" aria-label="¿Qué era en realidad?">
+                <label class="pr-opcion" id="pr34-opcion-consumo">
+                  <input type="radio" name="pr34-que-era" value="consumo">
+                  <span><strong>Se marcó propina y era consumo</strong><small>Los $ 1.200,00 marcados como propina eran consumo: suben Ventas del canal y la cuenta de cobro, y Propinas a distribuir no cambia.</small></span>
+                </label>
+                <label class="pr-opcion" id="pr34-opcion-incluia">
+                  <input type="radio" name="pr34-que-era" value="incluia">
+                  <span><strong>El consumo incluía propina</strong><small>Parte del consumo era propina. Escribí cuánto: bajan las Ventas del canal y queda más por entregar en Propinas a distribuir.</small></span>
+                </label>
+              </div>
+              <div class="pr-campo" id="pr34-importe-campo" hidden>
+                <label for="pr34-importe">¿Cuánto del consumo era propina?</label>
+                <input id="pr34-importe" type="text" inputmode="decimal" autocomplete="off" placeholder="Ej.: 1.200,00" aria-describedby="pr34-importe-ayuda pr34-importe-error">
+                <p class="ayuda" id="pr34-importe-ayuda">Fudo no informa este importe: escribilo vos. Máximo $ 13.200,00</p>
+                <p class="pr-error" id="pr34-importe-error" role="alert" hidden><svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg><span>Escribí un importe mayor a cero y de hasta $ 13.200,00</span></p>
+              </div>
+            </div>
+            <div class="pr-campo">
+              <label for="pr34-motivo">Motivo de la corrección</label>
+              <textarea id="pr34-motivo" maxlength="200" placeholder="Ej.: la venta se cargó con la propina mal marcada"></textarea>
+              <p class="ayuda">Queda registrado quién y cuándo: Cristina Ejemplo (dueña). El motivo también queda en el historial.</p>
+            </div>
+            <div class="pr-acciones-form">
+              <button class="btn btn-fuego" type="button" id="pr34-ver" disabled>Ver vista previa</button>
+              <button class="btn btn-sec" type="button" data-volver-34>Cancelar</button>
+            </div>
+          </form>
+        </section>
+      </section>
+
+      <!-- ===== 35 · Fudo: vista previa «Se marcó propina y era consumo» ===== -->
+      <section class="vista" data-vista="35" hidden aria-labelledby="t-35">
+        <button class="enlace-boton bf-volver" type="button" data-ir="34" data-fudo-venta="1042">← Volver a la corrección</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Corregir una propina de Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-35">Vista previa · Se marcó propina y era consumo</h2>
+            <p class="panel-bajada">Revisá qué cambia antes de confirmar. Noviembre de 2026 está abierto.</p>
+          </div>
+          <div class="pr-cab-der"><span class="pr-tag pr-tag--fuego">Mes abierto</span></div>
+        </header>
+
+        <section class="tarjeta pr-contexto" aria-label="Venta de Fudo que se va a corregir">
+          <div class="pr-contexto-cab"><strong>Venta 1042 de Fudo</strong><span class="pr-monto">$ 12.000,00</span></div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">25/11/2026 · 12:40</li>
+            <li>Propina marcada: $ 1.200,00</li>
+            <li>Medio: Mercado Pago QR</li>
+            <li>Cuenta de cobro: A liquidar Mercado Pago (QR y Point)</li>
+          </ul>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-35-cambia">
+          <p class="label">/ QUÉ CAMBIA :</p>
+          <h3 id="t-35-cambia">Se marcó propina y era consumo</h3>
+          <p class="pr-motivo-resumen"><strong>Motivo:</strong> «<span id="pr35-motivo-texto">La venta se cargó con la propina mal marcada</span>» · Cristina Ejemplo (dueña) · 27/11/2026 09:15</p>
+          <section class="aviso aviso-fuego pr-aviso-alerta" aria-label="Falta la otra corrección">
+            <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+            <div>
+              <p>La propina de la venta 1042 también entró por Mercado Pago (operación 884102). Después de esta corrección falta corregir esa entrada; no se hace sola.</p>
+            </div>
+          </section>
+          <dl class="pr-impacto">
+            <div><dt>Cuenta de cobro · A liquidar Mercado Pago (QR y Point)</dt><dd>sube $ 1.200,00</dd></div>
+            <div><dt>Ventas del canal</dt><dd>sube $ 1.200,00</dd></div>
+            <div><dt>Propinas a distribuir (2.1.06.01)</dt><dd>no cambia</dd></div>
+            <div><dt>Fecha del asiento</dt><dd>25/11/2026, la del original</dd></div>
+          </dl>
+          <details class="pr-asientos">
+            <summary>Ver el asiento de corrección</summary>
+            <div class="pr-asientos-cuerpo">
+              <div class="pr-asiento">
+                <p class="pr-asiento-cab">Corrección · 25/11/2026 · asiento #531</p>
+                <p class="pr-asiento-nota">Cita la venta 1042 de Fudo y la propina marcada de $ 1.200,00.</p>
+                <dl class="pr-lineas">
+                  <div><dt>Debe</dt><dd>1.1.01.06.50 · A liquidar Mercado Pago (QR y Point)</dd><dd class="num">$ 1.200,00</dd></div>
+                  <div><dt>Haber</dt><dd>Ventas del canal</dd><dd class="num">$ 1.200,00</dd></div>
+                </dl>
+              </div>
+            </div>
+          </details>
+          <div class="pr-preview-pie">
+            <p class="ayuda">Un solo asiento con la fecha original, sin reversa. El resumen del día no se toca y Propinas a distribuir no cambia.</p>
+            <div class="pr-acciones-form">
+              <button class="btn btn-sec" type="button" data-ir="34" data-fudo-venta="1042">Volver</button>
+              <button class="btn btn-fuego" type="button" data-ir="40" data-fudo-resultado="consumo">Confirmar corrección</button>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 36 · Fudo: vista previa «El consumo incluía propina» (venta 1080) ===== -->
+      <section class="vista" data-vista="36" hidden aria-labelledby="t-36">
+        <button class="enlace-boton bf-volver" type="button" data-ir="34" data-fudo-venta="1080" data-conservar-34="true">← Volver a la corrección</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Corregir una propina de Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-36">Vista previa · El consumo incluía propina</h2>
+            <p class="panel-bajada">Revisá qué cambia antes de confirmar. Noviembre de 2026 está abierto.</p>
+          </div>
+          <div class="pr-cab-der"><span class="pr-tag pr-tag--fuego">Mes abierto</span></div>
+        </header>
+
+        <section class="tarjeta pr-contexto" aria-label="Venta 1080 de Fudo que se va a corregir">
+          <div class="pr-contexto-cab"><strong>Venta 1080 de Fudo</strong><span class="pr-monto">$ 13.200,00</span></div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">25/11/2026 · 13:05</li>
+            <li>Consumo cargado: $ 13.200,00</li>
+            <li>Propina marcada: ninguna</li>
+            <li>Propina incluida: <span data-fudo-importe>$ 1.200,00</span></li>
+            <li>Medio: Mercado Pago QR</li>
+            <li>Cuenta de cobro: A liquidar Mercado Pago (QR y Point)</li>
+          </ul>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-36-cambia">
+          <p class="label">/ QUÉ CAMBIA :</p>
+          <h3 id="t-36-cambia">El consumo incluía propina</h3>
+          <p class="pr-motivo-resumen"><strong>Motivo:</strong> «<span id="pr36-motivo-texto">El cliente sumó la propina al pago</span>» · Cristina Ejemplo (dueña) · 27/11/2026 09:15</p>
+          <dl class="pr-impacto">
+            <div><dt>Ventas del canal</dt><dd>baja <span data-fudo-importe>$ 1.200,00</span></dd></div>
+            <div><dt>Ventas de esta venta</dt><dd id="pr36-ventas-cambio">$ 13.200,00 → $ 12.000,00</dd></div>
+            <div><dt>Cuenta de cobro · A liquidar Mercado Pago (QR y Point)</dt><dd>no cambia; sigue en $ 13.200,00</dd></div>
+            <div><dt>Propinas a distribuir (2.1.06.01)</dt><dd>sube <span data-fudo-importe>$ 1.200,00</span></dd></div>
+            <div><dt>Queda por entregar</dt><dd><span data-fudo-importe>$ 1.200,00</span> más en Propinas a distribuir</dd></div>
+            <div><dt>Fecha del asiento</dt><dd>25/11/2026, la del original</dd></div>
+          </dl>
+          <details class="pr-asientos">
+            <summary>Ver el asiento de corrección</summary>
+            <div class="pr-asientos-cuerpo">
+              <div class="pr-asiento">
+                <p class="pr-asiento-cab">Corrección · 25/11/2026 · asiento #531</p>
+                <p class="pr-asiento-nota">Cita la venta 1080 de Fudo y la propina incluida en el consumo por <span data-fudo-importe>$ 1.200,00</span>.</p>
+                <dl class="pr-lineas">
+                  <div><dt>Debe</dt><dd>Ventas del canal</dd><dd class="num" data-fudo-importe>$ 1.200,00</dd></div>
+                  <div><dt>Haber</dt><dd>2.1.06.01 · Propinas a distribuir</dd><dd class="num" data-fudo-importe>$ 1.200,00</dd></div>
+                </dl>
+              </div>
+            </div>
+          </details>
+          <div class="pr-preview-pie">
+            <p class="ayuda">Un solo asiento con la fecha original, sin reversa. El resumen del día no se toca. Ventas de esta venta baja y A liquidar Mercado Pago sigue en $ 13.200,00.</p>
+            <div class="pr-acciones-form">
+              <button class="btn btn-sec" type="button" data-ir="34" data-fudo-venta="1080" data-conservar-34="true">Volver</button>
+              <button class="btn btn-fuego" type="button" data-ir="40" data-fudo-resultado="incluia">Confirmar corrección</button>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 37 · Fudo: día todavía sin asiento ===== -->
+      <section class="vista" data-vista="37" hidden aria-labelledby="t-37">
+        <button class="enlace-boton bf-volver" type="button" data-ir="34" data-fudo-venta="1042">← Volver a la corrección</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Corregir una propina de Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-37">Día todavía sin asiento</h2>
+            <p class="panel-bajada">La venta 1042 del 25/11/2026 está en la Bandeja esperando que se confirme el resumen del día.</p>
+          </div>
+          <div class="pr-cab-der"><span class="pr-tag">Día sin confirmar</span></div>
+        </header>
+
+        <section class="aviso aviso-info" aria-labelledby="t-37-aviso">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3 id="t-37-aviso">No se genera ningún asiento</h3>
+            <p>No genera asiento; cambia la respuesta y se conserva la anterior.</p>
+            <p>El día todavía no se confirmó, así que solo se guarda la nueva respuesta sobre la propina marcada. El resumen del día no se toca.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-contexto" aria-label="Venta de Fudo de un día sin confirmar">
+          <div class="pr-contexto-cab"><strong>Venta 1042 de Fudo</strong><span class="pr-monto">$ 12.000,00</span></div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">25/11/2026 · 12:40</li>
+            <li>Propina marcada: $ 1.200,00</li>
+            <li>Estado del día: sin confirmar</li>
+            <li>Asiento: ninguno</li>
+          </ul>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-37-detalle">
+          <p class="label">/ QUÉ QUEDA GUARDADO :</p>
+          <h3 id="t-37-detalle">Cambia la respuesta y se conserva la anterior</h3>
+          <dl class="pr-impacto">
+            <div><dt>Respuesta anterior</dt><dd class="pr-suave">Fudo la marcó como propina ($ 1.200,00)</dd></div>
+            <div><dt>Respuesta nueva</dt><dd class="pr-suave">Era consumo</dd></div>
+            <div><dt>Asiento</dt><dd>no se genera</dd></div>
+            <div><dt>Resumen del día</dt><dd>no se toca</dd></div>
+          </dl>
+          <section class="aviso aviso-fuego pr-aviso-alerta" id="pr37-aviso-confirmar" aria-label="Qué pasa al confirmar el día">
+            <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+            <div>
+              <p>Al confirmar el día se asientan $ 12.000,00. Los $ 1.200,00 no entran solos a Ventas: después de confirmarlo, volvé a “Corregir esta propina”.</p>
+            </div>
+          </section>
+          <div class="pr-acciones-form" id="pr37-acciones">
+            <button class="btn btn-ink" type="button" id="pr37-guardar">Guardar respuesta</button>
+            <button class="btn btn-sec" type="button" data-ir="34" data-fudo-venta="1042">Cancelar</button>
+          </div>
+          <div id="pr37-guardado" hidden>
+            <div class="aviso aviso-ok">
+              <svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>
+              <div>
+                <h3>Respuesta guardada. No genera asiento; se conserva la anterior</h3>
+                <p>Respuesta nueva: <strong>Era consumo</strong>. El día sigue sin confirmar. Al confirmarlo se asientan $ 12.000,00; los $ 1.200,00 no entran solos a Ventas: después de confirmarlo, volvé a “Corregir esta propina”.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 38 · Fudo: cierre preparado ===== -->
+      <section class="vista" data-vista="38" hidden aria-labelledby="t-38">
+        <button class="enlace-boton bf-volver" type="button" data-ir="34" data-fudo-venta="1042">← Volver a la corrección</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Corregir una propina de Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-38">Vista previa · cierre preparado</h2>
+            <p class="panel-bajada">Noviembre de 2026 tiene el cierre preparado.</p>
+          </div>
+          <div class="pr-cab-der"><span class="pr-tag pr-tag--fuego">Cierre preparado</span></div>
+        </header>
+
+        <section class="aviso aviso-fuego pr-aviso-malo" aria-labelledby="t-38-aviso">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3 id="t-38-aviso">No se puede corregir con el cierre preparado</h3>
+            <p>Noviembre de 2026 tiene el cierre preparado. <strong>Descartá el cierre preparado</strong>, después hacé la corrección y por último volvé a prepararlo.</p>
+            <p>No se tocó nada: no se creó ningún asiento.</p>
+            <div class="acciones-resultado">
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="se abre el cierre del mes para descartar el preparado">Ir al cierre del mes</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-contexto" aria-label="Venta de Fudo que se quería corregir">
+          <div class="pr-contexto-cab"><strong>Venta 1042 de Fudo</strong><span class="pr-monto">$ 12.000,00</span></div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">25/11/2026 · 12:40</li>
+            <li>Propina marcada: $ 1.200,00</li>
+            <li>Estado: cierre preparado</li>
+          </ul>
+        </section>
+
+        <div class="pr-pie-acciones">
+          <button class="btn btn-ink" type="button" disabled>Confirmar corrección</button>
+          <button class="btn btn-sec" type="button" data-ir="34" data-fudo-venta="1042">Volver</button>
+        </div>
+      </section>
+
+      <!-- ===== 39 · Fudo: mes cerrado ===== -->
+      <section class="vista" data-vista="39" hidden aria-labelledby="t-39">
+        <button class="enlace-boton bf-volver" type="button" data-ir="34" data-fudo-venta="1042">← Volver a la corrección</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Corregir una propina de Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-39">Vista previa · mes cerrado</h2>
+            <p class="panel-bajada">Noviembre de 2026 está cerrado. La corrección va al primer día abierto.</p>
+          </div>
+          <div class="pr-cab-der"><span class="pr-tag">Mes cerrado</span></div>
+        </header>
+
+        <section class="aviso aviso-info" aria-labelledby="t-39-aviso">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3 id="t-39-aviso">No se reescribe noviembre; la corrección va al primer día abierto</h3>
+            <p>El asiento original queda igual. Se registra <strong>un solo asiento el 01/12/2026</strong>, primer día abierto, que cita la venta 1042 de Fudo.</p>
+            <p>Efecto impositivo: <strong>a validar</strong>.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-contexto" aria-label="Venta de Fudo que se va a corregir en mes cerrado">
+          <div class="pr-contexto-cab"><strong>Venta 1042 de Fudo</strong><span class="pr-monto">$ 12.000,00</span></div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">Original: 25/11/2026 · 12:40</li>
+            <li>Propina marcada: $ 1.200,00</li>
+            <li>Corrección: 01/12/2026</li>
+          </ul>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-39-cambia">
+          <p class="label">/ QUÉ CAMBIA :</p>
+          <h3 id="t-39-cambia">Se marcó propina y era consumo</h3>
+          <p class="pr-motivo-resumen"><strong>Motivo:</strong> «<span id="pr40-motivo-texto">La venta se cargó con la propina mal marcada</span>» · Cristina Ejemplo (dueña) · 01/12/2026 09:15</p>
+          <section class="aviso aviso-fuego pr-aviso-alerta" aria-label="Falta la otra corrección">
+            <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+            <div>
+              <p>La propina de la venta 1042 también entró por Mercado Pago (operación 884102). Después de esta corrección falta corregir esa entrada; no se hace sola.</p>
+            </div>
+          </section>
+          <dl class="pr-impacto">
+            <div><dt>Cuenta de cobro · A liquidar Mercado Pago (QR y Point)</dt><dd>sube $ 1.200,00</dd></div>
+            <div><dt>Ventas del canal</dt><dd>sube $ 1.200,00</dd></div>
+            <div><dt>Propinas a distribuir (2.1.06.01)</dt><dd>no cambia</dd></div>
+            <div><dt>Fecha del asiento</dt><dd>01/12/2026, primer día abierto</dd></div>
+            <div><dt>Efecto impositivo</dt><dd>a validar</dd></div>
+          </dl>
+          <details class="pr-asientos">
+            <summary>Ver el asiento de corrección del 01/12/2026</summary>
+            <div class="pr-asientos-cuerpo">
+              <div class="pr-asiento">
+                <p class="pr-asiento-cab">Corrección · 01/12/2026 · asiento #532</p>
+                <p class="pr-asiento-nota">Cita la venta 1042 de Fudo del 25/11/2026.</p>
+                <dl class="pr-lineas">
+                  <div><dt>Debe</dt><dd>1.1.01.06.50 · A liquidar Mercado Pago (QR y Point)</dd><dd class="num">$ 1.200,00</dd></div>
+                  <div><dt>Haber</dt><dd>Ventas del canal</dd><dd class="num">$ 1.200,00</dd></div>
+                </dl>
+              </div>
+            </div>
+          </details>
+          <div class="pr-acciones-form">
+            <button class="btn btn-sec" type="button" data-ir="34" data-fudo-venta="1042">Volver</button>
+            <button class="btn btn-fuego" type="button" data-ir="40" data-fudo-resultado="consumo">Confirmar corrección</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 40 · Fudo: resultado ===== -->
+      <section class="vista" data-vista="40" hidden aria-label="Resultado de la corrección de Fudo">
+        <div class="pr-40-variante" id="pr40-consumo">
+          <button class="enlace-boton bf-volver" type="button" data-ir="15">← Volver a la bandeja</button>
+          <header class="panel-cab">
+            <div>
+              <p class="migaja">/ Bandeja · Ya resueltos :</p>
+              <h2 class="pantalla-titulo">Listo: se corrigió la propina de la venta 1042</h2>
+              <p class="panel-bajada">Se registró la corrección de la propina de Fudo. El resumen del día quedó igual.</p>
+            </div>
+            <div class="pr-cab-der"><span class="pr-tag pr-tag--ink">Corregida</span></div>
+          </header>
+
+          <section class="aviso aviso-ok" aria-label="Corrección registrada">
+            <svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>
+            <div>
+              <h3>Se registró la corrección de la propina de Fudo de la venta 1042</h3>
+              <p>Se creó un solo asiento el 25/11/2026. El asiento original no se editó ni se borró.</p>
+            </div>
+          </section>
+
+          <section class="tarjeta pr-seccion" aria-labelledby="t-40-historia">
+            <p class="label">/ HISTORIA DE LA CORRECCIÓN :</p>
+            <h3 id="t-40-historia">Todo lo que pasó, en orden</h3>
+            <ol class="pr-historia">
+              <li class="pr-historia-item">
+                <p class="pr-historia-fecha">25/11/2026 · 12:40</p>
+                <p class="pr-historia-titulo">Venta 1042 informada por Fudo</p>
+                <p class="pr-historia-nota">Se registró el resumen del día por $ 12.000,00. La propina marcada de $ 1.200,00 quedó anotada en la venta, sin asiento.</p>
+              </li>
+              <li class="pr-historia-item">
+                <p class="pr-historia-fecha">27/11/2026 · 09:15</p>
+                <p class="pr-historia-titulo">Corrección: se marcó propina y era consumo</p>
+                <p class="pr-historia-nota">Motivo: «<span id="pr41-motivo-texto">La venta se cargó con la propina mal marcada</span>» · Corrigió Cristina Ejemplo (dueña).</p>
+                <details class="pr-asientos">
+                  <summary>Ver asiento de corrección #531</summary>
+                  <div class="pr-asientos-cuerpo">
+                    <div class="pr-asiento">
+                      <p class="pr-asiento-cab">Corrección · 25/11/2026 · asiento #531</p>
+                      <p class="pr-asiento-nota">Cita la venta 1042 de Fudo del 25/11/2026.</p>
+                      <dl class="pr-lineas">
+                        <div><dt>Debe</dt><dd>1.1.01.06.50 · A liquidar Mercado Pago (QR y Point)</dd><dd class="num">$ 1.200,00</dd></div>
+                        <div><dt>Haber</dt><dd>Ventas del canal</dd><dd class="num">$ 1.200,00</dd></div>
+                      </dl>
+                    </div>
+                  </div>
+                </details>
+              </li>
+            </ol>
+            <p class="ayuda">El resumen del día no se volvió a generar: la corrección se ve como un asiento nuevo y el original sigue en su lugar.</p>
+          </section>
+
+          <section class="tarjeta pr-seccion" aria-labelledby="t-40-avisos">
+            <p class="label">/ QUEDA ANOTADO :</p>
+            <h3 id="t-40-avisos">Tres avisos para tener en cuenta</h3>
+            <ul class="pr-lista-plana">
+              <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><strong>Diferencia contra Fudo:</strong> queda explicada en noviembre de 2026.</span></li>
+              <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><strong>El resumen del 25/11/2026</strong> no se puede deshacer mientras esta corrección esté vigente.</span></li>
+              <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><strong>Falta la otra corrección:</strong> La propina de la venta 1042 también entró por Mercado Pago (operación 884102): falta corregir esa entrada. Respondé “Era una venta”. <button class="enlace-boton" type="button" data-ir="24" data-corr-id="884102">Corregir la propina de Mercado Pago</button></span></li>
+            </ul>
+            <div class="acciones-resultado">
+              <button class="btn btn-ink" type="button" data-ir="15">Volver a la bandeja</button>
+              <button class="btn btn-sec" type="button" data-ir="41">Ver el día</button>
+            </div>
+          </section>
+        </div>
+
+        <div class="pr-40-variante" id="pr40-incluia" hidden>
+          <button class="enlace-boton bf-volver" type="button" data-ir="15">← Volver a la bandeja</button>
+          <header class="panel-cab">
+            <div>
+              <p class="migaja">/ Bandeja · Ya resueltos :</p>
+              <h2 class="pantalla-titulo">Listo: se corrigió el consumo que incluía propina de la venta 1080</h2>
+              <p class="panel-bajada">Se registró la corrección del consumo que incluía propina. El resumen del día quedó igual.</p>
+            </div>
+            <div class="pr-cab-der"><span class="pr-tag pr-tag--ink">Corregida</span></div>
+          </header>
+
+          <section class="aviso aviso-ok" aria-label="Corrección registrada">
+            <svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>
+            <div>
+              <h3>Se registró la corrección de la venta 1080</h3>
+              <p>Se creó un solo asiento el 25/11/2026. El asiento original no se editó ni se borró.</p>
+            </div>
+          </section>
+
+          <section class="tarjeta pr-seccion" aria-labelledby="t-40-incluia-historia">
+            <p class="label">/ HISTORIA DE LA CORRECCIÓN :</p>
+            <h3 id="t-40-incluia-historia">Todo lo que pasó, en orden</h3>
+            <ol class="pr-historia">
+              <li class="pr-historia-item">
+                <p class="pr-historia-fecha">25/11/2026 · 13:05</p>
+                <p class="pr-historia-titulo">Venta 1080 informada por Fudo</p>
+                <p class="pr-historia-nota">Se registró el resumen del día por $ 13.200,00. La venta 1080 no tenía propina marcada.</p>
+              </li>
+              <li class="pr-historia-item">
+                <p class="pr-historia-fecha">27/11/2026 · 09:15</p>
+                <p class="pr-historia-titulo">Corrección: el consumo incluía propina</p>
+                <p class="pr-historia-nota">Motivo: «<span id="pr40-incluia-motivo">La venta se cargó con la propina mal marcada</span>» · Corrigió Cristina Ejemplo (dueña).</p>
+                <details class="pr-asientos">
+                  <summary>Ver asiento de corrección #531</summary>
+                  <div class="pr-asientos-cuerpo">
+                    <div class="pr-asiento">
+                      <p class="pr-asiento-cab">Corrección · 25/11/2026 · asiento #531</p>
+                      <p class="pr-asiento-nota">Cita la venta 1080 de Fudo del 25/11/2026.</p>
+                      <dl class="pr-lineas">
+                        <div><dt>Debe</dt><dd>Ventas del canal</dd><dd class="num" data-fudo-importe>$ 1.200,00</dd></div>
+                        <div><dt>Haber</dt><dd>2.1.06.01 · Propinas a distribuir</dd><dd class="num" data-fudo-importe>$ 1.200,00</dd></div>
+                      </dl>
+                    </div>
+                  </div>
+                </details>
+              </li>
+            </ol>
+            <p class="ayuda">El resumen del día no se volvió a generar: la corrección se ve como un asiento nuevo y el original sigue en su lugar.</p>
+          </section>
+
+          <section class="tarjeta pr-seccion" aria-labelledby="t-40-incluia-avisos">
+            <p class="label">/ QUEDA ANOTADO :</p>
+            <h3 id="t-40-incluia-avisos">Dos avisos para tener en cuenta</h3>
+            <ul class="pr-lista-plana">
+              <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><strong>Diferencia contra Fudo:</strong> queda explicada en noviembre de 2026.</span></li>
+              <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><strong>El resumen del 25/11/2026</strong> no se puede deshacer mientras esta corrección esté vigente.</span></li>
+            </ul>
+            <div class="acciones-resultado">
+              <button class="btn btn-ink" type="button" data-ir="15">Volver a la bandeja</button>
+              <button class="btn btn-sec" type="button" data-ir="41">Ver el día</button>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== 41 · Fudo: día confirmado con propina marcada (detalle) ===== -->
+      <section class="vista" data-vista="41" hidden aria-labelledby="t-41">
+        <button class="enlace-boton bf-volver" type="button" data-ir="15">← Volver a la bandeja</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-41">Miércoles 25 de noviembre de 2026</h2>
+            <p class="panel-bajada"><strong>2 ventas</strong> · <strong>$ 25.200,00</strong> · <span class="pr-tag pr-tag--ink">Confirmado</span></p>
+          </div>
+        </header>
+
+        <p class="pr-linea-dato">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <span>Fudo informa <strong>$ 1.200,00</strong> de propina en la venta 1042. Propinas activas: revisá la marca o corregila.</span>
+        </p>
+
+        <div class="bf-resumen-medios">
+          <div class="bf-medio-total">
+            <p class="label">Mercado Pago QR</p>
+            <strong>$ 25.200,00</strong>
+          </div>
+          <div class="bf-medio-total">
+            <p class="label">Propinas</p>
+            <strong>$ 1.200,00 marcada</strong>
+          </div>
+        </div>
+
+        <section class="tarjeta bf-tabla-dias" aria-labelledby="t-41-ventas">
+          <div class="bf-tabla-cab">
+            <div>
+              <p class="label">/ VENTAS DEL DÍA :</p>
+              <h3 id="t-41-ventas">Ventas informadas por Fudo</h3>
+            </div>
+            <span class="etiqueta">2 ventas</span>
+          </div>
+          <div class="tabla-scroll">
+            <table class="tabla bf-tabla tabla-movil">
+              <thead><tr><th>Hora</th><th>Venta</th><th>Medio</th><th class="num">Importe</th><th>Corrección</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td data-etiqueta="Hora">12:40</td>
+                  <td data-etiqueta="Venta"><strong>1042</strong></td>
+                  <td data-etiqueta="Medio">Mercado Pago QR</td>
+                  <td class="num" data-etiqueta="Importe">$ 12.000,00</td>
+                  <td data-etiqueta="Corrección"><button class="enlace-boton" type="button" data-ir="34" data-origen-fudo="41" data-fudo-venta="1042">Corregir propina</button></td>
+                </tr>
+                <tr>
+                  <td data-etiqueta="Hora">13:05</td>
+                  <td data-etiqueta="Venta"><strong>1080</strong></td>
+                  <td data-etiqueta="Medio">Mercado Pago QR</td>
+                  <td class="num" data-etiqueta="Importe">$ 13.200,00</td>
+                  <td data-etiqueta="Corrección"><button class="enlace-boton" type="button" data-ir="34" data-origen-fudo="41" data-fudo-venta="1080">Corregir venta 1080</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="ayuda">La venta 1042 tiene <strong>$ 1.200,00 marcados como propina</strong>. La venta 1080 no tiene propina marcada: Fudo la informó por <strong>$ 13.200,00</strong> como consumo. Si la marca o el consumo incluían propina, se corrige desde cada venta sin editar ni borrar el asiento original.</p>
+          <p class="ayuda">El día ya está confirmado. Si el día todavía no se confirmó, la corrección no genera asiento: <button class="enlace-boton" type="button" data-ir="37">ver el día sin confirmar</button>.</p>
+        </section>
+      </section>
+
+      <!-- ===== 42 · Fudo: El consumo incluía propina con propinas desactivadas ===== -->
+      <section class="vista" data-vista="42" hidden aria-labelledby="t-42">
+        <button class="enlace-boton bf-volver" type="button" data-ir="36">← Volver a la vista previa</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Corregir una propina de Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-42">El consumo incluía propina</h2>
+            <p class="panel-bajada">Para pasar $ 1.200,00 a Propinas a distribuir, primero hay que activar las propinas.</p>
+          </div>
+          <div class="pr-cab-der"><span class="pr-tag">Propinas desactivadas</span></div>
+        </header>
+
+        <section class="aviso aviso-fuego pr-aviso-malo" aria-labelledby="t-42-aviso">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3 id="t-42-aviso">Primero activá las propinas</h3>
+            <p>Con las propinas desactivadas no se puede dejar plata en <strong>Propinas a distribuir</strong>. Activá las propinas en Configuración › Propinas y después volvé a hacer esta corrección.</p>
+            <p>No se creó ningún asiento y el resumen del día no se tocó.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-contexto" aria-label="Venta 1080 de Fudo que se quería corregir">
+          <div class="pr-contexto-cab"><strong>Venta 1080 de Fudo</strong><span class="pr-monto">$ 13.200,00</span></div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">25/11/2026 · 13:05</li>
+            <li>Consumo cargado: $ 13.200,00</li>
+            <li>Propina marcada: ninguna</li>
+            <li>Propina incluida: $ 1.200,00</li>
+            <li>Estado: propinas desactivadas</li>
+          </ul>
+        </section>
+
+        <section class="tarjeta pr-seccion" aria-labelledby="t-42-que">
+          <p class="label">/ QUÉ FALTA :</p>
+          <h3 id="t-42-que">Activar propinas y volver a corregir</h3>
+          <dl class="pr-impacto">
+            <div><dt>Ventas del canal</dt><dd>baja $ 1.200,00</dd></div>
+            <div><dt>Ventas de esta venta</dt><dd>$ 13.200,00 → $ 12.000,00</dd></div>
+            <div><dt>A liquidar Mercado Pago (QR y Point)</dt><dd>sigue en $ 13.200,00</dd></div>
+            <div><dt>Propinas a distribuir (2.1.06.01)</dt><dd>sube $ 1.200,00</dd></div>
+            <div><dt>Asiento</dt><dd>no se genera hasta activar</dd></div>
+          </dl>
+          <div class="pr-acciones-form">
+            <button class="btn btn-ink" type="button" data-ir="6">Ir a Configuración › Propinas</button>
+            <button class="btn btn-sec" type="button" data-ir="36">Volver a la vista previa</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 43 · Fudo: mes cerrado con cierre preparado en el mes del asiento ===== -->
+      <section class="vista" data-vista="43" hidden aria-labelledby="t-43">
+        <button class="enlace-boton bf-volver" type="button" data-ir="39" data-fudo-venta="1042">← Volver a la vista previa</button>
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Bandeja · Corregir una propina de Fudo :</p>
+            <h2 class="pantalla-titulo" id="t-43">Mes cerrado con cierre preparado</h2>
+            <p class="panel-bajada">El 01/12/2026 cae en un mes con cierre preparado.</p>
+          </div>
+          <div class="pr-cab-der"><span class="pr-tag pr-tag--fuego">Cierre preparado</span></div>
+        </header>
+
+        <section class="aviso aviso-fuego pr-aviso-malo" aria-labelledby="t-43-aviso">
+          <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+          <div>
+            <h3 id="t-43-aviso">No se puede corregir: el mes del asiento tiene cierre preparado</h3>
+            <p>El 01/12/2026 es el primer día abierto, pero ese mes tiene el cierre preparado. <strong>Descartá el cierre preparado</strong>, después hacé la corrección y por último volvé a prepararlo.</p>
+            <p>No se tocó nada: no se creó ningún asiento.</p>
+            <div class="acciones-resultado">
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="se abre el cierre del mes para descartar el preparado">Ir al cierre del mes</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="tarjeta pr-contexto" aria-label="Venta de Fudo que se quería corregir">
+          <div class="pr-contexto-cab"><strong>Venta 1042 de Fudo</strong><span class="pr-monto">$ 12.000,00</span></div>
+          <ul class="pr-contexto-datos">
+            <li class="pr-dato-fuerte">Original: 25/11/2026 · 12:40</li>
+            <li>Propina marcada: $ 1.200,00</li>
+            <li>Primer día abierto: 01/12/2026</li>
+          </ul>
+        </section>
+
+        <div class="pr-pie-acciones">
+          <button class="btn btn-ink" type="button" disabled>Confirmar corrección</button>
+          <button class="btn btn-sec" type="button" data-ir="39" data-fudo-venta="1042">Volver</button>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</main>
+
+<section class="pr-nota-maqueta" aria-label="Nota de maqueta">
+  <div class="pr-nota-maqueta-caja">
+    <span class="label">/ NOTA DE MAQUETA · FUERA DE LA APP :</span>
+    <p id="nota-maqueta-estado"></p>
+  </div>
+</section>
+<p class="nota-maqueta" id="nota-maqueta" role="status" aria-live="polite"></p>
+
+</body>
+</html>

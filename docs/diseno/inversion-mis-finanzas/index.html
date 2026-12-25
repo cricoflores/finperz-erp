@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Inversión en Mis finanzas · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<link rel="stylesheet" href="propio.css">
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 6.8"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.2M12 16v.2"/></symbol>
+</svg>
+
+<header class="cabecera-maqueta">
+  <div class="cabecera-texto">
+    <span class="cabecera-etiqueta">Maqueta</span>
+    <h1 class="cabecera-titulo">Inversión en «Mis finanzas» · #358 · parte 358-C</h1>
+    <span class="cabecera-nota">Datos inventados</span>
+  </div>
+  <button class="tema" type="button" aria-label="Cambiar a modo oscuro" title="Modo oscuro"></button>
+</header>
+
+<nav class="recorrido-maqueta" aria-label="Estados de la maqueta">
+  <span class="recorrido-titulo">Recorrido</span>
+  <button type="button" data-ir="1">1 · Confirmar titular</button>
+  <button type="button" data-ir="2">2 · Resultado</button>
+  <button type="button" data-ir="3">3 · Avisos</button>
+  <button type="button" data-ir="4">4 · Diferencia sin corrección</button>
+</nav>
+
+<div class="pagina">
+  <div class="franja-maqueta" data-nota="1" role="note">
+    <p class="franja-rotulo">Nota de la maqueta · Estado 1</p>
+    <p><strong>Confirmación del titular.</strong> El titular ve «Inversión: antes → después» ($ 30.000,00 → $ 414.000,00), la fecha del asiento (16/09/2026) y la contrapartida (Patrimonio inicial). La casilla arranca vacía y «Registrar inversión» está deshabilitado hasta marcarla: si no confirma, no cambia nada, y confirmar dos veces registra un solo asiento. Solo lo ve y lo confirma el titular; otro dueño del negocio, un contador, la IA o un asistente no ven estos importes ni pueden confirmar. Todos los datos son inventados.</p>
+  </div>
+  <div class="franja-maqueta" data-nota="2" role="note" hidden>
+    <p class="franja-rotulo">Nota de la maqueta · Estado 2</p>
+    <p><strong>Resultado.</strong> Al confirmar se muestra «Se registró la inversión» con el antes → después y la fecha 16/09/2026. El patrimonio queda en $ 704.000,00: Efectivo $ 90.000,00 + Banco $ 200.000,00 + Inversión en Café Ejemplo $ 414.000,00, igual que Patrimonio inicial $ 684.000,00 + Ganancias de negocios $ 20.000,00. Confirmar dos veces registra un solo asiento. Efectivo y banco personales no cambiaron.</p>
+  </div>
+  <div class="franja-maqueta" data-nota="3" role="note" hidden>
+    <p class="franja-rotulo">Nota de la maqueta · Estado 3</p>
+    <p><strong>Avisos al ajustar.</strong> El titular ve dos avisos. El capital del negocio puede quedar negativo: es un aviso para mirar los números del negocio, no un error; se acepta si mejora o deja igual un saldo negativo anterior, y si la inversión no cambia no se registra nada en Mis finanzas. Un ajuste se rechaza solo si alguna fecha queda bajo cero y peor que antes, nombrando la fecha que traba; en ese caso no se guarda ningún cambio.</p>
+  </div>
+  <div class="franja-maqueta" data-nota="4" role="note" hidden>
+    <p class="franja-rotulo">Nota de la maqueta · Estado 4</p>
+    <p><strong>Diferencia que no se corrige sola.</strong> Cuando la diferencia no coincide con la apertura del negocio, la app solo muestra el detalle y no propone un importe ni botón para corregir: la decisión es del titular. En el ejemplo inventado, en Mis finanzas hay $ 30.000,00 y según el libro del negocio hay $ 419.000,00: apertura $ 384.000,00 + aportes $ 40.000,00 − devoluciones $ 10.000,00 + $ 5.000,00 cargados a mano en Capital. Por eso la diferencia es $ 389.000,00 y el texto avisa que hay $ 5.000,00 cargados a mano en Capital.</p>
+  </div>
+  <div class="mf-marco">
+    <header class="mf-barra">
+      <span class="marca">finperz</span>
+      <div class="mf-barra-acciones">
+        <button class="btn btn-sec btn-chico" type="button" data-en-app="se sale de la sesión">Salir</button>
+      </div>
+    </header>
+
+    <main class="mf-contenido">
+      <div class="mf-cabecera">
+        <div>
+          <p class="etiqueta">/ Mis finanzas · septiembre 2026 :</p>
+          <h2 class="pantalla-titulo">Tus cuentas y gastos</h2>
+        </div>
+        <button class="btn btn-sec btn-chico" type="button" data-en-app="se vuelve al negocio">Volver al negocio</button>
+      </div>
+
+      <section class="mf-resumen" aria-label="Resumen del mes">
+        <div class="mf-kpi">
+          <p class="etiqueta">/ Lo que entró :</p>
+          <p class="mf-kpi__valor">$ 150.000,00</p>
+        </div>
+        <div class="mf-kpi">
+          <p class="etiqueta">/ Lo que gastaste :</p>
+          <p class="mf-kpi__valor mf-kpi__valor--negativo">− $ 82.000,00</p>
+        </div>
+      </section>
+
+      <nav class="mf-nav" aria-label="Secciones de Mis finanzas">
+        <button type="button" class="mf-nav__tab mf-nav__tab--activa" aria-pressed="true">Mis cuentas</button>
+        <button type="button" class="mf-nav__tab" aria-pressed="false" data-en-app="se abre Categorías de gasto">Categorías de gasto</button>
+        <button type="button" class="mf-nav__tab" aria-pressed="false" data-en-app="se abre Presupuesto">Presupuesto</button>
+      </nav>
+
+      <div class="mf-acciones-rapidas">
+        <button class="btn btn-fuego btn-chico" type="button" data-en-app="se abre la carga de un movimiento personal">Cargar movimiento</button>
+        <button class="btn btn-sec btn-chico" type="button" data-en-app="se abre Cargar por chat">Cargar por chat</button>
+        <button class="btn btn-sec btn-chico" type="button" data-en-app="se abre Agregar cuenta">Agregar cuenta</button>
+      </div>
+
+      <!-- ===== 1 · Confirmación del titular ===== -->
+      <section class="vista" data-vista="1" aria-labelledby="t-1">
+        <section class="mf-panel mf-panel--ajuste" aria-labelledby="t-panel-1">
+          <p class="etiqueta">/ Ajuste de inversión :</p>
+          <h3 id="t-panel-1">Inversión: antes → después</h3>
+          <p class="ayuda" id="t-1">Falta registrar en tu inversión la apertura del negocio: $ 384.000,00. Revisá el cambio: no se guarda nada hasta que lo confirmes vos.</p>
+
+          <div class="antes-despues" aria-label="Inversión antes y después">
+            <div class="caja-valor">
+              <span class="label">/ Antes :</span>
+              <strong class="cifra">$ 30.000,00</strong>
+            </div>
+            <span class="flecha" aria-hidden="true">→</span>
+            <div class="caja-valor caja-valor--despues">
+              <span class="label">/ Después :</span>
+              <strong class="cifra">$ 414.000,00</strong>
+            </div>
+          </div>
+
+          <dl class="resumen">
+            <div><dt>Cuenta</dt><dd>Inversión en Café Ejemplo</dd></div>
+            <div><dt>Fecha del asiento</dt><dd><strong>16/09/2026</strong></dd></div>
+            <div><dt>Contrapartida</dt><dd>Patrimonio inicial</dd></div>
+            <div><dt>Diferencia que se registra</dt><dd><strong>$ 384.000,00</strong></dd></div>
+          </dl>
+
+          <label class="confirmar-check" for="confirmar-inversion">
+            <input id="confirmar-inversion" type="checkbox">
+            <span>Confirmo que soy el titular y que quiero registrar <strong>Inversión en Café Ejemplo: $ 30.000,00 → $ 414.000,00</strong> con fecha <strong>16/09/2026</strong>.</span>
+          </label>
+
+          <div class="acciones">
+            <button class="btn btn-fuego" type="button" id="btn-confirmar-inversion" disabled>Registrar inversión</button>
+            <button class="btn btn-sec" type="button" data-en-app="se vuelve a Mis cuentas sin cambiar nada">Volver sin cambios</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 2 · Resultado ===== -->
+      <section class="vista" data-vista="2" hidden aria-labelledby="t-2">
+        <section class="aviso aviso-ok" role="status" aria-label="Inversión registrada">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+          <div>
+            <h3 id="t-2">Se registró la inversión</h3>
+            <p>Inversión en Café Ejemplo: <strong>$ 30.000,00 → $ 414.000,00</strong> con fecha <strong>16/09/2026</strong>. Se registró un asiento contra Patrimonio inicial.</p>
+          </div>
+        </section>
+
+        <section class="mf-panel" aria-labelledby="t-composicion">
+          <p class="etiqueta">/ Cómo quedó tu patrimonio :</p>
+          <h3 id="t-composicion">Total: $ 704.000,00</h3>
+          <div class="composicion">
+            <div><span>Efectivo</span><strong>$ 90.000,00</strong></div>
+            <div><span>Banco</span><strong>$ 200.000,00</strong></div>
+            <div><span>Inversión en Café Ejemplo</span><strong>$ 414.000,00</strong></div>
+            <div class="total"><span>Total</span><strong>$ 704.000,00</strong></div>
+          </div>
+          <p class="ayuda">Patrimonio inicial $ 684.000,00 + Ganancias de negocios $ 20.000,00 = $ 704.000,00.</p>
+        </section>
+      </section>
+
+      <!-- ===== 3 · Avisos de capital negativo y rechazo por fecha ===== -->
+      <section class="vista" data-vista="3" hidden aria-label="Avisos al ajustar">
+        <div class="maqueta-escenarios">
+          <section class="mf-panel" aria-label="Aviso de capital negativo">
+            <div class="aviso aviso-fuego" role="note">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+              <div>
+                <h3>El capital del negocio queda negativo</h3>
+                <p>Con el stock cargado, el capital pasa de <strong>−$ 70.000,00</strong> a <strong>−$ 35.000,00</strong>. Se acepta el cambio, pero en Mis finanzas no se registra nada porque la inversión no cambia.</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="mf-panel" aria-label="Rechazo por fecha">
+            <div class="aviso aviso-malo" role="alert">
+              <strong>No se pudo ajustar la inversión.</strong>
+              El <strong>20/09/2026</strong> la cuenta Inversión en Café Ejemplo quedaría en <strong>−$ 7.000,00</strong>, peor que antes (<strong>−$ 5.000,00</strong>). No se guardó ningún cambio.
+            </div>
+            <ul class="lista-simple">
+              <li>Antes del cambio: −$ 5.000,00 el 20/09/2026.</li>
+              <li>Si se aplicara: −$ 7.000,00 el mismo día.</li>
+            </ul>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== 4 · Diferencia que no se corrige sola ===== -->
+      <section class="vista" data-vista="4" hidden aria-labelledby="t-4">
+        <section class="mf-panel" aria-labelledby="t-panel-4">
+          <p class="etiqueta">/ Inversión en Café Ejemplo :</p>
+          <h3 id="t-4">Hay una diferencia en tu inversión</h3>
+
+          <dl class="resumen">
+            <div><dt>En Mis finanzas</dt><dd><strong>$ 30.000,00</strong></dd></div>
+            <div><dt>Según el libro del negocio</dt><dd><strong>$ 419.000,00</strong></dd></div>
+            <div><dt>Diferencia</dt><dd><strong>$ 389.000,00</strong></dd></div>
+            <div><dt>Detalle</dt><dd>apertura $ 384.000,00 + aportes $ 40.000,00 − devoluciones $ 10.000,00 + cargado a mano en Capital $ 5.000,00 = $ 419.000,00</dd></div>
+          </dl>
+
+          <p class="aviso" role="note">No se corrige sola porque hay <strong>$ 5.000,00</strong> cargados a mano en Capital. Revisá esos movimientos.</p>
+
+          <div class="acciones">
+            <button class="btn btn-sec" type="button" data-en-app="se vuelve a Mis cuentas sin cambiar nada">Volver sin cambios</button>
+          </div>
+        </section>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<p class="nota-maqueta" id="nota-maqueta" role="status" aria-live="polite"></p>
+
+</body>
+</html>
