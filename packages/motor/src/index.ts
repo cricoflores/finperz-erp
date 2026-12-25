@@ -2196,13 +2196,13 @@ export function listarMediosPago(usuario: ActorOperacion, id: string) {
           where p.libro_id = mp.libro_id and p.medio_pago_id = mp.id and p.asiento_id is null) as propuestas_pendientes,
         (select count(*)::int from public.propuestas p
           where p.libro_id = mp.libro_id and p.medio_pago_id = mp.id and p.asiento_id is null
-            and not p.descartada and p.fudo_tipo in ('venta', 'anulacion')) as ventas_pendientes,
+            and not p.descartada and p.fudo_tipo in ('venta', 'anulacion', 'consumo_interno')) as ventas_pendientes,
         (select count(distinct p.fecha)::int from public.propuestas p
           where p.libro_id = mp.libro_id and p.medio_pago_id = mp.id and p.asiento_id is null
-            and not p.descartada and p.fudo_tipo in ('venta', 'anulacion')) as dias_pendientes,
+            and not p.descartada and p.fudo_tipo in ('venta', 'anulacion', 'consumo_interno')) as dias_pendientes,
         coalesce((select array_agg(distinct p.fecha::text) from public.propuestas p
           where p.libro_id = mp.libro_id and p.medio_pago_id = mp.id and p.asiento_id is null
-            and not p.descartada and p.fudo_tipo in ('venta', 'anulacion')), '{}'::text[]) as dias_pendientes_fechas
+            and not p.descartada and p.fudo_tipo in ('venta', 'anulacion', 'consumo_interno')), '{}'::text[]) as dias_pendientes_fechas
       from public.medios_pago mp
         left join public.cuentas c on c.id = mp.cuenta_id
       where mp.libro_id = ${libroId}::uuid

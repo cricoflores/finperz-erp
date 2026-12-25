@@ -102,9 +102,14 @@ function FilaMedioPago({ libroId, medio, cuentas, disponibleAviso, puedeAsignar,
   puedeAsignar: boolean; onGuardado: (mensaje: string) => void;
 }) {
   const [estado, accion, enviando] = useActionState(async (previo: EstadoMedioPago, campos: FormData) => {
-    const resultado = await guardarMedioPago(previo, campos);
-    if (resultado.ok) onGuardado(resultado.ok);
-    return resultado;
+    try {
+      const resultado = await guardarMedioPago(previo, campos);
+      onGuardado(resultado.ok ?? '');
+      return resultado;
+    } catch (error) {
+      onGuardado('');
+      throw error;
+    }
   }, inicial);
   const pendiente = medio.estado === 'pendiente';
   const [editando, setEditando] = useState(pendiente && puedeAsignar);
@@ -211,9 +216,14 @@ function NuevoMedioPago({ libroId, cuentas, disponibleAviso, onGuardado }: {
   onGuardado: (mensaje: string) => void;
 }) {
   const [estado, accion, enviando] = useActionState(async (previo: EstadoMedioPago, campos: FormData) => {
-    const resultado = await guardarMedioPago(previo, campos);
-    if (resultado.ok) onGuardado(resultado.ok);
-    return resultado;
+    try {
+      const resultado = await guardarMedioPago(previo, campos);
+      onGuardado(resultado.ok ?? '');
+      return resultado;
+    } catch (error) {
+      onGuardado('');
+      throw error;
+    }
   }, inicial);
   const [destino, setDestino] = useState('');
   const [nombre, setNombre] = useState('');

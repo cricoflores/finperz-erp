@@ -116,6 +116,14 @@ test('1 · dirección vieja redirige, menú conserva la clave y lo pendiente mue
   await form.getByRole('button', { name: 'Guardar' }).click();
   await expect(form).toHaveAttribute('data-estado', 'asignado');
   await expect(page.getByRole('status').filter({ hasText: 'Guardado: Efectivo mostrador.' })).toBeVisible();
+  // Un guardado fallido posterior borra la confirmación anterior.
+  const nuevo = page.locator('form').filter({ has: page.locator('#nuevo-nombre') });
+  await nuevo.getByLabel('Nombre en el punto de venta').fill('   ');
+  await nuevo.getByLabel('Destino').selectOption(caja.id);
+  await nuevo.getByLabel('Canal').selectOption('salon');
+  await nuevo.getByRole('button', { name: 'Agregar' }).click();
+  await expect(nuevo.getByRole('alert')).toContainText('Escribí el nombre del medio de pago.');
+  await expect(page.getByRole('status').filter({ hasText: 'Guardado:' })).toHaveCount(0);
   await expect(alerta).toHaveCount(0);
   const medios = await (await page.request.get(`${n.api}/medios-pago`, { headers: n.headers })).json() as {
     nombre: string; estado: string; ventas_pendientes: number; dias_pendientes: number;
@@ -305,3 +313,37 @@ test('4 · la guía de billetera o tarjeta no usa cuentas de delivery como ejemp
   await expect(billeteraLi).not.toContainText('PedidosYa');
   await expect(billeteraLi).not.toContainText('Por ejemplo');
 });
+
+test('5 · Consumo interno cuenta su venta pendiente y no cambia los avisos de los demás pendientes', async ({ page }) => {
+  const n = await preparar(page);
+  await crearMedioPendiente(n, 'Consumo mostrador', ['2026-11-24']);
+  await crearMedioPendiente(n, 'Tarjeta pendiente', ['2026-11-25', '2026-11-26']);
+  await page.goto(`/configuracion/fudo?libro=${n.libro_id}`);
+  const alerta = page.locator('section[aria-label="Falta asignar medios de pago"]');
+  const consumo = page.locator('form[data-medio="Consumo mostrador"]');
+  const tarjeta = page.locator('form[data-medio="Tarjeta pendiente"]');
+  await expect(alerta).toContainText('Faltan asignar 2 medios');
+  await expect(alerta).toContainText('Frena 3 días y 3 ventas en la bandeja.');
+  await expect(tarjeta).toContainText('Frena 2 ventas en 2 días');
+
+  await consumo.getByLabel('Destino').selectOption('consumo_interno');
+  await consumo.getByLabel('Canal').selectOption('salon');
+  await consumo.getByRole('button', { name: 'Guardar' }).click();
+  await expect(consumo).toHaveAttribute('data-estado', 'asignado');
+  await expect(alerta).toContainText('Falta asignar 1 medio: Tarjeta pendiente.');
+  await expect(alerta).toContainText('Frena 2 días y 2 ventas en la bandeja. Las ventas de esos días quedan esperando hasta que tenga destino y canal.');
+  await expect(tarjeta).toContainText('Frena 2 ventas en 2 días');
+
+  await consumo.getByRole('button', { name: 'Cambiar' }).click();
+  await expect(consumo).toContainText('1 venta pendiente pasa a la cuenta nueva.');
+  const medios = await (await page.request.get(`${n.api}/medios-pago`, { headers: n.headers })).json() as {
+    nombre: string; estado: string; ventas_pendientes: number; dias_pendientes: number; tipo_destino: string | null;
+  }[];
+  expect(medios.find((m) => m.nombre === 'Consumo mostrador')).toMatchObject({
+    estado: 'asignado', tipo_destino: 'consumo_interno', ventas_pendientes: 1, dias_pendientes: 1,
+  });
+  expect(medios.find((m) => m.nombre === 'Tarjeta pendiente')).toMatchObject({
+    estado: 'pendiente', ventas_pendientes: 2, dias_pendientes: 2,
+  });
+});
+
