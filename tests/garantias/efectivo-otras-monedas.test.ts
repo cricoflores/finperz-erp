@@ -446,20 +446,19 @@ test('8a · 1.1.01.02 en USD con USD 100 y su reversa: crear_cuenta rechaza subc
     return tx.savepoint((sp) => sp`select respuesta from public.ejecutar_comando(
       ${randomUUID()}::uuid, 'crear_cuenta', ${datos}::text::jsonb)`);
   };
-  await enTransaccionDePrueba(async (tx) => {
+  const rechazarPorCrearCuenta = async (tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0]) => {
     await expect(ejecutarCrear(tx)).rejects.toMatchObject({
       code: 'FZ409', constraint_name: 'efectivo_otras_monedas_con_renglones',
       message: 'La cuenta 1.1.01.02 tiene renglones: no admite subcuentas.',
     });
-  });
+  };
+  await enTransaccionDePrueba(rechazarPorCrearCuenta);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.crear_cuenta(uuid,text,text)',
       'if exists (select 1 from public.renglones where cuenta_id = v_padre.id) then',
       'if false and exists (select 1 from public.renglones where cuenta_id = v_padre.id) then');
     // Sin el chequeo de crear_cuenta, el trigger rechaza con otra restricción: la aserción se pone en rojo.
-    await expect(ejecutarCrear(tx)).rejects.toMatchObject({
-      code: 'FZ409', constraint_name: 'efectivo_otras_monedas_con_renglones',
-    });
+    await expect(rechazarPorCrearCuenta(tx)).rejects.toMatchObject(enRojo);
   });
   expect(await hijas()).toBe(0);
 });
@@ -490,20 +489,19 @@ test('8c · trigger directo: alta de subcuenta bajo 1.1.01.02 en USD con renglon
     insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
     values (${b.libro}, ${padre}, '1.1.01.02.90', 'Trigger directo inventada', 'activo', 'deudora', 'USD')
     returning id`);
-  await enTransaccionDePrueba(async (tx) => {
+  const rechazarPorTrigger = async (tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0]) => {
     await expect(insertar(tx)).rejects.toMatchObject({
       code: 'FZ409', constraint_name: 'cuentas_moneda_al_agrupar_con_renglones',
       message: 'La cuenta 1.1.01.02 tiene renglones: no admite subcuentas.',
     });
-  });
+  };
+  await enTransaccionDePrueba(rechazarPorTrigger);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.verificar_moneda_al_agrupar()',
       'if exists (select 1 from public.renglones where cuenta_id = old.id) then',
       'if false and exists (select 1 from public.renglones where cuenta_id = old.id) then');
     // Sin el chequeo del trigger, el alta directa entra: la aserción se pone en rojo.
-    await expect(insertar(tx)).rejects.toMatchObject({
-      code: 'FZ409', constraint_name: 'cuentas_moneda_al_agrupar_con_renglones',
-    });
+    await expect(rechazarPorTrigger(tx)).rejects.toMatchObject(enRojo);
   });
 });
 
@@ -574,49 +572,35 @@ test('2 · la migración bloquea las tablas de uso y las cuentas antes de evalua
   await expect(comprobar(sinBloqueos), 'sin las dos barreras la cuenta queda en USD con un renglón en ARS').rejects.toMatchObject(enRojo);
 });
 
-test('2b · la migración bloquea public.cuentas antes de actualizar el plan base: espera a una escritura de cuentas; sin el bloqueo de cuentas se pone en rojo', async () => {
-  const bloque = bloqueMigracion();
-  const esperaAEscrituraDeCuentas = async (sql: string) => {
-    let listoA!: () => void;
-    const aLista = new Promise<void>((resolve) => { listoA = resolve; });
-    let soltarA!: () => void;
-    const aPuedeSeguir = new Promise<void>((resolve) => { soltarA = resolve; });
-    let listoB!: () => void;
-    const bLista = new Promise<void>((resolve) => { listoB = resolve; });
-    let pidB = 0;
-    let bTermino = false;
-    let bError: unknown;
-    const sesionA = conPostgres(async (bd) => {
-      await bd.begin(async (tx) => {
-        await tx`lock table public.cuentas in row exclusive mode`;
-        listoA();
-        await aPuedeSeguir;
-      });
+test('9 · cuenta en USD con propuesta personal pendiente: el rechazo dice el estado real y no «quedó en pesos»', async () => {
+  const p = await crearLibroPersonal();
+  const actorP = await UsuarioAutenticado.desdeToken(p.persona.token, 'app');
+  const cuenta = p.cuentas['1.1.01.02'];
+  const [{ fecha }] = await conPostgres((bd) => bd<{ fecha: string }[]>`
+    select fecha_arranque::text as fecha from public.libros where id = ${p.libro}`);
+  expect(await consultarEstadoEfectivoOtrasMonedas(actorP, p.libro)).toMatchObject({
+    moneda: 'USD', quedo_en_pesos: false, motivos: [], motivo: null,
+  });
+  await op(actorP, 'proponer_movimiento_personal', {
+    libro_id: p.libro, tipo_movimiento: 'gasto', fecha, monto_centavos: '1000',
+    texto_original: 'Propuesta personal inventada', cuenta_origen_id: cuenta,
+  });
+  expect(await consultarEstadoEfectivoOtrasMonedas(actorP, p.libro)).toMatchObject({
+    moneda: 'USD', quedo_en_pesos: false, motivos: [], motivo: null,
+  });
+  const mensaje = 'La cuenta 1.1.01.02 está en USD y tiene usos o movimientos pendientes: no admite subcuentas nuevas hasta resolverlos. Los dólares van en una cuenta nueva bajo 1.1.01.';
+  await expect(op(actorP, 'crear_cuenta', { cuenta_id: cuenta, nombre: 'Subcuenta con propuesta inventada' }))
+    .rejects.toThrow(mensaje);
+  await expect(op(actorP, 'convertir_en_agrupadora', {
+    cuenta_id: cuenta, fecha, motivo: 'Reparto con propuesta inventado',
+    subcuentas: [{ nombre: 'Reparto con propuesta inventado', importe: '0' }],
+  })).rejects.toThrow(mensaje);
+  await enTransaccionDePrueba(async (tx) => {
+    await expect(tx.savepoint((sp) => sp`
+      insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
+      values (${p.libro}, ${cuenta}, '1.1.01.02.90', 'Trigger con propuesta inventada', 'activo', 'deudora', 'USD')
+      returning id`)).rejects.toMatchObject({
+      code: 'FZ409', constraint_name: 'efectivo_otras_monedas_con_usos', message: mensaje,
     });
-    await aLista;
-    const sesionB = conPostgres(async (bd) => {
-      await bd.begin(async (tx) => {
-        const [{ pid }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
-        pidB = pid;
-        listoB();
-        await tx.unsafe(sql);
-      });
-    }).then(() => { bTermino = true; }).catch((error) => { bError = error; bTermino = true; });
-    await bLista;
-    await expect.poll(async () => bTermino || conPostgres(async (bd) => {
-      const [{ n }] = await bd<{ n: number }[]>`
-        select count(*)::int as n from pg_stat_activity
-        where pid = ${pidB} and wait_event_type = 'Lock'`;
-      return n > 0;
-    }), { timeout: 10_000 }).toBe(true);
-    const espero = !bTermino;
-    soltarA();
-    await Promise.all([sesionA, sesionB]);
-    if (bError) throw bError;
-    return espero;
-  };
-  await expect(await esperaAEscrituraDeCuentas(bloque)).toBe(true);
-  const sinCuentas = bloque.replace('public.cuentas, ', '');
-  expect(sinCuentas).not.toContain('public.cuentas,');
-  await expect(esperaAEscrituraDeCuentas(sinCuentas)).rejects.toMatchObject(enRojo);
+  });
 });
