@@ -2181,6 +2181,9 @@ export type MedioPago = {
   canal: 'salon' | 'delivery' | null;
   estado: 'pendiente' | 'asignado';
   propuestas_pendientes: number;
+  ventas_pendientes: number;
+  dias_pendientes: number;
+  dias_pendientes_fechas: string[];
 };
 
 export function listarMediosPago(usuario: ActorOperacion, id: string) {
@@ -2192,7 +2195,16 @@ export function listarMediosPago(usuario: ActorOperacion, id: string) {
       select mp.id, mp.libro_id, mp.nombre, mp.tipo_destino, mp.cuenta_id,
         c.codigo as cuenta_codigo, c.nombre as cuenta_nombre, mp.canal, mp.estado,
         (select count(*)::int from public.propuestas p
-          where p.libro_id = mp.libro_id and p.medio_pago_id = mp.id and p.asiento_id is null) as propuestas_pendientes
+          where p.libro_id = mp.libro_id and p.medio_pago_id = mp.id and p.asiento_id is null) as propuestas_pendientes,
+        (select count(*)::int from public.propuestas p
+          where p.libro_id = mp.libro_id and p.medio_pago_id = mp.id and p.asiento_id is null
+            and not p.descartada and p.fudo_tipo in ('venta', 'anulacion', 'consumo_interno')) as ventas_pendientes,
+        (select count(distinct p.fecha)::int from public.propuestas p
+          where p.libro_id = mp.libro_id and p.medio_pago_id = mp.id and p.asiento_id is null
+            and not p.descartada and p.fudo_tipo in ('venta', 'anulacion', 'consumo_interno')) as dias_pendientes,
+        coalesce((select array_agg(distinct p.fecha::text) from public.propuestas p
+          where p.libro_id = mp.libro_id and p.medio_pago_id = mp.id and p.asiento_id is null
+            and not p.descartada and p.fudo_tipo in ('venta', 'anulacion', 'consumo_interno')), '{}'::text[]) as dias_pendientes_fechas
       from public.medios_pago mp
         left join public.cuentas c on c.id = mp.cuenta_id
       where mp.libro_id = ${libroId}::uuid

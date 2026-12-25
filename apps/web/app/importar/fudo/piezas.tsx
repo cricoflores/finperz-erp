@@ -5,5 +5,5 @@ export function AvisosDeSalteo({ lineas }: { lineas: string[] }) {
 }
 
 export function EnlaceMedios({ libroId }: { libroId: string }) {
-  return <Link className="enlace" href={`/configuracion/medios-pago?libro=${encodeURIComponent(libroId)}`}>Ir a Medios de pago</Link>;
+  return <Link className="enlace" href={`/configuracion/fudo?libro=${encodeURIComponent(libroId)}`}>Ir a Configuración de Fudo</Link>;
 }

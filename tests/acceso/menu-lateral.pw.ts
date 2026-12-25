@@ -80,10 +80,10 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
     await expect(menu.getByRole('link', { name: new RegExp(nombre) }), `${nombre} todavía no existe y no debe ir en el menú.`).toHaveCount(0);
   }
   await expect(menu.getByRole('link', { name: 'Inicio', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(menu.getByRole('link', { name: 'Medios de pago', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Configuración de Fudo', exact: true })).toBeVisible();
   const configuracion = menu.locator('section').filter({ has: page.getByRole('heading', { name: 'CONFIGURACIÓN' }) });
   await expect(configuracion.getByRole('link')).toHaveText([
-    'Medios de pago', 'Plan de cuentas', 'Sucursales y turnos', 'Personalizar menú',
+    'Configuración de Fudo', 'Plan de cuentas', 'Sucursales y turnos', 'Personalizar menú',
   ]);
   await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toHaveCount(0);
   await expect(menu.getByText('Nueva cuenta', { exact: true })).toHaveCount(0);
@@ -259,16 +259,16 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Cierre de');
   await expect(puntosVenta).toHaveAttribute('aria-expanded', 'false');
 
-  await menu.getByRole('link', { name: 'Medios de pago', exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/configuracion/medios-pago\\?libro=${libroId}`));
-  await expect(page.getByRole('heading', { name: 'Medios de pago', exact: true })).toBeVisible();
-  await expect(menu.getByRole('link', { name: 'Medios de pago', exact: true })).toHaveAttribute('aria-current', 'page');
+  await menu.getByRole('link', { name: 'Configuración de Fudo', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/configuracion/fudo\\?libro=${libroId}`));
+  await expect(page.getByRole('heading', { name: 'Configuración de Fudo', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Configuración de Fudo', exact: true })).toHaveAttribute('aria-current', 'page');
 
   await menu.getByRole('link', { name: 'Plan de cuentas', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/plan-de-cuentas\\?libro=${libroId}`));
   await expect(page.getByRole('heading', { name: 'Plan de cuentas', exact: true })).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Plan de cuentas', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(menu.getByRole('link', { name: 'Medios de pago', exact: true })).not.toHaveAttribute('aria-current', 'page');
+  await expect(menu.getByRole('link', { name: 'Configuración de Fudo', exact: true })).not.toHaveAttribute('aria-current', 'page');
 
   await page.locator('.plan-cabecera').getByRole('link', { name: 'Nueva cuenta por tipo', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/configuracion/cuentas/nueva\\?libro=${libroId}`));
@@ -339,11 +339,11 @@ test('R1.1 (#180) · profesional invitado: ve Medios de pago y Plan de cuentas, 
     const plan = menu.getByRole('link', { name: 'Plan de cuentas', exact: true });
     await expect(plan).toBeVisible();
     await expect(menu.getByRole('link', { name: 'Personalizar menú' })).toHaveCount(0);
-    const medios = menu.getByRole('link', { name: 'Medios de pago', exact: true });
+    const medios = menu.getByRole('link', { name: 'Configuración de Fudo', exact: true });
     await expect(medios).toBeVisible();
     await medios.click();
-    await expect(pagina).toHaveURL(new RegExp(`/configuracion/medios-pago\\?libro=${negocio.libro_id}`));
-    await expect(pagina.getByRole('heading', { name: 'Medios de pago', exact: true })).toBeVisible();
+    await expect(pagina).toHaveURL(new RegExp(`/configuracion/fudo\\?libro=${negocio.libro_id}`));
+    await expect(pagina.getByRole('heading', { name: 'Configuración de Fudo', exact: true })).toBeVisible();
     await expect(medios).toHaveAttribute('aria-current', 'page');
     await plan.click();
     await expect(pagina).toHaveURL(new RegExp(`/plan-de-cuentas\\?libro=${negocio.libro_id}`));

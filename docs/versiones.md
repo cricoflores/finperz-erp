@@ -4,6 +4,16 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.9 — 25/12/2026
+
+Configuración de Fudo: nombre nuevo, pendientes primero y guía de destino.
+
+### Configuración de Fudo
+- «Medios de pago» pasa a llamarse «Configuración de Fudo» en el menú, el título, los enlaces y los avisos; la clave interna del menú se conserva y la dirección anterior redirige conservando los parámetros.
+- Primero aparecen los medios que faltan asignar, con cuántas ventas y cuántos días frenan en la bandeja. Al asignarlos dejan de figurar como pendientes.
+- La guía de destino usa el tipo de cuenta (nunca un código fijo) y mira primero si la cuenta es la «a acreditar» o la «disponible» de una billetera de Mercado Pago.
+- Si una billetera o tarjeta va a una cuenta disponible, se muestra un aviso claro y se puede guardar igual. Cambiar el destino de un medio no toca los asientos confirmados.
+
 ## 0.0.8 — 24/12/2026
 
 Arqueo de caja: recordatorio para contar sin las propinas en efectivo (ficha #365, PR #376).
