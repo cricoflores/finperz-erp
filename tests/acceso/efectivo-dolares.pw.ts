@@ -81,13 +81,33 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   await expect(cotizacion).toContainText('Origen: carga manual');
   await expect(cotizacion).toContainText('USD 100,00 × $ 1.040,00');
   await expect(cotizacion).toContainText('= $ 104.000,00');
+  await expect(cotizacion.getByRole('button', { name: 'Cambiar cotización', exact: true })).toBeVisible();
   await form.locator('#cuenta-2').selectOption(ventas.id);
   await form.locator('#haber-2').fill('104000,00');
   await expect(form.locator('.mov-totales-vivos')).toContainText('Diferencia: $ 0,00');
   await capturarAmbos(page, 'movimientos-carga-usd');
 
+  // Cambiar cotización: reutiliza el formulario manual del día y guarda una revisión para la fecha.
+  await cotizacion.getByRole('button', { name: 'Cambiar cotización', exact: true }).click();
+  const cambio = cotizacion.locator('[aria-label="Cambiar cotización del día"]');
+  await expect(cambio.locator('#cotizacion-manual-fecha')).toHaveValue('1040,00');
+  await cambio.locator('#cotizacion-manual-fecha').fill('1050,00');
+  await capturarAmbos(page, 'movimientos-cambiar-cotizacion');
+  await cambio.getByRole('button', { name: 'Guardar cotización', exact: true }).click();
+  await expect(cotizacion).toContainText('$ 1.050,00');
+  await expect(cotizacion).toContainText('= $ 105.000,00');
+  await expect(cotizacion.getByRole('button', { name: 'Cambiar cotización', exact: true })).toBeVisible();
+  await cotizacion.getByRole('button', { name: 'Cambiar cotización', exact: true }).click();
+  await cambio.locator('#cotizacion-manual-fecha').fill('1040,00');
+  await cambio.getByRole('button', { name: 'Guardar cotización', exact: true }).click();
+  await expect(cotizacion).toContainText('$ 1.040,00');
+  await expect(cotizacion).toContainText('= $ 104.000,00');
+
   await form.getByRole('button', { name: 'Guardar movimiento', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Venta de salón cobrada en dólares' })).toBeVisible();
+  const renglonesAsiento = page.getByRole('table', { name: 'Renglones del asiento' });
+  await expect(renglonesAsiento.locator('.mov-renglon-moneda')).toContainText('USD 100,00');
+  await expect(renglonesAsiento.locator('.mov-renglon-moneda')).toContainText('cotización $ 1.040,00');
   const filas = await conPostgres((bd) => bd<{ moneda: string; debe: string; haber: string; original: string | null; tasa: string | null }[]>`
     select r.moneda, r.debe::text as debe, r.haber::text as haber, r.importe_original::text as original,
       r.cotizacion_millonesimas::text as tasa
@@ -119,12 +139,41 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   await page.goto(`/mayor?libro=${b.libro_id}&cuenta=${dolares.id}&mes=2026-11`);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Efectivo en otras monedas, noviembre 2026');
   await expect(page.locator('#mayor-cuenta option', { hasText: `USD · ${dolares.codigo} ${dolares.nombre}` })).toHaveCount(1);
-  await expect(page.locator('section[aria-label="Resumen del mes"]')).toContainText('USD 0,00 · $ 0,00');
-  await expect(page.locator('section[aria-label="Resumen del mes"]')).toContainText('USD 100,00 · $ 104.000,00');
+  const resumenMayor = page.locator('section[aria-label="Resumen del mes"]');
+  const kpiMayor = (etiqueta: string) => resumenMayor.locator('.tarjeta', { hasText: etiqueta });
+  await expect(kpiMayor('Saldo anterior').locator('.mayor-monto-principal')).toHaveText('USD 0,00');
+  await expect(kpiMayor('Saldo anterior').locator('.mayor-monto-pesos')).toHaveText('$ 0,00');
+  await expect(kpiMayor('/ Debe').locator('.mayor-monto-principal')).toHaveText('USD 100,00');
+  await expect(kpiMayor('/ Debe').locator('.mayor-monto-pesos')).toHaveText('$ 104.000,00');
+  await expect(kpiMayor('/ Haber').locator('.mayor-monto-principal')).toHaveText('USD 0,00');
+  await expect(kpiMayor('Saldo al cierre').locator('.mayor-monto-principal')).toHaveText('USD 100,00');
+  await expect(kpiMayor('Saldo al cierre').locator('.mayor-monto-pesos')).toHaveText('$ 104.000,00');
   const tablaMayor = page.getByRole('table', { name: 'Mayor por día' });
   await expect(tablaMayor).toContainText('USD 100,00 · cotización $ 1.040,00 · equivalente $ 104.000,00');
-  await expect(tablaMayor).toContainText('USD 100,00 · $ 104.000,00');
+  await expect(tablaMayor.locator('.mayor-monto-pesos', { hasText: '$ 104.000,00' })).not.toHaveCount(0);
+  await expect(tablaMayor.locator('.mayor-monto-doble').first()).toBeVisible();
+  expect(await page.locator('.mayor-monto-doble').first().evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('nowrap');
   await capturarAmbos(page, 'mayor-usd');
+
+  // Mayor en celular: la tabla queda dentro de su recuadro y la página no se corre de costado.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const medidasTabla = await tablaMayor.locator('..').evaluate((el) => ({
+    scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
+    overflowX: getComputedStyle(el).overflowX, pagina: document.documentElement.scrollWidth,
+  }));
+  expect(medidasTabla.overflowX).toBe('auto');
+  expect(medidasTabla.pagina).toBeLessThanOrEqual(390);
+  if (medidasTabla.scrollWidth > medidasTabla.clientWidth) {
+    await tablaMayor.locator('..').evaluate((el) => { el.scrollLeft = 200; });
+    expect(await tablaMayor.locator('..').evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // Las cuentas en pesos conservan el importe en una sola línea.
+  await page.goto(`/mayor?libro=${b.libro_id}&cuenta=${b.porCodigo('1.1.01.01').id}&mes=2026-11`);
+  await expect(kpiMayor('Saldo al cierre').locator('.mov-kpi')).toHaveText(/^\$\s\d{1,3}(\.\d{3})*,\d{2}$/);
+  await expect(page.locator('section[aria-label="Resumen del mes"] .mayor-monto-doble')).toHaveCount(0);
+  await expect(page.getByRole('table', { name: 'Mayor por día' }).locator('.mayor-monto-doble')).toHaveCount(0);
 
   // Plan de cuentas con la moneda visible en la fila y el detalle.
   await page.goto(`/plan-de-cuentas?libro=${b.libro_id}`);

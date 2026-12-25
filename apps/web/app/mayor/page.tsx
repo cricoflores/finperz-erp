@@ -20,19 +20,31 @@ const etiquetasTipoCuenta: Record<string, string> = {
   egreso: 'Egreso',
 };
 
+function MontoMayor({ centavos, pesos, moneda, mostrarPesos, leyenda, leyendaPesos }: {
+  centavos: string | bigint; pesos?: string | bigint; moneda: string; mostrarPesos: boolean;
+  leyenda?: string | null; leyendaPesos?: string | null;
+}) {
+  const principal = <>{formatearCentavos(centavos, { moneda })}{leyenda && <> <span className="mayor-saldo-leyenda">{leyenda}</span></>}</>;
+  if (!mostrarPesos || pesos === undefined) return principal;
+  return (
+    <span className="mayor-monto-doble">
+      <span className="mayor-monto-principal">{principal}</span>
+      <span className="mayor-monto-pesos">
+        {formatearCentavos(pesos)}
+        {leyendaPesos && <> <span className="mayor-saldo-leyenda">{leyendaPesos}</span></>}
+      </span>
+    </span>
+  );
+}
+
 function SaldoMayor({ centavos, pesos, naturaleza, moneda, mostrarPesos = false }: {
   centavos: string; pesos?: string; naturaleza: string; moneda: string; mostrarPesos?: boolean;
 }) {
   const saldo = presentarSaldoMayor(centavos, naturaleza);
   const saldoPesos = pesos !== undefined ? presentarSaldoMayor(pesos, naturaleza) : null;
   return (
-    <>
-      {formatearCentavos(saldo.centavos, { moneda })}
-      {saldo.leyenda && <> <span className="mayor-saldo-leyenda">{saldo.leyenda}</span></>}
-      {mostrarPesos && saldoPesos && (
-        <> · {formatearCentavos(saldoPesos.centavos)}{saldoPesos.leyenda && <> <span className="mayor-saldo-leyenda">{saldoPesos.leyenda}</span></>}</>
-      )}
-    </>
+    <MontoMayor centavos={saldo.centavos} pesos={saldoPesos?.centavos} moneda={moneda}
+      mostrarPesos={mostrarPesos && !!saldoPesos} leyenda={saldo.leyenda} leyendaPesos={saldoPesos?.leyenda} />
   );
 }
 
@@ -40,17 +52,18 @@ function MontoDoble({ centavos, pesos, moneda, mostrarPesos }: {
   centavos: string; pesos: string; moneda: string; mostrarPesos: boolean;
 }) {
   if (BigInt(centavos) === 0n) return null;
-  return <>{formatearCentavos(centavos, { moneda })}{mostrarPesos && <> · {formatearCentavos(pesos)}</>}</>;
+  return <MontoMayor centavos={centavos} pesos={pesos} moneda={moneda} mostrarPesos={mostrarPesos} />;
 }
 
 function DetalleCotizacion({ mov, monedaBase }: { mov: MovimientoMayor; monedaBase: string }) {
   if (mov.moneda === monedaBase || !mov.importe_original_centavos) return null;
   const esDebe = BigInt(mov.debe_centavos) > 0n;
   return (
-    <span>
-      {' · '}{formatearCentavos(mov.importe_original_centavos, { moneda: mov.moneda })}
-      {mov.cotizacion_millonesimas && <> · cotización $ {formatearTasa(mov.cotizacion_millonesimas)}</>}
-      {' · '}equivalente {formatearCentavos(esDebe ? mov.debe_pesos_centavos : mov.haber_pesos_centavos)}
+    <span className="mayor-detalle-cotizacion">
+      {' · '}<span className="mayor-dato-numero">{formatearCentavos(mov.importe_original_centavos, { moneda: mov.moneda })}</span>
+      {mov.cotizacion_millonesimas && <> · cotización <span className="mayor-dato-numero">$ {formatearTasa(mov.cotizacion_millonesimas)}</span></>}
+      {' · '}equivalente{' '}
+      <span className="mayor-dato-numero">{formatearCentavos(esDebe ? mov.debe_pesos_centavos : mov.haber_pesos_centavos)}</span>
     </span>
   );
 }
@@ -170,13 +183,15 @@ export default async function PaginaMayor({
               <div className="tarjeta">
                 <p className="etiqueta">/ Debe :</p>
                 <p className="mov-kpi monto">
-                  {formatearCentavos(mayor.debe_mes_centavos, { moneda })}{mostrarPesos && <> · {formatearCentavos(mayor.debe_mes_pesos_centavos)}</>}
+                  <MontoMayor centavos={mayor.debe_mes_centavos} pesos={mayor.debe_mes_pesos_centavos}
+                    moneda={moneda} mostrarPesos={mostrarPesos} />
                 </p>
               </div>
               <div className="tarjeta">
                 <p className="etiqueta">/ Haber :</p>
                 <p className="mov-kpi monto">
-                  {formatearCentavos(mayor.haber_mes_centavos, { moneda })}{mostrarPesos && <> · {formatearCentavos(mayor.haber_mes_pesos_centavos)}</>}
+                  <MontoMayor centavos={mayor.haber_mes_centavos} pesos={mayor.haber_mes_pesos_centavos}
+                    moneda={moneda} mostrarPesos={mostrarPesos} />
                 </p>
               </div>
               <div className="tarjeta">
@@ -256,10 +271,12 @@ export default async function PaginaMayor({
                       <tr className="mov-fila-total">
                         <td>Total {nombreMes(mes)}</td>
                         <td className="tabla-num monto">
-                          {formatearCentavos(mayor.debe_mes_centavos, { moneda })}{mostrarPesos && <> · {formatearCentavos(mayor.debe_mes_pesos_centavos)}</>}
+                          <MontoMayor centavos={mayor.debe_mes_centavos} pesos={mayor.debe_mes_pesos_centavos}
+                            moneda={moneda} mostrarPesos={mostrarPesos} />
                         </td>
                         <td className="tabla-num monto">
-                          {formatearCentavos(mayor.haber_mes_centavos, { moneda })}{mostrarPesos && <> · {formatearCentavos(mayor.haber_mes_pesos_centavos)}</>}
+                          <MontoMayor centavos={mayor.haber_mes_centavos} pesos={mayor.haber_mes_pesos_centavos}
+                            moneda={moneda} mostrarPesos={mostrarPesos} />
                         </td>
                         <td className="tabla-num monto">
                           <SaldoMayor centavos={mayor.saldo_final_centavos} pesos={mayor.saldo_final_pesos_centavos}

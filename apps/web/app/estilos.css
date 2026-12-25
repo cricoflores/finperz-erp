@@ -905,6 +905,10 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .mov-totales-vivos { display: flex; flex-wrap: wrap; gap: var(--space-4); font-size: .875rem; }
 .mov-cotizacion { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra); }
 .mov-cotizacion .etiqueta { margin: 0; }
+.mov-cotizacion-cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+.mov-cotizacion-cab .enlace { margin-inline-start: auto; font-weight: 500; }
+.mov-cotizacion-cambio { display: grid; gap: var(--space-2); padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); }
+.mov-cotizacion-cambio > .enlace { justify-self: start; }
 .mov-cotizacion-linea { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); font-size: .875rem; }
 .mov-cotizacion-equivalente { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); margin: 0; font-family: var(--font-mono); font-size: .875rem; }
 .mov-cotizacion-equivalente strong { font-weight: 600; }
@@ -915,13 +919,18 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .mov-fila-total td { font-weight: 500; border-block-start: 2px solid var(--ink); border-block-end: 0; }
 .mov-fila-activa { background: var(--piedra); }
 .mov-dato-etiqueta, .mov-dato-vacio { display: none; }
-.tabla-scroll { overflow-x: auto; }
+.tabla-scroll { max-inline-size: 100%; min-inline-size: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .arqueo-tabla { min-inline-size: 42rem; }
 .arqueo-tabla th { white-space: nowrap; }
 .cuenta-codigo { font-family: var(--font-mono); font-size: .8125rem; color: var(--ink-muted); }
 .mov-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-3); margin-block-start: var(--space-4); }
 .mov-kpi { margin: var(--space-2) 0 0; font-size: 1.5rem; font-weight: 400; line-height: 1.15; }
 .mayor-saldo-leyenda { display: inline-block; font-size: .875rem; font-weight: 400; }
+.mayor-monto-doble { display: inline-flex; flex-direction: column; align-items: flex-start; line-height: 1.2; white-space: nowrap; }
+.mayor-monto-pesos { font-size: .75rem; font-weight: 400; color: var(--ink-muted); }
+.mov-kpi .mayor-monto-pesos { font-size: .9375rem; }
+.mayor-tabla .mayor-monto-doble { align-items: flex-end; }
+.mayor-dato-numero { white-space: nowrap; }
 .mayor-tabla .tabla-num, .mayor-tabla .mov-dia-fecha { white-space: nowrap; }
 .mov-dia-fecha { font-weight: 500; }
 .mov-dia-detalle { margin: var(--space-1) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); font-size: .8125rem; color: var(--ink-muted); }

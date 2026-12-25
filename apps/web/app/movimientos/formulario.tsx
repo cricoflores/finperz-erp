@@ -55,6 +55,13 @@ function parsearCentavosSeguro(texto: string): bigint | null {
   return BigInt(partes[1]) * 100n + BigInt((partes[2] ?? '').padEnd(2, '0'));
 }
 
+function tasaEditable(valor: string): string {
+  const tasa = BigInt(valor);
+  let dec = (tasa % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
+  if (dec.length < 2) dec = dec.padEnd(2, '0');
+  return `${tasa / 1_000_000n},${dec}`;
+}
+
 const estadoInicial: EstadoAccion = { error: null };
 
 export function FormularioMovimientoManual({
@@ -101,6 +108,7 @@ export function FormularioMovimientoManual({
   const [tasaManual, setTasaManual] = useState('');
   const [claveCotizacion, setClaveCotizacion] = useState(() => crypto.randomUUID());
   const [guardandoCotizacion, setGuardandoCotizacion] = useState(false);
+  const [cambiandoCotizacion, setCambiandoCotizacion] = useState(false);
 
   const personaElegida = personas.find((p) => p.clave === personaClave) ?? null;
   const cuentasPorId = new Map(cuentas.map((c) => [c.id, c]));
@@ -117,6 +125,7 @@ export function FormularioMovimientoManual({
     setTasaManual('');
     setErrorCotizacion(null);
     setClaveCotizacion(crypto.randomUUID());
+    setCambiandoCotizacion(false);
   }, [fecha]);
 
   useEffect(() => {
@@ -205,6 +214,7 @@ export function FormularioMovimientoManual({
         setCotizacion(r.cotizacion);
         setTasaManual('');
         setClaveCotizacion(crypto.randomUUID());
+        setCambiandoCotizacion(false);
       } else {
         setErrorCotizacion(r.error ?? 'No pudimos guardar la cotización. Probá de nuevo.');
       }
@@ -238,6 +248,35 @@ export function FormularioMovimientoManual({
   function quitarFila(id: number) {
     setFilas((actual) => (actual.length > 2 ? actual.filter((f) => f.id !== id) : actual));
   }
+
+  function abrirCambioCotizacion() {
+    if (!cotizacionDelDia) return;
+    setTasaManual(tasaEditable(cotizacionDelDia.valor_millonesimas));
+    setErrorCotizacion(null);
+    setClaveCotizacion(crypto.randomUUID());
+    setCambiandoCotizacion(true);
+  }
+
+  function cerrarCambioCotizacion() {
+    setCambiandoCotizacion(false);
+    setTasaManual('');
+    setErrorCotizacion(null);
+  }
+
+  const formularioCotizacionManual = (
+    <div className="mov-cotizacion-manual">
+      <div className="campo">
+        <label htmlFor="cotizacion-manual-fecha">Cotización manual del {fechaCorta(fecha)}</label>
+        <input id="cotizacion-manual-fecha" type="text" inputMode="decimal" placeholder="1200,00" value={tasaManual}
+          onChange={(e) => setTasaManual(e.target.value)} />
+        <p className="ayuda">BNA vendedor, con coma decimal y hasta seis decimales.</p>
+      </div>
+      <button type="button" className="boton boton--secundario boton--chico"
+        disabled={guardandoCotizacion || !tasaManual.trim()} onClick={guardarCotizacion}>
+        {guardandoCotizacion ? 'Guardando cotización…' : 'Guardar cotización'}
+      </button>
+    </div>
+  );
 
   return (
     <section className="tarjeta" aria-labelledby="titulo-carga-manual">
@@ -489,7 +528,12 @@ export function FormularioMovimientoManual({
 
             {hayUsd && !haySalidaBloqueada && (
               <div className="mov-cotizacion" aria-label="Cotización aplicada">
-                <p className="etiqueta">/ Cotización :</p>
+                <div className="mov-cotizacion-cab">
+                  <p className="etiqueta">/ Cotización :</p>
+                  {!cotizando && cotizacionDelDia && !cambiandoCotizacion && (
+                    <button type="button" className="enlace" onClick={abrirCambioCotizacion}>Cambiar cotización</button>
+                  )}
+                </div>
                 {cotizando ? (
                   <p className="ayuda">Consultando la cotización del {fechaCorta(fecha)}…</p>
                 ) : cotizacionDelDia ? (
@@ -517,6 +561,13 @@ export function FormularioMovimientoManual({
                       El equivalente en pesos se muestra antes de guardar y se vuelve a calcular al registrar. El asiento
                       cuadra en pesos y guarda el importe en USD, la cotización usada y su equivalente.
                     </p>
+                    {cambiandoCotizacion && (
+                      <div className="mov-cotizacion-cambio" aria-label="Cambiar cotización del día">
+                        {errorCotizacion && <p className="ayuda" role="status">{errorCotizacion}</p>}
+                        {formularioCotizacionManual}
+                        <button type="button" className="enlace" onClick={cerrarCambioCotizacion} disabled={guardandoCotizacion}>Cancelar</button>
+                      </div>
+                    )}
                   </>
                 ) : (
                   <>
@@ -525,18 +576,7 @@ export function FormularioMovimientoManual({
                     </p>
                     {errorCotizacion && <p className="ayuda" role="status">{errorCotizacion}</p>}
                     <p className="ayuda">No se completa con el número en dólares ni con una cotización de otro día.</p>
-                    <div className="mov-cotizacion-manual">
-                      <div className="campo">
-                        <label htmlFor="cotizacion-manual-fecha">Cotización manual del {fechaCorta(fecha)}</label>
-                        <input id="cotizacion-manual-fecha" type="text" inputMode="decimal" placeholder="1200,00"
-                          value={tasaManual} onChange={(e) => setTasaManual(e.target.value)} />
-                        <p className="ayuda">BNA vendedor, con coma decimal y hasta seis decimales.</p>
-                      </div>
-                      <button type="button" className="boton boton--secundario boton--chico"
-                        disabled={guardandoCotizacion || !tasaManual.trim()} onClick={guardarCotizacion}>
-                        {guardandoCotizacion ? 'Guardando cotización…' : 'Guardar cotización'}
-                      </button>
-                    </div>
+                    {formularioCotizacionManual}
                   </>
                 )}
               </div>

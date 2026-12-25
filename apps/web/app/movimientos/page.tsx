@@ -8,6 +8,7 @@ import { Fragment } from 'react';
 
 import { leerPersona } from '../../auth/sesion';
 import { DisposicionLibro } from '../disposicion-libro';
+import { formatearTasa } from '../empezar/primer-dia/dinero';
 import { formatearCentavos, hoyArgentino } from '../formato-dinero';
 import { VistaDeSesion } from '../historial';
 import { listarLibrosVisibles } from '../libro-actual';
@@ -353,6 +354,12 @@ export default async function PaginaMovimientos({
                         >
                           <span className="cuenta-codigo">{r.codigo}</span> {r.cuenta}
                         </Link>
+                        {r.moneda !== activo.monedaBase && r.importe_original_centavos && (
+                          <div className="ayuda mov-renglon-moneda">
+                            <span className="mayor-dato-numero">{formatearCentavos(r.importe_original_centavos, { moneda: r.moneda })}</span>
+                            {r.cotizacion_millonesimas && <> · <span className="mayor-dato-numero">cotización $ {formatearTasa(r.cotizacion_millonesimas)}</span></>}
+                          </div>
+                        )}
                         {hayDimensiones && ['ingreso', 'egreso'].includes(r.tipo_cuenta) && (
                           <div className="mov-dim-detalle">
                             <span>Sucursal: {r.comun_confirmado ? 'Común a todos los locales' : r.sucursal ?? 'Total'}</span>
