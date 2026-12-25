@@ -18,7 +18,7 @@
 - **Mercado Pago (#326):** partes 1 a 3b mergeadas: lectores (#339, PR #341, `e1db5af3`), movimientos con saldos, clave por billetera y propuestas (#343, PR #348, `8b14ea1d`), cruces con Fudo, propinas y cuentas propias (#344, PR #352, `299c8640`), cobros con comisiones y devoluciones (#354, PR #362, `5b812428`, migración `20270103120000_mp_cobros.sql`) y diferencias con Fudo sin contar propinas, con Delivery aparte (#355, PR #359, `ec43b475`, migración `20270104120000_desvio_mp_sin_propinas.sql`). Todavía no se ven en la app: faltan las pantallas. Sigue #349. Falta probar con archivos reales.
 - **Fudo en lote (#333 y #366):** maqueta de Bandeja y Configuración de Fudo aprobada y mergeada (PR #336, `04c8be95`); #334 (Configuración de Fudo) está en programación y #366 (confirmar ventas por días elegidos y propinas que no frenan) está en revisión (PR #391).
 - **Efectivo en otras monedas (#363) y descartar cierre (#364):** la maqueta #375 (PR #375) está aprobada por Gemini y el Experto Contable y espera la aprobación de Cristian; 363-A es #370 (PR #380 y #381 en corrección) y la pantalla 363-B es #371, todavía sin programar.
-- **Propinas (#377):** la maqueta #390 está en revisión (PR #390); la base #382 está en programación; #386 (pantalla para activarlas) y #387 (grupo de Mercado Pago y corregir una en la bandeja) esperan la maqueta.
+- **Propinas (#377):** la maqueta #390 está en corrección (PR #390); la base #382 está en programación; #386 (pantalla para activarlas) y #387 (grupo de Mercado Pago y corregir una en la bandeja) esperan la maqueta.
 - **Versiones:** `docs/versiones.md` arranca en 0.0.1 y la vigente es la 0.0.8; historial en `docs/versiones.md`. Cada mejora visible suma versión en el mismo PR que actualiza este archivo; los cambios solo de documentación o pruebas no suman versión (ficha #314, PR #315).
 - **CI (#291):** mergeado el PR #292 (`d1a5a5f7`): el job «acceso» corre los 58 controles negativos del acceso en paralelo con «completo». Desde entonces, para mergear hacen falta tres jobs en verde: «completo», «acceso» y «controles».
 - **Cierre de R1:** el Arquitecto y el Experto publicaron sus cinco partes en el #123.
@@ -208,7 +208,7 @@ El #167 entró con la reversión que pidió Cristian: **las compras de mercader�
 El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le faltaba ~1 minuto de los controles negativos de acceso). Por eso la ficha #172, que lo destrabó.
 
 ## En curso
-**En revisión** es el único nombre para un PR abierto que todavía no se integra.
+**Estados:** «En programación» = todavía sin PR; «En revisión» = PR abierto que espera revisores o la aprobación de Cristian; «En corrección» = la revisión pidió cambios y el programador los está haciendo.
 | Ficha | Qué | Quién | Estado |
 |---|---|---|---|
 | #334 | Configuración de Fudo: renombrar «Medios de pago» y guiar a qué cuenta va cada medio | Prog - Deepseek 1214 4 | En programación |
@@ -218,7 +218,7 @@ El job «completo» se cancelaba a los 30 minutos exactos con todo en verde (le 
 | #382 | Propinas A: confirmar varias de Mercado Pago y «No es propina» (base) | Prog - Deepseek 1214 copy | En programación |
 | #389 | Inicio del libro (#329), parte 4: pantalla para adelantar el inicio del libro | Prog - Deepseek 1214 3 | En programación |
 | #375 | Maquetas: descartar cierre (#364), efectivo en dólares (#363) e inversión en Mis finanzas (#358) | Prog - Deepseek 1214 3 | En revisión (PR #375): aprobada por Gemini y el Experto Contable; espera la aprobación de Cristian |
-| #390 | Maqueta de propinas: activación, grupo de Mercado Pago y corregir una (#386, #387) | Prog - Deepseek 1214 2 | En revisión (PR #390) |
+| #390 | Maqueta de propinas: activación, grupo de Mercado Pago y corregir una (#386, #387) | Prog - Deepseek 1214 2 | En corrección (PR #390) |
 
 **Pendiente:** #349, Mercado Pago: volver a subir el mismo archivo después de adelantar el inicio; el resto de #358 (inversión en Mis finanzas) y #371 (pantalla de efectivo en dólares).
 **Después:** las pantallas de Mercado Pago y lo que se desprenda de las maquetas #375 y #390.
@@ -287,7 +287,7 @@ Sobre el menú nuevo (#190, PR #192, y #191, PR #194), para quien retome:
 ## Lo que sigue
 **Pendientes de Cristian:** correr «Actualizar base de pruebas» por las tres migraciones que faltan (#351, #354 y #355); visto bueno de la maqueta #375 (descartar cierre #364, efectivo en dólares #363 e inversión en Mis finanzas #358), que ya tiene aprobación de Gemini y el Experto Contable. También confirmar si Vercel corre con Fluid Compute y, cuando lo decida, el salto de versión a 0.1.0 al empezar a usarse con datos reales. Los tiempos de archivos grandes siguen sin medirse en la versión publicada. Banco de Córdoba y Brubank quedan para después, por decisión suya.
 
-**Próximo tramo:** en programación #334, #382 y #389; en revisión #366 (PR #391) y las maquetas #375 y #390; en corrección #370 (PR #380 y #381) y #372 (PR #388). Después siguen las pantallas de Mercado Pago, el resto de #358 y lo que se apruebe de las maquetas. Banco Galicia queda para después de Mercado Pago.
+**Próximo tramo:** en programación #334, #382 y #389; en revisión #366 (PR #391) y la maqueta #375; en corrección #370 (PR #380 y #381), #372 (PR #388) y la maqueta #390 (PR #390). Después siguen las pantallas de Mercado Pago, el resto de #358 y lo que se apruebe de las maquetas. Banco Galicia queda para después de Mercado Pago.
 1. **Prueba R1.1:** las tres fichas ya están mergeadas. Cristian cierra el mes inventado de Fudo en la versión de prueba en menos de 15 minutos.
    - **Base de prueba pendiente de Cristian:** falta correr «Actualizar base de pruebas» en `main` para aplicar `20270102120000_inicio_mis_finanzas.sql` (#351), `20270103120000_mp_cobros.sql` (#354) y `20270104120000_desvio_mp_sin_propinas.sql` (#355). La última corrida fue `51681968585` (24/12/2026 22:55 UTC) sobre `c0fa1888`, en verde, y aplicó las cinco migraciones anteriores hasta `20270101120000_apertura_codigo_socio.sql`. #309, #313, #315, #318, #320, #321, #322, #323, #325, #327 (PR #338), #339 (PR #341), #345 (versión y estado), #356 (estado), #360 (estado), #365 (PR #376) y las maquetas #328, #330, #332, #335, #336, #375 y #390 no traen migración.
    - Su correo de prueba ya está autorizado y entró a la app. Para otra cuenta: `insert into finperz_privado.altas_autorizadas (correo) values ('...');` en el SQL Editor de finperz-prueba (ver `docs/operacion/registro.md`). Cada autorización habilita **una sola** cuenta.
