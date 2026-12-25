@@ -13,7 +13,7 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     version: VERSION_ACTUAL,
     fecha: '25/12/2026',
     cambios: [
-      'La Bandeja agrupa las ventas de Fudo por día: elegís días listos, ves los totales que calcula el servidor y confirmás varios días de una vez.',
+      'La Bandeja agrupa las ventas de Fudo por día: elegís días listos, ves los totales que calcula el servidor y confirmás varios días de una vez. Las ventas con medios mezclados y las anulaciones siguen pidiendo revisión.',
       'El botón «Seleccionar todos los días listos» elige solo los días listos y, si hay días elegidos fuera de lo que ves, te pide un sí aparte.',
       'Las propinas de efectivo, tarjeta, delivery, transferencia o banco se informan aparte y ya no frenan el día ni ofrecen confirmar que se toman de Mercado Pago.',
       'Se retiró la confirmación en lote por mes: ahora elegís días concretos. Gastos y movimientos de caja siguen como antes.',
