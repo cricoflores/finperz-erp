@@ -390,6 +390,26 @@ test('4: deshacer devuelve solo las ventas de ese resumen y después se confirma
   }, 'finperz_privado.revertir_asiento(uuid,date,text,text,text)', 'if finperz_privado.es_resumen_fudo(p_asiento) and', 'if false and');
 });
 
+test('4: lo que deshizo una persona no lo vuelve a confirmar un asistente; la persona sí', async () => {
+  await conControl(async (tx) => {
+    const { libro, sujeto } = await preparar(tx);
+    await importar(tx, libro, [{ dia: 1 }, { dia: 2, medio: 'QR' }]);
+    const { asiento_id } = await confirmarDia(tx, libro, 2);
+    const ia = await asistente(tx, libro, sujeto);
+    await persona(tx);
+    await deshacer(tx, String(asiento_id), 2);
+    await comoUsuarioSQL(tx, titular.id, ia);
+    await rechaza(tx, (sp) => confirmarDia(sp, libro, 2), { constraint_name: 'controles_dia_fudo', message: expect.stringContaining('A3') });
+    // Los demás días los sigue confirmando el asistente.
+    await expect(tx.savepoint((sp) => confirmarDia(sp as Tx, libro, 1))).resolves.toMatchObject({ propuestas: 1 });
+    await persona(tx);
+    expect(await pendientes(tx, libro)).toEqual([3]);
+    expect(await confirmarDia(tx, libro, 2)).toMatchObject({ propuestas: 1 });
+    expect(await pendientes(tx, libro)).toEqual([]);
+  }, 'finperz_privado.fallas_previas_dia_fudo(uuid,date)', 'where a.libro_id = p_libro and a.fecha = p_fecha', 'where false',
+  ['where a.libro_id = p_libro and a.fecha = p_fecha', 'where a.libro_id = p_libro']);
+});
+
 test('4: la protección de las ventas se abre solo dentro del comando y para ese asiento', async () => {
   await conControl(async (tx) => {
     const { libro, principal, complementario } = await principalYComplementario(tx);
@@ -462,6 +482,10 @@ test('permisos: otro libro, solo lectura, IA y credencial de asistente se rechaz
       }
     }
   };
+  await enTransaccionDePrueba(async (tx) => {
+    const [{ servicio }] = await tx`select has_function_privilege('service_role', 'public.consultar_propinas_fudo(uuid,uuid[])', 'execute') as servicio`;
+    expect(servicio).toBe(false);
+  });
   await conControl(probar, PROPINAS, "is distinct from 'persona' then", "= 'nadie' then",
     ['  perform finperz_privado.exigir_permiso_confirmar(v_sujeto);\n', '']);
   expect(Object.hasOwn(herramientasMcp, 'resolver_propinas_mp')).toBe(false);

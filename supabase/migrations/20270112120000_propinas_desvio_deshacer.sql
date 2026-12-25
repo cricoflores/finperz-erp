@@ -85,7 +85,7 @@ begin
       and finperz_privado.motivo_no_propina_mp(p) is null);
 end;
 $$;
-revoke all on function public.consultar_propinas_fudo(uuid, uuid[]) from public, anon;
+revoke all on function public.consultar_propinas_fudo(uuid, uuid[]) from public, anon, service_role;
 grant execute on function public.consultar_propinas_fudo(uuid, uuid[]) to authenticated;
 
 create function finperz_privado.resolver_propinas_mp(p_libro uuid, p_datos jsonb) returns jsonb
@@ -302,7 +302,14 @@ $b$),
 $a$, $b$      respuesta := finperz_privado.confirmar_dia_fudo((p_datos->>'libro_id')::uuid, p_datos);
     when 'resolver_propinas_mp' then
       respuesta := finperz_privado.resolver_propinas_mp((p_datos->>'libro_id')::uuid, p_datos);
-$b$)
+$b$),
+    -- A3: si una persona deshizo un resumen de ese día, el asistente no lo vuelve a confirmar.
+    (13, 'finperz_privado.fallas_previas_dia_fudo(uuid,date)', $a$fecha = p_fecha and revertido_en is not null
+  ) then$a$, $b$fecha = p_fecha and revertido_en is not null
+  ) or exists (
+    select 1 from finperz_privado.resumenes_deshechos d join public.asientos a on a.id = d.asiento_id
+    where a.libro_id = p_libro and a.fecha = p_fecha
+  ) then$b$)
   ) c(orden, firma, antes, despues) order by orden loop
     v_def := pg_get_functiondef(v_cambio.firma::regprocedure);
     if (length(v_def) - length(replace(v_def, v_cambio.antes, ''))) <> length(v_cambio.antes) then
