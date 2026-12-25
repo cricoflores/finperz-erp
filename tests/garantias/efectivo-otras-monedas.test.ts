@@ -344,10 +344,13 @@ test('3b · libro viejo con subcuenta en pesos: rechaza nuevas subcuentas bajo m
   const base = b.cuentas['1.1.01.02'];
   await conPostgres(async (bd) => {
     await bd`update public.cuentas set moneda = 'ARS' where id = ${base}`;
-    await bd`update finperz_privado.plan_base set moneda = null where codigo = '1.1.01.02'`;
-    await bd`insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
-      values (${b.libro}, ${base}, '1.1.01.02.50', 'Subcuenta vieja en pesos inventada', 'activo', 'deudora', 'ARS')`;
-    await bd`update finperz_privado.plan_base set moneda = 'USD' where codigo = '1.1.01.02'`;
+    try {
+      await bd`update finperz_privado.plan_base set moneda = null where codigo = '1.1.01.02'`;
+      await bd`insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
+        values (${b.libro}, ${base}, '1.1.01.02.50', 'Subcuenta vieja en pesos inventada', 'activo', 'deudora', 'ARS')`;
+    } finally {
+      await bd`update finperz_privado.plan_base set moneda = 'USD' where codigo = '1.1.01.02'`;
+    }
   });
   const [hija] = await conPostgres((bd) => bd<{ id: string }[]>`
     select id from public.cuentas where libro_id = ${b.libro} and codigo = '1.1.01.02.50'`);
@@ -408,14 +411,112 @@ test('5b · convertir_en_agrupadora: 1.1.01.02 en pesos con $ 100 da conflicto y
   expect(entrada.id).toBeTruthy();
 });
 
-test('2 · la migración bloquea las tablas de uso y las cuentas antes de evaluar motivos: cruce de dos sesiones', async () => {
+async function asientoDolares100(b: Awaited<ReturnType<typeof crearLibro>>, cuenta: string) {
+  const cot = await registrarCotizacion(actor, randomUUID(), {
+    sujeto_id: b.sujeto, fecha: '2026-02-10', origen: 'manual', valor: '1040,00',
+  }) as { id: string };
+  return registrarAsiento(actor, randomUUID(), {
+    libro_id: b.libro, fecha: '2026-02-10', tipo: 'manual', motivo: 'Cien dólares inventados',
+    renglones: [
+      { cuenta_id: cuenta, debe: '100', cotizacion_id: cot.id },
+      { cuenta_id: b.cuentas['1.1.01.01'], haber: '104000' },
+    ],
+  }) as Promise<{ id: string }>;
+}
+
+test('8a · 1.1.01.02 en USD con USD 100 y su reversa: crear_cuenta rechaza subcuenta por renglones; control negativo de crear_cuenta', async () => {
+  const b = await crearLibro();
+  const padre = b.cuentas['1.1.01.02'];
+  const entrada = await asientoDolares100(b, padre);
+  await op(actor, 'revertir_asiento', { asiento_id: entrada.id, fecha: '2026-02-11' });
+  const [foto] = await conPostgres((bd) => bd<{ renglones: number; saldo: string }[]>`
+    select count(*)::int as renglones, coalesce(sum(debe - haber), 0)::text as saldo
+    from public.renglones where cuenta_id = ${padre}`);
+  expect(foto).toEqual({ renglones: 2, saldo: '0' });
+
+  await expect(op(actor, 'crear_cuenta', { cuenta_id: padre, nombre: 'Subcuenta tras reversa inventada' }))
+    .rejects.toThrow('La cuenta 1.1.01.02 tiene renglones: no admite subcuentas.');
+  const hijas = async () => (await conPostgres((bd) => bd<{ n: number }[]>`
+    select count(*)::int as n from public.cuentas where padre_id = ${padre}`))[0].n;
+  expect(await hijas()).toBe(0);
+
+  const ejecutarCrear = async (tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0]) => {
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+    const datos = JSON.stringify({ cuenta_id: padre, nombre: 'Control negativo inventado' });
+    return tx.savepoint((sp) => sp`select respuesta from public.ejecutar_comando(
+      ${randomUUID()}::uuid, 'crear_cuenta', ${datos}::text::jsonb)`);
+  };
+  const rechazarPorCrearCuenta = async (tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0]) => {
+    await expect(ejecutarCrear(tx)).rejects.toMatchObject({
+      code: 'FZ409', constraint_name: 'efectivo_otras_monedas_con_renglones',
+      message: 'La cuenta 1.1.01.02 tiene renglones: no admite subcuentas.',
+    });
+  };
+  await enTransaccionDePrueba(rechazarPorCrearCuenta);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.crear_cuenta(uuid,text,text)',
+      'if exists (select 1 from public.renglones where cuenta_id = v_padre.id) then',
+      'if false and exists (select 1 from public.renglones where cuenta_id = v_padre.id) then');
+    // Sin el chequeo de crear_cuenta, el trigger rechaza con otra restricción: la aserción se pone en rojo.
+    await expect(rechazarPorCrearCuenta(tx)).rejects.toMatchObject(enRojo);
+  });
+  expect(await hijas()).toBe(0);
+});
+
+test('8b · primera subcuenta con movimientos: crear la segunda bajo la madre sin renglones propios entra', async () => {
+  const b = await crearLibro();
+  const padre = b.cuentas['1.1.01.02'];
+  const primera = await op<{ id: string; codigo: string }>(actor, 'crear_cuenta', {
+    cuenta_id: padre, nombre: 'Primera caja en dólares inventada',
+  });
+  expect(primera.codigo).toBe('1.1.01.02.50');
+  await asientoDolares100(b, primera.id);
+  const segunda = await op<{ codigo: string; moneda: string }>(actor, 'crear_cuenta', {
+    cuenta_id: padre, nombre: 'Segunda caja en dólares inventada',
+  });
+  expect(segunda).toMatchObject({ codigo: '1.1.01.02.51', moneda: 'USD' });
+  const [renglones] = await conPostgres((bd) => bd<{ madre: number; hija: number }[]>`
+    select (select count(*)::int from public.renglones where cuenta_id = ${padre}) as madre,
+      (select count(*)::int from public.renglones where cuenta_id = ${primera.id}) as hija`);
+  expect(renglones).toEqual({ madre: 0, hija: 1 });
+});
+
+test('8c · trigger directo: alta de subcuenta bajo 1.1.01.02 en USD con renglones se rechaza; control negativo del trigger', async () => {
+  const b = await crearLibro();
+  const padre = b.cuentas['1.1.01.02'];
+  await asientoDolares100(b, padre);
+  const insertar = async (tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0]) => tx.savepoint((sp) => sp`
+    insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
+    values (${b.libro}, ${padre}, '1.1.01.02.90', 'Trigger directo inventada', 'activo', 'deudora', 'USD')
+    returning id`);
+  const rechazarPorTrigger = async (tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0]) => {
+    await expect(insertar(tx)).rejects.toMatchObject({
+      code: 'FZ409', constraint_name: 'cuentas_moneda_al_agrupar_con_renglones',
+      message: 'La cuenta 1.1.01.02 tiene renglones: no admite subcuentas.',
+    });
+  };
+  await enTransaccionDePrueba(rechazarPorTrigger);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.verificar_moneda_al_agrupar()',
+      'if exists (select 1 from public.renglones where cuenta_id = old.id) then',
+      'if false and exists (select 1 from public.renglones where cuenta_id = old.id) then');
+    // Sin el chequeo del trigger, el alta directa entra: la aserción se pone en rojo.
+    await expect(rechazarPorTrigger(tx)).rejects.toMatchObject(enRojo);
+  });
+});
+
+function bloqueMigracion() {
+  const migracion = readFileSync(new URL('../../supabase/migrations/20270107120000_efectivo_otras_monedas_usd.sql', import.meta.url), 'utf8');
+  const bloque = /-- MIGRACION_CUENTAS_INICIO\s+([\s\S]+?)\s+-- MIGRACION_CUENTAS_FIN/.exec(migracion)?.[1];
+  expect(bloque).toBeDefined();
+  return bloque!;
+}
+
+async function cruzarRenglonEnPesos(bloque: string) {
   const b = await crearLibro();
   const otras = b.cuentas['1.1.01.02'];
   const caja = b.cuentas['1.1.01.01'];
   await conPostgres((bd) => bd`update public.cuentas set moneda = 'ARS' where id = ${otras}`);
-  const migracion = readFileSync(new URL('../../supabase/migrations/20270107120000_efectivo_otras_monedas_usd.sql', import.meta.url), 'utf8');
-  const bloque = /-- MIGRACION_CUENTAS_INICIO\s+([\s\S]+?)\s+-- MIGRACION_CUENTAS_FIN/.exec(migracion)?.[1];
-  expect(bloque).toBeDefined();
   let listoA!: () => void;
   const aLista = new Promise<void>((resolve) => { listoA = resolve; });
   let soltarA!: () => void;
@@ -423,6 +524,8 @@ test('2 · la migración bloquea las tablas de uso y las cuentas antes de evalua
   let listoB!: () => void;
   const bLista = new Promise<void>((resolve) => { listoB = resolve; });
   let pidB = 0;
+  let bTermino = false;
+  let bError: unknown;
   const sesionA = conPostgres(async (bd) => {
     await bd.begin(async (tx) => {
       const [{ id: asiento }] = await tx<{ id: string }[]>`
@@ -440,20 +543,64 @@ test('2 · la migración bloquea las tablas de uso y las cuentas antes de evalua
       const [{ pid }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
       pidB = pid;
       listoB();
-      await tx.unsafe(bloque!);
+      await tx.unsafe(bloque);
     });
-  });
+  }).then(() => { bTermino = true; }).catch((error) => { bError = error; bTermino = true; });
   await bLista;
-  await expect.poll(async () => conPostgres(async (bd) => {
+  await expect.poll(async () => bTermino || conPostgres(async (bd) => {
     const [{ n }] = await bd<{ n: number }[]>`
       select count(*)::int as n from pg_stat_activity
       where pid = ${pidB} and wait_event_type = 'Lock'`;
-    return n;
-  }), { timeout: 10_000 }).toBeGreaterThan(0);
+    return n > 0;
+  }), { timeout: 10_000 }).toBe(true);
   soltarA();
   await Promise.all([sesionA, sesionB]);
+  if (bError) throw bError;
   const [fila] = await conPostgres((bd) => bd<{ moneda: string; renglones: number }[]>`
     select c.moneda, (select count(*)::int from public.renglones r where r.cuenta_id = c.id) as renglones
     from public.cuentas c where c.id = ${otras}`);
-  expect(fila).toEqual({ moneda: 'ARS', renglones: 1 });
+  return fila;
+}
+
+test('2 · la migración bloquea las tablas de uso y las cuentas antes de evaluar motivos: cruce de dos sesiones; sin los bloqueos se pone en rojo', async () => {
+  const bloque = bloqueMigracion();
+  const comprobar = async (sql: string) => expect(await cruzarRenglonEnPesos(sql)).toEqual({ moneda: 'ARS', renglones: 1 });
+  await comprobar(bloque);
+  const sinBloqueos = bloque.replace(/lock table[\s\S]*?in share mode;/, '').replace(/for update of c/g, '');
+  expect(sinBloqueos).not.toContain('lock table');
+  expect(sinBloqueos).not.toContain('for update of c');
+  await expect(comprobar(sinBloqueos), 'sin las dos barreras la cuenta queda en USD con un renglón en ARS').rejects.toMatchObject(enRojo);
+});
+
+test('9 · cuenta en USD con propuesta personal pendiente: el rechazo dice el estado real y no «quedó en pesos»', async () => {
+  const p = await crearLibroPersonal();
+  const actorP = await UsuarioAutenticado.desdeToken(p.persona.token, 'app');
+  const cuenta = p.cuentas['1.1.01.02'];
+  const [{ fecha }] = await conPostgres((bd) => bd<{ fecha: string }[]>`
+    select fecha_arranque::text as fecha from public.libros where id = ${p.libro}`);
+  expect(await consultarEstadoEfectivoOtrasMonedas(actorP, p.libro)).toMatchObject({
+    moneda: 'USD', quedo_en_pesos: false, motivos: [], motivo: null,
+  });
+  await op(actorP, 'proponer_movimiento_personal', {
+    libro_id: p.libro, tipo_movimiento: 'gasto', fecha, monto_centavos: '1000',
+    texto_original: 'Propuesta personal inventada', cuenta_origen_id: cuenta,
+  });
+  expect(await consultarEstadoEfectivoOtrasMonedas(actorP, p.libro)).toMatchObject({
+    moneda: 'USD', quedo_en_pesos: false, motivos: [], motivo: null,
+  });
+  const mensaje = 'La cuenta 1.1.01.02 está en USD y tiene usos o movimientos pendientes: no admite subcuentas nuevas hasta resolverlos. Los dólares van en una cuenta nueva bajo 1.1.01.';
+  await expect(op(actorP, 'crear_cuenta', { cuenta_id: cuenta, nombre: 'Subcuenta con propuesta inventada' }))
+    .rejects.toThrow(mensaje);
+  await expect(op(actorP, 'convertir_en_agrupadora', {
+    cuenta_id: cuenta, fecha, motivo: 'Reparto con propuesta inventado',
+    subcuentas: [{ nombre: 'Reparto con propuesta inventado', importe: '0' }],
+  })).rejects.toThrow(mensaje);
+  await enTransaccionDePrueba(async (tx) => {
+    await expect(tx.savepoint((sp) => sp`
+      insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
+      values (${p.libro}, ${cuenta}, '1.1.01.02.90', 'Trigger con propuesta inventada', 'activo', 'deudora', 'USD')
+      returning id`)).rejects.toMatchObject({
+      code: 'FZ409', constraint_name: 'efectivo_otras_monedas_con_usos', message: mensaje,
+    });
+  });
 });

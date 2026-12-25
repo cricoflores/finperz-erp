@@ -1,14 +1,11 @@
 -- #370 (363-A): «Efectivo en otras monedas» (1.1.01.02) pasa a dólares en libros nuevos y en
 -- libros existentes solo si la cuenta no tuvo uso. Ningún renglón ni saldo cambia.
+-- Se aplica sin actividad y, si choca, se revierte entera y se vuelve a correr.
+-- No se bloquea public.cuentas: contra convertir_en_agrupadora en vuelo produce un interbloqueo (40P01).
 
 begin;
 
--- 1. Plan base de negocio y Mis finanzas: la cuenta nace en USD.
-update finperz_privado.plan_base
-set moneda = 'USD'
-where codigo = '1.1.01.02' and plan in ('negocio', 'personal');
-
--- 2. Motivos por los que una cuenta concreta no puede pasar a USD (para la consulta y la migración).
+-- 1. Motivos por los que una cuenta concreta no puede pasar a USD (para la consulta y la migración).
 create or replace function finperz_privado.motivos_efectivo_otras_monedas_pesos(p_cuenta uuid)
 returns text[] language sql stable security definer set search_path = '' as $$
   select array_remove(array[
@@ -67,10 +64,14 @@ $$;
 revoke all on function finperz_privado.cuenta_efectivo_otras_monedas_con_usos(uuid)
   from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;
 
--- 3. Libros existentes: se toman los bloqueos antes de evaluar motivos y solo pasa a USD la cuenta sin uso.
+-- 2. Libros existentes: se toman los bloqueos antes de actualizar el plan base y evaluar motivos;
+-- solo pasa a USD la cuenta sin uso.
 -- MIGRACION_CUENTAS_INICIO
 lock table public.renglones, public.medios_pago, public.reglas, public.mapas_cobro_nodos,
   public.propuestas, public.propuestas_personales in share mode;
+update finperz_privado.plan_base
+set moneda = 'USD'
+where codigo = '1.1.01.02' and plan in ('negocio', 'personal');
 select c.id
 from public.cuentas c
 join public.libros l on l.id = c.libro_id
@@ -93,7 +94,7 @@ from actualizables a
 where c.id = a.id;
 -- MIGRACION_CUENTAS_FIN
 
--- 4. Regla de subcuentas de 1.1.01.02: miran el plan base (aunque la madre ya tenga moneda NULL),
+-- 3. Regla de subcuentas de 1.1.01.02: miran el plan base (aunque la madre ya tenga moneda NULL),
 --    nacen en USD si no se indica moneda y pedir otra moneda se rechaza. Con renglones, no admite subcuentas.
 create function finperz_privado.parchear_funcion_370(p_firma regprocedure, p_ancla text, p_nuevo text)
 returns void language plpgsql set search_path = '' as $$
@@ -133,10 +134,18 @@ select finperz_privado.parchear_funcion_370('finperz_privado.crear_cuenta(uuid,t
   order by x.nivel
   limit 1;
   if v_moneda_plan = 'USD' then
-    if finperz_privado.cuenta_efectivo_otras_monedas_en_pesos(v_base_id)
-      or finperz_privado.cuenta_efectivo_otras_monedas_con_usos(v_base_id) then
+    if finperz_privado.cuenta_efectivo_otras_monedas_en_pesos(v_base_id) then
       raise sqlstate 'FZ409' using constraint = 'efectivo_otras_monedas_quedo_en_pesos',
         message = format('La cuenta %s quedó en pesos: no admite subcuentas nuevas. Los dólares van en una cuenta nueva bajo 1.1.01.',
+          coalesce((select codigo from public.cuentas where id = v_base_id), v_padre.codigo));
+    end if;
+    if exists (select 1 from public.renglones where cuenta_id = v_padre.id) then
+      raise sqlstate 'FZ409' using constraint = 'efectivo_otras_monedas_con_renglones',
+        message = format('La cuenta %s tiene renglones: no admite subcuentas.', v_padre.codigo);
+    end if;
+    if finperz_privado.cuenta_efectivo_otras_monedas_con_usos(v_base_id) then
+      raise sqlstate 'FZ409' using constraint = 'efectivo_otras_monedas_con_usos',
+        message = format('La cuenta %s está en USD y tiene usos o movimientos pendientes: no admite subcuentas nuevas hasta resolverlos. Los dólares van en una cuenta nueva bajo 1.1.01.',
           coalesce((select codigo from public.cuentas where id = v_base_id), v_padre.codigo));
     end if;
     if nullif(btrim(p_moneda), '') is not null and btrim(p_moneda) <> 'USD' then
@@ -157,13 +166,16 @@ select finperz_privado.parchear_funcion_370('finperz_privado.convertir_en_agrupa
   $a$  if exists (select 1 from finperz_privado.plan_base pb
       where pb.plan = v_libro.plan and pb.codigo = v_cuenta.codigo and pb.moneda = 'USD') then
     if v_cuenta.moneda is distinct from 'USD'
-      or finperz_privado.cuenta_efectivo_otras_monedas_en_pesos(v_cuenta.id)
-      or finperz_privado.cuenta_efectivo_otras_monedas_con_usos(v_cuenta.id) then
+      or finperz_privado.cuenta_efectivo_otras_monedas_en_pesos(v_cuenta.id) then
       raise sqlstate 'FZ409' using message = format(
         'La cuenta %s quedó en pesos: no admite subcuentas nuevas. Los dólares van en una cuenta nueva bajo 1.1.01.', v_cuenta.codigo);
     end if;
     if exists (select 1 from public.renglones where cuenta_id = p_cuenta) then
       raise sqlstate 'FZ409' using message = format('La cuenta %s tiene renglones: no admite subcuentas.', v_cuenta.codigo);
+    end if;
+    if finperz_privado.cuenta_efectivo_otras_monedas_con_usos(v_cuenta.id) then
+      raise sqlstate 'FZ409' using constraint = 'efectivo_otras_monedas_con_usos',
+        message = format('La cuenta %s está en USD y tiene usos o movimientos pendientes: no admite subcuentas nuevas hasta resolverlos. Los dólares van en una cuenta nueva bajo 1.1.01.', v_cuenta.codigo);
     end if;
   elsif (v_cuenta.moneda is not null and v_cuenta.moneda <> 'ARS') or v_libro.moneda_base <> 'ARS' then
     raise sqlstate 'FZ409' using message = 'Por ahora solo se pueden convertir en agrupadoras las cuentas en ARS.';
@@ -199,8 +211,15 @@ begin
       end if;
       raise sqlstate 'FZ409' using message = 'Por ahora solo se pueden convertir en agrupadoras las cuentas en ARS.';
     end if;
-    if old.moneda = 'USD' and not finperz_privado.cuenta_efectivo_otras_monedas_en_pesos(v_base_id)
-      and not finperz_privado.cuenta_efectivo_otras_monedas_con_usos(v_base_id) then
+    if old.moneda = 'USD' and not finperz_privado.cuenta_efectivo_otras_monedas_en_pesos(v_base_id) then
+      if exists (select 1 from public.renglones where cuenta_id = old.id) then
+        raise sqlstate 'FZ409' using constraint = 'cuentas_moneda_al_agrupar_con_renglones',
+          message = format('La cuenta %s tiene renglones: no admite subcuentas.', old.codigo);
+      end if;
+      if finperz_privado.cuenta_efectivo_otras_monedas_con_usos(v_base_id) then
+        raise sqlstate 'FZ409' using constraint = 'efectivo_otras_monedas_con_usos',
+          message = format('La cuenta %s está en USD y tiene usos o movimientos pendientes: no admite subcuentas nuevas hasta resolverlos. Los dólares van en una cuenta nueva bajo 1.1.01.', old.codigo);
+      end if;
       return new;
     end if;
     raise sqlstate 'FZ409' using message = 'Por ahora solo se pueden convertir en agrupadoras las cuentas en ARS.';
@@ -209,7 +228,7 @@ begin
 end;
 $$;
 
--- 5. Consulta por libro: si 1.1.01.02 quedó en pesos y por qué. Respeta el permiso de ver.
+-- 4. Consulta por libro: si 1.1.01.02 quedó en pesos y por qué. Respeta el permiso de ver.
 create function public.estado_efectivo_otras_monedas(p_libro uuid)
 returns table (
   libro_id uuid, cuenta_id uuid, codigo text, moneda text, quedo_en_pesos boolean,
