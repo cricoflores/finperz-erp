@@ -1,7 +1,8 @@
 'use server';
 
 import {
-  aprobarCierre, consultarControlCierreFudo, ErrorOperacion, prepararCierre, type ControlesCierreFudo,
+  aprobarCierre, consultarControlCierreFudo, descartarCierrePreparado, ErrorOperacion, prepararCierre,
+  type ControlesCierreFudo,
 } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -41,6 +42,17 @@ export async function dejarListoElCierre(libro: string, mes: string, clave: stri
 export async function confirmarElCierre(id: string, clave: string, factorId: string, codigo: string) {
   const respuesta = await conPersona((persona) => aprobarCierre(persona, clave, id, {
     segundo_factor: { factor_id: factorId, codigo },
+  }));
+  if (respuesta.ok) {
+    revalidatePath('/');
+    revalidatePath('/cierre');
+  }
+  return respuesta;
+}
+
+export async function descartarElCierre(libro: string, mes: string, pedido: string, clave: string) {
+  const respuesta = await conPersona((persona) => descartarCierrePreparado(persona, clave, {
+    libro_id: libro, mes, pedido_id: pedido,
   }));
   if (respuesta.ok) {
     revalidatePath('/');

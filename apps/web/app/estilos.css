@@ -1084,6 +1084,22 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .cierre-controles details > * + * { margin-block: var(--space-3); }
 .cierre-controles caption { text-align: start; }
 .cierre-aprobar { max-inline-size: 30rem; }
+dialog.cierre-dialogo { inline-size: min(34rem, calc(100vw - 24px)); max-block-size: calc(100svh - 24px); padding: 24px; overflow: auto; }
+dialog.cierre-dialogo[open] { display: grid; gap: 12px; }
+.cierre-dialogo h2 { margin: 0; font-size: 1.375rem; font-weight: 500; line-height: 1.25; }
+.cierre-dialogo p { margin: 0; }
+.cierre-dialogo-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-block-start: 4px; }
+.cierre-resultado { display: grid; gap: var(--space-4); }
+.cierre-resultado h2 { margin: 0; font-size: 1.375rem; font-weight: 500; line-height: 1.3; }
+.cierre-aviso-ok { border-inline-start-color: var(--ink); }
+.cierre-aviso-ok p { margin-block-start: 4px; }
+.cierre-otros-meses { list-style: none; margin: 0; padding: 0; display: grid; }
+.cierre-otros-meses li { display: flex; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-2); border-block-end: 1px solid var(--line); }
+.cierre-otros-meses li:last-child { border-block-end: 0; }
+@media (max-width: 640px) {
+  dialog.cierre-dialogo { padding: 18px 16px; }
+  .cierre-dialogo-acciones .boton { flex: 1 1 auto; }
+}
 
 /* Primer día y apertura (R0-E, paso 7) */
 .apertura-fecha-fila { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: end; justify-content: space-between; }
