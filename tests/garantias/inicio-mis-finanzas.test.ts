@@ -958,7 +958,7 @@ test('abrir se frena si la cuenta del negocio en «Mis finanzas» ya tenía una 
     await pedir(tx, cerrado, 'registrar_asiento', { libro_id: m.libro, fecha: '2026-09-20', tipo: 'manual', motivo: 'Inversión cargada a mano inventada',
       renglones: [{ cuenta_id: m.inversion, debe: $(1_000) }, { cuenta_id: m.patrimonio, haber: $(1_000) }] });
     const antes = await foto(tx, cerrado);
-    await expect(tx.savepoint((sp) => abrir(sp, cerrado, con384))).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'espejo_descalzado' });
+    await expect(tx.savepoint((sp) => abrir(sp, cerrado, con384))).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'espejo_con_carga_previa' });
     expect(await foto(tx, cerrado)).toEqual(antes);
   }, (tx) => cambiar(tx, REVISAR, 'when bool_or(e.saldo <> e.esperado and', 'when bool_or(false and'), /^promise resolved .* instead of rejecting$/);
 }, 60_000);
