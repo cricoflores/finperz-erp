@@ -614,7 +614,7 @@ test('Plan de cuentas · fijo en Configuración y fuera de Personalizar menú', 
 
   const configuracion = menu.locator('section').filter({ has: page.getByRole('heading', { name: 'CONFIGURACIÓN' }) });
   await expect(configuracion.getByRole('link')).toHaveText([
-    'Configuración de Fudo', 'Plan de cuentas', 'Sucursales y turnos', 'Personalizar menú',
+    'Configuración de Fudo', 'Plan de cuentas', 'Sucursales y turnos', 'Inicio del libro', 'Personalizar menú',
   ]);
   const contabilidad = menu.locator('section').filter({ has: page.getByRole('heading', { name: 'CONTABILIDAD Y REPORTES' }) });
   await expect(contabilidad.getByRole('link', { name: 'Plan de cuentas', exact: true })).toHaveCount(0);
