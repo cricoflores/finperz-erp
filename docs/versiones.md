@@ -12,6 +12,16 @@ Inicio del libro: pantalla para adelantar la fecha de inicio del negocio (ficha 
 - Configuración suma «Inicio del libro», solo para la persona dueña: se elige una fecha anterior, se vuelven a cargar los saldos y el stock, y se revisa todo antes de confirmar.
 - La pantalla avisa si faltan dólares o su cotización, si cambia la condición fiscal, si Mis finanzas tiene un mes cerrado o si el cambio está bloqueado; si se corta la conexión, reintentar no duplica el cambio.
 
+## 0.0.9 — 25/12/2026
+
+Configuración de Fudo: nombre nuevo, pendientes primero y guía de destino.
+
+### Configuración de Fudo
+- «Medios de pago» pasa a llamarse «Configuración de Fudo» en el menú, el título, los enlaces y los avisos; la clave interna del menú se conserva y la dirección anterior redirige conservando los parámetros.
+- Primero aparecen los medios que faltan asignar, con cuántas ventas y cuántos días frenan en la bandeja. Al asignarlos dejan de figurar como pendientes.
+- La guía de destino usa el tipo de cuenta (nunca un código fijo) y mira primero si la cuenta es la «a acreditar» o la «disponible» de una billetera de Mercado Pago.
+- Si una billetera o tarjeta va a una cuenta disponible, se muestra un aviso claro y se puede guardar igual. Cambiar el destino de un medio no toca los asientos confirmados.
+
 ## 0.0.8 — 24/12/2026
 
 Arqueo de caja: recordatorio para contar sin las propinas en efectivo (ficha #365, PR #376).

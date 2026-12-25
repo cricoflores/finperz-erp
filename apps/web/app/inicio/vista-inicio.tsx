@@ -366,7 +366,7 @@ export function InicioModular({
               </li>
               <li>
                 <strong>{inicio.cierre.medios_pendientes.length}</strong>
-                <span>Medios de pago sin asignar</span>
+                <span>Medios sin asignar</span>
               </li>
               <li>
                 <strong>{inicio.cierre.faltantes.length}</strong>

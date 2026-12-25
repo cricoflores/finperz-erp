@@ -17,10 +17,13 @@ describe('catálogo del menú web ↔ motor', () => {
     const configuracion = SECCIONES_MENU.find((seccion) => seccion.id === 'configuracion');
     expect(configuracion?.fija).toBe(true);
     expect(configuracion?.nodos.map((nodo) => ('etiqueta' in nodo ? nodo.etiqueta : ''))).toEqual([
-      'Medios de pago', 'Plan de cuentas', 'Sucursales y turnos', 'Inicio del libro', 'Personalizar menú',
+      'Configuración de Fudo', 'Plan de cuentas', 'Sucursales y turnos', 'Inicio del libro', 'Personalizar menú',
     ]);
     expect(configuracion?.nodos.find((nodo) => nodo.clave === 'plan-cuentas')).toMatchObject({
       clave: 'plan-cuentas', etiqueta: 'Plan de cuentas', fijo: true, ruta: '/plan-de-cuentas',
+    });
+    expect(configuracion?.nodos.find((nodo) => nodo.clave === 'medios-pago')).toMatchObject({
+      clave: 'medios-pago', etiqueta: 'Configuración de Fudo', fijo: true, ruta: '/configuracion/fudo',
     });
     const contabilidad = SECCIONES_MENU.find((seccion) => seccion.id === 'contabilidad');
     expect(contabilidad?.nodos.some((nodo) => !esGrupoMenu(nodo) && nodo.clave === 'plan-cuentas')).toBe(false);

@@ -182,7 +182,7 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, pu
                 <p>Libro: {dinero(ventas.libro_centavos)} · Fudo: {dinero(ventas.fudo_centavos)}</p>
                 {ventas.medios_pendientes.length > 0 && (
                   <p>Medios sin asignar: {ventas.medios_pendientes.join(', ')}.{' '}
-                    <Link className="enlace" href={`/configuracion/medios-pago?${filtros}`}>Asignar medios de pago</Link>
+                    <Link className="enlace" href={`/configuracion/fudo?${filtros}`}>Asignar en Configuración de Fudo</Link>
                   </p>
                 )}
               </>
