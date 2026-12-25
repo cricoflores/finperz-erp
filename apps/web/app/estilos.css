@@ -1089,7 +1089,7 @@ dialog.cierre-dialogo[open] { display: grid; gap: 12px; }
 .cierre-dialogo h2 { margin: 0; font-size: 1.375rem; font-weight: 500; line-height: 1.25; }
 .cierre-dialogo p { margin: 0; }
 .cierre-dialogo-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-block-start: 4px; }
-.cierre-resultado { display: grid; gap: var(--space-4); }
+.cierre-resultado { display: grid; gap: var(--space-4); margin-block: var(--space-6); }
 .cierre-resultado h2 { margin: 0; font-size: 1.375rem; font-weight: 500; line-height: 1.3; }
 .cierre-aviso-ok { border-inline-start-color: var(--ink); }
 .cierre-aviso-ok p { margin-block-start: 4px; }
