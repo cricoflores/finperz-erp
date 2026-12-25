@@ -46,7 +46,7 @@ export default async function PaginaImportarFudo({ searchParams }: { searchParam
         )}
         <nav className="fudo-pie" aria-label="Configuración del negocio">
           <Link className="enlace" href={`/configuracion/productos?libro=${encodeURIComponent(activo.libroId)}`}>Productos</Link>
-          <Link className="enlace" href={`/configuracion/medios-pago?libro=${encodeURIComponent(activo.libroId)}`}>Configuración · Medios de pago</Link>
+          <Link className="enlace" href={`/configuracion/fudo?libro=${encodeURIComponent(activo.libroId)}`}>Configuración de Fudo</Link>
         </nav>
       </VistaDeSesion>
     </DisposicionLibro>

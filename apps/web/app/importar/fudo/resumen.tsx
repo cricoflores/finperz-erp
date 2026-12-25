@@ -26,7 +26,7 @@ export function ResumenFudo({ avance, salteos, yaImportado, encabezado, ayuda, v
   const volver = pasoParaVolver(avance);
 
   const falta: ReactNode[] = [];
-  if (medios.length > 0) falta.push(<>Medios de pago sin asignar: <strong>{medios.join(', ')}</strong>. Hasta asignarlos, no se pueden confirmar las propuestas que los usan y, si son ventas, el control del cierre queda en Esperando. <EnlaceMedios libroId={libroId} /></>);
+  if (medios.length > 0) falta.push(<>Medios sin asignar: <strong>{medios.join(', ')}</strong>. Hasta asignarlos, no se pueden confirmar las propuestas que los usan y, si son ventas, el control del cierre queda en Esperando. <EnlaceMedios libroId={libroId} /></>);
   if (propinas > 0n) falta.push(<>Propinas por confirmar: <strong>{formatearCentavos(propinas)}</strong> (no se asientan).</>);
   if (noCoinciden > 0) falta.push(<>Pagos que no coinciden con lo que ya estaba cargado: <strong>{noCoinciden}</strong>. Revisalos en Fudo.</>);
   fuera.forEach((dias, i) => falta.push(...lineasFuera(i as Paso, dias)));

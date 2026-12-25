@@ -714,6 +714,16 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .medio-estado--pendiente { color: var(--fuego-text); }
 .medio-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-3); align-items: end; }
 .medio-accion { display: flex; align-items: end; }
+.medio-cabecera > div:first-child { display: grid; gap: var(--space-1); }
+.medio-guia-tarjeta { gap: var(--space-2); }
+.medio-guia-cab { display: grid; gap: 2px; }
+.medio-guia-cab .etiqueta { margin: 0; }
+.medio-guia-titulo { margin: 0; font-size: 1.125rem; font-weight: 500; line-height: 1.3; }
+.medio-guia { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.medio-guia li { display: grid; gap: 2px; padding-block-end: var(--space-2); border-bottom: 1px solid var(--line); }
+.medio-guia li:last-child { border-bottom: 0; padding-block-end: 0; }
+.medio-guia strong { font-weight: 500; }
+.medio-guia span { color: var(--ink-muted); font-size: .875rem; line-height: 1.45; }
 .tabla-fudo { width: 100%; border-collapse: collapse; font-size: .875rem; }
 .tabla-fudo th, .tabla-fudo td { padding: var(--space-3); border-block-end: 1px solid var(--line); text-align: left; }
 .tabla-fudo th { font: 500 .6875rem/1rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); }

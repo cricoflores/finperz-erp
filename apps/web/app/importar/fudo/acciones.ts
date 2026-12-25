@@ -76,7 +76,7 @@ export async function importarArchivoFudo(
       nombre_archivo: archivo.name || 'fudo.xlsx',
       contenido_base64: Buffer.from(await archivo.arrayBuffer()).toString('base64'),
     }) as unknown as ResultadoImportacionFudo;
-    for (const ruta of ['/importar/fudo', '/bandeja', '/configuracion/medios-pago', '/']) revalidatePath(ruta);
+    for (const ruta of ['/importar/fudo', '/bandeja', '/configuracion/fudo', '/']) revalidatePath(ruta);
     const cuando = new Intl.DateTimeFormat('es-AR', {
       timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     }).format(new Date()).replace(', ', ' a las ');

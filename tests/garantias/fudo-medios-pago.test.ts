@@ -188,6 +188,7 @@ test('2 · Bloqueo en el motor: confirmar una venta con medio pendiente falla (4
     propuestas: [propMpQr!.id],
   }), contexto(libroId)), 409);
   expect(fallo.error).toMatch(/pendiente de asignar/i);
+  expect(fallo.error).toContain('Asignalo en Configuración de Fudo');
 
   const asientos = await conEstado(listarAsientos(solicitud(dueno.token, `/libros/${libroId}/asientos`), contexto(libroId)), 200);
   expect(asientos).toHaveLength(0);
