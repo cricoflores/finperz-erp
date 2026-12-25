@@ -1262,16 +1262,16 @@ button { font: inherit; }
 .lote-cab-texto { flex: 1 1 220px; display: grid; gap: 5px; justify-items: start; min-inline-size: 0; }
 .lote-cab h3 { margin: 0; }
 .etiqueta {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 9px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
+  display: inline;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   color: var(--ink-muted);
-  font: 500 10px/15px var(--font-mono);
-  letter-spacing: .06em;
+  font: 500 .6875rem/1rem var(--font-mono);
+  letter-spacing: .08em;
   text-transform: uppercase;
-  white-space: nowrap;
+  white-space: normal;
 }
 .etiqueta-fuego { border-color: currentColor; color: var(--fuego-text); }
 .lote-archivo {

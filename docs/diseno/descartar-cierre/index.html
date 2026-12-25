@@ -127,13 +127,30 @@
 
 <nav class="recorrido-maqueta" aria-label="Estados de la maqueta">
   <span class="recorrido-titulo">Recorrido</span>
-  <button type="button" data-ir="1">1 · Dueño en /cierre</button>
+  <button type="button" data-ir="1">1 · Cierre del mes</button>
   <button type="button" data-ir="2">2 · Con bloqueo anterior</button>
   <button type="button" data-ir="3">3 · Confirmación</button>
   <button type="button" data-ir="4">4 · Resultado</button>
 </nav>
 
 <main class="pagina">
+  <div class="franja-maqueta" data-nota="1" role="note">
+    <p class="franja-rotulo">Nota de la maqueta · Estado 1</p>
+    <p><strong>Cierre del mes.</strong> Septiembre de 2026 está listo para aprobar: los cuatro controles dieron completos. El bloque oscuro conserva el botón «Cerrar septiembre» de la app y suma «Descartar cierre preparado», que solo ve la persona dueña del libro (no lo ve un contador con permiso para aprobar, ni la IA, ni un asistente). Descartar no toca ningún movimiento y no pide código del autenticador; aprobar y bloquear sí lo pide. Todos los datos son inventados.</p>
+  </div>
+  <div class="franja-maqueta" data-nota="2" role="note" hidden>
+    <p class="franja-rotulo">Nota de la maqueta · Estado 2</p>
+    <p><strong>Con un bloqueo anterior.</strong> Se muestran dos situaciones: con agosto pendiente y con falta de stock inicial. En las dos, septiembre puede estar preparado, pero no podés aprobarlo hasta cerrar agosto (caso 1) o hasta cargar el stock inicial (caso 2); el botón «Descartar cierre preparado» sigue visible para la persona dueña porque justo ahí hace falta. Descartar no levanta otros bloqueos. Para quien no es dueño, aunque pueda aprobar, el botón no aparece.</p>
+  </div>
+  <div class="franja-maqueta" data-nota="3" role="note" hidden>
+    <p class="franja-rotulo">Nota de la maqueta · Estado 3</p>
+    <p><strong>Confirmación.</strong> Al tocar «Descartar cierre preparado» se abre este diálogo. Aclara que no se toca ningún movimiento, que el mes sigue abierto y queda como nunca preparado, que queda registrado quién lo descartó y cuándo, y que no pide código del autenticador. «Cancelar» vuelve al cierre sin cambios; «Descartar cierre preparado» lleva al resultado.</p>
+  </div>
+  <div class="franja-maqueta" data-nota="4" role="note" hidden>
+    <p class="franja-rotulo">Nota de la maqueta · Estado 4</p>
+    <p><strong>Resultado.</strong> Después de descartar, el mes sigue abierto y no se tocó ningún movimiento. Si quedan otros meses preparados, la app dice cuáles (acá, octubre y noviembre de 2026) y que el inicio sigue trabado hasta descartarlos o cerrarlos; se descarta de a un mes. Cuando no quede ninguno preparado se puede adelantar la fecha de inicio si no hay otro bloqueo, como un mes cerrado. Abajo se muestra el aviso con el texto final que ve quien intenta aprobar un pedido ya descartado, aunque el mes se haya vuelto a preparar: no se aprueba nada.</p>
+  </div>
+
   <div class="app-marco">
     <aside class="menu-lateral">
       <a class="marca" href="#1" data-ir="1" aria-label="finperz">finperz</a>
@@ -167,16 +184,14 @@
       </div>
       <nav class="menu-nav" id="menu-nav-principal" aria-label="Menú de Café Ejemplo"></nav>
     </aside>
-
     <div class="panel-principal">
 
-      <!-- ===== 1 · Dueño en /cierre con septiembre listo para cerrar ===== -->
+      <!-- ===== 1 · Cierre del mes con septiembre listo para cerrar ===== -->
       <section class="vista" data-vista="1" aria-labelledby="t-1">
         <header class="panel-cab">
           <div>
             <p class="migaja">/ Cierre del mes · Café Ejemplo :</p>
-            <h2 class="pantalla-titulo" id="t-1">Cierre de septiembre</h2>
-            <p class="panel-bajada">El dueño ve el botón para descartar un cierre preparado. No toca movimientos y no pide código del autenticador.</p>
+            <h2 class="pantalla-titulo" id="t-1">Cierre de septiembre 2026</h2>
           </div>
         </header>
 
@@ -191,20 +206,19 @@
         </form>
 
         <section class="bloque-tinta" aria-labelledby="cierre-estado-1">
-          <div>
-            <p class="label">/ Estado del cierre :</p>
-            <h3 id="cierre-estado-1">Listo para aprobar</h3>
-            <p>Los controles de septiembre dieron completos. Todavía no se cerró nada: podés aprobar y bloquear el mes o descartar este cierre preparado.</p>
-          </div>
-          <ul>
-            <li>El cierre preparado no bloquea ningún movimiento: el mes sigue abierto.</li>
-            <li>La aprobación pide el código del autenticador. Descartarlo no lo pide.</li>
-          </ul>
+          <h3 id="cierre-estado-1">Listo para aprobar</h3>
           <div class="acciones acciones--tinta">
+            <button class="btn btn-fuego" type="button" data-en-app="se vuelven a correr los controles y se prepara el cierre de septiembre">Cerrar septiembre</button>
             <button class="btn btn-sec" type="button" data-ir="3">Descartar cierre preparado</button>
           </div>
-          <p class="ayuda">Solo lo ve la persona dueña del libro.</p>
         </section>
+
+        <ul class="cierre-controles" aria-label="Controles del cierre de septiembre">
+          <li class="tarjeta"><strong>Caja del libro contra Fudo, día por día</strong><span>Completo</span></li>
+          <li class="tarjeta"><strong>Ventas del libro contra Fudo, sin propinas</strong><span>Completo</span></li>
+          <li class="tarjeta"><strong>Bandeja de revisión vacía</strong><span>Completo</span></li>
+          <li class="tarjeta"><strong>Arqueos con motivo</strong><span>Completo</span></li>
+        </ul>
 
         <form class="tarjeta cierre-aprobar" aria-labelledby="cierre-aprobacion-1" onsubmit="return false">
           <h3 id="cierre-aprobacion-1">Aprobá y bloqueá septiembre</h3>
@@ -216,66 +230,50 @@
             <button class="btn btn-fuego" type="button" data-en-app="se pide el código y se aprueba el cierre del mes">Aprobar y bloquear septiembre</button>
           </div>
         </form>
-
-        <ul class="cierre-controles" aria-label="Controles del cierre de septiembre">
-          <li class="tarjeta"><strong>Caja del libro contra Fudo, día por día</strong><span>Completo</span></li>
-          <li class="tarjeta"><strong>Ventas del libro contra Fudo, sin propinas</strong><span>Completo</span></li>
-          <li class="tarjeta"><strong>Bandeja de revisión vacía</strong><span>Completo</span></li>
-          <li class="tarjeta"><strong>Arqueos con motivo</strong><span>Completo</span></li>
-        </ul>
       </section>
 
-      <!-- ===== 2 · El botón sigue visible cuando la aprobación está oculta ===== -->
+      <!-- ===== 2 · El botón sigue visible con un bloqueo anterior ===== -->
       <section class="vista" data-vista="2" hidden aria-labelledby="t-2">
         <header class="panel-cab">
           <div>
             <p class="migaja">/ Cierre del mes · Café Ejemplo :</p>
-            <h2 class="pantalla-titulo" id="t-2">Con un bloqueo anterior</h2>
-            <p class="panel-bajada">Aunque la aprobación esté oculta por un mes anterior pendiente o por falta de stock, el dueño sigue viendo «Descartar cierre preparado»: justo ahí hace falta.</p>
+            <h2 class="pantalla-titulo" id="t-2">Cierre de septiembre 2026</h2>
           </div>
         </header>
 
+        <form class="mov-filtros" aria-label="Elegir mes de cierre">
+          <div class="campo">
+            <label for="cierre-mes-2">Mes</label>
+            <input id="cierre-mes-2" type="month" value="2026-09">
+          </div>
+          <div class="mov-filtros-acciones">
+            <button class="btn btn-sec" type="button" data-en-app="se consulta el mes elegido">Ver mes</button>
+          </div>
+        </form>
+
         <div class="maqueta-escenarios">
-          <section class="escenario" aria-labelledby="esc-2a">
-            <div class="escenario-cab">
-              <span class="escenario-etiqueta">Caso 1</span>
-              <span class="etiqueta">/ Mes anterior pendiente :</span>
-            </div>
-            <div class="bloque-tinta">
-              <p class="label">/ Estado del cierre :</p>
-              <h3 id="esc-2a">Controles del cierre</h3>
-              <ul>
-                <li>Cerrá primero <a class="enlace" href="#" data-en-app="se abre el cierre de agosto de 2026">agosto 2026</a>.</li>
-              </ul>
-              <p>Septiembre ya está preparado, pero la aprobación no se muestra hasta cerrar el mes anterior.</p>
-              <div class="acciones acciones--tinta">
-                <button class="btn btn-sec" type="button" data-ir="3">Descartar cierre preparado</button>
-              </div>
-              <p class="ayuda">Visible solo para la persona dueña.</p>
+          <section class="bloque-tinta" aria-label="Cierre con agosto pendiente">
+            <h3>Controles del cierre</h3>
+            <ul>
+              <li>Cerrá primero <a class="enlace" href="#" data-en-app="se abre el cierre de agosto de 2026">agosto 2026</a>.</li>
+            </ul>
+            <div class="acciones acciones--tinta">
+              <button class="btn btn-fuego" type="button" data-en-app="se vuelven a correr los controles de septiembre">Cerrar septiembre</button>
+              <button class="btn btn-sec" type="button" data-ir="3">Descartar cierre preparado</button>
             </div>
           </section>
 
-          <section class="escenario" aria-labelledby="esc-2b">
-            <div class="escenario-cab">
-              <span class="escenario-etiqueta">Caso 2</span>
-              <span class="etiqueta">/ Falta el stock inicial :</span>
-            </div>
-            <div class="bloque-tinta">
-              <p class="label">/ Estado del cierre :</p>
-              <h3 id="esc-2b">Controles del cierre</h3>
-              <ul>
-                <li>Falta cargar el stock inicial del negocio.</li>
-              </ul>
-              <p>Septiembre está listo para cerrar, pero todavía no se puede aprobar.</p>
-              <div class="acciones acciones--tinta">
-                <button class="btn btn-sec" type="button" data-ir="3">Descartar cierre preparado</button>
-              </div>
-              <p class="ayuda">Visible solo para la persona dueña.</p>
+          <section class="bloque-tinta" aria-label="Cierre con falta de stock inicial">
+            <h3>Controles del cierre</h3>
+            <ul>
+              <li>Falta cargar el stock inicial del negocio.</li>
+            </ul>
+            <div class="acciones acciones--tinta">
+              <button class="btn btn-fuego" type="button" data-en-app="se vuelven a correr los controles de septiembre">Cerrar septiembre</button>
+              <button class="btn btn-sec" type="button" data-ir="3">Descartar cierre preparado</button>
             </div>
           </section>
         </div>
-
-        <p class="ayuda">Para quien no es dueño, aunque pueda aprobar, el botón no aparece. Descartar no levanta otros bloqueos: con agosto pendiente o stock faltante, el resto sigue igual.</p>
       </section>
 
       <!-- ===== 3 · Confirmación ===== -->
@@ -283,8 +281,7 @@
         <header class="panel-cab">
           <div>
             <p class="migaja">/ Cierre del mes · Café Ejemplo :</p>
-            <h2 class="pantalla-titulo" id="t-3">Confirmación</h2>
-            <p class="panel-bajada">La confirmación aclara qué se toca y qué no antes de descartar el cierre preparado.</p>
+            <h2 class="pantalla-titulo" id="t-3">Cierre de septiembre 2026</h2>
           </div>
         </header>
 
@@ -303,13 +300,12 @@
         </div>
       </section>
 
-      <!-- ===== 4 · Resultado y pedido vencido ===== -->
+      <!-- ===== 4 · Resultado y pedido descartado ===== -->
       <section class="vista" data-vista="4" hidden aria-labelledby="t-4">
         <header class="panel-cab">
           <div>
             <p class="migaja">/ Cierre del mes · Café Ejemplo :</p>
-            <h2 class="pantalla-titulo" id="t-4">Resultado</h2>
-            <p class="panel-bajada">El mes sigue abierto. Si quedan otros meses preparados, se dice cuáles; y un pedido descartado ya no se puede aprobar.</p>
+            <h2 class="pantalla-titulo" id="t-4">Cierre de septiembre 2026</h2>
           </div>
         </header>
 
@@ -322,7 +318,7 @@
         </section>
 
         <section class="tarjeta" aria-labelledby="t-otros-meses">
-          <p class="label">/ Otros meses preparados :</p>
+          <p class="etiqueta">/ Otros meses preparados :</p>
           <h3 id="t-otros-meses">Todavía quedan 2 meses listos para cerrar</h3>
           <p class="ayuda">El inicio del libro sigue trabado por estos meses preparados. Se descarta de a un mes.</p>
           <ul class="meses-lista">
@@ -331,21 +327,14 @@
           </ul>
           <p class="ayuda">Cuando no quede ninguno preparado, vas a poder adelantar la fecha de inicio si no hay otro bloqueo, como un mes cerrado.</p>
           <div class="acciones">
-            <button class="btn btn-sec" type="button" data-ir="1">Volver a /cierre</button>
+            <button class="btn btn-sec" type="button" data-ir="1">Volver al cierre del mes</button>
             <button class="btn btn-sec" type="button" data-en-app="se abre octubre de 2026 para descartar también su cierre preparado">Ver octubre 2026</button>
           </div>
         </section>
 
-        <section class="escenario" aria-labelledby="t-pedido-vencido">
-          <div class="escenario-cab">
-            <span class="escenario-etiqueta">Aviso al aprobar un pedido descartado</span>
-            <span class="etiqueta">/ Cierre de septiembre :</span>
-          </div>
-          <div class="aviso aviso-malo" role="alert">
-            <strong>Este pedido de cierre ya no existe. Volvé a prepararlo.</strong>
-          </div>
-          <p class="ayuda">Si alguien abre el enlace viejo o reintenta la aprobación, ve este aviso y no se aprueba nada, ni siquiera si el mes se volvió a preparar.</p>
-        </section>
+        <div class="aviso aviso-malo" role="alert" aria-label="Aviso al aprobar un pedido descartado">
+          <strong>Este pedido de cierre ya no existe. Volvé a prepararlo.</strong>
+        </div>
       </section>
 
     </div>

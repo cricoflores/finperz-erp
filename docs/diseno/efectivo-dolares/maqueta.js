@@ -174,6 +174,9 @@
     todos(".vista").forEach(function (v) {
       v.hidden = v.getAttribute("data-vista") !== id;
     });
+    todos("[data-nota]").forEach(function (n) {
+      n.hidden = n.getAttribute("data-nota") !== id;
+    });
     todos(".recorrido-maqueta [data-ir]").forEach(function (b) {
       if (b.getAttribute("data-ir") === id) b.setAttribute("aria-current", "true");
       else b.removeAttribute("aria-current");

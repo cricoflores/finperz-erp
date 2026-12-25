@@ -6,6 +6,40 @@
 .lista-simple li::marker { color: var(--ink-muted); }
 .solo-titulo { margin: 0; }
 
+/* ---- Nota de la maqueta: franja fuera de la pantalla dibujada ---- */
+.franja-maqueta {
+  display: grid;
+  gap: 4px;
+  margin-block-end: -16px;
+  padding: 12px 16px;
+  border: 1px dashed var(--fuego-text);
+  border-radius: var(--radius-md);
+  background: var(--piedra-raised);
+  color: var(--ink);
+  font: 400 13px/19px var(--font-sans);
+}
+.franja-maqueta .franja-rotulo {
+  margin: 0;
+  color: var(--fuego-text);
+  font: 500 10px/14px var(--font-mono);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.franja-maqueta p { margin: 0; }
+.franja-maqueta strong { font-weight: 500; }
+.franja-maqueta ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 2px; }
+
+/* Etiqueta como la app real: sin borde de píldora ni ancho completo */
+.tarjeta > .etiqueta,
+.mf-panel > .etiqueta,
+.muestra-cab .etiqueta,
+.escenario-cab .etiqueta { margin-block-end: 0; }
+.plan-dl dd { overflow-wrap: anywhere; }
+.aviso-info > div > p:first-child,
+.aviso-fuego > div > p:first-child { margin-top: 0; }
+.aviso-fuego .acciones { margin-block-start: 10px; }
+.aviso-fuego .ayuda { margin-block-start: 4px; color: var(--ink-muted); font-size: 12.5px; line-height: 18px; }
+
 /* ---- Formularios y botones (como la app real) ---- */
 .campo { display: grid; gap: 6px; min-inline-size: 0; }
 .campo label { color: var(--ink); font: 500 13px/18px var(--font-sans); }
@@ -163,11 +197,15 @@
 .cuadro-cotizacion .acciones { margin: 0; }
 
 /* ---- Moneda visible: plan de cuentas, mayor y selectores ---- */
-.muestra-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15.5rem, 100%), 1fr)); gap: 14px; align-items: start; }
+.muestra-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr)); gap: 14px; align-items: start; }
 .muestra-grid--dos { grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); }
 .muestra { display: grid; gap: 12px; align-content: start; }
+.muestra--ancha { grid-column: 1 / -1; }
+.dos-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.dos-campos .campo { min-inline-size: 0; }
 .muestra-cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
-.muestra-cab h3 { margin: 0; font: 500 16px/22px var(--font-sans); }
+.muestra-cab h3,
+.muestra > h3 { margin: 0; font: 500 16px/22px var(--font-sans); }
 .muestra-cab .label { margin: 0; }
 .moneda-marca {
   display: inline-flex;
@@ -211,6 +249,12 @@
 .mayor-mov span { color: var(--ink-muted); }
 .selector-muestra { display: grid; gap: 6px; }
 .selector-muestra select { inline-size: 100%; min-block-size: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra-raised); color: var(--ink); font: 400 14px/20px var(--font-sans); }
+.campo select,
+.selector-muestra select { font: 400 13.5px/20px var(--font-sans); }
+.carga-doble { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.cotizacion-manual-form { display: grid; gap: 12px; justify-items: start; }
+.cotizacion-manual-form .campo { inline-size: min(26rem, 100%); }
+.cotizacion-manual-form .acciones { margin: 0; }
 
 /* ---- Mis finanzas ---- */
 .mf-marco {
@@ -269,6 +313,7 @@
   .recorrido-maqueta { flex-wrap: wrap; overflow-x: visible; padding-block-end: 0; }
   .recorrido-titulo { inline-size: 100%; margin: 0; }
   .recorrido-maqueta > button { flex: 0 0 auto; }
+  .franja-maqueta { margin-block-end: -14px; padding: 10px 12px; font-size: 12.5px; line-height: 18px; }
 }
 
 @media (max-width: 760px) {
