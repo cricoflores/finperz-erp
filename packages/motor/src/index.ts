@@ -984,7 +984,7 @@ export function consultarPlanCuentas(usuario: ActorOperacion, libro: string): Pr
 }
 
 export type EstadoEfectivoOtrasMonedas = {
-  libro_id: string; cuenta_id: string; codigo: string; moneda: string;
+  libro_id: string; cuenta_id: string; codigo: string; moneda: string | null;
   quedo_en_pesos: boolean; motivos: string[]; motivo: string | null;
 };
 

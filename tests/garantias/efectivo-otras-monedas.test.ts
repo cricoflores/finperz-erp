@@ -13,6 +13,7 @@ import {
 } from './entorno';
 
 type Comando = Parameters<typeof ejecutarComando>[1];
+const enRojo = { name: 'AssertionError' };
 let dueno: Sesion;
 let actor: UsuarioAutenticado;
 
@@ -52,6 +53,12 @@ async function crearLibroPersonal() {
   return { persona, libro: init.libro_id, cuentas: Object.fromEntries(cuentas.map((c) => [c.codigo, c.id])) as Record<string, string> };
 }
 
+async function cambiarFuncion(tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0], firma: string, original: string, nuevo: string) {
+  const [{ definicion }] = await tx<{ definicion: string }[]>`select pg_get_functiondef(${firma}::regprocedure) as definicion`;
+  expect(definicion.split(original), firma).toHaveLength(2);
+  await tx.unsafe(definicion.replace(original, nuevo));
+}
+
 async function comandoEnTx(tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0], operacion: string, datos: object) {
   await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
   const [{ respuesta }] = await tx<{ respuesta: Record<string, unknown> }[]>`
@@ -76,7 +83,7 @@ test('1 · libro nuevo de negocio y de Mis finanzas: 1.1.01.02 nace en dólares'
 });
 
 test('4 y 5 · subcuentas de 1.1.01.02: USD por defecto, ARS se rechaza, también la segunda', async () => {
-  const { cuentas } = await crearLibro();
+  const { libro, cuentas } = await crearLibro();
   const padre = cuentas['1.1.01.02'];
   await expect(op(actor, 'crear_cuenta', { cuenta_id: padre, nombre: 'No va en pesos inventada', moneda: 'ARS' }))
     .rejects.toThrow(/van en USD/);
@@ -91,6 +98,9 @@ test('4 y 5 · subcuentas de 1.1.01.02: USD por defecto, ARS se rechaza, tambié
   await expect(op(actor, 'crear_cuenta', {
     cuenta_id: padre, nombre: 'Tampoco va en pesos inventada', moneda: 'ARS',
   })).rejects.toThrow(/van en USD/);
+  expect(await consultarEstadoEfectivoOtrasMonedas(actor, libro)).toMatchObject({
+    moneda: null, quedo_en_pesos: false, motivos: [], motivo: null,
+  });
   const otra = await crearLibro();
   const convertida = await op<{ asiento_id: string | null; subcuentas: { codigo: string }[] }>(actor, 'convertir_en_agrupadora', {
     cuenta_id: otra.cuentas['1.1.01.02'], fecha: '2026-02-10', motivo: 'Primera subcuenta en dólares inventada',
@@ -135,7 +145,9 @@ test('3 y 11 · libro viejo con $ 100 o con renglones en cero: queda en pesos, a
   expect(ceroEstado).toMatchObject({ moneda: 'ARS', quedo_en_pesos: true });
   expect(ceroEstado.motivos).toEqual(['tiene renglones']);
   await expect(op(actor, 'crear_cuenta', { cuenta_id: otrasCero, nombre: 'Subcuenta prohibida inventada' }))
-    .rejects.toMatchObject({ codigo: 'conflicto' });
+    .rejects.toThrow(/quedó en pesos.*1\.1\.01/);
+  await expect(op(actor, 'crear_cuenta', { cuenta_id: otrasMedio, nombre: 'Subcuenta con uso prohibida' }))
+    .rejects.toThrow(/quedó en pesos.*1\.1\.01/);
   // La cuenta vieja sigue activa, imputable y recibiendo movimientos en pesos; su reversa entra.
   await op(actor, 'revertir_asiento', { asiento_id: cien.id, fecha: '2026-02-11' });
   await registrarAsiento(actor, randomUUID(), {
@@ -237,7 +249,7 @@ test('7 · la migración sobre los cuatro casos no cambia ningún renglón ni sa
     medio: await crearLibro(), subcuenta: await crearLibro(), usos: await crearLibro(),
   };
   const migracion = readFileSync(new URL('../../supabase/migrations/20270107120000_efectivo_otras_monedas_usd.sql', import.meta.url), 'utf8');
-  const bloque = /with actualizables as \([\s\S]+?where c\.id = a\.id;/.exec(migracion)?.[0];
+  const bloque = /-- MIGRACION_CUENTAS_INICIO\s+([\s\S]+?)\s+-- MIGRACION_CUENTAS_FIN/.exec(migracion)?.[1];
   expect(bloque).toBeDefined();
   await enTransaccionDePrueba(async (tx) => {
     const otras = (l: (typeof libros)[keyof typeof libros]) => l.cuentas['1.1.01.02'];
@@ -293,7 +305,7 @@ test('7 · la migración sobre los cuatro casos no cambia ningún renglón ni sa
     expect(await consulta(libros.limpio)).toEqual({ moneda: 'USD', quedo_en_pesos: false, motivos: [], motivo: null });
     expect(await consulta(libros.conCien)).toMatchObject({ moneda: 'ARS', quedo_en_pesos: true, motivos: ['tiene renglones'] });
     expect((await consulta(libros.medio)).motivos).toEqual(['es destino de un medio de pago']);
-    expect((await consulta(libros.subcuenta)).motivos).toEqual(['tiene subcuentas']);
+    expect(await consulta(libros.subcuenta)).toMatchObject({ moneda: null, quedo_en_pesos: true, motivos: ['tiene subcuentas'] });
     expect((await consulta(libros.usos)).motivos).toEqual(expect.arrayContaining([
       'es contrapartida de una regla', 'se usa en el mapa de cobros', 'tiene propuestas pendientes',
     ]));
@@ -301,4 +313,146 @@ test('7 · la migración sobre los cuatro casos no cambia ningún renglón ni sa
     const reversa = await comandoEnTx(tx, 'revertir_asiento', { asiento_id: cien.id, fecha: '2026-02-10' });
     expect(reversa).toMatchObject({ id: expect.any(String) });
   });
+});
+
+
+test('1 · crear_cuenta ordena la cadena por nivel: con enable_nestloop = off ARS se rechaza y sin moneda nace USD; sin order by se pone en rojo', async () => {
+  const { cuentas } = await crearLibro();
+  const padre = cuentas['1.1.01.02'];
+  const comprobar = async (tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0]) => {
+    await tx`set local enable_nestloop = off`;
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+    const datosArs = JSON.stringify({ cuenta_id: padre, nombre: 'ARS con nestloop off inventada', moneda: 'ARS' });
+    await expect(tx.savepoint((sp) => sp`select respuesta from public.ejecutar_comando(${randomUUID()}::uuid, 'crear_cuenta', ${datosArs}::text::jsonb)`))
+      .rejects.toMatchObject({ code: 'FZ400' });
+    const datosUsd = JSON.stringify({ cuenta_id: padre, nombre: 'USD con nestloop off inventada' });
+    const [{ respuesta }] = await tx<{ respuesta: { moneda: string } }[]>`
+      select respuesta from public.ejecutar_comando(${randomUUID()}::uuid, 'crear_cuenta', ${datosUsd}::text::jsonb)`;
+    expect(respuesta).toMatchObject({ moneda: 'USD' });
+    await tx`reset role`;
+  };
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.crear_cuenta(uuid,text,text)', 'order by x.nivel', '');
+    await expect(comprobar(tx)).rejects.toMatchObject(enRojo);
+  });
+});
+
+test('3b · libro viejo con subcuenta en pesos: rechaza nuevas subcuentas bajo madre e hija con el mensaje de cuenta nueva', async () => {
+  const b = await crearLibro();
+  const base = b.cuentas['1.1.01.02'];
+  await conPostgres(async (bd) => {
+    await bd`update public.cuentas set moneda = 'ARS' where id = ${base}`;
+    await bd`update finperz_privado.plan_base set moneda = null where codigo = '1.1.01.02'`;
+    await bd`insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda)
+      values (${b.libro}, ${base}, '1.1.01.02.50', 'Subcuenta vieja en pesos inventada', 'activo', 'deudora', 'ARS')`;
+    await bd`update finperz_privado.plan_base set moneda = 'USD' where codigo = '1.1.01.02'`;
+  });
+  const [hija] = await conPostgres((bd) => bd<{ id: string }[]>`
+    select id from public.cuentas where libro_id = ${b.libro} and codigo = '1.1.01.02.50'`);
+  for (const padre of [base, hija.id]) {
+    await expect(op(actor, 'crear_cuenta', { cuenta_id: padre, nombre: 'No mezclar monedas inventada' }))
+      .rejects.toThrow(/quedó en pesos.*1\.1\.01/);
+  }
+  expect(await consultarEstadoEfectivoOtrasMonedas(actor, b.libro)).toMatchObject({
+    moneda: null, quedo_en_pesos: true, motivos: ['tiene subcuentas'],
+  });
+  const [vieja] = await conPostgres((bd) => bd<{ moneda: string; activa: boolean }[]>`
+    select moneda, activa from public.cuentas where id = ${hija.id}`);
+  expect(vieja).toEqual({ moneda: 'ARS', activa: true });
+});
+
+test('5b · convertir_en_agrupadora: 1.1.01.02 en pesos con $ 100 da conflicto y saldo intacto; en USD con renglones rechaza; sin el parche se pone en rojo', async () => {
+  const enPesos = await crearLibro();
+  const cuentaPesos = enPesos.cuentas['1.1.01.02'];
+  await conPostgres((bd) => bd`update public.cuentas set moneda = 'ARS' where id = ${cuentaPesos}`);
+  const entrada = await registrarAsiento(actor, randomUUID(), {
+    libro_id: enPesos.libro, fecha: '2026-02-10', tipo: 'manual', motivo: 'Cien pesos para convertir inventado',
+    renglones: [{ cuenta_id: cuentaPesos, debe: '100' }, { cuenta_id: enPesos.cuentas['3.1.01'], haber: '100' }],
+  }) as { id: string };
+  const pedido = { cuenta_id: cuentaPesos, fecha: '2026-02-10', motivo: 'Reparto inventado',
+    subcuentas: [{ nombre: 'Reparto inventado', importe: '10000' }] };
+  await expect(op(actor, 'convertir_en_agrupadora', pedido)).rejects.toThrow(/quedó en pesos.*1\.1\.01/);
+  const saldo = async () => (await conPostgres((bd) => bd<{ s: string; moneda: string; activa: boolean; hijas: number }[]>`
+    select (select coalesce(sum(debe - haber), 0)::text from public.renglones where cuenta_id = c.id) as s,
+      c.moneda, c.activa, (select count(*)::int from public.cuentas h where h.padre_id = c.id) as hijas
+    from public.cuentas c where c.id = ${cuentaPesos}`))[0];
+  expect(await saldo()).toEqual({ s: '10000', moneda: 'ARS', activa: true, hijas: 0 });
+  const intentar = async (tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0]) => {
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => sp`select respuesta from public.ejecutar_comando(
+      ${randomUUID()}::uuid, 'convertir_en_agrupadora', ${JSON.stringify(pedido)}::text::jsonb)`))
+      .rejects.toThrow(/quedó en pesos.*1\.1\.01/);
+    await tx`reset role`;
+  };
+  await enTransaccionDePrueba(intentar);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.convertir_en_agrupadora(uuid,date,text,jsonb)',
+      'if exists (select 1 from finperz_privado.plan_base pb', 'if false and exists (select 1 from finperz_privado.plan_base pb');
+    await expect(intentar(tx)).rejects.toMatchObject(enRojo);
+  });
+  const enDolares = await crearLibro();
+  const cuentaUsd = enDolares.cuentas['1.1.01.02'];
+  const cot = await registrarCotizacion(actor, randomUUID(), {
+    sujeto_id: enDolares.sujeto, fecha: '2026-02-10', origen: 'manual', valor: '1040,00',
+  }) as { id: string };
+  await registrarAsiento(actor, randomUUID(), {
+    libro_id: enDolares.libro, fecha: '2026-02-10', tipo: 'manual', motivo: 'Dólares con renglones inventados',
+    renglones: [{ cuenta_id: cuentaUsd, debe: '100', cotizacion_id: cot.id }, { cuenta_id: enDolares.cuentas['1.1.01.01'], haber: '104000' }],
+  });
+  await expect(op(actor, 'convertir_en_agrupadora', {
+    cuenta_id: cuentaUsd, fecha: '2026-02-10', motivo: 'Reparto sobre USD con renglones inventado',
+    subcuentas: [{ nombre: 'Reparto USD inventado', importe: '10400000' }],
+  })).rejects.toThrow(/tiene renglones/);
+  expect(entrada.id).toBeTruthy();
+});
+
+test('2 · la migración bloquea las tablas de uso y las cuentas antes de evaluar motivos: cruce de dos sesiones', async () => {
+  const b = await crearLibro();
+  const otras = b.cuentas['1.1.01.02'];
+  const caja = b.cuentas['1.1.01.01'];
+  await conPostgres((bd) => bd`update public.cuentas set moneda = 'ARS' where id = ${otras}`);
+  const migracion = readFileSync(new URL('../../supabase/migrations/20270107120000_efectivo_otras_monedas_usd.sql', import.meta.url), 'utf8');
+  const bloque = /-- MIGRACION_CUENTAS_INICIO\s+([\s\S]+?)\s+-- MIGRACION_CUENTAS_FIN/.exec(migracion)?.[1];
+  expect(bloque).toBeDefined();
+  let listoA!: () => void;
+  const aLista = new Promise<void>((resolve) => { listoA = resolve; });
+  let soltarA!: () => void;
+  const aPuedeSeguir = new Promise<void>((resolve) => { soltarA = resolve; });
+  let listoB!: () => void;
+  const bLista = new Promise<void>((resolve) => { listoB = resolve; });
+  let pidB = 0;
+  const sesionA = conPostgres(async (bd) => {
+    await bd.begin(async (tx) => {
+      const [{ id: asiento }] = await tx<{ id: string }[]>`
+        insert into public.asientos (libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal)
+        values (${b.libro}, '2026-02-10', 'manual', 'Cruce inventado', ${dueno.id}, 'persona', 'api') returning id`;
+      await tx`insert into public.renglones (asiento_id, orden, cuenta_id, debe, haber, moneda) values
+        (${asiento}, 1, ${otras}, 10000, 0, 'ARS'), (${asiento}, 2, ${caja}, 0, 10000, 'ARS')`;
+      listoA();
+      await aPuedeSeguir;
+    });
+  });
+  await aLista;
+  const sesionB = conPostgres(async (bd) => {
+    await bd.begin(async (tx) => {
+      const [{ pid }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+      pidB = pid;
+      listoB();
+      await tx.unsafe(bloque!);
+    });
+  });
+  await bLista;
+  await expect.poll(async () => conPostgres(async (bd) => {
+    const [{ n }] = await bd<{ n: number }[]>`
+      select count(*)::int as n from pg_stat_activity
+      where pid = ${pidB} and wait_event_type = 'Lock'`;
+    return n;
+  }), { timeout: 10_000 }).toBeGreaterThan(0);
+  soltarA();
+  await Promise.all([sesionA, sesionB]);
+  const [fila] = await conPostgres((bd) => bd<{ moneda: string; renglones: number }[]>`
+    select c.moneda, (select count(*)::int from public.renglones r where r.cuenta_id = c.id) as renglones
+    from public.cuentas c where c.id = ${otras}`);
+  expect(fila).toEqual({ moneda: 'ARS', renglones: 1 });
 });
