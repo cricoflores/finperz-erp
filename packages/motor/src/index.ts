@@ -3025,7 +3025,7 @@ export type RespuestaCorregirDescalce =
   /** No se escribió nada: trae lo que hay ahora, con la huella para volver a confirmar. */
   | DescalceEspejo & { estado: 'cambio' }
   | { estado: 'corregido'; libro_id: string; mis_finanzas: {
-    concepto: DescalceEspejo['cuentas'][number]['concepto']; antes_centavos: string; despues_centavos: string; fecha: string | null; asiento_id: string | null;
+    concepto: DescalceEspejo['cuentas'][number]['concepto']; cuenta: string; antes_centavos: string; despues_centavos: string; fecha: string | null; asiento_id: string | null;
   }[] };
 
 /** Por qué «Mis finanzas» no coincide con el negocio. Solo lee, y solo para la persona titular. */
@@ -3626,6 +3626,18 @@ export function consultarAlcanceDiasFudo(
   return comoUsuario(usuario, async (tx) => (await sql<{ alcance: AlcanceDiasFudo }>`
     select public.consultar_alcance_lote_fudo(${libroId}::uuid, ${`${periodo}-01`}::date, ${elegidos}::text::date[]) as alcance
   `.execute(tx)).rows[0].alcance).catch(errorDeLote);
+}
+
+const propuestasParaPropina = z.array(identificador).max(500, 'indicá hasta 500 propuestas');
+
+/** Cuáles de las propuestas del libro tienen una propina sin revisar que frena la venta, según la regla única de la base. */
+export function consultarPropinasFudoQueFrenan(usuario: ActorOperacion, libro: string, propuestas: string[]): Promise<string[]> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const ids = validar(propuestasParaPropina, propuestas, 'propuestas');
+  const arreglo = `{${ids.join(',')}}`;
+  return comoUsuario(usuario, async (tx) => (await sql<{ frenan: string[] }>`
+    select public.consultar_propinas_fudo_que_frenan(${libroId}::uuid, ${arreglo}::uuid[]) as frenan
+  `.execute(tx)).rows[0].frenan).catch(errorDeLote);
 }
 
 export function importarCreditosMp(usuario: ActorOperacion, clave: unknown, entrada: unknown) {

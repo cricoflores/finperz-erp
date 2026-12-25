@@ -167,7 +167,7 @@ test('R1.1 · ensaya el cierre de noviembre con Fudo inventado, mide tiempos y b
     await page.goto(`/bandeja?libro=${n.libro_id}&mes=2026-11`);
     await expect(page.getByRole('heading', { name: 'Bandeja', exact: true })).toBeVisible();
 
-    // Propinas de Fudo: confirmar que se toman de Mercado Pago antes del resumen diario.
+    // Propinas de Fudo: ambas de Mercado Pago frenan hasta responder.
     expect(await resolverBotones('Confirmar que la propina se toma de Mercado Pago')).toBe(2);
 
     // Gastos repetidos: regla por proveedor y regla por comentario; el último se corrige.
@@ -198,8 +198,25 @@ test('R1.1 · ensaya el cierre de noviembre con Fudo inventado, mide tiempos y b
     await energia.getByRole('button', { name: 'Guardar y confirmar' }).click();
     await expect(energia).toHaveCount(0);
 
-    // Resúmenes diarios: los 29 días con ventas (el 10/11 no tiene movimientos).
-    expect(await resolverBotones('Confirmar el resumen del día')).toBe(29);
+    // Resúmenes diarios: los 29 días con ventas (el 10/11 no tiene movimientos), en un solo lote.
+    await expect(page.getByRole('button', { name: 'Confirmar el resumen del día' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Seleccionar todos los días listos' }).click();
+    await expect(page.getByRole('button', { name: 'Quitar selección' })).toBeVisible();
+    await page.getByRole('button', { name: 'Elegir días y confirmar' }).click();
+    await expect(page.getByRole('heading', { name: 'Elegir días y confirmar' })).toBeVisible();
+    const fuera = page.locator('.confirmacion-fuera');
+    await expect(fuera).toContainText('19 días que no están a la vista');
+    const casillaFuera = fuera.getByRole('checkbox');
+    await expect(casillaFuera).not.toBeChecked();
+    const confirmarDias = page.getByRole('button', { name: 'Confirmar 29 días' });
+    await expect(confirmarDias).toBeDisabled();
+    await casillaFuera.check();
+    await expect(confirmarDias).toBeEnabled();
+    await confirmarDias.click();
+    await expect(page.getByRole('heading', { name: 'Resultado de la confirmación' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Confirmados' })).toContainText('29 días');
+    await page.getByRole('button', { name: 'Volver a la bandeja' }).click();
+    await expect(page.getByRole('heading', { name: 'Bandeja', exact: true })).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(1);
     await expect(page.getByRole('article')).toContainText('Retiro del titular');
     expect((await pendientes()).map((p) => p.concepto)).toEqual([expect.stringContaining('Retiro del titular')]);

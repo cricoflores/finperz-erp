@@ -1,20 +1,21 @@
 import {
-  consultarAlcanceLoteFudo, consultarBandeja, consultarDesvioMp, consultarPermiso, ErrorOperacion, listarCuentas,
+  consultarBandeja, consultarDesvioMp, consultarPermiso, consultarPropinasFudoQueFrenan, ErrorOperacion, listarCuentas,
   listarPersonasParaSalida, listarPropuestas, listarSucursales, listarTurnos,
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { leerPersona } from '../../auth/sesion';
+import { nombreMes } from '../formato-dinero';
 import { DisposicionLibro } from '../disposicion-libro';
-import { formatearCentavos, nombreMes } from '../formato-dinero';
 import { VistaDeSesion } from '../historial';
 import { listarLibrosVisibles } from '../libro-actual';
 import { Paginacion, RangoVisible } from '../paginacion';
 import { enArgentino } from '../tablero';
-import { elegirMes } from './acciones';
+import { elegirMes, resumenBandejaFudo } from './acciones';
+import { BandejaFudo } from './bandeja-fudo';
 import {
-  BotonRevision, CostoConsumo, ElegirCliente, FormularioLote, FormularioRevision, RevisionDeCuenta, type Cuenta, type PersonaBandeja,
+  BotonRevision, CostoConsumo, ElegirCliente, FormularioRevision, RevisionDeCuenta, type Cuenta, type PersonaBandeja,
 } from './formulario';
 import { LoteImportado, type FilaLotePlanilla, type GrupoCuentas } from './lote-planilla';
 
@@ -41,8 +42,8 @@ function fechaHoraArgentina(valor: string) {
   }).format(new Date(valor)).replace(/,\s*/, ' a las ');
 }
 
-function AccionesPropuesta({ propuesta, libro, cuentas, personas }: {
-  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[];
+function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena }: {
+  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; propinaFrena: boolean;
 }) {
   const formulario = { libroId: libro, propuestaId: propuesta.id, fecha: propuesta.fecha };
   if (propuesta.aviso_bandeja) {
@@ -104,7 +105,12 @@ function AccionesPropuesta({ propuesta, libro, cuentas, personas }: {
             <BotonRevision accion="cliente">Asignar cuenta del cliente</BotonRevision>
           </>
         ) : BigInt(propuesta.fudo_propina_centavos ?? '0') > 0n && !propuesta.propina_fudo_revisada ? (
-          <BotonRevision accion="revisar_propina">Confirmar que la propina se toma de Mercado Pago</BotonRevision>
+          propinaFrena ? <BotonRevision accion="revisar_propina">Confirmar que la propina se toma de Mercado Pago</BotonRevision> : (
+            <>
+              <p className="ayuda">Propina informada: no frena el día ni entra en el asiento.</p>
+              <BotonRevision accion="resumen">Confirmar el resumen del día</BotonRevision>
+            </>
+          )
         ) : (
           <BotonRevision accion="resumen">Confirmar el resumen del día</BotonRevision>
         )}
@@ -119,8 +125,8 @@ function AccionesPropuesta({ propuesta, libro, cuentas, personas }: {
   );
 }
 
-function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeResolver }: {
-  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; puedeResolver: boolean;
+function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeResolver, propinaFrena = false }: {
+  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; puedeResolver: boolean; propinaFrena?: boolean;
 }) {
   const titulo = `propuesta-${propuesta.id}`;
   const origen = propuesta.formato === 'propuesta_ia' ? 'Asistente (MCP)'
@@ -152,7 +158,7 @@ function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeResolver }
       {propuesta.estado === 'confirmada'
         ? <p className="ayuda">Confirmada</p>
         : puedeResolver
-          ? <AccionesPropuesta propuesta={propuesta} libro={libro} cuentas={cuentas} personas={personas} />
+          ? <AccionesPropuesta propuesta={propuesta} libro={libro} cuentas={cuentas} personas={personas} propinaFrena={propinaFrena} />
           : propuesta.aviso_bandeja && <p className="aviso" role="note">{propuesta.aviso_bandeja}</p>}
     </article>
   );
@@ -182,13 +188,6 @@ function AvisosMercadoPago({ avisos, libro, mes }: { avisos: Aviso[]; libro: str
   );
 }
 
-// Hasta cinco días se nombran; con más, alcanza con el primero, el último y cuántos son.
-function resumirFechas(fechas: string[]) {
-  if (fechas.length <= 5) return fechas.map(enArgentino).join(', ');
-  const [desde, hasta] = [fechas[0], fechas[fechas.length - 1]].map((f) => enArgentino(f).slice(0, 5));
-  return `del ${desde} al ${hasta}, ${fechas.length} días`;
-}
-
 export default async function PaginaBandeja({ searchParams }: { searchParams: Promise<{ libro?: string; mes?: string; vista?: string; pagina?: string }> }) {
   const persona = await leerPersona();
   if (!persona) redirect('/entrar');
@@ -198,6 +197,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   if (!activo) redirect('/');
 
   const resueltos = vista === 'resueltos';
+  // Las tarjetas y las planillas comparten la misma página acotada a 50 que valida guardarYConfirmarLote.
   const [bandeja, cuentasLibro, puedeResolver, personasSalida, sucursales, turnos] = await Promise.all([
     consultarBandeja(persona, activo.libroId, resueltos ? 'confirmada' : 'pendiente', { pagina }),
     listarCuentas(persona, activo.libroId),
@@ -210,11 +210,12 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   ]);
   const mes = typeof mesPedido === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(mesPedido) && !mesPedido.startsWith('0000')
     ? mesPedido : (bandeja.ultimo_mes ?? mesArgentino());
-  const [{ avisos }, lote] = await Promise.all([
+  const [{ avisos }, resumenFudo, propinasFrenan] = await Promise.all([
     consultarDesvioMp(persona, activo.libroId, mes),
-    puedeResolver && !resueltos
-      ? consultarAlcanceLoteFudo(persona, activo.libroId, mes, bandeja.propuestas.map((p) => p.id)) : Promise.resolve(null),
+    resueltos ? Promise.resolve(null) : resumenBandejaFudo(activo.libroId, mes),
+    resueltos ? Promise.resolve([] as string[]) : consultarPropinasFudoQueFrenan(persona, activo.libroId, bandeja.propuestas.map((p) => p.id)),
   ]);
+  const frenan = new Set(propinasFrenan);
   const cuentas = cuentasLibro.filter((c) => c.activa && c.imputable && c.moneda === activo.monedaBase);
   const hayCuentasEnDolares = cuentasLibro.some((c) => c.activa && c.imputable && c.moneda && c.moneda !== activo.monedaBase);
   const filas = bandeja.propuestas;
@@ -234,9 +235,54 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
       lotesPlanilla.set(clave, [...(lotesPlanilla.get(clave) ?? []), propuesta]);
     }
   }
-  const tarjetas = resueltos ? filas : filas.filter((propuesta) => propuesta.formato !== 'planilla_generica');
+  const fechasListas = new Set((resumenFudo?.todos.dias ?? []).filter((d) => d.listo).map((d) => d.fecha));
+  const tarjetas = resueltos ? filas : filas.filter((propuesta) => {
+    if (propuesta.formato === 'planilla_generica') return false;
+    const ventaFudo = propuesta.formato.startsWith('fudo_') && (propuesta.fudo_tipo === 'venta' || propuesta.fudo_tipo === 'anulacion');
+    return !(ventaFudo && fechasListas.has(propuesta.fecha));
+  });
+  const paginacion = bandeja;
+  const paginaActual = paginacion.pagina;
+
+  // La pantalla no recalcula la regla de propinas: la base decide por venta cuáles frenan.
+  const propinaFrena = (propuesta: Propuesta) => frenan.has(propuesta.id);
   const ruta = `/bandeja?${new URLSearchParams({ libro: activo.libroId, mes })}`;
   const rutaVista = resueltos ? `${ruta}&vista=resueltos` : ruta;
+
+  const resto = (
+    <>
+      {[...lotesPlanilla].map(([importacionId, filasLote]) => {
+        const resumen = bandeja.lotes_planilla?.find((lote) => lote.importacion_id === importacionId);
+        if (!resumen) return null;
+        const filasDelLote: FilaLotePlanilla[] = filasLote.map((p) => ({
+          id: p.id, linea: p.linea, fecha: enArgentino(p.fecha), motivo: p.concepto, importe: importe(p.importe_centavos, p.sentido),
+          salida: p.sentido === 'salida', cuentaOrigenId: p.cuenta_origen_id, cuentaOrigen: p.cuenta_origen_nombre,
+          contrapartidaId: p.contrapartida_id ?? '', sugerida: Boolean(p.regla_id),
+          sucursalId: p.sucursal_id ?? '', turnoId: p.turno_id ?? '', comunConfirmado: p.comun_confirmado, motivoComun: p.motivo_comun ?? '',
+        }));
+        return (
+          <LoteImportado key={`${activo.libroId}:${importacionId}:${paginaActual}`} libroId={activo.libroId}
+            importacionId={importacionId}
+            nombreArchivo={resumen.nombre_archivo}
+            importadoEn={fechaHoraArgentina(resumen.importado_en)}
+            pagina={paginaActual} total={resumen.total} conCuenta={resumen.con_cuenta} huella={resumen.huella}
+            filas={filasDelLote} grupos={gruposCuenta} puedeResolver={puedeResolver}
+            sucursales={sucursales} turnos={turnos} />
+        );
+      })}
+      {paginacion.total_paginas > 1 && <RangoVisible {...paginacion} />}
+      <div className="bandeja-listado">
+        {tarjetas.map((propuesta) =>
+          <TarjetaPropuesta key={propuesta.id} propuesta={propuesta} libro={activo.libroId} cuentas={cuentas}
+            personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={propinaFrena(propuesta)} />)}
+        {filas.length === 0 && (
+          <p className="tarjeta">{resueltos ? 'Todavía no hay propuestas confirmadas.' : 'No queda nada para revisar.'}</p>
+        )}
+      </div>
+      <Paginacion {...paginacion} enlace={(n) => (n > 1 ? `${rutaVista}&pagina=${n}` : rutaVista)} />
+      <AvisosMercadoPago avisos={avisos} libro={activo.libroId} mes={mes} />
+    </>
+  );
 
   return (
     <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes} mes={mes}>
@@ -262,43 +308,10 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
           <Link className={`boton boton--${resueltos ? 'tinta' : 'secundario'}`} href={`${ruta}&vista=resueltos`}
             aria-current={resueltos ? 'page' : undefined}>Ya resueltos</Link>
         </nav>
-        {lote && lote.elegibles.length > 0 && (
-          <section className="tarjeta bandeja-lote" aria-labelledby="lote-titulo">
-            <FormularioLote key={`${mes}-${bandeja.pagina}`} libroId={activo.libroId} mes={mes} pagina={bandeja.pagina} dias={lote.elegibles.length}
-              observados={lote.observados.length} huella={lote.huella} propuestas={lote.propuestas}
-              propuestasFuera={lote.propuestas_fuera} diasFuera={lote.dias_fuera}
-              nombreMes={nombreMes(mes)} fechas={resumirFechas(lote.elegibles)} neto={formatearCentavos(lote.neto_centavos)} />
-          </section>
-        )}
-        {[...lotesPlanilla].map(([importacionId, filasLote]) => {
-          const resumen = bandeja.lotes_planilla?.find((lote) => lote.importacion_id === importacionId);
-          if (!resumen) return null;
-          const filasDelLote: FilaLotePlanilla[] = filasLote.map((p) => ({
-            id: p.id, linea: p.linea, fecha: enArgentino(p.fecha), motivo: p.concepto, importe: importe(p.importe_centavos, p.sentido),
-            salida: p.sentido === 'salida', cuentaOrigenId: p.cuenta_origen_id, cuentaOrigen: p.cuenta_origen_nombre,
-            contrapartidaId: p.contrapartida_id ?? '', sugerida: Boolean(p.regla_id),
-            sucursalId: p.sucursal_id ?? '', turnoId: p.turno_id ?? '', comunConfirmado: p.comun_confirmado, motivoComun: p.motivo_comun ?? '',
-          }));
-          return (
-            <LoteImportado key={`${activo.libroId}:${importacionId}:${bandeja.pagina}`} libroId={activo.libroId}
-              importacionId={importacionId}
-              nombreArchivo={resumen.nombre_archivo}
-              importadoEn={fechaHoraArgentina(resumen.importado_en)}
-              pagina={bandeja.pagina} total={resumen.total} conCuenta={resumen.con_cuenta} huella={resumen.huella}
-              filas={filasDelLote} grupos={gruposCuenta} puedeResolver={puedeResolver}
-              sucursales={sucursales} turnos={turnos} />
-          );
-        })}
-        {bandeja.total_paginas > 1 && <RangoVisible {...bandeja} />}
-        <div className="bandeja-listado">
-          {tarjetas.map((propuesta) =>
-            <TarjetaPropuesta key={propuesta.id} propuesta={propuesta} libro={activo.libroId} cuentas={cuentas} personas={personasSalida} puedeResolver={puedeResolver} />)}
-          {filas.length === 0 && (
-            <p className="tarjeta">{resueltos ? 'Todavía no hay propuestas confirmadas.' : 'No queda nada para revisar.'}</p>
-          )}
-        </div>
-        <Paginacion {...bandeja} enlace={(n) => (n > 1 ? `${rutaVista}&pagina=${n}` : rutaVista)} />
-        <AvisosMercadoPago avisos={avisos} libro={activo.libroId} mes={mes} />
+        {!resueltos && resumenFudo ? (
+          <BandejaFudo key={`${activo.libroId}:${mes}`} libroId={activo.libroId} mes={mes} nombreMes={nombreMes(mes)}
+            resumenInicial={resumenFudo} puedeResolver={puedeResolver}>{resto}</BandejaFudo>
+        ) : resto}
       </VistaDeSesion>
     </DisposicionLibro>
   );

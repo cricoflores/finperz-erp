@@ -2,10 +2,12 @@
 
 import { randomUUID } from 'node:crypto';
 import {
+  consultarDescalceEspejo,
   ejecutarComando,
   ErrorOperacion,
   parsearImportePesosACentavos,
   proponerMovimientoPersonalPorChat,
+  type RespuestaCorregirDescalce,
 } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -232,5 +234,28 @@ export async function fijarPresupuestoPersonalAccion(
     return { ok: 'Presupuesto guardado.' };
   } catch (error) {
     return traducir(error);
+  }
+}
+
+export type EstadoCorreccionDescalce = { ok?: true; respuesta?: RespuestaCorregirDescalce; vista?: Awaited<ReturnType<typeof consultarDescalceEspejo>>; error?: string };
+
+export async function corregirDescalceEspejoAccion(
+  _: EstadoCorreccionDescalce,
+  campos: FormData,
+): Promise<EstadoCorreccionDescalce> {
+  const persona = await exigirPersona();
+  const libroId = textoDe(campos, 'libro_id');
+  try {
+    const respuesta = await ejecutarComando(persona, 'corregir_descalce_espejo', claveDe(campos), {
+      libro_id: libroId,
+      huella: textoDe(campos, 'huella'),
+    }) as unknown as RespuestaCorregirDescalce;
+    revalidatePath('/mis-finanzas');
+    return { ok: true, respuesta };
+  } catch (error) {
+    const traducido = traducir(error);
+    const vista = await consultarDescalceEspejo(persona, libroId).catch(() => undefined);
+    revalidatePath('/mis-finanzas');
+    return { error: traducido.error ?? 'No pudimos registrar la inversión. Probá de nuevo en unos minutos.', vista };
   }
 }
