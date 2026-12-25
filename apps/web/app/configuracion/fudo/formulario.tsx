@@ -121,9 +121,11 @@ function FilaMedioPago({ libroId, medio, cuentas, disponibleAviso, puedeAsignar 
             {pendiente ? (
               <>
                 <p className="ayuda">Aparece en las ventas de Fudo. Elegí el destino y el canal.</p>
-                <p className="ayuda">
-                  <strong>Frena {cantidad(medio.ventas_pendientes, 'venta', 'ventas')} en {cantidad(medio.dias_pendientes, 'día', 'días')}</strong> en la bandeja.
-                </p>
+                {(medio.ventas_pendientes > 0 || medio.dias_pendientes > 0) && (
+                  <p className="ayuda">
+                    <strong>Frena {cantidad(medio.ventas_pendientes, 'venta', 'ventas')} en {cantidad(medio.dias_pendientes, 'día', 'días')}</strong> en la bandeja.
+                  </p>
+                )}
               </>
             ) : !editando ? (
               <p className="ayuda">{resumenDestino(medio)} · {medio.canal === 'delivery' ? 'Delivery' : 'Salón'}</p>
@@ -166,7 +168,7 @@ function FilaMedioPago({ libroId, medio, cuentas, disponibleAviso, puedeAsignar 
                   <strong>{medio.ventas_pendientes}</strong> ventas pendientes pasan a la cuenta nueva. Las ya confirmadas no cambian; si estaban mal, se corrigen con un asiento manual (Debe cuenta correcta / Haber cuenta anterior).
                 </p>
                 <div>
-                  <button type="button" className="enlace-boton"
+                  <button type="button" className="boton boton--secundario boton--chico"
                     onClick={() => { setDestino(destinoInicial(medio)); setEditando(false); }}>Cancelar</button>
                 </div>
               </>
@@ -222,9 +224,11 @@ function NuevoMedioPago({ libroId, cuentas, disponibleAviso }: {
 
 function GuiaDeDestino({ guia }: { guia: GuiaDestino }) {
   return (
-    <section className="tarjeta" aria-labelledby="guia-destino">
-      <p className="etiqueta">/ Guía de destino :</p>
-      <h2 id="guia-destino">A qué cuenta va cada medio</h2>
+    <section className="tarjeta medio-guia-tarjeta" aria-labelledby="guia-destino">
+      <div className="medio-guia-cab">
+        <p className="etiqueta">/ Guía de destino :</p>
+        <h2 id="guia-destino" className="medio-guia-titulo">A qué cuenta va cada medio</h2>
+      </div>
       <ul className="medio-guia">
         <li>
           <strong>Efectivo</strong>

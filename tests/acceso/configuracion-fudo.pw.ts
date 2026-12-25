@@ -124,6 +124,16 @@ test('1 · dirección vieja redirige, menú conserva la clave y lo pendiente mue
   });
   const cierre = await (await page.request.get(`${n.api}/periodos/2026-11/pendientes`, { headers: n.headers })).json() as { faltantes: string[] };
   expect(cierre.faltantes).not.toContain('medios_pago_sin_asignar');
+
+  // Sin ventas no muestra la línea de «Frena»; con una venta y un día usa singular.
+  await crearMedioPendiente(n, 'Medio sin ventas');
+  await crearMedioPendiente(n, 'Medio con una venta', ['2026-11-22']);
+  await page.reload();
+  const sinVentas = page.locator('form[data-medio="Medio sin ventas"]');
+  await expect(sinVentas).toContainText('Falta asignar');
+  await expect(sinVentas).not.toContainText('Frena');
+  const unaVenta = page.locator('form[data-medio="Medio con una venta"]');
+  await expect(unaVenta).toContainText('Frena 1 venta en 1 día');
 });
 
 test('2 · guía por tipo de cuenta, aviso de disponible y cambiar destino no toca asientos confirmados', async ({ page }, info) => {
@@ -185,13 +195,33 @@ test('2 · guía por tipo de cuenta, aviso de disponible y cambiar destino no to
   await expect(formQr.getByRole('alert')).toHaveCount(0);
   expect(await fotoAsientos(n.libro_id)).toEqual(antes);
 
-  // Capturas para revisión: escritorio y celular, claro y oscuro.
+  // Guardar la transferencia al banco y sumar un pendiente con ventas reales de prueba para la foto.
+  await formTransf.getByLabel('Canal').selectOption('salon');
+  await formTransf.getByRole('button', { name: 'Guardar' }).click();
+  await expect(formTransf).toHaveAttribute('data-estado', 'asignado');
+  await expect(page.getByRole('button', { name: 'Guardando…' })).toHaveCount(0);
+  await crearMedioPendiente(n, 'Efectivo mostrador', ['2026-11-20', '2026-11-20', '2026-11-21']);
+  await page.goto(`/configuracion/fudo?libro=${n.libro_id}`);
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('heading', { name: 'Configuración de Fudo', exact: true })).toBeVisible();
+  await expect(page.locator('form[data-medio="Efectivo mostrador"]')).toContainText('Frena 3 ventas en 2 días');
+  await expect(page.locator('form[data-medio="Mercado Pago QR"]')).toHaveAttribute('data-estado', 'asignado');
+
+  // Capturas para revisión: escritorio y celular, claro y oscuro, con la pantalla quieta.
   for (const [ancho, alto, nombre] of [[1280, 900, 'escritorio'], [375, 812, 'celular']] as const) {
     await page.setViewportSize({ width: ancho, height: alto });
+    await expect(page.getByRole('heading', { name: 'Configuración de Fudo', exact: true })).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho);
     for (const tema of ['claro', 'oscuro'] as const) {
       const boton = page.getByRole('button', { name: `Cambiar a modo ${tema}` });
-      if (await boton.count()) await boton.click();
+      if (await boton.count()) {
+        await boton.click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', tema === 'oscuro' ? 'dark' : 'light');
+      }
+      await expect(page.locator('main')).not.toContainText('Cargando');
+      await expect(page.getByRole('heading', { name: 'Configuración de Fudo', exact: true })).toBeVisible();
+      await expect(page.locator('form[data-medio="Efectivo mostrador"]')).toContainText('Frena 3 ventas en 2 días');
+      await expect(page.getByRole('button', { name: 'Guardando…' })).toHaveCount(0);
       await page.screenshot({ path: info.outputPath(`config-fudo-${nombre}-${tema}.png`), animations: 'disabled', fullPage: true });
     }
   }
