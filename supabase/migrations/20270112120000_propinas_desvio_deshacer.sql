@@ -47,6 +47,7 @@ language sql stable set search_path = '' as $$
   select case
     when p_venta.asiento_id is not null then 'ya está confirmada'
     when p_venta.fudo_tipo is distinct from 'venta' or p_venta.sentido = 'salida' or p_venta.descartada then 'está anulada o descartada'
+    when p_venta.requiere_ia then 'figura eliminada o anulada en Fudo y sigue en revisión: revisala aparte'
     when coalesce(p_venta.fudo_propina, 0) <= 0 then 'no tiene propina'
     when coalesce((p_venta.fudo_detalle->>'propina_fudo_revisada')::boolean, false) then 'ya tiene la propina revisada'
     when not exists (
@@ -60,6 +61,12 @@ language sql stable set search_path = '' as $$
           or (m.nombre ~* 'mercado[\s._-]*pago' and c.rol is distinct from 'caja'
             and coalesce(c.tipo_cuenta, '') not in ('plataforma_delivery', 'pasarela_cobro')))
     ) then 'no se cobró por Mercado Pago'
+    -- Una anulación que una persona descartó no cuenta: la venta sigue vigente. La de un día que dio cero sí.
+    when exists (
+      select 1 from public.propuestas x where x.libro_id = p_venta.libro_id and x.fudo_venta_id = p_venta.fudo_venta_id
+        and x.fudo_tipo = 'anulacion' and x.medio_pago_id = p_venta.medio_pago_id
+        and (not x.descartada or x.motivo_descarte = 'neto_cero_del_dia')
+    ) then 'tiene su anulación en otro renglón: revisala aparte'
     when exists (
       select 1 from public.propuestas o where o.libro_id = p_venta.libro_id and o.fudo_venta_id = p_venta.fudo_venta_id
         and o.fudo_tipo in ('venta', 'anulacion', 'consumo_interno')
@@ -160,6 +167,9 @@ begin
     end if;
     raise insufficient_privilege using constraint = 'resumen_huella_solo_persona',
       message = 'Confirmar el día tal como se lo vio en pantalla es de una persona: un asistente confirma sin «huella_esperada».';
+  end if;
+  if auth.jwt()->>'actor_tipo' = 'ia' then -- El permiso del agente se bloquea antes que el libro, como en el resumen.
+    perform finperz_privado.exigir_permiso_resumen_agente(p_libro);
   end if;
   select sujeto_id into v_sujeto from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver');
   if not found then raise no_data_found; end if;

@@ -216,6 +216,64 @@ test('1: una venta que no corresponde rechaza todas y la nombra; si cambiaron, t
   }, PROPINAS, "if v_alcance->>'huella' is distinct from p_datos->>'huella_esperada' then", 'if false then');
 });
 
+// Las dos puertas: la consulta no la ofrece y el comando la rechaza nombrándola. Cada una con su control.
+const apartadas: [string, Venta[], string, string][] = [
+  ['eliminada en Fudo y en revisión', [{ dia: 2, medio: 'QR', propina: '500', revision: true }],
+    'figura eliminada o anulada en Fudo', 'when p_venta.requiere_ia then'],
+  ['con su anulación en otro renglón', [{ dia: 2, medio: 'QR', propina: '500', id: 'ANULADA' }, { dia: 3, medio: 'QR', id: 'ANULADA', anula: true }],
+    'tiene su anulación en otro renglón', "when exists (\n      select 1 from public.propuestas x where"],
+];
+test.each(apartadas)('1: la propina de una venta %s no se responde en grupo', async (_, ventas, motivo, condicion) => {
+  const armar = async (tx: Tx) => {
+    const { libro } = await preparar(tx);
+    await importar(tx, libro, [...cincoQr, ...ventas]);
+    return { libro, ids: (await ventasDe(tx, libro)).slice(0, 6).map((v) => v.id) };
+  };
+  const sinCondicion = condicion.startsWith('when exists') ? condicion.replace(/where$/, 'where false and') : 'when false then';
+  await conControl(async (tx) => {
+    const { libro, ids } = await armar(tx);
+    expect((await mirarPropinas(tx, libro)).ventas.map((v) => v.id)).toEqual(ids.slice(0, 5));
+    expect(await mirarPropinas(tx, libro, ids)).toMatchObject({ cantidad: 5, propinas_centavos: '1500' });
+  }, MOTIVO, condicion, sinCondicion);
+  await conControl(async (tx) => {
+    const { libro, ids } = await armar(tx);
+    await rechaza(tx, (sp) => responder(sp, libro, ids, 'si'), { constraint_name: 'propinas_fudo_venta_no_corresponde',
+      message: expect.stringMatching(new RegExp(`línea 7 del 02/11/2026 ${motivo}`)) });
+    expect((await ventasDe(tx, libro)).some((v) => v.revisada)).toBe(false);
+    expect(await tx`select 1 from public.respuestas_propina_fudo where libro_id = ${libro}`).toHaveLength(0);
+  }, MOTIVO, condicion, sinCondicion);
+});
+
+test('1: una anulación ajena o descartada por una persona no le quita la propina a una venta vigente', async () => {
+  await conControl(async (tx) => {
+    const { libro } = await preparar(tx);
+    await importar(tx, libro, [
+      { dia: 2, medio: 'QR', propina: '500', id: 'VIGENTE' }, { dia: 2, medio: 'QR', id: 'OTRA', anula: true },
+      { dia: 3, medio: 'QR', id: 'VIGENTE', anula: true, revision: true },
+    ]);
+    const [vigente, , anulacion] = await ventasDe(tx, libro);
+    // Mientras nadie resuelva la anulación, la venta se revisa aparte.
+    expect((await mirarPropinas(tx, libro)).cantidad).toBe(0);
+    await comando(tx, 'resolver_venta_fudo', { libro_id: libro, propuesta_id: anulacion.id, decision: 'no_fue_venta' });
+    // El mismo número en otra fuente de Fudo (movimientos de caja) y en otro libro.
+    await comando(tx, 'importar_fudo', { libro_id: libro, formato: 'fudo_movimientos_caja', nombre_archivo: 'caja-ejemplo.xlsx',
+      huella: randomBytes(32).toString('hex'), filas: [{ linea: 2, fecha: fecha(2), concepto: 'Egreso Ejemplo', sentido: 'salida', importe: '500',
+        propina: '0', medio_pago: 'QR', tipo_movimiento: 'movimiento_caja', venta_id: 'VIGENTE', canal_origen: null,
+        detalle: { comentario: 'Egreso Ejemplo' }, requiere_ia: false }] });
+    const [{ n }] = await tx`select count(*)::int as n from public.propuestas p join public.propuestas v on v.id = ${vigente.id}
+      where p.fudo_tipo = 'movimiento_caja' and p.fudo_venta_id = v.fudo_venta_id and p.medio_pago_id = v.medio_pago_id`;
+    expect(n).toBe(1);
+    const ajeno = await preparar(tx, lector.id);
+    await importar(tx, ajeno.libro, [{ dia: 2, medio: 'QR', id: 'VIGENTE', anula: true }]);
+    await persona(tx);
+    expect((await mirarPropinas(tx, libro)).ventas.map((v) => v.id)).toEqual([vigente.id]);
+    expect((await responder(tx, libro, [vigente.id], 'si')).respuesta).toMatchObject({ ventas: 1, propinas_centavos: '500' });
+  }, MOTIVO, `x.libro_id = p_venta.libro_id and x.fudo_venta_id = p_venta.fudo_venta_id
+        and x.fudo_tipo = 'anulacion' and x.medio_pago_id = p_venta.medio_pago_id`, "x.fudo_venta_id = p_venta.fudo_venta_id and x.fudo_tipo = 'anulacion'",
+  ['x.fudo_venta_id = p_venta.fudo_venta_id', 'true'],
+  ["x.fudo_tipo = 'anulacion'", "x.id <> p_venta.id"], ["(not x.descartada or x.motivo_descarte = 'neto_cero_del_dia')", 'true']);
+});
+
 test('2: de trece ventas se confirman doce; la resuelta va en un complementario y el día suma 39.000', async () => {
   const trece: Venta[] = [...Array.from({ length: 12 }, () => ({ dia: 2, importe: '300000' })), { dia: 2, importe: '300000', revision: true }];
   await conControl(async (tx) => {
