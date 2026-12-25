@@ -450,7 +450,25 @@ const datosComando = {
       saldo_centavos: z.string().regex(/^-?\d{1,18}$/).nullable(),
     })).min(1).max(5000),
   }),
-  descartar_propina_mp: z.strictObject({ libro_id: identificador, propuesta_id: identificador }),
+  descartar_propina_mp: z.strictObject({
+    libro_id: identificador, propuesta_id: identificador,
+    respuesta: z.enum(['era_venta', 'era_otra_cosa', 'no_se']),
+    cuenta_id: identificador.optional(),
+  }).superRefine((datos, ctx) => {
+    if (datos.respuesta === 'era_otra_cosa' && !datos.cuenta_id) {
+      ctx.addIssue({ code: 'custom', path: ['cuenta_id'], message: 'elegí la cuenta a la que corresponde' });
+    }
+    if (datos.respuesta !== 'era_otra_cosa' && datos.cuenta_id) {
+      ctx.addIssue({ code: 'custom', path: ['cuenta_id'], message: 'solo se indica cuando era otra cosa' });
+    }
+  }),
+  confirmar_lote_propinas_mp: z.strictObject({
+    libro_id: identificador,
+    movimientos: z.array(identificador).min(1).max(500),
+    huella: z.string().regex(/^[0-9a-f]{32}$/, 'tiene que ser la huella del grupo que se mostró'),
+  }).refine((datos) => new Set(datos.movimientos).size === datos.movimientos.length, {
+    path: ['movimientos'], message: 'no repitas una propina',
+  }),
   importar_ventas_mp: z.strictObject({
     libro_id: identificador,
     billetera_id: identificador,
@@ -701,13 +719,14 @@ function traducirErrorDb(
       || comando === 'guardar_tablero_inicio' || comando === 'guardar_menu_empresa'
       || comando === 'guardar_y_confirmar_lote_planilla'
       || comando === 'crear_sucursal' || comando === 'actualizar_sucursal' || comando === 'crear_turno' || comando === 'actualizar_turno' || comando === 'configurar_mapeo_caja_fudo'
-      || comando === 'confirmar_resumenes_ventas_fudo_lote' || comando === 'confirmar_lote_fudo'
+      || comando === 'confirmar_resumenes_ventas_fudo_lote' || comando === 'confirmar_lote_fudo' || comando === 'confirmar_lote_propinas_mp'
       || comando === 'registrar_arqueo_caja' || comando === 'importar_planilla' || comando === 'confirmar_lote_planilla'
       || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
     if (comando === 'reclasificar_dimension_renglon') throw new ErrorOperacion('no_encontrado', 'No se encontró el renglón en el libro.');
-    if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas' || comando === 'descartar_propuesta_planilla') {
+    if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas' || comando === 'descartar_propuesta_planilla'
+      || comando === 'descartar_propina_mp') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró la propuesta en el libro.');
     }
     const entidad = comando === 'cambiar_permisos_contador' ? 'la membresía'
@@ -3296,6 +3315,35 @@ export function listarMovimientosMp(usuario: ActorOperacion, id: string) {
       order by fecha, id
     `.execute(tx);
     return resultado.rows;
+  });
+}
+
+export type LotePropinasMp = Readonly<{
+  elegibles: {
+    propuesta_id: string; movimiento_id: string; operacion_mp_id: string; fecha: string;
+    importe_centavos: string; concepto: string; contrapartida_id: string; venta_pasarela_id: string;
+  }[];
+  cantidad: number;
+  total_centavos: string;
+  fuera: {
+    propuesta_id: string | null; movimiento_id: string; operacion_mp_id: string; fecha: string;
+    importe_centavos: string; motivo: string;
+  }[];
+  huella: string;
+}>;
+
+export function consultarLotePropinasMp(usuario: ActorOperacion, id: string): Promise<LotePropinasMp> {
+  const libroId = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const resultado = await sql<{ lote: LotePropinasMp }>`
+      select public.consultar_lote_propinas_mp(${libroId}::uuid) as lote
+    `.execute(tx);
+    return resultado.rows[0].lote;
+  }).catch((error) => {
+    if (error instanceof Error && 'code' in error && error.code === 'P0002') {
+      throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    }
+    throw error;
   });
 }
 
