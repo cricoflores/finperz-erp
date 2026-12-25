@@ -647,6 +647,14 @@ const datosComando = {
       .transform((cuit) => cuit.replaceAll('-', '')),
   }),
   cambiar_condicion_fiscal: condicionFiscal.extend({ sujeto_id: identificador }),
+  cargar_condicion_fiscal_anterior: condicionFiscal.extend({
+    sujeto_id: identificador,
+    primera_desde: z.iso.date(),
+  }).superRefine((datos, ctx) => {
+    if (datos.condicion === 'monotributo' && (datos.categoria === null || !/^[A-K]$/.test(datos.categoria))) {
+      ctx.addIssue({ code: 'custom', path: ['categoria'], message: 'elegí la categoría del monotributo, de la A a la K.' });
+    }
+  }),
   invitar_contador: z.object({ sujeto_id: identificador, correo: z.email().max(254).trim().toLowerCase() }),
   aceptar_invitacion: z.object({ invitacion_id: identificador }),
   cambiar_permisos_contador: z.object({ sujeto_id: identificador, usuario_id: identificador, permisos: z.array(permiso).max(3) }),
@@ -717,6 +725,7 @@ function traducirErrorDb(
       || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro' || comando === 'adelantar_fecha_arranque'
       || comando === 'corregir_descalce_espejo'
       || comando === 'fijar_fecha_arranque' || comando === 'importar_productos_fudo'
+      || comando === 'cargar_condicion_fiscal_anterior'
       || comando === 'costear_venta_fudo' || comando === 'importar_ventas_mp' || comando === 'fijar_tolerancia_desvio_mp'
       || comando === 'guardar_tablero_inicio' || comando === 'guardar_menu_empresa'
       || comando === 'guardar_y_confirmar_lote_planilla'
@@ -841,6 +850,21 @@ export function consultarSujeto(usuario: ActorOperacion, id: string, enFecha: st
       .select(['m.usuario_id', 'm.rol', 'm.permisos', 'i.id as invitacion_id', 'i.correo'])
       .where('m.sujeto_id', '=', sujetoId).orderBy('m.usuario_id').execute();
     return { ...sujeto, libros, condicion_fiscal: condicion ?? null, membresias };
+  });
+}
+
+export type CondicionFiscalHistorial = { condicion: string; categoria: string | null; desde: string; hasta: string | null };
+
+/** Historia fiscal ordenada del contribuyente de un negocio; la seguridad por fila alcanza para leerla. */
+export function consultarCondicionesFiscales(usuario: ActorOperacion, id: string): Promise<CondicionFiscalHistorial[]> {
+  const sujetoId = validar(identificador, id, 'sujeto_id');
+  return comoUsuario(usuario, async (tx) => {
+    const sujeto = await tx.selectFrom('sujetos').select(['contribuyente_id']).where('id', '=', sujetoId).executeTakeFirst();
+    if (!sujeto) throw new ErrorOperacion('no_encontrado', 'No se encontró el sujeto.');
+    if (sujeto.contribuyente_id === null) return [];
+    return tx.selectFrom('condiciones_fiscales').select([
+      'condicion', 'categoria', sql<string>`desde::text`.as('desde'), sql<string | null>`hasta::text`.as('hasta'),
+    ]).where('contribuyente_id', '=', sujeto.contribuyente_id).orderBy('desde').execute();
   });
 }
 
