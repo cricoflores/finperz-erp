@@ -222,8 +222,9 @@ test('con el libro del negocio abierto, o con todos sus asientos revertidos, la 
     const id = await cargar(tx, m);
     await rechaza(tx, (sp) => revertir(sp, id), NO);
   }, (tx) => cambiar(tx, FECHA, SIN_ASIENTOS, ''), PASA);
-  // «Inversión inicial en…», creada al activar «Mis finanzas» con el negocio ya abierto, también se guarda como manual de una persona.
+  // «Inversión inicial en…», creada al activar «Mis finanzas» con el negocio ya abierto, se guardaba hasta #409 como manual de una persona.
   await falsoSinProteccion(async (tx) => {
+    await cambiar(tx, 'finperz_privado.asegurar_cuentas_espejo_negocio(uuid,uuid)', "'proceso',", "'persona',");
     await fijarHoy(tx, '2026-09-20');
     await abrir(tx);
     const m = await personal(tx, base, true);
@@ -371,7 +372,7 @@ test('una carga a mano anterior a la apertura, compensada o revertida, no le pon
       expect(mis_finanzas.map((x) => x.fecha)).toEqual([INICIO, INICIO, INICIO]);
       expect(await Promise.all([m.inversion, m.prestamo, m.deuda].map((c) => saldo(tx, c, '2026-08-31')))).toEqual([0, 0, 0]);
       expect([await saldo(tx, m.inversion), await saldo(tx, m.prestamo), await saldo(tx, m.deuda)]).toEqual([359_000, 40_000, 15_000]);
-    }, (tx) => cambiar(tx, AJUSTE, "a.actor_tipo = 'proceso' or", 'true or'), /2026-08-10/);
+    }, (tx) => cambiar(tx, AJUSTE, 'and finperz_privado.es_asiento_sistema_espejo(a, p_cuenta.negocio_id, p.rol)', ''), /2026-08-10/);
   }
 }, 90_000);
 
@@ -383,7 +384,7 @@ test('después de abrir, un «Ajuste de…» escrito a mano tampoco fija la fech
     await abrir(tx);
     await forzar(tx, () => tx`update public.asientos set registrado_en = now() + interval '1 minute' where id = ${id}`);
     expect(await tx`select finperz_privado.fecha_ajuste_espejo(c, 'inversion_negocios')::text as fecha from public.cuentas c where id = ${m.inversion}`).toEqual([{ fecha: INICIO }]);
-  }, (tx) => cambiar(tx, AJUSTE, "a.motivo not like 'Ajuste de %' and", ''), /to deeply equal/);
+  }, (tx) => cambiar(tx, AJUSTE, 'and finperz_privado.es_asiento_sistema_espejo(a, p_cuenta.negocio_id, p.rol)', ''), /to deeply equal/);
 }, 60_000);
 
 test('si el control del mes rechaza por otra regla, ese rechazo sale sin cambios', async () => {
