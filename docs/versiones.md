@@ -4,6 +4,15 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.12 — 25/12/2026
+
+Inversión en Mis finanzas: antes → después, confirmación y avisos (ficha #374, PR #406).
+
+### Mis finanzas
+- La pantalla muestra la inversión del negocio antes y después, con la fecha del asiento y la contrapartida. Solo la persona titular la ve y la confirma; no se registra nada hasta marcar la casilla y confirmar.
+- Si el capital del negocio queda negativo, lo avisa y deja registrar la inversión igual. Si hay una diferencia que no se corrige sola, muestra los importes y el detalle sin botón de corrección.
+- Al confirmar se ve el resultado y «Cómo quedó tu patrimonio»: cuentas en pesos, «Total en pesos» y, cuando cierra, patrimonio inicial + ganancias de negocios.
+
 ## 0.0.11 — 25/12/2026
 
 Bandeja de ventas de Fudo agrupada por día, elegir días y confirmar en lote (ficha #368).
