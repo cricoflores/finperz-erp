@@ -126,3 +126,35 @@ test('R1.1 (#364) · el dueño ve el botón también con bloqueos, confirma, des
   await page.getByRole('button', { name: 'Volver al cierre del mes' }).click();
   await expect(page.getByRole('button', { name: 'Cerrar septiembre' })).toBeVisible();
 });
+
+test('R1.1 (#364) · si el pedido cambió, avisa, actualiza los datos y descarta el nuevo', async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const contador = await cuentaInventada('Contador Ejemplo');
+  const { autorizacion, libro, septiembre } = await preparar(page, contador.email);
+  const operar = async (ruta: string, datos: object) => {
+    const respuesta = await page.request.post(ruta, {
+      headers: { ...autorizacion, 'Idempotency-Key': randomUUID() }, data: datos,
+    });
+    expect(respuesta.ok(), ruta + ' ' + (respuesta.ok() ? '' : await respuesta.text())).toBe(true);
+    return respuesta.json();
+  };
+  await page.goto(`/cierre?libro=${libro}&mes=2026-09`);
+  await expect(page.getByRole('button', { name: 'Descartar cierre preparado' })).toBeVisible();
+  expect(await operar(`/api/v1/libros/${libro}/periodos/2026-09/descartar`, { pedido_id: septiembre }))
+    .toMatchObject({ descartado: true });
+  const nuevo = await operar('/app/operaciones/preparar_cierre', { libro_id: libro, mes: '2026-09', resultado_control: 'ok' });
+  expect(nuevo.id).not.toBe(septiembre);
+
+  await page.getByRole('button', { name: 'Descartar cierre preparado' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Descartar cierre preparado' }).click();
+  await expect(page.locator('p.error[role="alert"]')).toHaveText('El pedido de cierre cambió. Mirá el mes de nuevo antes de descartarlo.');
+  await expect(page.getByRole('button', { name: 'Descartar cierre preparado' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Descartar cierre preparado' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Descartar cierre preparado' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Descartar cierre preparado' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Descartaste el cierre preparado de septiembre' })).toBeVisible();
+  expect(await (await page.request.get(`/api/v1/libros/${libro}/periodos/2026-09`, { headers: autorizacion })).json())
+    .toMatchObject({ estado: 'abierto' });
+  await page.screenshot({ path: info.outputPath('364-pedido-cambiado.png'), animations: 'disabled', fullPage: true });
+});

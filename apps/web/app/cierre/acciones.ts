@@ -50,6 +50,8 @@ export async function confirmarElCierre(id: string, clave: string, factorId: str
   return respuesta;
 }
 
+const MENSAJE_PEDIDO_CIERRE_CAMBIADO = 'El pedido de cierre cambió. Mirá el mes de nuevo antes de descartarlo.';
+
 export async function descartarElCierre(libro: string, mes: string, pedido: string, clave: string) {
   const respuesta = await conPersona((persona) => descartarCierrePreparado(persona, clave, {
     libro_id: libro, mes, pedido_id: pedido,
@@ -57,6 +59,9 @@ export async function descartarElCierre(libro: string, mes: string, pedido: stri
   if (respuesta.ok) {
     revalidatePath('/');
     revalidatePath('/cierre');
+    revalidatePath('/configuracion/inicio-libro');
+  } else if (respuesta.error === MENSAJE_PEDIDO_CIERRE_CAMBIADO) {
+    return { ...respuesta, pedidoCambiado: true as const };
   }
   return respuesta;
 }

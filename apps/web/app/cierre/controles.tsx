@@ -2,11 +2,13 @@
 
 import type { ControlesCierreFudo, RespuestaDescarteCierre } from '@finperz/motor';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { CamposActivos } from '../campos-activos';
 import { formatearCentavos, nombreMes } from '../formato-dinero';
 import { confirmarElCierre, dejarListoElCierre, descartarElCierre, verificarControl } from './acciones';
+import { claveDeDescarte, type IntentoDescarte } from './descarte';
 
 const controles = [
   ['caja', 'Caja del libro contra Fudo, día por día'],
@@ -80,8 +82,9 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, es
   const [resultado, setResultado] = useState<RespuestaDescarteCierre | null>(null);
   const [error, setError] = useState('');
   const [aprobado, setAprobado] = useState(cerrado);
+  const router = useRouter();
   const dialogoDescarte = useRef<HTMLDialogElement>(null);
-  const claveDescarte = useRef<string | null>(null);
+  const claveDescarte = useRef<IntentoDescarte | null>(null);
   const mesTexto = nombreMes(mes).split(' ')[0];
   const tituloMes = mesTexto[0].toUpperCase() + mesTexto.slice(1);
   const filtros = new URLSearchParams({ libro, mes });
@@ -90,6 +93,12 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, es
     const dialogo = dialogoDescarte.current;
     if (confirmando && dialogo && !dialogo.open) dialogo.showModal();
   }, [confirmando]);
+
+  useEffect(() => {
+    setPreparadoId(pedidoInicial);
+    setPedido(!mesAnteriorPendiente && !faltaStock ? pedidoInicial : undefined);
+    claveDescarte.current = null;
+  }, [pedidoInicial, mesAnteriorPendiente, faltaStock]);
 
   async function correrControles() {
     setRevisando(true);
@@ -154,11 +163,18 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, es
     setDescartando(true);
     setError('');
     try {
-      const clave = claveDescarte.current ??= crypto.randomUUID();
-      const respuesta = await descartarElCierre(libro, mes, preparadoId, clave);
+      const intento = claveDeDescarte(claveDescarte.current, preparadoId, () => crypto.randomUUID());
+      claveDescarte.current = intento;
+      const respuesta = await descartarElCierre(libro, mes, preparadoId, intento.clave);
       if (!respuesta.ok) {
         setConfirmando(false);
         setError(respuesta.error);
+        if ('pedidoCambiado' in respuesta && respuesta.pedidoCambiado) {
+          claveDescarte.current = null;
+          setPedido(undefined);
+          setPreparadoId(undefined);
+          router.refresh();
+        }
         return;
       }
       claveDescarte.current = null;

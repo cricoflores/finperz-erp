@@ -18,6 +18,9 @@ begin
   if p_mes is null or extract(day from p_mes) <> 1 then
     raise sqlstate 'FZ400' using message = 'mes: indicá un mes válido.';
   end if;
+  if p_pedido is null then
+    raise sqlstate 'FZ400' using message = 'pedido_id: indicá un pedido de cierre válido.';
+  end if;
 
   -- Primero el libro, como la aprobación y la preparación; después el pedido.
   select * into v_libro from public.libros
@@ -42,7 +45,7 @@ begin
     raise sqlstate 'FZ409' using constraint = 'periodos_cerrados_inmutables',
       message = 'El período está cerrado.';
   end if;
-  if v_periodo.id <> p_pedido then
+  if v_periodo.id is distinct from p_pedido then
     raise sqlstate 'FZ409' using constraint = 'periodo_cierre_otro_pedido',
       message = 'El pedido de cierre cambió. Mirá el mes de nuevo antes de descartarlo.';
   end if;

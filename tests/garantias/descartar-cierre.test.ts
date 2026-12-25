@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { POST as descartarPorApi } from '../../apps/web/app/api/v1/libros/[id]/periodos/[mes]/descartar/route';
+import { claveDeDescarte } from '../../apps/web/app/cierre/descarte';
 import { fudoCierreEjemplo, estructuraCierreEjemplo } from '../../fixtures/fudo-cierre-ejemplo';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import {
@@ -123,6 +124,46 @@ test('ejemplo: inicio 16/09 y septiembre preparado; el dueño lo descarta sin to
     libro_id: b.libro, fecha_arranque: '2026-09-01', confirma_condicion_desde_arranque: true,
     saldos: [{ fila: 'caja', centavos: '100000' }], stock: { modo: 'total', total_centavos: '100000' },
   })).toMatchObject({ fecha_arranque: '2026-09-01' });
+});
+
+async function cambiarFuncion(tx: TransaccionPrueba, firma: string, anterior: string, nuevo: string) {
+  const [{ definicion }] = await tx<{ definicion: string }[]>`select pg_get_functiondef(${firma}::regprocedure) as definicion`;
+  expect(definicion.split(anterior), firma).toHaveLength(2);
+  await tx.unsafe(definicion.replace(anterior, nuevo));
+}
+
+test('un pedido nulo se rechaza con FZ400 y no descarta, con control negativo', async () => {
+  const b = await crearLibro();
+  const pedido = await preparar(b);
+  const datos = { libro_id: b.libro, mes: '2026-09-01', pedido_id: null };
+  const intento = async (tx: TransaccionPrueba) => {
+    await comoUsuarioSQL(tx, b.sesion.id, { actor_tipo: 'persona', canal: 'api' });
+    return tx.savepoint((sp) => sp<{ respuesta: unknown }[]>`select respuesta from public.ejecutar_comando(
+      ${randomUUID()}::uuid, 'descartar_cierre_preparado', ${JSON.stringify(datos)}::text::jsonb)`);
+  };
+  await enTransaccionDePrueba((tx) => expect(intento(tx)).rejects.toMatchObject({ code: 'FZ400' }));
+  expect(await consultarPeriodo(b.persona, b.libro, '2026-09')).toMatchObject({ id: pedido.id, estado: 'listo_para_cerrar' });
+  expect(await conPostgres((bd) => bd`select count(*)::int as n from public.auditoria
+    where sujeto_id = ${b.sujeto} and accion = 'descartar_cierre_preparado'`)).toEqual([{ n: 0 }]);
+
+  // Control negativo: sin el chequeo de nulo y comparando con <>, el pedido nulo borraba el período.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.descartar_cierre_preparado(uuid,date,uuid)',
+      'if p_pedido is null then', 'if false then');
+    await cambiarFuncion(tx, 'finperz_privado.descartar_cierre_preparado(uuid,date,uuid)',
+      'if v_periodo.id is distinct from p_pedido then', 'if v_periodo.id <> p_pedido then');
+    await intento(tx);
+    expect(await tx`select id from public.periodos where id = ${pedido.id}`).toEqual([]);
+  });
+});
+
+test('la clave del descarte queda atada al pedido: se conserva al reintentar y se renueva si cambia', () => {
+  const nueva = () => randomUUID();
+  const primero = claveDeDescarte(null, 'pedido-1', nueva);
+  expect(claveDeDescarte(primero, 'pedido-1', nueva)).toBe(primero);
+  const cambiado = claveDeDescarte(primero, 'pedido-2', nueva);
+  expect(cambiado.pedidoId).toBe('pedido-2');
+  expect(cambiado.clave).not.toBe(primero.clave);
 });
 
 test('un mes aprobado se rechaza al descartar y también con un borrado directo en la base', async () => {
