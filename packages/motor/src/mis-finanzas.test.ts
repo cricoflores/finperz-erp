@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  componerPatrimonio,
   evaluarEstadoPresupuesto,
   interpretarTextoChatPersonal,
   parsearImportePesosACentavos,
@@ -40,6 +41,29 @@ describe('R1b (#92) · lógica pura de Mis finanzas', () => {
       restanteCentavos: -100n,
       porcentajeEntero: 100,
     });
+  });
+
+  test('componerPatrimonio suma activos, resta pasivos en pesos y oculta la línea de control si no cierra', () => {
+    const cuentas = [
+      { nombre: 'Efectivo', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS', saldo_debe_menos_haber: '-2000000' },
+      { nombre: 'Inversión en Café Ejemplo', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS', saldo_debe_menos_haber: '44400000' },
+      { nombre: 'Visa Inventada', tipo: 'pasivo', naturaleza: 'acreedora', moneda: 'ARS', saldo_debe_menos_haber: '-1000000' },
+      { nombre: 'Cuenta vacía', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS', saldo_debe_menos_haber: '0' },
+      { nombre: 'Banco en dólares', tipo: 'activo', naturaleza: 'deudora', moneda: 'USD', saldo_debe_menos_haber: '500000' },
+      { nombre: 'Ganancias de negocios', tipo: 'ingreso', naturaleza: 'acreedora', moneda: 'ARS', saldo_debe_menos_haber: '-500000' },
+    ];
+    expect(componerPatrimonio(cuentas, 41400000n, 0n)).toEqual({
+      filas: [
+        { nombre: 'Efectivo', valor_centavos: '-2000000' },
+        { nombre: 'Inversión en Café Ejemplo', valor_centavos: '44400000' },
+        { nombre: 'Visa Inventada', valor_centavos: '-1000000' },
+      ],
+      total_centavos: '41400000',
+      patrimonio_inicial_centavos: '41400000',
+      ganancias_negocios_centavos: '0',
+      mostrar_control: true,
+    });
+    expect(componerPatrimonio(cuentas, 41400000n, 1000000n).mostrar_control).toBe(false);
   });
 
   test('interpretarTextoChatPersonal propone categoría y medio de pago de forma determinista (G8)', () => {
