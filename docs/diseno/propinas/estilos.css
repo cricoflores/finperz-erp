@@ -2628,7 +2628,8 @@ button.menu-subitem {
   font: 500 13.5px/19px var(--font-sans);
 }
 .pr-campo textarea,
-.pr-campo select {
+.pr-campo select,
+.pr-campo input[type="text"] {
   inline-size: 100%;
   min-block-size: 44px;
   padding: 10px 12px;
@@ -3139,7 +3140,7 @@ button.menu-subitem {
   .pr-grupo-pie .btn,
   .pr-confirmar .acciones-resultado .btn { flex: 1 1 100%; }
   .pr-grupo-pie .ayuda { max-inline-size: none; }
-  .pr-campo textarea, .pr-campo select { font-size: 16px; }
+  .pr-campo textarea, .pr-campo select, .pr-campo input[type="text"] { font-size: 16px; }
   .pr-acciones-form .enlace-boton { order: 3; }
 }
 @media (max-width: 380px) {
@@ -3158,3 +3159,6 @@ button.menu-subitem {
 /* Corrección de la 2.ª ronda · Fudo y ajustes */
 .pr-saldo-caja > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-inline-size: 0; }
 .bf-otras-lista li > .pr-otras-acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; }
+
+/* Variantes de resultado de Fudo (#385) */
+.pr-40-variante { display: contents; }
