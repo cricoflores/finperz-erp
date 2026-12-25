@@ -131,7 +131,7 @@ async function escenario(tx: TransaccionPrueba) {
     ...LIMPIOS.slice(0, 4).map((fecha, i) => ({ fecha, importe: String(10000 + i * 100), ventaId: `L-${i}` })),
     { fecha: LIMPIOS[4], importe: '10000', ventaId: 'L-4' },
     { fecha: LIMPIOS[4], importe: '2000', sentido: 'salida', tipo: 'anulacion', ventaId: 'L-4-A' },
-    { fecha: OBSERVADOS[0], importe: '10000', propina: '1000', ventaId: 'O-PROPINA' },
+    { fecha: OBSERVADOS[0], importe: '10000', medio: 'Mercado Pago QR', propina: '1000', ventaId: 'O-PROPINA' },
     { fecha: OBSERVADOS[1], importe: '5000', medio: 'Billetera Nueva Ejemplo', ventaId: 'O-MEDIO' },
     { fecha: OBSERVADOS[2], importe: '7000', requiereIa: true, ventaId: 'O-IA' },
     { fecha: OBSERVADOS[3], importe: '10000', medio: 'Mercado Pago QR', ventaId: 'O-DESVIO' },
@@ -150,6 +150,9 @@ test('Criterio 1, 2 y 5: confirma los 5 días limpios en lote, deja 4 observados
   await enTransaccionDePrueba(async (tx) => {
     const n = await escenario(tx);
     expect(await consultarLote(tx, n.libro)).toEqual({ mes: '2026-11', elegibles: LIMPIOS, observados: OBSERVADOS });
+    // El 09/11 queda observado por su propina y por nada más.
+    const [{ dias }] = await tx`select public.consultar_alcance_lote_fudo(${n.libro}::uuid, '2026-11-01'::date)->'dias' as dias`;
+    expect(dias.find((d: { fecha: string }) => d.fecha === OBSERVADOS[0]).motivos).toEqual(['propina_sin_revisar']);
 
     const clave = randomUUID();
     const r1 = await comando(tx, 'confirmar_resumenes_ventas_fudo_lote', { libro_id: n.libro, mes: '2026-11' }, clave);

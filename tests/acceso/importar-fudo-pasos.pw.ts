@@ -143,7 +143,7 @@ test('310 · Recorre los tres pasos, resume y lleva a la bandeja sin asentar nad
   await expect(cifra(page, 'propinas detectadas')).toHaveText(/^\$\s400,00$/);
   await expect(resultado(page)).toContainText('Faltan asignar medios de pago: Billetera Nueva Ejemplo.');
   await expect(resultado(page)).toContainText('Esas ventas no se pueden confirmar en la bandeja y el control del cierre queda en Esperando hasta asignarlos.');
-  await expect(resultado(page).getByRole('link', { name: 'Ir a Medios de pago' })).toHaveAttribute('href', `/configuracion/medios-pago?libro=${libro}`);
+  await expect(resultado(page).getByRole('link', { name: 'Ir a Configuración de Fudo' })).toHaveAttribute('href', `/configuracion/fudo?libro=${libro}`);
   await expect(page.getByText('Nada se anota en el libro diario hasta confirmarlo en la bandeja.')).toHaveCount(1);
   await revisar(page, info, '02-ventas-resultado');
   await expect(bandeja(40), 'El menú muestra lo importado sin recargar.').toBeVisible();
@@ -169,7 +169,7 @@ test('310 · Recorre los tres pasos, resume y lleva a la bandeja sin asentar nad
   await expect(filas(page)).toHaveText([/Hecho\s*40 propuestas/, /Hecho\s*8 propuestas/, /Hecho\s*1 propuesta$/]);
   await expect(page.locator('.fudo-total-cifra')).toHaveText('49 propuestas nuevas por confirmar');
   await expect(falta(page).getByRole('listitem')).toHaveText([
-    /^Medios de pago sin asignar: Billetera Nueva Ejemplo\. Hasta asignarlos, no se pueden confirmar las propuestas que los usan y, si son ventas, el control del cierre queda en Esperando\./,
+    /^Medios sin asignar: Billetera Nueva Ejemplo\. Hasta asignarlos, no se pueden confirmar las propuestas que los usan y, si son ventas, el control del cierre queda en Esperando\./,
     /^Propinas por confirmar: \$\s400,00 \(no se asientan\)\.$/, 'Revisá y confirmá el resto en la bandeja.',
   ]);
   await revisar(page, info, '07-resumen');

@@ -1,7 +1,7 @@
 import {
-  aprobarCierre, comandosMisFinanzas, comandosProducto, comandosSalidaPersona, darBajaAgente, importarFudo, importarPlanilla, listarAgentes, otorgarPermisoAgente, renombrarAgente,
+  aprobarCierre, consultarDescalceEspejo, comandosMisFinanzas, comandosProducto, comandosSalidaPersona, darBajaAgente, importarFudo, importarPlanilla, listarAgentes, otorgarPermisoAgente, renombrarAgente,
   revertirResumenVentasFudo, revocarPermisoAgente, costearVentaFudo, consultarApertura, consultarAsiento, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarMayor, consultarMisFinanzas, consultarPendientesCierre,
-  consultarCuenta, consultarDesvioMp, consultarEstadoResultados, consultarInicioNegocio, consultarMenuEmpresa, consultarResultadoMes, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosGuardarMenuEmpresa, datosStockInicial,
+  consultarCuenta, consultarDesvioMp, consultarEstadoResultados, consultarInicioNegocio, consultarLotePropinasMp, consultarMenuEmpresa, consultarResultadoMes, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosGuardarMenuEmpresa, datosStockInicial,
   ejecutarComando, ErrorOperacion, fijarToleranciaDesvioMp, guardarMenuEmpresa, guardarTableroInicio, importarArchivo, importarMovimientosMp, importarProductosFudo, importarVentasMp, listarAsientos, listarBilleterasMp, listarCredencialesAsistente,
   listarCostosFudoPendientes, listarMovimientosMp, listarPersonasParaSalida, listarProductos, listarPropuestas, listarTiposCuenta, pedidoCatalogoFudo, pedidoCostoFudo,
   prepararCierre, proponerMovimientoPersonalPorChat, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
@@ -124,6 +124,9 @@ const operacionesMcp = {
   }),
     (actor, d, clave) => ejecutarComando(actor, 'fijar_fecha_arranque', clave, d), true),
   abrir_libro: operacion(datosApertura, (actor, d, clave) => ejecutarComando(actor, 'abrir_libro', clave, d), true),
+  consultar_descalce_espejo: operacion(z.strictObject(libro), (actor, d) => consultarDescalceEspejo(actor, d.libro_id)),
+  corregir_descalce_espejo: operacion(z.strictObject({ ...libro, huella: z.string() }),
+    (actor, d, clave) => ejecutarComando(actor, 'corregir_descalce_espejo', clave, d), true),
   convertir_en_agrupadora: operacion(z.object({}).passthrough(),
     (actor, d, clave) => ejecutarComando(actor, 'convertir_en_agrupadora', clave, d), true),
   confirmar_resumen_ventas_fudo: operacion(z.strictObject({ ...libro, fecha: z.iso.date() }),
@@ -148,8 +151,26 @@ const operacionesMcp = {
     (actor, d) => consultarDesvioMp(actor, d.libro_id, d.mes, d.billetera_id)),
   fijar_tolerancia_desvio_mp: operacion(z.strictObject({ ...libro, tolerancia_pesos: z.string() }),
     (actor, d, clave) => fijarToleranciaDesvioMp(actor, clave, d), true),
-  descartar_propina_mp: operacion(z.strictObject({ ...libro, propuesta_id: id }),
-    (actor, d, clave) => ejecutarComando(actor, 'descartar_propina_mp', clave, d), true),
+  descartar_propina_mp: operacion(z.strictObject({
+    ...libro, propuesta_id: id,
+    respuesta: z.enum(['era_venta', 'era_otra_cosa', 'no_se']),
+    cuenta_id: id.optional(),
+  }).superRefine((datos, ctx) => {
+    if (datos.respuesta === 'era_otra_cosa' && !datos.cuenta_id) {
+      ctx.addIssue({ code: 'custom', path: ['cuenta_id'], message: 'elegí la cuenta a la que corresponde' });
+    }
+    if (datos.respuesta !== 'era_otra_cosa' && datos.cuenta_id) {
+      ctx.addIssue({ code: 'custom', path: ['cuenta_id'], message: 'solo se indica cuando era otra cosa' });
+    }
+  }), (actor, d, clave) => ejecutarComando(actor, 'descartar_propina_mp', clave, d), true),
+  consultar_lote_propinas_mp: operacion(z.strictObject(libro),
+    (actor, d) => consultarLotePropinasMp(actor, d.libro_id)),
+  confirmar_lote_propinas_mp: operacion(z.strictObject({
+    ...libro, movimientos: z.array(id).min(1).max(500),
+    huella: z.string().regex(/^[0-9a-f]{32}$/, 'tiene que ser la huella del grupo que se mostró'),
+  }).refine((datos) => new Set(datos.movimientos).size === datos.movimientos.length, {
+    path: ['movimientos'], message: 'no repitas una propina',
+  }), (actor, d, clave) => ejecutarComando(actor, 'confirmar_lote_propinas_mp', clave, d), true),
   resolver_venta_fudo: operacion(z.strictObject({
     ...libro, propuesta_id: id, decision: z.enum(['no_fue_venta', 'si_fue_venta']), motivo: z.string().optional(),
   }), (actor, d, clave) => ejecutarComando(actor, 'resolver_venta_fudo', clave, d), true),
@@ -304,6 +325,8 @@ export const herramientasMcp = {
   consultar_apertura: 'Consultá las filas de la apertura del libro o la apertura ya registrada.',
   fijar_fecha_arranque: 'Fijar la fecha de arranque del libro está reservado a la persona dueña.',
   abrir_libro: 'Abrir el libro y registrar su apertura está reservado a la persona dueña. Los importes van en centavos.',
+  consultar_descalce_espejo: 'Consultar por qué «Mis finanzas» no coincide con el negocio está reservado a la persona titular.',
+  corregir_descalce_espejo: 'Corregir la diferencia entre «Mis finanzas» y el negocio está reservado a la persona titular.',
   convertir_en_agrupadora: 'Reclasificar el saldo de la cuenta de tarjetas está reservado a la persona dueña del libro.',
   confirmar_resumen_ventas_fudo: 'Confirmá el asiento resumen diario de las ventas de Fudo del día indicado. La IA lo hace solo si su agente tiene permiso para el libro y todos los controles del día cuadran al centavo; si no, el día queda en la bandeja.',
   importar_fudo: 'Importá un archivo de Fudo (Ventas, Gastos o Movimientos de caja, .xlsx en base64, hasta 5 MB). Crea solo propuestas, nunca asientos; el mismo archivo dos veces no duplica nada.',
@@ -313,7 +336,9 @@ export const herramientasMcp = {
   importar_ventas_mp: 'Importar el reporte de ventas de Mercado Pago (gestor de cobros) está reservado a una persona.',
   desvios_mp: 'Consultá el aviso de desvío Fudo-cobradores del mes (AAAA-MM) por día y billetera de Mercado Pago, con el cruce contra el arqueo. En el canal Delivery, billetera_id es la cuenta a liquidar y no sirve como filtro; si filtrás por billetera, Delivery no se incluye. Solo lectura; no genera asientos.',
   fijar_tolerancia_desvio_mp: 'Cambiar la tolerancia del desvío de Mercado Pago (en pesos) está reservado a una persona.',
-  descartar_propina_mp: 'Marcá una propuesta de Mercado Pago como «no es propina» para guardarla para R2 sin asiento. Requiere una persona.',
+  descartar_propina_mp: 'Marcá una propina de Mercado Pago como «no es propina» indicando qué era (venta, otra cosa o no sé). Requiere una persona.',
+  consultar_lote_propinas_mp: 'Consultá las propinas de Mercado Pago elegibles para confirmar en grupo, el total, las que quedan afuera con su motivo y la huella de lo visto.',
+  confirmar_lote_propinas_mp: 'Confirmá en grupo las propinas de Mercado Pago elegidas con la huella de la vista previa. Requiere una persona; la IA no puede.',
   resolver_venta_fudo: 'Resolvé una venta eliminada o anulada de Fudo («no_fue_venta» o «si_fue_venta»). Requiere una persona.',
   descartar_anulacion_consumo_interno: 'Descartá sin asiento una anulación con medio de consumo interno. Requiere una persona.',
   consultar_cuenta: 'Consultá el detalle de una cuenta: su nombre actual, su nombre original si es del plan base y si admite subcuentas.',
