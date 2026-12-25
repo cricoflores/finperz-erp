@@ -38,8 +38,10 @@ export async function revisar(_: string | null, campos: FormData): Promise<strin
         await ejecutarComando(persona, 'resolver_venta_fudo', clave, { libro_id, propuesta_id, decision: accion });
         break;
       case 'descartar_anulacion_consumo_interno':
-      case 'descartar_propina_mp':
         await ejecutarComando(persona, accion, clave, { libro_id, propuesta_id });
+        break;
+      case 'descartar_propina_mp':
+        await ejecutarComando(persona, accion, clave, { libro_id, propuesta_id, respuesta: 'no_se' });
         break;
       case 'resumen':
         await ejecutarComando(persona, 'confirmar_resumen_ventas_fudo', clave, { libro_id, fecha: campos.get('fecha') });

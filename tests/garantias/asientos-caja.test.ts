@@ -1244,9 +1244,9 @@ test('R1-B (#86 criterios 1-5, 9-13, 15-17) · importador MP: traspasos 1-a-1, t
     await expect(comprobarPropinaOtraCuenta(tx)).rejects.toThrow('promise resolved');
   });
 
-  // Marcar «no es propina» sobre la de $8.000 -> sale de la bandeja, sin asiento, deja auditoría G7 y no frena cierre (criterio 15 y 17).
+  // Marcar «no es propina» sobre la de $8.000 -> vuelve a Revisar, sin asiento, deja auditoría G7 y no frena cierre (criterio 15 y 17).
   await conEstado(noEsPropina(
-    solicitud(persona.token, `/libros/${libro}/propuestas/${prop8000.id}/no-es-propina`, 'POST', {}),
+    solicitud(persona.token, `/libros/${libro}/propuestas/${prop8000.id}/no-es-propina`, 'POST', { respuesta: 'no_se' }),
     { params: Promise.resolve({ id: libro, propuestaId: prop8000.id }) },
   ), 200);
   await conPostgres(async (bd) => {
@@ -1729,7 +1729,7 @@ test('R1-B (G7) · auditoría y control negativo en todas las escrituras nuevas 
   // 7. descartar_propina_mp («no es propina»)
   const comprobarAudDescarte = async (tx: TransaccionPrueba) => {
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
-    await enSql(tx, 'descartar_propina_mp', { libro_id: libro, propuesta_id: propDesc.id });
+    await enSql(tx, 'descartar_propina_mp', { libro_id: libro, propuesta_id: propDesc.id, respuesta: 'no_se' });
     const aud = await tx<{ id: string }[]>`
       select id::text from public.auditoria
       where sujeto_id = ${sujeto} and accion = 'descartar_propina_mp' and detalle->>'propuesta_id' = ${propDesc.id}`;
@@ -1737,9 +1737,9 @@ test('R1-B (G7) · auditoría y control negativo en todas las escrituras nuevas 
   };
   await enTransaccionDePrueba(comprobarAudDescarte);
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.descartar_propina_mp(uuid,uuid)',
+    await cambiarFuncion(tx, 'finperz_privado.descartar_propina_mp(uuid,uuid,text,uuid)',
       `  perform finperz_privado.auditar(v_libro.sujeto_id, 'descartar_propina_mp', jsonb_build_object(
-    'libro_id', p_libro, 'propuesta_id', p_propuesta));`,
+    'libro_id', p_libro, 'propuesta_id', p_propuesta, 'respuesta', p_respuesta, 'cuenta_id', v_cuenta));`,
       '  perform 1;');
     await expect(comprobarAudDescarte(tx)).rejects.toThrow(/length of 1/);
   });
