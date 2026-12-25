@@ -34,13 +34,15 @@ async function mutar(tx: Tx, firma: string, original: string, cambio: string) {
   expect(d.split(original), firma).toHaveLength(2);
   await tx.unsafe(d.replace(original, () => cambio));
 }
-/** Corre la prueba y después la repite con la función rota: tiene que ponerse en rojo. */
-async function conControl(probar: (tx: Tx) => Promise<void>, firma: string, original: string, cambio: string) {
+/** Corre la prueba y después la repite con la función rota, una vez por cambio: tiene que ponerse en rojo. */
+async function conControl(probar: (tx: Tx) => Promise<void>, firma: string, original: string, cambio: string, ...otros: [string, string][]) {
   await enTransaccionDePrueba(probar);
-  await enTransaccionDePrueba(async (tx) => {
-    await mutar(tx, firma, original, cambio);
-    await expect(probar(tx)).rejects.toMatchObject({ name: 'AssertionError' });
-  });
+  for (const [antes, despues] of [[original, cambio], ...otros]) {
+    await enTransaccionDePrueba(async (tx) => {
+      await mutar(tx, firma, antes, despues);
+      await expect(probar(tx), antes).rejects.toMatchObject({ name: 'AssertionError' });
+    });
+  }
 }
 
 async function preparar(tx: Tx, id = titular.id) {
@@ -79,6 +81,8 @@ async function preparar(tx: Tx, id = titular.id) {
   await persona(tx, id);
   await medio('Transferencia', banco.id);
   await medio('Mercado Pago', banco.id); // Mal apuntado a la cuenta de bancos: decide el nombre.
+  for (const nombre of ['Mercado-Pago A', 'Mercado.Pago B', 'Mercado_Pago C']) await medio(nombre, banco.id);
+  await medio('Valores', cuentas.find((c) => c.codigo === '1.1.01.05')!.id); // Ni caja ni bancos.
   await medio('Fiado', null);
   await crear('cc_clientes', 'Cliente Ejemplo');
   await crear('cc_clientes', 'Otro Cliente');
@@ -159,6 +163,10 @@ test.each([
   ['el cliente', `update public.propuestas set cliente_cuenta_id = (select id from public.cuentas where libro_id = $1
     and nombre = 'Otro Cliente') where libro_id = $1 and fecha = '2026-11-03'`, 'cuenta_id, canal, cliente_cuenta_id', 'canal'],
   ['una propina', "update public.propuestas set fudo_propina = 500 where libro_id = $1 and fecha = '2026-11-02'", 'propina, frena, en', 'frena, en'],
+  ['la sucursal', `with s as (insert into public.sucursales (libro_id, nombre, orden) values ($1, 'Sucursal Ejemplo', 90) returning id)
+    update public.propuestas set sucursal_id = (select id from s) where libro_id = $1 and fecha = '2026-11-02'`, 'sucursal_id, turno_id, propina', 'turno_id, propina'],
+  ['el turno', `with t as (insert into public.turnos (libro_id, nombre, orden) values ($1, 'Turno Ejemplo', 90) returning id)
+    update public.propuestas set turno_id = (select id from t) where libro_id = $1 and fecha = '2026-11-02'`, 'sucursal_id, turno_id, propina', 'sucursal_id, propina'],
 ])('3: si entre la consulta y el sí cambia %s, no se confirma nada', async (_, cambio, original, sinCampo) => {
   await conControl(async (tx) => {
     const { libro } = await preparar(tx);
@@ -271,10 +279,26 @@ test('8: cada fila de la tabla de propinas da lo mismo en el lote, en el día y 
     // Billetera de Mercado Pago que cuelga de «Bancos y plataformas»: no es un banco.
     [true, { medio: 'MP disponible', ...p }], [true, { medio: 'Mercado Pago', ...p }],
     [true, { id: 'MIXTA', ...p }, { id: 'MIXTA', medio: 'Tarjeta' }],
+    [true, { medio: 'Mercado-Pago A', ...p }], [true, { medio: 'Mercado.Pago B', ...p }], [true, { medio: 'Mercado_Pago C', ...p }],
+    [true, { medio: 'Valores', ...p }], // Cuenta que no se reconoce.
+    [false, { id: '100', medio: 'Tarjeta', ...p }], // El movimiento de caja 100, en efectivo, es otra numeración.
+    [false, { id: 'NO-FUE', medio: 'Tarjeta', ...p }, { id: 'NO-FUE', revision: true }],
+    [true, { id: 'CERRADA', medio: 'Tarjeta', ...p }], // Su otro medio se cerró por neto cero: sigue siendo mezclada.
   ];
   await conControl(async (tx) => {
     const { libro } = await preparar(tx);
-    await importar(tx, libro, [...tabla.flatMap(([, ...v], i) => v.map((x) => ({ ...x, dia: i + 2 }))), { dia: 20, medio: 'Medio Nuevo', ...p }]);
+    await importar(tx, libro, [...tabla.flatMap(([, ...v], i) => v.map((x) => ({ ...x, dia: i + 2 }))), { dia: 20, medio: 'Medio Nuevo', ...p },
+      { dia: 21, id: 'CERRADA' }, { dia: 21, id: 'CERRADA', anula: true }]);
+    await comando(tx, 'importar_fudo', { libro_id: libro, formato: 'fudo_movimientos_caja', nombre_archivo: 'caja-ejemplo.xlsx',
+      huella: randomBytes(32).toString('hex'), filas: [{ linea: 2, fecha: fecha(25), concepto: 'Retiro Ejemplo', sentido: 'salida',
+        importe: '700', propina: '0', medio_pago: 'Efectivo', tipo_movimiento: 'movimiento_caja', venta_id: '100', canal_origen: null,
+        detalle: {}, requiere_ia: false }] });
+    const [{ id: noFue }] = await tx`select id from public.propuestas where libro_id = ${libro} and fudo_venta_id = 'NO-FUE' and requiere_ia`;
+    await comando(tx, 'resolver_venta_fudo', { libro_id: libro, propuesta_id: noFue, decision: 'no_fue_venta', motivo: 'Prueba' });
+    await comando(tx, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: fecha(21) });
+    const previas = await tx`select fudo_tipo, motivo_descarte from public.propuestas where libro_id = ${libro}
+      and (fudo_tipo = 'movimiento_caja' and fudo_venta_id = '100' or descartada) order by fecha, fudo_tipo`;
+    expect(previas.map((x) => x.motivo_descarte)).toEqual(['fudo_estado_no_venta', 'neto_cero_del_dia', 'neto_cero_del_dia', null]);
     const { dias } = await consultar(tx, libro);
     expect(dias.map((d) => d.motivos)).toEqual([...tabla.map(([frena]) => (frena ? ['propina_sin_revisar'] : [])), ['medio_sin_asignar']]);
     for (const { fecha: dia, listo } of dias) {
@@ -285,7 +309,12 @@ test('8: cada fila de la tabla de propinas da lo mismo en el lote, en el día y 
       const uno = tx.savepoint((sp) => comando(sp as Tx, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: dia }));
       await (listo ? expect(uno, dia).resolves.toBeDefined() : expect(uno, dia).rejects.toMatchObject({ code: 'FZ409' }));
     }
-  }, 'finperz_privado.propina_fudo_frena(public.propuestas)', "m.nombre ~* 'mercado\\s*pago' or ", '');
+  }, 'finperz_privado.propina_fudo_frena(public.propuestas)', "m.nombre ~* 'mercado[\\s._-]*pago' or ", '',
+  ['[\\s._-]*', '\\s*'],
+  [" or not finperz_privado.pertenece_a_rubro(c.id, m.libro_id, 'bancos_plataformas')", ''],
+  ["and o.fudo_tipo in ('venta', 'anulacion', 'consumo_interno')", ''],
+  ["and o.motivo_descarte is distinct from 'fudo_estado_no_venta'", ''],
+  ["o.motivo_descarte is distinct from 'fudo_estado_no_venta'", 'not o.descartada']);
 });
 
 test('9: una venta de tarjeta con propina cargada con la regla anterior queda lista sin tocarla', async () => {

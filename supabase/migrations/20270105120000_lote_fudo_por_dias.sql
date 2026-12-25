@@ -7,10 +7,13 @@ returns boolean language sql stable set search_path = '' as $$
     when coalesce(p_venta.fudo_propina, 0) <= 0
       or coalesce((p_venta.fudo_detalle->>'propina_fudo_revisada')::boolean, false) then false
     when p_venta.fudo_tipo = 'anulacion' or p_venta.sentido = 'salida' then true
-    -- Medios mezclados: la misma venta de Fudo tiene otro renglón con otro medio, aunque ya esté confirmado.
+    -- Medios mezclados: la misma venta de Fudo tiene otro renglón con otro medio, aunque ya esté confirmado o cerrado
+    -- por neto cero. Gastos y movimientos de caja usan otra numeración; lo que «no fue venta» no cuenta.
     when exists (
       select 1 from public.propuestas o
       where o.libro_id = p_venta.libro_id and o.fudo_venta_id = p_venta.fudo_venta_id
+        and o.fudo_tipo in ('venta', 'anulacion', 'consumo_interno')
+        and o.motivo_descarte is distinct from 'fudo_estado_no_venta'
         and o.medio_pago_id is distinct from p_venta.medio_pago_id
     ) then true
     else coalesce((
@@ -25,7 +28,7 @@ returns boolean language sql stable set search_path = '' as $$
         -- Efectivo, apps de delivery, tarjetas y bancos se informan. Lo que no se reconoce frena.
         when c.rol = 'caja' or c.tipo_cuenta in ('plataforma_delivery', 'pasarela_cobro') then false
         -- La cuenta general «Bancos y plataformas» también puede ser el destino de Mercado Pago: ahí decide el nombre del medio.
-        else m.nombre ~* 'mercado\s*pago' or not finperz_privado.pertenece_a_rubro(c.id, m.libro_id, 'bancos_plataformas')
+        else m.nombre ~* 'mercado[\s._-]*pago' or not finperz_privado.pertenece_a_rubro(c.id, m.libro_id, 'bancos_plataformas')
       end
       from public.medios_pago m left join public.cuentas c on c.id = m.cuenta_id
       where m.id = p_venta.medio_pago_id and m.libro_id = p_venta.libro_id
@@ -104,7 +107,7 @@ returns jsonb language sql stable set search_path = '' as $$
         from (select canal, sum(importe) as total from ventas where not en_revision group by canal) c), '[]')) from dias),
     'huella', md5(jsonb_build_array(
       (select jsonb_agg(jsonb_build_array(id, importe, fecha, medio_pago_id, cuenta_id, canal, cliente_cuenta_id,
-        propina, frena, en_revision) order by id) from ventas),
+        sucursal_id, turno_id, propina, frena, en_revision) order by id) from ventas),
       (select jsonb_agg(jsonb_build_array(fecha, billetera_id, resultado) order by fecha, billetera_id, resultado)
         from desvios where fecha in (select fecha from dias)))::text));
 $$;
