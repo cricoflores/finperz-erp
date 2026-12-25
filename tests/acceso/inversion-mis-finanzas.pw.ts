@@ -70,6 +70,56 @@ async function prepararDescalce(page: Page, { conDiferenciaManual = false } = {}
   return { usuario, token, negocio, personal, operar, cuentas };
 }
 
+async function prepararCapitalNegativo(page: Page) {
+  const usuario = await completarIngreso(page, 'Titular Ejemplo');
+  const token = await tokenDePrueba(page);
+  const operar = async (operacion: string, datos: object) => {
+    const res = await page.request.post('/app/operaciones/' + operacion, {
+      headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() }, data: datos,
+    });
+    expect(res.status(), operacion + ' ' + (res.ok() ? '' : await res.text())).toBe(200);
+    return res.json() as Promise<Record<string, string>>;
+  };
+  await operar('responder_vos', { nombre: 'Titular Ejemplo', profesionales: [] });
+  await operar('responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
+  const negocio = await operar('responder_negocio', {
+    nombre: 'Café Ejemplo', lleva_negocio: true, tipo_negocio: 'gastronomia', forma: 'persona_humana',
+    datos_fiscales: 'ahora', fiscal: FISCAL,
+  });
+  await operar('guardar_estructura', { sujeto_id: negocio.sujeto_id, estructura: ESTRUCTURA });
+  await operar('guardar_mapa_cobro', { libro_id: negocio.libro_id });
+  await operar('guardar_stock_inicial', { libro_id: negocio.libro_id, modo: 'despues' });
+  await operar('abrir_libro', {
+    libro_id: negocio.libro_id, fecha_arranque: '2026-09-16', confirma_condicion_desde_arranque: true,
+    saldos: [{ fila: 'caja', centavos: '20000000' }],
+    otras: [{ cuenta_codigo: '2.1.01.01', centavos: '27000000' }],
+  });
+  const caja = (await conBd(async (bd) => await bd<{ id: string; rol: string | null }[]>`
+    select id, rol from public.cuentas where libro_id = ${negocio.libro_id}`)).find((c) => c.rol === 'caja')!.id;
+  await operar('registrar_operacion_vinculada', {
+    tipo: 'aporte', negocio_libro_id: negocio.libro_id, cuenta_negocio_id: caja,
+    fecha: '2026-09-17', monto_centavos: '10000000',
+  });
+  const firma = 'finperz_privado.saldo_espejo_esperado(uuid,text)';
+  const formula = 'greatest(-finperz_privado.capital_de_apertura(p_negocio_libro_id), 0)';
+  const original = await conBd(async (bd) => {
+    const [{ def }] = await bd<{ def: string }[]>`select pg_get_functiondef(${firma}::regprocedure) as def`;
+    const vieja = def.replace(formula, '0');
+    expect(vieja, 'La fórmula de #372 tiene que estar para armar el caso B.').not.toBe(def);
+    await bd.unsafe(vieja);
+    return def;
+  });
+  try {
+    await operar('inicializar_mis_finanzas', {});
+  } finally {
+    await conBd((bd) => bd.unsafe(original));
+  }
+  const personal = await conBd(async (bd) => (await bd<{ id: string }[]>`
+    select l.id from public.libros l join public.sujetos s on s.id = l.sujeto_id
+    join auth.users u on u.id = s.titular_id where u.email = ${usuario.email} and l.plan = 'personal' limit 1`)[0].id);
+  return { usuario, token, negocio, personal };
+}
+
 async function capturarEstado(page: Page, info: TestInfo, nombre: string) {
   const fondos = ['light', 'dark'] as const;
   for (const ancho of [1280, 390]) {
@@ -132,7 +182,7 @@ test('374 · Inversión antes → después: confirmación con clave nueva ante c
 });
 
 test('374 · Diferencia que no se corrige sola: muestra el detalle sin botón y Volver sin cambios no escribe', async ({ page }, info) => {
-  const { negocio, personal } = await prepararDescalce(page, { conDiferenciaManual: true });
+  const { personal } = await prepararDescalce(page, { conDiferenciaManual: true });
   await page.goto('/mis-finanzas');
   const panel = page.getByRole('region', { name: 'Diferencia en la inversión' });
   await expect(panel.getByRole('heading', { name: 'Hay una diferencia en tu inversión' })).toBeVisible();
@@ -147,4 +197,53 @@ test('374 · Diferencia que no se corrige sola: muestra el detalle sin botón y 
   await panel.getByRole('button', { name: 'Volver sin cambios' }).click();
   await expect(panel).toHaveCount(0);
   expect(await conBd(async (bd) => (await bd<{ n: number }[]>`select count(*)::int as n from public.asientos where libro_id = ${personal}`)[0].n)).toBe(antes);
+});
+
+test('374 · AVISO capital negativo (causa B): se muestra sin frenar, se confirma y registra el asiento', async ({ page }, info) => {
+  const { negocio, personal } = await prepararCapitalNegativo(page);
+  await page.goto('/mis-finanzas');
+  const panel = page.getByRole('region', { name: 'Ajuste de inversión' });
+  await expect(panel.getByRole('heading', { name: 'Inversión: antes → después' })).toBeVisible();
+  await expect(panel).toContainText('$ 30.000,00 → $ 100.000,00');
+  await expect(panel.getByRole('heading', { name: 'El capital del negocio queda negativo' })).toBeVisible();
+  await expect(panel.getByText(/Podés registrar la inversión igual/)).toBeVisible();
+  await capturarEstado(page, info, '3-aviso-capital');
+  await panel.locator(`#confirmar-inversion-${negocio.libro_id}`).check();
+  await panel.getByRole('button', { name: 'Registrar inversión' }).click();
+  const resultado = page.getByRole('region', { name: 'Inversión registrada' });
+  await expect(resultado.getByRole('heading', { name: 'Se registró la inversión' })).toBeVisible();
+  await expect(resultado).toContainText('Inversión en Café Ejemplo: $ 30.000,00 → $ 100.000,00');
+  await expect(resultado).toContainText('Este asiento de corrección no se revierte a mano.');
+  expect(await conBd(async (bd) => (await bd<{ n: number }[]>`
+    select count(*)::int as n from public.asientos where libro_id = ${personal}
+      and motivo = 'Ajuste de inversión por la apertura con capital negativo de Café Ejemplo'`)[0].n)).toBe(1);
+});
+
+test('374 · Si entre mirar y confirmar la diferencia deja de explicarse, muestra el error y no guarda nada', async ({ page }, info) => {
+  const { negocio, personal, operar } = await prepararDescalce(page);
+  await page.goto('/mis-finanzas');
+  const panel = page.getByRole('region', { name: 'Ajuste de inversión' });
+  const check = panel.locator(`#confirmar-inversion-${negocio.libro_id}`);
+  const boton = panel.getByRole('button', { name: 'Registrar inversión' });
+  await check.check();
+  const cuentas = await conBd(async (bd) => await bd<{ id: string; rol: string | null }[]>`
+    select id, rol from public.cuentas where libro_id = ${personal}`);
+  const inversion = (await conBd(async (bd) => await bd<{ id: string }[]>`
+    select c.id from public.cuentas c join public.cuentas p on p.id = c.padre_id
+    where c.libro_id = ${personal} and c.negocio_id = ${negocio.sujeto_id} and p.rol = 'inversion_negocios'`))[0].id;
+  const patrimonio = cuentas.find((c) => c.rol === 'patrimonio_inicial')!.id;
+  await operar('registrar_asiento', {
+    libro_id: personal, fecha: '2026-09-17', tipo: 'manual', motivo: 'Movimiento inventado',
+    renglones: [{ cuenta_id: inversion, debe: '5000,00' }, { cuenta_id: patrimonio, haber: '5000,00' }],
+  });
+  const asientos = async () => conBd(async (bd) => (await bd<{ n: number }[]>`
+    select count(*)::int as n from public.asientos where libro_id = ${personal}`)[0].n);
+  const antes = await asientos();
+  await boton.click();
+  const error = panel.getByRole('alert');
+  await expect(error).toContainText('No se pudo ajustar la inversión.');
+  await expect(error).toContainText('No se puede corregir desde acá');
+  await expect(error).toContainText('No se guardó ningún cambio.');
+  await capturarEstado(page, info, '3-error');
+  expect(await asientos()).toBe(antes);
 });
