@@ -534,7 +534,8 @@ test('carga el modelo completo de gastronomía y protege la cuenta con movimient
       padre_id: esperado.padre ? porCodigo.get(esperado.padre)?.id : null,
       tipo: esperado.tipo,
       imputable: esHoja,
-      moneda: esHoja ? 'ARS' : null,
+      // Única excepción del plan base (#370): 1.1.01.02 va en USD; el resto de las hojas exige ARS.
+      moneda: esHoja ? (esperado.codigo === '1.1.01.02' ? 'USD' : 'ARS') : null,
       naturaleza: esperado.naturaleza,
       activa: !esperado.es_iva,
     });

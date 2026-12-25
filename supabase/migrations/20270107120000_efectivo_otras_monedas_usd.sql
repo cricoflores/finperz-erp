@@ -219,7 +219,9 @@ returns table (
     case when v.en_pesos then finperz_privado.motivos_efectivo_otras_monedas_pesos(c.id) else '{}'::text[] end,
     case when v.en_pesos then nullif(array_to_string(finperz_privado.motivos_efectivo_otras_monedas_pesos(c.id), '; '), '') else null end
   from public.libros l
-  join public.cuentas c on c.libro_id = l.id and c.codigo = '1.1.01.02' and c.es_base
+  join public.cuentas c on c.libro_id = l.id and c.es_base
+  join finperz_privado.plan_base pb on pb.plan = l.plan and pb.codigo = c.codigo
+    and pb.nombre = 'Efectivo en otras monedas'
   cross join lateral (select finperz_privado.cuenta_efectivo_otras_monedas_en_pesos(c.id) as en_pesos) v
   where l.id = p_libro and public.tiene_permiso(l.sujeto_id, 'ver');
 $$;
