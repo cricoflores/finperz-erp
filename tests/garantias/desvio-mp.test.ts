@@ -203,8 +203,8 @@ async function importarFudo(n: Libro, ventas: VentaFudo[], digito: string) {
   }));
 }
 
-const resumen = (n: Libro, fecha: string) => conEstado(confirmarResumenFudo(
-  solicitud(n.persona.token, `/libros/${n.libro}/ventas-fudo/resumen`, 'POST', { fecha }), contexto(n.libro)), 200);
+const resumen = (n: Libro, fecha: string, extra: object = {}, estado = 200) => conEstado(confirmarResumenFudo(
+  solicitud(n.persona.token, `/libros/${n.libro}/ventas-fudo/resumen`, 'POST', { fecha, ...extra }), contexto(n.libro)), estado);
 
 // Arqueo con la diferencia pedida (contado − saldo de caja del libro a esa fecha).
 async function arquear(n: Cobros, fecha: string, diferencia: bigint) {
@@ -865,7 +865,9 @@ test('R1-B2b (#114) punto 1 · con desvío y arqueo sin resumen Fudo el texto di
   });
 
   // Con resumen confirmado después del arqueo, el texto sigue siendo «antes del resumen».
-  await resumen(n, '2026-11-10');
+  // El día tiene desvío: desde #367 pide el sí de una persona con la diferencia que vio.
+  await resumen(n, '2026-11-10', {}, 409);
+  await resumen(n, '2026-11-10', { desvios_aceptados: [{ billetera_id: aviso.billetera_id, diferencia_centavos: aviso.detalle.diferencia_centavos }] });
   const conResumen = await consultar(n);
   const avisoConResumen = conResumen.avisos.find((a) => a.fecha === '2026-11-10')!;
   expect(avisoConResumen.mensaje).toContain('antes del resumen');
