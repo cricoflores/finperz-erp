@@ -13,8 +13,18 @@ Bandeja de ventas de Fudo agrupada por día, elegir días y confirmar en lote (f
 - Se eligen días sueltos o con «Seleccionar todos los días listos» (pasa a «Quitar selección» cuando están todos); nunca se eligen días frenados. Los totales de la selección los calcula el servidor al tildar o destildar. Las ventas con medios mezclados y las anulaciones siguen pidiendo revisión.
 - Antes del sí se muestran días, ventas netas de anulaciones, total, asientos, total por medio con la cuenta de destino, total por canal y propinas aparte. Si hay días seleccionados fuera de la vista, la casilla arranca vacía, se vacía si cambia la selección y el botón queda deshabilitado hasta marcarla.
 - Si el lote cambió mientras se miraba, no se confirma nada y se muestran los totales nuevos antes de otro sí. El resultado informa días y ventas confirmados y los días que siguen pendientes con sus motivos.
-- Las propinas de efectivo, tarjeta, delivery, transferencia o banco se muestran informadas: no frenan el día ni ofrecen «Confirmar que la propina se toma de Mercado Pago». Las de Mercado Pago siguen frenando hasta revisarlas.
 - Se retiró de la pantalla la confirmación en lote por mes.
+
+## 0.0.10 — 25/12/2026
+
+Inicio del libro: pantalla para adelantar la fecha de inicio del negocio (ficha #389, PR #393).
+
+### Inicio del libro
+- Configuración suma «Inicio del libro», solo para la persona dueña: se elige una fecha anterior, se vuelven a cargar los saldos y el stock, y se revisa todo antes de confirmar.
+- La pantalla avisa si faltan dólares o su cotización, si cambia la condición fiscal, si Mis finanzas tiene un mes cerrado o si el cambio está bloqueado; si se corta la conexión, reintentar no duplica el cambio.
+
+### Fudo
+- En las ventas de Fudo, las propinas con efectivo, tarjeta, delivery, transferencia o banco se informan aparte y ya no frenan la confirmación del día; las de Mercado Pago siguen pidiendo revisión (ficha #366, PR #391).
 
 ## 0.0.9 — 25/12/2026
 
