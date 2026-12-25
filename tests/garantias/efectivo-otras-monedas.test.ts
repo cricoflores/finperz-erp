@@ -321,6 +321,7 @@ test('1 · crear_cuenta ordena la cadena por nivel: con enable_nestloop = off AR
   const padre = cuentas['1.1.01.02'];
   const comprobar = async (tx: Parameters<Parameters<typeof enTransaccionDePrueba>[0]>[0]) => {
     await tx`set local enable_nestloop = off`;
+    await tx`set local enable_hashjoin = off`;
     await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
     const datosArs = JSON.stringify({ cuenta_id: padre, nombre: 'ARS con nestloop off inventada', moneda: 'ARS' });
     await expect(tx.savepoint((sp) => sp`select respuesta from public.ejecutar_comando(${randomUUID()}::uuid, 'crear_cuenta', ${datosArs}::text::jsonb)`))
