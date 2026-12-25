@@ -3465,7 +3465,8 @@ export type AlcanceDiasFudo = {
   huella: string;
 };
 
-/** Ventas de Fudo pendientes por día, con sus motivos de freno, y los totales y la huella de los días pedidos (sin días, el mes). */
+/** Ventas de Fudo pendientes por día, con sus motivos de freno, y los totales y la huella de los días pedidos (sin días, el mes).
+ * Lee la función SQL `consultar_alcance_lote_fudo`; `consultarAlcanceLoteFudo`, en cambio, es la del lote del mes entero. */
 export function consultarAlcanceDiasFudo(
   usuario: ActorOperacion, libro: string, mes: string, dias?: string[],
 ): Promise<AlcanceDiasFudo> {

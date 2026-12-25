@@ -281,24 +281,22 @@ test('8: cada fila de la tabla de propinas da lo mismo en el lote, en el día y 
     [true, { id: 'MIXTA', ...p }, { id: 'MIXTA', medio: 'Tarjeta' }],
     [true, { medio: 'Mercado-Pago A', ...p }], [true, { medio: 'Mercado.Pago B', ...p }], [true, { medio: 'Mercado_Pago C', ...p }],
     [true, { medio: 'Valores', ...p }], // Cuenta que no se reconoce.
-    [false, { id: '100', medio: 'Tarjeta', ...p }], // El movimiento de caja 100, en efectivo, es otra numeración.
+    // El movimiento de caja 100 y el gasto 200, en efectivo y de otro día, son otra numeración.
+    [false, { id: '100', medio: 'Tarjeta', ...p }], [false, { id: '200', medio: 'Tarjeta', ...p }],
     [false, { id: 'NO-FUE', medio: 'Tarjeta', ...p }, { id: 'NO-FUE', revision: true }],
-    [true, { id: 'CERRADA', medio: 'Tarjeta', ...p }], // Su otro medio se cerró por neto cero: sigue siendo mezclada.
+    [true, { id: 'ANULADA', medio: 'Tarjeta', ...p }, { id: 'ANULADA', anula: true }], // Una anulación válida sí cuenta.
   ];
   await conControl(async (tx) => {
     const { libro } = await preparar(tx);
-    await importar(tx, libro, [...tabla.flatMap(([, ...v], i) => v.map((x) => ({ ...x, dia: i + 2 }))), { dia: 20, medio: 'Medio Nuevo', ...p },
-      { dia: 21, id: 'CERRADA' }, { dia: 21, id: 'CERRADA', anula: true }]);
-    await comando(tx, 'importar_fudo', { libro_id: libro, formato: 'fudo_movimientos_caja', nombre_archivo: 'caja-ejemplo.xlsx',
-      huella: randomBytes(32).toString('hex'), filas: [{ linea: 2, fecha: fecha(25), concepto: 'Retiro Ejemplo', sentido: 'salida',
-        importe: '700', propina: '0', medio_pago: 'Efectivo', tipo_movimiento: 'movimiento_caja', venta_id: '100', canal_origen: null,
-        detalle: {}, requiere_ia: false }] });
+    await importar(tx, libro, [...tabla.flatMap(([, ...v], i) => v.map((x) => ({ ...x, dia: i + 2 }))), { dia: 20, medio: 'Medio Nuevo', ...p }]);
+    for (const [formato, tipo_movimiento, venta_id] of [['fudo_movimientos_caja', 'movimiento_caja', '100'], ['fudo_gastos', 'gasto', '200']]) {
+      await comando(tx, 'importar_fudo', { libro_id: libro, formato, nombre_archivo: 'caja-ejemplo.xlsx', huella: randomBytes(32).toString('hex'),
+        filas: [{ linea: 2, fecha: fecha(25), concepto: 'Salida Ejemplo', sentido: 'salida', importe: '700', propina: '0',
+          medio_pago: 'Efectivo', tipo_movimiento, venta_id, canal_origen: null, detalle: {}, requiere_ia: false }] });
+    }
+    expect(await tx`select 1 from public.propuestas where libro_id = ${libro} and fudo_venta_id in ('100', '200')`).toHaveLength(4);
     const [{ id: noFue }] = await tx`select id from public.propuestas where libro_id = ${libro} and fudo_venta_id = 'NO-FUE' and requiere_ia`;
     await comando(tx, 'resolver_venta_fudo', { libro_id: libro, propuesta_id: noFue, decision: 'no_fue_venta', motivo: 'Prueba' });
-    await comando(tx, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: fecha(21) });
-    const previas = await tx`select fudo_tipo, motivo_descarte from public.propuestas where libro_id = ${libro}
-      and (fudo_tipo = 'movimiento_caja' and fudo_venta_id = '100' or descartada) order by fecha, fudo_tipo`;
-    expect(previas.map((x) => x.motivo_descarte)).toEqual(['fudo_estado_no_venta', 'neto_cero_del_dia', 'neto_cero_del_dia', null]);
     const { dias } = await consultar(tx, libro);
     expect(dias.map((d) => d.motivos)).toEqual([...tabla.map(([frena]) => (frena ? ['propina_sin_revisar'] : [])), ['medio_sin_asignar']]);
     for (const { fecha: dia, listo } of dias) {
@@ -313,8 +311,7 @@ test('8: cada fila de la tabla de propinas da lo mismo en el lote, en el día y 
   ['[\\s._-]*', '\\s*'],
   [" or not finperz_privado.pertenece_a_rubro(c.id, m.libro_id, 'bancos_plataformas')", ''],
   ["and o.fudo_tipo in ('venta', 'anulacion', 'consumo_interno')", ''],
-  ["and o.motivo_descarte is distinct from 'fudo_estado_no_venta'", ''],
-  ["o.motivo_descarte is distinct from 'fudo_estado_no_venta'", 'not o.descartada']);
+  ['and not o.descartada', ''], ["'venta', 'anulacion', 'consumo_interno'", "'venta'"]);
 });
 
 test('9: una venta de tarjeta con propina cargada con la regla anterior queda lista sin tocarla', async () => {

@@ -7,13 +7,12 @@ returns boolean language sql stable set search_path = '' as $$
     when coalesce(p_venta.fudo_propina, 0) <= 0
       or coalesce((p_venta.fudo_detalle->>'propina_fudo_revisada')::boolean, false) then false
     when p_venta.fudo_tipo = 'anulacion' or p_venta.sentido = 'salida' then true
-    -- Medios mezclados: la misma venta de Fudo tiene otro renglón con otro medio, aunque ya esté confirmado o cerrado
-    -- por neto cero. Gastos y movimientos de caja usan otra numeración; lo que «no fue venta» no cuenta.
+    -- Medios mezclados: la misma venta de Fudo tiene otro renglón con otro medio, aunque ya esté confirmado.
+    -- Los descartados no cuentan; gastos y movimientos de caja tampoco, porque usan otra numeración.
     when exists (
       select 1 from public.propuestas o
       where o.libro_id = p_venta.libro_id and o.fudo_venta_id = p_venta.fudo_venta_id
-        and o.fudo_tipo in ('venta', 'anulacion', 'consumo_interno')
-        and o.motivo_descarte is distinct from 'fudo_estado_no_venta'
+        and o.fudo_tipo in ('venta', 'anulacion', 'consumo_interno') and not o.descartada
         and o.medio_pago_id is distinct from p_venta.medio_pago_id
     ) then true
     else coalesce((
