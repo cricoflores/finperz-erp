@@ -40,7 +40,7 @@ import { validarClaveIdempotencia, validarEntrada as validar } from './validacio
 export { configuracionAuthPublica, UsuarioAutenticado, type ActorOperacion } from './auth';
 export { ErrorOperacion } from './errores';
 export { centavosDesdeDecimal, Dinero, type Moneda } from './dinero';
-export { type FuenteCotizaciones } from './cotizaciones';
+export { tipoCotizacionPredeterminado, type FuenteCotizaciones } from './cotizaciones';
 export { validarClaveIdempotencia, validarEntrada } from './validacion';
 export { tienePrefijoDeAsistente } from './formato-credencial';
 export { LIMITES_MCP } from './limites';
@@ -1517,8 +1517,11 @@ export type MovimientoMayor = {
   motivo: string;
   debe_centavos: string;
   haber_centavos: string;
+  debe_pesos_centavos: string;
+  haber_pesos_centavos: string;
   moneda: string;
   importe_original_centavos: string | null;
+  cotizacion_millonesimas: string | null;
   persona_nombre: string | null;
 };
 
@@ -1527,6 +1530,9 @@ export type DiaMayor = {
   debe_centavos: string;
   haber_centavos: string;
   saldo_centavos: string;
+  debe_pesos_centavos: string;
+  haber_pesos_centavos: string;
+  saldo_pesos_centavos: string;
   movimientos: MovimientoMayor[];
 };
 
@@ -1550,6 +1556,10 @@ export type MayorCuenta = {
   debe_mes_centavos: string;
   haber_mes_centavos: string;
   saldo_final_centavos: string;
+  saldo_inicial_pesos_centavos: string;
+  debe_mes_pesos_centavos: string;
+  haber_mes_pesos_centavos: string;
+  saldo_final_pesos_centavos: string;
   dias: DiaMayor[];
 };
 
@@ -1568,7 +1578,7 @@ export function consultarMayor(usuario: ActorOperacion, libro: string, cuenta: s
       throw new ErrorOperacion('entrada', 'Elegí una cuenta imputable para consultar su mayor.');
     }
 
-    const { rows: [inicial] } = await sql<{ saldo_inicial_centavos: string }>`
+    const { rows: [inicial] } = await sql<{ saldo_inicial_centavos: string; saldo_inicial_pesos_centavos: string }>`
       with recursive cuentas_del_saldo(id) as (
         select ${cuentaId}::uuid
         union all
@@ -1583,7 +1593,8 @@ export function consultarMayor(usuario: ActorOperacion, libro: string, cuenta: s
         (case when r.haber > 0 then
           case when ${agrupadoraCobros}::boolean then r.haber else coalesce(r.importe_original, r.haber) end
         else 0 end)
-      ), 0)::text as saldo_inicial_centavos
+      ), 0)::text as saldo_inicial_centavos,
+        coalesce(sum(r.debe - r.haber), 0)::text as saldo_inicial_pesos_centavos
       from cuentas_del_saldo c
         join public.renglones r on r.cuenta_id = c.id
         join public.asientos a on a.id = r.asiento_id
@@ -1604,8 +1615,11 @@ export function consultarMayor(usuario: ActorOperacion, libro: string, cuenta: s
         (case when r.haber > 0 then
           case when ${agrupadoraCobros}::boolean then r.haber else coalesce(r.importe_original, r.haber) end
         else 0 end)::text as haber_centavos,
+        (case when r.debe > 0 then r.debe else 0 end)::text as debe_pesos_centavos,
+        (case when r.haber > 0 then r.haber else 0 end)::text as haber_pesos_centavos,
         r.moneda,
         r.importe_original::text as importe_original_centavos,
+        r.cotizacion_millonesimas::text as cotizacion_millonesimas,
         coalesce(sp.nombre, bp.nombre) as persona_nombre
       from cuentas_del_saldo c
         join public.renglones r on r.cuenta_id = c.id
@@ -1620,33 +1634,47 @@ export function consultarMayor(usuario: ActorOperacion, libro: string, cuenta: s
     `.execute(tx);
 
     const saldoInicial = BigInt(inicial.saldo_inicial_centavos);
+    const saldoInicialPesos = BigInt(inicial.saldo_inicial_pesos_centavos);
     let saldoAcumulado = saldoInicial;
+    let saldoAcumuladoPesos = saldoInicialPesos;
     let debeMes = 0n;
     let haberMes = 0n;
-    const porDia = new Map<string, { debe: bigint; haber: bigint; movimientos: MovimientoMayor[] }>();
+    let debeMesPesos = 0n;
+    let haberMesPesos = 0n;
+    const porDia = new Map<string, { debe: bigint; haber: bigint; debePesos: bigint; haberPesos: bigint; movimientos: MovimientoMayor[] }>();
     for (const mov of renglones) {
       const debe = BigInt(mov.debe_centavos);
       const haber = BigInt(mov.haber_centavos);
+      const debePesos = BigInt(mov.debe_pesos_centavos);
+      const haberPesos = BigInt(mov.haber_pesos_centavos);
       debeMes += debe;
       haberMes += haber;
+      debeMesPesos += debePesos;
+      haberMesPesos += haberPesos;
       const existente = porDia.get(mov.fecha);
       if (existente) {
         existente.debe += debe;
         existente.haber += haber;
+        existente.debePesos += debePesos;
+        existente.haberPesos += haberPesos;
         existente.movimientos.push(mov);
       } else {
-        porDia.set(mov.fecha, { debe, haber, movimientos: [mov] });
+        porDia.set(mov.fecha, { debe, haber, debePesos, haberPesos, movimientos: [mov] });
       }
     }
 
     const dias: DiaMayor[] = [];
     for (const [fecha, grupo] of porDia) {
       saldoAcumulado += grupo.debe - grupo.haber;
+      saldoAcumuladoPesos += grupo.debePesos - grupo.haberPesos;
       dias.push({
         fecha,
         debe_centavos: grupo.debe.toString(),
         haber_centavos: grupo.haber.toString(),
         saldo_centavos: saldoAcumulado.toString(),
+        debe_pesos_centavos: grupo.debePesos.toString(),
+        haber_pesos_centavos: grupo.haberPesos.toString(),
+        saldo_pesos_centavos: saldoAcumuladoPesos.toString(),
         movimientos: grupo.movimientos,
       });
     }
@@ -1671,6 +1699,10 @@ export function consultarMayor(usuario: ActorOperacion, libro: string, cuenta: s
       debe_mes_centavos: debeMes.toString(),
       haber_mes_centavos: haberMes.toString(),
       saldo_final_centavos: saldoAcumulado.toString(),
+      saldo_inicial_pesos_centavos: saldoInicialPesos.toString(),
+      debe_mes_pesos_centavos: debeMesPesos.toString(),
+      haber_mes_pesos_centavos: haberMesPesos.toString(),
+      saldo_final_pesos_centavos: saldoAcumuladoPesos.toString(),
       dias,
     };
   });

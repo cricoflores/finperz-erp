@@ -52,6 +52,10 @@
 .plan-marca--propia { border-color: var(--fuego-text); color: var(--fuego-text); }
 .plan-marca--inactiva { background: var(--piedra); color: var(--ink-muted); }
 .plan-marca--activa { color: var(--ink); }
+.plan-marca--moneda { border-color: var(--ink-muted); color: var(--ink); }
+.plan-aviso-pesos { display: grid; gap: 4px; }
+.plan-aviso-pesos p { margin: 0; }
+.plan-aviso-pesos .acciones { margin-block-start: 10px; }
 .plan-fila--inactiva .plan-nombre { color: var(--ink-muted); }
 .plan-vacio { display: grid; gap: 8px; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--piedra-raised); }
 .plan-vacio h2 { margin: 0; font-size: 1.125rem; font-weight: 500; }

@@ -3,8 +3,12 @@
 import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useState } from 'react';
 
+import { convertirUsdACentavosARS, formatearTasa } from '../empezar/primer-dia/dinero';
 import { formatearCentavos, nombreMes } from '../formato-dinero';
-import { registrarMovimientoManual, registrarSalidaPersona, revertirMovimiento, type EstadoAccion } from './acciones';
+import {
+  consultarCotizacionDeFecha, guardarCotizacionDeFecha, registrarMovimientoManual, registrarSalidaPersona,
+  revertirMovimiento, type CotizacionDia, type EstadoAccion,
+} from './acciones';
 import type { DimensionOpcion } from './dimensiones';
 
 export type CuentaOpcion = {
@@ -15,6 +19,7 @@ export type CuentaOpcion = {
   tipo: string;
   rol: string | null;
   renglon_resultado: string | null;
+  bloquea_salida_dolares?: boolean;
 };
 
 export type PersonaSalidaOpcion = {
@@ -54,6 +59,8 @@ const estadoInicial: EstadoAccion = { error: null };
 
 export function FormularioMovimientoManual({
   libroId,
+  sujetoId,
+  monedaBase = 'ARS',
   fechaPorDefecto,
   cuentas,
   cuentasMedio = cuentas,
@@ -64,6 +71,8 @@ export function FormularioMovimientoManual({
   hayDimensiones = false,
 }: {
   libroId: string;
+  sujetoId: string;
+  monedaBase?: string;
   fechaPorDefecto: string;
   cuentas: CuentaOpcion[];
   cuentasMedio?: CuentaOpcion[];
@@ -86,12 +95,48 @@ export function FormularioMovimientoManual({
   const [filas, setFilas] = useState<FilaManual[]>(() => [filaVacia(1), filaVacia(2)]);
   const [estado, enviar, enviando] = useActionState(registrarMovimientoManual, estadoInicial);
   const [estadoPersona, enviarPersona, enviandoPersona] = useActionState(registrarSalidaPersona, estadoInicial);
+  const [cotizacion, setCotizacion] = useState<CotizacionDia | null>(null);
+  const [cotizando, setCotizando] = useState(false);
+  const [errorCotizacion, setErrorCotizacion] = useState<string | null>(null);
+  const [tasaManual, setTasaManual] = useState('');
+  const [claveCotizacion, setClaveCotizacion] = useState(() => crypto.randomUUID());
+  const [guardandoCotizacion, setGuardandoCotizacion] = useState(false);
 
   const personaElegida = personas.find((p) => p.clave === personaClave) ?? null;
   const cuentasPorId = new Map(cuentas.map((c) => [c.id, c]));
+  const monedaDe = (c?: CuentaOpcion) => c?.moneda ?? monedaBase;
+  const esExtranjera = (c?: CuentaOpcion) => !!c && monedaDe(c) !== monedaBase;
+  const etiquetaMoneda = (c?: CuentaOpcion) => (esExtranjera(c) ? monedaDe(c) : '$');
+  const fechaCorta = (f: string) => f.split('-').reverse().join('/');
+  const hayUsd = filas.some((f) => esExtranjera(cuentasPorId.get(f.cuentaId)));
   const mesFecha = fecha.slice(0, 7), mesSalida = fechaSalida.slice(0, 7);
   const mesCerrado = cerrados.includes(mesFecha), mesCerradoSalida = cerrados.includes(mesSalida);
   const varias = sucursales.filter((s) => s.activa).length > 1;
+
+  useEffect(() => {
+    setTasaManual('');
+    setErrorCotizacion(null);
+    setClaveCotizacion(crypto.randomUUID());
+  }, [fecha]);
+
+  useEffect(() => {
+    if (!abierto || !hayUsd || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return;
+    let vigente = true;
+    setCotizando(true);
+    setCotizacion(null);
+    consultarCotizacionDeFecha(sujetoId, fecha).then((r) => {
+      if (!vigente) return;
+      setCotizacion(r.cotizacion);
+      setErrorCotizacion(r.error ?? null);
+      setCotizando(false);
+    }).catch(() => {
+      if (!vigente) return;
+      setCotizacion(null);
+      setErrorCotizacion('No pudimos consultar la cotización. Probá de nuevo.');
+      setCotizando(false);
+    });
+    return () => { vigente = false; };
+  }, [abierto, hayUsd, fecha, sujetoId]);
 
   useEffect(() => {
     if (estado.asientoId) {
@@ -115,20 +160,60 @@ export function FormularioMovimientoManual({
     }
   }, [estadoPersona.asientoId, libroId, router]);
 
+  const cotizacionDelDia = cotizacion && cotizacion.fecha === fecha ? cotizacion : null;
   let totalDebe = 0n;
   let totalHaber = 0n;
   let hayInvalido = false;
+  let haySalidaBloqueada = false;
   for (const fila of filas) {
+    const cuenta = cuentasPorId.get(fila.cuentaId);
+    const extranjera = esExtranjera(cuenta);
     const d = parsearCentavosSeguro(fila.debe);
     const h = parsearCentavosSeguro(fila.haber);
     if (d === null || h === null) {
       hayInvalido = true;
+      continue;
+    }
+    if (extranjera && cuenta?.bloquea_salida_dolares && h > 0n) haySalidaBloqueada = true;
+    if (extranjera) {
+      if (!cotizacionDelDia) continue;
+      const dPesos = convertirUsdACentavosARS(d, cotizacionDelDia.valor_millonesimas);
+      const hPesos = convertirUsdACentavosARS(h, cotizacionDelDia.valor_millonesimas);
+      if (dPesos === null || hPesos === null) {
+        hayInvalido = true;
+        continue;
+      }
+      totalDebe += dPesos;
+      totalHaber += hPesos;
     } else {
       totalDebe += d;
       totalHaber += h;
     }
   }
+  const sinCotizacion = hayUsd && (!cotizacionDelDia || cotizando);
+  const totalesEnRaya = haySalidaBloqueada || sinCotizacion;
   const diferencia = totalDebe - totalHaber;
+  const guardarDeshabilitado = enviando || mesCerrado || haySalidaBloqueada || sinCotizacion;
+
+  async function guardarCotizacion() {
+    if (guardandoCotizacion) return;
+    setGuardandoCotizacion(true);
+    setErrorCotizacion(null);
+    try {
+      const r = await guardarCotizacionDeFecha(sujetoId, fecha, tasaManual, claveCotizacion);
+      if (r.cotizacion) {
+        setCotizacion(r.cotizacion);
+        setTasaManual('');
+        setClaveCotizacion(crypto.randomUUID());
+      } else {
+        setErrorCotizacion(r.error ?? 'No pudimos guardar la cotización. Probá de nuevo.');
+      }
+    } catch {
+      setErrorCotizacion('No pudimos guardar la cotización. Probá de nuevo.');
+    } finally {
+      setGuardandoCotizacion(false);
+    }
+  }
 
   function actualizar(id: number, campo: 'cuentaId' | 'debe' | 'haber', valor: string) {
     setFilas((actual) => actual.map((f) => (f.id === id ? { ...f, [campo]: valor } : f)));
@@ -256,7 +341,7 @@ export function FormularioMovimientoManual({
                     <option value="">Elegí una cuenta</option>
                     {cuentasMedio.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.codigo} {c.nombre}
+                        {c.moneda ?? monedaBase} · {c.codigo} {c.nombre}
                       </option>
                     ))}
                   </select>
@@ -266,6 +351,9 @@ export function FormularioMovimientoManual({
                   <input id="salida-importe" name="importe" type="text" inputMode="decimal" placeholder="0,00" required />
                 </div>
               </div>
+              {cuentas.some((c) => esExtranjera(c)) && (
+                <p className="ayuda">Las cuentas en dólares no se ofrecen acá: la salida a una persona va en pesos.</p>
+              )}
 
               <div className="campo">
                 <label htmlFor="salida-motivo">Motivo (opcional)</label>
@@ -300,11 +388,23 @@ export function FormularioMovimientoManual({
 
           {mesCerrado && <p className="aviso aviso--alerta" role="alert">{mesCapital(mesFecha)} está cerrado: no acepta movimientos ni cambios de sucursal o turno. Elegí una fecha de un mes abierto.</p>}
 
+          {haySalidaBloqueada && (
+            <div className="aviso aviso--alerta" role="note" aria-label="Salida de dólares no disponible">
+              <strong>Todavía no se puede registrar la salida de dólares</strong>
+              <p>
+                Vender o pagar con dólares todavía no está disponible. No lo cargues como si fueran pesos. Tampoco podés
+                pasarlos a otra caja ni depositarlos por ahora. Si cargaste mal una entrada, anulala y cargala de nuevo.
+              </p>
+            </div>
+          )}
+
           <div className="mov-renglones">
             {filas.map((fila, indice) => {
               const cuenta = cuentasPorId.get(fila.cuentaId), resultado = esCuentaResultado(cuenta), comun = fila.sucursalId === '__comun';
+              const extranjera = esExtranjera(cuenta), etiqueta = etiquetaMoneda(cuenta);
               return (
               <div key={fila.id} className="mov-renglon-grid">
+                <input type="hidden" name="cotizacion_id" value={extranjera ? cotizacionDelDia?.id ?? '' : ''} />
                 <div className="campo">
                   <label htmlFor={`cuenta-${fila.id}`}>Cuenta (renglón {indice + 1})</label>
                   <select
@@ -317,13 +417,13 @@ export function FormularioMovimientoManual({
                     <option value="">Elegí una cuenta</option>
                     {cuentas.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.codigo} {c.nombre}
+                        {monedaDe(c)} · {c.codigo} {c.nombre}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div className="campo">
-                  <label htmlFor={`debe-${fila.id}`}>Debe ($)</label>
+                  <label htmlFor={`debe-${fila.id}`}>Debe ({etiqueta})</label>
                   <input
                     id={`debe-${fila.id}`}
                     name="debe"
@@ -335,7 +435,7 @@ export function FormularioMovimientoManual({
                   />
                 </div>
                 <div className="campo">
-                  <label htmlFor={`haber-${fila.id}`}>Haber ($)</label>
+                  <label htmlFor={`haber-${fila.id}`}>Haber ({etiqueta})</label>
                   <input
                     id={`haber-${fila.id}`}
                     name="haber"
@@ -386,6 +486,61 @@ export function FormularioMovimientoManual({
               </div>
               );
             })}
+
+            {hayUsd && !haySalidaBloqueada && (
+              <div className="mov-cotizacion" aria-label="Cotización aplicada">
+                <p className="etiqueta">/ Cotización :</p>
+                {cotizando ? (
+                  <p className="ayuda">Consultando la cotización del {fechaCorta(fecha)}…</p>
+                ) : cotizacionDelDia ? (
+                  <>
+                    <div className="mov-cotizacion-linea">
+                      <strong>{cotizacionDelDia.tipo}</strong>
+                      <span>Fecha: {fechaCorta(cotizacionDelDia.fecha)}</span>
+                      <span>Origen: {cotizacionDelDia.origen === 'manual' ? 'carga manual' : cotizacionDelDia.fuente}</span>
+                    </div>
+                    {filas.map((fila) => {
+                      const cuenta = cuentasPorId.get(fila.cuentaId);
+                      if (!esExtranjera(cuenta)) return null;
+                      const d = parsearCentavosSeguro(fila.debe) ?? 0n, h = parsearCentavosSeguro(fila.haber) ?? 0n;
+                      const monto = d > 0n ? d : h;
+                      if (monto <= 0n) return null;
+                      const equivalente = convertirUsdACentavosARS(monto, cotizacionDelDia.valor_millonesimas);
+                      return (
+                        <p key={fila.id} className="mov-cotizacion-equivalente">
+                          <span>{formatearCentavos(monto, { moneda: monedaDe(cuenta) })} × $ {formatearTasa(cotizacionDelDia.valor_millonesimas)}</span>{' '}
+                          <strong>= {equivalente !== null ? formatearCentavos(equivalente) : '—'}</strong>
+                        </p>
+                      );
+                    })}
+                    <p className="ayuda">
+                      El equivalente en pesos se muestra antes de guardar y se vuelve a calcular al registrar. El asiento
+                      cuadra en pesos y guarda el importe en USD, la cotización usada y su equivalente.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="aviso aviso--alerta" role="alert">
+                      <strong>No hay cotización para el {fechaCorta(fecha)}.</strong> Cargá la cotización de ese día. Sin cotización no se registra el movimiento.
+                    </p>
+                    {errorCotizacion && <p className="ayuda" role="status">{errorCotizacion}</p>}
+                    <p className="ayuda">No se completa con el número en dólares ni con una cotización de otro día.</p>
+                    <div className="mov-cotizacion-manual">
+                      <div className="campo">
+                        <label htmlFor="cotizacion-manual-fecha">Cotización manual del {fechaCorta(fecha)}</label>
+                        <input id="cotizacion-manual-fecha" type="text" inputMode="decimal" placeholder="1200,00"
+                          value={tasaManual} onChange={(e) => setTasaManual(e.target.value)} />
+                        <p className="ayuda">BNA vendedor, con coma decimal y hasta seis decimales.</p>
+                      </div>
+                      <button type="button" className="boton boton--secundario boton--chico"
+                        disabled={guardandoCotizacion || !tasaManual.trim()} onClick={guardarCotizacion}>
+                        {guardandoCotizacion ? 'Guardando cotización…' : 'Guardar cotización'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="mov-pie-manual">
@@ -393,12 +548,12 @@ export function FormularioMovimientoManual({
               Agregar renglón
             </button>
             <div className="mov-totales-vivos" aria-live="polite">
-              <span>Debe: <strong className="monto">{hayInvalido ? '—' : formatearCentavos(totalDebe)}</strong></span>
-              <span>Haber: <strong className="monto">{hayInvalido ? '—' : formatearCentavos(totalHaber)}</strong></span>
+              <span>Debe: <strong className="monto">{hayInvalido || totalesEnRaya ? '—' : formatearCentavos(totalDebe)}</strong></span>
+              <span>Haber: <strong className="monto">{hayInvalido || totalesEnRaya ? '—' : formatearCentavos(totalHaber)}</strong></span>
               <span>
                 Diferencia:{' '}
-                <strong className={`monto${diferencia !== 0n ? ' bandeja-egreso' : ''}`}>
-                  {hayInvalido ? 'Revisá el formato (coma decimal)' : formatearCentavos(diferencia)}
+                <strong className={`monto${!hayInvalido && !totalesEnRaya && diferencia !== 0n ? ' bandeja-egreso' : ''}`}>
+                  {totalesEnRaya ? '—' : hayInvalido ? 'Revisá el formato (coma decimal)' : formatearCentavos(diferencia)}
                 </strong>
               </span>
             </div>
@@ -407,9 +562,11 @@ export function FormularioMovimientoManual({
           {estado.error && <p className="aviso aviso--alerta" role="alert">{estado.error}</p>}
 
           <div className="acciones">
-            <button type="submit" className="boton boton--tinta" disabled={enviando || mesCerrado}>
+            <button type="submit" className="boton boton--tinta" disabled={guardarDeshabilitado}>
               {enviando ? 'Guardando…' : 'Guardar movimiento'}
             </button>
+            {haySalidaBloqueada && <span className="ayuda">Se habilita cuando vender o pagar con dólares esté disponible.</span>}
+            {sinCotizacion && !haySalidaBloqueada && <span className="ayuda">Se habilita cuando haya una cotización para la fecha.</span>}
           </div>
         </form>
           )}

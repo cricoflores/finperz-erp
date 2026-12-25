@@ -171,9 +171,9 @@ export default async function PaginaMovimientos({
   if (asientoEncontrado && asientoEncontrado.libro_id === activo.libroId) asientoAbierto = asientoEncontrado;
 
   const cuentasImputables = cuentasLibro.filter((c) => c.activa && c.imputable);
-  const cuentasManuales = cuentasImputables.filter((c) => c.moneda === activo.monedaBase);
+  const cuentasManuales = cuentasImputables;
   const cuentasMedioSalida = cuentasManuales.filter((c) =>
-    c.tipo === 'activo' && /^1\.1\.01\.(01|02|03|04)(\.|$)/.test(c.codigo));
+    c.moneda === activo.monedaBase && c.tipo === 'activo' && /^1\.1\.01\.(01|02|03|04)(\.|$)/.test(c.codigo));
   const hayFiltros = Object.keys(filtros).length > 0;
   const hayCerradoEnLista = puedeRegistrar && hayDimensiones
     && asientos.some((a) => estadoDimension(a, cerrados.includes(a.fecha.slice(0, 7)), true) === 'Cerrado');
@@ -191,6 +191,8 @@ export default async function PaginaMovimientos({
         {puedeRegistrar && (
           <FormularioMovimientoManual
             libroId={activo.libroId}
+            sujetoId={activo.sujetoId}
+            monedaBase={activo.monedaBase}
             fechaPorDefecto={hoyArgentino()}
             cuentas={cuentasManuales}
             cuentasMedio={cuentasMedioSalida}
@@ -219,7 +221,7 @@ export default async function PaginaMovimientos({
               <select id="filtro-cuenta" name="cuenta_id" defaultValue={filtros.cuenta_id ?? ''}>
                 <option value="">Todas las cuentas</option>
                 {cuentasImputables.map((c) => (
-                  <option key={c.id} value={c.id}>{c.codigo} {c.nombre}</option>
+                  <option key={c.id} value={c.id}>{c.moneda ?? activo.monedaBase} · {c.codigo} {c.nombre}</option>
                 ))}
               </select>
             </div>

@@ -216,6 +216,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
       ? consultarAlcanceLoteFudo(persona, activo.libroId, mes, bandeja.propuestas.map((p) => p.id)) : Promise.resolve(null),
   ]);
   const cuentas = cuentasLibro.filter((c) => c.activa && c.imputable && c.moneda === activo.monedaBase);
+  const hayCuentasEnDolares = cuentasLibro.some((c) => c.activa && c.imputable && c.moneda && c.moneda !== activo.monedaBase);
   const filas = bandeja.propuestas;
   const esCuentaDinero = (codigo: string) => /^(1\.1\.01\.|2\.1\.02\.)/.test(codigo);
   const gruposCuenta: GrupoCuentas[] = [
@@ -252,6 +253,9 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
         <p className="etiqueta">{activo.negocio}</p>
         <h1 className="titulo">Bandeja</h1>
         {!puedeResolver && <p className="ayuda">Podés ver las propuestas. Para resolverlas necesitás permiso para confirmar.</p>}
+        {hayCuentasEnDolares && (
+          <p className="ayuda">Las cuentas en dólares no se ofrecen en la bandeja: las propuestas solo se imputan a cuentas en pesos.</p>
+        )}
         <nav className="acciones bandeja-menu" aria-label="Qué mostrar">
           <Link className={`boton boton--${resueltos ? 'secundario' : 'tinta'}`} href={ruta}
             aria-current={!resueltos ? 'page' : undefined}>Para revisar ({bandeja.pendientes_total})</Link>

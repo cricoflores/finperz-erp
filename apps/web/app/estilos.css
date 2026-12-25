@@ -622,6 +622,8 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .pendientes { margin: var(--space-2) 0 var(--space-6); padding-inline-start: var(--space-4); }
 .pendientes li { margin-block-end: var(--space-2); }
 .aviso--alerta { border-inline-start-color: var(--negativo); }
+.aviso .ayuda { margin-block-start: var(--space-1); }
+.aviso p { margin: 0; }
 .caja--con-logo { display: flex; align-items: center; gap: var(--space-3); }
 .caja--con-logo > span:last-child { display: grid; gap: var(--space-1); }
 .logo-iniciales {
@@ -901,6 +903,13 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .mov-quitar { display: flex; align-items: end; }
 .mov-pie-manual { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); }
 .mov-totales-vivos { display: flex; flex-wrap: wrap; gap: var(--space-4); font-size: .875rem; }
+.mov-cotizacion { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra); }
+.mov-cotizacion .etiqueta { margin: 0; }
+.mov-cotizacion-linea { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); font-size: .875rem; }
+.mov-cotizacion-equivalente { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); margin: 0; font-family: var(--font-mono); font-size: .875rem; }
+.mov-cotizacion-equivalente strong { font-weight: 600; }
+.mov-cotizacion-manual { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-3); }
+.mov-cotizacion-manual .campo { min-inline-size: 0; }
 .mov-origen-lista { margin: 0; padding-inline-start: var(--space-4); display: grid; gap: var(--space-1); }
 .mov-reversa { display: grid; gap: var(--space-3); padding-block-start: var(--space-4); border-block-start: 1px solid var(--line); }
 .mov-fila-total td { font-weight: 500; border-block-start: 2px solid var(--ink); border-block-end: 0; }
@@ -919,7 +928,7 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .tabla-fudo th.tabla-num, .tabla-fudo td.tabla-num { text-align: right; }
 
 @media (max-width: 740px) {
-  .mov-campos-cabecera, .mov-renglon-grid { grid-template-columns: minmax(0, 1fr); }
+  .mov-campos-cabecera, .mov-renglon-grid, .mov-cotizacion-manual { grid-template-columns: minmax(0, 1fr); }
   .mayor-tabla th, .mayor-tabla td { padding-inline: var(--space-2); }
   .mayor-tabla .mayor-saldo-leyenda { display: block; }
 }
