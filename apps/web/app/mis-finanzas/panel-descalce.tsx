@@ -1,22 +1,50 @@
 'use client';
 
-import type { DescalceEspejo, RespuestaCorregirDescalce } from '@finperz/motor';
+import type { DescalceEspejo, EstadoMisFinanzas, RespuestaCorregirDescalce } from '@finperz/motor';
 import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useState } from 'react';
-import { formatearCentavos } from '../formato-dinero';
+import { formatearCentavos as formatearBase } from '../formato-dinero';
 import { corregirDescalceEspejoAccion, type EstadoCorreccionDescalce } from './acciones';
 
 type ResultadoCorregido = Extract<RespuestaCorregirDescalce, { estado: 'corregido' }>;
 const inicialEstado: EstadoCorreccionDescalce = {};
 const fechaAr = (iso: string) => iso.split('-').reverse().join('/');
+const formatearCentavos = (c: string | bigint) => formatearBase(c).replace(/\$\s/g, '$\u00a0').replace(/^([−+]) /, '$1\u00a0');
+const pegado = (texto: string) => texto.replace(/\$\s/g, '$\u00a0');
 
-export function DescalcesInversion({ iniciales }: { iniciales: DescalceEspejo[] }) {
-  const [paneles] = useState(() => iniciales.filter((d) => d.cuentas.length > 0));
-  if (paneles.length === 0) return null;
-  return <>{paneles.map((descalce) => <PanelDescalce key={descalce.libro_id} inicial={descalce} />)}</>;
+function ComposicionPatrimonio({ estado, resultado }: { estado: EstadoMisFinanzas; resultado: ResultadoCorregido }) {
+  const cambios = new Map(resultado.mis_finanzas.map((i) => [i.cuenta, i.despues_centavos]));
+  const base = estado.cuentas.filter((c) => (c.tipo === 'activo' || c.tipo === 'pasivo') && c.moneda === 'ARS');
+  const filas = base.map((c) => {
+    const saldo = BigInt(cambios.get(c.nombre) ?? c.saldo_centavos);
+    return { nombre: c.nombre, valor: c.tipo === 'pasivo' ? -saldo : saldo };
+  }).filter((f) => f.valor !== 0n);
+  const total = filas.reduce((s, f) => s + f.valor, 0n);
+  const antes = base.reduce((s, c) => s + (c.tipo === 'pasivo' ? -BigInt(c.saldo_centavos) : BigInt(c.saldo_centavos)), 0n);
+  const inicial = BigInt(estado.patrimonio_inicial_centavos) + total - antes;
+  const ganancias = BigInt(estado.ganancias_negocios_centavos);
+  return (
+    <section className="mf-panel mf-descalce" aria-label="Cómo quedó tu patrimonio">
+      <p className="etiqueta">/ Cómo quedó tu patrimonio :</p>
+      <h2 className="subtitulo">Total: {formatearCentavos(total)}</h2>
+      <div className="mf-descalce-composicion">
+        {filas.map((f) => <div key={f.nombre}><span>{f.nombre}</span><strong>{formatearCentavos(f.valor)}</strong></div>)}
+        <div className="mf-descalce-total"><span>Total</span><strong>{formatearCentavos(total)}</strong></div>
+      </div>
+      {inicial + ganancias === total && (
+        <p className="ayuda">Patrimonio inicial {formatearCentavos(inicial)} + Ganancias de negocios {formatearCentavos(ganancias)} = {formatearCentavos(total)}.</p>
+      )}
+    </section>
+  );
 }
 
-function PanelDescalce({ inicial }: { inicial: DescalceEspejo }) {
+export function DescalcesInversion({ iniciales, estado }: { iniciales: DescalceEspejo[]; estado: EstadoMisFinanzas }) {
+  const [paneles] = useState(() => iniciales.filter((d) => d.cuentas.length > 0));
+  if (paneles.length === 0) return null;
+  return <>{paneles.map((descalce) => <PanelDescalce key={descalce.libro_id} inicial={descalce} estado={estado} />)}</>;
+}
+
+function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspejo; estado: EstadoMisFinanzas }) {
   const router = useRouter();
   const [vista, setVista] = useState<DescalceEspejo>(inicial);
   const [resultado, setResultado] = useState<ResultadoCorregido | null>(null);
@@ -29,7 +57,11 @@ function PanelDescalce({ inicial }: { inicial: DescalceEspejo }) {
   useEffect(() => {
     if (!estado) return;
     setClave(crypto.randomUUID());
-    if (estado.error || !estado.respuesta) { setAviso(null); return; }
+    if (estado.error || !estado.respuesta) {
+      setAviso(null);
+      if (estado.vista) { setVista(estado.vista); setConfirmado(false); }
+      return;
+    }
     const respuesta = estado.respuesta;
     if (respuesta.estado === 'cambio') {
       setVista(respuesta); setConfirmado(false); setAviso(respuesta.mensaje); return;
@@ -43,22 +75,25 @@ function PanelDescalce({ inicial }: { inicial: DescalceEspejo }) {
   if (oculto) return null;
   if (resultado) {
     return (
-      <section className="mf-panel mf-descalce" aria-label="Inversión registrada">
-        <div className="mf-descalce-ok" role="status">
-          <p className="etiqueta">/ Ajuste de inversión :</p>
-          <h2 className="subtitulo">Se registró la inversión</h2>
-          {resultado.mis_finanzas.map((item, i) => (
-            <p key={`${item.cuenta}-${i}`}>
-              {item.cuenta}: <strong>{formatearCentavos(item.antes_centavos)} → {formatearCentavos(item.despues_centavos)}</strong>
-              {item.fecha ? <> con fecha <strong>{fechaAr(item.fecha)}</strong></> : null}.
-            </p>
-          ))}
-          <p>{resultado.mis_finanzas.length === 1
-            ? 'Se registró un asiento contra Patrimonio inicial.'
-            : 'Se registraron asientos contra Patrimonio inicial, uno por cuenta.'} Efectivo y banco personales no cambiaron.</p>
-          <p>Este asiento de corrección no se revierte a mano.</p>
-        </div>
-      </section>
+      <>
+        <section className="mf-panel mf-descalce" aria-label="Inversión registrada">
+          <div className="mf-descalce-ok" role="status">
+            <p className="etiqueta">/ Ajuste de inversión :</p>
+            <h2 className="subtitulo">Se registró la inversión</h2>
+            {resultado.mis_finanzas.map((item, i) => (
+              <p key={`${item.cuenta}-${i}`}>
+                {item.cuenta}: <strong>{formatearCentavos(item.antes_centavos)} → {formatearCentavos(item.despues_centavos)}</strong>
+                {item.fecha ? <> con fecha <strong>{fechaAr(item.fecha)}</strong></> : null}.
+              </p>
+            ))}
+            <p>{resultado.mis_finanzas.length === 1
+              ? 'Se registró un asiento contra Patrimonio inicial.'
+              : 'Se registraron asientos contra Patrimonio inicial, uno por cuenta.'} Efectivo y banco personales no cambiaron.</p>
+            <p>Este asiento de corrección no se revierte a mano.</p>
+          </div>
+        </section>
+        <ComposicionPatrimonio estado={estadoLibro} resultado={resultado} />
+      </>
     );
   }
   if (vista.cuentas.length === 0) {
@@ -85,7 +120,11 @@ function PanelDescalce({ inicial }: { inicial: DescalceEspejo }) {
             </dl>
           </div>
         ))}
-        <p className="aviso" role="note">{vista.mensaje}</p>
+        {estado?.error ? (
+          <div className="error" role="alert">
+            <strong>No se pudo ajustar la inversión.</strong> {pegado(estado.error)} No se guardó ningún cambio.
+          </div>
+        ) : <p className="aviso" role="note">{pegado(vista.mensaje)}</p>}
         <div className="acciones">
           <button className="boton boton--secundario" type="button" onClick={() => setOculto(true)}>Volver sin cambios</button>
         </div>
@@ -99,7 +138,9 @@ function PanelDescalce({ inicial }: { inicial: DescalceEspejo }) {
       <p className="etiqueta">/ Ajuste de inversión :</p>
       <h2 className="subtitulo">{soloInversion ? 'Inversión: antes → después' : 'Cuentas entre el negocio y Mis finanzas: antes → después'}</h2>
       <p className="ayuda">{soloInversion
-        ? `Falta registrar en tu inversión la apertura del negocio: ${formatearCentavos(totalDiferencia)}. Revisá el cambio: no se guarda nada hasta que lo confirmes vos.`
+        ? (vista.cuentas.some((c) => c.causa === 'B')
+          ? `Tu inversión figura ${formatearCentavos(totalDiferencia)} por debajo de lo que pusiste. Revisá el cambio: no se guarda nada hasta que lo confirmes vos.`
+          : `Falta registrar en tu inversión la apertura del negocio: ${formatearCentavos(totalDiferencia)}. Revisá el cambio: no se guarda nada hasta que lo confirmes vos.`)
         : 'Revisá los importes y la fecha antes de confirmar. No se guarda nada hasta que lo confirmes vos.'}</p>
       {vista.cuentas.some((c) => c.causa === 'B') && (
         <div className="aviso mf-descalce-alerta" role="note">
@@ -135,10 +176,10 @@ function PanelDescalce({ inicial }: { inicial: DescalceEspejo }) {
           ? <>Confirmo que soy el titular y que quiero registrar <strong>{vista.cuentas[0].cuenta}: {formatearCentavos(vista.cuentas[0].antes_centavos)} → {formatearCentavos(vista.cuentas[0].despues_centavos)}</strong> con fecha <strong>{fechaAr(vista.cuentas[0].fecha)}</strong>.</>
           : 'Confirmo que soy el titular y que quiero registrar las cuentas mostradas con sus fechas.'}</span>
       </label>
-      {aviso && <p className="aviso" role="status">{aviso}</p>}
+      {aviso && <p className="aviso" role="status">{pegado(aviso)}</p>}
       {estado?.error && (
         <div className="error" role="alert">
-          <strong>No se pudo ajustar la inversión.</strong> {estado.error} No se guardó ningún cambio.
+          <strong>No se pudo ajustar la inversión.</strong> {pegado(estado.error)} No se guardó ningún cambio.
         </div>
       )}
       <form action={enviar} aria-busy={pendiente}>

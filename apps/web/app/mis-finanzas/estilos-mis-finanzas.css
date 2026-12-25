@@ -190,7 +190,12 @@
 .mf-descalce-datos dd { margin: 0; font-size: .8125rem; overflow-wrap: anywhere; }
 .mf-descalce-casilla { display: flex; align-items: flex-start; gap: 10px; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra); font-size: .875rem; line-height: 1.45; cursor: pointer; }
 .mf-descalce-casilla input { flex: none; inline-size: 18px; block-size: 18px; margin-top: 1px; accent-color: var(--ink); }
-.mf-descalce-ok { display: grid; gap: var(--space-2); }
+.mf-descalce-ok { display: grid; gap: var(--space-1); }
+.mf-descalce-ok p { margin: 0; }
+.mf-descalce-composicion { display: grid; }
+.mf-descalce-composicion > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; padding-block: var(--space-2); border-bottom: 1px solid var(--line); font-size: .875rem; }
+.mf-descalce-composicion strong { font-family: var(--font-mono); font-weight: 500; }
+.mf-descalce-composicion .mf-descalce-total { border-bottom: 0; border-top: 2px solid var(--ink); font-weight: 500; }
 .mf-descalce-alerta { margin: 0; }
 .mf-descalce-alerta h3 { margin: 0; font-size: 1rem; font-weight: 500; }
 .mf-panel .mf-descalce-alerta p { margin: var(--space-1) 0 0; }

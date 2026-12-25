@@ -138,6 +138,9 @@ async function capturarEstado(page: Page, info: TestInfo, nombre: string) {
 
 test('374 · Inversión antes → después: confirmación con clave nueva ante cambio, resultado y aviso de asiento no reversible', async ({ page }, info) => {
   const { negocio, personal, operar, cuentas } = await prepararDescalce(page);
+  const visa = await operar('crear_cuenta_personal', { libro_id: personal, tipo_cuenta: 'tarjetas_credito', nombre: 'Visa Inventada' });
+  const efectivo = (await conBd(async (bd) => await bd<{ id: string }[]>`select id from public.cuentas where libro_id = ${personal} and rol = 'efectivo_personal'`))[0].id;
+  await operar('registrar_asiento', { libro_id: personal, fecha: '2026-09-17', tipo: 'manual', motivo: 'Adelanto inventado', renglones: [{ cuenta_id: efectivo, debe: '10000,00' }, { cuenta_id: visa.id, haber: '10000,00' }] });
   await page.goto('/mis-finanzas');
   const panel = page.getByRole('region', { name: 'Ajuste de inversión' });
   await expect(panel.getByRole('heading', { name: 'Inversión: antes → después' })).toBeVisible();
@@ -176,6 +179,11 @@ test('374 · Inversión antes → después: confirmación con clave nueva ante c
   await expect(resultado).toContainText('Patrimonio inicial');
   await expect(resultado).toContainText('Este asiento de corrección no se revierte a mano.');
   await expect(resultado).toContainText('Efectivo y banco personales no cambiaron.');
+  const patrimonio = page.getByRole('region', { name: 'Cómo quedó tu patrimonio' });
+  await expect(patrimonio.getByRole('heading', { name: /Total: \$ / })).toBeVisible();
+  await expect(patrimonio).toContainText('Visa Inventada');
+  await expect(patrimonio).toContainText('− $ 10.000,00');
+  await expect(patrimonio.getByText(/Patrimonio inicial \$\s.* \+ Ganancias de negocios \$\s.* = \$\s.*\./)).toBeVisible();
   await capturarEstado(page, info, '2-resultado');
   expect(await conBd(async (bd) => (await bd<{ n: number }[]>`
     select count(*)::int as n from public.asientos where libro_id = ${personal} and motivo like 'Inversión inicial en %'`)[0].n)).toBe(1);
@@ -207,6 +215,7 @@ test('374 · AVISO capital negativo (causa B): se muestra sin frenar, se confirm
   await expect(panel).toContainText('$ 30.000,00 → $ 100.000,00');
   await expect(panel.getByRole('heading', { name: 'El capital del negocio queda negativo' })).toBeVisible();
   await expect(panel.getByText(/Podés registrar la inversión igual/)).toBeVisible();
+  await expect(panel.getByText('Tu inversión figura $ 70.000,00 por debajo de lo que pusiste. Revisá el cambio: no se guarda nada hasta que lo confirmes vos.')).toBeVisible();
   await capturarEstado(page, info, '3-aviso-capital');
   await panel.locator(`#confirmar-inversion-${negocio.libro_id}`).check();
   await panel.getByRole('button', { name: 'Registrar inversión' }).click();
@@ -240,10 +249,17 @@ test('374 · Si entre mirar y confirmar la diferencia deja de explicarse, muestr
     select count(*)::int as n from public.asientos where libro_id = ${personal}`)[0].n);
   const antes = await asientos();
   await boton.click();
-  const error = panel.getByRole('alert');
+  const diferencia = page.getByRole('region', { name: 'Diferencia en la inversión' });
+  await expect(diferencia.getByRole('heading', { name: 'Hay una diferencia en tu inversión' })).toBeVisible();
+  await expect(diferencia).toContainText('$ 5.000,00');
+  await expect(diferencia).toContainText('$ 414.000,00');
+  await expect(diferencia).toContainText('$ 409.000,00');
+  const error = diferencia.getByRole('alert');
   await expect(error).toContainText('No se pudo ajustar la inversión.');
   await expect(error).toContainText('No se puede corregir desde acá');
   await expect(error).toContainText('No se guardó ningún cambio.');
+  await expect(diferencia.getByRole('button', { name: 'Registrar inversión' })).toHaveCount(0);
+  await expect(diferencia.locator('input[type="checkbox"]')).toHaveCount(0);
   await capturarEstado(page, info, '3-error');
   expect(await asientos()).toBe(antes);
 });

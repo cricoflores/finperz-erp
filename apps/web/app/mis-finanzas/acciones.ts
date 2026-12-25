@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import {
+  consultarDescalceEspejo,
   ejecutarComando,
   ErrorOperacion,
   parsearImportePesosACentavos,
@@ -236,22 +237,24 @@ export async function fijarPresupuestoPersonalAccion(
   }
 }
 
-export type EstadoCorreccionDescalce = { ok?: true; respuesta?: RespuestaCorregirDescalce; error?: string };
+export type EstadoCorreccionDescalce = { ok?: true; respuesta?: RespuestaCorregirDescalce; vista?: Awaited<ReturnType<typeof consultarDescalceEspejo>>; error?: string };
 
 export async function corregirDescalceEspejoAccion(
   _: EstadoCorreccionDescalce,
   campos: FormData,
 ): Promise<EstadoCorreccionDescalce> {
   const persona = await exigirPersona();
+  const libroId = textoDe(campos, 'libro_id');
   try {
     const respuesta = await ejecutarComando(persona, 'corregir_descalce_espejo', claveDe(campos), {
-      libro_id: textoDe(campos, 'libro_id'),
+      libro_id: libroId,
       huella: textoDe(campos, 'huella'),
     }) as unknown as RespuestaCorregirDescalce;
     revalidatePath('/mis-finanzas');
     return { ok: true, respuesta };
   } catch (error) {
     const traducido = traducir(error);
-    return { error: traducido.error ?? 'No pudimos registrar la inversión. Probá de nuevo en unos minutos.' };
+    const vista = await consultarDescalceEspejo(persona, libroId).catch(() => undefined);
+    return { error: traducido.error ?? 'No pudimos registrar la inversión. Probá de nuevo en unos minutos.', vista };
   }
 }

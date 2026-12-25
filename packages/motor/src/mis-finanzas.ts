@@ -353,6 +353,8 @@ export type EstadoMisFinanzas = Readonly<{
   mes: string;
   total_ingresos_mes_centavos: string;
   total_gastos_mes_centavos: string;
+  patrimonio_inicial_centavos: string;
+  ganancias_negocios_centavos: string;
   cuentas: CuentaPersonalResumen[];
   categorias_gasto: CategoriaGastoPersonal[];
   categorias_ingreso: { id: string; nombre: string }[];
@@ -412,6 +414,8 @@ export async function consultarMisFinanzas(
         mes: mesActual,
         total_ingresos_mes_centavos: '0',
         total_gastos_mes_centavos: '0',
+        patrimonio_inicial_centavos: '0',
+        ganancias_negocios_centavos: '0',
         cuentas: [],
         categorias_gasto: [],
         categorias_ingreso: [],
@@ -473,10 +477,14 @@ export async function consultarMisFinanzas(
     const categoriasIngreso: { id: string; nombre: string }[] = [];
     let totalGastosMes = 0n;
     let totalIngresosMes = 0n;
+    let patrimonioInicial = 0n;
+    let gananciasNegocios = 0n;
 
     for (const c of cuentasRaw) {
       const saldoRaw = BigInt(c.saldo_debe_menos_haber);
       const saldoSegunNaturaleza = c.naturaleza === 'acreedora' ? -saldoRaw : saldoRaw;
+      if (c.rol === 'patrimonio_inicial') patrimonioInicial = -saldoRaw;
+      if (c.rol === 'ganancias_negocios') gananciasNegocios = -saldoRaw;
 
       if (c.tipo === 'egreso') {
         const gastado = BigInt(c.gastado_mes);
@@ -645,6 +653,8 @@ export async function consultarMisFinanzas(
       mes: mesActual,
       total_ingresos_mes_centavos: totalIngresosMes.toString(),
       total_gastos_mes_centavos: totalGastosMes.toString(),
+      patrimonio_inicial_centavos: patrimonioInicial.toString(),
+      ganancias_negocios_centavos: gananciasNegocios.toString(),
       cuentas,
       categorias_gasto: categoriasGasto,
       categorias_ingreso: categoriasIngreso,
