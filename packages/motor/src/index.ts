@@ -872,13 +872,14 @@ export function listarInvitaciones(usuario: ActorOperacion) {
 export function listarCuentas(usuario: ActorOperacion, id: string) {
   const libroId = validar(identificador, id, 'libro_id');
   return comoUsuario(usuario, async (tx) => {
-    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    const libro = await tx.selectFrom('libros').select(['id', 'moneda_base']).where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     return tx.selectFrom('cuentas').select([
       'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'tipo', 'naturaleza', 'moneda', 'activa', 'imputable',
       'es_base', 'nombre_original', 'subcuentas', 'es_minima', 'tipo_cuenta', 'rol',
       sql<string | null>`renglon_resultado`.as('renglon_resultado'),
-      sql<boolean>`public.bloquea_salida_dolares_efectivo(id)`.as('bloquea_salida_dolares'),
+      sql<boolean>`case when cuentas.moneda is not null and cuentas.moneda <> ${libro.moneda_base}
+        then public.bloquea_salida_dolares_efectivo(cuentas.id) else false end`.as('bloquea_salida_dolares'),
     ]).where('libro_id', '=', libroId).orderBy('codigo').execute();
   });
 }
@@ -971,7 +972,8 @@ export function consultarPlanCuentas(usuario: ActorOperacion, libro: string): Pr
             'saldo_centavos', c.saldo_pesos::text, 'saldo_original_centavos', c.saldo_original::text,
             'en_mapa_cobro', c.en_mapa_cobro, 'admite_alta_libre', c.admite_alta_libre,
             'admite_alta_por_tipo', c.admite_alta_por_tipo,
-            'bloquea_salida_dolares', public.bloquea_salida_dolares_efectivo(c.id),
+            'bloquea_salida_dolares', case when c.moneda is not null and c.moneda <> l.moneda_base
+              then public.bloquea_salida_dolares_efectivo(c.id) else false end,
             'siguiente_codigo', case when c.admite_alta_libre
               and c.siguiente_numero <= case when c.siguiente_digitos = 3 then 999 else 99 end
               then c.codigo || '.' || lpad(c.siguiente_numero::text, c.siguiente_digitos, '0') end
