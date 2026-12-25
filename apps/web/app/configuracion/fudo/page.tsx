@@ -40,7 +40,8 @@ function armarDestino(cuentas: CuentaRaw[], billeteras: BilleteraRaw[]) {
     if (c.rol === 'caja') return 'efectivo';
     if (c.tipo_cuenta === 'pasarela_cobro' || c.tipo_cuenta === 'plataforma_delivery'
       || ROLES_ACREDITAR.has(c.rol ?? '') || ROLES_DELIVERY.has(c.rol ?? '')) return 'acreditar';
-    if (c.tipo_cuenta === 'bancos' || (rolesAncestros(c).includes('bancos_plataformas') && c.tipo_cuenta !== 'billetera_mp')) return 'bancos';
+    if (c.tipo_cuenta === 'bancos' || c.rol === 'bancos_plataformas'
+      || (rolesAncestros(c).includes('bancos_plataformas') && c.tipo_cuenta !== 'billetera_mp')) return 'bancos';
     if (c.tipo_cuenta === 'billetera_mp') return 'disponible';
     return 'otras';
   };
@@ -49,10 +50,14 @@ function armarDestino(cuentas: CuentaRaw[], billeteras: BilleteraRaw[]) {
     .map((c) => ({ id: c.id, codigo: c.codigo, nombre: c.nombre, grupo: grupoDe(c) }));
   const porGrupo = (grupo: GrupoCuenta) => cuentasOpcion.filter((c) => c.grupo === grupo).sort((a, b) => a.codigo.localeCompare(b.codigo));
   const texto = (c?: CuentaOpcion) => (c ? `${c.codigo} · ${c.nombre}` : undefined);
+  const esDelivery = (c: CuentaOpcion) => {
+    const raw = porId.get(c.id);
+    return raw?.tipo_cuenta === 'plataforma_delivery' || ROLES_DELIVERY.has(raw?.rol ?? '');
+  };
   const acreditarConBilletera = billeteras
     .map((b) => cuentasOpcion.find((c) => c.id === b.cuenta_acreditar_id))
-    .find((c): c is CuentaOpcion => c !== undefined);
-  const acreditar = acreditarConBilletera ?? porGrupo('acreditar')[0];
+    .find((c): c is CuentaOpcion => c !== undefined && !esDelivery(c));
+  const acreditar = acreditarConBilletera ?? porGrupo('acreditar').find((c) => !esDelivery(c));
   const delivery = porGrupo('acreditar').find((c) => {
     const raw = porId.get(c.id);
     return raw?.tipo_cuenta === 'plataforma_delivery' || ROLES_DELIVERY.has(raw?.rol ?? '');

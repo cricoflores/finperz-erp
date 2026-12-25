@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useEffect, useRef, useState, type RefObject } from 'react';
 import { CamposActivos } from '../../campos-activos';
 import { guardarMedioPago, type EstadoMedioPago } from './acciones';
 
@@ -24,6 +24,7 @@ export type MedioPagoItem = {
   estado: 'pendiente' | 'asignado';
   ventas_pendientes: number;
   dias_pendientes: number;
+  dias_pendientes_fechas: string[];
 };
 
 export type AvisoCuenta = { codigo: string; nombre: string };
@@ -64,11 +65,12 @@ function AvisoDisponible({ aviso }: { aviso: AvisoCuenta }) {
   );
 }
 
-function SelectDestino({ id, cuentas, valor, cambiar }: {
+function SelectDestino({ id, cuentas, valor, cambiar, selectRef }: {
   id: string; cuentas: CuentaOpcion[]; valor: string; cambiar?: (valor: string) => void;
+  selectRef?: RefObject<HTMLSelectElement | null>;
 }) {
   return (
-    <select id={id} name="destino" value={valor} onChange={cambiar ? (e) => cambiar(e.target.value) : undefined}
+    <select ref={selectRef} id={id} name="destino" value={valor} onChange={cambiar ? (e) => cambiar(e.target.value) : undefined}
       defaultValue={cambiar ? undefined : valor} required>
       <option value="">Elegí un destino</option>
       <option value="cuenta_corriente_clientes">Cuenta corriente de clientes (subcuenta por persona)</option>
@@ -95,19 +97,38 @@ function SelectCanal({ id, valor }: { id: string; valor: string }) {
   );
 }
 
-function FilaMedioPago({ libroId, medio, cuentas, disponibleAviso, puedeAsignar }: {
-  libroId: string; medio: MedioPagoItem; cuentas: CuentaOpcion[]; disponibleAviso: Record<string, AvisoCuenta>; puedeAsignar: boolean;
+function FilaMedioPago({ libroId, medio, cuentas, disponibleAviso, puedeAsignar, onGuardado }: {
+  libroId: string; medio: MedioPagoItem; cuentas: CuentaOpcion[]; disponibleAviso: Record<string, AvisoCuenta>;
+  puedeAsignar: boolean; onGuardado: (mensaje: string) => void;
 }) {
-  const [estado, accion, enviando] = useActionState(guardarMedioPago, inicial);
+  const [estado, accion, enviando] = useActionState(async (previo: EstadoMedioPago, campos: FormData) => {
+    const resultado = await guardarMedioPago(previo, campos);
+    if (resultado.ok) onGuardado(resultado.ok);
+    return resultado;
+  }, inicial);
   const pendiente = medio.estado === 'pendiente';
   const [editando, setEditando] = useState(pendiente && puedeAsignar);
   const [destino, setDestino] = useState(destinoInicial(medio));
-  const aviso = destino ? disponibleAviso[destino] : undefined;
-  const avisoActual = !pendiente && !editando && medio.cuenta_id ? disponibleAviso[medio.cuenta_id] : undefined;
+  const esTransferencia = /transfer/i.test(medio.nombre);
+  const aviso = destino && !esTransferencia ? disponibleAviso[destino] : undefined;
+  const avisoActual = !pendiente && !editando && !esTransferencia && medio.cuenta_id ? disponibleAviso[medio.cuenta_id] : undefined;
+  const cambiarRef = useRef<HTMLButtonElement>(null);
+  const destinoRef = useRef<HTMLSelectElement>(null);
+  const enfocarDestino = useRef(false);
+  const enfocarCambiar = useRef(false);
 
   useEffect(() => {
     if (estado.ok) setEditando(false);
   }, [estado]);
+  useEffect(() => {
+    if (editando && enfocarDestino.current) {
+      enfocarDestino.current = false;
+      destinoRef.current?.focus();
+    } else if (!editando && enfocarCambiar.current) {
+      enfocarCambiar.current = false;
+      cambiarRef.current?.focus();
+    }
+  }, [editando]);
 
   return (
     <form action={accion} className="tarjeta" data-medio={medio.nombre} data-estado={medio.estado}>
@@ -120,7 +141,9 @@ function FilaMedioPago({ libroId, medio, cuentas, disponibleAviso, puedeAsignar 
             <strong>{medio.nombre}</strong>
             {pendiente ? (
               <>
-                <p className="ayuda">Aparece en las ventas de Fudo. Elegí el destino y el canal.</p>
+                <p className="ayuda">{puedeAsignar
+                  ? 'Aparece en las ventas de Fudo. Elegí el destino y el canal.'
+                  : 'Aparece en las ventas de Fudo. Falta asignar destino y canal.'}</p>
                 {(medio.ventas_pendientes > 0 || medio.dias_pendientes > 0) && (
                   <p className="ayuda">
                     <strong>Frena {cantidad(medio.ventas_pendientes, 'venta', 'ventas')} en {cantidad(medio.dias_pendientes, 'día', 'días')}</strong> en la bandeja.
@@ -136,8 +159,8 @@ function FilaMedioPago({ libroId, medio, cuentas, disponibleAviso, puedeAsignar 
               {pendiente ? 'Esperando asignación' : editando ? 'Editando' : 'Asignado'}
             </span>
             {puedeAsignar && !pendiente && !editando && (
-              <button type="button" className="boton boton--secundario boton--chico"
-                onClick={() => { setDestino(destinoInicial(medio)); setEditando(true); }}>Cambiar</button>
+              <button ref={cambiarRef} type="button" className="boton boton--secundario boton--chico"
+                onClick={() => { setDestino(destinoInicial(medio)); enfocarDestino.current = true; setEditando(true); }}>Cambiar</button>
             )}
           </div>
         </div>
@@ -149,7 +172,7 @@ function FilaMedioPago({ libroId, medio, cuentas, disponibleAviso, puedeAsignar 
             <div className="medio-campos">
               <div className="campo">
                 <label htmlFor={`destino-${medio.id}`}>Destino</label>
-                <SelectDestino id={`destino-${medio.id}`} cuentas={cuentas} valor={destino} cambiar={setDestino} />
+                <SelectDestino id={`destino-${medio.id}`} cuentas={cuentas} valor={destino} cambiar={setDestino} selectRef={destinoRef} />
               </div>
               <div className="campo">
                 <label htmlFor={`canal-${medio.id}`}>Canal</label>
@@ -165,11 +188,12 @@ function FilaMedioPago({ libroId, medio, cuentas, disponibleAviso, puedeAsignar 
             {!pendiente && (
               <>
                 <p className="ayuda">
-                  <strong>{medio.ventas_pendientes}</strong> ventas pendientes pasan a la cuenta nueva. Las ya confirmadas no cambian; si estaban mal, se corrigen con un asiento manual (Debe cuenta correcta / Haber cuenta anterior).
+                  <strong>{medio.ventas_pendientes === 1 ? '1 venta pendiente pasa' : `${medio.ventas_pendientes} ventas pendientes pasan`}</strong>{' '}
+                  a la cuenta nueva. Las ya confirmadas no cambian; si estaban mal, se corrigen con un asiento manual (Debe cuenta correcta / Haber cuenta anterior).
                 </p>
                 <div>
                   <button type="button" className="boton boton--secundario boton--chico"
-                    onClick={() => { setDestino(destinoInicial(medio)); setEditando(false); }}>Cancelar</button>
+                    onClick={() => { setDestino(destinoInicial(medio)); enfocarCambiar.current = true; setEditando(false); }}>Cancelar</button>
                 </div>
               </>
             )}
@@ -177,18 +201,23 @@ function FilaMedioPago({ libroId, medio, cuentas, disponibleAviso, puedeAsignar 
         )}
 
         {estado.error && <p className="error" role="alert">{estado.error}</p>}
-        {estado.ok && <p className="ayuda" role="status">{estado.ok}</p>}
       </CamposActivos>
     </form>
   );
 }
 
-function NuevoMedioPago({ libroId, cuentas, disponibleAviso }: {
+function NuevoMedioPago({ libroId, cuentas, disponibleAviso, onGuardado }: {
   libroId: string; cuentas: CuentaOpcion[]; disponibleAviso: Record<string, AvisoCuenta>;
+  onGuardado: (mensaje: string) => void;
 }) {
-  const [estado, accion, enviando] = useActionState(guardarMedioPago, inicial);
+  const [estado, accion, enviando] = useActionState(async (previo: EstadoMedioPago, campos: FormData) => {
+    const resultado = await guardarMedioPago(previo, campos);
+    if (resultado.ok) onGuardado(resultado.ok);
+    return resultado;
+  }, inicial);
   const [destino, setDestino] = useState('');
-  const aviso = destino ? disponibleAviso[destino] : undefined;
+  const [nombre, setNombre] = useState('');
+  const aviso = destino && !/transfer/i.test(nombre) ? disponibleAviso[destino] : undefined;
 
   return (
     <form action={accion} className="tarjeta tarjeta--interna">
@@ -198,7 +227,8 @@ function NuevoMedioPago({ libroId, cuentas, disponibleAviso }: {
         <div className="medio-campos">
           <div className="campo">
             <label htmlFor="nuevo-nombre">Nombre en el punto de venta</label>
-            <input id="nuevo-nombre" name="nombre" type="text" maxLength={120} placeholder="Ej. Efectivo, Mercado Pago QR" required />
+            <input id="nuevo-nombre" name="nombre" type="text" maxLength={120} placeholder="Ej. Efectivo, Mercado Pago QR"
+              value={nombre} onChange={(e) => setNombre(e.target.value)} required />
           </div>
           <div className="campo">
             <label htmlFor="nuevo-destino">Destino</label>
@@ -216,7 +246,6 @@ function NuevoMedioPago({ libroId, cuentas, disponibleAviso }: {
         </div>
         {aviso && <AvisoDisponible aviso={aviso} />}
         {estado.error && <p className="error" role="alert">{estado.error}</p>}
-        {estado.ok && <p className="ayuda" role="status">{estado.ok}</p>}
       </CamposActivos>
     </form>
   );
@@ -244,7 +273,7 @@ function GuiaDeDestino({ guia }: { guia: GuiaDestino }) {
         </li>
         <li>
           <strong>Transferencia</strong>
-          <span>Va a la cuenta donde entra la plata{guia.banco ? `, por ejemplo ${guia.banco}` : ''}.</span>
+          <span>Va a la cuenta donde entra la plata{guia.banco ? `, por ejemplo ${guia.banco}` : ''}. Si la transferencia entra a la billetera, va a su cuenta disponible.</span>
         </li>
         <li>
           <strong>Cuenta corriente de clientes</strong>
@@ -252,7 +281,7 @@ function GuiaDeDestino({ guia }: { guia: GuiaDestino }) {
         </li>
         <li>
           <strong>Consumo interno</strong>
-          <span>Va al costo, <strong>Publicidad / CMV</strong>.</span>
+          <span>No es venta ni cobro. Se registra al costo: sube Publicidad y promociones y baja Costo de mercadería vendida.</span>
         </li>
       </ul>
     </section>
@@ -263,16 +292,19 @@ export function ListaMediosPago({ libroId, medios, cuentas, guia, disponibleAvis
   libroId: string; medios: MedioPagoItem[]; cuentas: CuentaOpcion[]; guia: GuiaDestino;
   disponibleAviso: Record<string, AvisoCuenta>; puedeAsignar: boolean;
 }) {
+  const [guardado, setGuardado] = useState('');
   const pendientes = medios.filter((m) => m.estado === 'pendiente');
   const asignados = medios.filter((m) => m.estado === 'asignado');
   const totalVentas = pendientes.reduce((suma, m) => suma + m.ventas_pendientes, 0);
-  const totalDias = pendientes.reduce((suma, m) => suma + m.dias_pendientes, 0);
+  const totalDias = new Set(pendientes.flatMap((m) => m.dias_pendientes_fechas)).size;
   const fila = (medio: MedioPagoItem) => (
-    <FilaMedioPago key={medio.id} libroId={libroId} medio={medio} cuentas={cuentas} disponibleAviso={disponibleAviso} puedeAsignar={puedeAsignar} />
+    <FilaMedioPago key={medio.id} libroId={libroId} medio={medio} cuentas={cuentas} disponibleAviso={disponibleAviso}
+      puedeAsignar={puedeAsignar} onGuardado={setGuardado} />
   );
 
   return (
     <div className="formulario">
+      {guardado && <p className="aviso" role="status" aria-live="polite">{guardado}</p>}
       {pendientes.length > 0 && (
         <section className="aviso aviso--alerta" role="status" aria-label="Falta asignar medios de pago">
           <strong>
@@ -281,8 +313,8 @@ export function ListaMediosPago({ libroId, medios, cuentas, guia, disponibleAvis
               : `Faltan asignar ${pendientes.length} medios: ${pendientes.map((m) => m.nombre).join(', ')}.`}
           </strong>{' '}
           {totalVentas > 0
-            ? <>Frena <strong>{cantidad(totalDias, 'día', 'días')}</strong> y <strong>{cantidad(totalVentas, 'venta', 'ventas')}</strong> en la bandeja. Las ventas de esos días quedan esperando hasta que tenga destino y canal.</>
-            : 'Elegí el destino y el canal para cada uno.'}
+            ? <>Frena <strong>{cantidad(totalDias, 'día', 'días')}</strong> y <strong>{cantidad(totalVentas, 'venta', 'ventas')}</strong> en la bandeja. Las ventas de {totalDias === 1 ? 'ese día' : 'esos días'} quedan esperando hasta que {pendientes.length === 1 ? 'tenga' : 'tengan'} destino y canal.</>
+            : puedeAsignar ? 'Elegí el destino y el canal para cada uno.' : 'Falta asignar destino y canal.'}
         </section>
       )}
 
@@ -294,7 +326,9 @@ export function ListaMediosPago({ libroId, medios, cuentas, guia, disponibleAvis
 
       {medios.length === 0 ? (
         <p className="aviso" role="note">
-          Todavía no hay medios de pago cargados. Importá un archivo de Fudo para detectarlos solos, o agregá el primero abajo.
+          {puedeAsignar
+            ? 'Todavía no hay medios de pago cargados. Importá un archivo de Fudo para detectarlos solos, o agregá el primero abajo.'
+            : 'Todavía no hay medios de pago cargados.'}
         </p>
       ) : (
         <div className="formulario" aria-label="Medios ya asignados">
@@ -305,7 +339,7 @@ export function ListaMediosPago({ libroId, medios, cuentas, guia, disponibleAvis
       )}
 
       {puedeAsignar ? (
-        <NuevoMedioPago libroId={libroId} cuentas={cuentas} disponibleAviso={disponibleAviso} />
+        <NuevoMedioPago libroId={libroId} cuentas={cuentas} disponibleAviso={disponibleAviso} onGuardado={setGuardado} />
       ) : (
         <p className="aviso" role="note">
           Tenés acceso de solo lectura. Podés ver la configuración de Fudo, pero para cambiarla necesitás permiso para confirmar propuestas.

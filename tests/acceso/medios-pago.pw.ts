@@ -155,6 +155,7 @@ test('2 · Desde Inicio elige el segundo negocio, importa Fudo, frena duplicados
   await tarjetaEfectivo.getByLabel('Canal').selectOption('salon');
   await tarjetaEfectivo.getByRole('button', { name: 'Guardar' }).click();
   await expect(tarjetaEfectivo).toHaveAttribute('data-estado', 'asignado');
+  await expect(page.getByRole('status').filter({ hasText: 'Guardado: Efectivo.' })).toBeVisible();
 
   // Asignar Cuenta corriente → Cuenta corriente de clientes (Salón)
   const tarjetaCtaCte = page.locator('form[data-medio="Cuenta corriente"]');
@@ -162,6 +163,7 @@ test('2 · Desde Inicio elige el segundo negocio, importa Fudo, frena duplicados
   await tarjetaCtaCte.getByLabel('Canal').selectOption('salon');
   await tarjetaCtaCte.getByRole('button', { name: 'Guardar' }).click();
   await expect(tarjetaCtaCte).toHaveAttribute('data-estado', 'asignado');
+  await expect(page.getByRole('status').filter({ hasText: 'Guardado: Cuenta corriente.' })).toBeVisible();
 
   // Al recargar, ambos medios quedan en estado asignado en Panadería Ejemplo.
   await page.reload();

@@ -16,7 +16,7 @@ type Libro = {
   billeteras: Billetera[]; operar: (operacion: string, datos: object) => Promise<unknown>;
 };
 
-async function preparar(page: Page): Promise<Libro> {
+async function preparar(page: Page, opciones: { billeteras?: string[]; cobros?: string[]; delivery?: string[] } = {}): Promise<Libro> {
   await completarIngreso(page);
   const headers = { Authorization: 'Bearer ' + await tokenDePrueba(page) };
   const operar = async (operacion: string, datos: object) => {
@@ -35,9 +35,9 @@ async function preparar(page: Page): Promise<Libro> {
     sujeto_id: negocio.sujeto_id,
     estructura: {
       locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
-      bancos: ['Banco Norte Ejemplo'], billeteras: ['Mercado Pago'], tarjetas: [],
-      cobros: ['efectivo', 'mercado_pago_qr', 'mercado_pago_point'], ecommerce: [],
-      delivery: ['mercado_pago_delivery', 'pedidosya'],
+      bancos: ['Banco Norte Ejemplo'], billeteras: opciones.billeteras ?? ['Mercado Pago'], tarjetas: [],
+      cobros: opciones.cobros ?? ['efectivo', 'mercado_pago_qr', 'mercado_pago_point'], ecommerce: [],
+      delivery: opciones.delivery ?? ['mercado_pago_delivery', 'pedidosya'],
     },
   });
   await operar('guardar_mapa_cobro', { libro_id: negocio.libro_id });
@@ -106,7 +106,7 @@ test('1 · dirección vieja redirige, menú conserva la clave y lo pendiente mue
   await page.reload();
   const alerta = page.locator('section[aria-label="Falta asignar medios de pago"]');
   await expect(alerta).toContainText('Falta asignar 1 medio: Efectivo mostrador.');
-  await expect(alerta).toContainText('Frena 2 días y 3 ventas en la bandeja.');
+  await expect(alerta).toContainText('Frena 2 días y 3 ventas en la bandeja. Las ventas de esos días quedan esperando hasta que tenga destino y canal.');
   const form = page.locator('form[data-medio="Efectivo mostrador"]');
   await expect(form).toHaveAttribute('data-estado', 'pendiente');
   await expect(form).toContainText('Frena 3 ventas en 2 días');
@@ -115,25 +115,44 @@ test('1 · dirección vieja redirige, menú conserva la clave y lo pendiente mue
   await form.getByLabel('Canal').selectOption('salon');
   await form.getByRole('button', { name: 'Guardar' }).click();
   await expect(form).toHaveAttribute('data-estado', 'asignado');
+  await expect(page.getByRole('status').filter({ hasText: 'Guardado: Efectivo mostrador.' })).toBeVisible();
   await expect(alerta).toHaveCount(0);
   const medios = await (await page.request.get(`${n.api}/medios-pago`, { headers: n.headers })).json() as {
     nombre: string; estado: string; ventas_pendientes: number; dias_pendientes: number;
   }[];
   expect(medios.find((m) => m.nombre === 'Efectivo mostrador')).toMatchObject({
-    estado: 'asignado', ventas_pendientes: 0, dias_pendientes: 0,
+    estado: 'asignado', ventas_pendientes: 3, dias_pendientes: 2,
   });
   const cierre = await (await page.request.get(`${n.api}/periodos/2026-11/pendientes`, { headers: n.headers })).json() as { faltantes: string[] };
   expect(cierre.faltantes).not.toContain('medios_pago_sin_asignar');
 
-  // Sin ventas no muestra la línea de «Frena»; con una venta y un día usa singular.
+  // Al cambiar un medio asignado dice cuántas ventas sin confirmar van a pasar a la cuenta nueva; el foco vuelve.
+  await form.getByRole('button', { name: 'Cambiar' }).click();
+  await expect(form.getByLabel('Destino')).toBeFocused();
+  await expect(form).toContainText('3 ventas pendientes pasan a la cuenta nueva.');
+  await form.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(form.getByRole('button', { name: 'Cambiar' })).toBeFocused();
+
+  // Sin ventas no muestra la línea de «Frena»; con una venta y un día usa singular; dos medios el mismo día cuentan 1 día.
   await crearMedioPendiente(n, 'Medio sin ventas');
   await crearMedioPendiente(n, 'Medio con una venta', ['2026-11-22']);
+  await crearMedioPendiente(n, 'Medio con dos ventas', ['2026-11-22', '2026-11-22']);
   await page.reload();
   const sinVentas = page.locator('form[data-medio="Medio sin ventas"]');
   await expect(sinVentas).toContainText('Falta asignar');
   await expect(sinVentas).not.toContainText('Frena');
   const unaVenta = page.locator('form[data-medio="Medio con una venta"]');
   await expect(unaVenta).toContainText('Frena 1 venta en 1 día');
+  await expect(page.locator('section[aria-label="Falta asignar medios de pago"]')).toContainText(
+    'Frena 1 día y 3 ventas en la bandeja. Las ventas de ese día quedan esperando hasta que tengan destino y canal.',
+  );
+  await unaVenta.getByLabel('Destino').selectOption(caja.id);
+  await unaVenta.getByLabel('Canal').selectOption('salon');
+  await unaVenta.getByRole('button', { name: 'Guardar' }).click();
+  await expect(unaVenta).toHaveAttribute('data-estado', 'asignado');
+  await expect(page.getByRole('status').filter({ hasText: 'Guardado: Medio con una venta.' })).toBeVisible();
+  await unaVenta.getByRole('button', { name: 'Cambiar' }).click();
+  await expect(unaVenta).toContainText('1 venta pendiente pasa a la cuenta nueva.');
 });
 
 test('2 · guía por tipo de cuenta, aviso de disponible y cambiar destino no toca asientos confirmados', async ({ page }, info) => {
@@ -160,6 +179,11 @@ test('2 · guía por tipo de cuenta, aviso de disponible y cambiar destino no to
   await expect(guia).toContainText(banco.codigo);
   await expect(guia).toContainText('Banco Renombrado Ejemplo');
   await expect(guia).not.toContainText('1.1.02');
+  await expect(guia).toContainText('Si la transferencia entra a la billetera, va a su cuenta disponible.');
+  await expect(guia).toContainText('No es venta ni cobro. Se registra al costo: sube Publicidad y promociones y baja Costo de mercadería vendida.');
+  const billeteraLi = guia.locator('li').filter({ hasText: 'Billetera o tarjeta' });
+  await expect(billeteraLi).toContainText(acreditar.codigo);
+  await expect(billeteraLi).not.toContainText('PedidosYa');
 
   const formQr = page.locator('form[data-medio="Mercado Pago QR"]');
   await formQr.getByLabel('Destino').selectOption(disponible.id);
@@ -170,6 +194,9 @@ test('2 · guía por tipo de cuenta, aviso de disponible y cambiar destino no to
   const formTransf = page.locator('form[data-medio="Transferencia"]');
   await formTransf.getByLabel('Destino').selectOption(banco.id);
   await expect(formTransf.getByRole('alert')).toHaveCount(0);
+  await formTransf.getByLabel('Destino').selectOption(disponible.id);
+  await expect(formTransf.getByRole('alert')).toHaveCount(0);
+  await formTransf.getByLabel('Destino').selectOption(banco.id);
 
   const caja = n.cuentas.find((c) => c.rol === 'caja')!;
   const ventas = n.cuentas.find((c) => c.codigo === '4.1.01')!;
@@ -229,7 +256,6 @@ test('2 · guía por tipo de cuenta, aviso de disponible y cambiar destino no to
 
 test('3 · sin permiso para asignar no hay botones y el servidor rechaza', async ({ page, browser }) => {
   const n = await preparar(page);
-  await crearMedioPendiente(n, 'Efectivo mostrador', ['2026-11-20']);
   const lector = await cuentaInventada('Lectora Ejemplo');
   const [{ id: lectorId }] = await conPostgres((bd) => bd<{ id: string }[]>`
     select id from auth.users where email = ${lector.email}`);
@@ -248,6 +274,13 @@ test('3 · sin permiso para asignar no hay botones y el servidor rechaza', async
     await pagina.goto(`/configuracion/fudo?libro=${n.libro_id}`);
     await expect(pagina.getByRole('heading', { name: 'Configuración de Fudo', exact: true })).toBeVisible();
     await expect(pagina.getByText(/solo lectura/i)).toBeVisible();
+    await expect(pagina.getByText('Todavía no hay medios de pago cargados.', { exact: true })).toBeVisible();
+    await expect(pagina.getByText(/agregá el primero abajo/i)).toHaveCount(0);
+    await expect(pagina.locator('main select')).toHaveCount(0);
+
+    await crearMedioPendiente(n, 'Efectivo mostrador', ['2026-11-20']);
+    await pagina.reload();
+    await expect(pagina.getByText(/Falta asignar destino y canal\./).first()).toBeVisible();
     await expect(pagina.locator('main select')).toHaveCount(0);
     for (const boton of ['Guardar', 'Cambiar', 'Agregar']) {
       await expect(pagina.getByRole('button', { name: boton, exact: true })).toHaveCount(0);
@@ -263,3 +296,12 @@ test('3 · sin permiso para asignar no hay botones y el servidor rechaza', async
   }
 });
 
+test('4 · la guía de billetera o tarjeta no usa cuentas de delivery como ejemplo', async ({ page }) => {
+  const n = await preparar(page, { billeteras: [], cobros: ['efectivo'], delivery: ['pedidosya'] });
+  await page.goto(`/configuracion/fudo?libro=${n.libro_id}`);
+  const guia = page.locator('section[aria-labelledby="guia-destino"]');
+  const billeteraLi = guia.locator('li').filter({ hasText: 'Billetera o tarjeta' });
+  await expect(billeteraLi).toContainText('Nunca a la cuenta «disponible» de una billetera de Mercado Pago.');
+  await expect(billeteraLi).not.toContainText('PedidosYa');
+  await expect(billeteraLi).not.toContainText('Por ejemplo');
+});
