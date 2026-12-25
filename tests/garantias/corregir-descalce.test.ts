@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { consultarDescalceEspejo, ejecutarComando, UsuarioAutenticado, type DescalceEspejo } from '../../packages/motor/src/index';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
+import { operacionMcp, operarEnApp } from '../../apps/web/app/operaciones';
 import { comoUsuarioSQL, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, type Sesion } from './entorno';
 
 type Bd = TransaccionPrueba;
@@ -165,10 +166,10 @@ async function sinApertura(tx: Bd, datos: object = con384) {
   return m;
 }
 /** Caso 4: apertura −70.000 y aporte 100.000 antes de activar «Mis finanzas». Con `vieja`, la inversión entró por 30.000, como antes de #372. */
-async function conAperturaNegativa(tx: Bd, vieja = true) {
+async function conAperturaNegativa(tx: Bd, vieja = true, aporte = 100_000) {
   await fijarHoy(tx, '2026-09-20');
   await pedir(tx, base, 'abrir_libro', { libro_id: base.libro, ...capitalNegativo });
-  await vinculada(tx, base, null, 'aporte', 100_000);
+  await vinculada(tx, base, null, 'aporte', aporte);
   let m: Personal;
   await comoAntes(tx, vieja ? [[ESPERADO, 'greatest(-finperz_privado.capital_de_apertura(p_negocio_libro_id), 0)', '0']] : [], async () => { m = await personal(tx, base, true); });
   return m!;
@@ -292,6 +293,56 @@ test('4 bis · si la inversión tiene un movimiento a mano no es una apertura ne
   });
 }, 90_000);
 
+test('4 ter · apertura −70.000 con un aporte menor antes de activar «Mis finanzas»: la inversión no entró y se corrige igual', async () => {
+  const SIN_RAMA = (tx: Bd) => cambiar(tx, DESCALCES, 'or (e.iniciales = 0 and e.diferencia > 0 and e.diferencia < -e.abierto)', '');
+  await falsoSinProteccion(async (tx) => {
+    const m = await conAperturaNegativa(tx, true, 40_000);
+    const vista = await ver(tx, base);
+    expect(vista).toMatchObject({ puede_corregir: true, cuentas: [{ antes_centavos: '0', despues_centavos: $(40_000), diferencia_centavos: $(40_000), causa: 'B' }] });
+    expect(await corregir(tx, base, vista.huella)).toMatchObject({ estado: 'corregido', mis_finanzas: [{ antes_centavos: '0', despues_centavos: $(40_000) }] });
+    expect([await saldo(tx, m.inversion), (await ver(tx, base)).cuentas]).toEqual([40_000, []]);
+  }, SIN_RAMA, /to match object/);
+  // Otro aporte, ya con «Mis finanzas» activada, entra solo: sigue faltando lo anterior.
+  await falsoSinProteccion(async (tx) => {
+    const m = await conAperturaNegativa(tx, true, 40_000);
+    await vinculada(tx, base, m, 'aporte', 10_000, { fecha: '2026-09-20' });
+    const vista = await ver(tx, base);
+    expect(vista.cuentas).toMatchObject([{ antes_centavos: $(10_000), despues_centavos: $(50_000), causa: 'B' }]);
+    await corregir(tx, base, vista.huella);
+    expect([await saldo(tx, m.inversion), (await ver(tx, base)).cuentas]).toEqual([50_000, []]);
+  }, SIN_RAMA, /to match object/);
+  // Con un movimiento a mano en la inversión ya no se sabe de dónde sale la diferencia.
+  await falsoSinProteccion(async (tx) => {
+    const m = await conAperturaNegativa(tx, true, 40_000);
+    await asentar(tx, base, m.libro, m.inversion, m.patrimonio, 1_000);
+    await soloInforma(tx, ['C'], sinExplicar('«Inversión en Café Ejemplo»: hoy $ 1.000,00, se esperaba $ 40.000,00 (sin explicación).'));
+  }, (tx) => cambiar(tx, DESCALCES, 'and e.a_mano = 0', ''), /causas/);
+}, 90_000);
+
+test('4 quater · lo cargado a mano en el Capital del negocio no es una apertura negativa vieja; ya revertido, no cuenta', async () => {
+  const aMano = (tx: Bd, pesos: number) => asentar(tx, base, base.libro, base.cuenta(CAJA), base.cuenta(CAPITAL), pesos);
+  const bienAbierto = async (tx: Bd) => {
+    await personal(tx, base);
+    await pedir(tx, base, 'abrir_libro', { libro_id: base.libro, ...capitalNegativo });
+    expect((await ver(tx, base)).cuentas).toEqual([]);
+  };
+  const sinEntrar = (tx: Bd) => conAperturaNegativa(tx, true, 40_000);
+  for (const [preparar, pesos, esperado] of [[bienAbierto, 5_000, '5.000'], [bienAbierto, 70_000, '70.000'], [sinEntrar, 5_000, '45.000']] as const) {
+    await falsoSinProteccion(async (tx) => {
+      await preparar(tx);
+      await aMano(tx, pesos);
+      await soloInforma(tx, ['C'], sinExplicar(`«Inversión en Café Ejemplo»: hoy $ 0,00, se esperaba $ ${esperado},00 (sin explicación).`));
+    }, (tx) => cambiar(tx, DESCALCES, 'and e.capital_limpio', ''), /causas/);
+  }
+  await enTransaccionDePrueba(async (tx) => {
+    await conAperturaNegativa(tx);
+    const { id } = await aMano(tx, 5_000);
+    expect((await ver(tx, base)).cuentas).toMatchObject([{ causa: 'C' }]);
+    await pedir(tx, base, 'revertir_asiento', { asiento_id: id, fecha: '2026-09-20', motivo: 'Carga equivocada' });
+    expect((await ver(tx, base)).cuentas).toMatchObject([{ antes_centavos: $(30_000), despues_centavos: $(100_000), causa: 'B' }]);
+  });
+}, 90_000);
+
 test('5 · todo o nada: con la inversión explicada y el préstamo no, no se corrige ninguno y se listan los dos', async () => {
   await falsoSinProteccion(async (tx) => {
     await sinApertura(tx, conPrestamos);
@@ -323,6 +374,25 @@ test('6 y 7 · si entra un aporte o se cierra el mes personal entre mirar y conf
     }, (tx) => cambiar(tx, firma, proteccion, firma === CORREGIR ? 'false' : 'saldo, esperado, causa'), /to match object/);
   }
 }, 90_000);
+
+test('6 bis · si entre mirar y confirmar se reemplaza la apertura por otra con los mismos importes, la huella vieja no sirve', async () => {
+  await falsoSinProteccion(async (tx) => {
+    const m = await sinApertura(tx);
+    // Con septiembre cerrado en «Mis finanzas» la corrección va al 01/10 antes y después: solo cambia cuál es la apertura.
+    await cerrarMes(tx, base, m.libro, '2026-09-01');
+    const vista = await ver(tx, base);
+    await comoAntes(tx, [
+      ['finperz_privado.revisar_espejo(uuid,text[])', 'bool_or(e.saldo <> e.esperado and', 'bool_or(false and'],
+      ['finperz_privado.ajustar_mis_finanzas(uuid,text[],text,text)', 'v_dif := v_espejo.esperado - v_espejo.saldo;', 'v_dif := 0;'],
+      [VERIFICAR, 'if v_espejo.saldo <> v_espejo.esperado then', 'if false then'],
+    ], () => pedir(tx, base, 'adelantar_fecha_arranque', { libro_id: base.libro, ...con384, fecha_arranque: '2026-09-15', stock: { modo: 'despues' } }));
+    const ahora = await ver(tx, base);
+    expect(ahora.cuentas).toEqual(vista.cuentas);
+    const antes = await foto(tx, base);
+    expect(await corregir(tx, base, vista.huella)).toMatchObject({ estado: 'cambio', huella: ahora.huella });
+    expect(await foto(tx, base)).toEqual(antes);
+  }, (tx) => cambiar(tx, DESCALCES, '(select jsonb_agg(id order by id) from apertura),', ''), /to match object/);
+}, 60_000);
 
 test('9 y 10 · la misma clave repetida deja un asiento y la misma respuesta; consultar no escribe nada', async () => {
   await enTransaccionDePrueba(async (tx) => {
@@ -420,6 +490,13 @@ test('8 · dos confirmaciones simultáneas con claves distintas dejan un solo as
     if (protegido) expect(await segundo!).toMatchObject({ datos: { estado: 'ya_coincide' } });
     // Sin los bloqueos calcula con lo viejo y corrige de nuevo: lo frena recién la comparación final.
     else expect(await segundo!).toMatchObject({ error: { constraint_name: 'espejo_no_ajustado' } });
+    // Por la entrada de la app y por la del asistente se llega al mismo comando.
+    const datos = { libro_id: n.libro, huella };
+    expect(await operarEnApp(n.actor, 'consultar_descalce_espejo', { libro_id: n.libro }, undefined)).toMatchObject({ cuentas: [] });
+    expect(await operarEnApp(n.actor, 'corregir_descalce_espejo', datos, randomUUID())).toMatchObject({ estado: 'ya_coincide' });
+    const asistente = { id: n.sesion.id, contexto: { actor_tipo: 'ia' as const, canal: 'mcp' as const, credencial_id: randomUUID() }, confirmarSegundoFactor: async () => {} };
+    await expect(operacionMcp('consultar_descalce_espejo').ejecutar(asistente, { libro_id: n.libro }, undefined)).rejects.toMatchObject({ codigo: 'prohibido' });
+    await expect(operacionMcp('corregir_descalce_espejo').ejecutar(asistente, datos, randomUUID())).rejects.toMatchObject({ codigo: 'prohibido' });
     expect(await conPostgres((bd) => bd`select 1 from public.asientos where libro_id = ${libro}`)).toHaveLength(1);
     expect((await consultarDescalceEspejo(n.actor, n.libro)).cuentas).toEqual([]);
   }

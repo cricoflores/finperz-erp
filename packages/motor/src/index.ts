@@ -2935,6 +2935,16 @@ export type DescalceEspejo = {
   }[];
 };
 
+/** Lo que responde `corregir_descalce_espejo`. Cada respuesta queda guardada con su clave: para confirmar de nuevo hace falta otra. */
+export type RespuestaCorregirDescalce =
+  /** No había nada que corregir. */
+  | DescalceEspejo & { estado: 'ya_coincide' }
+  /** No se escribió nada: trae lo que hay ahora, con la huella para volver a confirmar. */
+  | DescalceEspejo & { estado: 'cambio' }
+  | { estado: 'corregido'; libro_id: string; mis_finanzas: {
+    concepto: DescalceEspejo['cuentas'][number]['concepto']; antes_centavos: string; despues_centavos: string; fecha: string | null; asiento_id: string | null;
+  }[] };
+
 /** Por qué «Mis finanzas» no coincide con el negocio. Solo lee, y solo para la persona titular. */
 export function consultarDescalceEspejo(usuario: ActorOperacion, libro: string) {
   const libroId = validar(identificador, libro, 'libro_id');

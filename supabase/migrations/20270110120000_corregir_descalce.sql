@@ -24,7 +24,8 @@ $$;
 
 -- 2. La única regla de qué no coincide, por qué y si se puede corregir. La usan la consulta y el comando.
 --   A: la apertura (con su stock) nunca entró: la diferencia es justo ese importe y no hay saldo inicial ni ajuste vigente.
---   B: apertura negativa anterior a #372: a la inversión le falta justo ese importe y nadie le cargó movimientos a mano.
+--   B: apertura negativa anterior a #372: a la inversión le falta justo ese importe o, si nunca entró nada, una parte. Nadie le cargó
+--      movimientos a mano, ni a ella ni al Capital del negocio.
 --   C: cualquier otra. Solo se informa, y mientras haya una no se corrige ninguna.
 create function finperz_privado.descalces_del_titular(p_libro uuid)
 returns jsonb language sql stable set search_path = '' as $$
@@ -39,7 +40,9 @@ returns jsonb language sql stable set search_path = '' as $$
         from public.renglones r join public.cuentas c on c.id = r.cuenta_id
         where r.asiento_id in (select id from apertura) and c.rol = case e.rol when 'inversion_negocios' then 'capital'
           when 'prestamos_a_negocios' then 'deudas_socios' else 'socios' end) as abierto,
-      propios.iniciales, propios.a_mano
+      propios.iniciales, propios.a_mano,
+      -- Sin cuenta espejo, `espejo_sin_entrar` dice solo si el Capital del negocio no tiene nada fuera de la apertura y las vinculadas.
+      finperz_privado.espejo_sin_entrar(p_libro, null, 'inversion_negocios') as capital_limpio
     from finperz_privado.espejos_del_negocio(p_libro, array['inversion_negocios', 'prestamos_a_negocios', 'deudas_con_negocios']) e,
       -- El motivo lo puede escribir cualquiera: un ajuste es del sistema, y el saldo inicial es el primer asiento de la cuenta.
       lateral (select count(*) filter (where x.inicial or x.ajuste) as iniciales,
@@ -55,7 +58,8 @@ returns jsonb language sql stable set search_path = '' as $$
   ), causas as (
     select e.*, row_number() over (order by array_position(array['inversion_negocios', 'prestamos_a_negocios', 'deudas_con_negocios'], e.rol)) as orden,
       case when e.abierto > 0 and e.diferencia = e.abierto and e.iniciales = 0 then 'A'
-        when e.rol = 'inversion_negocios' and e.abierto < 0 and e.diferencia = -e.abierto and e.a_mano = 0 then 'B'
+        when e.rol = 'inversion_negocios' and e.abierto < 0 and e.a_mano = 0 and e.capital_limpio
+          and (e.diferencia = -e.abierto or (e.iniciales = 0 and e.diferencia > 0 and e.diferencia < -e.abierto)) then 'B'
         else 'C' end as causa
     from espejos e
   )
