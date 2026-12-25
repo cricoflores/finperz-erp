@@ -31,7 +31,53 @@ $$;
 revoke all on function finperz_privado.motivos_efectivo_otras_monedas_pesos(uuid)
   from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;
 
--- 3. Libros existentes: solo la cuenta sin ningún renglón, sin subcuentas y sin usos pasa a USD.
+create or replace function finperz_privado.cuenta_efectivo_otras_monedas_en_pesos(p_cuenta uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  with recursive grupo as (
+    select c.id, c.moneda from public.cuentas c where c.id = p_cuenta
+    union all
+    select h.id, h.moneda from public.cuentas h join grupo g on h.padre_id = g.id
+  )
+  select exists (
+    select 1 from grupo g
+    where g.moneda = 'ARS'
+      or exists (select 1 from public.renglones r where r.cuenta_id = g.id and r.moneda = 'ARS')
+  );
+$$;
+
+revoke all on function finperz_privado.cuenta_efectivo_otras_monedas_en_pesos(uuid)
+  from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;
+
+create or replace function finperz_privado.cuenta_efectivo_otras_monedas_con_usos(p_cuenta uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  with recursive grupo as (
+    select c.id from public.cuentas c where c.id = p_cuenta
+    union all
+    select h.id from public.cuentas h join grupo g on h.padre_id = g.id
+  ), ids as (select id from grupo)
+  select exists (select 1 from public.medios_pago m join ids i on i.id = m.cuenta_id)
+    or exists (select 1 from public.reglas r join ids i on i.id = r.contrapartida_id)
+    or exists (select 1 from public.mapas_cobro_nodos n join ids i on i.id = n.cuenta_id)
+    or exists (select 1 from public.propuestas p join ids i on i.id = p.cuenta_origen_id or i.id = p.contrapartida_id
+      where p.asiento_id is null)
+    or exists (select 1 from public.propuestas_personales p join ids i on i.id = p.cuenta_origen_id or i.id = p.cuenta_destino_id
+      where p.estado = 'pendiente');
+$$;
+
+revoke all on function finperz_privado.cuenta_efectivo_otras_monedas_con_usos(uuid)
+  from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;
+
+-- 3. Libros existentes: se toman los bloqueos antes de evaluar motivos y solo pasa a USD la cuenta sin uso.
+-- MIGRACION_CUENTAS_INICIO
+lock table public.renglones, public.medios_pago, public.reglas, public.mapas_cobro_nodos,
+  public.propuestas, public.propuestas_personales in share mode;
+select c.id
+from public.cuentas c
+join public.libros l on l.id = c.libro_id
+where l.plan in ('negocio', 'personal')
+  and c.es_base
+  and c.codigo = '1.1.01.02'
+for update of c;
 with actualizables as (
   select c.id
   from public.cuentas c
@@ -45,6 +91,7 @@ update public.cuentas c
 set moneda = 'USD'
 from actualizables a
 where c.id = a.id;
+-- MIGRACION_CUENTAS_FIN
 
 -- 4. Regla de subcuentas de 1.1.01.02: miran el plan base (aunque la madre ya tenga moneda NULL),
 --    nacen en USD si no se indica moneda y pedir otra moneda se rechaza. Con renglones, no admite subcuentas.
@@ -66,6 +113,7 @@ select finperz_privado.parchear_funcion_370('finperz_privado.crear_cuenta(uuid,t
   $a$  v_codigo text;
   v_moneda text;
   v_moneda_plan text;
+  v_base_id uuid;
   v_id uuid;$a$);
 
 select finperz_privado.parchear_funcion_370('finperz_privado.crear_cuenta(uuid,text,text)'::regprocedure,
@@ -74,19 +122,22 @@ select finperz_privado.parchear_funcion_370('finperz_privado.crear_cuenta(uuid,t
     raise sqlstate 'FZ400' using message = 'moneda: elegí una moneda válida (ARS o USD).';
   end if;$a$,
   $a$  with recursive cadena as (
-    select c.id, c.padre_id, c.es_base, c.codigo from public.cuentas c where c.id = p_padre
+    select c.id, c.padre_id, c.es_base, c.codigo, 0 as nivel from public.cuentas c where c.id = p_padre
     union all
-    select p.id, p.padre_id, p.es_base, p.codigo from public.cuentas p join cadena x on p.id = x.padre_id
+    select p.id, p.padre_id, p.es_base, p.codigo, x.nivel + 1 from public.cuentas p join cadena x on p.id = x.padre_id
   )
-  select pb.moneda into v_moneda_plan
+  select x.id, pb.moneda into v_base_id, v_moneda_plan
   from cadena x
   join finperz_privado.plan_base pb on pb.plan = v_libro.plan and pb.codigo = x.codigo
   where x.es_base
+  order by x.nivel
   limit 1;
   if v_moneda_plan = 'USD' then
-    if exists (select 1 from public.renglones where cuenta_id = p_padre) then
-      raise sqlstate 'FZ409' using constraint = 'cuentas_otras_monedas_con_renglones',
-        message = format('La cuenta %s tiene renglones: no admite subcuentas.', v_padre.codigo);
+    if finperz_privado.cuenta_efectivo_otras_monedas_en_pesos(v_base_id)
+      or finperz_privado.cuenta_efectivo_otras_monedas_con_usos(v_base_id) then
+      raise sqlstate 'FZ409' using constraint = 'efectivo_otras_monedas_quedo_en_pesos',
+        message = format('La cuenta %s quedó en pesos: no admite subcuentas nuevas. Los dólares van en una cuenta nueva bajo 1.1.01.',
+          coalesce((select codigo from public.cuentas where id = v_base_id), v_padre.codigo));
     end if;
     if nullif(btrim(p_moneda), '') is not null and btrim(p_moneda) <> 'USD' then
       raise sqlstate 'FZ400' using message = format('moneda: las subcuentas de %s van en USD.', v_padre.codigo);
@@ -105,8 +156,14 @@ select finperz_privado.parchear_funcion_370('finperz_privado.convertir_en_agrupa
   end if;$a$,
   $a$  if exists (select 1 from finperz_privado.plan_base pb
       where pb.plan = v_libro.plan and pb.codigo = v_cuenta.codigo and pb.moneda = 'USD') then
-    if v_cuenta.moneda <> 'USD' or exists (select 1 from public.renglones where cuenta_id = p_cuenta) then
-      raise sqlstate 'FZ409' using message = format('La cuenta %s no admite subcuentas: tiene renglones o quedó en pesos.', v_cuenta.codigo);
+    if v_cuenta.moneda is distinct from 'USD'
+      or finperz_privado.cuenta_efectivo_otras_monedas_en_pesos(v_cuenta.id)
+      or finperz_privado.cuenta_efectivo_otras_monedas_con_usos(v_cuenta.id) then
+      raise sqlstate 'FZ409' using message = format(
+        'La cuenta %s quedó en pesos: no admite subcuentas nuevas. Los dólares van en una cuenta nueva bajo 1.1.01.', v_cuenta.codigo);
+    end if;
+    if exists (select 1 from public.renglones where cuenta_id = p_cuenta) then
+      raise sqlstate 'FZ409' using message = format('La cuenta %s tiene renglones: no admite subcuentas.', v_cuenta.codigo);
     end if;
   elsif (v_cuenta.moneda is not null and v_cuenta.moneda <> 'ARS') or v_libro.moneda_base <> 'ARS' then
     raise sqlstate 'FZ409' using message = 'Por ahora solo se pueden convertir en agrupadoras las cuentas en ARS.';
@@ -122,18 +179,28 @@ create or replace function finperz_privado.verificar_moneda_al_agrupar()
 returns trigger language plpgsql set search_path = '' as $$
 declare
   v_moneda_plan text;
+  v_base_id uuid;
 begin
   if old.imputable then
-    if old.moneda = 'ARS' and (select moneda_base from public.libros where id = old.libro_id) = 'ARS'
-      and coalesce((select pb.moneda from finperz_privado.plan_base pb join public.libros l on l.id = old.libro_id
-        where pb.plan = l.plan and pb.codigo = old.codigo), 'ARS') = 'ARS' then
-      return new;
+    with recursive cadena as (
+      select c.id, c.padre_id, c.es_base, c.codigo, 0 as nivel from public.cuentas c where c.id = old.id
+      union all
+      select p.id, p.padre_id, p.es_base, p.codigo, x.nivel + 1 from public.cuentas p join cadena x on p.id = x.padre_id
+    )
+    select x.id, pb.moneda into v_base_id, v_moneda_plan
+    from cadena x join public.libros l on l.id = old.libro_id
+      join finperz_privado.plan_base pb on pb.plan = l.plan and pb.codigo = x.codigo
+    where x.es_base
+    order by x.nivel
+    limit 1;
+    if v_moneda_plan is distinct from 'USD' then
+      if old.moneda = 'ARS' and (select moneda_base from public.libros where id = old.libro_id) = 'ARS' then
+        return new;
+      end if;
+      raise sqlstate 'FZ409' using message = 'Por ahora solo se pueden convertir en agrupadoras las cuentas en ARS.';
     end if;
-    select pb.moneda into v_moneda_plan
-    from public.libros l join finperz_privado.plan_base pb on pb.plan = l.plan and pb.codigo = old.codigo
-    where l.id = old.libro_id;
-    if old.moneda = 'USD' and old.es_base and old.subcuentas = 'opcional'
-      and v_moneda_plan = 'USD' and not exists (select 1 from public.renglones where cuenta_id = old.id) then
+    if old.moneda = 'USD' and not finperz_privado.cuenta_efectivo_otras_monedas_en_pesos(v_base_id)
+      and not finperz_privado.cuenta_efectivo_otras_monedas_con_usos(v_base_id) then
       return new;
     end if;
     raise sqlstate 'FZ409' using message = 'Por ahora solo se pueden convertir en agrupadoras las cuentas en ARS.';
@@ -148,11 +215,12 @@ returns table (
   libro_id uuid, cuenta_id uuid, codigo text, moneda text, quedo_en_pesos boolean,
   motivos text[], motivo text
 ) language sql stable security definer set search_path = '' as $$
-  select l.id, c.id, c.codigo, c.moneda, c.moneda is distinct from 'USD',
-    finperz_privado.motivos_efectivo_otras_monedas_pesos(c.id),
-    nullif(array_to_string(finperz_privado.motivos_efectivo_otras_monedas_pesos(c.id), '; '), '')
+  select l.id, c.id, c.codigo, c.moneda, v.en_pesos,
+    case when v.en_pesos then finperz_privado.motivos_efectivo_otras_monedas_pesos(c.id) else '{}'::text[] end,
+    case when v.en_pesos then nullif(array_to_string(finperz_privado.motivos_efectivo_otras_monedas_pesos(c.id), '; '), '') else null end
   from public.libros l
   join public.cuentas c on c.libro_id = l.id and c.codigo = '1.1.01.02' and c.es_base
+  cross join lateral (select finperz_privado.cuenta_efectivo_otras_monedas_en_pesos(c.id) as en_pesos) v
   where l.id = p_libro and public.tiene_permiso(l.sujeto_id, 'ver');
 $$;
 

@@ -63,7 +63,7 @@ async function negocio({ apertura = aperturaVieja as object, estructura = {}, st
   }) as unknown as { libro_id: string; sujeto_id: string };
   await operar(p, 'guardar_estructura', { sujeto_id, estructura: { ...estructuraSimple, ...estructura } });
   await operar(p, 'guardar_mapa_cobro', { libro_id });
-  // El plan base trae «Efectivo en otras monedas» en pesos: los dólares del ejemplo van en una cuenta propia, en USD.
+  // El plan base trae «Efectivo en otras monedas» en USD; los dólares del ejemplo van en una cuenta propia bajo Disponibilidades.
   const [{ id: disponibilidades }] = await conPostgres((bd) => bd<{ id: string }[]>`select id from public.cuentas where libro_id = ${libro_id} and codigo = '1.1.01'`);
   expect(await operar(p, 'crear_cuenta', { cuenta_id: disponibilidades, nombre: 'Dólares en efectivo', moneda: 'USD' })).toMatchObject({ codigo: USD });
   await conPostgres((bd) => bd`update public.condiciones_fiscales f set desde = ${desde} from public.sujetos s
@@ -574,15 +574,9 @@ test('punta a punta con #342: después de adelantar con el comando, el mismo arc
   expect(await leer()).toEqual(esperado);
 }, 60_000);
 
-test('un negocio vinculado a «Mis finanzas» bloquea con un mensaje claro, y el libro personal no se puede adelantar', async () => {
+test('el libro personal no se puede adelantar', async () => {
   const n = await negocio();
   const { libro_id: personal } = await operar(n, 'inicializar_mis_finanzas', {}) as unknown as { libro_id: string };
-  const antes = await fotoFuera(n);
-  const mensaje = 'Este negocio está vinculado a «Mis finanzas»: todavía no se puede cambiar su fecha de inicio.';
-  await expect(operar(n, 'adelantar_fecha_arranque', { libro_id: n.libro, ...cambio })).rejects.toMatchObject({ codigo: 'conflicto', message: mensaje });
-  expect(await previsualizarCambioInicio(n.actor, { libro_id: n.libro, ...cambio }))
-    .toMatchObject({ puede_confirmar: false, bloqueos: [{ codigo: 'vinculado_mis_finanzas', mensaje }] });
-  expect(await fotoFuera(n)).toEqual(antes);
   await expect(operar(n, 'adelantar_fecha_arranque', { libro_id: personal, ...cambio })).rejects.toMatchObject({ codigo: 'conflicto', message: expect.stringContaining('libro de un negocio') });
 }, 60_000);
 

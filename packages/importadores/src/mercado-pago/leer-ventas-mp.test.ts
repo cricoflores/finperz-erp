@@ -63,9 +63,20 @@ describe('leerVentasMp', () => {
       subUnidad: null,
       localId: 'LOCAL-1',
       cajaId: 'CAJA-1',
-      marketplace: null,
+      marketplace: undefined, // el archivo no trae la columna (#354)
       cuadraIdentidad: false,
     });
+  });
+
+  test('el importe devuelto sin informar queda en null, no en cero, también en un cobro devuelto con neto (#354)', () => {
+    const indice = columnasBase.indexOf(encabezados.amount_refunded);
+    const devuelta = filaBase.map((c) => c === 'approved' ? 'refunded' : c);
+    const vacia = devuelta.map((c, i) => i === indice ? '' : c);
+    const sinIndice = (f: string[]) => f.filter((_, i) => i !== indice);
+    for (const archivo of [csv(columnasBase, [vacia]), csv(sinIndice(columnasBase), [sinIndice(devuelta)])]) {
+      expect(leerVentasMp(archivo)[0]).toMatchObject({ estado: 'refunded', netoCentavos: 115000n, devueltoCentavos: null });
+    }
+    expect(leerVentasMp(csv(columnasBase, [devuelta]))[0].devueltoCentavos).toBe(0n);
   });
 
   test('no lee datos personales: ninguna clave personal está entre las leídas ni en la salida', () => {

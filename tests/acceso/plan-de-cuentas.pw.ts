@@ -897,7 +897,7 @@ test('Plan de cuentas · motivos de desactivación y reactivación', async ({ pa
   // Con saldo (cuenta de activo no protegida).
   const mes = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit' }).format(new Date());
   await escribir(page, token, 'post', `/api/v1/libros/${libroId}/asientos`, {
-    fecha: `${mes}-15`, tipo: 'manual', motivo: 'Saldo inventado en moneda extranjera',
+    fecha: `${mes}-15`, tipo: 'manual', motivo: 'Saldo inventado en pesos',
     renglones: [
       { cuenta_id: inicial.porCodigo('1.1.01.04').id, debe: '100,00' },
       { cuenta_id: inicial.porCodigo('1.1.01.01').id, haber: '100,00' },
