@@ -482,7 +482,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
     return (
       <div className="inicio-libro">
         <p className="etiqueta">/ Configuración · Inicio del libro :</p><h1 className="titulo" ref={tituloRef} tabIndex={-1}>Antes de confirmar</h1>
-        <p className="bajada">Revisá estos dos avisos antes de registrar el cambio.</p>
+        <p className="bajada">Revisá estos avisos antes de registrar el cambio.</p>
         <PasosCambio actual={3} />
         {vistaPrevia.avisos.filter((a) => a.startsWith('Mis finanzas tiene cerrado')).map((a) => <p className="aviso" role="status" key={a}>{a}</p>)}
         <div className="aviso"><strong>Los retiros ya registrados quedan como están.</strong> Conservan su reparto entre ganancia y devolución de inversión, aunque con los días sumados podría haber más ganancia. No se cambian ni se vuelven a repartir.</div>

@@ -467,6 +467,7 @@ test('389 · Criterio 7 · 10 estados y variante a 1280, 375 y 320 px, claro y o
 
   await page.getByRole('button', { name: 'Seguir: confirmar' }).click();
   await expect(page.getByRole('heading', { name: 'Antes de confirmar' })).toBeVisible();
+  await expect(page.getByText('Revisá estos avisos antes de registrar el cambio.')).toBeVisible();
   await capturar(page, info, '7-avisos');
   await page.getByRole('button', { name: 'Volver a la vista previa' }).click();
   await page.getByRole('button', { name: 'Volver a saldos' }).click();
