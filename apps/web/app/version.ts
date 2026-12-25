@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.10';
+export const VERSION_ACTUAL = '0.0.11';
 
 export type VersionConCambios = {
   version: string;
@@ -11,6 +11,15 @@ export type VersionConCambios = {
 export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
   {
     version: VERSION_ACTUAL,
+    fecha: '25/12/2026',
+    cambios: [
+      'La Bandeja agrupa las ventas de Fudo por día: elegís días listos, ves los totales que calcula el servidor y confirmás varios días de una vez. Las ventas con medios mezclados y las anulaciones siguen pidiendo revisión.',
+      'El botón «Seleccionar todos los días listos» elige solo los días listos y, si hay días elegidos fuera de lo que ves, te pide un sí aparte.',
+      'Se retiró la confirmación en lote por mes: ahora elegís días concretos. Gastos y movimientos de caja siguen como antes.',
+    ],
+  },
+  {
+    version: '0.0.10',
     fecha: '25/12/2026',
     cambios: [
       'Configuración suma «Inicio del libro»: podés adelantar la fecha de inicio del negocio, volver a cargar los saldos y revisar el cambio antes de confirmar.',
@@ -33,15 +42,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     cambios: [
       'En Arqueos de caja, junto a «Efectivo contado» te recuerda contar sin las propinas en efectivo: no se registran en el libro.',
       'Si las propinas en efectivo quedaron en el cajón, te pide apartarlas antes de contar.',
-    ],
-  },
-  {
-    version: '0.0.7',
-    fecha: '24/12/2026',
-    cambios: [
-      'Al importar Fudo, las filas de días anteriores al inicio del libro se saltean y se avisan sin frenar el resto del archivo.',
-      'El aviso dice cuántas filas quedaron afuera, de qué días y cuánto suman en pesos, y que quedan cubiertas por los saldos de apertura.',
-      'Si todo el archivo es anterior al inicio del libro, se avisa con claridad y no se importa nada.',
     ],
   },
 ];
