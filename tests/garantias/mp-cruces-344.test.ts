@@ -152,7 +152,9 @@ const contar = (n: Libro) => conPostgres(async (bd) => (await bd<Record<string, 
 const cuenta = async (n: Libro, codigo: string) => conPostgres(async (bd) => (await bd<{ id: string }[]>`
   select id from public.cuentas where libro_id = ${n.libro} and codigo = ${codigo}`)[0]?.id);
 
-const noEs = (n: Libro, propuesta: string) => noEsPropina(solicitud(n.persona.token, `/libros/${n.libro}/propuestas/${propuesta}/no-es-propina`, 'POST', {}),
+const noEs = (n: Libro, propuesta: string, respuesta: 'era_venta' | 'era_otra_cosa' | 'no_se' = 'no_se', cuenta_id?: string) => noEsPropina(
+  solicitud(n.persona.token, `/libros/${n.libro}/propuestas/${propuesta}/no-es-propina`, 'POST',
+    { respuesta, ...(cuenta_id ? { cuenta_id } : {}) }),
   { params: Promise.resolve({ id: n.libro, propuestaId: propuesta }) });
 const corregir = (n: Libro, propuesta: string, datos: object) => corregirPropuesta(
   solicitud(n.persona.token, `/propuestas/${propuesta}`, 'PATCH', datos), contexto(propuesta));
@@ -570,7 +572,8 @@ test('propuesta retirada · «no es propina» y corregir se rechazan, y la subid
     // Control negativo: sin la guarda, la acción entra y la propuesta queda tocada.
     await enTransaccionDePrueba(async (tx) => {
       await tx`alter table public.propuestas disable trigger propuestas_reclasificada_no_se_toca`;
-      const pedido = nombre === 'no es propina' ? { operacion: 'descartar_propina_mp', datos: {} } : { operacion: 'corregir_propuesta',
+      const pedido = nombre === 'no es propina' ? { operacion: 'descartar_propina_mp', datos: { respuesta: 'no_se' } }
+        : { operacion: 'corregir_propuesta',
         datos: nombre === 'corregir la cuenta' ? { contrapartida_id: await cuenta(n, '2.1.06.01') } : { turno_id: null } };
       await enSql(tx, n, pedido.operacion, { propuesta_id: propuesta, ...pedido.datos });
       const [tocada] = await tx`select motivo_descarte, corregida_por from public.propuestas where id = ${propuesta}`;
