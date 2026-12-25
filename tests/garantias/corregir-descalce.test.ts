@@ -327,11 +327,19 @@ test('4 quater · lo cargado a mano en el Capital del negocio no es una apertura
     expect((await ver(tx, base)).cuentas).toEqual([]);
   };
   const sinEntrar = (tx: Bd) => conAperturaNegativa(tx, true, 40_000);
-  for (const [preparar, pesos, esperado] of [[bienAbierto, 5_000, '5.000'], [bienAbierto, 70_000, '70.000'], [sinEntrar, 5_000, '45.000']] as const) {
+  const compensado = async (tx: Bd) => {
+    await conAperturaNegativa(tx);
+    await asentar(tx, base, base.libro, base.cuenta(CAPITAL), base.cuenta(CAJA), 5_000);
+  };
+  for (const [preparar, pesos, hoy, esperado] of [
+    [bienAbierto, 5_000, '0', '5.000'], [bienAbierto, 70_000, '0', '70.000'], [sinEntrar, 5_000, '0', '45.000'],
+    // Dos cargas a mano que se compensan sin reversa siguen vigentes.
+    [compensado, 5_000, '30.000', '100.000'],
+  ] as const) {
     await falsoSinProteccion(async (tx) => {
       await preparar(tx);
       await aMano(tx, pesos);
-      await soloInforma(tx, ['C'], sinExplicar(`«Inversión en Café Ejemplo»: hoy $ 0,00, se esperaba $ ${esperado},00 (sin explicación).`));
+      await soloInforma(tx, ['C'], sinExplicar(`«Inversión en Café Ejemplo»: hoy $ ${hoy},00, se esperaba $ ${esperado},00 (sin explicación).`));
     }, (tx) => cambiar(tx, DESCALCES, 'and e.capital_limpio', ''), /causas/);
   }
   await enTransaccionDePrueba(async (tx) => {
