@@ -566,13 +566,16 @@ test('389 · Totales del paso 2 · estimación en vivo con dólares y regulariza
       and imputable and activa and rol is distinct from 'mercaderias' order by codigo limit 1`)[0]);
   expect(regularizadora, 'El plan tiene una cuenta regularizadora activa.').toBeTruthy();
   await irASaldos(page, negocio);
+  const totales = page.locator('.inicio-totales');
   await expect(page.locator('.inicio-total')).toHaveCount(0);
   await cargarEjemplo(page);
+  await expect(totales).toContainText('$ 427.000,00');
   await page.getByRole('button', { name: 'Sumar otra cuenta' }).click();
+  await expect(totales).toContainText('$ 427.000,00');
+  await expect(page.getByText('Completá todos los saldos (y la cotización, si hay dólares) para ver la estimación.')).toHaveCount(0);
   await page.locator('#extra-cta-1').selectOption({ value: regularizadora.codigo });
   await page.locator('#extra-imp-1').fill('10.000,00');
   await expect(page.locator('#extra-cta-1 option[value="2.1.01.01"]'), 'No repite en otra fila una cuenta ya elegida.').toHaveCount(0);
-  const totales = page.locator('.inicio-totales');
   await expect(totales).toContainText('Lo que tenés');
   await expect(totales).toContainText('$ 417.000,00');
   await expect(totales).toContainText('Lo que debés');
