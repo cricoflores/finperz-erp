@@ -4,6 +4,15 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.8 — 24/12/2026
+
+Arqueo de caja: recordatorio para contar sin las propinas en efectivo.
+
+### Arqueos de caja
+- Junto al campo «Efectivo contado» se lee: «Contá sin las propinas en efectivo: no se registran en el libro. Si quedaron en el cajón, apartalas antes de contar.»
+- El recordatorio queda asociado al campo para lectores de pantalla y se ve completo en el celular, en claro y oscuro.
+- No aparece en Mis finanzas y no cambia el cálculo de la diferencia, el motivo, los permisos ni ningún asiento.
+
 ## 0.0.7 — 24/12/2026
 
 Fudo: las filas anteriores al inicio del libro se saltean y se avisan, sin frenar el resto del archivo (ficha #331, PR #337).

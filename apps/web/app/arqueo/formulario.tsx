@@ -84,7 +84,9 @@ export function FormularioArqueo({
           <div className="campo">
             <label htmlFor="arqueo-contado">Efectivo contado ($)</label>
             <input id="arqueo-contado" name="contado" type="text" inputMode="decimal" value={contado}
-              onChange={(evento) => setContado(evento.target.value)} placeholder="0,00" autoComplete="off" required />
+              onChange={(evento) => setContado(evento.target.value)} placeholder="0,00" autoComplete="off" required
+              aria-describedby="arqueo-contado-ayuda" />
+            <p className="ayuda" id="arqueo-contado-ayuda">Contá sin las propinas en efectivo: no se registran en el libro. Si quedaron en el cajón, apartalas antes de contar.</p>
           </div>
         </div>
         <div className="cierre-saldos" aria-live="polite">
