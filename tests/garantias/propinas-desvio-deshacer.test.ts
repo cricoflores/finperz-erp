@@ -284,6 +284,8 @@ test('3: el día con desvío pide el sí con la diferencia vista; queda un asien
     const datos = { libro_id: libro, fecha: fecha(2), desvios_aceptados: [{ billetera_id: id, diferencia_centavos: '10000' }] };
     await comoUsuarioSQL(tx, titular.id, await asistente(tx, libro, sujeto));
     await rechaza(tx, (sp) => comando(sp, 'confirmar_resumen_ventas_fudo', datos), { constraint_name: 'desvio_solo_persona' });
+    await rechaza(tx, (sp) => confirmarDia(sp, libro, 2, { huella_esperada: '0'.repeat(32) }),
+      { constraint_name: 'resumen_huella_solo_persona', message: expect.stringContaining('huella_esperada') });
     await persona(tx);
     expect(await asientos(tx, libro)).toEqual([]);
   }, DIA, "is distinct from 'persona' then", "= 'nadie' then");
@@ -312,6 +314,50 @@ test('3: el día con desvío pide el sí con la diferencia vista; queda un asien
     await confirmarDia(tx, libro, 2);
     expect(await tx`select 1 from public.desvios_aceptados where libro_id = ${libro}`).toHaveLength(0);
   });
+});
+
+test('3: un día que da cero con desvío también pide el sí, y con el sí queda registrado sin asiento', async () => {
+  // El día 10 solo en la importación o en su borde: al descartar sus ventas, el desvío deja de verse.
+  const RESUMEN = "if (v_res->>'propuestas')::integer = 0 then return v_res; end if;";
+  const despuesDeConfirmar = `${RESUMEN}
+    v_desvios := finperz_privado.desvios_del_dia(public.consultar_desvio_mp(p_libro, date_trunc('month', v_fecha::timestamp)::date, null), v_fecha);`;
+  const ceroConDesvio = async (tx: Tx, resto: Venta[]) => {
+    const { libro, billetera: id } = await preparar(tx);
+    await importar(tx, libro, [{ dia: 10, medio: 'QR', id: 'CERO' }, { dia: 10, medio: 'QR', id: 'CERO', anula: true }, ...resto]);
+    await reporteMp(tx, libro, id, 10, '10000');
+    const visto = await mirarDia(tx, libro, 10);
+    expect(visto).toMatchObject({ motivos: ['desvio_mp'], genera_asiento: false, desvios: [{ billetera_id: id, diferencia_centavos: '-10000' }] });
+    return { libro, id, huella: visto.huella, si: { desvios_aceptados: [{ billetera_id: id, diferencia_centavos: '-10000' }] } };
+  };
+  const escrito = async (tx: Tx, libro: string) => {
+    const [fila] = await tx`select
+      (select count(*)::int from public.propuestas where libro_id = ${libro} and descartada) as descartadas,
+      (select count(*)::int from public.desvios_aceptados where libro_id = ${libro}) as aceptados,
+      (select count(*)::int from public.asientos where libro_id = ${libro}) as asientos,
+      (select count(*)::int from public.auditoria where detalle->>'libro_id' = ${libro}
+        and accion in ('confirmar_resumen_ventas_fudo', 'aceptar_desvio')) as auditados`;
+    return { ...fila };
+  };
+  for (const resto of [[], [{ dia: 12 }]] as Venta[][]) {
+    await conControl(async (tx) => {
+      const { libro, huella } = await ceroConDesvio(tx, resto);
+      for (const extra of [{}, { huella_esperada: huella }]) {
+        await rechaza(tx, (sp) => confirmarDia(sp, libro, 10, extra), { constraint_name: 'resumen_dia_con_desvio' });
+      }
+      expect(await escrito(tx, libro)).toEqual({ descartadas: 0, aceptados: 0, asientos: 0, auditados: 0 });
+    }, DIA, RESUMEN, despuesDeConfirmar);
+    await conControl(async (tx) => {
+      const { libro, id, huella, si } = await ceroConDesvio(tx, resto);
+      await expect(tx.savepoint((sp) => confirmarDia(sp as Tx, libro, 10, { huella_esperada: huella, ...si })))
+        .resolves.toMatchObject({ propuestas: 2, asiento_id: null, desvios_aceptados: [{ billetera_id: id, diferencia_centavos: '-10000' }] });
+      const [guardado] = await tx`select fecha::text as fecha, origen, billetera_mp_id, diferencia_centavos::text as diferencia, asiento_id, aceptado_por
+        from public.desvios_aceptados where libro_id = ${libro}`;
+      expect({ ...guardado }).toEqual({
+        fecha: fecha(10), origen: 'fudo', billetera_mp_id: id, diferencia: '-10000', asiento_id: null, aceptado_por: titular.id });
+      expect(await confirmarDia(tx, libro, 10)).toMatchObject({ propuestas: 0 });
+      expect(await escrito(tx, libro)).toEqual({ descartadas: 2, aceptados: 1, asientos: 0, auditados: 2 });
+    }, DIA, RESUMEN, despuesDeConfirmar);
+  }
 });
 
 async function principalYComplementario(tx: Tx) {

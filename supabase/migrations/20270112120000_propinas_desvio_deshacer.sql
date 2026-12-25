@@ -155,13 +155,17 @@ declare
 begin
   if (p_datos ? 'desvios_aceptados' or p_datos ? 'huella_esperada')
      and (select actor_tipo from finperz_privado.contexto_actor()) is distinct from 'persona' then
-    raise insufficient_privilege using constraint = 'desvio_solo_persona', message = 'Un desvío lo acepta una persona, de a un día.';
+    if p_datos ? 'desvios_aceptados' then
+      raise insufficient_privilege using constraint = 'desvio_solo_persona', message = 'Un desvío lo acepta una persona, de a un día.';
+    end if;
+    raise insufficient_privilege using constraint = 'resumen_huella_solo_persona',
+      message = 'Confirmar el día tal como se lo vio en pantalla es de una persona: un asistente confirma sin «huella_esperada».';
   end if;
+  select sujeto_id into v_sujeto from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver');
+  if not found then raise no_data_found; end if;
+  perform finperz_privado.exigir_permiso_confirmar(v_sujeto);
+  perform finperz_privado.exigir_periodo_abierto(p_libro, v_fecha); -- Toma el libro: las importaciones esperan.
   if p_datos ? 'huella_esperada' then
-    select sujeto_id into v_sujeto from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver');
-    if not found then raise no_data_found; end if;
-    perform finperz_privado.exigir_permiso_confirmar(v_sujeto);
-    perform finperz_privado.exigir_periodo_abierto(p_libro, v_fecha); -- Toma el libro: las importaciones esperan.
     perform 1 from public.propuestas where libro_id = p_libro and fecha = v_fecha and fudo_tipo in ('venta', 'anulacion')
       and asiento_id is null and not descartada order by importacion_id, linea for update;
     if finperz_privado.analizar_dias_fudo(p_libro, date_trunc('month', v_fecha::timestamp)::date, array[v_fecha])->>'huella'
@@ -171,10 +175,13 @@ begin
     end if;
   end if;
 
+  -- El desvío se mira antes de confirmar: un día que da cero descarta sus ventas y después ya no se vería.
+  if v_fecha is not null then -- Sin fecha, el rechazo claro lo da el resumen.
+    v_desvios := finperz_privado.desvios_del_dia(public.consultar_desvio_mp(p_libro, date_trunc('month', v_fecha::timestamp)::date, null), v_fecha);
+  end if;
   v_res := finperz_privado.confirmar_resumen_ventas_fudo(p_libro, v_fecha);
   if (v_res->>'propuestas')::integer = 0 then return v_res; end if;
-  -- La diferencia no depende de si las ventas están confirmadas; si se rechaza acá, tampoco queda el asiento.
-  v_desvios := finperz_privado.desvios_del_dia(public.consultar_desvio_mp(p_libro, date_trunc('month', v_fecha::timestamp)::date, null), v_fecha);
+  -- Si se rechaza acá, se deshace todo: no queda el asiento ni el descarte.
   if v_aceptados = '[]' and v_desvios <> '[]' then
     raise sqlstate 'FZ409' using constraint = 'resumen_dia_con_desvio',
       message = format('El %s tiene una diferencia con los cobros (%s) y no se confirmó. Revisala o aceptala para confirmar el día igual.',
@@ -190,7 +197,7 @@ begin
       case when d->>'canal' <> 'mp' then (d->>'billetera_id')::uuid end, (d->>'diferencia_centavos')::bigint,
       (v_res->>'asiento_id')::uuid, auth.uid() from jsonb_array_elements(v_desvios) d;
   if v_desvios <> '[]' then
-    perform finperz_privado.auditar((select sujeto_id from public.libros where id = p_libro), 'aceptar_desvio', jsonb_build_object(
+    perform finperz_privado.auditar(v_sujeto, 'aceptar_desvio', jsonb_build_object(
       'libro_id', p_libro, 'fecha', v_fecha, 'origen', 'fudo', 'asiento_id', v_res->'asiento_id', 'desvios', v_desvios));
   end if;
   return v_res || jsonb_build_object('desvios_aceptados', v_desvios, 'pendientes_revision_centavos', (
