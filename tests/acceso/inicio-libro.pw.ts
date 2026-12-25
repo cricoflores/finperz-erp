@@ -1,6 +1,5 @@
 // #389 (parte 4 de #329) · pantalla Configuración › Inicio del libro. Datos inventados: Café Ejemplo.
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import postgres, { type Sql } from 'postgres';
 import { completarIngreso, cuentaInventada, entrarConUsuario, tokenDePrueba } from './ayudas';
@@ -19,7 +18,20 @@ const ESTRUCTURA = {
   bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [],
 };
 const fechaAr = (iso: string) => iso.split('-').reverse().join('/');
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const nombreMes = (iso: string) => `${MESES[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 const hoyIso = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+type PedidoConfirmar = { datos: Record<string, unknown>; clave: string };
+function leerPedidoConfirmar(postData: string | null): PedidoConfirmar | null {
+  if (!postData) return null;
+  try {
+    const parsed = JSON.parse(postData) as unknown;
+    if (Array.isArray(parsed) && parsed.length >= 2 && parsed[0] && typeof parsed[0] === 'object' && typeof parsed[1] === 'string') {
+      return { datos: parsed[0] as Record<string, unknown>, clave: parsed[1] };
+    }
+  } catch { /* otro formato de pedido */ }
+  return null;
+}
 const mesSiguiente = (iso: string) => {
   const [anio, mes] = iso.split('-').map(Number);
   return `${mes === 12 ? anio + 1 : anio}-${String(mes === 12 ? 1 : mes + 1).padStart(2, '0')}-01`;
@@ -111,6 +123,16 @@ async function capturar(page: Page, info: TestInfo, nombre: string) {
       }
       await expect(page.locator('html')).toHaveAttribute('data-theme', objetivo);
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${nombre} a ${ancho}`).toBeLessThanOrEqual(ancho);
+      if (ancho === 1280 && tema === 'claro') {
+        const separacion = await page.locator('.inicio-libro').evaluate((el) => {
+          const cajas = Array.from(el.children).map((hijo) => hijo.getBoundingClientRect());
+          const huecos = cajas.slice(1).map((caja, i) => caja.top - cajas[i].bottom);
+          return { fila: getComputedStyle(el).rowGap, bloques: cajas.length, minima: Math.min(...huecos) };
+        });
+        expect(separacion.fila, `${nombre}: separación vertical entre bloques en escritorio`).toBe('16px');
+        expect(separacion.bloques, `${nombre}: bloques visibles en escritorio`).toBeGreaterThan(1);
+        expect(separacion.minima, `${nombre}: los bloques no salen pegados en escritorio`).toBeGreaterThanOrEqual(16);
+      }
       await page.screenshot({ path: info.outputPath(`inicio-libro-${nombre}-${ancho}-${tema}.png`), animations: 'disabled', fullPage: true });
     }
   }
@@ -135,13 +157,18 @@ test('389 · Criterio 1 · solo deja elegir una fecha anterior y un saldo vacío
   await page.getByRole('button', { name: 'Cambiar fecha de inicio' }).click();
   const fecha = page.locator('#nueva-fecha');
   await expect(fecha).toHaveAttribute('max', '2026-09-15');
+  await expect(page.getByText('Fecha actual de inicio: 16/09/2026. Podés elegir hasta el 15/09/2026.')).toBeVisible();
+  await expect(page.getByText('Te conviene el primer día de un mes: así el primer cierre es un mes entero.')).toBeVisible();
   await fecha.fill('2026-09-16');
   await page.getByRole('button', { name: 'Seguir: saldos' }).click();
   await expect(page.locator('.error[role="alert"]')).toContainText('tiene que ser anterior al inicio actual (16/09/2026)');
   await expect(page.getByRole('heading', { name: 'Paso 1 · Elegí la nueva fecha' })).toBeVisible();
   await fecha.fill('2026-09-01');
+  await expect(page.getByText('La nueva fecha es el 01/09/2026 y se suman los días del 01/09/2026 al 15/09/2026.')).toBeVisible();
   await page.getByRole('button', { name: 'Seguir: saldos' }).click();
   await expect(page.getByLabel('Efectivo en poder (caja)', { exact: true })).toHaveValue('');
+  await expect(page.getByText('Completá todos los saldos (y la cotización, si hay dólares) para ver la estimación.')).toBeVisible();
+  await expect(page.locator('.inicio-total')).toHaveCount(0);
   await confirmarCondicion(page);
   await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
   await expect(page.locator('.error[role="alert"]')).toContainText('Efectivo en poder (caja): completá el saldo. Si no había nada, escribí 0.');
@@ -171,12 +198,15 @@ test('389 · Criterio 2 · antes de confirmar se ven saldo viejo y nuevo por cue
   await expect(fila('2.1.01.01')).toContainText('$ 60.000,00');
   await expect(page.getByRole('heading', { name: 'Inversión: antes → después' })).toBeVisible();
   await expect(page.locator('.inicio-inversion')).toContainText('$ 414.000,00 → $ 367.000,00');
-  await expect(page.getByText(`Fecha del ajuste: ${fechaAr(hoyIso())}`)).toBeVisible();
+  await expect(page.getByText(`El ajuste se registra el ${fechaAr(hoyIso())}.`)).toBeVisible();
+  await expect(page.getByText(/Mis finanzas tiene cerrado/)).toHaveCount(0);
 });
 
 test('389 · Criterio 3 · las confirmaciones arrancan destildadas (condición fiscal y confirmación final)', async ({ page }) => {
   const negocio = await prepararNegocio(page);
   await irASaldos(page, negocio);
+  await expect(page.getByText(/Monotributo pasa a regir desde el 01\/09\/2026/)).toBeVisible();
+  await expect(page.getByText('Si el 01/09/2026 tenías otra condición fiscal, no confirmes este cambio: cargar una condición anterior todavía no se puede desde acá.')).toBeVisible();
   const fiscal = page.locator('#confirmo-fiscal');
   await expect(fiscal).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Seguir: vista previa' })).toBeDisabled();
@@ -201,12 +231,15 @@ test('389 · Criterio 4 · dólares con última BNA vendedor anterior al día nu
   await expect(page.getByRole('alert').filter({ hasText: 'Falta la cotización BNA vendedor' })).toContainText('sin ella no se puede confirmar.');
   await expect(page.getByRole('button', { name: 'Seguir: vista previa' })).toBeDisabled();
   await expect(page.getByText('Cargá la cotización BNA vendedor para poder seguir.')).toBeVisible();
+  await expect(page.locator('.inicio-total')).toHaveCount(0);
+  await expect(page.getByText('Completá todos los saldos (y la cotización, si hay dólares) para ver la estimación.')).toBeVisible();
   await page.getByLabel('Cotización manual del 31/08/2026').fill('1020,00');
   await page.getByRole('button', { name: 'Guardar cotización' }).click();
   await expect(page.getByText(/Cotización disponible: \$ 1\.020,00 del 31\/08\/2026 \(manual\)\./)).toBeVisible();
-  await expect(page.getByText(/USD 100,00 × \$ 1\.020,00 .* = \$ 102\.000,00/)).toBeVisible();
+  await expect(page.getByText(/USD 100,00 × \$ 1\.020,00 .* = \$\s+102\.000,00/)).toBeVisible();
+  await expect(page.locator('.inicio-total')).toHaveCount(3);
   await page.getByLabel('Dólares en efectivo', { exact: true }).fill('200,00');
-  await expect(page.getByText(/USD 200,00 × \$ 1\.020,00 .* = \$ 204\.000,00/)).toBeVisible();
+  await expect(page.getByText(/USD 200,00 × \$ 1\.020,00 .* = \$\s+204\.000,00/)).toBeVisible();
   await page.getByLabel('Dólares en efectivo', { exact: true }).fill('100,00');
   await expect(page.getByRole('button', { name: 'Seguir: vista previa' })).toBeEnabled();
   await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
@@ -218,13 +251,10 @@ test('389 · Criterio 4 · dólares con última BNA vendedor anterior al día nu
 });
 
 test('389 · Criterio 5 · quien no es dueño no ve la entrada ni entra por la dirección; control negativo de la guarda', async ({ page, browser }) => {
-  const fuente = readFileSync('apps/web/app/configuracion/inicio-libro/page.tsx', 'utf8');
-  expect(fuente, 'Control negativo: si se quita la guarda de dueño, la prueba falla.').toContain('if (!activo.esDueno) redirect');
-  const catalogo = readFileSync('apps/web/app/menu-catalogo.ts', 'utf8');
-  expect(catalogo).toContain("fijo('inicio-libro', 'Inicio del libro', { ruta: '/configuracion/inicio-libro', params: 'libro', icono: 'calendario', soloDueno: true })");
-
   const profesional = await cuentaInventada('Beto Ejemplo');
   const negocio = await prepararNegocio(page, { profesionalEmail: profesional.email });
+  const permitida = await page.request.get(`/configuracion/inicio-libro?libro=${negocio.libro_id}`, { maxRedirects: 0 });
+  expect(permitida.status(), 'El dueño sí entra a la dirección del libro.').toBe(200);
   const menuDueno = page.getByRole('navigation', { name: 'Menú del negocio' });
   await page.goto(`/?sujeto=${encodeURIComponent(negocio.sujeto_id)}&mes=2026-09`);
   const enlaceDueno = menuDueno.getByRole('link', { name: 'Inicio del libro', exact: true });
@@ -269,13 +299,17 @@ test('389 · Criterio 6 · reintentar no duplica y un rechazo de la base se mues
   await confirmarCondicion(page);
   await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
   await page.getByRole('button', { name: 'Seguir: confirmar' }).click();
-  const boton = page.getByRole('button', { name: 'Confirmar cambio' });
-  const clave = (await boton.getAttribute('data-clave'))!;
-  const datos = JSON.parse((await boton.getAttribute('data-datos'))!) as Record<string, unknown>;
+  const pedidos: PedidoConfirmar[] = [];
+  page.on('request', (req) => {
+    if (req.method() !== 'POST') return;
+    const pedido = leerPedidoConfirmar(req.postData());
+    if (pedido) pedidos.push(pedido);
+  });
   const usuarioId = await conBd(async (bd) => (await bd<{ id: string }[]>`select id from auth.users where email = ${negocio.usuario.email}`)[0].id);
   const contar = () => conBd(async (bd) => (await bd<{ n: number }[]>`select count(*)::int as n from public.asientos where libro_id = ${negocio.libro_id}`)[0].n);
   const fechaLibro = () => conBd(async (bd) => (await bd<{ f: string }[]>`select fecha_arranque::text as f from public.libros where id = ${negocio.libro_id}`)[0].f);
   const asientosAntes = await contar();
+
   await insertarPeriodo(negocio.libro_id, '2026-09-01', usuarioId, false);
   await page.locator('#confirmo-cambio').check();
   await page.getByRole('button', { name: 'Confirmar cambio' }).click();
@@ -283,8 +317,30 @@ test('389 · Criterio 6 · reintentar no duplica y un rechazo de la base se mues
   await expect(page.getByRole('heading', { name: 'Antes de confirmar' })).toBeVisible();
   expect(await fechaLibro()).toBe('2026-09-16');
   expect(await contar()).toBe(asientosAntes);
+  await expect.poll(() => pedidos.length).toBeGreaterThan(0);
+  const { clave, datos } = pedidos[0];
 
   await conBd((bd) => bd`delete from public.periodos where libro_id = ${negocio.libro_id} and mes = '2026-09-01'`);
+  let cortar = true;
+  await page.route('**/*', async (route) => {
+    const req = route.request();
+    if (cortar && req.method() === 'POST' && leerPedidoConfirmar(req.postData())) {
+      cortar = false;
+      await route.abort('connectionreset');
+      return;
+    }
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Confirmar cambio' }).click();
+  await expect(page.locator('.error[role="alert"]')).toContainText('Se cortó la conexión al confirmar: no sabemos si el cambio quedó guardado. Probá de nuevo; se reintenta con el mismo pedido y no se duplica.');
+  await expect(page.getByRole('button', { name: 'Confirmar cambio' })).toBeEnabled();
+  await expect.poll(() => pedidos.length).toBeGreaterThan(1);
+  expect(pedidos.at(-1)!.clave, 'Al reintentar después de un corte se conserva la misma clave.').toBe(clave);
+  expect(pedidos.at(-1)!.datos, 'Al reintentar después de un corte se conservan los mismos datos.').toEqual(datos);
+  expect(await fechaLibro()).toBe('2026-09-16');
+  expect(await contar()).toBe(asientosAntes);
+  await page.unroute('**/*');
+
   const repetido = await page.request.post('/app/operaciones/adelantar_fecha_arranque', {
     headers: { Authorization: 'Bearer ' + negocio.token, 'Idempotency-Key': clave }, data: datos,
   });
@@ -297,6 +353,76 @@ test('389 · Criterio 6 · reintentar no duplica y un rechazo de la base se mues
   expect(await fechaLibro()).toBe('2026-09-01');
 });
 
+test('389 · Criterio 6b · si se corta la respuesta después de aplicar el cambio, el reintento muestra Listo sin duplicar', async ({ page }) => {
+  const negocio = await prepararNegocio(page);
+  await irASaldos(page, negocio);
+  await cargarEjemplo(page);
+  await confirmarCondicion(page);
+  await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
+  await page.getByRole('button', { name: 'Seguir: confirmar' }).click();
+  await page.locator('#confirmo-cambio').check();
+  let clave = '';
+  let cortar = true;
+  await page.route('**/*', async (route) => {
+    const req = route.request();
+    if (cortar && req.method() === 'POST') {
+      const pedido = leerPedidoConfirmar(req.postData());
+      if (pedido) {
+        cortar = false; clave = pedido.clave;
+        await route.fetch();
+        await route.abort('connectionreset');
+        return;
+      }
+    }
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Confirmar cambio' }).click();
+  await expect(page.locator('.error[role="alert"]')).toContainText('no sabemos si el cambio quedó guardado');
+  await expect(page.getByRole('button', { name: 'Confirmar cambio' })).toBeEnabled();
+  expect(clave).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+  const estado = () => conBd(async (bd) => (await bd<{ fecha: string; reemplazos: number; asientos: number }[]>`
+    select l.fecha_arranque::text as fecha,
+      (select count(*)::int from finperz_privado.aperturas_reemplazadas r where r.libro_id = l.id) as reemplazos,
+      (select count(*)::int from public.asientos a where a.libro_id = l.id) as asientos
+    from public.libros l where l.id = ${negocio.libro_id}`)[0]);
+  const trasCorte = await estado();
+  expect(trasCorte.fecha, 'La base ya aplicó el cambio antes de cortar la respuesta.').toBe('2026-09-01');
+  expect(trasCorte.reemplazos).toBe(1);
+  await page.unroute('**/*');
+  await page.getByRole('button', { name: 'Confirmar cambio' }).click();
+  await expect(page.getByRole('heading', { name: 'Listo: la fecha de inicio cambió' })).toBeVisible();
+  expect(await estado()).toEqual(trasCorte);
+});
+
+test('389 · Criterio 6c · una clave inválida se rechaza con un error claro y no cambia el libro', async ({ page }) => {
+  const negocio = await prepararNegocio(page);
+  await irASaldos(page, negocio);
+  await cargarEjemplo(page);
+  await confirmarCondicion(page);
+  await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
+  await page.getByRole('button', { name: 'Seguir: confirmar' }).click();
+  await page.locator('#confirmo-cambio').check();
+  let cambiada = false;
+  await page.route('**/*', async (route) => {
+    const req = route.request();
+    if (!cambiada && req.method() === 'POST') {
+      const parsed = JSON.parse(req.postData() ?? 'null') as unknown;
+      if (Array.isArray(parsed) && parsed.length >= 2 && typeof parsed[1] === 'string') {
+        cambiada = true;
+        parsed[1] = 'no-es-una-clave-valida';
+        await route.continue({ postData: JSON.stringify(parsed) });
+        return;
+      }
+    }
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Confirmar cambio' }).click();
+  await expect(page.locator('.error[role="alert"]')).toContainText('La clave del pedido no es válida. Recargá la página y probá de nuevo.');
+  await expect(page.getByRole('button', { name: 'Confirmar cambio' })).toBeEnabled();
+  const fecha = await conBd(async (bd) => (await bd<{ f: string }[]>`select fecha_arranque::text as f from public.libros where id = ${negocio.libro_id}`)[0].f);
+  expect(fecha).toBe('2026-09-16');
+});
+
 test('389 · Criterio 7 · 10 estados y variante a 1280, 375 y 320 px, claro y oscuro, con teclado', async ({ page, browser }, info) => {
   const negocio = await prepararNegocio(page, { conMisFinanzas: true });
   await page.goto(`/configuracion/inicio-libro?libro=${negocio.libro_id}`);
@@ -307,12 +433,14 @@ test('389 · Criterio 7 · 10 estados y variante a 1280, 375 y 320 px, claro y o
   await expect(botonEntrada).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Paso 1 · Elegí la nueva fecha' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Paso 1 · Elegí la nueva fecha' })).toBeFocused();
   await capturar(page, info, '2-fecha');
   await page.locator('#nueva-fecha').fill('2026-09-01');
   const seguirSaldos = page.getByRole('button', { name: 'Seguir: saldos' });
   await seguirSaldos.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Paso 2 · Saldos al comienzo del día nuevo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Paso 2 · Saldos al comienzo del día nuevo' })).toBeFocused();
   await cargarEjemplo(page);
   const fiscal = page.locator('#confirmo-fiscal');
   await fiscal.focus();
@@ -333,7 +461,8 @@ test('389 · Criterio 7 · 10 estados y variante a 1280, 375 y 320 px, claro y o
   await insertarPeriodo(personal.libro_id, `${hoy.slice(0, 7)}-01`, personal.usuario_id, true);
   await page.getByRole('button', { name: 'Volver a saldos' }).click();
   await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
-  await expect(page.getByText(`Fecha del ajuste: ${fechaAr(mesSiguiente(hoy))}`)).toBeVisible();
+  await expect(page.getByText(`Mis finanzas tiene cerrado ${nombreMes(hoy.slice(0, 7))}. Ese mes queda como está y el ajuste se registra el ${fechaAr(mesSiguiente(hoy))}.`)).toBeVisible();
+  await expect(page.locator('.inicio-finanzas').getByText(`El ajuste se registra el ${fechaAr(mesSiguiente(hoy))}.`)).toBeVisible();
   await capturar(page, info, '6-mes-personal-cerrado');
 
   await page.getByRole('button', { name: 'Seguir: confirmar' }).click();
@@ -342,6 +471,7 @@ test('389 · Criterio 7 · 10 estados y variante a 1280, 375 y 320 px, claro y o
   await page.getByRole('button', { name: 'Volver a la vista previa' }).click();
   await page.getByRole('button', { name: 'Volver a saldos' }).click();
   await page.getByRole('radio', { name: /^Cargar después/ }).check();
+  await expect(page.getByText(/Al cargarlo después, el capital y la Inversión vuelven a subir por ese importe\./).first()).toBeVisible();
   await expect(page.getByLabel('Mercaderías e insumos (stock recontado)')).toHaveCount(0);
   await page.locator('#confirmo-fiscal').uncheck();
   await expect(page.locator('#confirmo-fiscal')).not.toBeChecked();
@@ -350,9 +480,10 @@ test('389 · Criterio 7 · 10 estados y variante a 1280, 375 y 320 px, claro y o
   await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
   await expect(page.getByRole('heading', { name: 'Paso 3 · Vista previa' })).toBeVisible();
   await expect(page.locator('.inicio-inversion')).toContainText('$ 414.000,00 → $ 332.000,00');
-  await expect(page.getByText('El stock quedó pendiente en $ 0,00. Hasta cargarlo no se puede aprobar el cierre del primer mes.')).toBeVisible();
+  await expect(page.getByText('El stock queda pendiente en $ 0,00. Hasta cargarlo no se puede aprobar el cierre del primer mes. Al cargarlo después, el capital y la Inversión vuelven a subir por ese importe.').first()).toBeVisible();
   await capturar(page, info, '5b-vista-previa-cargar-despues');
   await page.getByRole('button', { name: 'Seguir: confirmar' }).click();
+  await expect(page.getByText('El stock quedará pendiente en $ 0,00. Hasta cargarlo no se puede aprobar el cierre del primer mes. Al cargarlo después, el capital y la Inversión vuelven a subir por ese importe.').first()).toBeVisible();
   const final = page.locator('#confirmo-cambio');
   await final.focus();
   await page.keyboard.press('Space');
@@ -377,6 +508,9 @@ test('389 · Criterio 7 · 10 estados y variante a 1280, 375 y 320 px, claro y o
     const enlaceCierre = p8.getByRole('link', { name: 'Ir a Cierre del mes' });
     await expect(enlaceCierre).toHaveAttribute('href', `/cierre?libro=${n8.libro_id}`);
     await capturar(p8, info, '8-bloqueo-mes-cerrado');
+    await conBd((bd) => bd`delete from public.periodos where libro_id = ${n8.libro_id} and mes = '2026-09-01'`);
+    await p8.getByRole('link', { name: 'Volver a Inicio del libro' }).click();
+    await expect(p8.getByRole('heading', { name: 'Inicio del libro', exact: true })).toBeVisible();
   } finally { await ctx8.close(); }
 
   // Estado 9: bloqueo por saldos si la inversión en Mis finanzas ya no coincidía.
@@ -405,4 +539,76 @@ test('389 · Criterio 7 · 10 estados y variante a 1280, 375 y 320 px, claro y o
     await expect(p9.getByRole('link', { name: 'Volver a Inicio del libro' })).toBeVisible();
     await capturar(p9, info, '9-bloqueo-saldos');
   } finally { await ctx9.close(); }
+});
+
+test('389 · Condición fiscal anterior al día nuevo no cambia y sin Mis finanzas se nombra solo el capital', async ({ page }) => {
+  const negocio = await prepararNegocio(page);
+  await conBd((bd) => bd`update public.condiciones_fiscales c set desde = '2025-01-01'::date
+    from public.sujetos s where s.contribuyente_id = c.contribuyente_id and s.id = ${negocio.sujeto_id}`);
+  await irASaldos(page, negocio);
+  await expect(page.getByText('La condición fiscal no cambia.')).toBeVisible();
+  await expect(page.getByText(/no confirmes este cambio/)).toHaveCount(0);
+  await expect(page.getByText(/Al cargarlo después, el capital vuelve a subir por ese importe\./).first()).toBeVisible();
+  await expect(page.getByText(/el capital y la Inversión vuelven a subir/)).toHaveCount(0);
+  await cargarEjemplo(page);
+  await confirmarCondicion(page);
+  await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
+  await expect(page.getByRole('heading', { name: 'Paso 3 · Vista previa' })).toBeVisible();
+  await expect(page.getByText(/Tu condición fiscal rige desde/)).toHaveCount(0);
+});
+
+test('389 · Totales del paso 2 · estimación en vivo con dólares y regularizadora coincide con la vista previa', async ({ page }) => {
+  const negocio = await prepararNegocio(page);
+  const regularizadora = await conBd(async (bd) => (await bd<{ codigo: string }[]>`
+    select codigo from public.cuentas
+    where libro_id = ${negocio.libro_id} and tipo = 'activo' and naturaleza = 'acreedora'
+      and imputable and activa and rol is distinct from 'mercaderias' order by codigo limit 1`)[0]);
+  expect(regularizadora, 'El plan tiene una cuenta regularizadora activa.').toBeTruthy();
+  await irASaldos(page, negocio);
+  await expect(page.locator('.inicio-total')).toHaveCount(0);
+  await cargarEjemplo(page);
+  await page.getByRole('button', { name: 'Sumar otra cuenta' }).click();
+  await page.locator('#extra-cta-1').selectOption({ value: regularizadora.codigo });
+  await page.locator('#extra-imp-1').fill('10.000,00');
+  await expect(page.locator('#extra-cta-1 option[value="2.1.01.01"]'), 'No repite en otra fila una cuenta ya elegida.').toHaveCount(0);
+  const totales = page.locator('.inicio-totales');
+  await expect(totales).toContainText('Lo que tenés');
+  await expect(totales).toContainText('$ 417.000,00');
+  await expect(totales).toContainText('Lo que debés');
+  await expect(totales).toContainText('$ 60.000,00');
+  await expect(totales).toContainText('Capital resultante');
+  await expect(totales).toContainText('$ 357.000,00');
+  await confirmarCondicion(page);
+  await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
+  const filaCapital = page.locator('tr').filter({ has: page.locator('.cuenta-codigo', { hasText: '3.1.01' }) });
+  await expect(filaCapital).toContainText('$ 357.000,00');
+});
+
+test('389 · Listo · importes y fecha salen de la respuesta y no de la vista previa', async ({ page }) => {
+  const negocio = await prepararNegocio(page, { conMisFinanzas: true });
+  await irASaldos(page, negocio);
+  await cargarEjemplo(page);
+  await confirmarCondicion(page);
+  await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
+  await expect(page.locator('.inicio-inversion')).toContainText('$ 414.000,00 → $ 367.000,00');
+  await negocio.operar('registrar_cotizacion', { sujeto_id: negocio.sujeto_id, fecha: '2026-08-31', tipo: 'BNA vendedor', origen: 'manual', valor: '2000' });
+  await page.getByRole('button', { name: 'Seguir: confirmar' }).click();
+  await page.locator('#confirmo-cambio').check();
+  await page.getByRole('button', { name: 'Confirmar cambio' }).click();
+  await expect(page.getByRole('heading', { name: 'Listo: la fecha de inicio cambió' })).toBeVisible();
+  const lineas = await conBd(async (bd) => (await bd<{ lineas: { codigo: string; debe_centavos?: string; haber_centavos?: string }[] }[]>`
+    select lineas from public.aperturas where libro_id = ${negocio.libro_id}`)[0].lineas);
+  const lineaUsd = lineas.find((l) => l.codigo === negocio.usdCodigo)!;
+  expect(lineaUsd.haber_centavos ?? lineaUsd.debe_centavos).toBe('20000000');
+  const ajuste = await conBd(async (bd) => (await bd<{ fecha: string }[]>`
+    select a.fecha::text as fecha from public.asientos a
+    join public.libros l on l.id = a.libro_id and l.plan = 'personal'
+    join public.sujetos s on s.id = l.sujeto_id join auth.users u on u.id = s.titular_id
+    where u.email = ${negocio.usuario.email} and a.motivo like 'Ajuste de inversión por cambio de fecha de inicio%'
+    order by a.numero desc, a.fecha desc limit 1`)[0]);
+  const hecho = page.locator('.hecho-lista');
+  await expect(hecho).toContainText('$ 200.000,00');
+  await expect(hecho).not.toContainText('$ 102.000,00');
+  await expect(hecho).toContainText('$ 465.000,00');
+  await expect(hecho).toContainText(`con fecha de ajuste ${fechaAr(ajuste.fecha)}.`);
 });
