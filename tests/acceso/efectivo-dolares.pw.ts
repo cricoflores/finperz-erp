@@ -2,11 +2,13 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { conPostgres } from '../../packages/db/test/postgres';
-import { completarIngreso, tokenDePrueba } from './ayudas';
+import { completarIngreso, cuentaInventada, entrarConUsuario, tokenDePrueba } from './ayudas';
 
 test.use({ locale: 'es-AR' });
 
 type Cuenta = { id: string; codigo: string; nombre: string; moneda: string | null; padre_id: string | null };
+const usuarioDeToken = (token: string) =>
+  (JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')) as { sub: string }).sub;
 
 async function capturarAmbos(page: Page, info: TestInfo, nombre: string) {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -71,9 +73,24 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   await expect(form.getByRole('button', { name: 'Guardar movimiento', exact: true })).toBeDisabled();
   await capturarAmbos(page, info, 'movimientos-falta-cotizacion');
 
-  // Carga manual de la cotización del día y equivalente antes de guardar.
+  // Un error al guardar la cotización renueva la clave de idempotencia cuando cambia el valor.
+  const pedidoCotizacion = (valor: string) => page.waitForRequest((req) =>
+    req.method() === 'POST' && !!req.headers()['next-action'] && (req.postData() ?? '').includes(valor));
+  await form.locator('#cotizacion-manual-fecha').fill('sin-valor');
+  const [pedidoError] = await Promise.all([
+    pedidoCotizacion('sin-valor'),
+    form.getByRole('button', { name: 'Guardar cotización', exact: true }).click(),
+  ]);
+  await expect(form.getByRole('alert').filter({ hasText: 'Ingresá la cotización BNA vendedor' })).toBeVisible();
   await form.locator('#cotizacion-manual-fecha').fill('1040,00');
-  await form.getByRole('button', { name: 'Guardar cotización', exact: true }).click();
+  const [pedidoOk] = await Promise.all([
+    pedidoCotizacion('1040,00'),
+    form.getByRole('button', { name: 'Guardar cotización', exact: true }).click(),
+  ]);
+  const claves = [pedidoError.postData() ?? '', pedidoOk.postData() ?? ''].map((cuerpo) =>
+    [...cuerpo.matchAll(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi)].map((m) => m[0]).at(-1));
+  expect(claves[0]).toBeTruthy();
+  expect(claves[1]).not.toBe(claves[0]);
   const cotizacion = form.locator('.mov-cotizacion');
   await expect(cotizacion).toContainText('BNA vendedor');
   await expect(cotizacion).toContainText('Fecha: 18/11/2026');
@@ -90,6 +107,7 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   await cotizacion.getByRole('button', { name: 'Cambiar cotización', exact: true }).click();
   const cambio = cotizacion.locator('[aria-label="Cambiar cotización del día"]');
   await expect(cambio.locator('#cotizacion-manual-fecha')).toHaveValue('1040,00');
+  await expect(form.getByRole('button', { name: 'Guardar movimiento', exact: true })).toBeDisabled();
   await cambio.locator('#cotizacion-manual-fecha').fill('1050,00');
   await capturarAmbos(page, info, 'movimientos-cambiar-cotizacion');
   // Enter en el campo guarda la cotización y no envía el movimiento con la cotización vieja.
@@ -106,6 +124,7 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   await cambio.getByRole('button', { name: 'Guardar cotización', exact: true }).click();
   await expect(cotizacion).toContainText('$ 1.040,00');
   await expect(cotizacion).toContainText('= $ 104.000,00');
+  await expect(form.getByRole('button', { name: 'Guardar movimiento', exact: true })).toBeEnabled();
 
   await form.getByRole('button', { name: 'Guardar movimiento', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Venta de salón cobrada en dólares' })).toBeVisible();
@@ -264,4 +283,62 @@ test('2 · libro que quedó en pesos: el aviso sigue el motivo real, crea «Efec
   await expect(page.getByRole('button', { name: 'Ver detalle de 1.1.01.02 Efectivo en otras monedas' })).toContainText('ARS');
   await expect(page.getByRole('button', { name: `Ver detalle de ${nueva!.codigo} Efectivo en dólares` })).toContainText('USD');
   await capturarAmbos(page, info, 'plan-dos-cuentas');
+});
+
+test('3 · contador no carga ni cambia la cotización del día; solo la persona dueña', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const b = await preparar(page);
+  const dolares = b.porCodigo('1.1.01.02');
+  const cotizacionDia = await page.request.post('/app/operaciones/registrar_cotizacion', {
+    headers: { ...b.headers, 'Idempotency-Key': randomUUID() },
+    data: { sujeto_id: b.sujeto_id, fecha: '2026-11-18', origen: 'manual', valor: '1040,00' },
+  });
+  expect(cotizacionDia.status(), await cotizacionDia.text()).toBe(200);
+
+  const contador = await cuentaInventada('Contador Dólares');
+  const invitacion = await page.request.post(`/api/v1/sujetos/${b.sujeto_id}/invitaciones`, {
+    headers: { ...b.headers, 'Idempotency-Key': randomUUID() }, data: { correo: contador.email },
+  });
+  expect(invitacion.status(), await invitacion.text()).toBe(201);
+  const { id: invitacionId } = await invitacion.json() as { id: string };
+  const paginaContador = await (await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'es-AR' })).newPage();
+  try {
+    await entrarConUsuario(paginaContador, contador);
+    const token = await tokenDePrueba(paginaContador);
+    const aceptada = await paginaContador.request.post('/api/v1/invitaciones', {
+      headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() },
+      data: { invitacion_id: invitacionId },
+    });
+    expect(aceptada.status(), await aceptada.text()).toBe(201);
+    const permisos = await page.request.patch(`/api/v1/sujetos/${b.sujeto_id}/permisos`, {
+      headers: { ...b.headers, 'Idempotency-Key': randomUUID() },
+      data: { usuario_id: usuarioDeToken(token), permisos: ['ver', 'confirmar_propuestas'] },
+    });
+    expect(permisos.status(), await permisos.text()).toBe(200);
+
+    await paginaContador.goto(`/movimientos?libro=${b.libro_id}`);
+    const formContador = paginaContador.locator('form.mov-form-manual');
+    await paginaContador.getByRole('button', { name: 'Nuevo movimiento manual', exact: true }).click();
+    await formContador.locator('#manual-fecha').fill('2026-11-19');
+    await formContador.locator('#cuenta-1').selectOption(dolares.id);
+    await expect(formContador).toContainText('La cotización de este día la carga la persona dueña.');
+    await expect(formContador.locator('#cotizacion-manual-fecha')).toHaveCount(0);
+    await expect(formContador.getByRole('button', { name: 'Guardar cotización', exact: true })).toHaveCount(0);
+    await expect(formContador.getByRole('button', { name: 'Cambiar cotización', exact: true })).toHaveCount(0);
+
+    await formContador.locator('#manual-fecha').fill('2026-11-18');
+    await expect(formContador.locator('.mov-cotizacion')).toContainText('BNA vendedor');
+    await expect(formContador.locator('.mov-cotizacion')).toContainText('Origen: carga manual');
+    await expect(formContador.getByRole('button', { name: 'Cambiar cotización', exact: true })).toHaveCount(0);
+    await expect(formContador.locator('#cotizacion-manual-fecha')).toHaveCount(0);
+
+    const intento = await paginaContador.request.post('/app/operaciones/registrar_cotizacion', {
+      headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() },
+      data: { sujeto_id: b.sujeto_id, fecha: '2026-11-19', origen: 'manual', valor: '1040,00' },
+    });
+    expect(intento.ok()).toBe(false);
+  } finally {
+    await paginaContador.context().close();
+  }
 });

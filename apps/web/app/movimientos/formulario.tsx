@@ -67,6 +67,7 @@ const estadoInicial: EstadoAccion = { error: null };
 export function FormularioMovimientoManual({
   libroId,
   sujetoId,
+  esDueno,
   monedaBase = 'ARS',
   fechaPorDefecto,
   cuentas,
@@ -79,6 +80,7 @@ export function FormularioMovimientoManual({
 }: {
   libroId: string;
   sujetoId: string;
+  esDueno: boolean;
   monedaBase?: string;
   fechaPorDefecto: string;
   cuentas: CuentaOpcion[];
@@ -202,7 +204,8 @@ export function FormularioMovimientoManual({
   const sinCotizacion = hayUsd && (!cotizacionDelDia || cotizando);
   const totalesEnRaya = haySalidaBloqueada || sinCotizacion;
   const diferencia = totalDebe - totalHaber;
-  const guardarDeshabilitado = enviando || mesCerrado || haySalidaBloqueada || sinCotizacion;
+  const guardarDeshabilitado = enviando || mesCerrado || haySalidaBloqueada || sinCotizacion
+    || cambiandoCotizacion || guardandoCotizacion;
 
   async function guardarCotizacion() {
     if (guardandoCotizacion) return;
@@ -268,7 +271,10 @@ export function FormularioMovimientoManual({
       <div className="campo">
         <label htmlFor="cotizacion-manual-fecha">Cotización manual del {fechaCorta(fecha)}</label>
         <input id="cotizacion-manual-fecha" type="text" inputMode="decimal" placeholder="1200,00" value={tasaManual}
-          onChange={(e) => setTasaManual(e.target.value)}
+          onChange={(e) => {
+            setTasaManual(e.target.value);
+            if (errorCotizacion) { setErrorCotizacion(null); setClaveCotizacion(crypto.randomUUID()); }
+          }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void guardarCotizacion(); } }} />
         <p className="ayuda">BNA vendedor, con coma decimal y hasta seis decimales.</p>
       </div>
@@ -531,7 +537,7 @@ export function FormularioMovimientoManual({
               <div className="mov-cotizacion" aria-label="Cotización aplicada">
                 <div className="mov-cotizacion-cab">
                   <p className="etiqueta">/ Cotización :</p>
-                  {!cotizando && cotizacionDelDia && !cambiandoCotizacion && (
+                  {esDueno && !cotizando && cotizacionDelDia && !cambiandoCotizacion && (
                     <button type="button" className="enlace" onClick={abrirCambioCotizacion}>Cambiar cotización</button>
                   )}
                 </div>
@@ -562,7 +568,7 @@ export function FormularioMovimientoManual({
                       El equivalente en pesos se muestra antes de guardar y se vuelve a calcular al registrar. El asiento
                       cuadra en pesos y guarda el importe en USD, la cotización usada y su equivalente.
                     </p>
-                    {cambiandoCotizacion && (
+                    {esDueno && cambiandoCotizacion && (
                       <div className="mov-cotizacion-cambio" aria-label="Cambiar cotización del día">
                         {errorCotizacion && <p className="ayuda" role="alert">{errorCotizacion}</p>}
                         {formularioCotizacionManual}
@@ -577,7 +583,9 @@ export function FormularioMovimientoManual({
                     </p>
                     {errorCotizacion && <p className="ayuda" role="alert">{errorCotizacion}</p>}
                     <p className="ayuda">No se completa con el número en dólares ni con una cotización de otro día.</p>
-                    {formularioCotizacionManual}
+                    {esDueno ? formularioCotizacionManual : (
+                      <p className="ayuda">La cotización de este día la carga la persona dueña.</p>
+                    )}
                   </>
                 )}
               </div>

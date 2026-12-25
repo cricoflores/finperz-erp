@@ -193,6 +193,7 @@ export default async function PaginaMovimientos({
           <FormularioMovimientoManual
             libroId={activo.libroId}
             sujetoId={activo.sujetoId}
+            esDueno={activo.esDueno}
             monedaBase={activo.monedaBase}
             fechaPorDefecto={hoyArgentino()}
             cuentas={cuentasManuales}
