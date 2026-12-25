@@ -2967,7 +2967,7 @@ export type RespuestaCorregirDescalce =
   /** No se escribió nada: trae lo que hay ahora, con la huella para volver a confirmar. */
   | DescalceEspejo & { estado: 'cambio' }
   | { estado: 'corregido'; libro_id: string; mis_finanzas: {
-    concepto: DescalceEspejo['cuentas'][number]['concepto']; antes_centavos: string; despues_centavos: string; fecha: string | null; asiento_id: string | null;
+    concepto: DescalceEspejo['cuentas'][number]['concepto']; cuenta: string; antes_centavos: string; despues_centavos: string; fecha: string | null; asiento_id: string | null;
   }[] };
 
 /** Por qué «Mis finanzas» no coincide con el negocio. Solo lee, y solo para la persona titular. */
