@@ -21,6 +21,7 @@ returns date language sql stable set search_path = '' as $$
   from public.asientos a
   where a.id = p_asiento and a.libro_id = p_libro and finperz_privado.es_carga_previa_espejo(a.id)
     and auth.jwt()->>'actor_tipo' = 'persona' and auth.jwt()->>'canal' <> 'mcp' and auth.jwt()->>'credencial_id' is null
+    and auth.jwt()->>'agente_id' is null
     and exists (select 1 from public.renglones r join public.cuentas c on c.id = r.cuenta_id where r.asiento_id = a.id and c.negocio_id is not null)
     and not exists (
       select 1 from public.renglones r join public.cuentas c on c.id = r.cuenta_id
@@ -52,8 +53,9 @@ begin
   ) then
     raise sqlstate 'FZ409' using constraint = 'espejo_con_carga_previa',
       message = 'Antes de abrir, en «Mis finanzas» se cargó a mano un movimiento en la cuenta de este negocio. '
-        'Si la plata salió de tu caja o banco antes del inicio del negocio, cargá un asiento que pase ese importe a Patrimonio inicial. '
-        'Si no, revertí la carga con su misma fecha. Después volvé a abrir el libro.';
+        'Si la plata salió de tu caja o banco (o entró, si es una deuda) antes del inicio del negocio, cargá un asiento que pase ese importe a '
+        'Patrimonio inicial. Si no, revertí la carga con su misma fecha y volvé a abrir el libro; si la plata se movió desde el inicio, cargala '
+        'después como aporte o préstamo.';
   end if;
   if v_bloqueo is not null then
     raise exception using errcode = 'FZ409', constraint = v_bloqueo->>'codigo', message = v_bloqueo->>'mensaje';
@@ -95,7 +97,7 @@ $q$]]);
 -- El mes cerrado contesta antes que la protección. Rechaza lo mismo y con el mismo código; solo si es la reversa de una carga a mano que
 -- se puede revertir, el texto dice la fecha. Con el mes abierto no se consulta nada más.
 select finperz_privado.parchear_funcion_396('finperz_privado.verificar_periodo_asiento()', array[
-  array[E'\nbegin\n', E'\ndeclare v_fecha date;\nbegin\n'],
+  array[E'\nbegin\n', E'\ndeclare v_fecha date; v_regla text;\nbegin\n'],
   array[$q$    perform finperz_privado.exigir_periodo_abierto(new.libro_id, new.fecha);
 $q$, $q$    if tg_op <> 'INSERT' or new.revierte_a is null then
       perform finperz_privado.exigir_periodo_abierto(new.libro_id, new.fecha);
@@ -103,6 +105,8 @@ $q$, $q$    if tg_op <> 'INSERT' or new.revierte_a is null then
       begin
         perform finperz_privado.exigir_periodo_abierto(new.libro_id, new.fecha);
       exception when sqlstate 'FZ409' then
+        get stacked diagnostics v_regla = constraint_name;
+        if v_regla is distinct from 'periodo_cerrado' then raise; end if;
         v_fecha := finperz_privado.fecha_reversa_carga_previa(new.libro_id, new.revierte_a);
         if v_fecha is null then raise; end if;
         raise sqlstate 'FZ409' using constraint = 'periodo_cerrado', message = format('El período %s está cerrado. La reversa de esta carga va con fecha %s.',
@@ -110,10 +114,14 @@ $q$, $q$    if tg_op <> 'INSERT' or new.revierte_a is null then
       end;
     end if;
 $q$]]);
--- Un asiento revertido, o su reversa, no fija la fecha de la inversión.
+-- La fecha de la inversión sale del motivo solo si el asiento es del sistema: un ajuste o una apertura son de un proceso, y el saldo inicial
+-- que se crea al activar «Mis finanzas» figura a nombre de la persona, pero siempre después de abierto el negocio. Una carga a mano anterior
+-- a la apertura, compensada o revertida, no la fija: vale el inicio del negocio.
 select finperz_privado.parchear_funcion_396('finperz_privado.fecha_ajuste_espejo(public.cuentas,text)', array[
-  array[$q$and a.operacion_id is null$q$, $q$and a.operacion_id is null and a.revierte_a is null
-      and not exists (select 1 from public.asientos rev where rev.revierte_a = a.id)$q$]]);
+  array[$q$and a.operacion_id is null$q$, $q$and a.operacion_id is null
+      and (a.actor_tipo = 'proceso' or a.motivo not like 'Ajuste de %' and exists (
+        select 1 from public.libros n join public.asientos ap on ap.libro_id = n.id and ap.tipo = 'apertura'
+        where n.sujeto_id = p_cuenta.negocio_id and n.plan = 'negocio' and ap.registrado_en < a.registrado_en))$q$]]);
 drop function finperz_privado.parchear_funcion_396(regprocedure, text[]);
 
 revoke all on function finperz_privado.es_carga_previa_espejo(uuid), finperz_privado.fecha_reversa_carga_previa(uuid, uuid)

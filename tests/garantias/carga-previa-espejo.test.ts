@@ -127,7 +127,7 @@ const FECHA = 'finperz_privado.fecha_reversa_carga_previa(uuid,uuid)';
 const PREPARAR = 'finperz_privado.preparar_apertura_espejo(uuid)';
 const SIN_ASIENTOS = 'and not exists (select 1 from public.asientos n where n.libro_id = l.id)';
 const NO = { code: 'FZ409', constraint_name: 'reversa_espejo_personal_no_permitida' };
-const CON_CARGA = { code: 'FZ409', constraint_name: 'espejo_con_carga_previa', message: 'Antes de abrir, en «Mis finanzas» se cargó a mano un movimiento en la cuenta de este negocio. Si la plata salió de tu caja o banco antes del inicio del negocio, cargá un asiento que pase ese importe a Patrimonio inicial. Si no, revertí la carga con su misma fecha. Después volvé a abrir el libro.' };
+const CON_CARGA = { code: 'FZ409', constraint_name: 'espejo_con_carga_previa', message: 'Antes de abrir, en «Mis finanzas» se cargó a mano un movimiento en la cuenta de este negocio. Si la plata salió de tu caja o banco (o entró, si es una deuda) antes del inicio del negocio, cargá un asiento que pase ese importe a Patrimonio inicial. Si no, revertí la carga con su misma fecha y volvé a abrir el libro; si la plata se movió desde el inicio, cargala después como aporte o préstamo.' };
 const PASA = /instead of rejecting/;
 
 const abrir = (tx: Bd, n: Negocio = base) => pedir(tx, n, 'abrir_libro', { libro_id: n.libro, ...apertura });
@@ -195,7 +195,7 @@ test('si la plata salió del banco, el asiento contrario a Patrimonio inicial de
 }, 120_000);
 
 test('un descalce sin carga a mano conserva su mensaje, y un asiento automático o vinculado no es una carga a mano', async () => {
-  for (const [columna, valor, regla] of [['actor_tipo', 'proceso', "and a.actor_tipo = 'persona'"], ['operacion_id', randomUUID(), 'and a.operacion_id is null']] as const) {
+  for (const [columna, valor, regla] of [['tipo', 'automatico', "and a.tipo = 'manual'"], ['actor_tipo', 'proceso', "and a.actor_tipo = 'persona'"], ['operacion_id', randomUUID(), 'and a.operacion_id is null']] as const) {
     await falsoSinProteccion(async (tx) => {
       const m = await personal(tx, base);
       const id = await cargar(tx, m);
@@ -272,6 +272,7 @@ test('solo revierte la persona titular: ni un invitado con permiso, ni un ajeno,
     [() => base, { actor_tipo: 'ia', canal: 'app' }, "and auth.jwt()->>'actor_tipo' = 'persona'"],
     [() => base, { actor_tipo: 'persona', canal: 'mcp' }, "and auth.jwt()->>'canal' <> 'mcp'"],
     [() => base, { ...app, credencial_id: randomUUID() }, "and auth.jwt()->>'credencial_id' is null"],
+    [() => base, { ...app, agente_id: randomUUID() }, "and auth.jwt()->>'agente_id' is null"],
   ] as const) {
     // El comando ya frena antes a algunos de estos: la función se prueba también sola, y como si la credencial alcanzara al libro personal.
     await falsoSinProteccion(async (tx) => {
@@ -357,13 +358,41 @@ test('en cualquier otro asiento el texto del mes cerrado es el de siempre', asyn
   }, (tx) => cambiar(tx, PERIODO, 'if v_fecha is null then raise; end if;', ''), /to match object/);
 }, 60_000);
 
-test('una carga revertida no le pone su fecha a la inversión, aunque su motivo diga «Inversión inicial en…»', async () => {
+const AJUSTE = 'finperz_privado.fecha_ajuste_espejo(public.cuentas,text)';
+
+test('una carga a mano anterior a la apertura, compensada o revertida, no le pone su fecha a la inversión, diga lo que diga su motivo', async () => {
+  for (const motivo of ['Ajuste de la inversión cargada de más', 'Inversión inicial en Café Ejemplo', 'revertida']) {
+    await falsoSinProteccion(async (tx) => {
+      const m = await personal(tx, base);
+      const { id } = await asentar(tx, base, m.libro, m.inversion, m.banco, 5_000, 'Inversión inicial en Café Ejemplo');
+      if (motivo === 'revertida') await revertir(tx, id);
+      else await asentar(tx, base, m.libro, m.patrimonio, m.inversion, 5_000, motivo);
+      const { mis_finanzas } = await abrir(tx);
+      expect(mis_finanzas.map((x) => x.fecha)).toEqual([INICIO, INICIO, INICIO]);
+      expect(await Promise.all([m.inversion, m.prestamo, m.deuda].map((c) => saldo(tx, c, '2026-08-31')))).toEqual([0, 0, 0]);
+      expect([await saldo(tx, m.inversion), await saldo(tx, m.prestamo), await saldo(tx, m.deuda)]).toEqual([359_000, 40_000, 15_000]);
+    }, (tx) => cambiar(tx, AJUSTE, "a.actor_tipo = 'proceso' or", 'true or'), /2026-08-10/);
+  }
+}, 90_000);
+
+test('después de abrir, un «Ajuste de…» escrito a mano tampoco fija la fecha', async () => {
   await falsoSinProteccion(async (tx) => {
     const m = await personal(tx, base);
-    const { id } = await asentar(tx, base, m.libro, m.inversion, m.patrimonio, 5_000, 'Inversión inicial en Café Ejemplo');
-    await revertir(tx, id);
-    expect((await abrir(tx)).mis_finanzas[0].fecha).toBe(INICIO);
-  }, (tx) => cambiar(tx, 'finperz_privado.fecha_ajuste_espejo(public.cuentas,text)', 'and not exists (select 1 from public.asientos rev where rev.revierte_a = a.id)', ''), /to be '2026-09-16'/);
+    await asentar(tx, base, m.libro, m.inversion, m.banco, 5_000);
+    const { id } = await asentar(tx, base, m.libro, m.patrimonio, m.inversion, 5_000, 'Ajuste de la inversión cargada de más');
+    await abrir(tx);
+    await forzar(tx, () => tx`update public.asientos set registrado_en = now() + interval '1 minute' where id = ${id}`);
+    expect(await tx`select finperz_privado.fecha_ajuste_espejo(c, 'inversion_negocios')::text as fecha from public.cuentas c where id = ${m.inversion}`).toEqual([{ fecha: INICIO }]);
+  }, (tx) => cambiar(tx, AJUSTE, "a.motivo not like 'Ajuste de %' and", ''), /to deeply equal/);
+}, 60_000);
+
+test('si el control del mes rechaza por otra regla, ese rechazo sale sin cambios', async () => {
+  await falsoSinProteccion(async (tx) => {
+    const m = await personal(tx, base);
+    const id = await cargar(tx, m);
+    await cambiar(tx, 'finperz_privado.exigir_periodo_abierto(uuid,date)', '\nbegin\n', "\nbegin\n  raise sqlstate 'FZ409' using constraint = 'otra_regla', message = 'Otro rechazo.';\n");
+    await rechaza(tx, (sp) => revertir(sp, id), { code: 'FZ409', constraint_name: 'otra_regla', message: 'Otro rechazo.' });
+  }, (tx) => cambiar(tx, PERIODO, "if v_regla is distinct from 'periodo_cerrado' then raise; end if;", ''), /to match object/);
 }, 60_000);
 
 /** Corre `primero` con su transacción abierta, lanza `segundo`, comprueba que lo espera y recién ahí suelta al primero. */
