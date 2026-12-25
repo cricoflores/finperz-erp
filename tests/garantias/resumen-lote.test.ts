@@ -131,7 +131,7 @@ async function escenario(tx: TransaccionPrueba) {
     ...LIMPIOS.slice(0, 4).map((fecha, i) => ({ fecha, importe: String(10000 + i * 100), ventaId: `L-${i}` })),
     { fecha: LIMPIOS[4], importe: '10000', ventaId: 'L-4' },
     { fecha: LIMPIOS[4], importe: '2000', sentido: 'salida', tipo: 'anulacion', ventaId: 'L-4-A' },
-    { fecha: OBSERVADOS[0], importe: '10000', propina: '1000', ventaId: 'O-PROPINA' },
+    { fecha: OBSERVADOS[0], importe: '10000', medio: 'Mercado Pago QR', propina: '1000', ventaId: 'O-PROPINA' },
     { fecha: OBSERVADOS[1], importe: '5000', medio: 'Billetera Nueva Ejemplo', ventaId: 'O-MEDIO' },
     { fecha: OBSERVADOS[2], importe: '7000', requiereIa: true, ventaId: 'O-IA' },
     { fecha: OBSERVADOS[3], importe: '10000', medio: 'Mercado Pago QR', ventaId: 'O-DESVIO' },

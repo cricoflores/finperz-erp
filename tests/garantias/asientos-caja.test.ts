@@ -298,7 +298,7 @@ test('R1-B (#84 B.1, B.2, B.5) · resumen diario desde xlsx de Fudo, consumo int
   await enTransaccionDePrueba(comprobarPropinaFudoBloquea);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.confirmar_resumen_ventas_fudo(uuid,date)',
-      "    if coalesce(v_prop.fudo_propina, 0) > 0\n       and coalesce((v_prop.fudo_detalle->>'propina_fudo_revisada')::boolean, false) is not true then",
+      '    if finperz_privado.propina_fudo_frena(v_prop) then',
       '    if false then');
     await expect(comprobarPropinaFudoBloquea(tx)).rejects.toThrow('promise resolved');
   });
