@@ -73,39 +73,50 @@
   };
 
   var ESTADOS = {
-    "1": { empresa: "cafe", menu: "inicio", nota: "Inicio de Café Ejemplo con propinas activas. El menú real lleva a Bandeja y a Configuración › Propinas; «Propinas» es el ítem nuevo de #386. Desde el selector de empresa se entra a la pregunta única de Almacén Ejemplo y al alta de una empresa nueva." },
-    "2": { empresa: "nueva", menu: null, nota: "Alta de empresa nueva: la pregunta se hace antes de crear el libro, sin nada premarcado y sin dejar seguir si no se responde. Se llega desde «Crear una empresa nueva» en el selector de empresa." },
-    "3": { empresa: "nueva", menu: null, nota: "La misma alta después de intentar seguir sin responder: aparece el error y no avanza. Al elegir una opción se habilita el paso siguiente." },
-    "4": { empresa: "almacen", menu: "inicio", nota: "D3: empresa existente sin rastro de propinas. La pregunta única aparece en su Inicio, solo la ve la persona dueña y no vuelve a mostrarse después de responder. Hasta que responda, todo sigue como hoy." },
-    "5": { empresa: "cafe", menu: "propinas", nota: "Configuración › Propinas con la opción encendida. Solo la persona dueña puede cambiarla. El menú lateral conserva el menú real y suma Propinas en Configuración." },
-    "6": { empresa: "cafe", menu: "propinas", nota: "Configuración › Propinas con la opción apagada. La cuenta Propinas a distribuir no se borra: se oculta de los selectores y sigue en reportes de meses con movimientos. Desde acá se abre el detalle de un día con propina de Fudo (estado 13)." },
-    "7": { empresa: "cafe", menu: "propinas", nota: "Empresa existente que ya tenía rastro de propinas: queda activada con origen «detectada» y muestra «Ya usás propinas». No se preguntó nada." },
+    "1": { empresa: "cafe", menu: "inicio", nota: "Inicio de Café Ejemplo con propinas activas. Hay 5 propinas de Mercado Pago listas para registrar: $ 6.000,00 por entregar a terceros, una por cada venta de $ 12.000,00. El menú real lleva a Bandeja y a Configuración › Propinas; desde el selector de empresa se entra a la pregunta única de Almacén Ejemplo y al alta de una empresa nueva." },
+    "2": { empresa: "nueva", menu: null, nota: "Alta de empresa nueva: la pregunta se hace antes de crear el libro, sin nada premarcado y sin dejar seguir si no se responde. La empresa nueva no muestra pendientes en Bandeja. Se llega desde «Crear una empresa nueva» en el selector de empresa." },
+    "3": { empresa: "nueva", menu: null, nota: "La misma alta después de intentar seguir sin responder: aparece el error y no avanza. Al elegir una opción se habilita el paso siguiente. Sigue sin mostrar pendientes en Bandeja." },
+    "4": { empresa: "almacen", menu: "inicio", nota: "D3: empresa existente sin rastro de propinas. La pregunta única aparece en su Inicio, solo la ve la persona dueña y no vuelve a mostrarse después de responder. Hasta que respondas, las propinas siguen igual que hoy." },
+    "5": { empresa: "cafe", menu: "propinas", nota: "Configuración › Propinas con la opción encendida. Revisamos las que informa Fudo y registramos las que llegan por Mercado Pago. Solo la persona dueña puede cambiarla. Si se llega desde Almacén Ejemplo, muestra la configuración de Almacén Ejemplo." },
+    "6": { empresa: "cafe", menu: "propinas", nota: "Configuración › Propinas con la opción apagada. La cuenta Propinas a distribuir no se borra: se oculta de los selectores y sigue en reportes de meses con movimientos. Desde acá se abre el detalle de un día con propina de Fudo (estado 13), y la Bandeja va a la bandeja sin propinas (estado 14)." },
+    "7": { empresa: "cafe", menu: "propinas", nota: "Empresa existente que ya tenía rastro de propinas: queda activada con origen «detectada» y muestra «Ya usás propinas», con $ 1.200,00 en Propinas a distribuir y 5 propinas de Mercado Pago listas. No se preguntó nada." },
     "8": { empresa: "cafe", menu: "propinas", nota: "Confirmación al encender: explica qué cambia y pide el sí de la persona dueña. Queda registrado quién y cuándo; no crea ni borra asientos." },
     "9": { empresa: "cafe", menu: "propinas", nota: "Confirmación al apagar: explica qué cambia, incluida la línea única en el detalle del día de Fudo (D1). Al confirmar se vuelve a controlar que no haya saldo ni propuestas pendientes." },
-    "10": { empresa: "cafe", menu: "propinas", nota: "Apagado impedido por saldo: Propinas a distribuir (2.1.06.01) tiene $ 1.200,00 a favor. La app dice cuánto y dónde, y ofrece un enlace para corregir una propina o registrar la entrega. No manda el saldo sola a ingreso ni a gasto." },
-    "11": { empresa: "cafe", menu: "propinas", nota: "Apagado impedido por propuestas pendientes: una entrada de Mercado Pago y una salida de caja. Cada una tiene su enlace para resolverla. Las respuestas pendientes de Fudo no mueven plata y no impiden desactivar." },
+    "10": { empresa: "cafe", menu: "propinas", nota: "Apagado impedido por saldo: Propinas a distribuir (2.1.06.01) tiene $ 1.200,00 por entregar. Explica cuánto y dónde, y muestra los caminos: registrar la entrega con su fecha importando Movimientos de caja de Fudo con «propina» en el comentario de la salida si ya se entregó, corregir el movimiento si no era propina, o entregarla y registrarla si todavía no se entregó. No manda el saldo sola a ingreso ni a gasto." },
+    "11": { empresa: "cafe", menu: "propinas", nota: "Apagado impedido por propuestas pendientes: hay 9 propuestas de propinas pendientes (8 propinas de Mercado Pago y una salida de caja de Fudo). Cada grupo tiene su enlace para resolverlo. Las respuestas pendientes de Fudo no mueven plata y no impiden desactivar." },
     "12": { empresa: "cafe", menu: "propinas", nota: "Vista de una persona que no es dueña (contadora vinculada): puede consultar el estado, pero los controles para activar o desactivar están deshabilitados. Solo la persona dueña cambia la opción." },
-    "13": { empresa: "cafe", menu: "bandeja", nota: "D1: con propinas apagadas, Fudo informa $ 1.200,00 de propina en una venta de $ 12.000,00. Va una sola línea en el detalle de ese día; no frena, no pregunta y no se asienta. El día queda listo para confirmar." },
-    "14": { empresa: "cafe", menu: "bandeja", nota: "Bandeja sin propinas de Mercado Pago: no hay grupo ni casillas de propinas. El resto de las propuestas sigue como siempre." },
-    "15": { empresa: "cafe", menu: "bandeja", nota: "Grupo de Mercado Pago: 5 propinas listas de $ 1.200,00, cada una de una venta de $ 12.000,00. Nada viene premarcado y el botón «Seleccionar todas» arranca destildado. Cada propina tiene su desplegable de asiento." },
-    "16": { empresa: "cafe", menu: "bandeja", nota: "Grupo con algunas elegidas: 3 de 5, total $ 3.600,00. La etiqueta y el botón se recalculan con la selección. «Seleccionar todas» sigue disponible y sin tildar." },
-    "17": { empresa: "cafe", menu: "bandeja", nota: "Grupo con las 5 elegidas: total $ 6.000,00. «Seleccionar todas» queda tildado. Al confirmar se crean cinco asientos, uno por cada propina, nunca uno por la suma." },
-    "18": { empresa: "cafe", menu: "bandeja", nota: "Quedan de a una las propinas con señal faltante, cobro sin acreditar, más de un cobro posible, posible duplicado, anulación, medios mezclados o cuenta corriente. Acá se ven tres ejemplos con su motivo y el enlace a «No es propina»." },
-    "19": { empresa: "cafe", menu: "bandeja", nota: "Confirmación antes del sí: muestra cantidad, total y un asiento por propina. La lista se arma con lo elegido en el grupo; si se entra directo desde el recorrido, usa 3 propinas por $ 3.600,00." },
-    "20": { empresa: "cafe", menu: "bandeja", nota: "Guardando: las propinas se registran una por una. Reintentar con la misma clave no duplica nada." },
-    "21": { empresa: "cafe", menu: "bandeja", nota: "Confirmado: cada propina tiene su asiento con su número de operación y su desplegable. Las no elegidas siguen en la bandeja. Reimportar el archivo no crea nada." },
+    "13": { empresa: "cafe", menu: "bandeja", nota: "D1: con propinas apagadas, Fudo informa $ 1.200,00 de propina en una venta de $ 12.000,00. Va una sola línea: «Fudo informa $ 1.200,00 de propina; propinas desactivadas»; no frena, no pregunta y no se asienta. El día queda listo para confirmar y la Bandeja vuelve a la bandeja sin propinas (14)." },
+    "14": { empresa: "cafe", menu: "bandeja", nota: "Bandeja sin propinas de Mercado Pago: no hay grupo ni casillas de propinas. El resto de las propuestas sigue como siempre: 4 pendientes." },
+    "15": { empresa: "cafe", menu: "bandeja", nota: "Grupo de Mercado Pago: 5 propinas listas de $ 1.200,00, cada una de una venta de $ 12.000,00. Nada viene premarcado y «Seleccionar todas» arranca destildado. Se ven también las 3 dudosas aparte y las 4 propuestas que no son propinas: 12 en total. Cada propina tiene su desplegable de asiento y «No es propina» abre la fila tocada." },
+    "16": { empresa: "cafe", menu: "bandeja", nota: "Grupo con algunas elegidas: 3 de 5, total $ 3.600,00. La etiqueta y el botón se recalculan con la selección. «Seleccionar todas» sigue disponible y sin tildar. El total de la bandeja sigue en 12." },
+    "17": { empresa: "cafe", menu: "bandeja", nota: "Grupo con las 5 elegidas: total $ 6.000,00. «Seleccionar todas» queda tildado. Al confirmar se crean cinco asientos, uno por cada propina, nunca uno por la suma. El total de la bandeja sigue en 12." },
+    "18": { empresa: "cafe", menu: "bandeja", nota: "Quedan de a una las propinas con señal faltante, cobro sin acreditar, más de un cobro posible, posible duplicado, anulación, medios mezclados o cuenta corriente. Las tres dudosas tienen «No es propina» y abre la fila tocada." },
+    "19": { empresa: "cafe", menu: "bandeja", nota: "Confirmación antes del sí: muestra cantidad, total y un asiento por propina. La lista se arma con lo elegido en el grupo; al volver se conserva la selección. Si se entra directo desde el recorrido, usa 3 propinas por $ 3.600,00." },
+    "20": { empresa: "cafe", menu: "bandeja", nota: "Guardando: las propinas se registran una por una. Reintentar con la misma clave no duplica nada. «Ver resultado» lleva al estado 21." },
+    "21": { empresa: "cafe", menu: "bandeja", nota: "Confirmado: se registraron 3 propinas por $ 3.600,00, cada una con su asiento, su número de operación, su desplegable y «Corregir esta propina». Propinas a distribuir queda con $ 3.600,00 por entregar por esas 3; las 2 no elegidas siguen en la bandeja." },
     "22": { empresa: "cafe", menu: "bandeja", nota: "«Cambió algo, mirá de nuevo»: si una propina deja de estar disponible entre la vista previa y la confirmación, no se registra ninguna y se pide actualizar la lista." },
-    "23": { empresa: "cafe", menu: "bandeja", nota: "«No es propina» con sus tres respuestas. Ninguna viene premarcada. Las tres guardan quién y cuándo, y evitan que la reevaluación vuelva a proponerla. «No sé» devuelve el movimiento a Revisar." },
-    "24": { empresa: "cafe", menu: "bandeja", nota: "Formulario para corregir una sola propina. No hay opción premarcada y el motivo es obligatorio. El botón de vista previa se habilita recién con la respuesta y el motivo completos." },
-    "25": { empresa: "cafe", menu: "bandeja", nota: "Vista previa en mes abierto: reversa con la fecha original y asiento nuevo con esa misma fecha. Los asientos se muestran solo dentro del desplegable, cerrado por defecto." },
+    "23": { empresa: "cafe", menu: "bandeja", nota: "«No es propina» con sus tres respuestas, abierto desde la fila tocada. Ninguna viene premarcada. Las tres guardan quién y cuándo, y finperz no la vuelve a proponer. «No sé» devuelve el movimiento a Revisar." },
+    "24": { empresa: "cafe", menu: "bandeja", nota: "Formulario para corregir una sola propina. No hay opción premarcada y el motivo es obligatorio. El botón de vista previa se habilita recién con la respuesta y el motivo completos; la vista previa muestra lo elegido, también «Era otra cosa» y «No sé»." },
+    "25": { empresa: "cafe", menu: "bandeja", nota: "Vista previa en mes abierto: reversa con la fecha original y asiento nuevo con esa misma fecha. Propinas a distribuir pasa de $ 3.600,00 a $ 2.400,00 por las 3 registradas y A liquidar Mercado Pago baja $ 1.200,00 hasta que se cargue la venta de $ 1.200,00 en Fudo. Los asientos se muestran solo dentro del desplegable, cerrado por defecto." },
     "26": { empresa: "cafe", menu: "bandeja", nota: "Vista previa con cierre preparado: se rechaza sin cambios y se indica descartar el cierre, corregir y volver a prepararlo." },
-    "27": { empresa: "cafe", menu: "bandeja", nota: "Vista previa en mes cerrado: noviembre no se reescribe. Se registra un solo asiento el 01/12/2026, primer día abierto, que cita el original #481. Si toca Ventas, el efecto impositivo queda a validar." },
-    "28": { empresa: "cafe", menu: "bandeja", nota: "Mes cerrado con «No sé» no disponible: sacar la plata de la billetera sin saber a dónde va dejaría mal su saldo. La opción aparece deshabilitada con su explicación." },
-    "29": { empresa: "cafe", menu: "bandeja", nota: "D2: corregir una propina ya entregada se permite, se avisa y deja Propinas a distribuir con $ 1.200,00 deudores. Se compensa solo con las próximas propinas confirmadas, sin otro asiento." },
-    "30": { empresa: "cafe", menu: "bandeja", nota: "Si la propina de Mercado Pago también está marcada como consumo con propina en Fudo, la vista previa avisa que falta la otra corrección. No la hace sola." },
-    "31": { empresa: "cafe", menu: "bandeja", nota: "Historia de una corrección en mes abierto: original, reversa y asiento nuevo. Cada asiento está dentro de un desplegable. El asiento original no se editó ni se borró." },
+    "27": { empresa: "cafe", menu: "bandeja", nota: "Vista previa en mes cerrado: noviembre no se reescribe. Se registra un solo asiento el 01/12/2026, primer día abierto, que cita el original #481. A liquidar Mercado Pago baja $ 1.200,00 y queda en menos hasta que la venta de $ 1.200,00 esté cargada en Fudo. Si toca Ventas, el efecto impositivo queda a validar." },
+    "28": { empresa: "cafe", menu: "bandeja", nota: "Mes cerrado: nada viene premarcado y «Ver vista previa» queda deshabilitado hasta elegir. «Era otra cosa» pide la cuenta y «No sé» aparece deshabilitado con el motivo: en un mes cerrado se rechaza y se pide elegir a qué cuenta va." },
+    "29": { empresa: "cafe", menu: "bandeja", nota: "D2: las 3 propinas registradas ya se entregaron; corregir una se permite con aviso: Propinas a distribuir queda con $ 1.200,00 entregados de más. Se compensa con las próximas propinas, sin otro asiento." },
+    "30": { empresa: "cafe", menu: "bandeja", nota: "La venta 1042 tiene $ 1.200,00 marcados como propina: la vista previa avisa que falta corregir en finperz la venta 1042 para que queden como consumo. No la hace sola. A liquidar Mercado Pago baja $ 1.200,00." },
+    "31": { empresa: "cafe", menu: "bandeja", nota: "Historia de una corrección en mes abierto: original, reversa y asiento nuevo. Las otras dos propinas registradas ($ 2.400,00) quedan intactas y el original no se editó ni se borró." },
     "32": { empresa: "cafe", menu: "bandeja", nota: "Historia de una corrección en mes cerrado: el original queda en noviembre y el asiento #530 se registra el 01/12/2026 citando el original. No hay reversa en el mes cerrado." },
-    "33": { empresa: "cafe", menu: "bandeja", nota: "Sin permiso para corregir: un usuario de solo lectura ve el detalle, pero no puede abrir el formulario ni confirmar. Hace falta permiso para confirmar propuestas; la IA tampoco puede." }
+    "33": { empresa: "cafe", menu: "bandeja", nota: "Sin permiso para corregir: un usuario de solo lectura ve el detalle, pero no puede abrir el formulario ni confirmar. Hace falta permiso para confirmar propuestas; la IA tampoco puede." },
+    "34": { empresa: "cafe", menu: "bandeja", nota: "Corregir propina de Fudo (#385), formulario: venta 1042, fecha, importe, medio, cuenta, propina marcada, qué era, motivo y quién. Nada premarcado; «Ver vista previa» se habilita con la respuesta y el motivo. Se llega desde el detalle del día (42) y desde la Bandeja." },
+    "35": { empresa: "cafe", menu: "bandeja", nota: "Vista previa «Se marcó propina y era consumo»: Cuenta de cobro / Ventas del canal $ 1.200,00. Cuenta de cobro y Ventas suben; Propinas a distribuir no cambia. Asiento dentro del desplegable, cerrado por defecto." },
+    "36": { empresa: "cafe", menu: "bandeja", nota: "Vista previa «El consumo incluía propina»: Ventas del canal / Propinas a distribuir $ 1.200,00. Ventas baja y quedan $ 1.200,00 más por entregar. Con las propinas apagadas pide activar primero (estado 43)." },
+    "37": { empresa: "cafe", menu: "bandeja", nota: "Día todavía sin asiento: «No genera asiento; cambia la respuesta y se conserva la anterior». El resumen del día no se toca." },
+    "38": { empresa: "cafe", menu: "bandeja", nota: "Mes abierto: un solo asiento con la fecha original 25/11/2026, sin reversa; el resumen del día no se toca." },
+    "39": { empresa: "cafe", menu: "bandeja", nota: "Cierre preparado en noviembre: se rechaza sin cambios y pide «Descartá el cierre preparado», corregir y volver a prepararlo." },
+    "40": { empresa: "cafe", menu: "bandeja", nota: "Mes cerrado: un solo asiento el 01/12/2026, primer día abierto, que cita la venta 1042; el mes cerrado queda igual; efecto impositivo «a validar». Si ese día cae en un mes con cierre preparado, rechaza (estado 44)." },
+    "41": { empresa: "cafe", menu: "bandeja", nota: "Resultado de corregir una propina de Fudo: la diferencia contra Fudo queda explicada en el mes del asiento; el resumen del día no se puede deshacer mientras la corrección esté vigente; si también entró por Mercado Pago, falta la otra corrección." },
+    "42": { empresa: "cafe", menu: "bandeja", nota: "Detalle del día 25/11/2026 con la venta 1042 de Fudo y $ 1.200,00 marcados como propina. Desde acá se abre la corrección de Fudo (estado 34); también se llega desde la Bandeja." },
+    "43": { empresa: "cafe", menu: "bandeja", nota: "«El consumo incluía propina» con las propinas desactivadas: pide activar primero en Configuración › Propinas y no genera asiento." },
+    "44": { empresa: "cafe", menu: "bandeja", nota: "Mes cerrado cuyo primer día abierto (01/12/2026) cae en un mes con cierre preparado: rechaza y pide «Descartá el cierre preparado». No se toca nada." }
   };
 
   var TIPS = [
@@ -115,6 +126,11 @@
     { id: "884301", fecha: "26/11/2026 · 20:05", dia: "26/11/2026", venta: "1060", monto: 120000, billetera: "Billetera Sur A", asiento: "#484" },
     { id: "884355", fecha: "27/11/2026 · 11:18", dia: "27/11/2026", venta: "1064", monto: 120000, billetera: "Billetera Sur B", asiento: "#485" }
   ];
+  var DUDOSAS = {
+    "884401": { titulo: "Transferencia recibida con el texto «Propina»", fecha: "27/11/2026 · 18:20", operacion: "884401", billetera: "Billetera Sur A", estado: "No entró al grupo", ayuda: "Llegó dos días después de un cobro de $ 12.000,00. Por eso quedó aparte: falta la señal de estar justo después de un cobro del mismo día." },
+    "884450": { titulo: "Propina de venta 1072", fecha: "28/11/2026 · 10:05", operacion: "884450", billetera: "Billetera Sur B", estado: "No entró al grupo", ayuda: "El cobro de $ 12.000,00 de la venta 1072 todavía no se acreditó. Por eso quedó aparte." },
+    "884471": { titulo: "Propina de venta 1075", fecha: "28/11/2026 · 13:30", operacion: "884471", billetera: "Billetera Sur A", estado: "No entró al grupo", ayuda: "Hay dos cobros posibles de $ 12.000,00 para la misma propina. Por eso quedó aparte." }
+  };
   var LOTE_DEFAULT = ["884102", "884117", "884230"];
   var TODOS_IDS = TIPS.map(function (t) { return t.id; });
 
@@ -122,6 +138,21 @@
   var vistaActual = "1";
   var seleccionGrupo = { "15": [], "16": LOTE_DEFAULT.slice(), "17": TODOS_IDS.slice() };
   var loteConfirmacion = LOTE_DEFAULT.slice();
+  var origenConfirmacion = "16";
+  var tip23Id = "884401";
+  var origen23 = "15";
+  var origenFudo = "42";
+  var correccionId = "884102";
+  var correccionPintada = "884102";
+  var ORIGINALES_CORR = {};
+  var correccionOpcion25 = "venta";
+  var correccionCuenta25 = "";
+  var correccionMotivo25 = "La venta se cargó tarde en Fudo";
+  var correccionOpcion27 = "venta";
+  var correccionCuenta27 = "";
+  var correccionMotivo27 = "La venta se cargó tarde en Fudo";
+  var fudoMotivo = "La venta se cargó con la propina mal marcada";
+  var contextoConfig = "cafe";
   var relojNota = null;
 
   function todos(selector) {
@@ -202,9 +233,13 @@
     else if (nodo.vista === "propinas") activo = estado.menu === "propinas";
 
     if (nodo.vista === "bandeja") {
-      var n = vistaActual === "14" ? 4 : (vistaActual === "21" ? Math.max(0, 8 - loteConfirmacion.length) : 8);
-      var etiquetaBandeja = n === 1 ? "Bandeja, 1 pendiente" : "Bandeja, " + n + " pendientes";
-      return '<a class="' + claseBase + '" href="#15" data-ir="15" aria-label="' + esc(n > 0 ? etiquetaBandeja : "Bandeja") + '"' +
+      var apagadas = vistaActual === "6" || vistaActual === "13" || vistaActual === "14";
+      var nuevaEmpresa = estado.empresa === "nueva";
+      var enCorreccion = ["24", "25", "26", "27", "28", "29", "30", "31", "32", "33"].indexOf(vistaActual) !== -1;
+      var n = nuevaEmpresa ? 0 : (apagadas ? 4 : (enCorreccion ? 9 : (vistaActual === "21" ? Math.max(0, 12 - loteConfirmacion.length) : 12)));
+      var destinoBandeja = apagadas ? "14" : "15";
+      var etiquetaBandeja = n === 1 ? "Bandeja, 1 pendiente" : (n > 0 ? "Bandeja, " + n + " pendientes" : "Bandeja");
+      return '<a class="' + claseBase + '" href="#' + destinoBandeja + '" data-ir="' + destinoBandeja + '" aria-label="' + esc(etiquetaBandeja) + '"' +
         (activo ? ' aria-current="page"' : "") + ">" + icono(nodo.icono) +
         "<span>Bandeja</span>" + (n > 0 ? '<span class="menu-num" aria-hidden="true">' + n + "</span>" : "") + "</a>";
     }
@@ -250,7 +285,8 @@
 
   function actualizarEmpresa(n) {
     var est = ESTADOS[n] || ESTADOS["1"];
-    var emp = EMPRESAS[est.empresa] || EMPRESAS.cafe;
+    var claveEmpresa = (["5", "6", "8", "9"].indexOf(n) !== -1) ? contextoConfig : est.empresa;
+    var emp = EMPRESAS[claveEmpresa] || EMPRESAS.cafe;
     var nombre = document.getElementById("selector-empresa");
     var sub = document.getElementById("selector-sub");
     var logo = document.getElementById("selector-logo");
@@ -260,8 +296,33 @@
     if (logo) logo.className = "empresa-logo " + emp.clase;
     if (uso) uso.setAttribute("href", emp.logo);
     todos(".selector-opcion[data-selector-empresa]").forEach(function (b) {
-      b.setAttribute("aria-pressed", b.getAttribute("data-selector-empresa") === est.empresa ? "true" : "false");
+      b.setAttribute("aria-pressed", b.getAttribute("data-selector-empresa") === claveEmpresa ? "true" : "false");
     });
+  }
+
+  function aplicarEmpresaConfig(empresa) {
+    var esAlmacen = empresa === "almacen";
+    var nombre = esAlmacen ? "Almacén Ejemplo" : "Café Ejemplo";
+    ["5", "6", "8", "9"].forEach(function (n) {
+      var v = document.querySelector('.vista[data-vista="' + n + '"]');
+      if (!v) return;
+      var walker = document.createTreeWalker(v, NodeFilter.SHOW_TEXT);
+      var nodo;
+      while ((nodo = walker.nextNode())) {
+        if (nodo.nodeValue.indexOf("Café Ejemplo") !== -1) nodo.nodeValue = nodo.nodeValue.split("Café Ejemplo").join(nombre);
+        else if (nodo.nodeValue.indexOf("Almacén Ejemplo") !== -1) nodo.nodeValue = nodo.nodeValue.split("Almacén Ejemplo").join(nombre);
+      }
+    });
+    var h5 = document.getElementById("pr-hist-5");
+    if (h5) h5.innerHTML = esAlmacen
+      ? "<strong>25/12/2026 10:00</strong> · Activadas al responder la pregunta única por Cristina Ejemplo (dueña) · antes: sin respuesta."
+      : "<strong>01/11/2026 09:10</strong> · Activadas por Cristina Ejemplo (dueña) · antes: desactivadas.";
+    var h6 = document.getElementById("pr-hist-6");
+    if (h6) h6.innerHTML = esAlmacen
+      ? "<strong>25/12/2026 10:05</strong> · Desactivadas al responder la pregunta única por Cristina Ejemplo (dueña) · antes: sin respuesta."
+      : "<strong>20/11/2026 18:20</strong> · Desactivadas por Cristina Ejemplo (dueña) · antes: activadas.";
+    var nav = document.getElementById("menu-nav-principal");
+    if (nav) nav.setAttribute("aria-label", "Menú de " + nombre);
   }
 
   function cerrarMenu() {
@@ -305,7 +366,7 @@
           '<span>Operación ' + esc(t.id) + ' · Venta ' + esc(t.venta) + ' · consumo $ 12.000,00</span>' +
         '</div>' +
         '<span class="pr-tip-monto">' + pesos(t.monto) + '</span>' +
-        '<div class="pr-tip-acciones"><button class="enlace-boton" type="button" data-ir="23">No es propina</button></div>' +
+        '<div class="pr-tip-acciones"><button class="enlace-boton" type="button" data-noes="' + esc(t.id) + '">No es propina</button></div>' +
         asientoDetalle(t) +
       '</div>';
     }).join("");
@@ -347,8 +408,9 @@
     var clave = String(n);
     var sel = (seleccionGrupo[clave] || []).slice();
     if (sel.length === 0) return;
+    origenConfirmacion = clave;
     loteConfirmacion = sel;
-    irA("19", { conservarLote: true, sinResetLote: true });
+    irA("19", { conservarLote: true, sinResetLote: true, sinResetSeleccion: true });
   }
 
   // ---------- Confirmación, guardando y resultado del lote ----------
@@ -396,7 +458,7 @@
     if (pr21Total) pr21Total.textContent = pesos(total);
     if (pr21Lista) {
       pr21Lista.innerHTML = items.map(function (t) {
-        var corregir = t.id === "884102" ? '<div class="pr-tip-acciones"><button class="enlace-boton" type="button" data-ir="24">Corregir esta propina</button></div>' : "";
+        var corregir = '<div class="pr-tip-acciones"><button class="enlace-boton" type="button" data-ir="24" data-corr-id="' + esc(t.id) + '">Corregir esta propina</button></div>';
         return '<li class="pr-resultado-item">' +
           '<div class="pr-resultado-cab"><div><strong>' + esc(t.billetera) + ' · Operación ' + esc(t.id) + '</strong><span>' + esc(t.fecha) + ' · Venta ' + esc(t.venta) + ' · asiento ' + esc(t.asiento) + '</span></div>' +
           '<span class="pr-resultado-ok">' + icono("check") + 'Registrada</span></div>' +
@@ -410,9 +472,29 @@
       else if (quedan === 1) pr21Restantes.textContent = "Queda 1 propina sin elegir; sigue en la bandeja sin cambios.";
       else pr21Restantes.textContent = "Quedan " + quedan + " propinas sin elegir; siguen en la bandeja sin cambios.";
     }
+    var pr21Saldo = document.getElementById("pr21-saldo");
+    if (pr21Saldo) pr21Saldo.textContent = pesos(total);
+    var pr21CantidadSaldo = document.getElementById("pr21-cantidad-saldo");
+    if (pr21CantidadSaldo) pr21CantidadSaldo.textContent = count;
   }
 
   // ---------- Estado 23: No es propina ----------
+  function info23(id) {
+    if (DUDOSAS[id]) return DUDOSAS[id];
+    var t = tipPorId(id);
+    return { titulo: "Propina de Mercado Pago · Venta " + t.venta, fecha: t.fecha, operacion: t.id, billetera: t.billetera, estado: "Estaba en el grupo de propinas", ayuda: "Estaba en el grupo de propinas listas para registrar. Si no era propina, elegí qué era en realidad." };
+  }
+  function pintar23() {
+    var info = info23(tip23Id);
+    var set = function (id, texto) { var el = document.getElementById(id); if (el) el.textContent = texto; };
+    set("pr23-titulo", info.titulo);
+    set("pr23-fecha", info.fecha);
+    set("pr23-operacion", "Operación " + info.operacion);
+    set("pr23-billetera", info.billetera);
+    set("pr23-estado", info.estado);
+    set("pr23-ayuda", info.ayuda);
+    todos("[data-volver-23]").forEach(function (b) { b.textContent = origen23 === "18" ? "← Volver a las dudosas" : "← Volver a la bandeja"; });
+  }
   function reset23() {
     var form = document.getElementById("pr23-form");
     var res = document.getElementById("pr23-resultado");
@@ -424,6 +506,7 @@
     if (campo) campo.hidden = true;
     if (select) select.value = "";
     if (boton) boton.disabled = true;
+    pintar23();
   }
   function valorRadio(nombre) {
     var marcado = document.querySelector('input[name="' + nombre + '"]:checked');
@@ -458,9 +541,9 @@
     res.innerHTML = '<div class="aviso aviso-ok"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><div>' +
       '<h3>Listo: guardamos que no era propina</h3>' +
       '<p>' + texto + '</p>' +
-      '<p>Quedó guardado quién y cuándo lo dijo: Cristina Ejemplo (dueña), 27/11/2026 18:25. Mercado Pago no la vuelve a proponer en las próximas subidas.</p>' +
+      '<p>Quedó guardado quién y cuándo lo dijo para la operación <strong>' + esc(tip23Id) + '</strong>: Cristina Ejemplo (dueña), 27/11/2026 18:25. finperz no la vuelve a proponer en las próximas subidas.</p>' +
       '</div></div>' +
-      '<div class="acciones-resultado"><button class="btn btn-ink" type="button" data-ir="15">Volver a la bandeja</button></div>';
+      '<div class="acciones-resultado"><button class="btn btn-ink" type="button" data-volver-23>Volver a la bandeja</button></div>';
     form.hidden = true;
     res.hidden = false;
   }
@@ -492,6 +575,128 @@
     if (boton) boton.disabled = !val || !texto || (otra && !cuenta);
   }
 
+  // ---------- Estado 28: formulario en mes cerrado ----------
+  function reset28() {
+    var form = document.getElementById("pr28-form");
+    var campo = document.getElementById("pr28-cuenta-campo");
+    var select = document.getElementById("pr28-cuenta-otra");
+    var boton = document.getElementById("pr28-ver");
+    if (form) form.reset();
+    if (campo) campo.hidden = true;
+    if (select) select.value = "";
+    if (boton) boton.disabled = true;
+    sync28();
+  }
+  function sync28() {
+    var val = valorRadio("pr28-que-era");
+    var campo = document.getElementById("pr28-cuenta-campo");
+    var select = document.getElementById("pr28-cuenta-otra");
+    var motivo = document.getElementById("pr28-motivo");
+    var boton = document.getElementById("pr28-ver");
+    var otra = val === "otra";
+    if (campo) campo.hidden = !otra;
+    if (!otra && select) select.value = "";
+    var cuenta = select ? select.value : "";
+    var texto = motivo ? motivo.value.trim() : "";
+    if (boton) boton.disabled = !val || !texto || (otra && !cuenta);
+  }
+
+  // ---------- Estado 34: formulario de corrección de Fudo ----------
+  function reset34() {
+    var form = document.getElementById("pr34-form");
+    var boton = document.getElementById("pr34-ver");
+    if (form) form.reset();
+    if (boton) boton.disabled = true;
+  }
+  function sync34() {
+    var val = valorRadio("pr34-que-era");
+    var motivo = document.getElementById("pr34-motivo");
+    var boton = document.getElementById("pr34-ver");
+    var texto = motivo ? motivo.value.trim() : "";
+    if (boton) boton.disabled = !val || !texto;
+  }
+
+  // ---------- Vistas previas dinámicas 23, 25, 27, 35, 36, 41 ----------
+  function render25() {
+    var opcion = correccionOpcion25 || "venta";
+    var cuenta = correccionCuenta25 || "";
+    var motivo = (correccionMotivo25 || "La venta se cargó tarde en Fudo").trim();
+    var t = document.getElementById("t-25-cambia");
+    var motivoEl = document.getElementById("pr25-motivo");
+    var destinoNombre = document.getElementById("pr25-destino-nombre");
+    var destinoValor = document.getElementById("pr25-destino-valor");
+    var asientoNuevo = document.getElementById("pr25-asiento-nuevo");
+    var haber = document.getElementById("pr25-asiento-nuevo-haber");
+    var resumen = document.getElementById("pr25-resumen-asientos");
+    var pie = document.getElementById("pr25-pie-ayuda");
+    var etiqueta = opcion === "otra" ? "Era otra cosa" : opcion === "revisar" ? "No sé: vuelve a Revisar" : "Era una venta";
+    if (t) t.textContent = etiqueta;
+    if (motivoEl) motivoEl.innerHTML = "<strong>Motivo:</strong> «" + esc(motivo) + "» · Cristina Ejemplo (dueña) · 27/11/2026 09:15";
+    if (opcion === "revisar") {
+      if (destinoNombre) destinoNombre.textContent = "Movimiento";
+      if (destinoValor) destinoValor.textContent = "vuelve a Revisar";
+      if (asientoNuevo) asientoNuevo.hidden = true;
+      if (resumen) resumen.textContent = "Ver los asientos: original y reversa";
+      if (pie) pie.textContent = "No se asienta en otra cuenta: el movimiento vuelve a Revisar y el asiento original se anula con una reversa. Las otras dos propinas registradas ($ 2.400,00) y el resumen del día no se tocan.";
+    } else if (opcion === "otra") {
+      if (destinoNombre) destinoNombre.textContent = cuenta || "Cuenta elegida";
+      if (destinoValor) destinoValor.textContent = "baja $ 1.200,00";
+      if (asientoNuevo) asientoNuevo.hidden = false;
+      if (haber) haber.textContent = cuenta || "Señas de clientes";
+      if (resumen) resumen.textContent = "Ver los asientos: original, reversa y nuevo";
+      if (pie) pie.textContent = "La propina pasa a la cuenta elegida con un asiento nuevo. A liquidar Mercado Pago no se toca. Las otras dos propinas registradas ($ 2.400,00) y el resumen del día no se tocan. Reimportar el archivo no crea nada.";
+    } else {
+      if (destinoNombre) destinoNombre.textContent = "A liquidar Mercado Pago (QR y Point)";
+      if (destinoValor) destinoValor.textContent = "baja $ 1.200,00";
+      if (asientoNuevo) asientoNuevo.hidden = false;
+      if (haber) haber.textContent = "1.1.01.06.50 · A liquidar Mercado Pago (QR y Point)";
+      if (resumen) resumen.textContent = "Ver los asientos: original, reversa y nuevo";
+      if (pie) pie.textContent = "A liquidar Mercado Pago baja $ 1.200,00 y queda en menos hasta que la venta de $ 1.200,00 se cargue en Fudo. Las otras dos propinas registradas ($ 2.400,00) y el resumen del día no se tocan. Reimportar el archivo no crea nada.";
+    }
+  }
+  function render27() {
+    var opcion = correccionOpcion27 || "venta";
+    var cuenta = correccionCuenta27 || "";
+    var motivo = (correccionMotivo27 || "La venta se cargó tarde en Fudo").trim();
+    var t = document.getElementById("t-27-cambia");
+    var motivoEl = document.getElementById("pr27-motivo");
+    var destinoNombre = document.getElementById("pr27-destino-nombre");
+    var haber = document.getElementById("pr27-asiento-haber");
+    if (t) t.textContent = opcion === "otra" ? "Era otra cosa" : "Era una venta";
+    if (motivoEl) motivoEl.innerHTML = "<strong>Motivo:</strong> «" + esc(motivo) + "» · Cristina Ejemplo (dueña) · 01/12/2026 09:15";
+    if (opcion === "otra") {
+      if (destinoNombre) destinoNombre.textContent = cuenta || "Cuenta elegida";
+      if (haber) haber.textContent = cuenta || "Señas de clientes";
+    } else {
+      if (destinoNombre) destinoNombre.textContent = "A liquidar Mercado Pago (QR y Point)";
+      if (haber) haber.textContent = "1.1.01.06.50 · A liquidar Mercado Pago (QR y Point)";
+    }
+  }
+  function pintarMotivoFudo() {
+    ["pr35-motivo-texto", "pr36-motivo-texto", "pr40-motivo-texto", "pr41-motivo-texto"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = fudoMotivo;
+    });
+  }
+  function pintarCorreccion(id) {
+    if (!id || id === correccionPintada) return;
+    var t = tipPorId(id);
+    ["24", "25", "26", "27", "28", "29", "30", "31", "32", "33"].forEach(function (n) {
+      var v = document.querySelector('.vista[data-vista="' + n + '"]');
+      if (!v || !ORIGINALES_CORR[n]) return;
+      var html = ORIGINALES_CORR[n];
+      if (id !== "884102") {
+        html = html.replace(/884102/g, t.id)
+          .replace(/1042/g, t.venta)
+          .replace(/#481/g, t.asiento)
+          .replace(/25\/11\/2026 · 12:40/g, t.fecha)
+          .replace(/Billetera Sur A/g, t.billetera);
+      }
+      v.innerHTML = html;
+    });
+    correccionPintada = id;
+  }
+
   // ---------- Estados 2 y 3: alta ----------
   function resetAlta(n) {
     todos('input[name="alta-propinas-' + n + '"]').forEach(function (r) { r.checked = false; });
@@ -519,7 +724,7 @@
       '<h3>Listo: guardamos tu respuesta</h3>' +
       '<p>Almacén Ejemplo quedó con las propinas <strong>' + (activadas ? "activadas" : "desactivadas") + '</strong>. Esta pregunta no vuelve a aparecer y solo la ve la persona dueña.</p>' +
       '</div></div>' +
-      '<div class="acciones-resultado"><button class="btn btn-ink" type="button" data-ir="' + (activadas ? "5" : "6") + '">Ver Configuración › Propinas</button></div>';
+      '<div class="acciones-resultado"><button class="btn btn-ink" type="button" data-ir="' + (activadas ? "5" : "6") + '" data-empresa="almacen">Ver Configuración › Propinas</button></div>';
     form.hidden = true;
     res.hidden = false;
   }
@@ -534,18 +739,78 @@
     n = String(n);
     if (!ESTADOS[n]) n = "1";
     var opts = opciones || {};
+    var anterior = vistaActual;
     vistaActual = n;
 
-    if (!opts.conservarLote && (n === "19" || n === "20" || n === "21")) {
+    var vistasConfig = ["5", "6", "8", "9"];
+    if (opts.empresa) contextoConfig = opts.empresa;
+    else if (vistasConfig.indexOf(n) === -1) contextoConfig = "cafe";
+    else if (vistasConfig.indexOf(anterior) === -1 && anterior === "4") contextoConfig = "almacen";
+    else if (vistasConfig.indexOf(anterior) === -1) contextoConfig = "cafe";
+
+    var vieneDelLote = (n === "20" && anterior === "19") || (n === "21" && (anterior === "19" || anterior === "20"));
+    if (!opts.conservarLote && !vieneDelLote && (n === "19" || n === "20" || n === "21")) {
       loteConfirmacion = LOTE_DEFAULT.slice();
     }
-    if (n === "15") seleccionGrupo["15"] = [];
-    if (n === "16") seleccionGrupo["16"] = LOTE_DEFAULT.slice();
-    if (n === "17") seleccionGrupo["17"] = TODOS_IDS.slice();
-    if (n === "23") reset23();
+    if (n === "19" && !opts.conservarLote) origenConfirmacion = "16";
+    if (n === "15" && !opts.conservarSeleccion) seleccionGrupo["15"] = [];
+    if (n === "16" && !opts.conservarSeleccion) seleccionGrupo["16"] = LOTE_DEFAULT.slice();
+    if (n === "17" && !opts.conservarSeleccion) seleccionGrupo["17"] = TODOS_IDS.slice();
+
+    if (n === "23") {
+      if (opts.tip) tip23Id = opts.tip;
+      else if (anterior !== "23") tip23Id = "884401";
+      if (opts.origen) origen23 = opts.origen;
+      else if (anterior === "18") origen23 = "18";
+      else if (["15", "16", "17"].indexOf(anterior) !== -1) origen23 = anterior;
+      else origen23 = "15";
+      reset23();
+    }
+
+    var vistasCorr = ["24", "25", "26", "27", "28", "29", "30", "31", "32", "33"];
+    if (opts.tip) correccionId = opts.tip;
+    else if (vistasCorr.indexOf(n) !== -1 && vistasCorr.indexOf(anterior) === -1) correccionId = "884102";
+    if (vistasCorr.indexOf(n) !== -1) pintarCorreccion(correccionId);
+
     if (n === "24") reset24();
+    if (n === "25") {
+      if (opts.correccion) {
+        correccionOpcion25 = opts.correccion;
+        correccionCuenta25 = opts.cuenta || "";
+        if (opts.motivo) correccionMotivo25 = opts.motivo;
+      } else {
+        correccionOpcion25 = "venta";
+        correccionCuenta25 = "";
+        correccionMotivo25 = "La venta se cargó tarde en Fudo";
+      }
+      render25();
+    }
+    if (n === "27") {
+      if (opts.correccion) {
+        correccionOpcion27 = opts.correccion;
+        correccionCuenta27 = opts.cuenta || "";
+        if (opts.motivo) correccionMotivo27 = opts.motivo;
+      } else {
+        correccionOpcion27 = "venta";
+        correccionCuenta27 = "";
+        correccionMotivo27 = "La venta se cargó tarde en Fudo";
+      }
+      render27();
+    }
+    if (n === "28") reset28();
     if (n === "2" || n === "3") resetAlta(n);
     if (n === "4") resetUnica();
+    if (n === "34") {
+      if (opts.origenFudo) origenFudo = opts.origenFudo;
+      else if (["34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44"].indexOf(anterior) === -1) origenFudo = "35";
+      reset34();
+      todos("[data-volver-34]").forEach(function (b) {
+        if (b.classList.contains("bf-volver")) b.textContent = origenFudo === "15" ? "← Volver a la bandeja" : "← Volver al día";
+        else b.textContent = "Cancelar";
+      });
+    }
+    if (n === "34") sync34();
+    if (["35", "36", "40", "41"].indexOf(n) !== -1) pintarMotivoFudo();
 
     todos(".vista").forEach(function (v) {
       v.hidden = v.getAttribute("data-vista") !== n;
@@ -556,6 +821,7 @@
     });
 
     actualizarEmpresa(n);
+    if (vistasConfig.indexOf(n) !== -1) aplicarEmpresaConfig(contextoConfig);
     renderMenu();
     pintarNota(n);
     cerrarMenu();
@@ -612,6 +878,44 @@
       var objetivo = evento.target;
       if (!objetivo || !objetivo.closest) return;
 
+      var volverLote = objetivo.closest("[data-volver-lote]");
+      if (volverLote) {
+        evento.preventDefault();
+        irA(origenConfirmacion, { conservarLote: true, conservarSeleccion: true });
+        return;
+      }
+
+      var volver23 = objetivo.closest("[data-volver-23]");
+      if (volver23) {
+        evento.preventDefault();
+        var origenVuelta = origen23;
+        var opVolver23 = ["15", "16", "17"].indexOf(origenVuelta) !== -1 ? { conservarSeleccion: true } : undefined;
+        irA(origenVuelta, opVolver23);
+        return;
+      }
+
+      var volver34 = objetivo.closest("[data-volver-34]");
+      if (volver34) {
+        evento.preventDefault();
+        irA(origenFudo);
+        return;
+      }
+
+      var noes = objetivo.closest("[data-noes]");
+      if (noes) {
+        evento.preventDefault();
+        var origenNoes = vistaActual === "18" ? "18" : vistaActual;
+        irA("23", { tip: noes.getAttribute("data-noes"), origen: origenNoes });
+        return;
+      }
+
+      var corr = objetivo.closest("[data-corr-id]");
+      if (corr) {
+        evento.preventDefault();
+        irA("24", { tip: corr.getAttribute("data-corr-id") });
+        return;
+      }
+
       var ir = objetivo.closest("[data-ir]");
       if (ir) {
         if (ir.disabled || ir.getAttribute("aria-disabled") === "true") {
@@ -619,7 +923,12 @@
           return;
         }
         evento.preventDefault();
-        irA(ir.getAttribute("data-ir"));
+        var destinoIr = ir.getAttribute("data-ir");
+        var opcionesIr = {};
+        if (ir.getAttribute("data-empresa")) opcionesIr.empresa = ir.getAttribute("data-empresa");
+        else if (vistaActual === "4" && (destinoIr === "5" || destinoIr === "6")) opcionesIr.empresa = "almacen";
+        if (ir.getAttribute("data-origen-fudo")) opcionesIr.origenFudo = ir.getAttribute("data-origen-fudo");
+        irA(destinoIr, opcionesIr);
         return;
       }
 
@@ -646,7 +955,41 @@
       if (objetivo.closest("#pr24-ver")) {
         evento.preventDefault();
         var b24 = document.getElementById("pr24-ver");
-        if (b24 && !b24.disabled) irA("25");
+        if (b24 && !b24.disabled) {
+          var sel24 = document.getElementById("pr24-cuenta-otra");
+          var mot24 = document.getElementById("pr24-motivo");
+          irA("25", {
+            correccion: valorRadio("pr24-que-era") || "venta",
+            cuenta: sel24 ? sel24.value : "",
+            motivo: mot24 ? mot24.value.trim() : ""
+          });
+        }
+        return;
+      }
+
+      if (objetivo.closest("#pr28-ver")) {
+        evento.preventDefault();
+        var b28 = document.getElementById("pr28-ver");
+        if (b28 && !b28.disabled) {
+          var sel28 = document.getElementById("pr28-cuenta-otra");
+          var mot28 = document.getElementById("pr28-motivo");
+          irA("27", {
+            correccion: valorRadio("pr28-que-era") || "venta",
+            cuenta: sel28 ? sel28.value : "",
+            motivo: mot28 ? mot28.value.trim() : ""
+          });
+        }
+        return;
+      }
+
+      if (objetivo.closest("#pr34-ver")) {
+        evento.preventDefault();
+        var b34 = document.getElementById("pr34-ver");
+        if (b34 && !b34.disabled) {
+          var mot34 = document.getElementById("pr34-motivo");
+          fudoMotivo = (mot34 && mot34.value.trim()) || "La venta se cargó con la propina mal marcada";
+          irA(valorRadio("pr34-que-era") === "incluia" ? "36" : "35", { sinResetSeleccion: true });
+        }
         return;
       }
 
@@ -739,11 +1082,24 @@
 
       if (objetivo.name === "pr24-que-era" || objetivo.id === "pr24-cuenta-otra") {
         sync24();
+        return;
+      }
+
+      if (objetivo.name === "pr28-que-era" || objetivo.id === "pr28-cuenta-otra") {
+        sync28();
+        return;
+      }
+
+      if (objetivo.name === "pr34-que-era") {
+        sync34();
       }
     });
 
     document.addEventListener("input", function (evento) {
-      if (evento.target && evento.target.id === "pr24-motivo") sync24();
+      if (!evento.target) return;
+      if (evento.target.id === "pr24-motivo") sync24();
+      if (evento.target.id === "pr28-motivo") sync28();
+      if (evento.target.id === "pr34-motivo") sync34();
     });
 
     document.addEventListener("keydown", function (evento) {
@@ -756,6 +1112,11 @@
     window.addEventListener("hashchange", function () {
       var h = (location.hash || "").replace(/^#/, "");
       if (h && h !== vistaActual) irA(h, { sinScroll: true });
+    });
+
+    ["24", "25", "26", "27", "28", "29", "30", "31", "32", "33"].forEach(function (n) {
+      var v = document.querySelector('.vista[data-vista="' + n + '"]');
+      if (v) ORIGINALES_CORR[n] = v.innerHTML;
     });
 
     var hash = (location.hash || "").replace(/^#/, "");

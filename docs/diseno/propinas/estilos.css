@@ -3154,3 +3154,7 @@ button.menu-subitem {
   .pr-progreso span.activo::after,
   .pr-spinner { animation: none !important; }
 }
+
+/* Corrección de la 2.ª ronda · Fudo y ajustes */
+.pr-saldo-caja > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-inline-size: 0; }
+.bf-otras-lista li > .pr-otras-acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; }
