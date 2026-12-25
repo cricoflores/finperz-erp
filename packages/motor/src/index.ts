@@ -473,6 +473,10 @@ const datosComando = {
       sub_unidad: textoCorto(120).nullable(),
       local_id: textoCorto(120).nullable(),
       caja_id: textoCorto(120).nullable(),
+      marketplace: textoCorto(60).nullable().optional(),
+      marketplace_fee_centavos: centavosMp.nullable().optional(),
+      shipping_cost_centavos: centavosMp.nullable().optional(),
+      coupon_fee_centavos: centavosMp.nullable().optional(),
     })).min(1).max(5000),
   }),
   fijar_tolerancia_desvio_mp: z.strictObject({ libro_id: identificador, tolerancia_centavos: z.string().regex(/^\d{1,17}$/) }),
@@ -1880,6 +1884,7 @@ type FilaPropuestaBase = {
   regla_id: string | null; regla_patron: string | null; regla_aprobada_por: string | null;
   corregida_por: string | null; estado: 'pendiente' | 'confirmada'; asiento_id: string | null;
   operacion_mp: string | null; canal_mp: string | null; cliente_cuenta_id: string | null; descartada: boolean;
+  mp_condicion: 'lista' | 'de_a_una' | null; mp_aviso: string | null;
   medio_pago_id: string | null; medio_pago_nombre: string | null; medio_pago_estado: 'pendiente' | 'asignado' | null;
   medio_pago_tipo_destino: MedioPago['tipo_destino'];
   fudo_tipo: 'venta' | 'anulacion' | 'gasto' | 'movimiento_caja' | 'consumo_interno' | 'propina_mp' | null;
@@ -1992,7 +1997,7 @@ const seleccionPropuestas = (conDimensiones: boolean) => sql`
         p.medio_pago_id, mp.nombre as medio_pago_nombre, mp.estado as medio_pago_estado,
         mp.tipo_destino as medio_pago_tipo_destino,
         p.fudo_tipo, p.fudo_propina::text as fudo_propina_centavos, p.fudo_venta_id, p.requiere_ia,
-        p.fudo_detalle, p.cliente_cuenta_id, p.descartada,
+        p.fudo_detalle, p.cliente_cuenta_id, p.descartada, p.mp_condicion, p.mp_aviso,
         p.socio_id, p.beneficiario_retiro_id, p.clasificacion_retiro,
         coalesce(sp.nombre, bp.nombre) as persona_nombre
         ${conDimensiones ? sql`, p.sucursal_id, suc.nombre as sucursal_nombre, p.turno_id, tur.nombre as turno_nombre,
@@ -2012,7 +2017,8 @@ const seleccionPropuestas = (conDimensiones: boolean) => sql`
 function mapearPropuestas<T extends FilaPropuestaBase>(filas: T[]) {
   return filas.map(({
     operacion_mp, canal_mp, medio_pago_id, medio_pago_nombre, medio_pago_estado, medio_pago_tipo_destino,
-    fudo_tipo, fudo_propina_centavos, fudo_venta_id, requiere_ia, fudo_detalle, cliente_cuenta_id, descartada, ...propuesta
+    fudo_tipo, fudo_propina_centavos, fudo_venta_id, requiere_ia, fudo_detalle, cliente_cuenta_id, descartada,
+    mp_condicion, mp_aviso, ...propuesta
   }) => {
     const detalle = fudo_detalle;
     const estadoOrigen = typeof detalle?.estado_origen === 'string' && detalle.estado_origen.trim().length > 0
@@ -2028,6 +2034,7 @@ function mapearPropuestas<T extends FilaPropuestaBase>(filas: T[]) {
         ...(operacion_mp === null ? {} : { operacion_mp, canal_mp }),
         ...(cliente_cuenta_id === null ? {} : { cliente_cuenta_id }),
         ...(descartada ? { descartada } : {}),
+        ...(mp_condicion === null ? {} : { mp_condicion, mp_aviso }),
         ...(fudo_tipo === 'propina_mp' ? { acciones_permitidas: ['confirmar_propina', 'no_es_propina'] as const } : {}),
         ...(esAnulacionConsumoInterno ? {
           acciones_permitidas: ['descartar_anulacion_consumo_interno'] as const,
@@ -2896,6 +2903,8 @@ export type VistaPreviaInicio = {
   filas: Record<string, unknown>[];
   cuentas: (Record<'codigo' | 'nombre' | 'moneda' | 'antes_centavos', string>
     & Record<'ahora_centavos' | 'antes_original_centavos' | 'ahora_original_centavos', string | null>)[];
+  /** Lo que cambia en «Mis finanzas» del titular; `fecha` es null si no hace falta ajustar. */
+  mis_finanzas: { concepto: 'inversión' | 'préstamo' | 'deuda'; cuenta: string; antes_centavos: string; despues_centavos: string; fecha: string | null }[];
   avisos: string[];
   diferencias_apertura_anterior: Record<'codigo' | 'nombre' | 'calculado_centavos' | 'apertura_anterior_centavos' | 'diferencia_centavos', string>[];
 };
@@ -3280,7 +3289,7 @@ export function listarMovimientosMp(usuario: ActorOperacion, id: string) {
   });
 }
 
-// R1-B2 (#84): reporte de ventas de MP como gestor de cobros. Solo alimenta el aviso de desvío Fudo-cobradores.
+// R1-B2 (#84): reporte de ventas de MP como gestor de cobros. Alimenta el aviso de desvío y propone comisiones y devoluciones (#354).
 export function importarVentasMp(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
   const idempotencia = validarClaveIdempotencia(clave);
   const pedido = validar(z.strictObject({
@@ -3320,6 +3329,10 @@ export function importarVentasMp(usuario: ActorOperacion, clave: unknown, entrad
       sub_unidad: p.subUnidad,
       local_id: p.localId,
       caja_id: p.cajaId,
+      marketplace: p.marketplace,
+      marketplace_fee_centavos: texto(p.comisionMarketplaceCentavos),
+      shipping_cost_centavos: texto(p.envioCentavos),
+      coupon_fee_centavos: texto(p.cuponCentavos),
     })),
   });
 }
@@ -3335,7 +3348,9 @@ export function listarVentasMp(usuario: ActorOperacion, id: string) {
         creada_en, aprobada_en, liberada_en, estado, tipo_operacion,
         bruto_centavos::text as bruto_centavos, comision_centavos::text as comision_centavos,
         financiacion_centavos::text as financiacion_centavos, neto_centavos::text as neto_centavos,
-        devuelto_centavos::text as devuelto_centavos, contracargo_id, tipo_pago, sub_unidad, local_id, caja_id
+        devuelto_centavos::text as devuelto_centavos, contracargo_id, tipo_pago, sub_unidad, local_id, caja_id,
+        marketplace, marketplace_fee_centavos::text as marketplace_fee_centavos, shipping_cost_centavos::text as shipping_cost_centavos,
+        coupon_fee_centavos::text as coupon_fee_centavos, cuadra_identidad
       from public.ventas_pasarela
       where libro_id = ${libroId}::uuid
       order by creada_en, operacion_id
@@ -3362,9 +3377,11 @@ export function fijarToleranciaDesvioMp(usuario: ActorOperacion, clave: unknown,
   });
 }
 
+type DetalleDesvioMp = Record<string, unknown> & { propinas_mp_centavos: string };
+
 export type AvisoDesvioMp = {
-  fecha: string; billetera_id: string; billetera: string; resultado: string; mensaje: string; monto_centavos: string;
-  detalle: Record<string, unknown>;
+  fecha: string; billetera_id: string; billetera: string; canal: string; resultado: string; mensaje: string; monto_centavos: string;
+  detalle: DetalleDesvioMp;
 };
 
 export function consultarDesvioMp(usuario: ActorOperacion, libro: string, mes: string, billetera?: string | null) {
@@ -3375,7 +3392,7 @@ export function consultarDesvioMp(usuario: ActorOperacion, libro: string, mes: s
   return comoUsuario(usuario, async (tx) => {
     const consulta = await sql<{ desvio: {
       libro_id: string; mes: string; tolerancia_centavos: string; avisos: AvisoDesvioMp[];
-      sin_aviso: { fecha: string; billetera_id: string; billetera: string; detalle: Record<string, unknown> }[];
+      sin_aviso: { fecha: string; billetera_id: string; billetera: string; canal: string; detalle: DetalleDesvioMp }[];
     } }>`
       select public.consultar_desvio_mp(${libroId}::uuid, ${`${periodo}-01`}::date, ${billeteraId}::uuid) as desvio
     `.execute(tx);
@@ -3622,7 +3639,8 @@ export function consultarInicioNegocio(usuario: ActorOperacion, libro: string, m
           where t.usuario_id = auth.uid() and t.libro_id = ${libroId}::uuid) as bloques,
         exists (select 1 from public.tableros_inicio t
           where t.usuario_id = auth.uid() and t.libro_id = ${libroId}::uuid) as personalizado,
-        (exists (select 1 from public.asientos a where a.libro_id = ${libroId}::uuid and a.tipo <> 'apertura')
+        (exists (select 1 from public.asientos a where a.libro_id = ${libroId}::uuid and a.tipo <> 'apertura'
+            and not exists (select 1 from public.asientos o where o.id = a.revierte_a and o.tipo = 'apertura'))
           or exists (select 1 from public.propuestas p where p.libro_id = ${libroId}::uuid and not p.descartada)
           or exists (select 1 from public.tableros_inicio t where t.usuario_id = auth.uid() and t.libro_id = ${libroId}::uuid)
         ) as tiene_actividad,

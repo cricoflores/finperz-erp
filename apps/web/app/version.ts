@@ -19,6 +19,14 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     ],
   },
   {
+    version: '0.0.8',
+    fecha: '24/12/2026',
+    cambios: [
+      'En Arqueos de caja, junto a «Efectivo contado» te recuerda contar sin las propinas en efectivo: no se registran en el libro.',
+      'Si las propinas en efectivo quedaron en el cajón, te pide apartarlas antes de contar.',
+    ],
+  },
+  {
     version: '0.0.7',
     fecha: '24/12/2026',
     cambios: [
@@ -34,15 +42,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
       'La versión de la app ahora se ve al pie del menú. Al tocarla, te cuenta qué cambió en las últimas cuatro versiones.',
       '«Mis finanzas» pasa a la cabecera, al lado de «Salir», y ya no tapa el contenido.',
       'En Plan de cuentas, el botón «Nueva cuenta por tipo» queda alineado y un aviso cuenta cuántas cuentas desactivadas están ocultas.',
-    ],
-  },
-  {
-    version: '0.0.5',
-    fecha: '24/12/2026',
-    cambios: [
-      'Los archivos grandes de Fudo se importan más rápido.',
-      'Si un renglón no se puede cargar, se frena la carga completa y no queda nada a medias.',
-      'Cuando todo lo nuevo cae en meses cerrados, un aviso claro explica que no se importó ningún renglón nuevo.',
     ],
   },
 ];

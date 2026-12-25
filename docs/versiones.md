@@ -14,6 +14,15 @@ Configuración de Fudo: nombre nuevo, pendientes primero y guía de destino.
 - La guía de destino usa el tipo de cuenta (nunca un código fijo) y mira primero si la cuenta es la «a acreditar» o la «disponible» de una billetera de Mercado Pago.
 - Si una billetera o tarjeta va a una cuenta disponible, se muestra un aviso claro y se puede guardar igual. Cambiar el destino de un medio no toca los asientos confirmados.
 
+## 0.0.8 — 24/12/2026
+
+Arqueo de caja: recordatorio para contar sin las propinas en efectivo (ficha #365, PR #376).
+
+### Arqueos de caja
+- Junto al campo «Efectivo contado» se lee: «Contá sin las propinas en efectivo: no se registran en el libro. Si quedaron en el cajón, apartalas antes de contar.» (ficha #365, PR #376).
+- El recordatorio queda asociado al campo para lectores de pantalla y se ve completo en el celular, en claro y oscuro (ficha #365, PR #376).
+- No aparece en Mis finanzas y no cambia el cálculo de la diferencia, el motivo, los permisos ni ningún asiento (ficha #365, PR #376).
+
 ## 0.0.7 — 24/12/2026
 
 Fudo: las filas anteriores al inicio del libro se saltean y se avisan, sin frenar el resto del archivo (ficha #331, PR #337).
