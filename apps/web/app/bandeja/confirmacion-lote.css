@@ -1,0 +1,39 @@
+.confirmacion-lote { display: grid; gap: var(--space-4); margin-block-end: var(--space-6); min-inline-size: 0; }
+.confirmacion-volver { justify-self: start; }
+.confirmacion-cab { display: grid; gap: var(--space-2); }
+.confirmacion-cab .etiqueta { margin: 0; }
+.confirmacion-titulo { margin: 0; font-size: clamp(1.75rem, 3.2vw, 2.25rem); font-weight: 400; line-height: 1.1; letter-spacing: -.02em; }
+.confirmacion-cab .bajada { margin: 0; }
+.confirmacion-lote form { display: grid; gap: var(--space-4); min-inline-size: 0; }
+.confirmacion-resumen { min-inline-size: 0; }
+.confirmacion-resumen h3 { margin: 0; font-size: 1.25rem; font-weight: 500; }
+.confirmacion-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-3); margin: 0; }
+.confirmacion-cifras > div { display: grid; gap: 2px; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra); min-inline-size: 0; }
+.confirmacion-cifras dt { color: var(--ink-muted); font: 500 .6875rem/1rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+.confirmacion-cifras dd { margin: 0; display: grid; gap: 2px; min-inline-size: 0; overflow-wrap: anywhere; }
+.confirmacion-cifras dd strong { font-size: 1.25rem; font-weight: 500; line-height: 1.25; white-space: nowrap; }
+.confirmacion-cifras small { color: var(--ink-muted); font-size: .75rem; }
+.confirmacion-desgloses { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-4); min-inline-size: 0; }
+.confirmacion-bloque { display: grid; gap: var(--space-2); align-content: start; min-inline-size: 0; }
+.confirmacion-bloque .etiqueta { margin: 0; }
+.confirmacion-lista { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: grid; gap: var(--space-1); font-size: .875rem; }
+.confirmacion-lista li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); padding-block-end: var(--space-1); border-block-end: 1px solid var(--line); min-inline-size: 0; }
+.confirmacion-lista li > span { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
+.confirmacion-lista small { color: var(--ink-muted); font-size: .75rem; }
+.confirmacion-lista .monto, .confirmacion-propinas .monto { white-space: nowrap; }
+.confirmacion-propinas { margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; font-size: .875rem; }
+.confirmacion-aviso, .confirmacion-fuera { display: grid; gap: var(--space-2); }
+.confirmacion-fuera p { margin: 0; }
+.confirmacion-casilla { align-items: flex-start; min-block-size: 44px; }
+.confirmacion-casilla input { inline-size: 18px; block-size: 18px; margin-block-start: 2px; accent-color: var(--ink); }
+.confirmacion-acciones { margin: 0; }
+.confirmacion-visibles { min-inline-size: 0; }
+.confirmacion-visibles h3 { margin: 0; font-size: 1.125rem; font-weight: 500; }
+.confirmacion-ok { border-inline-start-color: var(--ink); }
+.confirmacion-ok p { margin: 0; }
+.confirmacion-resultado-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: var(--space-4); }
+@media (max-width: 640px) {
+  .confirmacion-cifras { grid-template-columns: minmax(0, 1fr); }
+  .confirmacion-acciones { display: grid; }
+  .confirmacion-acciones .boton { inline-size: 100%; }
+}
