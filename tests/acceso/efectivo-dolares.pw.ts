@@ -82,15 +82,21 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
     form.getByRole('button', { name: 'Guardar cotización', exact: true }).click(),
   ]);
   await expect(form.getByRole('alert').filter({ hasText: 'Ingresá la cotización BNA vendedor' })).toBeVisible();
+  const [pedidoMismo] = await Promise.all([
+    pedidoCotizacion('sin-valor'),
+    form.getByRole('button', { name: 'Guardar cotización', exact: true }).click(),
+  ]);
+  await expect(form.getByRole('button', { name: 'Guardar cotización', exact: true })).toBeEnabled();
   await form.locator('#cotizacion-manual-fecha').fill('1040,00');
   const [pedidoOk] = await Promise.all([
     pedidoCotizacion('1040,00'),
     form.getByRole('button', { name: 'Guardar cotización', exact: true }).click(),
   ]);
-  const claves = [pedidoError.postData() ?? '', pedidoOk.postData() ?? ''].map((cuerpo) =>
+  const claves = [pedidoError.postData() ?? '', pedidoMismo.postData() ?? '', pedidoOk.postData() ?? ''].map((cuerpo) =>
     [...cuerpo.matchAll(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi)].map((m) => m[0]).at(-1));
   expect(claves[0]).toBeTruthy();
-  expect(claves[1]).not.toBe(claves[0]);
+  expect(claves[1]).toBe(claves[0]);
+  expect(claves[2]).not.toBe(claves[0]);
   const cotizacion = form.locator('.mov-cotizacion');
   await expect(cotizacion).toContainText('BNA vendedor');
   await expect(cotizacion).toContainText('Fecha: 18/11/2026');
@@ -110,6 +116,13 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   await expect(form.getByRole('button', { name: 'Guardar movimiento', exact: true })).toBeDisabled();
   await cambio.locator('#cotizacion-manual-fecha').fill('1050,00');
   await capturarAmbos(page, info, 'movimientos-cambiar-cotizacion');
+  // Enter desde otro campo con el cambio abierto tampoco envía el movimiento.
+  await form.locator('#manual-motivo').press('Enter');
+  await expect(cambio).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Venta de salón cobrada en dólares' })).toHaveCount(0);
+  expect((await conPostgres((bd) => bd<{ cantidad: number }[]>`
+    select count(*)::int as cantidad from public.asientos
+    where libro_id = ${b.libro_id} and motivo = 'Venta de salón cobrada en dólares'`))[0].cantidad).toBe(0);
   // Enter en el campo guarda la cotización y no envía el movimiento con la cotización vieja.
   await cambio.locator('#cotizacion-manual-fecha').press('Enter');
   await expect(cotizacion).toContainText('$ 1.050,00');
@@ -121,7 +134,22 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   await expect(cotizacion.getByRole('button', { name: 'Cambiar cotización', exact: true })).toBeVisible();
   await cotizacion.getByRole('button', { name: 'Cambiar cotización', exact: true }).click();
   await cambio.locator('#cotizacion-manual-fecha').fill('1040,00');
-  await cambio.getByRole('button', { name: 'Guardar cotización', exact: true }).click();
+  let liberarGuardado!: () => void;
+  const esperaGuardado = new Promise<void>((resolve) => { liberarGuardado = resolve; });
+  await page.route('**/movimientos**', async (route) => {
+    if (route.request().method() === 'POST' && (route.request().postData() ?? '').includes('1040,00')) {
+      await esperaGuardado;
+    }
+    await route.continue();
+  });
+  const guardandoCotizacion = cambio.getByRole('button', { name: 'Guardar cotización', exact: true }).click();
+  await expect(form.getByRole('button', { name: 'Guardando cotización…', exact: true })).toBeDisabled();
+  await expect(form.getByRole('button', { name: 'Guardar movimiento', exact: true })).toBeDisabled();
+  await form.locator('#manual-motivo').press('Enter');
+  await expect(cambio).toBeVisible();
+  liberarGuardado();
+  await guardandoCotizacion;
+  await page.unroute('**/movimientos**');
   await expect(cotizacion).toContainText('$ 1.040,00');
   await expect(cotizacion).toContainText('= $ 104.000,00');
   await expect(form.getByRole('button', { name: 'Guardar movimiento', exact: true })).toBeEnabled();

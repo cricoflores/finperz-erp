@@ -416,7 +416,8 @@ export function FormularioMovimientoManual({
               </div>
             </form>
           ) : (
-        <form action={enviar} className="mov-form-manual">
+        <form action={enviar} className="mov-form-manual"
+          onKeyDown={(e) => { if (e.key === 'Enter' && guardarDeshabilitado) e.preventDefault(); }}>
           <input type="hidden" name="libro_id" value={libroId} />
           <input type="hidden" name="clave" value={clave} />
 
