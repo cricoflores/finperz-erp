@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Efectivo en dólares · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<link rel="stylesheet" href="propio.css">
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="logo-cafe" viewBox="0 0 32 32">
+    <path d="M8.5 13.5h13v5.6a5.8 5.8 0 0 1-5.8 5.8h-1.4a5.8 5.8 0 0 1-5.8-5.8z" fill="currentColor"/>
+    <path d="M21.5 15.4h1.9a2.9 2.9 0 0 1 0 5.8h-1.9" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M12.5 10.2c0-1.7 1.8-2.1 1.8-4M17 10.2c0-1.7 1.8-2.1 1.8-4" fill="none" stroke="var(--fuego)" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-pan" viewBox="0 0 32 32">
+    <path d="M5.8 18.3c0-4.8 4.3-7.9 10.2-7.9s10.2 3.1 10.2 7.9c0 2.4-1.8 3.9-4.5 3.9H10.3c-2.7 0-4.5-1.5-4.5-3.9z" fill="currentColor"/>
+    <path d="M10.8 15.2l2.5 4.1M15.1 13.5l2.9 4.6M19.5 15l2.3 3.4" fill="none" stroke="var(--fuego)" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-inicio" viewBox="0 0 24 24">
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>
+  </symbol>
+  <symbol id="i-bandeja" viewBox="0 0 24 24">
+    <path d="M4 5.5h16v13H4z"/><path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20"/>
+  </symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></symbol>
+  <symbol id="i-resumen" viewBox="0 0 24 24">
+    <circle cx="5" cy="7" r="1.5"/><circle cx="5" cy="17" r="1.5"/><circle cx="19" cy="12" r="1.7"/>
+    <path d="M6.5 7.6H10l3.3 4.4h4.2M6.5 16.4H10l3.3-4.4"/>
+  </symbol>
+  <symbol id="i-tenencias" viewBox="0 0 24 24">
+    <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h10A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-10A2.5 2.5 0 0 1 4 16.5z"/>
+    <path d="M15.5 10.5H20v4h-4.5a2 2 0 0 1 0-4z"/>
+  </symbol>
+  <symbol id="i-compras" viewBox="0 0 24 24">
+    <path d="M5.5 8.5h13l1 10.5h-15z"/><path d="M9 8.5V6.8a3 3 0 0 1 6 0v1.7"/>
+  </symbol>
+  <symbol id="i-ventas" viewBox="0 0 24 24">
+    <path d="M6 3.8h12v16.7l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z"/>
+    <path d="M9 8.4h6M9 12h6M9 15.6h3.5"/>
+  </symbol>
+  <symbol id="i-productos" viewBox="0 0 24 24">
+    <path d="M4 8 12 4l8 4v8.5L12 20.5l-8-4z"/><path d="m4 8 8 4 8-4M12 12v8.5"/>
+  </symbol>
+  <symbol id="i-arqueos" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10.3h17M9.5 14.2h5"/>
+  </symbol>
+  <symbol id="i-varios" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-diario" viewBox="0 0 24 24">
+    <path d="M6.5 4H18a1 1 0 0 1 1 1v14.5H7a2.5 2.5 0 0 1-2.5-2.5V6.5A2.5 2.5 0 0 1 6.5 4z"/>
+    <path d="M4.5 16.5H19M8.5 8.2h6.5M8.5 11.6h4.5"/>
+  </symbol>
+  <symbol id="i-mayor" viewBox="0 0 24 24">
+    <path d="M5 4.5h13.5v15H6.5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z"/>
+    <path d="M4.5 17.5a2 2 0 0 1 2-2h12M8.5 8h6M8.5 11.5h4"/>
+  </symbol>
+  <symbol id="i-resultado" viewBox="0 0 24 24">
+    <path d="M4 19.5h16"/><path d="M7.5 19.5v-6M12 19.5V6.5M16.5 19.5V11"/>
+  </symbol>
+  <symbol id="i-importar" viewBox="0 0 24 24">
+    <path d="M12 15V4M8.5 7.5 12 4l3.5 3.5"/><path d="M5 14v4.5h14V14"/>
+  </symbol>
+  <symbol id="i-pos" viewBox="0 0 24 24">
+    <rect x="5" y="3.5" width="14" height="17" rx="2"/>
+    <path d="M8.5 7.5h7M8.5 11.5h2M13 11.5h2.5M8.5 15.5h7"/>
+  </symbol>
+  <symbol id="i-banco" viewBox="0 0 24 24">
+    <path d="M3.5 9.5 12 4l8.5 5.5z"/>
+    <path d="M5.5 10.5v6M10 10.5v6M14 10.5v6M18.5 10.5v6M3.5 19.5h17"/>
+  </symbol>
+  <symbol id="i-planilla" viewBox="0 0 24 24">
+    <rect x="4" y="3.5" width="16" height="17" rx="2"/>
+    <path d="M4 9h16M4 14.5h16M9.5 3.5v17"/>
+  </symbol>
+  <symbol id="i-chebron" viewBox="0 0 24 24"><path d="m7 9.5 5 5 5-5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 6.8"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.2M12 16v.2"/></symbol>
+  <symbol id="i-cuentas" viewBox="0 0 24 24">
+    <path d="M4 6.5h16M8 12h12M12 17.5h8"/><path d="M4.7 12h.6M8.7 17.5h.6"/>
+  </symbol>
+  <symbol id="i-medios" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10h17M7 14.5h4"/>
+  </symbol>
+  <symbol id="i-cierre" viewBox="0 0 24 24">
+    <rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 14.5l2 2 4-4"/>
+  </symbol>
+  <symbol id="i-movimientos" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-sucursales" viewBox="0 0 24 24">
+    <path d="M4 10v9.5h16V10M3 10l2-5.5h14L21 10z"/><path d="M9.5 19.5V14h5v5.5"/>
+  </symbol>
+  <symbol id="i-ajustar" viewBox="0 0 24 24">
+    <path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="15" cy="7.5" r="2"/><circle cx="9" cy="16.5" r="2"/>
+  </symbol>
+  <symbol id="i-agentes" viewBox="0 0 24 24">
+    <rect x="4.5" y="8" width="15" height="11" rx="2"/><path d="M12 8V4.5M9 12.5v1.5M15 12.5v1.5M2.5 12v3M21.5 12v3"/>
+  </symbol>
+  <symbol id="i-ia" viewBox="0 0 24 24">
+    <path d="M11 5.5 12.8 10.7 18 12.5 12.8 14.3 11 19.5 9.2 14.3 4 12.5 9.2 10.7zM18.5 4v4M16.5 6h4"/>
+  </symbol>
+</svg>
+
+<header class="cabecera-maqueta">
+  <div class="cabecera-texto">
+    <span class="cabecera-etiqueta">Maqueta</span>
+    <h1 class="cabecera-titulo">Efectivo en dólares · #363 · parte 363-B</h1>
+    <span class="cabecera-nota">Datos inventados</span>
+  </div>
+  <button class="tema" type="button" aria-label="Cambiar a modo oscuro" title="Modo oscuro"></button>
+</header>
+
+<nav class="recorrido-maqueta" aria-label="Estados de la maqueta">
+  <span class="recorrido-titulo">Recorrido</span>
+  <button type="button" data-ir="1">1 · Carga en dólares</button>
+  <button type="button" data-ir="2">2 · Falta de cotización</button>
+  <button type="button" data-ir="3">3 · Moneda visible</button>
+  <button type="button" data-ir="4">4 · Vender o gastar</button>
+  <button type="button" data-ir="5">5 · Libro que ya tiene pesos</button>
+</nav>
+
+<main class="pagina">
+  <div class="franja-maqueta" data-nota="1" role="note">
+    <p class="franja-rotulo">Nota de la maqueta · Estado 1</p>
+    <p><strong>Carga en dólares.</strong> En la carga manual, la cuenta «Efectivo en otras monedas» (1.1.01.02) está en USD: el renglón lleva importe en dólares y su equivalente en pesos a la cotización elegida. Se muestran tipo, fecha y origen de la cotización (BNA vendedor billete, 18/09/2026, carga manual); el equivalente en pesos se muestra antes de guardar y se vuelve a calcular al registrar. El asiento cuadra en pesos y guarda el importe en USD, la cotización usada y su equivalente; el cálculo lo hace el servidor. Datos inventados: motivo «Venta de salón cobrada en dólares», USD 100,00 a $ 1.040,00 = $ 104.000,00 contra Ventas de salón.</p>
+  </div>
+  <div class="franja-maqueta" data-nota="2" role="note" hidden>
+    <p class="franja-rotulo">Nota de la maqueta · Estado 2</p>
+    <p><strong>Falta la cotización.</strong> Sin cotización para el 18/09/2026 no se registra el movimiento: «Guardar movimiento» queda deshabilitado y los totales en «—». No se completa con el número en dólares ni con una cotización de otro día. Debajo se muestra el formulario de «Cargar cotización» tal como ya existe en la app (primer día): cotización manual BNA vendedor, con coma decimal y hasta seis decimales. Datos inventados: cotización $ 1.040,00.</p>
+  </div>
+  <div class="franja-maqueta" data-nota="3" role="note" hidden>
+    <p class="franja-rotulo">Nota de la maqueta · Estado 3</p>
+    <p><strong>Moneda visible.</strong> La cuenta 1.1.01.02 muestra USD en el Plan de cuentas, en el Libro mayor y en los selectores de cuenta. En el plan, 1.1.01 es «Disponibilidades» y 1.1.01.03 es «Bancos y plataformas». En el mayor, cada fila muestra los dos importes: dólares y pesos. El saldo en pesos es la suma de lo registrado a cada cotización; cambiar la cotización de hoy no mueve los asientos ni los saldos. Las subcuentas de esta cuenta también nacen en USD.</p>
+    <p>En bandeja, importación de planilla, medios de pago, reglas y salida de plata a una persona la cuenta sigue sin ofrecerse porque está en dólares; abajo se dibuja el aviso de Medios de pago con su texto final. El caso de un libro que ya tiene pesos en esta cuenta se muestra en el estado 5.</p>
+  </div>
+  <div class="franja-maqueta" data-nota="4" role="note" hidden>
+    <p class="franja-rotulo">Nota de la maqueta · Estado 4</p>
+    <p><strong>Vender o gastar dólares.</strong> La salida de dólares se frena: vender o pagar con dólares todavía no está disponible. No se muestra cotización ni equivalente, los totales quedan en «—» y «Guardar movimiento» está deshabilitado. Tampoco se pueden pasar los dólares a otra caja ni depositarlos por ahora; si se cargó mal una entrada, se anula y se carga de nuevo. El motivo contable es evitar que queden pesos colgados: si entran USD 100 a $ 1.040 ($ 104.000) y salen a $ 1.100 ($ 110.000), la cuenta quedaría en USD 0 y −$ 6.000. La venta de dólares va en un trabajo aparte; acá no se dibuja.</p>
+  </div>
+  <div class="franja-maqueta" data-nota="5" role="note" hidden>
+    <p class="franja-rotulo">Nota de la maqueta · Estado 5</p>
+    <p><strong>Libro que ya tiene pesos.</strong> Cuando «Efectivo en otras monedas» (1.1.01.02) ya tiene movimientos en pesos, la cuenta queda en pesos y lo ya cargado no cambia ni se convierte. El aviso ofrece crear «Efectivo en dólares»; el botón «Crear cuenta en dólares» solo lo ve la persona dueña del libro. Después quedan las dos cuentas en el plan, cada una con su moneda a la vista: Efectivo en otras monedas · ARS y Efectivo en dólares · USD (código 1.1.01.04 de ejemplo). En la carga manual la moneda sale de la cuenta y no se elige aparte: la cuenta en pesos acepta solo pesos y no pide cotización; la cuenta en dólares acepta solo USD con su cotización. Cada cuenta tiene una sola moneda. Todos los datos son inventados.</p>
+  </div>
+
+  <div class="app-marco">
+    <aside class="menu-lateral">
+      <a class="marca" href="#1" data-ir="1" aria-label="finperz">finperz</a>
+      <button class="menu-lateral-boton" type="button" aria-expanded="false" aria-controls="menu-nav-principal">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-menu"/></svg>
+        <span>Menú</span>
+      </button>
+      <div class="selector-empresa" data-abierto="false">
+        <button class="selector-actual" type="button" aria-expanded="false" aria-controls="selector-lista-empresas">
+          <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+          <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
+          <svg class="ico ico-chebron" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chebron"/></svg>
+        </button>
+        <ul class="selector-lista" id="selector-lista-empresas" aria-label="Elegir empresa" hidden>
+          <li class="selector-lista-titulo">Tus empresas</li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="true">
+              <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Café Ejemplo</strong><small>Gastronomía</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="false">
+              <span class="empresa-logo logo-pan" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-pan"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Panadería Ejemplo</strong><small>Panadería</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+        </ul>
+      </div>
+      <nav class="menu-nav" id="menu-nav-principal" aria-label="Menú de Café Ejemplo"></nav>
+    </aside>
+    <div class="panel-principal">
+
+      <!-- ===== 1 · Carga manual con un renglón en dólares ===== -->
+      <section class="vista" data-vista="1" aria-labelledby="t-1">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Movimientos (libro diario) · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-1">Movimientos del libro</h2>
+          </div>
+        </header>
+
+        <section class="tarjeta" aria-labelledby="titulo-carga-1">
+          <div class="mov-cabecera-bloque">
+            <div>
+              <p class="etiqueta">/ Carga manual :</p>
+              <h3 id="titulo-carga-1">Cargar movimiento a mano</h3>
+            </div>
+            <button class="btn btn-sec btn-chico" type="button" data-en-app="se cierra el formulario">Cerrar formulario</button>
+          </div>
+
+          <form class="mov-form-manual" onsubmit="return false">
+            <div class="mov-campos-cabecera">
+              <div class="campo">
+                <label for="usd-fecha">Fecha</label>
+                <input id="usd-fecha" type="date" value="2026-09-18">
+              </div>
+              <div class="campo">
+                <label for="usd-motivo">Motivo</label>
+                <input id="usd-motivo" type="text" value="Venta de salón cobrada en dólares">
+              </div>
+            </div>
+
+            <div class="mov-renglones">
+              <div class="mov-renglon-grid">
+                <div class="campo">
+                  <label for="usd-cuenta-1">Cuenta (renglón 1)</label>
+                  <select id="usd-cuenta-1">
+                    <option selected>USD · 1.1.01.02 Efectivo en otras monedas</option>
+                    <option>ARS · 1.1.01.01 Efectivo en poder (caja)</option>
+                    <option>ARS · 1.1.01.03 Bancos y plataformas</option>
+                  </select>
+                </div>
+                <div class="campo">
+                  <label for="usd-debe-1">Debe (USD)</label>
+                  <input id="usd-debe-1" type="text" inputMode="decimal" value="100,00">
+                </div>
+                <div class="campo">
+                  <label for="usd-haber-1">Haber (USD)</label>
+                  <input id="usd-haber-1" type="text" inputMode="decimal" value="" placeholder="0,00">
+                </div>
+                <div class="mov-quitar"></div>
+              </div>
+
+              <div class="cuadro-cotizacion" aria-label="Cotización aplicada">
+                <div class="cotizacion-cab">
+                  <p class="label">/ Cotización :</p>
+                  <button class="enlace-boton" type="button" data-en-app="se elige otra cotización para la fecha">Cambiar cotización</button>
+                </div>
+                <div class="cotizacion-linea">
+                  <strong>BNA vendedor billete</strong>
+                  <span>Fecha: 18/09/2026</span>
+                  <span class="cotizacion-origen">Origen: carga manual</span>
+                </div>
+                <div class="equivalente-linea">
+                  <span>100,00 USD × $ 1.040,00</span>
+                  <strong class="equivalente">= $ 104.000,00</strong>
+                </div>
+                <p class="ayuda">El equivalente en pesos se muestra antes de guardar y se vuelve a calcular al registrar. El asiento cuadra en pesos y guarda el importe en USD, la cotización usada y su equivalente.</p>
+              </div>
+
+              <div class="mov-renglon-grid">
+                <div class="campo">
+                  <label for="usd-cuenta-2">Cuenta (renglón 2)</label>
+                  <select id="usd-cuenta-2">
+                    <option selected>4.1.01 Ventas de salón</option>
+                    <option>4.1.02 Ventas por delivery y apps</option>
+                  </select>
+                </div>
+                <div class="campo">
+                  <label for="usd-debe-2">Debe ($)</label>
+                  <input id="usd-debe-2" type="text" inputMode="decimal" value="" placeholder="0,00">
+                </div>
+                <div class="campo">
+                  <label for="usd-haber-2">Haber ($)</label>
+                  <input id="usd-haber-2" type="text" inputMode="decimal" value="104.000,00">
+                </div>
+                <div class="mov-quitar"></div>
+              </div>
+            </div>
+
+            <div class="mov-pie-manual">
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="se agrega otro renglón">Agregar renglón</button>
+              <div class="mov-totales-vivos" aria-live="polite">
+                <span>Debe: <strong class="monto">$ 104.000,00</strong></span>
+                <span>Haber: <strong class="monto">$ 104.000,00</strong></span>
+                <span>Diferencia: <strong class="monto">$ 0,00</strong></span>
+              </div>
+            </div>
+
+            <div class="acciones">
+              <button class="btn btn-ink" type="button" data-en-app="se guarda el movimiento con su cotización">Guardar movimiento</button>
+            </div>
+          </form>
+        </section>
+      </section>
+
+      <!-- ===== 2 · Falta de cotización ===== -->
+      <section class="vista" data-vista="2" hidden aria-labelledby="t-2">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Movimientos (libro diario) · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-2">Movimientos del libro</h2>
+          </div>
+        </header>
+
+        <div class="carga-doble">
+          <section class="tarjeta" aria-labelledby="titulo-carga-2">
+            <div class="mov-cabecera-bloque">
+              <div>
+                <p class="etiqueta">/ Carga manual :</p>
+                <h3 id="titulo-carga-2">Cargar movimiento a mano</h3>
+              </div>
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="se cierra el formulario">Cerrar formulario</button>
+            </div>
+
+            <form class="mov-form-manual" onsubmit="return false">
+              <div class="mov-campos-cabecera">
+                <div class="campo">
+                  <label for="usd-fecha-2">Fecha</label>
+                  <input id="usd-fecha-2" type="date" value="2026-09-18">
+                </div>
+                <div class="campo">
+                  <label for="usd-motivo-2">Motivo</label>
+                  <input id="usd-motivo-2" type="text" value="Venta de salón cobrada en dólares">
+                </div>
+              </div>
+
+              <div class="mov-renglones">
+                <div class="mov-renglon-grid">
+                  <div class="campo">
+                    <label for="usd-cuenta-21">Cuenta (renglón 1)</label>
+                    <select id="usd-cuenta-21">
+                      <option selected>USD · 1.1.01.02 Efectivo en otras monedas</option>
+                      <option>ARS · 1.1.01.01 Efectivo en poder (caja)</option>
+                      <option>ARS · 1.1.01.03 Bancos y plataformas</option>
+                    </select>
+                  </div>
+                  <div class="campo">
+                    <label for="usd-debe-21">Debe (USD)</label>
+                    <input id="usd-debe-21" type="text" inputMode="decimal" value="100,00">
+                  </div>
+                  <div class="campo">
+                    <label for="usd-haber-21">Haber (USD)</label>
+                    <input id="usd-haber-21" type="text" inputMode="decimal" value="" placeholder="0,00">
+                  </div>
+                  <div class="mov-quitar"></div>
+                </div>
+
+                <div class="cuadro-cotizacion cuadro-cotizacion--falta" aria-label="Falta la cotización">
+                  <div class="cotizacion-cab">
+                    <p class="label">/ Cotización :</p>
+                  </div>
+                  <p class="aviso aviso-malo" role="alert"><strong>No hay cotización para el 18/09/2026.</strong> Cargá la cotización de ese día. Sin cotización no se registra el movimiento.</p>
+                  <p class="ayuda">No se completa con el número en dólares ni con una cotización de otro día.</p>
+                  <div class="acciones">
+                    <button class="btn btn-sec btn-chico" type="button" data-en-app="se abre la carga de la cotización para el 18/09/2026">Cargar cotización</button>
+                  </div>
+                </div>
+
+                <div class="mov-renglon-grid">
+                  <div class="campo">
+                    <label for="usd-cuenta-22">Cuenta (renglón 2)</label>
+                    <select id="usd-cuenta-22">
+                      <option selected>4.1.01 Ventas de salón</option>
+                      <option>4.1.02 Ventas por delivery y apps</option>
+                    </select>
+                  </div>
+                  <div class="campo">
+                    <label for="usd-debe-22">Debe ($)</label>
+                    <input id="usd-debe-22" type="text" inputMode="decimal" value="" placeholder="0,00">
+                  </div>
+                  <div class="campo">
+                    <label for="usd-haber-22">Haber ($)</label>
+                    <input id="usd-haber-22" type="text" inputMode="decimal" value="" placeholder="0,00">
+                  </div>
+                  <div class="mov-quitar"></div>
+                </div>
+              </div>
+
+              <div class="mov-pie-manual">
+                <button class="btn btn-sec btn-chico" type="button" data-en-app="se agrega otro renglón">Agregar renglón</button>
+                <div class="mov-totales-vivos" aria-live="polite">
+                  <span>Debe: <strong class="monto">—</strong></span>
+                  <span>Haber: <strong class="monto">—</strong></span>
+                  <span>Diferencia: <strong class="monto">—</strong></span>
+                </div>
+              </div>
+
+              <div class="acciones">
+                <button class="btn btn-ink" type="button" disabled>Guardar movimiento</button>
+                <span class="ayuda">Se habilita cuando haya una cotización para la fecha.</span>
+              </div>
+            </form>
+          </section>
+
+          <section class="tarjeta" aria-label="Cargar cotización manual">
+            <p class="etiqueta">/ Cotización :</p>
+            <div class="cotizacion-manual-form">
+              <div class="campo">
+                <label for="cotizacion-manual-2">Cotización manual del 18/09/2026</label>
+                <input id="cotizacion-manual-2" type="text" inputMode="decimal" class="monto" placeholder="1200,00" value="1040,00">
+                <p class="ayuda">BNA vendedor, con coma decimal y hasta seis decimales.</p>
+              </div>
+              <div class="acciones">
+                <button class="btn btn-sec btn-chico" type="button" data-en-app="se guarda la cotización manual del 18/09/2026 para la fecha">Guardar cotización</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== 3 · Moneda visible en Plan de cuentas, mayor, selectores y aviso ===== -->
+      <section class="vista" data-vista="3" hidden aria-label="Moneda visible en Plan de cuentas, Libro mayor, selectores y aviso de Medios de pago">
+        <div class="muestra-grid">
+          <section class="tarjeta muestra" aria-labelledby="muestra-plan">
+            <p class="etiqueta">/ Configuración · Plan de cuentas :</p>
+            <h3 id="muestra-plan">Plan de cuentas</h3>
+            <div class="plan-rubro">
+              <div class="plan-rubro-cab">
+                <div class="plan-toggle">
+                  <svg class="plan-flecha" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+                  <span class="plan-codigo">1.1.01</span>
+                  <span class="plan-grupo-nombre">Disponibilidades</span>
+                </div>
+              </div>
+              <div class="plan-fila">
+                <span class="plan-codigo">1.1.01.01</span>
+                <span class="plan-nombre">Efectivo en poder (caja)</span>
+                <span class="plan-fila-lado"><span class="plan-marcas"><span class="plan-marca">Del plan base</span><span class="plan-marca">ARS</span></span></span>
+              </div>
+              <div class="plan-fila plan-fila--destacada">
+                <span class="plan-codigo">1.1.01.02</span>
+                <span class="plan-nombre">Efectivo en otras monedas</span>
+                <span class="plan-fila-lado"><span class="plan-marcas"><span class="plan-marca">Del plan base</span><span class="plan-marca plan-marca--moneda">USD</span></span></span>
+              </div>
+              <div class="plan-fila">
+                <span class="plan-codigo">1.1.01.03</span>
+                <span class="plan-nombre">Bancos y plataformas</span>
+                <span class="plan-fila-lado"><span class="plan-marcas"><span class="plan-marca">Del plan base</span><span class="plan-marca">ARS</span></span></span>
+              </div>
+            </div>
+            <dl class="plan-dl">
+              <div><dt>Código</dt><dd>1.1.01.02</dd></div>
+              <div><dt>Tipo</dt><dd>Activo</dd></div>
+              <div><dt>Moneda</dt><dd>USD</dd></div>
+              <div><dt>Origen</dt><dd>Del plan base</dd></div>
+            </dl>
+          </section>
+
+          <section class="tarjeta muestra" aria-labelledby="muestra-mayor">
+            <p class="etiqueta">/ Mayor de una cuenta · Café Ejemplo :</p>
+            <h3 id="muestra-mayor">Efectivo en otras monedas, septiembre 2026</h3>
+            <dl class="plan-dl">
+              <div><dt>Código</dt><dd>1.1.01.02</dd></div>
+              <div><dt>Tipo y moneda</dt><dd>Activo · USD · Activa</dd></div>
+            </dl>
+            <dl class="mayor-dato" aria-label="Resumen del mes">
+              <div><dt>Saldo anterior</dt><dd>USD 0,00 · $ 0,00</dd></div>
+              <div><dt>Debe del mes</dt><dd>USD 100,00 · $ 104.000,00</dd></div>
+              <div><dt>Haber del mes</dt><dd>USD 0,00 · $ 0,00</dd></div>
+              <div><dt>Saldo al cierre</dt><dd>USD 100,00 · $ 104.000,00</dd></div>
+            </dl>
+            <div class="mayor-mov">
+              <strong>18/09 · Venta de salón cobrada en dólares</strong>
+              <span>USD 100,00 · cotización $ 1.040,00 · equivalente $ 104.000,00</span>
+            </div>
+          </section>
+
+          <section class="tarjeta muestra" aria-labelledby="muestra-selector">
+            <p class="etiqueta">/ Carga manual :</p>
+            <h3 id="muestra-selector">Cargar movimiento a mano</h3>
+            <div class="selector-muestra">
+              <label for="muestra-cuenta">Cuenta (renglón 1)</label>
+              <select id="muestra-cuenta">
+                <option>ARS · 1.1.01.01 Efectivo en poder (caja)</option>
+                <option selected>USD · 1.1.01.02 Efectivo en otras monedas</option>
+                <option>ARS · 1.1.01.03 Bancos y plataformas</option>
+              </select>
+            </div>
+          </section>
+
+          <section class="tarjeta muestra" aria-labelledby="muestra-medios">
+            <p class="etiqueta">/ Configuración · Café Ejemplo :</p>
+            <h3 id="muestra-medios">Medios de pago</h3>
+            <p class="ayuda">Asigná adónde va cada medio de pago que aparece al importar y si corresponde a salón o delivery. Queda guardado para este negocio y sirve para cualquier punto de venta.</p>
+            <div class="aviso aviso-info" role="note">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+              <div>
+                <h3>«Efectivo en otras monedas» no se puede elegir acá</h3>
+                <p>La cuenta 1.1.01.02 está en dólares y los medios de pago solo pueden ir a cuentas en pesos. Elegí otra cuenta.</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== 4 · Aviso: no se puede registrar la salida de dólares ===== -->
+      <section class="vista" data-vista="4" hidden aria-labelledby="t-4">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Movimientos (libro diario) · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-4">Movimientos del libro</h2>
+          </div>
+        </header>
+
+        <section class="tarjeta" aria-labelledby="titulo-carga-4">
+          <div class="mov-cabecera-bloque">
+            <div>
+              <p class="etiqueta">/ Carga manual :</p>
+              <h3 id="titulo-carga-4">Cargar movimiento a mano</h3>
+            </div>
+            <button class="btn btn-sec btn-chico" type="button" data-en-app="se cierra el formulario">Cerrar formulario</button>
+          </div>
+
+          <form class="mov-form-manual" onsubmit="return false">
+            <div class="mov-campos-cabecera">
+              <div class="campo">
+                <label for="usd-fecha-4">Fecha</label>
+                <input id="usd-fecha-4" type="date" value="2026-09-20">
+              </div>
+              <div class="campo">
+                <label for="usd-motivo-4">Motivo</label>
+                <input id="usd-motivo-4" type="text" value="Pago de una suscripción de software del exterior">
+              </div>
+            </div>
+
+            <div class="aviso aviso-fuego" role="note" aria-label="Aviso de salida de dólares no disponible">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+              <div>
+                <h3>Todavía no se puede registrar la salida de dólares</h3>
+                <p>Vender o pagar con dólares todavía no está disponible. No lo cargues como si fueran pesos. Tampoco podés pasarlos a otra caja ni depositarlos por ahora. Si cargaste mal una entrada, anulala y cargala de nuevo.</p>
+              </div>
+            </div>
+
+            <div class="mov-renglones">
+              <div class="mov-renglon-grid">
+                <div class="campo">
+                  <label for="usd-cuenta-41">Cuenta (renglón 1)</label>
+                  <select id="usd-cuenta-41">
+                    <option selected>5.3.11 Software y suscripciones</option>
+                    <option>5.3.01 Alquiler</option>
+                    <option>5.3.07 Gastos varios</option>
+                  </select>
+                </div>
+                <div class="campo">
+                  <label for="usd-debe-41">Debe ($)</label>
+                  <input id="usd-debe-41" type="text" inputMode="decimal" value="" placeholder="0,00">
+                </div>
+                <div class="campo">
+                  <label for="usd-haber-41">Haber ($)</label>
+                  <input id="usd-haber-41" type="text" inputMode="decimal" value="" placeholder="0,00">
+                </div>
+                <div class="mov-quitar"></div>
+              </div>
+
+              <div class="mov-renglon-grid">
+                <div class="campo">
+                  <label for="usd-cuenta-42">Cuenta (renglón 2)</label>
+                  <select id="usd-cuenta-42">
+                    <option selected>USD · 1.1.01.02 Efectivo en otras monedas</option>
+                    <option>ARS · 1.1.01.01 Efectivo en poder (caja)</option>
+                    <option>ARS · 1.1.01.03 Bancos y plataformas</option>
+                  </select>
+                </div>
+                <div class="campo">
+                  <label for="usd-debe-42">Debe (USD)</label>
+                  <input id="usd-debe-42" type="text" inputMode="decimal" value="" placeholder="0,00">
+                </div>
+                <div class="campo">
+                  <label for="usd-haber-42">Haber (USD)</label>
+                  <input id="usd-haber-42" type="text" inputMode="decimal" value="10,00">
+                </div>
+                <div class="mov-quitar"></div>
+              </div>
+            </div>
+
+            <div class="mov-pie-manual">
+              <button class="btn btn-sec btn-chico" type="button" data-en-app="se agrega otro renglón">Agregar renglón</button>
+              <div class="mov-totales-vivos" aria-live="polite">
+                <span>Debe: <strong class="monto">—</strong></span>
+                <span>Haber: <strong class="monto">—</strong></span>
+                <span>Diferencia: <strong class="monto">—</strong></span>
+              </div>
+            </div>
+
+            <div class="acciones">
+              <button class="btn btn-ink" type="button" disabled>Guardar movimiento</button>
+              <span class="ayuda">Se habilita cuando vender o pagar con dólares esté disponible.</span>
+            </div>
+          </form>
+        </section>
+      </section>
+
+      <!-- ===== 5 · Libro que ya tiene pesos en «Efectivo en otras monedas» ===== -->
+      <section class="vista" data-vista="5" hidden aria-label="Libro que ya tiene pesos en Efectivo en otras monedas">
+        <section class="tarjeta" aria-labelledby="aviso-pesos-5">
+          <p class="etiqueta">/ Configuración · Plan de cuentas :</p>
+          <h3 id="aviso-pesos-5">Plan de cuentas</h3>
+          <div class="aviso aviso-fuego" role="note">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+            <div>
+              <p><strong>"Efectivo en otras monedas"</strong> ya tiene movimientos en pesos, así que queda en pesos. Para tus dólares, creá la cuenta <strong>"Efectivo en dólares"</strong>.</p>
+              <p class="ayuda">Lo ya cargado no cambia.</p>
+              <div class="acciones">
+                <button class="btn btn-fuego btn-chico" type="button" data-en-app="se crea la cuenta Efectivo en dólares">Crear cuenta en dólares</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="muestra-grid">
+          <section class="tarjeta muestra muestra--ancha" aria-labelledby="plan-pesos-5">
+            <p class="etiqueta">/ Configuración · Plan de cuentas :</p>
+            <h3 id="plan-pesos-5">Plan de cuentas</h3>
+            <div class="plan-rubro">
+              <div class="plan-rubro-cab">
+                <div class="plan-toggle">
+                  <svg class="plan-flecha" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+                  <span class="plan-codigo">1.1.01</span>
+                  <span class="plan-grupo-nombre">Disponibilidades</span>
+                </div>
+              </div>
+              <div class="plan-fila">
+                <span class="plan-codigo">1.1.01.01</span>
+                <span class="plan-nombre">Efectivo en poder (caja)</span>
+                <span class="plan-fila-lado"><span class="plan-marcas"><span class="plan-marca">Del plan base</span><span class="plan-marca">ARS</span></span></span>
+              </div>
+              <div class="plan-fila">
+                <span class="plan-codigo">1.1.01.02</span>
+                <span class="plan-nombre">Efectivo en otras monedas</span>
+                <span class="plan-fila-lado"><span class="plan-marcas"><span class="plan-marca">Del plan base</span><span class="plan-marca">ARS</span></span></span>
+              </div>
+              <div class="plan-fila">
+                <span class="plan-codigo">1.1.01.03</span>
+                <span class="plan-nombre">Bancos y plataformas</span>
+                <span class="plan-fila-lado"><span class="plan-marcas"><span class="plan-marca">Del plan base</span><span class="plan-marca">ARS</span></span></span>
+              </div>
+              <div class="plan-fila plan-fila--destacada">
+                <span class="plan-codigo">1.1.01.04</span>
+                <span class="plan-nombre">Efectivo en dólares</span>
+                <span class="plan-fila-lado"><span class="plan-marcas"><span class="plan-marca">Propia de este libro</span><span class="plan-marca plan-marca--moneda">USD</span></span></span>
+              </div>
+            </div>
+            <dl class="plan-dl">
+              <div><dt>Cuenta en pesos</dt><dd>Efectivo en otras monedas · ARS</dd></div>
+              <div><dt>Cuenta en dólares</dt><dd>Efectivo en dólares · USD</dd></div>
+            </dl>
+          </section>
+
+          <section class="tarjeta muestra" aria-labelledby="carga-pesos-5">
+            <p class="etiqueta">/ Carga manual :</p>
+            <h3 id="carga-pesos-5">Cargar movimiento a mano</h3>
+            <div class="campo">
+              <label for="carga-pesos-cuenta">Cuenta (renglón 1)</label>
+              <select id="carga-pesos-cuenta">
+                <option selected>ARS · 1.1.01.02 Efectivo en otras monedas</option>
+                <option>USD · 1.1.01.04 Efectivo en dólares</option>
+              </select>
+            </div>
+            <div class="dos-campos">
+              <div class="campo">
+                <label for="carga-pesos-debe">Debe ($)</label>
+                <input id="carga-pesos-debe" type="text" inputMode="decimal" value="50.000,00">
+              </div>
+              <div class="campo">
+                <label for="carga-pesos-haber">Haber ($)</label>
+                <input id="carga-pesos-haber" type="text" inputMode="decimal" value="" placeholder="0,00">
+              </div>
+            </div>
+          </section>
+
+          <section class="tarjeta muestra" aria-labelledby="carga-dolares-5">
+            <p class="etiqueta">/ Carga manual :</p>
+            <h3 id="carga-dolares-5">Cargar movimiento a mano</h3>
+            <div class="campo">
+              <label for="carga-dolares-cuenta">Cuenta (renglón 1)</label>
+              <select id="carga-dolares-cuenta">
+                <option>ARS · 1.1.01.02 Efectivo en otras monedas</option>
+                <option selected>USD · 1.1.01.04 Efectivo en dólares</option>
+              </select>
+            </div>
+            <div class="dos-campos">
+              <div class="campo">
+                <label for="carga-dolares-debe">Debe (USD)</label>
+                <input id="carga-dolares-debe" type="text" inputMode="decimal" value="100,00">
+              </div>
+              <div class="campo">
+                <label for="carga-dolares-haber">Haber (USD)</label>
+                <input id="carga-dolares-haber" type="text" inputMode="decimal" value="" placeholder="0,00">
+              </div>
+            </div>
+            <div class="cuadro-cotizacion" aria-label="Cotización aplicada">
+              <div class="cotizacion-cab">
+                <p class="label">/ Cotización :</p>
+              </div>
+              <div class="cotizacion-linea">
+                <strong>BNA vendedor billete</strong>
+                <span>Fecha: 18/09/2026</span>
+                <span class="cotizacion-origen">Origen: carga manual</span>
+              </div>
+              <div class="equivalente-linea">
+                <span>100,00 USD × $ 1.040,00</span>
+                <strong class="equivalente">= $ 104.000,00</strong>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</main>
+
+<p class="nota-maqueta" id="nota-maqueta" role="status" aria-live="polite"></p>
+
+</body>
+</html>

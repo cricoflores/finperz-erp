@@ -386,6 +386,7 @@ const datosComando = {
   }),
   emitir_invitaciones: z.strictObject({ sujeto_id: identificador }),
   abrir_libro: datosApertura,
+  corregir_descalce_espejo: z.strictObject({ libro_id: identificador, huella: z.string().regex(/^[0-9a-f]{64}$/) }),
   adelantar_fecha_arranque: datosAdelantarInicio,
   fijar_fecha_arranque: z.strictObject({
     libro_id: identificador, fecha_arranque: z.iso.date(), confirma_condicion_desde_arranque: confirmaCondicion,
@@ -450,7 +451,25 @@ const datosComando = {
       saldo_centavos: z.string().regex(/^-?\d{1,18}$/).nullable(),
     })).min(1).max(5000),
   }),
-  descartar_propina_mp: z.strictObject({ libro_id: identificador, propuesta_id: identificador }),
+  descartar_propina_mp: z.strictObject({
+    libro_id: identificador, propuesta_id: identificador,
+    respuesta: z.enum(['era_venta', 'era_otra_cosa', 'no_se']),
+    cuenta_id: identificador.optional(),
+  }).superRefine((datos, ctx) => {
+    if (datos.respuesta === 'era_otra_cosa' && !datos.cuenta_id) {
+      ctx.addIssue({ code: 'custom', path: ['cuenta_id'], message: 'elegí la cuenta a la que corresponde' });
+    }
+    if (datos.respuesta !== 'era_otra_cosa' && datos.cuenta_id) {
+      ctx.addIssue({ code: 'custom', path: ['cuenta_id'], message: 'solo se indica cuando era otra cosa' });
+    }
+  }),
+  confirmar_lote_propinas_mp: z.strictObject({
+    libro_id: identificador,
+    movimientos: z.array(identificador).min(1).max(500),
+    huella: z.string().regex(/^[0-9a-f]{32}$/, 'tiene que ser la huella del grupo que se mostró'),
+  }).refine((datos) => new Set(datos.movimientos).size === datos.movimientos.length, {
+    path: ['movimientos'], message: 'no repitas una propina',
+  }),
   importar_ventas_mp: z.strictObject({
     libro_id: identificador,
     billetera_id: identificador,
@@ -708,19 +727,21 @@ function traducirErrorDb(
     if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'importar_creditos_mp'
       || comando === 'importar_fudo' || comando === 'configurar_medio_pago' || comando === 'configurar_billetera_mp'
       || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro' || comando === 'adelantar_fecha_arranque'
+      || comando === 'corregir_descalce_espejo'
       || comando === 'fijar_fecha_arranque' || comando === 'importar_productos_fudo'
       || comando === 'costear_venta_fudo' || comando === 'importar_ventas_mp' || comando === 'fijar_tolerancia_desvio_mp'
       || comando === 'guardar_tablero_inicio' || comando === 'guardar_menu_empresa'
       || comando === 'guardar_y_confirmar_lote_planilla'
       || comando === 'crear_sucursal' || comando === 'actualizar_sucursal' || comando === 'crear_turno' || comando === 'actualizar_turno' || comando === 'configurar_mapeo_caja_fudo'
-      || comando === 'confirmar_resumenes_ventas_fudo_lote' || comando === 'confirmar_lote_fudo'
+      || comando === 'confirmar_resumenes_ventas_fudo_lote' || comando === 'confirmar_lote_fudo' || comando === 'confirmar_lote_propinas_mp'
       || comando === 'resolver_propinas_mp'
       || comando === 'registrar_arqueo_caja' || comando === 'importar_planilla' || comando === 'confirmar_lote_planilla'
       || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
     if (comando === 'reclasificar_dimension_renglon') throw new ErrorOperacion('no_encontrado', 'No se encontró el renglón en el libro.');
-    if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas' || comando === 'descartar_propuesta_planilla') {
+    if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas' || comando === 'descartar_propuesta_planilla'
+      || comando === 'descartar_propina_mp') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró la propuesta en el libro.');
     }
     const entidad = comando === 'cambiar_permisos_contador' ? 'la membresía'
@@ -2942,6 +2963,36 @@ export function previsualizarCambioInicio(usuario: ActorOperacion, contenido: un
   }).catch((error: unknown) => traducirErrorDb(error, 'adelantar_fecha_arranque'));
 }
 
+export type DescalceEspejo = {
+  libro_id: string; puede_corregir: boolean; mensaje: string;
+  /** Lo que se mira es lo que se confirma: va tal cual en `corregir_descalce_espejo`. */
+  huella: string;
+  cuentas: {
+    rol: 'inversion_negocios' | 'prestamos_a_negocios' | 'deudas_con_negocios'; concepto: 'inversión' | 'préstamo' | 'deuda'; cuenta: string;
+    antes_centavos: string; despues_centavos: string; diferencia_centavos: string; fecha: string; causa: 'A' | 'B' | 'C'; se_puede_corregir: boolean;
+  }[];
+};
+
+/** Lo que responde `corregir_descalce_espejo`. Cada respuesta queda guardada con su clave: para confirmar de nuevo hace falta otra. */
+export type RespuestaCorregirDescalce =
+  /** No había nada que corregir. */
+  | DescalceEspejo & { estado: 'ya_coincide' }
+  /** No se escribió nada: trae lo que hay ahora, con la huella para volver a confirmar. */
+  | DescalceEspejo & { estado: 'cambio' }
+  | { estado: 'corregido'; libro_id: string; mis_finanzas: {
+    concepto: DescalceEspejo['cuentas'][number]['concepto']; antes_centavos: string; despues_centavos: string; fecha: string | null; asiento_id: string | null;
+  }[] };
+
+/** Por qué «Mis finanzas» no coincide con el negocio. Solo lee, y solo para la persona titular. */
+export function consultarDescalceEspejo(usuario: ActorOperacion, libro: string) {
+  const libroId = validar(identificador, libro, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [{ descalce }] } = await sql<{ descalce: DescalceEspejo }>`
+      select public.consultar_descalce_espejo(${libroId}::uuid) as descalce`.execute(tx);
+    return descalce;
+  }).catch((error: unknown) => traducirErrorDb(error, 'corregir_descalce_espejo'));
+}
+
 function avisoNodoMapaSinCuenta(
   n: { canal: string; nombre: string; codigo_sin_resolver: string },
   libroAbierto: boolean,
@@ -3309,6 +3360,35 @@ export function listarMovimientosMp(usuario: ActorOperacion, id: string) {
       order by fecha, id
     `.execute(tx);
     return resultado.rows;
+  });
+}
+
+export type LotePropinasMp = Readonly<{
+  elegibles: {
+    propuesta_id: string; movimiento_id: string; operacion_mp_id: string; fecha: string;
+    importe_centavos: string; concepto: string; contrapartida_id: string; venta_pasarela_id: string;
+  }[];
+  cantidad: number;
+  total_centavos: string;
+  fuera: {
+    propuesta_id: string | null; movimiento_id: string; operacion_mp_id: string; fecha: string;
+    importe_centavos: string; motivo: string;
+  }[];
+  huella: string;
+}>;
+
+export function consultarLotePropinasMp(usuario: ActorOperacion, id: string): Promise<LotePropinasMp> {
+  const libroId = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const resultado = await sql<{ lote: LotePropinasMp }>`
+      select public.consultar_lote_propinas_mp(${libroId}::uuid) as lote
+    `.execute(tx);
+    return resultado.rows[0].lote;
+  }).catch((error) => {
+    if (error instanceof Error && 'code' in error && error.code === 'P0002') {
+      throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    }
+    throw error;
   });
 }
 
