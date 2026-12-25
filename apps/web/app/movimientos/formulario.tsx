@@ -268,7 +268,8 @@ export function FormularioMovimientoManual({
       <div className="campo">
         <label htmlFor="cotizacion-manual-fecha">Cotización manual del {fechaCorta(fecha)}</label>
         <input id="cotizacion-manual-fecha" type="text" inputMode="decimal" placeholder="1200,00" value={tasaManual}
-          onChange={(e) => setTasaManual(e.target.value)} />
+          onChange={(e) => setTasaManual(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void guardarCotizacion(); } }} />
         <p className="ayuda">BNA vendedor, con coma decimal y hasta seis decimales.</p>
       </div>
       <button type="button" className="boton boton--secundario boton--chico"
@@ -428,7 +429,7 @@ export function FormularioMovimientoManual({
           {mesCerrado && <p className="aviso aviso--alerta" role="alert">{mesCapital(mesFecha)} está cerrado: no acepta movimientos ni cambios de sucursal o turno. Elegí una fecha de un mes abierto.</p>}
 
           {haySalidaBloqueada && (
-            <div className="aviso aviso--alerta" role="note" aria-label="Salida de dólares no disponible">
+            <div className="aviso aviso--alerta" role="alert" aria-label="Salida de dólares no disponible">
               <strong>Todavía no se puede registrar la salida de dólares</strong>
               <p>
                 Vender o pagar con dólares todavía no está disponible. No lo cargues como si fueran pesos. Tampoco podés
@@ -563,7 +564,7 @@ export function FormularioMovimientoManual({
                     </p>
                     {cambiandoCotizacion && (
                       <div className="mov-cotizacion-cambio" aria-label="Cambiar cotización del día">
-                        {errorCotizacion && <p className="ayuda" role="status">{errorCotizacion}</p>}
+                        {errorCotizacion && <p className="ayuda" role="alert">{errorCotizacion}</p>}
                         {formularioCotizacionManual}
                         <button type="button" className="enlace" onClick={cerrarCambioCotizacion} disabled={guardandoCotizacion}>Cancelar</button>
                       </div>
@@ -574,7 +575,7 @@ export function FormularioMovimientoManual({
                     <p className="aviso aviso--alerta" role="alert">
                       <strong>No hay cotización para el {fechaCorta(fecha)}.</strong> Cargá la cotización de ese día. Sin cotización no se registra el movimiento.
                     </p>
-                    {errorCotizacion && <p className="ayuda" role="status">{errorCotizacion}</p>}
+                    {errorCotizacion && <p className="ayuda" role="alert">{errorCotizacion}</p>}
                     <p className="ayuda">No se completa con el número en dólares ni con una cotización de otro día.</p>
                     {formularioCotizacionManual}
                   </>

@@ -1,20 +1,19 @@
 // #371 · Pantallas de efectivo en dólares: carga con cotización, moneda visible, avisos y salida frenada.
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { conPostgres } from '../../packages/db/test/postgres';
 import { completarIngreso, tokenDePrueba } from './ayudas';
 
 test.use({ locale: 'es-AR' });
 
 type Cuenta = { id: string; codigo: string; nombre: string; moneda: string | null; padre_id: string | null };
-const capturas = '/var/lib/openbot/OpenBot/Shared/capturas-erp/371';
 
-async function capturarAmbos(page: Page, nombre: string) {
+async function capturarAmbos(page: Page, info: TestInfo, nombre: string) {
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: `${capturas}/${nombre}-390.png`, animations: 'disabled', fullPage: true });
+  await page.screenshot({ path: info.outputPath(`${nombre}-390.png`), animations: 'disabled', fullPage: true });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.screenshot({ path: `${capturas}/${nombre}-1280.png`, animations: 'disabled', fullPage: true });
+  await page.screenshot({ path: info.outputPath(`${nombre}-1280.png`), animations: 'disabled', fullPage: true });
 }
 
 async function preparar(page: Page) {
@@ -49,7 +48,7 @@ async function preparar(page: Page) {
   return { ...negocio, headers, api: `/api/v1/libros/${negocio.libro_id}`, porCodigo };
 }
 
-test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el plan, aviso en medios de pago y salida frenada', async ({ page }) => {
+test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el plan, aviso en medios de pago y salida frenada', async ({ page }, info) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1280, height: 900 });
   const b = await preparar(page);
@@ -70,7 +69,7 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   await expect(form.getByRole('alert')).toContainText('No hay cotización para el 18/11/2026.');
   await expect(form.locator('.mov-totales-vivos')).toContainText('Debe: —');
   await expect(form.getByRole('button', { name: 'Guardar movimiento', exact: true })).toBeDisabled();
-  await capturarAmbos(page, 'movimientos-falta-cotizacion');
+  await capturarAmbos(page, info, 'movimientos-falta-cotizacion');
 
   // Carga manual de la cotización del día y equivalente antes de guardar.
   await form.locator('#cotizacion-manual-fecha').fill('1040,00');
@@ -85,17 +84,22 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   await form.locator('#cuenta-2').selectOption(ventas.id);
   await form.locator('#haber-2').fill('104000,00');
   await expect(form.locator('.mov-totales-vivos')).toContainText('Diferencia: $ 0,00');
-  await capturarAmbos(page, 'movimientos-carga-usd');
+  await capturarAmbos(page, info, 'movimientos-carga-usd');
 
   // Cambiar cotización: reutiliza el formulario manual del día y guarda una revisión para la fecha.
   await cotizacion.getByRole('button', { name: 'Cambiar cotización', exact: true }).click();
   const cambio = cotizacion.locator('[aria-label="Cambiar cotización del día"]');
   await expect(cambio.locator('#cotizacion-manual-fecha')).toHaveValue('1040,00');
   await cambio.locator('#cotizacion-manual-fecha').fill('1050,00');
-  await capturarAmbos(page, 'movimientos-cambiar-cotizacion');
-  await cambio.getByRole('button', { name: 'Guardar cotización', exact: true }).click();
+  await capturarAmbos(page, info, 'movimientos-cambiar-cotizacion');
+  // Enter en el campo guarda la cotización y no envía el movimiento con la cotización vieja.
+  await cambio.locator('#cotizacion-manual-fecha').press('Enter');
   await expect(cotizacion).toContainText('$ 1.050,00');
   await expect(cotizacion).toContainText('= $ 105.000,00');
+  await expect(page.getByRole('heading', { name: 'Venta de salón cobrada en dólares' })).toHaveCount(0);
+  expect((await conPostgres((bd) => bd<{ cantidad: number }[]>`
+    select count(*)::int as cantidad from public.asientos
+    where libro_id = ${b.libro_id} and motivo = 'Venta de salón cobrada en dólares'`))[0].cantidad).toBe(0);
   await expect(cotizacion.getByRole('button', { name: 'Cambiar cotización', exact: true })).toBeVisible();
   await cotizacion.getByRole('button', { name: 'Cambiar cotización', exact: true }).click();
   await cambio.locator('#cotizacion-manual-fecha').fill('1040,00');
@@ -105,6 +109,7 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
 
   await form.getByRole('button', { name: 'Guardar movimiento', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Venta de salón cobrada en dólares' })).toBeVisible();
+  const urlAsiento = page.url();
   const renglonesAsiento = page.getByRole('table', { name: 'Renglones del asiento' });
   await expect(renglonesAsiento.locator('.mov-renglon-moneda')).toContainText('USD 100,00');
   await expect(renglonesAsiento.locator('.mov-renglon-moneda')).toContainText('cotización $ 1.040,00');
@@ -124,16 +129,42 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   await form.locator('#cuenta-2').selectOption(dolares.id);
   await expect(form.locator('label[for="haber-2"]')).toHaveText('Haber (USD)');
   await form.locator('#haber-2').fill('10,00');
-  const avisoSalida = form.getByRole('note', { name: 'Salida de dólares no disponible' });
+  const avisoSalida = form.getByRole('alert', { name: 'Salida de dólares no disponible' });
   await expect(avisoSalida).toContainText('Todavía no se puede registrar la salida de dólares');
   await expect(avisoSalida).toContainText('No lo cargues como si fueran pesos.');
   await expect(form.locator('.mov-totales-vivos')).toContainText('Debe: —');
   await expect(form.getByRole('button', { name: 'Guardar movimiento', exact: true })).toBeDisabled();
   await expect(form.locator('.mov-cotizacion')).toHaveCount(0);
-  await capturarAmbos(page, 'movimientos-salida-frenada');
+  await capturarAmbos(page, info, 'movimientos-salida-frenada');
   await form.locator('#haber-2').fill('0,00');
   await expect(avisoSalida).toHaveCount(0);
   await expect(form.locator('.mov-cotizacion')).toContainText('BNA vendedor');
+
+  // Cambiar la cotización del día después de registrar: el asiento y el mayor conservan los pesos originales.
+  await form.locator('.mov-cotizacion').getByRole('button', { name: 'Cambiar cotización', exact: true }).click();
+  const cambioPosterior = form.locator('[aria-label="Cambiar cotización del día"]');
+  await cambioPosterior.locator('#cotizacion-manual-fecha').fill('1100,00');
+  await cambioPosterior.locator('#cotizacion-manual-fecha').press('Enter');
+  await expect(cambioPosterior).toHaveCount(0);
+  await expect(form.locator('.mov-cotizacion').getByRole('button', { name: 'Cambiar cotización', exact: true })).toBeVisible();
+  const vigente = await conPostgres((bd) => bd<{ valor: string }[]>`
+    select valor_millonesimas::text as valor from public.cotizaciones
+    where sujeto_id = ${b.sujeto_id} and fecha = '2026-11-18' order by id desc limit 1`);
+  expect(vigente[0]?.valor).toBe('1100000000');
+  expect((await conPostgres((bd) => bd<{ cantidad: number }[]>`
+    select count(*)::int as cantidad from public.asientos
+    where libro_id = ${b.libro_id} and motivo = 'Venta de salón cobrada en dólares'`))[0].cantidad).toBe(1);
+  await page.goto(urlAsiento);
+  const renglonesDespues = page.getByRole('table', { name: 'Renglones del asiento' });
+  await expect(renglonesDespues).toContainText('$ 104.000,00');
+  await expect(renglonesDespues.locator('.mov-renglon-moneda')).toContainText('USD 100,00');
+  await expect(renglonesDespues.locator('.mov-renglon-moneda')).toContainText('cotización $ 1.040,00');
+  const filasDespues = await conPostgres((bd) => bd<{ moneda: string; debe: string; haber: string; original: string | null; tasa: string | null }[]>`
+    select r.moneda, r.debe::text as debe, r.haber::text as haber, r.importe_original::text as original,
+      r.cotizacion_millonesimas::text as tasa
+    from public.renglones r join public.asientos a on a.id = r.asiento_id
+    where a.libro_id = ${b.libro_id} and a.motivo = 'Venta de salón cobrada en dólares' order by r.orden`);
+  expect(filasDespues).toEqual(filas);
 
   // Estado 3: Libro mayor con dólares y pesos, cotización y moneda en el selector.
   await page.goto(`/mayor?libro=${b.libro_id}&cuenta=${dolares.id}&mes=2026-11`);
@@ -153,7 +184,7 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   await expect(tablaMayor.locator('.mayor-monto-pesos', { hasText: '$ 104.000,00' })).not.toHaveCount(0);
   await expect(tablaMayor.locator('.mayor-monto-doble').first()).toBeVisible();
   expect(await page.locator('.mayor-monto-doble').first().evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('nowrap');
-  await capturarAmbos(page, 'mayor-usd');
+  await capturarAmbos(page, info, 'mayor-usd');
 
   // Mayor en celular: la tabla queda dentro de su recuadro y la página no se corre de costado.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -189,10 +220,10 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   await expect(avisoMedios).toContainText('La cuenta 1.1.01.02 está en dólares y los medios de pago solo pueden ir a cuentas en pesos. Elegí otra cuenta.');
   await expect(page.locator('main')).not.toContainText('Medios de pago');
   await expect(page.locator('#nuevo-destino option', { hasText: '1.1.01.02' })).toHaveCount(0);
-  await capturarAmbos(page, 'medios-pago-aviso');
+  await capturarAmbos(page, info, 'medios-pago-aviso');
 });
 
-test('2 · libro que quedó en pesos: el aviso sigue el motivo real, crea «Efectivo en dólares» y muestra las dos monedas', async ({ page }) => {
+test('2 · libro que quedó en pesos: el aviso sigue el motivo real, crea «Efectivo en dólares» y muestra las dos monedas', async ({ page }, info) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 900 });
   const b = await preparar(page);
@@ -221,7 +252,7 @@ test('2 · libro que quedó en pesos: el aviso sigue el motivo real, crea «Efec
   await expect(aviso).toContainText('"Efectivo en otras monedas" ya tiene movimientos en pesos, así que queda en pesos.');
   await expect(aviso).toContainText('Para tus dólares, creá la cuenta "Efectivo en dólares".');
   await expect(aviso).toContainText('Lo ya cargado no cambia.');
-  await capturarAmbos(page, 'plan-aviso-pesos');
+  await capturarAmbos(page, info, 'plan-aviso-pesos');
 
   await aviso.getByRole('button', { name: 'Crear cuenta en dólares', exact: true }).click();
   await expect(page.locator('.plan-resumen')).toContainText('Cuenta creada:');
@@ -232,5 +263,5 @@ test('2 · libro que quedó en pesos: el aviso sigue el motivo real, crea «Efec
   expect(nueva).toMatchObject({ moneda: 'USD', padre_id: dolares.padre_id });
   await expect(page.getByRole('button', { name: 'Ver detalle de 1.1.01.02 Efectivo en otras monedas' })).toContainText('ARS');
   await expect(page.getByRole('button', { name: `Ver detalle de ${nueva!.codigo} Efectivo en dólares` })).toContainText('USD');
-  await capturarAmbos(page, 'plan-dos-cuentas');
+  await capturarAmbos(page, info, 'plan-dos-cuentas');
 });
