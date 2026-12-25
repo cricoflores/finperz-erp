@@ -512,7 +512,18 @@ const datosComando = {
     propuesta_id: identificador,
     motivo: textoCorto(300).optional(),
   }),
-  confirmar_resumen_ventas_fudo: z.strictObject({ libro_id: identificador, fecha: z.iso.date() }),
+  // #367: con la huella no se confirma otra cosa que lo que se vio; con el desvío, la persona dice cuál acepta. De a un día.
+  confirmar_resumen_ventas_fudo: z.strictObject({
+    libro_id: identificador, fecha: z.iso.date(),
+    huella_esperada: z.string().regex(/^[0-9a-f]{32}$/, 'tiene que ser la huella del día que se mostró').optional(),
+    desvios_aceptados: z.array(z.strictObject({
+      billetera_id: identificador, diferencia_centavos: z.string().regex(/^-?\d{1,18}$/, 'tiene que ser la diferencia que se mostró'),
+    })).min(1).max(100).optional(),
+  }),
+  resolver_propinas_mp: z.strictObject({
+    libro_id: identificador, ventas: z.array(identificador).min(1).max(500), respuesta: z.enum(['si', 'no', 'no_se']),
+    huella_esperada: z.string().regex(/^[0-9a-f]{32}$/, 'tiene que ser la huella de las ventas que se mostraron'),
+  }),
   confirmar_resumenes_ventas_fudo_lote: z.strictObject({
     libro_id: identificador, mes: mesContable,
     huella_esperada: z.string().regex(/^[0-9a-f]{32}$/, 'tiene que ser la huella del lote que se mostró').optional(),
@@ -679,6 +690,7 @@ function traducirErrorDb(
     'descartar_anulacion_consumo_interno_solo_persona', 'ventas_mp_solo_persona', 'movimientos_mp_solo_persona', 'tolerancia_desvio_mp_solo_persona',
     'agentes_gestion_persona', 'permiso_agente_solo_dueno', 'agente_rotar_solo_titular', 'resumen_agente_no_coincide',
     'resumen_agente_otro_sujeto', 'resumen_sin_permiso_agente', 'propuesta_sin_permiso_agente', 'resumen_reversa_solo_persona',
+    'desvio_solo_persona', 'propinas_fudo_solo_persona',
   ].includes(String(restriccion))) {
     throw new ErrorOperacion('prohibido', mensaje);
   }
@@ -724,6 +736,7 @@ function traducirErrorDb(
       || comando === 'guardar_y_confirmar_lote_planilla'
       || comando === 'crear_sucursal' || comando === 'actualizar_sucursal' || comando === 'crear_turno' || comando === 'actualizar_turno' || comando === 'configurar_mapeo_caja_fudo'
       || comando === 'confirmar_resumenes_ventas_fudo_lote' || comando === 'confirmar_lote_fudo' || comando === 'confirmar_lote_propinas_mp'
+      || comando === 'resolver_propinas_mp'
       || comando === 'registrar_arqueo_caja' || comando === 'importar_planilla' || comando === 'confirmar_lote_planilla'
       || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
@@ -2753,7 +2766,7 @@ export async function revertirResumenVentasFudo(usuario: ActorOperacion, clave: 
   const { asiento_id, fecha, motivo: motivoReversa = null, segundo_factor } = validar(datosRevertirResumen, entrada);
   return gestionConSegundoFactor(usuario, idempotencia,
     { operacion: 'revertir_resumen_ventas_fudo', clave: idempotencia, asiento_id, fecha, motivo: motivoReversa },
-    { asiento_id, fecha, motivo: motivoReversa }, segundo_factor, 'el resumen confirmado por un agente');
+    { asiento_id, fecha, motivo: motivoReversa }, segundo_factor, 'el resumen de ventas');
 }
 
 export async function darBajaAgente(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
@@ -2980,7 +2993,7 @@ export type RespuestaCorregirDescalce =
   /** No se escribió nada: trae lo que hay ahora, con la huella para volver a confirmar. */
   | DescalceEspejo & { estado: 'cambio' }
   | { estado: 'corregido'; libro_id: string; mis_finanzas: {
-    concepto: DescalceEspejo['cuentas'][number]['concepto']; antes_centavos: string; despues_centavos: string; fecha: string | null; asiento_id: string | null;
+    concepto: DescalceEspejo['cuentas'][number]['concepto']; cuenta: string; antes_centavos: string; despues_centavos: string; fecha: string | null; asiento_id: string | null;
   }[] };
 
 /** Por qué «Mis finanzas» no coincide con el negocio. Solo lee, y solo para la persona titular. */
@@ -3563,7 +3576,8 @@ type TotalMedioFudo = {
 };
 export type AlcanceDiasFudo = {
   mes: string;
-  dias: { fecha: string; ventas: number; en_revision: number; total_centavos: string; propinas_centavos: string;
+  dias: { fecha: string; ventas: number; en_revision: number; en_revision_centavos: string;
+    desvios: { billetera_id: string; billetera: string; canal: 'mp' | 'delivery'; diferencia_centavos: string }[]; total_centavos: string; propinas_centavos: string;
     medios: TotalMedioFudo[]; listo: boolean; motivos: MotivoFrenoFudo[]; genera_asiento: boolean }[];
   conjunto: { dias: number; ventas: number; asientos: number; total_centavos: string; propinas_centavos: string;
     medios: TotalMedioFudo[]; canales: { canal: 'salon' | 'delivery' | null; total_centavos: string }[] };
@@ -3581,6 +3595,32 @@ export function consultarAlcanceDiasFudo(
   return comoUsuario(usuario, async (tx) => (await sql<{ alcance: AlcanceDiasFudo }>`
     select public.consultar_alcance_lote_fudo(${libroId}::uuid, ${`${periodo}-01`}::date, ${elegidos}::text::date[]) as alcance
   `.execute(tx)).rows[0].alcance).catch(errorDeLote);
+}
+
+export type PropinasFudo = {
+  cantidad: number; propinas_centavos: string; huella: string;
+  ventas: { id: string; fecha: string; linea: number; concepto: string; importe_centavos: string; propina_centavos: string }[];
+};
+
+/** Propinas de Fudo cobradas por Mercado Pago que se pueden responder juntas; con `ventas`, solo esas y la huella para `resolver_propinas_mp`. */
+export function consultarPropinasFudo(usuario: ActorOperacion, libro: string, ventas?: string[]): Promise<PropinasFudo> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const elegidas = ventas === undefined ? null : `{${validar(z.array(identificador).min(1).max(500), ventas, 'ventas').join(',')}}`;
+  return comoUsuario(usuario, async (tx) => (await sql<{ propinas: PropinasFudo }>`
+    select public.consultar_propinas_fudo(${libroId}::uuid, ${elegidas}::text::uuid[]) as propinas
+  `.execute(tx)).rows[0].propinas).catch(errorDeLote);
+}
+
+const propuestasParaPropina = z.array(identificador).max(500, 'indicá hasta 500 propuestas');
+
+/** Cuáles de las propuestas del libro tienen una propina sin revisar que frena la venta, según la regla única de la base. */
+export function consultarPropinasFudoQueFrenan(usuario: ActorOperacion, libro: string, propuestas: string[]): Promise<string[]> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const ids = validar(propuestasParaPropina, propuestas, 'propuestas');
+  const arreglo = `{${ids.join(',')}}`;
+  return comoUsuario(usuario, async (tx) => (await sql<{ frenan: string[] }>`
+    select public.consultar_propinas_fudo_que_frenan(${libroId}::uuid, ${arreglo}::uuid[]) as frenan
+  `.execute(tx)).rows[0].frenan).catch(errorDeLote);
 }
 
 export function importarCreditosMp(usuario: ActorOperacion, clave: unknown, entrada: unknown) {

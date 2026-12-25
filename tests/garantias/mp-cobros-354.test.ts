@@ -575,11 +575,18 @@ test('fila 24 · la anulación de Fudo cuyo asiento se revirtió ya no cuenta: l
   expect(await vivas(n)).toEqual({});
   const anulacion = () => conPostgres(async (bd) => (await bd<{ asiento_id: string }[]>`select asiento_id from public.propuestas
     where libro_id = ${n.libro} and fudo_tipo = 'anulacion'`)[0]);
-  await conEstado(confirmarResumenFudo(solicitud(dueno.token, `/libros/${n.libro}/ventas-fudo/resumen`, 'POST', { fecha: '2026-11-02' }), contexto(n.libro)), 200);
+  await conEstado(confirmarResumenFudo(solicitud(dueno.token, `/libros/${n.libro}/ventas-fudo/resumen`, 'POST', {
+    fecha: '2026-11-02', desvios_aceptados: [{ billetera_id: n.a.id, diferencia_centavos: '-400000' }], // Fudo 5.000, cobrado 9.000: va con el sí (#367)
+  }), contexto(n.libro)), 200);
   await subirCobros(n, [{ op: 'rev', bruto: 9_000, estado: 'refunded', devuelto: 9_000 }, { op: 'z1', bruto: 1 }]);
   expect(await vivas(n), 'asentada, sigue contando').toEqual({});
   const { asiento_id: asiento } = await anulacion();
-  await conEstado(revertir(solicitud(dueno.token, `/asientos/${asiento}/reversa`, 'POST', { motivo: 'Anulación equivocada de ejemplo' }), contexto(asiento)), 201);
+  await conEstado(revertir(solicitud(dueno.token, `/asientos/${asiento}/reversa`, 'POST', { motivo: 'Anulación equivocada de ejemplo' }), contexto(asiento)), 409);
+  // Desde #367 un resumen de Fudo no se revierte por el camino común. La regla queda para los que se revirtieron antes: se arma ese estado.
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await tx`insert into finperz_privado.resumenes_deshechos (asiento_id, deshecho_por, transaccion) values (${asiento}, ${dueno.id}, pg_current_xact_id())`;
+    await enSql(tx, n, 'revertir_asiento', { asiento_id: asiento, motivo: 'Anulación equivocada de ejemplo' });
+  }));
   await subirCobros(n, [{ op: 'rev', bruto: 9_000, estado: 'refunded', devuelto: 9_000 }, { op: 'z2', bruto: 1 }]);
   expect((await vivas(n))['devolucion:rev'].slice(0, 3)).toEqual(['4.1.01', 'QR', 9_000]);
   await sinRegla(n, [['r.revierte_a = a.asiento_id)', 'false)']], (v) => expect(v, 'sin la regla no se propone').not.toHaveProperty(['devolucion:rev']));

@@ -345,6 +345,46 @@ export type NegocioVinculadoResumen = Readonly<{
   deuda_con_negocio_centavos: string;
 }>;
 
+export type ComposicionPatrimonio = Readonly<{
+  filas: { nombre: string; valor_centavos: string }[];
+  total_centavos: string;
+  patrimonio_inicial_centavos: string;
+  ganancias_negocios_centavos: string;
+  mostrar_control: boolean;
+}>;
+
+export type CuentaRawPatrimonio = Readonly<{
+  nombre: string;
+  tipo: string;
+  naturaleza: string;
+  moneda: string;
+  saldo_debe_menos_haber: string;
+}>;
+
+export function componerPatrimonio(
+  cuentas: readonly CuentaRawPatrimonio[],
+  patrimonioInicialCentavos: bigint,
+  gananciasNegociosCentavos: bigint,
+): ComposicionPatrimonio {
+  const filas = cuentas
+    .filter((c) => (c.tipo === 'activo' || c.tipo === 'pasivo') && c.moneda === 'ARS')
+    .map((c) => {
+      const saldoRaw = BigInt(c.saldo_debe_menos_haber);
+      const saldo = c.naturaleza === 'acreedora' ? -saldoRaw : saldoRaw;
+      return { nombre: c.nombre, valor: c.tipo === 'pasivo' ? -saldo : saldo };
+    })
+    .filter((f) => f.valor !== 0n)
+    .map((f) => ({ nombre: f.nombre, valor_centavos: f.valor.toString() }));
+  const total = filas.reduce((suma, fila) => suma + BigInt(fila.valor_centavos), 0n);
+  return {
+    filas,
+    total_centavos: total.toString(),
+    patrimonio_inicial_centavos: patrimonioInicialCentavos.toString(),
+    ganancias_negocios_centavos: gananciasNegociosCentavos.toString(),
+    mostrar_control: patrimonioInicialCentavos + gananciasNegociosCentavos === total,
+  };
+}
+
 export type EstadoMisFinanzas = Readonly<{
   inicializado: boolean;
   saldos_iniciales_cargados: boolean;
@@ -353,6 +393,7 @@ export type EstadoMisFinanzas = Readonly<{
   mes: string;
   total_ingresos_mes_centavos: string;
   total_gastos_mes_centavos: string;
+  composicion_patrimonio: ComposicionPatrimonio;
   cuentas: CuentaPersonalResumen[];
   categorias_gasto: CategoriaGastoPersonal[];
   categorias_ingreso: { id: string; nombre: string }[];
@@ -412,6 +453,7 @@ export async function consultarMisFinanzas(
         mes: mesActual,
         total_ingresos_mes_centavos: '0',
         total_gastos_mes_centavos: '0',
+        composicion_patrimonio: componerPatrimonio([], 0n, 0n),
         cuentas: [],
         categorias_gasto: [],
         categorias_ingreso: [],
@@ -473,10 +515,14 @@ export async function consultarMisFinanzas(
     const categoriasIngreso: { id: string; nombre: string }[] = [];
     let totalGastosMes = 0n;
     let totalIngresosMes = 0n;
+    let patrimonioInicial = 0n;
+    let gananciasNegocios = 0n;
 
     for (const c of cuentasRaw) {
       const saldoRaw = BigInt(c.saldo_debe_menos_haber);
       const saldoSegunNaturaleza = c.naturaleza === 'acreedora' ? -saldoRaw : saldoRaw;
+      if (c.rol === 'patrimonio_inicial') patrimonioInicial = -saldoRaw;
+      if (c.rol === 'ganancias_negocios') gananciasNegocios = -saldoRaw;
 
       if (c.tipo === 'egreso') {
         const gastado = BigInt(c.gastado_mes);
@@ -645,6 +691,7 @@ export async function consultarMisFinanzas(
       mes: mesActual,
       total_ingresos_mes_centavos: totalIngresosMes.toString(),
       total_gastos_mes_centavos: totalGastosMes.toString(),
+      composicion_patrimonio: componerPatrimonio(cuentasRaw, patrimonioInicial, gananciasNegocios),
       cuentas,
       categorias_gasto: categoriasGasto,
       categorias_ingreso: categoriasIngreso,
