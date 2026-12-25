@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { useActionState, useEffect, useState } from 'react';
-import type { EstadoMisFinanzas, PropuestaPersonalResumen } from '@finperz/motor';
+import type { DescalceEspejo, EstadoMisFinanzas, PropuestaPersonalResumen } from '@finperz/motor';
 import { CamposActivos } from '../campos-activos';
 import { formatearCentavos, hoyArgentino, nombreMes } from '../formato-dinero';
+import { DescalcesInversion } from './panel-descalce';
 import {
   confirmarPropuestaPersonalAccion,
   crearCategoriaGastoAccion,
@@ -56,7 +57,7 @@ function segmentosBarra(porcentaje: number | null, excedido: boolean) {
   });
 }
 
-export function VistaMisFinanzas({ estado }: { estado: EstadoMisFinanzas }) {
+export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMisFinanzas; descalces?: DescalceEspejo[] }) {
   const [seccion, setSeccion] = useState<Seccion>('cuentas');
   const [panel, setPanel] = useState<PanelAccion>('ninguno');
   const [tipoManual, setTipoManual] = useState<'gasto' | 'ingreso' | 'pago_tarjeta' | 'transferencia'>('gasto');
@@ -206,6 +207,8 @@ export function VistaMisFinanzas({ estado }: { estado: EstadoMisFinanzas }) {
           </button>
         )}
       </div>
+
+      <DescalcesInversion iniciales={descalces} />
 
       {panel === 'saldos' && !estado.saldos_iniciales_cargados && (
         <section className="mf-panel" aria-label="Cargar saldos iniciales">

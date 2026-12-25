@@ -6,6 +6,7 @@ import {
   ErrorOperacion,
   parsearImportePesosACentavos,
   proponerMovimientoPersonalPorChat,
+  type RespuestaCorregirDescalce,
 } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -232,5 +233,25 @@ export async function fijarPresupuestoPersonalAccion(
     return { ok: 'Presupuesto guardado.' };
   } catch (error) {
     return traducir(error);
+  }
+}
+
+export type EstadoCorreccionDescalce = { ok?: true; respuesta?: RespuestaCorregirDescalce; error?: string };
+
+export async function corregirDescalceEspejoAccion(
+  _: EstadoCorreccionDescalce,
+  campos: FormData,
+): Promise<EstadoCorreccionDescalce> {
+  const persona = await exigirPersona();
+  try {
+    const respuesta = await ejecutarComando(persona, 'corregir_descalce_espejo', claveDe(campos), {
+      libro_id: textoDe(campos, 'libro_id'),
+      huella: textoDe(campos, 'huella'),
+    }) as unknown as RespuestaCorregirDescalce;
+    revalidatePath('/mis-finanzas');
+    return { ok: true, respuesta };
+  } catch (error) {
+    const traducido = traducir(error);
+    return { error: traducido.error ?? 'No pudimos registrar la inversión. Probá de nuevo en unos minutos.' };
   }
 }
