@@ -874,6 +874,7 @@ export function listarCuentas(usuario: ActorOperacion, id: string) {
       'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'tipo', 'naturaleza', 'moneda', 'activa', 'imputable',
       'es_base', 'nombre_original', 'subcuentas', 'es_minima', 'tipo_cuenta', 'rol',
       sql<string | null>`renglon_resultado`.as('renglon_resultado'),
+      sql<boolean>`public.bloquea_salida_dolares_efectivo(id)`.as('bloquea_salida_dolares'),
     ]).where('libro_id', '=', libroId).orderBy('codigo').execute();
   });
 }
@@ -886,6 +887,7 @@ export type CuentaPlanCuentas = {
   proteccion: 'minima' | 'rol' | null;
   saldo_centavos: string; saldo_original_centavos: string;
   en_mapa_cobro: boolean; admite_alta_libre: boolean; admite_alta_por_tipo: boolean; siguiente_codigo: string | null;
+  bloquea_salida_dolares: boolean;
 };
 export type PlanCuentas = {
   libro_id: string; moneda_base: string; es_dueno: boolean; cuentas: CuentaPlanCuentas[];
@@ -965,6 +967,7 @@ export function consultarPlanCuentas(usuario: ActorOperacion, libro: string): Pr
             'saldo_centavos', c.saldo_pesos::text, 'saldo_original_centavos', c.saldo_original::text,
             'en_mapa_cobro', c.en_mapa_cobro, 'admite_alta_libre', c.admite_alta_libre,
             'admite_alta_por_tipo', c.admite_alta_por_tipo,
+            'bloquea_salida_dolares', public.bloquea_salida_dolares_efectivo(c.id),
             'siguiente_codigo', case when c.admite_alta_libre
               and c.siguiente_numero <= case when c.siguiente_digitos = 3 then 999 else 99 end
               then c.codigo || '.' || lpad(c.siguiente_numero::text, c.siguiente_digitos, '0') end
@@ -1059,8 +1062,11 @@ export function consultarCuenta(usuario: ActorOperacion, libro: string, cuenta: 
     ]).where('libro_id', '=', libroId).where('id', '=', cuentaId).executeTakeFirst();
     if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró la cuenta.');
     const { subcuentas, ...detalle } = registro;
+    const bloqueo = await sql<{ bloquea: boolean }>`
+      select public.bloquea_salida_dolares_efectivo(${cuentaId}::uuid) as bloquea`.execute(tx);
+    const bloquea = bloqueo.rows[0]?.bloquea ?? false;
     // Una cuenta propia admite subcuentas; una base, según el plan base.
-    return { ...detalle, subcuentas, admite_subcuentas: subcuentas !== 'no' };
+    return { ...detalle, subcuentas, admite_subcuentas: subcuentas !== 'no', bloquea_salida_dolares: bloquea };
   });
 }
 
