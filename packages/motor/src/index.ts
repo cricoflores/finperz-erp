@@ -979,6 +979,24 @@ export function consultarPlanCuentas(usuario: ActorOperacion, libro: string): Pr
   });
 }
 
+export type EstadoEfectivoOtrasMonedas = {
+  libro_id: string; cuenta_id: string; codigo: string; moneda: string;
+  quedo_en_pesos: boolean; motivos: string[]; motivo: string | null;
+};
+
+// #370 (363-A): estado de «Efectivo en otras monedas» (1.1.01.02) por libro y motivo por el que quedó en pesos.
+export function consultarEstadoEfectivoOtrasMonedas(usuario: ActorOperacion, libro: string): Promise<EstadoEfectivoOtrasMonedas> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [fila] } = await sql<EstadoEfectivoOtrasMonedas>`
+      select libro_id, cuenta_id, codigo, moneda, quedo_en_pesos, motivos, motivo
+      from public.estado_efectivo_otras_monedas(${libroId}::uuid)
+    `.execute(tx);
+    if (!fila) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    return fila;
+  });
+}
+
 export type CatalogosDimensiones = {
   sucursales: { id: string; nombre: string; orden: number; activa: boolean }[];
   turnos: { id: string; nombre: string; hora_desde: number | null; hora_hasta: number | null; orden: number; activa: boolean }[];

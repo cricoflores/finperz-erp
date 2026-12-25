@@ -899,11 +899,11 @@ test('Plan de cuentas · motivos de desactivación y reactivación', async ({ pa
   await escribir(page, token, 'post', `/api/v1/libros/${libroId}/asientos`, {
     fecha: `${mes}-15`, tipo: 'manual', motivo: 'Saldo inventado en moneda extranjera',
     renglones: [
-      { cuenta_id: inicial.porCodigo('1.1.01.02').id, debe: '100,00' },
+      { cuenta_id: inicial.porCodigo('1.1.01.04').id, debe: '100,00' },
       { cuenta_id: inicial.porCodigo('1.1.01.01').id, haber: '100,00' },
     ],
   }, 201);
-  await abrirDetalle('1.1.01.02 Efectivo en otras monedas', 'efectivo en otras monedas');
+  await abrirDetalle('1.1.01.04 Cajas de locales', 'cajas de locales');
   await page.getByRole('button', { name: 'Desactivar cuenta', exact: true }).click();
   await expect(dlg.getByRole('alert')).toContainText('Tiene saldo. Para desactivarla, primero tiene que quedar en cero.');
   await page.keyboard.press('Escape');
