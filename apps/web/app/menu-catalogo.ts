@@ -145,6 +145,7 @@ export const SECCIONES_MENU: readonly DefinicionSeccionMenu[] = [
       fijo('medios-pago', 'Configuración de Fudo', { ruta: '/configuracion/fudo', params: 'libro', icono: 'medios' }),
       fijo('plan-cuentas', 'Plan de cuentas', { ruta: '/plan-de-cuentas', params: 'libro', icono: 'cuentas' }),
       fijo('sucursales-turnos', 'Sucursales y turnos', { ruta: '/configuracion/sucursales-turnos', params: 'libro', icono: 'sucursales' }),
+      fijo('inicio-libro', 'Inicio del libro', { ruta: '/configuracion/inicio-libro', params: 'libro', icono: 'calendario', soloDueno: true }),
       fijo('personalizar-menu', 'Personalizar menú', { ruta: '/configuracion/personalizar-menu', params: 'libro', icono: 'ajustar', soloDueno: true }),
     ],
   },
