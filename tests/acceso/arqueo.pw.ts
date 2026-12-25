@@ -86,15 +86,32 @@ test('R1.1 (#165) · desde /cierre cargo arqueos con motivo, cuadre sin motivo y
   await page.setViewportSize({ width: 1280, height: 900 });
 
   const carga = page.locator('section[aria-labelledby="titulo-cargar-arqueo"]');
+  const recordatorio = 'Contá sin las propinas en efectivo: no se registran en el libro. Si quedaron en el cajón, apartalas antes de contar.';
+  const contado = carga.getByLabel('Efectivo contado ($)');
+  await expect(carga.getByText(recordatorio, { exact: true })).toBeVisible();
+  await expect(contado).toHaveAttribute('aria-describedby', 'arqueo-contado-ayuda');
+  await expect(contado).toHaveAccessibleDescription(recordatorio);
   await carga.getByLabel('Fecha').fill('2026-11-21');
-  await carga.getByLabel('Efectivo contado ($)').fill('104500,00');
+  await contado.fill('104500,00');
   await expect(carga.getByText('Faltante de efectivo.', { exact: true })).toBeVisible();
   await expect(carga.getByText('− $ 500,00', { exact: true })).toBeVisible();
   await expect(carga.getByLabel('Motivo')).toHaveAttribute('required');
   await page.screenshot({ path: info.outputPath('arqueo-formulario-escritorio.png'), animations: 'disabled', fullPage: true });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await sinDesbordeHorizontal(page, 390);
-  await page.screenshot({ path: info.outputPath('arqueo-formulario-celular.png'), animations: 'disabled', fullPage: true });
+  await page.setViewportSize({ width: 375, height: 812 });
+  const ayudaContado = carga.locator('#arqueo-contado-ayuda');
+  for (const tema of ['claro', 'oscuro']) {
+    if ((await page.locator('html').getAttribute('data-theme')) !== (tema === 'oscuro' ? 'dark' : 'light')) {
+      await page.getByRole('button', { name: tema === 'oscuro' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro' }).click();
+    }
+    await sinDesbordeHorizontal(page, 375);
+    await expect(ayudaContado).toHaveText(recordatorio);
+    const caja = (await ayudaContado.boundingBox())!;
+    expect(caja.x).toBeGreaterThanOrEqual(0);
+    expect(caja.x + caja.width).toBeLessThanOrEqual(375);
+    expect(await ayudaContado.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`arqueo-formulario-375-${tema}.png`), animations: 'disabled', fullPage: true });
+  }
+  await page.getByRole('button', { name: 'Cambiar a modo claro' }).click();
   await page.setViewportSize({ width: 1280, height: 900 });
 
   // Contraejemplo: saltar la validación HTML del motivo no saltea el motor ni Postgres.
@@ -194,6 +211,13 @@ test('R1.1 (#165) · desde /cierre cargo arqueos con motivo, cuadre sin motivo y
   const controlArqueos = page.locator('.cierre-controles li').filter({ hasText: 'Arqueos con motivo' });
   await expect(controlArqueos.getByRole('status')).toHaveText('Completo');
   await page.screenshot({ path: info.outputPath('arqueo-cierre-control.png'), animations: 'disabled', fullPage: true });
+
+  // En «Mis finanzas» (libro personal) el recordatorio no aparece.
+  await page.goto('/mis-finanzas');
+  await page.getByRole('button', { name: 'Activar Mis finanzas' }).click();
+  await expect(page.getByRole('button', { name: 'Agregar cuenta' })).toBeVisible();
+  await expect(page.getByText(recordatorio)).toHaveCount(0);
+  await expect(page.getByText('propinas en efectivo')).toHaveCount(0);
 });
 
 test('R1.1 (#165) · solo lectura ve el listado sin formulario, no puede registrar y un negocio ajeno no ve el libro', async ({ page, browser }, info) => {
