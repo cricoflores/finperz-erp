@@ -1,7 +1,6 @@
 'use client';
 
 import type { DescalceEspejo, EstadoMisFinanzas, RespuestaCorregirDescalce } from '@finperz/motor';
-import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useState } from 'react';
 import { formatearCentavos as formatearBase } from '../formato-dinero';
 import { corregirDescalceEspejoAccion, type EstadoCorreccionDescalce } from './acciones';
@@ -12,27 +11,19 @@ const fechaAr = (iso: string) => iso.split('-').reverse().join('/');
 const formatearCentavos = (c: string | bigint) => formatearBase(c).replace(/\$\s/g, '$\u00a0').replace(/^([−+]) /, '$1\u00a0');
 const pegado = (texto: string) => texto.replace(/\$\s/g, '$\u00a0');
 
-function ComposicionPatrimonio({ estado, resultado }: { estado: EstadoMisFinanzas; resultado: ResultadoCorregido }) {
-  const cambios = new Map(resultado.mis_finanzas.map((i) => [i.cuenta, i.despues_centavos]));
-  const base = estado.cuentas.filter((c) => (c.tipo === 'activo' || c.tipo === 'pasivo') && c.moneda === 'ARS');
-  const filas = base.map((c) => {
-    const saldo = BigInt(cambios.get(c.nombre) ?? c.saldo_centavos);
-    return { nombre: c.nombre, valor: c.tipo === 'pasivo' ? -saldo : saldo };
-  }).filter((f) => f.valor !== 0n);
-  const total = filas.reduce((s, f) => s + f.valor, 0n);
-  const antes = base.reduce((s, c) => s + (c.tipo === 'pasivo' ? -BigInt(c.saldo_centavos) : BigInt(c.saldo_centavos)), 0n);
-  const inicial = BigInt(estado.patrimonio_inicial_centavos) + total - antes;
-  const ganancias = BigInt(estado.ganancias_negocios_centavos);
+function ComposicionPatrimonio({ composicion }: { composicion: EstadoMisFinanzas['composicion_patrimonio'] }) {
   return (
     <section className="mf-panel mf-descalce" aria-label="Cómo quedó tu patrimonio">
       <p className="etiqueta">/ Cómo quedó tu patrimonio :</p>
-      <h2 className="subtitulo">Total: {formatearCentavos(total)}</h2>
+      <h2 className="subtitulo">Total en pesos: {formatearCentavos(composicion.total_centavos)}</h2>
       <div className="mf-descalce-composicion">
-        {filas.map((f) => <div key={f.nombre}><span>{f.nombre}</span><strong>{formatearCentavos(f.valor)}</strong></div>)}
-        <div className="mf-descalce-total"><span>Total</span><strong>{formatearCentavos(total)}</strong></div>
+        {composicion.filas.map((fila, i) => (
+          <div key={`${fila.nombre}-${i}`}><span>{fila.nombre}</span><strong>{formatearCentavos(fila.valor_centavos)}</strong></div>
+        ))}
+        <div className="mf-descalce-total"><span>Total en pesos</span><strong>{formatearCentavos(composicion.total_centavos)}</strong></div>
       </div>
-      {inicial + ganancias === total && (
-        <p className="ayuda">Patrimonio inicial {formatearCentavos(inicial)} + Ganancias de negocios {formatearCentavos(ganancias)} = {formatearCentavos(total)}.</p>
+      {composicion.mostrar_control && (
+        <p className="ayuda">Patrimonio inicial {formatearCentavos(composicion.patrimonio_inicial_centavos)} + Ganancias de negocios {formatearCentavos(composicion.ganancias_negocios_centavos)} = {formatearCentavos(composicion.total_centavos)}.</p>
       )}
     </section>
   );
@@ -45,7 +36,6 @@ export function DescalcesInversion({ iniciales, estado }: { iniciales: DescalceE
 }
 
 function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspejo; estado: EstadoMisFinanzas }) {
-  const router = useRouter();
   const [vista, setVista] = useState<DescalceEspejo>(inicial);
   const [resultado, setResultado] = useState<ResultadoCorregido | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -55,7 +45,7 @@ function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspe
   const [estado, enviar, pendiente] = useActionState(corregirDescalceEspejoAccion, inicialEstado);
 
   useEffect(() => {
-    if (!estado) return;
+    if (!estado || estado === inicialEstado) return;
     setClave(crypto.randomUUID());
     if (estado.error || !estado.respuesta) {
       setAviso(null);
@@ -67,19 +57,24 @@ function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspe
       setVista(respuesta); setConfirmado(false); setAviso(respuesta.mensaje); return;
     }
     if (respuesta.estado === 'ya_coincide') {
-      setVista(respuesta); setConfirmado(false); setAviso(respuesta.mensaje); router.refresh(); return;
+      setVista(respuesta); setConfirmado(false); setAviso(respuesta.mensaje); return;
     }
-    setResultado(respuesta); setAviso(null); setConfirmado(false); router.refresh();
-  }, [estado, router]);
+    setResultado(respuesta); setAviso(null); setConfirmado(false);
+  }, [estado]);
 
   if (oculto) return null;
   if (resultado) {
+    const soloUnaInversion = resultado.mis_finanzas.length === 1 && resultado.mis_finanzas[0].concepto === 'inversión';
+    const tituloResultado = soloUnaInversion
+      ? 'Se registró la inversión'
+      : resultado.mis_finanzas.length > 1 ? 'Se registraron los ajustes' : 'Se registró el ajuste';
     return (
       <>
-        <section className="mf-panel mf-descalce" aria-label="Inversión registrada">
-          <div className="mf-descalce-ok" role="status">
-            <p className="etiqueta">/ Ajuste de inversión :</p>
-            <h2 className="subtitulo">Se registró la inversión</h2>
+        <section className="mf-descalce-ok" aria-label={soloUnaInversion ? 'Inversión registrada' : 'Ajustes registrados'}>
+          <svg className="mf-descalce-ok__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 6.8" /></svg>
+          <div role="status">
+            <p className="etiqueta">/ {soloUnaInversion ? 'Ajuste de inversión' : 'Ajuste de cuentas'} :</p>
+            <h2>{tituloResultado}</h2>
             {resultado.mis_finanzas.map((item, i) => (
               <p key={`${item.cuenta}-${i}`}>
                 {item.cuenta}: <strong>{formatearCentavos(item.antes_centavos)} → {formatearCentavos(item.despues_centavos)}</strong>
@@ -92,7 +87,7 @@ function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspe
             <p>Este asiento de corrección no se revierte a mano.</p>
           </div>
         </section>
-        <ComposicionPatrimonio estado={estadoLibro} resultado={resultado} />
+        <ComposicionPatrimonio composicion={estadoLibro.composicion_patrimonio} />
       </>
     );
   }
@@ -104,12 +99,20 @@ function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspe
     ) : null;
   }
 
-  const soloInversion = vista.cuentas.every((c) => c.concepto === 'inversión');
+  const unica = vista.cuentas.length === 1 ? vista.cuentas[0] : null;
+  const soloInversion = unica?.concepto === 'inversión';
+  const textoError = vista.cuentas.length > 1
+    ? 'No se pudieron ajustar las cuentas.'
+    : soloInversion ? 'No se pudo ajustar la inversión.' : 'No se pudo ajustar la cuenta.';
+
   if (!vista.puede_corregir) {
+    const tituloDiferencia = soloInversion
+      ? 'Hay una diferencia en tu inversión'
+      : vista.cuentas.length > 1 ? 'Hay diferencias entre el negocio y Mis finanzas' : 'Hay una diferencia entre el negocio y Mis finanzas';
     return (
-      <section className="mf-panel mf-descalce" aria-label="Diferencia en la inversión">
+      <section className="mf-panel mf-descalce" aria-label={soloInversion ? 'Diferencia en la inversión' : 'Diferencias entre el negocio y Mis finanzas'}>
         <p className="etiqueta">/ {soloInversion ? 'Inversión' : 'Cuentas entre el negocio y Mis finanzas'} :</p>
-        <h2 className="subtitulo">Hay una diferencia en tu inversión</h2>
+        <h2 className="subtitulo">{tituloDiferencia}</h2>
         {vista.cuentas.map((cuenta) => (
           <div key={cuenta.rol} className="mf-descalce-cuenta">
             <p className="etiqueta">/ {cuenta.cuenta} :</p>
@@ -122,7 +125,7 @@ function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspe
         ))}
         {estado?.error ? (
           <div className="error" role="alert">
-            <strong>No se pudo ajustar la inversión.</strong> {pegado(estado.error)} No se guardó ningún cambio.
+            <strong>{textoError}</strong> {pegado(estado.error)} No se guardó ningún cambio.
           </div>
         ) : <p className="aviso" role="note">{pegado(vista.mensaje)}</p>}
         <div className="acciones">
@@ -132,20 +135,22 @@ function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspe
     );
   }
 
-  const totalDiferencia = vista.cuentas.reduce((total, cuenta) => total + BigInt(cuenta.diferencia_centavos), 0n);
+  const textoBoton = pendiente ? 'Registrando…' : soloInversion ? 'Registrar inversión' : vista.cuentas.length > 1 ? 'Registrar ajustes' : 'Registrar ajuste';
   return (
-    <section className="mf-panel mf-descalce mf-panel--ajuste" aria-label="Ajuste de inversión">
-      <p className="etiqueta">/ Ajuste de inversión :</p>
+    <section className="mf-panel mf-descalce mf-panel--ajuste" aria-label={soloInversion ? 'Ajuste de inversión' : 'Ajuste de cuentas'}>
+      <p className="etiqueta">/ {soloInversion ? 'Ajuste de inversión' : 'Ajuste de cuentas'} :</p>
       <h2 className="subtitulo">{soloInversion ? 'Inversión: antes → después' : 'Cuentas entre el negocio y Mis finanzas: antes → después'}</h2>
-      <p className="ayuda">{soloInversion
-        ? (vista.cuentas.some((c) => c.causa === 'B')
-          ? `Tu inversión figura ${formatearCentavos(totalDiferencia)} por debajo de lo que pusiste. Revisá el cambio: no se guarda nada hasta que lo confirmes vos.`
-          : `Falta registrar en tu inversión la apertura del negocio: ${formatearCentavos(totalDiferencia)}. Revisá el cambio: no se guarda nada hasta que lo confirmes vos.`)
+      <p className="ayuda">{soloInversion && unica
+        ? (unica.causa === 'B'
+          ? `Tu inversión figura ${formatearCentavos(unica.diferencia_centavos)} por debajo de lo que pusiste. Revisá el cambio: no se guarda nada hasta que lo confirmes vos.`
+          : `Falta registrar en tu inversión la apertura del negocio: ${formatearCentavos(unica.diferencia_centavos)}. Revisá el cambio: no se guarda nada hasta que lo confirmes vos.`)
         : 'Revisá los importes y la fecha antes de confirmar. No se guarda nada hasta que lo confirmes vos.'}</p>
       {vista.cuentas.some((c) => c.causa === 'B') && (
         <div className="aviso mf-descalce-alerta" role="note">
           <h3>El capital del negocio queda negativo</h3>
-          <p>El negocio arrancó con capital negativo. Podés registrar la inversión igual; el capital del negocio no cambia con esta corrección.</p>
+          <p>{soloInversion
+            ? 'El negocio arrancó con capital negativo. Podés registrar la inversión igual; el capital del negocio no cambia con esta corrección.'
+            : 'El negocio arrancó con capital negativo. Podés registrar el ajuste igual; el capital del negocio no cambia con esta corrección.'}</p>
         </div>
       )}
       {vista.cuentas.map((cuenta) => (
@@ -172,14 +177,14 @@ function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspe
       ))}
       <label className="mf-descalce-casilla" htmlFor={`confirmar-inversion-${vista.libro_id}`}>
         <input id={`confirmar-inversion-${vista.libro_id}`} type="checkbox" checked={confirmado} onChange={(e) => setConfirmado(e.target.checked)} />
-        <span>{vista.cuentas.length === 1
-          ? <>Confirmo que soy el titular y que quiero registrar <strong>{vista.cuentas[0].cuenta}: {formatearCentavos(vista.cuentas[0].antes_centavos)} → {formatearCentavos(vista.cuentas[0].despues_centavos)}</strong> con fecha <strong>{fechaAr(vista.cuentas[0].fecha)}</strong>.</>
+        <span>{unica
+          ? <>Confirmo que soy el titular y que quiero registrar <strong>{unica.cuenta}: {formatearCentavos(unica.antes_centavos)} → {formatearCentavos(unica.despues_centavos)}</strong> con fecha <strong>{fechaAr(unica.fecha)}</strong>.</>
           : 'Confirmo que soy el titular y que quiero registrar las cuentas mostradas con sus fechas.'}</span>
       </label>
       {aviso && <p className="aviso" role="status">{pegado(aviso)}</p>}
       {estado?.error && (
         <div className="error" role="alert">
-          <strong>No se pudo ajustar la inversión.</strong> {pegado(estado.error)} No se guardó ningún cambio.
+          <strong>{textoError}</strong> {pegado(estado.error)} No se guardó ningún cambio.
         </div>
       )}
       <form action={enviar} aria-busy={pendiente}>
@@ -188,7 +193,7 @@ function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspe
         <input type="hidden" name="clave" value={clave} />
         <div className="acciones">
           <button className="boton boton--fuego" type="submit" disabled={!confirmado || pendiente}>
-            {pendiente ? 'Registrando…' : 'Registrar inversión'}
+            {textoBoton}
           </button>
           <button className="boton boton--secundario" type="button" onClick={() => setOculto(true)}>Volver sin cambios</button>
         </div>

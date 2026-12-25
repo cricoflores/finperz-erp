@@ -143,6 +143,7 @@ test('374 · Inversión antes → después: confirmación con clave nueva ante c
   await operar('registrar_asiento', { libro_id: personal, fecha: '2026-09-17', tipo: 'manual', motivo: 'Adelanto inventado', renglones: [{ cuenta_id: efectivo, debe: '10000,00' }, { cuenta_id: visa.id, haber: '10000,00' }] });
   await page.goto('/mis-finanzas');
   const panel = page.getByRole('region', { name: 'Ajuste de inversión' });
+  const tarjetaInversion = page.locator('article.mf-tarjeta', { hasText: 'Inversión en Café Ejemplo' });
   await expect(panel.getByRole('heading', { name: 'Inversión: antes → después' })).toBeVisible();
   await expect(panel).toContainText('$ 0,00 → $ 414.000,00');
   await expect(panel).toContainText('16/09/2026');
@@ -167,6 +168,7 @@ test('374 · Inversión antes → después: confirmación con clave nueva ante c
   await boton.click();
   await expect(panel.getByText(/Los datos cambiaron desde que los miraste/)).toBeVisible();
   await expect(panel).toContainText('$ 30.000,00 → $ 444.000,00');
+  await expect(tarjetaInversion).toContainText('$ 30.000,00');
   await expect(check).not.toBeChecked();
   const claveNueva = await panel.locator('input[name="clave"]').inputValue();
   expect(claveNueva, 'Cada confirmación usa una clave nueva, también después de «cambió».').not.toBe(claveInicial);
@@ -180,10 +182,15 @@ test('374 · Inversión antes → después: confirmación con clave nueva ante c
   await expect(resultado).toContainText('Este asiento de corrección no se revierte a mano.');
   await expect(resultado).toContainText('Efectivo y banco personales no cambiaron.');
   const patrimonio = page.getByRole('region', { name: 'Cómo quedó tu patrimonio' });
-  await expect(patrimonio.getByRole('heading', { name: /Total: \$ / })).toBeVisible();
+  await expect(patrimonio.getByRole('heading', { name: 'Total en pesos: $ 414.000,00' })).toBeVisible();
+  await expect(patrimonio.locator('.mf-descalce-total')).toContainText('Total en pesos');
+  await expect(patrimonio).toContainText('− $ 20.000,00');
+  await expect(patrimonio).toContainText('Inversión en Café Ejemplo');
+  await expect(patrimonio).toContainText('$ 444.000,00');
   await expect(patrimonio).toContainText('Visa Inventada');
   await expect(patrimonio).toContainText('− $ 10.000,00');
-  await expect(patrimonio.getByText(/Patrimonio inicial \$\s.* \+ Ganancias de negocios \$\s.* = \$\s.*\./)).toBeVisible();
+  await expect(patrimonio).toContainText('Patrimonio inicial $ 414.000,00 + Ganancias de negocios $ 0,00 = $ 414.000,00.');
+  await expect(tarjetaInversion).toContainText('$ 444.000,00');
   await capturarEstado(page, info, '2-resultado');
   expect(await conBd(async (bd) => (await bd<{ n: number }[]>`
     select count(*)::int as n from public.asientos where libro_id = ${personal} and motivo like 'Inversión inicial en %'`)[0].n)).toBe(1);
@@ -232,6 +239,8 @@ test('374 · Si entre mirar y confirmar la diferencia deja de explicarse, muestr
   const { negocio, personal, operar } = await prepararDescalce(page);
   await page.goto('/mis-finanzas');
   const panel = page.getByRole('region', { name: 'Ajuste de inversión' });
+  const tarjetaInversion = page.locator('article.mf-tarjeta', { hasText: 'Inversión en Café Ejemplo' });
+  await expect(tarjetaInversion).toContainText('$ 0,00');
   const check = panel.locator(`#confirmar-inversion-${negocio.libro_id}`);
   const boton = panel.getByRole('button', { name: 'Registrar inversión' });
   await check.check();
@@ -254,6 +263,7 @@ test('374 · Si entre mirar y confirmar la diferencia deja de explicarse, muestr
   await expect(diferencia).toContainText('$ 5.000,00');
   await expect(diferencia).toContainText('$ 414.000,00');
   await expect(diferencia).toContainText('$ 409.000,00');
+  await expect(tarjetaInversion).toContainText('$ 5.000,00');
   const error = diferencia.getByRole('alert');
   await expect(error).toContainText('No se pudo ajustar la inversión.');
   await expect(error).toContainText('No se puede corregir desde acá');
@@ -262,4 +272,29 @@ test('374 · Si entre mirar y confirmar la diferencia deja de explicarse, muestr
   await expect(diferencia.locator('input[type="checkbox"]')).toHaveCount(0);
   await capturarEstado(page, info, '3-error');
   expect(await asientos()).toBe(antes);
+});
+
+test('374 · Nombres repetidos en patrimonio: cada inversión conserva su saldo y el total cierra', async ({ page }) => {
+  const { negocio, personal, operar } = await prepararDescalce(page);
+  const propia = await operar('crear_cuenta_personal', { libro_id: personal, tipo_cuenta: 'inversiones', nombre: 'Inversión en Café Ejemplo' });
+  const patrimonioInicial = (await conBd(async (bd) => await bd<{ id: string }[]>`
+    select id from public.cuentas where libro_id = ${personal} and rol = 'patrimonio_inicial'`))[0].id;
+  await operar('registrar_asiento', {
+    libro_id: personal, fecha: '2026-09-17', tipo: 'manual', motivo: 'Inversión propia inventada',
+    renglones: [{ cuenta_id: propia.id, debe: '25000,00' }, { cuenta_id: patrimonioInicial, haber: '25000,00' }],
+  });
+  await page.goto('/mis-finanzas');
+  const panel = page.getByRole('region', { name: 'Ajuste de inversión' });
+  await panel.locator(`#confirmar-inversion-${negocio.libro_id}`).check();
+  await panel.getByRole('button', { name: 'Registrar inversión' }).click();
+  const resultado = page.getByRole('region', { name: 'Inversión registrada' });
+  await expect(resultado.getByRole('heading', { name: 'Se registró la inversión' })).toBeVisible();
+  const patrimonio = page.getByRole('region', { name: 'Cómo quedó tu patrimonio' });
+  const filas = patrimonio.locator('.mf-descalce-composicion > div').filter({ hasText: 'Inversión en Café Ejemplo' });
+  await expect(filas).toHaveCount(2);
+  await expect(filas.filter({ hasText: '$ 25.000,00' })).toHaveCount(1);
+  await expect(filas.filter({ hasText: '$ 414.000,00' })).toHaveCount(1);
+  await expect(patrimonio.getByRole('heading', { name: 'Total en pesos: $ 439.000,00' })).toBeVisible();
+  await expect(patrimonio.locator('.mf-descalce-total')).toContainText('Total en pesos');
+  await expect(patrimonio).toContainText('Patrimonio inicial $ 439.000,00 + Ganancias de negocios $ 0,00 = $ 439.000,00.');
 });

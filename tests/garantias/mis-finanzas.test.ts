@@ -285,6 +285,11 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
     expect(trasSaldos.saldos_iniciales_cargados).toBe(true);
     expect(trasSaldos.cuentas.find((c) => c.id === efectivoBruno.id)?.saldo_centavos).toBe('5000000');
     expect(trasSaldos.cuentas.find((c) => c.id === visaBruno.id)?.saldo_centavos).toBe('2000000');
+    expect(trasSaldos.composicion_patrimonio.total_centavos).toBe('3000000');
+    expect(trasSaldos.composicion_patrimonio.patrimonio_inicial_centavos).toBe('3000000');
+    expect(trasSaldos.composicion_patrimonio.ganancias_negocios_centavos).toBe('0');
+    expect(trasSaldos.composicion_patrimonio.filas).toContainEqual({ nombre: 'Efectivo', valor_centavos: '5000000' });
+    expect(trasSaldos.composicion_patrimonio.filas).toContainEqual({ nombre: 'Visa Bruno', valor_centavos: '-2000000' });
 
     // Repetir saldos iniciales con otra clave da 409 (apertura única).
     await conEstado(

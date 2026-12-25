@@ -255,6 +255,7 @@ export async function corregirDescalceEspejoAccion(
   } catch (error) {
     const traducido = traducir(error);
     const vista = await consultarDescalceEspejo(persona, libroId).catch(() => undefined);
+    revalidatePath('/mis-finanzas');
     return { error: traducido.error ?? 'No pudimos registrar la inversión. Probá de nuevo en unos minutos.', vista };
   }
 }
