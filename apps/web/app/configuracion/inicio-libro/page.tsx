@@ -4,6 +4,7 @@ import { leerPersona } from '../../../auth/sesion';
 import { DisposicionLibro } from '../../disposicion-libro';
 import { VistaDeSesion } from '../../historial';
 import { resolverLibroActivo } from '../../libro-actual';
+import { codigoPorRol } from './cuentas-plan';
 import { VistaInicioLibro, type CuentaExtra, type FilaInicio } from './vista-inicio-libro';
 type CuentaPlan = { codigo: string; nombre: string; tipo: string; naturaleza: string; moneda: string | null; imputable: boolean; activa: boolean; rol: string | null };
 type Sujeto = { condicion_fiscal: { condicion?: string; desde?: string } | null };
@@ -35,9 +36,11 @@ export default async function PaginaInicioLibro({ searchParams }: { searchParams
     const filas: FilaInicio[] = (vista.filas as unknown as Omit<FilaInicio, 'tipo' | 'naturaleza' | 'moneda'>[])
       .map((f) => ({ ...f, ...datosCuenta(f.codigo, f.padre) }));
     const filasConTipo = vista.cuentas.map((c) => ({ ...c, tipo: datosCuenta(c.codigo).tipo, naturaleza: datosCuenta(c.codigo).naturaleza }));
+    const codigoCapital = codigoPorRol(cuentas, 'capital');
+    const codigoResultados = codigoPorRol(cuentas, 'resultados_acumulados');
     const codigosFilas = new Set(filas.map((f) => f.codigo));
     const padresNuevos = new Set(filas.filter((f) => f.nueva && f.padre).map((f) => f.padre));
-    const codigosViejos = new Set(vista.cuentas.filter((c) => !codigosFilas.has(c.codigo) && !['3.1.01', '3.2.01'].includes(c.codigo)).map((c) => c.codigo));
+    const codigosViejos = new Set(vista.cuentas.filter((c) => !codigosFilas.has(c.codigo) && c.codigo !== codigoCapital && c.codigo !== codigoResultados).map((c) => c.codigo));
     const cuentasExtra: CuentaExtra[] = cuentas
       .filter((c) => c.imputable && c.activa && ['activo', 'pasivo'].includes(c.tipo) && c.rol !== 'mercaderias' && !codigosFilas.has(c.codigo) && !padresNuevos.has(c.codigo) && !codigosViejos.has(c.codigo))
       .map((c) => ({ codigo: c.codigo, nombre: c.nombre, moneda: c.moneda ?? 'ARS',
@@ -48,7 +51,7 @@ export default async function PaginaInicioLibro({ searchParams }: { searchParams
         <VistaDeSesion>
           <VistaInicioLibro key={`${activo.libroId}:${vista.fecha_anterior}:${vista.bloqueos.map((b) => b.codigo).join(',')}`} libroId={activo.libroId} sujetoId={activo.sujetoId}
             negocio={activo.negocio} fechaActual={vista.fecha_anterior} filas={filas} cuentas={filasConTipo}
-            cuentasExtra={cuentasExtra} bloqueosIniciales={vista.bloqueos} condicionFiscal={sujeto.condicion_fiscal} stockInicial={stock === 'despues'} vinculadoMisFinanzas={vinculadoMisFinanzas} />
+            cuentasExtra={cuentasExtra} bloqueosIniciales={vista.bloqueos} condicionFiscal={sujeto.condicion_fiscal} stockInicial={stock === 'despues'} vinculadoMisFinanzas={vinculadoMisFinanzas} codigoCapital={codigoCapital} codigoResultados={codigoResultados} />
         </VistaDeSesion>
       </DisposicionLibro>
     );

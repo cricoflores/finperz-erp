@@ -53,8 +53,9 @@ type Props = {
   libroId: string; sujetoId: string; negocio: string; fechaActual: string; filas: FilaInicio[];
   cuentas: CuentaProp[]; cuentasExtra: CuentaExtra[]; bloqueosIniciales: Bloqueo[];
   condicionFiscal: { condicion?: string; desde?: string } | null; stockInicial: boolean; vinculadoMisFinanzas: boolean;
+  codigoCapital: string | null; codigoResultados: string | null;
 };
-export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, filas, cuentas, cuentasExtra, bloqueosIniciales, condicionFiscal, stockInicial, vinculadoMisFinanzas }: Props) {
+export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, filas, cuentas, cuentasExtra, bloqueosIniciales, condicionFiscal, stockInicial, vinculadoMisFinanzas, codigoCapital, codigoResultados }: Props) {
   const [paso, setPaso] = useState<Paso>(() => (bloqueosIniciales.length ? 'bloqueo' : 'entrada'));
   const [bloqueos, setBloqueos] = useState<Bloqueo[]>(bloqueosIniciales);
   const [error, setError] = useState<string | null>(null); const [errores, setErrores] = useState<string[]>([]);
@@ -79,8 +80,8 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
   const filasSaldo = filas.filter((f) => f.carga === 'saldo'), filasTarjeta = filas.filter((f) => f.carga === 'tarjeta');
   const filaStock = filas.find((f) => f.carga === 'fijo' && f.clave === 'stock') ?? filas.find((f) => f.carga === 'fijo');
   const codigosFilas = new Set(filas.map((f) => f.codigo));
-  const cuentasViejas = cuentas.filter((c) => !codigosFilas.has(c.codigo) && !['3.1.01', '3.2.01'].includes(c.codigo));
-  const tieneResultados = cuentas.some((c) => c.codigo === '3.2.01');
+  const cuentasViejas = cuentas.filter((c) => !codigosFilas.has(c.codigo) && c.codigo !== codigoCapital && c.codigo !== codigoResultados);
+  const tieneResultados = codigoResultados !== null && cuentas.some((c) => c.codigo === codigoResultados);
   const porCodigo = new Map(cuentas.map((c) => [c.codigo, c]));
   const monedaDe = (codigo: string) => porCodigo.get(codigo)?.moneda ?? cuentasExtra.find((c) => c.codigo === codigo)?.moneda ?? 'ARS';
   const nombreDe = (codigo: string) => porCodigo.get(codigo)?.nombre ?? cuentasExtra.find((c) => c.codigo === codigo)?.nombre ?? codigo;
@@ -400,8 +401,8 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
         <section className="tarjeta" aria-label="Reparto entre Capital y Resultados">
           <h2>Reparto entre Capital y Resultados</h2>
           <div className="apertura-separar-campos">
-            <div className="campo"><label htmlFor="capital-inicio">Capital (3.1.01)</label><input id="capital-inicio" className="monto" type="text" inputMode="decimal" placeholder="0,00" value={capitalTexto} onChange={(e) => setCapitalTexto(e.target.value)} /></div>
-            <div className="campo"><label htmlFor="resultados-inicio">Resultados acumulados (3.2.01)</label><input id="resultados-inicio" className="monto" type="text" inputMode="decimal" placeholder="0,00" value={resultadosTexto} onChange={(e) => setResultadosTexto(e.target.value)} /></div>
+            <div className="campo"><label htmlFor="capital-inicio">Capital{codigoCapital ? ` (${codigoCapital})` : ''}</label><input id="capital-inicio" className="monto" type="text" inputMode="decimal" placeholder="0,00" value={capitalTexto} onChange={(e) => setCapitalTexto(e.target.value)} /></div>
+            <div className="campo"><label htmlFor="resultados-inicio">Resultados acumulados{codigoResultados ? ` (${codigoResultados})` : ''}</label><input id="resultados-inicio" className="monto" type="text" inputMode="decimal" placeholder="0,00" value={resultadosTexto} onChange={(e) => setResultadosTexto(e.target.value)} /></div>
           </div>
         </section>
       )}
@@ -486,7 +487,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
     );
   }
   if (paso === 'confirmar' && vistaPrevia) {
-    const capital = vistaPrevia.cuentas.find((c) => c.codigo === '3.1.01'), mis = vistaPrevia.mis_finanzas ?? [];
+    const capital = codigoCapital ? vistaPrevia.cuentas.find((c) => c.codigo === codigoCapital) : undefined, mis = vistaPrevia.mis_finanzas ?? [];
     const condicionConfirmarCambia = Boolean(condicionFiscal?.desde && fechaNueva && condicionFiscal.desde > fechaNueva);
     return (
       <div className="inicio-libro">

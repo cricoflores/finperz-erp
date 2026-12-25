@@ -49,8 +49,8 @@ type Negocio = {
   cuentas: (libroId?: string) => Promise<{ id: string; codigo: string; nombre: string }[]>;
 };
 
-async function prepararNegocio(page: Page, { conCotizacionNueva = true, conMisFinanzas = false, profesionalEmail }: {
-  conCotizacionNueva?: boolean; conMisFinanzas?: boolean; profesionalEmail?: string;
+async function prepararNegocio(page: Page, { conCotizacionNueva = true, conMisFinanzas = false, conResultados = false, profesionalEmail }: {
+  conCotizacionNueva?: boolean; conMisFinanzas?: boolean; conResultados?: boolean; profesionalEmail?: string;
 } = {}): Promise<Negocio> {
   const usuario = await completarIngreso(page, 'Titular Ejemplo');
   const token = await tokenDePrueba(page);
@@ -85,6 +85,7 @@ async function prepararNegocio(page: Page, { conCotizacionNueva = true, conMisFi
     libro_id: negocio.libro_id, fecha_arranque: '2026-09-16', confirma_condicion_desde_arranque: true,
     saldos: [{ fila: 'caja', centavos: '8000000' }],
     otras: [{ cuenta_codigo: '1.1.01.03', centavos: '20000000' }, { cuenta_codigo: usd.codigo, centavos: '10000' }],
+    ...(conResultados ? { resultados_anteriores: { capital_centavos: '33000000', resultados_centavos: '8400000' } } : {}),
   });
   if (conMisFinanzas) await operar('inicializar_mis_finanzas', {});
   return { ...negocio, token, usuario, operar: operar as unknown as Negocio['operar'], cuentas, usdCodigo: usd.codigo };
@@ -670,4 +671,20 @@ test('389 · Sesión vencida al confirmar · redirige a entrar y no muestra erro
   await page.getByRole('button', { name: 'Confirmar cambio' }).click();
   await expect(page).toHaveURL(/\/entrar/);
   await expect(page.getByText(/no sabemos si el cambio quedó guardado/)).toHaveCount(0);
+});
+
+test('389 · Capital y resultados del reparto usan el código real de la cuenta y siguen el flujo', async ({ page }) => {
+  const negocio = await prepararNegocio(page, { conResultados: true });
+  await irASaldos(page, negocio);
+  await expect(page.getByLabel('Capital (3.1.01)', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Resultados acumulados (3.2.01)', { exact: true })).toBeVisible();
+  await cargarEjemplo(page);
+  await page.getByLabel('Capital (3.1.01)', { exact: true }).fill('300.000,00');
+  await page.getByLabel('Resultados acumulados (3.2.01)', { exact: true }).fill('67.000,00');
+  await confirmarCondicion(page);
+  await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
+  await expect(page.getByRole('heading', { name: 'Paso 3 · Vista previa' })).toBeVisible();
+  await page.getByRole('button', { name: 'Seguir: confirmar' }).click();
+  await expect(page.getByRole('heading', { name: 'Antes de confirmar' })).toBeVisible();
+  await expect(page.locator('section[aria-label="Lo que se va a registrar"]')).toContainText('El capital pasa de');
 });
