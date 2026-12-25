@@ -509,3 +509,61 @@ test('368 · días fuera de vista: botón de todos, casilla vacía, reseteo y to
   const asientos = await consultar('/asientos') as { tipo: string }[];
   expect(asientos.filter((a) => a.tipo === 'automatico')).toHaveLength(10);
 });
+
+test('368 · días frenados: tarjeta, tabla y resultado cuentan las mismas ventas', async ({ page }) => {
+  const { importar, ruta } = await preparar(page, true);
+  await importar('fudo_ventas', await fudoVentasBandeja([
+    { id: 'C-1', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '02/11/2026' },
+    { id: 'C-2', medio: 'Billetera Nueva Ejemplo', estado: 'Cerrada', importe: '1.000,00', dia: '03/11/2026' },
+    { id: 'C-3', medio: 'Efectivo', estado: 'Eliminada', importe: '1.000,00', dia: '04/11/2026' },
+    { id: 'C-4', medio: 'Billetera Nueva Ejemplo', estado: 'Cerrada', importe: '1.000,00', dia: '05/11/2026' },
+  ]));
+  await page.goto(ruta);
+  const frenados = page.getByRole('region', { name: 'Días frenados y sus motivos' });
+  await expect(frenados.getByRole('row')).toHaveCount(4);
+  await expect(frenados).toContainText('Medio sin asignar');
+  await expect(frenados).toContainText('Venta en revisión');
+  const ventasFilas = await frenados.locator('tbody tr td[data-etiqueta="Ventas"] > div').allTextContents();
+  expect(ventasFilas.map((v) => Number(v.trim())).reduce((a, b) => a + b, 0), 'La tabla no suma las ventas en revisión.').toBe(2);
+  await expect(page.locator('section[aria-labelledby="bf-frenados-titulo"]')).toContainText('2 ventas');
+
+  await page.getByRole('button', { name: 'Seleccionar todos los días listos' }).click();
+  await page.getByRole('button', { name: 'Elegir días y confirmar' }).click();
+  await page.getByRole('button', { name: 'Confirmar 1 día' }).click();
+  const noConfirmados = page.getByRole('region', { name: 'No se confirmaron' });
+  await expect(noConfirmados).toContainText('2 ventas siguen en la bandeja');
+  await expect(noConfirmados).toContainText('2 días · 2 ventas');
+  await expect(noConfirmados).toContainText('1 día · 0 ventas');
+});
+
+test('368 · elegir días y confirmar: casilla maestra tildada con todo elegido y un solo control en celular', async ({ page }) => {
+  const { importar, ruta } = await preparar(page, true);
+  await importar('fudo_ventas', await fudoVentasBandeja([
+    { id: 'M-1', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '02/11/2026' },
+    { id: 'M-2', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '03/11/2026' },
+    { id: 'M-3', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '04/11/2026' },
+  ]));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(ruta);
+  await page.getByRole('button', { name: 'Seleccionar todos los días listos' }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('button', { name: 'Quitar selección' })).toHaveCount(1);
+  await expect(page.getByText('Quitar selección', { exact: true })).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole('button', { name: 'Elegir días y confirmar' }).click();
+  const conf = page.locator('.confirmacion-lote');
+  const maestra = conf.getByRole('checkbox', { name: 'Elegir todos los días listos' });
+  await expect(conf.getByRole('checkbox', { name: /^Elegir el día/ })).toHaveCount(3);
+  await expect(maestra).toBeChecked();
+  expect(await maestra.evaluate((el) => (el as HTMLInputElement).indeterminate), 'Con todos los días tildados no debe quedar en selección parcial.').toBe(false);
+  await conf.getByRole('checkbox', { name: 'Elegir el día 03/11/2026' }).uncheck();
+  await expect(conf.locator('.confirmacion-cifras')).toContainText('$ 2.000,00');
+  await expect(maestra).not.toBeChecked();
+  expect(await maestra.evaluate((el) => (el as HTMLInputElement).indeterminate)).toBe(true);
+  await maestra.click();
+  await expect(conf.locator('.confirmacion-cifras')).toContainText('$ 3.000,00');
+  await expect(maestra).toBeChecked();
+  expect(await maestra.evaluate((el) => (el as HTMLInputElement).indeterminate)).toBe(false);
+  for (const casilla of await conf.getByRole('checkbox', { name: /^Elegir el día/ }).all()) await expect(casilla).toBeChecked();
+});

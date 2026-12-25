@@ -163,7 +163,7 @@ export async function confirmarLoteFudo(entrada: {
     const resumen = await leerResumenFudo(persona, libroId, mes);
     const pendientes = await consultarBandeja(persona, libroId, 'pendiente');
     const otros = pendientes.propuestas.filter((p) => p.formato.startsWith('fudo_'));
-    const ventasDe = (d: AlcanceDiasFudo['dias'][number]) => d.ventas + d.en_revision;
+    const ventasDe = (d: AlcanceDiasFudo['dias'][number]) => d.ventas;
     const restantes = resumen.todos.dias;
     const motivos = ORDEN_MOTIVOS.map((motivo) => {
       const conMotivo = restantes.filter((d) => d.motivos.includes(motivo));

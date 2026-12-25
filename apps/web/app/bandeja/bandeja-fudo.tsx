@@ -24,10 +24,13 @@ const fechaCorta = (fecha: string) => new Intl.DateTimeFormat('es-AR', {
   timeZone: 'UTC', weekday: 'short', day: '2-digit', month: 'short',
 }).format(new Date(`${fecha}T00:00:00Z`)).replaceAll(',', '').replaceAll('.', '');
 
-function TablaDias({ dias, seleccion, puedeElegir, onCambio, onTodos, todosElegidos, aria }: {
+function TablaDias({ dias, seleccion, puedeElegir, onCambio, onTodos, aria }: {
   dias: Dia[]; seleccion: Set<string>; puedeElegir: boolean; aria: string;
-  onCambio: (fecha: string, marcada: boolean) => void; onTodos?: (marcar: boolean) => void; todosElegidos?: boolean;
+  onCambio: (fecha: string, marcada: boolean) => void; onTodos?: (marcar: boolean) => void;
 }) {
+  const marcados = dias.filter((d) => seleccion.has(d.fecha)).length;
+  const todos = dias.length > 0 && marcados === dias.length;
+  const alguno = marcados > 0 && !todos;
   return (
     <div className="tabla-scroll">
       <table className="tabla-fudo mov-tabla bandeja-dias-tabla" aria-label={aria}>
@@ -35,8 +38,8 @@ function TablaDias({ dias, seleccion, puedeElegir, onCambio, onTodos, todosElegi
           <tr>
             {puedeElegir && (
               <th className="bandeja-check">
-                <input type="checkbox" aria-label="Elegir todos los días listos" checked={Boolean(todosElegidos)}
-                  ref={(el) => { if (el) el.indeterminate = Boolean(seleccion.size && !todosElegidos); }}
+                <input type="checkbox" aria-label="Elegir todos los días listos" checked={todos}
+                  ref={(el) => { if (el) el.indeterminate = alguno; }}
                   onChange={(e) => onTodos?.(e.target.checked)} />
               </th>
             )}
@@ -57,7 +60,7 @@ function TablaDias({ dias, seleccion, puedeElegir, onCambio, onTodos, todosElegi
                 </td>
               )}
               <td data-etiqueta="Día"><span className="mov-dato-etiqueta">Día</span><div><strong className="bandeja-dia">{fechaCorta(d.fecha)}</strong></div></td>
-              <td data-etiqueta="Ventas" className="tabla-num"><span className="mov-dato-etiqueta">Ventas</span><div>{d.ventas + d.en_revision}</div></td>
+              <td data-etiqueta="Ventas" className="tabla-num"><span className="mov-dato-etiqueta">Ventas</span><div>{d.ventas}</div></td>
               <td data-etiqueta="Total" className="tabla-num"><span className="mov-dato-etiqueta">Total</span><div><strong>{formatearCentavos(d.total_centavos)}</strong></div></td>
               <td data-etiqueta="Por medio de pago">
                 <span className="mov-dato-etiqueta">Por medio de pago</span>
@@ -209,6 +212,13 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
     setErrorConfirmar(null);
     setSeleccion(marcar ? listos.map((d) => d.fecha).sort() : []);
   };
+  const cambiarVisibles = (marcar: boolean) => {
+    setErrorConfirmar(null);
+    const fechas = visibles.map((d) => d.fecha);
+    setSeleccion((actual) => marcar
+      ? [...new Set([...actual, ...fechas])].sort()
+      : actual.filter((f) => !fechas.includes(f)));
+  };
   const volver = () => { setVista('bandeja'); setErrorConfirmar(null); };
 
   const confirmar = async (confirmaFueraDeVista: boolean) => {
@@ -266,7 +276,7 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
           <span className="etiqueta">{visibles.length} días a la vista · {seleccion.length} seleccionados</span>
         </div>
         {visibles.length > 0 ? (
-          <TablaDias dias={visibles} seleccion={setSeleccionado} puedeElegir onCambio={cambiar} aria="Días elegidos a la vista" />
+          <TablaDias dias={visibles} seleccion={setSeleccionado} puedeElegir onCambio={cambiar} onTodos={cambiarVisibles} aria="Días elegidos a la vista" />
         ) : <p className="ayuda">No hay días listos a la vista.</p>}
         <p className="ayuda">Podés destildar días a la vista o volver a la bandeja para cambiar los demás.</p>
       </section>
@@ -324,17 +334,11 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
           <div className="bandeja-tabla-acciones">
             <button type="button" className="boton boton--secundario boton--chico" disabled={!listos.length}
               onClick={() => cambiarTodos(!todosElegidos)}>{todosElegidos ? 'Quitar selección' : 'Seleccionar todos los días listos'}</button>
-            <label className="bandeja-todos-movil">
-              <input type="checkbox" aria-label="Elegir todos los días listos" checked={todosElegidos}
-                ref={(el) => { if (el) el.indeterminate = Boolean(seleccion.length && !todosElegidos); }}
-                onChange={(e) => cambiarTodos(e.target.checked)} />
-              <span>{todosElegidos ? 'Quitar selección' : 'Seleccionar todos los días listos'}</span>
-            </label>
           </div>
         )}
         {listos.length > 0 ? (
           <TablaDias dias={listos} seleccion={setSeleccionado} puedeElegir={puedeResolver}
-            onCambio={cambiar} onTodos={cambiarTodos} todosElegidos={todosElegidos} aria="Días listos para confirmar" />
+            onCambio={cambiar} onTodos={cambiarTodos} aria="Días listos para confirmar" />
         ) : <p className="ayuda">No hay días listos para confirmar.</p>}
         <p className="ayuda">Seleccioná los días que quieras aprobar. Antes de confirmar vas a ver la cantidad de días, ventas y total.</p>
       </section>
@@ -352,7 +356,7 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
                 {frenados.map((d) => (
                   <tr key={d.fecha}>
                     <td data-etiqueta="Día"><span className="mov-dato-etiqueta">Día</span><div><strong className="bandeja-dia">{fechaCorta(d.fecha)}</strong></div></td>
-                    <td data-etiqueta="Ventas" className="tabla-num"><span className="mov-dato-etiqueta">Ventas</span><div>{d.ventas + d.en_revision}</div></td>
+                    <td data-etiqueta="Ventas" className="tabla-num"><span className="mov-dato-etiqueta">Ventas</span><div>{d.ventas}</div></td>
                     <td data-etiqueta="Total" className="tabla-num"><span className="mov-dato-etiqueta">Total</span><div>{formatearCentavos(d.total_centavos)}</div></td>
                     <td data-etiqueta="Motivos"><span className="mov-dato-etiqueta">Motivos</span>
                       <div><ul className="bandeja-motivos">{d.motivos.map((m) => <li key={m}>{MOTIVOS[m]}</li>)}</ul></div></td>
