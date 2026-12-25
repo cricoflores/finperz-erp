@@ -1,6 +1,6 @@
 import {
-  consultarBandeja, consultarDesvioMp, consultarPermiso, ErrorOperacion, listarCuentas,
-  listarPersonasParaSalida, listarPropuestas, listarSucursales, listarTurnos, TAMANO_PAGINA,
+  consultarBandeja, consultarDesvioMp, consultarPermiso, consultarPropinasFudoQueFrenan, ErrorOperacion, listarCuentas,
+  listarPersonasParaSalida, listarPropuestas, listarSucursales, listarTurnos,
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -197,9 +197,9 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   if (!activo) redirect('/');
 
   const resueltos = vista === 'resueltos';
-  const [bandejaPendiente, bandejaResueltos, cuentasLibro, puedeResolver, personasSalida, sucursales, turnos] = await Promise.all([
-    resueltos ? Promise.resolve(null) : consultarBandeja(persona, activo.libroId, 'pendiente'),
-    resueltos ? consultarBandeja(persona, activo.libroId, 'confirmada', { pagina }) : Promise.resolve(null),
+  // Las tarjetas y las planillas comparten la misma página acotada a 50 que valida guardarYConfirmarLote.
+  const [bandeja, cuentasLibro, puedeResolver, personasSalida, sucursales, turnos] = await Promise.all([
+    consultarBandeja(persona, activo.libroId, resueltos ? 'confirmada' : 'pendiente', { pagina }),
     listarCuentas(persona, activo.libroId),
     consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
       if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
@@ -208,13 +208,14 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
     listarPersonasParaSalida(persona, activo.libroId).then((r) => r.personas).catch(() => []),
     listarSucursales(persona, activo.libroId), listarTurnos(persona, activo.libroId),
   ]);
-  const bandeja = (bandejaPendiente ?? bandejaResueltos)!;
   const mes = typeof mesPedido === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(mesPedido) && !mesPedido.startsWith('0000')
     ? mesPedido : (bandeja.ultimo_mes ?? mesArgentino());
-  const [{ avisos }, resumenFudo] = await Promise.all([
+  const [{ avisos }, resumenFudo, propinasFrenan] = await Promise.all([
     consultarDesvioMp(persona, activo.libroId, mes),
     resueltos ? Promise.resolve(null) : resumenBandejaFudo(activo.libroId, mes),
+    resueltos ? Promise.resolve([] as string[]) : consultarPropinasFudoQueFrenan(persona, activo.libroId, bandeja.propuestas.map((p) => p.id)),
   ]);
+  const frenan = new Set(propinasFrenan);
   const cuentas = cuentasLibro.filter((c) => c.activa && c.imputable && c.moneda === activo.monedaBase);
   const filas = bandeja.propuestas;
   const esCuentaDinero = (codigo: string) => /^(1\.1\.01\.|2\.1\.02\.)/.test(codigo);
@@ -239,18 +240,11 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
     const ventaFudo = propuesta.formato.startsWith('fudo_') && (propuesta.fudo_tipo === 'venta' || propuesta.fudo_tipo === 'anulacion');
     return !(ventaFudo && fechasListas.has(propuesta.fecha));
   });
-  const totalTarjetas = tarjetas.length;
-  const totalPaginas = Math.max(1, Math.ceil(totalTarjetas / TAMANO_PAGINA));
-  const paginaActual = resueltos ? bandejaResueltos!.pagina
-    : Math.min(totalPaginas, Math.max(1, Number.parseInt(String(pagina ?? '1'), 10) || 1));
-  const paginacion = resueltos ? bandejaResueltos! : { total: totalTarjetas, pagina: paginaActual, total_paginas: totalPaginas };
-  const tarjetasVisibles = resueltos ? tarjetas : tarjetas.slice((paginaActual - 1) * TAMANO_PAGINA, paginaActual * TAMANO_PAGINA);
+  const paginacion = bandeja;
+  const paginaActual = paginacion.pagina;
 
-  // La pantalla no recalcula la regla de propinas: usa los motivos que devuelve el servidor para el día.
-  const propinaFrena = (propuesta: Propuesta) => {
-    if (BigInt(propuesta.fudo_propina_centavos ?? '0') <= 0n || propuesta.propina_fudo_revisada) return false;
-    return Boolean(resumenFudo?.todos.dias.find((d) => d.fecha === propuesta.fecha)?.motivos.includes('propina_sin_revisar'));
-  };
+  // La pantalla no recalcula la regla de propinas: la base decide por venta cuáles frenan.
+  const propinaFrena = (propuesta: Propuesta) => frenan.has(propuesta.id);
   const ruta = `/bandeja?${new URLSearchParams({ libro: activo.libroId, mes })}`;
   const rutaVista = resueltos ? `${ruta}&vista=resueltos` : ruta;
 
@@ -277,9 +271,9 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
       })}
       {paginacion.total_paginas > 1 && <RangoVisible {...paginacion} />}
       <div className="bandeja-listado">
-        {tarjetasVisibles.map((propuesta) =>
+        {tarjetas.map((propuesta) =>
           <TarjetaPropuesta key={propuesta.id} propuesta={propuesta} libro={activo.libroId} cuentas={cuentas}
-            personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={resueltos ? false : propinaFrena(propuesta)} />)}
+            personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={propinaFrena(propuesta)} />)}
         {filas.length === 0 && (
           <p className="tarjeta">{resueltos ? 'Todavía no hay propuestas confirmadas.' : 'No queda nada para revisar.'}</p>
         )}

@@ -23,6 +23,13 @@ const fechaNum = (fecha: string) => `${fecha.slice(8, 10)}/${fecha.slice(5, 7)}/
 const fechaCorta = (fecha: string) => new Intl.DateTimeFormat('es-AR', {
   timeZone: 'UTC', weekday: 'short', day: '2-digit', month: 'short',
 }).format(new Date(`${fecha}T00:00:00Z`)).replaceAll(',', '').replaceAll('.', '');
+const textoDias = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
+const textoVentas = (n: number) => `${n} ${n === 1 ? 'venta' : 'ventas'}`;
+const textoVentasYAnulaciones = (n: number) => `${n} ${n === 1 ? 'venta o anulación' : 'ventas y anulaciones'}`;
+const textoAsientos = (n: number) => `${n} ${n === 1 ? 'asiento resumen' : 'asientos resumen'}`;
+const textoGastos = (n: number) => `${n} ${n === 1 ? 'gasto' : 'gastos'}`;
+const textoMovimientos = (n: number) => `${n} ${n === 1 ? 'movimiento de caja' : 'movimientos de caja'}`;
+const textoConfirmados = (n: number) => n === 1 ? 'Se confirmó 1 día' : `Se confirmaron ${n} días`;
 
 function TablaDias({ dias, seleccion, puedeElegir, onCambio, onTodos, aria }: {
   dias: Dia[]; seleccion: Set<string>; puedeElegir: boolean; aria: string;
@@ -117,33 +124,34 @@ function Desglose({ conjunto }: { conjunto: Conjunto }) {
 function Resultado({ confirmados, conjunto, restante, onVolver }: {
   confirmados: number; conjunto: Conjunto; restante: RestanteFudo; onVolver: () => void;
 }) {
-  const dias = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
-  const ventas = (n: number) => `${n} ${n === 1 ? 'venta' : 'ventas'}`;
   return (
     <div className="confirmacion-lote">
       <p className="etiqueta">/ Bandeja · Confirmar días :</p>
       <h2 className="confirmacion-titulo">Resultado de la confirmación</h2>
-      <p className="bajada">Se confirmaron {dias(confirmados)}. Los días con algo pendiente siguen en la bandeja.</p>
+      <p className="bajada">{textoConfirmados(confirmados)}. {restante.dias === 0
+        ? 'No quedan días con algo pendiente en la bandeja.'
+        : restante.dias === 1 ? 'El día con algo pendiente sigue en la bandeja.' : 'Los días con algo pendiente siguen en la bandeja.'}</p>
       <div className="aviso confirmacion-ok" role="status">
-        <p><strong>Se confirmaron {dias(confirmados)}</strong></p>
-        <p><strong>{ventas(conjunto.ventas)}</strong> · <strong>{formatearCentavos(conjunto.total_centavos)}</strong>. Se generaron {conjunto.asientos} asientos resumen.</p>
+        <p><strong>{textoConfirmados(confirmados)}</strong></p>
+        <p><strong>{textoVentasYAnulaciones(conjunto.ventas)}</strong> · <strong>{formatearCentavos(conjunto.total_centavos)}</strong>.{' '}
+          {conjunto.asientos === 1 ? 'Se generó 1 asiento resumen.' : `Se generaron ${conjunto.asientos} asientos resumen.`}</p>
       </div>
       <div className="confirmacion-resultado-grid">
         <section className="tarjeta" aria-label="Confirmados">
           <p className="etiqueta">/ Confirmados :</p>
-          <p className="bandeja-cifra"><strong>{confirmados}</strong> <span>días</span></p>
-          <p className="ayuda">{ventas(conjunto.ventas)} por <strong>{formatearCentavos(conjunto.total_centavos)}</strong> en {conjunto.asientos} asientos resumen. Nada de esto se repite al reimportar.</p>
+          <p className="bandeja-cifra"><strong>{confirmados}</strong> <span>{confirmados === 1 ? 'día' : 'días'}</span></p>
+          <p className="ayuda">{textoVentasYAnulaciones(conjunto.ventas)} por <strong>{formatearCentavos(conjunto.total_centavos)}</strong> en {textoAsientos(conjunto.asientos)}. Nada de esto se repite al reimportar.</p>
         </section>
         <section className="tarjeta" aria-label="No se confirmaron">
           <p className="etiqueta">/ No se confirmaron :</p>
-          <p className="bandeja-cifra"><strong>{restante.dias}</strong> <span>días</span></p>
-          <p className="ayuda">{ventas(restante.ventas)} siguen en la bandeja. Cada motivo dice cuántos días y ventas frena.</p>
+          <p className="bandeja-cifra"><strong>{restante.dias}</strong> <span>{restante.dias === 1 ? 'día' : 'días'}</span></p>
+          <p className="ayuda">{textoVentas(restante.ventas)} {restante.ventas === 1 ? 'sigue' : 'siguen'} en la bandeja. Cada motivo dice cuántos días y ventas frena.{restante.en_revision > 0 && ` Hay ${restante.en_revision} en revisión que no ${restante.en_revision === 1 ? 'suma' : 'suman'} en las ventas.`}</p>
           <ul className="confirmacion-lista" aria-label="Motivos de lo que sigue pendiente">
-            {restante.motivos.map((m) => <li key={m.motivo}><strong>{MOTIVOS[m.motivo]}</strong><span>{dias(m.dias)} · {ventas(m.ventas)}</span></li>)}
-            {restante.listosSinElegir.dias > 0 && <li><strong>Días listos sin elegir</strong><span>{dias(restante.listosSinElegir.dias)} · {ventas(restante.listosSinElegir.ventas)}</span></li>}
+            {restante.motivos.map((m) => <li key={m.motivo}><strong>{MOTIVOS[m.motivo]}</strong><span>{textoDias(m.dias)} · {textoVentas(m.ventas)}{m.en_revision > 0 ? ` · ${m.en_revision} en revisión` : ''}</span></li>)}
+            {restante.listosSinElegir.dias > 0 && <li><strong>Días listos sin elegir</strong><span>{textoDias(restante.listosSinElegir.dias)} · {textoVentas(restante.listosSinElegir.ventas)}</span></li>}
           </ul>
           {restante.otros.gastos + restante.otros.movimientos > 0 && (
-            <p className="ayuda">Además siguen en la bandeja {restante.otros.gastos} gastos y {restante.otros.movimientos} {restante.otros.movimientos === 1 ? 'movimiento de caja' : 'movimientos de caja'}, como hoy.</p>
+            <p className="ayuda">Además {restante.otros.gastos + restante.otros.movimientos === 1 ? 'sigue' : 'siguen'} en la bandeja {textoGastos(restante.otros.gastos)} y {textoMovimientos(restante.otros.movimientos)}, como hoy.</p>
           )}
         </section>
       </div>
@@ -166,6 +174,7 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
   const [errorConfirmar, setErrorConfirmar] = useState<string | null>(null);
   const [resultado, setResultado] = useState<{ confirmados: number; conjunto: Conjunto; restante: RestanteFudo } | null>(null);
   const [limiteVisible, setLimiteVisible] = useState(10);
+  const [visiblesConfirmar, setVisiblesConfirmar] = useState<string[]>([]);
   const secuencia = useRef(0);
   const clave = useRef({ firma: '', valor: '' });
 
@@ -183,7 +192,11 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
   const setSeleccionado = new Set(seleccion);
   const todosElegidos = listos.length > 0 && seleccion.length === listos.length;
   const motivoCantidad = new Set(dias.flatMap((d) => d.motivos)).size;
-  const visibles = listos.slice(0, limiteVisible);
+  const enRevisionFrenados = frenados.reduce((suma, d) => suma + d.en_revision, 0);
+  // En la confirmación se ven días elegidos, fijados al entrar: si se destilda uno, sigue a la vista para volver a marcarlo.
+  const visibles = vista === 'confirmar'
+    ? listos.filter((d) => visiblesConfirmar.includes(d.fecha))
+    : listos.slice(0, limiteVisible);
   const fechasVisibles = new Set(visibles.map((d) => d.fecha));
   const fueraDeVista = seleccion.filter((f) => !fechasVisibles.has(f)).length;
 
@@ -220,6 +233,11 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
       : actual.filter((f) => !fechas.includes(f)));
   };
   const volver = () => { setVista('bandeja'); setErrorConfirmar(null); };
+  const abrirConfirmacion = () => {
+    setErrorConfirmar(null);
+    setVisiblesConfirmar(listos.filter((d) => seleccion.includes(d.fecha)).slice(0, limiteVisible).map((d) => d.fecha));
+    setVista('confirmar');
+  };
 
   const confirmar = async (confirmaFueraDeVista: boolean) => {
     if (!totales || !totales.huella || cargando || enviando || seleccion.length === 0) return;
@@ -232,13 +250,17 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
         huella: totales.huella, confirmaFueraDeVista,
       });
       if (r.ok) {
+        clave.current = { firma: '', valor: '' };
         setResultado({ confirmados: r.confirmados, conjunto: totales.conjunto, restante: r.restante });
         setResumen(r.resumen); setSeleccion([]); setTotales(null); setVista('resultado');
         router.refresh();
       } else {
         if (r.resumen) {
           setResumen(r.resumen);
-          setSeleccion((actual) => actual.filter((f) => r.resumen!.todos.dias.some((d) => d.fecha === f)));
+          setSeleccion((actual) => {
+            const siguiente = actual.filter((f) => r.resumen!.todos.dias.some((d) => d.listo && d.fecha === f));
+            return siguiente.length === actual.length ? actual : siguiente;
+          });
         }
         if (r.totales) setTotales(r.totales);
         setErrorConfirmar(r.error);
@@ -261,7 +283,7 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
         <h3 id="bf-conf-resumen">{seleccion.length === 0 ? 'No hay días elegidos' : seleccion.length === 1 ? '1 día elegido' : `${seleccion.length} días elegidos`}</h3>
         <dl className="confirmacion-cifras">
           <div><dt>Días</dt><dd><strong>{conjunto.dias}</strong></dd></div>
-          <div><dt>Ventas netas de anulaciones</dt><dd><strong>{conjunto.ventas}</strong></dd></div>
+          <div><dt>Ventas y anulaciones</dt><dd><strong>{conjunto.ventas}</strong></dd></div>
           <div><dt>Total</dt><dd><strong className="monto">{formatearCentavos(conjunto.total_centavos)}</strong></dd></div>
           <div><dt>Asientos</dt><dd><strong>{conjunto.asientos}</strong><small>uno por día confirmado</small></dd></div>
         </dl>
@@ -273,22 +295,28 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
       <section className="tarjeta confirmacion-visibles" aria-labelledby="bf-conf-visibles">
         <div className="bandeja-tabla-cab">
           <div><p className="etiqueta">/ Días elegidos :</p><h3 id="bf-conf-visibles">Días a la vista</h3></div>
-          <span className="etiqueta">{visibles.length} días a la vista · {seleccion.length} seleccionados</span>
+          <span className="etiqueta">{textoDias(visibles.length)} a la vista · {seleccion.length} {seleccion.length === 1 ? 'seleccionado' : 'seleccionados'}</span>
         </div>
         {visibles.length > 0 ? (
           <TablaDias dias={visibles} seleccion={setSeleccionado} puedeElegir onCambio={cambiar} onTodos={cambiarVisibles} aria="Días elegidos a la vista" />
         ) : <p className="ayuda">No hay días listos a la vista.</p>}
-        <p className="ayuda">Podés destildar días a la vista o volver a la bandeja para cambiar los demás.</p>
+        {visibles.length > 0 && <p className="ayuda">{visibles.length === 1
+          ? 'Podés destildar el día a la vista o volver a la bandeja para cambiar los demás.'
+          : 'Podés destildar días a la vista o volver a la bandeja para cambiar los demás.'}</p>}
       </section>
     );
     return (
       <ConfirmacionLote etiqueta="/ Bandeja · Confirmar días :" titulo="Elegir días y confirmar" volver="Volver a la bandeja"
-        bajada="Un día se confirma entero y genera un solo asiento resumen. No cambia ningún número."
+        bajada="Un día se confirma entero y genera un solo asiento resumen. Se confirman los importes que ves acá."
         resumen={resumenConf} visibles={visiblesConf} cantidad={seleccion.length} fueraDeVista={fueraDeVista}
-        textoAviso={`Se van a confirmar ${fueraDeVista} días que no están a la vista. Revisá los totales antes de dar el sí.`}
-        textoCasilla={`Sí, confirmo también los ${fueraDeVista} días que no están a la vista.`}
-        textoSinFuera={seleccion.length ? 'Todos los días elegidos están a la vista.' : undefined}
-        textoConfirmar={enviando ? 'Confirmando…' : cargando ? 'Calculando totales…' : `Confirmar ${seleccion.length} ${seleccion.length === 1 ? 'día' : 'días'}`}
+        textoAviso={fueraDeVista === 1
+          ? 'Se va a confirmar 1 día que no está a la vista. Revisá los totales antes de dar el sí.'
+          : `Se van a confirmar ${fueraDeVista} días que no están a la vista. Revisá los totales antes de dar el sí.`}
+        textoCasilla={fueraDeVista === 1
+          ? 'Sí, confirmo también 1 día que no está a la vista.'
+          : `Sí, confirmo también los ${fueraDeVista} días que no están a la vista.`}
+        textoSinFuera={seleccion.length ? (seleccion.length === 1 ? 'El día elegido está a la vista.' : 'Todos los días elegidos están a la vista.') : undefined}
+        textoConfirmar={enviando ? 'Confirmando…' : cargando ? 'Calculando totales…' : `Confirmar ${textoDias(seleccion.length)}`}
         claveSeleccion={`${seleccion.join(',')}|${totales?.huella ?? ''}|${visibles.map((d) => d.fecha).join(',')}`}
         enviando={enviando || cargando} error={errorConfirmar} onVolver={volver} onConfirmar={confirmar} />
     );
@@ -301,26 +329,26 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
       <div className="bandeja-resumen">
         <section className="tarjeta bandeja-resumen-card" aria-labelledby="bf-listos-titulo">
           <p className="etiqueta">/ Días listos :</p>
-          <p className="bandeja-cifra" id="bf-listos-titulo"><strong>{listos.length}</strong> <span>días</span></p>
-          <p className="ayuda">{resumen.listos.ventas} ventas · <strong>{formatearCentavos(resumen.listos.total_centavos)}</strong></p>
+          <p className="bandeja-cifra" id="bf-listos-titulo"><strong>{listos.length}</strong> <span>{listos.length === 1 ? 'día' : 'días'}</span></p>
+          <p className="ayuda">{textoVentas(resumen.listos.ventas)} · <strong>{formatearCentavos(resumen.listos.total_centavos)}</strong></p>
           {puedeResolver && (
             <p className="ayuda bandeja-sel-info" aria-live="polite">
-              <strong>{seleccion.length}</strong> días seleccionados · {cargando ? 'Calculando totales…' : conjuntoSel
-                ? <>{conjuntoSel.ventas} ventas · <strong>{formatearCentavos(conjuntoSel.total_centavos)}</strong></> : 'elegí días'}
+              <strong>{seleccion.length}</strong> {seleccion.length === 1 ? 'día seleccionado' : 'días seleccionados'} · {cargando ? 'Calculando totales…' : conjuntoSel
+                ? <>{textoVentas(conjuntoSel.ventas)} · <strong className="monto">{formatearCentavos(conjuntoSel.total_centavos)}</strong></> : 'elegí días'}
             </p>
           )}
           {errorSeleccion && <p className="error" role="alert">{errorSeleccion}</p>}
           {puedeResolver && (
             <div className="acciones bandeja-resumen-acciones">
               <button type="button" className="boton boton--fuego" disabled={seleccion.length === 0 || cargando || !totales || enviando}
-                onClick={() => { setErrorConfirmar(null); setVista('confirmar'); }}>Elegir días y confirmar</button>
+                onClick={abrirConfirmacion}>Elegir días y confirmar</button>
             </div>
           )}
         </section>
         <section className="tarjeta bandeja-resumen-card" aria-labelledby="bf-frenados-titulo">
           <p className="etiqueta">/ Días frenados :</p>
-          <p className="bandeja-cifra" id="bf-frenados-titulo"><strong>{frenados.length}</strong> <span>días</span></p>
-          <p className="ayuda">{resumen.frenados.ventas} ventas · <strong>{formatearCentavos(resumen.frenados.total_centavos)}</strong> · {motivoCantidad} {motivoCantidad === 1 ? 'motivo' : 'motivos'}</p>
+          <p className="bandeja-cifra" id="bf-frenados-titulo"><strong>{frenados.length}</strong> <span>{frenados.length === 1 ? 'día' : 'días'}</span></p>
+          <p className="ayuda">{textoVentas(resumen.frenados.ventas)} · <strong>{formatearCentavos(resumen.frenados.total_centavos)}</strong> · {motivoCantidad} {motivoCantidad === 1 ? 'motivo' : 'motivos'}{enRevisionFrenados > 0 && <> · {enRevisionFrenados} en revisión</>}</p>
           <p className="ayuda">Van aparte y se resuelven por grupo: un día con algo pendiente no frena a los demás.</p>
         </section>
       </div>
@@ -356,7 +384,7 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
                 {frenados.map((d) => (
                   <tr key={d.fecha}>
                     <td data-etiqueta="Día"><span className="mov-dato-etiqueta">Día</span><div><strong className="bandeja-dia">{fechaCorta(d.fecha)}</strong></div></td>
-                    <td data-etiqueta="Ventas" className="tabla-num"><span className="mov-dato-etiqueta">Ventas</span><div>{d.ventas}</div></td>
+                    <td data-etiqueta="Ventas" className="tabla-num"><span className="mov-dato-etiqueta">Ventas</span><div><span className="bandeja-ventas-numero">{d.ventas}</span>{d.en_revision > 0 && <span className="bandeja-en-revision"> · {d.en_revision} en revisión</span>}</div></td>
                     <td data-etiqueta="Total" className="tabla-num"><span className="mov-dato-etiqueta">Total</span><div>{formatearCentavos(d.total_centavos)}</div></td>
                     <td data-etiqueta="Motivos"><span className="mov-dato-etiqueta">Motivos</span>
                       <div><ul className="bandeja-motivos">{d.motivos.map((m) => <li key={m}>{MOTIVOS[m]}</li>)}</ul></div></td>

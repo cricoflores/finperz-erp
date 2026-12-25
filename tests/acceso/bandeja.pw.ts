@@ -316,7 +316,7 @@ test('R1.1 · elegir días listos, ver totales y confirmar en lote desde la Band
   const conf = page.locator('.confirmacion-lote');
   await expect(page.getByRole('heading', { name: 'Elegir días y confirmar' })).toBeVisible();
   await expect(conf).toContainText('6 días elegidos');
-  await expect(conf).toContainText('Ventas netas de anulaciones');
+  await expect(conf).toContainText('Ventas y anulaciones');
   await expect(conf.locator('.confirmacion-cifras')).toContainText('$ 6.000,00');
   await expect(conf.getByRole('list', { name: 'Total por medio de pago' })).toContainText('$ 6.000,00');
   await expect(conf.getByRole('list', { name: 'Total por canal' })).toContainText('$ 6.000,00');
@@ -335,6 +335,9 @@ test('R1.1 · elegir días listos, ver totales y confirmar en lote desde la Band
   await expect(no).toContainText('Medio sin asignar');
   await expect(no).toContainText('Venta en revisión');
   await expect(no).toContainText('Propina sin revisar');
+  // El refresco del servidor actualiza la pestaña y el menú antes de las capturas del resultado.
+  await expect(page.getByRole('navigation', { name: 'Qué mostrar' }).getByRole('link', { name: 'Para revisar (3)', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Menú del negocio' }).getByRole('link', { name: 'Bandeja, 3 pendientes', exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('resultado-lote-escritorio.png'), fullPage: true });
   await page.getByRole('button', { name: 'Cambiar a modo oscuro' }).click();
   await page.screenshot({ path: info.outputPath('resultado-lote-escritorio-oscuro.png'), fullPage: true });
@@ -483,7 +486,8 @@ test('368 · días fuera de vista: botón de todos, casilla vacía, reseteo y to
   await page.getByRole('checkbox', { name: 'Elegir el día 02/11/2026' }).uncheck();
   await expect(page.locator('.bandeja-sel-info')).toContainText('10 días seleccionados');
   await page.getByRole('button', { name: 'Elegir días y confirmar' }).click();
-  await expect(fuera).toContainText('8 días que no están a la vista');
+  await expect(fuera).toContainText('7 días que no están a la vista');
+  await expect(page.locator('.confirmacion-visibles').getByRole('checkbox', { name: /^Elegir el día/ })).toHaveCount(3);
   await expect(casilla).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Confirmar 10 días' })).toBeDisabled();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -523,17 +527,29 @@ test('368 · días frenados: tarjeta, tabla y resultado cuentan las mismas venta
   await expect(frenados.getByRole('row')).toHaveCount(4);
   await expect(frenados).toContainText('Medio sin asignar');
   await expect(frenados).toContainText('Venta en revisión');
-  const ventasFilas = await frenados.locator('tbody tr td[data-etiqueta="Ventas"] > div').allTextContents();
+  const ventasFilas = await frenados.locator('tbody tr .bandeja-ventas-numero').allTextContents();
   expect(ventasFilas.map((v) => Number(v.trim())).reduce((a, b) => a + b, 0), 'La tabla no suma las ventas en revisión.').toBe(2);
+  await expect(frenados.locator('tbody tr').filter({ hasText: '04 nov' })).toContainText('1 en revisión');
   await expect(page.locator('section[aria-labelledby="bf-frenados-titulo"]')).toContainText('2 ventas');
+  await expect(page.locator('section[aria-labelledby="bf-frenados-titulo"]')).toContainText('1 en revisión');
 
   await page.getByRole('button', { name: 'Seleccionar todos los días listos' }).click();
   await page.getByRole('button', { name: 'Elegir días y confirmar' }).click();
+  const conf = page.locator('.confirmacion-lote');
+  await expect(conf).toContainText('1 día elegido');
+  await expect(conf).toContainText('1 día a la vista · 1 seleccionado');
+  await expect(conf.getByRole('checkbox', { name: 'Elegir el día 02/11/2026' })).toBeChecked();
   await page.getByRole('button', { name: 'Confirmar 1 día' }).click();
+  const ok = page.getByRole('region', { name: 'Confirmados' });
+  await expect(ok).toContainText('1 día');
+  await expect(ok).toContainText('1 venta o anulación');
+  await expect(ok).toContainText('en 1 asiento resumen');
+  await expect(page.locator('.confirmacion-ok')).toContainText('Se confirmó 1 día');
+  await expect(page.locator('.confirmacion-ok')).toContainText('Se generó 1 asiento resumen.');
   const noConfirmados = page.getByRole('region', { name: 'No se confirmaron' });
   await expect(noConfirmados).toContainText('2 ventas siguen en la bandeja');
   await expect(noConfirmados).toContainText('2 días · 2 ventas');
-  await expect(noConfirmados).toContainText('1 día · 0 ventas');
+  await expect(noConfirmados).toContainText('1 día · 0 ventas · 1 en revisión');
 });
 
 test('368 · elegir días y confirmar: casilla maestra tildada con todo elegido y un solo control en celular', async ({ page }) => {
@@ -561,9 +577,126 @@ test('368 · elegir días y confirmar: casilla maestra tildada con todo elegido 
   await expect(conf.locator('.confirmacion-cifras')).toContainText('$ 2.000,00');
   await expect(maestra).not.toBeChecked();
   expect(await maestra.evaluate((el) => (el as HTMLInputElement).indeterminate)).toBe(true);
+  // El día destildado sigue a la vista para poder volver a marcarlo, sin saltar filas.
+  await expect(conf.getByRole('checkbox', { name: /^Elegir el día/ })).toHaveCount(3);
+  await expect(conf.getByRole('checkbox', { name: 'Elegir el día 03/11/2026' })).toBeVisible();
   await maestra.click();
   await expect(conf.locator('.confirmacion-cifras')).toContainText('$ 3.000,00');
   await expect(maestra).toBeChecked();
   expect(await maestra.evaluate((el) => (el as HTMLInputElement).indeterminate)).toBe(false);
   for (const casilla of await conf.getByRole('checkbox', { name: /^Elegir el día/ }).all()) await expect(casilla).toBeChecked();
+});
+
+test('368 · propina que frena se decide por venta en el mismo día y también en otro mes', async ({ page }) => {
+  const { api, escribir, importar, ruta } = await preparar(page, true);
+  const mp = await escribir(`${api}/cuentas/alta`, {
+    tipo_cuenta: 'billetera_mp', nombre: 'MP Propina Ejemplo', moneda: 'ARS', cobra_qr_point: true,
+  }, 201);
+  await escribir(`${api}/medios-pago`, {
+    nombre: 'Mercado Pago QR', tipo_destino: 'cuenta', cuenta_id: mp.cuenta_acreditar.id, canal: 'salon',
+  }, 200, 'put');
+  await importar('fudo_ventas', await fudoVentasBandeja([
+    { id: 'PV-MP-1', medio: 'Mercado Pago QR', estado: 'Cerrada', importe: '1.000,00', dia: '02/11/2026', propina: '100,00' },
+    { id: 'PV-EF-1', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '02/11/2026', propina: '100,00' },
+    { id: 'PV-EF-2', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '03/11/2026', propina: '100,00' },
+    { id: 'PV-MP-DIC', medio: 'Mercado Pago QR', estado: 'Cerrada', importe: '1.000,00', dia: '05/12/2026', propina: '100,00' },
+  ]));
+  await page.goto(ruta);
+  const listos = page.getByRole('region', { name: 'Días listos para confirmar' });
+  await expect(listos.getByRole('checkbox', { name: /^Elegir el día/ })).toHaveCount(1);
+  await expect(listos.getByRole('checkbox', { name: 'Elegir el día 03/11/2026' })).not.toBeChecked();
+  const frenados = page.getByRole('region', { name: 'Días frenados y sus motivos' });
+  await expect(frenados).toContainText('Propina sin revisar');
+
+  const mismoDia = page.getByRole('article').filter({ hasText: '02/11/2026' });
+  await expect(mismoDia).toHaveCount(2);
+  const mpMismoDia = mismoDia.filter({ hasText: 'Mercado Pago QR' });
+  const efMismoDia = mismoDia.filter({ hasText: 'Efectivo' });
+  await expect(mpMismoDia.getByRole('button', { name: 'Confirmar que la propina se toma de Mercado Pago', exact: true })).toBeVisible();
+  await expect(mpMismoDia).not.toContainText('Propina informada');
+  await expect(efMismoDia).toContainText('Propina informada: no frena el día ni entra en el asiento.');
+  await expect(efMismoDia.getByRole('button', { name: 'Confirmar el resumen del día' })).toBeVisible();
+  await expect(efMismoDia.getByRole('button', { name: /propina se toma de Mercado Pago/ })).toHaveCount(0);
+
+  const otroMes = page.getByRole('article').filter({ hasText: '05/12/2026' });
+  await expect(otroMes).toHaveCount(1);
+  await expect(otroMes.getByRole('button', { name: 'Confirmar que la propina se toma de Mercado Pago', exact: true })).toBeVisible();
+  await expect(otroMes).not.toContainText('Propina informada');
+
+  // Al revisar la propina de Mercado Pago, la venta en efectivo del mismo día no frena y el día pasa a listo.
+  await mpMismoDia.getByRole('button', { name: 'Confirmar que la propina se toma de Mercado Pago', exact: true }).click();
+  await expect(listos.getByRole('checkbox', { name: 'Elegir el día 02/11/2026' })).toBeVisible();
+  await expect(listos.getByRole('checkbox', { name: /^Elegir el día/ })).toHaveCount(2);
+  await expect(frenados).toHaveCount(0);
+});
+
+test('368 · en la confirmación se ven los días elegidos, aunque sean los dos primeros de doce', async ({ page }) => {
+  const { consultar, importar, ruta } = await preparar(page, true);
+  await importar('fudo_ventas', await fudoVentasBandeja(
+    Array.from({ length: 12 }, (_, i) => ({ id: `VE-${i + 2}`, medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: `${String(i + 2).padStart(2, '0')}/11/2026` })),
+  ));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(ruta);
+  // Un solo día fuera de vista: textos en singular y casilla vacía.
+  await page.getByRole('button', { name: 'Seleccionar todos los días listos' }).click();
+  await page.getByRole('checkbox', { name: 'Elegir el día 02/11/2026' }).uncheck();
+  await page.getByRole('button', { name: 'Elegir días y confirmar' }).click();
+  const fuera = page.locator('.confirmacion-fuera');
+  await expect(fuera).toContainText('Se va a confirmar 1 día que no está a la vista');
+  await expect(fuera.getByText('Sí, confirmo también 1 día que no está a la vista.')).toBeVisible();
+  await page.getByRole('button', { name: 'Volver a la bandeja' }).last().click();
+  await page.getByRole('button', { name: 'Seleccionar todos los días listos' }).click();
+  await page.getByRole('button', { name: 'Quitar selección' }).click();
+  await page.getByRole('checkbox', { name: 'Elegir el día 02/11/2026' }).check();
+  await page.getByRole('checkbox', { name: 'Elegir el día 03/11/2026' }).check();
+  await expect(page.locator('.bandeja-sel-info')).toContainText('2 días seleccionados');
+  await page.getByRole('button', { name: 'Elegir días y confirmar' }).click();
+  const conf = page.locator('.confirmacion-lote');
+  const visibles = conf.locator('.confirmacion-visibles').getByRole('checkbox', { name: /^Elegir el día/ });
+  await expect(visibles).toHaveCount(2);
+  await expect(conf.getByRole('checkbox', { name: 'Elegir el día 02/11/2026' })).toBeChecked();
+  await expect(conf.getByRole('checkbox', { name: 'Elegir el día 03/11/2026' })).toBeChecked();
+  await expect(conf.locator('.confirmacion-fuera')).toHaveCount(0);
+  await expect(conf).not.toContainText('días que no están a la vista');
+  await expect(conf.locator('.confirmacion-cifras')).toContainText('$ 2.000,00');
+  await conf.getByRole('button', { name: 'Confirmar 2 días' }).click();
+  await expect(page.getByRole('heading', { name: 'Resultado de la confirmación' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Confirmados' })).toContainText('2 días');
+  const asientos = await consultar('/asientos') as { tipo: string; fecha: string }[];
+  expect(asientos.filter((a) => a.tipo === 'automatico').map((a) => a.fecha).sort()).toEqual(['2026-11-02', '2026-11-03']);
+});
+
+test('368 · conflicto: el día que se frena sale de la selección y de los días a la vista', async ({ page }) => {
+  const { libro, consultar, importar, ruta } = await preparar(page, true);
+  await importar('fudo_ventas', await fudoVentasBandeja([
+    { id: 'VF-1', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '02/11/2026' },
+    { id: 'VF-2', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '03/11/2026' },
+    { id: 'VF-3', medio: 'Efectivo', estado: 'Cerrada', importe: '1.000,00', dia: '04/11/2026' },
+  ]));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(ruta);
+  await page.getByRole('button', { name: 'Seleccionar todos los días listos' }).click();
+  await page.getByRole('button', { name: 'Elegir días y confirmar' }).click();
+  const conf = page.locator('.confirmacion-lote');
+  await expect(conf.locator('.confirmacion-visibles').getByRole('checkbox', { name: /^Elegir el día/ })).toHaveCount(3);
+  await conPostgres(async (bd) => {
+    await bd`update public.propuestas set requiere_ia = true where libro_id = ${libro} and fecha = '2026-11-04'`;
+  });
+  await conf.getByRole('button', { name: 'Confirmar 3 días' }).click();
+  await expect(conf.locator('.error')).toContainText('El 04/11/2026 no está listo: hay una venta en revisión');
+  await expect(conf.locator('.confirmacion-visibles').getByRole('checkbox', { name: /^Elegir el día/ })).toHaveCount(2);
+  await expect(conf.getByRole('checkbox', { name: 'Elegir el día 04/11/2026' })).toHaveCount(0);
+  await expect(conf.locator('.confirmacion-cifras')).toContainText('$ 2.000,00');
+  await expect(conf.locator('.confirmacion-fuera')).toHaveCount(0);
+  const confirmar2 = conf.getByRole('button', { name: 'Confirmar 2 días' });
+  await expect(confirmar2).toBeEnabled();
+  await confirmar2.click();
+  await expect(page.getByRole('heading', { name: 'Resultado de la confirmación' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Confirmados' })).toContainText('2 días');
+  const noConfirmados = page.getByRole('region', { name: 'No se confirmaron' });
+  await expect(noConfirmados).toContainText('1 día');
+  await expect(noConfirmados).toContainText('Venta en revisión');
+  await expect(noConfirmados).toContainText('1 día · 0 ventas · 1 en revisión');
+  const asientos = await consultar('/asientos') as { tipo: string; fecha: string }[];
+  expect(asientos.filter((a) => a.tipo === 'automatico').map((a) => a.fecha).sort()).toEqual(['2026-11-02', '2026-11-03']);
 });

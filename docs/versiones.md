@@ -11,7 +11,7 @@ Bandeja de ventas de Fudo agrupada por día, elegir días y confirmar en lote (f
 ### Bandeja
 - Las ventas de Fudo pendientes se agrupan por día: días listos con ventas, total y desglose por medio de pago, y días frenados con todos sus motivos. Gastos y movimientos de caja siguen en sus tarjetas, como hoy.
 - Se eligen días sueltos o con «Seleccionar todos los días listos» (pasa a «Quitar selección» cuando están todos); nunca se eligen días frenados. Los totales de la selección los calcula el servidor al tildar o destildar. Las ventas con medios mezclados y las anulaciones siguen pidiendo revisión.
-- Antes del sí se muestran días, ventas netas de anulaciones, total, asientos, total por medio con la cuenta de destino, total por canal y propinas aparte. Si hay días seleccionados fuera de la vista, la casilla arranca vacía, se vacía si cambia la selección y el botón queda deshabilitado hasta marcarla.
+- Antes del sí se muestran días, ventas y anulaciones, total, asientos, total por medio con la cuenta de destino, total por canal y propinas aparte. Si hay días seleccionados fuera de la vista, la casilla arranca vacía, se vacía si cambia la selección y el botón queda deshabilitado hasta marcarla.
 - Si el lote cambió mientras se miraba, no se confirma nada y se muestran los totales nuevos antes de otro sí. El resultado informa días y ventas confirmados y los días que siguen pendientes con sus motivos.
 - Se retiró de la pantalla la confirmación en lote por mes.
 

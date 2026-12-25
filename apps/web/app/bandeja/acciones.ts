@@ -135,8 +135,8 @@ export async function totalesLoteFudo(libroId: string, mes: string, dias: string
 
 export type MotivoFrenoFudo = 'medio_sin_asignar' | 'propina_sin_revisar' | 'cliente_sin_elegir' | 'venta_en_revision' | 'desvio_mp';
 export type RestanteFudo = {
-  dias: number; ventas: number;
-  motivos: { motivo: MotivoFrenoFudo; dias: number; ventas: number }[];
+  dias: number; ventas: number; en_revision: number;
+  motivos: { motivo: MotivoFrenoFudo; dias: number; ventas: number; en_revision: number }[];
   listosSinElegir: { dias: number; ventas: number };
   otros: { gastos: number; movimientos: number };
 };
@@ -164,14 +164,17 @@ export async function confirmarLoteFudo(entrada: {
     const pendientes = await consultarBandeja(persona, libroId, 'pendiente');
     const otros = pendientes.propuestas.filter((p) => p.formato.startsWith('fudo_'));
     const ventasDe = (d: AlcanceDiasFudo['dias'][number]) => d.ventas;
+    const enRevisionDe = (d: AlcanceDiasFudo['dias'][number]) => d.en_revision;
     const restantes = resumen.todos.dias;
     const motivos = ORDEN_MOTIVOS.map((motivo) => {
       const conMotivo = restantes.filter((d) => d.motivos.includes(motivo));
-      return { motivo, dias: conMotivo.length, ventas: conMotivo.reduce((s, d) => s + ventasDe(d), 0) };
+      return { motivo, dias: conMotivo.length, ventas: conMotivo.reduce((s, d) => s + ventasDe(d), 0),
+        en_revision: conMotivo.reduce((s, d) => s + enRevisionDe(d), 0) };
     }).filter((m) => m.dias > 0);
     const sinElegir = restantes.filter((d) => d.listo);
     const restante: RestanteFudo = {
-      dias: restantes.length, ventas: restantes.reduce((s, d) => s + ventasDe(d), 0), motivos,
+      dias: restantes.length, ventas: restantes.reduce((s, d) => s + ventasDe(d), 0),
+      en_revision: restantes.reduce((s, d) => s + enRevisionDe(d), 0), motivos,
       listosSinElegir: { dias: sinElegir.length, ventas: sinElegir.reduce((s, d) => s + ventasDe(d), 0) },
       otros: {
         gastos: otros.filter((p) => p.fudo_tipo === 'gasto').length,

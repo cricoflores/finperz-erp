@@ -21,6 +21,9 @@
 .bandeja-medios { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .bandeja-medio { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); white-space: nowrap; }
 .bandeja-medio span:last-child { color: var(--ink-muted); font-family: var(--font-mono); font-size: .8125rem; }
+.bandeja-sel-info { overflow-wrap: anywhere; }
+.bandeja-sel-info .monto { white-space: nowrap; }
+.bandeja-en-revision { color: var(--ink-muted); font-size: .8125rem; }
 .bandeja-motivos { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .bandeja-motivos li { padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--fuego-text); font: 500 .75rem/1.4 var(--font-sans); }
 @media (max-width: 640px) {

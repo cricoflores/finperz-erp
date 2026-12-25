@@ -11,7 +11,7 @@
 .confirmacion-cifras > div { display: grid; gap: 2px; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra); min-inline-size: 0; }
 .confirmacion-cifras dt { color: var(--ink-muted); font: 500 .6875rem/1rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
 .confirmacion-cifras dd { margin: 0; display: grid; gap: 2px; min-inline-size: 0; overflow-wrap: anywhere; }
-.confirmacion-cifras dd strong { font-size: 1.25rem; font-weight: 500; line-height: 1.25; }
+.confirmacion-cifras dd strong { font-size: 1.25rem; font-weight: 500; line-height: 1.25; white-space: nowrap; }
 .confirmacion-cifras small { color: var(--ink-muted); font-size: .75rem; }
 .confirmacion-desgloses { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-4); min-inline-size: 0; }
 .confirmacion-bloque { display: grid; gap: var(--space-2); align-content: start; min-inline-size: 0; }
@@ -20,6 +20,7 @@
 .confirmacion-lista li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); padding-block-end: var(--space-1); border-block-end: 1px solid var(--line); min-inline-size: 0; }
 .confirmacion-lista li > span { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
 .confirmacion-lista small { color: var(--ink-muted); font-size: .75rem; }
+.confirmacion-lista .monto, .confirmacion-propinas .monto { white-space: nowrap; }
 .confirmacion-propinas { margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; font-size: .875rem; }
 .confirmacion-aviso, .confirmacion-fuera { display: grid; gap: var(--space-2); }
 .confirmacion-fuera p { margin: 0; }
@@ -32,6 +33,7 @@
 .confirmacion-ok p { margin: 0; }
 .confirmacion-resultado-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: var(--space-4); }
 @media (max-width: 640px) {
+  .confirmacion-cifras { grid-template-columns: minmax(0, 1fr); }
   .confirmacion-acciones { display: grid; }
   .confirmacion-acciones .boton { inline-size: 100%; }
 }

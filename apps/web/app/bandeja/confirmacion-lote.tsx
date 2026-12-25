@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import './confirmacion-lote.css';
 
 export type ConfirmacionLoteProps = {
@@ -30,15 +30,15 @@ export function ConfirmacionLote(props: ConfirmacionLoteProps) {
     textoAviso, textoCasilla, textoSinFuera, textoConfirmar, claveSeleccion, enviando, error,
     onVolver, onConfirmar, resultado,
   } = props;
-  const [acepta, setAcepta] = useState(false);
+  const [marcado, setMarcado] = useState({ clave: claveSeleccion, acepta: false });
   const tituloId = useId();
-  useEffect(() => { setAcepta(false); }, [claveSeleccion]);
+  const acepta = marcado.clave === claveSeleccion && marcado.acepta;
   if (resultado !== undefined && resultado !== null) return <>{resultado}</>;
   const requiere = fueraDeVista > 0;
   const bloqueado = cantidad === 0 || Boolean(enviando) || (requiere && !acepta);
   return (
     <div className="confirmacion-lote">
-      <button type="button" className="enlace confirmacion-volver" onClick={onVolver}>← {volver}</button>
+      <button type="button" className="enlace confirmacion-volver" onClick={onVolver} disabled={enviando}>← {volver}</button>
       <header className="confirmacion-cab">
         <p className="etiqueta">{etiqueta}</p>
         <h2 id={tituloId} className="confirmacion-titulo">{titulo}</h2>
@@ -54,7 +54,7 @@ export function ConfirmacionLote(props: ConfirmacionLoteProps) {
           <div className="aviso confirmacion-fuera" role="note">
             {textoAviso && <p>{textoAviso}</p>}
             <label className="casilla confirmacion-casilla">
-              <input type="checkbox" checked={acepta} onChange={(evento) => setAcepta(evento.target.checked)} />
+              <input type="checkbox" checked={acepta} onChange={(evento) => setMarcado({ clave: claveSeleccion, acepta: evento.target.checked })} />
               <span>{textoCasilla}</span>
             </label>
           </div>
