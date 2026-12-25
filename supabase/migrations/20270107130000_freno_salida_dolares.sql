@@ -19,7 +19,9 @@ returns boolean language sql stable security definer set search_path = '' as $$
           union all
           select p.id, p.padre_id, p.codigo, p.es_base from public.cuentas p join cadena a on p.id = a.padre_id
         )
-        select 1 from cadena where codigo = '1.1.01' and es_base
+        select 1 from cadena a
+        join finperz_privado.plan_base pb on pb.plan = l.plan
+        where a.es_base and a.codigo = pb.codigo and pb.nombre = 'Disponibilidades'
       )
       and not finperz_privado.pertenece_a_rubro(c.id, c.libro_id, 'bancos_plataformas')
       and not finperz_privado.pertenece_a_rubro(c.id, c.libro_id, 'bancos_billeteras_personal')
