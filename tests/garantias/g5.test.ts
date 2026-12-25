@@ -207,6 +207,10 @@ beforeAll(async () => {
     await bd`insert into public.ventas_pasarela (libro_id, pasarela, billetera_mp_id, cuenta_acreditar_id, importacion_id, operacion_id, creada_en, estado, bruto_centavos)
       select ${libroCafeId}, 'mercado_pago', b.id, b.cuenta_acreditar_id, ${importacionId}, 'MP-G5-VENTA-1', '2026-03-02T10:00:00-03:00', 'approved', 100
       from public.billeteras_mp b where b.libro_id = ${libroCafeId} limit 1`;
+    await bd`insert into public.respuestas_propina_fudo (libro_id, propuesta_id, tanda_id, respuesta, propina_centavos, respondida_por)
+      select ${libroCafeId}, id, gen_random_uuid(), 'no_se', 100, ${dueno.id} from public.propuestas where libro_id = ${libroCafeId} limit 1`;
+    await bd`insert into public.desvios_aceptados (libro_id, fecha, origen, billetera_mp_id, diferencia_centavos, aceptado_por)
+      select ${libroCafeId}, '2026-03-02', 'fudo', id, 100, ${dueno.id} from public.billeteras_mp where libro_id = ${libroCafeId} limit 1`;
     // Un agente con permiso y un resumen confirmado (R1-G), cargados directo para probar sólo el aislamiento.
     const [{ id: agente }] = await bd<{ id: string }[]>`
       insert into public.agentes (sujeto_id, persona_id, nombre, creado_por)
@@ -395,7 +399,7 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.permisos_agente').toHaveLength(0);
   expect(await bd`select id from public.resumenes_agente where libro_id = ${libroCafeId}`,
     'aislamiento de public.resumenes_agente').toHaveLength(0);
-  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela', 'tableros_inicio', 'menu_empresa', 'presupuestos_personales', 'propuestas_personales']) {
+  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'respuestas_propina_fudo', 'desvios_aceptados', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela', 'tableros_inicio', 'menu_empresa', 'presupuestos_personales', 'propuestas_personales']) {
     expect(await bd`select libro_id from public.${bd(tabla)} where libro_id = ${libroCafeId}`,
       `aislamiento de public.${tabla}`).toHaveLength(0);
   }
