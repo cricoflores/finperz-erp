@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Descartar un cierre preparado · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<link rel="stylesheet" href="propio.css">
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="logo-cafe" viewBox="0 0 32 32">
+    <path d="M8.5 13.5h13v5.6a5.8 5.8 0 0 1-5.8 5.8h-1.4a5.8 5.8 0 0 1-5.8-5.8z" fill="currentColor"/>
+    <path d="M21.5 15.4h1.9a2.9 2.9 0 0 1 0 5.8h-1.9" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M12.5 10.2c0-1.7 1.8-2.1 1.8-4M17 10.2c0-1.7 1.8-2.1 1.8-4" fill="none" stroke="var(--fuego)" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-pan" viewBox="0 0 32 32">
+    <path d="M5.8 18.3c0-4.8 4.3-7.9 10.2-7.9s10.2 3.1 10.2 7.9c0 2.4-1.8 3.9-4.5 3.9H10.3c-2.7 0-4.5-1.5-4.5-3.9z" fill="currentColor"/>
+    <path d="M10.8 15.2l2.5 4.1M15.1 13.5l2.9 4.6M19.5 15l2.3 3.4" fill="none" stroke="var(--fuego)" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-almacen" viewBox="0 0 32 32">
+    <path d="M7.4 11.2h17.2l-1.6 12.3H9z" fill="currentColor"/>
+    <path d="M11.6 11.2V9.5a4.4 4.4 0 0 1 8.8 0v1.7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-estudio" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="m20.6 11.4-2.7 6.5-6.5 2.7 2.7-6.5z" fill="var(--fuego)" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+    <circle cx="16" cy="16" r="1.3" fill="var(--piedra-raised)" stroke="currentColor" stroke-width="1"/>
+  </symbol>
+  <symbol id="i-inicio" viewBox="0 0 24 24">
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>
+  </symbol>
+  <symbol id="i-bandeja" viewBox="0 0 24 24">
+    <path d="M4 5.5h16v13H4z"/><path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20"/>
+  </symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></symbol>
+  <symbol id="i-resumen" viewBox="0 0 24 24">
+    <circle cx="5" cy="7" r="1.5"/><circle cx="5" cy="17" r="1.5"/><circle cx="19" cy="12" r="1.7"/>
+    <path d="M6.5 7.6H10l3.3 4.4h4.2M6.5 16.4H10l3.3-4.4"/>
+  </symbol>
+  <symbol id="i-tenencias" viewBox="0 0 24 24">
+    <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h10A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-10A2.5 2.5 0 0 1 4 16.5z"/>
+    <path d="M15.5 10.5H20v4h-4.5a2 2 0 0 1 0-4z"/>
+  </symbol>
+  <symbol id="i-compras" viewBox="0 0 24 24">
+    <path d="M5.5 8.5h13l1 10.5h-15z"/><path d="M9 8.5V6.8a3 3 0 0 1 6 0v1.7"/>
+  </symbol>
+  <symbol id="i-ventas" viewBox="0 0 24 24">
+    <path d="M6 3.8h12v16.7l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z"/>
+    <path d="M9 8.4h6M9 12h6M9 15.6h3.5"/>
+  </symbol>
+  <symbol id="i-productos" viewBox="0 0 24 24">
+    <path d="M4 8 12 4l8 4v8.5L12 20.5l-8-4z"/><path d="m4 8 8 4 8-4M12 12v8.5"/>
+  </symbol>
+  <symbol id="i-arqueos" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10.3h17M9.5 14.2h5"/>
+  </symbol>
+  <symbol id="i-varios" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-diario" viewBox="0 0 24 24">
+    <path d="M6.5 4H18a1 1 0 0 1 1 1v14.5H7a2.5 2.5 0 0 1-2.5-2.5V6.5A2.5 2.5 0 0 1 6.5 4z"/>
+    <path d="M4.5 16.5H19M8.5 8.2h6.5M8.5 11.6h4.5"/>
+  </symbol>
+  <symbol id="i-mayor" viewBox="0 0 24 24">
+    <path d="M5 4.5h13.5v15H6.5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z"/>
+    <path d="M4.5 17.5a2 2 0 0 1 2-2h12M8.5 8h6M8.5 11.5h4"/>
+  </symbol>
+  <symbol id="i-resultado" viewBox="0 0 24 24">
+    <path d="M4 19.5h16"/><path d="M7.5 19.5v-6M12 19.5V6.5M16.5 19.5V11"/>
+  </symbol>
+  <symbol id="i-importar" viewBox="0 0 24 24">
+    <path d="M12 15V4M8.5 7.5 12 4l3.5 3.5"/><path d="M5 14v4.5h14V14"/>
+  </symbol>
+  <symbol id="i-pos" viewBox="0 0 24 24">
+    <rect x="5" y="3.5" width="14" height="17" rx="2"/>
+    <path d="M8.5 7.5h7M8.5 11.5h2M13 11.5h2.5M8.5 15.5h7"/>
+  </symbol>
+  <symbol id="i-banco" viewBox="0 0 24 24">
+    <path d="M3.5 9.5 12 4l8.5 5.5z"/>
+    <path d="M5.5 10.5v6M10 10.5v6M14 10.5v6M18.5 10.5v6M3.5 19.5h17"/>
+  </symbol>
+  <symbol id="i-planilla" viewBox="0 0 24 24">
+    <rect x="4" y="3.5" width="16" height="17" rx="2"/>
+    <path d="M4 9h16M4 14.5h16M9.5 3.5v17"/>
+  </symbol>
+  <symbol id="i-chebron" viewBox="0 0 24 24"><path d="m7 9.5 5 5 5-5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 6.8"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.2M12 16v.2"/></symbol>
+  <symbol id="i-cuentas" viewBox="0 0 24 24">
+    <path d="M4 6.5h16M8 12h12M12 17.5h8"/><path d="M4.7 12h.6M8.7 17.5h.6"/>
+  </symbol>
+  <symbol id="i-medios" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10h17M7 14.5h4"/>
+  </symbol>
+  <symbol id="i-cierre" viewBox="0 0 24 24">
+    <rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 14.5l2 2 4-4"/>
+  </symbol>
+  <symbol id="i-movimientos" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-sucursales" viewBox="0 0 24 24">
+    <path d="M4 10v9.5h16V10M3 10l2-5.5h14L21 10z"/><path d="M9.5 19.5V14h5v5.5"/>
+  </symbol>
+  <symbol id="i-ajustar" viewBox="0 0 24 24">
+    <path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="15" cy="7.5" r="2"/><circle cx="9" cy="16.5" r="2"/>
+  </symbol>
+  <symbol id="i-agentes" viewBox="0 0 24 24">
+    <rect x="4.5" y="8" width="15" height="11" rx="2"/><path d="M12 8V4.5M9 12.5v1.5M15 12.5v1.5M2.5 12v3M21.5 12v3"/>
+  </symbol>
+  <symbol id="i-ia" viewBox="0 0 24 24">
+    <path d="M11 5.5 12.8 10.7 18 12.5 12.8 14.3 11 19.5 9.2 14.3 4 12.5 9.2 10.7zM18.5 4v4M16.5 6h4"/>
+  </symbol>
+</svg>
+
+<header class="cabecera-maqueta">
+  <div class="cabecera-texto">
+    <span class="cabecera-etiqueta">Maqueta</span>
+    <h1 class="cabecera-titulo">Descartar un cierre preparado · #364</h1>
+    <span class="cabecera-nota">Datos inventados</span>
+  </div>
+  <button class="tema" type="button" aria-label="Cambiar a modo oscuro" title="Modo oscuro"></button>
+</header>
+
+<nav class="recorrido-maqueta" aria-label="Estados de la maqueta">
+  <span class="recorrido-titulo">Recorrido</span>
+  <button type="button" data-ir="1">1 · Cierre del mes</button>
+  <button type="button" data-ir="2">2 · Con bloqueo anterior</button>
+  <button type="button" data-ir="3">3 · Confirmación</button>
+  <button type="button" data-ir="4">4 · Resultado</button>
+</nav>
+
+<main class="pagina">
+  <div class="franja-maqueta" data-nota="1" role="note">
+    <p class="franja-rotulo">Nota de la maqueta · Estado 1</p>
+    <p><strong>Cierre del mes.</strong> Septiembre de 2026 está listo para aprobar: los cuatro controles dieron completos. El bloque oscuro conserva el botón «Cerrar septiembre» de la app y suma «Descartar cierre preparado», que solo ve la persona dueña del libro (no lo ve un contador con permiso para aprobar, ni la IA, ni un asistente). Descartar no toca ningún movimiento y no pide código del autenticador; aprobar y bloquear sí lo pide. Todos los datos son inventados.</p>
+  </div>
+  <div class="franja-maqueta" data-nota="2" role="note" hidden>
+    <p class="franja-rotulo">Nota de la maqueta · Estado 2</p>
+    <p><strong>Con un bloqueo anterior.</strong> Se muestran dos situaciones: con agosto pendiente y con falta de stock inicial. En las dos, septiembre puede estar preparado, pero no podés aprobarlo hasta cerrar agosto (caso 1) o hasta cargar el stock inicial (caso 2); el botón «Descartar cierre preparado» sigue visible para la persona dueña porque justo ahí hace falta. Descartar no levanta otros bloqueos. Para quien no es dueño, aunque pueda aprobar, el botón no aparece.</p>
+  </div>
+  <div class="franja-maqueta" data-nota="3" role="note" hidden>
+    <p class="franja-rotulo">Nota de la maqueta · Estado 3</p>
+    <p><strong>Confirmación.</strong> Al tocar «Descartar cierre preparado» se abre este diálogo. Aclara que no se toca ningún movimiento, que el mes sigue abierto y queda como nunca preparado, que queda registrado quién lo descartó y cuándo, y que no pide código del autenticador. «Cancelar» vuelve al cierre sin cambios; «Descartar cierre preparado» lleva al resultado.</p>
+  </div>
+  <div class="franja-maqueta" data-nota="4" role="note" hidden>
+    <p class="franja-rotulo">Nota de la maqueta · Estado 4</p>
+    <p><strong>Resultado.</strong> Después de descartar, el mes sigue abierto y no se tocó ningún movimiento. Si quedan otros meses preparados, la app dice cuáles (acá, octubre y noviembre de 2026) y que el inicio sigue trabado hasta descartarlos o cerrarlos; se descarta de a un mes. Cuando no quede ninguno preparado se puede adelantar la fecha de inicio si no hay otro bloqueo, como un mes cerrado. Abajo se muestra el aviso con el texto final que ve quien intenta aprobar un pedido ya descartado, aunque el mes se haya vuelto a preparar: no se aprueba nada.</p>
+  </div>
+
+  <div class="app-marco">
+    <aside class="menu-lateral">
+      <a class="marca" href="#1" data-ir="1" aria-label="finperz">finperz</a>
+      <button class="menu-lateral-boton" type="button" aria-expanded="false" aria-controls="menu-nav-principal">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-menu"/></svg>
+        <span>Menú</span>
+      </button>
+      <div class="selector-empresa" data-abierto="false">
+        <button class="selector-actual" type="button" aria-expanded="false" aria-controls="selector-lista-empresas">
+          <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+          <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
+          <svg class="ico ico-chebron" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chebron"/></svg>
+        </button>
+        <ul class="selector-lista" id="selector-lista-empresas" aria-label="Elegir empresa" hidden>
+          <li class="selector-lista-titulo">Tus empresas</li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="true">
+              <span class="empresa-logo logo-cafe" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-cafe"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Café Ejemplo</strong><small>Gastronomía</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="selector-opcion" type="button" aria-pressed="false">
+              <span class="empresa-logo logo-pan" aria-hidden="true"><svg class="logo-svg" viewBox="0 0 32 32"><use href="#logo-pan"/></svg></span>
+              <span class="selector-opcion-texto"><strong>Panadería Ejemplo</strong><small>Panadería</small></span>
+              <svg class="ico ico-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+          </li>
+        </ul>
+      </div>
+      <nav class="menu-nav" id="menu-nav-principal" aria-label="Menú de Café Ejemplo"></nav>
+    </aside>
+    <div class="panel-principal">
+
+      <!-- ===== 1 · Cierre del mes con septiembre listo para cerrar ===== -->
+      <section class="vista" data-vista="1" aria-labelledby="t-1">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Cierre del mes · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-1">Cierre de septiembre 2026</h2>
+          </div>
+        </header>
+
+        <form class="mov-filtros" aria-label="Elegir mes de cierre">
+          <div class="campo">
+            <label for="cierre-mes-1">Mes</label>
+            <input id="cierre-mes-1" type="month" value="2026-09">
+          </div>
+          <div class="mov-filtros-acciones">
+            <button class="btn btn-sec" type="button" data-en-app="se consulta el mes elegido">Ver mes</button>
+          </div>
+        </form>
+
+        <section class="bloque-tinta" aria-labelledby="cierre-estado-1">
+          <h3 id="cierre-estado-1">Listo para aprobar</h3>
+          <div class="acciones acciones--tinta">
+            <button class="btn btn-fuego" type="button" data-en-app="se vuelven a correr los controles y se prepara el cierre de septiembre">Cerrar septiembre</button>
+            <button class="btn btn-sec" type="button" data-ir="3">Descartar cierre preparado</button>
+          </div>
+        </section>
+
+        <ul class="cierre-controles" aria-label="Controles del cierre de septiembre">
+          <li class="tarjeta"><strong>Caja del libro contra Fudo, día por día</strong><span>Completo</span></li>
+          <li class="tarjeta"><strong>Ventas del libro contra Fudo, sin propinas</strong><span>Completo</span></li>
+          <li class="tarjeta"><strong>Bandeja de revisión vacía</strong><span>Completo</span></li>
+          <li class="tarjeta"><strong>Arqueos con motivo</strong><span>Completo</span></li>
+        </ul>
+
+        <form class="tarjeta cierre-aprobar" aria-labelledby="cierre-aprobacion-1" onsubmit="return false">
+          <h3 id="cierre-aprobacion-1">Aprobá y bloqueá septiembre</h3>
+          <div class="campo">
+            <label for="codigo-cierre-1">Código del autenticador</label>
+            <input id="codigo-cierre-1" type="text" inputMode="numeric" maxLength="6" placeholder="000000" autocomplete="one-time-code">
+          </div>
+          <div class="acciones">
+            <button class="btn btn-fuego" type="button" data-en-app="se pide el código y se aprueba el cierre del mes">Aprobar y bloquear septiembre</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ===== 2 · El botón sigue visible con un bloqueo anterior ===== -->
+      <section class="vista" data-vista="2" hidden aria-labelledby="t-2">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Cierre del mes · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-2">Cierre de septiembre 2026</h2>
+          </div>
+        </header>
+
+        <form class="mov-filtros" aria-label="Elegir mes de cierre">
+          <div class="campo">
+            <label for="cierre-mes-2">Mes</label>
+            <input id="cierre-mes-2" type="month" value="2026-09">
+          </div>
+          <div class="mov-filtros-acciones">
+            <button class="btn btn-sec" type="button" data-en-app="se consulta el mes elegido">Ver mes</button>
+          </div>
+        </form>
+
+        <div class="maqueta-escenarios">
+          <section class="bloque-tinta" aria-label="Cierre con agosto pendiente">
+            <h3>Controles del cierre</h3>
+            <ul>
+              <li>Cerrá primero <a class="enlace" href="#" data-en-app="se abre el cierre de agosto de 2026">agosto 2026</a>.</li>
+            </ul>
+            <div class="acciones acciones--tinta">
+              <button class="btn btn-fuego" type="button" data-en-app="se vuelven a correr los controles de septiembre">Cerrar septiembre</button>
+              <button class="btn btn-sec" type="button" data-ir="3">Descartar cierre preparado</button>
+            </div>
+          </section>
+
+          <section class="bloque-tinta" aria-label="Cierre con falta de stock inicial">
+            <h3>Controles del cierre</h3>
+            <ul>
+              <li>Falta cargar el stock inicial del negocio.</li>
+            </ul>
+            <div class="acciones acciones--tinta">
+              <button class="btn btn-fuego" type="button" data-en-app="se vuelven a correr los controles de septiembre">Cerrar septiembre</button>
+              <button class="btn btn-sec" type="button" data-ir="3">Descartar cierre preparado</button>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== 3 · Confirmación ===== -->
+      <section class="vista" data-vista="3" hidden aria-labelledby="t-3">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Cierre del mes · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-3">Cierre de septiembre 2026</h2>
+          </div>
+        </header>
+
+        <div class="cierre-dialogo-fondo">
+          <div class="cierre-dialogo" role="dialog" aria-modal="true" aria-labelledby="t-dialogo">
+            <p class="label">/ Cierre de septiembre :</p>
+            <h2 id="t-dialogo">¿Descartar el cierre preparado de septiembre?</h2>
+            <p><strong>No se toca ningún movimiento:</strong> los asientos, saldos y stock quedan igual.</p>
+            <p>El mes sigue abierto y queda como nunca preparado. Si más adelante querés cerrarlo, lo volvés a preparar y los controles se calculan de nuevo.</p>
+            <p class="ayuda">Queda registrado que lo descartaste vos y cuándo. No pide código del autenticador.</p>
+            <div class="cierre-dialogo-acciones">
+              <button class="btn btn-sec" type="button" data-ir="1">Cancelar</button>
+              <button class="btn btn-fuego" type="button" data-ir="4">Descartar cierre preparado</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 4 · Resultado y pedido descartado ===== -->
+      <section class="vista" data-vista="4" hidden aria-labelledby="t-4">
+        <header class="panel-cab">
+          <div>
+            <p class="migaja">/ Cierre del mes · Café Ejemplo :</p>
+            <h2 class="pantalla-titulo" id="t-4">Cierre de septiembre 2026</h2>
+          </div>
+        </header>
+
+        <section class="aviso aviso-ok" role="status" aria-label="Cierre descartado">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+          <div>
+            <h3>Descartaste el cierre preparado de septiembre</h3>
+            <p>El mes sigue abierto y no se tocó ningún movimiento. Si querés volver a cerrarlo, prepará los controles otra vez.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta" aria-labelledby="t-otros-meses">
+          <p class="etiqueta">/ Otros meses preparados :</p>
+          <h3 id="t-otros-meses">Todavía quedan 2 meses listos para cerrar</h3>
+          <p class="ayuda">El inicio del libro sigue trabado por estos meses preparados. Se descarta de a un mes.</p>
+          <ul class="meses-lista">
+            <li><strong>Octubre 2026</strong><span class="etiqueta">Preparado</span></li>
+            <li><strong>Noviembre 2026</strong><span class="etiqueta">Preparado</span></li>
+          </ul>
+          <p class="ayuda">Cuando no quede ninguno preparado, vas a poder adelantar la fecha de inicio si no hay otro bloqueo, como un mes cerrado.</p>
+          <div class="acciones">
+            <button class="btn btn-sec" type="button" data-ir="1">Volver al cierre del mes</button>
+            <button class="btn btn-sec" type="button" data-en-app="se abre octubre de 2026 para descartar también su cierre preparado">Ver octubre 2026</button>
+          </div>
+        </section>
+
+        <div class="aviso aviso-malo" role="alert" aria-label="Aviso al aprobar un pedido descartado">
+          <strong>Este pedido de cierre ya no existe. Volvé a prepararlo.</strong>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</main>
+
+<p class="nota-maqueta" id="nota-maqueta" role="status" aria-live="polite"></p>
+
+</body>
+</html>
