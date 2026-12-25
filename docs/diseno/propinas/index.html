@@ -1363,7 +1363,7 @@
               <div class="pr-opciones" role="radiogroup" aria-label="¿Qué era en realidad?">
                 <label class="pr-opcion">
                   <input type="radio" name="pr24-que-era" value="venta">
-                  <span><strong>Era una venta</strong><small>Sale de Propinas y pasa a A liquidar Mercado Pago (QR y Point). La venta que falta cargar en Fudo es la de $ 1.200,00.</small></span>
+                  <span><strong>Era una venta</strong><small>Sale de Propinas y pasa a A liquidar Mercado Pago (QR y Point). La venta 1042 ya está en Fudo con $ 1.200,00 marcados como propina: no cargues otra. Después de confirmar, corregí en finperz la venta 1042.</small></span>
                 </label>
                 <label class="pr-opcion">
                   <input type="radio" name="pr24-que-era" value="otra">
@@ -1386,7 +1386,7 @@
             </div>
             <div class="pr-campo">
               <label for="pr24-motivo">Motivo de la corrección</label>
-              <textarea id="pr24-motivo" maxlength="200" placeholder="Ej.: la venta se cargó tarde en Fudo"></textarea>
+              <textarea id="pr24-motivo" maxlength="200" placeholder="Ej.: la propina de la venta 1042 estaba mal marcada"></textarea>
               <p class="ayuda">El motivo queda guardado en el historial junto con tu nombre y la fecha.</p>
             </div>
             <div class="pr-acciones-form">
@@ -1423,7 +1423,7 @@
         <section class="tarjeta pr-seccion" aria-labelledby="t-25-cambia">
           <p class="label">/ QUÉ CAMBIA :</p>
           <h3 id="t-25-cambia">Era una venta</h3>
-          <p class="pr-motivo-resumen" id="pr25-motivo"><strong>Motivo:</strong> «La venta se cargó tarde en Fudo» · Cristina Ejemplo (dueña) · 27/11/2026 09:15</p>
+          <p class="pr-motivo-resumen" id="pr25-motivo"><strong>Motivo:</strong> «La propina de la venta 1042 estaba mal marcada» · Cristina Ejemplo (dueña) · 27/11/2026 09:15</p>
           <section class="aviso aviso-fuego pr-aviso-alerta" aria-labelledby="t-25-aviso">
             <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
             <div>
@@ -1542,7 +1542,15 @@
         <section class="tarjeta pr-seccion" aria-labelledby="t-27-cambia">
           <p class="label">/ QUÉ CAMBIA :</p>
           <h3 id="t-27-cambia">Era una venta</h3>
-          <p class="pr-motivo-resumen" id="pr27-motivo"><strong>Motivo:</strong> «La venta se cargó tarde en Fudo» · Cristina Ejemplo (dueña) · 01/12/2026 09:15</p>
+          <p class="pr-motivo-resumen" id="pr27-motivo"><strong>Motivo:</strong> «La propina de la venta 1042 estaba mal marcada» · Cristina Ejemplo (dueña) · 01/12/2026 09:15</p>
+          <section class="aviso aviso-fuego pr-aviso-alerta" aria-labelledby="t-27-aviso-falta">
+            <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
+            <div>
+              <h3 id="t-27-aviso-falta">Falta la otra corrección</h3>
+              <p>La <strong>venta 1042 tiene $ 1.200,00 marcados como propina</strong>. Primero confirmá esta corrección. Después, corregí en finperz la venta 1042 para que esos $ 1.200,00 queden como consumo: <strong>A liquidar Mercado Pago → Ventas de salón por $ 1.200,00</strong>.</p>
+              <p>La app <strong>no hace esa segunda corrección sola</strong>; la vista previa solo te avisa.</p>
+            </div>
+          </section>
           <dl class="pr-impacto">
             <div><dt>Propinas a distribuir (2.1.06.01)</dt><dd id="pr27-propinas">$ 3.600,00 → $ 2.400,00</dd></div>
             <div><dt id="pr27-destino-nombre">A liquidar Mercado Pago (QR y Point)</dt><dd id="pr27-destino-valor">baja $ 1.200,00</dd></div>
@@ -1562,7 +1570,7 @@
               </div>
             </div>
           </details>
-          <p class="ayuda" id="pr27-pie-ayuda">No hay reversa en noviembre: el mes cerrado queda idéntico. El asiento de diciembre explica la diferencia. A liquidar Mercado Pago baja $ 1.200,00 y queda en menos hasta que la venta de $ 1.200,00 esté cargada en Fudo.</p>
+          <p class="ayuda" id="pr27-pie-ayuda">No hay reversa en noviembre: el mes cerrado queda idéntico. El asiento de diciembre explica la diferencia. A liquidar Mercado Pago baja $ 1.200,00 y queda en menos hasta que corrijas en finperz la venta 1042.</p>
           <div class="pr-acciones-form">
             <button class="btn btn-sec" type="button" data-ir="24">Volver</button>
             <button class="btn btn-fuego" type="button" data-ir="32">Confirmar corrección</button>
@@ -1624,7 +1632,7 @@
             </div>
             <div class="pr-campo">
               <label for="pr28-motivo">Motivo de la corrección</label>
-              <textarea id="pr28-motivo" maxlength="200" placeholder="Ej.: la venta se cargó tarde en Fudo"></textarea>
+              <textarea id="pr28-motivo" maxlength="200" placeholder="Ej.: la propina de la venta 1042 estaba mal marcada"></textarea>
               <p class="ayuda">El motivo queda guardado en el historial junto con tu nombre y la fecha.</p>
             </div>
             <div class="pr-acciones-form">
@@ -1658,7 +1666,7 @@
         <section class="tarjeta pr-seccion" aria-labelledby="t-29-cambia">
           <p class="label">/ QUÉ CAMBIA :</p>
           <h3 id="t-29-cambia">Era una venta</h3>
-          <p class="pr-motivo-resumen"><strong>Motivo:</strong> «La venta se cargó tarde en Fudo» · Cristina Ejemplo (dueña) · 27/11/2026 09:15</p>
+          <p class="pr-motivo-resumen"><strong>Motivo:</strong> «La propina de la venta 1042 estaba mal marcada» · Cristina Ejemplo (dueña) · 27/11/2026 09:15</p>
           <dl class="pr-impacto">
             <div><dt>Saldo de Propinas a distribuir hoy</dt><dd>$ 0,00</dd></div>
             <div><dt>Saldo después de corregir</dt><dd class="pr-deudor">$ 1.200,00 entregados de más</dd></div>
@@ -1725,7 +1733,7 @@
         <section class="tarjeta pr-seccion" aria-labelledby="t-30-cambia">
           <p class="label">/ QUÉ CAMBIA EN ESTA PROPUESTA :</p>
           <h3 id="t-30-cambia">Era una venta</h3>
-          <p class="pr-motivo-resumen"><strong>Motivo:</strong> «La venta se cargó tarde en Fudo» · Cristina Ejemplo (dueña) · 27/11/2026 09:15</p>
+          <p class="pr-motivo-resumen"><strong>Motivo:</strong> «La propina de la venta 1042 estaba mal marcada» · Cristina Ejemplo (dueña) · 27/11/2026 09:15</p>
           <dl class="pr-impacto">
             <div><dt>Propinas a distribuir (2.1.06.01)</dt><dd>$ 3.600,00 → $ 2.400,00</dd></div>
             <div><dt>A liquidar Mercado Pago (QR y Point)</dt><dd>baja $ 1.200,00</dd></div>
@@ -1813,7 +1821,7 @@
             <li class="pr-historia-item">
               <p class="pr-historia-fecha">27/11/2026 · 09:15</p>
               <p class="pr-historia-titulo">Corrección: era una venta</p>
-              <p class="pr-historia-nota">Motivo: «La venta se cargó tarde en Fudo» · Corrigió Cristina Ejemplo (dueña).</p>
+              <p class="pr-historia-nota">Motivo: «La propina de la venta 1042 estaba mal marcada» · Corrigió Cristina Ejemplo (dueña).</p>
               <details class="pr-asientos">
                 <summary>Ver reversa #526 y asiento nuevo #527</summary>
                 <div class="pr-asientos-cuerpo">
@@ -1893,7 +1901,7 @@
             <li class="pr-historia-item">
               <p class="pr-historia-fecha">01/12/2026 · 10:05</p>
               <p class="pr-historia-titulo">Corrección en el primer día abierto: era una venta</p>
-              <p class="pr-historia-nota">Motivo: «La venta se cargó tarde en Fudo» · Corrigió Cristina Ejemplo (dueña).</p>
+              <p class="pr-historia-nota">Motivo: «La propina de la venta 1042 estaba mal marcada» · Corrigió Cristina Ejemplo (dueña).</p>
               <details class="pr-asientos">
                 <summary>Ver asiento de corrección #530</summary>
                 <div class="pr-asientos-cuerpo">
@@ -2004,7 +2012,7 @@
                 </label>
                 <label class="pr-opcion" id="pr34-opcion-incluia">
                   <input type="radio" name="pr34-que-era" value="incluia">
-                  <span><strong>El consumo incluía propina</strong><small>Se corrige con la venta 1080, que no tiene propina marcada: parte del consumo cargado era propina, la persona escribe el importe, baja Ventas del canal y queda más por entregar en Propinas a distribuir.</small></span>
+                  <span><strong>El consumo incluía propina</strong><small>Parte del consumo era propina. Escribí cuánto: bajan las Ventas del canal y queda más por entregar en Propinas a distribuir.</small></span>
                 </label>
               </div>
               <div class="pr-campo" id="pr34-importe-campo" hidden>
@@ -2090,7 +2098,7 @@
 
       <!-- ===== 36 · Fudo: vista previa «El consumo incluía propina» (venta 1080) ===== -->
       <section class="vista" data-vista="36" hidden aria-labelledby="t-36">
-        <button class="enlace-boton bf-volver" type="button" data-ir="34" data-fudo-venta="1080">← Volver a la corrección</button>
+        <button class="enlace-boton bf-volver" type="button" data-ir="34" data-fudo-venta="1080" data-conservar-34="true">← Volver a la corrección</button>
         <header class="panel-cab">
           <div>
             <p class="migaja">/ Bandeja · Corregir una propina de Fudo :</p>
@@ -2115,7 +2123,7 @@
         <section class="tarjeta pr-seccion" aria-labelledby="t-36-cambia">
           <p class="label">/ QUÉ CAMBIA :</p>
           <h3 id="t-36-cambia">El consumo incluía propina</h3>
-          <p class="pr-motivo-resumen"><strong>Motivo:</strong> «<span id="pr36-motivo-texto">La venta se cargó con la propina mal marcada</span>» · Cristina Ejemplo (dueña) · 27/11/2026 09:15</p>
+          <p class="pr-motivo-resumen"><strong>Motivo:</strong> «<span id="pr36-motivo-texto">El cliente sumó la propina al pago</span>» · Cristina Ejemplo (dueña) · 27/11/2026 09:15</p>
           <dl class="pr-impacto">
             <div><dt>Ventas del canal</dt><dd>baja <span data-fudo-importe>$ 1.200,00</span></dd></div>
             <div><dt>Ventas de esta venta</dt><dd id="pr36-ventas-cambio">$ 13.200,00 → $ 12.000,00</dd></div>
@@ -2140,7 +2148,7 @@
           <div class="pr-preview-pie">
             <p class="ayuda">Un solo asiento con la fecha original, sin reversa. El resumen del día no se toca. Ventas de esta venta baja y A liquidar Mercado Pago sigue en $ 13.200,00.</p>
             <div class="pr-acciones-form">
-              <button class="btn btn-sec" type="button" data-ir="34" data-fudo-venta="1080">Volver</button>
+              <button class="btn btn-sec" type="button" data-ir="34" data-fudo-venta="1080" data-conservar-34="true">Volver</button>
               <button class="btn btn-fuego" type="button" data-ir="40" data-fudo-resultado="incluia">Confirmar corrección</button>
             </div>
           </div>
@@ -2187,14 +2195,13 @@
             <div><dt>Asiento</dt><dd>no se genera</dd></div>
             <div><dt>Resumen del día</dt><dd>no se toca</dd></div>
           </dl>
-          <section class="aviso aviso-fuego pr-aviso-alerta" aria-label="Qué pasa al confirmar el día">
+          <section class="aviso aviso-fuego pr-aviso-alerta" id="pr37-aviso-confirmar" aria-label="Qué pasa al confirmar el día">
             <svg class="ico" aria-hidden="true"><use href="#i-alerta"/></svg>
             <div>
               <p>Al confirmar el día se asientan $ 12.000,00. Los $ 1.200,00 no entran solos a Ventas: después de confirmarlo, volvé a “Corregir esta propina”.</p>
-              <p>Si la respuesta fue «El consumo incluía propina»: Después de confirmar el día, corregí esta venta para pasar la propina.</p>
             </div>
           </section>
-          <div class="pr-acciones-form">
+          <div class="pr-acciones-form" id="pr37-acciones">
             <button class="btn btn-ink" type="button" id="pr37-guardar">Guardar respuesta</button>
             <button class="btn btn-sec" type="button" data-ir="34" data-fudo-venta="1042">Cancelar</button>
           </div>
@@ -2203,7 +2210,7 @@
               <svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>
               <div>
                 <h3>Respuesta guardada. No genera asiento; se conserva la anterior</h3>
-                <p>Respuesta nueva: <strong>Era consumo</strong>. El día sigue sin confirmar. Al confirmarlo se asientan $ 12.000,00; los $ 1.200,00 no entran solos a Ventas: después de confirmarlo, volvés a “Corregir esta propina”.</p>
+                <p>Respuesta nueva: <strong>Era consumo</strong>. El día sigue sin confirmar. Al confirmarlo se asientan $ 12.000,00; los $ 1.200,00 no entran solos a Ventas: después de confirmarlo, volvé a “Corregir esta propina”.</p>
               </div>
             </div>
           </div>

@@ -99,17 +99,17 @@
     "24": { empresa: "cafe", menu: "bandeja", nota: "Formulario para corregir una sola propina. No hay opción premarcada y el motivo es obligatorio. El botón de vista previa se habilita recién con la respuesta y el motivo completos; la vista previa muestra lo elegido, también «Era otra cosa» y «No sé»." },
     "25": { empresa: "cafe", menu: "bandeja", nota: "Vista previa en mes abierto: reversa con la fecha original y asiento nuevo con esa misma fecha. Propinas a distribuir pasa de $ 3.600,00 a $ 2.400,00 por las 3 registradas y A liquidar Mercado Pago baja $ 1.200,00. La venta 1042 tiene $ 1.200,00 marcados como propina: primero se confirma esta corrección y después falta corregirla en finperz para que esos $ 1.200,00 queden como consumo (A liquidar Mercado Pago → Ventas de salón por $ 1.200,00); la app no hace esa segunda corrección sola. Los asientos se muestran solo dentro del desplegable, cerrado por defecto." },
     "26": { empresa: "cafe", menu: "bandeja", nota: "Vista previa con cierre preparado: se rechaza sin cambios y se indica descartar el cierre, corregir y volver a prepararlo." },
-    "27": { empresa: "cafe", menu: "bandeja", nota: "Vista previa en mes cerrado: noviembre no se reescribe. Se registra un solo asiento el 01/12/2026, primer día abierto, que cita el original #481. A liquidar Mercado Pago baja $ 1.200,00 y queda en menos hasta que la venta de $ 1.200,00 esté cargada en Fudo. Si toca Ventas, el efecto impositivo queda a validar." },
+    "27": { empresa: "cafe", menu: "bandeja", nota: "Vista previa en mes cerrado: noviembre no se reescribe. Se registra un solo asiento el 01/12/2026, primer día abierto, que cita el original #481. A liquidar Mercado Pago baja $ 1.200,00 y queda en menos hasta que corrijas en finperz la venta 1042. Igual que en el 25 y el 30, avisa que falta la otra corrección: la venta 1042 ya está en Fudo con $ 1.200,00 marcados como propina, no se carga otra y la app no hace esa segunda corrección sola. Si toca Ventas, el efecto impositivo queda a validar." },
     "28": { empresa: "cafe", menu: "bandeja", nota: "Mes cerrado: nada viene premarcado y «Ver vista previa» queda deshabilitado hasta elegir. «Era otra cosa» pide la cuenta y «No sé» aparece deshabilitado con el motivo: en un mes cerrado se rechaza y se pide elegir a qué cuenta va." },
     "29": { empresa: "cafe", menu: "bandeja", nota: "D2: las 3 propinas registradas ya se entregaron; corregir una se permite con aviso: Propinas a distribuir queda con $ 1.200,00 entregados de más. Se compensa con las próximas propinas, sin otro asiento." },
     "30": { empresa: "cafe", menu: "bandeja", nota: "La venta 1042 tiene $ 1.200,00 marcados como propina: la vista previa avisa que falta corregir en finperz la venta 1042 para que queden como consumo. No la hace sola. A liquidar Mercado Pago baja $ 1.200,00." },
     "31": { empresa: "cafe", menu: "bandeja", nota: "Historia de una corrección en mes abierto: original, reversa y asiento nuevo. Las otras dos propinas registradas ($ 2.400,00) quedan intactas y el original no se editó ni se borró." },
     "32": { empresa: "cafe", menu: "bandeja", nota: "Historia de una corrección en mes cerrado: el original queda en noviembre y el asiento #530 se registra el 01/12/2026 citando el original. No hay reversa en el mes cerrado." },
     "33": { empresa: "cafe", menu: "bandeja", nota: "Sin permiso para corregir: un usuario de solo lectura ve el detalle, pero no puede abrir el formulario ni confirmar. Hace falta permiso para confirmar propuestas; la IA tampoco puede." },
-    "34": { empresa: "cafe", menu: "bandeja", nota: "Corregir una propina de Fudo (#385), formulario: la venta 1042 (con $ 1.200,00 marcados como propina) queda solo para «Se marcó propina y era consumo»; «El consumo incluía propina» usa la venta 1080, sin propina marcada y con consumo cargado de $ 13.200,00. Nada viene premarcado y el motivo es obligatorio. Al elegir «El consumo incluía propina» aparece el campo «¿Cuánto del consumo era propina?», vacío, sin valor precargado, mayor a cero y con tope en el consumo ($ 13.200,00); vacío, cero o más que el tope muestran el error y no dejan seguir. «Volver al día» y «Cancelar» llevan siempre al detalle del día (estado 41). Se llega también desde la Bandeja (15 a 17)." },
+    "34": { empresa: "cafe", menu: "bandeja", nota: "Corregir una propina de Fudo (#385), formulario para la venta 1042, que tiene $ 1.200,00 marcados como propina: solo ofrece «Se marcó propina y era consumo». Nada viene premarcado y el motivo es obligatorio. «Volver al día» y «Cancelar» llevan siempre al detalle del día (estado 41). Se llega también desde la Bandeja (15 a 17)." },
     "35": { empresa: "cafe", menu: "bandeja", nota: "Vista previa «Se marcó propina y era consumo» (venta 1042): Cuenta de cobro / Ventas del canal $ 1.200,00. Cuenta de cobro y Ventas suben; Propinas a distribuir no cambia. Antes de confirmar avisa que la propina de la venta 1042 también entró por Mercado Pago (operación 884102): después de esta corrección falta corregir esa entrada y no se hace sola. Asiento #531 con la fecha original dentro del desplegable, cerrado por defecto." },
     "36": { empresa: "cafe", menu: "bandeja", nota: "Vista previa «El consumo incluía propina» con la venta 1080, sin propina marcada: consumo cargado $ 13.200,00 y propina escrita por la persona (ejemplo $ 1.200,00, sin valor precargado). Ventas del canal / Propinas a distribuir por el importe escrito; Ventas de esa venta pasa de $ 13.200,00 a $ 12.000,00, A liquidar Mercado Pago no cambia y sigue en $ 13.200,00, y quedan $ 1.200,00 más por entregar (con el ejemplo). Con las propinas desactivadas no se puede: primero hay que activarlas; ese caso se ve en el estado 42 con el atajo «Ver qué pide con propinas desactivadas», que es solo de la maqueta y no va a la app." },
-    "37": { empresa: "cafe", menu: "bandeja", nota: "Día todavía sin asiento: «No genera asiento; cambia la respuesta y se conserva la anterior». Respuesta anterior: Fudo la marcó como propina ($ 1.200,00); respuesta nueva: Era consumo. Botones «Guardar respuesta» y «Cancelar»; al guardar muestra «Respuesta guardada. No genera asiento; se conserva la anterior». Avisa que al confirmar el día se asientan $ 12.000,00, que los $ 1.200,00 no entran solos a Ventas y que después de confirmarlo hay que volver a «Corregir esta propina»; para «incluía propina», que después de confirmar el día se corrija esta venta para pasar la propina. Se llega desde el detalle del día confirmado (41)." },
+    "37": { empresa: "cafe", menu: "bandeja", nota: "Día todavía sin asiento: «No genera asiento; cambia la respuesta y se conserva la anterior». Respuesta anterior: Fudo la marcó como propina ($ 1.200,00); respuesta nueva: Era consumo. Botones «Guardar respuesta» y «Cancelar»; al guardar oculta el aviso y los botones y muestra «Respuesta guardada. No genera asiento; se conserva la anterior». Avisa que al confirmar el día se asientan $ 12.000,00, que los $ 1.200,00 no entran solos a Ventas y que después de confirmarlo hay que volver a «Corregir esta propina». Se llega desde el detalle del día confirmado (41)." },
     "38": { empresa: "cafe", menu: "bandeja", nota: "Cierre preparado en noviembre: se rechaza sin cambios y pide «Descartá el cierre preparado», corregir y volver a prepararlo. No se crea ningún asiento." },
     "39": { empresa: "cafe", menu: "bandeja", nota: "Mes cerrado, solo «Se marcó propina y era consumo» de la venta 1042: un solo asiento #532 el 01/12/2026, primer día abierto, que cita la venta 1042; noviembre queda igual; efecto impositivo «a validar». Antes de confirmar avisa que la propina de la venta 1042 también entró por Mercado Pago (operación 884102) y que después falta corregir esa entrada; no se hace sola. Nota de maqueta: si era «El consumo incluía propina», el ejemplo es la venta 1080, sin propina marcada y con consumo cargado de $ 13.200,00; la persona escribe el importe y el asiento es Ventas del canal / Propinas a distribuir por ese importe, también el 01/12/2026, sin reversa en noviembre. Si el 01/12/2026 cae en un mes con cierre preparado, también se rechaza: ese caso se ve en el estado 43 con el atajo «Ver ese caso», que es solo de la maqueta y no va a la app." },
     "40": { empresa: "cafe", menu: "bandeja", nota: "Resultado de corregir una propina de Fudo: cada caso muestra solo lo suyo. «Era consumo» (venta 1042): asiento #531 del 25/11/2026, Debe A liquidar Mercado Pago / Haber Ventas del canal $ 1.200,00; historia con el resumen del día por $ 12.000,00 y la propina marcada anotada en la venta sin asiento; tres avisos: la diferencia contra Fudo queda explicada en noviembre de 2026, el resumen del 25/11/2026 no se puede deshacer mientras la corrección esté vigente, y la propina de la venta 1042 también entró por Mercado Pago (operación 884102): falta corregir esa entrada y hay que responder «Era una venta». «El consumo incluía propina» (venta 1080): asiento #531 del 25/11/2026, Debe Ventas del canal / Haber 2.1.06.01 Propinas a distribuir por el importe escrito; título «Corrección: el consumo incluía propina»; dos avisos, sin el aviso de Mercado Pago." },
@@ -146,14 +146,15 @@
   var ORIGINALES_CORR = {};
   var correccionOpcion25 = "venta";
   var correccionCuenta25 = "";
-  var correccionMotivo25 = "La venta se cargó tarde en Fudo";
+  var correccionMotivo25 = "La propina de la venta 1042 estaba mal marcada";
   var correccionOpcion27 = "venta";
   var correccionCuenta27 = "";
-  var correccionMotivo27 = "La venta se cargó tarde en Fudo";
+  var correccionMotivo27 = "La propina de la venta 1042 estaba mal marcada";
   var fudoMotivo = "La venta se cargó con la propina mal marcada";
   var fudoVenta = "1042";
   var fudoImporte = 120000;
   var fudoResultado = "consumo";
+  var NOTA_34_1080 = "Corregir una propina de Fudo (#385), formulario para la venta 1080, sin propina marcada: solo ofrece «El consumo incluía propina». Nada viene premarcado y el motivo es obligatorio. El campo «¿Cuánto del consumo era propina?» arranca vacío, sin valor precargado, es mayor a cero y tiene tope en el consumo ($ 13.200,00); vacío, cero o más que el tope muestran el error y no dejan seguir. «Volver al día» y «Cancelar» llevan siempre al detalle del día (estado 41)."
   var contextoConfig = "cafe";
   var relojNota = null;
 
@@ -633,19 +634,24 @@
   function sync34() {
     var val = valorRadio("pr34-que-era");
     var venta1080 = fudoVenta === "1080";
+    var opcionEsperada = venta1080 ? "incluia" : "consumo";
     var opcionConsumo = document.getElementById("pr34-opcion-consumo");
+    var opcionIncluia = document.getElementById("pr34-opcion-incluia");
     if (opcionConsumo) opcionConsumo.hidden = venta1080;
-    if (venta1080 && val === "consumo") val = "";
-    var ventaEfectiva = val === "incluia" ? "1080" : (venta1080 ? "1080" : "1042");
+    if (opcionIncluia) opcionIncluia.hidden = !venta1080;
+    if (val && val !== opcionEsperada) {
+      val = "";
+      todos('input[name="pr34-que-era"]').forEach(function (r) { if (r.value !== opcionEsperada) r.checked = false; });
+    }
     var ctx1042 = document.getElementById("pr34-contexto-1042");
     var ctx1080 = document.getElementById("pr34-contexto-1080");
-    if (ctx1042) ctx1042.hidden = ventaEfectiva === "1080";
-    if (ctx1080) ctx1080.hidden = ventaEfectiva !== "1080";
+    if (ctx1042) ctx1042.hidden = venta1080;
+    if (ctx1080) ctx1080.hidden = !venta1080;
     var titulo = document.getElementById("t-34");
-    if (titulo) titulo.textContent = ventaEfectiva === "1080" ? "Corregir la propina incluida en la venta 1080" : "Corregir la propina de la venta 1042";
+    if (titulo) titulo.textContent = venta1080 ? "Corregir la propina incluida en la venta 1080" : "Corregir la propina de la venta 1042";
     var rotuloForm = document.getElementById("t-34-form");
-    if (rotuloForm) rotuloForm.textContent = ventaEfectiva === "1080" ? "/ CORREGIR EL CONSUMO DE LA VENTA 1080 :" : "/ CORREGIR LA PROPINA MARCADA EN FUDO :";
-    var mostrarImporte = ventaEfectiva === "1080" && val === "incluia";
+    if (rotuloForm) rotuloForm.textContent = venta1080 ? "/ CORREGIR EL CONSUMO DE LA VENTA 1080 :" : "/ CORREGIR LA PROPINA MARCADA EN FUDO :";
+    var mostrarImporte = venta1080 && val === "incluia";
     var campo = document.getElementById("pr34-importe-campo");
     if (campo) campo.hidden = !mostrarImporte;
     var input = document.getElementById("pr34-importe");
@@ -662,10 +668,11 @@
       if (input) input.setAttribute("aria-invalid", "false");
     }
     var motivo = document.getElementById("pr34-motivo");
+    if (motivo) motivo.setAttribute("placeholder", venta1080 ? "Ej.: el cliente sumó la propina al pago" : "Ej.: la venta se cargó con la propina mal marcada");
     var texto = motivo ? motivo.value.trim() : "";
     var boton = document.getElementById("pr34-ver");
-    var requiereImporte = ventaEfectiva === "1080" && val === "incluia";
-    if (boton) boton.disabled = !val || !texto || (requiereImporte && !importeOk);
+    var requiereImporte = venta1080 && val === "incluia";
+    if (boton) boton.disabled = val !== opcionEsperada || !texto || (requiereImporte && !importeOk);
   }
   function render36() {
     var importe = fudoImporte > 0 && fudoImporte <= FUDO_MAX ? fudoImporte : 120000;
@@ -687,7 +694,7 @@
   function render25() {
     var opcion = correccionOpcion25 || "venta";
     var cuenta = correccionCuenta25 || "";
-    var motivo = (correccionMotivo25 || "La venta se cargó tarde en Fudo").trim();
+    var motivo = (correccionMotivo25 || "La propina de la venta 1042 estaba mal marcada").trim();
     var ventaActual = tipPorId(correccionId).venta;
     var t = document.getElementById("t-25-cambia");
     var motivoEl = document.getElementById("pr25-motivo");
@@ -725,7 +732,7 @@
   function render27() {
     var opcion = correccionOpcion27 || "venta";
     var cuenta = correccionCuenta27 || "";
-    var motivo = (correccionMotivo27 || "La venta se cargó tarde en Fudo").trim();
+    var motivo = (correccionMotivo27 || "La propina de la venta 1042 estaba mal marcada").trim();
     var t = document.getElementById("t-27-cambia");
     var motivoEl = document.getElementById("pr27-motivo");
     var destinoNombre = document.getElementById("pr27-destino-nombre");
@@ -803,7 +810,9 @@
   // ---------- Navegación entre estados ----------
   function pintarNota(n) {
     var el = document.getElementById("nota-maqueta-estado");
-    if (el) el.textContent = (ESTADOS[n] || ESTADOS["1"]).nota;
+    if (!el) return;
+    if (String(n) === "34" && fudoVenta === "1080") { el.textContent = NOTA_34_1080; return; }
+    el.textContent = (ESTADOS[n] || ESTADOS["1"]).nota;
   }
 
   function irA(n, opciones) {
@@ -852,7 +861,7 @@
       } else {
         correccionOpcion25 = "venta";
         correccionCuenta25 = "";
-        correccionMotivo25 = "La venta se cargó tarde en Fudo";
+        correccionMotivo25 = "La propina de la venta 1042 estaba mal marcada";
       }
       render25();
     }
@@ -864,7 +873,7 @@
       } else {
         correccionOpcion27 = "venta";
         correccionCuenta27 = "";
-        correccionMotivo27 = "La venta se cargó tarde en Fudo";
+        correccionMotivo27 = "La propina de la venta 1042 estaba mal marcada";
       }
       render27();
     }
@@ -874,16 +883,24 @@
     if (n === "34") {
       if (opts.origenFudo) origenFudo = opts.origenFudo;
       fudoVenta = opts.fudoVenta || "1042";
-      reset34();
+      if (opts.conservar34 && fudoVenta === "1080") sync34();
+      else reset34();
     }
     if (n === "36") {
       if (opts.importeFudo) fudoImporte = opts.importeFudo;
-      else if (anterior !== "34" && anterior !== "42") fudoImporte = 120000;
+      else if (anterior !== "34" && anterior !== "42") {
+        fudoImporte = 120000;
+        fudoMotivo = "El cliente sumó la propina al pago";
+      }
       render36();
     }
     if (n === "37") {
       var g37 = document.getElementById("pr37-guardado");
       if (g37) g37.hidden = true;
+      var a37 = document.getElementById("pr37-aviso-confirmar");
+      if (a37) a37.hidden = false;
+      var acc37 = document.getElementById("pr37-acciones");
+      if (acc37) acc37.hidden = false;
     }
     if (n === "40") {
       if (opts.fudoResultado) fudoResultado = opts.fudoResultado;
@@ -1011,6 +1028,7 @@
         if (ir.getAttribute("data-origen-fudo")) opcionesIr.origenFudo = ir.getAttribute("data-origen-fudo");
         if (ir.getAttribute("data-fudo-venta")) opcionesIr.fudoVenta = ir.getAttribute("data-fudo-venta");
         if (ir.getAttribute("data-fudo-resultado")) opcionesIr.fudoResultado = ir.getAttribute("data-fudo-resultado");
+        if (ir.getAttribute("data-conservar-34") === "true") opcionesIr.conservar34 = true;
         irA(destinoIr, opcionesIr);
         return;
       }
@@ -1071,8 +1089,8 @@
         if (b34 && !b34.disabled) {
           var sel34 = valorRadio("pr34-que-era");
           var mot34 = document.getElementById("pr34-motivo");
-          fudoMotivo = (mot34 && mot34.value.trim()) || "La venta se cargó con la propina mal marcada";
-          if (sel34 === "incluia") {
+          fudoMotivo = (mot34 && mot34.value.trim()) || (fudoVenta === "1080" ? "El cliente sumó la propina al pago" : "La venta se cargó con la propina mal marcada");
+          if (sel34 === "incluia" && fudoVenta === "1080") {
             var inp34 = document.getElementById("pr34-importe");
             var cent34 = parseImporteCentavos(inp34 ? inp34.value : "");
             if (cent34 == null || cent34 <= 0 || cent34 > FUDO_MAX) { sync34(); return; }
@@ -1090,6 +1108,10 @@
         evento.preventDefault();
         var g37 = document.getElementById("pr37-guardado");
         if (g37) g37.hidden = false;
+        var a37 = document.getElementById("pr37-aviso-confirmar");
+        if (a37) a37.hidden = true;
+        var acc37 = document.getElementById("pr37-acciones");
+        if (acc37) acc37.hidden = true;
         nota("En la app se guarda la respuesta de la propina para esta venta. El día sigue sin confirmar.");
         return;
       }
