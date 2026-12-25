@@ -131,6 +131,7 @@ export const comandosSalidaPersona = {
   }),
 };
 const mesContable = z.string().regex(/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/, 'debe ser un mes válido en formato AAAA-MM');
+const diasElegidos = z.array(z.iso.date()).min(1, 'elegí al menos un día').max(31, 'elegí hasta 31 días');
 const resultadoControl = z.enum(['ok', 'advertencia']);
 const datosAprobacion = z.strictObject({
   motivo_diferencia: motivo.optional(),
@@ -496,6 +497,11 @@ const datosComando = {
     libro_id: identificador, mes: mesContable,
     huella_esperada: z.string().regex(/^[0-9a-f]{32}$/, 'tiene que ser la huella del lote que se mostró').optional(),
   }),
+  confirmar_lote_fudo: z.strictObject({
+    libro_id: identificador, dias: diasElegidos, dias_a_la_vista: diasElegidos.or(z.tuple([])),
+    huella_esperada: z.string().regex(/^[0-9a-f]{32}$/, 'tiene que ser la huella del lote que se mostró'),
+    confirma_fuera_de_vista: z.boolean().optional(),
+  }),
   registrar_arqueo_caja: z.strictObject({
     libro_id: identificador,
     fecha: z.iso.date(),
@@ -695,7 +701,7 @@ function traducirErrorDb(
       || comando === 'guardar_tablero_inicio' || comando === 'guardar_menu_empresa'
       || comando === 'guardar_y_confirmar_lote_planilla'
       || comando === 'crear_sucursal' || comando === 'actualizar_sucursal' || comando === 'crear_turno' || comando === 'actualizar_turno' || comando === 'configurar_mapeo_caja_fudo'
-      || comando === 'confirmar_resumenes_ventas_fudo_lote'
+      || comando === 'confirmar_resumenes_ventas_fudo_lote' || comando === 'confirmar_lote_fudo'
       || comando === 'registrar_arqueo_caja' || comando === 'importar_planilla' || comando === 'confirmar_lote_planilla'
       || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
@@ -3456,6 +3462,32 @@ export function consultarAlcanceLoteFudo(
     const { lote, ...alcance } = consulta.rows[0];
     return { ...lote, ...alcance };
   }).catch(errorDeLote);
+}
+
+type MotivoFrenoFudo = 'medio_sin_asignar' | 'propina_sin_revisar' | 'cliente_sin_elegir' | 'venta_en_revision' | 'desvio_mp';
+type TotalMedioFudo = {
+  medio_pago_id: string | null; medio: string | null; cuenta_id: string | null; cuenta: string | null; total_centavos: string;
+};
+export type AlcanceDiasFudo = {
+  mes: string;
+  dias: { fecha: string; ventas: number; en_revision: number; total_centavos: string; propinas_centavos: string;
+    medios: TotalMedioFudo[]; listo: boolean; motivos: MotivoFrenoFudo[]; genera_asiento: boolean }[];
+  conjunto: { dias: number; ventas: number; asientos: number; total_centavos: string; propinas_centavos: string;
+    medios: TotalMedioFudo[]; canales: { canal: 'salon' | 'delivery' | null; total_centavos: string }[] };
+  huella: string;
+};
+
+/** Ventas de Fudo pendientes por día, con sus motivos de freno, y los totales y la huella de los días pedidos (sin días, el mes).
+ * Lee la función SQL `consultar_alcance_lote_fudo`; `consultarAlcanceLoteFudo`, en cambio, es la del lote del mes entero. */
+export function consultarAlcanceDiasFudo(
+  usuario: ActorOperacion, libro: string, mes: string, dias?: string[],
+): Promise<AlcanceDiasFudo> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const periodo = validar(mesContable, mes, 'mes');
+  const elegidos = dias === undefined ? null : `{${validar(diasElegidos, dias, 'dias').join(',')}}`;
+  return comoUsuario(usuario, async (tx) => (await sql<{ alcance: AlcanceDiasFudo }>`
+    select public.consultar_alcance_lote_fudo(${libroId}::uuid, ${`${periodo}-01`}::date, ${elegidos}::text::date[]) as alcance
+  `.execute(tx)).rows[0].alcance).catch(errorDeLote);
 }
 
 export function importarCreditosMp(usuario: ActorOperacion, clave: unknown, entrada: unknown) {

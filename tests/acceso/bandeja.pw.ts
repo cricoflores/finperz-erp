@@ -244,7 +244,7 @@ test('133 · la bandeja de una SRL ofrece las cuentas de sus socios y ninguna 3.
 
 
 test('R1.1 · confirmar resúmenes sin observaciones en lote desde la Bandeja', async ({ page }, info) => {
-  const { api, escribir, consultar, ruta } = await preparar(page, true);
+  const { api, escribir, consultar, importar, ruta } = await preparar(page, true);
   const par = await escribir(`${api}/cuentas/alta`, {
     tipo_cuenta: 'billetera_mp', nombre: 'MP Lote Ejemplo', moneda: 'ARS', cobra_qr_point: true,
   }, 201);
@@ -277,8 +277,8 @@ test('R1.1 · confirmar resúmenes sin observaciones en lote desde la Bandeja', 
   await page.goto(ruta);
   const lote = page.getByRole('region', { name: 'Resúmenes diarios de Fudo' });
   await expect(lote).toBeVisible();
-  await expect(lote.getByText('Quedan 4 días con observaciones para revisar de a uno.')).toBeVisible();
-  const boton = lote.getByRole('button', { name: 'Confirmar resúmenes sin observaciones (5 días)' });
+  await expect(lote.getByText('Quedan 3 días con observaciones para revisar de a uno.')).toBeVisible();
+  const boton = lote.getByRole('button', { name: 'Confirmar resúmenes sin observaciones (6 días)' });
   await expect(boton).toBeVisible();
   await page.screenshot({ path: info.outputPath('lote-bandeja-escritorio-antes.png'), fullPage: true });
 
@@ -289,19 +289,34 @@ test('R1.1 · confirmar resúmenes sin observaciones en lote desde la Bandeja', 
   await page.setViewportSize({ width: 1280, height: 900 });
   await boton.click();
   const menu = page.getByRole('navigation', { name: 'Menú del negocio' });
-  await expect(menu.getByRole('link', { name: 'Bandeja, 4 pendientes', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Bandeja, 3 pendientes', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Confirmar resúmenes sin observaciones/ })).toHaveCount(0);
-  await expect(page.getByRole('article')).toHaveCount(4);
-  const asientos = await consultar('/asientos') as { fecha: string; tipo: string }[];
+  await expect(page.getByRole('article')).toHaveCount(3);
+  const asientos = await consultar('/asientos') as {
+    fecha: string; tipo: string; renglones: { debe_centavos: string; haber_centavos: string }[];
+  }[];
   expect(asientos.filter((a) => a.tipo === 'automatico').map((a) => a.fecha).sort())
-    .toEqual(['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06']);
+    .toEqual(['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-09']);
+  const conPropina = asientos.find((a) => a.tipo === 'automatico' && a.fecha === '2026-11-09')!;
+  const total = (lado: 'debe_centavos' | 'haber_centavos') => conPropina.renglones.reduce((s, r) => s + BigInt(r[lado]), 0n);
+  expect([total('debe_centavos'), total('haber_centavos')], 'La propina en efectivo no entra en el asiento.').toEqual([100000n, 100000n]);
   const pendientes = await consultar('/propuestas?estado=pendiente') as { fecha: string }[];
-  expect(pendientes.map((p) => p.fecha).sort()).toEqual(['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12']);
+  expect(pendientes.map((p) => p.fecha).sort()).toEqual(['2026-11-10', '2026-11-11', '2026-11-12']);
   await page.screenshot({ path: info.outputPath('lote-bandeja-escritorio-despues.png'), fullPage: true });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: info.outputPath('lote-bandeja-celular-despues.png'), fullPage: true });
+
+  // Una propina cobrada por Mercado Pago sí frena: el día queda fuera del lote hasta revisarla.
+  await importar('fudo_ventas', await fudoVentasBandeja([
+    { id: 'L-13', medio: 'Mercado Pago QR', estado: 'Cerrada', importe: '1.000,00', dia: '13/11/2026', propina: '100,00' },
+  ]));
+  await page.goto(ruta);
+  await expect(page.getByRole('article')).toHaveCount(4);
+  await expect(page.getByRole('button', { name: /Confirmar resúmenes sin observaciones/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Confirmar que la propina se toma de Mercado Pago', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Confirmar resúmenes sin observaciones (1 día)' })).toBeVisible();
 });
 
 test('R1.1 · con permiso solo ver no aparece el botón de lote y el intento forzado da 403', async ({ page, browser }) => {
