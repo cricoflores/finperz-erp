@@ -12,6 +12,9 @@ Inicio del libro: pantalla para adelantar la fecha de inicio del negocio (ficha 
 - Configuración suma «Inicio del libro», solo para la persona dueña: se elige una fecha anterior, se vuelven a cargar los saldos y el stock, y se revisa todo antes de confirmar.
 - La pantalla avisa si faltan dólares o su cotización, si cambia la condición fiscal, si Mis finanzas tiene un mes cerrado o si el cambio está bloqueado; si se corta la conexión, reintentar no duplica el cambio.
 
+### Fudo
+- En las ventas de Fudo, las propinas con efectivo, tarjeta, delivery, transferencia o banco se informan aparte y ya no frenan la confirmación del día; las de Mercado Pago siguen pidiendo revisión (ficha #366, PR #391).
+
 ## 0.0.9 — 25/12/2026
 
 Configuración de Fudo: nombre nuevo, pendientes primero y guía de destino.
