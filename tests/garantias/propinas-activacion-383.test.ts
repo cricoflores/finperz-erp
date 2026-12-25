@@ -343,6 +343,68 @@ test('criterio 10 · apagar y confirmar en los dos órdenes nunca deja apagada c
       join public.cuentas c on c.id = r.cuenta_id where c.libro_id = ${c.libro} and c.rol = 'propinas'`)[0].saldo,
   }));
   expect(final.estado === 'desactivadas' && final.saldo !== '0').toBe(false);
+
+  // Prueba determinista de la carrera: la confirmación inserta el asiento y mantiene la transacción
+  // abierta con el libro bloqueado; apagar arranca mientras tanto, queda esperando el mismo libro
+  // y recién al confirmarse ve el saldo acreedor (no la propuesta pendiente).
+  const s = await crearLibro();
+  const ps = await crearMpPendiente(s, 'orden-383-simul');
+  let listoConfirmar!: () => void;
+  let liberarConfirmar!: () => void;
+  const confirmarListo = new Promise<void>((r) => { listoConfirmar = r; });
+  const confirmarLibre = new Promise<void>((r) => { liberarConfirmar = r; });
+  let pidConfirmar = 0;
+  const confirmacionSimultanea = conPostgres(async (bd1) => {
+    await bd1.begin(async (tx1) => {
+      const [{ pid }] = await tx1<{ pid: number }[]>`select pg_backend_pid() as pid`;
+      pidConfirmar = pid;
+      await comoUsuarioSQL(tx1, s.persona.id, { actor_tipo: 'persona', canal: 'api' });
+      await tx1`select * from public.ejecutar_comando(${randomUUID()}::uuid, 'confirmar_propuestas',
+        ${JSON.stringify({ libro_id: s.libro, propuestas: [ps.propuesta_id] })}::text::jsonb)`;
+      await tx1`reset role`;
+      listoConfirmar();
+      await confirmarLibre;
+    });
+  });
+  try {
+    await Promise.race([confirmarListo, confirmacionSimultanea]);
+    let pidApagar = 0;
+    let avisoApagar!: (pid: number) => void;
+    const apagarListo = new Promise<number>((r) => { avisoApagar = r; });
+    let errorApagar: unknown;
+    const apagarSimultaneo = conPostgres(async (bd2) => {
+      try {
+        await bd2.begin(async (tx2) => {
+          const [{ pid }] = await tx2<{ pid: number }[]>`select pg_backend_pid() as pid`;
+          pidApagar = pid;
+          avisoApagar(pid);
+          await comoUsuarioSQL(tx2, s.persona.id, { actor_tipo: 'persona', canal: 'api' });
+          await tx2`select * from public.ejecutar_comando(${randomUUID()}::uuid, 'configurar_propinas',
+            ${JSON.stringify({ libro_id: s.libro, activar: false })}::text::jsonb)`;
+          await tx2`reset role`;
+        });
+      } catch (error) { errorApagar = error; }
+    });
+    await apagarListo;
+    await conPostgres(async (bd) => {
+      const limite = Date.now() + 8000;
+      let espera = false;
+      while (Date.now() < limite && !espera) {
+        const [fila] = await bd<{ espera: boolean }[]>`
+          select exists (select 1 from pg_stat_activity a
+            where a.pid = ${pidApagar} and a.wait_event_type = 'Lock'
+              and ${pidConfirmar}::int = any(pg_blocking_pids(a.pid))) as espera`;
+        espera = fila?.espera ?? false;
+        if (!espera) await new Promise((r) => setTimeout(r, 20));
+      }
+      expect(espera).toBe(true);
+    });
+    liberarConfirmar();
+    await Promise.all([confirmacionSimultanea, apagarSimultaneo]);
+    expect(errorApagar).toMatchObject({ code: 'FZ409', constraint_name: 'propinas_saldo_a_favor' });
+  } finally {
+    liberarConfirmar();
+  }
 }, 90_000);
 
 test('criterio 12 · encender reevalúa Revisar no tocado, respeta marcas y no propone ni asienta en meses cerrados', async () => {
