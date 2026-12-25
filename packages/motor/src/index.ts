@@ -617,6 +617,10 @@ const datosComando = {
     libro_id: identificador, mes: z.iso.date().refine((fecha) => fecha.endsWith('-01'), 'debe ser el primer día del mes'),
     resultado_control: resultadoControl,
   }),
+  descartar_cierre_preparado: z.strictObject({
+    libro_id: identificador, mes: z.iso.date().refine((fecha) => fecha.endsWith('-01'), 'debe ser el primer día del mes'),
+    pedido_id: identificador,
+  }),
   registrar_asiento: cabeceraAsiento.extend({ renglones: z.array(renglonEnCentavos).min(2).max(1000) }),
   revertir_asiento: z.strictObject({ asiento_id: identificador, fecha: z.iso.date().optional(), motivo: motivo.optional() }),
   cargar_plan_gastronomia: z.object({ libro_id: identificador }),
@@ -673,6 +677,7 @@ function traducirErrorDb(
   if ([
     'cierre_actor_persona', 'cierre_aal2', 'contexto_actor_requerido', 'propuestas_permiso_confirmar', 'ia_llave_apagada',
     'ia_sin_regla_aprobada', 'propuestas_actor_confirmar', 'llave_ia_solo_dueno', 'reglas_aprobadas_por_persona',
+    'cierre_descartar_solo_persona', 'cierre_descartar_solo_dueno',
     'equivalencia_producto_solo_persona', 'propina_mp_solo_persona', 'resolver_venta_fudo_solo_persona',
     'descartar_anulacion_consumo_interno_solo_persona', 'ventas_mp_solo_persona', 'movimientos_mp_solo_persona', 'tolerancia_desvio_mp_solo_persona',
     'agentes_gestion_persona', 'permiso_agente_solo_dueno', 'agente_rotar_solo_titular', 'resumen_agente_no_coincide',
@@ -712,7 +717,8 @@ function traducirErrorDb(
       throw new ErrorOperacion('no_encontrado', 'No se encontró el negocio.');
     }
     if (comando === 'registrar_asiento') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'importar_creditos_mp'
+    if (comando === 'preparar_cierre' || comando === 'descartar_cierre_preparado'
+      || comando === 'importar_archivo' || comando === 'importar_creditos_mp'
       || comando === 'importar_fudo' || comando === 'configurar_medio_pago' || comando === 'configurar_billetera_mp'
       || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro' || comando === 'adelantar_fecha_arranque'
       || comando === 'corregir_descalce_espejo'
@@ -1826,6 +1832,19 @@ export async function prepararCierre(usuario: ActorOperacion, clave: unknown, en
   const pedido = validar(z.strictObject({ libro_id: identificador, mes: mesContable, resultado_control: resultadoControl }), entrada);
   const { id } = await ejecutarComando(usuario, 'preparar_cierre', clave, { ...pedido, mes: `${pedido.mes}-01` });
   return { id, enlace_aprobacion: enlaceAprobacion(id) };
+}
+
+export type RespuestaDescarteCierre = {
+  descartado: boolean; libro_id: string; mes: string; pedido_id: string;
+  otros_preparados: { mes: string; pedido_id: string }[]; mensaje?: string;
+};
+
+/** Solo la persona dueña, sin segundo factor: borra el pedido preparado y audita la preparación anterior. */
+export async function descartarCierrePreparado(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  const pedido = validar(z.strictObject({ libro_id: identificador, mes: mesContable, pedido_id: identificador }), entrada);
+  return ejecutarComando(usuario, 'descartar_cierre_preparado', clave, {
+    ...pedido, mes: `${pedido.mes}-01`,
+  }) as unknown as RespuestaDescarteCierre;
 }
 
 function leerPeriodos(tx: Parameters<Parameters<typeof comoUsuario>[1]>[0]) {

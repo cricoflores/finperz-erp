@@ -1,7 +1,8 @@
 'use server';
 
 import {
-  aprobarCierre, consultarControlCierreFudo, ErrorOperacion, prepararCierre, type ControlesCierreFudo,
+  aprobarCierre, consultarControlCierreFudo, descartarCierrePreparado, ErrorOperacion, prepararCierre,
+  type ControlesCierreFudo,
 } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -45,6 +46,22 @@ export async function confirmarElCierre(id: string, clave: string, factorId: str
   if (respuesta.ok) {
     revalidatePath('/');
     revalidatePath('/cierre');
+  }
+  return respuesta;
+}
+
+const MENSAJE_PEDIDO_CIERRE_CAMBIADO = 'El pedido de cierre cambió. Mirá el mes de nuevo antes de descartarlo.';
+
+export async function descartarElCierre(libro: string, mes: string, pedido: string, clave: string) {
+  const respuesta = await conPersona((persona) => descartarCierrePreparado(persona, clave, {
+    libro_id: libro, mes, pedido_id: pedido,
+  }));
+  if (respuesta.ok) {
+    revalidatePath('/');
+    revalidatePath('/cierre');
+    revalidatePath('/configuracion/inicio-libro');
+  } else if (respuesta.error === MENSAJE_PEDIDO_CIERRE_CAMBIADO) {
+    return { ...respuesta, pedidoCambiado: true as const };
   }
   return respuesta;
 }
