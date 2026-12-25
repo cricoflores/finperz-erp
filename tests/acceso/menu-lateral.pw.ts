@@ -83,7 +83,7 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   await expect(menu.getByRole('link', { name: 'Medios de pago', exact: true })).toBeVisible();
   const configuracion = menu.locator('section').filter({ has: page.getByRole('heading', { name: 'CONFIGURACIÓN' }) });
   await expect(configuracion.getByRole('link')).toHaveText([
-    'Medios de pago', 'Plan de cuentas', 'Sucursales y turnos', 'Personalizar menú',
+    'Medios de pago', 'Plan de cuentas', 'Sucursales y turnos', 'Inicio del libro', 'Personalizar menú',
   ]);
   await expect(menu.getByRole('link', { name: 'Nueva cuenta', exact: true })).toHaveCount(0);
   await expect(menu.getByText('Nueva cuenta', { exact: true })).toHaveCount(0);
@@ -110,7 +110,7 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   // 4 y 5. Destinos próximos visibles, atenuados sin bajar opacidad, con etiqueta y sin navegar.
   const proximos = menu.locator('[data-proximo="true"]');
   await expect(proximos).toHaveCount(16);
-  await expect(menu.getByRole('link')).toHaveCount(13);
+  await expect(menu.getByRole('link')).toHaveCount(14);
   await expect(proximos.locator('a, [role="link"]')).toHaveCount(0);
   await expect(proximos.locator('.solo-lectura')).toHaveText(Array(16).fill(', no disponible todavía'));
   await expect(menu.getByText('Bancos', { exact: true })).toHaveCount(2);

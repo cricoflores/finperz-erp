@@ -1,7 +1,7 @@
 import {
   aprobarCierre, comandosMisFinanzas, comandosProducto, comandosSalidaPersona, darBajaAgente, importarFudo, importarPlanilla, listarAgentes, otorgarPermisoAgente, renombrarAgente,
   revertirResumenVentasFudo, revocarPermisoAgente, costearVentaFudo, consultarApertura, consultarAsiento, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarMayor, consultarMisFinanzas, consultarPendientesCierre,
-  consultarCuenta, consultarDesvioMp, consultarEstadoResultados, consultarInicioNegocio, consultarMenuEmpresa, consultarResultadoMes, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosApertura, datosGuardarMenuEmpresa, datosStockInicial,
+  consultarCuenta, consultarDesvioMp, consultarEstadoResultados, consultarInicioNegocio, consultarMenuEmpresa, consultarResultadoMes, consultarSaldo, consultarStockInicial, consultarSujeto, crearCredencialAsistente, datosAdelantarInicio, datosApertura, datosGuardarMenuEmpresa, datosStockInicial,
   ejecutarComando, ErrorOperacion, fijarToleranciaDesvioMp, guardarMenuEmpresa, guardarTableroInicio, importarArchivo, importarMovimientosMp, importarProductosFudo, importarVentasMp, listarAsientos, listarBilleterasMp, listarCredencialesAsistente,
   listarCostosFudoPendientes, listarMovimientosMp, listarPersonasParaSalida, listarProductos, listarPropuestas, listarTiposCuenta, pedidoCatalogoFudo, pedidoCostoFudo,
   prepararCierre, proponerMovimientoPersonalPorChat, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
@@ -379,6 +379,8 @@ const operacionesApp = {
   dar_baja_agente: operacion(z.strictObject({ agente_id: id }), (actor, d, clave) => darBajaAgente(actor, clave, d), true),
   renombrar_agente: operacion(z.strictObject({ agente_id: id, nombre: z.string() }),
     (actor, d, clave) => renombrarAgente(actor, clave, d), true),
+  adelantar_fecha_arranque: operacion(datosAdelantarInicio,
+    (actor, d, clave) => ejecutarComando(actor, 'adelantar_fecha_arranque', clave, d), true),
 };
 
 export function operarEnApp(actor: ActorOperacion, nombre: string, datos: unknown, clave: unknown) {
