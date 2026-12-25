@@ -235,11 +235,11 @@ test('389 · Criterio 4 · dólares con última BNA vendedor anterior al día nu
   await expect(page.getByText('Completá todos los saldos (y la cotización, si hay dólares) para ver la estimación.')).toBeVisible();
   await page.getByLabel('Cotización manual del 31/08/2026').fill('1020,00');
   await page.getByRole('button', { name: 'Guardar cotización' }).click();
-  await expect(page.getByText(/Cotización disponible: \$ 1\.020,00 del 31\/08\/2026 \(manual\)\./)).toBeVisible();
-  await expect(page.getByText(/USD 100,00 × \$ 1\.020,00 .* = \$\s+102\.000,00/)).toBeVisible();
+  await expect(page.getByText(/Cotización disponible: \$\s+1\.020,00 del 31\/08\/2026 \(manual\)\./)).toBeVisible();
+  await expect(page.getByText(/USD 100,00 × \$\s+1\.020,00 .* = \$\s+102\.000,00/)).toBeVisible();
   await expect(page.locator('.inicio-total')).toHaveCount(3);
   await page.getByLabel('Dólares en efectivo', { exact: true }).fill('200,00');
-  await expect(page.getByText(/USD 200,00 × \$ 1\.020,00 .* = \$\s+204\.000,00/)).toBeVisible();
+  await expect(page.getByText(/USD 200,00 × \$\s+1\.020,00 .* = \$\s+204\.000,00/)).toBeVisible();
   await page.getByLabel('Dólares en efectivo', { exact: true }).fill('100,00');
   await expect(page.getByRole('button', { name: 'Seguir: vista previa' })).toBeEnabled();
   await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
@@ -615,4 +615,59 @@ test('389 · Listo · importes y fecha salen de la respuesta y no de la vista pr
   await expect(hecho).not.toContainText('$ 102.000,00');
   await expect(hecho).toContainText('$ 465.000,00');
   await expect(hecho).toContainText(`con fecha de ajuste ${fechaAr(ajuste.fecha)}.`);
+});
+
+test('389 · Clave de confirmación · conserva la misma si no cambian los datos y la renueva si cambian', async ({ page }) => {
+  const negocio = await prepararNegocio(page);
+  await irASaldos(page, negocio);
+  await cargarEjemplo(page);
+  await confirmarCondicion(page);
+  await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
+  await page.getByRole('button', { name: 'Seguir: confirmar' }).click();
+  const claves: string[] = [];
+  await page.route('**/*', async (route) => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      const pedido = leerPedidoConfirmar(req.postData());
+      if (pedido) { claves.push(pedido.clave); await route.abort('connectionreset'); return; }
+    }
+    await route.continue();
+  });
+  const intentar = async () => {
+    await page.locator('#confirmo-cambio').check();
+    await page.getByRole('button', { name: 'Confirmar cambio' }).click();
+    await expect(page.locator('.error[role="alert"]')).toContainText('Se cortó la conexión al confirmar');
+    await expect(page.getByRole('button', { name: 'Confirmar cambio' })).toBeEnabled();
+  };
+  await intentar();
+  expect(claves).toHaveLength(1);
+  await page.getByRole('button', { name: 'Volver a la vista previa' }).click();
+  await page.getByRole('button', { name: 'Seguir: confirmar' }).click();
+  await intentar();
+  expect(claves).toHaveLength(2);
+  expect(claves[1], 'Sin cambiar datos conserva la misma clave.').toBe(claves[0]);
+  await page.getByRole('button', { name: 'Volver a la vista previa' }).click();
+  await page.getByRole('button', { name: 'Volver a saldos' }).click();
+  await page.getByLabel('Efectivo en poder (caja)', { exact: true }).fill('31.000,00');
+  await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
+  await expect(page.getByRole('heading', { name: 'Paso 3 · Vista previa' })).toBeVisible();
+  await page.getByRole('button', { name: 'Seguir: confirmar' }).click();
+  await intentar();
+  expect(claves).toHaveLength(3);
+  expect(claves[2], 'Si cambian los datos renueva la clave.').not.toBe(claves[0]);
+  expect(claves[2]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+});
+
+test('389 · Sesión vencida al confirmar · redirige a entrar y no muestra error de red', async ({ page }) => {
+  const negocio = await prepararNegocio(page);
+  await irASaldos(page, negocio);
+  await cargarEjemplo(page);
+  await confirmarCondicion(page);
+  await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
+  await page.getByRole('button', { name: 'Seguir: confirmar' }).click();
+  await page.locator('#confirmo-cambio').check();
+  await page.context().clearCookies();
+  await page.getByRole('button', { name: 'Confirmar cambio' }).click();
+  await expect(page).toHaveURL(/\/entrar/);
+  await expect(page.getByText(/no sabemos si el cambio quedó guardado/)).toHaveCount(0);
 });

@@ -1,12 +1,13 @@
 'use server';
 import { ErrorOperacion, previsualizarCambioInicio, type VistaPreviaInicio } from '@finperz/motor';
-import { redirect } from 'next/navigation';
+import { redirect, unstable_rethrow } from 'next/navigation';
 import { leerPersona } from '../../../auth/sesion';
 import { operarEnApp } from '../../operaciones';
 import { avisosMesPersonalCerrado } from './mes-personal';
 export type ResultadoInicio = { ok?: true; vista?: VistaPreviaInicio; respuesta?: Record<string, unknown>; error?: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function fallo(error: unknown, generico: string): ResultadoInicio {
+  unstable_rethrow(error);
   if (error instanceof ErrorOperacion) { if (error.codigo === 'sin_sesion') redirect('/entrar'); return { error: error.message }; }
   return { error: generico };
 }

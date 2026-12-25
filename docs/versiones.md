@@ -4,6 +4,14 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.10 — 25/12/2026
+
+Inicio del libro: pantalla para adelantar la fecha de inicio del negocio (ficha #389, PR #393).
+
+### Inicio del libro
+- Configuración suma «Inicio del libro», solo para la persona dueña: se elige una fecha anterior, se vuelven a cargar los saldos y el stock, y se revisa todo antes de confirmar.
+- La pantalla avisa si faltan dólares o su cotización, si cambia la condición fiscal, si Mis finanzas tiene un mes cerrado o si el cambio está bloqueado; si se corta la conexión, reintentar no duplica el cambio.
+
 ## 0.0.8 — 24/12/2026
 
 Arqueo de caja: recordatorio para contar sin las propinas en efectivo (ficha #365, PR #376).
