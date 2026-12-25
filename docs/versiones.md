@@ -4,6 +4,18 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.11 — 25/12/2026
+
+Bandeja de ventas de Fudo agrupada por día, elegir días y confirmar en lote (ficha #368).
+
+### Bandeja
+- Las ventas de Fudo pendientes se agrupan por día: días listos con ventas, total y desglose por medio de pago, y días frenados con todos sus motivos. Gastos y movimientos de caja siguen en sus tarjetas, como hoy.
+- Se eligen días sueltos o con «Seleccionar todos los días listos» (pasa a «Quitar selección» cuando están todos); nunca se eligen días frenados. Los totales de la selección los calcula el servidor al tildar o destildar.
+- Antes del sí se muestran días, ventas netas de anulaciones, total, asientos, total por medio con la cuenta de destino, total por canal y propinas aparte. Si hay días seleccionados fuera de la vista, la casilla arranca vacía, se vacía si cambia la selección y el botón queda deshabilitado hasta marcarla.
+- Si el lote cambió mientras se miraba, no se confirma nada y se muestran los totales nuevos antes de otro sí. El resultado informa días y ventas confirmados y los días que siguen pendientes con sus motivos.
+- Las propinas de efectivo, tarjeta, delivery, transferencia o banco se muestran informadas: no frenan el día ni ofrecen «Confirmar que la propina se toma de Mercado Pago». Las de Mercado Pago siguen frenando hasta revisarlas.
+- Se retiró de la pantalla la confirmación en lote por mes.
+
 ## 0.0.9 — 25/12/2026
 
 Configuración de Fudo: nombre nuevo, pendientes primero y guía de destino.

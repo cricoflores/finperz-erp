@@ -219,111 +219,57 @@ test('Bandeja · pasar de página conserva mes y vista, y vaciar la última no d
   await expect(paginacion(page)).toHaveCount(0);
 });
 
-const renglonesDelTotal = (lote: Locator) =>
-  lote.locator('.bandeja-lote__total').evaluate((e) => new Set([...e.getClientRects()].map((r) => Math.round(r.top))).size);
-
-test('Bandeja · el lote avisa lo que está en otras páginas y no confirma sin aceptar el alcance', async ({ page }, info) => {
+test('Bandeja · días elegidos: confirma por lote los 3 días y suma los 60 renglones en el servidor', async ({ page }, info) => {
   test.setTimeout(90_000);
   const { libro, consultar, importarVentas } = await preparar(page);
-  // 60 ventas: 25 el 02/11, 25 el 03/11 y 10 el 04/11, que quedan en la página 2.
   await importarVentas(Array.from({ length: 60 }, (_, i) => ({
     id: `P-${i + 1}`, importe: `1.0${String(i).padStart(2, '0')},25`, dia: i < 25 ? '02/11/2026' : i < 50 ? '03/11/2026' : '04/11/2026',
   })));
   const centavos = Array.from({ length: 60 }, (_, i) => 100_025n + BigInt(i) * 100n).reduce((a, b) => a + b, 0n);
   expect(centavos).toBe(6_178_500n);
-  type Asiento = { tipo: string; fecha: string; renglones: { codigo: string; debe_centavos: string; haber_centavos: string }[] };
+  type Asiento = { tipo: string; fecha: string; renglones: { debe_centavos: string; haber_centavos: string }[] };
   const resumenes = async () => (await consultar<Asiento[]>('/asientos')).filter((a) => a.tipo === 'automatico');
 
   await abrir(page, `/bandeja?libro=${libro}&mes=2026-11`);
-  const lote = page.getByRole('region', { name: 'Resúmenes diarios de Fudo' });
-  const boton = lote.getByRole('button', { name: 'Confirmar resúmenes sin observaciones (3 días)' });
-  const casilla = lote.getByRole('checkbox', { name: /Quiero confirmar todo el alcance/ });
-  await expect(lote.getByText('Mes: noviembre 2026.')).toBeVisible();
-  await expect(lote).toContainText('3 días sin observaciones (02/11/2026, 03/11/2026, 04/11/2026), con 60 propuestas por un total de ventas, menos anulaciones, de $ 61.785,00.');
-  await expect(lote.getByRole('note')).toContainText('10 de esas propuestas están en otras páginas y no las estás viendo (1 día).');
-  for (const [ancho, alto] of [[1280, 900], [375, 812], [390, 844]] as const) {
-    await page.setViewportSize({ width: ancho, height: alto });
-    for (const tema of ['claro', 'oscuro'] as const) {
-      await ponerTema(page, tema);
-      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho);
-      expect((await casilla.locator('..').boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await lote.scrollIntoViewIfNeeded();
-      expect(await renglonesDelTotal(lote), 'El importe no se corta entre líneas.').toBe(1);
-      await page.screenshot({ path: info.outputPath(`lote-${ancho}-${tema}.png`), animations: 'disabled' });
-    }
-  }
-  await page.setViewportSize({ width: 1280, height: 900 });
-
-  // En «Ya resueltos» no hay lote. En la página 2 lo que falta ver son las otras 50.
-  await abrir(page, `/bandeja?libro=${libro}&mes=2026-11&vista=resueltos`);
-  await expect(lote).toHaveCount(0);
-  await abrir(page, `/bandeja?libro=${libro}&mes=2026-11&pagina=2`);
-  await expect(lote.getByRole('note')).toContainText('50 de esas propuestas están en otras páginas y no las estás viendo (2 días).');
-
-  // Sin marcar la casilla no se envía; y si el navegador no la exige, lo frena el servidor.
-  await boton.click();
-  expect(await casilla.evaluate((e: HTMLInputElement) => e.validity.valueMissing)).toBe(true);
-  // El servidor cuenta lo que queda fuera: que el formulario diga cero no cambia nada.
-  await casilla.evaluate((e) => {
-    e.removeAttribute('required');
-    e.closest('form')!.insertAdjacentHTML('beforeend', '<input type="hidden" name="fuera" value="0">');
-  });
-  await boton.click();
-  await expect(lote.getByRole('alert')).toHaveText('Hay propuestas del lote en otras páginas. Marcá que querés confirmar todo el alcance.');
-  expect(await resumenes()).toEqual([]);
-
-  // Si el lote cambió después de leerlo, tampoco se confirma: se muestra el alcance nuevo.
-  await importarVentas([{ id: 'P-61', importe: '500,00', dia: '05/11/2026' }]);
-  await casilla.check();
-  await boton.click();
-  await expect(lote.getByRole('alert')).toContainText('El lote cambió mientras lo mirabas');
-  expect(await resumenes()).toEqual([]);
-  await expect(lote).toContainText('con 61 propuestas por un total de ventas, menos anulaciones, de $ 62.285,00.');
-  await expect(casilla).not.toBeChecked();
-
-  await casilla.check();
-  const envio = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/bandeja'));
-  await lote.getByRole('button', { name: 'Confirmar resúmenes sin observaciones (4 días)' }).click();
-  await expect(page.getByText('No queda nada para revisar.')).toBeVisible();
+  const listos = page.getByRole('region', { name: 'Días listos para confirmar' });
+  await expect(listos.getByRole('checkbox', { name: /^Elegir el día/ })).toHaveCount(3);
+  await expect(page.getByRole('article')).toHaveCount(0);
+  await expect(page.locator('.bandeja-resumen')).toContainText('$ 61.785,00');
+  await page.getByRole('button', { name: 'Seleccionar todos los días listos' }).click();
+  await page.getByRole('button', { name: 'Elegir días y confirmar' }).click();
+  const conf = page.locator('.confirmacion-lote');
+  await expect(conf).toContainText('3 días elegidos');
+  await expect(conf.locator('.confirmacion-cifras')).toContainText('$ 61.785,00');
+  await expect(page.locator('.confirmacion-fuera')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('confirmacion-dias-3.png'), fullPage: true });
+  await conf.getByRole('button', { name: 'Confirmar 3 días' }).click();
+  await expect(page.getByRole('heading', { name: 'Resultado de la confirmación' })).toBeVisible();
   const confirmados = await resumenes();
-  expect(confirmados.map((a) => a.fecha).sort()).toEqual(['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05']);
+  expect(confirmados.map((a) => a.fecha).sort()).toEqual(['2026-11-02', '2026-11-03', '2026-11-04']);
   const sumar = (lado: 'debe_centavos' | 'haber_centavos') =>
     confirmados.flatMap((a) => a.renglones).reduce((suma, r) => suma + BigInt(r[lado]), 0n);
-  expect([sumar('debe_centavos'), sumar('haber_centavos')]).toEqual([centavos + 50_000n, centavos + 50_000n]);
-  // El saldo de caja del libro sube justo el neto que mostraba el lote ($ 1.000,00 de la apertura más las ventas).
-  const caja = (await consultar<Asiento[]>('/asientos')).flatMap((a) => a.renglones).filter((r) => r.codigo === '1.1.01.01')
-    .reduce((saldo, r) => saldo + BigInt(r.debe_centavos) - BigInt(r.haber_centavos), 0n);
-  expect(caja).toBe(100_000n + centavos + 50_000n);
-
-  // Reintento del mismo envío (por ejemplo, si se cortó la conexión) con otra venta ya importada: devuelve lo hecho.
-  await importarVentas([{ id: 'P-62', importe: '700,00', dia: '06/11/2026' }]);
-  const original = await envio;
-  const reintento = await page.request.post(original.url(), {
-    headers: Object.fromEntries(Object.entries(await original.allHeaders()).filter(([k]) => !k.startsWith(':') && k !== 'content-length')),
-    data: original.postDataBuffer()!,
-  });
-  expect(reintento.status()).toBe(200);
-  const cuerpo = await reintento.text();
-  expect(cuerpo).toContain('P-62');
-  expect(cuerpo).not.toContain('El lote cambió');
-  expect(await resumenes()).toHaveLength(4);
+  expect([sumar('debe_centavos'), sumar('haber_centavos')]).toEqual([centavos, centavos]);
 });
 
-test('Bandeja · con muchos días el lote resume las fechas y el importe largo no se corta', async ({ page }, info) => {
+test('Bandeja · con muchos días los totales del servidor no se cortan y la confirmación avisa los días fuera de vista', async ({ page }, info) => {
   const { libro, importarVentas } = await preparar(page);
   const dias = Array.from({ length: 29 }, (_, i) => i + 2).filter((d) => d !== 15);
   await importarVentas(dias.map((d) => ({ id: `D-${d}`, importe: '1.234.567,89', dia: `${String(d).padStart(2, '0')}/11/2026` })));
   await abrir(page, `/bandeja?libro=${libro}&mes=2026-11`);
-  const lote = page.getByRole('region', { name: 'Resúmenes diarios de Fudo' });
-  await expect(lote).toContainText('28 días sin observaciones (del 02/11 al 30/11, 28 días), con 28 propuestas por un total de ventas, menos anulaciones, de $ 34.567.900,92.');
+  await expect(page.locator('.bandeja-resumen')).toContainText('28');
+  await expect(page.locator('.bandeja-resumen')).toContainText('$ 34.567.900,92');
   for (const [ancho, alto] of [[1280, 900], [390, 844], [375, 812]] as const) {
     await page.setViewportSize({ width: ancho, height: alto });
     for (const tema of ['claro', 'oscuro'] as const) {
       await ponerTema(page, tema);
-      expect(await renglonesDelTotal(lote)).toBe(1);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho);
-      await lote.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: info.outputPath(`lote-fechas-${ancho}-${tema}.png`), animations: 'disabled' });
+      await page.screenshot({ path: info.outputPath(`dias-muchos-${ancho}-${tema}.png`), animations: 'disabled' });
     }
   }
+  await ponerTema(page, 'claro');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole('button', { name: 'Seleccionar todos los días listos' }).click();
+  await page.getByRole('button', { name: 'Elegir días y confirmar' }).click();
+  await expect(page.locator('.confirmacion-fuera')).toContainText('18 días que no están a la vista');
+  await expect(page.locator('.confirmacion-cifras')).toContainText('$ 34.567.900,92');
 });

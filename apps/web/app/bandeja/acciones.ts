@@ -2,8 +2,8 @@
 
 import { randomUUID } from 'node:crypto';
 import {
-  centavosDesdeDecimal, consultarAlcanceLoteFudo, consultarBandeja, ejecutarComando, ErrorOperacion,
-  guardarYConfirmarLotePlanilla, listarCuentas, listarSucursales, listarTurnos,
+  centavosDesdeDecimal, consultarAlcanceDiasFudo, consultarBandeja, ejecutarComando, ErrorOperacion,
+  guardarYConfirmarLotePlanilla, listarCuentas, listarSucursales, listarTurnos, type AlcanceDiasFudo,
 } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -87,38 +87,116 @@ export async function revisar(_: string | null, campos: FormData): Promise<strin
   return null;
 }
 
-export async function confirmarLote(_: string | null, campos: FormData): Promise<string | null> {
+export type ResumenBandejaFudo = {
+  todos: AlcanceDiasFudo;
+  listos: AlcanceDiasFudo['conjunto'];
+  frenados: AlcanceDiasFudo['conjunto'];
+};
+const conjuntoVacio: AlcanceDiasFudo['conjunto'] = {
+  dias: 0, ventas: 0, asientos: 0, total_centavos: '0', propinas_centavos: '0', medios: [], canales: [],
+};
+
+async function leerResumenFudo(persona: Parameters<typeof consultarBandeja>[0], libroId: string, mes: string): Promise<ResumenBandejaFudo> {
+  const todos = await consultarAlcanceDiasFudo(persona, libroId, mes);
+  const fechas = (listo: boolean) => todos.dias.filter((d) => d.listo === listo).map((d) => d.fecha);
+  const [listos, frenados] = await Promise.all([
+    fechas(true).length ? consultarAlcanceDiasFudo(persona, libroId, mes, fechas(true)) : Promise.resolve(null),
+    fechas(false).length ? consultarAlcanceDiasFudo(persona, libroId, mes, fechas(false)) : Promise.resolve(null),
+  ]);
+  return { todos, listos: listos?.conjunto ?? conjuntoVacio, frenados: frenados?.conjunto ?? conjuntoVacio };
+}
+
+export async function resumenBandejaFudo(libroId: string, mes: string): Promise<ResumenBandejaFudo> {
   const persona = await leerPersona();
   if (!persona) redirect('/entrar');
-  const libro_id = String(campos.get('libro_id') ?? '');
-  const mes = String(campos.get('mes') ?? '');
-  const huella_esperada = String(campos.get('alcance') ?? '');
-  const clave = String(campos.get('clave') || randomUUID());
+  return leerResumenFudo(persona, libroId, mes);
+}
+
+export async function totalesLoteFudo(libroId: string, mes: string, dias: string[]): Promise<
+  { ok: true; alcance: AlcanceDiasFudo } | { ok: false; error: string }
+> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
   try {
-    // Lo que queda fuera de la página lo cuenta el servidor. Si el lote cambió, responde el comando:
-    // compara la huella en la misma transacción, o devuelve lo ya hecho si es un reintento.
-    if (campos.get('alcance_confirmado') !== 'si') {
-      const { propuestas } = await consultarBandeja(persona, libro_id, 'pendiente', { pagina: campos.get('pagina') });
-      const lote = await consultarAlcanceLoteFudo(persona, libro_id, mes, propuestas.map((p) => p.id));
-      if (lote.huella === huella_esperada && lote.propuestas_fuera > 0) {
-        revalidatePath('/bandeja');
-        return 'Hay propuestas del lote en otras páginas. Marcá que querés confirmar todo el alcance.';
-      }
+    if (!Array.isArray(dias) || dias.length === 0) {
+      return { ok: true, alcance: { mes, dias: [], conjunto: conjuntoVacio, huella: '' } };
     }
-    await ejecutarComando(persona, 'confirmar_resumenes_ventas_fudo_lote', clave, { libro_id, mes, huella_esperada });
+    return { ok: true, alcance: await consultarAlcanceDiasFudo(persona, libroId, mes, dias) };
   } catch (error) {
     if (error instanceof ErrorOperacion) {
       if (error.codigo === 'sin_sesion') redirect('/entrar');
-      if (error.codigo === 'conflicto') revalidatePath('/bandeja');
-      return error.message;
+      return { ok: false, error: error.message };
     }
-    return 'No pudimos confirmar los resúmenes. Probá de nuevo.';
+    return { ok: false, error: 'No pudimos calcular los totales. Probá de nuevo.' };
   }
-  revalidatePath('/bandeja');
-  revalidatePath('/');
-  revalidatePath('/cierre');
-  revalidatePath('/importar/fudo');
-  return null;
+}
+
+export type MotivoFrenoFudo = 'medio_sin_asignar' | 'propina_sin_revisar' | 'cliente_sin_elegir' | 'venta_en_revision' | 'desvio_mp';
+export type RestanteFudo = {
+  dias: number; ventas: number;
+  motivos: { motivo: MotivoFrenoFudo; dias: number; ventas: number }[];
+  listosSinElegir: { dias: number; ventas: number };
+  otros: { gastos: number; movimientos: number };
+};
+export type ResultadoLoteFudo =
+  | { ok: true; confirmados: number; fechas: string[]; resumen: ResumenBandejaFudo; restante: RestanteFudo }
+  | { ok: false; error: string; resumen?: ResumenBandejaFudo; totales?: AlcanceDiasFudo };
+
+const ORDEN_MOTIVOS: MotivoFrenoFudo[] = [
+  'medio_sin_asignar', 'propina_sin_revisar', 'cliente_sin_elegir', 'venta_en_revision', 'desvio_mp',
+];
+
+export async function confirmarLoteFudo(entrada: {
+  clave: string; libroId: string; mes: string; dias: string[]; diasALaVista: string[];
+  huella: string; confirmaFueraDeVista: boolean;
+}): Promise<ResultadoLoteFudo> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  const { clave, libroId, mes, dias, diasALaVista, huella, confirmaFueraDeVista } = entrada;
+  try {
+    const respuesta = await ejecutarComando(persona, 'confirmar_lote_fudo', clave, {
+      libro_id: libroId, dias, dias_a_la_vista: diasALaVista, huella_esperada: huella,
+      ...(confirmaFueraDeVista ? { confirma_fuera_de_vista: true } : {}),
+    });
+    const resumen = await leerResumenFudo(persona, libroId, mes);
+    const pendientes = await consultarBandeja(persona, libroId, 'pendiente');
+    const otros = pendientes.propuestas.filter((p) => p.formato.startsWith('fudo_'));
+    const ventasDe = (d: AlcanceDiasFudo['dias'][number]) => d.ventas + d.en_revision;
+    const restantes = resumen.todos.dias;
+    const motivos = ORDEN_MOTIVOS.map((motivo) => {
+      const conMotivo = restantes.filter((d) => d.motivos.includes(motivo));
+      return { motivo, dias: conMotivo.length, ventas: conMotivo.reduce((s, d) => s + ventasDe(d), 0) };
+    }).filter((m) => m.dias > 0);
+    const sinElegir = restantes.filter((d) => d.listo);
+    const restante: RestanteFudo = {
+      dias: restantes.length, ventas: restantes.reduce((s, d) => s + ventasDe(d), 0), motivos,
+      listosSinElegir: { dias: sinElegir.length, ventas: sinElegir.reduce((s, d) => s + ventasDe(d), 0) },
+      otros: {
+        gastos: otros.filter((p) => p.fudo_tipo === 'gasto').length,
+        movimientos: otros.filter((p) => p.fudo_tipo === 'movimiento_caja').length,
+      },
+    };
+    revalidatePath('/bandeja'); revalidatePath('/'); revalidatePath('/cierre'); revalidatePath('/importar/fudo');
+    return {
+      ok: true, confirmados: Number(respuesta.confirmados),
+      fechas: Array.isArray(respuesta.fechas) ? respuesta.fechas.map(String) : [], resumen, restante,
+    };
+  } catch (error) {
+    if (error instanceof ErrorOperacion) {
+      if (error.codigo === 'sin_sesion') redirect('/entrar');
+      if (error.codigo === 'conflicto') {
+        try {
+          const [resumen, actuales] = await Promise.all([
+            leerResumenFudo(persona, libroId, mes),
+            Array.isArray(dias) && dias.length ? consultarAlcanceDiasFudo(persona, libroId, mes, dias) : Promise.resolve(undefined),
+          ]);
+          return { ok: false, error: error.message, resumen, ...(actuales ? { totales: actuales } : {}) };
+        } catch { /* Mostramos el rechazo original aunque no se pueda refrescar. */ }
+      }
+      return { ok: false, error: error.message };
+    }
+    return { ok: false, error: 'No pudimos confirmar los resúmenes. Probá de nuevo.' };
+  }
 }
 
 export async function elegirMes(campos: FormData) {
