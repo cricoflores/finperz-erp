@@ -203,6 +203,7 @@ const negocioBase = {
   })).max(20).optional(),
   datos_fiscales: z.enum(['ahora', 'despues']).optional(),
   fiscal: datosFiscales.optional(),
+  propinas_activadas: z.boolean().optional(),
 };
 const respuestaNegocio = z.strictObject({
   ...negocioBase,
@@ -613,6 +614,7 @@ const datosComando = {
   }),
   confirmar_propuestas: z.strictObject({ libro_id: identificador, propuestas: z.array(identificador).min(1).max(500) }),
   cambiar_llave_ia: z.strictObject({ libro_id: identificador, modo: z.enum(['modo_aprobacion', 'reglas_aprobadas']) }),
+  configurar_propinas: z.strictObject({ libro_id: identificador, activar: z.boolean() }),
   preparar_cierre: z.strictObject({
     libro_id: identificador, mes: z.iso.date().refine((fecha) => fecha.endsWith('-01'), 'debe ser el primer día del mes'),
     resultado_control: resultadoControl,
@@ -672,7 +674,7 @@ function traducirErrorDb(
   const mensaje = error instanceof Error ? error.message : '';
   if ([
     'cierre_actor_persona', 'cierre_aal2', 'contexto_actor_requerido', 'propuestas_permiso_confirmar', 'ia_llave_apagada',
-    'ia_sin_regla_aprobada', 'propuestas_actor_confirmar', 'llave_ia_solo_dueno', 'reglas_aprobadas_por_persona',
+    'ia_sin_regla_aprobada', 'propuestas_actor_confirmar', 'llave_ia_solo_dueno', 'propinas_solo_dueno', 'reglas_aprobadas_por_persona',
     'equivalencia_producto_solo_persona', 'propina_mp_solo_persona', 'resolver_venta_fudo_solo_persona',
     'descartar_anulacion_consumo_interno_solo_persona', 'ventas_mp_solo_persona', 'movimientos_mp_solo_persona', 'tolerancia_desvio_mp_solo_persona',
     'agentes_gestion_persona', 'permiso_agente_solo_dueno', 'agente_rotar_solo_titular', 'resumen_agente_no_coincide',
@@ -714,7 +716,7 @@ function traducirErrorDb(
     if (comando === 'registrar_asiento') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'importar_creditos_mp'
       || comando === 'importar_fudo' || comando === 'configurar_medio_pago' || comando === 'configurar_billetera_mp'
-      || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro' || comando === 'adelantar_fecha_arranque'
+      || comando === 'cambiar_llave_ia' || comando === 'configurar_propinas' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro' || comando === 'adelantar_fecha_arranque'
       || comando === 'corregir_descalce_espejo'
       || comando === 'fijar_fecha_arranque' || comando === 'importar_productos_fudo'
       || comando === 'costear_venta_fudo' || comando === 'importar_ventas_mp' || comando === 'fijar_tolerancia_desvio_mp'
@@ -847,6 +849,8 @@ export function consultarSujeto(usuario: ActorOperacion, id: string, enFecha: st
 export type LibroVisible = {
   libroId: string; sujetoId: string; negocio: string; tipoNegocio: string | null; monedaBase: 'ARS' | 'USD';
   esDueno: boolean; pendientes: number; itemsOcultos: string[];
+  propinasActivadas: boolean; propinasEstado: 'sin_responder' | 'activadas' | 'desactivadas';
+  propinasOrigen: 'detectada' | 'dueno' | null;
 };
 
 // Lectura única de contexto para la navegación: libros visibles, dueño y pendientes por libro.
@@ -855,16 +859,20 @@ export function listarLibrosVisibles(usuario: ActorOperacion): Promise<LibroVisi
     const { rows } = await sql<{
       libro_id: string; sujeto_id: string; negocio: string; tipo_negocio: string | null; moneda_base: string;
       es_dueno: boolean; pendientes: number; items_ocultos: string[] | null;
+      propinas_activadas: boolean; propinas_estado: 'sin_responder' | 'activadas' | 'desactivadas';
+      propinas_origen: 'detectada' | 'dueno' | null;
     }>`
       select l.id as libro_id, s.id as sujeto_id, s.nombre as negocio, s.tipo_negocio, l.moneda_base,
         exists (select 1 from public.membresias m
           where m.sujeto_id = s.id and m.usuario_id = auth.uid() and m.rol = 'dueño') as es_dueno,
         (select count(*)::int from public.propuestas p
           where p.libro_id = l.id and p.estado = 'pendiente' and not p.descartada) as pendientes,
-        coalesce((select me.items_ocultos from public.menu_empresa me where me.libro_id = l.id), '{}'::text[]) as items_ocultos
+        coalesce((select me.items_ocultos from public.menu_empresa me where me.libro_id = l.id), '{}'::text[]) as items_ocultos,
+        public.propinas_activadas(l.id) as propinas_activadas,
+        l.propinas_estado, l.propinas_origen
       from public.sujetos s
         join lateral (
-          select b.id, b.moneda_base from public.libros b
+          select b.id, b.moneda_base, b.propinas_estado, b.propinas_origen from public.libros b
           where b.sujeto_id = s.id order by b.nombre, b.id limit 1
         ) l on true
       where s.clase = 'negocio'
@@ -875,6 +883,7 @@ export function listarLibrosVisibles(usuario: ActorOperacion): Promise<LibroVisi
       tipoNegocio: fila.tipo_negocio ?? null,
       monedaBase: fila.moneda_base === 'USD' ? 'USD' as const : 'ARS' as const,
       esDueno: fila.es_dueno, pendientes: fila.pendientes, itemsOcultos: fila.items_ocultos ?? [],
+      propinasActivadas: fila.propinas_activadas, propinasEstado: fila.propinas_estado, propinasOrigen: fila.propinas_origen,
     }));
   });
 }
@@ -2266,6 +2275,10 @@ export function listarBilleterasMp(usuario: ActorOperacion, id: string) {
 
 export function configurarBilleteraMp(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
   return ejecutarComando(usuario, 'configurar_billetera_mp', clave, entrada);
+}
+
+export function configurarPropinas(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  return ejecutarComando(usuario, 'configurar_propinas', clave, entrada);
 }
 
 export async function importarProductosFudo(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
