@@ -551,6 +551,18 @@ test('una fecha que ya estaba bajo cero solo frena el cambio si empeora, y se no
   }, (tx) => cambiar(tx, AJUSTAR, 'where v_dif < 0 and', 'where'), /quedaría negativo/);
 }, 60_000);
 
+test('una devolución anterior a la fecha del ajuste no frena una baja: el saldo se controla desde esa fecha', async () => {
+  const n = await negocio({ stock: stockDe(0), apertura: { ...aperturaVieja, saldos: [{ fila: 'caja', centavos: $(10_000) }], otras: [] } });
+  await falsoSinProteccion(async (tx) => {
+    const m = await personal(tx, n);
+    await vinculada(tx, n, m, 'retiro', '2026-09-19', 5_000, devolucion(5_000));
+    expect([await saldo(tx, m.inversion, '2026-09-19'), await saldo(tx, m.inversion)]).toEqual([-5_000, 5_000]);
+    expect((await adelantar(tx, n, soloCaja(9_000))).mis_finanzas).toMatchObject([{ antes_centavos: $(5_000), despues_centavos: $(4_000), fecha: '2026-09-20' }]);
+    expect([await saldo(tx, m.inversion, '2026-09-19'), await saldo(tx, m.inversion)]).toEqual([-5_000, 4_000]);
+  }, (tx) => cambiar(tx, AJUSTAR, ' and dia.fecha >= v_fecha', ''),
+  /^Con estos saldos, tu inversión o un préstamo con el negocio quedaría negativo en «Mis finanzas» el 19\/09\/2026\. Revisá los saldos iniciales\.$/);
+}, 60_000);
+
 test('un retiro revertido no cuenta como devuelto, con y sin «Mis finanzas»', async () => {
   for (const conPersonal of [false, true]) {
     await falsoSinProteccion(async (tx) => {
@@ -575,17 +587,19 @@ test('fecha del préstamo y de la deuda: la de su saldo inicial o, si no lo tuvo
   // Capital en cero antes y después: no hay «Inversión inicial» y cada cuenta depende de su propio asiento.
   const prestamo = await negocio({ stock: stockDe(0), apertura: { ...aperturaVieja, otras: otras([DEUDA, 80_000]) } });
   const deuda = await negocio({ stock: stockDe(0), apertura: { ...aperturaVieja, otras: otras([PRESTADO, 80_000], [PROVEEDORES, 160_000]) } });
+  // Sin su asiento inicial, la baja iría al 01/09, antes de que el saldo entrara.
+  const antes = /^Con estos saldos, tu inversión o un préstamo con el negocio quedaría negativo en «Mis finanzas» el 01\/09\/2026\. Revisá los saldos iniciales\.$/;
   const casos = [
     { n: prestamo, datos: { ...conCaja(20_000), stock: stockDe(0), otras: otras([DEUDA, 20_000]) },
-      inversion: [0, 0], ajuste: ['préstamo', 80_000, 20_000], de: "'Préstamo inicial a %'", a: "'Nada %'" },
+      inversion: [0, 0], ajuste: ['préstamo', 80_000, 20_000], de: "'Préstamo inicial a %'", a: "'Nada %'", falla: antes },
     { n: deuda, datos: { ...conCaja(80_000), stock: stockDe(0), otras: otras([PRESTADO, 20_000], [PROVEEDORES, 100_000]) },
-      inversion: [0, 0], ajuste: ['deuda', 80_000, 20_000], de: "'Deuda inicial con %'", a: "'Nada %'" },
+      inversion: [0, 0], ajuste: ['deuda', 80_000, 20_000], de: "'Deuda inicial con %'", a: "'Nada %'", falla: antes },
     // Un préstamo nuevo toma la fecha de la inversión.
     { n: base, datos: { ...cambio, otras: [...cambio.otras, ...otras([DEUDA, 20_000])] },
       inversion: [414_000, 347_000], ajuste: ['préstamo', 0, 20_000],
-      de: "a.motivo like 'Inversión inicial en %'", a: "c.id = p_cuenta.id and a.motivo like 'Inversión inicial en %'" },
+      de: "a.motivo like 'Inversión inicial en %'", a: "c.id = p_cuenta.id and a.motivo like 'Inversión inicial en %'", falla: /^expected '2026-09-01' to be '2026-09-20'/ },
   ] as const;
-  for (const { n, datos, inversion, ajuste, de, a } of casos) {
+  for (const { n, datos, inversion, ajuste, de, a, falla } of casos) {
     await falsoSinProteccion(async (tx) => {
       const m = await personal(tx, n);
       await fijarHoy(tx, '2026-10-07');
@@ -594,7 +608,7 @@ test('fecha del préstamo y de la deuda: la de su saldo inicial o, si no lo tuvo
         { concepto: 'inversión', antes_centavos: $(inversion[0]), despues_centavos: $(inversion[1]) },
         { concepto: ajuste[0], antes_centavos: $(ajuste[1]), despues_centavos: $(ajuste[2]) }]);
       expect((await ajustes(tx, m)).find((x) => x.motivo.startsWith(`Ajuste de ${ajuste[0]} `))?.fecha).toBe('2026-09-20');
-    }, (tx) => cambiar(tx, FECHA, de, a), /expected '2026-09-01' to be '2026-09-20'|quedaría negativo/);
+    }, (tx) => cambiar(tx, FECHA, de, a), falla);
   }
 }, 90_000);
 
@@ -805,6 +819,11 @@ test('abrir con «Mis finanzas» activada registra la inversión y los préstamo
     const m = await personal(tx, cerrado);
     await abrir(tx, cerrado, { ...con384, otras: [...con384.otras, { cuenta_codigo: DEUDA, centavos: $(40_000) }, { cuenta_codigo: PRESTADO, centavos: $(15_000) }] });
     expect(await Promise.all([m.inversion, m.prestamo, m.deuda].map((c) => saldo(tx, c, VIEJA)))).toEqual([359_000, 40_000, 15_000]);
+    // Un segundo intento no escribe nada en ninguno de los dos libros.
+    const antes = await foto(tx, cerrado);
+    await expect(tx.savepoint((sp) => abrir(sp, cerrado, con384))).rejects.toMatchObject({ code: 'FZ409', message: 'El libro ya está abierto.' });
+    expect(await foto(tx, cerrado)).toEqual(antes);
+    expect(await tx`select 1 from public.renglones where cuenta_id = ${m.inversion}`).toHaveLength(1);
   });
 }, 60_000);
 
@@ -821,7 +840,8 @@ test('capital negativo: se acepta con aviso y sin asiento; el stock registra sol
     }).catch((e: Error) => { if (e.message !== 'deshacer') throw e; });
     expect(await cargarStock(tx, cerrado, 80_000)).not.toHaveProperty('avisos');
     expect([await saldo(tx, m.inversion, VIEJA), await saldo(tx, cerrado.cuenta(CAPITAL))]).toEqual([10_000, 10_000]);
-  }, (tx) => cambiar(tx, 'finperz_privado.saldo_espejo_esperado(uuid,text)', 'greatest(-finperz_privado.capital_de_apertura(p_negocio_libro_id), 0)', '0'), /quedaría negativo|toEqual|deeply equal/);
+  }, (tx) => cambiar(tx, 'finperz_privado.saldo_espejo_esperado(uuid,text)', 'greatest(-finperz_privado.capital_de_apertura(p_negocio_libro_id), 0)', '0'),
+  /^Con estos saldos, tu inversión o un préstamo con el negocio quedaría negativo en «Mis finanzas» el 16\/09\/2026\. Revisá los saldos iniciales\.$/);
   // De 10.000 a −5.000: baja 10.000 y queda en cero; con una devolución en el medio, frena y dice el día.
   await enTransaccionDePrueba(async (tx) => {
     const m = await personal(tx, cerrado);
@@ -859,25 +879,32 @@ test('con el mes personal cerrado entra el primer día abierto; si falla el ajus
   }, (tx) => cambiar(tx, VERIFICAR, 'if v_espejo.saldo <> v_espejo.esperado then', 'if false then'), /instead of rejecting/);
 }, 60_000);
 
+/** El negocio queda en manos de `usuario`, con ese titular y ese tipo. */
+async function pasar(tx: Bd, n: Negocio, usuario: string, titular: string | null, tipo = 'persona_humana') {
+  await tx`set local session_replication_role = replica`;
+  await tx`update public.membresias set usuario_id = ${usuario} where sujeto_id = ${n.sujeto}`;
+  await tx`update public.sujetos set titular_id = ${titular}, tipo = ${tipo}, cuit = null where id = ${n.sujeto}`;
+  await tx`set local session_replication_role = origin`;
+}
+
 test('solo el titular a nombre propio: otro dueño y una sociedad no reciben asiento, y cada negocio va a su cuenta', async () => {
   const segundo = await negocio({ apertura: null, stock: DESPUES });
-  /** `sujeto` queda en manos de `usuario`; `titular` null es una sociedad. */
-  const pasar = async (tx: Bd, n: Negocio, usuario: string, titular: string | null) => {
-    await tx`set local session_replication_role = replica`;
-    await tx`update public.membresias set usuario_id = ${usuario} where sujeto_id = ${n.sujeto}`;
-    await tx`update public.sujetos set titular_id = ${titular}, tipo = ${titular ? 'persona_humana' : 'persona_juridica'}, cuit = null where id = ${n.sujeto}`;
-    await tx`set local session_replication_role = origin`;
-  };
-  for (const titular of [randomUUID(), null]) {
-    await falsoSinProteccion(async (tx) => {
+  const TITULAR = 'finperz_privado.mis_finanzas_del_titular(uuid)';
+  // Un control por regla. La sociedad conserva el titular para que solo la frene su tipo; el tercer caso es la sociedad real, sin titular.
+  for (const [titular, tipo, regla, sinRegla] of [
+    [randomUUID(), 'persona_humana', 'sp.titular_id = n.titular_id', "sp.titular_id in (select usuario_id from public.membresias where sujeto_id = n.id and rol = 'dueño')"],
+    [cerrado.sesion.id, 'persona_juridica', "n.tipo = 'persona_humana'", 'true'],
+    [null, 'persona_juridica', null, ''],
+  ] as const) {
+    const comprobar = async (tx: Bd) => {
       const m = await personal(tx, cerrado);
-      await pasar(tx, cerrado, cerrado.sesion.id, titular);
-      const hecho = await abrir(tx, cerrado, con384);
-      expect(hecho).not.toHaveProperty('mis_finanzas');
+      await pasar(tx, cerrado, cerrado.sesion.id, titular, tipo);
+      expect(Object.keys(await abrir(tx, cerrado, con384))).not.toContain('mis_finanzas');
       await cargarStock(tx, cerrado);
       expect(await tx`select 1 from public.renglones where cuenta_id = ${m.inversion}`).toEqual([]);
-    }, (tx) => cambiar(tx, 'finperz_privado.mis_finanzas_del_titular(uuid)', titular ? 'sp.titular_id = n.titular_id' : "n.tipo = 'persona_humana'",
-      titular ? 'true' : 'true').then(() => titular ? undefined : cambiar(tx, 'finperz_privado.mis_finanzas_del_titular(uuid)', 'sp.titular_id = n.titular_id', 'true')), /mis_finanzas|no se pueden cambiar/);
+    };
+    if (regla) await falsoSinProteccion(comprobar, (tx) => cambiar(tx, TITULAR, regla, sinRegla), /^expected \[.*\] to not include 'mis_finanzas'$/);
+    else await enTransaccionDePrueba(comprobar);
   }
   await enTransaccionDePrueba(async (tx) => {
     const m = await personal(tx, cerrado);
@@ -922,5 +949,34 @@ test('el ajuste comprueba la titularidad antes de escribir; quien no es titular 
     await frena((sp) => abrir(sp, cerrado, con384, otra));
     await abrir(tx, cerrado, capitalDe(-70_000));
     await frena((sp) => pedir(sp, otra, 'guardar_stock_inicial', { libro_id: cerrado.libro, ...stockDe(35_000) }));
+  });
+}, 60_000);
+
+test('abrir se frena si la cuenta del negocio en «Mis finanzas» ya tenía una carga a mano, sin escribir nada', async () => {
+  await falsoSinProteccion(async (tx) => {
+    const m = await personal(tx, cerrado);
+    await pedir(tx, cerrado, 'registrar_asiento', { libro_id: m.libro, fecha: '2026-09-20', tipo: 'manual', motivo: 'Inversión cargada a mano inventada',
+      renglones: [{ cuenta_id: m.inversion, debe: $(1_000) }, { cuenta_id: m.patrimonio, haber: $(1_000) }] });
+    const antes = await foto(tx, cerrado);
+    await expect(tx.savepoint((sp) => abrir(sp, cerrado, con384))).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'espejo_descalzado' });
+    expect(await foto(tx, cerrado)).toEqual(antes);
+  }, (tx) => cambiar(tx, REVISAR, 'when bool_or(e.saldo <> e.esperado and', 'when bool_or(false and'), /^promise resolved .* instead of rejecting$/);
+}, 60_000);
+
+test('dos negocios del mismo titular abiertos a la vez: uno espera al otro, abren los dos y cada saldo coincide', async () => {
+  const [uno, otro] = [await negocio({ apertura: null, stock: DESPUES }), await negocio({ apertura: null, stock: DESPUES })];
+  await conPostgres((bd) => bd.begin((tx) => pasar(tx as unknown as Bd, otro, uno.sesion.id, uno.sesion.id)));
+  const { libro_id: libro } = await operar(uno, 'inicializar_mis_finanzas', {});
+  const resultado = await cruzar((tx) => abrir(tx, uno, con384), () => operar(uno, 'abrir_libro', { libro_id: otro.libro, ...capitalDe(50_000) }));
+  expect(resultado).toHaveProperty('datos');
+  await conPostgres(async (bd) => {
+    const tx = bd as unknown as Bd;
+    for (const [n, capital] of [[uno, 384_000], [otro, 50_000]] as const) {
+      const cuentas = await tx<{ id: string }[]>`select c.id from public.cuentas c join public.cuentas p on p.id = c.padre_id
+        where c.libro_id = ${libro} and c.negocio_id = ${n.sujeto} and p.rol = 'inversion_negocios'`;
+      expect(cuentas).toHaveLength(1);
+      expect([await saldo(tx, cuentas[0].id), await saldo(tx, n.cuenta(CAPITAL))]).toEqual([capital, capital]);
+      expect(await tx`select 1 from public.renglones where cuenta_id = ${cuentas[0].id}`).toHaveLength(1);
+    }
   });
 }, 60_000);
