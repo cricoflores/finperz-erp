@@ -311,7 +311,7 @@ export const herramientasMcp = {
   importar_movimientos_mp: 'Importá el reporte de movimientos de una billetera de Mercado Pago para detectar propinas y traspasos en R1. Requiere una persona.',
   listar_movimientos_mp: 'Consultá los movimientos importados de Mercado Pago y su estado en R1.',
   importar_ventas_mp: 'Importar el reporte de ventas de Mercado Pago (gestor de cobros) está reservado a una persona.',
-  desvios_mp: 'Consultá el aviso de desvío Fudo-cobradores del mes (AAAA-MM) por día y billetera de Mercado Pago, con el cruce contra el arqueo. Solo lectura; no genera asientos.',
+  desvios_mp: 'Consultá el aviso de desvío Fudo-cobradores del mes (AAAA-MM) por día y billetera de Mercado Pago, con el cruce contra el arqueo. En el canal Delivery, billetera_id es la cuenta a liquidar y no sirve como filtro; si filtrás por billetera, Delivery no se incluye. Solo lectura; no genera asientos.',
   fijar_tolerancia_desvio_mp: 'Cambiar la tolerancia del desvío de Mercado Pago (en pesos) está reservado a una persona.',
   descartar_propina_mp: 'Marcá una propuesta de Mercado Pago como «no es propina» para guardarla para R2 sin asiento. Requiere una persona.',
   resolver_venta_fudo: 'Resolvé una venta eliminada o anulada de Fudo («no_fue_venta» o «si_fue_venta»). Requiere una persona.',

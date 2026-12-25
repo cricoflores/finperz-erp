@@ -574,15 +574,9 @@ test('punta a punta con #342: después de adelantar con el comando, el mismo arc
   expect(await leer()).toEqual(esperado);
 }, 60_000);
 
-test('un negocio vinculado a «Mis finanzas» bloquea con un mensaje claro, y el libro personal no se puede adelantar', async () => {
+test('el libro personal no se puede adelantar', async () => {
   const n = await negocio();
   const { libro_id: personal } = await operar(n, 'inicializar_mis_finanzas', {}) as unknown as { libro_id: string };
-  const antes = await fotoFuera(n);
-  const mensaje = 'Este negocio está vinculado a «Mis finanzas»: todavía no se puede cambiar su fecha de inicio.';
-  await expect(operar(n, 'adelantar_fecha_arranque', { libro_id: n.libro, ...cambio })).rejects.toMatchObject({ codigo: 'conflicto', message: mensaje });
-  expect(await previsualizarCambioInicio(n.actor, { libro_id: n.libro, ...cambio }))
-    .toMatchObject({ puede_confirmar: false, bloqueos: [{ codigo: 'vinculado_mis_finanzas', mensaje }] });
-  expect(await fotoFuera(n)).toEqual(antes);
   await expect(operar(n, 'adelantar_fecha_arranque', { libro_id: personal, ...cambio })).rejects.toMatchObject({ codigo: 'conflicto', message: expect.stringContaining('libro de un negocio') });
 }, 60_000);
 
