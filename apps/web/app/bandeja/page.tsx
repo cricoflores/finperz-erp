@@ -67,7 +67,7 @@ function AccionesPropuesta({ propuesta, libro, cuentas, personas }: {
     return (
       <div>
         <p className="aviso">Falta asignar el medio de pago.</p>
-        <Link className="enlace" href={`/configuracion/medios-pago?libro=${encodeURIComponent(libro)}`}>Ir a Medios de pago</Link>
+        <Link className="enlace" href={`/configuracion/fudo?libro=${encodeURIComponent(libro)}`}>Ir a Configuración de Fudo</Link>
       </div>
     );
   }

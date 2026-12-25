@@ -42,6 +42,6 @@ export async function guardarMedioPago(_: EstadoMedioPago, campos: FormData): Pr
     return { error: 'No pudimos guardar el medio de pago. Probá de nuevo.' };
   }
 
-  revalidatePath('/configuracion/medios-pago');
+  revalidatePath('/configuracion/fudo');
   return { ok: `Guardado: ${nombre}.` };
 }

@@ -1,5 +1,5 @@
 # Estado del proyecto (traspaso)
-- **Actualizado:** 24/12/2026, después de mergear #357.
+- **Actualizado:** 24/12/2026, después de mergear #357 y sumar Configuración de Fudo en la versión 0.0.9.
 - **Para qué sirve:** una sesión nueva lee **esto primero** y retoma sin el historial del chat. Después lee `CLAUDE.md`, `docs/equipo.md`, `docs/metodo.md` y `docs/decisiones.md`.
 
 ## Dónde estamos
@@ -15,8 +15,9 @@
 - **Fudo: filas anteriores al inicio (#331, cerrada):** mergeada en el PR #337 (`1ebdebc6`, migración `20261227120000_fudo_anteriores_inicio.sql`); las filas anteriores al inicio del libro se saltean y avisan sin frenar el resto del archivo (versión 0.0.7).
 - **Apertura del libro (#353, cerrada):** mergeada en el PR #357 (`2997f38c`, migración `20270101120000_apertura_codigo_socio.sql`): abrir el libro ya no se traba si una cuenta creada a mano ocupa el código de la cuenta de un socio; no suma versión, sigue 0.0.7.
 - **Inicio del libro (#329):** maqueta aprobada (PR #335); la parte 1 (#342) está mergeada en el PR #346 (`a43233c5`): volver a subir el mismo archivo de Fudo trae solo los días que faltaban; la parte 2 (#347) está mergeada en el PR #350 (`47c89c2c`): adelantar la fecha de inicio del negocio, base y motor. Sigue la parte 3 (#351); de ahí salió #358 (Mis finanzas: registrar la inversión al abrir el libro del negocio), sin programar.
+- **Configuración de Fudo:** pantalla nueva `/configuracion/fudo` en la versión 0.0.9, con pendientes primero, ventas y días frenados por medio, guía de destino por tipo de cuenta y aviso de cuenta disponible. La dirección anterior redirige conservando los parámetros. En revisión.
 - **Mercado Pago (#326):** partes 1 a 2b mergeadas: lectores (#339, PR #341, `e1db5af3`), movimientos con saldos, clave por billetera y propuestas (#343, PR #348, `8b14ea1d`) y cruces con Fudo, propinas y cuentas propias (#344, PR #352, `299c8640`). Siguen #349, #354 (en programación) y #355 (PR #359 en 1.ª ronda). Falta probar con archivos reales.
-- **Versiones:** `docs/versiones.md` arranca en 0.0.1 y la vigente es la 0.0.7; historial en `docs/versiones.md`. Cada mejora visible suma versión en el mismo PR que actualiza este archivo; los cambios solo de documentación o pruebas no suman versión (ficha #314, PR #315).
+- **Versiones:** `docs/versiones.md` arranca en 0.0.1 y la vigente es la 0.0.9; historial en `docs/versiones.md`. Cada mejora visible suma versión en el mismo PR que actualiza este archivo; los cambios solo de documentación o pruebas no suman versión (ficha #314, PR #315).
 - **CI (#291):** mergeado el PR #292 (`d1a5a5f7`): el job «acceso» corre los 58 controles negativos del acceso en paralelo con «completo». Desde entonces, para mergear hacen falta tres jobs en verde: «completo», «acceso» y «controles».
 - **Cierre de R1:** el Arquitecto y el Experto publicaron sus cinco partes en el #123.
 

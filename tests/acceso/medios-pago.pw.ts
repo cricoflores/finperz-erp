@@ -1,5 +1,5 @@
 // R1-A (#85) · Recorrido desde Inicio con dos negocios inventados:
-// elegir negocio -> Importar Fudo (estructura real) -> Configuración · Medios de pago.
+// elegir negocio -> Importar Fudo (estructura real) -> Configuración de Fudo.
 // Datos inventados: Ana, Café Ejemplo y Panadería Ejemplo.
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
@@ -94,7 +94,7 @@ async function dosNegociosParaFudo(page: Page) {
   return { primero, segundo: { sujeto_id: panaderia!.id, libro_id: libroSegundo } };
 }
 
-test('1 · Sin sesión, Medios de pago e Importar Fudo mandan a entrar', async ({ page }) => {
+test('1 · Sin sesión, Configuración de Fudo e Importar Fudo mandan a entrar', async ({ page }) => {
   await page.goto('/configuracion/medios-pago');
   await expect(page).toHaveURL(/\/entrar$/);
 
@@ -102,7 +102,7 @@ test('1 · Sin sesión, Medios de pago e Importar Fudo mandan a entrar', async (
   await expect(page).toHaveURL(/\/entrar$/);
 });
 
-test('2 · Desde Inicio elige el segundo negocio, importa Fudo, frena duplicados y guarda Medios de pago en ese negocio', async ({ page }) => {
+test('2 · Desde Inicio elige el segundo negocio, importa Fudo, frena duplicados y guarda Configuración de Fudo en ese negocio', async ({ page }) => {
   await dosNegociosParaFudo(page);
   const bytes = await fudoVentasInicial();
 
@@ -143,25 +143,25 @@ test('2 · Desde Inicio elige el segundo negocio, importa Fudo, frena duplicados
   await expect(resultado).toContainText(/ya se importó/i);
   await expect(resultado).toContainText('Importación anterior');
 
-  // Ir a Configuración → Medios de pago del negocio elegido.
-  await page.getByRole('link', { name: 'Configuración · Medios de pago' }).click();
-  await expect(page.getByRole('heading', { name: 'Medios de pago' })).toBeVisible();
+  // Ir a Configuración de Fudo del negocio elegido.
+  await page.getByRole('navigation', { name: 'Configuración del negocio' }).getByRole('link', { name: 'Configuración de Fudo' }).click();
+  await expect(page.getByRole('heading', { name: 'Configuración de Fudo' })).toBeVisible();
   await expect(page.locator('.etiqueta').first()).toContainText('Panadería Ejemplo');
-  await expect(page.getByText('Control del cierre en Esperando.')).toBeVisible();
+  await expect(page.getByText(/Faltan? asignar \d+ medios?/)).toBeVisible();
 
   // Asignar Efectivo → 1.1.01 Caja (Salón)
   const tarjetaEfectivo = page.locator('form[data-medio="Efectivo"]');
   await tarjetaEfectivo.getByLabel('Destino').selectOption({ label: '1.1.01.01 · Efectivo en poder (caja)' });
   await tarjetaEfectivo.getByLabel('Canal').selectOption('salon');
   await tarjetaEfectivo.getByRole('button', { name: 'Guardar' }).click();
-  await expect(tarjetaEfectivo.getByText('Guardado: Efectivo.')).toBeVisible();
+  await expect(tarjetaEfectivo).toHaveAttribute('data-estado', 'asignado');
 
   // Asignar Cuenta corriente → Cuenta corriente de clientes (Salón)
   const tarjetaCtaCte = page.locator('form[data-medio="Cuenta corriente"]');
   await tarjetaCtaCte.getByLabel('Destino').selectOption('cuenta_corriente_clientes');
   await tarjetaCtaCte.getByLabel('Canal').selectOption('salon');
   await tarjetaCtaCte.getByRole('button', { name: 'Guardar' }).click();
-  await expect(tarjetaCtaCte.getByText('Guardado: Cuenta corriente.')).toBeVisible();
+  await expect(tarjetaCtaCte).toHaveAttribute('data-estado', 'asignado');
 
   // Al recargar, ambos medios quedan en estado asignado en Panadería Ejemplo.
   await page.reload();

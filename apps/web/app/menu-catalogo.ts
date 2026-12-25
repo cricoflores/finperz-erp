@@ -142,7 +142,7 @@ export const SECCIONES_MENU: readonly DefinicionSeccionMenu[] = [
   {
     id: 'configuracion', titulo: 'Configuración', fija: true,
     nodos: [
-      fijo('medios-pago', 'Medios de pago', { ruta: '/configuracion/medios-pago', params: 'libro', icono: 'medios' }),
+      fijo('medios-pago', 'Configuración de Fudo', { ruta: '/configuracion/fudo', params: 'libro', icono: 'medios' }),
       fijo('plan-cuentas', 'Plan de cuentas', { ruta: '/plan-de-cuentas', params: 'libro', icono: 'cuentas' }),
       fijo('sucursales-turnos', 'Sucursales y turnos', { ruta: '/configuracion/sucursales-turnos', params: 'libro', icono: 'sucursales' }),
       fijo('personalizar-menu', 'Personalizar menú', { ruta: '/configuracion/personalizar-menu', params: 'libro', icono: 'ajustar', soloDueno: true }),

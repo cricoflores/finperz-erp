@@ -1,5 +1,5 @@
 // R1.1 · Ensayo previo del cierre de noviembre con los 3 .xlsx inventados del repo.
-// Recorre la UI real: Importar Fudo -> Medios de pago -> Bandeja -> Cierre -> Aprobación TOTP (aal2).
+// Recorre la UI real: Importar Fudo -> Configuración de Fudo -> Bandeja -> Cierre -> Aprobación TOTP (aal2).
 // Mide los tiempos por paso. Única llamada por API: el arqueo, a la espera de su pantalla web.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -146,8 +146,8 @@ test('R1.1 · ensaya el cierre de noviembre con Fudo inventado, mide tiempos y b
   });
 
   await medir('medios', async () => {
-    await page.goto(`/configuracion/medios-pago?libro=${n.libro_id}`);
-    await expect(page.getByRole('heading', { name: 'Medios de pago' })).toBeVisible();
+    await page.goto(`/configuracion/fudo?libro=${n.libro_id}`);
+    await expect(page.getByRole('heading', { name: 'Configuración de Fudo' })).toBeVisible();
     const asignar = async (nombreMedio: string, cuentaId: string, canal: string) => {
       const form = page.locator(`form[data-medio="${nombreMedio}"]`);
       await expect(form).toHaveAttribute('data-estado', 'pendiente');
