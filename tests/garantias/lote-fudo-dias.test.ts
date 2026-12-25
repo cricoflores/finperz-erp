@@ -285,10 +285,12 @@ test('8: cada fila de la tabla de propinas da lo mismo en el lote, en el día y 
     [false, { id: '100', medio: 'Tarjeta', ...p }], [false, { id: '200', medio: 'Tarjeta', ...p }],
     [false, { id: 'NO-FUE', medio: 'Tarjeta', ...p }, { id: 'NO-FUE', revision: true }],
     [true, { id: 'ANULADA', medio: 'Tarjeta', ...p }, { id: 'ANULADA', anula: true }], // Una anulación válida sí cuenta.
+    [true, { id: 'V-10', medio: 'Tarjeta', importe: '100000', propina: '10000' }], // Su otro pago, en efectivo, está en el día 22.
   ];
   await conControl(async (tx) => {
     const { libro } = await preparar(tx);
-    await importar(tx, libro, [...tabla.flatMap(([, ...v], i) => v.map((x) => ({ ...x, dia: i + 2 }))), { dia: 20, medio: 'Medio Nuevo', ...p }]);
+    await importar(tx, libro, [...tabla.flatMap(([, ...v], i) => v.map((x) => ({ ...x, dia: i + 2 }))), { dia: 21, medio: 'Medio Nuevo', ...p },
+      { dia: 22, id: 'V-10', importe: '50000' }, { dia: 22, id: 'V-7', importe: '50000', anula: true }]);
     for (const [formato, tipo_movimiento, venta_id] of [['fudo_movimientos_caja', 'movimiento_caja', '100'], ['fudo_gastos', 'gasto', '200']]) {
       await comando(tx, 'importar_fudo', { libro_id: libro, formato, nombre_archivo: 'caja-ejemplo.xlsx', huella: randomBytes(32).toString('hex'),
         filas: [{ linea: 2, fecha: fecha(25), concepto: 'Salida Ejemplo', sentido: 'salida', importe: '700', propina: '0',
@@ -297,6 +299,10 @@ test('8: cada fila de la tabla de propinas da lo mismo en el lote, en el día y 
     expect(await tx`select 1 from public.propuestas where libro_id = ${libro} and fudo_venta_id in ('100', '200')`).toHaveLength(4);
     const [{ id: noFue }] = await tx`select id from public.propuestas where libro_id = ${libro} and fudo_venta_id = 'NO-FUE' and requiere_ia`;
     await comando(tx, 'resolver_venta_fudo', { libro_id: libro, propuesta_id: noFue, decision: 'no_fue_venta', motivo: 'Prueba' });
+    // El día 22 cierra por neto cero al anularse otra venta: V-10 frena antes y, en la tabla de abajo, también después.
+    expect((await consultar(tx, libro, [20, 22])).dias.map((d) => d.motivos)).toEqual([['propina_sin_revisar'], []]);
+    await comando(tx, 'confirmar_resumen_ventas_fudo', { libro_id: libro, fecha: fecha(22) });
+    expect(await tx`select 1 from public.propuestas where libro_id = ${libro} and motivo_descarte = 'neto_cero_del_dia'`).toHaveLength(2);
     const { dias } = await consultar(tx, libro);
     expect(dias.map((d) => d.motivos)).toEqual([...tabla.map(([frena]) => (frena ? ['propina_sin_revisar'] : [])), ['medio_sin_asignar']]);
     for (const { fecha: dia, listo } of dias) {
@@ -311,7 +317,8 @@ test('8: cada fila de la tabla de propinas da lo mismo en el lote, en el día y 
   ['[\\s._-]*', '\\s*'],
   [" or not finperz_privado.pertenece_a_rubro(c.id, m.libro_id, 'bancos_plataformas')", ''],
   ["and o.fudo_tipo in ('venta', 'anulacion', 'consumo_interno')", ''],
-  ['and not o.descartada', ''], ["'venta', 'anulacion', 'consumo_interno'", "'venta'"]);
+  ["(not o.descartada or o.motivo_descarte = 'neto_cero_del_dia')", 'true'], [" or o.motivo_descarte = 'neto_cero_del_dia'", ''],
+  ["'venta', 'anulacion', 'consumo_interno'", "'venta'"]);
 });
 
 test('9: una venta de tarjeta con propina cargada con la regla anterior queda lista sin tocarla', async () => {
