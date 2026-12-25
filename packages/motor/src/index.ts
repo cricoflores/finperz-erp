@@ -385,6 +385,7 @@ const datosComando = {
   }),
   emitir_invitaciones: z.strictObject({ sujeto_id: identificador }),
   abrir_libro: datosApertura,
+  corregir_descalce_espejo: z.strictObject({ libro_id: identificador, huella: z.string().regex(/^[0-9a-f]{64}$/) }),
   adelantar_fecha_arranque: datosAdelantarInicio,
   fijar_fecha_arranque: z.strictObject({
     libro_id: identificador, fecha_arranque: z.iso.date(), confirma_condicion_desde_arranque: confirmaCondicion,
@@ -690,6 +691,7 @@ function traducirErrorDb(
     if (comando === 'preparar_cierre' || comando === 'importar_archivo' || comando === 'importar_creditos_mp'
       || comando === 'importar_fudo' || comando === 'configurar_medio_pago' || comando === 'configurar_billetera_mp'
       || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro' || comando === 'adelantar_fecha_arranque'
+      || comando === 'corregir_descalce_espejo'
       || comando === 'fijar_fecha_arranque' || comando === 'importar_productos_fudo'
       || comando === 'costear_venta_fudo' || comando === 'importar_ventas_mp' || comando === 'fijar_tolerancia_desvio_mp'
       || comando === 'guardar_tablero_inicio' || comando === 'guardar_menu_empresa'
@@ -2909,6 +2911,26 @@ export function previsualizarCambioInicio(usuario: ActorOperacion, contenido: un
       select public.previsualizar_cambio_inicio(${libro_id}::uuid, ${JSON.stringify(datos)}::text::jsonb) as vista`.execute(tx);
     return vista;
   }).catch((error: unknown) => traducirErrorDb(error, 'adelantar_fecha_arranque'));
+}
+
+export type DescalceEspejo = {
+  libro_id: string; puede_corregir: boolean; mensaje: string;
+  /** Lo que se mira es lo que se confirma: va tal cual en `corregir_descalce_espejo`. */
+  huella: string;
+  cuentas: {
+    rol: 'inversion_negocios' | 'prestamos_a_negocios' | 'deudas_con_negocios'; concepto: 'inversión' | 'préstamo' | 'deuda'; cuenta: string;
+    antes_centavos: string; despues_centavos: string; diferencia_centavos: string; fecha: string; causa: 'A' | 'B' | 'C'; se_puede_corregir: boolean;
+  }[];
+};
+
+/** Por qué «Mis finanzas» no coincide con el negocio. Solo lee, y solo para la persona titular. */
+export function consultarDescalceEspejo(usuario: ActorOperacion, libro: string) {
+  const libroId = validar(identificador, libro, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [{ descalce }] } = await sql<{ descalce: DescalceEspejo }>`
+      select public.consultar_descalce_espejo(${libroId}::uuid) as descalce`.execute(tx);
+    return descalce;
+  }).catch((error: unknown) => traducirErrorDb(error, 'corregir_descalce_espejo'));
 }
 
 function avisoNodoMapaSinCuenta(
