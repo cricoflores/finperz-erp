@@ -2,7 +2,7 @@
 
 import { useActionState, useId, useState, type ReactNode } from 'react';
 import { CamposActivos } from '../campos-activos';
-import { confirmarLote, revisar } from './acciones';
+import { revisar } from './acciones';
 
 export type Cuenta = { id: string; codigo: string; nombre: string; tipo_cuenta: string | null };
 export type PersonaBandeja = {
@@ -182,68 +182,5 @@ export function CostoConsumo() {
       <label htmlFor={id}>Costo en pesos</label>
       <input id={id} name="costo" inputMode="decimal" required />
     </div>
-  );
-}
-
-export function FormularioLote({
-  libroId, mes, pagina, dias, observados, huella: alcance, propuestas, propuestasFuera, diasFuera, nombreMes, fechas, neto,
-}: {
-  libroId: string; mes: string; pagina: number; dias: number; observados: number; huella: string; propuestas: number;
-  propuestasFuera: number; diasFuera: number; nombreMes: string; fechas: string; neto: string;
-}) {
-  const [error, accion, enviando] = useActionState(confirmarLote, null);
-  const [clave, setClave] = useState('');
-  return (
-    <form action={accion} onSubmit={(evento) => {
-      const boton = (evento.nativeEvent as SubmitEvent).submitter;
-      const valores = new FormData(evento.currentTarget, boton);
-      const huella = JSON.stringify([...valores].filter(([campo]) => campo !== 'clave'));
-      if (evento.currentTarget.dataset.ultimoEnvio !== huella) {
-        evento.currentTarget.dataset.ultimoEnvio = huella;
-        const campo = evento.currentTarget.elements.namedItem('clave') as HTMLInputElement;
-        campo.value = crypto.randomUUID();
-        setClave(campo.value);
-      }
-    }}>
-      <input type="hidden" name="clave" value={clave} readOnly />
-      <input type="hidden" name="libro_id" value={libroId} />
-      <input type="hidden" name="mes" value={mes} />
-      <input type="hidden" name="alcance" value={alcance} />
-      <input type="hidden" name="pagina" value={pagina} />
-      <h2 id="lote-titulo">Resúmenes diarios de Fudo</h2>
-      <p>
-        <strong>Mes: {nombreMes}.</strong> {dias === 1 ? '1 día' : `${dias} días`} sin observaciones ({fechas}),{' '}
-        con {propuestas === 1 ? '1 propuesta' : `${propuestas} propuestas`} por un total de ventas, menos anulaciones, de{' '}
-        <strong className="bandeja-lote__total">{neto}.</strong>
-      </p>
-      <p className="ayuda">
-        {observados > 0
-          ? (observados === 1
-            ? 'Queda 1 día con observaciones para revisar de a uno. '
-            : `Quedan ${observados} días con observaciones para revisar de a uno. `)
-          : 'No hay días con observaciones en este mes. '}
-        Se genera un asiento resumen por cada día sin observaciones. Los gastos, retiros y otros movimientos siguen resolviéndose como siempre.
-      </p>
-      {propuestasFuera > 0 && (
-        <div className="aviso" role="note">
-          <p>
-            {propuestasFuera === 1 ? '1 de esas propuestas está' : `${propuestasFuera} de esas propuestas están`} en otras páginas
-            {' '}y no la{propuestasFuera === 1 ? '' : 's'} estás viendo ({diasFuera === 1 ? '1 día' : `${diasFuera} días`}).
-          </p>
-          <CamposActivos>
-            <label className="casilla">
-              <input type="checkbox" name="alcance_confirmado" value="si" required />
-              Quiero confirmar todo el alcance, también lo que está en otras páginas.
-            </label>
-          </CamposActivos>
-        </div>
-      )}
-      <div className="bandeja-botones">
-        <button className="boton boton--tinta" name="accion" value="confirmar_lote" disabled={enviando}>
-          Confirmar resúmenes sin observaciones ({dias} {dias === 1 ? 'día' : 'días'})
-        </button>
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-    </form>
   );
 }

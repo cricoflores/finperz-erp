@@ -3570,6 +3570,18 @@ export function consultarAlcanceDiasFudo(
   `.execute(tx)).rows[0].alcance).catch(errorDeLote);
 }
 
+const propuestasParaPropina = z.array(identificador).max(500, 'indicá hasta 500 propuestas');
+
+/** Cuáles de las propuestas del libro tienen una propina sin revisar que frena la venta, según la regla única de la base. */
+export function consultarPropinasFudoQueFrenan(usuario: ActorOperacion, libro: string, propuestas: string[]): Promise<string[]> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const ids = validar(propuestasParaPropina, propuestas, 'propuestas');
+  const arreglo = `{${ids.join(',')}}`;
+  return comoUsuario(usuario, async (tx) => (await sql<{ frenan: string[] }>`
+    select public.consultar_propinas_fudo_que_frenan(${libroId}::uuid, ${arreglo}::uuid[]) as frenan
+  `.execute(tx)).rows[0].frenan).catch(errorDeLote);
+}
+
 export function importarCreditosMp(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
   const idempotencia = validarClaveIdempotencia(clave);
   const { filas, ...pedido } = validar(pedidoCreditosMp, entrada);
