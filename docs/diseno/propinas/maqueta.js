@@ -704,6 +704,8 @@
     var haber = document.getElementById("pr25-asiento-nuevo-haber");
     var resumen = document.getElementById("pr25-resumen-asientos");
     var pie = document.getElementById("pr25-pie-ayuda");
+    var aviso = document.getElementById("pr25-aviso-otra");
+    if (aviso) aviso.hidden = opcion !== "venta";
     var etiqueta = opcion === "otra" ? "Era otra cosa" : opcion === "revisar" ? "No sé: vuelve a Revisar" : "Era una venta";
     if (t) t.textContent = etiqueta;
     if (motivoEl) motivoEl.innerHTML = "<strong>Motivo:</strong> «" + esc(motivo) + "» · Cristina Ejemplo (dueña) · 27/11/2026 09:15";
@@ -733,21 +735,27 @@
     var opcion = correccionOpcion27 || "venta";
     var cuenta = correccionCuenta27 || "";
     var motivo = (correccionMotivo27 || "La propina de la venta 1042 estaba mal marcada").trim();
+    var ventaActual = tipPorId(correccionId).venta;
     var t = document.getElementById("t-27-cambia");
     var motivoEl = document.getElementById("pr27-motivo");
     var destinoNombre = document.getElementById("pr27-destino-nombre");
     var destinoValor = document.getElementById("pr27-destino-valor");
     var haber = document.getElementById("pr27-asiento-haber");
+    var pie = document.getElementById("pr27-pie-ayuda");
+    var aviso = document.getElementById("pr27-aviso-otra");
+    if (aviso) aviso.hidden = opcion !== "venta";
     if (t) t.textContent = opcion === "otra" ? "Era otra cosa" : "Era una venta";
     if (motivoEl) motivoEl.innerHTML = "<strong>Motivo:</strong> «" + esc(motivo) + "» · Cristina Ejemplo (dueña) · 01/12/2026 09:15";
     if (opcion === "otra") {
       if (destinoNombre) destinoNombre.textContent = cuenta || "Cuenta elegida";
       if (destinoValor) destinoValor.textContent = (cuenta === "Señas de clientes" ? "sube" : "baja") + " $ 1.200,00";
       if (haber) haber.textContent = cuenta || "Señas de clientes";
+      if (pie) pie.textContent = "No hay reversa en noviembre: el mes cerrado queda idéntico. El asiento de diciembre explica la diferencia.";
     } else {
       if (destinoNombre) destinoNombre.textContent = "A liquidar Mercado Pago (QR y Point)";
       if (destinoValor) destinoValor.textContent = "baja $ 1.200,00";
       if (haber) haber.textContent = "1.1.01.06.50 · A liquidar Mercado Pago (QR y Point)";
+      if (pie) pie.textContent = "No hay reversa en noviembre: el mes cerrado queda idéntico. El asiento de diciembre explica la diferencia. A liquidar Mercado Pago baja $ 1.200,00 y queda en menos hasta que corrijas en finperz la venta " + ventaActual + ".";
     }
   }
   function pintarMotivoFudo() {
