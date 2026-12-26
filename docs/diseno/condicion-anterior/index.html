@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es-AR" data-stock="recontado">
+<html lang="es-AR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -132,8 +132,9 @@
   <button type="button" data-ir="2">2 · Formulario</button>
   <button type="button" data-ir="3">3 · Resumen</button>
   <button type="button" data-ir="4">4 · Guardado</button>
-  <button type="button" data-ir="5">5 · Error de fecha</button>
-  <button type="button" data-ir="6">6 · Responsable Inscripto</button>
+  <button type="button" data-ir="5">5 · No cubre el día</button>
+  <button type="button" data-ir="6">6 · Error de fecha</button>
+  <button type="button" data-ir="7">7 · Responsable Inscripto</button>
 </nav>
 
 <main class="pagina">
@@ -237,7 +238,7 @@
                 <input type="checkbox" id="confirmo-fiscal">
                 <span>Confirmo que mi condición fiscal ya era la misma el 01/09/2026.</span>
               </label>
-              <p class="ayuda">Si el 01/09/2026 no era la misma, cargá la condición anterior: también cambia cómo se valúa el stock. <button class="enlace-boton" type="button" data-ir="2">Cargar la condición anterior</button></p>
+              <p class="ayuda">Si el 01/09/2026 no era la misma, cargá la condición anterior: puede cambiar cómo se valúa el stock. <button class="enlace-boton" type="button" data-ir="2">Cargar la condición anterior</button></p>
             </section>
             <p class="ayuda acciones-ayuda" id="s1-ayuda">Tildá la confirmación de la condición fiscal para poder seguir.</p>
             <div class="acciones-cambio">
@@ -278,7 +279,7 @@
                 <h3>Cargar la condición anterior</h3>
                 <span class="label">/ En la misma página :</span>
               </div>
-              <p class="ayuda">Cargá la condición que regía antes del 10/09/2026. Vale para todos los negocios del CUIT 30-71234567-8; la condición que ya tenés registrada no se toca.</p>
+              <p class="ayuda">Cargá la condición que regía antes del 10/09/2026. Vale para todos los negocios del CUIT 20-00000000-5; la condición que ya tenés registrada no se toca.</p>
               <div class="form-condicion">
                 <div class="campo-form campo-condicion">
                   <label for="cond-anterior-2">Condición</label>
@@ -351,12 +352,12 @@
                 <div data-fila-categoria><dt>Categoría</dt><dd data-resumen="categoria">B</dd></div>
                 <div><dt>Desde</dt><dd><strong data-resumen="desde">01/03/2026</strong></dd></div>
                 <div><dt>Hasta</dt><dd><strong>09/09/2026</strong></dd></div>
-                <div><dt>Negocios del CUIT 30-71234567-8</dt><dd>Café Ejemplo, Panadería Ejemplo y Almacén Ejemplo. La condición vigente desde el 10/09/2026 no cambia.</dd></div>
+                <div><dt>Negocios del CUIT 20-00000000-5</dt><dd>Café Ejemplo, Panadería Ejemplo y Almacén Ejemplo. La condición vigente desde el 10/09/2026 no cambia.</dd></div>
               </dl>
               <div class="aviso" role="note">
                 <p>Esta condición vale también para: <strong>Panadería Ejemplo y Almacén Ejemplo</strong>. No cambia lo que ya tienen cargado, pero se va a usar si cambiás su inicio o cargás su stock.</p>
               </div>
-              <p class="ayuda">Revisá bien la fecha y la categoría: una vez guardada, esta condición no se puede corregir ni borrar desde acá.</p>
+              <p class="ayuda">Revisá bien la fecha y la categoría: una vez guardada, esta condición no se puede corregir ni borrar.</p>
               <p class="ayuda" id="saldos-resumen">Tus saldos cargados quedan como están: Caja $ 35.000,00 · Banco $ 260.000,00 · Proveedores $ 60.000,00 · Tarjetas $ 0,00.</p>
               <label class="casilla-cambio" for="confirmo-condicion">
                 <input type="checkbox" id="confirmo-condicion">
@@ -388,7 +389,7 @@
               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
               <div>
                 <h3>Se guardó la condición anterior</h3>
-                <p>La historia fiscal ya cubre el 01/09/2026: regía <strong data-resumen="exito">Monotributo categoría B</strong>. La condición vigente desde el 10/09/2026 no cambió.</p>
+                <p>La historia fiscal ya cubre el 01/09/2026: regía <strong data-resumen="exito">Monotributo · Categoría B</strong>. La condición vigente desde el 10/09/2026 no cambió.</p>
               </div>
             </div>
             <section class="tarjeta" aria-label="Saldos ya cargados">
@@ -414,7 +415,7 @@
                 <li><strong data-resumen="tramo-nombre">Monotributo · Categoría B</strong><span data-resumen="tramo-fechas">01/03/2026 al 09/09/2026</span><span class="marca-actual">Cubre el 01/09/2026</span></li>
                 <li><strong>Monotributo · Categoría D</strong><span>Desde el 10/09/2026</span></li>
               </ul>
-              <p class="ayuda">El stock se sigue valuando con IVA. Lo que ya habías escrito en los saldos quedó igual.</p>
+              <p class="ayuda"><span data-resumen="stock">El stock se sigue valuando con IVA.</span> Lo que ya habías escrito en los saldos quedó igual.</p>
             </section>
             <div class="acciones-cambio">
               <div class="acciones-izq"><button class="btn btn-sec" type="button" data-en-app="se vuelve a la fecha">Volver a la fecha</button></div>
@@ -422,12 +423,62 @@
             </div>
           </section>
 
-          <!-- ===== 5 · Error de fecha ===== -->
+          <!-- ===== 5 · Fecha válida que no cubre el día nuevo ===== -->
           <section class="vista" data-vista="5" hidden aria-labelledby="t-5">
             <header class="panel-cab">
               <div>
                 <p class="migaja">/ Configuración · Inicio del libro :</p>
                 <h2 class="pantalla-titulo" id="t-5">Paso 2 · Saldos y condición fiscal</h2>
+                <p class="panel-bajada">Nueva fecha: <span class="dato-fecha dato-fecha--fuego">01/09/2026</span>. La condición anterior se guardó, pero todavía no cubre el día nuevo.</p>
+              </div>
+            </header>
+            <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
+              <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Ahora</span></span></li>
+              <li><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa</span></li>
+            </ol>
+            <div class="aviso aviso-fuego" role="status">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+              <div><p data-resumen="no-cubre">Se guardó, pero tu historia todavía no cubre el 01/09/2026. Cargá la condición anterior al 05/09/2026.</p></div>
+            </div>
+            <section class="tarjeta" aria-label="Saldos ya cargados">
+              <div class="tarjeta-cab">
+                <h3>Saldos ya cargados</h3>
+                <span class="label">/ Se conservan :</span>
+              </div>
+              <div class="saldos-mini">
+                <label class="campo-form"><span>Caja</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="caja" type="text" inputmode="decimal" autocomplete="off" value="35.000,00" aria-label="Caja al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Banco</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="banco" type="text" inputmode="decimal" autocomplete="off" value="260.000,00" aria-label="Banco al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Proveedores</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="proveedores" type="text" inputmode="decimal" autocomplete="off" value="60.000,00" aria-label="Proveedores al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Tarjetas</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="tarjetas" type="text" inputmode="decimal" autocomplete="off" value="0,00" aria-label="Tarjetas de crédito al 01/09/2026"></span></label>
+              </div>
+              <p class="ayuda">Lo que escribas acá se conserva si abrís, guardás o cancelás la condición anterior.</p>
+            </section>
+            <section class="tarjeta condicion-fiscal" aria-label="Condición fiscal">
+              <div class="tarjeta-cab">
+                <h3>Condición fiscal</h3>
+                <span class="label">/ Historia incompleta :</span>
+              </div>
+              <p class="ayuda">La condición guardada empieza el <strong data-resumen="fecha-corta">05/09/2026</strong> y todavía no cubre el <strong>01/09/2026</strong>. Cargá una condición anterior al <span data-resumen="fecha-corta">05/09/2026</span> para cubrir ese día.</p>
+              <ul class="historia-tramos" aria-label="Tramos de la condición fiscal">
+                <li><strong data-resumen="tramo-nombre">Monotributo · Categoría B</strong><span data-resumen="tramo-fechas">05/09/2026 al 09/09/2026</span><span class="marca-actual">No cubre el 01/09/2026</span></li>
+                <li><strong>Monotributo · Categoría D</strong><span>Desde el 10/09/2026</span></li>
+              </ul>
+              <p class="ayuda">No hay casilla para tildar: el 01/09/2026 todavía no tiene condición.</p>
+            </section>
+            <p class="ayuda acciones-ayuda" id="s5-ayuda">Seguir está deshabilitado hasta que la historia cubra el 01/09/2026.</p>
+            <div class="acciones-cambio">
+              <div class="acciones-izq"><button class="btn btn-fuego" type="button" data-ir="2">Cargar la condición anterior</button></div>
+              <div class="acciones-der"><button class="btn btn-fuego" type="button" id="s5-seguir" disabled aria-describedby="s5-ayuda">Seguir: vista previa</button></div>
+            </div>
+          </section>
+
+          <!-- ===== 6 · Error de fecha ===== -->
+          <section class="vista" data-vista="6" hidden aria-labelledby="t-6">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-6">Paso 2 · Saldos y condición fiscal</h2>
                 <p class="panel-bajada">Nueva fecha: <span class="dato-fecha dato-fecha--fuego">01/09/2026</span>. La fecha desde tiene que ser anterior al inicio de tu condición vigente.</p>
               </div>
             </header>
@@ -454,19 +505,19 @@
                 <h3>Cargar la condición anterior</h3>
                 <span class="label">/ En la misma página :</span>
               </div>
-              <p class="ayuda">Cargá la condición que regía antes del 10/09/2026. Vale para todos los negocios del CUIT 30-71234567-8; la condición que ya tenés registrada no se toca.</p>
+              <p class="ayuda">Cargá la condición que regía antes del 10/09/2026. Vale para todos los negocios del CUIT 20-00000000-5; la condición que ya tenés registrada no se toca.</p>
               <div class="form-condicion">
                 <div class="campo-form campo-condicion">
-                  <label for="cond-anterior-5">Condición</label>
-                  <select id="cond-anterior-5" data-condicion>
+                  <label for="cond-anterior-6">Condición</label>
+                  <select id="cond-anterior-6" data-condicion>
                 <option value="monotributo" selected>Monotributo</option>
                 <option value="exento">Exento</option>
                 <option value="responsable_inscripto">Responsable Inscripto</option>
                   </select>
                 </div>
                 <div class="campo-form campo-categoria" data-campo-categoria>
-                  <label for="cat-anterior-5">Categoría <small>(obligatoria para Monotributo)</small></label>
-                  <select id="cat-anterior-5" data-categoria required>
+                  <label for="cat-anterior-6">Categoría <small>(obligatoria para Monotributo)</small></label>
+                  <select id="cat-anterior-6" data-categoria required>
                 <option value="A">A</option>
                 <option value="B" selected>B</option>
                 <option value="C">C</option>
@@ -481,9 +532,9 @@
                   </select>
                 </div>
                 <div class="campo-form campo-desde">
-                  <label for="desde-anterior-5">Fecha desde</label>
-                  <input id="desde-anterior-5" data-desde type="text" inputmode="numeric" autocomplete="off" value="10/09/2026" aria-describedby="ayuda-desde-5" aria-invalid="true">
-                  <small class="ayuda" id="ayuda-desde-5">Poné la fecha real desde la que tuviste esa condición. Tiene que ser anterior al 10/09/2026.</small>
+                  <label for="desde-anterior-6">Fecha desde</label>
+                  <input id="desde-anterior-6" data-desde type="text" inputmode="numeric" autocomplete="off" value="10/09/2026" aria-describedby="ayuda-desde-6 error-fecha-6" aria-invalid="true">
+                  <small class="ayuda" id="ayuda-desde-6">Poné la fecha real desde la que tuviste esa condición. Tiene que ser anterior al 10/09/2026.</small>
                 </div>
                 <div class="campo-form campo-hasta">
                   <span class="campo-etiqueta">Hasta</span>
@@ -491,7 +542,7 @@
                   <small class="ayuda">Se muestra solo: termina el día anterior a tu condición vigente y no se elige.</small>
                 </div>
               </div>
-              <div class="aviso aviso-malo" role="alert">
+              <div class="aviso aviso-malo" id="error-fecha-6" role="alert">
                 <p><strong>Revisá la fecha.</strong> La fecha desde tiene que ser anterior al 10/09/2026, que es cuando empieza tu condición vigente.</p>
               </div>
               <div class="aviso" role="note">
@@ -505,12 +556,12 @@
             </section>
           </section>
 
-          <!-- ===== 6 · Responsable Inscripto ===== -->
-          <section class="vista" data-vista="6" hidden aria-labelledby="t-6">
+          <!-- ===== 7 · Responsable Inscripto ===== -->
+          <section class="vista" data-vista="7" hidden aria-labelledby="t-7">
             <header class="panel-cab">
               <div>
                 <p class="migaja">/ Configuración · Inicio del libro :</p>
-                <h2 class="pantalla-titulo" id="t-6">Paso 2 · Saldos y condición fiscal</h2>
+                <h2 class="pantalla-titulo" id="t-7">Paso 2 · Saldos y condición fiscal</h2>
                 <p class="panel-bajada">Nueva fecha: <span class="dato-fecha dato-fecha--fuego">01/09/2026</span>. Todavía no se puede adelantar el inicio si en esos días eras Responsable Inscripto.</p>
               </div>
             </header>
@@ -537,19 +588,19 @@
                 <h3>Cargar la condición anterior</h3>
                 <span class="label">/ En la misma página :</span>
               </div>
-              <p class="ayuda">Cargá la condición que regía antes del 10/09/2026. Vale para todos los negocios del CUIT 30-71234567-8; la condición que ya tenés registrada no se toca.</p>
+              <p class="ayuda">Cargá la condición que regía antes del 10/09/2026. Vale para todos los negocios del CUIT 20-00000000-5; la condición que ya tenés registrada no se toca.</p>
               <div class="form-condicion">
                 <div class="campo-form campo-condicion">
-                  <label for="cond-anterior-6">Condición</label>
-                  <select id="cond-anterior-6" data-condicion>
+                  <label for="cond-anterior-7">Condición</label>
+                  <select id="cond-anterior-7" data-condicion>
                 <option value="monotributo">Monotributo</option>
                 <option value="exento">Exento</option>
                 <option value="responsable_inscripto" selected>Responsable Inscripto</option>
                   </select>
                 </div>
                 <div class="campo-form campo-categoria" data-campo-categoria hidden>
-                  <label for="cat-anterior-6">Categoría <small>(obligatoria para Monotributo)</small></label>
-                  <select id="cat-anterior-6" data-categoria>
+                  <label for="cat-anterior-7">Categoría <small>(obligatoria para Monotributo)</small></label>
+                  <select id="cat-anterior-7" data-categoria>
                 <option value="A">A</option>
                 <option value="B">B</option>
                 <option value="C">C</option>
@@ -564,9 +615,9 @@
                   </select>
                 </div>
                 <div class="campo-form campo-desde">
-                  <label for="desde-anterior-6">Fecha desde</label>
-                  <input id="desde-anterior-6" data-desde type="text" inputmode="numeric" autocomplete="off" value="01/03/2026" aria-describedby="ayuda-desde-6">
-                  <small class="ayuda" id="ayuda-desde-6">Poné la fecha real desde la que tuviste esa condición. Tiene que ser anterior al 10/09/2026.</small>
+                  <label for="desde-anterior-7">Fecha desde</label>
+                  <input id="desde-anterior-7" data-desde type="text" inputmode="numeric" autocomplete="off" value="01/03/2026" aria-describedby="ayuda-desde-7">
+                  <small class="ayuda" id="ayuda-desde-7">Poné la fecha real desde la que tuviste esa condición. Tiene que ser anterior al 10/09/2026.</small>
                 </div>
                 <div class="campo-form campo-hasta">
                   <span class="campo-etiqueta">Hasta</span>
@@ -577,13 +628,9 @@
               <div class="aviso aviso-malo" role="alert">
                 <p>No se puede adelantar el inicio: en alguno de los días que sumás eras Responsable Inscripto y el sistema todavía no lleva el IVA.</p>
               </div>
-              <div class="aviso" role="note">
-                <p>Esta condición vale también para: <strong>Panadería Ejemplo y Almacén Ejemplo</strong>. No cambia lo que ya tienen cargado, pero se va a usar si cambiás su inicio o cargás su stock.</p>
-              </div>
-
+              <p class="ayuda"><strong>Si eras Responsable Inscripto en esos días, elegí una fecha de inicio desde el 10/09/2026.</strong></p>
               <div class="acciones-cambio">
-                <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="1">Cancelar</button></div>
-                <div class="acciones-der"><button class="btn btn-sec" type="button" data-ir="2">Elegir otra condición</button></div>
+                <div class="acciones-izq"><button class="btn btn-sec" type="button" data-en-app="se vuelve a elegir la fecha de inicio">Volver a la fecha</button></div>
               </div>
             </section>
           </section>

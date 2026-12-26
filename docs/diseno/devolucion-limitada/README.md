@@ -11,8 +11,8 @@ Abrí `index.html` en el navegador. No necesita servidor ni internet: el CSS, el
 | # | Botón | Qué muestra |
 |---|---|---|
 | 1 | **1 · Sin devolución** | Confirmación de un retiro en **Para confirmar**, dentro de Mis finanzas. El aviso dice: «Te quedan puestos $ 40.000,00. Hoy no podés pedir devolución porque el negocio arrancó debiendo más de lo que tenía.» y aclara que las ganancias van por su camino y esto no las impide. El campo de devolución queda en $ 0,00 y el retiro se puede confirmar como ganancia. |
-| 2 | **2 · Devolución limitada** | Confirmación de un retiro de $ 50.000,00: $ 20.000,00 como ganancia y $ 30.000,00 como devolución. El aviso dice: «Te quedan puestos $ 100.000,00. Hoy podés pedir hasta $ 30.000,00 porque el negocio arrancó debiendo más de lo que tenía.» y recuerda que las ganancias no se frenan. Bajo el campo de devolución se muestra el máximo disponible. |
-| 3 | **3 · Sin aviso (normal)** | Caso normal: el negocio no arrancó en negativo o lo disponible alcanza. La confirmación del retiro de $ 20.000,00 ($ 5.000,00 de ganancia y $ 15.000,00 de devolución) no muestra ningún aviso. |
+| 2 | **2 · Devolución limitada** | Confirmación de un retiro de $ 50.000,00: $ 20.000,00 como ganancia y $ 30.000,00 como devolución. El aviso dice: «Te quedan puestos $ 100.000,00. Hoy podés pedir hasta $ 30.000,00 porque el negocio arrancó debiendo más de lo que tenía.» y recuerda que las ganancias no se frenan. |
+| 3 | **3 · Sin aviso (normal)** | Caso normal: el negocio no arrancó en negativo o lo disponible cubre todo lo que quedó puesto. La confirmación del retiro de $ 20.000,00 ($ 5.000,00 de ganancia y $ 15.000,00 de devolución) no muestra ningún aviso. |
 
 ## Datos inventados
 
@@ -30,7 +30,6 @@ Abierta en Chromium a 1280 y 390 px, en claro y oscuro: los 3 estados sin desbor
 
 - **Ubicación:** la maqueta pone el aviso en la confirmación del retiro, dentro de **Para confirmar**, que es el único lugar de `vista-mis-finanzas.tsx` donde hoy se confirma un `retiro_espejo`. Confirmar si también debe verse al cargar un retiro desde otra pantalla o antes de armar la propuesta.
 - **Devolución bloqueada:** en el estado 1 el campo de devolución queda en $ 0,00 y el botón Confirmar sigue habilitado para el retiro como ganancia. Confirmar si en la app conviene dejar el campo editable (y que el servidor rechace con el texto) o deshabilitarlo cuando no hay nada disponible.
-- **Ayuda del máximo:** en el estado 2 se agregó debajo del campo «Hoy el máximo disponible para devolver es $ 30.000,00.». Si se prefiere mostrar solo el aviso, se quita.
 
 ## Fuentes
 

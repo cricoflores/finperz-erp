@@ -59,7 +59,7 @@
       { tipo: "item", clave: "agentes", etiqueta: "Agentes", icono: "agentes", proximo: true }
     ] },
     { id: "configuracion", titulo: "Configuración", fija: true, nodos: [
-      { tipo: "item", clave: "medios-pago", etiqueta: "Medios de pago", icono: "medios", nota: "Medios de pago" },
+      { tipo: "item", clave: "medios-pago", etiqueta: "Configuración de Fudo", icono: "medios", nota: "Configuración de Fudo" },
       { tipo: "item", clave: "plan-cuentas", etiqueta: "Plan de cuentas", icono: "cuentas", nota: "Plan de cuentas" },
       { tipo: "item", clave: "sucursales-turnos", etiqueta: "Sucursales y turnos", icono: "sucursales", nota: "Sucursales y turnos" },
       { tipo: "item", clave: "inicio-libro", etiqueta: "Inicio del libro", icono: "calendario", vista: "1", soloDueno: true },
@@ -67,24 +67,8 @@
     ] }
   ];
 
-  var VISTAS_CAMBIO = ["1", "2", "3", "4", "5", "6"];
-  var PENDIENTES = { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0 };
-
-  // Dólares: cantidad en USD por BNA vendedor del 31/08/2026 ($ 1.020,00).
-  var COTIZACION_USD_CENTAVOS = 102000;
-  var NOMBRE_CAMPO = {
-    caja: "Caja",
-    banco: "Banco",
-    usd: "Dólares",
-    stock: "Mercaderías e insumos",
-    proveedores: "Proveedores",
-    tarjetas: "Tarjetas de crédito"
-  };
-
-  // Variante de stock: por defecto (o desde el estado 3) es recontado.
-  // Se puede abrir directo con ?stock=despues#5 y se mantiene al recorrer los estados.
-  var varianteStock = new URLSearchParams(location.search).get("stock") === "despues" ? "despues" : "recontado";
-  document.documentElement.setAttribute("data-stock", varianteStock);
+  var VISTAS_CAMBIO = ["1", "2", "3", "4", "5", "6", "7"];
+  var PENDIENTES = { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0, "7": 0 };
 
   var abiertos = {};
   var vistaActual = "1";
@@ -234,7 +218,9 @@
     responsable_inscripto: "Responsable Inscripto"
   };
   var LIMITE_DESDE = Date.UTC(2026, 8, 10);
+  var DIA_NUEVO = Date.UTC(2026, 8, 1);
   var ultimaSeleccion = { cond: "monotributo", cat: "B", desde: "01/03/2026" };
+  var seleccionUsuario = false;
 
   function parsearFecha(texto) {
     var m = String(texto || "").trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
@@ -279,7 +265,7 @@
     ultimaSeleccion = { cond: cond, cat: cat, desde: desde };
     var nombre = CONDICIONES[cond] || cond;
     var esMono = cond === "monotributo";
-    var texto = nombre + (esMono ? " categoría " + cat : "");
+    var texto = nombre + (esMono ? " · Categoría " + cat : "");
     todos('[data-resumen="condicion"]').forEach(function (el) { el.textContent = nombre; });
     todos('[data-resumen="categoria"]').forEach(function (el) { el.textContent = esMono ? cat : "—"; });
     todos("[data-fila-categoria]").forEach(function (el) { el.hidden = !esMono; });
@@ -287,6 +273,16 @@
     todos('[data-resumen="exito"]').forEach(function (el) { el.textContent = texto; });
     todos('[data-resumen="tramo-nombre"]').forEach(function (el) { el.textContent = texto; });
     todos('[data-resumen="tramo-fechas"]').forEach(function (el) { el.textContent = desde + " al 09/09/2026"; });
+    var avisoStock = esMono
+      ? "El stock se sigue valuando con IVA."
+      : cond === "exento"
+        ? "El stock al 01/09/2026 pasa a valuarse sin IVA. Revisá el total: no se cambia solo."
+        : "";
+    todos('[data-resumen="stock"]').forEach(function (el) { el.textContent = avisoStock; });
+    todos('[data-resumen="no-cubre"]').forEach(function (el) {
+      el.textContent = "Se guardó, pero tu historia todavía no cubre el 01/09/2026. Cargá la condición anterior al " + desde + ".";
+    });
+    todos('[data-resumen="fecha-corta"]').forEach(function (el) { el.textContent = desde; });
   }
 
   function actualizarResumenSaldos() {
@@ -325,7 +321,7 @@
       if (check3) check3.checked = false;
       actualizarBotonGuardar();
     }
-    if (id === "4") actualizarResumen(ultimaSeleccion.cond, ultimaSeleccion.cat, ultimaSeleccion.desde);
+    if (id === "4" || (id === "5" && seleccionUsuario)) actualizarResumen(ultimaSeleccion.cond, ultimaSeleccion.cat, ultimaSeleccion.desde);
     if (!inicial) window.scrollTo(0, 0);
     try { history.replaceState(null, "", "#" + id); } catch (e) {}
   }
@@ -340,14 +336,15 @@
     var valorCat = cat && !vista.querySelector("[data-campo-categoria]").hidden ? cat.value : "";
     var valorDesde = desde ? desde.value.trim() : "";
     if (valorCond === "responsable_inscripto") {
-      mostrarEstado("6");
+      mostrarEstado("7");
       return;
     }
     var fecha = parsearFecha(valorDesde);
     if (fecha === null || fecha >= LIMITE_DESDE) {
-      mostrarEstado("5");
+      mostrarEstado("6");
       return;
     }
+    seleccionUsuario = true;
     actualizarResumen(valorCond, valorCat, valorDesde);
     mostrarEstado("3");
   }
@@ -404,7 +401,8 @@
       if (evento.target && evento.target.id === "btn-guardar-condicion") {
         evento.preventDefault();
         if (evento.target.disabled) return;
-        mostrarEstado("4");
+        var fechaGuardada = parsearFecha(ultimaSeleccion.desde);
+        mostrarEstado(fechaGuardada !== null && fechaGuardada <= DIA_NUEVO ? "4" : "5");
         return;
       }
       var ir = evento.target.closest ? evento.target.closest("[data-ir]") : null;
