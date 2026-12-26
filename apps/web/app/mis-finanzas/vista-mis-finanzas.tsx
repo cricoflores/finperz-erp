@@ -472,6 +472,17 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
                     {' · '}
                     {formatearCentavos(prop.monto_centavos)}
                   </p>
+                  {prop.tipo_movimiento === 'retiro_espejo' && prop.aviso_devolucion && (
+                    <div className="aviso mf-aviso-retiro" role="note">
+                      <p>
+                        <strong>Te quedan puestos {formatearCentavos(prop.aviso_devolucion.puestos_centavos)}.</strong>{' '}
+                        {prop.aviso_devolucion.hasta_centavos === '0'
+                          ? 'Hoy no podés pedir devolución porque el negocio arrancó debiendo más de lo que tenía.'
+                          : `Hoy podés pedir hasta ${formatearCentavos(prop.aviso_devolucion.hasta_centavos)} porque el negocio arrancó debiendo más de lo que tenía.`}
+                      </p>
+                      <p>Las ganancias van por su camino: esto no las impide.</p>
+                    </div>
+                  )}
                 </div>
                 <div className="mf-form-inline">
                   <form action={enviarConf}>

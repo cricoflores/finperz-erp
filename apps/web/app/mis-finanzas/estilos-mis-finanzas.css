@@ -222,3 +222,8 @@
   .mf-descalce-flecha { justify-self: start; transform: rotate(90deg); }
   .mf-descalce-datos > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
+
+/* Aviso de devolución limitada por apertura negativa (#401-B) */
+.mf-aviso-retiro { display: grid; gap: var(--space-1); max-inline-size: 46rem; margin-top: var(--space-2); overflow-wrap: anywhere; }
+.mf-aviso-retiro p { margin: 0; }
+.mf-aviso-retiro p + p { color: var(--ink-muted); font-size: .8125rem; }
