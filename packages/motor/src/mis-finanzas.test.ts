@@ -992,6 +992,31 @@ describe('#432 · chat de Mis finanzas: pases entre cuentas propias', () => {
     gastoTabla('Pasé 10.000 de alquiler con la tarjeta a Juan', 'vis', 'alq');
   });
 
+  test('#432 · tarjeta credito cadena 1 · crédito de mi hermano avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta de crédito de mi hermano', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con la tarjeta de crédito de mi hermano', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta credito cadena 2 · crédito del trabajo avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta de crédito del trabajo', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con la tarjeta de crédito del trabajo', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta generico · tarjeta del banco avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta del banco', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con la tarjeta del banco', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta credito nombre 1 · crédito Visa da gasto con la Visa con una y dos tarjetas', () => {
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta de crédito Visa', 'vis', 'otros', tabla());
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta de crédito Visa', 'vis', 'otros', conDosTarjetas());
+  });
+
+  test('#432 · tarjeta credito nombre 2 · Visa de crédito sigue dando gasto con la Visa con una y dos tarjetas', () => {
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta Visa de crédito', 'vis', 'otros', tabla());
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta Visa de crédito', 'vis', 'otros', conDosTarjetas());
+  });
+
   test('#432 · regresion gasto explicito 1 · Saqué de Banco Norte y pagué el súper vuelve a gasto', () => {
     gastoTabla('Saqué 10.000 de Banco Norte y pagué el súper', 'bn', 'sup');
   });

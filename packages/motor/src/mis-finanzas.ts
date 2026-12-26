@@ -448,7 +448,12 @@ function cuentaNombradaPorDistintivo(
   return distintivas.some((p) => palabrasTexto.has(p));
 }
 
-type TramoPase = Readonly<{ rol: 'origen' | 'destino'; texto: string; esMedio: boolean }>;
+type TramoPase = Readonly<{
+  rol: 'origen' | 'destino';
+  texto: string;
+  esMedio: boolean;
+  tarjetaInvalida: boolean;
+}>;
 
 function tramoConContenidoPase(texto: string, universo: readonly OpcionCuentaChat[]): boolean {
   if (buscarPuntaPase(texto, universo).length > 0) return true;
@@ -516,18 +521,42 @@ function segmentarPase(
       roles[i + 1] = roles[i]!;
     }
   }
-  for (let i = 0; i < conectores.length - 1; i++) {
-    if (omitidos.has(i) || omitidos.has(i + 1)) continue;
-    const siguiente = conectores[i + 1]!;
-    const texto = textos[i]!;
-    if (!/\btarjeta$/.test(normalizarTexto(texto))
-      || !['de', 'del'].includes(siguiente.palabra)
-      || !textos[i + 1]) continue;
-    if (normalizarTexto(textos[i + 1]!) === 'credito') {
-      omitidos.add(i + 1);
-    } else {
-      textos[i] = `${texto} ${textos[i + 1]!}`;
-      omitidos.add(i + 1);
+  const tarjetasInvalidas = new Set<number>();
+  for (let i = 0; i < conectores.length; i++) {
+    if (omitidos.has(i)) continue;
+    if (!/\btarjeta$/.test(normalizarTexto(textos[i]!))) continue;
+    let k = i;
+    let tieneDescriptor = false;
+    let descriptorValido = true;
+    const palabrasNombreRequeridas: string[] = [];
+    while (k + 1 < conectores.length) {
+      const siguiente = conectores[k + 1]!;
+      const textoDescriptor = textos[k + 1];
+      if (!['de', 'del'].includes(siguiente.palabra) || !textoDescriptor
+        || omitidos.has(k + 1)) break;
+      tieneDescriptor = true;
+      const palabrasDescriptor = palabrasSignificativas(textoDescriptor);
+      const tieneCredito = palabrasDescriptor.includes('credito');
+      const palabrasNombre = palabrasDescriptor.filter((p) => p !== 'credito');
+      if (palabrasNombre.length === 0) {
+        if (!tieneCredito) descriptorValido = false;
+      } else if (palabrasNombre.every((p) => PALABRAS_GENERICAS_CHAT.has(p))) {
+        descriptorValido = false;
+      } else if (!universo.some((c) =>
+        esCuentaTarjeta(c)
+        && palabrasNombre.every((p) => palabrasNormalizadas(c.nombre).includes(p)))) {
+        descriptorValido = false;
+      } else {
+        palabrasNombreRequeridas.push(...palabrasNombre);
+      }
+      omitidos.add(k + 1);
+      k += 1;
+    }
+    if (!tieneDescriptor) continue;
+    if (!descriptorValido) {
+      tarjetasInvalidas.add(i);
+    } else if (palabrasNombreRequeridas.length > 0) {
+      textos[i] = `${textos[i]!} ${palabrasNombreRequeridas.join(' ')}`;
     }
   }
   let prefijo = textoPase.slice(0, conectores[0]?.inicio ?? textoPase.length);
@@ -546,7 +575,12 @@ function segmentarPase(
     const texto = textos[i]!;
     if (!texto || !tramoConContenidoPase(texto, universo)) continue;
     const palabra = conectores[i]!.palabra;
-    tramos.push({ rol: roles[i]!, texto, esMedio: palabra === 'con' || palabra === 'por' });
+    tramos.push({
+      rol: roles[i]!,
+      texto,
+      esMedio: palabra === 'con' || palabra === 'por',
+      tarjetaInvalida: tarjetasInvalidas.has(i),
+    });
   }
   return { tramos, prefijo };
 }
@@ -632,11 +666,13 @@ function interpretarPaseChatPersonal(
   const rolOrigen: RolPase = { opciones: [], ajeno: false, plataDesconocida: false };
   const rolDestino: RolPase = { opciones: [], ajeno: false, plataDesconocida: false };
   const tarjetasMedio: OpcionCuentaChat[] = [];
+  let hayTarjetaInvalida = false;
   let hayTramoOrigen = false;
   let hayTramoDestino = false;
   for (const tramo of tramos) {
     const evaluado = clasificarTramo(tramo.texto, universo);
     const rol = tramo.rol === 'origen' ? rolOrigen : rolDestino;
+    if (tramo.tarjetaInvalida) hayTarjetaInvalida = true;
     if (tramo.rol === 'origen') hayTramoOrigen = true;
     else hayTramoDestino = true;
     if (evaluado.ajeno) rol.ajeno = true;
@@ -677,13 +713,15 @@ function interpretarPaseChatPersonal(
   const todas = [...rolOrigen.opciones, ...rolDestino.opciones];
   const tarjetaMedio = tarjetasMedio.length === 1 ? tarjetasMedio[0]! : null;
   const hayOtraTarjeta = todas.some((c) => esCuentaTarjeta(c) && c.id !== tarjetaMedio?.id);
-  const gastoConTarjetaMedio = tarjetaMedio !== null
+  const gastoConTarjetaMedio = !hayTarjetaInvalida
+    && tarjetaMedio !== null
     && !rolDestino.opciones.some(esCuentaTarjeta)
     && !hayOtraTarjeta
     && !hayCuentaPropiaEscrita
     && !todas.some(esCuentaInversionPrestamo)
     && (rolOrigen.ajeno || rolDestino.ajeno || prefijo.concepto);
-  if (!gastoConTarjetaMedio && (todas.some(esCuentaTarjeta) || /\btarjeta\b/.test(textoPase))) {
+  if (!gastoConTarjetaMedio
+    && (hayTarjetaInvalida || todas.some(esCuentaTarjeta) || /\btarjeta\b/.test(textoPase))) {
     throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_TARJETA);
   }
   if (gastoConTarjetaMedio && tarjetaMedio) {
