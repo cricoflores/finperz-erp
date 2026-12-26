@@ -1,5 +1,5 @@
 diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
-index 72b3b72..769ec32 100644
+index 292db8f..c9b5a96 100644
 --- a/packages/motor/src/mis-finanzas.ts
 +++ b/packages/motor/src/mis-finanzas.ts
 @@ -688,8 +688,8 @@ function interpretarPaseChatPersonal(

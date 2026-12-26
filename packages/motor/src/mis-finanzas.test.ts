@@ -809,6 +809,18 @@ describe('#432 · chat de Mis finanzas: pases entre cuentas propias', () => {
     paseTabla('Saqué 10.000 de la cuenta de Mercado Pago', 'mp', 'ef');
   });
 
+  test('#432 · regresion gasto explicito 1 · Saqué de Banco Norte y pagué el súper vuelve a gasto', () => {
+    gastoTabla('Saqué 10.000 de Banco Norte y pagué el súper', 'bn', 'sup');
+  });
+
+  test('#432 · regresion gasto explicito 2 · Transferí de Banco Norte y pagué el súper vuelve a gasto', () => {
+    gastoTabla('Transferí 10.000 de Banco Norte y pagué el súper', 'bn', 'sup');
+  });
+
+  test('#432 · regresion gasto explicito 3 · Transferí a Mercado Pago y pagué el súper vuelve a gasto', () => {
+    gastoTabla('Transferí 10.000 de Banco Norte a Mercado Pago y pagué el súper', 'mp', 'sup');
+  });
+
   test('#432 · ajuste 3b · Transferí a la cuenta de Juan sigue avisando sentido', () => {
     rechazo('Transferí 10.000 a la cuenta de Juan desde Banco Norte', SENTIDO, tabla());
   });

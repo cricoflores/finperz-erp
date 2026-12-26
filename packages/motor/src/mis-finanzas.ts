@@ -764,9 +764,10 @@ export function interpretarTextoChatPersonal(
     };
   }
 
+  const esGastoExplicito = /\b(gaste|pague|compre)\b/.test(textoNorm);
   let resultadoPase: ResultadoPaseChat | null = null;
   let paseEvaluado = false;
-  if (hayVerboPase && !ingresoFuerte) {
+  if (hayVerboPase && !ingresoFuerte && !esGastoExplicito) {
     resultadoPase = interpretarPaseChatPersonal(textoNorm, monto.toString(), cuentas, negociosPropios);
     paseEvaluado = true;
     if (resultadoPase?.tipo === 'propuesta') return resultadoPase.propuesta;
@@ -784,7 +785,6 @@ export function interpretarTextoChatPersonal(
     };
   }
 
-  const esGastoExplicito = /\b(gaste|pague|compre)\b/.test(textoNorm);
   if (!paseEvaluado && !esGastoExplicito) {
     resultadoPase = interpretarPaseChatPersonal(textoNorm, monto.toString(), cuentas, negociosPropios);
     if (resultadoPase?.tipo === 'propuesta') return resultadoPase.propuesta;
