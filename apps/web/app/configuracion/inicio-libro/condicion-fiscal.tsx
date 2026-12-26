@@ -12,8 +12,11 @@ export type EstadoFiscal = 'ver' | 'guardada' | 'formulario' | 'fecha' | 'ri' | 
 const CONDICIONES: Record<string, string> = { monotributo: 'Monotributo', exento: 'Exento', responsable_inscripto: 'Responsable Inscripto' };
 const FRENO_RI = 'No se puede adelantar el inicio: en alguno de los días que sumás eras Responsable Inscripto y el sistema todavía no lleva el IVA.';
 const FRENO_NO_RECONOCIDA = 'No se puede adelantar el inicio: en alguno de los días que sumás hay una condición fiscal que el sistema no reconoce.';
-// Si la condición que cubre el día nuevo ya frena el cambio, se dice acá; el servidor revisa además los otros días.
-export const frenoDelDia = (tramo: Tramo | null) => !tramo || ['monotributo', 'exento'].includes(tramo.condicion) ? null : tramo.condicion === 'responsable_inscripto' ? FRENO_RI : FRENO_NO_RECONOCIDA;
+// Mismo rango que el servidor: frena cualquier día entre la fecha nueva y el inicio actual, no solo el día nuevo.
+export function frenoFiscal(historia: Tramo[], fecha: string, fechaActual: string) {
+  const frenan = historia.filter((t) => !['monotributo', 'exento'].includes(t.condicion) && t.desde < fechaActual && (t.hasta === null || t.hasta > fecha));
+  return !frenan.length ? null : frenan.some((t) => t.condicion === 'responsable_inscripto') ? FRENO_RI : FRENO_NO_RECONOCIDA;
+}
 const nombreDe = (t: { condicion: string }) => CONDICIONES[t.condicion] ?? t.condicion.charAt(0).toUpperCase() + t.condicion.slice(1);
 const conPunto = (t: { condicion: string; categoria: string | null }) => nombreDe(t) + (t.categoria ? ` · Categoría ${t.categoria}` : '');
 export const conParentesis = (t: { condicion: string; categoria: string | null }) => nombreDe(t) + (t.categoria ? ` (categoría ${t.categoria})` : '');
@@ -26,13 +29,13 @@ export function situacionFiscal(historia: Tramo[], fecha: string) {
   return { primera, tramo, pendiente, referencia: historia.length > 1 ? 'primera condición registrada' : 'condición vigente', confirmable: pendiente && historia.length === 1 && ['monotributo', 'exento'].includes(primera!.condicion) };
 }
 export const editando = (estado: EstadoFiscal) => !['ver', 'guardada'].includes(estado);
-export function bajadaFiscal(estado: EstadoFiscal, { tramo, pendiente, confirmable, referencia }: ReturnType<typeof situacionFiscal>) {
+export function bajadaFiscal(estado: EstadoFiscal, { tramo, pendiente, confirmable, referencia }: ReturnType<typeof situacionFiscal>, freno: string | null) {
   if (estado === 'formulario') return 'Cargá la condición anterior sin salir de esta página: los saldos que ya escribiste quedan como están.';
   if (estado === 'fecha') return `La fecha desde tiene que ser anterior al inicio de tu ${referencia}.`;
   if (estado === 'ri') return 'Todavía no se puede adelantar el inicio si en esos días eras Responsable Inscripto.';
   if (estado === 'resumen') return 'Revisá la condición anterior antes de guardarla.';
   if (estado === 'guardada') return tramo ? 'La condición anterior quedó guardada y tus saldos siguen igual.' : 'La condición anterior se guardó, pero todavía no cubre el día nuevo.';
-  if (frenoDelDia(tramo)) return 'Con la condición fiscal que cubre ese día no se puede adelantar el inicio.';
+  if (freno) return 'Por la condición fiscal de alguno de los días que sumás no se puede adelantar el inicio.';
   if (!pendiente) return '';
   return `Tu historia fiscal todavía no cubre ese día. ${confirmable ? 'Revisá los saldos que ya cargaste y confirmá tu condición fiscal.' : 'Cargá la condición anterior para poder seguir.'}`;
 }
@@ -88,7 +91,15 @@ export function CondicionFiscal({ sujetoId, negocio, cuit, otrosNegocios, histor
       try {
         const res = await guardarCondicionAnterior(datos, pedido.current.clave);
         if (res.historia) alLeerHistoria(res.historia);
-        if (res.error) { if (res.historia) setRevisado(false); return setErrores([res.error]); }
+        if (res.error) {
+          setErrores([res.error]);
+          if (!res.historia) return;
+          setRevisado(false);
+          // Si la historia releída ya frena, no se sigue cargando; si ahora empieza antes de lo elegido, se vuelve a la fecha.
+          if (frenoFiscal(res.historia, fecha, fechaActual)) alCambiarEstado('ver');
+          else if (res.historia[0] && desde >= res.historia[0].desde) alCambiarEstado('fecha');
+          return;
+        }
         alCambiarEstado('guardada');
       } catch (falla) {
         unstable_rethrow(falla);
@@ -100,7 +111,7 @@ export function CondicionFiscal({ sujetoId, negocio, cuit, otrosNegocios, histor
   if (vista === 'formulario') return (
     <form className="tarjeta" aria-label="Cargar la condición anterior" noValidate onSubmit={verResumen}>
       {cabecera('Cargar la condición anterior', 'En la misma página')}
-      <p className="ayuda">Cargá la condición que regía antes del {inicio}. Vale para todos los negocios del CUIT {formatearCuit(cuit ?? '')}; la condición que ya tenés registrada no se toca.</p>
+      <p className="ayuda">Cargá la condición que regía antes del {inicio}. Vale para todos los negocios {cuit ? `del CUIT ${formatearCuit(cuit)}` : 'que comparten estos datos fiscales'}; la condición que ya tenés registrada no se toca.</p>
       <div className="form-condicion">
         <div className="campo">
           <label htmlFor="anterior-condicion">Condición</label>
@@ -142,7 +153,7 @@ export function CondicionFiscal({ sujetoId, negocio, cuit, otrosNegocios, histor
   );
   if (vista === 'resumen') {
     const filas: [string, ReactNode][] = [['Condición', nombreDe(elegida)], ...(elegida.categoria ? [['Categoría', elegida.categoria] as [string, ReactNode]] : []), ['Desde', enArgentino(desde)], ['Hasta', hasta],
-      [`Negocios del CUIT ${formatearCuit(cuit ?? '')}`, `${enLista([negocio, ...otrosNegocios])}. La condición vigente desde el ${enArgentino(vigente.desde)} no cambia.`]];
+      [cuit ? `Negocios del CUIT ${formatearCuit(cuit)}` : 'Negocios', `${enLista([negocio, ...otrosNegocios])}. La condición vigente desde el ${enArgentino(vigente.desde)} no cambia.`]];
     return (
       <form className="tarjeta" aria-label="Revisá antes de guardar" onSubmit={guardar}>
         {cabecera('Revisá antes de guardar', 'Resumen')}
@@ -161,7 +172,7 @@ export function CondicionFiscal({ sujetoId, negocio, cuit, otrosNegocios, histor
     );
   }
   const antes = historia.find((t) => cubre(t, fechaActual));
-  const freno = frenoDelDia(tramo);
+  const freno = frenoFiscal(historia, fecha, fechaActual);
   const conIva = tramo?.condicion === 'monotributo', criterio = conIva ? 'con IVA' : 'sin IVA', cambiaCriterio = Boolean(antes) && (antes!.condicion === 'monotributo') !== conIva;
   const tramos = <ul className="historia-tramos" aria-label="Tramos de la condición fiscal">{historia.map((t, i) => (
     <li key={t.desde}><strong>{conPunto(t)}</strong><span>{t.hasta ? `${enArgentino(t.desde)} al ${enArgentino(sumarDiasAFecha(t.hasta, -1))}` : `Desde el ${enArgentino(t.desde)}`}</span>
@@ -173,12 +184,12 @@ export function CondicionFiscal({ sujetoId, negocio, cuit, otrosNegocios, histor
       {cabecera('Condición fiscal', tramo ? 'Historia completa' : 'Historia incompleta')}
       {estado === 'guardada' && (tramo
         ? <div className="aviso cierre-aviso-ok" role="status"><strong>Se guardó la condición anterior</strong><p>La historia fiscal ya cubre el {dia}: regía <strong>{conPunto(tramo)}</strong>. La condición vigente desde el {enArgentino(vigente.desde)} no cambió.</p></div>
-        : <p className="aviso aviso--alerta" role="status">Se guardó, pero tu historia todavía no cubre el {dia}. Cargá la condición anterior al {inicio}.</p>)}
+        : <p className="aviso aviso--alerta" role="status">Se guardó, pero tu historia todavía no cubre el {dia}.{!freno && ` Cargá la condición anterior al ${inicio}.`}</p>)}
       {freno ? <>
-        <p className="aviso aviso--alerta" role="alert">{freno}</p>{tramos}
+        <p className="aviso aviso--alerta" role="alert">{freno}</p>{errores.map((texto) => <p className="ayuda" key={texto}>{texto}</p>)}{tramos}
       </> : tramo ? <>
         <p className="ayuda">La historia fiscal cubre el <strong>{dia}</strong>. No hace falta tildar ninguna casilla: podés seguir cuando quieras.</p>{tramos}
-        {(hayStock || estado === 'guardada') && <p className={cambiaCriterio ? 'aviso' : 'ayuda'}>{hayStock && (cambiaCriterio ? `El stock al ${dia} pasa a valuarse ${criterio}. Revisá el total: no se cambia solo.` : `El stock se sigue valuando ${criterio}.`)}{estado === 'guardada' && ' Lo que ya habías escrito en los saldos quedó igual.'}</p>}
+        {(hayStock || estado === 'guardada') && <p className={hayStock && cambiaCriterio ? 'aviso' : 'ayuda'}>{hayStock && (cambiaCriterio ? `El stock al ${dia} pasa a valuarse ${criterio}. Revisá el total: no se cambia solo.` : `El stock se sigue valuando ${criterio}.`)}{estado === 'guardada' && ' Lo que ya habías escrito en los saldos quedó igual.'}</p>}
       </> : historia.length > 1 ? <>
         <p className="ayuda">La condición guardada empieza el <strong>{inicio}</strong> y todavía no cubre el <strong>{dia}</strong>. Cargá una condición anterior al {inicio} para cubrir ese día.</p>{tramos}
         <p className="ayuda">No hay casilla para tildar: el {dia} todavía no tiene condición.</p><div>{boton}</div>

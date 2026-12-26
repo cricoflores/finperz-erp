@@ -167,4 +167,5 @@ probar_control condicion-hasta-vigente '395-B · una condición que no cubre el 
 probar_control condicion-sin-aviso-stock '395-B · una condición que no cubre el día' 'Si cambia el criterio, se avisa que hay que revisar el stock.'
 probar_control condicion-ri-confirmable '395-B · Responsable Inscripto: no se guarda' 'Si la única condición es Responsable Inscripto no se ofrece confirmar.'
 probar_control condicion-asume-vacio '395-B · el servidor rechaza vacíos' 'El servidor rechaza una condición vacía en vez de asumir una.'
+probar_control condicion-freno-solo-dia-nuevo '395-B · un día intermedio que frena' 'Frena cualquier día que se suma, no solo el día nuevo.'
 comprobar_arbol_limpio

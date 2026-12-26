@@ -24,8 +24,8 @@ async function conBd<T>(fn: (bd: Sql) => Promise<T>): Promise<T> {
 const historia = (n: Negocio) => conBd((bd) => bd<{ condicion: string; categoria: string | null; desde: string; hasta: string | null }[]>`
   select condicion, categoria, desde::text, hasta::text from public.condiciones_fiscales where contribuyente_id = ${n.contribuyente_id} order by desde`);
 
-// Un negocio abierto el 16/09/2026 cuya única condición empieza en la fecha pedida (10/09/2026 salvo aviso).
-async function preparar(page: Page, { condicion = 'monotributo', categoria = 'D' as string | null, desde = '2026-09-10', otros = false } = {}): Promise<Negocio> {
+// Un negocio abierto el 16/09/2026 (salvo aviso) cuya única condición empieza en la fecha pedida (10/09/2026 salvo aviso).
+async function preparar(page: Page, { condicion = 'monotributo', categoria = 'D' as string | null, desde = '2026-09-10', otros = false, inicio = '2026-09-16' } = {}): Promise<Negocio> {
   await completarIngreso(page, 'Titular Ejemplo');
   const token = await tokenDePrueba(page);
   const operar = async (operacion: string, datos: object) => {
@@ -44,7 +44,7 @@ async function preparar(page: Page, { condicion = 'monotributo', categoria = 'D'
   ] } } : {}) });
   await operar('guardar_mapa_cobro', { libro_id: n.libro_id });
   await operar('guardar_stock_inicial', { libro_id: n.libro_id, modo: 'total', total_centavos: '3000000' });
-  await operar('abrir_libro', { libro_id: n.libro_id, fecha_arranque: '2026-09-16', confirma_condicion_desde_arranque: true, saldos: [{ fila: 'caja', centavos: '8000000' }] });
+  await operar('abrir_libro', { libro_id: n.libro_id, fecha_arranque: inicio, confirma_condicion_desde_arranque: true, saldos: [{ fila: 'caja', centavos: '8000000' }] });
   await conBd((bd) => bd`update public.condiciones_fiscales set condicion = ${condicion}, categoria = ${categoria}, desde = ${desde}::date,
     actividad = case when ${condicion} = 'monotributo' then actividad else null end where contribuyente_id = ${n.contribuyente_id}`);
   return { ...n, token };
@@ -54,6 +54,14 @@ async function preparar(page: Page, { condicion = 'monotributo', categoria = 'D'
 const cambiar = (n: Negocio, condicion: string, desde: string) => conBd((bd) => bd.begin(async (tx) => {
   await tx`set local session_replication_role = replica`;
   await tx`update public.condiciones_fiscales set condicion = ${condicion}, categoria = null, actividad = null, desde = ${desde}::date where contribuyente_id = ${n.contribuyente_id}`;
+}));
+// Reemplaza la historia entera, como si se hubiera cambiado en otra pestaña.
+type Tramo = [condicion: string, categoria: string | null, desde: string, hasta: string | null];
+const ponerHistoria = (n: Negocio, tramos: Tramo[]) => conBd((bd) => bd.begin(async (tx) => {
+  await tx`set local session_replication_role = replica`;
+  await tx`delete from public.condiciones_fiscales where contribuyente_id = ${n.contribuyente_id}`;
+  for (const [condicion, categoria, desde, hasta] of tramos) await tx`
+    insert into public.condiciones_fiscales (contribuyente_id, condicion, categoria, desde, hasta) values (${n.contribuyente_id}, ${condicion}, ${categoria}, ${desde}::date, ${hasta}::date)`;
 }));
 
 const tarjeta = (page: Page) => page.getByRole('region', { name: 'Condición fiscal', exact: true });
@@ -171,6 +179,7 @@ test('395-B · cargar la condición anterior sin perder los saldos y seguir sin 
   await capturar(page, info, '4-guardado');
   await seguir(page).click();
   await page.getByRole('button', { name: 'Seguir: confirmar' }).click();
+  await expect(page.locator('#confirmo-cambio')).toBeVisible();
   await expect(page.getByText(/pasa a regir desde/)).toHaveCount(0);
   await page.locator('#confirmo-cambio').check();
   await page.getByRole('button', { name: 'Confirmar cambio' }).click();
@@ -187,6 +196,7 @@ test('395-B · una condición que no cubre el día deja frenado; al reabrir, «H
   await escribirSaldos(page);
   await page.locator('#confirmo-fiscal').check();
   await cargar(page).click();
+  await expect(page.getByRole('heading', { name: 'Cargar la condición anterior' })).toBeVisible();
   await expect(page.getByText(/Esta condición vale también para/)).toHaveCount(0);
   await completar(page, 'Monotributo', 'B', '2026-09-05');
   await guardar(page);
@@ -266,7 +276,14 @@ test('395-B · Responsable Inscripto: no se guarda, no ofrece confirmar y los fr
   await cargar(page).click();
   await completar(page, 'Monotributo', 'B', '2026-03-01');
   await guardar(page);
-  await expect(page.getByText(/El stock al 01\/09\/2026 pasa a valuarse/)).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Se guardó la condición anterior' })).toBeVisible();
+  const criterio = tarjeta(page).getByText('Lo que ya habías escrito en los saldos quedó igual.');
+  await expect(criterio).toHaveText('El stock al 01/09/2026 pasa a valuarse con IVA. Revisá el total: no se cambia solo. Lo que ya habías escrito en los saldos quedó igual.');
+  await expect(criterio).toHaveClass('aviso');
+  // Con «Cargar después» no hay un total para revisar: queda solo la frase de los saldos y sin resaltar.
+  await page.getByRole('radio', { name: /Cargar después/ }).check();
+  await expect(criterio).toHaveText('Lo que ya habías escrito en los saldos quedó igual.');
+  await expect(criterio).toHaveClass('ayuda');
   await seguir(page).click();
   await expect(page.getByRole('heading', { name: 'Paso 3 · Vista previa' })).toBeVisible();
 });
@@ -344,13 +361,11 @@ test('395-B · si el día nuevo lo cubre una condición que frena, no dice que s
     await escribirSaldos(page);
     await cargar(page).click();
     await completar(page, 'Monotributo', 'B', '2026-03-01');
-    // Otra pestaña cambia la historia: al guardar se relee y el día nuevo queda cubierto por la que frena.
+    // Otra pestaña cambia la historia: al guardar se relee, se vuelve a la tarjeta y el día nuevo queda cubierto por la que frena.
     await cambiar(n, condicion, '2026-08-20');
     await guardar(page);
-    await expect(page.locator('.error[role="alert"]')).toHaveText('Tu historia fiscal cambió. Revisala de nuevo.');
-    await page.getByRole('button', { name: 'Volver al formulario' }).click();
-    await page.getByRole('button', { name: 'Cancelar' }).click();
     await expect(tarjeta(page).getByRole('alert')).toHaveText(freno);
+    await expect(tarjeta(page)).toContainText('Tu historia fiscal cambió. Revisala de nuevo.');
     await expect(tarjeta(page)).toContainText('Cubre el 01/09/2026');
     await expect(page.getByText('podés seguir cuando quieras')).toHaveCount(0);
     await expect(tarjeta(page).getByText(/El stock/)).toHaveCount(0);
@@ -364,4 +379,92 @@ test('395-B · si el día nuevo lo cubre una condición que frena, no dice que s
     await expect(page.getByRole('heading', { name: 'No se puede cambiar la fecha de inicio' })).toBeVisible();
     await expect(page.getByRole('alert').filter({ hasText: freno })).toBeVisible();
   }
+});
+
+// Con freno la pantalla no invita a cargar ni a confirmar, aunque el día nuevo todavía no esté cubierto.
+async function frenado(page: Page, freno: string) {
+  await expect(tarjeta(page).getByRole('alert'), 'Frena cualquier día que se suma, no solo el día nuevo.').toHaveText(freno);
+  await expect(page.getByText('Por la condición fiscal de alguno de los días que sumás no se puede adelantar el inicio.')).toBeVisible();
+  await expect(cargar(page)).toHaveCount(0);
+  await expect(page.locator('#confirmo-fiscal')).toHaveCount(0);
+  await expect(seguir(page)).toBeDisabled();
+  await saldosIntactos(page);
+}
+
+test('395-B · un día intermedio que frena no deja cargar, confirmar ni seguir', async ({ page }, info) => {
+  const n = await preparar(page, { inicio: '2026-09-10' });
+  // Cada caso: la historia que deja otra pestaña mientras esta tiene abierto el resumen.
+  for (const [tramos, freno, captura] of [
+    [[['responsable_inscripto', null, '2026-09-05', null]], FRENO_RI, '15-dia-intermedio-unica'],
+    [[['exento', null, '2026-09-03', '2026-09-05'], ['responsable_inscripto', null, '2026-09-05', '2026-09-08'], ['monotributo', 'D', '2026-09-08', null]], FRENO_RI, '16-dia-intermedio-varias'],
+    [[['exento', null, '2026-09-03', '2026-09-05'], ['otra_inventada', null, '2026-09-05', '2026-09-08'], ['monotributo', 'D', '2026-09-08', null]], FRENO_NO_RECONOCIDA, null],
+  ] as [Tramo[], string, string | null][]) {
+    await ponerHistoria(n, [['monotributo', 'D', '2026-09-10', null]]);
+    await irASaldos(page, n);
+    await escribirSaldos(page);
+    await cargar(page).click();
+    await completar(page, 'Monotributo', 'B', '2026-03-01');
+    await ponerHistoria(n, tramos);
+    await guardar(page);
+    await frenado(page, freno);
+    await expect(tarjeta(page)).toContainText('No cubre el 01/09/2026');
+    if (captura) await capturar(page, info, captura);
+    expect(await historia(n)).toHaveLength(tramos.length);
+    // El servidor frena igual al volver a revisar la fecha.
+    await page.getByRole('button', { name: 'Volver a la fecha' }).click();
+    await page.getByRole('button', { name: 'Seguir: saldos' }).click();
+    await expect(page.getByRole('heading', { name: 'No se puede cambiar la fecha de inicio' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: freno })).toBeVisible();
+  }
+
+  // Si la primera no cambió, se llega a guardar: igual queda frenado y no invita a cargar otra.
+  await ponerHistoria(n, [['monotributo', 'D', '2026-09-08', null]]);
+  await irASaldos(page, n);
+  await escribirSaldos(page);
+  await cargar(page).click();
+  await completar(page, 'Monotributo', 'B', '2026-09-04');
+  await ponerHistoria(n, [['monotributo', 'D', '2026-09-08', '2026-09-09'], ['responsable_inscripto', null, '2026-09-09', null]]);
+  await guardar(page);
+  await expect(page.getByRole('status').filter({ hasText: 'Se guardó, pero' })).toHaveText('Se guardó, pero tu historia todavía no cubre el 01/09/2026.');
+  await expect(tarjeta(page).getByRole('alert')).toHaveText(FRENO_RI);
+  await expect(cargar(page)).toHaveCount(0);
+  await expect(seguir(page)).toBeDisabled();
+
+  // Caso borde: Responsable Inscripto desde el mismo día del inicio actual no suma ningún día y se puede cargar la anterior.
+  await ponerHistoria(n, [['responsable_inscripto', null, '2026-09-10', null]]);
+  await irASaldos(page, n);
+  await escribirSaldos(page);
+  await cargar(page).click();
+  await completar(page, 'Monotributo', 'B', '2026-03-01');
+  await guardar(page);
+  await expect(page.getByRole('status').filter({ hasText: 'Se guardó la condición anterior' })).toBeVisible();
+  await seguir(page).click();
+  await expect(page.getByRole('heading', { name: 'Paso 3 · Vista previa' })).toBeVisible();
+});
+
+test('395-B · si la historia releída empieza antes de lo elegido, vuelve a la fecha; sin CUIT no se muestra vacío', async ({ page }) => {
+  const n = await preparar(page);
+  await conBd((bd) => bd.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`;
+    await tx`update public.sujetos set cuit = null where id = ${n.sujeto_id}`;
+  }));
+  await irASaldos(page, n);
+  await escribirSaldos(page);
+  await cargar(page).click();
+  await expect(page.getByText('Vale para todos los negocios que comparten estos datos fiscales; la condición que ya tenés registrada no se toca.')).toBeVisible();
+  await completar(page, 'Monotributo', 'B', '2026-08-20');
+  await page.getByRole('button', { name: 'Ver resumen' }).click();
+  await expect(page.locator('.resumen dt').last()).toHaveText('Negocios');
+  await page.getByRole('button', { name: 'Volver al formulario' }).click();
+
+  await ponerHistoria(n, [['monotributo', 'D', '2026-08-20', null]]);
+  await guardar(page);
+  await expect(page.getByRole('alert').filter({ hasText: 'Revisá la fecha.' })).toHaveText('Revisá la fecha. La fecha desde tiene que ser anterior al 20/08/2026, que es cuando empieza tu condición vigente.');
+  await expect(page.locator('.error[role="alert"]')).toHaveText('Tu historia fiscal cambió. Revisala de nuevo.');
+  await expect(page.locator('.resumen')).toHaveCount(0);
+  await expect(page.getByLabel('Condición', { exact: true })).toHaveValue('monotributo');
+  await expect(page.getByLabel(/^Categoría/)).toHaveValue('B');
+  await expect(page.getByLabel('Fecha desde')).toHaveValue('2026-08-20');
+  await expect(page.getByLabel('Fecha desde')).toHaveAttribute('aria-invalid', 'true');
+  expect(await historia(n)).toHaveLength(1);
 });

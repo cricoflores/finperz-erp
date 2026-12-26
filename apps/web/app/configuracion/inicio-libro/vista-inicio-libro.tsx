@@ -8,7 +8,7 @@ import { cargarCotizacionManual, consultarCotizacionParaFecha } from '../../empe
 import { convertirUsdACentavosARS, efectoEnTotales, fechaEnArgentino as enArgentino, formatearTasa, parsearImporteArgentino, sumarDiasAFecha, type CotizacionAperturaVista } from '../../empezar/primer-dia/dinero';
 import { formatearCentavos } from '../../formato-dinero';
 import { confirmarCambioInicio, previsualizarInicio } from './acciones';
-import { bajadaFiscal, CondicionFiscal, conParentesis, editando, frenoDelDia, situacionFiscal, type EstadoFiscal, type Tramo } from './condicion-fiscal';
+import { bajadaFiscal, CondicionFiscal, conParentesis, editando, frenoFiscal, situacionFiscal, type EstadoFiscal, type Tramo } from './condicion-fiscal';
 import { centavosFijo } from './importes';
 import './estilos-inicio-libro.css';
 export type FilaInicio = { clave: string; codigo: string; nombre: string; padre: string; carga: 'saldo' | 'fijo' | 'tarjeta'; lado: 'debe' | 'haber'; nueva: boolean; uso_mixto: boolean; fijo_centavos?: string; stock_modo?: string | null; tipo: 'activo' | 'pasivo'; naturaleza: 'deudora' | 'acreedora'; moneda: string };
@@ -92,7 +92,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
     || extras.some((l) => monedaDe(l.codigo) !== 'ARS' && (importe(l.importe) ?? 0n) > 0n)
     || filas.some((f) => f.carga === 'fijo' && f.moneda !== 'ARS' && ((f === filaStock ? (stockModo === 'recontar' ? importe(stockTexto) : 0n) : centavosFijo(f.fijo_centavos)) ?? 0n) > 0n);
   const faltaCotizacion = hayUsd && !cotizacion;
-  const fiscal = situacionFiscal(historia, fechaAplicada), frenaFiscal = Boolean(frenoDelDia(fiscal.tramo)), faltaFiscal = frenaFiscal || (fiscal.pendiente && !(fiscal.confirmable && confirmaCondicion));
+  const fiscal = situacionFiscal(historia, fechaAplicada), frenaFiscal = frenoFiscal(historia, fechaAplicada, fechaActual), faltaFiscal = Boolean(frenaFiscal) || (fiscal.pendiente && !(fiscal.confirmable && confirmaCondicion));
   const textoStockCarga = (conFinanzas: boolean) => `Al cargarlo después, ${conFinanzas ? 'el capital y la Inversión vuelven a subir' : 'el capital vuelve a subir'} por ese importe.`;
   function irA(destino: Paso) { setError(null); setErrores([]); setPaso(destino); window.scrollTo(0, 0); }
   function bloquear(lista: Bloqueo[]) { setBloqueos(lista); setPaso('bloqueo'); window.scrollTo(0, 0); }
@@ -312,7 +312,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
   if (paso === 'saldos') return (
     <div className="inicio-libro">
       <p className="etiqueta">/ Configuración · Inicio del libro :</p><h1 className="titulo" ref={tituloRef} tabIndex={-1}>Paso 2 · Saldos y condición fiscal</h1>
-      <p className="bajada">Nueva fecha: <strong>{enArgentino(fechaAplicada)}</strong> · Antes: {enArgentino(fechaActual)}. Cargá lo que tenías y debías al terminar el {enArgentino(sumarDiasAFecha(fechaAplicada, -1))}. {bajadaFiscal(estadoFiscal, fiscal)}</p>
+      <p className="bajada">Nueva fecha: <strong>{enArgentino(fechaAplicada)}</strong> · Antes: {enArgentino(fechaActual)}. Cargá lo que tenías y debías al terminar el {enArgentino(sumarDiasAFecha(fechaAplicada, -1))}. {bajadaFiscal(estadoFiscal, fiscal, frenaFiscal)}</p>
       <PasosCambio actual={2} />
       <section className="tarjeta" aria-label="Cotización para dólares">
         <p className="ayuda"><strong>Dólares:</strong> se usan con la última cotización BNA vendedor anterior al día nuevo. {cotizando ? 'Consultando la cotización…' : cotizacion ? `Cotización disponible: ${PESO}${formatearTasa(cotizacion.valor_millonesimas)} del ${enArgentino(cotizacion.fecha)} (${cotizacion.origen === 'manual' ? 'manual' : cotizacion.fuente}).` : 'No hay cotización para esa fecha.'}</p>
@@ -426,7 +426,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
       <p className="ayuda">Lo que escribas acá se conserva si abrís, guardás o cancelás la condición anterior.</p>
       <CondicionFiscal sujetoId={sujetoId} negocio={negocio} cuit={cuit} otrosNegocios={otrosNegocios} historia={historia} fecha={fechaAplicada} fechaActual={fechaActual}
         estado={estadoFiscal} alCambiarEstado={(nuevo) => { setEstadoFiscal(nuevo); setError(null); }} alLeerHistoria={(nueva) => { setHistoria(nueva); setConfirmaCondicion(false); }}
-        confirma={confirmaCondicion} alConfirmar={(si) => { setConfirmaCondicion(si); setError(null); }} hayStock={Boolean(filaStock)} saldosCargados={saldosCargados}
+        confirma={confirmaCondicion} alConfirmar={(si) => { setConfirmaCondicion(si); setError(null); }} hayStock={Boolean(filaStock) && stockModo === 'recontar'} saldosCargados={saldosCargados}
         alVolverAFecha={() => { setEstadoFiscal('ver'); irA('fecha'); }} nuevaClave={nuevoUuid} />
       {!editando(estadoFiscal) && <>
         <Errores mensajes={errores} />{error && <div className="error" role="alert"><p>{error}</p></div>}

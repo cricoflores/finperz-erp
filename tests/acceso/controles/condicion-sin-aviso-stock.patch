@@ -4,7 +4,7 @@ diff --git a/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx b/apps
 @@ -162,7 +162,7 @@
    }
    const antes = historia.find((t) => cubre(t, fechaActual));
-   const freno = frenoDelDia(tramo);
+   const freno = frenoFiscal(historia, fecha, fechaActual);
 -  const conIva = tramo?.condicion === 'monotributo', criterio = conIva ? 'con IVA' : 'sin IVA', cambiaCriterio = Boolean(antes) && (antes!.condicion === 'monotributo') !== conIva;
 +  const conIva = tramo?.condicion === 'monotributo', criterio = conIva ? 'con IVA' : 'sin IVA', cambiaCriterio = false && Boolean(antes) && (antes!.condicion === 'monotributo') !== conIva;
    const tramos = <ul className="historia-tramos" aria-label="Tramos de la condición fiscal">{historia.map((t, i) => (
