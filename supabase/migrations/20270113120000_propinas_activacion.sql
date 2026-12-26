@@ -279,8 +279,7 @@ select finperz_privado.parchear_funcion_383('finperz_privado.responder_negocio(j
   array[$q$    select id into strict v_libro from public.libros where sujeto_id = v_sujeto;$q$,
     $q$    select id into strict v_libro from public.libros where sujeto_id = v_sujeto;
     if p_datos ? 'propinas_activadas' then
-      update public.libros set propinas_estado = case when (p_datos->>'propinas_activadas')::boolean then 'activadas' else 'desactivadas' end,
-        propinas_origen = 'dueno', propinas_por = auth.uid(), propinas_en = now() where id = v_libro;
+      perform finperz_privado.configurar_propinas(v_libro, (p_datos->>'propinas_activadas')::boolean);
     end if;$q$],
   array[$q$    'socios', jsonb_array_length(v_socios), 'uso_mixto', jsonb_array_length(v_mixtas),
     'invitaciones_pendientes', v_invitaciones));$q$,

@@ -751,6 +751,99 @@ test('alta de empresa nueva: pide la respuesta sin premarcar; sin respuesta viej
   expect(visibles).toMatchObject({ propinasActivadas: false, propinasEstado: 'desactivadas', propinasOrigen: 'dueno' });
 }, 120_000);
 
+test('negocio adicional pendiente: con saldo o propina pendiente, responder «No» rechaza con 409 y no guarda nada; sin saldo «Sí» guarda y audita', async () => {
+  const crearPersona = async () => {
+    const sesion = await entrar(`segundo-383-${randomUUID()}@example.com`, true);
+    await conEstado(responderVos(solicitud(sesion.token, '/cuestionario/vos', 'POST', { nombre: 'Titular Inventado', profesionales: [] })), 200);
+    await conEstado(responderFinanzas(solicitud(sesion.token, '/cuestionario/finanzas', 'POST', { lleva_finanzas_personales: false })), 200);
+    return sesion;
+  };
+  const pendiente = async (nombre: string) => {
+    const persona = await crearPersona();
+    const primero = await conEstado(responderNegocio(solicitud(persona.token, '/cuestionario/negocio', 'POST', {
+      lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: `${nombre} Principal`, forma: 'persona_humana',
+      datos_fiscales: 'despues', propinas_activadas: true,
+    })), 200);
+    await conEstado(operacionApp(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
+      sujeto_id: primero.sujeto_id,
+      estructura: { locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false },
+      empresas: { primera: 1, negocios: [{ nombre: `${nombre} Principal` }, { nombre: `${nombre} Secundaria` }] },
+    }), { params: Promise.resolve({ operacion: 'guardar_estructura' }) }), 200);
+    const [sec] = await conPostgres((bd) => bd<{ sujeto_id: string; libro_id: string }[]>`
+      select l.sujeto_id, l.id as libro_id from public.libros l
+      join public.estructuras_negocio e on e.sujeto_id = l.sujeto_id
+      where e.cuestionario_id = ${persona.id} and not e.negocio_configurado limit 1`);
+    return { persona, sujeto: sec.sujeto_id, libro: sec.libro_id };
+  };
+  const foto = (s: { persona: Sesion; sujeto: string; libro: string }) => conPostgres(async (bd) => {
+    const [l] = await bd<{ propinas_estado: string; propinas_origen: string | null; propinas_por: string | null; propinas_en: string | null }[]>`
+      select propinas_estado, propinas_origen, propinas_por::text as propinas_por, propinas_en::text
+      from public.libros where id = ${s.libro}`;
+    const [e] = await bd<{ negocio_configurado: boolean }[]>`
+      select negocio_configurado from public.estructuras_negocio where sujeto_id = ${s.sujeto}`;
+    const [su] = await bd<{ nombre: string; tipo_negocio: string | null }[]>`
+      select nombre, tipo_negocio from public.sujetos where id = ${s.sujeto}`;
+    const [cu] = await bd<{ negocio: string | null }[]>`
+      select negocio::text from public.cuestionarios where usuario_id = ${s.persona.id}`;
+    const [au] = await bd<{ n: number }[]>`
+      select count(*)::int as n from public.auditoria where sujeto_id = ${s.sujeto}`;
+    return { libro: l, configurado: e.negocio_configurado, sujeto: su, cuestionario: cu.negocio, auditoria: au.n };
+  });
+  const rechazar = async (s: { persona: Sesion; sujeto: string; libro: string }, espera: RegExp, nombreNuevo: string) => {
+    const antes = await foto(s);
+    const r = await responderNegocio(solicitud(s.persona.token, '/cuestionario/negocio', 'POST', {
+      sujeto_id: s.sujeto, lleva_negocio: true, tipo_negocio: 'comercio', nombre: nombreNuevo,
+      forma: 'persona_humana', datos_fiscales: 'despues', propinas_activadas: false,
+    }));
+    expect(r.status).toBe(409);
+    expect((await r.json()).error).toMatch(espera);
+    expect(await foto(s)).toEqual(antes);
+  };
+
+  // Saldo a favor en Propinas de la empresa pendiente: responder «No» pasa por configurar_propinas y se rechaza.
+  const conSaldo = await pendiente('Saldo 383');
+  const cuentas = await conPostgres(async (bd) => {
+    const filas = await bd<{ id: string; codigo: string }[]>`
+      select id, codigo from public.cuentas where libro_id = ${conSaldo.libro} and codigo in ('2.1.06.01', '1.1.01.01')`;
+    return Object.fromEntries(filas.map((x) => [x.codigo, x.id]));
+  });
+  expect(cuentas['2.1.06.01'] && cuentas['1.1.01.01']).toBeTruthy();
+  await conEstado(registrarAsiento(solicitud(conSaldo.persona.token, `/libros/${conSaldo.libro}/asientos`, 'POST', {
+    fecha: '2026-12-26', tipo: 'manual', motivo: 'Propina inventada a favor de la empresa pendiente',
+    renglones: [{ cuenta_id: cuentas['1.1.01.01'], debe: '1200' }, { cuenta_id: cuentas['2.1.06.01'], haber: '1200' }],
+  }), contexto(conSaldo.libro)), 201);
+  await rechazar(conSaldo, /1\.200,00/, 'Saldo 383 Cambiada');
+
+  // Propina de Mercado Pago pendiente de confirmar en la empresa pendiente: también rechaza y no guarda nada.
+  const conPendiente = await pendiente('Pendiente 383');
+  const libroPendiente: Libro = {
+    libro: conPendiente.libro, sujeto: conPendiente.sujeto, persona: conPendiente.persona,
+    ...await conBilleteras(conPendiente.persona, conPendiente.libro),
+  };
+  const mp = await crearMpPendiente(libroPendiente, 'segundo-pendiente-383', 26, 12);
+  expect(mp.propuesta_id).toBeTruthy();
+  await rechazar(conPendiente, /Mercado Pago/i, 'Pendiente 383 Cambiada');
+
+  // Sin saldo ni pendientes, el «Sí» del negocio pendiente guarda la opción y deja las dos auditorías.
+  const sinSaldo = await pendiente('Sí 383');
+  const guardado = await conEstado(responderNegocio(solicitud(sinSaldo.persona.token, '/cuestionario/negocio', 'POST', {
+    sujeto_id: sinSaldo.sujeto, lleva_negocio: true, tipo_negocio: 'gastronomia',
+    nombre: 'Sí 383 Secundaria', forma: 'persona_humana', datos_fiscales: 'despues', propinas_activadas: true,
+  })), 200);
+  expect(guardado.libro_id).toBe(sinSaldo.libro);
+  const [libro3] = await conPostgres((bd) => bd<{ propinas_estado: string; propinas_origen: string; propinas_por: string | null }[]>`
+    select propinas_estado, propinas_origen, propinas_por::text as propinas_por
+    from public.libros where id = ${sinSaldo.libro}`);
+  expect(libro3).toMatchObject({ propinas_estado: 'activadas', propinas_origen: 'dueno', propinas_por: sinSaldo.persona.id });
+  const auds = await conPostgres((bd) => bd<{ accion: string; detalle: Record<string, unknown> }[]>`
+    select accion, detalle from public.auditoria where sujeto_id = ${sinSaldo.sujeto} order by id`);
+  expect(auds.find((x) => x.accion === 'configurar_propinas')?.detalle).toMatchObject({
+    libro_id: sinSaldo.libro, nuevo: 'activadas', por: sinSaldo.persona.id,
+    anterior: { estado: 'sin_responder', origen: null, por: null, en: null },
+  });
+  expect(auds.find((x) => x.accion === 'configurar_negocio_pendiente')?.detalle).toMatchObject({ propinas_activadas: true });
+}, 120_000);
+
 test('control negativo · sin la guarda del dueño el contador apaga por SQL; sin la guarda de renglón entra un renglón en Propinas', async () => {
   const n = await crearLibro();
   const contador = await entrar(`negativo-383-${randomUUID()}@example.com`, true);
