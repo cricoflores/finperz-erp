@@ -61,3 +61,21 @@ export function verificarDetalleDescalce(cuenta: {
     : 'No se corrige sola: la diferencia no tiene una explicación conocida. Revisá los movimientos de esa cuenta en los dos libros.';
   return { texto: partes.join(' '), motivo };
 }
+
+export type CuentaDescalce = {
+  rol: 'inversion_negocios' | 'prestamos_a_negocios' | 'deudas_con_negocios';
+  cuenta: string;
+  causa: 'A' | 'B' | 'C';
+  despues_centavos: string;
+  detalle?: DetalleDescalce | null;
+};
+
+/** Motivo de la diferencia sin corregir: solo cuentas de causa C; con varias cuentas, cada motivo nombra la suya. */
+export function notaDescalce(cuentas: readonly CuentaDescalce[], mensaje: string): string {
+  const conCausaC = cuentas.filter((c) => c.causa === 'C');
+  if (conCausaC.length === 0) return mensaje;
+  const detalles = conCausaC.map((c) => verificarDetalleDescalce(c));
+  if (detalles.some((d) => d === null)) return mensaje;
+  const varias = cuentas.length > 1;
+  return detalles.map((d, i) => (varias ? `«${conCausaC[i]!.cuenta}»: ${d!.motivo}` : d!.motivo)).join(' ');
+}

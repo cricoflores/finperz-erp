@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
-import { consultarDescalceEspejo, ejecutarComando, verificarDetalleDescalce, UsuarioAutenticado, type DescalceEspejo } from '../../packages/motor/src/index';
+import { consultarDescalceEspejo, ejecutarComando, notaDescalce, verificarDetalleDescalce, UsuarioAutenticado, type DescalceEspejo } from '../../packages/motor/src/index';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import { operacionMcp, operarEnApp } from '../../apps/web/app/operaciones';
 import { comoUsuarioSQL, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, type Sesion } from './entorno';
@@ -633,5 +633,60 @@ test('detalle · control negativo: si no cierra contra el esperado, la función 
     const vista = await ver(tx, base);
     expect(verificarDetalleDescalce(vista.cuentas[0]!)).not.toBeNull();
     expect(verificarDetalleDescalce({ ...vista.cuentas[0]!, despues_centavos: $(414_001) })).toBeNull();
+  });
+}, 60_000);
+
+test('detalle · caso mixto A + C: el motivo sale solo de la C y nombra su cuenta', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    await sinApertura(tx, conPrestamos);
+    await asentar(tx, base, base.libro, base.cuenta(CAJA), base.cuenta(DEUDA), 1_000);
+    const vista = await ver(tx, base);
+    expect(vista.cuentas.map((c) => c.causa)).toEqual(['A', 'C', 'A']);
+    expect(vista.puede_corregir).toBe(false);
+    expect(vista.cuentas.map((c) => verificarDetalleDescalce(c) !== null)).toEqual([true, true, true]);
+    const nota = notaDescalce(vista.cuentas, vista.mensaje);
+    expect(nota).toBe('«Préstamo a Café Ejemplo»: No se corrige sola porque hay $ 1.000,00 cargados a mano en Deudas con socios. Revisá esos movimientos.');
+    expect(nota).not.toContain('Inversión en Café Ejemplo');
+    expect(nota).not.toContain('Deuda con Café Ejemplo');
+    expect(nota).not.toContain('no tiene una explicación conocida');
+  });
+}, 60_000);
+
+test('detalle · dos cuentas C: cada motivo nombra la suya', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    await sinApertura(tx, conPrestamos);
+    await asentar(tx, base, base.libro, base.cuenta(CAJA), base.cuenta(CAPITAL), 5_000);
+    await asentar(tx, base, base.libro, base.cuenta(CAJA), base.cuenta(DEUDA), 1_000);
+    const vista = await ver(tx, base);
+    expect(vista.cuentas.map((c) => c.causa)).toEqual(['C', 'C', 'A']);
+    const nota = notaDescalce(vista.cuentas, vista.mensaje);
+    expect(nota).toBe('«Inversión en Café Ejemplo»: No se corrige sola porque hay $ 5.000,00 cargados a mano en Capital. Revisá esos movimientos. '
+      + '«Préstamo a Café Ejemplo»: No se corrige sola porque hay $ 1.000,00 cargados a mano en Deudas con socios. Revisá esos movimientos.');
+    expect(nota).not.toContain('Deuda con Café Ejemplo');
+  });
+}, 60_000);
+
+test('detalle · aporte_a_saldo suma todos los renglones de la cuenta en el asiento', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    const m = await sinApertura(tx);
+    await pedir(tx, base, 'registrar_asiento', { libro_id: m.libro, fecha: '2026-09-20', tipo: 'manual', motivo: 'Carga partida inventada',
+      renglones: [{ cuenta_id: m.inversion, debe: $(3_000) }, { cuenta_id: m.inversion, debe: $(2_000) }, { cuenta_id: m.patrimonio, haber: $(5_000) }] });
+    const vista = await ver(tx, base);
+    expect(vista.cuentas[0]!.detalle).toMatchObject({ manual_negocio_centavos: '0', manual_negocio_cantidad: 0,
+      manual_personal_centavos: $(5_000), manual_personal_cantidad: 1 });
+    expect(verificarDetalleDescalce(vista.cuentas[0]!)?.motivo)
+      .toBe('No se corrige sola porque hay $ 5.000,00 cargados a mano en «Mis finanzas». Revisá esos movimientos.');
+  });
+}, 60_000);
+
+test('detalle · manual_negocio_cantidad cuenta asientos distintos, no renglones', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    await sinApertura(tx);
+    await pedir(tx, base, 'registrar_asiento', { libro_id: base.libro, fecha: '2026-09-20', tipo: 'manual', motivo: 'Carga partida inventada',
+      renglones: [{ cuenta_id: base.cuenta(CAJA), debe: $(5_000) }, { cuenta_id: base.cuenta(CAPITAL), haber: $(3_000) }, { cuenta_id: base.cuenta(CAPITAL), haber: $(2_000) }] });
+    const vista = await ver(tx, base);
+    expect(vista.cuentas[0]!.detalle).toMatchObject({ manual_negocio_centavos: $(5_000), manual_negocio_cantidad: 1 });
+    expect(verificarDetalleDescalce(vista.cuentas[0]!)?.motivo)
+      .toBe('No se corrige sola porque hay $ 5.000,00 cargados a mano en Capital. Revisá esos movimientos.');
   });
 }, 60_000);

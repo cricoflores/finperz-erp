@@ -24,14 +24,14 @@ returns jsonb language sql stable set search_path = '' as $$
       lateral (select count(*) filter (where x.del_sistema) as iniciales, count(*) filter (where not x.del_sistema) as a_mano,
           coalesce(sum(case when not x.del_sistema then x.aporte_a_saldo else 0 end), 0)::bigint as manual_personal_centavos
         from (select finperz_privado.es_asiento_sistema_espejo(a, (e.cuenta).negocio_id, e.rol) as del_sistema,
-            (select case (e.cuenta).naturaleza when 'deudora' then r.debe - r.haber else r.haber - r.debe end
-              from public.renglones r where r.asiento_id = a.id and r.cuenta_id = (e.cuenta).id limit 1) as aporte_a_saldo
+            (select coalesce(sum(case (e.cuenta).naturaleza when 'deudora' then r.debe - r.haber else r.haber - r.debe end), 0)::bigint
+              from public.renglones r where r.asiento_id = a.id and r.cuenta_id = (e.cuenta).id) as aporte_a_saldo
           from public.asientos a
           where a.id in (select asiento_id from public.renglones where cuenta_id = (e.cuenta).id)
             and a.operacion_id is null and a.revierte_a is null
             and not exists (select 1 from public.asientos rev where rev.revierte_a = a.id)) x) propios,
       lateral (select coalesce(sum(case e.rol when 'deudas_con_negocios' then r.debe - r.haber else r.haber - r.debe end), 0)::bigint as manual_negocio_centavos,
-          count(*) as manual_negocio_cantidad
+          count(distinct a.id) as manual_negocio_cantidad
         from public.renglones r join public.asientos a on a.id = r.asiento_id
         where r.cuenta_id = (finperz_privado.cuenta_por_rol(p_libro, case e.rol when 'inversion_negocios' then 'capital'
             when 'prestamos_a_negocios' then 'deudas_socios' else 'socios' end)).id

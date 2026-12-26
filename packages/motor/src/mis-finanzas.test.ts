@@ -4,8 +4,10 @@ import {
   componerPatrimonio,
   evaluarEstadoPresupuesto,
   interpretarTextoChatPersonal,
+  notaDescalce,
   parsearImportePesosACentavos,
   verificarDetalleDescalce,
+  type CuentaDescalce,
   type OpcionCuentaChat,
 } from './mis-finanzas';
 
@@ -164,6 +166,22 @@ describe('#400-B · detalle del descalce', () => {
       motivo: 'No se corrige sola: la diferencia no tiene una explicación conocida. Revisá los movimientos de esa cuenta en los dos libros.',
     });
     expect(verificarDetalleDescalce({ rol: 'deudas_con_negocios', despues_centavos: '42400000', detalle: sinManual })?.texto).toContain('préstamos recibidos $ 40.000,00');
+  });
+  test('nota: solo las cuentas de causa C; con varias cuentas cada motivo nombra la suya', () => {
+    const sinManual = { ...detalle, manual_negocio_centavos: '0', manual_negocio_cantidad: 0, devoluciones_centavos: '0' };
+    const a: CuentaDescalce = { rol: 'prestamos_a_negocios', cuenta: 'Préstamo a Café Ejemplo', causa: 'A', despues_centavos: '42400000', detalle: sinManual };
+    const c: CuentaDescalce = { rol: 'inversion_negocios', cuenta: 'Inversión en Café Ejemplo', causa: 'C', despues_centavos: '41900000', detalle };
+    const mixta = notaDescalce([a, c], 'Mensaje de la base.');
+    expect(mixta).toBe('«Inversión en Café Ejemplo»: No se corrige sola porque hay $ 5.000,00 cargados a mano en Capital. Revisá esos movimientos.');
+    expect(mixta).not.toContain('Préstamo a Café Ejemplo');
+    expect(mixta).not.toContain('no tiene una explicación conocida');
+    const otraC: CuentaDescalce = { rol: 'prestamos_a_negocios', cuenta: 'Préstamo a Café Ejemplo', causa: 'C', despues_centavos: '41700000',
+      detalle: { ...detalle, manual_negocio_centavos: '300000', manual_negocio_cantidad: 1 } };
+    expect(notaDescalce([c, otraC], 'Mensaje de la base.')).toBe(
+      '«Inversión en Café Ejemplo»: No se corrige sola porque hay $ 5.000,00 cargados a mano en Capital. Revisá esos movimientos. '
+      + '«Préstamo a Café Ejemplo»: No se corrige sola porque hay $ 3.000,00 cargados a mano en Deudas con socios. Revisá esos movimientos.');
+    expect(notaDescalce([c], 'Mensaje de la base.')).toBe('No se corrige sola porque hay $ 5.000,00 cargados a mano en Capital. Revisá esos movimientos.');
+    expect(notaDescalce([{ ...c, despues_centavos: '41900001' }, otraC], 'Mensaje de la base.')).toBe('Mensaje de la base.');
   });
 });
 

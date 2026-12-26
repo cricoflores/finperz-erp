@@ -1,7 +1,7 @@
 'use client';
 
 import type { DescalceEspejo, EstadoMisFinanzas, RespuestaCorregirDescalce } from '@finperz/motor';
-import { verificarDetalleDescalce } from '@finperz/motor/detalle-descalce';
+import { notaDescalce, verificarDetalleDescalce } from '@finperz/motor/detalle-descalce';
 import { useActionState, useEffect, useState } from 'react';
 import { formatearCentavos as formatearBase } from '../formato-dinero';
 import { corregirDescalceEspejoAccion, type EstadoCorreccionDescalce } from './acciones';
@@ -129,7 +129,7 @@ function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspe
       ? 'Hay una diferencia en tu inversión'
       : vista.cuentas.length > 1 ? 'Hay diferencias entre el negocio y Mis finanzas' : 'Hay una diferencia entre el negocio y Mis finanzas';
     const detalles = vista.cuentas.map((cuenta) => verificarDetalleDescalce(cuenta));
-    const nota = detalles.every((d) => d !== null) ? detalles.map((d) => d!.motivo).join(' ') : vista.mensaje;
+    const nota = notaDescalce(vista.cuentas, vista.mensaje);
     return (
       <section className="mf-panel mf-descalce" aria-label={soloInversion ? 'Diferencia en la inversión' : 'Diferencias entre el negocio y Mis finanzas'}>
         <p className="etiqueta">/ {soloInversion ? 'Inversión' : 'Cuentas entre el negocio y Mis finanzas'} :</p>

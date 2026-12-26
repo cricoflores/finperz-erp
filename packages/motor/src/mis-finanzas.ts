@@ -852,4 +852,4 @@ export async function listarCuentasPersonalesParaChat(
   });
 }
 
-export { verificarDetalleDescalce, type DetalleDescalce } from './detalle-descalce';
+export { notaDescalce, verificarDetalleDescalce, type CuentaDescalce, type DetalleDescalce } from './detalle-descalce';
