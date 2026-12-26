@@ -270,6 +270,7 @@ export type CuentaPersonalResumen = Readonly<{
   tipo_cuenta: string | null;
   moneda: string;
   saldo_centavos: string;
+  saldo_pesos_centavos: string;
   negocio_id: string | null;
   padre_rol: string | null;
   etiqueta_saldo: string;
@@ -350,6 +351,7 @@ export type NegocioVinculadoResumen = Readonly<{
 export type ComposicionPatrimonio = Readonly<{
   filas: { nombre: string; valor_centavos: string }[];
   total_centavos: string;
+  cuentas_otra_moneda: { nombre: string; moneda: string; saldo_centavos: string; saldo_pesos_centavos: string }[];
   patrimonio_inicial_centavos: string;
   ganancias_negocios_centavos: string;
   mostrar_control: boolean;
@@ -361,6 +363,7 @@ export type CuentaRawPatrimonio = Readonly<{
   naturaleza: string;
   moneda: string;
   saldo_debe_menos_haber: string;
+  saldo_original_debe_menos_haber?: string;
 }>;
 
 export function componerPatrimonio(
@@ -368,22 +371,39 @@ export function componerPatrimonio(
   patrimonioInicialCentavos: bigint,
   gananciasNegociosCentavos: bigint,
 ): ComposicionPatrimonio {
+  const valor = (c: CuentaRawPatrimonio, saldoRaw: bigint) => {
+    const saldo = c.naturaleza === 'acreedora' ? -saldoRaw : saldoRaw;
+    return c.tipo === 'pasivo' ? -saldo : saldo;
+  };
   const filas = cuentas
     .filter((c) => (c.tipo === 'activo' || c.tipo === 'pasivo') && c.moneda === 'ARS')
-    .map((c) => {
-      const saldoRaw = BigInt(c.saldo_debe_menos_haber);
-      const saldo = c.naturaleza === 'acreedora' ? -saldoRaw : saldoRaw;
-      return { nombre: c.nombre, valor: c.tipo === 'pasivo' ? -saldo : saldo };
-    })
+    .map((c) => ({ nombre: c.nombre, valor: valor(c, BigInt(c.saldo_debe_menos_haber)) }))
     .filter((f) => f.valor !== 0n)
     .map((f) => ({ nombre: f.nombre, valor_centavos: f.valor.toString() }));
+  const cuentasOtraMoneda = cuentas
+    .filter((c) => (c.tipo === 'activo' || c.tipo === 'pasivo') && c.moneda !== 'ARS')
+    .map((c) => ({
+      nombre: c.nombre,
+      moneda: c.moneda,
+      valor: valor(c, BigInt(c.saldo_original_debe_menos_haber ?? c.saldo_debe_menos_haber)),
+      valorPesos: valor(c, BigInt(c.saldo_debe_menos_haber)),
+    }))
+    .filter((c) => c.valor !== 0n || c.valorPesos !== 0n)
+    .map((c) => ({
+      nombre: c.nombre,
+      moneda: c.moneda,
+      saldo_centavos: c.valor.toString(),
+      saldo_pesos_centavos: c.valorPesos.toString(),
+    }));
   const total = filas.reduce((suma, fila) => suma + BigInt(fila.valor_centavos), 0n);
+  const fueraDelTotal = cuentasOtraMoneda.reduce((suma, fila) => suma + BigInt(fila.saldo_pesos_centavos), 0n);
   return {
     filas,
     total_centavos: total.toString(),
+    cuentas_otra_moneda: cuentasOtraMoneda,
     patrimonio_inicial_centavos: patrimonioInicialCentavos.toString(),
     ganancias_negocios_centavos: gananciasNegociosCentavos.toString(),
-    mostrar_control: patrimonioInicialCentavos + gananciasNegociosCentavos === total,
+    mostrar_control: patrimonioInicialCentavos + gananciasNegociosCentavos === total + fueraDelTotal,
   };
 }
 
@@ -477,6 +497,7 @@ export async function consultarMisFinanzas(
       negocio_id: string | null;
       imputable: boolean;
       saldo_debe_menos_haber: string;
+      saldo_original_debe_menos_haber: string;
       gastado_mes: string;
       ingresado_mes: string;
     }>`
@@ -492,6 +513,8 @@ export async function consultarMisFinanzas(
         c.negocio_id,
         c.imputable,
         coalesce(sum(r.debe - r.haber), 0)::text as saldo_debe_menos_haber,
+        coalesce(sum(case when r.debe > 0 then coalesce(r.importe_original, r.debe)
+          else -coalesce(r.importe_original, r.haber) end), 0)::text as saldo_original_debe_menos_haber,
         coalesce(sum(case when a.fecha >= ${inicioMes}::date and a.fecha < (${inicioMes}::date + interval '1 month')::date
           then r.debe - r.haber else 0 end), 0)::text as gastado_mes,
         coalesce(sum(case when a.fecha >= ${inicioMes}::date and a.fecha < (${inicioMes}::date + interval '1 month')::date
@@ -523,6 +546,8 @@ export async function consultarMisFinanzas(
     for (const c of cuentasRaw) {
       const saldoRaw = BigInt(c.saldo_debe_menos_haber);
       const saldoSegunNaturaleza = c.naturaleza === 'acreedora' ? -saldoRaw : saldoRaw;
+      const saldoOriginalRaw = BigInt(c.saldo_original_debe_menos_haber);
+      const saldoOriginal = c.naturaleza === 'acreedora' ? -saldoOriginalRaw : saldoOriginalRaw;
       if (c.rol === 'patrimonio_inicial') patrimonioInicial = -saldoRaw;
       if (c.rol === 'ganancias_negocios') gananciasNegocios = -saldoRaw;
 
@@ -551,7 +576,9 @@ export async function consultarMisFinanzas(
         continue;
       }
 
-      const grupo = grupoDeCuentaPersonal(c);
+      const grupo = grupoDeCuentaPersonal(c)
+        ?? ((c.tipo === 'activo' || c.tipo === 'pasivo') && c.rol === null && c.moneda !== 'ARS'
+          && (saldoOriginal !== 0n || saldoSegunNaturaleza !== 0n) ? 'efectivo' : null);
       if (!grupo) continue;
       let etiquetaSaldo = 'Saldo actual';
       if (grupo === 'tarjeta') etiquetaSaldo = 'Pendiente de pago';
@@ -560,7 +587,7 @@ export async function consultarMisFinanzas(
         if (c.padre_rol === 'inversion_negocios') etiquetaSaldo = 'Lo que pusiste';
         else if (c.padre_rol === 'prestamos_a_negocios') etiquetaSaldo = 'Le prestaste';
         else etiquetaSaldo = 'Le pediste prestado';
-      }
+      } else if (c.tipo === 'pasivo') etiquetaSaldo = 'Saldo a pagar';
 
       cuentas.push({
         id: c.id,
@@ -569,7 +596,8 @@ export async function consultarMisFinanzas(
         tipo: c.tipo,
         tipo_cuenta: c.tipo_cuenta,
         moneda: c.moneda,
-        saldo_centavos: saldoSegunNaturaleza.toString(),
+        saldo_centavos: saldoOriginal.toString(),
+        saldo_pesos_centavos: saldoSegunNaturaleza.toString(),
         negocio_id: c.negocio_id,
         padre_rol: c.padre_rol,
         etiqueta_saldo: etiquetaSaldo,
@@ -676,9 +704,9 @@ export async function consultarMisFinanzas(
     `.execute(tx);
 
     const negociosVinculados: NegocioVinculadoResumen[] = negociosRaw.map((n) => {
-      const invPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'inversion_negocios')?.saldo_centavos ?? '0';
-      const presPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'prestamos_a_negocios')?.saldo_centavos ?? '0';
-      const deudaPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'deudas_con_negocios')?.saldo_centavos ?? '0';
+      const invPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'inversion_negocios')?.saldo_pesos_centavos ?? '0';
+      const presPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'prestamos_a_negocios')?.saldo_pesos_centavos ?? '0';
+      const deudaPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'deudas_con_negocios')?.saldo_pesos_centavos ?? '0';
       return {
         ...n,
         inversion_personal_centavos: invPer,
