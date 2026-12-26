@@ -1,8 +1,8 @@
 diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
-index 292db8f..f178cef 100644
+index 8a12107..532305a 100644
 --- a/packages/motor/src/mis-finanzas.ts
 +++ b/packages/motor/src/mis-finanzas.ts
-@@ -722,7 +722,7 @@ export function interpretarTextoChatPersonal(
+@@ -741,7 +741,7 @@ export function interpretarTextoChatPersonal(
    negociosPropios: readonly string[] = [],
  ): InterpretacionChatPersonal {
    const textoConAlias = normalizarAliasMercadoPago(textoOriginal, cuentas);

@@ -1,8 +1,8 @@
 diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
-index 292db8f..722789b 100644
+index 8a12107..811a928 100644
 --- a/packages/motor/src/mis-finanzas.ts
 +++ b/packages/motor/src/mis-finanzas.ts
-@@ -767,7 +767,7 @@ export function interpretarTextoChatPersonal(
+@@ -786,7 +786,7 @@ export function interpretarTextoChatPersonal(
    const esGastoExplicito = /\b(gaste|pague|compre)\b/.test(textoNorm);
    let resultadoPase: ResultadoPaseChat | null = null;
    let paseEvaluado = false;
@@ -11,7 +11,7 @@ index 292db8f..722789b 100644
      resultadoPase = interpretarPaseChatPersonal(textoNorm, monto.toString(), cuentas, negociosPropios);
      paseEvaluado = true;
      if (resultadoPase?.tipo === 'propuesta') return resultadoPase.propuesta;
-@@ -785,7 +785,7 @@ export function interpretarTextoChatPersonal(
+@@ -804,7 +804,7 @@ export function interpretarTextoChatPersonal(
      };
    }
 

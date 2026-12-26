@@ -346,7 +346,8 @@ function quitarRellenoPase(texto: string, cuentas: readonly OpcionCuentaChat[]):
   for (const m of texto.matchAll(/[a-z0-9]+/g)) {
     const inicio = m.index!;
     const fin = inicio + m[0].length;
-    if (PALABRAS_RELLENO_PASE.has(m[0]) && !dentroDeCuenta(inicio)) {
+    if ((PALABRAS_RELLENO_PASE.has(m[0]) || PALABRAS_VERBOS_PASE.has(m[0]))
+      && !dentroDeCuenta(inicio)) {
       resultado += texto.slice(ultimo, inicio);
       ultimo = fin;
     }
@@ -439,7 +440,7 @@ function cuentaNombradaPorDistintivo(
   return distintivas.some((p) => palabrasTexto.has(p));
 }
 
-type TramoPase = Readonly<{ rol: 'origen' | 'destino'; texto: string }>;
+type TramoPase = Readonly<{ rol: 'origen' | 'destino'; texto: string; esMedio: boolean }>;
 
 function tramoConContenidoPase(texto: string, universo: readonly OpcionCuentaChat[]): boolean {
   if (buscarPuntaPase(texto, universo).length > 0) return true;
@@ -522,7 +523,8 @@ function segmentarPase(
     if (omitidos.has(i)) continue;
     const texto = textos[i]!;
     if (!texto || !tramoConContenidoPase(texto, universo)) continue;
-    tramos.push({ rol: roles[i]!, texto });
+    const palabra = conectores[i]!.palabra;
+    tramos.push({ rol: roles[i]!, texto, esMedio: palabra === 'con' || palabra === 'por' });
   }
   return { tramos, prefijo };
 }
@@ -607,6 +609,7 @@ function interpretarPaseChatPersonal(
   const { tramos, prefijo: prefijoTexto } = segmentarPase(textoPase, cuentas, universo, esSaque);
   const rolOrigen: RolPase = { opciones: [], ajeno: false, plataDesconocida: false };
   const rolDestino: RolPase = { opciones: [], ajeno: false, plataDesconocida: false };
+  const tarjetasMedio: OpcionCuentaChat[] = [];
   let hayTramoOrigen = false;
   let hayTramoDestino = false;
   for (const tramo of tramos) {
@@ -616,12 +619,17 @@ function interpretarPaseChatPersonal(
     else hayTramoDestino = true;
     if (evaluado.ajeno) rol.ajeno = true;
     if (evaluado.plataDesconocida) rol.plataDesconocida = true;
-    for (const opcion of evaluado.opciones) agregarOpcionUnica(rol.opciones, opcion);
+    for (const opcion of evaluado.opciones) {
+      agregarOpcionUnica(rol.opciones, opcion);
+      if (tramo.esMedio && esCuentaTarjeta(opcion)) agregarOpcionUnica(tarjetasMedio, opcion);
+    }
   }
   const esPuntaPropia = (opciones: readonly OpcionCuentaChat[]) =>
     opciones.length > 0 && opciones.every(esCuentaPlataPropia);
   const dosPuntasPropiasEscritas = esPuntaPropia(rolOrigen.opciones)
     && esPuntaPropia(rolDestino.opciones);
+  const hayCuentaPropiaEscrita = rolOrigen.opciones.some(esCuentaPlataPropia)
+    || rolDestino.opciones.some(esCuentaPlataPropia);
   if (esTransferencia && !hayVerboPase && !dosPuntasPropiasEscritas) return null;
 
   const nombresNegocio = nombresNegocioNormalizados(negociosPropios);
@@ -645,8 +653,19 @@ function interpretarPaseChatPersonal(
   }
 
   const todas = [...rolOrigen.opciones, ...rolDestino.opciones];
-  if (todas.some(esCuentaTarjeta) || /\btarjeta\b/.test(textoPase)) {
+  const tarjetaMedio = tarjetasMedio.length === 1 ? tarjetasMedio[0]! : null;
+  const hayOtraTarjeta = todas.some((c) => esCuentaTarjeta(c) && c.id !== tarjetaMedio?.id);
+  const gastoConTarjetaMedio = tarjetaMedio !== null
+    && !rolDestino.opciones.some(esCuentaTarjeta)
+    && !hayOtraTarjeta
+    && !hayCuentaPropiaEscrita
+    && !todas.some(esCuentaInversionPrestamo)
+    && (rolOrigen.ajeno || rolDestino.ajeno || prefijo.concepto);
+  if (!gastoConTarjetaMedio && (todas.some(esCuentaTarjeta) || /\btarjeta\b/.test(textoPase))) {
     throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_TARJETA);
+  }
+  if (gastoConTarjetaMedio && tarjetaMedio) {
+    return { tipo: 'gasto', origenForzadoId: tarjetaMedio.id };
   }
   if (todas.some(esCuentaInversionPrestamo)
     || /\b(inversion|inversiones|prestamo|prestamos)\b/.test(textoPase)) {

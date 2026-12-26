@@ -241,4 +241,17 @@ test('#432 · lo que no es pase sigue igual por API: gasto por transferencia y t
   expect((await propuestasDe(p.libro)).find((x) => x.id === terceroPor.id)).toMatchObject({
     tipo_movimiento: 'gasto', cuenta_origen_id: p.banco.id,
   });
+
+  const visa = p.estado.cuentas.find((c) => c.nombre === 'Visa Banco Norte' && c.moneda === 'ARS')!;
+  const terceroVisa = await conEstado(chat(solicitud(p.sesion.token, '/mis-finanzas/chat', 'POST', {
+    libro_id: p.libro, texto: 'Transferí 10.000 a Juan con la Visa', fecha: '2026-02-10',
+  })), 201) as { id: string };
+  expect((await propuestasDe(p.libro)).find((x) => x.id === terceroVisa.id)).toMatchObject({
+    tipo_movimiento: 'gasto', cuenta_origen_id: visa.id,
+  });
+
+  const avisoTarjeta = await conEstado(chat(solicitud(p.sesion.token, '/mis-finanzas/chat', 'POST', {
+    libro_id: p.libro, texto: 'Pasé 10.000 de Banco Norte a la Visa', fecha: '2026-02-10',
+  })), 400);
+  expect(avisoTarjeta).toEqual({ error: TEXTOS.TARJETA });
 });

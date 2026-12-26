@@ -1,8 +1,8 @@
 diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
-index 292db8f..13d1919 100644
+index 8a12107..5537f0f 100644
 --- a/packages/motor/src/mis-finanzas.ts
 +++ b/packages/motor/src/mis-finanzas.ts
-@@ -705,7 +705,7 @@ export function asegurarPropuestaChatValida(
+@@ -724,7 +724,7 @@ export function asegurarPropuestaChatValida(
        throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
      }
    }

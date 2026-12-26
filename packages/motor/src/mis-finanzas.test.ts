@@ -809,6 +809,58 @@ describe('#432 · chat de Mis finanzas: pases entre cuentas propias', () => {
     paseTabla('Saqué 10.000 de la cuenta de Mercado Pago', 'mp', 'ef');
   });
 
+  test('#432 · tarjeta medio 1 · Transferí a Juan con la Visa da gasto con la Visa', () => {
+    gastoTabla('Transferí 10.000 a Juan con la Visa', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta medio 2 · Pasé de alquiler a Juan con la Visa da gasto Alquiler con la Visa', () => {
+    gastoTabla('Pasé 10.000 de alquiler a Juan con la Visa', 'vis', 'alq');
+  });
+
+  test('#432 · tarjeta medio 3 · Saqué en entradas con la Visa da gasto con la Visa', () => {
+    gastoTabla('Saqué 10.000 en entradas con la Visa', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta medio 4 · Mandé de flores con la Visa da gasto con la Visa', () => {
+    gastoTabla('Mandé 10.000 de flores con la Visa', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta medio 5 · Transferí a Juan con la tarjeta da gasto con la Visa única', () => {
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta medio 6 · Pasé de alquiler a Juan con la tarjeta da gasto Alquiler con la Visa única', () => {
+    gastoTabla('Pasé 10.000 de alquiler a Juan con la tarjeta', 'vis', 'alq');
+  });
+
+  test('#432 · tarjeta medio 7 · Saqué en entradas con la tarjeta da gasto con la Visa única', () => {
+    gastoTabla('Saqué 10.000 en entradas con la tarjeta', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta medio 8 · Mandé de flores con la tarjeta da gasto con la Visa única', () => {
+    gastoTabla('Mandé 10.000 de flores con la tarjeta', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta aviso 1 · Pasé de Banco Norte a la Visa sigue avisando tarjeta', () => {
+    rechazo('Pasé 10.000 de Banco Norte a la Visa', TARJETA, tabla());
+  });
+
+  test('#432 · tarjeta aviso 2 · Pasé de la Visa a Mercado Pago sigue avisando tarjeta', () => {
+    rechazo('Pasé 10.000 de la Visa a Mercado Pago', TARJETA, tabla());
+  });
+
+  test('#432 · tarjeta aviso 3 · Pasé a Mercado Pago con la Visa sigue avisando tarjeta', () => {
+    rechazo('Pasé 10.000 a Mercado Pago con la Visa', TARJETA, tabla());
+  });
+
+  test('#432 · tarjeta aviso 4 · Transferí a la Visa con Banco Norte sigue avisando tarjeta', () => {
+    rechazo('Transferí 10.000 a la Visa con Banco Norte', TARJETA, tabla());
+  });
+
+  test('#432 · tarjeta aviso 5 · Saqué y transferí con la Visa sin tercero ni concepto avisa tarjeta', () => {
+    rechazo('Saqué 10.000 con la Visa y Transferí 10.000 con la Visa', TARJETA, tabla());
+  });
+
   test('#432 · regresion gasto explicito 1 · Saqué de Banco Norte y pagué el súper vuelve a gasto', () => {
     gastoTabla('Saqué 10.000 de Banco Norte y pagué el súper', 'bn', 'sup');
   });
