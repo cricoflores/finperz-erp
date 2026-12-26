@@ -204,14 +204,38 @@ test('374 · Diferencia que no se corrige sola: muestra el detalle sin botón y 
   await expect(panel).toContainText('En Mis finanzas');
   await expect(panel).toContainText('Según el libro del negocio');
   await expect(panel).toContainText('$ 419.000,00');
-  await expect(panel.getByText(/No se puede corregir desde acá/)).toBeVisible();
+  await expect(panel.locator('dt', { hasText: /^Detalle$/ })).toBeVisible();
+  await expect(panel).toContainText('apertura $ 414.000,00 + aportes $ 0,00 − devoluciones $ 0,00 + cargado a mano en Capital $ 5.000,00 = $ 419.000,00');
+  await expect(panel).toContainText('No se corrige sola porque hay $ 5.000,00 cargados a mano en Capital. Revisá esos movimientos.');
   await expect(panel.getByRole('button', { name: 'Registrar inversión' })).toHaveCount(0);
   await expect(panel.locator('input[type="checkbox"]')).toHaveCount(0);
-  await capturarEstado(page, info, '4-diferencia');
+  await capturarEstado(page, info, '4-diferencia', '400B');
   const antes = await conBd(async (bd) => (await bd<{ n: number }[]>`select count(*)::int as n from public.asientos where libro_id = ${personal}`)[0].n);
   await panel.getByRole('button', { name: 'Volver sin cambios' }).click();
   await expect(panel).toHaveCount(0);
   expect(await conBd(async (bd) => (await bd<{ n: number }[]>`select count(*)::int as n from public.asientos where libro_id = ${personal}`)[0].n)).toBe(antes);
+});
+
+test('400-B · si el detalle no cierra contra el esperado, muestra los dos saldos sin Detalle', async ({ page }) => {
+  await prepararDescalce(page, { conDiferenciaManual: true });
+  const firma = 'finperz_privado.descalces_del_titular(uuid)';
+  const original = await conBd(async (bd) => {
+    const [{ def }] = await bd<{ def: string }[]>`select pg_get_functiondef(${firma}::regprocedure) as def`;
+    const roto = def.replace("'entradas_centavos', entradas_centavos::text", "'entradas_centavos', (entradas_centavos + 1)::text");
+    expect(roto).not.toBe(def);
+    await bd.unsafe(roto);
+    return def;
+  });
+  try {
+    await page.goto('/mis-finanzas');
+    const panel = page.getByRole('region', { name: 'Diferencia en la inversión' });
+    await expect(panel.getByRole('heading', { name: 'Hay una diferencia en tu inversión' })).toBeVisible();
+    await expect(panel).toContainText('$ 419.000,00');
+    await expect(panel.locator('dt', { hasText: /^Detalle$/ })).toHaveCount(0);
+    await expect(panel).toContainText('No se puede corregir desde acá');
+  } finally {
+    await conBd((bd) => bd.unsafe(original));
+  }
 });
 
 test('374 · AVISO capital negativo (causa B): se muestra sin frenar, se confirma y registra el asiento', async ({ page }, info) => {
