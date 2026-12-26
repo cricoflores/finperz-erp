@@ -1,0 +1,13 @@
+diff --git a/packages/motor/src/index.ts b/packages/motor/src/index.ts
+index c5d989d..8c4bb44 100644
+--- a/packages/motor/src/index.ts
++++ b/packages/motor/src/index.ts
+@@ -4168,7 +4168,7 @@ export async function proponerMovimientoPersonalPorChat(
+   const pedido = validar(pedidoChatPersonal, entrada);
+   const cuentas = await listarCuentasPersonalesParaChat(usuario, pedido.libro_id);
+   const propuesta = interpretarTextoChatPersonal(pedido.texto, cuentas);
+-  asegurarPropuestaChatEnPesos(propuesta, cuentas);
++  if (false) asegurarPropuestaChatEnPesos(propuesta, cuentas);
+   return ejecutarComando(usuario, 'proponer_movimiento_personal', idempotencia, {
+     libro_id: pedido.libro_id,
+     tipo_movimiento: propuesta.tipo_movimiento,

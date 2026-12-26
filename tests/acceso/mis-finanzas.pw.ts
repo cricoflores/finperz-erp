@@ -94,6 +94,7 @@ test('R1b · Mis finanzas: enlace de la cabecera, activación explícita (no en 
 
   // Carga por chat (G8): propone «Gasté 80.000 en el súper con la Visa» sin registrar nada hasta confirmar.
   await page.getByRole('button', { name: 'Cargar por chat' }).click();
+  await expect(page.getByText('El chat de «Mis finanzas» trabaja solo en pesos: si mencionás dólares o una cuenta en dólares, te avisa y no arma ninguna propuesta.')).toBeVisible();
   await page.getByLabel('Contanos el movimiento').fill('Gasté 80.000 en el súper con la Visa');
   await page.getByRole('button', { name: 'Armar propuesta' }).click();
   await expect(page.getByText('Propuesta lista para revisar y confirmar.')).toBeVisible();

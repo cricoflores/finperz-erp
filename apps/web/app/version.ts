@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.20';
+export const VERSION_ACTUAL = '0.0.21';
 
 export type VersionConCambios = {
   version: string;
@@ -11,6 +11,14 @@ export type VersionConCambios = {
 export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
   {
     version: VERSION_ACTUAL,
+    fecha: '26/12/2026',
+    cambios: [
+      'El chat de «Mis finanzas» trabaja solo en pesos: si mencionás dólares o una cuenta en dólares, te avisa y no arma ninguna propuesta.',
+      'Si el mensaje mezcla una cuenta en pesos y otra en dólares o no se entiende qué cuenta quisiste usar, te pide el nombre completo de una cuenta en pesos. Cargar movimientos en pesos sigue igual.',
+    ],
+  },
+  {
+    version: '0.0.20',
     fecha: '26/12/2026',
     cambios: [
       'En «Inicio del libro», si tu historia fiscal no cubre el día nuevo, podés cargar la condición anterior ahí mismo, sin perder los saldos que ya escribiste.',
@@ -36,13 +44,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
       'Desde lo frenado en la Bandeja podés responder juntas las propinas de Mercado Pago: elegís cuáles, hasta 500 por vez. Ninguna viene marcada.',
       'Las que no se pueden responder juntas quedan aparte, y las que no se registran se muestran sumadas por medio de pago.',
       'Si respondés «No sé / no», quedan pendientes y sus días siguen frenados. Si algo cambió mientras las mirabas, no se guarda nada.',
-    ],
-  },
-  {
-    version: '0.0.17',
-    fecha: '26/12/2026',
-    cambios: [
-      'Si falta anotar algo de tu negocio en «Mis finanzas», la app te lo avisa y te lleva a confirmarlo antes de cargar el stock o cambiar el inicio del libro.',
     ],
   },
 ];

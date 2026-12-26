@@ -385,6 +385,9 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
           <p className="ayuda">
             Escribí qué pasó en tus palabras. Preparamos una propuesta y no guardamos nada hasta que la confirmes.
           </p>
+          <p className="ayuda">
+            El chat de «Mis finanzas» trabaja solo en pesos: si mencionás dólares o una cuenta en dólares, te avisa y no arma ninguna propuesta.
+          </p>
           <form className="formulario" action={enviarChat} aria-busy={pendChat}>
             <input type="hidden" name="libro_id" value={libroId} />
             <input type="hidden" name="clave" value={claveChat} />
