@@ -2,8 +2,8 @@
 
 import { randomUUID } from 'node:crypto';
 import {
-  centavosDesdeDecimal, consultarAlcanceDiasFudo, consultarBandeja, ejecutarComando, ErrorOperacion,
-  guardarYConfirmarLotePlanilla, listarCuentas, listarSucursales, listarTurnos, type AlcanceDiasFudo,
+  centavosDesdeDecimal, consultarAlcanceDiasFudo, consultarBandeja, consultarFrenosFudo, ejecutarComando, ErrorOperacion,
+  guardarYConfirmarLotePlanilla, listarCuentas, listarSucursales, listarTurnos, type AlcanceDiasFudo, type FrenosFudo,
 } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -42,9 +42,6 @@ export async function revisar(_: string | null, campos: FormData): Promise<strin
         break;
       case 'descartar_propina_mp':
         await ejecutarComando(persona, accion, clave, { libro_id, propuesta_id, respuesta: 'no_se' });
-        break;
-      case 'resumen':
-        await ejecutarComando(persona, 'confirmar_resumen_ventas_fudo', clave, { libro_id, fecha: campos.get('fecha') });
         break;
       case 'cliente':
         await corregir({ cliente_cuenta_id: campos.get('cuenta') });
@@ -201,6 +198,49 @@ export async function confirmarLoteFudo(entrada: {
       return { ok: false, error: error.message };
     }
     return { ok: false, error: 'No pudimos confirmar los resúmenes. Probá de nuevo.' };
+  }
+}
+
+export type DiaFudoVisto = { dia: AlcanceDiasFudo['dias'][number] | null; huella: string; desvios: FrenosFudo['desvios'] };
+type Fallo = { ok: false; error: string };
+
+function rechazoFudo(error: unknown, generico: string): Fallo & { conflicto: boolean } {
+  if (!(error instanceof ErrorOperacion)) return { ok: false, error: generico, conflicto: false };
+  if (error.codigo === 'sin_sesion') redirect('/entrar');
+  return { ok: false, error: error.message, conflicto: error.codigo === 'conflicto' };
+}
+function refrescarFudo() {
+  for (const ruta of ['/bandeja', '/', '/cierre', '/importar/fudo']) revalidatePath(ruta);
+}
+
+/** El día como está ahora: lo que se muestra antes del sí. La huella se lee primero: si algo cambia después, el comando lo rechaza. */
+export async function verDiaFudo(libroId: string, fecha: string): Promise<{ ok: true; visto: DiaFudoVisto } | Fallo> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  try {
+    const mes = String(fecha).slice(0, 7);
+    const alcance = await consultarAlcanceDiasFudo(persona, libroId, mes, [fecha]);
+    const dia = alcance.dias.find((d) => d.fecha === fecha) ?? null;
+    const desvios = dia?.desvios.length ? (await consultarFrenosFudo(persona, libroId, mes)).desvios : [];
+    return { ok: true, visto: { dia, huella: alcance.huella, desvios: desvios.filter((d) => d.fecha === fecha) } };
+  } catch (error) { return rechazoFudo(error, 'No pudimos leer el día. Probá de nuevo.'); }
+}
+
+export async function confirmarDiaFudo({ clave, libroId, fecha, huella, desvios }: {
+  clave: string; libroId: string; fecha: string; huella: string; desvios: { billetera_id: string; diferencia_centavos: string }[];
+}): Promise<{ ok: true; pendientes_centavos: string } | (Fallo & { visto?: DiaFudoVisto })> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  try {
+    const respuesta = await ejecutarComando(persona, 'confirmar_resumen_ventas_fudo', clave, {
+      libro_id: libroId, fecha, huella_esperada: huella, ...(desvios.length ? { desvios_aceptados: desvios } : {}),
+    });
+    refrescarFudo();
+    return { ok: true, pendientes_centavos: String(respuesta.pendientes_revision_centavos ?? '0') };
+  } catch (error) {
+    const { conflicto, ...fallo } = rechazoFudo(error, 'No pudimos confirmar el día. Probá de nuevo.');
+    const actual = conflicto ? await verDiaFudo(libroId, fecha) : null;
+    return actual?.ok ? { ...fallo, visto: actual.visto } : fallo;
   }
 }
 
