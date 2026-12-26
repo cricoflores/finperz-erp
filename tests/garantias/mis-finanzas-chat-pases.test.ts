@@ -255,3 +255,12 @@ test('#432 · lo que no es pase sigue igual por API: gasto por transferencia y t
   })), 400);
   expect(avisoTarjeta).toEqual({ error: TEXTOS.TARJETA });
 });
+
+test('#432 · API REST: tarjeta de débito avisa y no guarda propuestas', async () => {
+  const p = await personaChat('Persona Tarjeta Debito');
+  const aviso = await conEstado(chat(solicitud(p.sesion.token, '/mis-finanzas/chat', 'POST', {
+    libro_id: p.libro, texto: 'Transferí 10.000 a Juan con la tarjeta de débito', fecha: '2026-02-10',
+  })), 400);
+  expect(aviso).toEqual({ error: TEXTOS.TARJETA });
+  expect(await propuestasDe(p.libro)).toEqual([]);
+});

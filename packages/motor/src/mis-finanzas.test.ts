@@ -914,6 +914,84 @@ describe('#432 · chat de Mis finanzas: pases entre cuentas propias', () => {
     rechazo('Transferí 10.000 a Juan con la tarjeta', TARJETA, conDosTarjetas());
   });
 
+  test('#432 · tarjeta debito 1 · Transferí a Juan con la tarjeta de débito avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta de débito', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con la tarjeta de débito', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 2 · Saqué en entradas con la tarjeta de débito avisa con una y dos tarjetas', () => {
+    rechazo('Saqué 10.000 en entradas con la tarjeta de débito', TARJETA, tabla());
+    rechazo('Saqué 10.000 en entradas con la tarjeta de débito', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 3 · Transferí a Juan con la tarjeta de mi hermano avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta de mi hermano', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con la tarjeta de mi hermano', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 4 · Pasé de alquiler a Juan con la tarjeta del trabajo avisa con una y dos tarjetas', () => {
+    rechazo('Pasé 10.000 de alquiler a Juan con la tarjeta del trabajo', TARJETA, tabla());
+    rechazo('Pasé 10.000 de alquiler a Juan con la tarjeta del trabajo', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 5 · Transferí con tarjeta de débito avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con tarjeta de débito', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con tarjeta de débito', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 6 · Transferí con mi tarjeta de débito avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con mi tarjeta de débito', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con mi tarjeta de débito', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 7 · Transferí por tarjeta de débito avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan por tarjeta de débito', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan por tarjeta de débito', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 8 · Transferí con la tarjeta débito sin «de» avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta débito', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con la tarjeta débito', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 9 · Transferí con la tarjeta de débito antes del importe y del tercero avisa', () => {
+    rechazo('Transferí con la tarjeta de débito 10.000 a Juan', TARJETA, tabla());
+    rechazo('Transferí con la tarjeta de débito 10.000 a Juan', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 10 · Transferí con la tarjeta de mi hermano antes del tercero avisa', () => {
+    rechazo('Transferí 10.000 con la tarjeta de mi hermano a Juan', TARJETA, tabla());
+    rechazo('Transferí 10.000 con la tarjeta de mi hermano a Juan', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta credito 1 · Transferí a Juan con la tarjeta de crédito sigue gasto con la Visa única', () => {
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta de crédito', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta credito 2 · Pasé de alquiler a Juan con la tarjeta de crédito sigue gasto Alquiler', () => {
+    gastoTabla('Pasé 10.000 de alquiler a Juan con la tarjeta de crédito', 'vis', 'alq');
+  });
+
+  test('#432 · tarjeta credito 3 · Saqué en entradas con la tarjeta de crédito sigue gasto con la Visa única', () => {
+    gastoTabla('Saqué 10.000 en entradas con la tarjeta de crédito', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta credito 4 · Mandé de flores con la tarjeta de crédito sigue gasto con la Visa única', () => {
+    gastoTabla('Mandé 10.000 de flores con la tarjeta de crédito', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta credito aviso · Con dos tarjetas, la tarjeta de crédito sigue avisando', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta de crédito', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta medio extra 1 · Transferí con la tarjeta a Juan da gasto con la Visa única', () => {
+    gastoTabla('Transferí 10.000 con la tarjeta a Juan', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta medio extra 2 · Pasé de alquiler con la tarjeta a Juan conserva Alquiler', () => {
+    gastoTabla('Pasé 10.000 de alquiler con la tarjeta a Juan', 'vis', 'alq');
+  });
+
   test('#432 · regresion gasto explicito 1 · Saqué de Banco Norte y pagué el súper vuelve a gasto', () => {
     gastoTabla('Saqué 10.000 de Banco Norte y pagué el súper', 'bn', 'sup');
   });

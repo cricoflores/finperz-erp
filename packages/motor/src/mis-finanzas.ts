@@ -412,17 +412,16 @@ function buscarPuntaPase(texto: string, universo: readonly OpcionCuentaChat[]): 
   if (porNombre.length > 0) return porNombre;
   const palabras = palabrasSignificativas(textoNorm);
   if (palabras.length === 0) return [];
-  if (palabras.every((p) => PALABRAS_GENERICAS_CHAT.has(p))) {
-    return universo.filter((c) => palabras.every((p) => cuentaCoincideGenerico(c, p)));
-  }
-  const palabrasTarjeta = palabras.filter((p) =>
-    p !== 'tarjeta' && !PALABRAS_GENERICAS_CHAT.has(p));
+  const palabrasTarjeta = palabras.filter((p) => p !== 'tarjeta');
   if (palabras.includes('tarjeta') && palabrasTarjeta.length > 0) {
     return universo.filter((c) => {
       if (!esCuentaTarjeta(c)) return false;
       const palabrasNombre = palabrasNormalizadas(c.nombre);
       return palabrasTarjeta.every((p) => palabrasNombre.includes(p));
     });
+  }
+  if (palabras.every((p) => PALABRAS_GENERICAS_CHAT.has(p))) {
+    return universo.filter((c) => palabras.every((p) => cuentaCoincideGenerico(c, p)));
   }
   const excluirTarjeta = palabras.includes('banco');
   return universo.filter((c) => {
@@ -515,6 +514,20 @@ function segmentarPase(
       && buscarPuntaPase(textos[i + 1]!, universo).length > 0) {
       omitidos.add(i);
       roles[i + 1] = roles[i]!;
+    }
+  }
+  for (let i = 0; i < conectores.length - 1; i++) {
+    if (omitidos.has(i) || omitidos.has(i + 1)) continue;
+    const siguiente = conectores[i + 1]!;
+    const texto = textos[i]!;
+    if (!/\btarjeta$/.test(normalizarTexto(texto))
+      || !['de', 'del'].includes(siguiente.palabra)
+      || !textos[i + 1]) continue;
+    if (normalizarTexto(textos[i + 1]!) === 'credito') {
+      omitidos.add(i + 1);
+    } else {
+      textos[i] = `${texto} ${textos[i + 1]!}`;
+      omitidos.add(i + 1);
     }
   }
   let prefijo = textoPase.slice(0, conectores[0]?.inicio ?? textoPase.length);
