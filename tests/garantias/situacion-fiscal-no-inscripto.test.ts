@@ -153,7 +153,7 @@ test('C1 y C3 · sin condición: stock por detalle y por total a 12.100 contra c
 test('stock pendiente · «despues» con vigencia posterior al arranque carga el complemento por el total; sin abrir sigue nulo', async () => {
   const p = await nueva('stock-pendiente');
   const n = await abrirNegocio(p, 'gastronomia', 'despues');
-  await prepararApertura(n, '2026-01-01', [], { modo: 'despues' });
+  await prepararApertura(n, '2026-01-01', [{ fila: 'caja', centavos: '100000' }], { modo: 'despues' });
   await operar(p, 'completar_datos_fiscales', {
     sujeto_id: n.sujeto,
     fiscal: fiscal({ condicion_iva: 'responsable_inscripto', categoria: undefined, actividad: undefined, desde: '2026-03-01' }),
@@ -840,8 +840,11 @@ test('completar_contribuyente · dos dueños con CUIT distintos a la vez: el seg
   const p1 = await nueva('dos-duenos-uno');
   const n = await abrirNegocio(p1);
   const p2 = await nueva('dos-duenos-dos');
-  await conPostgres((bd) => bd`insert into public.membresias (sujeto_id, usuario_id, rol, permisos)
-    values (${n.sujeto}, ${p2.sesion.id}, 'dueño', array['ver', 'confirmar_propuestas', 'aprobar_cierre'])`);
+  await conPostgres(async (bd) => {
+    await bd`insert into public.usuarios (id) values (${p2.sesion.id}) on conflict do nothing`;
+    await bd`insert into public.membresias (sujeto_id, usuario_id, rol, permisos)
+      values (${n.sujeto}, ${p2.sesion.id}, 'dueño', array['ver', 'confirmar_propuestas', 'aprobar_cierre'])`;
+  });
   let soltarPrimero!: () => void;
   let primeroListo!: () => void;
   const esperaPrimero = new Promise<void>((r) => { soltarPrimero = r; });
