@@ -83,7 +83,7 @@ beforeAll(async () => {
   lector = await entrar(correo('lector'), true);
   ajeno = await entrar(correo('ajeno'), true);
   ({ id: sujetoId } = await conEstado(crear(solicitud(dueno.token, '/sujetos', 'POST', {
-    nombre: 'Café Ejemplo', tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', desde: '2026-10-01',
+    nombre: 'Café Ejemplo', tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'D', desde: '2026-10-01',
   })), 201));
   const { libros } = await conEstado(sujeto(solicitud(dueno.token, `/sujetos/${sujetoId}`), contexto(sujetoId)), 200);
   libroId = libros.find(({ nombre }: { nombre: string }) => nombre === 'Negocio').id;

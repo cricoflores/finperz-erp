@@ -151,7 +151,7 @@ async function permisoDe(agente: string) {
 
 async function altaSujeto(nombre: string, cuit: string) {
   const { id } = await conEstado(crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
-    nombre, tipo: 'persona_humana', cuit, condicion: 'monotributo', desde: '2026-10-01',
+    nombre, tipo: 'persona_humana', cuit, condicion: 'monotributo', categoria: 'D', desde: '2026-10-01',
   })), 201);
   const { libros } = await conEstado(verSujeto(solicitud(sesion.token, `/sujetos/${id}`), contexto(id)), 200);
   return { id: String(id), libro: String(libros.find(({ nombre: n }: { nombre: string }) => n === 'Negocio').id) };

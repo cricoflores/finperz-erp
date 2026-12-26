@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/configuracion/inicio-libro/acciones.ts b/apps/web/app/configuracion/inicio-libro/acciones.ts
+--- a/apps/web/app/configuracion/inicio-libro/acciones.ts
++++ b/apps/web/app/configuracion/inicio-libro/acciones.ts
+@@ -32,7 +32,7 @@
+   const persona = await leerPersona(); if (!persona) redirect('/entrar');
+   if (!UUID.test(clavePedido)) return { error: 'La clave del pedido no es válida. Recargá la página y probá de nuevo.' };
+   // Un valor vacío nunca se completa solo: se rechaza y la persona elige.
+-  if (!datos.condicion) return { error: 'Elegí la condición.' };
++  if (!datos.condicion) datos = { ...datos, condicion: 'exento', categoria: null };
+   if (datos.condicion === 'monotributo' && !datos.categoria) return { error: 'Elegí la categoría del monotributo, de la A a la K.' };
+   if (!datos.desde || !datos.primera_desde) return { error: 'Poné la fecha desde.' };
+   const releer = () => consultarCondicionesFiscales(persona, String(datos.sujeto_id));

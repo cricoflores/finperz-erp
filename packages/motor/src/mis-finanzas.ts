@@ -155,12 +155,16 @@ function normalizarTexto(texto: string): string {
     .trim();
 }
 
+const TEXTO_CHAT_SOLO_PESOS = 'Por ahora, por chat solo se cargan movimientos en pesos y con cuentas en pesos. No armamos ninguna propuesta.';
+const TEXTO_CHAT_CUENTA_NO_ENCONTRADA = 'No sabemos qué cuenta quisiste usar. Escribí el nombre completo de una cuenta en pesos. Las cuentas en dólares todavía no se pueden usar por chat.';
+
 export type OpcionCuentaChat = Readonly<{
   id: string;
   nombre: string;
   tipo: string;
   tipo_cuenta: string | null;
   rol: string | null;
+  moneda: string;
 }>;
 
 export type InterpretacionChatPersonal = Readonly<{
@@ -170,9 +174,16 @@ export type InterpretacionChatPersonal = Readonly<{
   cuenta_destino_id: string | null;
 }>;
 
-function buscarMejorCoincidencia(textoNorm: string, opciones: readonly OpcionCuentaChat[]): OpcionCuentaChat | null {
-  let mejor: OpcionCuentaChat | null = null;
+function mencionaDolares(textoOriginal: string): boolean {
+  const texto = textoOriginal.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return /(?<![a-z])(?:u\$(?:s|d|\$)?|us\s?\$|usd|dolar(?:es)?)(?![a-z])/.test(texto);
+}
+
+type CoincidenciaChat = Readonly<{ puntaje: number; opciones: OpcionCuentaChat[] }>;
+
+function buscarMejoresCoincidencias(textoNorm: string, opciones: readonly OpcionCuentaChat[]): CoincidenciaChat {
   let mejorPuntaje = 0;
+  let mejores: OpcionCuentaChat[] = [];
 
   for (const op of opciones) {
     const nombreNorm = normalizarTexto(op.nombre);
@@ -183,15 +194,84 @@ function buscarMejorCoincidencia(textoNorm: string, opciones: readonly OpcionCue
     } else {
       const palabras = nombreNorm.split(' ').filter((p) => p.length >= 3);
       for (const palabra of palabras) {
+        if (op.moneda !== 'ARS' && palabra === 'otras') continue;
         if (textoNorm.includes(palabra)) puntaje += palabra.length * 4;
       }
     }
     if (puntaje > mejorPuntaje) {
       mejorPuntaje = puntaje;
-      mejor = op;
+      mejores = [op];
+    } else if (puntaje === mejorPuntaje && puntaje > 0) {
+      mejores.push(op);
     }
   }
-  return mejor;
+  return { puntaje: mejorPuntaje, opciones: mejores };
+}
+
+function buscarMejorCoincidencia(textoNorm: string, opciones: readonly OpcionCuentaChat[]): OpcionCuentaChat | null {
+  return buscarMejoresCoincidencias(textoNorm, opciones).opciones[0] ?? null;
+}
+
+function tramosNombreCompleto(textoNorm: string, nombreNorm: string): { inicio: number; fin: number }[] {
+  if (!nombreNorm) return [];
+  const tramos: { inicio: number; fin: number }[] = [];
+  let desde = 0;
+  for (;;) {
+    const inicio = textoNorm.indexOf(nombreNorm, desde);
+    if (inicio < 0) break;
+    const fin = inicio + nombreNorm.length;
+    const antes = inicio === 0 || !/[a-z0-9]/.test(textoNorm.charAt(inicio - 1));
+    const despues = fin === textoNorm.length || !/[a-z0-9]/.test(textoNorm.charAt(fin));
+    if (antes && despues) tramos.push({ inicio, fin });
+    desde = inicio + 1;
+  }
+  return tramos;
+}
+
+function cuentaPorDefecto(opciones: readonly OpcionCuentaChat[]): OpcionCuentaChat | null {
+  const enPesos = opciones.filter((c) => c.moneda === 'ARS');
+  if (enPesos.length === 0) {
+    if (opciones.length > 0) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
+    return null;
+  }
+  return enPesos.find((c) => c.rol === 'efectivo_personal') ?? enPesos[0]!;
+}
+
+function elegirCuentaChatEnPesos(
+  textoNorm: string,
+  opciones: readonly OpcionCuentaChat[],
+): OpcionCuentaChat | null {
+  const { puntaje, opciones: mejores } = buscarMejoresCoincidencias(textoNorm, opciones);
+  if (puntaje > 0) {
+    const hayPesos = mejores.some((c) => c.moneda === 'ARS');
+    const hayOtra = mejores.some((c) => c.moneda !== 'ARS');
+    if (hayPesos && hayOtra) throw new ErrorOperacion('entrada', TEXTO_CHAT_CUENTA_NO_ENCONTRADA);
+    if (!hayPesos) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
+    const ganadora = mejores.find((c) => c.moneda === 'ARS')!;
+    const ocupados = tramosNombreCompleto(textoNorm, normalizarTexto(ganadora.nombre));
+    for (const otra of opciones) {
+      if (otra.moneda === 'ARS') continue;
+      const tramos = tramosNombreCompleto(textoNorm, normalizarTexto(otra.nombre));
+      if (tramos.some((t) => !ocupados.some((o) => t.inicio < o.fin && t.fin > o.inicio))) {
+        throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
+      }
+    }
+    return ganadora;
+  }
+  return cuentaPorDefecto(opciones);
+}
+
+export function asegurarPropuestaChatEnPesos(
+  propuesta: InterpretacionChatPersonal,
+  cuentas: readonly OpcionCuentaChat[],
+): void {
+  for (const id of [propuesta.cuenta_origen_id, propuesta.cuenta_destino_id]) {
+    if (id === null) continue;
+    const cuenta = cuentas.find((c) => c.id === id);
+    if (!cuenta || cuenta.moneda !== 'ARS') {
+      throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
+    }
+  }
 }
 
 // G8 (código primero): parser determinista de lenguaje cotidiano para propuestas de chat.
@@ -199,6 +279,7 @@ export function interpretarTextoChatPersonal(
   textoOriginal: string,
   cuentas: readonly OpcionCuentaChat[],
 ): InterpretacionChatPersonal {
+  if (mencionaDolares(textoOriginal)) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
   const texto = textoOriginal.trim();
   const matchMonto = texto.match(/\$?\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/);
   const monto = matchMonto ? parsearImportePesosACentavos(matchMonto[1]) : null;
@@ -221,8 +302,8 @@ export function interpretarTextoChatPersonal(
     buscarMejorCoincidencia(textoNorm, gastos) === null;
 
   if (esPagoTarjeta) {
-    const tarjeta = buscarMejorCoincidencia(textoNorm, tarjetas) ?? tarjetas[0] ?? null;
-    const banco = buscarMejorCoincidencia(textoNorm, activos) ?? activos[0] ?? null;
+    const tarjeta = elegirCuentaChatEnPesos(textoNorm, tarjetas);
+    const banco = elegirCuentaChatEnPesos(textoNorm, activos);
     return {
       tipo_movimiento: 'pago_tarjeta',
       monto_centavos: monto.toString(),
@@ -233,7 +314,7 @@ export function interpretarTextoChatPersonal(
 
   if (esIngreso) {
     const categoria = buscarMejorCoincidencia(textoNorm, ingresos) ?? ingresos.find((i) => i.rol === 'ing_otros') ?? ingresos[0] ?? null;
-    const medio = buscarMejorCoincidencia(textoNorm, activos) ?? activos.find((a) => a.rol === 'efectivo_personal') ?? activos[0] ?? null;
+    const medio = elegirCuentaChatEnPesos(textoNorm, activos);
     return {
       tipo_movimiento: 'ingreso',
       monto_centavos: monto.toString(),
@@ -248,11 +329,7 @@ export function interpretarTextoChatPersonal(
     gastos.find((g) => normalizarTexto(g.nombre).includes('otros gastos')) ??
     gastos[0] ??
     null;
-  const medio =
-    buscarMejorCoincidencia(textoNorm, medios) ??
-    activos.find((a) => a.rol === 'efectivo_personal') ??
-    medios[0] ??
-    null;
+  const medio = elegirCuentaChatEnPesos(textoNorm, medios);
 
   return {
     tipo_movimiento: 'gasto',
@@ -270,6 +347,7 @@ export type CuentaPersonalResumen = Readonly<{
   tipo_cuenta: string | null;
   moneda: string;
   saldo_centavos: string;
+  saldo_pesos_centavos: string;
   negocio_id: string | null;
   padre_rol: string | null;
   etiqueta_saldo: string;
@@ -350,6 +428,7 @@ export type NegocioVinculadoResumen = Readonly<{
 export type ComposicionPatrimonio = Readonly<{
   filas: { nombre: string; valor_centavos: string }[];
   total_centavos: string;
+  cuentas_otra_moneda: { nombre: string; moneda: string; saldo_centavos: string; saldo_pesos_centavos: string }[];
   patrimonio_inicial_centavos: string;
   ganancias_negocios_centavos: string;
   mostrar_control: boolean;
@@ -361,6 +440,7 @@ export type CuentaRawPatrimonio = Readonly<{
   naturaleza: string;
   moneda: string;
   saldo_debe_menos_haber: string;
+  saldo_original_debe_menos_haber?: string;
 }>;
 
 export function componerPatrimonio(
@@ -368,22 +448,39 @@ export function componerPatrimonio(
   patrimonioInicialCentavos: bigint,
   gananciasNegociosCentavos: bigint,
 ): ComposicionPatrimonio {
+  const valor = (c: CuentaRawPatrimonio, saldoRaw: bigint) => {
+    const saldo = c.naturaleza === 'acreedora' ? -saldoRaw : saldoRaw;
+    return c.tipo === 'pasivo' ? -saldo : saldo;
+  };
   const filas = cuentas
     .filter((c) => (c.tipo === 'activo' || c.tipo === 'pasivo') && c.moneda === 'ARS')
-    .map((c) => {
-      const saldoRaw = BigInt(c.saldo_debe_menos_haber);
-      const saldo = c.naturaleza === 'acreedora' ? -saldoRaw : saldoRaw;
-      return { nombre: c.nombre, valor: c.tipo === 'pasivo' ? -saldo : saldo };
-    })
+    .map((c) => ({ nombre: c.nombre, valor: valor(c, BigInt(c.saldo_debe_menos_haber)) }))
     .filter((f) => f.valor !== 0n)
     .map((f) => ({ nombre: f.nombre, valor_centavos: f.valor.toString() }));
+  const cuentasOtraMoneda = cuentas
+    .filter((c) => (c.tipo === 'activo' || c.tipo === 'pasivo') && c.moneda !== 'ARS')
+    .map((c) => ({
+      nombre: c.nombre,
+      moneda: c.moneda,
+      valor: valor(c, BigInt(c.saldo_original_debe_menos_haber ?? c.saldo_debe_menos_haber)),
+      valorPesos: valor(c, BigInt(c.saldo_debe_menos_haber)),
+    }))
+    .filter((c) => c.valor !== 0n || c.valorPesos !== 0n)
+    .map((c) => ({
+      nombre: c.nombre,
+      moneda: c.moneda,
+      saldo_centavos: c.valor.toString(),
+      saldo_pesos_centavos: c.valorPesos.toString(),
+    }));
   const total = filas.reduce((suma, fila) => suma + BigInt(fila.valor_centavos), 0n);
+  const fueraDelTotal = cuentasOtraMoneda.reduce((suma, fila) => suma + BigInt(fila.saldo_pesos_centavos), 0n);
   return {
     filas,
     total_centavos: total.toString(),
+    cuentas_otra_moneda: cuentasOtraMoneda,
     patrimonio_inicial_centavos: patrimonioInicialCentavos.toString(),
     ganancias_negocios_centavos: gananciasNegociosCentavos.toString(),
-    mostrar_control: patrimonioInicialCentavos + gananciasNegociosCentavos === total,
+    mostrar_control: patrimonioInicialCentavos + gananciasNegociosCentavos === total + fueraDelTotal,
   };
 }
 
@@ -477,6 +574,7 @@ export async function consultarMisFinanzas(
       negocio_id: string | null;
       imputable: boolean;
       saldo_debe_menos_haber: string;
+      saldo_original_debe_menos_haber: string;
       gastado_mes: string;
       ingresado_mes: string;
     }>`
@@ -492,6 +590,8 @@ export async function consultarMisFinanzas(
         c.negocio_id,
         c.imputable,
         coalesce(sum(r.debe - r.haber), 0)::text as saldo_debe_menos_haber,
+        coalesce(sum(case when r.debe > 0 then coalesce(r.importe_original, r.debe)
+          else -coalesce(r.importe_original, r.haber) end), 0)::text as saldo_original_debe_menos_haber,
         coalesce(sum(case when a.fecha >= ${inicioMes}::date and a.fecha < (${inicioMes}::date + interval '1 month')::date
           then r.debe - r.haber else 0 end), 0)::text as gastado_mes,
         coalesce(sum(case when a.fecha >= ${inicioMes}::date and a.fecha < (${inicioMes}::date + interval '1 month')::date
@@ -523,6 +623,8 @@ export async function consultarMisFinanzas(
     for (const c of cuentasRaw) {
       const saldoRaw = BigInt(c.saldo_debe_menos_haber);
       const saldoSegunNaturaleza = c.naturaleza === 'acreedora' ? -saldoRaw : saldoRaw;
+      const saldoOriginalRaw = BigInt(c.saldo_original_debe_menos_haber);
+      const saldoOriginal = c.naturaleza === 'acreedora' ? -saldoOriginalRaw : saldoOriginalRaw;
       if (c.rol === 'patrimonio_inicial') patrimonioInicial = -saldoRaw;
       if (c.rol === 'ganancias_negocios') gananciasNegocios = -saldoRaw;
 
@@ -551,7 +653,9 @@ export async function consultarMisFinanzas(
         continue;
       }
 
-      const grupo = grupoDeCuentaPersonal(c);
+      const grupo = grupoDeCuentaPersonal(c)
+        ?? ((c.tipo === 'activo' || c.tipo === 'pasivo') && c.rol === null && c.moneda !== 'ARS'
+          && (saldoOriginal !== 0n || saldoSegunNaturaleza !== 0n) ? 'efectivo' : null);
       if (!grupo) continue;
       let etiquetaSaldo = 'Saldo actual';
       if (grupo === 'tarjeta') etiquetaSaldo = 'Pendiente de pago';
@@ -560,7 +664,7 @@ export async function consultarMisFinanzas(
         if (c.padre_rol === 'inversion_negocios') etiquetaSaldo = 'Lo que pusiste';
         else if (c.padre_rol === 'prestamos_a_negocios') etiquetaSaldo = 'Le prestaste';
         else etiquetaSaldo = 'Le pediste prestado';
-      }
+      } else if (c.tipo === 'pasivo') etiquetaSaldo = 'Saldo a pagar';
 
       cuentas.push({
         id: c.id,
@@ -569,7 +673,8 @@ export async function consultarMisFinanzas(
         tipo: c.tipo,
         tipo_cuenta: c.tipo_cuenta,
         moneda: c.moneda,
-        saldo_centavos: saldoSegunNaturaleza.toString(),
+        saldo_centavos: saldoOriginal.toString(),
+        saldo_pesos_centavos: saldoSegunNaturaleza.toString(),
         negocio_id: c.negocio_id,
         padre_rol: c.padre_rol,
         etiqueta_saldo: etiquetaSaldo,
@@ -676,9 +781,9 @@ export async function consultarMisFinanzas(
     `.execute(tx);
 
     const negociosVinculados: NegocioVinculadoResumen[] = negociosRaw.map((n) => {
-      const invPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'inversion_negocios')?.saldo_centavos ?? '0';
-      const presPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'prestamos_a_negocios')?.saldo_centavos ?? '0';
-      const deudaPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'deudas_con_negocios')?.saldo_centavos ?? '0';
+      const invPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'inversion_negocios')?.saldo_pesos_centavos ?? '0';
+      const presPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'prestamos_a_negocios')?.saldo_pesos_centavos ?? '0';
+      const deudaPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'deudas_con_negocios')?.saldo_pesos_centavos ?? '0';
       return {
         ...n,
         inversion_personal_centavos: invPer,
@@ -732,7 +837,7 @@ export async function listarCuentasPersonalesParaChat(
 ): Promise<OpcionCuentaChat[]> {
   return comoUsuario(usuario, async (tx) => {
     const { rows } = await sql<OpcionCuentaChat>`
-      select c.id, c.nombre, c.tipo, c.tipo_cuenta, c.rol
+      select c.id, c.nombre, c.tipo, c.tipo_cuenta, c.rol, coalesce(c.moneda, 'ARS') as moneda
       from public.cuentas c
       join public.libros l on l.id = c.libro_id
       where c.libro_id = ${libroId}::uuid

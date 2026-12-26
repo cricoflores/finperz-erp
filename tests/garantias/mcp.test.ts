@@ -130,7 +130,7 @@ function datosImportacion(contenido: string) {
 
 async function altaSujeto(nombre: string, cuit: string) {
   const { id } = await conEstado(crearSujeto(solicitud(dueno.token, '/sujetos', 'POST', {
-    nombre, tipo: 'persona_humana', cuit, condicion: 'monotributo', desde: '2026-10-01',
+    nombre, tipo: 'persona_humana', cuit, condicion: 'monotributo', categoria: 'D', desde: '2026-10-01',
   })), 201);
   const { libros } = await conEstado(verSujeto(solicitud(dueno.token, `/sujetos/${id}`), contexto(id)), 200);
   return { id, libro: libros.find(({ nombre }: { nombre: string }) => nombre === 'Negocio').id };

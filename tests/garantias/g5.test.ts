@@ -32,7 +32,7 @@ const correoDueno = `dueno-${randomUUID()}@example.com`;
 
 const cafe = {
   nombre: 'Café Ejemplo', tipo: 'persona_humana', cuit: '20123456786',
-  condicion: 'monotributo', categoria: 'A de prueba', desde: '2026-01-01',
+  condicion: 'monotributo', categoria: 'A', desde: '2026-01-01',
 };
 
 let dueno: Sesion;
@@ -64,7 +64,7 @@ beforeAll(async () => {
   const clave = randomUUID();
   ({ id: cafeId } = await conEstado(crear(solicitud(dueno.token, '/sujetos', 'POST', cafe, clave)), 201));
   expect(await conEstado(crear(solicitud(dueno.token, '/sujetos', 'POST', cafe, clave)), 201)).toEqual({ id: cafeId });
-  await conEstado(crear(solicitud(dueno.token, '/sujetos', 'POST', { ...cafe, categoria: 'Otra' }, clave)), 409);
+  await conEstado(crear(solicitud(dueno.token, '/sujetos', 'POST', { ...cafe, categoria: 'B' }, clave)), 409);
   ({ id: otroId } = await conEstado(crear(solicitud(tercero.token, '/sujetos', 'POST', {
     ...cafe, nombre: 'Otro Negocio de Prueba', cuit: '20111111112',
   })), 201));
@@ -273,7 +273,7 @@ test('el contador entra con segundo factor y sus permisos cambian con la misma s
   const detalle = await conEstado(sujeto(solicitud(contador.token, `${ruta}?fecha=2026-03-01`), contexto(cafeId)), 200);
   // Un libro por sujeto: el libro personal es otro sujeto, de la persona.
   expect(detalle.libros.map(({ nombre }: { nombre: string }) => nombre)).toEqual(['Negocio']);
-  expect(detalle.condicion_fiscal).toMatchObject({ condicion: 'monotributo', categoria: 'A de prueba' });
+  expect(detalle.condicion_fiscal).toMatchObject({ condicion: 'monotributo', categoria: 'A' });
 
   const vistaDelDueno = await conEstado(sujeto(solicitud(dueno.token, ruta), contexto(cafeId)), 200);
   const vinculada = vistaDelDueno.membresias.find(({ invitacion_id }: { invitacion_id: string }) => invitacion_id === id);
@@ -864,14 +864,16 @@ test('normaliza el CUIT y valida dígito y prefijo por la API y en SQL', async (
 test('REST identifica el campo faltante al crear un sujeto y los rechazos de negocio de Postgres', async () => {
   const alta = (datos: object) => crear(solicitud(dueno.token, '/sujetos', 'POST', datos));
   expect(await conEstado(alta({ ...cafe, condicion: undefined }), 400))
-    .toEqual({ error: 'condicion: es obligatorio.' });
+    .toEqual({ error: 'condicion: elegí monotributo, responsable_inscripto o exento.' });
+  expect(await conEstado(alta({ ...cafe, nombre: undefined }), 400))
+    .toEqual({ error: 'nombre: es obligatorio.' });
   expect(await conEstado(alta({ ...cafe, cuit: '123' }), 400))
     .toEqual({ error: 'cuit: debe tener 11 dígitos, con o sin guiones.' });
   expect(await conEstado(alta({ ...cafe, desde: '0000-01-01' }), 400))
     .toEqual({ error: 'desde: la fecha no es válida o está fuera de rango.' });
 
   expect(await conEstado(cambiarCondicion(solicitud(dueno.token, `/sujetos/${cafeId}`, 'PATCH', {
-    condicion: 'monotributo', desde: '2025-12-31',
+    condicion: 'monotributo', categoria: 'D', desde: '2025-12-31',
   }), contexto(cafeId)), 400)).toEqual({
     error: 'desde: debe ser posterior a la fecha de inicio de la condición fiscal vigente.',
   });

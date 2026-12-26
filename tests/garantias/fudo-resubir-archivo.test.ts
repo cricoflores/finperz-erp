@@ -36,7 +36,7 @@ const adelantar = (libro: string, fecha: string) => conPostgres((bd) => bd.begin
 async function crearLibro(inicio = '2026-09-16') {
   const { id: sujetoId } = await conEstado(crearSujeto(solicitud(dueno.token, '/sujetos', 'POST', {
     nombre: `Café Ejemplo 342 ${randomUUID().slice(0, 8)}`, tipo: 'persona_humana', cuit: '20123456786',
-    condicion: 'monotributo', categoria: 'A de prueba', desde: '2026-09-01',
+    condicion: 'monotributo', categoria: 'A', desde: '2026-09-01',
   })), 201);
   const { libros } = await conEstado(verSujeto(solicitud(dueno.token, `/sujetos/${sujetoId}`), contexto(sujetoId)), 200) as {
     libros: { id: string; nombre: string }[];
