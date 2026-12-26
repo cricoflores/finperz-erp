@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.12';
+export const VERSION_ACTUAL = '0.0.13';
 
 export type VersionConCambios = {
   version: string;
@@ -11,6 +11,15 @@ export type VersionConCambios = {
 export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
   {
     version: VERSION_ACTUAL,
+    fecha: '25/12/2026',
+    cambios: [
+      'En Cierre del mes, la persona dueña ya puede descartar un cierre preparado que todavía no se aprobó, aunque falte el stock inicial o haya un mes anterior pendiente.',
+      'No se toca ningún movimiento ni el stock: el mes sigue abierto y se muestran los otros meses preparados.',
+      'Queda registrado quién descartó, cuándo, el libro y el mes, y quién había preparado el pedido.',
+    ],
+  },
+  {
+    version: '0.0.12',
     fecha: '25/12/2026',
     cambios: [
       'En Mis finanzas ves la inversión del negocio antes y después, con la fecha del ajuste, y confirmás vos antes de registrar nada.',
@@ -34,15 +43,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
       'Configuración suma «Inicio del libro»: podés adelantar la fecha de inicio del negocio, volver a cargar los saldos y revisar el cambio antes de confirmar.',
       'Avisa si faltan datos o hay un bloqueo y, si se corta la conexión, reintentar no duplica el cambio.',
       'En las ventas de Fudo, las propinas con efectivo, tarjeta, delivery, transferencia o banco se informan aparte y ya no frenan la confirmación del día; las de Mercado Pago siguen pidiendo revisión.',
-    ],
-  },
-  {
-    version: '0.0.9',
-    fecha: '25/12/2026',
-    cambios: [
-      '«Medios de pago» ahora se llama «Configuración de Fudo» y la dirección anterior sigue llevando a la misma pantalla.',
-      'Los medios que faltan asignar aparecen primero, con cuántas ventas y cuántos días frenan en la bandeja.',
-      'La guía de destino te orienta según el tipo de cuenta y avisa si una billetera apunta a la cuenta disponible en vez de la cuenta a cobrar.',
     ],
   },
 ];

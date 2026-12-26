@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ActorOperacion } from '@finperz/motor';
 import { expect, test } from 'vitest';
 
-import { operarEnApp } from './operaciones';
+import { herramientasMcp, operarEnApp } from './operaciones';
 
 const id = randomUUID();
 const actor: ActorOperacion = {
@@ -17,4 +17,8 @@ test.each([
   [{ libro_id: id, mes: '2026-01', resultado_control: 'ok', canal: 'mcp' }, id, 'canal: no se admite este campo.'],
 ])('la app identifica el error de entrada (%s)', (datos, clave, mensaje) => {
   expect(() => operarEnApp(actor, 'preparar_cierre', datos, clave)).toThrow(mensaje);
+});
+
+test('descartar un cierre preparado no se expone al asistente por MCP', () => {
+  expect(Object.keys(herramientasMcp)).not.toContain('descartar_cierre_preparado');
 });
