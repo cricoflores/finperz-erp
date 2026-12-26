@@ -171,7 +171,8 @@ const AJUSTAR = 'finperz_privado.ajustar_mis_finanzas(uuid,text[],text,text)';
 const AJUSTE_ABRIR = "v_mis_finanzas := finperz_privado.ajustar_mis_finanzas(p_libro, array['inversion_negocios', 'prestamos_a_negocios', 'deudas_con_negocios'], null, p_canal);";
 const VERIFICAR = 'finperz_privado.verificar_espejo_ajustado()';
 const REVISAR = 'finperz_privado.revisar_espejo(uuid,text[])';
-const SIN_ENTRAR = 'finperz_privado.espejo_sin_entrar(uuid,uuid,text)';
+const DESCALCES = 'finperz_privado.descalces_del_titular(uuid)';
+const ESPERADO = 'finperz_privado.saldo_espejo_esperado(uuid,text)';
 const PISO = 'finperz_privado.exigir_piso_del_titular(uuid)';
 const AJUSTE_STOCK = "perform finperz_privado.ajustar_mis_finanzas(p_libro, array['inversion_negocios'], 'el stock inicial', p_canal);";
 const AJUSTE = /'mis_finanzas', finperz_privado\.ajustar_mis_finanzas\([\s\S]*?p_canal\)/;
@@ -367,10 +368,10 @@ test('bloquea sin escribir nada si la inversión ya no coincidía antes', async 
     await descalzar(tx, base, m);
     await rechaza(tx, base, cambio, 'espejo_descalzado',
       'Lo que figura en «Mis finanzas» ya no coincidía con este negocio. Revisá la inversión y los préstamos entre los dos antes de cambiar los saldos iniciales.');
-  }, (tx) => cambiar(tx, REVISAR, 'when bool_or(e.saldo <> e.esperado and', 'when bool_or(false and'), /instead of rejecting/);
+  }, (tx) => cambiar(tx, REVISAR, 'when bool_or(e.saldo <> e.esperado) then', 'when false then'), /instead of rejecting/);
 }, 60_000);
 
-test('«Mis finanzas» activada antes de abrir: la inversión que nunca entró se ajusta entera; con algún movimiento sin coincidir, bloquea', async () => {
+test('«Mis finanzas» activada antes de abrir: lo que nunca entró se confirma primero y después sigue; con algún movimiento sin coincidir, bloquea', async () => {
   const mensaje = 'Lo que figura en «Mis finanzas» ya no coincidía con este negocio. Revisá la inversión y los préstamos entre los dos antes de cambiar los saldos iniciales.';
   const n = await negocio({ apertura: null, stock: DESPUES });
   const con = (b: typeof aperturaVieja | typeof cambio) => ({ ...b, otras: [...b.otras, { cuenta_codigo: DEUDA, centavos: $(40_000) }] });
@@ -381,31 +382,42 @@ test('«Mis finanzas» activada antes de abrir: la inversión que nunca entró s
     expect(await tx`select 1 from public.renglones where cuenta_id in (${m.inversion}, ${m.prestamo}, ${m.deuda})`).toEqual([]);
     return m;
   };
-  // Adelantar el inicio: entran la inversión y el préstamo completos, y la vista previa lo dice antes.
+  const confirmar = async (tx: Bd) => {
+    await comoUsuarioSQL(tx, n.sesion.id, { actor_tipo: 'persona', canal: 'app' });
+    const [{ huella }] = await tx<{ huella: string }[]>`select public.consultar_descalce_espejo(${n.libro}::uuid)->>'huella' as huella`;
+    await tx`reset role`;
+    expect(await pedir(tx, n, 'corregir_descalce_espejo', { libro_id: n.libro, huella })).toMatchObject({ estado: 'corregido' });
+  };
+  const PENDIENTE = 'espejo_pendiente_confirmar', pendientes = 'Antes de cambiar el inicio, confirmá tu inversión y tu préstamo pendientes en Mis finanzas.';
+  // Adelantar el inicio: primero frena; con la inversión y el préstamo confirmados, entra solo lo que cambia.
   const adelanta = async (tx: Bd) => {
     const m = await preparar(tx);
-    const esperado = [
-      { concepto: 'inversión', antes_centavos: '0', despues_centavos: $(327_000), fecha: NUEVA },
-      { concepto: 'préstamo', antes_centavos: '0', despues_centavos: $(40_000), fecha: NUEVA }];
+    await rechaza(tx, n, con(cambio), PENDIENTE, pendientes);
+    await confirmar(tx);
+    expect([await saldo(tx, m.inversion), await saldo(tx, m.prestamo)]).toEqual([344_000, 40_000]);
+    const esperado = [{ concepto: 'inversión', antes_centavos: $(344_000), despues_centavos: $(327_000), fecha: VIEJA }];
     expect(await ver(tx, n, con(cambio))).toMatchObject({ puede_confirmar: true, bloqueos: [], mis_finanzas: esperado });
     expect((await adelantar(tx, n, con(cambio))).mis_finanzas).toMatchObject(esperado);
     expect(await Promise.all([m.inversion, m.prestamo, m.efectivo, m.banco].map((c) => saldo(tx, c)))).toEqual([327_000, 40_000, 100_000, 80_000]);
   };
-  const literal = (tx: Bd) => cambiar(tx, SIN_ENTRAR, 'select not exists', 'select false and not exists');
-  await falsoSinProteccion(adelanta, literal, /to match object \{ puede_confirmar: true/);
+  const literal = (tx: Bd) => cambiar(tx, REVISAR, "(d.v->>'puede_corregir')::boolean", 'false');
+  await falsoSinProteccion(adelanta, literal, /to match object/);
   // Cargar el stock que quedó para después.
   await falsoSinProteccion(async (tx) => {
     const m = await preparar(tx);
+    await expect(tx.savepoint((sp) => cargarStock(sp, n))).rejects.toMatchObject({ code: 'FZ409', constraint_name: PENDIENTE });
+    await confirmar(tx);
     await cargarStock(tx, n);
     expect(await saldo(tx, m.inversion)).toBe(379_000);
     expect(await saldo(tx, n.cuenta(CAPITAL))).toBe(379_000);
-  }, literal, /ya no coincidía/);
+  }, literal, /to match object/);
 
   const bloquea = async (tx: Bd) => {
     await rechaza(tx, n, con(cambio), 'espejo_descalzado', mensaje);
     await expect(tx.savepoint((sp) => cargarStock(sp, n))).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'espejo_descalzado' });
   };
-  // Un movimiento en la cuenta, aunque esté revertido y el saldo sea cero.
+  const sinImporte = (tx: Bd) => cambiar(tx, DESCALCES, 'e.diferencia = e.abierto and', '');
+  // Un movimiento en la cuenta, aunque esté compensado y el saldo sea cero.
   await falsoSinProteccion(async (tx) => {
     const m = await preparar(tx);
     await descalzar(tx, n, m);
@@ -413,7 +425,7 @@ test('«Mis finanzas» activada antes de abrir: la inversión que nunca entró s
     await descalzar(tx, n, m, true);
     expect(await saldo(tx, m.inversion)).toBe(0);
     await bloquea(tx);
-  }, (tx) => cambiar(tx, SIN_ENTRAR, 'where cuenta_id = p_cuenta)', 'where false)'), /instead of rejecting/);
+  }, (tx) => cambiar(tx, DESCALCES, "e.diferencia = e.abierto and e.iniciales = 0 then 'A'", "e.diferencia = e.abierto then 'A'"), /to match object/);
   // Un aporte asentado a mano en el negocio, que nunca pasó por el libro personal: el ajuste lo taparía.
   const aMano = (tx: Bd, debe: string, haber: string) => pedir(tx, n, 'registrar_asiento', { libro_id: n.libro, fecha: '2026-09-18', tipo: 'manual', motivo: 'Aporte a mano inventado',
     renglones: [{ cuenta_id: n.cuenta(debe), debe: $(10_000) }, { cuenta_id: n.cuenta(haber), haber: $(10_000) }] });
@@ -422,10 +434,10 @@ test('«Mis finanzas» activada antes de abrir: la inversión que nunca entró s
       await preparar(tx);
       const { id } = await aMano(tx, CAJA, rol);
       await rechaza(tx, n, con(cambio), 'espejo_descalzado', mensaje);
-      // Revertido ya no falta nada.
+      // Revertido, solo falta confirmar la apertura.
       await pedir(tx, n, 'revertir_asiento', { asiento_id: id, motivo: 'Reversa inventada' });
-      expect(await ver(tx, n, con(cambio))).toMatchObject({ puede_confirmar: true });
-    }, (tx) => cambiar(tx, SIN_ENTRAR, "and a.tipo <> 'apertura'", 'and false'), /instead of rejecting/);
+      await rechaza(tx, n, con(cambio), PENDIENTE, pendientes);
+    }, sinImporte, /to match object/);
   }
   const prestamos = (b: typeof aperturaVieja | typeof cambio) => ({ ...con(b), otras: [...con(b).otras, { cuenta_codigo: PRESTADO, centavos: $(15_000) }] });
   // Lo mismo del otro lado: un préstamo del negocio al titular asentado a mano, con la deuda todavía sin entrar.
@@ -435,32 +447,37 @@ test('«Mis finanzas» activada antes de abrir: la inversión que nunca entró s
     await aMano(tx, PRESTADO, CAJA);
     expect([await saldo(tx, n.cuenta(PRESTADO)), await saldo(tx, m.deuda)]).toEqual([25_000, 0]);
     await rechaza(tx, n, prestamos(cambio), 'espejo_descalzado', mensaje);
-  }, (tx) => cambiar(tx, SIN_ENTRAR, "else 'socios' end", "else 'deudas_socios' end"), /instead of rejecting/);
+  }, sinImporte, /to match object/);
   // El stock cargado antes de que existiera el ajuste es parte de los saldos iniciales, no un movimiento que falte.
   await falsoSinProteccion(async (tx) => {
     const m = await preparar(tx);
-    const actuales = await tx<{ def: string }[]>`select pg_get_functiondef(f::regprocedure) as def from unnest(array[${GUARDAR_STOCK}, ${VERIFICAR}]) f`;
+    const actuales = await tx<{ def: string }[]>`select pg_get_functiondef(f::regprocedure) as def from unnest(array[${GUARDAR_STOCK}, ${VERIFICAR}, ${REVISAR}]) f`;
+    await cambiar(tx, REVISAR, 'when bool_or(e.saldo <> e.esperado) then', 'when false then');
     await cambiar(tx, GUARDAR_STOCK, AJUSTE_STOCK, '');
     await cambiar(tx, VERIFICAR, 'if v_espejo.saldo <> v_espejo.esperado then', 'if false then');
     await cargarStock(tx, n);
     for (const { def } of actuales) await tx.unsafe(def);
     expect(await saldo(tx, n.cuenta(CAPITAL))).toBe(379_000);
     expect(await tx`select 1 from public.renglones where cuenta_id = ${m.inversion}`).toEqual([]);
-    expect((await ver(tx, n, con(cambio))).bloqueos.map((b) => b.codigo)).toEqual([]);
+    await rechaza(tx, n, con(cambio), PENDIENTE, pendientes);
+    await confirmar(tx);
+    expect(await saldo(tx, m.inversion)).toBe(379_000);
     await adelantar(tx, n, con(cambio));
     expect(await saldo(tx, m.inversion)).toBe(327_000);
-  }, (tx) => cambiar(tx, SIN_ENTRAR, 'and a.apertura_complementada_id is null', ''), /espejo_descalzado/);
-  // Cuenta por cuenta: los dos préstamos entran aunque no cambien, cada uno de su lado contra Patrimonio inicial.
+  }, (tx) => cambiar(tx, DESCALCES, "a.tipo in ('apertura', 'complemento_apertura')", "a.tipo = 'apertura'"), /to match object/);
+  // Cuenta por cuenta: los dos préstamos entran al confirmar, cada uno de su lado contra Patrimonio inicial, y el cambio no los repite.
   await enTransaccionDePrueba(async (tx) => {
     const m = await personal(tx, n);
     await abrirSinAjuste(tx, n, prestamos(aperturaVieja));
+    await confirmar(tx);
+    expect(await Promise.all([m.inversion, m.prestamo, m.deuda].map((c) => saldo(tx, c)))).toEqual([359_000, 40_000, 15_000]);
     await adelantar(tx, n, prestamos(cambio));
-    expect((await ajustes(tx, m)).map((a) => a.renglones)).toEqual([
-      [[m.inversion, 342_000, 0], [m.patrimonio, 0, 342_000]], [[m.prestamo, 40_000, 0], [m.patrimonio, 0, 40_000]], [[m.patrimonio, 15_000, 0], [m.deuda, 0, 15_000]]]);
+    expect((await ajustes(tx, m)).map((a) => a.renglones)).toEqual([[[m.patrimonio, 17_000, 0], [m.inversion, 0, 17_000]]]);
   });
   // Si el capital nuevo es negativo, la inversión queda en cero y no bloquea.
   await enTransaccionDePrueba(async (tx) => {
     const m = await preparar(tx);
+    await confirmar(tx);
     await adelantar(tx, n, con({ ...cambio, otras: [...cambio.otras.slice(0, 2), { cuenta_codigo: PROVEEDORES, centavos: $(900_000) }] }));
     expect([await saldo(tx, m.inversion), await saldo(tx, m.prestamo)]).toEqual([0, 40_000]);
   });
@@ -473,6 +490,8 @@ test('«Mis finanzas» activada antes de abrir: la inversión que nunca entró s
       values (${n.sujeto}, ${contador.sesion.id}, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])`;
     await cargar('aporte', 25_000);
     await cargar('retiro', 5_000, devolucion(5_000));
+    await confirmar(tx);
+    expect(await saldo(tx, m.inversion)).toBe(344_000);
     await adelantar(tx, n, con(cambio));
     expect(await saldo(tx, m.inversion)).toBe(327_000);
     const pendientes = await tx<{ id: string }[]>`select id from public.propuestas_personales where libro_id = ${m.libro} and estado = 'pendiente' order by monto_centavos desc`;
@@ -481,7 +500,7 @@ test('«Mis finanzas» activada antes de abrir: la inversión que nunca entró s
       cuenta_personal_id: m.efectivo, ...(i === 1 ? { monto_ganancia_centavos: '0', monto_devolucion_centavos: $(5_000) } : {}) });
     // 327.000 + 25.000 − 5.000, y el efectivo se mueve una sola vez por cada uno.
     expect([await saldo(tx, m.inversion), await saldo(tx, m.efectivo)]).toEqual([347_000, 80_000]);
-  }, (tx) => cambiar(tx, SIN_ENTRAR, 'where ov.asiento_negocio_id = a.id', 'where false'), /ya no coincidía/);
+  }, (tx) => cambiar(tx, ESPERADO, "and ov.tipo = 'aporte'", 'and false'), /sin explicación/);
 }, 90_000);
 
 test('bloquea si la inversión queda negativa en total o en alguna fecha: un aporte posterior no la tapa', async () => {
@@ -960,7 +979,7 @@ test('abrir se frena si la cuenta del negocio en «Mis finanzas» ya tenía una 
     const antes = await foto(tx, cerrado);
     await expect(tx.savepoint((sp) => abrir(sp, cerrado, con384))).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'espejo_con_carga_previa' });
     expect(await foto(tx, cerrado)).toEqual(antes);
-  }, (tx) => cambiar(tx, REVISAR, 'when bool_or(e.saldo <> e.esperado and', 'when bool_or(false and'), /^promise resolved .* instead of rejecting$/);
+  }, (tx) => cambiar(tx, REVISAR, 'when bool_or(e.saldo <> e.esperado) then', 'when false then'), /^promise resolved .* instead of rejecting$/);
 }, 60_000);
 
 test('dos negocios del mismo titular abiertos a la vez: uno espera al otro, abren los dos y cada saldo coincide', async () => {
