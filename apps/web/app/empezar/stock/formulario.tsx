@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState, useState, type FormEvent } from 'react';
+import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from 'react';
 import { CamposActivos } from '../../campos-activos';
 import { formatearCentavos } from '../../formato-dinero';
 import { Errores, Opciones } from '../controles';
@@ -27,6 +27,8 @@ export function FormularioStock({
   faltanDatosFiscales: boolean; rutaFiscal: string; rutaMapa: string; libroAbierto: boolean; sujetoId: string | null; claveInicial: string;
 }) {
   const [estado, enviar, pendiente] = useActionState<EstadoStock, FormData>(guardarStock, {});
+  const enviandoRef = useRef(false);
+  useEffect(() => { if (!pendiente) enviandoRef.current = false; }, [pendiente]);
   const [modo, setModo] = useState<Modo>(modoInicial);
   const [filas, setFilas] = useState<Fila[]>(() => (itemsIniciales.length > 0 ? itemsIniciales : [
     { insumo: '', unidad: 'u' as UnidadStock, cantidad: '', costo: '' },
@@ -84,6 +86,8 @@ export function FormularioStock({
   }
 
   function alEnviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (pendiente || enviandoRef.current) return;
     const errores: string[] = [];
     if (modo === 'detalle') {
       if (filas.length === 0) errores.push('Agregá al menos un insumo.');
@@ -103,15 +107,17 @@ export function FormularioStock({
     }
     const unicos = [...new Set(errores)];
     if (unicos.length > 0) {
-      evento.preventDefault();
       setErroresLocales(unicos.filter((mensaje) => !(hayCantidadInvalida && mensaje === MENSAJE_CANTIDADES)));
       return;
     }
     setErroresLocales([]);
+    const datosFormulario = new FormData(evento.currentTarget);
+    enviandoRef.current = true;
+    startTransition(() => enviar(datosFormulario));
   }
 
   return (
-    <form className="formulario" action={enviar} onSubmit={alEnviar} aria-busy={pendiente} noValidate>
+    <form className="formulario" onSubmit={alEnviar} aria-busy={pendiente} noValidate>
       <CamposActivos>
       <input type="hidden" name="clave_idempotencia" value={clave} />
       <input type="hidden" name="datos" value={JSON.stringify(armarDatos())} />
