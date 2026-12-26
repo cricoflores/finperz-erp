@@ -60,6 +60,8 @@ const operacionesMcp = {
   }), (actor, { periodo_id, ...d }, clave) => aprobarCierre(actor, clave, periodo_id, d), true),
   cambiar_llave_ia: operacion(z.strictObject({ ...libro, modo: z.enum(['modo_aprobacion', 'reglas_aprobadas']) }),
     (actor, d, clave) => ejecutarComando(actor, 'cambiar_llave_ia', clave, d), true),
+  configurar_propinas: operacion(z.strictObject({ ...libro, activar: z.boolean() }),
+    (actor, d, clave) => ejecutarComando(actor, 'configurar_propinas', clave, d), true),
   corregir_propuesta: operacion(z.strictObject({
     propuesta_id: id,
     contrapartida_id: id.optional(),
@@ -305,6 +307,7 @@ export const herramientasMcp = {
   confirmar_propuestas: 'Confirmá propuestas que salgan de reglas aprobadas, si el libro lo permite.',
   aprobar_cierre: 'La aprobación del cierre está reservada a una persona.',
   cambiar_llave_ia: 'El cambio de la llave está reservado a la persona dueña del sujeto.',
+  configurar_propinas: 'Activá o desactivá las propinas de la empresa. Está reservado a la persona dueña del libro.',
   corregir_propuesta: 'Las correcciones y la aprobación de reglas están reservadas a personas.',
   registrar_asiento: 'El registro manual de asientos está reservado a personas.',
   editar_asiento: 'Consultá el rechazo que protege un asiento registrado al intentar editarlo.',
