@@ -1,0 +1,13 @@
+diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
+index 097b3b7..5721a70 100644
+--- a/packages/motor/src/mis-finanzas.ts
++++ b/packages/motor/src/mis-finanzas.ts
+@@ -244,2 +244,3 @@ function elegirCuentaChatEnPesos(
+   const { puntaje, opciones: mejores } = buscarMejoresCoincidencias(textoNorm, opciones);
++  if (puntaje > 0) return buscarMejorCoincidencia(textoNorm, opciones);
+   if (puntaje > 0) {
+@@ -260,3 +261,3 @@ function elegirCuentaChatEnPesos(
+   }
+-  return cuentaPorDefecto(opciones);
++  return opciones[0] ?? null;
+ }

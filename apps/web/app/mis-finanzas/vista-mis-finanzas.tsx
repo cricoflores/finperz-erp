@@ -44,6 +44,10 @@ function centavosATextoPesos(centavos: string | null): string {
   return resto === 0n ? enteros.toString() : `${enteros},${resto.toString().padStart(2, '0')}`;
 }
 
+function formatearCuenta(centavos: string, moneda: string): string {
+  return formatearCentavos(centavos, { moneda }).replace('USD', 'US$');
+}
+
 function segmentosBarra(porcentaje: number | null, excedido: boolean) {
   const llenos = porcentaje === null ? 0 : Math.min(10, Math.round(porcentaje / 10));
   return Array.from({ length: 10 }, (_, idx) => {
@@ -115,9 +119,9 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
 
   const libroId = estado.libro_id ?? '';
   const hoy = hoyArgentino();
-  const cuentasMedios = estado.cuentas.filter((c) => c.grupo !== 'negocio');
-  const cuentasActivasPlata = estado.cuentas.filter((c) => c.tipo === 'activo' && c.grupo !== 'negocio');
-  const tarjetas = estado.cuentas.filter((c) => c.grupo === 'tarjeta');
+  const cuentasMedios = estado.cuentas.filter((c) => c.grupo !== 'negocio' && c.moneda === 'ARS');
+  const cuentasActivasPlata = estado.cuentas.filter((c) => c.tipo === 'activo' && c.grupo !== 'negocio' && c.moneda === 'ARS');
+  const tarjetas = estado.cuentas.filter((c) => c.grupo === 'tarjeta' && c.moneda === 'ARS');
 
   return (
     <div>
@@ -217,6 +221,7 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
             Indicá con cuánta plata arrancás hoy en tus cuentas y cuánto tenés pendiente en tarjetas o préstamos.
             Las cuentas que dejés vacías arrancan en $ 0.
           </p>
+          <p className="ayuda">Los saldos iniciales se cargan en pesos: las cuentas en dólares no se ofrecen acá.</p>
           <form className="formulario" action={enviarSaldos} aria-busy={pendSaldos}>
             <input type="hidden" name="libro_id" value={libroId} />
             <input type="hidden" name="clave" value={claveSaldos} />
@@ -247,6 +252,7 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
       {panel === 'manual' && (
         <section className="mf-panel" aria-label="Cargar movimiento a mano">
           <h2 className="subtitulo">Cargar movimiento</h2>
+          <p className="ayuda">Los movimientos se cargan en pesos: las cuentas en dólares no se ofrecen acá.</p>
           <form className="formulario" action={enviarMov} aria-busy={pendMov}>
             <input type="hidden" name="libro_id" value={libroId} />
             <input type="hidden" name="clave" value={claveMov} />
@@ -378,6 +384,9 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
           <h2 className="subtitulo">Cargar por chat</h2>
           <p className="ayuda">
             Escribí qué pasó en tus palabras. Preparamos una propuesta y no guardamos nada hasta que la confirmes.
+          </p>
+          <p className="ayuda">
+            El chat de «Mis finanzas» trabaja solo en pesos: si mencionás dólares o una cuenta en dólares, te avisa y no arma ninguna propuesta.
           </p>
           <form className="formulario" action={enviarChat} aria-busy={pendChat}>
             <input type="hidden" name="libro_id" value={libroId} />
@@ -528,8 +537,11 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
                   <p className="etiqueta">/ {textoTarjeta} :</p>
                   <h3>{cta.nombre}</h3>
                   <p className={cta.grupo === 'tarjeta' && saldo > 0n ? 'mf-monto mf-monto--negativo' : 'mf-monto'}>
-                    {formatearCentavos(cta.saldo_centavos, { moneda: cta.moneda })}
+                    {formatearCuenta(cta.saldo_centavos, cta.moneda)}
                   </p>
+                  {cta.moneda !== 'ARS' && (
+                    <p className="mf-monto-pesos">{formatearCentavos(cta.saldo_pesos_centavos)} al cargar</p>
+                  )}
                 </article>
               );
             })}

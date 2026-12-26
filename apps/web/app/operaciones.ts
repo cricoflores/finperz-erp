@@ -373,7 +373,7 @@ export const herramientasMcp = {
   crear_categoria_gasto_personal: 'Crear una categoría de gasto personal está reservado a la persona titular.',
   fijar_presupuesto_personal: 'Fijar el presupuesto mensual de una categoría está reservado a la persona titular.',
   registrar_movimiento_personal: 'Registrar movimientos personales está reservado a la persona titular.',
-  proponer_movimiento_personal_chat: 'Proponé un movimiento personal a partir de un texto cotidiano para que la persona lo confirme.',
+  proponer_movimiento_personal_chat: 'Proponé un movimiento personal en pesos a partir de un texto cotidiano para que la persona lo confirme. Por chat solo se aceptan movimientos y cuentas en pesos.',
   confirmar_propuesta_personal: 'Confirmar una propuesta de Mis finanzas está reservado a la persona titular.',
   descartar_propuesta_personal: 'Descartar una propuesta de Mis finanzas está reservado a la persona titular.',
   registrar_operacion_vinculada: 'Registrar aportes, retiros o préstamos entre el negocio y Mis finanzas está reservado a personas.',
@@ -409,6 +409,8 @@ const operacionesApp = {
     (actor, d, clave) => renombrarAgente(actor, clave, d), true),
   adelantar_fecha_arranque: operacion(datosAdelantarInicio,
     (actor, d, clave) => ejecutarComando(actor, 'adelantar_fecha_arranque', clave, d), true),
+  cargar_condicion_fiscal_anterior: operacion(z.object({}).passthrough(),
+    (actor, d, clave) => ejecutarComando(actor, 'cargar_condicion_fiscal_anterior', clave, d), true),
 };
 
 export function operarEnApp(actor: ActorOperacion, nombre: string, datos: unknown, clave: unknown) {

@@ -40,7 +40,7 @@ const cuentas = new Map<string, string>();
 
 async function crearNegocio(sesion: Sesion, nombre: string, cuit: string, desde = '2026-01-01') {
   const { id: sujetoId } = await conEstado(crearSujeto(solicitud(sesion.token, '/sujetos', 'POST', {
-    nombre, tipo: 'persona_humana', cuit, condicion: 'monotributo', categoria: 'A de prueba', desde,
+    nombre, tipo: 'persona_humana', cuit, condicion: 'monotributo', categoria: 'A', desde,
   })), 201);
   const detalle = await conEstado(verSujeto(solicitud(sesion.token, `/sujetos/${sujetoId}`), contexto(sujetoId)), 200) as {
     libros: { id: string; nombre: string }[];

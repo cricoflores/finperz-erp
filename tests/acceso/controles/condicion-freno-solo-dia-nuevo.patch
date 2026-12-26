@@ -1,0 +1,13 @@
+diff --git a/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx b/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx
+index 5723e32..1c006ec 100644
+--- a/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx
++++ b/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx
+@@ -14,7 +14,7 @@ const FRENO_RI = 'No se puede adelantar el inicio: en alguno de los días que su
+ const FRENO_NO_RECONOCIDA = 'No se puede adelantar el inicio: en alguno de los días que sumás hay una condición fiscal que el sistema no reconoce.';
+ // Mismo rango que el servidor: frena cualquier día entre la fecha nueva y el inicio actual, no solo el día nuevo.
+ export function frenoFiscal(historia: Tramo[], fecha: string, fechaActual: string) {
+-  const frenan = historia.filter((t) => !['monotributo', 'exento'].includes(t.condicion) && t.desde < fechaActual && (t.hasta === null || t.hasta > fecha));
++  const frenan = historia.filter((t) => !['monotributo', 'exento'].includes(t.condicion) && cubre(t, fecha) && t.desde < fechaActual);
+   return !frenan.length ? null : frenan.some((t) => t.condicion === 'responsable_inscripto') ? FRENO_RI : FRENO_NO_RECONOCIDA;
+ }
+ const nombreDe = (t: { condicion: string }) => CONDICIONES[t.condicion] ?? t.condicion.charAt(0).toUpperCase() + t.condicion.slice(1);
