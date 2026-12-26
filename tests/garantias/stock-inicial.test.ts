@@ -193,7 +193,7 @@ test('D.4 · confirmar que no había mercadería quita el pendiente sin un asien
   await conEstado(aprobar(n, await pedirCierre(n)), 200);
 });
 
-test('tablero del cuestionario · permite diferir con datos fiscales pendientes y exige la condición para valuar', async () => {
+test('tablero del cuestionario · permite diferir con datos fiscales pendientes y valúa sin condición por el total', async () => {
   const persona = await iniciar();
   await conEstado(vos(solicitud(persona.token, '/cuestionario/vos', 'POST', { nombre: 'Titular Ejemplo' })), 200);
   await conEstado(finanzas(solicitud(persona.token, '/cuestionario/finanzas', 'POST', { lleva_finanzas_personales: false })), 200);
@@ -201,8 +201,8 @@ test('tablero del cuestionario · permite diferir con datos fiscales pendientes 
     nombre: 'Café Ejemplo', lleva_negocio: true, tipo_negocio: 'gastronomia', forma: 'persona_humana', datos_fiscales: 'despues',
   })), 200);
   const n = { persona, libro, sujetoId, cuentas: new Map<string, string>() };
-  await conEstado(registrarStock(n, total), 409);
-  expect(await conEstado(registrarStock(n, pendiente), 200)).toMatchObject({ criterio_valuacion: null });
+  expect(await conEstado(registrarStock(n, total), 200)).toMatchObject({ criterio_valuacion: 'ultimo_costo_con_iva' });
+  expect(await conEstado(registrarStock(n, pendiente), 200)).toMatchObject({ criterio_valuacion: 'ultimo_costo_con_iva' });
   expect((await conEstado(consultarCuestionario(solicitud(persona.token, '/cuestionario')), 200)).pendientes)
     .toContainEqual({ codigo: 'stock_inicial', texto: 'Falta el stock inicial' });
   await conEstado(fiscal(solicitud(persona.token, `/sujetos/${sujetoId}/datos-fiscales`, 'PUT', {

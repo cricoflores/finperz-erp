@@ -378,7 +378,7 @@ test('condición fiscal: el cambio de vigencia no toca las cuentas y después pe
     select id, activa from public.cuentas where libro_id = ${libro} order by id`);
   expect(antes.find((c) => c.id === iva)?.activa).toBe(false);
   await conEstado(cambiarFiscalApi(solicitud(dueno.token, `/sujetos/${sujeto}`, 'PATCH', {
-    condicion: 'exento', desde: '2026-02-01',
+    condicion: 'responsable_inscripto', desde: '2026-02-01',
   }), contexto(sujeto)), 200);
   expect(await conPostgres((bd) => bd<{ id: string; activa: boolean }[]>`
     select id, activa from public.cuentas where libro_id = ${libro} order by id`)).toEqual(antes);
