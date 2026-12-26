@@ -773,6 +773,7 @@ test('negocio adicional pendiente: con saldo o propina pendiente, responder «No
       select l.sujeto_id, l.id as libro_id from public.libros l
       join public.estructuras_negocio e on e.sujeto_id = l.sujeto_id
       where e.cuestionario_id = ${persona.id} and not e.negocio_configurado limit 1`);
+    await conPostgres((bd) => bd`update public.libros set fecha_arranque = '2026-12-01' where id = ${sec.libro_id}`);
     return { persona, sujeto: sec.sujeto_id, libro: sec.libro_id };
   };
   const foto = (s: { persona: Sesion; sujeto: string; libro: string }) => conPostgres(async (bd) => {
