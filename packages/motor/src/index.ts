@@ -3768,7 +3768,8 @@ export function consultarFrenosFudo(usuario: ActorOperacion, libro: string, mes:
   return comoUsuario(usuario, async (tx) => (await sql<{ frenos: FrenosFudo }>`
     with ${ventasFudoPendientes(libroId, primero, sql`${primero}::date + interval '1 month'`)},
     en_grupo as materialized (
-      select (v->>'id')::uuid as id from jsonb_array_elements(public.consultar_propinas_fudo(${libroId}::uuid)->'ventas') v
+      select (v->>'id')::uuid as id from (select coalesce(array_agg(id), '{}'::uuid[]) as ids from frenan) f
+        cross join lateral jsonb_array_elements(public.consultar_propinas_fudo(${libroId}::uuid, f.ids)->'ventas') v
     ),
     billeteras as (
       select id, cuenta_acreditar_id as cuenta_id from public.billeteras_mp where libro_id = ${libroId}::uuid
@@ -3794,7 +3795,7 @@ export function consultarFrenosFudo(usuario: ActorOperacion, libro: string, mes:
         'grupo_centavos', (select coalesce(sum(v.propina), 0)::text from ventas v where v.id in (select id from en_grupo)),
         'aparte', ${propinas(sql`select id from frenan except select id from en_grupo`)},
         'informadas', (select coalesce(jsonb_agg(to_jsonb(i) order by i.medio), '[]') from (
-          select v.medio, count(*) as cantidad, sum(v.propina)::text as propinas_centavos from ventas v
+          select v.medio, count(*) as cantidad, sum(case when v.neto < 0 then -v.propina else v.propina end)::text as propinas_centavos from ventas v
           where v.propina > 0 and not v.revisada and not v.en_revision and v.medio_estado = 'asignado' and v.id not in (select id from frenan)
           group by v.medio) i))) as frenos
   `.execute(tx)).rows[0].frenos).catch(errorDeLote);

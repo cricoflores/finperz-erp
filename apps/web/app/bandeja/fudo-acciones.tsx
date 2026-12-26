@@ -127,6 +127,7 @@ export function PropinasGrupo({ libroId, grupo, total, volver, puedeResolver }: 
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const clave = useRef({ firma: '', valor: '' });
+  const refrescada = useRef(''); // La selección que ya pidió la lista nueva: no se insiste con la misma.
   const presentes = new Set(marcadas);
   const elegidas = grupo.filter((p) => presentes.has(p.id));
   const ids = elegidas.map((p) => p.id).join(',');
@@ -143,11 +144,14 @@ export function PropinasGrupo({ libroId, grupo, total, volver, puedeResolver }: 
     let vigente = true;
     totalesPropinasFudo(libroId, ids.split(',')).then((r) => {
       if (!vigente) return;
-      if (r.ok) setTotales({ ids, propinas_centavos: r.propinas_centavos, huella: r.huella });
-      else setError(r.error);
+      if (!r.ok) { setError(r.error); return; }
+      if (r.cantidad === ids.split(',').length) { refrescada.current = ''; setTotales({ ids, propinas_centavos: r.propinas_centavos, huella: r.huella }); return; }
+      setTotales(null); setRespuesta(null);
+      setError('Alguna de las propinas elegidas ya no está para responder. Revisá la lista y volvé a responder.');
+      if (refrescada.current !== ids) { refrescada.current = ids; router.refresh(); }
     }).catch(() => { if (vigente) setError('No pudimos calcular el total. Probá de nuevo.'); });
     return () => { vigente = false; };
-  }, [ids, libroId, grupo]);
+  }, [ids, libroId, grupo, router]);
 
   const elegir = (nuevas: string[]) => { setError(null); setMarcadas(nuevas.slice(0, TOPE)); };
   const cambiarTodas = () => elegir(todas ? [] : grupo.map((p) => p.id));
@@ -190,7 +194,7 @@ export function PropinasGrupo({ libroId, grupo, total, volver, puedeResolver }: 
                   {puedeResolver && <td className="bandeja-check"><span className="mov-dato-etiqueta">Elegir</span>
                     <input type="checkbox" checked={presentes.has(p.id)} disabled={!presentes.has(p.id) && elegidas.length >= TOPE}
                       aria-label={`Elegir la propina de la venta ${p.venta ?? 'sin número'} del ${fechaCorta(p.fecha)}`}
-                      onChange={(e) => elegir(e.target.checked ? [...marcadas, p.id] : marcadas.filter((x) => x !== p.id))} /></td>}
+                      onChange={(e) => elegir(elegidas.map((x) => x.id).filter((x) => x !== p.id).concat(e.target.checked ? p.id : []))} /></td>}
                   <td><span className="mov-dato-etiqueta">Día</span><div><strong className="bandeja-dia">{fechaCorta(p.fecha)}</strong></div></td>
                   <td><span className="mov-dato-etiqueta">Venta</span><div>Venta {p.venta ?? 'sin número'}</div></td>
                   <td><span className="mov-dato-etiqueta">Medio</span><div>{p.medio}</div></td>

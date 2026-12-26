@@ -132,7 +132,7 @@ export function VistaFrenado({ libroId, mes, puedeResolver, resumen, frenos, med
     ),
     propina_sin_revisar: () => (
       <>
-        <p className="ayuda">Las propinas de Mercado Pago sin revisar se responden en grupo. Las de anulaciones o medios mezclados se revisan de a una. Las de efectivo, tarjeta, delivery o transferencia solo se informan y no frenan el día.</p>
+        <p className="ayuda">Las propinas de Mercado Pago sin revisar se responden en grupo. Las de anulaciones, medios mezclados, cuenta corriente o medios con destino sin reconocer se revisan de a una. Las de efectivo, tarjeta, delivery o transferencia solo se informan y no frenan el día.</p>
         <p className="ayuda">{grupo.length} de Mercado Pago en grupo · {aparte.length} aparte · {soloInformadas} solo {soloInformadas === 1 ? 'informada' : 'informadas'}</p>
         <div className="acciones"><Link className="boton boton--tinta boton--chico" href={rutaFudo(libroId, mes, { vista: 'propinas' })}>Revisar propinas</Link></div>
       </>
@@ -198,7 +198,7 @@ export function VistaPropinas({ libroId, mes, puedeResolver, propinas }: Base & 
             <div><p className="etiqueta">/ Aparte, pendientes de revisión :</p><h2 id="fudo-propinas-aparte">Propinas que no entran en el grupo</h2></div>
             <span className="etiqueta">{aparte.length} para revisar</span>
           </div>
-          <p className="ayuda">Las de anulaciones, ventas en revisión o medios mezclados se revisan de a una, en su día.</p>
+          <p className="ayuda">Las de anulaciones, ventas en revisión, medios mezclados, cuenta corriente o medios con destino sin reconocer se revisan de a una, en su día.</p>
           <ul className="confirmacion-lista">
             {aparte.map((p) => <li key={p.id}><span><strong>Venta {p.venta ?? 'sin número'} · {fechaCorta(p.fecha)}</strong><small>{p.medio ?? 'Sin medio'} · <Link className="enlace" prefetch={false} href={`${rutaDia(libroId, p.fecha)}#por-resolver`}>se revisa de a una</Link></small></span>
               <strong className="monto">{formatearCentavos(p.propina_centavos)}</strong></li>)}

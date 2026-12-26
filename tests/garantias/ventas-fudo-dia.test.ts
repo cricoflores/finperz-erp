@@ -14,6 +14,8 @@ let tercero: Sesion;
 let libro: string;
 let libroAjeno: string;
 let otroLibro: string;
+let apagado: Sesion;
+let libroApagado: string;
 const fecha = (dia: number, mes = '2026-11') => `${mes}-${String(dia).padStart(2, '0')}`;
 const actor = (id: string) => ({ id, contexto: { actor_tipo: 'persona', canal: 'app' }, confirmarSegundoFactor: async () => {} } as const);
 const comando = async (tx: Tx, operacion: string, datos: object) => (await tx<{ respuesta: Record<string, unknown> }[]>`
@@ -59,6 +61,7 @@ beforeAll(async () => {
   titular = await entrar(`titular-369-${randomUUID()}@example.com`, true);
   ajeno = await entrar(`ajeno-369-${randomUUID()}@example.com`, true);
   tercero = await entrar(`tercero-369-${randomUUID()}@example.com`, true);
+  apagado = await entrar(`apagado-369-${randomUUID()}@example.com`, true);
   await conPostgres((bd) => bd.begin(async (tx) => {
     libro = await preparar(tx, titular.id);
     await importar(tx, libro, [
@@ -80,6 +83,12 @@ beforeAll(async () => {
     ]);
     libroAjeno = await preparar(tx, ajeno.id);
     await importar(tx, libroAjeno, [{ dia: 5, medio: 'QR', id: 'AJENA', propina: '900' }]);
+    libroApagado = await preparar(tx, apagado.id);
+    await importar(tx, libroApagado, [
+      { dia: 5, medio: 'QR', id: 'APAGADA', propina: '700' }, { dia: 5, medio: 'QR', id: 'APAGADA-ANULADA', propina: '200', anula: true },
+      { dia: 5, medio: 'Efectivo', id: 'APAGADA-EFECTIVO', propina: '300' }, { dia: 3, mes: '2026-12', medio: 'QR', id: 'APAGADA-OTRO-MES', propina: '400' },
+    ]);
+    await comando(tx, 'configurar_propinas', { libro_id: libroApagado, activar: false });
   }));
 }, 60_000);
 afterAll(liberarMotor);
@@ -159,3 +168,16 @@ test('6: con más de 500 ventas con propina se cuentan todas, en más de una tan
   expect(propinas.informadas).toEqual([{ medio: 'Efectivo', cantidad: 1, propinas_centavos: '100' }]);
   expect(await consultarVentasDiaFudo(actor(titular.id), libro, fecha(3, '2026-12'))).toMatchObject({ total: 502, por_resolver: 501 });
 }, 30_000);
+
+test('7: con las propinas apagadas la de Mercado Pago solo se informa, y la de una anulación resta', async () => {
+  const { propinas } = await consultarFrenosFudo(actor(apagado.id), libroApagado, '2026-11');
+  expect(propinas).toEqual({ grupo: [], grupo_centavos: '0', aparte: [], informadas: [
+    { medio: 'Efectivo', cantidad: 1, propinas_centavos: '300' }, { medio: 'QR', cantidad: 2, propinas_centavos: '500' },
+  ] });
+});
+
+test('8: con las propinas apagadas, las de otro mes no aparecen', async () => {
+  const mes = async (cual: string) => (await consultarFrenosFudo(actor(apagado.id), libroApagado, cual)).propinas;
+  expect(await mes('2026-12')).toEqual({ grupo: [], grupo_centavos: '0', aparte: [], informadas: [{ medio: 'QR', cantidad: 1, propinas_centavos: '400' }] });
+  expect(await mes('2026-10')).toEqual({ grupo: [], grupo_centavos: '0', aparte: [], informadas: [] });
+});

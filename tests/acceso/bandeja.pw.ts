@@ -957,9 +957,36 @@ test('369 · propinas en grupo: nada premarcado, se responden juntas, lo informa
   await page.getByRole('button', { name: 'Seleccionar todas' }).click();
   await expect(seleccion).toContainText('500 seleccionadas · $ 500,00 · 450 en otras páginas');
   await fotos('16-propinas-mas-de-500');
+  const responderAparte = async (id: string) => {
+    const pestana = await page.context().newPage();
+    await pestana.goto(`${ruta}&mes=2026-11&vista=dia&dia=2026-11-05`);
+    const tarjeta = pestana.getByRole('article').filter({ hasText: `#${id}` });
+    await tarjeta.getByRole('button', { name: 'Confirmar que la propina se toma de Mercado Pago', exact: true }).click();
+    await expect(tarjeta).toHaveCount(0);
+    await pestana.close();
+  };
+  // La que salió de la lista tras un conflicto no ocupa lugar en el tope: entra otra, desde la última página.
+  await page.getByRole('radio', { name: 'Sí, entran por Mercado Pago' }).check();
+  await responderAparte('M-0');
+  await guardar.click();
+  await expect(seleccion).toContainText('499 seleccionadas · $ 499,00');
+  for (let i = 1; i < 11; i += 1) await page.getByRole('button', { name: 'Siguiente' }).click();
+  await lista.getByRole('checkbox', { name: /venta M-502 / }).check();
+  await expect(seleccion).toContainText('500 seleccionadas · $ 500,00 · 499 en otras páginas');
+  await expect(lista.getByRole('checkbox', { name: /venta M-501 / }), 'El tope sigue siendo 500.').toBeDisabled();
   await page.getByRole('radio', { name: 'Sí, entran por Mercado Pago' }).check();
   await guardar.click();
   await expect(page.getByRole('status').filter({ hasText: '500 propinas por $ 500,00' })).toBeVisible();
+
+  // Si una ya se respondió en otro lado, elegirla no da un total: se refresca la lista.
   await page.goto(grupo);
-  await expect(lista.getByRole('checkbox')).toHaveCount(3);
+  await expect(lista.getByRole('checkbox')).toHaveCount(2);
+  await responderAparte('M-500');
+  await page.getByRole('button', { name: 'Seleccionar todas' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Alguna de las propinas elegidas ya no está para responder.' })).toBeVisible();
+  await expect(lista.getByRole('checkbox')).toHaveCount(1);
+  await expect(seleccion).toContainText('1 seleccionada · $ 1,00');
+  await expect(guardar).toBeDisabled();
+  await page.getByRole('radio', { name: 'No sé / no: dejarlas pendientes' }).check();
+  await expect(recuadro).toContainText('La propina seleccionada queda pendiente de revisar y su día sigue frenado.');
 });
