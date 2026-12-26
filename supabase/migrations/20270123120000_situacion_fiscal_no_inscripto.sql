@@ -150,17 +150,8 @@ select finperz_privado.parchear_funcion_428('finperz_privado.reactivar_cuenta(uu
     raise sqlstate 'FZ409' using constraint = 'cuenta_iva_en_monotributo',
       message = 'Las cuentas de IVA solo se reactivan con la condición fiscal vigente de responsable inscripto.';
   end if;$q$]]);
--- La condición anterior no se ofrece sobre días ya declarados sin inscripción; y se bloquean libros antes que contribuyentes.
+-- La condición anterior no se ofrece sobre días ya declarados sin inscripción.
 select finperz_privado.parchear_funcion_428('finperz_privado.cargar_condicion_fiscal_anterior(uuid,text,text,date,date)', array[
-  array[$q$  select c.id into strict v_contribuyente
-    from public.contribuyentes c join public.sujetos s on s.contribuyente_id = c.id
-    where s.id = p_sujeto for update of c;$q$,
-    $q$  perform 1 from public.libros l join public.sujetos s on s.id = l.sujeto_id
-    where s.contribuyente_id = (select contribuyente_id from public.sujetos where id = p_sujeto)
-    order by l.id for update of l;
-  select c.id into strict v_contribuyente
-    from public.contribuyentes c join public.sujetos s on s.contribuyente_id = c.id
-    where s.id = p_sujeto for update of c;$q$],
   array[$q$  if not found then
     raise sqlstate 'FZ409' using message = 'Todavía no hay una condición fiscal cargada para este negocio: cargá primero los datos fiscales.';
   end if;$q$,

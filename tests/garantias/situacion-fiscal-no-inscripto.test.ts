@@ -466,7 +466,7 @@ test('bicondicional y permisos · situación declarada si y solo si hay condici�
   });
   await falsoSinProteccion(async (tx) => {
     await expect(tx.savepoint(async (sp) => {
-      await sp`update public.contribuyentes set situacion_fiscal = 'despues'
+      await sp`update public.contribuyentes set situacion_fiscal = 'despues', semaforo_monotributo = false
         where id = (select contribuyente_id from public.condiciones_fiscales limit 1)`;
       await sp`set constraints all immediate`;
     })).rejects.toMatchObject({ code: 'FZ409' });
