@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  asegurarPropuestaChatEnPesos,
   componerPatrimonio,
   evaluarEstadoPresupuesto,
   interpretarTextoChatPersonal,
@@ -94,11 +95,11 @@ describe('R1b (#92) · lógica pura de Mis finanzas', () => {
 
   test('interpretarTextoChatPersonal propone categoría y medio de pago de forma determinista (G8)', () => {
     const cuentas: OpcionCuentaChat[] = [
-      { id: 'c-ef', nombre: 'Efectivo', tipo: 'activo', tipo_cuenta: null, rol: 'efectivo_personal' },
-      { id: 'c-bn', nombre: 'Banco Norte', tipo: 'activo', tipo_cuenta: 'bancos', rol: null },
-      { id: 'c-visa', nombre: 'Visa Banco Norte', tipo: 'pasivo', tipo_cuenta: 'tarjetas_credito', rol: null },
-      { id: 'c-sup', nombre: 'Súper y almacén', tipo: 'egreso', tipo_cuenta: null, rol: null },
-      { id: 'c-sueldo', nombre: 'Sueldo', tipo: 'ingreso', tipo_cuenta: null, rol: 'ing_sueldo' },
+      { id: 'c-ef', nombre: 'Efectivo', tipo: 'activo', tipo_cuenta: null, rol: 'efectivo_personal', moneda: 'ARS' },
+      { id: 'c-bn', nombre: 'Banco Norte', tipo: 'activo', tipo_cuenta: 'bancos', rol: null, moneda: 'ARS' },
+      { id: 'c-visa', nombre: 'Visa Banco Norte', tipo: 'pasivo', tipo_cuenta: 'tarjetas_credito', rol: null, moneda: 'ARS' },
+      { id: 'c-sup', nombre: 'Súper y almacén', tipo: 'egreso', tipo_cuenta: null, rol: null, moneda: 'ARS' },
+      { id: 'c-sueldo', nombre: 'Sueldo', tipo: 'ingreso', tipo_cuenta: null, rol: 'ing_sueldo', moneda: 'ARS' },
     ];
 
     expect(interpretarTextoChatPersonal('Gasté 12.500 en el súper con la Visa', cuentas)).toEqual({
@@ -121,5 +122,169 @@ describe('R1b (#92) · lógica pura de Mis finanzas', () => {
       cuenta_origen_id: 'c-bn',
       cuenta_destino_id: 'c-visa',
     });
+  });
+});
+
+
+describe('#425 · chat de Mis finanzas solo en pesos', () => {
+  const A = 'Por ahora, por chat solo se cargan movimientos en pesos y con cuentas en pesos. No armamos ninguna propuesta.';
+  const B = 'No sabemos qué cuenta quisiste usar. Escribí el nombre completo de una cuenta en pesos. Las cuentas en dólares todavía no se pueden usar por chat.';
+
+  const cta = (
+    id: string, nombre: string, tipo: string, moneda: string,
+    extra: { tipo_cuenta?: string | null; rol?: string | null } = {},
+  ): OpcionCuentaChat => ({
+    id, nombre, tipo, moneda, tipo_cuenta: extra.tipo_cuenta ?? null, rol: extra.rol ?? null,
+  });
+
+  const capturarError = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (error) {
+      return error;
+    }
+    throw new Error('Se esperaba un rechazo del chat.');
+  };
+
+  const base = () => [
+    cta('ef', 'Efectivo', 'activo', 'ARS', { rol: 'efectivo_personal' }),
+    cta('bn', 'Banco Norte', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+    cta('sup', 'Súper y almacén', 'egreso', 'ARS'),
+    cta('caja', 'Caja Ejemplo', 'activo', 'USD', { tipo_cuenta: 'bancos' }),
+    cta('bn-usd', 'Banco Norte dólares', 'activo', 'USD', { tipo_cuenta: 'bancos' }),
+  ];
+
+  const rechazo = (texto: string, cuentas: readonly OpcionCuentaChat[], mensaje: string) => {
+    expect(capturarError(() => interpretarTextoChatPersonal(texto, cuentas))).toMatchObject({ codigo: 'entrada', message: mensaje });
+  };
+
+  test('#425 caso 1 · cuenta en dólares nombrada sin decir «dólares»: avisa A y no propone', () => {
+    rechazo('Gasté 10.000 en el súper con Caja Ejemplo', base(), A);
+  });
+
+  test('#425 caso 2 · texto con «dólares» aunque la cuenta nombrada sea en pesos: avisa A', () => {
+    rechazo('Gasté 10.000 con Banco Norte en dólares', base(), A);
+  });
+
+  test('#425 caso 3 · importe en dólares sobre cuenta en pesos: avisa A y nunca arma $ 100', () => {
+    for (const texto of [
+      'Gasté US$ 100 en el súper con Banco Norte',
+      'Gasté US$100 en el súper con Banco Norte',
+      'Gasté 100 dólares en el súper con Banco Norte',
+      'Gasté USD 100 en el súper con Banco Norte',
+      'Gasté u$s 100 en el súper con Banco Norte',
+      'Gasté u$d 100 en el súper con Banco Norte',
+    ]) {
+      rechazo(texto, base(), A);
+    }
+  });
+
+  test('#425 caso 4 · pase que nombra una cuenta en pesos y otra en dólares: avisa A en ambos sentidos', () => {
+    for (const texto of [
+      'Pasé 10.000 de Banco Norte a Caja Ejemplo',
+      'Pasé 10.000 de Caja Ejemplo a Banco Norte',
+    ]) {
+      rechazo(texto, base(), A);
+    }
+    const cortaEnDolares = [
+      cta('bn', 'Banco Norte', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+      cta('sur', 'Caja Sur', 'activo', 'USD', { tipo_cuenta: 'bancos' }),
+      cta('sup', 'Súper y almacén', 'egreso', 'ARS'),
+    ];
+    for (const texto of [
+      'Pasé 10.000 de Banco Norte a Caja Sur',
+      'Pasé 10.000 de Caja Sur a Banco Norte',
+    ]) {
+      rechazo(texto, cortaEnDolares, A);
+    }
+  });
+
+  test('#425 caso 5 · pago de tarjeta cuando la única tarjeta es en dólares: avisa A', () => {
+    const cuentas = [
+      cta('ef', 'Efectivo', 'activo', 'ARS', { rol: 'efectivo_personal' }),
+      cta('bn', 'Banco Norte', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+      cta('visa-usd', 'Visa Dólares', 'pasivo', 'USD', { tipo_cuenta: 'tarjetas_credito' }),
+    ];
+    rechazo('Pagué 10.000 la tarjeta desde Banco Norte', cuentas, A);
+  });
+
+  test('#425 caso 6 · empate entre una cuenta en pesos y una en dólares: avisa B', () => {
+    const cuentas = [
+      cta('ef', 'Efectivo', 'activo', 'ARS', { rol: 'efectivo_personal' }),
+      cta('bn', 'Banco Norte', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+      cta('bs', 'Banco Sur', 'activo', 'USD', { tipo_cuenta: 'bancos' }),
+      cta('sup', 'Súper y almacén', 'egreso', 'ARS'),
+    ];
+    rechazo('Gasté 10.000 con Banco', cuentas, B);
+  });
+
+  test('#425 caso 7 · cuenta en pesos con cuentas en dólares presentes: propuesta igual que hoy y empate en pesos por orden', () => {
+    expect(interpretarTextoChatPersonal('Gasté 10.000 en el súper con Banco Norte', base())).toEqual({
+      tipo_movimiento: 'gasto',
+      monto_centavos: '1000000',
+      cuenta_origen_id: 'bn',
+      cuenta_destino_id: 'sup',
+    });
+    const empatePesos = [
+      cta('ef', 'Efectivo', 'activo', 'ARS', { rol: 'efectivo_personal' }),
+      cta('bn', 'Banco Norte', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+      cta('bs', 'Banco Sur', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+      cta('sup', 'Súper y almacén', 'egreso', 'ARS'),
+    ];
+    expect(interpretarTextoChatPersonal('Gasté 10.000 con Banco', empatePesos)).toMatchObject({
+      tipo_movimiento: 'gasto', monto_centavos: '1000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'sup',
+    });
+    expect(interpretarTextoChatPersonal('Gasté 10.000 con Banco', [
+      empatePesos[0]!, empatePesos[2]!, empatePesos[1]!, empatePesos[3]!,
+    ])).toMatchObject({ cuenta_origen_id: 'bs' });
+  });
+
+  test('#425 caso 8 · texto sin cuenta nombrada: igual que hoy y la cuenta por defecto es siempre en pesos', () => {
+    const cuentas = [
+      cta('caja', 'Caja Ejemplo', 'activo', 'USD', { tipo_cuenta: 'bancos' }),
+      cta('bn', 'Banco Norte', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+      cta('ef', 'Efectivo', 'activo', 'ARS', { rol: 'efectivo_personal' }),
+      cta('sup', 'Súper y almacén', 'egreso', 'ARS'),
+    ];
+    expect(interpretarTextoChatPersonal('Gasté 10.000 en el súper', cuentas)).toEqual({
+      tipo_movimiento: 'gasto',
+      monto_centavos: '1000000',
+      cuenta_origen_id: 'ef',
+      cuenta_destino_id: 'sup',
+    });
+    expect(interpretarTextoChatPersonal('Gasté 10.000 en el súper', [
+      cuentas[0]!, cuentas[1]!, cuentas[3]!,
+    ])).toMatchObject({ cuenta_origen_id: 'bn', cuenta_destino_id: 'sup' });
+    rechazo('Gasté 10.000 en el súper', [cuentas[0]!, cuentas[3]!], A);
+  });
+
+  test('#425 · los nombres de dólares no se disparan dentro de palabras más largas', () => {
+    for (const texto of [
+      'Gasté 10.000 en el súper con Banco Norte en el barrio Dolarizado',
+      'Gasté 10.000 en el súper con Banco Norte en el club Usdorio',
+    ]) {
+      expect(interpretarTextoChatPersonal(texto, base())).toMatchObject({
+        tipo_movimiento: 'gasto', monto_centavos: '1000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'sup',
+      });
+    }
+  });
+
+  test('#425 · asegurarPropuestaChatEnPesos rechaza cualquier cuenta que no esté en pesos', () => {
+    const propuesta = {
+      tipo_movimiento: 'gasto' as const,
+      monto_centavos: '1000000',
+      cuenta_origen_id: 'bn',
+      cuenta_destino_id: 'sup',
+    };
+    expect(() => asegurarPropuestaChatEnPesos(propuesta, base())).not.toThrow();
+    for (const moneda of ['USD', 'EUR']) {
+      const conOtra = [...base(), cta('otra', 'Cuenta Otra', 'activo', moneda)];
+      expect(capturarError(() => asegurarPropuestaChatEnPesos({ ...propuesta, cuenta_origen_id: 'otra' }, conOtra)))
+        .toMatchObject({ codigo: 'entrada', message: A });
+      expect(capturarError(() => asegurarPropuestaChatEnPesos({ ...propuesta, cuenta_destino_id: 'otra' }, conOtra)))
+        .toMatchObject({ codigo: 'entrada', message: A });
+    }
+    expect(capturarError(() => asegurarPropuestaChatEnPesos({ ...propuesta, cuenta_origen_id: 'no-existe' }, base())))
+      .toMatchObject({ codigo: 'entrada', message: A });
   });
 });

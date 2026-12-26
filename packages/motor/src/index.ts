@@ -31,6 +31,7 @@ import { datosGuardarMenuEmpresa, type RespuestaMenuEmpresa } from './menu';
 import { margenDecimas, RENGLONES_RESULTADO } from './resultado';
 import { expresionFaltaAsignarSucursal, expresionVentaSinTurno } from './reglas-dimensiones';
 import {
+  asegurarPropuestaChatEnPesos,
   comandosMisFinanzas,
   interpretarTextoChatPersonal,
   listarCuentasPersonalesParaChat,
@@ -4167,6 +4168,7 @@ export async function proponerMovimientoPersonalPorChat(
   const pedido = validar(pedidoChatPersonal, entrada);
   const cuentas = await listarCuentasPersonalesParaChat(usuario, pedido.libro_id);
   const propuesta = interpretarTextoChatPersonal(pedido.texto, cuentas);
+  asegurarPropuestaChatEnPesos(propuesta, cuentas);
   return ejecutarComando(usuario, 'proponer_movimiento_personal', idempotencia, {
     libro_id: pedido.libro_id,
     tipo_movimiento: propuesta.tipo_movimiento,
