@@ -77,7 +77,7 @@ function csvCobros(cobros: Cobro[], sin: string[] = []) {
 
 async function crearLibro(): Promise<Libro> {
   const { id: sujeto } = await conEstado(crearSujeto(solicitud(dueno.token, '/sujetos', 'POST', {
-    nombre: `Café Ejemplo 354 ${randomUUID().slice(0, 8)}`, tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'A de prueba', desde: '2026-10-01',
+    nombre: `Café Ejemplo 354 ${randomUUID().slice(0, 8)}`, tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'A', desde: '2026-10-01',
   })), 201);
   const { libros } = await conEstado(verSujeto(solicitud(dueno.token, `/sujetos/${sujeto}`), contexto(sujeto)), 200);
   const libro = libros.find((l: { nombre: string }) => l.nombre === 'Negocio').id as string;

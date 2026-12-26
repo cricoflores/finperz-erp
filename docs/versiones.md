@@ -4,6 +4,24 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.21 — 26/12/2026
+
+Chat de «Mis finanzas» solo en pesos (ficha #425, PR #433).
+
+### Mis finanzas
+- El chat de «Mis finanzas» trabaja solo en pesos: si mencionás dólares o una cuenta en dólares, te avisa y no arma ninguna propuesta.
+- Si el mensaje mezcla una cuenta en pesos y otra en dólares o no se entiende qué cuenta quisiste usar, te pide el nombre completo de una cuenta en pesos. Cargar movimientos en pesos sigue igual.
+
+## 0.0.20 — 26/12/2026
+
+Cargar la condición fiscal anterior desde Inicio del libro (ficha #395, parte B, PR #430).
+
+### Inicio del libro
+- En «Inicio del libro», si tu historia fiscal no cubre el día nuevo, podés cargar la condición anterior ahí mismo, sin perder los saldos que ya escribiste.
+- Antes de guardar ves un resumen y a qué otros negocios alcanza. Una vez guardada, esa condición no se puede corregir ni borrar.
+- Si cambia la forma de valuar el stock recontado (con o sin IVA), te avisa para que revises el total: no se cambia solo.
+- Si en alguno de los días que sumás eras Responsable Inscripto, o hay una condición que el sistema no reconoce, te lo dice y no deja adelantar el inicio.
+
 ## 0.0.19 — 26/12/2026
 
 Cuentas en dólares en «Mis finanzas» (ficha #408, PR #424).
