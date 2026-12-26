@@ -851,3 +851,5 @@ export async function listarCuentasPersonalesParaChat(
     return rows;
   });
 }
+
+export { notaDescalce, verificarDetalleDescalce, type CuentaDescalce, type DetalleDescalce } from './detalle-descalce';
