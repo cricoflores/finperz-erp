@@ -137,9 +137,9 @@ const noEs = (n: Libro, propuesta: string, respuesta: 'era_venta' | 'era_otra_co
 const confirmarUna = (n: Libro, propuesta: string) => confirmarPropuestas(
   solicitud(n.persona.token, `/libros/${n.libro}/propuestas/confirmacion`, 'POST', { propuestas: [propuesta] }), contexto(n.libro));
 
-async function crearPropina(n: Libro, op: string, d = 10) {
-  await subirCobros(n, n.a, [{ op: `c-${op}`, bruto: BRUTO, dia: d }]);
-  await importar(n, n.a, [[d, LIQ, `c-${op}`, BRUTO], [d, 'Transferencia recibida Propina', `p-${op}`, netoDe(BRUTO)]]);
+async function crearPropina(n: Libro, op: string, d = 10, bruto = BRUTO) {
+  await subirCobros(n, n.a, [{ op: `c-${op}`, bruto, dia: d }]);
+  await importar(n, n.a, [[d, LIQ, `c-${op}`, bruto], [d, 'Transferencia recibida Propina', `p-${op}`, netoDe(bruto)]]);
   const [mov] = await conPostgres((bd) => bd<{ id: string }[]>`select id from public.movimientos_mp
     where libro_id = ${n.libro} and operacion_mp_id = ${`p-${op}`}`);
   const [cobro] = await conPostgres((bd) => bd<{ id: string }[]>`select id from public.ventas_pasarela
@@ -434,15 +434,22 @@ test('criterio 3b · integridad referencial y mismo libro en correcciones_propin
 
   const funciones = await conPostgres(async (bd) => {
     const out: Record<string, boolean> = {};
+    const firmas = ['finperz_privado.rechazar_cambio_correccion_propina()',
+      'finperz_privado.exigir_referencias_correccion_propina()',
+      'finperz_privado.proteger_movimiento_relacionado_mp()',
+      'finperz_privado.proteger_venta_relacionada_correccion()',
+      'finperz_privado.venta_fudo_de_movimiento_mp(uuid)'];
     for (const rol of ['public', 'anon', 'authenticated', 'service_role', 'finperz_motor', 'finperz_mcp', 'finperz_correos',
       'finperz_lectura_saldos', 'finperz_cotizador', 'finperz_aprobador']) {
-      const [r] = await bd<{ p: boolean }[]>`
-        select has_function_privilege(${rol}, 'finperz_privado.exigir_referencias_correccion_propina()', 'EXECUTE') as p`;
-      out[rol] = r.p;
+      for (const firma of firmas) {
+        const [r] = await bd<{ p: boolean }[]>`
+          select has_function_privilege(${rol}, ${firma}, 'EXECUTE') as p`;
+        out[`${rol} ${firma}`] = r.p;
+      }
     }
     return out;
   });
-  expect(Object.values(funciones).some(Boolean), 'la función de integridad no se ejecuta directo').toBe(false);
+  expect(Object.entries(funciones).filter(([, p]) => p), 'ninguna de las cinco funciones se ejecuta directo').toEqual([]);
 }, 60_000);
 
 test('criterio 4 · venta_fudo_de_movimiento_mp cubre los cuatro casos del comentario contable', async () => {
@@ -503,11 +510,31 @@ test('criterio 4 · venta_fudo_de_movimiento_mp cubre los cuatro casos del comen
   await enTransaccionDePrueba(async (tx) => {
     await cambiar(tx, 'finperz_privado.venta_fudo_de_movimiento_mp(uuid)',
       '(v.propina_marcada - v.propina_corregida)::bigint as propina_vigente',
-      '(sum(coalesce(p.fudo_propina, 0)) - v.propina_corregida)::bigint as propina_vigente');
+      '(sum(coalesce(g.fudo_propina, 0)) - v.propina_corregida)::bigint as propina_vigente');
     const [viejo] = await tx<{ propina_marcada_centavos: string }[]>`
       select propina_marcada_centavos::text as propina_marcada_centavos
       from finperz_privado.venta_fudo_de_movimiento_mp(${m7.id}::uuid)`;
     expect(viejo.propina_marcada_centavos, 'control negativo: con la suma vieja daba 0').toBe('0');
+  });
+
+  // El total con propina es solo lo de la cuenta de acreditación más la propina de toda la venta.
+  const m8 = await crearPropina(n, 'f8', 17, 1320000);
+  await vender('1048', '2026-11-17', 500000, 120000, 108, { medio: efectivo.id });
+  const propuesta8 = await vender('1048', '2026-11-17', 1200000, 0, 109);
+  expect(await ver(m8.id)).toEqual({ identificada: true, numero: '1048', propuesta_id: propuesta8, propina_marcada_centavos: '120000' });
+
+  const m9 = await crearPropina(n, 'f9', 18, 1820000);
+  await vender('1049', '2026-11-18', 500000, 120000, 110, { medio: efectivo.id });
+  await vender('1049', '2026-11-18', 1200000, 0, 111);
+  expect(await ver(m9.id)).toEqual({ identificada: false, numero: null, propuesta_id: null, propina_marcada_centavos: null });
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiar(tx, 'finperz_privado.venta_fudo_de_movimiento_mp(uuid)',
+      '(sum(g.importe) + v.propina_marcada)::bigint as total_con_propina',
+      `((select sum(x.importe) from public.propuestas x where x.libro_id = g.libro_id and x.fudo_venta_id = g.fudo_venta_id
+        and x.fudo_tipo = 'venta' and not x.descartada) + v.propina_marcada)::bigint as total_con_propina`);
+    const [viejo] = await tx<{ identificada: boolean }[]>`
+      select identificada from finperz_privado.venta_fudo_de_movimiento_mp(${m8.id}::uuid)`;
+    expect(viejo.identificada, 'control negativo: con el total viejo la de 13.200 no se identifica').toBe(false);
   });
 }, 60_000);
 

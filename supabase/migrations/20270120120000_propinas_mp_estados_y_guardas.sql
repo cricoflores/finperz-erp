@@ -135,7 +135,7 @@ begin
   ) as r (columna, valor, tabla)
   loop
     if v_ref.valor is not null then
-      execute format('select 1 from public.%I where id = $1 and libro_id = $2 for key share', v_ref.tabla)
+      execute format('select true from public.%I where id = $1 and libro_id = $2 for key share', v_ref.tabla)
         into v_ok using v_ref.valor, new.libro_id;
       if v_ok is null then
         raise foreign_key_violation using
@@ -246,29 +246,13 @@ language sql stable set search_path = '' as $$
           and case when upper(btrim(coalesce(o.marketplace, ''))) = 'MELI'
             then (select oc.id from public.cuentas oc where oc.libro_id = c.libro_id and oc.rol = 'mp_delivery_a_acreditar' limit 1)
             else ob.cuenta_acreditar_id end = c.cuenta_acreditacion) = 1
-  ), venta as (
-    select p.libro_id, p.fudo_venta_id,
-      sum(p.importe + coalesce(p.fudo_propina, 0))::bigint as total_con_propina,
-      sum(coalesce(p.fudo_propina, 0))::bigint as propina_marcada,
-      coalesce(sum((
-        select coalesce(sum(cp.importe_centavos), 0) from public.correcciones_propina cp
-        where cp.libro_id = p.libro_id and cp.origen = 'fudo' and cp.propuesta_id = p.id
-      )), 0)::bigint as propina_corregida
-    from public.propuestas p
-    where p.fudo_tipo = 'venta' and not p.descartada and p.fudo_venta_id is not null
-    group by p.libro_id, p.fudo_venta_id
-  ), grupos as (
-    select p.libro_id, p.fudo_venta_id, c.bruto_centavos, c.cobro_id,
-      sum(p.importe)::bigint as total_importe,
-      v.total_con_propina,
-      (array_agg(p.id order by p.id))[1] as propuesta_venta_id,
-      (v.propina_marcada - v.propina_corregida)::bigint as propina_vigente
+  ), candidatas as (
+    select p.libro_id, p.fudo_venta_id, p.id, p.importe, p.fudo_propina, c.bruto_centavos, c.cobro_id
     from unico c
     join public.propuestas p on p.libro_id = c.libro_id and p.fecha = c.dia
-      and p.fudo_tipo = 'venta' and not p.descartada and p.fudo_venta_id is not null
+      and p.fudo_tipo = 'venta' and not p.descartada and not p.requiere_ia and p.fudo_venta_id is not null
     join public.medios_pago m on m.id = p.medio_pago_id and m.libro_id = p.libro_id
       and m.estado = 'asignado' and m.tipo_destino = 'cuenta' and m.cuenta_id = c.cuenta_acreditacion
-    join venta v on v.libro_id = p.libro_id and v.fudo_venta_id = p.fudo_venta_id
     where not exists (
       select 1 from public.propuestas x
       where x.libro_id = p.libro_id and x.fudo_venta_id = p.fudo_venta_id
@@ -276,8 +260,24 @@ language sql stable set search_path = '' as $$
               and coalesce(lower(btrim(x.fudo_detalle->>'estado_origen')), 'cerrada') <> 'cerrada')
           or (x.fudo_tipo = 'anulacion' and (not x.descartada or x.motivo_descarte = 'neto_cero_del_dia')))
     )
-    group by p.libro_id, p.fudo_venta_id, c.bruto_centavos, c.cobro_id, v.total_con_propina,
-      v.propina_marcada, v.propina_corregida
+  ), grupos as (
+    select g.libro_id, g.fudo_venta_id, g.bruto_centavos, g.cobro_id,
+      sum(g.importe)::bigint as total_importe,
+      (sum(g.importe) + v.propina_marcada)::bigint as total_con_propina,
+      (array_agg(g.id order by g.id))[1] as propuesta_venta_id,
+      (v.propina_marcada - v.propina_corregida)::bigint as propina_vigente
+    from candidatas g
+    cross join lateral (
+      select sum(coalesce(p.fudo_propina, 0))::bigint as propina_marcada,
+        coalesce(sum((
+          select coalesce(sum(cp.importe_centavos), 0) from public.correcciones_propina cp
+          where cp.libro_id = p.libro_id and cp.origen = 'fudo' and cp.propuesta_id = p.id
+        )), 0)::bigint as propina_corregida
+      from public.propuestas p
+      where p.libro_id = g.libro_id and p.fudo_venta_id = g.fudo_venta_id
+        and p.fudo_tipo = 'venta' and not p.descartada and p.fudo_venta_id is not null
+    ) v
+    group by g.libro_id, g.fudo_venta_id, g.bruto_centavos, g.cobro_id, v.propina_marcada, v.propina_corregida
   ), filtrados as (
     select g.* from grupos g
     where g.total_importe = g.bruto_centavos
