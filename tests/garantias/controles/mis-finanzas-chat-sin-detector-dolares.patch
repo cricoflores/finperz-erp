@@ -1,10 +1,9 @@
 diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
-index 097b3b7..2b4976b 100644
 --- a/packages/motor/src/mis-finanzas.ts
 +++ b/packages/motor/src/mis-finanzas.ts
-@@ -279,7 +279,7 @@ export function interpretarTextoChatPersonal(
-   textoOriginal: string,
+@@ -440,6 +440,6 @@ export function interpretarTextoChatPersonal(
    cuentas: readonly OpcionCuentaChat[],
+   negociosPropios: readonly string[] = [],
  ): InterpretacionChatPersonal {
 -  if (mencionaDolares(textoOriginal)) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
 +  if (false && mencionaDolares(textoOriginal)) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);

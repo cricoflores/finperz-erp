@@ -31,10 +31,11 @@ import { datosGuardarMenuEmpresa, type RespuestaMenuEmpresa } from './menu';
 import { margenDecimas, RENGLONES_RESULTADO } from './resultado';
 import { expresionFaltaAsignarSucursal, expresionVentaSinTurno } from './reglas-dimensiones';
 import {
-  asegurarPropuestaChatEnPesos,
+  asegurarPropuestaChatValida,
   comandosMisFinanzas,
   interpretarTextoChatPersonal,
   listarCuentasPersonalesParaChat,
+  listarNegociosPersonalesParaChat,
 } from './mis-finanzas';
 import { validarClaveIdempotencia, validarEntrada as validar } from './validacion';
 
@@ -4177,8 +4178,9 @@ export async function proponerMovimientoPersonalPorChat(
   const idempotencia = validarClaveIdempotencia(clave);
   const pedido = validar(pedidoChatPersonal, entrada);
   const cuentas = await listarCuentasPersonalesParaChat(usuario, pedido.libro_id);
-  const propuesta = interpretarTextoChatPersonal(pedido.texto, cuentas);
-  asegurarPropuestaChatEnPesos(propuesta, cuentas);
+  const negocios = await listarNegociosPersonalesParaChat(usuario, pedido.libro_id);
+  const propuesta = interpretarTextoChatPersonal(pedido.texto, cuentas, negocios);
+  asegurarPropuestaChatValida(propuesta, cuentas);
   return ejecutarComando(usuario, 'proponer_movimiento_personal', idempotencia, {
     libro_id: pedido.libro_id,
     tipo_movimiento: propuesta.tipo_movimiento,

@@ -1,0 +1,13 @@
+diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
+--- a/packages/motor/src/mis-finanzas.ts
++++ b/packages/motor/src/mis-finanzas.ts
+@@ -335,7 +335,8 @@ function interpretarPaseChatPersonal(
+   cuentas: readonly OpcionCuentaChat[],
+   negociosPropios: readonly string[],
+ ): InterpretacionChatPersonal | null {
+   const esSaque = /\b(saque|retire|extraje)\b/.test(textoNorm);
+   const esDeposito = /\bdeposite\b/.test(textoNorm);
+   const esPase = /\b(pase|transferi|movi|mande)\b/.test(textoNorm);
+-  if (!esSaque && !esDeposito && !esPase) return null;
++  if (!esSaque && !esDeposito && !esPase) return null;
++  if (true) return null;
