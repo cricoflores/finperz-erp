@@ -20,7 +20,7 @@
                    <dd>
 --- a/apps/web/app/mayor/page.tsx
 +++ b/apps/web/app/mayor/page.tsx
-@@ -60,10 +60,10 @@
+@@ -104,10 +104,10 @@
      }
    }
  
@@ -31,8 +31,8 @@
 -    && mayor.cuenta.nombre_original !== mayor.cuenta.nombre;
 +    && mayor.cuenta.nombre_original !== mayor.cuenta.nombre);
    const moneda = mayor?.cuenta.moneda ?? activo.monedaBase;
+   const mostrarPesos = !!mayor && mayor.cuenta.moneda !== activo.monedaBase;
  
-   return (
 --- a/apps/web/app/resultado/page.tsx
 +++ b/apps/web/app/resultado/page.tsx
 @@ -115,7 +115,7 @@

@@ -1,11 +1,11 @@
 --- a/apps/web/app/mayor/page.tsx
 +++ b/apps/web/app/mayor/page.tsx
-@@ -213,7 +213,7 @@
+@@ -258,7 +258,7 @@
                              <td className="tabla-num monto">
-                               {BigInt(dia.debe_centavos) > 0n ? formatearCentavos(dia.debe_centavos, { moneda }) : ''}
+                               <MontoDoble centavos={dia.debe_centavos} pesos={dia.debe_pesos_centavos} moneda={moneda} mostrarPesos={mostrarPesos} />
                              </td>
 -                            <td className="tabla-num monto">
 +                            <td className="tabla-num monto bandeja-egreso">
-                               {BigInt(dia.haber_centavos) > 0n ? formatearCentavos(dia.haber_centavos, { moneda }) : ''}
+                               <MontoDoble centavos={dia.haber_centavos} pesos={dia.haber_pesos_centavos} moneda={moneda} mostrarPesos={mostrarPesos} />
                              </td>
                              <td className="tabla-num monto">
