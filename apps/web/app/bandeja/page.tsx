@@ -20,7 +20,7 @@ import {
 } from './formulario';
 import { rutaDia } from './fudo-textos';
 import { LoteImportado, type FilaLotePlanilla, type GrupoCuentas } from './lote-planilla';
-import { VistaDia, VistaFrenado } from './ventas-fudo';
+import { VistaDia, VistaFrenado, VistaPropinas } from './ventas-fudo';
 
 type Propuesta = Awaited<ReturnType<typeof listarPropuestas>>[number];
 type Aviso = Awaited<ReturnType<typeof consultarDesvioMp>>['avisos'][number];
@@ -204,7 +204,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
 
   const resueltos = vista === 'resueltos';
   const fecha = vista === 'dia' && typeof diaPedido === 'string' && esFecha(diaPedido) ? diaPedido : null;
-  const vistaFudo = fecha ? 'dia' : vista === 'frenado' ? vista : null;
+  const vistaFudo = fecha ? 'dia' : vista === 'frenado' || vista === 'propinas' ? vista : null;
   // Las tarjetas y las planillas comparten la misma página acotada a 50 que valida guardarYConfirmarLote.
   const [bandeja, cuentasLibro, puedeResolver, personasSalida, sucursales, turnos] = await Promise.all([
     consultarBandeja(persona, activo.libroId, resueltos ? 'confirmada' : 'pendiente', { pagina }),
@@ -272,9 +272,10 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
       );
     }
     const [frenos, medios] = await Promise.all([
-      consultarFrenosFudo(persona!, activo!.libroId, mes), listarMediosPago(persona!, activo!.libroId),
+      consultarFrenosFudo(persona!, activo!.libroId, mes), vistaFudo === 'frenado' ? listarMediosPago(persona!, activo!.libroId) : [],
     ]);
-    return <VistaFrenado {...base} resumen={resumen} frenos={frenos} medios={medios} />;
+    return vistaFudo === 'propinas' ? <VistaPropinas {...base} propinas={frenos.propinas} />
+      : <VistaFrenado {...base} resumen={resumen} frenos={frenos} medios={medios} />;
   }
   const rutaVista = resueltos ? `${ruta}&vista=resueltos` : ruta;
 
