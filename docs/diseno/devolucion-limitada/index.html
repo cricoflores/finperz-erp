@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Aviso de devolución limitada · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<link rel="stylesheet" href="propio.css">
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 6.8"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.2M12 16v.2"/></symbol>
+</svg>
+
+<header class="cabecera-maqueta">
+  <div class="cabecera-texto">
+    <span class="cabecera-etiqueta">Maqueta</span>
+    <h1 class="cabecera-titulo">Aviso de devolución limitada · #401 · parte B</h1>
+    <span class="cabecera-nota">Datos inventados</span>
+  </div>
+  <button class="tema" type="button" aria-label="Cambiar a modo oscuro" title="Modo oscuro"></button>
+</header>
+
+<nav class="recorrido-maqueta" aria-label="Estados de la maqueta">
+  <span class="recorrido-titulo">Recorrido</span>
+  <button type="button" data-ir="1">1 · Sin devolución</button>
+  <button type="button" data-ir="2">2 · Devolución limitada</button>
+  <button type="button" data-ir="3">3 · Sin aviso (normal)</button>
+</nav>
+
+<div class="pagina">
+  <div class="franja-maqueta" data-nota="1" role="note">
+    <p class="franja-rotulo">Nota de la maqueta · Estado 1</p>
+    <p><strong>Nada disponible para devolver.</strong> El negocio arrancó debiendo más de lo que tenía. El aviso dice qué queda puesto ($ 40.000,00) y que hoy no se puede pedir devolución; el campo de devolución queda en $ 0,00. Las ganancias van por su camino: el retiro de $ 10.000,00 se puede confirmar como ganancia.</p>
+  </div>
+  <div class="franja-maqueta" data-nota="2" role="note" hidden>
+    <p class="franja-rotulo">Nota de la maqueta · Estado 2</p>
+    <p><strong>Una parte disponible.</strong> El negocio arrancó debiendo más de lo que tenía; quedan puestos $ 100.000,00 y hoy se puede devolver hasta $ 30.000,00. El retiro de $ 50.000,00 se reparte en $ 20.000,00 de ganancia y $ 30.000,00 de devolución. El aviso recuerda que las ganancias no se frenan con este límite.</p>
+  </div>
+  <div class="franja-maqueta" data-nota="3" role="note" hidden>
+    <p class="franja-rotulo">Nota de la maqueta · Estado 3</p>
+    <p><strong>Caso normal, sin aviso.</strong> Cuando el negocio no arrancó en negativo, o lo disponible alcanza para la devolución que se pide, la confirmación del retiro no muestra ningún aviso. El ejemplo reparte $ 20.000,00 en $ 5.000,00 de ganancia y $ 15.000,00 de devolución.</p>
+  </div>
+  <div class="mf-marco">
+    <header class="mf-barra">
+      <span class="marca">finperz</span>
+      <div class="mf-barra-acciones">
+        <button class="btn btn-sec btn-chico" type="button" data-en-app="se sale de la sesión">Salir</button>
+      </div>
+    </header>
+
+    <main class="mf-contenido">
+      <div class="mf-cabecera">
+        <div>
+          <p class="etiqueta">/ Mis finanzas · septiembre 2026 :</p>
+          <h2 class="pantalla-titulo">Tus cuentas y gastos</h2>
+        </div>
+        <button class="btn btn-sec btn-chico" type="button" data-en-app="se vuelve al negocio">Volver al negocio</button>
+      </div>
+
+      <section class="mf-resumen" aria-label="Resumen del mes">
+        <div class="mf-kpi">
+          <p class="etiqueta">/ Lo que entró :</p>
+          <p class="mf-kpi__valor">$ 150.000,00</p>
+        </div>
+        <div class="mf-kpi">
+          <p class="etiqueta">/ Lo que gastaste :</p>
+          <p class="mf-kpi__valor mf-kpi__valor--negativo">− $ 82.000,00</p>
+        </div>
+      </section>
+
+      <nav class="mf-nav" aria-label="Secciones de Mis finanzas">
+        <button type="button" class="mf-nav__tab mf-nav__tab--activa" aria-pressed="true">Mis cuentas</button>
+        <button type="button" class="mf-nav__tab" aria-pressed="false" data-en-app="se abre Categorías de gasto">Categorías de gasto</button>
+        <button type="button" class="mf-nav__tab" aria-pressed="false" data-en-app="se abre Presupuesto">Presupuesto</button>
+      </nav>
+
+      <div class="mf-acciones-rapidas">
+        <button class="btn btn-fuego btn-chico" type="button" data-en-app="se abre la carga de un movimiento personal">Cargar movimiento</button>
+        <button class="btn btn-sec btn-chico" type="button" data-en-app="se abre Cargar por chat">Cargar por chat</button>
+        <button class="btn btn-sec btn-chico" type="button" data-en-app="se abre Agregar cuenta">Agregar cuenta</button>
+      </div>
+
+      <!-- ===== 1 ===== -->
+      <section class="vista" data-vista="1" aria-labelledby="t-1">
+        <section class="mf-panel mf-panel--retiro" aria-labelledby="t-1">
+          <p class="etiqueta">/ Para confirmar :</p>
+          <h2 class="subtitulo" id="t-1">Retiro a tu cuenta personal</h2>
+          <p class="ayuda">Pediste retirar <strong>$ 10.000,00</strong> de Café Ejemplo. Revisá cuánto va como ganancia y cuánto como devolución de tu inversión antes de confirmar.</p>
+          <dl class="resumen retiro-resumen">
+            <div><dt>Monto del retiro</dt><dd><strong>$ 10.000,00</strong></dd></div>
+            <div><dt>Negocio</dt><dd>Café Ejemplo</dd></div>
+            <div><dt>Cuenta personal</dt><dd>Efectivo personal</dd></div>
+          </dl>
+            <div class="aviso aviso-fuego" role="note">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+              <div>
+                <p><strong>Te quedan puestos $ 40.000,00.</strong> Hoy no podés pedir devolución porque el negocio arrancó debiendo más de lo que tenía.</p>
+                <p>Las ganancias van por su camino: esto no las impide.</p>
+              </div>
+            </div>
+          <div class="retiro-campos">
+            <div class="campo">
+              <label for="b1-cuenta">Cuenta personal para esta operación</label>
+              <select id="b1-cuenta"><option selected>Efectivo personal</option></select>
+            </div>
+            <div class="campo">
+              <label for="b1-ganancia">Como ganancia en pesos</label>
+              <input id="b1-ganancia" type="text" inputmode="decimal" autocomplete="off" value="10.000,00">
+            </div>
+            <div class="campo">
+              <label for="b1-devolucion">Como devolución de tu inversión en pesos</label>
+              <input id="b1-devolucion" type="text" inputmode="decimal" autocomplete="off" value="0,00">
+
+            </div>
+          </div>
+          <div class="acciones">
+            <button class="btn btn-fuego" type="button" data-en-app="se confirma el retiro">Confirmar</button>
+            <button class="btn btn-sec" type="button" data-en-app="se descarta la propuesta">Descartar</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 2 ===== -->
+      <section class="vista" data-vista="2" hidden aria-labelledby="t-2">
+        <section class="mf-panel mf-panel--retiro" aria-labelledby="t-2">
+          <p class="etiqueta">/ Para confirmar :</p>
+          <h2 class="subtitulo" id="t-2">Retiro a tu cuenta personal</h2>
+          <p class="ayuda">Pediste retirar <strong>$ 50.000,00</strong> de Café Ejemplo. Revisá cuánto va como ganancia y cuánto como devolución de tu inversión antes de confirmar.</p>
+          <dl class="resumen retiro-resumen">
+            <div><dt>Monto del retiro</dt><dd><strong>$ 50.000,00</strong></dd></div>
+            <div><dt>Negocio</dt><dd>Café Ejemplo</dd></div>
+            <div><dt>Cuenta personal</dt><dd>Efectivo personal</dd></div>
+          </dl>
+            <div class="aviso aviso-fuego" role="note">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+              <div>
+                <p><strong>Te quedan puestos $ 100.000,00.</strong> Hoy podés pedir hasta $ 30.000,00 porque el negocio arrancó debiendo más de lo que tenía.</p>
+                <p>Las ganancias van por su camino: esto no las impide.</p>
+              </div>
+            </div>
+          <div class="retiro-campos">
+            <div class="campo">
+              <label for="b2-cuenta">Cuenta personal para esta operación</label>
+              <select id="b2-cuenta"><option selected>Efectivo personal</option></select>
+            </div>
+            <div class="campo">
+              <label for="b2-ganancia">Como ganancia en pesos</label>
+              <input id="b2-ganancia" type="text" inputmode="decimal" autocomplete="off" value="20.000,00">
+            </div>
+            <div class="campo">
+              <label for="b2-devolucion">Como devolución de tu inversión en pesos</label>
+              <input id="b2-devolucion" type="text" inputmode="decimal" autocomplete="off" value="30.000,00">
+              <small class="ayuda">Hoy el máximo disponible para devolver es $ 30.000,00.</small>
+            </div>
+          </div>
+          <div class="acciones">
+            <button class="btn btn-fuego" type="button" data-en-app="se confirma el retiro">Confirmar</button>
+            <button class="btn btn-sec" type="button" data-en-app="se descarta la propuesta">Descartar</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== 3 ===== -->
+      <section class="vista" data-vista="3" hidden aria-labelledby="t-3">
+        <section class="mf-panel mf-panel--retiro" aria-labelledby="t-3">
+          <p class="etiqueta">/ Para confirmar :</p>
+          <h2 class="subtitulo" id="t-3">Retiro a tu cuenta personal</h2>
+          <p class="ayuda">Pediste retirar <strong>$ 20.000,00</strong> de Café Ejemplo. Revisá cuánto va como ganancia y cuánto como devolución de tu inversión antes de confirmar.</p>
+          <dl class="resumen retiro-resumen">
+            <div><dt>Monto del retiro</dt><dd><strong>$ 20.000,00</strong></dd></div>
+            <div><dt>Negocio</dt><dd>Café Ejemplo</dd></div>
+            <div><dt>Cuenta personal</dt><dd>Efectivo personal</dd></div>
+          </dl>
+          <div class="retiro-campos">
+            <div class="campo">
+              <label for="b3-cuenta">Cuenta personal para esta operación</label>
+              <select id="b3-cuenta"><option selected>Efectivo personal</option></select>
+            </div>
+            <div class="campo">
+              <label for="b3-ganancia">Como ganancia en pesos</label>
+              <input id="b3-ganancia" type="text" inputmode="decimal" autocomplete="off" value="5.000,00">
+            </div>
+            <div class="campo">
+              <label for="b3-devolucion">Como devolución de tu inversión en pesos</label>
+              <input id="b3-devolucion" type="text" inputmode="decimal" autocomplete="off" value="15.000,00">
+
+            </div>
+          </div>
+          <div class="acciones">
+            <button class="btn btn-fuego" type="button" data-en-app="se confirma el retiro">Confirmar</button>
+            <button class="btn btn-sec" type="button" data-en-app="se descarta la propuesta">Descartar</button>
+          </div>
+        </section>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<p class="nota-maqueta" id="nota-maqueta" role="status" aria-live="polite"></p>
+
+</body>
+</html>
