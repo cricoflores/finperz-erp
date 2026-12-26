@@ -186,9 +186,9 @@ select finperz_privado.parchear_funcion_428('finperz_privado.validar_datos_fisca
       raise sqlstate 'FZ400' using message = 'fiscal.desde: indicá una fecha válida en formato AAAA-MM-DD.';
     end;
   end if;$q$]]);
--- Contribuyente: bloquea primero libros de negocio (por id) y después contribuyentes (por id).
--- Un no inscripto marca sus libros al inscribirse; al unificar con un CUIT existente nunca los marca y rechaza un libro abierto.
-create or replace function finperz_privado.completar_contribuyente(p_id uuid, p_fiscal jsonb, p_cierre text)
+-- Contribuyente: bloquea libros de negocio (por id) y después contribuyentes (por id); si responder_negocio ya los bloqueó, no toma bloqueos nuevos.
+drop function if exists finperz_privado.completar_contribuyente(uuid, jsonb, text);
+create function finperz_privado.completar_contribuyente(p_id uuid, p_fiscal jsonb, p_cierre text, p_contribuyentes uuid[] default null, p_libros uuid[] default null)
 returns uuid language plpgsql set search_path = '' as $$
 declare
   v_original public.contribuyentes;
@@ -212,10 +212,17 @@ begin
     from public.libros l join public.sujetos s on s.id = l.sujeto_id
     where s.clase = 'negocio'
       and (s.contribuyente_id = p_id or (v_unificar and s.contribuyente_id = v_existente));
-  perform 1 from public.libros where id = any(v_libros) order by id for update;
-  perform 1 from public.contribuyentes
-    where id = p_id or (v_unificar and id = v_existente) order by id for update;
-  -- Revalidar con los bloqueos tomados; si cambió, reintentar sin tomar bloqueos nuevos.
+  if p_contribuyentes is not null then
+    if array(select distinct x from unnest(p_contribuyentes) x where x is not null order by x)
+      is distinct from array(select distinct x from unnest(case when v_unificar then array[p_id, v_existente] else array[p_id] end) x where x is not null order by x)
+      or v_libros is distinct from array(select distinct x from unnest(coalesce(p_libros, '{}'::uuid[])) x where x is not null order by x) then
+      raise sqlstate 'FZ409' using message = 'Tus datos fiscales cambiaron mientras los guardabas. Revisá el negocio y volvé a intentar.';
+    end if;
+  else
+    perform 1 from public.libros where id = any(v_libros) order by id for update;
+    perform 1 from public.contribuyentes
+      where id = p_id or (v_unificar and id = v_existente) order by id for update;
+  end if;
   select * into v_original from public.contribuyentes where id = p_id;
   if not found then
     raise sqlstate 'FZ409' using message = 'Tus datos fiscales cambiaron mientras los guardabas. Revisá el negocio y volvé a intentar.';
@@ -317,6 +324,12 @@ $$;
 
 -- Alta de negocio: acepta «no_inscripto» como tercera respuesta. Avisos y pendientes se distinguen por situación.
 select finperz_privado.parchear_funcion_428('finperz_privado.responder_negocio(jsonb)', array[
+  array[$q$  v_existente public.contribuyentes;
+begin$q$, $q$  v_existente public.contribuyentes;
+  v_otro uuid;
+  v_bloqueados uuid[];
+  v_libros_bloqueados uuid[];
+begin$q$],
   array[$q$  -- Datos fiscales: ahora o después.
   if p_datos->>'datos_fiscales' is null or p_datos->>'datos_fiscales' not in ('ahora', 'despues') then
     raise sqlstate 'FZ400' using message = 'datos_fiscales: elegí ahora o despues.';
@@ -346,7 +359,9 @@ select finperz_privado.parchear_funcion_428('finperz_privado.responder_negocio(j
       case when v_humana then auth.uid() end,
       case when p_datos->>'datos_fiscales' = 'no_inscripto' then 'no_inscripto'
         when p_datos->>'datos_fiscales' = 'ahora' then 'declarada' else 'despues' end)
-    returning id into v_contribuyente;$q$],
+    returning id into v_contribuyente;
+    v_bloqueados := array[v_contribuyente];
+    v_libros_bloqueados := '{}'::uuid[];$q$],
   array[$q$    select * into strict v_existente from public.contribuyentes where id = v_contribuyente for update;
     perform finperz_privado.exigir_dueno_del_contribuyente(v_contribuyente);
     if (v_existente.tipo <> v_tipo and (v_existente.forma is not null or v_existente.cuit is not null))
@@ -356,14 +371,15 @@ select finperz_privado.parchear_funcion_428('finperz_privado.responder_negocio(j
     update public.contribuyentes set tipo = v_tipo, forma = coalesce(forma, v_forma),
       titular_id = case when v_humana then auth.uid() end,
       titular = coalesce(titular, case when v_humana then v_cuestionario.nombre end)
-      where id = v_contribuyente;$q$, $q$    perform 1 from public.libros l join public.sujetos s on s.id = l.sujeto_id
-      where s.contribuyente_id in (v_contribuyente,
-        finperz_privado.contribuyente_del_dueno(auth.uid(), v_fiscal->>'cuit', v_tipo))
-      order by l.id for update of l;
+      where id = v_contribuyente;$q$, $q$    v_otro := finperz_privado.contribuyente_del_dueno(auth.uid(), v_fiscal->>'cuit', v_tipo);
+    select coalesce(array_agg(x order by x), '{}'::uuid[]) into v_bloqueados
+      from (select distinct x from unnest(array[v_contribuyente, v_otro]) x where x is not null) d(x);
+    select coalesce(array_agg(l.id order by l.id), '{}'::uuid[]) into v_libros_bloqueados
+      from public.libros l join public.sujetos s on s.id = l.sujeto_id
+      where s.clase = 'negocio' and s.contribuyente_id = any(v_bloqueados);
+    perform 1 from public.libros where id = any(v_libros_bloqueados) order by id for update;
     perform 1 from public.contribuyentes c
-      where c.id in (v_contribuyente,
-        finperz_privado.contribuyente_del_dueno(auth.uid(), v_fiscal->>'cuit', v_tipo))
-      order by c.id for update;
+      where c.id = any(v_bloqueados) order by c.id for update;
     select * into strict v_existente from public.contribuyentes where id = v_contribuyente;
     perform finperz_privado.exigir_dueno_del_contribuyente(v_contribuyente);
     if (v_existente.tipo <> v_tipo and (v_existente.forma is not null or v_existente.cuit is not null))
@@ -379,6 +395,12 @@ select finperz_privado.parchear_funcion_428('finperz_privado.responder_negocio(j
       titular = coalesce(titular, case when v_humana then v_cuestionario.nombre end),
       situacion_fiscal = case when p_datos->>'datos_fiscales' = 'no_inscripto' then 'no_inscripto' else situacion_fiscal end
       where id = v_contribuyente;$q$],
+  array[$q$  if v_fiscal is not null then
+    v_contribuyente := finperz_privado.completar_contribuyente(v_contribuyente, v_fiscal, v_cierre);
+  end if;$q$, $q$  if v_fiscal is not null then
+    v_contribuyente := finperz_privado.completar_contribuyente(v_contribuyente, v_fiscal, v_cierre,
+      v_bloqueados, v_libros_bloqueados);
+  end if;$q$],
   array[$q$  if v_condicion is null then
     v_pendientes := v_pendientes || jsonb_build_array(jsonb_build_object('codigo', 'datos_fiscales', 'texto', 'Faltan tus datos fiscales'));
   end if;$q$, $q$  if v_condicion is null then
@@ -390,6 +412,8 @@ select finperz_privado.parchear_funcion_428('finperz_privado.responder_negocio(j
 
 drop function finperz_privado.parchear_funcion_428(regprocedure, text[]);
 
--- 5. Permisos: la función de control es interna; los permisos de las funciones reemplazadas no cambian.
+-- 5. Permisos: la firma nueva conserva el revoke de la vieja (20261204140000): nace sin ejecución para los roles de aplicación.
 revoke all on function finperz_privado.verificar_situacion_fiscal()
   from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;
+revoke all on function finperz_privado.completar_contribuyente(uuid, jsonb, text, uuid[], uuid[])
+  from public, anon, authenticated, service_role, finperz_mcp;
