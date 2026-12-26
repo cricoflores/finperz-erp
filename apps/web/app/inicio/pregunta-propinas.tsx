@@ -3,11 +3,11 @@ import Link from 'next/link';
 import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from 'react';
 import { cambiarPropinas } from '../configuracion/propinas/acciones';
 import '../configuracion/propinas/estilos-propinas.css';
-export function PreguntaPropinas({ libroId, negocio }: { libroId: string; negocio: string }) {
+export function PreguntaPropinas({ libroId, negocio, mostrar = true }: { libroId: string; negocio: string; mostrar?: boolean }) {
   const [estado, accion, pendiente] = useActionState(cambiarPropinas, {});
   const [valor, setValor] = useState<'si' | 'no' | null>(null);
   const [respuesta, setRespuesta] = useState<'si' | 'no' | null>(null);
-  const [clave] = useState(() => crypto.randomUUID());
+  const [claves] = useState(() => ({ si: crypto.randomUUID(), no: crypto.randomUUID() }));
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (estado.ok) setRespuesta(valor);
@@ -15,6 +15,7 @@ export function PreguntaPropinas({ libroId, negocio }: { libroId: string; negoci
   }, [estado, valor]);
   const enviar = (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
+    if (pendiente || !valor) return;
     const datos = new FormData(evento.currentTarget);
     startTransition(() => accion(datos));
   };
@@ -29,6 +30,7 @@ export function PreguntaPropinas({ libroId, negocio }: { libroId: string; negoci
       </section>
     );
   }
+  if (!mostrar) return null;
   return (
     <section className="tarjeta pr-estado-pregunta" aria-labelledby="pr-unica-titulo">
       <div className="pr-estado-cab">
@@ -38,7 +40,7 @@ export function PreguntaPropinas({ libroId, negocio }: { libroId: string; negoci
       <h2 className="pr-estado-titulo" id="pr-unica-titulo">¿{negocio} maneja propinas?</h2>
       <p>No encontramos movimientos de propinas en esta empresa. Hasta que respondas, las propinas siguen igual que hoy.</p>
       <form onSubmit={enviar} className="pr-form">
-        <input type="hidden" name="libro_id" value={libroId} /><input type="hidden" name="clave" value={clave} />
+        <input type="hidden" name="libro_id" value={libroId} /><input type="hidden" name="clave" value={valor ? claves[valor] : claves.si} />
         {estado.error && <p ref={errorRef} className="error" role="alert" tabIndex={-1}>{estado.error}</p>}
         <div className="pr-opciones" role="radiogroup" aria-label={`¿${negocio} maneja propinas?`}>
           <label className="pr-opcion">

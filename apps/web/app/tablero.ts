@@ -79,11 +79,12 @@ export async function cargarTablero(
     apruebaCierre: esDueno || puedeAprobarCierre,
     pendientesBandeja: libroVisible?.pendientes ?? 0,
     propinasActivadas: libroVisible?.propinasActivadas ?? true,
+    propinasPregunta: Boolean(libroVisible?.esDueno && libroVisible.propinasEstado === 'sin_responder'),
   };
   if (!apertura.abierto) {
     return {
       ...base, abierto: false, fechaDeArranque: '', mes: '', controles: 0, pendientes: [],
-      mostrarInicioModular: false, inicio: null, propinasPregunta: false,
+      mostrarInicioModular: false, inicio: null,
     };
   }
 
@@ -131,7 +132,6 @@ export async function cargarTablero(
     controles: mapa.cantidad_controles, pendientes,
     mostrarInicioModular: Boolean(mesSolicitado) || inicio.tiene_actividad,
     inicio,
-    propinasPregunta: Boolean(libroVisible?.esDueno && libroVisible.propinasEstado === 'sin_responder'),
   };
 }
 

@@ -113,6 +113,7 @@ export function FormularioNegocio({
     if (!sujetoId && propinas === null) {
       evento.preventDefault();
       marcarErrorPropinas(true);
+      avisoPropinas.current?.focus();
       return;
     }
     marcarErrorPropinas(false);

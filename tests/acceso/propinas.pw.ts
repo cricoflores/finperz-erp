@@ -13,9 +13,9 @@ type Negocio = {
   operar: (operacion: string, datos: object) => Promise<unknown>;
 };
 
-async function operar(page: Page, token: string, operacion: string, datos: object): Promise<unknown> {
+async function operar(page: Page, token: string, operacion: string, datos: object, clave = randomUUID()): Promise<unknown> {
   const respuesta = await page.request.post('/app/operaciones/' + operacion, {
-    headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() }, data: datos,
+    headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': clave }, data: datos,
   });
   expect(respuesta.status(), operacion + ' ' + (respuesta.ok() ? '' : await respuesta.text())).toBe(200);
   return respuesta.json();
@@ -26,7 +26,7 @@ async function entrar(page: Page, nombre = 'Titular Ejemplo') {
   return tokenDePrueba(page);
 }
 
-async function prepararNegocio(page: Page, opciones: { propinas?: boolean; nombre?: string } = {}): Promise<Negocio> {
+async function prepararNegocio(page: Page, opciones: { propinas?: boolean; nombre?: string; abrir?: boolean } = {}): Promise<Negocio> {
   await page.context().clearCookies();
   const token = await entrar(page);
   const headers = { Authorization: 'Bearer ' + token };
@@ -47,10 +47,12 @@ async function prepararNegocio(page: Page, opciones: { propinas?: boolean; nombr
   });
   await operarAca('guardar_mapa_cobro', { libro_id: negocio.libro_id });
   await operarAca('guardar_stock_inicial', { libro_id: negocio.libro_id, modo: 'despues' });
-  await operarAca('abrir_libro', {
-    libro_id: negocio.libro_id, fecha_arranque: '2026-11-01', confirma_condicion_desde_arranque: true,
-    saldos: [{ fila: 'caja', centavos: '10000000' }],
-  });
+  if (opciones.abrir !== false) {
+    await operarAca('abrir_libro', {
+      libro_id: negocio.libro_id, fecha_arranque: '2026-11-01', confirma_condicion_desde_arranque: true,
+      saldos: [{ fila: 'caja', centavos: '10000000' }],
+    });
+  }
   return { ...negocio, token, headers, operar: operarAca };
 }
 
@@ -177,6 +179,9 @@ test('386-1 · Alta: la pregunta de propinas arranca sin marcar, no deja seguir 
   await expect(grupo.getByRole('radio', { name: /^Sí, maneja propinas/ })).not.toBeChecked();
   await expect(grupo.getByRole('radio', { name: /^No, no maneja propinas/ })).not.toBeChecked();
   await capturar(page, info, 'alta-propinas-error');
+  await grupo.getByRole('radio', { name: /^Sí, maneja propinas/ }).focus();
+  await page.getByRole('button', { name: 'Seguir' }).click();
+  await expect(alerta).toBeFocused();
 
   await grupo.getByRole('radio', { name: /^Sí, maneja propinas/ }).check();
   await page.getByRole('group', { name: '¿Qué tipo de negocio es?' }).getByRole('radio', { name: /^Gastronomía/ }).check();
@@ -204,6 +209,7 @@ test('386-2 · Pregunta única: solo dueño, sin marcar, no vuelve a aparecer; r
   const profesional = await profesionalDe(browser, n.sujeto_id);
   try {
     await profesional.pagina.goto(`/?sujeto=${encodeURIComponent(n.sujeto_id)}&mes=2026-11`);
+    await expect(profesional.pagina.getByRole('heading', { name: 'Cómo viene noviembre 2026' })).toBeVisible();
     await expect(profesional.pagina.getByRole('heading', { name: '¿Café Ejemplo maneja propinas?' })).toHaveCount(0);
     await expect(profesional.pagina.getByText('No encontramos movimientos de propinas en esta empresa.')).toHaveCount(0);
   } finally {
@@ -231,6 +237,7 @@ test('386-2 · Pregunta única: solo dueño, sin marcar, no vuelve a aparecer; r
   expect(fila).toEqual({ propinas_estado: 'desactivadas', propinas_origen: 'dueno' });
 
   await page.reload();
+  await expect(page.getByRole('heading', { name: 'Cómo viene noviembre 2026' })).toBeVisible();
   await expect(page.getByRole('heading', { name: '¿Café Ejemplo maneja propinas?' })).toHaveCount(0);
   await page.goto(`/configuracion/propinas?libro=${n.libro_id}`);
   await expect(page).toHaveURL(new RegExp(`/configuracion/propinas\\?libro=${n.libro_id}`));
@@ -256,6 +263,7 @@ test('386-3 · Configuración: activar y apagar con confirmación; estado detect
   await expect(page).toHaveURL(url);
   await expect(page.getByRole('heading', { name: 'Las propinas están desactivadas' })).toBeVisible();
   await expect(page.getByText('Desactivadas', { exact: true })).toBeVisible();
+  await expect(page.getByText(/La venta se asienta/)).toBeVisible();
   await capturar(page, info, 'config-desactivadas');
   expect((await conPostgres((bd) => bd<{ propinas_estado: string }[]>`select propinas_estado from public.libros where id = ${n.libro_id}`))[0].propinas_estado).toBe('desactivadas');
 
@@ -274,11 +282,13 @@ test('386-3 · Configuración: activar y apagar con confirmación; estado detect
     await tx`alter table public.libros enable trigger user`;
   }));
   await page.goto(`/?sujeto=${encodeURIComponent(n.sujeto_id)}&mes=2026-11`);
+  await expect(page.getByRole('heading', { name: 'Cómo viene noviembre 2026' })).toBeVisible();
   await expect(page.getByRole('heading', { name: '¿Café Ejemplo maneja propinas?' })).toHaveCount(0);
   await page.goto(url);
   await expect(page.getByRole('heading', { name: 'Ya usás propinas' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'La detectamos, no la respondiste' })).toBeVisible();
   await expect(page.getByText('Activadas · detectada', { exact: true })).toBeVisible();
+  await expect(page.getByText(/al detectar propinas en la empresa/)).toBeVisible();
   await capturar(page, info, 'config-detectadas');
 
   const profesional = await profesionalDe(browser, n.sujeto_id);
@@ -307,6 +317,9 @@ test('386-4 · Apagar impedido por saldo: muestra el motivo y el rechazo del ser
   await expect(page.getByRole('button', { name: 'Desactivar propinas' }).last()).toBeDisabled();
   await expect(page.getByText('2.1.06.01 · Propinas a distribuir')).toBeVisible();
   await expect(page.getByText('Propinas por entregar', { exact: true })).toBeVisible();
+  await expect(page.getByText(/registrá la entrega con su fecha/)).toBeVisible();
+  await expect(page.getByText(/entregala y registrala/)).toBeVisible();
+  await expect(page.getByText(/e intentá desactivar de nuevo/)).toBeVisible();
   await capturar(page, info, 'apagar-impedido-saldo');
   expect((await conPostgres((bd) => bd<{ propinas_estado: string }[]>`select propinas_estado from public.libros where id = ${n.libro_id}`))[0].propinas_estado).toBe('activadas');
 });
@@ -331,7 +344,7 @@ test('386-6 · Pregunta única: si el servidor rechaza, queda visible el error y
   await page.goto(`/?sujeto=${encodeURIComponent(n.sujeto_id)}&mes=2026-11`);
   await page.getByRole('radio', { name: /^No, no maneja propinas/ }).check();
   await page.getByRole('button', { name: 'Confirmar respuesta' }).click();
-  await expect(page.locator('main').getByRole('alert')).toContainText('No se pueden desactivar las propinas todavía');
+  await expect(page.locator('main').getByRole('alert')).toContainText('No se pueden desactivar las propinas: hay 1 salida de caja contra Propinas pendientes');
   await expect(page.getByRole('heading', { name: '¿Café Ejemplo maneja propinas?' })).toBeVisible();
   await expect(page.getByRole('radio', { name: /^No, no maneja propinas/ })).toBeChecked();
   await expect(page.getByRole('button', { name: 'Confirmar respuesta' })).toBeEnabled();
@@ -425,4 +438,130 @@ test('386-9 · Personalizar inicio con propinas apagadas: mover conserva el orde
   await expect(page.locator('[data-bloque="k_ventas"]')).toBeVisible();
   await expect(page.locator('[data-bloque="k_propinas"]')).toHaveCount(0);
   expect((await visibles()).slice(0, 3)).toEqual(['k_ventas', 'k_ticket', 'k_resultado']);
+});
+
+test('386-10 · Pregunta única con libro sin abrir: se responde desde Configuración en Inicio y queda guardado', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const n = await prepararNegocio(page, { abrir: false });
+  await page.goto(`/configuracion/propinas?libro=${n.libro_id}`);
+  await expect(page.getByRole('heading', { name: 'Las propinas siguen igual que hoy' })).toBeVisible();
+  await page.getByRole('link', { name: 'Responder la pregunta en Inicio' }).click();
+  await expect(page).toHaveURL(`/?sujeto=${encodeURIComponent(n.sujeto_id)}&propinas=1`);
+  await expect(page.getByRole('heading', { name: 'Este libro todavía no se abrió.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '¿Café Ejemplo maneja propinas?' })).toBeVisible();
+  await capturar(page, info, 'pregunta-unica-libro-sin-abrir');
+  await page.getByRole('radio', { name: /^No, no maneja propinas/ }).check();
+  await page.getByRole('button', { name: 'Confirmar respuesta' }).click();
+  await expect(page.getByRole('status')).toContainText('Café Ejemplo quedó con las propinas desactivadas.');
+  const [fila] = await conPostgres((bd) => bd<{ propinas_estado: string; propinas_origen: string }[]>`
+    select propinas_estado, propinas_origen from public.libros where id = ${n.libro_id}`);
+  expect(fila).toEqual({ propinas_estado: 'desactivadas', propinas_origen: 'dueno' });
+  await page.goto(`/configuracion/propinas?libro=${n.libro_id}`);
+  await expect(page.getByRole('heading', { name: 'Las propinas están desactivadas' })).toBeVisible();
+});
+
+test('386-11 · Error al desactivar que el refresco no refleja: muestra el mensaje real del motor', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const n = await prepararNegocio(page, { propinas: true });
+  const { caja } = await cuentasDe(page, n);
+  const lista = await (await page.request.get(`/api/v1/libros/${n.libro_id}/cuentas`, { headers: n.headers })).json() as { id: string; codigo: string }[];
+  const ventas = lista.find((c) => c.codigo === '4.1.01')!.id;
+  const fija = '11111111-1111-4111-8111-111111111111';
+  await operar(page, n.token, 'registrar_asiento', {
+    libro_id: n.libro_id, fecha: '2026-11-06', tipo: 'manual', motivo: 'Clave usada en un asiento inventado',
+    renglones: [{ cuenta_id: caja, debe: '100,00' }, { cuenta_id: ventas, haber: '100,00' }],
+  }, fija);
+  await page.goto(`/configuracion/propinas?libro=${n.libro_id}&paso=desactivar`);
+  await expect(page.getByRole('heading', { name: '¿Querés desactivar las propinas?' })).toBeVisible();
+  await page.locator('input[name="clave"]').evaluate((campo, valor) => { (campo as HTMLInputElement).value = valor; }, fija);
+  await page.getByRole('button', { name: 'Sí, desactivar propinas' }).click();
+  await expect(page.locator('.pr-acciones-form').getByRole('alert')).toContainText('conflicto con datos existentes');
+  await expect(page.getByRole('heading', { name: '¿Querés desactivar las propinas?' })).toBeVisible();
+  expect((await conPostgres((bd) => bd<{ propinas_estado: string }[]>`select propinas_estado from public.libros where id = ${n.libro_id}`))[0].propinas_estado).toBe('activadas');
+  await capturar(page, info, 'confirmar-apagar-error');
+});
+
+test('386-12 · Apagar impedido por saldo entregado de más: explica el signo y los caminos correctos', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const n = await prepararNegocio(page, { propinas: true });
+  const url = `/configuracion/propinas?libro=${n.libro_id}`;
+  await page.goto(`${url}&paso=desactivar`);
+  await expect(page.getByRole('heading', { name: '¿Querés desactivar las propinas?' })).toBeVisible();
+  await asientoPropinas(page, n, 'Reparto inventado de más', true);
+  await page.getByRole('button', { name: 'Sí, desactivar propinas' }).click();
+  await expect(page.getByRole('heading', { name: 'No se puede desactivar' })).toBeVisible();
+  await expect(page.getByText('Se entregó más de lo registrado como cobrado en Propinas a distribuir.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Propinas a distribuir tiene $ 1.200,00 entregado de más' })).toBeVisible();
+  await expect(page.getByText('Si la salida se cargó dos veces o no era de propinas, revertí ese asiento en Movimientos.')).toBeVisible();
+  await expect(page.getByText('Si falta registrar una propina que sí entró, registrala.')).toBeVisible();
+  await expect(page.getByText('Si se entregó de más, dejá las propinas activadas hasta que las próximas lo compensen.')).toBeVisible();
+  await expect(page.getByText(/registrá la entrega con su fecha/)).toHaveCount(0);
+  await expect(page.getByText(/entregala y registrala/)).toHaveCount(0);
+  await expect(page.getByText(/e intentá desactivar de nuevo/)).toBeVisible();
+  await capturar(page, info, 'apagar-impedido-saldo-de-mas');
+  expect((await conPostgres((bd) => bd<{ propinas_estado: string }[]>`select propinas_estado from public.libros where id = ${n.libro_id}`))[0].propinas_estado).toBe('activadas');
+});
+
+test('386-13 · Saldos iniciales: con propinas apagadas no ofrecen la cuenta y sin responder sí', async ({ page }) => {
+  test.setTimeout(180_000);
+  await prepararNegocio(page, { propinas: false, abrir: false });
+  await page.goto('/empezar/primer-dia');
+  await expect(page.getByRole('heading', { name: '¿Desde qué día llevás finperz?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sumar otra cuenta' }).click();
+  const primerDia = await page.locator('.apertura-otra-fila select').first().locator('option').allTextContents();
+  expect(primerDia.some((texto) => texto.includes('Propinas a distribuir'))).toBe(false);
+
+  await page.context().clearCookies();
+  await prepararNegocio(page, { abrir: false });
+  await page.goto('/empezar/primer-dia');
+  await expect(page.getByRole('heading', { name: '¿Desde qué día llevás finperz?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sumar otra cuenta' }).click();
+  const sinResponder = await page.locator('.apertura-otra-fila select').first().locator('option').allTextContents();
+  expect(sinResponder.some((texto) => texto.includes('Propinas a distribuir'))).toBe(true);
+
+  await page.context().clearCookies();
+  const abierto = await prepararNegocio(page, { propinas: false });
+  await page.goto(`/configuracion/inicio-libro?libro=${abierto.libro_id}`);
+  await page.getByRole('button', { name: 'Cambiar fecha de inicio' }).click();
+  await page.locator('#nueva-fecha').fill('2026-09-01');
+  await page.getByRole('button', { name: 'Seguir: saldos' }).click();
+  await expect(page.getByRole('heading', { name: 'Paso 2 · Saldos al comienzo del día nuevo' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sumar otra cuenta' }).click();
+  const inicioLibro = await page.getByLabel('Cuenta', { exact: true }).locator('option').allTextContents();
+  expect(inicioLibro.some((texto) => texto.includes('Propinas a distribuir'))).toBe(false);
+});
+
+test('386-14 · Estado detectado con saldo y pendientes: muestra signo y pendientes sin llamar listas a las dudosas', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const n = await prepararNegocio(page, { propinas: true });
+  await pensanPendientes(n.libro_id, 1, 0);
+  await asientoPropinas(page, n, 'Cobro inventado de propinas');
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await tx`alter table public.libros disable trigger user`;
+    await tx`update public.libros set propinas_origen = 'detectada', propinas_por = null, propinas_en = null where id = ${n.libro_id}`;
+    await tx`alter table public.libros enable trigger user`;
+  }));
+  await page.goto(`/configuracion/propinas?libro=${n.libro_id}`);
+  await expect(page.getByRole('heading', { name: 'Ya usás propinas' })).toBeVisible();
+  const detectado = page.locator('main p').filter({ hasText: 'Encontramos $ 1.200,00 por entregar en Propinas a distribuir' });
+  await expect(detectado).toContainText('1 propina de Mercado Pago pendiente de registrar');
+  await expect(page.getByText(/listas para registrar/)).toHaveCount(0);
+  await expect(page.getByText(/al detectar propinas en la empresa/)).toBeVisible();
+  await capturar(page, info, 'config-detectada-con-pendientes');
+});
+
+test('386-15 · Pregunta única: la clave de idempotencia cambia según la opción elegida', async ({ page }) => {
+  const n = await prepararNegocio(page);
+  await page.goto(`/?sujeto=${encodeURIComponent(n.sujeto_id)}&mes=2026-11`);
+  await expect(page.getByRole('heading', { name: '¿Café Ejemplo maneja propinas?' })).toBeVisible();
+  const clave = page.locator('input[name="clave"]');
+  await page.getByRole('radio', { name: /^Sí, maneja propinas/ }).check();
+  const claveSi = await clave.inputValue();
+  await page.getByRole('radio', { name: /^No, no maneja propinas/ }).check();
+  const claveNo = await clave.inputValue();
+  expect(claveSi).toMatch(/^[0-9a-f-]{36}$/);
+  expect(claveNo).toMatch(/^[0-9a-f-]{36}$/);
+  expect(claveNo).not.toBe(claveSi);
+  await page.getByRole('radio', { name: /^Sí, maneja propinas/ }).check();
+  await expect(clave).toHaveValue(claveSi);
 });

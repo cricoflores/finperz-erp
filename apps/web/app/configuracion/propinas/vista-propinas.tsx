@@ -30,7 +30,7 @@ function ConfirmarCambio({ libroId, activar, texto }: { libroId: string; activar
       <input type="hidden" name="activar" value={activar ? 'si' : 'no'} /><input type="hidden" name="destino" value="config" />
       <button type="submit" className="boton boton--fuego" disabled={pendiente}>{pendiente ? 'Guardando…' : texto}</button>
       <Link className="boton boton--secundario" href={principal}>Volver</Link>
-      {estado.error && !estado.bloqueada && <p className="error" role="alert">{estado.error}</p>}
+      {estado.error && <p className="error" role="alert">{estado.error}</p>}
     </form>
   );
 }
@@ -85,8 +85,9 @@ export function VistaPropinas({ libroId, sujetoId, negocio, moneda, esDueno, det
         <Link className="enlace pr-volver" href={urlPropinas}>← Volver a Propinas</Link>
         <header className="pr-cab">
           <p className="etiqueta">/ Configuración · Propinas :</p><h1 className="titulo">No se puede desactivar</h1>
-          <p className="bajada">{saldoNoCero ? 'Hay plata en Propinas a distribuir. Primero se resuelve y después se vuelve a intentar.'
-            : 'Hay propuestas de propinas pendientes. Primero se resuelven y después se vuelve a intentar.'}</p>
+          <p className="bajada">{saldo < 0n ? 'Se entregó más de lo registrado como cobrado en Propinas a distribuir. Primero se corrige y después se vuelve a intentar.'
+            : saldoNoCero ? 'Hay plata en Propinas a distribuir. Primero se resuelve y después se vuelve a intentar.'
+              : 'Hay propuestas de propinas pendientes. Primero se resuelven y después se vuelve a intentar.'}</p>
         </header>
         {saldoNoCero && (
           <>
@@ -101,12 +102,16 @@ export function VistaPropinas({ libroId, sujetoId, negocio, moneda, esDueno, det
             </section>
             <section className="tarjeta pr-panel" aria-labelledby="pr-como">
               <p className="etiqueta">/ CÓMO RESOLVERLO :</p><h2 id="pr-como">Elegí el camino que corresponda</h2>
-              <Lista items={[
+              <Lista items={saldo > 0n ? [
                 <>Si la propina <strong>ya se entregó y falta registrarlo</strong>, registrá la entrega con su fecha (Propinas a distribuir / Caja). Se registra importando Movimientos de caja de Fudo, con «propina» en el comentario de la salida.</>,
                 <>Si lo que entró <strong>no era propina</strong>, corregí el movimiento que la originó.</>,
                 <>Si <strong>todavía no se entregó</strong>, entregala y registrala cuando la entregues para que Propinas a distribuir quede en $ 0,00.</>,
+              ] : [
+                <>Si la salida se cargó dos veces o no era de propinas, revertí ese asiento en Movimientos.</>,
+                <>Si falta registrar una propina que sí entró, registrala.</>,
+                <>Si se entregó de más, dejá las propinas activadas hasta que las próximas lo compensen.</>,
               ]} />
-              <p>Volvé a Configuración › Propinas y intentá desactivar de nuevo. El saldo tiene que estar en cero, sin importar si quedó por entregar o entregado de más.</p>
+              <p>Volvé a Configuración › Propinas e intentá desactivar de nuevo. El saldo tiene que estar en cero, sin importar si quedó por entregar o entregado de más.</p>
               <div className="pr-estado-acciones"><Link className="boton boton--tinta" href={urlPropinas}>Volver a Propinas</Link>
                 <button type="button" className="boton boton--secundario" disabled>Desactivar propinas</button></div>
             </section>
@@ -162,9 +167,9 @@ export function VistaPropinas({ libroId, sujetoId, negocio, moneda, esDueno, det
         <>Las respuestas pendientes de propina en ventas de Fudo dejan de preguntarse y no frenan la venta.</>,
       ]} ayuda="Para desactivar, Propinas a distribuir tiene que estar en $ 0,00 y no puede haber propuestas pendientes. Al confirmar se vuelve a controlar. Solo la persona dueña puede hacerlo y queda registrado quién y cuándo." />;
   }
-  const bloqueoSaldoTexto = saldoNoCero ? `${montoSaldo} en Propinas a distribuir (${codigo})` : '';
+  const bloqueoSaldoTexto = saldoNoCero ? `${montoSaldo} ${saldoEtiqueta} en Propinas a distribuir (${codigo})` : '';
   const bloqueoMpTexto = detalle.pendientes_mp.cantidad > 0
-    ? `${detalle.pendientes_mp.cantidad} ${detalle.pendientes_mp.cantidad === 1 ? 'propina' : 'propinas'} de Mercado Pago ${detalle.pendientes_mp.cantidad === 1 ? 'lista' : 'listas'} para registrar` : '';
+    ? `${detalle.pendientes_mp.cantidad} ${detalle.pendientes_mp.cantidad === 1 ? 'propina' : 'propinas'} de Mercado Pago ${detalle.pendientes_mp.cantidad === 1 ? 'pendiente' : 'pendientes'} de registrar` : '';
   const encontrado = [bloqueoSaldoTexto, bloqueoMpTexto].filter(Boolean).join(' y ');
   const textoDetectado = encontrado ? `Encontramos ${encontrado}. ` : 'Encontramos movimientos de propinas en la empresa. ';
   return (
@@ -189,7 +194,7 @@ export function VistaPropinas({ libroId, sujetoId, negocio, moneda, esDueno, det
             <h2 className="pr-estado-titulo" id="pr-estado-titulo">Las propinas siguen igual que hoy</h2>
             <p>Todavía no respondiste si {negocio} maneja propinas. Hasta que respondas, las propinas siguen igual que hoy.</p>
             <div className="pr-estado-acciones">
-              {esDueno ? <Link className="boton boton--tinta" href={`/?sujeto=${encodeURIComponent(sujetoId)}`}>Responder la pregunta en Inicio</Link>
+              {esDueno ? <Link className="boton boton--tinta" href={`/?sujeto=${encodeURIComponent(sujetoId)}&propinas=1`}>Responder la pregunta en Inicio</Link>
                 : <button type="button" className="boton boton--secundario" disabled>Responder</button>}
               <span className="ayuda">Solo la persona dueña puede responder y cambiar esta opción.</span>
             </div>
@@ -235,7 +240,7 @@ export function VistaPropinas({ libroId, sujetoId, negocio, moneda, esDueno, det
             ]} />
           ) : (
             <Lista items={[
-              <>Fudo asienta la venta <strong>sin la propina</strong> y no frena. El importe de la propina queda guardado como dato de la venta.</>,
+              <>La venta se asienta <strong>sin la propina</strong> y no frena. El importe de la propina queda guardado como dato de la venta.</>,
               <>Si un movimiento de Mercado Pago parece propina, <strong>queda en Revisar</strong>. No se propone ni se descarta solo.</>,
               <>Las salidas de caja de Fudo con «propina» quedan sin cuenta para que una persona elija.</>,
               <>La cuenta Propinas a distribuir no se borra: se oculta de los selectores y sigue en reportes de meses con movimientos.</>,
@@ -244,7 +249,7 @@ export function VistaPropinas({ libroId, sujetoId, negocio, moneda, esDueno, det
         </section>
         <section className="tarjeta pr-bloque" aria-labelledby="pr-historial">
           <p className="etiqueta">/ HISTORIAL :</p><h2 id="pr-historial">{esDetectada ? 'Origen detectado' : 'Último cambio'}</h2>
-          {esDetectada ? <p><strong>Activadas automáticamente</strong> porque ya había movimientos en Propinas · origen: detectada.</p>
+          {esDetectada ? <p><strong>Activadas automáticamente</strong> al detectar propinas en la empresa · origen: detectada.</p>
             : detalle.en && detalle.por ? (
               <p><strong>{fechaHora(detalle.en)}</strong> · {detalle.estado === 'activadas' ? 'Activadas' : 'Desactivadas'} por {detalle.por_nombre ?? 'la persona dueña'} (persona dueña){detalle.anterior ? ` · antes: ${estadoTexto(detalle.anterior)}` : ''}.</p>
             ) : <p>Todavía no registramos un cambio de esta opción.</p>}
