@@ -57,7 +57,7 @@ begin
         where libro_id = p_libro and propuesta_id = v_propuesta.id;
     else
       update public.movimientos_mp set estado_r1 = 'confirmada_otra_cuenta'
-        where libro_id = p_libro and propuesta_id = v_propuesta.id;
+        where libro_id = p_libro and propuesta_id = v_propuesta.id and no_es_propina_en is not null;
     end if;$n$);
 end;
 $parche$;
@@ -83,6 +83,8 @@ end;
 $parche$;
 
 -- Tabla append-only de correcciones de propina, lista también para #385.
+-- Sin FK a movimientos_mp ni ventas_pasarela: una FK haría fallar su TRUNCATE con 0A000 antes del trigger de inmutabilidad (23001).
+-- Tras corregir, el movimiento suelta su cobro y la corrección es lo único que lo recuerda.
 create table public.correcciones_propina (
   id uuid primary key default gen_random_uuid(),
   libro_id uuid not null references public.libros (id),
@@ -164,7 +166,7 @@ language sql stable set search_path = '' as $$
     select p.libro_id, p.fudo_venta_id, c.bruto_centavos, c.cobro_id,
       sum(p.importe)::bigint as total_importe,
       sum(p.importe + coalesce(p.fudo_propina, 0))::bigint as total_con_propina,
-      (array_agg(p.id order by p.id))[1] as sale_propuesta_id,
+      (array_agg(p.id order by p.id))[1] as propuesta_venta_id,
       (sum(coalesce(p.fudo_propina, 0)) - coalesce(sum((
         select sum(cp.importe_centavos) from public.correcciones_propina cp
         where cp.libro_id = p.libro_id and cp.origen = 'fudo' and cp.propuesta_id = p.id
@@ -187,7 +189,7 @@ language sql stable set search_path = '' as $$
   )
   select exists (select 1 from elegido),
     (select f.fudo_venta_id from elegido f),
-    (select f.sale_propuesta_id from elegido f),
+    (select f.propuesta_venta_id from elegido f),
     (select greatest(0::bigint, f.propina_vigente) from elegido f);
 $$;
 

@@ -197,6 +197,61 @@ test('criterio 1 · «Era una venta» y «Era otra cosa» confirman como confirm
   });
 }, 60_000);
 
+test('criterio 1b · confirmar movimientos comunes de MP (venta, comisión, rendimiento y pase) no los marca confirmada_otra_cuenta; control negativo sin la condición', async () => {
+  const n = await crearLibro();
+  await conPostgres((bd) => bd`update public.billeteras_mp set alias_propios = array['ALIAS PROPIO EJEMPLO'] where libro_id = ${n.libro}`);
+  await subirCobros(n, n.a, [{ op: 'c-venta', bruto: BRUTO, dia: 20 }]);
+  await importar(n, n.a, [[20, LIQ, 'c-venta', BRUTO], [22, 'Rendimientos', 'rend-384', 5_000],
+    [23, 'Transferencia enviada Alias Propio Ejemplo', 'pase-sale', -1_000_000]], 5_000_000);
+  await importar(n, n.b, [[23, 'Transferencia recibida Alias Propio Ejemplo', 'pase-entra', 1_000_000]]);
+  await guardar(n, 'importar_ventas_mp', {
+    billetera_id: n.b.id, nombre_archivo: 'cobros-comision-384.csv', huella: sha(randomUUID()),
+    filas: [{ linea: 2, operacion_id: 'com-b-384', creada_en: '2026-11-24T10:00:00-03:00',
+      aprobada_en: '2026-11-24T10:00:00-03:00', liberada_en: null, estado: 'approved', tipo_operacion: 'regular_payment',
+      bruto_centavos: '100000', comision_centavos: '-5000', marketplace_fee_centavos: '0', shipping_cost_centavos: '0',
+      coupon_fee_centavos: '0', marketplace: null, neto_centavos: '95000', devuelto_centavos: '0' }],
+  });
+  const venta = await leer(n, 'c-venta');
+  const rendimiento = await leer(n, 'rend-384');
+  const pase = await leer(n, 'pase-entra');
+  const [comision] = await conPostgres((bd) => bd<{ id: string }[]>`
+    select id from public.propuestas where libro_id = ${n.libro} and mp_cobro_clave = 'comision:com-b-384'`);
+  expect(venta).toMatchObject({ estado_r1: 'para_r2', condicion: 'lista' });
+  expect(rendimiento).toMatchObject({ estado_r1: 'para_r2', condicion: 'lista' });
+  expect(pase).toMatchObject({ estado_r1: 'para_r2', condicion: 'lista' });
+  expect(comision, 'la comisión nace del reporte de cobros').toBeDefined();
+  for (const propuesta of [venta.propuesta!.id, rendimiento.propuesta!.id, pase.propuesta!.id, comision.id]) {
+    await conEstado(confirmarUna(n, propuesta), 201);
+  }
+  expect(await leer(n, 'c-venta')).toMatchObject({ estado_r1: 'para_r2' });
+  expect(await leer(n, 'rend-384')).toMatchObject({ estado_r1: 'para_r2' });
+  expect(await leer(n, 'pase-entra')).toMatchObject({ estado_r1: 'para_r2' });
+  expect(await leer(n, 'pase-sale')).toMatchObject({ estado_r1: 'para_r2' });
+  const [asientoComision] = await conPostgres((bd) => bd<{ asiento_id: string | null }[]>`
+    select asiento_id from public.propuestas where id = ${comision.id}`);
+  expect(asientoComision.asiento_id).not.toBeNull();
+
+  const m = await crearLibro();
+  await conPostgres((bd) => bd`update public.billeteras_mp set alias_propios = array['ALIAS PROPIO EJEMPLO'] where libro_id = ${m.libro}`);
+  await importar(m, m.a, [[20, 'Rendimientos', 'rend-ctrl', 5_000],
+    [21, 'Transferencia enviada Alias Propio Ejemplo', 'pase-ctrl-sale', -1_000_000]], 5_000_000);
+  await importar(m, m.b, [[21, 'Transferencia recibida Alias Propio Ejemplo', 'pase-ctrl-entra', 1_000_000]]);
+  const rendCtrl = await leer(m, 'rend-ctrl');
+  const paseCtrl = await leer(m, 'pase-ctrl-entra');
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiar(tx, 'finperz_privado.confirmar_propuestas(uuid,jsonb)', 'and no_es_propina_en is not null', '');
+    await enSql(tx, m, 'confirmar_propuestas', { propuestas: [rendCtrl.propuesta!.id, paseCtrl.propuesta!.id] });
+    const filas = await tx<{ operacion_mp_id: string; estado_r1: string }[]>`
+      select operacion_mp_id, estado_r1 from public.movimientos_mp
+      where libro_id = ${m.libro} and operacion_mp_id in ('rend-ctrl', 'pase-ctrl-sale', 'pase-ctrl-entra') order by operacion_mp_id`;
+    expect(filas, 'sin la condición se marcaría cualquier movimiento de MP').toEqual([
+      { operacion_mp_id: 'pase-ctrl-entra', estado_r1: 'confirmada_otra_cuenta' },
+      { operacion_mp_id: 'pase-ctrl-sale', estado_r1: 'confirmada_otra_cuenta' },
+      { operacion_mp_id: 'rend-ctrl', estado_r1: 'confirmada_otra_cuenta' },
+    ]);
+  });
+}, 60_000);
+
 test('criterio 2 · después de «Era una venta» o «Era otra cosa», corregir_propuesta a Propinas se rechaza sin tocar nada; control negativo', async () => {
   const n = await crearLibro();
   const venta = await crearPropina(n, 'guard-v', 10);
