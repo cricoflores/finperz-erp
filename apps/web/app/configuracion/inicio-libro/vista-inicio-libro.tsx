@@ -8,7 +8,7 @@ import { cargarCotizacionManual, consultarCotizacionParaFecha } from '../../empe
 import { convertirUsdACentavosARS, efectoEnTotales, fechaEnArgentino as enArgentino, formatearTasa, parsearImporteArgentino, sumarDiasAFecha, type CotizacionAperturaVista } from '../../empezar/primer-dia/dinero';
 import { formatearCentavos } from '../../formato-dinero';
 import { confirmarCambioInicio, previsualizarInicio } from './acciones';
-import { bajadaFiscal, CondicionFiscal, conParentesis, editando, situacionFiscal, type EstadoFiscal, type Tramo } from './condicion-fiscal';
+import { bajadaFiscal, CondicionFiscal, conParentesis, editando, frenoDelDia, situacionFiscal, type EstadoFiscal, type Tramo } from './condicion-fiscal';
 import { centavosFijo } from './importes';
 import './estilos-inicio-libro.css';
 export type FilaInicio = { clave: string; codigo: string; nombre: string; padre: string; carga: 'saldo' | 'fijo' | 'tarjeta'; lado: 'debe' | 'haber'; nueva: boolean; uso_mixto: boolean; fijo_centavos?: string; stock_modo?: string | null; tipo: 'activo' | 'pasivo'; naturaleza: 'deudora' | 'acreedora'; moneda: string };
@@ -92,7 +92,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
     || extras.some((l) => monedaDe(l.codigo) !== 'ARS' && (importe(l.importe) ?? 0n) > 0n)
     || filas.some((f) => f.carga === 'fijo' && f.moneda !== 'ARS' && ((f === filaStock ? (stockModo === 'recontar' ? importe(stockTexto) : 0n) : centavosFijo(f.fijo_centavos)) ?? 0n) > 0n);
   const faltaCotizacion = hayUsd && !cotizacion;
-  const fiscal = situacionFiscal(historia, fechaAplicada), faltaFiscal = fiscal.pendiente && !(fiscal.confirmable && confirmaCondicion);
+  const fiscal = situacionFiscal(historia, fechaAplicada), frenaFiscal = Boolean(frenoDelDia(fiscal.tramo)), faltaFiscal = frenaFiscal || (fiscal.pendiente && !(fiscal.confirmable && confirmaCondicion));
   const textoStockCarga = (conFinanzas: boolean) => `Al cargarlo después, ${conFinanzas ? 'el capital y la Inversión vuelven a subir' : 'el capital vuelve a subir'} por ese importe.`;
   function irA(destino: Paso) { setError(null); setErrores([]); setPaso(destino); window.scrollTo(0, 0); }
   function bloquear(lista: Bloqueo[]) { setBloqueos(lista); setPaso('bloqueo'); window.scrollTo(0, 0); }
@@ -430,7 +430,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
         alVolverAFecha={() => { setEstadoFiscal('ver'); irA('fecha'); }} nuevaClave={nuevoUuid} />
       {!editando(estadoFiscal) && <>
         <Errores mensajes={errores} />{error && <div className="error" role="alert"><p>{error}</p></div>}
-        <p className="ayuda" id="ayuda-seguir-inicio">{faltaCotizacion ? 'Cargá la cotización BNA vendedor para poder seguir.' : !faltaFiscal ? '' : fiscal.confirmable ? 'Tildá la confirmación de la condición fiscal para poder seguir.' : `Seguir está deshabilitado hasta que la historia cubra el ${enArgentino(fechaAplicada)}.`}</p>
+        <p className="ayuda" id="ayuda-seguir-inicio">{faltaCotizacion ? 'Cargá la cotización BNA vendedor para poder seguir.' : !faltaFiscal ? '' : frenaFiscal ? 'Seguir está deshabilitado: volvé a la fecha y elegí un inicio que no sume esos días.' : fiscal.confirmable ? 'Tildá la confirmación de la condición fiscal para poder seguir.' : `Seguir está deshabilitado hasta que la historia cubra el ${enArgentino(fechaAplicada)}.`}</p>
         <div className="acciones inicio-acciones">
           <button className="boton boton--secundario" type="button" onClick={() => irA('fecha')} disabled={enviando}>Volver a la fecha</button>
           <button className="boton boton--fuego" type="button" disabled={enviando || faltaFiscal || faltaCotizacion} aria-describedby="ayuda-seguir-inicio" onClick={() => void verPreview()}>{enviando ? 'Revisando…' : 'Seguir: vista previa'}</button>

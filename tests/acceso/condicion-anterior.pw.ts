@@ -9,6 +9,7 @@ test.describe.configure({ timeout: 180_000 });
 
 const URL_BD = process.env.FINPERZ_TEST_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 const FRENO_RI = 'No se puede adelantar el inicio: en alguno de los días que sumás eras Responsable Inscripto y el sistema todavía no lleva el IVA.';
+const FRENO_NO_RECONOCIDA = 'No se puede adelantar el inicio: en alguno de los días que sumás hay una condición fiscal que el sistema no reconoce.';
 const AVISO_NEGOCIOS = 'Esta condición vale también para: Almacén Ejemplo y Panadería Ejemplo. No cambia lo que ya tienen cargado, pero se va a usar si cambiás su inicio o cargás su stock.';
 const ESTRUCTURA = {
   locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
@@ -48,6 +49,12 @@ async function preparar(page: Page, { condicion = 'monotributo', categoria = 'D'
     actividad = case when ${condicion} = 'monotributo' then actividad else null end where contribuyente_id = ${n.contribuyente_id}`);
   return { ...n, token };
 }
+
+// Deja una condición heredada que la base ya no acepta de nuevo: por eso el update va sin triggers.
+const cambiar = (n: Negocio, condicion: string, desde: string) => conBd((bd) => bd.begin(async (tx) => {
+  await tx`set local session_replication_role = replica`;
+  await tx`update public.condiciones_fiscales set condicion = ${condicion}, categoria = null, actividad = null, desde = ${desde}::date where contribuyente_id = ${n.contribuyente_id}`;
+}));
 
 const tarjeta = (page: Page) => page.getByRole('region', { name: 'Condición fiscal', exact: true });
 const seguir = (page: Page) => page.getByRole('button', { name: 'Seguir: vista previa' });
@@ -197,7 +204,14 @@ test('395-B · una condición que no cubre el día deja frenado; al reabrir, «H
   await cargar(page).click();
   await expect(page.locator('.hasta-fija'), 'Al reabrir, «Hasta» sale de la primera condición registrada.').toHaveText('04/09/2026');
   await capturar(page, info, '5b-formulario-hasta-04-09');
+  await completar(page, 'Monotributo', 'B', '2026-03-01');
+  await page.getByRole('button', { name: 'Ver resumen' }).click();
+  await expect(page.locator('.error[role="alert"]')).toHaveText('Es la misma condición que ya tenés registrada desde el 05/09/2026. Por ahora no se puede extender hacia atrás desde acá: elegí una fecha de inicio desde ese día.');
+  await expect(page.locator('.resumen')).toHaveCount(0);
+  await expect(page.getByLabel(/^Categoría/)).toHaveValue('B');
+  await capturar(page, info, '11-misma-condicion-varias');
   await completar(page, 'Exento', null, '2026-03-01');
+  await expect(page.locator('.error[role="alert"]')).toHaveCount(0);
   await expect(page.getByLabel(/^Categoría/)).toHaveCount(0);
   await guardar(page);
   await expect(page.getByText('El stock al 01/09/2026 pasa a valuarse sin IVA. Revisá el total: no se cambia solo. Lo que ya habías escrito en los saldos quedó igual.'), 'Si cambia el criterio, se avisa que hay que revisar el stock.').toBeVisible();
@@ -227,9 +241,7 @@ test('395-B · Responsable Inscripto: no se guarda, no ofrece confirmar y los fr
   await expect(page.getByRole('heading', { name: 'Paso 1 · Elegí la nueva fecha' })).toBeVisible();
   expect(await historia(n)).toHaveLength(1);
 
-  const cambiar = (condicion: string, desde: string) => conBd((bd) => bd`update public.condiciones_fiscales
-    set condicion = ${condicion}, categoria = null, actividad = null, desde = ${desde}::date where contribuyente_id = ${n.contribuyente_id}`);
-  await cambiar('responsable_inscripto', '2026-09-10');
+  await cambiar(n, 'responsable_inscripto', '2026-09-10');
   await elegirFecha(page, n);
   await expect(page.getByRole('heading', { name: 'No se puede cambiar la fecha de inicio' })).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: FRENO_RI })).toBeVisible();
@@ -238,13 +250,13 @@ test('395-B · Responsable Inscripto: no se guarda, no ofrece confirmar y los fr
   await page.getByRole('button', { name: 'Volver a la fecha' }).click();
   await expect(page.locator('#nueva-fecha')).toHaveValue('2026-09-01');
 
-  await cambiar('otra_inventada', '2026-09-10');
+  await cambiar(n, 'otra_inventada', '2026-09-10');
   await elegirFecha(page, n);
-  await expect(page.getByRole('alert').filter({ hasText: 'No se puede adelantar el inicio: en alguno de los días que sumás hay una condición fiscal que el sistema no reconoce.' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: FRENO_NO_RECONOCIDA })).toBeVisible();
   await capturar(page, info, '9-freno-no-reconocida');
 
   // La única condición es Responsable Inscripto y empieza con el libro: no hay casilla, solo cargar la anterior.
-  await cambiar('responsable_inscripto', '2026-09-16');
+  await cambiar(n, 'responsable_inscripto', '2026-09-16');
   await irASaldos(page, n);
   await expect(page.locator('#confirmo-fiscal'), 'Si la única condición es Responsable Inscripto no se ofrece confirmar.').toHaveCount(0);
   await expect(tarjeta(page)).toContainText('Si el 01/09/2026 ya eras Responsable Inscripto, no se puede adelantar el inicio: el sistema todavía no lleva el IVA.');
@@ -301,4 +313,55 @@ test('395-B · el servidor rechaza vacíos, y si la historia cambió se relee si
   await guardar(page);
   await expect(page.getByRole('status').filter({ hasText: 'Se guardó la condición anterior' })).toBeVisible();
   await saldosIntactos(page);
+});
+
+test('395-B · la misma condición que la única registrada no pasa al resumen: se cancela y se confirma', async ({ page }, info) => {
+  const n = await preparar(page);
+  await irASaldos(page, n);
+  await escribirSaldos(page);
+  await cargar(page).click();
+  await completar(page, 'Monotributo', 'D', '2026-03-01');
+  await page.getByRole('button', { name: 'Ver resumen' }).click();
+  await expect(page.locator('.error[role="alert"]')).toHaveText('Es la misma condición que ya tenés registrada. Cancelá y tildá la confirmación de que ya era la misma.');
+  await expect(page.locator('.resumen')).toHaveCount(0);
+  await capturar(page, info, '12-misma-condicion-unica');
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+  await saldosIntactos(page);
+  await page.locator('#confirmo-fiscal').check();
+  await seguir(page).click();
+  await expect(page.getByRole('heading', { name: 'Paso 3 · Vista previa' })).toBeVisible();
+  expect(await historia(n)).toHaveLength(1);
+});
+
+test('395-B · si el día nuevo lo cubre una condición que frena, no dice que se puede seguir', async ({ page }, info) => {
+  const n = await preparar(page);
+  for (const [condicion, freno, captura] of [
+    ['responsable_inscripto', FRENO_RI, '13-dia-cubierto-responsable-inscripto'],
+    ['otra_inventada', FRENO_NO_RECONOCIDA, '14-dia-cubierto-no-reconocida'],
+  ] as const) {
+    await cambiar(n, 'exento', '2026-09-10');
+    await irASaldos(page, n);
+    await escribirSaldos(page);
+    await cargar(page).click();
+    await completar(page, 'Monotributo', 'B', '2026-03-01');
+    // Otra pestaña cambia la historia: al guardar se relee y el día nuevo queda cubierto por la que frena.
+    await cambiar(n, condicion, '2026-08-20');
+    await guardar(page);
+    await expect(page.locator('.error[role="alert"]')).toHaveText('Tu historia fiscal cambió. Revisala de nuevo.');
+    await page.getByRole('button', { name: 'Volver al formulario' }).click();
+    await page.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(tarjeta(page).getByRole('alert')).toHaveText(freno);
+    await expect(tarjeta(page)).toContainText('Cubre el 01/09/2026');
+    await expect(page.getByText('podés seguir cuando quieras')).toHaveCount(0);
+    await expect(tarjeta(page).getByText(/El stock/)).toHaveCount(0);
+    await expect(page.getByText('Seguir está deshabilitado: volvé a la fecha y elegí un inicio que no sume esos días.')).toBeVisible();
+    await expect(seguir(page)).toBeDisabled();
+    await saldosIntactos(page);
+    await capturar(page, info, captura);
+    // El servidor frena igual al volver a revisar la fecha.
+    await page.getByRole('button', { name: 'Volver a la fecha' }).click();
+    await page.getByRole('button', { name: 'Seguir: saldos' }).click();
+    await expect(page.getByRole('heading', { name: 'No se puede cambiar la fecha de inicio' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: freno })).toBeVisible();
+  }
 });
