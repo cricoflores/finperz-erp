@@ -4,6 +4,15 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.24 — 26/12/2026
+
+Propinas: pregunta única, configuración y ocultamiento con propinas desactivadas.
+
+### Propinas
+- La pregunta «¿Tu negocio maneja propinas?» se responde una sola vez: aparece en el alta y, si queda pendiente, en Inicio para la persona dueña. Sin respuesta no se puede seguir en el alta.
+- Configuración › Propinas permite activar o desactivar las propinas con confirmación, muestra el estado y el último cambio, y explica qué falta resolver si hay saldo o propuestas pendientes.
+- Con las propinas desactivadas se ocultan sus tarjetas y cuentas de los selectores; en el detalle del día de Fudo se muestra una línea con la propina informada, sin frenar la venta ni preguntar.
+
 ## 0.0.23 — 26/12/2026
 
 Detalle de la diferencia en «Mis finanzas» (ficha #400, parte B, PR #437).
