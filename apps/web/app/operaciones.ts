@@ -409,6 +409,8 @@ const operacionesApp = {
     (actor, d, clave) => renombrarAgente(actor, clave, d), true),
   adelantar_fecha_arranque: operacion(datosAdelantarInicio,
     (actor, d, clave) => ejecutarComando(actor, 'adelantar_fecha_arranque', clave, d), true),
+  cargar_condicion_fiscal_anterior: operacion(z.object({}).passthrough(),
+    (actor, d, clave) => ejecutarComando(actor, 'cargar_condicion_fiscal_anterior', clave, d), true),
 };
 
 export function operarEnApp(actor: ActorOperacion, nombre: string, datos: unknown, clave: unknown) {
