@@ -6,7 +6,7 @@
 
 ## 0.0.22 — 26/12/2026
 
-Detalle de la diferencia en «Mis finanzas».
+Detalle de la diferencia en «Mis finanzas» (ficha #400, parte B, PR #437).
 
 ### Mis finanzas
 - Cuando una diferencia entre el negocio y «Mis finanzas» no se corrige sola, se muestra el detalle de cómo se arma el saldo de cada cuenta y el motivo real.

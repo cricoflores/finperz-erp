@@ -167,6 +167,35 @@ describe('#400-B · detalle del descalce', () => {
     });
     expect(verificarDetalleDescalce({ rol: 'deudas_con_negocios', despues_centavos: '42400000', detalle: sinManual })?.texto).toContain('préstamos recibidos $ 40.000,00');
   });
+  test('deuda con carga a mano usa «Préstamos y cuentas de socios» en el detalle y en el motivo', () => {
+    const deuda = verificarDetalleDescalce({ rol: 'deudas_con_negocios', despues_centavos: '41900000', detalle });
+    expect(deuda).toEqual({
+      texto: 'apertura $ 384.000,00 + préstamos recibidos $ 40.000,00 − devoluciones $ 10.000,00 + cargado a mano en Préstamos y cuentas de socios $ 5.000,00 = $ 419.000,00',
+      motivo: 'No se corrige sola porque hay $ 5.000,00 cargados a mano en Préstamos y cuentas de socios. Revisá esos movimientos.',
+    });
+    expect(deuda?.texto).not.toContain('en Cuentas de socios');
+    expect(deuda?.motivo).not.toContain('en Cuentas de socios');
+  });
+  test('motivo con importe negativo: dice que resta, no «hay − $»', () => {
+    const capital = { ...detalle, manual_negocio_centavos: '-500000' };
+    const verCapital = verificarDetalleDescalce({ rol: 'inversion_negocios', despues_centavos: '40900000', detalle: capital });
+    expect(verCapital?.motivo).toBe('No se corrige sola porque hay cargas a mano en Capital que restan $ 5.000,00. Revisá esos movimientos.');
+    expect(verCapital?.texto).toContain('− cargado a mano en Capital $ 5.000,00');
+    const personal = { ...detalle, manual_negocio_centavos: '0', manual_negocio_cantidad: 0, manual_personal_centavos: '-500000', manual_personal_cantidad: 1 };
+    expect(verificarDetalleDescalce({ rol: 'inversion_negocios', despues_centavos: '41400000', detalle: personal })?.motivo)
+      .toBe('No se corrige sola porque hay cargas a mano en «Mis finanzas» que restan $ 5.000,00. Revisá esos movimientos.');
+  });
+  test('dos razones juntas no repiten «hay» y se leen bien si una suma y otra resta', () => {
+    const ambas = { ...detalle, manual_personal_centavos: '300000', manual_personal_cantidad: 1 };
+    expect(verificarDetalleDescalce({ rol: 'inversion_negocios', despues_centavos: '41900000', detalle: ambas })?.motivo)
+      .toBe('No se corrige sola porque hay $ 5.000,00 cargados a mano en Capital y $ 3.000,00 cargados a mano en «Mis finanzas». Revisá esos movimientos.');
+    const sumaYResta = { ...detalle, manual_personal_centavos: '-300000', manual_personal_cantidad: 1 };
+    expect(verificarDetalleDescalce({ rol: 'inversion_negocios', despues_centavos: '41900000', detalle: sumaYResta })?.motivo)
+      .toBe('No se corrige sola porque hay $ 5.000,00 cargados a mano en Capital y cargas a mano en «Mis finanzas» que restan $ 3.000,00. Revisá esos movimientos.');
+    const restaYSuma = { ...detalle, manual_negocio_centavos: '-500000', manual_personal_centavos: '300000', manual_personal_cantidad: 1 };
+    expect(verificarDetalleDescalce({ rol: 'inversion_negocios', despues_centavos: '40900000', detalle: restaYSuma })?.motivo)
+      .toBe('No se corrige sola porque hay cargas a mano en Capital que restan $ 5.000,00 y $ 3.000,00 cargados a mano en «Mis finanzas». Revisá esos movimientos.');
+  });
   test('nota: solo las cuentas de causa C; con varias cuentas cada motivo nombra la suya', () => {
     const sinManual = { ...detalle, manual_negocio_centavos: '0', manual_negocio_cantidad: 0, devoluciones_centavos: '0' };
     const a: CuentaDescalce = { rol: 'prestamos_a_negocios', cuenta: 'Préstamo a Café Ejemplo', causa: 'A', despues_centavos: '42400000', detalle: sinManual };

@@ -12,7 +12,7 @@ export type DetalleDescalce = Readonly<{
 const PALABRAS_DESCALCE = {
   inversion_negocios: { entradas: 'aportes', pendientes: 'aportes todavía no anotados en «Mis finanzas»', manual: 'Capital' },
   prestamos_a_negocios: { entradas: 'préstamos', pendientes: 'préstamos todavía no anotados en «Mis finanzas»', manual: 'Deudas con socios' },
-  deudas_con_negocios: { entradas: 'préstamos recibidos', pendientes: 'préstamos todavía no anotados en «Mis finanzas»', manual: 'Cuentas de socios' },
+  deudas_con_negocios: { entradas: 'préstamos recibidos', pendientes: 'préstamos todavía no anotados en «Mis finanzas»', manual: 'Préstamos y cuentas de socios' },
 } as const;
 
 const numeroAr = new Intl.NumberFormat('es-AR');
@@ -51,13 +51,17 @@ export function verificarDetalleDescalce(cuenta: {
   partes.push(`= ${pesosDescalce(BigInt(cuenta.despues_centavos))}`);
   const razones: string[] = [];
   if (d.manual_negocio_cantidad > 0) {
-    razones.push(manualNegocio === 0n ? `hay cargas a mano en ${p.manual} que se compensan` : `hay ${pesosDescalce(manualNegocio)} cargados a mano en ${p.manual}`);
+    razones.push(manualNegocio > 0n ? `${pesosDescalce(manualNegocio)} cargados a mano en ${p.manual}`
+      : manualNegocio < 0n ? `cargas a mano en ${p.manual} que restan ${pesosDescalce(-manualNegocio)}`
+      : `cargas a mano en ${p.manual} que se compensan`);
   }
   if (d.manual_personal_cantidad > 0) {
-    razones.push(manualPersonal === 0n ? 'hay cargas a mano en «Mis finanzas» que se compensan' : `hay ${pesosDescalce(manualPersonal)} cargados a mano en «Mis finanzas»`);
+    razones.push(manualPersonal > 0n ? `${pesosDescalce(manualPersonal)} cargados a mano en «Mis finanzas»`
+      : manualPersonal < 0n ? `cargas a mano en «Mis finanzas» que restan ${pesosDescalce(-manualPersonal)}`
+      : 'cargas a mano en «Mis finanzas» que se compensan');
   }
   const motivo = razones.length > 0
-    ? `No se corrige sola porque ${razones.join(' y ')}. Revisá esos movimientos.`
+    ? `No se corrige sola porque hay ${razones.join(' y ')}. Revisá esos movimientos.`
     : 'No se corrige sola: la diferencia no tiene una explicación conocida. Revisá los movimientos de esa cuenta en los dos libros.';
   return { texto: partes.join(' '), motivo };
 }

@@ -91,3 +91,5 @@ returns jsonb language sql stable set search_path = '' as $$
       jsonb_agg(jsonb_build_array((cuenta).id, saldo, esperado, fecha, causa) order by orden))::text, 'UTF8')), 'hex'))
   from causas;
 $$;
+
+revoke all on function finperz_privado.descalces_del_titular(uuid) from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;
