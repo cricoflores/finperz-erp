@@ -292,8 +292,8 @@ test('#229 · la función conserva firma, resguardos y las políticas que la usa
   expect(forma).toEqual({
     funcion: { prosecdef: true, provolatile: 's', proconfig: ['search_path=""'], devuelve: 'uuid[]', ejecutan: ['authenticated'] },
     politicas: [
-      'asientos', 'cuentas', 'importaciones', 'libros', 'mapeo_cajas_fudo', 'menu_empresa', 'propuestas', 'reglas',
-      'renglones', 'renglones_dimensiones', 'sucursales', 'tandas_propinas_mp', 'turnos',
+      'asientos', 'cuentas', 'desvios_aceptados', 'importaciones', 'libros', 'mapeo_cajas_fudo', 'menu_empresa', 'propuestas', 'reglas',
+      'renglones', 'renglones_dimensiones', 'respuestas_propina_fudo', 'sucursales', 'tandas_propinas_mp', 'turnos',
     ],
   });
 });

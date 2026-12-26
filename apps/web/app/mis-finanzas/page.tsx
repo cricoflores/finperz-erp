@@ -1,4 +1,4 @@
-import { consultarMisFinanzas } from '@finperz/motor';
+import { consultarDescalceEspejo, consultarMisFinanzas, type DescalceEspejo } from '@finperz/motor';
 import { redirect } from 'next/navigation';
 import { leerPersona } from '../../auth/sesion';
 import { Disposicion } from '../disposicion';
@@ -17,11 +17,15 @@ export default async function PaginaMisFinanzas({ searchParams }: { searchParams
   const mesParam = typeof params?.mes === 'string' && esMesValido(params.mes) ? params.mes : null;
 
   const estado = await consultarMisFinanzas(persona, mesParam);
+  const descalces = estado.inicializado
+    ? (await Promise.all(estado.negocios_vinculados.map((negocio) => consultarDescalceEspejo(persona, negocio.libro_id).catch(() => null))))
+      .filter((descalce): descalce is DescalceEspejo => Boolean(descalce && descalce.cuentas.length > 0))
+    : [];
 
   return (
     <Disposicion vista="recorrido">
       <VistaDeSesion>
-        <VistaMisFinanzas estado={estado} />
+        <VistaMisFinanzas estado={estado} descalces={descalces} />
       </VistaDeSesion>
     </Disposicion>
   );
