@@ -284,3 +284,27 @@ test('8 · otro dueño y el asistente no se enteran del atraso: ni estado, ni im
   }, (tx) => cambiar(tx, REVISAR, 'case when not bool_and(e.titular) then', `case when bool_or(e.saldo <> e.esperado) and (finperz_privado.descalces_del_titular(p_libro)->>'puede_corregir')::boolean
     then jsonb_build_object('codigo', 'espejo_pendiente_confirmar', 'mensaje', 'Pendiente') when not bool_and(e.titular) then`), /to match object/);
 }, 60_000);
+
+test('8 bis · un contador que solo puede ver y el asistente reciben el rechazo de permisos, sin nada del atraso', async () => {
+  const PREVIA = 'public.previsualizar_cambio_inicio(uuid,jsonb)', DUENO = 'if not public.es_dueno(v_libro.sujeto_id) then raise insufficient_privilege; end if;';
+  const comprobar = async (tx: Bd) => {
+    await causaB(tx);
+    await tx`insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos) values (${base.sujeto}, ${otra.sesion.id}, 'profesional', 'contador', array['ver'])`;
+    const asistente = async (sp: Bd) => {
+      await comoUsuarioSQL(sp, base.sesion.id, { actor_tipo: 'ia', canal: 'mcp' });
+      await sp`select public.previsualizar_cambio_inicio(${base.libro}::uuid, ${JSON.stringify(cambio(350_000))}::text::jsonb)`;
+    };
+    for (const [quien, hacer] of Object.entries<(sp: Bd) => Promise<unknown>>({
+      'contador, stock': (sp: Bd) => stock(sp, 100_000, undefined, otra), 'contador, stock $ 0': (sp: Bd) => stock(sp, 0, undefined, otra),
+      'contador, vista previa': (sp: Bd) => previa(sp, cambio(350_000), otra), 'asistente, vista previa': asistente })) {
+      const antes = await foto(tx);
+      const error = await tx.savepoint(hacer).then(() => ({ code: 'respondió' }), (e: Error & { code?: string; detail?: string; hint?: string }) => e);
+      expect(error, quien).toMatchObject({ code: '42501', message: expect.not.stringMatching(/Mis finanzas|inversión|pendiente/) });
+      expect([(error as { detail?: string }).detail, (error as { hint?: string }).hint], quien).toEqual([undefined, undefined]);
+      expect(await foto(tx), quien).toEqual(antes);
+    }
+  };
+  await falsoSinProteccion(comprobar, (tx) => cambiar(tx, GUARDAR, DUENO, ''), /contador, stock:/);
+  await falsoSinProteccion(comprobar, (tx) => cambiar(tx, PREVIA, DUENO, ''), /contador, vista previa:/);
+  await falsoSinProteccion(comprobar, (tx) => cambiar(tx, PREVIA, "v_actor.actor_tipo <> 'persona' or v_actor.canal = 'mcp'", 'false'), /asistente, vista previa:/);
+}, 60_000);
