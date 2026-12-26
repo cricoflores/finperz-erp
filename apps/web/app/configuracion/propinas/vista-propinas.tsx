@@ -1,5 +1,4 @@
 'use client';
-
 import type { PropinasLibro } from '@finperz/motor';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -7,7 +6,6 @@ import { useActionState, useEffect, useState, type ReactNode } from 'react';
 import { formatearCentavos } from '../../formato-dinero';
 import { cambiarPropinas } from './acciones';
 import './estilos-propinas.css';
-
 const Check = () => <svg className="pr-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 6.8" /></svg>;
 const Alerta = () => <svg className="pr-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 3.5 20h17zM12 10v4M12 17h.01" /></svg>;
 const fechaCorta = (fecha: string | null) => fecha ? `${fecha.slice(8, 10)}/${fecha.slice(5, 7)}/${fecha.slice(0, 4)}` : '';
@@ -17,19 +15,15 @@ const fechaHora = (iso: string) => new Intl.DateTimeFormat('es-AR', {
 }).format(new Date(iso)).replace(/,\s*/, ' ');
 const estadoTexto = (estado: string) => estado.replace('_', ' ');
 const urlPropinasDe = (libroId: string) => `/configuracion/propinas?libro=${encodeURIComponent(libroId)}`;
-
 function Lista({ items }: { items: ReactNode[] }) {
   return <ul className="pr-lista">{items.map((item, i) => <li key={i}><Check /><span>{item}</span></li>)}</ul>;
 }
-
 function ConfirmarCambio({ libroId, activar, texto }: { libroId: string; activar: boolean; texto: string }) {
   const router = useRouter();
   const [estado, accion, pendiente] = useActionState(cambiarPropinas, {});
   const [clave] = useState(() => crypto.randomUUID());
   const principal = urlPropinasDe(libroId);
-  useEffect(() => {
-    if (estado.bloqueada) router.refresh();
-  }, [estado, router]);
+  useEffect(() => { if (estado.bloqueada) router.refresh(); }, [estado, router]);
   return (
     <form action={accion} className="pr-acciones-form">
       <input type="hidden" name="libro_id" value={libroId} /><input type="hidden" name="clave" value={clave} />
@@ -40,7 +34,24 @@ function ConfirmarCambio({ libroId, activar, texto }: { libroId: string; activar
     </form>
   );
 }
-
+function Confirmacion({ libroId, negocio, activar, titulo, intro, items, ayuda, texto }: {
+  libroId: string; negocio: string; activar: boolean; titulo: string; intro: string; items: ReactNode[]; ayuda: string; texto: string;
+}) {
+  return (
+    <div className="pr-vista">
+      <Link className="enlace pr-volver" href={urlPropinasDe(libroId)}>← Volver a Propinas</Link>
+      <header className="pr-cab">
+        <p className="etiqueta">/ Configuración · Propinas :</p><h1 className="titulo">{titulo}</h1>
+        <p className="bajada">Confirmá el cambio para {negocio}.</p>
+      </header>
+      <section className="tarjeta pr-panel" aria-labelledby="pr-confirmar">
+        <p className="etiqueta">/ CONFIRMAR :</p><h2 id="pr-confirmar">{activar ? '¿Querés activar las propinas?' : '¿Querés desactivar las propinas?'}</h2>
+        <p className="ayuda">{intro}</p><Lista items={items} /><p className="ayuda">{ayuda}</p>
+        <ConfirmarCambio libroId={libroId} activar={activar} texto={texto} />
+      </section>
+    </div>
+  );
+}
 export function VistaPropinas({ libroId, sujetoId, negocio, moneda, esDueno, detalle, paso }: {
   libroId: string; sujetoId: string; negocio: string; moneda: string; esDueno: boolean;
   detalle: PropinasLibro; paso: 'activar' | 'desactivar' | null;
@@ -55,34 +66,19 @@ export function VistaPropinas({ libroId, sujetoId, negocio, moneda, esDueno, det
   const hayPendientes = totalPendientes > 0;
   const montoSaldo = formatearCentavos((saldo < 0n ? -saldo : saldo).toString(), { moneda });
   const saldoEtiqueta = saldo > 0n ? 'por entregar' : 'entregado de más';
+  const codigo = detalle.cuenta_codigo ?? 'Propinas a distribuir';
   const chip = detalle.estado === 'desactivadas' ? 'Desactivadas'
     : detalle.estado === 'sin_responder' ? 'Activadas · sin responder'
       : detalle.origen === 'detectada' ? 'Activadas · detectada' : 'Activadas';
-
   if (pasoActivo === 'activar' && detalle.estado === 'desactivadas') {
-    return (
-      <div className="pr-vista">
-        <Link className="enlace pr-volver" href={urlPropinas}>← Volver a Propinas</Link>
-        <header className="pr-cab">
-          <p className="etiqueta">/ Configuración · Propinas :</p><h1 className="titulo">Activar propinas</h1>
-          <p className="bajada">Confirmá el cambio para {negocio}.</p>
-        </header>
-        <section className="tarjeta pr-panel" aria-labelledby="pr-confirmar">
-          <p className="etiqueta">/ CONFIRMAR :</p><h2 id="pr-confirmar">¿Querés activar las propinas?</h2>
-          <p className="ayuda">Al activarlas, {negocio} vuelve a trabajar con propinas. Esto es lo que cambia:</p>
-          <Lista items={[
-            <>Volvemos a evaluar lo que está en Revisar y nadie tocó. <strong>No se asienta nada solo</strong> ni se propone en meses cerrados.</>,
-            <>Los selectores vuelven a ofrecer <strong>Propinas a distribuir (2.1.06.01)</strong>.</>,
-            <>Las propinas de Mercado Pago se proponen en grupo, sin nada elegido, y cada una se registra por separado.</>,
-            <>Si Fudo informa una propina en una venta, se revisa con el día según corresponda.</>,
-          ]} />
-          <p className="ayuda"><strong>Este cambio no crea, borra ni modifica asientos.</strong> Solo la persona dueña puede hacerlo y queda registrado quién y cuándo.</p>
-          <ConfirmarCambio libroId={libroId} activar texto="Sí, activar propinas" />
-        </section>
-      </div>
-    );
+    return <Confirmacion libroId={libroId} negocio={negocio} activar titulo="Activar propinas" texto="Sí, activar propinas"
+      intro={`Al activarlas, ${negocio} vuelve a trabajar con propinas. Esto es lo que cambia:`} items={[
+        <>Volvemos a evaluar lo que está en Revisar y nadie tocó. <strong>No se asienta nada solo</strong> ni se propone en meses cerrados.</>,
+        <>Los selectores vuelven a ofrecer <strong>Propinas a distribuir ({codigo})</strong>.</>,
+        <>Las propinas de Mercado Pago se proponen en grupo, sin nada elegido, y cada una se registra por separado.</>,
+        <>Si Fudo informa una propina en una venta, se revisa con el día según corresponda.</>,
+      ]} ayuda="Este cambio no crea, borra ni modifica asientos. Solo la persona dueña puede hacerlo y queda registrado quién y cuándo." />;
   }
-
   if (pasoActivo === 'desactivar' && detalle.estado === 'activadas' && (saldoNoCero || hayPendientes)) {
     return (
       <div className="pr-vista">
@@ -96,10 +92,10 @@ export function VistaPropinas({ libroId, sujetoId, negocio, moneda, esDueno, det
           <>
             <div className="aviso pr-aviso-malo" role="alert">
               <Alerta /><div><h2>Propinas a distribuir tiene {montoSaldo} {saldoEtiqueta}</h2>
-                <p>La cuenta <strong>2.1.06.01</strong> tiene <strong>{montoSaldo} {saldoEtiqueta}</strong>. Si apagáramos las propinas ahora, esa plata quedaría sin un lugar claro para compensarse.</p></div>
+                <p>La cuenta <strong>{codigo}</strong> tiene <strong>{montoSaldo} {saldoEtiqueta}</strong>. Si apagáramos las propinas ahora, esa plata quedaría sin un lugar claro para compensarse.</p></div>
             </div>
             <section className="tarjeta pr-panel" aria-labelledby="pr-saldo-titulo">
-              <p className="etiqueta">/ SALDO ACTUAL :</p><h2 id="pr-saldo-titulo">2.1.06.01 · Propinas a distribuir</h2>
+              <p className="etiqueta">/ SALDO ACTUAL :</p><h2 id="pr-saldo-titulo">{codigo} · Propinas a distribuir</h2>
               <div className="pr-saldo-caja"><div><span>Propinas {saldoEtiqueta}</span><strong>{montoSaldo}</strong></div></div>
               <p className="ayuda">La app no manda ese saldo sola a ingreso ni a gasto: lo tiene que resolver una persona.</p>
             </section>
@@ -157,37 +153,20 @@ export function VistaPropinas({ libroId, sujetoId, negocio, moneda, esDueno, det
       </div>
     );
   }
-
   if (pasoActivo === 'desactivar' && detalle.estado === 'activadas') {
-    return (
-      <div className="pr-vista">
-        <Link className="enlace pr-volver" href={urlPropinas}>← Volver a Propinas</Link>
-        <header className="pr-cab">
-          <p className="etiqueta">/ Configuración · Propinas :</p><h1 className="titulo">Desactivar propinas</h1>
-          <p className="bajada">Confirmá el cambio para {negocio}.</p>
-        </header>
-        <section className="tarjeta pr-panel" aria-labelledby="pr-confirmar">
-          <p className="etiqueta">/ CONFIRMAR :</p><h2 id="pr-confirmar">¿Querés desactivar las propinas?</h2>
-          <p className="ayuda">Al desactivarlas, dejamos de proponer y registrar propinas en {negocio}. Esto es lo que cambia:</p>
-          <Lista items={[
-            <>Si Fudo informa una propina, <strong>no frena ni pregunta</strong>: se muestra una línea solo en el detalle de ese día.</>,
-            <>Un movimiento de Mercado Pago que parece propina <strong>queda en Revisar</strong>; no se propone.</>,
-            <>La cuenta Propinas a distribuir deja de ofrecerse en los selectores. <strong>No se borra ni se toca ningún asiento.</strong></>,
-            <>Las respuestas pendientes de propina en ventas de Fudo dejan de preguntarse y no frenan la venta.</>,
-          ]} />
-          <p className="ayuda">Para desactivar, Propinas a distribuir tiene que estar en <strong>$ 0,00</strong> y no puede haber propuestas pendientes. Al confirmar se vuelve a controlar. Solo la persona dueña puede hacerlo y queda registrado quién y cuándo.</p>
-          <ConfirmarCambio libroId={libroId} activar={false} texto="Sí, desactivar propinas" />
-        </section>
-      </div>
-    );
+    return <Confirmacion libroId={libroId} negocio={negocio} activar={false} titulo="Desactivar propinas" texto="Sí, desactivar propinas"
+      intro={`Al desactivarlas, dejamos de proponer y registrar propinas en ${negocio}. Esto es lo que cambia:`} items={[
+        <>Si Fudo informa una propina, <strong>no frena ni pregunta</strong>: se muestra una línea solo en el detalle de ese día.</>,
+        <>Un movimiento de Mercado Pago que parece propina <strong>queda en Revisar</strong>; no se propone.</>,
+        <>La cuenta Propinas a distribuir deja de ofrecerse en los selectores. <strong>No se borra ni se toca ningún asiento.</strong></>,
+        <>Las respuestas pendientes de propina en ventas de Fudo dejan de preguntarse y no frenan la venta.</>,
+      ]} ayuda="Para desactivar, Propinas a distribuir tiene que estar en $ 0,00 y no puede haber propuestas pendientes. Al confirmar se vuelve a controlar. Solo la persona dueña puede hacerlo y queda registrado quién y cuándo." />;
   }
-
-  const bloqueoSaldoTexto = saldoNoCero ? `${montoSaldo} en Propinas a distribuir (2.1.06.01)` : '';
+  const bloqueoSaldoTexto = saldoNoCero ? `${montoSaldo} en Propinas a distribuir (${codigo})` : '';
   const bloqueoMpTexto = detalle.pendientes_mp.cantidad > 0
     ? `${detalle.pendientes_mp.cantidad} ${detalle.pendientes_mp.cantidad === 1 ? 'propina' : 'propinas'} de Mercado Pago ${detalle.pendientes_mp.cantidad === 1 ? 'lista' : 'listas'} para registrar` : '';
   const encontrado = [bloqueoSaldoTexto, bloqueoMpTexto].filter(Boolean).join(' y ');
   const textoDetectado = encontrado ? `Encontramos ${encontrado}. ` : 'Encontramos movimientos de propinas en la empresa. ';
-
   return (
     <div className="pr-vista">
       <header className="pr-cab">
@@ -252,7 +231,7 @@ export function VistaPropinas({ libroId, sujetoId, negocio, moneda, esDueno, det
             <Lista items={[
               <>Las propinas de Mercado Pago se proponen en grupo, sin nada elegido, y <strong>cada una crea su propio asiento</strong>.</>,
               <>Revisamos las que informa Fudo y registramos las que llegan por Mercado Pago.</>,
-              <>La cuenta <strong>Propinas a distribuir (2.1.06.01)</strong> está disponible en los selectores.</>,
+              <>La cuenta <strong>Propinas a distribuir ({codigo})</strong> está disponible en los selectores.</>,
             ]} />
           ) : (
             <Lista items={[

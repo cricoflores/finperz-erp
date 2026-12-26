@@ -1,10 +1,8 @@
 'use client';
-
 import Link from 'next/link';
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { cambiarPropinas } from '../configuracion/propinas/acciones';
 import '../configuracion/propinas/estilos-propinas.css';
-
 export function PreguntaPropinas({ libroId, negocio }: { libroId: string; negocio: string }) {
   const [estado, accion, pendiente] = useActionState(cambiarPropinas, {});
   const [valor, setValor] = useState<'si' | 'no' | null>(null);
@@ -15,7 +13,6 @@ export function PreguntaPropinas({ libroId, negocio }: { libroId: string; negoci
     if (estado.ok) setRespuesta(valor);
     if (estado.error) errorRef.current?.focus();
   }, [estado, valor]);
-
   if (respuesta) {
     return (
       <section className="tarjeta pr-estado-pregunta" aria-labelledby="pr-unica-list">
@@ -27,7 +24,6 @@ export function PreguntaPropinas({ libroId, negocio }: { libroId: string; negoci
       </section>
     );
   }
-
   return (
     <section className="tarjeta pr-estado-pregunta" aria-labelledby="pr-unica-titulo">
       <div className="pr-estado-cab">

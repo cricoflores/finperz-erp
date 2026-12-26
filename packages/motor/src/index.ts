@@ -917,6 +917,7 @@ export type PropinasLibro = Readonly<{
   en: string | null;
   anterior: 'sin_responder' | 'activadas' | 'desactivadas' | null;
   saldo_centavos: string;
+  cuenta_codigo: string | null;
   pendientes_mp: { cantidad: number; total_centavos: string; desde: string | null; hasta: string | null };
   pendientes_caja: { cantidad: number; total_centavos: string; desde: string | null; hasta: string | null };
 }>;
@@ -928,7 +929,7 @@ export function consultarPropinasLibro(usuario: ActorOperacion, libro: string): 
     const { rows: [fila] } = await sql<{
       libro_id: string; estado: PropinasLibro['estado']; origen: PropinasLibro['origen']; activadas: boolean;
       por: string | null; por_nombre: string | null; en: string | null; anterior: PropinasLibro['anterior'];
-      saldo: string; mp: PropinasLibro['pendientes_mp'] | null; caja: PropinasLibro['pendientes_caja'] | null;
+      saldo: string; cuenta_codigo: string | null; mp: PropinasLibro['pendientes_mp'] | null; caja: PropinasLibro['pendientes_caja'] | null;
     }>`
       select l.id as libro_id, l.propinas_estado as estado, l.propinas_origen as origen,
         public.propinas_activadas(l.id) as activadas, l.propinas_por as por, ident.nombre as por_nombre,
@@ -936,6 +937,7 @@ export function consultarPropinasLibro(usuario: ActorOperacion, libro: string): 
         coalesce((select sum(r.haber - r.debe) from public.renglones r
           join public.asientos a on a.id = r.asiento_id join public.cuentas c on c.id = r.cuenta_id
           where a.libro_id = l.id and c.rol = 'propinas'), 0)::text as saldo,
+        (select c.codigo from public.cuentas c where c.libro_id = l.id and c.rol = 'propinas' limit 1) as cuenta_codigo,
         (select jsonb_build_object('cantidad', count(*)::int, 'total_centavos', coalesce(sum(p.importe), 0)::text,
           'desde', min(p.fecha)::text, 'hasta', max(p.fecha)::text)
           from public.propuestas p where p.libro_id = l.id and p.fudo_tipo = 'propina_mp'
@@ -958,7 +960,7 @@ export function consultarPropinasLibro(usuario: ActorOperacion, libro: string): 
     return {
       libro_id: fila.libro_id, estado: fila.estado, origen: fila.origen, activadas: fila.activadas,
       por: fila.por, por_nombre: fila.por_nombre, en: fila.en, anterior: fila.anterior,
-      saldo_centavos: fila.saldo, pendientes_mp: fila.mp ?? vacio, pendientes_caja: fila.caja ?? vacio,
+      saldo_centavos: fila.saldo, cuenta_codigo: fila.cuenta_codigo, pendientes_mp: fila.mp ?? vacio, pendientes_caja: fila.caja ?? vacio,
     };
   });
 }

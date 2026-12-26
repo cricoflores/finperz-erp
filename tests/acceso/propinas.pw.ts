@@ -129,20 +129,24 @@ async function profesionalDe(browser: Browser, sujetoId: string) {
   return { contexto, pagina };
 }
 
-async function ventaFudo(libroId: string) {
+async function ventaFudo(libroId: string, propina = 0) {
   await conPostgres((bd) => bd.begin(async (tx) => {
     const [{ id: dueno }] = await tx<{ id: string }[]>`
       select usuario_id as id from public.membresias m join public.sujetos s on s.id = m.sujeto_id
       join public.libros l on l.sujeto_id = s.id where l.id = ${libroId} and m.rol = 'dueño' limit 1`;
     const [{ id: caja }] = await tx<{ id: string }[]>`select id from public.cuentas where libro_id = ${libroId} and rol = 'caja' limit 1`;
+    const [{ id: medio }] = await tx<{ id: string }[]>`
+      insert into public.medios_pago (libro_id, nombre, tipo_destino, cuenta_id, canal)
+      values (${libroId}, 'Efectivo', 'cuenta', ${caja}, 'salon') returning id`;
     const [{ id: importacion }] = await tx<{ id: string }[]>`
       insert into public.importaciones (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas, importado_por, actor_tipo, canal)
       values (${libroId}, 'fudo_ventas', ${'b'.repeat(64)}, 'ventas-inventadas.xlsx', ${caja}, 1, ${dueno}, 'persona', 'app')
       returning id`;
     await tx`
       insert into public.propuestas (libro_id, importacion_id, linea, fecha, concepto, sentido, importe,
-        cuenta_origen_id, contrapartida_id, fudo_tipo, fudo_propina, requiere_ia)
-      values (${libroId}, ${importacion}, 2, '2026-11-05'::date, 'Venta inventada', 'entrada', 120000, ${caja}, null, 'venta', 0, false)`;
+        cuenta_origen_id, contrapartida_id, medio_pago_id, fudo_venta_id, fudo_tipo, fudo_propina, requiere_ia, fudo_detalle)
+      values (${libroId}, ${importacion}, 2, '2026-11-05'::date, 'Venta inventada', 'entrada', 120000, ${caja}, null,
+        ${medio}, '1042', 'venta', ${propina}, false, '{"hora_venta":"12"}'::jsonb)`;
   }));
 }
 
@@ -269,7 +273,9 @@ test('386-3 · Configuración: activar y apagar con confirmación; estado detect
     await tx`update public.libros set propinas_origen = 'detectada', propinas_por = null, propinas_en = null where id = ${n.libro_id}`;
     await tx`alter table public.libros enable trigger user`;
   }));
-  await page.reload();
+  await page.goto(`/?sujeto=${encodeURIComponent(n.sujeto_id)}&mes=2026-11`);
+  await expect(page.getByRole('heading', { name: '¿Café Ejemplo maneja propinas?' })).toHaveCount(0);
+  await page.goto(url);
   await expect(page.getByRole('heading', { name: 'Ya usás propinas' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'La detectamos, no la respondiste' })).toBeVisible();
   await expect(page.getByText('Activadas · detectada', { exact: true })).toBeVisible();
@@ -339,14 +345,20 @@ test('386-7 · Con propinas apagadas se oculta en Inicio, Resultado y selectores
   await page.goto(`/?sujeto=${encodeURIComponent(apagado.sujeto_id)}&mes=2026-11`);
   await expect(page.locator('[data-bloque="k_ventas"]')).toBeVisible();
   await expect(page.locator('[data-bloque="k_propinas"]')).toHaveCount(0);
+  await capturar(page, info, 'inicio-propinas-apagadas');
   await page.goto(`/resultado?libro=${apagado.libro_id}&desde=2026-11&hasta=2026-11`);
   await expect(page.getByRole('heading', { name: 'Propinas del mes' })).toHaveCount(0);
+  await capturar(page, info, 'resultado-propinas-apagadas');
 
   await page.goto(`/movimientos?libro=${apagado.libro_id}`);
   await expect(page.locator('#filtro-cuenta')).toContainText('Propinas a distribuir');
   await page.getByRole('button', { name: 'Nuevo movimiento manual' }).click();
   const opciones = page.locator('select[name="cuenta_id"]').first().locator('option');
   await expect(opciones.filter({ hasText: 'Propinas a distribuir' })).toHaveCount(0);
+
+  await conPostgres((bd) => bd`insert into public.medios_pago (libro_id, nombre) values (${apagado.libro_id}, 'Mostrador')`);
+  await page.goto(`/configuracion/fudo?libro=${apagado.libro_id}`);
+  await expect(page.locator('select[name="destino"]').first()).not.toContainText('Propinas a distribuir');
 
   await page.context().clearCookies();
   const conHistoria = await prepararNegocio(page, { propinas: true });
@@ -359,4 +371,15 @@ test('386-7 · Con propinas apagadas se oculta en Inicio, Resultado y selectores
   await page.goto(`/resultado?libro=${conHistoria.libro_id}&desde=2026-11&hasta=2026-11`);
   await expect(page.getByRole('heading', { name: 'Propinas del mes' })).toBeVisible();
   await capturar(page, info, 'resultado-con-historial-apagado');
+});
+
+test('386-8 · Día de Fudo con propinas apagadas: una sola línea, sin frenar ni ofrecer la columna de propina', async ({ page }, info) => {
+  const n = await prepararNegocio(page, { propinas: false });
+  await ventaFudo(n.libro_id, 120000);
+  await page.goto(`/bandeja?libro=${n.libro_id}&mes=2026-11&vista=dia&dia=2026-11-05`);
+  await expect(page.getByText('Listo para confirmar')).toBeVisible();
+  await expect(page.locator('.pr-linea-dato')).toHaveText('Fudo informa $ 1.200,00 de propina; propinas desactivadas');
+  await expect(page.getByRole('columnheader', { name: 'Propina', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Confirmar el día' })).toBeVisible();
+  await capturar(page, info, 'dia-fudo-propina-apagada');
 });

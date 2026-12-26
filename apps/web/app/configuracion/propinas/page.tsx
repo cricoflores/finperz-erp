@@ -5,7 +5,6 @@ import { DisposicionLibro } from '../../disposicion-libro';
 import { VistaDeSesion } from '../../historial';
 import { resolverLibroActivo } from '../../libro-actual';
 import { VistaPropinas } from './vista-propinas';
-
 export default async function PaginaPropinas({ searchParams }: { searchParams: Promise<{ libro?: string; paso?: string }> }) {
   const persona = await leerPersona();
   if (!persona) redirect('/entrar');

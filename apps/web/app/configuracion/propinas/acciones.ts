@@ -1,14 +1,11 @@
 'use server';
-
 import { configurarPropinas, ErrorOperacion } from '@finperz/motor';
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { leerPersona } from '../../../auth/sesion';
-
 export type EstadoPropinas = { ok?: true; error?: string; bloqueada?: boolean };
 const RUTAS = ['/configuracion/propinas', '/resultado', '/bandeja', '/movimientos', '/configuracion/fudo'];
-
 export async function cambiarPropinas(_: EstadoPropinas, campos: FormData): Promise<EstadoPropinas> {
   const persona = await leerPersona();
   if (!persona) redirect('/entrar');

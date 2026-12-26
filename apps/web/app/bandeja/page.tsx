@@ -266,9 +266,11 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
       ]);
       const conPropina = new Set(await consultarPropinasFudoQueFrenan(persona!, activo!.libroId, detalle.a_resolver.map((p) => p.id)));
       return (
-        <VistaDia {...base} fecha={fecha} dia={dia} detalle={detalle} desvios={desvios.filter((d) => d.fecha === fecha)}>
+        <VistaDia {...base} propinasActivadas={activo!.propinasActivadas} fecha={fecha} dia={dia} detalle={detalle}
+          desvios={desvios.filter((d) => d.fecha === fecha)}>
           {detalle.a_resolver.map((p) => <TarjetaPropuesta key={p.id} propuesta={p} libro={activo!.libroId} cuentas={cuentas}
-            personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={conPropina.has(p.id)} />)}
+            personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={conPropina.has(p.id)}
+            propinasActivadas={activo!.propinasActivadas} />)}
         </VistaDia>
       );
     }
