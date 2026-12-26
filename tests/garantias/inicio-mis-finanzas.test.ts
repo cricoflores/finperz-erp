@@ -591,13 +591,13 @@ test('fecha del préstamo y de la deuda: la de su saldo inicial o, si no lo tuvo
   const antes = /^Con estos saldos, tu inversión o un préstamo con el negocio quedaría negativo en «Mis finanzas» el 01\/09\/2026\. Revisá los saldos iniciales\.$/;
   const casos = [
     { n: prestamo, datos: { ...conCaja(20_000), stock: stockDe(0), otras: otras([DEUDA, 20_000]) },
-      inversion: [0, 0], ajuste: ['préstamo', 80_000, 20_000], de: "'Préstamo inicial a %'", a: "'Nada %'", falla: antes },
+      inversion: [0, 0], ajuste: ['préstamo', 80_000, 20_000], de: 'c.id = p_cuenta.id or ', a: '', falla: antes },
     { n: deuda, datos: { ...conCaja(80_000), stock: stockDe(0), otras: otras([PRESTADO, 20_000], [PROVEEDORES, 100_000]) },
-      inversion: [0, 0], ajuste: ['deuda', 80_000, 20_000], de: "'Deuda inicial con %'", a: "'Nada %'", falla: antes },
+      inversion: [0, 0], ajuste: ['deuda', 80_000, 20_000], de: 'c.id = p_cuenta.id or ', a: '', falla: antes },
     // Un préstamo nuevo toma la fecha de la inversión.
     { n: base, datos: { ...cambio, otras: [...cambio.otras, ...otras([DEUDA, 20_000])] },
       inversion: [414_000, 347_000], ajuste: ['préstamo', 0, 20_000],
-      de: "a.motivo like 'Inversión inicial en %'", a: "c.id = p_cuenta.id and a.motivo like 'Inversión inicial en %'", falla: /^expected '2026-09-01' to be '2026-09-20'/ },
+      de: " or p.rol = 'inversion_negocios'", a: '', falla: /^expected '2026-09-01' to be '2026-09-20'/ },
   ] as const;
   for (const { n, datos, inversion, ajuste, de, a, falla } of casos) {
     await falsoSinProteccion(async (tx) => {
