@@ -73,14 +73,14 @@ async function conBilleteras(persona: Sesion, libro: string): Promise<Omit<Libro
   return n;
 }
 
-async function crearLibro(nombre = `Café Ejemplo 384B ${randomUUID().slice(0, 8)}`): Promise<Libro> {
-  const { id: sujeto } = await conEstado(crearSujeto(solicitud(dueno.token, '/sujetos', 'POST', {
+async function crearLibro(nombre = `Café Ejemplo 384B ${randomUUID().slice(0, 8)}`, persona = dueno): Promise<Libro> {
+  const { id: sujeto } = await conEstado(crearSujeto(solicitud(persona.token, '/sujetos', 'POST', {
     nombre, tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'A', desde: '2026-11-01',
   })), 201);
-  const { libros } = await conEstado(verSujeto(solicitud(dueno.token, `/sujetos/${sujeto}`), contexto(sujeto)), 200);
+  const { libros } = await conEstado(verSujeto(solicitud(persona.token, `/sujetos/${sujeto}`), contexto(sujeto)), 200);
   const libro = libros.find((l: { nombre: string }) => l.nombre === 'Negocio').id as string;
-  await conEstado(cargarPlan(solicitud(dueno.token, `/libros/${libro}/cuentas`, 'POST'), contexto(libro)), 201);
-  return { libro, sujeto, persona: dueno, ...await conBilleteras(dueno, libro) };
+  await conEstado(cargarPlan(solicitud(persona.token, `/libros/${libro}/cuentas`, 'POST'), contexto(libro)), 201);
+  return { libro, sujeto, persona, ...await conBilleteras(persona, libro) };
 }
 
 const pedir = (n: Libro, b: Billetera, filas: Renglon[], inicial = 0) => importarMovimientos(
@@ -706,31 +706,32 @@ test('permisos y contrato · RLS, funciones nuevas, IA/MCP/credencial, huella e 
         ${JSON.stringify({ libro_id: n.libro, movimiento_id: p.id, destino: 'venta', huella: pv.huella, motivo: 'Corrección inventada' })}::text::jsonb)`;
     }))).rejects.toMatchObject({ code: '42501' });
   }
-  // Permisos de tabla y de las cinco funciones nuevas.
+  // Permisos de tabla y de las diez funciones nuevas (cinco de #384-B y cinco de #384-A).
   const privilegios = await conPostgres(async (bd) => {
     const roles = ['public', 'anon', 'authenticated', 'service_role', 'finperz_motor', 'finperz_mcp', 'finperz_correos',
       'finperz_lectura_saldos', 'finperz_cotizador', 'finperz_aprobador'];
     const out: Record<string, boolean> = {};
     for (const rol of roles) {
-      for (const privilegio of ['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) {
+      for (const privilegio of ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) {
         const [r] = await bd<{ p: boolean }[]>`select has_table_privilege(${rol}, 'public.correcciones_propina', ${privilegio}) as p`;
         out[`tabla:${rol}:${privilegio}`] = r.p;
       }
     }
-    const [lectura] = await bd<{ p: boolean }[]>`select has_table_privilege('authenticated', 'public.correcciones_propina', 'SELECT') as p`;
-    out['tabla:authenticated:SELECT'] = lectura.p;
     const firmas = ['finperz_privado.datos_correccion_propina_mp(uuid,uuid,text,uuid)',
       'finperz_privado.corregir_propina_mp(uuid,jsonb)', 'finperz_privado.exigir_cadena_correccion_propina()',
-      'finperz_privado.frenar_reversa_propina_mp()', 'public.previsualizar_correccion_propina_mp(uuid,uuid,text,uuid)'];
+      'finperz_privado.frenar_reversa_propina_mp()', 'public.previsualizar_correccion_propina_mp(uuid,uuid,text,uuid)',
+      'finperz_privado.rechazar_cambio_correccion_propina()', 'finperz_privado.exigir_referencias_correccion_propina()',
+      'finperz_privado.proteger_movimiento_relacionado_mp()', 'finperz_privado.proteger_venta_relacionada_correccion()',
+      'finperz_privado.venta_fudo_de_movimiento_mp(uuid)'];
     for (const rol of roles) for (const firma of firmas) {
       const [r] = await bd<{ p: boolean }[]>`select has_function_privilege(${rol}, ${firma}, 'EXECUTE') as p`;
       out[`fn:${rol}:${firma}`] = r.p;
     }
     return out;
   });
-  expect(Object.entries(privilegios).filter(([k, v]) => k.startsWith('tabla:') && !k.endsWith(':SELECT') && v)).toEqual([]);
-  expect(privilegios['tabla:authenticated:SELECT']).toBe(true);
-  expect(Object.entries(privilegios).filter(([k, v]) => k.startsWith('fn:') && k.endsWith('public.previsualizar_correccion_propina_mp(uuid,uuid,text,uuid)') && v).map(([k]) => k))
+  expect(Object.entries(privilegios).filter(([k, v]) => k.startsWith('tabla:') && v).map(([k]) => k))
+    .toEqual(['tabla:authenticated:SELECT']);
+  expect(Object.entries(privilegios).filter(([k, v]) => k.startsWith('fn:') && v).map(([k]) => k))
     .toEqual(['fn:authenticated:public.previsualizar_correccion_propina_mp(uuid,uuid,text,uuid)']);
   // Huella: un cambio posterior en el saldo de Propinas invalida la vista previa.
   const otro = await crearPropina(n, 'perm-otro', 11);
@@ -764,6 +765,66 @@ test('permisos y contrato · RLS, funciones nuevas, IA/MCP/credencial, huella e 
     await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
     await tx`select public.previsualizar_correccion_propina_mp(${n.libro}::uuid, ${otro.id}::uuid, 'cuenta', ${n.a.disponible}::uuid)`;
   }))).rejects.toMatchObject({ code: 'FZ400' });
+}, 120_000);
+
+test('idempotencia · el reintento de corregir_propina_mp exige libro visible y permiso para confirmar', async () => {
+  // Dueño propio: esta prueba le baja el rol y le revoca la membresía, sin tocar los demás negocios del mismo CUIT.
+  const duena = await entrar(`duena-reintento-384b-${randomUUID()}@example.com`, true);
+  const n = await crearLibro(undefined, duena);
+  const p = await propinaConfirmada(n, 'reintento-384b', 10);
+  const pv = await preview(n, p.id, 'venta');
+  const clave = randomUUID();
+  const datos = { libro_id: n.libro, movimiento_id: p.id, destino: 'venta', huella: String(pv.huella), motivo: 'Corrección inventada' };
+  const contarAsientos = () => conPostgres(async (bd) => (await bd<{ n: number }[]>`
+    select count(*)::int as n from public.asientos where libro_id = ${n.libro}`)[0].n);
+  const reintentar = (usuarioId: string) => conPostgres((bd) => bd.begin(async (tx) => {
+    await comoUsuarioSQL(tx, usuarioId, { actor_tipo: 'persona', canal: 'api' });
+    const [r] = await tx<{ respuesta: Record<string, unknown>; repetido: boolean }[]>`
+      select respuesta, repetido from public.ejecutar_comando(${clave}::uuid, 'corregir_propina_mp', ${JSON.stringify(datos)}::text::jsonb)`;
+    await tx`reset role`;
+    return r;
+  }));
+  const r1 = await reintentar(n.persona.id);
+  expect(r1.repetido).toBe(false);
+  const asientos = await contarAsientos();
+  const r2 = await reintentar(n.persona.id);
+  expect(r2).toEqual({ respuesta: r1.respuesta, repetido: true });
+  expect(await contarAsientos()).toBe(asientos);
+  // Baja a solo lectura: ya no puede confirmar y el reintento no devuelve la respuesta guardada.
+  await conPostgres((bd) => bd`update public.membresias set rol = 'lectura', especialidad = null, permisos = array['ver']
+    where sujeto_id = ${n.sujeto} and usuario_id = ${n.persona.id}`);
+  await expect(reintentar(n.persona.id)).rejects.toMatchObject({ code: '42501', constraint_name: 'propuestas_permiso_confirmar' });
+  // Sin membresía: el libro deja de ser visible.
+  await conPostgres((bd) => bd`delete from public.membresias where sujeto_id = ${n.sujeto} and usuario_id = ${n.persona.id}`);
+  await expect(reintentar(n.persona.id)).rejects.toMatchObject({ code: 'P0002' });
+  expect(await contarAsientos()).toBe(asientos);
+}, 120_000);
+
+test('desvío MP · propina vieja sin contrapartida cuenta; corregir a otra cuenta la descuenta y volver a Propinas la suma', async () => {
+  const propinasMpDelDia = (n: Libro, fecha: string) => conPostgres((bd) => bd.begin(async (tx) => {
+    await comoUsuarioSQL(tx, n.persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const [r] = await tx<{ d: { avisos: { fecha: string; detalle: { propinas_mp_centavos: string } }[];
+      sin_aviso: { fecha: string; detalle: { propinas_mp_centavos: string } }[] } }[]>`
+      select public.consultar_desvio_mp(${n.libro}::uuid, '2026-11-01'::date, null) as d`;
+    await tx`reset role`;
+    return [...r.d.avisos, ...r.d.sin_aviso].find((x) => x.fecha === fecha)?.detalle.propinas_mp_centavos;
+  }));
+  // Ruta vieja: propuesta propina_mp sin contrapartida.
+  const viejo = await crearLibro();
+  const pViejo = await crearPropina(viejo, 'desvio-viejo', 10);
+  await conPostgres((bd) => bd`update public.propuestas set contrapartida_id = null where id = ${pViejo.propuesta!.id}`);
+  expect(await propinasMpDelDia(viejo, '2026-11-10')).toBe('120000');
+  // Corregir a otra cuenta la descuenta del desvío y volver a Propinas la vuelve a sumar.
+  const n = await crearLibro();
+  const senas = (await cuentaRol(n, 'ventas_salon'))!;
+  const p = await propinaConfirmada(n, 'desvio-vuelta', 11);
+  expect(await propinasMpDelDia(n, '2026-11-11')).toBe('120000');
+  const pv1 = await preview(n, p.id, 'cuenta', senas);
+  await corregir(n, p.id, 'cuenta', pv1.huella, { cuenta_id: senas });
+  expect(await propinasMpDelDia(n, '2026-11-11')).toBe('0');
+  const pv2 = await preview(n, p.id, 'propina');
+  expect((await corregir(n, p.id, 'propina', pv2.huella)).estado_r1).toBe('corregida');
+  expect(await propinasMpDelDia(n, '2026-11-11')).toBe('120000');
 }, 120_000);
 
 test('obligatorios · cadena mismo movimiento, origen mp exige movimiento, rescate histórico y venta Fudo antes de responder', async () => {
@@ -801,7 +862,31 @@ test('obligatorios · cadena mismo movimiento, origen mp exige movimiento, resca
       select a.id, rr.orden, rr.cuenta_id, rr.haber, rr.debe, rr.moneda from public.asientos a
       join public.renglones rr on rr.asiento_id = ${asiento}
       where a.libro_id = ${r.libro} and a.revierte_a = ${asiento}`;
+    await tx`set constraints all immediate`;
+    await tx`alter table public.asientos enable trigger asientos_frenar_reversa_propina`;
   }));
+  const [trigger] = await conPostgres((bd) => bd<{ tgenabled: string }[]>`
+    select tgenabled::text as tgenabled from pg_trigger
+    where tgrelid = 'public.asientos'::regclass and tgname = 'asientos_frenar_reversa_propina'`);
+  expect(trigger.tgenabled).toBe('O');
+  // Otra propina confirmada sigue rechazando la reversa común tras el rescate.
+  const otraPropina = await propinaConfirmada(r, 'rescate-freno', 11);
+  const reversaComun = await revertirAsiento(
+    solicitud(r.persona.token, `/asientos/${otraPropina.asiento_id}/reversa`, 'POST',
+      { motivo: 'Reversa inventada', fecha: '2026-11-20' }), contexto(otraPropina.asiento_id));
+  expect(reversaComun.status).toBe(409);
+  expect((await leer(r, 'p-rescate-b')).estado_r1).toBe('confirmada_otra_cuenta');
+  // Una corrección ya hecha no se toca por el rescate.
+  const c = await crearLibro();
+  const corregida = await crearPropina(c, 'rescate-corr', 10);
+  await conEstado(noEs(c, corregida.propuesta!.id, 'era_venta'), 200);
+  await conEstado(confirmarUna(c, corregida.propuesta!.id), 201);
+  const pvCorr = await preview(c, corregida.id, 'propina');
+  await corregir(c, corregida.id, 'propina', pvCorr.huella);
+  const snapshot = (movId: string) => conPostgres(async (bd) => (await bd<{ fila: object }[]>`
+    select to_jsonb(m) as fila from public.movimientos_mp m where id = ${movId}`)[0].fila);
+  const antesCorregida = await snapshot(corregida.id);
+  const antesRescatada = await snapshot(h.id);
   const { readFileSync } = await import('node:fs');
   const mig = readFileSync(new URL('../../supabase/migrations/20270121120000_propinas_mp_corregir.sql', import.meta.url), 'utf8');
   const bloque = /-- RESCATE_PROPINAS_MP_INICIO\s+([\s\S]+?)\s+-- RESCATE_PROPINAS_MP_FIN/.exec(mig)?.[1];
@@ -813,6 +898,15 @@ test('obligatorios · cadena mismo movimiento, origen mp exige movimiento, resca
     expect(mov).toMatchObject({ estado_r1: 'para_r2', condicion: 'revisar', propuesta_id: null, venta_pasarela_id: null,
       aviso: AVISO_RESCATE });
     expect(mov.revisar_manual_en).not.toBeNull();
+    const foto = async () => (await tx<{ rescatada: object; corregida: object }[]>`
+      select (select to_jsonb(m) from public.movimientos_mp m where m.id = ${h.id}) as rescatada,
+        (select to_jsonb(m) from public.movimientos_mp m where m.id = ${corregida.id}) as corregida`)[0];
+    const trasPrimera = await foto();
+    expect(trasPrimera.corregida).toEqual(antesCorregida);
+    expect(trasPrimera.rescatada).toEqual({ ...antesRescatada, estado_r1: 'para_r2', condicion: 'revisar',
+      propuesta_id: null, venta_pasarela_id: null, aviso: AVISO_RESCATE, revisar_manual_en: expect.any(String) });
+    await tx.unsafe(bloque!);
+    expect(await foto()).toEqual(trasPrimera);
   }));
   // «No es propina» consulta la venta de Fudo antes de soltar el cobro.
   const v = await crearLibro();

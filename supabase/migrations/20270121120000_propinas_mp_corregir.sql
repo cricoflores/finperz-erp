@@ -60,6 +60,7 @@ do $parche$
 declare v_def text := pg_get_functiondef('finperz_privado.descartar_propina_mp(uuid,uuid,text,uuid)'::regprocedure);
   v_decl text := $a$declare v_libro public.libros; v_prop public.propuestas; v_mov public.movimientos_mp;$a$;
   v_branch text := $a$  if p_respuesta = 'no_se' then$a$;
+  v_ret text := $a$'estado_r1', v_estado, 'contrapartida_id', case when p_respuesta = 'no_se' then null else v_cuenta end);$a$;
   v_before text := $n$  select jsonb_build_object('identificada', f.identificada, 'numero', f.numero,
       'propuesta_id', f.propuesta_id, 'propina_marcada_centavos', f.propina_marcada_centavos::text)
     into v_venta_fudo
@@ -70,10 +71,11 @@ begin
   if length(v_def) - length(replace(v_def, 'La propuesta ya está confirmada. Para corregirla, revertí su asiento.', '')) <> length('La propuesta ya está confirmada. Para corregirla, revertí su asiento.') then raise exception 'Falta el mensaje de descartar_propina_mp'; end if;
   v_def := replace(v_def, 'La propuesta ya está confirmada. Para corregirla, revertí su asiento.',
     'La propuesta ya está confirmada. Para cambiarla, usá Corregir.');
-  if length(v_def) - length(replace(v_def, v_decl, '')) <> length(v_decl) or length(v_def) - length(replace(v_def, v_branch, '')) <> length(v_branch) then raise exception 'Falta el bloque de descartar_propina_mp'; end if;
+  if length(v_def) - length(replace(v_def, v_decl, '')) <> length(v_decl) or length(v_def) - length(replace(v_def, v_branch, '')) <> length(v_branch)
+    or length(v_def) - length(replace(v_def, v_ret, '')) <> length(v_ret) then raise exception 'Falta el bloque de descartar_propina_mp'; end if;
   v_def := replace(v_def, v_decl, v_decl || ' v_venta_fudo jsonb;');
   v_def := replace(v_def, v_branch, v_before);
-  v_def := replace(v_def, $a$'estado_r1', v_estado, 'contrapartida_id', case when p_respuesta = 'no_se' then null else v_cuenta end);$a$,
+  v_def := replace(v_def, v_ret,
     $n$'estado_r1', v_estado, 'contrapartida_id', case when p_respuesta = 'no_se' then null else v_cuenta end,
     'venta_fudo', v_venta_fudo);$n$);
   execute v_def;
@@ -304,7 +306,7 @@ begin
   perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);
   select * into v_mov from public.movimientos_mp m where m.id = v_mov_id and m.libro_id = p_libro for update;
   if not found then raise no_data_found; end if;
-  select p.* into v_prop from public.propuestas p where p.id = v_mov.propuesta_id and p.libro_id = p_libro for update;
+  select p.* into v_prop from public.propuestas p where p.id = v_mov.propuesta_id and p.libro_id = p_libro;
   v_d := finperz_privado.datos_correccion_propina_mp(p_libro, v_mov_id, v_destino, v_cuenta);
   v_codigo := v_d->>'bloqueo_codigo';
   if v_codigo is not null then raise sqlstate 'FZ409' using constraint = v_codigo, message = coalesce(v_d->>'bloqueo', 'No se puede corregir esta propina.'); end if;
@@ -385,6 +387,21 @@ begin
 end;
 $parche$;
 do $parche$
+declare v_def text := pg_get_functiondef('public.ejecutar_comando(uuid,text,jsonb)'::regprocedure);
+  v_a text := $a$  if v_pedido.respuesta is not null then$a$;
+  v_n text := $n$  if v_pedido.respuesta is not null then
+    if p_operacion = 'corregir_propina_mp' then
+      select l.* into v_libro from public.libros l
+        where l.id = (p_datos->>'libro_id')::uuid and public.tiene_permiso(l.sujeto_id, 'ver');
+      if not found then raise no_data_found; end if;
+      perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);
+    end if;$n$;
+begin
+  if length(v_def) - length(replace(v_def, v_a, '')) <> length(v_a) then raise exception 'Falta el ancla única de respuesta guardada en ejecutar_comando'; end if;
+  execute replace(v_def, v_a, v_n);
+end;
+$parche$;
+do $parche$
 declare v_def text := pg_get_functiondef('public.consultar_desvio_mp(uuid,date,uuid)'::regprocedure);
   v_a text := $a$    mp_propinas as (
       select case when upper(btrim(coalesce(v.marketplace, ''))) = 'MELI' and v_cuenta_delivery is not null then v_cuenta_delivery else m.billetera_mp_id end as clave,
@@ -411,7 +428,8 @@ begin
               where c.id = corr.cuenta_nueva_id and c.libro_id = p_libro and c.rol = 'propinas'))
           or (not exists (select 1 from public.correcciones_propina c2 where c2.libro_id = m.libro_id and c2.movimiento_mp_id = m.id)
             and p.fudo_tipo = 'propina_mp' and not p.descartada
-            and exists (select 1 from public.cuentas c where c.id = p.contrapartida_id and c.libro_id = p_libro and c.rol = 'propinas')))
+            and (p.contrapartida_id is null
+              or exists (select 1 from public.cuentas c where c.id = p.contrapartida_id and c.libro_id = p_libro and c.rol = 'propinas'))))
       group by 1, 2
     ),$n$);
 end;
