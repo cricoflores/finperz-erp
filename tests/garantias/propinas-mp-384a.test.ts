@@ -358,6 +358,93 @@ test('criterio 3 · correcciones_propina es append-only, RLS por libro, y correc
     finperz_correos: false, publico: false });
 });
 
+test('criterio 3b · integridad referencial y mismo libro en correcciones_propina; controles negativos', async () => {
+  const n1 = await crearLibro();
+  const n2 = await crearLibro();
+  const propina1 = await crearPropina(n1, 'ref1', 10);
+  const propina2 = await crearPropina(n2, 'ref2', 10);
+  const conf2 = await conEstado(confirmarUna(n2, propina2.propuesta!.id), 201);
+  const [asiento2] = conf2.asientos as { asiento_id: string }[];
+  const [anterior2] = await conPostgres((bd) => bd<{ id: string }[]>`
+    insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por)
+    values (${n2.libro}, 'mp', 'revisar', 120000, 'Corrección anterior inventada', ${dueno.id}) returning id`);
+  const cuenta2 = await cuenta(n2, '4.1.01');
+  const [cobro2] = await conPostgres((bd) => bd<{ id: string }[]>`
+    select id from public.ventas_pasarela where libro_id = ${n2.libro} limit 1`);
+  const refsDj: Record<string, string> = {
+    movimiento_mp_id: propina2.id,
+    propuesta_id: propina2.propuesta!.id,
+    anterior_id: anterior2.id,
+    venta_pasarela_id: cobro2.id,
+    asiento_billetera_id: asiento2.asiento_id,
+    asiento_corregido_id: asiento2.asiento_id,
+    reversa_id: asiento2.asiento_id,
+    asiento_nuevo_id: asiento2.asiento_id,
+    asiento_vigente_id: asiento2.asiento_id,
+    cuenta_anterior_id: cuenta2!,
+    cuenta_nueva_id: cuenta2!,
+  };
+  const insertar = (sp: TransaccionPrueba, libro: string, columna: string, valor: string) => sp.unsafe(
+    `insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por, ${columna})
+     values ('${libro}', 'mp', 'revisar', 1000, 'Prueba inventada', '${dueno.id}', '${valor}')`);
+
+  await enTransaccionDePrueba(async (tx) => {
+    for (const [columna, valor] of Object.entries(refsDj)) {
+      await expect(tx.savepoint((sp) => insertar(sp, n1.libro, columna, valor)), `otro libro: ${columna}`)
+        .rejects.toMatchObject({ code: '23503', constraint_name: `correcciones_propina_${columna}_fk` });
+    }
+    for (const columna of ['movimiento_mp_id', 'venta_pasarela_id']) {
+      await expect(tx.savepoint((sp) => insertar(sp, n1.libro, columna, randomUUID())), `inexistente: ${columna}`)
+        .rejects.toMatchObject({ code: '23503', constraint_name: `correcciones_propina_${columna}_fk` });
+    }
+    await tx.savepoint(async (sp) => {
+      await sp`alter table public.correcciones_propina disable trigger correcciones_propina_referencias`;
+      await insertar(sp, n1.libro, 'movimiento_mp_id', randomUUID());
+      await insertar(sp, n1.libro, 'propuesta_id', propina2.propuesta!.id);
+      const [n] = await sp<{ n: number }[]>`select count(*)::int as n from public.correcciones_propina where libro_id = ${n1.libro}`;
+      expect(n.n, 'sin el trigger entran las referencias inválidas').toBe(2);
+    });
+  });
+
+  await subirCobros(n1, n1.a, [{ op: 'suelto', bruto: 1000, dia: 20 }]);
+  const cobroSuelto = await conPostgres(async (bd) => (await bd<{ id: string }[]>`
+    select id from public.ventas_pasarela where libro_id = ${n1.libro} and operacion_id = 'suelto'`)[0]);
+  await conPostgres(async (bd) => {
+    await bd`insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por, movimiento_mp_id)
+      values (${n1.libro}, 'mp', 'revisar', 1000, 'Corrección de movimiento inventada', ${dueno.id}, ${propina1.id})`;
+    await bd`insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por, venta_pasarela_id)
+      values (${n1.libro}, 'mp', 'revisar', 1000, 'Corrección de cobro inventada', ${dueno.id}, ${cobroSuelto.id})`;
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await expect(tx.savepoint((sp) => sp`delete from public.movimientos_mp where id = ${propina1.id}`))
+      .rejects.toMatchObject({ code: '23503', constraint_name: 'correcciones_propina_movimiento_mp_id_fk' });
+    await expect(tx.savepoint((sp) => sp`delete from public.ventas_pasarela where id = ${cobroSuelto.id}`))
+      .rejects.toMatchObject({ code: '23503', constraint_name: 'correcciones_propina_venta_pasarela_id_fk' });
+    await tx.savepoint(async (sp) => {
+      await sp`alter table public.movimientos_mp disable trigger movimientos_mp_correccion_propina`;
+      const borradas = await sp<{ id: string }[]>`delete from public.movimientos_mp where id = ${propina1.id} returning id`;
+      expect(borradas, 'sin el trigger se puede borrar el movimiento referenciado').toHaveLength(1);
+    });
+    await tx.savepoint(async (sp) => {
+      await sp`alter table public.ventas_pasarela disable trigger ventas_pasarela_correccion_propina`;
+      const borradas = await sp<{ id: string }[]>`delete from public.ventas_pasarela where id = ${cobroSuelto.id} returning id`;
+      expect(borradas, 'sin el trigger se puede borrar el cobro referenciado').toHaveLength(1);
+    });
+  });
+
+  const funciones = await conPostgres(async (bd) => {
+    const out: Record<string, boolean> = {};
+    for (const rol of ['public', 'anon', 'authenticated', 'service_role', 'finperz_motor', 'finperz_mcp', 'finperz_correos',
+      'finperz_lectura_saldos', 'finperz_cotizador', 'finperz_aprobador']) {
+      const [r] = await bd<{ p: boolean }[]>`
+        select has_function_privilege(${rol}, 'finperz_privado.exigir_referencias_correccion_propina()', 'EXECUTE') as p`;
+      out[rol] = r.p;
+    }
+    return out;
+  });
+  expect(Object.values(funciones).some(Boolean), 'la función de integridad no se ejecuta directo').toBe(false);
+}, 60_000);
+
 test('criterio 4 · venta_fudo_de_movimiento_mp cubre los cuatro casos del comentario contable', async () => {
   const n = await crearLibro();
   const [medio] = await conPostgres((bd) => bd<{ id: string }[]>`
@@ -366,12 +453,15 @@ test('criterio 4 · venta_fudo_de_movimiento_mp cubre los cuatro casos del comen
   const m1 = await crearPropina(n, 'f1', 10);
   const [imp] = await conPostgres((bd) => bd<{ importacion_id: string }[]>`
     select importacion_id from public.movimientos_mp where id = ${m1.id}`);
-  const vender = async (venta: string, fecha: string, importe: number, propina: number, linea: number) => {
+  const vender = async (venta: string, fecha: string, importe: number, propina: number, linea: number,
+    extra: { medio?: string; tipo?: string; estado?: string } = {}) => {
     const [p] = await conPostgres((bd) => bd<{ id: string }[]>`
       insert into public.propuestas (libro_id, importacion_id, linea, fecha, concepto, sentido, importe, cuenta_origen_id,
-        contrapartida_id, medio_pago_id, fudo_tipo, fudo_propina, fudo_venta_id)
-      values (${n.libro}, ${imp.importacion_id}, ${linea}, ${fecha}::date, 'Venta Fudo inventada', 'entrada', ${importe},
-        ${n.a.disponible}, ${n.a.acreditar}, ${medio.id}, 'venta', ${propina}, ${venta}) returning id`);
+        contrapartida_id, medio_pago_id, fudo_tipo, fudo_propina, fudo_venta_id, fudo_detalle)
+      values (${n.libro}, ${imp.importacion_id}, ${linea}, ${fecha}::date, 'Venta Fudo inventada',
+        ${extra.tipo === 'anulacion' ? 'salida' : 'entrada'}, ${importe}, ${n.a.disponible}, ${n.a.acreditar},
+        ${extra.medio ?? medio.id}, ${extra.tipo ?? 'venta'}, ${propina}, ${venta},
+        ${extra.estado ? JSON.stringify({ estado_origen: extra.estado }) : null}::text::jsonb) returning id`);
     return p.id;
   };
   const ver = async (movimiento: string) => conPostgres(async (bd) => (await bd<{
@@ -401,6 +491,68 @@ test('criterio 4 · venta_fudo_de_movimiento_mp cubre los cuatro casos del comen
   const m6 = await crearPropina(n, 'f6', 15);
   const propuesta6 = await vender('1046', '2026-11-15', BRUTO - 200000, 200000, 105);
   expect(await ver(m6.id)).toEqual({ identificada: true, numero: '1046', propuesta_id: propuesta6, propina_marcada_centavos: '200000' });
+
+  // Pago dividido: 17.000 = 5.000 en efectivo (con 1.200 de propina) + 12.000 por MP; la propina entera queda en el efectivo.
+  const [efectivo] = await conPostgres((bd) => bd<{ id: string }[]>`
+    insert into public.medios_pago (libro_id, nombre, tipo_destino, cuenta_id, canal)
+    values (${n.libro}, ${`Efectivo Fudo 384 ${randomUUID().slice(0, 6)}`}, 'cuenta', ${n.a.disponible}, 'salon') returning id`);
+  const m7 = await crearPropina(n, 'f7', 16);
+  await vender('1047', '2026-11-16', 500000, 120000, 106, { medio: efectivo.id });
+  const propuesta7 = await vender('1047', '2026-11-16', 1200000, 0, 107);
+  expect(await ver(m7.id)).toEqual({ identificada: true, numero: '1047', propuesta_id: propuesta7, propina_marcada_centavos: '120000' });
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiar(tx, 'finperz_privado.venta_fudo_de_movimiento_mp(uuid)',
+      '(v.propina_marcada - v.propina_corregida)::bigint as propina_vigente',
+      '(sum(coalesce(p.fudo_propina, 0)) - v.propina_corregida)::bigint as propina_vigente');
+    const [viejo] = await tx<{ propina_marcada_centavos: string }[]>`
+      select propina_marcada_centavos::text as propina_marcada_centavos
+      from finperz_privado.venta_fudo_de_movimiento_mp(${m7.id}::uuid)`;
+    expect(viejo.propina_marcada_centavos, 'control negativo: con la suma vieja daba 0').toBe('0');
+  });
+}, 60_000);
+
+test('criterio 4b · venta_fudo_de_movimiento_mp exige un único cobro aprobado y no identifica ventas anuladas o eliminadas', async () => {
+  const n = await crearLibro();
+  const [medio] = await conPostgres((bd) => bd<{ id: string }[]>`
+    insert into public.medios_pago (libro_id, nombre, tipo_destino, cuenta_id, canal)
+    values (${n.libro}, ${`MP Fudo 384b ${randomUUID().slice(0, 6)}`}, 'cuenta', ${n.a.acreditar}, 'salon') returning id`);
+  const m1 = await crearPropina(n, 'u1', 20);
+  const [imp] = await conPostgres((bd) => bd<{ importacion_id: string }[]>`
+    select importacion_id from public.movimientos_mp where id = ${m1.id}`);
+  const vender = async (venta: string, fecha: string, importe: number, propina: number, linea: number,
+    extra: { tipo?: string; estado?: string } = {}) => {
+    const [p] = await conPostgres((bd) => bd<{ id: string }[]>`
+      insert into public.propuestas (libro_id, importacion_id, linea, fecha, concepto, sentido, importe, cuenta_origen_id,
+        contrapartida_id, medio_pago_id, fudo_tipo, fudo_propina, fudo_venta_id, fudo_detalle)
+      values (${n.libro}, ${imp.importacion_id}, ${linea}, ${fecha}::date, 'Venta Fudo inventada',
+        ${extra.tipo === 'anulacion' ? 'salida' : 'entrada'}, ${importe}, ${n.a.disponible}, ${n.a.acreditar},
+        ${medio.id}, ${extra.tipo ?? 'venta'}, ${propina}, ${venta},
+        ${extra.estado ? JSON.stringify({ estado_origen: extra.estado }) : null}::text::jsonb) returning id`);
+    return p.id;
+  };
+  const ver = async (movimiento: string) => conPostgres(async (bd) => (await bd<{
+    identificada: boolean; numero: string | null; propuesta_id: string | null; propina_marcada_centavos: string | null;
+  }[]>`select identificada, numero, propuesta_id, propina_marcada_centavos::text as propina_marcada_centavos
+    from finperz_privado.venta_fudo_de_movimiento_mp(${movimiento}::uuid)`)[0]);
+  const sinVenta = { identificada: false, numero: null, propuesta_id: null, propina_marcada_centavos: null };
+
+  const propuestaUnica = await vender('1050', '2026-11-20', BRUTO, 0, 110);
+  expect(await ver(m1.id)).toEqual({ identificada: true, numero: '1050', propuesta_id: propuestaUnica, propina_marcada_centavos: '0' });
+  await subirCobros(n, n.a, [{ op: 'u1-dup', bruto: BRUTO, dia: 20 }]);
+  expect(await ver(m1.id), 'dos cobros aprobados iguales no identifican').toEqual(sinVenta);
+
+  const m2 = await crearPropina(n, 'u2', 21);
+  await vender('1051', '2026-11-21', BRUTO, 0, 111, { estado: 'Eliminada' });
+  expect(await ver(m2.id), 'venta eliminada en Fudo').toEqual(sinVenta);
+
+  const m3 = await crearPropina(n, 'u3', 22);
+  await vender('1052', '2026-11-22', BRUTO, 0, 112, { estado: 'Anulada' });
+  expect(await ver(m3.id), 'venta anulada en Fudo').toEqual(sinVenta);
+
+  const m4 = await crearPropina(n, 'u4', 23);
+  await vender('1053', '2026-11-23', BRUTO, 0, 113);
+  await vender('1053', '2026-11-23', BRUTO, 0, 114, { tipo: 'anulacion' });
+  expect(await ver(m4.id), 'venta con anulación en otro renglón').toEqual(sinVenta);
 }, 60_000);
 
 test('puesta al día y rescate histórico · filas anteriores a la migración, conteo informado, sin tocar asientos ni importes e idempotencia', async () => {

@@ -19,7 +19,7 @@ begin
   where p.id = m.propuesta_id and p.libro_id = m.libro_id
     and m.no_es_propina_en is not null and p.asiento_id is not null
     and not exists (select 1 from public.asientos r where r.libro_id = p.libro_id and r.revierte_a = p.asiento_id)
-    and m.estado_r1 is distinct from 'confirmada_otra_cuenta';
+    and m.estado_r1 is distinct from 'confirmada_otra_cuenta' and m.estado_r1 is distinct from 'corregida';
   get diagnostics v_confirmadas = row_count;
   update public.movimientos_mp m
     set estado_r1 = 'para_r2', condicion = 'revisar', propuesta_id = null, venta_pasarela_id = null,
@@ -27,6 +27,7 @@ begin
   from public.propuestas p
   where p.id = m.propuesta_id and p.libro_id = m.libro_id
     and m.no_es_propina_en is not null and p.asiento_id is not null
+    and m.estado_r1 is distinct from 'corregida'
     and exists (select 1 from public.asientos r where r.libro_id = p.libro_id and r.revierte_a = p.asiento_id);
   get diagnostics v_rescatadas = row_count;
   raise notice 'Propinas MP: puesta al día de % fila(s) a confirmada_otra_cuenta y rescate de % fila(s) a para_r2.',
@@ -83,8 +84,8 @@ end;
 $parche$;
 
 -- Tabla append-only de correcciones de propina, lista también para #385.
--- Sin FK a movimientos_mp ni ventas_pasarela: una FK haría fallar su TRUNCATE con 0A000 antes del trigger de inmutabilidad (23001).
--- Tras corregir, el movimiento suelta su cobro y la corrección es lo único que lo recuerda.
+-- Sin FK declarativa a movimientos_mp ni ventas_pasarela (haría fallar su TRUNCATE con 0A000 antes del trigger de
+-- inmutabilidad, 23001): la existencia y el mismo libro_id los cuida el trigger de inserción, con el patrón de #343.
 create table public.correcciones_propina (
   id uuid primary key default gen_random_uuid(),
   libro_id uuid not null references public.libros (id),
@@ -112,10 +113,80 @@ create unique index correcciones_propina_raiz on public.correcciones_propina (mo
 create unique index correcciones_propina_cadena on public.correcciones_propina (anterior_id) where anterior_id is not null;
 create unique index correcciones_propina_reversa_unica on public.correcciones_propina (asiento_corregido_id) where reversa_id is not null;
 create index correcciones_propina_por_movimiento on public.correcciones_propina (movimiento_mp_id, corregida_en, id);
+create index correcciones_propina_venta_pasarela on public.correcciones_propina (venta_pasarela_id) where venta_pasarela_id is not null;
+
+-- Cumplen el papel de la FK en los dos sentidos, sin bloquear el TRUNCATE que cuida otro trigger.
+create function finperz_privado.exigir_referencias_correccion_propina() returns trigger
+language plpgsql set search_path = '' as $$
+declare v_ref record; v_ok boolean;
+begin
+  for v_ref in select * from (values
+    ('movimiento_mp_id', new.movimiento_mp_id, 'movimientos_mp'),
+    ('propuesta_id', new.propuesta_id, 'propuestas'),
+    ('anterior_id', new.anterior_id, 'correcciones_propina'),
+    ('venta_pasarela_id', new.venta_pasarela_id, 'ventas_pasarela'),
+    ('asiento_billetera_id', new.asiento_billetera_id, 'asientos'),
+    ('asiento_corregido_id', new.asiento_corregido_id, 'asientos'),
+    ('reversa_id', new.reversa_id, 'asientos'),
+    ('asiento_nuevo_id', new.asiento_nuevo_id, 'asientos'),
+    ('asiento_vigente_id', new.asiento_vigente_id, 'asientos'),
+    ('cuenta_anterior_id', new.cuenta_anterior_id, 'cuentas'),
+    ('cuenta_nueva_id', new.cuenta_nueva_id, 'cuentas')
+  ) as r (columna, valor, tabla)
+  loop
+    if v_ref.valor is not null then
+      execute format('select 1 from public.%I where id = $1 and libro_id = $2 for key share', v_ref.tabla)
+        into v_ok using v_ref.valor, new.libro_id;
+      if v_ok is null then
+        raise foreign_key_violation using
+          constraint = 'correcciones_propina_' || v_ref.columna || '_fk',
+          table = 'correcciones_propina', schema = 'public',
+          message = format('La referencia %s de la corrección de propina tiene que existir en el mismo libro.', v_ref.columna);
+      end if;
+    end if;
+  end loop;
+  return new;
+end;
+$$;
+create trigger correcciones_propina_referencias before insert on public.correcciones_propina
+  for each row execute function finperz_privado.exigir_referencias_correccion_propina();
+
+create function finperz_privado.proteger_movimiento_relacionado_mp() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  -- Si se borra el libro entero, sus movimientos se van con él.
+  if exists (select 1 from public.correcciones_propina c join public.libros l on l.id = c.libro_id
+    where c.movimiento_mp_id = old.id) then
+    raise foreign_key_violation using constraint = 'correcciones_propina_movimiento_mp_id_fk',
+      table = 'movimientos_mp', schema = 'public',
+      message = 'El movimiento está relacionado con una corrección de propina: no se puede borrar.';
+  end if;
+  return old;
+end;
+$$;
+create trigger movimientos_mp_correccion_propina before delete on public.movimientos_mp
+  for each row execute function finperz_privado.proteger_movimiento_relacionado_mp();
+
+create function finperz_privado.proteger_venta_relacionada_correccion() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  -- Si se borra el libro entero, sus cobros se van con él.
+  if exists (select 1 from public.correcciones_propina c join public.libros l on l.id = c.libro_id
+    where c.venta_pasarela_id = old.id) then
+    raise foreign_key_violation using constraint = 'correcciones_propina_venta_pasarela_id_fk',
+      table = 'ventas_pasarela', schema = 'public',
+      message = 'El cobro está relacionado con una corrección de propina: no se puede borrar.';
+  end if;
+  return old;
+end;
+$$;
+create trigger ventas_pasarela_correccion_propina before delete on public.ventas_pasarela
+  for each row execute function finperz_privado.proteger_venta_relacionada_correccion();
 
 alter table public.correcciones_propina enable row level security;
 revoke all on public.correcciones_propina
-  from public, anon, authenticated, service_role, finperz_motor, finperz_mcp, finperz_correos;
+  from public, anon, authenticated, service_role, finperz_motor, finperz_mcp, finperz_correos,
+    finperz_lectura_saldos, finperz_cotizador, finperz_aprobador;
 grant select on public.correcciones_propina to authenticated;
 create policy correcciones_propina_visibles on public.correcciones_propina for select to authenticated
   using (libro_id = any ((select public.libros_visibles_ids())::uuid[]));
@@ -155,30 +226,58 @@ language sql stable set search_path = '' as $$
     )) as cobro_id
     from public.movimientos_mp m where m.id = p_movimiento
   ), cobro as (
-    select mov.libro_id, v.id as cobro_id, v.bruto_centavos, v.creada_en, v.aprobada_en,
+    select mov.libro_id, v.id as cobro_id, v.bruto_centavos,
+      (coalesce(v.aprobada_en, v.creada_en) at time zone 'America/Argentina/Buenos_Aires')::date as dia,
       case when upper(btrim(coalesce(v.marketplace, ''))) = 'MELI'
         then (select c.id from public.cuentas c where c.libro_id = mov.libro_id and c.rol = 'mp_delivery_a_acreditar' limit 1)
         else b.cuenta_acreditar_id end as cuenta_acreditacion
     from mov
     join public.ventas_pasarela v on v.id = mov.cobro_id and v.libro_id = mov.libro_id and v.pasarela = 'mercado_pago'
+      and v.estado = 'approved' and v.tipo_operacion is distinct from 'account_fund'
     join public.billeteras_mp b on b.id = v.billetera_mp_id and b.libro_id = mov.libro_id
+  ), unico as (
+    select c.* from cobro c
+    where c.cuenta_acreditacion is not null
+      and (select count(*) from public.ventas_pasarela o
+        join public.billeteras_mp ob on ob.id = o.billetera_mp_id and ob.libro_id = o.libro_id
+        where o.libro_id = c.libro_id and o.pasarela = 'mercado_pago' and o.estado = 'approved'
+          and o.tipo_operacion is distinct from 'account_fund' and o.bruto_centavos = c.bruto_centavos
+          and (coalesce(o.aprobada_en, o.creada_en) at time zone 'America/Argentina/Buenos_Aires')::date = c.dia
+          and case when upper(btrim(coalesce(o.marketplace, ''))) = 'MELI'
+            then (select oc.id from public.cuentas oc where oc.libro_id = c.libro_id and oc.rol = 'mp_delivery_a_acreditar' limit 1)
+            else ob.cuenta_acreditar_id end = c.cuenta_acreditacion) = 1
+  ), venta as (
+    select p.libro_id, p.fudo_venta_id,
+      sum(p.importe + coalesce(p.fudo_propina, 0))::bigint as total_con_propina,
+      sum(coalesce(p.fudo_propina, 0))::bigint as propina_marcada,
+      coalesce(sum((
+        select coalesce(sum(cp.importe_centavos), 0) from public.correcciones_propina cp
+        where cp.libro_id = p.libro_id and cp.origen = 'fudo' and cp.propuesta_id = p.id
+      )), 0)::bigint as propina_corregida
+    from public.propuestas p
+    where p.fudo_tipo = 'venta' and not p.descartada and p.fudo_venta_id is not null
+    group by p.libro_id, p.fudo_venta_id
   ), grupos as (
     select p.libro_id, p.fudo_venta_id, c.bruto_centavos, c.cobro_id,
       sum(p.importe)::bigint as total_importe,
-      sum(p.importe + coalesce(p.fudo_propina, 0))::bigint as total_con_propina,
+      v.total_con_propina,
       (array_agg(p.id order by p.id))[1] as propuesta_venta_id,
-      (sum(coalesce(p.fudo_propina, 0)) - coalesce(sum((
-        select sum(cp.importe_centavos) from public.correcciones_propina cp
-        where cp.libro_id = p.libro_id and cp.origen = 'fudo' and cp.propuesta_id = p.id
-      )), 0))::bigint as propina_vigente
-    from cobro c
-    join public.propuestas p on p.libro_id = c.libro_id
-      and p.fecha = (coalesce(c.aprobada_en, c.creada_en) at time zone 'America/Argentina/Buenos_Aires')::date
+      (v.propina_marcada - v.propina_corregida)::bigint as propina_vigente
+    from unico c
+    join public.propuestas p on p.libro_id = c.libro_id and p.fecha = c.dia
       and p.fudo_tipo = 'venta' and not p.descartada and p.fudo_venta_id is not null
     join public.medios_pago m on m.id = p.medio_pago_id and m.libro_id = p.libro_id
       and m.estado = 'asignado' and m.tipo_destino = 'cuenta' and m.cuenta_id = c.cuenta_acreditacion
-    where c.cuenta_acreditacion is not null
-    group by p.libro_id, p.fudo_venta_id, c.bruto_centavos, c.cobro_id
+    join venta v on v.libro_id = p.libro_id and v.fudo_venta_id = p.fudo_venta_id
+    where not exists (
+      select 1 from public.propuestas x
+      where x.libro_id = p.libro_id and x.fudo_venta_id = p.fudo_venta_id
+        and ((x.fudo_tipo = 'venta' and not x.descartada
+              and coalesce(lower(btrim(x.fudo_detalle->>'estado_origen')), 'cerrada') <> 'cerrada')
+          or (x.fudo_tipo = 'anulacion' and (not x.descartada or x.motivo_descarte = 'neto_cero_del_dia')))
+    )
+    group by p.libro_id, p.fudo_venta_id, c.bruto_centavos, c.cobro_id, v.total_con_propina,
+      v.propina_marcada, v.propina_corregida
   ), filtrados as (
     select g.* from grupos g
     where g.total_importe = g.bruto_centavos
@@ -194,5 +293,9 @@ language sql stable set search_path = '' as $$
 $$;
 
 revoke all on function finperz_privado.rechazar_cambio_correccion_propina(),
+  finperz_privado.exigir_referencias_correccion_propina(),
+  finperz_privado.proteger_movimiento_relacionado_mp(),
+  finperz_privado.proteger_venta_relacionada_correccion(),
   finperz_privado.venta_fudo_de_movimiento_mp(uuid)
-  from public, anon, authenticated, service_role, finperz_motor, finperz_mcp, finperz_correos;
+  from public, anon, authenticated, service_role, finperz_motor, finperz_mcp, finperz_correos,
+    finperz_lectura_saldos, finperz_cotizador, finperz_aprobador;
