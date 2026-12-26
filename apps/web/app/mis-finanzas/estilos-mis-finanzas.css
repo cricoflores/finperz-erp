@@ -106,6 +106,19 @@
   color: var(--negativo);
 }
 
+.mf-monto-pesos {
+  margin-top: calc(var(--space-1) * -1);
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  text-align: right;
+  color: var(--ink-muted);
+}
+
+.mf-descalce-fuera {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .mf-lista {
   list-style: none;
   padding: 0;

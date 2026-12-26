@@ -4,6 +4,16 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.19 — 26/12/2026
+
+Cuentas en dólares en «Mis finanzas» (ficha #408, PR #424).
+
+### Mis finanzas
+- Las cuentas en dólares de «Mis finanzas» muestran su saldo en US$ y, debajo, los pesos que representaban al cargar los movimientos, sin cambiar con la cotización del día.
+- Al confirmar un ajuste de inversión, en «Cómo quedó tu patrimonio», el «Total en pesos» suma solo las cuentas en pesos. Las cuentas de otra moneda con saldo van aparte, en «Fuera del total en pesos».
+- El control de ese cuadro también contempla las cuentas en dólares, con los pesos registrados al cargar.
+- Las cuentas en dólares sin rol ni tipo de cuenta aparecen si tienen saldo; si son de pasivo, dicen «Saldo a pagar». «Saldos iniciales» y «Cargar movimiento» trabajan en pesos y avisan que las cuentas en dólares no se ofrecen ahí.
+
 ## 0.0.18 — 26/12/2026
 
 Propinas de Mercado Pago en grupo desde la Bandeja de Fudo (ficha #369, parte 2, PR #423).

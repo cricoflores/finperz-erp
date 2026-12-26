@@ -120,7 +120,7 @@ async function prepararCapitalNegativo(page: Page) {
   return { usuario, token, negocio, personal };
 }
 
-async function capturarEstado(page: Page, info: TestInfo, nombre: string) {
+async function capturarEstado(page: Page, info: TestInfo, nombre: string, prefijo = '374') {
   const fondos = ['light', 'dark'] as const;
   for (const ancho of [1280, 390]) {
     await page.setViewportSize({ width: ancho, height: ancho === 1280 ? 900 : 844 });
@@ -131,7 +131,7 @@ async function capturarEstado(page: Page, info: TestInfo, nombre: string) {
       }
       await expect(page.locator('html')).toHaveAttribute('data-theme', objetivo);
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${nombre} a ${ancho}`).toBeLessThanOrEqual(ancho);
-      await page.screenshot({ path: info.outputPath(`374-${nombre}-${ancho}-${tema === 'dark' ? 'oscuro' : 'claro'}.png`), animations: 'disabled', fullPage: true });
+      await page.screenshot({ path: info.outputPath(`${prefijo}-${nombre}-${ancho}-${tema === 'dark' ? 'oscuro' : 'claro'}.png`), animations: 'disabled', fullPage: true });
     }
   }
 }
@@ -297,6 +297,59 @@ test('374 · Nombres repetidos en patrimonio: cada inversión conserva su saldo 
   await expect(patrimonio.getByRole('heading', { name: 'Total en pesos: $ 439.000,00' })).toBeVisible();
   await expect(patrimonio.locator('.mf-descalce-total')).toContainText('Total en pesos');
   await expect(patrimonio).toContainText('Patrimonio inicial $ 439.000,00 + Ganancias de negocios $ 0,00 = $ 439.000,00.');
+});
+
+test('#408 · Patrimonio con cuentas en dólares: solo pesos, con saldo en US$ y US$ 0,00 con pesos distintos de cero', async ({ page }, info) => {
+  test.setTimeout(240_000);
+  const escenarios = [
+    { nombre: 'solo-pesos', movimientos: [] },
+    { nombre: 'con-saldo-usd', movimientos: [
+      { lado: 'debe', monto: '100,00', valor: '1040,00', pesos: '104000,00' }, { lado: 'debe', monto: '50,00', valor: '1100,00', pesos: '55000,00' }] },
+    { nombre: 'usd-cero-con-pesos', movimientos: [
+      { lado: 'debe', monto: '100,00', valor: '1000,00', pesos: '100000,00' }, { lado: 'haber', monto: '100,00', valor: '1100,00', pesos: '110000,00' }] },
+  ] as const;
+  for (const escenario of escenarios) {
+    await page.context().clearCookies();
+    const { negocio, personal, operar } = await prepararDescalce(page);
+    const cuentas = await conBd(async (bd) => bd<{ id: string; rol: string | null }[]>`select id, rol from public.cuentas where libro_id = ${personal}`);
+    const [efectivo, patrimonioInicial] = ['efectivo_personal', 'patrimonio_inicial'].map((rol) => cuentas.find((c) => c.rol === rol)!.id);
+    const sujetoPersonal = await conBd(async (bd) => (await bd<{ sujeto_id: string }[]>`select sujeto_id from public.libros where id = ${personal}`)[0].sujeto_id);
+    const fecha = '2026-09-10';
+    await operar('registrar_asiento', { libro_id: personal, fecha: '2026-09-09', tipo: 'manual', motivo: 'Efectivo inventado', renglones: [{ cuenta_id: efectivo, debe: '200000,00' }, { cuenta_id: patrimonioInicial, haber: '200000,00' }] });
+    if (escenario.movimientos.length > 0) {
+      const banco = await operar('crear_cuenta_personal', { libro_id: personal, tipo_cuenta: 'bancos', nombre: 'Banco en dólares', moneda: 'USD' });
+      for (const mov of escenario.movimientos) {
+        const cotizacion = await operar('registrar_cotizacion', { sujeto_id: sujetoPersonal, fecha, origen: 'manual', valor: mov.valor });
+        await operar('registrar_asiento', { libro_id: personal, fecha, tipo: 'manual', motivo: 'Movimiento en dólares inventado',
+          renglones: mov.lado === 'debe'
+            ? [{ cuenta_id: banco.id, debe: mov.monto, cotizacion_id: cotizacion.id }, { cuenta_id: patrimonioInicial, haber: mov.pesos }]
+            : [{ cuenta_id: patrimonioInicial, debe: mov.pesos }, { cuenta_id: banco.id, haber: mov.monto, cotizacion_id: cotizacion.id }] });
+      }
+    }
+    await page.goto('/mis-finanzas');
+    const panel = page.getByRole('region', { name: 'Ajuste de inversión' });
+    await panel.locator(`#confirmar-inversion-${negocio.libro_id}`).check();
+    await panel.getByRole('button', { name: 'Registrar inversión' }).click();
+    const patrimonio = page.getByRole('region', { name: 'Cómo quedó tu patrimonio' });
+    await expect(patrimonio.getByRole('heading', { name: 'Total en pesos: $ 614.000,00' })).toBeVisible();
+    const tarjetaUsd = page.locator('article.mf-tarjeta', { hasText: 'Banco en dólares' });
+    if (escenario.nombre === 'solo-pesos') {
+      await expect(patrimonio).not.toContainText('Fuera del total en pesos');
+      await expect(tarjetaUsd).toHaveCount(0);
+      await expect(patrimonio).toContainText('Patrimonio inicial $ 614.000,00 + Ganancias de negocios $ 0,00 = $ 614.000,00.');
+    } else if (escenario.nombre === 'con-saldo-usd') {
+      await expect(tarjetaUsd).toContainText('US$ 150,00');
+      await expect(tarjetaUsd).toContainText('$ 159.000,00 al cargar');
+      await expect(patrimonio).toContainText('Fuera del total en pesos: Banco en dólares, US$ 150,00 ($ 159.000,00 al cargar).');
+      await expect(patrimonio).toContainText('Total en pesos $ 614.000,00 + pesos registrados fuera del total $ 159.000,00 = Patrimonio inicial $ 773.000,00 + Ganancias de negocios $ 0,00.');
+    } else {
+      await expect(tarjetaUsd).toContainText('US$ 0,00');
+      await expect(tarjetaUsd).toContainText('− $ 10.000,00 al cargar');
+      await expect(patrimonio).toContainText('Fuera del total en pesos: Banco en dólares, US$ 0,00 (− $ 10.000,00 al cargar).');
+      await expect(patrimonio).toContainText('Total en pesos $ 614.000,00 + pesos registrados fuera del total − $ 10.000,00 = Patrimonio inicial $ 604.000,00 + Ganancias de negocios $ 0,00.');
+    }
+    await capturarEstado(page, info, escenario.nombre, '408');
+  }
 });
 
 const cuantosAsientos = (libros: string[]) => conBd(async (bd) => (await bd<{ n: number }[]>`select count(*)::int as n from public.asientos where libro_id = any(${libros})`)[0].n);
