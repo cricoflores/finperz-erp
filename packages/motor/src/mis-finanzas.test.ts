@@ -655,6 +655,100 @@ describe('#432 · chat de Mis finanzas: pases entre cuentas propias', () => {
     paseTabla('Saqué 10.000 del cajero de Banco Norte', 'bn', 'ef');
   });
 
+  test('#432 · reglas A1 · pase con «pesos» de por medio', () => {
+    paseTabla('Pasé 10.000 pesos de Banco Norte a Mercado Pago', 'bn', 'mp');
+  });
+
+  test('#432 · reglas A2 · pase con «plata» y monto al final', () => {
+    paseTabla('Pasé plata de Banco Norte a Mercado Pago, 10.000', 'bn', 'mp');
+  });
+
+  test('#432 · reglas A3 · pase con «Ayer» delante', () => {
+    paseTabla('Ayer pasé 10.000 de Banco Norte a Mercado Pago', 'bn', 'mp');
+  });
+
+  test('#432 · reglas A4 · dos puntas propias más tramo ajeno para pagar: avisa sentido', () => {
+    rechazo('Pasé 10.000 de Banco Norte a Mercado Pago para pagar el alquiler', SENTIDO, tabla());
+  });
+
+  test('#432 · reglas A5 · dos puntas propias más tramo ajeno de Juan: avisa sentido', () => {
+    rechazo('Pasé 10.000 de Banco Norte a Mercado Pago de Juan', SENTIDO, tabla());
+  });
+
+  test('#432 · reglas B1 · «Hoy» delante del saque', () => {
+    paseTabla('Hoy saqué 10.000 de Banco Norte', 'bn', 'ef');
+  });
+
+  test('#432 · reglas B2 · saque con «pesos» de por medio', () => {
+    paseTabla('Saqué 10.000 pesos de Banco Norte', 'bn', 'ef');
+  });
+
+  test('#432 · reglas B3 · depósito con «pesos» de por medio', () => {
+    paseTabla('Deposité 10.000 pesos en Banco Norte', 'ef', 'bn');
+  });
+
+  test('#432 · reglas B4 · «Ayer saqué» sin punta avisa sentido', () => {
+    rechazo('Ayer saqué 10.000', SENTIDO, tabla());
+  });
+
+  test('#432 · reglas B5 · relleno horario al final del tramo no cae a gasto', () => {
+    paseTabla('Saqué 10.000 de Banco Norte a la mañana', 'bn', 'ef');
+  });
+
+  test('#432 · reglas C1 · alias MP en pase', () => {
+    paseTabla('Pasé 10.000 de MP a Banco Norte', 'mp', 'bn');
+  });
+
+  test('#432 · reglas C2 · alias mercadopago en pase', () => {
+    paseTabla('Pasé 10.000 de mercadopago a Banco Norte', 'mp', 'bn');
+  });
+
+  test('#432 · reglas C3 · alias MP en tercero con', () => {
+    gastoTabla('Transferí 10.000 a Juan con MP', 'mp', 'otros');
+  });
+
+  test('#432 · reglas C4 · alias MP en gasto con pago y tercero, nunca pago de tarjeta', () => {
+    expect(interpretarTextoChatPersonal('Pagué 5.000 a Juan con MP', tabla())).toEqual({
+      tipo_movimiento: 'gasto', monto_centavos: '500000', cuenta_origen_id: 'mp', cuenta_destino_id: 'otros',
+    });
+  });
+
+  test('#432 · reglas D1 · saqué en efectivo de un banco: destino Efectivo', () => {
+    paseTabla('Saqué 10.000 en efectivo de Banco Norte', 'bn', 'ef');
+  });
+
+  test('#432 · reglas D2 · retiré en efectivo del banco único: destino Efectivo', () => {
+    paseTabla('Retiré 10.000 en efectivo del banco', 'bn', 'ef');
+  });
+
+  test('#432 · reglas D3 · saqué en efectivo solo avisa sentido', () => {
+    rechazo('Saqué 10.000 en efectivo', SENTIDO, tabla());
+  });
+
+  test('#432 · reglas D4 · deposité en efectivo en Banco Norte queda como estaba', () => {
+    paseTabla('Deposité 10.000 en efectivo en Banco Norte', 'ef', 'bn');
+  });
+
+  test('#432 · reglas E1 · mi cuenta de una cuenta propia nombra esa cuenta', () => {
+    paseTabla('Pasé 10.000 de mi cuenta de Banco Norte a mi cuenta de Mercado Pago', 'bn', 'mp');
+  });
+
+  test('#432 · reglas E2 · la cuenta de Juan sigue avisando sentido', () => {
+    rechazo('Transferí 10.000 a la cuenta de Juan desde Banco Norte', SENTIDO, tabla());
+  });
+
+  test('#432 · reglas F1 · sustantivo transferencia con dos puntas propias arma pase', () => {
+    paseTabla('Transferencia de 10.000 de Banco Norte a Mercado Pago', 'bn', 'mp');
+  });
+
+  test('#432 · reglas F2 · transferí entre dos cuentas propias avisa sentido', () => {
+    rechazo('Transferí 10.000 entre Banco Norte y Mercado Pago', SENTIDO, tabla());
+  });
+
+  test('#432 · reglas F3 · sustantivo transferencia sin las dos puntas sigue como gasto', () => {
+    gastoTabla('Transferencia de 10.000 a Juan desde Banco Norte', 'bn', 'otros');
+  });
+
   test('#432 · pago de tarjeta: Mercado Pago no es verbo y «banco» no nombra a la Visa', () => {
     expect(interpretarTextoChatPersonal('Pagué 80.000 la Visa desde Banco Norte', tabla())).toEqual({
       tipo_movimiento: 'pago_tarjeta', monto_centavos: '8000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'vis',

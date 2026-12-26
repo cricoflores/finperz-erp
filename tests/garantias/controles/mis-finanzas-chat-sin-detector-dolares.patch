@@ -1,13 +1,13 @@
 diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
-index cb0e670..7c6e83f 100644
+index 6f32177..d5bc97a 100644
 --- a/packages/motor/src/mis-finanzas.ts
 +++ b/packages/motor/src/mis-finanzas.ts
-@@ -440,7 +440,7 @@ export function interpretarTextoChatPersonal(
-   cuentas: readonly OpcionCuentaChat[],
+@@ -716,7 +716,7 @@ export function interpretarTextoChatPersonal(
    negociosPropios: readonly string[] = [],
  ): InterpretacionChatPersonal {
--  if (mencionaDolares(textoOriginal)) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
-+  if (false && mencionaDolares(textoOriginal)) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
-   const texto = textoOriginal.trim();
+   const textoConAlias = normalizarAliasMercadoPago(textoOriginal, cuentas);
+-  if (mencionaDolares(textoConAlias)) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
++  if (false && mencionaDolares(textoConAlias)) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
+   const texto = textoConAlias.trim();
    const matchMonto = texto.match(/\$?\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/);
    const monto = matchMonto ? parsearImportePesosACentavos(matchMonto[1]) : null;

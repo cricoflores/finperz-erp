@@ -291,10 +291,16 @@ const PALABRAS_IGNORADAS_CHAT = new Set([
   'de', 'del', 'desde', 'con', 'por', 'para', 'a', 'al', 'en', 'hacia',
   'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas',
   'mi', 'mis', 'tu', 'tus', 'su', 'sus',
-  'que', 'lo', 'le', 'se', 'me', 'te', 'nos', 'les', 'y', 'o', 'cuenta',
+  'que', 'lo', 'le', 'se', 'me', 'te', 'nos', 'les', 'y', 'o', 'cuenta', 'entre',
 ]);
 const PALABRAS_VERBOS_PASE = new Set([
   'pase', 'transferi', 'movi', 'mande', 'saque', 'retire', 'extraje', 'deposite',
+  'transferencia', 'transferencias',
+]);
+const PALABRAS_RELLENO_PASE = new Set([
+  'pesos', 'plata', 'dinero', 'guita', 'ayer', 'anteayer', 'hoy', 'recien',
+  'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo',
+  'manana', 'tarde', 'noche', 'esta', 'este',
 ]);
 
 function palabrasNormalizadas(texto: string): string[] {
@@ -316,6 +322,36 @@ function enmascararNombres(textoNorm: string, nombresNorm: readonly string[]): s
     }
   }
   return oculto.join('');
+}
+
+function normalizarAliasMercadoPago(
+  textoOriginal: string,
+  cuentas: readonly OpcionCuentaChat[],
+): string {
+  const hayMercadoPago = cuentas.some((c) =>
+    c.moneda === 'ARS' && normalizarTexto(c.nombre) === 'mercado pago');
+  const hayMp = cuentas.some((c) => normalizarTexto(c.nombre) === 'mp');
+  if (!hayMercadoPago || hayMp) return textoOriginal;
+  return textoOriginal.replace(/\b(mp|mercadopago)\b/gi, 'Mercado Pago');
+}
+
+function quitarRellenoPase(texto: string, cuentas: readonly OpcionCuentaChat[]): string {
+  const ocupados = cuentas.flatMap((c) =>
+    tramosNombreCompleto(texto, normalizarTexto(c.nombre)));
+  const dentroDeCuenta = (pos: number) =>
+    ocupados.some((o) => pos >= o.inicio && pos < o.fin);
+  let resultado = '';
+  let ultimo = 0;
+  for (const m of texto.matchAll(/[a-z0-9]+/g)) {
+    const inicio = m.index!;
+    const fin = inicio + m[0].length;
+    if (PALABRAS_RELLENO_PASE.has(m[0]) && !dentroDeCuenta(inicio)) {
+      resultado += texto.slice(ultimo, inicio);
+      ultimo = fin;
+    }
+  }
+  resultado += texto.slice(ultimo);
+  return resultado.replace(/\s+/g, ' ').trim();
 }
 
 function nombresNegocioNormalizados(negociosPropios: readonly string[]): string[] {
@@ -404,26 +440,40 @@ function cuentaNombradaPorDistintivo(
 
 type TramoPase = Readonly<{ rol: 'origen' | 'destino'; texto: string }>;
 
+function tramoConContenidoPase(texto: string, universo: readonly OpcionCuentaChat[]): boolean {
+  if (buscarPuntaPase(texto, universo).length > 0) return true;
+  const norm = normalizarTexto(texto);
+  if (palabrasSignificativas(norm).some((p) => !PALABRAS_VERBOS_PASE.has(p))) return true;
+  return mencionaPlataPropia(norm);
+}
+
 function segmentarPase(
   textoPase: string,
   cuentas: readonly OpcionCuentaChat[],
+  universo: readonly OpcionCuentaChat[],
+  esSaque: boolean,
 ): { tramos: TramoPase[]; prefijo: string } {
   const ocupados = cuentas.flatMap((c) =>
     tramosNombreCompleto(textoPase, normalizarTexto(c.nombre)));
   const dentroDeCuenta = (pos: number) =>
     ocupados.some((o) => pos >= o.inicio && pos < o.fin);
-  type Conector = Readonly<{
+  type Conector = {
     inicio: number;
     fin: number;
     rol: 'origen' | 'destino';
     textoFijo: string | null;
-  }>;
+    palabra: string;
+  };
   const conectores: Conector[] = [];
   const enEfectivo = [...textoPase.matchAll(/\ben efectivo\b/g)]
     .filter((m) => !dentroDeCuenta(m.index!));
   for (const m of enEfectivo) {
     conectores.push({
-      inicio: m.index!, fin: m.index! + m[0].length, rol: 'origen', textoFijo: 'efectivo',
+      inicio: m.index!,
+      fin: m.index! + m[0].length,
+      rol: esSaque ? 'destino' : 'origen',
+      textoFijo: 'efectivo',
+      palabra: 'en efectivo',
     });
   }
   const dentroDeEnEfectivo = (pos: number) =>
@@ -437,19 +487,43 @@ function segmentarPase(
       fin: inicio + m[0].length,
       rol: ['de', 'desde', 'del', 'con', 'por'].includes(palabra) ? 'origen' : 'destino',
       textoFijo: null,
+      palabra,
     });
   }
   conectores.sort((a, b) => a.inicio - b.inicio);
+  const textos = conectores.map((conector, indice) =>
+    conector.textoFijo
+    ?? textoPase.slice(conector.fin, conectores[indice + 1]?.inicio ?? textoPase.length).trim());
+  const roles = conectores.map((c) => c.rol);
+  const omitidos = new Set<number>();
+  for (let i = 0; i < conectores.length - 1; i++) {
+    const siguiente = conectores[i + 1]!;
+    if (normalizarTexto(textos[i]!) === 'mi cuenta'
+      && ['de', 'del', 'en'].includes(siguiente.palabra)
+      && textos[i + 1]
+      && buscarPuntaPase(textos[i + 1]!, universo).length > 0) {
+      omitidos.add(i);
+      roles[i + 1] = roles[i]!;
+    }
+  }
+  let prefijo = textoPase.slice(0, conectores[0]?.inicio ?? textoPase.length);
+  const primerConector = conectores[0];
+  if (primerConector
+    && ['de', 'del', 'en'].includes(primerConector.palabra)
+    && textos[0]
+    && buscarPuntaPase(textos[0], universo).length > 0) {
+    const sinMiCuenta = prefijo.replace(/\bmi cuenta\s*$/, '');
+    if (sinMiCuenta !== prefijo) roles[0] = 'origen';
+    prefijo = sinMiCuenta;
+  }
   const tramos: TramoPase[] = [];
-  conectores.forEach((conector, indice) => {
-    const texto = conector.textoFijo
-      ?? textoPase.slice(conector.fin, conectores[indice + 1]?.inicio ?? textoPase.length).trim();
-    if (texto) tramos.push({ rol: conector.rol, texto });
-  });
-  return {
-    tramos,
-    prefijo: textoPase.slice(0, conectores[0]?.inicio ?? textoPase.length),
-  };
+  for (let i = 0; i < conectores.length; i++) {
+    if (omitidos.has(i)) continue;
+    const texto = textos[i]!;
+    if (!texto || !tramoConContenidoPase(texto, universo)) continue;
+    tramos.push({ rol: roles[i]!, texto });
+  }
+  return { tramos, prefijo };
 }
 
 type EvaluacionTramo = Readonly<{
@@ -512,22 +586,19 @@ function interpretarPaseChatPersonal(
 ): ResultadoPaseChat | null {
   const esSaque = /\b(saque|retire|extraje)\b/.test(textoNorm);
   const esDeposito = /\bdeposite\b/.test(textoNorm);
-  const esPase = /\b(pase|transferi|movi|mande)\b/.test(textoNorm);
-  if (!esSaque && !esDeposito && !esPase) return null;
+  const esPaseVerbo = /\b(pase|transferi|movi|mande)\b/.test(textoNorm);
+  const esTransferencia = /\btransferencias?\b/.test(textoNorm);
+  if (!esSaque && !esDeposito && !esPaseVerbo && !esTransferencia) return null;
 
-  const textoPase = textoNorm
+  const textoBase = textoNorm
     .replace(/(?<![a-z0-9])\d+(?![a-z0-9])/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  const textoPase = quitarRellenoPase(textoBase, cuentas);
   const universo = cuentas.filter((c) =>
     (c.tipo === 'activo' || c.tipo === 'pasivo')
     && (esCuentaPlataPropia(c) || esCuentaTarjeta(c) || esCuentaInversionPrestamo(c)));
-  const nombresNegocio = nombresNegocioNormalizados(negociosPropios);
-  if (mencionaNegocio(textoPase, nombresNegocio, universo)) {
-    throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_NEGOCIO);
-  }
-
-  const { tramos, prefijo: prefijoTexto } = segmentarPase(textoPase, cuentas);
+  const { tramos, prefijo: prefijoTexto } = segmentarPase(textoPase, cuentas, universo, esSaque);
   const rolOrigen: RolPase = { opciones: [], ajeno: false, plataDesconocida: false };
   const rolDestino: RolPase = { opciones: [], ajeno: false, plataDesconocida: false };
   let hayTramoOrigen = false;
@@ -541,8 +612,17 @@ function interpretarPaseChatPersonal(
     if (evaluado.plataDesconocida) rol.plataDesconocida = true;
     for (const opcion of evaluado.opciones) agregarOpcionUnica(rol.opciones, opcion);
   }
-  const prefijo = analizarPrefijoPase(prefijoTexto, cuentas);
+  const esPuntaPropia = (opciones: readonly OpcionCuentaChat[]) =>
+    opciones.length > 0 && opciones.every(esCuentaPlataPropia);
+  const dosPuntasPropiasEscritas = esPuntaPropia(rolOrigen.opciones)
+    && esPuntaPropia(rolDestino.opciones);
+  if (esTransferencia && !dosPuntasPropiasEscritas) return null;
 
+  const nombresNegocio = nombresNegocioNormalizados(negociosPropios);
+  if (mencionaNegocio(textoPase, nombresNegocio, universo)) {
+    throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_NEGOCIO);
+  }
+  const prefijo = analizarPrefijoPase(prefijoTexto, cuentas);
   const efectivo = universo.find((c) => c.rol === 'efectivo_personal') ?? null;
   if (esSaque && !hayTramoDestino && efectivo) {
     agregarOpcionUnica(rolDestino.opciones, efectivo);
@@ -567,19 +647,25 @@ function interpretarPaseChatPersonal(
     throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_INVERSION);
   }
 
+  const hayAjeno = rolOrigen.ajeno || rolDestino.ajeno;
   const plataDesconocida = rolOrigen.plataDesconocida
     || rolDestino.plataDesconocida
     || prefijo.plataDesconocida;
+  if (dosPuntasPropiasEscritas && hayAjeno) {
+    throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_SENTIDO);
+  }
   if (esDeposito && rolOrigen.ajeno) {
     throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_SENTIDO);
   }
   if (plataDesconocida) throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_SENTIDO);
-  if (prefijo.concepto) return { tipo: 'gasto', origenForzadoId: null };
+  if (!dosPuntasPropiasEscritas && prefijo.concepto) {
+    return { tipo: 'gasto', origenForzadoId: null };
+  }
   if (esDeposito && rolDestino.ajeno) {
     const origenGasto = rolOrigen.opciones[0] ?? efectivo;
     return { tipo: 'gasto', origenForzadoId: origenGasto?.id ?? null };
   }
-  if (rolOrigen.ajeno || rolDestino.ajeno) return { tipo: 'gasto', origenForzadoId: null };
+  if (hayAjeno) return { tipo: 'gasto', origenForzadoId: null };
 
   if (rolOrigen.opciones.length > 1 || rolDestino.opciones.length > 1) {
     throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_SENTIDO);
@@ -629,8 +715,9 @@ export function interpretarTextoChatPersonal(
   cuentas: readonly OpcionCuentaChat[],
   negociosPropios: readonly string[] = [],
 ): InterpretacionChatPersonal {
-  if (mencionaDolares(textoOriginal)) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
-  const texto = textoOriginal.trim();
+  const textoConAlias = normalizarAliasMercadoPago(textoOriginal, cuentas);
+  if (mencionaDolares(textoConAlias)) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
+  const texto = textoConAlias.trim();
   const matchMonto = texto.match(/\$?\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/);
   const monto = matchMonto ? parsearImportePesosACentavos(matchMonto[1]) : null;
   if (!monto) {
@@ -703,6 +790,7 @@ export function interpretarTextoChatPersonal(
     cuenta_destino_id: categoria?.id ?? null,
   };
 }
+
 export type CuentaPersonalResumen = Readonly<{
   id: string;
   nombre: string;

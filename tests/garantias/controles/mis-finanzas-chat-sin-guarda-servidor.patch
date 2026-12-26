@@ -1,8 +1,8 @@
 diff --git a/packages/motor/src/index.ts b/packages/motor/src/index.ts
-index 1f9cb12..75b90ab 100644
+index 70da166..83bd7d4 100644
 --- a/packages/motor/src/index.ts
 +++ b/packages/motor/src/index.ts
-@@ -4180,7 +4180,7 @@ export async function proponerMovimientoPersonalPorChat(
+@@ -4182,7 +4182,7 @@ export async function proponerMovimientoPersonalPorChat(
    const cuentas = await listarCuentasPersonalesParaChat(usuario, pedido.libro_id);
    const negocios = await listarNegociosPersonalesParaChat(usuario, pedido.libro_id);
    const propuesta = interpretarTextoChatPersonal(pedido.texto, cuentas, negocios);
