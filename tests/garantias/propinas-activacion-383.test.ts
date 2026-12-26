@@ -1,6 +1,7 @@
 // #383 (Propinas B): activación por empresa, rechazos al apagar, guarda de renglones y reevaluación al encender.
 // Todos los datos son inventados (Café Ejemplo, billeteras Sur A/B, noviembre y diciembre de 2026).
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { POST as altaPorTipo } from '../../apps/web/app/api/v1/libros/[id]/cuentas/alta/route';
@@ -17,6 +18,7 @@ import { POST as responderFinanzas } from '../../apps/web/app/api/v1/cuestionari
 import { POST as responderVos } from '../../apps/web/app/api/v1/cuestionario/vos/route';
 import { POST as crearSujeto } from '../../apps/web/app/api/v1/sujetos/route';
 import { GET as verSujeto } from '../../apps/web/app/api/v1/sujetos/[id]/route';
+import { POST as operacionApp } from '../../apps/web/app/app/operaciones/[operacion]/route';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import {
   configurarPropinas as configurarPropinasMotor, consultarAlcanceDiasFudo, UsuarioAutenticado,
@@ -32,6 +34,7 @@ type Renglon = [dia: number, tipo: string, op: string, importe: number];
 const LIQ = 'Liquidación de dinero';
 const BRUTO = 1_000_003;
 const NETO = Math.floor((BRUTO * 10 + 50) / 100);
+const MIGRACION_383 = readFileSync(new URL('../../supabase/migrations/20270113120000_propinas_activacion.sql', import.meta.url), 'utf8');
 let dueno: Sesion;
 
 const sha = (texto: string) => createHash('sha256').update(texto).digest('hex');
@@ -84,15 +87,15 @@ async function conBilleteras(persona: Sesion, libro: string): Promise<Omit<Libro
   return n;
 }
 
-async function crearLibro(nombre = `Café Ejemplo 383 ${randomUUID().slice(0, 8)}`): Promise<Libro> {
-  const { id: sujeto } = await conEstado(crearSujeto(solicitud(dueno.token, '/sujetos', 'POST', {
+async function crearLibro(nombre = `Café Ejemplo 383 ${randomUUID().slice(0, 8)}`, persona = dueno): Promise<Libro> {
+  const { id: sujeto } = await conEstado(crearSujeto(solicitud(persona.token, '/sujetos', 'POST', {
     nombre, tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'A de prueba', desde: '2026-11-01',
   })), 201);
-  const { libros } = await conEstado(verSujeto(solicitud(dueno.token, `/sujetos/${sujeto}`), contexto(sujeto)), 200);
+  const { libros } = await conEstado(verSujeto(solicitud(persona.token, `/sujetos/${sujeto}`), contexto(sujeto)), 200);
   const libro = libros.find((l: { nombre: string }) => l.nombre === 'Negocio').id as string;
-  await conEstado(cargarPlan(solicitud(dueno.token, `/libros/${libro}/cuentas`, 'POST'), contexto(libro)), 201);
-  const base = { libro, sujeto, persona: dueno };
-  return { ...base, ...await conBilleteras(dueno, libro) };
+  await conEstado(cargarPlan(solicitud(persona.token, `/libros/${libro}/cuentas`, 'POST'), contexto(libro)), 201);
+  const base = { libro, sujeto, persona };
+  return { ...base, ...await conBilleteras(persona, libro) };
 }
 
 async function apagar(n: Libro) {
@@ -142,6 +145,78 @@ const filaVenta = (diaFecha: string, importe: string, propina: string) => ({
   medio_pago: 'Efectivo', tipo_movimiento: 'venta', venta_id: `V-${randomUUID().slice(0, 8)}`, canal_origen: 'salon',
   detalle: {}, requiere_ia: false,
 });
+
+const viejo = (n: Libro, b: Billetera, nombre: string, filas: string[]) => conEstado(importarMovimientos(
+  solicitud(n.persona.token, `/libros/${n.libro}/importaciones/mercado-pago/movimientos`, 'POST', {
+    billetera_id: b.id, nombre_archivo: nombre,
+    contenido: ['FECHA;TIPO TRANSACCIÓN;ID;MONTO NETO;SALDO', ...filas].join('\n'),
+  }), contexto(n.libro)), 201);
+
+async function crearCajaPendiente(n: Libro, venta: string, comentario = 'Gasto inventado') {
+  await importarFudo(n, 'fudo_movimientos_caja', [{
+    linea: 2, fecha: '2026-11-06', concepto: comentario, sentido: 'salida', importe: '120000',
+    propina: '0', medio_pago: 'Efectivo', tipo_movimiento: 'movimiento_caja', venta_id: venta, canal_origen: null,
+    detalle: { comentario }, requiere_ia: false,
+  }]);
+  return conPostgres(async (bd) => (await bd<{ id: string; fudo_tipo: string | null; contrapartida_id: string | null }[]>`
+    select id, fudo_tipo, contrapartida_id from public.propuestas
+    where libro_id = ${n.libro} and fudo_venta_id = ${venta}`)[0]);
+}
+
+async function carreraBloqueo(n: Libro, a: { op: string; datos: object }, b: { op: string; datos: object }) {
+  let listoA!: () => void;
+  let liberarA!: () => void;
+  const aListo = new Promise<void>((r) => { listoA = r; });
+  const aLibre = new Promise<void>((r) => { liberarA = r; });
+  let pidA = 0;
+  const tareaA = conPostgres(async (bd) => {
+    await bd.begin(async (tx) => {
+      const [{ pid }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+      pidA = pid;
+      await enSql(tx, n, a.op, a.datos);
+      listoA();
+      await aLibre;
+    });
+  });
+  let tareaB: Promise<void> | undefined;
+  try {
+    await Promise.race([aListo, tareaA]);
+    let avisoB!: (pid: number) => void;
+    const bListo = new Promise<number>((r) => { avisoB = r; });
+    let pidB = 0;
+    let bTermino = false;
+    let errorB: unknown;
+    tareaB = conPostgres(async (bd) => {
+      try {
+        await bd.begin(async (tx) => {
+          const [{ pid }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+          pidB = pid;
+          avisoB(pid);
+          await enSql(tx, n, b.op, b.datos);
+        });
+      } catch (error) { errorB = error; } finally { bTermino = true; }
+    });
+    await bListo;
+    let espera = false;
+    await conPostgres(async (bd) => {
+      const limite = Date.now() + 3000;
+      while (Date.now() < limite && !espera && !bTermino) {
+        const [fila] = await bd<{ espera: boolean }[]>`
+          select exists (select 1 from pg_stat_activity x where x.pid = ${pidB}
+            and x.wait_event_type = 'Lock' and ${pidA}::int = any(pg_blocking_pids(x.pid))) as espera`;
+        espera = fila?.espera ?? false;
+        if (!espera) await new Promise((r) => setTimeout(r, 20));
+      }
+    });
+    liberarA();
+    await Promise.allSettled([tareaA, tareaB]);
+    return { espera, errorB };
+  } catch (error) {
+    liberarA();
+    await Promise.allSettled([tareaA, tareaB].filter(Boolean));
+    throw error;
+  }
+}
 
 async function aprobarPeriodo(tx: TransaccionPrueba, n: Libro, mes: string) {
   await tx`alter table public.periodos disable trigger user`;
@@ -211,6 +286,22 @@ test('criterio 9 · apagar rechaza con cuatro mensajes distintos: saldo a favor,
   expect(cuerpoS.error).toMatch(/salida/i);
   expect(new Set([cuerpoA.error, cuerpoD.error, cuerpoP.error, cuerpoS.error]).size).toBe(4);
 
+  // Tocadas por una persona y todavía pendientes: corregida_por no las excluye del rechazo.
+  const n6 = await crearLibro();
+  const propinas6 = await cuenta(n6, '2.1.06.01');
+  const mp6 = await crearMpPendiente(n6, 'tocada-mp-383');
+  await comando(n6, 'corregir_propuesta', { propuesta_id: mp6.propuesta_id, contrapartida_id: propinas6 });
+  const tocadaMp = await configurarPropinas(solicitud(n6.persona.token, `/libros/${n6.libro}/propinas`, 'PUT', { activar: false }), contexto(n6.libro));
+  expect(tocadaMp.status).toBe(409);
+  expect((await tocadaMp.json()).error).toMatch(/Mercado Pago/i);
+  const n7 = await crearLibro();
+  const propinas7 = await cuenta(n7, '2.1.06.01');
+  const caja7 = await crearCajaPendiente(n7, 'MOV-TOCADA-383');
+  await comando(n7, 'corregir_propuesta', { propuesta_id: caja7.id, contrapartida_id: propinas7 });
+  const tocadaCaja = await configurarPropinas(solicitud(n7.persona.token, `/libros/${n7.libro}/propinas`, 'PUT', { activar: false }), contexto(n7.libro));
+  expect(tocadaCaja.status).toBe(409);
+  expect((await tocadaCaja.json()).error).toMatch(/salida/i);
+
   // Sin saldo ni pendientes, apagar funciona y deja la auditoría con anterior, nuevo, quién y cuándo.
   const n5 = await crearLibro();
   const apagado = await apagar(n5);
@@ -265,6 +356,10 @@ test('criterio 8 · apagada, movimiento de MP que parece propina queda en Revisa
   const [prop] = await conPostgres((bd) => bd<{ n: number }[]>`
     select count(*)::int as n from public.propuestas where libro_id = ${n.libro} and fudo_tipo = 'propina_mp'`);
   expect(prop.n).toBe(0);
+
+  // Salida de caja de Fudo con «propina» estando apagada: queda sin contrapartida.
+  const caja = await crearCajaPendiente(n, 'MOV-PROP-383', 'Propina inventada');
+  expect(caja?.contrapartida_id).toBeNull();
 
   // El formato viejo no exige la cuenta de Propinas: se prueba con la cuenta inactiva y sin crear propuestas.
   const n2 = await crearLibro();
@@ -349,63 +444,128 @@ test('criterio 10 · apagar y confirmar en los dos órdenes nunca deja apagada c
   // y recién al confirmarse ve el saldo acreedor (no la propuesta pendiente).
   const s = await crearLibro();
   const ps = await crearMpPendiente(s, 'orden-383-simul');
-  let listoConfirmar!: () => void;
-  let liberarConfirmar!: () => void;
-  const confirmarListo = new Promise<void>((r) => { listoConfirmar = r; });
-  const confirmarLibre = new Promise<void>((r) => { liberarConfirmar = r; });
-  let pidConfirmar = 0;
-  const confirmacionSimultanea = conPostgres(async (bd1) => {
-    await bd1.begin(async (tx1) => {
-      const [{ pid }] = await tx1<{ pid: number }[]>`select pg_backend_pid() as pid`;
-      pidConfirmar = pid;
-      await comoUsuarioSQL(tx1, s.persona.id, { actor_tipo: 'persona', canal: 'api' });
-      await tx1`select * from public.ejecutar_comando(${randomUUID()}::uuid, 'confirmar_propuestas',
-        ${JSON.stringify({ libro_id: s.libro, propuestas: [ps.propuesta_id] })}::text::jsonb)`;
-      await tx1`reset role`;
-      listoConfirmar();
-      await confirmarLibre;
-    });
-  });
-  try {
-    await Promise.race([confirmarListo, confirmacionSimultanea]);
-    let pidApagar = 0;
-    let avisoApagar!: (pid: number) => void;
-    const apagarListo = new Promise<number>((r) => { avisoApagar = r; });
-    let errorApagar: unknown;
-    const apagarSimultaneo = conPostgres(async (bd2) => {
-      try {
-        await bd2.begin(async (tx2) => {
-          const [{ pid }] = await tx2<{ pid: number }[]>`select pg_backend_pid() as pid`;
-          pidApagar = pid;
-          avisoApagar(pid);
-          await comoUsuarioSQL(tx2, s.persona.id, { actor_tipo: 'persona', canal: 'api' });
-          await tx2`select * from public.ejecutar_comando(${randomUUID()}::uuid, 'configurar_propinas',
-            ${JSON.stringify({ libro_id: s.libro, activar: false })}::text::jsonb)`;
-          await tx2`reset role`;
-        });
-      } catch (error) { errorApagar = error; }
-    });
-    await apagarListo;
-    await conPostgres(async (bd) => {
-      const limite = Date.now() + 8000;
-      let espera = false;
-      while (Date.now() < limite && !espera) {
-        const [fila] = await bd<{ espera: boolean }[]>`
-          select exists (select 1 from pg_stat_activity a
-            where a.pid = ${pidApagar} and a.wait_event_type = 'Lock'
-              and ${pidConfirmar}::int = any(pg_blocking_pids(a.pid))) as espera`;
-        espera = fila?.espera ?? false;
-        if (!espera) await new Promise((r) => setTimeout(r, 20));
-      }
-      expect(espera).toBe(true);
-    });
-    liberarConfirmar();
-    await Promise.all([confirmacionSimultanea, apagarSimultaneo]);
-    expect(errorApagar).toMatchObject({ code: 'FZ409', constraint_name: 'propinas_saldo_a_favor' });
-  } finally {
-    liberarConfirmar();
-  }
+  const carrera = await carreraBloqueo(s,
+    { op: 'confirmar_propuestas', datos: { propuestas: [ps.propuesta_id] } },
+    { op: 'configurar_propinas', datos: { activar: false } });
+  expect(carrera.espera).toBe(true);
+  expect(carrera.errorB).toMatchObject({ code: 'FZ409', constraint_name: 'propinas_saldo_a_favor' });
 }, 90_000);
+
+test('control negativo · sin la toma del libro en configurar_propinas la carrera no espera', async () => {
+  const n = await crearLibro();
+  const p = await crearMpPendiente(n, 'neg-lock-383');
+  const [{ def }] = await conPostgres((bd) => bd<{ def: string }[]>`
+    select pg_get_functiondef('finperz_privado.configurar_propinas(uuid,boolean)'::regprocedure) as def`);
+  const sinLock = def.replace('for no key update', '');
+  expect(sinLock).not.toBe(def);
+  await conPostgres((bd) => bd.unsafe(sinLock));
+  try {
+    const carrera = await carreraBloqueo(n,
+      { op: 'confirmar_propuestas', datos: { propuestas: [p.propuesta_id] } },
+      { op: 'configurar_propinas', datos: { activar: false } });
+    expect(carrera.espera).toBe(false);
+    expect(carrera.errorB).toMatchObject({ code: 'FZ409', constraint_name: 'propinas_pendientes_mp' });
+  } finally {
+    await conPostgres((bd) => bd.unsafe(def));
+  }
+  const [estado] = await conPostgres((bd) => bd<{ propinas_estado: string }[]>`
+    select propinas_estado from public.libros where id = ${n.libro}`);
+  expect(estado.propinas_estado).not.toBe('desactivadas');
+}, 90_000);
+
+test('formato viejo de MP: toma el libro al importar y no crea traspaso ambiguo si está apagada', async () => {
+  const n = await crearLibro();
+  await importar(n, n.b, [[13, LIQ, `liq-b-lock-${randomUUID().slice(0, 6)}`, 1000]], 100_000);
+  const bloqueo = await carreraBloqueo(n,
+    { op: 'importar_movimientos_mp', datos: {
+      billetera_id: n.a.id, nombre_archivo: 'viejo-bloqueo-383.csv', huella: randomBytes(32).toString('hex'),
+      filas: [{ linea: 2, fecha: '2026-11-13', tipo_transaccion: 'Transferencia recibida VIEJA PROPIA', contraparte: 'VIEJA PROPIA',
+        operacion_mp_id: `P-LOCK-${randomUUID().slice(0, 8)}`, monto_neto_centavos: '123456', saldo_centavos: '500000' }],
+    } },
+    { op: 'configurar_propinas', datos: { activar: false } });
+  expect(bloqueo.espera).toBe(true);
+  expect(bloqueo.errorB).toMatchObject({ code: 'FZ409', constraint_name: 'propinas_pendientes_mp' });
+
+  const a = await crearLibro();
+  const cAlta = await alta(a.persona, a.libro, 'billetera_mp', 'Sur C Ejemplo', { cobra_qr_point: true });
+  const c: Billetera = { id: cAlta.billetera_mp.id, disponible: cAlta.cuenta_disponible.id, acreditar: cAlta.cuenta_acreditar.id };
+  await apagar(a);
+  await viejo(a, a.b, 'neg-b-383.csv', ['13/11/2026;Transferencia enviada Otra;B-NEG-383;-1234,56;5000,00']);
+  await viejo(a, c, 'neg-c-383.csv', ['13/11/2026;Transferencia enviada Otra;C-NEG-383;-1234,56;5000,00']);
+  const res = await viejo(a, a.a, 'pos-a-383.csv', ['13/11/2026;Transferencia recibida VIEJA PROPIA;P-AMB-383;1234,56;5000,00']);
+  expect(res).toMatchObject({ propuestas: 0 });
+  const [props] = await conPostgres((bd) => bd<{ n: number }[]>`
+    select count(*)::int as n from public.propuestas where libro_id = ${a.libro} and fudo_tipo = 'propina_mp'`);
+  expect(props.n).toBe(0);
+}, 120_000);
+
+test('corregir_propuesta: Propinas apagada rechaza y en carrera con apagar se serializa', async () => {
+  const n = await crearLibro();
+  const propinas = await cuenta(n, '2.1.06.01');
+  const p = await crearCajaPendiente(n, 'MOV-CORR-383');
+  await apagar(n);
+  await expect(comando(n, 'corregir_propuesta', { propuesta_id: p.id, contrapartida_id: propinas }))
+    .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'propinas_desactivadas' });
+
+  const m = await crearLibro();
+  const propinasM = await cuenta(m, '2.1.06.01');
+  const pm = await crearCajaPendiente(m, 'MOV-CORR-RACE-383');
+  const apagarPrimero = await carreraBloqueo(m,
+    { op: 'configurar_propinas', datos: { activar: false } },
+    { op: 'corregir_propuesta', datos: { propuesta_id: pm.id, contrapartida_id: propinasM } });
+  expect(apagarPrimero.espera).toBe(true);
+  expect(apagarPrimero.errorB).toMatchObject({ code: 'FZ409', constraint_name: 'propinas_desactivadas' });
+
+  const s = await crearLibro();
+  const propinasS = await cuenta(s, '2.1.06.01');
+  const ps = await crearCajaPendiente(s, 'MOV-CORR-RACE2-383');
+  const corregirPrimero = await carreraBloqueo(s,
+    { op: 'corregir_propuesta', datos: { propuesta_id: ps.id, contrapartida_id: propinasS } },
+    { op: 'configurar_propinas', datos: { activar: false } });
+  expect(corregirPrimero.espera).toBe(true);
+  expect(corregirPrimero.errorB).toMatchObject({ code: 'FZ409', constraint_name: 'propinas_salidas_caja_pendientes' });
+}, 120_000);
+
+test('propinas_activadas sin security definer: actores legítimos leen falso y otra empresa no distingue', async () => {
+  const a = await crearLibro();
+  await apagar(a);
+  const bPersona = await entrar(`ajeno-383-${randomUUID()}@example.com`, true);
+  const b = await crearLibro('Café Ajeno 383', bPersona);
+  await apagar(b);
+  const contador = await entrar(`lector-383-${randomUUID()}@example.com`, true);
+  const credencial = await conPostgres(async (bd) => {
+    await bd`insert into public.usuarios (id) values (${contador.id}) on conflict do nothing`;
+    await bd`insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+      values (${a.sujeto}, ${contador.id}, 'profesional', 'contador', array['ver'])`;
+    const [{ id: agente }] = await bd<{ id: string }[]>`
+      insert into public.agentes (sujeto_id, persona_id, nombre, creado_por)
+      values (${a.sujeto}, ${a.persona.id}, 'Asistente 383', ${a.persona.id}) returning id`;
+    return (await bd<{ id: string }[]>`
+      insert into finperz_privado.credenciales_mcp (sujeto_id, creador_id, nombre, hash, vence_en, agente_id)
+      values (${a.sujeto}, ${a.persona.id}, 'Asistente 383', ${randomBytes(32).toString('hex')},
+        statement_timestamp() + interval '1 day', ${agente}) returning id`)[0].id;
+  });
+  const leer = (usuario: string, claims: Record<string, unknown>, libro: string) => conPostgres((bd) => bd.begin(async (tx) => {
+    await comoUsuarioSQL(tx, usuario, claims);
+    const [fila] = await tx<{ activadas: boolean }[]>`select public.propinas_activadas(${libro}::uuid) as activadas`;
+    await tx`reset role`;
+    return fila.activadas;
+  }));
+  expect(await leer(a.persona.id, { actor_tipo: 'persona', canal: 'api' }, a.libro)).toBe(false);
+  expect(await leer(contador.id, { actor_tipo: 'persona', canal: 'api' }, a.libro)).toBe(false);
+  expect(await leer(a.persona.id, { actor_tipo: 'proceso', canal: 'tarea_programada' }, a.libro)).toBe(false);
+  expect(await leer(a.persona.id, { actor_tipo: 'ia', canal: 'mcp', credencial_id: credencial }, a.libro)).toBe(false);
+  expect(await leer(b.persona.id, { actor_tipo: 'persona', canal: 'api' }, a.libro)).toBe(true);
+  expect(await leer(b.persona.id, { actor_tipo: 'persona', canal: 'api' }, randomUUID())).toBe(true);
+  expect(await leer(b.persona.id, { actor_tipo: 'persona', canal: 'api' }, b.libro)).toBe(false);
+  const visiblesAjenos = await conPostgres((bd) => bd.begin(async (tx) => {
+    await comoUsuarioSQL(tx, b.persona.id, { actor_tipo: 'persona', canal: 'api' });
+    const [fila] = await tx<{ n: number }[]>`select count(*)::int as n from public.libros where id = ${a.libro}`;
+    await tx`reset role`;
+    return fila.n;
+  }));
+  expect(visiblesAjenos).toBe(0);
+}, 120_000);
 
 test('criterio 12 · encender reevalúa Revisar no tocado, respeta marcas y no propone ni asienta en meses cerrados', async () => {
   const n = await crearLibro();
@@ -469,6 +629,35 @@ test('guarda de dueño y guarda de renglones: contador, IA, MCP y procesos no ap
       .rejects.toMatchObject({ code: '42501', constraint_name: 'propinas_solo_dueno' });
   });
 
+  // Solo lectura, dueño de otra empresa y contexto con credencial.
+  const soloLectura = await entrar(`lector-383-${randomUUID()}@example.com`, true);
+  const otro = await entrar(`otro-383-${randomUUID()}@example.com`, true);
+  await conPostgres(async (bd) => {
+    await bd`insert into public.usuarios (id) values (${soloLectura.id}) on conflict do nothing`;
+    await bd`insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+      values (${n.sujeto}, ${soloLectura.id}, 'profesional', 'contador', array['ver'])`;
+    await bd`insert into public.usuarios (id) values (${otro.id}) on conflict do nothing`;
+  });
+  await crearLibro('Café Otro 383', otro);
+  await enTransaccionDePrueba(async (tx) => {
+    await comoUsuarioSQL(tx, soloLectura.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => sp`select * from public.ejecutar_comando(${randomUUID()}::uuid, 'configurar_propinas',
+      ${JSON.stringify({ libro_id: n.libro, activar: false })}::text::jsonb)`))
+      .rejects.toMatchObject({ code: '42501', constraint_name: 'propinas_solo_dueno' });
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await comoUsuarioSQL(tx, otro.id, { actor_tipo: 'persona', canal: 'api' });
+    await expect(tx.savepoint((sp) => sp`select * from public.ejecutar_comando(${randomUUID()}::uuid, 'configurar_propinas',
+      ${JSON.stringify({ libro_id: n.libro, activar: false })}::text::jsonb)`))
+      .rejects.toMatchObject({ code: 'P0002' });
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api', credencial_id: randomUUID() });
+    await expect(tx.savepoint((sp) => sp`select * from public.ejecutar_comando(${randomUUID()}::uuid, 'configurar_propinas',
+      ${JSON.stringify({ libro_id: n.libro, activar: false })}::text::jsonb)`))
+      .rejects.toMatchObject({ code: '42501' });
+  });
+
   // Asientos manuales con saldo neto cero en Propinas: permiten apagar, después la reversa no entra.
   const propinas = await cuenta(n, '2.1.06.01');
   const caja = await cuenta(n, '1.1.01.01');
@@ -513,6 +702,44 @@ test('alta de empresa nueva: pide la respuesta sin premarcar; sin respuesta viej
   expect(activa.libro.propinas_en).not.toBeNull();
   const apagada = await nueva({ propinas_activadas: false });
   expect(apagada.libro).toMatchObject({ propinas_estado: 'desactivadas', propinas_origen: 'dueno', propinas_por: apagada.sesion.id });
+  const [audAlta] = await conPostgres((bd) => bd<{ detalle: Record<string, unknown> }[]>`
+    select detalle from public.auditoria
+    where sujeto_id = ${apagada.respuesta.sujeto_id} and accion = 'crear_sujeto_desde_cuestionario' order by id desc limit 1`);
+  expect(audAlta.detalle).toMatchObject({ propinas_activadas: false });
+  const [audActiva] = await conPostgres((bd) => bd<{ detalle: Record<string, unknown> }[]>`
+    select detalle from public.auditoria
+    where sujeto_id = ${activa.respuesta.sujeto_id} and accion = 'crear_sujeto_desde_cuestionario' order by id desc limit 1`);
+  expect(audActiva.detalle).toMatchObject({ propinas_activadas: true });
+
+  // Segundo negocio con sujeto_id: guarda el «No» en el libro existente y en la auditoría.
+  const dos = await crearPersona();
+  const primero = await conEstado(responderNegocio(solicitud(dos.token, '/cuestionario/negocio', 'POST', {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Empresa Principal 383', forma: 'persona_humana',
+    datos_fiscales: 'despues', propinas_activadas: true,
+  })), 200);
+  await conEstado(operacionApp(solicitud(dos.token, '/app/operaciones/guardar_estructura', 'POST', {
+    sujeto_id: primero.sujeto_id,
+    estructura: { locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false },
+    empresas: { primera: 1, negocios: [{ nombre: 'Empresa Principal 383' }, { nombre: 'Empresa Secundaria 383' }] },
+  }), { params: Promise.resolve({ operacion: 'guardar_estructura' }) }), 200);
+  const [segundo] = await conPostgres((bd) => bd<{ sujeto_id: string; libro_id: string }[]>`
+    select l.sujeto_id, l.id as libro_id from public.libros l
+    join public.estructuras_negocio e on e.sujeto_id = l.sujeto_id
+    where e.cuestionario_id = ${dos.id} and not e.negocio_configurado limit 1`);
+  await conEstado(responderNegocio(solicitud(dos.token, '/cuestionario/negocio', 'POST', {
+    sujeto_id: segundo.sujeto_id, lleva_negocio: true, tipo_negocio: 'gastronomia',
+    nombre: 'Empresa Secundaria 383', forma: 'persona_humana', datos_fiscales: 'despues', propinas_activadas: false,
+  })), 200);
+  const [libro2] = await conPostgres((bd) => bd<{
+    propinas_estado: string; propinas_origen: string; propinas_por: string; propinas_en: string | null;
+  }[]>`select propinas_estado, propinas_origen, propinas_por::text as propinas_por, propinas_en::text
+    from public.libros where id = ${segundo.libro_id}`);
+  expect(libro2).toMatchObject({ propinas_estado: 'desactivadas', propinas_origen: 'dueno', propinas_por: dos.id });
+  expect(libro2.propinas_en).not.toBeNull();
+  const [aud2] = await conPostgres((bd) => bd<{ detalle: Record<string, unknown> }[]>`
+    select detalle from public.auditoria
+    where sujeto_id = ${segundo.sujeto_id} and accion = 'configurar_negocio_pendiente' order by id desc limit 1`);
+  expect(aud2.detalle).toMatchObject({ propinas_activadas: false });
 
   const n = await crearLibro();
   await apagar(n);
@@ -560,7 +787,7 @@ test('control negativo · sin la guarda del dueño el contador apaga por SQL; si
   });
 }, 90_000);
 
-test('criterio 11 · la migración solo escribe las columnas de libros: el backfill no toca asientos, renglones, propuestas ni movimientos', async () => {
+test('criterio 11 · la migración solo escribe las columnas de libros: el update real marca rastros y no toca el resto', async () => {
   const n = await crearLibro();
   const propinas = await cuenta(n, '2.1.06.01');
   const caja = await cuenta(n, '1.1.01.01');
@@ -569,24 +796,41 @@ test('criterio 11 · la migración solo escribe las columnas de libros: el backf
       fecha: '2026-11-04', tipo: 'manual', motivo: 'Dato para backfill inventado',
       renglones: [{ cuenta_id: caja, debe: '1000' }, { cuenta_id: propinas, haber: '1000' }],
     }), contexto(n.libro)), 201);
+  const nmp = await crearLibro();
+  await crearMpPendiente(nmp, 'backfill-mp-383');
+  const nf = await crearLibro();
+  await importarFudo(nf, 'fudo_ventas', [filaVenta('2026-11-10', '1200000', '120000')]);
+  const ns = await crearLibro();
+  const update = MIGRACION_383.match(/update public\.libros l set[\s\S]*?\n\);/)?.[0];
+  expect(update).toBeTruthy();
+  const libros = [n.libro, nmp.libro, nf.libro, ns.libro] as const;
   await enTransaccionDePrueba(async (tx) => {
     const foto = async () => {
       const [{ a, r, p, m }] = await tx<{ a: string; r: string; p: string; m: string }[]>`
-        select (select coalesce(jsonb_agg(to_jsonb(x) order by x.id), '[]'::jsonb)::text from public.asientos x where libro_id = ${n.libro}) as a,
+        select (select coalesce(jsonb_agg(to_jsonb(x) order by x.id), '[]'::jsonb)::text from public.asientos x
+            where libro_id in (${libros[0]}, ${libros[1]}, ${libros[2]}, ${libros[3]})) as a,
           (select coalesce(jsonb_agg(to_jsonb(x) order by x.id), '[]'::jsonb)::text from public.renglones x
-            join public.asientos y on y.id = x.asiento_id where y.libro_id = ${n.libro}) as r,
-          (select coalesce(jsonb_agg(to_jsonb(x) order by x.id), '[]'::jsonb)::text from public.propuestas x where libro_id = ${n.libro}) as p,
-          (select coalesce(jsonb_agg(to_jsonb(x) order by x.id), '[]'::jsonb)::text from public.movimientos_mp x where libro_id = ${n.libro}) as m`;
+            join public.asientos y on y.id = x.asiento_id
+            where y.libro_id in (${libros[0]}, ${libros[1]}, ${libros[2]}, ${libros[3]})) as r,
+          (select coalesce(jsonb_agg(to_jsonb(x) order by x.id), '[]'::jsonb)::text from public.propuestas x
+            where libro_id in (${libros[0]}, ${libros[1]}, ${libros[2]}, ${libros[3]})) as p,
+          (select coalesce(jsonb_agg(to_jsonb(x) order by x.id), '[]'::jsonb)::text from public.movimientos_mp x
+            where libro_id in (${libros[0]}, ${libros[1]}, ${libros[2]}, ${libros[3]})) as m`;
       return { a, r, p, m };
     };
     const antes = await foto();
     await tx`alter table public.libros disable trigger libros_propinas_solo_dueno`;
-    await tx`update public.libros set propinas_estado = 'sin_responder', propinas_origen = null, propinas_por = null, propinas_en = null where id = ${n.libro}`;
-    await tx`update public.libros l set propinas_estado = 'activadas', propinas_origen = 'detectada'
-      where l.id = ${n.libro} and l.plan = 'negocio' and exists (select 1 from public.renglones r join public.cuentas c on c.id = r.cuenta_id
-        where c.libro_id = l.id and c.rol = 'propinas')`;
+    await tx`update public.libros set propinas_estado = 'sin_responder', propinas_origen = null,
+      propinas_por = null, propinas_en = null`;
+    await tx.unsafe(update!);
     expect(await foto()).toEqual(antes);
-    expect((await tx<{ propinas_estado: string; propinas_origen: string }[]>`
-      select propinas_estado, propinas_origen from public.libros where id = ${n.libro}`)[0]).toEqual({ propinas_estado: 'activadas', propinas_origen: 'detectada' });
+    const estados = await tx<{ id: string; propinas_estado: string; propinas_origen: string | null }[]>`
+      select id, propinas_estado, propinas_origen from public.libros
+      where id in (${libros[0]}, ${libros[1]}, ${libros[2]}, ${libros[3]})`;
+    const porId = Object.fromEntries(estados.map((x) => [x.id, x]));
+    expect(porId[n.libro]).toMatchObject({ propinas_estado: 'activadas', propinas_origen: 'detectada' });
+    expect(porId[nmp.libro]).toMatchObject({ propinas_estado: 'activadas', propinas_origen: 'detectada' });
+    expect(porId[nf.libro]).toMatchObject({ propinas_estado: 'activadas', propinas_origen: 'detectada' });
+    expect(porId[ns.libro]).toMatchObject({ propinas_estado: 'sin_responder', propinas_origen: null });
   });
-}, 60_000);
+}, 90_000);

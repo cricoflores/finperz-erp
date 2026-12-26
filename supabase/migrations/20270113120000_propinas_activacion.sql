@@ -28,7 +28,7 @@ where l.plan = 'negocio' and (
 
 -- 2. La única lectura de la opción. Devuelve falso solo con desactivadas.
 create function public.propinas_activadas(p_libro uuid)
-returns boolean language sql stable security definer set search_path = '' as $$
+returns boolean language sql stable set search_path = '' as $$
   select coalesce((select l.propinas_estado <> 'desactivadas' from public.libros l where l.id = p_libro), true);
 $$;
 
@@ -119,7 +119,7 @@ begin
     select count(*)::int, coalesce(sum(p.importe), 0) into v_n, v_total
       from public.propuestas p
       where p.libro_id = p_libro and p.fudo_tipo = 'propina_mp'
-        and p.asiento_id is null and not p.descartada and p.corregida_por is null;
+        and p.asiento_id is null and not p.descartada;
     if v_n > 0 then
       raise sqlstate 'FZ409' using constraint = 'propinas_pendientes_mp',
         message = format('No se pueden desactivar las propinas: hay %s %s de Mercado Pago pendientes por %s. Confirmalas o marcalas como «No es propina» antes.',
@@ -128,7 +128,7 @@ begin
     select count(*)::int, coalesce(sum(p.importe), 0) into v_n_caja, v_total_caja
       from public.propuestas p
       where p.libro_id = p_libro and p.fudo_tipo is distinct from 'propina_mp'
-        and p.asiento_id is null and not p.descartada and p.corregida_por is null
+        and p.asiento_id is null and not p.descartada
         and v_cta_id is not null and (p.contrapartida_id = v_cta_id or p.cuenta_origen_id = v_cta_id);
     if v_n_caja > 0 then
       raise sqlstate 'FZ409' using constraint = 'propinas_salidas_caja_pendientes',
@@ -193,7 +193,27 @@ select finperz_privado.parchear_funcion_383('finperz_privado.reevaluar_movimient
       case when q.unica and public.propinas_activadas(p_libro) then q.cobro else x.venta_id end as venta,
       case when q.unica and public.propinas_activadas(p_libro) then 'propina_mp' end as tipo_propuesta, f.id is not null as dudosa$q$]]);
 
+select finperz_privado.parchear_funcion_383('finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean,uuid,uuid,text)', array[
+  array[$q$  perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);
+  if v_propuesta.asiento_id is not null then
+    raise sqlstate 'FZ409' using message = 'La propuesta ya está confirmada. Para corregirla, revertí su asiento.';
+  end if;$q$,
+    $q$  perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);
+  if v_propuesta.asiento_id is not null then
+    raise sqlstate 'FZ409' using message = 'La propuesta ya está confirmada. Para corregirla, revertí su asiento.';
+  end if;
+  if v_propuesta.fudo_tipo is distinct from 'propina_mp' and exists (select 1 from public.cuentas c
+    where c.id = p_cuenta and c.libro_id = v_libro.id and c.rol = 'propinas') then
+    perform 1 from public.libros l where l.id = v_libro.id for share;
+    if not public.propinas_activadas(v_libro.id) then
+      raise sqlstate 'FZ409' using constraint = 'propinas_desactivadas',
+        message = 'Las propinas están desactivadas en este libro: activalas antes de asignar una propuesta a Propinas.';
+    end if;
+  end if;$q$]]);
+
 select finperz_privado.parchear_funcion_383('finperz_privado.importar_movimientos_mp(uuid,jsonb)', array[
+  array[$q$  select * into v_libro from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver');$q$,
+    $q$  select * into v_libro from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver') for no key update;$q$],
   array[$q$  if not finperz_privado.cuenta_para_propuestas(v_libro, v_cta_propinas.id) then
     raise sqlstate 'FZ409' using message = 'El libro necesita la cuenta de Propinas a distribuir activa e imputable.';
   end if;$q$,
@@ -210,7 +230,12 @@ select finperz_privado.parchear_funcion_383('finperz_privado.importar_movimiento
       if not public.propinas_activadas(p_libro) then continue; end if;
       insert into public.propuestas (
         libro_id, importacion_id, linea, fecha, concepto, sentido, importe,
-        cuenta_origen_id, contrapartida_id, fudo_tipo, fudo_detalle$q$]]);
+        cuenta_origen_id, contrapartida_id, fudo_tipo, fudo_detalle$q$],
+  array[$q$    elsif cardinality(v_candidatos) > 1 then
+      -- Más de un candidato: revisión sin sugerencia (numerando en la importación destino para evitar 23505).$q$,
+    $q$    elsif cardinality(v_candidatos) > 1 then
+      if not public.propinas_activadas(p_libro) then continue; end if;
+      -- Más de un candidato: revisión sin sugerencia (numerando en la importación destino para evitar 23505).$q$]]);
 
 select finperz_privado.parchear_funcion_383('finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)', array[
   array['  v_propinas_ok := finperz_privado.cuenta_para_propuestas(v_libro, v_propinas_id);',
@@ -250,7 +275,17 @@ select finperz_privado.parchear_funcion_383('finperz_privado.responder_negocio(j
       case when p_datos ? 'propinas_activadas' then 'dueno' end,
       case when p_datos ? 'propinas_activadas' then auth.uid() end,
       case when p_datos ? 'propinas_activadas' then now() end)
-    returning id into v_libro;$q$]]);
+    returning id into v_libro;$q$],
+  array[$q$    select id into strict v_libro from public.libros where sujeto_id = v_sujeto;$q$,
+    $q$    select id into strict v_libro from public.libros where sujeto_id = v_sujeto;
+    if p_datos ? 'propinas_activadas' then
+      update public.libros set propinas_estado = case when (p_datos->>'propinas_activadas')::boolean then 'activadas' else 'desactivadas' end,
+        propinas_origen = 'dueno', propinas_por = auth.uid(), propinas_en = now() where id = v_libro;
+    end if;$q$],
+  array[$q$    'socios', jsonb_array_length(v_socios), 'uso_mixto', jsonb_array_length(v_mixtas),
+    'invitaciones_pendientes', v_invitaciones));$q$,
+    $q$    'socios', jsonb_array_length(v_socios), 'uso_mixto', jsonb_array_length(v_mixtas),
+    'invitaciones_pendientes', v_invitaciones, 'propinas_activadas', p_datos->'propinas_activadas'));$q$]]);
 
 -- 8. Despachador: suma configurar_propinas; la IA y MCP reciben rechazo explícito de dueño.
 select finperz_privado.parchear_funcion_383('public.ejecutar_comando(uuid,text,jsonb)', array[
