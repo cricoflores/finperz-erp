@@ -1,6 +1,6 @@
 import {
-  consultarBandeja, consultarDesvioMp, consultarPermiso, consultarPropinasFudoQueFrenan, ErrorOperacion, listarCuentas,
-  listarPersonasParaSalida, listarPropuestas, listarSucursales, listarTurnos,
+  consultarBandeja, consultarDesvioMp, consultarFrenosFudo, consultarPermiso, consultarPropinasFudoQueFrenan, consultarVentasDiaFudo, ErrorOperacion,
+  listarCuentas, listarMediosPago, listarPersonasParaSalida, listarPropuestas, listarSucursales, listarTurnos,
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -12,12 +12,15 @@ import { VistaDeSesion } from '../historial';
 import { listarLibrosVisibles } from '../libro-actual';
 import { Paginacion, RangoVisible } from '../paginacion';
 import { enArgentino } from '../tablero';
-import { elegirMes, resumenBandejaFudo } from './acciones';
+import { elegirMes, resumenBandejaFudo, type ResumenBandejaFudo } from './acciones';
 import { BandejaFudo } from './bandeja-fudo';
+import { EstadoFudo } from './fudo-acciones';
 import {
   BotonRevision, CostoConsumo, ElegirCliente, FormularioRevision, RevisionDeCuenta, type Cuenta, type PersonaBandeja,
 } from './formulario';
+import { rutaDia } from './fudo-textos';
 import { LoteImportado, type FilaLotePlanilla, type GrupoCuentas } from './lote-planilla';
+import { VistaDia, VistaFrenado } from './ventas-fudo';
 
 type Propuesta = Awaited<ReturnType<typeof listarPropuestas>>[number];
 type Aviso = Awaited<ReturnType<typeof consultarDesvioMp>>['avisos'][number];
@@ -42,8 +45,8 @@ function fechaHoraArgentina(valor: string) {
   }).format(new Date(valor)).replace(/,\s*/, ' a las ');
 }
 
-function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena }: {
-  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; propinaFrena: boolean;
+function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena, agrupada }: {
+  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; propinaFrena: boolean; agrupada: boolean;
 }) {
   const formulario = { libroId: libro, propuestaId: propuesta.id, fecha: propuesta.fecha };
   if (propuesta.aviso_bandeja) {
@@ -97,6 +100,9 @@ function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena }
     );
   }
   if (propuesta.fudo_tipo === 'venta' || propuesta.fudo_tipo === 'anulacion') {
+    // Un día agrupado se confirma desde su vista, que antes muestra qué queda aparte y pide el sí si hay un desvío.
+    const confirmarDia = agrupada ? <Link className="boton boton--secundario" href={rutaDia(libro, propuesta.fecha)}>Ver el día</Link>
+      : <BotonRevision accion="resumen">Confirmar el resumen del día</BotonRevision>;
     return (
       <FormularioRevision {...formulario}>
         {propuesta.medio_pago_tipo_destino === 'cuenta_corriente_clientes' && !propuesta.cliente_cuenta_id ? (
@@ -108,12 +114,10 @@ function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena }
           propinaFrena ? <BotonRevision accion="revisar_propina">Confirmar que la propina se toma de Mercado Pago</BotonRevision> : (
             <>
               <p className="ayuda">Propina informada: no frena el día ni entra en el asiento.</p>
-              <BotonRevision accion="resumen">Confirmar el resumen del día</BotonRevision>
+              {confirmarDia}
             </>
           )
-        ) : (
-          <BotonRevision accion="resumen">Confirmar el resumen del día</BotonRevision>
-        )}
+        ) : confirmarDia}
       </FormularioRevision>
     );
   }
@@ -125,8 +129,8 @@ function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena }
   );
 }
 
-function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeResolver, propinaFrena = false }: {
-  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; puedeResolver: boolean; propinaFrena?: boolean;
+function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeResolver, propinaFrena = false, agrupada = false }: {
+  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; puedeResolver: boolean; propinaFrena?: boolean; agrupada?: boolean;
 }) {
   const titulo = `propuesta-${propuesta.id}`;
   const origen = propuesta.formato === 'propuesta_ia' ? 'Asistente (MCP)'
@@ -158,7 +162,7 @@ function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeResolver, 
       {propuesta.estado === 'confirmada'
         ? <p className="ayuda">Confirmada</p>
         : puedeResolver
-          ? <AccionesPropuesta propuesta={propuesta} libro={libro} cuentas={cuentas} personas={personas} propinaFrena={propinaFrena} />
+          ? <AccionesPropuesta propuesta={propuesta} libro={libro} cuentas={cuentas} personas={personas} propinaFrena={propinaFrena} agrupada={agrupada} />
           : propuesta.aviso_bandeja && <p className="aviso" role="note">{propuesta.aviso_bandeja}</p>}
     </article>
   );
@@ -188,15 +192,20 @@ function AvisosMercadoPago({ avisos, libro, mes }: { avisos: Aviso[]; libro: str
   );
 }
 
-export default async function PaginaBandeja({ searchParams }: { searchParams: Promise<{ libro?: string; mes?: string; vista?: string; pagina?: string }> }) {
+const esFecha = (valor: string) => /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(valor) && !Number.isNaN(Date.parse(`${valor}T00:00:00Z`))
+  && new Date(`${valor}T00:00:00Z`).toISOString().startsWith(valor);
+
+export default async function PaginaBandeja({ searchParams }: { searchParams: Promise<{ libro?: string; mes?: string; vista?: string; dia?: string; pagina?: string }> }) {
   const persona = await leerPersona();
   if (!persona) redirect('/entrar');
-  const { libro, mes: mesPedido, vista, pagina } = await searchParams;
+  const { libro, mes: mesPedido, vista, dia: diaPedido, pagina } = await searchParams;
   const libros = await listarLibrosVisibles(persona);
   const activo = libro ? libros.find((l) => l.libroId === libro) : libros[0];
   if (!activo) redirect('/');
 
   const resueltos = vista === 'resueltos';
+  const fecha = vista === 'dia' && typeof diaPedido === 'string' && esFecha(diaPedido) ? diaPedido : null;
+  const vistaFudo = fecha ? 'dia' : vista === 'frenado' ? vista : null;
   // Las tarjetas y las planillas comparten la misma página acotada a 50 que valida guardarYConfirmarLote.
   const [bandeja, cuentasLibro, puedeResolver, personasSalida, sucursales, turnos] = await Promise.all([
     consultarBandeja(persona, activo.libroId, resueltos ? 'confirmada' : 'pendiente', { pagina }),
@@ -208,7 +217,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
     listarPersonasParaSalida(persona, activo.libroId).then((r) => r.personas).catch(() => []),
     listarSucursales(persona, activo.libroId), listarTurnos(persona, activo.libroId),
   ]);
-  const mes = typeof mesPedido === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(mesPedido) && !mesPedido.startsWith('0000')
+  const mes = fecha ? fecha.slice(0, 7) : typeof mesPedido === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(mesPedido) && !mesPedido.startsWith('0000')
     ? mesPedido : (bandeja.ultimo_mes ?? mesArgentino());
   const [{ avisos }, resumenFudo, propinasFrenan] = await Promise.all([
     consultarDesvioMp(persona, activo.libroId, mes),
@@ -234,6 +243,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
       lotesPlanilla.set(clave, [...(lotesPlanilla.get(clave) ?? []), propuesta]);
     }
   }
+  const fechasAgrupadas = new Set((resumenFudo?.todos.dias ?? []).map((d) => d.fecha));
   const fechasListas = new Set((resumenFudo?.todos.dias ?? []).filter((d) => d.listo).map((d) => d.fecha));
   const tarjetas = resueltos ? filas : filas.filter((propuesta) => {
     if (propuesta.formato === 'planilla_generica') return false;
@@ -246,6 +256,25 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   // La pantalla no recalcula la regla de propinas: la base decide por venta cuáles frenan.
   const propinaFrena = (propuesta: Propuesta) => frenan.has(propuesta.id);
   const ruta = `/bandeja?${new URLSearchParams({ libro: activo.libroId, mes })}`;
+  const base = { libroId: activo.libroId, mes, puedeResolver };
+  async function verFudo(resumen: ResumenBandejaFudo) {
+    if (fecha) {
+      const [detalle, { desvios }] = await Promise.all([
+        consultarVentasDiaFudo(persona!, activo!.libroId, fecha, pagina), consultarFrenosFudo(persona!, activo!.libroId, mes),
+      ]);
+      const conPropina = new Set(await consultarPropinasFudoQueFrenan(persona!, activo!.libroId, detalle.a_resolver.map((p) => p.id)));
+      return (
+        <VistaDia {...base} fecha={fecha} dia={resumen.todos.dias.find((d) => d.fecha === fecha)} detalle={detalle} desvios={desvios.filter((d) => d.fecha === fecha)}>
+          {detalle.a_resolver.map((p) => <TarjetaPropuesta key={p.id} propuesta={p} libro={activo!.libroId} cuentas={cuentas}
+            personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={conPropina.has(p.id)} />)}
+        </VistaDia>
+      );
+    }
+    const [frenos, medios] = await Promise.all([
+      consultarFrenosFudo(persona!, activo!.libroId, mes), listarMediosPago(persona!, activo!.libroId),
+    ]);
+    return <VistaFrenado {...base} resumen={resumen} frenos={frenos} medios={medios} />;
+  }
   const rutaVista = resueltos ? `${ruta}&vista=resueltos` : ruta;
 
   const resto = (
@@ -273,7 +302,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
       <div className="bandeja-listado">
         {tarjetas.map((propuesta) =>
           <TarjetaPropuesta key={propuesta.id} propuesta={propuesta} libro={activo.libroId} cuentas={cuentas}
-            personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={propinaFrena(propuesta)} />)}
+            personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={propinaFrena(propuesta)} agrupada={fechasAgrupadas.has(propuesta.fecha)} />)}
         {filas.length === 0 && (
           <p className="tarjeta">{resueltos ? 'Todavía no hay propuestas confirmadas.' : 'No queda nada para revisar.'}</p>
         )}
@@ -304,10 +333,12 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
           <Link className={`boton boton--${resueltos ? 'tinta' : 'secundario'}`} href={`${ruta}&vista=resueltos`}
             aria-current={resueltos ? 'page' : undefined}>Ya resueltos</Link>
         </nav>
-        {!resueltos && resumenFudo ? (
-          <BandejaFudo key={`${activo.libroId}:${mes}`} libroId={activo.libroId} mes={mes} nombreMes={nombreMes(mes)}
-            resumenInicial={resumenFudo} puedeResolver={puedeResolver}>{resto}</BandejaFudo>
-        ) : resto}
+        <EstadoFudo key={`${activo.libroId}:${mes}`}>
+          {resumenFudo && vistaFudo ? await verFudo(resumenFudo) : resumenFudo ? (
+            <BandejaFudo key={`${activo.libroId}:${mes}`} libroId={activo.libroId} mes={mes} nombreMes={nombreMes(mes)}
+              resumenInicial={resumenFudo} puedeResolver={puedeResolver}>{resto}</BandejaFudo>
+          ) : resto}
+        </EstadoFudo>
       </VistaDeSesion>
     </DisposicionLibro>
   );

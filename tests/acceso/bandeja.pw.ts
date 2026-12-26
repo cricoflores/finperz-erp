@@ -361,7 +361,7 @@ test('R1.1 · elegir días listos, ver totales y confirmar en lote desde la Band
   await expect(page.getByRole('article')).toHaveCount(3);
   const cardPropina = page.getByRole('article').filter({ hasText: '12/11/2026' });
   await cardPropina.getByRole('button', { name: 'Confirmar que la propina se toma de Mercado Pago', exact: true }).click();
-  await expect(cardPropina.getByRole('button', { name: 'Confirmar el resumen del día' })).toBeVisible();
+  await expect(cardPropina.getByRole('link', { name: 'Ver el día' })).toBeVisible();
   await expect(frenados).not.toContainText('Propina sin revisar');
   await expect(page.getByRole('checkbox', { name: /^Elegir el día/ })).toHaveCount(0);
 });
@@ -394,6 +394,9 @@ test('R1.1 · con permiso solo ver no aparece el botón de lote y el intento for
     await expect(paginaLector.getByRole('checkbox')).toHaveCount(0);
     await expect(paginaLector.getByText('Podés ver las propuestas. Para resolverlas necesitás permiso para confirmar.')).toBeVisible();
     await expect(paginaLector.getByRole('button', { name: /Seleccionar todos los días listos/ })).toHaveCount(0);
+    await paginaLector.getByRole('link', { name: 'Ver ventas del 02/11/2026' }).click();
+    await expect(paginaLector.getByRole('table', { name: 'Ventas de la fecha' })).toContainText('Venta V-L1');
+    await expect(paginaLector.getByRole('button', { name: /^Confirmar/ }), 'Quien solo mira abre el día, pero no lo confirma.').toHaveCount(0);
     const intento = await paginaLector.request.post(`/api/v1/libros/${libro}/ventas-fudo/resumen-lote`, {
       headers: { ...cabecera, 'Idempotency-Key': randomUUID() }, data: { mes: '2026-11' },
     });
@@ -434,7 +437,7 @@ test('368 · propinas que no frenan se informan: efectivo, tarjeta, delivery y t
   const tarjetaFrenada = page.getByRole('article').filter({ hasText: '06/11/2026' }).filter({ hasText: 'Tarjeta' });
   await expect(tarjetaFrenada).toContainText('Propina informada: no frena el día ni entra en el asiento.');
   await expect(tarjetaFrenada.getByRole('button', { name: 'Confirmar que la propina se toma de Mercado Pago' })).toHaveCount(0);
-  await expect(tarjetaFrenada.getByRole('button', { name: 'Confirmar el resumen del día' })).toBeVisible();
+  await expect(tarjetaFrenada.getByRole('link', { name: 'Ver el día' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Seleccionar todos los días listos' }).click();
   await expect(page.locator('.bandeja-sel-info')).toContainText('4 días seleccionados');
@@ -615,7 +618,7 @@ test('368 · propina que frena se decide por venta en el mismo día y también e
   await expect(mpMismoDia.getByRole('button', { name: 'Confirmar que la propina se toma de Mercado Pago', exact: true })).toBeVisible();
   await expect(mpMismoDia).not.toContainText('Propina informada');
   await expect(efMismoDia).toContainText('Propina informada: no frena el día ni entra en el asiento.');
-  await expect(efMismoDia.getByRole('button', { name: 'Confirmar el resumen del día' })).toBeVisible();
+  await expect(efMismoDia.getByRole('link', { name: 'Ver el día' })).toBeVisible();
   await expect(efMismoDia.getByRole('button', { name: /propina se toma de Mercado Pago/ })).toHaveCount(0);
 
   const otroMes = page.getByRole('article').filter({ hasText: '05/12/2026' });
@@ -699,4 +702,131 @@ test('368 · conflicto: el día que se frena sale de la selección y de los día
   await expect(noConfirmados).toContainText('1 día · 0 ventas · 1 en revisión');
   const asientos = await consultar('/asientos') as { tipo: string; fecha: string }[];
   expect(asientos.filter((a) => a.tipo === 'automatico').map((a) => a.fecha).sort()).toEqual(['2026-11-02', '2026-11-03']);
+});
+
+test('369 · abrir un día, ver lo frenado por motivo, confirmar el resto y un día con desvío', async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const { api, escribir, consultar, importar, ruta } = await preparar(page, true);
+  const par = await escribir(`${api}/cuentas/alta`, { tipo_cuenta: 'billetera_mp', nombre: 'MP Día Ejemplo', moneda: 'ARS', cobra_qr_point: true }, 201);
+  await escribir(`${api}/medios-pago`, { nombre: 'Mercado Pago QR', tipo_destino: 'cuenta', cuenta_id: par.cuenta_acreditar.id, canal: 'salon' }, 200, 'put');
+  await escribir(`${api}/medios-pago`, { nombre: 'Fiado', tipo_destino: 'cuenta_corriente_clientes', canal: 'salon' }, 200, 'put');
+  const venta = (id: string, dia: string, medio = 'Efectivo', importe = '1.000,00', extra: { estado?: string; propina?: string } = {}) =>
+    ({ id, medio, estado: 'Cerrada', importe, dia: `${dia}/11/2026`, ...extra });
+  await importar('fudo_ventas', await fudoVentasBandeja([
+    venta('D-02A', '02'), venta('D-02B', '02', 'Efectivo', '500,00', { propina: '100,00' }), venta('D-03', '03'),
+    venta('D-05A', '05', 'Mercado Pago QR'), venta('D-05B', '05', 'Mercado Pago QR', '250,00', { estado: 'Eliminada' }), venta('D-05C', '05', 'Efectivo', '400,00'),
+    venta('D-10A', '10'), venta('D-10B', '10'), venta('D-10C', '10', 'Efectivo', '300,00', { estado: 'Eliminada' }),
+    venta('D-11', '11', 'Billetera Nueva Ejemplo'), venta('D-12', '12', 'Mercado Pago QR', '1.000,00', { propina: '100,00' }), venta('D-13', '13', 'Fiado'),
+  ]));
+  await escribir(`${api}/importaciones/mercado-pago/ventas`, { billetera_id: par.billetera_mp.id, nombre_archivo: 'ventas-mp-dia.csv', contenido: [
+    'Fecha (date_created);Aprobación (date_approved);Operación (operation_id);Estado (status);Monto (transaction_amount)',
+    '2026-11-05T12:00:00-03:00;2026-11-05T12:00:00-03:00;op-dia-05;approved;5.000,00',
+    '2026-11-12T12:00:00-03:00;2026-11-12T12:00:00-03:00;op-dia-12;approved;1.000,00',
+  ].join('\n') }, 201);
+  const automaticos = async () => (await consultar('/asientos') as { tipo: string; fecha: string }[]).filter((a) => a.tipo === 'automatico').map((a) => a.fecha).sort();
+  const fotos = async (nombre: string) => {
+    for (const [tamano, width, height] of [['1280', 1280, 900], ['390', 390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), `${nombre} no desborda a ${width} px`).toBeLessThanOrEqual(width);
+      await page.screenshot({ path: info.outputPath(`${nombre}-${tamano}-claro.png`), fullPage: true });
+      await page.getByRole('button', { name: 'Cambiar a modo oscuro' }).click();
+      await page.screenshot({ path: info.outputPath(`${nombre}-${tamano}-oscuro.png`), fullPage: true });
+      await page.getByRole('button', { name: 'Cambiar a modo claro' }).click();
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+
+  await page.goto(ruta);
+  await page.getByRole('checkbox', { name: 'Elegir el día 03/11/2026' }).check();
+  await fotos('1-bandeja');
+
+  // Una venta suelta de un día agrupado no confirma desde su tarjeta: lleva al día, que muestra el desvío antes del sí.
+  await expect(page.getByRole('button', { name: 'Confirmar el resumen del día' })).toHaveCount(0);
+  await page.getByRole('article').filter({ hasText: '#D-05A' }).getByRole('link', { name: 'Ver el día' }).click();
+  await expect(page.getByRole('heading', { name: 'Jueves 5 de noviembre de 2026' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirmar este día igual' })).toBeVisible();
+  await page.getByRole('link', { name: 'Volver a la bandeja' }).click();
+
+  // Un día listo: se abre, se mira y se vuelve sin perder lo elegido.
+  await page.getByRole('link', { name: 'Ver ventas del 02/11/2026' }).click();
+  await expect(page.getByRole('heading', { name: 'Lunes 2 de noviembre de 2026' })).toBeVisible();
+  const ventas = page.getByRole('table', { name: 'Ventas de la fecha' });
+  await expect(ventas.getByRole('row')).toHaveCount(3);
+  await expect(ventas.getByRole('row').filter({ hasText: 'D-02B' })).toContainText('$ 100,00 solo informada');
+  await expect(page.getByRole('heading', { name: 'Para resolver de a una' })).toHaveCount(0);
+  await fotos('2-dia-listo');
+  await page.getByRole('link', { name: 'Volver a la bandeja' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Elegir el día 03/11/2026' }), 'Abrir un día no pierde la selección.').toBeChecked();
+
+  // Lo frenado, agrupado por motivo.
+  await page.getByRole('link', { name: 'Ver lo frenado' }).click();
+  await expect(page.getByRole('heading', { name: 'Lo frenado', exact: true })).toBeVisible();
+  const motivo = (nombre: string) => page.getByRole('region', { name: nombre, exact: true });
+  await expect(motivo('Medio sin asignar')).toContainText('Billetera Nueva Ejemplo');
+  await expect(motivo('Medio sin asignar').getByRole('link', { name: 'Ir a Configuración de Fudo' })).toBeVisible();
+  await expect(motivo('Propina sin revisar')).toContainText('1 propina por revisar · 1 solo informada');
+  await expect(motivo('Cliente sin elegir').getByRole('link', { name: 'Elegir cliente · 13/11' })).toBeVisible();
+  const desvio = motivo('Desvío de Mercado Pago o posible cruce');
+  await expect(desvio).toContainText('Esta diferencia incluye 1 venta en revisión por $ 250,00.');
+  await expect(desvio).toContainText('$ 5.000,00');
+  await expect(desvio).toContainText('$ 1.250,00');
+  await expect(desvio).toContainText('$ 3.750,00');
+  await expect(desvio).toContainText('$ 400,00');
+  await fotos('3-lo-frenado');
+  await motivo('Propina sin revisar').getByRole('link', { name: 'Revisar propinas · 12/11' }).click();
+  await expect(page.getByRole('article').getByRole('button', { name: 'Confirmar que la propina se toma de Mercado Pago', exact: true })).toBeVisible();
+  await fotos('4-dia-con-propina');
+  await page.goBack();
+
+  // Confirmar el resto, todo con teclado: el foco entra al recuadro y Cancelar lo devuelve.
+  const resto = motivo('Venta en revisión').getByRole('button', { name: 'Confirmar el resto (2 ventas)' });
+  await resto.focus(); await page.keyboard.press('Enter');
+  const panel = page.getByRole('region', { name: /^Lo que vas a confirmar del/ });
+  await expect(panel.getByRole('heading')).toBeFocused();
+  await expect(panel).toContainText('2 ventas por $ 2.000,00');
+  await expect(panel).toContainText('Queda aparte 1 venta en revisión por $ 300,00');
+  await fotos('5-confirmar-el-resto');
+  await panel.getByRole('button', { name: 'Cancelar' }).focus(); await page.keyboard.press('Enter');
+  await expect(panel).toHaveCount(0);
+  await expect(resto).toBeFocused();
+  expect(await automaticos(), 'Mirar y cancelar no registra nada.').toEqual([]);
+  await page.keyboard.press('Enter');
+  await expect(panel.getByRole('heading')).toBeFocused();
+  await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
+  const hecho = page.getByRole('status').filter({ hasText: 'Se confirmó el martes 10 de noviembre de 2026: 2 ventas por $ 2.000,00. Quedó aparte 1 venta en revisión por $ 300,00.' });
+  await expect(hecho).toBeVisible();
+  await expect(resto, 'La pantalla ya muestra el día sin nada más para confirmar.').toHaveCount(0);
+  await fotos('6-resto-confirmado');
+  expect(await automaticos()).toEqual(['2026-11-10']);
+
+  // Día con desvío: el sí explícito, y si algo cambió entre medio no se registra nada.
+  await desvio.getByRole('link', { name: 'Ver ventas del 05/11/2026' }).click();
+  await expect(page.getByRole('heading', { name: 'Para resolver de a una' })).toBeVisible();
+  await fotos('7-dia-con-desvio');
+  await page.getByRole('button', { name: 'Confirmar este día igual' }).click();
+  const confirmar = panel.getByRole('button', { name: 'Confirmar este día', exact: true });
+  const si = panel.getByRole('checkbox', { name: 'Sí, confirmo este día igual aunque tenga un desvío de Mercado Pago.' });
+  await expect(panel).toContainText('Esta diferencia incluye 1 venta en revisión por $ 250,00.');
+  await expect(si).not.toBeChecked();
+  await expect(confirmar).toBeDisabled();
+  await fotos('8-confirmar-con-desvio');
+  await si.focus(); await page.keyboard.press('Space');
+  await expect(confirmar).toBeEnabled();
+  await importar('fudo_ventas', await fudoVentasBandeja([venta('D-05D', '05', 'Mercado Pago QR', '700,00')]));
+  await confirmar.click();
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await expect(panel, 'El recuadro se actualiza con lo que hay ahora.').toContainText('$ 3.050,00');
+  await expect(si, 'La diferencia cambió: hay que volver a dar el sí.').not.toBeChecked();
+  await expect(confirmar).toBeDisabled();
+  expect(await automaticos()).toEqual(['2026-11-10']);
+  await fotos('9-algo-cambio');
+  await si.check(); await confirmar.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Se confirmó el jueves 5 de noviembre de 2026: 3 ventas por $ 2.100,00.' })).toBeVisible();
+  expect(await automaticos()).toEqual(['2026-11-05', '2026-11-10']);
+  await expect(page.getByRole('button', { name: /^Confirmar este día/ })).toHaveCount(0);
+  await expect(ventas.getByRole('row')).toHaveCount(2);
+  await expect(page.getByRole('note')).toHaveText('Esta diferencia incluye 1 venta en revisión por $ 250,00.');
+  await expect(page.getByText('1 en revisión por $ 250,00, aparte', { exact: true })).toBeVisible();
+  await expect(page.getByText('0 ventas')).toHaveCount(0);
+  await fotos('10-desvio-confirmado');
 });
