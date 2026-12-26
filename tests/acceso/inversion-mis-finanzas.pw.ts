@@ -22,7 +22,7 @@ async function conBd<T>(fn: (bd: Sql) => Promise<T>): Promise<T> {
   try { return await fn(bd); } finally { await bd.end(); }
 }
 
-async function prepararDescalce(page: Page, { conDiferenciaManual = false } = {}) {
+async function prepararDescalce(page: Page, { conDiferenciaManual = false, stockDespues = false } = {}) {
   const usuario = await completarIngreso(page, 'Titular Ejemplo');
   const token = await tokenDePrueba(page);
   const operar = async (operacion: string, datos: object) => {
@@ -40,7 +40,7 @@ async function prepararDescalce(page: Page, { conDiferenciaManual = false } = {}
   });
   await operar('guardar_estructura', { sujeto_id: negocio.sujeto_id, estructura: ESTRUCTURA });
   await operar('guardar_mapa_cobro', { libro_id: negocio.libro_id });
-  await operar('guardar_stock_inicial', { libro_id: negocio.libro_id, modo: 'total', total_centavos: '3000000' });
+  await operar('guardar_stock_inicial', { libro_id: negocio.libro_id, ...(stockDespues ? { modo: 'despues' } : { modo: 'total', total_centavos: '3000000' }) });
   await operar('inicializar_mis_finanzas', {});
   await operar('abrir_libro', {
     libro_id: negocio.libro_id, fecha_arranque: '2026-09-16', confirma_condicion_desde_arranque: true,
@@ -350,4 +350,51 @@ test('#408 · Patrimonio con cuentas en dólares: solo pesos, con saldo en US$ y
     }
     await capturarEstado(page, info, escenario.nombre, '408');
   }
+});
+
+const cuantosAsientos = (libros: string[]) => conBd(async (bd) => (await bd<{ n: number }[]>`select count(*)::int as n from public.asientos where libro_id = any(${libros})`)[0].n);
+
+test('400 · Stock: con la inversión sin confirmar no guarda nada, manda a Mis finanzas y después se puede cargar', async ({ page }, info) => {
+  const { negocio, personal } = await prepararDescalce(page, { stockDespues: true });
+  const antes = await cuantosAsientos([negocio.libro_id, personal]);
+  const cargar = async () => {
+    await page.goto('/empezar/stock');
+    await page.getByRole('radio', { name: /^Por total/ }).check();
+    await page.getByLabel('Total del stock inicial').fill('10.000,00');
+    await page.getByRole('button', { name: 'Seguir' }).click();
+  };
+  await cargar();
+  await expect(page.locator('.error[role="alert"]')).toContainText('Antes de cargar el stock, confirmá tu inversión pendiente en Mis finanzas.');
+  expect(await cuantosAsientos([negocio.libro_id, personal])).toBe(antes);
+  await capturarEstado(page, info, '400-stock');
+  await page.getByRole('link', { name: 'Ir a Mis finanzas' }).click();
+  await expect(page).toHaveURL('/mis-finanzas');
+  await page.locator(`#confirmar-inversion-${negocio.libro_id}`).check();
+  await page.getByRole('button', { name: 'Registrar inversión' }).click();
+  await expect(page.getByRole('heading', { name: 'Se registró la inversión' })).toBeVisible();
+  await cargar();
+  await expect(page).toHaveURL('/');
+  await page.goto('/mis-finanzas');
+  await expect(page.locator('article.mf-tarjeta', { hasText: 'Inversión en Café Ejemplo' })).toContainText('$ 394.000,00');
+});
+
+test('400 · Inicio del libro: con la inversión sin confirmar avisa y el enlace lleva a Mis finanzas; sin explicación no lo ofrece', async ({ page, browser }, info) => {
+  const { negocio, personal } = await prepararDescalce(page);
+  const antes = await cuantosAsientos([negocio.libro_id, personal]);
+  await page.goto(`/configuracion/inicio-libro?libro=${negocio.libro_id}`);
+  await expect(page.getByRole('heading', { name: 'Falta confirmar en Mis finanzas' })).toBeVisible();
+  await expect(page.locator('.aviso.aviso--alerta')).toContainText('Antes de cambiar el inicio, confirmá tu inversión pendiente en Mis finanzas.');
+  await capturarEstado(page, info, '400-inicio-libro');
+  await page.getByRole('link', { name: 'Ir a Mis finanzas' }).click();
+  await expect(page).toHaveURL('/mis-finanzas');
+  await expect(page.getByRole('region', { name: 'Ajuste de inversión' })).toBeVisible();
+  expect(await cuantosAsientos([negocio.libro_id, personal])).toBe(antes);
+  const contexto = await browser.newContext({ baseURL: new URL(page.url()).origin });
+  try {
+    const otra = await contexto.newPage();
+    const sinExplicar = await prepararDescalce(otra, { conDiferenciaManual: true });
+    await otra.goto(`/configuracion/inicio-libro?libro=${sinExplicar.negocio.libro_id}`);
+    await expect(otra.locator('.aviso.aviso--alerta')).toContainText('ya no coincidía con este negocio');
+    await expect(otra.getByRole('link', { name: 'Ir a Mis finanzas' })).toHaveCount(0);
+  } finally { await contexto.close(); }
 });

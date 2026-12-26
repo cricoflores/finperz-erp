@@ -766,7 +766,7 @@ test('369 · abrir un día, ver lo frenado por motivo, confirmar el resto y un d
   const motivo = (nombre: string) => page.getByRole('region', { name: nombre, exact: true });
   await expect(motivo('Medio sin asignar')).toContainText('Billetera Nueva Ejemplo');
   await expect(motivo('Medio sin asignar').getByRole('link', { name: 'Ir a Configuración de Fudo' })).toBeVisible();
-  await expect(motivo('Propina sin revisar')).toContainText('1 propina por revisar · 1 solo informada');
+  await expect(motivo('Propina sin revisar')).toContainText('1 de Mercado Pago en grupo · 0 aparte · 1 solo informada');
   await expect(motivo('Cliente sin elegir').getByRole('link', { name: 'Elegir cliente · 13/11' })).toBeVisible();
   const desvio = motivo('Desvío de Mercado Pago o posible cruce');
   await expect(desvio).toContainText('Esta diferencia incluye 1 venta en revisión por $ 250,00.');
@@ -775,10 +775,12 @@ test('369 · abrir un día, ver lo frenado por motivo, confirmar el resto y un d
   await expect(desvio).toContainText('$ 3.750,00');
   await expect(desvio).toContainText('$ 400,00');
   await fotos('3-lo-frenado');
-  await motivo('Propina sin revisar').getByRole('link', { name: 'Revisar propinas · 12/11' }).click();
+  await motivo('Propina sin revisar').getByRole('link', { name: 'Revisar propinas' }).click();
+  await expect(page.getByRole('heading', { name: 'Revisar propinas en grupo' })).toBeVisible();
+  await page.goto(`${ruta}&mes=2026-11&vista=dia&dia=2026-11-12`);
   await expect(page.getByRole('article').getByRole('button', { name: 'Confirmar que la propina se toma de Mercado Pago', exact: true })).toBeVisible();
   await fotos('4-dia-con-propina');
-  await page.goBack();
+  await page.goto(`${ruta}&mes=2026-11&vista=frenado`);
 
   // Confirmar el resto, todo con teclado: el foco entra al recuadro y Cancelar lo devuelve.
   const resto = motivo('Venta en revisión').getByRole('button', { name: 'Confirmar el resto (2 ventas)' });
@@ -879,4 +881,112 @@ test('369 · dos clientes en cuenta corriente se distinguen, y una venta de otro
 
   await page.goto(`${ruta}&vista=dia&dia=2026-11-14`);
   await expect(page.getByRole('row').filter({ hasText: '− $ 300,00' }), 'La propina de una anulación lleva su mismo signo.').toContainText('− $ 50,00 por revisar');
+});
+
+test('369 · propinas en grupo: nada premarcado, se responden juntas, lo informado y lo de aparte no entra', async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const { api, escribir, importar, ruta } = await preparar(page, true);
+  const fotos = fotografiar(page, info);
+  const mp = await escribir(`${api}/cuentas/alta`, { tipo_cuenta: 'billetera_mp', nombre: 'MP Propinas Ejemplo', moneda: 'ARS', cobra_qr_point: true }, 201);
+  await escribir(`${api}/medios-pago`, { nombre: 'Mercado Pago QR', tipo_destino: 'cuenta', cuenta_id: mp.cuenta_acreditar.id, canal: 'salon' }, 200, 'put');
+  const venta = (id: string, dia: string, medio = 'Mercado Pago QR', estado = 'Cerrada', propina = '100,00') =>
+    ({ id, medio, estado, importe: '1.000,00', dia: `${dia}/11/2026`, propina });
+  await importar('fudo_ventas', await fudoVentasBandeja([
+    venta('G-1', '02'), venta('G-2', '02', undefined, undefined, '50,00'), venta('G-3', '03'),
+    venta('G-EF', '02', 'Efectivo'), venta('G-REV', '04', undefined, 'Eliminada'),
+  ]));
+  const grupo = `${ruta}&mes=2026-11&vista=propinas`;
+  const listos = page.getByRole('region', { name: 'Días listos para confirmar' });
+  const lista = page.getByRole('table', { name: 'Ventas cobradas por Mercado Pago' });
+  const guardar = page.getByRole('button', { name: 'Guardar respuesta y volver a la bandeja' });
+  const seleccion = page.getByText(/^\d+ seleccionadas?/);
+  await page.goto(grupo);
+  await expect(lista.getByRole('checkbox')).toHaveCount(3);
+  await expect(lista.getByRole('checkbox', { checked: true }), 'Nada viene marcado.').toHaveCount(0);
+  await expect(guardar).toBeDisabled();
+  await expect(page.getByRole('region', { name: 'Propinas que no se registran' })).toContainText('$ 100,00');
+  await expect(page.getByRole('region', { name: 'Propinas que no entran en el grupo' })).toContainText('G-REV');
+  const recuadro = page.getByRole('region', { name: 'Estas propinas no se asientan con la venta. ¿Entran por Mercado Pago?' });
+  await expect(recuadro).toContainText('Elegí al menos una propina para responder.');
+  await expect(recuadro).not.toContainText(/seleccionada|a la bandeja para confirmar/);
+  await expect(guardar).toBeDisabled();
+  await fotos('12-propinas-sin-elegir');
+
+  // «No sé» con el teclado: todo sigue pendiente.
+  await page.getByRole('button', { name: 'Seleccionar todas' }).focus(); await page.keyboard.press('Enter');
+  await expect(seleccion).toContainText('3 seleccionadas · $ 250,00');
+  await expect(guardar, 'Sin respuesta no se guarda.').toBeDisabled();
+  await expect(recuadro).toContainText('2 días vuelven a la bandeja para confirmar');
+  await page.getByRole('radio', { name: 'Sí, entran por Mercado Pago' }).check();
+  await expect(recuadro).toContainText('2 días vuelven a la bandeja para confirmar');
+  await fotos('13-propinas-elegidas-si');
+  await page.getByRole('radio', { name: 'No sé / no: dejarlas pendientes' }).focus(); await page.keyboard.press('Space');
+  await expect(recuadro).toContainText('Las 3 propinas seleccionadas quedan pendientes de revisar y sus 2 días siguen frenados.');
+  await expect(recuadro).not.toContainText('a la bandeja para confirmar');
+  await fotos('13-propinas-elegidas-no-se');
+  await guardar.focus(); await page.keyboard.press('Enter');
+  await expect(page.getByRole('status').filter({ hasText: '3 propinas por $ 250,00 siguen pendientes de revisar.' })).toBeVisible();
+  await expect(listos).toHaveCount(0);
+
+  // Si una cambia mientras se mira, no se guarda ninguna.
+  await page.goto(grupo);
+  await page.getByRole('button', { name: 'Seleccionar todas' }).click();
+  await expect(seleccion).toContainText('$ 250,00');
+  await page.getByRole('radio', { name: 'Sí, entran por Mercado Pago' }).check();
+  const otra = await page.context().newPage();
+  await otra.goto(ruta);
+  await otra.getByRole('article').filter({ hasText: '03/11/2026' }).getByRole('button', { name: 'Confirmar que la propina se toma de Mercado Pago', exact: true }).click();
+  await expect(otra.getByRole('article').filter({ hasText: '03/11/2026' }).getByRole('button', { name: /propina se toma/ })).toHaveCount(0);
+  await otra.close();
+  await guardar.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'No se guardó ninguna respuesta.' })).toBeVisible();
+  await expect(lista.getByRole('checkbox')).toHaveCount(2);
+  await expect(seleccion).toContainText('2 seleccionadas · $ 150,00');
+  await expect(guardar, 'Hay que volver a responder.').toBeDisabled();
+  await fotos('14-propinas-cambio');
+  await page.getByRole('radio', { name: 'Sí, entran por Mercado Pago' }).check();
+  await guardar.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Se guardó la respuesta de 2 propinas por $ 150,00.' })).toBeVisible();
+  await expect(listos.getByRole('checkbox', { name: 'Elegir el día 02/11/2026' })).toBeVisible();
+  await fotos('15-propinas-respondidas');
+
+  // Con más de 500 dice cuántas entran y cuántas quedan.
+  await importar('fudo_ventas', await fudoVentasBandeja(Array.from({ length: 503 }, (_, i) => venta(`M-${i}`, '05', undefined, undefined, '1,00'))));
+  await page.goto(grupo);
+  await expect(page.getByText('en esta tanda entran 500 y quedan 3 para la siguiente')).toBeVisible();
+  await page.getByRole('button', { name: 'Seleccionar todas' }).click();
+  await expect(seleccion).toContainText('500 seleccionadas · $ 500,00 · 450 en otras páginas');
+  await fotos('16-propinas-mas-de-500');
+  const responderAparte = async (id: string) => {
+    const pestana = await page.context().newPage();
+    await pestana.goto(`${ruta}&mes=2026-11&vista=dia&dia=2026-11-05`);
+    const tarjeta = pestana.getByRole('article').filter({ hasText: `#${id}` });
+    await tarjeta.getByRole('button', { name: 'Confirmar que la propina se toma de Mercado Pago', exact: true }).click();
+    await expect(tarjeta).toHaveCount(0);
+    await pestana.close();
+  };
+  // La que salió de la lista tras un conflicto no ocupa lugar en el tope: entra otra, desde la última página.
+  await page.getByRole('radio', { name: 'Sí, entran por Mercado Pago' }).check();
+  await responderAparte('M-0');
+  await guardar.click();
+  await expect(seleccion).toContainText('499 seleccionadas · $ 499,00');
+  for (let i = 1; i < 11; i += 1) await page.getByRole('button', { name: 'Siguiente' }).click();
+  await lista.getByRole('checkbox', { name: /venta M-502 / }).check();
+  await expect(seleccion).toContainText('500 seleccionadas · $ 500,00 · 499 en otras páginas');
+  await expect(lista.getByRole('checkbox', { name: /venta M-501 / }), 'El tope sigue siendo 500.').toBeDisabled();
+  await page.getByRole('radio', { name: 'Sí, entran por Mercado Pago' }).check();
+  await guardar.click();
+  await expect(page.getByRole('status').filter({ hasText: '500 propinas por $ 500,00' })).toBeVisible();
+
+  // Si una ya se respondió en otro lado, elegirla no da un total: se refresca la lista.
+  await page.goto(grupo);
+  await expect(lista.getByRole('checkbox')).toHaveCount(2);
+  await responderAparte('M-500');
+  await page.getByRole('button', { name: 'Seleccionar todas' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Alguna de las propinas elegidas ya no está para responder.' })).toBeVisible();
+  await expect(lista.getByRole('checkbox')).toHaveCount(1);
+  await expect(seleccion).toContainText('1 seleccionada · $ 1,00');
+  await expect(guardar).toBeDisabled();
+  await page.getByRole('radio', { name: 'No sé / no: dejarlas pendientes' }).check();
+  await expect(recuadro).toContainText('La propina seleccionada queda pendiente de revisar y su día sigue frenado.');
 });
