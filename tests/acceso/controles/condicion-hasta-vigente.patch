@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx b/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx
+--- a/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx
++++ b/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx
+@@ -51,7 +51,7 @@
+   const cabecera = (texto: string, detalle?: string) => <div className="medio-cabecera"><h2 ref={titulo} tabIndex={-1}>{texto}</h2>{detalle && <span className="etiqueta">/ {detalle} :</span>}</div>;
+   if (!primera) return <section className="tarjeta" aria-label="Condición fiscal">{cabecera('Condición fiscal')}<p className="ayuda">Este negocio todavía no tiene una condición fiscal registrada.</p></section>;
+ 
+-  const inicio = enArgentino(primera.desde), hasta = enArgentino(sumarDiasAFecha(primera.desde, -1));
++  const inicio = enArgentino(primera.desde), hasta = enArgentino(sumarDiasAFecha(historia[historia.length - 1].desde, -1));
+   const avisoNegocios = otrosNegocios.length > 0 && <p className="aviso">Esta condición vale también para: <strong>{enLista(otrosNegocios)}</strong>. No cambia lo que ya tienen cargado, pero se va a usar si cambiás su inicio o cargás su stock.</p>;
+   const vigente = historia[historia.length - 1];
+   const elegida = { condicion, categoria: condicion === 'monotributo' ? categoria : null };
