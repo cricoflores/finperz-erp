@@ -170,7 +170,14 @@ describe('#425 · chat de Mis finanzas solo en pesos', () => {
     for (const texto of [
       'Gasté US$ 100 en el súper con Banco Norte',
       'Gasté US$100 en el súper con Banco Norte',
+      'Gasté U$ 100 en el súper con Banco Norte',
+      'Gasté U$100 en el súper con Banco Norte',
+      'Gasté U$$ 100 en el súper con Banco Norte',
+      'Gasté US $100 en el súper con Banco Norte',
+      'Gasté US $ 100 en el súper con Banco Norte',
       'Gasté 100 dólares en el súper con Banco Norte',
+      'Gasté 100 dólar en el súper con Banco Norte',
+      'Gasté 100 dolar en el súper con Banco Norte',
       'Gasté USD 100 en el súper con Banco Norte',
       'Gasté u$s 100 en el súper con Banco Norte',
       'Gasté u$d 100 en el súper con Banco Norte',
@@ -266,6 +273,31 @@ describe('#425 · chat de Mis finanzas solo en pesos', () => {
       expect(interpretarTextoChatPersonal(texto, base())).toMatchObject({
         tipo_movimiento: 'gasto', monto_centavos: '1000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'sup',
       });
+    }
+  });
+
+  test('#425 · «otras» no suma puntaje parcial a una cuenta que no sea en pesos', () => {
+    const cuentas = [
+      cta('ef', 'Efectivo', 'activo', 'ARS', { rol: 'efectivo_personal' }),
+      cta('otras-usd', 'Efectivo en otras monedas', 'activo', 'USD', { tipo_cuenta: 'bancos' }),
+      cta('sup', 'Súper y almacén', 'egreso', 'ARS'),
+    ];
+    for (const texto of [
+      'Gasté 10.000 en otras cosas',
+      'Gasté 10.000 con nosotras',
+    ]) {
+      expect(interpretarTextoChatPersonal(texto, cuentas)).toEqual({
+        tipo_movimiento: 'gasto',
+        monto_centavos: '1000000',
+        cuenta_origen_id: 'ef',
+        cuenta_destino_id: 'sup',
+      });
+    }
+    for (const texto of [
+      'Gasté 10.000 con otras monedas',
+      'Gasté 10.000 con Efectivo en otras monedas',
+    ]) {
+      rechazo(texto, cuentas, A);
     }
   });
 

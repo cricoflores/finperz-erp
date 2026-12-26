@@ -176,7 +176,7 @@ export type InterpretacionChatPersonal = Readonly<{
 
 function mencionaDolares(textoOriginal: string): boolean {
   const texto = textoOriginal.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  return /(?<![a-z])(?:u\$s|u\$d|us\$|usd|dolares?)(?![a-z])/.test(texto);
+  return /(?<![a-z])(?:u\$(?:s|d|\$)?|us\s?\$|usd|dolar(?:es)?)(?![a-z])/.test(texto);
 }
 
 type CoincidenciaChat = Readonly<{ puntaje: number; opciones: OpcionCuentaChat[] }>;
@@ -194,6 +194,7 @@ function buscarMejoresCoincidencias(textoNorm: string, opciones: readonly Opcion
     } else {
       const palabras = nombreNorm.split(' ').filter((p) => p.length >= 3);
       for (const palabra of palabras) {
+        if (op.moneda !== 'ARS' && palabra === 'otras') continue;
         if (textoNorm.includes(palabra)) puntaje += palabra.length * 4;
       }
     }

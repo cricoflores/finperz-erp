@@ -1,8 +1,8 @@
 diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
-index d20c0ab..3c74583 100644
+index 097b3b7..2b4976b 100644
 --- a/packages/motor/src/mis-finanzas.ts
 +++ b/packages/motor/src/mis-finanzas.ts
-@@ -278,7 +278,7 @@ export function interpretarTextoChatPersonal(
+@@ -279,7 +279,7 @@ export function interpretarTextoChatPersonal(
    textoOriginal: string,
    cuentas: readonly OpcionCuentaChat[],
  ): InterpretacionChatPersonal {
