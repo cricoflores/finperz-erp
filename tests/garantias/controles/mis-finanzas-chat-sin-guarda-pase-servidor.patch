@@ -1,4 +1,5 @@
 diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
+index cb0e670..d38d7b2 100644
 --- a/packages/motor/src/mis-finanzas.ts
 +++ b/packages/motor/src/mis-finanzas.ts
 @@ -424,7 +424,7 @@ export function asegurarPropuestaChatValida(

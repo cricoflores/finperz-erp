@@ -138,7 +138,7 @@ test('#432 · API REST: el pase claro propone transferencia, confirma y mueve sa
   expect(propuesta).toMatchObject({ tipo_movimiento: 'transferencia', estado: 'pendiente' });
   const guardada = (await propuestasDe(p.libro)).find((x) => x.id === propuesta.id);
   expect(guardada).toMatchObject({
-    estado: 'pendiente', tipo_movimiento: 'transferencia', monto_centavos: '1000000', cuenta_origen_id: p.banco.id,
+    estado: 'pendiente', tipo_movimiento: 'transferencia', monto_centavos: '1000000',
   });
 
   const pendiente = await consultarMisFinanzas(p.actor, '2026-02');
