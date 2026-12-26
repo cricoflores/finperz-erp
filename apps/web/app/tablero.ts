@@ -23,6 +23,8 @@ export type Tablero = {
   mostrarInicioModular: boolean;
   inicio: InicioNegocio | null;
   pendientesBandeja: number;
+  propinasActivadas: boolean;
+  propinasPregunta: boolean;
 };
 
 const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -70,16 +72,18 @@ export async function cargarTablero(
   ]);
   const libroId = sujeto.libros[0].id;
   const apertura = await consultarApertura(persona, libroId) as { abierto: boolean; fecha_arranque?: string };
+  const libroVisible = librosVisibles.find((l) => l.libroId === libroId);
   const esDueno = cuestionario?.sujeto?.id === sujeto.id;
   const base = {
     sujetoId: sujeto.id, libroId, negocio: sujeto.nombre, esDueno,
     apruebaCierre: esDueno || puedeAprobarCierre,
-    pendientesBandeja: librosVisibles.find((l) => l.libroId === libroId)?.pendientes ?? 0,
+    pendientesBandeja: libroVisible?.pendientes ?? 0,
+    propinasActivadas: libroVisible?.propinasActivadas ?? true,
   };
   if (!apertura.abierto) {
     return {
       ...base, abierto: false, fechaDeArranque: '', mes: '', controles: 0, pendientes: [],
-      mostrarInicioModular: false, inicio: null,
+      mostrarInicioModular: false, inicio: null, propinasPregunta: false,
     };
   }
 
@@ -127,6 +131,7 @@ export async function cargarTablero(
     controles: mapa.cantidad_controles, pendientes,
     mostrarInicioModular: Boolean(mesSolicitado) || inicio.tiene_actividad,
     inicio,
+    propinasPregunta: Boolean(libroVisible?.esDueno && libroVisible.propinasEstado === 'sin_responder'),
   };
 }
 

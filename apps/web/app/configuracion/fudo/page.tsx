@@ -97,7 +97,8 @@ export default async function PaginaConfiguracionFudo({ searchParams }: { search
   const medios = mediosRaw as unknown as MedioPagoItem[];
   const cuentas = cuentasRaw as unknown as CuentaRaw[];
   const billeteras = billeterasRaw as unknown as BilleteraRaw[];
-  const { cuentasOpcion, guia, disponibleAviso } = armarDestino(cuentas, billeteras);
+  const cuentasDestino = activo.propinasActivadas ? cuentas : cuentas.filter((c) => c.rol !== 'propinas');
+  const { cuentasOpcion, guia, disponibleAviso } = armarDestino(cuentasDestino, billeteras);
   const cuentasEnDolares = cuentas
     .filter((c) => c.activa && c.imputable && c.moneda && c.moneda !== activo.monedaBase)
     .map((c) => ({ codigo: c.codigo, nombre: c.nombre }))

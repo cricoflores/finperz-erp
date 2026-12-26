@@ -70,6 +70,7 @@ test('149-1 · Punta a punta: cuestionario, CUIT con guiones en resumen, paso 7 
 
   // Paso 3: Tu negocio con CUIT 20-12345678-6
   await elegir(page, '¿Llevás tu negocio?', 'Sí');
+  await elegir(page, '¿Tu negocio maneja propinas?', 'Sí');
   await elegir(page, '¿Qué tipo de negocio es?', 'Gastronomía');
   await page.getByLabel('¿Cómo se llama?').fill('Café Ejemplo');
   await elegir(page, '¿Cómo está armado tu negocio?', 'A mi nombre');

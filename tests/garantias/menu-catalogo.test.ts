@@ -17,7 +17,7 @@ describe('catálogo del menú web ↔ motor', () => {
     const configuracion = SECCIONES_MENU.find((seccion) => seccion.id === 'configuracion');
     expect(configuracion?.fija).toBe(true);
     expect(configuracion?.nodos.map((nodo) => ('etiqueta' in nodo ? nodo.etiqueta : ''))).toEqual([
-      'Configuración de Fudo', 'Plan de cuentas', 'Sucursales y turnos', 'Inicio del libro', 'Personalizar menú',
+      'Configuración de Fudo', 'Propinas', 'Plan de cuentas', 'Sucursales y turnos', 'Inicio del libro', 'Personalizar menú',
     ]);
     expect(configuracion?.nodos.find((nodo) => nodo.clave === 'plan-cuentas')).toMatchObject({
       clave: 'plan-cuentas', etiqueta: 'Plan de cuentas', fijo: true, ruta: '/plan-de-cuentas',

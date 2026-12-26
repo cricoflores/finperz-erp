@@ -67,7 +67,7 @@ export default async function PaginaResultado({ searchParams }: { searchParams: 
             <button type="submit" className="boton boton--secundario boton--chico">Ver</button>
           </form>
           {error && <p className="aviso aviso--alerta" role="alert">{error}</p>}
-          {estado && <Informe estado={estado} ambito={ambito} nombrePeriodo={nombrePeriodo}
+          {estado && <Informe estado={estado} ambito={ambito} nombrePeriodo={nombrePeriodo} propinasActivadas={activo.propinasActivadas}
             verTodo={`/resultado?${new URLSearchParams({ libro: activo.libroId, desde: periodo.desde, hasta: periodo.hasta })}`} />}
         </div>
       </VistaDeSesion>
@@ -75,10 +75,14 @@ export default async function PaginaResultado({ searchParams }: { searchParams: 
   );
 }
 
-function Informe({ estado, ambito, nombrePeriodo, verTodo }: { estado: EstadoResultados; ambito: string; nombrePeriodo: string; verTodo: string }) {
+function Informe({ estado, ambito, nombrePeriodo, verTodo, propinasActivadas }: {
+  estado: EstadoResultados; ambito: string; nombrePeriodo: string; verTodo: string; propinasActivadas: boolean;
+}) {
   const { moneda, acumulado } = estado;
   const columnas = columnasDe(estado);
   const { propinas } = columnas[columnas.length - 1];
+  const ocultarPropinas = !propinasActivadas && [propinas.saldo_anterior_centavos, propinas.cobradas_centavos,
+    propinas.repartidas_centavos, propinas.saldo_final_centavos].every((valor) => BigInt(valor) === 0n);
   const en = acumulado ? 'en el período' : 'en el mes';
   // Sin sucursales ni turnos no hay nada que repartir: todo es del negocio.
   const sinRepartir = estado.sucursales.length + estado.turnos.length > 0
@@ -110,16 +114,18 @@ function Informe({ estado, ambito, nombrePeriodo, verTodo }: { estado: EstadoRes
           ))}</ul>
         </section>
       )}
-      <section className="tarjeta" aria-labelledby="titulo-propinas">
-        <div className="er-tarjeta-cab"><h2 id="titulo-propinas">Propinas {acumulado ? 'del período' : 'del mes'}</h2><p className="etiqueta">/ {nombrePeriodo} :</p></div>
-        <p className="ayuda">Van a Propinas a distribuir (pasivo). No son venta: no suman a los ingresos ni al resultado.{ambito && ' Son de todo el negocio: no están abiertas por sucursal ni turno.'}</p>
-        <ul className="er-lista">
-          <li><span>Quedaba de antes</span>{importeDe(propinas.saldo_anterior_centavos, moneda)}</li>
-          <li><span>Cobradas {en}</span>{importeDe(propinas.cobradas_centavos, moneda)}</li>
-          <li><span>Repartidas {en}</span>{importeDe(-BigInt(propinas.repartidas_centavos), moneda)}</li>
-          <li><span>Pendiente de repartir</span>{importeDe(propinas.saldo_final_centavos, moneda)}</li>
-        </ul>
-      </section>
+      {!ocultarPropinas && (
+        <section className="tarjeta" aria-labelledby="titulo-propinas">
+          <div className="er-tarjeta-cab"><h2 id="titulo-propinas">Propinas {acumulado ? 'del período' : 'del mes'}</h2><p className="etiqueta">/ {nombrePeriodo} :</p></div>
+          <p className="ayuda">Van a Propinas a distribuir (pasivo). No son venta: no suman a los ingresos ni al resultado.{ambito && ' Son de todo el negocio: no están abiertas por sucursal ni turno.'}</p>
+          <ul className="er-lista">
+            <li><span>Quedaba de antes</span>{importeDe(propinas.saldo_anterior_centavos, moneda)}</li>
+            <li><span>Cobradas {en}</span>{importeDe(propinas.cobradas_centavos, moneda)}</li>
+            <li><span>Repartidas {en}</span>{importeDe(-BigInt(propinas.repartidas_centavos), moneda)}</li>
+            <li><span>Pendiente de repartir</span>{importeDe(propinas.saldo_final_centavos, moneda)}</li>
+          </ul>
+        </section>
+      )}
     </>
   );
 }

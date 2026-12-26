@@ -42,8 +42,8 @@ function fechaHoraArgentina(valor: string) {
   }).format(new Date(valor)).replace(/,\s*/, ' a las ');
 }
 
-function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena }: {
-  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; propinaFrena: boolean;
+function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena, propinasActivadas = true }: {
+  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; propinaFrena: boolean; propinasActivadas?: boolean;
 }) {
   const formulario = { libroId: libro, propuestaId: propuesta.id, fecha: propuesta.fecha };
   if (propuesta.aviso_bandeja) {
@@ -104,7 +104,7 @@ function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena }
             <ElegirCliente cuentas={cuentas.filter((c) => c.tipo_cuenta === 'cc_clientes')} />
             <BotonRevision accion="cliente">Asignar cuenta del cliente</BotonRevision>
           </>
-        ) : BigInt(propuesta.fudo_propina_centavos ?? '0') > 0n && !propuesta.propina_fudo_revisada ? (
+        ) : BigInt(propuesta.fudo_propina_centavos ?? '0') > 0n && !propuesta.propina_fudo_revisada && propinasActivadas ? (
           propinaFrena ? <BotonRevision accion="revisar_propina">Confirmar que la propina se toma de Mercado Pago</BotonRevision> : (
             <>
               <p className="ayuda">Propina informada: no frena el día ni entra en el asiento.</p>
@@ -125,8 +125,8 @@ function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena }
   );
 }
 
-function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeResolver, propinaFrena = false }: {
-  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; puedeResolver: boolean; propinaFrena?: boolean;
+function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeResolver, propinaFrena = false, propinasActivadas = true }: {
+  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; puedeResolver: boolean; propinaFrena?: boolean; propinasActivadas?: boolean;
 }) {
   const titulo = `propuesta-${propuesta.id}`;
   const origen = propuesta.formato === 'propuesta_ia' ? 'Asistente (MCP)'
@@ -158,7 +158,7 @@ function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeResolver, 
       {propuesta.estado === 'confirmada'
         ? <p className="ayuda">Confirmada</p>
         : puedeResolver
-          ? <AccionesPropuesta propuesta={propuesta} libro={libro} cuentas={cuentas} personas={personas} propinaFrena={propinaFrena} />
+          ? <AccionesPropuesta propuesta={propuesta} libro={libro} cuentas={cuentas} personas={personas} propinaFrena={propinaFrena} propinasActivadas={propinasActivadas} />
           : propuesta.aviso_bandeja && <p className="aviso" role="note">{propuesta.aviso_bandeja}</p>}
     </article>
   );
@@ -216,7 +216,8 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
     resueltos ? Promise.resolve([] as string[]) : consultarPropinasFudoQueFrenan(persona, activo.libroId, bandeja.propuestas.map((p) => p.id)),
   ]);
   const frenan = new Set(propinasFrenan);
-  const cuentas = cuentasLibro.filter((c) => c.activa && c.imputable && c.moneda === activo.monedaBase);
+  const cuentas = cuentasLibro.filter((c) => c.activa && c.imputable && c.moneda === activo.monedaBase
+    && (activo.propinasActivadas || c.rol !== 'propinas'));
   const hayCuentasEnDolares = cuentasLibro.some((c) => c.activa && c.imputable && c.moneda && c.moneda !== activo.monedaBase);
   const filas = bandeja.propuestas;
   const esCuentaDinero = (codigo: string) => /^(1\.1\.01\.|2\.1\.02\.)/.test(codigo);
@@ -274,7 +275,8 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
       <div className="bandeja-listado">
         {tarjetas.map((propuesta) =>
           <TarjetaPropuesta key={propuesta.id} propuesta={propuesta} libro={activo.libroId} cuentas={cuentas}
-            personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={propinaFrena(propuesta)} />)}
+            personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={propinaFrena(propuesta)}
+            propinasActivadas={activo.propinasActivadas} />)}
         {filas.length === 0 && (
           <p className="tarjeta">{resueltos ? 'Todavía no hay propuestas confirmadas.' : 'No queda nada para revisar.'}</p>
         )}
@@ -310,7 +312,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
         </nav>
         {!resueltos && resumenFudo ? (
           <BandejaFudo key={`${activo.libroId}:${mes}`} libroId={activo.libroId} mes={mes} nombreMes={nombreMes(mes)}
-            resumenInicial={resumenFudo} puedeResolver={puedeResolver}>{resto}</BandejaFudo>
+            resumenInicial={resumenFudo} puedeResolver={puedeResolver} propinasActivadas={activo.propinasActivadas}>{resto}</BandejaFudo>
         ) : resto}
       </VistaDeSesion>
     </DisposicionLibro>

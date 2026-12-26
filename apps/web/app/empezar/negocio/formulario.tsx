@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useId, useState, type FormEvent } from 'react';
+import { useActionState, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { CamposActivos } from '../../campos-activos';
 import { responderNegocio } from '../acciones';
 import { CampoCuit } from '../campo-cuit';
@@ -36,6 +36,9 @@ export function FormularioNegocio({
   const [estado, enviar, pendiente] = useActionState(responderNegocio, {});
   const base = useId();
   const [lleva, elegirLleva] = useState<'si' | 'no' | null>(sujetoId ? 'si' : sinNegocio ? 'no' : null);
+  const [propinas, elegirPropinas] = useState<'si' | 'no' | null>(null);
+  const [errorPropinas, marcarErrorPropinas] = useState(false);
+  const avisoPropinas = useRef<HTMLParagraphElement>(null);
   const [tipo, elegirTipo] = useState<Tipo | null>(null);
   const [nombre, escribirNombre] = useState(nombreInicial ?? '');
   const [armado, elegirArmado] = useState<Armado | null>(null);
@@ -54,6 +57,10 @@ export function FormularioNegocio({
   const [iibb, elegirIibb] = useState('');
   const [cierreMes, elegirCierreMes] = useState('12');
   const [cierreDia, escribirCierreDia] = useState('31');
+
+  useEffect(() => {
+    if (errorPropinas) avisoPropinas.current?.focus();
+  }, [errorPropinas]);
 
   const humana = armado === 'humana';
   const esSociedad = armado === 'sociedad';
@@ -83,6 +90,7 @@ export function FormularioNegocio({
     return {
       ...(sujetoId ? { sujeto_id: sujetoId } : {}),
       lleva_negocio: true,
+      ...(!sujetoId && propinas ? { propinas_activadas: propinas === 'si' } : {}),
       tipo_negocio: tipo ?? undefined,
       nombre,
       forma: humana ? 'persona_humana' : esSociedad ? sociedad ?? undefined : undefined,
@@ -102,6 +110,12 @@ export function FormularioNegocio({
 
   function validarEnvio(evento: FormEvent<HTMLFormElement>) {
     if (lleva !== 'si') return;
+    if (!sujetoId && propinas === null) {
+      evento.preventDefault();
+      marcarErrorPropinas(true);
+      return;
+    }
+    marcarErrorPropinas(false);
     const cuitNegocioInvalido = fiscales === 'si' && errorDeCuit(cuit, { requerido: true }) !== null;
     const cuitSocioInvalido = muestraSocios && socios.some((s) => errorDeCuit(s.cuit, { requerido: true }) !== null);
     if ((pideSocios && haySocios === null) || cuitNegocioInvalido || cuitSocioInvalido) {
@@ -128,6 +142,23 @@ export function FormularioNegocio({
 
       {lleva === 'si' && (
         <div className="tarjeta">
+          {!sujetoId && (
+            <>
+              <h2 className="subtitulo">¿Tu negocio maneja propinas?</h2>
+              <p className="ayuda">Esto vale para toda la empresa. Más adelante, solo la persona dueña puede cambiarlo.</p>
+              {errorPropinas && (
+                <p ref={avisoPropinas} className="error" role="alert" tabIndex={-1}>
+                  Elegí una opción para poder seguir. No hay ninguna respuesta marcada de antemano.
+                </p>
+              )}
+              <Opciones leyenda="¿Tu negocio maneja propinas?" nombre="propinas" valor={propinas} oculta
+                alElegir={(valor) => { elegirPropinas(valor); marcarErrorPropinas(false); }}
+                opciones={[
+                  { valor: 'si', titulo: 'Sí, maneja propinas', detalle: 'Revisamos las que informa Fudo y registramos las que llegan por Mercado Pago. Las cuentas y los avisos de propinas quedan disponibles.' },
+                  { valor: 'no', titulo: 'No, no maneja propinas', detalle: 'No vas a ver cuentas, preguntas ni avisos de propinas. Si un día las necesitás, la persona dueña puede activarlas en Configuración.' },
+                ]} />
+            </>
+          )}
           <Opciones leyenda="¿Qué tipo de negocio es?" nombre="tipo-negocio" valor={tipo} alElegir={elegirTipo}
             opciones={[
               { valor: 'gastronomia', titulo: 'Gastronomía', detalle: 'Café, bar, restaurante, panadería.' },
