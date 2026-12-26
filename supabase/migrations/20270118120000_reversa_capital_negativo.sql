@@ -2,12 +2,13 @@
 -- por qué. Lo disponible para devolver no cambia, y esta migración no corrige ni marca libros existentes.
 
 -- 1. Lo que la persona titular tiene puesto: el Capital menos lo devuelto, sin contar lo que el negocio debía de más al arrancar.
-create function finperz_privado.inversion_puesta(p_negocio_libro_id uuid)
+-- Al confirmar un retiro pendiente se lo excluye, para no contarlo como ya devuelto.
+create function finperz_privado.inversion_puesta(p_negocio_libro_id uuid, p_excluir_operacion_id uuid default null)
 returns bigint language sql stable set search_path = '' as $$
   select (select coalesce(sum(r.haber - r.debe), 0) from public.renglones r
       where r.cuenta_id = (finperz_privado.cuenta_por_rol(p_negocio_libro_id, 'capital')).id)::bigint
     - (select coalesce(sum(ov.monto_devolucion_centavos), 0) from public.operaciones_vinculadas ov
-      where ov.negocio_libro_id = p_negocio_libro_id and ov.tipo = 'retiro'
+      where ov.negocio_libro_id = p_negocio_libro_id and ov.tipo = 'retiro' and ov.id is distinct from p_excluir_operacion_id
         and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id))::bigint
     + greatest(-finperz_privado.capital_de_apertura(p_negocio_libro_id), 0);
 $$;
@@ -35,14 +36,41 @@ language sql stable set search_path = '' as $$
   from finperz_privado.disponibles_negocio_para_retiro(p_negocio_libro_id, null, null) d;
 $$;
 
--- 3. Lo mismo para el aviso de «Mis finanzas» (#401-B). Vacío si no es titular o si el negocio no arrancó en negativo.
-create function public.inversion_puesta_personal(p_negocio_libro_id uuid)
-returns bigint language sql stable security definer set search_path = '' as $$
-  select finperz_privado.inversion_puesta(l.id) from public.libros l
-  where l.id = p_negocio_libro_id and l.plan = 'negocio' and public.es_dueno(l.sujeto_id) and finperz_privado.capital_de_apertura(l.id) < 0;
+-- 3. A quién se le muestran esos importes: la persona titular del negocio, actuando ella. Ni otro dueño, ni la IA, ni un proceso con su identidad.
+create function finperz_privado.es_persona_titular(p_negocio_libro_id uuid)
+returns boolean language sql stable set search_path = '' as $$
+  select coalesce(auth.jwt()->>'actor_tipo' = 'persona', false) and exists (
+    select 1 from public.libros l join public.sujetos s on s.id = l.sujeto_id
+    where l.id = p_negocio_libro_id and s.clase = 'negocio' and s.tipo = 'persona_humana' and s.titular_id = auth.uid() and public.es_dueno(s.id));
 $$;
 
--- 4. Cambios sobre las funciones vigentes.
+-- Lo puesto, para el aviso de «Mis finanzas» (#401-B). Vacío si no es la persona titular o si el negocio no arrancó en negativo.
+create function public.inversion_puesta_personal(p_negocio_libro_id uuid)
+returns bigint language sql stable security definer set search_path = '' as $$
+  select greatest(finperz_privado.inversion_puesta(l.id), 0) from public.libros l
+  where l.id = p_negocio_libro_id and l.plan = 'negocio' and finperz_privado.es_persona_titular(l.id) and finperz_privado.capital_de_apertura(l.id) < 0;
+$$;
+
+-- 4. El rechazo de una devolución cuando lo que limita es cómo arrancó el negocio. Corta lo mismo que el control vigente y con el mismo código:
+-- solo cambia el texto, y solo para la persona titular. En los demás casos no hace nada y contesta el control de siempre.
+create function finperz_privado.explicar_tope_devolucion(
+  p_negocio_libro_id uuid, p_devolucion bigint, p_disponible bigint, p_disponible_negocio bigint, p_excluir_operacion_id uuid default null
+)
+returns void language plpgsql stable set search_path = '' as $$
+declare v_puesta bigint;
+begin
+  if p_devolucion <= p_disponible or p_disponible <> p_disponible_negocio or finperz_privado.capital_de_apertura(p_negocio_libro_id) >= 0
+    or not finperz_privado.es_persona_titular(p_negocio_libro_id) then return; end if;
+  v_puesta := finperz_privado.inversion_puesta(p_negocio_libro_id, p_excluir_operacion_id);
+  if v_puesta <= 0 then return; end if;
+  raise sqlstate 'FZ409' using constraint = 'retiro_supera_inversion_disponible',
+    message = format('Te quedan puestos $ %s. Hoy %s porque el negocio arrancó debiendo más de lo que tenía.', finperz_privado.formato_pesos_ar(v_puesta),
+      case when p_disponible = 0 then 'no podés pedir devolución'
+        else format('podés pedir hasta $ %s', finperz_privado.formato_pesos_ar(p_disponible)) end);
+end;
+$$;
+
+-- 5. Cambios sobre las funciones vigentes.
 create function finperz_privado.parchear_funcion_401(p_firma regprocedure, p_pares text[])
 returns void language plpgsql set search_path = '' as $$
 declare v_def text := pg_get_functiondef(p_firma); i integer;
@@ -61,26 +89,31 @@ select finperz_privado.parchear_funcion_401('finperz_privado.proteger_reversa_sa
   array['finperz_privado.disponibles_negocio_para_retiro(v_op.negocio_libro_id, null, null)',
     'finperz_privado.disponibles_para_reversa(v_op.negocio_libro_id)']]);
 
--- Rechaza lo mismo que el control que sigue y con el mismo código: solo cambia el texto, y solo para la persona titular cuando lo que limita
--- es cómo arrancó el negocio. Si lo que falta es ganancia, contesta el control de siempre.
+-- Al registrar un retiro y al confirmarlo en «Mis finanzas». Si lo que falta es ganancia, contesta el control de siempre.
 select finperz_privado.parchear_funcion_401('finperz_privado.registrar_operacion_vinculada(jsonb,text,text)', array[
   array[$q$      v_devolucion := v_monto - v_ganancia;
     end if;
 $q$, $q$      v_devolucion := v_monto - v_ganancia;
     end if;
-    if v_es_dueno_negocio and v_ganancia <= v_disp.ganancia_disponible and v_devolucion > v_disp.inversion_disponible
-      and v_disp.inversion_disponible = v_disp.inversion_negocio_disponible
-      and finperz_privado.capital_de_apertura(v_negocio_libro.id) < 0 and finperz_privado.inversion_puesta(v_negocio_libro.id) > 0 then
-      raise sqlstate 'FZ409' using constraint = 'retiro_supera_inversion_disponible',
-        message = format('Pusiste $ %s. Hoy %s porque el negocio arrancó debiendo más de lo que tenía.',
-          finperz_privado.formato_pesos_ar(finperz_privado.inversion_puesta(v_negocio_libro.id)),
-          case when v_disp.inversion_disponible = 0 then 'no podés pedir devolución'
-            else format('podés pedir hasta $ %s', finperz_privado.formato_pesos_ar(v_disp.inversion_disponible)) end);
+    if v_ganancia <= v_disp.ganancia_disponible then
+      perform finperz_privado.explicar_tope_devolucion(
+        v_negocio_libro.id, v_devolucion, v_disp.inversion_disponible, v_disp.inversion_negocio_disponible);
     end if;
+$q$]]);
+select finperz_privado.parchear_funcion_401('finperz_privado.confirmar_propuesta_personal(uuid,jsonb,text,text)', array[
+  array[$q$        v_devolucion := v_op.monto_devolucion_centavos;
+      end if;
+$q$, $q$        v_devolucion := v_op.monto_devolucion_centavos;
+      end if;
+      if v_ganancia <= v_disp.ganancia_disponible then
+        perform finperz_privado.explicar_tope_devolucion(
+          v_op.negocio_libro_id, v_devolucion, v_disp.inversion_disponible, v_disp.inversion_negocio_disponible, v_op.id);
+      end if;
 $q$]]);
 drop function finperz_privado.parchear_funcion_401(regprocedure, text[]);
 
-revoke all on function finperz_privado.inversion_puesta(uuid), finperz_privado.disponibles_para_reversa(uuid)
+revoke all on function finperz_privado.inversion_puesta(uuid, uuid), finperz_privado.disponibles_para_reversa(uuid),
+  finperz_privado.es_persona_titular(uuid), finperz_privado.explicar_tope_devolucion(uuid, bigint, bigint, bigint, uuid)
   from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;
 revoke all on function public.inversion_puesta_personal(uuid) from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;
 grant execute on function public.inversion_puesta_personal(uuid) to authenticated;
