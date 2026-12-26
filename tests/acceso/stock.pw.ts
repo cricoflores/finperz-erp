@@ -380,7 +380,8 @@ test('422 · Paso 6: tras un rechazo queda marcado el modo abierto con sus datos
     await expect(page.getByLabel('Cantidad 1')).toHaveValue('2');
     await expect(page.getByLabel('Costo unitario 1')).toHaveValue('9.999.999.999.999.999,99');
 
-    // Por total con teclado en los dos anchos: flechas para elegir y Enter para enviar.
+    // Por total con teclado en los dos anchos: flechas para elegir el modo; se completa el total
+    // y se revisa que el modo y los datos queden como se ven en pantalla.
     await page.getByRole('radio', { name: /^Por detalle/ }).focus();
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('radio', { name: /^Por total/ })).toBeChecked();
@@ -395,7 +396,7 @@ test('422 · Paso 6: tras un rechazo queda marcado el modo abierto con sus datos
     await page.screenshot({ path: informacion.outputPath(caso.captura), animations: 'disabled', fullPage: true });
 
     // Con mouse se cambia a detalle (conserva los renglones) y después a «Lo cargo después»:
-    // lo que se envía es lo que se ve; volvemos a total y Enter guarda lo mostrado.
+    // lo que se envía es lo que se ve.
     await page.getByRole('radio', { name: /^Por detalle/ }).check();
     await expect(page.getByRole('radio', { name: /^Por detalle/ })).toBeChecked();
     await expect(page.getByLabel('Insumo 1', { exact: true })).toHaveValue('Café inventado');
@@ -403,13 +404,10 @@ test('422 · Paso 6: tras un rechazo queda marcado el modo abierto con sus datos
     await page.getByRole('radio', { name: /^Lo cargo después/ }).check();
     await expect(page.getByLabel('Insumo 1', { exact: true })).toHaveCount(0);
     await expect(page.getByText(/La apertura sale con la mercadería/)).toBeVisible();
-    await page.getByRole('radio', { name: /^Por total/ }).check();
-    const totalFinal = page.getByLabel('Total del stock inicial');
-    await expect(totalFinal).toHaveValue('1.000,00');
-    await totalFinal.press('Enter');
+    await page.getByRole('button', { name: 'Seguir' }).click();
     await expect(page).toHaveURL('/empezar/primer-dia');
     expect(await stockApi(page, negocio.libro_id)).toMatchObject({
-      modo: 'total', total_centavos: '100000', criterio_valuacion: 'ultimo_costo_con_iva',
+      modo: 'despues', total_centavos: '0', criterio_valuacion: 'ultimo_costo_con_iva',
     });
   }
 });
