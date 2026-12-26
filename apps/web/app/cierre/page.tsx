@@ -67,7 +67,8 @@ export default async function PaginaCierre({ searchParams }: {
           <p className="aviso">Elegí un mes desde el inicio del libro.</p>
         ) : (
           <ControlesDelMes key={`${libroId}/${mes}`} libro={libroId} mes={mes} moneda={monedaBase}
-            cerrado={cerrado} pedidoInicial={pedidoInicial} puedePreparar={puedePreparar || puedeAprobar} puedeAprobar={puedeAprobar} factor={factor}
+            cerrado={cerrado} pedidoInicial={pedidoInicial} esDueno={activo.esDueno}
+            puedePreparar={puedePreparar || puedeAprobar} puedeAprobar={puedeAprobar} factor={factor}
             mesAnteriorPendiente={pendientes.primer_mes_anterior_pendiente}
             faltaStock={'stock_inicial_pendiente' in pendientes ? pendientes.stock_inicial_pendiente : undefined} />
         )}
