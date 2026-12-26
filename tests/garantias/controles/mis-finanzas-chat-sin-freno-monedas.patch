@@ -1,5 +1,5 @@
 diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
-index 6f32177..188c402 100644
+index 72b3b72..b077a23 100644
 --- a/packages/motor/src/mis-finanzas.ts
 +++ b/packages/motor/src/mis-finanzas.ts
 @@ -247,21 +247,7 @@ function asegurarCoincidenciasEnPesos(

@@ -1,8 +1,8 @@
 diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
-index 6f32177..22a7f3d 100644
+index 72b3b72..98f63fc 100644
 --- a/packages/motor/src/mis-finanzas.ts
 +++ b/packages/motor/src/mis-finanzas.ts
-@@ -1173,7 +1173,10 @@ export async function consultarMisFinanzas(
+@@ -1190,7 +1190,10 @@ export async function consultarMisFinanzas(
        else if (a.tipo_op?.includes('prestamo')) tipoMov = 'prestamo';
        else if (a.tiene_egreso) tipoMov = 'gasto';
        else if (a.tiene_ingreso) tipoMov = 'ingreso';

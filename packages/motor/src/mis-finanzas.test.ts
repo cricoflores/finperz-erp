@@ -749,6 +749,70 @@ describe('#432 · chat de Mis finanzas: pases entre cuentas propias', () => {
     gastoTabla('Transferencia de 10.000 a Juan desde Banco Norte', 'bn', 'otros');
   });
 
+  test('#432 · ajuste 1a · Pasé al negocio por transferencia avisa negocio', () => {
+    rechazo('Pasé 10.000 al negocio por transferencia', NEGOCIO, tabla());
+  });
+
+  test('#432 · ajuste 1b · Pasé a Café Ejemplo por transferencia avisa negocio', () => {
+    rechazo('Pasé 10.000 a Café Ejemplo por transferencia desde Banco Norte', NEGOCIO, tabla(), ['Café Ejemplo']);
+  });
+
+  test('#432 · ajuste 1c · Pasé a Mercado Pago por transferencia avisa sentido', () => {
+    rechazo('Pasé 10.000 a Mercado Pago por transferencia', SENTIDO, tabla());
+  });
+
+  test('#432 · ajuste 1d · Transferí a Banco Sur por transferencia avisa sentido', () => {
+    rechazo('Transferí 10.000 de Banco Norte a Banco Sur por transferencia', SENTIDO, tabla());
+  });
+
+  test('#432 · ajuste 1e · Pasé a la Visa por transferencia avisa pago de tarjeta', () => {
+    rechazo('Pasé 10.000 a la Visa por transferencia desde Banco Norte', TARJETA, tabla());
+  });
+
+  test('#432 · ajuste 1f · Pasé de Banco Norte a Mercado Pago por transferencia propone pase', () => {
+    paseTabla('Pasé 10.000 de Banco Norte a Mercado Pago por transferencia', 'bn', 'mp');
+  });
+
+  test('#432 · ajuste 1g · Recibí por transferencia sigue siendo ingreso en Banco Norte', () => {
+    expect(interpretarTextoChatPersonal('Recibí 10.000 por transferencia de Juan en Banco Norte', base())).toEqual({
+      tipo_movimiento: 'ingreso', monto_centavos: '1000000', cuenta_origen_id: 'sueldo', cuenta_destino_id: 'bn',
+    });
+  });
+
+  test('#432 · ajuste 2a · Transferí mi sueldo de Banco Norte a Mercado Pago propone pase', () => {
+    paseTabla('Transferí mi sueldo de Banco Norte a Mercado Pago, 10.000', 'bn', 'mp');
+  });
+
+  test('#432 · ajuste 2b · Pasé del sueldo de Banco Norte a Mercado Pago propone pase', () => {
+    paseTabla('Pasé 10.000 del sueldo de Banco Norte a Mercado Pago', 'bn', 'mp');
+  });
+
+  test('#432 · ajuste 2c · Saqué del sueldo de Banco Norte propone BN→Efectivo', () => {
+    paseTabla('Saqué 10.000 del sueldo de Banco Norte', 'bn', 'ef');
+  });
+
+  test('#432 · ajuste 2d · Deposité de sueldo en Banco Norte avisa sentido', () => {
+    rechazo('Deposité 10.000 de sueldo en Banco Norte', SENTIDO, tabla());
+  });
+
+  test('#432 · ajuste 2e · Cobré sueldo sigue siendo ingreso', () => {
+    expect(interpretarTextoChatPersonal('Cobré 90.000 de sueldo en Banco Norte', base())).toEqual({
+      tipo_movimiento: 'ingreso', monto_centavos: '9000000', cuenta_origen_id: 'sueldo', cuenta_destino_id: 'bn',
+    });
+  });
+
+  test('#432 · ajuste 2f · Transferí de sueldo a un tercero queda sin pase posible y avisa sentido', () => {
+    rechazo('Transferí 10.000 de sueldo a Juan desde Banco Norte', SENTIDO, tabla());
+  });
+
+  test('#432 · ajuste 3a · Saqué de la cuenta de Mercado Pago propone MP→Efectivo', () => {
+    paseTabla('Saqué 10.000 de la cuenta de Mercado Pago', 'mp', 'ef');
+  });
+
+  test('#432 · ajuste 3b · Transferí a la cuenta de Juan sigue avisando sentido', () => {
+    rechazo('Transferí 10.000 a la cuenta de Juan desde Banco Norte', SENTIDO, tabla());
+  });
+
   test('#432 · pago de tarjeta: Mercado Pago no es verbo y «banco» no nombra a la Visa', () => {
     expect(interpretarTextoChatPersonal('Pagué 80.000 la Visa desde Banco Norte', tabla())).toEqual({
       tipo_movimiento: 'pago_tarjeta', monto_centavos: '8000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'vis',

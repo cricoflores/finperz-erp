@@ -1,8 +1,8 @@
 diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
-index 6f32177..ee37ff8 100644
+index 72b3b72..769ec32 100644
 --- a/packages/motor/src/mis-finanzas.ts
 +++ b/packages/motor/src/mis-finanzas.ts
-@@ -682,8 +682,8 @@ function interpretarPaseChatPersonal(
+@@ -688,8 +688,8 @@ function interpretarPaseChatPersonal(
      propuesta: {
        tipo_movimiento: 'transferencia',
        monto_centavos: montoCentavos,
