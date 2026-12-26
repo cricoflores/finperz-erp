@@ -302,8 +302,8 @@ test('criterio 3 · correcciones_propina es append-only, RLS por libro, y correc
     await bd`insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
       values (${n1.sujeto}, ${otro.id}, 'profesional', 'contador', array['ver'])`;
     await bd`insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por)
-      values (${n1.libro}, 'mp', 'revisar', 120000, 'Corrección inventada', ${dueno.id}),
-        (${n2.libro}, 'mp', 'revisar', 120000, 'Corrección inventada', ${dueno.id})`;
+      values (${n1.libro}, 'fudo', 'revisar', 120000, 'Corrección inventada', ${dueno.id}),
+        (${n2.libro}, 'fudo', 'revisar', 120000, 'Corrección inventada', ${dueno.id})`;
   });
 
   await enTransaccionDePrueba(async (tx) => {
@@ -330,7 +330,7 @@ test('criterio 3 · correcciones_propina es append-only, RLS por libro, y correc
     expect(visibles).toEqual([{ libro_id: n1.libro }]);
     await expect(tx.savepoint((sp) => sp`insert into public.correcciones_propina
       (libro_id, origen, destino, importe_centavos, motivo, corregida_por)
-      values (${n2.libro}, 'mp', 'revisar', 1000, 'No debe entrar', ${otro.id})`))
+      values (${n2.libro}, 'fudo', 'revisar', 1000, 'No debe entrar', ${otro.id})`))
       .rejects.toMatchObject({ code: '42501' });
   });
 
@@ -366,8 +366,8 @@ test('criterio 3b · integridad referencial y mismo libro en correcciones_propin
   const conf2 = await conEstado(confirmarUna(n2, propina2.propuesta!.id), 201);
   const [asiento2] = conf2.asientos as { asiento_id: string }[];
   const [anterior2] = await conPostgres((bd) => bd<{ id: string }[]>`
-    insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por)
-    values (${n2.libro}, 'mp', 'revisar', 120000, 'Corrección anterior inventada', ${dueno.id}) returning id`);
+    insert into public.correcciones_propina (libro_id, origen, movimiento_mp_id, destino, importe_centavos, motivo, corregida_por)
+    values (${n2.libro}, 'mp', ${propina2.id}, 'revisar', 120000, 'Corrección anterior inventada', ${dueno.id}) returning id`);
   const cuenta2 = await cuenta(n2, '4.1.01');
   const [cobro2] = await conPostgres((bd) => bd<{ id: string }[]>`
     select id from public.ventas_pasarela where libro_id = ${n2.libro} limit 1`);
@@ -384,9 +384,12 @@ test('criterio 3b · integridad referencial y mismo libro en correcciones_propin
     cuenta_anterior_id: cuenta2!,
     cuenta_nueva_id: cuenta2!,
   };
-  const insertar = (sp: TransaccionPrueba, libro: string, columna: string, valor: string) => sp.unsafe(
-    `insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por, ${columna})
-     values ('${libro}', 'mp', 'revisar', 1000, 'Prueba inventada', '${dueno.id}', '${valor}')`);
+  const insertar = (sp: TransaccionPrueba, libro: string, columna: string, valor: string) => {
+    const origen = columna === 'movimiento_mp_id' ? 'mp' : 'fudo';
+    return sp.unsafe(
+      `insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por, ${columna})
+       values ('${libro}', '${origen}', 'revisar', 1000, 'Prueba inventada', '${dueno.id}', '${valor}')`);
+  };
 
   await enTransaccionDePrueba(async (tx) => {
     for (const [columna, valor] of Object.entries(refsDj)) {
@@ -413,7 +416,7 @@ test('criterio 3b · integridad referencial y mismo libro en correcciones_propin
     await bd`insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por, movimiento_mp_id)
       values (${n1.libro}, 'mp', 'revisar', 1000, 'Corrección de movimiento inventada', ${dueno.id}, ${propina1.id})`;
     await bd`insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por, venta_pasarela_id)
-      values (${n1.libro}, 'mp', 'revisar', 1000, 'Corrección de cobro inventada', ${dueno.id}, ${cobroSuelto.id})`;
+      values (${n1.libro}, 'fudo', 'revisar', 1000, 'Corrección de cobro inventada', ${dueno.id}, ${cobroSuelto.id})`;
   });
   await enTransaccionDePrueba(async (tx) => {
     await expect(tx.savepoint((sp) => sp`delete from public.movimientos_mp where id = ${propina1.id}`))
@@ -598,9 +601,15 @@ test('puesta al día y rescate histórico · filas anteriores a la migración, c
   await conEstado(noEs(n2, rescatada.propuesta!.id, 'era_venta'), 200);
   const conf = await conEstado(confirmarUna(n2, rescatada.propuesta!.id), 201);
   const asiento = conf.asientos[0].asiento_id as string;
-  await conPostgres((bd) => bd.begin((tx) => enSql(tx as unknown as TransaccionPrueba, n2, 'revertir_asiento', {
-    asiento_id: asiento, fecha: '2026-11-20', motivo: 'Reversa inventada',
-  })));
+  // Estado histórico anterior a #384-B: la reversa común de una propina MP hoy se rechaza.
+  await conPostgres((bd) => bd`alter table public.asientos disable trigger asientos_frenar_reversa_propina`);
+  try {
+    await conPostgres((bd) => bd.begin((tx) => enSql(tx as unknown as TransaccionPrueba, n2, 'revertir_asiento', {
+      asiento_id: asiento, fecha: '2026-11-20', motivo: 'Reversa inventada',
+    })));
+  } finally {
+    await conPostgres((bd) => bd`alter table public.asientos enable trigger asientos_frenar_reversa_propina`);
+  }
   await conPostgres((bd) => bd`update public.movimientos_mp set estado_r1 = 'para_r2' where id = ${rescatada.id}`);
 
   const foto = () => conPostgres(async (bd) => (await bd<{ foto: object }[]>`select jsonb_build_object(

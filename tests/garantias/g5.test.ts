@@ -229,7 +229,7 @@ beforeAll(async () => {
     await bd`insert into public.tandas_propinas_mp (libro_id, creada_por, cantidad, total_centavos, huella)
       values (${libroCafeId}, ${dueno.id}, 1, 100, repeat('b', 32))`;
     await bd`insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por)
-      values (${libroCafeId}, 'mp', 'revisar', 100, 'Corrección G5 inventada', ${dueno.id})`;
+      values (${libroCafeId}, 'fudo', 'revisar', 100, 'Corrección G5 inventada', ${dueno.id})`;
     await bd`insert into public.menu_empresa (libro_id, items_ocultos, actualizado_por)
       values (${libroCafeId}, array['cheques-terceros'], ${dueno.id})`;
     const [{ id: sucursalG5 }] = await bd<{ id: string }[]>`
