@@ -207,6 +207,14 @@ export function FormularioMovimientoManual({
   const guardarDeshabilitado = enviando || mesCerrado || haySalidaBloqueada || sinCotizacion
     || cambiandoCotizacion || guardandoCotizacion;
 
+  useEffect(() => {
+    if (cambiandoCotizacion && (!hayUsd || haySalidaBloqueada)) {
+      setCambiandoCotizacion(false);
+      setTasaManual('');
+      setErrorCotizacion(null);
+    }
+  }, [cambiandoCotizacion, hayUsd, haySalidaBloqueada]);
+
   async function guardarCotizacion() {
     if (guardandoCotizacion) return;
     setGuardandoCotizacion(true);
@@ -261,9 +269,20 @@ export function FormularioMovimientoManual({
   }
 
   function cerrarCambioCotizacion() {
+    const teniaError = !!errorCotizacion;
     setCambiandoCotizacion(false);
     setTasaManual('');
     setErrorCotizacion(null);
+    if (!teniaError) return;
+    setCotizando(true);
+    consultarCotizacionDeFecha(sujetoId, fecha).then((r) => {
+      setCotizacion(r.cotizacion);
+      setErrorCotizacion(r.error ?? null);
+      setCotizando(false);
+    }).catch(() => {
+      setErrorCotizacion('No pudimos consultar la cotización. Probá de nuevo.');
+      setCotizando(false);
+    });
   }
 
   const formularioCotizacionManual = (
@@ -271,11 +290,12 @@ export function FormularioMovimientoManual({
       <div className="campo">
         <label htmlFor="cotizacion-manual-fecha">Cotización manual del {fechaCorta(fecha)}</label>
         <input id="cotizacion-manual-fecha" type="text" inputMode="decimal" placeholder="1200,00" value={tasaManual}
+          disabled={guardandoCotizacion}
           onChange={(e) => {
             setTasaManual(e.target.value);
             if (errorCotizacion) { setErrorCotizacion(null); setClaveCotizacion(crypto.randomUUID()); }
           }}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void guardarCotizacion(); } }} />
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (tasaManual.trim()) void guardarCotizacion(); } }} />
         <p className="ayuda">BNA vendedor, con coma decimal y hasta seis decimales.</p>
       </div>
       <button type="button" className="boton boton--secundario boton--chico"

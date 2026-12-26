@@ -54,7 +54,7 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1280, height: 900 });
   const b = await preparar(page);
-  const dolares = b.porCodigo('1.1.01.02'), ventas = b.porCodigo('4.1.01');
+  const dolares = b.porCodigo('1.1.01.02'), ventas = b.porCodigo('4.1.01'), caja = b.porCodigo('1.1.01.01');
   expect(dolares.moneda).toBe('USD');
 
   await page.goto(`/movimientos?libro=${b.libro_id}`);
@@ -72,6 +72,11 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   await expect(form.locator('.mov-totales-vivos')).toContainText('Debe: —');
   await expect(form.getByRole('button', { name: 'Guardar movimiento', exact: true })).toBeDisabled();
   await capturarAmbos(page, info, 'movimientos-falta-cotizacion');
+
+  // Enter con el campo vacío no hace nada.
+  await form.locator('#cotizacion-manual-fecha').press('Enter');
+  await page.waitForTimeout(300);
+  await expect(form.getByRole('alert').filter({ hasText: 'Ingresá la cotización BNA vendedor' })).toHaveCount(0);
 
   // Un error al guardar la cotización renueva la clave de idempotencia cuando cambia el valor.
   const pedidoCotizacion = (valor: string) => page.waitForRequest((req) =>
@@ -144,6 +149,7 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   });
   const guardandoCotizacion = cambio.getByRole('button', { name: 'Guardar cotización', exact: true }).click();
   await expect(form.getByRole('button', { name: 'Guardando cotización…', exact: true })).toBeDisabled();
+  await expect(cambio.locator('#cotizacion-manual-fecha')).toBeDisabled();
   await expect(form.getByRole('button', { name: 'Guardar movimiento', exact: true })).toBeDisabled();
   await form.locator('#manual-motivo').press('Enter');
   await expect(cambio).toBeVisible();
@@ -152,6 +158,27 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   await page.unroute('**/movimientos**');
   await expect(cotizacion).toContainText('$ 1.040,00');
   await expect(cotizacion).toContainText('= $ 104.000,00');
+  await expect(form.getByRole('button', { name: 'Guardar movimiento', exact: true })).toBeEnabled();
+
+  // Cambiar cotización se cierra si el bloque se oculta (cuenta en pesos o salida frenada).
+  await cotizacion.getByRole('button', { name: 'Cambiar cotización', exact: true }).click();
+  await expect(cambio).toBeVisible();
+  await form.locator('#cuenta-1').selectOption(caja.id);
+  await expect(form.locator('.mov-cotizacion')).toHaveCount(0);
+  await expect(form.getByRole('button', { name: 'Guardar movimiento', exact: true })).toBeEnabled();
+  await form.locator('#cuenta-1').selectOption(dolares.id);
+  await expect(form.locator('.mov-cotizacion')).toContainText('BNA vendedor');
+  await expect(form.getByRole('button', { name: 'Cambiar cotización', exact: true })).toBeVisible();
+  await expect(cambio).toHaveCount(0);
+  await form.locator('.mov-cotizacion').getByRole('button', { name: 'Cambiar cotización', exact: true }).click();
+  await expect(cambio).toBeVisible();
+  await form.locator('#cuenta-2').selectOption(dolares.id);
+  await expect(form.getByRole('alert', { name: 'Salida de dólares no disponible' })).toBeVisible();
+  await expect(form.locator('.mov-cotizacion')).toHaveCount(0);
+  await expect(cambio).toHaveCount(0);
+  await form.locator('#cuenta-2').selectOption(ventas.id);
+  await expect(form.locator('.mov-cotizacion')).toContainText('BNA vendedor');
+  await expect(cambio).toHaveCount(0);
   await expect(form.getByRole('button', { name: 'Guardar movimiento', exact: true })).toBeEnabled();
 
   await form.getByRole('button', { name: 'Guardar movimiento', exact: true }).click();
@@ -365,8 +392,41 @@ test('3 · contador no carga ni cambia la cotización del día; solo la persona 
       headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() },
       data: { sujeto_id: b.sujeto_id, fecha: '2026-11-19', origen: 'manual', valor: '1040,00' },
     });
-    expect(intento.ok()).toBe(false);
+    expect(intento.status(), await intento.text()).toBe(403);
+    expect((await conPostgres((bd) => bd<{ cantidad: number }[]>`
+      select count(*)::int as cantidad from public.cotizaciones
+      where sujeto_id = ${b.sujeto_id} and fecha = '2026-11-19'`))[0].cantidad).toBe(0);
   } finally {
     await paginaContador.context().close();
   }
+});
+
+test('4 · Cancelar tras un error vuelve a consultar la cotización del día', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const b = await preparar(page);
+  const dolares = b.porCodigo('1.1.01.02');
+  const cargarCotizacion = (valor: string) => page.request.post('/app/operaciones/registrar_cotizacion', {
+    headers: { ...b.headers, 'Idempotency-Key': randomUUID() },
+    data: { sujeto_id: b.sujeto_id, fecha: '2026-11-18', origen: 'manual', valor },
+  });
+  expect((await cargarCotizacion('1040,00')).status()).toBe(200);
+  await page.goto(`/movimientos?libro=${b.libro_id}`);
+  const form = page.locator('form.mov-form-manual');
+  await page.getByRole('button', { name: 'Nuevo movimiento manual', exact: true }).click();
+  await form.locator('#manual-fecha').fill('2026-11-18');
+  await form.locator('#cuenta-1').selectOption(dolares.id);
+  await form.locator('#debe-1').fill('100,00');
+  const cotizacion = form.locator('.mov-cotizacion');
+  await expect(cotizacion).toContainText('= $ 104.000,00');
+  await cotizacion.getByRole('button', { name: 'Cambiar cotización', exact: true }).click();
+  const cambio = cotizacion.locator('[aria-label="Cambiar cotización del día"]');
+  await cambio.locator('#cotizacion-manual-fecha').fill('sin-valor');
+  await cambio.getByRole('button', { name: 'Guardar cotización', exact: true }).click();
+  await expect(form.getByRole('alert').filter({ hasText: 'Ingresá la cotización BNA vendedor' })).toBeVisible();
+  expect((await cargarCotizacion('1075,00')).status()).toBe(200);
+  await cambio.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await expect(cotizacion).toContainText('$ 1.075,00');
+  await expect(cotizacion).toContainText('= $ 107.500,00');
+  await expect(cambio).toHaveCount(0);
 });
