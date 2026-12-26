@@ -27,8 +27,11 @@ begin
     where s.id = p_sujeto for update of c;
   perform finperz_privado.exigir_dueno_del_contribuyente(v_contribuyente);
 
-  select * into strict v_primera from public.condiciones_fiscales
+  select * into v_primera from public.condiciones_fiscales
     where contribuyente_id = v_contribuyente order by desde limit 1;
+  if not found then
+    raise sqlstate 'FZ409' using message = 'Todavía no hay una condición fiscal cargada para este negocio: cargá primero los datos fiscales.';
+  end if;
   if v_primera.desde is distinct from p_primera_desde then
     raise sqlstate 'FZ409' using constraint = 'historia_fiscal_cambiada',
       message = 'Tu historia fiscal cambió. Revisala de nuevo.';
@@ -44,6 +47,9 @@ begin
   end if;
   if length(coalesce(v_categoria, '')) > 40 then
     raise sqlstate 'FZ400' using message = 'categoria: indicá una categoría de hasta 40 caracteres.';
+  end if;
+  if v_condicion <> 'monotributo' and v_categoria is not null then
+    raise sqlstate 'FZ400' using message = 'categoria: la categoría es solo para Monotributo.';
   end if;
   if v_condicion = 'monotributo' and (v_categoria is null or v_categoria !~ '^[A-K]$') then
     raise sqlstate 'FZ400' using message = 'categoria: elegí la categoría del monotributo, de la A a la K.';
@@ -81,8 +87,8 @@ $q$ || c_ancla);
 end;
 $parche$;
 
--- 3. Freno del adelanto: si cualquier día del rango [fecha nueva, inicio actual) cae en una vigencia
--- responsable inscripto, no se permite hasta que exista el IVA. "hasta" es exclusivo.
+-- 3. Freno del adelanto: en el rango [fecha nueva, inicio actual), y en la única condición que la
+-- confirmación correría hacia atrás, toda condición que no sea Monotributo o Exento frena. "hasta" es exclusivo.
 do $parche$
 declare
   v_def text := pg_get_functiondef('finperz_privado.revisar_cambio_inicio(public.libros,jsonb,jsonb)'::regprocedure);
@@ -91,18 +97,46 @@ declare
         'La nueva fecha de inicio tiene que ser anterior al inicio actual (%s).', to_char(p_libro.fecha_arranque, 'DD/MM/YYYY')));
     end if;$q$;
   c_nuevo constant text := c_ancla || $q$
-    if v_fecha < p_libro.fecha_arranque and v_sujeto.contribuyente_id is not null and exists (
-      select 1 from public.condiciones_fiscales f
-      where f.contribuyente_id = v_sujeto.contribuyente_id and f.condicion = 'responsable_inscripto'
-        and f.desde < p_libro.fecha_arranque and coalesce(f.hasta, 'infinity'::date) > v_fecha
-    ) then
-      bloqueos := bloqueos || jsonb_build_object('codigo', 'inicio_responsable_inscripto',
-        'mensaje', 'No se puede adelantar el inicio: en alguno de los días que sumás eras Responsable Inscripto y el sistema todavía no lleva el IVA.');
+    if v_fecha < p_libro.fecha_arranque and v_sujeto.contribuyente_id is not null then
+      bloqueos := bloqueos || coalesce((
+        select jsonb_agg(jsonb_build_object('codigo', c.codigo, 'mensaje', c.mensaje) order by c.codigo)
+        from (
+          select distinct
+            case when f.condicion = 'responsable_inscripto' then 'inicio_responsable_inscripto'
+              else 'condicion_fiscal_no_reconocida' end as codigo,
+            case when f.condicion = 'responsable_inscripto'
+              then 'No se puede adelantar el inicio: en alguno de los días que sumás eras Responsable Inscripto y el sistema todavía no lleva el IVA.'
+              else 'No se puede adelantar el inicio: en alguno de los días que sumás hay una condición fiscal que el sistema no reconoce.' end as mensaje
+          from public.condiciones_fiscales f
+          where f.contribuyente_id = v_sujeto.contribuyente_id
+            and f.condicion not in ('monotributo', 'exento')
+            and (
+              (f.desde < p_libro.fecha_arranque and coalesce(f.hasta, 'infinity'::date) > v_fecha)
+              or (p_datos->'confirma_condicion_desde_arranque' = 'true'::jsonb and f.hasta is null and f.desde > v_fecha
+                and not exists (select 1 from public.condiciones_fiscales o where o.contribuyente_id = f.contribuyente_id and o.desde < f.desde))
+            )
+        ) c
+      ), '[]'::jsonb);
     end if;$q$;
 begin
   if length(v_def) - length(replace(v_def, c_ancla, '')) <> length(c_ancla) then
     raise exception 'Falta el ancla única del control de fecha en revisar_cambio_inicio';
   end if;
   execute replace(v_def, c_ancla, c_nuevo);
+end;
+$parche$;
+
+-- 4. Bloqueo del contribuyente antes de leer su historia fiscal, después del libro: orden libro → contribuyente.
+do $parche$
+declare
+  v_def text := pg_get_functiondef('finperz_privado.adelantar_fecha_arranque(uuid,jsonb,text)'::regprocedure);
+  c_ancla constant text := $q$  if not public.es_dueno(v_libro.sujeto_id) then raise insufficient_privilege; end if;$q$;
+begin
+  if length(v_def) - length(replace(v_def, c_ancla, '')) <> length(c_ancla) then
+    raise exception 'Falta el ancla única del bloqueo del contribuyente en adelantar_fecha_arranque';
+  end if;
+  execute replace(v_def, c_ancla, c_ancla || $q$
+  perform 1 from public.contribuyentes c join public.sujetos s on s.contribuyente_id = c.id
+    where s.id = v_libro.sujeto_id for update of c;$q$);
 end;
 $parche$;

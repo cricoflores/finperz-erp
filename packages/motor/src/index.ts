@@ -667,6 +667,9 @@ const datosComando = {
     sujeto_id: identificador,
     primera_desde: z.iso.date(),
   }).superRefine((datos, ctx) => {
+    if (datos.condicion !== 'monotributo' && datos.categoria !== null) {
+      ctx.addIssue({ code: 'custom', path: ['categoria'], message: 'la categoría es solo para Monotributo.' });
+    }
     if (datos.condicion === 'monotributo' && (datos.categoria === null || !/^[A-K]$/.test(datos.categoria))) {
       ctx.addIssue({ code: 'custom', path: ['categoria'], message: 'elegí la categoría del monotributo, de la A a la K.' });
     }
@@ -734,7 +737,8 @@ function traducirErrorDb(
   if (restriccion === 'asientos_apertura_unica') throw new ErrorOperacion('conflicto', mensaje);
   if (codigo === 'P0002') {
     if (comando === 'aprobar_cierre') throw new ErrorOperacion('no_encontrado', 'No se encontró el pedido de cierre.');
-    if (comando === 'completar_datos_fiscales' || comando === 'guardar_estructura' || comando === 'responder_negocio') {
+    if (comando === 'completar_datos_fiscales' || comando === 'guardar_estructura' || comando === 'responder_negocio'
+      || comando === 'cargar_condicion_fiscal_anterior') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el negocio.');
     }
     if (comando === 'registrar_asiento') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
@@ -744,7 +748,6 @@ function traducirErrorDb(
       || comando === 'cambiar_llave_ia' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro' || comando === 'adelantar_fecha_arranque'
       || comando === 'corregir_descalce_espejo'
       || comando === 'fijar_fecha_arranque' || comando === 'importar_productos_fudo'
-      || comando === 'cargar_condicion_fiscal_anterior'
       || comando === 'costear_venta_fudo' || comando === 'importar_ventas_mp' || comando === 'fijar_tolerancia_desvio_mp'
       || comando === 'guardar_tablero_inicio' || comando === 'guardar_menu_empresa'
       || comando === 'guardar_y_confirmar_lote_planilla'
