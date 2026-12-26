@@ -4,6 +4,13 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.15 — 26/12/2026
+
+Botones principales de «Mis finanzas» en color, como en el resto de la app (ficha #407, PR #418).
+
+### Mis finanzas
+- Los botones principales de «Mis finanzas» se ven en color, como en el resto de la app.
+
 ## 0.0.14 — 25/12/2026
 
 Efectivo en otras monedas en dólares: carga manual con cotización, salida frenada, moneda visible y avisos (fichas #371, #380 y #381, PR #410).
