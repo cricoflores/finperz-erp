@@ -3,15 +3,17 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
-import { consultarAlcanceDiasFudo, consultarFrenosFudo, consultarVentasDiaFudo } from '../../packages/motor/src/index';
+import { consultarAlcanceDiasFudo, consultarFrenosFudo, consultarPropinasFudo, consultarVentasDiaFudo, ejecutarComando } from '../../packages/motor/src/index';
 import { comoUsuarioSQL, entrar, liberarMotor, prepararMotor, type Sesion } from './entorno';
 
 type Tx = TransaccionPrueba;
 type Venta = { dia: number; mes?: string; medio: string; importe?: string; propina?: string; id: string; anula?: boolean; revision?: boolean; hora?: string };
 let titular: Sesion;
 let ajeno: Sesion;
+let tercero: Sesion;
 let libro: string;
 let libroAjeno: string;
+let otroLibro: string;
 const fecha = (dia: number, mes = '2026-11') => `${mes}-${String(dia).padStart(2, '0')}`;
 const actor = (id: string) => ({ id, contexto: { actor_tipo: 'persona', canal: 'app' }, confirmarSegundoFactor: async () => {} } as const);
 const comando = async (tx: Tx, operacion: string, datos: object) => (await tx<{ respuesta: Record<string, unknown> }[]>`
@@ -56,6 +58,7 @@ beforeAll(async () => {
   await prepararMotor();
   titular = await entrar(`titular-369-${randomUUID()}@example.com`, true);
   ajeno = await entrar(`ajeno-369-${randomUUID()}@example.com`, true);
+  tercero = await entrar(`tercero-369-${randomUUID()}@example.com`, true);
   await conPostgres((bd) => bd.begin(async (tx) => {
     libro = await preparar(tx, titular.id);
     await importar(tx, libro, [
@@ -70,6 +73,11 @@ beforeAll(async () => {
     ]);
     await reporteMp(tx, libro, 5, '50000');
     await reporteMp(tx, libro, 6, '10000');
+    otroLibro = await preparar(tx, tercero.id);
+    await importar(tx, otroLibro, [
+      { dia: 5, medio: 'QR', id: 'EN-GRUPO', propina: '700' }, { dia: 5, medio: 'QR', id: 'ANULADA-PROPINA', propina: '200', anula: true },
+      { dia: 6, medio: 'QR', id: 'REVISION-PROPINA', propina: '100', revision: true }, { dia: 3, mes: '2026-12', medio: 'QR', id: 'OTRO-MES', propina: '400' },
+    ]);
     libroAjeno = await preparar(tx, ajeno.id);
     await importar(tx, libroAjeno, [{ dia: 5, medio: 'QR', id: 'AJENA', propina: '900' }]);
   }));
@@ -109,7 +117,9 @@ test('3: el desvío trae lo comparado, las otras ventas y las que están en revi
   // Lo que se muestra cierra: la diferencia es lo cobrado menos lo vendido, con las ventas en revisión adentro.
   expect(cinco[0].total_fudo_centavos).toBe('22500');
   expect(cinco[0].diferencia_centavos.replace('-', '')).toBe('27500');
-  expect(propinas).toEqual({ por_revisar: 54, informadas: 1 });
+  expect([propinas.grupo.length, propinas.grupo_centavos, propinas.aparte]).toEqual([54, '6000', []]);
+  expect(propinas.grupo[0]).toMatchObject({ venta: 'TARDE', fecha: fecha(5), hora: 21, medio: 'QR', propina_centavos: '700' });
+  expect(propinas.informadas).toEqual([{ medio: 'Efectivo', cantidad: 1, propinas_centavos: '300' }]);
 });
 
 test('4: otra persona no lee el día ni lo frenado, y cada libro muestra solo lo suyo', async () => {
@@ -117,10 +127,26 @@ test('4: otra persona no lee el día ni lo frenado, y cada libro muestra solo lo
   await expect(consultarFrenosFudo(actor(ajeno.id), libro, '2026-11')).rejects.toMatchObject({ codigo: 'no_encontrado' });
   const propio = await consultarVentasDiaFudo(actor(ajeno.id), libroAjeno, fecha(5));
   expect(propio.ventas.map((v) => v.venta)).toEqual(['AJENA']);
-  expect((await consultarFrenosFudo(actor(ajeno.id), libroAjeno, '2026-11')).propinas).toEqual({ por_revisar: 1, informadas: 0 });
+  const { propinas } = await consultarFrenosFudo(actor(ajeno.id), libroAjeno, '2026-11');
+  expect(propinas).toMatchObject({ grupo: [{ venta: 'AJENA' }], grupo_centavos: '900', aparte: [], informadas: [] });
 });
 
-test('5: con más de 500 ventas con propina se cuentan todas, en más de una tanda', async () => {
+test('5: el grupo es solo del mes pedido y la propina de una anulación o de una venta en revisión queda aparte', async () => {
+  const mes = async () => (await consultarFrenosFudo(actor(tercero.id), otroLibro, '2026-11')).propinas;
+  const { grupo, aparte, informadas } = await mes();
+  expect(grupo.map((p) => p.venta)).toEqual(['EN-GRUPO']);
+  expect(aparte.map((p) => p.venta).sort()).toEqual(['ANULADA-PROPINA', 'REVISION-PROPINA']);
+  expect(aparte.find((p) => p.venta === 'ANULADA-PROPINA')?.propina_centavos, 'La de una anulación lleva su mismo signo.').toMatch(/^-/);
+  expect(informadas).toEqual([]);
+  expect((await consultarFrenosFudo(actor(tercero.id), otroLibro, '2026-12')).propinas.grupo.map((p) => p.venta)).toEqual(['OTRO-MES']);
+  // Responder «sí» la saca del grupo; las de aparte y las del otro mes siguen.
+  const { huella } = await consultarPropinasFudo(actor(tercero.id), otroLibro, [grupo[0].id]);
+  await ejecutarComando(actor(tercero.id), 'resolver_propinas_mp', randomUUID(), { libro_id: otroLibro, ventas: [grupo[0].id], respuesta: 'si', huella_esperada: huella });
+  const despues = await mes();
+  expect([despues.grupo.length, despues.grupo_centavos, despues.aparte.length]).toEqual([0, '0', 2]);
+});
+
+test('6: con más de 500 ventas con propina se cuentan todas, en más de una tanda', async () => {
   await conPostgres((bd) => bd.begin(async (tx) => {
     await comoUsuarioSQL(tx, titular.id, { actor_tipo: 'persona', canal: 'api' });
     await importar(tx, libro, [
@@ -128,6 +154,8 @@ test('5: con más de 500 ventas con propina se cuentan todas, en más de una tan
       { dia: 3, mes: '2026-12', medio: 'Efectivo', id: 'TANDA-EFECTIVO', propina: '100' },
     ]);
   }));
-  expect((await consultarFrenosFudo(actor(titular.id), libro, '2026-12')).propinas).toEqual({ por_revisar: 501, informadas: 1 });
+  const { propinas } = await consultarFrenosFudo(actor(titular.id), libro, '2026-12');
+  expect([propinas.grupo.length, propinas.grupo_centavos, propinas.aparte.length]).toEqual([501, '50100', 0]);
+  expect(propinas.informadas).toEqual([{ medio: 'Efectivo', cantidad: 1, propinas_centavos: '100' }]);
   expect(await consultarVentasDiaFudo(actor(titular.id), libro, fecha(3, '2026-12'))).toMatchObject({ total: 502, por_resolver: 501 });
 }, 30_000);

@@ -3703,7 +3703,7 @@ export function consultarPropinasFudoQueFrenan(usuario: ActorOperacion, libro: s
 // Una venta de Fudo como se muestra: el signo, la hora guardada (Fudo trae solo la hora) y si la propina frena, siempre desde la base.
 const ventasFudoPendientes = (libro: string, desde: string, hasta: ReturnType<typeof sql>) => sql`
   ventas as materialized (
-    select p.id, p.fecha, p.linea, p.fudo_venta_id, coalesce(p.requiere_ia, false) as en_revision, m.nombre as medio,
+    select p.id, p.fecha, p.linea, p.fudo_venta_id, coalesce(p.requiere_ia, false) as en_revision, m.nombre as medio, m.estado as medio_estado,
       case when m.tipo_destino = 'cuenta' then m.cuenta_id end as cuenta_id,
       m.tipo_destino = 'cuenta_corriente_clientes' and p.cliente_cuenta_id is null as falta_cliente,
       case when p.fudo_tipo = 'anulacion' or p.sentido = 'salida' then -p.importe else p.importe end as neto,
@@ -3750,18 +3750,26 @@ export function consultarVentasDiaFudo(usuario: ActorOperacion, libro: string, f
   }).catch(errorDeLote);
 }
 
+export type PropinaFudo = { id: string; fecha: string; hora: number | null; venta: string | null; medio: string | null; propina_centavos: string };
 export type FrenosFudo = {
   desvios: { fecha: string; billetera_id: string; billetera: string; canal: 'mp' | 'delivery'; diferencia_centavos: string; posible_cruce: boolean;
     total_fudo_centavos: string; total_mp_centavos: string; otras_centavos: string; en_revision: number; en_revision_centavos: string }[];
-  propinas: { por_revisar: number; informadas: number };
+  propinas: { grupo: PropinaFudo[]; grupo_centavos: string; aparte: PropinaFudo[];
+    informadas: { medio: string; cantidad: number; propinas_centavos: string }[] };
 };
 
-/** Lo que frena los días de Fudo del mes: cada desvío con sus importes (y las ventas en revisión que incluye) y cuántas propinas hay. */
+/** Lo que frena los días de Fudo del mes: cada desvío con sus importes (y las ventas en revisión que incluye) y las propinas por destino. */
 export function consultarFrenosFudo(usuario: ActorOperacion, libro: string, mes: string): Promise<FrenosFudo> {
   const libroId = validar(identificador, libro, 'libro_id');
   const primero = `${validar(mesContable, mes, 'mes')}-01`;
+  const propinas = (de: ReturnType<typeof sql>) => sql`(select coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'fecha', v.fecha, 'hora', v.hora,
+    'venta', v.fudo_venta_id, 'medio', v.medio, 'propina_centavos', (case when v.neto < 0 then -v.propina else v.propina end)::text) order by v.fecha, v.hora nulls last, v.linea, v.id), '[]')
+    from ventas v where v.id in (${de}))`;
   return comoUsuario(usuario, async (tx) => (await sql<{ frenos: FrenosFudo }>`
     with ${ventasFudoPendientes(libroId, primero, sql`${primero}::date + interval '1 month'`)},
+    en_grupo as materialized (
+      select (v->>'id')::uuid as id from jsonb_array_elements(public.consultar_propinas_fudo(${libroId}::uuid)->'ventas') v
+    ),
     billeteras as (
       select id, cuenta_acreditar_id as cuenta_id from public.billeteras_mp where libro_id = ${libroId}::uuid
       union all select id, id from public.cuentas where libro_id = ${libroId}::uuid and rol = 'mp_delivery_a_acreditar'
@@ -3782,8 +3790,13 @@ export function consultarFrenosFudo(usuario: ActorOperacion, libro: string, mes:
         from desvios d cross join lateral (
           select count(*) as cantidad, coalesce(sum(v.neto), 0) as total from ventas v join billeteras b on b.cuenta_id = v.cuenta_id
           where v.fecha = d.fecha::date and v.en_revision and b.id = (d.desvio->>'billetera_id')::uuid) r),
-      'propinas', (select jsonb_build_object('por_revisar', count(*) filter (where v.id in (select id from frenan)),
-          'informadas', count(*) filter (where v.id not in (select id from frenan))) from ventas v where v.propina > 0 and not v.revisada)) as frenos
+      'propinas', jsonb_build_object('grupo', ${propinas(sql`select id from en_grupo`)},
+        'grupo_centavos', (select coalesce(sum(v.propina), 0)::text from ventas v where v.id in (select id from en_grupo)),
+        'aparte', ${propinas(sql`select id from frenan except select id from en_grupo`)},
+        'informadas', (select coalesce(jsonb_agg(to_jsonb(i) order by i.medio), '[]') from (
+          select v.medio, count(*) as cantidad, sum(v.propina)::text as propinas_centavos from ventas v
+          where v.propina > 0 and not v.revisada and not v.en_revision and v.medio_estado = 'asignado' and v.id not in (select id from frenan)
+          group by v.medio) i))) as frenos
   `.execute(tx)).rows[0].frenos).catch(errorDeLote);
 }
 
