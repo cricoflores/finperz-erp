@@ -268,7 +268,7 @@ test('4 · apertura negativa anterior a #372: muestra 30.000 → 100.000 con la 
   await falsoSinProteccion(async (tx) => {
     const m = await conAperturaNegativa(tx);
     const cargarStock = (sp: Bd) => pedir(sp, base, 'guardar_stock_inicial', { libro_id: base.libro, modo: 'total', total_centavos: $(35_000) });
-    await expect(tx.savepoint(cargarStock)).rejects.toMatchObject({ constraint_name: 'espejo_descalzado' });
+    await expect(tx.savepoint(cargarStock)).rejects.toMatchObject({ constraint_name: 'espejo_pendiente_confirmar' });
     const patrimonio = await saldo(tx, m.patrimonio);
     const vista = await ver(tx, base);
     expect(vista.cuentas).toMatchObject([{ antes_centavos: $(30_000), despues_centavos: $(100_000), fecha: '2026-09-20', causa: 'B', se_puede_corregir: true }]);
@@ -395,7 +395,7 @@ test('6 bis · si entre mirar y confirmar se reemplaza la apertura por otra con 
     await cerrarMes(tx, base, m.libro, '2026-09-01');
     const vista = await ver(tx, base);
     await comoAntes(tx, [
-      ['finperz_privado.revisar_espejo(uuid,text[])', 'bool_or(e.saldo <> e.esperado and', 'bool_or(false and'],
+      ['finperz_privado.revisar_espejo(uuid,text[])', 'bool_or(e.saldo <> e.esperado)', 'false'],
       ['finperz_privado.ajustar_mis_finanzas(uuid,text[],text,text)', 'v_dif := v_espejo.esperado - v_espejo.saldo;', 'v_dif := 0;'],
       [VERIFICAR, 'if v_espejo.saldo <> v_espejo.esperado then', 'if false then'],
     ], () => pedir(tx, base, 'adelantar_fecha_arranque', { libro_id: base.libro, ...con384, fecha_arranque: '2026-09-15', stock: { modo: 'despues' } }));

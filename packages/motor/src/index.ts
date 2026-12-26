@@ -713,7 +713,9 @@ function traducirErrorDb(
   }
   if (codigo === '42501') throw new ErrorOperacion('prohibido', 'No tenés permiso para esta operación.');
   if (codigo === 'FZ400') throw new ErrorOperacion('entrada', mensaje);
-  if (codigo === 'FZ409') throw new ErrorOperacion('conflicto', mensaje);
+  if (codigo === 'FZ409') {
+    throw new ErrorOperacion('conflicto', mensaje, undefined, undefined, restriccion === 'espejo_pendiente_confirmar' || undefined);
+  }
   if (restriccion === 'periodos_advertencia_con_motivo') {
     throw new ErrorOperacion('conflicto', 'Hay un control con advertencia. Aceptá la diferencia con un motivo para cerrar.');
   }
