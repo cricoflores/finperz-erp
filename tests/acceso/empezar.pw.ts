@@ -183,6 +183,7 @@ test('3 · Paso 3: a mi nombre, monotributo D, venta de bienes y "Persona B" que
   await hastaElPaso(page, 'negocio');
   await expect(page.getByText('Paso 3 de 7')).toBeVisible();
   await elegir(page, '¿Llevás tu negocio?', 'Sí');
+  await elegir(page, '¿Tu negocio maneja propinas?', 'Sí');
   await elegir(page, '¿Qué tipo de negocio es?', 'Gastronomía');
   await page.getByLabel('¿Cómo se llama?').fill('Café Ejemplo');
   await elegir(page, '¿Cómo está armado tu negocio?', 'A mi nombre');
@@ -225,6 +226,7 @@ test('3 · Paso 3: a mi nombre, monotributo D, venta de bienes y "Persona B" que
 test('3 · Paso 3: con prefijo 30 a mi nombre el servidor rechaza y dice por qué', async ({ page }) => {
   await hastaElPaso(page, 'negocio');
   await elegir(page, '¿Llevás tu negocio?', 'Sí');
+  await elegir(page, '¿Tu negocio maneja propinas?', 'Sí');
   await elegir(page, '¿Qué tipo de negocio es?', 'Gastronomía');
   await page.getByLabel('¿Cómo se llama?').fill('Café Ejemplo');
   await elegir(page, '¿Cómo está armado tu negocio?', 'A mi nombre');
@@ -245,6 +247,7 @@ test('3 · Paso 3: con prefijo 30 a mi nombre el servidor rechaza y dice por qu�
 test('3 · Paso 3: SRL con socios al 60 % y 30 % se rechaza y dice cuánto falta; con 40 % pasa; no se ofrece monotributo', async ({ page }) => {
   await hastaElPaso(page, 'negocio');
   await elegir(page, '¿Llevás tu negocio?', 'Sí');
+  await elegir(page, '¿Tu negocio maneja propinas?', 'Sí');
   await elegir(page, '¿Qué tipo de negocio es?', 'Gastronomía');
   await page.getByLabel('¿Cómo se llama?').fill('Panadería Ejemplo');
   await elegir(page, '¿Cómo está armado tu negocio?', 'Sociedad');
@@ -282,6 +285,7 @@ test('3 · Paso 3: SRL con socios al 60 % y 30 % se rechaza y dice cuánto falta
 test('3 · Paso 3: una SA con un solo socio se rechaza y una SAU con uno pasa', async ({ page }) => {
   await hastaElPaso(page, 'negocio');
   await elegir(page, '¿Llevás tu negocio?', 'Sí');
+  await elegir(page, '¿Tu negocio maneja propinas?', 'Sí');
   await elegir(page, '¿Qué tipo de negocio es?', 'Gastronomía');
   await page.getByLabel('¿Cómo se llama?').fill('Panadería Ejemplo');
   await elegir(page, '¿Cómo está armado tu negocio?', 'Sociedad');
@@ -303,6 +307,7 @@ test('3 · Paso 3: una SA con un solo socio se rechaza y una SAU con uno pasa', 
 test('3 · Paso 3: Comercio avisa del plan de gastronomía, y "Después" deja seguir con el pendiente de datos fiscales', async ({ page }) => {
   await hastaElPaso(page, 'negocio');
   await elegir(page, '¿Llevás tu negocio?', 'Sí');
+  await elegir(page, '¿Tu negocio maneja propinas?', 'Sí');
   await elegir(page, '¿Qué tipo de negocio es?', 'Comercio');
   await expect(page.getByText(/Por ahora el plan modelo es de gastronomía/)).toBeVisible();
   await page.getByLabel('¿Cómo se llama?').fill('Almacén Ejemplo');
@@ -320,6 +325,7 @@ test('3 · Paso 3: Comercio avisa del plan de gastronomía, y "Después" deja se
 test('3 · Paso 3: responsable inscripto guarda el dato y avisa que el modelo con IVA no está disponible', async ({ page }) => {
   await hastaElPaso(page, 'negocio');
   await elegir(page, '¿Llevás tu negocio?', 'Sí');
+  await elegir(page, '¿Tu negocio maneja propinas?', 'Sí');
   await elegir(page, '¿Qué tipo de negocio es?', 'Gastronomía');
   await page.getByLabel('¿Cómo se llama?').fill('Café Ejemplo');
   await elegir(page, '¿Cómo está armado tu negocio?', 'A mi nombre');
@@ -384,6 +390,7 @@ test('8 · Sin sesión, el recorrido manda a entrar', async ({ page }) => {
 test('133 · cada forma pregunta por socios y la pantalla muestra los mismos rechazos que el motor', async ({ page }) => {
   await hastaElPaso(page, 'negocio');
   await elegir(page, '¿Llevás tu negocio?', 'Sí');
+  await elegir(page, '¿Tu negocio maneja propinas?', 'Sí');
   await elegir(page, '¿Qué tipo de negocio es?', 'Gastronomía');
   await page.getByLabel('¿Cómo se llama?').fill('Café Inventado');
   await elegir(page, '¿Querés cargar tus datos fiscales ahora?', 'Después');
@@ -421,6 +428,7 @@ test('133 · cada forma pregunta por socios y la pantalla muestra los mismos rec
 test('133 · ofrece pasar las personas que retiran a socios al cambiar a De hecho', async ({ page }, info) => {
   await hastaElPaso(page, 'negocio');
   await elegir(page, '¿Llevás tu negocio?', 'Sí');
+  await elegir(page, '¿Tu negocio maneja propinas?', 'Sí');
   await elegir(page, '¿Qué tipo de negocio es?', 'Gastronomía');
   await page.getByLabel('¿Cómo se llama?').fill('Kiosco Inventado');
   await elegir(page, '¿Cómo está armado tu negocio?', 'A mi nombre');

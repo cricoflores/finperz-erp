@@ -1,4 +1,4 @@
-import { consultarApertura, consultarCotizacionApertura, consultarSujeto, ErrorOperacion, listarCuentas } from '@finperz/motor';
+import { consultarApertura, consultarCotizacionApertura, consultarPropinasLibro, consultarSujeto, ErrorOperacion, listarCuentas } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Disposicion } from '../../disposicion';
@@ -93,18 +93,21 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
   let sujeto: VistaSujeto;
   let apertura: VistaApertura;
   let plan: CuentaPlan[];
+  let propinasActivadas = true;
 
   try {
     sujeto = (await consultarSujeto(persona, sujetoId, null)) as unknown as VistaSujeto;
     rutaVolver = sujeto.tipo_negocio === 'servicios' ? rutaMapa : rutaStock;
     const libroId = sujeto.libros[0]?.id;
     if (!libroId) throw new ErrorOperacion('no_encontrado', 'No encontramos el libro de este negocio.');
-    const [vistaApertura, cuentas] = await Promise.all([
+    const [vistaApertura, cuentas, propinas] = await Promise.all([
       consultarApertura(persona, libroId) as Promise<VistaApertura>,
       listarCuentas(persona, libroId) as Promise<CuentaPlan[]>,
+      consultarPropinasLibro(persona, libroId),
     ]);
     apertura = vistaApertura;
     plan = cuentas;
+    propinasActivadas = propinas.activadas;
   } catch (error) {
     if (error instanceof ErrorOperacion && error.codigo === 'sin_sesion') redirect('/entrar');
     const mensaje = error instanceof ErrorOperacion ? error.message : 'No pudimos cargar los datos del primer día.';
@@ -219,7 +222,7 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
   }
   const cuentasExtra: CuentaExtraOpcion[] = plan
     .filter((c) => c.imputable && c.activa && (c.tipo === 'activo' || c.tipo === 'pasivo')
-      && c.rol !== 'mercaderias'
+      && c.rol !== 'mercaderias' && (propinasActivadas || c.rol !== 'propinas')
       && !codigosEnFilas.has(c.codigo) && !padresConSubcuentasNuevas.has(c.codigo))
     .map((c) => ({
       codigo: c.codigo,

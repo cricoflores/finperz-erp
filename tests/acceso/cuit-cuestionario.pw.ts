@@ -65,6 +65,7 @@ test('R0-133 · Campo CUIT: negocio, socio, empresa y datos fiscales (formato, p
   // === 1. Pantalla de negocio + socio ===
   await prepararPasoNegocio(page);
   await elegir(page, '¿Llevás tu negocio?', 'Sí');
+  await elegir(page, '¿Tu negocio maneja propinas?', 'Sí');
   await elegir(page, '¿Qué tipo de negocio es?', 'Gastronomía');
   await page.getByLabel('¿Cómo se llama?').fill('Café Ejemplo');
 
