@@ -620,14 +620,26 @@ test('rescate · lo descartado viejo y la propina confirmada revertida vuelven a
   expect(vistaVieja.elegibles).toEqual([]);
   expect(vistaVieja.fuera.some((f) => f.movimiento_id === movId)).toBe(false);
 
-  // Propina confirmada y revertida a mano.
+  // Propina confirmada: #384-B frena la reversa común; el rescate histórico se prueba simulando una reversa anterior.
   const m = await crearLibro();
   const conf = await crearUna(m, 'rev', 10);
   const confirma = await conEstado(confirmarUna(m, conf.propuesta!.id), 201);
   const asiento = confirma.asientos[0].asiento_id as string;
-  await conEstado(revertir(solicitud(m.persona.token, `/asientos/${asiento}/reversa`, 'POST', {
+  const freno = await revertir(solicitud(m.persona.token, `/asientos/${asiento}/reversa`, 'POST', {
     motivo: 'Reversa de prueba', fecha: '2026-11-20',
-  }), contexto(asiento)), 201);
+  }), contexto(asiento));
+  expect(freno.status).toBe(409);
+  expect(await freno.text()).toContain('Este asiento de Mercado Pago no se revierte aparte: usá Corregir.');
+  expect(await leer(m, 'p-rev')).toMatchObject({ estado_r1: 'confirmada_propina', propuesta_id: conf.propuesta!.id, aviso: null });
+  // Estado histórico anterior a #384-B: la reversa ya existente deja el movimiento en Revisar con aviso.
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await tx`alter table public.asientos disable trigger asientos_frenar_reversa_propina`;
+    await enSql(tx as unknown as TransaccionPrueba, m, 'revertir_asiento', {
+      asiento_id: asiento, fecha: '2026-11-20', motivo: 'Reversa histórica inventada',
+    });
+    await tx`set constraints all immediate`;
+    await tx`alter table public.asientos enable trigger asientos_frenar_reversa_propina`;
+  }));
   const revertida = await leer(m, 'p-rev');
   expect(revertida).toMatchObject({
     condicion: 'revisar', propuesta_id: null, venta_pasarela_id: null, estado_r1: 'para_r2', aviso: AVISO_RESCATE,
@@ -649,6 +661,7 @@ test('rescate · lo descartado viejo y la propina confirmada revertida vuelven a
   const c2 = await crearUna(r, 'rev-ctrl', 10);
   const asiento2 = (await conEstado(confirmarUna(r, c2.propuesta!.id), 201)).asientos[0].asiento_id as string;
   await enTransaccionDePrueba(async (tx) => {
+    await tx`alter table public.asientos disable trigger asientos_frenar_reversa_propina`;
     await tx`alter table public.asientos disable trigger asientos_rescatan_propina_revertida`;
     await enSql(tx, r, 'revertir_asiento', { asiento_id: asiento2, fecha: '2026-11-20', motivo: 'Control negativo' });
     const [m2] = await tx<{ estado_r1: string; condicion: string; aviso: string | null }[]>`
