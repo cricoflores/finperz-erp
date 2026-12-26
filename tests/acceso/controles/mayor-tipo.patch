@@ -1,56 +1,56 @@
 --- a/apps/web/app/mayor/page.tsx
 +++ b/apps/web/app/mayor/page.tsx
-@@ -139,7 +139,7 @@
-               <div className="tarjeta">
+@@ -177,7 +177,7 @@
                  <p className="etiqueta">/ Saldo anterior :</p>
                  <p className="mov-kpi monto">
--                  <SaldoMayor centavos={mayor.saldo_inicial_centavos} naturaleza={mayor.cuenta.naturaleza} moneda={moneda} />
-+                  <SaldoMayor centavos={mayor.saldo_inicial_centavos} naturaleza={mayor.cuenta.tipo === 'activo' || mayor.cuenta.tipo === 'egreso' ? 'deudora' : 'acreedora'} moneda={moneda} />
+                   <SaldoMayor centavos={mayor.saldo_inicial_centavos} pesos={mayor.saldo_inicial_pesos_centavos}
+-                    naturaleza={mayor.cuenta.naturaleza} moneda={moneda} mostrarPesos={mostrarPesos} />
++                    naturaleza={mayor.cuenta.tipo === 'activo' || mayor.cuenta.tipo === 'egreso' ? 'deudora' : 'acreedora'} moneda={moneda} mostrarPesos={mostrarPesos} />
                  </p>
                </div>
                <div className="tarjeta">
-@@ -157,7 +157,7 @@
-               <div className="tarjeta">
+@@ -198,7 +198,7 @@
                  <p className="etiqueta">/ Saldo al cierre :</p>
                  <p className="mov-kpi monto">
--                  <SaldoMayor centavos={mayor.saldo_final_centavos} naturaleza={mayor.cuenta.naturaleza} moneda={moneda} />
-+                  <SaldoMayor centavos={mayor.saldo_final_centavos} naturaleza={mayor.cuenta.tipo === 'activo' || mayor.cuenta.tipo === 'egreso' ? 'deudora' : 'acreedora'} moneda={moneda} />
+                   <SaldoMayor centavos={mayor.saldo_final_centavos} pesos={mayor.saldo_final_pesos_centavos}
+-                    naturaleza={mayor.cuenta.naturaleza} moneda={moneda} mostrarPesos={mostrarPesos} />
++                    naturaleza={mayor.cuenta.tipo === 'activo' || mayor.cuenta.tipo === 'egreso' ? 'deudora' : 'acreedora'} moneda={moneda} mostrarPesos={mostrarPesos} />
                  </p>
                </div>
              </section>
-@@ -168,7 +168,7 @@
-                 <p className="ayuda">
+@@ -210,7 +210,7 @@
                    Esta cuenta no tiene movimientos en {nombreMes(mes)}. Saldo arrastrado:{' '}
                    <strong className="monto">
--                    <SaldoMayor centavos={mayor.saldo_inicial_centavos} naturaleza={mayor.cuenta.naturaleza} moneda={moneda} />
-+                    <SaldoMayor centavos={mayor.saldo_inicial_centavos} naturaleza={mayor.cuenta.tipo === 'activo' || mayor.cuenta.tipo === 'egreso' ? 'deudora' : 'acreedora'} moneda={moneda} />
+                     <SaldoMayor centavos={mayor.saldo_inicial_centavos} pesos={mayor.saldo_inicial_pesos_centavos}
+-                      naturaleza={mayor.cuenta.naturaleza} moneda={moneda} mostrarPesos={mostrarPesos} />
++                      naturaleza={mayor.cuenta.tipo === 'activo' || mayor.cuenta.tipo === 'egreso' ? 'deudora' : 'acreedora'} moneda={moneda} mostrarPesos={mostrarPesos} />
                    </strong>.
                  </p>
                ) : (
-@@ -188,7 +188,7 @@
-                         <td className="tabla-num monto" />
+@@ -231,7 +231,7 @@
                          <td className="tabla-num monto" />
                          <td className="tabla-num monto">
--                          <SaldoMayor centavos={mayor.saldo_inicial_centavos} naturaleza={mayor.cuenta.naturaleza} moneda={moneda} />
-+                          <SaldoMayor centavos={mayor.saldo_inicial_centavos} naturaleza={mayor.cuenta.tipo === 'activo' || mayor.cuenta.tipo === 'egreso' ? 'deudora' : 'acreedora'} moneda={moneda} />
+                           <SaldoMayor centavos={mayor.saldo_inicial_centavos} pesos={mayor.saldo_inicial_pesos_centavos}
+-                            naturaleza={mayor.cuenta.naturaleza} moneda={moneda} mostrarPesos={mostrarPesos} />
++                            naturaleza={mayor.cuenta.tipo === 'activo' || mayor.cuenta.tipo === 'egreso' ? 'deudora' : 'acreedora'} moneda={moneda} mostrarPesos={mostrarPesos} />
                          </td>
                        </tr>
                        {mayor.dias.map((dia) => {
-@@ -217,7 +217,7 @@
-                               {BigInt(dia.haber_centavos) > 0n ? formatearCentavos(dia.haber_centavos, { moneda }) : ''}
+@@ -263,7 +263,7 @@
                              </td>
                              <td className="tabla-num monto">
--                              <SaldoMayor centavos={dia.saldo_centavos} naturaleza={mayor.cuenta.naturaleza} moneda={moneda} />
-+                              <SaldoMayor centavos={dia.saldo_centavos} naturaleza={mayor.cuenta.tipo === 'activo' || mayor.cuenta.tipo === 'egreso' ? 'deudora' : 'acreedora'} moneda={moneda} />
+                               <SaldoMayor centavos={dia.saldo_centavos} pesos={dia.saldo_pesos_centavos}
+-                                naturaleza={mayor.cuenta.naturaleza} moneda={moneda} mostrarPesos={mostrarPesos} />
++                                naturaleza={mayor.cuenta.tipo === 'activo' || mayor.cuenta.tipo === 'egreso' ? 'deudora' : 'acreedora'} moneda={moneda} mostrarPesos={mostrarPesos} />
                              </td>
                            </tr>
                          );
-@@ -227,7 +227,7 @@
-                         <td className="tabla-num monto">{formatearCentavos(mayor.debe_mes_centavos, { moneda })}</td>
-                         <td className="tabla-num monto">{formatearCentavos(mayor.haber_mes_centavos, { moneda })}</td>
+@@ -280,7 +280,7 @@
+                         </td>
                          <td className="tabla-num monto">
--                          <SaldoMayor centavos={mayor.saldo_final_centavos} naturaleza={mayor.cuenta.naturaleza} moneda={moneda} />
-+                          <SaldoMayor centavos={mayor.saldo_final_centavos} naturaleza={mayor.cuenta.tipo === 'activo' || mayor.cuenta.tipo === 'egreso' ? 'deudora' : 'acreedora'} moneda={moneda} />
+                           <SaldoMayor centavos={mayor.saldo_final_centavos} pesos={mayor.saldo_final_pesos_centavos}
+-                            naturaleza={mayor.cuenta.naturaleza} moneda={moneda} mostrarPesos={mostrarPesos} />
++                            naturaleza={mayor.cuenta.tipo === 'activo' || mayor.cuenta.tipo === 'egreso' ? 'deudora' : 'acreedora'} moneda={moneda} mostrarPesos={mostrarPesos} />
                          </td>
                        </tr>
                      </tbody>

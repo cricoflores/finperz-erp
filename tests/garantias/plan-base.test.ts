@@ -715,7 +715,7 @@ test('R1-A3 · cambiar el código de una cuenta con rol no rompe las funciones; 
   const bancos = await cuentaDe(persona, libro, '1.1.01.03');
   const saldos = await cuentaDe(persona, libro, '1.1.01.06');
   const redondeo = await cuentaDe(persona, libro, '5.6.02');
-  const cajaUsd = await conEstado(crear(persona, await cuentaDe(persona, libro, '1.1.01.02'), 'Caja USD rol', randomUUID(), 'USD'), 201);
+  const prestamoUsd = await conEstado(crear(persona, await cuentaDe(persona, libro, '2.1.05'), 'Préstamo USD rol', randomUUID(), 'USD'), 201);
 
   const comprobar = async (tx: TransaccionPrueba) => {
     await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
@@ -764,9 +764,9 @@ test('R1-A3 · cambiar el código de una cuenta con rol no rompe las funciones; 
     const reg = await enSql(tx, 'registrar_asiento', {
       libro_id: libro, fecha, tipo: 'manual', motivo: 'Redondeo por rol',
       renglones: [
-        { cuenta_id: cajaUsd.id, debe: '1001', cotizacion_id: cotId },
-        { cuenta_id: cajaUsd.id, debe: '1001', cotizacion_id: cotId },
-        { cuenta_id: cajaUsd.id, haber: '2002', cotizacion_id: cotId },
+        { cuenta_id: prestamoUsd.id, debe: '1001', cotizacion_id: cotId },
+        { cuenta_id: prestamoUsd.id, debe: '1001', cotizacion_id: cotId },
+        { cuenta_id: prestamoUsd.id, haber: '2002', cotizacion_id: cotId },
       ],
     });
     expect(reg[0].respuesta.numero).toBe(1);

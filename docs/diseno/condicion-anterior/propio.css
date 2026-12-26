@@ -1,0 +1,129 @@
+/* Complementos de la maqueta «Cargar la condición anterior» (#395-B).
+   Reusa docs/diseno/cambiar-inicio/estilos.css y agrega solo el formulario y la historia fiscal. */
+
+.aviso p { margin: 0; }
+.aviso-malo p + p { margin-top: 4px; }
+.condicion-fiscal .casilla-cambio { margin-top: 2px; }
+
+.form-condicion {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "cond cat" "desde hasta";
+  gap: 14px 18px;
+  align-items: start;
+}
+.campo-condicion { grid-area: cond; }
+.campo-categoria { grid-area: cat; }
+.campo-desde { grid-area: desde; }
+.campo-hasta { grid-area: hasta; }
+.campo-form { display: grid; gap: 6px; align-content: start; min-inline-size: 0; }
+.campo-form > span:first-child,
+.campo-form > label,
+.campo-etiqueta { color: var(--ink); font: 500 13px/18px var(--font-sans); }
+.campo-form label small { color: var(--ink-muted); font: 400 12px/16px var(--font-sans); }
+.campo-form select,
+.campo-form input[type="text"] {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--piedra);
+  color: var(--ink);
+  font: 400 14px/20px var(--font-sans);
+}
+.campo-form select:focus-visible,
+.campo-form input[type="text"]:focus-visible,
+.campo-mini:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.campo-form input[type="text"][aria-invalid="true"] {
+  border-color: var(--negativo);
+  box-shadow: inset 0 0 0 1px var(--negativo);
+}
+.campo-form .ayuda { margin: 0; font-size: 12px; line-height: 17px; }
+.hasta-fija {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding: 8px 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-md);
+  background: var(--piedra);
+  color: var(--ink);
+  font: 500 14px/20px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.saldos-mini {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 18px;
+}
+.saldos-mini .campo-form {
+  grid-template-columns: minmax(6.5rem, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.saldos-mini .campo-form > span:first-child { font-size: 12.5px; color: var(--ink-muted); }
+.saldos-mini .entrada-monto { justify-content: flex-start; }
+.campo-mini {
+  inline-size: 8.25rem;
+  max-inline-size: 100%;
+  min-block-size: 38px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--piedra-raised);
+  color: var(--ink);
+  font: 500 13px/18px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.resumen-condicion { display: grid; gap: 0; margin: 0; }
+.resumen-condicion > div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 10px;
+  border-block-end: 1px solid var(--line);
+}
+.resumen-condicion dt { color: var(--ink-muted); font: 400 13px/19px var(--font-sans); }
+.resumen-condicion dd { margin: 0; font: 400 13.5px/19px var(--font-sans); overflow-wrap: anywhere; }
+
+.historia-tramos { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.historia-tramos li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--piedra);
+}
+.historia-tramos li strong { color: var(--ink); font: 500 13.5px/19px var(--font-sans); }
+.historia-tramos li > span:not(.marca-actual) { color: var(--ink-muted); font: 400 12.5px/18px var(--font-sans); }
+.historia-tramos .marca-actual {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  color: var(--fuego-text);
+  font: 500 10px/14px var(--font-mono);
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .form-condicion,
+  .saldos-mini,
+  .resumen-condicion > div { grid-template-columns: minmax(0, 1fr); }
+  .form-condicion { grid-template-areas: "cond" "cat" "desde" "hasta"; }
+  .recorrido-maqueta { flex-wrap: wrap; overflow-x: visible; padding-block-end: 0; }
+  .recorrido-titulo { inline-size: 100%; margin: 0; }
+  .recorrido-maqueta > button { flex: 0 0 auto; }
+  .saldos-mini .campo-form { grid-template-columns: minmax(6.5rem, auto) minmax(0, 1fr); }
+  .historia-tramos li { grid-template-columns: minmax(0, 1fr); }
+  .historia-tramos .marca-actual { grid-column: 1; grid-row: auto; justify-self: start; margin-top: 4px; white-space: normal; }
+}

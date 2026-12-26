@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Cargar la condición anterior · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<link rel="stylesheet" href="propio.css">
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="logo-cafe" viewBox="0 0 32 32">
+    <path d="M8.5 13.5h13v5.6a5.8 5.8 0 0 1-5.8 5.8h-1.4a5.8 5.8 0 0 1-5.8-5.8z" fill="currentColor"/>
+    <path d="M21.5 15.4h1.9a2.9 2.9 0 0 1 0 5.8h-1.9" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M12.5 10.2c0-1.7 1.8-2.1 1.8-4M17 10.2c0-1.7 1.8-2.1 1.8-4" fill="none" stroke="var(--fuego)" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-pan" viewBox="0 0 32 32">
+    <path d="M5.8 18.3c0-4.8 4.3-7.9 10.2-7.9s10.2 3.1 10.2 7.9c0 2.4-1.8 3.9-4.5 3.9H10.3c-2.7 0-4.5-1.5-4.5-3.9z" fill="currentColor"/>
+    <path d="M10.8 15.2l2.5 4.1M15.1 13.5l2.9 4.6M19.5 15l2.3 3.4" fill="none" stroke="var(--fuego)" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-almacen" viewBox="0 0 32 32">
+    <path d="M7.4 11.2h17.2l-1.6 12.3H9z" fill="currentColor"/>
+    <path d="M11.6 11.2V9.5a4.4 4.4 0 0 1 8.8 0v1.7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="logo-estudio" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="m20.6 11.4-2.7 6.5-6.5 2.7 2.7-6.5z" fill="var(--fuego)" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+    <circle cx="16" cy="16" r="1.3" fill="var(--piedra-raised)" stroke="currentColor" stroke-width="1"/>
+  </symbol>
+  <symbol id="i-inicio" viewBox="0 0 24 24">
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>
+  </symbol>
+  <symbol id="i-bandeja" viewBox="0 0 24 24">
+    <path d="M4 5.5h16v13H4z"/><path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20"/>
+  </symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></symbol>
+  <symbol id="i-resumen" viewBox="0 0 24 24">
+    <circle cx="5" cy="7" r="1.5"/><circle cx="5" cy="17" r="1.5"/><circle cx="19" cy="12" r="1.7"/>
+    <path d="M6.5 7.6H10l3.3 4.4h4.2M6.5 16.4H10l3.3-4.4"/>
+  </symbol>
+  <symbol id="i-tenencias" viewBox="0 0 24 24">
+    <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h10A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-10A2.5 2.5 0 0 1 4 16.5z"/>
+    <path d="M15.5 10.5H20v4h-4.5a2 2 0 0 1 0-4z"/>
+  </symbol>
+  <symbol id="i-compras" viewBox="0 0 24 24">
+    <path d="M5.5 8.5h13l1 10.5h-15z"/><path d="M9 8.5V6.8a3 3 0 0 1 6 0v1.7"/>
+  </symbol>
+  <symbol id="i-ventas" viewBox="0 0 24 24">
+    <path d="M6 3.8h12v16.7l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z"/>
+    <path d="M9 8.4h6M9 12h6M9 15.6h3.5"/>
+  </symbol>
+  <symbol id="i-productos" viewBox="0 0 24 24">
+    <path d="M4 8 12 4l8 4v8.5L12 20.5l-8-4z"/><path d="m4 8 8 4 8-4M12 12v8.5"/>
+  </symbol>
+  <symbol id="i-arqueo" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10.3h17M9.5 14.2h5"/>
+  </symbol>
+  <symbol id="i-varios" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-diario" viewBox="0 0 24 24">
+    <path d="M6.5 4H18a1 1 0 0 1 1 1v14.5H7a2.5 2.5 0 0 1-2.5-2.5V6.5A2.5 2.5 0 0 1 6.5 4z"/>
+    <path d="M4.5 16.5H19M8.5 8.2h6.5M8.5 11.6h4.5"/>
+  </symbol>
+  <symbol id="i-mayor" viewBox="0 0 24 24">
+    <path d="M5 4.5h13.5v15H6.5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z"/>
+    <path d="M4.5 17.5a2 2 0 0 1 2-2h12M8.5 8h6M8.5 11.5h4"/>
+  </symbol>
+  <symbol id="i-resultado" viewBox="0 0 24 24">
+    <path d="M4 19.5h16"/><path d="M7.5 19.5v-6M12 19.5V6.5M16.5 19.5V11"/>
+  </symbol>
+  <symbol id="i-importar" viewBox="0 0 24 24">
+    <path d="M12 15V4M8.5 7.5 12 4l3.5 3.5"/><path d="M5 14v4.5h14V14"/>
+  </symbol>
+  <symbol id="i-pos" viewBox="0 0 24 24">
+    <rect x="5" y="3.5" width="14" height="17" rx="2"/>
+    <path d="M8.5 7.5h7M8.5 11.5h2M13 11.5h2.5M8.5 15.5h7"/>
+  </symbol>
+  <symbol id="i-banco" viewBox="0 0 24 24">
+    <path d="M3.5 9.5 12 4l8.5 5.5z"/>
+    <path d="M5.5 10.5v6M10 10.5v6M14 10.5v6M18.5 10.5v6M3.5 19.5h17"/>
+  </symbol>
+  <symbol id="i-planilla" viewBox="0 0 24 24">
+    <rect x="4" y="3.5" width="16" height="17" rx="2"/>
+    <path d="M4 9h16M4 14.5h16M9.5 3.5v17"/>
+  </symbol>
+  <symbol id="i-chebron" viewBox="0 0 24 24"><path d="m7 9.5 5 5 5-5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 6.8"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.2M12 16v.2"/></symbol>
+  <symbol id="i-cuentas" viewBox="0 0 24 24">
+    <path d="M4 6.5h16M8 12h12M12 17.5h8"/><path d="M4.7 12h.6M8.7 17.5h.6"/>
+  </symbol>
+  <symbol id="i-medios" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10h17M7 14.5h4"/>
+  </symbol>
+  <symbol id="i-cierre" viewBox="0 0 24 24">
+    <rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 14.5l2 2 4-4"/>
+  </symbol>
+  <symbol id="i-movimientos" viewBox="0 0 24 24">
+    <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/>
+  </symbol>
+  <symbol id="i-sucursales" viewBox="0 0 24 24">
+    <path d="M4 10v9.5h16V10M3 10l2-5.5h14L21 10z"/><path d="M9.5 19.5V14h5v5.5"/>
+  </symbol>
+  <symbol id="i-ajustar" viewBox="0 0 24 24">
+    <path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="15" cy="7.5" r="2"/><circle cx="9" cy="16.5" r="2"/>
+  </symbol>
+  <symbol id="i-agentes" viewBox="0 0 24 24">
+    <rect x="4.5" y="8" width="15" height="11" rx="2"/><path d="M12 8V4.5M9 12.5v1.5M15 12.5v1.5M2.5 12v3M21.5 12v3"/>
+  </symbol>
+  <symbol id="i-ia" viewBox="0 0 24 24">
+    <path d="M11 5.5 12.8 10.7 18 12.5 12.8 14.3 11 19.5 9.2 14.3 4 12.5 9.2 10.7zM18.5 4v4M16.5 6h4"/>
+  </symbol>
+  <symbol id="i-calendario" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 14.5l2 2 4-4"/></symbol>
+</svg>
+
+
+<header class="cabecera-maqueta">
+  <div class="cabecera-texto">
+    <span class="cabecera-etiqueta">Maqueta</span>
+    <h1 class="cabecera-titulo">Cargar la condición anterior</h1>
+    <span class="cabecera-nota">Datos inventados · Ficha #395, parte B</span>
+  </div>
+</header>
+
+<nav class="recorrido-maqueta" aria-label="Estados de la maqueta">
+  <span class="recorrido-titulo">Recorrido</span>
+  <button type="button" data-ir="1" aria-current="true">1 · Sin cubrir</button>
+  <button type="button" data-ir="2">2 · Formulario</button>
+  <button type="button" data-ir="3">3 · Resumen</button>
+  <button type="button" data-ir="4">4 · Guardado</button>
+  <button type="button" data-ir="5">5 · No cubre el día</button>
+  <button type="button" data-ir="6">6 · Error de fecha</button>
+  <button type="button" data-ir="7">7 · Responsable Inscripto</button>
+</nav>
+
+<main class="pagina">
+  <div class="marco">
+    <div class="panel">
+      <header class="cabecera">
+        <span class="marca">finperz</span>
+        <div class="cabecera-cuenta">
+          <button class="boton boton--secundario boton--chico" type="button" data-en-app="Salir">Salir</button>
+          <button class="selector-de-tema" type="button" aria-label="Cambiar a modo oscuro" title="Modo oscuro"></button>
+        </div>
+      </header>
+
+      <div class="disposicion-libro">
+        <div class="columna-menu">
+          <div class="selector-empresa" data-abierto="false">
+            <button class="selector-actual" type="button" aria-expanded="false" aria-controls="selector-lista-empresas" aria-label="Café Ejemplo, empresa activa" title="Café Ejemplo">
+              <span class="empresa-distintivo distintivo-tono-2" aria-hidden="true">CE</span>
+              <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
+              <svg class="selector-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+            </button>
+            <div class="selector-panel" id="selector-lista-empresas" hidden>
+              <p class="selector-lista-titulo">Tus empresas</p>
+              <ul class="selector-lista" aria-label="Elegir empresa">
+                <li>
+                  <button class="selector-opcion" type="button" aria-current="true" title="Café Ejemplo" aria-label="Café Ejemplo, Gastronomía, empresa activa">
+                    <span class="empresa-distintivo distintivo-tono-2" aria-hidden="true">CE</span>
+                    <span class="selector-opcion-texto"><strong>Café Ejemplo</strong><small>Gastronomía</small></span>
+                    <svg class="selector-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 6.8"/></svg>
+                  </button>
+                </li>
+                <li>
+                  <button class="selector-opcion" type="button" data-en-app="Cambiar a Panadería Ejemplo" title="Panadería Ejemplo" aria-label="Panadería Ejemplo, Comercio">
+                    <span class="empresa-distintivo distintivo-tono-1" aria-hidden="true">PE</span>
+                    <span class="selector-opcion-texto"><strong>Panadería Ejemplo</strong><small>Comercio</small></span>
+                    <svg class="selector-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 6.8"/></svg>
+                  </button>
+                </li>
+                <li>
+                  <button class="selector-opcion" type="button" data-en-app="Cambiar a Almacén Ejemplo" title="Almacén Ejemplo" aria-label="Almacén Ejemplo, Comercio">
+                    <span class="empresa-distintivo distintivo-tono-4" aria-hidden="true">AE</span>
+                    <span class="selector-opcion-texto"><strong>Almacén Ejemplo</strong><small>Comercio</small></span>
+                    <svg class="selector-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 6.8"/></svg>
+                  </button>
+                </li>
+                <li>
+                  <button class="selector-opcion" type="button" data-en-app="Cambiar a Estudio Ejemplo" title="Estudio Ejemplo" aria-label="Estudio Ejemplo, Servicios">
+                    <span class="empresa-distintivo distintivo-tono-1" aria-hidden="true">EE</span>
+                    <span class="selector-opcion-texto"><strong>Estudio Ejemplo</strong><small>Servicios</small></span>
+                    <svg class="selector-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 6.8"/></svg>
+                  </button>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <aside class="menu-lateral">
+            <button class="menu-lateral-boton" type="button" aria-expanded="false" aria-controls="menu-nav-principal">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
+              <span>Menú</span>
+            </button>
+            <nav class="menu-lateral-nav" id="menu-nav-principal" aria-label="Menú de Café Ejemplo"></nav>
+          </aside>
+        </div>
+
+        <div class="panel-principal">
+          <!-- ===== 1 · La historia no cubre el día nuevo ===== -->
+          <section class="vista" data-vista="1" aria-labelledby="t-1">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-1">Paso 2 · Saldos y condición fiscal</h2>
+                <p class="panel-bajada">Nueva fecha: <span class="dato-fecha dato-fecha--fuego">01/09/2026</span>. Tu historia fiscal todavía no cubre ese día. Revisá los saldos que ya cargaste y confirmá tu condición fiscal.</p>
+              </div>
+            </header>
+            <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
+              <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Ahora</span></span></li>
+              <li><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa</span></li>
+            </ol>
+            <section class="tarjeta" aria-label="Saldos ya cargados">
+              <div class="tarjeta-cab">
+                <h3>Saldos ya cargados</h3>
+                <span class="label">/ Se conservan :</span>
+              </div>
+              <div class="saldos-mini">
+                <label class="campo-form"><span>Caja</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="caja" type="text" inputmode="decimal" autocomplete="off" value="35.000,00" aria-label="Caja al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Banco</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="banco" type="text" inputmode="decimal" autocomplete="off" value="260.000,00" aria-label="Banco al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Proveedores</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="proveedores" type="text" inputmode="decimal" autocomplete="off" value="60.000,00" aria-label="Proveedores al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Tarjetas</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="tarjetas" type="text" inputmode="decimal" autocomplete="off" value="0,00" aria-label="Tarjetas de crédito al 01/09/2026"></span></label>
+              </div>
+              <p class="ayuda">Lo que escribas acá se conserva si abrís, guardás o cancelás la condición anterior.</p>
+            </section>
+            <section class="tarjeta condicion-fiscal" aria-label="Condición fiscal">
+              <div class="tarjeta-cab">
+                <h3>Condición fiscal</h3>
+                <span class="label">/ Historia incompleta :</span>
+              </div>
+              <p class="ayuda">Tu condición fiscal registrada es <strong>Monotributo (categoría D)</strong> desde el 10/09/2026. El día nuevo es el <strong>01/09/2026</strong> y tu historia fiscal todavía no lo cubre.</p>
+              <label class="casilla-cambio" for="confirmo-fiscal">
+                <input type="checkbox" id="confirmo-fiscal">
+                <span>Confirmo que mi condición fiscal ya era la misma el 01/09/2026.</span>
+              </label>
+              <p class="ayuda">Si el 01/09/2026 no era la misma, cargá la condición anterior: puede cambiar cómo se valúa el stock. <button class="enlace-boton" type="button" data-ir="2">Cargar la condición anterior</button></p>
+            </section>
+            <p class="ayuda acciones-ayuda" id="s1-ayuda">Tildá la confirmación de la condición fiscal para poder seguir.</p>
+            <div class="acciones-cambio">
+              <div class="acciones-izq"><button class="btn btn-sec" type="button" data-en-app="se vuelve a la fecha">Volver a la fecha</button></div>
+              <div class="acciones-der"><button class="btn btn-fuego" type="button" id="s1-seguir" disabled aria-describedby="s1-ayuda" data-en-app="se sigue a la vista previa">Seguir: vista previa</button></div>
+            </div>
+          </section>
+
+          <!-- ===== 2 · Formulario abierto en la misma página ===== -->
+          <section class="vista" data-vista="2" hidden aria-labelledby="t-2">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-2">Paso 2 · Saldos y condición fiscal</h2>
+                <p class="panel-bajada">Nueva fecha: <span class="dato-fecha dato-fecha--fuego">01/09/2026</span>. Cargá la condición anterior sin salir de esta página: los saldos que ya escribiste quedan como están.</p>
+              </div>
+            </header>
+            <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
+              <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Ahora</span></span></li>
+              <li><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa</span></li>
+            </ol>
+            <section class="tarjeta" aria-label="Saldos ya cargados">
+              <div class="tarjeta-cab">
+                <h3>Saldos ya cargados</h3>
+                <span class="label">/ Se conservan :</span>
+              </div>
+              <div class="saldos-mini">
+                <label class="campo-form"><span>Caja</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="caja" type="text" inputmode="decimal" autocomplete="off" value="35.000,00" aria-label="Caja al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Banco</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="banco" type="text" inputmode="decimal" autocomplete="off" value="260.000,00" aria-label="Banco al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Proveedores</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="proveedores" type="text" inputmode="decimal" autocomplete="off" value="60.000,00" aria-label="Proveedores al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Tarjetas</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="tarjetas" type="text" inputmode="decimal" autocomplete="off" value="0,00" aria-label="Tarjetas de crédito al 01/09/2026"></span></label>
+              </div>
+              <p class="ayuda">Lo que escribas acá se conserva si abrís, guardás o cancelás la condición anterior.</p>
+            </section>
+            <section class="tarjeta condicion-fiscal" aria-label="Cargar la condición anterior">
+              <div class="tarjeta-cab">
+                <h3>Cargar la condición anterior</h3>
+                <span class="label">/ En la misma página :</span>
+              </div>
+              <p class="ayuda">Cargá la condición que regía antes del 10/09/2026. Vale para todos los negocios del CUIT 20-00000000-5; la condición que ya tenés registrada no se toca.</p>
+              <div class="form-condicion">
+                <div class="campo-form campo-condicion">
+                  <label for="cond-anterior-2">Condición</label>
+                  <select id="cond-anterior-2" data-condicion>
+                <option value="monotributo" selected>Monotributo</option>
+                <option value="exento">Exento</option>
+                <option value="responsable_inscripto">Responsable Inscripto</option>
+                  </select>
+                </div>
+                <div class="campo-form campo-categoria" data-campo-categoria>
+                  <label for="cat-anterior-2">Categoría <small>(obligatoria para Monotributo)</small></label>
+                  <select id="cat-anterior-2" data-categoria required>
+                <option value="A">A</option>
+                <option value="B" selected>B</option>
+                <option value="C">C</option>
+                <option value="D">D</option>
+                <option value="E">E</option>
+                <option value="F">F</option>
+                <option value="G">G</option>
+                <option value="H">H</option>
+                <option value="I">I</option>
+                <option value="J">J</option>
+                <option value="K">K</option>
+                  </select>
+                </div>
+                <div class="campo-form campo-desde">
+                  <label for="desde-anterior-2">Fecha desde</label>
+                  <input id="desde-anterior-2" data-desde type="text" inputmode="numeric" autocomplete="off" value="01/03/2026" aria-describedby="ayuda-desde-2">
+                  <small class="ayuda" id="ayuda-desde-2">Poné la fecha real desde la que tuviste esa condición. Tiene que ser anterior al 10/09/2026.</small>
+                </div>
+                <div class="campo-form campo-hasta">
+                  <span class="campo-etiqueta">Hasta</span>
+                  <p class="hasta-fija" aria-label="Hasta el 09/09/2026, se calcula solo">09/09/2026</p>
+                  <small class="ayuda">Se muestra solo: termina el día anterior a tu condición vigente y no se elige.</small>
+                </div>
+              </div>
+
+              <div class="aviso" role="note">
+                <p>Esta condición vale también para: <strong>Panadería Ejemplo y Almacén Ejemplo</strong>. No cambia lo que ya tienen cargado, pero se va a usar si cambiás su inicio o cargás su stock.</p>
+              </div>
+
+              <div class="acciones-cambio">
+                <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="1">Cancelar</button></div>
+                <div class="acciones-der"><button class="btn btn-fuego" type="button" data-accion="ver-resumen">Ver resumen</button></div>
+              </div>
+            </section>
+          </section>
+
+          <!-- ===== 3 · Resumen con confirmación antes de guardar ===== -->
+          <section class="vista" data-vista="3" hidden aria-labelledby="t-3">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-3">Paso 2 · Saldos y condición fiscal</h2>
+                <p class="panel-bajada">Nueva fecha: <span class="dato-fecha dato-fecha--fuego">01/09/2026</span>. Revisá la condición anterior antes de guardarla.</p>
+              </div>
+            </header>
+            <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
+              <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Ahora</span></span></li>
+              <li><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa</span></li>
+            </ol>
+            <section class="tarjeta" aria-label="Resumen de la condición anterior">
+              <div class="tarjeta-cab">
+                <h3>Revisá antes de guardar</h3>
+                <span class="label">/ Resumen :</span>
+              </div>
+              <dl class="resumen-condicion">
+                <div><dt>Condición</dt><dd><strong data-resumen="condicion">Monotributo</strong></dd></div>
+                <div data-fila-categoria><dt>Categoría</dt><dd data-resumen="categoria">B</dd></div>
+                <div><dt>Desde</dt><dd><strong data-resumen="desde">01/03/2026</strong></dd></div>
+                <div><dt>Hasta</dt><dd><strong>09/09/2026</strong></dd></div>
+                <div><dt>Negocios del CUIT 20-00000000-5</dt><dd>Café Ejemplo, Panadería Ejemplo y Almacén Ejemplo. La condición vigente desde el 10/09/2026 no cambia.</dd></div>
+              </dl>
+              <div class="aviso" role="note">
+                <p>Esta condición vale también para: <strong>Panadería Ejemplo y Almacén Ejemplo</strong>. No cambia lo que ya tienen cargado, pero se va a usar si cambiás su inicio o cargás su stock.</p>
+              </div>
+              <p class="ayuda">Revisá bien la fecha y la categoría: una vez guardada, esta condición no se puede corregir ni borrar.</p>
+              <p class="ayuda" id="saldos-resumen">Tus saldos cargados quedan como están: Caja $ 35.000,00 · Banco $ 260.000,00 · Proveedores $ 60.000,00 · Tarjetas $ 0,00.</p>
+              <label class="casilla-cambio" for="confirmo-condicion">
+                <input type="checkbox" id="confirmo-condicion">
+                <span>Confirmo que la condición anterior es correcta y quiero guardarla.</span>
+              </label>
+              <p class="ayuda acciones-ayuda" id="s3-ayuda">Tildá la confirmación para poder guardar.</p>
+              <div class="acciones-cambio">
+                <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="2">Volver al formulario</button></div>
+                <div class="acciones-der"><button class="btn btn-fuego" type="button" id="btn-guardar-condicion" disabled aria-describedby="s3-ayuda">Guardar condición anterior</button></div>
+              </div>
+            </section>
+          </section>
+
+          <!-- ===== 4 · Guardado: la historia cubre el día y se conserva lo escrito ===== -->
+          <section class="vista" data-vista="4" hidden aria-labelledby="t-4">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-4">Paso 2 · Saldos y condición fiscal</h2>
+                <p class="panel-bajada">Nueva fecha: <span class="dato-fecha dato-fecha--fuego">01/09/2026</span>. La condición anterior quedó guardada y tus saldos siguen igual.</p>
+              </div>
+            </header>
+            <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
+              <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Ahora</span></span></li>
+              <li><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa</span></li>
+            </ol>
+            <div class="aviso aviso-ok" role="status">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+              <div>
+                <h3>Se guardó la condición anterior</h3>
+                <p>La historia fiscal ya cubre el 01/09/2026: regía <strong data-resumen="exito">Monotributo · Categoría B</strong>. La condición vigente desde el 10/09/2026 no cambió.</p>
+              </div>
+            </div>
+            <section class="tarjeta" aria-label="Saldos ya cargados">
+              <div class="tarjeta-cab">
+                <h3>Saldos ya cargados</h3>
+                <span class="label">/ Se conservan :</span>
+              </div>
+              <div class="saldos-mini">
+                <label class="campo-form"><span>Caja</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="caja" type="text" inputmode="decimal" autocomplete="off" value="35.000,00" aria-label="Caja al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Banco</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="banco" type="text" inputmode="decimal" autocomplete="off" value="260.000,00" aria-label="Banco al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Proveedores</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="proveedores" type="text" inputmode="decimal" autocomplete="off" value="60.000,00" aria-label="Proveedores al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Tarjetas</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="tarjetas" type="text" inputmode="decimal" autocomplete="off" value="0,00" aria-label="Tarjetas de crédito al 01/09/2026"></span></label>
+              </div>
+              <p class="ayuda">Lo que escribas acá se conserva si abrís, guardás o cancelás la condición anterior.</p>
+            </section>
+            <section class="tarjeta condicion-fiscal" aria-label="Condición fiscal">
+              <div class="tarjeta-cab">
+                <h3>Condición fiscal</h3>
+                <span class="label">/ Historia completa :</span>
+              </div>
+              <p class="ayuda">La historia fiscal cubre el <strong>01/09/2026</strong>. No hace falta tildar ninguna casilla: podés seguir cuando quieras.</p>
+              <ul class="historia-tramos" aria-label="Tramos de la condición fiscal">
+                <li><strong data-resumen="tramo-nombre">Monotributo · Categoría B</strong><span data-resumen="tramo-fechas">01/03/2026 al 09/09/2026</span><span class="marca-actual">Cubre el 01/09/2026</span></li>
+                <li><strong>Monotributo · Categoría D</strong><span>Desde el 10/09/2026</span></li>
+              </ul>
+              <p class="ayuda"><span data-resumen="stock">El stock se sigue valuando con IVA.</span> Lo que ya habías escrito en los saldos quedó igual.</p>
+            </section>
+            <div class="acciones-cambio">
+              <div class="acciones-izq"><button class="btn btn-sec" type="button" data-en-app="se vuelve a la fecha">Volver a la fecha</button></div>
+              <div class="acciones-der"><button class="btn btn-fuego" type="button" data-en-app="se sigue a la vista previa">Seguir: vista previa</button></div>
+            </div>
+          </section>
+
+          <!-- ===== 5 · Fecha válida que no cubre el día nuevo ===== -->
+          <section class="vista" data-vista="5" hidden aria-labelledby="t-5">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-5">Paso 2 · Saldos y condición fiscal</h2>
+                <p class="panel-bajada">Nueva fecha: <span class="dato-fecha dato-fecha--fuego">01/09/2026</span>. La condición anterior se guardó, pero todavía no cubre el día nuevo.</p>
+              </div>
+            </header>
+            <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
+              <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Ahora</span></span></li>
+              <li><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa</span></li>
+            </ol>
+            <div class="aviso aviso-fuego" role="status">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg>
+              <div><p data-resumen="no-cubre">Se guardó, pero tu historia todavía no cubre el 01/09/2026. Cargá la condición anterior al 05/09/2026.</p></div>
+            </div>
+            <section class="tarjeta" aria-label="Saldos ya cargados">
+              <div class="tarjeta-cab">
+                <h3>Saldos ya cargados</h3>
+                <span class="label">/ Se conservan :</span>
+              </div>
+              <div class="saldos-mini">
+                <label class="campo-form"><span>Caja</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="caja" type="text" inputmode="decimal" autocomplete="off" value="35.000,00" aria-label="Caja al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Banco</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="banco" type="text" inputmode="decimal" autocomplete="off" value="260.000,00" aria-label="Banco al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Proveedores</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="proveedores" type="text" inputmode="decimal" autocomplete="off" value="60.000,00" aria-label="Proveedores al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Tarjetas</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="tarjetas" type="text" inputmode="decimal" autocomplete="off" value="0,00" aria-label="Tarjetas de crédito al 01/09/2026"></span></label>
+              </div>
+              <p class="ayuda">Lo que escribas acá se conserva si abrís, guardás o cancelás la condición anterior.</p>
+            </section>
+            <section class="tarjeta condicion-fiscal" aria-label="Condición fiscal">
+              <div class="tarjeta-cab">
+                <h3>Condición fiscal</h3>
+                <span class="label">/ Historia incompleta :</span>
+              </div>
+              <p class="ayuda">La condición guardada empieza el <strong data-resumen="fecha-corta">05/09/2026</strong> y todavía no cubre el <strong>01/09/2026</strong>. Cargá una condición anterior al <span data-resumen="fecha-corta">05/09/2026</span> para cubrir ese día.</p>
+              <ul class="historia-tramos" aria-label="Tramos de la condición fiscal">
+                <li><strong data-resumen="tramo-nombre">Monotributo · Categoría B</strong><span data-resumen="tramo-fechas">05/09/2026 al 09/09/2026</span><span class="marca-actual">No cubre el 01/09/2026</span></li>
+                <li><strong>Monotributo · Categoría D</strong><span>Desde el 10/09/2026</span></li>
+              </ul>
+              <p class="ayuda">No hay casilla para tildar: el 01/09/2026 todavía no tiene condición.</p>
+            </section>
+            <p class="ayuda acciones-ayuda" id="s5-ayuda">Seguir está deshabilitado hasta que la historia cubra el 01/09/2026.</p>
+            <div class="acciones-cambio">
+              <div class="acciones-izq"><button class="btn btn-fuego" type="button" data-ir="2">Cargar la condición anterior</button></div>
+              <div class="acciones-der"><button class="btn btn-fuego" type="button" id="s5-seguir" disabled aria-describedby="s5-ayuda">Seguir: vista previa</button></div>
+            </div>
+          </section>
+
+          <!-- ===== 6 · Error de fecha ===== -->
+          <section class="vista" data-vista="6" hidden aria-labelledby="t-6">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-6">Paso 2 · Saldos y condición fiscal</h2>
+                <p class="panel-bajada">Nueva fecha: <span class="dato-fecha dato-fecha--fuego">01/09/2026</span>. La fecha desde tiene que ser anterior al inicio de tu condición vigente.</p>
+              </div>
+            </header>
+            <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
+              <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Ahora</span></span></li>
+              <li><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa</span></li>
+            </ol>
+            <section class="tarjeta" aria-label="Saldos ya cargados">
+              <div class="tarjeta-cab">
+                <h3>Saldos ya cargados</h3>
+                <span class="label">/ Se conservan :</span>
+              </div>
+              <div class="saldos-mini">
+                <label class="campo-form"><span>Caja</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="caja" type="text" inputmode="decimal" autocomplete="off" value="35.000,00" aria-label="Caja al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Banco</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="banco" type="text" inputmode="decimal" autocomplete="off" value="260.000,00" aria-label="Banco al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Proveedores</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="proveedores" type="text" inputmode="decimal" autocomplete="off" value="60.000,00" aria-label="Proveedores al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Tarjetas</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="tarjetas" type="text" inputmode="decimal" autocomplete="off" value="0,00" aria-label="Tarjetas de crédito al 01/09/2026"></span></label>
+              </div>
+              <p class="ayuda">Lo que escribas acá se conserva si abrís, guardás o cancelás la condición anterior.</p>
+            </section>
+            <section class="tarjeta condicion-fiscal" aria-label="Cargar la condición anterior">
+              <div class="tarjeta-cab">
+                <h3>Cargar la condición anterior</h3>
+                <span class="label">/ En la misma página :</span>
+              </div>
+              <p class="ayuda">Cargá la condición que regía antes del 10/09/2026. Vale para todos los negocios del CUIT 20-00000000-5; la condición que ya tenés registrada no se toca.</p>
+              <div class="form-condicion">
+                <div class="campo-form campo-condicion">
+                  <label for="cond-anterior-6">Condición</label>
+                  <select id="cond-anterior-6" data-condicion>
+                <option value="monotributo" selected>Monotributo</option>
+                <option value="exento">Exento</option>
+                <option value="responsable_inscripto">Responsable Inscripto</option>
+                  </select>
+                </div>
+                <div class="campo-form campo-categoria" data-campo-categoria>
+                  <label for="cat-anterior-6">Categoría <small>(obligatoria para Monotributo)</small></label>
+                  <select id="cat-anterior-6" data-categoria required>
+                <option value="A">A</option>
+                <option value="B" selected>B</option>
+                <option value="C">C</option>
+                <option value="D">D</option>
+                <option value="E">E</option>
+                <option value="F">F</option>
+                <option value="G">G</option>
+                <option value="H">H</option>
+                <option value="I">I</option>
+                <option value="J">J</option>
+                <option value="K">K</option>
+                  </select>
+                </div>
+                <div class="campo-form campo-desde">
+                  <label for="desde-anterior-6">Fecha desde</label>
+                  <input id="desde-anterior-6" data-desde type="text" inputmode="numeric" autocomplete="off" value="10/09/2026" aria-describedby="ayuda-desde-6 error-fecha-6" aria-invalid="true">
+                  <small class="ayuda" id="ayuda-desde-6">Poné la fecha real desde la que tuviste esa condición. Tiene que ser anterior al 10/09/2026.</small>
+                </div>
+                <div class="campo-form campo-hasta">
+                  <span class="campo-etiqueta">Hasta</span>
+                  <p class="hasta-fija" aria-label="Hasta el 09/09/2026, se calcula solo">09/09/2026</p>
+                  <small class="ayuda">Se muestra solo: termina el día anterior a tu condición vigente y no se elige.</small>
+                </div>
+              </div>
+              <div class="aviso aviso-malo" id="error-fecha-6" role="alert">
+                <p><strong>Revisá la fecha.</strong> La fecha desde tiene que ser anterior al 10/09/2026, que es cuando empieza tu condición vigente.</p>
+              </div>
+              <div class="aviso" role="note">
+                <p>Esta condición vale también para: <strong>Panadería Ejemplo y Almacén Ejemplo</strong>. No cambia lo que ya tienen cargado, pero se va a usar si cambiás su inicio o cargás su stock.</p>
+              </div>
+
+              <div class="acciones-cambio">
+                <div class="acciones-izq"><button class="btn btn-sec" type="button" data-ir="1">Cancelar</button></div>
+                <div class="acciones-der"><button class="btn btn-fuego" type="button" data-accion="ver-resumen">Ver resumen</button></div>
+              </div>
+            </section>
+          </section>
+
+          <!-- ===== 7 · Responsable Inscripto ===== -->
+          <section class="vista" data-vista="7" hidden aria-labelledby="t-7">
+            <header class="panel-cab">
+              <div>
+                <p class="migaja">/ Configuración · Inicio del libro :</p>
+                <h2 class="pantalla-titulo" id="t-7">Paso 2 · Saldos y condición fiscal</h2>
+                <p class="panel-bajada">Nueva fecha: <span class="dato-fecha dato-fecha--fuego">01/09/2026</span>. Todavía no se puede adelantar el inicio si en esos días eras Responsable Inscripto.</p>
+              </div>
+            </header>
+            <ol class="pasos-importar pasos-cambio" aria-label="Pasos del cambio de fecha">
+              <li class="hecho"><span class="paso-barra"></span><span class="paso-nombre">1 · Fecha <span class="paso-marca">Hecho</span></span></li>
+              <li class="actual" aria-current="step"><span class="paso-barra"></span><span class="paso-nombre">2 · Saldos <span class="paso-marca">Ahora</span></span></li>
+              <li><span class="paso-barra"></span><span class="paso-nombre">3 · Vista previa</span></li>
+            </ol>
+            <section class="tarjeta" aria-label="Saldos ya cargados">
+              <div class="tarjeta-cab">
+                <h3>Saldos ya cargados</h3>
+                <span class="label">/ Se conservan :</span>
+              </div>
+              <div class="saldos-mini">
+                <label class="campo-form"><span>Caja</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="caja" type="text" inputmode="decimal" autocomplete="off" value="35.000,00" aria-label="Caja al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Banco</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="banco" type="text" inputmode="decimal" autocomplete="off" value="260.000,00" aria-label="Banco al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Proveedores</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="proveedores" type="text" inputmode="decimal" autocomplete="off" value="60.000,00" aria-label="Proveedores al 01/09/2026"></span></label>
+                <label class="campo-form"><span>Tarjetas</span><span class="entrada-monto"><span class="signo" aria-hidden="true">$</span><input class="campo-mini" data-saldo="tarjetas" type="text" inputmode="decimal" autocomplete="off" value="0,00" aria-label="Tarjetas de crédito al 01/09/2026"></span></label>
+              </div>
+              <p class="ayuda">Lo que escribas acá se conserva si abrís, guardás o cancelás la condición anterior.</p>
+            </section>
+            <section class="tarjeta condicion-fiscal" aria-label="Cargar la condición anterior">
+              <div class="tarjeta-cab">
+                <h3>Cargar la condición anterior</h3>
+                <span class="label">/ En la misma página :</span>
+              </div>
+              <p class="ayuda">Cargá la condición que regía antes del 10/09/2026. Vale para todos los negocios del CUIT 20-00000000-5; la condición que ya tenés registrada no se toca.</p>
+              <div class="form-condicion">
+                <div class="campo-form campo-condicion">
+                  <label for="cond-anterior-7">Condición</label>
+                  <select id="cond-anterior-7" data-condicion>
+                <option value="monotributo">Monotributo</option>
+                <option value="exento">Exento</option>
+                <option value="responsable_inscripto" selected>Responsable Inscripto</option>
+                  </select>
+                </div>
+                <div class="campo-form campo-categoria" data-campo-categoria hidden>
+                  <label for="cat-anterior-7">Categoría <small>(obligatoria para Monotributo)</small></label>
+                  <select id="cat-anterior-7" data-categoria>
+                <option value="A">A</option>
+                <option value="B">B</option>
+                <option value="C">C</option>
+                <option value="D">D</option>
+                <option value="E">E</option>
+                <option value="F">F</option>
+                <option value="G">G</option>
+                <option value="H">H</option>
+                <option value="I">I</option>
+                <option value="J">J</option>
+                <option value="K">K</option>
+                  </select>
+                </div>
+                <div class="campo-form campo-desde">
+                  <label for="desde-anterior-7">Fecha desde</label>
+                  <input id="desde-anterior-7" data-desde type="text" inputmode="numeric" autocomplete="off" value="01/03/2026" aria-describedby="ayuda-desde-7">
+                  <small class="ayuda" id="ayuda-desde-7">Poné la fecha real desde la que tuviste esa condición. Tiene que ser anterior al 10/09/2026.</small>
+                </div>
+                <div class="campo-form campo-hasta">
+                  <span class="campo-etiqueta">Hasta</span>
+                  <p class="hasta-fija" aria-label="Hasta el 09/09/2026, se calcula solo">09/09/2026</p>
+                  <small class="ayuda">Se muestra solo: termina el día anterior a tu condición vigente y no se elige.</small>
+                </div>
+              </div>
+              <div class="aviso aviso-malo" role="alert">
+                <p>No se puede adelantar el inicio: en alguno de los días que sumás eras Responsable Inscripto y el sistema todavía no lleva el IVA.</p>
+              </div>
+              <p class="ayuda"><strong>Si eras Responsable Inscripto en esos días, elegí una fecha de inicio desde el 10/09/2026.</strong></p>
+              <div class="acciones-cambio">
+                <div class="acciones-izq"><button class="btn btn-sec" type="button" data-en-app="se vuelve a elegir la fecha de inicio">Volver a la fecha</button></div>
+              </div>
+            </section>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<p class="nota-maqueta" id="nota-maqueta" role="status" aria-live="polite"></p>
+
+</body>
+</html>
