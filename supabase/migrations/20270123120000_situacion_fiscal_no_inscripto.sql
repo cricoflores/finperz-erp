@@ -33,26 +33,32 @@ alter table public.contribuyentes
 create or replace function finperz_privado.verificar_situacion_fiscal()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
+  v_ids uuid[];
   v_id uuid;
   v_situacion text;
   v_tiene boolean;
 begin
   if tg_table_name = 'contribuyentes' then
-    v_id := new.id;
+    v_ids := array[new.id];
   elsif tg_op = 'DELETE' then
-    v_id := old.contribuyente_id;
+    v_ids := array[old.contribuyente_id];
+  elsif tg_op = 'UPDATE' and old.contribuyente_id is distinct from new.contribuyente_id then
+    v_ids := array[new.contribuyente_id, old.contribuyente_id];
   else
-    v_id := new.contribuyente_id;
+    v_ids := array[new.contribuyente_id];
   end if;
-  select situacion_fiscal into v_situacion from public.contribuyentes where id = v_id;
-  if not found then return null; end if;
-  select exists (select 1 from public.condiciones_fiscales where contribuyente_id = v_id) into v_tiene;
-  if (v_situacion = 'declarada') <> v_tiene then
-    raise sqlstate 'FZ409' using constraint = 'situacion_fiscal_coherente',
-      message = case when v_tiene
-        then 'No se puede dejar una condición fiscal en un contribuyente que no está declarado.'
-        else 'Un contribuyente declarado necesita al menos una condición fiscal.' end;
-  end if;
+  foreach v_id in array v_ids loop
+    select situacion_fiscal into v_situacion from public.contribuyentes where id = v_id;
+    if found then
+      select exists (select 1 from public.condiciones_fiscales where contribuyente_id = v_id) into v_tiene;
+      if (v_situacion = 'declarada') <> v_tiene then
+        raise sqlstate 'FZ409' using constraint = 'situacion_fiscal_coherente',
+          message = case when v_tiene
+            then 'No se puede dejar una condición fiscal en un contribuyente que no está declarado.'
+            else 'Un contribuyente declarado necesita al menos una condición fiscal.' end;
+      end if;
+    end if;
+  end loop;
   return null;
 end;
 $$;
@@ -98,7 +104,7 @@ returns text language sql stable set search_path = '' as $$
   select case
     when f.condicion is not null then case f.condicion when 'monotributo' then 'ultimo_costo_con_iva' else 'ultimo_costo_sin_iva' end
     when c.situacion_fiscal in ('no_inscripto', 'despues') then 'ultimo_costo_con_iva'
-    when l.sin_inscripcion_previa
+    when (l.sin_inscripcion_previa or exists (select 1 from public.aperturas a where a.libro_id = l.id))
       and p_fecha < (select min(f2.desde) from public.condiciones_fiscales f2 where f2.contribuyente_id = c.id)
       then 'ultimo_costo_con_iva'
   end
@@ -140,13 +146,10 @@ select finperz_privado.parchear_funcion_428('finperz_privado.reactivar_cuenta(uu
       message = 'Las cuentas de IVA no se reactivan mientras la condición fiscal vigente sea monotributo.';
   end if;$q$, $q$  if exists (select 1 from finperz_privado.plan_base pb
       where pb.plan = v_plan and pb.codigo = v_cuenta.codigo and pb.es_iva)
-    and (
-      exists (select 1 from public.sujetos s join public.condiciones_fiscales cf on cf.contribuyente_id = s.contribuyente_id
-        where s.id = v_sujeto and cf.hasta is null
-          and (cf.condicion = 'monotributo' or cf.condicion not in ('monotributo', 'responsable_inscripto')))
-      or not exists (select 1 from public.sujetos s join public.condiciones_fiscales cf on cf.contribuyente_id = s.contribuyente_id
-        where s.id = v_sujeto and cf.hasta is null)
-    ) then
+    and not exists (select 1 from public.sujetos s join public.condiciones_fiscales cf on cf.contribuyente_id = s.contribuyente_id
+      where s.id = v_sujeto and cf.condicion = 'responsable_inscripto'
+        and cf.desde <= finperz_privado.hoy_en_argentina()
+        and (cf.hasta is null or cf.hasta > finperz_privado.hoy_en_argentina())) then
     raise sqlstate 'FZ409' using constraint = 'cuenta_iva_en_monotributo',
       message = 'Las cuentas de IVA solo se reactivan con la condición fiscal vigente de responsable inscripto.';
   end if;$q$]]);
@@ -194,9 +197,11 @@ declare
   v_unificar boolean;
   v_libros uuid[];
   v_cuit text := p_fiscal->>'cuit';
+  v_cuit_previo text;
   v_desde date := coalesce(nullif(trim(p_fiscal->>'desde'), '')::date, finperz_privado.hoy_en_argentina());
 begin
   select * into strict v_original from public.contribuyentes where id = p_id;
+  v_cuit_previo := v_original.cuit;
   perform finperz_privado.exigir_dueno_del_contribuyente(p_id);
   if v_original.cuit is not null and v_original.cuit <> v_cuit then
     raise sqlstate 'FZ409' using message = 'fiscal.cuit: el negocio ya está asociado a otro CUIT.';
@@ -210,7 +215,26 @@ begin
   perform 1 from public.libros where id = any(v_libros) order by id for update;
   perform 1 from public.contribuyentes
     where id = p_id or (v_unificar and id = v_existente) order by id for update;
-  select * into strict v_original from public.contribuyentes where id = p_id;
+  -- Revalidar con los bloqueos tomados; si cambió, reintentar sin tomar bloqueos nuevos.
+  select * into v_original from public.contribuyentes where id = p_id;
+  if not found then
+    raise sqlstate 'FZ409' using message = 'Tus datos fiscales cambiaron mientras los guardabas. Revisá el negocio y volvé a intentar.';
+  end if;
+  begin
+    perform finperz_privado.exigir_dueno_del_contribuyente(p_id);
+  exception when insufficient_privilege then
+    raise sqlstate 'FZ409' using message = 'Tus datos fiscales cambiaron mientras los guardabas. Revisá el negocio y volvé a intentar.';
+  end;
+  if v_original.cuit is distinct from v_cuit_previo
+    or (v_original.cuit is not null and v_original.cuit <> v_cuit)
+    or finperz_privado.contribuyente_del_dueno(auth.uid(), v_cuit, v_original.tipo) is distinct from v_existente
+    or (v_original.cuit is null and v_existente is not null and v_existente <> p_id) is distinct from v_unificar
+    or (select coalesce(array_agg(l.id order by l.id), '{}')
+        from public.libros l join public.sujetos s on s.id = l.sujeto_id
+        where s.clase = 'negocio'
+          and (s.contribuyente_id = p_id or (v_unificar and s.contribuyente_id = v_existente))) is distinct from v_libros then
+    raise sqlstate 'FZ409' using message = 'Tus datos fiscales cambiaron mientras los guardabas. Revisá el negocio y volvé a intentar.';
+  end if;
   if v_unificar then
     perform finperz_privado.exigir_dueno_del_contribuyente(v_existente);
     select * into strict v_destino from public.contribuyentes where id = v_existente;
@@ -264,7 +288,6 @@ declare
   v_negocio public.sujetos;
   v_cierre text;
   v_id uuid;
-  v_desde date;
   v_avisos jsonb := '[]';
 begin
   if not public.es_dueno(p_sujeto) then raise insufficient_privilege; end if;
@@ -272,14 +295,16 @@ begin
   select * into strict v_negocio from public.sujetos where id = p_sujeto and clase = 'negocio';
   v_cierre := finperz_privado.validar_datos_fiscales(p_fiscal, v_negocio.tipo = 'persona_humana');
   v_id := finperz_privado.completar_contribuyente(v_negocio.contribuyente_id, p_fiscal, v_cierre);
-  v_desde := coalesce(nullif(trim(p_fiscal->>'desde'), '')::date, finperz_privado.hoy_en_argentina());
   if p_fiscal->>'condicion_iva' = 'responsable_inscripto' and exists (
     select 1 from public.sujetos s
       join public.libros l on l.sujeto_id = s.id
       join public.aperturas a on a.libro_id = l.id
       join public.stock_inicial si on si.libro_id = l.id
+      join public.condiciones_fiscales f on f.contribuyente_id = s.contribuyente_id
+        and f.condicion = 'responsable_inscripto'
+        and f.desde <= l.fecha_arranque and (f.hasta is null or f.hasta > l.fecha_arranque)
     where s.contribuyente_id = v_id and s.clase = 'negocio'
-      and l.fecha_arranque >= v_desde and si.modo in ('detalle', 'total')
+      and si.modo in ('detalle', 'total')
       and si.criterio_valuacion = 'ultimo_costo_con_iva' and coalesce(si.total_centavos, 0) > 0) then
     v_avisos := v_avisos || jsonb_build_array('Tu stock inicial se cargó por el total pagado. Como responsable inscripto puede corresponder otro valor: revisalo con tu contador. No lo cambiamos solo.');
   end if;
@@ -332,8 +357,14 @@ select finperz_privado.parchear_funcion_428('finperz_privado.responder_negocio(j
       titular_id = case when v_humana then auth.uid() end,
       titular = coalesce(titular, case when v_humana then v_cuestionario.nombre end)
       where id = v_contribuyente;$q$, $q$    perform 1 from public.libros l join public.sujetos s on s.id = l.sujeto_id
-      where s.contribuyente_id = v_contribuyente order by l.id for update of l;
-    select * into strict v_existente from public.contribuyentes where id = v_contribuyente for update;
+      where s.contribuyente_id in (v_contribuyente,
+        finperz_privado.contribuyente_del_dueno(auth.uid(), v_fiscal->>'cuit', v_tipo))
+      order by l.id for update of l;
+    perform 1 from public.contribuyentes c
+      where c.id in (v_contribuyente,
+        finperz_privado.contribuyente_del_dueno(auth.uid(), v_fiscal->>'cuit', v_tipo))
+      order by c.id for update;
+    select * into strict v_existente from public.contribuyentes where id = v_contribuyente;
     perform finperz_privado.exigir_dueno_del_contribuyente(v_contribuyente);
     if (v_existente.tipo <> v_tipo and (v_existente.forma is not null or v_existente.cuit is not null))
       or (v_existente.forma is not null and v_existente.forma <> v_forma) then

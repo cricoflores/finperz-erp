@@ -3294,6 +3294,7 @@ export function consultarCuestionario(usuario: ActorOperacion) {
         and f.condicion = 'responsable_inscripto'
         and f.desde <= ${sujeto.fecha_arranque}::date
         and (f.hasta is null or f.hasta > ${sujeto.fecha_arranque}::date)
+        and si.modo in ('detalle', 'total')
         and si.criterio_valuacion = 'ultimo_costo_con_iva' and coalesce(si.total_centavos, 0) > 0
     ) as aviso`.execute(tx)).rows[0].aviso;
     const pendientes = [

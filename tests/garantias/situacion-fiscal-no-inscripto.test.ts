@@ -9,6 +9,7 @@ import { conPostgres, urlPostgresDePrueba, type TransaccionPrueba } from '../../
 import {
   aprobarCierre, consultarCuestionario, ejecutarComando, UsuarioAutenticado,
 } from '../../packages/motor/src/index';
+import { hoyEnArgentina } from '../../packages/motor/src/fecha';
 import {
   comoUsuarioSQL, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, type Sesion,
 } from './entorno';
@@ -67,14 +68,19 @@ async function filasFiscales(tx: Bd, contribuyente: string) {
     select condicion, categoria, desde::text, hasta::text from public.condiciones_fiscales
     where contribuyente_id = ${contribuyente} order by desde`;
 }
-async function abrirNegocio(p: Persona, tipoNegocio = 'gastronomia'): Promise<Negocio> {
+async function abrirNegocio(p: Persona, tipoNegocio = 'gastronomia', datosFiscales = 'no_inscripto'): Promise<Negocio> {
   await operar(p, 'responder_vos', { nombre: 'Titular Ejemplo', profesionales: [] });
   await operar(p, 'responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
   const r = await operar(p, 'responder_negocio', {
     nombre: 'Café Ejemplo', lleva_negocio: true, tipo_negocio: tipoNegocio, forma: 'persona_humana',
-    datos_fiscales: 'no_inscripto',
+    datos_fiscales: datosFiscales,
   });
   return { ...p, sujeto: r.sujeto_id as string, libro: r.libro_id as string, contribuyente: r.contribuyente_id as string };
+}
+function sumarDias(fecha: string, dias: number) {
+  const d = new Date(`${fecha}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
 }
 async function cuentasDe(libro: string) {
   return Object.fromEntries((await conPostgres((bd) => bd<{ id: string; codigo: string; activa: boolean; imputable: boolean }[]>`
@@ -144,6 +150,41 @@ test('C1 y C3 · sin condición: stock por detalle y por total a 12.100 contra c
   ]);
 });
 
+test('stock pendiente · «despues» con vigencia posterior al arranque carga el complemento por el total; sin abrir sigue nulo', async () => {
+  const p = await nueva('stock-pendiente');
+  const n = await abrirNegocio(p, 'gastronomia', 'despues');
+  await prepararApertura(n, '2026-01-01', [], { modo: 'despues' });
+  await operar(p, 'completar_datos_fiscales', {
+    sujeto_id: n.sujeto,
+    fiscal: fiscal({ condicion_iva: 'responsable_inscripto', categoria: undefined, actividad: undefined, desde: '2026-03-01' }),
+  });
+  expect(await operar(p, 'guardar_stock_inicial', {
+    libro_id: n.libro, modo: 'detalle',
+    items: [{ insumo: 'Café inventado', unidad: 'u', cantidad: '10', costo_unitario_centavos: '121000' }],
+  })).toMatchObject({ total_centavos: '1210000', criterio_valuacion: 'ultimo_costo_con_iva' });
+  const asientos = await asientosDe(n.libro);
+  expect(asientos.map((a) => a.tipo)).toEqual(['apertura', 'complemento_apertura']);
+  const filas = await conPostgres((bd) => bd<{ codigo: string; debe: string; haber: string }[]>`
+    select c.codigo, r.debe::text, r.haber::text from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+    where r.asiento_id = ${asientos[1].id} order by c.codigo`);
+  expect(filas).toEqual([
+    { codigo: '1.1.06.01', debe: '1210000', haber: '0' },
+    { codigo: '3.1.01', debe: '0', haber: '1210000' },
+  ]);
+
+  // Mismo libro sin abrir: el criterio a la fecha de arranque sigue siendo nulo.
+  const p2 = await nueva('stock-sin-abrir');
+  const n2 = await abrirNegocio(p2, 'gastronomia', 'despues');
+  await operar(p2, 'fijar_fecha_arranque', { libro_id: n2.libro, fecha_arranque: '2026-01-01' });
+  await operar(p2, 'completar_datos_fiscales', {
+    sujeto_id: n2.sujeto,
+    fiscal: fiscal({ condicion_iva: 'responsable_inscripto', categoria: undefined, actividad: undefined, desde: '2026-03-01' }),
+  });
+  expect(await conPostgres((bd) => bd<{ criterio: string | null }[]>`
+    select finperz_privado.criterio_de_valuacion(${n2.sujeto}::uuid, '2026-01-01'::date) as criterio`))
+    .toEqual([{ criterio: null }]);
+});
+
 test('C2, C9 y aviso RI · condición posterior al arranque no revalúa stock ni toca asientos; mayores idénticos al centavo', async () => {
   const p = await nueva('c2-c9');
   const n = await abrirNegocio(p);
@@ -171,6 +212,31 @@ test('C2, C9 y aviso RI · condición posterior al arranque no revalúa stock ni
     sujeto_id: n2.sujeto,
     fiscal: fiscal({ condicion_iva: 'responsable_inscripto', categoria: undefined, actividad: undefined, desde: '2026-01-15' }),
   })).toMatchObject({ avisos: [MSG_STOCK_RI] });
+  expect((await consultarCuestionario(p2.actor) as { avisos: string[] }).avisos).toContain(MSG_STOCK_RI);
+});
+
+test('aviso RI · usa el desde guardado: anterior al arranque avisa y al unificar con RI anterior también', async () => {
+  const p = await nueva('aviso-ri-anterior');
+  const n = await abrirNegocio(p, 'gastronomia', 'despues');
+  await prepararApertura(n, '2026-01-15');
+  expect(await operar(p, 'completar_datos_fiscales', {
+    sujeto_id: n.sujeto,
+    fiscal: fiscal({ condicion_iva: 'responsable_inscripto', categoria: undefined, actividad: undefined, desde: '2026-01-01' }),
+  })).toMatchObject({ avisos: [MSG_STOCK_RI] });
+  expect((await consultarCuestionario(p.actor) as { avisos: string[] }).avisos).toContain(MSG_STOCK_RI);
+
+  // Unifica con un contribuyente que ya era RI desde antes; el desde enviado es posterior al arranque.
+  const p2 = await nueva('aviso-ri-unifica');
+  const n2 = await abrirNegocio(p2, 'gastronomia', 'despues');
+  await prepararApertura(n2, '2026-01-15');
+  await operar(p2, 'crear_sujeto', {
+    nombre: 'Café RI Inventado', tipo: 'persona_humana', cuit: '20123456786',
+    condicion: 'responsable_inscripto', desde: '2025-01-01',
+  });
+  expect(await operar(p2, 'completar_datos_fiscales', {
+    sujeto_id: n2.sujeto,
+    fiscal: fiscal({ condicion_iva: 'responsable_inscripto', categoria: undefined, actividad: undefined, desde: '2026-03-01' }),
+  })).toMatchObject({ situacion_fiscal: 'declarada', avisos: [MSG_STOCK_RI] });
   expect((await consultarCuestionario(p2.actor) as { avisos: string[] }).avisos).toContain(MSG_STOCK_RI);
 });
 
@@ -251,6 +317,41 @@ test('C7 · libro nuevo sin condición: cinco cuentas de IVA inactivas y reactiv
   const n2 = await abrirNegocio(p2);
   await operar(p2, 'completar_datos_fiscales', {
     sujeto_id: n2.sujeto, fiscal: fiscal({ condicion_iva: 'responsable_inscripto', categoria: undefined, actividad: undefined, desde: '2026-01-15' }),
+  });
+  await expect(operar(p2, 'reactivar_cuenta', { libro_id: n2.libro, cuenta_id: (await cuentasDe(n2.libro))['1.1.05.04'].id }))
+    .resolves.toMatchObject({ codigo: '1.1.05.04', activa: true });
+});
+
+test('C7 · reactivar IVA mira la condición vigente HOY: RI futura se rechaza; RI hoy con cambio futuro a monotributo se permite', async () => {
+  const hoy = hoyEnArgentina();
+  const futuro = sumarDias(hoy, 10);
+  const p = await nueva('c7-futura');
+  const n = await abrirNegocio(p);
+  await operar(p, 'completar_datos_fiscales', {
+    sujeto_id: n.sujeto,
+    fiscal: fiscal({ condicion_iva: 'responsable_inscripto', categoria: undefined, actividad: undefined, desde: futuro }),
+  });
+  const iva = (await cuentasDe(n.libro))['1.1.05.04'].id;
+  await expect(operar(p, 'reactivar_cuenta', { libro_id: n.libro, cuenta_id: iva }))
+    .rejects.toMatchObject({ codigo: 'conflicto', message: expect.stringContaining('IVA') });
+  const rechazaFutura = async (tx: Bd) => {
+    await expect(tx.savepoint((sp) => enSql(sp, p, 'reactivar_cuenta', { libro_id: n.libro, cuenta_id: iva })))
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cuenta_iva_en_monotributo' });
+  };
+  await falsoSinProteccion(rechazaFutura,
+    (tx) => cambiarFuncion(tx, 'finperz_privado.reactivar_cuenta(uuid,uuid)',
+      'and not exists (select 1 from public.sujetos s join public.condiciones_fiscales cf',
+      'and false and not exists (select 1 from public.sujetos s join public.condiciones_fiscales cf'),
+    /instead of rejecting/);
+
+  const p2 = await nueva('c7-cambio-futuro');
+  const n2 = await abrirNegocio(p2);
+  await operar(p2, 'completar_datos_fiscales', {
+    sujeto_id: n2.sujeto,
+    fiscal: fiscal({ condicion_iva: 'responsable_inscripto', categoria: undefined, actividad: undefined, desde: hoy }),
+  });
+  await operar(p2, 'cambiar_condicion_fiscal', {
+    sujeto_id: n2.sujeto, condicion: 'monotributo', categoria: 'D', desde: futuro,
   });
   await expect(operar(p2, 'reactivar_cuenta', { libro_id: n2.libro, cuenta_id: (await cuentasDe(n2.libro))['1.1.05.04'].id }))
     .resolves.toMatchObject({ codigo: '1.1.05.04', activa: true });
@@ -365,6 +466,52 @@ test('C10 · no inscripto al 1/1 e inscripto desde el 1/3: el arranque no corre 
     })).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'condicion_desde_arranque_confirmada' });
   });
 });
+
+test('C10 · libro abierto sin inscripción previa: adelantar con confirmación no frena ni corre la condición', async () => {
+  const p = await nueva('c10-adelantar');
+  const n = await abrirNegocio(p);
+  await operar(p, 'fijar_fecha_arranque', { libro_id: n.libro, fecha_arranque: '2026-01-01' });
+  await operar(p, 'completar_datos_fiscales', {
+    sujeto_id: n.sujeto,
+    fiscal: fiscal({ condicion_iva: 'responsable_inscripto', categoria: undefined, actividad: undefined, desde: '2026-03-01' }),
+  });
+  await operar(p, 'guardar_estructura', { sujeto_id: n.sujeto, estructura: ESTRUCTURA });
+  await operar(p, 'guardar_mapa_cobro', { libro_id: n.libro });
+  await operar(p, 'guardar_stock_inicial', { libro_id: n.libro, modo: 'total', total_centavos: '1210000' });
+  await operar(p, 'abrir_libro', { libro_id: n.libro, fecha_arranque: '2026-01-01', saldos: [], tarjetas: [], otras: [] });
+  const cambio = {
+    libro_id: n.libro, fecha_arranque: '2025-12-15', confirma_condicion_desde_arranque: true,
+    saldos: [{ fila: 'caja', centavos: '0' }], tarjetas: [], otras: [],
+    stock: { modo: 'total', total_centavos: '1210000' },
+  };
+  await expect(operar(p, 'adelantar_fecha_arranque', cambio)).resolves.toMatchObject({ fecha_arranque: '2025-12-15' });
+  expect(await conPostgres((bd) => filasFiscales(bd as unknown as Bd, n.contribuyente))).toEqual([
+    { condicion: 'responsable_inscripto', categoria: null, desde: '2026-03-01', hasta: null },
+  ]);
+  expect(await conPostgres((bd) => bd<{ sin_inscripcion_previa: boolean }[]>`
+    select sin_inscripcion_previa from public.libros where id = ${n.libro}`)).toEqual([{ sin_inscripcion_previa: true }]);
+
+  // Control negativo: sin el resguardo de sin_inscripcion_previa, revisar_cambio_inicio frena el adelanto.
+  const p2 = await nueva('c10-adelantar-neg');
+  const n2 = await abrirNegocio(p2);
+  await operar(p2, 'fijar_fecha_arranque', { libro_id: n2.libro, fecha_arranque: '2026-01-01' });
+  await operar(p2, 'completar_datos_fiscales', {
+    sujeto_id: n2.sujeto,
+    fiscal: fiscal({ condicion_iva: 'responsable_inscripto', categoria: undefined, actividad: undefined, desde: '2026-03-01' }),
+  });
+  await operar(p2, 'guardar_estructura', { sujeto_id: n2.sujeto, estructura: ESTRUCTURA });
+  await operar(p2, 'guardar_mapa_cobro', { libro_id: n2.libro });
+  await operar(p2, 'guardar_stock_inicial', { libro_id: n2.libro, modo: 'total', total_centavos: '1210000' });
+  await operar(p2, 'abrir_libro', { libro_id: n2.libro, fecha_arranque: '2026-01-01', saldos: [], tarjetas: [], otras: [] });
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.revisar_cambio_inicio(public.libros,jsonb,jsonb)',
+      'not p_libro.sin_inscripcion_previa and ', '');
+    await expect(enSql(tx, p2, 'adelantar_fecha_arranque', { ...cambio, libro_id: n2.libro }))
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'inicio_responsable_inscripto' });
+  });
+  expect(await conPostgres((bd) => bd<{ fecha_arranque: string }[]>`
+    select fecha_arranque::text from public.libros where id = ${n2.libro}`)).toEqual([{ fecha_arranque: '2026-01-01' }]);
+}, 60_000);
 
 test('C11 · quien eligió «después» sí puede declarar la condición desde el arranque o antes', async () => {
   for (const [prefijo, desde] of [['mismo-dia', '2026-05-01'], ['anterior', '2026-01-01']] as const) {
@@ -496,7 +643,7 @@ test('unificar · con libro abierto se rechaza; sin abrir hereda la historia y d
     .resolves.toMatchObject({ fecha_arranque: '2026-01-15' });
 });
 
-test('bicondicional y permisos · situación declarada si y solo si hay condición; controles negativos', async () => {
+test('bicondicional y permisos · checks, permisos de columnas y función interna; controles negativos', async () => {
   await enTransaccionDePrueba(async (tx) => {
     const [c] = await tx<{ id: string }[]>`insert into public.contribuyentes (tipo) values ('persona_humana') returning id`;
     await expect(tx.savepoint(async (sp) => {
@@ -510,7 +657,32 @@ test('bicondicional y permisos · situación declarada si y solo si hay condici�
       values (${c.id}, 'monotributo', 'D', '2026-01-01')`;
     await expect(tx.savepoint((sp) => sp`set constraints all immediate`)).rejects.toMatchObject({ code: 'FZ409' });
   });
-  // Controles negativos de las tres restricciones nuevas de tabla.
+  // Las otras dos restricciones de tabla y el chequeo del contribuyente anterior al reasignar.
+  await enTransaccionDePrueba(async (tx) => {
+    const [c] = await tx<{ id: string }[]>`insert into public.contribuyentes (tipo) values ('persona_humana') returning id`;
+    await expect(tx.savepoint((sp) => sp`update public.contribuyentes set situacion_fiscal = 'invalida'
+      where id = ${c.id}`)).rejects.toMatchObject({ code: '23514', constraint_name: 'contribuyentes_situacion_fiscal_valida' });
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    const [c] = await tx<{ id: string }[]>`insert into public.contribuyentes (tipo) values ('persona_humana') returning id`;
+    await expect(tx.savepoint((sp) => sp`update public.contribuyentes set semaforo_monotributo = true
+      where id = ${c.id}`)).rejects.toMatchObject({ code: '23514', constraint_name: 'contribuyentes_situacion_sin_semaforo' });
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    const [c1] = await tx<{ id: string }[]>`insert into public.contribuyentes (tipo) values ('persona_humana') returning id`;
+    const [c2] = await tx<{ id: string }[]>`insert into public.contribuyentes (tipo) values ('persona_humana') returning id`;
+    await tx`insert into public.condiciones_fiscales (contribuyente_id, condicion, categoria, desde)
+      values (${c1.id}, 'monotributo', 'D', '2026-01-01')`;
+    await tx`insert into public.condiciones_fiscales (contribuyente_id, condicion, categoria, desde, hasta)
+      values (${c2.id}, 'monotributo', 'D', '2025-01-01', '2025-06-01')`;
+    await tx`update public.contribuyentes set situacion_fiscal = 'declarada' where id in (${c1.id}, ${c2.id})`;
+    await tx`set constraints all immediate`;
+    await tx`set constraints all deferred`;
+    await expect(tx.savepoint(async (sp) => {
+      await sp`update public.condiciones_fiscales set contribuyente_id = ${c2.id} where contribuyente_id = ${c1.id}`;
+      await sp`set constraints all immediate`;
+    })).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'situacion_fiscal_coherente' });
+  });
   await enTransaccionDePrueba(async (tx) => {
     const [c] = await tx<{ id: string }[]>`insert into public.contribuyentes (tipo, cuit)
       values ('persona_humana', '20123456786') returning id`;
@@ -533,6 +705,50 @@ test('bicondicional y permisos · situación declarada si y solo si hay condici�
   await falsoSinProteccion(comprobarDespues,
     (tx) => tx`alter table public.contribuyentes disable trigger contribuyentes_situacion_fiscal_coherente`,
     /instead of rejecting/);
+  const comprobarCondicion = async (tx: Bd) => {
+    const [c] = await tx<{ id: string }[]>`insert into public.contribuyentes (tipo, situacion_fiscal)
+      values ('persona_humana', 'declarada') returning id`;
+    await tx`insert into public.condiciones_fiscales (contribuyente_id, condicion, categoria, desde)
+      values (${c.id}, 'monotributo', 'D', '2026-01-01')`;
+    await tx`set constraints all immediate`;
+    await tx`set constraints all deferred`;
+    await expect(tx.savepoint(async (sp) => {
+      await sp`delete from public.condiciones_fiscales where contribuyente_id = ${c.id}`;
+      await sp`set constraints all immediate`;
+    })).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'situacion_fiscal_coherente' });
+  };
+  await falsoSinProteccion(comprobarCondicion,
+    (tx) => tx`alter table public.condiciones_fiscales disable trigger condiciones_situacion_fiscal_coherente`,
+    /instead of rejecting/);
+
+  // Permisos efectivos de la aplicación: sin escritura en las columnas nuevas ni ejecución directa de la función interna.
+  const permisosColumnas = await conPostgres((bd) => bd<{
+    rol: string; situacion_insert: boolean; situacion_update: boolean;
+    libro_insert: boolean; libro_update: boolean;
+  }[]>`
+    select r as rol,
+      has_column_privilege(r, 'public.contribuyentes', 'situacion_fiscal', 'insert') as situacion_insert,
+      has_column_privilege(r, 'public.contribuyentes', 'situacion_fiscal', 'update') as situacion_update,
+      has_column_privilege(r, 'public.libros', 'sin_inscripcion_previa', 'insert') as libro_insert,
+      has_column_privilege(r, 'public.libros', 'sin_inscripcion_previa', 'update') as libro_update
+    from unnest(array['anon', 'authenticated', 'service_role', 'finperz_motor', 'finperz_mcp']) r`);
+  expect(permisosColumnas.filter((p) => p.situacion_insert || p.situacion_update || p.libro_insert || p.libro_update)).toEqual([]);
+  const [funcionInterna] = await conPostgres((bd) => bd<{
+    prosecdef: boolean; proconfig: string[] | null; anon: boolean; pub: boolean; authenticated: boolean;
+    service_role: boolean; motor: boolean; mcp: boolean;
+  }[]>`
+    select p.prosecdef, p.proconfig,
+      has_function_privilege('anon', p.oid, 'execute') as anon,
+      has_function_privilege('public', p.oid, 'execute') as pub,
+      has_function_privilege('authenticated', p.oid, 'execute') as authenticated,
+      has_function_privilege('service_role', p.oid, 'execute') as service_role,
+      has_function_privilege('finperz_motor', p.oid, 'execute') as motor,
+      has_function_privilege('finperz_mcp', p.oid, 'execute') as mcp
+    from pg_proc p where p.oid = 'finperz_privado.verificar_situacion_fiscal()'::regprocedure`);
+  expect(funcionInterna).toMatchObject({
+    prosecdef: true, anon: false, pub: false, authenticated: false, service_role: false, motor: false, mcp: false,
+  });
+  expect(funcionInterna.proconfig ?? []).toContain('search_path=""');
 });
 
 test('orden de bloqueos y cruces · libros antes que contribuyentes, sin deadlock con abrir y adelantar el inicio', async () => {
@@ -542,6 +758,14 @@ test('orden de bloqueos y cruces · libros antes que contribuyentes, sin deadloc
   const contribuyentes = definicion.indexOf('where id = p_id or (v_unificar and id = v_existente) order by id for update;');
   expect(libros).toBeGreaterThan(-1);
   expect(contribuyentes).toBeGreaterThan(libros);
+  const [{ definicion: responder }] = await conPostgres((bd) => bd<{ definicion: string }[]>`
+    select pg_get_functiondef('finperz_privado.responder_negocio(jsonb)'::regprocedure) as definicion`);
+  const librosResponder = responder.indexOf('where s.contribuyente_id in (v_contribuyente,');
+  const contribuyentesResponder = responder.indexOf('perform 1 from public.contribuyentes c');
+  expect(librosResponder).toBeGreaterThan(-1);
+  expect(contribuyentesResponder).toBeGreaterThan(librosResponder);
+  expect(responder.indexOf('order by l.id for update of l')).toBeGreaterThan(librosResponder);
+  expect(responder.indexOf('order by c.id for update')).toBeGreaterThan(contribuyentesResponder);
 
   // Cruce con la apertura: la apertura sostiene el libro y el alta fiscal espera; al liberar, avisa por el stock total.
   const p = await nueva('cruce-apertura');
@@ -610,4 +834,46 @@ test('orden de bloqueos y cruces · libros antes que contribuyentes, sin deadloc
   expect(await fiscalDespues2).toMatchObject({ situacion_fiscal: 'declarada' });
   expect(await conPostgres((bd) => bd<{ fecha_arranque: string }[]>`
     select fecha_arranque::text from public.libros where id = ${n2.libro}`)).toEqual([{ fecha_arranque: '2026-01-10' }]);
+}, 60_000);
+
+test('completar_contribuyente · dos dueños con CUIT distintos a la vez: el segundo se rechaza y queda el primero', async () => {
+  const p1 = await nueva('dos-duenos-uno');
+  const n = await abrirNegocio(p1);
+  const p2 = await nueva('dos-duenos-dos');
+  await conPostgres((bd) => bd`insert into public.membresias (sujeto_id, usuario_id, rol, permisos)
+    values (${n.sujeto}, ${p2.sesion.id}, 'dueño', array['ver', 'confirmar_propuestas', 'aprobar_cierre'])`);
+  let soltarPrimero!: () => void;
+  let primeroListo!: () => void;
+  const esperaPrimero = new Promise<void>((r) => { soltarPrimero = r; });
+  const listoPrimero = new Promise<void>((r) => { primeroListo = r; });
+  let pidPrimero = 0;
+  let resultadoPrimero: Record<string, unknown> | undefined;
+  const primero = conPostgres((bd) => bd.begin(async (conexion) => {
+    const tx = conexion as unknown as Bd;
+    const [{ pid }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+    pidPrimero = pid;
+    resultadoPrimero = await enSql(tx, p1, 'completar_datos_fiscales', {
+      sujeto_id: n.sujeto, fiscal: fiscal({ cuit: '20123456786', desde: '2026-01-15' }),
+    });
+    primeroListo();
+    await esperaPrimero;
+  }));
+  await listoPrimero;
+  const segundo = conPostgres((bd) => bd.begin(async (conexion) => {
+    const tx = conexion as unknown as Bd;
+    return enSql(tx, p2, 'completar_datos_fiscales', {
+      sujeto_id: n.sujeto, fiscal: fiscal({ cuit: '20111111112', desde: '2026-01-15' }),
+    });
+  }));
+  await conPostgres((otra) => expect.poll(async () => (await otra<{ espera: boolean }[]>`
+    select exists (select 1 from pg_stat_activity a where ${pidPrimero} = any(pg_blocking_pids(a.pid))) as espera`)[0].espera,
+  { timeout: 8000, message: 'el segundo dueño tiene que esperar el bloqueo del primero' }).toBe(true));
+  soltarPrimero();
+  await primero;
+  expect(resultadoPrimero).toMatchObject({ situacion_fiscal: 'declarada' });
+  await expect(segundo).rejects.toMatchObject({
+    code: 'FZ409', message: 'Tus datos fiscales cambiaron mientras los guardabas. Revisá el negocio y volvé a intentar.',
+  });
+  expect(await conPostgres((bd) => bd<{ cuit: string | null }[]>`
+    select cuit from public.contribuyentes where id = ${n.contribuyente}`)).toEqual([{ cuit: '20123456786' }]);
 }, 60_000);
