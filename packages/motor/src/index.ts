@@ -68,10 +68,26 @@ const avisoCotizacion = {
   aviso: 'La fuente de cotizaciones no está disponible. Podés cargar la cotización manualmente.',
 } as const;
 const condicionFiscal = z.object({
-  condicion: z.string().trim().min(1).max(80),
-  categoria: z.string().trim().min(1).max(40).nullable().default(null),
+  condicion: z.string({ error: 'elegí monotributo, responsable_inscripto o exento' }).trim()
+    .refine((v): v is 'monotributo' | 'responsable_inscripto' | 'exento' =>
+      v === 'monotributo' || v === 'responsable_inscripto' || v === 'exento',
+    'elegí monotributo, responsable_inscripto o exento'),
+  categoria: z.string().trim().transform((v) => (v === '' ? null : v)).nullable().default(null),
   desde: z.iso.date(),
 });
+
+function validarCategoriaFiscal(
+  datos: { condicion: string; categoria: string | null },
+  ctx: z.RefinementCtx,
+) {
+  if (datos.condicion !== 'monotributo' && datos.condicion !== 'responsable_inscripto' && datos.condicion !== 'exento') return;
+  if (datos.condicion !== 'monotributo' && datos.categoria !== null) {
+    ctx.addIssue({ code: 'custom', path: ['categoria'], message: 'la categoría es solo para Monotributo.' });
+  }
+  if (datos.condicion === 'monotributo' && (datos.categoria === null || !/^[A-K]$/.test(datos.categoria))) {
+    ctx.addIssue({ code: 'custom', path: ['categoria'], message: 'elegí la categoría del monotributo, de la A a la K.' });
+  }
+}
 
 const centavos = z.string().regex(/^\d{1,18}$/, 'debe ser un importe en centavos enteros de hasta 18 dígitos');
 const cotizacionUsada = z.string().regex(/^\d{1,18}$/, 'debe ser un identificador numérico de hasta 18 dígitos').optional();
@@ -662,20 +678,13 @@ const datosComando = {
     tipo: z.enum(['persona_humana', 'persona_juridica']),
     cuit: z.string().trim().regex(/^(?:\d{11}|\d{2}-\d{8}-\d)$/, 'debe tener 11 dígitos, con o sin guiones')
       .transform((cuit) => cuit.replaceAll('-', '')),
-  }),
-  cambiar_condicion_fiscal: condicionFiscal.extend({ sujeto_id: identificador }),
+  }).superRefine(validarCategoriaFiscal),
+  cambiar_condicion_fiscal: condicionFiscal.extend({ sujeto_id: identificador }).superRefine(validarCategoriaFiscal),
   cargar_condicion_fiscal_anterior: condicionFiscal.extend({
     condicion: z.enum(['monotributo', 'responsable_inscripto', 'exento']),
     sujeto_id: identificador,
     primera_desde: z.iso.date(),
-  }).superRefine((datos, ctx) => {
-    if (datos.condicion !== 'monotributo' && datos.categoria !== null) {
-      ctx.addIssue({ code: 'custom', path: ['categoria'], message: 'la categoría es solo para Monotributo.' });
-    }
-    if (datos.condicion === 'monotributo' && (datos.categoria === null || !/^[A-K]$/.test(datos.categoria))) {
-      ctx.addIssue({ code: 'custom', path: ['categoria'], message: 'elegí la categoría del monotributo, de la A a la K.' });
-    }
-  }),
+  }).superRefine(validarCategoriaFiscal),
   invitar_contador: z.object({ sujeto_id: identificador, correo: z.email().max(254).trim().toLowerCase() }),
   aceptar_invitacion: z.object({ invitacion_id: identificador }),
   cambiar_permisos_contador: z.object({ sujeto_id: identificador, usuario_id: identificador, permisos: z.array(permiso).max(3) }),
@@ -723,7 +732,8 @@ function traducirErrorDb(
   if (['cuentas_uso_mixto_en_su_negocio', 'cuentas_socio_de_persona_juridica', 'aperturas_tarjeta_detalle_o_total'].includes(String(restriccion))) {
     throw new ErrorOperacion('conflicto', mensaje);
   }
-  if (['solo_persona_humana', 'socios_completos', 'condiciones_monotributo_persona_humana', 'medios_pago_cuenta_valida'].includes(String(restriccion))) {
+  if (['solo_persona_humana', 'socios_completos', 'condiciones_monotributo_persona_humana', 'medios_pago_cuenta_valida',
+    'condiciones_fiscales_condicion_valida', 'condiciones_fiscales_categoria_valida'].includes(String(restriccion))) {
     throw new ErrorOperacion('entrada', mensaje);
   }
   if (['agentes_inmutables', 'permisos_agente_inmutables', 'resumenes_agente_inmutables'].includes(String(restriccion))) {

@@ -89,7 +89,7 @@ async function conBilleteras(persona: Sesion, libro: string): Promise<Omit<Libro
 
 async function crearLibro(nombre = `Café Ejemplo 383 ${randomUUID().slice(0, 8)}`, persona = dueno): Promise<Libro> {
   const { id: sujeto } = await conEstado(crearSujeto(solicitud(persona.token, '/sujetos', 'POST', {
-    nombre, tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'A de prueba', desde: '2026-11-01',
+    nombre, tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'A', desde: '2026-11-01',
   })), 201);
   const { libros } = await conEstado(verSujeto(solicitud(persona.token, `/sujetos/${sujeto}`), contexto(sujeto)), 200);
   const libro = libros.find((l: { nombre: string }) => l.nombre === 'Negocio').id as string;

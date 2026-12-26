@@ -395,7 +395,7 @@ describe('Reversa de apertura · Parte 2/3', () => {
     const p3 = await nuevaPersona('p2.sociedad');
     const soc = await conEstado(crearSujeto(solicitud(p3.sesion.token, '/sujetos', 'POST', {
       nombre: 'Sociedad P2 Ejemplo', tipo: 'persona_juridica', cuit: '30123456781',
-      condicion: 'responsable_inscripto', categoria: 'C', desde: '2026-01-01',
+      condicion: 'responsable_inscripto', desde: '2026-01-01',
     })), 201);
     const sujSoc = (await consultarSujeto(p3.actor, soc.id, null)) as unknown as {
       libros: { id: string; nombre: string }[];

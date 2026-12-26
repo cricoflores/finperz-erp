@@ -36,7 +36,7 @@ const hash = (valor: string) => createHash('sha256').update(valor).digest('hex')
 async function crearLibroBase(nombre: string, desde = '2026-01-01'): Promise<Libro> {
   const { id: sujetoId } = await conEstado(crearSujeto(solicitud(dueno.token, '/sujetos', 'POST', {
     nombre: `${nombre} ${randomUUID().slice(0, 8)}`, tipo: 'persona_humana', cuit: '20123456786',
-    condicion: 'monotributo', categoria: 'A de prueba', desde,
+    condicion: 'monotributo', categoria: 'A', desde,
   })), 201);
   const detalle = await conEstado(verSujeto(solicitud(dueno.token, `/sujetos/${sujetoId}`), contexto(sujetoId)), 200) as {
     libros: { id: string; nombre: string }[];
