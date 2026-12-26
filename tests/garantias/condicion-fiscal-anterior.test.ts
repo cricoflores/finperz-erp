@@ -82,11 +82,11 @@ async function cambiar(tx: Bd, firma: string, de: string, a: string) {
   expect(def.split(de), firma).toHaveLength(2);
   await tx.unsafe(def.replace(de, () => a));
 }
-async function falsoSinProteccion(comprobar: (tx: Bd) => Promise<unknown>, quitar: (tx: Bd) => Promise<unknown>) {
+async function falsoSinProteccion(comprobar: (tx: Bd) => Promise<unknown>, quitar: (tx: Bd) => Promise<unknown>, falla: RegExp) {
   await enTransaccionDePrueba(comprobar);
   await enTransaccionDePrueba(async (tx) => {
     await quitar(tx);
-    await expect(comprobar(tx)).rejects.toThrow();
+    await expect(comprobar(tx)).rejects.toThrow(falla);
   });
 }
 
@@ -169,7 +169,7 @@ test('caso 2 corregido · adelantar a un día responsable inscripto se rechaza c
   await falsoSinProteccion(async (tx) => {
     await expect(tx.savepoint((sp) => enSql(sp, n, 'adelantar_fecha_arranque', { libro_id: n.libro, ...cambio('2026-09-01') })))
       .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'inicio_responsable_inscripto' });
-  }, (tx) => cambiar(tx, REVISAR, "and f.condicion not in ('monotributo', 'exento')", 'and false'));
+  }, (tx) => cambiar(tx, REVISAR, "and f.condicion not in ('monotributo', 'exento')", 'and false'), /instead of rejecting/);
 });
 
 test('caso 2 en rango · cualquier día que se suma como responsable inscripto frena, con bordes y control negativo de mirar solo el día nuevo', async () => {
@@ -215,7 +215,7 @@ test('caso 2 en rango · cualquier día que se suma como responsable inscripto f
   await falsoSinProteccion(async (tx) => { await rechazar(tx, '2026-03-15'); },
     (tx) => cambiar(tx, REVISAR,
       "(f.desde < p_libro.fecha_arranque and coalesce(f.hasta, 'infinity'::date) > v_fecha)",
-      "(v_fecha >= f.desde and (f.hasta is null or f.hasta > v_fecha))"));
+      "(v_fecha >= f.desde and (f.hasta is null or f.hasta > v_fecha))"), /instead of rejecting/);
 });
 
 test('caso 2 confirmado · única RI desde el inicio o después: confirmar no esquiva el freno y sin confirmar pide la confirmación de siempre', async () => {
@@ -257,7 +257,7 @@ test('caso 2 confirmado · única RI desde el inicio o después: confirmar no es
       await falsoSinProteccion(async (tx) => {
         await expect(tx.savepoint((sp) => enSql(sp, n, 'adelantar_fecha_arranque', confirmando)))
           .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'inicio_responsable_inscripto' });
-      }, (tx) => cambiar(tx, REVISAR, "p_datos->'confirma_condicion_desde_arranque' = 'true'::jsonb", 'false'));
+      }, (tx) => cambiar(tx, REVISAR, "p_datos->'confirma_condicion_desde_arranque' = 'true'::jsonb", 'false'), /instead of rejecting/);
     }
   }
 });
@@ -267,7 +267,11 @@ test('condición no reconocida · «RI» y «Responsable Inscripto» en texto li
   for (const texto of ['RI', 'Responsable Inscripto']) {
     const p = await nueva(`desconocida-${texto.slice(0, 2)}`);
     const n = await abierta(p);
-    await conPostgres((bd) => bd`update public.condiciones_fiscales set condicion = ${texto}, categoria = null, actividad = null where contribuyente_id = ${n.contribuyente}`);
+    await conPostgres((bd) => bd.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update public.condiciones_fiscales set condicion = ${texto}, categoria = null, actividad = null where contribuyente_id = ${n.contribuyente}`;
+      await tx`set local session_replication_role = origin`;
+    }));
     const confirmando = { libro_id: n.libro, ...cambio('2026-09-01'), confirma_condicion_desde_arranque: true };
     const vista = await previsualizarCambioInicio(p.actor, confirmando);
     expect(vista).toMatchObject({ puede_confirmar: false,
@@ -281,14 +285,18 @@ test('condición no reconocida · «RI» y «Responsable Inscripto» en texto li
       await falsoSinProteccion(async (tx) => {
         await expect(tx.savepoint((sp) => enSql(sp, n, 'adelantar_fecha_arranque', confirmando)))
           .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'condicion_fiscal_no_reconocida' });
-      }, (tx) => cambiar(tx, REVISAR, "and f.condicion not in ('monotributo', 'exento')", 'and false'));
+      }, (tx) => cambiar(tx, REVISAR, "and f.condicion not in ('monotributo', 'exento')", 'and false'), /instead of rejecting/);
     }
   }
 
   for (const texto of ['RI', 'Responsable Inscripto']) {
     const p2 = await nueva(`desconocida-unica-${texto.slice(0, 2)}`);
     const n2 = await abierta(p2, { condicion: 'responsable_inscripto', categoria: null, desde: '2026-09-10' }, '2026-09-10');
-    await conPostgres((bd) => bd`update public.condiciones_fiscales set condicion = ${texto}, categoria = null, actividad = null where contribuyente_id = ${n2.contribuyente}`);
+    await conPostgres((bd) => bd.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update public.condiciones_fiscales set condicion = ${texto}, categoria = null, actividad = null where contribuyente_id = ${n2.contribuyente}`;
+      await tx`set local session_replication_role = origin`;
+    }));
     const confirmando2 = { libro_id: n2.libro, ...cambio('2026-09-01'), confirma_condicion_desde_arranque: true };
     await expect(previsualizarCambioInicio(p2.actor, confirmando2)).resolves.toMatchObject({ puede_confirmar: false,
       bloqueos: [{ codigo: 'condicion_fiscal_no_reconocida', mensaje }] });
@@ -428,7 +436,7 @@ test('caso 4 · una fecha igual o posterior a la primera condición se rechaza c
   await falsoSinProteccion(async (tx) => {
     await expect(tx.savepoint((sp) => cargarSql(sp, n, datosCarga(n, { desde: '2026-09-10' }))))
       .rejects.toMatchObject({ code: 'FZ400' });
-  }, (tx) => cambiar(tx, CARGAR, 'if p_desde is null or p_desde >= v_primera.desde then', 'if p_desde is null then'));
+  }, (tx) => cambiar(tx, CARGAR, 'if p_desde is null or p_desde >= v_primera.desde then', 'if p_desde is null then'), /to match object/);
 });
 
 test('casos 5 y 6 · una anterior que no cubre el inicio se guarda, y otra anterior encadena tres tramos usando la primera registrada', async () => {
@@ -455,7 +463,7 @@ test('casos 5 y 6 · una anterior que no cubre el inicio se guarda, y otra anter
   // Control negativo del caso 6: si tomara la vigente abierta en vez de la primera registrada, fallaría.
   await falsoSinProteccion(comprobar, (tx) => cambiar(tx, CARGAR,
     'where contribuyente_id = v_contribuyente order by desde limit 1',
-    'where contribuyente_id = v_contribuyente and hasta is null'));
+    'where contribuyente_id = v_contribuyente and hasta is null'), /Tu historia fiscal cambió/);
 });
 
 test('caso 7 · dos cargas simultáneas con claves distintas: entra una y la otra recibe FZ409; el control de primera_desde la frena', async () => {
@@ -482,7 +490,7 @@ test('caso 7 · dos cargas simultáneas con claves distintas: entra una y la otr
     await cargarSql(tx, n2, datosCarga(n2, { desde: '2026-03-10' }));
     await expect(tx.savepoint((sp) => cargarSql(sp, n2, datosCarga(n2, { condicion: 'exento', desde: '2026-03-01' }))))
       .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'historia_fiscal_cambiada' });
-  }, (tx) => cambiar(tx, CARGAR, 'if v_primera.desde is distinct from p_primera_desde then', 'if false then'));
+  }, (tx) => cambiar(tx, CARGAR, 'if v_primera.desde is distinct from p_primera_desde then', 'if false then'), /instead of rejecting/);
 });
 
 test('caso 8 · la misma clave repetida deja un solo tramo y devuelve repetido', async () => {
@@ -510,12 +518,12 @@ test('caso 9 y categoría · misma condición pide confirmar, y Monotributo exig
     await expect(tx.savepoint((sp) => cargarSql(sp, n, datosCarga(n, { condicion: 'monotributo', categoria: 'D', desde: '2026-03-01' }))))
       .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'misma_condicion_fiscal', message: expect.stringContaining('confirmá') });
   }, (tx) => cambiar(tx, CARGAR,
-    'if (v_condicion, v_categoria) is not distinct from (v_primera.condicion, v_primera.categoria) then', 'if false then'));
+    'if (v_condicion, v_categoria) is not distinct from (v_primera.condicion, v_primera.categoria) then', 'if false then'), /instead of rejecting/);
   await falsoSinProteccion(async (tx) => {
     await expect(tx.savepoint((sp) => cargarSql(sp, n, datosCarga(n, { condicion: 'monotributo', categoria: null, desde: '2026-03-01' }))))
       .rejects.toMatchObject({ code: 'FZ400', message: expect.stringContaining('categoría del monotributo') });
   }, (tx) => cambiar(tx, CARGAR,
-    "if v_condicion = 'monotributo' and (v_categoria is null or v_categoria !~ '^[A-K]$') then", 'if false then'));
+    "if v_condicion = 'monotributo' and (v_categoria is null or v_categoria !~ '^[A-K]$') then", 'if false then'), /to match object/);
   await expect(operar(p, 'cargar_condicion_fiscal_anterior', datosCarga(n, { condicion: 'monotributo', categoria: 'Z', desde: '2026-03-01' })))
     .rejects.toMatchObject({ codigo: 'entrada', message: expect.stringContaining('categoría del monotributo') });
 });
@@ -536,7 +544,7 @@ test('categoría solo Monotributo · RI y Exento rechazan categoría, también c
     await expect(tx.savepoint((sp) => cargarSql(sp, n, datosCarga(n, { condicion: 'responsable_inscripto', categoria: 'X', desde: '2026-03-01' }))))
       .rejects.toMatchObject({ code: 'FZ400' });
   }, (tx) => cambiar(tx, CARGAR,
-    "if v_condicion <> 'monotributo' and v_categoria is not null then", 'if false then'));
+    "if v_condicion <> 'monotributo' and v_categoria is not null then", 'if false then'), /to match object/);
 });
 
 test('condición cerrada · solo admite las tres condiciones del sistema, por API o directo en la base, con control negativo', async () => {
@@ -558,7 +566,7 @@ test('condición cerrada · solo admite las tres condiciones del sistema, por AP
       .rejects.toMatchObject({ code: 'FZ400' });
   }, (tx) => cambiar(tx, CARGAR,
     "if v_condicion not in ('monotributo', 'responsable_inscripto', 'exento') then",
-    'if false then'));
+    'if false then'), /to match object/);
 });
 
 test('caso 10 · una sociedad no puede registrar un tramo anterior de Monotributo', async () => {
@@ -591,7 +599,7 @@ test('caso 11 · dueño de un negocio y no de otro del mismo CUIT: rechaza sin e
     expect(await filasFiscales(tx, a.contribuyente)).toHaveLength(1);
   };
   await falsoSinProteccion(comprobar, (tx) => cambiar(tx, CARGAR,
-    'perform finperz_privado.exigir_dueno_del_contribuyente(v_contribuyente);', ''));
+    'perform finperz_privado.exigir_dueno_del_contribuyente(v_contribuyente);', ''), /instead of rejecting/);
 });
 
 test('caso 12 · contador, asistente y credencial se rechazan por separado, cada uno con su control negativo', async () => {
@@ -620,13 +628,13 @@ test('caso 12 · contador, asistente y credencial se rechazan por separado, cada
   }, async (tx) => {
     await cambiar(tx, CARGAR, 'if not public.es_dueno(p_sujeto) then raise insufficient_privilege; end if;', '');
     await cambiar(tx, CARGAR, 'perform finperz_privado.exigir_dueno_del_contribuyente(v_contribuyente);', '');
-  });
+  }, /instead of rejecting/);
 
   await falsoSinProteccion(async (tx) => {
     await expect(tx.savepoint((sp) => directo(sp, { actor_tipo: 'ia', canal: 'app' }))).rejects.toMatchObject({ code: '42501' });
   }, (tx) => cambiar(tx, CARGAR,
     "if public.correo_verificado() is null or v_actor.actor_tipo <> 'persona'\n    or v_actor.canal = 'mcp' or auth.jwt()->>'credencial_id' is not null then",
-    'if public.correo_verificado() is null then'));
+    'if public.correo_verificado() is null then'), /instead of rejecting/);
 
   await falsoSinProteccion(async (tx) => {
     await expect(tx.savepoint((sp) => directo(sp, { actor_tipo: 'persona', canal: 'mcp' }))).rejects.toMatchObject({ code: '42501' });
@@ -636,7 +644,7 @@ test('caso 12 · contador, asistente y credencial se rechazan por separado, cada
     await cambiar(tx, CARGAR,
       "or v_actor.canal = 'mcp' or auth.jwt()->>'credencial_id' is not null then",
       "or auth.jwt()->>'credencial_id' is not null then");
-  });
+  }, /instead of rejecting/);
 
   await falsoSinProteccion(async (tx) => {
     await expect(tx.savepoint((sp) => directo(sp, { actor_tipo: 'persona', canal: 'api', credencial_id: randomUUID() }))).rejects.toMatchObject({ code: '42501' });
@@ -644,7 +652,7 @@ test('caso 12 · contador, asistente y credencial se rechazan por separado, cada
     await cambiar(tx, 'finperz_privado.en_ambito_mcp(uuid)',
       "else auth.jwt()->>'credencial_id' is null and auth.jwt()->>'agente_id' is null end;", 'else true end;');
     await cambiar(tx, CARGAR, "or auth.jwt()->>'credencial_id' is not null", '');
-  });
+  }, /insert or update on table/);
 });
 
 test('caso 13 · otro negocio del mismo CUIT ya abierto conserva asientos, saldos, cuentas y stock', async () => {

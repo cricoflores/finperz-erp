@@ -272,7 +272,7 @@ async function crearLibro(nombre: string, desde = '2026-01-01'): Promise<Libro> 
   secuencia += 1;
   const { id: sujetoId } = await conEstado(crearSujeto(solicitud(dueno.token, '/sujetos', 'POST', {
     nombre: `${nombre} ${secuencia}`, tipo: 'persona_humana', cuit: '20123456786',
-    condicion: 'monotributo', categoria: 'A de prueba', desde,
+    condicion: 'monotributo', categoria: 'A', desde,
   })), 201);
   const detalle = await conEstado(verSujeto(solicitud(dueno.token, `/sujetos/${sujetoId}`), contexto(sujetoId)), 200) as {
     libros: { id: string; nombre: string }[];
