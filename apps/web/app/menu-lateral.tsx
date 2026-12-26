@@ -187,6 +187,15 @@ function IconoMediosPago() {
   );
 }
 
+function IconoPropinas() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.2v9.6M14.5 9.4c-.8-.8-4.7-1.1-4.7 1 0 2.2 4.8 1 4.8 3.1 0 2.1-4.1 1.9-4.9.8" />
+    </svg>
+  );
+}
+
 function IconoNuevaCuenta() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -252,6 +261,7 @@ const ICONOS: Record<string, ReactNode> = {
   cierre: <IconoCierre />,
   arqueo: <IconoArqueo />,
   medios: <IconoMediosPago />,
+  propinas: <IconoPropinas />,
   cuenta: <IconoNuevaCuenta />,
   sucursales: <IconoSucursales />,
   calendario: <IconoCalendario />,

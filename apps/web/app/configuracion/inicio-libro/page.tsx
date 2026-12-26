@@ -44,7 +44,8 @@ export default async function PaginaInicioLibro({ searchParams }: { searchParams
     const padresNuevos = new Set(filas.filter((f) => f.nueva && f.padre).map((f) => f.padre));
     const codigosViejos = new Set(vista.cuentas.filter((c) => !codigosFilas.has(c.codigo) && c.codigo !== codigoCapital && c.codigo !== codigoResultados).map((c) => c.codigo));
     const cuentasExtra: CuentaExtra[] = cuentas
-      .filter((c) => c.imputable && c.activa && ['activo', 'pasivo'].includes(c.tipo) && c.rol !== 'mercaderias' && !codigosFilas.has(c.codigo) && !padresNuevos.has(c.codigo) && !codigosViejos.has(c.codigo))
+      .filter((c) => c.imputable && c.activa && ['activo', 'pasivo'].includes(c.tipo) && c.rol !== 'mercaderias'
+        && (activo.propinasActivadas || c.rol !== 'propinas') && !codigosFilas.has(c.codigo) && !padresNuevos.has(c.codigo) && !codigosViejos.has(c.codigo))
       .map((c) => ({ codigo: c.codigo, nombre: c.nombre, moneda: c.moneda ?? 'ARS',
         tipo: c.tipo === 'pasivo' ? 'pasivo' as const : 'activo' as const,
         naturaleza: c.naturaleza === 'acreedora' ? 'acreedora' as const : 'deudora' as const }));

@@ -83,7 +83,7 @@ function TablaDias({ dias, seleccion, puedeElegir, onCambio, onTodos, aria, libr
   );
 }
 
-function Desglose({ conjunto }: { conjunto: Conjunto }) {
+function Desglose({ conjunto, propinasActivadas }: { conjunto: Conjunto; propinasActivadas: boolean }) {
   return (
     <div className="confirmacion-desgloses">
       <div className="confirmacion-bloque">
@@ -101,10 +101,14 @@ function Desglose({ conjunto }: { conjunto: Conjunto }) {
             <li><strong>Sin canal</strong><strong className="monto">{formatearCentavos(conjunto.canales.find((c) => c.canal === null)!.total_centavos)}</strong></li>
           )}
         </ul>
-        <p className="etiqueta">/ Propinas aparte :</p>
-        <p className="confirmacion-propinas"><strong className="monto">{formatearCentavos(conjunto.propinas_centavos)}</strong>{' '}
-          <span>no entran en estos asientos</span></p>
-        <p className="ayuda">Las propinas en efectivo no se registran. Las de tarjeta, delivery, transferencia o banco se informan sin frenar el día. Las de Mercado Pago se registran cuando confirmás su movimiento, aparte.</p>
+        {propinasActivadas && (
+          <>
+            <p className="etiqueta">/ Propinas aparte :</p>
+            <p className="confirmacion-propinas"><strong className="monto">{formatearCentavos(conjunto.propinas_centavos)}</strong>{' '}
+              <span>no entran en estos asientos</span></p>
+            <p className="ayuda">Las propinas en efectivo no se registran. Las de tarjeta, delivery, transferencia o banco se informan sin frenar el día. Las de Mercado Pago se registran cuando confirmás su movimiento, aparte.</p>
+          </>
+        )}
       </div>
     </div>
   );
@@ -149,8 +153,9 @@ function Resultado({ confirmados, conjunto, restante, onVolver }: {
   );
 }
 
-export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeResolver, children }: {
-  libroId: string; mes: string; nombreMes: string; resumenInicial: ResumenBandejaFudo; puedeResolver: boolean; children?: ReactNode;
+export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeResolver, propinasActivadas, children }: {
+  libroId: string; mes: string; nombreMes: string; resumenInicial: ResumenBandejaFudo; puedeResolver: boolean;
+  propinasActivadas: boolean; children?: ReactNode;
 }) {
   const router = useRouter();
   const [resumen, setResumen] = useState(resumenInicial);
@@ -281,7 +286,7 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
           <div><dt>Total</dt><dd><strong className="monto">{formatearCentavos(conjunto.total_centavos)}</strong></dd></div>
           <div><dt>Asientos</dt><dd><strong>{conjunto.asientos}</strong><small>uno por día confirmado</small></dd></div>
         </dl>
-        <Desglose conjunto={conjunto} />
+        <Desglose conjunto={conjunto} propinasActivadas={propinasActivadas} />
         <p className="ayuda">El total es la suma de los días elegidos. Las ventas de cada día no se confirman por separado.</p>
       </section>
     );

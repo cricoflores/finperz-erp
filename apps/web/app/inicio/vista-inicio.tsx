@@ -7,7 +7,7 @@ import type {
   InicioNegocio,
 } from '@finperz/motor';
 import Link from 'next/link';
-import { useState, useTransition } from 'react';
+import { useState, useTransition, type ReactNode } from 'react';
 
 import { formatearCentavos, nombreMes } from '../formato-dinero';
 import {
@@ -130,6 +130,8 @@ export function InicioModular({
   negocio,
   esDueno,
   apruebaCierre,
+  propinasActivadas,
+  preguntaPropinas,
 }: {
   inicio: InicioNegocio;
   catalogo: readonly DefinicionBloqueInicio[];
@@ -137,6 +139,8 @@ export function InicioModular({
   negocio: string;
   esDueno: boolean;
   apruebaCierre: boolean;
+  propinasActivadas: boolean;
+  preguntaPropinas?: ReactNode;
 }) {
   const definicionPorId = new Map<IdBloqueInicio, DefinicionBloqueInicio>(catalogo.map((b) => [b.id, b]));
   const [bloques, setBloques] = useState<BloqueInicioConfig[]>(inicio.bloques);
@@ -149,6 +153,12 @@ export function InicioModular({
   const mesTexto = nombreMes(inicio.mes);
   const mesAnteriorTexto = nombreMes(inicio.mes_anterior);
   const sinVentasDelMes = esSinVentasDelMes(inicio);
+  const sinMovimientosPropinas = BigInt(inicio.propinas.cobradas_centavos) === 0n
+    && BigInt(inicio.propinas.repartidas_centavos) === 0n
+    && BigInt(inicio.propinas.saldo_mes_centavos) === 0n;
+  const ocultarPropinas = !propinasActivadas && sinMovimientosPropinas;
+  const bloquesVista = ocultarPropinas ? bloques.filter((b) => b.id !== 'k_propinas') : bloques;
+  const catalogoVista = ocultarPropinas ? catalogo.filter((b) => b.id !== 'k_propinas') : catalogo;
 
   const persistir = (siguientes: BloqueInicioConfig[], nota: string) => {
     const previos = bloques;
@@ -167,12 +177,15 @@ export function InicioModular({
     });
   };
 
-  const mover = (indice: number, direccion: -1 | 1) => {
-    const destino = indice + direccion;
-    if (destino < 0 || destino >= bloques.length) return;
+  const mover = (id: IdBloqueInicio, direccion: -1 | 1) => {
+    const visibles = bloquesVista.map((b) => b.id);
+    const vecina = visibles[visibles.indexOf(id) + direccion];
+    if (vecina === undefined) return;
+    const desde = bloques.findIndex((b) => b.id === id);
+    const hasta = bloques.findIndex((b) => b.id === vecina);
+    if (desde < 0 || hasta < 0) return;
     const copia = [...bloques];
-    const [item] = copia.splice(indice, 1);
-    copia.splice(destino, 0, item);
+    [copia[desde], copia[hasta]] = [copia[hasta], copia[desde]];
     persistir(copia, 'Orden guardado.');
   };
 
@@ -206,20 +219,20 @@ export function InicioModular({
     });
   };
 
-  const activos = new Set(bloques.map((b) => b.id));
-  const disponibles = catalogo.filter((b) => !activos.has(b.id));
+  const activos = new Set(bloquesVista.map((b) => b.id));
+  const disponibles = catalogoVista.filter((b) => !activos.has(b.id));
 
   const bloquesSinDatos: { item: BloqueInicioConfig; motivo: string }[] = [];
   if (!editando) {
-    for (const item of bloques) {
+    for (const item of bloquesVista) {
       if (!definicionPorId.has(item.id)) continue;
       const motivo = motivoSinDatos(item.id, inicio, mesTexto);
       if (motivo) bloquesSinDatos.push({ item, motivo });
     }
   }
   const idsSinDatos = new Set(bloquesSinDatos.map((x) => x.item.id));
-  const bloquesEnGrilla = bloques.filter((item) => definicionPorId.has(item.id) && (editando || !idsSinDatos.has(item.id)));
-  const cierreEnVacias = bloques.find((item) => item.id === 'c_cierre');
+  const bloquesEnGrilla = bloquesVista.filter((item) => definicionPorId.has(item.id) && (editando || !idsSinDatos.has(item.id)));
+  const cierreEnVacias = bloquesVista.find((item) => item.id === 'c_cierre');
   const defCierre = definicionPorId.get('c_cierre');
 
   const ventasMes = BigInt(inicio.ventas.total_mes_centavos);
@@ -427,6 +440,8 @@ export function InicioModular({
         </div>
       </header>
 
+      {preguntaPropinas}
+
       {!esDueno && (
         <p className="aviso" role="note">
           {apruebaCierre
@@ -438,7 +453,7 @@ export function InicioModular({
       {error && <p className="aviso aviso--alerta" role="alert">{error}</p>}
       {mensaje && <p className="ayuda" role="status">{mensaje}</p>}
 
-      {bloques.length === 0 ? (
+      {bloquesVista.length === 0 ? (
         <section className="tarjeta inicio-vacio" aria-label="Tablero vacío">
           <h2>Tu inicio quedó sin tarjetas.</h2>
           <p className="ayuda">Sumá métricas desde el catálogo o volvé a las de siempre.</p>
@@ -457,7 +472,7 @@ export function InicioModular({
         <div className="inicio-grid" data-editando="no">
           <section className="tarjeta inicio-bloque inicio-bloque--ancho inicio-vacia" aria-label="Sin ventas del mes">
             <h2>Todavía no hay ventas de Fudo cargadas para {mesTexto}.</h2>
-            <p className="ayuda">Cuando las importes, acá aparecen las ventas, el resultado, las propinas, el ticket promedio y los repartos del mes.</p>
+            <p className="ayuda">Cuando las importes, acá aparecen las ventas, el resultado, {ocultarPropinas ? '' : 'las propinas, '}el ticket promedio y los repartos del mes.</p>
             <div className="acciones">
               <Link className="boton boton--tinta" href={`/importar/fudo?libro=${encodeURIComponent(inicio.libro_id)}&mes=${inicio.mes}`}>
                 Importar ventas de Fudo
@@ -502,16 +517,16 @@ export function InicioModular({
                         className="boton boton--secundario boton--chico"
                         disabled={guardando || indice === 0}
                         aria-label={`Mover antes: ${def.titulo}`}
-                        onClick={() => mover(indice, -1)}
+                        onClick={() => mover(item.id, -1)}
                       >
                         Antes
                       </button>
                       <button
                         type="button"
                         className="boton boton--secundario boton--chico"
-                        disabled={guardando || indice === bloques.length - 1}
+                        disabled={guardando || indice === bloquesEnGrilla.length - 1}
                         aria-label={`Mover después: ${def.titulo}`}
-                        onClick={() => mover(indice, 1)}
+                        onClick={() => mover(item.id, 1)}
                       >
                         Después
                       </button>

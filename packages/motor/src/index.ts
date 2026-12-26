@@ -948,6 +948,64 @@ export function listarLibrosVisibles(usuario: ActorOperacion): Promise<LibroVisi
   });
 }
 
+export type PropinasLibro = Readonly<{
+  libro_id: string;
+  estado: 'sin_responder' | 'activadas' | 'desactivadas';
+  origen: 'detectada' | 'dueno' | null;
+  activadas: boolean;
+  por: string | null;
+  por_nombre: string | null;
+  en: string | null;
+  anterior: 'sin_responder' | 'activadas' | 'desactivadas' | null;
+  saldo_centavos: string;
+  cuenta_codigo: string | null;
+  pendientes_mp: { cantidad: number; total_centavos: string; desde: string | null; hasta: string | null };
+  pendientes_caja: { cantidad: number; total_centavos: string; desde: string | null; hasta: string | null };
+}>;
+
+// Lectura acotada para Configuración › Propinas: estado, último cambio, saldo y pendientes que impiden apagar.
+export function consultarPropinasLibro(usuario: ActorOperacion, libro: string): Promise<PropinasLibro> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [fila] } = await sql<{
+      libro_id: string; estado: PropinasLibro['estado']; origen: PropinasLibro['origen']; activadas: boolean;
+      por: string | null; por_nombre: string | null; en: string | null; anterior: PropinasLibro['anterior'];
+      saldo: string; cuenta_codigo: string | null; mp: PropinasLibro['pendientes_mp'] | null; caja: PropinasLibro['pendientes_caja'] | null;
+    }>`
+      select l.id as libro_id, l.propinas_estado as estado, l.propinas_origen as origen,
+        public.propinas_activadas(l.id) as activadas, l.propinas_por as por, ident.nombre as por_nombre,
+        l.propinas_en::text as en, ant.anterior,
+        coalesce((select sum(r.haber - r.debe) from public.renglones r
+          join public.asientos a on a.id = r.asiento_id join public.cuentas c on c.id = r.cuenta_id
+          where a.libro_id = l.id and c.rol = 'propinas'), 0)::text as saldo,
+        (select c.codigo from public.cuentas c where c.libro_id = l.id and c.rol = 'propinas' limit 1) as cuenta_codigo,
+        (select jsonb_build_object('cantidad', count(*)::int, 'total_centavos', coalesce(sum(p.importe), 0)::text,
+          'desde', min(p.fecha)::text, 'hasta', max(p.fecha)::text)
+          from public.propuestas p where p.libro_id = l.id and p.fudo_tipo = 'propina_mp'
+            and p.asiento_id is null and not p.descartada) as mp,
+        (select jsonb_build_object('cantidad', count(*)::int, 'total_centavos', coalesce(sum(p.importe), 0)::text,
+          'desde', min(p.fecha)::text, 'hasta', max(p.fecha)::text)
+          from public.propuestas p join public.cuentas c on c.libro_id = l.id and c.rol = 'propinas'
+          where p.libro_id = l.id and p.fudo_tipo is distinct from 'propina_mp' and p.asiento_id is null
+            and not p.descartada and (p.contrapartida_id = c.id or p.cuenta_origen_id = c.id)) as caja
+      from public.libros l
+        left join lateral (select nombre from public.identidad_miembro_sujeto(l.sujeto_id, l.propinas_por) limit 1) ident
+          on l.propinas_por is not null
+        left join lateral (select a.detalle->'anterior'->>'estado' as anterior from public.auditoria a
+          where a.sujeto_id = l.sujeto_id and a.accion = 'configurar_propinas'
+            and a.detalle->>'libro_id' = l.id::text order by a.id desc limit 1) ant on true
+      where l.id = ${libroId}::uuid and public.tiene_permiso(l.sujeto_id, 'ver')
+    `.execute(tx);
+    if (!fila) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const vacio = { cantidad: 0, total_centavos: '0', desde: null, hasta: null };
+    return {
+      libro_id: fila.libro_id, estado: fila.estado, origen: fila.origen, activadas: fila.activadas,
+      por: fila.por, por_nombre: fila.por_nombre, en: fila.en, anterior: fila.anterior,
+      saldo_centavos: fila.saldo, cuenta_codigo: fila.cuenta_codigo, pendientes_mp: fila.mp ?? vacio, pendientes_caja: fila.caja ?? vacio,
+    };
+  });
+}
+
 export function consultarPermiso(usuario: ActorOperacion, id: string, operacion: string | null) {
   const sujetoId = validar(identificador, id, 'sujeto_id');
   const permisoSolicitado = validar(permiso, operacion, 'permiso');

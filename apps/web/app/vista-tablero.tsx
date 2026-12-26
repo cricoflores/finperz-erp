@@ -5,6 +5,7 @@ import { Disposicion } from './disposicion';
 import { DisposicionLibro } from './disposicion-libro';
 import { VistaDeSesion } from './historial';
 import { InicioModular } from './inicio/vista-inicio';
+import { PreguntaPropinas } from './inicio/pregunta-propinas';
 import { enArgentino, type Tablero } from './tablero';
 
 function Foto({ etiqueta, titulo, children }: { etiqueta: string; titulo: string; children?: ReactNode }) {
@@ -43,11 +44,13 @@ export function TableroSinNegocio({ nombre, llevaFinanzasPersonales }: { nombre:
 
 export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; tablero: Tablero }) {
   const { sujetoId, libroId, negocio, abierto, esDueno, apruebaCierre } = tablero;
+  const pregunta = <PreguntaPropinas libroId={libroId} negocio={negocio} mostrar={tablero.propinasPregunta} />;
   if (!abierto) {
     return (
       <DisposicionLibro persona={persona} libroId={libroId} sujetoId={sujetoId} mes={tablero.inicio?.mes}>
         <VistaDeSesion>
           <Foto etiqueta={negocio} titulo="Este libro todavía no se abrió." />
+          {pregunta}
         </VistaDeSesion>
       </DisposicionLibro>
     );
@@ -63,6 +66,8 @@ export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; ta
             negocio={negocio}
             esDueno={esDueno}
             apruebaCierre={apruebaCierre}
+            propinasActivadas={tablero.propinasActivadas}
+            preguntaPropinas={pregunta}
           />
         </VistaDeSesion>
       </DisposicionLibro>
@@ -73,6 +78,7 @@ export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; ta
     <DisposicionLibro persona={persona} libroId={libroId} sujetoId={sujetoId} mes={tablero.inicio?.mes}>
       <VistaDeSesion>
         <Foto etiqueta={negocio} titulo="Todavía no abriste ningún mes. Arrancá por el primero." />
+        {pregunta}
         {!esDueno && (
           <p className="aviso" role="note">
             {apruebaCierre
