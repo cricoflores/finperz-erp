@@ -9,14 +9,17 @@ export function PreguntaPropinas({ libroId, negocio, mostrar = true }: { libroId
   const [respuesta, setRespuesta] = useState<'si' | 'no' | null>(null);
   const [claves] = useState(() => ({ si: crypto.randomUUID(), no: crypto.randomUUID() }));
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const enviandoRef = useRef(false);
   useEffect(() => {
     if (estado.ok) setRespuesta(valor);
     if (estado.error) errorRef.current?.focus();
   }, [estado, valor]);
+  useEffect(() => { if (!pendiente) enviandoRef.current = false; }, [pendiente]);
   const enviar = (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
-    if (pendiente || !valor) return;
+    if (pendiente || enviandoRef.current || !valor) return;
     const datos = new FormData(evento.currentTarget);
+    enviandoRef.current = true;
     startTransition(() => accion(datos));
   };
   if (respuesta) {

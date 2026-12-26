@@ -495,6 +495,8 @@ test('386-12 · Apagar impedido por saldo entregado de más: explica el signo y 
   await expect(page.getByText('Si la salida se cargó dos veces o no era de propinas, revertí ese asiento en Movimientos.')).toBeVisible();
   await expect(page.getByText('Si falta registrar una propina que sí entró, registrala.')).toBeVisible();
   await expect(page.getByText('Si se entregó de más, dejá las propinas activadas hasta que las próximas lo compensen.')).toBeVisible();
+  await expect(page.getByText('Propinas entregadas de más', { exact: true })).toBeVisible();
+  await expect(page.getByText('Propinas entregado de más', { exact: true })).toHaveCount(0);
   await expect(page.getByText(/registrá la entrega con su fecha/)).toHaveCount(0);
   await expect(page.getByText(/entregala y registrala/)).toHaveCount(0);
   await expect(page.getByText(/e intentá desactivar de nuevo/)).toBeVisible();
@@ -525,7 +527,7 @@ test('386-13 · Saldos iniciales: con propinas apagadas no ofrecen la cuenta y s
   await page.getByRole('button', { name: 'Cambiar fecha de inicio' }).click();
   await page.locator('#nueva-fecha').fill('2026-09-01');
   await page.getByRole('button', { name: 'Seguir: saldos' }).click();
-  await expect(page.getByRole('heading', { name: 'Paso 2 · Saldos al comienzo del día nuevo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Paso 2 · Saldos y condición fiscal' })).toBeVisible();
   await page.getByRole('button', { name: 'Sumar otra cuenta' }).click();
   const inicioLibro = await page.getByLabel('Cuenta', { exact: true }).locator('option').allTextContents();
   expect(inicioLibro.some((texto) => texto.includes('Propinas a distribuir'))).toBe(false);
@@ -564,4 +566,39 @@ test('386-15 · Pregunta única: la clave de idempotencia cambia según la opci�
   expect(claveNo).not.toBe(claveSi);
   await page.getByRole('radio', { name: /^Sí, maneja propinas/ }).check();
   await expect(clave).toHaveValue(claveSi);
+});
+
+test('386-16 · Pregunta única: doble envío con rechazo deja un solo pedido y permite reenviar', async ({ page }) => {
+  test.setTimeout(120_000);
+  const n = await prepararNegocio(page);
+  await pensanPendientes(n.libro_id, 0, 1);
+  await page.goto(`/?sujeto=${encodeURIComponent(n.sujeto_id)}&mes=2026-11`);
+  await expect(page.getByRole('heading', { name: '¿Café Ejemplo maneja propinas?' })).toBeVisible();
+  await page.getByRole('radio', { name: /^No, no maneja propinas/ }).check();
+  const solicitudes: string[] = [];
+  const respuestas: number[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname === '/') solicitudes.push(r.postData() ?? '');
+  });
+  page.on('response', (r) => {
+    if (r.request().method() === 'POST' && new URL(r.url()).pathname === '/') respuestas.push(r.status());
+  });
+  await page.locator('form.pr-form').evaluate((form) => {
+    const formulario = form as HTMLFormElement;
+    formulario.requestSubmit();
+    formulario.requestSubmit();
+  });
+  await expect(page.locator('main').getByRole('alert')).toContainText('No se pueden desactivar las propinas: hay 1 salida de caja contra Propinas pendientes');
+  await expect(page.getByRole('button', { name: 'Confirmar respuesta' })).toBeEnabled();
+  await page.waitForLoadState('networkidle');
+  expect(solicitudes, 'El segundo disparo no se encola si el primero fue rechazado.').toHaveLength(1);
+  expect(respuestas).toEqual([200]);
+  await expect(page.getByRole('radio', { name: /^No, no maneja propinas/ })).toBeChecked();
+
+  await page.getByRole('radio', { name: /^Sí, maneja propinas/ }).check();
+  await page.getByRole('button', { name: 'Confirmar respuesta' }).click();
+  await expect(page.getByRole('status')).toContainText('Café Ejemplo quedó con las propinas activadas.');
+  await expect.poll(() => solicitudes.length).toBe(2);
+  const [fila] = await conPostgres((bd) => bd<{ propinas_estado: string }[]>`select propinas_estado from public.libros where id = ${n.libro_id}`);
+  expect(fila.propinas_estado).toBe('activadas');
 });

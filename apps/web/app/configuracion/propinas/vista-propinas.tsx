@@ -97,7 +97,7 @@ export function VistaPropinas({ libroId, sujetoId, negocio, moneda, esDueno, det
             </div>
             <section className="tarjeta pr-panel" aria-labelledby="pr-saldo-titulo">
               <p className="etiqueta">/ SALDO ACTUAL :</p><h2 id="pr-saldo-titulo">{codigo} · Propinas a distribuir</h2>
-              <div className="pr-saldo-caja"><div><span>Propinas {saldoEtiqueta}</span><strong>{montoSaldo}</strong></div></div>
+              <div className="pr-saldo-caja"><div><span>Propinas {saldo > 0n ? 'por entregar' : 'entregadas de más'}</span><strong>{montoSaldo}</strong></div></div>
               <p className="ayuda">La app no manda ese saldo sola a ingreso ni a gasto: lo tiene que resolver una persona.</p>
             </section>
             <section className="tarjeta pr-panel" aria-labelledby="pr-como">
