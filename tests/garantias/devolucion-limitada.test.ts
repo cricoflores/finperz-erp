@@ -75,8 +75,37 @@ const retiro = (p: Persona, n: Negocio, ganancia: number, devolucion: number) =>
   monto_centavos: $(ganancia + devolucion), monto_ganancia_centavos: $(ganancia), monto_devolucion_centavos: $(devolucion),
 });
 
+const bajaCapital = (p: Persona, n: Negocio, pesos: number) => operar(p, 'registrar_asiento', {
+  libro_id: n.libro, fecha: hoyEnArgentina(), tipo: 'manual', motivo: 'Baja inventada en Capital',
+  renglones: [{ cuenta_id: n.cuenta(CAPITAL), debe: $(pesos) }, { cuenta_id: n.cuenta(CAJA), haber: $(pesos) }],
+});
 async function inicializarPersonal(p: Persona) {
   await operar(p, 'inicializar_mis_finanzas', {});
+}
+async function efectivoPersonal(p: Persona) {
+  return (await conPostgres((bd) => bd<{ id: string }[]>`
+    select c.id from public.cuentas c join public.libros l on l.id = c.libro_id
+    join public.sujetos s on s.id = l.sujeto_id
+    where s.titular_id = ${p.sesion.id} and l.plan = 'personal' and c.rol = 'efectivo_personal' limit 1`))[0].id;
+}
+function formatearPesos(centavos: string) {
+  const negativo = centavos.startsWith('-');
+  const valor = BigInt(centavos.replace('-', ''));
+  const entero = (valor / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${negativo ? '-' : ''}${entero},${(valor % 100n).toString().padStart(2, '0')}`;
+}
+function mensajeAviso(aviso: { puestos_centavos: string; hasta_centavos: string }) {
+  return aviso.hasta_centavos === '0'
+    ? `Te quedan puestos $ ${formatearPesos(aviso.puestos_centavos)}. Hoy no podés pedir devolución porque el negocio arrancó debiendo más de lo que tenía.`
+    : `Te quedan puestos $ ${formatearPesos(aviso.puestos_centavos)}. Hoy podés pedir hasta $ ${formatearPesos(aviso.hasta_centavos)} porque el negocio arrancó debiendo más de lo que tenía.`;
+}
+async function rechazoCoincideConAviso(p: Persona, estado: Awaited<ReturnType<typeof consultarMisFinanzas>>, propuestaId: string, devolucion: number) {
+  const prop = estado.propuestas_pendientes.find((x) => x.id === propuestaId)!;
+  expect(prop.aviso_devolucion).not.toBeNull();
+  await expect(ejecutarComando(p.actor, 'confirmar_propuesta_personal', randomUUID(), {
+    libro_id: estado.libro_id, propuesta_id: prop.id, cuenta_personal_id: await efectivoPersonal(p),
+    monto_ganancia_centavos: '0', monto_devolucion_centavos: $(devolucion),
+  })).rejects.toThrow(mensajeAviso(prop.aviso_devolucion!));
 }
 
 beforeAll(async () => { await prepararMotor(); }, 60_000);
@@ -185,6 +214,48 @@ test('#401-B motor · si lo que limita es el saldo de «Mis finanzas»: sin avis
     monto_ganancia_centavos: '0', monto_devolucion_centavos: $(10_000),
   })).rejects.toThrow('La devolución supera tu inversión disponible ($ 0,00): la inversión no puede quedar negativa.');
 }, 120_000);
+
+test('#401-B motor · baja manual en Capital: el aviso coincide con el rechazo del servidor', async () => {
+  for (const [baja, puestos, hasta] of [
+    [5_000, $(95_000), $(25_000)],
+    [35_000, $(65_000), '0'],
+    [75_000, $(25_000), '0'],
+  ] as const) {
+    const p = await nueva(`baja-${baja}`);
+    const n = await crearNegocio(p, `Café Baja ${baja}`);
+    await abrir(p, n);
+    await aporte(p, n, 100_000);
+    await inicializarPersonal(p);
+    const r = await retiro(p, n, 0, 30_000);
+    await bajaCapital(p, n, baja);
+    const estado = await consultarMisFinanzas(p.actor);
+    const prop = estado.propuestas_pendientes.find((x) => x.id === r.propuesta_personal_id)!;
+    expect(prop.aviso_devolucion).toEqual({ puestos_centavos: puestos, hasta_centavos: hasta });
+    await rechazoCoincideConAviso(p, estado, prop.id, 30_000);
+  }
+}, 180_000);
+
+test('#401-B motor · dos retiros pendientes del mismo negocio: aviso y rechazo coinciden sin y con recorte', async () => {
+  for (const [baja, puestos, hasta] of [
+    [5_000, $(80_000), $(10_000)],
+    [20_000, $(65_000), '0'],
+  ] as const) {
+    const p = await nueva(`dos-pend-${baja}`);
+    const n = await crearNegocio(p, `Café Dos Pendientes ${baja}`);
+    await abrir(p, n);
+    await aporte(p, n, 100_000);
+    await inicializarPersonal(p);
+    const r1 = await retiro(p, n, 0, 15_000);
+    const r2 = await retiro(p, n, 0, 15_000);
+    await bajaCapital(p, n, baja);
+    const estado = await consultarMisFinanzas(p.actor);
+    for (const id of [r1.propuesta_personal_id, r2.propuesta_personal_id]) {
+      const prop = estado.propuestas_pendientes.find((x) => x.id === id)!;
+      expect(prop.aviso_devolucion).toEqual({ puestos_centavos: puestos, hasta_centavos: hasta });
+      await rechazoCoincideConAviso(p, estado, prop.id, 15_000);
+    }
+  }
+}, 180_000);
 
 test('#401-B motor · dos negocios del mismo titular: cada retiro pendiente usa los números de su negocio', async () => {
   const p = await nueva('dos');

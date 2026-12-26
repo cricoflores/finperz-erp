@@ -411,23 +411,27 @@ export type PropuestaPersonalResumen = Readonly<{
   aviso_devolucion: AvisoDevolucionLimitada | null;
 }>;
 
-/** Aviso de retiro con apertura negativa (#401-B). La base ya descuenta la devolución de esta propuesta pendiente:
- *  se suma de nuevo a lo puesto y a lo disponible del negocio. Coincide con explicar_tope_devolucion: si lo que
- *  limita es el saldo de la inversión en «Mis finanzas» o no queda nada puesto, el servidor usa el rechazo común. */
+/** Aviso de retiro con apertura negativa (#401-B). Lee los importes crudos, sin recortes, y suma la devolución
+ *  de esta propuesta pendiente antes de recortar el disponible del negocio. Coincide con explicar_tope_devolucion. */
 export function evaluarAvisoDevolucionLimitada(datos: {
+  /** Compuerta: `public.inversion_puesta_personal`; `null` si no es titular o la apertura no es negativa. */
   inversionPuestaCentavos: string | null;
-  inversionNegocioDisponibleCentavos: string;
+  capitalAperturaCentavos: string;
+  inversionNegocioCrudoCentavos: string;
   inversionPersonalSaldoCentavos: string;
   devolucionPendienteCentavos: string;
 }): AvisoDevolucionLimitada | null {
   if (datos.inversionPuestaCentavos === null) return null;
+  const crudo = BigInt(datos.inversionNegocioCrudoCentavos);
   const devolucion = BigInt(datos.devolucionPendienteCentavos);
-  const puestos = BigInt(datos.inversionPuestaCentavos) + devolucion;
+  const puestos = crudo - BigInt(datos.capitalAperturaCentavos) + devolucion;
   if (puestos <= 0n) return null;
-  const delNegocio = BigInt(datos.inversionNegocioDisponibleCentavos) + devolucion;
+  const negocioConDevolucion = crudo + devolucion;
+  const delNegocio = negocioConDevolucion > 0n ? negocioConDevolucion : 0n;
   const delPersonal = BigInt(datos.inversionPersonalSaldoCentavos);
-  if (delPersonal < delNegocio || delNegocio < 0n) return null;
-  return delNegocio < puestos
+  const menor = delNegocio < delPersonal ? delNegocio : delPersonal;
+  const disponible = menor > 0n ? menor : 0n;
+  return disponible === delNegocio && delNegocio < puestos
     ? { puestos_centavos: puestos.toString(), hasta_centavos: delNegocio.toString() }
     : null;
 }
@@ -797,7 +801,8 @@ export async function consultarMisFinanzas(
       ganancia_disponible_centavos: string;
       inversion_disponible_centavos: string;
       inversion_puesta_centavos: string | null;
-      inversion_negocio_disponible_centavos: string;
+      capital_apertura_centavos: string;
+      inversion_negocio_crudo_centavos: string;
       inversion_personal_saldo_centavos: string;
     }>`
       select
@@ -807,11 +812,27 @@ export async function consultarMisFinanzas(
         coalesce(d.ganancia_disponible, 0)::bigint::text as ganancia_disponible_centavos,
         coalesce(d.inversion_disponible, 0)::bigint::text as inversion_disponible_centavos,
         public.inversion_puesta_personal(l.id)::text as inversion_puesta_centavos,
-        coalesce(d.inversion_negocio_disponible, 0)::bigint::text as inversion_negocio_disponible_centavos,
-        coalesce(d.inversion_personal_saldo, 0)::bigint::text as inversion_personal_saldo_centavos
+        coalesce(d.inversion_personal_saldo, 0)::bigint::text as inversion_personal_saldo_centavos,
+        cr.capital_apertura::text as capital_apertura_centavos,
+        (cr.capital_saldo - cr.devoluciones)::text as inversion_negocio_crudo_centavos
       from public.sujetos s
       join public.libros l on l.sujeto_id = s.id and l.plan = 'negocio'
       left join lateral public.disponibles_negocio_personal(l.id) d on true
+      left join lateral (
+        select
+          (select coalesce(sum(r.haber - r.debe), 0)::bigint
+            from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+            where c.libro_id = l.id and c.rol = 'capital') as capital_saldo,
+          (select coalesce(sum(r.haber - r.debe), 0)::bigint
+            from public.asientos a join public.renglones r on r.asiento_id = a.id
+            join public.cuentas c on c.id = r.cuenta_id and c.rol = 'capital'
+            where a.libro_id = l.id and a.tipo in ('apertura', 'complemento_apertura')
+              and not exists (select 1 from public.asientos rev where rev.revierte_a = a.id)) as capital_apertura,
+          (select coalesce(sum(ov.monto_devolucion_centavos), 0)::bigint
+            from public.operaciones_vinculadas ov
+            where ov.negocio_libro_id = l.id and ov.tipo = 'retiro'
+              and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)) as devoluciones
+      ) cr on true
       where s.clase = 'negocio' and s.tipo = 'persona_humana' and public.es_dueno(s.id)
       order by s.nombre
     `.execute(tx);
@@ -839,7 +860,8 @@ export async function consultarMisFinanzas(
       const aviso_devolucion = p.tipo_movimiento === 'retiro_espejo' && negocio && p.monto_devolucion_sugerido_centavos !== null
         ? evaluarAvisoDevolucionLimitada({
           inversionPuestaCentavos: negocio.inversion_puesta_centavos,
-          inversionNegocioDisponibleCentavos: negocio.inversion_negocio_disponible_centavos,
+          capitalAperturaCentavos: negocio.capital_apertura_centavos,
+          inversionNegocioCrudoCentavos: negocio.inversion_negocio_crudo_centavos,
           inversionPersonalSaldoCentavos: negocio.inversion_personal_saldo_centavos,
           devolucionPendienteCentavos: p.monto_devolucion_sugerido_centavos,
         })
