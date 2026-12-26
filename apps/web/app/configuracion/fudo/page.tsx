@@ -98,6 +98,10 @@ export default async function PaginaConfiguracionFudo({ searchParams }: { search
   const cuentas = cuentasRaw as unknown as CuentaRaw[];
   const billeteras = billeterasRaw as unknown as BilleteraRaw[];
   const { cuentasOpcion, guia, disponibleAviso } = armarDestino(cuentas, billeteras);
+  const cuentasEnDolares = cuentas
+    .filter((c) => c.activa && c.imputable && c.moneda && c.moneda !== activo.monedaBase)
+    .map((c) => ({ codigo: c.codigo, nombre: c.nombre }))
+    .sort((a, b) => a.codigo.localeCompare(b.codigo));
   const puedeAsignar = await consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas')
     .then(() => true).catch((error: unknown) => {
       if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
@@ -128,7 +132,7 @@ export default async function PaginaConfiguracionFudo({ searchParams }: { search
         </p>
 
         <ListaMediosPago libroId={activo.libroId} medios={medios} cuentas={cuentasOpcion}
-          guia={guia} disponibleAviso={disponibleAviso} puedeAsignar={puedeAsignar} />
+          guia={guia} disponibleAviso={disponibleAviso} cuentasEnDolares={cuentasEnDolares} puedeAsignar={puedeAsignar} />
 
         <div className="acciones">
           <Link className="boton boton--secundario" href={`/importar/fudo?libro=${encodeURIComponent(activo.libroId)}`}>

@@ -355,17 +355,17 @@ test('desactivar una cuenta con saldo se rechaza; con saldo cero se desactiva y 
   expect(await conEstado(ruta('1.2.01'), 409)).toEqual(mensaje);
   expect(await conEstado(ruta('2.1.05.50'), 409)).toEqual(mensaje);
 
-  // 1.1.05.01 es del plan base y el motor la busca por rol: ya no se desactiva. Se usa una cuenta sin rol.
+  // 1.1.05.01 es del plan base y el motor la busca por rol: ya no se desactiva. Se usa Cajas de locales, activo sin rol.
   const adelanto = await conEstado(registrarComo(dueno, cuerpo('Adelanto inventado', [
-    { cuenta: '1.1.01.02', debe: '500' }, { cuenta: '1.1.01.01', haber: '500' },
+    { cuenta: '1.1.01.04', debe: '500' }, { cuenta: '1.1.01.01', haber: '500' },
   ])), 201);
-  expect(await conEstado(ruta('1.1.01.02'), 409)).toEqual(mensaje);
+  expect(await conEstado(ruta('1.1.01.04'), 409)).toEqual(mensaje);
   await conEstado(revertirComo(dueno, adelanto.id, { fecha: '2026-01-05' }), 201);
-  await conEstado(ruta('1.1.01.02'), 200);
+  await conEstado(ruta('1.1.01.04'), 200);
 
   expect(await conEstado(registrarComo(dueno, cuerpo('Adelanto inventado', [
-    { cuenta: '1.1.01.02', debe: '500' }, { cuenta: '1.1.01.01', haber: '500' },
-  ])), 400)).toEqual({ error: 'Renglón 1: la cuenta 1.1.01.02 está desactivada.' });
+    { cuenta: '1.1.01.04', debe: '500' }, { cuenta: '1.1.01.01', haber: '500' },
+  ])), 400)).toEqual({ error: 'Renglón 1: la cuenta 1.1.01.04 está desactivada.' });
 });
 
 test('cada asiento muestra quién lo hizo y por qué canal; si vino de la IA, qué persona lo aprobó', async () => {

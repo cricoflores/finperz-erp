@@ -63,7 +63,7 @@ async function negocio({ apertura = aperturaVieja as object, estructura = {}, st
   }) as unknown as { libro_id: string; sujeto_id: string };
   await operar(p, 'guardar_estructura', { sujeto_id, estructura: { ...estructuraSimple, ...estructura } });
   await operar(p, 'guardar_mapa_cobro', { libro_id });
-  // El plan base trae «Efectivo en otras monedas» en pesos: los dólares del ejemplo van en una cuenta propia, en USD.
+  // El plan base trae «Efectivo en otras monedas» en USD; los dólares del ejemplo van en una cuenta propia bajo Disponibilidades.
   const [{ id: disponibilidades }] = await conPostgres((bd) => bd<{ id: string }[]>`select id from public.cuentas where libro_id = ${libro_id} and codigo = '1.1.01'`);
   expect(await operar(p, 'crear_cuenta', { cuenta_id: disponibilidades, nombre: 'Dólares en efectivo', moneda: 'USD' })).toMatchObject({ codigo: USD });
   await conPostgres((bd) => bd`update public.condiciones_fiscales f set desde = ${desde} from public.sujetos s
