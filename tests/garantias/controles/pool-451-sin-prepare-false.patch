@@ -1,0 +1,11 @@
+diff --git a/packages/db/src/url-motor.ts b/packages/db/src/url-motor.ts
+--- a/packages/db/src/url-motor.ts
++++ b/packages/db/src/url-motor.ts
+@@ -135,6 +135,6 @@
+   // En modo transacción cada consulta puede caer en otra sesión de la base: ahí no sirven las sentencias preparadas.
+   return {
+     href: url.href,
+-    opciones: url.port === PUERTO_TRANSACTION_POOLER ? { ...OPCIONES_REMOTAS, prepare: false } : OPCIONES_REMOTAS,
++    opciones: url.port === PUERTO_TRANSACTION_POOLER ? { ...OPCIONES_REMOTAS } : OPCIONES_REMOTAS,
+   };
+ }

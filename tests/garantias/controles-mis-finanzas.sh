@@ -223,4 +223,9 @@ probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-freno-monedas.
 probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-freno-monedas.patch '#425 caso 5' 'Se esperaba un rechazo del chat.' packages/motor/src/mis-finanzas.test.ts
 probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-freno-monedas.patch '#425 caso 6' 'Se esperaba un rechazo del chat.' packages/motor/src/mis-finanzas.test.ts
 probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-guarda-servidor.patch '#425 · freno de servidor' 'expected 201 to be 400' tests/garantias/mis-finanzas-dolares.test.ts
+probar_control_ts tests/garantias/controles/pool-451-max-10-sin-idle.patch 'tope: dos instancias' 'Las doce transacciones terminan sin 53300.' tests/garantias/pool-conexiones-451.test.ts
+probar_control_ts tests/garantias/controles/pool-451-max-10-sin-idle.patch 'liberación: las conexiones ociosas' 'La tercera instancia entra sin 53300.' tests/garantias/pool-conexiones-451.test.ts
+probar_control_ts tests/garantias/controles/pool-451-sin-prepare-false.patch 'aislamiento: dos personas' 'Ninguna sentencia queda preparada en la sesión.' tests/garantias/pool-conexiones-451.test.ts
+probar_control_ts tests/garantias/controles/pool-451-prepare-segun-la-url.patch 'prepare: false sigue al puerto final' 'Pasar a 6543 desactiva las sentencias preparadas.' packages/db/src/url-motor.test.ts
+probar_control_ts tests/garantias/controles/registro-451-sin-marca-del-pooler.patch 'reconoce el caso real del pooler' "pool_agotado" apps/web/registro-errores.test.ts
 comprobar_arbol_limpio

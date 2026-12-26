@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
+import { comoUsuario } from './index';
 import { opcionesConexionMotor, validarUrlMotor } from './url-motor';
 
 const ID_VALIDO = 'abcdefghijklmnopqrst';
@@ -11,15 +12,17 @@ const URL_DIRECTA_SUPABASE_VALIDA =
   `postgresql://finperz_motor:${CLAVE_INVENTADA}@db.${ID_VALIDO}.supabase.co:5432/postgres`;
 const URL_POOLER_VALIDA =
   `postgresql://finperz_motor.${ID_VALIDO}:${CLAVE_INVENTADA}@aws-0-sa-east-1.pooler.supabase.com:5432/postgres`;
+const URL_TRANSACTION_POOLER_VALIDA = URL_POOLER_VALIDA.replace(':5432/', ':6543/');
 
 function esperarRechazoSinFugas(
   url: string | undefined,
   supabaseUrl?: string,
   patron?: RegExp,
+  puerto?: string,
 ) {
   let error: unknown;
   try {
-    validarUrlMotor(url, supabaseUrl);
+    validarUrlMotor(url, supabaseUrl, puerto);
   } catch (capturado) {
     error = capturado;
   }
@@ -152,12 +155,20 @@ describe('validarUrlMotor (sin base de datos)', () => {
     );
   });
 
-  test('rechaza Session pooler con puerto 6543 (Transaction pooler)', () => {
-    esperarRechazoSinFugas(
-      `postgresql://finperz_motor.${ID_VALIDO}:${CLAVE_INVENTADA}@aws-0-sa-east-1.pooler.supabase.com:6543/postgres`,
-      SUPABASE_VALIDA,
-      /5432/,
-    );
+  test('acepta Transaction pooler de Supabase con puerto 6543 y mismo proyecto (#451)', () => {
+    const url = validarUrlMotor(URL_TRANSACTION_POOLER_VALIDA, SUPABASE_VALIDA);
+    expect(url.username).toBe(`finperz_motor.${ID_VALIDO}`);
+    expect(url.port).toBe('6543');
+  });
+
+  test('rechaza el Transaction pooler con parámetros, otra base u otro proyecto, y el pooler con otros puertos (#451)', () => {
+    esperarRechazoSinFugas(`${URL_TRANSACTION_POOLER_VALIDA}?pgbouncer=true`, SUPABASE_VALIDA, /parámetros/);
+    esperarRechazoSinFugas(URL_TRANSACTION_POOLER_VALIDA.replace(':6543/postgres', ':6543/otra'), SUPABASE_VALIDA, /\/postgres/);
+    esperarRechazoSinFugas(URL_TRANSACTION_POOLER_VALIDA, `https://${ID_OTRO}.supabase.co`, /no coincide/);
+    esperarRechazoSinFugas(URL_TRANSACTION_POOLER_VALIDA, undefined, /Falta FINPERZ_SUPABASE_URL/);
+    for (const puerto of ['5433', '6544', '54322', '443']) {
+      esperarRechazoSinFugas(URL_POOLER_VALIDA.replace(':5432/', `:${puerto}/`), SUPABASE_VALIDA, /5432 .*6543/);
+    }
   });
 
   test('rechaza Session pooler sin puerto explícito', () => {
@@ -337,5 +348,81 @@ describe('opcionesConexionMotor · TLS (sin base de datos)', () => {
 
     const localIpv6 = opcionesConexionMotor(`postgresql://finperz_motor:${CLAVE_INVENTADA}@[::1]:54322/postgres`);
     expect(localIpv6.opciones.ssl).toBeUndefined();
+  });
+});
+
+describe('opcionesConexionMotor · tope y liberación de conexiones (#451, sin base de datos)', () => {
+  const remotas = { max: 3, idle_timeout: 10, connect_timeout: 10, max_lifetime: 300, ssl: 'require' };
+
+  test('en local quedan las opciones de siempre', () => {
+    expect(opcionesConexionMotor(URL_LOCAL_VALIDA).opciones).toStrictEqual({ max: 10, connect_timeout: 3 });
+  });
+
+  test('en Supabase abre pocas conexiones y las suelta, por pooler de sesión y directa', () => {
+    expect(opcionesConexionMotor(URL_POOLER_VALIDA, SUPABASE_VALIDA).opciones).toStrictEqual(remotas);
+    expect(opcionesConexionMotor(URL_DIRECTA_SUPABASE_VALIDA, SUPABASE_VALIDA).opciones).toStrictEqual(remotas);
+  });
+
+  test('en el Transaction pooler además desactiva las sentencias preparadas', () => {
+    const { href, opciones } = opcionesConexionMotor(URL_TRANSACTION_POOLER_VALIDA, SUPABASE_VALIDA);
+    expect(href).toBe(URL_TRANSACTION_POOLER_VALIDA);
+    expect(opciones).toStrictEqual({ ...remotas, prepare: false });
+  });
+});
+
+describe('FINPERZ_DATABASE_PUERTO (#451, sin base de datos)', () => {
+  const conPuerto = (url: string, puerto?: string) => opcionesConexionMotor(url, SUPABASE_VALIDA, puerto);
+
+  test('ausente o vacía usa el puerto de la URL', () => {
+    for (const url of [URL_POOLER_VALIDA, URL_TRANSACTION_POOLER_VALIDA, URL_DIRECTA_SUPABASE_VALIDA]) {
+      expect(conPuerto(url, undefined)).toStrictEqual(conPuerto(url));
+      expect(conPuerto(url, '')).toStrictEqual(conPuerto(url));
+      expect(conPuerto(url).href).toBe(url);
+    }
+  });
+
+  test('en el pooler reemplaza solo el puerto, y prepare: false sigue al puerto final', () => {
+    const aTransaccion = conPuerto(URL_POOLER_VALIDA, '6543');
+    expect(aTransaccion.href).toBe(URL_TRANSACTION_POOLER_VALIDA);
+    expect(aTransaccion.opciones.prepare, 'Pasar a 6543 desactiva las sentencias preparadas.').toBe(false);
+
+    const aSesion = conPuerto(URL_TRANSACTION_POOLER_VALIDA, '5432');
+    expect(aSesion.href).toBe(URL_POOLER_VALIDA);
+    expect(aSesion.opciones).not.toHaveProperty('prepare');
+
+    expect(conPuerto(URL_POOLER_VALIDA.replace(':5432/', '/'), '6543')).toStrictEqual(aTransaccion);
+  });
+
+  test('rechaza cualquier otro valor sin mostrar la URL ni la clave', () => {
+    for (const puerto of ['5433', '06543', ' 6543', '6543/otra', CLAVE_INVENTADA]) {
+      for (const url of [URL_POOLER_VALIDA, URL_DIRECTA_SUPABASE_VALIDA, URL_LOCAL_VALIDA]) {
+        esperarRechazoSinFugas(url, SUPABASE_VALIDA, /^FINPERZ_DATABASE_PUERTO solo admite 5432 o 6543\.$/, puerto);
+      }
+    }
+  });
+
+  test('con host directo rechaza 6543 y deja 5432 como está', () => {
+    esperarRechazoSinFugas(URL_DIRECTA_SUPABASE_VALIDA, SUPABASE_VALIDA, /directa .*5432/, '6543');
+    expect(conPuerto(URL_DIRECTA_SUPABASE_VALIDA, '5432').href).toBe(URL_DIRECTA_SUPABASE_VALIDA);
+  });
+
+  test('no relaja la validación de host ni de proyecto', () => {
+    esperarRechazoSinFugas(URL_POOLER_VALIDA.replace('pooler.supabase.com', 'ejemplo.com'), SUPABASE_VALIDA, /pooler\.supabase\.com/, '6543');
+    esperarRechazoSinFugas(URL_POOLER_VALIDA, `https://${ID_OTRO}.supabase.co`, /no coincide/, '6543');
+  });
+
+  test('en local se ignora', () => {
+    expect(opcionesConexionMotor(URL_LOCAL_VALIDA, undefined, '6543')).toStrictEqual(opcionesConexionMotor(URL_LOCAL_VALIDA));
+  });
+
+  test('el motor lee la variable del entorno antes de abrir la conexión', () => {
+    vi.stubEnv('FINPERZ_DATABASE_URL', URL_LOCAL_VALIDA);
+    vi.stubEnv('FINPERZ_DATABASE_PUERTO', '1234');
+    try {
+      expect(() => comoUsuario({ id: ID_VALIDO, contexto: { actor_tipo: 'persona', canal: 'app' } }, async () => null))
+        .toThrow('FINPERZ_DATABASE_PUERTO solo admite 5432 o 6543.');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
