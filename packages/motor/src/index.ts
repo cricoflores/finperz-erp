@@ -659,6 +659,7 @@ const datosComando = {
   }),
   cambiar_condicion_fiscal: condicionFiscal.extend({ sujeto_id: identificador }),
   cargar_condicion_fiscal_anterior: condicionFiscal.extend({
+    condicion: z.enum(['monotributo', 'responsable_inscripto', 'exento']),
     sujeto_id: identificador,
     primera_desde: z.iso.date(),
   }).superRefine((datos, ctx) => {

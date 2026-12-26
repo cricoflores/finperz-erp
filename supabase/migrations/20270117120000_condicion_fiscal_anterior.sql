@@ -39,6 +39,9 @@ begin
   if v_condicion is null or v_condicion = '' or length(v_condicion) > 80 then
     raise sqlstate 'FZ400' using message = 'condicion: indicá la condición fiscal (hasta 80 caracteres).';
   end if;
+  if v_condicion not in ('monotributo', 'responsable_inscripto', 'exento') then
+    raise sqlstate 'FZ400' using message = 'condicion: elegí monotributo, responsable_inscripto o exento.';
+  end if;
   if length(coalesce(v_categoria, '')) > 40 then
     raise sqlstate 'FZ400' using message = 'categoria: indicá una categoría de hasta 40 caracteres.';
   end if;
@@ -94,7 +97,7 @@ declare
         and f.desde < p_libro.fecha_arranque and coalesce(f.hasta, 'infinity'::date) > v_fecha
     ) then
       bloqueos := bloqueos || jsonb_build_object('codigo', 'inicio_responsable_inscripto',
-        'mensaje', 'No se puede adelantar el inicio: alguno de los días que sumás es responsable inscripto y el IVA todavía no está disponible en el sistema.');
+        'mensaje', 'No se puede adelantar el inicio: en alguno de los días que sumás eras Responsable Inscripto y el sistema todavía no lleva el IVA.');
     end if;$q$;
 begin
   if length(v_def) - length(replace(v_def, c_ancla, '')) <> length(c_ancla) then

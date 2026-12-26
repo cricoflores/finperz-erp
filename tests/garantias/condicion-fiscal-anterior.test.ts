@@ -141,10 +141,12 @@ test('caso 2 corregido · adelantar a un día responsable inscripto se rechaza c
   const vista = await previsualizarCambioInicio(p.actor, { libro_id: n.libro, ...cambio('2026-09-01') });
   expect(vista).toMatchObject({
     puede_confirmar: false,
-    bloqueos: [{ codigo: 'inicio_responsable_inscripto', mensaje: expect.stringContaining('responsable inscripto') }],
+    bloqueos: [{ codigo: 'inicio_responsable_inscripto',
+      mensaje: 'No se puede adelantar el inicio: en alguno de los días que sumás eras Responsable Inscripto y el sistema todavía no lleva el IVA.' }],
   });
   await expect(operar(p, 'adelantar_fecha_arranque', { libro_id: n.libro, ...cambio('2026-09-01') }))
-    .rejects.toMatchObject({ codigo: 'conflicto', message: expect.stringContaining('No se puede adelantar el inicio') });
+    .rejects.toMatchObject({ codigo: 'conflicto',
+      message: 'No se puede adelantar el inicio: en alguno de los días que sumás eras Responsable Inscripto y el sistema todavía no lleva el IVA.' });
   expect(await conPostgres((bd) => bd<{ foto: object }[]>`select jsonb_build_object(
     'libro', (select to_jsonb(l) from public.libros l where l.id = ${n.libro}),
     'asientos', (select count(*) from public.asientos a where a.libro_id = ${n.libro}),
@@ -327,6 +329,28 @@ test('caso 9 y categoría · misma condición pide confirmar, y Monotributo exig
     "if v_condicion = 'monotributo' and (v_categoria is null or v_categoria !~ '^[A-K]$') then", 'if false then'));
   await expect(operar(p, 'cargar_condicion_fiscal_anterior', datosCarga(n, { condicion: 'monotributo', categoria: 'Z', desde: '2026-03-01' })))
     .rejects.toMatchObject({ codigo: 'entrada', message: expect.stringContaining('categoría del monotributo') });
+});
+
+test('condición cerrada · solo admite las tres condiciones del sistema, por API o directo en la base, con control negativo', async () => {
+  const p = await nueva('cerrada');
+  const n = await alta(p);
+  for (const condicion of ['Responsable Inscripto', 'RI', 'Monotributo', 'responsable inscripto']) {
+    await expect(operar(p, 'cargar_condicion_fiscal_anterior', datosCarga(n, { condicion })))
+      .rejects.toMatchObject({ codigo: 'entrada', message: expect.stringContaining('condicion: debe ser «monotributo» o «responsable_inscripto» o «exento»') });
+    await enTransaccionDePrueba(async (tx) => {
+      await expect(tx.savepoint((sp) => cargarSql(sp, n, datosCarga(n, { condicion }))))
+        .rejects.toMatchObject({ code: 'FZ400', message: 'condicion: elegí monotributo, responsable_inscripto o exento.' });
+      expect(await filasFiscales(tx, n.contribuyente)).toHaveLength(1);
+    });
+  }
+  expect(await conPostgres((bd) => filasFiscales(bd as unknown as Bd, n.contribuyente))).toHaveLength(1);
+  // Control negativo: sin la lista cerrada en la base, el texto libre se guardaría.
+  await falsoSinProteccion(async (tx) => {
+    await expect(tx.savepoint((sp) => cargarSql(sp, n, datosCarga(n, { condicion: 'Responsable Inscripto' }))))
+      .rejects.toMatchObject({ code: 'FZ400' });
+  }, (tx) => cambiar(tx, CARGAR,
+    "if v_condicion not in ('monotributo', 'responsable_inscripto', 'exento') then",
+    'if false then'));
 });
 
 test('caso 10 · una sociedad no puede registrar un tramo anterior de Monotributo', async () => {
