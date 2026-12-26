@@ -463,6 +463,11 @@ describe('#432 · chat de Mis finanzas: pases entre cuentas propias', () => {
     cta('alq', 'Alquiler', 'egreso', 'ARS'),
   ];
 
+  const conDosTarjetas = (): OpcionCuentaChat[] => [
+    ...tabla(),
+    cta('mc', 'Mastercard Sierra', 'pasivo', 'ARS', { tipo_cuenta: 'tarjetas_credito' }),
+  ];
+
   const capturarError = (fn: () => unknown) => {
     try {
       fn();
@@ -857,8 +862,56 @@ describe('#432 · chat de Mis finanzas: pases entre cuentas propias', () => {
     rechazo('Transferí 10.000 a la Visa con Banco Norte', TARJETA, tabla());
   });
 
-  test('#432 · tarjeta aviso 5 · Saqué y transferí con la Visa sin tercero ni concepto avisa tarjeta', () => {
-    rechazo('Saqué 10.000 con la Visa y Transferí 10.000 con la Visa', TARJETA, tabla());
+  test('#432 · tarjeta aviso 5a · Saqué con la Visa sin tercero ni concepto avisa tarjeta', () => {
+    rechazo('Saqué 10.000 con la Visa', TARJETA, tabla());
+  });
+
+  test('#432 · tarjeta aviso 5b · Transferí con la Visa sin tercero ni concepto avisa tarjeta', () => {
+    rechazo('Transferí 10.000 con la Visa', TARJETA, tabla());
+  });
+
+  test('#432 · tarjeta Visa 1 · Transferí a Juan con la tarjeta Visa da gasto con la Visa', () => {
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta Visa', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta Visa 2 · Pasé de alquiler a Juan con la tarjeta Visa da gasto Alquiler', () => {
+    gastoTabla('Pasé 10.000 de alquiler a Juan con la tarjeta Visa', 'vis', 'alq');
+  });
+
+  test('#432 · tarjeta Visa 3 · Saqué en entradas con la tarjeta Visa da gasto con la Visa', () => {
+    gastoTabla('Saqué 10.000 en entradas con la tarjeta Visa', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta Visa 4 · Mandé de flores con la tarjeta Visa da gasto con la Visa', () => {
+    gastoTabla('Mandé 10.000 de flores con la tarjeta Visa', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta Visa 1b · Transferí a Juan con la tarjeta Visa con dos tarjetas cargadas', () => {
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta Visa', 'vis', 'otros', conDosTarjetas());
+  });
+
+  test('#432 · tarjeta Visa 2b · Pasé de alquiler a Juan con la tarjeta Visa con dos tarjetas cargadas', () => {
+    gastoTabla('Pasé 10.000 de alquiler a Juan con la tarjeta Visa', 'vis', 'alq', conDosTarjetas());
+  });
+
+  test('#432 · tarjeta Visa 3b · Saqué en entradas con la tarjeta Visa con dos tarjetas cargadas', () => {
+    gastoTabla('Saqué 10.000 en entradas con la tarjeta Visa', 'vis', 'otros', conDosTarjetas());
+  });
+
+  test('#432 · tarjeta Visa 4b · Mandé de flores con la tarjeta Visa con dos tarjetas cargadas', () => {
+    gastoTabla('Mandé 10.000 de flores con la tarjeta Visa', 'vis', 'otros', conDosTarjetas());
+  });
+
+  test('#432 · tarjeta Visa aviso 1 · Pasé de Banco Norte a la tarjeta Visa avisa tarjeta', () => {
+    rechazo('Pasé 10.000 de Banco Norte a la tarjeta Visa', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta Visa aviso 2 · Pasé a Mercado Pago con la tarjeta Visa avisa tarjeta', () => {
+    rechazo('Pasé 10.000 a Mercado Pago con la tarjeta Visa', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta Visa aviso 3 · Transferí a Juan con la tarjeta con dos tarjetas avisa tarjeta', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta', TARJETA, conDosTarjetas());
   });
 
   test('#432 · regresion gasto explicito 1 · Saqué de Banco Norte y pagué el súper vuelve a gasto', () => {

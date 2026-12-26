@@ -415,6 +415,15 @@ function buscarPuntaPase(texto: string, universo: readonly OpcionCuentaChat[]): 
   if (palabras.every((p) => PALABRAS_GENERICAS_CHAT.has(p))) {
     return universo.filter((c) => palabras.every((p) => cuentaCoincideGenerico(c, p)));
   }
+  const palabrasTarjeta = palabras.filter((p) =>
+    p !== 'tarjeta' && !PALABRAS_GENERICAS_CHAT.has(p));
+  if (palabras.includes('tarjeta') && palabrasTarjeta.length > 0) {
+    return universo.filter((c) => {
+      if (!esCuentaTarjeta(c)) return false;
+      const palabrasNombre = palabrasNormalizadas(c.nombre);
+      return palabrasTarjeta.every((p) => palabrasNombre.includes(p));
+    });
+  }
   const excluirTarjeta = palabras.includes('banco');
   return universo.filter((c) => {
     if (excluirTarjeta && esCuentaTarjeta(c)) return false;
