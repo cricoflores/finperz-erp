@@ -1,6 +1,7 @@
 'use client';
 
 import type { DescalceEspejo, EstadoMisFinanzas, RespuestaCorregirDescalce } from '@finperz/motor';
+import { verificarDetalleDescalce } from '@finperz/motor/detalle-descalce';
 import { useActionState, useEffect, useState } from 'react';
 import { formatearCentavos as formatearBase } from '../formato-dinero';
 import { corregirDescalceEspejoAccion, type EstadoCorreccionDescalce } from './acciones';
@@ -127,17 +128,20 @@ function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspe
     const tituloDiferencia = soloInversion
       ? 'Hay una diferencia en tu inversión'
       : vista.cuentas.length > 1 ? 'Hay diferencias entre el negocio y Mis finanzas' : 'Hay una diferencia entre el negocio y Mis finanzas';
+    const detalles = vista.cuentas.map((cuenta) => verificarDetalleDescalce(cuenta));
+    const nota = detalles.every((d) => d !== null) ? detalles.map((d) => d!.motivo).join(' ') : vista.mensaje;
     return (
       <section className="mf-panel mf-descalce" aria-label={soloInversion ? 'Diferencia en la inversión' : 'Diferencias entre el negocio y Mis finanzas'}>
         <p className="etiqueta">/ {soloInversion ? 'Inversión' : 'Cuentas entre el negocio y Mis finanzas'} :</p>
         <h2 className="subtitulo">{tituloDiferencia}</h2>
-        {vista.cuentas.map((cuenta) => (
+        {vista.cuentas.map((cuenta, i) => (
           <div key={cuenta.rol} className="mf-descalce-cuenta">
             <p className="etiqueta">/ {cuenta.cuenta} :</p>
             <dl className="mf-descalce-datos">
               <div><dt>En Mis finanzas</dt><dd><strong>{formatearCentavos(cuenta.antes_centavos)}</strong></dd></div>
               <div><dt>Según el libro del negocio</dt><dd><strong>{formatearCentavos(cuenta.despues_centavos)}</strong></dd></div>
               <div><dt>Diferencia</dt><dd><strong>{formatearCentavos(cuenta.diferencia_centavos)}</strong></dd></div>
+              {detalles[i] && <div><dt>Detalle</dt><dd>{pegado(detalles[i]!.texto)}</dd></div>}
             </dl>
           </div>
         ))}
@@ -145,7 +149,7 @@ function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspe
           <div className="error" role="alert">
             <strong>{textoError}</strong> {pegado(estado.error)} No se guardó ningún cambio.
           </div>
-        ) : <p className="aviso" role="note">{pegado(vista.mensaje)}</p>}
+        ) : <p className="aviso" role="note">{pegado(nota)}</p>}
         <div className="acciones">
           <button className="boton boton--secundario" type="button" onClick={() => setOculto(true)}>Volver sin cambios</button>
         </div>

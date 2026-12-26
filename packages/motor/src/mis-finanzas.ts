@@ -774,3 +774,5 @@ export async function listarCuentasPersonalesParaChat(
     return rows;
   });
 }
+
+export { verificarDetalleDescalce, type DetalleDescalce } from './detalle-descalce';

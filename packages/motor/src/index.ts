@@ -34,6 +34,7 @@ import {
   comandosMisFinanzas,
   interpretarTextoChatPersonal,
   listarCuentasPersonalesParaChat,
+  type DetalleDescalce,
 } from './mis-finanzas';
 import { validarClaveIdempotencia, validarEntrada as validar } from './validacion';
 
@@ -3090,6 +3091,7 @@ export type DescalceEspejo = {
   cuentas: {
     rol: 'inversion_negocios' | 'prestamos_a_negocios' | 'deudas_con_negocios'; concepto: 'inversión' | 'préstamo' | 'deuda'; cuenta: string;
     antes_centavos: string; despues_centavos: string; diferencia_centavos: string; fecha: string; causa: 'A' | 'B' | 'C'; se_puede_corregir: boolean;
+    detalle: DetalleDescalce;
   }[];
 };
 

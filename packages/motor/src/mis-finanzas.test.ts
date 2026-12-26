@@ -4,6 +4,7 @@ import {
   evaluarEstadoPresupuesto,
   interpretarTextoChatPersonal,
   parsearImportePesosACentavos,
+  verificarDetalleDescalce,
   type OpcionCuentaChat,
 } from './mis-finanzas';
 
@@ -121,5 +122,46 @@ describe('R1b (#92) · lógica pura de Mis finanzas', () => {
       cuenta_origen_id: 'c-bn',
       cuenta_destino_id: 'c-visa',
     });
+  });
+});
+
+describe('#400-B · detalle del descalce', () => {
+  const detalle = {
+    apertura_centavos: '38400000', entradas_centavos: '4000000', devoluciones_centavos: '1000000',
+    pendientes_centavos: '0', manual_negocio_centavos: '500000', manual_negocio_cantidad: 1,
+    manual_personal_centavos: '0', manual_personal_cantidad: 0,
+  };
+  test('valida con BigInt y arma el detalle y el motivo de la maqueta', () => {
+    expect(verificarDetalleDescalce({ rol: 'inversion_negocios', despues_centavos: '41900000', detalle })).toEqual({
+      texto: 'apertura $ 384.000,00 + aportes $ 40.000,00 − devoluciones $ 10.000,00 + cargado a mano en Capital $ 5.000,00 = $ 419.000,00',
+      motivo: 'No se corrige sola porque hay $ 5.000,00 cargados a mano en Capital. Revisá esos movimientos.',
+    });
+  });
+  test('control negativo: si la suma no da el esperado al centavo, no hay detalle', () => {
+    expect(verificarDetalleDescalce({ rol: 'inversion_negocios', despues_centavos: '41900001', detalle })).toBeNull();
+    expect(verificarDetalleDescalce({ rol: 'inversion_negocios', despues_centavos: '41900000', detalle: null })).toBeNull();
+  });
+  test('apertura negativa en 0, pendientes solo si no es cero, par compensado y carga en Mis finanzas', () => {
+    const negativo = { ...detalle, apertura_centavos: '0', entradas_centavos: '4000000', devoluciones_centavos: '0', manual_negocio_centavos: '500000' };
+    expect(verificarDetalleDescalce({ rol: 'inversion_negocios', despues_centavos: '4500000', detalle: negativo })?.texto)
+      .toBe('apertura $ 0,00 + aportes $ 40.000,00 − devoluciones $ 0,00 + cargado a mano en Capital $ 5.000,00 = $ 45.000,00');
+    const pendiente = { ...detalle, apertura_centavos: '38400000', entradas_centavos: '4000000', devoluciones_centavos: '0', pendientes_centavos: '1000000', manual_negocio_centavos: '0', manual_negocio_cantidad: 0 };
+    expect(verificarDetalleDescalce({ rol: 'inversion_negocios', despues_centavos: '41400000', detalle: pendiente })?.texto)
+      .toBe('apertura $ 384.000,00 + aportes $ 40.000,00 − devoluciones $ 0,00 − aportes todavía no anotados en «Mis finanzas» $ 10.000,00 = $ 414.000,00');
+    const par = { ...detalle, entradas_centavos: '4000000', devoluciones_centavos: '0', manual_negocio_centavos: '0', manual_negocio_cantidad: 2 };
+    const parVer = verificarDetalleDescalce({ rol: 'inversion_negocios', despues_centavos: '42400000', detalle: par });
+    expect(parVer?.motivo).toBe('No se corrige sola porque hay cargas a mano en Capital que se compensan. Revisá esos movimientos.');
+    expect(parVer?.texto).toContain('cargado a mano en Capital $ 0,00');
+    const personal = { ...detalle, manual_negocio_centavos: '0', manual_negocio_cantidad: 0, manual_personal_centavos: '500000', manual_personal_cantidad: 1 };
+    expect(verificarDetalleDescalce({ rol: 'inversion_negocios', despues_centavos: '41400000', detalle: personal })?.motivo)
+      .toBe('No se corrige sola porque hay $ 5.000,00 cargados a mano en «Mis finanzas». Revisá esos movimientos.');
+  });
+  test('préstamo y deuda usan sus palabras; sin causa conocida no inventa Capital', () => {
+    const sinManual = { ...detalle, manual_negocio_centavos: '0', manual_negocio_cantidad: 0, entradas_centavos: '4000000', devoluciones_centavos: '0' };
+    expect(verificarDetalleDescalce({ rol: 'prestamos_a_negocios', despues_centavos: '42400000', detalle: sinManual })).toMatchObject({
+      texto: 'apertura $ 384.000,00 + préstamos $ 40.000,00 − devoluciones $ 0,00 = $ 424.000,00',
+      motivo: 'No se corrige sola: la diferencia no tiene una explicación conocida. Revisá los movimientos de esa cuenta en los dos libros.',
+    });
+    expect(verificarDetalleDescalce({ rol: 'deudas_con_negocios', despues_centavos: '42400000', detalle: sinManual })?.texto).toContain('préstamos recibidos $ 40.000,00');
   });
 });

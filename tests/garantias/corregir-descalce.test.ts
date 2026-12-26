@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
-import { consultarDescalceEspejo, ejecutarComando, UsuarioAutenticado, type DescalceEspejo } from '../../packages/motor/src/index';
+import { consultarDescalceEspejo, ejecutarComando, verificarDetalleDescalce, UsuarioAutenticado, type DescalceEspejo } from '../../packages/motor/src/index';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import { operacionMcp, operarEnApp } from '../../apps/web/app/operaciones';
 import { comoUsuarioSQL, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, type Sesion } from './entorno';
@@ -200,7 +200,9 @@ test('1 · la apertura nunca entró: muestra 30.000 → 414.000 al 16/09 y al co
     const m = await sinApertura(tx);
     const vista = await ver(tx, base);
     expect(vista.cuentas).toEqual([{ rol: 'inversion_negocios', concepto: 'inversión', cuenta: 'Inversión en Café Ejemplo', antes_centavos: $(30_000), despues_centavos: $(414_000),
-      diferencia_centavos: $(384_000), fecha: INICIO, causa: 'A', se_puede_corregir: true }]);
+      diferencia_centavos: $(384_000), fecha: INICIO, causa: 'A', se_puede_corregir: true,
+      detalle: { apertura_centavos: $(384_000), entradas_centavos: $(30_000), devoluciones_centavos: '0', pendientes_centavos: '0',
+        manual_negocio_centavos: '0', manual_negocio_cantidad: 0, manual_personal_centavos: '0', manual_personal_cantidad: 0 } }]);
     expect(vista.puede_corregir).toBe(true);
     const delNegocio = async () => (await foto(tx, base) as { asientos: { libro_id: string }[] }).asientos.filter((a) => a.libro_id === base.libro);
     const auditado = async () => (await tx`select 1 from public.auditoria where sujeto_id = ${base.sujeto}`).length;
@@ -556,3 +558,80 @@ test('por el motor: errores en palabras y funciones internas fuera del alcance d
       and p.proname in ('exigir_titular_descalce', 'descalces_del_titular', 'corregir_descalce_espejo', 'consultar_descalce_espejo')
       and has_function_privilege(r.oid, p.oid, 'execute')`).toEqual([{ proname: 'consultar_descalce_espejo', rolname: 'authenticated' }]));
 }, 30_000);
+
+test('detalle · maqueta: 384.000 + 40.000 − 10.000 + 5.000 = 419.000 y motivo real', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    const m = await sinApertura(tx);
+    await vinculada(tx, base, m, 'aporte', 10_000);
+    await vinculada(tx, base, m, 'retiro', 10_000, { monto_ganancia_centavos: '0', monto_devolucion_centavos: $(10_000) });
+    await asentar(tx, base, base.libro, base.cuenta(CAJA), base.cuenta(CAPITAL), 5_000);
+    const vista = await ver(tx, base);
+    expect(vista.cuentas).toMatchObject([{ antes_centavos: $(30_000), despues_centavos: $(419_000), diferencia_centavos: $(389_000), causa: 'C',
+      detalle: { apertura_centavos: $(384_000), entradas_centavos: $(40_000), devoluciones_centavos: $(10_000), pendientes_centavos: '0',
+        manual_negocio_centavos: $(5_000), manual_negocio_cantidad: 1, manual_personal_centavos: '0', manual_personal_cantidad: 0 } }]);
+    expect(verificarDetalleDescalce(vista.cuentas[0]!)).toEqual({
+      texto: 'apertura $ 384.000,00 + aportes $ 40.000,00 − devoluciones $ 10.000,00 + cargado a mano en Capital $ 5.000,00 = $ 419.000,00',
+      motivo: 'No se corrige sola porque hay $ 5.000,00 cargados a mano en Capital. Revisá esos movimientos.',
+    });
+  });
+}, 60_000);
+
+test('detalle · apertura negativa: 0 + 40.000 − 0 + 5.000 = 45.000', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    await conAperturaNegativa(tx, true, 40_000);
+    await asentar(tx, base, base.libro, base.cuenta(CAJA), base.cuenta(CAPITAL), 5_000);
+    const vista = await ver(tx, base);
+    expect(vista.cuentas).toMatchObject([{ antes_centavos: '0', despues_centavos: $(45_000), causa: 'C',
+      detalle: { apertura_centavos: '0', entradas_centavos: $(40_000), devoluciones_centavos: '0', pendientes_centavos: '0',
+        manual_negocio_centavos: $(5_000), manual_negocio_cantidad: 1, manual_personal_centavos: '0', manual_personal_cantidad: 0 } }]);
+    expect(verificarDetalleDescalce(vista.cuentas[0]!)?.texto).toBe(
+      'apertura $ 0,00 + aportes $ 40.000,00 − devoluciones $ 0,00 + cargado a mano en Capital $ 5.000,00 = $ 45.000,00');
+  });
+}, 60_000);
+
+test('detalle · par compensado a mano en Capital suma cero y el motivo lo nombra', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    await sinApertura(tx);
+    await asentar(tx, base, base.libro, base.cuenta(CAJA), base.cuenta(CAPITAL), 5_000);
+    await asentar(tx, base, base.libro, base.cuenta(CAPITAL), base.cuenta(CAJA), 5_000);
+    const vista = await ver(tx, base);
+    expect(vista.cuentas[0]!.detalle).toMatchObject({ manual_negocio_centavos: '0', manual_negocio_cantidad: 2 });
+    const det = verificarDetalleDescalce(vista.cuentas[0]!);
+    expect(det?.motivo).toBe('No se corrige sola porque hay cargas a mano en Capital que se compensan. Revisá esos movimientos.');
+    expect(det?.texto).toContain('cargado a mano en Capital $ 0,00');
+  });
+}, 60_000);
+
+test('detalle · carga a mano en Mis finanzas no se atribuye a Capital', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    const m = await sinApertura(tx);
+    await asentar(tx, base, m.libro, m.inversion, m.patrimonio, 5_000);
+    const vista = await ver(tx, base);
+    expect(vista.cuentas[0]!.detalle).toMatchObject({ manual_negocio_centavos: '0', manual_negocio_cantidad: 0,
+      manual_personal_centavos: $(5_000), manual_personal_cantidad: 1 });
+    const det = verificarDetalleDescalce(vista.cuentas[0]!);
+    expect(det?.motivo).toBe('No se corrige sola porque hay $ 5.000,00 cargados a mano en «Mis finanzas». Revisá esos movimientos.');
+    expect(det?.motivo).not.toContain('Capital');
+  });
+}, 60_000);
+
+test('detalle · pendiente no anotado se muestra solo si no es cero', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    await sinApertura(tx);
+    await vinculada(tx, base, null, 'aporte', 10_000);
+    const vista = await ver(tx, base);
+    expect(vista.cuentas[0]!.detalle).toMatchObject({ apertura_centavos: $(384_000), entradas_centavos: $(40_000),
+      devoluciones_centavos: '0', pendientes_centavos: $(10_000), manual_negocio_cantidad: 0 });
+    expect(verificarDetalleDescalce(vista.cuentas[0]!)?.texto).toBe(
+      'apertura $ 384.000,00 + aportes $ 40.000,00 − devoluciones $ 0,00 − aportes todavía no anotados en «Mis finanzas» $ 10.000,00 = $ 414.000,00');
+  });
+}, 60_000);
+
+test('detalle · control negativo: si no cierra contra el esperado, la función no entrega detalle', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    await sinApertura(tx);
+    const vista = await ver(tx, base);
+    expect(verificarDetalleDescalce(vista.cuentas[0]!)).not.toBeNull();
+    expect(verificarDetalleDescalce({ ...vista.cuentas[0]!, despues_centavos: $(414_001) })).toBeNull();
+  });
+}, 60_000);
