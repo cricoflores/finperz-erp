@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { fudoGastosBandeja, fudoVentasBandeja } from '../../fixtures/fudo-ejemplo';
 import { conPostgres } from '../../packages/db/test/postgres';
 import { completarIngreso, cuentaInventada, entrarConUsuario, tokenDePrueba } from './ayudas';
@@ -704,6 +704,18 @@ test('368 · conflicto: el día que se frena sale de la selección y de los día
   expect(asientos.filter((a) => a.tipo === 'automatico').map((a) => a.fecha).sort()).toEqual(['2026-11-02', '2026-11-03']);
 });
 
+const fotografiar = (page: Page, info: TestInfo) => async (nombre: string) => {
+  for (const [tamano, width, height] of [['1280', 1280, 900], ['390', 390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), `${nombre} no desborda a ${width} px`).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: info.outputPath(`${nombre}-${tamano}-claro.png`), fullPage: true });
+    await page.getByRole('button', { name: 'Cambiar a modo oscuro' }).click();
+    await page.screenshot({ path: info.outputPath(`${nombre}-${tamano}-oscuro.png`), fullPage: true });
+    await page.getByRole('button', { name: 'Cambiar a modo claro' }).click();
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+};
+
 test('369 · abrir un día, ver lo frenado por motivo, confirmar el resto y un día con desvío', async ({ page }, info) => {
   test.setTimeout(180_000);
   const { api, escribir, consultar, importar, ruta } = await preparar(page, true);
@@ -724,17 +736,7 @@ test('369 · abrir un día, ver lo frenado por motivo, confirmar el resto y un d
     '2026-11-12T12:00:00-03:00;2026-11-12T12:00:00-03:00;op-dia-12;approved;1.000,00',
   ].join('\n') }, 201);
   const automaticos = async () => (await consultar('/asientos') as { tipo: string; fecha: string }[]).filter((a) => a.tipo === 'automatico').map((a) => a.fecha).sort();
-  const fotos = async (nombre: string) => {
-    for (const [tamano, width, height] of [['1280', 1280, 900], ['390', 390, 844]] as const) {
-      await page.setViewportSize({ width, height });
-      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), `${nombre} no desborda a ${width} px`).toBeLessThanOrEqual(width);
-      await page.screenshot({ path: info.outputPath(`${nombre}-${tamano}-claro.png`), fullPage: true });
-      await page.getByRole('button', { name: 'Cambiar a modo oscuro' }).click();
-      await page.screenshot({ path: info.outputPath(`${nombre}-${tamano}-oscuro.png`), fullPage: true });
-      await page.getByRole('button', { name: 'Cambiar a modo claro' }).click();
-    }
-    await page.setViewportSize({ width: 1280, height: 900 });
-  };
+  const fotos = fotografiar(page, info);
 
   await page.goto(ruta);
   await page.getByRole('checkbox', { name: 'Elegir el día 03/11/2026' }).check();
@@ -785,6 +787,7 @@ test('369 · abrir un día, ver lo frenado por motivo, confirmar el resto y un d
   await expect(panel.getByRole('heading')).toBeFocused();
   await expect(panel).toContainText('2 ventas por $ 2.000,00');
   await expect(panel).toContainText('Queda aparte 1 venta en revisión por $ 300,00');
+  await expect(panel.getByRole('list', { name: 'Total por medio de pago' }).getByRole('listitem')).toHaveCount(1);
   await fotos('5-confirmar-el-resto');
   await panel.getByRole('button', { name: 'Cancelar' }).focus(); await page.keyboard.press('Enter');
   await expect(panel).toHaveCount(0);
@@ -819,6 +822,7 @@ test('369 · abrir un día, ver lo frenado por motivo, confirmar el resto y un d
   await expect(si, 'La diferencia cambió: hay que volver a dar el sí.').not.toBeChecked();
   await expect(confirmar).toBeDisabled();
   expect(await automaticos()).toEqual(['2026-11-10']);
+  await expect(page.getByRole('region', { name: 'Desvío de Mercado Pago', exact: true }), 'La tarjeta de arriba también queda con los números nuevos.').toContainText('$ 3.050,00');
   await fotos('9-algo-cambio');
   await si.check(); await confirmar.click();
   await expect(page.getByRole('status').filter({ hasText: 'Se confirmó el jueves 5 de noviembre de 2026: 3 ventas por $ 2.100,00.' })).toBeVisible();
@@ -829,4 +833,50 @@ test('369 · abrir un día, ver lo frenado por motivo, confirmar el resto y un d
   await expect(page.getByText('1 en revisión por $ 250,00, aparte', { exact: true })).toBeVisible();
   await expect(page.getByText('0 ventas')).toHaveCount(0);
   await fotos('10-desvio-confirmado');
+});
+
+test('369 · dos clientes en cuenta corriente se distinguen, y una venta de otro mes abre su día', async ({ page }, info) => {
+  const { api, escribir, consultar, importar, ruta } = await preparar(page, true);
+  for (const nombre of ['Cliente Uno Ejemplo', 'Cliente Dos Ejemplo']) {
+    await escribir(`${api}/cuentas/alta`, { tipo_cuenta: 'cc_clientes', nombre, moneda: 'ARS' }, 201);
+  }
+  await escribir(`${api}/medios-pago`, { nombre: 'Fiado', tipo_destino: 'cuenta_corriente_clientes', canal: 'salon' }, 200, 'put');
+  await importar('fudo_ventas', await fudoVentasBandeja([
+    { id: 'CC-1', medio: 'Fiado', estado: 'Cerrada', importe: '1.000,00', dia: '13/11/2026' },
+    { id: 'CC-2', medio: 'Fiado', estado: 'Cerrada', importe: '2.000,00', dia: '13/11/2026' },
+    { id: 'CC-3', medio: 'Efectivo', estado: 'Cerrada', importe: '-300,00', dia: '14/11/2026', propina: '50,00' },
+    { id: 'CC-3', medio: 'Efectivo', estado: 'Cerrada', importe: '800,00', dia: '14/11/2026' },
+    { id: 'OM-1', medio: 'Efectivo', estado: 'Cerrada', importe: '700,00', dia: '05/12/2026' },
+  ]));
+
+  await page.goto(ruta);
+  await expect(page.getByRole('button', { name: 'Confirmar el resumen del día' })).toHaveCount(0);
+  await page.getByRole('article').filter({ hasText: '#OM-1' }).getByRole('link', { name: 'Ver el día' }).click();
+  await expect(page.getByRole('heading', { name: 'Sábado 5 de diciembre de 2026' })).toBeVisible();
+  await expect(page).toHaveURL(/mes=2026-12/);
+  const panel = page.getByRole('region', { name: /^Lo que vas a confirmar del/ });
+  await page.getByRole('button', { name: 'Confirmar el día', exact: true }).click();
+  await expect(panel).toContainText('1 venta por $ 700,00');
+  expect((await consultar('/asientos') as { tipo: string }[]).filter((a) => a.tipo === 'automatico'), 'Abrir el día no registra nada.').toEqual([]);
+
+  await page.goto(`${ruta}&vista=dia&dia=2026-11-13`);
+  for (const [venta, cliente] of [['#CC-1', 'Cliente Uno Ejemplo'], ['#CC-2', 'Cliente Dos Ejemplo']] as const) {
+    const tarjeta = page.getByRole('article').filter({ hasText: venta });
+    const cuenta = tarjeta.getByLabel('Cuenta del cliente');
+    await cuenta.selectOption(await cuenta.locator('option').filter({ hasText: cliente }).getAttribute('value') ?? '');
+    await tarjeta.getByRole('button', { name: 'Asignar cuenta del cliente' }).click();
+    await expect(tarjeta).toHaveCount(0);
+  }
+  await page.getByRole('button', { name: 'Confirmar el día', exact: true }).click();
+  await expect(panel).toContainText('2 ventas por $ 3.000,00');
+  for (const lugar of [panel, page.getByRole('region', { name: 'Total por medio de pago', exact: true })]) {
+    const linea = lugar.getByRole('list', { name: 'Total por medio de pago' }).getByRole('listitem');
+    await expect(linea).toHaveCount(2);
+    await expect(linea.filter({ hasText: 'Cliente Uno Ejemplo' })).toContainText('$ 1.000,00');
+    await expect(linea.filter({ hasText: 'Cliente Dos Ejemplo' })).toContainText('$ 2.000,00');
+  }
+  await fotografiar(page, info)('11-dos-clientes');
+
+  await page.goto(`${ruta}&vista=dia&dia=2026-11-14`);
+  await expect(page.getByRole('row').filter({ hasText: '− $ 300,00' }), 'La propina de una anulación lleva su mismo signo.').toContainText('− $ 50,00 por revisar');
 });

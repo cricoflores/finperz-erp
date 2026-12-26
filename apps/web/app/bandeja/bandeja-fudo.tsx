@@ -9,7 +9,7 @@ import { formatearCentavos } from '../formato-dinero';
 import { confirmarLoteFudo, totalesLoteFudo, type RestanteFudo, type ResumenBandejaFudo } from './acciones';
 import { ConfirmacionLote } from './confirmacion-lote';
 import { useFudo } from './fudo-acciones';
-import { fechaCorta, fechaNum, MOTIVOS, rutaDia, rutaFudo, textoDias, textoVentas } from './fudo-textos';
+import { fechaCorta, fechaNum, ListaMedios, MOTIVOS, rutaDia, rutaFudo, textoDias, textoVentas } from './fudo-textos';
 import './bandeja-fudo.css';
 
 type Dia = AlcanceDiasFudo['dias'][number];
@@ -88,14 +88,7 @@ function Desglose({ conjunto }: { conjunto: Conjunto }) {
     <div className="confirmacion-desgloses">
       <div className="confirmacion-bloque">
         <p className="etiqueta">/ Total por medio de pago :</p>
-        <ul className="confirmacion-lista" aria-label="Total por medio de pago">
-          {conjunto.medios.length ? conjunto.medios.map((m) => (
-            <li key={`${m.medio_pago_id ?? m.medio ?? 'sin'}-${m.cuenta_id ?? ''}`}>
-              <span><strong>{m.medio ?? 'Sin medio'}</strong><small>{m.cuenta ?? 'Sin cuenta'}</small></span>
-              <strong className="monto">{formatearCentavos(m.total_centavos)}</strong>
-            </li>
-          )) : <li><span>No hay ventas en los días elegidos.</span></li>}
-        </ul>
+        <ListaMedios medios={conjunto.medios} />
       </div>
       <div className="confirmacion-bloque">
         <p className="etiqueta">/ Total por canal :</p>

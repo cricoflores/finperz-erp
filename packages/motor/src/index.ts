@@ -3638,7 +3638,7 @@ const ventasFudoPendientes = (libro: string, desde: string, hasta: ReturnType<ty
       case when p.fudo_tipo = 'anulacion' or p.sentido = 'salida' then -p.importe else p.importe end as neto,
       coalesce(p.fudo_propina, 0) as propina, coalesce((p.fudo_detalle->>'propina_fudo_revisada')::boolean, false) as revisada,
       case when p.fudo_detalle->>'hora_venta' ~ '^([01]?[0-9]|2[0-3])$' then (p.fudo_detalle->>'hora_venta')::int end as hora
-    from public.propuestas p left join public.medios_pago m on m.id = p.medio_pago_id
+    from public.propuestas p left join public.medios_pago m on m.id = p.medio_pago_id and m.libro_id = p.libro_id
     where p.libro_id = ${libro}::uuid and p.fecha >= ${desde}::date and p.fecha < ${hasta}
       and p.fudo_tipo in ('venta', 'anulacion') and p.asiento_id is null and not p.descartada
   ),

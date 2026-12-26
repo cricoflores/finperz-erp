@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Dis
 
 import { formatearCentavos } from '../formato-dinero';
 import { confirmarDiaFudo, verDiaFudo, type DiaFudoVisto } from './acciones';
-import { fechaLarga, LineasDesvio, queFalta, textoVentas } from './fudo-textos';
+import { fechaLarga, LineasDesvio, ListaMedios, queFalta, textoVentas } from './fudo-textos';
 import './ventas-fudo.css';
 
 type Estado = { seleccion: string[]; setSeleccion: Dispatch<SetStateAction<string[]>>; setAviso: (aviso: string | null) => void };
@@ -83,6 +83,7 @@ export function ConfirmarDia({ libroId, fecha, texto, principal }: { libroId: st
             <>
               <p><strong>{textoVentas(dia.ventas)}</strong> por <strong>{formatearCentavos(dia.total_centavos)}</strong>. {dia.genera_asiento
                 ? 'Se genera un solo asiento resumen.' : 'Las ventas y las anulaciones se compensan: no se genera asiento.'}</p>
+              <ListaMedios medios={dia.medios} />
               {dia.en_revision > 0 && <p>{dia.en_revision === 1 ? 'Queda' : 'Quedan'} aparte <strong>{textoVentas(dia.en_revision)} en revisión</strong> por{' '}
                 <strong>{formatearCentavos(dia.en_revision_centavos)}</strong>. Hasta resolver{dia.en_revision === 1 ? 'la' : 'las'}, el mes no se puede cerrar.</p>}
               {falta.length > 0 ? <p className="aviso">Antes hay que resolver: {falta.join(', ')}.</p> : conDesvio && (

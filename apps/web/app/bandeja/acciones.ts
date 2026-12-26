@@ -43,9 +43,6 @@ export async function revisar(_: string | null, campos: FormData): Promise<strin
       case 'descartar_propina_mp':
         await ejecutarComando(persona, accion, clave, { libro_id, propuesta_id, respuesta: 'no_se' });
         break;
-      case 'resumen':
-        await ejecutarComando(persona, 'confirmar_resumen_ventas_fudo', clave, { libro_id, fecha: campos.get('fecha') });
-        break;
       case 'cliente':
         await corregir({ cliente_cuenta_id: campos.get('cuenta') });
         break;
@@ -223,10 +220,9 @@ export async function verDiaFudo(libroId: string, fecha: string): Promise<{ ok: 
   try {
     const mes = String(fecha).slice(0, 7);
     const alcance = await consultarAlcanceDiasFudo(persona, libroId, mes, [fecha]);
-    const { desvios } = await consultarFrenosFudo(persona, libroId, mes);
-    return { ok: true, visto: {
-      dia: alcance.dias.find((d) => d.fecha === fecha) ?? null, huella: alcance.huella, desvios: desvios.filter((d) => d.fecha === fecha),
-    } };
+    const dia = alcance.dias.find((d) => d.fecha === fecha) ?? null;
+    const desvios = dia?.desvios.length ? (await consultarFrenosFudo(persona, libroId, mes)).desvios : [];
+    return { ok: true, visto: { dia, huella: alcance.huella, desvios: desvios.filter((d) => d.fecha === fecha) } };
   } catch (error) { return rechazoFudo(error, 'No pudimos leer el día. Probá de nuevo.'); }
 }
 

@@ -1,4 +1,4 @@
-import type { FrenosFudo } from '@finperz/motor';
+import type { AlcanceDiasFudo, FrenosFudo } from '@finperz/motor';
 
 import { formatearCentavos } from '../formato-dinero';
 import type { MotivoFrenoFudo } from './acciones';
@@ -25,6 +25,20 @@ export const textoPropinas = (n: number) => `${n} ${n === 1 ? 'propina' : 'propi
 export const rutaFudo = (libro: string, mes: string, extra: Record<string, string> = {}) => `/bandeja?${new URLSearchParams({ libro, mes, ...extra })}`;
 export const rutaDia = (libro: string, fecha: string) => rutaFudo(libro, fecha.slice(0, 7), { vista: 'dia', dia: fecha });
 
+/** El total de cada medio con su cuenta: en cuenta corriente hay una línea por cliente, y sin la cuenta no se distinguen. */
+export function ListaMedios({ medios }: { medios: AlcanceDiasFudo['conjunto']['medios'] }) {
+  return (
+    <ul className="confirmacion-lista" aria-label="Total por medio de pago">
+      {medios.length ? medios.map((m) => (
+        <li key={`${m.medio_pago_id ?? m.medio ?? 'sin'}-${m.cuenta_id ?? ''}`}>
+          <span><strong>{m.medio ?? 'Sin medio'}</strong><small>{m.cuenta ?? 'Sin cuenta'}</small></span>
+          <strong className="monto">{formatearCentavos(m.total_centavos)}</strong>
+        </li>
+      )) : <li><span>No hay ventas en los días elegidos.</span></li>}
+    </ul>
+  );
+}
+
 /** Lo comparado de un desvío. Todos los importes vienen del motor; acá solo se dice si sobra o falta. */
 export function LineasDesvio({ desvio, quedan = true }: { desvio: DesvioFudo; quedan?: boolean }) {
   const sobra = desvio.diferencia_centavos.startsWith('-');
@@ -37,7 +51,7 @@ export function LineasDesvio({ desvio, quedan = true }: { desvio: DesvioFudo; qu
         <div><dt>Diferencia</dt><dd><strong>{sobra ? 'Sobra' : 'Falta'} {formatearCentavos(desvio.diferencia_centavos.replace('-', ''))}</strong></dd></div>
         <div><dt>Otras ventas por confirmar (no se comparan)</dt><dd>{formatearCentavos(desvio.otras_centavos)}</dd></div>
       </dl>
-      {desvio.posible_cruce && <p className="ayuda">También marca un posible cruce: puede ser el mismo cobro anotado en otro día o en otro medio.</p>}
+      {desvio.posible_cruce && <p className="ayuda">También marca un posible cruce entre efectivo y Mercado Pago del mismo día: esta diferencia coincide con la del arqueo de caja.</p>}
       {desvio.en_revision > 0 && (
         <p className="aviso" role="note">Esta diferencia incluye {textoVentas(desvio.en_revision)} en revisión por {formatearCentavos(desvio.en_revision_centavos)}.
           {quedan && ` Si confirmás el día, ${desvio.en_revision === 1 ? 'esa venta queda' : 'esas ventas quedan'} aparte.`}</p>

@@ -6,7 +6,7 @@ import { formatearCentavos } from '../formato-dinero';
 import { Paginacion, RangoVisible } from '../paginacion';
 import type { MotivoFrenoFudo, ResumenBandejaFudo } from './acciones';
 import { ConfirmarDia } from './fudo-acciones';
-import { fechaLarga, fechaNum, LineasDesvio, MOTIVOS, queFalta, rutaDia, rutaFudo, textoDias, textoPropinas, textoVentas } from './fudo-textos';
+import { fechaLarga, fechaNum, LineasDesvio, ListaMedios, MOTIVOS, queFalta, rutaDia, rutaFudo, textoDias, textoPropinas, textoVentas } from './fudo-textos';
 
 type Dia = ResumenBandejaFudo['todos']['dias'][number];
 type Base = { libroId: string; mes: string; puedeResolver: boolean };
@@ -69,9 +69,7 @@ export function VistaDia({ libroId, mes, puedeResolver, fecha, dia, desvios, det
       {dia && dia.medios.length > 0 && (
         <section className="tarjeta" aria-label="Total por medio de pago">
           <p className="etiqueta">/ Total por medio de pago :</p>
-          <ul className="confirmacion-lista">
-            {dia.medios.map((m) => <li key={`${m.medio_pago_id}-${m.cuenta_id}`}><strong>{m.medio ?? 'Sin medio'}</strong><strong className="monto">{formatearCentavos(m.total_centavos)}</strong></li>)}
-          </ul>
+          <ListaMedios medios={dia.medios} />
         </section>
       )}
       {ventas.length > 0 && (
@@ -90,7 +88,7 @@ export function VistaDia({ libroId, mes, puedeResolver, fecha, dia, desvios, det
                     <td><span className="mov-dato-etiqueta">Venta</span><div><strong>Venta {v.venta ?? 'sin número'}</strong>{v.en_revision && <> <span className="etiqueta etiqueta-fuego">En revisión</span></>}</div></td>
                     <td><span className="mov-dato-etiqueta">Medio</span><div>{v.medio ?? 'Sin medio'}</div></td>
                     <td className="tabla-num"><span className="mov-dato-etiqueta">Propina</span><div>{v.propina === 'sin_propina' ? '—'
-                      : <>{formatearCentavos(v.propina_centavos)} <span className="bandeja-en-revision">{ETIQUETA_PROPINA[v.propina]}</span></>}</div></td>
+                      : <>{formatearCentavos(`${v.importe_centavos.startsWith('-') ? '-' : ''}${v.propina_centavos}`)} <span className="bandeja-en-revision">{ETIQUETA_PROPINA[v.propina]}</span></>}</div></td>
                     <td className="tabla-num"><span className="mov-dato-etiqueta">Importe</span><div><strong>{formatearCentavos(v.importe_centavos)}</strong></div></td>
                   </tr>
                 ))}

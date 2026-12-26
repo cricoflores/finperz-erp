@@ -45,8 +45,8 @@ function fechaHoraArgentina(valor: string) {
   }).format(new Date(valor)).replace(/,\s*/, ' a las ');
 }
 
-function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena, agrupada }: {
-  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; propinaFrena: boolean; agrupada: boolean;
+function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena }: {
+  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; propinaFrena: boolean;
 }) {
   const formulario = { libroId: libro, propuestaId: propuesta.id, fecha: propuesta.fecha };
   if (propuesta.aviso_bandeja) {
@@ -100,9 +100,8 @@ function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena, 
     );
   }
   if (propuesta.fudo_tipo === 'venta' || propuesta.fudo_tipo === 'anulacion') {
-    // Un día agrupado se confirma desde su vista, que antes muestra qué queda aparte y pide el sí si hay un desvío.
-    const confirmarDia = agrupada ? <Link className="boton boton--secundario" href={rutaDia(libro, propuesta.fecha)}>Ver el día</Link>
-      : <BotonRevision accion="resumen">Confirmar el resumen del día</BotonRevision>;
+    // El día se confirma solo desde su vista, que antes muestra qué queda aparte y pide el sí si hay un desvío.
+    const verDia = <Link className="boton boton--secundario" href={rutaDia(libro, propuesta.fecha)}>Ver el día</Link>;
     return (
       <FormularioRevision {...formulario}>
         {propuesta.medio_pago_tipo_destino === 'cuenta_corriente_clientes' && !propuesta.cliente_cuenta_id ? (
@@ -114,10 +113,10 @@ function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena, 
           propinaFrena ? <BotonRevision accion="revisar_propina">Confirmar que la propina se toma de Mercado Pago</BotonRevision> : (
             <>
               <p className="ayuda">Propina informada: no frena el día ni entra en el asiento.</p>
-              {confirmarDia}
+              {verDia}
             </>
           )
-        ) : confirmarDia}
+        ) : verDia}
       </FormularioRevision>
     );
   }
@@ -129,8 +128,8 @@ function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena, 
   );
 }
 
-function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeResolver, propinaFrena = false, agrupada = false }: {
-  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; puedeResolver: boolean; propinaFrena?: boolean; agrupada?: boolean;
+function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeResolver, propinaFrena = false }: {
+  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; puedeResolver: boolean; propinaFrena?: boolean;
 }) {
   const titulo = `propuesta-${propuesta.id}`;
   const origen = propuesta.formato === 'propuesta_ia' ? 'Asistente (MCP)'
@@ -162,7 +161,7 @@ function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeResolver, 
       {propuesta.estado === 'confirmada'
         ? <p className="ayuda">Confirmada</p>
         : puedeResolver
-          ? <AccionesPropuesta propuesta={propuesta} libro={libro} cuentas={cuentas} personas={personas} propinaFrena={propinaFrena} agrupada={agrupada} />
+          ? <AccionesPropuesta propuesta={propuesta} libro={libro} cuentas={cuentas} personas={personas} propinaFrena={propinaFrena} />
           : propuesta.aviso_bandeja && <p className="aviso" role="note">{propuesta.aviso_bandeja}</p>}
     </article>
   );
@@ -243,7 +242,6 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
       lotesPlanilla.set(clave, [...(lotesPlanilla.get(clave) ?? []), propuesta]);
     }
   }
-  const fechasAgrupadas = new Set((resumenFudo?.todos.dias ?? []).map((d) => d.fecha));
   const fechasListas = new Set((resumenFudo?.todos.dias ?? []).filter((d) => d.listo).map((d) => d.fecha));
   const tarjetas = resueltos ? filas : filas.filter((propuesta) => {
     if (propuesta.formato === 'planilla_generica') return false;
@@ -259,12 +257,14 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   const base = { libroId: activo.libroId, mes, puedeResolver };
   async function verFudo(resumen: ResumenBandejaFudo) {
     if (fecha) {
-      const [detalle, { desvios }] = await Promise.all([
-        consultarVentasDiaFudo(persona!, activo!.libroId, fecha, pagina), consultarFrenosFudo(persona!, activo!.libroId, mes),
+      const dia = resumen.todos.dias.find((d) => d.fecha === fecha);
+      const [detalle, desvios] = await Promise.all([
+        consultarVentasDiaFudo(persona!, activo!.libroId, fecha, pagina),
+        dia?.desvios.length ? consultarFrenosFudo(persona!, activo!.libroId, mes).then((f) => f.desvios) : [],
       ]);
       const conPropina = new Set(await consultarPropinasFudoQueFrenan(persona!, activo!.libroId, detalle.a_resolver.map((p) => p.id)));
       return (
-        <VistaDia {...base} fecha={fecha} dia={resumen.todos.dias.find((d) => d.fecha === fecha)} detalle={detalle} desvios={desvios.filter((d) => d.fecha === fecha)}>
+        <VistaDia {...base} fecha={fecha} dia={dia} detalle={detalle} desvios={desvios.filter((d) => d.fecha === fecha)}>
           {detalle.a_resolver.map((p) => <TarjetaPropuesta key={p.id} propuesta={p} libro={activo!.libroId} cuentas={cuentas}
             personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={conPropina.has(p.id)} />)}
         </VistaDia>
@@ -302,7 +302,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
       <div className="bandeja-listado">
         {tarjetas.map((propuesta) =>
           <TarjetaPropuesta key={propuesta.id} propuesta={propuesta} libro={activo.libroId} cuentas={cuentas}
-            personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={propinaFrena(propuesta)} agrupada={fechasAgrupadas.has(propuesta.fecha)} />)}
+            personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={propinaFrena(propuesta)} />)}
         {filas.length === 0 && (
           <p className="tarjeta">{resueltos ? 'Todavía no hay propuestas confirmadas.' : 'No queda nada para revisar.'}</p>
         )}

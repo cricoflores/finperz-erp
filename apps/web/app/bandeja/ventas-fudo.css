@@ -4,6 +4,7 @@
 .fudo-subtitulo, .fudo-panel h3 { margin: 0; font-size: 1.125rem; font-weight: 500; line-height: 1.3; }
 .fudo-vista .tarjeta > p, .fudo-panel p { margin: 0; }
 .fudo-vista .acciones { margin: 0; align-items: start; }
+.fudo-vista .acciones > .ayuda { align-self: center; }
 .fudo-vista .acciones > .enlace { display: inline-flex; align-items: center; align-self: center; }
 .fudo-confirmar { display: grid; gap: var(--space-3); justify-items: start; min-inline-size: 0; }
 .fudo-confirmar:has(.fudo-panel) { flex: 1 1 100%; }

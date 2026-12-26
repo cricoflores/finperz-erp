@@ -7,12 +7,12 @@ import { consultarAlcanceDiasFudo, consultarFrenosFudo, consultarVentasDiaFudo }
 import { comoUsuarioSQL, entrar, liberarMotor, prepararMotor, type Sesion } from './entorno';
 
 type Tx = TransaccionPrueba;
-type Venta = { dia: number; medio: string; importe?: string; propina?: string; id: string; anula?: boolean; revision?: boolean; hora?: string };
+type Venta = { dia: number; mes?: string; medio: string; importe?: string; propina?: string; id: string; anula?: boolean; revision?: boolean; hora?: string };
 let titular: Sesion;
 let ajeno: Sesion;
 let libro: string;
 let libroAjeno: string;
-const fecha = (dia: number) => `2026-11-${String(dia).padStart(2, '0')}`;
+const fecha = (dia: number, mes = '2026-11') => `${mes}-${String(dia).padStart(2, '0')}`;
 const actor = (id: string) => ({ id, contexto: { actor_tipo: 'persona', canal: 'app' }, confirmarSegundoFactor: async () => {} } as const);
 const comando = async (tx: Tx, operacion: string, datos: object) => (await tx<{ respuesta: Record<string, unknown> }[]>`
   select * from public.ejecutar_comando(${randomUUID()}::uuid, ${operacion}, ${JSON.stringify(datos)}::text::jsonb)`)[0].respuesta;
@@ -38,7 +38,7 @@ async function preparar(tx: Tx, id: string) {
 const importar = (tx: Tx, libro_id: string, ventas: Venta[]) => comando(tx, 'importar_fudo', {
   libro_id, formato: 'fudo_ventas', nombre_archivo: 'ventas-ejemplo.xlsx', huella: randomBytes(32).toString('hex'),
   filas: ventas.map((v, i) => ({
-    linea: i + 2, fecha: fecha(v.dia), concepto: 'Venta Ejemplo', sentido: v.anula ? 'salida' : 'entrada', importe: v.importe ?? '10000',
+    linea: i + 2, fecha: fecha(v.dia, v.mes), concepto: 'Venta Ejemplo', sentido: v.anula ? 'salida' : 'entrada', importe: v.importe ?? '10000',
     propina: v.propina ?? '0', medio_pago: v.medio, tipo_movimiento: v.anula ? 'anulacion' : 'venta', venta_id: v.id, canal_origen: null,
     detalle: { ...(v.hora ? { hora_venta: v.hora } : {}), ...(v.revision ? { estado_origen: 'Eliminada' } : {}) }, requiere_ia: v.revision ?? false,
   })),
@@ -119,3 +119,15 @@ test('4: otra persona no lee el día ni lo frenado, y cada libro muestra solo lo
   expect(propio.ventas.map((v) => v.venta)).toEqual(['AJENA']);
   expect((await consultarFrenosFudo(actor(ajeno.id), libroAjeno, '2026-11')).propinas).toEqual({ por_revisar: 1, informadas: 0 });
 });
+
+test('5: con más de 500 ventas con propina se cuentan todas, en más de una tanda', async () => {
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await comoUsuarioSQL(tx, titular.id, { actor_tipo: 'persona', canal: 'api' });
+    await importar(tx, libro, [
+      ...Array.from({ length: 501 }, (_, i) => ({ dia: 3, mes: '2026-12', medio: 'QR', id: `TANDA-${i}`, propina: '100' })),
+      { dia: 3, mes: '2026-12', medio: 'Efectivo', id: 'TANDA-EFECTIVO', propina: '100' },
+    ]);
+  }));
+  expect((await consultarFrenosFudo(actor(titular.id), libro, '2026-12')).propinas).toEqual({ por_revisar: 501, informadas: 1 });
+  expect(await consultarVentasDiaFudo(actor(titular.id), libro, fecha(3, '2026-12'))).toMatchObject({ total: 502, por_resolver: 501 });
+}, 30_000);
