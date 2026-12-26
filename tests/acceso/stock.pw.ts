@@ -1,7 +1,6 @@
 // R0-D (#57) · Paso 6: Tu stock (/empezar/stock). Datos inventados: Ana, Café Ejemplo, insumos y Banco Norte.
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { conPostgres } from '../../packages/db/test/postgres';
 import { completarIngreso, tokenDePrueba } from './ayudas';
 
 async function operar(page: Page, operacion: string, datos: object) {
@@ -404,8 +403,8 @@ test('422 · Paso 6: tras un rechazo queda marcado el modo abierto con sus datos
   }
 });
 
-test('422 · Doble envío simultáneo: un solo pedido y un solo stock guardado', async ({ page }) => {
-  const negocio = await nuevoNegocio(page);
+test('422 · Doble envío con rechazo: un solo pedido y se puede volver a enviar', async ({ page }) => {
+  const negocio = await nuevoNegocio(page, { datosFiscales: false });
   await page.goto('/empezar/stock');
   await elegirModo(page, 'Por total');
   await page.getByLabel('Total del stock inicial').fill('1.234,56');
@@ -422,13 +421,18 @@ test('422 · Doble envío simultáneo: un solo pedido y un solo stock guardado',
     formulario.requestSubmit();
     formulario.requestSubmit();
   });
-  await expect(page).toHaveURL('/empezar/primer-dia');
-  await expect.poll(() => solicitudes.length).toBe(1);
-  await expect.poll(() => respuestas.length).toBe(1);
+  await expect(page.locator('.error[role="alert"]')).toContainText('Completá tus datos fiscales');
+  await expect(page.locator('form.formulario')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.getByRole('button', { name: 'Seguir' })).toBeEnabled();
+  await page.waitForLoadState('networkidle');
+  expect(solicitudes, 'El segundo disparo no se encola si el primero fue rechazado.').toHaveLength(1);
   expect(respuestas).toEqual([200]);
-  expect(await stockApi(page, negocio.libro_id)).toMatchObject({ modo: 'total', total_centavos: '123456' });
-  const [auditoria] = await conPostgres((bd) => bd<{ n: number }[]>`
-    select count(*)::int as n from public.auditoria
-    where sujeto_id = ${negocio.sujeto_id} and accion = 'guardar_stock_inicial'`);
-  expect(auditoria.n, 'El segundo envío reutiliza la clave y no vuelve a guardar.').toBe(1);
+  await expect(page.getByRole('radio', { name: /^Por total/ })).toBeChecked();
+  await expect(page.getByLabel('Total del stock inicial')).toHaveValue('1.234,56');
+
+  await page.getByRole('radio', { name: /^Lo cargo después/ }).check();
+  await page.getByRole('button', { name: 'Seguir' }).click();
+  await expect(page).toHaveURL('/empezar/primer-dia');
+  await expect.poll(() => solicitudes.length).toBe(2);
+  expect(await stockApi(page, negocio.libro_id)).toMatchObject({ modo: 'despues', total_centavos: '0' });
 });

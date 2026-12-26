@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.21';
+export const VERSION_ACTUAL = '0.0.22';
 
 export type VersionConCambios = {
   version: string;
@@ -11,6 +11,13 @@ export type VersionConCambios = {
 export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
   {
     version: VERSION_ACTUAL,
+    fecha: '26/12/2026',
+    cambios: [
+      'Si el stock inicial se rechaza, queda marcado el modo que tenías abierto y se conservan los datos escritos para corregir y volver a enviar.',
+    ],
+  },
+  {
+    version: '0.0.21',
     fecha: '26/12/2026',
     cambios: [
       'El chat de «Mis finanzas» trabaja solo en pesos: si mencionás dólares o una cuenta en dólares, te avisa y no arma ninguna propuesta.',
@@ -35,15 +42,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
       'Al confirmar un ajuste de inversión, en «Cómo quedó tu patrimonio», el «Total en pesos» suma solo las cuentas en pesos. Las cuentas de otra moneda con saldo van aparte, en «Fuera del total en pesos».',
       'El control de ese cuadro también contempla las cuentas en dólares, con los pesos registrados al cargar.',
       'Las cuentas en dólares sin rol ni tipo de cuenta aparecen si tienen saldo; si son de pasivo, dicen «Saldo a pagar». «Saldos iniciales» y «Cargar movimiento» trabajan en pesos y avisan que las cuentas en dólares no se ofrecen ahí.',
-    ],
-  },
-  {
-    version: '0.0.18',
-    fecha: '26/12/2026',
-    cambios: [
-      'Desde lo frenado en la Bandeja podés responder juntas las propinas de Mercado Pago: elegís cuáles, hasta 500 por vez. Ninguna viene marcada.',
-      'Las que no se pueden responder juntas quedan aparte, y las que no se registran se muestran sumadas por medio de pago.',
-      'Si respondés «No sé / no», quedan pendientes y sus días siguen frenados. Si algo cambió mientras las mirabas, no se guarda nada.',
     ],
   },
 ];
