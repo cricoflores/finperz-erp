@@ -1,0 +1,14 @@
+diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
+index cb0e670..99b5ab6 100644
+--- a/packages/motor/src/mis-finanzas.ts
++++ b/packages/motor/src/mis-finanzas.ts
+@@ -408,7 +408,7 @@ function interpretarPaseChatPersonal(
+   return {
+     tipo_movimiento: 'transferencia',
+     monto_centavos: montoCentavos,
+-    cuenta_origen_id: cuentaOrigen.id,
+-    cuenta_destino_id: cuentaDestino.id,
++    cuenta_origen_id: cuentaDestino.id,
++    cuenta_destino_id: cuentaOrigen.id,
+   };
+ }

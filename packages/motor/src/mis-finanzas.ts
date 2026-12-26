@@ -157,6 +157,11 @@ function normalizarTexto(texto: string): string {
 
 const TEXTO_CHAT_SOLO_PESOS = 'Por ahora, por chat solo se cargan movimientos en pesos y con cuentas en pesos. No armamos ninguna propuesta.';
 const TEXTO_CHAT_CUENTA_NO_ENCONTRADA = 'No sabemos qué cuenta quisiste usar. Escribí el nombre completo de una cuenta en pesos. Las cuentas en dólares todavía no se pueden usar por chat.';
+const TEXTO_CHAT_PASE_SENTIDO = 'Es un pase entre tus cuentas, pero no sabemos de cuál sale y a cuál entra. Escribí «Pasé 10.000 de [cuenta de salida] a [cuenta de entrada]», con el nombre completo de las dos. No armamos ninguna propuesta.';
+const TEXTO_CHAT_PASE_MISMA_CUENTA = 'El pase tiene que ser entre dos cuentas distintas. No armamos ninguna propuesta.';
+const TEXTO_CHAT_PASE_NEGOCIO = 'Mover plata entre vos y el negocio no es un pase: es un aporte o un retiro. Se carga desde el negocio, no por este chat. No armamos ninguna propuesta.';
+const TEXTO_CHAT_PASE_TARJETA = 'Eso es un pago de tarjeta. Escribí «Pagué 10.000 de [tarjeta] desde [cuenta]». No armamos ninguna propuesta.';
+const TEXTO_CHAT_PASE_INVERSION = 'Eso no es un pase entre tus cuentas de plata y por chat no se puede cargar. No armamos ninguna propuesta.';
 
 export type OpcionCuentaChat = Readonly<{
   id: string;
@@ -261,7 +266,154 @@ function elegirCuentaChatEnPesos(
   return cuentaPorDefecto(opciones);
 }
 
-export function asegurarPropuestaChatEnPesos(
+function esCuentaPlataPropia(c: OpcionCuentaChat): boolean {
+  return c.rol === 'efectivo_personal' || c.tipo_cuenta === 'bancos' || c.tipo_cuenta === 'billetera_personal';
+}
+
+function esCuentaTarjeta(c: OpcionCuentaChat): boolean {
+  return c.tipo_cuenta === 'tarjetas_credito';
+}
+
+function esCuentaInversionPrestamo(c: OpcionCuentaChat): boolean {
+  return c.tipo_cuenta === 'inversiones' || c.tipo_cuenta === 'prestamo_personal';
+}
+
+function nombresNegocioNormalizados(negociosPropios: readonly string[]): string[] {
+  return negociosPropios
+    .map((nombre) => normalizarTexto(nombre).replace(/^(inversion en|prestamo a|deuda con)\s+/, ''))
+    .filter((nombre) => nombre.length >= 3);
+}
+
+function mencionaNegocio(textoNorm: string, nombresNegocio: readonly string[]): boolean {
+  return /\b(negocio|empresa|local|comercio)\b/.test(textoNorm)
+    || nombresNegocio.some((nombre) => textoNorm.includes(nombre));
+}
+
+function mencionaPlataPropia(textoNorm: string): boolean {
+  return /\b(cajero|mi cuenta|ahorro|caja|banco|billetera|efectivo)\b/.test(textoNorm);
+}
+
+function segmentarPase(
+  textoNorm: string,
+  cuentas: readonly OpcionCuentaChat[],
+  nombresNegocio: readonly string[],
+): { origen: string; destino: string } {
+  const oculto = [...textoNorm];
+  const ocultar = (nombreNorm: string) => {
+    for (const tramo of tramosNombreCompleto(textoNorm, nombreNorm)) {
+      for (let i = tramo.inicio; i < tramo.fin; i++) oculto[i] = ' ';
+    }
+  };
+  for (const cuenta of cuentas) ocultar(normalizarTexto(cuenta.nombre));
+  for (const nombre of nombresNegocio) ocultar(nombre);
+  const enmascarado = oculto.join('');
+  const conectores = [...enmascarado.matchAll(/\b(de|desde|del|a|al|en|hacia)\b/g)].map((m) => ({
+    inicio: m.index!,
+    fin: m.index! + m[0].length,
+    esOrigen: m[1] === 'de' || m[1] === 'desde' || m[1] === 'del',
+  }));
+  const origen: string[] = [];
+  const destino: string[] = [];
+  conectores.forEach((conector, indice) => {
+    const hasta = conectores[indice + 1]?.inicio ?? textoNorm.length;
+    const tramo = textoNorm.slice(conector.fin, hasta).trim();
+    if (tramo) (conector.esOrigen ? origen : destino).push(tramo);
+  });
+  return { origen: origen.join(' ').trim(), destino: destino.join(' ').trim() };
+}
+
+type PuntaPase = Readonly<{ texto: string; opciones: readonly OpcionCuentaChat[] }>;
+
+function buscarPuntaPase(texto: string, universo: readonly OpcionCuentaChat[]): PuntaPase {
+  if (!texto) return { texto, opciones: [] };
+  return { texto, opciones: buscarMejoresCoincidencias(texto, universo).opciones };
+}
+
+function interpretarPaseChatPersonal(
+  textoNorm: string,
+  montoCentavos: string,
+  cuentas: readonly OpcionCuentaChat[],
+  negociosPropios: readonly string[],
+): InterpretacionChatPersonal | null {
+  const esSaque = /\b(saque|retire|extraje)\b/.test(textoNorm);
+  const esDeposito = /\bdeposite\b/.test(textoNorm);
+  const esPase = /\b(pase|transferi|movi|mande)\b/.test(textoNorm);
+  if (!esSaque && !esDeposito && !esPase) return null;
+
+  const universo = cuentas.filter((c) =>
+    (c.tipo === 'activo' || c.tipo === 'pasivo')
+    && (esCuentaPlataPropia(c) || esCuentaTarjeta(c) || esCuentaInversionPrestamo(c)));
+  const nombresNegocio = nombresNegocioNormalizados(negociosPropios);
+  const negocio = mencionaNegocio(textoNorm, nombresNegocio);
+  const mencionaTarjeta = /\btarjeta\b/.test(textoNorm);
+  const mencionaInversion = /\b(inversion|inversiones|prestamo|prestamos)\b/.test(textoNorm);
+  const hayCuentaConocida = buscarMejoresCoincidencias(textoNorm, universo).puntaje > 0;
+  if (!negocio && !hayCuentaConocida && !mencionaPlataPropia(textoNorm) && !mencionaTarjeta && !mencionaInversion) {
+    return null;
+  }
+  if (negocio) throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_NEGOCIO);
+
+  const efectivo = universo.find((c) => c.rol === 'efectivo_personal') ?? null;
+  const segmentos = segmentarPase(textoNorm, cuentas, nombresNegocio);
+  let origen: PuntaPase;
+  let destino: PuntaPase;
+  if (esSaque) {
+    origen = buscarPuntaPase(segmentos.origen || textoNorm, universo);
+    destino = efectivo ? { texto: '', opciones: [efectivo] } : { texto: '', opciones: [] };
+  } else if (esDeposito) {
+    origen = efectivo ? { texto: '', opciones: [efectivo] } : { texto: '', opciones: [] };
+    destino = buscarPuntaPase(segmentos.destino || textoNorm, universo);
+  } else {
+    origen = buscarPuntaPase(segmentos.origen, universo);
+    destino = buscarPuntaPase(segmentos.destino, universo);
+  }
+
+  for (const punta of [origen, destino]) {
+    if (punta.opciones.length === 0) continue;
+    const hayPesos = punta.opciones.some((c) => c.moneda === 'ARS');
+    const hayOtra = punta.opciones.some((c) => c.moneda !== 'ARS');
+    if (hayPesos && hayOtra) throw new ErrorOperacion('entrada', TEXTO_CHAT_CUENTA_NO_ENCONTRADA);
+    if (!hayPesos) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
+    const ganadora = punta.opciones[0]!;
+    const ocupados = tramosNombreCompleto(punta.texto, normalizarTexto(ganadora.nombre));
+    for (const otra of universo) {
+      if (otra.moneda === 'ARS') continue;
+      const tramos = tramosNombreCompleto(punta.texto, normalizarTexto(otra.nombre));
+      if (tramos.some((t) => !ocupados.some((o) => t.inicio < o.fin && t.fin > o.inicio))) {
+        throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
+      }
+    }
+  }
+
+  const todas = [...origen.opciones, ...destino.opciones];
+  if (todas.some(esCuentaTarjeta) || mencionaTarjeta) {
+    throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_TARJETA);
+  }
+  if (todas.some(esCuentaInversionPrestamo) || mencionaInversion) {
+    throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_INVERSION);
+  }
+  if (origen.opciones.length > 1 || destino.opciones.length > 1) {
+    throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_SENTIDO);
+  }
+  const cuentaOrigen = origen.opciones[0] ?? null;
+  const cuentaDestino = destino.opciones[0] ?? null;
+  if (cuentaOrigen && !cuentaDestino && !esSaque && destino.texto && !mencionaPlataPropia(destino.texto)) {
+    return null;
+  }
+  if (!cuentaOrigen || !cuentaDestino) throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_SENTIDO);
+  if (cuentaOrigen.id === cuentaDestino.id) throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_MISMA_CUENTA);
+  if (!esCuentaPlataPropia(cuentaOrigen) || !esCuentaPlataPropia(cuentaDestino)) {
+    throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_INVERSION);
+  }
+  return {
+    tipo_movimiento: 'transferencia',
+    monto_centavos: montoCentavos,
+    cuenta_origen_id: cuentaOrigen.id,
+    cuenta_destino_id: cuentaDestino.id,
+  };
+}
+
+export function asegurarPropuestaChatValida(
   propuesta: InterpretacionChatPersonal,
   cuentas: readonly OpcionCuentaChat[],
 ): void {
@@ -272,12 +424,21 @@ export function asegurarPropuestaChatEnPesos(
       throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
     }
   }
+  if (propuesta.tipo_movimiento !== 'transferencia') return;
+  const origen = propuesta.cuenta_origen_id ? cuentas.find((c) => c.id === propuesta.cuenta_origen_id) : null;
+  const destino = propuesta.cuenta_destino_id ? cuentas.find((c) => c.id === propuesta.cuenta_destino_id) : null;
+  if (!origen || !destino || origen.id === destino.id || !esCuentaPlataPropia(origen) || !esCuentaPlataPropia(destino)) {
+    throw new ErrorOperacion('entrada', TEXTO_CHAT_PASE_SENTIDO);
+  }
 }
+
+export const asegurarPropuestaChatEnPesos = asegurarPropuestaChatValida;
 
 // G8 (código primero): parser determinista de lenguaje cotidiano para propuestas de chat.
 export function interpretarTextoChatPersonal(
   textoOriginal: string,
   cuentas: readonly OpcionCuentaChat[],
+  negociosPropios: readonly string[] = [],
 ): InterpretacionChatPersonal {
   if (mencionaDolares(textoOriginal)) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
   const texto = textoOriginal.trim();
@@ -321,6 +482,12 @@ export function interpretarTextoChatPersonal(
       cuenta_origen_id: categoria?.id ?? null,
       cuenta_destino_id: medio?.id ?? null,
     };
+  }
+
+  const esGastoExplicito = /\b(gaste|pague|compre)\b/.test(textoNorm);
+  if (!esGastoExplicito) {
+    const pase = interpretarPaseChatPersonal(textoNorm, monto.toString(), cuentas, negociosPropios);
+    if (pase) return pase;
   }
 
   // Por defecto: gasto (ej. «Gasté 12.500 en el súper con la Visa»).
@@ -849,5 +1016,24 @@ export async function listarCuentasPersonalesParaChat(
       order by c.codigo
     `.execute(tx);
     return rows;
+  });
+}
+
+export async function listarNegociosPersonalesParaChat(
+  usuario: ActorOperacion,
+  libroId: string,
+): Promise<string[]> {
+  return comoUsuario(usuario, async (tx) => {
+    const { rows } = await sql<{ nombre: string }>`
+      select s.nombre
+      from public.sujetos s
+      where s.clase = 'negocio' and public.es_dueno(s.id)
+      union
+      select c.nombre
+      from public.cuentas c
+      where c.libro_id = ${libroId}::uuid and c.negocio_id is not null
+      order by 1
+    `.execute(tx);
+    return rows.map((r) => r.nombre);
   });
 }

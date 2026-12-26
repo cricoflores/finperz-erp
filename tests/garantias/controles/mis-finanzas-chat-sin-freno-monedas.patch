@@ -1,13 +1,27 @@
 diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
-index 097b3b7..5721a70 100644
+index cb0e670..8550659 100644
 --- a/packages/motor/src/mis-finanzas.ts
 +++ b/packages/motor/src/mis-finanzas.ts
-@@ -244,2 +244,3 @@ function elegirCuentaChatEnPesos(
+@@ -249,2 +249,3 @@ function elegirCuentaChatEnPesos(
    const { puntaje, opciones: mejores } = buscarMejoresCoincidencias(textoNorm, opciones);
 +  if (puntaje > 0) return buscarMejorCoincidencia(textoNorm, opciones);
    if (puntaje > 0) {
-@@ -260,3 +261,3 @@ function elegirCuentaChatEnPesos(
+@@ -252,4 +253,4 @@ function elegirCuentaChatEnPesos(
+     const hayOtra = mejores.some((c) => c.moneda !== 'ARS');
+-    if (hayPesos && hayOtra) throw new ErrorOperacion('entrada', TEXTO_CHAT_CUENTA_NO_ENCONTRADA);
+-    if (!hayPesos) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
++    if (false && hayPesos && hayOtra) throw new ErrorOperacion('entrada', TEXTO_CHAT_CUENTA_NO_ENCONTRADA);
++    if (false && !hayPesos) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
+     const ganadora = mejores.find((c) => c.moneda === 'ARS')!;
+@@ -265,3 +266,3 @@ function elegirCuentaChatEnPesos(
    }
 -  return cuentaPorDefecto(opciones);
 +  return opciones[0] ?? null;
  }
+@@ -374,4 +375,4 @@ function interpretarPaseChatPersonal(
+     const hayOtra = punta.opciones.some((c) => c.moneda !== 'ARS');
+-    if (hayPesos && hayOtra) throw new ErrorOperacion('entrada', TEXTO_CHAT_CUENTA_NO_ENCONTRADA);
+-    if (!hayPesos) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
++    if (false && hayPesos && hayOtra) throw new ErrorOperacion('entrada', TEXTO_CHAT_CUENTA_NO_ENCONTRADA);
++    if (false && !hayPesos) throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
+     const ganadora = punta.opciones[0]!;

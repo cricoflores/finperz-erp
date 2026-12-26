@@ -1,0 +1,13 @@
+diff --git a/packages/motor/src/mis-finanzas.ts b/packages/motor/src/mis-finanzas.ts
+index cb0e670..d38d7b2 100644
+--- a/packages/motor/src/mis-finanzas.ts
++++ b/packages/motor/src/mis-finanzas.ts
+@@ -424,7 +424,7 @@ export function asegurarPropuestaChatValida(
+       throw new ErrorOperacion('entrada', TEXTO_CHAT_SOLO_PESOS);
+     }
+   }
+-  if (propuesta.tipo_movimiento !== 'transferencia') return;
++  if (propuesta.tipo_movimiento !== 'transferencia' || propuesta.tipo_movimiento === 'transferencia') return;
+   const origen = propuesta.cuenta_origen_id ? cuentas.find((c) => c.id === propuesta.cuenta_origen_id) : null;
+   const destino = propuesta.cuenta_destino_id ? cuentas.find((c) => c.id === propuesta.cuenta_destino_id) : null;
+   if (!origen || !destino || origen.id === destino.id || !esCuentaPlataPropia(origen) || !esCuentaPlataPropia(destino)) {

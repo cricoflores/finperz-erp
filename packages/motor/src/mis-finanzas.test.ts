@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   asegurarPropuestaChatEnPesos,
+  asegurarPropuestaChatValida,
   componerPatrimonio,
   evaluarEstadoPresupuesto,
   interpretarTextoChatPersonal,
@@ -318,5 +319,138 @@ describe('#425 · chat de Mis finanzas solo en pesos', () => {
     }
     expect(capturarError(() => asegurarPropuestaChatEnPesos({ ...propuesta, cuenta_origen_id: 'no-existe' }, base())))
       .toMatchObject({ codigo: 'entrada', message: A });
+  });
+});
+
+
+describe('#432 · chat de Mis finanzas: pases entre cuentas propias', () => {
+  const A = 'Por ahora, por chat solo se cargan movimientos en pesos y con cuentas en pesos. No armamos ninguna propuesta.';
+  const SENTIDO = 'Es un pase entre tus cuentas, pero no sabemos de cuál sale y a cuál entra. Escribí «Pasé 10.000 de [cuenta de salida] a [cuenta de entrada]», con el nombre completo de las dos. No armamos ninguna propuesta.';
+  const MISMA = 'El pase tiene que ser entre dos cuentas distintas. No armamos ninguna propuesta.';
+  const NEGOCIO = 'Mover plata entre vos y el negocio no es un pase: es un aporte o un retiro. Se carga desde el negocio, no por este chat. No armamos ninguna propuesta.';
+  const TARJETA = 'Eso es un pago de tarjeta. Escribí «Pagué 10.000 de [tarjeta] desde [cuenta]». No armamos ninguna propuesta.';
+  const INVERSION = 'Eso no es un pase entre tus cuentas de plata y por chat no se puede cargar. No armamos ninguna propuesta.';
+
+  const cta = (
+    id: string, nombre: string, tipo: string, moneda: string,
+    extra: { tipo_cuenta?: string | null; rol?: string | null } = {},
+  ): OpcionCuentaChat => ({
+    id, nombre, tipo, moneda, tipo_cuenta: extra.tipo_cuenta ?? null, rol: extra.rol ?? null,
+  });
+
+  const base = (): OpcionCuentaChat[] => [
+    cta('ef', 'Efectivo', 'activo', 'ARS', { rol: 'efectivo_personal' }),
+    cta('bn', 'Banco Norte', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+    cta('vis', 'Visa Banco Norte', 'pasivo', 'ARS', { tipo_cuenta: 'tarjetas_credito' }),
+    cta('inv', 'Inversión', 'activo', 'ARS', { tipo_cuenta: 'inversiones' }),
+    cta('pres', 'Préstamo personal', 'pasivo', 'ARS', { tipo_cuenta: 'prestamo_personal' }),
+    cta('sup', 'Súper y almacén', 'egreso', 'ARS'),
+    cta('otros', 'Otros gastos', 'egreso', 'ARS'),
+    cta('sueldo', 'Sueldo', 'ingreso', 'ARS', { rol: 'ing_sueldo' }),
+    cta('caja', 'Caja Ejemplo', 'activo', 'USD', { tipo_cuenta: 'bancos' }),
+    cta('bnusd', 'Banco Norte dólares', 'activo', 'USD', { tipo_cuenta: 'bancos' }),
+  ];
+
+  const capturarError = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (error) {
+      return error;
+    }
+    throw new Error('Se esperaba un rechazo del chat.');
+  };
+  const rechazo = (texto: string, mensaje: string, cuentas = base(), negocios: string[] = []) => {
+    expect(capturarError(() => interpretarTextoChatPersonal(texto, cuentas, negocios))).toMatchObject({ codigo: 'entrada', message: mensaje });
+  };
+
+  test('#432 · pase claro: pasé, saqué del cajero y deposité proponen transferencia con origen y destino correctos', () => {
+    expect(interpretarTextoChatPersonal('Pasé 10.000 de Banco Norte a Efectivo', base())).toEqual({
+      tipo_movimiento: 'transferencia', monto_centavos: '1000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'ef',
+    });
+    expect(interpretarTextoChatPersonal('Saqué 10.000 del cajero de Banco Norte', base())).toEqual({
+      tipo_movimiento: 'transferencia', monto_centavos: '1000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'ef',
+    });
+    expect(interpretarTextoChatPersonal('Deposité 10.000 en Banco Norte', base())).toEqual({
+      tipo_movimiento: 'transferencia', monto_centavos: '1000000', cuenta_origen_id: 'ef', cuenta_destino_id: 'bn',
+    });
+    expect(interpretarTextoChatPersonal('Transferí 10.000 desde Banco Norte hacia Efectivo', base())).toEqual({
+      tipo_movimiento: 'transferencia', monto_centavos: '1000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'ef',
+    });
+    const conCajaDeAhorro = [
+      ...base(),
+      cta('cda', 'Caja de Ahorro', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+    ];
+    expect(interpretarTextoChatPersonal('Moví 10.000 de Caja de Ahorro a Banco Norte', conCajaDeAhorro)).toEqual({
+      tipo_movimiento: 'transferencia', monto_centavos: '1000000', cuenta_origen_id: 'cda', cuenta_destino_id: 'bn',
+    });
+  });
+
+  test('#432 · casos dudosos: sentido faltante, destino no reconocido, sin conectores o empate avisan y no proponen', () => {
+    for (const texto of [
+      'Pasé 10.000 a Efectivo',
+      'Pasé 10.000 al ahorro',
+      'Pasé 10.000 Banco Norte Efectivo',
+      'Pasé 10.000 de Banco Norte',
+    ]) {
+      rechazo(texto, SENTIDO);
+    }
+    const dosBancos = [
+      cta('ef', 'Efectivo', 'activo', 'ARS', { rol: 'efectivo_personal' }),
+      cta('bn', 'Banco Norte', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+      cta('bs', 'Banco Sur', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+    ];
+    rechazo('Pasé 10.000 de Banco a Efectivo', SENTIDO, dosBancos);
+  });
+
+  test('#432 · misma cuenta, negocio, tarjeta, inversión o préstamo y dólares avisan con su texto exacto', () => {
+    rechazo('Pasé 10.000 de Banco Norte a Banco Norte', MISMA);
+    rechazo('Pasé 10.000 de Efectivo a Efectivo', MISMA);
+    rechazo('Pasé 10.000 al negocio', NEGOCIO);
+    rechazo('Pasé 10.000 de Banco Norte a Café Ejemplo', NEGOCIO, base(), ['Café Ejemplo']);
+    rechazo('Pasé 10.000 a la Visa desde Banco Norte', TARJETA);
+    rechazo('Pasé 10.000 a la tarjeta desde Banco Norte', TARJETA);
+    rechazo('Pasé 10.000 a mi inversión desde Banco Norte', INVERSION);
+    rechazo('Pasé 10.000 a mi préstamo desde Banco Norte', INVERSION);
+    rechazo('Pasé 10.000 de Banco Norte a Caja Ejemplo', A);
+    rechazo('Pasé 10.000 de Caja Ejemplo a Banco Norte', A);
+    rechazo('Pasé 10.000 de Banco Norte a Caja Ejemplo en dólares', A);
+  });
+
+  test('#432 · lo que no es pase sigue igual: gasto por transferencia, tercero, pago de tarjeta e ingreso', () => {
+    expect(interpretarTextoChatPersonal('Gasté 10.000 en el súper por transferencia con Banco Norte', base())).toEqual({
+      tipo_movimiento: 'gasto', monto_centavos: '1000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'sup',
+    });
+    expect(interpretarTextoChatPersonal('Transferí 10.000 a Juan desde Banco Norte', base())).toMatchObject({
+      tipo_movimiento: 'gasto', monto_centavos: '1000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'otros',
+    });
+    expect(interpretarTextoChatPersonal('Pagué 80.000 la Visa desde Banco Norte', base())).toEqual({
+      tipo_movimiento: 'pago_tarjeta', monto_centavos: '8000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'vis',
+    });
+    expect(interpretarTextoChatPersonal('Cobré 500.000 de sueldo en Banco Norte', base())).toEqual({
+      tipo_movimiento: 'ingreso', monto_centavos: '50000000', cuenta_origen_id: 'sueldo', cuenta_destino_id: 'bn',
+    });
+    expect(interpretarTextoChatPersonal('Me transfirieron 10.000', base())).toMatchObject({
+      tipo_movimiento: 'gasto', cuenta_origen_id: 'ef', cuenta_destino_id: 'otros',
+    });
+  });
+
+  test('#432 · guarda de servidor: transferencia exige cuentas de plata propia, en pesos, distintas y presentes', () => {
+    const valida = {
+      tipo_movimiento: 'transferencia' as const, monto_centavos: '1000000',
+      cuenta_origen_id: 'bn', cuenta_destino_id: 'ef',
+    };
+    expect(() => asegurarPropuestaChatValida(valida, base())).not.toThrow();
+    for (const invalida of [
+      { ...valida, cuenta_origen_id: null },
+      { ...valida, cuenta_destino_id: null },
+      { ...valida, cuenta_origen_id: 'ef', cuenta_destino_id: 'ef' },
+      { ...valida, cuenta_origen_id: 'vis' },
+      { ...valida, cuenta_destino_id: 'inv' },
+      { ...valida, cuenta_destino_id: 'pres' },
+      { ...valida, cuenta_destino_id: 'no-existe' },
+      { ...valida, cuenta_destino_id: 'caja' },
+    ]) {
+      expect(capturarError(() => asegurarPropuestaChatValida(invalida, base()))).toMatchObject({ codigo: 'entrada' });
+    }
   });
 });
