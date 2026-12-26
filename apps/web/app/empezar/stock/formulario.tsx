@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState, useState, type FormEvent } from 'react';
+import { startTransition, useActionState, useState, type FormEvent } from 'react';
 import { CamposActivos } from '../../campos-activos';
 import { formatearCentavos } from '../../formato-dinero';
 import { Errores, Opciones } from '../controles';
@@ -84,6 +84,7 @@ export function FormularioStock({
   }
 
   function alEnviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
     const errores: string[] = [];
     if (modo === 'detalle') {
       if (filas.length === 0) errores.push('Agregá al menos un insumo.');
@@ -103,15 +104,16 @@ export function FormularioStock({
     }
     const unicos = [...new Set(errores)];
     if (unicos.length > 0) {
-      evento.preventDefault();
       setErroresLocales(unicos.filter((mensaje) => !(hayCantidadInvalida && mensaje === MENSAJE_CANTIDADES)));
       return;
     }
     setErroresLocales([]);
+    const datosFormulario = new FormData(evento.currentTarget);
+    startTransition(() => enviar(datosFormulario));
   }
 
   return (
-    <form className="formulario" action={enviar} onSubmit={alEnviar} aria-busy={pendiente} noValidate>
+    <form className="formulario" onSubmit={alEnviar} aria-busy={pendiente} noValidate>
       <CamposActivos>
       <input type="hidden" name="clave_idempotencia" value={clave} />
       <input type="hidden" name="datos" value={JSON.stringify(armarDatos())} />
