@@ -44,7 +44,7 @@ export function TableroSinNegocio({ nombre, llevaFinanzasPersonales }: { nombre:
 
 export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; tablero: Tablero }) {
   const { sujetoId, libroId, negocio, abierto, esDueno, apruebaCierre } = tablero;
-  const pregunta = <PreguntaPropinas libroId={libroId} negocio={negocio} mostrar={tablero.propinasPregunta} />;
+  const pregunta = <PreguntaPropinas key={libroId} libroId={libroId} negocio={negocio} mostrar={tablero.propinasPregunta} />;
   if (!abierto) {
     return (
       <DisposicionLibro persona={persona} libroId={libroId} sujetoId={sujetoId} mes={tablero.inicio?.mes}>

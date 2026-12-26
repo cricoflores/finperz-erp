@@ -56,6 +56,48 @@ async function prepararNegocio(page: Page, opciones: { propinas?: boolean; nombr
   return { ...negocio, token, headers, operar: operarAca };
 }
 
+async function prepararDosNegocios(page: Page) {
+  await page.context().clearCookies();
+  await completarIngreso(page, 'Titular Ejemplo');
+  const token = await tokenDePrueba(page);
+  const operarAca = (operacion: string, datos: object) => operar(page, token, operacion, datos);
+  const estructura = {
+    locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
+    bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [],
+  };
+  await operarAca('responder_vos', { nombre: 'Titular Ejemplo', profesionales: [] });
+  await operarAca('responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
+  const cafe = await operarAca('responder_negocio', {
+    nombre: 'Café Ejemplo', lleva_negocio: true, tipo_negocio: 'gastronomia', forma: 'persona_humana', datos_fiscales: 'despues',
+  }) as { sujeto_id: string; libro_id: string };
+  await operarAca('guardar_estructura', {
+    sujeto_id: cafe.sujeto_id, estructura,
+    empresas: { primera: 0, negocios: [{ nombre: 'Café Ejemplo' }, { nombre: 'Panadería Ejemplo' }] },
+  });
+  const headers = { Authorization: 'Bearer ' + token };
+  const lista = await page.request.get('/api/v1/sujetos', { headers });
+  expect(lista.status()).toBe(200);
+  const sujetos = await lista.json() as { id: string; nombre: string }[];
+  const sujetoPanaderia = sujetos.find((sujeto) => sujeto.nombre === 'Panadería Ejemplo')!;
+  const detalle = await page.request.get(`/api/v1/sujetos/${sujetoPanaderia.id}`, { headers });
+  expect(detalle.status()).toBe(200);
+  const panaderia = { sujeto_id: sujetoPanaderia.id, libro_id: (await detalle.json() as { libros: { id: string }[] }).libros[0].id };
+  await operarAca('responder_negocio', {
+    sujeto_id: panaderia.sujeto_id, nombre: 'Panadería Ejemplo', lleva_negocio: true, tipo_negocio: 'comercio',
+    forma: 'persona_humana', datos_fiscales: 'despues',
+  });
+  await operarAca('guardar_estructura', { sujeto_id: panaderia.sujeto_id, estructura });
+  for (const libroId of [cafe.libro_id, panaderia.libro_id]) {
+    await operarAca('guardar_mapa_cobro', { libro_id: libroId });
+    await operarAca('guardar_stock_inicial', { libro_id: libroId, modo: 'despues' });
+    await operarAca('abrir_libro', {
+      libro_id: libroId, fecha_arranque: '2026-11-01', confirma_condicion_desde_arranque: true,
+      saldos: [{ fila: 'caja', centavos: '10000000' }],
+    });
+  }
+  return { cafe, panaderia };
+}
+
 async function cuentasDe(page: Page, n: Negocio) {
   const respuesta = await page.request.get(`/api/v1/libros/${n.libro_id}/cuentas`, { headers: n.headers });
   expect(respuesta.status()).toBe(200);
@@ -589,16 +631,43 @@ test('386-16 · Pregunta única: doble envío con rechazo deja un solo pedido y 
     formulario.requestSubmit();
   });
   await expect(page.locator('main').getByRole('alert')).toContainText('No se pueden desactivar las propinas: hay 1 salida de caja contra Propinas pendientes');
+  await expect(page.locator('main').getByRole('alert')).toBeFocused();
   await expect(page.getByRole('button', { name: 'Confirmar respuesta' })).toBeEnabled();
   await page.waitForLoadState('networkidle');
   expect(solicitudes, 'El segundo disparo no se encola si el primero fue rechazado.').toHaveLength(1);
   expect(respuestas).toEqual([200]);
   await expect(page.getByRole('radio', { name: /^No, no maneja propinas/ })).toBeChecked();
 
-  await page.getByRole('radio', { name: /^Sí, maneja propinas/ }).check();
+  const radioSi = page.getByRole('radio', { name: /^Sí, maneja propinas/ });
+  await radioSi.focus();
+  await page.keyboard.press('Space');
+  await expect(radioSi).toBeChecked();
+  await expect(radioSi).toBeFocused();
+  await expect(page.locator('main').getByRole('alert')).not.toBeFocused();
   await page.getByRole('button', { name: 'Confirmar respuesta' }).click();
   await expect(page.getByRole('status')).toContainText('Café Ejemplo quedó con las propinas activadas.');
   await expect.poll(() => solicitudes.length).toBe(2);
   const [fila] = await conPostgres((bd) => bd<{ propinas_estado: string }[]>`select propinas_estado from public.libros where id = ${n.libro_id}`);
   expect(fila.propinas_estado).toBe('activadas');
+});
+
+test('386-17 · Pregunta única: al cambiar de empresa en Inicio no se conserva la respuesta anterior', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { cafe, panaderia } = await prepararDosNegocios(page);
+  await page.goto(`/?sujeto=${encodeURIComponent(cafe.sujeto_id)}`);
+  await expect(page.getByRole('heading', { name: '¿Café Ejemplo maneja propinas?' })).toBeVisible();
+  await page.getByRole('radio', { name: /^No, no maneja propinas/ }).check();
+  await page.getByRole('button', { name: 'Confirmar respuesta' }).click();
+  await expect(page.getByRole('status')).toContainText('Café Ejemplo quedó con las propinas desactivadas.');
+
+  await page.getByRole('button', { name: 'Café Ejemplo, empresa activa', exact: true }).click();
+  await page.getByRole('link', { name: /^Panadería Ejemplo, Comercio/ }).click();
+  await expect(page).toHaveURL(new RegExp(`\\?sujeto=${panaderia.sujeto_id}$`));
+  await expect(page.getByRole('heading', { name: '¿Panadería Ejemplo maneja propinas?' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: /^No, no maneja propinas/ })).not.toBeChecked();
+  await expect(page.getByText('Listo: guardamos tu respuesta')).toHaveCount(0);
+  await expect(page.getByText(/Panadería Ejemplo quedó con las propinas/)).toHaveCount(0);
+  const [filaPanaderia] = await conPostgres((bd) => bd<{ propinas_estado: string }[]>`
+    select propinas_estado from public.libros where id = ${panaderia.libro_id}`);
+  expect(filaPanaderia.propinas_estado).toBe('sin_responder');
 });

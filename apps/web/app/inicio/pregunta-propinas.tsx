@@ -12,8 +12,10 @@ export function PreguntaPropinas({ libroId, negocio, mostrar = true }: { libroId
   const enviandoRef = useRef(false);
   useEffect(() => {
     if (estado.ok) setRespuesta(valor);
-    if (estado.error) errorRef.current?.focus();
   }, [estado, valor]);
+  useEffect(() => {
+    if (estado.error) errorRef.current?.focus();
+  }, [estado]);
   useEffect(() => { if (!pendiente) enviandoRef.current = false; }, [pendiente]);
   const enviar = (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
@@ -47,11 +49,11 @@ export function PreguntaPropinas({ libroId, negocio, mostrar = true }: { libroId
         {estado.error && <p ref={errorRef} className="error" role="alert" tabIndex={-1}>{estado.error}</p>}
         <div className="pr-opciones" role="radiogroup" aria-label={`¿${negocio} maneja propinas?`}>
           <label className="pr-opcion">
-            <input type="radio" name="activar" value="si" checked={valor === 'si'} onChange={() => setValor('si')} />
+            <input type="radio" name="activar" value="si" checked={valor === 'si'} disabled={pendiente} onChange={() => setValor('si')} />
             <span><strong>Sí, maneja propinas</strong><small>Habilitamos las cuentas y los avisos de propinas de la empresa.</small></span>
           </label>
           <label className="pr-opcion">
-            <input type="radio" name="activar" value="no" checked={valor === 'no'} onChange={() => setValor('no')} />
+            <input type="radio" name="activar" value="no" checked={valor === 'no'} disabled={pendiente} onChange={() => setValor('no')} />
             <span><strong>No, no maneja propinas</strong><small>Ocultamos cuentas, preguntas y avisos de propinas. Podés activarlas cuando quieras.</small></span>
           </label>
         </div>
