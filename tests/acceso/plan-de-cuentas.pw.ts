@@ -10,6 +10,7 @@ const estructura = {
   locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
   bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [],
 };
+const IVA = ['1.1.05.04', '1.1.05.05', '1.1.05.06', '2.1.04.04', '2.1.04.05'];
 type CuentaApi = {
   id: string; padre_id: string | null; codigo: string; nombre: string; tipo: string; subcuentas: string | null;
   activa: boolean; es_base: boolean; nombre_original: string | null; es_minima: boolean; proteccion: string | null;
@@ -113,13 +114,16 @@ test('Plan de cuentas · árbol, búsqueda, detalle y Libro mayor en claro y osc
   await expect(menu.getByRole('link', { name: 'Plan de cuentas', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { name: 'Plan de cuentas', exact: true })).toBeVisible();
 
-  // 1 · Cinco rubros y todas las cuentas activas, por código; la inactiva queda oculta por defecto.
+  // 1 · Cinco rubros, cuentas activas por código y las cinco de IVA inactivas; la inactiva propia queda oculta por defecto.
   const rubros = page.locator('.plan-rubro');
   await expect(rubros).toHaveCount(5);
   await expect(rubros.locator('.plan-rubro-cab .plan-grupo-nombre')).toHaveText([
     'ACTIVO', 'PASIVO', 'PATRIMONIO NETO', 'INGRESOS', 'EGRESOS',
   ]);
   const cuentas = (await cuentasDe(page, token, libroId)).lista;
+  const porCodigo = new Map(cuentas.map((c) => [c.codigo, c]));
+  expect(IVA.map((codigo) => [codigo, porCodigo.get(codigo)?.activa]), 'Las cinco cuentas de IVA de un libro nuevo están inactivas.')
+    .toEqual(IVA.map((codigo) => [codigo, false]));
   const idsGrupo = new Set(cuentas.map((c) => c.padre_id).filter(Boolean));
   const hojasActivas = cuentas.filter((c) => c.subcuentas !== 'rubro' && !idsGrupo.has(c.id) && c.activa);
   const filas = page.locator('.plan-fila');
@@ -159,14 +163,21 @@ test('Plan de cuentas · árbol, búsqueda, detalle y Libro mayor en claro y osc
   const pista = page.locator('.plan-pista');
   await buscar.fill('iva');
   await expect(buscar).toBeFocused();
-  await expect(estado).toHaveText('6 cuentas encontradas.');
+  await expect(estado).toHaveText('1 cuenta encontrada.');
   await expect(pista).toBeVisible();
-  await expect(pista).toHaveText('Queda 1 cuenta desactivada oculta: marcá «Ver desactivadas» para verla.');
+  await expect(pista).toHaveText('Quedan 6 cuentas desactivadas ocultas: marcá «Ver desactivadas» para verlas.');
   await expect(page.getByRole('button', { name: /1\.1\.05\.03 Retenciones/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /1\.1\.05\.04 IVA crédito fiscal/ })).toBeVisible();
+  for (const codigo of IVA) {
+    await expect(page.getByRole('button', { name: new RegExp(`${codigo.replaceAll('.', '\\.')} IVA`) })).toHaveCount(0);
+  }
   await page.getByLabel('Ver desactivadas', { exact: true }).check();
   await expect(estado).toHaveText('7 cuentas encontradas.');
   await expect(pista).toBeHidden();
+  for (const codigo of IVA) {
+    const boton = page.getByRole('button', { name: new RegExp(`${codigo.replaceAll('.', '\\.')} IVA`) });
+    await expect(boton).toBeVisible();
+    await expect(boton).toContainText('Inactiva');
+  }
   await expect(page.getByRole('button', { name: /Cuenta desactivada inventada/ })).toContainText('Inactiva');
   await buscar.fill('energia');
   await expect(buscar).toBeFocused();
@@ -185,7 +196,7 @@ test('Plan de cuentas · árbol, búsqueda, detalle y Libro mayor en claro y osc
   await expect(page.getByRole('button', { name: '1.1.01 Disponibilidades', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('button', { name: `Ver detalle de 1.1.01.01 Efectivo en poder (caja)` })).toBeVisible();
   await expect(estado).toHaveText(`${activasBajo('1.1.01.')} cuentas encontradas.`);
-  await expect(pista).toHaveText('Queda 1 cuenta desactivada oculta: marcá «Ver desactivadas» para verla.');
+  await expect(pista).toHaveText('Quedan 6 cuentas desactivadas ocultas: marcá «Ver desactivadas» para verlas.');
   const activasGastos = activasBajo('5.3.');
   await buscar.fill('gastos de funcionamiento');
   await expect(estado).toHaveText(`${activasGastos} cuentas encontradas.`);
@@ -200,7 +211,7 @@ test('Plan de cuentas · árbol, búsqueda, detalle y Libro mayor en claro y osc
   await expect(page.getByRole('button', { name: 'Ver detalle de 1.1.05.07 Anticipos de utilidades/dividendos' })).toBeVisible();
   await expect(page.locator('.plan-grupo-cab').filter({ hasText: '1.1.05.07' })).toContainText('Sin cuentas');
   await expect(estado).toHaveText('1 grupo encontrado sin cuentas.');
-  await expect(pista).toHaveText('Queda 1 cuenta desactivada oculta: marcá «Ver desactivadas» para verla.');
+  await expect(pista).toHaveText('Quedan 6 cuentas desactivadas ocultas: marcá «Ver desactivadas» para verlas.');
   await expect(page.locator('.plan-vacio')).toHaveCount(0);
   await buscar.fill('');
 
@@ -384,7 +395,7 @@ test('Plan de cuentas · filtro de desactivadas', async ({ page }) => {
   const pista = page.locator('.plan-pista');
   await expect(estado).toContainText('Mostrando');
   await expect(estado).not.toContainText('desactivada oculta');
-  await expect(pista).toHaveText('Queda 1 cuenta desactivada oculta: marcá «Ver desactivadas» para verla.');
+  await expect(pista).toHaveText('Quedan 6 cuentas desactivadas ocultas: marcá «Ver desactivadas» para verlas.');
   // A 375 y 320 px la pista no puede partir palabras entre líneas (p. ej. «Que / da»).
   const palabrasPartidas = () => page.evaluate(() => {
     const pista = document.querySelector('.plan-pista')!;
@@ -458,7 +469,7 @@ test('Plan de cuentas · grupo activo con todas sus hijas desactivadas', async (
   const activas = hojas.filter((c) => c.activa).length;
   await expect(page.locator('.plan-fila')).toHaveCount(activas);
   await expect(page.locator('.plan-resumen')).toHaveText(`Mostrando ${activas} de ${hojas.length} cuentas.`);
-  await expect(page.locator('.plan-pista')).toHaveText('Quedan 2 cuentas desactivadas ocultas: marcá «Ver desactivadas» para verlas.');
+  await expect(page.locator('.plan-pista')).toHaveText('Quedan 7 cuentas desactivadas ocultas: marcá «Ver desactivadas» para verlas.');
   await page.getByLabel('Ver desactivadas', { exact: true }).check();
   await expect(page.locator('.plan-pista')).toBeHidden();
   await expect(cabecera).toContainText('1 cuenta');

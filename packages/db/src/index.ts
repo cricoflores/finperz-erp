@@ -18,7 +18,7 @@ export interface Modelo {
   sujetos: {
     id: string; nombre: string; tipo: string; cuit: string | null; contribuyente_id: string | null;
   };
-  libros: { id: string; sujeto_id: string; nombre: string; moneda_base: string; fecha_arranque: Date };
+  libros: { id: string; sujeto_id: string; nombre: string; moneda_base: string; fecha_arranque: Date; sin_inscripcion_previa: boolean };
   periodos: {
     id: string; libro_id: string; mes: Date; estado: 'listo_para_cerrar' | 'cerrado';
     resultado_control: 'ok' | 'advertencia'; preparado_por: string; preparado_en: Date;

@@ -756,7 +756,7 @@ test('reactivar_cuenta: dueño, idempotencia, auditoría, permisos y reglas con 
   await enTransaccionDePrueba(reactivarIva);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.reactivar_cuenta(uuid,uuid)',
-      "cf.condicion = 'monotributo'", "cf.condicion = 'monotributo' and false");
+      "cf.condicion = 'responsable_inscripto'", "cf.condicion = 'monotributo'");
     await expect(reactivarIva(tx)).rejects.toMatchObject(enRojo);
   });
 

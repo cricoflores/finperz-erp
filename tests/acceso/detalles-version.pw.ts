@@ -184,7 +184,10 @@ test('Plan de cuentas · botón alineado a 1280, ancho completo en el celular y 
   // Desactivamos una hoja propia debajo del rubro 5.3 Gastos de funcionamiento.
   const iniciales = await (await page.request.get(`/api/v1/libros/${libroId}/cuentas`, {
     headers: { Authorization: 'Bearer ' + token },
-  })).json() as { id: string; codigo: string }[];
+  })).json() as { id: string; codigo: string; activa: boolean }[];
+  const iva = ['1.1.05.04', '1.1.05.05', '1.1.05.06', '2.1.04.04', '2.1.04.05'];
+  expect(iniciales.filter((c) => iva.includes(c.codigo)).map((c) => [c.codigo, c.activa]))
+    .toEqual(iva.map((codigo) => [codigo, false]));
   const grupo = iniciales.find((c) => c.codigo === '5.3');
   expect(grupo, 'El plan base trae 5.3 Gastos de funcionamiento.').toBeDefined();
   const cuenta = await operar(page, token, 'crear_cuenta', {
@@ -200,7 +203,7 @@ test('Plan de cuentas · botón alineado a 1280, ancho completo en el celular y 
   const alta = page.locator('.plan-cabecera').getByRole('link', { name: 'Nueva cuenta por tipo', exact: true });
   await expect(alta).toBeVisible();
   await expect(pista).toBeVisible();
-  await expect(pista).toHaveText('Queda 1 cuenta desactivada oculta: marcá «Ver desactivadas» para verla.');
+  await expect(pista).toHaveText('Quedan 6 cuentas desactivadas ocultas: marcá «Ver desactivadas» para verlas.');
   await expect(resumen).toContainText('Mostrando');
   await expect(resumen).not.toContainText('desactivada');
   expect(await pista.evaluate((el) => getComputedStyle(el, '::before').content)).toContain('""');
@@ -260,11 +263,15 @@ test('Plan de cuentas · botón alineado a 1280, ancho completo en el celular y 
     await ponerTema(page, 'claro');
   }
 
-  // Sin ninguna cuenta desactivada la pista no aparece.
+  // Al reactivar la cuenta propia quedan las cinco cuentas de IVA inactivas: la pista las sigue contando.
   await escribir(page, token, 'post', `/api/v1/libros/${libroId}/cuentas/${cuenta.id}/reactivar`, {});
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.reload();
-  await expect(pista).toBeHidden();
+  await expect(pista).toBeVisible();
+  await expect(pista).toHaveText('Quedan 5 cuentas desactivadas ocultas: marcá «Ver desactivadas» para verlas.');
+  const filaReactivada = page.getByRole('button', { name: /Cuenta a desactivar inventada/ });
+  await expect(filaReactivada).toBeVisible();
+  await expect(filaReactivada).not.toContainText('Inactiva');
   await expect(resumen).toContainText('Mostrando');
   await expect(resumen).not.toContainText('desactivada');
 

@@ -258,8 +258,9 @@ test('8 y 9 · "Después" en los datos fiscales: sigue sin CUIT y queda "Faltan 
   }), 200);
   expect(creado.pendientes).toEqual([{ codigo: 'datos_fiscales', texto: 'Faltan tus datos fiscales' }]);
   const vista = await cuestionario(persona);
-  expect(vista.sujeto).toMatchObject({ cuit: null, condicion: null, semaforo_monotributo: false });
+  expect(vista.sujeto).toMatchObject({ cuit: null, condicion: null, semaforo_monotributo: false, situacion_fiscal: 'despues' });
   expect(vista.pendientes).toEqual([{ codigo: 'datos_fiscales', texto: 'Faltan tus datos fiscales' }]);
+  expect(vista.avisos).toContain('Falta tu condición fiscal. Mientras tanto registramos por el total y sin cuentas de IVA. Completala cuando quieras.');
   expect(vista.arca).toEqual({ disponible: false, aviso: 'Traer de ARCA todavía no está disponible: cargá los datos fiscales a mano.' });
 });
 
