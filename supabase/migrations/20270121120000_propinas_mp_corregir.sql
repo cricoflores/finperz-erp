@@ -102,10 +102,10 @@ declare
   v_libro public.libros; v_mov public.movimientos_mp; v_prop public.propuestas; v_ult public.correcciones_propina;
   v_bill public.billeteras_mp; v_asi public.asientos; v_cta public.cuentas; v_ult_id uuid;
   v_asiento_billetera uuid; v_asiento_vigente uuid; v_cuenta_vigente uuid; v_cuenta_billetera uuid;
-  v_cuenta_original uuid; v_cuenta_nueva uuid; v_cobro uuid; v_importe bigint; v_modo text; v_fecha date; v_fecha_billetera date;
+  v_cuenta_debe uuid; v_cuenta_nueva uuid; v_cobro uuid; v_importe bigint; v_modo text; v_fecha date; v_fecha_billetera date;
   v_vigente_pase boolean := false; v_es_pase boolean := false; v_hay_reversa boolean := false; v_hay_nuevo boolean := false;
   v_rev_debe uuid; v_rev_haber uuid; v_new_debe uuid; v_new_haber uuid; v_vigente_sin_nuevo uuid;
-  v_rol_v boolean; v_rol_n boolean; v_rol_o boolean; v_rol_b boolean;
+  v_rol_v boolean; v_rol_n boolean; v_rol_d boolean; v_rol_b boolean; v_toca_propinas boolean;
   v_saldo_antes bigint; v_saldo_despues bigint; v_delta bigint := 0; v_previstos jsonb := '[]'::jsonb;
   v_huella text; v_codigo text; v_bloqueo text;
 begin
@@ -129,12 +129,11 @@ begin
     return jsonb_build_object('bloqueo_codigo', 'propina_mp_no_corregible', 'bloqueo', 'Este movimiento no tiene una propina confirmada que se pueda corregir.',
       'huella', md5(p_movimiento::text || p_destino || coalesce(p_cuenta::text, '')), 'asientos_previstos', '[]'::jsonb);
   end if;
-  v_importe := v_prop.importe; v_cuenta_billetera := v_bill.cuenta_disponible_id; v_cuenta_original := v_prop.contrapartida_id;
+  v_importe := v_prop.importe; v_cuenta_billetera := v_bill.cuenta_disponible_id;
   v_asiento_billetera := v_prop.asiento_id; v_asiento_vigente := v_prop.asiento_id;
-  v_cuenta_vigente := v_prop.contrapartida_id; v_cobro := v_mov.venta_pasarela_id;
+  v_cobro := v_mov.venta_pasarela_id;
   if v_ult.id is not null then
     v_ult_id := v_ult.id; v_asiento_billetera := v_ult.asiento_billetera_id; v_asiento_vigente := v_ult.asiento_vigente_id;
-    v_cuenta_vigente := v_ult.cuenta_nueva_id; v_vigente_pase := v_ult.es_pase_entre_cuentas and v_ult.asiento_vigente_id is not null;
     v_cobro := coalesce(v_cobro, v_ult.venta_pasarela_id);
   end if;
   select * into v_asi from public.asientos a where a.id = v_asiento_vigente and a.libro_id = p_libro;
@@ -142,6 +141,15 @@ begin
     return jsonb_build_object('bloqueo_codigo', 'propina_mp_no_corregible', 'bloqueo', 'No se encontró el asiento vigente.',
       'huella', md5(p_movimiento::text || p_destino || coalesce(p_cuenta::text, '')), 'asientos_previstos', '[]'::jsonb);
   end if;
+  select
+    (select r.cuenta_id from public.renglones r where r.asiento_id = v_asi.id and r.debe > 0 order by r.orden limit 1),
+    (select r.cuenta_id from public.renglones r where r.asiento_id = v_asi.id and r.haber > 0 order by r.orden limit 1)
+  into v_cuenta_debe, v_cuenta_vigente;
+  if v_cuenta_debe is null or v_cuenta_vigente is null then
+    return jsonb_build_object('bloqueo_codigo', 'propina_mp_no_corregible', 'bloqueo', 'No se encontraron los renglones del asiento vigente.',
+      'huella', md5(p_movimiento::text || p_destino || coalesce(p_cuenta::text, '')), 'asientos_previstos', '[]'::jsonb);
+  end if;
+  v_vigente_pase := v_cuenta_debe is distinct from v_cuenta_billetera;
   select fecha into v_fecha_billetera from public.asientos where id = v_asiento_billetera and libro_id = p_libro;
   if p_destino = 'cuenta' then
     select * into v_cta from public.cuentas c where c.id = p_cuenta and c.libro_id = p_libro;
@@ -168,38 +176,53 @@ begin
       and pe.mes = date_trunc('month', v_fecha_billetera::timestamp)::date and pe.aprobado_por is not null) then
     v_codigo := 'periodo_cerrado'; v_bloqueo := 'No se puede responder «No sé»: el mes del asiento que movió la billetera está cerrado.';
   end if;
-  if v_modo = 'cerrado' and p_destino <> 'revisar' and v_cuenta_nueva = v_cuenta_vigente then
+  if p_destino <> 'revisar' and v_cuenta_nueva = v_cuenta_vigente then
     v_codigo := 'propina_mp_misma_cuenta'; v_bloqueo := 'La cuenta nueva es la misma que la vigente.';
+  end if;
+  if v_modo = 'abierto' then
+    v_hay_reversa := true; v_rev_debe := v_cuenta_vigente; v_rev_haber := v_cuenta_debe;
+  end if;
+  if p_destino <> 'revisar' then
+    if v_modo = 'cerrado' then
+      v_hay_nuevo := true; v_new_debe := v_cuenta_vigente; v_new_haber := v_cuenta_nueva; v_es_pase := true;
+    elsif v_vigente_pase then
+      if v_cuenta_nueva is distinct from v_cuenta_debe then
+        v_hay_nuevo := true; v_new_debe := v_cuenta_debe; v_new_haber := v_cuenta_nueva; v_es_pase := true;
+      else
+        select a.id into v_vigente_sin_nuevo from public.asientos a
+        where a.libro_id = p_libro
+          and (a.id = v_prop.asiento_id or exists (select 1 from public.correcciones_propina c
+            where c.libro_id = p_libro and c.movimiento_mp_id = p_movimiento and c.asiento_nuevo_id = a.id))
+          and a.id <> v_asiento_vigente
+          and not exists (select 1 from public.asientos r where r.libro_id = p_libro and r.revierte_a = a.id)
+        order by a.numero desc limit 1;
+        if v_vigente_sin_nuevo is null then
+          return jsonb_build_object('bloqueo_codigo', 'propina_mp_no_corregible', 'bloqueo', 'No se encontró el asiento anterior al pase.',
+            'huella', md5(p_movimiento::text || p_destino || coalesce(p_cuenta::text, '')), 'asientos_previstos', '[]'::jsonb);
+        end if;
+      end if;
+    else
+      v_hay_nuevo := true; v_new_debe := v_cuenta_billetera; v_new_haber := v_cuenta_nueva; v_es_pase := false;
+    end if;
   end if;
   select exists (select 1 from public.cuentas c where c.id = v_cuenta_vigente and c.libro_id = p_libro and c.rol = 'propinas'),
     exists (select 1 from public.cuentas c where c.id = v_cuenta_nueva and c.libro_id = p_libro and c.rol = 'propinas'),
-    exists (select 1 from public.cuentas c where c.id = v_cuenta_original and c.libro_id = p_libro and c.rol = 'propinas'),
+    exists (select 1 from public.cuentas c where c.id = v_cuenta_debe and c.libro_id = p_libro and c.rol = 'propinas'),
     exists (select 1 from public.cuentas c where c.id = v_cuenta_billetera and c.libro_id = p_libro and c.rol = 'propinas')
-    into v_rol_v, v_rol_n, v_rol_o, v_rol_b;
-  if not public.propinas_activadas(p_libro)
-    and (v_rol_v or v_rol_n or v_rol_b or (v_rol_o and v_vigente_pase)) then
+    into v_rol_v, v_rol_n, v_rol_d, v_rol_b;
+  v_toca_propinas := v_rol_n
+    or (v_hay_reversa and (v_rol_v or v_rol_d))
+    or (v_hay_nuevo and case when v_modo = 'cerrado' then v_rol_v when v_vigente_pase then v_rol_d else v_rol_b end);
+  if not public.propinas_activadas(p_libro) and v_toca_propinas then
     v_codigo := 'propinas_desactivadas'; v_bloqueo := 'Las propinas están desactivadas en este libro: activalas antes de corregir una propina.';
   end if;
-  if v_modo = 'abierto' then
-    v_hay_reversa := true; v_rev_debe := v_cuenta_vigente;
-    v_rev_haber := case when v_vigente_pase then v_cuenta_original else v_cuenta_billetera end;
-  end if;
-  if p_destino <> 'revisar' then
-    if v_modo = 'cerrado' then v_hay_nuevo := true; v_new_debe := v_cuenta_vigente; v_new_haber := v_cuenta_nueva; v_es_pase := true;
-    elsif v_vigente_pase then
-      if v_cuenta_nueva is distinct from v_cuenta_original then
-        v_hay_nuevo := true; v_new_debe := v_cuenta_original; v_new_haber := v_cuenta_nueva; v_es_pase := true;
-      else v_vigente_sin_nuevo := v_asiento_billetera; end if;
-    else v_hay_nuevo := true; v_new_debe := v_cuenta_billetera; v_new_haber := v_cuenta_nueva; end if;
-  end if;
   if v_hay_reversa then
-    v_delta := (case when v_vigente_pase then (case when v_rol_o then v_importe else 0 end) else (case when v_rol_b then v_importe else 0 end) end)
-      - (case when v_rol_v then v_importe else 0 end);
+    v_delta := (case when v_rol_d then v_importe else 0 end) - (case when v_rol_v then v_importe else 0 end);
   end if;
   if v_hay_nuevo then
     v_delta := v_delta + (case when v_rol_n then v_importe else 0 end)
       - (case when v_modo = 'cerrado' then (case when v_rol_v then v_importe else 0 end)
-        when v_vigente_pase then (case when v_rol_o then v_importe else 0 end) else (case when v_rol_b then v_importe else 0 end) end);
+        when v_vigente_pase then (case when v_rol_d then v_importe else 0 end) else (case when v_rol_b then v_importe else 0 end) end);
   end if;
   select coalesce(sum(r.haber - r.debe), 0)::bigint into v_saldo_antes
     from public.renglones r join public.cuentas c on c.id = r.cuenta_id and c.libro_id = p_libro and c.rol = 'propinas';
@@ -262,7 +285,7 @@ declare
   v_libro public.libros; v_ctx record; v_mov public.movimientos_mp; v_prop public.propuestas; v_d jsonb;
   v_mov_id uuid; v_destino text; v_cuenta uuid; v_motivo text; v_huella text; v_codigo text;
   v_reversa_id uuid; v_nuevo_id uuid; v_vigente_id uuid; v_id uuid; v_marker uuid; v_fecha date;
-  v_importe bigint; v_es_pase boolean; v_saldo_antes bigint; v_saldo_despues bigint;
+  v_importe bigint; v_es_pase boolean; v_saldo_antes bigint; v_saldo_despues bigint; v_asiento_billetera_id uuid;
 begin
   if public.correo_verificado() is null then raise insufficient_privilege; end if;
   select * into v_ctx from finperz_privado.contexto_actor();
@@ -311,11 +334,13 @@ begin
   end if;
   v_vigente_id := case when v_destino = 'revisar' then null
     else coalesce(v_nuevo_id, nullif(v_d->>'vigente_sin_nuevo_id', '')::uuid) end;
+  v_asiento_billetera_id := case when v_nuevo_id is not null and not v_es_pase then v_nuevo_id
+    else (v_d->>'asiento_billetera_id')::uuid end;
   insert into public.correcciones_propina (libro_id, origen, movimiento_mp_id, propuesta_id, anterior_id, venta_pasarela_id,
     asiento_billetera_id, asiento_corregido_id, reversa_id, asiento_nuevo_id, asiento_vigente_id, es_pase_entre_cuentas,
     destino, cuenta_anterior_id, cuenta_nueva_id, importe_centavos, motivo, corregida_por)
   values (p_libro, 'mp', v_mov_id, (v_d->>'propuesta_id')::uuid, nullif(v_d->>'anterior_id', '')::uuid,
-    nullif(v_d->>'venta_pasarela_id', '')::uuid, (v_d->>'asiento_billetera_id')::uuid,
+    nullif(v_d->>'venta_pasarela_id', '')::uuid, v_asiento_billetera_id,
     case when v_reversa_id is not null then (v_d->>'asiento_vigente_id')::uuid end, v_reversa_id, v_nuevo_id, v_vigente_id,
     v_es_pase, v_destino, (v_d->>'cuenta_vigente_id')::uuid,
     case when v_destino = 'revisar' then null else (v_d->>'cuenta_nueva_id')::uuid end,
@@ -337,12 +362,13 @@ begin
     'libro_id', p_libro, 'movimiento_id', v_mov_id, 'propuesta_id', v_d->>'propuesta_id', 'correccion_id', v_id,
     'destino', v_destino, 'cuenta_nueva_id', v_d->>'cuenta_nueva_id', 'importe_centavos', v_importe::text,
     'modo_mes', v_d->>'modo_mes', 'fecha_asiento', v_fecha::text, 'reversa_id', v_reversa_id, 'asiento_nuevo_id', v_nuevo_id,
-    'asiento_vigente_id', v_vigente_id, 'es_pase_entre_cuentas', v_es_pase, 'motivo', v_motivo));
+    'asiento_vigente_id', v_vigente_id, 'asiento_billetera_id', v_asiento_billetera_id, 'es_pase_entre_cuentas', v_es_pase,
+    'motivo', v_motivo));
   return jsonb_build_object('id', v_id, 'movimiento_id', v_mov_id, 'propuesta_id', v_d->>'propuesta_id',
     'estado_r1', case when v_destino = 'revisar' then 'para_r2' else 'corregida' end, 'destino', v_destino,
     'cuenta_nueva_id', v_d->>'cuenta_nueva_id', 'importe_centavos', v_importe::text, 'modo_mes', v_d->>'modo_mes',
     'fecha_asiento', v_fecha::text, 'reversa_id', v_reversa_id, 'asiento_nuevo_id', v_nuevo_id, 'asiento_vigente_id', v_vigente_id,
-    'asiento_billetera_id', v_d->>'asiento_billetera_id', 'es_pase_entre_cuentas', v_es_pase,
+    'asiento_billetera_id', v_asiento_billetera_id, 'es_pase_entre_cuentas', v_es_pase,
     'saldo_propinas', jsonb_build_object('antes', v_saldo_antes::text, 'despues', v_saldo_despues::text, 'queda_deudor', v_saldo_despues < 0));
 end;
 $$;

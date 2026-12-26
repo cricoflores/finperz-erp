@@ -121,6 +121,36 @@ const saldo = async (n: Libro, cuentaId: string) => conPostgres(async (bd) => {
     from public.renglones r where r.cuenta_id = ${cuentaId}`;
   return Number(r.s);
 });
+const saldosDe = (cuentas: Record<string, string>) => conPostgres(async (bd) => {
+  const ids = Object.values(cuentas);
+  const filas = await bd<{ id: string; s: string }[]>`
+    select c.id::text as id, coalesce((select sum(r.haber - r.debe) from public.renglones r where r.cuenta_id = c.id), 0)::bigint::text as s
+    from public.cuentas c where c.id = any(${ids}::uuid[])`;
+  return Object.fromEntries(Object.entries(cuentas).map(([clave, id]) => [clave, Number(filas.find((f) => f.id === id)?.s ?? 0)]));
+});
+type AsientoPrevisto = { tipo: string; fecha: string; debe_cuenta_id: string; haber_cuenta_id: string; importe_centavos: string };
+const cuentasPrevistas = (pv: Record<string, unknown>) => (pv.asientos_previstos as AsientoPrevisto[])
+  .map((a) => [a.tipo, a.debe_cuenta_id, a.haber_cuenta_id]);
+async function verificarPrevistos(n: Libro, pv: Record<string, unknown>, resp: Record<string, unknown>) {
+  const previstos = (pv.asientos_previstos as AsientoPrevisto[]).map((a) => ({
+    tipo: a.tipo, fecha: a.fecha, debe_cuenta_id: a.debe_cuenta_id, haber_cuenta_id: a.haber_cuenta_id,
+    importe_centavos: a.importe_centavos,
+  }));
+  const lista: { tipo: string; id: string }[] = [];
+  if (resp.reversa_id) lista.push({ tipo: 'reversa', id: String(resp.reversa_id) });
+  if (resp.asiento_nuevo_id) lista.push({ tipo: resp.es_pase_entre_cuentas ? 'pase' : 'nuevo', id: String(resp.asiento_nuevo_id) });
+  const escritos: AsientoPrevisto[] = [];
+  for (const item of lista) {
+    const [a] = await conPostgres((bd) => bd<Omit<AsientoPrevisto, 'tipo'>[]>`
+      select a.fecha::text as fecha,
+        (select r.cuenta_id::text from public.renglones r where r.asiento_id = a.id and r.debe > 0 order by r.orden limit 1) as debe_cuenta_id,
+        (select r.cuenta_id::text from public.renglones r where r.asiento_id = a.id and r.haber > 0 order by r.orden limit 1) as haber_cuenta_id,
+        (select (r.debe + r.haber)::text from public.renglones r where r.asiento_id = a.id and r.debe > 0 order by r.orden limit 1) as importe_centavos
+      from public.asientos a where a.id = ${item.id} and a.libro_id = ${n.libro}`);
+    escritos.push({ tipo: item.tipo, ...a });
+  }
+  expect(escritos).toEqual(previstos);
+}
 const leer = async (n: Libro, op: string) => conPostgres(async (bd) => (await bd<Movimiento[]>`
   select m.id, m.condicion, m.aviso, m.propuesta_id, m.estado_r1, m.venta_pasarela_id, m.no_es_propina_por,
     m.no_es_propina_en::text, m.revisar_manual_en::text, m.par_traspaso_id, m.linea,
@@ -224,7 +254,7 @@ test('criterio 13 y saldo · corregir la tercera de cinco a venta deja las demá
       es_pase_entre_cuentas, cuenta_anterior_id, cuenta_nueva_id, importe_centavos::text, movimiento_mp_id, propuesta_id,
       venta_pasarela_id, anterior_id
     from public.correcciones_propina where libro_id = ${n.libro} and movimiento_mp_id = ${tercera.id}`);
-  expect(cor).toMatchObject({ destino: 'venta', asiento_billetera_id: tercera.asiento_id,
+  expect(cor).toMatchObject({ destino: 'venta', asiento_billetera_id: resp.asiento_nuevo_id,
     asiento_corregido_id: tercera.asiento_id, asiento_vigente_id: resp.asiento_nuevo_id, es_pase_entre_cuentas: false,
     cuenta_anterior_id: propinas, cuenta_nueva_id: n.a.acreditar, importe_centavos: '120000',
     movimiento_mp_id: tercera.id, propuesta_id: tercera.propuesta!.id, venta_pasarela_id: tercera.venta_pasarela_id,
@@ -287,6 +317,132 @@ test('criterio 14 · cierre preparado rechaza y al descartarlo entra', async () 
   expect(pvDic2.puede_confirmar).toBe(true);
   expect((await corregir(m, q.id, 'venta', pvDic2.huella)).estado_r1).toBe('corregida');
 }, 120_000);
+
+test('cadenas · caso A: abierto a venta, cerrado a Señas y abierto a propina deja Propinas y A liquidar en su lugar', async () => {
+  const n = await crearLibro();
+  const propinas = (await cuentaRol(n, 'propinas'))!;
+  const senas = (await cuentaRol(n, 'ventas_salon'))!;
+  const p = await propinaConfirmada(n, 'cadena-a', 10);
+  const billetera = await saldo(n, n.a.disponible);
+  const cuentas = { billetera: n.a.disponible, propinas, acreditar: n.a.acreditar, senas };
+  expect(await saldosDe(cuentas)).toEqual({ billetera, propinas: 120000, acreditar: 0, senas: 0 });
+  // En mes abierto, corregir hacia la misma cuenta vigente también se frena.
+  const misma = await preview(n, p.id, 'propina');
+  expect(misma).toMatchObject({ puede_confirmar: false, bloqueo: 'La cuenta nueva es la misma que la vigente.' });
+  await expect(conPostgres((bd) => bd.begin((tx) => enSql(tx as unknown as TransaccionPrueba, n, 'corregir_propina_mp', {
+    movimiento_id: p.id, destino: 'propina', huella: String(misma.huella), motivo: 'Misma cuenta inventada',
+  })))).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'propina_mp_misma_cuenta' });
+  expect(await saldosDe(cuentas)).toEqual({ billetera, propinas: 120000, acreditar: 0, senas: 0 });
+
+  const pv1 = await preview(n, p.id, 'venta');
+  expect(pv1).toMatchObject({ puede_confirmar: true, modo_mes: 'abierto', es_pase_entre_cuentas: false });
+  expect(cuentasPrevistas(pv1)).toEqual([
+    ['reversa', propinas, n.a.disponible],
+    ['nuevo', n.a.disponible, n.a.acreditar],
+  ]);
+  const r1 = await corregir(n, p.id, 'venta', pv1.huella);
+  await verificarPrevistos(n, pv1, r1);
+  expect(r1.asiento_billetera_id).toBe(r1.asiento_nuevo_id);
+  expect(await saldosDe(cuentas)).toEqual({ billetera, propinas: 0, acreditar: 120000, senas: 0 });
+
+  await cerrarMes(n, '2026-11');
+  const pv2 = await preview(n, p.id, 'cuenta', senas);
+  expect(pv2).toMatchObject({ puede_confirmar: true, modo_mes: 'cerrado', fecha_asiento: '2026-12-01', es_pase_entre_cuentas: true });
+  expect(cuentasPrevistas(pv2)).toEqual([['pase', n.a.acreditar, senas]]);
+  const r2 = await corregir(n, p.id, 'cuenta', pv2.huella, { cuenta_id: senas });
+  await verificarPrevistos(n, pv2, r2);
+  expect(r2.asiento_billetera_id).toBe(r1.asiento_nuevo_id);
+  expect(await saldosDe(cuentas)).toEqual({ billetera, propinas: 0, acreditar: 0, senas: 120000 });
+
+  const pv3 = await preview(n, p.id, 'propina');
+  expect(pv3).toMatchObject({ puede_confirmar: true, modo_mes: 'abierto', es_pase_entre_cuentas: true,
+    cuenta_vigente_id: senas, cuenta_nueva_id: propinas });
+  expect(cuentasPrevistas(pv3)).toEqual([
+    ['reversa', senas, n.a.acreditar],
+    ['pase', n.a.acreditar, propinas],
+  ]);
+  const r3 = await corregir(n, p.id, 'propina', pv3.huella);
+  await verificarPrevistos(n, pv3, r3);
+  expect(r3.asiento_billetera_id).toBe(r1.asiento_nuevo_id);
+  expect(await saldosDe(cuentas)).toEqual({ billetera, propinas: 120000, acreditar: 0, senas: 0 });
+}, 120_000);
+
+test('cadenas · caso B: dos pases cerrados, otra cuenta en enero y volver a la base con una corrección más', async () => {
+  const n = await crearLibro();
+  const propinas = (await cuentaRol(n, 'propinas'))!;
+  const senas = (await cuentaRol(n, 'ventas_salon'))!;
+  const otra = n.b.acreditar;
+  const p = await propinaConfirmada(n, 'cadena-b', 10);
+  const billetera = await saldo(n, n.a.disponible);
+  const cuentas = { billetera: n.a.disponible, propinas, acreditar: n.a.acreditar, senas, otra };
+  expect(await saldosDe(cuentas)).toEqual({ billetera, propinas: 120000, acreditar: 0, senas: 0, otra: 0 });
+
+  await cerrarMes(n, '2026-11');
+  const pv1 = await preview(n, p.id, 'venta');
+  expect(pv1).toMatchObject({ puede_confirmar: true, modo_mes: 'cerrado', fecha_asiento: '2026-12-01', es_pase_entre_cuentas: true });
+  expect(cuentasPrevistas(pv1)).toEqual([['pase', propinas, n.a.acreditar]]);
+  const r1 = await corregir(n, p.id, 'venta', pv1.huella);
+  await verificarPrevistos(n, pv1, r1);
+  expect(r1.asiento_billetera_id).toBe(p.asiento_id);
+  expect(await saldosDe(cuentas)).toEqual({ billetera, propinas: 0, acreditar: 120000, senas: 0, otra: 0 });
+
+  await cerrarMes(n, '2026-12');
+  const pv2 = await preview(n, p.id, 'cuenta', senas);
+  expect(pv2).toMatchObject({ puede_confirmar: true, modo_mes: 'cerrado', fecha_asiento: '2027-01-01', es_pase_entre_cuentas: true });
+  expect(cuentasPrevistas(pv2)).toEqual([['pase', n.a.acreditar, senas]]);
+  const r2 = await corregir(n, p.id, 'cuenta', pv2.huella, { cuenta_id: senas });
+  await verificarPrevistos(n, pv2, r2);
+  expect(r2.asiento_billetera_id).toBe(p.asiento_id);
+  expect(await saldosDe(cuentas)).toEqual({ billetera, propinas: 0, acreditar: 0, senas: 120000, otra: 0 });
+
+  const pv3 = await preview(n, p.id, 'cuenta', otra);
+  expect(pv3).toMatchObject({ puede_confirmar: true, modo_mes: 'abierto', es_pase_entre_cuentas: true,
+    cuenta_vigente_id: senas, cuenta_nueva_id: otra });
+  expect(cuentasPrevistas(pv3)).toEqual([
+    ['reversa', senas, n.a.acreditar],
+    ['pase', n.a.acreditar, otra],
+  ]);
+  const r3 = await corregir(n, p.id, 'cuenta', pv3.huella, { cuenta_id: otra });
+  await verificarPrevistos(n, pv3, r3);
+  expect(r3.asiento_billetera_id).toBe(p.asiento_id);
+  expect(await saldosDe(cuentas)).toEqual({ billetera, propinas: 0, acreditar: 0, senas: 0, otra: 120000 });
+
+  // Segunda cadena B: volver a la cuenta base deja vigente el pase anterior y una corrección más sale de A liquidar.
+  const m = await crearLibro();
+  const mPropinas = (await cuentaRol(m, 'propinas'))!;
+  const mSenas = (await cuentaRol(m, 'ventas_salon'))!;
+  const mOtra = m.b.acreditar;
+  const mp = await propinaConfirmada(m, 'cadena-b-vuelta', 10);
+  const mBilletera = await saldo(m, m.a.disponible);
+  const mCuentas = { billetera: m.a.disponible, propinas: mPropinas, acreditar: m.a.acreditar, senas: mSenas, otra: mOtra };
+  expect(await saldosDe(mCuentas)).toEqual({ billetera: mBilletera, propinas: 120000, acreditar: 0, senas: 0, otra: 0 });
+  await cerrarMes(m, '2026-11');
+  const mpv1 = await preview(m, mp.id, 'venta');
+  const mr1 = await corregir(m, mp.id, 'venta', mpv1.huella);
+  await verificarPrevistos(m, mpv1, mr1);
+  await cerrarMes(m, '2026-12');
+  const mpv2 = await preview(m, mp.id, 'cuenta', mSenas);
+  const mr2 = await corregir(m, mp.id, 'cuenta', mpv2.huella, { cuenta_id: mSenas });
+  await verificarPrevistos(m, mpv2, mr2);
+  expect(await saldosDe(mCuentas)).toEqual({ billetera: mBilletera, propinas: 0, acreditar: 0, senas: 120000, otra: 0 });
+
+  const mpv3 = await preview(m, mp.id, 'cuenta', m.a.acreditar);
+  expect(mpv3).toMatchObject({ puede_confirmar: true, modo_mes: 'abierto', es_pase_entre_cuentas: false,
+    cuenta_vigente_id: mSenas, cuenta_nueva_id: m.a.acreditar });
+  expect(cuentasPrevistas(mpv3)).toEqual([['reversa', mSenas, m.a.acreditar]]);
+  const mr3 = await corregir(m, mp.id, 'cuenta', mpv3.huella, { cuenta_id: m.a.acreditar });
+  await verificarPrevistos(m, mpv3, mr3);
+  expect(mr3).toMatchObject({ asiento_nuevo_id: null, asiento_vigente_id: mr1.asiento_nuevo_id, asiento_billetera_id: mp.asiento_id });
+  expect(await saldosDe(mCuentas)).toEqual({ billetera: mBilletera, propinas: 0, acreditar: 120000, senas: 0, otra: 0 });
+
+  const mpv4 = await preview(m, mp.id, 'cuenta', mSenas);
+  expect(mpv4).toMatchObject({ puede_confirmar: true, modo_mes: 'cerrado', fecha_asiento: '2027-01-01',
+    es_pase_entre_cuentas: true, cuenta_vigente_id: m.a.acreditar });
+  expect(cuentasPrevistas(mpv4)).toEqual([['pase', m.a.acreditar, mSenas]]);
+  const mr4 = await corregir(m, mp.id, 'cuenta', mpv4.huella, { cuenta_id: mSenas });
+  await verificarPrevistos(m, mpv4, mr4);
+  expect(await saldosDe(mCuentas)).toEqual({ billetera: mBilletera, propinas: 0, acreditar: 0, senas: 120000, otra: 0 });
+}, 180_000);
 
 test('criterio 15 y 16 · mes cerrado, pase único, volver a propina y tercera corrección a Señas', async () => {
   const n = await crearLibro();

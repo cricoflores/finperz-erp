@@ -602,14 +602,14 @@ test('puesta al día y rescate histórico · filas anteriores a la migración, c
   const conf = await conEstado(confirmarUna(n2, rescatada.propuesta!.id), 201);
   const asiento = conf.asientos[0].asiento_id as string;
   // Estado histórico anterior a #384-B: la reversa común de una propina MP hoy se rechaza.
-  await conPostgres((bd) => bd`alter table public.asientos disable trigger asientos_frenar_reversa_propina`);
-  try {
-    await conPostgres((bd) => bd.begin((tx) => enSql(tx as unknown as TransaccionPrueba, n2, 'revertir_asiento', {
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await tx`alter table public.asientos disable trigger asientos_frenar_reversa_propina`;
+    await enSql(tx as unknown as TransaccionPrueba, n2, 'revertir_asiento', {
       asiento_id: asiento, fecha: '2026-11-20', motivo: 'Reversa inventada',
-    })));
-  } finally {
-    await conPostgres((bd) => bd`alter table public.asientos enable trigger asientos_frenar_reversa_propina`);
-  }
+    });
+    await tx`set constraints all immediate`;
+    await tx`alter table public.asientos enable trigger asientos_frenar_reversa_propina`;
+  }));
   await conPostgres((bd) => bd`update public.movimientos_mp set estado_r1 = 'para_r2' where id = ${rescatada.id}`);
 
   const foto = () => conPostgres(async (bd) => (await bd<{ foto: object }[]>`select jsonb_build_object(
@@ -632,6 +632,7 @@ test('puesta al día y rescate histórico · filas anteriores a la migración, c
             and m.estado_r1 is distinct from 'confirmada_otra_cuenta') as confirmadas,
         (select count(*)::int from public.movimientos_mp m join public.propuestas p on p.id = m.propuesta_id and p.libro_id = m.libro_id
           where m.no_es_propina_en is not null and p.asiento_id is not null
+            and m.estado_r1 is distinct from 'corregida'
             and exists (select 1 from public.asientos r where r.libro_id = p.libro_id and r.revierte_a = p.asiento_id)) as rescatadas`;
       confirmadasEsperadas = esperadas.confirmadas;
       rescatadasEsperadas = esperadas.rescatadas;
