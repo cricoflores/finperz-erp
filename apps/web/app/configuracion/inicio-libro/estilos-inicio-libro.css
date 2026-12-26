@@ -20,3 +20,8 @@
 }
 .inicio-totales { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--piedra-raised); } .inicio-totales .apertura-cuadre { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); } .inicio-totales .etiqueta { margin: 0; } .inicio-total { margin: var(--space-1) 0 0; font-size: clamp(1.25rem, 2.4vw, 1.75rem); font-weight: 300; letter-spacing: -.03em; }
 @media (max-width: 640px) { .inicio-totales .apertura-cuadre { grid-template-columns: minmax(0, 1fr); } }
+.form-condicion { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; } .form-condicion .campo { min-inline-size: 0; } .form-condicion .leyenda { margin: 0; } .campo-desde { grid-column: 1; } .inicio-libro .resumen { margin: 0; }
+.inicio-libro .hasta-fija { display: flex; align-items: center; min-block-size: 44px; padding-inline: var(--space-3); border: 1px dashed var(--line); border-radius: var(--radius-sm); font-family: var(--font-mono); }
+.inicio-libro [aria-invalid="true"] { border-color: var(--negativo); }
+.historia-tramos { display: grid; margin: 0; padding: 0; list-style: none; } .historia-tramos li { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: center; padding-block: var(--space-2); border-block-end: 1px solid var(--line); font-size: .875rem; } .historia-tramos .etiqueta { margin: 0 0 0 auto; color: var(--ink); }
+@media (max-width: 640px) { .form-condicion { grid-template-columns: minmax(0, 1fr); } .historia-tramos .etiqueta { margin-inline-start: 0; } }

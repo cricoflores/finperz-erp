@@ -121,7 +121,7 @@ beforeAll(async () => {
   await prepararMotor();
   const dueno = await entrar(`dueno-${randomUUID()}@example.com`, true);
   const { id: sujetoId } = await conEstado(crearSujeto(solicitud(dueno.token, '/sujetos', 'POST', {
-    nombre: 'Café Ejemplo', tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'A de prueba', desde: '2026-01-01',
+    nombre: 'Café Ejemplo', tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'A', desde: '2026-01-01',
   })), 201);
   const detalle = await conEstado(verSujeto(solicitud(dueno.token, `/sujetos/${sujetoId}`), contexto(sujetoId)), 200);
   libroId = detalle.libros.find(({ nombre }: { nombre: string }) => nombre === 'Negocio').id;

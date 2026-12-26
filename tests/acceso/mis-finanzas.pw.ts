@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { completarIngreso } from './ayudas';
+import { conPostgres } from '../../packages/db/test/postgres';
+import { completarIngreso, tokenDePrueba } from './ayudas';
 
 const palabrasContables = /\b(debe|haber|asiento|rengl[oó]n|imputable|deudora|acreedora|naturaleza)\b/i;
 
@@ -92,6 +94,7 @@ test('R1b · Mis finanzas: enlace de la cabecera, activación explícita (no en 
 
   // Carga por chat (G8): propone «Gasté 80.000 en el súper con la Visa» sin registrar nada hasta confirmar.
   await page.getByRole('button', { name: 'Cargar por chat' }).click();
+  await expect(page.getByText('El chat de «Mis finanzas» trabaja solo en pesos: si mencionás dólares o una cuenta en dólares, te avisa y no arma ninguna propuesta.')).toBeVisible();
   await page.getByLabel('Contanos el movimiento').fill('Gasté 80.000 en el súper con la Visa');
   await page.getByRole('button', { name: 'Armar propuesta' }).click();
   await expect(page.getByText('Propuesta lista para revisar y confirmar.')).toBeVisible();
@@ -226,4 +229,79 @@ test('#407 · los botones principales de Mis finanzas usan boton--fuego en 1280 
     await page.unroute('**/mis-finanzas**');
   }
   await expect(botonGuardar).toBeEnabled();
+});
+
+test('#408 · saldos iniciales y cargar movimiento piden pesos y no ofrecen cuentas en dólares', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await completarIngreso(page, 'Titular Dólares');
+  const token = await tokenDePrueba(page);
+  const operar = async (operacion: string, data: object) => {
+    const r = await page.request.post('/app/operaciones/' + operacion, { headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() }, data });
+    expect(r.status(), `${operacion}: ${r.ok() ? '' : await r.text()}`).toBe(200);
+    return r.json();
+  };
+  await operar('responder_vos', { nombre: 'Titular Dólares', profesionales: [] });
+  await operar('responder_finanzas', { lleva_finanzas_personales: true, cuentas_personales: [], uso_mixto: [] });
+  const init = await operar('inicializar_mis_finanzas', {}) as { libro_id: string; sujeto_id: string };
+  const cuentas = await conPostgres(async (bd) => {
+    await bd`update public.libros set fecha_arranque = '2026-01-01' where id = ${init.libro_id}`;
+    return bd<{ id: string; rol: string | null; tipo: string; tipo_cuenta: string | null; imputable: boolean }[]>`select id, rol, tipo, tipo_cuenta, imputable from public.cuentas where libro_id = ${init.libro_id}`;
+  });
+  const [efectivo, patrimonio] = ['efectivo_personal', 'patrimonio_inicial'].map((rol) => cuentas.find((c) => c.rol === rol)!.id);
+  const banco = await operar('crear_cuenta_personal', { libro_id: init.libro_id, tipo_cuenta: 'bancos', nombre: 'Banco en dólares', moneda: 'USD' });
+  await operar('registrar_asiento', { libro_id: init.libro_id, fecha: '2026-02-01', tipo: 'manual', motivo: 'Efectivo inventado', renglones: [{ cuenta_id: efectivo, debe: '200000,00' }, { cuenta_id: patrimonio, haber: '200000,00' }] });
+  const cot = await operar('registrar_cotizacion', { sujeto_id: init.sujeto_id, fecha: '2026-02-10', origen: 'manual', valor: '1060,00' });
+  await operar('registrar_asiento', { libro_id: init.libro_id, fecha: '2026-02-10', tipo: 'manual', motivo: 'Dólares inventados', renglones: [{ cuenta_id: banco.id, debe: '150,00', cotizacion_id: cot.id }, { cuenta_id: patrimonio, haber: '159000,00' }] });
+
+  await page.goto('/mis-finanzas');
+  const tarjeta = page.locator('article.mf-tarjeta', { hasText: 'Banco en dólares' });
+  await expect(tarjeta).toContainText('US$ 150,00');
+  await expect(tarjeta).toContainText('$ 159.000,00 al cargar');
+
+  const capturar = async (nombre: string) => {
+    for (const ancho of [1280, 390]) {
+      await page.setViewportSize({ width: ancho, height: ancho === 1280 ? 900 : 844 });
+      for (const tema of ['claro', 'oscuro'] as const) {
+        if ((await page.locator('html').getAttribute('data-theme')) !== (tema === 'oscuro' ? 'dark' : 'light')) {
+          await page.getByRole('button', { name: `Cambiar a modo ${tema}` }).click();
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho);
+        await page.screenshot({ path: info.outputPath(`408-${nombre}-${ancho}-${tema}.png`), animations: 'disabled', fullPage: true });
+      }
+    }
+  };
+
+  await page.getByRole('button', { name: 'Saldos iniciales' }).click();
+  const panelSaldos = page.getByRole('region', { name: 'Cargar saldos iniciales' });
+  await expect(panelSaldos).toContainText('Los saldos iniciales se cargan en pesos: las cuentas en dólares no se ofrecen acá.');
+  await expect(panelSaldos.getByLabel(/Efectivo/)).toBeVisible();
+  await expect(panelSaldos.getByLabel(/Banco en dólares/)).toHaveCount(0);
+  await expect(panelSaldos.locator(`#mf-saldo-${banco.id}`)).toHaveCount(0);
+  await capturar('saldos-iniciales');
+
+  await page.getByRole('button', { name: 'Cargar movimiento', exact: true }).click();
+  const panelMov = page.getByRole('region', { name: 'Cargar movimiento a mano' });
+  await expect(panelMov).toContainText('Los movimientos se cargan en pesos: las cuentas en dólares no se ofrecen acá.');
+  for (const tipo of ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia']) {
+    await panelMov.locator('#mf-tipo').selectOption(tipo);
+    await expect(panelMov.locator('option', { hasText: 'Banco en dólares' })).toHaveCount(0);
+    await expect(panelMov.locator('option', { hasText: 'Efectivo' }).first()).toHaveCount(1);
+  }
+  await panelMov.locator('#mf-tipo').selectOption('gasto');
+  await capturar('cargar-movimiento');
+
+  // Una cuenta en pesos sin rol ni tipo_cuenta con saldo no suma tarjeta ni aparece en los selectores.
+  const sinTipo = cuentas.find((c) => c.tipo === 'activo' && c.rol === null && c.tipo_cuenta === null && c.imputable)!;
+  await conPostgres((bd) => bd`update public.cuentas set moneda = 'ARS' where id = ${sinTipo.id}`);
+  await operar('registrar_asiento', { libro_id: init.libro_id, fecha: '2026-02-01', tipo: 'manual', motivo: 'Pesos sin rol inventados', renglones: [{ cuenta_id: sinTipo.id, debe: '500000,00' }, { cuenta_id: patrimonio, haber: '500000,00' }] });
+  await page.reload();
+  await expect(page.locator('article.mf-tarjeta', { hasText: 'Efectivo en otras monedas' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Saldos iniciales' }).click();
+  await expect(panelSaldos.locator(`#mf-saldo-${sinTipo.id}`)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cargar movimiento', exact: true }).click();
+  for (const tipo of ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia']) {
+    await panelMov.locator('#mf-tipo').selectOption(tipo);
+    await expect(panelMov.locator('option', { hasText: 'Efectivo en otras monedas' })).toHaveCount(0);
+  }
 });

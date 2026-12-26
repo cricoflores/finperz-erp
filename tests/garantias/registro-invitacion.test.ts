@@ -217,7 +217,7 @@ beforeAll(async () => {
 
   // Su libro inventado y la invitación pendiente de Carla como contadora.
   ({ id: sujetoId } = await conEstado(crear(solicitud(segundo.data.access_token, '/sujetos', 'POST', {
-    nombre: 'Café Ejemplo', tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', desde: '2026-10-01',
+    nombre: 'Café Ejemplo', tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'D', desde: '2026-10-01',
   })), 201));
   await conEstado(invitar(solicitud(segundo.data.access_token, `/sujetos/${sujetoId}/invitaciones`, 'POST', {
     correo: carla,

@@ -9,22 +9,40 @@ type ResultadoCorregido = Extract<RespuestaCorregirDescalce, { estado: 'corregid
 const inicialEstado: EstadoCorreccionDescalce = {};
 const fechaAr = (iso: string) => iso.split('-').reverse().join('/');
 const formatearCentavos = (c: string | bigint) => formatearBase(c).replace(/\$\s/g, '$\u00a0').replace(/^([−+]) /, '$1\u00a0');
+const formatearMoneda = (c: string, moneda: string) =>
+  formatearBase(c, { moneda }).replace('USD', 'US$').replace(/\$\s/g, '$\u00a0').replace(/^([−+]) /, '$1\u00a0');
 const pegado = (texto: string) => texto.replace(/\$\s/g, '$\u00a0');
 
 function ComposicionPatrimonio({ composicion }: { composicion: EstadoMisFinanzas['composicion_patrimonio'] }) {
+  const fueraDelTotal = composicion.cuentas_otra_moneda.reduce((suma, cuenta) => suma + BigInt(cuenta.saldo_pesos_centavos), 0n);
   return (
     <section className="mf-panel mf-descalce" aria-label="Cómo quedó tu patrimonio">
       <p className="etiqueta">/ Cómo quedó tu patrimonio :</p>
       <h2 className="subtitulo">Total en pesos: {formatearCentavos(composicion.total_centavos)}</h2>
+      {composicion.cuentas_otra_moneda.length > 0 && (
+        <p className="ayuda mf-descalce-fuera">
+          Fuera del total en pesos:{' '}
+          {composicion.cuentas_otra_moneda.map((cuenta, i) => (
+            <span key={`${cuenta.nombre}-${i}`}>
+              {i > 0 ? '; ' : ''}
+              {cuenta.nombre}, {formatearMoneda(cuenta.saldo_centavos, cuenta.moneda)} ({formatearCentavos(cuenta.saldo_pesos_centavos)} al cargar)
+            </span>
+          ))}.
+        </p>
+      )}
       <div className="mf-descalce-composicion">
         {composicion.filas.map((fila, i) => (
           <div key={`${fila.nombre}-${i}`}><span>{fila.nombre}</span><strong>{formatearCentavos(fila.valor_centavos)}</strong></div>
         ))}
         <div className="mf-descalce-total"><span>Total en pesos</span><strong>{formatearCentavos(composicion.total_centavos)}</strong></div>
       </div>
-      {composicion.mostrar_control && (
+      {composicion.mostrar_control && (composicion.cuentas_otra_moneda.length > 0 ? (
+        <p className="ayuda">
+          Total en pesos {formatearCentavos(composicion.total_centavos)} + pesos registrados fuera del total {formatearCentavos(fueraDelTotal)} = Patrimonio inicial {formatearCentavos(composicion.patrimonio_inicial_centavos)} + Ganancias de negocios {formatearCentavos(composicion.ganancias_negocios_centavos)}.
+        </p>
+      ) : (
         <p className="ayuda">Patrimonio inicial {formatearCentavos(composicion.patrimonio_inicial_centavos)} + Ganancias de negocios {formatearCentavos(composicion.ganancias_negocios_centavos)} = {formatearCentavos(composicion.total_centavos)}.</p>
-      )}
+      ))}
     </section>
   );
 }

@@ -79,7 +79,7 @@ JS
 }
 
 probar_control_ts() {
-  local parche=$1 prueba=$2 asercion=$3
+  local parche=$1 prueba=$2 asercion=$3 archivo=${4:-tests/garantias/mis-finanzas.test.ts}
   local informe="$temporal/$(basename "$parche").json"
   echo "Control negativo (TS): $parche"
   if [[ "$base_sucia" == true ]]; then
@@ -88,7 +88,7 @@ probar_control_ts() {
   git apply "$parche"
   parche_aplicado="$parche"
 
-  if pnpm exec vitest run tests/garantias/mis-finanzas.test.ts -t "$prueba" \
+  if pnpm exec vitest run "$archivo" -t "$prueba" \
     --reporter=default --reporter=json --outputFile="$informe"; then
     echo "La prueba siguió verde al aplicar $parche." >&2
     return 1
@@ -216,4 +216,11 @@ probar_control_sql tests/garantias/controles/mis-finanzas-p3-sin-piso-espejo.pat
 probar_control_sql tests/garantias/controles/mis-finanzas-p3-sin-guarda-contexto.patch 'Parte 3/3 · f13 dentro de SAVEPOINT' 'Parte 3/3 B3: la Transición 4 rechaza la marca de ajuste en una transacción posterior.' tests/garantias/reversa-apertura.test.ts
 probar_control_sql tests/garantias/controles/mis-finanzas-p3-sin-setear-contexto.patch 'Parte 3/3 · f13 dentro de SAVEPOINT' 'Parte 3/3 B3: f13 del contador funciona dentro de un SAVEPOINT.' tests/garantias/reversa-apertura.test.ts
 probar_control_sql tests/garantias/controles/mis-finanzas-p3-tragar-error-ajuste.patch 'Parte 3/3 · negocio creado tras activar' 'Parte 3/3: la falla del ajuste deshace toda la operación con 409 genérico.' tests/garantias/reversa-apertura.test.ts
+probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-detector-dolares.patch '#425 caso 2' 'Se esperaba un rechazo del chat.' packages/motor/src/mis-finanzas.test.ts
+probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-detector-dolares.patch '#425 caso 3' 'Se esperaba un rechazo del chat.' packages/motor/src/mis-finanzas.test.ts
+probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-freno-monedas.patch '#425 caso 1' 'Se esperaba un rechazo del chat.' packages/motor/src/mis-finanzas.test.ts
+probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-freno-monedas.patch '#425 caso 4' 'Se esperaba un rechazo del chat.' packages/motor/src/mis-finanzas.test.ts
+probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-freno-monedas.patch '#425 caso 5' 'Se esperaba un rechazo del chat.' packages/motor/src/mis-finanzas.test.ts
+probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-freno-monedas.patch '#425 caso 6' 'Se esperaba un rechazo del chat.' packages/motor/src/mis-finanzas.test.ts
+probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-guarda-servidor.patch '#425 · freno de servidor' 'expected 201 to be 400' tests/garantias/mis-finanzas-dolares.test.ts
 comprobar_arbol_limpio
