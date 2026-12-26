@@ -48,9 +48,9 @@
   var NOTAS = {
     "1": "Primer paso: una pregunta por vez y nada marcado de entrada. El nombre es obligatorio, por eso no hay «Saltear». Al marcar «mis finanzas personales» aparece «¿Qué usás en lo personal?» con Efectivo, Bancos y billeteras y Tarjetas de crédito, todo sin marcar.",
     "2": "Tu empresa activa su plan de cuentas aparte del personal. Se pregunta de a una: nombre, a nombre de quién está, tipo de negocio y cómo facturás. Con «Una sociedad» no se ofrece Monotributo. Podés elegir «Por ahora, solo mis finanzas personales» y se saltean cobros, bancos y propinas.",
-    "3": "Cómo cobrás sin nada marcado: medios reales de cobro, delivery y sistema de ventas (Fudo, Cucina, Maxirest, Otro o Ninguno). La pregunta de Mercado Pago aparece solo si marcás Mercado Pago. «Saltear» deja el bloque pendiente y sin cuentas.",
+    "3": "Cómo cobrás sin nada marcado: medios reales de cobro, delivery y sistema de ventas (Fudo, Cucina, Maxirest, Otro o Ninguno). La pregunta de Mercado Pago aparece solo si marcás Mercado Pago. «Seguir» pasa a Bancos sin cargar nada; «Saltear» deja el bloque pendiente y sin cuentas.",
     "4": "Mercado Pago marcado y Fudo elegido como ejemplo. Hay una sola pregunta de Mercado Pago para QR, Point y Delivery. Si elegís «Directo en un banco», se activa solo la cuenta a acreditar, sin billetera. Si desmarcás Mercado Pago, la pregunta desaparece.",
-    "5": "Bancos: Banco Galicia (con importador previsto) y «Otro banco» con un nombre inventado se activan igual. La lista muestra bancos reales del catálogo de la app y se puede buscar; si no está, se agrega con «Otro banco». «Saltear» deja bancos pendiente y sin cuentas.",
+    "5": "Bancos: Banco Galicia (con importador previsto) y «Otro banco» con un nombre inventado se activan igual. La lista muestra bancos reales del catálogo de la app y se puede buscar; si no está, se agrega con «Otro banco». «Volver» vuelve a la vista 4 si marcaste Mercado Pago o a la 3 si no; «Saltear» deja bancos pendiente y sin cuentas.",
     "6": "Propinas: si no recibís, elegí «No, por ahora no». Si recibís, aparecen las preguntas de medio y efectivo; la de caja aparece solo si recibís en efectivo. Solo las de Mercado Pago se registran; las demás se informan, no se registran. El efectivo nunca va al libro.",
     "7": "Resumen armado con lo que contestaste, no con texto fijo: datos, cuentas de cada respuesta, pendientes y propinas. «Cambiar» vuelve al bloque sin perder las demás respuestas. Si elegiste solo finanzas personales, se muestra solo el libro personal.",
     "8": "Inicio armado con lo elegido: primeros pasos en el orden pedido y solo los que corresponden, Fudo solo si elegiste Fudo, cuentas y pendientes a la vista. El menú de la app queda disponible; en celular, detrás de «Menú»."
@@ -310,6 +310,23 @@
     return unicos(cuentasCobros().concat(cuentasPropinas()));
   }
 
+  function hayMedioAcreditaEnBanco() {
+    if (tiene(estado.cobros, "transferencia") || tiene(estado.cobros, "payway") || tiene(estado.cobros, "getnet") || tiene(estado.cobros, "nave")) return true;
+    return estado.delivery.length > 0;
+  }
+
+  function propinasIncompletas() {
+    if (estado.propinas !== "si") return false;
+    if (!estado.propinasMedios.length) return true;
+    if (!estado.propinasEfectivo) return true;
+    if (estado.propinasEfectivo === "si" && !estado.propinasCaja) return true;
+    return false;
+  }
+
+  function billeteraSoloPorPropinas() {
+    return estado.mpDestino === "banco" && hayMp() && estado.propinas === "si" && tiene(estado.propinasMedios, "mercado-pago");
+  }
+
   function textoPropinasCorto() {
     if (!estado.propinas) return "Pendiente";
     if (estado.propinas === "no") return "No, por ahora no";
@@ -320,6 +337,7 @@
       var efectivo = "Efectivo sí";
       if (estado.propinasCaja === "si") efectivo += " · Quedan un rato en la caja";
       else if (estado.propinasCaja === "no") efectivo += " · Se entregan aparte";
+      else efectivo += " · caja pendiente";
       partes.push(efectivo);
     } else if (estado.propinasEfectivo === "no") {
       partes.push("Sin efectivo");
@@ -636,9 +654,11 @@
         var ctas = cuentasCobros();
         filasC.push(filaResumen("Cuentas", ctas.length ? chips(ctas) : "Sin cuentas de cobro"));
         if (notaCob) {
-          notaCob.textContent = hayMp()
+          var notaC = hayMp()
             ? "La pregunta de Mercado Pago se activó porque marcaste Mercado Pago. La misma respuesta vale para QR, Point y Delivery."
             : "Sin Mercado Pago marcado, no hay pregunta que responder.";
+          if (billeteraSoloPorPropinas()) notaC += " La billetera se activa para tus propinas de Mercado Pago.";
+          notaCob.textContent = notaC;
         }
       }
       cob.innerHTML = filasC.join("");
@@ -758,11 +778,16 @@
       chip: fiscalPend ? "Pendiente" : "Datos fiscales",
       chipClase: fiscalPend ? "chip--pendiente" : "",
       desc: descFiscal,
-      acciones: [{ texto: "Completar datos fiscales", clase: "boton--secundario", msg: "En la app, Datos fiscales pide el CUIT y lo que falte; si quedó pendiente, primero pide la condición fiscal." }]
+      acciones: [{
+        texto: "Completar datos fiscales",
+        clase: fiscalPend ? "boton--fuego" : "boton--secundario",
+        msg: fiscalPend ? "En la app, primero se pide la condición fiscal pendiente; después se completan el CUIT y los datos que falten." : "En la app, Datos fiscales pide el CUIT y lo que falte."
+      }]
     });
 
     // 2. Dónde acredita cada medio
-    if (estado.bancos.length > 1 || estado.mpDestino === "banco") {
+    var necesitaMapa = !pasoCobrosPendiente() && (estado.mpDestino === "banco" || (estado.bancos.length > 1 && hayMedioAcreditaEnBanco()));
+    if (necesitaMapa) {
       var descAcredita;
       if (estado.mpDestino === "banco") descAcredita = "Mercado Pago cae directo en un banco: elegí cuál y a qué cuenta acredita cada medio de cobro y delivery.";
       else descAcredita = "Tenés " + bancosNombres.length + " bancos (" + unir(bancosNombres) + "): definí a qué cuenta acredita cada medio de cobro y delivery.";
@@ -800,7 +825,11 @@
       titulo: "Abrí tu primer día",
       chip: "Apertura",
       desc: descPrimerDia,
-      acciones: [{ texto: "Cargar primer día", clase: "boton--fuego", msg: "En la app, Cargar primer día abre el paso de apertura del libro." }]
+      acciones: [{
+        texto: "Cargar primer día",
+        clase: fiscalPend ? "boton--secundario" : "boton--fuego",
+        msg: fiscalPend ? "En la app, primero se pide la condición fiscal; después Cargar primer día abre la apertura del libro." : "En la app, Cargar primer día abre el paso de apertura del libro."
+      }]
     });
 
     // 5. Revisar cuentas
@@ -852,9 +881,14 @@
       } else if (estado.propinasEfectivo === "no") {
         descProp.push("No recibís propinas en efectivo.");
       }
+      if (!estado.propinasMedios.length) descProp.push("Pendiente: elegí por qué medios recibís propinas además del efectivo.");
+      if (!estado.propinasEfectivo) descProp.push("Pendiente: contestá si recibís propinas en efectivo.");
+      else if (estado.propinasEfectivo === "si" && !estado.propinasCaja) descProp.push("Pendiente: contestá si las propinas en efectivo pasan por la caja.");
+      var propinasPendientes = propinasIncompletas();
       pasos.push({
         titulo: "Prepará tus propinas",
-        chip: "Activadas",
+        chip: propinasPendientes ? "Pendiente" : "Activadas",
+        chipClase: propinasPendientes ? "chip--pendiente" : "",
         desc: descProp.join(" "),
         acciones: [{ texto: "Ver propinas", clase: "boton--secundario", msg: "En la app, Configuración › Propinas muestra el estado y lo que cambia." }]
       });
@@ -942,6 +976,11 @@
         bajada.textContent = "Armamos " + unir(armados, " y también ") + ". Estos son los primeros pasos según lo que contestaste.";
       }
     }
+    var bajadaPasos = document.getElementById("inicio-bajada-pasos");
+    if (bajadaPasos) {
+      if (!esSolo && fiscalPendiente()) bajadaPasos.textContent = "La condición fiscal se elige antes de abrir tu primer día. Después podés hacer los demás pasos en el orden que quieras; la app te los recuerda hasta que estén listos.";
+      else bajadaPasos.textContent = "Podés hacerlos en el orden que quieras. La app te los recuerda hasta que estén listos.";
+    }
 
     var chipsCont = document.getElementById("inicio-chips");
     if (chipsCont) {
@@ -966,8 +1005,10 @@
         }
         if (estado.bancos.length) arr.push(chip(estado.bancos.length === 1 ? "1 banco activo" : estado.bancos.length + " bancos activos"));
         else arr.push(chip("Bancos pendientes", "chip--pendiente"));
-        if (estado.propinas === "si") arr.push(chip("Propinas activas"));
-        else if (estado.propinas === "no") arr.push(chip("Sin propinas"));
+        if (estado.propinas === "si") {
+          if (propinasIncompletas()) arr.push(chip("Propinas pendientes", "chip--pendiente"));
+          else arr.push(chip("Propinas activas"));
+        } else if (estado.propinas === "no") arr.push(chip("Sin propinas"));
         else arr.push(chip("Propinas pendientes", "chip--pendiente"));
         if (tienePersonal()) arr.push(chip("Libro personal activo"));
       }
@@ -1038,7 +1079,8 @@
             else pp.push("efectivo aparte");
           } else if (estado.propinasEfectivo === "no") pp.push("sin efectivo");
           else pp.push("efectivo pendiente");
-          li.push("<li>Propinas activas: " + esc(pp.join(" · ")) + "</li>");
+          if (propinasIncompletas()) li.push('<li><span class="pendiente">Propinas: Pendiente</span> <small>' + esc(pp.join(" · ")) + "</small></li>");
+          else li.push("<li>Propinas activas: " + esc(pp.join(" · ")) + "</li>");
         } else if (estado.propinas === "no") {
           li.push("<li>No recibís propinas por ahora.</li>");
         } else {
@@ -1069,6 +1111,8 @@
   function renderTodo() {
     sincronizarFormularios();
     actualizarVisibilidades();
+    var volverBancos = document.querySelector("[data-volver-bancos]");
+    if (volverBancos) volverBancos.setAttribute("data-ir", hayMp() ? "4" : "3");
     actualizarRails();
     renderResumen();
     renderInicio();
@@ -1172,15 +1216,6 @@
         var saltear = ir.getAttribute("data-saltear");
         if (saltear) {
           limpiarPaso(parseInt(saltear, 10));
-          renderTodo();
-        }
-        if (destino === "4" && vistaActual === "3" && !hayMp()) {
-          if (!hayDatosCobros()) cargarEjemplo([3]);
-          else if (!tiene(estado.cobros, "mp-qr")) estado.cobros.push("mp-qr");
-          renderTodo();
-        }
-        if (destino === "5" && (vistaActual === "3" || vistaActual === "4") && estado.bancos.length === 0 && !estado.soloPersonal) {
-          cargarEjemplo([4]);
           renderTodo();
         }
         var esRecorrido = !!ir.closest(".recorrido-maqueta");
