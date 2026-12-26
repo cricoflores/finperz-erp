@@ -136,3 +136,94 @@ test('R1b · Mis finanzas: enlace de la cabecera, activación explícita (no en 
     expect(palabrasContables.test(contenido), 'No debe aparecer vocabulario contable en Mis finanzas.').toBe(false);
   }
 });
+
+test('#407 · los botones principales de Mis finanzas usan boton--fuego en 1280 y 390, claro y oscuro, habilitados y deshabilitados', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await completarIngreso(page, 'Titular Ejemplo');
+  await page.goto('/mis-finanzas');
+
+  const activar = page.getByRole('button', { name: 'Activar Mis finanzas' });
+  await expect(activar).toHaveClass(/boton--fuego/);
+  await expect(page.locator('.boton--primario')).toHaveCount(0);
+  await activar.click();
+  await expect(page.getByRole('heading', { name: 'Tus cuentas y gastos' })).toBeVisible();
+  await expect(page.locator('.boton--primario')).toHaveCount(0);
+
+  const cargar = page.getByRole('button', { name: 'Cargar movimiento', exact: true });
+  await expect(cargar).toHaveClass(/boton--fuego/);
+  await cargar.click();
+  const panel = page.getByRole('region', { name: 'Cargar movimiento a mano' });
+  const botonGuardar = panel.locator('form button[type="submit"]');
+  await expect(botonGuardar).toHaveText('Guardar movimiento');
+  await expect(botonGuardar).toHaveClass(/boton--fuego/);
+  await expect(botonGuardar).toBeEnabled();
+  await panel.getByLabel('Monto en pesos').fill('12500');
+
+  const ponerTema = async (tema: 'claro' | 'oscuro') => {
+    if ((await page.locator('html').getAttribute('data-theme')) !== (tema === 'oscuro' ? 'dark' : 'light')) {
+      await page.getByRole('button', { name: `Cambiar a modo ${tema}` }).click();
+    }
+    await expect(page.locator('html')).toHaveAttribute('data-theme', tema === 'oscuro' ? 'dark' : 'light');
+  };
+
+  const capturar = async (estado: 'habilitado' | 'deshabilitado') => {
+    for (const ancho of [1280, 390]) {
+      await page.setViewportSize({ width: ancho, height: ancho === 1280 ? 900 : 844 });
+      for (const tema of ['claro', 'oscuro'] as const) {
+        await ponerTema(tema);
+        await expect(page.locator('.boton--primario')).toHaveCount(0);
+        await expect(botonGuardar).toHaveClass(/boton--fuego/);
+        await expect(botonGuardar).toHaveCSS('background-color', tema === 'claro' ? 'rgb(242, 84, 27)' : 'rgb(255, 106, 46)');
+        await expect(botonGuardar).toHaveCSS('color', 'rgb(17, 17, 16)');
+        if (estado === 'habilitado') await expect(botonGuardar).toBeEnabled();
+        else await expect(botonGuardar).toBeDisabled();
+        await expect(botonGuardar).toHaveCSS('opacity', estado === 'habilitado' ? '1' : '0.6');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho);
+        await page.screenshot({
+          path: info.outputPath(`mis-finanzas-boton-${ancho}-${tema}-${estado}.png`),
+          animations: 'disabled',
+          fullPage: true,
+        });
+      }
+    }
+  };
+
+  await capturar('habilitado');
+
+  let liberar!: () => void;
+  const espera = new Promise<void>((resolve) => { liberar = resolve; });
+  let marcarPedido!: () => void;
+  const pedidoEnCurso = new Promise<void>((resolve) => { marcarPedido = resolve; });
+  let terminarPedido!: () => void;
+  const pedidoTerminado = new Promise<void>((resolve) => { terminarPedido = resolve; });
+  let interceptado = false;
+  await page.route('**/mis-finanzas**', async (route) => {
+    if (route.request().method() === 'POST') {
+      interceptado = true;
+      marcarPedido();
+      await espera;
+      await route.continue();
+      terminarPedido();
+      return;
+    }
+    await route.continue();
+  });
+  try {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await ponerTema('claro');
+    const guardando = botonGuardar.click();
+    await pedidoEnCurso;
+    await expect(botonGuardar).toBeDisabled();
+    await expect(botonGuardar).toHaveText('Guardando…');
+    await capturar('deshabilitado');
+    liberar();
+    await pedidoTerminado;
+    await guardando;
+  } finally {
+    liberar();
+    if (interceptado) await pedidoTerminado;
+    await page.unroute('**/mis-finanzas**');
+  }
+  await expect(botonGuardar).toBeEnabled();
+});

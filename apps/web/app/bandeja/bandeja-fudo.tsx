@@ -1,38 +1,32 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { AlcanceDiasFudo } from '@finperz/motor';
 
 import { formatearCentavos } from '../formato-dinero';
-import { confirmarLoteFudo, totalesLoteFudo, type MotivoFrenoFudo, type RestanteFudo, type ResumenBandejaFudo } from './acciones';
+import { confirmarLoteFudo, totalesLoteFudo, type RestanteFudo, type ResumenBandejaFudo } from './acciones';
 import { ConfirmacionLote } from './confirmacion-lote';
+import { useFudo } from './fudo-acciones';
+import { fechaCorta, fechaNum, ListaMedios, MOTIVOS, rutaDia, rutaFudo, textoDias, textoVentas } from './fudo-textos';
 import './bandeja-fudo.css';
 
 type Dia = AlcanceDiasFudo['dias'][number];
 type Conjunto = AlcanceDiasFudo['conjunto'];
 const VACIO: Conjunto = { dias: 0, ventas: 0, asientos: 0, total_centavos: '0', propinas_centavos: '0', medios: [], canales: [] };
-const MOTIVOS: Record<MotivoFrenoFudo, string> = {
-  medio_sin_asignar: 'Medio sin asignar',
-  propina_sin_revisar: 'Propina sin revisar',
-  cliente_sin_elegir: 'Cliente sin elegir',
-  venta_en_revision: 'Venta en revisión',
-  desvio_mp: 'Desvío de Mercado Pago o posible cruce',
-};
-const fechaNum = (fecha: string) => `${fecha.slice(8, 10)}/${fecha.slice(5, 7)}/${fecha.slice(0, 4)}`;
-const fechaCorta = (fecha: string) => new Intl.DateTimeFormat('es-AR', {
-  timeZone: 'UTC', weekday: 'short', day: '2-digit', month: 'short',
-}).format(new Date(`${fecha}T00:00:00Z`)).replaceAll(',', '').replaceAll('.', '');
-const textoDias = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
-const textoVentas = (n: number) => `${n} ${n === 1 ? 'venta' : 'ventas'}`;
 const textoVentasYAnulaciones = (n: number) => `${n} ${n === 1 ? 'venta o anulación' : 'ventas y anulaciones'}`;
 const textoAsientos = (n: number) => `${n} ${n === 1 ? 'asiento resumen' : 'asientos resumen'}`;
 const textoGastos = (n: number) => `${n} ${n === 1 ? 'gasto' : 'gastos'}`;
 const textoMovimientos = (n: number) => `${n} ${n === 1 ? 'movimiento de caja' : 'movimientos de caja'}`;
 const textoConfirmados = (n: number) => n === 1 ? 'Se confirmó 1 día' : `Se confirmaron ${n} días`;
 
-function TablaDias({ dias, seleccion, puedeElegir, onCambio, onTodos, aria }: {
-  dias: Dia[]; seleccion: Set<string>; puedeElegir: boolean; aria: string;
+function VerVentas({ libroId, fecha }: { libroId: string; fecha: string }) {
+  return <td><Link className="enlace" prefetch={false} href={rutaDia(libroId, fecha)} aria-label={`Ver ventas del ${fechaNum(fecha)}`}>Ver ventas</Link></td>;
+}
+
+function TablaDias({ dias, seleccion, puedeElegir, onCambio, onTodos, aria, libroId }: {
+  libroId?: string; dias: Dia[]; seleccion: Set<string>; puedeElegir: boolean; aria: string;
   onCambio: (fecha: string, marcada: boolean) => void; onTodos?: (marcar: boolean) => void;
 }) {
   const marcados = dias.filter((d) => seleccion.has(d.fecha)).length;
@@ -54,6 +48,7 @@ function TablaDias({ dias, seleccion, puedeElegir, onCambio, onTodos, aria }: {
             <th scope="col" className="tabla-num">Ventas</th>
             <th scope="col" className="tabla-num">Total</th>
             <th scope="col">Por medio de pago</th>
+            {libroId && <th scope="col">Detalle</th>}
           </tr>
         </thead>
         <tbody>
@@ -79,6 +74,7 @@ function TablaDias({ dias, seleccion, puedeElegir, onCambio, onTodos, aria }: {
                   )) : 'Sin ventas'}
                 </div>
               </td>
+              {libroId && <VerVentas libroId={libroId} fecha={d.fecha} />}
             </tr>
           ))}
         </tbody>
@@ -92,14 +88,7 @@ function Desglose({ conjunto }: { conjunto: Conjunto }) {
     <div className="confirmacion-desgloses">
       <div className="confirmacion-bloque">
         <p className="etiqueta">/ Total por medio de pago :</p>
-        <ul className="confirmacion-lista" aria-label="Total por medio de pago">
-          {conjunto.medios.length ? conjunto.medios.map((m) => (
-            <li key={`${m.medio_pago_id ?? m.medio ?? 'sin'}-${m.cuenta_id ?? ''}`}>
-              <span><strong>{m.medio ?? 'Sin medio'}</strong><small>{m.cuenta ?? 'Sin cuenta'}</small></span>
-              <strong className="monto">{formatearCentavos(m.total_centavos)}</strong>
-            </li>
-          )) : <li><span>No hay ventas en los días elegidos.</span></li>}
-        </ul>
+        <ListaMedios medios={conjunto.medios} />
       </div>
       <div className="confirmacion-bloque">
         <p className="etiqueta">/ Total por canal :</p>
@@ -165,7 +154,7 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
 }) {
   const router = useRouter();
   const [resumen, setResumen] = useState(resumenInicial);
-  const [seleccion, setSeleccion] = useState<string[]>([]);
+  const { seleccion, setSeleccion, setAviso } = useFudo();
   const [totales, setTotales] = useState<AlcanceDiasFudo | null>(null);
   const [cargando, setCargando] = useState(false);
   const [errorSeleccion, setErrorSeleccion] = useState<string | null>(null);
@@ -178,7 +167,12 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
   const secuencia = useRef(0);
   const clave = useRef({ firma: '', valor: '' });
 
-  useEffect(() => { setResumen(resumenInicial); }, [resumenInicial]);
+  useEffect(() => {
+    setResumen(resumenInicial);
+    // La selección se conserva al abrir un día y volver: lo que ya no está listo sale.
+    const listas = new Set(resumenInicial.todos.dias.filter((d) => d.listo).map((d) => d.fecha));
+    setSeleccion((actual) => actual.every((f) => listas.has(f)) ? actual : actual.filter((f) => listas.has(f)));
+  }, [resumenInicial, setSeleccion]);
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 640px)');
     const actualizar = () => setLimiteVisible(mq.matches ? 3 : 10);
@@ -234,7 +228,7 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
   };
   const volver = () => { setVista('bandeja'); setErrorConfirmar(null); };
   const abrirConfirmacion = () => {
-    setErrorConfirmar(null);
+    setErrorConfirmar(null); setAviso(null);
     setVisiblesConfirmar(listos.filter((d) => seleccion.includes(d.fecha)).slice(0, limiteVisible).map((d) => d.fecha));
     setVista('confirmar');
   };
@@ -350,6 +344,11 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
           <p className="bandeja-cifra" id="bf-frenados-titulo"><strong>{frenados.length}</strong> <span>{frenados.length === 1 ? 'día' : 'días'}</span></p>
           <p className="ayuda">{textoVentas(resumen.frenados.ventas)} · <strong>{formatearCentavos(resumen.frenados.total_centavos)}</strong> · {motivoCantidad} {motivoCantidad === 1 ? 'motivo' : 'motivos'}{enRevisionFrenados > 0 && <> · {enRevisionFrenados} en revisión</>}</p>
           <p className="ayuda">Van aparte y se resuelven por grupo: un día con algo pendiente no frena a los demás.</p>
+          {frenados.length > 0 && (
+            <div className="acciones bandeja-resumen-acciones">
+              <Link className="boton boton--secundario" prefetch={false} href={rutaFudo(libroId, mes, { vista: 'frenado' })}>Ver lo frenado</Link>
+            </div>
+          )}
         </section>
       </div>
 
@@ -366,7 +365,7 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
         )}
         {listos.length > 0 ? (
           <TablaDias dias={listos} seleccion={setSeleccionado} puedeElegir={puedeResolver}
-            onCambio={cambiar} onTodos={cambiarTodos} aria="Días listos para confirmar" />
+            onCambio={cambiar} onTodos={cambiarTodos} aria="Días listos para confirmar" libroId={libroId} />
         ) : <p className="ayuda">No hay días listos para confirmar.</p>}
         <p className="ayuda">Seleccioná los días que quieras aprobar. Antes de confirmar vas a ver la cantidad de días, ventas y total.</p>
       </section>
@@ -379,7 +378,7 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
           </div>
           <div className="tabla-scroll">
             <table className="tabla-fudo mov-tabla bandeja-dias-tabla" aria-label="Días frenados y sus motivos">
-              <thead><tr><th scope="col">Día</th><th scope="col" className="tabla-num">Ventas</th><th scope="col" className="tabla-num">Total</th><th scope="col">Motivos</th></tr></thead>
+              <thead><tr><th scope="col">Día</th><th scope="col" className="tabla-num">Ventas</th><th scope="col" className="tabla-num">Total</th><th scope="col">Motivos</th><th scope="col">Detalle</th></tr></thead>
               <tbody>
                 {frenados.map((d) => (
                   <tr key={d.fecha}>
@@ -388,6 +387,7 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
                     <td data-etiqueta="Total" className="tabla-num"><span className="mov-dato-etiqueta">Total</span><div>{formatearCentavos(d.total_centavos)}</div></td>
                     <td data-etiqueta="Motivos"><span className="mov-dato-etiqueta">Motivos</span>
                       <div><ul className="bandeja-motivos">{d.motivos.map((m) => <li key={m}>{MOTIVOS[m]}</li>)}</ul></div></td>
+                    <VerVentas libroId={libroId} fecha={d.fecha} />
                   </tr>
                 ))}
               </tbody>
