@@ -664,6 +664,18 @@ const datosComando = {
       .transform((cuit) => cuit.replaceAll('-', '')),
   }),
   cambiar_condicion_fiscal: condicionFiscal.extend({ sujeto_id: identificador }),
+  cargar_condicion_fiscal_anterior: condicionFiscal.extend({
+    condicion: z.enum(['monotributo', 'responsable_inscripto', 'exento']),
+    sujeto_id: identificador,
+    primera_desde: z.iso.date(),
+  }).superRefine((datos, ctx) => {
+    if (datos.condicion !== 'monotributo' && datos.categoria !== null) {
+      ctx.addIssue({ code: 'custom', path: ['categoria'], message: 'la categoría es solo para Monotributo.' });
+    }
+    if (datos.condicion === 'monotributo' && (datos.categoria === null || !/^[A-K]$/.test(datos.categoria))) {
+      ctx.addIssue({ code: 'custom', path: ['categoria'], message: 'elegí la categoría del monotributo, de la A a la K.' });
+    }
+  }),
   invitar_contador: z.object({ sujeto_id: identificador, correo: z.email().max(254).trim().toLowerCase() }),
   aceptar_invitacion: z.object({ invitacion_id: identificador }),
   cambiar_permisos_contador: z.object({ sujeto_id: identificador, usuario_id: identificador, permisos: z.array(permiso).max(3) }),
@@ -701,7 +713,9 @@ function traducirErrorDb(
   }
   if (codigo === '42501') throw new ErrorOperacion('prohibido', 'No tenés permiso para esta operación.');
   if (codigo === 'FZ400') throw new ErrorOperacion('entrada', mensaje);
-  if (codigo === 'FZ409') throw new ErrorOperacion('conflicto', mensaje);
+  if (codigo === 'FZ409') {
+    throw new ErrorOperacion('conflicto', mensaje, undefined, undefined, restriccion === 'espejo_pendiente_confirmar' || undefined);
+  }
   if (restriccion === 'periodos_advertencia_con_motivo') {
     throw new ErrorOperacion('conflicto', 'Hay un control con advertencia. Aceptá la diferencia con un motivo para cerrar.');
   }
@@ -727,7 +741,8 @@ function traducirErrorDb(
   if (restriccion === 'asientos_apertura_unica') throw new ErrorOperacion('conflicto', mensaje);
   if (codigo === 'P0002') {
     if (comando === 'aprobar_cierre') throw new ErrorOperacion('no_encontrado', 'No se encontró el pedido de cierre.');
-    if (comando === 'completar_datos_fiscales' || comando === 'guardar_estructura' || comando === 'responder_negocio') {
+    if (comando === 'completar_datos_fiscales' || comando === 'guardar_estructura' || comando === 'responder_negocio'
+      || comando === 'cargar_condicion_fiscal_anterior') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el negocio.');
     }
     if (comando === 'registrar_asiento') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
@@ -862,6 +877,21 @@ export function consultarSujeto(usuario: ActorOperacion, id: string, enFecha: st
       .select(['m.usuario_id', 'm.rol', 'm.permisos', 'i.id as invitacion_id', 'i.correo'])
       .where('m.sujeto_id', '=', sujetoId).orderBy('m.usuario_id').execute();
     return { ...sujeto, libros, condicion_fiscal: condicion ?? null, membresias };
+  });
+}
+
+export type CondicionFiscalHistorial = { condicion: string; categoria: string | null; desde: string; hasta: string | null };
+
+/** Historia fiscal ordenada del contribuyente de un negocio; la seguridad por fila alcanza para leerla. */
+export function consultarCondicionesFiscales(usuario: ActorOperacion, id: string): Promise<CondicionFiscalHistorial[]> {
+  const sujetoId = validar(identificador, id, 'sujeto_id');
+  return comoUsuario(usuario, async (tx) => {
+    const sujeto = await tx.selectFrom('sujetos').select(['contribuyente_id']).where('id', '=', sujetoId).executeTakeFirst();
+    if (!sujeto) throw new ErrorOperacion('no_encontrado', 'No se encontró el sujeto.');
+    if (sujeto.contribuyente_id === null) return [];
+    return tx.selectFrom('condiciones_fiscales').select([
+      'condicion', 'categoria', sql<string>`desde::text`.as('desde'), sql<string | null>`hasta::text`.as('hasta'),
+    ]).where('contribuyente_id', '=', sujeto.contribuyente_id).orderBy('desde').execute();
   });
 }
 

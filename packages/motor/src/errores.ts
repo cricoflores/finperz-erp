@@ -10,6 +10,8 @@ export class ErrorOperacion extends Error {
     readonly reintentarEn?: number,
     /** Paso de Fudo al que parece corresponder un archivo subido en otro paso. */
     readonly formatoSugerido?: TipoArchivoFudo,
+    /** Falta confirmar algo en «Mis finanzas» antes de seguir: la pantalla ofrece ir ahí. */
+    readonly confirmarEnMisFinanzas?: boolean,
   ) {
     super(mensaje);
   }

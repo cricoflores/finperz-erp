@@ -21,7 +21,7 @@ const pesos = (c: string | bigint) => formatearCentavos(c).replace(' ', '\u00a0'
 const PESO = '$\u00a0';
 const CERO_PESOS = `${PESO}0,00`;
 const BLOQUEOS_MES = ['meses_cerrados', 'libro_sin_abrir'];
-const BLOQUEOS_SALDOS = ['solo_otro_titular', 'espejo_descalzado', 'cambio_inicio_deja_negativo', 'espejo_negativo', 'espejo_sin_cuenta', 'espejo_no_ajustado'];
+const BLOQUEOS_SALDOS = ['solo_otro_titular', 'espejo_descalzado', 'espejo_pendiente_confirmar', 'cambio_inicio_deja_negativo', 'espejo_negativo', 'espejo_sin_cuenta', 'espejo_no_ajustado'];
 function nuevoUuid() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -252,19 +252,20 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
   const cambiarExtraCuenta = (i: number, codigo: string) => setExtras((prev) => prev.map((x, j) => (j === i ? { ...x, codigo } : x)));
   const totales = calcularTotales();
   if (paso === 'bloqueo') {
-    const esMes = bloqueos.some((b) => BLOQUEOS_MES.includes(b.codigo)), soloCerrado = bloqueos.some((b) => b.codigo === 'meses_cerrados'), soloOtro = bloqueos.some((b) => b.codigo === 'solo_otro_titular');
+    const esMes = bloqueos.some((b) => BLOQUEOS_MES.includes(b.codigo)), soloCerrado = bloqueos.some((b) => b.codigo === 'meses_cerrados'), soloOtro = bloqueos.some((b) => b.codigo === 'solo_otro_titular'), porConfirmar = !esMes && bloqueos.some((b) => b.codigo === 'espejo_pendiente_confirmar');
     return (
       <div className="inicio-libro">
         <p className="etiqueta">/ Configuración · Inicio del libro :</p>
-        <h1 className="titulo" ref={tituloRef} tabIndex={-1}>{esMes ? 'No se puede cambiar la fecha de inicio' : 'No se puede cambiar la fecha con estos saldos'}</h1>
-        <p className="bajada">{esMes ? 'El cambio se frena si el negocio tiene un mes cerrado o listo para cerrar.' : 'El cambio no se absorbe ni se fuerza: primero hay que corregir la diferencia.'}</p>
+        <h1 className="titulo" ref={tituloRef} tabIndex={-1}>{esMes ? 'No se puede cambiar la fecha de inicio' : porConfirmar ? 'Falta confirmar en Mis finanzas' : 'No se puede cambiar la fecha con estos saldos'}</h1>
+        <p className="bajada">{esMes ? 'El cambio se frena si el negocio tiene un mes cerrado o listo para cerrar.' : porConfirmar ? 'Hay algo de este negocio que todavía no está anotado en tus finanzas. Primero lo revisás y lo confirmás.' : 'El cambio no se absorbe ni se fuerza: primero hay que corregir la diferencia.'}</p>
         <section className="tarjeta" aria-label="Bloqueo">
           <p className="etiqueta">/ Bloqueado :</p>
-          {bloqueos.map((b) => <div key={b.codigo} className="aviso aviso--alerta" role="alert"><strong>{esMes ? 'No se puede cambiar la fecha de inicio' : 'No se puede cambiar con estos saldos'}</strong><p>{b.mensaje}</p></div>)}
-          <p className="ayuda">{esMes ? `Un error de un mes cerrado se corrige con una reversa en un mes abierto. Fecha de inicio actual: ${enArgentino(fechaActual)}.` : soloOtro ? 'Qué hacer: este cambio lo tiene que hacer la otra persona titular del negocio desde su usuario. No hace falta corregir los saldos.' : 'Qué hacer: revisá los saldos iniciales del negocio o lo ya cargado en «Mis finanzas» y volvé a intentar. El cambio no absorbe diferencias anteriores ni deja la inversión negativa.'}</p>
+          {bloqueos.map((b) => <div key={b.codigo} className="aviso aviso--alerta" role="alert"><strong>{esMes ? 'No se puede cambiar la fecha de inicio' : porConfirmar ? 'Falta un paso' : 'No se puede cambiar con estos saldos'}</strong><p>{b.mensaje}</p></div>)}
+          <p className="ayuda">{esMes ? `Un error de un mes cerrado se corrige con una reversa en un mes abierto. Fecha de inicio actual: ${enArgentino(fechaActual)}.` : soloOtro ? 'Qué hacer: este cambio lo tiene que hacer la otra persona titular del negocio desde su usuario. No hace falta corregir los saldos.' : porConfirmar ? 'Qué hacer: en Mis finanzas vas a ver el importe de antes y el de después. Cuando lo confirmes, volvé acá y cambiá la fecha.' : 'Qué hacer: revisá los saldos iniciales del negocio o lo ya cargado en «Mis finanzas» y volvé a intentar. El cambio no absorbe diferencias anteriores ni deja la inversión negativa.'}</p>
         </section>
         <div className="acciones">
           {esMes ? <>{soloCerrado && <Link className="boton boton--secundario" href={`/cierre?libro=${libroId}`}>Ir a Cierre del mes</Link>}{!soloCerrado && bloqueos.some((b) => b.codigo === 'libro_sin_abrir') && <Link className="boton boton--secundario" href={`/empezar/primer-dia?sujeto=${encodeURIComponent(sujetoId)}`}>Ir a Primer día</Link>}</> : fechaAplicada ? <button className="boton boton--secundario" type="button" onClick={() => irA('saldos')}>Volver a saldos</button> : null}
+          {porConfirmar && <Link className="boton boton--tinta" href="/mis-finanzas">Ir a Mis finanzas</Link>}
           <a className="boton boton--secundario" href={`/configuracion/inicio-libro?libro=${libroId}`}>Volver a Inicio del libro</a>
         </div>
       </div>
