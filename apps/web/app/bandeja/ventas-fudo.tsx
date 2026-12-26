@@ -5,8 +5,8 @@ import type { ReactNode } from 'react';
 import { formatearCentavos } from '../formato-dinero';
 import { Paginacion, RangoVisible } from '../paginacion';
 import type { MotivoFrenoFudo, ResumenBandejaFudo } from './acciones';
-import { ConfirmarDia } from './fudo-acciones';
-import { fechaLarga, fechaNum, LineasDesvio, ListaMedios, MOTIVOS, queFalta, rutaDia, rutaFudo, textoDias, textoPropinas, textoVentas } from './fudo-textos';
+import { ConfirmarDia, PropinasGrupo } from './fudo-acciones';
+import { fechaCorta, fechaLarga, fechaNum, LineasDesvio, ListaMedios, MOTIVOS, queFalta, rutaDia, rutaFudo, textoDias, textoPropinas, textoVentas } from './fudo-textos';
 
 type Dia = ResumenBandejaFudo['todos']['dias'][number];
 type Base = { libroId: string; mes: string; puedeResolver: boolean };
@@ -116,7 +116,8 @@ export function VistaFrenado({ libroId, mes, puedeResolver, resumen, frenos, med
   resumen: ResumenBandejaFudo; frenos: FrenosFudo; medios: MedioPago[];
 }) {
   const frenados = resumen.todos.dias.filter((d) => !d.listo);
-  const { por_revisar, informadas } = frenos.propinas;
+  const { grupo, aparte, informadas } = frenos.propinas;
+  const soloInformadas = informadas.reduce((n, i) => n + i.cantidad, 0);
   const sinDestino = medios.filter((m) => m.estado === 'pendiente' && m.dias_pendientes_fechas.some((f) => f.startsWith(mes)));
   const verVentas = (fecha: string) => <Link className="enlace" href={rutaDia(libroId, fecha)} aria-label={`Ver ventas del ${fechaNum(fecha)}`}>Ver ventas</Link>;
   const porDia = (dias: Dia[], contenido: (dia: Dia) => ReactNode) => dias.map((d) => (
@@ -132,11 +133,11 @@ export function VistaFrenado({ libroId, mes, puedeResolver, resumen, frenos, med
         <div className="acciones"><Link className="boton boton--tinta boton--chico" href={`/configuracion/fudo?libro=${encodeURIComponent(libroId)}`}>Ir a Configuración de Fudo</Link></div>
       </>
     ),
-    propina_sin_revisar: (dias) => (
+    propina_sin_revisar: () => (
       <>
-        <p className="ayuda">Las propinas de Mercado Pago sin revisar se responden de a una, en su día. Las de efectivo, tarjeta, delivery o transferencia solo se informan y no frenan el día.</p>
-        <p className="ayuda">{textoPropinas(por_revisar)} por revisar · {informadas} solo {informadas === 1 ? 'informada' : 'informadas'}</p>
-        <div className="acciones">{dias.map((d) => <Link key={d.fecha} className="boton boton--secundario boton--chico" href={`${rutaDia(libroId, d.fecha)}#por-resolver`}>Revisar propinas · {fechaNum(d.fecha).slice(0, 5)}</Link>)}</div>
+        <p className="ayuda">Las propinas de Mercado Pago sin revisar se responden en grupo. Las de anulaciones, medios mezclados, cuenta corriente o medios con destino sin reconocer se revisan de a una. Las de efectivo, tarjeta, delivery o transferencia solo se informan y no frenan el día.</p>
+        <p className="ayuda">{grupo.length} de Mercado Pago en grupo · {aparte.length} aparte · {soloInformadas} solo {soloInformadas === 1 ? 'informada' : 'informadas'}</p>
+        <div className="acciones"><Link className="boton boton--tinta boton--chico" href={rutaFudo(libroId, mes, { vista: 'propinas' })}>Revisar propinas</Link></div>
       </>
     ),
     cliente_sin_elegir: (dias) => (
@@ -172,7 +173,7 @@ export function VistaFrenado({ libroId, mes, puedeResolver, resumen, frenos, med
   const motivos = (Object.keys(MOTIVOS) as MotivoFrenoFudo[]).map((motivo) => ({ motivo, dias: frenados.filter((d) => d.motivos.includes(motivo)) })).filter((m) => m.dias.length > 0);
   return (
     <Vista volver={rutaFudo(libroId, mes)} texto="Volver a la bandeja" etiqueta="/ Bandeja · Lo frenado :" titulo="Lo frenado"
-      bajada={frenados.length === 0 ? 'No hay días frenados.' : <><strong>{textoDias(frenados.length)}</strong> y <strong>{textoVentas(resumen.frenados.ventas)}</strong> están aparte porque tienen algo para resolver. Se agrupan por motivo. Un día puede estar en más de un motivo.</>}>
+      bajada={frenados.length === 0 ? 'No hay días frenados.' : <><strong>{textoDias(frenados.length)}</strong> y <strong>{textoVentas(resumen.frenados.ventas)}</strong> están aparte porque tienen algo para resolver. Se agrupan por motivo y lo que comparte respuesta se resuelve en grupo. Un día puede estar en más de un motivo.</>}>
       {motivos.map(({ motivo, dias }) => (
         <section key={motivo} className="tarjeta" aria-labelledby={`fudo-${motivo}`}>
           <div className="bandeja-tabla-cab">
@@ -183,6 +184,42 @@ export function VistaFrenado({ libroId, mes, puedeResolver, resumen, frenos, med
           {cuerpo[motivo](dias)}
         </section>
       ))}
+    </Vista>
+  );
+}
+
+export function VistaPropinas({ libroId, mes, puedeResolver, propinas }: Base & { propinas: FrenosFudo['propinas'] }) {
+  const { grupo, aparte, informadas } = propinas;
+  return (
+    <Vista volver={rutaFudo(libroId, mes, { vista: 'frenado' })} texto="Volver a lo frenado" etiqueta="/ Bandeja · Lo frenado · Propinas :" titulo="Revisar propinas en grupo"
+      bajada={grupo.length === 0 ? 'No hay propinas de Mercado Pago para revisar.' : <><strong>{textoPropinas(grupo.length)} de Mercado Pago</strong> en <strong>{
+        textoDias(new Set(grupo.map((p) => p.fecha)).size)}</strong>. Elegí las que comparten la misma respuesta.</>}>
+      {grupo.length > 0 && <PropinasGrupo libroId={libroId} grupo={grupo} total={propinas.grupo_centavos} volver={rutaFudo(libroId, mes)} puedeResolver={puedeResolver} />}
+      {aparte.length > 0 && (
+        <section className="tarjeta" aria-labelledby="fudo-propinas-aparte">
+          <div className="bandeja-tabla-cab">
+            <div><p className="etiqueta">/ Aparte, pendientes de revisión :</p><h2 id="fudo-propinas-aparte">Propinas que no entran en el grupo</h2></div>
+            <span className="etiqueta">{aparte.length} para revisar</span>
+          </div>
+          <p className="ayuda">Las de anulaciones, ventas en revisión, medios mezclados, cuenta corriente o medios con destino sin reconocer se revisan de a una, en su día.</p>
+          <ul className="confirmacion-lista">
+            {aparte.map((p) => <li key={p.id}><span><strong>Venta {p.venta ?? 'sin número'} · {fechaCorta(p.fecha)}</strong><small>{p.medio ?? 'Sin medio'} · <Link className="enlace" prefetch={false} href={`${rutaDia(libroId, p.fecha)}#por-resolver`}>se revisa de a una</Link></small></span>
+              <strong className="monto">{formatearCentavos(p.propina_centavos)}</strong></li>)}
+          </ul>
+        </section>
+      )}
+      {informadas.length > 0 && (
+        <section className="tarjeta" aria-labelledby="fudo-propinas-informadas">
+          <div className="bandeja-tabla-cab">
+            <div><p className="etiqueta">/ Propinas informadas :</p><h2 id="fudo-propinas-informadas">Propinas que no se registran</h2></div>
+            <span className="etiqueta">Solo informadas</span>
+          </div>
+          <p className="ayuda">Las de efectivo, tarjeta, delivery o transferencia se informan aparte y no frenan la venta ni el día. No se asientan ni cambian ningún total.</p>
+          <ul className="confirmacion-lista">
+            {informadas.map((i) => <li key={i.medio}><span><strong>{i.medio}</strong><small>{textoPropinas(i.cantidad)}</small></span><strong className="monto">{formatearCentavos(i.propinas_centavos)}</strong></li>)}
+          </ul>
+        </section>
+      )}
     </Vista>
   );
 }
