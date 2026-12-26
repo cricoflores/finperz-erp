@@ -1,17 +1,74 @@
 'use server';
 
 import { randomUUID } from 'node:crypto';
-import { centavosDesdeDecimal, ejecutarComando, ErrorOperacion, registrarAsiento } from '@finperz/motor';
+import {
+  centavosDesdeDecimal, consultarCotizaciones, ejecutarComando, ErrorOperacion, registrarAsiento, tipoCotizacionPredeterminado,
+} from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
 import { leerPersona } from '../../auth/sesion';
+import { parsearTasaManual } from '../empezar/primer-dia/dinero';
+import { operarEnApp } from '../operaciones';
 
 export type EstadoAccion = {
   error: string | null;
   asientoId?: string;
   numero?: number;
 };
+
+export type CotizacionDia = {
+  id: string; fecha: string; tipo: string; fuente: string; origen: 'manual' | 'automatica'; valor_millonesimas: string;
+};
+export type EstadoCotizacion = { cotizacion: CotizacionDia | null; error?: string };
+
+async function cotizacionDelDia(sujetoId: string, fecha: string): Promise<CotizacionDia | null> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  const r = await consultarCotizaciones(persona, sujetoId, fecha, null);
+  const c = r.cotizaciones.find((x) => x.moneda_origen === 'USD' && x.moneda_destino === 'ARS');
+  if (!c) return null;
+  return {
+    id: c.id, fecha: c.fecha, tipo: c.tipo, fuente: c.fuente,
+    origen: c.origen === 'manual' ? 'manual' : 'automatica', valor_millonesimas: c.valor_millonesimas,
+  };
+}
+
+export async function consultarCotizacionDeFecha(sujetoId: string, fecha: string): Promise<EstadoCotizacion> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { cotizacion: null };
+  try {
+    return { cotizacion: await cotizacionDelDia(sujetoId, fecha) };
+  } catch (error) {
+    if (error instanceof ErrorOperacion) {
+      if (error.codigo === 'sin_sesion') redirect('/entrar');
+      return { cotizacion: null, error: error.message };
+    }
+    return { cotizacion: null, error: 'No pudimos consultar la cotización. Probá de nuevo.' };
+  }
+}
+
+export async function guardarCotizacionDeFecha(
+  sujetoId: string, fecha: string, tasa: string, claveIdempotencia: string,
+): Promise<EstadoCotizacion> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  const limpio = tasa.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || parsearTasaManual(limpio) === null) {
+    return { cotizacion: null, error: 'Ingresá la cotización BNA vendedor con coma decimal y hasta seis decimales, sin puntos de mil.' };
+  }
+  try {
+    await operarEnApp(persona, 'registrar_cotizacion', {
+      sujeto_id: sujetoId, fecha, tipo: tipoCotizacionPredeterminado, origen: 'manual', valor: limpio,
+    }, claveIdempotencia);
+    return { cotizacion: await cotizacionDelDia(sujetoId, fecha) };
+  } catch (error) {
+    if (error instanceof ErrorOperacion) {
+      if (error.codigo === 'sin_sesion') redirect('/entrar');
+      return { cotizacion: null, error: error.message };
+    }
+    return { cotizacion: null, error: 'No pudimos guardar la cotización. Probá de nuevo.' };
+  }
+}
 
 export async function filtrarMovimientos(campos: FormData) {
   const params = new URLSearchParams();
@@ -36,11 +93,12 @@ export async function registrarMovimientoManual(_: EstadoAccion, campos: FormDat
   const cuentas = campos.getAll('cuenta_id').map((v) => String(v).trim());
   const debes = campos.getAll('debe').map((v) => String(v).trim());
   const haberes = campos.getAll('haber').map((v) => String(v).trim());
+  const cotizaciones = campos.getAll('cotizacion_id').map((v) => String(v).trim());
   const sucursales = campos.getAll('sucursal_id').map((v) => String(v).trim());
   const turnos = campos.getAll('turno_id').map((v) => String(v).trim());
   const motivosComun = campos.getAll('motivo_comun').map((v) => String(v).trim());
 
-  type RenglonManual = { cuenta_id: string; debe?: string; haber?: string; sucursal_id?: string | null; turno_id?: string | null; comun_confirmado?: boolean; motivo_comun?: string | null };
+  type RenglonManual = { cuenta_id: string; debe?: string; haber?: string; cotizacion_id?: string; sucursal_id?: string | null; turno_id?: string | null; comun_confirmado?: boolean; motivo_comun?: string | null };
   const renglones: RenglonManual[] = [];
   for (let i = 0; i < cuentas.length; i += 1) {
     const cuenta_id = cuentas[i];
@@ -55,7 +113,9 @@ export async function registrarMovimientoManual(_: EstadoAccion, campos: FormDat
     const dimensiones = sucursal === '__comun'
       ? { sucursal_id: null, turno_id: turno || null, comun_confirmado: true, motivo_comun: motivo }
       : sucursal || turno ? { sucursal_id: sucursal || null, turno_id: turno || null } : {};
-    renglones.push(debe ? { cuenta_id, debe, ...dimensiones } : { cuenta_id, haber, ...dimensiones });
+    const cotizacionId = cotizaciones[i] ?? '';
+    const conCotizacion = cotizacionId ? { cotizacion_id: cotizacionId } : {};
+    renglones.push(debe ? { cuenta_id, debe, ...conCotizacion, ...dimensiones } : { cuenta_id, haber, ...conCotizacion, ...dimensiones });
   }
 
   if (renglones.length < 2) {

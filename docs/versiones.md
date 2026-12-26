@@ -4,9 +4,30 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.15 — 26/12/2026
+
+Botones principales de «Mis finanzas» en color, como en el resto de la app (ficha #407, PR #418).
+
+### Mis finanzas
+- Los botones principales de «Mis finanzas» se ven en color, como en el resto de la app.
+
+## 0.0.14 — 25/12/2026
+
+Efectivo en otras monedas en dólares: carga manual con cotización, salida frenada, moneda visible y avisos (fichas #371, #380 y #381, PR #410).
+
+### Carga manual en dólares
+- En la cuenta en dólares, la carga manual pide el importe en USD y muestra la cotización BNA vendedor del día, con tipo, fecha y origen, y el equivalente en pesos antes de guardar. Sin cotización para ese día no se registra el movimiento y se puede cargar la cotización manual; solo la persona dueña la carga o la cambia. Los asientos ya registrados conservan la cotización con la que se cargaron.
+- Vender o pagar con dólares todavía no está disponible: la pantalla lo avisa, no muestra cotización ni equivalente y no deja guardar. Tampoco se pueden pasar a otra caja ni depositar.
+- Si «Efectivo en otras monedas» ya tiene movimientos en pesos, queda en pesos y el dueño puede crear «Efectivo en dólares» desde el Plan de cuentas. Cada cuenta tiene una sola moneda.
+
+### Moneda visible y avisos
+- El Plan de cuentas, el Libro mayor y los selectores muestran la moneda de cada cuenta; el mayor muestra los importes en USD y su equivalente en pesos.
+- En el detalle del asiento del Libro diario se ve el importe original en dólares y la cotización usada.
+- Configuración de Fudo avisa que las cuentas en dólares no se pueden elegir como destino de medios de pago; la bandeja y la salida a una persona también indican que solo usan cuentas en pesos.
+
 ## 0.0.13 — 25/12/2026
 
-Cierre del mes: descartar un cierre preparado.
+Cierre del mes: descartar un cierre preparado (ficha #364, PR #403).
 
 ### Cierre del mes
 - Solo la persona dueña puede descartar un cierre preparado que todavía no se aprobó, aunque falte el stock inicial o haya un mes anterior pendiente; el botón no aparece para el contador ni para asistentes o procesos.

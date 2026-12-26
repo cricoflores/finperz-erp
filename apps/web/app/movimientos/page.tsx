@@ -8,6 +8,7 @@ import { Fragment } from 'react';
 
 import { leerPersona } from '../../auth/sesion';
 import { DisposicionLibro } from '../disposicion-libro';
+import { formatearTasa } from '../empezar/primer-dia/dinero';
 import { formatearCentavos, hoyArgentino } from '../formato-dinero';
 import { VistaDeSesion } from '../historial';
 import { listarLibrosVisibles } from '../libro-actual';
@@ -171,9 +172,9 @@ export default async function PaginaMovimientos({
   if (asientoEncontrado && asientoEncontrado.libro_id === activo.libroId) asientoAbierto = asientoEncontrado;
 
   const cuentasImputables = cuentasLibro.filter((c) => c.activa && c.imputable);
-  const cuentasManuales = cuentasImputables.filter((c) => c.moneda === activo.monedaBase);
+  const cuentasManuales = cuentasImputables;
   const cuentasMedioSalida = cuentasManuales.filter((c) =>
-    c.tipo === 'activo' && /^1\.1\.01\.(01|02|03|04)(\.|$)/.test(c.codigo));
+    c.moneda === activo.monedaBase && c.tipo === 'activo' && /^1\.1\.01\.(01|02|03|04)(\.|$)/.test(c.codigo));
   const hayFiltros = Object.keys(filtros).length > 0;
   const hayCerradoEnLista = puedeRegistrar && hayDimensiones
     && asientos.some((a) => estadoDimension(a, cerrados.includes(a.fecha.slice(0, 7)), true) === 'Cerrado');
@@ -191,6 +192,9 @@ export default async function PaginaMovimientos({
         {puedeRegistrar && (
           <FormularioMovimientoManual
             libroId={activo.libroId}
+            sujetoId={activo.sujetoId}
+            esDueno={activo.esDueno}
+            monedaBase={activo.monedaBase}
             fechaPorDefecto={hoyArgentino()}
             cuentas={cuentasManuales}
             cuentasMedio={cuentasMedioSalida}
@@ -219,7 +223,7 @@ export default async function PaginaMovimientos({
               <select id="filtro-cuenta" name="cuenta_id" defaultValue={filtros.cuenta_id ?? ''}>
                 <option value="">Todas las cuentas</option>
                 {cuentasImputables.map((c) => (
-                  <option key={c.id} value={c.id}>{c.codigo} {c.nombre}</option>
+                  <option key={c.id} value={c.id}>{c.moneda ?? activo.monedaBase} · {c.codigo} {c.nombre}</option>
                 ))}
               </select>
             </div>
@@ -351,6 +355,12 @@ export default async function PaginaMovimientos({
                         >
                           <span className="cuenta-codigo">{r.codigo}</span> {r.cuenta}
                         </Link>
+                        {r.moneda !== activo.monedaBase && r.importe_original_centavos && (
+                          <div className="ayuda mov-renglon-moneda">
+                            <span className="mayor-dato-numero">{formatearCentavos(r.importe_original_centavos, { moneda: r.moneda })}</span>
+                            {r.cotizacion_millonesimas && <> · <span className="mayor-dato-numero">cotización $ {formatearTasa(r.cotizacion_millonesimas)}</span></>}
+                          </div>
+                        )}
                         {hayDimensiones && ['ingreso', 'egreso'].includes(r.tipo_cuenta) && (
                           <div className="mov-dim-detalle">
                             <span>Sucursal: {r.comun_confirmado ? 'Común a todos los locales' : r.sucursal ?? 'Total'}</span>

@@ -555,8 +555,10 @@ test('#222: una importación que entra entre el control y la confirmación frena
 test('#222: si entre el control y la confirmación cambia qué días entran, no se confirma nada', async () => {
   const comprobar = async (tx: TransaccionPrueba) => {
     const n = await preparar(tx);
+    // Cuenta ARS sin rol protegido: 1.1.01.02 quedó en USD y 1.1.01.03 tiene rol bancos_plataformas.
     const [banco] = await tx<{ id: string }[]>`select id from public.cuentas
       where libro_id = ${n.libro} and imputable and activa and tipo = 'activo' and moneda = 'ARS' and codigo <> '1.1.01.01' and tipo_cuenta is distinct from 'cc_clientes'
+        and rol is null
       order by codigo limit 1`;
     await comando(tx, 'configurar_medio_pago', {
       libro_id: n.libro, nombre: 'Medio Ejemplo', tipo_destino: 'cuenta', cuenta_id: banco.id, canal: 'salon',

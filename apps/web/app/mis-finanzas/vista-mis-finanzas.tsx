@@ -104,7 +104,7 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
           <form className="formulario" action={enviarActivar} aria-busy={pendActivar}>
             <input type="hidden" name="clave" value={claveActivar} />
             {resActivar.error && <p className="error" role="alert">{resActivar.error}</p>}
-            <button type="submit" className="boton boton--primario" disabled={pendActivar}>
+            <button type="submit" className="boton boton--fuego" disabled={pendActivar}>
               {pendActivar ? 'Activando…' : 'Activar Mis finanzas'}
             </button>
           </form>
@@ -178,7 +178,7 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
       <div className="mf-acciones-rapidas">
         <button
           type="button"
-          className="boton boton--primario boton--chico"
+          className="boton boton--fuego boton--chico"
           onClick={() => setPanel(panel === 'manual' ? 'ninguno' : 'manual')}
         >
           Cargar movimiento
@@ -237,7 +237,7 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
             </div>
             {resSaldos.error && <p className="error" role="alert">{resSaldos.error}</p>}
             {resSaldos.ok && <p className="ayuda">{resSaldos.ok}</p>}
-            <button type="submit" className="boton boton--primario" disabled={pendSaldos}>
+            <button type="submit" className="boton boton--fuego" disabled={pendSaldos}>
               {pendSaldos ? 'Guardando…' : 'Guardar saldos iniciales'}
             </button>
           </form>
@@ -366,7 +366,7 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
 
             {resMov.error && <p className="error" role="alert">{resMov.error}</p>}
             {resMov.ok && <p className="ayuda">{resMov.ok}</p>}
-            <button type="submit" className="boton boton--primario" disabled={pendMov}>
+            <button type="submit" className="boton boton--fuego" disabled={pendMov}>
               {pendMov ? 'Guardando…' : 'Guardar movimiento'}
             </button>
           </form>
@@ -395,7 +395,7 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
             </div>
             {resChat.error && <p className="error" role="alert">{resChat.error}</p>}
             {resChat.ok && <p className="ayuda">{resChat.ok}</p>}
-            <button type="submit" className="boton boton--primario" disabled={pendChat}>
+            <button type="submit" className="boton boton--fuego" disabled={pendChat}>
               {pendChat ? 'Armando propuesta…' : 'Armar propuesta'}
             </button>
           </form>
@@ -440,7 +440,7 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
             </div>
             {resCuenta.error && <p className="error" role="alert">{resCuenta.error}</p>}
             {resCuenta.ok && <p className="ayuda">{resCuenta.ok}</p>}
-            <button type="submit" className="boton boton--primario" disabled={pendCuenta}>
+            <button type="submit" className="boton boton--fuego" disabled={pendCuenta}>
               {pendCuenta ? 'Agregando…' : 'Agregar cuenta'}
             </button>
           </form>
@@ -495,7 +495,7 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
                         />
                       </>
                     )}
-                    <button type="submit" className="boton boton--primario boton--chico" disabled={pendConf}>
+                    <button type="submit" className="boton boton--fuego boton--chico" disabled={pendConf}>
                       Confirmar
                     </button>
                     </CamposActivos>
@@ -573,7 +573,7 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
                 <label htmlFor="mf-cat-nueva">Nombre de la categoría</label>
                 <input id="mf-cat-nueva" name="nombre" type="text" placeholder="Ej.: Mascotas" maxLength={80} required />
               </div>
-              <button type="submit" className="boton boton--primario" disabled={pendCategoria}>
+              <button type="submit" className="boton boton--fuego" disabled={pendCategoria}>
                 {pendCategoria ? 'Agregando…' : 'Agregar categoría'}
               </button>
             </form>
@@ -616,7 +616,7 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
                 <label htmlFor="mf-pres-monto">Tope mensual en pesos</label>
                 <input id="mf-pres-monto" name="monto" type="text" placeholder="Ej.: 100.000" required />
               </div>
-              <button type="submit" className="boton boton--primario" disabled={pendPres}>
+              <button type="submit" className="boton boton--fuego" disabled={pendPres}>
                 {pendPres ? 'Guardando…' : 'Guardar presupuesto'}
               </button>
             </form>
