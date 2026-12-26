@@ -227,4 +227,18 @@ test('#432 · lo que no es pase sigue igual por API: gasto por transferencia y t
   expect((await propuestasDe(p.libro)).find((x) => x.id === tercero.id)).toMatchObject({
     tipo_movimiento: 'gasto', cuenta_origen_id: p.banco.id,
   });
+
+  const terceroCon = await conEstado(chat(solicitud(p.sesion.token, '/mis-finanzas/chat', 'POST', {
+    libro_id: p.libro, texto: 'Transferí 10.000 a Juan con Banco Norte', fecha: '2026-02-10',
+  })), 201) as { id: string };
+  expect((await propuestasDe(p.libro)).find((x) => x.id === terceroCon.id)).toMatchObject({
+    tipo_movimiento: 'gasto', cuenta_origen_id: p.banco.id,
+  });
+
+  const terceroPor = await conEstado(chat(solicitud(p.sesion.token, '/mis-finanzas/chat', 'POST', {
+    libro_id: p.libro, texto: 'Mandé 10.000 a Juan por Banco Norte', fecha: '2026-02-10',
+  })), 201) as { id: string };
+  expect((await propuestasDe(p.libro)).find((x) => x.id === terceroPor.id)).toMatchObject({
+    tipo_movimiento: 'gasto', cuenta_origen_id: p.banco.id,
+  });
 });
