@@ -116,7 +116,7 @@ test('57-1 · Paso 6: detalle al centavo con empate .5, leyenda con IVA y fila f
   await expect(page.getByRole('link', { name: 'Volver', exact: true })).toHaveAttribute('href', '/empezar/stock');
 });
 
-test('57-2 · Paso 6: cantidad negativa o 4 decimales marca inválido y sin datos fiscales rechaza el motor', async ({ page }) => {
+test('57-2 · Paso 6: cantidad negativa o 4 decimales marca inválido y sin datos fiscales guarda por total y después', async ({ page }) => {
   const negocio = await nuevoNegocio(page);
   await page.goto('/empezar/stock');
   const cantidad1 = page.getByLabel('Cantidad 1');
@@ -145,12 +145,20 @@ test('57-2 · Paso 6: cantidad negativa o 4 decimales marca inválido y sin dato
   await elegirModo(page, 'Por total');
   await page.getByLabel('Total del stock inicial').fill('1000,00');
   await page.getByRole('button', { name: 'Seguir' }).click();
-  await expect(page.locator('.error[role="alert"]')).toContainText('Completá tus datos fiscales');
-  await expect(page).toHaveURL('/empezar/stock');
+  await expect(page).toHaveURL('/empezar/primer-dia');
+  expect(await stockApi(page, sinFiscal.libro_id)).toMatchObject({
+    modo: 'total', total_centavos: '100000', criterio_valuacion: 'ultimo_costo_con_iva',
+  });
+
+  await page.context().clearCookies();
+  const sinFiscalDespues = await nuevoNegocio(page, { datosFiscales: false });
+  await page.goto('/empezar/stock');
   await elegirModo(page, 'Lo cargo después');
   await page.getByRole('button', { name: 'Seguir' }).click();
   await expect(page).toHaveURL('/empezar/primer-dia');
-  expect(await stockApi(page, sinFiscal.libro_id)).toMatchObject({ modo: 'despues', total_centavos: '0', criterio_valuacion: null });
+  expect(await stockApi(page, sinFiscalDespues.libro_id)).toMatchObject({
+    modo: 'despues', total_centavos: '0', criterio_valuacion: 'ultimo_costo_con_iva',
+  });
 });
 
 test('57-3 · Paso 6: responsable inscripto valúa sin IVA y por total guarda $ 1.200.000,00', async ({ page }) => {
