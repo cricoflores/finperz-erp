@@ -172,6 +172,11 @@ async function conAperturaNegativa(tx: Bd, vieja = true, aporte = 100_000) {
   await vinculada(tx, base, null, 'aporte', aporte);
   let m: Personal;
   await comoAntes(tx, vieja ? [[ESPERADO, 'greatest(-finperz_privado.capital_de_apertura(p_negocio_libro_id), 0)', '0']] : [], async () => { m = await personal(tx, base, true); });
+  // La activación fue antes, en otra transacción: lo que se cargue después no puede llevar su misma hora.
+  await tx`set local session_replication_role = replica`;
+  await tx`update finperz_privado.aperturas_espejo set creada_en = creada_en - interval '1 hour' where personal_libro_id = ${m!.libro}`;
+  await tx`update public.asientos set registrado_en = registrado_en - interval '1 hour' where libro_id = ${m!.libro}`;
+  await tx`set local session_replication_role = origin`;
   return m!;
 }
 /** Se informa sin poder corregir, y la llamada directa se rechaza con el mismo mensaje sin escribir nada. */
