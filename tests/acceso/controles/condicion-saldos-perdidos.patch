@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/configuracion/inicio-libro/vista-inicio-libro.tsx b/apps/web/app/configuracion/inicio-libro/vista-inicio-libro.tsx
+--- a/apps/web/app/configuracion/inicio-libro/vista-inicio-libro.tsx
++++ b/apps/web/app/configuracion/inicio-libro/vista-inicio-libro.tsx
+@@ -425,7 +425,7 @@
+       </section>
+       <p className="ayuda">Lo que escribas acá se conserva si abrís, guardás o cancelás la condición anterior.</p>
+       <CondicionFiscal sujetoId={sujetoId} negocio={negocio} cuit={cuit} otrosNegocios={otrosNegocios} historia={historia} fecha={fechaAplicada} fechaActual={fechaActual}
+-        estado={estadoFiscal} alCambiarEstado={(nuevo) => { setEstadoFiscal(nuevo); setError(null); }} alLeerHistoria={(nueva) => { setHistoria(nueva); setConfirmaCondicion(false); }}
++        estado={estadoFiscal} alCambiarEstado={(nuevo) => { setEstadoFiscal(nuevo); setError(null); }} alLeerHistoria={(nueva) => { setHistoria(nueva); setConfirmaCondicion(false); setSaldos({}); }}
+         confirma={confirmaCondicion} alConfirmar={(si) => { setConfirmaCondicion(si); setError(null); }} hayStock={Boolean(filaStock) && stockModo === 'recontar'} saldosCargados={saldosCargados}
+         alVolverAFecha={() => { setEstadoFiscal('ver'); irA('fecha'); }} nuevaClave={nuevoUuid} />
+       {!editando(estadoFiscal) && <>

@@ -37,7 +37,7 @@ afterAll(liberarMotor);
 async function alta(condicion = 'monotributo') {
   const persona = await iniciar();
   const { id } = await conEstado(crear(solicitud(persona.token, '/sujetos', 'POST', {
-    nombre: 'Café Ejemplo de stock', tipo: 'persona_humana', cuit: '20123456786', condicion, desde: fecha,
+    nombre: 'Café Ejemplo de stock', tipo: 'persona_humana', cuit: '20123456786', condicion, categoria: condicion === 'monotributo' ? 'D' : null, desde: fecha,
   })), 201);
   const { libros: [{ id: libro }] } = await conEstado(sujeto(solicitud(persona.token, `/sujetos/${id}`), contexto(id)), 200);
   await conEstado(crearPlan(solicitud(persona.token, `/libros/${libro}/cuentas`, 'POST'), contexto(libro)), 201);
