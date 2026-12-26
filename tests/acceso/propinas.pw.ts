@@ -129,7 +129,7 @@ async function profesionalDe(browser: Browser, sujetoId: string) {
   return { contexto, pagina };
 }
 
-async function ventaFudo(libroId: string, propina = 0) {
+async function ventaFudo(libroId: string, propina = 0, medioNombre = 'Efectivo') {
   await conPostgres((bd) => bd.begin(async (tx) => {
     const [{ id: dueno }] = await tx<{ id: string }[]>`
       select usuario_id as id from public.membresias m join public.sujetos s on s.id = m.sujeto_id
@@ -137,7 +137,7 @@ async function ventaFudo(libroId: string, propina = 0) {
     const [{ id: caja }] = await tx<{ id: string }[]>`select id from public.cuentas where libro_id = ${libroId} and rol = 'caja' limit 1`;
     const [{ id: medio }] = await tx<{ id: string }[]>`
       insert into public.medios_pago (libro_id, nombre, tipo_destino, cuenta_id, canal)
-      values (${libroId}, 'Efectivo', 'cuenta', ${caja}, 'salon') returning id`;
+      values (${libroId}, ${medioNombre}, 'cuenta', ${caja}, 'salon') returning id`;
     const [{ id: importacion }] = await tx<{ id: string }[]>`
       insert into public.importaciones (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas, importado_por, actor_tipo, canal)
       values (${libroId}, 'fudo_ventas', ${'b'.repeat(64)}, 'ventas-inventadas.xlsx', ${caja}, 1, ${dueno}, 'persona', 'app')
@@ -384,13 +384,23 @@ test('386-7 · Con propinas apagadas se oculta en Inicio, Resultado y selectores
 
 test('386-8 · Día de Fudo con propinas apagadas: una sola línea, sin frenar ni ofrecer la columna de propina', async ({ page }, info) => {
   const n = await prepararNegocio(page, { propinas: false });
-  await ventaFudo(n.libro_id, 120000);
+  await ventaFudo(n.libro_id, 120000, 'Mercado Pago QR');
   await page.goto(`/bandeja?libro=${n.libro_id}&mes=2026-11&vista=dia&dia=2026-11-05`);
   await expect(page.getByText('Listo para confirmar')).toBeVisible();
   await expect(page.locator('.pr-linea-dato')).toHaveText('Fudo informa $ 1.200,00 de propina; propinas desactivadas');
   await expect(page.getByRole('columnheader', { name: 'Propina', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /propina se toma de Mercado Pago/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Confirmar el día' })).toBeVisible();
   await capturar(page, info, 'dia-fudo-propina-apagada');
+  await page.goto(`/bandeja?libro=${n.libro_id}&mes=2026-11&vista=frenado`);
+  await expect(page.getByRole('heading', { name: 'Lo frenado' })).toBeVisible();
+  await expect(page.getByText('No hay días frenados.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Propina sin revisar' })).toHaveCount(0);
+  await page.goto(`/bandeja?libro=${n.libro_id}&mes=2026-11&vista=propinas`);
+  await expect(page.getByRole('heading', { name: 'Revisar propinas en grupo' })).toBeVisible();
+  await expect(page.getByText('No hay propinas de Mercado Pago para revisar.')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Ventas cobradas por Mercado Pago' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Propinas que no se registran' })).toContainText('Mercado Pago QR');
 });
 
 test('386-9 · Personalizar inicio con propinas apagadas: mover conserva el orden visible y k_propinas guardada', async ({ page }) => {
