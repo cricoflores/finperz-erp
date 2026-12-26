@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx b/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx
+--- a/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx
++++ b/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx
+@@ -20,7 +20,7 @@
+ export function situacionFiscal(historia: Tramo[], fecha: string) {
+   const primera = historia[0] as Tramo | undefined, tramo = historia.find((t) => cubre(t, fecha)) ?? null;
+   const pendiente = Boolean(primera) && !tramo;
+-  return { primera, tramo, pendiente, referencia: historia.length > 1 ? 'primera condición registrada' : 'condición vigente', confirmable: pendiente && historia.length === 1 && ['monotributo', 'exento'].includes(primera!.condicion) };
++  return { primera, tramo, pendiente, referencia: historia.length > 1 ? 'primera condición registrada' : 'condición vigente', confirmable: pendiente && historia.length === 1 && ['monotributo', 'exento', 'responsable_inscripto'].includes(primera!.condicion) };
+ }
+ export const editando = (estado: EstadoFiscal) => !['ver', 'guardada'].includes(estado);
+ export function bajadaFiscal(estado: EstadoFiscal, { tramo, pendiente, confirmable, referencia }: ReturnType<typeof situacionFiscal>) {

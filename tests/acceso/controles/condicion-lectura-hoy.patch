@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx b/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx
+--- a/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx
++++ b/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx
+@@ -18,7 +18,7 @@
+ const cubre = (t: Tramo, fecha: string) => t.desde <= fecha && (t.hasta === null || t.hasta > fecha);
+ // Qué puede hacer la persona según lo que su historia dice del día NUEVO (nunca de hoy).
+ export function situacionFiscal(historia: Tramo[], fecha: string) {
+-  const primera = historia[0] as Tramo | undefined, tramo = historia.find((t) => cubre(t, fecha)) ?? null;
++  const primera = historia[0] as Tramo | undefined, tramo = historia.find((t) => t.hasta === null) ?? null;
+   const pendiente = Boolean(primera) && !tramo;
+   return { primera, tramo, pendiente, referencia: historia.length > 1 ? 'primera condición registrada' : 'condición vigente', confirmable: pendiente && historia.length === 1 && ['monotributo', 'exento'].includes(primera!.condicion) };
+ }

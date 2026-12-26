@@ -8,6 +8,7 @@ import { cargarCotizacionManual, consultarCotizacionParaFecha } from '../../empe
 import { convertirUsdACentavosARS, efectoEnTotales, fechaEnArgentino as enArgentino, formatearTasa, parsearImporteArgentino, sumarDiasAFecha, type CotizacionAperturaVista } from '../../empezar/primer-dia/dinero';
 import { formatearCentavos } from '../../formato-dinero';
 import { confirmarCambioInicio, previsualizarInicio } from './acciones';
+import { bajadaFiscal, CondicionFiscal, conParentesis, editando, situacionFiscal, type EstadoFiscal, type Tramo } from './condicion-fiscal';
 import { centavosFijo } from './importes';
 import './estilos-inicio-libro.css';
 export type FilaInicio = { clave: string; codigo: string; nombre: string; padre: string; carga: 'saldo' | 'fijo' | 'tarjeta'; lado: 'debe' | 'haber'; nueva: boolean; uso_mixto: boolean; fijo_centavos?: string; stock_modo?: string | null; tipo: 'activo' | 'pasivo'; naturaleza: 'deudora' | 'acreedora'; moneda: string };
@@ -21,6 +22,7 @@ const pesos = (c: string | bigint) => formatearCentavos(c).replace(' ', '\u00a0'
 const PESO = '$\u00a0';
 const CERO_PESOS = `${PESO}0,00`;
 const BLOQUEOS_MES = ['meses_cerrados', 'libro_sin_abrir'];
+const BLOQUEOS_FISCALES = ['inicio_responsable_inscripto', 'condicion_fiscal_no_reconocida'];
 const BLOQUEOS_SALDOS = ['solo_otro_titular', 'espejo_descalzado', 'espejo_pendiente_confirmar', 'cambio_inicio_deja_negativo', 'espejo_negativo', 'espejo_sin_cuenta', 'espejo_no_ajustado'];
 function nuevoUuid() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -52,10 +54,10 @@ function TextoUsd({ texto, cotizacion }: { texto: string; cotizacion: Cotizacion
 type Props = {
   libroId: string; sujetoId: string; negocio: string; fechaActual: string; filas: FilaInicio[];
   cuentas: CuentaProp[]; cuentasExtra: CuentaExtra[]; bloqueosIniciales: Bloqueo[];
-  condicionFiscal: { condicion?: string; desde?: string } | null; stockInicial: boolean; vinculadoMisFinanzas: boolean;
+  historiaInicial: Tramo[]; cuit: string | null; otrosNegocios: string[]; stockInicial: boolean; vinculadoMisFinanzas: boolean;
   codigoCapital: string | null; codigoResultados: string | null;
 };
-export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, filas, cuentas, cuentasExtra, bloqueosIniciales, condicionFiscal, stockInicial, vinculadoMisFinanzas, codigoCapital, codigoResultados }: Props) {
+export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, filas, cuentas, cuentasExtra, bloqueosIniciales, historiaInicial, cuit, otrosNegocios, stockInicial, vinculadoMisFinanzas, codigoCapital, codigoResultados }: Props) {
   const [paso, setPaso] = useState<Paso>(() => (bloqueosIniciales.length ? 'bloqueo' : 'entrada'));
   const [bloqueos, setBloqueos] = useState<Bloqueo[]>(bloqueosIniciales);
   const [error, setError] = useState<string | null>(null); const [errores, setErrores] = useState<string[]>([]);
@@ -66,7 +68,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
   const [extras, setExtras] = useState<{ codigo: string; importe: string }[]>([]);
   const [stockModo, setStockModo] = useState<'recontar' | 'despues'>(stockInicial ? 'despues' : 'recontar');
   const [stockTexto, setStockTexto] = useState(''); const [capitalTexto, setCapitalTexto] = useState(''); const [resultadosTexto, setResultadosTexto] = useState('');
-  const [confirmaCondicion, setConfirmaCondicion] = useState(false);
+  const [confirmaCondicion, setConfirmaCondicion] = useState(false); const [historia, setHistoria] = useState(historiaInicial); const [estadoFiscal, setEstadoFiscal] = useState<EstadoFiscal>('ver');
   const [cotizacion, setCotizacion] = useState<CotizacionAperturaVista | null>(null); const [ventana, setVentana] = useState<{ desde: string; hasta: string } | null>(null);
   const [tasaManual, setTasaManual] = useState(''); const [erroresCotizacion, setErroresCotizacion] = useState<string[]>([]); const [cotizando, setCotizando] = useState(false);
   const [vistaPrevia, setVistaPrevia] = useState<VistaPreviaInicio | null>(null); const [datosAprobados, setDatosAprobados] = useState<Record<string, unknown> | null>(null);
@@ -90,8 +92,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
     || extras.some((l) => monedaDe(l.codigo) !== 'ARS' && (importe(l.importe) ?? 0n) > 0n)
     || filas.some((f) => f.carga === 'fijo' && f.moneda !== 'ARS' && ((f === filaStock ? (stockModo === 'recontar' ? importe(stockTexto) : 0n) : centavosFijo(f.fijo_centavos)) ?? 0n) > 0n);
   const faltaCotizacion = hayUsd && !cotizacion;
-  const nombreCondicion = condicionFiscal?.condicion ? capitalizar(condicionFiscal.condicion) : 'tu condición fiscal';
-  const condicionCambia = Boolean(condicionFiscal?.desde && condicionFiscal.desde > fechaAplicada);
+  const fiscal = situacionFiscal(historia, fechaAplicada), faltaFiscal = fiscal.pendiente && !(fiscal.confirmable && confirmaCondicion);
   const textoStockCarga = (conFinanzas: boolean) => `Al cargarlo después, ${conFinanzas ? 'el capital y la Inversión vuelven a subir' : 'el capital vuelve a subir'} por ese importe.`;
   function irA(destino: Paso) { setError(null); setErrores([]); setPaso(destino); window.scrollTo(0, 0); }
   function bloquear(lista: Bloqueo[]) { setBloqueos(lista); setPaso('bloqueo'); window.scrollTo(0, 0); }
@@ -126,7 +127,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
         setSaldos({}); setTarjetas({}); setExtrasFijos({}); setExtras([]); setStockTexto(''); setCapitalTexto(''); setResultadosTexto('');
         setConfirmaCondicion(false); setStockModo(stockInicial ? 'despues' : 'recontar');
       }
-      setFechaAplicada(fechaNueva); setVistaPrevia(null); setDatosAprobados(null); irA('saldos'); void consultarCotizacion(fechaNueva);
+      setEstadoFiscal('ver'); setFechaAplicada(fechaNueva); setVistaPrevia(null); setDatosAprobados(null); irA('saldos'); void consultarCotizacion(fechaNueva);
     } catch (falla) { unstable_rethrow(falla); setError('Se cortó la conexión al revisar la fecha. Probá de nuevo.'); }
     finally { setEnviando(false); }
   }
@@ -169,10 +170,10 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
       else resultadosAnteriores = { capital_centavos: cap.toString(), resultados_centavos: res.toString() };
     }
     if (fallas.length) return { datos: null, errores: fallas };
-    return { errores: [], datos: { libro_id: libroId, fecha_arranque: fechaAplicada, confirma_condicion_desde_arranque: confirmaCondicion, saldos: listaSaldos, tarjetas: listaTarjetas, otras: listaOtras, ...(stock ? { stock } : {}), ...(resultadosAnteriores ? { resultados_anteriores: resultadosAnteriores } : {}) } };
+    return { errores: [], datos: { libro_id: libroId, fecha_arranque: fechaAplicada, confirma_condicion_desde_arranque: fiscal.confirmable && confirmaCondicion, saldos: listaSaldos, tarjetas: listaTarjetas, otras: listaOtras, ...(stock ? { stock } : {}), ...(resultadosAnteriores ? { resultados_anteriores: resultadosAnteriores } : {}) } };
   }
   async function verPreview() {
-    if (!confirmaCondicion || enviando) return;
+    if (faltaFiscal || enviando) return;
     setError(null); setErrores([]);
     const { datos, errores: fallas } = armarDatos();
     if (!datos) return setErrores(fallas);
@@ -181,7 +182,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
       const res = await previsualizarInicio(datos);
       if (res.error || !res.vista) return setError(res.error ?? 'No pudimos calcular la vista previa.');
       const lista = res.vista.bloqueos;
-      if (lista.length) return lista.some((b) => BLOQUEOS_MES.includes(b.codigo) || BLOQUEOS_SALDOS.includes(b.codigo)) ? bloquear(lista) : setError(lista.map((b) => b.mensaje).join(' '));
+      if (lista.length) return lista.some((b) => BLOQUEOS_MES.includes(b.codigo) || BLOQUEOS_FISCALES.includes(b.codigo) || BLOQUEOS_SALDOS.includes(b.codigo)) ? bloquear(lista) : setError(lista.map((b) => b.mensaje).join(' '));
       if (res.vista.faltantes.length) return setError('Falta declarar: ' + res.vista.faltantes.map((f) => f.nombre).join(', ') + '. Si no había nada, cargá 0.');
       if (!res.vista.puede_confirmar) return setError('No se puede confirmar el cambio con estos datos. Revisalos y probá de nuevo.');
       setVinculado((res.vista.mis_finanzas ?? []).length > 0);
@@ -251,20 +252,24 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
   }
   const cambiarExtraCuenta = (i: number, codigo: string) => setExtras((prev) => prev.map((x, j) => (j === i ? { ...x, codigo } : x)));
   const totales = calcularTotales();
+  const saldosCargados = ([...filasSaldo.map((f) => [f.nombre, saldos[f.clave], f.moneda]), ...filasTarjeta.map((f) => [f.nombre, tarjetas[f.clave]?.total, f.moneda]),
+    ...cuentasViejas.map((c) => [c.nombre, extrasFijos[c.codigo], c.moneda]), ...extras.map((l) => [nombreDe(l.codigo), l.importe, monedaDe(l.codigo)]),
+    ...(filaStock && stockModo === 'recontar' ? [[filaStock.nombre, stockTexto, 'ARS']] : [])] as [string, string | undefined, string][])
+    .flatMap(([nombre, texto, moneda]) => { const valor = importe(texto ?? '', true); return valor === null ? [] : [`${nombre} ${formatearCentavos(valor, { moneda })}`]; }).join(' · ');
   if (paso === 'bloqueo') {
-    const esMes = bloqueos.some((b) => BLOQUEOS_MES.includes(b.codigo)), soloCerrado = bloqueos.some((b) => b.codigo === 'meses_cerrados'), soloOtro = bloqueos.some((b) => b.codigo === 'solo_otro_titular'), porConfirmar = !esMes && bloqueos.some((b) => b.codigo === 'espejo_pendiente_confirmar');
+    const esMes = bloqueos.some((b) => BLOQUEOS_MES.includes(b.codigo)), esFiscal = !esMes && bloqueos.some((b) => BLOQUEOS_FISCALES.includes(b.codigo)), soloCerrado = bloqueos.some((b) => b.codigo === 'meses_cerrados'), soloOtro = bloqueos.some((b) => b.codigo === 'solo_otro_titular'), porConfirmar = !esMes && bloqueos.some((b) => b.codigo === 'espejo_pendiente_confirmar');
     return (
       <div className="inicio-libro">
         <p className="etiqueta">/ Configuración · Inicio del libro :</p>
-        <h1 className="titulo" ref={tituloRef} tabIndex={-1}>{esMes ? 'No se puede cambiar la fecha de inicio' : porConfirmar ? 'Falta confirmar en Mis finanzas' : 'No se puede cambiar la fecha con estos saldos'}</h1>
-        <p className="bajada">{esMes ? 'El cambio se frena si el negocio tiene un mes cerrado o listo para cerrar.' : porConfirmar ? 'Hay algo de este negocio que todavía no está anotado en tus finanzas. Primero lo revisás y lo confirmás.' : 'El cambio no se absorbe ni se fuerza: primero hay que corregir la diferencia.'}</p>
+        <h1 className="titulo" ref={tituloRef} tabIndex={-1}>{esMes || esFiscal ? 'No se puede cambiar la fecha de inicio' : porConfirmar ? 'Falta confirmar en Mis finanzas' : 'No se puede cambiar la fecha con estos saldos'}</h1>
+        <p className="bajada">{esMes ? 'El cambio se frena si el negocio tiene un mes cerrado o listo para cerrar.' : esFiscal ? 'El cambio se frena por la condición fiscal que tenías en los días que se suman.' : porConfirmar ? 'Hay algo de este negocio que todavía no está anotado en tus finanzas. Primero lo revisás y lo confirmás.' : 'El cambio no se absorbe ni se fuerza: primero hay que corregir la diferencia.'}</p>
         <section className="tarjeta" aria-label="Bloqueo">
           <p className="etiqueta">/ Bloqueado :</p>
-          {bloqueos.map((b) => <div key={b.codigo} className="aviso aviso--alerta" role="alert"><strong>{esMes ? 'No se puede cambiar la fecha de inicio' : porConfirmar ? 'Falta un paso' : 'No se puede cambiar con estos saldos'}</strong><p>{b.mensaje}</p></div>)}
-          <p className="ayuda">{esMes ? `Un error de un mes cerrado se corrige con una reversa en un mes abierto. Fecha de inicio actual: ${enArgentino(fechaActual)}.` : soloOtro ? 'Qué hacer: este cambio lo tiene que hacer la otra persona titular del negocio desde su usuario. No hace falta corregir los saldos.' : porConfirmar ? 'Qué hacer: en Mis finanzas vas a ver el importe de antes y el de después. Cuando lo confirmes, volvé acá y cambiá la fecha.' : 'Qué hacer: revisá los saldos iniciales del negocio o lo ya cargado en «Mis finanzas» y volvé a intentar. El cambio no absorbe diferencias anteriores ni deja la inversión negativa.'}</p>
+          {bloqueos.map((b) => <div key={b.codigo} className="aviso aviso--alerta" role="alert"><strong>{esMes || BLOQUEOS_FISCALES.includes(b.codigo) ? 'No se puede cambiar la fecha de inicio' : porConfirmar ? 'Falta un paso' : 'No se puede cambiar con estos saldos'}</strong><p>{b.mensaje}</p></div>)}
+          <p className="ayuda">{esMes ? `Un error de un mes cerrado se corrige con una reversa en un mes abierto. Fecha de inicio actual: ${enArgentino(fechaActual)}.` : esFiscal ? `Qué hacer: elegí una fecha de inicio que no sume esos días. Fecha de inicio actual: ${enArgentino(fechaActual)}.` : soloOtro ? 'Qué hacer: este cambio lo tiene que hacer la otra persona titular del negocio desde su usuario. No hace falta corregir los saldos.' : porConfirmar ? 'Qué hacer: en Mis finanzas vas a ver el importe de antes y el de después. Cuando lo confirmes, volvé acá y cambiá la fecha.' : 'Qué hacer: revisá los saldos iniciales del negocio o lo ya cargado en «Mis finanzas» y volvé a intentar. El cambio no absorbe diferencias anteriores ni deja la inversión negativa.'}</p>
         </section>
         <div className="acciones">
-          {esMes ? <>{soloCerrado && <Link className="boton boton--secundario" href={`/cierre?libro=${libroId}`}>Ir a Cierre del mes</Link>}{!soloCerrado && bloqueos.some((b) => b.codigo === 'libro_sin_abrir') && <Link className="boton boton--secundario" href={`/empezar/primer-dia?sujeto=${encodeURIComponent(sujetoId)}`}>Ir a Primer día</Link>}</> : fechaAplicada ? <button className="boton boton--secundario" type="button" onClick={() => irA('saldos')}>Volver a saldos</button> : null}
+          {esMes ? <>{soloCerrado && <Link className="boton boton--secundario" href={`/cierre?libro=${libroId}`}>Ir a Cierre del mes</Link>}{!soloCerrado && bloqueos.some((b) => b.codigo === 'libro_sin_abrir') && <Link className="boton boton--secundario" href={`/empezar/primer-dia?sujeto=${encodeURIComponent(sujetoId)}`}>Ir a Primer día</Link>}</> : esFiscal ? <button className="boton boton--secundario" type="button" onClick={() => irA('fecha')}>Volver a la fecha</button> : fechaAplicada ? <button className="boton boton--secundario" type="button" onClick={() => irA('saldos')}>Volver a saldos</button> : null}
           {porConfirmar && <Link className="boton boton--tinta" href="/mis-finanzas">Ir a Mis finanzas</Link>}
           <a className="boton boton--secundario" href={`/configuracion/inicio-libro?libro=${libroId}`}>Volver a Inicio del libro</a>
         </div>
@@ -306,8 +311,8 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
   );
   if (paso === 'saldos') return (
     <div className="inicio-libro">
-      <p className="etiqueta">/ Configuración · Inicio del libro :</p><h1 className="titulo" ref={tituloRef} tabIndex={-1}>Paso 2 · Saldos al comienzo del día nuevo</h1>
-      <p className="bajada">Nueva fecha: <strong>{enArgentino(fechaAplicada)}</strong> · Antes: {enArgentino(fechaActual)}. Cargá lo que tenías y debías al terminar el {enArgentino(sumarDiasAFecha(fechaAplicada, -1))}.</p>
+      <p className="etiqueta">/ Configuración · Inicio del libro :</p><h1 className="titulo" ref={tituloRef} tabIndex={-1}>Paso 2 · Saldos y condición fiscal</h1>
+      <p className="bajada">Nueva fecha: <strong>{enArgentino(fechaAplicada)}</strong> · Antes: {enArgentino(fechaActual)}. Cargá lo que tenías y debías al terminar el {enArgentino(sumarDiasAFecha(fechaAplicada, -1))}. {bajadaFiscal(estadoFiscal, fiscal)}</p>
       <PasosCambio actual={2} />
       <section className="tarjeta" aria-label="Cotización para dólares">
         <p className="ayuda"><strong>Dólares:</strong> se usan con la última cotización BNA vendedor anterior al día nuevo. {cotizando ? 'Consultando la cotización…' : cotizacion ? `Cotización disponible: ${PESO}${formatearTasa(cotizacion.valor_millonesimas)} del ${enArgentino(cotizacion.fecha)} (${cotizacion.origen === 'manual' ? 'manual' : cotizacion.fuente}).` : 'No hay cotización para esa fecha.'}</p>
@@ -418,18 +423,19 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
           <p className="ayuda">Es una estimación con los saldos y la cotización cargados; los importes que se confirman son los que calcula el servidor.</p>
         </> : <p className="ayuda">Completá todos los saldos (y la cotización, si hay dólares) para ver la estimación.</p>}
       </section>
-      <section className="tarjeta" aria-label="Condición fiscal">
-        <h2>Condición fiscal</h2>
-        <p className="ayuda">Tu condición fiscal registrada es <strong>{nombreCondicion}</strong>{condicionFiscal?.desde ? ` desde el ${enArgentino(condicionFiscal.desde)}` : ''}. {condicionCambia ? <>Si confirmás que ya era la misma el <strong>{enArgentino(fechaAplicada)}</strong>, {nombreCondicion} pasa a regir desde el {enArgentino(fechaAplicada)}.</> : 'La condición fiscal no cambia.'}</p>
-        <label className="casilla" htmlFor="confirmo-fiscal"><input id="confirmo-fiscal" type="checkbox" checked={confirmaCondicion} onChange={(e) => { setConfirmaCondicion(e.target.checked); setError(null); }} /><span>Confirmo que mi condición fiscal ya era la misma el {enArgentino(fechaAplicada)}.</span></label>
-        {condicionCambia && <p className="ayuda">Si el {enArgentino(fechaAplicada)} tenías otra condición fiscal, no confirmes este cambio: cargar una condición anterior todavía no se puede desde acá.</p>}
-      </section>
-      <Errores mensajes={errores} />{error && <div className="error" role="alert"><p>{error}</p></div>}
-      <p className="ayuda" id="ayuda-seguir-inicio">{faltaCotizacion ? 'Cargá la cotización BNA vendedor para poder seguir.' : !confirmaCondicion ? 'Tildá la confirmación de la condición fiscal para poder seguir.' : ''}</p>
-      <div className="acciones inicio-acciones">
-        <button className="boton boton--secundario" type="button" onClick={() => irA('fecha')} disabled={enviando}>Volver a la fecha</button>
-        <button className="boton boton--fuego" type="button" disabled={enviando || !confirmaCondicion || faltaCotizacion} aria-describedby="ayuda-seguir-inicio" onClick={() => void verPreview()}>{enviando ? 'Revisando…' : 'Seguir: vista previa'}</button>
-      </div>
+      <p className="ayuda">Lo que escribas acá se conserva si abrís, guardás o cancelás la condición anterior.</p>
+      <CondicionFiscal sujetoId={sujetoId} negocio={negocio} cuit={cuit} otrosNegocios={otrosNegocios} historia={historia} fecha={fechaAplicada} fechaActual={fechaActual}
+        estado={estadoFiscal} alCambiarEstado={(nuevo) => { setEstadoFiscal(nuevo); setError(null); }} alLeerHistoria={(nueva) => { setHistoria(nueva); setConfirmaCondicion(false); }}
+        confirma={confirmaCondicion} alConfirmar={(si) => { setConfirmaCondicion(si); setError(null); }} hayStock={Boolean(filaStock)} saldosCargados={saldosCargados}
+        alVolverAFecha={() => { setEstadoFiscal('ver'); irA('fecha'); }} nuevaClave={nuevoUuid} />
+      {!editando(estadoFiscal) && <>
+        <Errores mensajes={errores} />{error && <div className="error" role="alert"><p>{error}</p></div>}
+        <p className="ayuda" id="ayuda-seguir-inicio">{faltaCotizacion ? 'Cargá la cotización BNA vendedor para poder seguir.' : !faltaFiscal ? '' : fiscal.confirmable ? 'Tildá la confirmación de la condición fiscal para poder seguir.' : `Seguir está deshabilitado hasta que la historia cubra el ${enArgentino(fechaAplicada)}.`}</p>
+        <div className="acciones inicio-acciones">
+          <button className="boton boton--secundario" type="button" onClick={() => irA('fecha')} disabled={enviando}>Volver a la fecha</button>
+          <button className="boton boton--fuego" type="button" disabled={enviando || faltaFiscal || faltaCotizacion} aria-describedby="ayuda-seguir-inicio" onClick={() => void verPreview()}>{enviando ? 'Revisando…' : 'Seguir: vista previa'}</button>
+        </div>
+      </>}
     </div>
   );
   if (paso === 'preview' && vistaPrevia) {
@@ -489,7 +495,6 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
   }
   if (paso === 'confirmar' && vistaPrevia) {
     const capital = codigoCapital ? vistaPrevia.cuentas.find((c) => c.codigo === codigoCapital) : undefined, mis = vistaPrevia.mis_finanzas ?? [];
-    const condicionConfirmarCambia = Boolean(condicionFiscal?.desde && fechaNueva && condicionFiscal.desde > fechaNueva);
     return (
       <div className="inicio-libro">
         <p className="etiqueta">/ Configuración · Inicio del libro :</p><h1 className="titulo" ref={tituloRef} tabIndex={-1}>Antes de confirmar</h1>
@@ -503,7 +508,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
           <p className="ayuda">Se reversa la apertura del {enArgentino(fechaActual)} (y el ajuste de stock, si lo había) y se registra la nueva al {enArgentino(fechaNueva)} con los saldos declarados.{capital ? ` El capital pasa de ${pesos(capital.antes_centavos)} a ${pesos(capital.ahora_centavos ?? '0')}.` : ''}</p>
           {stockModo === 'despues' && <p className="ayuda">El stock quedará pendiente en {CERO_PESOS}. Hasta cargarlo no se puede aprobar el cierre del primer mes. {textoStockCarga(mis.length > 0)}</p>}
           {mis.filter((m) => m.fecha).map((m) => <p className="ayuda" key={m.concepto}>En Mis finanzas, {m.cuenta} pasa de <strong>{pesos(m.antes_centavos)}</strong> a <strong>{pesos(m.despues_centavos)}</strong>, con fecha de ajuste <strong>{enArgentino(m.fecha!)}</strong>. Efectivo y banco personales no cambian.</p>)}
-          {condicionConfirmarCambia && <p className="ayuda">Si el {enArgentino(fechaNueva)} tenías otra condición fiscal, no confirmes este cambio: cargar una condición anterior todavía no se puede desde acá.</p>}
+          {fiscal.confirmable && <p className="ayuda">{conParentesis(fiscal.primera!)} pasa a regir desde el {enArgentino(fechaNueva)}, como confirmaste.</p>}
           <label className="casilla" htmlFor="confirmo-cambio"><input id="confirmo-cambio" type="checkbox" checked={confirmaFinal} onChange={(e) => setConfirmaFinal(e.target.checked)} /><span>Entiendo los avisos y quiero confirmar el cambio.</span></label>
         </section>
         <Errores mensajes={errores} />{error && <div className="error" role="alert"><p>{error}</p></div>}

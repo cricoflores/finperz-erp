@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx b/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx
+--- a/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx
++++ b/apps/web/app/configuracion/inicio-libro/condicion-fiscal.tsx
+@@ -150,7 +150,7 @@
+     );
+   }
+   const antes = historia.find((t) => cubre(t, fechaActual));
+-  const conIva = tramo?.condicion === 'monotributo', criterio = conIva ? 'con IVA' : 'sin IVA', cambiaCriterio = Boolean(antes) && (antes!.condicion === 'monotributo') !== conIva;
++  const conIva = tramo?.condicion === 'monotributo', criterio = conIva ? 'con IVA' : 'sin IVA', cambiaCriterio = false && Boolean(antes) && (antes!.condicion === 'monotributo') !== conIva;
+   const tramos = <ul className="historia-tramos" aria-label="Tramos de la condición fiscal">{historia.map((t, i) => (
+     <li key={t.desde}><strong>{conPunto(t)}</strong><span>{t.hasta ? `${enArgentino(t.desde)} al ${enArgentino(sumarDiasAFecha(t.hasta, -1))}` : `Desde el ${enArgentino(t.desde)}`}</span>
+       {t === tramo ? <span className="etiqueta">Cubre el {dia}</span> : !tramo && i === 0 ? <span className="etiqueta">No cubre el {dia}</span> : null}</li>

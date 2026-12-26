@@ -97,7 +97,7 @@ async function irASaldos(page: Page, negocio: Negocio, fecha = '2026-09-01') {
   await page.getByRole('button', { name: 'Cambiar fecha de inicio' }).click();
   await page.locator('#nueva-fecha').fill(fecha);
   await page.getByRole('button', { name: 'Seguir: saldos' }).click();
-  await expect(page.getByRole('heading', { name: 'Paso 2 · Saldos al comienzo del día nuevo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Paso 2 · Saldos y condición fiscal' })).toBeVisible();
 }
 
 async function cargarEjemplo(page: Page, { conStock = true } = {}) {
@@ -173,12 +173,12 @@ test('389 · Criterio 1 · solo deja elegir una fecha anterior y un saldo vacío
   await confirmarCondicion(page);
   await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
   await expect(page.locator('.error[role="alert"]')).toContainText('Efectivo en poder (caja): completá el saldo. Si no había nada, escribí 0.');
-  await expect(page.getByRole('heading', { name: 'Paso 2 · Saldos al comienzo del día nuevo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Paso 2 · Saldos y condición fiscal' })).toBeVisible();
   await cargarEjemplo(page);
   await page.getByLabel('Mercaderías e insumos (stock recontado)').fill('');
   await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
   await expect(page.locator('.error[role="alert"]')).toContainText('Mercaderías e insumos: completá el stock recontado o elegí «Cargar después».');
-  await expect(page.getByRole('heading', { name: 'Paso 2 · Saldos al comienzo del día nuevo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Paso 2 · Saldos y condición fiscal' })).toBeVisible();
 });
 
 test('389 · Criterio 2 · antes de confirmar se ven saldo viejo y nuevo por cuenta e Inversión: antes → después con fecha', async ({ page }) => {
@@ -206,8 +206,8 @@ test('389 · Criterio 2 · antes de confirmar se ven saldo viejo y nuevo por cue
 test('389 · Criterio 3 · las confirmaciones arrancan destildadas (condición fiscal y confirmación final)', async ({ page }) => {
   const negocio = await prepararNegocio(page);
   await irASaldos(page, negocio);
-  await expect(page.getByText(/Monotributo pasa a regir desde el 01\/09\/2026/)).toBeVisible();
-  await expect(page.getByText('Si el 01/09/2026 tenías otra condición fiscal, no confirmes este cambio: cargar una condición anterior todavía no se puede desde acá.')).toBeVisible();
+  await expect(page.getByText('Si el 01/09/2026 no era la misma, cargá la condición anterior: puede cambiar cómo se valúa el stock.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cargar la condición anterior' })).toBeVisible();
   const fiscal = page.locator('#confirmo-fiscal');
   await expect(fiscal).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Seguir: vista previa' })).toBeDisabled();
@@ -218,6 +218,7 @@ test('389 · Criterio 3 · las confirmaciones arrancan destildadas (condición f
   await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
   await page.getByRole('button', { name: 'Seguir: confirmar' }).click();
   const final = page.locator('#confirmo-cambio');
+  await expect(page.getByText('Monotributo (categoría D) pasa a regir desde el 01/09/2026, como confirmaste.')).toBeVisible();
   await expect(final).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Confirmar cambio' })).toBeDisabled();
   await final.check();
@@ -440,8 +441,8 @@ test('389 · Criterio 7 · 10 estados y variante a 1280, 375 y 320 px, claro y o
   const seguirSaldos = page.getByRole('button', { name: 'Seguir: saldos' });
   await seguirSaldos.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Paso 2 · Saldos al comienzo del día nuevo' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Paso 2 · Saldos al comienzo del día nuevo' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Paso 2 · Saldos y condición fiscal' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Paso 2 · Saldos y condición fiscal' })).toBeFocused();
   await cargarEjemplo(page);
   const fiscal = page.locator('#confirmo-fiscal');
   await fiscal.focus();
@@ -548,12 +549,11 @@ test('389 · Condición fiscal anterior al día nuevo no cambia y sin Mis finanz
   await conBd((bd) => bd`update public.condiciones_fiscales c set desde = '2025-01-01'::date
     from public.sujetos s where s.contribuyente_id = c.contribuyente_id and s.id = ${negocio.sujeto_id}`);
   await irASaldos(page, negocio);
-  await expect(page.getByText('La condición fiscal no cambia.')).toBeVisible();
-  await expect(page.getByText(/no confirmes este cambio/)).toHaveCount(0);
+  await expect(page.getByText('La historia fiscal cubre el 01/09/2026. No hace falta tildar ninguna casilla: podés seguir cuando quieras.')).toBeVisible();
+  await expect(page.locator('#confirmo-fiscal')).toHaveCount(0);
   await expect(page.getByText(/Al cargarlo después, el capital vuelve a subir por ese importe\./).first()).toBeVisible();
   await expect(page.getByText(/el capital y la Inversión vuelven a subir/)).toHaveCount(0);
   await cargarEjemplo(page);
-  await confirmarCondicion(page);
   await page.getByRole('button', { name: 'Seguir: vista previa' }).click();
   await expect(page.getByRole('heading', { name: 'Paso 3 · Vista previa' })).toBeVisible();
   await expect(page.getByText(/Tu condición fiscal rige desde/)).toHaveCount(0);
