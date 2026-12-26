@@ -205,6 +205,7 @@ const datosFiscales = z.strictObject({
   actividad: z.enum(['venta_de_bienes', 'servicios']).optional(),
   regimen_iibb: z.enum(['simplificado_cordoba', 'contribuyente_local', 'convenio_multilateral']),
   cierre_ejercicio: z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'debe tener el formato MM-DD').optional(),
+  desde: z.iso.date().optional(),
 });
 const negocioBase = {
   sujeto_id: identificador.optional(),
@@ -217,7 +218,7 @@ const negocioBase = {
     // Si un cliente envía ambos listados, permite detectar un CUIT repetido antes de descartar el cruce.
     cuit: cuitConOSinGuiones.optional(),
   })).max(20).optional(),
-  datos_fiscales: z.enum(['ahora', 'despues']).optional(),
+  datos_fiscales: z.enum(['ahora', 'despues', 'no_inscripto']).optional(),
   fiscal: datosFiscales.optional(),
   propinas_activadas: z.boolean().optional(),
 };
@@ -874,19 +875,21 @@ export function consultarSujeto(usuario: ActorOperacion, id: string, enFecha: st
     if (!sujeto) throw new ErrorOperacion('no_encontrado', 'No se encontró el sujeto.');
 
     const libros = await tx.selectFrom('libros').select([
-      'id', 'nombre', 'moneda_base', sql<string>`fecha_arranque::text`.as('fecha_arranque'),
+      'id', 'nombre', 'moneda_base', sql<string>`fecha_arranque::text`.as('fecha_arranque'), 'sin_inscripcion_previa',
     ]).where('sujeto_id', '=', sujetoId).orderBy('nombre').execute();
     const condicion = sujeto.contribuyente_id === null ? null : await tx.selectFrom('condiciones_fiscales').select([
       'condicion', 'categoria', sql<string>`desde::text`.as('desde'), sql<string | null>`hasta::text`.as('hasta'),
     ]).where('contribuyente_id', '=', sujeto.contribuyente_id)
       .where(sql<boolean>`desde <= ${fecha}::date and (hasta is null or hasta > ${fecha}::date)`)
       .executeTakeFirst();
+    const situacion = sujeto.contribuyente_id === null ? null : (await sql<{ situacion_fiscal: string }>`
+      select situacion_fiscal from public.contribuyentes where id = ${sujeto.contribuyente_id}::uuid`.execute(tx)).rows[0]?.situacion_fiscal ?? null;
     const membresias = await tx.selectFrom('membresias as m')
       .leftJoin('invitaciones as i', (unir) => unir
         .onRef('i.sujeto_id', '=', 'm.sujeto_id').onRef('i.aceptada_por', '=', 'm.usuario_id'))
       .select(['m.usuario_id', 'm.rol', 'm.permisos', 'i.id as invitacion_id', 'i.correo'])
       .where('m.sujeto_id', '=', sujetoId).orderBy('m.usuario_id').execute();
-    return { ...sujeto, libros, condicion_fiscal: condicion ?? null, membresias };
+    return { ...sujeto, situacion_fiscal: situacion, libros, condicion_fiscal: condicion ?? null, membresias };
   });
 }
 
@@ -3257,11 +3260,13 @@ export function consultarCuestionario(usuario: ActorOperacion) {
       id: string; nombre: string; contribuyente_id: string; forma: string | null; tipo_negocio: string | null; titular: string | null;
       cuit: string | null; razon_social: string | null; regimen_iibb: string | null; cierre_ejercicio: string | null;
       libro_id: string; fecha_arranque: string; semaforo_monotributo: boolean; condicion: string | null; categoria: string | null; actividad: string | null;
+      situacion_fiscal: 'declarada' | 'no_inscripto' | 'despues'; sin_inscripcion_previa: boolean;
       invitaciones_pendientes: number; socios: unknown[]; personas_que_retiran: unknown[]; uso_mixto: unknown[];
       estructura_guardada: boolean; falta_stock: boolean;
     }>`
       select s.id, s.nombre, s.contribuyente_id, t.forma, s.tipo_negocio, t.titular, s.cuit, t.razon_social, t.regimen_iibb,
         t.cierre_ejercicio, l.id as libro_id, l.fecha_arranque::text as fecha_arranque, t.semaforo_monotributo,
+        t.situacion_fiscal, l.sin_inscripcion_previa,
         c.condicion, c.categoria, c.actividad, e.estructura is not null as estructura_guardada,
         exists (select 1 from public.stock_inicial si where si.libro_id = l.id and si.modo = 'despues') as falta_stock,
         (select count(*)::int from public.invitaciones i where i.sujeto_id = s.id and i.enviada_en is null) as invitaciones_pendientes,
@@ -3281,18 +3286,35 @@ export function consultarCuestionario(usuario: ActorOperacion) {
       where s.id = ${cuestionario.sujeto_id}::uuid
     `.execute(tx);
     if (!sujeto) throw new ErrorOperacion('no_encontrado', 'No se encontró el sujeto.');
+    const avisoStock = (await sql<{ aviso: boolean }>`select exists (
+      select 1 from public.condiciones_fiscales f
+        join public.aperturas a on a.libro_id = ${sujeto.libro_id}::uuid
+        join public.stock_inicial si on si.libro_id = a.libro_id
+      where f.contribuyente_id = ${sujeto.contribuyente_id}::uuid
+        and f.condicion = 'responsable_inscripto'
+        and f.desde <= ${sujeto.fecha_arranque}::date
+        and (f.hasta is null or f.hasta > ${sujeto.fecha_arranque}::date)
+        and si.criterio_valuacion = 'ultimo_costo_con_iva' and coalesce(si.total_centavos, 0) > 0
+    ) as aviso`.execute(tx)).rows[0].aviso;
     const pendientes = [
-      ...(sujeto.cuit ? [] : [{ codigo: 'datos_fiscales', texto: 'Faltan tus datos fiscales' }]),
+      ...(sujeto.situacion_fiscal !== 'declarada' || !sujeto.cuit
+        ? [{ codigo: 'datos_fiscales', texto: 'Faltan tus datos fiscales' }] : []),
       ...(sujeto.falta_stock ? [pendienteStock] : []),
       ...(sujeto.invitaciones_pendientes ? [{
         codigo: 'invitaciones', texto: 'La invitación a tu profesional sale cuando abras el libro',
       }] : []),
     ];
     const avisos = [
+      ...(sujeto.situacion_fiscal === 'no_inscripto'
+        ? ['Anotamos que todavía no estás inscripto. Podés seguir: registramos compras y ventas por el total. Cuando te inscribas, cargá tu condición y desde cuándo rige. Tu contador te puede orientar.']
+        : sujeto.situacion_fiscal === 'despues'
+          ? ['Falta tu condición fiscal. Mientras tanto registramos por el total y sin cuentas de IVA. Completala cuando quieras.'] : []),
       ...(sujeto.tipo_negocio && sujeto.tipo_negocio !== 'gastronomia'
         ? ['Lo anotamos. Por ahora el plan modelo es de gastronomía: seguimos con ese plan y lo podés adaptar.'] : []),
       ...(sujeto.condicion === 'responsable_inscripto'
         ? ['Guardamos que sos responsable inscripto, pero el modelo con IVA todavía no está disponible.'] : []),
+      ...(avisoStock
+        ? ['Tu stock inicial se cargó por el total pagado. Como responsable inscripto puede corresponder otro valor: revisalo con tu contador. No lo cambiamos solo.'] : []),
       ...(sujeto.personas_que_retiran.length ? ['Si comparten el resultado del negocio, consultá con tu contador la figura.'] : []),
     ];
     const { rows: otros_negocios } = await sql<{
