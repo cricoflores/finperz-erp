@@ -4,6 +4,15 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.18 — 26/12/2026
+
+Propinas de Mercado Pago en grupo desde la Bandeja de Fudo (ficha #369, parte 2, PR #423).
+
+### Bandeja
+- Desde «Lo frenado» se responden juntas las propinas de Mercado Pago que esperan revisión: se eligen de a una o todas juntas, hasta 500 por vez. Ninguna viene marcada.
+- Las que no se pueden responder juntas quedan aparte, y las que no se registran se informan sumadas por medio de pago.
+- Con «No sé / no» quedan pendientes y sus días siguen frenados. Si algo cambió mientras se miraban, no se guarda nada y se muestran los datos nuevos.
+
 ## 0.0.17 — 26/12/2026
 
 Aviso antes de cargar el stock o cambiar el inicio del libro si falta anotar algo en «Mis finanzas» (ficha #400, parte A, PR #421).

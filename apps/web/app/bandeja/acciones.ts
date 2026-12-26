@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import {
-  centavosDesdeDecimal, consultarAlcanceDiasFudo, consultarBandeja, consultarFrenosFudo, ejecutarComando, ErrorOperacion,
+  centavosDesdeDecimal, consultarAlcanceDiasFudo, consultarBandeja, consultarFrenosFudo, consultarPropinasFudo, ejecutarComando, ErrorOperacion,
   guardarYConfirmarLotePlanilla, listarCuentas, listarSucursales, listarTurnos, type AlcanceDiasFudo, type FrenosFudo,
 } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
@@ -241,6 +241,33 @@ export async function confirmarDiaFudo({ clave, libroId, fecha, huella, desvios 
     const { conflicto, ...fallo } = rechazoFudo(error, 'No pudimos confirmar el día. Probá de nuevo.');
     const actual = conflicto ? await verDiaFudo(libroId, fecha) : null;
     return actual?.ok ? { ...fallo, visto: actual.visto } : fallo;
+  }
+}
+
+export async function totalesPropinasFudo(libroId: string, ventas: string[]): Promise<
+  { ok: true; cantidad: number; propinas_centavos: string; huella: string } | Fallo
+> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  try {
+    const { cantidad, propinas_centavos, huella } = await consultarPropinasFudo(persona, libroId, ventas);
+    return { ok: true, cantidad, propinas_centavos, huella };
+  } catch (error) { return rechazoFudo(error, 'No pudimos calcular el total. Probá de nuevo.'); }
+}
+
+export async function responderPropinasFudo({ clave, libroId, ventas, respuesta, huella }: {
+  clave: string; libroId: string; ventas: string[]; respuesta: 'si' | 'no_se'; huella: string;
+}): Promise<{ ok: true; ventas: number; propinas_centavos: string } | (Fallo & { conflicto: boolean })> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  try {
+    const guardado = await ejecutarComando(persona, 'resolver_propinas_mp', clave, { libro_id: libroId, ventas, respuesta, huella_esperada: huella });
+    refrescarFudo();
+    return { ok: true, ventas: Number(guardado.ventas), propinas_centavos: String(guardado.propinas_centavos) };
+  } catch (error) {
+    const fallo = rechazoFudo(error, 'No pudimos guardar la respuesta. Probá de nuevo.');
+    if (fallo.conflicto) revalidatePath('/bandeja');
+    return fallo;
   }
 }
 
