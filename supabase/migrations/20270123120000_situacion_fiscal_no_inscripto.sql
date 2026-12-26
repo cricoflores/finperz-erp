@@ -340,7 +340,7 @@ select finperz_privado.parchear_funcion_428('finperz_privado.responder_negocio(j
       raise sqlstate 'FZ409' using message = 'forma: ese contribuyente ya está cargado con otra forma.';
     end if;
     if p_datos->>'datos_fiscales' = 'no_inscripto'
-      and (v_existente.situacion_fiscal <> 'despues' or v_existente.cuit is not null) then
+      and (v_existente.situacion_fiscal = 'declarada' or v_existente.cuit is not null) then
       raise sqlstate 'FZ409' using message = 'situacion_fiscal: ese contribuyente ya tiene datos fiscales cargados.';
     end if;
     update public.contribuyentes set tipo = v_tipo, forma = coalesce(forma, v_forma),
@@ -352,8 +352,8 @@ select finperz_privado.parchear_funcion_428('finperz_privado.responder_negocio(j
     v_pendientes := v_pendientes || jsonb_build_array(jsonb_build_object('codigo', 'datos_fiscales', 'texto', 'Faltan tus datos fiscales'));
   end if;$q$, $q$  if v_condicion is null then
     v_pendientes := v_pendientes || jsonb_build_array(jsonb_build_object('codigo', 'datos_fiscales', 'texto', 'Faltan tus datos fiscales'));
-    v_avisos := v_avisos || jsonb_build_array(case when p_datos->>'datos_fiscales' = 'no_inscripto'
-      then 'Anotamos que todavía no estás inscripto. Podés seguir: registramos compras y ventas por el total. Cuando te inscribas, cargá tu condición y desde cuándo rige. Tu contador te puede orientar.'
+    v_avisos := v_avisos || jsonb_build_array(case (select situacion_fiscal from public.contribuyentes where id = v_contribuyente)
+      when 'no_inscripto' then 'Anotamos que todavía no estás inscripto. Podés seguir: registramos compras y ventas por el total. Cuando te inscribas, cargá tu condición y desde cuándo rige. Tu contador te puede orientar.'
       else 'Falta tu condición fiscal. Mientras tanto registramos por el total y sin cuentas de IVA. Completala cuando quieras.' end);
   end if;$q$]]);
 

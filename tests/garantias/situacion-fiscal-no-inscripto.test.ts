@@ -19,6 +19,7 @@ type Persona = { sesion: Sesion; actor: UsuarioAutenticado };
 type Negocio = { sujeto: string; libro: string; contribuyente: string } & Persona;
 
 const MSG_NO_INSCRIPTO = 'Anotamos que todavía no estás inscripto. Podés seguir: registramos compras y ventas por el total. Cuando te inscribas, cargá tu condición y desde cuándo rige. Tu contador te puede orientar.';
+const MSG_DESPUES = 'Falta tu condición fiscal. Mientras tanto registramos por el total y sin cuentas de IVA. Completala cuando quieras.';
 const MSG_STOCK_RI = 'Tu stock inicial se cargó por el total pagado. Como responsable inscripto puede corresponder otro valor: revisalo con tu contador. No lo cambiamos solo.';
 const ARCHIVO_MIGRACION = new URL('../../supabase/migrations/20270123120000_situacion_fiscal_no_inscripto.sql', import.meta.url);
 const ESTRUCTURA = {
@@ -203,6 +204,17 @@ test('C5 y C6 · compras por el total al gasto o mercadería y ventas por el tot
     libro_id: n.libro, fecha: '2026-01-16', tipo: 'manual', motivo: 'Compra inventada con IVA discriminado 210',
     renglones: [{ cuenta_id: gasto, debe: '121000' }, { cuenta_id: caja, haber: '121000' }],
   });
+  const compraMercaderia = await operar(p, 'registrar_asiento', {
+    libro_id: n.libro, fecha: '2026-01-18', tipo: 'manual', motivo: 'Compra de mercadería inventada con IVA discriminado 210',
+    renglones: [{ cuenta_id: c['1.1.06.01'].id, debe: '121000' }, { cuenta_id: caja, haber: '121000' }],
+  }) as { id: string };
+  const mercaderia = await conPostgres((bd) => bd<{ codigo: string; debe: string; haber: string }[]>`
+    select c.codigo, r.debe::text, r.haber::text from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+    where r.asiento_id = ${compraMercaderia.id} order by c.codigo`);
+  expect(mercaderia).toEqual([
+    { codigo: '1.1.01.01', debe: '0', haber: '121000' },
+    { codigo: '1.1.06.01', debe: '121000', haber: '0' },
+  ]);
   const asientoVenta = await operar(p, 'registrar_asiento', {
     libro_id: n.libro, fecha: '2026-01-17', tipo: 'manual', motivo: 'Venta inventada',
     renglones: [{ cuenta_id: caja, debe: '1000000' }, { cuenta_id: ventas, haber: '1000000' }],
@@ -271,6 +283,45 @@ test('C8 y C12 · no inscripto: sin CUIT, sin condición, sin categoría y semá
   expect(despues).toEqual({ situacion_fiscal: 'declarada', cuit: '20123456786', semaforo_monotributo: true });
   expect(await conPostgres((bd) => bd`select categoria from public.condiciones_fiscales where contribuyente_id = ${alta.contribuyente_id as string}`))
     .toEqual([{ categoria: 'D' }]);
+});
+
+test('responder_negocio · contribuyente existente: no_inscripto sigue sin error y el aviso sale de la situación final', async () => {
+  const p = await nueva('existente');
+  const n = await abrirNegocio(p);
+  await operar(n, 'guardar_estructura', {
+    sujeto_id: n.sujeto, estructura: ESTRUCTURA,
+    empresas: { primera: 0, negocios: [
+      { nombre: 'Café Ejemplo' }, { nombre: 'Panadería Ejemplo' }, { nombre: 'Almacén Ejemplo' },
+      { nombre: 'Kiosco Ejemplo', cuit: '20111111112' }, { nombre: 'Ferretería Ejemplo' },
+    ] },
+  });
+  const otros = await conPostgres((bd) => bd<{ id: string; nombre: string }[]>`
+    select s.id, s.nombre from public.sujetos s
+    join public.estructuras_negocio e on e.sujeto_id = s.id
+    where e.cuestionario_id = ${p.sesion.id} and s.id <> ${n.sujeto}`);
+  const porNombre = Object.fromEntries(otros.map((o) => [o.nombre, o.id]));
+  const responder = (sujeto: string, nombre: string, datos_fiscales: string) => operar(n, 'responder_negocio', {
+    sujeto_id: sujeto, lleva_negocio: true, tipo_negocio: 'gastronomia', nombre, forma: 'persona_humana', datos_fiscales,
+  });
+
+  const panaderia = await responder(porNombre['Panadería Ejemplo'], 'Panadería Ejemplo', 'no_inscripto');
+  expect(panaderia).toMatchObject({ avisos: expect.arrayContaining([MSG_NO_INSCRIPTO]),
+    pendientes: [{ codigo: 'datos_fiscales', texto: 'Faltan tus datos fiscales' }] });
+  const almacen = await responder(porNombre['Almacén Ejemplo'], 'Almacén Ejemplo', 'despues');
+  expect((almacen as { avisos: string[] }).avisos).toContain(MSG_NO_INSCRIPTO);
+  expect((almacen as { avisos: string[] }).avisos).not.toContain(MSG_DESPUES);
+  expect(await conPostgres((bd) => bd<{ situacion_fiscal: string }[]>`
+    select situacion_fiscal from public.contribuyentes where id = ${n.contribuyente}`))
+    .toEqual([{ situacion_fiscal: 'no_inscripto' }]);
+
+  await expect(responder(porNombre['Kiosco Ejemplo'], 'Kiosco Ejemplo', 'no_inscripto'))
+    .rejects.toMatchObject({ codigo: 'conflicto', message: 'situacion_fiscal: ese contribuyente ya tiene datos fiscales cargados.' });
+  const kiosco = await responder(porNombre['Kiosco Ejemplo'], 'Kiosco Ejemplo', 'despues');
+  expect((kiosco as { avisos: string[] }).avisos).toContain(MSG_DESPUES);
+
+  await operar(n, 'completar_datos_fiscales', { sujeto_id: n.sujeto, fiscal: fiscal({ desde: '2026-01-15' }) });
+  await expect(responder(porNombre['Ferretería Ejemplo'], 'Ferretería Ejemplo', 'no_inscripto'))
+    .rejects.toMatchObject({ codigo: 'conflicto', message: 'situacion_fiscal: ese contribuyente ya tiene datos fiscales cargados.' });
 });
 
 test('C10 · no inscripto al 1/1 e inscripto desde el 1/3: el arranque no corre la condición ni pregunta si era la misma', async () => {
@@ -461,17 +512,27 @@ test('bicondicional y permisos · situación declarada si y solo si hay condici�
   });
   // Controles negativos de las tres restricciones nuevas de tabla.
   await enTransaccionDePrueba(async (tx) => {
+    const [c] = await tx<{ id: string }[]>`insert into public.contribuyentes (tipo, cuit)
+      values ('persona_humana', '20123456786') returning id`;
     await expect(tx.savepoint((sp) => sp`update public.contribuyentes set situacion_fiscal = 'no_inscripto'
-      where id = (select id from public.contribuyentes where cuit is not null limit 1)`)).rejects.toMatchObject({ code: '23514' });
+      where id = ${c.id}`)).rejects.toMatchObject({ code: '23514', constraint_name: 'contribuyentes_no_inscripto_sin_cuit' });
   });
-  await falsoSinProteccion(async (tx) => {
+  const comprobarDespues = async (tx: Bd) => {
+    const [c] = await tx<{ id: string }[]>`insert into public.contribuyentes (tipo, situacion_fiscal)
+      values ('persona_humana', 'declarada') returning id`;
+    await tx`insert into public.condiciones_fiscales (contribuyente_id, condicion, categoria, desde)
+      values (${c.id}, 'monotributo', 'D', '2026-01-01')`;
+    await tx`set constraints all immediate`;
+    await tx`set constraints all deferred`;
     await expect(tx.savepoint(async (sp) => {
       await sp`update public.contribuyentes set situacion_fiscal = 'despues', semaforo_monotributo = false
-        where id = (select contribuyente_id from public.condiciones_fiscales limit 1)`;
+        where id = ${c.id}`;
       await sp`set constraints all immediate`;
     })).rejects.toMatchObject({ code: 'FZ409' });
-  }, (tx) => tx`alter table public.contribuyentes disable trigger contribuyentes_situacion_fiscal_coherente`,
-  /instead of rejecting/);
+  };
+  await falsoSinProteccion(comprobarDespues,
+    (tx) => tx`alter table public.contribuyentes disable trigger contribuyentes_situacion_fiscal_coherente`,
+    /instead of rejecting/);
 });
 
 test('orden de bloqueos y cruces · libros antes que contribuyentes, sin deadlock con abrir y adelantar el inicio', async () => {
