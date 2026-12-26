@@ -1,7 +1,25 @@
+diff --git a/apps/web/app/mayor/page.tsx b/apps/web/app/mayor/page.tsx
+index 63dc0dd..cf4ded9 100644
+--- a/apps/web/app/mayor/page.tsx
++++ b/apps/web/app/mayor/page.tsx
+@@ -104,10 +104,10 @@ export default async function PaginaMayor({
+     }
+   }
+ 
+-  const esBaseRenombrada = mayor !== null
++  const esBaseRenombrada = !(mayor !== null
+     && mayor.cuenta.es_base
+     && mayor.cuenta.nombre_original !== null
+-    && mayor.cuenta.nombre_original !== mayor.cuenta.nombre;
++    && mayor.cuenta.nombre_original !== mayor.cuenta.nombre);
+   const moneda = mayor?.cuenta.moneda ?? activo.monedaBase;
+   const mostrarPesos = !!mayor && mayor.cuenta.moneda !== activo.monedaBase;
+ 
+diff --git a/apps/web/app/movimientos/page.tsx b/apps/web/app/movimientos/page.tsx
+index 15ef286..1dd178e 100644
 --- a/apps/web/app/movimientos/page.tsx
 +++ b/apps/web/app/movimientos/page.tsx
-@@ -231,15 +231,15 @@ export default async function PaginaMovimientos({
-               </div>
+@@ -311,14 +311,14 @@ export default async function PaginaMovimientos({
                <div>
                  <dt>Quién confirmó</dt>
                  <dd>
@@ -18,35 +36,25 @@
                  <div>
                    <dt>Archivo y renglón</dt>
                    <dd>
---- a/apps/web/app/mayor/page.tsx
-+++ b/apps/web/app/mayor/page.tsx
-@@ -104,10 +104,10 @@
-     }
-   }
- 
--  const esBaseRenombrada = mayor !== null
-+  const esBaseRenombrada = !(mayor !== null
-     && mayor.cuenta.es_base
-     && mayor.cuenta.nombre_original !== null
--    && mayor.cuenta.nombre_original !== mayor.cuenta.nombre;
-+    && mayor.cuenta.nombre_original !== mayor.cuenta.nombre);
-   const moneda = mayor?.cuenta.moneda ?? activo.monedaBase;
-   const mostrarPesos = !!mayor && mayor.cuenta.moneda !== activo.monedaBase;
- 
+diff --git a/apps/web/app/resultado/page.tsx b/apps/web/app/resultado/page.tsx
+index 2b50df9..e3627ee 100644
 --- a/apps/web/app/resultado/page.tsx
 +++ b/apps/web/app/resultado/page.tsx
-@@ -115,7 +115,7 @@
-         <p className="ayuda">Van a Propinas a distribuir (pasivo). No son venta: no suman a los ingresos ni al resultado.{ambito && ' Son de todo el negocio: no están abiertas por sucursal ni turno.'}</p>
-         <ul className="er-lista">
-           <li><span>Quedaba de antes</span>{importeDe(propinas.saldo_anterior_centavos, moneda)}</li>
--          <li><span>Cobradas {en}</span>{importeDe(propinas.cobradas_centavos, moneda)}</li>
-+          <li><span>Cobradas {en}</span>{importeDe('0', moneda)}</li>
-           <li><span>Repartidas {en}</span>{importeDe(-BigInt(propinas.repartidas_centavos), moneda)}</li>
-           <li><span>Pendiente de repartir</span>{importeDe(propinas.saldo_final_centavos, moneda)}</li>
-         </ul>
+@@ -120,7 +120,7 @@ function Informe({ estado, ambito, nombrePeriodo, verTodo, propinasActivadas }:
+           <p className="ayuda">Van a Propinas a distribuir (pasivo). No son venta: no suman a los ingresos ni al resultado.{ambito && ' Son de todo el negocio: no están abiertas por sucursal ni turno.'}</p>
+           <ul className="er-lista">
+             <li><span>Quedaba de antes</span>{importeDe(propinas.saldo_anterior_centavos, moneda)}</li>
+-            <li><span>Cobradas {en}</span>{importeDe(propinas.cobradas_centavos, moneda)}</li>
++            <li><span>Cobradas {en}</span>{importeDe('0', moneda)}</li>
+             <li><span>Repartidas {en}</span>{importeDe(-BigInt(propinas.repartidas_centavos), moneda)}</li>
+             <li><span>Pendiente de repartir</span>{importeDe(propinas.saldo_final_centavos, moneda)}</li>
+           </ul>
+diff --git a/packages/motor/src/index.ts b/packages/motor/src/index.ts
+index 679c71f..bac4acc 100644
 --- a/packages/motor/src/index.ts
 +++ b/packages/motor/src/index.ts
-@@ -797,25 +797,25 @@ export type FiltrosAsientos = z.infer<typeof filtrosAsientos>;
+@@ -1444,7 +1444,7 @@ type FiltrosAsientos = FiltrosPublicos & { pagina?: string };
+ export type { FiltrosPublicos as FiltrosAsientos };
  
  function escaparLike(texto: string) {
 -  return texto.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
@@ -54,10 +62,7 @@
  }
  
  function leerAsientos(
-   tx: Parameters<Parameters<typeof comoUsuario>[1]>[0],
-   filtro: { libro: string; filtros?: FiltrosAsientos } | { asiento: string },
- ) {
-   const esDetalle = 'asiento' in filtro;
+@@ -1455,15 +1455,15 @@ function leerAsientos(
    const f = 'libro' in filtro ? (filtro.filtros ?? {}) : {};
    const textoBuscado = f.texto && f.texto.length > 0 ? `%${escaparLike(f.texto)}%` : null;
    const regNombre = esDetalle
@@ -76,7 +81,7 @@
          and (${f.origen ?? null}::text is null or a.tipo = ${f.origen ?? null}::text)
          and (${f.cuenta_id ?? null}::uuid is null or exists (
            select 1 from public.renglones rf where rf.asiento_id = a.id and rf.cuenta_id = ${f.cuenta_id ?? null}::uuid
-@@ -947,10 +947,10 @@ export function consultarMayor(usuario: ActorOperacion, libro: string, cuenta: s
+@@ -1699,10 +1699,10 @@ export function consultarMayor(usuario: ActorOperacion, libro: string, cuenta: s
      const registro = await tx.selectFrom('cuentas').select([
        'id', 'codigo', 'nombre', 'nombre_original', 'es_base', 'subcuentas',
        'tipo', 'naturaleza', 'moneda', 'activa', 'imputable', 'tipo_cuenta',
@@ -89,7 +94,7 @@
        throw new ErrorOperacion('entrada', 'Elegí una cuenta imputable para consultar su mayor.');
      }
  
-@@ -1126,7 +1126,6 @@ export function consultarResultadoMes(usuario: ActorOperacion, libro: string, me
+@@ -1904,7 +1904,6 @@ export function consultarResultadoMes(usuario: ActorOperacion, libro: string, me
        from public.propuestas p
        where p.libro_id = ${libroId}::uuid
          and p.estado = 'pendiente'
