@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./mcp": "./src/mcp.ts",
-    "./mapa-cobro": "./src/mapa-cobro.ts"
+    "./mapa-cobro": "./src/mapa-cobro.ts",
+    "./detalle-descalce": "./src/detalle-descalce.ts"
   },
   "dependencies": {
     "@finperz/db": "workspace:*",

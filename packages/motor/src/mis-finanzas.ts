@@ -1037,3 +1037,5 @@ export async function listarNegociosPersonalesParaChat(
     return rows.map((r) => r.nombre);
   });
 }
+
+export { notaDescalce, verificarDetalleDescalce, type CuentaDescalce, type DetalleDescalce } from './detalle-descalce';
