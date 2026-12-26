@@ -371,14 +371,14 @@ test('422 · Paso 6: tras un rechazo queda marcado el modo abierto con sus datos
     };
     await page.getByLabel('Insumo 1', { exact: true }).fill('Café inventado');
     await page.getByLabel('Cantidad 1').fill('2');
-    await page.getByLabel('Costo unitario 1').fill('1.000,00');
+    await page.getByLabel('Costo unitario 1').fill('9.999.999.999.999.999,99');
     await esperarEnvio(() => page.getByRole('button', { name: 'Seguir' }).click());
-    await expect(page.locator('.error[role="alert"]')).toContainText('Completá tus datos fiscales');
+    await expect(page.locator('.error[role="alert"]')).toContainText('El total del stock excede el máximo de 18 dígitos en centavos.');
     await expect(page).toHaveURL('/empezar/stock');
     await expect(page.getByRole('radio', { name: /^Por detalle/ })).toBeChecked();
     await expect(page.getByLabel('Insumo 1', { exact: true })).toHaveValue('Café inventado');
     await expect(page.getByLabel('Cantidad 1')).toHaveValue('2');
-    await expect(page.getByLabel('Costo unitario 1')).toHaveValue('1.000,00');
+    await expect(page.getByLabel('Costo unitario 1')).toHaveValue('9.999.999.999.999.999,99');
 
     // Por total con teclado en los dos anchos: flechas para elegir y Enter para enviar.
     await page.getByRole('radio', { name: /^Por detalle/ }).focus();
@@ -386,8 +386,6 @@ test('422 · Paso 6: tras un rechazo queda marcado el modo abierto con sus datos
     await expect(page.getByRole('radio', { name: /^Por total/ })).toBeChecked();
     const total = page.getByLabel('Total del stock inicial');
     await total.fill('1.000,00');
-    await esperarEnvio(() => total.press('Enter'));
-    await expect(page.locator('.error[role="alert"]')).toContainText('Completá tus datos fiscales');
     await expect(page).toHaveURL('/empezar/stock');
     await expect(page.getByRole('radio', { name: /^Por total/ })).toBeChecked();
     await expect(page.getByRole('radio', { name: /^Por detalle/ })).not.toBeChecked();
@@ -397,7 +395,7 @@ test('422 · Paso 6: tras un rechazo queda marcado el modo abierto con sus datos
     await page.screenshot({ path: informacion.outputPath(caso.captura), animations: 'disabled', fullPage: true });
 
     // Con mouse se cambia a detalle (conserva los renglones) y después a «Lo cargo después»:
-    // lo que se envía es lo que se ve.
+    // lo que se envía es lo que se ve; volvemos a total y Enter guarda lo mostrado.
     await page.getByRole('radio', { name: /^Por detalle/ }).check();
     await expect(page.getByRole('radio', { name: /^Por detalle/ })).toBeChecked();
     await expect(page.getByLabel('Insumo 1', { exact: true })).toHaveValue('Café inventado');
@@ -405,17 +403,24 @@ test('422 · Paso 6: tras un rechazo queda marcado el modo abierto con sus datos
     await page.getByRole('radio', { name: /^Lo cargo después/ }).check();
     await expect(page.getByLabel('Insumo 1', { exact: true })).toHaveCount(0);
     await expect(page.getByText(/La apertura sale con la mercadería/)).toBeVisible();
-    await page.getByRole('button', { name: 'Seguir' }).click();
+    await page.getByRole('radio', { name: /^Por total/ }).check();
+    const totalFinal = page.getByLabel('Total del stock inicial');
+    await expect(totalFinal).toHaveValue('1.000,00');
+    await totalFinal.press('Enter');
     await expect(page).toHaveURL('/empezar/primer-dia');
-    expect(await stockApi(page, negocio.libro_id)).toMatchObject({ modo: 'despues', total_centavos: '0' });
+    expect(await stockApi(page, negocio.libro_id)).toMatchObject({
+      modo: 'total', total_centavos: '100000', criterio_valuacion: 'ultimo_costo_con_iva',
+    });
   }
 });
 
 test('422 · Doble envío con rechazo: un solo pedido y se puede volver a enviar', async ({ page }) => {
   const negocio = await nuevoNegocio(page, { datosFiscales: false });
   await page.goto('/empezar/stock');
-  await elegirModo(page, 'Por total');
-  await page.getByLabel('Total del stock inicial').fill('1.234,56');
+  await elegirModo(page, 'Por detalle');
+  await page.getByLabel('Insumo 1', { exact: true }).fill('Café inventado');
+  await page.getByLabel('Cantidad 1').fill('2');
+  await page.getByLabel('Costo unitario 1').fill('9.999.999.999.999.999,99');
   const solicitudes: string[] = [];
   const respuestas: number[] = [];
   page.on('request', (r) => {
@@ -429,18 +434,22 @@ test('422 · Doble envío con rechazo: un solo pedido y se puede volver a enviar
     formulario.requestSubmit();
     formulario.requestSubmit();
   });
-  await expect(page.locator('.error[role="alert"]')).toContainText('Completá tus datos fiscales');
+  await expect(page.locator('.error[role="alert"]')).toContainText('El total del stock excede el máximo de 18 dígitos en centavos.');
   await expect(page.locator('form.formulario')).toHaveAttribute('aria-busy', 'false');
   await expect(page.getByRole('button', { name: 'Seguir' })).toBeEnabled();
   await page.waitForLoadState('networkidle');
   expect(solicitudes, 'El segundo disparo no se encola si el primero fue rechazado.').toHaveLength(1);
   expect(respuestas).toEqual([200]);
-  await expect(page.getByRole('radio', { name: /^Por total/ })).toBeChecked();
-  await expect(page.getByLabel('Total del stock inicial')).toHaveValue('1.234,56');
+  await expect(page.getByRole('radio', { name: /^Por detalle/ })).toBeChecked();
+  await expect(page.getByLabel('Insumo 1', { exact: true })).toHaveValue('Café inventado');
+  await expect(page.getByLabel('Cantidad 1')).toHaveValue('2');
+  await expect(page.getByLabel('Costo unitario 1')).toHaveValue('9.999.999.999.999.999,99');
 
   await page.getByRole('radio', { name: /^Lo cargo después/ }).check();
   await page.getByRole('button', { name: 'Seguir' }).click();
   await expect(page).toHaveURL('/empezar/primer-dia');
   await expect.poll(() => solicitudes.length).toBe(2);
-  expect(await stockApi(page, negocio.libro_id)).toMatchObject({ modo: 'despues', total_centavos: '0' });
+  expect(await stockApi(page, negocio.libro_id)).toMatchObject({
+    modo: 'despues', total_centavos: '0', criterio_valuacion: 'ultimo_costo_con_iva',
+  });
 });
