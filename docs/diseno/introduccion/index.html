@@ -45,7 +45,7 @@
     <button type="button" data-ir="1">1 · Quién sos</button>
     <button type="button" data-ir="2">2 · Tu empresa</button>
     <button type="button" data-ir="3">3 · Cómo cobrás, sin marcar</button>
-    <button type="button" data-ir="4">4 · Mercado Pago y sus preguntas</button>
+    <button type="button" data-ir="4">4 · Mercado Pago y su pregunta</button>
     <button type="button" data-ir="5">5 · Bancos y «Otro banco»</button>
     <button type="button" data-ir="6">6 · Propinas</button>
     <button type="button" data-ir="7">7 · Resumen de lo que se activa</button>
@@ -90,24 +90,30 @@
             </header>
             <form class="form-intro" data-form="1" novalidate>
               <div class="campo">
-                <label for="nombre-1">Nombre y apellido</label>
-                <input id="nombre-1" type="text" maxlength="80" autocomplete="given-name" placeholder="Ej.: Cristina Ejemplo">
+                <label for="nombre-1">Nombre y apellido <span class="marca-obligatorio">Obligatorio</span></label>
+                <input id="nombre-1" type="text" maxlength="80" autocomplete="name" placeholder="Ej.: Cristina Ejemplo" required>
               </div>
               <label class="checkline" for="personal-1">
                 <input id="personal-1" type="checkbox" data-personal="1">
-                <span><strong>También quiero llevar mis finanzas personales en un libro aparte</strong><small>Al marcarlo se activa tu plan de cuentas personal. No se mezcla con las cuentas de tu empresa.</small></span>
+                <span><strong>También quiero llevar mis finanzas personales en un libro aparte</strong><small>Al marcarlo te preguntamos qué usás en lo personal. No se mezcla con las cuentas de tu empresa.</small></span>
               </label>
               <div class="personal-plan" data-plan-personal="1" hidden>
-                <span>Se activa tu plan personal:</span>
-                <span class="chips"><span class="chip">Caja</span><span class="chip">Banco</span><span class="chip">Billetera</span><span class="chip">Tarjeta de crédito</span></span>
+                <fieldset class="campo">
+                  <legend class="leyenda">¿Qué usás en lo personal?</legend>
+                  <div class="opciones opciones--personal">
+                    <label class="opcion"><input type="checkbox" name="personal-cuenta-1" value="efectivo"><span class="caja"><strong>Efectivo</strong><small>La plata que tenés a mano.</small></span></label>
+                    <label class="opcion"><input type="checkbox" name="personal-cuenta-1" value="bancos"><span class="caja"><strong>Bancos y billeteras</strong><small>Cuentas bancarias y billeteras virtuales.</small></span></label>
+                    <label class="opcion"><input type="checkbox" name="personal-cuenta-1" value="tarjetas"><span class="caja"><strong>Tarjetas de crédito</strong><small>Es una deuda, no un lugar donde tenés plata.</small></span></label>
+                  </div>
+                </fieldset>
+                <p class="ayuda">Se activan solo las cuentas que marques. Nada viene elegido de antes.</p>
               </div>
               <p class="ayuda">Persona y empresa son unidades separadas. Si marcás la casilla, cada una tiene su propio plan de cuentas.</p>
               <div class="acciones">
                 <div class="acciones-sec">
                   <button type="button" class="boton boton--secundario" disabled>Volver</button>
-                  <button type="button" class="boton boton--texto" data-ir="2">Saltear</button>
                 </div>
-                <button type="button" class="boton boton--fuego" data-ir="2">Seguir</button>
+                <button type="button" class="boton boton--fuego" data-ir="2" disabled>Seguir</button>
               </div>
             </form>
           </div>
@@ -146,36 +152,50 @@
               <p class="bajada">Con esto activamos el plan de cuentas del negocio, aparte de tu libro personal. Después podés ajustarlo si cambia tu situación.</p>
             </header>
             <form class="form-intro" data-form="2" novalidate>
-              <div class="campo">
-                <label for="empresa-2">Nombre de la empresa</label>
-                <input id="empresa-2" type="text" maxlength="160" autocomplete="organization" placeholder="Ej.: Café Ejemplo">
+              <label class="checkline" for="solo-personal-2">
+                <input id="solo-personal-2" type="checkbox" data-solo-personal="2">
+                <span><strong>Por ahora, solo mis finanzas personales</strong><small>No cargás empresa: se saltean cobros, bancos y propinas. El resumen muestra solo tu libro personal.</small></span>
+              </label>
+              <p class="aviso" data-solo-personal-aviso="2" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg><span><strong>Elegiste solo tus finanzas personales.</strong> Si más adelante sumás una empresa, la podés crear desde el selector.</span></p>
+              <div class="empresa-campos" data-empresa-campos="2">
+                <div class="campo" data-paso-empresa="nombre">
+                  <label for="empresa-2">Nombre de la empresa <span class="marca-obligatorio">Obligatorio</span></label>
+                  <input id="empresa-2" type="text" maxlength="160" autocomplete="organization" placeholder="Ej.: Café Ejemplo" required>
+                </div>
+                <fieldset class="campo" data-paso-empresa="origen" hidden>
+                  <legend class="leyenda">¿A nombre de quién está?</legend>
+                  <div class="opciones">
+                    <label class="opcion"><input type="radio" name="origen-2" value="persona"><span class="caja"><strong>Una persona</strong><small>Persona humana, a tu nombre.</small></span></label>
+                    <label class="opcion"><input type="radio" name="origen-2" value="sociedad"><span class="caja"><strong>Una sociedad</strong><small>SAS, SRL, SA o sociedad de hecho.</small></span></label>
+                  </div>
+                </fieldset>
+                <fieldset class="campo" data-paso-empresa="tipo" hidden>
+                  <legend class="leyenda">¿Qué tipo de negocio es?</legend>
+                  <div class="opciones">
+                    <label class="opcion"><input type="radio" name="tipo-2" value="gastronomia"><span class="caja"><strong>Gastronomía</strong><small>Café, bar, restaurante, panadería.</small></span></label>
+                    <label class="opcion"><input type="radio" name="tipo-2" value="comercio"><span class="caja"><strong>Comercio</strong><small>Vendés productos.</small></span></label>
+                    <label class="opcion"><input type="radio" name="tipo-2" value="servicios"><span class="caja"><strong>Servicios</strong><small>Vendés horas o trabajos.</small></span></label>
+                    <label class="opcion"><input type="radio" name="tipo-2" value="otro"><span class="caja"><strong>Otro</strong><small>Lo adaptamos a tu actividad.</small></span></label>
+                  </div>
+                </fieldset>
+                <fieldset class="campo" data-paso-empresa="fiscal" hidden>
+                  <legend class="leyenda">¿Cómo facturás?</legend>
+                  <div class="opciones">
+                    <label class="opcion" data-opcion-monotributo="2"><input type="radio" name="fiscal-2" value="monotributo"><span class="caja"><strong>Monotributo</strong><small>Sin cuentas de IVA.</small></span></label>
+                    <label class="opcion"><input type="radio" name="fiscal-2" value="responsable_inscripto"><span class="caja"><strong>Responsable inscripto</strong><small>Las cuentas de IVA llegan más adelante.</small></span></label>
+                    <label class="opcion"><input type="radio" name="fiscal-2" value="exento"><span class="caja"><strong>Exento</strong><small>Exento de IVA: sin cuentas de IVA.</small></span></label>
+                    <label class="opcion"><input type="radio" name="fiscal-2" value="despues"><span class="caja"><strong>Lo vemos después</strong><small>Sin cuentas de IVA por ahora. La condición se pide antes del primer día.</small></span></label>
+                  </div>
+                  <p class="ayuda" data-fiscal-sociedad-nota="2" hidden>Una sociedad no puede ser monotributista.</p>
+                </fieldset>
+                <p class="aviso" data-empresa-aviso="2" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg><span><strong>La app recomienda, no obliga.</strong> Monotributo y Exento no crean cuentas de IVA; con Responsable inscripto las cuentas de IVA llegan más adelante. Si lo dejás pendiente, las cuentas de IVA quedan apagadas y la condición se pide antes de cargar el primer día.</span></p>
+                <p class="plan-avance" data-plan-empresa="2" hidden>Elegí una opción y te mostramos el plan de cuentas que se activa.</p>
               </div>
-              <fieldset class="campo">
-                <legend class="leyenda">¿Qué tipo de negocio es?</legend>
-                <div class="opciones">
-                  <label class="opcion"><input type="radio" name="tipo-2" value="gastronomia"><span class="caja"><strong>Gastronomía</strong><small>Café, bar, restaurante, panadería.</small></span></label>
-                  <label class="opcion"><input type="radio" name="tipo-2" value="comercio"><span class="caja"><strong>Comercio</strong><small>Vendés productos.</small></span></label>
-                  <label class="opcion"><input type="radio" name="tipo-2" value="servicios"><span class="caja"><strong>Servicios</strong><small>Vendés horas o trabajos.</small></span></label>
-                  <label class="opcion"><input type="radio" name="tipo-2" value="otro"><span class="caja"><strong>Otro</strong><small>Lo adaptamos a tu actividad.</small></span></label>
-                </div>
-              </fieldset>
-              <fieldset class="campo">
-                <legend class="leyenda">¿Cómo facturás?</legend>
-                <div class="opciones">
-                  <label class="opcion"><input type="radio" name="fiscal-2" value="monotributo"><span class="caja"><strong>Monotributo</strong><small>Sin cuentas de IVA.</small></span></label>
-                  <label class="opcion"><input type="radio" name="fiscal-2" value="responsable_inscripto"><span class="caja"><strong>Responsable inscripto</strong><small>Paga IVA.</small></span></label>
-                  <label class="opcion"><input type="radio" name="fiscal-2" value="exento"><span class="caja"><strong>Exento</strong><small>No paga IVA.</small></span></label>
-                  <label class="opcion"><input type="radio" name="fiscal-2" value="despues"><span class="caja"><strong>Lo vemos después</strong><small>Podés ajustarlo más adelante.</small></span></label>
-                </div>
-              </fieldset>
-              <p class="aviso"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg><span><strong>La app recomienda, no obliga.</strong> Si elegís Monotributo no se crean cuentas de IVA; si tu situación cambia, el plan se puede ajustar.</span></p>
-              <p class="plan-avance" data-plan-empresa="2">Elegí una opción y te mostramos el plan de cuentas que se activa.</p>
               <div class="acciones">
                 <div class="acciones-sec">
                   <button type="button" class="boton boton--secundario" data-ir="1">Volver</button>
-                  <button type="button" class="boton boton--texto" data-ir="3">Saltear</button>
                 </div>
-                <button type="button" class="boton boton--fuego" data-ir="3">Seguir</button>
+                <button type="button" class="boton boton--fuego" data-ir="3" disabled>Seguir</button>
               </div>
             </form>
           </div>
@@ -235,37 +255,32 @@
                   <label class="opcion"><input type="checkbox" name="delivery-3" value="uber-eats"><span class="caja caja-con-logo"><span class="logo-iniciales" aria-hidden="true">UE</span><span><strong>Uber Eats</strong></span></span></label>
                 </div>
               </fieldset>
+              <fieldset class="campo">
+                <legend class="leyenda">¿Usás un sistema para registrar las ventas?</legend>
+                <div class="opciones">
+                  <label class="opcion"><input type="radio" name="sistema-3" value="fudo"><span class="caja"><strong>Fudo</strong><small>Importamos ventas, gastos y movimientos de caja.</small></span></label>
+                  <label class="opcion"><input type="radio" name="sistema-3" value="cucina"><span class="caja"><strong>Cucina</strong><small>Lo anotamos. Por ahora cargás las ventas a mano.</small></span></label>
+                  <label class="opcion"><input type="radio" name="sistema-3" value="maxirest"><span class="caja"><strong>Maxirest</strong><small>Lo anotamos. Por ahora cargás las ventas a mano.</small></span></label>
+                  <label class="opcion"><input type="radio" name="sistema-3" value="otro"><span class="caja"><strong>Otro</strong><small>Cargás las ventas a mano o con una planilla.</small></span></label>
+                  <label class="opcion"><input type="radio" name="sistema-3" value="ninguno"><span class="caja"><strong>Ninguno</strong><small>Cargás las ventas a mano.</small></span></label>
+                </div>
+              </fieldset>
               <div class="bloque-mp" data-mp-bloque="3" hidden>
                 <div class="mp-cab">
-                  <h3>Preguntas de Mercado Pago</h3>
-                  <p>Aparecen solo porque marcaste Mercado Pago.</p>
+                  <h3>Pregunta de Mercado Pago</h3>
+                  <p>Aparece solo porque marcaste Mercado Pago. La misma respuesta vale para QR, Point y Delivery.</p>
                 </div>
-                <div class="subtabs" role="tablist" aria-label="Preguntas de Mercado Pago">
-                  <button type="button" class="subtab" role="tab" id="mp3-tab-1" aria-selected="true" aria-controls="mp3-panel-1" data-sub="mp3-1">1 · ¿Dónde cae la plata?</button>
-                  <button type="button" class="subtab" role="tab" id="mp3-tab-2" aria-selected="false" aria-controls="mp3-panel-2" data-sub="mp3-2">2 · ¿Cada cuánto la pasás?</button>
+                <h4 class="pregunta-chica">¿Dónde cae la plata de Mercado Pago?</h4>
+                <div class="opciones">
+                  <label class="opcion"><input type="radio" name="mp-destino-3" value="billetera"><span class="caja"><strong>En la billetera de Mercado Pago</strong><small>Queda disponible para usarla o pasarla a tu banco.</small></span></label>
+                  <label class="opcion"><input type="radio" name="mp-destino-3" value="banco"><span class="caja"><strong>Directo en un banco</strong><small>Elegís la cuenta bancaria más adelante. Solo se activa la cuenta a acreditar, sin billetera.</small></span></label>
                 </div>
-                <div class="subpregunta" id="mp3-panel-1" role="tabpanel" aria-labelledby="mp3-tab-1" data-sub-panel="mp3-1">
-                  <h4 class="pregunta-chica">¿Dónde cae la plata de Mercado Pago?</h4>
-                  <div class="opciones">
-                    <label class="opcion"><input type="radio" name="mp-destino-3" value="billetera"><span class="caja"><strong>En la billetera de Mercado Pago</strong><small>Queda disponible para usarla o pasarla a tu banco.</small></span></label>
-                    <label class="opcion"><input type="radio" name="mp-destino-3" value="banco"><span class="caja"><strong>Directo en un banco</strong><small>Elegís la cuenta bancaria más adelante.</small></span></label>
-                  </div>
-                </div>
-                <div class="subpregunta" id="mp3-panel-2" role="tabpanel" aria-labelledby="mp3-tab-2" data-sub-panel="mp3-2" hidden>
-                  <h4 class="pregunta-chica">¿Cada cuánto pasás lo cobrado a tu cuenta?</h4>
-                  <div class="opciones">
-                    <label class="opcion"><input type="radio" name="mp-frecuencia-3" value="diario"><span class="caja"><strong>Todos los días</strong></span></label>
-                    <label class="opcion"><input type="radio" name="mp-frecuencia-3" value="semanal"><span class="caja"><strong>Una vez por semana</strong></span></label>
-                    <label class="opcion"><input type="radio" name="mp-frecuencia-3" value="cuando-hace-falta"><span class="caja"><strong>Cuando hace falta</strong></span></label>
-                    <label class="opcion"><input type="radio" name="mp-frecuencia-3" value="no-paso"><span class="caja"><strong>No lo paso</strong></span></label>
-                  </div>
-                </div>
-                <p class="mp-nota">Si desmarcás Mercado Pago, estas preguntas desaparecen y su bloque no se activa.</p>
+                <p class="mp-nota">Si desmarcás Mercado Pago, esta pregunta desaparece y su bloque no se activa.</p>
               </div>
               <div class="acciones">
                 <div class="acciones-sec">
                   <button type="button" class="boton boton--secundario" data-ir="2">Volver</button>
-                  <button type="button" class="boton boton--texto" data-ir="5">Saltear</button>
+                  <button type="button" class="boton boton--texto" data-ir="5" data-saltear="3">Saltear</button>
                 </div>
                 <button type="button" class="boton boton--fuego" data-ir="4">Seguir</button>
               </div>
@@ -297,13 +312,13 @@
                 <li class="rail-paso futuro"><span class="rail-paso-num">6</span><span class="rail-paso-txt"><span class="rail-paso-titulo">Resumen</span></span></li>
               </ol>
             </div>
-            <p class="rail-aviso">Solo porque marcaste Mercado Pago aparecen sus preguntas. Se responden de a una y se pueden deshacer desmarcándolo.</p>
+            <p class="rail-aviso">Solo porque marcaste Mercado Pago aparece su pregunta. La misma respuesta vale para QR, Point y Delivery y se puede deshacer desmarcándolo.</p>
           </aside>
           <div class="pregunta-panel">
             <header class="pregunta-cab">
               <p class="migaja">Paso 3 de 6 · Cómo cobrás · con Mercado Pago marcado</p>
               <h2 class="pregunta-titulo" id="t-4">¿Cómo cobrás?</h2>
-              <p class="bajada">Mercado Pago está marcado: aparecieron sus preguntas. El resto sigue sin marcar y podés cambiar todo antes de seguir.</p>
+              <p class="bajada">Marcaste Mercado Pago: contanos dónde cae la plata.</p>
             </header>
             <form class="form-intro" data-form="4" novalidate>
               <fieldset class="campo">
@@ -327,37 +342,32 @@
                   <label class="opcion"><input type="checkbox" name="delivery-4" value="uber-eats"><span class="caja caja-con-logo"><span class="logo-iniciales" aria-hidden="true">UE</span><span><strong>Uber Eats</strong></span></span></label>
                 </div>
               </fieldset>
+              <fieldset class="campo">
+                <legend class="leyenda">¿Usás un sistema para registrar las ventas?</legend>
+                <div class="opciones">
+                  <label class="opcion"><input type="radio" name="sistema-4" value="fudo" checked><span class="caja"><strong>Fudo</strong><small>Importamos ventas, gastos y movimientos de caja.</small></span></label>
+                  <label class="opcion"><input type="radio" name="sistema-4" value="cucina"><span class="caja"><strong>Cucina</strong><small>Lo anotamos. Por ahora cargás las ventas a mano.</small></span></label>
+                  <label class="opcion"><input type="radio" name="sistema-4" value="maxirest"><span class="caja"><strong>Maxirest</strong><small>Lo anotamos. Por ahora cargás las ventas a mano.</small></span></label>
+                  <label class="opcion"><input type="radio" name="sistema-4" value="otro"><span class="caja"><strong>Otro</strong><small>Cargás las ventas a mano o con una planilla.</small></span></label>
+                  <label class="opcion"><input type="radio" name="sistema-4" value="ninguno"><span class="caja"><strong>Ninguno</strong><small>Cargás las ventas a mano.</small></span></label>
+                </div>
+              </fieldset>
               <div class="bloque-mp" data-mp-bloque="4">
                 <div class="mp-cab">
-                  <h3>Preguntas de Mercado Pago</h3>
-                  <p>Solo aparecen porque marcaste Mercado Pago. Se responden de a una.</p>
+                  <h3>Pregunta de Mercado Pago</h3>
+                  <p>Solo aparece porque marcaste Mercado Pago. La misma respuesta vale para QR, Point y Delivery.</p>
                 </div>
-                <div class="subtabs" role="tablist" aria-label="Preguntas de Mercado Pago">
-                  <button type="button" class="subtab" role="tab" id="mp4-tab-1" aria-selected="true" aria-controls="mp4-panel-1" data-sub="mp4-1">1 · ¿Dónde cae la plata?</button>
-                  <button type="button" class="subtab" role="tab" id="mp4-tab-2" aria-selected="false" aria-controls="mp4-panel-2" data-sub="mp4-2">2 · ¿Cada cuánto la pasás?</button>
+                <h4 class="pregunta-chica">¿Dónde cae la plata de Mercado Pago?</h4>
+                <div class="opciones">
+                  <label class="opcion"><input type="radio" name="mp-destino-4" value="billetera" checked><span class="caja"><strong>En la billetera de Mercado Pago</strong><small>Queda disponible para usarla o pasarla a tu banco.</small></span></label>
+                  <label class="opcion"><input type="radio" name="mp-destino-4" value="banco"><span class="caja"><strong>Directo en un banco</strong><small>Elegís la cuenta bancaria más adelante. Solo se activa la cuenta a acreditar, sin billetera.</small></span></label>
                 </div>
-                <div class="subpregunta" id="mp4-panel-1" role="tabpanel" aria-labelledby="mp4-tab-1" data-sub-panel="mp4-1">
-                  <h4 class="pregunta-chica">¿Dónde cae la plata de Mercado Pago?</h4>
-                  <div class="opciones">
-                    <label class="opcion"><input type="radio" name="mp-destino-4" value="billetera"><span class="caja"><strong>En la billetera de Mercado Pago</strong><small>Queda disponible para usarla o pasarla a tu banco.</small></span></label>
-                    <label class="opcion"><input type="radio" name="mp-destino-4" value="banco"><span class="caja"><strong>Directo en un banco</strong><small>Elegís la cuenta bancaria más adelante.</small></span></label>
-                  </div>
-                </div>
-                <div class="subpregunta" id="mp4-panel-2" role="tabpanel" aria-labelledby="mp4-tab-2" data-sub-panel="mp4-2" hidden>
-                  <h4 class="pregunta-chica">¿Cada cuánto pasás lo cobrado a tu cuenta?</h4>
-                  <div class="opciones">
-                    <label class="opcion"><input type="radio" name="mp-frecuencia-4" value="diario"><span class="caja"><strong>Todos los días</strong></span></label>
-                    <label class="opcion"><input type="radio" name="mp-frecuencia-4" value="semanal"><span class="caja"><strong>Una vez por semana</strong></span></label>
-                    <label class="opcion"><input type="radio" name="mp-frecuencia-4" value="cuando-hace-falta"><span class="caja"><strong>Cuando hace falta</strong></span></label>
-                    <label class="opcion"><input type="radio" name="mp-frecuencia-4" value="no-paso"><span class="caja"><strong>No lo paso</strong></span></label>
-                  </div>
-                </div>
-                <p class="mp-nota">Si desmarcás Mercado Pago, estas preguntas desaparecen y su bloque no se activa.</p>
+                <p class="mp-nota">Si desmarcás Mercado Pago, esta pregunta desaparece y su bloque no se activa.</p>
               </div>
               <div class="acciones">
                 <div class="acciones-sec">
                   <button type="button" class="boton boton--secundario" data-ir="3">Volver</button>
-                  <button type="button" class="boton boton--texto" data-ir="5">Saltear</button>
+                  <button type="button" class="boton boton--texto" data-ir="5" data-saltear="4">Saltear</button>
                 </div>
                 <button type="button" class="boton boton--fuego" data-ir="5">Seguir</button>
               </div>
@@ -417,14 +427,14 @@
               <div class="campo-otro-banco" data-otro-campo="5">
                 <div class="campo">
                   <label for="otro-banco-5">Nombre del otro banco</label>
-                  <input id="otro-banco-5" type="text" maxlength="80" value="Banco Ejemplo">
+                  <input id="otro-banco-5" type="text" maxlength="80" placeholder="Ej.: Banco Ejemplo">
                   <p class="ayuda">Sin importador previsto por ahora. Se activa igual: sus movimientos se cargan a mano o con una planilla.</p>
                 </div>
               </div>
               <div class="acciones">
                 <div class="acciones-sec">
                   <button type="button" class="boton boton--secundario" data-ir="4">Volver</button>
-                  <button type="button" class="boton boton--texto" data-ir="6">Saltear</button>
+                  <button type="button" class="boton boton--texto" data-ir="6" data-saltear="5">Saltear</button>
                 </div>
                 <button type="button" class="boton boton--fuego" data-ir="6">Seguir</button>
               </div>
@@ -456,20 +466,20 @@
                 <li class="rail-paso futuro"><span class="rail-paso-num">6</span><span class="rail-paso-txt"><span class="rail-paso-titulo">Resumen</span></span></li>
               </ol>
             </div>
-            <p class="rail-aviso">Cuatro preguntas simples, una por vez. Las respuestas de ejemplo del resumen no vienen marcadas acá.</p>
+            <p class="rail-aviso">Cuatro preguntas simples, una por vez. Las preguntas que todavía no corresponden no se muestran y nada viene marcado de entrada.</p>
           </aside>
           <div class="pregunta-panel">
             <header class="pregunta-cab">
               <p class="migaja">Paso 5 de 6 · Propinas</p>
               <h2 class="pregunta-titulo" id="t-6">Propinas</h2>
-              <p class="bajada">Te preguntamos lo justo para activar las cuentas y los avisos de propinas. Nada viene marcado de entrada: si no recibís, salteás el resto.</p>
+              <p class="bajada">Te preguntamos lo justo para activar las cuentas y los avisos de propinas. Nada viene marcado de entrada: si no recibís, elegí «No, por ahora no».</p>
             </header>
             <form class="form-intro propinas-intro" data-form="6" novalidate>
               <div class="subtabs" role="tablist" aria-label="Preguntas de propinas">
-                <button type="button" class="subtab" role="tab" id="prop6-tab-1" aria-selected="true" aria-controls="prop6-panel-1" data-sub="prop6-1">1 · ¿Recibís?</button>
-                <button type="button" class="subtab" role="tab" id="prop6-tab-2" aria-selected="false" aria-controls="prop6-panel-2" data-sub="prop6-2">2 · ¿Por qué medio?</button>
-                <button type="button" class="subtab" role="tab" id="prop6-tab-3" aria-selected="false" aria-controls="prop6-panel-3" data-sub="prop6-3">3 · ¿En efectivo?</button>
-                <button type="button" class="subtab" role="tab" id="prop6-tab-4" aria-selected="false" aria-controls="prop6-panel-4" data-sub="prop6-4">4 · ¿Pasan por la caja?</button>
+                <button type="button" class="subtab" role="tab" id="prop6-tab-1" aria-selected="true" aria-controls="prop6-panel-1" data-sub="prop6-1" tabindex="0">1 · ¿Recibís?</button>
+                <button type="button" class="subtab" role="tab" id="prop6-tab-2" aria-selected="false" aria-controls="prop6-panel-2" data-sub="prop6-2" tabindex="-1" hidden>2 · ¿Por qué medio?</button>
+                <button type="button" class="subtab" role="tab" id="prop6-tab-3" aria-selected="false" aria-controls="prop6-panel-3" data-sub="prop6-3" tabindex="-1" hidden>3 · ¿En efectivo?</button>
+                <button type="button" class="subtab" role="tab" id="prop6-tab-4" aria-selected="false" aria-controls="prop6-panel-4" data-sub="prop6-4" tabindex="-1" hidden>4 · ¿Pasan por la caja?</button>
               </div>
               <div class="subpregunta" id="prop6-panel-1" role="tabpanel" aria-labelledby="prop6-tab-1" data-sub-panel="prop6-1">
                 <h3 class="pregunta-chica">¿Recibís propinas?</h3>
@@ -480,12 +490,12 @@
               </div>
               <div class="subpregunta" id="prop6-panel-2" role="tabpanel" aria-labelledby="prop6-tab-2" data-sub-panel="prop6-2" hidden>
                 <h3 class="pregunta-chica">¿Por qué medio?</h3>
-                <p class="ayuda">Marcá todos los medios por los que recibís propinas, además del efectivo.</p>
+                <p class="ayuda">Marcá los medios por los que recibís propinas, además del efectivo. El efectivo lo preguntamos después.</p>
                 <div class="opciones">
-                  <label class="opcion"><input type="checkbox" name="propinas-medio-6" value="mercado-pago"><span class="caja"><strong>Mercado Pago</strong><small>Entran por la billetera o el reporte de Mercado Pago.</small></span></label>
-                  <label class="opcion"><input type="checkbox" name="propinas-medio-6" value="tarjeta"><span class="caja"><strong>Tarjeta</strong></span></label>
-                  <label class="opcion"><input type="checkbox" name="propinas-medio-6" value="transferencia"><span class="caja"><strong>Transferencia</strong></span></label>
-                  <label class="opcion"><input type="checkbox" name="propinas-medio-6" value="delivery"><span class="caja"><strong>Delivery</strong><small>Rappi, PedidosYa, Uber Eats o Mercado Pago Delivery.</small></span></label>
+                  <label class="opcion"><input type="checkbox" name="propinas-medio-6" value="mercado-pago"><span class="caja"><strong>Mercado Pago</strong><small>Se registran en el libro: Propinas a distribuir y la billetera de Mercado Pago.</small></span></label>
+                  <label class="opcion"><input type="checkbox" name="propinas-medio-6" value="tarjeta"><span class="caja"><strong>Tarjeta</strong><small>Por ahora se informan, no se registran.</small></span></label>
+                  <label class="opcion"><input type="checkbox" name="propinas-medio-6" value="transferencia"><span class="caja"><strong>Transferencia</strong><small>Por ahora se informan, no se registran.</small></span></label>
+                  <label class="opcion"><input type="checkbox" name="propinas-medio-6" value="delivery"><span class="caja"><strong>Delivery</strong><small>Rappi, PedidosYa, Uber Eats o Mercado Pago Delivery. Por ahora se informan, no se registran.</small></span></label>
                 </div>
               </div>
               <div class="subpregunta" id="prop6-panel-3" role="tabpanel" aria-labelledby="prop6-tab-3" data-sub-panel="prop6-3" hidden>
@@ -498,17 +508,16 @@
               <div class="subpregunta" id="prop6-panel-4" role="tabpanel" aria-labelledby="prop6-tab-4" data-sub-panel="prop6-4" hidden>
                 <h3 class="pregunta-chica">¿Pasan por la caja?</h3>
                 <div class="opciones">
-                  <label class="opcion"><input type="radio" name="propinas-caja-6" value="si"><span class="caja"><strong>Sí, entran a la caja del negocio</strong><small>Se registran como movimiento de caja.</small></span></label>
+                  <label class="opcion"><input type="radio" name="propinas-caja-6" value="si"><span class="caja"><strong>Sí, quedan un rato en la caja</strong><small>No se registran: al contar la caja te recordamos separarlas.</small></span></label>
                   <label class="opcion"><input type="radio" name="propinas-caja-6" value="no"><span class="caja"><strong>No, se entregan aparte</strong><small>No pasan por la caja ni por el libro.</small></span></label>
                 </div>
               </div>
-              <p class="aviso"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg><span><strong>Las propinas en efectivo no se registran en el libro.</strong> La app solo ordena las cuentas y los avisos para que no se mezclen con las ventas.</span></p>
+              <p class="aviso"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg><span><strong>Las propinas en efectivo no se registran en el libro.</strong> Las de Mercado Pago se registran en Propinas a distribuir y la billetera; las de tarjeta, transferencia o delivery, por ahora se informan, no se registran.</span></p>
               <div class="acciones">
                 <div class="acciones-sec">
                   <button type="button" class="boton boton--secundario" data-ir="5">Volver</button>
-                  <button type="button" class="boton boton--texto" data-ir="7">Saltear</button>
                 </div>
-                <button type="button" class="boton boton--fuego" data-ir="7">Seguir</button>
+                <button type="button" class="boton boton--fuego" data-ir="7" disabled>Seguir</button>
               </div>
             </form>
           </div>
@@ -546,70 +555,47 @@
               <h2 class="pregunta-titulo" id="t-7">Lo que se activa</h2>
               <p class="bajada">Esto es lo que queda activo con tus respuestas. Podés cambiar cualquier bloque antes de abrir tu Inicio.</p>
             </header>
-            <div class="resumen-aviso"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-libros"/></svg><span><strong>Dos libros separados.</strong> Tu espacio personal y Café Ejemplo tienen su propio plan de cuentas. La app recomienda y no obliga a una estructura fiscal.</span></div>
+            <div class="resumen-aviso"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-libros"/></svg><span data-resumen-aviso></span></div>
             <div class="resumen-grid">
-              <section class="bloque-resumen" aria-labelledby="r-personal">
+              <section class="bloque-resumen" aria-labelledby="r-personal" data-bloque-resumen="personal">
                 <div class="bloque-cab">
                   <div><span class="label">Libro personal</span><h3 id="r-personal">Tu espacio personal</h3></div>
                   <button type="button" class="enlace-cambiar" data-ir="1" aria-label="Cambiar tu espacio personal">Cambiar</button>
                 </div>
-                <dl class="dato-lista">
-                  <div class="dato-fila"><dt>Titular</dt><dd>Cristina Ejemplo</dd></div>
-                  <div class="dato-fila"><dt>Finanzas personales</dt><dd>Sí, en un libro aparte</dd></div>
-                  <div class="dato-fila"><dt>Cuentas activas</dt><dd><span class="chips"><span class="chip">Caja</span><span class="chip">Banco</span><span class="chip">Billetera</span><span class="chip">Tarjeta de crédito</span></span></dd></div>
-                </dl>
-                <p class="nota-bloque">No se mezcla con las cuentas de la empresa.</p>
+                <dl class="dato-lista" data-resumen-personal></dl>
+                <p class="nota-bloque" data-nota-personal></p>
               </section>
-              <section class="bloque-resumen" aria-labelledby="r-empresa">
+              <section class="bloque-resumen" aria-labelledby="r-empresa" data-bloque-resumen="empresa">
                 <div class="bloque-cab">
                   <div><span class="label">Libro de negocio</span><h3 id="r-empresa">Tu empresa</h3></div>
                   <button type="button" class="enlace-cambiar" data-ir="2" aria-label="Cambiar tu empresa">Cambiar</button>
                 </div>
-                <dl class="dato-lista">
-                  <div class="dato-fila"><dt>Empresa</dt><dd>Café Ejemplo</dd></div>
-                  <div class="dato-fila"><dt>Actividad</dt><dd>Gastronomía</dd></div>
-                  <div class="dato-fila"><dt>Fiscal</dt><dd>Monotributo categoría A</dd></div>
-                  <div class="dato-fila"><dt>Plan</dt><dd><span class="chips"><span class="chip">Gastronomía</span><span class="chip">Sin cuentas de IVA</span></span></dd></div>
-                </dl>
-                <p class="nota-bloque">Plan recomendado para monotributo. Se puede ajustar si cambia tu situación.</p>
+                <dl class="dato-lista" data-resumen-empresa></dl>
+                <p class="nota-bloque" data-nota-empresa></p>
               </section>
-              <section class="bloque-resumen" aria-labelledby="r-cobros">
+              <section class="bloque-resumen" aria-labelledby="r-cobros" data-bloque-resumen="cobros">
                 <div class="bloque-cab">
                   <div><span class="label">Bloque activo</span><h3 id="r-cobros">Cómo cobrás</h3></div>
-                  <button type="button" class="enlace-cambiar" data-ir="4" aria-label="Cambiar cómo cobrás">Cambiar</button>
+                  <button type="button" class="enlace-cambiar" data-ir="4" aria-label="Cambiar cómo cobrás" data-cambiar-cobros>Cambiar</button>
                 </div>
-                <dl class="dato-lista">
-                  <div class="dato-fila"><dt>Medios</dt><dd>Mercado Pago QR y Point · Efectivo</dd></div>
-                  <div class="dato-fila"><dt>Delivery</dt><dd>Rappi</dd></div>
-                  <div class="dato-fila"><dt>Mercado Pago</dt><dd>Cae en la billetera de Mercado Pago · Se pasa una vez por semana</dd></div>
-                  <div class="dato-fila"><dt>Cuentas</dt><dd><span class="chips"><span class="chip">A liquidar Mercado Pago</span><span class="chip">Caja</span><span class="chip">Ventas</span><span class="chip">Delivery</span></span></dd></div>
-                </dl>
-                <p class="nota-bloque">Las preguntas de Mercado Pago se activaron porque marcaste Mercado Pago.</p>
+                <dl class="dato-lista" data-resumen-cobros></dl>
+                <p class="nota-bloque" data-nota-cobros></p>
               </section>
-              <section class="bloque-resumen" aria-labelledby="r-bancos">
+              <section class="bloque-resumen" aria-labelledby="r-bancos" data-bloque-resumen="bancos">
                 <div class="bloque-cab">
                   <div><span class="label">Bloque activo</span><h3 id="r-bancos">Bancos</h3></div>
                   <button type="button" class="enlace-cambiar" data-ir="5" aria-label="Cambiar bancos">Cambiar</button>
                 </div>
-                <dl class="dato-lista">
-                  <div class="dato-fila"><dt>Banco Galicia</dt><dd><span class="chips"><span class="chip">Importador previsto</span><span class="chip">Cuenta bancaria</span></span></dd></div>
-                  <div class="dato-fila"><dt>Otro banco</dt><dd>Banco Ejemplo <span class="chips"><span class="chip">Sin importador previsto</span><span class="chip">Cuenta bancaria</span></span></dd></div>
-                </dl>
-                <p class="nota-bloque">Los dos bancos se activan igual, tengan importador previsto o no.</p>
+                <dl class="dato-lista" data-resumen-bancos></dl>
+                <p class="nota-bloque" data-nota-bancos></p>
               </section>
-              <section class="bloque-resumen bloque-resumen--ancho" aria-labelledby="r-propinas">
+              <section class="bloque-resumen bloque-resumen--ancho" aria-labelledby="r-propinas" data-bloque-resumen="propinas">
                 <div class="bloque-cab">
                   <div><span class="label">Bloque activo</span><h3 id="r-propinas">Propinas</h3></div>
                   <button type="button" class="enlace-cambiar" data-ir="6" aria-label="Cambiar propinas">Cambiar</button>
                 </div>
-                <dl class="dato-lista">
-                  <div class="dato-fila"><dt>¿Recibís?</dt><dd>Sí, recibimos propinas</dd></div>
-                  <div class="dato-fila"><dt>¿Por qué medio?</dt><dd>Mercado Pago, Tarjeta y Delivery · Además, en efectivo</dd></div>
-                  <div class="dato-fila"><dt>¿En efectivo?</dt><dd>Sí, las propinas en efectivo se cuentan aparte</dd></div>
-                  <div class="dato-fila"><dt>¿Pasan por la caja?</dt><dd>No, se entregan directo al equipo</dd></div>
-                  <div class="dato-fila"><dt>Cuentas</dt><dd><span class="chips"><span class="chip">Propinas a distribuir</span><span class="chip">A liquidar Mercado Pago</span></span></dd></div>
-                </dl>
-                <p class="nota-bloque">Las propinas en efectivo no se registran en el libro. La app solo ordena cuentas y avisos.</p>
+                <dl class="dato-lista" data-resumen-propinas></dl>
+                <p class="nota-bloque" data-nota-propinas></p>
               </section>
             </div>
             <p class="resumen-pie"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alerta"/></svg><span>La app recomienda; no obliga a una estructura fiscal. Todo se puede cambiar después desde Configuración.</span></p>
@@ -626,19 +612,19 @@
       <!-- ===== 8 · Inicio con primeros pasos ===== -->
       <section class="vista" data-vista="8" aria-labelledby="t-8" hidden>
         <div class="inicio-shell">
-          <aside class="inicio-sidebar" aria-label="Menú de Café Ejemplo">
+          <aside class="inicio-sidebar" aria-label="Menú de Café Ejemplo" id="inicio-sidebar">
             <div class="sidebar-top">
               <span class="marca">finperz</span>
-              <div class="selector-empresa" aria-label="Empresa activa: Café Ejemplo">
-                <span class="empresa-logo" aria-hidden="true">CE</span>
-                <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
+              <div class="selector-empresa" id="selector-empresa" aria-label="Empresa activa: Café Ejemplo">
+                <span class="empresa-logo" id="empresa-logo" aria-hidden="true">CE</span>
+                <span class="selector-texto"><strong id="selector-nombre">Café Ejemplo</strong><small id="selector-sub">Empresa activa</small></span>
                 <svg class="selector-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
               </div>
               <button class="menu-boton" type="button" aria-expanded="false" aria-controls="menu-inicio">
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-menu"/></svg><span>Menú</span>
               </button>
             </div>
-            <nav class="menu-nav" id="menu-inicio" aria-label="Menú del negocio">
+            <nav class="menu-nav" id="menu-inicio" aria-label="Menú de Café Ejemplo">
               <section class="menu-grupo">
                 <h3 class="menu-grupo-titulo">Mapa de movimientos</h3>
                 <ul class="menu-lista">
@@ -665,7 +651,7 @@
               <section class="menu-grupo">
                 <h3 class="menu-grupo-titulo">Configuración</h3>
                 <ul class="menu-lista">
-                  <li><button class="menu-item" type="button" data-en-app="En la app, Configuración de Fudo dice a qué cuenta va cada medio de pago."><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-medios"/></svg><span>Configuración de Fudo</span></button></li>
+                  <li data-solo-fudo><button class="menu-item" type="button" data-en-app="En la app, Configuración de Fudo dice a qué cuenta va cada medio de pago."><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-medios"/></svg><span>Configuración de Fudo</span></button></li>
                   <li><button class="menu-item" type="button" data-en-app="En la app, Propinas queda activa por lo que contestaste."><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-propinas"/></svg><span>Propinas</span></button></li>
                   <li><button class="menu-item" type="button" data-en-app="En la app, Plan de cuentas muestra las cuentas activas de cada libro."><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cuentas"/></svg><span>Plan de cuentas</span></button></li>
                 </ul>
@@ -674,79 +660,35 @@
           </aside>
           <div class="inicio-main">
             <header class="inicio-cab">
-              <p class="migaja">Inicio · Café Ejemplo</p>
+              <p class="migaja" id="inicio-migaja">Inicio · Café Ejemplo</p>
               <h2 id="t-8">Tu libro está listo para arrancar</h2>
-              <p class="bajada">Armamos tu empresa, tu espacio personal, tus cobros, tus bancos y tus propinas. Estos son los primeros pasos según lo que contestaste.</p>
-              <div class="inicio-chips">
-                <span class="chip">Monotributo · sin IVA</span>
-                <span class="chip">Mercado Pago QR y Point</span>
-                <span class="chip">2 bancos activos</span>
-                <span class="chip">Propinas activas</span>
-              </div>
+              <p class="bajada" id="inicio-bajada">Armamos tu empresa, tu espacio personal, tus cobros, tus bancos y tus propinas. Estos son los primeros pasos según lo que contestaste.</p>
+              <div class="inicio-chips" id="inicio-chips"></div>
             </header>
             <div class="inicio-grid">
               <section class="tarjeta" aria-labelledby="t-primeros">
                 <h3 class="tarjeta-titulo" id="t-primeros">Primeros pasos</h3>
                 <p class="tarjeta-bajada">Podés hacerlos en el orden que quieras. La app te los recuerda hasta que estén listos.</p>
-                <ol class="primeros-pasos">
-                  <li class="paso-item">
-                    <span class="paso-num">01</span>
-                    <div class="paso-cont">
-                      <div class="paso-cab"><strong>Abrí tu primer día</strong><span class="chip">Para empezar</span></div>
-                      <p class="paso-desc">Elegí desde qué fecha arrancás y cargá los saldos de tu caja y de tus bancos. Con eso el libro empieza a moverse.</p>
-                      <div class="paso-acciones"><button class="boton boton--fuego" type="button" data-en-app="En la app, Cargar primer día abre el paso de apertura del libro.">Cargar primer día</button></div>
-                    </div>
-                  </li>
-                  <li class="paso-item">
-                    <span class="paso-num">02</span>
-                    <div class="paso-cont">
-                      <div class="paso-cab"><strong>Revisá tus cuentas</strong></div>
-                      <p class="paso-desc">Café Ejemplo arranca con el plan de gastronomía, sin cuentas de IVA por ahora. Tu espacio personal tiene sus propias cuentas: no se mezclan.</p>
-                      <div class="paso-acciones"><button class="boton boton--secundario" type="button" data-en-app="En la app, Plan de cuentas muestra las cuentas activas de cada libro.">Ver plan de cuentas</button></div>
-                    </div>
-                  </li>
-                  <li class="paso-item">
-                    <span class="paso-num">03</span>
-                    <div class="paso-cont">
-                      <div class="paso-cab"><strong>Sumá tus primeros movimientos</strong><span class="chip">Importadores</span></div>
-                      <p class="paso-desc">Podés importar una planilla o cargar un movimiento a mano. Mercado Pago y Banco Galicia quedan preparados para cuando conectemos sus reportes; Banco Ejemplo se carga a mano o con planilla.</p>
-                      <div class="paso-acciones"><button class="boton boton--secundario" type="button" data-en-app="En la app, Importadores reúne Fudo, bancos y movimientos desde planilla.">Abrir importadores</button></div>
-                    </div>
-                  </li>
-                  <li class="paso-item">
-                    <span class="paso-num">04</span>
-                    <div class="paso-cont">
-                      <div class="paso-cab"><strong>Prepará tus propinas</strong><span class="chip">Activadas</span></div>
-                      <p class="paso-desc">Revisamos las que informa Fudo y registramos las que llegan por Mercado Pago. Las propinas en efectivo no se registran en el libro: se cuentan aparte en el arqueo.</p>
-                      <div class="paso-acciones"><button class="boton boton--secundario" type="button" data-en-app="En la app, Configuración › Propinas muestra el estado y lo que cambia.">Ver propinas</button></div>
-                    </div>
-                  </li>
-                </ol>
+                <ol class="primeros-pasos" id="inicio-pasos"></ol>
               </section>
               <aside class="tarjeta" aria-labelledby="t-activo">
                 <h3 class="tarjeta-titulo" id="t-activo">Lo que quedó activo</h3>
                 <p class="tarjeta-bajada">Sale de tus respuestas. Si algo cambia, se ajusta sin empezar de nuevo.</p>
-                <div class="lado-bloque">
-                  <h3>Tu espacio personal</h3>
-                  <p>Libro aparte con su propio plan de cuentas.</p>
-                  <div class="chips"><span class="chip">Caja</span><span class="chip">Banco</span><span class="chip">Billetera</span><span class="chip">Tarjeta de crédito</span></div>
+                <div class="lado-bloque" data-inicio-bloque="personal">
+                  <h4>Tu espacio personal</h4>
+                  <p id="inicio-personal-texto"></p>
+                  <div class="chips" id="inicio-personal-chips"></div>
                 </div>
-                <div class="lado-bloque">
-                  <h3>Café Ejemplo</h3>
-                  <p>Gastronomía · Monotributo categoría A · sin cuentas de IVA.</p>
-                  <ul class="lado-lista">
-                    <li>Mercado Pago QR y Point · Efectivo · Rappi</li>
-                    <li>Banco Galicia <small>importador previsto</small></li>
-                    <li>Banco Ejemplo <small>Otro banco, sin importador previsto</small></li>
-                    <li>Propinas activas: Mercado Pago, Tarjeta, Delivery y efectivo aparte</li>
-                  </ul>
+                <div class="lado-bloque" data-inicio-bloque="empresa">
+                  <h4 id="inicio-empresa-titulo">Café Ejemplo</h4>
+                  <p id="inicio-empresa-resumen"></p>
+                  <ul class="lado-lista" id="inicio-empresa-lista"></ul>
+                  <div class="chips inicio-cuentas" id="inicio-empresa-cuentas"></div>
                 </div>
-                <div class="lado-bloque">
-                  <h3>Para después</h3>
+                <div class="lado-bloque" id="inicio-para-despues" data-inicio-bloque="para-despues">
+                  <h4>Para después</h4>
                   <p>Lo que todavía no está conectado queda marcado como próximo y no frena tu inicio.</p>
-                  <ul class="lado-lista">
-                    <li class="proximo">Importar reportes de Mercado Pago y extractos de bancos <small>Llega con los importadores de bancos y billeteras.</small></li>
-                  </ul>
+                  <ul class="lado-lista" id="inicio-para-despues-lista"></ul>
                 </div>
               </aside>
             </div>
