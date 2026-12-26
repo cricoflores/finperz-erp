@@ -4,6 +4,17 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.16 — 26/12/2026
+
+Bandeja de Fudo: abrir un día, ver lo frenado por motivo y confirmar el resto (ficha #369, parte 1, PR #413).
+
+### Bandeja
+- Cada día de ventas de Fudo se abre desde la bandeja: muestra sus ventas, el total de cada medio de pago con su cuenta y las propinas. Dos clientes en cuenta corriente se ven por separado, también en el recuadro previo al sí.
+- «Lo frenado» agrupa los días por motivo: medio sin asignar, propina sin revisar, cliente sin elegir, venta en revisión y desvío de Mercado Pago o posible cruce.
+- Si una venta está en revisión, se puede confirmar el resto del día y esa venta queda aparte. Hasta resolverla, el mes no se puede cerrar.
+- Un día con desvío de Mercado Pago se confirma de a uno, con un sí aparte después de ver los números. Si algo cambió mientras se miraba, no se registra nada y se muestran los datos nuevos.
+- Las ventas y anulaciones sueltas de Fudo que están listas ofrecen «Ver el día», sean del mes que sean, en lugar de confirmar el día sin mostrarlo.
+
 ## 0.0.15 — 26/12/2026
 
 Botones principales de «Mis finanzas» en color, como en el resto de la app (ficha #407, PR #418).
