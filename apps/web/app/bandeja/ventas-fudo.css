@@ -1,0 +1,18 @@
+.fudo-vista { display: grid; gap: var(--space-4); margin-block-end: var(--space-4); min-inline-size: 0; }
+.fudo-vista > .enlace { justify-self: start; }
+.fudo-vista .bajada { margin: 0; }
+.fudo-subtitulo, .fudo-panel h3 { margin: 0; font-size: 1.125rem; font-weight: 500; line-height: 1.3; }
+.fudo-vista .tarjeta > p, .fudo-panel p { margin: 0; }
+.fudo-vista .acciones { margin: 0; align-items: start; }
+.fudo-vista .acciones > .ayuda { align-self: center; }
+.fudo-vista .acciones > .enlace { display: inline-flex; align-items: center; align-self: center; }
+.fudo-confirmar { display: grid; gap: var(--space-3); justify-items: start; min-inline-size: 0; }
+.fudo-confirmar:has(.fudo-panel) { flex: 1 1 100%; }
+.fudo-panel { display: grid; gap: var(--space-3); inline-size: 100%; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--piedra); min-inline-size: 0; }
+.fudo-desvio { display: grid; gap: var(--space-1); margin: 0; }
+.fudo-desvio > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); padding-block-end: var(--space-1); border-block-end: 1px solid var(--line); }
+.fudo-desvio dd { margin: 0; white-space: nowrap; }
+.fudo-dia { display: grid; gap: var(--space-3); padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); min-inline-size: 0; }
+.fudo-dia-cab { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+.fudo-hecho { margin-block: 0 var(--space-4); }
+@media (max-width: 640px) { .fudo-confirmar, .fudo-confirmar > .boton, .fudo-panel .boton { inline-size: 100%; } }

@@ -3756,6 +3756,93 @@ export function consultarPropinasFudoQueFrenan(usuario: ActorOperacion, libro: s
   `.execute(tx)).rows[0].frenan).catch(errorDeLote);
 }
 
+// Una venta de Fudo como se muestra: el signo, la hora guardada (Fudo trae solo la hora) y si la propina frena, siempre desde la base.
+const ventasFudoPendientes = (libro: string, desde: string, hasta: ReturnType<typeof sql>) => sql`
+  ventas as materialized (
+    select p.id, p.fecha, p.linea, p.fudo_venta_id, coalesce(p.requiere_ia, false) as en_revision, m.nombre as medio,
+      case when m.tipo_destino = 'cuenta' then m.cuenta_id end as cuenta_id,
+      m.tipo_destino = 'cuenta_corriente_clientes' and p.cliente_cuenta_id is null as falta_cliente,
+      case when p.fudo_tipo = 'anulacion' or p.sentido = 'salida' then -p.importe else p.importe end as neto,
+      coalesce(p.fudo_propina, 0) as propina, coalesce((p.fudo_detalle->>'propina_fudo_revisada')::boolean, false) as revisada,
+      case when p.fudo_detalle->>'hora_venta' ~ '^([01]?[0-9]|2[0-3])$' then (p.fudo_detalle->>'hora_venta')::int end as hora
+    from public.propuestas p left join public.medios_pago m on m.id = p.medio_pago_id and m.libro_id = p.libro_id
+    where p.libro_id = ${libro}::uuid and p.fecha >= ${desde}::date and p.fecha < ${hasta}
+      and p.fudo_tipo in ('venta', 'anulacion') and p.asiento_id is null and not p.descartada
+  ),
+  frenan as materialized (
+    select unnest(public.consultar_propinas_fudo_que_frenan(${libro}::uuid, t.ids)) as id
+    from (select array_agg(n.id) as ids from (
+      select id, (row_number() over (order by id) - 1) / 500 as tanda from ventas where propina > 0 and not revisada
+    ) n group by n.tanda) t
+  )`;
+
+export type VentaDiaFudo = {
+  id: string; hora: number | null; venta: string | null; medio: string | null; importe_centavos: string; propina_centavos: string;
+  propina: 'sin_propina' | 'revisada' | 'frena' | 'informada'; en_revision: boolean;
+};
+
+/** Las ventas pendientes de un día de Fudo, de a una página, y aparte las propuestas que se resuelven de a una (hasta 50, con el total). */
+export function consultarVentasDiaFudo(usuario: ActorOperacion, libro: string, fecha: string, pagina?: unknown) {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const dia = validar(z.iso.date(), fecha, 'fecha');
+  return comoUsuario(usuario, async (tx) => {
+    const visible = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!visible) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const { rows: [fila] } = await sql<{ ventas: VentaDiaFudo[]; a_resolver: FilaPropuesta[]; por_resolver: number; ubicacion: Pagina }>`
+      with ${ventasFudoPendientes(libroId, dia, sql`${dia}::date + 1`)},
+      por_resolver as (select v.id from ventas v where v.en_revision or v.falta_cliente or v.id in (select id from frenan)),
+      ${ubicarPagina(sql`select count(*)::int as total from ventas`, paginaPedida(pagina))}
+      select coalesce((select jsonb_agg(to_jsonb(x) - 'linea') from (
+          select v.id, v.linea, v.hora, v.fudo_venta_id as venta, v.medio, v.neto::text as importe_centavos, v.propina::text as propina_centavos, v.en_revision,
+            case when v.propina = 0 then 'sin_propina' when v.revisada then 'revisada'
+              when v.id in (select id from frenan) then 'frena' else 'informada' end as propina
+          from ventas v order by v.hora nulls last, v.linea, v.id ${recorte}) x), '[]') as ventas,
+        coalesce((select jsonb_agg(x) from (${seleccionPropuestas(true)}
+          where p.libro_id = ${libroId}::uuid and p.id in (select id from por_resolver)
+          order by p.linea, p.id limit ${TAMANO_PAGINA}::int) x), '[]') as a_resolver,
+        (select count(*)::int from por_resolver) as por_resolver, ${datosPagina}
+    `.execute(tx);
+    return { ventas: fila.ventas, a_resolver: mapearPropuestas(fila.a_resolver), por_resolver: fila.por_resolver, ...fila.ubicacion };
+  }).catch(errorDeLote);
+}
+
+export type FrenosFudo = {
+  desvios: { fecha: string; billetera_id: string; billetera: string; canal: 'mp' | 'delivery'; diferencia_centavos: string; posible_cruce: boolean;
+    total_fudo_centavos: string; total_mp_centavos: string; otras_centavos: string; en_revision: number; en_revision_centavos: string }[];
+  propinas: { por_revisar: number; informadas: number };
+};
+
+/** Lo que frena los días de Fudo del mes: cada desvío con sus importes (y las ventas en revisión que incluye) y cuántas propinas hay. */
+export function consultarFrenosFudo(usuario: ActorOperacion, libro: string, mes: string): Promise<FrenosFudo> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const primero = `${validar(mesContable, mes, 'mes')}-01`;
+  return comoUsuario(usuario, async (tx) => (await sql<{ frenos: FrenosFudo }>`
+    with ${ventasFudoPendientes(libroId, primero, sql`${primero}::date + interval '1 month'`)},
+    billeteras as (
+      select id, cuenta_acreditar_id as cuenta_id from public.billeteras_mp where libro_id = ${libroId}::uuid
+      union all select id, id from public.cuentas where libro_id = ${libroId}::uuid and rol = 'mp_delivery_a_acreditar'
+    ),
+    desvios as (
+      select d->>'fecha' as fecha, x as desvio, a->'detalle' as detalle, a->>'resultado' like 'posible_cruce_%' as cruce
+      from jsonb_array_elements(public.consultar_alcance_lote_fudo(${libroId}::uuid, ${primero}::date, null)->'dias') d
+        cross join lateral jsonb_array_elements(d->'desvios') x
+        join jsonb_array_elements(public.consultar_desvio_mp(${libroId}::uuid, ${primero}::date, null)->'avisos') a
+          on a->>'fecha' = d->>'fecha' and a->>'billetera_id' = x->>'billetera_id'
+    )
+    select jsonb_build_object(
+      'desvios', (select coalesce(jsonb_agg(d.desvio || jsonb_build_object('fecha', d.fecha, 'posible_cruce', d.cruce,
+          'total_fudo_centavos', d.detalle->'total_fudo_centavos', 'total_mp_centavos', d.detalle->'total_mp_centavos',
+          'otras_centavos', (select coalesce(sum(v.neto), 0)::text from ventas v where v.fecha = d.fecha::date and not v.en_revision
+            and not exists (select 1 from billeteras b where b.cuenta_id = v.cuenta_id)),
+          'en_revision', r.cantidad, 'en_revision_centavos', r.total::text) order by d.fecha, d.desvio->>'billetera'), '[]')
+        from desvios d cross join lateral (
+          select count(*) as cantidad, coalesce(sum(v.neto), 0) as total from ventas v join billeteras b on b.cuenta_id = v.cuenta_id
+          where v.fecha = d.fecha::date and v.en_revision and b.id = (d.desvio->>'billetera_id')::uuid) r),
+      'propinas', (select jsonb_build_object('por_revisar', count(*) filter (where v.id in (select id from frenan)),
+          'informadas', count(*) filter (where v.id not in (select id from frenan))) from ventas v where v.propina > 0 and not v.revisada)) as frenos
+  `.execute(tx)).rows[0].frenos).catch(errorDeLote);
+}
+
 export function importarCreditosMp(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
   const idempotencia = validarClaveIdempotencia(clave);
   const { filas, ...pedido } = validar(pedidoCreditosMp, entrada);

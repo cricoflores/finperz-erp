@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.15';
+export const VERSION_ACTUAL = '0.0.16';
 
 export type VersionConCambios = {
   version: string;
@@ -11,6 +11,15 @@ export type VersionConCambios = {
 export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
   {
     version: VERSION_ACTUAL,
+    fecha: '26/12/2026',
+    cambios: [
+      'Desde la Bandeja abrís cada día de ventas de Fudo y ves sus ventas y el total de cada medio de pago con su cuenta.',
+      'Lo frenado va agrupado por motivo. Si una venta está en revisión, podés confirmar el resto del día y esa venta queda aparte.',
+      'Un día con diferencia de Mercado Pago se confirma con un sí aparte, después de ver los números. Si algo cambió mientras lo mirabas, no se confirma nada.',
+    ],
+  },
+  {
+    version: '0.0.15',
     fecha: '26/12/2026',
     cambios: [
       'Los botones principales de «Mis finanzas» se ven en color, como en el resto de la app.',
@@ -32,15 +41,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
       'En Cierre del mes, la persona dueña ya puede descartar un cierre preparado que todavía no se aprobó, aunque falte el stock inicial o haya un mes anterior pendiente.',
       'No se toca ningún movimiento ni el stock: el mes sigue abierto y se muestran los otros meses preparados.',
       'Queda registrado quién descartó, cuándo, el libro y el mes, y quién había preparado el pedido.',
-    ],
-  },
-  {
-    version: '0.0.12',
-    fecha: '25/12/2026',
-    cambios: [
-      'En Mis finanzas ves la inversión del negocio antes y después, con la fecha del ajuste, y confirmás vos antes de registrar nada.',
-      'Si el capital del negocio queda negativo, te avisa y podés registrar la inversión igual. Si hay una diferencia que no se corrige sola, te muestra los importes sin botón para cambiarla.',
-      'Al terminar, «Cómo quedó tu patrimonio» muestra tus cuentas y el «Total en pesos»; si cierra, también el patrimonio inicial más las ganancias de negocios.',
     ],
   },
 ];
