@@ -225,7 +225,7 @@ export function VistaPropinas({ libroId, sujetoId, negocio, moneda, esDueno, det
           {esDetectada ? (
             <>
               <p>Una empresa existente queda activada si ya tiene renglones en Propinas a distribuir, propuestas de propina de Mercado Pago o ventas de Fudo con propina. Entonces mostramos <strong>«Ya usás propinas»</strong> en lugar de preguntar.</p>
-              {encontrado && <p className="ayuda">Si esta empresa no trabaja con propinas, primero resolvé {encontrado} y después desactiválas.</p>}
+              {encontrado && <p className="ayuda">Si esta empresa no trabaja con propinas, primero resolvé {encontrado} y después desactivalas.</p>}
             </>
           ) : activa ? (
             <Lista items={[

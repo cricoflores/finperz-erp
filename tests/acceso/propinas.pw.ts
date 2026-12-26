@@ -333,9 +333,16 @@ test('386-6 · Pregunta única: si el servidor rechaza, queda visible el error y
   await page.getByRole('button', { name: 'Confirmar respuesta' }).click();
   await expect(page.locator('main').getByRole('alert')).toContainText('No se pueden desactivar las propinas todavía');
   await expect(page.getByRole('heading', { name: '¿Café Ejemplo maneja propinas?' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: /^No, no maneja propinas/ })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Confirmar respuesta' })).toBeEnabled();
   const [fila] = await conPostgres((bd) => bd<{ propinas_estado: string }[]>`select propinas_estado from public.libros where id = ${n.libro_id}`);
   expect(fila.propinas_estado).toBe('sin_responder');
   await capturar(page, info, 'pregunta-unica-error');
+  await page.locator('input[name="activar"]').evaluateAll((campos) => campos.forEach((campo) => campo.removeAttribute('name')));
+  await page.getByRole('button', { name: 'Confirmar respuesta' }).click();
+  await expect(page.locator('main').getByRole('alert')).toHaveText('Elegí «Sí» o «No» para guardar tu respuesta.');
+  const [trasSinOpcion] = await conPostgres((bd) => bd<{ propinas_estado: string }[]>`select propinas_estado from public.libros where id = ${n.libro_id}`);
+  expect(trasSinOpcion.propinas_estado).toBe('sin_responder');
 });
 
 test('386-7 · Con propinas apagadas se oculta en Inicio, Resultado y selectores; con movimientos vuelve a mostrarse', async ({ page }, info) => {
@@ -347,6 +354,7 @@ test('386-7 · Con propinas apagadas se oculta en Inicio, Resultado y selectores
   await expect(page.locator('[data-bloque="k_propinas"]')).toHaveCount(0);
   await capturar(page, info, 'inicio-propinas-apagadas');
   await page.goto(`/resultado?libro=${apagado.libro_id}&desde=2026-11&hasta=2026-11`);
+  await expect(page.getByRole('heading', { name: 'Resultado del negocio' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Propinas del mes' })).toHaveCount(0);
   await capturar(page, info, 'resultado-propinas-apagadas');
 
@@ -369,6 +377,7 @@ test('386-7 · Con propinas apagadas se oculta en Inicio, Resultado y selectores
   await page.goto(`/?sujeto=${encodeURIComponent(conHistoria.sujeto_id)}&mes=2026-11`);
   await expect(page.locator('[data-bloque="k_propinas"]')).toBeVisible();
   await page.goto(`/resultado?libro=${conHistoria.libro_id}&desde=2026-11&hasta=2026-11`);
+  await expect(page.getByRole('heading', { name: 'Resultado del negocio' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Propinas del mes' })).toBeVisible();
   await capturar(page, info, 'resultado-con-historial-apagado');
 });
@@ -382,4 +391,28 @@ test('386-8 · Día de Fudo con propinas apagadas: una sola línea, sin frenar n
   await expect(page.getByRole('columnheader', { name: 'Propina', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Confirmar el día' })).toBeVisible();
   await capturar(page, info, 'dia-fudo-propina-apagada');
+});
+
+test('386-9 · Personalizar inicio con propinas apagadas: mover conserva el orden visible y k_propinas guardada', async ({ page }) => {
+  test.setTimeout(120_000);
+  const n = await prepararNegocio(page, { propinas: false });
+  await ventaFudo(n.libro_id);
+  await page.goto(`/?sujeto=${encodeURIComponent(n.sujeto_id)}&mes=2026-11`);
+  await expect(page.locator('[data-bloque="k_ventas"]')).toBeVisible();
+  await expect(page.locator('[data-bloque="k_propinas"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Personalizar inicio' }).click();
+  const visibles = async () => page.locator('.inicio-grid [data-bloque]').evaluateAll((bloques) => bloques.map((b) => b.getAttribute('data-bloque')));
+  expect((await visibles()).slice(0, 3)).toEqual(['k_ventas', 'k_resultado', 'k_ticket']);
+  await page.getByRole('button', { name: 'Mover antes: Ticket promedio' }).click();
+  await expect(page.getByRole('status')).toContainText('Orden guardado.');
+  expect((await visibles()).slice(0, 3)).toEqual(['k_ventas', 'k_ticket', 'k_resultado']);
+  const [tablero] = await conPostgres((bd) => bd<{ bloques: { id: string }[] }[]>`
+    select bloques from public.tableros_inicio where libro_id = ${n.libro_id}`);
+  expect(tablero.bloques.map((b) => b.id)).toEqual([
+    'k_ventas', 'k_ticket', 'k_propinas', 'k_resultado', 'g_ventas_dia', 't_canal', 't_medio_pago', 'g_franja', 'c_cierre',
+  ]);
+  await page.reload();
+  await expect(page.locator('[data-bloque="k_ventas"]')).toBeVisible();
+  await expect(page.locator('[data-bloque="k_propinas"]')).toHaveCount(0);
+  expect((await visibles()).slice(0, 3)).toEqual(['k_ventas', 'k_ticket', 'k_resultado']);
 });

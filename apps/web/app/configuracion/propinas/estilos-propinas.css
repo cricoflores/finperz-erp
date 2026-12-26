@@ -26,6 +26,7 @@
 .pr-aviso-info, .pr-aviso-ok { display: flex; gap: 10px; align-items: flex-start; } .pr-aviso-info > div, .pr-aviso-ok > div { display: grid; gap: 2px; }
 .pr-aviso-ok { border-left-color: var(--ink); }
 .pr-saldo-caja { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra); }
+.pr-saldo-caja > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; inline-size: 100%; }
 .pr-saldo-caja span { color: var(--ink-muted); font-size: .8125rem; } .pr-saldo-caja strong { font: 500 16px/22px var(--font-mono); font-variant-numeric: tabular-nums; }
 .pr-separador { border: 0; border-top: 1px solid var(--line); margin: 2px 0; }
 .pr-acciones-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: var(--space-3); border-top: 1px solid var(--line); } .pr-acciones-form .error { flex-basis: 100%; }

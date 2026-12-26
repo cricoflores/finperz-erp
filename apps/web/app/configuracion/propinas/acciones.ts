@@ -10,14 +10,16 @@ export async function cambiarPropinas(_: EstadoPropinas, campos: FormData): Prom
   const persona = await leerPersona();
   if (!persona) redirect('/entrar');
   const libro_id = String(campos.get('libro_id') ?? '');
-  const activar = campos.get('activar') === 'si';
+  const opcion = campos.get('activar');
+  if (opcion !== 'si' && opcion !== 'no') return { error: 'Elegí «Sí» o «No» para guardar tu respuesta.' };
+  const activar = opcion === 'si';
   const clave = String(campos.get('clave') ?? '') || randomUUID();
   try {
     await configurarPropinas(persona, clave, { libro_id, activar });
   } catch (error) {
     if (error instanceof ErrorOperacion) {
       if (error.codigo === 'sin_sesion') redirect('/entrar');
-      if (error.codigo === 'conflicto') return {
+      if (error.codigo === 'conflicto' && !activar) return {
         bloqueada: true,
         error: 'No se pueden desactivar las propinas todavía. Primero resolvé el saldo de Propinas a distribuir y las propuestas pendientes.',
       };

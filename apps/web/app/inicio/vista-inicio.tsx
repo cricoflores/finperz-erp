@@ -177,12 +177,15 @@ export function InicioModular({
     });
   };
 
-  const mover = (indice: number, direccion: -1 | 1) => {
-    const destino = indice + direccion;
-    if (destino < 0 || destino >= bloques.length) return;
+  const mover = (id: IdBloqueInicio, direccion: -1 | 1) => {
+    const visibles = bloquesVista.map((b) => b.id);
+    const vecina = visibles[visibles.indexOf(id) + direccion];
+    if (vecina === undefined) return;
+    const desde = bloques.findIndex((b) => b.id === id);
+    const hasta = bloques.findIndex((b) => b.id === vecina);
+    if (desde < 0 || hasta < 0) return;
     const copia = [...bloques];
-    const [item] = copia.splice(indice, 1);
-    copia.splice(destino, 0, item);
+    [copia[desde], copia[hasta]] = [copia[hasta], copia[desde]];
     persistir(copia, 'Orden guardado.');
   };
 
@@ -514,7 +517,7 @@ export function InicioModular({
                         className="boton boton--secundario boton--chico"
                         disabled={guardando || indice === 0}
                         aria-label={`Mover antes: ${def.titulo}`}
-                        onClick={() => mover(indice, -1)}
+                        onClick={() => mover(item.id, -1)}
                       >
                         Antes
                       </button>
@@ -523,7 +526,7 @@ export function InicioModular({
                         className="boton boton--secundario boton--chico"
                         disabled={guardando || indice === bloquesEnGrilla.length - 1}
                         aria-label={`Mover después: ${def.titulo}`}
-                        onClick={() => mover(indice, 1)}
+                        onClick={() => mover(item.id, 1)}
                       >
                         Después
                       </button>
