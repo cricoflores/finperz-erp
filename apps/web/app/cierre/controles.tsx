@@ -1,12 +1,14 @@
 'use client';
 
-import type { ControlesCierreFudo } from '@finperz/motor';
+import type { ControlesCierreFudo, RespuestaDescarteCierre } from '@finperz/motor';
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { CamposActivos } from '../campos-activos';
 import { formatearCentavos, nombreMes } from '../formato-dinero';
-import { confirmarElCierre, dejarListoElCierre, verificarControl } from './acciones';
+import { confirmarElCierre, dejarListoElCierre, descartarElCierre, verificarControl } from './acciones';
+import { claveDeDescarte, type IntentoDescarte } from './descarte';
 
 const controles = [
   ['caja', 'Caja del libro contra Fudo, día por día'],
@@ -17,6 +19,10 @@ const controles = [
 
 const estadoControl = { ok: 'Completo', advertencia: 'Revisar', esperando: 'Esperando' };
 const fechaCorta = (fecha: string) => fecha.split('-').reverse().join('/');
+const nombreMesTitulo = (mes: string) => {
+  const nombre = nombreMes(mes);
+  return nombre[0].toUpperCase() + nombre.slice(1);
+};
 
 function ExplicacionCaja({ caja, libro, mes, moneda }: {
   caja: ControlesCierreFudo['caja']; libro: string; mes: string; moneda: string;
@@ -60,9 +66,9 @@ const horaArgentina = new Intl.DateTimeFormat('es-AR', {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires',
 });
 
-export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, puedePreparar, puedeAprobar, factor, mesAnteriorPendiente, faltaStock }: {
+export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, esDueno, puedePreparar, puedeAprobar, factor, mesAnteriorPendiente, faltaStock }: {
   libro: string; mes: string; moneda: string; cerrado: CierreBloqueado | null;
-  pedidoInicial?: string; puedePreparar: boolean; puedeAprobar: boolean; factor?: string;
+  pedidoInicial?: string; esDueno: boolean; puedePreparar: boolean; puedeAprobar: boolean; factor?: string;
   mesAnteriorPendiente: string | null; faltaStock?: string;
 }) {
   const [resultados, setResultados] = useState<Partial<ControlesCierreFudo>>({});
@@ -70,11 +76,29 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, pu
   const [revisando, setRevisando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [pedido, setPedido] = useState(!mesAnteriorPendiente && !faltaStock ? pedidoInicial : undefined);
+  const [preparadoId, setPreparadoId] = useState(pedidoInicial);
+  const [confirmando, setConfirmando] = useState(false);
+  const [descartando, setDescartando] = useState(false);
+  const [resultado, setResultado] = useState<RespuestaDescarteCierre | null>(null);
   const [error, setError] = useState('');
   const [aprobado, setAprobado] = useState(cerrado);
+  const router = useRouter();
+  const dialogoDescarte = useRef<HTMLDialogElement>(null);
+  const claveDescarte = useRef<IntentoDescarte | null>(null);
   const mesTexto = nombreMes(mes).split(' ')[0];
   const tituloMes = mesTexto[0].toUpperCase() + mesTexto.slice(1);
   const filtros = new URLSearchParams({ libro, mes });
+
+  useEffect(() => {
+    const dialogo = dialogoDescarte.current;
+    if (confirmando && dialogo && !dialogo.open) dialogo.showModal();
+  }, [confirmando]);
+
+  useEffect(() => {
+    setPreparadoId(pedidoInicial);
+    setPedido(!mesAnteriorPendiente && !faltaStock ? pedidoInicial : undefined);
+    claveDescarte.current = null;
+  }, [pedidoInicial, mesAnteriorPendiente, faltaStock]);
 
   async function correrControles() {
     setRevisando(true);
@@ -98,7 +122,10 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, pu
       if (coinciden && puedePreparar && !aprobado && !mesAnteriorPendiente && !faltaStock) {
         const respuesta = await dejarListoElCierre(libro, mes, crypto.randomUUID());
         if (!respuesta.ok) setError(respuesta.error);
-        else setPedido(String(respuesta.datos.id));
+        else {
+          setPedido(String(respuesta.datos.id));
+          setPreparadoId(String(respuesta.datos.id));
+        }
       }
     } catch {
       setError('No pudimos terminar los controles. Probá de nuevo.');
@@ -121,6 +148,7 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, pu
       else {
         setAprobado({ por: respuesta.datos.nombre_aprobador, cuando: null });
         setPedido(undefined);
+        setPreparadoId(undefined);
       }
     } catch {
       setError('No pudimos confirmar la aprobación. Volvé a consultar el mes antes de reintentar.');
@@ -130,11 +158,74 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, pu
     }
   }
 
+  async function confirmarDescarte() {
+    if (!preparadoId) return;
+    setDescartando(true);
+    setError('');
+    try {
+      const intento = claveDeDescarte(claveDescarte.current, preparadoId, () => crypto.randomUUID());
+      claveDescarte.current = intento;
+      const respuesta = await descartarElCierre(libro, mes, preparadoId, intento.clave);
+      if (!respuesta.ok) {
+        setConfirmando(false);
+        setError(respuesta.error);
+        if ('pedidoCambiado' in respuesta && respuesta.pedidoCambiado) {
+          claveDescarte.current = null;
+          setPedido(undefined);
+          setPreparadoId(undefined);
+          router.refresh();
+        }
+        return;
+      }
+      claveDescarte.current = null;
+      setConfirmando(false);
+      setPedido(undefined);
+      setPreparadoId(undefined);
+      setResultado(respuesta.datos);
+    } catch {
+      setConfirmando(false);
+      setError('No pudimos descartar el cierre preparado. Volvé a consultar el mes antes de reintentar.');
+    } finally {
+      setDescartando(false);
+    }
+  }
+
   const caja = resultados.caja;
   const ventas = resultados.ventas;
   const listaCompleta = controles.every(([control]) => resultados[control]);
   const faltan = controles.filter(([control]) => resultados[control]?.estado !== 'ok');
   const dinero = (importe: string) => formatearCentavos(importe, { moneda });
+
+  if (resultado) {
+    const otros = resultado.otros_preparados ?? [];
+    return (
+      <div className="cierre-resultado">
+        <section className="aviso cierre-aviso-ok" role="status" aria-label="Cierre descartado">
+          <strong>{resultado.descartado ? `Descartaste el cierre preparado de ${mesTexto}` : resultado.mensaje}</strong>
+          <p>El mes sigue abierto y no se tocó ningún movimiento. Si querés volver a cerrarlo, prepará los controles otra vez.</p>
+        </section>
+        {otros.length > 0 ? (
+          <section className="tarjeta" aria-labelledby="cierre-otros-preparados">
+            <p className="etiqueta">/ Otros meses preparados :</p>
+            <h2 id="cierre-otros-preparados">Todavía {otros.length === 1 ? 'queda 1 mes listo' : `quedan ${otros.length} meses listos`} para cerrar</h2>
+            <p className="ayuda">El inicio del libro sigue trabado por estos meses preparados. Se descarta de a un mes.</p>
+            <ul className="cierre-otros-meses">
+              {otros.map((otro) => <li key={otro.mes}><strong>{nombreMesTitulo(otro.mes)}</strong><span className="etiqueta">Preparado</span></li>)}
+            </ul>
+            <p className="ayuda">Cuando no quede ninguno preparado, vas a poder adelantar la fecha de inicio si no hay otro bloqueo, como un mes cerrado.</p>
+            <div className="acciones">
+              <button type="button" className="boton boton--secundario" onClick={() => setResultado(null)}>Volver al cierre del mes</button>
+              <Link className="boton boton--secundario" href={`/cierre?${new URLSearchParams({ libro, mes: otros[0].mes })}`}>Ver {nombreMes(otros[0].mes)}</Link>
+            </div>
+          </section>
+        ) : (
+          <div className="acciones">
+            <button type="button" className="boton boton--secundario" onClick={() => setResultado(null)}>Volver al cierre del mes</button>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -167,6 +258,12 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, pu
           <button type="button" className="boton boton--fuego" onClick={correrControles} disabled={revisando || enviando}>
             {aprobado || !puedePreparar ? 'Revisar controles' : `Cerrar ${mesTexto}`}
           </button>
+          {esDueno && preparadoId && !aprobado && (
+            <button type="button" className="boton boton--secundario" disabled={revisando || enviando || descartando}
+              onClick={() => { setError(''); setConfirmando(true); }}>
+              Descartar cierre preparado
+            </button>
+          )}
         </div>
       </section>
 
@@ -218,6 +315,23 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, pu
           <button className="boton" disabled={enviando || revisando}>{enviando ? 'Aprobando…' : `Aprobar y bloquear ${mesTexto}`}</button>
           </CamposActivos>
         </form>
+      )}
+      {confirmando && (
+        <dialog ref={dialogoDescarte} className="cambio-dialogo cierre-dialogo" aria-labelledby="cierre-descartar-titulo"
+          onCancel={(evento) => { evento.preventDefault(); if (!descartando) setConfirmando(false); }}
+          onClick={(evento) => { if (evento.target === evento.currentTarget && !descartando) setConfirmando(false); }}>
+          <p className="etiqueta">/ Cierre de {mesTexto} :</p>
+          <h2 id="cierre-descartar-titulo">¿Descartar el cierre preparado de {mesTexto}?</h2>
+          <p><strong>No se toca ningún movimiento:</strong> los asientos, saldos y stock quedan igual.</p>
+          <p>El mes sigue abierto y queda como nunca preparado. Si más adelante querés cerrarlo, lo volvés a preparar y los controles se calculan de nuevo.</p>
+          <p className="ayuda">Queda registrado que lo descartaste vos y cuándo. No pide código del autenticador.</p>
+          <div className="cierre-dialogo-acciones">
+            <button type="button" className="boton boton--secundario" disabled={descartando} onClick={() => setConfirmando(false)}>Cancelar</button>
+            <button type="button" className="boton boton--fuego" disabled={descartando} onClick={confirmarDescarte}>
+              {descartando ? 'Descartando…' : 'Descartar cierre preparado'}
+            </button>
+          </div>
+        </dialog>
       )}
     </>
   );

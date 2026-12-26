@@ -298,9 +298,9 @@ function GuiaDeDestino({ guia }: { guia: GuiaDestino }) {
   );
 }
 
-export function ListaMediosPago({ libroId, medios, cuentas, guia, disponibleAviso, puedeAsignar }: {
+export function ListaMediosPago({ libroId, medios, cuentas, guia, disponibleAviso, cuentasEnDolares = [], puedeAsignar }: {
   libroId: string; medios: MedioPagoItem[]; cuentas: CuentaOpcion[]; guia: GuiaDestino;
-  disponibleAviso: Record<string, AvisoCuenta>; puedeAsignar: boolean;
+  disponibleAviso: Record<string, AvisoCuenta>; cuentasEnDolares?: AvisoCuenta[]; puedeAsignar: boolean;
 }) {
   const [guardado, setGuardado] = useState('');
   const pendientes = medios.filter((m) => m.estado === 'pendiente');
@@ -331,6 +331,15 @@ export function ListaMediosPago({ libroId, medios, cuentas, guia, disponibleAvis
       {pendientes.length > 0 && (
         <div className="formulario" aria-label="Medios sin asignar">{pendientes.map(fila)}</div>
       )}
+
+      {cuentasEnDolares.map((cuenta) => (
+        <div key={cuenta.codigo} className="aviso" role="note" aria-label={`Cuenta en dólares no disponible: ${cuenta.nombre}`}>
+          <strong>«{cuenta.nombre}» no se puede elegir acá</strong>
+          <p className="ayuda">
+            La cuenta {cuenta.codigo} está en dólares y los medios de pago solo pueden ir a cuentas en pesos. Elegí otra cuenta.
+          </p>
+        </div>
+      ))}
 
       <GuiaDeDestino guia={guia} />
 

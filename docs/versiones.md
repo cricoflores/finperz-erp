@@ -4,13 +4,37 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.14 — 25/12/2026
+
+Efectivo en otras monedas en dólares: carga manual con cotización, salida frenada, moneda visible y avisos (fichas #371, #380 y #381, PR #410).
+
+### Carga manual en dólares
+- En la cuenta en dólares, la carga manual pide el importe en USD y muestra la cotización BNA vendedor del día, con tipo, fecha y origen, y el equivalente en pesos antes de guardar. Sin cotización para ese día no se registra el movimiento y se puede cargar la cotización manual; solo la persona dueña la carga o la cambia. Los asientos ya registrados conservan la cotización con la que se cargaron.
+- Vender o pagar con dólares todavía no está disponible: la pantalla lo avisa, no muestra cotización ni equivalente y no deja guardar. Tampoco se pueden pasar a otra caja ni depositar.
+- Si «Efectivo en otras monedas» ya tiene movimientos en pesos, queda en pesos y el dueño puede crear «Efectivo en dólares» desde el Plan de cuentas. Cada cuenta tiene una sola moneda.
+
+### Moneda visible y avisos
+- El Plan de cuentas, el Libro mayor y los selectores muestran la moneda de cada cuenta; el mayor muestra los importes en USD y su equivalente en pesos.
+- En el detalle del asiento del Libro diario se ve el importe original en dólares y la cotización usada.
+- Configuración de Fudo avisa que las cuentas en dólares no se pueden elegir como destino de medios de pago; la bandeja y la salida a una persona también indican que solo usan cuentas en pesos.
+
+## 0.0.13 — 25/12/2026
+
+Cierre del mes: descartar un cierre preparado (ficha #364, PR #403).
+
+### Cierre del mes
+- Solo la persona dueña puede descartar un cierre preparado que todavía no se aprobó, aunque falte el stock inicial o haya un mes anterior pendiente; el botón no aparece para el contador ni para asistentes o procesos.
+- No se toca ningún movimiento, saldo ni stock: el mes sigue abierto y se muestran los otros meses preparados.
+- Queda registrado quién descartó, cuándo, el libro y el mes, y quién, cuándo y por qué canal había preparado el pedido.
+- Repetir el descarte no duplica registros; si el pedido cambió, pide mirar de nuevo; si el pedido ya no existe, aprobar avisa «Este pedido de cierre ya no existe. Volvé a prepararlo.».
+
 ## 0.0.12 — 25/12/2026
 
 Inversión en Mis finanzas: antes → después, confirmación y avisos (ficha #374, PR #406).
 
 ### Mis finanzas
 - La pantalla muestra la inversión del negocio antes y después, con la fecha del asiento y la contrapartida. Solo la persona titular la ve y la confirma; no se registra nada hasta marcar la casilla y confirmar.
-- Si el capital del negocio queda negativo, lo avisa y deja registrar la inversión igual. Si hay una diferencia que no se corrige sola, muestra los importes y el detalle sin botón de corrección.
+- Si el capital del negocio queda negativo, lo avisa y deja registrar la inversión igual. Si hay una diferencia que no se corrige sola, muestra los importes y el motivo sin botón de corrección.
 - Al confirmar se ve el resultado y «Cómo quedó tu patrimonio»: cuentas en pesos, «Total en pesos» y, cuando cierra, patrimonio inicial + ganancias de negocios.
 
 ## 0.0.11 — 25/12/2026

@@ -33,8 +33,28 @@ function Marcas({ c }: { c: CuentaVistaPlan }) {
       {!c.es_base && <span className="plan-marca plan-marca--propia">Propia</span>}
       {!c.activa && <span className="plan-marca plan-marca--inactiva">Inactiva</span>}
       {c.proteccion && <span className="plan-marca">Protegida</span>}
+      {c.moneda && <span className="plan-marca plan-marca--moneda">{c.moneda}</span>}
     </>
   );
+}
+
+const MOTIVOS_PESOS: Record<string, string> = {
+  'tiene renglones': 'tiene movimientos en pesos',
+  'tiene subcuentas': 'tiene subcuentas',
+  'es destino de un medio de pago': 'es destino de un medio de pago',
+  'es contrapartida de una regla': 'es contrapartida de una regla',
+  'se usa en el mapa de cobros': 'se usa en el mapa de cobros',
+  'tiene propuestas pendientes': 'tiene propuestas pendientes',
+};
+
+function textoQuedoEnPesos(nombre: string, motivos: string[]) {
+  if (motivos.length === 1 && motivos[0] === 'tiene renglones') {
+    return `"${nombre}" ya tiene movimientos en pesos, así que queda en pesos.`;
+  }
+  if (motivos.length > 0) {
+    return `"${nombre}" queda en pesos porque ${motivos.map((m) => MOTIVOS_PESOS[m] ?? m).join(' y ')}.`;
+  }
+  return `"${nombre}" quedó en pesos.`;
 }
 
 function DialogoCuenta({ libroId, dialogo, cuenta, padre, nombresRenglon, monedaBase, onCerrar, onListo }: {
@@ -200,12 +220,13 @@ function DialogoCuenta({ libroId, dialogo, cuenta, padre, nombresRenglon, moneda
   );
 }
 
-export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura, monedaBase = 'ARS' }: {
+export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura, monedaBase = 'ARS', estadoEfectivo = null }: {
   libroId: string;
   cuentas: CuentaVistaPlan[];
   nombresRenglon: Record<string, string>;
   soloLectura: boolean;
   monedaBase?: string;
+  estadoEfectivo?: { cuentaId: string; motivos: string[] } | null;
 }) {
   const [busqueda, setBusqueda] = useState('');
   const [verInactivas, setVerInactivas] = useState(false);
@@ -213,6 +234,7 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
   const [detalleId, setDetalleId] = useState<string | null>(null);
   const [dialogo, setDialogo] = useState<Dialogo | null>(null);
   const [mensaje, setMensaje] = useState('');
+  const [creandoDolares, setCreandoDolares] = useState(false);
   const origenFoco = useRef<string | null>(null);
   const volviendo = useRef(false);
   const focoVolver = useRef<string | null>(null);
@@ -251,6 +273,34 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
     else hijos.set(c.padre_id, [c]);
   }
   const raices = cuentas.filter((c) => c.padre_id === null);
+
+  const cuentaPesos = estadoEfectivo ? porId.get(estadoEfectivo.cuentaId) ?? null : null;
+  const padrePesos = cuentaPesos?.padre_id ? porId.get(cuentaPesos.padre_id) ?? null : null;
+  const yaHayDolares = cuentaPesos
+    ? cuentas.some((c) => c.activa && c.id !== cuentaPesos.id && c.padre_id === cuentaPesos.padre_id && c.moneda === 'USD')
+    : false;
+  const avisoPesos = cuentaPesos && estadoEfectivo && !yaHayDolares ? estadoEfectivo : null;
+  async function crearCuentaDolares() {
+    if (!padrePesos || creandoDolares) return;
+    setCreandoDolares(true);
+    setMensaje('');
+    try {
+      const r = await accionCuentaPlan({
+        tipo: 'agregar', libro_id: libroId, padre_id: padrePesos.id,
+        nombre: 'Efectivo en dólares', moneda: 'USD', clave: crypto.randomUUID(),
+      });
+      if (!r.ok) {
+        setMensaje(r.error ?? 'No pudimos crear la cuenta en dólares. Probá de nuevo.');
+        return;
+      }
+      setMensaje(`Cuenta creada: ${r.codigo ? `${r.codigo} ` : ''}${r.nombre ?? 'Efectivo en dólares'}.`);
+      router.refresh();
+    } catch {
+      setMensaje('No pudimos crear la cuenta en dólares. Probá de nuevo.');
+    } finally {
+      setCreandoDolares(false);
+    }
+  }
   const esGrupo = (c: CuentaVistaPlan) => c.subcuentas === 'rubro' || (hijos.get(c.id)?.length ?? 0) > 0;
   const activasDebajo = (id: string): CuentaVistaPlan[] => (hijos.get(id) ?? []).flatMap((h) => [
     ...(h.activa ? [h] : []), ...activasDebajo(h.id),
@@ -540,6 +590,19 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
       </header>
       {soloLectura && (
         <p className="aviso" role="note"><strong>Solo lectura.</strong> Podés ver el plan de cuentas. Para crear, renombrar o desactivar cuentas necesitás ser la persona dueña del libro.</p>
+      )}
+      {avisoPesos && cuentaPesos && (
+        <div className="aviso plan-aviso-pesos" role="note" aria-label="Aviso de efectivo en otras monedas">
+          <p><strong>{textoQuedoEnPesos(cuentaPesos.nombre, avisoPesos.motivos)}</strong> Para tus dólares, creá la cuenta <strong>&quot;Efectivo en dólares&quot;</strong>.</p>
+          <p className="ayuda">Lo ya cargado no cambia.</p>
+          {!soloLectura && padrePesos?.admite_alta_libre && (
+            <div className="acciones">
+              <button type="button" className="boton boton--fuego boton--chico" disabled={creandoDolares} onClick={crearCuentaDolares}>
+                {creandoDolares ? 'Creando cuenta…' : 'Crear cuenta en dólares'}
+              </button>
+            </div>
+          )}
+        </div>
       )}
       <section className="plan-herramientas" aria-label="Buscar y filtrar cuentas">
         <div className="plan-busqueda">
