@@ -339,3 +339,100 @@ test('57-7 · Paso 6: B2 campos vacíos no guardan cero', async ({ page }) => {
     modo: 'total', total_centavos: '0', criterio_valuacion: 'ultimo_costo_con_iva',
   });
 });
+
+test('422 · Paso 6: tras un rechazo queda marcado el modo abierto con sus datos, a 1280 y 390', async ({ page }, informacion) => {
+  test.setTimeout(120_000);
+  for (const caso of [
+    { ancho: 1280, alto: 800, captura: 'stock-rechazo-1280.png' },
+    { ancho: 390, alto: 844, captura: 'stock-rechazo-390.png' },
+  ]) {
+    await page.setViewportSize({ width: caso.ancho, height: caso.alto });
+    await page.context().clearCookies();
+    const negocio = await nuevoNegocio(page, { datosFiscales: false });
+    await page.goto('/empezar/stock');
+    await expect(page.getByRole('heading', { name: '¿Cuánta mercadería tenés?' })).toBeVisible();
+
+    // Rechazo del servidor con el detalle abierto: se conserva lo escrito.
+    const esperarEnvio = async (enviar: () => Promise<void>) => {
+      const respuesta = page.waitForResponse((r) => r.request().method() === 'POST'
+        && new URL(r.url()).pathname === '/empezar/stock');
+      await enviar();
+      expect((await respuesta).status()).toBe(200);
+      await expect(page.locator('form.formulario')).toHaveAttribute('aria-busy', 'false');
+      await expect(page.getByRole('button', { name: 'Seguir' })).toBeEnabled();
+    };
+    await page.getByLabel('Insumo 1', { exact: true }).fill('Café inventado');
+    await page.getByLabel('Cantidad 1').fill('2');
+    await page.getByLabel('Costo unitario 1').fill('1.000,00');
+    await esperarEnvio(() => page.getByRole('button', { name: 'Seguir' }).click());
+    await expect(page.locator('.error[role="alert"]')).toContainText('Completá tus datos fiscales');
+    await expect(page).toHaveURL('/empezar/stock');
+    await expect(page.getByRole('radio', { name: /^Por detalle/ })).toBeChecked();
+    await expect(page.getByLabel('Insumo 1', { exact: true })).toHaveValue('Café inventado');
+    await expect(page.getByLabel('Cantidad 1')).toHaveValue('2');
+    await expect(page.getByLabel('Costo unitario 1')).toHaveValue('1.000,00');
+
+    // Por total con teclado en los dos anchos: flechas para elegir y Enter para enviar.
+    await page.getByRole('radio', { name: /^Por detalle/ }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('radio', { name: /^Por total/ })).toBeChecked();
+    const total = page.getByLabel('Total del stock inicial');
+    await total.fill('1.000,00');
+    await esperarEnvio(() => total.press('Enter'));
+    await expect(page.locator('.error[role="alert"]')).toContainText('Completá tus datos fiscales');
+    await expect(page).toHaveURL('/empezar/stock');
+    await expect(page.getByRole('radio', { name: /^Por total/ })).toBeChecked();
+    await expect(page.getByRole('radio', { name: /^Por detalle/ })).not.toBeChecked();
+    await expect(total).toHaveValue('1.000,00');
+    await expect(page.locator('.total-stock .kpi')).toHaveText('$ 1.000,00');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Sin desborde horizontal.').toBe(true);
+    await page.screenshot({ path: informacion.outputPath(caso.captura), animations: 'disabled', fullPage: true });
+
+    // Con mouse se cambia a detalle (conserva los renglones) y después a «Lo cargo después»:
+    // lo que se envía es lo que se ve.
+    await page.getByRole('radio', { name: /^Por detalle/ }).check();
+    await expect(page.getByRole('radio', { name: /^Por detalle/ })).toBeChecked();
+    await expect(page.getByLabel('Insumo 1', { exact: true })).toHaveValue('Café inventado');
+    await expect(page.getByLabel('Total del stock inicial')).toHaveCount(0);
+    await page.getByRole('radio', { name: /^Lo cargo después/ }).check();
+    await expect(page.getByLabel('Insumo 1', { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/La apertura sale con la mercadería/)).toBeVisible();
+    await page.getByRole('button', { name: 'Seguir' }).click();
+    await expect(page).toHaveURL('/empezar/primer-dia');
+    expect(await stockApi(page, negocio.libro_id)).toMatchObject({ modo: 'despues', total_centavos: '0' });
+  }
+});
+
+test('422 · Doble envío con rechazo: un solo pedido y se puede volver a enviar', async ({ page }) => {
+  const negocio = await nuevoNegocio(page, { datosFiscales: false });
+  await page.goto('/empezar/stock');
+  await elegirModo(page, 'Por total');
+  await page.getByLabel('Total del stock inicial').fill('1.234,56');
+  const solicitudes: string[] = [];
+  const respuestas: number[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname === '/empezar/stock') solicitudes.push(r.postData() ?? '');
+  });
+  page.on('response', (r) => {
+    if (r.request().method() === 'POST' && new URL(r.url()).pathname === '/empezar/stock') respuestas.push(r.status());
+  });
+  await page.locator('form.formulario').evaluate((form) => {
+    const formulario = form as HTMLFormElement;
+    formulario.requestSubmit();
+    formulario.requestSubmit();
+  });
+  await expect(page.locator('.error[role="alert"]')).toContainText('Completá tus datos fiscales');
+  await expect(page.locator('form.formulario')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.getByRole('button', { name: 'Seguir' })).toBeEnabled();
+  await page.waitForLoadState('networkidle');
+  expect(solicitudes, 'El segundo disparo no se encola si el primero fue rechazado.').toHaveLength(1);
+  expect(respuestas).toEqual([200]);
+  await expect(page.getByRole('radio', { name: /^Por total/ })).toBeChecked();
+  await expect(page.getByLabel('Total del stock inicial')).toHaveValue('1.234,56');
+
+  await page.getByRole('radio', { name: /^Lo cargo después/ }).check();
+  await page.getByRole('button', { name: 'Seguir' }).click();
+  await expect(page).toHaveURL('/empezar/primer-dia');
+  await expect.poll(() => solicitudes.length).toBe(2);
+  expect(await stockApi(page, negocio.libro_id)).toMatchObject({ modo: 'despues', total_centavos: '0' });
+});

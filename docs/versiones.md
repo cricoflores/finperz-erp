@@ -4,7 +4,7 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
-## 0.0.22 — 26/12/2026
+## 0.0.23 — 26/12/2026
 
 Detalle de la diferencia en «Mis finanzas» (ficha #400, parte B, PR #437).
 
@@ -12,6 +12,14 @@ Detalle de la diferencia en «Mis finanzas» (ficha #400, parte B, PR #437).
 - Cuando una diferencia entre el negocio y «Mis finanzas» no se corrige sola, se muestra el detalle de cómo se arma el saldo de cada cuenta y el motivo real.
 - Si la diferencia se explica por cargas a mano, el aviso dice en qué cuenta se cargaron; si hay varias cuentas, cada motivo nombra la suya.
 - Si el detalle no cierra contra el saldo esperado, se muestran solo los dos saldos, sin el detalle.
+
+## 0.0.22 — 26/12/2026
+
+Stock inicial: el modo elegido se conserva tras un rechazo.
+
+### Stock inicial
+- Si el servidor rechaza el stock inicial (por ejemplo, porque faltan tus datos fiscales), queda marcado el modo que tenías abierto y se conservan los datos escritos para corregir y volver a enviar.
+- Un doble envío no repite el guardado.
 
 ## 0.0.21 — 26/12/2026
 
