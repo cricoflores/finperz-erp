@@ -93,9 +93,12 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   ]);
   await expect(form.getByRole('button', { name: 'Guardar cotización', exact: true })).toBeEnabled();
   await form.locator('#cotizacion-manual-fecha').fill('1040,00');
+  const botonCotizacion = form.getByRole('button', { name: 'Guardar cotización', exact: true });
+  await botonCotizacion.focus();
+  await expect(botonCotizacion).toBeFocused();
   const [pedidoOk] = await Promise.all([
     pedidoCotizacion('1040,00'),
-    form.getByRole('button', { name: 'Guardar cotización', exact: true }).click(),
+    botonCotizacion.press('Enter'),
   ]);
   const claves = [pedidoError.postData() ?? '', pedidoMismo.postData() ?? '', pedidoOk.postData() ?? ''].map((cuerpo) =>
     [...cuerpo.matchAll(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi)].map((m) => m[0]).at(-1));
@@ -113,6 +116,18 @@ test('1 · carga en dólares con cotización, mayor en USD y pesos, moneda en el
   await form.locator('#haber-2').fill('104000,00');
   await expect(form.locator('.mov-totales-vivos')).toContainText('Diferencia: $ 0,00');
   await capturarAmbos(page, info, 'movimientos-carga-usd');
+
+  // Con el cambio abierto, Enter sobre «Cancelar» lo cierra sin tocar la cotización.
+  await cotizacion.getByRole('button', { name: 'Cambiar cotización', exact: true }).click();
+  const cambioCancelar = cotizacion.locator('[aria-label="Cambiar cotización del día"]');
+  await expect(cambioCancelar).toBeVisible();
+  const botonCancelar = cambioCancelar.getByRole('button', { name: 'Cancelar', exact: true });
+  await botonCancelar.focus();
+  await expect(botonCancelar).toBeFocused();
+  await botonCancelar.press('Enter');
+  await expect(cambioCancelar).toHaveCount(0);
+  await expect(cotizacion).toContainText('$ 1.040,00');
+  await expect(form.getByRole('button', { name: 'Guardar movimiento', exact: true })).toBeEnabled();
 
   // Cambiar cotización: reutiliza el formulario manual del día y guarda una revisión para la fecha.
   await cotizacion.getByRole('button', { name: 'Cambiar cotización', exact: true }).click();
@@ -429,4 +444,67 @@ test('4 · Cancelar tras un error vuelve a consultar la cotización del día', a
   await expect(cotizacion).toContainText('$ 1.075,00');
   await expect(cotizacion).toContainText('= $ 107.500,00');
   await expect(cambio).toHaveCount(0);
+
+  // Una respuesta vieja de la reconsulta no pisa la cotización de la fecha nueva.
+  expect((await page.request.post('/app/operaciones/registrar_cotizacion', {
+    headers: { ...b.headers, 'Idempotency-Key': randomUUID() },
+    data: { sujeto_id: b.sujeto_id, fecha: '2026-11-19', origen: 'manual', valor: '1080,00' },
+  })).status()).toBe(200);
+  await cotizacion.getByRole('button', { name: 'Cambiar cotización', exact: true }).click();
+  await cambio.locator('#cotizacion-manual-fecha').fill('sin-valor');
+  await cambio.getByRole('button', { name: 'Guardar cotización', exact: true }).click();
+  await expect(form.getByRole('alert').filter({ hasText: 'Ingresá la cotización BNA vendedor' })).toBeVisible();
+  let liberarVieja!: () => void;
+  const esperaVieja = new Promise<void>((resolve) => { liberarVieja = resolve; });
+  let marcarVieja!: () => void;
+  const viejaEnMarcha = new Promise<void>((resolve) => { marcarVieja = resolve; });
+  let terminarVieja!: () => void;
+  const viejaTerminada = new Promise<void>((resolve) => { terminarVieja = resolve; });
+  let liberarNueva!: () => void;
+  const esperaNueva = new Promise<void>((resolve) => { liberarNueva = resolve; });
+  let marcarNueva!: () => void;
+  const nuevaEnMarcha = new Promise<void>((resolve) => { marcarNueva = resolve; });
+  let terminarNueva!: () => void;
+  const nuevaTerminada = new Promise<void>((resolve) => { terminarNueva = resolve; });
+  let interceptoVieja = false, interceptoNueva = false;
+  await page.route('**/movimientos**', async (route) => {
+    const cuerpo = route.request().postData() ?? '';
+    if (route.request().method() === 'POST' && cuerpo.includes('2026-11-18')) {
+      interceptoVieja = true;
+      marcarVieja();
+      await esperaVieja;
+      await route.continue();
+      terminarVieja();
+      return;
+    }
+    if (route.request().method() === 'POST' && cuerpo.includes('2026-11-19')) {
+      interceptoNueva = true;
+      marcarNueva();
+      await esperaNueva;
+      await route.continue();
+      terminarNueva();
+      return;
+    }
+    await route.continue();
+  });
+  try {
+    await cambio.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await viejaEnMarcha;
+    await form.locator('#manual-fecha').fill('2026-11-19');
+    liberarVieja();
+    await viejaTerminada;
+    await nuevaEnMarcha;
+    await expect(cotizacion).toContainText('Consultando la cotización del 19/11/2026…');
+    await expect(form.getByText('No hay cotización para el 19/11/2026.')).toHaveCount(0);
+    liberarNueva();
+    await nuevaTerminada;
+    await expect(cotizacion).toContainText('Fecha: 19/11/2026');
+    await expect(cotizacion).toContainText('$ 1.080,00');
+  } finally {
+    liberarVieja();
+    liberarNueva();
+    if (interceptoVieja) await viejaTerminada;
+    if (interceptoNueva) await nuevaTerminada;
+    await page.unroute('**/movimientos**');
+  }
 });

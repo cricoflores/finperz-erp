@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 
 import { convertirUsdACentavosARS, formatearTasa } from '../empezar/primer-dia/dinero';
 import { formatearCentavos, nombreMes } from '../formato-dinero';
@@ -111,6 +111,7 @@ export function FormularioMovimientoManual({
   const [claveCotizacion, setClaveCotizacion] = useState(() => crypto.randomUUID());
   const [guardandoCotizacion, setGuardandoCotizacion] = useState(false);
   const [cambiandoCotizacion, setCambiandoCotizacion] = useState(false);
+  const consultaCotizacionRef = useRef(0);
 
   const personaElegida = personas.find((p) => p.clave === personaClave) ?? null;
   const cuentasPorId = new Map(cuentas.map((c) => [c.id, c]));
@@ -132,21 +133,21 @@ export function FormularioMovimientoManual({
 
   useEffect(() => {
     if (!abierto || !hayUsd || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return;
-    let vigente = true;
+    const consulta = ++consultaCotizacionRef.current;
     setCotizando(true);
     setCotizacion(null);
     consultarCotizacionDeFecha(sujetoId, fecha).then((r) => {
-      if (!vigente) return;
+      if (consultaCotizacionRef.current !== consulta) return;
       setCotizacion(r.cotizacion);
       setErrorCotizacion(r.error ?? null);
       setCotizando(false);
     }).catch(() => {
-      if (!vigente) return;
+      if (consultaCotizacionRef.current !== consulta) return;
       setCotizacion(null);
       setErrorCotizacion('No pudimos consultar la cotización. Probá de nuevo.');
       setCotizando(false);
     });
-    return () => { vigente = false; };
+    return () => { consultaCotizacionRef.current++; };
   }, [abierto, hayUsd, fecha, sujetoId]);
 
   useEffect(() => {
@@ -274,12 +275,15 @@ export function FormularioMovimientoManual({
     setTasaManual('');
     setErrorCotizacion(null);
     if (!teniaError) return;
+    const consulta = ++consultaCotizacionRef.current;
     setCotizando(true);
     consultarCotizacionDeFecha(sujetoId, fecha).then((r) => {
+      if (consultaCotizacionRef.current !== consulta) return;
       setCotizacion(r.cotizacion);
       setErrorCotizacion(r.error ?? null);
       setCotizando(false);
     }).catch(() => {
+      if (consultaCotizacionRef.current !== consulta) return;
       setErrorCotizacion('No pudimos consultar la cotización. Probá de nuevo.');
       setCotizando(false);
     });
@@ -437,7 +441,9 @@ export function FormularioMovimientoManual({
             </form>
           ) : (
         <form action={enviar} className="mov-form-manual"
-          onKeyDown={(e) => { if (e.key === 'Enter' && guardarDeshabilitado) e.preventDefault(); }}>
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && guardarDeshabilitado && e.target instanceof HTMLInputElement) e.preventDefault();
+          }}>
           <input type="hidden" name="libro_id" value={libroId} />
           <input type="hidden" name="clave" value={clave} />
 
