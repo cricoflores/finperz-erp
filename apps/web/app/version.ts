@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.16';
+export const VERSION_ACTUAL = '0.0.17';
 
 export type VersionConCambios = {
   version: string;
@@ -11,6 +11,13 @@ export type VersionConCambios = {
 export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
   {
     version: VERSION_ACTUAL,
+    fecha: '26/12/2026',
+    cambios: [
+      'Si falta anotar algo de tu negocio en «Mis finanzas», la app te lo avisa y te lleva a confirmarlo antes de cargar el stock o cambiar el inicio del libro.',
+    ],
+  },
+  {
+    version: '0.0.16',
     fecha: '26/12/2026',
     cambios: [
       'Desde la Bandeja abrís cada día de ventas de Fudo y ves sus ventas y el total de cada medio de pago con su cuenta.',
@@ -32,15 +39,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
       'El efectivo en otras monedas puede quedar en dólares: en la carga manual ves la cuenta en USD, usás la cotización BNA vendedor del día y ves cuánto equivale en pesos antes de guardar.',
       'Vender o pagar con dólares todavía no está disponible: la pantalla lo avisa y no deja guardar. El plan de cuentas y el libro mayor muestran la moneda y los dos importes.',
       'Si la cuenta que ya tenía pesos no se convierte, podés crear «Efectivo en dólares»; los medios de pago solo ofrecen cuentas en pesos.',
-    ],
-  },
-  {
-    version: '0.0.13',
-    fecha: '25/12/2026',
-    cambios: [
-      'En Cierre del mes, la persona dueña ya puede descartar un cierre preparado que todavía no se aprobó, aunque falte el stock inicial o haya un mes anterior pendiente.',
-      'No se toca ningún movimiento ni el stock: el mes sigue abierto y se muestran los otros meses preparados.',
-      'Queda registrado quién descartó, cuándo, el libro y el mes, y quién había preparado el pedido.',
     ],
   },
 ];

@@ -4,6 +4,13 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.17 — 26/12/2026
+
+Aviso antes de cargar el stock o cambiar el inicio del libro si falta anotar algo en «Mis finanzas» (ficha #400, parte A, PR #421).
+
+### Stock inicial e Inicio del libro
+- Si falta anotar algo de tu negocio en «Mis finanzas», la app te lo avisa y te lleva a confirmarlo antes de cargar el stock o cambiar el inicio del libro.
+
 ## 0.0.16 — 26/12/2026
 
 Bandeja de Fudo: abrir un día, ver lo frenado por motivo y confirmar el resto (ficha #369, parte 1, PR #413).

@@ -212,6 +212,7 @@ export function FormularioStock({
       <Errores mensajes={estado.errores} />
       <div className="acciones">
         <Link className="boton boton--secundario" href={rutaMapa}>Volver</Link>
+        {estado.confirmarEnMisFinanzas && <Link className="boton boton--tinta" href="/mis-finanzas">Ir a Mis finanzas</Link>}
         <button className="boton boton--fuego" type="submit" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Seguir'}</button>
       </div>
       </CamposActivos>

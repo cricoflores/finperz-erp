@@ -7,7 +7,7 @@ import { redirect } from 'next/navigation';
 import { leerPersona } from '../../../auth/sesion';
 import { operarEnApp } from '../../operaciones';
 
-export type EstadoStock = { errores?: string[] };
+export type EstadoStock = { errores?: string[]; confirmarEnMisFinanzas?: boolean };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function guardarStock(_: EstadoStock, campos: FormData): Promise<EstadoStock> {
@@ -25,7 +25,7 @@ export async function guardarStock(_: EstadoStock, campos: FormData): Promise<Es
   } catch (error) {
     if (error instanceof ErrorOperacion) {
       if (error.codigo === 'sin_sesion') redirect('/entrar');
-      return { errores: error.message.split('\n') };
+      return { errores: error.message.split('\n'), confirmarEnMisFinanzas: error.confirmarEnMisFinanzas };
     }
     return { errores: ['No pudimos guardar tu stock inicial. Probá de nuevo en unos minutos.'] };
   }
