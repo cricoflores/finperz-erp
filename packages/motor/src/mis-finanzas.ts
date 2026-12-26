@@ -340,6 +340,8 @@ export type NegocioVinculadoResumen = Readonly<{
   nombre: string;
   ganancia_disponible_centavos: string;
   inversion_disponible_centavos: string;
+  /** Lo que la persona titular tiene puesto; `null` si el negocio no arrancó debiendo más de lo que tenía. */
+  inversion_puesta_centavos: string | null;
   inversion_personal_centavos: string;
   prestamo_a_negocio_centavos: string;
   deuda_con_negocio_centavos: string;
@@ -657,13 +659,15 @@ export async function consultarMisFinanzas(
       nombre: string;
       ganancia_disponible_centavos: string;
       inversion_disponible_centavos: string;
+      inversion_puesta_centavos: string | null;
     }>`
       select
         s.id as sujeto_id,
         l.id as libro_id,
         s.nombre,
         coalesce(d.ganancia_disponible, 0)::bigint::text as ganancia_disponible_centavos,
-        coalesce(d.inversion_disponible, 0)::bigint::text as inversion_disponible_centavos
+        coalesce(d.inversion_disponible, 0)::bigint::text as inversion_disponible_centavos,
+        public.inversion_puesta_personal(l.id)::text as inversion_puesta_centavos
       from public.sujetos s
       join public.libros l on l.sujeto_id = s.id and l.plan = 'negocio'
       left join lateral public.disponibles_negocio_personal(l.id) d on true
