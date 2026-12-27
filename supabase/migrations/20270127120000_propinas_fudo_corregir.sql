@@ -19,10 +19,7 @@ do $p$
 declare v_def text := pg_get_functiondef('finperz_privado.confirmar_resumen_ventas_fudo(uuid,date)'::regprocedure);
   v_c text[][] := array[
     [$a$  v_ids uuid[] := '{}';$a$, $a$  v_ids uuid[] := '{}'; v_cobros uuid[] := '{}'; v_ventas uuid[] := '{}'; v_motivo_omitida text;$a$],
-    [$a$    if v_prop.requiere_ia then$a$, $a$    if v_prop.fudo_tipo = 'anulacion' and exists (
-      select 1 from public.correcciones_propina c where c.libro_id = p_libro and c.origen = 'fudo' and c.fudo_venta_id = v_prop.fudo_venta_id
-        and c.caso_fudo in ('era_consumo','incluia_propina') and not exists (select 1 from public.correcciones_propina d where d.anterior_id = c.id)
-    ) then
+    [$a$    if v_prop.requiere_ia then$a$, $a$    if finperz_privado.anulacion_fudo_espera_deshacer(v_prop) then
       v_omitidas_revision := v_omitidas_revision + 1; if v_linea_omitida is null then v_linea_omitida := v_prop.linea; end if;
       v_motivo_omitida := 'Deshacé primero la corrección de la venta.'; continue;
     end if;
@@ -88,6 +85,21 @@ alter table public.respuestas_propina_fudo
   drop constraint respuestas_propina_fudo_respuesta_check,
   add constraint respuestas_propina_fudo_respuesta_check check (respuesta in ('si', 'no', 'no_se', 'era_consumo', 'incluia_propina')),
   add column motivo text check (motivo is null or length(btrim(motivo)) between 1 and 300);
+create function finperz_privado.anulacion_fudo_espera_deshacer(p_prop public.propuestas)
+returns boolean language sql stable set search_path = '' as $$
+  select p_prop.fudo_tipo = 'anulacion' and exists (select 1 from public.correcciones_propina c
+    where c.libro_id = p_prop.libro_id and c.origen = 'fudo' and c.fudo_venta_id = p_prop.fudo_venta_id
+      and c.caso_fudo in ('era_consumo', 'incluia_propina') and not exists (select 1 from public.correcciones_propina d where d.anterior_id = c.id));
+$$;
+do $p$
+declare v_def text := pg_get_functiondef('finperz_privado.analizar_dias_fudo(uuid,date,date[])'::regprocedure);
+  v_a text := $a$      finperz_privado.propina_fudo_frena(p) as frena, p.requiere_ia as en_revision,$a$;
+  v_b text := $b$      finperz_privado.propina_fudo_frena(p) as frena, p.requiere_ia or finperz_privado.anulacion_fudo_espera_deshacer(p) as en_revision,$b$;
+begin
+  if length(v_def) - length(replace(v_def, v_a, '')) <> length(v_a) then raise exception 'Falta ancla en analizar_dias_fudo'; end if;
+  execute replace(v_def, v_a, v_b);
+end;
+$p$;
 create or replace function finperz_privado.exigir_cadena_correccion_propina() returns trigger language plpgsql set search_path = '' as $$
 declare v_ant public.correcciones_propina;
 begin
@@ -222,6 +234,7 @@ begin
   if (p_caso = 'deshacer') <> (p_correccion is not null) then raise sqlstate 'FZ400' using message = case when p_caso = 'deshacer' then 'correccion_id: indicá la corrección que querés deshacer.' else 'correccion_id: solo se indica para deshacer.' end; end if;
   if (p_caso = 'incluia_propina') <> (p_importe is not null) then raise sqlstate 'FZ400' using message = case when p_caso = 'incluia_propina' then 'importe_centavos: escribí cuánto del consumo era propina.' else 'importe_centavos: solo se indica cuando el consumo incluía propina.' end; end if;
   if p_caso = 'incluia_propina' and p_importe <= 0 then raise sqlstate 'FZ400' using message = 'importe_centavos: escribí un importe mayor a cero.'; end if;
+  if p_cuenta is not null then raise sqlstate 'FZ400' using message = 'cuenta_id: todavía no se permite elegir una cuenta al corregir una propina de Fudo.'; end if;
   if p_propuesta is null and p_correccion is not null then select c.propuesta_id into p_propuesta from public.correcciones_propina c where c.id = p_correccion and c.libro_id = p_libro and c.origen = 'fudo'; end if;
   select * into v_prop from public.propuestas p where p.id = p_propuesta and p.libro_id = p_libro; if not found then raise no_data_found; end if;
   v_h0 := md5(jsonb_build_array(p_libro, p_propuesta, p_caso, p_importe, p_correccion, p_cuenta)::text);
@@ -246,7 +259,7 @@ begin
       where r.asiento_id = v_base.id and c.rol in ('ventas_salon', 'ventas_delivery') limit 1;
     if v_venta is null then raise sqlstate 'FZ409' using message = 'No se encontró la cuenta de Ventas de la corrección.'; end if;
   else
-    if v_prop.fudo_tipo <> 'venta' or v_prop.sentido <> 'entrada' or v_prop.descartada or v_prop.requiere_ia then
+    if v_prop.fudo_tipo <> 'venta' or v_prop.sentido <> 'entrada' or v_prop.descartada or v_prop.requiere_ia or v_prop.fudo_venta_id is null then
       return finperz_privado.bloqueo_fudo('propina_fudo_venta_no_corresponde', 'Solo se puede corregir una venta de Fudo vigente y fuera de revisión.', v_h0, v_prop, p_caso);
     end if;
     if v_anul then return finperz_privado.bloqueo_fudo('propina_fudo_venta_anulada', 'La venta tiene una anulación: no se corrige una venta anulada.', v_h0, v_prop, p_caso); end if;
@@ -426,11 +439,9 @@ begin
   v_def := replace(v_def, v_a, v_a || $n$
     when 'corregir_propina_fudo' then
       respuesta := finperz_privado.corregir_propina_fudo((p_datos->>'libro_id')::uuid, p_datos);$n$);
-  v_a := $a$  if v_pedido.respuesta is not null then
-    if p_operacion = 'corregir_propina_mp' then$a$;
+  v_a := $a$    if p_operacion = 'corregir_propina_mp' then$a$;
   if length(v_def) - length(replace(v_def, v_a, '')) <> length(v_a) then raise exception 'Falta ancla reintento en ejecutar_comando'; end if;
-  v_def := replace(v_def, v_a, $b$  if v_pedido.respuesta is not null then
-    if p_operacion = 'corregir_propina_fudo' and ((select actor_tipo from finperz_privado.contexto_actor()) <> 'persona'
+  v_def := replace(v_def, v_a, $b$    if p_operacion = 'corregir_propina_fudo' and ((select actor_tipo from finperz_privado.contexto_actor()) <> 'persona'
       or (select canal from finperz_privado.contexto_actor()) = 'mcp' or auth.jwt()->>'credencial_id' is not null) then
       raise insufficient_privilege using constraint = 'propina_fudo_corregir_solo_persona', message = 'Solo una persona puede corregir una propina de Fudo.';
     end if;
@@ -444,6 +455,7 @@ revoke all on function public.previsualizar_correccion_propina_fudo(uuid, uuid, 
   finperz_privado.exigir_cadena_correccion_propina(), finperz_privado.exigir_fudo_correccion_unica(), finperz_privado.frenar_reversa_propina_mp(),
   finperz_privado.rechazar_cambio_correccion_propina(), finperz_privado.exigir_referencias_correccion_propina(),
   finperz_privado.proteger_movimiento_relacionado_mp(), finperz_privado.proteger_venta_relacionada_correccion(),
-  finperz_privado.venta_fudo_de_movimiento_mp(uuid), finperz_privado.propina_fudo_frena(public.propuestas), finperz_privado.motivo_no_propina_mp(public.propuestas)
+  finperz_privado.venta_fudo_de_movimiento_mp(uuid), finperz_privado.propina_fudo_frena(public.propuestas), finperz_privado.motivo_no_propina_mp(public.propuestas),
+  finperz_privado.anulacion_fudo_espera_deshacer(public.propuestas)
   from public, anon, authenticated, service_role, finperz_motor, finperz_mcp, finperz_correos, finperz_lectura_saldos, finperz_cotizador, finperz_aprobador;
 grant execute on function public.previsualizar_correccion_propina_fudo(uuid, uuid, text, bigint, uuid, uuid) to authenticated;

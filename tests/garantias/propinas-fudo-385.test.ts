@@ -510,14 +510,44 @@ test('varios pagos y anulación: rechaza venta con dos pagos, no corrige venta a
     const rc = await corregir(tx, c, vc.id, 'incluia_propina', pvc.huella, { importe_centavos: '50000' });
     await importar(tx, c.libro, [{ fecha: FECHA(19), id: 'CORR', medio: 'QR', importe: '500000', anula: true, linea: 2 },
       { fecha: FECHA(19), id: 'OTRA', medio: 'QR', importe: '300000', linea: 3 }]);
+    const alcance19 = (await tx<{ a: { dias: Record<string, any>[] } }[]>`select public.consultar_alcance_lote_fudo(
+      ${c.libro}::uuid, '2026-11-01'::date, ${`{${FECHA(19)}}`}::date[]) as a`)[0].a;
+    const dia19 = alcance19.dias.find((d) => d.fecha === FECHA(19))!;
+    expect(dia19).toMatchObject({ ventas: 1, en_revision: 1, total_centavos: '300000', listo: false, motivos: ['venta_en_revision'] });
     const res19 = await confirmar(tx, c, FECHA(19));
     expect(res19.propuestas).toBe(1);
+    expect((await tx<{ t: string }[]>`select coalesce(sum(debe), 0)::text as t from public.renglones where asiento_id = ${res19.asiento_id}`)[0].t)
+      .toBe(dia19.total_centavos);
     const anulPend = (await tx`select asiento_id, fudo_tipo from public.propuestas where libro_id = ${c.libro} and fecha = ${FECHA(19)}::date and fudo_venta_id = 'CORR' and fudo_tipo = 'anulacion'`)[0];
     expect(anulPend.asiento_id).toBeNull();
     await rechaza(tx, (sp) => confirmar(sp, c, FECHA(19)), { constraint_name: 'propuestas_fudo_requiere_revision', message: expect.stringContaining('Deshacé primero la corrección de la venta') });
+    await importar(tx, c.libro, [{ fecha: FECHA(20), id: 'SANO', medio: 'QR', importe: '200000' }]);
+    const lote = (await comando(tx, 'confirmar_resumenes_ventas_fudo_lote', { libro_id: c.libro, mes: '2026-11' })).respuesta;
+    expect(lote).toMatchObject({ confirmados: 1, fechas: [FECHA(20)], observados: [FECHA(19)] });
     const pvU = await preview(tx, c, vc.id, 'deshacer', { correccion: rc.id });
     expect(pvU.puede_confirmar).toBe(true);
     await corregir(tx, c, vc.id, 'deshacer', pvU.huella, { correccion_id: rc.id });
+  });
+});
+
+test('p_cuenta reservado rechaza vista y comando; venta sin fudo_venta_id se frena en la vista', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    const n = await preparar(tx);
+    await importar(tx, n.libro, [{ fecha: FECHA(23), id: 'RES', medio: 'QR', importe: '100000' }]);
+    const v = await propuesta(tx, n.libro, 'RES'); await confirmar(tx, n, FECHA(23));
+    const msg = 'cuenta_id: todavía no se permite elegir una cuenta al corregir una propina de Fudo.';
+    await rechaza(tx, (sp) => preview(sp, n, v.id, 'incluia_propina', { importe: '10000', cuenta: n.mp.cuenta_acreditar.id }),
+      { code: 'FZ400', message: msg });
+    await rechaza(tx, (sp) => corregir(sp, n, v.id, 'incluia_propina', '0'.repeat(32), { importe_centavos: '10000', cuenta_id: n.mp.cuenta_acreditar.id }),
+      { code: 'FZ400', message: msg });
+    const w = await preparar(tx);
+    await importar(tx, w.libro, [{ fecha: FECHA(24), id: 'SIN-ID', medio: 'QR', importe: '100000' }]);
+    const vw = await propuesta(tx, w.libro, 'SIN-ID');
+    await tx`reset role`;
+    await tx`update public.propuestas set fudo_venta_id = null where id = ${vw.id}`;
+    await persona(tx);
+    await confirmar(tx, w, FECHA(24));
+    expect(await preview(tx, w, vw.id, 'era_consumo')).toMatchObject({ puede_confirmar: false, bloqueo_codigo: 'propina_fudo_venta_no_corresponde' });
   });
 });
 
@@ -580,7 +610,8 @@ test('reintento con la misma clave, permisos exactos, MCP/credenciales rechazado
     const roles = ['public', 'anon', 'authenticated', 'service_role', 'finperz_motor', 'finperz_mcp', 'finperz_correos', 'finperz_lectura_saldos', 'finperz_cotizador', 'finperz_aprobador'];
     const firmas = ['public.previsualizar_correccion_propina_fudo(uuid,uuid,text,bigint,uuid,uuid)', 'finperz_privado.corregir_propina_fudo(uuid,jsonb)',
       'finperz_privado.datos_correccion_propina_fudo(uuid,uuid,text,bigint,uuid,uuid)', 'finperz_privado.cuentas_resumen_fudo(uuid,public.propuestas)',
-      'finperz_privado.exigir_fudo_correccion_unica()', 'finperz_privado.exigir_cadena_correccion_propina()', 'finperz_privado.bloqueo_fudo(text,text,text,public.propuestas,text,boolean)'];
+      'finperz_privado.exigir_fudo_correccion_unica()', 'finperz_privado.exigir_cadena_correccion_propina()', 'finperz_privado.bloqueo_fudo(text,text,text,public.propuestas,text,boolean)',
+      'finperz_privado.anulacion_fudo_espera_deshacer(public.propuestas)'];
     for (const rol of roles) for (const firma of firmas) {
       const [r] = await tx<{ p: boolean }[]>`select has_function_privilege(${rol}, ${firma}, 'EXECUTE') as p`;
       expect(r.p, `${rol} ${firma}`).toBe(rol === 'authenticated' && firma.startsWith('public.previsualizar'));
