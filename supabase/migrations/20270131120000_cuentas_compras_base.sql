@@ -132,10 +132,12 @@ $$;
 
 -- 5. Un gasto va a su cuenta de compras, nunca a una de stock, tenga par o no. Son las que cuelgan del rubro de Mercaderías.
 create function finperz_privado.es_cuenta_stock(p_cuenta uuid) returns boolean
-language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.cuentas c
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  return exists (select 1 from public.cuentas c
     join public.cuentas m on m.libro_id = c.libro_id and m.rol = 'mercaderias' join public.cuentas rubro on rubro.id = m.padre_id
     where c.id = p_cuenta and starts_with(c.codigo, rubro.codigo || '.'));
+end;
 $$;
 create or replace function finperz_privado.cuenta_para_propuestas(p_libro public.libros, p_cuenta uuid) returns boolean
 language sql stable set search_path = '' as $$
@@ -160,7 +162,7 @@ begin
 end;
 $$;
 create trigger propuestas_destino_stock before insert on public.propuestas
-  for each row execute function finperz_privado.rechazar_destino_stock();
+  for each row when (new.contrapartida_id is not null) execute function finperz_privado.rechazar_destino_stock();
 -- También al confirmar: un pendiente viejo no llega al asiento por otro camino.
 create trigger propuestas_destino_stock_cambio before update on public.propuestas for each row
   when (new.contrapartida_id is distinct from old.contrapartida_id or (old.asiento_id is null and new.asiento_id is not null))
@@ -356,7 +358,7 @@ $q$    when 'crear_cuenta_compra' then respuesta := finperz_privado.crear_cuenta
     when 'asignar_tipo_gasto' then respuesta := finperz_privado.asignar_tipo_gasto(p_datos);
 $q$),
     -- Repetir una clave devuelve lo guardado solo si la persona sigue siendo dueña.
-    ('public.ejecutar_comando(uuid,text,jsonb)', $q$    return query select v_pedido.respuesta, true;$q$,
+    ('public.ejecutar_comando(uuid,text,jsonb)', $q$    if p_operacion = 'confirmar_introduccion' then$q$,
 $q$    if p_operacion in ('crear_cuenta_compra', 'llevar_stock_cuenta', 'asignar_tipo_gasto') then
       perform finperz_privado.libro_para_compras((p_datos->>'libro_id')::uuid);
     end if;

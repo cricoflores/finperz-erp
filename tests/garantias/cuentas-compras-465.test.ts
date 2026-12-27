@@ -141,7 +141,7 @@ test('criterios 1 y 8: los negocios de hoy quedan clasificados y con el par gene
   const pares = /\$\$;\s*create trigger cuentas_par_general[\s\S]*?;\s*(insert into public\.pares_stock[\s\S]*?;)/.exec(migracion)![1];
   await enTransaccionDePrueba(async (tx) => {
     await tx`delete from public.pares_stock`;
-    await tx`update public.cuentas set tipo_gasto = null`;
+    await tx`update public.cuentas set tipo_gasto = null where libro_id = ${libro}`;
     await tx.unsafe(tipos); await tx.unsafe(pares);
     expect((await tx`select id, codigo, nombre, padre_id, renglon_resultado, tipo_gasto, activa from public.cuentas
       where libro_id = ${libro} order by codigo`).slice()).toEqual(antes.cuentas);
