@@ -69,7 +69,7 @@ export function FormularioDatosFiscales({
   }
 
   return (
-    <form className="formulario" onSubmit={alEnviar} aria-busy={pendiente} noValidate>
+    <form className="formulario formulario--acotado" onSubmit={alEnviar} aria-busy={pendiente} noValidate>
       <CamposActivos>
       <input type="hidden" name="datos" value={JSON.stringify(armarDatos())} />
       <div className="tarjeta">

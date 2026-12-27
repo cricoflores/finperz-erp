@@ -257,6 +257,8 @@ test('429 · De «todavía no estoy inscripto» al libro abierto con stock y des
   await expect(page.getByLabel(/Confirmo que mi condición fiscal ya era la misma/)).toHaveCount(0);
   await expect(page.getByText(/Los días anteriores a tu condición figuraban como no inscripto/)).toBeVisible();
   await expect(page.getByText(/antes del .* figurabas como no inscripto/)).toBeVisible();
+  await expect(page.getByText('/ Sin inscripción previa :')).toBeVisible();
+  await expect(page.getByText('No cubre el 15/08/2026')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Seguir: vista previa' })).toBeEnabled();
   await capturarDosAnchos(page, 'inicio-libro-sin-inscripcion', info);
 });
