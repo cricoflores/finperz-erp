@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
@@ -695,7 +696,7 @@ async function prepararFicha(tx: TransaccionPrueba) {
   return { sujeto, libro, cuenta, otraCuenta, doce, ensenada, ids };
 }
 
-async function ensenarFicha(tx: TransaccionPrueba, mundo: Awaited<ReturnType<typeof prepararFicha>>, patron = 'hielo', confirmar = true) {
+async function ensenarFicha(tx: TransaccionPrueba, mundo: { libro: string; ensenada: string; cuenta: string }, patron = 'hielo', confirmar = true) {
   const { respuesta } = await comando(tx, 'corregir_propuesta', {
     propuesta_id: mundo.ensenada, contrapartida_id: mundo.cuenta, campo_regla_fudo: 'comentario', ensenar_regla: patron,
     ...(confirmar && { confirmar }),
@@ -1023,6 +1024,84 @@ test('#464 · Si el mes se cierra primero, aplicar la regla espera y no cambia n
   }));
   expect(await segundo).toMatchObject({ code: 'FZ409' });
   expect(await conPostgres((bd) => bd.begin((tx) => foto(tx, libro)))).toEqual(antes);
+}, 60_000);
+
+// Cruce con #465: el paso que lleva a compras las reglas y los pendientes que iban a una cuenta de stock.
+const cuentasCompras = readFileSync(new URL('../../supabase/migrations/20270131120000_cuentas_compras_base.sql', import.meta.url), 'utf8');
+const pasoStock = /alter table public\.reglas disable trigger[\s\S]*?alter table public\.reglas enable trigger[^;]*;/.exec(cuentasCompras)![0];
+
+test('#464 · Con las cuentas de compras y stock (#465), los pendientes van a compras y nunca a stock (G2, G3)', async () => {
+  const armar = async (tx: TransaccionPrueba) => {
+    const mundo = await preparar(tx);
+    const { respuesta } = await comando(tx, 'crear_cuenta_compra', {
+      libro_id: mundo.libro, nombre: 'Hielo', tipo_gasto: 'mercaderia', lleva_stock: true, stock_inicial: '0',
+    });
+    const cuentas = await tx`select id, codigo from public.cuentas where libro_id = ${mundo.libro} and codigo in ('1.1.06.01', '5.1.01') order by codigo`;
+    const pendientes = (await importar(tx, mundo.libro, Array(4).fill(con('Hielo')))).map((p) => p.id);
+    return { ...mundo, compras: respuesta.id, stock: (respuesta.cuenta_stock as unknown as { id: string }).id,
+      stockGeneral: cuentas[0].id as string, comprasGeneral: cuentas[1].id as string, pendientes };
+  };
+  const cuentasDe = async (tx: TransaccionPrueba, ids: string[]) => Promise.all(ids.map(async (id) =>
+    (await tx`select contrapartida_id, regla_id from public.propuestas where id = ${id}`)[0]));
+
+  // Una regla nueva hacia «Compras - Hielo» se aplica; hacia cualquiera de las dos de stock ni se enseña.
+  await enTransaccionDePrueba(async (tx) => {
+    const mundo = await armar(tx);
+    const [ensenada, ...resto] = mundo.pendientes;
+    for (const cuenta of [mundo.stock, mundo.stockGeneral]) {
+      expect(await intentar(tx, 'corregir_propuesta', {
+        propuesta_id: ensenada, contrapartida_id: cuenta, campo_regla_fudo: 'comentario', ensenar_regla: 'hielo',
+      })).toMatchObject({ code: 'FZ409', constraint_name: 'cuenta_stock_no_es_destino' });
+    }
+    const { vista, pedido } = await ensenarFicha(tx, { ...mundo, ensenada, cuenta: mundo.compras });
+    expect(vista.cantidad).toBe(3);
+    expect((await comando(tx, 'aplicar_regla_pendientes', pedido)).respuesta.aplicadas).toBe(3);
+    expect(await cuentasDe(tx, resto)).toEqual(resto.map(() => ({ contrapartida_id: mundo.compras, regla_id: pedido.regla_id })));
+  });
+
+  // Una regla vieja hacia 1.1.06.01, con un pendiente que ya la usaba, como estaban antes de #465.
+  const dejarVieja = async (tx: TransaccionPrueba) => {
+    const mundo = await armar(tx);
+    await tx`reset role`;
+    for (const [tabla, disparador] of [['reglas', 'reglas_destino_stock'], ['propuestas', 'propuestas_destino_stock_cambio']]) {
+      await tx.unsafe(`alter table public.${tabla} disable trigger ${disparador}`);
+    }
+    const [{ id: regla }] = await tx`insert into public.reglas (libro_id, campo, patron, contrapartida_id, aprobada_por)
+      values (${mundo.libro}, 'concepto', 'hielo', ${mundo.stockGeneral}, ${titular.id}) returning id`;
+    await tx`update public.propuestas set contrapartida_id = ${mundo.stockGeneral}, regla_id = ${regla} where id = ${mundo.pendientes[0]}`;
+    await tx`alter table public.reglas enable trigger reglas_destino_stock`;
+    await tx`alter table public.propuestas enable trigger propuestas_destino_stock_cambio`;
+    return { ...mundo, regla: regla as string };
+  };
+  const pedir = async (tx: TransaccionPrueba, { libro, regla }: { libro: string; regla: string }) => {
+    const vista = await verVista(tx, regla);
+    return { vista, pedido: { libro_id: libro, regla_id: regla, huella_pendientes: vista.huella_pendientes } };
+  };
+  await enTransaccionDePrueba(async (tx) => {
+    const mundo = await dejarVieja(tx);
+    await tx.unsafe(pasoStock);
+    await persona(tx);
+    const { vista, pedido } = await pedir(tx, mundo);
+    expect(vista.cantidad, 'el que ya pasó a compras no vuelve a cambiar').toBe(3);
+    expect((await comando(tx, 'aplicar_regla_pendientes', pedido)).respuesta.aplicadas).toBe(3);
+    expect(await cuentasDe(tx, mundo.pendientes)).toEqual(mundo.pendientes.map(() => ({ contrapartida_id: mundo.comprasGeneral, regla_id: mundo.regla })));
+  });
+
+  // Si una regla activa todavía apuntara a stock, aplicarla no cambia nada.
+  const rechaza = async (tx: TransaccionPrueba) => {
+    const mundo = await dejarVieja(tx);
+    await persona(tx);
+    const { pedido } = await pedir(tx, mundo);
+    const antes = await foto(tx, mundo.libro);
+    expect(await intentar(tx, 'aplicar_regla_pendientes', pedido), 'una regla hacia stock no se aplica')
+      .toMatchObject({ code: 'FZ409', message: 'La cuenta de la regla ya no se puede usar. No se cambió ningún pendiente.' });
+    expect(await foto(tx, mundo.libro)).toEqual(antes);
+  };
+  await enTransaccionDePrueba(rechaza);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.cuenta_para_propuestas(public.libros,uuid)', 'not finperz_privado.es_cuenta_stock(p_cuenta)', 'true');
+    await expect(rechaza(tx)).rejects.toThrow('una regla hacia stock no se aplica');
+  });
 }, 60_000);
 
 test('#464 · Un solo criterio: la vista previa alcanza lo mismo que clasifica la importación siguiente', async () => {

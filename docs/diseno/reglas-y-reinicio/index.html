@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="es-AR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Reglas en la Bandeja y reiniciar la empresa · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+
+<header class="maqueta-cab">
+  <p class="maqueta-titulo"><strong>Maqueta · Reglas en la Bandeja y reiniciar la empresa</strong> <span>Datos inventados · Ficha #458</span></p>
+  <nav class="maqueta-recorrido" aria-label="Estados de la maqueta">
+    <button type="button" data-ir="0">0 · Inicio</button>
+    <span class="maqueta-parte">Regla</span>
+    <button type="button" data-ir="1">1 · Enseñar</button>
+    <button type="button" data-ir="2">2 · Pregunta</button>
+    <button type="button" data-ir="3">3 · Resultado</button>
+    <button type="button" data-ir="4">4 · Sin coincidencias</button>
+    <button type="button" data-ir="5">5 · Error</button>
+    <button type="button" data-ir="17">17 · La Bandeja cambió</button>
+    <button type="button" data-ir="14">14 · Dijo que no</button>
+    <span class="maqueta-parte">Reinicio</span>
+    <button type="button" data-ir="6">6 · Entrada</button>
+    <button type="button" data-ir="7">7 · Qué reiniciar</button>
+    <button type="button" data-ir="8">8 · Qué sale</button>
+    <button type="button" data-ir="9">9 · Nombre y clave</button>
+    <button type="button" data-ir="10">10 · Con Google</button>
+    <button type="button" data-ir="11">11 · Clave incorrecta</button>
+    <button type="button" data-ir="15">15 · No se puede</button>
+    <button type="button" data-ir="12">12 · Terminado</button>
+    <button type="button" data-ir="16">16 · Terminado, todo</button>
+    <button type="button" data-ir="13">13 · No es dueño</button>
+  </nav>
+  <p class="maqueta-nota" id="nota" role="status"></p>
+</header>
+
+<div class="marco marco--recorrido">
+  <div class="panel">
+    <header class="cabecera">
+      <span class="marca">finperz</span>
+      <div class="cabecera-cuenta">
+        <button class="boton boton--secundario boton--chico cabecera-finanzas" type="button" data-nota="Mis finanzas">Mis finanzas</button>
+        <button class="boton boton--secundario boton--chico" type="button" data-nota="Salir">Salir</button>
+        <button class="selector-de-tema" type="button" aria-label="Cambiar a modo oscuro">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20.8 14.5A8.9 8.9 0 0 1 9.5 3.2 9 9 0 1 0 20.8 14.5Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="disposicion-libro">
+      <div class="columna-menu">
+        <div class="selector-empresa">
+          <button class="selector-actual" type="button" aria-label="Café Ejemplo, empresa activa" data-nota="Cambiar de empresa">
+            <span class="empresa-distintivo distintivo-tono-2" aria-hidden="true">CE</span>
+            <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
+            <svg class="selector-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+          </button>
+        </div>
+        <aside class="menu-lateral">
+          <button class="menu-lateral-boton" type="button" aria-expanded="false" aria-controls="menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg><span>Menú</span>
+          </button>
+          <nav id="menu" class="menu-lateral-nav" data-abierto="false" aria-label="Menú del negocio"></nav>
+        </aside>
+      </div>
+
+      <main class="contenido">
+
+        <!-- 0 y 13 · Inicio (dueño y quien no es dueño) -->
+        <section data-vista="0 13" aria-labelledby="t-0" hidden>
+          <div class="inicio-modular">
+            <header class="inicio-encabezado">
+              <div>
+                <p class="etiqueta">/ Inicio · Café Ejemplo :</p>
+                <h1 class="titulo" id="t-0" tabindex="-1">Cómo viene diciembre de 2026</h1>
+              </div>
+            </header>
+            <p class="aviso" role="note" data-solo="13">Entraste como profesional de Café Ejemplo: ves todo, pero no podés aprobar el cierre del mes.</p>
+            <div class="inicio-grid">
+              <section class="tarjeta inicio-bloque inicio-bloque--kpi inicio-bloque--tinta" aria-label="Ventas del mes">
+                <p class="etiqueta">/ Ventas de diciembre de 2026 :</p>
+                <p class="inicio-kpi monto">$ 8.412.300,00</p>
+              </section>
+              <section class="tarjeta inicio-bloque inicio-bloque--kpi" aria-label="Resultado del mes">
+                <p class="etiqueta">/ Resultado de diciembre de 2026 :</p>
+                <p class="inicio-kpi monto">$ 1.106.450,00</p>
+              </section>
+              <section class="tarjeta inicio-bloque inicio-bloque--ancho" aria-label="Cierre del mes">
+                <div class="inicio-cab-bloque"><h2>Cierre de diciembre de 2026</h2><span class="etiqueta">/ Abierto :</span></div>
+                <ul class="inicio-cierre-lista">
+                  <li><strong>23</strong><span>Propuestas pendientes</span></li>
+                  <li><strong>0</strong><span>Medios sin asignar</span></li>
+                  <li><strong>1</strong><span>Controles pendientes</span></li>
+                </ul>
+                <div class="acciones inicio-cierre-acciones">
+                  <button class="boton boton--secundario boton--chico" type="button" data-ir="1">Ir a la bandeja</button>
+                  <button class="boton boton--secundario boton--chico" type="button" data-nota="Ver resultado">Ver resultado</button>
+                  <button class="boton boton--secundario boton--chico" type="button" data-nota="Ver cierre">Ver cierre</button>
+                </div>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <!-- 1 · Enseñar una regla -->
+        <section data-vista="1" aria-labelledby="t-1" hidden>
+          <p class="etiqueta">Café Ejemplo</p>
+          <h1 class="titulo" id="t-1" tabindex="-1">Bandeja</h1>
+          <div class="acciones bandeja-menu">
+            <button class="boton boton--tinta" type="button" aria-current="page">Para revisar (23)</button>
+            <button class="boton boton--secundario" type="button" data-nota="Ya resueltos">Ya resueltos</button>
+          </div>
+          <div class="bandeja-listado">
+            <article class="tarjeta bandeja-renglon" aria-labelledby="p-origen">
+              <div class="bandeja-cabecera">
+                <div><p class="etiqueta">18/12/2026 · Fudo · Gastos</p><h2 id="p-origen">Gasto de Fudo</h2></div>
+                <span class="monto bandeja-egreso">− $ 9.600,00</span>
+              </div>
+              <p class="ayuda">Comentario · Hielo barra, 2 bolsas</p>
+              <p class="bandeja-cuenta"><strong>5.3.07 Gastos varios</strong> · Contra 1.1.01.01 Efectivo</p>
+              <div class="bandeja-botones">
+                <button class="boton boton--secundario" type="button" data-nota="Confirmar">Confirmar</button>
+                <button class="boton boton--secundario" type="button" data-nota="Corregir">Corregir</button>
+                <button class="boton boton--secundario" type="button" data-nota="Asignar a una persona">Asignar a una persona</button>
+                <button class="boton boton--secundario" type="button" aria-expanded="true" aria-controls="panel-regla">Enseñar una regla</button>
+              </div>
+              <form id="panel-regla" class="bandeja-formulario" data-form="regla" novalidate>
+                <div class="campo"><label for="regla-campo">Cuando</label>
+                  <select id="regla-campo"><option>El comentario contiene</option></select></div>
+                <div class="campo"><label for="regla-texto">Texto del comentario</label>
+                  <input id="regla-texto" type="text" value="hielo" minlength="2" maxlength="120" autocomplete="off" aria-describedby="regla-error">
+                  <p class="error" id="regla-error" role="alert"></p></div>
+                <div class="campo"><label for="regla-cuenta">Va a la cuenta</label>
+                  <select id="regla-cuenta"><option>5.1.01 Costo de mercadería vendida</option><option>5.3.04 Mantenimiento y limpieza</option><option>5.3.07 Gastos varios</option></select></div>
+                <p class="ayuda">Se confirma este movimiento y la regla queda para las próximas importaciones. Si hay otros pendientes que coinciden, te preguntamos antes de cambiarlos.</p>
+                <button class="boton boton--tinta" type="submit">Guardar la regla y confirmar</button>
+              </form>
+            </article>
+            <div class="bandeja-listado" data-tarjetas="0 1 afilado"></div>
+            <p class="ayuda">Se ven 4 de los 23 pendientes.</p>
+          </div>
+        </section>
+
+        <!-- 2 y 17 · La pregunta, y la pregunta con la lista actualizada -->
+        <section data-vista="2 17" aria-labelledby="t-2" hidden>
+          <p class="etiqueta">Café Ejemplo</p>
+          <h1 class="titulo" id="t-2" tabindex="-1">Bandeja</h1>
+          <p class="aviso separado" role="status" data-solo="2">Regla guardada y movimiento confirmado: <strong>Hielo barra, 2 bolsas</strong>.</p>
+          <div class="aviso aviso--alerta separado" role="alert" data-solo="17">
+            <p><strong>No se cambió ninguno.</strong> La Bandeja cambió mientras decidías: alguien confirmó uno de los que coincidían.</p>
+            <p class="ayuda">Esta es la lista actualizada.</p>
+          </div>
+          <section class="tarjeta" aria-labelledby="pregunta">
+            <div>
+              <h2 class="tarjeta-titulo" id="pregunta">Hay <span data-n></span> pendientes que coinciden. ¿Los cambio también?</h2>
+              <p class="ayuda">El comentario contiene «hielo» y son salidas de plata. Pasan a <strong>5.1.01 Costo de mercadería vendida</strong> y siguen sin confirmar: los revisás vos.</p>
+            </div>
+            <table class="tabla-fudo mov-tabla tabla-cambios">
+              <caption class="solo-lectura">Pendientes que cambiarían de cuenta</caption>
+              <thead><tr><th scope="col">Fecha</th><th scope="col">Comentario</th><th scope="col">Cuenta de hoy</th><th scope="col" class="tabla-num">Importe</th></tr></thead>
+              <tbody id="muestra"></tbody>
+            </table>
+            <button class="enlace" type="button" id="ver-todos" aria-expanded="false" aria-controls="muestra"></button>
+            <p class="ayuda">Otros 2 también dicen «hielo», pero los corregiste a mano: no se tocan. Los ya confirmados tampoco.</p>
+            <div class="bandeja-botones">
+              <button class="boton boton--tinta" type="button" data-ir="3">Sí, cambiar los <span data-n></span></button>
+              <button class="boton boton--secundario" type="button" data-ir="14">No, dejarlos como están</button>
+            </div>
+          </section>
+        </section>
+
+        <!-- 3 · Resultado -->
+        <section data-vista="3" aria-labelledby="t-3" hidden>
+          <p class="etiqueta">Café Ejemplo</p>
+          <h1 class="titulo" id="t-3" tabindex="-1">Bandeja</h1>
+          <div class="aviso separado" role="status">
+            <p><strong>Cambiaron <span data-n></span> pendientes a 5.1.01 Costo de mercadería vendida.</strong> Siguen sin confirmar.</p>
+            <p class="ayuda">Quedaron 2 como estaban, porque los corregiste a mano.</p>
+          </div>
+          <div class="acciones bandeja-menu">
+            <button class="boton boton--tinta" type="button" aria-current="page">Para revisar (<span data-quedan></span>)</button>
+            <button class="boton boton--secundario" type="button" data-nota="Ya resueltos">Ya resueltos</button>
+          </div>
+          <div class="bandeja-listado">
+            <div class="bandeja-listado" data-tarjetas="0* 1* mano 2*"></div>
+            <p class="ayuda">Se ven 4 de los <span data-quedan></span> pendientes.</p>
+          </div>
+        </section>
+
+        <!-- 4 · Sin coincidencias -->
+        <section data-vista="4" aria-labelledby="t-4" hidden>
+          <p class="etiqueta">Café Ejemplo</p>
+          <h1 class="titulo" id="t-4" tabindex="-1">Bandeja</h1>
+          <div class="aviso separado" role="status">
+            <p><strong>Regla guardada y movimiento confirmado.</strong></p>
+            <p class="ayuda">Ningún otro pendiente dice «Hielo barra, 2 bolsas». La regla se usa desde la próxima importación.</p>
+          </div>
+          <div class="acciones bandeja-menu">
+            <button class="boton boton--tinta" type="button" aria-current="page">Para revisar (<span data-quedan></span>)</button>
+            <button class="boton boton--secundario" type="button" data-nota="Ya resueltos">Ya resueltos</button>
+          </div>
+          <div class="bandeja-listado">
+            <div class="bandeja-listado" data-tarjetas="0 1 2"></div>
+            <p class="ayuda">Se ven 3 de los <span data-quedan></span> pendientes.</p>
+          </div>
+        </section>
+
+        <!-- 5 · Error -->
+        <section data-vista="5" aria-labelledby="t-5" hidden>
+          <p class="etiqueta">Café Ejemplo</p>
+          <h1 class="titulo" id="t-5" tabindex="-1">Bandeja</h1>
+          <section class="tarjeta separado" aria-labelledby="fallo">
+            <div class="aviso aviso--alerta" role="alert">
+              <p><strong id="fallo">No se cambió ninguno.</strong> Hubo un problema al cambiar los <span data-n></span> pendientes: siguen con la cuenta que tenían.</p>
+              <p class="ayuda">La regla quedó guardada y se usa desde la próxima importación.</p>
+            </div>
+            <div class="bandeja-botones">
+              <button class="boton boton--tinta" type="button" data-ir="3">Probar de nuevo</button>
+              <button class="boton boton--secundario" type="button" data-ir="14">Dejarlos como están</button>
+            </div>
+          </section>
+          <div class="bandeja-listado">
+            <div class="bandeja-listado" data-tarjetas="0 1 2"></div>
+            <p class="ayuda">Se ven 3 de los <span data-quedan></span> pendientes.</p>
+          </div>
+        </section>
+
+        <!-- 14 · Dijo que no -->
+        <section data-vista="14" aria-labelledby="t-14" hidden>
+          <p class="etiqueta">Café Ejemplo</p>
+          <h1 class="titulo" id="t-14" tabindex="-1">Bandeja</h1>
+          <div class="aviso separado" role="status">
+            <p><strong>Los <span data-n></span> pendientes quedaron como estaban.</strong></p>
+            <p class="ayuda">La regla se usa desde la próxima importación.</p>
+          </div>
+          <div class="acciones bandeja-menu">
+            <button class="boton boton--tinta" type="button" aria-current="page">Para revisar (<span data-quedan></span>)</button>
+            <button class="boton boton--secundario" type="button" data-nota="Ya resueltos">Ya resueltos</button>
+          </div>
+          <div class="bandeja-listado">
+            <div class="bandeja-listado" data-tarjetas="0 1 2"></div>
+            <p class="ayuda">Se ven 3 de los <span data-quedan></span> pendientes.</p>
+          </div>
+        </section>
+
+        <!-- 6 · Entrada en Configuración -->
+        <section data-vista="6" aria-labelledby="t-6" hidden>
+          <p class="etiqueta">/ Configuración · Café Ejemplo :</p>
+          <h1 class="titulo" id="t-6" tabindex="-1">Reiniciar la empresa</h1>
+          <p class="bajada">Para empezar de nuevo con Café Ejemplo. Lo cargado sale de la app y no lo vas a poder recuperar desde acá.</p>
+          <section class="tarjeta" aria-labelledby="antes">
+            <h2 class="tarjeta-titulo" id="antes">Cómo es</h2>
+            <ul class="lista">
+              <li>Elegís qué reiniciar y ves cuánto sale de la app.</li>
+              <li>Escribís el nombre del negocio y confirmás que sos vos.</li>
+              <li>Tus otras empresas no cambian. De «Mis finanzas» se da vuelta solo lo que anotó Café Ejemplo.</li>
+            </ul>
+            <div class="bandeja-botones">
+              <button class="boton boton--tinta" type="button" data-ir="7">Elegir qué reiniciar</button>
+            </div>
+          </section>
+        </section>
+
+        <!-- 7 · Qué reiniciar -->
+        <section data-vista="7" aria-labelledby="t-7" hidden>
+          <p class="etiqueta">/ Reiniciar la empresa · Paso 1 de 3 :</p>
+          <h1 class="titulo" id="t-7" tabindex="-1">¿Qué querés reiniciar?</h1>
+          <form class="formulario-reinicio" data-form="modo" novalidate>
+            <fieldset class="campo" aria-describedby="modo-error">
+              <legend class="solo-lectura">Qué reiniciar en Café Ejemplo</legend>
+              <div class="opciones">
+                <label class="opcion"><input type="radio" name="modo" value="movimientos"><span class="caja"><strong>Solo los movimientos</strong><small>Quedan tus cuentas, la configuración, las reglas y las personas con acceso.</small></span></label>
+                <label class="opcion"><input type="radio" name="modo" value="todo"><span class="caja"><strong>Todo</strong><small>Salen también tus cuentas, las reglas y la configuración. Volvés a la introducción.</small></span></label>
+              </div>
+            </fieldset>
+            <p class="error" id="modo-error" role="alert"></p>
+            <div class="bandeja-botones">
+              <button class="boton boton--tinta" type="submit">Ver qué sale</button>
+              <button class="boton boton--secundario" type="button" data-ir="6">Volver</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- 8 · Cantidades y archivos -->
+        <section data-vista="8" aria-labelledby="t-8" hidden>
+          <p class="etiqueta">/ Reiniciar la empresa · Paso 2 de 3 :</p>
+          <h1 class="titulo" id="t-8" tabindex="-1">Qué sale de Café Ejemplo</h1>
+          <form class="formulario-reinicio" data-form="archivos" novalidate>
+            <section class="tarjeta" aria-labelledby="cantidades-t">
+              <h2 class="tarjeta-titulo" id="cantidades-t" data-texto="modo"></h2>
+              <dl class="cantidades" id="cantidades"></dl>
+              <p class="ayuda" data-texto="queda"></p>
+            </section>
+            <section class="tarjeta" aria-labelledby="finanzas-t">
+              <h2 class="tarjeta-titulo" id="finanzas-t">Qué pasa en «Mis finanzas»</h2>
+              <p>Se dan vuelta los <strong>3 movimientos</strong> que anotó Café Ejemplo, para que la plata no se cuente dos veces.</p>
+              <p class="ayuda">El resto de «Mis finanzas» no cambia.</p>
+            </section>
+            <fieldset class="campo" aria-describedby="archivos-error">
+              <legend class="tarjeta-titulo">¿Guardaste tus archivos de Fudo?</legend>
+              <p class="ayuda">Los vas a necesitar para volver a importar.</p>
+              <div class="opciones">
+                <label class="opcion"><input type="radio" name="archivos" value="si"><span class="caja"><strong>Sí, los tengo</strong></span></label>
+                <label class="opcion"><input type="radio" name="archivos" value="no"><span class="caja"><strong>Todavía no</strong></span></label>
+              </div>
+            </fieldset>
+            <p class="error" id="archivos-error" role="alert"></p>
+            <div class="bandeja-botones">
+              <button class="boton boton--tinta" type="submit">Seguir</button>
+              <button class="boton boton--secundario" type="button" data-ir="7">Volver</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- 9, 10 y 11 · Nombre, clave y código -->
+        <section data-vista="9 10 11" aria-labelledby="t-9" hidden>
+          <p class="etiqueta">/ Reiniciar la empresa · Paso 3 de 3 :</p>
+          <h1 class="titulo" id="t-9" tabindex="-1">Confirmá que sos vos</h1>
+          <form class="formulario-reinicio" data-form="reiniciar" novalidate>
+            <div class="aviso aviso--alerta"><p><strong data-texto="aviso"></strong> Lo cargado sale de la app y no lo vas a poder recuperar desde acá.</p></div>
+            <div class="campo">
+              <label for="nombre">Escribí el nombre del negocio: <strong>Café Ejemplo</strong></label>
+              <input id="nombre" type="text" autocomplete="off" aria-describedby="nombre-error">
+              <p class="error" id="nombre-error" role="alert"></p>
+            </div>
+            <div class="campo" data-solo="9 11">
+              <label for="clave">Tu contraseña</label>
+              <input id="clave" type="password" autocomplete="current-password" aria-describedby="clave-error">
+              <p class="error" id="clave-error" role="alert"></p>
+            </div>
+            <div class="campo" data-solo="10">
+              <p class="ayuda" id="google-ayuda">Entrás con Google, así que no tenés contraseña en finperz. Volvé a entrar para confirmar que sos vos.</p>
+              <div><button class="boton boton--secundario" type="button" id="google" aria-describedby="google-ayuda google-error">Volver a entrar con Google</button></div>
+              <p class="ayuda" id="google-listo" role="status"></p>
+              <p class="error" id="google-error" role="alert"></p>
+            </div>
+            <div class="campo">
+              <label for="codigo">Código del autenticador</label>
+              <input id="codigo" class="campo-codigo" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-describedby="codigo-ayuda codigo-error">
+              <p class="ayuda" id="codigo-ayuda">Son los 6 números de tu app de códigos.</p>
+              <p class="error" id="codigo-error" role="alert"></p>
+            </div>
+            <div class="bandeja-botones">
+              <button class="boton boton--tinta" type="submit" data-texto="boton"></button>
+              <button class="boton boton--secundario" type="button" data-ir="8">Volver</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- 15 · No se puede reiniciar -->
+        <section data-vista="15" aria-labelledby="t-15" hidden>
+          <p class="etiqueta">/ Reiniciar la empresa · Café Ejemplo :</p>
+          <h1 class="titulo" id="t-15" tabindex="-1">No se puede reiniciar</h1>
+          <div class="aviso aviso--alerta separado" role="alert"><p><strong>No se reinició nada.</strong> Café Ejemplo y «Mis finanzas» siguen como estaban.</p></div>
+          <section class="tarjeta" aria-labelledby="motivos">
+            <h2 class="tarjeta-titulo" id="motivos">Por qué</h2>
+            <ul class="lista">
+              <li><strong>Hay un mes cerrado.</strong> Café Ejemplo anotó 2 movimientos en noviembre de 2026, y ese mes ya está cerrado en «Mis finanzas».</li>
+              <li><strong>Hay una carga a mano.</strong> Cargaste 1 movimiento en «Inversión en Café Ejemplo», dentro de «Mis finanzas». No lo damos vuelta por vos.</li>
+            </ul>
+            <div class="bandeja-botones">
+              <button class="boton boton--tinta" type="button" data-nota="Mis finanzas">Ver «Mis finanzas»</button>
+              <button class="boton boton--secundario" type="button" data-ir="6">Volver</button>
+            </div>
+          </section>
+        </section>
+
+        <!-- 12 · Terminado, solo los movimientos -->
+        <section data-vista="12" aria-labelledby="t-12" hidden>
+          <p class="etiqueta">/ Configuración · Café Ejemplo :</p>
+          <h1 class="titulo" id="t-12" tabindex="-1">Café Ejemplo quedó sin movimientos</h1>
+          <p class="bajada">Tus cuentas, la configuración, las reglas y las personas con acceso siguen como estaban.</p>
+          <section class="tarjeta" aria-labelledby="salio">
+            <h2 class="tarjeta-titulo" id="salio">Lo que salió de la app</h2>
+            <dl class="cantidades" id="salieron"></dl>
+            <p class="ayuda">En «Mis finanzas» se dieron vuelta los 3 movimientos que anotó Café Ejemplo.</p>
+          </section>
+          <div class="acciones">
+            <button class="boton boton--tinta" type="button" data-nota="Importar de Fudo">Importar de Fudo</button>
+            <button class="boton boton--secundario" type="button" data-nota="Inicio, ahora sin datos">Ir al Inicio</button>
+          </div>
+        </section>
+
+        <!-- 16 · Terminado, todo -->
+        <section data-vista="16" aria-labelledby="t-16" hidden>
+          <p class="etiqueta">/ Café Ejemplo :</p>
+          <h1 class="titulo" id="t-16" tabindex="-1">Café Ejemplo empieza de cero</h1>
+          <p class="bajada">Los movimientos, las cuentas, las reglas y la configuración salieron de la app. Para usarla de nuevo, hacé la introducción.</p>
+          <p class="ayuda">En «Mis finanzas» se dieron vuelta los 3 movimientos que anotó Café Ejemplo.</p>
+          <div class="acciones">
+            <button class="boton boton--tinta" type="button" data-nota="Primer paso de la introducción">Empezar la introducción</button>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+</div>
+</body>
+</html>
