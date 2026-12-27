@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { CamposActivos } from '../../campos-activos';
 import { hoyArgentino } from '../../formato-dinero';
@@ -66,6 +67,19 @@ export function FormularioDatosFiscales({
     const datos = new FormData(evento.currentTarget);
     enviandoRef.current = true;
     startTransition(() => enviar(datos));
+  }
+
+  if (estado.avisos && estado.avisos.length > 0) {
+    return (
+      <section className="tarjeta" aria-label="Datos fiscales guardados">
+        <p className="etiqueta">Datos fiscales</p>
+        <h2 className="subtitulo" style={{ marginBlockStart: 0 }}>Guardamos tus datos fiscales.</h2>
+        {estado.avisos.map((aviso) => <p className="aviso" key={aviso}>{aviso}</p>)}
+        <div className="acciones">
+          <Link className="boton boton--fuego" href={estado.siguiente ?? atras}>Seguir</Link>
+        </div>
+      </section>
+    );
   }
 
   return (

@@ -64,7 +64,7 @@ export function FormularioStock({
   const totalDetalle = calculadas.reduce((suma, { subtotal }) => suma + subtotal, 0n);
   const totalCalculado = modo === 'total' ? parsearImporteObligatorio(totalTexto) : totalDetalle;
   const conIva = condicion === null || condicion === 'monotributo';
-  const valuacion = conIva ? 'con IVA incluido.' : 'sin IVA.';
+  const valuacion = condicion === null ? 'por el total pagado, con IVA incluido.' : conIva ? 'con IVA incluido.' : 'sin IVA.';
   const opcionesModo: { valor: Modo; titulo: string; detalle: string }[] = [
     { valor: 'detalle', titulo: 'Por detalle', detalle: 'Insumo, cantidad y costo. Es lo que después usa el conteo de fin de mes.' },
     { valor: 'total', titulo: 'Por total', detalle: 'Un solo número, si ya lo tenés calculado.' },

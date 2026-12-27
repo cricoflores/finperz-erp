@@ -15,7 +15,7 @@ import { FormularioStock } from './formulario';
 type VistaSujeto = {
   id: string; nombre: string; tipo_negocio: string | null; cuit: string | null;
   situacion_fiscal: 'declarada' | 'no_inscripto' | 'despues' | null;
-  condicion_fiscal: { condicion?: string } | null; libros: { id: string; fecha_arranque: string }[];
+  condicion_fiscal: { condicion?: string } | null; libros: { id: string; fecha_arranque: string; sin_inscripcion_previa?: boolean }[];
 };
 type StockGuardado = {
   libro_id: string; modo: 'detalle' | 'total' | 'despues' | null; total_centavos: string | null;
@@ -25,7 +25,7 @@ type StockGuardado = {
 
 const BAJADA = 'Contá lo que había en el depósito el día de arranque (lo confirmás en el paso que sigue). Es tu stock inicial: entra en la apertura y es el punto de partida del costo de mercadería. No cuentes lo vencido o roto, ni la cafetera o la heladera: esas van como bienes de uso.';
 const CRITERIOS: Record<string, string> = {
-  ultimo_costo_con_iva: 'Último costo de compra con IVA incluido (como monotributista no recuperás el IVA, así que es costo).',
+  ultimo_costo_con_iva: 'Último costo de compra por el total pagado, con IVA incluido.',
   ultimo_costo_sin_iva: 'Último costo de compra sin IVA (lo recuperás como crédito fiscal).',
 };
 const Marco = ({ children }: { children: ReactNode }) => (
@@ -141,8 +141,9 @@ export default async function PasoStock({ searchParams }: { searchParams: Promis
   }
 
   const condicionHoy = sujeto.condicion_fiscal?.condicion ?? null;
-  // Espeja el coalesce del motor: criterio a la fecha de arranque y, si falta, el de hoy solo sin apertura.
-  const condicion = sujetoEnArranque?.condicion_fiscal?.condicion ?? (!apertura.abierto ? condicionHoy : null);
+  // Espeja el criterio del motor: sin inscripción previa, antes de la condición va por el total pagado.
+  const sinInscripcionPrevia = Boolean(libro.sin_inscripcion_previa);
+  const condicion = sujetoEnArranque?.condicion_fiscal?.condicion ?? (!apertura.abierto && !sinInscripcionPrevia ? condicionHoy : null);
   const modoInicial: 'detalle' | 'total' | 'despues' = stock.modo === 'detalle' || stock.modo === 'total'
     ? stock.modo : stock.modo === 'despues' && !apertura.abierto ? 'despues' : 'detalle';
   const itemsIniciales = (stock.modo === 'detalle' ? stock.items ?? [] : []).map((item) => ({

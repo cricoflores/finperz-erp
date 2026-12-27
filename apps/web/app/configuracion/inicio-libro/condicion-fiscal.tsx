@@ -57,10 +57,9 @@ export function CondicionFiscal({ sujetoId, negocio, cuit, otrosNegocios, histor
     if (primeraVez.current) { primeraVez.current = false; return; }
     titulo.current?.focus();
   }, [vista]);
-  const situacion = situacionFiscal(historia, fecha), { primera, tramo: tramoReal, referencia } = situacion;
+  const situacion = situacionFiscal(historia, fecha), { primera, tramo, referencia } = situacion;
   const sinInscripcionPrevia = useContext(ContextoSinInscripcion);
   const sinPreviaPendiente = sinInscripcionPrevia && situacion.pendiente;
-  const tramo = tramoReal ?? (sinPreviaPendiente ? ({} as Tramo) : null);
   const dia = enArgentino(fecha);
   const cabecera = (texto: string, detalle?: string) => <div className="medio-cabecera"><h2 ref={titulo} tabIndex={-1}>{texto}</h2>{detalle && <span className="etiqueta">/ {detalle} :</span>}</div>;
   if (!primera) return <section className="tarjeta" aria-label="Condición fiscal">{cabecera('Condición fiscal')}<p className="ayuda">Este negocio todavía no tiene una condición fiscal registrada.</p></section>;
@@ -183,12 +182,12 @@ export function CondicionFiscal({ sujetoId, negocio, cuit, otrosNegocios, histor
   const conIva = tramo?.condicion === 'monotributo', criterio = conIva ? 'con IVA' : 'sin IVA', cambiaCriterio = Boolean(antes) && (antes!.condicion === 'monotributo') !== conIva;
   const tramos = <ul className="historia-tramos" aria-label="Tramos de la condición fiscal">{historia.map((t, i) => (
     <li key={t.desde}><strong>{conPunto(t)}</strong><span>{t.hasta ? `${enArgentino(t.desde)} al ${enArgentino(sumarDiasAFecha(t.hasta, -1))}` : `Desde el ${enArgentino(t.desde)}`}</span>
-      {t === tramo ? <span className="etiqueta">Cubre el {dia}</span> : !tramo && i === 0 ? <span className="etiqueta">No cubre el {dia}</span> : null}</li>
+      {t === tramo ? <span className="etiqueta">Cubre el {dia}</span> : !tramo && !sinPreviaPendiente && i === 0 ? <span className="etiqueta">No cubre el {dia}</span> : null}</li>
   ))}</ul>;
   const boton = <button className={situacion.confirmable ? 'enlace' : 'boton boton--secundario'} type="button" onClick={abrir}>Cargar la condición anterior</button>;
   return (
     <section className="tarjeta" aria-label="Condición fiscal">
-      {cabecera('Condición fiscal', tramoReal ? 'Historia completa' : sinPreviaPendiente ? 'Sin inscripción previa' : 'Historia incompleta')}
+      {cabecera('Condición fiscal', tramo ? 'Historia completa' : sinPreviaPendiente ? 'Sin inscripción previa' : 'Historia incompleta')}
       {estado === 'guardada' && (tramo
         ? <div className="aviso cierre-aviso-ok" role="status"><strong>Se guardó la condición anterior</strong><p>La historia fiscal ya cubre el {dia}: regía <strong>{conPunto(tramo)}</strong>. La condición vigente desde el {enArgentino(vigente.desde)} no cambió.</p></div>
         : <p className="aviso aviso--alerta" role="status">Se guardó, pero tu historia todavía no cubre el {dia}.{!freno && ` Cargá la condición anterior al ${inicio}.`}</p>)}

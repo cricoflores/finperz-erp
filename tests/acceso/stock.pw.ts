@@ -233,7 +233,7 @@ test('57-4 · Paso 6: lo cargo después, enlace del tablero y complemento de ape
 
   await page.goto('/empezar/stock');
   await expect(page.getByRole('heading', { name: 'Tu stock inicial está guardado' })).toBeVisible();
-  await expect(page.getByText(/Criterio de valuación: Último costo de compra con IVA incluido/)).toBeVisible();
+  await expect(page.getByText(/Criterio de valuación: Último costo de compra por el total pagado, con IVA incluido\./)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Seguir' })).toHaveCount(0);
 });
 

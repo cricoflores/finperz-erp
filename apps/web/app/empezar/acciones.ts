@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation';
 import { leerPersona } from '../../auth/sesion';
 import { operarEnApp } from '../operaciones';
 
-export type EstadoDePaso = { errores?: string[] };
+export type EstadoDePaso = { errores?: string[]; avisos?: string[]; siguiente?: string };
 
 const pasos = {
   vos: { operacion: 'responder_vos', siguiente: '/empezar/finanzas' },
@@ -28,9 +28,10 @@ async function responder(paso: keyof typeof pasos, campos: FormData): Promise<Es
     datos = null;
   }
   if (!datos || typeof datos !== 'object' || Array.isArray(datos)) return { errores: ['No pudimos leer tus respuestas. Probá de nuevo.'] };
+  let resultado: unknown;
   try {
     // La clave de idempotencia es de este envío: repetirlo con la misma clave no duplica nada.
-    await operarEnApp(persona, pasos[paso].operacion, datos, randomUUID());
+    resultado = await operarEnApp(persona, pasos[paso].operacion, datos, randomUUID());
   } catch (error) {
     if (error instanceof ErrorOperacion) {
       if (error.codigo === 'sin_sesion') redirect('/entrar');
@@ -40,10 +41,15 @@ async function responder(paso: keyof typeof pasos, campos: FormData): Promise<Es
   }
   if (paso === 'datos_fiscales') {
     const cuestionario = (await consultarCuestionario(persona)) as unknown as { negocio?: unknown };
-    if (!cuestionario.negocio) {
-      const id = (datos as { sujeto_id?: unknown }).sujeto_id;
-      redirect(typeof id === 'string' && id ? `/?sujeto=${encodeURIComponent(id)}` : '/');
-    }
+    const id = (datos as { sujeto_id?: unknown }).sujeto_id;
+    const siguiente = !cuestionario.negocio
+      ? (typeof id === 'string' && id ? `/?sujeto=${encodeURIComponent(id)}` : '/')
+      : pasos[paso].siguiente;
+    const avisos = Array.isArray((resultado as { avisos?: unknown } | null)?.avisos)
+      ? ((resultado as { avisos: unknown[] }).avisos).filter((aviso): aviso is string => typeof aviso === 'string')
+      : [];
+    if (avisos.length > 0) return { avisos, siguiente };
+    if (!cuestionario.negocio) redirect(siguiente);
   }
   if (paso === 'negocio') {
     const registro = datos as Record<string, unknown>;

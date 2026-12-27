@@ -12,6 +12,7 @@ const FISCAL = {
   cuit: '20123456786', razon_social: 'Ana Ejemplo', condicion_iva: 'monotributo', categoria: 'D',
   actividad: 'venta_de_bienes', regimen_iibb: 'simplificado_cordoba', desde: '2026-09-15',
 };
+const MSG_STOCK_RI = 'Tu stock inicial se cargó por el total pagado. Como responsable inscripto puede corresponder otro valor: revisalo con tu contador. No lo cambiamos solo.';
 
 async function operar(page: Page, operacion: string, datos: object) {
   const respuesta = await page.request.post('/app/operaciones/' + operacion, {
@@ -81,6 +82,15 @@ async function entrarEnInicio(page: Page, usuario: { email: string; contrasena: 
   await ingresar(page, usuario.email, usuario.contrasena);
   const generador = await escanearQr(page);
   await verificar(page, generador, '/');
+}
+
+async function abrirLibroConStockTotal(page: Page, libroId: string, fechaArranque = '2026-09-01') {
+  await operar(page, 'guardar_mapa_cobro', { libro_id: libroId });
+  await operar(page, 'guardar_stock_inicial', { libro_id: libroId, modo: 'total', total_centavos: '1210000' });
+  await operar(page, 'abrir_libro', {
+    libro_id: libroId, fecha_arranque: fechaArranque, confirma_condicion_desde_arranque: false,
+    saldos: [{ fila: 'caja', centavos: '1000000' }],
+  });
 }
 
 async function agregarMiembro(sujetoId: string, usuarioId: string, rol: 'dueño' | 'lectura') {
@@ -203,6 +213,13 @@ test('429 · De «todavía no estoy inscripto» al libro abierto con stock y des
   await expect(page.getByRole('region', { name: 'Asiento de apertura' })).toContainText('$ 180.000,00');
   await capturarDosAnchos(page, 'libro-abierto-no-inscripto', info);
 
+  await page.goto('/empezar/stock');
+  const stockGuardado = page.getByRole('region', { name: 'Stock inicial guardado' });
+  await expect(stockGuardado).toContainText('Último costo de compra por el total pagado, con IVA incluido.');
+  await expect(stockGuardado).not.toContainText('como monotributista');
+  await capturarDosAnchos(page, 'stock-no-inscripto-guardado', info);
+  await page.goto('/empezar/primer-dia');
+  await expect(page.getByRole('heading', { name: 'Tu libro ya está abierto.' })).toBeVisible();
   await page.getByRole('link', { name: 'Ir al inicio' }).click();
   await expect(page).toHaveURL('/');
   const pendienteFiscal = page.locator('[data-pendiente="datos_fiscales"]');
@@ -272,6 +289,83 @@ test('429 · De «todavía no estoy inscripto» al libro abierto con stock y des
   await capturarDosAnchos(page, 'inicio-libro-sin-inscripcion', info);
 });
 
+test('429 · Stock con RI posterior al arranque y libro sin abrir va por el total con IVA', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await completarIngreso(page, 'Ana Ejemplo');
+  await operar(page, 'responder_vos', { nombre: 'Ana Ejemplo', profesionales: [] });
+  await operar(page, 'responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
+  const negocio = await operar(page, 'responder_negocio', {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café Ejemplo',
+    forma: 'persona_humana', datos_fiscales: 'no_inscripto',
+  }) as { sujeto_id: string; libro_id: string };
+  await operar(page, 'fijar_fecha_arranque', { libro_id: negocio.libro_id, fecha_arranque: '2026-01-01' });
+  await operar(page, 'completar_datos_fiscales', {
+    sujeto_id: negocio.sujeto_id,
+    fiscal: {
+      cuit: '20123456786', razon_social: 'Ana Ejemplo', condicion_iva: 'responsable_inscripto',
+      regimen_iibb: 'simplificado_cordoba', desde: '2026-02-01',
+    },
+  });
+  await page.goto('/empezar/stock');
+  await expect(page.getByRole('heading', { name: '¿Cuánta mercadería tenés?' })).toBeVisible();
+  const tarjeta = page.locator('section.tarjeta').first();
+  await expect(tarjeta).toContainText('con IVA incluido');
+  await expect(tarjeta).toContainText('por el total pagado');
+  await expect(tarjeta).not.toContainText('sin IVA');
+  await expect(page.getByText('Falta tu condición fiscal')).toHaveCount(0);
+  await capturarDosAnchos(page, 'stock-ri-posterior-sin-abrir', info);
+});
+
+test('429 · Aviso de stock al declarar RI con vigencia hasta el arranque en la empresa principal y en una segunda', async ({ page }, info) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await completarIngreso(page, 'Ana Ejemplo');
+  await operar(page, 'responder_vos', { nombre: 'Ana Ejemplo', profesionales: [] });
+  await operar(page, 'responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
+  const cafe = await operar(page, 'responder_negocio', {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café Ejemplo',
+    forma: 'persona_humana', datos_fiscales: 'no_inscripto',
+  }) as { sujeto_id: string; libro_id: string };
+  await operar(page, 'guardar_estructura', {
+    sujeto_id: cafe.sujeto_id, estructura: ESTRUCTURA,
+    empresas: { primera: 0, negocios: [{ nombre: 'Café Ejemplo' }, { nombre: 'Panadería Ejemplo', cuit: '20111111112' }] },
+  });
+  const estado = await cuestionario(page);
+  const panaderia = estado.otros_negocios!.find((n) => n.nombre === 'Panadería Ejemplo')!;
+  await operar(page, 'responder_negocio', {
+    sujeto_id: panaderia.sujeto_id, lleva_negocio: true, tipo_negocio: 'comercio',
+    nombre: 'Panadería Ejemplo', forma: 'persona_humana', datos_fiscales: 'despues',
+  });
+  await operar(page, 'guardar_estructura', { sujeto_id: panaderia.sujeto_id, estructura: ESTRUCTURA });
+  const libros = await conPostgres(async (bd) => bd<{ libro_id: string; sujeto_id: string }[]>`
+    select l.id as libro_id, l.sujeto_id from public.libros l
+    where l.sujeto_id in (${cafe.sujeto_id}::uuid, ${panaderia.sujeto_id}::uuid)`);
+  for (const libro of libros) await abrirLibroConStockTotal(page, libro.libro_id, '2026-09-01');
+
+  async function completarComoRi(sujetoId: string, cuit: string, razon: string, captura: string) {
+    await page.goto(sujetoId === cafe.sujeto_id ? '/empezar/datos-fiscales' : `/empezar/datos-fiscales?sujeto=${sujetoId}`);
+    await page.getByLabel('CUIT', { exact: true }).fill(cuit);
+    await page.getByLabel('Razón social').fill(razon);
+    await elegir(page, 'Condición en IVA', 'Responsable inscripto');
+    await page.getByLabel('Ingresos Brutos').selectOption('simplificado_cordoba');
+    await page.getByLabel('Vigente desde').fill('2026-09-01');
+    await page.getByRole('button', { name: 'Guardar datos fiscales' }).click();
+    await expect(page.getByRole('heading', { name: 'Guardamos tus datos fiscales.' })).toBeVisible();
+    await expect(page.getByText(MSG_STOCK_RI, { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Guardar datos fiscales' })).toHaveCount(0);
+    await expect(page.getByLabel('CUIT', { exact: true })).toHaveCount(0);
+    const seguir = page.getByRole('link', { name: 'Seguir' });
+    await expect(seguir).toHaveAttribute('href', '/empezar/resumen');
+    await capturarDosAnchos(page, captura, info);
+    await seguir.click();
+    await expect(page).toHaveURL('/empezar/resumen');
+    await expect(page.getByText(MSG_STOCK_RI, { exact: true })).toBeVisible();
+  }
+  await completarComoRi(cafe.sujeto_id, '20-12345678-6', 'Ana Ejemplo', 'datos-fiscales-aviso-principal');
+  await completarComoRi(panaderia.sujeto_id, '20-11111111-2', 'Panadería Ejemplo', 'datos-fiscales-aviso-segunda');
+});
+
 test('429 · Otra persona dueña sin introducción completa datos fiscales; quien no es dueña no ve nada', async ({ page, browser }) => {
   test.setTimeout(120_000);
   await completarIngreso(page, 'Ana Titular');
@@ -281,11 +375,34 @@ test('429 · Otra persona dueña sin introducción completa datos fiscales; quie
     lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café Ejemplo',
     forma: 'persona_humana', datos_fiscales: 'no_inscripto',
   }) as { sujeto_id: string; libro_id: string };
+  await operar(page, 'guardar_estructura', { sujeto_id: negocio.sujeto_id, estructura: ESTRUCTURA });
+  await abrirLibroConStockTotal(page, negocio.libro_id, '2026-09-01');
 
   const duena = await cuentaInventada('Beto Dueño');
   const lectura = await cuentaInventada('Carla Lectura');
   await agregarMiembro(negocio.sujeto_id, await idDeUsuario(duena.email), 'dueño');
   await agregarMiembro(negocio.sujeto_id, await idDeUsuario(lectura.email), 'lectura');
+
+  const contextoLectora = await browser.newContext({ baseURL: 'http://127.0.0.1:3000' });
+  try {
+    const paginaLectora = await contextoLectora.newPage();
+    await entrarEnInicio(paginaLectora, lectura);
+    const pendienteLectora = paginaLectora.locator('[data-pendiente="datos_fiscales"]');
+    await expect(pendienteLectora).toContainText('Faltan los datos fiscales del negocio: sin ellos no se prende el semáforo del monotributo.');
+    await expect(pendienteLectora).not.toContainText('Todavía no estás inscripto');
+    await expect(pendienteLectora.getByRole('link')).toHaveCount(0);
+    await paginaLectora.goto(`/empezar/datos-fiscales?sujeto=${negocio.sujeto_id}`);
+    await expect(paginaLectora.getByRole('main').getByRole('alert')).toContainText('Solo la persona dueña del negocio puede cargar sus datos fiscales.');
+    await expect(paginaLectora.getByLabel('CUIT', { exact: true })).toHaveCount(0);
+    await expect(paginaLectora.getByRole('button', { name: 'Guardar datos fiscales' })).toHaveCount(0);
+    const intento = await paginaLectora.request.post('/app/operaciones/completar_datos_fiscales', {
+      headers: { Authorization: 'Bearer ' + await tokenDePrueba(paginaLectora), 'Idempotency-Key': randomUUID() },
+      data: { sujeto_id: negocio.sujeto_id, fiscal: { ...FISCAL, cuit: '20111111112' } },
+    });
+    expect(intento.status()).toBe(403);
+  } finally {
+    await contextoLectora.close();
+  }
 
   const contextoDueña = await browser.newContext({ baseURL: 'http://127.0.0.1:3000' });
   try {
@@ -295,12 +412,16 @@ test('429 · Otra persona dueña sin introducción completa datos fiscales; quie
     await expect(paginaDueña.getByRole('heading', { name: 'Completá los datos fiscales de Café Ejemplo' })).toBeVisible();
     await paginaDueña.getByLabel('CUIT', { exact: true }).fill('20-12345678-6');
     await paginaDueña.getByLabel('Razón social').fill('Ana Ejemplo');
-    await elegir(paginaDueña, 'Condición en IVA', 'Monotributo');
-    await paginaDueña.getByLabel('Categoría', { exact: true }).selectOption('D');
-    await paginaDueña.getByLabel('Actividad para el monotributo').selectOption('venta_de_bienes');
+    await elegir(paginaDueña, 'Condición en IVA', 'Responsable inscripto');
     await paginaDueña.getByLabel('Ingresos Brutos').selectOption('simplificado_cordoba');
-    await paginaDueña.getByLabel('Vigente desde').fill(FISCAL.desde);
+    await paginaDueña.getByLabel('Vigente desde').fill('2026-09-01');
     await paginaDueña.getByRole('button', { name: 'Guardar datos fiscales' }).click();
+    await expect(paginaDueña.getByRole('heading', { name: 'Guardamos tus datos fiscales.' })).toBeVisible();
+    await expect(paginaDueña.getByText(MSG_STOCK_RI, { exact: true })).toBeVisible();
+    await expect(paginaDueña.getByRole('button', { name: 'Guardar datos fiscales' })).toHaveCount(0);
+    const seguir = paginaDueña.getByRole('link', { name: 'Seguir' });
+    await expect(seguir).toHaveAttribute('href', `/?sujeto=${negocio.sujeto_id}`);
+    await seguir.click();
     await expect(paginaDueña).toHaveURL(new RegExp(`/\\?sujeto=${negocio.sujeto_id}$`));
     const guardado = await conPostgres(async (bd) => {
       const [fila] = await bd<{ cuit: string; situacion_fiscal: string; sin_inscripcion_previa: boolean }[]>`
@@ -313,23 +434,6 @@ test('429 · Otra persona dueña sin introducción completa datos fiscales; quie
     expect(guardado).toEqual({ cuit: '20123456786', situacion_fiscal: 'declarada', sin_inscripcion_previa: true });
   } finally {
     await contextoDueña.close();
-  }
-
-  const contextoLectora = await browser.newContext({ baseURL: 'http://127.0.0.1:3000' });
-  try {
-    const paginaLectora = await contextoLectora.newPage();
-    await entrarEnInicio(paginaLectora, lectura);
-    await paginaLectora.goto(`/empezar/datos-fiscales?sujeto=${negocio.sujeto_id}`);
-    await expect(paginaLectora.getByRole('main').getByRole('alert')).toContainText('Solo la persona dueña del negocio puede cargar sus datos fiscales.');
-    await expect(paginaLectora.getByLabel('CUIT', { exact: true })).toHaveCount(0);
-    await expect(paginaLectora.getByRole('button', { name: 'Guardar datos fiscales' })).toHaveCount(0);
-    const intento = await paginaLectora.request.post('/app/operaciones/completar_datos_fiscales', {
-      headers: { Authorization: 'Bearer ' + await tokenDePrueba(paginaLectora), 'Idempotency-Key': randomUUID() },
-      data: { sujeto_id: negocio.sujeto_id, fiscal: { ...FISCAL, cuit: '20111111112' } },
-    });
-    expect(intento.status()).toBe(403);
-  } finally {
-    await contextoLectora.close();
   }
 });
 

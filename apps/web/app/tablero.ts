@@ -90,16 +90,23 @@ export async function cargarTablero(
 
   const situacionFiscal = (sujeto as { situacion_fiscal?: string | null }).situacion_fiscal ?? null;
   const rutaDatos = sujeto.id === cuestionario?.sujeto?.id ? '/empezar/datos-fiscales' : `/empezar/datos-fiscales?sujeto=${encodeURIComponent(sujeto.id)}`;
-  const pendienteDatosFiscales = (): PendienteDelTablero => ({
-    codigo: 'datos_fiscales',
-    texto: situacionFiscal === 'no_inscripto'
-      ? 'Todavía no estás inscripto: registramos compras y ventas por el total. Cuando te inscribas, cargá tu condición y desde cuándo rige.'
-      : situacionFiscal === 'despues'
-        ? 'Falta tu condición fiscal: mientras tanto registramos por el total y sin cuentas de IVA. Completala cuando quieras.'
-        : esDueno ? 'Faltan tus datos fiscales: sin ellos no prendemos el semáforo del monotributo.'
-          : 'Faltan los datos fiscales del negocio: sin ellos no se prende el semáforo del monotributo.',
-    ...(esDueno ? { enlace: { texto: 'Completar datos fiscales', ruta: rutaDatos } } : {}),
-  });
+  const pendienteDatosFiscales = (): PendienteDelTablero => {
+    if (!esDueno) {
+      return {
+        codigo: 'datos_fiscales',
+        texto: 'Faltan los datos fiscales del negocio: sin ellos no se prende el semáforo del monotributo.',
+      };
+    }
+    return {
+      codigo: 'datos_fiscales',
+      texto: situacionFiscal === 'no_inscripto'
+        ? 'Todavía no estás inscripto: registramos compras y ventas por el total. Cuando te inscribas, cargá tu condición y desde cuándo rige.'
+        : situacionFiscal === 'despues'
+          ? 'Falta tu condición fiscal: mientras tanto registramos por el total y sin cuentas de IVA. Completala cuando quieras.'
+          : 'Faltan tus datos fiscales: sin ellos no prendemos el semáforo del monotributo.',
+      enlace: { texto: 'Completar datos fiscales', ruta: rutaDatos },
+    };
+  };
   const fechaDeArranque = apertura.fecha_arranque!;
   const [mapa, stock, inicio] = await Promise.all([
     consultarMapaCobro(persona, libroId) as Promise<{ cantidad_controles: number }>,
@@ -128,12 +135,14 @@ export async function cargarTablero(
         enlace: { texto: 'Configurarlas', ruta: '/empezar/resumen' },
       });
     }
-    pendientes.push({
-      codigo: 'profesional',
-      texto: cuestionario.profesionales.length
-        ? `Invitaste a ${cuestionario.profesionales.map((p) => p.correo).join(' y ')}: le mandamos la invitación al abrir el libro.`
-        : 'Ya podés invitar a tu contador.',
-    });
+    if (cuestionario.sujeto?.id === sujeto.id) {
+      pendientes.push({
+        codigo: 'profesional',
+        texto: cuestionario.profesionales.length
+          ? `Invitaste a ${cuestionario.profesionales.map((p) => p.correo).join(' y ')}: le mandamos la invitación al abrir el libro.`
+          : 'Ya podés invitar a tu contador.',
+      });
+    }
   }
   return {
     ...base, abierto: true, fechaDeArranque, mes: meses[parseInt(fechaDeArranque.split('-')[1], 10) - 1],
