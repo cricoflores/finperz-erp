@@ -1,0 +1,11 @@
+diff --git a/apps/web/app/tablero.ts b/apps/web/app/tablero.ts
+--- a/apps/web/app/tablero.ts
++++ b/apps/web/app/tablero.ts
+@@ -94,6 +94,6 @@
+     codigo: 'datos_fiscales',
+     texto: situacionFiscal === 'no_inscripto'
+-      ? 'Todavía no estás inscripto: registramos compras y ventas por el total. Cuando te inscribas, cargá tu condición y desde cuándo rige.'
++      ? 'Faltan tus datos fiscales: sin ellos no prendemos el semáforo del monotributo.'
+       : situacionFiscal === 'despues'
+         ? 'Falta tu condición fiscal: mientras tanto registramos por el total y sin cuentas de IVA. Completala cuando quieras.'
+         : esDueno ? 'Faltan tus datos fiscales: sin ellos no prendemos el semáforo del monotributo.'

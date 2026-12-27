@@ -168,4 +168,5 @@ probar_control condicion-sin-aviso-stock '395-B · una condición que no cubre e
 probar_control condicion-ri-confirmable '395-B · Responsable Inscripto: no se guarda' 'Si la única condición es Responsable Inscripto no se ofrece confirmar.'
 probar_control condicion-asume-vacio '395-B · el servidor rechaza vacíos' 'El servidor rechaza una condición vacía en vez de asumir una.'
 probar_control condicion-freno-solo-dia-nuevo '395-B · un día intermedio que frena' 'Frena cualquier día que se suma, no solo el día nuevo.'
+probar_control no-inscripto-recordatorio '429 · Cambiar de empresa en Inicio' 'El recordatorio de Inicio distingue a quien todavía no está inscripto.'
 comprobar_arbol_limpio

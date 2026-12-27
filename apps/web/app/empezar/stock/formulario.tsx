@@ -21,10 +21,11 @@ const parsearImporteObligatorio = (texto: string) => (texto.trim() === '' ? null
 
 export function FormularioStock({
   libroId, modoInicial, itemsIniciales, totalInicial, condicion, faltanDatosFiscales, rutaFiscal, rutaMapa,
-  libroAbierto, sujetoId, claveInicial,
+  libroAbierto, sujetoId, claveInicial, situacionFiscal,
 }: {
   libroId: string; modoInicial: Modo; itemsIniciales: ItemInicial[]; totalInicial: string; condicion: string | null;
   faltanDatosFiscales: boolean; rutaFiscal: string; rutaMapa: string; libroAbierto: boolean; sujetoId: string | null; claveInicial: string;
+  situacionFiscal: 'declarada' | 'no_inscripto' | 'despues' | null;
 }) {
   const [estado, enviar, pendiente] = useActionState<EstadoStock, FormData>(guardarStock, {});
   const enviandoRef = useRef(false);
@@ -62,10 +63,8 @@ export function FormularioStock({
   const hayCantidadInvalida = modo === 'detalle' && calculadas.some(({ cantidadInvalida }) => cantidadInvalida);
   const totalDetalle = calculadas.reduce((suma, { subtotal }) => suma + subtotal, 0n);
   const totalCalculado = modo === 'total' ? parsearImporteObligatorio(totalTexto) : totalDetalle;
-  const conIva = condicion === 'monotributo';
-  const valuacion = faltanDatosFiscales
-    ? 'según tu condición fiscal; completá tus datos fiscales para fijar si el IVA va incluido o se recupera.'
-    : conIva ? 'con IVA incluido.' : 'sin IVA.';
+  const conIva = condicion === null || condicion === 'monotributo';
+  const valuacion = conIva ? 'con IVA incluido.' : 'sin IVA.';
   const opcionesModo: { valor: Modo; titulo: string; detalle: string }[] = [
     { valor: 'detalle', titulo: 'Por detalle', detalle: 'Insumo, cantidad y costo. Es lo que después usa el conteo de fin de mes.' },
     { valor: 'total', titulo: 'Por total', detalle: 'Un solo número, si ya lo tenés calculado.' },
@@ -124,8 +123,10 @@ export function FormularioStock({
       {sujetoId && <input type="hidden" name="sujeto_id" value={sujetoId} />}
       {faltanDatosFiscales && (
         <p className="aviso">
-          Faltan tus datos fiscales: podés elegir «Lo cargo después» ahora y completarlos en{' '}
-          <Link className="enlace" href={rutaFiscal}>Datos fiscales</Link>. Para cargar el detalle o el total, primero necesitamos tu condición en IVA.
+          {situacionFiscal === 'no_inscripto'
+            ? 'Todavía no estás inscripto: valuamos el stock por el total pagado, con IVA incluido. Cuando te inscribas, cargá tu condición y desde cuándo rige.'
+            : 'Falta tu condición fiscal: mientras tanto valuamos el stock por el total pagado, con IVA incluido. Completala cuando quieras.'}{' '}
+          <Link className="enlace" href={rutaFiscal}>Datos fiscales</Link>.
         </p>
       )}
       {libroAbierto && (
@@ -185,7 +186,11 @@ export function FormularioStock({
           {hayCantidadInvalida && <p className="error" aria-live="polite">{MENSAJE_CANTIDADES}</p>}
           <p className="ayuda">
             <strong>Cómo se valúa:</strong> último costo de compra de cada insumo,{' '}
-            {faltanDatosFiscales ? valuacion : conIva ? 'con IVA incluido (como monotributista no lo recuperás, así que es costo).' : 'sin IVA (lo recuperás como crédito fiscal).'}{' '}
+            {conIva
+              ? condicion === null
+                ? 'con IVA incluido (por el total pagado: sin condición fiscal no hay crédito que recuperar, así que es costo).'
+                : 'con IVA incluido (como monotributista no lo recuperás, así que es costo).'
+              : 'sin IVA (lo recuperás como crédito fiscal).'}{' '}
             Sale de la factura, no del precio de venta. Queda escrito en el libro y se usa igual en todos los conteos. Cantidades con hasta 3 decimales, en la unidad del insumo.
           </p>
         </section>

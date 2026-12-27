@@ -1,4 +1,4 @@
-import { consultarCondicionesFiscales, consultarMisFinanzas, ErrorOperacion, listarCuentas, listarSujetos, previsualizarCambioInicio } from '@finperz/motor';
+import { consultarCondicionesFiscales, consultarMisFinanzas, consultarSujeto, ErrorOperacion, listarCuentas, listarSujetos, previsualizarCambioInicio } from '@finperz/motor';
 import { redirect } from 'next/navigation';
 import { leerPersona } from '../../../auth/sesion';
 import { DisposicionLibro } from '../../disposicion-libro';
@@ -16,12 +16,13 @@ export default async function PaginaInicioLibro({ searchParams }: { searchParams
   if (!activo.esDueno) redirect(`/?sujeto=${encodeURIComponent(activo.sujetoId)}`);
   const marco = { libroId: activo.libroId, sujetoId: activo.sujetoId, esDueno: activo.esDueno, pendientes: activo.pendientes };
   try {
-    const [vista, historia, sujetos, cuentas, finanzas] = await Promise.all([
+    const [vista, historia, sujetos, cuentas, finanzas, detalleSujeto] = await Promise.all([
       previsualizarCambioInicio(persona, { libro_id: activo.libroId }),
       consultarCondicionesFiscales(persona, activo.sujetoId),
       listarSujetos(persona),
       listarCuentas(persona, activo.libroId) as unknown as Promise<CuentaPlan[]>,
       consultarMisFinanzas(persona).catch(() => null),
+      consultarSujeto(persona, activo.sujetoId, null),
     ]);
     const vinculadoMisFinanzas = Boolean(finanzas?.negocios_vinculados.some((n) => n.libro_id === activo.libroId));
     const sujeto = sujetos.find((s) => s.id === activo.sujetoId);
@@ -43,6 +44,7 @@ export default async function PaginaInicioLibro({ searchParams }: { searchParams
     const codigosFilas = new Set(filas.map((f) => f.codigo));
     const padresNuevos = new Set(filas.filter((f) => f.nueva && f.padre).map((f) => f.padre));
     const codigosViejos = new Set(vista.cuentas.filter((c) => !codigosFilas.has(c.codigo) && c.codigo !== codigoCapital && c.codigo !== codigoResultados).map((c) => c.codigo));
+    const sinInscripcionPrevia = Boolean((detalleSujeto as unknown as { libros?: { id: string; sin_inscripcion_previa?: boolean }[] }).libros?.find((l) => l.id === activo.libroId)?.sin_inscripcion_previa);
     const cuentasExtra: CuentaExtra[] = cuentas
       .filter((c) => c.imputable && c.activa && ['activo', 'pasivo'].includes(c.tipo) && c.rol !== 'mercaderias'
         && (activo.propinasActivadas || c.rol !== 'propinas') && !codigosFilas.has(c.codigo) && !padresNuevos.has(c.codigo) && !codigosViejos.has(c.codigo))
@@ -52,9 +54,10 @@ export default async function PaginaInicioLibro({ searchParams }: { searchParams
     return (
       <DisposicionLibro {...marco}>
         <VistaDeSesion>
-          <VistaInicioLibro key={`${activo.libroId}:${vista.fecha_anterior}:${vista.bloqueos.map((b) => b.codigo).join(',')}`} libroId={activo.libroId} sujetoId={activo.sujetoId}
+          <VistaInicioLibro key={`${activo.libroId}:${vista.fecha_anterior}:${sinInscripcionPrevia ? 'sin' : 'con'}:${vista.bloqueos.map((b) => b.codigo).join(',')}`} libroId={activo.libroId} sujetoId={activo.sujetoId}
             negocio={activo.negocio} fechaActual={vista.fecha_anterior} filas={filas} cuentas={filasConTipo}
-            cuentasExtra={cuentasExtra} bloqueosIniciales={vista.bloqueos} historiaInicial={historia} cuit={sujeto?.cuit ?? null} otrosNegocios={otrosNegocios} stockInicial={stock === 'despues'} vinculadoMisFinanzas={vinculadoMisFinanzas} codigoCapital={codigoCapital} codigoResultados={codigoResultados} />
+            cuentasExtra={cuentasExtra} bloqueosIniciales={vista.bloqueos} historiaInicial={historia} cuit={sujeto?.cuit ?? null} otrosNegocios={otrosNegocios} stockInicial={stock === 'despues'} vinculadoMisFinanzas={vinculadoMisFinanzas} codigoCapital={codigoCapital} codigoResultados={codigoResultados}
+            sinInscripcionPrevia={sinInscripcionPrevia} />
         </VistaDeSesion>
       </DisposicionLibro>
     );

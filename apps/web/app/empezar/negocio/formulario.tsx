@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { CamposActivos } from '../../campos-activos';
 import { responderNegocio } from '../acciones';
 import { CampoCuit } from '../campo-cuit';
@@ -39,6 +39,7 @@ export function FormularioNegocio({
   const [propinas, elegirPropinas] = useState<'si' | 'no' | null>(null);
   const [errorPropinas, marcarErrorPropinas] = useState(false);
   const avisoPropinas = useRef<HTMLParagraphElement>(null);
+  const enviandoRef = useRef(false);
   const [tipo, elegirTipo] = useState<Tipo | null>(null);
   const [nombre, escribirNombre] = useState(nombreInicial ?? '');
   const [armado, elegirArmado] = useState<Armado | null>(null);
@@ -47,7 +48,7 @@ export function FormularioNegocio({
   const [socios, cambiarSocios] = useState<Socio[]>([]);
   const [proximo, avanzar] = useState(0);
   const [retiran, cambiarRetiran] = useState<string[]>([]);
-  const [fiscales, elegirFiscales] = useState<'si' | 'despues' | null>(null);
+  const [fiscales, elegirFiscales] = useState<'si' | 'despues' | 'no_inscripto' | null>(null);
   const [cuit, escribirCuit] = useState(cuitInicial ?? '');
   const [intentoEnvio, marcarIntentoEnvio] = useState(false);
   const [razon, escribirRazon] = useState('');
@@ -61,6 +62,7 @@ export function FormularioNegocio({
   useEffect(() => {
     if (errorPropinas) avisoPropinas.current?.focus();
   }, [errorPropinas]);
+  useEffect(() => { if (!pendiente) enviandoRef.current = false; }, [pendiente]);
 
   const humana = armado === 'humana';
   const esSociedad = armado === 'sociedad';
@@ -87,7 +89,7 @@ export function FormularioNegocio({
   function armarDatos() {
     if (lleva !== 'si') return { lleva_negocio: lleva === 'no' ? false : undefined };
     const ahora = fiscales === 'si';
-    return {
+    const datos = {
       ...(sujetoId ? { sujeto_id: sujetoId } : {}),
       lleva_negocio: true,
       ...(!sujetoId && propinas ? { propinas_activadas: propinas === 'si' } : {}),
@@ -106,27 +108,33 @@ export function FormularioNegocio({
         },
       } : {}),
     };
+    return fiscales === 'no_inscripto' ? { ...datos, datos_fiscales: 'no_inscripto' } : datos;
   }
 
-  function validarEnvio(evento: FormEvent<HTMLFormElement>) {
-    if (lleva !== 'si') return;
-    if (!sujetoId && propinas === null) {
-      evento.preventDefault();
-      marcarErrorPropinas(true);
-      avisoPropinas.current?.focus();
-      return;
+  function alEnviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (pendiente || enviandoRef.current) return;
+    if (lleva === 'si') {
+      if (!sujetoId && propinas === null) {
+        marcarErrorPropinas(true);
+        avisoPropinas.current?.focus();
+        return;
+      }
+      marcarErrorPropinas(false);
+      const cuitNegocioInvalido = fiscales === 'si' && errorDeCuit(cuit, { requerido: true }) !== null;
+      const cuitSocioInvalido = muestraSocios && socios.some((s) => errorDeCuit(s.cuit, { requerido: true }) !== null);
+      if ((pideSocios && haySocios === null) || cuitNegocioInvalido || cuitSocioInvalido) {
+        marcarIntentoEnvio(true);
+        return;
+      }
     }
-    marcarErrorPropinas(false);
-    const cuitNegocioInvalido = fiscales === 'si' && errorDeCuit(cuit, { requerido: true }) !== null;
-    const cuitSocioInvalido = muestraSocios && socios.some((s) => errorDeCuit(s.cuit, { requerido: true }) !== null);
-    if ((pideSocios && haySocios === null) || cuitNegocioInvalido || cuitSocioInvalido) {
-      evento.preventDefault();
-      marcarIntentoEnvio(true);
-    }
+    const datos = new FormData(evento.currentTarget);
+    enviandoRef.current = true;
+    startTransition(() => enviar(datos));
   }
 
   return (
-    <form className="formulario" action={enviar} onSubmit={validarEnvio} aria-busy={pendiente} noValidate>
+    <form className="formulario" onSubmit={alEnviar} aria-busy={pendiente} noValidate>
       <CamposActivos>
       <input type="hidden" name="datos" value={JSON.stringify(armarDatos())} />
       {!sujetoId && (
@@ -277,9 +285,13 @@ export function FormularioNegocio({
             opciones={[
               { valor: 'si', titulo: 'Sí', detalle: 'Los cargás a mano: traerlos de ARCA todavía no está disponible.' },
               { valor: 'despues', titulo: 'Después', detalle: 'Te lo recordamos en el tablero.' },
+              { valor: 'no_inscripto', titulo: 'Todavía no estoy inscripto', detalle: 'Seguís igual: registramos compras y ventas por el total. Cuando te inscribas, cargás tu condición y desde cuándo rige.' },
             ]} />
           {fiscales === 'despues' && (
             <p className="aviso">Podés seguir. Sin la condición fiscal no prendemos el semáforo del monotributo y el plan arranca sin cuentas de impuestos: queda pendiente en el tablero.</p>
+          )}
+          {fiscales === 'no_inscripto' && (
+            <p className="aviso">Podés seguir. Registramos compras y ventas por el total. Cuando te inscribas, cargá tu condición y desde cuándo rige.</p>
           )}
 
           {fiscales === 'si' && (

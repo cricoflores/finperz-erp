@@ -13,6 +13,7 @@ export type Sujeto = {
   id: string; nombre: string; forma: string | null; tipo_negocio: string | null; cuit: string | null;
   razon_social: string | null; condicion: string | null; categoria: string | null; actividad: string | null;
   regimen_iibb: string | null; cierre_ejercicio: string | null; semaforo_monotributo: boolean;
+  situacion_fiscal: 'declarada' | 'no_inscripto' | 'despues' | null; sin_inscripcion_previa: boolean;
   socios: Socio[]; personas_que_retiran: { nombre: string }[]; uso_mixto: Cuenta[];
 };
 

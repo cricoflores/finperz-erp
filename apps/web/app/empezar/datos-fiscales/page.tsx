@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Disposicion } from '../../disposicion';
 import { VistaDeSesion } from '../../historial';
+import { listarLibrosVisibles } from '../../libro-actual';
 import { leerCuestionario, rutaDelPaso } from '../cuestionario';
 import { FormularioDatosFiscales } from './formulario';
 
@@ -15,12 +16,33 @@ type SujetoConsultado = {
 
 export default async function DatosFiscales({ searchParams }: { searchParams: Promise<{ sujeto?: string }> }) {
   const { persona, cuestionario } = await leerCuestionario();
-  if (!cuestionario.negocio) redirect(cuestionario.siguiente_paso ? rutaDelPaso[cuestionario.siguiente_paso] : '/empezar');
-  if (!cuestionario.sujeto) redirect('/empezar/resumen');
-
   const { sujeto: parametro } = await searchParams;
-  const sujetoId = typeof parametro === 'string' && parametro.trim() ? parametro.trim() : cuestionario.sujeto.id;
+  const pedido = typeof parametro === 'string' && parametro.trim() ? parametro.trim() : null;
+  const visibles = await listarLibrosVisibles(persona);
+  let sujetoId: string | null = pedido ?? cuestionario.sujeto?.id ?? null;
+  if (!sujetoId && !cuestionario.negocio) sujetoId = visibles.find((v) => v.esDueno)?.sujetoId ?? null;
+  if (!sujetoId) {
+    if (!cuestionario.negocio) redirect(cuestionario.siguiente_paso ? rutaDelPaso[cuestionario.siguiente_paso] : '/empezar');
+    redirect('/empezar/resumen');
+  }
 
+  const visible = visibles.find((v) => v.sujetoId === sujetoId);
+  if (!visible?.esDueno) {
+    return (
+      <Disposicion vista="recorrido">
+        <VistaDeSesion>
+          <p className="etiqueta">Datos fiscales</p>
+          <h1 className="titulo">Completá tus datos fiscales</h1>
+          <div className="error" role="alert"><p>Solo la persona dueña del negocio puede cargar sus datos fiscales.</p></div>
+          <div className="acciones">
+            <Link className="boton boton--secundario" href="/">Volver al inicio</Link>
+          </div>
+        </VistaDeSesion>
+      </Disposicion>
+    );
+  }
+
+  const atras = cuestionario.negocio ? '/empezar/resumen' : `/?sujeto=${encodeURIComponent(sujetoId)}`;
   let sujeto: SujetoConsultado;
   try {
     sujeto = (await consultarSujeto(persona, sujetoId, null)) as unknown as SujetoConsultado;
@@ -34,7 +56,7 @@ export default async function DatosFiscales({ searchParams }: { searchParams: Pr
           <h1 className="titulo">Completá tus datos fiscales</h1>
           <div className="error" role="alert"><p>{mensaje}</p></div>
           <div className="acciones">
-            <Link className="boton boton--secundario" href="/empezar/resumen">Volver al resumen</Link>
+            <Link className="boton boton--secundario" href={atras}>Volver</Link>
           </div>
         </VistaDeSesion>
       </Disposicion>
@@ -46,9 +68,9 @@ export default async function DatosFiscales({ searchParams }: { searchParams: Pr
       <VistaDeSesion>
         <p className="etiqueta">Datos fiscales</p>
         <h1 className="titulo">Completá los datos fiscales de {sujeto.nombre}</h1>
-        <p className="bajada">Con el CUIT y la condición en IVA dejamos listo el seguimiento impositivo de tu contribuyente.</p>
-        <FormularioDatosFiscales sujetoId={sujeto.id} esSociedad={sujeto.tipo === 'persona_juridica'}
-          cuitInicial={sujeto.cuit ?? ''} avisoDeArca={cuestionario.arca.aviso} />
+        <p className="bajada">Indicá desde cuándo rige la condición y completá el CUIT. Con eso dejamos listo el seguimiento impositivo de tu contribuyente.</p>
+        <FormularioDatosFiscales key={sujeto.id} sujetoId={sujeto.id} esSociedad={sujeto.tipo === 'persona_juridica'}
+          cuitInicial={sujeto.cuit ?? ''} avisoDeArca={cuestionario.arca.aviso} atras={atras} />
       </VistaDeSesion>
     </Disposicion>
   );

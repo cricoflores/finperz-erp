@@ -95,7 +95,7 @@ test('4 · Con stock y datos fiscales para después, los pendientes aparecen con
   await expect(page.locator('[data-pendiente="stock"]').getByRole('link', { name: 'Cargar tu stock inicial' }))
     .toHaveAttribute('href', '/empezar/stock');
   const fiscales = page.locator('[data-pendiente="datos_fiscales"]');
-  await expect(fiscales).toContainText('Faltan tus datos fiscales: sin ellos no prendemos el semáforo del monotributo.');
+  await expect(fiscales).toContainText('Falta tu condición fiscal: mientras tanto registramos por el total y sin cuentas de IVA. Completala cuando quieras.');
   await expect(fiscales.getByRole('link', { name: 'Completar datos fiscales' })).toHaveAttribute('href', '/empezar/datos-fiscales');
   await page.screenshot({ path: informacion.outputPath('tablero-con-pendientes.png'), animations: 'disabled', fullPage: true });
 });

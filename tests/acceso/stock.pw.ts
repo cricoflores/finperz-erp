@@ -145,7 +145,7 @@ test('57-2 · Paso 6: cantidad negativa o 4 decimales marca inválido y sin dato
   await page.context().clearCookies();
   const sinFiscal = await nuevoNegocio(page, { datosFiscales: false });
   await page.goto('/empezar/stock');
-  await expect(page.locator('p.aviso')).toContainText('Faltan tus datos fiscales');
+  await expect(page.locator('p.aviso')).toContainText('Falta tu condición fiscal');
   await expect(page.locator('p.aviso').getByRole('link', { name: 'Datos fiscales' })).toHaveAttribute('href', '/empezar/datos-fiscales');
   await elegirModo(page, 'Por total');
   await page.getByLabel('Total del stock inicial').fill('1000,00');

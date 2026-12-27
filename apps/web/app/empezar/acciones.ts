@@ -1,6 +1,6 @@
 'use server';
 
-import { ErrorOperacion } from '@finperz/motor';
+import { consultarCuestionario, ErrorOperacion } from '@finperz/motor';
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { leerPersona } from '../../auth/sesion';
@@ -37,6 +37,13 @@ async function responder(paso: keyof typeof pasos, campos: FormData): Promise<Es
       return { errores: error.message.split('\n') };
     }
     return { errores: ['No pudimos guardar tus respuestas. Probá de nuevo en unos minutos.'] };
+  }
+  if (paso === 'datos_fiscales') {
+    const cuestionario = (await consultarCuestionario(persona)) as unknown as { negocio?: unknown };
+    if (!cuestionario.negocio) {
+      const id = (datos as { sujeto_id?: unknown }).sujeto_id;
+      redirect(typeof id === 'string' && id ? `/?sujeto=${encodeURIComponent(id)}` : '/');
+    }
   }
   if (paso === 'negocio') {
     const registro = datos as Record<string, unknown>;

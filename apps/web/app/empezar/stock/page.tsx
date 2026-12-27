@@ -14,6 +14,7 @@ import { FormularioStock } from './formulario';
 
 type VistaSujeto = {
   id: string; nombre: string; tipo_negocio: string | null; cuit: string | null;
+  situacion_fiscal: 'declarada' | 'no_inscripto' | 'despues' | null;
   condicion_fiscal: { condicion?: string } | null; libros: { id: string; fecha_arranque: string }[];
 };
 type StockGuardado = {
@@ -152,9 +153,10 @@ export default async function PasoStock({ searchParams }: { searchParams: Promis
   return (
     <Marco>
       <EncabezadoDePaso numero={6} titulo={titulo} bajada={BAJADA} />
-      <FormularioStock libroId={libroId} modoInicial={modoInicial} itemsIniciales={itemsIniciales} totalInicial={totalInicial}
-        condicion={condicion} faltanDatosFiscales={!sujeto.cuit || !condicion} rutaFiscal={rutaFiscal} rutaMapa={rutaMapa}
-        libroAbierto={apertura.abierto} sujetoId={esPrincipal ? null : sujetoId} claveInicial={randomUUID()} />
+      <FormularioStock key={libroId} libroId={libroId} modoInicial={modoInicial} itemsIniciales={itemsIniciales} totalInicial={totalInicial}
+        condicion={condicion} faltanDatosFiscales={condicion === null && sujeto.situacion_fiscal !== 'declarada'} rutaFiscal={rutaFiscal} rutaMapa={rutaMapa}
+        libroAbierto={apertura.abierto} sujetoId={esPrincipal ? null : sujetoId} claveInicial={randomUUID()}
+        situacionFiscal={sujeto.situacion_fiscal} />
     </Marco>
   );
 }

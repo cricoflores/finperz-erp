@@ -164,7 +164,9 @@ export default async function Resumen() {
             <ul className="pendientes">
               {c.pendientes.map((p) => (
                 <li key={p.codigo}>
-                  {p.texto}
+                  {p.codigo === 'datos_fiscales' && sujeto?.situacion_fiscal === 'no_inscripto'
+                    ? 'Todavía no estás inscripto'
+                    : p.texto}
                   {p.codigo === 'datos_fiscales' && sujeto && (
                     <> · <Link className="enlace" href="/empezar/datos-fiscales">Completar datos fiscales</Link></>
                   )}
