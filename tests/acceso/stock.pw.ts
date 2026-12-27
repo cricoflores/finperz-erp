@@ -44,7 +44,7 @@ const estructura = {
   ecommerce: [], delivery: [],
 };
 
-async function nuevoNegocio(page: Page, opciones: { tipoNegocio?: string; datosFiscales?: boolean; condicion?: string } = {}) {
+async function nuevoNegocio(page: Page, opciones: { tipoNegocio?: string; datosFiscales?: boolean; condicion?: string; fiscalDesde?: string } = {}) {
   await completarIngreso(page);
   await operar(page, 'responder_vos', { nombre: 'Ana', profesionales: [] });
   await operar(page, 'responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
@@ -56,11 +56,16 @@ async function nuevoNegocio(page: Page, opciones: { tipoNegocio?: string; datosF
   const negocio = await operar(page, 'responder_negocio', {
     lleva_negocio: true, tipo_negocio: opciones.tipoNegocio ?? 'gastronomia', nombre: 'Café Ejemplo', forma: 'persona_humana',
     datos_fiscales: datosFiscales ? 'ahora' : 'despues',
-    ...(datosFiscales ? { fiscal: datosFiscal } : {}),
+    ...(datosFiscales ? { fiscal: { ...datosFiscal, ...(opciones.fiscalDesde ? { desde: opciones.fiscalDesde } : {}) } } : {}),
   });
   await operar(page, 'guardar_estructura', { sujeto_id: negocio.sujeto_id, estructura });
   await operar(page, 'guardar_mapa_cobro', { libro_id: negocio.libro_id });
   return negocio as { sujeto_id: string; libro_id: string };
+}
+
+function fechaFuturaEnArgentina() {
+  const fecha = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).format(fecha);
 }
 
 async function elegirModo(page: Page, opcion: string) {
@@ -116,7 +121,7 @@ test('57-1 · Paso 6: detalle al centavo con empate .5, leyenda con IVA y fila f
   await expect(page.getByRole('link', { name: 'Volver', exact: true })).toHaveAttribute('href', '/empezar/stock');
 });
 
-test('57-2 · Paso 6: cantidad negativa o 4 decimales marca inválido y sin datos fiscales rechaza el motor', async ({ page }) => {
+test('57-2 · Paso 6: cantidad negativa o 4 decimales marca inválido y sin datos fiscales guarda por total y después', async ({ page }) => {
   const negocio = await nuevoNegocio(page);
   await page.goto('/empezar/stock');
   const cantidad1 = page.getByLabel('Cantidad 1');
@@ -145,12 +150,20 @@ test('57-2 · Paso 6: cantidad negativa o 4 decimales marca inválido y sin dato
   await elegirModo(page, 'Por total');
   await page.getByLabel('Total del stock inicial').fill('1000,00');
   await page.getByRole('button', { name: 'Seguir' }).click();
-  await expect(page.locator('.error[role="alert"]')).toContainText('Completá tus datos fiscales');
-  await expect(page).toHaveURL('/empezar/stock');
+  await expect(page).toHaveURL('/empezar/primer-dia');
+  expect(await stockApi(page, sinFiscal.libro_id)).toMatchObject({
+    modo: 'total', total_centavos: '100000', criterio_valuacion: 'ultimo_costo_con_iva',
+  });
+
+  await page.context().clearCookies();
+  const sinFiscalDespues = await nuevoNegocio(page, { datosFiscales: false });
+  await page.goto('/empezar/stock');
   await elegirModo(page, 'Lo cargo después');
   await page.getByRole('button', { name: 'Seguir' }).click();
   await expect(page).toHaveURL('/empezar/primer-dia');
-  expect(await stockApi(page, sinFiscal.libro_id)).toMatchObject({ modo: 'despues', total_centavos: '0', criterio_valuacion: null });
+  expect(await stockApi(page, sinFiscalDespues.libro_id)).toMatchObject({
+    modo: 'despues', total_centavos: '0', criterio_valuacion: 'ultimo_costo_con_iva',
+  });
 });
 
 test('57-3 · Paso 6: responsable inscripto valúa sin IVA y por total guarda $ 1.200.000,00', async ({ page }) => {
@@ -348,7 +361,9 @@ test('422 · Paso 6: tras un rechazo queda marcado el modo abierto con sus datos
   ]) {
     await page.setViewportSize({ width: caso.ancho, height: caso.alto });
     await page.context().clearCookies();
-    const negocio = await nuevoNegocio(page, { datosFiscales: false });
+    // Condición fiscal vigente desde una fecha futura: el criterio de valuación no existe todavía
+    // a la fecha de arranque y el servidor rechaza los modos detalle y total.
+    const negocio = await nuevoNegocio(page, { fiscalDesde: fechaFuturaEnArgentina() });
     await page.goto('/empezar/stock');
     await expect(page.getByRole('heading', { name: '¿Cuánta mercadería tenés?' })).toBeVisible();
 
@@ -361,25 +376,27 @@ test('422 · Paso 6: tras un rechazo queda marcado el modo abierto con sus datos
       await expect(page.locator('form.formulario')).toHaveAttribute('aria-busy', 'false');
       await expect(page.getByRole('button', { name: 'Seguir' })).toBeEnabled();
     };
+    const faltaCriterio = 'Completá tus datos fiscales para fijar el criterio de valuación del stock inicial.';
     await page.getByLabel('Insumo 1', { exact: true }).fill('Café inventado');
     await page.getByLabel('Cantidad 1').fill('2');
     await page.getByLabel('Costo unitario 1').fill('1.000,00');
     await esperarEnvio(() => page.getByRole('button', { name: 'Seguir' }).click());
-    await expect(page.locator('.error[role="alert"]')).toContainText('Completá tus datos fiscales');
+    await expect(page.locator('.error[role="alert"]')).toContainText(faltaCriterio);
     await expect(page).toHaveURL('/empezar/stock');
     await expect(page.getByRole('radio', { name: /^Por detalle/ })).toBeChecked();
     await expect(page.getByLabel('Insumo 1', { exact: true })).toHaveValue('Café inventado');
     await expect(page.getByLabel('Cantidad 1')).toHaveValue('2');
     await expect(page.getByLabel('Costo unitario 1')).toHaveValue('1.000,00');
 
-    // Por total con teclado en los dos anchos: flechas para elegir y Enter para enviar.
+    // Por total con teclado en los dos anchos: flechas para elegir el modo, se completa el total
+    // y Enter envía de verdad al servidor; tras el rechazo quedan marcados el modo y los datos.
     await page.getByRole('radio', { name: /^Por detalle/ }).focus();
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('radio', { name: /^Por total/ })).toBeChecked();
     const total = page.getByLabel('Total del stock inicial');
     await total.fill('1.000,00');
     await esperarEnvio(() => total.press('Enter'));
-    await expect(page.locator('.error[role="alert"]')).toContainText('Completá tus datos fiscales');
+    await expect(page.locator('.error[role="alert"]')).toContainText(faltaCriterio);
     await expect(page).toHaveURL('/empezar/stock');
     await expect(page.getByRole('radio', { name: /^Por total/ })).toBeChecked();
     await expect(page.getByRole('radio', { name: /^Por detalle/ })).not.toBeChecked();
@@ -399,15 +416,20 @@ test('422 · Paso 6: tras un rechazo queda marcado el modo abierto con sus datos
     await expect(page.getByText(/La apertura sale con la mercadería/)).toBeVisible();
     await page.getByRole('button', { name: 'Seguir' }).click();
     await expect(page).toHaveURL('/empezar/primer-dia');
-    expect(await stockApi(page, negocio.libro_id)).toMatchObject({ modo: 'despues', total_centavos: '0' });
+    // Con vigencia futura, «Lo cargo después» se acepta igual; todavía no hay criterio a la fecha de arranque.
+    expect(await stockApi(page, negocio.libro_id)).toMatchObject({
+      modo: 'despues', total_centavos: '0', criterio_valuacion: null,
+    });
   }
 });
 
 test('422 · Doble envío con rechazo: un solo pedido y se puede volver a enviar', async ({ page }) => {
   const negocio = await nuevoNegocio(page, { datosFiscales: false });
   await page.goto('/empezar/stock');
-  await elegirModo(page, 'Por total');
-  await page.getByLabel('Total del stock inicial').fill('1.234,56');
+  await elegirModo(page, 'Por detalle');
+  await page.getByLabel('Insumo 1', { exact: true }).fill('Café inventado');
+  await page.getByLabel('Cantidad 1').fill('2');
+  await page.getByLabel('Costo unitario 1').fill('9.999.999.999.999.999,99');
   const solicitudes: string[] = [];
   const respuestas: number[] = [];
   page.on('request', (r) => {
@@ -421,18 +443,22 @@ test('422 · Doble envío con rechazo: un solo pedido y se puede volver a enviar
     formulario.requestSubmit();
     formulario.requestSubmit();
   });
-  await expect(page.locator('.error[role="alert"]')).toContainText('Completá tus datos fiscales');
+  await expect(page.locator('.error[role="alert"]')).toContainText('El total del stock excede el máximo de 18 dígitos en centavos.');
   await expect(page.locator('form.formulario')).toHaveAttribute('aria-busy', 'false');
   await expect(page.getByRole('button', { name: 'Seguir' })).toBeEnabled();
   await page.waitForLoadState('networkidle');
   expect(solicitudes, 'El segundo disparo no se encola si el primero fue rechazado.').toHaveLength(1);
   expect(respuestas).toEqual([200]);
-  await expect(page.getByRole('radio', { name: /^Por total/ })).toBeChecked();
-  await expect(page.getByLabel('Total del stock inicial')).toHaveValue('1.234,56');
+  await expect(page.getByRole('radio', { name: /^Por detalle/ })).toBeChecked();
+  await expect(page.getByLabel('Insumo 1', { exact: true })).toHaveValue('Café inventado');
+  await expect(page.getByLabel('Cantidad 1')).toHaveValue('2');
+  await expect(page.getByLabel('Costo unitario 1')).toHaveValue('9.999.999.999.999.999,99');
 
   await page.getByRole('radio', { name: /^Lo cargo después/ }).check();
   await page.getByRole('button', { name: 'Seguir' }).click();
   await expect(page).toHaveURL('/empezar/primer-dia');
   await expect.poll(() => solicitudes.length).toBe(2);
-  expect(await stockApi(page, negocio.libro_id)).toMatchObject({ modo: 'despues', total_centavos: '0' });
+  expect(await stockApi(page, negocio.libro_id)).toMatchObject({
+    modo: 'despues', total_centavos: '0', criterio_valuacion: 'ultimo_costo_con_iva',
+  });
 });

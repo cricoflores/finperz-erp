@@ -678,7 +678,7 @@ test('R1-A3 · libro de monotributista trae cuentas de IVA inactivas que no se p
   ]), 400);
   expect(respuesta.error).toContain('desactivada');
 
-  // Un libro de responsable inscripto las trae activas.
+  // Un libro nuevo de responsable inscripto también las trae inactivas; recién se reactivan con su condición vigente.
   const ri = await entrar(`plan-base-ri-${randomUUID()}@example.com`, true);
   const { id: sujetoRi } = await conEstado(crearSujeto(solicitud(ri.token, '/sujetos', 'POST', {
     nombre: 'Comercio RI Inventado', tipo: 'persona_humana', cuit: '20123456786',
@@ -690,7 +690,7 @@ test('R1-A3 · libro de monotributista trae cuentas de IVA inactivas que no se p
   await conPostgres(async (bd) => {
     const filasRi = await bd<{ codigo: string; activa: boolean }[]>`
       select codigo, activa from public.cuentas where libro_id = ${libroRi} and codigo = any(${codigosIva}) order by codigo`;
-    expect(filasRi).toEqual(codigosIva.map((codigo) => ({ codigo, activa: true })));
+    expect(filasRi).toEqual(codigosIva.map((codigo) => ({ codigo, activa: false })));
   });
 
   // Control negativo: sin el chequeo de activa en preparar_renglon, un renglón imputaría la cuenta de IVA inactiva.
