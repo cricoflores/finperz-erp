@@ -82,6 +82,15 @@ beforeAll(async () => {
   }), contexto(libroCafeId)), 200);
   const plan = await conEstado(listarCuentas(solicitud(dueno.token, ruta), contexto(libroCafeId)), 200);
   cuentaConMovimientos = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.01.01').id;
+  // Fila de terceros para el aislamiento de RLS, sin tocar el plan de cuentas del libro.
+  await conPostgres(async (bd) => {
+    await bd.begin(async (tx) => {
+      await tx`alter table public.terceros disable trigger terceros_verificar_cuenta`;
+      await tx`insert into public.terceros (libro_id, rol, cuenta_id, nombre)
+        select ${libroCafeId}, 'cliente', id, 'Cliente G5 Inventado' from public.cuentas
+        where libro_id = ${libroCafeId} and codigo = '1.1.03.01'`;
+    });
+  });
   // Caja queda con movimientos y saldo cero: un asiento y su reversa (datos inventados).
   const capital = plan.find(({ codigo }: { codigo: string }) => codigo === '3.1.01').id;
   const movimiento = await conEstado(registrarAsiento(solicitud(dueno.token, `/libros/${libroCafeId}/asientos`, 'POST', {
@@ -408,7 +417,7 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.tandas_propinas_mp').toHaveLength(0);
   expect(await bd`select id from public.correcciones_propina where libro_id = ${libroCafeId}`,
     'aislamiento de public.correcciones_propina').toHaveLength(0);
-  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'respuestas_propina_fudo', 'desvios_aceptados', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela', 'tableros_inicio', 'menu_empresa', 'pares_stock', 'presupuestos_personales', 'propuestas_personales']) {
+  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'respuestas_propina_fudo', 'desvios_aceptados', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela', 'tableros_inicio', 'menu_empresa', 'pares_stock', 'terceros', 'presupuestos_personales', 'propuestas_personales']) {
     expect(await bd`select libro_id from public.${bd(tabla)} where libro_id = ${libroCafeId}`,
       `aislamiento de public.${tabla}`).toHaveLength(0);
   }
