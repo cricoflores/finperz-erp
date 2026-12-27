@@ -199,7 +199,8 @@ test('G7 y G8 · misma consulta por app, REST y MCP, y la IA no puede configurar
   expect(await delMcp(token, id, 'consultar_estructura', { sujeto_id: id })).toEqual(vista);
   expect(await delMcp(token, id, 'consultar_estructura', { sujeto_id: otroId })).toMatchObject({ estado: 404 });
   const cuestionarioMcp = await delMcp(token, id, 'consultar_cuestionario', {});
-  expect(cuestionarioMcp.otros_negocios).toEqual([]);
+  // La política cuestionario_propio excluye sesiones con credencial MCP o agente: no lee el cuestionario.
+  expect(cuestionarioMcp).toMatchObject({ nombre: null, negocio: null, sujeto: null, pendientes: [] });
 
   const otra = await entrar(`tercera-${randomUUID()}@example.com`, true);
   const rechazos = [
