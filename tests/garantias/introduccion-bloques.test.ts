@@ -67,6 +67,18 @@ async function confirmar(p: Sesion, datos: object, op: Opciones = {}) {
     avisos: string[]; pendientes: { codigo: string; texto: string }[];
   };
 }
+async function credencialMcp(sujeto: string, persona: string) {
+  const agente = randomUUID();
+  const credencial = randomUUID();
+  await conPostgres(async (bd) => {
+    await bd`insert into public.agentes (id, sujeto_id, persona_id, nombre, creado_por)
+      values (${agente}, ${sujeto}, ${persona}, 'Asistente inventado MCP', ${persona})`;
+    await bd`insert into finperz_privado.credenciales_mcp (id, sujeto_id, creador_id, nombre, hash, creada_en, vence_en, agente_id)
+      values (${credencial}, ${sujeto}, ${persona}, 'Asistente inventado MCP', ${randomUUID().replaceAll('-', '').repeat(2)},
+        now() - interval '1 day', now() + interval '1 day', ${agente})`;
+  });
+  return { credencial_id: credencial, agente_id: agente };
+}
 
 test('A1 · confirmación atómica, doble confirmación y cuestionario cerrado', async () => {
   const p = await nueva('a1');
@@ -123,6 +135,14 @@ test('A2 · reintento idempotente revalida acceso, solo persona app/API y permis
   const p2 = await nueva('a2-permisos');
   await expect(ejecutar(p2, 'guardar_introduccion', intro(), { actor_tipo: 'ia', canal: 'mcp' })).rejects.toMatchObject({ code: '42501' });
   await expect(ejecutar(p2, 'guardar_introduccion', intro(), { credencial_id: randomUUID() })).rejects.toMatchObject({ code: '42501' });
+  const pNegocio = await nueva('negocio-existente');
+  await ejecutar(pNegocio, 'responder_vos', { nombre: 'Cristina Ejemplo', profesionales: [] });
+  await ejecutar(pNegocio, 'responder_finanzas', { lleva_finanzas_personales: false, uso_mixto: [] });
+  await ejecutar(pNegocio, 'responder_negocio', {
+    lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café Ejemplo', forma: 'persona_humana', datos_fiscales: 'despues',
+  });
+  await expect(ejecutar(pNegocio, 'guardar_introduccion', intro())).rejects.toMatchObject({ code: 'FZ409' });
+  await expect(confirmar(pNegocio, intro())).rejects.toMatchObject({ code: 'FZ409' });
   const permisos = await conPostgres((bd) => bd<{ nombre: string; publico: boolean; roles: boolean }[]>`
     select p.proname as nombre,
       exists(select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0) as publico,
@@ -245,6 +265,57 @@ test('B3 · cobros salteados: el libro abre y admite una venta en efectivo sin r
   expect(asiento.respuesta.id).toBeTruthy();
 });
 
+test('A3/plan societario · persona humana, SRL y «otra»', async () => {
+  const hoy = hoyEnArgentina();
+  const pHumana = await nueva('plan-humana');
+  const rHumana = await confirmar(pHumana, intro());
+  const personas = await conPostgres((bd) => bd<{ sujeto: string }[]>`
+    select id as sujeto from public.sujetos where id = ${rHumana.negocio!.sujeto_id}`);
+  expect(personas).toHaveLength(1);
+  const cuentasHumana = await conPostgres((bd) => bd<{ codigo: string; activa: boolean; imputable: boolean; rol: string | null; beneficiario_retiro_id: string | null }[]>`
+    select codigo, activa, imputable, rol, beneficiario_retiro_id from public.cuentas
+    where libro_id = ${rHumana.negocio!.libro_id} and codigo in ('3.1.02', '3.1.02.01') order by codigo`);
+  expect(cuentasHumana).toHaveLength(2);
+  expect(cuentasHumana[0]).toMatchObject({ codigo: '3.1.02', activa: true });
+  expect(cuentasHumana[1]).toMatchObject({ codigo: '3.1.02.01', activa: true, imputable: true, rol: 'retiros_titular' });
+  expect(cuentasHumana[1].beneficiario_retiro_id).toBeTruthy();
+  const titulares = await conPostgres((bd) => bd<{ orden: number; nombre: string }[]>`
+    select orden, nombre from public.beneficiarios_retiros where sujeto_id = ${rHumana.negocio!.sujeto_id} order by orden`);
+  expect(titulares).toEqual([{ orden: 0, nombre: 'Cristina Ejemplo' }]);
+
+  const pSrl = await nueva('plan-srl');
+  const srl = await confirmar(pSrl, intro({ empresa: { ...EMPRESA, nombre: 'Estudio Ejemplo', forma: 'srl',
+    fiscal: 'responsable_inscripto', cobros: { punto_venta: null, medios: [], delivery: [] }, bancos: [] } }));
+  const [cSrl] = await conPostgres((bd) => bd<{ tipo: string; forma: string | null; cuit: string | null; cierre_ejercicio: string | null }[]>`
+    select tipo, forma, cuit, cierre_ejercicio from public.contribuyentes where id = ${srl.negocio!.contribuyente_id}`);
+  expect(cSrl).toEqual({ tipo: 'persona_juridica', forma: null, cuit: null, cierre_ejercicio: null });
+  const [qSrl] = await conPostgres((bd) => bd<{ forma: string }[]>`
+    select introduccion->'empresa'->>'forma' as forma from public.cuestionarios where usuario_id = ${pSrl.id}`);
+  expect(qSrl.forma).toBe('srl');
+  const [sociosSrl] = await conPostgres((bd) => bd<{ socios: number; titulares: number }[]>`
+    select (select count(*)::int from public.socios where contribuyente_id = ${srl.negocio!.contribuyente_id}) as socios,
+      (select count(*)::int from public.beneficiarios_retiros where sujeto_id = ${srl.negocio!.sujeto_id}) as titulares`);
+  expect(sociosSrl).toEqual({ socios: 0, titulares: 0 });
+  const csSrl = await cuentasDe(srl.negocio!.libro_id);
+  expect(csSrl.some((c) => c.codigo === '3.1.02' || c.codigo === '3.1.02.01')).toBe(false);
+  await ejecutar(pSrl, 'completar_datos_fiscales', { sujeto_id: srl.negocio!.sujeto_id, fiscal: {
+    cuit: '30712345671', razon_social: 'Estudio Ejemplo', condicion_iva: 'responsable_inscripto',
+    regimen_iibb: 'simplificado_cordoba', cierre_ejercicio: '06-30', desde: hoy,
+  } });
+  const [cSrlDespues] = await conPostgres((bd) => bd<{ tipo: string; forma: string | null; cuit: string | null; cierre_ejercicio: string | null }[]>`
+    select tipo, forma, cuit, cierre_ejercicio from public.contribuyentes where id = ${srl.negocio!.contribuyente_id}`);
+  expect(cSrlDespues).toEqual({ tipo: 'persona_juridica', forma: null, cuit: '30712345671', cierre_ejercicio: '06-30' });
+
+  const pOtra = await nueva('plan-otra');
+  const otra = await confirmar(pOtra, intro({ empresa: { ...EMPRESA, nombre: 'Taller Ejemplo', forma: 'otra', fiscal: 'exento',
+    cobros: { punto_venta: null, medios: [], delivery: [] }, bancos: [] } }));
+  const [cOtra] = await conPostgres((bd) => bd<{ tipo: string; forma: string | null }[]>`
+    select tipo, forma from public.contribuyentes where id = ${otra.negocio!.contribuyente_id}`);
+  expect(cOtra).toEqual({ tipo: 'persona_juridica', forma: 'otra' });
+  const csOtra = await cuentasDe(otra.negocio!.libro_id);
+  expect(csOtra.some((c) => c.codigo === '3.1.02' || c.codigo === '3.1.02.01')).toBe(false);
+});
+
 test('B5 · banco Mercado Pago rechazado con billetera y estructura con bancos recortados', async () => {
   const p = await nueva('b5');
   for (const datos of [
@@ -259,7 +330,7 @@ test('B5 · banco Mercado Pago rechazado con billetera y estructura con bancos r
 
   const r = await confirmar(p, intro({ empresa: { ...EMPRESA, cobros: { punto_venta: null, medios: [], delivery: [] }, bancos: ['  Banco Ejemplo  '] } }));
   const cs = await cuentasDe(r.negocio!.libro_id);
-  expect(cs.find((c) => c.padre === '1.1.01.03')?.nombre).toBe('Banco Ejemplo');
+  expect(cs.find((c) => c.padre === '1.1.01.03')).toMatchObject({ nombre: 'Banco Ejemplo', tipo_cuenta: 'bancos' });
   const [e] = await conPostgres((bd) => bd<{ bancos: string[] }[]>`
     select estructura->'bancos' as bancos from public.estructuras_negocio where sujeto_id = ${r.negocio!.sujeto_id}`);
   expect(e.bancos).toEqual(['Banco Ejemplo']);
@@ -285,6 +356,78 @@ test('A1/flujo viejo · tras «no llevo negocio» se confirma y reutiliza el lib
   const cs = Object.fromEntries((await cuentasDe(r.personal!.libro_id)).map((c) => [c.rol, c]));
   expect(cs['bancos_billeteras_personal'].activa).toBe(true);
   expect(cs['efectivo_personal'].activa).toBe(false);
+});
+
+test('A2/reutilización · sin membresía personal da 42501 y no confirma ni crea negocio', async () => {
+  const p = await nueva('personal-sin-membresia');
+  await ejecutar(p, 'responder_vos', { nombre: 'Cristina Ejemplo', profesionales: [] });
+  await ejecutar(p, 'responder_finanzas', { lleva_finanzas_personales: true, cuentas_personales: [], uso_mixto: [] });
+  await ejecutar(p, 'responder_negocio', { lleva_negocio: false });
+  await ejecutar(p, 'inicializar_mis_finanzas', {});
+  const [personal] = await conPostgres((bd) => bd<{ sujeto: string; libro: string; cuentas: number }[]>`
+    select s.id as sujeto, l.id as libro,
+      (select count(*)::int from public.cuentas c where c.libro_id = l.id) as cuentas
+    from public.sujetos s join public.libros l on l.sujeto_id = s.id
+    where s.clase = 'personal' and s.titular_id = ${p.id} and l.plan = 'personal'`);
+  expect(personal.cuentas).toBeGreaterThan(0);
+  await conPostgres((bd) => bd`delete from public.membresias where sujeto_id = ${personal.sujeto} and usuario_id = ${p.id}`);
+  await expect(confirmar(p, intro({ personal: { activa: true, bloques: ['bancos'] } }))).rejects.toMatchObject({ code: '42501' });
+  const [foto] = await conPostgres((bd) => bd<{ confirmada: boolean; sujetos: number; libros: number }[]>`
+    select coalesce((select introduccion_confirmada_en is not null from public.cuestionarios where usuario_id = ${p.id}), false) as confirmada,
+      (select count(*)::int from public.sujetos where titular_id = ${p.id}) as sujetos,
+      (select count(*)::int from public.libros l join public.sujetos s on s.id = l.sujeto_id where s.titular_id = ${p.id}) as libros`);
+  expect(foto).toEqual({ confirmada: false, sujetos: 1, libros: 1 });
+});
+
+test('A2/mixto · reintento tras quitar solo la membresía personal rechaza', async () => {
+  const p = await nueva('reintento-mixto');
+  const clave = randomUUID();
+  const datos = intro({ personal: { activa: true, bloques: ['bancos'] } });
+  const primero = await ejecutar(p, 'confirmar_introduccion', datos, { clave });
+  expect(primero.repetido).toBe(false);
+  const personal = (primero.respuesta.personal as { sujeto_id: string });
+  await conPostgres((bd) => bd`delete from public.membresias where sujeto_id = ${personal.sujeto_id} and usuario_id = ${p.id}`);
+  await expect(ejecutar(p, 'confirmar_introduccion', datos, { clave })).rejects.toMatchObject({ code: '42501' });
+});
+
+test('A2/RLS · cuestionarios no se leen con credencial MCP ni agente', async () => {
+  const p = await nueva('rls-cuestionario');
+  const r = await confirmar(p, intro({ personal: { activa: true, bloques: ['bancos'] } }));
+  const cred = await credencialMcp(r.negocio!.sujeto_id, p.id);
+  const leer = async (contexto: Record<string, unknown>) => conPostgres((bd) => bd.begin(async (tx) => {
+    await comoUsuarioSQL(tx, p.id, contexto);
+    return tx<{ introduccion: unknown; finanzas: unknown }[]>`select introduccion, finanzas from public.cuestionarios`;
+  }));
+  expect(await leer({ actor_tipo: 'persona', canal: 'app' })).toHaveLength(1);
+  expect(await leer({ actor_tipo: 'ia', canal: 'mcp', credencial_id: cred.credencial_id, agente_id: cred.agente_id })).toEqual([]);
+  expect(await leer({ actor_tipo: 'persona', canal: 'api', agente_id: cred.agente_id })).toEqual([]);
+});
+
+test('A1/auditoría · cada sujeto guarda solo su parte', async () => {
+  const p = await nueva('auditoria');
+  const r = await confirmar(p, intro({ personal: { activa: true, bloques: ['bancos'] } }));
+  const negocio = r.negocio!;
+  const personal = r.personal!;
+  const filas = await conPostgres((bd) => bd<{ sujeto_id: string; detalle: Record<string, unknown> }[]>`
+    select sujeto_id, detalle from public.auditoria
+    where accion = 'confirmar_introduccion' and sujeto_id in (${negocio.sujeto_id}, ${personal.sujeto_id})`);
+  expect(filas).toHaveLength(2);
+  const detalleNegocio = filas.find((x) => x.sujeto_id === negocio.sujeto_id)!.detalle;
+  const detallePersonal = filas.find((x) => x.sujeto_id === personal.sujeto_id)!.detalle;
+  expect(detalleNegocio).not.toHaveProperty('personal');
+  expect(JSON.stringify(detalleNegocio)).not.toContain(personal.sujeto_id);
+  expect(JSON.stringify(detalleNegocio)).not.toContain(personal.libro_id);
+  expect(detallePersonal).not.toHaveProperty('negocio');
+  expect(JSON.stringify(detallePersonal)).not.toContain(negocio.sujeto_id);
+  expect(JSON.stringify(detallePersonal)).not.toContain(negocio.libro_id);
+  const cred = await credencialMcp(negocio.sujeto_id, p.id);
+  const visibles = await conPostgres((bd) => bd.begin(async (tx) => {
+    await comoUsuarioSQL(tx, p.id, { actor_tipo: 'ia', canal: 'mcp', credencial_id: cred.credencial_id, agente_id: cred.agente_id });
+    return tx<{ detalle: Record<string, unknown> }[]>`
+      select detalle from public.auditoria where accion = 'confirmar_introduccion' and sujeto_id = ${negocio.sujeto_id}`;
+  }));
+  expect(visibles).toHaveLength(1);
+  expect(visibles[0].detalle).not.toHaveProperty('personal');
 });
 
 test('S1 · Otro guarda stock inicial en 0 y abre el libro', async () => {
@@ -314,6 +457,11 @@ test('P1/P2/P3/P5 y P4 · propinas: estados, detalle, cuenta siempre activa y bi
   expect(l1.propinas_detalle).toEqual({ medios: ['tarjeta'], efectivo: false, en_caja: null });
   expect((await cuentasDe(r1.negocio!.libro_id)).some((c) => c.tipo_cuenta === 'billetera_mp')).toBe(false);
   expect((await cuentasDe(r1.negocio!.libro_id)).find((c) => c.codigo === '2.1.06.01')!.activa).toBe(true);
+  const baja = await ejecutar(p1, 'configurar_propinas', { libro_id: r1.negocio!.libro_id, activar: false });
+  expect(baja.respuesta.activadas).toBe(false);
+  const [l1Baja] = await conPostgres((bd) => bd<{ propinas_estado: string; propinas_detalle: unknown }[]>`
+    select propinas_estado, propinas_detalle from public.libros where id = ${r1.negocio!.libro_id}`);
+  expect(l1Baja).toEqual({ propinas_estado: 'desactivadas', propinas_detalle: null });
 
   const p2 = await nueva('p2');
   const r2 = await confirmar(p2, intro({ empresa: { ...EMPRESA, cobros: { punto_venta: null, medios: [], delivery: [] }, bancos: [], propinas: { recibe: true } } }));
@@ -350,6 +498,13 @@ test('P1/P2/P3/P5 y P4 · propinas: estados, detalle, cuenta siempre activa y bi
   expect(wallet4).toMatchObject({ nombre: 'Mercado Pago', padre: '1.1.01.03', activa: true });
   const [bm4] = await conPostgres((bd) => bd<{ n: number }[]>`select count(*)::int as n from public.billeteras_mp where libro_id = ${r4.negocio!.libro_id}`);
   expect(bm4.n).toBe(0);
+
+  const pNull = await nueva('p-null');
+  const rNull = await confirmar(pNull, intro({ empresa: { ...EMPRESA, cobros: { punto_venta: null, medios: [], delivery: [] }, bancos: [], propinas: null } }));
+  const [lNull] = await conPostgres((bd) => bd<{ propinas_estado: string; propinas_origen: string | null; propinas_por: string | null; propinas_en: string | null; propinas_detalle: unknown }[]>`
+    select propinas_estado, propinas_origen, propinas_por, propinas_en::text, propinas_detalle
+    from public.libros where id = ${rNull.negocio!.libro_id}`);
+  expect(lNull).toEqual({ propinas_estado: 'sin_responder', propinas_origen: null, propinas_por: null, propinas_en: null, propinas_detalle: null });
 });
 
 test('A4 · filas de apertura reutiliza bancos y Mercado Pago sin duplicar al abrir', async () => {
@@ -458,12 +613,20 @@ test('borrador · guardar_introduccion persiste sin crear libros y valida', asyn
   const invalidos: Record<string, unknown>[] = [
     intro({ empresa: { ...EMPRESA, propinas: {} } }),
     intro({ empresa: { ...EMPRESA, propinas: { medios: ['tarjeta'] } } }),
+    intro({ empresa: { ...EMPRESA, propinas: { recibe: false, medios: null } } }),
+    intro({ empresa: { ...EMPRESA, propinas: { recibe: true, medios: null } } }),
+    intro({ empresa: { ...EMPRESA, bancos: null } }),
+    intro({ empresa: { ...EMPRESA, bancos: 'Banco Inventado' } }),
+    intro({ empresa: { ...EMPRESA, cobros: { punto_venta: null, medios: null, delivery: null } } }),
     intro({ personal: { activa: true, bloques: [null] } }),
     intro({ empresa: { ...EMPRESA, cobros: { punto_venta: null, medios: [null], delivery: [] } } }),
     intro({ empresa: { ...EMPRESA, cobros: { punto_venta: null, medios: [], delivery: [null] } } }),
     intro({ empresa: { ...EMPRESA, cobros: { punto_venta: null, medios: [], delivery: [] }, propinas: { recibe: true, medios: [null] } } }),
   ];
-  for (const datos of invalidos) await expect(confirmar(pInvalid, datos)).rejects.toMatchObject({ code: 'FZ400' });
+  for (const datos of invalidos) {
+    await expect(ejecutar(pInvalid, 'guardar_introduccion', datos)).rejects.toMatchObject({ code: 'FZ400' });
+    await expect(confirmar(pInvalid, datos)).rejects.toMatchObject({ code: 'FZ400' });
+  }
   const [vacio] = await conPostgres((bd) => bd<{ sujetos: number; libros: number; confirmada: boolean }[]>`
     select (select count(*)::int from public.sujetos where titular_id = ${pInvalid.id}) as sujetos,
       (select count(*)::int from public.libros l join public.sujetos s on s.id = l.sujeto_id where s.titular_id = ${pInvalid.id}) as libros,

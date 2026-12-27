@@ -1,5 +1,3 @@
--- #439 C1 · Introducción nueva: base y confirmación atómica por bloques.
--- No toca planes ni libros existentes.
 alter table public.contribuyentes
   add column condicion_prevista text,
   add constraint contribuyentes_condicion_prevista_valida check (condicion_prevista is null or condicion_prevista = 'monotributo'),
@@ -21,6 +19,15 @@ alter table public.libros
 alter table public.cuestionarios
   add column introduccion jsonb not null default '{}'::jsonb check (jsonb_typeof(introduccion) = 'object'),
   add column introduccion_confirmada_en timestamptz;
+create or replace function finperz_privado.limpiar_propinas_detalle() returns trigger language plpgsql set search_path = '' as $$
+begin if old.propinas_estado = 'activadas' and new.propinas_estado <> 'activadas' then new.propinas_detalle := null; end if; return new; end;
+$$;
+create trigger libros_limpian_propinas_detalle before update of propinas_estado on public.libros for each row execute function finperz_privado.limpiar_propinas_detalle();
+drop policy cuestionario_propio on public.cuestionarios;
+create policy cuestionario_propio on public.cuestionarios for select to authenticated
+  using (usuario_id = (select auth.uid()) and (select auth.jwt()->>'aal') = 'aal2'
+    and (select auth.jwt()->>'credencial_id') is null
+    and (select auth.jwt()->>'agente_id') is null);
 create or replace function finperz_privado.validar_introduccion(p_datos jsonb, p_completa boolean)
 returns void language plpgsql immutable set search_path = '' as $$
 declare
@@ -98,9 +105,9 @@ begin
       if jsonb_typeof(v_empresa->'cobros') <> 'object' or v_cobros - 'punto_venta' - 'medios' - 'delivery' <> '{}'::jsonb
         or (v_cobros ? 'punto_venta' and v_cobros->'punto_venta' <> 'null'::jsonb
           and (jsonb_typeof(v_cobros->'punto_venta') <> 'string' or v_cobros->>'punto_venta' not in ('fudo', 'cucina', 'maxirest', 'otro')))
-        or (v_cobros ? 'medios' and v_cobros->'medios' <> 'null'::jsonb and (jsonb_typeof(v_cobros->'medios') <> 'array'
+        or (v_cobros ? 'medios' and (jsonb_typeof(v_cobros->'medios') <> 'array'
           or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(v_cobros->'medios') = 'array' then v_cobros->'medios' else '[]'::jsonb end) e where jsonb_typeof(e) <> 'string' or e#>>'{}' not in ('efectivo', 'transferencia', 'mercado_pago_qr', 'mercado_pago_point', 'payway', 'getnet', 'nave'))))
-        or (v_cobros ? 'delivery' and v_cobros->'delivery' <> 'null'::jsonb and (jsonb_typeof(v_cobros->'delivery') <> 'array'
+        or (v_cobros ? 'delivery' and (jsonb_typeof(v_cobros->'delivery') <> 'array'
           or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(v_cobros->'delivery') = 'array' then v_cobros->'delivery' else '[]'::jsonb end) e where jsonb_typeof(e) <> 'string' or e#>>'{}' not in ('rappi', 'pedidosya', 'mercado_pago_delivery', 'uber_eats')))) then
         raise sqlstate 'FZ400' using message = 'empresa.cobros: revisá cómo cobrás y el sistema de ventas.';
       end if;
@@ -114,17 +121,15 @@ begin
     elsif p_completa and v_hay_mp then
       raise sqlstate 'FZ400' using message = 'mp_destino: elegí si Mercado Pago cae en la billetera o directo en un banco.';
     end if;
-    if v_empresa ? 'bancos' and v_empresa->'bancos' <> 'null'::jsonb then
-      if jsonb_typeof(v_empresa->'bancos') <> 'array' or jsonb_array_length(case when jsonb_typeof(v_empresa->'bancos') = 'array' then v_empresa->'bancos' else '[]'::jsonb end) > 30
-        or exists (select 1 from jsonb_array_elements(v_empresa->'bancos') e where jsonb_typeof(e) <> 'string' or length(btrim(e#>>'{}')) not between 1 and 80)
-        or (select count(distinct lower(btrim(x))) from jsonb_array_elements_text(case when jsonb_typeof(v_empresa->'bancos') = 'array' then v_empresa->'bancos' else '[]'::jsonb end) x) <> jsonb_array_length(case when jsonb_typeof(v_empresa->'bancos') = 'array' then v_empresa->'bancos' else '[]'::jsonb end) then
-        raise sqlstate 'FZ400' using message = 'empresa.bancos: mandá hasta 30 nombres distintos de hasta 80 caracteres.';
-      end if;
+    if jsonb_typeof(v_empresa->'bancos') <> 'array' or jsonb_array_length(case when jsonb_typeof(v_empresa->'bancos') = 'array' then v_empresa->'bancos' else '[]'::jsonb end) > 30
+      or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(v_empresa->'bancos') = 'array' then v_empresa->'bancos' else '[]'::jsonb end) e where jsonb_typeof(e) <> 'string' or length(btrim(e#>>'{}')) not between 1 and 80)
+      or (select count(distinct lower(btrim(x))) from jsonb_array_elements_text(case when jsonb_typeof(v_empresa->'bancos') = 'array' then v_empresa->'bancos' else '[]'::jsonb end) x) <> jsonb_array_length(case when jsonb_typeof(v_empresa->'bancos') = 'array' then v_empresa->'bancos' else '[]'::jsonb end) then
+      raise sqlstate 'FZ400' using message = 'empresa.bancos: mandá hasta 30 nombres distintos de hasta 80 caracteres.';
     end if;
     if v_propinas is not null and v_propinas <> 'null'::jsonb then
       if jsonb_typeof(v_propinas) <> 'object' or v_propinas - 'recibe' - 'medios' - 'efectivo' - 'en_caja' <> '{}'::jsonb
         or jsonb_typeof(v_propinas->'recibe') is distinct from 'boolean'
-        or (v_propinas ? 'medios' and v_propinas->'medios' <> 'null'::jsonb and (jsonb_typeof(v_propinas->'medios') <> 'array'
+        or (v_propinas ? 'medios' and (jsonb_typeof(v_propinas->'medios') <> 'array'
           or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(v_propinas->'medios') = 'array' then v_propinas->'medios' else '[]'::jsonb end) e where jsonb_typeof(e) <> 'string' or e#>>'{}' not in ('mercado_pago', 'tarjeta', 'transferencia', 'delivery'))))
         or (v_propinas ? 'efectivo' and jsonb_typeof(v_propinas->'efectivo') not in ('boolean', 'null'))
         or (v_propinas ? 'en_caja' and jsonb_typeof(v_propinas->'en_caja') not in ('boolean', 'null')) then
@@ -136,11 +141,11 @@ begin
         raise sqlstate 'FZ400' using message = 'empresa.propinas: revisá medios, efectivo y caja.';
       end if;
     end if;
-    if v_empresa ? 'bancos' and v_empresa->'bancos' <> 'null'::jsonb
+    if v_empresa ? 'bancos'
       and ((v_hay_mp and v_empresa->>'mp_destino' = 'billetera')
         or (v_propinas is not null and v_propinas <> 'null'::jsonb and (v_propinas->>'recibe')::boolean
           and coalesce(v_propinas->'medios', '[]') ? 'mercado_pago'))
-      and exists (select 1 from jsonb_array_elements_text(v_empresa->'bancos') b where lower(btrim(b)) = 'mercado pago') then
+      and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_empresa->'bancos') = 'array' then v_empresa->'bancos' else '[]'::jsonb end) b where lower(btrim(b)) = 'mercado pago') then
       raise sqlstate 'FZ400' using message = 'empresa.bancos: Mercado Pago ya se usa como billetera; elegí otro nombre para el banco.';
     end if;
   end if;
@@ -154,15 +159,20 @@ declare
   v_delivery jsonb := coalesce(p_bloques->'cobros'->'delivery', '[]'::jsonb);
   v_propinas jsonb := p_bloques->'propinas';
   v_wallet boolean;
+  v_aplican_retiros boolean;
 begin
   select sujeto_id into v_sujeto from public.libros where id = p_libro and plan = 'negocio' and public.es_dueno(sujeto_id) for update;
   if not found then raise insufficient_privilege; end if;
   if exists (select 1 from public.cuentas where libro_id = p_libro) then raise unique_violation using message = 'El libro ya tiene un plan de cuentas.'; end if;
+  v_aplican_retiros := finperz_privado.libro_con_retiros_particulares(p_libro);
   v_wallet := ((v_medios ?| array['mercado_pago_qr', 'mercado_pago_point'] or v_delivery ? 'mercado_pago_delivery')
       and p_bloques->>'mp_destino' = 'billetera')
     or (v_propinas is not null and v_propinas <> 'null'::jsonb and (v_propinas->>'recibe')::boolean
       and coalesce(v_propinas->'medios', '[]') ? 'mercado_pago');
-  for v_cuenta in select * from finperz_privado.plan_base where plan = 'negocio' and semilla order by codigo loop
+  for v_cuenta in
+    select * from finperz_privado.plan_base
+    where plan = 'negocio' and semilla and (rol is distinct from 'cuentas_particulares' or v_aplican_retiros) order by codigo
+  loop
     select * into v_padre from public.cuentas where libro_id = p_libro and codigo = v_cuenta.padre;
     insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, activa)
     values (p_libro, v_padre.id, v_cuenta.codigo, v_cuenta.nombre, v_cuenta.tipo, v_cuenta.naturaleza,
@@ -179,8 +189,8 @@ begin
   end loop;
   select * into v_padre from public.cuentas where libro_id = p_libro and rol = 'bancos_plataformas';
   for v_banco in select btrim(b) from jsonb_array_elements_text(coalesce(p_bloques->'bancos', '[]')) b loop
-    insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, activa)
-    values (p_libro, v_padre.id, finperz_privado.siguiente_codigo(v_padre), v_banco, v_padre.tipo, v_padre.naturaleza, 'ARS', true);
+    insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, activa, tipo_cuenta)
+    values (p_libro, v_padre.id, finperz_privado.siguiente_codigo(v_padre), v_banco, v_padre.tipo, v_padre.naturaleza, 'ARS', true, 'bancos');
   end loop;
   if v_medios ?| array['mercado_pago_qr', 'mercado_pago_point'] then
     select * into v_padre from public.cuentas where libro_id = p_libro and rol = 'saldos_a_liquidar';
@@ -198,6 +208,7 @@ begin
       values (p_libro, 'Mercado Pago', v_acred, v_disp, auth.uid());
     end if;
   end if;
+  if v_aplican_retiros then perform finperz_privado.crear_cuentas_particulares(p_libro); end if;
   perform finperz_privado.auditar(v_sujeto, 'cargar_plan_negocio_por_bloques', jsonb_build_object('libro_id', p_libro));
 end;
 $$;
@@ -267,8 +278,9 @@ begin
   select s.id, l.id into v_personal_sujeto, v_personal_libro
   from public.sujetos s left join public.libros l on l.sujeto_id = s.id and l.plan = 'personal'
   where s.clase = 'personal' and s.titular_id = auth.uid() limit 1;
-  if v_personal_libro is not null then perform 1 from public.libros where id = v_personal_libro for update; end if;
   if v_personal_activo then
+    if v_personal_sujeto is not null and not public.es_dueno(v_personal_sujeto) then raise insufficient_privilege; end if;
+    if v_personal_libro is not null then perform 1 from public.libros where id = v_personal_libro for update; end if;
     if v_personal_sujeto is null then
       insert into public.sujetos (nombre, tipo, clase, titular_id) values (v_nombre, 'persona_humana', 'personal', auth.uid())
       returning id into v_personal_sujeto;
@@ -302,7 +314,8 @@ begin
       else v_prop_estado := 'desactivadas'; end if;
     end if;
     insert into public.contribuyentes (tipo, forma, titular, titular_id, situacion_fiscal, condicion_prevista)
-    values (v_tipo, v_forma, case when v_humana then left(v_nombre, 80) end, case when v_humana then auth.uid() end,
+    values (v_tipo, case when v_humana or v_forma = 'otra' then v_forma end,
+      case when v_humana then left(v_nombre, 80) end, case when v_humana then auth.uid() end,
       case when v_fiscal in ('responsable_inscripto', 'exento') then 'declarada'
         when v_fiscal = 'no_inscripto' then 'no_inscripto' else 'despues' end,
       case when v_fiscal = 'monotributo' then 'monotributo' end)
@@ -348,8 +361,9 @@ begin
     'personal', case when v_personal_activo then jsonb_build_object('sujeto_id', v_personal_sujeto, 'libro_id', v_personal_libro) else null end,
     'negocio', case when not v_solo then jsonb_build_object('sujeto_id', v_sujeto, 'libro_id', v_libro, 'contribuyente_id', v_contribuyente, 'mp_destino', v_mp_destino) else null end,
     'avisos', v_avisos, 'pendientes', v_pendientes);
-  if v_sujeto is not null then perform finperz_privado.auditar(v_sujeto, 'confirmar_introduccion', v_respuesta); end if;
-  if v_personal_activo then perform finperz_privado.auditar(v_personal_sujeto, 'confirmar_introduccion', v_respuesta); end if;
+  if v_sujeto is not null then perform finperz_privado.auditar(v_sujeto, 'confirmar_introduccion', v_respuesta - 'personal'); end if;
+  if v_personal_activo then perform finperz_privado.auditar(v_personal_sujeto, 'confirmar_introduccion',
+    jsonb_build_object('modo', v_respuesta->'modo', 'personal', v_respuesta->'personal')); end if;
   return v_respuesta;
 end;
 $$;
@@ -427,5 +441,5 @@ drop function finperz_privado.parchear_funcion_439(regprocedure, text[]);
 revoke all on function finperz_privado.validar_introduccion(jsonb, boolean),
   finperz_privado.cargar_plan_negocio_por_bloques(uuid, jsonb),
   finperz_privado.cargar_plan_personal_por_bloques(uuid, jsonb),
-  finperz_privado.guardar_introduccion(jsonb), finperz_privado.confirmar_introduccion(jsonb)
+  finperz_privado.guardar_introduccion(jsonb), finperz_privado.confirmar_introduccion(jsonb), finperz_privado.limpiar_propinas_detalle()
   from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;
