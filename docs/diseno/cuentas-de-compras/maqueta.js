@@ -94,8 +94,8 @@
     { id: "mercaderia", n: "Mercadería e insumos", d: "Lo que vendés o usás para prepararlo.", rubro: "5.1", renglon: "Mercadería", ej: "Ej. Hielo" },
     { id: "personal", n: "Sueldos y personal", d: "Sueldos, cargas sociales, personal eventual.", rubro: "5.2", renglon: "Personal", ej: "Ej. Uniformes" },
     { id: "administrativo", n: "Administrativo", d: "Alquiler, luz, honorarios.", rubro: "5.3", renglon: "Administrativos", ej: "Ej. Fumigación" },
-    { id: "comercial", n: "Comercial", d: "Publicidad, comisiones de apps.", rubro: "5.3", renglon: "Comercialización", ej: "Ej. Volantes" },
-    { id: "financiero", n: "Bancario y financiero", d: "Gastos del banco, intereses.", rubro: "5.5", renglon: "Intereses y costos financieros", ej: "Ej. Intereses por mora" },
+    { id: "comercial", n: "Comercial", d: "Publicidad, promociones, volantes.", rubro: "5.3", renglon: "Comercialización", ej: "Ej. Volantes" },
+    { id: "financiero", n: "Bancario y financiero", d: "Intereses y cargos financieros.", rubro: "5.5", renglon: "Intereses y costos financieros", ej: "Ej. Intereses por mora" },
     { id: "impuestos", n: "Impuestos", d: "Monotributo, Ingresos Brutos, tasas.", rubro: "5.4", ej: "Ej. Sellos" }
   ];
   // Correspondencia de la ficha (Experto Contable y Arquitecto). Lo que no figura queda «Sin clasificar», a la vista.
@@ -525,10 +525,16 @@
   }
 
   // ---------- 2 · ¿Qué estás pagando? ----------
+  function delPlan(codigo) {
+    var p = PLAN.filter(function (l) { return l.indexOf(codigo + "|") === 0; })[0].split("|");
+    return "<strong>" + esc(p[0] + " " + p[1]) + "</strong>";
+  }
   var AVISO_BIENES = '<p class="aviso" role="note"><strong>¿Es algo que te va a durar años?</strong> Una heladera, una máquina de café o un mueble no van acá: se cargan aparte, como bienes del negocio (bienes de uso).</p>';
+  // Una cuenta nueva iría a otro renglón del Resultado: para esto se usan las del plan.
+  var AVISO_YA_ESTAN = '<div class="aviso" role="note"><strong>Estas cuentas ya están, no crees otra:</strong><ul class="cdc-lista"><li>Comisiones de apps: ' + delPlan("5.3.05") + '.</li><li>Gastos del banco: ' + delPlan("5.3.06") + '.</li></ul></div>';
   function htmlTipo() {
-    return pagina(volver("plan", "Volver al plan de cuentas") + cab("Cuenta nueva · Paso 1 de 3", "¿Qué estás pagando?", "Elegí una opción. Sirve para ordenar tus gastos en el Resultado.") +
-      '<form class="tarjeta cdc-form" data-form="tipo" novalidate>' + radiosTipo("¿Qué estás pagando?") + AVISO_BIENES +
+    return pagina(volver("plan", "Volver al plan de cuentas") + cab("Cuenta nueva · Paso 1 de 3", "¿Qué estás pagando?", "Elegí una opción. Así sabemos dónde crear la cuenta.") +
+      '<form class="tarjeta cdc-form" data-form="tipo" novalidate>' + radiosTipo("¿Qué estás pagando?") + AVISO_YA_ESTAN + AVISO_BIENES +
       '<div class="acciones"><button type="submit" class="boton boton--tinta">Seguir</button><button type="button" class="boton boton--secundario" data-app="plan">Cancelar</button></div></form>');
   }
 
@@ -546,7 +552,7 @@
   function htmlDatos() {
     var f = est.form, t = tipo(f.tipo), merc = f.tipo === "mercaderia";
     return pagina(volver("tipo", "Cambiar qué estás pagando") + cab("Cuenta nueva · Paso 2 de 3", t.n, merc ? "Ponele nombre y decinos si a fin de mes contás lo que quedó." : "Ponele nombre a la cuenta.") +
-      '<form class="tarjeta cdc-form" data-form="datos" novalidate><div class="campo"><label for="nombre">' + (merc ? "¿Qué comprás?" : "Nombre de la cuenta") + '</label><input id="nombre" type="text" maxlength="100" autocomplete="off" placeholder="' + t.ej + '" value="' + esc(f.nombre) + '"' + invalido("nombre") + ">" + error("nombre") + "</div>" +
+      '<form class="tarjeta cdc-form" data-form="datos" novalidate><div class="campo"><label for="nombre">' + (merc ? "¿Qué comprás?" : "Nombre de la cuenta") + '</label><input id="nombre" type="text" maxlength="100" autocomplete="off" placeholder="' + t.ej + '" value="' + esc(f.nombre) + '"' + invalido("nombre") + ">" + error("nombre") + (merc ? '<p class="ayuda">Para vasos y envases usá Descartables y envases.</p>' : "") + "</div>" +
       (merc ? '<fieldset class="campo"><legend>¿Lleva stock?</legend><div class="opciones">' + radio("stock", "si", f.stock, "Sí, a fin de mes cuento lo que quedó", "El costo del mes es lo que usaste.") + radio("stock", "no", f.stock, "No, se usa enseguida", "Toda la compra va al costo del mes.") + "</div>" + error("stock") + "</fieldset>" +
         (f.stock === "si" ? preguntaInicial(f.nombre) : "") : "") +
       '<div class="acciones"><button type="submit" class="boton boton--tinta"' + (merc && f.stock === "si" && f.habia === "sin-cargar" ? " disabled" : "") + '>Ver resumen</button><button type="button" class="boton boton--secundario" data-app="plan">Cancelar</button></div></form>');
@@ -613,7 +619,7 @@
     var c = cuenta(est.codigo);
     return pagina(volver("detalle", "Volver a la cuenta") + cab("Plan de cuentas · " + c.codigo, c.nombre, "¿Qué estás pagando con esta cuenta? Hoy figura " + (c.tipo ? "en " + esc(tipo(c.tipo).n) : "sin clasificar") + ".") +
       '<form class="tarjeta cdc-form" data-form="clasificar" novalidate>' + radiosTipo("¿Qué estás pagando con esta cuenta?") +
-      '<p class="aviso" role="note"><strong>Solo cambia cómo se agrupa.</strong> La cuenta sigue en el mismo lugar, con el mismo código y los mismos movimientos. Los números que ya cargaste no cambian.</p>' +
+      '<p class="aviso" role="note"><strong>No cambia dónde aparece en el Resultado.</strong> La cuenta sigue en el mismo lugar, con el mismo código y los mismos movimientos. Los números que ya cargaste no cambian.</p>' +
       (est.form.tipo === "mercaderia" ? '<p class="ayuda">Esta cuenta no va a llevar stock: por ahora solo se puede en las cuentas de 5.1 Costo de ventas.</p>' : "") +
       '<div class="acciones"><button type="submit" class="boton boton--tinta">Guardar</button><button type="button" class="boton boton--secundario" data-app="detalle">Cancelar</button></div></form>');
   }
@@ -673,7 +679,7 @@
     }
     var costo = tot.i + tot.c - tot.f;
     return pagina((est.guardado ? volver("inicio", "Volver al Inicio") : volver("corregir", "Volver al conteo")) + cab("Cierre del mes · Noviembre 2026", est.guardado ? "Stock guardado" : "Costo del mes", est.guardado ? "Lo que quedó pasa a ser lo que hay al empezar diciembre." : "Revisalo antes de guardar.") +
-      '<section class="tarjeta cdc-resumen" aria-labelledby="costo-titulo"><div class="cdc-total"><h2 class="plan-seccion-titulo" id="costo-titulo">Costo de la mercadería que usaste</h2><strong>' + pesos(costo) + '</strong><p class="ayuda">Lo que había, más lo que compraste, menos lo que quedó.</p></div>' +
+      '<section class="tarjeta cdc-resumen" aria-labelledby="costo-titulo"><div class="cdc-total"><h2 class="plan-seccion-titulo" id="costo-titulo">Costo de las cuentas con stock</h2><strong>' + pesos(costo) + '</strong><p class="ayuda">Lo que había, más lo que compraste, menos lo que quedó.</p></div>' +
       '<table class="cdc-tabla"><caption class="cdc-oculto">Costo por cuenta</caption><thead><tr><th scope="col">Cuenta</th><th scope="col" class="num">Había</th><th scope="col" class="num">+ Compraste</th><th scope="col" class="num">− Quedó</th><th scope="col" class="num">= Costo</th></tr></thead><tbody>' + filas + "</tbody><tfoot>" + fila("Total", tot.i, tot.c, tot.f) + "</tfoot></table></section>" +
       '<section class="tarjeta cdc-resumen" aria-labelledby="cambia-titulo"><h2 class="plan-seccion-titulo" id="cambia-titulo">' + (est.guardado ? "Qué cambió" : "Qué cambia al guardar") + '</h2><p class="ayuda">Tus compras ya estaban en el costo del mes: no se suman de nuevo. Solo se ajusta la diferencia de stock.</p><ul class="cdc-lista">' + cambios.join("") + "</ul>" +
       (est.guardado ? '<p class="ayuda">¿Contaste mal? Mientras noviembre siga abierto lo podés corregir: se anula este ajuste y se hace uno nuevo.</p>' : "") +

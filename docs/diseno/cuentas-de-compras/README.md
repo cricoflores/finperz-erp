@@ -14,16 +14,16 @@ Del 1 al 12 son los mínimos de la ficha, con su misma numeración. Del 13 al 18
 |---|---|---|
 | 0 | **Inicio** | El Inicio, con el aviso de stock sin contar y las dos entradas. |
 | 1 | **Plan de cuentas** | La entrada «Agregar cuenta de compras o gastos» y qué se paga con cada cuenta de egresos. |
-| 2 | **Elegir qué pagás** | «¿Qué estás pagando?» con seis opciones. Aclara que una heladera va aparte. |
+| 2 | **Elegir qué pagás** | «¿Qué estás pagando?» con seis opciones. Indica qué cuentas ya están para comisiones de apps y gastos del banco, y que una heladera va aparte. |
 | 3 | **¿Lleva stock?** | Hielo, con stock y con lo que había al empezar el mes. |
 | 4 | **Resumen con stock** | Las dos cuentas que se van a crear, unidas. |
 | 5 | **Resumen sin stock** | Una sola cuenta: toda la compra va al costo del mes. |
 | 6 | **Gasto sin stock** | Fumigación, en Administrativo: no pregunta por stock. |
 | 7 | **Cuentas creadas** | El plan con Compras - Hielo y Stock - Hielo, y su tipo a la vista. |
 | 8 | **Stock de fin de mes** | Lo que había, lo que se compró y un casillero en pesos por cuenta. Incluye la mercadería general y avisa que falta contar, sin decir que frena el cierre. |
-| 9 | **Costo calculado** | El costo por cuenta y el total, antes de guardar. |
+| 9 | **Costo calculado** | El costo por cuenta y el total de las cuentas con stock, antes de guardar. |
 | 10 | **Conteo que no cierra** | Hielo con $ 75.000,00 cuando no puede quedar más de $ 60.000,00: «Revisá el conteo o faltan compras». |
-| 11 | **Cuenta que ya existe** | Ponerle tipo a Alquiler de depósito, sin mover la cuenta ni sus números. |
+| 11 | **Cuenta que ya existe** | Ponerle tipo a Alquiler de depósito, sin mover la cuenta, sus números ni su lugar en el Resultado. |
 | 12 | **Nombre repetido** | «hielo» cuando ya existe Compras - Hielo. |
 | 13 | **Stock guardado** | El costo guardado y cómo corregir el conteo con el mes abierto. |
 | 14 | **Casillero vacío** | Vacío no es cero: si no quedó nada, se escribe 0. |
@@ -57,10 +57,14 @@ Las cuentas nuevas de Comercial se dibujaron en 5.3, con el renglón «Comercial
 
 1. **¿En pesos o por cantidad?** Está dibujado en pesos, un casillero por cuenta, como recomendó el Experto.
 2. **¿Se puede cerrar el mes sin contar el stock?** La maqueta avisa que falta contar y que, mientras tanto, el costo es solo lo comprado. No promete que el cierre se frene.
-3. **Gastos extraordinarios (5.7.01):** no figura en las reglas y se ve como «Sin clasificar». ¿Queda así?
-4. **Nombre sin stock:** se usa «Compras - Hielo» lleve o no lleve stock, para que después se pueda pasar a llevar stock sin renombrar. Una cuenta que ya existe, como Café en grano, conserva su nombre.
-5. **Descartables:** las reglas los nombran entre las cuentas de 5.3 que van a mano, pero en el plan Descartables y envases es 5.1.02. La maqueta sigue la regla general y permite que las cuentas de 5.1 lleven stock.
-6. **Dónde se carga el stock:** la maqueta lo pone en Cierre del mes, con un acceso desde el Inicio. En la app sería un paso de esa pantalla.
+
+Ya resueltas en la revisión:
+
+- **Gastos extraordinarios (5.7.01)** queda «Sin clasificar»: ya tiene su renglón en el Resultado.
+- **Descartables y envases (5.1.02)** puede llevar stock, como las demás cuentas de 5.1.
+- **«Compras - Hielo»** se llama así también sin stock, para poder sumarlo después sin renombrar. Una cuenta que ya existe, como Café en grano, conserva su nombre.
+- **El stock de fin de mes** va dentro de Cierre del mes, con un acceso desde el Inicio.
+- **Comisiones de apps y gastos del banco** no llevan cuenta nueva: se usan 5.3.05 y 5.3.06, que van a otro renglón del Resultado.
 
 El importe con IVA o sin IVA, según el negocio sea monotributista o responsable inscripto, se valida con la norma antes de programar. La pantalla es la misma.
 
