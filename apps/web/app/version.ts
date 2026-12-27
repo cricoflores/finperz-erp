@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.28';
+export const VERSION_ACTUAL = '0.0.29';
 
 export type VersionConCambios = {
   version: string;
@@ -11,6 +11,15 @@ export type VersionConCambios = {
 export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
   {
     version: VERSION_ACTUAL,
+    fecha: '27/12/2026',
+    cambios: [
+      'Agregás una cuenta de compras o gastos contestando qué estás pagando: la app sabe dónde crearla y te muestra un resumen antes.',
+      'Si a fin de mes contás lo que quedó de una mercadería, se crean dos cuentas que trabajan juntas: una para las compras y otra para el stock.',
+      'El Plan de cuentas muestra qué se paga con cada cuenta de egresos, y podés elegirlo en las que ya tenés.',
+    ],
+  },
+  {
+    version: '0.0.28',
     fecha: '27/12/2026',
     cambios: [
       'Si todavía no estás inscripto en ningún impuesto, podés empezar igual: elegís «Todavía no estoy inscripto», abrís tu libro y registramos compras y ventas por el total.',
@@ -30,15 +39,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     fecha: '26/12/2026',
     cambios: [
       'La app usa menos conexiones a la vez, para que aparezca menos el cartel de error al cargar.',
-    ],
-  },
-  {
-    version: '0.0.25',
-    fecha: '26/12/2026',
-    cambios: [
-      'El chat de «Mis finanzas» propone los pases entre tus cuentas, y vos los confirmás.',
-      'Si el mensaje es dudoso, te avisa con un texto claro y no arma ninguna propuesta.',
-      'Los gastos con tarjeta, los pagos de tarjeta, los ingresos y los gastos por transferencia siguen igual.',
     ],
   },
 ];
