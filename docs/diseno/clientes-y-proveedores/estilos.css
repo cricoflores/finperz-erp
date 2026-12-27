@@ -766,6 +766,7 @@ button:disabled { cursor: not-allowed; }
 .cp-campo select {
   inline-size: 100%;
   min-block-size: 44px;
+  block-size: 44px;
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -887,7 +888,7 @@ button:disabled { cursor: not-allowed; }
   align-items: start;
 }
 .cp-form { display: grid; gap: var(--space-4); align-content: start; }
-.cp-form-fila { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.cp-form-fila { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); align-items: end; }
 .cp-form .cp-acciones { display: flex; flex-wrap: wrap; gap: 10px; padding-top: var(--space-3); border-top: 1px solid var(--line); }
 .cp-form .cp-estado { margin: 0; font: 400 13px/19px var(--font-sans); color: var(--ink-muted); }
 .cp-form .cp-estado:empty { display: none; }
@@ -1056,6 +1057,36 @@ button:disabled { cursor: not-allowed; }
   overflow-wrap: anywhere;
 }
 .cp-asiento strong { color: var(--ink); font-weight: 500; }
+.cp-asientos { margin-top: 2px; }
+.cp-asientos summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  inline-size: fit-content;
+  min-block-size: 36px;
+  padding: 2px;
+  border-radius: 4px;
+  color: var(--fuego-text);
+  font: 500 12.5px/18px var(--font-sans);
+  cursor: pointer;
+  list-style: none;
+}
+.cp-asientos summary::-webkit-details-marker { display: none; }
+.cp-asientos summary::before {
+  content: "";
+  flex: none;
+  inline-size: 0;
+  block-size: 0;
+  border-left: 5px solid currentColor;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform .15s ease;
+}
+.cp-asientos[open] summary::before { transform: rotate(90deg); }
+.cp-asientos summary:hover { text-decoration: underline; }
+.cp-asientos summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.cp-asientos-lista { display: grid; gap: 6px; margin-top: 6px; }
+.cp-asiento-caso { display: block; margin-bottom: 2px; color: var(--ink); font-weight: 500; }
 .cp-tabla-nota-fuerte { color: var(--ink); font-weight: 500; }
 
 /* ===== Registrar cobro / pago ===== */

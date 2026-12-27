@@ -7,15 +7,11 @@
   var SOL = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>';
   var LUNA = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
 
-  // Menú real de apps/web/app/menu-catalogo.ts más la sección nueva «Ventas y compras» (#460).
+  // Menú real de apps/web/app/menu-catalogo.ts con Clientes y Proveedores dentro de Finanzas (#460).
   var MENU = [
     { id: "inicio", fija: true, nodos: [
       { tipo: "item", clave: "inicio", etiqueta: "Inicio", icono: "inicio", vista: "1" },
       { tipo: "item", clave: "bandeja", etiqueta: "Bandeja", icono: "bandeja", nota: "La bandeja se ve en la maqueta de la ficha #333. El caso de Fudo de esta maqueta se abre desde el Inicio o en el estado 12." }
-    ] },
-    { id: "ventas-compras", titulo: "Ventas y compras", nodos: [
-      { tipo: "item", clave: "clientes", etiqueta: "Clientes", icono: "clientes", vista: "2" },
-      { tipo: "item", clave: "proveedores", etiqueta: "Proveedores", icono: "proveedores", vista: "8" }
     ] },
     { id: "mapa", titulo: "Mapa de movimientos", nodos: [
       { tipo: "item", etiqueta: "El resumen con los movimientos posibles", icono: "resumen", proximo: true }
@@ -27,6 +23,8 @@
         { etiqueta: "Deliverys", proximo: true }, { etiqueta: "Cheques propios", proximo: true },
         { etiqueta: "Cheques de terceros", proximo: true }
       ] },
+      { tipo: "item", clave: "clientes", etiqueta: "Clientes", icono: "clientes", vista: "2" },
+      { tipo: "item", clave: "proveedores", etiqueta: "Proveedores", icono: "proveedores", vista: "8" },
       { tipo: "item", etiqueta: "Compras", icono: "compras", proximo: true },
       { tipo: "item", etiqueta: "Arqueos de caja", icono: "arqueos", nota: "El arqueo de caja se ve en la maqueta de la ficha #238." },
       { tipo: "item", etiqueta: "Movimientos financieros varios", icono: "varios", proximo: true }
@@ -556,7 +554,7 @@
               '<input id="alta-cuit-' + n + '" name="cuit" type="text" inputmode="numeric" autocomplete="off" placeholder="30-00000000-0">' +
             "</div>" +
             '<div class="cp-campo">' +
-              '<label for="alta-dato-' + n + '">' + (esCli ? "Contacto (opcional)" : "Qué le comprás normalmente (opcional)") + "</label>" +
+              '<label for="alta-dato-' + n + '">' + (esCli ? "Contacto (opcional)" : "Qué le comprás (opcional)") + "</label>" +
               '<input id="alta-dato-' + n + '" name="dato" type="text" autocomplete="off" placeholder="' + (esCli ? "Teléfono o email" : "Ej.: Café en grano") + '">' +
             "</div>" +
           "</div>" +
@@ -686,11 +684,16 @@
         '<p class="label">/ Cómo se anota :</p>' +
         '<h3 id="cp-como-' + n + '">Cada movimiento tiene un solo efecto</h3>' +
         '<div class="cp-reglas">' +
-          '<div class="cp-regla cp-regla-suma"><span class="etiqueta">Suma</span><h4>' + L.queSuma + "</h4><p>" + L.queSumaTxt + "</p>" +
-            '<p class="cp-asiento">' + L.asientoSuma + "</p></div>" +
-          '<div class="cp-regla cp-regla-resta"><span class="etiqueta">Resta</span><h4>' + L.queResta + "</h4><p>" + L.queRestaTxt + "</p>" +
-            '<p class="cp-asiento">' + L.asientoResta + "</p></div>" +
+          '<div class="cp-regla cp-regla-suma"><span class="etiqueta">Suma</span><h4>' + L.queSuma + "</h4><p>" + L.queSumaTxt + "</p></div>" +
+          '<div class="cp-regla cp-regla-resta"><span class="etiqueta">Resta</span><h4>' + L.queResta + "</h4><p>" + L.queRestaTxt + "</p></div>" +
         "</div>" +
+        '<details class="cp-asientos">' +
+          "<summary>Ver el asiento contable</summary>" +
+          '<div class="cp-asientos-lista">' +
+            '<p class="cp-asiento"><span class="cp-asiento-caso">' + L.queSuma + "</span>" + L.asientoSuma + "</p>" +
+            '<p class="cp-asiento"><span class="cp-asiento-caso">' + L.queResta + "</span>" + L.asientoResta + "</p>" +
+          "</div>" +
+        "</details>" +
         '<p class="cp-nota-chica">' + L.notaComo + "</p>" +
       "</section>";
   }
@@ -701,8 +704,9 @@
     if (!cont) return;
     var L = LADOS[lado];
     var esCli = lado === "clientes";
-    var ent = entidad(lado, esCli ? "coworking" : "tostadero");
+    var ent = entidad(lado, foco[lado]) || entidad(lado, esCli ? "coworking" : "tostadero");
     var saldo = saldoDe(ent);
+    var vistaFicha = lado === "clientes" && saldo === 0 ? "13" : L.vistaFicha;
     var importeInicial = modo === "excedido" ? (esCli ? 12000000 : saldo + 2640000) : (esCli ? 2500000 : 3360000);
     var opciones = MEDIOS.map(function (m, i) {
       return '<label class="cp-opcion">' +
@@ -713,7 +717,7 @@
     }).join("");
 
     cont.innerHTML =
-      '<button class="enlace-boton cp-volver" type="button" data-ir="' + L.vistaFicha + '">← Volver a la ficha de ' + esc(ent.nombre) + "</button>" +
+      '<button class="enlace-boton cp-volver" type="button" data-ir="' + vistaFicha + '">← Volver a la ficha de ' + esc(ent.nombre) + "</button>" +
       '<header class="cp-cab">' +
         "<div>" +
           '<p class="migaja">/ ' + L.ruta + " · " + (esCli ? "Cobro" : "Pago") + " :</p>" +
@@ -729,7 +733,7 @@
             '<div class="cp-input-mono"><span aria-hidden="true">$</span>' +
               '<input id="mov-importe-' + n + '" name="importe" type="text" inputmode="decimal" autocomplete="off" value="' + fmt(importeInicial).replace("$ ", "") + '">' +
             "</div>" +
-            '<p class="ayuda">' + L.importeAyuda + "</p>" +
+            '<p class="ayuda" id="cp-mov-ayuda-' + n + '">' + L.importeAyuda + "</p>" +
           "</div>" +
           '<fieldset class="cp-medios">' +
             "<legend>" + L.medioLegend + "</legend>" +
@@ -743,7 +747,7 @@
           '<div class="cp-mov-aviso" id="cp-mov-aviso-' + n + '"></div>' +
           '<div class="acciones-resultado cp-mov-acciones">' +
             '<button class="btn btn-ink" type="submit" id="cp-mov-btn-' + n + '">' + L.accion + "</button>" +
-            '<button class="btn btn-sec" type="button" data-ir="' + L.vistaFicha + '">Cancelar</button>' +
+            '<button class="btn btn-sec" type="button" data-ir="' + vistaFicha + '">Cancelar</button>' +
           "</div>" +
           '<p class="cp-mov-estado" id="cp-mov-estado-' + n + '" role="status" aria-live="polite"></p>' +
         "</form>" +
@@ -769,6 +773,7 @@
     var quedaLbl = document.getElementById("cp-mov-queda-lbl-" + n);
     var queda = document.getElementById("cp-mov-queda-" + n);
     var notaResumen = document.getElementById("cp-mov-nota-" + n);
+    var ayudaParcial = document.getElementById("cp-mov-ayuda-" + n);
 
     function confirmado() {
       var c = aviso.querySelector("[data-confirmo]");
@@ -784,6 +789,7 @@
     function actualizar() {
       var importe = parsearImporte(input.value);
       var excede = importe > saldo;
+      ayudaParcial.hidden = excede;
       resta.textContent = fmt(importe);
       estado.textContent = "";
       estado.className = "cp-mov-estado";
@@ -1113,7 +1119,14 @@
         evento.preventDefault();
         cerrarMenu();
         cerrarSelector();
-        mostrarEstado(ir.getAttribute("data-ir"));
+        var destino = ir.getAttribute("data-ir");
+        var conservar = false;
+        if ((vistaActual === "5" || vistaActual === "13") && destino === "6") conservar = true;
+        if (vistaActual === "10" && destino === "11") conservar = true;
+        if (vistaActual === "6" && (destino === "5" || destino === "13")) conservar = true;
+        if (vistaActual === "7" && destino === "5") conservar = true;
+        if (vistaActual === "11" && destino === "10") conservar = true;
+        mostrarEstado(destino, conservar);
       }
     });
 
@@ -1122,6 +1135,13 @@
         cerrarMenu();
         cerrarSelector();
       }
+    });
+
+    window.addEventListener("hashchange", function () {
+      var h = (location.hash || "").replace("#", "");
+      if (!/^\d+$/.test(h)) h = "1";
+      if (h === vistaActual) return;
+      mostrarEstado(h);
     });
 
     var inicial = (location.hash || "").replace("#", "");
