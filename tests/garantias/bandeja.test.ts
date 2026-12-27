@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
-import type { TransaccionPrueba } from '../../packages/db/test/postgres';
+import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
+import type { VistaPreviaRegla } from '../../packages/motor/src/index';
 import { comoUsuarioSQL, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, type Sesion } from './entorno';
 
 const revision = 'finperz_privado.revisar_propuesta_bandeja(jsonb)';
+// El criterio de los importadores, la vista previa y la aplicación vive en esta única función (#464).
+const coincidencia = 'public.coincide_regla(text,text,text,text,text,jsonb)';
 let titular: Sesion;
 let lector: Sesion;
 
@@ -44,15 +48,15 @@ async function preparar(tx: TransaccionPrueba, sesion = titular, negocio = 'Caf�
   return { sujeto, libro, caja: cuentas[0].id, limpieza: cuentas[1].id, insumos: cuentas[2].id, varios: cuentas[3].id };
 }
 
-type Fila = { concepto: string; proveedor: string; comentario: string; medio?: string; sentido?: 'entrada' | 'salida' };
+type Fila = { concepto: string; proveedor: string; comentario: string; medio?: string; sentido?: 'entrada' | 'salida'; fecha?: string };
 const tipoPorFormato: Record<string, string> = { fudo_gastos: 'gasto', fudo_ventas: 'venta', fudo_movimientos_caja: 'movimiento_caja' };
 async function importar(tx: TransaccionPrueba, libro: string, filas: Fila[], formato = 'fudo_gastos') {
   const tipo = tipoPorFormato[formato];
   const { respuesta: { id } } = await comando(tx, 'importar_fudo', {
     libro_id: libro, formato, nombre_archivo: `${tipo}-inventado.xlsx`,
     huella: randomUUID().replaceAll('-', '').repeat(2),
-    filas: filas.map(({ concepto, proveedor, comentario, medio, sentido }, i) => ({
-      linea: i + 2, fecha: '2026-11-10', concepto, sentido: sentido ?? (tipo === 'venta' ? 'entrada' : 'salida'), importe: '32050',
+    filas: filas.map(({ concepto, proveedor, comentario, medio, sentido, fecha }, i) => ({
+      linea: i + 2, fecha: fecha ?? '2026-11-10', concepto, sentido: sentido ?? (tipo === 'venta' ? 'entrada' : 'salida'), importe: '32050',
       medio_pago: medio ?? null, tipo_movimiento: tipo, detalle: { proveedor, comentario },
       requiere_ia: false,
     })),
@@ -92,15 +96,13 @@ test('R1-C · Las reglas por proveedor y comentario rechazan coincidencias en ot
 
   await enTransaccionDePrueba(comprobar);
   await enTransaccionDePrueba(async (tx) => {
-    await mutar(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)',
-      "          when 'proveedor' then r.patron = b.proveedor_lower",
-      "          when 'proveedor' then position(r.patron in b.proveedor_lower) > 0");
+    await mutar(tx, coincidencia, "when 'proveedor' then p_patron = pg_catalog.lower(pg_catalog.btrim(p_detalle->>'proveedor'))",
+      "when 'proveedor' then position(p_patron in pg_catalog.lower(pg_catalog.btrim(p_detalle->>'proveedor'))) > 0");
     await expect(comprobar(tx)).rejects.toThrow('el proveedor parecido queda sin clasificar');
   });
   await enTransaccionDePrueba(async (tx) => {
-    await mutar(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)',
-      "          when 'comentario' then position(r.patron in b.comentario_lower) > 0",
-      "          when 'comentario' then position(r.patron in concat_ws(' ', lower(b.concepto), b.comentario_lower)) > 0");
+    await mutar(tx, coincidencia, "when 'comentario' then position(p_patron in pg_catalog.lower(p_detalle->>'comentario')) > 0",
+      "when 'comentario' then position(p_patron in lower(concat_ws(' ', p_concepto, p_detalle->>'comentario'))) > 0");
     await expect(comprobar(tx)).rejects.toThrow('el texto en el campo equivocado queda sin clasificar');
   });
 });
@@ -212,8 +214,8 @@ test('R1-C · Repetir una corrección con la misma clave vuelve a exigir permiso
 });
 
 // Devuelve la respuesta o el error, para que cada rechazo se compruebe con una aserción propia.
-function intentar(tx: TransaccionPrueba, operacion: string, datos: object) {
-  return tx.savepoint((sp) => comando(sp, operacion, datos)).catch((error: unknown) => error);
+function intentar(tx: TransaccionPrueba, operacion: string, datos: object, clave = randomUUID()) {
+  return tx.savepoint((sp) => comando(sp, operacion, datos, clave)).catch((error: unknown) => error);
 }
 
 function ensenar(tx: TransaccionPrueba, propuesta: string, cuenta: string, campo: string, patron: string) {
@@ -349,6 +351,9 @@ test('R1-C · Las reglas de Fudo no clasifican un CSV ni se apagan al enseñar e
   await enTransaccionDePrueba(comprobar);
   await enTransaccionDePrueba(async (tx) => {
     await mutar(tx, 'finperz_privado.importar_csv(uuid,jsonb)', "and r.campo = 'concepto' and", 'and');
+    // Hay dos protecciones: la del CSV y la del criterio compartido, que mira el proveedor y no el concepto.
+    await mutar(tx, coincidencia, "when 'proveedor' then p_patron = pg_catalog.lower(pg_catalog.btrim(p_detalle->>'proveedor'))",
+      "when 'proveedor' then position(p_patron in pg_catalog.lower(p_concepto)) > 0");
     await expect(comprobar(tx)).rejects.toThrow('una regla de proveedor no clasifica un CSV');
   });
   await enTransaccionDePrueba(async (tx) => {
@@ -458,7 +463,7 @@ test('R1-C · La bandeja exige permiso para confirmar aunque se abran las guarda
 const movimiento = (sentido: 'entrada' | 'salida', comentario: string, proveedor = ''): Fila => ({
   concepto: `${comentario} · Movimiento de caja`, proveedor, comentario, sentido,
 });
-const filtroSentido = 'and (r.sentido is null or r.sentido = b.sentido)';
+const filtroSentido = '(p_sentido_regla is null or p_sentido_regla = p_sentido) and ';
 
 test('R1-C2 · Una regla aprendida con un sentido no se aplica al sentido contrario', async () => {
   const comprobar = async (tx: TransaccionPrueba) => {
@@ -487,11 +492,11 @@ test('R1-C2 · Una regla aprendida con un sentido no se aplica al sentido contra
 
   await enTransaccionDePrueba(comprobar);
   await enTransaccionDePrueba(async (tx) => {
-    await mutar(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)', filtroSentido, '');
+    await mutar(tx, coincidencia, filtroSentido, '');
     await expect(comprobar(tx)).rejects.toThrow('una regla de salida no se aplica a una entrada');
   });
   await enTransaccionDePrueba(async (tx) => {
-    await mutar(tx, 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)', 'r.sentido is null or r.sentido = b.sentido', 'r.sentido = b.sentido');
+    await mutar(tx, coincidencia, 'p_sentido_regla is null or p_sentido_regla = p_sentido', 'p_sentido_regla = p_sentido');
     await expect(comprobar(tx)).rejects.toThrow('una regla de concepto vale para los dos sentidos');
   });
 });
@@ -659,3 +664,471 @@ test('R1-C2 · La IA no confirma una propuesta que cita una regla del sentido co
     await expect(comprobar(tx)).rejects.toThrow('una regla de concepto deja confirmar a la IA en los dos sentidos');
   });
 });
+
+// #464: aplicar una regla recién enseñada a lo que ya estaba pendiente, sin confirmar nada. Datos inventados.
+const aplicar = 'finperz_privado.aplicar_regla_pendientes(jsonb)';
+const alcance = 'finperz_privado.pendientes_de_regla(uuid)';
+const persona = (tx: TransaccionPrueba, sesion = titular) => comoUsuarioSQL(tx, sesion.id, { actor_tipo: 'persona', canal: 'app' });
+const con = (comentario: string, extra: Partial<Fila> = {}): Fila => ({ ...gasto, comentario, ...extra });
+const verVista = async (tx: TransaccionPrueba, regla: string) =>
+  (await tx<{ vista: VistaPreviaRegla }[]>`select public.previsualizar_aplicacion_regla(${regla}::uuid) as vista`)[0].vista;
+const foto = (tx: TransaccionPrueba, libro: string) =>
+  tx`select id, contrapartida_id, regla_id, corregida_por, asiento_id, descartada from public.propuestas where libro_id = ${libro} order by id`;
+
+// El caso de la ficha: 12 que coinciden, 2 corregidas a mano y todo lo que no se tiene que tocar.
+async function prepararFicha(tx: TransaccionPrueba) {
+  const { sujeto, libro, limpieza: otraCuenta } = await preparar(tx);
+  const [{ id: cuenta }] = await tx<{ id: string }[]>`select id from public.cuentas where libro_id = ${libro} and codigo = '5.1.01'`;
+  const ids = async (filas: Fila[], formato?: string) => (await importar(tx, libro, filas, formato)).map((p) => p.id);
+  const doce = await ids(Array(12).fill(con('Bolsa de Hielo')));
+  const [ensenada, ...resto] = await ids([...Array(7).fill(con('Hielo')), con('hielo', { fecha: '2026-12-05' }), con('Verduras')]);
+  await ids([con('Hielo devuelto', { sentido: 'entrada' }), con('Propina del hielo')], 'fudo_movimientos_caja');
+  await ids([con('Venta con hielo')], 'fudo_ventas');
+  for (const [i, id] of resto.slice(0, 5).entries()) {
+    await comando(tx, 'corregir_propuesta', { propuesta_id: id, contrapartida_id: otraCuenta, ...(i > 1 && { confirmar: true }) });
+  }
+  await tx`reset role`;
+  await tx`update public.propuestas set descartada = true, motivo_descarte = 'prueba' where id = ${resto[5]}`;
+  await tx`insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo,
+    preparado_canal, aprobado_por, nombre_aprobador, aprobado_en)
+    values (${libro}, '2026-12-01', 'ok', ${titular.id}, 'persona', 'app', ${titular.id}, 'Titular Ejemplo', now())`;
+  await persona(tx);
+  return { sujeto, libro, cuenta, otraCuenta, doce, ensenada, ids };
+}
+
+async function ensenarFicha(tx: TransaccionPrueba, mundo: { libro: string; ensenada: string; cuenta: string }, patron = 'hielo', confirmar = true) {
+  const { respuesta } = await comando(tx, 'corregir_propuesta', {
+    propuesta_id: mundo.ensenada, contrapartida_id: mundo.cuenta, campo_regla_fudo: 'comentario', ensenar_regla: patron,
+    ...(confirmar && { confirmar }),
+  });
+  const vista = respuesta.vista_previa as unknown as VistaPreviaRegla;
+  return { vista, pedido: { libro_id: mundo.libro, regla_id: respuesta.regla_id, huella_pendientes: vista.huella_pendientes } };
+}
+
+test('#464 · Enseñar solo cuenta; con «sí» cambian los 12, sin confirmar, y nada más (G2, G4, G8)', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const mundo = await prepararFicha(tx);
+    const inicial = await foto(tx, mundo.libro);
+    const { vista, pedido } = await ensenarFicha(tx, mundo);
+    expect(vista, 'la vista previa cuenta 12 y deja afuera 2').toMatchObject({ cantidad: 12, omitidas_corregidas: 2 });
+    expect(vista.muestra.map((m) => [m.id, m.importe, m.contrapartida_id]).sort()).toEqual(mundo.doce.map((id) => [id, '32050', null]).sort());
+    const antes = await foto(tx, mundo.libro);
+    expect(antes.filter((p) => p.id !== mundo.ensenada), 'enseñar no cambia ningún pendiente').toEqual(inicial.filter((p) => p.id !== mundo.ensenada));
+    const asientos = await tx`select id from public.asientos where libro_id = ${mundo.libro} order by id`;
+    const clave = randomUUID();
+    const primera = await comando(tx, 'aplicar_regla_pendientes', pedido, clave);
+    expect(primera).toEqual({ respuesta: { regla_id: pedido.regla_id, aplicadas: 12 }, repetido: false });
+    const despues = await foto(tx, mundo.libro);
+    expect(despues, 'cambian solo los 12 y siguen sin confirmar').toEqual(antes.map((p) =>
+      (mundo.doce.includes(p.id) ? { ...p, contrapartida_id: mundo.cuenta, regla_id: pedido.regla_id } : p)));
+    expect(await tx`select id from public.asientos where libro_id = ${mundo.libro} order by id`).toEqual(asientos);
+    expect(await comando(tx, 'aplicar_regla_pendientes', pedido, clave)).toEqual({ ...primera, repetido: true });
+    expect(await intentar(tx, 'aplicar_regla_pendientes', pedido)).toMatchObject({ code: 'FZ409' });
+    expect(await foto(tx, mundo.libro)).toEqual(despues);
+    await tx`reset role`;
+    const [{ detalle }] = await tx`select detalle from public.auditoria where sujeto_id = ${mundo.sujeto} and accion = 'aplicar_regla_pendientes'`;
+    expect(detalle.antes, 'la auditoría guarda cómo estaba cada uno').toHaveLength(12);
+  };
+  await enTransaccionDePrueba(comprobar);
+  // Controles negativos: sin cada protección, la misma prueba se pone roja.
+  for (const [original, cambio] of [['p.corregida_por is null\n  from', 'true\n  from'], ["like '%propina%'", "like 'nunca'"],
+    ['pe.aprobado_por is not null', 'false'], ['not p.descartada', 'true']]) {
+    await enTransaccionDePrueba(async (tx) => {
+      await mutar(tx, alcance, original, cambio);
+      await expect(comprobar(tx), original).rejects.toThrow('la vista previa cuenta 12 y deja afuera 2');
+    });
+  }
+}, 60_000);
+
+test('#464 · Si la Bandeja, la regla o la cuenta cambiaron, no se toca ninguno (G2, G3)', async () => {
+  const rechaza = async (tx: TransaccionPrueba, libro: string, pedido: object, motivo: string, codigo = 'FZ409') => {
+    const antes = await foto(tx, libro);
+    expect(await intentar(tx, 'aplicar_regla_pendientes', pedido), motivo).toMatchObject({ code: codigo });
+    expect(await foto(tx, libro), motivo).toEqual(antes);
+  };
+  const cambio = async (tx: TransaccionPrueba) => {
+    const mundo = await prepararFicha(tx);
+    const { pedido } = await ensenarFicha(tx, mundo);
+    await comando(tx, 'corregir_propuesta', { propuesta_id: mundo.doce[0], contrapartida_id: mundo.otraCuenta });
+    await rechaza(tx, mundo.libro, pedido, 'uno se corrigió entre la pregunta y el sí');
+    const vista = await verVista(tx, pedido.regla_id);
+    expect(vista).toMatchObject({ cantidad: 11, omitidas_corregidas: 3 });
+    expect((await comando(tx, 'aplicar_regla_pendientes', { ...pedido, huella_pendientes: vista.huella_pendientes })).respuesta.aplicadas).toBe(11);
+  };
+  await enTransaccionDePrueba(cambio);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, aplicar, "if public.previsualizar_aplicacion_regla(v_regla.id)->>'huella_pendientes' is distinct from p_datos->>'huella_pendientes' then", 'if false then');
+    await expect(cambio(tx)).rejects.toThrow('uno se corrigió entre la pregunta y el sí');
+  });
+
+  await enTransaccionDePrueba(async (tx) => {
+    const mundo = await prepararFicha(tx);
+    const { pedido } = await ensenarFicha(tx, mundo);
+    // Falla a mitad de camino: con una sola fila que no se puede guardar, no queda ninguna.
+    await tx`reset role`;
+    await tx.unsafe(`alter table public.propuestas add constraint falla_464 check (id <> '${mundo.doce[5]}' or regla_id is null) not valid`);
+    await persona(tx);
+    await rechaza(tx, mundo.libro, pedido, 'todo o nada', '23514');
+  });
+  for (const [sql, motivo] of [
+    ['update public.reglas set activa = false where id = $1', 'la regla se desactivó'],
+    ['update public.cuentas c set activa = false from public.reglas r where r.id = $1 and c.id = r.contrapartida_id', 'la cuenta ya no se usa'],
+  ]) {
+    await enTransaccionDePrueba(async (tx) => {
+      const mundo = await prepararFicha(tx);
+      const { pedido } = await ensenarFicha(tx, mundo);
+      await tx`reset role`;
+      await tx`set local session_replication_role = replica`;
+      await tx.unsafe(sql, [pedido.regla_id]);
+      await tx`set local session_replication_role = origin`;
+      await persona(tx);
+      await rechaza(tx, mundo.libro, pedido, motivo);
+    });
+  }
+}, 60_000);
+
+test('#464 · Solo una persona con permiso para confirmar, en su propio negocio (G5, G7)', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const mundo = await prepararFicha(tx);
+    const { pedido } = await ensenarFicha(tx, mundo);
+    const antes = await foto(tx, mundo.libro);
+    for (const claims of [{ actor_tipo: 'ia', canal: 'api' }, { actor_tipo: 'ia', canal: 'mcp', credencial_id: randomUUID() },
+      { actor_tipo: 'persona', canal: 'api', credencial_id: randomUUID() }]) {
+      await comoUsuarioSQL(tx, titular.id, claims);
+      expect(await intentar(tx, 'aplicar_regla_pendientes', pedido), 'un agente o una credencial no aplica').toMatchObject({ code: '42501' });
+    }
+    await persona(tx, lector);
+    const ver = () => tx.savepoint((sp) => verVista(sp, pedido.regla_id)).catch((e: unknown) => e);
+    expect(await intentar(tx, 'aplicar_regla_pendientes', pedido), 'otro negocio').toMatchObject({ code: 'P0002' });
+    expect(await ver()).toMatchObject({ code: 'P0002' });
+    await comando(tx, 'responder_vos', { nombre: 'Persona Ejemplo', profesionales: [] });
+    await tx`reset role`;
+    await tx`insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+      values (${mundo.sujeto}, ${lector.id}, 'profesional', 'contador', array['ver'])`;
+    await persona(tx, lector);
+    const clave = randomUUID();
+    const permisos = async (lista: string[]) => {
+      await tx`reset role`;
+      await tx`update public.membresias set permisos = ${lista} where sujeto_id = ${mundo.sujeto} and usuario_id = ${lector.id}`;
+      await persona(tx, lector);
+    };
+    expect(await intentar(tx, 'aplicar_regla_pendientes', pedido), 'sin permiso para confirmar').toMatchObject({ code: '42501' });
+    expect(await ver()).toMatchObject({ code: 'P0002' });
+    expect(await foto(tx, mundo.libro)).toEqual(antes);
+    await permisos(['ver', 'confirmar_propuestas']);
+    expect((await comando(tx, 'aplicar_regla_pendientes', pedido, clave)).respuesta.aplicadas).toBe(12);
+    await permisos(['ver']);
+    expect(await intentar(tx, 'aplicar_regla_pendientes', pedido, clave), 'repetir vuelve a pedir el permiso').toMatchObject({ code: '42501' });
+  };
+  await enTransaccionDePrueba(comprobar);
+  for (const [firma, original, cambio, mensaje] of [
+    [aplicar, 'perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);', '', 'sin permiso para confirmar'],
+    ['public.ejecutar_comando(uuid,text,jsonb)', "if p_operacion = 'aplicar_regla_pendientes' then", 'if false then', 'repetir vuelve a pedir el permiso'],
+  ]) {
+    await enTransaccionDePrueba(async (tx) => {
+      await mutar(tx, firma, original, cambio);
+      await expect(comprobar(tx)).rejects.toThrow(mensaje);
+    });
+  }
+}, 60_000);
+
+// Quién no puede ver la muestra aunque la sesión sea la del titular del mismo negocio.
+const noPersonas: [string, Parameters<typeof comoUsuarioSQL>[2]][] = [
+  ['IA por API', { actor_tipo: 'ia', canal: 'api' }],
+  ['IA por MCP', { actor_tipo: 'ia', canal: 'mcp', credencial_id: randomUUID() }],
+  ['persona por MCP', { actor_tipo: 'persona', canal: 'mcp' }],
+  ['credencial por API', { actor_tipo: 'persona', canal: 'api', credencial_id: randomUUID() }],
+  ['proceso', { actor_tipo: 'proceso', canal: 'tarea_programada' }],
+];
+
+test('#464 · La vista previa es solo para personas, aunque el agente sea del mismo negocio (G5, G7)', async () => {
+  const comprobar = (casos: typeof noPersonas) => async (tx: TransaccionPrueba) => {
+    const mundo = await prepararFicha(tx);
+    const { pedido } = await ensenarFicha(tx, mundo);
+    for (const [quien, claims] of casos) {
+      await comoUsuarioSQL(tx, titular.id, claims);
+      // Con una regla inexistente da lo mismo: se rechaza antes de leerla.
+      for (const regla of [pedido.regla_id, randomUUID()]) {
+        const resultado = await tx.savepoint((sp) => verVista(sp, regla)).catch((e: unknown) => e);
+        expect(resultado, `${quien} no ve la muestra`).toMatchObject({ code: '42501', constraint_name: 'regla_pendientes_solo_persona' });
+      }
+    }
+    await comoUsuarioSQL(tx, titular.id, { actor_tipo: 'persona', canal: 'api' });
+    expect((await verVista(tx, pedido.regla_id)).cantidad).toBe(12);
+  };
+  await enTransaccionDePrueba(comprobar(noPersonas));
+  for (const caso of noPersonas) {
+    await enTransaccionDePrueba(async (tx) => {
+      await mutar(tx, 'public.previsualizar_aplicacion_regla(uuid,uuid)', 'perform finperz_privado.exigir_persona_regla();', '');
+      await expect(comprobar([caso])(tx)).rejects.toThrow(`${caso[0]} no ve la muestra`);
+    });
+  }
+}, 60_000);
+
+test('#464 · Repetir la corrección que enseñó la regla no devuelve la muestra a quien perdió el acceso (G4, G7)', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const mundo = await prepararFicha(tx);
+    await persona(tx, lector);
+    await comando(tx, 'responder_vos', { nombre: 'Persona Ejemplo', profesionales: [] });
+    await tx`reset role`;
+    await tx`insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+      values (${mundo.sujeto}, ${lector.id}, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])`;
+    await persona(tx, lector);
+    // Por concepto y sin confirmar.
+    const pedido = { propuesta_id: mundo.ensenada, contrapartida_id: mundo.cuenta, ensenar_regla: 'hielo' };
+    const clave = randomUUID();
+    const primera = await comando(tx, 'corregir_propuesta', pedido, clave);
+    const vista = primera.respuesta.vista_previa as unknown as VistaPreviaRegla;
+    expect(vista.muestra.length).toBeGreaterThan(0);
+
+    // Con el acceso vigente vuelve lo guardado, aunque la Bandeja ya sea otra, y no se escribe nada.
+    await persona(tx);
+    await comando(tx, 'corregir_propuesta', { propuesta_id: mundo.doce[0], contrapartida_id: mundo.otraCuenta });
+    const estado = async () => {
+      await tx`reset role`;
+      const [conteo] = await tx`select (select count(*)::int from public.auditoria where sujeto_id = ${mundo.sujeto}) as auditoria,
+        (select count(*)::int from public.reglas where libro_id = ${mundo.libro}) as reglas`;
+      return { ...conteo, propuestas: await foto(tx, mundo.libro) };
+    };
+    const antes = await estado();
+    await persona(tx, lector);
+    expect((await verVista(tx, primera.respuesta.regla_id)).cantidad).toBe(vista.cantidad - 1);
+    expect(await comando(tx, 'corregir_propuesta', pedido, clave), 'repetir devuelve lo guardado').toEqual({ ...primera, repetido: true });
+    expect(await estado(), 'repetir no escribe').toEqual(antes);
+
+    for (const [quien, claims] of noPersonas) {
+      await comoUsuarioSQL(tx, lector.id, claims);
+      expect(await intentar(tx, 'corregir_propuesta', pedido, clave), quien).toMatchObject({ code: '42501' });
+    }
+    await tx`reset role`;
+    await tx`update public.membresias set permisos = array['ver'] where sujeto_id = ${mundo.sujeto} and usuario_id = ${lector.id}`;
+    await persona(tx, lector);
+    expect(await intentar(tx, 'corregir_propuesta', pedido, clave), 'solo lectura no recibe la muestra').toMatchObject({ code: '42501' });
+    await tx`reset role`;
+    await tx`delete from public.membresias where sujeto_id = ${mundo.sujeto} and usuario_id = ${lector.id}`;
+    await persona(tx, lector);
+    expect(await intentar(tx, 'corregir_propuesta', pedido, clave), 'sin membresía no recibe la muestra').toMatchObject({ code: 'P0002' });
+  };
+  await enTransaccionDePrueba(comprobar);
+  for (const [original, cambio, mensaje] of [
+    ["v_pedido.respuesta ? 'vista_previa'", 'false', 'solo lectura no recibe la muestra'],
+    ["where r.id = (v_pedido.respuesta->>'regla_id')::uuid and public.tiene_permiso(l.sujeto_id, 'ver')",
+      "where r.id = (v_pedido.respuesta->>'regla_id')::uuid", 'sin membresía no recibe la muestra'],
+  ]) {
+    await enTransaccionDePrueba(async (tx) => {
+      await mutar(tx, 'public.ejecutar_comando(uuid,text,jsonb)', original, cambio);
+      await expect(comprobar(tx)).rejects.toThrow(mensaje);
+    });
+  }
+}, 60_000);
+
+test('#464 · La muestra se corta en 20 y la cantidad cuenta todos', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const mundo = await prepararFicha(tx);
+    await mundo.ids(Array(13).fill(con('Hielo en cubos')));
+    const { vista, pedido } = await ensenarFicha(tx, mundo);
+    expect(vista.cantidad).toBe(25);
+    expect(vista.muestra, 'la muestra tiene tope').toHaveLength(20);
+    expect((await comando(tx, 'aplicar_regla_pendientes', pedido)).respuesta.aplicadas).toBe(25);
+  };
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'public.previsualizar_aplicacion_regla(uuid,uuid)', 'limit 20', '');
+    await expect(comprobar(tx)).rejects.toThrow('la muestra tiene tope');
+  });
+}, 60_000);
+
+test('#464 · Una compra común a varias sucursales solo la alcanza una regla de mercadería', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const mundo = await prepararFicha(tx);
+    const [ensenaOtra] = await mundo.ids([con('Hielo')]);
+    await tx`reset role`;
+    await tx`update public.propuestas set comun_confirmado = true, motivo_comun = 'Prueba', contrapartida_id = ${mundo.cuenta} where id = ${mundo.doce[0]}`;
+    await persona(tx);
+    const otra = await ensenarFicha(tx, { ...mundo, ensenada: ensenaOtra, cuenta: mundo.otraCuenta });
+    // Las 12 menos la común; la que después enseña la otra regla también está pendiente.
+    expect(otra.vista.muestra.map((m) => m.id).sort(), 'la compra común queda afuera')
+      .toEqual([...mundo.doce.slice(1), mundo.ensenada].sort());
+    expect((await comando(tx, 'aplicar_regla_pendientes', otra.pedido)).respuesta.aplicadas).toBe(12);
+    const mercaderia = await ensenarFicha(tx, mundo);
+    expect(mercaderia.vista.muestra.map((m) => m.id).sort()).toEqual([...mundo.doce].sort());
+  };
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, alcance, 'not p.comun_confirmado', 'true');
+    await expect(comprobar(tx)).rejects.toThrow('la compra común queda afuera');
+  });
+}, 60_000);
+
+test('#464 · Una regla más corta reemplaza a otra más larga, y la muestra dice qué cuenta tenía cada uno', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    const mundo = await prepararFicha(tx);
+    const [ensenaLarga] = await mundo.ids([con('Bolsa de Hielo')]);
+    const larga = await ensenarFicha(tx, { ...mundo, ensenada: ensenaLarga, cuenta: mundo.otraCuenta }, 'bolsa de hielo');
+    expect((await comando(tx, 'aplicar_regla_pendientes', larga.pedido)).respuesta.aplicadas).toBe(12);
+    const corta = await ensenarFicha(tx, mundo, 'hielo');
+    expect(corta.vista.cantidad).toBe(12);
+    expect(new Set(corta.vista.muestra.map((m) => m.cuenta_codigo))).toEqual(new Set(['5.3.01']));
+    expect((await comando(tx, 'aplicar_regla_pendientes', corta.pedido)).respuesta.aplicadas).toBe(12);
+    const quedaron = (await foto(tx, mundo.libro)).filter((p) => mundo.doce.includes(p.id));
+    expect(quedaron.map((p) => [p.contrapartida_id, p.regla_id, p.asiento_id]))
+      .toEqual(mundo.doce.map(() => [mundo.cuenta, corta.pedido.regla_id, null]));
+  });
+}, 60_000);
+
+test('#464 · Si el mes se cierra primero, aplicar la regla espera y no cambia nada (dos conexiones, G2)', async () => {
+  const sesion = await entrar(`cierre-bandeja-${randomUUID()}@example.com`, true);
+  const { libro, periodo, pedido } = await conPostgres((bd) => bd.begin(async (tx) => {
+    const mundo = await preparar(tx, sesion);
+    const { respuesta: { id } } = await comando(tx, 'importar_archivo', {
+      libro_id: mundo.libro, formato: 'csv_generico', cuenta_id: mundo.caja, nombre_archivo: 'cierre-inventado.csv',
+      huella: randomUUID().replaceAll('-', '').repeat(2),
+      filas: ['Hielo', 'Hielo molido', 'Bolsa de hielo'].map((concepto, i) => ({ linea: i + 2, fecha: '2026-11-10', concepto, sentido: 'salida', importe: '32050' })),
+    });
+    const [ensenada] = await tx`select id from public.propuestas where importacion_id = ${id} order by linea`;
+    const { respuesta } = await comando(tx, 'corregir_propuesta', {
+      propuesta_id: ensenada.id, contrapartida_id: mundo.insumos, ensenar_regla: 'hielo', confirmar: true,
+    });
+    const vista = respuesta.vista_previa as unknown as VistaPreviaRegla;
+    expect(vista.cantidad).toBe(2);
+    const cierre = await comando(tx, 'preparar_cierre', { libro_id: mundo.libro, mes: '2026-11-01', resultado_control: 'ok' });
+    return { libro: mundo.libro, periodo: cierre.respuesta.id,
+      pedido: { libro_id: mundo.libro, regla_id: respuesta.regla_id, huella_pendientes: vista.huella_pendientes } };
+  }));
+  const antes = await conPostgres((bd) => bd.begin((tx) => foto(tx, libro)));
+  const deshacer = new Error('deshacer');
+  const aplicarAparte = (sinBloqueo = false) => conPostgres((bd) => bd.begin(async (tx) => {
+    if (sinBloqueo) {
+      await tx`set local lock_timeout = '3s'`;
+      await mutar(tx, aplicar, 'for no key update', '');
+    }
+    await persona(tx, sesion);
+    const { respuesta } = await comando(tx, 'aplicar_regla_pendientes', pedido);
+    if (sinBloqueo) throw Object.assign(deshacer, { aplicadas: respuesta.aplicadas });
+    return respuesta;
+  })).catch((error: unknown) => error);
+
+  let segundo!: Promise<unknown>;
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    const [{ pid }] = await tx`select pg_backend_pid() as pid`;
+    await persona(tx, sesion);
+    // Aprobar no está permitido con el rol de la sesión; la función valida a la persona por sus datos de acceso.
+    await tx`reset role`;
+    await tx`select public.aprobar_cierre(${randomUUID()}::uuid, ${periodo}::uuid, null)`;
+    // Control negativo: sin tomar el libro no espera al cierre y cambia los dos (su transacción se deshace).
+    expect(await aplicarAparte(true)).toMatchObject({ message: 'deshacer', aplicadas: 2 });
+    segundo = aplicarAparte();
+    await conPostgres((otra) => expect.poll(async () => (await otra`
+      select exists (select 1 from pg_stat_activity a where ${pid} = any(pg_blocking_pids(a.pid))) as espera`)[0].espera,
+    { timeout: 8000, message: 'aplicar tiene que esperar al cierre' }).toBe(true));
+  }));
+  expect(await segundo).toMatchObject({ code: 'FZ409' });
+  expect(await conPostgres((bd) => bd.begin((tx) => foto(tx, libro)))).toEqual(antes);
+}, 60_000);
+
+// Cruce con #465: el paso que lleva a compras las reglas y los pendientes que iban a una cuenta de stock.
+const cuentasCompras = readFileSync(new URL('../../supabase/migrations/20270131120000_cuentas_compras_base.sql', import.meta.url), 'utf8');
+const pasoStock = /alter table public\.reglas disable trigger[\s\S]*?alter table public\.reglas enable trigger[^;]*;/.exec(cuentasCompras)![0];
+
+test('#464 · Con las cuentas de compras y stock (#465), los pendientes van a compras y nunca a stock (G2, G3)', async () => {
+  const armar = async (tx: TransaccionPrueba) => {
+    const mundo = await preparar(tx);
+    const { respuesta } = await comando(tx, 'crear_cuenta_compra', {
+      libro_id: mundo.libro, nombre: 'Hielo', tipo_gasto: 'mercaderia', lleva_stock: true, stock_inicial: '0',
+    });
+    const cuentas = await tx`select id, codigo from public.cuentas where libro_id = ${mundo.libro} and codigo in ('1.1.06.01', '5.1.01') order by codigo`;
+    const pendientes = (await importar(tx, mundo.libro, Array(4).fill(con('Hielo')))).map((p) => p.id);
+    return { ...mundo, compras: respuesta.id, stock: (respuesta.cuenta_stock as unknown as { id: string }).id,
+      stockGeneral: cuentas[0].id as string, comprasGeneral: cuentas[1].id as string, pendientes };
+  };
+  const cuentasDe = async (tx: TransaccionPrueba, ids: string[]) => Promise.all(ids.map(async (id) =>
+    (await tx`select contrapartida_id, regla_id from public.propuestas where id = ${id}`)[0]));
+
+  // Una regla nueva hacia «Compras - Hielo» se aplica; hacia cualquiera de las dos de stock ni se enseña.
+  await enTransaccionDePrueba(async (tx) => {
+    const mundo = await armar(tx);
+    const [ensenada, ...resto] = mundo.pendientes;
+    for (const cuenta of [mundo.stock, mundo.stockGeneral]) {
+      expect(await intentar(tx, 'corregir_propuesta', {
+        propuesta_id: ensenada, contrapartida_id: cuenta, campo_regla_fudo: 'comentario', ensenar_regla: 'hielo',
+      })).toMatchObject({ code: 'FZ409', constraint_name: 'cuenta_stock_no_es_destino' });
+    }
+    const { vista, pedido } = await ensenarFicha(tx, { ...mundo, ensenada, cuenta: mundo.compras });
+    expect(vista.cantidad).toBe(3);
+    expect((await comando(tx, 'aplicar_regla_pendientes', pedido)).respuesta.aplicadas).toBe(3);
+    expect(await cuentasDe(tx, resto)).toEqual(resto.map(() => ({ contrapartida_id: mundo.compras, regla_id: pedido.regla_id })));
+  });
+
+  // Una regla vieja hacia 1.1.06.01, con un pendiente que ya la usaba, como estaban antes de #465.
+  const dejarVieja = async (tx: TransaccionPrueba) => {
+    const mundo = await armar(tx);
+    await tx`reset role`;
+    for (const [tabla, disparador] of [['reglas', 'reglas_destino_stock'], ['propuestas', 'propuestas_destino_stock_cambio']]) {
+      await tx.unsafe(`alter table public.${tabla} disable trigger ${disparador}`);
+    }
+    const [{ id: regla }] = await tx`insert into public.reglas (libro_id, campo, patron, contrapartida_id, aprobada_por)
+      values (${mundo.libro}, 'concepto', 'hielo', ${mundo.stockGeneral}, ${titular.id}) returning id`;
+    await tx`update public.propuestas set contrapartida_id = ${mundo.stockGeneral}, regla_id = ${regla} where id = ${mundo.pendientes[0]}`;
+    await tx`alter table public.reglas enable trigger reglas_destino_stock`;
+    await tx`alter table public.propuestas enable trigger propuestas_destino_stock_cambio`;
+    return { ...mundo, regla: regla as string };
+  };
+  const pedir = async (tx: TransaccionPrueba, { libro, regla }: { libro: string; regla: string }) => {
+    const vista = await verVista(tx, regla);
+    return { vista, pedido: { libro_id: libro, regla_id: regla, huella_pendientes: vista.huella_pendientes } };
+  };
+  await enTransaccionDePrueba(async (tx) => {
+    const mundo = await dejarVieja(tx);
+    await tx.unsafe(pasoStock);
+    await persona(tx);
+    const { vista, pedido } = await pedir(tx, mundo);
+    expect(vista.cantidad, 'el que ya pasó a compras no vuelve a cambiar').toBe(3);
+    expect((await comando(tx, 'aplicar_regla_pendientes', pedido)).respuesta.aplicadas).toBe(3);
+    expect(await cuentasDe(tx, mundo.pendientes)).toEqual(mundo.pendientes.map(() => ({ contrapartida_id: mundo.comprasGeneral, regla_id: mundo.regla })));
+  });
+
+  // Si una regla activa todavía apuntara a stock, aplicarla no cambia nada.
+  const rechaza = async (tx: TransaccionPrueba) => {
+    const mundo = await dejarVieja(tx);
+    await persona(tx);
+    const { pedido } = await pedir(tx, mundo);
+    const antes = await foto(tx, mundo.libro);
+    expect(await intentar(tx, 'aplicar_regla_pendientes', pedido), 'una regla hacia stock no se aplica')
+      .toMatchObject({ code: 'FZ409', message: 'La cuenta de la regla ya no se puede usar. No se cambió ningún pendiente.' });
+    expect(await foto(tx, mundo.libro)).toEqual(antes);
+  };
+  await enTransaccionDePrueba(rechaza);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'finperz_privado.cuenta_para_propuestas(public.libros,uuid)', 'not finperz_privado.es_cuenta_stock(p_cuenta)', 'true');
+    await expect(rechaza(tx)).rejects.toThrow('una regla hacia stock no se aplica');
+  });
+}, 60_000);
+
+test('#464 · Un solo criterio: la vista previa alcanza lo mismo que clasifica la importación siguiente', async () => {
+  const filas = ['HIELO molido', 'Verduras', 'dehielo', 'Hiel o'].map((comentario) => con(comentario));
+  await enTransaccionDePrueba(async (tx) => {
+    const mundo = await prepararFicha(tx);
+    const viejas = await mundo.ids(filas);
+    const { vista, pedido } = await ensenarFicha(tx, mundo, 'hielo', false);
+    // Sin confirmar, la propuesta que enseñó no cuenta como corregida que quedó afuera.
+    expect(vista).toMatchObject({ cantidad: 14, omitidas_corregidas: 2 });
+    const nuevas = await mundo.ids(filas);
+    const conRegla = async (ids: string[]) => Promise.all(ids.map(async (id) =>
+      (await tx`select 1 from public.propuestas where id = ${id} and regla_id = ${pedido.regla_id}`).length === 1));
+    expect(viejas.map((id) => vista.muestra.some((m) => m.id === id))).toEqual([true, false, true, false]);
+    expect(await conRegla(nuevas)).toEqual([true, false, true, false]);
+    const sin = await ensenarFicha(tx, { ...mundo, ensenada: viejas[1] }, 'verduras');
+    expect(sin.vista.cantidad).toBe(2);
+    await comando(tx, 'aplicar_regla_pendientes', sin.pedido);
+    const vacia = await verVista(tx, sin.pedido.regla_id);
+    expect(vacia, 'sin coincidencias no hay nada para aplicar').toMatchObject({ cantidad: 0, muestra: [] });
+    expect((await comando(tx, 'aplicar_regla_pendientes', { ...sin.pedido, huella_pendientes: vacia.huella_pendientes })).respuesta.aplicadas).toBe(0);
+    await tx`reset role`;
+    for (const firma of ['finperz_privado.importar_csv(uuid,jsonb)', 'public.analizar_planilla(uuid,jsonb,integer[])',
+      'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)', alcance]) {
+      const [{ texto }] = await tx`select prosrc as texto from pg_proc where oid = ${firma}::regprocedure`;
+      expect(texto.split('public.coincide_regla(r.campo, r.sentido, r.patron,'), firma).toHaveLength(2);
+      expect(texto, firma).not.toMatch(/position\(r\.patron|r\.patron =/);
+    }
+  });
+}, 60_000);

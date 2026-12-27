@@ -226,7 +226,7 @@ test('Cristian corrige propuestas y enseña reglas; la importación siguiente la
     .toEqual({ error: 'La cuenta tiene que ser imputable, activa y en pesos en este libro.' });
 
   const reglaVenta = await conEstado(corregirComo(dueno, venta.id, '4.1.01', 'Venta Salón'), 200);
-  expect(reglaVenta).toEqual({ id: venta.id, regla_id: expect.any(String) });
+  expect(reglaVenta).toEqual({ id: venta.id, regla_id: expect.any(String), vista_previa: expect.objectContaining({ cantidad: 1 }) });
   await conEstado(corregirComo(dueno, compra.id, '5.1.01', 'insumos'), 200);
   await conEstado(corregirComo(dueno, porConcepto(marzo, 'Comisión tarjeta').id, '5.3.05'), 200);
 

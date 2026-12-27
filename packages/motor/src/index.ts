@@ -619,6 +619,10 @@ const datosComando = {
     huella: z.string().regex(/^[0-9a-f]{64}$/, 'debe tener 64 caracteres hexadecimales'),
     filas: z.array(movimientoImportado).min(1).max(5000),
   }),
+  aplicar_regla_pendientes: z.strictObject({
+    libro_id: identificador, regla_id: identificador,
+    huella_pendientes: z.string().regex(/^[0-9a-f]{64}$/, 'debe tener 64 caracteres hexadecimales'),
+  }),
   corregir_propuesta: z.strictObject({
     propuesta_id: identificador,
     contrapartida_id: identificador.optional(),
@@ -789,6 +793,7 @@ function traducirErrorDb(
       || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
+    if (comando === 'aplicar_regla_pendientes') throw new ErrorOperacion('no_encontrado', 'No se encontró la regla en el libro.');
     if (comando === 'reclasificar_dimension_renglon') throw new ErrorOperacion('no_encontrado', 'No se encontró el renglón en el libro.');
     if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas' || comando === 'descartar_propuesta_planilla'
       || comando === 'descartar_propina_mp') {
@@ -3197,6 +3202,25 @@ export type RespuestaCorregirDescalce =
   | { estado: 'corregido'; libro_id: string; mis_finanzas: {
     concepto: DescalceEspejo['cuentas'][number]['concepto']; cuenta: string; antes_centavos: string; despues_centavos: string; fecha: string | null; asiento_id: string | null;
   }[] };
+
+export type VistaPreviaRegla = {
+  cantidad: number; omitidas_corregidas: number; huella_pendientes: string;
+  muestra: {
+    id: string; fecha: string; concepto: string; sentido: 'entrada' | 'salida'; importe: string;
+    contrapartida_id: string | null; cuenta_codigo: string | null; cuenta_nombre: string | null;
+  }[];
+};
+
+/** Qué pendientes alcanza una regla hoy. La misma vista vuelve al enseñarla; esto sirve para preguntar de nuevo si la Bandeja cambió. */
+export function previsualizarAplicacionRegla(usuario: ActorOperacion, regla: string, ensenada: string | null = null) {
+  const reglaId = validar(identificador, regla, 'regla_id');
+  const ensenadaId = validar(identificador.nullable(), ensenada, 'propuesta_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [{ vista }] } = await sql<{ vista: VistaPreviaRegla }>`
+      select public.previsualizar_aplicacion_regla(${reglaId}::uuid, ${ensenadaId}::uuid) as vista`.execute(tx);
+    return vista;
+  }).catch((error: unknown) => traducirErrorDb(error, 'aplicar_regla_pendientes'));
+}
 
 /** Por qué «Mis finanzas» no coincide con el negocio. Solo lee, y solo para la persona titular. */
 export function consultarDescalceEspejo(usuario: ActorOperacion, libro: string) {
