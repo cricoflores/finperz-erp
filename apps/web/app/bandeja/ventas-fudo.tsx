@@ -39,8 +39,8 @@ function AccionDia({ libroId, dia, principal }: { libroId: string; dia: Dia; pri
 
 const ETIQUETA_PROPINA = { sin_propina: '', revisada: 'revisada', frena: 'por revisar', informada: 'solo informada' } as const;
 
-export function VistaDia({ libroId, mes, puedeResolver, fecha, dia, desvios, detalle, children }: Base & {
-  fecha: string; dia?: Dia; desvios: FrenosFudo['desvios']; detalle: Awaited<ReturnType<typeof consultarVentasDiaFudo>>; children: ReactNode;
+export function VistaDia({ libroId, mes, puedeResolver, propinasActivadas, fecha, dia, desvios, detalle, children }: Base & {
+  propinasActivadas: boolean; fecha: string; dia?: Dia; desvios: FrenosFudo['desvios']; detalle: Awaited<ReturnType<typeof consultarVentasDiaFudo>>; children: ReactNode;
 }) {
   const { ventas, total, pagina, total_paginas } = detalle;
   const ruta = rutaDia(libroId, fecha);
@@ -52,6 +52,9 @@ export function VistaDia({ libroId, mes, puedeResolver, fecha, dia, desvios, det
         : dia ? <>{textoVentas(dia.ventas)} · <strong>{formatearCentavos(dia.total_centavos)}</strong>{dia.en_revision > 0 &&
         <> · {dia.en_revision} en revisión por {formatearCentavos(dia.en_revision_centavos)}, aparte</>} · <span className={`etiqueta${dia.listo ? '' : ' etiqueta-fuego'}`}>{estado}</span></>
         : 'Este día no tiene ventas pendientes.'}>
+      {!propinasActivadas && dia && BigInt(dia.propinas_centavos) > 0n && (
+        <p className="pr-linea-dato" role="note">Fudo informa <strong>{formatearCentavos(dia.propinas_centavos)}</strong> de propina; propinas desactivadas</p>
+      )}
       {dia && desvios.length > 0 && (
         <section className="tarjeta" aria-labelledby="fudo-desvio-dia">
           <h2 id="fudo-desvio-dia" className="fudo-subtitulo">Desvío de Mercado Pago</h2>
@@ -80,15 +83,15 @@ export function VistaDia({ libroId, mes, puedeResolver, fecha, dia, desvios, det
           </div>
           <div className="tabla-scroll">
             <table className="tabla-fudo mov-tabla bandeja-dias-tabla" aria-labelledby="fudo-ventas-dia">
-              <thead><tr><th scope="col">Hora</th><th scope="col">Venta</th><th scope="col">Medio</th><th scope="col" className="tabla-num">Propina</th><th scope="col" className="tabla-num">Importe</th></tr></thead>
+              <thead><tr><th scope="col">Hora</th><th scope="col">Venta</th><th scope="col">Medio</th>{propinasActivadas && <th scope="col" className="tabla-num">Propina</th>}<th scope="col" className="tabla-num">Importe</th></tr></thead>
               <tbody>
                 {ventas.map((v) => (
                   <tr key={v.id}>
                     <td><span className="mov-dato-etiqueta">Hora</span><div>{v.hora === null ? '—' : `${v.hora} h`}</div></td>
                     <td><span className="mov-dato-etiqueta">Venta</span><div><strong>Venta {v.venta ?? 'sin número'}</strong>{v.en_revision && <> <span className="etiqueta etiqueta-fuego">En revisión</span></>}</div></td>
                     <td><span className="mov-dato-etiqueta">Medio</span><div>{v.medio ?? 'Sin medio'}</div></td>
-                    <td className="tabla-num"><span className="mov-dato-etiqueta">Propina</span><div>{v.propina === 'sin_propina' ? '—'
-                      : <>{formatearCentavos(`${v.importe_centavos.startsWith('-') ? '-' : ''}${v.propina_centavos}`)} <span className="bandeja-en-revision">{ETIQUETA_PROPINA[v.propina]}</span></>}</div></td>
+                    {propinasActivadas && <td className="tabla-num"><span className="mov-dato-etiqueta">Propina</span><div>{v.propina === 'sin_propina' ? '—'
+                      : <>{formatearCentavos(`${v.importe_centavos.startsWith('-') ? '-' : ''}${v.propina_centavos}`)} <span className="bandeja-en-revision">{ETIQUETA_PROPINA[v.propina]}</span></>}</div></td>}
                     <td className="tabla-num"><span className="mov-dato-etiqueta">Importe</span><div><strong>{formatearCentavos(v.importe_centavos)}</strong></div></td>
                   </tr>
                 ))}

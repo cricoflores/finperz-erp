@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   asegurarPropuestaChatEnPesos,
+  asegurarPropuestaChatValida,
   componerPatrimonio,
   evaluarAvisoDevolucionLimitada,
   evaluarEstadoPresupuesto,
@@ -355,6 +356,17 @@ describe('#425 · chat de Mis finanzas solo en pesos', () => {
     rechazo('Gasté 10.000 en el súper', [cuentas[0]!, cuentas[3]!], A);
   });
 
+  test('#425 · gasto que nombra una segunda cuenta en dólares: avisa A', () => {
+    rechazo('Gasté 10.000 en el súper con Banco Norte y Caja Ejemplo', base(), A);
+    const cortaEnDolares = [
+      cta('ef', 'Efectivo', 'activo', 'ARS', { rol: 'efectivo_personal' }),
+      cta('bn', 'Banco Norte', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+      cta('caja-usd', 'Caja USD', 'activo', 'USD', { tipo_cuenta: 'bancos' }),
+      cta('sup', 'Súper y almacén', 'egreso', 'ARS'),
+    ];
+    rechazo('Gasté 10.000 en el súper con Banco Norte y Caja USD', cortaEnDolares, A);
+  });
+
   test('#425 · los nombres de dólares no se disparan dentro de palabras más largas', () => {
     for (const texto of [
       'Gasté 10.000 en el súper con Banco Norte en el barrio Dolarizado',
@@ -494,5 +506,646 @@ describe('#401-B · aviso de devolución limitada por apertura negativa', () => 
       inversionNegocioCrudoCentavos: '10000000', inversionPersonalSaldoCentavos: '10000000',
       devolucionPendienteCentavos: '0',
     })).toBeNull();
+  });
+});
+
+
+describe('#432 · chat de Mis finanzas: pases entre cuentas propias', () => {
+  const A = 'Por ahora, por chat solo se cargan movimientos en pesos y con cuentas en pesos. No armamos ninguna propuesta.';
+  const SENTIDO = 'Es un pase entre tus cuentas, pero no sabemos de cuál sale y a cuál entra. Escribí «Pasé 10.000 de [cuenta de salida] a [cuenta de entrada]», con el nombre completo de las dos. No armamos ninguna propuesta.';
+  const MISMA = 'El pase tiene que ser entre dos cuentas distintas. No armamos ninguna propuesta.';
+  const NEGOCIO = 'Mover plata entre vos y el negocio no es un pase: es un aporte o un retiro. Se carga desde el negocio, no por este chat. No armamos ninguna propuesta.';
+  const TARJETA = 'Eso es un pago de tarjeta. Escribí «Pagué 10.000 de [tarjeta] desde [cuenta]». No armamos ninguna propuesta.';
+  const INVERSION = 'Eso no es un pase entre tus cuentas de plata y por chat no se puede cargar. No armamos ninguna propuesta.';
+
+  const cta = (
+    id: string, nombre: string, tipo: string, moneda: string,
+    extra: { tipo_cuenta?: string | null; rol?: string | null } = {},
+  ): OpcionCuentaChat => ({
+    id, nombre, tipo, moneda, tipo_cuenta: extra.tipo_cuenta ?? null, rol: extra.rol ?? null,
+  });
+
+  const base = (): OpcionCuentaChat[] => [
+    cta('ef', 'Efectivo', 'activo', 'ARS', { rol: 'efectivo_personal' }),
+    cta('bn', 'Banco Norte', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+    cta('mp', 'Mercado Pago', 'activo', 'ARS', { tipo_cuenta: 'billetera_personal' }),
+    cta('vis', 'Visa Banco Norte', 'pasivo', 'ARS', { tipo_cuenta: 'tarjetas_credito' }),
+    cta('inv', 'Inversión', 'activo', 'ARS', { tipo_cuenta: 'inversiones' }),
+    cta('pres', 'Préstamo personal', 'pasivo', 'ARS', { tipo_cuenta: 'prestamo_personal' }),
+    cta('sup', 'Súper y almacén', 'egreso', 'ARS'),
+    cta('otros', 'Otros gastos', 'egreso', 'ARS'),
+    cta('alq', 'Alquiler', 'egreso', 'ARS'),
+    cta('sueldo', 'Sueldo', 'ingreso', 'ARS', { rol: 'ing_sueldo' }),
+    cta('caja', 'Caja Ejemplo', 'activo', 'USD', { tipo_cuenta: 'bancos' }),
+    cta('bnusd', 'Banco Norte dólares', 'activo', 'USD', { tipo_cuenta: 'bancos' }),
+  ];
+
+  const tabla = (): OpcionCuentaChat[] => [
+    cta('ef', 'Efectivo', 'activo', 'ARS', { rol: 'efectivo_personal' }),
+    cta('bn', 'Banco Norte', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+    cta('mp', 'Mercado Pago', 'activo', 'ARS', { tipo_cuenta: 'billetera_personal' }),
+    cta('vis', 'Visa Banco Norte', 'pasivo', 'ARS', { tipo_cuenta: 'tarjetas_credito' }),
+    cta('sup', 'Súper y almacén', 'egreso', 'ARS'),
+    cta('otros', 'Otros gastos', 'egreso', 'ARS'),
+    cta('alq', 'Alquiler', 'egreso', 'ARS'),
+  ];
+
+  const conDosTarjetas = (): OpcionCuentaChat[] => [
+    ...tabla(),
+    cta('mc', 'Mastercard Sierra', 'pasivo', 'ARS', { tipo_cuenta: 'tarjetas_credito' }),
+  ];
+
+  const capturarError = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (error) {
+      return error;
+    }
+    throw new Error('Se esperaba un rechazo del chat.');
+  };
+  const rechazo = (texto: string, mensaje: string, cuentas = base(), negocios: string[] = []) => {
+    expect(capturarError(() => interpretarTextoChatPersonal(texto, cuentas, negocios))).toMatchObject({ codigo: 'entrada', message: mensaje });
+  };
+
+  test('#432 · pase claro: pasé, saqué del cajero y deposité proponen transferencia con origen y destino correctos', () => {
+    expect(interpretarTextoChatPersonal('Pasé 10.000 de Banco Norte a Efectivo', base())).toEqual({
+      tipo_movimiento: 'transferencia', monto_centavos: '1000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'ef',
+    });
+    expect(interpretarTextoChatPersonal('Saqué 10.000 del cajero de Banco Norte', base())).toEqual({
+      tipo_movimiento: 'transferencia', monto_centavos: '1000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'ef',
+    });
+    expect(interpretarTextoChatPersonal('Deposité 10.000 en Banco Norte', base())).toEqual({
+      tipo_movimiento: 'transferencia', monto_centavos: '1000000', cuenta_origen_id: 'ef', cuenta_destino_id: 'bn',
+    });
+    expect(interpretarTextoChatPersonal('Transferí 10.000 desde Banco Norte hacia Efectivo', base())).toEqual({
+      tipo_movimiento: 'transferencia', monto_centavos: '1000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'ef',
+    });
+    const conCajaDeAhorro = [
+      ...base(),
+      cta('cda', 'Caja de Ahorro', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+    ];
+    expect(interpretarTextoChatPersonal('Moví 10.000 de Caja de Ahorro a Banco Norte', conCajaDeAhorro)).toEqual({
+      tipo_movimiento: 'transferencia', monto_centavos: '1000000', cuenta_origen_id: 'cda', cuenta_destino_id: 'bn',
+    });
+  });
+
+  test('#432 · casos dudosos: sentido faltante, destino no reconocido, sin conectores o empate avisan y no proponen', () => {
+    for (const texto of [
+      'Pasé 10.000 a Efectivo',
+      'Pasé 10.000 al ahorro',
+      'Pasé 10.000 Banco Norte Efectivo',
+      'Pasé 10.000 de Banco Norte',
+    ]) {
+      rechazo(texto, SENTIDO);
+    }
+    const dosBancos = [
+      cta('ef', 'Efectivo', 'activo', 'ARS', { rol: 'efectivo_personal' }),
+      cta('bn', 'Banco Norte', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+      cta('bs', 'Banco Sur', 'activo', 'ARS', { tipo_cuenta: 'bancos' }),
+    ];
+    rechazo('Pasé 10.000 de Banco a Efectivo', SENTIDO, dosBancos);
+  });
+
+  test('#432 · misma cuenta, negocio, tarjeta, inversión o préstamo y dólares avisan con su texto exacto', () => {
+    rechazo('Pasé 10.000 de Banco Norte a Banco Norte', MISMA);
+    rechazo('Pasé 10.000 de Efectivo a Efectivo', MISMA);
+    rechazo('Pasé 10.000 al negocio', NEGOCIO);
+    rechazo('Pasé 10.000 de Banco Norte a Café Ejemplo', NEGOCIO, base(), ['Café Ejemplo']);
+    rechazo('Pasé 10.000 a la Visa desde Banco Norte', TARJETA);
+    rechazo('Pasé 10.000 a la tarjeta desde Banco Norte', TARJETA);
+    rechazo('Pasé 10.000 a mi inversión desde Banco Norte', INVERSION);
+    rechazo('Pasé 10.000 a mi préstamo desde Banco Norte', INVERSION);
+    rechazo('Pasé 10.000 de Banco Norte a Caja Ejemplo', A);
+    rechazo('Pasé 10.000 de Caja Ejemplo a Banco Norte', A);
+    rechazo('Pasé 10.000 de Banco Norte a Caja Ejemplo en dólares', A);
+  });
+
+  test('#432 · lo que no es pase sigue igual: gasto por transferencia, tercero, pago de tarjeta e ingreso', () => {
+    expect(interpretarTextoChatPersonal('Gasté 10.000 en el súper por transferencia con Banco Norte', base())).toEqual({
+      tipo_movimiento: 'gasto', monto_centavos: '1000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'sup',
+    });
+    expect(interpretarTextoChatPersonal('Transferí 10.000 a Juan desde Banco Norte', base())).toMatchObject({
+      tipo_movimiento: 'gasto', monto_centavos: '1000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'otros',
+    });
+    expect(interpretarTextoChatPersonal('Pagué 80.000 la Visa desde Banco Norte', base())).toEqual({
+      tipo_movimiento: 'pago_tarjeta', monto_centavos: '8000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'vis',
+    });
+    expect(interpretarTextoChatPersonal('Cobré 500.000 de sueldo en Banco Norte', base())).toEqual({
+      tipo_movimiento: 'ingreso', monto_centavos: '50000000', cuenta_origen_id: 'sueldo', cuenta_destino_id: 'bn',
+    });
+    expect(interpretarTextoChatPersonal('Me transfirieron 10.000', base())).toMatchObject({
+      tipo_movimiento: 'gasto', cuenta_origen_id: 'ef', cuenta_destino_id: 'otros',
+    });
+  });
+
+  const paseTabla = (texto: string, origen: string, destino: string, cuentas = tabla(), negocios: string[] = []) => {
+    expect(interpretarTextoChatPersonal(texto, cuentas, negocios)).toEqual({
+      tipo_movimiento: 'transferencia', monto_centavos: '1000000', cuenta_origen_id: origen, cuenta_destino_id: destino,
+    });
+  };
+  const gastoTabla = (texto: string, origen: string, destino: string, cuentas = tabla(), negocios: string[] = []) => {
+    expect(interpretarTextoChatPersonal(texto, cuentas, negocios)).toEqual({
+      tipo_movimiento: 'gasto', monto_centavos: '1000000', cuenta_origen_id: origen, cuenta_destino_id: destino,
+    });
+  };
+
+  test('#432 · tabla Experto 1a · Retiré de Mercado Pago a Banco Norte', () => {
+    paseTabla('Retiré 10.000 de Mercado Pago a Banco Norte', 'mp', 'bn');
+  });
+
+  test('#432 · tabla Experto 1b · Saqué de Banco Norte a Mercado Pago', () => {
+    paseTabla('Saqué 10.000 de Banco Norte a Mercado Pago', 'bn', 'mp');
+  });
+
+  test('#432 · tabla Experto 1c · Deposité de Mercado Pago en Banco Norte', () => {
+    paseTabla('Deposité 10.000 de Mercado Pago en Banco Norte', 'mp', 'bn');
+  });
+
+  test('#432 · tabla Experto 1d · Deposité de Juan en Banco Norte avisa sentido', () => {
+    rechazo('Deposité 10.000 de Juan en Banco Norte', SENTIDO, tabla());
+  });
+
+  test('#432 · tabla Experto 2a · Transferí a Juan con Mercado Pago', () => {
+    gastoTabla('Transferí 10.000 a Juan con Mercado Pago', 'mp', 'otros');
+  });
+
+  test('#432 · tabla Experto 2b · Transferí a Juan por Mercado Pago', () => {
+    gastoTabla('Transferí 10.000 a Juan por Mercado Pago', 'mp', 'otros');
+  });
+
+  test('#432 · tabla Experto 2c · Mandé en efectivo a Juan', () => {
+    gastoTabla('Mandé 10.000 en efectivo a Juan', 'ef', 'otros');
+  });
+
+  test('#432 · tabla Experto 2d · Transferí de alquiler desde Banco Norte', () => {
+    gastoTabla('Transferí 10.000 de alquiler desde Banco Norte', 'bn', 'alq');
+  });
+
+  test('#432 · tabla Experto 3a · negocio Norte no bloquea Banco Norte', () => {
+    paseTabla('Pasé 10.000 de Mercado Pago a Banco Norte', 'mp', 'bn', tabla(), ['Norte']);
+  });
+
+  test('#432 · tabla Experto 3b · Pasé de Banco Norte a Norte avisa negocio', () => {
+    rechazo('Pasé 10.000 de Banco Norte a Norte', NEGOCIO, tabla(), ['Norte']);
+  });
+
+  test('#432 · tabla Experto 4a · Pasé a Banco Sur avisa sentido con y sin Visa', () => {
+    const sinVisa = tabla().filter((c) => c.id !== 'vis');
+    for (const cuentas of [tabla(), sinVisa]) {
+      rechazo('Pasé 10.000 de Efectivo a Banco Sur', SENTIDO, cuentas);
+    }
+  });
+
+  test('#432 · tabla Experto 4b · Saqué del Banco Sur avisa sentido con y sin Visa', () => {
+    const sinVisa = tabla().filter((c) => c.id !== 'vis');
+    for (const cuentas of [tabla(), sinVisa]) {
+      rechazo('Saqué 10.000 del Banco Sur', SENTIDO, cuentas);
+    }
+  });
+
+  test('#432 · tabla Experto 4c · Saqué del banco: un banco resuelve, dos avisan sentido', () => {
+    paseTabla('Saqué 10.000 del banco', 'bn', 'ef');
+    const dosBancos = [...tabla(), cta('bs', 'Banco Sur', 'activo', 'ARS', { tipo_cuenta: 'bancos' })];
+    rechazo('Saqué 10.000 del banco', SENTIDO, dosBancos);
+  });
+
+  test('#432 · tabla Experto 5a · Pasé desde Mercado Pago a Banco Norte', () => {
+    paseTabla('Pasé 10.000 desde Mercado Pago a Banco Norte', 'mp', 'bn');
+  });
+
+  test('#432 · tabla Experto 5b · Transferí desde Mercado Pago a Banco Norte', () => {
+    paseTabla('Transferí 10.000 desde Mercado Pago a Banco Norte', 'mp', 'bn');
+  });
+
+  test('#432 · tabla Experto 5c · Transferí a Banco Norte con Mercado Pago', () => {
+    paseTabla('Transferí 10.000 a Banco Norte con Mercado Pago', 'mp', 'bn');
+  });
+
+  test('#432 · tabla Experto 6a · Deposité a Juan en Banco Norte es gasto desde Efectivo', () => {
+    gastoTabla('Deposité 10.000 a Juan en Banco Norte', 'ef', 'otros');
+  });
+
+  test('#432 · tabla Experto 6b · Saqué solo avisa sentido', () => {
+    rechazo('Saqué 10.000', SENTIDO, tabla());
+  });
+
+  test('#432 · tabla Experto 6c · Deposité solo avisa sentido', () => {
+    rechazo('Deposité 10.000', SENTIDO, tabla());
+  });
+
+  test('#432 · frases extra de pases: sentido, terceros, conceptos y cajero', () => {
+    rechazo('Saqué 10.000 a Banco Norte', SENTIDO, tabla());
+    rechazo('Saqué 10.000 de Banco Norte a Banco Sur', SENTIDO, tabla());
+    rechazo('Pasé 10.000 de Efectivo a Banco Provincia', SENTIDO, tabla());
+    gastoTabla('Pasé 10.000 de Banco Norte a Mercado Libre', 'bn', 'otros');
+    gastoTabla('Pasé 10.000 de Efectivo a Mercado Libre', 'ef', 'otros');
+    gastoTabla('Mandé 10.000 a mamá con Banco Norte', 'bn', 'otros');
+    gastoTabla('Transferí 10.000 de expensas con Banco Norte', 'bn', 'otros');
+    gastoTabla('Transferí 10.000 para Juan desde Banco Norte', 'bn', 'otros');
+    gastoTabla('Saqué entradas 10.000 con Mercado Pago', 'mp', 'otros');
+    gastoTabla('Saqué pasajes 10.000 con Banco Norte', 'bn', 'otros');
+    paseTabla('Saqué 10.000 del cajero de Banco Norte', 'bn', 'ef');
+  });
+
+  test('#432 · reglas A1 · pase con «pesos» de por medio', () => {
+    paseTabla('Pasé 10.000 pesos de Banco Norte a Mercado Pago', 'bn', 'mp');
+  });
+
+  test('#432 · reglas A2 · pase con «plata» y monto al final', () => {
+    paseTabla('Pasé plata de Banco Norte a Mercado Pago, 10.000', 'bn', 'mp');
+  });
+
+  test('#432 · reglas A3 · pase con «Ayer» delante', () => {
+    paseTabla('Ayer pasé 10.000 de Banco Norte a Mercado Pago', 'bn', 'mp');
+  });
+
+  test('#432 · reglas A4 · dos puntas propias más tramo ajeno para pagar: avisa sentido', () => {
+    rechazo('Pasé 10.000 de Banco Norte a Mercado Pago para pagar el alquiler', SENTIDO, tabla());
+  });
+
+  test('#432 · reglas A5 · dos puntas propias más tramo ajeno de Juan: avisa sentido', () => {
+    rechazo('Pasé 10.000 de Banco Norte a Mercado Pago de Juan', SENTIDO, tabla());
+  });
+
+  test('#432 · reglas B1 · «Hoy» delante del saque', () => {
+    paseTabla('Hoy saqué 10.000 de Banco Norte', 'bn', 'ef');
+  });
+
+  test('#432 · reglas B2 · saque con «pesos» de por medio', () => {
+    paseTabla('Saqué 10.000 pesos de Banco Norte', 'bn', 'ef');
+  });
+
+  test('#432 · reglas B3 · depósito con «pesos» de por medio', () => {
+    paseTabla('Deposité 10.000 pesos en Banco Norte', 'ef', 'bn');
+  });
+
+  test('#432 · reglas B4 · «Ayer saqué» sin punta avisa sentido', () => {
+    rechazo('Ayer saqué 10.000', SENTIDO, tabla());
+  });
+
+  test('#432 · reglas B5 · relleno horario al final del tramo no cae a gasto', () => {
+    paseTabla('Saqué 10.000 de Banco Norte a la mañana', 'bn', 'ef');
+  });
+
+  test('#432 · reglas C1 · alias MP en pase', () => {
+    paseTabla('Pasé 10.000 de MP a Banco Norte', 'mp', 'bn');
+  });
+
+  test('#432 · reglas C2 · alias mercadopago en pase', () => {
+    paseTabla('Pasé 10.000 de mercadopago a Banco Norte', 'mp', 'bn');
+  });
+
+  test('#432 · reglas C3 · alias MP en tercero con', () => {
+    gastoTabla('Transferí 10.000 a Juan con MP', 'mp', 'otros');
+  });
+
+  test('#432 · reglas C4 · alias MP en gasto con pago y tercero, nunca pago de tarjeta', () => {
+    expect(interpretarTextoChatPersonal('Pagué 5.000 a Juan con MP', tabla())).toEqual({
+      tipo_movimiento: 'gasto', monto_centavos: '500000', cuenta_origen_id: 'mp', cuenta_destino_id: 'otros',
+    });
+  });
+
+  test('#432 · reglas D1 · saqué en efectivo de un banco: destino Efectivo', () => {
+    paseTabla('Saqué 10.000 en efectivo de Banco Norte', 'bn', 'ef');
+  });
+
+  test('#432 · reglas D2 · retiré en efectivo del banco único: destino Efectivo', () => {
+    paseTabla('Retiré 10.000 en efectivo del banco', 'bn', 'ef');
+  });
+
+  test('#432 · reglas D3 · saqué en efectivo solo avisa sentido', () => {
+    rechazo('Saqué 10.000 en efectivo', SENTIDO, tabla());
+  });
+
+  test('#432 · reglas D4 · deposité en efectivo en Banco Norte queda como estaba', () => {
+    paseTabla('Deposité 10.000 en efectivo en Banco Norte', 'ef', 'bn');
+  });
+
+  test('#432 · reglas E1 · mi cuenta de una cuenta propia nombra esa cuenta', () => {
+    paseTabla('Pasé 10.000 de mi cuenta de Banco Norte a mi cuenta de Mercado Pago', 'bn', 'mp');
+  });
+
+  test('#432 · reglas E2 · la cuenta de Juan sigue avisando sentido', () => {
+    rechazo('Transferí 10.000 a la cuenta de Juan desde Banco Norte', SENTIDO, tabla());
+  });
+
+  test('#432 · reglas F1 · sustantivo transferencia con dos puntas propias arma pase', () => {
+    paseTabla('Transferencia de 10.000 de Banco Norte a Mercado Pago', 'bn', 'mp');
+  });
+
+  test('#432 · reglas F2 · transferí entre dos cuentas propias avisa sentido', () => {
+    rechazo('Transferí 10.000 entre Banco Norte y Mercado Pago', SENTIDO, tabla());
+  });
+
+  test('#432 · reglas F3 · sustantivo transferencia sin las dos puntas sigue como gasto', () => {
+    gastoTabla('Transferencia de 10.000 a Juan desde Banco Norte', 'bn', 'otros');
+  });
+
+  test('#432 · ajuste 1a · Pasé al negocio por transferencia avisa negocio', () => {
+    rechazo('Pasé 10.000 al negocio por transferencia', NEGOCIO, tabla());
+  });
+
+  test('#432 · ajuste 1b · Pasé a Café Ejemplo por transferencia avisa negocio', () => {
+    rechazo('Pasé 10.000 a Café Ejemplo por transferencia desde Banco Norte', NEGOCIO, tabla(), ['Café Ejemplo']);
+  });
+
+  test('#432 · ajuste 1c · Pasé a Mercado Pago por transferencia avisa sentido', () => {
+    rechazo('Pasé 10.000 a Mercado Pago por transferencia', SENTIDO, tabla());
+  });
+
+  test('#432 · ajuste 1d · Transferí a Banco Sur por transferencia avisa sentido', () => {
+    rechazo('Transferí 10.000 de Banco Norte a Banco Sur por transferencia', SENTIDO, tabla());
+  });
+
+  test('#432 · ajuste 1e · Pasé a la Visa por transferencia avisa pago de tarjeta', () => {
+    rechazo('Pasé 10.000 a la Visa por transferencia desde Banco Norte', TARJETA, tabla());
+  });
+
+  test('#432 · ajuste 1f · Pasé de Banco Norte a Mercado Pago por transferencia propone pase', () => {
+    paseTabla('Pasé 10.000 de Banco Norte a Mercado Pago por transferencia', 'bn', 'mp');
+  });
+
+  test('#432 · ajuste 1g · Recibí por transferencia sigue siendo ingreso en Banco Norte', () => {
+    expect(interpretarTextoChatPersonal('Recibí 10.000 por transferencia de Juan en Banco Norte', base())).toEqual({
+      tipo_movimiento: 'ingreso', monto_centavos: '1000000', cuenta_origen_id: 'sueldo', cuenta_destino_id: 'bn',
+    });
+  });
+
+  test('#432 · ajuste 2a · Transferí mi sueldo de Banco Norte a Mercado Pago propone pase', () => {
+    paseTabla('Transferí mi sueldo de Banco Norte a Mercado Pago, 10.000', 'bn', 'mp');
+  });
+
+  test('#432 · ajuste 2b · Pasé del sueldo de Banco Norte a Mercado Pago propone pase', () => {
+    paseTabla('Pasé 10.000 del sueldo de Banco Norte a Mercado Pago', 'bn', 'mp');
+  });
+
+  test('#432 · ajuste 2c · Saqué del sueldo de Banco Norte propone BN→Efectivo', () => {
+    paseTabla('Saqué 10.000 del sueldo de Banco Norte', 'bn', 'ef');
+  });
+
+  test('#432 · ajuste 2d · Deposité de sueldo en Banco Norte avisa sentido', () => {
+    rechazo('Deposité 10.000 de sueldo en Banco Norte', SENTIDO, tabla());
+  });
+
+  test('#432 · ajuste 2e · Cobré sueldo sigue siendo ingreso', () => {
+    expect(interpretarTextoChatPersonal('Cobré 90.000 de sueldo en Banco Norte', base())).toEqual({
+      tipo_movimiento: 'ingreso', monto_centavos: '9000000', cuenta_origen_id: 'sueldo', cuenta_destino_id: 'bn',
+    });
+  });
+
+  test('#432 · ajuste 2f · Transferí de sueldo a un tercero queda sin pase posible y avisa sentido', () => {
+    rechazo('Transferí 10.000 de sueldo a Juan desde Banco Norte', SENTIDO, tabla());
+  });
+
+  test('#432 · ajuste 3a · Saqué de la cuenta de Mercado Pago propone MP→Efectivo', () => {
+    paseTabla('Saqué 10.000 de la cuenta de Mercado Pago', 'mp', 'ef');
+  });
+
+  test('#432 · tarjeta medio 1 · Transferí a Juan con la Visa da gasto con la Visa', () => {
+    gastoTabla('Transferí 10.000 a Juan con la Visa', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta medio 2 · Pasé de alquiler a Juan con la Visa da gasto Alquiler con la Visa', () => {
+    gastoTabla('Pasé 10.000 de alquiler a Juan con la Visa', 'vis', 'alq');
+  });
+
+  test('#432 · tarjeta medio 3 · Saqué en entradas con la Visa da gasto con la Visa', () => {
+    gastoTabla('Saqué 10.000 en entradas con la Visa', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta medio 4 · Mandé de flores con la Visa da gasto con la Visa', () => {
+    gastoTabla('Mandé 10.000 de flores con la Visa', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta medio 5 · Transferí a Juan con la tarjeta da gasto con la Visa única', () => {
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta medio 6 · Pasé de alquiler a Juan con la tarjeta da gasto Alquiler con la Visa única', () => {
+    gastoTabla('Pasé 10.000 de alquiler a Juan con la tarjeta', 'vis', 'alq');
+  });
+
+  test('#432 · tarjeta medio 7 · Saqué en entradas con la tarjeta da gasto con la Visa única', () => {
+    gastoTabla('Saqué 10.000 en entradas con la tarjeta', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta medio 8 · Mandé de flores con la tarjeta da gasto con la Visa única', () => {
+    gastoTabla('Mandé 10.000 de flores con la tarjeta', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta aviso 1 · Pasé de Banco Norte a la Visa sigue avisando tarjeta', () => {
+    rechazo('Pasé 10.000 de Banco Norte a la Visa', TARJETA, tabla());
+  });
+
+  test('#432 · tarjeta aviso 2 · Pasé de la Visa a Mercado Pago sigue avisando tarjeta', () => {
+    rechazo('Pasé 10.000 de la Visa a Mercado Pago', TARJETA, tabla());
+  });
+
+  test('#432 · tarjeta aviso 3 · Pasé a Mercado Pago con la Visa sigue avisando tarjeta', () => {
+    rechazo('Pasé 10.000 a Mercado Pago con la Visa', TARJETA, tabla());
+  });
+
+  test('#432 · tarjeta aviso 4 · Transferí a la Visa con Banco Norte sigue avisando tarjeta', () => {
+    rechazo('Transferí 10.000 a la Visa con Banco Norte', TARJETA, tabla());
+  });
+
+  test('#432 · tarjeta aviso 5a · Saqué con la Visa sin tercero ni concepto avisa tarjeta', () => {
+    rechazo('Saqué 10.000 con la Visa', TARJETA, tabla());
+  });
+
+  test('#432 · tarjeta aviso 5b · Transferí con la Visa sin tercero ni concepto avisa tarjeta', () => {
+    rechazo('Transferí 10.000 con la Visa', TARJETA, tabla());
+  });
+
+  test('#432 · tarjeta Visa 1 · Transferí a Juan con la tarjeta Visa da gasto con la Visa', () => {
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta Visa', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta Visa 2 · Pasé de alquiler a Juan con la tarjeta Visa da gasto Alquiler', () => {
+    gastoTabla('Pasé 10.000 de alquiler a Juan con la tarjeta Visa', 'vis', 'alq');
+  });
+
+  test('#432 · tarjeta Visa 3 · Saqué en entradas con la tarjeta Visa da gasto con la Visa', () => {
+    gastoTabla('Saqué 10.000 en entradas con la tarjeta Visa', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta Visa 4 · Mandé de flores con la tarjeta Visa da gasto con la Visa', () => {
+    gastoTabla('Mandé 10.000 de flores con la tarjeta Visa', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta Visa 1b · Transferí a Juan con la tarjeta Visa con dos tarjetas cargadas', () => {
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta Visa', 'vis', 'otros', conDosTarjetas());
+  });
+
+  test('#432 · tarjeta Visa 2b · Pasé de alquiler a Juan con la tarjeta Visa con dos tarjetas cargadas', () => {
+    gastoTabla('Pasé 10.000 de alquiler a Juan con la tarjeta Visa', 'vis', 'alq', conDosTarjetas());
+  });
+
+  test('#432 · tarjeta Visa 3b · Saqué en entradas con la tarjeta Visa con dos tarjetas cargadas', () => {
+    gastoTabla('Saqué 10.000 en entradas con la tarjeta Visa', 'vis', 'otros', conDosTarjetas());
+  });
+
+  test('#432 · tarjeta Visa 4b · Mandé de flores con la tarjeta Visa con dos tarjetas cargadas', () => {
+    gastoTabla('Mandé 10.000 de flores con la tarjeta Visa', 'vis', 'otros', conDosTarjetas());
+  });
+
+  test('#432 · tarjeta Visa aviso 1 · Pasé de Banco Norte a la tarjeta Visa avisa tarjeta', () => {
+    rechazo('Pasé 10.000 de Banco Norte a la tarjeta Visa', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta Visa aviso 2 · Pasé a Mercado Pago con la tarjeta Visa avisa tarjeta', () => {
+    rechazo('Pasé 10.000 a Mercado Pago con la tarjeta Visa', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta Visa aviso 3 · Transferí a Juan con la tarjeta con dos tarjetas avisa tarjeta', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 1 · Transferí a Juan con la tarjeta de débito avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta de débito', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con la tarjeta de débito', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 2 · Saqué en entradas con la tarjeta de débito avisa con una y dos tarjetas', () => {
+    rechazo('Saqué 10.000 en entradas con la tarjeta de débito', TARJETA, tabla());
+    rechazo('Saqué 10.000 en entradas con la tarjeta de débito', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 3 · Transferí a Juan con la tarjeta de mi hermano avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta de mi hermano', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con la tarjeta de mi hermano', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 4 · Pasé de alquiler a Juan con la tarjeta del trabajo avisa con una y dos tarjetas', () => {
+    rechazo('Pasé 10.000 de alquiler a Juan con la tarjeta del trabajo', TARJETA, tabla());
+    rechazo('Pasé 10.000 de alquiler a Juan con la tarjeta del trabajo', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 5 · Transferí con tarjeta de débito avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con tarjeta de débito', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con tarjeta de débito', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 6 · Transferí con mi tarjeta de débito avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con mi tarjeta de débito', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con mi tarjeta de débito', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 7 · Transferí por tarjeta de débito avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan por tarjeta de débito', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan por tarjeta de débito', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 8 · Transferí con la tarjeta débito sin «de» avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta débito', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con la tarjeta débito', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 9 · Transferí con la tarjeta de débito antes del importe y del tercero avisa', () => {
+    rechazo('Transferí con la tarjeta de débito 10.000 a Juan', TARJETA, tabla());
+    rechazo('Transferí con la tarjeta de débito 10.000 a Juan', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta debito 10 · Transferí con la tarjeta de mi hermano antes del tercero avisa', () => {
+    rechazo('Transferí 10.000 con la tarjeta de mi hermano a Juan', TARJETA, tabla());
+    rechazo('Transferí 10.000 con la tarjeta de mi hermano a Juan', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta credito 1 · Transferí a Juan con la tarjeta de crédito sigue gasto con la Visa única', () => {
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta de crédito', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta credito 2 · Pasé de alquiler a Juan con la tarjeta de crédito sigue gasto Alquiler', () => {
+    gastoTabla('Pasé 10.000 de alquiler a Juan con la tarjeta de crédito', 'vis', 'alq');
+  });
+
+  test('#432 · tarjeta credito 3 · Saqué en entradas con la tarjeta de crédito sigue gasto con la Visa única', () => {
+    gastoTabla('Saqué 10.000 en entradas con la tarjeta de crédito', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta credito 4 · Mandé de flores con la tarjeta de crédito sigue gasto con la Visa única', () => {
+    gastoTabla('Mandé 10.000 de flores con la tarjeta de crédito', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta credito aviso · Con dos tarjetas, la tarjeta de crédito sigue avisando', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta de crédito', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta medio extra 1 · Transferí con la tarjeta a Juan da gasto con la Visa única', () => {
+    gastoTabla('Transferí 10.000 con la tarjeta a Juan', 'vis', 'otros');
+  });
+
+  test('#432 · tarjeta medio extra 2 · Pasé de alquiler con la tarjeta a Juan conserva Alquiler', () => {
+    gastoTabla('Pasé 10.000 de alquiler con la tarjeta a Juan', 'vis', 'alq');
+  });
+
+  test('#432 · tarjeta credito cadena 1 · crédito de mi hermano avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta de crédito de mi hermano', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con la tarjeta de crédito de mi hermano', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta credito cadena 2 · crédito del trabajo avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta de crédito del trabajo', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con la tarjeta de crédito del trabajo', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta generico · tarjeta del banco avisa con una y dos tarjetas', () => {
+    rechazo('Transferí 10.000 a Juan con la tarjeta del banco', TARJETA, tabla());
+    rechazo('Transferí 10.000 a Juan con la tarjeta del banco', TARJETA, conDosTarjetas());
+  });
+
+  test('#432 · tarjeta credito nombre 1 · crédito Visa da gasto con la Visa con una y dos tarjetas', () => {
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta de crédito Visa', 'vis', 'otros', tabla());
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta de crédito Visa', 'vis', 'otros', conDosTarjetas());
+  });
+
+  test('#432 · tarjeta credito nombre 2 · Visa de crédito sigue dando gasto con la Visa con una y dos tarjetas', () => {
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta Visa de crédito', 'vis', 'otros', tabla());
+    gastoTabla('Transferí 10.000 a Juan con la tarjeta Visa de crédito', 'vis', 'otros', conDosTarjetas());
+  });
+
+  test('#432 · regresion gasto explicito 1 · Saqué de Banco Norte y pagué el súper vuelve a gasto', () => {
+    gastoTabla('Saqué 10.000 de Banco Norte y pagué el súper', 'bn', 'sup');
+  });
+
+  test('#432 · regresion gasto explicito 2 · Transferí de Banco Norte y pagué el súper vuelve a gasto', () => {
+    gastoTabla('Transferí 10.000 de Banco Norte y pagué el súper', 'bn', 'sup');
+  });
+
+  test('#432 · regresion gasto explicito 3 · Transferí a Mercado Pago y pagué el súper vuelve a gasto', () => {
+    gastoTabla('Transferí 10.000 de Banco Norte a Mercado Pago y pagué el súper', 'mp', 'sup');
+  });
+
+  test('#432 · ajuste 3b · Transferí a la cuenta de Juan sigue avisando sentido', () => {
+    rechazo('Transferí 10.000 a la cuenta de Juan desde Banco Norte', SENTIDO, tabla());
+  });
+
+  test('#432 · pago de tarjeta: Mercado Pago no es verbo y «banco» no nombra a la Visa', () => {
+    expect(interpretarTextoChatPersonal('Pagué 80.000 la Visa desde Banco Norte', tabla())).toEqual({
+      tipo_movimiento: 'pago_tarjeta', monto_centavos: '8000000', cuenta_origen_id: 'bn', cuenta_destino_id: 'vis',
+    });
+    expect(interpretarTextoChatPersonal('Pagué 80.000 la Visa desde Mercado Pago', tabla())).toEqual({
+      tipo_movimiento: 'pago_tarjeta', monto_centavos: '8000000', cuenta_origen_id: 'mp', cuenta_destino_id: 'vis',
+    });
+  });
+
+  test('#432 · guarda de servidor: transferencia exige cuentas de plata propia, en pesos, distintas y presentes', () => {
+    const valida = {
+      tipo_movimiento: 'transferencia' as const, monto_centavos: '1000000',
+      cuenta_origen_id: 'bn', cuenta_destino_id: 'ef',
+    };
+    expect(() => asegurarPropuestaChatValida(valida, base())).not.toThrow();
+    for (const invalida of [
+      { ...valida, cuenta_origen_id: null },
+      { ...valida, cuenta_destino_id: null },
+      { ...valida, cuenta_origen_id: 'ef', cuenta_destino_id: 'ef' },
+      { ...valida, cuenta_origen_id: 'vis' },
+      { ...valida, cuenta_destino_id: 'inv' },
+      { ...valida, cuenta_destino_id: 'pres' },
+      { ...valida, cuenta_destino_id: 'no-existe' },
+      { ...valida, cuenta_destino_id: 'caja' },
+    ]) {
+      expect(capturarError(() => asegurarPropuestaChatValida(invalida, base()))).toMatchObject({ codigo: 'entrada' });
+    }
   });
 });

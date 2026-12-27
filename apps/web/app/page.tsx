@@ -4,7 +4,7 @@ import { esMesValido } from './formato-dinero';
 import { cargarTablero, negociosVisibles } from './tablero';
 import { TableroSinNegocio, TableroVacio } from './vista-tablero';
 
-export default async function Inicio({ searchParams }: { searchParams?: Promise<{ sujeto?: string; mes?: string }> }) {
+export default async function Inicio({ searchParams }: { searchParams?: Promise<{ sujeto?: string; mes?: string; propinas?: string }> }) {
   const { persona, cuestionario } = await leerCuestionario();
   const params = searchParams ? await searchParams : undefined;
   const sujetoSolicitado = params?.sujeto ?? null;
@@ -30,7 +30,7 @@ export default async function Inicio({ searchParams }: { searchParams?: Promise<
   // Mientras el cuestionario de entrada esté incompleto, el inicio es el recorrido.
   if (!estaCompleto(cuestionario)) redirect('/empezar');
   const tablero = await cargarTablero(persona, cuestionario.sujeto.id, cuestionario, mesSolicitado);
-  // Sin apertura todavía no hay tablero: el inicio encamina al paso 7 (primer día).
-  if (!tablero.abierto) redirect('/empezar/primer-dia');
+  // Sin apertura todavía no hay tablero: el inicio encamina al paso 7 (primer día), salvo para responder la pregunta de propinas.
+  if (!tablero.abierto && params?.propinas !== '1') redirect('/empezar/primer-dia');
   return <TableroVacio persona={persona} tablero={tablero} />;
 }

@@ -140,6 +140,43 @@ test('R1b · Mis finanzas: enlace de la cabecera, activación explícita (no en 
   }
 });
 
+test('#432 · el pase entre cuentas por chat propone transferencia, muestra origen → destino y no suma a gastos', async ({ page }) => {
+  await completarIngreso(page, 'Titular Pases');
+  await page.getByRole('link', { name: 'Mis finanzas' }).click();
+  await page.getByRole('button', { name: 'Activar Mis finanzas' }).click();
+  await expect(page.getByRole('heading', { name: 'Tus cuentas y gastos' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Agregar cuenta' }).click();
+  await page.getByLabel('Tipo').selectOption('bancos');
+  await page.getByLabel('Nombre').fill('Banco Norte');
+  await page.locator('form').filter({ hasText: 'Tarjeta de crédito' }).getByRole('button', { name: 'Agregar cuenta' }).click();
+  await expect(page.getByRole('heading', { name: 'Banco Norte' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Saldos iniciales' }).click();
+  await page.getByLabel(/Efectivo/).fill('20.000');
+  await page.getByLabel(/Banco Norte/).fill('50.000');
+  await page.getByRole('button', { name: 'Guardar saldos iniciales' }).click();
+  await expect(page.locator('article.mf-tarjeta', { hasText: 'Efectivo' })).toContainText('$ 20.000,00');
+  await expect(page.locator('article.mf-tarjeta', { hasText: 'Banco Norte' })).toContainText('$ 50.000,00');
+
+  await page.getByRole('button', { name: 'Cargar por chat' }).click();
+  await expect(page.getByText('Si escribís un pase entre tus cuentas en pesos, te propone la transferencia para que la confirmes.')).toBeVisible();
+  await page.getByLabel('Contanos el movimiento').fill('Pasé 10.000 de Banco Norte a Efectivo');
+  await page.getByRole('button', { name: 'Armar propuesta' }).click();
+  await expect(page.getByText('Propuesta lista para revisar y confirmar.')).toBeVisible();
+
+  const paraConfirmar = page.getByRole('region', { name: 'Propuestas para confirmar' });
+  await expect(paraConfirmar).toContainText('Pase entre cuentas: Banco Norte → Efectivo · $ 10.000,00');
+  await expect(page.locator('article.mf-tarjeta', { hasText: 'Efectivo' })).toContainText('$ 20.000,00');
+  await expect(page.locator('article.mf-tarjeta', { hasText: 'Banco Norte' })).toContainText('$ 50.000,00');
+
+  await paraConfirmar.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(paraConfirmar).toHaveCount(0);
+  await expect(page.locator('article.mf-tarjeta', { hasText: 'Efectivo' })).toContainText('$ 30.000,00');
+  await expect(page.locator('article.mf-tarjeta', { hasText: 'Banco Norte' })).toContainText('$ 40.000,00');
+  await expect(page.locator('.mf-kpi').filter({ hasText: 'Lo que gastaste' }).locator('.mf-kpi__valor')).toHaveText('$ 0,00');
+});
+
 test('#407 · los botones principales de Mis finanzas usan boton--fuego en 1280 y 390, claro y oscuro, habilitados y deshabilitados', async ({ page }, info) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 900 });

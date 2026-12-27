@@ -1,0 +1,12 @@
+diff --git a/packages/db/src/url-motor.ts b/packages/db/src/url-motor.ts
+--- a/packages/db/src/url-motor.ts
++++ b/packages/db/src/url-motor.ts
+@@ -23,7 +23,7 @@
+ // El pooler de Supabase reparte pocas plazas entre todas las instancias de la app: cada una pide
+ // pocas y las suelta apenas quedan ociosas (tiempos en segundos).
+ const OPCIONES_REMOTAS = {
+-  max: 3, idle_timeout: 10, connect_timeout: 10, max_lifetime: 300, ssl: 'require',
++  max: 10, connect_timeout: 3, ssl: 'require',
+ } as const;
+ 
+ function esHostLocal(hostname: string): boolean {
