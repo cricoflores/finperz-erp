@@ -129,7 +129,7 @@
         cuit: "20-00000000-5 (inventado)", desde: "10/11/2026",
         mov: [
           { fecha: "10/11/2026", tipo: "Compra", detalle: "FC 0001-00000318 · Artículos de limpieza", importe: 3680000 },
-          { fecha: "10/11/2026", tipo: "Pago", detalle: "Por caja", importe: -3680000 }
+          { fecha: "13/11/2026", tipo: "Pago", detalle: "Por caja", importe: -3680000 }
         ]
       }
     ]
@@ -160,16 +160,16 @@
       queResta: "Cobro", queRestaTxt: "Baja lo que te debe. Entra en Caja, Banco o Mercado Pago y solo cancela la deuda: no se cuenta otra vez como venta.",
       asientoSuma: "Debe <strong>Clientes · nombre del cliente</strong> / Haber <strong>Ventas</strong>",
       asientoResta: "Debe <strong>Caja, Banco o Mercado Pago</strong> / Haber <strong>Clientes · nombre del cliente</strong>",
-      notaComo: "Un cobro no se cuenta otra vez como venta. El cobro no suma al semáforo: solo suman las ventas.",
+      notaComo: "Un cobro no se cuenta otra vez como venta. El cobro no vuelve a sumar al semáforo del monotributo: la venta ya sumó cuando se registró.",
       notaMovExtra: "Las ventas cobradas en el momento no aparecen acá.",
       notaResumen: "Entra en el medio elegido y baja la deuda. No se cuenta otra vez como venta.",
-      notaResumenFavor: "Entra entero en la misma cuenta. La próxima venta descuenta el saldo a favor sola, sin asiento aparte. Si se devuelve, no es una venta.",
-      notaMedios: "Cobros con QR o tarjeta, descuentos al cobrar e incobrables: por ahora, a mano.",
+      notaResumenFavor: "Entra entero en la misma cuenta. La próxima venta a cuenta descuenta el saldo a favor sola, sin asiento aparte. Si le devolvés esa plata, no es un gasto ni cambia tus ventas: solo baja el saldo a favor.",
+      notaMedios: "Mercado Pago es solo para plata que ya está en tu saldo, por ejemplo una transferencia. Los cobros con QR o tarjeta, los descuentos al cobrar y los incobrables todavía no se registran desde acá.",
       excedeTitulo: function (diff) { return "El cobro es " + fmt(diff) + " más que la deuda"; },
       excedeTexto: function (ent, saldo, importe, diff) {
         return ent.nombre + " te debe " + fmt(saldo) + ". Si registrás " + fmt(importe) +
           ", entra entero en la misma cuenta y queda con saldo a favor del cliente por " + fmt(diff) +
-          ". La próxima venta lo descuenta sola, sin asiento aparte.";
+          ". La próxima venta a cuenta lo descuenta sola, sin asiento aparte.";
       },
       excedeCheck: "Entiendo y quiero registrar el cobro igual",
       confirmarIgual: "Registrar cobro igual",
@@ -179,7 +179,7 @@
       },
       exitoFavor: function (ent, importe, medio, diff) {
         return "Cobro registrado (ejemplo): " + fmt(importe) + " en " + medio + ". La cuenta de " + ent.nombre +
-          " queda con saldo a favor del cliente por " + fmt(diff) + ". La próxima venta lo descuenta sola, sin asiento aparte.";
+          " queda con saldo a favor del cliente por " + fmt(diff) + ". La próxima venta a cuenta lo descuenta sola, sin asiento aparte.";
       },
       codigoCuenta: "1.1.03.01", nombreCuenta: "Cuentas corrientes de clientes",
       ayudaAlta: "Cuando registres una venta a cuenta o un cobro, se ordenan en esta cuenta. La cuenta madre queda solo como agrupadora y no recibe asientos. No tenés que crear ni elegir la cuenta en el plan.",
@@ -215,7 +215,7 @@
       notaComo: "Un pago no se cuenta otra vez como gasto. Un pago que después aparece en el extracto se concilia con este asiento y no se registra de nuevo.",
       notaMovExtra: "Las compras pagadas en el momento no aparecen acá.",
       notaResumen: "Sale entero de la misma cuenta y baja la deuda. No se cuenta otra vez como gasto.",
-      notaResumenFavor: "Entra entero en la misma cuenta y queda como saldo a favor nuestro. Si se devuelve, no es un gasto.",
+      notaResumenFavor: "Queda entero en la cuenta del proveedor como saldo a favor nuestro. La próxima compra sin pagar lo descuenta sola. Si te devuelve esa plata, no es una venta ni un ingreso: solo baja el saldo a favor.",
       notaMedios: "",
       excedeTitulo: function (diff) { return "El pago es " + fmt(diff) + " más que la deuda"; },
       excedeTexto: function (ent, saldo, importe, diff) {
@@ -244,7 +244,7 @@
 
   var MEDIOS = [
     { v: "caja", nombre: "Caja", detalle: "Efectivo en poder · 1.1.01.01", icono: "caja" },
-    { v: "banco", nombre: "Banco", detalle: "Banco Norte, cuenta corriente · 1.1.02", icono: "banco" },
+    { v: "banco", nombre: "Banco", detalle: "Banco Norte, cuenta corriente · 1.1.01.03.51", icono: "banco" },
     { v: "mp", nombre: "Mercado Pago", detalle: "Mercado Pago disponible · 1.1.01.03.50", icono: "billetera" }
   ];
 
@@ -599,7 +599,7 @@
         return;
       }
       error.textContent = "";
-      var msg = "En la app se guarda " + (esCli ? "el cliente" : "el proveedor") + " «" + v + "» y se crea su cuenta corriente " +
+      var msg = "En la app se guarda " + (esCli ? "el cliente" : "el proveedor") + " «" + v + "» y se crea su cuenta corriente como subcuenta de " +
         L.codigoCuenta + " · " + L.nombreCuenta + ". La maqueta no guarda datos.";
       estado.textContent = msg;
       nota(msg);
@@ -649,7 +649,7 @@
             (alDia ? '<span class="etiqueta etiqueta-ok">' + icono("check") + L.saldoCero + "</span>" : "") +
           "</div>" +
           '<p class="cp-ficha-datos">' + icono("persona") + "<span>" + esc(L.datoFicha) + " · " + esc(ent.contacto) + "</span></p>" +
-          '<p class="cp-ficha-datos">' + icono("libro") + "<span>" + esc(ent.cuit) + " · Cuenta " + L.codigoCuenta + " · subcuenta de " + esc(ent.nombre) + "</span></p>" +
+          '<p class="cp-ficha-datos">' + icono("libro") + "<span>" + esc(ent.cuit) + " · Subcuenta de " + L.codigoCuenta + " · " + L.nombreCuenta + "</span></p>" +
         "</div>" +
         '<div class="cp-saldo-card' + (alDia ? " cp-saldo-cero" : "") + '">' +
           '<div class="cp-saldo-texto">' +
@@ -876,7 +876,7 @@
           '<p class="label">/ Se parece a uno que ya tenés :</p>' +
           '<h3 id="cp-fudo-par-tit">' + esc(ent.nombre) + "</h3>" +
           '<div class="cp-fudo-dato"><span>Contacto</span><strong style="font-weight:400;font-family:var(--font-sans)">' + esc(ent.contacto) + "</strong></div>" +
-          '<div class="cp-fudo-dato"><span>Cuenta corriente</span><strong>' + LADOS.clientes.codigoCuenta + "</strong></div>" +
+          '<div class="cp-fudo-dato"><span>Subcuenta de</span><strong>' + LADOS.clientes.codigoCuenta + "</strong></div>" +
           '<div class="cp-fudo-dato"><span>Te debe al 30/11</span><strong>' + fmt(saldo) + "</strong></div>" +
           '<p class="ayuda">Revisalo antes de decidir: si es la misma persona, conviene usar esta cuenta y no crear otra ficha.</p>' +
         "</section>" +
@@ -898,7 +898,7 @@
             '<label for="cp-fudo-nombre-' + n + '">Nombre de la ficha nueva</label>' +
             '<input id="cp-fudo-nombre-' + n + '" type="text" autocomplete="off" value="Coworking Ejemplo SRL">' +
           "</div>" +
-          '<p class="ayuda">Se crea la cuenta corriente ' + LADOS.clientes.codigoCuenta + " · " + LADOS.clientes.nombreCuenta + ' · subcuenta de Coworking Ejemplo SRL.</p>' +
+          '<p class="ayuda">Se crea su cuenta corriente como subcuenta de ' + LADOS.clientes.codigoCuenta + " · " + LADOS.clientes.nombreCuenta + '.</p>' +
         "</div>" +
         '<p class="cp-error" id="cp-fudo-error-' + n + '" role="alert"></p>' +
         '<div class="acciones-resultado">' +
@@ -919,7 +919,7 @@
           '<div class="cp-fudo-gasto-dato"><span>Proveedor con ficha</span><strong>Distribuidora Sur</strong></div>' +
           '<div class="cp-fudo-gasto-dato"><span>Propuesta en la bandeja</span><strong>Debe Compras o gasto / Haber Proveedores · Distribuidora Sur</strong></div>' +
         "</div>" +
-        '<p class="ayuda">La propuesta espera confirmación: no cambia la cuenta hasta que la confirmes. Cuando llegue su pago, se cruza por el número G-1 y baja la deuda con Proveedores / a Caja o banco. Nunca se registra otro gasto. Si ya cargaste el pago a mano, se avisa como posible duplicado y no se registra solo. Reimportar no duplica la deuda ni el pago.</p>' +
+        '<p class="ayuda">La propuesta espera confirmación: no cambia la cuenta hasta que la confirmes. Si la confirmaste, cuando llegue su pago se cruza por el número G-1 y baja la deuda (Proveedores / a Caja o banco): no se registra otro gasto. Si ya cargaste el pago a mano, se avisa como posible duplicado y no se registra solo. Reimportar no duplica la deuda ni el pago.</p>' +
       "</section>";
 
     var nuevo = document.getElementById("cp-fudo-nuevo-" + n);
@@ -967,7 +967,7 @@
         var nombre = nombreNuevo.value.trim();
         if (!nombre) { error.textContent = "Poné el nombre de la ficha nueva."; nombreNuevo.focus(); return; }
         resultado.innerHTML = '<div class="aviso aviso-ok">' + icono("check") +
-          "<div><h3>Se crea la ficha " + esc(nombre) + "</h3><p>Ejemplo: se crea la ficha con su cuenta corriente " +
+          "<div><h3>Se crea la ficha " + esc(nombre) + "</h3><p>Ejemplo: se crea la ficha con su cuenta corriente, subcuenta de " +
           LADOS.clientes.codigoCuenta + " · " + LADOS.clientes.nombreCuenta + ". La venta de $ 15.000,00 queda en esa cuenta. " +
           esc(ent.nombre) + " no cambia.</p></div></div>";
         bloquear();
@@ -976,7 +976,7 @@
     pendiente.addEventListener("click", function () {
       if (resuelto) return;
       resultado.innerHTML = '<div class="aviso">' + icono("alerta") +
-        "<div><h3>Queda pendiente en la bandeja</h3><p>No se creó ninguna ficha ni se movió ninguna cuenta. La venta sigue guardada en Fudo para cuando la decidas.</p></div></div>";
+        "<div><h3>Queda pendiente en la bandeja</h3><p>No se creó ninguna ficha ni se movió ninguna cuenta. La venta sigue guardada en Fudo para cuando la decidas. La venta todavía no está anotada acá: resolvela antes de cerrar noviembre.</p></div></div>";
       bloquear();
     });
   }
