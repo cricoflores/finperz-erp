@@ -92,10 +92,16 @@ for (const [ancho, alto] of [[1280, 900], [390, 844]]) {
     await expect(page.getByRole('alert').filter({ hasText: 'Esto todavía no se puede hacer desde acá.' })).toBeVisible();
     await expect(boton(page, 'Ver resumen')).toBeDisabled();
     await page.getByRole('radio', { name: /^Había, y está en Mercaderías e insumos/ }).check();
-    await boton(page, 'Ver resumen').click();
     const monto = page.getByLabel('¿Cuánto valía, en pesos?');
-    await expect(monto).toBeFocused();
-    await expect(monto).toHaveAttribute('aria-invalid', 'true');
+    await expect(monto).toHaveAccessibleDescription(/^Hoy Mercaderías e insumos tiene/);
+    for (const sinImporte of ['', '$', ' $ ']) {
+      await monto.fill(sinImporte);
+      await expect(monto).not.toHaveAttribute('aria-invalid');
+      await boton(page, 'Ver resumen').click();
+      await expect(monto).toBeFocused();
+      await expect(monto).toHaveAttribute('aria-invalid', 'true');
+      await expect(monto).toHaveAccessibleDescription(/^Escribí cuánto valía\. .*Hoy Mercaderías e insumos tiene/);
+    }
 
     // El servidor rechaza un monto mayor al que había: no crea nada y conserva lo escrito.
     await monto.fill('500.000,00');
@@ -128,6 +134,16 @@ for (const [ancho, alto] of [[1280, 900], [390, 844]]) {
     await saldo(page, '390\\.000,00');
     await boton(page, '← Volver al plan de cuentas').click();
 
+    // Mercadería sin stock: el resumen anuncia una sola cuenta y nace solo esa.
+    await datos(page, /^Mercadería e insumos/, 'Café en grano');
+    await page.getByRole('radio', { name: /^No, se usa enseguida/ }).check();
+    await boton(page, 'Ver resumen').click();
+    await expect(page.locator('.plan-compra-par li strong')).toHaveText(['Compras - Café en grano']);
+    await expect(page.locator('.plan-compra-resumen')).toContainText('Toda la compra va al costo del mes de su fecha.');
+    await boton(page, 'Crear cuenta').click();
+    await expect(page.locator('#plan-creadas')).toContainText(/Se creó .*Compras - Café en grano\./);
+    expect((await cuentas()).filter((c) => c.nombre.includes('Café en grano'))).toHaveLength(1);
+
     // Un gasto no pregunta por stock y crea una sola cuenta; el nombre repetido avisa en el campo.
     for (const nombre of ['Fumigación', 'fumigación']) {
       await datos(page, /^Administrativo/, nombre);
@@ -142,7 +158,7 @@ for (const [ancho, alto] of [[1280, 900], [390, 844]]) {
     await expect(repetido).toHaveValue('fumigación');
     await expect(page.getByRole('alert').filter({ hasText: 'Ya tenés una cuenta con ese nombre' })).toBeVisible();
     await mirar(page, '12-repetido');
-    expect(await cuentas()).toHaveLength(alInicio + 3);
+    expect(await cuentas()).toHaveLength(alInicio + 4);
   });
 }
 
@@ -225,6 +241,8 @@ test('Cuentas de compras · cuentas que ya existen, mes cerrado y solo lectura',
     await expect(lectura.locator('.plan-dl')).toContainText('Qué se pagaComercial');
     await expect(acciones).toHaveCount(0);
     await pedir(lectura, suyo, '/app/operaciones/crear_cuenta_compra', { libro_id: libro, nombre: 'Prohibida', tipo_gasto: 'comercial' }, 403);
+    const otros = (await cuentas()).find((c) => c.nombre === 'Otros costos de venta')!;
+    await pedir(lectura, suyo, '/app/operaciones/llevar_stock_cuenta', { libro_id: libro, cuenta_id: otros.id, stock_inicial: '0' }, 403);
     await pedir(lectura, suyo, '/app/operaciones/asignar_tipo_gasto', { libro_id: libro, cuenta_id: flete.id, tipo_gasto: 'comercial' }, 403);
   } finally {
     await contexto.close();

@@ -48,13 +48,14 @@ function Texto({ campo, titulo, valor, error, ayuda, onEscribir, ...resto }: {
   campo: string; titulo: string; valor: string; error?: string; ayuda?: string; onEscribir: (valor: string) => void;
   className?: string; inputMode?: 'decimal'; placeholder: string; maxLength?: number;
 }) {
+  const describe = [error && `compra-error-${campo}`, ayuda && `compra-ayuda-${campo}`].filter(Boolean).join(' ') || undefined;
   return (
     <div className="campo" data-error={error ? '' : undefined}>
       <label htmlFor={`compra-${campo}`}>{titulo}</label>
       <input {...resto} id={`compra-${campo}`} type="text" autoComplete="off" value={valor} aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `compra-error-${campo}` : undefined} onChange={(e) => onEscribir(e.target.value)} />
+        aria-describedby={describe} onChange={(e) => onEscribir(e.target.value)} />
       {error && <p className="error" role="alert" id={`compra-error-${campo}`}>{error}</p>}
-      {ayuda && <p className="ayuda">{ayuda}</p>}
+      {ayuda && <p className="ayuda" id={`compra-ayuda-${campo}`}>{ayuda}</p>}
     </div>
   );
 }
@@ -87,7 +88,8 @@ export function CuentasCompras({ libroId, modo, general, rubroCostos, yaEstan, m
   const merc = f.tipo === 'mercaderia';
   const conStock = modo.tipo === 'pasar' || (merc && f.stock === 'si');
   const nombre = cuenta ? sinPrefijo(cuenta.nombre) : merc ? sinPrefijo(f.nombre) : f.nombre.replace(/\s+/g, ' ').trim();
-  const inicial = f.habia === 'nada' ? 0n : f.monto.trim() ? parsearImporteArgentino(f.monto) : null;
+  // Sin ningún número escrito (vacío o solo «$») falta el importe: no es cero.
+  const inicial = f.habia === 'nada' ? 0n : /\d/.test(f.monto) ? parsearImporteArgentino(f.monto) : null;
 
   const erroresInicial = (): Errores => ({
     ...(f.habia ? {} : { habia: 'Elegí una opción.' }),
@@ -211,7 +213,7 @@ export function CuentasCompras({ libroId, modo, general, rubroCostos, yaEstan, m
           valor={f.nombre} error={err.nombre} onEscribir={(n) => cambiar({ nombre: n })} />
         {merc && (
           <Opciones campo="stock" titulo="¿Lleva stock?" valor={f.stock} error={err.stock} onElegir={(stock) => cambiar({ stock })} opciones={[
-            ['si', 'Sí, a fin de mes cuento lo que quedó', 'El costo del mes es lo que usaste.'],
+            ['si', 'Sí, a fin de mes cuento lo que quedó', 'Guardamos aparte lo que queda. El conteo de fin de mes todavía no está: por ahora el costo del mes es lo que comprás.'],
             ['no', 'No, se usa enseguida', 'Toda la compra va al costo del mes.'],
           ]} />
         )}
@@ -234,9 +236,9 @@ export function CuentasCompras({ libroId, modo, general, rubroCostos, yaEstan, m
             ? <>Pasamos <span className="monto">{formatearCentavos(inicial)}</span> de {general.nombre} a la cuenta de stock. Es lo que había al empezar {mes}: el Resultado no cambia.</>
             : <>El stock arranca en <span className="monto">{formatearCentavos(0n)}</span>.</>}</li>
         </> : merc ? <>
-          <li>Toda la compra va al costo del mes en que la cargás.</li>
+          <li>Toda la compra va al costo del mes de su fecha.</li>
           <li>Si más adelante querés contar lo que queda, lo cambiás desde la cuenta.</li>
-        </> : <li>No lleva stock: el gasto cuenta en el mes en que lo cargás.</li>}
+        </> : <li>No lleva stock: el gasto cuenta en el mes de su fecha.</li>}
       </ul>
       <div className="acciones">
         <button type="button" className="boton boton--tinta" disabled={enviando} onClick={() => void crear()}>
