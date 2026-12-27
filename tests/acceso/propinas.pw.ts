@@ -515,7 +515,14 @@ test('386-11 · Error al desactivar que el refresco no refleja: muestra el mensa
   }, fija);
   await page.goto(`/configuracion/propinas?libro=${n.libro_id}&paso=desactivar`);
   await expect(page.getByRole('heading', { name: '¿Querés desactivar las propinas?' })).toBeVisible();
-  await page.locator('input[name="clave"]').evaluate((campo, valor) => { (campo as HTMLInputElement).value = valor; }, fija);
+  // React genera la clave al hidratar: esperar que tome el control evita que pise la clave fija.
+  await page.waitForFunction(() => {
+    const formulario = document.querySelector('.pr-acciones-form');
+    return formulario !== null && Object.keys(formulario).some((clave) => clave.startsWith('__reactProps$'));
+  });
+  const clave = page.locator('input[name="clave"]');
+  await clave.evaluate((campo, valor) => { (campo as HTMLInputElement).value = valor; }, fija);
+  await expect(clave).toHaveValue(fija);
   await page.getByRole('button', { name: 'Sí, desactivar propinas' }).click();
   await expect(page.locator('.pr-acciones-form').getByRole('alert')).toContainText('conflicto con datos existentes');
   await expect(page.getByRole('heading', { name: '¿Querés desactivar las propinas?' })).toBeVisible();
