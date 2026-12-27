@@ -296,14 +296,16 @@ test('criterio 2 · después de «Era una venta» o «Era otra cosa», corregir_
 test('criterio 3 · correcciones_propina es append-only, RLS por libro, y correcciones_en_curso sin permisos; controles negativos', async () => {
   const n1 = await crearLibro();
   const n2 = await crearLibro();
+  const mov1 = await crearPropina(n1, 'corr1', 10);
+  const mov2 = await crearPropina(n2, 'corr2', 10);
   const otro = await entrar(`lector-384-${randomUUID()}@example.com`, true);
   await conPostgres(async (bd) => {
     await bd`insert into public.usuarios (id) values (${otro.id}) on conflict do nothing`;
     await bd`insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
       values (${n1.sujeto}, ${otro.id}, 'profesional', 'contador', array['ver'])`;
-    await bd`insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por)
-      values (${n1.libro}, 'fudo', 'revisar', 120000, 'Corrección inventada', ${dueno.id}),
-        (${n2.libro}, 'fudo', 'revisar', 120000, 'Corrección inventada', ${dueno.id})`;
+    await bd`insert into public.correcciones_propina (libro_id, origen, movimiento_mp_id, destino, importe_centavos, motivo, corregida_por)
+      values (${n1.libro}, 'mp', ${mov1.id}, 'revisar', 120000, 'Corrección inventada', ${dueno.id}),
+        (${n2.libro}, 'mp', ${mov2.id}, 'revisar', 120000, 'Corrección inventada', ${dueno.id})`;
   });
 
   await enTransaccionDePrueba(async (tx) => {
@@ -329,8 +331,8 @@ test('criterio 3 · correcciones_propina es append-only, RLS por libro, y correc
       select libro_id from public.correcciones_propina where libro_id in (${n1.libro}, ${n2.libro}) order by libro_id`;
     expect(visibles).toEqual([{ libro_id: n1.libro }]);
     await expect(tx.savepoint((sp) => sp`insert into public.correcciones_propina
-      (libro_id, origen, destino, importe_centavos, motivo, corregida_por)
-      values (${n2.libro}, 'fudo', 'revisar', 1000, 'No debe entrar', ${otro.id})`))
+      (libro_id, origen, movimiento_mp_id, destino, importe_centavos, motivo, corregida_por)
+      values (${n2.libro}, 'mp', ${mov2.id}, 'revisar', 1000, 'No debe entrar', ${otro.id})`))
       .rejects.toMatchObject({ code: '42501' });
   });
 
@@ -385,10 +387,12 @@ test('criterio 3b · integridad referencial y mismo libro en correcciones_propin
     cuenta_nueva_id: cuenta2!,
   };
   const insertar = (sp: TransaccionPrueba, libro: string, columna: string, valor: string) => {
-    const origen = columna === 'movimiento_mp_id' ? 'mp' : 'fudo';
+    const base = libro === n1.libro ? propina1.id : propina2.id;
+    const cols = columna === 'movimiento_mp_id' ? 'movimiento_mp_id' : `movimiento_mp_id, ${columna}`;
+    const vals = columna === 'movimiento_mp_id' ? `'${valor}'` : `'${base}', '${valor}'`;
     return sp.unsafe(
-      `insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por, ${columna})
-       values ('${libro}', '${origen}', 'revisar', 1000, 'Prueba inventada', '${dueno.id}', '${valor}')`);
+      `insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por, ${cols})
+       values ('${libro}', 'mp', 'revisar', 1000, 'Prueba inventada', '${dueno.id}', ${vals})`);
   };
 
   await enTransaccionDePrueba(async (tx) => {
@@ -412,11 +416,12 @@ test('criterio 3b · integridad referencial y mismo libro en correcciones_propin
   await subirCobros(n1, n1.a, [{ op: 'suelto', bruto: 1000, dia: 20 }]);
   const cobroSuelto = await conPostgres(async (bd) => (await bd<{ id: string }[]>`
     select id from public.ventas_pasarela where libro_id = ${n1.libro} and operacion_id = 'suelto'`)[0]);
+  const [raizCobro] = await conPostgres((bd) => bd<{ id: string }[]>`
+    insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por, movimiento_mp_id)
+    values (${n1.libro}, 'mp', 'revisar', 1000, 'Corrección de movimiento inventada', ${dueno.id}, ${propina1.id}) returning id`);
   await conPostgres(async (bd) => {
-    await bd`insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por, movimiento_mp_id)
-      values (${n1.libro}, 'mp', 'revisar', 1000, 'Corrección de movimiento inventada', ${dueno.id}, ${propina1.id})`;
-    await bd`insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por, venta_pasarela_id)
-      values (${n1.libro}, 'fudo', 'revisar', 1000, 'Corrección de cobro inventada', ${dueno.id}, ${cobroSuelto.id})`;
+    await bd`insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por, movimiento_mp_id, anterior_id, venta_pasarela_id)
+      values (${n1.libro}, 'mp', 'revisar', 1000, 'Corrección de cobro inventada', ${dueno.id}, ${propina1.id}, ${raizCobro.id}, ${cobroSuelto.id})`;
   });
   await enTransaccionDePrueba(async (tx) => {
     await expect(tx.savepoint((sp) => sp`delete from public.movimientos_mp where id = ${propina1.id}`))
