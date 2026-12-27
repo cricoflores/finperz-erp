@@ -145,7 +145,7 @@ test('57-2 · Paso 6: cantidad negativa o 4 decimales marca inválido y sin dato
   await page.context().clearCookies();
   const sinFiscal = await nuevoNegocio(page, { datosFiscales: false });
   await page.goto('/empezar/stock');
-  await expect(page.locator('p.aviso')).toContainText('Faltan tus datos fiscales');
+  await expect(page.locator('p.aviso')).toContainText('Falta tu condición fiscal');
   await expect(page.locator('p.aviso').getByRole('link', { name: 'Datos fiscales' })).toHaveAttribute('href', '/empezar/datos-fiscales');
   await elegirModo(page, 'Por total');
   await page.getByLabel('Total del stock inicial').fill('1000,00');
@@ -233,7 +233,7 @@ test('57-4 · Paso 6: lo cargo después, enlace del tablero y complemento de ape
 
   await page.goto('/empezar/stock');
   await expect(page.getByRole('heading', { name: 'Tu stock inicial está guardado' })).toBeVisible();
-  await expect(page.getByText(/Criterio de valuación: Último costo de compra con IVA incluido/)).toBeVisible();
+  await expect(page.getByText(/Criterio de valuación: Último costo de compra por el total pagado, con IVA incluido\./)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Seguir' })).toHaveCount(0);
 });
 

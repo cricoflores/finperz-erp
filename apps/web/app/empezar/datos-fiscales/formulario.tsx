@@ -1,7 +1,9 @@
 'use client';
 
-import { useActionState, useId, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { CamposActivos } from '../../campos-activos';
+import { hoyArgentino } from '../../formato-dinero';
 import { completarDatosFiscales } from '../acciones';
 import { CampoCuit } from '../campo-cuit';
 import { Acciones, Errores, Opciones } from '../controles';
@@ -13,15 +15,20 @@ const categorias = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'];
 const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 export function FormularioDatosFiscales({
-  sujetoId, esSociedad, cuitInicial = '', avisoDeArca,
+  sujetoId, esSociedad, cuitInicial = '', avisoDeArca, atras = '/empezar/resumen',
 }: {
   sujetoId: string;
   esSociedad: boolean;
   cuitInicial?: string;
   avisoDeArca: string;
+  atras?: string;
 }) {
   const [estado, enviar, pendiente] = useActionState(completarDatosFiscales, {});
+  const enviandoRef = useRef(false);
+  useEffect(() => { if (!pendiente) enviandoRef.current = false; }, [pendiente]);
   const base = useId();
+  const [erroresLocales, setErroresLocales] = useState<string[]>([]);
+  const [desde, setDesde] = useState(() => hoyArgentino());
   const [cuit, escribirCuit] = useState(() => limpiarCuit(cuitInicial));
   const [intentoEnvio, marcarIntentoEnvio] = useState(false);
   const [razon, escribirRazon] = useState('');
@@ -40,6 +47,7 @@ export function FormularioDatosFiscales({
       fiscal: {
         cuit: limpiarCuit(cuit),
         razon_social: razon,
+        desde,
         condicion_iva: condicionVigente ?? undefined,
         ...(condicionVigente === 'monotributo' ? { categoria, actividad } : {}),
         regimen_iibb: iibb || undefined,
@@ -48,15 +56,34 @@ export function FormularioDatosFiscales({
     };
   }
 
-  function validarEnvio(evento: FormEvent<HTMLFormElement>) {
-    if (errorDeCuit(cuit, { requerido: true }) !== null) {
-      evento.preventDefault();
-      marcarIntentoEnvio(true);
-    }
+  function alEnviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (pendiente || enviandoRef.current) return;
+    const cuitInvalido = errorDeCuit(cuit, { requerido: true }) !== null;
+    if (cuitInvalido) marcarIntentoEnvio(true);
+    const errores = /^\d{4}-\d{2}-\d{2}$/.test(desde) ? [] : ['Indicá desde cuándo rige la condición fiscal.'];
+    setErroresLocales(errores);
+    if (cuitInvalido || errores.length > 0) return;
+    const datos = new FormData(evento.currentTarget);
+    enviandoRef.current = true;
+    startTransition(() => enviar(datos));
+  }
+
+  if (estado.avisos && estado.avisos.length > 0) {
+    return (
+      <section className="tarjeta" aria-label="Datos fiscales guardados">
+        <p className="etiqueta">Datos fiscales</p>
+        <h2 className="subtitulo" style={{ marginBlockStart: 0 }}>Guardamos tus datos fiscales.</h2>
+        {estado.avisos.map((aviso) => <p className="aviso" key={aviso}>{aviso}</p>)}
+        <div className="acciones">
+          <Link className="boton boton--fuego" href={estado.siguiente ?? atras}>Seguir</Link>
+        </div>
+      </section>
+    );
   }
 
   return (
-    <form className="formulario" action={enviar} onSubmit={validarEnvio} aria-busy={pendiente} noValidate>
+    <form className="formulario formulario--acotado" onSubmit={alEnviar} aria-busy={pendiente} noValidate>
       <CamposActivos>
       <input type="hidden" name="datos" value={JSON.stringify(armarDatos())} />
       <div className="tarjeta">
@@ -88,6 +115,12 @@ export function FormularioDatosFiscales({
             { valor: 'responsable_inscripto' as const, titulo: 'Responsable inscripto', detalle: 'Paga IVA.' },
             { valor: 'exento' as const, titulo: 'Exento', detalle: 'No paga IVA.' },
           ]} />
+
+        <div className="campo">
+          <label htmlFor={`${base}-desde`}>Vigente desde</label>
+          <input id={`${base}-desde`} type="date" value={desde} onChange={(evento) => setDesde(evento.target.value)} />
+          <p className="ayuda">La fecha desde la que rige esta condición. Si ya era la misma antes del inicio, poné esa fecha.</p>
+        </div>
 
         {condicionVigente === 'monotributo' && (
           <>
@@ -140,8 +173,8 @@ export function FormularioDatosFiscales({
         )}
       </div>
 
-      <Errores mensajes={estado.errores} />
-      <Acciones atras="/empezar/resumen" pendiente={pendiente} siguiente="Guardar datos fiscales" />
+      <Errores mensajes={[...erroresLocales, ...(estado.errores ?? [])]} />
+      <Acciones atras={atras} pendiente={pendiente} siguiente="Guardar datos fiscales" />
       </CamposActivos>
     </form>
   );

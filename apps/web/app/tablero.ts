@@ -59,13 +59,13 @@ export async function cargarTablero(
   mesSolicitado?: string | null,
 ): Promise<Tablero> {
   const delCuestionario = cuestionario?.sujeto?.id === sujetoId
-    ? cuestionario.sujeto as unknown as { id: string; nombre: string; cuit: string | null; libro_id?: string }
+    ? cuestionario.sujeto as unknown as { id: string; nombre: string; cuit: string | null; situacion_fiscal?: string | null; libro_id?: string }
     : null;
   const [sujeto, puedeAprobarCierre, librosVisibles] = await Promise.all([
     delCuestionario?.libro_id
-      ? Promise.resolve({ id: delCuestionario.id, nombre: delCuestionario.nombre, cuit: delCuestionario.cuit, libros: [{ id: delCuestionario.libro_id }] })
+      ? Promise.resolve({ id: delCuestionario.id, nombre: delCuestionario.nombre, cuit: delCuestionario.cuit, situacion_fiscal: delCuestionario.situacion_fiscal ?? null, libros: [{ id: delCuestionario.libro_id }] })
       : consultarSujeto(persona, sujetoId, null) as unknown as Promise<{
-          id: string; nombre: string; cuit: string | null; libros: { id: string }[];
+          id: string; nombre: string; cuit: string | null; situacion_fiscal: string | null; libros: { id: string }[];
         }>,
     puede(persona, sujetoId, 'aprobar_cierre'),
     listarLibrosVisibles(persona),
@@ -73,7 +73,7 @@ export async function cargarTablero(
   const libroId = sujeto.libros[0].id;
   const apertura = await consultarApertura(persona, libroId) as { abierto: boolean; fecha_arranque?: string };
   const libroVisible = librosVisibles.find((l) => l.libroId === libroId);
-  const esDueno = cuestionario?.sujeto?.id === sujeto.id;
+  const esDueno = libroVisible?.esDueno ?? cuestionario?.sujeto?.id === sujeto.id;
   const base = {
     sujetoId: sujeto.id, libroId, negocio: sujeto.nombre, esDueno,
     apruebaCierre: esDueno || puedeAprobarCierre,
@@ -88,6 +88,25 @@ export async function cargarTablero(
     };
   }
 
+  const situacionFiscal = (sujeto as { situacion_fiscal?: string | null }).situacion_fiscal ?? null;
+  const rutaDatos = sujeto.id === cuestionario?.sujeto?.id ? '/empezar/datos-fiscales' : `/empezar/datos-fiscales?sujeto=${encodeURIComponent(sujeto.id)}`;
+  const pendienteDatosFiscales = (): PendienteDelTablero => {
+    if (!esDueno) {
+      return {
+        codigo: 'datos_fiscales',
+        texto: 'Faltan los datos fiscales del negocio: sin ellos no se prende el semáforo del monotributo.',
+      };
+    }
+    return {
+      codigo: 'datos_fiscales',
+      texto: situacionFiscal === 'no_inscripto'
+        ? 'Todavía no estás inscripto: registramos compras y ventas por el total. Cuando te inscribas, cargá tu condición y desde cuándo rige.'
+        : situacionFiscal === 'despues'
+          ? 'Falta tu condición fiscal: mientras tanto registramos por el total y sin cuentas de IVA. Completala cuando quieras.'
+          : 'Faltan tus datos fiscales: sin ellos no prendemos el semáforo del monotributo.',
+      enlace: { texto: 'Completar datos fiscales', ruta: rutaDatos },
+    };
+  };
   const fechaDeArranque = apertura.fecha_arranque!;
   const [mapa, stock, inicio] = await Promise.all([
     consultarMapaCobro(persona, libroId) as Promise<{ cantidad_controles: number }>,
@@ -104,13 +123,9 @@ export async function cargarTablero(
     });
   }
   if (!sujeto.cuit) {
-    pendientes.push({
-      codigo: 'datos_fiscales',
-      texto: esDueno ? 'Faltan tus datos fiscales: sin ellos no prendemos el semáforo del monotributo.'
-        : 'Faltan los datos fiscales del negocio: sin ellos no se prende el semáforo del monotributo.',
-      ...(esDueno ? { enlace: { texto: 'Completar datos fiscales', ruta: '/empezar/datos-fiscales' } } : {}),
-    });
+    pendientes.push(pendienteDatosFiscales());
   }
+  if (sujeto.cuit && situacionFiscal === 'despues') pendientes.push(pendienteDatosFiscales());
   if (esDueno && cuestionario) {
     const otras = (cuestionario.otros_negocios ?? []).filter((otro) => otro.siguiente_paso !== null);
     if (otras.length) {
@@ -120,12 +135,14 @@ export async function cargarTablero(
         enlace: { texto: 'Configurarlas', ruta: '/empezar/resumen' },
       });
     }
-    pendientes.push({
-      codigo: 'profesional',
-      texto: cuestionario.profesionales.length
-        ? `Invitaste a ${cuestionario.profesionales.map((p) => p.correo).join(' y ')}: le mandamos la invitación al abrir el libro.`
-        : 'Ya podés invitar a tu contador.',
-    });
+    if (cuestionario.sujeto?.id === sujeto.id) {
+      pendientes.push({
+        codigo: 'profesional',
+        texto: cuestionario.profesionales.length
+          ? `Invitaste a ${cuestionario.profesionales.map((p) => p.correo).join(' y ')}: le mandamos la invitación al abrir el libro.`
+          : 'Ya podés invitar a tu contador.',
+      });
+    }
   }
   return {
     ...base, abierto: true, fechaDeArranque, mes: meses[parseInt(fechaDeArranque.split('-')[1], 10) - 1],

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Fragment, useActionState, useId, useRef, useState, useTransition, type FormEvent } from 'react';
+import { Fragment, startTransition, useActionState, useEffect, useId, useRef, useState, useTransition, type FormEvent } from 'react';
 import { CamposActivos } from '../../campos-activos';
 import { formatearCentavos } from '../../formato-dinero';
 import { fechaEnArgentino as enArgentino } from './dinero';
@@ -75,6 +75,7 @@ export function FormularioPrimerDia({
   cotizacionHasta,
   fechaInicial,
   condicionFiscalDesde,
+  sinInscripcionPrevia,
   filas,
   cuentasExtra,
   pendientes,
@@ -90,6 +91,7 @@ export function FormularioPrimerDia({
   cotizacionHasta: string;
   fechaInicial: string;
   condicionFiscalDesde: string | null;
+  sinInscripcionPrevia: boolean;
   filas: FilaApertura[];
   cuentasExtra: CuentaExtraOpcion[];
   pendientes: string[];
@@ -100,6 +102,8 @@ export function FormularioPrimerDia({
 }) {
   const base = useId();
   const [estadoApertura, enviarApertura, abriendo] = useActionState<EstadoApertura, FormData>(abrirLibroDesdePrimerDia, {});
+  const enviandoRef = useRef(false);
+  useEffect(() => { if (!abriendo) enviandoRef.current = false; }, [abriendo]);
   const [estadoFecha, setEstadoFecha] = useState<EstadoFechaArranque>({});
   const [guardandoFecha, iniciarGuardadoFecha] = useTransition();
 
@@ -140,10 +144,11 @@ export function FormularioPrimerDia({
   const [resultadosTexto, setResultadosTexto] = useState('');
   const [erroresLocales, setErroresLocales] = useState<string[]>([]);
 
-  const necesitaConfirmarCondicion = Boolean(
+  const necesitaConfirmarCondicion = !sinInscripcionPrevia && Boolean(
     estadoApertura.pideConfirmarCondicion
     || (condicionFiscalDesde && fechaArranque && fechaArranque < condicionFiscalDesde),
   );
+  const confirmaCondicionVigente = necesitaConfirmarCondicion && confirmaCondicion;
 
   const filasActivos = filas.filter((f) => f.lado === 'debe');
   const filasPasivos = filas.filter((f) => f.lado === 'haber');
@@ -270,7 +275,7 @@ export function FormularioPrimerDia({
     fd.set('datos', JSON.stringify({
       libro_id: libroId,
       fecha_arranque: fechaArranque,
-      ...(confirmaCondicion ? { confirma_condicion_desde_arranque: true } : {}),
+      ...(confirmaCondicionVigente ? { confirma_condicion_desde_arranque: true } : {}),
     }));
     iniciarGuardadoFecha(async () => {
       const res = await fijarFechaArranque({}, fd);
@@ -422,7 +427,7 @@ export function FormularioPrimerDia({
       datos: {
         libro_id: libroId,
         fecha_arranque: fechaArranque,
-        ...(confirmaCondicion ? { confirma_condicion_desde_arranque: true } : {}),
+        ...(confirmaCondicionVigente ? { confirma_condicion_desde_arranque: true } : {}),
         saldos: listaSaldos,
         tarjetas: listaTarjetas,
         otras: listaOtras,
@@ -432,19 +437,21 @@ export function FormularioPrimerDia({
   }
 
   function alEnviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (abriendo || enviandoRef.current) return;
     const { datos, errores } = armarPayload();
     if (errores.length > 0 || !datos) {
-      evento.preventDefault();
       setErroresLocales(errores);
       return;
     }
     setErroresLocales([]);
-    const hiddenDatos = evento.currentTarget.elements.namedItem('datos') as HTMLInputElement | null;
-    if (hiddenDatos) hiddenDatos.value = JSON.stringify(datos);
-    const hiddenClave = evento.currentTarget.elements.namedItem('clave_idempotencia') as HTMLInputElement | null;
-    if (hiddenClave) hiddenClave.value = claveApertura;
+    const campos = new FormData(evento.currentTarget);
+    campos.set('datos', JSON.stringify(datos));
+    campos.set('clave_idempotencia', claveApertura);
     // Próximo intento tras un rechazo usa una nueva clave de idempotencia.
     setClaveApertura(nuevoUuid());
+    enviandoRef.current = true;
+    startTransition(() => enviarApertura(campos));
   }
 
   if (estadoApertura.abierto) {
@@ -468,7 +475,7 @@ export function FormularioPrimerDia({
   }
 
   return (
-    <form className="formulario" action={enviarApertura} onSubmit={alEnviar} aria-busy={abriendo} noValidate>
+    <form className="formulario" onSubmit={alEnviar} aria-busy={abriendo} noValidate>
       <CamposActivos className="campo">
       <input type="hidden" name="datos" defaultValue="" />
       <input type="hidden" name="clave_idempotencia" defaultValue={claveApertura} />

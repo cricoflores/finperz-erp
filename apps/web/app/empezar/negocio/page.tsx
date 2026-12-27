@@ -48,7 +48,7 @@ export default async function PasoNegocio({ searchParams }: { searchParams: Prom
     if (vista.siguiente_paso === null) redirect('/empezar/resumen');
     return (
       <Disposicion vista="recorrido">
-        <VistaDeSesion>
+        <VistaDeSesion key={vista.sujeto_id}>
           <Pasos actual={3} />
           <EncabezadoDePaso numero={3} titulo={`Tu negocio · ${vista.nombre}`}
             bajada="Contanos qué es y cómo está armado. Con eso elegimos el plan de cuentas y las preguntas que siguen." />

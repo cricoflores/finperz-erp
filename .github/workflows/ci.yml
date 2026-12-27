@@ -110,7 +110,7 @@ jobs:
        (github.event.action != 'labeled' || github.event.label.name == 'listo-para-merge'))
     # Para pasar al runner propio basta con definir la variable de repo CI_RUNNER (p. ej. «finperz-ci»).
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Reservar los puertos de Supabase fuera del rango efímero
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54321,54322,54324

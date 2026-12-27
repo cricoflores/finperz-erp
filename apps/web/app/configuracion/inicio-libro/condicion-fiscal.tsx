@@ -1,7 +1,7 @@
 'use client';
 import type { CondicionFiscalHistorial } from '@finperz/motor';
 import { unstable_rethrow } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { Errores } from '../../empezar/controles';
 import { formatearCuit } from '../../empezar/cuit';
 import { fechaEnArgentino as enArgentino, sumarDiasAFecha } from '../../empezar/primer-dia/dinero';
@@ -9,6 +9,10 @@ import { guardarCondicionAnterior } from './acciones';
 export type Tramo = CondicionFiscalHistorial;
 // «fecha» y «ri» son el formulario con la fecha mal puesta o con Responsable Inscripto elegido.
 export type EstadoFiscal = 'ver' | 'guardada' | 'formulario' | 'fecha' | 'ri' | 'resumen';
+const ContextoSinInscripcion = createContext(false);
+export function ProveedorSinInscripcion({ valor, children }: { valor: boolean; children: ReactNode }) {
+  return <ContextoSinInscripcion.Provider value={valor}>{children}</ContextoSinInscripcion.Provider>;
+}
 const CONDICIONES: Record<string, string> = { monotributo: 'Monotributo', exento: 'Exento', responsable_inscripto: 'Responsable Inscripto' };
 const FRENO_RI = 'No se puede adelantar el inicio: en alguno de los días que sumás eras Responsable Inscripto y el sistema todavía no lleva el IVA.';
 const FRENO_NO_RECONOCIDA = 'No se puede adelantar el inicio: en alguno de los días que sumás hay una condición fiscal que el sistema no reconoce.';
@@ -54,6 +58,8 @@ export function CondicionFiscal({ sujetoId, negocio, cuit, otrosNegocios, histor
     titulo.current?.focus();
   }, [vista]);
   const situacion = situacionFiscal(historia, fecha), { primera, tramo, referencia } = situacion;
+  const sinInscripcionPrevia = useContext(ContextoSinInscripcion);
+  const sinPreviaPendiente = sinInscripcionPrevia && situacion.pendiente;
   const dia = enArgentino(fecha);
   const cabecera = (texto: string, detalle?: string) => <div className="medio-cabecera"><h2 ref={titulo} tabIndex={-1}>{texto}</h2>{detalle && <span className="etiqueta">/ {detalle} :</span>}</div>;
   if (!primera) return <section className="tarjeta" aria-label="Condición fiscal">{cabecera('Condición fiscal')}<p className="ayuda">Este negocio todavía no tiene una condición fiscal registrada.</p></section>;
@@ -176,17 +182,19 @@ export function CondicionFiscal({ sujetoId, negocio, cuit, otrosNegocios, histor
   const conIva = tramo?.condicion === 'monotributo', criterio = conIva ? 'con IVA' : 'sin IVA', cambiaCriterio = Boolean(antes) && (antes!.condicion === 'monotributo') !== conIva;
   const tramos = <ul className="historia-tramos" aria-label="Tramos de la condición fiscal">{historia.map((t, i) => (
     <li key={t.desde}><strong>{conPunto(t)}</strong><span>{t.hasta ? `${enArgentino(t.desde)} al ${enArgentino(sumarDiasAFecha(t.hasta, -1))}` : `Desde el ${enArgentino(t.desde)}`}</span>
-      {t === tramo ? <span className="etiqueta">Cubre el {dia}</span> : !tramo && i === 0 ? <span className="etiqueta">No cubre el {dia}</span> : null}</li>
+      {t === tramo ? <span className="etiqueta">Cubre el {dia}</span> : !tramo && !sinPreviaPendiente && i === 0 ? <span className="etiqueta">No cubre el {dia}</span> : null}</li>
   ))}</ul>;
   const boton = <button className={situacion.confirmable ? 'enlace' : 'boton boton--secundario'} type="button" onClick={abrir}>Cargar la condición anterior</button>;
   return (
     <section className="tarjeta" aria-label="Condición fiscal">
-      {cabecera('Condición fiscal', tramo ? 'Historia completa' : 'Historia incompleta')}
+      {cabecera('Condición fiscal', tramo ? 'Historia completa' : sinPreviaPendiente ? 'Sin inscripción previa' : 'Historia incompleta')}
       {estado === 'guardada' && (tramo
         ? <div className="aviso cierre-aviso-ok" role="status"><strong>Se guardó la condición anterior</strong><p>La historia fiscal ya cubre el {dia}: regía <strong>{conPunto(tramo)}</strong>. La condición vigente desde el {enArgentino(vigente.desde)} no cambió.</p></div>
         : <p className="aviso aviso--alerta" role="status">Se guardó, pero tu historia todavía no cubre el {dia}.{!freno && ` Cargá la condición anterior al ${inicio}.`}</p>)}
       {freno ? <>
         <p className="aviso aviso--alerta" role="alert">{freno}</p>{errores.map((texto) => <p className="ayuda" key={texto}>{texto}</p>)}{tramos}
+      </> : sinInscripcionPrevia && situacion.pendiente ? <>
+        <p className="ayuda">El día nuevo es el <strong>{dia}</strong> y antes del {inicio} figurabas como no inscripto: no hace falta confirmar ni cargar una condición anterior.</p>{tramos}
       </> : tramo ? <>
         <p className="ayuda">La historia fiscal cubre el <strong>{dia}</strong>. No hace falta tildar ninguna casilla: podés seguir cuando quieras.</p>{tramos}
         {(hayStock || estado === 'guardada') && <p className={hayStock && cambiaCriterio ? 'aviso' : 'ayuda'}>{hayStock && (cambiaCriterio ? `El stock al ${dia} pasa a valuarse ${criterio}. Revisá el total: no se cambia solo.` : `El stock se sigue valuando ${criterio}.`)}{estado === 'guardada' && ' Lo que ya habías escrito en los saldos quedó igual.'}</p>}

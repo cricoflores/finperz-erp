@@ -14,7 +14,7 @@ type VistaSujeto = {
   id: string;
   nombre: string;
   tipo_negocio?: string | null;
-  libros: { id: string }[];
+  libros: { id: string; sin_inscripcion_previa?: boolean }[];
   condicion_fiscal: { desde?: string } | null;
 };
 
@@ -254,6 +254,7 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
           bajada="El libro arranca ese día. Cargá lo que tenías y lo que debías al terminar el día anterior: con eso armamos la apertura (asiento de apertura)."
         />
         <FormularioPrimerDia
+          key={apertura.libro_id}
           libroId={apertura.libro_id}
           sujetoId={sujetoId}
           cotizacionInicial={cotizacionInicial.cotizacion}
@@ -261,6 +262,7 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
           cotizacionHasta={cotizacionInicial.hasta}
           fechaInicial={fechaInicial}
           condicionFiscalDesde={condicionFiscalDesde}
+          sinInscripcionPrevia={Boolean(sujeto.libros[0]?.sin_inscripcion_previa)}
           filas={apertura.filas}
           cuentasExtra={cuentasExtra}
           pendientes={apertura.pendientes}

@@ -8,7 +8,7 @@ import { cargarCotizacionManual, consultarCotizacionParaFecha } from '../../empe
 import { convertirUsdACentavosARS, efectoEnTotales, fechaEnArgentino as enArgentino, formatearTasa, parsearImporteArgentino, sumarDiasAFecha, type CotizacionAperturaVista } from '../../empezar/primer-dia/dinero';
 import { formatearCentavos } from '../../formato-dinero';
 import { confirmarCambioInicio, previsualizarInicio } from './acciones';
-import { bajadaFiscal, CondicionFiscal, conParentesis, editando, frenoFiscal, situacionFiscal, type EstadoFiscal, type Tramo } from './condicion-fiscal';
+import { bajadaFiscal, CondicionFiscal, conParentesis, editando, frenoFiscal, ProveedorSinInscripcion, situacionFiscal, type EstadoFiscal, type Tramo } from './condicion-fiscal';
 import { centavosFijo } from './importes';
 import './estilos-inicio-libro.css';
 export type FilaInicio = { clave: string; codigo: string; nombre: string; padre: string; carga: 'saldo' | 'fijo' | 'tarjeta'; lado: 'debe' | 'haber'; nueva: boolean; uso_mixto: boolean; fijo_centavos?: string; stock_modo?: string | null; tipo: 'activo' | 'pasivo'; naturaleza: 'deudora' | 'acreedora'; moneda: string };
@@ -55,9 +55,9 @@ type Props = {
   libroId: string; sujetoId: string; negocio: string; fechaActual: string; filas: FilaInicio[];
   cuentas: CuentaProp[]; cuentasExtra: CuentaExtra[]; bloqueosIniciales: Bloqueo[];
   historiaInicial: Tramo[]; cuit: string | null; otrosNegocios: string[]; stockInicial: boolean; vinculadoMisFinanzas: boolean;
-  codigoCapital: string | null; codigoResultados: string | null;
+  codigoCapital: string | null; codigoResultados: string | null; sinInscripcionPrevia: boolean;
 };
-export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, filas, cuentas, cuentasExtra, bloqueosIniciales, historiaInicial, cuit, otrosNegocios, stockInicial, vinculadoMisFinanzas, codigoCapital, codigoResultados }: Props) {
+export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, filas, cuentas, cuentasExtra, bloqueosIniciales, historiaInicial, cuit, otrosNegocios, stockInicial, vinculadoMisFinanzas, codigoCapital, codigoResultados, sinInscripcionPrevia }: Props) {
   const [paso, setPaso] = useState<Paso>(() => (bloqueosIniciales.length ? 'bloqueo' : 'entrada'));
   const [bloqueos, setBloqueos] = useState<Bloqueo[]>(bloqueosIniciales);
   const [error, setError] = useState<string | null>(null); const [errores, setErrores] = useState<string[]>([]);
@@ -92,7 +92,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
     || extras.some((l) => monedaDe(l.codigo) !== 'ARS' && (importe(l.importe) ?? 0n) > 0n)
     || filas.some((f) => f.carga === 'fijo' && f.moneda !== 'ARS' && ((f === filaStock ? (stockModo === 'recontar' ? importe(stockTexto) : 0n) : centavosFijo(f.fijo_centavos)) ?? 0n) > 0n);
   const faltaCotizacion = hayUsd && !cotizacion;
-  const fiscal = situacionFiscal(historia, fechaAplicada), frenaFiscal = frenoFiscal(historia, fechaAplicada, fechaActual), faltaFiscal = Boolean(frenaFiscal) || (fiscal.pendiente && !(fiscal.confirmable && confirmaCondicion));
+  const fiscal = situacionFiscal(historia, fechaAplicada), frenaFiscal = frenoFiscal(historia, fechaAplicada, fechaActual), faltaFiscal = Boolean(frenaFiscal) || (!sinInscripcionPrevia && fiscal.pendiente && !(fiscal.confirmable && confirmaCondicion));
   const textoStockCarga = (conFinanzas: boolean) => `Al cargarlo después, ${conFinanzas ? 'el capital y la Inversión vuelven a subir' : 'el capital vuelve a subir'} por ese importe.`;
   function irA(destino: Paso) { setError(null); setErrores([]); setPaso(destino); window.scrollTo(0, 0); }
   function bloquear(lista: Bloqueo[]) { setBloqueos(lista); setPaso('bloqueo'); window.scrollTo(0, 0); }
@@ -170,7 +170,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
       else resultadosAnteriores = { capital_centavos: cap.toString(), resultados_centavos: res.toString() };
     }
     if (fallas.length) return { datos: null, errores: fallas };
-    return { errores: [], datos: { libro_id: libroId, fecha_arranque: fechaAplicada, confirma_condicion_desde_arranque: fiscal.confirmable && confirmaCondicion, saldos: listaSaldos, tarjetas: listaTarjetas, otras: listaOtras, ...(stock ? { stock } : {}), ...(resultadosAnteriores ? { resultados_anteriores: resultadosAnteriores } : {}) } };
+    return { errores: [], datos: { libro_id: libroId, fecha_arranque: fechaAplicada, confirma_condicion_desde_arranque: !sinInscripcionPrevia && fiscal.confirmable && confirmaCondicion, saldos: listaSaldos, tarjetas: listaTarjetas, otras: listaOtras, ...(stock ? { stock } : {}), ...(resultadosAnteriores ? { resultados_anteriores: resultadosAnteriores } : {}) } };
   }
   async function verPreview() {
     if (faltaFiscal || enviando) return;
@@ -310,9 +310,10 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
     </div>
   );
   if (paso === 'saldos') return (
+    <ProveedorSinInscripcion valor={sinInscripcionPrevia}>
     <div className="inicio-libro">
       <p className="etiqueta">/ Configuración · Inicio del libro :</p><h1 className="titulo" ref={tituloRef} tabIndex={-1}>Paso 2 · Saldos y condición fiscal</h1>
-      <p className="bajada">Nueva fecha: <strong>{enArgentino(fechaAplicada)}</strong> · Antes: {enArgentino(fechaActual)}. Cargá lo que tenías y debías al terminar el {enArgentino(sumarDiasAFecha(fechaAplicada, -1))}. {bajadaFiscal(estadoFiscal, fiscal, frenaFiscal)}</p>
+      <p className="bajada">Nueva fecha: <strong>{enArgentino(fechaAplicada)}</strong> · Antes: {enArgentino(fechaActual)}. Cargá lo que tenías y debías al terminar el {enArgentino(sumarDiasAFecha(fechaAplicada, -1))}. {sinInscripcionPrevia && !frenaFiscal && fiscal.pendiente && !editando(estadoFiscal) ? 'Los días anteriores a tu condición figuraban como no inscripto: podés seguir sin cargar una condición anterior.' : bajadaFiscal(estadoFiscal, fiscal, frenaFiscal)}</p>
       <PasosCambio actual={2} />
       <section className="tarjeta" aria-label="Cotización para dólares">
         <p className="ayuda"><strong>Dólares:</strong> se usan con la última cotización BNA vendedor anterior al día nuevo. {cotizando ? 'Consultando la cotización…' : cotizacion ? `Cotización disponible: ${PESO}${formatearTasa(cotizacion.valor_millonesimas)} del ${enArgentino(cotizacion.fecha)} (${cotizacion.origen === 'manual' ? 'manual' : cotizacion.fuente}).` : 'No hay cotización para esa fecha.'}</p>
@@ -437,6 +438,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
         </div>
       </>}
     </div>
+    </ProveedorSinInscripcion>
   );
   if (paso === 'preview' && vistaPrevia) {
     const mis = vistaPrevia.mis_finanzas ?? [];
@@ -508,7 +510,7 @@ export function VistaInicioLibro({ libroId, sujetoId, negocio, fechaActual, fila
           <p className="ayuda">Se reversa la apertura del {enArgentino(fechaActual)} (y el ajuste de stock, si lo había) y se registra la nueva al {enArgentino(fechaNueva)} con los saldos declarados.{capital ? ` El capital pasa de ${pesos(capital.antes_centavos)} a ${pesos(capital.ahora_centavos ?? '0')}.` : ''}</p>
           {stockModo === 'despues' && <p className="ayuda">El stock quedará pendiente en {CERO_PESOS}. Hasta cargarlo no se puede aprobar el cierre del primer mes. {textoStockCarga(mis.length > 0)}</p>}
           {mis.filter((m) => m.fecha).map((m) => <p className="ayuda" key={m.concepto}>En Mis finanzas, {m.cuenta} pasa de <strong>{pesos(m.antes_centavos)}</strong> a <strong>{pesos(m.despues_centavos)}</strong>, con fecha de ajuste <strong>{enArgentino(m.fecha!)}</strong>. Efectivo y banco personales no cambian.</p>)}
-          {fiscal.confirmable && <p className="ayuda">{conParentesis(fiscal.primera!)} pasa a regir desde el {enArgentino(fechaNueva)}, como confirmaste.</p>}
+          {!sinInscripcionPrevia && fiscal.confirmable && <p className="ayuda">{conParentesis(fiscal.primera!)} pasa a regir desde el {enArgentino(fechaNueva)}, como confirmaste.</p>}
           <label className="casilla" htmlFor="confirmo-cambio"><input id="confirmo-cambio" type="checkbox" checked={confirmaFinal} onChange={(e) => setConfirmaFinal(e.target.checked)} /><span>Entiendo los avisos y quiero confirmar el cambio.</span></label>
         </section>
         <Errores mensajes={errores} />{error && <div className="error" role="alert"><p>{error}</p></div>}
