@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
-import type { TransaccionPrueba } from '../../packages/db/test/postgres';
+import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import type { VistaPreviaRegla } from '../../packages/motor/src/index';
 import { comoUsuarioSQL, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, type Sesion } from './entorno';
 
@@ -829,6 +829,200 @@ test('#464 · Solo una persona con permiso para confirmar, en su propio negocio 
       await expect(comprobar(tx)).rejects.toThrow(mensaje);
     });
   }
+}, 60_000);
+
+// Quién no puede ver la muestra aunque la sesión sea la del titular del mismo negocio.
+const noPersonas: [string, Parameters<typeof comoUsuarioSQL>[2]][] = [
+  ['IA por API', { actor_tipo: 'ia', canal: 'api' }],
+  ['IA por MCP', { actor_tipo: 'ia', canal: 'mcp', credencial_id: randomUUID() }],
+  ['persona por MCP', { actor_tipo: 'persona', canal: 'mcp' }],
+  ['credencial por API', { actor_tipo: 'persona', canal: 'api', credencial_id: randomUUID() }],
+  ['proceso', { actor_tipo: 'proceso', canal: 'tarea_programada' }],
+];
+
+test('#464 · La vista previa es solo para personas, aunque el agente sea del mismo negocio (G5, G7)', async () => {
+  const comprobar = (casos: typeof noPersonas) => async (tx: TransaccionPrueba) => {
+    const mundo = await prepararFicha(tx);
+    const { pedido } = await ensenarFicha(tx, mundo);
+    for (const [quien, claims] of casos) {
+      await comoUsuarioSQL(tx, titular.id, claims);
+      // Con una regla inexistente da lo mismo: se rechaza antes de leerla.
+      for (const regla of [pedido.regla_id, randomUUID()]) {
+        const resultado = await tx.savepoint((sp) => verVista(sp, regla)).catch((e: unknown) => e);
+        expect(resultado, `${quien} no ve la muestra`).toMatchObject({ code: '42501', constraint_name: 'regla_pendientes_solo_persona' });
+      }
+    }
+    await comoUsuarioSQL(tx, titular.id, { actor_tipo: 'persona', canal: 'api' });
+    expect((await verVista(tx, pedido.regla_id)).cantidad).toBe(12);
+  };
+  await enTransaccionDePrueba(comprobar(noPersonas));
+  for (const caso of noPersonas) {
+    await enTransaccionDePrueba(async (tx) => {
+      await mutar(tx, 'public.previsualizar_aplicacion_regla(uuid,uuid)', 'perform finperz_privado.exigir_persona_regla();', '');
+      await expect(comprobar([caso])(tx)).rejects.toThrow(`${caso[0]} no ve la muestra`);
+    });
+  }
+}, 60_000);
+
+test('#464 · Repetir la corrección que enseñó la regla no devuelve la muestra a quien perdió el acceso (G4, G7)', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const mundo = await prepararFicha(tx);
+    await persona(tx, lector);
+    await comando(tx, 'responder_vos', { nombre: 'Persona Ejemplo', profesionales: [] });
+    await tx`reset role`;
+    await tx`insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+      values (${mundo.sujeto}, ${lector.id}, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])`;
+    await persona(tx, lector);
+    // Por concepto y sin confirmar.
+    const pedido = { propuesta_id: mundo.ensenada, contrapartida_id: mundo.cuenta, ensenar_regla: 'hielo' };
+    const clave = randomUUID();
+    const primera = await comando(tx, 'corregir_propuesta', pedido, clave);
+    const vista = primera.respuesta.vista_previa as unknown as VistaPreviaRegla;
+    expect(vista.muestra.length).toBeGreaterThan(0);
+
+    // Con el acceso vigente vuelve lo guardado, aunque la Bandeja ya sea otra, y no se escribe nada.
+    await persona(tx);
+    await comando(tx, 'corregir_propuesta', { propuesta_id: mundo.doce[0], contrapartida_id: mundo.otraCuenta });
+    const estado = async () => {
+      await tx`reset role`;
+      const [conteo] = await tx`select (select count(*)::int from public.auditoria where sujeto_id = ${mundo.sujeto}) as auditoria,
+        (select count(*)::int from public.reglas where libro_id = ${mundo.libro}) as reglas`;
+      return { ...conteo, propuestas: await foto(tx, mundo.libro) };
+    };
+    const antes = await estado();
+    await persona(tx, lector);
+    expect((await verVista(tx, primera.respuesta.regla_id)).cantidad).toBe(vista.cantidad - 1);
+    expect(await comando(tx, 'corregir_propuesta', pedido, clave), 'repetir devuelve lo guardado').toEqual({ ...primera, repetido: true });
+    expect(await estado(), 'repetir no escribe').toEqual(antes);
+
+    for (const [quien, claims] of noPersonas) {
+      await comoUsuarioSQL(tx, lector.id, claims);
+      expect(await intentar(tx, 'corregir_propuesta', pedido, clave), quien).toMatchObject({ code: '42501' });
+    }
+    await tx`reset role`;
+    await tx`update public.membresias set permisos = array['ver'] where sujeto_id = ${mundo.sujeto} and usuario_id = ${lector.id}`;
+    await persona(tx, lector);
+    expect(await intentar(tx, 'corregir_propuesta', pedido, clave), 'solo lectura no recibe la muestra').toMatchObject({ code: '42501' });
+    await tx`reset role`;
+    await tx`delete from public.membresias where sujeto_id = ${mundo.sujeto} and usuario_id = ${lector.id}`;
+    await persona(tx, lector);
+    expect(await intentar(tx, 'corregir_propuesta', pedido, clave), 'sin membresía no recibe la muestra').toMatchObject({ code: 'P0002' });
+  };
+  await enTransaccionDePrueba(comprobar);
+  for (const [original, cambio, mensaje] of [
+    ["v_pedido.respuesta ? 'vista_previa'", 'false', 'solo lectura no recibe la muestra'],
+    ["where r.id = (v_pedido.respuesta->>'regla_id')::uuid and public.tiene_permiso(l.sujeto_id, 'ver')",
+      "where r.id = (v_pedido.respuesta->>'regla_id')::uuid", 'sin membresía no recibe la muestra'],
+  ]) {
+    await enTransaccionDePrueba(async (tx) => {
+      await mutar(tx, 'public.ejecutar_comando(uuid,text,jsonb)', original, cambio);
+      await expect(comprobar(tx)).rejects.toThrow(mensaje);
+    });
+  }
+}, 60_000);
+
+test('#464 · La muestra se corta en 20 y la cantidad cuenta todos', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const mundo = await prepararFicha(tx);
+    await mundo.ids(Array(13).fill(con('Hielo en cubos')));
+    const { vista, pedido } = await ensenarFicha(tx, mundo);
+    expect(vista.cantidad).toBe(25);
+    expect(vista.muestra, 'la muestra tiene tope').toHaveLength(20);
+    expect((await comando(tx, 'aplicar_regla_pendientes', pedido)).respuesta.aplicadas).toBe(25);
+  };
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, 'public.previsualizar_aplicacion_regla(uuid,uuid)', 'limit 20', '');
+    await expect(comprobar(tx)).rejects.toThrow('la muestra tiene tope');
+  });
+}, 60_000);
+
+test('#464 · Una compra común a varias sucursales solo la alcanza una regla de mercadería', async () => {
+  const comprobar = async (tx: TransaccionPrueba) => {
+    const mundo = await prepararFicha(tx);
+    const [ensenaOtra] = await mundo.ids([con('Hielo')]);
+    await tx`reset role`;
+    await tx`update public.propuestas set comun_confirmado = true, motivo_comun = 'Prueba', contrapartida_id = ${mundo.cuenta} where id = ${mundo.doce[0]}`;
+    await persona(tx);
+    const otra = await ensenarFicha(tx, { ...mundo, ensenada: ensenaOtra, cuenta: mundo.otraCuenta });
+    // Las 12 menos la común; la que después enseña la otra regla también está pendiente.
+    expect(otra.vista.muestra.map((m) => m.id).sort(), 'la compra común queda afuera')
+      .toEqual([...mundo.doce.slice(1), mundo.ensenada].sort());
+    expect((await comando(tx, 'aplicar_regla_pendientes', otra.pedido)).respuesta.aplicadas).toBe(12);
+    const mercaderia = await ensenarFicha(tx, mundo);
+    expect(mercaderia.vista.muestra.map((m) => m.id).sort()).toEqual([...mundo.doce].sort());
+  };
+  await enTransaccionDePrueba(comprobar);
+  await enTransaccionDePrueba(async (tx) => {
+    await mutar(tx, alcance, 'not p.comun_confirmado', 'true');
+    await expect(comprobar(tx)).rejects.toThrow('la compra común queda afuera');
+  });
+}, 60_000);
+
+test('#464 · Una regla más corta reemplaza a otra más larga, y la muestra dice qué cuenta tenía cada uno', async () => {
+  await enTransaccionDePrueba(async (tx) => {
+    const mundo = await prepararFicha(tx);
+    const [ensenaLarga] = await mundo.ids([con('Bolsa de Hielo')]);
+    const larga = await ensenarFicha(tx, { ...mundo, ensenada: ensenaLarga, cuenta: mundo.otraCuenta }, 'bolsa de hielo');
+    expect((await comando(tx, 'aplicar_regla_pendientes', larga.pedido)).respuesta.aplicadas).toBe(12);
+    const corta = await ensenarFicha(tx, mundo, 'hielo');
+    expect(corta.vista.cantidad).toBe(12);
+    expect(new Set(corta.vista.muestra.map((m) => m.cuenta_codigo))).toEqual(new Set(['5.3.01']));
+    expect((await comando(tx, 'aplicar_regla_pendientes', corta.pedido)).respuesta.aplicadas).toBe(12);
+    const quedaron = (await foto(tx, mundo.libro)).filter((p) => mundo.doce.includes(p.id));
+    expect(quedaron.map((p) => [p.contrapartida_id, p.regla_id, p.asiento_id]))
+      .toEqual(mundo.doce.map(() => [mundo.cuenta, corta.pedido.regla_id, null]));
+  });
+}, 60_000);
+
+test('#464 · Si el mes se cierra primero, aplicar la regla espera y no cambia nada (dos conexiones, G2)', async () => {
+  const sesion = await entrar(`cierre-bandeja-${randomUUID()}@example.com`, true);
+  const { libro, periodo, pedido } = await conPostgres((bd) => bd.begin(async (tx) => {
+    const mundo = await preparar(tx, sesion);
+    const { respuesta: { id } } = await comando(tx, 'importar_archivo', {
+      libro_id: mundo.libro, formato: 'csv_generico', cuenta_id: mundo.caja, nombre_archivo: 'cierre-inventado.csv',
+      huella: randomUUID().replaceAll('-', '').repeat(2),
+      filas: ['Hielo', 'Hielo molido', 'Bolsa de hielo'].map((concepto, i) => ({ linea: i + 2, fecha: '2026-11-10', concepto, sentido: 'salida', importe: '32050' })),
+    });
+    const [ensenada] = await tx`select id from public.propuestas where importacion_id = ${id} order by linea`;
+    const { respuesta } = await comando(tx, 'corregir_propuesta', {
+      propuesta_id: ensenada.id, contrapartida_id: mundo.insumos, ensenar_regla: 'hielo', confirmar: true,
+    });
+    const vista = respuesta.vista_previa as unknown as VistaPreviaRegla;
+    expect(vista.cantidad).toBe(2);
+    const cierre = await comando(tx, 'preparar_cierre', { libro_id: mundo.libro, mes: '2026-11-01', resultado_control: 'ok' });
+    return { libro: mundo.libro, periodo: cierre.respuesta.id,
+      pedido: { libro_id: mundo.libro, regla_id: respuesta.regla_id, huella_pendientes: vista.huella_pendientes } };
+  }));
+  const antes = await conPostgres((bd) => bd.begin((tx) => foto(tx, libro)));
+  const deshacer = new Error('deshacer');
+  const aplicarAparte = (sinBloqueo = false) => conPostgres((bd) => bd.begin(async (tx) => {
+    if (sinBloqueo) {
+      await tx`set local lock_timeout = '3s'`;
+      await mutar(tx, aplicar, 'for no key update', '');
+    }
+    await persona(tx, sesion);
+    const { respuesta } = await comando(tx, 'aplicar_regla_pendientes', pedido);
+    if (sinBloqueo) throw Object.assign(deshacer, { aplicadas: respuesta.aplicadas });
+    return respuesta;
+  })).catch((error: unknown) => error);
+
+  let segundo!: Promise<unknown>;
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    const [{ pid }] = await tx`select pg_backend_pid() as pid`;
+    await persona(tx, sesion);
+    // Aprobar no está permitido con el rol de la sesión; la función valida a la persona por sus datos de acceso.
+    await tx`reset role`;
+    await tx`select public.aprobar_cierre(${randomUUID()}::uuid, ${periodo}::uuid, null)`;
+    // Control negativo: sin tomar el libro no espera al cierre y cambia los dos (su transacción se deshace).
+    expect(await aplicarAparte(true)).toMatchObject({ message: 'deshacer', aplicadas: 2 });
+    segundo = aplicarAparte();
+    await conPostgres((otra) => expect.poll(async () => (await otra`
+      select exists (select 1 from pg_stat_activity a where ${pid} = any(pg_blocking_pids(a.pid))) as espera`)[0].espera,
+    { timeout: 8000, message: 'aplicar tiene que esperar al cierre' }).toBe(true));
+  }));
+  expect(await segundo).toMatchObject({ code: 'FZ409' });
+  expect(await conPostgres((bd) => bd.begin((tx) => foto(tx, libro)))).toEqual(antes);
 }, 60_000);
 
 test('#464 · Un solo criterio: la vista previa alcanza lo mismo que clasifica la importación siguiente', async () => {

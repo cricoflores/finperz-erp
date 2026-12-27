@@ -41,10 +41,23 @@ language sql stable set search_path = '' as $$
       coalesce(nullif(btrim(p.fudo_detalle->>'comentario'), ''), p.concepto)) like '%propina%')
 $$;
 
+-- Ver la muestra y aplicar son de una persona en la app o la API: ni agentes, ni MCP, ni credenciales, ni procesos.
+create function finperz_privado.exigir_persona_regla()
+returns void language plpgsql stable set search_path = '' as $$
+begin
+  if (select actor_tipo <> 'persona' or canal not in ('app', 'api') from finperz_privado.contexto_actor())
+    or auth.jwt()->>'credencial_id' is not null then
+    raise insufficient_privilege using constraint = 'regla_pendientes_solo_persona',
+      message = 'Solo una persona puede ver o aplicar una regla sobre los pendientes.';
+  end if;
+end;
+$$;
+
 -- p_ensenada es la propuesta con la que se enseñó la regla: no cuenta como corregida a mano que quedó afuera.
 create function public.previsualizar_aplicacion_regla(p_regla uuid, p_ensenada uuid default null)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
+  perform finperz_privado.exigir_persona_regla();
   if not exists (select 1 from public.reglas r join public.libros l on l.id = r.libro_id
     where r.id = p_regla and public.tiene_permiso(l.sujeto_id, 'ver') and public.tiene_permiso(l.sujeto_id, 'confirmar_propuestas')) then
     raise no_data_found;
@@ -70,9 +83,7 @@ declare
   v_libro public.libros; v_regla public.reglas;
   v_ids uuid[]; v_antes jsonb;
 begin
-  if (select actor_tipo from finperz_privado.contexto_actor()) is distinct from 'persona' then
-    raise insufficient_privilege using message = 'Solo una persona puede aplicar una regla a los pendientes.';
-  end if;
+  perform finperz_privado.exigir_persona_regla();
   -- El libro va primero: ordena esto con las importaciones, los cierres y las otras correcciones de reglas.
   select * into v_libro from public.libros where id = (p_datos->>'libro_id')::uuid and public.tiene_permiso(sujeto_id, 'ver') for no key update;
   if not found then raise no_data_found; end if;
@@ -103,7 +114,7 @@ begin
   return jsonb_build_object('regla_id', v_regla.id, 'aplicadas', cardinality(v_ids));
 end;
 $$;
-revoke all on function finperz_privado.pendientes_de_regla(uuid), finperz_privado.aplicar_regla_pendientes(jsonb),
+revoke all on function finperz_privado.exigir_persona_regla(), finperz_privado.pendientes_de_regla(uuid), finperz_privado.aplicar_regla_pendientes(jsonb),
   public.previsualizar_aplicacion_regla(uuid, uuid) from public, anon, authenticated, service_role;
 grant execute on function public.previsualizar_aplicacion_regla(uuid, uuid) to authenticated;
 
@@ -132,6 +143,14 @@ $a$, ''),
 $a$, $b$  if v_pedido.respuesta is not null then
     if p_operacion = 'aplicar_regla_pendientes' then
       select * into v_libro from public.libros where id = (p_datos->>'libro_id')::uuid and public.tiene_permiso(sujeto_id, 'ver');
+      if not found then raise no_data_found; end if;
+      perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);
+    end if;
+    -- La corrección guardada trae la muestra de otros pendientes: se vuelve a validar en el libro de la regla.
+    if p_operacion = 'corregir_propuesta' and v_pedido.respuesta ? 'vista_previa' then
+      perform finperz_privado.exigir_persona_regla();
+      select l.* into v_libro from public.reglas r join public.libros l on l.id = r.libro_id
+        where r.id = (v_pedido.respuesta->>'regla_id')::uuid and public.tiene_permiso(l.sujeto_id, 'ver');
       if not found then raise no_data_found; end if;
       perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);
     end if;
