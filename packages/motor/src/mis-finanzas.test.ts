@@ -3,6 +3,7 @@ import {
   asegurarPropuestaChatEnPesos,
   asegurarPropuestaChatValida,
   componerPatrimonio,
+  evaluarAvisoDevolucionLimitada,
   evaluarEstadoPresupuesto,
   interpretarTextoChatPersonal,
   notaDescalce,
@@ -419,6 +420,92 @@ describe('#425 · chat de Mis finanzas solo en pesos', () => {
     }
     expect(capturarError(() => asegurarPropuestaChatEnPesos({ ...propuesta, cuenta_origen_id: 'no-existe' }, base())))
       .toMatchObject({ codigo: 'entrada', message: A });
+  });
+});
+
+describe('#401-B · aviso de devolución limitada por apertura negativa', () => {
+  test('estado 1: sin devolución disponible muestra lo puesto y que hoy no se puede pedir', () => {
+    expect(evaluarAvisoDevolucionLimitada({
+      inversionPuestaCentavos: '4000000', capitalAperturaCentavos: '-7000000',
+      inversionNegocioCrudoCentavos: '-3000000', inversionPersonalSaldoCentavos: '4000000',
+      devolucionPendienteCentavos: '0',
+    })).toEqual({ puestos_centavos: '4000000', hasta_centavos: '0' });
+  });
+  test('estado 2 con propuesta pendiente: se suma de vuelta su propia devolución a lo puesto y al tope', () => {
+    // Apertura −70.000 y aporte 100.000: Capital +30.000; el retiro pendiente de 50.000 tiene 30.000 de devolución.
+    // Crudo = 30.000 − 30.000 = 0; puesta cruda = 0 − (−70.000); al sumar la devolución propia: puestos 100.000 y hasta 30.000.
+    expect(evaluarAvisoDevolucionLimitada({
+      inversionPuestaCentavos: '7000000', capitalAperturaCentavos: '-7000000',
+      inversionNegocioCrudoCentavos: '0', inversionPersonalSaldoCentavos: '10000000',
+      devolucionPendienteCentavos: '3000000',
+    })).toEqual({ puestos_centavos: '10000000', hasta_centavos: '3000000' });
+  });
+  test('no suma la devolución sobre importes recortados a cero', () => {
+    // Apertura −70.000, aporte 100.000, retiro pendiente con 30.000 de devolución y baja manual en Capital:
+    // con 5.000 (Capital 25.000) el tope real es 25.000; con 35.000 o 75.000, el tope real es 0.
+    const base = {
+      capitalAperturaCentavos: '-7000000', inversionPersonalSaldoCentavos: '10000000',
+      devolucionPendienteCentavos: '3000000',
+    };
+    expect(evaluarAvisoDevolucionLimitada({
+      ...base, inversionPuestaCentavos: '6500000', inversionNegocioCrudoCentavos: '-500000',
+    })).toEqual({ puestos_centavos: '9500000', hasta_centavos: '2500000' });
+    expect(evaluarAvisoDevolucionLimitada({
+      ...base, inversionPuestaCentavos: '3500000', inversionNegocioCrudoCentavos: '-3500000',
+    })).toEqual({ puestos_centavos: '6500000', hasta_centavos: '0' });
+    expect(evaluarAvisoDevolucionLimitada({
+      ...base, inversionPuestaCentavos: '0', inversionNegocioCrudoCentavos: '-7500000',
+    })).toEqual({ puestos_centavos: '2500000', hasta_centavos: '0' });
+  });
+  test('sin aviso si lo que limita es el saldo de la inversión en «Mis finanzas»', () => {
+    expect(evaluarAvisoDevolucionLimitada({
+      inversionPuestaCentavos: '7000000', capitalAperturaCentavos: '-7000000',
+      inversionNegocioCrudoCentavos: '0', inversionPersonalSaldoCentavos: '2000000',
+      devolucionPendienteCentavos: '3000000',
+    })).toBeNull();
+  });
+  test('sin aviso si no queda nada puesto o el saldo personal negativo no deja disponible al negocio', () => {
+    expect(evaluarAvisoDevolucionLimitada({
+      inversionPuestaCentavos: '0', capitalAperturaCentavos: '-7000000',
+      inversionNegocioCrudoCentavos: '-7000000', inversionPersonalSaldoCentavos: '10000000',
+      devolucionPendienteCentavos: '0',
+    })).toBeNull();
+    expect(evaluarAvisoDevolucionLimitada({
+      inversionPuestaCentavos: '7000000', capitalAperturaCentavos: '-7000000',
+      inversionNegocioCrudoCentavos: '0', inversionPersonalSaldoCentavos: '-500000',
+      devolucionPendienteCentavos: '3000000',
+    })).toBeNull();
+  });
+  test('delNegocio 0 con saldo personal negativo: aviso con hasta 0', () => {
+    expect(evaluarAvisoDevolucionLimitada({
+      inversionPuestaCentavos: '0', capitalAperturaCentavos: '-7000000',
+      inversionNegocioCrudoCentavos: '-3000000', inversionPersonalSaldoCentavos: '-500000',
+      devolucionPendienteCentavos: '0',
+    })).toEqual({ puestos_centavos: '4000000', hasta_centavos: '0' });
+  });
+  test('importes iguales de negocio y saldo personal (mayor que cero o cero) con aviso', () => {
+    expect(evaluarAvisoDevolucionLimitada({
+      inversionPuestaCentavos: '7000000', capitalAperturaCentavos: '-7000000',
+      inversionNegocioCrudoCentavos: '0', inversionPersonalSaldoCentavos: '1000000',
+      devolucionPendienteCentavos: '1000000',
+    })).toEqual({ puestos_centavos: '8000000', hasta_centavos: '1000000' });
+    expect(evaluarAvisoDevolucionLimitada({
+      inversionPuestaCentavos: '0', capitalAperturaCentavos: '-7000000',
+      inversionNegocioCrudoCentavos: '-1000000', inversionPersonalSaldoCentavos: '0',
+      devolucionPendienteCentavos: '0',
+    })).toEqual({ puestos_centavos: '6000000', hasta_centavos: '0' });
+  });
+  test('sin aviso si la apertura no es negativa o si lo disponible cubre todo lo puesto', () => {
+    expect(evaluarAvisoDevolucionLimitada({
+      inversionPuestaCentavos: null, capitalAperturaCentavos: '-7000000',
+      inversionNegocioCrudoCentavos: '10000000', inversionPersonalSaldoCentavos: '10000000',
+      devolucionPendienteCentavos: '3000000',
+    })).toBeNull();
+    expect(evaluarAvisoDevolucionLimitada({
+      inversionPuestaCentavos: '10000000', capitalAperturaCentavos: '0',
+      inversionNegocioCrudoCentavos: '10000000', inversionPersonalSaldoCentavos: '10000000',
+      devolucionPendienteCentavos: '0',
+    })).toBeNull();
   });
 });
 
