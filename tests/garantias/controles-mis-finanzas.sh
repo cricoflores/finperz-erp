@@ -223,4 +223,7 @@ probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-freno-monedas.
 probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-freno-monedas.patch '#425 caso 5' 'Se esperaba un rechazo del chat.' packages/motor/src/mis-finanzas.test.ts
 probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-freno-monedas.patch '#425 caso 6' 'Se esperaba un rechazo del chat.' packages/motor/src/mis-finanzas.test.ts
 probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-guarda-servidor.patch '#425 · freno de servidor' 'expected 201 to be 400' tests/garantias/mis-finanzas-dolares.test.ts
+probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-detector-pases.patch '#432 · pase claro' 'gasto' packages/motor/src/mis-finanzas.test.ts
+probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-guarda-pase-servidor.patch '#432 · guarda de servidor' 'Se esperaba un rechazo del chat.' packages/motor/src/mis-finanzas.test.ts
+probar_control_ts tests/garantias/controles/mis-finanzas-chat-pase-sentido-invertido.patch '#432 · API REST: el pase claro' '3000000' tests/garantias/mis-finanzas-chat-pases.test.ts
 comprobar_arbol_limpio

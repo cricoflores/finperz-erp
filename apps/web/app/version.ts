@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.24';
+export const VERSION_ACTUAL = '0.0.25';
 
 export type VersionConCambios = {
   version: string;
@@ -11,6 +11,15 @@ export type VersionConCambios = {
 export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
   {
     version: VERSION_ACTUAL,
+    fecha: '26/12/2026',
+    cambios: [
+      'El chat de «Mis finanzas» propone los pases entre tus cuentas, y vos los confirmás.',
+      'Si el mensaje es dudoso, te avisa con un texto claro y no arma ninguna propuesta.',
+      'Los gastos con tarjeta, los pagos de tarjeta, los ingresos y los gastos por transferencia siguen igual.',
+    ],
+  },
+  {
+    version: '0.0.24',
     fecha: '26/12/2026',
     cambios: [
       'La pregunta «¿Tu negocio maneja propinas?» se responde una sola vez: aparece en el alta y, si queda pendiente, en Inicio para la persona dueña.',
@@ -32,14 +41,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     fecha: '26/12/2026',
     cambios: [
       'Si el stock inicial se rechaza, queda marcado el modo que tenías abierto y se conservan los datos escritos para corregir y volver a enviar.',
-    ],
-  },
-  {
-    version: '0.0.21',
-    fecha: '26/12/2026',
-    cambios: [
-      'El chat de «Mis finanzas» trabaja solo en pesos: si mencionás dólares o una cuenta en dólares, te avisa y no arma ninguna propuesta.',
-      'Si el mensaje mezcla una cuenta en pesos y otra en dólares o no se entiende qué cuenta quisiste usar, te pide el nombre completo de una cuenta en pesos. Cargar movimientos en pesos sigue igual.',
     ],
   },
 ];
