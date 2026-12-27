@@ -408,7 +408,7 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.tandas_propinas_mp').toHaveLength(0);
   expect(await bd`select id from public.correcciones_propina where libro_id = ${libroCafeId}`,
     'aislamiento de public.correcciones_propina').toHaveLength(0);
-  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'respuestas_propina_fudo', 'desvios_aceptados', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela', 'tableros_inicio', 'menu_empresa', 'presupuestos_personales', 'propuestas_personales']) {
+  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'respuestas_propina_fudo', 'desvios_aceptados', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela', 'tableros_inicio', 'menu_empresa', 'pares_stock', 'presupuestos_personales', 'propuestas_personales']) {
     expect(await bd`select libro_id from public.${bd(tabla)} where libro_id = ${libroCafeId}`,
       `aislamiento de public.${tabla}`).toHaveLength(0);
   }

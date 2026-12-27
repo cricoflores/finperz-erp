@@ -60,6 +60,18 @@ export {
 const permiso = z.enum(['ver', 'confirmar_propuestas', 'aprobar_cierre']);
 const identificador = z.uuid();
 const cuentaEnLibro = z.object({ libro_id: identificador, cuenta_id: identificador });
+const tipoGasto = z.enum(['mercaderia', 'sueldos', 'administrativo', 'comercial', 'bancario_financiero', 'impuestos']);
+// Obligatorio cuando la cuenta lleva stock: vacío no es cero. En el alta lo exige el comando, que sabe si lo lleva.
+const centavosIniciales = z.string('indicá en centavos lo que ya había al empezar el mes; si no había nada, 0')
+  .regex(/^\d{1,18}$/, 'debe ser un entero en centavos');
+export const comandosCuentasCompra = {
+  crear_cuenta_compra: z.strictObject({
+    libro_id: identificador, nombre: z.string().trim().min(1).max(120), tipo_gasto: tipoGasto,
+    lleva_stock: z.boolean().optional(), stock_inicial: centavosIniciales.optional(),
+  }),
+  llevar_stock_cuenta: z.strictObject({ libro_id: identificador, cuenta_id: identificador, stock_inicial: centavosIniciales }),
+  asignar_tipo_gasto: z.strictObject({ libro_id: identificador, cuenta_id: identificador, tipo_gasto: tipoGasto }),
+};
 const tipoCotizacion = z.string().trim().min(1).max(80).default(tipoCotizacionPredeterminado);
 const pedidoCotizacion = z.strictObject({ sujeto_id: identificador, fecha: z.iso.date(), tipo: tipoCotizacion });
 const solicitudCotizacion = z.discriminatedUnion('origen', [
@@ -674,6 +686,7 @@ const datosComando = {
   desactivar_cuenta: cuentaEnLibro,
   borrar_cuenta: cuentaEnLibro,
   reactivar_cuenta: cuentaEnLibro,
+  ...comandosCuentasCompra,
   guardar_cotizacion_manual: pedidoCotizacion.extend({
     valor_millonesimas: z.string().regex(/^\d{1,19}$/, 'debe ser un entero en millonésimas de hasta 19 dígitos'),
   }),
@@ -1036,7 +1049,10 @@ export function listarCuentas(usuario: ActorOperacion, id: string) {
     return tx.selectFrom('cuentas').select([
       'id', 'libro_id', 'padre_id', 'codigo', 'nombre', 'tipo', 'naturaleza', 'moneda', 'activa', 'imputable',
       'es_base', 'nombre_original', 'subcuentas', 'es_minima', 'tipo_cuenta', 'rol',
-      sql<string | null>`renglon_resultado`.as('renglon_resultado'),
+      sql<string | null>`renglon_resultado`.as('renglon_resultado'), sql<string | null>`tipo_gasto`.as('tipo_gasto'),
+      sql<string | null>`(select p.cuenta_stock_id from public.pares_stock p where p.cuenta_compras_id = cuentas.id)`.as('cuenta_stock_id'),
+      sql<boolean>`coalesce(starts_with(codigo, (select rubro.codigo || '.' from public.cuentas m join public.cuentas rubro on rubro.id = m.padre_id
+        where m.libro_id = ${libroId} and m.rol = 'mercaderias')), false)`.as('solo_stock'),
       sql<boolean>`case when cuentas.moneda is not null and cuentas.moneda <> ${libro.moneda_base}
         then public.bloquea_salida_dolares_efectivo(cuentas.id) else false end`.as('bloquea_salida_dolares'),
     ]).where('libro_id', '=', libroId).orderBy('codigo').execute();
@@ -1048,6 +1064,7 @@ export type CuentaPlanCuentas = {
   tipo: string; naturaleza: 'deudora' | 'acreedora'; moneda: string | null; activa: boolean; imputable: boolean;
   es_base: boolean; nombre_original: string | null; subcuentas: 'rubro' | 'opcional' | 'no' | null;
   es_minima: boolean; rol: string | null; tipo_cuenta: string | null; renglon_resultado: string | null;
+  tipo_gasto: string | null; cuenta_stock_id: string | null;
   proteccion: 'minima' | 'rol' | null;
   saldo_centavos: string; saldo_original_centavos: string;
   en_mapa_cobro: boolean; admite_alta_libre: boolean; admite_alta_por_tipo: boolean; siguiente_codigo: string | null;
@@ -1100,6 +1117,7 @@ export function consultarPlanCuentas(usuario: ActorOperacion, libro: string): Pr
             and not coalesce(r.rubro_socio, false)
             and c.tipo <> 'patrimonio'
             and not (c.imputable and coalesce(s.pesos, 0) <> 0)
+            and not exists (select 1 from public.pares_stock ps where c.id in (ps.cuenta_compras_id, ps.cuenta_stock_id))
           ) as admite_alta_libre
         from public.cuentas c
         left join saldos s on s.cuenta_id = c.id
@@ -1127,6 +1145,8 @@ export function consultarPlanCuentas(usuario: ActorOperacion, libro: string): Pr
             'tipo', c.tipo, 'naturaleza', c.naturaleza, 'moneda', c.moneda, 'activa', c.activa, 'imputable', c.imputable,
             'es_base', c.es_base, 'nombre_original', c.nombre_original, 'subcuentas', c.subcuentas,
             'es_minima', c.es_minima, 'rol', c.rol, 'tipo_cuenta', c.tipo_cuenta, 'renglon_resultado', c.renglon_resultado,
+            'tipo_gasto', c.tipo_gasto,
+            'cuenta_stock_id', (select ps.cuenta_stock_id from public.pares_stock ps where ps.cuenta_compras_id = c.id),
             'proteccion', c.proteccion,
             'saldo_centavos', c.saldo_pesos::text, 'saldo_original_centavos', c.saldo_original::text,
             'en_mapa_cobro', c.en_mapa_cobro, 'admite_alta_libre', c.admite_alta_libre,

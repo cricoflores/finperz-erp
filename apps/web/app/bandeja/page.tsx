@@ -225,7 +225,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   ]);
   const frenan = new Set(propinasFrenan);
   const cuentas = cuentasLibro.filter((c) => c.activa && c.imputable && c.moneda === activo.monedaBase
-    && (activo.propinasActivadas || c.rol !== 'propinas'));
+    && (activo.propinasActivadas || c.rol !== 'propinas') && !c.solo_stock);
   const hayCuentasEnDolares = cuentasLibro.some((c) => c.activa && c.imputable && c.moneda && c.moneda !== activo.monedaBase);
   const filas = bandeja.propuestas;
   const esCuentaDinero = (codigo: string) => /^(1\.1\.01\.|2\.1\.02\.)/.test(codigo);
