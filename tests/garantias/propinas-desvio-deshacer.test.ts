@@ -473,7 +473,7 @@ test('4: la protección de las ventas se abre solo dentro del comando y para ese
     const { libro, principal, complementario } = await principalYComplementario(tx);
     const soltar = (asiento: string) => async (sp: Tx) => {
       await sp`reset role`;
-      await sp`update public.propuestas set asiento_id = null where asiento_id = ${asiento}`;
+      await sp`update public.propuestas set asiento_id = null, cuenta_cobro_resumen_id = null, cuenta_venta_resumen_id = null where asiento_id = ${asiento}`;
     };
     await rechaza(tx, soltar(principal), { constraint_name: 'propuestas_confirmadas_inmutables' });
     await deshacer(tx, complementario, 2);

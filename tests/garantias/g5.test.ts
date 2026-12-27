@@ -228,8 +228,9 @@ beforeAll(async () => {
         ${permisoAgente}, ${dueno.id}, ${dueno.id})`;
     await bd`insert into public.tandas_propinas_mp (libro_id, creada_por, cantidad, total_centavos, huella)
       values (${libroCafeId}, ${dueno.id}, 1, 100, repeat('b', 32))`;
-    await bd`insert into public.correcciones_propina (libro_id, origen, destino, importe_centavos, motivo, corregida_por)
-      values (${libroCafeId}, 'fudo', 'revisar', 100, 'Corrección G5 inventada', ${dueno.id})`;
+    await bd`insert into public.correcciones_propina (libro_id, origen, movimiento_mp_id, destino, importe_centavos, motivo, corregida_por)
+      select ${libroCafeId}, 'mp', id, 'revisar', 100, 'Corrección G5 inventada', ${dueno.id}
+      from public.movimientos_mp where libro_id = ${libroCafeId} and operacion_mp_id = 'MP-G5-1' limit 1`;
     await bd`insert into public.menu_empresa (libro_id, items_ocultos, actualizado_por)
       values (${libroCafeId}, array['cheques-terceros'], ${dueno.id})`;
     const [{ id: sucursalG5 }] = await bd<{ id: string }[]>`
