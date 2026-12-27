@@ -228,4 +228,7 @@ probar_control_ts tests/garantias/controles/pool-451-max-10-sin-idle.patch 'libe
 probar_control_ts tests/garantias/controles/pool-451-sin-prepare-false.patch 'aislamiento: dos personas' 'Ninguna sentencia queda preparada en la sesión.' tests/garantias/pool-conexiones-451.test.ts
 probar_control_ts tests/garantias/controles/pool-451-prepare-segun-la-url.patch 'prepare: false sigue al puerto final' 'Pasar a 6543 desactiva las sentencias preparadas.' packages/db/src/url-motor.test.ts
 probar_control_ts tests/garantias/controles/registro-451-sin-marca-del-pooler.patch 'reconoce el caso real del pooler' "pool_agotado" apps/web/registro-errores.test.ts
+probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-detector-pases.patch '#432 · pase claro' 'gasto' packages/motor/src/mis-finanzas.test.ts
+probar_control_ts tests/garantias/controles/mis-finanzas-chat-sin-guarda-pase-servidor.patch '#432 · guarda de servidor' 'Se esperaba un rechazo del chat.' packages/motor/src/mis-finanzas.test.ts
+probar_control_ts tests/garantias/controles/mis-finanzas-chat-pase-sentido-invertido.patch '#432 · API REST: el pase claro' '3000000' tests/garantias/mis-finanzas-chat-pases.test.ts
 comprobar_arbol_limpio

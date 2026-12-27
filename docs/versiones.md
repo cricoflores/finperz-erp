@@ -4,6 +4,22 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.26 — 26/12/2026
+
+Menos conexiones a la vez.
+
+### Carga de la app
+- La app usa menos conexiones a la vez, para que aparezca menos el cartel de error al cargar.
+
+## 0.0.25 — 26/12/2026
+
+Pases entre cuentas propias en el chat de «Mis finanzas».
+
+### Mis finanzas
+- El chat de «Mis finanzas» propone los pases entre tus cuentas, y vos los confirmás.
+- Si el mensaje es dudoso, te avisa con un texto claro y no arma ninguna propuesta.
+- Los gastos con tarjeta, los pagos de tarjeta, los ingresos y los gastos por transferencia siguen igual.
+
 ## 0.0.24 — 26/12/2026
 
 Propinas: pregunta única, configuración y ocultamiento con propinas desactivadas.
