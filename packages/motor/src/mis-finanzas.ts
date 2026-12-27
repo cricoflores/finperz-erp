@@ -934,6 +934,13 @@ export type TipoPropuestaPersonal =
   | 'prestamo_de_negocio_espejo'
   | 'devolucion_prestamo_de_negocio_espejo';
 
+export type AvisoDevolucionLimitada = Readonly<{
+  /** Lo que la persona titular tiene puesto, con la devolución de esta propuesta pendiente sumada de nuevo. */
+  puestos_centavos: string;
+  /** Lo disponible para devolver en esta propuesta; «0» cuando hoy no se puede pedir devolución. */
+  hasta_centavos: string;
+}>;
+
 export type PropuestaPersonalResumen = Readonly<{
   id: string;
   origen: 'chat' | 'espejo_contador';
@@ -948,7 +955,34 @@ export type PropuestaPersonalResumen = Readonly<{
   operacion_vinculada_id: string | null;
   monto_ganancia_sugerido_centavos: string | null;
   monto_devolucion_sugerido_centavos: string | null;
+  /** Aviso de devolución limitada por apertura negativa; solo para retiros pendientes que lo necesitan. */
+  aviso_devolucion: AvisoDevolucionLimitada | null;
 }>;
+
+/** Aviso de retiro con apertura negativa (#401-B). Lee los importes crudos, sin recortes, y suma la devolución
+ *  de esta propuesta pendiente antes de recortar el disponible del negocio. Coincide con explicar_tope_devolucion. */
+export function evaluarAvisoDevolucionLimitada(datos: {
+  /** Compuerta: `public.inversion_puesta_personal`; `null` si no es titular o la apertura no es negativa. */
+  inversionPuestaCentavos: string | null;
+  capitalAperturaCentavos: string;
+  inversionNegocioCrudoCentavos: string;
+  inversionPersonalSaldoCentavos: string;
+  devolucionPendienteCentavos: string;
+}): AvisoDevolucionLimitada | null {
+  if (datos.inversionPuestaCentavos === null) return null;
+  const crudo = BigInt(datos.inversionNegocioCrudoCentavos);
+  const devolucion = BigInt(datos.devolucionPendienteCentavos);
+  const puestos = crudo - BigInt(datos.capitalAperturaCentavos) + devolucion;
+  if (puestos <= 0n) return null;
+  const negocioConDevolucion = crudo + devolucion;
+  const delNegocio = negocioConDevolucion > 0n ? negocioConDevolucion : 0n;
+  const delPersonal = BigInt(datos.inversionPersonalSaldoCentavos);
+  const menor = delNegocio < delPersonal ? delNegocio : delPersonal;
+  const disponible = menor > 0n ? menor : 0n;
+  return disponible === delNegocio && delNegocio < puestos
+    ? { puestos_centavos: puestos.toString(), hasta_centavos: delNegocio.toString() }
+    : null;
+}
 
 export type OperacionVinculadaComercial = Readonly<{
   id: string;
@@ -1283,7 +1317,8 @@ export async function consultarMisFinanzas(
       };
     });
 
-    const { rows: propuestasRaw } = await sql<PropuestaPersonalResumen>`
+    type PropuestaRaw = Omit<PropuestaPersonalResumen, 'aviso_devolucion'> & { negocio_libro_id: string | null };
+    const { rows: propuestasRaw } = await sql<PropuestaRaw>`
       select
         p.id,
         p.origen,
@@ -1297,7 +1332,8 @@ export async function consultarMisFinanzas(
         cd.nombre as cuenta_destino_nombre,
         p.operacion_vinculada_id,
         case when p.tipo_movimiento = 'retiro_espejo' then ov.monto_ganancia_centavos::text else null end as monto_ganancia_sugerido_centavos,
-        case when p.tipo_movimiento = 'retiro_espejo' then ov.monto_devolucion_centavos::text else null end as monto_devolucion_sugerido_centavos
+        case when p.tipo_movimiento = 'retiro_espejo' then ov.monto_devolucion_centavos::text else null end as monto_devolucion_sugerido_centavos,
+        case when p.tipo_movimiento = 'retiro_espejo' then ov.negocio_libro_id end as negocio_libro_id
       from public.propuestas_personales p
       left join public.cuentas co on co.id = p.cuenta_origen_id
       left join public.cuentas cd on cd.id = p.cuenta_destino_id
@@ -1313,6 +1349,9 @@ export async function consultarMisFinanzas(
       ganancia_disponible_centavos: string;
       inversion_disponible_centavos: string;
       inversion_puesta_centavos: string | null;
+      capital_apertura_centavos: string;
+      inversion_negocio_crudo_centavos: string;
+      inversion_personal_saldo_centavos: string;
     }>`
       select
         s.id as sujeto_id,
@@ -1320,10 +1359,28 @@ export async function consultarMisFinanzas(
         s.nombre,
         coalesce(d.ganancia_disponible, 0)::bigint::text as ganancia_disponible_centavos,
         coalesce(d.inversion_disponible, 0)::bigint::text as inversion_disponible_centavos,
-        public.inversion_puesta_personal(l.id)::text as inversion_puesta_centavos
+        public.inversion_puesta_personal(l.id)::text as inversion_puesta_centavos,
+        coalesce(d.inversion_personal_saldo, 0)::bigint::text as inversion_personal_saldo_centavos,
+        cr.capital_apertura::text as capital_apertura_centavos,
+        (cr.capital_saldo - cr.devoluciones)::text as inversion_negocio_crudo_centavos
       from public.sujetos s
       join public.libros l on l.sujeto_id = s.id and l.plan = 'negocio'
       left join lateral public.disponibles_negocio_personal(l.id) d on true
+      left join lateral (
+        select
+          (select coalesce(sum(r.haber - r.debe), 0)::bigint
+            from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+            where c.libro_id = l.id and c.rol = 'capital') as capital_saldo,
+          (select coalesce(sum(r.haber - r.debe), 0)::bigint
+            from public.asientos a join public.renglones r on r.asiento_id = a.id
+            join public.cuentas c on c.id = r.cuenta_id and c.rol = 'capital'
+            where a.libro_id = l.id and a.tipo in ('apertura', 'complemento_apertura')
+              and not exists (select 1 from public.asientos rev where rev.revierte_a = a.id)) as capital_apertura,
+          (select coalesce(sum(ov.monto_devolucion_centavos), 0)::bigint
+            from public.operaciones_vinculadas ov
+            where ov.negocio_libro_id = l.id and ov.tipo = 'retiro'
+              and not exists (select 1 from public.asientos rev where rev.revierte_a = ov.asiento_negocio_id)) as devoluciones
+      ) cr on true
       where s.clase = 'negocio' and s.tipo = 'persona_humana' and public.es_dueno(s.id)
       order by s.nombre
     `.execute(tx);
@@ -1333,11 +1390,31 @@ export async function consultarMisFinanzas(
       const presPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'prestamos_a_negocios')?.saldo_pesos_centavos ?? '0';
       const deudaPer = cuentas.find((c) => c.negocio_id === n.sujeto_id && c.padre_rol === 'deudas_con_negocios')?.saldo_pesos_centavos ?? '0';
       return {
-        ...n,
+        sujeto_id: n.sujeto_id,
+        libro_id: n.libro_id,
+        nombre: n.nombre,
+        ganancia_disponible_centavos: n.ganancia_disponible_centavos,
+        inversion_disponible_centavos: n.inversion_disponible_centavos,
+        inversion_puesta_centavos: n.inversion_puesta_centavos,
         inversion_personal_centavos: invPer,
         prestamo_a_negocio_centavos: presPer,
         deuda_con_negocio_centavos: deudaPer,
       };
+    });
+
+    const negociosPorLibro = new Map(negociosRaw.map((n) => [n.libro_id, n]));
+    const propuestasPendientes: PropuestaPersonalResumen[] = propuestasRaw.map(({ negocio_libro_id, ...p }) => {
+      const negocio = negocio_libro_id ? negociosPorLibro.get(negocio_libro_id) : undefined;
+      const aviso_devolucion = p.tipo_movimiento === 'retiro_espejo' && negocio && p.monto_devolucion_sugerido_centavos !== null
+        ? evaluarAvisoDevolucionLimitada({
+          inversionPuestaCentavos: negocio.inversion_puesta_centavos,
+          capitalAperturaCentavos: negocio.capital_apertura_centavos,
+          inversionNegocioCrudoCentavos: negocio.inversion_negocio_crudo_centavos,
+          inversionPersonalSaldoCentavos: negocio.inversion_personal_saldo_centavos,
+          devolucionPendienteCentavos: p.monto_devolucion_sugerido_centavos,
+        })
+        : null;
+      return { ...p, aviso_devolucion };
     });
 
     return {
@@ -1353,7 +1430,7 @@ export async function consultarMisFinanzas(
       categorias_gasto: categoriasGasto,
       categorias_ingreso: categoriasIngreso,
       movimientos,
-      propuestas_pendientes: propuestasRaw,
+      propuestas_pendientes: propuestasPendientes,
       negocios_vinculados: negociosVinculados,
     };
   });
