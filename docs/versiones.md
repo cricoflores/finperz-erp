@@ -4,6 +4,15 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.27 — 27/12/2026
+
+Aviso de devolución limitada en «Mis finanzas» (ficha #401, parte B, PR #452).
+
+### Mis finanzas
+- Cuando un retiro pendiente de un negocio que arrancó debiendo más de lo que tenía no cubre todo lo que tenés puesto, «Mis finanzas» te dice cuánto queda puesto y cuánto podés pedir hoy.
+- Si lo que limita es tu inversión en «Mis finanzas», o no queda nada puesto, no se muestra ese aviso y el servidor contesta el rechazo común.
+- Las ganancias van por su camino y la devolución se sigue pudiendo editar.
+
 ## 0.0.26 — 26/12/2026
 
 Menos conexiones a la vez.
