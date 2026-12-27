@@ -1,0 +1,73 @@
+# Maqueta · Cuentas de compras y stock de fin de mes (#459)
+
+Es solo una maqueta estática para aprobar antes de programar: no toca la app, la base, las migraciones ni los permisos. Todos los datos son inventados (Café Ejemplo, noviembre de 2026). Aplica las reglas del Experto Contable y la definición del Arquitecto que están en la ficha.
+
+## Cómo verla
+
+Abrí `index.html` en el navegador. No necesita servidor ni internet. Arranca en el Inicio de la app. Los botones de **Recorrido** llevan a cada estado (`data-ir="0"` a `"18"`); también se abre directo con el hash (`index.html#8`) y en oscuro con `?tema=oscuro#8`. Los botones de la pantalla funcionan: se puede crear Hielo, contar y ver el costo sin usar el Recorrido.
+
+## Estados
+
+Del 1 al 12 son los mínimos de la ficha, con su misma numeración. Del 13 al 18 salen de las reglas del Experto.
+
+| # | Botón | Qué muestra |
+|---|---|---|
+| 0 | **Inicio** | El Inicio, con el aviso de stock sin contar y las dos entradas. |
+| 1 | **Plan de cuentas** | La entrada «Agregar cuenta de compras o gastos» y qué se paga con cada cuenta de egresos. |
+| 2 | **Elegir qué pagás** | «¿Qué estás pagando?» con seis opciones. Indica qué cuentas ya están para comisiones de apps y gastos del banco, y que una heladera va aparte. |
+| 3 | **¿Lleva stock?** | Hielo, con stock y con lo que había al empezar el mes. |
+| 4 | **Resumen con stock** | Las dos cuentas que se van a crear, unidas. |
+| 5 | **Resumen sin stock** | Una sola cuenta: toda la compra va al costo del mes. |
+| 6 | **Gasto sin stock** | Fumigación, en Administrativo: no pregunta por stock. |
+| 7 | **Cuentas creadas** | El plan con Compras - Hielo y Stock - Hielo, y su tipo a la vista. |
+| 8 | **Stock de fin de mes** | Lo que había, lo que se compró y un casillero en pesos por cuenta. Incluye la mercadería general y avisa que falta contar, sin decir que frena el cierre. |
+| 9 | **Costo calculado** | El costo por cuenta y el total de las cuentas con stock, antes de guardar. |
+| 10 | **Conteo que no cierra** | Hielo con $ 75.000,00 cuando no puede quedar más de $ 60.000,00: «Revisá el conteo o faltan compras». |
+| 11 | **Cuenta que ya existe** | Ponerle tipo a Alquiler de depósito, sin mover la cuenta, sus números ni su lugar en el Resultado. |
+| 12 | **Nombre repetido** | «hielo» cuando ya existe Compras - Hielo. |
+| 13 | **Stock guardado** | El costo guardado y cómo corregir el conteo con el mes abierto. |
+| 14 | **Casillero vacío** | Vacío no es cero: si no quedó nada, se escribe 0. |
+| 15 | **Pasar a llevar stock** | Café en grano empieza a llevar stock desde el mes en curso. |
+| 16 | **Había y no se cargó** | Había stock que nunca se registró: se frena y se resuelve a mano. |
+| 17 | **Detalle con stock** | La cuenta de compras y su cuenta de stock. |
+| 18 | **Solo lectura** | El plan sin la entrada para crear. |
+
+## Datos inventados
+
+| Cuenta | Había | + Compraste | − Quedó | = Costo |
+|---|---:|---:|---:|---:|
+| Mercaderías e insumos | $ 390.000,00 | $ 1.200.000,00 | $ 350.000,00 | $ 1.240.000,00 |
+| Leche | $ 0,00 | $ 80.000,00 | $ 10.000,00 | $ 70.000,00 |
+| Hielo | $ 10.000,00 | $ 50.000,00 | $ 5.000,00 | $ 55.000,00 |
+| **Total** | **$ 400.000,00** | **$ 1.330.000,00** | **$ 365.000,00** | **$ 1.365.000,00** |
+
+- Mercaderías e insumos arranca en $ 400.000,00. Al crear Hielo, $ 10.000,00 pasan de ahí a Stock - Hielo: el total no cambia.
+- El ajuste es solo quedó menos había: $ 365.000,00 − $ 400.000,00 = − $ 35.000,00. El costo pasa de $ 1.330.000,00 (las compras) a $ 1.365.000,00.
+- Para poder seguir el recorrido, cualquier cuenta con stock creada a mano recibe $ 50.000,00 de compras del mes, y Café en grano recibe $ 300.000,00 al pasar a llevar stock.
+
+## Cómo se comprobó
+
+Abierta en Chromium a 1280 y 390 px, en claro y oscuro: los 19 estados sin desborde horizontal, errores de consola, pedidos de red ni ids repetidos, y con contraste de texto de 4,5:1 o más dentro del contenido. Se miraron las capturas. También se hizo con botones el recorrido completo: crear Hielo, casillero vacío, conteo de más, final de $ 14.000,00 (costo $ 46.000,00), final de $ 5.000,00 (costo $ 55.000,00) y guardar. Con teclado se probó elegir el tipo y seguir. `node --check` y `git diff --check` sin errores.
+
+No se probó en Firefox, Safari, un teléfono real ni con lector de pantalla. No se corrieron las pruebas de la app porque solo cambia documentación.
+
+## Dudas de criterio
+
+Las cuentas nuevas de Comercial se dibujaron en 5.3, con el renglón «Comercialización» del Resultado, y las de Bancario y financiero en 5.5, con «Intereses y costos financieros».
+
+1. **¿En pesos o por cantidad?** Está dibujado en pesos, un casillero por cuenta, como recomendó el Experto.
+2. **¿Se puede cerrar el mes sin contar el stock?** La maqueta avisa que falta contar y que, mientras tanto, el costo es solo lo comprado. No promete que el cierre se frene.
+
+Ya resueltas en la revisión:
+
+- **Gastos extraordinarios (5.7.01)** queda «Sin clasificar»: ya tiene su renglón en el Resultado.
+- **Descartables y envases (5.1.02)** puede llevar stock, como las demás cuentas de 5.1.
+- **«Compras - Hielo»** se llama así también sin stock, para poder sumarlo después sin renombrar. Una cuenta que ya existe, como Café en grano, conserva su nombre.
+- **El stock de fin de mes** va dentro de Cierre del mes, con un acceso desde el Inicio.
+- **Comisiones de apps y gastos del banco** no llevan cuenta nueva: se usan 5.3.05 y 5.3.06, que van a otro renglón del Resultado.
+
+El importe con IVA o sin IVA, según el negocio sea monotributista o responsable inscripto, se valida con la norma antes de programar. La pantalla es la misma.
+
+## Fuentes
+
+Las fuentes locales de `fuentes/` son las mismas de las otras maquetas (SIL OFL 1.1; ver `fuentes/LEEME.txt`).
