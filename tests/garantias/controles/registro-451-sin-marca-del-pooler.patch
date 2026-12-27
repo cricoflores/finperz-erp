@@ -1,0 +1,12 @@
+diff --git a/apps/web/registro-errores.ts b/apps/web/registro-errores.ts
+--- a/apps/web/registro-errores.ts
++++ b/apps/web/registro-errores.ts
+@@ -38,7 +38,7 @@
+     return { categoria: 'auth_fallo', codigo };
+   }
+   // El pooler de Supabase avisa el tope con XX000, que es genérico: solo cuenta junto con su marca.
+-  if (alguno((e) => e.codigo === '53300' || (e.codigo === 'XX000' && e.mensaje.includes('EMAXCONNSESSION')))) {
++  if (alguno((e) => e.codigo === '53300')) {
+     return { categoria: 'pool_agotado', codigo };
+   }
+   if (alguno((e) => CODIGOS_CONEXION.has(e.codigo))) return { categoria: 'timeout_conexion', codigo };

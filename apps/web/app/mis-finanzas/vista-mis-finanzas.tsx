@@ -388,6 +388,9 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
           <p className="ayuda">
             El chat de «Mis finanzas» trabaja solo en pesos: si mencionás dólares o una cuenta en dólares, te avisa y no arma ninguna propuesta.
           </p>
+          <p className="ayuda">
+            Si escribís un pase entre tus cuentas en pesos, te propone la transferencia para que la confirmes.
+          </p>
           <form className="formulario" action={enviarChat} aria-busy={pendChat}>
             <input type="hidden" name="libro_id" value={libroId} />
             <input type="hidden" name="clave" value={claveChat} />
@@ -467,8 +470,14 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
                 <div>
                   <strong>{prop.texto_original}</strong>
                   <p className="ayuda">
-                    {prop.cuenta_destino_nombre ? `${prop.cuenta_destino_nombre}` : 'A definir'}
-                    {prop.cuenta_origen_nombre ? ` · ${prop.cuenta_origen_nombre}` : ''}
+                    {prop.tipo_movimiento === 'transferencia' ? (
+                      `Pase entre cuentas: ${prop.cuenta_origen_nombre ?? 'A definir'} → ${prop.cuenta_destino_nombre ?? 'A definir'}`
+                    ) : (
+                      <>
+                        {prop.cuenta_destino_nombre ? `${prop.cuenta_destino_nombre}` : 'A definir'}
+                        {prop.cuenta_origen_nombre ? ` · ${prop.cuenta_origen_nombre}` : ''}
+                      </>
+                    )}
                     {' · '}
                     {formatearCentavos(prop.monto_centavos)}
                   </p>

@@ -47,6 +47,7 @@ function obtenerConexion() {
     const { href, opciones } = opcionesConexionMotor(
       process.env.FINPERZ_DATABASE_URL,
       process.env.FINPERZ_SUPABASE_URL,
+      process.env.FINPERZ_DATABASE_PUERTO,
     );
     conexion = new Kysely<Modelo>({
       dialect: new PostgresJSDialect({ postgres: postgres(href, opciones) }),

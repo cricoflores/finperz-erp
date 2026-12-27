@@ -7,8 +7,24 @@ const HOST_DIRECTO_SUPABASE = /^db\.([a-z0-9]{20})\.supabase\.co$/;
 
 export type OpcionesConexionMotor = Readonly<{
   href: string;
-  opciones: Readonly<{ max: 10; connect_timeout: 3; ssl?: 'require' }>;
+  opciones: Readonly<{
+    max: number;
+    connect_timeout: number;
+    idle_timeout?: number;
+    max_lifetime?: number;
+    ssl?: 'require';
+    prepare?: false;
+  }>;
 }>;
+
+const PUERTO_TRANSACTION_POOLER = '6543';
+const PUERTOS_POOLER = new Set(['5432', PUERTO_TRANSACTION_POOLER]);
+
+// El pooler de Supabase reparte pocas plazas entre todas las instancias de la app: cada una pide
+// pocas y las suelta apenas quedan ociosas (tiempos en segundos).
+const OPCIONES_REMOTAS = {
+  max: 3, idle_timeout: 10, connect_timeout: 10, max_lifetime: 300, ssl: 'require',
+} as const;
 
 function esHostLocal(hostname: string): boolean {
   return HOSTS_LOCALES.has(hostname);
@@ -44,7 +60,8 @@ function validarProyectoSupabase(proyectoId: string, supabaseUrl: string | undef
   }
 }
 
-export function validarUrlMotor(valor: string | undefined, supabaseUrl?: string): URL {
+/** `puerto` (FINPERZ_DATABASE_PUERTO) reemplaza el de la URL, solo en el pooler de Supabase; en local se ignora. */
+export function validarUrlMotor(valor: string | undefined, supabaseUrl?: string, puerto?: string): URL {
   if (!valor) {
     throw new Error('Falta FINPERZ_DATABASE_URL.');
   }
@@ -59,6 +76,10 @@ export function validarUrlMotor(valor: string | undefined, supabaseUrl?: string)
     throw new Error('FINPERZ_DATABASE_URL no admite parámetros ni fragmentos.');
   }
 
+  if (puerto && !PUERTOS_POOLER.has(puerto)) {
+    throw new Error('FINPERZ_DATABASE_PUERTO solo admite 5432 o 6543.');
+  }
+
   if (url.username === 'finperz_motor') {
     if (esHostLocal(url.hostname)) {
       return url;
@@ -67,7 +88,7 @@ export function validarUrlMotor(valor: string | undefined, supabaseUrl?: string)
     if (!coincidenciaDirecta) {
       throw new Error('La conexión directa remota solo se permite con host db.<id>.supabase.co.');
     }
-    if (url.port !== '5432') {
+    if (url.port !== '5432' || puerto === PUERTO_TRANSACTION_POOLER) {
       throw new Error('La conexión directa a Supabase requiere puerto 5432.');
     }
     if (url.pathname !== '/postgres') {
@@ -79,21 +100,24 @@ export function validarUrlMotor(valor: string | undefined, supabaseUrl?: string)
 
   const coincidencia = USUARIO_POOLER.exec(url.username);
   if (!coincidencia) {
-    throw new Error('FINPERZ_DATABASE_URL requiere el rol finperz_motor o el usuario del Session pooler finperz_motor.<id>.');
+    throw new Error('FINPERZ_DATABASE_URL requiere el rol finperz_motor o el usuario del pooler finperz_motor.<id>.');
   }
 
   const proyectoId = coincidencia[1];
 
   if (!HOST_POOLER_SUPABASE.test(url.hostname)) {
-    throw new Error('El usuario del Session pooler solo se permite con host *.pooler.supabase.com.');
+    throw new Error('El usuario del pooler solo se permite con host *.pooler.supabase.com.');
   }
 
-  if (url.port !== '5432') {
-    throw new Error('El Session pooler requiere puerto 5432.');
+  if (puerto) {
+    url.port = puerto;
+  }
+  if (!PUERTOS_POOLER.has(url.port)) {
+    throw new Error('El pooler de Supabase requiere puerto 5432 (Session) o 6543 (Transaction).');
   }
 
   if (url.pathname !== '/postgres') {
-    throw new Error('El Session pooler requiere la base /postgres.');
+    throw new Error('El pooler de Supabase requiere la base /postgres.');
   }
 
   validarProyectoSupabase(proyectoId, supabaseUrl);
@@ -101,12 +125,16 @@ export function validarUrlMotor(valor: string | undefined, supabaseUrl?: string)
   return url;
 }
 
-export function opcionesConexionMotor(valor: string | undefined, supabaseUrl?: string): OpcionesConexionMotor {
-  const url = validarUrlMotor(valor, supabaseUrl);
+export function opcionesConexionMotor(
+  valor: string | undefined, supabaseUrl?: string, puerto?: string,
+): OpcionesConexionMotor {
+  const url = validarUrlMotor(valor, supabaseUrl, puerto);
+  if (esHostLocal(url.hostname)) {
+    return { href: url.href, opciones: { max: 10, connect_timeout: 3 } };
+  }
+  // En modo transacción cada consulta puede caer en otra sesión de la base: ahí no sirven las sentencias preparadas.
   return {
     href: url.href,
-    opciones: esHostLocal(url.hostname)
-      ? { max: 10, connect_timeout: 3 }
-      : { max: 10, connect_timeout: 3, ssl: 'require' },
+    opciones: url.port === PUERTO_TRANSACTION_POOLER ? { ...OPCIONES_REMOTAS, prepare: false } : OPCIONES_REMOTAS,
   };
 }
