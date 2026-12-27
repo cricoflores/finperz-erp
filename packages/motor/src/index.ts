@@ -61,11 +61,13 @@ const permiso = z.enum(['ver', 'confirmar_propuestas', 'aprobar_cierre']);
 const identificador = z.uuid();
 const cuentaEnLibro = z.object({ libro_id: identificador, cuenta_id: identificador });
 const tipoGasto = z.enum(['mercaderia', 'sueldos', 'administrativo', 'comercial', 'bancario_financiero', 'impuestos']);
-const centavosIniciales = z.string().regex(/^\d{1,18}$/, 'debe ser un entero en centavos').optional();
+// Obligatorio cuando la cuenta lleva stock: vacío no es cero. En el alta lo exige el comando, que sabe si lo lleva.
+const centavosIniciales = z.string('indicá en centavos lo que ya había al empezar el mes; si no había nada, 0')
+  .regex(/^\d{1,18}$/, 'debe ser un entero en centavos');
 export const comandosCuentasCompra = {
   crear_cuenta_compra: z.strictObject({
     libro_id: identificador, nombre: z.string().trim().min(1).max(120), tipo_gasto: tipoGasto,
-    lleva_stock: z.boolean().optional(), stock_inicial: centavosIniciales,
+    lleva_stock: z.boolean().optional(), stock_inicial: centavosIniciales.optional(),
   }),
   llevar_stock_cuenta: z.strictObject({ libro_id: identificador, cuenta_id: identificador, stock_inicial: centavosIniciales }),
   asignar_tipo_gasto: z.strictObject({ libro_id: identificador, cuenta_id: identificador, tipo_gasto: tipoGasto }),
@@ -1049,7 +1051,8 @@ export function listarCuentas(usuario: ActorOperacion, id: string) {
       'es_base', 'nombre_original', 'subcuentas', 'es_minima', 'tipo_cuenta', 'rol',
       sql<string | null>`renglon_resultado`.as('renglon_resultado'), sql<string | null>`tipo_gasto`.as('tipo_gasto'),
       sql<string | null>`(select p.cuenta_stock_id from public.pares_stock p where p.cuenta_compras_id = cuentas.id)`.as('cuenta_stock_id'),
-      sql<boolean>`rol is null and exists (select 1 from public.pares_stock p where p.cuenta_stock_id = cuentas.id)`.as('solo_stock'),
+      sql<boolean>`coalesce(starts_with(codigo, (select rubro.codigo || '.' from public.cuentas m join public.cuentas rubro on rubro.id = m.padre_id
+        where m.libro_id = ${libroId} and m.rol = 'mercaderias')), false)`.as('solo_stock'),
       sql<boolean>`case when cuentas.moneda is not null and cuentas.moneda <> ${libro.moneda_base}
         then public.bloquea_salida_dolares_efectivo(cuentas.id) else false end`.as('bloquea_salida_dolares'),
     ]).where('libro_id', '=', libroId).orderBy('codigo').execute();

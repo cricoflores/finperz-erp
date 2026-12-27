@@ -227,7 +227,7 @@ test('Cristian corrige propuestas y enseña reglas; la importación siguiente la
 
   const reglaVenta = await conEstado(corregirComo(dueno, venta.id, '4.1.01', 'Venta Salón'), 200);
   expect(reglaVenta).toEqual({ id: venta.id, regla_id: expect.any(String) });
-  await conEstado(corregirComo(dueno, compra.id, '1.1.06.01', 'insumos'), 200);
+  await conEstado(corregirComo(dueno, compra.id, '5.1.01', 'insumos'), 200);
   await conEstado(corregirComo(dueno, porConcepto(marzo, 'Comisión tarjeta').id, '5.3.05'), 200);
 
   const abril = await conEstado(importarComo(dueno, csv([
@@ -241,7 +241,7 @@ test('Cristian corrige propuestas y enseña reglas; la importación siguiente la
     concepto, contrapartida_codigo, regla_patron, regla_aprobada_por,
   ])).toEqual([
     ['Venta salón mañana', '4.1.01', 'venta salón', dueno.id],
-    ['Compra insumos almacén', '1.1.06.01', 'insumos', dueno.id],
+    ['Compra insumos almacén', '5.1.01', 'insumos', dueno.id],
     ['Pago alquiler local', null, null, null],
   ]);
   await conPostgres(async (bd) => {

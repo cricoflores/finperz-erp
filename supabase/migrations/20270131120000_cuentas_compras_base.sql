@@ -25,6 +25,7 @@ update finperz_privado.plan_base set tipo_gasto = case
     when codigo in ('5.3.06', '5.5.01', '5.5.02', '5.5.04') then 'bancario_financiero'
     when codigo ~ '^5\.3\.' and codigo <> '5.3.08' then 'administrativo' end
   where plan = 'negocio' and tipo = 'egreso';
+update finperz_privado.plan_base set subcuentas = 'no' where plan = 'negocio' and rol = 'mercaderias'; -- Lleva stock: no se divide.
 update public.cuentas c set tipo_gasto = pb.tipo_gasto
   from finperz_privado.plan_base pb, public.libros l
   where l.id = c.libro_id and l.plan = 'negocio' and pb.plan = 'negocio' and pb.tipo_gasto is not null and c.tipo = 'egreso'
@@ -102,55 +103,94 @@ $$;
 create trigger cuentas_tipo_gasto before insert on public.cuentas
   for each row execute function finperz_privado.tipo_gasto_cuenta_nueva();
 
--- 4. Desactivar una punta mira las dos. La propia ya la revisa verificar_saldo_al_desactivar.
-create function finperz_privado.verificar_par_al_desactivar() returns trigger
+-- 4. Las dos puntas de un par se desactivan y se reactivan juntas. Cada una pasa por sus controles de siempre: saldo,
+-- movimientos en meses abiertos, pendientes y reglas. Si una no puede, no cambia ninguna.
+create function finperz_privado.acompanar_par_stock() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare v_par public.pares_stock;
+declare v_otra uuid;
 begin
-  if not old.activa or new.activa then return new; end if;
-  select * into v_par from public.pares_stock where new.id in (cuenta_compras_id, cuenta_stock_id);
-  if not found then return new; end if;
-  perform 1 from public.cuentas where id in (v_par.cuenta_compras_id, v_par.cuenta_stock_id) order by id for update;
-  if (select coalesce(sum(debe) - sum(haber), 0) from public.renglones where cuenta_id = v_par.cuenta_stock_id) <> 0
-    or exists (select 1 from public.renglones r join public.asientos a on a.id = r.asiento_id
-      where r.cuenta_id = v_par.cuenta_compras_id and not exists (select 1 from public.periodos p
-        where p.libro_id = new.libro_id and p.mes = date_trunc('month', a.fecha)::date and p.aprobado_por is not null))
-    or exists (select 1 from public.propuestas p where p.libro_id = new.libro_id and p.estado = 'pendiente' and not p.descartada
-      and p.contrapartida_id in (v_par.cuenta_compras_id, v_par.cuenta_stock_id))
-    or exists (select 1 from public.reglas r where r.libro_id = new.libro_id and r.activa
-      and r.contrapartida_id in (v_par.cuenta_compras_id, v_par.cuenta_stock_id)) then
-    raise sqlstate 'FZ409' using constraint = 'pares_stock_en_uso',
-      message = 'Esta cuenta y su par de compras o stock todavía tienen saldo, movimientos en meses abiertos o pendientes. Resolvelos antes de desactivarla.';
+  update public.cuentas c set activa = new.activa from public.pares_stock p
+    where new.id in (p.cuenta_compras_id, p.cuenta_stock_id) and c.id in (p.cuenta_compras_id, p.cuenta_stock_id)
+      and c.id <> new.id and c.activa <> new.activa returning c.id into v_otra;
+  if v_otra is not null then
+    perform finperz_privado.auditar((select sujeto_id from public.libros where id = new.libro_id),
+      case when new.activa then 'reactivar_cuenta' else 'desactivar_cuenta' end,
+      jsonb_build_object('libro_id', new.libro_id, 'cuenta_id', v_otra, 'por_su_par', new.id));
   end if;
-  return new;
+  return null;
 end;
 $$;
-create trigger cuentas_saldo_par_stock before update of activa on public.cuentas
-  for each row execute function finperz_privado.verificar_par_al_desactivar();
+create trigger cuentas_acompanar_par after update of activa on public.cuentas
+  for each row when (new.activa <> old.activa) execute function finperz_privado.acompanar_par_stock();
 
--- 5. Un gasto va a su cuenta de compras, nunca a «Stock - X». Mercaderías e insumos (con rol) sigue como hasta hoy.
+-- Los comandos que cambian una cuenta toman las dos filas del par en orden, antes que la propia.
+create function finperz_privado.bloquear_par_stock(p_cuenta uuid) returns void
+language sql set search_path = '' as $$
+  select 1 from public.cuentas c where c.id in (select unnest(array[p.cuenta_compras_id, p.cuenta_stock_id])
+    from public.pares_stock p where p_cuenta in (p.cuenta_compras_id, p.cuenta_stock_id)) order by c.id for update;
+$$;
+
+-- 5. Un gasto va a su cuenta de compras, nunca a una de stock, tenga par o no. Son las que cuelgan del rubro de Mercaderías.
+create function finperz_privado.es_cuenta_stock(p_cuenta uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.cuentas c
+    join public.cuentas m on m.libro_id = c.libro_id and m.rol = 'mercaderias' join public.cuentas rubro on rubro.id = m.padre_id
+    where c.id = p_cuenta and starts_with(c.codigo, rubro.codigo || '.'));
+$$;
+create or replace function finperz_privado.cuenta_para_propuestas(p_libro public.libros, p_cuenta uuid) returns boolean
+language sql stable set search_path = '' as $$
+  select exists (
+    select 1 from public.cuentas c
+    where c.id = p_cuenta and c.libro_id = p_libro.id and c.imputable and c.activa and c.moneda = p_libro.moneda_base
+  ) and not finperz_privado.es_cuenta_stock(p_cuenta);
+$$;
 create function finperz_privado.rechazar_destino_stock() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if exists (select 1 from public.pares_stock p join public.cuentas c on c.id = p.cuenta_stock_id
-    where p.cuenta_stock_id = new.contrapartida_id and c.rol is null) then
-    raise sqlstate 'FZ409' using constraint = 'cuenta_stock_no_es_destino',
-      message = 'Es una cuenta de stock: el gasto se carga en su cuenta de compras.';
+  if not finperz_privado.es_cuenta_stock(new.contrapartida_id) then return new; end if;
+  -- Una regla vieja no voltea la importación entera: el renglón queda pendiente y sin cuenta.
+  if tg_table_name = 'propuestas' and tg_op = 'INSERT' then
+    if new.regla_id is not null then
+      new.contrapartida_id := null; new.regla_id := null;
+      return new;
+    end if;
   end if;
-  return new;
+  raise sqlstate 'FZ409' using constraint = 'cuenta_stock_no_es_destino',
+    message = 'Es una cuenta de stock: el gasto se carga en su cuenta de compras.';
 end;
 $$;
-create trigger propuestas_destino_stock before insert or update of contrapartida_id on public.propuestas
+create trigger propuestas_destino_stock before insert on public.propuestas
   for each row execute function finperz_privado.rechazar_destino_stock();
-create trigger reglas_destino_stock before insert or update of contrapartida_id on public.reglas
-  for each row execute function finperz_privado.rechazar_destino_stock();
+-- También al confirmar: un pendiente viejo no llega al asiento por otro camino.
+create trigger propuestas_destino_stock_cambio before update on public.propuestas for each row
+  when (new.contrapartida_id is distinct from old.contrapartida_id or (old.asiento_id is null and new.asiento_id is not null))
+  execute function finperz_privado.rechazar_destino_stock();
+create trigger reglas_destino_stock before insert or update on public.reglas
+  for each row when (new.activa) execute function finperz_privado.rechazar_destino_stock();
+
+-- Reglas activas y pendientes que hoy apuntan a stock: a la cuenta de compras general. Si no puede recibirlos, la regla se
+-- apaga y el pendiente queda sin cuenta. Lo confirmado no se toca. Las dos protecciones se apagan solo dentro de este paso.
+alter table public.reglas disable trigger reglas_aprobadas_inmutables;
+alter table public.propuestas disable trigger propuestas_dimensiones_validas;
+with destino as (
+  select l.id as libro_id, (select c.id from public.cuentas c
+    where c.libro_id = l.id and c.rol = 'cmv' and finperz_privado.cuenta_para_propuestas(l, c.id)) as compras_id from public.libros l
+), reglas_movidas as (
+  update public.reglas r set contrapartida_id = coalesce(d.compras_id, r.contrapartida_id), activa = d.compras_id is not null
+    from destino d where d.libro_id = r.libro_id and r.activa and finperz_privado.es_cuenta_stock(r.contrapartida_id)
+    returning r.id, r.activa
+)
+update public.propuestas p set contrapartida_id = d.compras_id, regla_id = (select m.id from reglas_movidas m where m.id = p.regla_id and m.activa)
+  from destino d where d.libro_id = p.libro_id and p.asiento_id is null and not p.descartada and finperz_privado.es_cuenta_stock(p.contrapartida_id);
+alter table public.propuestas enable trigger propuestas_dimensiones_validas;
+alter table public.reglas enable trigger reglas_aprobadas_inmutables;
 
 -- 6. Comandos. Toman primero el libro, igual que las demás altas.
 create function finperz_privado.libro_para_compras(p_libro uuid) returns public.libros
 language plpgsql set search_path = '' as $$
 declare v_libro public.libros;
 begin
-  select * into v_libro from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver') for no key update;
+  select * into v_libro from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver') for update;
   if not found then raise no_data_found; end if;
   if not public.es_dueno(v_libro.sujeto_id) then raise insufficient_privilege; end if;
   if v_libro.plan <> 'negocio' then
@@ -189,19 +229,23 @@ declare
   v_fecha date := greatest(date_trunc('month', finperz_privado.hoy_en_argentina())::date, p_libro.fecha_arranque);
   v_inicial bigint; v_habia numeric; v_hay numeric; v_stock jsonb; v_asiento jsonb; v_actor record;
 begin
-  if coalesce(p_inicial, '0') !~ '^[0-9]{1,18}$' then
-    raise sqlstate 'FZ400' using message = 'stock_inicial: indicá el importe en centavos, sin signo.';
+  if p_inicial is null or p_inicial !~ '^[0-9]{1,18}$' then
+    raise sqlstate 'FZ400' using message = 'stock_inicial: indicá en centavos lo que ya había al empezar el mes. Si no había nada, poné 0.';
   end if;
-  v_inicial := coalesce(p_inicial, '0')::bigint;
+  v_inicial := p_inicial::bigint;
   perform finperz_privado.exigir_periodo_abierto(p_libro.id, v_fecha);
   v_stock := finperz_privado.crear_cuenta(v_general.padre_id, 'Stock - ' || finperz_privado.nombre_sin_prefijo(p_nombre), 'ARS');
   insert into public.pares_stock (libro_id, cuenta_compras_id, cuenta_stock_id) values (p_libro.id, p_compras, (v_stock->>'id')::uuid);
   if v_inicial > 0 then
-    -- Había: lo anterior al mes y la apertura, menos lo que ya salió ese día. Tampoco puede superar lo que queda hoy.
-    select coalesce(sum(r.debe) filter (where a.fecha < v_fecha or (a.fecha = v_fecha and a.tipo in ('apertura', 'complemento_apertura'))), 0)
-        - coalesce(sum(r.haber) filter (where a.fecha <= v_fecha), 0), coalesce(sum(r.debe) - sum(r.haber), 0)
+    -- Había: lo anterior al mes y la apertura, menos lo que ya salió ese día. Un asiento revertido y su reversa no cuentan,
+    -- sea cual sea la fecha de la reversa. Tampoco puede superar lo que queda hoy.
+    select coalesce(sum(r.debe) filter (where a.vigente and (a.fecha < v_fecha or (a.fecha = v_fecha and a.tipo in ('apertura', 'complemento_apertura')))), 0)
+        - coalesce(sum(r.haber) filter (where a.vigente and a.fecha <= v_fecha), 0), coalesce(sum(r.debe) - sum(r.haber), 0)
       into v_habia, v_hay
-      from public.renglones r join public.asientos a on a.id = r.asiento_id where r.cuenta_id = v_general.id;
+      from public.renglones r join lateral (select x.fecha, x.tipo, x.revierte_a is null
+          and not exists (select 1 from public.asientos rev where rev.revierte_a = x.id) as vigente
+        from public.asientos x where x.id = r.asiento_id) a on true
+      where r.cuenta_id = v_general.id;
     if v_inicial > least(v_habia, v_hay) then
       raise sqlstate 'FZ409' using constraint = 'stock_inicial_supera_saldo',
         message = format('No puede ser más que lo que había en %s al empezar el mes.', v_general.nombre);
@@ -263,7 +307,7 @@ begin
   perform 1 from public.cuentas where libro_id = v_libro.id and id in ((p_datos->>'cuenta_id')::uuid, v_padre_stock) order by id for update;
   select * into v_cuenta from public.cuentas where id = (p_datos->>'cuenta_id')::uuid and libro_id = v_libro.id;
   if not found then raise no_data_found; end if;
-  if v_cuenta.tipo_gasto is distinct from 'mercaderia' or not v_cuenta.activa then
+  if v_cuenta.tipo_gasto is distinct from 'mercaderia' or not v_cuenta.activa or not v_cuenta.imputable then
     raise sqlstate 'FZ409' using constraint = 'stock_solo_mercaderia', message = 'Solo una cuenta activa de mercadería puede llevar stock.';
   end if;
   if exists (select 1 from public.pares_stock where cuenta_compras_id = v_cuenta.id) then
@@ -300,21 +344,51 @@ begin
 end;
 $$;
 
+-- 7. Agregados a funciones que ya existen, cada uno junto a un texto que tiene que estar una sola vez.
 do $parche$
 declare
-  v_def text := pg_get_functiondef('public.ejecutar_comando(uuid,text,jsonb)'::regprocedure);
-  v_ancla text := $q$    when 'reactivar_cuenta' then$q$;
-  v_funcion regprocedure;
+  v_def text; v_firma text; v_ancla text; v_agregado text; v_funcion regprocedure;
 begin
-  if length(v_def) - length(replace(v_def, v_ancla, '')) <> length(v_ancla) then
-    raise exception '#465: ejecutar_comando no tiene el texto esperado';
-  end if;
-  execute replace(v_def, v_ancla, $q$    when 'crear_cuenta_compra' then respuesta := finperz_privado.crear_cuenta_compra(p_datos);
+  for v_firma, v_ancla, v_agregado in values
+    ('public.ejecutar_comando(uuid,text,jsonb)', $q$    when 'reactivar_cuenta' then$q$,
+$q$    when 'crear_cuenta_compra' then respuesta := finperz_privado.crear_cuenta_compra(p_datos);
     when 'llevar_stock_cuenta' then respuesta := finperz_privado.llevar_stock_cuenta(p_datos);
     when 'asignar_tipo_gasto' then respuesta := finperz_privado.asignar_tipo_gasto(p_datos);
-$q$ || v_ancla);
+$q$),
+    -- Repetir una clave devuelve lo guardado solo si la persona sigue siendo dueña.
+    ('public.ejecutar_comando(uuid,text,jsonb)', $q$    return query select v_pedido.respuesta, true;$q$,
+$q$    if p_operacion in ('crear_cuenta_compra', 'llevar_stock_cuenta', 'asignar_tipo_gasto') then
+      perform finperz_privado.libro_para_compras((p_datos->>'libro_id')::uuid);
+    end if;
+$q$),
+    ('finperz_privado.modificar_cuenta(uuid,uuid,boolean)', $q$  select * into v_cuenta from public.cuentas where id = p_cuenta$q$,
+      $q$  perform finperz_privado.bloquear_par_stock(p_cuenta);
+$q$),
+    ('finperz_privado.modificar_cuenta(uuid,uuid,boolean)', $q$  if p_borrar then
+    delete$q$, $q$  if p_borrar and exists (select 1 from public.pares_stock where p_cuenta in (cuenta_compras_id, cuenta_stock_id)) then
+    raise sqlstate 'FZ409' using constraint = 'pares_stock_no_se_borra',
+      message = 'Esta cuenta lleva stock y no se borra. Podés desactivarla junto con su par.';
+  end if;
+$q$),
+    ('finperz_privado.reactivar_cuenta(uuid,uuid)', $q$  select * into v_cuenta from public.cuentas where id = p_cuenta$q$,
+      $q$  perform finperz_privado.bloquear_par_stock(p_cuenta);
+$q$),
+    ('finperz_privado.corregir_propuesta(uuid,uuid,text,uuid,bigint,boolean,uuid,uuid,text)',
+      $q$  if not finperz_privado.cuenta_para_propuestas(v_libro, p_cuenta) then$q$, $q$  if finperz_privado.es_cuenta_stock(p_cuenta) then
+    raise sqlstate 'FZ409' using constraint = 'cuenta_stock_no_es_destino',
+      message = 'Es una cuenta de stock: el gasto se carga en su cuenta de compras.';
+  end if;
+$q$)
+  loop
+    v_def := pg_get_functiondef(v_firma::regprocedure);
+    if length(v_def) - length(replace(v_def, v_ancla, '')) <> length(v_ancla) then
+      raise exception '#465: % no tiene el texto esperado', v_firma;
+    end if;
+    execute replace(v_def, v_ancla, v_agregado || v_ancla);
+  end loop;
   for v_funcion in select p.oid from pg_proc p where p.pronamespace = 'finperz_privado'::regnamespace and p.proname in (
-    'verificar_par_stock', 'unir_par_general', 'tipo_gasto_cuenta_nueva', 'verificar_par_al_desactivar', 'rechazar_destino_stock',
+    'verificar_par_stock', 'unir_par_general', 'tipo_gasto_cuenta_nueva', 'acompanar_par_stock', 'bloquear_par_stock', 'es_cuenta_stock',
+    'rechazar_destino_stock',
     'libro_para_compras', 'nombre_sin_prefijo', 'exigir_nombre_libre', 'abrir_stock', 'crear_cuenta_compra', 'llevar_stock_cuenta', 'asignar_tipo_gasto')
   loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role, finperz_motor, finperz_mcp', v_funcion);

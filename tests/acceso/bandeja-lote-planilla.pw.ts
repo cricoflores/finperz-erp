@@ -421,6 +421,7 @@ test('Lote importado · asignaciones de otro lote o de otro libro se rechazan si
   const boton = lote.getByRole('button', { name: 'Confirmar 1 con cuenta', exact: true });
   const asignaciones = lote.locator('input[name="asignaciones"]');
 
+  await expect(boton).toBeEnabled(); // Recién ahí la pantalla terminó de cargar.
   await asignaciones.evaluate((el, valor) => { (el as HTMLInputElement).value = valor; },
     JSON.stringify([{ id: deB.id, cuenta: banco.id }]));
   await boton.click();
@@ -431,6 +432,7 @@ test('Lote importado · asignaciones de otro lote o de otro libro se rechazan si
   expect(trasB.find((p) => p.id === deA.id)).toMatchObject({ asiento_id: null });
   expect(await consultar<AsientoApi[]>('/asientos')).toHaveLength(antes.length);
 
+  await expect(boton).toBeEnabled();
   await asignaciones.evaluate((el, valor) => { (el as HTMLInputElement).value = valor; },
     JSON.stringify([{ id: deC.id, cuenta: banco.id }]));
   await boton.click();
