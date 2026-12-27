@@ -9,9 +9,9 @@
 Aviso de devolución limitada en «Mis finanzas» (ficha #401, parte B, PR #452).
 
 ### Mis finanzas
-- Cuando un retiro pendiente de un negocio que arrancó debiendo más de lo que tenía no cubre todo lo que tenés puesto, «Mis finanzas» te dice cuánto queda puesto y cuánto podés pedir hoy.
-- Si lo que limita es tu inversión en «Mis finanzas», o no queda nada puesto, no se muestra ese aviso y el servidor contesta el rechazo común.
-- Las ganancias van por su camino y la devolución se sigue pudiendo editar.
+- Si un negocio arrancó debiendo más de lo que tenía, «Mis finanzas» te avisa en el retiro pendiente cuánto te queda puesto y hasta cuánto podés pedir hoy como devolución.
+- Ese límite no impide retirar ganancias, y podés corregir la devolución antes de confirmar.
+- Si lo que limita es tu inversión en «Mis finanzas», ese aviso no aparece: si pedís de más, se rechaza y se explica como siempre.
 
 ## 0.0.26 — 26/12/2026
 
