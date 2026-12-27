@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.27';
+export const VERSION_ACTUAL = '0.0.28';
 
 export type VersionConCambios = {
   version: string;
@@ -11,6 +11,14 @@ export type VersionConCambios = {
 export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
   {
     version: VERSION_ACTUAL,
+    fecha: '27/12/2026',
+    cambios: [
+      'Si todavía no estás inscripto en ningún impuesto, podés empezar igual: elegís «Todavía no estoy inscripto», abrís tu libro y registramos compras y ventas por el total.',
+      'Cuando te inscribas, cargás tu CUIT, tu condición y desde cuándo rige. El Inicio te lo recuerda sin frenarte.',
+    ],
+  },
+  {
+    version: '0.0.27',
     fecha: '27/12/2026',
     cambios: [
       'Si un negocio arrancó debiendo más de lo que tenía, «Mis finanzas» te avisa en el retiro pendiente cuánto te queda puesto y hasta cuánto podés pedir hoy como devolución.',
@@ -31,15 +39,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
       'El chat de «Mis finanzas» propone los pases entre tus cuentas, y vos los confirmás.',
       'Si el mensaje es dudoso, te avisa con un texto claro y no arma ninguna propuesta.',
       'Los gastos con tarjeta, los pagos de tarjeta, los ingresos y los gastos por transferencia siguen igual.',
-    ],
-  },
-  {
-    version: '0.0.24',
-    fecha: '26/12/2026',
-    cambios: [
-      'La pregunta «¿Tu negocio maneja propinas?» se responde una sola vez: aparece en el alta y, si queda pendiente, en Inicio para la persona dueña.',
-      'Configuración › Propinas permite activar o desactivar las propinas con confirmación, muestra el estado y el último cambio, y explica qué falta resolver antes de desactivarlas.',
-      'Con las propinas desactivadas se ocultan sus tarjetas y cuentas de los selectores; en el detalle del día de Fudo se muestra una línea con la propina informada, sin frenar la venta.',
     ],
   },
 ];
