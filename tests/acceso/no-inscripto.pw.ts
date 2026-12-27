@@ -55,6 +55,15 @@ async function capturar(page: Page, nombre: string, info: TestInfo) {
 async function capturarDosAnchos(page: Page, nombre: string, info: TestInfo) {
   for (const [ancho, alto] of [[1280, 900], [390, 844]] as const) {
     await page.setViewportSize({ width: ancho, height: alto });
+    const desborde = await page.evaluate(() => {
+      const contenido = document.querySelector('main.contenido');
+      if (!contenido) return false;
+      const margen = contenido.getBoundingClientRect();
+      const tarjetas = [...document.querySelectorAll('main.contenido form .tarjeta')].map((t) => t.getBoundingClientRect());
+      return document.documentElement.scrollWidth > window.innerWidth + 0.5
+        || tarjetas.some((r) => r.left < margen.left - 0.5 || r.right > margen.right + 0.5);
+    });
+    expect(desborde, `${nombre} a ${ancho}: el contenido queda dentro del margen.`).toBe(false);
     await capturar(page, `${nombre}-${ancho}`, info);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
