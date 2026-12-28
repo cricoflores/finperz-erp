@@ -139,7 +139,7 @@ export function ConteoStock({ libro, mes, actual, cerrado, puedeGuardar, anticip
         {avisoLectura}
         {hayErrores > 0
           ? <p className="aviso aviso--alerta" role="alert"><strong>{hayErrores === 1 ? 'Hay un dato para revisar.' : `Hay ${hayErrores} datos para revisar.`}</strong> Miramos cada cuenta por separado. Todavía no se guardó nada.</p>
-          : faltan > 0 && <p className="aviso"><strong>Falta contar el stock de {faltan} {faltan === 1 ? 'cuenta' : 'cuentas'}.</strong> Hasta que lo guardes, el costo de {mesTexto} es solo lo que compraste.</p>}
+          : faltan > 0 && <p className="aviso"><strong>Falta contar el stock de {faltan} {faltan === 1 ? 'cuenta' : 'cuentas'}.</strong> {cerrado ? 'El' : 'Hasta que lo guardes, el'} costo de {faltan === 1 ? 'esa cuenta' : 'esas cuentas'} es solo lo que compraste.</p>}
         {revisar.length > 0 && <p className="aviso"><strong>Para revisar: {revisar.join(', ')}.</strong> Cambiaron las compras o el stock después de contar, o el conteo se hizo antes del último día del mes.{editable && ' Confirmá cuánto quedó y guardá de nuevo.'}</p>}
         {avisoAnticipado}
         <form className="tarjeta" noValidate onSubmit={calcular}>
@@ -186,11 +186,11 @@ export function ConteoStock({ libro, mes, actual, cerrado, puedeGuardar, anticip
   const porRevisar = listo && !alDia(stock);
   const filas = cuentas.map((c) => {
     const quedo = listo ? BigInt(c.contado_centavos ?? '0') : leer(valores[c.cuenta_compras_id]) ?? 0n;
-    return { id: c.cuenta_compras_id, nombre: c.nombre, inicial: BigInt(c.inicial_centavos), compras: BigInt(c.compras_centavos), quedo,
+    return { id: c.cuenta_compras_id, nombre: c.nombre, corrige: !listo && c.contado_centavos !== null, inicial: BigInt(c.inicial_centavos), compras: BigInt(c.compras_centavos), quedo,
       costo: listo && c.costo_centavos !== null ? BigInt(c.costo_centavos) : tope(c) - quedo };
   });
   const suma = (campo: 'inicial' | 'compras' | 'quedo' | 'costo') => filas.reduce((total, f) => total + f[campo], 0n);
-  const total = { id: 'total', nombre: 'Total', inicial: suma('inicial'), compras: suma('compras'), quedo: suma('quedo'), costo: suma('costo') };
+  const total = { id: 'total', nombre: 'Total', corrige: false, inicial: suma('inicial'), compras: suma('compras'), quedo: suma('quedo'), costo: suma('costo') };
   const renglon = (f: typeof total) => (
     <tr key={f.id}><th scope="row">{f.nombre}</th><td data-etiqueta="Había">{pesos(f.inicial)}</td><td data-etiqueta="+ Compraste">{pesos(f.compras)}</td>
       <td data-etiqueta="− Quedó">{pesos(-f.quedo)}</td><td data-etiqueta="= Costo"><strong>{pesos(f.costo)}</strong></td></tr>
@@ -220,7 +220,8 @@ export function ConteoStock({ libro, mes, actual, cerrado, puedeGuardar, anticip
         <h2 id="conteo-cambia">{listo ? 'Qué cambió' : 'Qué cambia al guardar'}</h2>
         <p className="ayuda">Tus compras ya estaban en el costo del mes: no se suman de nuevo. Solo se ajusta la diferencia de stock.</p>
         <ul className="conteo-lista">
-          {filas.map(({ id, nombre, quedo, inicial }) => <li key={id}>{nombre}: {quedo === inicial ? 'quedó lo mismo que al empezar, no cambia nada.'
+          {/* Al corregir ya hay un ajuste guardado: comparar con el inicio del mes no dice qué cambia. */}
+          {filas.map(({ id, nombre, quedo, inicial, costo, corrige }) => <li key={id}>{nombre}: {corrige ? <>el costo del mes queda en {pesos(costo)}.</> : quedo === inicial ? 'quedó lo mismo que al empezar, no cambia nada.'
             : <>quedó {pesos(quedo < inicial ? inicial - quedo : quedo - inicial)} {quedo < inicial ? 'menos' : 'más'} que al empezar. El costo {quedo < inicial ? 'sube' : 'baja'} eso.</>}</li>)}
         </ul>
         {listo && editable && <p className="ayuda">¿Contaste mal? Mientras {mesTexto} siga abierto lo podés corregir: se anula este ajuste y se hace uno nuevo.</p>}

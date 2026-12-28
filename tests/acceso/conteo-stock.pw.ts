@@ -57,6 +57,20 @@ const sql = (texto: string) => conPostgres((bd) => bd.begin(async (tx) => {
 const contar = (libro: string, donde: string) => conPostgres(async (bd) =>
   Number((await bd.unsafe(`select count(*) as n from public.${donde} and libro_id = '${libro}'`))[0].n));
 
+// Rompe el control de stock de un solo libro y siempre lo deja como estaba.
+async function conFallaDeStock(libro: string, hacer: () => Promise<void>) {
+  const firma = 'finperz_privado.control_cierre_fudo(uuid,date,text)';
+  const [{ original }] = await conPostgres((bd) => bd.unsafe(`select pg_get_functiondef('${firma}'::regprocedure) as original`)) as unknown as { original: string }[];
+  const roto = original.replace(/\bbegin\b/i, `begin if p_control = 'stock' and p_libro = '${libro}' then raise division_by_zero; end if;`);
+  expect(roto).not.toBe(original);
+  try {
+    await conPostgres((bd) => bd.unsafe(roto));
+    await hacer();
+  } finally {
+    await conPostgres((bd) => bd.unsafe(original));
+  }
+}
+
 const boton = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
 const titulo = (page: Page, name: string) => expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
 const quedo = (page: Page, nombre: string) => page.getByLabel(`Cuánto vale lo que quedó de ${nombre}`, { exact: true });
@@ -92,7 +106,7 @@ for (const [ancho, alto] of [[1280, 900], [390, 844]]) {
     await page.goto(`/?sujeto=${sujeto}&mes=2026-11`);
     const cierre = page.locator('[data-bloque="c_cierre"]');
     await expect(cierre.getByRole('listitem').filter({ hasText: 'Stock por contar' })).toContainText('3');
-    await expect(cierre).toContainText('Hasta que cuentes el stock, el costo de noviembre 2026 es solo lo que compraste.');
+    await expect(cierre).toContainText('Hasta que cuentes el stock, el costo de las cuentas que faltan es solo lo que compraste.');
     await mirar(page, '01-inicio');
     await cierre.getByRole('link', { name: 'Cargar stock de fin de mes' }).click();
     await expect(page).toHaveURL(new RegExp(`/cierre/stock\\?libro=${libro}&mes=2026-11$`));
@@ -123,6 +137,9 @@ for (const [ancho, alto] of [[1280, 900], [390, 844]]) {
       await expect(quedo(page, 'Leche')).toHaveAttribute('aria-invalid', 'true');
       await expect(page.getByRole('alert').filter({ hasText: 'Hay un dato para revisar.' })).toContainText('Todavía no se guardó nada.');
     }
+    await quedo(page, 'Leche').fill('-5');
+    await boton(page, 'Calcular el costo').click();
+    await expect(quedo(page, 'Leche')).toHaveAccessibleDescription('Escribilo en pesos. Ej. 5.000,00.');
     // Más de lo que había y se compró: tampoco pasa.
     await cargar(page, '350.000,00', '', '75.000,00');
     await boton(page, 'Calcular el costo').press('Enter');
@@ -177,6 +194,11 @@ for (const [ancho, alto] of [[1280, 900], [390, 844]]) {
     await quedo(page, 'Leche').fill('0');
     await boton(page, 'Calcular el costo').click();
     await expect(costos(page).getByRole('row', { name: /^Total/ })).toContainText('1.375.000,00');
+    // Leche queda igual que al empezar el mes, pero el costo guardado (70.000) sí cambia.
+    const cambia = page.getByRole('region', { name: 'Qué cambia al guardar' });
+    await expect(cambia).toContainText(/Mercaderías e insumos: el costo del mes queda en \$\s*1\.240\.000,00\..*Leche: el costo del mes queda en \$\s*80\.000,00\./);
+    await expect(cambia).not.toContainText(/no cambia nada|al empezar/);
+    await mirar(page, '13-corregir-previa');
     await boton(page, 'Guardar stock y costo').click();
     await titulo(page, 'Stock guardado');
     await expect(costos(page).getByRole('row', { name: /^Leche/ })).toContainText('80.000,00');
@@ -243,6 +265,19 @@ test('Conteo de stock · cambia mientras contás, avisa en el cierre sin frenarl
   } finally {
     await contexto.close();
   }
+
+  // Si el control de stock falla de verdad, el cierre lo dice y se puede seguir.
+  await conFallaDeStock(libro, async () => {
+    await page.goto(`/cierre?libro=${libro}&mes=2026-11`);
+    await expect(aviso).toContainText('No sabemos si el stock de noviembre está completo');
+    await boton(page, 'Cerrar noviembre').click();
+    await expect(boton(page, 'Aprobar y bloquear noviembre')).toBeVisible({ timeout: 15_000 });
+    await expect(aviso).toContainText('No pudimos revisar si falta contar algo.');
+    await expect(page.getByRole('listitem').filter({ hasText: 'Stock de fin de mes contado' })).toContainText('Sin revisar');
+    await mirar(page, '14-cierre-falla');
+  });
+  // El mes vuelve a quedar sin preparar: lo que sigue empieza de cero.
+  await sql(`delete from public.periodos where libro_id = '${libro}' and mes = '2026-11-01'`);
 
   // El cierre avisa antes de aprobar y deja aprobar igual.
   await page.goto(`/cierre?libro=${libro}&mes=2026-11`);

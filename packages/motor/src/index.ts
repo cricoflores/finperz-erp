@@ -2200,7 +2200,7 @@ export type ControlesCierreFudo = {
 
 const controlCierreFudo = z.enum(['caja', 'ventas', 'bandeja', 'arqueos', 'stock']);
 
-export function consultarControlCierreFudo<C extends keyof ControlesCierreFudo>(
+function leerControlCierreFudo<C extends keyof ControlesCierreFudo>(
   usuario: ActorOperacion, libro: string, mes: string, control: C,
 ) {
   const libroId = validar(identificador, libro, 'libro_id');
@@ -2211,8 +2211,16 @@ export function consultarControlCierreFudo<C extends keyof ControlesCierreFudo>(
       select public.consultar_control_cierre_fudo(${libroId}::uuid, ${`${periodo}-01`}::date, ${nombreControl}) as control
     `.execute(tx);
     return fila.control;
-  }).catch((error: unknown) => traducirErrorDb(error, 'preparar_cierre'));
+  });
 }
+
+export const consultarControlCierreFudo = <C extends keyof ControlesCierreFudo>(usuario: ActorOperacion, libro: string, mes: string, control: C) =>
+  leerControlCierreFudo(usuario, libro, mes, control).catch((error: unknown) => traducirErrorDb(error, 'preparar_cierre'));
+
+// Da null solo si no hay qué avisar: la base todavía no tiene el conteo, o el mes es anterior al inicio del libro. Otro error sigue.
+export const consultarAvisoStock = (usuario: ActorOperacion, libro: string, mes: string) =>
+  leerControlCierreFudo(usuario, libro, mes, 'stock').catch((error: unknown) =>
+    ['22023', '42883', 'FZ400'].includes(String((error as { code?: unknown }).code)) ? null : traducirErrorDb(error, 'preparar_cierre'));
 
 export type StockMes = {
   mes: string;
@@ -4333,9 +4341,9 @@ export async function consultarInicioNegocio(usuario: ActorOperacion, libro: str
   const periodoAnterior = mesAnteriorA(periodo);
   const inicioMes = `${periodo}-01`;
   const inicioMesAnterior = `${periodoAnterior}-01`;
-  // En su propia transacción: si falla, el Inicio sigue sin este dato.
-  const stock = periodo > hoyEnArgentina().slice(0, 7) ? null : await consultarControlCierreFudo(usuario, libroId, periodo, 'stock')
-    .then((control) => ({ falta_contar: control.falta_contar.length, revisar: control.revisar.length }), () => null);
+  // En su propia transacción: si la base todavía no tiene el conteo, el Inicio sigue sin este dato.
+  const control = periodo > hoyEnArgentina().slice(0, 7) ? null : await consultarAvisoStock(usuario, libroId, periodo);
+  const stock = control && { falta_contar: control.falta_contar.length, revisar: control.revisar.length };
 
   return comoUsuario(usuario, async (tx) => {
     const registro = await tx.selectFrom('libros').select(['id', 'moneda_base']).where('id', '=', libroId).executeTakeFirst();

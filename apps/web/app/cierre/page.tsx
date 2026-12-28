@@ -1,4 +1,4 @@
-import { consultarControlCierreFudo, consultarPendientesCierre, consultarPeriodo, consultarPermiso, ErrorOperacion } from '@finperz/motor';
+import { consultarPendientesCierre, consultarPeriodo, consultarPermiso, ErrorOperacion } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
@@ -7,7 +7,7 @@ import { DisposicionLibro } from '../disposicion-libro';
 import { esMesValido, mesArgentinoActual, nombreMes } from '../formato-dinero';
 import { VistaDeSesion } from '../historial';
 import { resolverLibroActivo } from '../libro-actual';
-import { elegirMesCierre } from './acciones';
+import { elegirMesCierre, verificarStock } from './acciones';
 import { ControlesDelMes } from './controles';
 
 export default async function PaginaCierre({ searchParams }: {
@@ -42,8 +42,7 @@ export default async function PaginaCierre({ searchParams }: {
     }),
     puede('aprobar_cierre'),
     puede('confirmar_propuestas'),
-    // Solo avisa: si no se puede consultar, el cierre sigue igual.
-    consultarControlCierreFudo(persona, libroId, mes, 'stock').catch(() => null),
+    verificarStock(libroId, mes),
   ]);
   const factor = puedeAprobar && periodo.estado !== 'cerrado' ? await factorPendiente : undefined;
   const cerrado = periodo.estado === 'cerrado' && 'aprobado_en' in periodo

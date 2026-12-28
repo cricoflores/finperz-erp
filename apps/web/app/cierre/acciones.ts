@@ -1,7 +1,7 @@
 'use server';
 
 import {
-  aprobarCierre, consultarControlCierreFudo, descartarCierrePreparado, ErrorOperacion, prepararCierre,
+  aprobarCierre, consultarAvisoStock, consultarControlCierreFudo, descartarCierrePreparado, ErrorOperacion, prepararCierre,
   type ControlesCierreFudo,
 } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
@@ -29,6 +29,14 @@ export async function elegirMesCierre(datos: FormData) {
 
 export async function verificarControl<C extends keyof ControlesCierreFudo>(libro: string, mes: string, control: C) {
   return conPersona((persona) => consultarControlCierreFudo(persona, libro, mes, control));
+}
+
+// El stock avisa y no frena el cierre: un error real se registra (sin datos de nadie) y se muestra como «fallo».
+export async function verificarStock(libro: string, mes: string) {
+  const respuesta = await conPersona((persona) => consultarAvisoStock(persona, libro, mes)).catch((error: unknown) => {
+    console.error('Cierre: no se pudo revisar el stock.', error instanceof Error && 'code' in error ? error.code : 'desconocido');
+  });
+  return respuesta?.ok ? respuesta.datos : 'fallo';
 }
 
 export async function dejarListoElCierre(libro: string, mes: string, clave: string) {

@@ -393,7 +393,7 @@ export function InicioModular({
                 </li>
               )}
             </ul>
-            {!!stock?.falta_contar && <p className="ayuda">Hasta que cuentes el stock, el costo de {mesTexto} es solo lo que compraste.</p>}
+            {!!stock?.falta_contar && inicio.cierre.estado !== 'cerrado' && <p className="ayuda">Hasta que cuentes el stock, el costo de las cuentas que faltan es solo lo que compraste.</p>}
             <div className="acciones inicio-cierre-acciones">
               {stock && (
                 <Link

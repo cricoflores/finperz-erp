@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { CamposActivos } from '../campos-activos';
 import { formatearCentavos, nombreMes } from '../formato-dinero';
-import { confirmarElCierre, dejarListoElCierre, descartarElCierre, verificarControl } from './acciones';
+import { confirmarElCierre, dejarListoElCierre, descartarElCierre, verificarControl, verificarStock } from './acciones';
 import { claveDeDescarte, type IntentoDescarte } from './descarte';
 
 const controles = [
@@ -62,7 +62,8 @@ function ExplicacionCaja({ caja, libro, mes, moneda }: {
 }
 
 // Avisa qué cuentas quedaron sin contar o por revisar; nunca frena el cierre.
-function CuentasDeStock({ stock }: { stock: ControlesCierreFudo['stock'] }) {
+function CuentasDeStock({ stock }: { stock: ControlesCierreFudo['stock'] | 'fallo' }) {
+  if (stock === 'fallo') return <p>No pudimos revisar si falta contar algo. Probá de nuevo en un rato.</p>;
   return <>
     {stock.falta_contar.length > 0 && <p>Falta contar: {stock.falta_contar.join(', ')}.</p>}
     {stock.revisar.length > 0 && <p>Para revisar: {stock.revisar.join(', ')}.</p>}
@@ -76,7 +77,7 @@ const horaArgentina = new Intl.DateTimeFormat('es-AR', {
 });
 
 export function ControlesDelMes({ libro, mes, moneda, cerrado, stockInicial, pedidoInicial, esDueno, puedePreparar, puedeAprobar, factor, mesAnteriorPendiente, faltaStock }: {
-  libro: string; mes: string; moneda: string; cerrado: CierreBloqueado | null; stockInicial: ControlesCierreFudo['stock'] | null;
+  libro: string; mes: string; moneda: string; cerrado: CierreBloqueado | null; stockInicial: ControlesCierreFudo['stock'] | 'fallo' | null;
   pedidoInicial?: string; esDueno: boolean; puedePreparar: boolean; puedeAprobar: boolean; factor?: string;
   mesAnteriorPendiente: string | null; faltaStock?: string;
 }) {
@@ -117,9 +118,8 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, stockInicial, ped
     setError('');
     let coinciden = true;
     try {
-      // El de stock avisa y no frena: si falla, queda lo último que se sabía.
-      const aviso = await verificarControl(libro, mes, 'stock').catch(() => null);
-      if (aviso?.ok) setStock(aviso.datos);
+      // El de stock avisa y no frena, tampoco si falla.
+      setStock(await verificarStock(libro, mes).catch(() => 'fallo' as const));
       for (const [control] of controles) {
         setCorriendo(control);
         const respuesta = await verificarControl(libro, mes, control);
@@ -207,9 +207,9 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, stockInicial, ped
   const ventas = resultados.ventas;
   const listaCompleta = controles.every(([control]) => resultados[control]);
   const faltan = controles.filter(([control]) => resultados[control]?.estado !== 'ok');
-  const avisoStock = !aprobado && stock?.estado === 'advertencia' && (
+  const avisoStock = !aprobado && (stock === 'fallo' || stock?.estado === 'advertencia') && (
     <section className="aviso" aria-label="Aviso de stock">
-      <strong>El stock de {mesTexto} no está completo</strong>
+      <strong>{stock === 'fallo' ? `No sabemos si el stock de ${mesTexto} está completo` : `El stock de ${mesTexto} no está completo`}</strong>
       <CuentasDeStock stock={stock} />
       <p>Podés cerrar igual, pero el costo de {mesTexto} queda como está hoy.{' '}
         <Link className="enlace" href={`/cierre/stock?${filtros}`}>Revisar el stock</Link></p>
@@ -319,7 +319,7 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, stockInicial, ped
         {stock && (
           <li className="tarjeta">
             <strong>Stock de fin de mes contado</strong>
-            <span role="status">{estadoControl[stock.estado]}</span>
+            <span role="status">{stock === 'fallo' ? 'Sin revisar' : estadoControl[stock.estado]}</span>
             <CuentasDeStock stock={stock} />
             <p><Link className="enlace" href={`/cierre/stock?${filtros}`}>Ver el conteo de stock</Link></p>
           </li>

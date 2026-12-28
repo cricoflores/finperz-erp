@@ -1,11 +1,14 @@
 diff --git a/apps/web/app/cierre/controles.tsx b/apps/web/app/cierre/controles.tsx
 --- a/apps/web/app/cierre/controles.tsx
 +++ b/apps/web/app/cierre/controles.tsx
-@@ -120,6 +120,7 @@
-       // El de stock avisa y no frena: si falla, queda lo último que se sabía.
-       const aviso = await verificarControl(libro, mes, 'stock').catch(() => null);
-       if (aviso?.ok) setStock(aviso.datos);
-+      coinciden &&= !aviso?.ok || aviso.datos.estado === 'ok';
+@@ -119,7 +119,9 @@
+     let coinciden = true;
+     try {
+       // El de stock avisa y no frena, tampoco si falla.
+-      setStock(await verificarStock(libro, mes).catch(() => 'fallo' as const));
++      const aviso = await verificarStock(libro, mes).catch(() => 'fallo' as const);
++      setStock(aviso);
++      coinciden &&= aviso === null || aviso === 'fallo' || aviso.estado === 'ok';
        for (const [control] of controles) {
          setCorriendo(control);
          const respuesta = await verificarControl(libro, mes, control);
