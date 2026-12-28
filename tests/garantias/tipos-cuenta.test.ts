@@ -66,7 +66,7 @@ async function cambiarFuncion(tx: TransaccionPrueba, firma: string, original: st
   await tx.unsafe(definicion.replace(original, nuevo));
 }
 
-test('R1-A4 / R1-A5 · catálogo tipos_cuenta trae los 11 tipos con módulo y los 5 de R1 activos (incluyendo bancos)', async () => {
+test('R1-A4 / R1-A5 · catálogo tipos_cuenta trae los 11 tipos con módulo y los 6 tipos activos (incluyendo Proveedores y bancos)', async () => {
   const { persona, libro } = await libroNuevo();
   await conPostgres(async (bd) => {
     const todos = await bd<{ codigo: string; modulo: string; ronda: string; activo: boolean; requiere_plazo: boolean; admite_par_cobro: boolean }[]>`
@@ -75,10 +75,10 @@ test('R1-A4 / R1-A5 · catálogo tipos_cuenta trae los 11 tipos con módulo y lo
     expect(todos).toHaveLength(11);
     expect(todos.every((t) => t.modulo.trim().length > 0)).toBe(true);
     expect(todos.filter((t) => t.activo).map((t) => t.codigo)).toEqual([
-      'billetera_mp', 'plataforma_delivery', 'pasarela_cobro', 'cc_clientes', 'bancos',
+      'billetera_mp', 'plataforma_delivery', 'pasarela_cobro', 'cc_clientes', 'proveedores', 'bancos',
     ]);
     expect(todos.filter((t) => !t.activo).map((t) => t.codigo)).toEqual([
-      'proveedores', 'tarjetas_credito', 'ecommerce', 'inversiones', 'cheques_cartera', 'cheques_emitidos',
+      'tarjetas_credito', 'ecommerce', 'inversiones', 'cheques_cartera', 'cheques_emitidos',
     ]);
     expect(todos.filter((t) => t.requiere_plazo).map((t) => t.codigo)).toEqual([
       'inversiones', 'cheques_cartera', 'cheques_emitidos',
@@ -102,6 +102,10 @@ test('R1-A4 / R1-A5 · catálogo tipos_cuenta trae los 11 tipos con módulo y lo
     {
       codigo: 'cc_clientes', nombre: 'Cuenta corriente de cliente', modulo: 'Clientes',
       admite_par_cobro: false, siguiente_codigo: '1.1.03.01.050', siguiente_codigo_secundario: null,
+    },
+    {
+      codigo: 'proveedores', nombre: 'Proveedores', modulo: 'Proveedores',
+      admite_par_cobro: false, siguiente_codigo: '2.1.01.01.050', siguiente_codigo_secundario: null,
     },
     {
       codigo: 'bancos', nombre: 'Bancos', modulo: 'Bancos',
@@ -268,18 +272,18 @@ test('R1-A4 · par MP en un solo comando crea las dos cuentas y la billetera, o 
 test('R1-A4 · un tipo inactivo da error por API y por SQL; sin el bloqueo, la prueba se pone en rojo', async () => {
   const { persona, libro } = await libroNuevo();
 
-  for (const tipoInactivo of ['proveedores', 'tarjetas_credito', 'ecommerce', 'inversiones', 'cheques_cartera', 'cheques_emitidos']) {
+  for (const tipoInactivo of ['tarjetas_credito', 'ecommerce', 'inversiones', 'cheques_cartera', 'cheques_emitidos']) {
     const respuesta = await conEstado(altaPorTipo(persona, libro, {
       tipo_cuenta: tipoInactivo, nombre: `Cuenta ${tipoInactivo} inventada`,
     }), 409);
     expect(respuesta.error, tipoInactivo).toContain('no está habilitado');
   }
 
-  // Control negativo en crear_cuenta_por_tipo: si se saltea `if not v_tipo.activo`, el alta de 'proveedores' pasa y la prueba da rojo.
+  // Control negativo en crear_cuenta_por_tipo: si se saltea `if not v_tipo.activo`, el alta de 'tarjetas_credito' pasa y la prueba da rojo.
   const comprobarComando = async (tx: TransaccionPrueba) => {
     await comoUsuarioSQL(tx, persona.id, { actor_tipo: 'persona', canal: 'api' });
     await expect(tx.savepoint((sp) => enSql(sp, 'crear_cuenta', {
-      libro_id: libro, tipo_cuenta: 'proveedores', nombre: 'Proveedor Inactivo Inventado',
+      libro_id: libro, tipo_cuenta: 'tarjetas_credito', nombre: 'Tarjeta Inactiva Inventada',
     })), 'tipo inactivo en comando').rejects.toMatchObject({ code: 'FZ409', constraint_name: 'tipos_cuenta_inactivo' });
   };
   await enTransaccionDePrueba(comprobarComando);
@@ -295,8 +299,8 @@ test('R1-A4 · un tipo inactivo da error por API y por SQL; sin el bloqueo, la p
   const comprobarTrigger = async (tx: TransaccionPrueba) => {
     await expect(tx.savepoint((sp) => sp`
       insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, tipo_cuenta)
-      select ${libro}, id, '2.1.01.01.088', 'Proveedor SQL Directo', 'pasivo', 'acreedora', 'ARS', 'proveedores'
-      from public.cuentas where libro_id = ${libro} and codigo = '2.1.01.01'`), 'tipo inactivo en trigger')
+      select ${libro}, id, '2.1.02.088', 'Tarjeta SQL Directo', 'pasivo', 'acreedora', 'ARS', 'tarjetas_credito'
+      from public.cuentas where libro_id = ${libro} and codigo = '2.1.02'`), 'tipo inactivo en trigger')
       .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cuentas_tipo_inactivo' });
   };
   await enTransaccionDePrueba(comprobarTrigger);
@@ -438,7 +442,8 @@ test('R1-A4 (B1) · alta genérica por padre cerrada en rubros con tipo (activos
   const lista = await conEstado(cuentas(solicitud(persona.token, `/libros/${libro}/cuentas`), contexto(libro)), 200) as { id: string; codigo: string; tipo_cuenta: string | null }[];
   const idPorCodigo = (codigo: string) => lista.find((c) => c.codigo === codigo)!.id;
 
-  // Los rubros compartidos (1.1.01.03 y 1.1.01.06) y los rubros de tipos inactivos (2.1.01.01 y 2.1.02) NO llevan tipo_cuenta.
+  // Los rubros compartidos (1.1.01.03 y 1.1.01.06) y el rubro de tipo inactivo (2.1.02) NO llevan tipo_cuenta;
+  // Proveedores (2.1.01.01) sí lo lleva desde #469.
   await conPostgres(async (bd) => {
     const rubros = await bd<{ codigo: string; tipo_cuenta: string | null }[]>`
       select codigo, tipo_cuenta from public.cuentas
@@ -447,17 +452,18 @@ test('R1-A4 (B1) · alta genérica por padre cerrada en rubros con tipo (activos
     expect(rubros).toEqual([
       { codigo: '1.1.01.03', tipo_cuenta: null },
       { codigo: '1.1.01.06', tipo_cuenta: null },
-      { codigo: '2.1.01.01', tipo_cuenta: null },
+      { codigo: '2.1.01.01', tipo_cuenta: 'proveedores' },
       { codigo: '2.1.02', tipo_cuenta: null },
     ]);
   });
 
-  // 1. Alta genérica por padre (API /cuentas/{id}/subcuentas) cerrada en rubros con tipo R1 (1.1.01.03, 1.1.01.06, 1.1.03.01)
-  //    y en rubros de tipos inactivos (2.1.01.01, 2.1.02).
+  // 1. Alta genérica por padre (API /cuentas/{id}/subcuentas) cerrada en rubros con tipo activo
+  //    (1.1.01.03, 1.1.01.06, 1.1.03.01, 2.1.01.01) y en rubros de tipos inactivos (2.1.02).
   for (const [codigo, nombre] of [
     ['1.1.01.03', 'Banco Inventado Por Padre'],
     ['1.1.01.06', 'App Delivery Inventada Por Padre'],
     ['1.1.03.01', 'Cliente Inventado Por Padre'],
+    ['2.1.01.01', 'Proveedor Inventado Por Padre'],
   ] as const) {
     const padreId = idPorCodigo(codigo);
     const resp = await conEstado(crearSubcuenta(
@@ -468,7 +474,6 @@ test('R1-A4 (B1) · alta genérica por padre cerrada en rubros con tipo (activos
   }
 
   for (const [codigo, nombre] of [
-    ['2.1.01.01', 'Proveedor Inventado Por Padre'],
     ['2.1.02', 'Tarjeta Inventada Por Padre'],
   ] as const) {
     const padreId = idPorCodigo(codigo);
@@ -485,7 +490,7 @@ test('R1-A4 (B1) · alta genérica por padre cerrada en rubros con tipo (activos
     { codigo: '1.1.01.03', nombre: 'Banco Por Padre SQL', constraint: 'cuentas_rubro_exige_tipo' },
     { codigo: '1.1.01.06', nombre: 'Delivery Por Padre SQL', constraint: 'cuentas_rubro_exige_tipo' },
     { codigo: '1.1.03.01', nombre: 'Cliente Por Padre SQL', constraint: 'cuentas_rubro_exige_tipo' },
-    { codigo: '2.1.01.01', nombre: 'Proveedor Por Padre SQL', constraint: 'cuentas_tipo_inactivo' },
+    { codigo: '2.1.01.01', nombre: 'Proveedor Por Padre SQL', constraint: 'cuentas_rubro_exige_tipo' },
   ];
   for (const caso of casosCerrados) {
     const padreId = idPorCodigo(caso.codigo);
@@ -577,7 +582,7 @@ test('R1-A4 (B1-bis) · convertir_en_agrupadora rechaza subcuentas sin tipo en l
     { codigo: '1.1.01.03', nombre: 'Banco Por Agrupadora', constraint: 'cuentas_rubro_exige_tipo', fragmento: 'alta por tipo' },
     { codigo: '1.1.01.06', nombre: 'Delivery Por Agrupadora', constraint: 'cuentas_rubro_exige_tipo', fragmento: 'alta por tipo' },
     { codigo: '1.1.03.01', nombre: 'Cliente Por Agrupadora', constraint: 'cuentas_rubro_exige_tipo', fragmento: 'alta por tipo' },
-    { codigo: '2.1.01.01', nombre: 'Proveedor Por Agrupadora', constraint: 'cuentas_tipo_inactivo', fragmento: 'no está habilitado' },
+    { codigo: '2.1.01.01', nombre: 'Proveedor Por Agrupadora', constraint: 'cuentas_rubro_exige_tipo', fragmento: 'alta por tipo' },
     { codigo: '2.1.02', nombre: 'Tarjeta Por Agrupadora', constraint: 'cuentas_tipo_inactivo', fragmento: 'no está habilitado' },
   ];
 

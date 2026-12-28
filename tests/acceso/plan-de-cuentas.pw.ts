@@ -834,7 +834,9 @@ test('Plan de cuentas · acciones del dueño: renombrar, desactivar, reactivar y
   await page.getByRole('button', { name: '← Volver al plan de cuentas' }).click();
   await page.getByLabel('Buscar', { exact: true }).fill('proveedores');
   await page.getByRole('button', { name: 'Ver detalle de 2.1.01.01 Proveedores' }).click();
-  await expect(page.locator('.plan-detalle-cab').getByRole('link', { name: 'Nueva cuenta por tipo', exact: true })).toHaveCount(0);
+  // #469 habilitó el tipo de cuenta Proveedores: la base 2.1.01.01 ya ofrece alta por tipo.
+  await expect(page.locator('.plan-detalle-cab').getByRole('link', { name: 'Nueva cuenta por tipo', exact: true }))
+    .toHaveAttribute('href', `/configuracion/cuentas/nueva?libro=${libroId}`);
   await expect(page.locator('.plan-detalle-cab').getByRole('button', { name: /Agregar una cuenta|Agregar cuenta/i })).toHaveCount(0);
 });
 

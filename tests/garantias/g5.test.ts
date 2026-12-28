@@ -82,6 +82,10 @@ beforeAll(async () => {
   }), contexto(libroCafeId)), 200);
   const plan = await conEstado(listarCuentas(solicitud(dueno.token, ruta), contexto(libroCafeId)), 200);
   cuentaConMovimientos = plan.find(({ codigo }: { codigo: string }) => codigo === '1.1.01.01').id;
+  // Ficha válida para el aislamiento de RLS, creada por el mismo alta que usan los clientes.
+  await ejecutarComando(await UsuarioAutenticado.desdeToken(dueno.token, 'app'), 'crear_tercero', randomUUID(), {
+    libro_id: libroCafeId, rol: 'cliente', nombre: 'Cliente G5 Inventado',
+  });
   // Caja queda con movimientos y saldo cero: un asiento y su reversa (datos inventados).
   const capital = plan.find(({ codigo }: { codigo: string }) => codigo === '3.1.01').id;
   const movimiento = await conEstado(registrarAsiento(solicitud(dueno.token, `/libros/${libroCafeId}/asientos`, 'POST', {
@@ -408,7 +412,7 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.tandas_propinas_mp').toHaveLength(0);
   expect(await bd`select id from public.correcciones_propina where libro_id = ${libroCafeId}`,
     'aislamiento de public.correcciones_propina').toHaveLength(0);
-  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'respuestas_propina_fudo', 'desvios_aceptados', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela', 'tableros_inicio', 'menu_empresa', 'pares_stock', 'presupuestos_personales', 'propuestas_personales']) {
+  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'respuestas_propina_fudo', 'desvios_aceptados', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela', 'tableros_inicio', 'menu_empresa', 'pares_stock', 'terceros', 'presupuestos_personales', 'propuestas_personales']) {
     expect(await bd`select libro_id from public.${bd(tabla)} where libro_id = ${libroCafeId}`,
       `aislamiento de public.${tabla}`).toHaveLength(0);
   }
@@ -530,25 +534,26 @@ test('el gateway de Supabase no expone datos ni comandos con un token aal2 váli
 test('carga el modelo completo de gastronomía y protege la cuenta con movimientos', async () => {
   const uri = `/libros/${libroCafeId}/cuentas`;
   const consultar = (token = dueno.token) => listarCuentas(solicitud(token, uri), contexto(libroCafeId));
-  const plan: { codigo: string; id: string; nombre: string; activa: boolean }[] = await conEstado(consultar(), 200);
+  const plan: { codigo: string; id: string; nombre: string; activa: boolean; es_base: boolean }[] = await conEstado(consultar(), 200);
   const rubros = ['activo', 'pasivo', 'patrimonio', 'ingreso', 'egreso'];
   const semillaEsperada = await conPostgres((bd) =>
     bd<{ codigo: string; padre: string | null; tipo: string; naturaleza: string; es_iva: boolean; rol: string | null }[]>`
       select codigo, padre, tipo, naturaleza, es_iva, rol from finperz_privado.plan_base
       where plan = 'negocio' and (semilla or rol = 'retiros_titular') order by codigo`);
-  expect(plan.map(({ codigo }) => codigo)).toEqual(semillaEsperada.map(({ codigo }) => codigo));
+  expect(plan.filter(({ es_base }) => es_base).map(({ codigo }) => codigo)).toEqual(semillaEsperada.map(({ codigo }) => codigo));
   const porCodigo = new Map(plan.map((cuenta) => [cuenta.codigo, cuenta]));
   const padresConHijas = new Set(semillaEsperada.map((c) => c.padre).filter(Boolean));
   for (const esperado of semillaEsperada) {
     const cuenta = porCodigo.get(esperado.codigo)!;
     const esHoja = esperado.padre !== null && !padresConHijas.has(esperado.codigo)
       && !['anticipos_utilidades', 'utilidades_a_pagar'].includes(esperado.rol ?? '');
+    const conClienteG5 = esperado.codigo === '1.1.03.01';
     expect(cuenta, esperado.codigo).toMatchObject({
       padre_id: esperado.padre ? porCodigo.get(esperado.padre)?.id : null,
       tipo: esperado.tipo,
-      imputable: esHoja,
+      imputable: conClienteG5 ? false : esHoja,
       // Única excepción del plan base (#370): 1.1.01.02 va en USD; el resto de las hojas exige ARS.
-      moneda: esHoja ? (esperado.codigo === '1.1.01.02' ? 'USD' : 'ARS') : null,
+      moneda: conClienteG5 ? null : esHoja ? (esperado.codigo === '1.1.01.02' ? 'USD' : 'ARS') : null,
       naturaleza: esperado.naturaleza,
       activa: !esperado.es_iva,
     });
@@ -957,6 +962,16 @@ async function comprobarAislamientoMismoCuit(tx: TransaccionPrueba) {
       .toEqual(condicionesEsperadas.sort());
   }
 }
+
+test('los disparadores de terceros quedan activos al terminar G5', async () => {
+  expect(await conPostgres((bd) => bd<{ n: number; apagados: number }[]>`
+    select count(*)::int as n, count(*) filter (where tgenabled <> 'O')::int as apagados
+    from pg_trigger where not tgisinternal and tgname in (
+      'cuentas_crear_tercero', 'cuentas_proteger_tercero', 'cuentas_sincronizar_tercero_activa',
+      'cuentas_sincronizar_tercero_nombre', 'cuentas_tercero_al_desactivar', 'terceros_inmutables_truncate',
+      'terceros_sincronizar_cuenta_activa', 'terceros_sincronizar_cuenta_nombre', 'terceros_verificar_cuenta')`))
+    .toEqual([{ n: 9, apagados: 0 }]);
+});
 
 test.each([
   { tabla: null, efecto: '' },

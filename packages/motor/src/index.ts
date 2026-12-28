@@ -72,6 +72,18 @@ export const comandosCuentasCompra = {
   llevar_stock_cuenta: z.strictObject({ libro_id: identificador, cuenta_id: identificador, stock_inicial: centavosIniciales }),
   asignar_tipo_gasto: z.strictObject({ libro_id: identificador, cuenta_id: identificador, tipo_gasto: tipoGasto }),
 };
+const rolTercero = z.enum(['cliente', 'proveedor']);
+export const comandosTerceros = {
+  crear_tercero: z.strictObject({
+    libro_id: identificador, rol: rolTercero,
+    nombre: z.string().trim().min(1).max(120),
+    cuit: z.string().trim().regex(/^(?:\d{11}|\d{2}-\d{8}-\d)?$/, 'debe tener 11 dígitos, con o sin guiones').optional(),
+    contacto: z.string().trim().max(200).optional(),
+    cuenta_compra_habitual_id: identificador.optional(),
+  }),
+  desactivar_tercero: z.strictObject({ libro_id: identificador, tercero_id: identificador }),
+  reactivar_tercero: z.strictObject({ libro_id: identificador, tercero_id: identificador }),
+};
 const tipoCotizacion = z.string().trim().min(1).max(80).default(tipoCotizacionPredeterminado);
 const pedidoCotizacion = z.strictObject({ sujeto_id: identificador, fecha: z.iso.date(), tipo: tipoCotizacion });
 const solicitudCotizacion = z.discriminatedUnion('origen', [
@@ -444,7 +456,7 @@ const datosComando = {
       nombre: textoCorto(120),
       importe: centavos,
       tipo_cuenta: textoCorto(40).optional(),
-    })).min(1).max(20),
+    })).min(1).max(200),
   }),
   crear_cuenta: z.union([
     z.strictObject({
@@ -691,6 +703,7 @@ const datosComando = {
   borrar_cuenta: cuentaEnLibro,
   reactivar_cuenta: cuentaEnLibro,
   ...comandosCuentasCompra,
+  ...comandosTerceros,
   guardar_cotizacion_manual: pedidoCotizacion.extend({
     valor_millonesimas: z.string().regex(/^\d{1,19}$/, 'debe ser un entero en millonésimas de hasta 19 dígitos'),
   }),
@@ -777,6 +790,10 @@ function traducirErrorDb(
       throw new ErrorOperacion('no_encontrado', 'No se encontró el negocio.');
     }
     if (comando === 'registrar_asiento') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    if (comando === 'crear_tercero') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    if (comando === 'desactivar_tercero' || comando === 'reactivar_tercero') {
+      throw new ErrorOperacion('no_encontrado', 'No se encontró el cliente o proveedor.');
+    }
     if (comando === 'preparar_cierre' || comando === 'descartar_cierre_preparado'
       || comando === 'importar_archivo' || comando === 'importar_creditos_mp'
       || comando === 'importar_fudo' || comando === 'configurar_medio_pago' || comando === 'configurar_billetera_mp'
@@ -1259,6 +1276,111 @@ export function consultarCuenta(usuario: ActorOperacion, libro: string, cuenta: 
     return { ...detalle, subcuentas, admite_subcuentas: subcuentas !== 'no', bloquea_salida_dolares: bloquea };
   });
 }
+
+export type RolTercero = 'cliente' | 'proveedor';
+export type SentidoSaldoTercero = 'debe' | 'le_debemos' | 'saldo_a_favor' | 'al_dia';
+export type TerceroLeido = {
+  id: string; libro_id: string; rol: RolTercero; nombre: string; contacto: string | null; cuit: string | null;
+  cuenta_id: string; cuenta_codigo: string; cuenta_compra_habitual_id: string | null; activa: boolean;
+  saldo_centavos: string; sentido: SentidoSaldoTercero; desde: string | null;
+};
+type FilaTercero = Omit<TerceroLeido, 'sentido' | 'desde'>;
+export type MovimientoTercero = {
+  asiento_id: string; numero: number; fecha: string; orden: number; tipo: string; motivo: string;
+  debe_centavos: string; haber_centavos: string; importe_centavos: string; saldo_centavos: string; sentido: SentidoSaldoTercero;
+};
+export type FichaTercero = TerceroLeido & { movimientos: MovimientoTercero[] };
+export type ListaTerceros = {
+  libro_id: string; rol: RolTercero; total_centavos: string; total_a_favor_centavos: string; personas: TerceroLeido[];
+};
+
+export function sentidoDeSaldoTercero(rol: RolTercero, saldo: bigint): SentidoSaldoTercero {
+  if (saldo === 0n) return 'al_dia';
+  if (rol === 'cliente') return saldo > 0n ? 'debe' : 'saldo_a_favor';
+  return saldo < 0n ? 'le_debemos' : 'saldo_a_favor';
+}
+
+export function desdeDeSaldoTercero(saldoFinal: bigint, movimientos: readonly { fecha: string; delta: bigint }[]): string | null {
+  if (saldoFinal === 0n) return null;
+  let saldo = 0n;
+  let ultimoContrario = -1;
+  for (let i = 0; i < movimientos.length; i += 1) {
+    saldo += movimientos[i].delta;
+    if (saldo === 0n || (saldo > 0n) !== (saldoFinal > 0n)) ultimoContrario = i;
+  }
+  return movimientos[ultimoContrario + 1]?.fecha ?? null;
+}
+
+const sqlTercero = `
+  select t.id::text as id, t.libro_id::text as libro_id, t.rol, t.nombre, t.contacto, t.cuit,
+    t.cuenta_id::text as cuenta_id, c.codigo as cuenta_codigo, t.cuenta_compra_habitual_id::text as cuenta_compra_habitual_id,
+    t.activa, coalesce((select sum(r.debe - r.haber) from public.renglones r where r.cuenta_id = t.cuenta_id), 0)::text as saldo_centavos
+  from public.terceros t join public.cuentas c on c.id = t.cuenta_id`;
+
+export function listarTerceros(usuario: ActorOperacion, libro: string, rol: unknown): Promise<ListaTerceros> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const rolValido = validar(rolTercero, rol, 'rol');
+  return comoUsuario(usuario, async (tx) => {
+    const existe = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!existe) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const { rows: filas } = await sql<FilaTercero & { desde: string | null }>`
+      with base as (select t.id, t.libro_id, t.rol, t.nombre, t.nombre_normalizado, t.contacto, t.cuit,
+          t.cuenta_id, c.codigo as cuenta_codigo, t.cuenta_compra_habitual_id, t.activa
+        from public.terceros t join public.cuentas c on c.id = t.cuenta_id
+        where t.libro_id = ${libroId}::uuid and t.rol = ${rolValido}),
+      saldos as (select b.*, coalesce(sc.saldo, 0) as saldo from base b left join (select r.cuenta_id,
+          sum(r.debe - r.haber) as saldo from public.renglones r join base b on b.cuenta_id = r.cuenta_id
+          group by r.cuenta_id) sc on sc.cuenta_id = b.cuenta_id),
+      mov as (select s.id as tercero_id, row_number() over (partition by s.id order by a.fecha, a.numero, r.orden) as fila,
+          a.fecha::text as fecha, sum(r.debe - r.haber) over (partition by s.id order by a.fecha, a.numero, r.orden
+            rows between unbounded preceding and current row) as corrido, s.saldo as saldo_final
+        from saldos s join public.renglones r on r.cuenta_id = s.cuenta_id
+        join public.asientos a on a.id = r.asiento_id and a.libro_id = s.libro_id where s.saldo <> 0),
+      marcado as (select m.*, max(case when m.corrido = 0 or sign(m.corrido) <> sign(m.saldo_final)
+          then m.fila else 0 end) over (partition by m.tercero_id) as ultimo from mov m)
+      select s.id::text as id, s.libro_id::text as libro_id, s.rol, s.nombre, s.contacto, s.cuit,
+        s.cuenta_id::text as cuenta_id, s.cuenta_codigo, s.cuenta_compra_habitual_id::text as cuenta_compra_habitual_id,
+        s.activa, s.saldo::text as saldo_centavos, d.fecha as desde
+      from saldos s left join marcado d on d.tercero_id = s.id and d.fila = d.ultimo + 1 order by s.nombre_normalizado, s.id
+    `.execute(tx);
+    let total = 0n; let totalFavor = 0n;
+    const personas = filas.map((fila) => {
+      const saldo = BigInt(fila.saldo_centavos); const sentido = sentidoDeSaldoTercero(fila.rol, saldo);
+      const abs = saldo < 0n ? -saldo : saldo;
+      if (sentido === 'debe' || sentido === 'le_debemos') total += abs;
+      if (sentido === 'saldo_a_favor') totalFavor += abs;
+      return { ...fila, sentido };
+    });
+    return { libro_id: libroId, rol: rolValido, total_centavos: total.toString(), total_a_favor_centavos: totalFavor.toString(), personas };
+  });
+}
+
+export async function consultarTercero(usuario: ActorOperacion, libro: string, tercero: string): Promise<FichaTercero> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const terceroId = validar(identificador, tercero, 'tercero_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [fila] } = await sql<FilaTercero>`${sql.raw(sqlTercero)}
+      where t.id = ${terceroId}::uuid and t.libro_id = ${libroId}::uuid`.execute(tx);
+    if (!fila) throw new ErrorOperacion('no_encontrado', 'No se encontró el cliente o proveedor.');
+    const { rows: movimientos } = await sql<Omit<MovimientoTercero, 'saldo_centavos' | 'sentido'>>`
+      select a.id::text as asiento_id, a.numero, a.fecha::text as fecha, r.orden, a.tipo, a.motivo,
+        r.debe::text as debe_centavos, r.haber::text as haber_centavos, (r.debe - r.haber)::text as importe_centavos
+      from public.renglones r join public.asientos a on a.id = r.asiento_id and a.libro_id = ${libroId}::uuid
+      where r.cuenta_id = ${fila.cuenta_id}::uuid order by a.fecha, a.numero, r.orden`.execute(tx);
+    let saldo = 0n;
+    const movs = movimientos.map((mov) => {
+      saldo += BigInt(mov.importe_centavos);
+      return { ...mov, saldo_centavos: saldo.toString(), sentido: sentidoDeSaldoTercero(fila.rol, saldo) };
+    });
+    const saldoFinal = BigInt(fila.saldo_centavos);
+    return {
+      ...fila, sentido: sentidoDeSaldoTercero(fila.rol, saldoFinal),
+      desde: desdeDeSaldoTercero(saldoFinal, movimientos.map((mov) => ({ fecha: mov.fecha, delta: BigInt(mov.importe_centavos) }))),
+      movimientos: movs,
+    };
+  });
+}
+export const fichaTercero = consultarTercero;
 
 export function consultarCotizaciones(usuario: ActorOperacion, id: string, fecha: string | null, tipo: string | null) {
   const pedido = validar(pedidoCotizacion, { sujeto_id: id, fecha: fecha ?? hoyEnArgentina(), tipo: tipo ?? undefined });
