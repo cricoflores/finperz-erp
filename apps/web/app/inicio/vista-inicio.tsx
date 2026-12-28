@@ -235,6 +235,7 @@ export function InicioModular({
   const cierreEnVacias = bloquesVista.find((item) => item.id === 'c_cierre');
   const defCierre = definicionPorId.get('c_cierre');
 
+  const { stock } = inicio.cierre;
   const ventasMes = BigInt(inicio.ventas.total_mes_centavos);
   const resultadoNeto = BigInt(inicio.resultado.resultado_centavos);
   const propinasCobradas = BigInt(inicio.propinas.cobradas_centavos);
@@ -385,8 +386,23 @@ export function InicioModular({
                 <strong>{inicio.cierre.faltantes.length}</strong>
                 <span>Controles pendientes</span>
               </li>
+              {stock && (
+                <li>
+                  <strong>{stock.falta_contar + stock.revisar}</strong>
+                  <span>Stock por contar</span>
+                </li>
+              )}
             </ul>
+            {!!stock?.falta_contar && inicio.cierre.estado !== 'cerrado' && <p className="ayuda">Hasta que cuentes el stock, el costo de las cuentas que faltan es solo lo que compraste.</p>}
             <div className="acciones inicio-cierre-acciones">
+              {stock && (
+                <Link
+                  className="boton boton--secundario boton--chico"
+                  href={`/cierre/stock?${new URLSearchParams({ libro: inicio.libro_id, mes: inicio.mes })}`}
+                >
+                  {stock.falta_contar + stock.revisar > 0 ? 'Cargar stock de fin de mes' : 'Ver stock de fin de mes'}
+                </Link>
+              )}
               <Link
                 className="boton boton--secundario boton--chico"
                 href={`/bandeja?libro=${encodeURIComponent(inicio.libro_id)}&mes=${encodeURIComponent(inicio.mes)}`}

@@ -4,6 +4,19 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.32 — 28/12/2026
+
+La pantalla para contar el stock de fin de mes (ficha #485, parte de #459).
+
+### Stock de fin de mes
+- Cargás cuánto vale la mercadería que quedó en cada cuenta y la app calcula el costo del mes. Lo ves antes de guardar.
+- Lo podés corregir mientras el mes siga abierto: se anula el ajuste anterior y se hace uno nuevo.
+- Si contás antes de que termine el mes, o las compras cambian después de contar, te avisa para que lo revises.
+- Entrás desde Inicio, desde Cierre y desde las cuentas con stock del Plan de cuentas.
+
+### Cierre
+- Te avisa si falta contar alguna cuenta o si hay que revisarla, sin frenarte.
+
 ## 0.0.31 — 28/12/2026
 
 Los ajustes por conteo de stock en el Libro diario (ficha #474, parte de #459). La pantalla para contar viene después.

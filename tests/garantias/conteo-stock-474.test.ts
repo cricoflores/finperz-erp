@@ -9,7 +9,7 @@ import { POST as credencialApi } from '../../apps/web/app/api/v1/sujetos/[id]/cr
 import { operarEnApp } from '../../apps/web/app/operaciones';
 import { conPostgres } from '../../packages/db/test/postgres';
 import {
-  aprobarCierre, consultarControlCierreFudo, consultarResultadoMes, consultarStockMes, ejecutarComando, listarAsientos, UsuarioAutenticado,
+  aprobarCierre, consultarAvisoStock, consultarControlCierreFudo, consultarInicioNegocio, consultarResultadoMes, consultarStockMes, ejecutarComando, listarAsientos, UsuarioAutenticado,
   type ActorOperacion, type StockMes,
 } from '../../packages/motor/src';
 import {
@@ -370,6 +370,42 @@ test('criterio 9: sin conteo el control avisa y el mes se cierra igual, con segu
   await aprobarCierre(actor, randomUUID(), id, { segundo_factor: dueno.segundoFactor() });
   await expect(contar(libro, quedo(cafe))).rejects.toMatchObject({ codigo: 'conflicto' });
   expect(await consultarControlCierreFudo(actor, libro, f.mes, 'stock')).toMatchObject({ estado: 'advertencia' });
+});
+
+test('#485: Inicio y Cierre siguen sin el aviso solo si no hay conteo; un error real no queda tapado', async () => {
+  const { libro } = await crearCafe();
+  const firma = 'finperz_privado.control_cierre_fudo(uuid,date,text)';
+  const [{ original }] = await conPostgres((bd) => bd<{ original: string }[]>`select pg_get_functiondef(${firma}::regprocedure) as original`);
+  const falla = (codigo: string) => conPostgres(async (bd) => {
+    const roto = original.replace(/\bbegin\b/i, `begin if p_control = 'stock' and p_libro = '${libro}' then raise sqlstate '${codigo}'; end if;`);
+    expect(roto).not.toBe(original);
+    await bd.unsafe(roto);
+  });
+  expect(await consultarAvisoStock(actor, libro, f.mes)).toMatchObject({ estado: 'advertencia' });
+  expect((await consultarInicioNegocio(actor, libro, f.mes)).cierre.stock).toEqual({ falta_contar: 3, revisar: 0 });
+  try {
+    // Lo que contesta una base sin la rama del control o sin su función.
+    for (const codigo of ['22023', '42883']) {
+      await falla(codigo);
+      expect(await consultarAvisoStock(actor, libro, f.mes), codigo).toBeNull();
+      expect((await consultarInicioNegocio(actor, libro, f.mes)).cierre.stock, codigo).toBeNull();
+    }
+    for (const codigo of ['22012', '57014', '22003']) {
+      await falla(codigo);
+      const rechazo = codigo === '22003' ? { codigo: 'entrada' } : { code: codigo };
+      await expect(consultarAvisoStock(actor, libro, f.mes), codigo).rejects.toMatchObject(rechazo);
+      await expect(consultarInicioNegocio(actor, libro, f.mes), codigo).rejects.toMatchObject(rechazo);
+    }
+  } finally {
+    await conPostgres((bd) => bd.unsafe(original));
+  }
+  // Antes del inicio del libro no hay qué contar; un libro ajeno sigue siendo un error.
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`;
+    await tx`update public.libros set fecha_arranque = ${f.siguiente1} where id = ${libro}`;
+  }));
+  expect(await consultarAvisoStock(actor, libro, f.mes)).toBeNull();
+  await expect(consultarAvisoStock(actorTercero, libro, f.mes)).rejects.toMatchObject({ codigo: 'no_encontrado' });
 });
 
 test('criterio 9: los controles que frenan son los de siempre (control negativo)', async () => {

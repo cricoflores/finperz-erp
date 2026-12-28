@@ -1,4 +1,5 @@
 import { consultarPendientesCierre, consultarPeriodo, consultarPermiso, ErrorOperacion } from '@finperz/motor';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { authDePantalla, leerPersona } from '../../auth/sesion';
@@ -6,7 +7,7 @@ import { DisposicionLibro } from '../disposicion-libro';
 import { esMesValido, mesArgentinoActual, nombreMes } from '../formato-dinero';
 import { VistaDeSesion } from '../historial';
 import { resolverLibroActivo } from '../libro-actual';
-import { elegirMesCierre } from './acciones';
+import { elegirMesCierre, verificarStock } from './acciones';
 import { ControlesDelMes } from './controles';
 
 export default async function PaginaCierre({ searchParams }: {
@@ -33,7 +34,7 @@ export default async function PaginaCierre({ searchParams }: {
   const factorPendiente = (await authDePantalla()).mfa.listFactors()
     .then((resultado) => resultado.data?.totp[0]?.id)
     .catch(() => undefined);
-  const [periodo, pendientes, puedeAprobar, puedePreparar] = await Promise.all([
+  const [periodo, pendientes, puedeAprobar, puedePreparar, stock] = await Promise.all([
     consultarPeriodo(persona, libroId, mes),
     consultarPendientesCierre(persona, libroId, mes).catch((error: unknown) => {
       if (error instanceof ErrorOperacion && error.codigo === 'entrada') return null;
@@ -41,6 +42,7 @@ export default async function PaginaCierre({ searchParams }: {
     }),
     puede('aprobar_cierre'),
     puede('confirmar_propuestas'),
+    verificarStock(libroId, mes),
   ]);
   const factor = puedeAprobar && periodo.estado !== 'cerrado' ? await factorPendiente : undefined;
   const cerrado = periodo.estado === 'cerrado' && 'aprobado_en' in periodo
@@ -66,11 +68,14 @@ export default async function PaginaCierre({ searchParams }: {
         {pendientes === null ? (
           <p className="aviso">Elegí un mes desde el inicio del libro.</p>
         ) : (
+          <>
+          <p><Link className="enlace" href={`/cierre/stock?${new URLSearchParams({ libro: libroId, mes })}`}>Stock de fin de mes</Link></p>
           <ControlesDelMes key={`${libroId}/${mes}`} libro={libroId} mes={mes} moneda={monedaBase}
-            cerrado={cerrado} pedidoInicial={pedidoInicial} esDueno={activo.esDueno}
+            cerrado={cerrado} stockInicial={stock} pedidoInicial={pedidoInicial} esDueno={activo.esDueno}
             puedePreparar={puedePreparar || puedeAprobar} puedeAprobar={puedeAprobar} factor={factor}
             mesAnteriorPendiente={pendientes.primer_mes_anterior_pendiente}
             faltaStock={'stock_inicial_pendiente' in pendientes ? pendientes.stock_inicial_pendiente : undefined} />
+          </>
         )}
       </VistaDeSesion>
     </DisposicionLibro>
