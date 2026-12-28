@@ -1489,7 +1489,7 @@ export async function listarNegociosPersonalesParaChat(
       union
       select c.nombre
       from public.cuentas c
-      where c.libro_id = ${libroId}::uuid and c.negocio_id is not null
+      where c.libro_id = ${libroId}::uuid and c.negocio_id is not null and c.activa
       order by 1
     `.execute(tx);
     return rows.map((r) => r.nombre);

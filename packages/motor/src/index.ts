@@ -421,6 +421,8 @@ const datosComando = {
   abrir_libro: datosApertura,
   corregir_descalce_espejo: z.strictObject({ libro_id: identificador, huella: z.string().regex(/^[0-9a-f]{64}$/) }),
   adelantar_fecha_arranque: datosAdelantarInicio,
+  // El nombre se compara tal cual: no se recorta.
+  reiniciar_empresa: z.strictObject({ sujeto_id: identificador, nombre: z.string().min(1).max(160), modo: z.literal('todo') }),
   fijar_fecha_arranque: z.strictObject({
     libro_id: identificador, fecha_arranque: z.iso.date(), confirma_condicion_desde_arranque: confirmaCondicion,
   }),
@@ -737,7 +739,7 @@ function traducirErrorDb(
     'descartar_anulacion_consumo_interno_solo_persona', 'ventas_mp_solo_persona', 'movimientos_mp_solo_persona', 'tolerancia_desvio_mp_solo_persona',
     'agentes_gestion_persona', 'permiso_agente_solo_dueno', 'agente_rotar_solo_titular', 'resumen_agente_no_coincide',
     'resumen_agente_otro_sujeto', 'resumen_sin_permiso_agente', 'propuesta_sin_permiso_agente', 'resumen_reversa_solo_persona',
-    'desvio_solo_persona', 'propinas_fudo_solo_persona',
+    'desvio_solo_persona', 'propinas_fudo_solo_persona', 'reinicio_solo_dueno_app', 'reinicio_segundo_factor_reciente',
   ].includes(String(restriccion))) {
     throw new ErrorOperacion('prohibido', mensaje);
   }
@@ -3230,6 +3232,23 @@ export function consultarDescalceEspejo(usuario: ActorOperacion, libro: string) 
       select public.consultar_descalce_espejo(${libroId}::uuid) as descalce`.execute(tx);
     return descalce;
   }).catch((error: unknown) => traducirErrorDb(error, 'corregir_descalce_espejo'));
+}
+
+export type PreviaReinicio = {
+  puede: boolean;
+  motivos: { codigo: 'deshabilitado' | 'mis_finanzas_de_otra_persona' | 'mes_personal_cerrado' | 'carga_a_mano' | 'cuenta_desactivada'; mensaje: string }[];
+  sale_de_la_app: Record<'asientos' | 'importaciones' | 'propuestas_pendientes' | 'meses_cerrados' | 'otras_personas' | 'invitaciones_pendientes' | 'credenciales', number>;
+  mis_finanzas: { asientos_a_revertir: number; propuestas_a_descartar: number };
+};
+
+/** Qué pasaría al empezar de cero. No cambia nada. */
+export function previsualizarReinicioEmpresa(usuario: ActorOperacion, sujeto: string) {
+  const sujetoId = validar(identificador, sujeto, 'sujeto_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [{ previa }] } = await sql<{ previa: PreviaReinicio }>`
+      select public.previsualizar_reinicio_empresa(${sujetoId}::uuid) as previa`.execute(tx);
+    return previa;
+  }).catch((error: unknown) => traducirErrorDb(error, 'reiniciar_empresa'));
 }
 
 function avisoNodoMapaSinCuenta(
