@@ -25,6 +25,7 @@ const etiquetasTipo: Record<string, string> = {
   reversa: 'Reversa',
   reclasificacion: 'Reclasificación',
   complemento_apertura: 'Complemento de apertura',
+  ajuste_stock: 'Ajuste de stock',
 };
 
 const etiquetasCanal: Record<string, string> = {
@@ -45,7 +46,8 @@ function totalHaberAsiento(asiento: AsientoLeido): bigint {
 function esReversible(asiento: AsientoLeido): boolean {
   if (asiento.revertido_por) return false;
   if (asiento.es_apertura_libro) return false;
-  return !['reversa', 'reclasificacion', 'complemento_apertura'].includes(asiento.tipo);
+  // El ajuste de stock se corrige volviendo a contar.
+  return !['reversa', 'reclasificacion', 'complemento_apertura', 'ajuste_stock'].includes(asiento.tipo);
 }
 
 const renglonesResultado = (asiento: AsientoLeido) =>
@@ -237,6 +239,7 @@ export default async function PaginaMovimientos({
                 <option value="reversa">Reversa</option>
                 <option value="reclasificacion">Reclasificación</option>
                 <option value="complemento_apertura">Complemento de apertura</option>
+                <option value="ajuste_stock">Ajuste de stock</option>
               </select>
             </div>
             <div className="campo">
