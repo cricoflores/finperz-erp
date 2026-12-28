@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.33';
+export const VERSION_ACTUAL = '0.0.34';
 
 export type VersionConCambios = {
   version: string;
@@ -11,6 +11,14 @@ export type VersionConCambios = {
 export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
   {
     version: VERSION_ACTUAL,
+    fecha: '28/12/2026',
+    cambios: [
+      'En la Bandeja, los pendientes que tomaron la cuenta de una regla se ven juntos y los confirmás en un solo paso.',
+      'Podés destildar los que no van: quedan pendientes. Los que todavía no se pueden confirmar aparecen aparte, con el motivo.',
+    ],
+  },
+  {
+    version: '0.0.33',
     fecha: '28/12/2026',
     cambios: [
       'Ves quién te debe y a quién le debés: Clientes y Proveedores están en Inicio y en el menú, con total y buscador.',
@@ -31,14 +39,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     cambios: [
       'En el Libro diario, los ajustes por conteo de stock aparecen con su nombre y podés filtrarlos.',
       'Un ajuste de stock no se revierte desde el Libro diario: se corrige volviendo a contar.',
-    ],
-  },
-  {
-    version: '0.0.30',
-    fecha: '27/12/2026',
-    cambios: [
-      'Al enseñar una regla en la Bandeja, ves qué otros pendientes coinciden y elegís si pasan a la misma cuenta.',
-      'Los que cambian siguen sin confirmar, y los que están corregidos a mano no se tocan.',
     ],
   },
 ];

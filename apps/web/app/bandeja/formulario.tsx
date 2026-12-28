@@ -76,7 +76,7 @@ export function RevisionDeCuenta({ cuentas, cuenta, proveedor, comentario, senti
   const [campo, setCampo] = useState<CampoRegla>(comentario ? 'comentario' : 'proveedor');
   const [personaClave, setPersonaClave] = useState('');
   const [clasificacion, setClasificacion] = useState('');
-  const preguntar = usePreguntaRegla();
+  const { preguntar } = usePreguntaRegla();
   const id = useId();
   const personaElegida = personas.find((p) => p.clave === personaClave) ?? null;
   const admitePersona = sentido === 'salida' && personas.length > 0;
@@ -155,7 +155,7 @@ export function RevisionDeCuenta({ cuentas, cuenta, proveedor, comentario, senti
           <FormularioRevision {...formulario} alEnsenar={(campos, pendientes) => {
             const destino = cuentas.find((c) => c.id === campos.get('cuenta'));
             preguntar({
-              libroId: formulario.libroId, pendientes, movimiento: (comentario || proveedor) ?? '',
+              libroId: formulario.libroId, pendientes, contrapartidaId: String(campos.get('cuenta')), movimiento: (comentario || proveedor) ?? '',
               campo: campos.get('campo') as CampoRegla, texto: String(campos.get('texto')).trim(), sentido: sentido ?? 'salida',
               cuenta: destino ? `${destino.codigo} ${destino.nombre}` : 'la cuenta de la regla',
             });

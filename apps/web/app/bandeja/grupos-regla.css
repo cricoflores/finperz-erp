@@ -1,0 +1,63 @@
+/* Tomado de docs/diseno/confirmar-por-regla/estilos.css. */
+.seccion-titulo { margin: var(--space-6) 0 var(--space-2); font-size: 1.125rem; font-weight: 500; line-height: 1.35; }
+.grupos, .grupo-aparte { display: grid; gap: var(--space-3); min-inline-size: 0; }
+.grupo { gap: var(--space-3); min-inline-size: 0; }
+.grupo p, .grupo h3, .grupo h4 { margin: 0; }
+.grupo-cab { display: grid; grid-template-columns: minmax(0, 1fr) auto 7rem; gap: var(--space-1) var(--space-4); align-items: center; }
+.grupo-detalle { display: grid; gap: var(--space-3); min-inline-size: 0; }
+.grupo-cab > div { display: grid; gap: var(--space-1); min-inline-size: 0; }
+.grupo-cab h3 { font-size: 1.125rem; font-weight: 500; line-height: 1.35; }
+.grupo-cab strong { font-weight: 500; }
+.grupo-cifras { justify-items: end; text-align: end; }
+.grupo-cifras .monto { font-size: 1.125rem; white-space: nowrap; }
+.grupo h4 { font-size: 1rem; font-weight: 500; }
+.grupo-aparte { padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra); }
+.grupo-aparte ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.grupo-aparte li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-3); padding-block: var(--space-2); border-block-start: 1px solid var(--line); font-size: .875rem; }
+.grupo-aparte .monto { white-space: nowrap; }
+.grupo-motivo { grid-column: 1 / -1; font-weight: 500; }
+.grupo-tabla { inline-size: 100%; }
+.grupo-tabla td { padding-block: var(--space-1); }
+.grupo-tabla:not(.grupo-tabla--ver) :is(th, td):first-child { inline-size: 44px; padding: 0; }
+.grupo-tabla .grupo-fecha, .grupo-tabla .monto { white-space: nowrap; }
+.grupo-tabla .grupo-texto { overflow-wrap: anywhere; }
+.grupo-nuevo { display: inline-block; margin-inline-start: var(--space-1); padding: 2px 6px; border: 1px solid currentColor; border-radius: var(--radius-pill); font: 500 11px/14px var(--font-mono); white-space: nowrap; }
+.grupo-tabla--ver td { padding-block: var(--space-3); }
+.grupo-tabla tr[data-marcado="false"] :is(td, .monto) { color: var(--ink-muted); }
+.grupo-tilde { display: grid; place-items: center; inline-size: 44px; block-size: 44px; cursor: pointer; }
+.grupo-tilde input { inline-size: 20px; block-size: 20px; margin: 0; accent-color: var(--ink); cursor: pointer; }
+/* Queda a la vista mientras se recorre la lista: la cantidad, el total y el botón van siempre juntos. */
+.grupo-pie {
+  position: sticky; inset-block-end: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-2) var(--space-4); margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding: var(--space-3) var(--space-4);
+  border-block-start: 1px solid var(--line); border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--piedra-raised);
+}
+.grupo-pie > div { min-inline-size: 0; }
+.grupo-pie .monto { white-space: nowrap; }
+.grupo-pie strong { font-weight: 500; }
+
+@media (max-width: 640px) {
+  .grupo-cab { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-2); }
+  .grupo-cifras { grid-template-columns: auto auto; justify-content: space-between; align-items: baseline; justify-items: start; }
+  .grupo-tabla, .grupo-tabla tbody { display: block; }
+  .grupo-tabla thead { display: block; }
+  .grupo-tabla thead tr { display: flex; align-items: center; border-block-end: 1px solid var(--line); }
+  .grupo-tabla th { border: 0; }
+  .grupo-tabla th:nth-child(n + 3) { display: none; }
+  .grupo-tabla th .solo-ancho { display: none; }
+  /* Renglón corto: tilde a la izquierda, comentario e importe arriba, fecha y cuenta de dinero abajo. */
+  .grupo-tabla tbody tr { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: var(--space-2); align-items: center; padding-block: var(--space-1); border-block-end: 1px solid var(--line); }
+  .grupo-tabla tbody td { padding: 0; border: 0; }
+  .grupo-tabla:not(.grupo-tabla--ver) tbody td:first-child { grid-area: 1 / 1 / 3 / 2; }
+  .grupo-tabla tbody .grupo-texto { grid-area: 1 / 2; }
+  .grupo-tabla tbody .tabla-num { grid-area: 1 / 3; }
+  .grupo-tabla tbody .grupo-fecha { grid-area: 2 / 2; }
+  .grupo-tabla tbody .grupo-dinero { grid-area: 2 / 3; text-align: end; }
+  .grupo-tabla tbody :is(.grupo-fecha, .grupo-dinero) { color: var(--ink-muted); font-size: .8125rem; }
+  .grupo-tabla--ver thead { display: none; }
+  .grupo-tabla--ver tbody tr { grid-template-columns: 0 minmax(0, 1fr) auto; column-gap: 0; padding-block: var(--space-2); }
+  .grupo-pie .boton { inline-size: 100%; }
+}
+.grupo-tabla .solo-celular { display: none; }
+@media (max-width: 640px) { .grupo-tabla .solo-celular { display: inline; } }
+.regla-pregunta .monto { white-space: nowrap; }

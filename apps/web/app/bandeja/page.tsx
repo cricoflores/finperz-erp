@@ -1,6 +1,6 @@
 import {
   consultarBandeja, consultarDesvioMp, consultarFrenosFudo, consultarPermiso, consultarPropinasFudoQueFrenan, consultarVentasDiaFudo, ErrorOperacion,
-  listarCuentas, listarMediosPago, listarPersonasParaSalida, listarPropuestas, listarSucursales, listarTurnos,
+  listarCuentas, listarGruposRegla, listarMediosPago, listarPersonasParaSalida, listarPropuestas, listarSucursales, listarTurnos,
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -19,6 +19,7 @@ import {
   BotonRevision, CostoConsumo, ElegirCliente, FormularioRevision, RevisionDeCuenta, type Cuenta, type PersonaBandeja,
 } from './formulario';
 import { rutaDia } from './fudo-textos';
+import { GruposRegla } from './grupos-regla';
 import { PreguntaRegla } from './pregunta-regla';
 import { LoteImportado, type FilaLotePlanilla, type GrupoCuentas } from './lote-planilla';
 import { VistaDia, VistaFrenado, VistaPropinas } from './ventas-fudo';
@@ -207,8 +208,9 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   const fecha = vista === 'dia' && typeof diaPedido === 'string' && esFecha(diaPedido) ? diaPedido : null;
   const vistaFudo = fecha ? 'dia' : vista === 'frenado' || vista === 'propinas' ? vista : null;
   // Las tarjetas y las planillas comparten la misma página acotada a 50 que valida guardarYConfirmarLote.
-  const [bandeja, cuentasLibro, puedeResolver, personasSalida, sucursales, turnos] = await Promise.all([
-    consultarBandeja(persona, activo.libroId, resueltos ? 'confirmada' : 'pendiente', { pagina }),
+  const [bandeja, cuentasLibro, puedeResolver, personasSalida, sucursales, turnos, grupos] = await Promise.all([
+    consultarBandeja(persona, activo.libroId, resueltos ? 'confirmada' : 'pendiente',
+      { pagina, ...(!resueltos && { excluir_grupos_regla: true }) }),
     listarCuentas(persona, activo.libroId),
     consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
       if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
@@ -216,6 +218,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
     }),
     listarPersonasParaSalida(persona, activo.libroId).then((r) => r.personas).catch(() => []),
     listarSucursales(persona, activo.libroId), listarTurnos(persona, activo.libroId),
+    resueltos || vistaFudo ? [] : listarGruposRegla(persona, activo.libroId),
   ]);
   const mes = fecha ? fecha.slice(0, 7) : typeof mesPedido === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(mesPedido) && !mesPedido.startsWith('0000')
     ? mesPedido : (bandeja.ultimo_mes ?? mesArgentino());
@@ -304,6 +307,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
             sucursales={sucursales} turnos={turnos} />
         );
       })}
+      {grupos.length > 0 && (tarjetas.length > 0 || filas.length === 0) && <h2 className="seccion-titulo">De a uno</h2>}
       {paginacion.total_paginas > 1 && <RangoVisible {...paginacion} />}
       <div className="bandeja-listado">
         {tarjetas.map((propuesta) =>
@@ -311,7 +315,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
             personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={propinaFrena(propuesta)}
             propinasActivadas={activo.propinasActivadas} />)}
         {filas.length === 0 && (
-          <p className="tarjeta">{resueltos ? 'Todavía no hay propuestas confirmadas.' : 'No queda nada para revisar.'}</p>
+          <p className="tarjeta">{resueltos ? 'Todavía no hay propuestas confirmadas.' : grupos.length ? 'No queda nada para revisar de a uno.' : 'No queda nada para revisar.'}</p>
         )}
       </div>
       <Paginacion {...paginacion} enlace={(n) => (n > 1 ? `${rutaVista}&pagina=${n}` : rutaVista)} />
@@ -347,7 +351,8 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
           <EstadoFudo key={`${activo.libroId}:${mes}`}>
             {resumenFudo && vistaFudo ? await verFudo(resumenFudo) : resumenFudo ? (
               <BandejaFudo key={`${activo.libroId}:${mes}`} libroId={activo.libroId} mes={mes} nombreMes={nombreMes(mes)}
-                resumenInicial={resumenFudo} puedeResolver={puedeResolver} propinasActivadas={activo.propinasActivadas}>{resto}</BandejaFudo>
+                resumenInicial={resumenFudo} puedeResolver={puedeResolver} propinasActivadas={activo.propinasActivadas}
+                grupos={<GruposRegla libroId={activo.libroId} grupos={grupos} puedeResolver={puedeResolver} />}>{resto}</BandejaFudo>
             ) : resto}
           </EstadoFudo>
         </PreguntaRegla>

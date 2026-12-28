@@ -111,6 +111,9 @@ probar_control bandeja 'Bandeja · (corregir y confirmar|decisiones de consumo i
 probar_control regla-pregunta-perdida '#471 · pregunta, muestra' 'La pregunta sigue aunque la lista se recargue.'
 probar_control regla-afirma-confirmados '#471 · pregunta, muestra' 'El resultado aclara que siguen sin confirmar.'
 probar_control regla-clave-nueva '#471 · ante un error' 'Reintentar con la misma clave devuelve el mismo resultado.'
+probar_control grupo-sin-recarga '#484 · si el grupo cambió' 'Ante un conflicto se ve la lista actualizada.'
+probar_control grupo-duplicado '#484 · enseñar, abrir' 'Un movimiento del grupo no se repite de a uno.'
+probar_control grupo-sin-pospuestos '#484 · con más de 50' 'La segunda tanda se confirma con los mismos pospuestos.'
 probar_control movimientos-mayor-resultado 'R1-D · Movimientos' \
   'El detalle del asiento muestra el nombre de quien confirmó y el correo en el tooltip.' \
   'El asiento confirmado por un exmiembro muestra Exmiembro sin nombre ni correo.' \

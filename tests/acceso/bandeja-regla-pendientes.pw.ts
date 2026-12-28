@@ -145,10 +145,11 @@ test('#471 · pregunta, muestra y aplica a los 12 sin confirmarlos', async ({ pa
   await si(page).dblclick();
 
   await expect(region(page)).toContainText('Cambiaron 12 pendientes a 5.1.01');
-  await expect(region(page), 'El resultado aclara que siguen sin confirmar.').toContainText('Siguen sin confirmar.');
+  await expect(region(page), 'El resultado aclara que siguen sin confirmar.').toContainText('Siguen sin confirmar: revisalos acá abajo.');
   await expect(region(page)).toContainText('Quedaron 2 como estaban, porque están corregidos a mano.');
   await expect(region(page)).toBeFocused();
-  await expect(page.getByRole('article').filter({ hasText: 'Bolsa de hielo 7' })).toContainText('5.1.01');
+  await expect(page.getByRole('region', { name: 'El comentario contiene «hielo»' })).toContainText('Va a 5.1.01');
+  await expect(page.getByRole('article').filter({ hasText: 'Bolsa de hielo 7' }), 'Se ve en su grupo y no de a uno.').toHaveCount(0);
   await capturar(page, info, '3-resultado');
   expect(await n.pendientes(), 'Ninguno quedó confirmado.').toHaveLength(22);
   expect(await n.enCuenta('hielo', '5.1.01')).toBe(12);
@@ -263,7 +264,7 @@ test('#471 · desde un movimiento de caja, con un solo pendiente y su cuenta de 
   await expect(region(page)).not.toContainText('1 pendientes');
   await page.getByRole('button', { name: 'Sí, cambiarlo' }).click();
   await expect(region(page)).toContainText('Cambió 1 pendiente a 5.1.01');
-  await expect(region(page)).toContainText('Sigue sin confirmar.');
+  await expect(region(page)).toContainText('Sigue sin confirmar: revisalo acá abajo.');
 
   await ensenar(page, 'Hielo en rolito', 'hielo', n.cuenta('5.3.02').id);
   await expect(region(page).getByRole('table')).toContainText(`5.1.01 ${n.cuenta('5.1.01').nombre}`);

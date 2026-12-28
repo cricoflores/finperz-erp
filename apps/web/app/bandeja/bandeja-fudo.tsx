@@ -153,9 +153,9 @@ function Resultado({ confirmados, conjunto, restante, onVolver }: {
   );
 }
 
-export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeResolver, propinasActivadas, children }: {
+export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeResolver, propinasActivadas, grupos, children }: {
   libroId: string; mes: string; nombreMes: string; resumenInicial: ResumenBandejaFudo; puedeResolver: boolean;
-  propinasActivadas: boolean; children?: ReactNode;
+  propinasActivadas: boolean; grupos?: ReactNode; children?: ReactNode;
 }) {
   const router = useRouter();
   const [resumen, setResumen] = useState(resumenInicial);
@@ -324,6 +324,7 @@ export function BandejaFudo({ libroId, mes, nombreMes, resumenInicial, puedeReso
   const conjuntoSel = totales?.conjunto;
   return (
     <div className="bandeja-fudo">
+      {grupos}
       <p className="bajada">Ventas de Fudo de {nombreMes}. Un día se confirma entero y genera un solo asiento resumen.</p>
       <div className="bandeja-resumen">
         <section className="tarjeta bandeja-resumen-card" aria-labelledby="bf-listos-titulo">
