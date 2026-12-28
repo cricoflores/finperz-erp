@@ -235,6 +235,8 @@ beforeAll(async () => {
     await bd`insert into public.correcciones_propina (libro_id, origen, movimiento_mp_id, destino, importe_centavos, motivo, corregida_por)
       select ${libroCafeId}, 'mp', id, 'revisar', 100, 'Corrección G5 inventada', ${dueno.id}
       from public.movimientos_mp where libro_id = ${libroCafeId} and operacion_mp_id = 'MP-G5-1' limit 1`;
+    await bd`insert into public.conteos_stock (libro_id, mes, cuenta_compras_id, cuenta_stock_id, inicial, compras, final, registrado_por)
+      select libro_id, '2026-11-01', cuenta_compras_id, cuenta_stock_id, 0, 0, 0, ${dueno.id} from public.pares_stock where libro_id = ${libroCafeId} limit 1`;
     await bd`insert into public.menu_empresa (libro_id, items_ocultos, actualizado_por)
       values (${libroCafeId}, array['cheques-terceros'], ${dueno.id})`;
     const [{ id: sucursalG5 }] = await bd<{ id: string }[]>`
@@ -412,7 +414,7 @@ async function verificarAislamiento(bd: TransaccionPrueba) {
     'aislamiento de public.tandas_propinas_mp').toHaveLength(0);
   expect(await bd`select id from public.correcciones_propina where libro_id = ${libroCafeId}`,
     'aislamiento de public.correcciones_propina').toHaveLength(0);
-  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'respuestas_propina_fudo', 'desvios_aceptados', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela', 'tableros_inicio', 'menu_empresa', 'pares_stock', 'terceros', 'presupuestos_personales', 'propuestas_personales']) {
+  for (const tabla of ['productos', 'costos_producto', 'productos_equivalencias', 'costos_fudo_pendientes', 'respuestas_propina_fudo', 'desvios_aceptados', 'cuentas_qr_ambiguas', 'movimientos_mp', 'arqueos_caja', 'ventas_pasarela', 'tableros_inicio', 'menu_empresa', 'pares_stock', 'conteos_stock', 'terceros', 'presupuestos_personales', 'propuestas_personales']) {
     expect(await bd`select libro_id from public.${bd(tabla)} where libro_id = ${libroCafeId}`,
       `aislamiento de public.${tabla}`).toHaveLength(0);
   }

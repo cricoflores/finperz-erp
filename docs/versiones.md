@@ -4,6 +4,14 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.31 — 28/12/2026
+
+Los ajustes por conteo de stock en el Libro diario (ficha #474, parte de #459). La pantalla para contar viene después.
+
+### Libro diario
+- Los ajustes por conteo de stock aparecen con su nombre y podés filtrarlos.
+- Un ajuste de stock no se revierte desde el Libro diario: se corrige volviendo a contar.
+
 ## 0.0.30 — 27/12/2026
 
 Una regla nueva también para lo que ya está pendiente (ficha #471, parte de #458).
