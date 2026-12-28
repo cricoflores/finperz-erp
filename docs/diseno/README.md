@@ -20,3 +20,4 @@ Antes de cambiar pantallas o código de UI, se muestra qué se va a tocar y Cris
 - [Propinas: activación, grupo de Mercado Pago y corregir una (#386, #387)](propinas/README.md): maqueta estática de 33 estados agrupados en tres recorridos, con datos inventados.
 - [Reglas en la Bandeja y reiniciar la empresa (#458)](reglas-y-reinicio/README.md): recorrido estático de 18 estados para aplicar una regla nueva a los pendientes y para que el dueño reinicie su empresa.
 - [Cuentas de compras: qué estás pagando y si lleva stock (#459)](cuentas-de-compras/README.md): maqueta estática de 18 estados más el Inicio, desde el alta de la cuenta hasta el stock de fin de mes y su costo.
+- [Confirmar juntos los que coinciden con una regla (#481)](confirmar-por-regla/README.md): recorrido estático de 10 estados más el Inicio, desde enseñar la regla hasta confirmar sus pendientes de una sola vez.

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es-AR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Confirmar juntos los que coinciden · finperz</title>
+<link rel="stylesheet" href="estilos.css">
+<script src="maqueta.js" defer></script>
+</head>
+<body>
+
+<header class="maqueta-cab">
+  <p class="maqueta-titulo"><strong>Maqueta · Confirmar juntos los que coinciden</strong> <span>Datos inventados · Ficha #481</span></p>
+  <nav class="maqueta-recorrido" aria-label="Estados de la maqueta">
+    <button type="button" data-ir="0">0 · Inicio</button>
+    <button type="button" data-ir="1">1 · Bandeja</button>
+    <button type="button" data-ir="2">2 · Pregunta</button>
+    <button type="button" data-ir="3">3 · Resultado</button>
+    <button type="button" data-ir="4">4 · Grupo abierto</button>
+    <button type="button" data-ir="5">5 · Dos destildados</button>
+    <button type="button" data-ir="6">6 · Confirmado</button>
+    <button type="button" data-ir="7">7 · No se pueden</button>
+    <button type="button" data-ir="8">8 · Cambió</button>
+    <button type="button" data-ir="9">9 · Error</button>
+    <button type="button" data-ir="10">10 · Solo ver</button>
+  </nav>
+  <p class="maqueta-nota" id="nota" role="status"></p>
+</header>
+
+<div class="marco marco--recorrido">
+  <div class="panel">
+    <header class="cabecera">
+      <span class="marca">finperz</span>
+      <div class="cabecera-cuenta">
+        <button class="boton boton--secundario boton--chico cabecera-finanzas" type="button" data-nota="Mis finanzas">Mis finanzas</button>
+        <button class="boton boton--secundario boton--chico" type="button" data-nota="Salir">Salir</button>
+        <button class="selector-de-tema" type="button" aria-label="Cambiar a modo oscuro">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20.8 14.5A8.9 8.9 0 0 1 9.5 3.2 9 9 0 1 0 20.8 14.5Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="disposicion-libro">
+      <div class="columna-menu">
+        <div class="selector-empresa">
+          <button class="selector-actual" type="button" aria-label="Café Ejemplo, empresa activa" data-nota="Cambiar de empresa">
+            <span class="empresa-distintivo distintivo-tono-2" aria-hidden="true">CE</span>
+            <span class="selector-texto"><strong>Café Ejemplo</strong><small>Empresa activa</small></span>
+            <svg class="selector-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+          </button>
+        </div>
+        <aside class="menu-lateral">
+          <button class="menu-lateral-boton" type="button" aria-expanded="false" aria-controls="menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg><span>Menú</span>
+          </button>
+          <nav id="menu" class="menu-lateral-nav" data-abierto="false" aria-label="Menú del negocio"></nav>
+        </aside>
+      </div>
+
+      <main class="contenido">
+
+        <!-- 0 · Inicio -->
+        <section data-vista="0" aria-labelledby="t-0" hidden>
+          <div class="inicio-modular">
+            <header class="inicio-encabezado">
+              <div>
+                <p class="etiqueta">/ Inicio · Café Ejemplo :</p>
+                <h1 class="titulo" id="t-0" tabindex="-1">Cómo viene diciembre de 2026</h1>
+              </div>
+            </header>
+            <div class="inicio-grid">
+              <section class="tarjeta inicio-bloque inicio-bloque--kpi inicio-bloque--tinta" aria-label="Ventas del mes">
+                <p class="etiqueta">/ Ventas de diciembre de 2026 :</p>
+                <p class="inicio-kpi monto">$ 8.412.300,00</p>
+              </section>
+              <section class="tarjeta inicio-bloque inicio-bloque--kpi" aria-label="Resultado del mes">
+                <p class="etiqueta">/ Resultado de diciembre de 2026 :</p>
+                <p class="inicio-kpi monto">$ 1.106.450,00</p>
+              </section>
+              <section class="tarjeta inicio-bloque inicio-bloque--ancho" aria-label="Cierre del mes">
+                <div class="inicio-cab-bloque"><h2>Cierre de diciembre de 2026</h2><span class="etiqueta">/ Abierto :</span></div>
+                <ul class="inicio-cierre-lista">
+                  <li><strong data-pendientes></strong><span>Propuestas pendientes</span></li>
+                  <li><strong>0</strong><span>Medios sin asignar</span></li>
+                  <li><strong>1</strong><span>Controles pendientes</span></li>
+                </ul>
+                <div class="acciones inicio-cierre-acciones">
+                  <button class="boton boton--secundario boton--chico" type="button" data-ir="1">Ir a la bandeja</button>
+                  <button class="boton boton--secundario boton--chico" type="button" data-nota="Ver resultado">Ver resultado</button>
+                  <button class="boton boton--secundario boton--chico" type="button" data-nota="Ver cierre">Ver cierre</button>
+                </div>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <!-- 1 a 10 · Bandeja. La pregunta (2) tapa el resto, como hoy. -->
+        <section data-vista="1 2 3 4 5 6 7 8 9 10" aria-labelledby="t-1" hidden>
+          <p class="etiqueta">Café Ejemplo</p>
+          <h1 class="titulo" id="t-1" tabindex="-1">Bandeja</h1>
+          <p class="ayuda separado" data-solo="10">Podés ver las propuestas. Para resolverlas necesitás permiso para confirmar.</p>
+
+          <div class="aviso separado" role="status" tabindex="-1" data-solo="3">
+            <p><strong>Cambiaron 48 pendientes a 5.1.01 Costo de mercadería vendida.</strong> Siguen sin confirmar: revisalos acá abajo.</p>
+            <p class="ayuda">Quedaron 2 como estaban, porque están corregidos a mano.</p>
+          </div>
+          <div class="aviso confirmacion-ok separado" role="status" tabindex="-1" data-solo="6" id="resultado"></div>
+
+          <div class="regla-pregunta" role="region" aria-label="Regla y pendientes" data-solo="2">
+            <p class="aviso" role="status">Regla guardada y movimiento confirmado: <strong>Hielo barra, 2 bolsas</strong>.</p>
+            <section class="tarjeta" aria-labelledby="pregunta">
+              <div>
+                <h2 class="tarjeta-titulo" id="pregunta">Hay 48 pendientes que coinciden. ¿Los cambio también?</h2>
+                <p class="ayuda">El comentario contiene «hielo» y son salidas de plata. Pasan a <strong>5.1.01 Costo de mercadería vendida</strong> y siguen sin confirmar: los revisás vos.</p>
+              </div>
+              <table class="tabla-fudo mov-tabla regla-tabla">
+                <caption class="solo-lectura">Pendientes que cambiarían de cuenta</caption>
+                <thead><tr><th scope="col">Fecha</th><th scope="col">Comentario</th><th scope="col">Cuenta de hoy</th><th scope="col" class="tabla-num">Importe</th></tr></thead>
+                <tbody id="muestra"></tbody>
+              </table>
+              <button class="enlace" type="button" id="ver-todos" aria-expanded="false" aria-controls="muestra"></button>
+              <p class="ayuda">Otros 2 también coinciden, pero están corregidos a mano: no se tocan. Los ya confirmados tampoco.</p>
+              <div class="bandeja-botones">
+                <button class="boton boton--tinta" type="button" data-ir="3">Sí, cambiar los 48</button>
+                <button class="boton boton--secundario" type="button" data-nota="No, dejarlos como están">No, dejarlos como están</button>
+              </div>
+            </section>
+          </div>
+
+          <div data-solo="1 3 4 5 6 7 8 9 10">
+            <div class="acciones bandeja-menu">
+              <button class="boton boton--tinta" type="button" aria-current="page">Para revisar (<span data-pendientes></span>)</button>
+              <button class="boton boton--secundario" type="button" data-nota="Ya resueltos">Ya resueltos</button>
+            </div>
+            <h2 class="seccion-titulo" id="t-grupos">Por regla</h2>
+            <div class="grupos" id="grupos" role="group" aria-labelledby="t-grupos"></div>
+            <h2 class="seccion-titulo">De a uno</h2>
+            <div class="bandeja-listado" id="sueltos"></div>
+            <p class="ayuda" id="sueltos-nota"></p>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+</div>
+</body>
+</html>
