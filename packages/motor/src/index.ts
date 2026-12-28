@@ -1409,16 +1409,36 @@ export function listarTerceros(usuario: ActorOperacion, libro: string, rol: unkn
   });
 }
 
-function sinPersonas({ libro_id, rol, total_centavos, total_a_favor_centavos, activos, cuenta_general }: ListaTerceros): Omit<ListaTerceros, 'personas'> {
-  return { libro_id, rol, total_centavos, total_a_favor_centavos, activos, cuenta_general };
-}
+type FilaResumenTerceros = Pick<ListaTerceros, 'rol' | 'total_centavos' | 'total_a_favor_centavos'> & ListaTerceros['activos']
+  & { id: string | null; codigo: string; nombre: string; saldo_centavos: string };
 
-// Transacciones propias: si falta la tabla, Inicio abre igual. Cualquier otro error se propaga.
+// Transacción propia y una sola consulta: si falta la tabla, Inicio abre igual. Cualquier otro error se propaga.
 export async function consultarResumenTercerosInicio(usuario: ActorOperacion, libro: string): Promise<ResumenTercerosInicio | null> {
+  const libroId = validar(identificador, libro, 'libro_id');
   try {
-    const clientes = await listarTerceros(usuario, libro, 'cliente');
-    const proveedores = await listarTerceros(usuario, libro, 'proveedor');
-    return { clientes: sinPersonas(clientes), proveedores: sinPersonas(proveedores) };
+    return await comoUsuario(usuario, async (tx) => {
+      const existe = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+      if (!existe) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+      // «deuda» es positiva cuando el cliente debe o cuando le debemos al proveedor.
+      const { rows } = await sql<FilaResumenTerceros>`
+        with personas as (select t.rol, t.activa, case t.rol when 'cliente' then 1 else -1 end
+            * coalesce((select sum(r.debe - r.haber) from public.renglones r where r.cuenta_id = t.cuenta_id), 0) as deuda
+          from public.terceros t where t.libro_id = ${libroId}::uuid)
+        select g.rol, coalesce(sum(p.deuda) filter (where p.deuda > 0), 0)::text as total_centavos,
+          coalesce(-sum(p.deuda) filter (where p.deuda < 0), 0)::text as total_a_favor_centavos,
+          count(*) filter (where p.activa)::int as total, count(*) filter (where p.activa and p.deuda > 0)::int as con_deuda,
+          count(*) filter (where p.activa and p.deuda < 0)::int as a_favor, count(*) filter (where p.activa and p.deuda = 0)::int as al_dia,
+          c.id::text as id, c.codigo, c.nombre,
+          coalesce((select sum(r.debe - r.haber) from public.renglones r where r.cuenta_id = c.id), 0)::text as saldo_centavos
+        from (values ('cliente', 'cc_clientes'), ('proveedor', 'proveedores')) g(rol, rol_cuenta)
+          left join personas p on p.rol = g.rol left join public.cuentas c on c.libro_id = ${libroId}::uuid and c.rol = g.rol_cuenta
+        group by g.rol, c.id, c.codigo, c.nombre order by g.rol`.execute(tx);
+      const [clientes, proveedores] = rows.map(({ rol, total_centavos, total_a_favor_centavos, id, codigo, nombre, saldo_centavos, ...activos }) => ({
+        libro_id: libroId, rol, total_centavos, total_a_favor_centavos, activos,
+        cuenta_general: id ? { id, codigo, nombre, saldo_centavos, sentido: sentidoDeSaldoTercero(rol, BigInt(saldo_centavos)) } : null,
+      }));
+      return { clientes, proveedores };
+    });
   } catch (error) {
     if (esErrorObjetoFaltanteDb(error)) return null;
     throw error;

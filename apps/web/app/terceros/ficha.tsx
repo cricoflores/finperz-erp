@@ -53,7 +53,7 @@ export function FichaDeTercero({ ficha }: { ficha: FichaTercero }) {
                       <td className="monto">{fechaCorta(m.fecha)}</td>
                       <td>
                         {m.motivo}
-                        <span className="ayuda">{etiquetasTipo[m.tipo] ?? m.tipo} · <Link className="terceros-enlace" href={`/movimientos?${new URLSearchParams({ libro, asiento: m.asiento_id })}`}>Asiento {m.numero}</Link></span>
+                        <span className="ayuda">{m.tipo === 'reclasificacion' ? 'Reparto' : etiquetasTipo[m.tipo] ?? m.tipo} · <Link className="terceros-enlace" href={`/movimientos?${new URLSearchParams({ libro, asiento: m.asiento_id })}`}>Asiento {m.numero}</Link></span>
                       </td>
                       <td className="tabla-num monto">{formatearCentavos(importe, { conSigno: true })}</td>
                       <td className="tabla-num monto">{saldoCorrido(rol, m.saldo_centavos, m.sentido)}</td>

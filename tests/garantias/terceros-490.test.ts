@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
+import { desdeEnFicha, desdeEnLista } from '../../apps/web/app/terceros/textos';
 import { GET as listarCuentasApi, POST as cargarPlanApi } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
 import { conPostgres } from '../../packages/db/test/postgres';
 import {
@@ -40,9 +41,9 @@ async function crearLibro() {
 const alta = (libro: string, rol: 'cliente' | 'proveedor', nombre: string, extra: object = {}) =>
   op<{ id: string; cuenta_id: string }>('crear_tercero', { libro_id: libro, rol, nombre, ...extra });
 
-const asiento = (libro: string, fecha: string, debe: string, haber: string, importe: string) =>
+const asiento = (libro: string, fecha: string, debe: string, haber: string, importe: string, tipo = 'manual') =>
   op('registrar_asiento', {
-    libro_id: libro, fecha, tipo: 'manual', motivo: 'Asiento inventado #490',
+    libro_id: libro, fecha, tipo, motivo: 'Asiento inventado #490',
     renglones: [{ cuenta_id: debe, debe: importe }, { cuenta_id: haber, haber: importe }],
   });
 
@@ -112,6 +113,65 @@ test('saldos a favor sin netear, conteo de activos y el mismo resumen en Inicio'
   });
   expect(resumen?.proveedores.activos.total).toBe(0);
   expect((await consultarInicioNegocio(actor, libro, '2026-11')).terceros).toEqual(resumen);
+});
+
+test('el resumen de Inicio coincide con las dos listas: a favor, al día, desactivados con saldo y cuenta general sin repartir', async () => {
+  const { libro, c } = await crearLibro();
+  const personas = {} as Record<string, { id: string; cuenta_id: string }>;
+  for (const rol of ['cliente', 'proveedor'] as const) {
+    for (const caso of ['Deuda', 'Favor', 'Al día', 'Baja con deuda', 'Baja a favor']) personas[`${rol} ${caso}`] = await alta(libro, rol, `${caso} Ejemplo`);
+  }
+  const caja = c['1.1.01.01'];
+  const cargar = async (rol: 'cliente' | 'proveedor', debe: (cuenta: string, importe: string) => Promise<unknown>, haber: typeof debe) => {
+    await debe(personas[`${rol} Deuda`].cuenta_id, '500000');
+    await debe(personas[`${rol} Al día`].cuenta_id, '80000');
+    await haber(personas[`${rol} Al día`].cuenta_id, '80000');
+    await haber(personas[`${rol} Favor`].cuenta_id, '120000');
+    await debe(personas[`${rol} Baja con deuda`].cuenta_id, '30000');
+    await haber(personas[`${rol} Baja a favor`].cuenta_id, '7000');
+    // Con personas cargadas el motor ya no deja asentar en la cuenta general: se registra en una persona y se mueve por base.
+    await debe(personas[`${rol} Deuda`].cuenta_id, '900000');
+    await conPostgres((bd) => bd.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      const movidos = await tx`update public.renglones set cuenta_id = ${c[rol === 'cliente' ? '1.1.03.01' : '2.1.01.01']}
+        where cuenta_id = ${personas[`${rol} Deuda`].cuenta_id} and debe + haber = 900000 returning id`;
+      expect(movidos).toHaveLength(1);
+    }));
+  };
+  const alDebe = (cuenta: string, importe: string) => asiento(libro, '2026-11-10', cuenta, caja, importe);
+  const alHaber = (cuenta: string, importe: string) => asiento(libro, '2026-11-10', caja, cuenta, importe);
+  await cargar('cliente', alDebe, alHaber);
+  await cargar('proveedor', alHaber, alDebe);
+  // El motor no desactiva a alguien con saldo; por base queda probado que los totales lo suman y el conteo de activos no.
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`;
+    const bajas = Object.entries(personas).filter(([caso]) => caso.includes('Baja')).map(([, { id }]) => id);
+    expect(await tx`update public.terceros set activa = false where id in ${tx(bajas)} returning id`).toHaveLength(4);
+  }));
+
+  const resumen = await consultarResumenTercerosInicio(actor, libro);
+  for (const [clave, rol] of [['clientes', 'cliente'], ['proveedores', 'proveedor']] as const) {
+    const { personas: lista, ...totales } = await listarTerceros(actor, libro, rol);
+    expect(lista).toHaveLength(5);
+    expect(totales).toMatchObject({
+      total_centavos: '530000', total_a_favor_centavos: '127000', activos: { total: 3, con_deuda: 1, a_favor: 1, al_dia: 1 },
+      cuenta_general: { saldo_centavos: rol === 'cliente' ? '900000' : '-900000' },
+    });
+    expect(resumen?.[clave], clave).toEqual(totales);
+  }
+  await expect(consultarResumenTercerosInicio(actor, randomUUID())).rejects.toMatchObject({ codigo: 'no_encontrado' });
+});
+
+test('un saldo que viene de la apertura se dice como saldo inicial, en la lista y en la ficha', async () => {
+  const { libro, c } = await crearLibro();
+  const coworking = await alta(libro, 'cliente', 'Coworking Ejemplo');
+  await asiento(libro, '2026-01-01', coworking.cuenta_id, c['3.1.01'], '250000', 'apertura');
+  await asiento(libro, '2026-02-10', coworking.cuenta_id, c['4.1.01'], '50000');
+  const [persona] = (await listarTerceros(actor, libro, 'cliente')).personas;
+  const ficha = await consultarTercero(actor, libro, coworking.id);
+  for (const leido of [persona, ficha]) expect(leido).toMatchObject({ saldo_centavos: '300000', desde: '2026-01-01', desde_tipo: 'apertura' });
+  expect(desdeEnLista(persona)).toBe('Saldo inicial (01/01/2026)');
+  expect(desdeEnFicha(ficha)).toBe('Desde la apertura (01/01/2026)');
 });
 
 test('después de repartir, la lista y la ficha dicen «reclasificacion»; una deuda nueva después de saldar, no', async () => {

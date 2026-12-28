@@ -8,7 +8,7 @@ export const textos = {
   cliente: {
     ruta: '/clientes', plural: 'clientes', titulo: 'Clientes', singular: 'cliente', bajada: 'Lo que te deben tus clientes.', total: 'Te deben',
     ficha: 'Te debe', inicio: 'Lo que te deben', buscar: 'Nombre o contacto', dato: 'Contacto', aFavor: 'a favor de clientes', favorDe: 'del cliente',
-    favorSaldo: 'A favor del cliente', cero: 'No te debe nada.', vacio: 'Acá vas a ver cuánto te debe cada uno y desde cuándo.',
+    favorSaldo: 'A favor del cliente', deuda: 'con deuda', cero: 'No te debe nada.', vacio: 'Acá vas a ver cuánto te debe cada uno y desde cuándo.',
     contado: 'Las ventas cobradas en el momento no aparecen acá.', movimientos: 'Ventas a cuenta y cobros',
     calculo: 'El saldo se calcula solo: cada venta a cuenta suma y cada cobro resta.',
     suma: ['Venta a cuenta', 'Sube lo que te debe. Se registra cuando ocurre, una sola vez en Ventas.'],
@@ -19,13 +19,13 @@ export const textos = {
   proveedor: {
     ruta: '/proveedores', plural: 'proveedores', titulo: 'Proveedores', singular: 'proveedor', bajada: 'Lo que les debés a tus proveedores.', total: 'Les debés',
     ficha: 'Le debés', inicio: 'Lo que les debés', buscar: 'Nombre, CUIT o qué le comprás', dato: 'Qué le comprás', aFavor: 'a favor nuestro', favorDe: 'nuestro',
-    favorSaldo: 'A favor nuestro', cero: 'No le debés nada.', vacio: 'Acá vas a ver cuánto le debés a cada uno y desde cuándo.',
+    favorSaldo: 'A favor nuestro', deuda: 'por pagar', cero: 'No le debés nada.', vacio: 'Acá vas a ver cuánto le debés a cada uno y desde cuándo.',
     contado: 'Las compras pagadas en el momento no aparecen acá.', movimientos: 'Compras, servicios y pagos',
     calculo: 'El saldo se calcula solo: cada compra o servicio sin pagar suma y cada pago resta.',
     suma: ['Compra o servicio sin pagar', 'Sube lo que le debés. Se registra cuando ocurre, una sola vez en Compras o en el gasto.'],
     resta: ['Pago', 'Baja lo que le debés. Sale de Caja, Banco o Mercado Pago y solo cancela la deuda: no se cuenta otra vez como gasto.'],
     asientos: [['Compras o gasto', 'Proveedores · nombre del proveedor'], ['Proveedores · nombre del proveedor', 'Caja, Banco o Mercado Pago']],
-    aclaracion: 'Un pago que después aparece en el extracto se concilia con este asiento y no se registra de nuevo.',
+    aclaracion: 'Un pago que después aparece en el extracto se cruza con este movimiento y no se registra de nuevo.',
   },
 } as const;
 
@@ -62,7 +62,7 @@ export function desdeEnFicha({ rol, sentido, desde, desde_tipo: tipo }: Desde): 
 }
 
 export function conteoActivos(rol: Rol, { total, con_deuda: deuda, a_favor: favor, al_dia: alDia }: ListaTerceros['activos']): string {
-  return [`${total} ${total === 1 ? textos[rol].singular : textos[rol].plural}`, `${deuda} con deuda`, ...(favor > 0 ? [`${favor} a favor`] : []), `${alDia} al día`].join(' · ');
+  return [`${total} ${total === 1 ? textos[rol].singular : textos[rol].plural}`, `${deuda} ${textos[rol].deuda}`, ...(favor > 0 ? [`${favor} a favor`] : []), `${alDia} al día`].join(' · ');
 }
 
 /** Saldo de la cuenta general, si lo hay: importe absoluto y, si es contrario, a favor de quién. */

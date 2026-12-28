@@ -145,7 +145,8 @@ test('490 · Inicio y menú: tarjetas sin ventas de Fudo, enlaces, saldos a favo
   expect(await plano(clientes)).toContain('Saldo a favor de clientes: $ 19.600,00');
   await expect(proveedores.getByRole('heading')).toHaveText('Proveedores · Lo que les debés');
   expect(await plano(proveedores.locator('.terceros-total'))).toBe('$ 93.600,00');
-  await expect(proveedores).toContainText('3 proveedores · 1 con deuda · 1 a favor · 1 al día');
+  await expect(proveedores).toContainText('3 proveedores · 1 por pagar · 1 a favor · 1 al día');
+  for (const tarjeta of [clientes, proveedores]) await expect(tarjeta).toContainText('Saldo actual, no el del mes elegido.');
   expect(await plano(proveedores)).toContain('Saldo a favor nuestro: $ 5.000,00');
   await expect(bloque).not.toContainText('sin repartir');
   await sinNegativosSueltos(bloque);
@@ -219,6 +220,9 @@ test('490 · Cuenta general sin repartir y reparto: aviso con lista vacía y Rep
   await revisarPantalla(page, '.terceros', 'clientes-repartidos', info);
   await fila.click();
   await expect(page.getByRole('region', { name: 'Saldo', exact: true })).toContainText('Saldo repartido el 15/11/2026 (es la fecha del reparto, no la de la deuda original)');
+  await expect(page.locator('.terceros tbody tr')).toContainText('Reparto · Asiento');
+  await expect(page.locator('.terceros tbody')).not.toContainText('Reclasificación');
+  await revisarPantalla(page, '.terceros', 'cliente-repartido-ficha', info);
 });
 
 test('490 · Listas: totales, buscador, desactivados y cambio de lado', async ({ page }, info) => {
@@ -267,6 +271,7 @@ test('490 · Listas: totales, buscador, desactivados y cambio de lado', async ({
   await page.getByRole('navigation', { name: 'Clientes y proveedores' }).getByRole('link', { name: 'Proveedores' }).click();
   await expect(page).toHaveURL(`/proveedores?libro=${negocio.libro}`);
   expect(await plano(resumen.locator('.terceros-total'))).toBe('$ 93.600,00');
+  await expect(resumen).toContainText('3 proveedores · 1 por pagar · 1 a favor · 1 al día');
   await expect(fila('Tostadero')).toContainText('Le debés desde el 24/11/2026');
   expect(await plano(fila('Imprenta'))).toContain('A favor nuestro: $ 5.000,00');
   await page.getByLabel('Buscar proveedor').fill('30-71234567-1');
@@ -321,6 +326,7 @@ test('490 · Fichas: movimientos, signo de proveedores, saldo a favor en palabra
   expect([await celda(0, 2), await celda(1, 2)], 'En proveedores la compra suma y el pago resta.').toEqual(['+ $ 120.000,00', '− $ 26.400,00']);
   expect([await celda(0, 3), await celda(1, 3)]).toEqual(['$ 120.000,00', '$ 93.600,00']);
   await expect(page.getByText('Las compras pagadas en el momento no aparecen acá.')).toBeVisible();
+  await expect(page.getByText('Un pago que después aparece en el extracto se cruza con este movimiento y no se registra de nuevo.')).toBeVisible();
   await sinNegativos();
   await revisarPantalla(page, '.terceros', 'proveedor-ficha', info);
 

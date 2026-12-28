@@ -20,6 +20,7 @@ export function ResumenTerceros({ terceros }: { terceros: InicioNegocio['tercero
             <h3>{t.titulo} · {t.inicio}</h3>
             <p className="terceros-total">{absoluto(r.total_centavos)}</p>
             <div className="ayuda">
+              <p>Saldo actual, no el del mes elegido.</p>
               <p>{conteoActivos(r.rol, r.activos)}</p>
               {BigInt(r.total_a_favor_centavos) > 0n && <p>Saldo {t.aFavor}: {absoluto(r.total_a_favor_centavos)}</p>}
               {general && <p>Además hay {general.importe} sin repartir en la cuenta general; no suma en «{t.total}».</p>}
