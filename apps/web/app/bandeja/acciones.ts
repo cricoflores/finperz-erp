@@ -3,14 +3,22 @@
 import { randomUUID } from 'node:crypto';
 import {
   centavosDesdeDecimal, consultarAlcanceDiasFudo, consultarBandeja, consultarFrenosFudo, consultarPropinasFudo, ejecutarComando, ErrorOperacion,
-  guardarYConfirmarLotePlanilla, listarCuentas, listarSucursales, listarTurnos, type AlcanceDiasFudo, type FrenosFudo,
+  guardarYConfirmarLotePlanilla, listarCuentas, listarSucursales, listarTurnos, type AlcanceDiasFudo, type FrenosFudo, type VistaPreviaRegla,
 } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
 import { leerPersona } from '../../auth/sesion';
+import { conComentarios, volverAMirar, type PendientesDeRegla } from './regla-pendientes';
 
-export async function revisar(_: string | null, campos: FormData): Promise<string | null> {
+function refrescarBandeja() {
+  revalidatePath('/bandeja');
+  revalidatePath('/');
+  revalidatePath('/importar/fudo');
+}
+
+/** Devuelve el error, o los pendientes que coinciden si se enseñó una regla. */
+export async function revisar(_: string | null, campos: FormData): Promise<string | null | PendientesDeRegla> {
   const persona = await leerPersona();
   if (!persona) redirect('/entrar');
 
@@ -21,6 +29,7 @@ export async function revisar(_: string | null, campos: FormData): Promise<strin
   const confirmar = () => ejecutarComando(persona, 'confirmar_propuestas', clave, { libro_id, propuestas: [propuesta_id] });
   const corregir = (datos: object) => ejecutarComando(persona, 'corregir_propuesta', clave, { propuesta_id, ...datos });
 
+  let pendientes: PendientesDeRegla | null = null;
   try {
     switch (accion) {
       case 'confirmar':
@@ -29,10 +38,12 @@ export async function revisar(_: string | null, campos: FormData): Promise<strin
       case 'corregir':
         await corregir({ contrapartida_id: campos.get('cuenta'), confirmar: true });
         break;
-      case 'ensenar':
-        await corregir({ contrapartida_id: campos.get('cuenta'), confirmar: true,
-          campo_regla_fudo: campos.get('campo'), ensenar_regla: campos.get('texto') });
+      case 'ensenar': {
+        const r = await corregir({ contrapartida_id: campos.get('cuenta'), confirmar: true,
+          campo_regla_fudo: campos.get('campo'), ensenar_regla: campos.get('texto') }) as unknown as { regla_id: string; vista_previa: VistaPreviaRegla };
+        pendientes = await conComentarios(persona, String(libro_id), r.regla_id, String(propuesta_id), r.vista_previa);
         break;
+      }
       case 'si_fue_venta':
       case 'no_fue_venta':
         await ejecutarComando(persona, 'resolver_venta_fudo', clave, { libro_id, propuesta_id, decision: accion });
@@ -80,10 +91,42 @@ export async function revisar(_: string | null, campos: FormData): Promise<strin
     return 'No pudimos guardar el cambio. Probá de nuevo.';
   }
 
-  revalidatePath('/bandeja');
-  revalidatePath('/');
-  revalidatePath('/importar/fudo');
-  return null;
+  refrescarBandeja();
+  return pendientes;
+}
+
+export type ResultadoAplicarRegla =
+  | { tipo: 'hecho'; aplicadas: number }
+  /** No se cambió ninguno y la lista es otra: hay que volver a preguntar. */
+  | { tipo: 'cambio'; mensaje: string; pendientes: PendientesDeRegla }
+  /** No se cambió ninguno. */
+  | { tipo: 'error'; mensaje: string | null }
+  /** No sabemos si llegó a cambiar: repetir con la misma clave no aplica dos veces. */
+  | { tipo: 'sin_respuesta' };
+
+export async function aplicarRegla(pedido: { clave: string; libroId: string; reglaId: string; propuestaId: string; huella: string }): Promise<ResultadoAplicarRegla> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  const { clave, libroId, reglaId, propuestaId, huella } = pedido;
+  try {
+    // G4: la clave la manda la pantalla y se repite al reintentar.
+    const { aplicadas } = await ejecutarComando(persona, 'aplicar_regla_pendientes', clave, {
+      libro_id: libroId, regla_id: reglaId, huella_pendientes: huella,
+    }) as unknown as { aplicadas: number };
+    refrescarBandeja();
+    return { tipo: 'hecho', aplicadas };
+  } catch (error) {
+    const conocido = error instanceof ErrorOperacion ? error : null;
+    if (conocido?.codigo === 'sin_sesion') redirect('/entrar');
+    if (conocido && conocido.codigo !== 'conflicto') return { tipo: 'error', mensaje: conocido.message };
+    // Se mira de nuevo: si la lista es la misma, no se cambió ninguno.
+    const pendientes = await volverAMirar(persona, libroId, reglaId, propuestaId).catch(() => null);
+    if (pendientes?.vista.huella_pendientes === huella) return { tipo: 'error', mensaje: conocido?.message ?? null };
+    if (!conocido) return { tipo: 'sin_respuesta' };
+    if (!pendientes) return { tipo: 'error', mensaje: conocido.message };
+    refrescarBandeja();
+    return { tipo: 'cambio', mensaje: conocido.message, pendientes };
+  }
 }
 
 export type ResumenBandejaFudo = {

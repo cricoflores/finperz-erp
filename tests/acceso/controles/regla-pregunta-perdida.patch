@@ -1,0 +1,11 @@
+--- a/apps/web/app/bandeja/page.tsx
++++ b/apps/web/app/bandeja/page.tsx
+@@ -337,7 +337,7 @@
+         {hayCuentasEnDolares && (
+           <p className="ayuda">Las cuentas en dólares no se ofrecen en la bandeja: las propuestas solo se imputan a cuentas en pesos.</p>
+         )}
+-        <PreguntaRegla key={activo.libroId}>
++        <PreguntaRegla key={`${activo.libroId}:${bandeja.pendientes_total}`}>
+           <nav className="acciones bandeja-menu" aria-label="Qué mostrar">
+             <Link className={`boton boton--${resueltos ? 'secundario' : 'tinta'}`} href={ruta}
+               aria-current={!resueltos ? 'page' : undefined}>Para revisar ({bandeja.pendientes_total})</Link>

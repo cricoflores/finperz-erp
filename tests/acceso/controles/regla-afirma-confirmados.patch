@@ -1,0 +1,11 @@
+--- a/apps/web/app/bandeja/pregunta-regla.tsx
++++ b/apps/web/app/bandeja/pregunta-regla.tsx
+@@ -75,7 +75,7 @@
+             {pregunta && <p>Regla guardada y movimiento confirmado: <strong>{ensenada.movimiento}</strong>.</p>}
+             {paso.tipo === 'hecho' && <>
+               <p><strong>{paso.aplicadas === 1 ? 'Cambió' : 'Cambiaron'} {textoPendientes(paso.aplicadas)} a {ensenada.cuenta}.</strong> {
+-                paso.aplicadas === 1 ? 'Sigue' : 'Siguen'} sin confirmar.</p>
++                paso.aplicadas === 1 ? 'Quedó confirmado' : 'Quedaron confirmados'}.</p>
+               {omitidos > 0 && <p className="ayuda">{corregidos(omitidos)}</p>}
+             </>}
+             {paso.tipo === 'no' && <>
