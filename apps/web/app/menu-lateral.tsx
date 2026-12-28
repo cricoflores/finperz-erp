@@ -62,6 +62,24 @@ function IconoCompras() {
   );
 }
 
+function IconoClientes() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="9" cy="8" r="3.2" />
+      <circle cx="16.5" cy="9" r="2.5" />
+      <path d="M3.5 19.5c.4-3.4 2.6-5.2 5.5-5.2s5.1 1.8 5.5 5.2M15.5 14.4c2.4.2 4.2 1.9 4.6 4.6" />
+    </svg>
+  );
+}
+
+function IconoProveedores() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 9.5 5.2 5h13.6L20 9.5M4 9.5h16V19H4zM9.5 19v-5h5v5" />
+    </svg>
+  );
+}
+
 function IconoVentas() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -246,6 +264,8 @@ const ICONOS: Record<string, ReactNode> = {
   bandeja: <IconoBandeja />,
   resumen: <IconoResumen />,
   tenencias: <IconoTenencias />,
+  clientes: <IconoClientes />,
+  proveedores: <IconoProveedores />,
   compras: <IconoCompras />,
   ventas: <IconoVentas />,
   productos: <IconoProductos />,

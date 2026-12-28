@@ -1,0 +1,11 @@
+diff --git a/apps/web/app/terceros/textos.ts b/apps/web/app/terceros/textos.ts
+--- a/apps/web/app/terceros/textos.ts
++++ b/apps/web/app/terceros/textos.ts
+@@ -46,7 +46,6 @@
+ export function desdeEnLista({ sentido, desde, desde_tipo: tipo }: Desde): string {
+   if (sentido === 'al_dia' || !desde) return 'Al día';
+   const fecha = fechaCorta(desde);
+-  if (tipo === 'reclasificacion') return `Repartido el ${fecha}`;
+   if (tipo === 'apertura') return `Saldo inicial (${fecha})`;
+   if (sentido === 'saldo_a_favor') return `A favor desde el ${fecha}`;
+   return `${sentido === 'debe' ? 'Debe' : 'Le debés'} desde el ${fecha}`;

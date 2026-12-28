@@ -9,7 +9,7 @@ export const ITEMS_MENU_OCULTABLES = [
   'resumen',
   'cajas', 'bancos', 'plataformas-cobro', 'plataformas-venta', 'deliverys',
   'cheques-propios', 'cheques-terceros',
-  'compras', 'arqueo', 'financieros-varios',
+  'clientes', 'proveedores', 'compras', 'arqueo', 'financieros-varios',
   'pos',
   'productos-reventa', 'productos-fabricacion',
   'diario', 'mayor', 'resultado',
@@ -95,7 +95,9 @@ export function consultarMenuEmpresa(usuario: ActorOperacion, libro: string): Pr
             ('plataformas-venta', 'tipo', 'ecommerce'),
             ('deliverys', 'tipo', 'plataforma_delivery'),
             ('cheques-propios', 'tipo', 'cheques_emitidos'),
-            ('cheques-terceros', 'tipo', 'cheques_cartera')
+            ('cheques-terceros', 'tipo', 'cheques_cartera'),
+            ('clientes', 'tipo', 'cc_clientes'),
+            ('proveedores', 'tipo', 'proveedores')
           ) as v(clave, clase, valor)
           join libro l on true
           left join public.cuentas c on c.libro_id = l.id and c.activa

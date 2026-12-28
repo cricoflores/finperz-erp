@@ -1,0 +1,12 @@
+diff --git a/packages/motor/src/index.ts b/packages/motor/src/index.ts
+--- a/packages/motor/src/index.ts
++++ b/packages/motor/src/index.ts
+@@ -1390,7 +1390,7 @@
+       const saldo = BigInt(fila.saldo_centavos); const sentido = sentidoDeSaldoTercero(fila.rol, saldo);
+       const abs = saldo < 0n ? -saldo : saldo;
+       if (sentido === 'debe' || sentido === 'le_debemos') total += abs;
+-      if (sentido === 'saldo_a_favor') totalFavor += abs;
++      if (sentido === 'saldo_a_favor') { totalFavor += abs; total -= abs; }
+       return { ...fila, sentido };
+     });
+     const { rows: [general] } = await sql<Omit<CuentaGeneralTerceros, 'sentido'>>`

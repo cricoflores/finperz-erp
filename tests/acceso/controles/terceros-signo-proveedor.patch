@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/terceros/ficha.tsx b/apps/web/app/terceros/ficha.tsx
+--- a/apps/web/app/terceros/ficha.tsx
++++ b/apps/web/app/terceros/ficha.tsx
+@@ -47,7 +47,7 @@
+               <tbody>
+                 {movimientos.map((m) => {
+                   // El motor da debe − haber: en proveedores la compra es haber, y acá tiene que sumar.
+-                  const importe = rol === 'proveedor' ? -BigInt(m.importe_centavos) : BigInt(m.importe_centavos);
++                  const importe = BigInt(m.importe_centavos);
+                   return (
+                     <tr key={`${m.asiento_id}-${m.orden}`}>
+                       <td className="monto">{fechaCorta(m.fecha)}</td>

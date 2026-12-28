@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { type ActorOperacion } from './auth';
 import { consultarFuente, tipoCotizacionPredeterminado, type FuenteCotizaciones } from './cotizaciones';
 import { centavosDesdeDecimal, tasaDesdeDecimal } from './dinero';
-import { ErrorOperacion } from './errores';
+import { ErrorOperacion, esErrorObjetoFaltanteDb } from './errores';
 import { catalogoEstructura, cuentasDeLaEstructura, datosEstructura, type Estructura } from './estructura';
 import { hoyEnArgentina } from './fecha';
 import { LIMITES_MCP } from './limites';
@@ -41,7 +41,7 @@ import {
 import { validarClaveIdempotencia, validarEntrada as validar } from './validacion';
 
 export { configuracionAuthPublica, UsuarioAutenticado, type ActorOperacion } from './auth';
-export { ErrorOperacion } from './errores';
+export { ErrorOperacion, esErrorObjetoFaltanteDb } from './errores';
 export { centavosDesdeDecimal, Dinero, type Moneda } from './dinero';
 export { tipoCotizacionPredeterminado, type FuenteCotizaciones } from './cotizaciones';
 export { validarClaveIdempotencia, validarEntrada } from './validacion';
@@ -1305,17 +1305,26 @@ export type SentidoSaldoTercero = 'debe' | 'le_debemos' | 'saldo_a_favor' | 'al_
 export type TerceroLeido = {
   id: string; libro_id: string; rol: RolTercero; nombre: string; contacto: string | null; cuit: string | null;
   cuenta_id: string; cuenta_codigo: string; cuenta_compra_habitual_id: string | null; activa: boolean;
+  cuenta_compra_habitual_codigo: string | null; cuenta_compra_habitual_nombre: string | null;
   saldo_centavos: string; sentido: SentidoSaldoTercero; desde: string | null;
+  /** Tipo del asiento que inicia el saldo vigente: tras un reparto es «reclasificacion». */
+  desde_tipo: string | null;
 };
-type FilaTercero = Omit<TerceroLeido, 'sentido' | 'desde'>;
+type CuentaMadreTercero = { cuenta_madre_codigo: string | null; cuenta_madre_nombre: string | null };
+type FilaTercero = Omit<TerceroLeido, 'sentido' | 'desde' | 'desde_tipo'>;
 export type MovimientoTercero = {
   asiento_id: string; numero: number; fecha: string; orden: number; tipo: string; motivo: string;
   debe_centavos: string; haber_centavos: string; importe_centavos: string; saldo_centavos: string; sentido: SentidoSaldoTercero;
 };
-export type FichaTercero = TerceroLeido & { movimientos: MovimientoTercero[] };
+export type FichaTercero = TerceroLeido & CuentaMadreTercero & { movimientos: MovimientoTercero[] };
+/** Saldo directo de la cuenta general, todavía sin repartir por persona. */
+export type CuentaGeneralTerceros = { id: string; codigo: string; nombre: string; saldo_centavos: string; sentido: SentidoSaldoTercero };
 export type ListaTerceros = {
   libro_id: string; rol: RolTercero; total_centavos: string; total_a_favor_centavos: string; personas: TerceroLeido[];
+  activos: { total: number; con_deuda: number; a_favor: number; al_dia: number };
+  cuenta_general: CuentaGeneralTerceros | null;
 };
+export type ResumenTercerosInicio = Record<'clientes' | 'proveedores', Omit<ListaTerceros, 'personas'>>;
 
 export function sentidoDeSaldoTercero(rol: RolTercero, saldo: bigint): SentidoSaldoTercero {
   if (saldo === 0n) return 'al_dia';
@@ -1323,7 +1332,7 @@ export function sentidoDeSaldoTercero(rol: RolTercero, saldo: bigint): SentidoSa
   return saldo < 0n ? 'le_debemos' : 'saldo_a_favor';
 }
 
-export function desdeDeSaldoTercero(saldoFinal: bigint, movimientos: readonly { fecha: string; delta: bigint }[]): string | null {
+function inicioDeSaldoTercero<T extends { delta: bigint }>(saldoFinal: bigint, movimientos: readonly T[]): T | null {
   if (saldoFinal === 0n) return null;
   let saldo = 0n;
   let ultimoContrario = -1;
@@ -1331,14 +1340,21 @@ export function desdeDeSaldoTercero(saldoFinal: bigint, movimientos: readonly { 
     saldo += movimientos[i].delta;
     if (saldo === 0n || (saldo > 0n) !== (saldoFinal > 0n)) ultimoContrario = i;
   }
-  return movimientos[ultimoContrario + 1]?.fecha ?? null;
+  return movimientos[ultimoContrario + 1] ?? null;
+}
+
+export function desdeDeSaldoTercero(saldoFinal: bigint, movimientos: readonly { fecha: string; delta: bigint }[]): string | null {
+  return inicioDeSaldoTercero(saldoFinal, movimientos)?.fecha ?? null;
 }
 
 const sqlTercero = `
   select t.id::text as id, t.libro_id::text as libro_id, t.rol, t.nombre, t.contacto, t.cuit,
     t.cuenta_id::text as cuenta_id, c.codigo as cuenta_codigo, t.cuenta_compra_habitual_id::text as cuenta_compra_habitual_id,
+    h.codigo as cuenta_compra_habitual_codigo, h.nombre as cuenta_compra_habitual_nombre,
+    m.codigo as cuenta_madre_codigo, m.nombre as cuenta_madre_nombre,
     t.activa, coalesce((select sum(r.debe - r.haber) from public.renglones r where r.cuenta_id = t.cuenta_id), 0)::text as saldo_centavos
-  from public.terceros t join public.cuentas c on c.id = t.cuenta_id`;
+  from public.terceros t join public.cuentas c on c.id = t.cuenta_id
+    left join public.cuentas m on m.id = c.padre_id left join public.cuentas h on h.id = t.cuenta_compra_habitual_id`;
 
 export function listarTerceros(usuario: ActorOperacion, libro: string, rol: unknown): Promise<ListaTerceros> {
   const libroId = validar(identificador, libro, 'libro_id');
@@ -1346,16 +1362,18 @@ export function listarTerceros(usuario: ActorOperacion, libro: string, rol: unkn
   return comoUsuario(usuario, async (tx) => {
     const existe = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!existe) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    const { rows: filas } = await sql<FilaTercero & { desde: string | null }>`
+    const { rows: filas } = await sql<FilaTercero & { desde: string | null; desde_tipo: string | null }>`
       with base as (select t.id, t.libro_id, t.rol, t.nombre, t.nombre_normalizado, t.contacto, t.cuit,
-          t.cuenta_id, c.codigo as cuenta_codigo, t.cuenta_compra_habitual_id, t.activa
+          t.cuenta_id, c.codigo as cuenta_codigo, t.cuenta_compra_habitual_id, t.activa,
+          h.codigo as cuenta_compra_habitual_codigo, h.nombre as cuenta_compra_habitual_nombre
         from public.terceros t join public.cuentas c on c.id = t.cuenta_id
+        left join public.cuentas h on h.id = t.cuenta_compra_habitual_id
         where t.libro_id = ${libroId}::uuid and t.rol = ${rolValido}),
       saldos as (select b.*, coalesce(sc.saldo, 0) as saldo from base b left join (select r.cuenta_id,
           sum(r.debe - r.haber) as saldo from public.renglones r join base b on b.cuenta_id = r.cuenta_id
           group by r.cuenta_id) sc on sc.cuenta_id = b.cuenta_id),
       mov as (select s.id as tercero_id, row_number() over (partition by s.id order by a.fecha, a.numero, r.orden) as fila,
-          a.fecha::text as fecha, sum(r.debe - r.haber) over (partition by s.id order by a.fecha, a.numero, r.orden
+          a.fecha::text as fecha, a.tipo, sum(r.debe - r.haber) over (partition by s.id order by a.fecha, a.numero, r.orden
             rows between unbounded preceding and current row) as corrido, s.saldo as saldo_final
         from saldos s join public.renglones r on r.cuenta_id = s.cuenta_id
         join public.asientos a on a.id = r.asiento_id and a.libro_id = s.libro_id where s.saldo <> 0),
@@ -1363,7 +1381,8 @@ export function listarTerceros(usuario: ActorOperacion, libro: string, rol: unkn
           then m.fila else 0 end) over (partition by m.tercero_id) as ultimo from mov m)
       select s.id::text as id, s.libro_id::text as libro_id, s.rol, s.nombre, s.contacto, s.cuit,
         s.cuenta_id::text as cuenta_id, s.cuenta_codigo, s.cuenta_compra_habitual_id::text as cuenta_compra_habitual_id,
-        s.activa, s.saldo::text as saldo_centavos, d.fecha as desde
+        s.cuenta_compra_habitual_codigo, s.cuenta_compra_habitual_nombre,
+        s.activa, s.saldo::text as saldo_centavos, d.fecha as desde, d.tipo as desde_tipo
       from saldos s left join marcado d on d.tercero_id = s.id and d.fila = d.ultimo + 1 order by s.nombre_normalizado, s.id
     `.execute(tx);
     let total = 0n; let totalFavor = 0n;
@@ -1374,15 +1393,43 @@ export function listarTerceros(usuario: ActorOperacion, libro: string, rol: unkn
       if (sentido === 'saldo_a_favor') totalFavor += abs;
       return { ...fila, sentido };
     });
-    return { libro_id: libroId, rol: rolValido, total_centavos: total.toString(), total_a_favor_centavos: totalFavor.toString(), personas };
+    const { rows: [general] } = await sql<Omit<CuentaGeneralTerceros, 'sentido'>>`
+      select c.id::text as id, c.codigo, c.nombre, coalesce(sum(r.debe - r.haber), 0)::text as saldo_centavos
+      from public.cuentas c left join public.renglones r on r.cuenta_id = c.id
+      where c.libro_id = ${libroId}::uuid and c.rol = ${rolValido === 'cliente' ? 'cc_clientes' : 'proveedores'}
+      group by c.id`.execute(tx);
+    const activas = personas.filter((p) => p.activa);
+    const aFavor = activas.filter((p) => p.sentido === 'saldo_a_favor').length;
+    const alDia = activas.filter((p) => p.sentido === 'al_dia').length;
+    return {
+      libro_id: libroId, rol: rolValido, total_centavos: total.toString(), total_a_favor_centavos: totalFavor.toString(), personas,
+      activos: { total: activas.length, con_deuda: activas.length - aFavor - alDia, a_favor: aFavor, al_dia: alDia },
+      cuenta_general: general ? { ...general, sentido: sentidoDeSaldoTercero(rolValido, BigInt(general.saldo_centavos)) } : null,
+    };
   });
+}
+
+function sinPersonas({ libro_id, rol, total_centavos, total_a_favor_centavos, activos, cuenta_general }: ListaTerceros): Omit<ListaTerceros, 'personas'> {
+  return { libro_id, rol, total_centavos, total_a_favor_centavos, activos, cuenta_general };
+}
+
+// Transacciones propias: si falta la tabla, Inicio abre igual. Cualquier otro error se propaga.
+export async function consultarResumenTercerosInicio(usuario: ActorOperacion, libro: string): Promise<ResumenTercerosInicio | null> {
+  try {
+    const clientes = await listarTerceros(usuario, libro, 'cliente');
+    const proveedores = await listarTerceros(usuario, libro, 'proveedor');
+    return { clientes: sinPersonas(clientes), proveedores: sinPersonas(proveedores) };
+  } catch (error) {
+    if (esErrorObjetoFaltanteDb(error)) return null;
+    throw error;
+  }
 }
 
 export async function consultarTercero(usuario: ActorOperacion, libro: string, tercero: string): Promise<FichaTercero> {
   const libroId = validar(identificador, libro, 'libro_id');
   const terceroId = validar(identificador, tercero, 'tercero_id');
   return comoUsuario(usuario, async (tx) => {
-    const { rows: [fila] } = await sql<FilaTercero>`${sql.raw(sqlTercero)}
+    const { rows: [fila] } = await sql<FilaTercero & CuentaMadreTercero>`${sql.raw(sqlTercero)}
       where t.id = ${terceroId}::uuid and t.libro_id = ${libroId}::uuid`.execute(tx);
     if (!fila) throw new ErrorOperacion('no_encontrado', 'No se encontró el cliente o proveedor.');
     const { rows: movimientos } = await sql<Omit<MovimientoTercero, 'saldo_centavos' | 'sentido'>>`
@@ -1396,9 +1443,10 @@ export async function consultarTercero(usuario: ActorOperacion, libro: string, t
       return { ...mov, saldo_centavos: saldo.toString(), sentido: sentidoDeSaldoTercero(fila.rol, saldo) };
     });
     const saldoFinal = BigInt(fila.saldo_centavos);
+    const inicio = inicioDeSaldoTercero(saldoFinal, movimientos.map((mov) => ({ fecha: mov.fecha, tipo: mov.tipo, delta: BigInt(mov.importe_centavos) })));
     return {
       ...fila, sentido: sentidoDeSaldoTercero(fila.rol, saldoFinal),
-      desde: desdeDeSaldoTercero(saldoFinal, movimientos.map((mov) => ({ fecha: mov.fecha, delta: BigInt(mov.importe_centavos) }))),
+      desde: inicio?.fecha ?? null, desde_tipo: inicio?.tipo ?? null,
       movimientos: movs,
     };
   });
@@ -4227,6 +4275,8 @@ export type InicioNegocio = Readonly<{
     // Cuentas con stock del mes. Nulo si el mes no lleva conteo o la base todavía no lo tiene.
     stock: Readonly<{ falta_contar: number; revisar: number }> | null;
   }>;
+  /** null: la base todavía no tiene la tabla de clientes y proveedores. */
+  terceros: ResumenTercerosInicio | null;
 }>;
 
 // R1.2b (#210): agregación de ventas Fudo en Postgres bajo RLS (una sola fila jsonb, sin listado crudo).
@@ -4360,7 +4410,7 @@ export async function consultarInicioNegocio(usuario: ActorOperacion, libro: str
   const control = periodo > hoyEnArgentina().slice(0, 7) ? null : await consultarAvisoStock(usuario, libroId, periodo);
   const stock = control && { falta_contar: control.falta_contar.length, revisar: control.revisar.length };
 
-  return comoUsuario(usuario, async (tx) => {
+  const inicio = await comoUsuario(usuario, async (tx) => {
     const registro = await tx.selectFrom('libros').select(['id', 'moneda_base']).where('id', '=', libroId).executeTakeFirst();
     if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
 
@@ -4485,6 +4535,7 @@ export async function consultarInicioNegocio(usuario: ActorOperacion, libro: str
       },
     };
   });
+  return { ...inicio, terceros: await consultarResumenTercerosInicio(usuario, libroId) };
 }
 
 export type RespuestaTableroInicio = Readonly<{
