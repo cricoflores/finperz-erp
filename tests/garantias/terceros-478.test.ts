@@ -6,8 +6,8 @@ import { GET as listarCuentasApi, POST as cargarPlanApi } from '../../apps/web/a
 import { POST as crearCredencialApi } from '../../apps/web/app/api/v1/sujetos/[id]/credenciales/route';
 import { conPostgres } from '../../packages/db/test/postgres';
 import {
-  consultarEstadoResultados, consultarTercero, ejecutarComando, listarTerceros, UsuarioAutenticado,
-  type ActorOperacion,
+  consultarEstadoResultados, consultarStockMes, consultarTercero, ejecutarComando, listarTerceros, UsuarioAutenticado,
+  type ActorOperacion, type StockMes,
 } from '../../packages/motor/src';
 import {
   comoUsuarioSQL, conEstado, contexto, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, solicitud, type Sesion,
@@ -698,6 +698,75 @@ test('#478 · caja de locales: exclusiones que rechazan con FZ400', async () => 
   await asiento(apagada.libro, '2026-11-02', clienteB.cuenta_id, apagada.c['4.1.01'], '100000');
   await op(actor, 'desactivar_cuenta', { libro_id: apagada.libro, cuenta_id: apagada.c['1.1.01.04'] });
   await intentar('caja de local desactivada', apagada.libro, clienteB.id, apagada.c['1.1.01.04'], 'activa e imputable en pesos');
+});
+
+test('#475: una compra de stock sin pagar aparece en las compras del mes que usa el conteo de stock', async () => {
+  const { libro } = await crearLibro();
+  const proveedor = await alta(libro, 'proveedor', 'Proveedor Stock Sin Pagar Ejemplo');
+  const [{ mes, dia10 }] = await conPostgres((bd) => bd<{ mes: string; dia10: string }[]>`
+    select to_char(d, 'YYYY-MM') as mes, (d + 9)::text as dia10
+    from (select (date_trunc('month', finperz_privado.hoy_en_argentina()) - interval '1 month')::date as d) x`);
+  const mercaderia = await op<{ id: string; cuenta_stock: { id: string } }>(actor, 'crear_cuenta_compra', {
+    libro_id: libro, nombre: 'Mercaderia Sin Pagar Inventada', tipo_gasto: 'mercaderia', lleva_stock: true, stock_inicial: '0',
+  });
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`;
+    await tx`update public.pares_stock set creado_en = ${`${mes}-01 12:00-03`}::timestamptz where cuenta_compras_id = ${mercaderia.id}`;
+  }));
+  const compra = await movimiento(libro, {
+    tercero_id: proveedor.id, tipo_movimiento: 'compra_sin_pagar', cuenta_id: mercaderia.id,
+    fecha: dia10, importe_centavos: '800000',
+  });
+  expect(compra).toMatchObject({ saldo_centavos: '-800000' });
+  const stock = await consultarStockMes(actor, libro, mes);
+  expect(stock.cuentas.find((x) => x.cuenta_compras_id === mercaderia.id))
+    .toMatchObject({ inicial_centavos: '0', compras_centavos: '800000', situacion: 'falta' });
+  expect(stock.total.compras_centavos).toBe('800000');
+  const contado = await op<StockMes>(actor, 'registrar_conteo_stock', {
+    libro_id: libro, mes, huella: stock.huella,
+    conteos: [{ cuenta_compras_id: mercaderia.id, contado: '200000' }],
+  });
+  expect(contado.cuentas.find((x) => x.cuenta_compras_id === mercaderia.id))
+    .toMatchObject({ compras_centavos: '800000', contado_centavos: '200000', costo_centavos: '600000', situacion: 'contado' });
+});
+
+test('#477: en una empresa archivada, repetir la clave de un movimiento no devuelve lo guardado', async () => {
+  const { sujeto, libro } = await crearLibro();
+  const proveedor = await alta(libro, 'proveedor', 'Proveedor Empresa Archivada Ejemplo');
+  const servicio = await op<Cuenta>(actor, 'crear_cuenta_compra', {
+    libro_id: libro, nombre: 'Servicio Empresa Archivada Inventado', tipo_gasto: 'administrativo',
+  });
+  const [{ nombre }] = await conPostgres((bd) => bd<{ nombre: string }[]>`select nombre from public.sujetos where id = ${sujeto}`);
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`update finperz_privado.configuracion_instalacion set permitir_reinicio_empresa = true`;
+    const clave = randomUUID();
+    const datos = {
+      libro_id: libro, tercero_id: proveedor.id, tipo_movimiento: 'compra_sin_pagar',
+      cuenta_id: servicio.id, fecha: '2026-11-10', importe_centavos: '100',
+    };
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+    const [{ respuesta }] = await tx<{ respuesta: Movimiento }[]>`
+      select respuesta from public.ejecutar_comando(${clave}::uuid, 'registrar_movimiento_tercero', ${JSON.stringify(datos)}::text::jsonb)`;
+    expect(respuesta).toMatchObject({ importe_centavos: '100', saldo_centavos: '-100' });
+    const ctxApp = {
+      sub: dueno.id, role: 'authenticated', aal: 'aal2', actor_tipo: 'persona', canal: 'app',
+      segundo_factor_en: Math.floor(Date.now() / 1000),
+    };
+    await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'app' });
+    await tx`select set_config('request.jwt.claims', ${JSON.stringify(ctxApp)}, true)`;
+    await tx`select respuesta from public.ejecutar_comando(${randomUUID()}::uuid, 'reiniciar_empresa',
+      ${JSON.stringify({ sujeto_id: sujeto, nombre, modo: 'todo' })}::text::jsonb)`;
+    await tx`reset role`;
+    const asientos = async () => (await tx<{ n: number }[]>`select count(*)::int as n from public.asientos where libro_id = ${libro}`)[0].n;
+    const antes = await asientos();
+    const repetir = (clavePedido: string) => tx.savepoint(async (sp) => {
+      await comoUsuarioSQL(sp, dueno.id, { actor_tipo: 'persona', canal: 'app' });
+      await sp`select respuesta from public.ejecutar_comando(${clavePedido}::uuid, 'registrar_movimiento_tercero', ${JSON.stringify(datos)}::text::jsonb)`;
+    });
+    await expect(repetir(clave)).rejects.toMatchObject({ code: '42501' });
+    await expect(repetir(randomUUID())).rejects.toMatchObject({ code: 'P0002' });
+    expect(await asientos()).toBe(antes);
+  });
 });
 
 test('criterio 11 y G1: corregir con la reversa de asiento existente y el saldo de la ficha acompaña', async () => {
