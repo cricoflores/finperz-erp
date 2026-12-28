@@ -156,7 +156,7 @@ async function borrarLibrosPropios() {
     const libros = tx`select id from public.libros where sujeto_id = any(${sujetosPropios}::uuid[])`;
     await tx`delete from public.propuestas where libro_id in (${libros})`;
     await tx`delete from public.renglones where asiento_id in (select id from public.asientos where libro_id in (${libros}))`;
-    for (const tabla of ['asientos', 'importaciones', 'pares_stock', 'cuentas']) {
+    for (const tabla of ['conteos_stock', 'asientos', 'importaciones', 'pares_stock', 'terceros', 'cuentas']) {
       await tx`delete from ${tx(`public.${tabla}`)} where libro_id in (${libros})`;
     }
     for (const tabla of ['libros', 'beneficiarios_retiros', 'membresias', 'auditoria']) {
