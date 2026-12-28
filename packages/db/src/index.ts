@@ -11,6 +11,8 @@ export type ContextoActor = Readonly<{
   canal: 'app' | 'api' | 'mcp' | 'tarea_programada';
   credencial_id?: string;
   agente_id?: string;
+  /** Cuándo se verificó el segundo factor de esta sesión, en segundos (epoch). */
+  segundo_factor_en?: number;
 }>;
 type Identidad = Readonly<{ id: string; contexto: ContextoActor }>;
 
@@ -71,9 +73,9 @@ function conIdentidad<T>(
   rol: 'authenticated' | 'finperz_cotizador' | 'finperz_aprobador',
   operacion: (tx: Transaction<Modelo>) => Promise<T>,
 ) {
-  const { actor_tipo, canal, credencial_id, agente_id } = usuario.contexto;
+  const { actor_tipo, canal, credencial_id, agente_id, segundo_factor_en } = usuario.contexto;
   const identidad = JSON.stringify({
-    sub: usuario.id, role: 'authenticated', aal: 'aal2', actor_tipo, canal, credencial_id, agente_id,
+    sub: usuario.id, role: 'authenticated', aal: 'aal2', actor_tipo, canal, credencial_id, agente_id, segundo_factor_en,
   });
   return obtenerConexion().transaction().execute(async (tx) => {
     await sql`select set_config('role', ${rol}, true), set_config('request.jwt.claims', ${identidad}, true)`.execute(tx);
