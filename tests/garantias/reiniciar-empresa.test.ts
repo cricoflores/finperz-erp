@@ -206,6 +206,8 @@ test('la consulta previa cuenta todo, trae todos los motivos juntos y no cambia 
     puede: false, motivos: [{ codigo: 'deshabilitado', mensaje: expect.any(String) }],
     sale_de_la_app: { asientos: 3, importaciones: 1, propuestas_pendientes: 1, meses_cerrados: 0, otras_personas: 2, invitaciones_pendientes: 1, credenciales: 1 },
     mis_finanzas: { asientos_a_revertir: 2, propuestas_a_descartar: 0 },
+    se_conserva: { cuentas: expect.any(Number), reglas_activas: 0, productos: 0, terceros: 0, otras_personas: 2 },
+    aviso_mis_finanzas: expect.stringMatching(/caja personal/),
   });
   await conPrendido(async (tx) => {
     const antes = await escrituras(tx);
@@ -234,7 +236,7 @@ test('solo la persona dueña, desde la app, con el nombre exacto y el segundo fa
   const hace = (segundos: number) => ({ ...APP(), segundo_factor_en: Math.floor(Date.now() / 1000) - segundos });
   await conPrendido(async (tx) => {
     for (const nombre of ['Cafe Ejemplo', 'café ejemplo', ' Café Ejemplo', '']) await rechaza(tx, (sp) => reiniciar(sp, { nombre }), { code: 'FZ400' });
-    await rechaza(tx, (sp) => reiniciar(sp, { modo: 'movimientos' }), { code: 'FZ400' });
+    await rechaza(tx, (sp) => reiniciar(sp, { modo: 'otro' }), { code: 'FZ400' });
     for (const contexto of [hace(360), hace(-600), { actor_tipo: 'persona', canal: 'app' }]) {
       await rechaza(tx, (sp) => reiniciar(sp, {}, m, contexto), { code: '42501', constraint_name: 'reinicio_segundo_factor_reciente' });
     }
@@ -410,7 +412,11 @@ test('la introducción que vuelve a empezar es la de la empresa reiniciada, no l
     await reiniciar(tx);
     expect(await leer(tx)).toEqual([{ ...antes[0], sujeto_id: null, negocio: null, introduccion_confirmada_en: null }]);
   };
-  await falsoSinProteccion(comprobar, (tx) => cambiar(tx, COMANDO, 'usuario_id = auth.uid() and sujeto_id is null and introduccion_confirmada_en is not null', 'usuario_id = auth.uid()'), /equal/);
+  // Desde #480 también la cuida que no quede otra empresa activa: para ver la falla hay que sacar las dos condiciones.
+  await falsoSinProteccion(comprobar, async (tx) => {
+    await cambiar(tx, COMANDO, "s.clase = 'negocio' and s.archivado_en is null", 'false');
+    await cambiar(tx, COMANDO, 'usuario_id = auth.uid() and sujeto_id is null and introduccion_confirmada_en is not null', 'usuario_id = auth.uid()');
+  }, /equal/);
   // Primero la principal, con Bar Ejemplo activa: se puede volver a hacer la introducción.
   await falsoSinProteccion(async (tx) => {
     await reiniciar(tx);
@@ -419,8 +425,9 @@ test('la introducción que vuelve a empezar es la de la empresa reiniciada, no l
     await reiniciar(tx, { sujeto_id: m.bar, nombre: 'Bar Ejemplo' });
     expect(await leer(tx)).toMatchObject([{ sujeto_id: negocio.sujeto_id, introduccion_confirmada_en: expect.anything() }]);
   }, (tx) => cambiar(tx, COMANDO, 'where sujeto_id = v_sujeto or (', 'where false or ('), /introducci/i);
-  // La confirmada que no quedó en ninguna empresa también se libera.
+  // La confirmada que no quedó en ninguna empresa también se libera, cuando no queda otra empresa activa (#480).
   await falsoSinProteccion(async (tx) => {
+    await reiniciar(tx, { sujeto_id: m.bar, nombre: 'Bar Ejemplo' });
     await tx`update public.cuestionarios set sujeto_id = null where usuario_id = ${m.sesion.id}`;
     await reiniciar(tx);
     expect(await leer(tx)).toMatchObject([{ introduccion_confirmada_en: null }]);
