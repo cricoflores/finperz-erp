@@ -89,6 +89,7 @@ beforeAll(async () => {
       await tx`insert into public.terceros (libro_id, rol, cuenta_id, nombre)
         select ${libroCafeId}, 'cliente', id, 'Cliente G5 Inventado' from public.cuentas
         where libro_id = ${libroCafeId} and codigo = '1.1.03.01'`;
+      await tx`alter table public.terceros enable trigger terceros_verificar_cuenta`;
     });
   });
   // Caja queda con movimientos y saldo cero: un asiento y su reversa (datos inventados).
@@ -966,6 +967,16 @@ async function comprobarAislamientoMismoCuit(tx: TransaccionPrueba) {
       .toEqual(condicionesEsperadas.sort());
   }
 }
+
+test('los disparadores de terceros quedan activos al terminar G5', async () => {
+  expect(await conPostgres((bd) => bd<{ n: number; apagados: number }[]>`
+    select count(*)::int as n, count(*) filter (where tgenabled <> 'O')::int as apagados
+    from pg_trigger where not tgisinternal and tgname in (
+      'cuentas_crear_tercero', 'cuentas_proteger_tercero', 'cuentas_sincronizar_tercero_activa',
+      'cuentas_sincronizar_tercero_nombre', 'cuentas_tercero_al_desactivar', 'terceros_inmutables_truncate',
+      'terceros_sincronizar_cuenta_activa', 'terceros_sincronizar_cuenta_nombre', 'terceros_verificar_cuenta')`))
+    .toEqual([{ n: 9, apagados: 0 }]);
+});
 
 test.each([
   { tabla: null, efecto: '' },

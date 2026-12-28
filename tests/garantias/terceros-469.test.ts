@@ -88,6 +88,20 @@ async function pendienteParaCuenta(libro: string, cuenta: string, origen: string
   }));
 }
 
+async function pendienteConClienteCuenta(libro: string, clienteCuenta: string, origen: string, contrapartida: string) {
+  return conPostgres((bd) => bd.begin(async (tx) => {
+    const [imp] = await tx<{ id: string }[]>`
+      insert into public.importaciones (libro_id, formato, huella, nombre_archivo, cuenta_origen_id, filas, importado_por, actor_tipo, canal)
+      values (${libro}, 'fudo_ventas', ${randomUUID().replaceAll('-', '').repeat(2)}, 'fudo-inventado-469.csv', ${origen}, 1,
+        ${dueno.id}, 'persona', 'app') returning id`;
+    await tx`insert into public.propuestas (libro_id, importacion_id, linea, fecha, concepto, sentido, importe,
+        cuenta_origen_id, contrapartida_id, cliente_cuenta_id)
+      values (${libro}, ${imp.id}, 2, '2026-11-10', 'Venta a cuenta corriente Fudo inventada #469', 'entrada', 1000,
+        ${origen}, ${contrapartida}, ${clienteCuenta})`;
+    return imp.id;
+  }));
+}
+
 async function saldo(cuenta: string) {
   const [{ s }] = await conPostgres((bd) => bd<{ s: string }[]>`
     select coalesce(sum(debe) - sum(haber), 0)::text as s from public.renglones where cuenta_id = ${cuenta}`);
@@ -177,6 +191,9 @@ test('criterios 1, 2, 3, 8 y 9: un solo mecanismo, cuenta y ficha juntas, nombre
   await enTransaccionDePrueba(async (tx) => {
     await tx`alter table public.cuentas disable trigger cuentas_crear_tercero`;
     await expect(comprobarCuentaConFicha(tx)).rejects.toMatchObject(enRojo);
+    await tx`alter table public.cuentas enable trigger cuentas_crear_tercero`;
+    expect(await tx`select tgenabled from pg_trigger where not tgisinternal and tgname = 'cuentas_crear_tercero'`)
+      .toEqual([{ tgenabled: 'O' }]);
   });
 
   // Solo dueño: lector, otro libro, agente y falta de sesión.
@@ -184,11 +201,57 @@ test('criterios 1, 2, 3, 8 y 9: un solo mecanismo, cuenta y ficha juntas, nombre
     .rejects.toMatchObject({ codigo: 'prohibido' });
   await expect(op(actorTercero, 'crear_tercero', { libro_id: libro, rol: 'cliente', nombre: 'Ajeno' }))
     .rejects.toMatchObject({ codigo: 'no_encontrado' });
-  await enTransaccionDePrueba(async (tx) => {
-    await expect(tx.savepoint((sp) => enSql(sp, 'crear_tercero', {
-      libro_id: libro, rol: 'cliente', nombre: 'De la IA',
-    }, dueno.id, { actor_tipo: 'ia', canal: 'mcp' }))).rejects.toMatchObject({ code: '42501' });
-  });
+  const activoParaAgente = await alta(libro, 'cliente', 'No Lo Baja La IA');
+  const inactivoParaAgente = await alta(libro, 'cliente', 'No Lo Reactiva La IA');
+  await op(actor, 'desactivar_tercero', { libro_id: libro, tercero_id: inactivoParaAgente.id });
+  for (const [comando, datos] of [
+    ['crear_tercero', { libro_id: libro, rol: 'cliente', nombre: 'De la IA' }],
+    ['desactivar_tercero', { libro_id: libro, tercero_id: activoParaAgente.id }],
+    ['reactivar_tercero', { libro_id: libro, tercero_id: inactivoParaAgente.id }],
+  ] as const) {
+    await enTransaccionDePrueba(async (tx) => {
+      for (const ctx of [
+        { actor_tipo: 'ia', canal: 'mcp' },
+        { actor_tipo: 'ia', canal: 'api' },
+        { actor_tipo: 'persona', canal: 'mcp' },
+      ]) {
+        await expect(tx.savepoint((sp) => enSql(sp, comando, datos, dueno.id, ctx)), `${comando} ${ctx.actor_tipo}/${ctx.canal}`)
+          .rejects.toMatchObject({ code: '42501' });
+        await tx`reset role`;
+      }
+    });
+  }
+  expect((await consultarTercero(actor, libro, activoParaAgente.id)).activa).toBe(true);
+  expect((await consultarTercero(actor, libro, inactivoParaAgente.id)).activa).toBe(false);
+});
+
+test('dos negocios del mismo dueño: la ficha y la cuenta habitual de uno no se usan en el otro', async () => {
+  const uno = await crearLibro();
+  const dos = await crearLibro();
+  const clienteUno = await alta(uno.libro, 'cliente', 'Cliente Del Negocio Uno');
+  const clienteDos = await alta(dos.libro, 'cliente', 'Cliente Del Negocio Dos');
+
+  const cuentasUnoAntes = await conPostgres((bd) => bd<{ n: number }[]>`
+    select count(*)::int as n from public.cuentas where libro_id = ${uno.libro}`);
+  await expect(alta(uno.libro, 'proveedor', 'Proveedor Con Cuenta Del Dos', {
+    cuenta_compra_habitual_id: dos.c['5.1.01'],
+  })).rejects.toMatchObject({ codigo: 'entrada', message: expect.stringContaining('cuenta_compra_habitual_id') });
+  await expect(alta(dos.libro, 'proveedor', 'Proveedor Con Cuenta Del Uno', {
+    cuenta_compra_habitual_id: uno.c['5.1.01'],
+  })).rejects.toMatchObject({ codigo: 'entrada', message: expect.stringContaining('cuenta_compra_habitual_id') });
+  expect(await conPostgres((bd) => bd<{ n: number }[]>`
+    select count(*)::int as n from public.cuentas where libro_id = ${uno.libro}`)).toEqual(cuentasUnoAntes);
+
+  await expect(op(actor, 'desactivar_tercero', { libro_id: dos.libro, tercero_id: clienteUno.id }))
+    .rejects.toMatchObject({ codigo: 'no_encontrado' });
+  await expect(op(actor, 'desactivar_tercero', { libro_id: uno.libro, tercero_id: clienteDos.id }))
+    .rejects.toMatchObject({ codigo: 'no_encontrado' });
+  expect((await consultarTercero(actor, uno.libro, clienteUno.id)).activa).toBe(true);
+  expect((await consultarTercero(actor, dos.libro, clienteDos.id)).activa).toBe(true);
+  await op(actor, 'desactivar_tercero', { libro_id: uno.libro, tercero_id: clienteUno.id });
+  await expect(op(actor, 'reactivar_tercero', { libro_id: dos.libro, tercero_id: clienteUno.id }))
+    .rejects.toMatchObject({ codigo: 'no_encontrado' });
+  expect((await consultarTercero(actor, uno.libro, clienteUno.id)).activa).toBe(false);
 });
 
 test('criterios 4, G1, G2 y G3: reparto exacto de saldos deudores y acreedores, sin tocar Resultado ni Capital', async () => {
@@ -398,10 +461,12 @@ test('criterios 8, 9 y G5: desactivar y reactivar juntos con saldo 0 y sin pendi
   const alDia = await alta(libro, 'cliente', 'Al Dia Ejemplo');
   const conSaldo = await alta(libro, 'cliente', 'Con Saldo Ejemplo');
   const conPendiente = await alta(libro, 'cliente', 'Con Pendiente Ejemplo');
+  const conFudo = await alta(libro, 'cliente', 'Con Propuesta Fudo Ejemplo');
   await asiento(libro, '2026-11-02', alDia.cuenta_id, c['4.1.01'], '1800000');
   await asiento(libro, '2026-11-03', c['1.1.01.01'], alDia.cuenta_id, '1800000');
   await asiento(libro, '2026-11-04', conSaldo.cuenta_id, c['4.1.01'], '1000');
   const impPendiente = await pendienteParaCuenta(libro, conPendiente.cuenta_id, c['1.1.01.01']);
+  const impFudo = await pendienteConClienteCuenta(libro, conFudo.cuenta_id, c['1.1.01.01'], c['4.1.01']);
   const estado = (id: string) => conPostgres(async (bd) => (await bd<{ activa: boolean; cuenta_activa: boolean }[]>`
     select t.activa, c.activa as cuenta_activa from public.terceros t join public.cuentas c on c.id = t.cuenta_id where t.id = ${id}`)[0]);
 
@@ -409,8 +474,14 @@ test('criterios 8, 9 y G5: desactivar y reactivar juntos con saldo 0 y sin pendi
     .rejects.toMatchObject({ codigo: 'conflicto', message: expect.stringContaining('saldo distinto de cero') });
   await expect(op(actor, 'desactivar_tercero', { libro_id: libro, tercero_id: conPendiente.id }))
     .rejects.toMatchObject({ codigo: 'conflicto', message: expect.stringContaining('propuestas pendientes en la bandeja') });
+  await expect(op(actor, 'desactivar_tercero', { libro_id: libro, tercero_id: conFudo.id }))
+    .rejects.toMatchObject({ codigo: 'conflicto', message: expect.stringContaining('propuestas pendientes en la bandeja') });
+  await expect(op(actor, 'desactivar_cuenta', { libro_id: libro, cuenta_id: conFudo.cuenta_id }))
+    .rejects.toMatchObject({ codigo: 'conflicto', message: expect.stringContaining('propuestas pendientes en la bandeja') });
   expect(await estado(conSaldo.id)).toEqual({ activa: true, cuenta_activa: true });
   expect(await estado(conPendiente.id)).toEqual({ activa: true, cuenta_activa: true });
+  expect(await estado(conFudo.id)).toEqual({ activa: true, cuenta_activa: true });
+  expect(impFudo).toBeTruthy();
 
   const asientosAntes = await conPostgres((bd) => bd`select id, numero from public.asientos where libro_id = ${libro} order by id`);
   const baja = await op<Record<string, unknown>>(actor, 'desactivar_tercero', { libro_id: libro, tercero_id: alDia.id });
@@ -509,17 +580,26 @@ test('criterio 10: la migración da ficha a las subcuentas de clientes que ya ex
   const existente = await alta(libro, 'cliente', 'Cliente Existente Inventado');
   await asiento(libro, '2026-11-05', existente.cuenta_id, c['4.1.01'], '250000');
   const backfill = /insert into public\.terceros[\s\S]*?;/.exec(migracion)![0];
-  await enTransaccionDePrueba(async (tx) => {
+  const comprobarBackfill = async (tx: Tx, sql: string) => {
     const antes = await tx`select a.id, a.numero, r.cuenta_id, r.debe, r.haber from public.asientos a join public.renglones r on r.asiento_id = a.id
       where a.libro_id = ${libro} order by a.numero, r.orden`;
     const saldoAntes = await tx`select coalesce(sum(debe) - sum(haber), 0)::text as s from public.renglones where cuenta_id = ${existente.cuenta_id}`;
     await tx`delete from public.terceros`;
     expect(await tx`select 1 from public.terceros where libro_id = ${libro}`).toHaveLength(0);
-    await tx.unsafe(backfill);
+    await tx.unsafe(sql);
     expect(await tx`select nombre, rol, cuenta_id, activa from public.terceros where libro_id = ${libro}`)
       .toEqual([{ nombre: 'Cliente Existente Inventado', rol: 'cliente', cuenta_id: existente.cuenta_id, activa: true }]);
     expect(await tx`select a.id, a.numero, r.cuenta_id, r.debe, r.haber from public.asientos a join public.renglones r on r.asiento_id = a.id
       where a.libro_id = ${libro} order by a.numero, r.orden`).toEqual(antes);
     expect(await tx`select coalesce(sum(debe) - sum(haber), 0)::text as s from public.renglones where cuenta_id = ${existente.cuenta_id}`).toEqual(saldoAntes);
+  };
+  await enTransaccionDePrueba((tx) => comprobarBackfill(tx, backfill));
+  await enTransaccionDePrueba(async (tx) => {
+    const sinClientes = backfill.replace(
+      "where c.tipo_cuenta in ('cc_clientes', 'proveedores')",
+      "where c.tipo_cuenta in ('proveedores')",
+    );
+    expect(sinClientes).not.toBe(backfill);
+    await expect(comprobarBackfill(tx, sinClientes)).rejects.toMatchObject(enRojo);
   });
 });
