@@ -93,6 +93,13 @@ export const comandosTerceros = {
   }),
   desactivar_tercero: z.strictObject({ libro_id: identificador, tercero_id: identificador }),
   reactivar_tercero: z.strictObject({ libro_id: identificador, tercero_id: identificador }),
+  registrar_movimiento_tercero: z.strictObject({
+    libro_id: identificador, tercero_id: identificador,
+    tipo_movimiento: z.enum(['cobro', 'pago', 'compra_sin_pagar']),
+    cuenta_id: identificador, fecha: z.iso.date().optional(),
+    importe_centavos: z.string().regex(/^\d{1,18}$/, 'debe ser un importe en centavos enteros de hasta 18 dígitos'),
+    motivo: z.string().trim().min(1).max(300).optional(), confirmar_exceso: z.boolean().optional(),
+  }),
 };
 const tipoCotizacion = z.string().trim().min(1).max(80).default(tipoCotizacionPredeterminado);
 const pedidoCotizacion = z.strictObject({ sujeto_id: identificador, fecha: z.iso.date(), tipo: tipoCotizacion });
@@ -806,6 +813,9 @@ function traducirErrorDb(
     if (comando === 'crear_tercero') throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     if (comando === 'desactivar_tercero' || comando === 'reactivar_tercero') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el cliente o proveedor.');
+    }
+    if (comando === 'registrar_movimiento_tercero') {
+      throw new ErrorOperacion('no_encontrado', 'No se encontró el libro o el cliente o proveedor.');
     }
     if (comando === 'preparar_cierre' || comando === 'descartar_cierre_preparado'
       || comando === 'importar_archivo' || comando === 'importar_creditos_mp'
