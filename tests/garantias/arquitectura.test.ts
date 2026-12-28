@@ -95,7 +95,7 @@ const posibleLlaveMaestra = new RegExp(
   /supabase|servicerolekey|sbsecret/.source.split('|').map((palabra) => {
     return palabra.split('').map((letra) => `(?:${letra}|${atomoDeEscape})${separadorPosible}`).join('');
   }).join('|'),
-  'is',
+  'iu',
 );
 
 function podriaUsarLlaveMaestra(texto: string) {
@@ -311,8 +311,9 @@ describe('detector de dependencias en un repositorio de prueba', () => {
     escribirArchivo(raizTemporal, 'ops/respaldo.ts', acceso);
     escribirArchivo(raizTemporal, 'ops/respaldo.sh', 'printf "%s" "$SUPABASE_SERVICE_ROLE_KEY"');
     escribirArchivo(raizTemporal, 'scripts/partida.ts', "export const llave = 'SERVICE_ROLE_KEY';");
-    escribirArchivo(raizTemporal, 'scripts/escapada.ts', "export const llave = 'SUPABASE_SERVICE_ROLE\\u005fKEY';");
-    escribirArchivo(raizTemporal, 'scripts/identificador.ts', 'export const supabaseServiceRole\\u004bey = 1;');
+    escribirArchivo(raizTemporal, 'scripts/escapada.ts', "export const llave = 'SERVICE_ROLE_\\u004bEY';");
+    escribirArchivo(raizTemporal, 'scripts/identificador.ts', 'export const serviceRole\\u004bey = 1;');
+    escribirArchivo(raizTemporal, 'scripts/kelvin.ts', "export const llave = 'SERVICE_ROLE_\u212AEY';");
 
     expect(detectarInfracciones(raizTemporal).sort()).toEqual([
       `${join('apps', 'otra', 'ops', 'acceso.ts')} → llave maestra de Supabase`,
@@ -320,6 +321,7 @@ describe('detector de dependencias en un repositorio de prueba', () => {
       `${join('scripts', 'acceso.sh')} → llave maestra de Supabase`,
       `${join('scripts', 'escapada.ts')} → llave maestra de Supabase`,
       `${join('scripts', 'identificador.ts')} → llave maestra de Supabase`,
+      `${join('scripts', 'kelvin.ts')} → llave maestra de Supabase`,
       `${join('scripts', 'partida.ts')} → llave maestra de Supabase`,
     ].sort());
   });
