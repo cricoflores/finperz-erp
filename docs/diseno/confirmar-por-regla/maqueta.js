@@ -67,12 +67,23 @@
     texto: TEXTOS_HIELO[(i * 3) % 8], importe: IMPORTES_HIELO[(i * 3) % 8] + (i % 5) * 35000,
     dinero: i % 6 === 4 ? MP : EFECTIVO, antes: i % 3 === 1 ? null : GASTOS_VARIOS,
   }));
+  const NUEVO = { id: 'hielo-nuevo', fecha: '26/12/2026', texto: 'Hielo en bolsa, 4 kg', importe: 985000, dinero: EFECTIVO };
   const serie = (clave, cantidad, textos, base, dinero) => Array.from({ length: cantidad }, (_, i) => ({
     id: `${clave}-${i}`, fecha: `${String(24 - i).padStart(2, '0')}/12/2026`, texto: textos[i % textos.length], importe: base + (i % 4) * 125000, dinero,
   }));
+  const TANDA = 50; // lo que la Bandeja muestra por página
+  const VERDURAS = ['Verdulería, tomate y lechuga', 'Verdulería, limones', 'Verdulería, palta', 'Verdulería, fruta para jugos'];
+  const verduleria = Array.from({ length: 120 }, (_, i) => ({
+    id: `verdu-${i}`, fecha: `${String(24 - Math.floor(i / 5)).padStart(2, '0')}/12/2026`, texto: VERDURAS[i % 4], importe: 640000 + (i % 7) * 85000, dinero: i % 6 === 4 ? MP : EFECTIVO,
+  }));
+  const ENVASES = 'El comentario contiene «envases»';
+  // «solo»: el grupo existe nada más que en esa variante.
   const GRUPOS = [
+    { clave: 'verdu', solo: 11, regla: 'El comentario contiene «verdulería»', cuenta: CMV, salida: true, items: verduleria },
+    { clave: 'envases-sale', solo: 12, regla: `${ENVASES} · Salidas`, cuenta: GASTOS_VARIOS, salida: true, items: serie('envases-sale', 6, ['Envases, seña al proveedor'], 450000, EFECTIVO) },
+    { clave: 'envases-entra', solo: 12, regla: `${ENVASES} · Entradas`, cuenta: GASTOS_VARIOS, salida: false, items: serie('envases-entra', 4, ['Envases devueltos'], 300000, EFECTIVO) },
     { clave: 'hielo', regla: 'El comentario contiene «hielo»', cuenta: CMV, salida: true, items: hielo },
-    { clave: 'pan', regla: 'El proveedor es «Panificadora Ejemplo»', cuenta: CMV, salida: true, items: serie('pan', 14, ['Medialunas', 'Pan de miga', 'Facturas surtidas'], 1850000, EFECTIVO) },
+    { clave: 'pan', regla: 'El proveedor es «Panificadora Ejemplo»', cuenta: 'Compras - Panificados', salida: true, items: serie('pan', 14, ['Medialunas', 'Pan de miga', 'Facturas surtidas'], 1850000, EFECTIVO) },
     { clave: 'aceite', regla: 'El comentario contiene «aceite usado»', cuenta: '4.2.01 Otros ingresos', salida: false, items: serie('aceite', 9, ['Venta de aceite usado'], 300000, EFECTIVO) },
   ];
   // [fecha, comentario, centavos, cuenta, nota]
@@ -92,10 +103,12 @@
     4: 'El mismo grupo, abierto otro día desde la Bandeja. Vienen todos marcados.',
     5: 'Dos sin marcar: cambian la cantidad y el total de abajo. Podés tildar y destildar.',
     6: 'Los confirmados salen de la Bandeja. Lo demás sigue como estaba.',
-    7: 'Noviembre está cerrado y a uno le falta un dato. Van aparte y no frenan a los otros 45.',
-    8: 'Alguien confirmó uno mientras tanto. No se confirmó nada y se decide de nuevo con la lista al día.',
+    7: 'Van aparte y no frenan a los otros 45. La sucursal o el turno se piden solo si el negocio tiene dos o más activos.',
+    8: 'Entró uno mientras decidías. No se confirmó nada: viene marcado como «Nuevo» y hay que volver a confirmar.',
     9: 'Todo o nada: si falla, no queda ninguno a medio confirmar.',
     10: 'Quien no puede confirmar ve lo mismo, sin tildes ni botones.',
+    11: 'Variante: un grupo de 120. Se confirma de a 50, siempre lo que está a la vista.',
+    12: 'Variante: una regla que sirve para salidas y entradas. Son dos grupos, cada uno con su total.',
   };
 
   let estado = 0;
@@ -103,12 +116,12 @@
   const DOS_DESTILDADOS = ['hielo-2', 'hielo-5'];
 
   function preparar(n) {
-    mundo = { regla: n >= 3, abierto: [3, 4, 5, 7, 8, 9, 10].includes(n) ? 'hielo' : null, afuera: new Set(), destildados: new Set(n === 5 ? DOS_DESTILDADOS : []), trabados: new Map(), hecho: null };
+    mundo = { regla: n >= 3, variante: n > 10 ? n : null, abierto: n === 11 ? 'verdu' : [3, 4, 5, 7, 8, 9, 10].includes(n) ? 'hielo' : null, vistos: new Set(), afuera: new Set(), destildados: new Set(n === 5 ? DOS_DESTILDADOS : []), trabados: new Map(), hecho: null };
     if (n === 7) {
-      const cerrado = 'Noviembre está cerrado.';
-      mundo.trabados = new Map([['hielo-9', 'Falta decir de qué cuenta salió la plata.'], ['hielo-46', cerrado], ['hielo-47', cerrado]]);
+      const cerrado = 'El período 11/2026 está cerrado. Para corregir, registrá una reversa en un mes abierto.'; // el mismo aviso que da hoy la Bandeja
+      mundo.trabados = new Map([['hielo-9', 'Falta elegir la sucursal.'], ['hielo-46', cerrado], ['hielo-47', cerrado]]);
     }
-    if (n === 8) mundo.afuera.add('hielo-3');
+    mundo.nuevo = n === 8;
     if (n === 6) confirmar('hielo');
   }
 
@@ -117,9 +130,11 @@
   const sumar = (items) => items.reduce((total, x) => total + x.importe, 0);
   const contar = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
-  const quedan = (g) => (g.clave === 'hielo' && !mundo.regla ? [] : g.items.filter((x) => !mundo.afuera.has(x.id)));
+  const quedan = (g) => ((g.clave === 'hielo' && !mundo.regla) || (g.solo && g.solo !== mundo.variante) ? [] : [...(mundo.nuevo && g.clave === 'hielo' ? [NUEVO] : []), ...g.items].filter((x) => !mundo.afuera.has(x.id)));
   const listos = (g) => quedan(g).filter((x) => !mundo.trabados.has(x.id));
-  const marcados = (g) => listos(g).filter((x) => !mundo.destildados.has(x.id));
+  // Lo que se ve: hasta 50. Los destildados de una tanda anterior pasan al final.
+  const tanda = (g) => [...listos(g).filter((x) => !mundo.vistos.has(x.id)), ...listos(g).filter((x) => mundo.vistos.has(x.id))].slice(0, TANDA);
+  const marcados = (g) => tanda(g).filter((x) => !mundo.destildados.has(x.id));
   const cuantos = () => {
     const enGrupo = GRUPOS.reduce((n, g) => n + quedan(g).length, 0);
     const sueltos = OTROS_SUELTOS + (mundo.regla ? 0 : 48 + (estado === 2 ? 0 : 1));
@@ -129,10 +144,13 @@
   function confirmar(clave) {
     const g = GRUPOS.find((x) => x.clave === clave);
     const van = marcados(g);
-    mundo.hecho = { g, n: van.length, total: sumar(van), trabados: quedan(g).length - listos(g).length, destildados: listos(g).length - van.length };
+    const vistos = tanda(g);
+    const faltan = listos(g).length - vistos.length;
+    mundo.hecho = { g, n: van.length, total: sumar(van), trabados: quedan(g).length - listos(g).length, destildados: vistos.length - van.length, faltan };
     van.forEach((x) => mundo.afuera.add(x.id));
-    mundo.destildados.clear();
-    mundo.abierto = null;
+    // Si falta otra tanda, el grupo sigue abierto con los que siguen.
+    if (faltan) vistos.forEach((x) => mundo.vistos.add(x.id));
+    else { mundo.destildados.clear(); mundo.abierto = null; }
   }
 
   const svg = (icono, clase = '') => `<svg viewBox="0 0 24 24" aria-hidden="true"${clase}>${ICONOS[icono]}</svg>`;
@@ -163,7 +181,7 @@
   }
 
   const avisoGrupo = () => {
-    if (estado === 8) return '<div class="aviso aviso--alerta" role="alert"><p><strong>No se confirmó ninguno.</strong> La Bandeja cambió mientras decidías.</p><p class="ayuda">Esta es la lista actualizada: ahora son 47.</p></div>';
+    if (estado === 8) return '<div class="aviso aviso--alerta" role="alert"><p><strong>No se confirmó ninguno.</strong> La Bandeja cambió mientras decidías.</p><p class="ayuda">Entró 1 nuevo, ya marcado. Ahora son 49: revisalo y volvé a confirmar.</p></div>';
     if (estado === 9) return '<div class="aviso aviso--alerta" role="alert"><p><strong>No se confirmó ninguno.</strong> Hubo un problema al confirmar: los 48 siguen pendientes. Probá de nuevo.</p></div>';
     return '';
   };
@@ -178,16 +196,17 @@
     const puede = estado !== 10;
     const fila = (x) => {
       const marcado = !mundo.destildados.has(x.id);
-      const tilde = puede ? `<td><label class="grupo-tilde"><input type="checkbox" data-item="${x.id}"${marcado ? ' checked' : ''} aria-label="${x.texto}, ${x.fecha}, ${pesos(x.importe, g.salida)}"></label></td>` : '';
-      return `<tr${puede ? ` data-marcado="${marcado}"` : ''}>${tilde}<td class="grupo-fecha">${x.fecha}</td><td class="grupo-texto">${x.texto}</td><td class="grupo-dinero">${x.dinero}</td><td class="tabla-num">${monto(x.importe, g.salida)}</td></tr>`;
+      const tilde = puede ? `<td><label class="grupo-tilde"><input type="checkbox" data-item="${x.id}"${marcado ? ' checked' : ''} aria-label="${x === NUEVO ? 'Nuevo: ' : ''}${x.texto}, ${x.fecha}, ${pesos(x.importe, g.salida)}"></label></td>` : '';
+      return `<tr${puede ? ` data-marcado="${marcado}"` : ''}>${tilde}<td class="grupo-fecha">${x.fecha}</td><td class="grupo-texto">${x.texto}${x === NUEVO ? ' <span class="grupo-nuevo">Nuevo</span>' : ''}</td><td class="grupo-dinero">${x.dinero}</td><td class="tabla-num">${monto(x.importe, g.salida)}</td></tr>`;
     };
     const cabeza = puede
       ? '<th scope="col"><label class="grupo-tilde"><input type="checkbox" data-todos aria-label="Marcar todos"></label></th><th scope="col"><span class="solo-ancho">Fecha</span><span class="solo-celular">Todos</span></th>'
       : '<th scope="col">Fecha</th>';
-    return `${avisoGrupo()}${aparte(g)}
+    const faltan = listos(g).length - tanda(g).length;
+    return `${avisoGrupo()}${aparte(g)}${faltan ? `<p class="ayuda">Se ven ${TANDA} de ${listos(g).length}. Al confirmarlos aparecen los que siguen.</p>` : ''}
       <table class="tabla-fudo grupo-tabla${puede ? '' : ' grupo-tabla--ver'}"><caption class="solo-lectura">Movimientos del grupo</caption>
         <thead><tr>${cabeza}<th scope="col">Comentario</th><th scope="col">Cuenta de dinero</th><th scope="col" class="tabla-num">Importe</th></tr></thead>
-        <tbody>${listos(g).map(fila).join('')}</tbody></table>
+        <tbody>${tanda(g).map(fila).join('')}</tbody></table>
       ${puede ? '<div class="grupo-pie"><div><p id="pie-total" aria-live="polite"></p><p class="ayuda" id="pie-ayuda"></p></div><button class="boton boton--tinta" type="button" id="confirmar"></button></div>' : ''}`;
   }
 
@@ -195,12 +214,14 @@
     const g = GRUPOS.find((x) => x.clave === mundo.abierto);
     if (!g || estado === 10) return;
     const van = marcados(g);
-    const total = listos(g).length;
+    const total = tanda(g).length;
+    const faltan = listos(g).length - total;
     const sin = total - van.length;
     $('#pie-total').innerHTML = `<strong>${van.length} de ${total} marcados</strong>: ${van.length ? monto(sumar(van), g.salida) : '$ 0,00'}`;
     $('#pie-ayuda').textContent = !van.length ? 'Marcá al menos uno.' : sin ? `${sin === 1 ? 'El que destildaste queda pendiente' : `Los ${sin} que destildaste quedan pendientes`}.` : 'Podés destildar los que no van.';
+    if (faltan) $('#pie-ayuda').textContent += ` Después quedan otros ${faltan}.`;
     const boton = $('#confirmar');
-    boton.textContent = van.length > 1 ? `Confirmar los ${van.length}` : van.length ? 'Confirmar 1' : 'Confirmar';
+    boton.textContent = van.length > 1 ? `Confirmar los ${van.length}${faltan && !sin ? ' visibles' : ''}` : van.length ? 'Confirmar 1' : 'Confirmar';
     boton.disabled = !van.length;
     const todos = $('[data-todos]');
     todos.checked = van.length === total;
@@ -216,7 +237,7 @@
       return `<section class="tarjeta grupo" aria-labelledby="g-${g.clave}">
         <div class="grupo-cab"><div><h3 id="g-${g.clave}">${g.regla}</h3><p class="ayuda">Va a <strong>${g.cuenta}</strong></p></div>
         <div class="grupo-cifras">${monto(sumar(items), g.salida)}<p class="ayuda">${cantidad}</p></div>
-        <button class="boton boton--secundario boton--chico" type="button" id="abrir-${g.clave}" data-grupo="${g.clave}" aria-expanded="${abierto}" aria-describedby="g-${g.clave}">${abierto ? 'Cerrar' : items.length === 1 ? 'Ver el que queda' : `Ver los ${items.length}`}</button></div>
+        <button class="boton boton--secundario boton--chico" type="button" id="abrir-${g.clave}" data-grupo="${g.clave}" aria-expanded="${abierto}" aria-describedby="g-${g.clave}">${abierto ? 'Cerrar' : items.length === 1 ? 'Ver el que queda' : items.length > TANDA ? `Ver los primeros ${TANDA}` : `Ver los ${items.length}`}</button></div>
         ${abierto ? `<div class="grupo-detalle">${detalle(g)}</div>` : ''}</section>`;
     }).join('');
     pintarPie();
@@ -244,14 +265,16 @@
 
   function pintarResultado() {
     if (!mundo.hecho) return;
-    const { g, n, total, trabados, destildados } = mundo.hecho;
+    const { g, n, total, trabados, destildados, faltan } = mundo.hecho;
+    const siguen = Math.min(TANDA, faltan + destildados);
     const { enGrupo, sueltos, total: pendientes } = cuantos();
     const restos = [
       destildados && (destildados === 1 ? '1 que destildaste' : `${destildados} que destildaste`),
       trabados && (trabados === 1 ? '1 que no se podía confirmar' : `${trabados} que no se podían confirmar`),
+      faltan && `${faltan} sin revisar`,
     ].filter(Boolean).join(' y ');
     $('#resultado').innerHTML = `<p><strong>${n === 1 ? 'Se confirmó 1 movimiento' : `Se confirmaron ${n} movimientos`}</strong> en ${g.cuenta}: ${monto(total, g.salida)}.</p>
-      ${restos ? `<p>De esta regla ${destildados + trabados === 1 ? 'queda' : 'quedan'} ${restos}.</p>` : ''}
+      ${restos ? `<p>De esta regla ${destildados + trabados + faltan === 1 ? 'queda' : 'quedan'} ${restos}.${faltan ? ` Acá abajo están los ${siguen === TANDA ? 'próximos' : 'últimos'} ${siguen}.` : ''}</p>` : ''}
       <p class="ayuda">Siguen pendientes ${pendientes}: ${enGrupo} por regla y ${sueltos} de a uno.</p>`;
   }
 
