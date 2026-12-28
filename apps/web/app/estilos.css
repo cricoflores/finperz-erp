@@ -1103,6 +1103,7 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .cierre-controles details > * + * { margin-block: var(--space-3); }
 .cierre-controles caption { text-align: start; }
 .cierre-aprobar { max-inline-size: 30rem; }
+.aviso + .cierre-aprobar { margin-block-start: var(--space-4); }
 dialog.cierre-dialogo { inline-size: min(34rem, calc(100vw - 24px)); max-block-size: calc(100svh - 24px); padding: 24px; overflow: auto; }
 dialog.cierre-dialogo[open] { display: grid; gap: 12px; }
 .cierre-dialogo h2 { margin: 0; font-size: 1.375rem; font-weight: 500; line-height: 1.25; }
@@ -1351,4 +1352,36 @@ dialog.cierre-dialogo[open] { display: grid; gap: 12px; }
   .cambio-cabecera { padding: 16px 16px 12px; }
   .cambio-lista { padding: 4px 16px 6px; }
   .cambio-pie { padding: 12px 16px 14px; }
+}
+
+/* #485 · Conteo de stock de fin de mes */
+.conteo { display: grid; gap: var(--space-4); min-inline-size: 0; }
+.conteo > :is(.titulo, .bajada, .etiqueta, .mov-filtros) { margin: 0; }
+.conteo .titulo:focus { outline: none; }
+.conteo .monto { white-space: nowrap; }
+.conteo h2 { margin: 0; font-size: 1.125rem; font-weight: 500; line-height: 1.3; }
+.conteo-lista { display: grid; gap: var(--space-2); margin: 0; padding-inline-start: 1.1rem; font-size: .9375rem; line-height: 1.5; }
+.conteo-total { display: grid; gap: var(--space-1); }
+.conteo-total strong { font: 300 2.25rem/1.1 var(--font-sans); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.conteo-tabla { inline-size: 100%; border-collapse: collapse; font-size: .9375rem; }
+.conteo-tabla :is(th, td) { padding: 12px 8px; border-block-end: 1px solid var(--line); text-align: end; font-weight: 500; }
+.conteo-tabla :is(tbody, tfoot) td { font-weight: 400; white-space: nowrap; }
+.conteo-tabla th:first-child { text-align: start; }
+.conteo-tabla thead th { color: var(--ink-muted); font-size: .8125rem; }
+.conteo-tabla small { display: block; color: var(--ink-muted); font-size: .8125rem; font-weight: 400; }
+.conteo-tabla tfoot :is(th, td) { border-block: 1px solid var(--ink); }
+.conteo-tabla input { inline-size: 9.5rem; max-inline-size: 100%; block-size: 44px; padding-inline: var(--space-3); border: 1px solid var(--ink-muted); border-radius: var(--radius-sm); background: var(--piedra-raised); color: var(--ink); font: 400 1rem/1.4 var(--font-mono); text-align: end; }
+.conteo-tabla [aria-invalid="true"] { border-color: var(--negativo); box-shadow: inset 0 0 0 1px var(--negativo); }
+.conteo-tabla tr:has(+ .conteo-error) > * { border-block-end: 0; }
+.conteo-tabla .conteo-error td { padding-block-start: 0; white-space: normal; }
+@media (max-width: 640px) {
+  .conteo .acciones .boton { inline-size: 100%; }
+  .conteo-tabla thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .conteo-tabla, .conteo-tabla :is(tbody, tfoot, tr, th, td) { display: block; inline-size: 100%; }
+  .conteo-tabla :is(tbody, tfoot) tr { padding-block: 12px; border-block-end: 1px solid var(--line); }
+  .conteo-tabla :is(tbody, tfoot) :is(th, td) { padding: 4px 0; border: 0; }
+  .conteo-tabla td[data-etiqueta] { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .conteo-tabla td[data-etiqueta]::before { content: attr(data-etiqueta); color: var(--ink-muted); font-size: .875rem; }
+  .conteo-tabla tr:has(+ .conteo-error) { padding-block-end: 0; border-block-end: 0; }
+  .conteo-tabla .conteo-error td { text-align: start; }
 }

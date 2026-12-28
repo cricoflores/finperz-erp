@@ -625,6 +625,7 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
             <p className="ayuda">{textoMovimientos}</p>
           </div>
           {puedeMayor && <Link className="boton boton--secundario boton--chico" href={mayor}>Ver movimientos en el Libro mayor</Link>}
+          {par && <Link className="boton boton--secundario boton--chico" href={`/cierre/stock?${new URLSearchParams({ libro: libroId })}`}>Ver stock de fin de mes</Link>}
         </section>
         {dialogoEl}
       </div>

@@ -213,7 +213,7 @@ export function CuentasCompras({ libroId, modo, general, rubroCostos, yaEstan, m
           valor={f.nombre} error={err.nombre} onEscribir={(n) => cambiar({ nombre: n })} />
         {merc && (
           <Opciones campo="stock" titulo="¿Lleva stock?" valor={f.stock} error={err.stock} onElegir={(stock) => cambiar({ stock })} opciones={[
-            ['si', 'Sí, a fin de mes cuento lo que quedó', 'Guardamos aparte lo que queda. El conteo de fin de mes todavía no está: por ahora el costo del mes es lo que comprás.'],
+            ['si', 'Sí, a fin de mes cuento lo que quedó', 'El costo del mes es lo que usaste.'],
             ['no', 'No, se usa enseguida', 'Toda la compra va al costo del mes.'],
           ]} />
         )}
@@ -235,6 +235,7 @@ export function CuentasCompras({ libroId, modo, general, rubroCostos, yaEstan, m
           <li>{inicial
             ? <>Pasamos <span className="monto">{formatearCentavos(inicial)}</span> de {general.nombre} a la cuenta de stock. Es lo que había al empezar {mes}: el Resultado no cambia.</>
             : <>El stock arranca en <span className="monto">{formatearCentavos(0n)}</span>.</>}</li>
+          <li>A fin de mes te pedimos cuánto quedó y calculamos el costo.</li>
         </> : merc ? <>
           <li>Toda la compra va al costo del mes de su fecha.</li>
           <li>Si más adelante querés contar lo que queda, lo cambiás desde la cuenta.</li>

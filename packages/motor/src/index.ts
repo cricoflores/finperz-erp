@@ -2236,7 +2236,13 @@ export function consultarStockMes(usuario: ActorOperacion, libro: string, mes?: 
     const { rows: [fila] } = await sql<{ stock: StockMes }>`
       select public.consultar_stock_mes(${libroId}::uuid, ${`${periodo}-01`}::date) as stock`.execute(tx);
     return fila.stock;
-  }).catch((error: unknown) => traducirErrorDb(error, 'registrar_conteo_stock'));
+  }).catch((error: unknown) => {
+    // La app puede publicarse antes que la base: sin la función no hay conteo, pero la pantalla lo explica.
+    if (error instanceof Error && 'code' in error && error.code === '42883') {
+      throw new ErrorOperacion('conflicto', 'El conteo de stock todavía no está disponible. Probá más tarde.');
+    }
+    return traducirErrorDb(error, 'registrar_conteo_stock');
+  });
 }
 
 export function consultarPedidoCierre(usuario: ActorOperacion, id: string) {
@@ -4195,6 +4201,8 @@ export type InicioNegocio = Readonly<{
     propuestas_pendientes: number;
     medios_pendientes: string[];
     faltantes: string[];
+    // Cuentas con stock del mes. Nulo si el mes no lleva conteo o la base todavía no lo tiene.
+    stock: Readonly<{ falta_contar: number; revisar: number }> | null;
   }>;
 }>;
 
@@ -4319,12 +4327,15 @@ function consultaVentasFudoInicio(libroId: string, inicioMes: string, inicioMesA
   return sql<{ resumen: ResumenVentasFudoInicio }>`${sql.join(partes, sql.raw(''))}`;
 }
 
-export function consultarInicioNegocio(usuario: ActorOperacion, libro: string, mes?: string | null): Promise<InicioNegocio> {
+export async function consultarInicioNegocio(usuario: ActorOperacion, libro: string, mes?: string | null): Promise<InicioNegocio> {
   const libroId = validar(identificador, libro, 'libro_id');
   const periodo = mes === undefined || mes === null || mes === '' ? hoyEnArgentina().slice(0, 7) : validar(mesContable, mes, 'mes');
   const periodoAnterior = mesAnteriorA(periodo);
   const inicioMes = `${periodo}-01`;
   const inicioMesAnterior = `${periodoAnterior}-01`;
+  // En su propia transacción: si falla, el Inicio sigue sin este dato.
+  const stock = periodo > hoyEnArgentina().slice(0, 7) ? null : await consultarControlCierreFudo(usuario, libroId, periodo, 'stock')
+    .then((control) => ({ falta_contar: control.falta_contar.length, revisar: control.revisar.length }), () => null);
 
   return comoUsuario(usuario, async (tx) => {
     const registro = await tx.selectFrom('libros').select(['id', 'moneda_base']).where('id', '=', libroId).executeTakeFirst();
@@ -4447,6 +4458,7 @@ export function consultarInicioNegocio(usuario: ActorOperacion, libro: string, m
         propuestas_pendientes: meta.resumen_cierre.propuestas_pendientes,
         medios_pendientes: mediosPendientes,
         faltantes,
+        stock,
       },
     };
   });

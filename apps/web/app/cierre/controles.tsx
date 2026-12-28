@@ -61,17 +61,27 @@ function ExplicacionCaja({ caja, libro, mes, moneda }: {
   );
 }
 
+// Avisa qué cuentas quedaron sin contar o por revisar; nunca frena el cierre.
+function CuentasDeStock({ stock }: { stock: ControlesCierreFudo['stock'] }) {
+  return <>
+    {stock.falta_contar.length > 0 && <p>Falta contar: {stock.falta_contar.join(', ')}.</p>}
+    {stock.revisar.length > 0 && <p>Para revisar: {stock.revisar.join(', ')}.</p>}
+    {stock.sin_cuenta_de_compras.length > 0 && <p>Sin cuenta de compras activa: {stock.sin_cuenta_de_compras.join(', ')}.</p>}
+  </>;
+}
+
 type CierreBloqueado = { por: string | null; cuando: string | Date | null };
 const horaArgentina = new Intl.DateTimeFormat('es-AR', {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires',
 });
 
-export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, esDueno, puedePreparar, puedeAprobar, factor, mesAnteriorPendiente, faltaStock }: {
-  libro: string; mes: string; moneda: string; cerrado: CierreBloqueado | null;
+export function ControlesDelMes({ libro, mes, moneda, cerrado, stockInicial, pedidoInicial, esDueno, puedePreparar, puedeAprobar, factor, mesAnteriorPendiente, faltaStock }: {
+  libro: string; mes: string; moneda: string; cerrado: CierreBloqueado | null; stockInicial: ControlesCierreFudo['stock'] | null;
   pedidoInicial?: string; esDueno: boolean; puedePreparar: boolean; puedeAprobar: boolean; factor?: string;
   mesAnteriorPendiente: string | null; faltaStock?: string;
 }) {
   const [resultados, setResultados] = useState<Partial<ControlesCierreFudo>>({});
+  const [stock, setStock] = useState(stockInicial);
   const [corriendo, setCorriendo] = useState<keyof ControlesCierreFudo | null>(null);
   const [revisando, setRevisando] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -107,6 +117,9 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, es
     setError('');
     let coinciden = true;
     try {
+      // El de stock avisa y no frena: si falla, queda lo último que se sabía.
+      const aviso = await verificarControl(libro, mes, 'stock').catch(() => null);
+      if (aviso?.ok) setStock(aviso.datos);
       for (const [control] of controles) {
         setCorriendo(control);
         const respuesta = await verificarControl(libro, mes, control);
@@ -194,6 +207,14 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, es
   const ventas = resultados.ventas;
   const listaCompleta = controles.every(([control]) => resultados[control]);
   const faltan = controles.filter(([control]) => resultados[control]?.estado !== 'ok');
+  const avisoStock = !aprobado && stock?.estado === 'advertencia' && (
+    <section className="aviso" aria-label="Aviso de stock">
+      <strong>El stock de {mesTexto} no está completo</strong>
+      <CuentasDeStock stock={stock} />
+      <p>Podés cerrar igual, pero el costo de {mesTexto} queda como está hoy.{' '}
+        <Link className="enlace" href={`/cierre/stock?${filtros}`}>Revisar el stock</Link></p>
+    </section>
+  );
   const dinero = (importe: string) => formatearCentavos(importe, { moneda });
 
   if (resultado) {
@@ -268,6 +289,7 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, es
       </section>
 
       {error && <p className="error" role="alert">{error}</p>}
+      {!pedido && avisoStock}
       <ul className="cierre-controles">
         {controles.map(([control, titulo]) => (
           <li className="tarjeta" key={control}>
@@ -294,6 +316,14 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, es
             )}
           </li>
         ))}
+        {stock && (
+          <li className="tarjeta">
+            <strong>Stock de fin de mes contado</strong>
+            <span role="status">{estadoControl[stock.estado]}</span>
+            <CuentasDeStock stock={stock} />
+            <p><Link className="enlace" href={`/cierre/stock?${filtros}`}>Ver el conteo de stock</Link></p>
+          </li>
+        )}
       </ul>
       {!aprobado && listaCompleta && faltan.length > 0 && (
         <section className="aviso" aria-labelledby="cierre-faltantes">
@@ -301,6 +331,7 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, pedidoInicial, es
           <ul>{faltan.map(([control, titulo]) => <li key={control}>{titulo}</li>)}</ul>
         </section>
       )}
+      {pedido && avisoStock}
       {pedido && !puedeAprobar && <p className="aviso">La aprobación requiere permiso para cerrar el mes.</p>}
       {pedido && puedeAprobar && !factor && <p className="aviso">Usá un autenticador verificado para aprobar el cierre.</p>}
       {pedido && puedeAprobar && factor && (

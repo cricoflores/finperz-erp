@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.31';
+export const VERSION_ACTUAL = '0.0.32';
 
 export type VersionConCambios = {
   version: string;
@@ -11,6 +11,14 @@ export type VersionConCambios = {
 export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
   {
     version: VERSION_ACTUAL,
+    fecha: '28/12/2026',
+    cambios: [
+      'A fin de mes cargás cuánto vale la mercadería que quedó y la app calcula el costo del mes. Lo ves antes de guardar y lo podés corregir mientras el mes siga abierto.',
+      'El cierre te avisa si falta contar alguna cuenta o si hay que revisarla, sin frenarte.',
+    ],
+  },
+  {
+    version: '0.0.31',
     fecha: '28/12/2026',
     cambios: [
       'En el Libro diario, los ajustes por conteo de stock aparecen con su nombre y podés filtrarlos.',
@@ -32,14 +40,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
       'Agregás una cuenta de compras o gastos contestando qué estás pagando: la app sabe dónde crearla y te muestra un resumen antes.',
       'Si a fin de mes contás lo que quedó de una mercadería, se crean dos cuentas que trabajan juntas: una para las compras y otra para el stock.',
       'El Plan de cuentas muestra qué se paga con cada cuenta de egresos, y podés elegirlo en las que ya tenés.',
-    ],
-  },
-  {
-    version: '0.0.28',
-    fecha: '27/12/2026',
-    cambios: [
-      'Si todavía no estás inscripto en ningún impuesto, podés empezar igual: elegís «Todavía no estoy inscripto», abrís tu libro y registramos compras y ventas por el total.',
-      'Cuando te inscribas, cargás tu CUIT, tu condición y desde cuándo rige. El Inicio te lo recuerda sin frenarte.',
     ],
   },
 ];
