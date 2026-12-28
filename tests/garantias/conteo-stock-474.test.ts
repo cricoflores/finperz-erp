@@ -25,7 +25,7 @@ const delMes = 'finperz_privado.stock_del_mes(uuid,date)';
 let dueno: Sesion; let lector: Sesion; let tercero: Sesion;
 let actor: UsuarioAutenticado; let actorLector: UsuarioAutenticado; let actorTercero: UsuarioAutenticado;
 // El mes que se cuenta es el anterior al de hoy: ya terminó y sigue abierto, corra cuando corra la prueba.
-let f: { mes: string; dia1: string; dia10: string; fin: string; previo: string; siguiente1: string; siguiente: string };
+let f: { mes: string; dia1: string; dia10: string; fin: string; previo: string; siguiente1: string; siguiente: string; finSiguiente: string };
 
 beforeAll(async () => {
   await prepararMotor();
@@ -39,7 +39,8 @@ beforeAll(async () => {
   actorTercero = await UsuarioAutenticado.desdeToken(tercero.token, 'app');
   [f] = await conPostgres((bd) => bd<(typeof f)[]>`
     select to_char(d, 'YYYY-MM') as mes, d::text as dia1, (d + 9)::text as dia10, ((d + interval '1 month')::date - 1)::text as fin,
-      (d - 1)::text as previo, (d + interval '1 month')::date::text as siguiente1, to_char(d + interval '1 month', 'YYYY-MM') as siguiente
+      (d - 1)::text as previo, (d + interval '1 month')::date::text as siguiente1, to_char(d + interval '1 month', 'YYYY-MM') as siguiente,
+      ((d + interval '2 months')::date - 1)::text as "finSiguiente"
     from (select (date_trunc('month', finperz_privado.hoy_en_argentina()) - interval '1 month')::date as d) x`);
 }, 90_000);
 afterAll(liberarMotor);
@@ -122,6 +123,12 @@ async function foto(libro: string) {
       where libro_id = ${libro} order by registrado_en, cuenta_compras_id`).slice(),
   }));
 }
+
+// Corre la fecha en que se guardó el conteo vigente, en hora de Argentina.
+const fechar = (libro: string, dia1: string, cuando: string) => conPostgres((bd) => bd.begin(async (tx) => {
+  await tx`set local session_replication_role = replica`;
+  await tx`update public.conteos_stock set registrado_en = ${`${cuando}-03`}::timestamptz where libro_id = ${libro} and mes = ${dia1} and reemplazado_en is null`;
+}));
 
 async function costoDelResultado(libro: string, mes = f.mes) {
   const { egresos } = await consultarResultadoMes(actor, libro, mes);
@@ -414,7 +421,10 @@ test('criterio 11: una cuenta empieza a llevar stock después de contar; el ajus
   const medio = await consultarStockMes(actor, libro, f.siguiente);
   expect(medio.cuentas.map((x) => [x.nombre, x.inicial_centavos, x.situacion])).toEqual([['Mercaderías e insumos', '39000000', 'revisar'], ['Hielo', '1000000', 'falta']]);
   const s = await contar(libro, [{ cuenta_compras_id: general.compras, contado: '400000' }, { cuenta_compras_id: nueva.id, contado: '100000' }], f.siguiente);
-  expect(s.cuentas.map((x) => [x.costo_centavos, x.situacion])).toEqual([['38600000', 'contado'], ['900000', 'contado']]);
+  expect(s.cuentas.map((x) => x.contado_centavos)).toEqual(['400000', '100000']);
+  // El mes de hoy todavía no terminó: con el conteo hecho el último día, queda en orden.
+  await fechar(libro, f.siguiente1, `${f.finSiguiente} 12:00`);
+  expect((await consultarStockMes(actor, libro, f.siguiente)).cuentas.map((x) => [x.costo_centavos, x.situacion])).toEqual([['38600000', 'contado'], ['900000', 'contado']]);
   expect(await costoDelResultado(libro, f.siguiente)).toBe('39500000');
   const { asientos } = await foto(libro);
   expect(asientos.filter((a) => a.revierte_a === primero.cuentas[0].asiento_ajuste_id)).toHaveLength(1);
@@ -429,8 +439,127 @@ test('criterio 12: lo contado es lo que había al empezar el mes siguiente, y co
     ['Mercaderías e insumos', '35000000', '0'], ['Leche', '1000000', '0'], ['Hielo', '500000', '0'],
   ]);
   await contar(libro, quedo(cafe, { [cafe.general.compras]: '0', [hielo.compras]: '0', [cafe.leche.compras]: '0' }), f.siguiente);
+  await fechar(libro, f.siguiente1, `${f.finSiguiente} 12:00`);
+  expect(linea(await consultarStockMes(actor, libro, f.siguiente), hielo.compras)).toMatchObject({ situacion: 'contado' });
   await contar(libro, quedo(cafe, { [hielo.compras]: '600000' }));
   expect(linea(await consultarStockMes(actor, libro, f.siguiente), hielo.compras)).toMatchObject({ inicial_centavos: '600000', situacion: 'revisar' });
+});
+
+test('conteo anticipado: antes del último día del mes el control sigue avisando; volver a contar lo deja en orden (control negativo)', async () => {
+  const cafe = await crearCafe();
+  const { libro } = cafe;
+  const nombres = ['Mercaderías e insumos', 'Leche', 'Hielo'];
+  const control = () => consultarControlCierreFudo(actor, libro, f.mes, 'stock');
+  await contar(libro, quedo(cafe));
+  // La noche anterior en Argentina ya es el último día en hora universal: no alcanza.
+  await fechar(libro, f.dia1, `${f.fin} 00:00`);
+  expect(await control()).toMatchObject({ estado: 'ok', revisar: [] });
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`;
+    await tx`update public.conteos_stock set registrado_en = registrado_en - interval '1 minute' where libro_id = ${libro}`;
+  }));
+  expect(await control()).toEqual({ estado: 'advertencia', falta_contar: [], revisar: nombres, sin_cuenta_de_compras: [] });
+  const antes = await foto(libro);
+  const datos = conDia(await pedido(libro, quedo(cafe)));
+  const avisa = async (tx: Tx) => {
+    const s = await enTx(tx, libro);
+    expect(s.cuentas.map((x) => x.situacion)).toEqual(['revisar', 'revisar', 'revisar']);
+    expect(s.total.costo_centavos).toBeNull();
+  };
+  await enTransaccionDePrueba(avisa);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, delMes, "::date < (p_mes + interval '1 month')::date - 1 then", '::date < p_mes then');
+    await expect(avisa(tx)).rejects.toMatchObject(enRojo);
+  });
+  // Guardar lo mismo, todavía antes del último día, no agrega nada y sigue avisando.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.hoy_en_argentina()', "(now() at time zone 'America/Argentina/Buenos_Aires')::date", `'${f.dia10}'::date`);
+    await tx.savepoint((sp) => enSql(sp, 'registrar_conteo_stock', datos));
+    await tx`reset role`;
+    expect(await tx`select 1 from public.conteos_stock where libro_id = ${libro}`).toHaveLength(3);
+    await avisa(tx);
+  });
+  // Ya terminado el mes, los mismos importes alcanzan: queda otro conteo, con el mismo ajuste y sin asientos nuevos.
+  const s = await contar(libro, quedo(cafe));
+  expect(s.total.costo_centavos).toBe('136500000');
+  expect(await control()).toMatchObject({ estado: 'ok', revisar: [] });
+  const despues = await foto(libro);
+  expect(despues.asientos).toEqual(antes.asientos);
+  expect(despues.conteos).toHaveLength(6);
+  const ajustes = (x: typeof antes) => x.conteos.filter((k) => !k.reemplazado_en).map((k) => k.asiento_ajuste_id).sort();
+  expect(ajustes(despues)).toEqual(ajustes(antes));
+  // Y desde ahí se corrige como siempre.
+  await contar(libro, quedo(cafe, { [cafe.hielo.compras]: '0' }));
+  expect([await saldo(cafe.hielo.stock), await costoDelResultado(libro)]).toEqual(['0', '137000000']);
+});
+
+test('una devolución mayor que lo disponible lo dice con el nombre de la cuenta (control negativo)', async () => {
+  const cafe = await crearCafe();
+  const { libro, caja, leche } = cafe;
+  await asiento(libro, f.dia10, caja, leche.compras, '8000001');
+  const enCero = quedo(cafe, { [leche.compras]: '0' });
+  await expect(contar(libro, enCero)).rejects.toMatchObject({
+    codigo: 'conflicto', message: 'En Leche se devolvió más que lo que había más lo comprado. Revisá esa devolución antes de contar.',
+  });
+  expect((await foto(libro)).conteos).toEqual([]);
+  const datos = conDia(await pedido(libro, enCero));
+  const rechaza = (tx: Tx) => expect(tx.savepoint((sp) => enSql(sp, 'registrar_conteo_stock', datos))).rejects.toMatchObject({ constraint_name: 'conteo_stock_negativo' });
+  await enTransaccionDePrueba(rechaza);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, registrar, 'if v_fila.inicial + v_fila.compras < 0 then', 'if false then');
+    await expect(rechaza(tx)).rejects.toMatchObject(enRojo);
+  });
+  // Corregida la devolución, se cuenta.
+  await asiento(libro, f.dia10, leche.compras, caja, '2');
+  expect(linea(await contar(libro, enCero), leche.compras)).toMatchObject({ costo_centavos: '1', situacion: 'contado' });
+});
+
+test('G1: los conteos no se borran ni se vacían, tampoco desde la base (control negativo)', async () => {
+  const cafe = await crearCafe();
+  await contar(cafe.libro, quedo(cafe));
+  const ordenes = [
+    ['conteos_stock_no_borrar', `delete from public.conteos_stock where libro_id = '${cafe.libro}'`],
+    ['conteos_stock_inmutables_truncate', 'truncate public.conteos_stock'],
+  ];
+  for (const [disparador, orden] of ordenes) {
+    const rechaza = (tx: Tx) => expect(tx.savepoint((sp) => sp.unsafe(orden)))
+      .rejects.toMatchObject({ code: '23001', constraint_name: 'conteos_stock_inmutables' });
+    await enTransaccionDePrueba(rechaza);
+    await enTransaccionDePrueba(async (tx) => {
+      await tx.unsafe(`drop trigger ${disparador} on public.conteos_stock`);
+      await expect(rechaza(tx)).rejects.toMatchObject(enRojo);
+    });
+  }
+});
+
+test('un libro que empieza el último día del mes también puede llevar stock por cuenta después de contar (control negativo)', async () => {
+  const { libro, general, c } = await crearLibro();
+  const empieza = async (tx: Tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.hoy_en_argentina()', "(now() at time zone 'America/Argentina/Buenos_Aires')::date", `'${f.fin}'::date`);
+    await tx`update public.libros set fecha_arranque = ${f.fin} where id = ${libro}`;
+    const [{ id }] = await tx<{ id: string }[]>`insert into public.asientos (libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal)
+      values (${libro}, ${f.fin}, 'apertura', 'Apertura inventada', ${dueno.id}, 'persona', 'app') returning id`;
+    await tx`insert into public.renglones (asiento_id, orden, cuenta_id, debe, haber, moneda) values
+      (${id}, 1, ${general.stock}, 1000, 0, 'ARS'), (${id}, 2, ${c['3.1.01']}, 0, 1000, 'ARS')`;
+    const correr = async (comando: string, datos: object) => {
+      const error = await tx.savepoint((sp) => enSql(sp, comando, datos)).then(() => null, (e: unknown) => e);
+      await tx`reset role`;
+      expect(error).toBeNull();
+    };
+    const conteo = async (conteos: object[]) => correr('registrar_conteo_stock',
+      { libro_id: libro, mes: f.dia1, huella: (await enTx(tx, libro)).huella, conteos });
+    await conteo([{ cuenta_compras_id: general.compras, contado: '300' }]);
+    await correr('crear_cuenta_compra', { libro_id: libro, nombre: 'Hielo', tipo_gasto: 'mercaderia', lleva_stock: true, stock_inicial: '400' });
+    const medio = await enTx(tx, libro);
+    expect(medio.cuentas.map((x) => [x.nombre, x.inicial_centavos, x.situacion])).toEqual([['Mercaderías e insumos', '600', 'revisar'], ['Hielo', '400', 'falta']]);
+    await conteo(medio.cuentas.map((x) => ({ cuenta_compras_id: x.cuenta_compras_id, contado: '100' })));
+    expect((await enTx(tx, libro)).cuentas.map((x) => [x.costo_centavos, x.situacion])).toEqual([['500', 'contado'], ['300', 'contado']]);
+  };
+  await enTransaccionDePrueba(empieza);
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.abrir_stock(public.libros,uuid,text,text)', " and not (a.fecha = v_fecha and a.tipo = 'ajuste_stock')", '');
+    await expect(empieza(tx)).rejects.toMatchObject(enRojo);
+  });
 });
 
 test('qué cuentas entran: sin movimientos no, un par nuevo no va a meses anteriores y sin par activo se avisa aparte', async () => {

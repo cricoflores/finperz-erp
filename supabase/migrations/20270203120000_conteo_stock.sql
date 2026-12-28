@@ -15,7 +15,7 @@ create table public.conteos_stock (
   compras bigint not null,
   final bigint not null check (final >= 0),
   costo bigint not null generated always as (inicial + compras - final) stored check (costo >= 0),
-  asiento_ajuste_id uuid unique,
+  asiento_ajuste_id uuid,
   criterio_valuacion text,
   detalle jsonb,
   registrado_por uuid not null references public.usuarios,
@@ -26,6 +26,11 @@ create table public.conteos_stock (
   foreign key (libro_id, asiento_ajuste_id) references public.asientos (libro_id, id)
 );
 create unique index conteos_stock_vigente on public.conteos_stock (libro_id, mes, cuenta_compras_id) where reemplazado_en is null;
+create unique index conteos_stock_ajuste_vigente on public.conteos_stock (asiento_ajuste_id) where reemplazado_en is null;
+create trigger conteos_stock_no_borrar before delete on public.conteos_stock
+  for each row execute function finperz_privado.rechazar_cambio_registro();
+create trigger conteos_stock_inmutables_truncate before truncate on public.conteos_stock
+  for each statement execute function finperz_privado.rechazar_vaciado();
 alter table public.conteos_stock enable row level security;
 revoke all on public.conteos_stock from public, anon, authenticated, service_role;
 grant select on public.conteos_stock to authenticated;
@@ -48,7 +53,9 @@ language sql stable set search_path = '' as $$
       where z.libro_id = p_libro and z.mes = p_mes and z.aprobado_por is not null)),
     m.inicial, m.compras, m.saldo, k,
     case when k.id is null then 'falta'
-      when (k.inicial, k.compras, k.final) is distinct from (m.inicial, m.compras, m.saldo) then 'revisar' else 'contado' end
+      when (k.inicial, k.compras, k.final) is distinct from (m.inicial, m.compras, m.saldo) then 'revisar'
+      -- Contado antes del último día: falta lo que se usó hasta fin de mes.
+      when (k.registrado_en at time zone 'America/Argentina/Buenos_Aires')::date < (p_mes + interval '1 month')::date - 1 then 'revisar' else 'contado' end
   from stock s
   left join public.pares_stock p on p.cuenta_stock_id = s.id
   left join public.cuentas c on c.id = p.cuenta_compras_id
@@ -137,7 +144,7 @@ declare
   v_mes date := (p_datos->>'mes')::date;
   v_fin date := (v_mes + interval '1 month')::date - 1;
   v_conteos jsonb := p_datos->'conteos';
-  v_actor record; v_fila record; v_final text; v_dif bigint; v_asiento uuid; v_vistas integer := 0;
+  v_actor record; v_fila record; v_final text; v_dif bigint; v_asiento uuid; v_vistas integer := 0; v_igual boolean;
 begin
   perform finperz_privado.exigir_mes_stock(v_libro, v_mes);
   perform finperz_privado.exigir_periodo_abierto(v_libro.id, v_mes);
@@ -156,20 +163,27 @@ begin
       raise sqlstate 'FZ400' using constraint = 'conteo_stock_incompleto',
         message = format('conteos: indicá en centavos cuánto quedó en %s. Si no quedó nada, poné 0.', v_fila.nombre);
     end if;
+    if v_fila.inicial + v_fila.compras < 0 then
+      raise sqlstate 'FZ409' using constraint = 'conteo_stock_negativo',
+        message = format('En %s se devolvió más que lo que había más lo comprado. Revisá esa devolución antes de contar.', v_fila.nombre);
+    end if;
     if v_final::numeric > v_fila.inicial + v_fila.compras then
       raise sqlstate 'FZ409' using constraint = 'conteo_stock_de_mas',
         message = format('En %s quedó más que lo que había más lo comprado. Revisá el conteo o faltan compras.', v_fila.nombre);
     end if;
-    continue when v_fila.situacion = 'contado' and v_final::bigint = (v_fila.conteo).final;
+    -- Los mismos importes: no hay nada que hacer, salvo dejar en orden un conteo anticipado, que conserva su ajuste.
+    v_igual := v_final::numeric = v_fila.saldo and ((v_fila.conteo).inicial, (v_fila.conteo).compras, (v_fila.conteo).final)
+      is not distinct from (v_fila.inicial, v_fila.compras, v_fila.saldo);
+    continue when v_igual and (v_fila.situacion = 'contado' or finperz_privado.hoy_en_argentina() < v_fin);
 
-    if exists (select 1 from public.asientos a where a.id = (v_fila.conteo).asiento_ajuste_id
+    if not v_igual and exists (select 1 from public.asientos a where a.id = (v_fila.conteo).asiento_ajuste_id
       and not exists (select 1 from public.asientos rev where rev.revierte_a = a.id)) then
       perform finperz_privado.revertir_asiento((v_fila.conteo).asiento_ajuste_id, v_fin,
         format('Se corrige el conteo de stock de %s', v_fila.nombre), v_actor.actor_tipo, v_actor.canal);
     end if;
     select v_final::bigint - coalesce(sum(r.debe) - sum(r.haber), 0) into v_dif
       from public.renglones r join public.asientos a on a.id = r.asiento_id where r.cuenta_id = v_fila.cuenta_stock_id and a.fecha <= v_fin;
-    v_asiento := null;
+    v_asiento := case when v_igual then (v_fila.conteo).asiento_ajuste_id end;
     if v_dif <> 0 then
       insert into public.asientos (libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal)
       values (v_libro.id, v_fin, 'ajuste_stock', format('Ajuste por conteo de stock: %s', v_fila.nombre), auth.uid(), v_actor.actor_tipo, v_actor.canal)
@@ -228,7 +242,10 @@ $q$),
       into v_habia, v_hay$q$,
       $q$ - coalesce(sum(r.debe - r.haber) filter (where r.asiento_id in (select x.id from public.asientos x
           left join public.asientos o on o.id = x.revierte_a
-          where x.libro_id = p_libro.id and x.fecha >= v_fecha and coalesce(o.tipo, x.tipo) = 'ajuste_stock')), 0)$q$)
+          where x.libro_id = p_libro.id and x.fecha >= v_fecha and coalesce(o.tipo, x.tipo) = 'ajuste_stock')), 0)$q$),
+    -- Si el libro empieza el último día del mes, el ajuste tiene esa misma fecha y tampoco achica lo que había.
+    ('finperz_privado.abrir_stock(public.libros,uuid,text,text)', $q$ and a.fecha <= v_fecha), 0)$q$,
+      $q$ and not (a.fecha = v_fecha and a.tipo = 'ajuste_stock')$q$)
   loop
     v_def := pg_get_functiondef(v_firma::regprocedure);
     if length(v_def) - length(replace(v_def, v_ancla, '')) <> length(v_ancla) then
