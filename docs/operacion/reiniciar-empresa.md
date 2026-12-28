@@ -5,7 +5,7 @@ El dueño puede archivar su empresa y empezar de cero, de dos maneras:
 - **Todo** (`todo`): vuelve a hacer la introducción desde el principio.
 - **Solo los movimientos** (`movimientos`): en el mismo paso nace otra empresa con la misma configuración y sin movimientos.
 
-En los dos casos, **No se borra nada**: los asientos, las importaciones, las fichas de clientes y proveedores, los conteos de stock, los cierres y la auditoría quedan como estaban, pero la empresa deja de verse y de operarse en la app, la API y el asistente, para todas las personas.
+En los dos casos, **no se borra nada**: los asientos, las importaciones, las fichas de clientes y proveedores, los conteos de stock, los cierres y la auditoría quedan como estaban, pero la empresa deja de verse y de operarse en la app, la API y el asistente, para todas las personas.
 
 Por ahora existe solo la base y el motor. Todavía no tiene pantalla.
 

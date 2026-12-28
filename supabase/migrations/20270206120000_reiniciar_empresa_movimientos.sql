@@ -69,6 +69,7 @@ language plpgsql set search_path = '' as $$
 declare
   v_nuevo public.libros;
   v_con_uso text[];
+  v_cuenta uuid;
 begin
   select * into strict v_nuevo from public.libros where id = p_libro_nuevo;
 
@@ -77,9 +78,11 @@ begin
     from public.beneficiarios_retiros where sujeto_id = p_sujeto;
 
   -- Un medio o una billetera puede seguir apuntando a una cuenta que se desactivó después. Nace activa y se desactiva al final.
+  -- Solo cuentan los que se van a copiar con esa cuenta: los demás quedan para elegir de nuevo.
   select coalesce(array_agg(distinct c.codigo), '{}') into v_con_uso from (
-    select cuenta_id from public.medios_pago where libro_id = p_libro
-    union select unnest(array[cuenta_acreditar_id, cuenta_disponible_id]) from public.billeteras_mp where libro_id = p_libro) u
+    select cuenta_id from public.medios_pago where libro_id = p_libro and finperz_privado.cuenta_sirve_en_reinicio(cuenta_id)
+    union select unnest(array[cuenta_acreditar_id, cuenta_disponible_id]) from public.billeteras_mp where libro_id = p_libro
+      and finperz_privado.cuenta_sirve_en_reinicio(cuenta_disponible_id) and finperz_privado.cuenta_sirve_en_reinicio(cuenta_acreditar_id)) u
     join public.cuentas usada on usada.id = u.cuenta_id
     join public.cuentas c on c.libro_id = p_libro and not c.activa
       and (usada.codigo = c.codigo or starts_with(usada.codigo, c.codigo || '.'));
@@ -97,8 +100,10 @@ begin
     where c.libro_id = p_libro and finperz_privado.cuenta_pasa_al_reinicio(c)
     order by cardinality(string_to_array(c.codigo, '.')),
       s.id is not null and c.codigo <> c.codigo_padre || '.' || lpad((49 + s.orden)::text, 2, '0'), c.codigo;
-  update public.cuentas n set tipo_gasto = c.tipo_gasto, moneda = c.moneda from public.cuentas c
-    where c.libro_id = p_libro and n.id = finperz_privado.id_clonado(c.id, p_libro_nuevo) and (n.tipo_gasto, n.moneda) is distinct from (c.tipo_gasto, c.moneda);
+  -- Al nacer, la base le pone a cada cuenta el renglón del resultado de su rubro: un gasto comercial tiene otro.
+  update public.cuentas n set tipo_gasto = c.tipo_gasto, moneda = c.moneda, renglon_resultado = c.renglon_resultado from public.cuentas c
+    where c.libro_id = p_libro and n.id = finperz_privado.id_clonado(c.id, p_libro_nuevo)
+      and (n.tipo_gasto, n.moneda, n.renglon_resultado) is distinct from (c.tipo_gasto, c.moneda, c.renglon_resultado);
 
   -- El par general ya nació con sus cuentas: solo recupera su fecha.
   insert into public.pares_stock (libro_id, cuenta_compras_id, cuenta_stock_id, creado_en)
@@ -172,7 +177,12 @@ begin
   insert into public.menu_empresa (libro_id, items_ocultos, actualizado_por, actualizado_en)
   select p_libro_nuevo, items_ocultos, actualizado_por, actualizado_en from public.menu_empresa where libro_id = p_libro;
 
-  update public.cuentas set activa = false where libro_id = p_libro_nuevo and activa and codigo = any(v_con_uso);
+  -- De abajo hacia arriba y de a una: un grupo no se desactiva con cuentas activas adentro.
+  for v_cuenta in select id from public.cuentas where libro_id = p_libro_nuevo and activa and codigo = any(v_con_uso)
+    order by cardinality(string_to_array(codigo, '.')) desc, codigo desc
+  loop
+    update public.cuentas set activa = false where id = v_cuenta and activa;
+  end loop;
 end;
 $$;
 
@@ -208,6 +218,8 @@ begin
     insert into public.sujetos (nombre, tipo, cuit, clase, contribuyente_id, titular_id, tipo_negocio)
       select nombre, tipo, cuit, clase, contribuyente_id, titular_id, tipo_negocio from public.sujetos where id = v_sujeto
       returning id into v_sujeto_nuevo;
+    -- Un cambio de permisos en curso termina antes: la copia, en otra sentencia, ya lee lo que quedó.
+    perform 1 from public.membresias where sujeto_id = v_sujeto order by usuario_id for update;
     insert into public.membresias (sujeto_id, usuario_id, rol, permisos, especialidad)
       select v_sujeto_nuevo, usuario_id, rol, permisos, especialidad from public.membresias where sujeto_id = v_sujeto;
     select * into strict v_libro from public.libros where sujeto_id = v_sujeto;

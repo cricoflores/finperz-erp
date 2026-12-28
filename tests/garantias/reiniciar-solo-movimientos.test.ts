@@ -81,6 +81,8 @@ async function mundo() {
     await tx`update public.cuentas set tipo_gasto = 'mercaderia' where id = ${compra}`;
     await tx`insert into public.pares_stock (libro_id, cuenta_compras_id, cuenta_stock_id) values (${libro}, ${compra}, ${stock})`;
     await tx`update public.pares_stock set creado_en = '2026-02-03 10:00Z' where libro_id = ${libro}`;
+    // Como la crea una persona: su renglón del resultado es el del tipo de gasto y no el del rubro donde cuelga.
+    await hacer('crear_cuenta_compra', { libro_id: libro, nombre: 'Publicidad en redes', tipo_gasto: 'comercial' });
     await cuenta('5.1.51', 'Hielo inventado');
     await cuenta('5.1.52', 'Hielo viejo', { activa: false });
     await cuenta('1.1.01.02.50', 'Dólares en la caja fuerte', { moneda: 'USD' });
@@ -100,6 +102,8 @@ async function mundo() {
     await tx`insert into public.cuentas_uso_mixto (sujeto_id, orden, tipo, nombre, cuenta_id) values (${sujeto}, 1, 'banco', 'Banco Inventado', ${banco}), (${sujeto}, 2, 'tarjeta', 'Tarjeta inventada', null)`;
     const [{ id: salon }] = await tx<{ id: string }[]>`insert into public.sucursales (libro_id, nombre, orden, activa, creada_en) values (${libro}, 'Centro inventado', 7, true, '2026-01-02') returning id`;
     const [{ id: manana }] = await tx<{ id: string }[]>`insert into public.turnos (libro_id, nombre, hora_desde, hora_hasta, orden, creado_en) values (${libro}, 'Mañana inventada', 8, 14, 7, '2026-01-02') returning id`;
+    await tx`insert into public.sucursales (libro_id, nombre, orden, activa) values (${libro}, 'Local cerrado', 8, false)`;
+    await tx`insert into public.turnos (libro_id, nombre, orden, activa) values (${libro}, 'Noche vieja', 8, false)`;
     await tx`insert into public.mapeo_cajas_fudo (libro_id, caja_fudo, sucursal_id, turno_id) values (${libro}, 'Salón 1', ${salon}, ${manana})`;
     await tx`insert into public.medios_pago (libro_id, nombre, tipo_destino, cuenta_id, canal, actualizado_por) values
       (${libro}, 'Transferencia inventada', 'cuenta', ${banco}, 'salon', ${ana.id}), (${libro}, 'Banco cerrado', 'cuenta', ${bancoViejo}, 'salon', ${ana.id}),
@@ -107,10 +111,11 @@ async function mundo() {
     await tx`update public.cuentas set activa = false where id = ${bancoViejo}`;
     await tx`insert into public.billeteras_mp (libro_id, nombre, cuenta_acreditar_id, cuenta_disponible_id, alias_propios, actualizada_en, actualizada_por)
       values (${libro}, 'Mercado Pago inventado', ${pasarela}, ${billetera}, array['cafe.modelo.mp'], '2026-03-04', ${ana.id})`;
-    await tx`insert into public.mapas_cobro_nodos (libro_id, canal, orden, nombre, cuenta_id) values (${libro}, 'inventado', 1, 'Banco', ${banco})`;
+    await tx`insert into public.mapas_cobro_nodos (libro_id, canal, orden, nombre, cuenta_id, codigo_sin_resolver) values
+      (${libro}, 'inventado', 1, 'Banco', ${banco}, null), (${libro}, 'inventado', 2, 'Sin resolver', null, '9.9.99')`;
     await tx`insert into public.cuentas_qr_ambiguas (libro_id, cuenta_id, codigo_anterior, registrada_en) values (${libro}, ${pasarela}, '1.1.01.09', '2026-01-09')`;
-    const productos = await tx<{ id: string }[]>`insert into public.productos (libro_id, codigo_fudo, nombre, categoria, subcategoria, unidad, activo, sugiere_combo_fudo)
-      values (${libro}, '101', 'Medialuna', 'Panadería', 'Dulce', 'unidad', true, true), (${libro}, null, 'Budín viejo', null, null, 'unidad', false, false) returning id`;
+    const productos = await tx<{ id: string }[]>`insert into public.productos (libro_id, codigo_fudo, nombre, categoria, subcategoria, unidad, activo, sugiere_combo_fudo, costo_de_componentes)
+      values (${libro}, '101', 'Medialuna', 'Panadería', 'Dulce', 'unidad', true, true, false), (${libro}, null, 'Budín viejo', null, null, 'unidad', false, false, true) returning id`;
     await tx`insert into public.costos_producto (libro_id, producto_id, vigente_desde, costo_centavos) values (${libro}, ${productos[0].id}, '2026-01-01', 30000), (${libro}, ${productos[0].id}, '2026-05-01', 40000)`;
     await tx`insert into public.productos_equivalencias (libro_id, nombre, producto_id, producto_propuesto_id) values
       (${libro}, 'Medialuna x1', ${productos[0].id}, null), (${libro}, 'Budin', null, ${productos[1].id})`;
@@ -120,7 +125,7 @@ async function mundo() {
       (${libro}, 'molino', ${compra}, ${ana.id}, '2026-04-06 09:00Z', true, 'proveedor', 'salida'),
       (${libro}, 'regla vieja', ${compra}, ${bruno.id}, '2026-04-07 09:00Z', false, 'concepto', null),
       (${libro}, 'directo a stock', ${stock}, ${ana.id}, '2026-04-08 09:00Z', true, 'concepto', null)`;
-    await tx`update public.libros set sin_inscripcion_previa = true, propinas_estado = 'desactivadas', propinas_origen = 'dueno', propinas_por = ${ana.id},
+    await tx`update public.libros set sin_inscripcion_previa = true, propinas_estado = 'activadas', propinas_detalle = '{"medios":["tarjeta"],"efectivo":true,"en_caja":false}', propinas_origen = 'dueno', propinas_por = ${ana.id},
       propinas_en = '2026-02-02', mp_destino = 'billetera', tolerancia_desvio_mp_centavos = 500, llave_ia = 'reglas_aprobadas' where id = ${libro}`;
     await tx`set local session_replication_role = origin`;
     await tx`insert into public.tableros_inicio (usuario_id, libro_id, bloques) values (${ana.id}, ${libro}, '[{"id":"caja","visible":true}]'::jsonb), (${carla.id}, ${libro}, '[]'::jsonb)`;
@@ -184,6 +189,20 @@ const PROPIAS: Record<string, string[]> = {
   sujetos: ['archivado_en', 'reemplazado_por'], libros: ['fecha_arranque', 'revision_periodos'], terceros: ['id'], mapeo_cajas_fudo: ['id', 'actualizado_en'],
   medios_pago: ['id', 'creado_en', 'actualizado_en'], billeteras_mp: ['id'], reglas: ['id'], cuentas_uso_mixto: ['id'], estructuras_negocio: ['actualizado_en'],
 };
+// Las que la copia no nombra porque las pone la base: tienen que quedar iguales. Una columna nueva sin clasificar pone la prueba en rojo.
+const LAS_PONE_LA_BASE: Record<string, string[]> = {
+  sujetos: ['id'], libros: ['id'], cuentas: ['codigo_padre', 'cantidad_hijas', 'imputable', 'es_base', 'nombre_original', 'subcuentas', 'rol', 'negocio_id', 'es_minima'],
+  terceros: ['libro_id', 'rol', 'cuenta_id', 'nombre', 'nombre_normalizado', 'activa'], sucursales: ['nombre_normalizado'], turnos: ['nombre_normalizado'], mapeo_cajas_fudo: ['caja_normalizada'],
+  medios_pago: ['nombre_normalizado', 'estado'], billeteras_mp: ['nombre_normalizado'], productos: ['nombre_normalizado'], productos_equivalencias: ['nombre_normalizado'], reglas: ['activa'],
+};
+// Las que en «Café Modelo» no pueden tener otro valor, con su motivo. Si una deja de estar en ese caso, la prueba lo marca.
+const SIN_TESTIGO = [
+  'sujetos.cuit', // La base la toma del contribuyente, que es el mismo.
+  'sujetos.clase', 'libros.plan', // Solo se reinicia un negocio.
+  'libros.moneda_base', // Los libros nacen en pesos.
+  'cuentas.socio_id', // Solo en una sociedad: se compara en la prueba de la sociedad.
+  'productos.tipo', 'productos.unidad', 'costos_producto.origen', 'productos_equivalencias.fuente', // La base admite un único valor.
+];
 const RETIROS = '3.1.02'; // Los provisorios que una sociedad dejó archivados al constituirse no pasan.
 const REGLAS_QUE_NO_PASAN = ['regla vieja', 'directo a stock'];
 
@@ -287,6 +306,43 @@ test('nace otra empresa con la misma configuración y sin movimientos; la vieja 
   await falsoSin(copia, (tx) => cambiar(tx, CLONAR, 'do update set creado_en = excluded.creado_en', 'do nothing'), /^pares_stock/);
 });
 
+test('cada columna de una tabla copiada está nombrada en la copia, la pone la base o es una excepción escrita, y se prueba con un valor que se note', async () => {
+  const comprobar = async (tx: Bd) => {
+    const [{ fuente }] = await tx<{ fuente: string }[]>`select pg_get_functiondef(${CLONAR}::regprocedure) || pg_get_functiondef(${COMANDO}::regprocedure) as fuente`;
+    const nombradas = new Set([...fuente.matchAll(/insert into public\.(\w+) \(([^)]+)\)/g)].flatMap(([, tabla, columnas]) => columnas.split(',').map((c) => `${tabla}.${c.trim()}`)));
+    for (const [, tabla, cambios] of fuente.matchAll(/update public\.(\w+) n set ([\s\S]+?)\s+from public/g)) for (const [, c] of cambios.matchAll(/(?:^|,\s*)(\w+) =/g)) nombradas.add(`${tabla}.${c}`);
+    const sueltas: string[] = [], sinTestigo: string[] = [];
+    for (const tabla of CLONADAS) {
+      const filas = await filasDe(tx, tabla, m.sujeto, m.libro);
+      for (const { c, d } of await tx<{ c: string; d: string | null }[]>`select column_name as c, column_default as d from information_schema.columns where table_schema = 'public' and table_name = ${tabla}`) {
+        const clave = `${tabla}.${c}`;
+        if (PROPIAS[tabla]?.includes(c) || LAS_PONE_LA_BASE[tabla]?.includes(c)) continue;
+        if (!nombradas.has(clave)) sueltas.push(clave);
+        const [{ v }] = d ? await tx.unsafe<{ v: unknown }[]>(`select to_jsonb(${d}) as v`) : [{ v: null }];
+        if (filas.every((f) => f[c] === null || JSON.stringify(f[c]) === JSON.stringify(v))) sinTestigo.push(clave);
+      }
+    }
+    expect(sueltas, 'columnas sin clasificar').toEqual([]);
+    expect(sinTestigo, 'columnas sin un valor que se note').toEqual(expect.arrayContaining(SIN_TESTIGO));
+    expect(SIN_TESTIGO, 'columnas sin un valor que se note').toEqual(expect.arrayContaining(sinTestigo));
+  };
+  await falsoSin(comprobar, (tx) => tx`alter table public.turnos add column nota_inventada text`, /columnas sin clasificar/);
+  await falsoSin(comprobar, (tx) => cambiar(tx, CLONAR, ', renglon_resultado = c.renglon_resultado', ''), /columnas sin clasificar/);
+  await falsoSin(comprobar, (tx) => tx`update public.terceros set contacto = null where libro_id = ${m.libro}`, /un valor que se note/);
+});
+
+// Lo que la copia corrige después del alta, porque la base le puso otro valor: sin cada columna, la comparación se da cuenta.
+test.each([
+  ['cuentas.tipo_gasto', 'tipo_gasto = c.tipo_gasto', 'tipo_gasto = n.tipo_gasto'],
+  ['cuentas.renglon_resultado', 'renglon_resultado = c.renglon_resultado', 'renglon_resultado = n.renglon_resultado'],
+  ['terceros.contacto', 'contacto = t.contacto', 'contacto = n.contacto'],
+  ['terceros.cuit', 'cuit = t.cuit', 'cuit = n.cuit'],
+  ['terceros.creada_en', 'creada_en = t.creada_en', 'creada_en = n.creada_en'],
+  ['terceros.cuenta_compra_habitual_id', 'cuenta_compra_habitual_id = case when', 'cuenta_compra_habitual_id = case when false and'],
+])('la comparación nota si falta %s', async (columna, de, a) => {
+  await falsoSin(async (tx) => mismaConfiguracion(tx, await reiniciar(tx)), (tx) => cambiar(tx, CLONAR, de, a), new RegExp(`^${columna.split('.')[0]}`));
+});
+
 test('una sociedad Responsable Inscripto también pasa entera: cuentas de socios, de IVA y en dólares', async () => {
   const dora = await entrar(`dora-480-${randomUUID()}@example.com`, true);
   await conPrendido(async (tx) => {
@@ -347,6 +403,49 @@ test('un medio, una compra habitual o una cuenta de uso mixto que quedó como gr
   });
 });
 
+/** Un banco propio que se abrió en dos: queda como grupo, con una cuenta adentro. */
+const grupoConHija = async (tx: Bd, ...nombres: [string, string]) => {
+  const ids: string[] = [];
+  for (const [i, nombre] of nombres.entries()) {
+    const codigo = ['1.1.01.03.70', '1.1.01.03.70.50'][i];
+    ids.push((await tx<{ id: string }[]>`insert into public.cuentas ${tx({ libro_id: m.libro, padre_id: (await cuentaDe(tx, m.libro, codigo.slice(0, codigo.lastIndexOf('.'))))!, codigo, nombre,
+      tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS', ...(i ? {} : { tipo_cuenta: 'bancos' }) })} returning id`)[0].id);
+  }
+  return ids;
+};
+test('un medio que apunta a una cuenta desactivada dentro de un grupo propio también desactivado no frena el reinicio', async () => {
+  const comprobar = async (tx: Bd) => {
+    // Primero el grupo, después la hija, y recién ahí se desactivan: de abajo hacia arriba, como lo exige la base.
+    const [grupo, hija] = await grupoConHija(tx, 'Banco que cerró', 'Caja de ahorro vieja');
+    await tx`insert into public.medios_pago (libro_id, nombre, tipo_destino, cuenta_id, canal) values (${m.libro}, 'Débito viejo', 'cuenta', ${hija}, 'salon')`;
+    for (const id of [hija, grupo]) await tx`update public.cuentas set activa = false where id = ${id}`;
+    const r = await reiniciar(tx);
+    await mismaConfiguracion(tx, r);
+    expect(await tx`select c.nombre, c.activa, p.nombre as grupo, p.activa as grupo_activo from public.medios_pago x join public.cuentas c on c.id = x.cuenta_id join public.cuentas p on p.id = c.padre_id
+      where x.libro_id = ${r.libro} and x.nombre = 'Débito viejo'`).toEqual([{ nombre: 'Caja de ahorro vieja', activa: false, grupo: 'Banco que cerró', grupo_activo: false }]);
+  };
+  await falsoSin(comprobar, (tx) => cambiar(tx, CLONAR, "order by cardinality(string_to_array(codigo, '.')) desc, codigo desc", 'order by codigo'), /Tiene cuentas activas adentro/);
+});
+
+test('solo se activa por un momento la cuenta desactivada que un medio copiado va a usar', async () => {
+  const comprobar = async (tx: Bd) => {
+    // Un medio que quedó apuntando a un grupo desactivado no se copia con esa cuenta: no hay por qué activarla.
+    const [grupo, hija] = await grupoConHija(tx, 'Grupo cerrado', 'Hija cerrada');
+    for (const id of [hija, grupo]) await tx`update public.cuentas set activa = false where id = ${id}`;
+    await tx`set local session_replication_role = replica`;
+    await tx`insert into public.medios_pago (libro_id, nombre, tipo_destino, cuenta_id, canal) values (${m.libro}, 'Medio agrupado', 'cuenta', ${grupo}, 'salon')`;
+    await tx`set local session_replication_role = origin`;
+    await tx`create temp table desactivadas (nombre text) on commit drop`;
+    await tx`grant insert on desactivadas to public`;
+    await tx.unsafe(`create function pg_temp.anotar() returns trigger language plpgsql as $f$ begin insert into pg_temp.desactivadas values (new.nombre); return null; end $f$`);
+    await tx`create trigger anotar_prueba after update of activa on public.cuentas for each row when (old.activa and not new.activa) execute function pg_temp.anotar()`;
+    const r = await reiniciar(tx);
+    expect(await tx`select estado from public.medios_pago where libro_id = ${r.libro} and nombre = 'Medio agrupado'`).toEqual([{ estado: 'pendiente' }]);
+    expect((await tx<{ nombre: string }[]>`select nombre from desactivadas`).map((x) => x.nombre).filter((x) => /cerrad/i.test(x)), 'activadas de paso').toEqual(['Banco cerrado']);
+  };
+  await falsoSin(comprobar, (tx) => cambiar(tx, CLONAR, 'where libro_id = p_libro and finperz_privado.cuenta_sirve_en_reinicio(cuenta_id)', 'where libro_id = p_libro'), /activadas de paso/);
+});
+
 /** Una subcuenta más en la billetera inventada: la cuenta pasa a ser grupo con la billetera ya cargada. */
 const agruparBilletera = async (tx: Bd) => {
   const [c] = await tx<Fila[]>`select id, tipo, naturaleza, codigo from public.cuentas where libro_id = ${m.libro} and nombre = 'Billetera inventada'`;
@@ -401,22 +500,29 @@ test('la regla activa conserva quién y cuándo la aprobó; fuera del reinicio n
         { patron: 'molino', aprobada_por: m.ana.id, aprobada_en: new Date('2026-04-06T09:00Z'), activa: true, nombre: 'Compra de café' }]);
     return r;
   };
-  const ajena = (tx: Bd, libro: string) => async (sp: Bd) => {
+  const ajena = (tx: Bd, libro: string, cuenta = 'Compra de café') => async (sp: Bd) => {
     await comoUsuarioSQL(sp, m.ana.id, APP());
     await sp`reset role`;
-    await sp`insert into public.reglas (libro_id, patron, contrapartida_id, aprobada_por) values (${libro}, 'ajena', ${await cuentaDe(sp, libro, 'Compra de café')}, ${m.bruno.id})`;
+    await sp`insert into public.reglas (libro_id, patron, contrapartida_id, aprobada_por) values (${libro}, 'ajena', ${await cuentaDe(sp, libro, cuenta)}, ${m.bruno.id})`;
   };
   const deOtro = { code: '42501', constraint_name: 'reglas_aprobadas_por_persona' };
   await falsoSin(autoria, (tx) => cambiar(tx, REGLA, ' and not finperz_privado.reinicio_clonando(new.libro_id)', ''), /La aprueba una persona|regla la aprueba/);
   const afuera = async (tx: Bd) => {
     await rechaza(tx, ajena(tx, m.libro), deOtro);
+    await pedir(tx, m.ana, 'crear_sujeto', { nombre: 'Panadería Norte', tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'D', desde: '2026-01-01' });
+    const [{ id: panaderia }] = await tx<{ id: string }[]>`select l.id from public.libros l join public.sujetos s on s.id = l.sujeto_id join public.membresias x on x.sujeto_id = s.id
+      where s.nombre = 'Panadería Norte' and x.usuario_id = ${m.ana.id}`;
+    await pedir(tx, m.ana, 'cargar_plan_gastronomia', { libro_id: panaderia });
     const r = await autoria(tx);
+    // En la misma transacción, después de copiar: otra empresa activa de la misma dueña no entra en la excepción.
+    await rechaza(tx, ajena(tx, panaderia, '5.1.01'), deOtro);
     // El mismo libro nuevo, ya en otra transacción.
     await tx`update finperz_privado.reinicios_empresa set transaccion = '3'::xid8 where libro_nuevo_id = ${r.libro}`;
     await rechaza(tx, ajena(tx, r.libro), deOtro);
   };
   await falsoSin(afuera, (tx) => cambiar(tx, REGLA, 'not finperz_privado.reinicio_clonando(new.libro_id)', 'false'), /resolved/);
   await falsoSin(afuera, (tx) => cambiar(tx, 'finperz_privado.reinicio_clonando(uuid)', 'transaccion = pg_current_xact_id()', 'true'), /resolved/);
+  await falsoSin(afuera, (tx) => cambiar(tx, 'finperz_privado.reinicio_clonando(uuid)', 'libro_nuevo_id = p_libro and', ''), /resolved/);
 });
 
 test('cada persona queda con los mismos permisos y nada más; invitaciones, agentes y credenciales no pasan (criterio 5)', async () => {
@@ -433,6 +539,57 @@ test('cada persona queda con los mismos permisos y nada más; invitaciones, agen
       (select count(*)::int from finperz_privado.credenciales_mcp where sujeto_id = ${m.sujeto} and revocada_en is null) as credenciales`).toEqual([{ invitaciones: 0, agentes: 0, credenciales: 0 }]);
   });
 });
+
+test('con dos conexiones: un permiso que se está quitando no revive en la empresa nueva, y los dos órdenes terminan sin bloqueo cruzado (criterio 5)', async () => {
+  const n = await mundo();
+  const quitarPermiso = (tx: Bd) => pedir(tx, n.ana, 'cambiar_permisos_contador', { sujeto_id: n.sujeto, usuario_id: n.bruno.id, permisos: ['ver'] });
+  const permisosDe = async (tx: Bd, sujeto: string) => (await tx<{ permisos: string[] }[]>`select permisos from public.membresias where sujeto_id = ${sujeto} and usuario_id = ${n.bruno.id}`)[0].permisos;
+  const frena = async (pid: number) => (await conPostgres((bd) => bd<{ f: boolean }[]>`select exists (select 1 from pg_stat_activity a where ${pid} = any(pg_blocking_pids(a.pid))) as f`))[0].f;
+
+  /** Quita el permiso, todavía sin confirmar, y reinicia en otra conexión. Dice si el reinicio esperó y con qué permisos nació la empresa. El reinicio se deshace. */
+  const enCurso = async (conAgente: boolean, quitar: (tx: Bd) => Promise<unknown> = async () => {}) => {
+    const agente = randomUUID();
+    await conPostgres(async (bd) => {
+      await bd`update public.membresias set permisos = array['ver', 'confirmar_propuestas'] where sujeto_id = ${n.sujeto} and usuario_id = ${n.bruno.id}`;
+      if (!conAgente) return;
+      await bd`insert into public.agentes (id, sujeto_id, persona_id, nombre, creado_por) values (${agente}, ${n.sujeto}, ${n.bruno.id}, 'Asistente de Bruno', ${n.ana.id})`;
+      await bd`insert into public.permisos_agente (sujeto_id, agente_id, libro_id, tarea, otorgado_por) values (${n.sujeto}, ${agente}, ${n.libro}, 'confirmar_resumen_ventas_fudo', ${n.ana.id})`;
+    });
+    let espero = false, terminado = false, permisos: string[] = [], reinicio!: Promise<void>;
+    await conPostgres((bd) => bd.begin(async (tx) => {
+      const [{ pid }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+      await quitarPermiso(tx as Bd);
+      reinicio = conPrendido(async (otra) => {
+        await quitar(otra);
+        permisos = await permisosDe(otra, (await reiniciar(otra, { sujeto_id: n.sujeto }, n.ana)).sujeto);
+      }).finally(() => { terminado = true; });
+      reinicio.catch(() => {});
+      await expect.poll(async () => (espero = await frena(pid)) || terminado, { timeout: 8_000 }).toBe(true);
+    }));
+    await reinicio;
+    return { espero, permisos };
+  };
+  expect(await enCurso(false)).toEqual({ espero: true, permisos: ['ver'] });
+  // Control negativo: sin el bloqueo no espera, y la empresa nueva nace con el permiso que se estaba quitando.
+  expect(await enCurso(false, (tx) => cambiar(tx, COMANDO, 'where sujeto_id = v_sujeto order by usuario_id for update;', 'where sujeto_id = v_sujeto;')))
+    .toEqual({ espero: false, permisos: ['ver', 'confirmar_propuestas'] });
+  // Si Bruno tiene un agente con permiso, quitarle el suyo también toca esas filas, que el reinicio da de baja: tampoco se cruzan.
+  expect(await enCurso(true)).toEqual({ espero: true, permisos: ['ver'] });
+
+  // Al revés: el reinicio va primero y el cambio espera. En una empresa que ya se archivó se rechaza.
+  // El reinicio no se confirma: una empresa archivada con fichas quedaría en la base y rompe las pruebas que rearman todas las fichas (#469).
+  let cambio!: Promise<string>;
+  await conPrendido(async (tx) => {
+    const [{ pid }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+    await reiniciar(tx, { sujeto_id: n.sujeto }, n.ana);
+    await expect(tx.savepoint((sp) => quitarPermiso(sp as Bd))).rejects.toMatchObject({ code: '42501' });
+    // Y si ya había pasado ese control cuando se archivó, frena al dejar su registro y se deshace entero.
+    await expect(tx.savepoint((sp) => sp`select finperz_privado.auditar(${n.sujeto}, 'cambiar_permisos_contador', '{}'::jsonb)`)).rejects.toMatchObject({ code: 'FZ409' });
+    cambio = conPostgres((otra) => otra.begin((t) => quitarPermiso(t as Bd))).then(() => 'contestó', (error: { code: string }) => error.code);
+    await expect.poll(() => frena(pid), { timeout: 8_000 }).toBe(true);
+  });
+  expect(await cambio).toBe('contestó');
+}, 30_000);
 
 test('da vuelta lo de «Mis finanzas» sin tocar la historia, y un rechazo no deja nada a medias (criterios 6 y 9)', async () => {
   await conPrendido(async (tx) => {
