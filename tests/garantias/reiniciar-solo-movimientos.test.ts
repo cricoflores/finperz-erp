@@ -528,6 +528,48 @@ test('la empresa nueva se abre de nuevo con otra fecha y saldos, y un retiro no 
   await falsoSin(reabrir, (tx) => cambiar(tx, COMANDO, 'v_libro.mp_destino, v_libro.sin_inscripcion_previa)', 'v_libro.mp_destino, false)'), /condición fiscal/);
 });
 
+test('los clientes y proveedores con cobros, pagos y compras sin pagar arrancan en $ 0, y nada de eso se copia ni se puede repetir', async () => {
+  const comprobar = async (tx: Bd) => {
+    const mover = (libro: string, tercero: string, tipo_movimiento: string, cuenta_id: string, pesos: number, clave?: string) => pedir(tx, m.ana, 'registrar_movimiento_tercero',
+      { libro_id: libro, tercero_id: tercero, tipo_movimiento, cuenta_id, fecha: HOY, importe_centavos: $(pesos) }, clave);
+    const fichas = (libro: string) => tx<{ id: string; nombre: string; saldo: string; movimientos: number }[]>`select t.id, t.nombre, coalesce(sum(r.debe - r.haber), 0)::text as saldo, count(r.*)::int as movimientos
+      from public.terceros t left join public.renglones r on r.cuenta_id = t.cuenta_id where t.libro_id = ${libro} and t.activa group by t.id order by t.nombre`;
+    const resumen = async (libro: string) => (await fichas(libro)).map(({ nombre, saldo, movimientos }) => ({ nombre, saldo, movimientos }));
+    const [hotel, molino] = await fichas(m.libro);
+    const caja = (await cuentaDe(tx, m.libro, CAJA))!, compra = (await cuentaDe(tx, m.libro, 'Compra de café'))!;
+    await pedir(tx, m.ana, 'registrar_asiento', { libro_id: m.libro, fecha: HOY, tipo: 'manual', motivo: 'Venta fiada inventada',
+      renglones: [{ cuenta_id: await cuentaDe(tx, m.libro, 'Hotel Norte'), debe: $(900) }, { cuenta_id: await cuentaDe(tx, m.libro, VENTAS), haber: $(900) }] });
+    const clave = randomUUID();
+    await mover(m.libro, hotel.id, 'cobro', caja, 400, clave);
+    await mover(m.libro, molino.id, 'compra_sin_pagar', compra, 700);
+    await mover(m.libro, molino.id, 'pago', caja, 200);
+    const viejas = [{ nombre: 'Hotel Norte', saldo: $(500), movimientos: 2 }, { nombre: 'Molino Sur', saldo: `-${$(500)}`, movimientos: 2 }];
+    expect(await resumen(m.libro)).toEqual(viejas);
+
+    const r = await reiniciar(tx);
+    expect(await resumen(r.libro), 'fichas en cero').toEqual(viejas.map(({ nombre }) => ({ nombre, saldo: '0', movimientos: 0 })));
+    expect(await tx`select 1 from public.asientos where libro_id = ${r.libro}`).toHaveLength(0);
+    expect(await resumen(m.libro), 'lo archivado queda igual').toEqual(viejas);
+    // Repetir el cobro viejo, o cargar uno nuevo mezclando las dos empresas, no escribe nada en ninguna.
+    const [hotelNuevo, molinoNuevo] = await fichas(r.libro), cajaNueva = (await cuentaDe(tx, r.libro, CAJA))!;
+    await expect(tx.savepoint((sp) => pedir(sp as Bd, m.ana, 'registrar_movimiento_tercero', { libro_id: m.libro, tercero_id: hotel.id, tipo_movimiento: 'cobro', cuenta_id: caja, fecha: HOY, importe_centavos: $(400) }, clave)))
+      .rejects.toMatchObject({ code: '42501' });
+    for (const [tercero, cuenta, code] of [[molino.id, await cuentaDe(tx, r.libro, 'Compra de café'), 'P0002'], [molinoNuevo.id, compra, 'FZ400']] as const) {
+      await expect(tx.savepoint((sp) => pedir(sp as Bd, m.ana, 'registrar_movimiento_tercero', { libro_id: r.libro, tercero_id: tercero, tipo_movimiento: 'compra_sin_pagar', cuenta_id: cuenta, fecha: HOY, importe_centavos: $(1) })))
+        .rejects.toMatchObject({ code });
+    }
+    // La ficha nueva no arrastra la deuda vieja: cobrar sin nada pendiente pide confirmar el exceso.
+    await expect(tx.savepoint((sp) => pedir(sp as Bd, m.ana, 'registrar_movimiento_tercero', { libro_id: r.libro, tercero_id: hotelNuevo.id, tipo_movimiento: 'cobro', cuenta_id: cajaNueva, fecha: HOY, importe_centavos: $(1) })))
+      .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'tercero_exceso_sin_confirmar' });
+    expect(await mover(r.libro, molinoNuevo.id, 'compra_sin_pagar', (await cuentaDe(tx, r.libro, 'Compra de café'))!, 300)).toMatchObject({ saldo_centavos: `-${$(300)}` });
+  };
+  await falsoSin(comprobar, (tx) => cambiar(tx, CLONAR, '  insert into public.cuentas_uso_mixto', `  perform finperz_privado.registrar_asiento(p_libro_nuevo, finperz_privado.hoy_en_argentina(), 'manual', 'Saldo arrastrado', jsonb_build_array(
+      jsonb_build_object('cuenta_id', finperz_privado.id_clonado(t.cuenta_id, p_libro_nuevo), 'debe', '50000'),
+      jsonb_build_object('cuenta_id', (select id from public.cuentas where libro_id = p_libro_nuevo and codigo = '${VENTAS}'), 'haber', '50000')), 'persona', 'app')
+    from public.terceros t where t.libro_id = p_libro and t.nombre = 'Hotel Norte';
+  insert into public.cuentas_uso_mixto`), /fichas en cero/);
+});
+
 test('la consulta previa dice qué se conserva y qué queda por completar, con nombre y sin cambiar nada: coincide con lo que después pasa', async () => {
   const comprobar = async (tx: Bd) => {
     // Quedan como grupo la cuenta de la billetera, la de uso mixto (que también usa un medio) y la compra habitual.
