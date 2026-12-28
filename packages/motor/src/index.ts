@@ -72,6 +72,16 @@ export const comandosCuentasCompra = {
   llevar_stock_cuenta: z.strictObject({ libro_id: identificador, cuenta_id: identificador, stock_inicial: centavosIniciales }),
   asignar_tipo_gasto: z.strictObject({ libro_id: identificador, cuenta_id: identificador, tipo_gasto: tipoGasto }),
 };
+export const datosConteoStock = z.strictObject({
+  libro_id: identificador,
+  mes: z.string().regex(/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/, 'debe ser un mes válido en formato AAAA-MM'),
+  // La que devolvió consultar_stock_mes: prueba que la persona contó mirando las compras vigentes.
+  huella: z.string().regex(/^[0-9a-f]{64}$/, 'actualizá la lista del mes antes de guardar'),
+  conteos: z.array(z.strictObject({
+    cuenta_compras_id: identificador,
+    contado: z.string('indicá en centavos cuánto quedó; si no quedó nada, 0').regex(/^\d{1,18}$/, 'indicá en centavos cuánto quedó; si no quedó nada, 0'),
+  })).min(1).max(500),
+});
 const rolTercero = z.enum(['cliente', 'proveedor']);
 export const comandosTerceros = {
   crear_tercero: z.strictObject({
@@ -440,6 +450,8 @@ const datosComando = {
   abrir_libro: datosApertura,
   corregir_descalce_espejo: z.strictObject({ libro_id: identificador, huella: z.string().regex(/^[0-9a-f]{64}$/) }),
   adelantar_fecha_arranque: datosAdelantarInicio,
+  // El nombre se compara tal cual: no se recorta.
+  reiniciar_empresa: z.strictObject({ sujeto_id: identificador, nombre: z.string().min(1).max(160), modo: z.literal('todo') }),
   fijar_fecha_arranque: z.strictObject({
     libro_id: identificador, fecha_arranque: z.iso.date(), confirma_condicion_desde_arranque: confirmaCondicion,
   }),
@@ -710,6 +722,7 @@ const datosComando = {
   borrar_cuenta: cuentaEnLibro,
   reactivar_cuenta: cuentaEnLibro,
   ...comandosCuentasCompra,
+  registrar_conteo_stock: datosConteoStock.transform((d) => ({ ...d, mes: `${d.mes}-01` })),
   ...comandosTerceros,
   guardar_cotizacion_manual: pedidoCotizacion.extend({
     valor_millonesimas: z.string().regex(/^\d{1,19}$/, 'debe ser un entero en millonésimas de hasta 19 dígitos'),
@@ -757,7 +770,7 @@ function traducirErrorDb(
     'descartar_anulacion_consumo_interno_solo_persona', 'ventas_mp_solo_persona', 'movimientos_mp_solo_persona', 'tolerancia_desvio_mp_solo_persona',
     'agentes_gestion_persona', 'permiso_agente_solo_dueno', 'agente_rotar_solo_titular', 'resumen_agente_no_coincide',
     'resumen_agente_otro_sujeto', 'resumen_sin_permiso_agente', 'propuesta_sin_permiso_agente', 'resumen_reversa_solo_persona',
-    'desvio_solo_persona', 'propinas_fudo_solo_persona',
+    'desvio_solo_persona', 'propinas_fudo_solo_persona', 'conteo_stock_solo_persona', 'reinicio_solo_dueno_app', 'reinicio_segundo_factor_reciente',
   ].includes(String(restriccion))) {
     throw new ErrorOperacion('prohibido', mensaje);
   }
@@ -808,7 +821,7 @@ function traducirErrorDb(
       || comando === 'importar_archivo' || comando === 'importar_creditos_mp'
       || comando === 'importar_fudo' || comando === 'configurar_medio_pago' || comando === 'configurar_billetera_mp'
       || comando === 'cambiar_llave_ia' || comando === 'configurar_propinas' || comando === 'guardar_stock_inicial' || comando === 'abrir_libro' || comando === 'adelantar_fecha_arranque'
-      || comando === 'corregir_descalce_espejo'
+      || comando === 'corregir_descalce_espejo' || comando === 'registrar_conteo_stock'
       || comando === 'fijar_fecha_arranque' || comando === 'importar_productos_fudo'
       || comando === 'costear_venta_fudo' || comando === 'importar_ventas_mp' || comando === 'fijar_tolerancia_desvio_mp'
       || comando === 'guardar_tablero_inicio' || comando === 'guardar_menu_empresa'
@@ -1563,7 +1576,7 @@ const filtrosAsientos = z.strictObject({
   desde: z.iso.date().optional(),
   hasta: z.iso.date().optional(),
   cuenta_id: identificador.optional(),
-  origen: z.enum(['apertura', 'manual', 'reversa', 'automatico', 'reclasificacion', 'complemento_apertura']).optional(),
+  origen: z.enum(['apertura', 'manual', 'reversa', 'automatico', 'reclasificacion', 'complemento_apertura', 'ajuste_stock']).optional(),
   texto: z.string().trim().max(200).optional(),
   sucursal_id: z.union([identificador, z.literal('sin_asignar')]).optional(),
   turno_id: z.union([identificador, z.literal('sin_turno')]).optional(),
@@ -2181,9 +2194,11 @@ export type ControlesCierreFudo = {
   ventas: DiferenciaCierre & { estado: EstadoControlCierre; medios_pendientes: string[] };
   bandeja: { estado: EstadoControlCierre; propuestas: number; costos: number };
   arqueos: { estado: EstadoControlCierre; fechas_sin_motivo: string[] };
+  // Solo avisa: no frena el cierre.
+  stock: { estado: EstadoControlCierre; falta_contar: string[]; revisar: string[]; sin_cuenta_de_compras: string[] };
 };
 
-const controlCierreFudo = z.enum(['caja', 'ventas', 'bandeja', 'arqueos']);
+const controlCierreFudo = z.enum(['caja', 'ventas', 'bandeja', 'arqueos', 'stock']);
 
 export function consultarControlCierreFudo<C extends keyof ControlesCierreFudo>(
   usuario: ActorOperacion, libro: string, mes: string, control: C,
@@ -2197,6 +2212,31 @@ export function consultarControlCierreFudo<C extends keyof ControlesCierreFudo>(
     `.execute(tx);
     return fila.control;
   }).catch((error: unknown) => traducirErrorDb(error, 'preparar_cierre'));
+}
+
+export type StockMes = {
+  mes: string;
+  huella: string;
+  cuentas: {
+    cuenta_compras_id: string; cuenta_stock_id: string; codigo: string; nombre: string;
+    inicial_centavos: string; compras_centavos: string; contado_centavos: string | null; costo_centavos: string | null;
+    situacion: 'falta' | 'contado' | 'revisar'; asiento_ajuste_id: string | null;
+  }[];
+  total: { inicial_centavos: string; compras_centavos: string; contado_centavos: string | null; costo_centavos: string | null };
+  sin_contar: {
+    cuenta_stock_id: string; codigo: string; nombre: string; saldo_centavos: string;
+    motivo: 'sin_cuenta_de_compras' | 'cuenta_desactivada';
+  }[];
+};
+
+export function consultarStockMes(usuario: ActorOperacion, libro: string, mes?: string | null): Promise<StockMes> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const periodo = validar(mesContable, mes, 'mes');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [fila] } = await sql<{ stock: StockMes }>`
+      select public.consultar_stock_mes(${libroId}::uuid, ${`${periodo}-01`}::date) as stock`.execute(tx);
+    return fila.stock;
+  }).catch((error: unknown) => traducirErrorDb(error, 'registrar_conteo_stock'));
 }
 
 export function consultarPedidoCierre(usuario: ActorOperacion, id: string) {
@@ -3362,6 +3402,23 @@ export function consultarDescalceEspejo(usuario: ActorOperacion, libro: string) 
       select public.consultar_descalce_espejo(${libroId}::uuid) as descalce`.execute(tx);
     return descalce;
   }).catch((error: unknown) => traducirErrorDb(error, 'corregir_descalce_espejo'));
+}
+
+export type PreviaReinicio = {
+  puede: boolean;
+  motivos: { codigo: 'deshabilitado' | 'mis_finanzas_de_otra_persona' | 'mes_personal_cerrado' | 'carga_a_mano' | 'cuenta_desactivada'; mensaje: string }[];
+  sale_de_la_app: Record<'asientos' | 'importaciones' | 'propuestas_pendientes' | 'meses_cerrados' | 'otras_personas' | 'invitaciones_pendientes' | 'credenciales', number>;
+  mis_finanzas: { asientos_a_revertir: number; propuestas_a_descartar: number };
+};
+
+/** Qué pasaría al empezar de cero. No cambia nada. */
+export function previsualizarReinicioEmpresa(usuario: ActorOperacion, sujeto: string) {
+  const sujetoId = validar(identificador, sujeto, 'sujeto_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [{ previa }] } = await sql<{ previa: PreviaReinicio }>`
+      select public.previsualizar_reinicio_empresa(${sujetoId}::uuid) as previa`.execute(tx);
+    return previa;
+  }).catch((error: unknown) => traducirErrorDb(error, 'reiniciar_empresa'));
 }
 
 function avisoNodoMapaSinCuenta(

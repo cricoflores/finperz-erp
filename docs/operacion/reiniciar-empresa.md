@@ -1,0 +1,55 @@
+# Empezar de cero con una empresa (#476)
+
+El dueño puede archivar su empresa y volver a hacer la introducción desde el principio. **No se borra nada**: los asientos, las importaciones, las fichas de clientes y proveedores, los conteos de stock, los cierres y la auditoría quedan como estaban, pero la empresa deja de verse y de operarse en la app, la API y el asistente, para todas las personas.
+
+Por ahora existe solo la base y el motor, con el modo «Todo». Todavía no tiene pantalla.
+
+## El interruptor
+
+| Qué | Dónde | Valor por defecto |
+| --- | --- | --- |
+| `permitir_reinicio_empresa` | `finperz_privado.configuracion_instalacion` (una sola fila) | **Apagado** (`false`) |
+
+Nace apagado en toda base donde se aplica la migración. No tiene pantalla: solo lo cambia el **operador** con la conexión de administración de la base. La app, la API, el MCP y el motor no lo pueden ver ni cambiar.
+
+```sql
+update finperz_privado.configuracion_instalacion set permitir_reinicio_empresa = true;  -- prender
+update finperz_privado.configuracion_instalacion set permitir_reinicio_empresa = false; -- apagar
+```
+
+Si alguien borra la fila, queda apagado.
+
+## Quién puede
+
+Solo la persona dueña, desde la app, con el nombre exacto de la empresa y el segundo factor verificado hace 5 minutos o menos. La hora sale de la sesión firmada por Auth, y renovar la sesión no la cambia.
+
+## Qué hace
+
+Todo pasa junto o no pasa nada:
+
+1. **Archiva la empresa** (`sujetos.archivado_en`). Las otras personas pierden el acceso, y las invitaciones pendientes, los agentes y las credenciales quedan revocados.
+2. **Da vuelta lo anotado en «Mis finanzas»** por esa empresa, con la fecha original de cada asiento. Sus cuentas quedan en $ 0 y desactivadas, y sus propuestas pendientes, descartadas.
+3. **Libera la introducción** si era la de esa empresa: se puede usar el mismo nombre y el mismo CUIT, y volver a subir los mismos archivos. Si la introducción es de otra empresa que sigue activa, no se toca; en ese caso la empresa nueva se da de alta como cualquier empresa adicional.
+4. **Deja registrado** quién, cuándo y con qué modo, en la auditoría y en `finperz_privado.reinicios_empresa`.
+
+Los meses cerrados del negocio no lo impiden. Las otras empresas y el resto de «Mis finanzas» no cambian.
+
+## Cuándo se rechaza
+
+Con `FZ409`, sin cambiar nada y con todos los motivos juntos:
+
+- no está habilitado en la instalación;
+- hay que dar vuelta algo en un mes cerrado de «Mis finanzas»;
+- hay cargas a mano en las cuentas de esa empresa en «Mis finanzas»;
+- lo de la empresa está anotado en «Mis finanzas» de otra persona;
+- una cuenta de lo que hay que dar vuelta está desactivada.
+
+La consulta previa (`previsualizar_reinicio_empresa`) muestra lo mismo sin cambiar nada.
+
+## Al sumar una lectura nueva
+
+Una lectura que no pase por `tiene_permiso`, `es_dueno` o `libros_visibles_ids` tiene que excluir las empresas con `archivado_en`.
+
+## Pruebas
+
+`tests/garantias/reiniciar-empresa.test.ts`

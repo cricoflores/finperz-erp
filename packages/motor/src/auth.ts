@@ -76,9 +76,13 @@ export class UsuarioAutenticado {
     if (actor_tipo !== 'persona' && actor_tipo !== 'ia' && actor_tipo !== 'proceso') {
       throw new ErrorOperacion('prohibido', 'El tipo de actor de la sesión no es válido.');
     }
+    // La hora del último código verificado. Renovar la sesión no la cambia.
+    const pasos: { method?: unknown; timestamp?: unknown }[] = Array.isArray(claims.amr) ? claims.amr : [];
+    const [segundo_factor_en] = pasos.flatMap(({ method, timestamp }) => method === 'totp' && typeof timestamp === 'number' ? [timestamp] : [])
+      .sort((a, b) => b - a);
     const { nombre, full_name } = data.user.user_metadata;
     const nombreVisible = [nombre, full_name].find((valor): valor is string => typeof valor === 'string' && !!valor.trim());
-    return new UsuarioAutenticado(data.user.id, token, { actor_tipo, canal },
+    return new UsuarioAutenticado(data.user.id, token, { actor_tipo, canal, segundo_factor_en },
       nombreVisible?.trim() ?? data.user.email?.split('@')[0] ?? 'qué bueno verte');
   }
 

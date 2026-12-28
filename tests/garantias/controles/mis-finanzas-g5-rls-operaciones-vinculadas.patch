@@ -1,13 +1,13 @@
-diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
---- a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-+++ b/supabase/migrations/20261213170000_mis_finanzas_r1b.sql
-@@ -525,7 +525,8 @@
- create policy operaciones_vinculadas_solo_titular on public.operaciones_vinculadas
-   for select to authenticated
-   using (
--    personal_libro_id is not null
-+    public.tiene_permiso(negocio_sujeto_id, 'ver')
-+    or personal_libro_id is not null
-     and exists (
-       select 1 from public.libros l
-       where l.id = operaciones_vinculadas.personal_libro_id and public.es_dueno(l.sujeto_id)
+diff --git a/supabase/migrations/20270204120000_reiniciar_empresa.sql b/supabase/migrations/20270204120000_reiniciar_empresa.sql
+--- a/supabase/migrations/20270204120000_reiniciar_empresa.sql
++++ b/supabase/migrations/20270204120000_reiniciar_empresa.sql
+@@ -325,7 +325,8 @@ alter policy invitaciones_visibles on public.invitaciones using (
+   public.es_dueno(sujeto_id) or (aceptada_por is null and revocada_en is null and enviada_en is not null
+     and correo = (select public.correo_verificado())));
+ alter policy operaciones_vinculadas_solo_titular on public.operaciones_vinculadas using (
+-  personal_libro_id is not null and public.sujeto_vigente(negocio_sujeto_id) and exists (
++  public.tiene_permiso(negocio_sujeto_id, 'ver')
++  or personal_libro_id is not null and public.sujeto_vigente(negocio_sujeto_id) and exists (
+     select 1 from public.libros l where l.id = operaciones_vinculadas.personal_libro_id and public.es_dueno(l.sujeto_id)));
+ 
+ revoke all on function finperz_privado.reinicio_autorizado(uuid), finperz_privado.rechazar_empresa_archivada(),

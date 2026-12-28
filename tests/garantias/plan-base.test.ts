@@ -798,6 +798,7 @@ test('R1-A3 · migración de libro existente 1 a 1 por id: conserva saldos por c
   const probarMigracion = async (tx: TransaccionPrueba, alterarSaldo = false) => {
     // Construye un libro en el formato anterior a A3 (con códigos viejos y asientos con saldo).
     await tx`alter table public.cuentas disable trigger user`;
+    await tx`delete from public.conteos_stock where libro_id = ${libro}`;
     await tx`delete from public.pares_stock where libro_id = ${libro}`;
     await tx`delete from public.terceros where libro_id = ${libro}`;
     await tx`delete from public.cuentas where libro_id = ${libro}`;
@@ -939,6 +940,7 @@ test('R1-A3 · migración conserva 1.1.02 renombrada sin movimientos y banco pro
 
   const probar = async (tx: TransaccionPrueba, sqlMigracion: string) => {
     await tx`alter table public.cuentas disable trigger user`;
+    await tx`delete from public.conteos_stock where libro_id = ${libro}`;
     await tx`delete from public.pares_stock where libro_id = ${libro}`;
     await tx`delete from public.terceros where libro_id = ${libro}`;
     await tx`delete from public.cuentas where libro_id = ${libro}`;
@@ -1060,6 +1062,7 @@ test('R1-A3 · migración no pisa una cuenta propia que colisiona con un código
 
   const probar = async (tx: TransaccionPrueba, sqlMigracion: string) => {
     await tx`alter table public.cuentas disable trigger user`;
+    await tx`delete from public.conteos_stock where libro_id = ${libro}`;
     await tx`delete from public.pares_stock where libro_id = ${libro}`;
     await tx`delete from public.terceros where libro_id = ${libro}`;
     await tx`delete from public.cuentas where libro_id = ${libro}`;
@@ -1150,6 +1153,7 @@ test('R1-A3 · migración actualiza las referencias de un mapa de cobros ya guar
 
   const probar = async (tx: TransaccionPrueba, sqlMigracion: string) => {
     await tx`alter table public.cuentas disable trigger user`;
+    await tx`delete from public.conteos_stock where libro_id = ${libro}`;
     await tx`delete from public.pares_stock where libro_id = ${libro}`;
     await tx`delete from public.terceros where libro_id = ${libro}`;
     await tx`delete from public.cuentas where libro_id = ${libro}`;
@@ -1267,6 +1271,7 @@ test('R1-A3 · migración con subcuentas bajo 1.2.02 y 1.1.03 actualiza el mapa 
 
   const probar = async (tx: TransaccionPrueba, sqlMigracion: string) => {
     await tx`alter table public.cuentas disable trigger user`;
+    await tx`delete from public.conteos_stock where libro_id = ${libro}`;
     await tx`delete from public.pares_stock where libro_id = ${libro}`;
     await tx`delete from public.terceros where libro_id = ${libro}`;
     await tx`delete from public.cuentas where libro_id = ${libro}`;
