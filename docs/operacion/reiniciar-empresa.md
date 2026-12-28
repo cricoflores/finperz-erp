@@ -29,7 +29,7 @@ Todo pasa junto o no pasa nada:
 
 1. **Archiva la empresa** (`sujetos.archivado_en`). Las otras personas pierden el acceso, y las invitaciones pendientes, los agentes y las credenciales quedan revocados.
 2. **Da vuelta lo anotado en «Mis finanzas»** por esa empresa, con la fecha original de cada asiento. Sus cuentas quedan en $ 0 y desactivadas, y sus propuestas pendientes, descartadas.
-3. **Libera la introducción**: se puede usar el mismo nombre y el mismo CUIT, y volver a subir los mismos archivos.
+3. **Libera la introducción** si era la de esa empresa: se puede usar el mismo nombre y el mismo CUIT, y volver a subir los mismos archivos. Si la introducción es de otra empresa que sigue activa, no se toca; en ese caso la empresa nueva se da de alta como cualquier empresa adicional.
 4. **Deja registrado** quién, cuándo y con qué modo, en la auditoría y en `finperz_privado.reinicios_empresa`.
 
 Los meses cerrados del negocio no lo impiden. Las otras empresas y el resto de «Mis finanzas» no cambian.

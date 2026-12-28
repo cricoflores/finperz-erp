@@ -10,6 +10,7 @@ import { hoyEnArgentina } from '../../packages/motor/src/fecha';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import { operacionMcp } from '../../apps/web/app/operaciones';
 import { comoUsuarioSQL, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, type Sesion } from './entorno';
+import { comoAprobadorSQL } from './mcp-agentes';
 
 type Bd = TransaccionPrueba;
 type Persona = { sesion: Sesion; actor: UsuarioAutenticado };
@@ -46,6 +47,13 @@ async function consultar<T>(tx: Bd, p: Persona, consulta: (tx: Bd) => Promise<T>
   await tx`reset role`;
   return filas;
 }
+/** Lo que se hace con un código nuevo del autenticador corre con el rol aprobador. */
+const comoAprobador = async <T>(tx: Bd, p: Persona, consulta: (tx: Bd) => Promise<T>) => {
+  await comoAprobadorSQL(tx, p.sesion.id, { actor_tipo: 'persona', canal: 'app' });
+  const filas = await consulta(tx);
+  await tx`reset role`;
+  return filas;
+};
 const previa = async (tx: Bd, p: Persona, sujeto: string, contexto?: object) => (await consultar(tx, p, (t) => t<{ previa: PreviaReinicio }[]>`
   select public.previsualizar_reinicio_empresa(${sujeto}::uuid) as previa`, contexto))[0].previa;
 
@@ -142,6 +150,12 @@ async function falsoSinProteccion(comprobar: (tx: Bd) => Promise<unknown>, quita
   await conPrendido(comprobar);
   await conPrendido(async (tx) => { await quitar(tx); await expect(comprobar(tx)).rejects.toThrow(falla); });
 }
+/** Para armar un estado de partida que la base no deja hacer a mano. */
+async function sinProtecciones(tx: Bd, armar: () => Promise<unknown>) {
+  await tx`set local session_replication_role = replica`;
+  await armar();
+  await tx`set local session_replication_role = origin`;
+}
 const saldos = async (tx: Bd, libro: string) => Object.fromEntries((await tx<{ nombre: string; s: string }[]>`
   select c.nombre, sum(case c.naturaleza when 'deudora' then r.debe - r.haber else r.haber - r.debe end)::text as s
   from public.cuentas c join public.renglones r on r.cuenta_id = c.id where c.libro_id = ${libro} and c.activa group by c.id, c.nombre
@@ -177,6 +191,14 @@ test('nace apagado: el pedido se rechaza y no cambia nada; ningún rol de la app
     await cambiar(tx, REVISAR, 'if not coalesce(', 'if false and not coalesce(');
     await reiniciar(tx);
   });
+});
+
+test('la consulta previa no cuenta las invitaciones ya revocadas (criterio 2)', async () => {
+  const contar = async (tx: Bd) => {
+    await tx`update public.invitaciones set revocada_en = now() where id = ${m.invitacion}`;
+    expect((await previa(tx, m, m.sujeto)).sale_de_la_app.invitaciones_pendientes).toBe(0);
+  };
+  await falsoSinProteccion(contar, (tx) => cambiar(tx, 'public.previsualizar_reinicio_empresa(uuid)', 'aceptada_por is null and revocada_en is null', 'aceptada_por is null'), /expected 1 to be/);
 });
 
 test('la consulta previa cuenta todo, trae todos los motivos juntos y no cambia nada (criterio 2)', async () => {
@@ -341,6 +363,156 @@ test('repetir una clave vieja no devuelve nada de la empresa, salvo la respuesta
   await falsoSinProteccion(comprobar, (tx) => cambiar(tx, 'finperz_privado.rechazar_repeticion_archivada(jsonb,jsonb)', 'where s.archivado_en is not null', 'where false'), /resolved/);
 });
 
+test('repetir una clave que solo nombra una cuenta o un permiso tampoco, y la otra empresa sigue recibiendo lo suyo (G4)', async () => {
+  const REPETICION = 'finperz_privado.rechazar_repeticion_archivada(jsonb,jsonb)';
+  const permiso = async (tx: Bd, funcion: string, ...datos: string[]) => (await comoAprobador(tx, m, (t) => t.unsafe<{ r: { id: string } }[]>(
+    `select public.${funcion}(${datos.map((d) => `'${d}'`).join(', ')}) as r`)))[0].r;
+  const comprobar = async (tx: Bd) => {
+    // Lo que se guarda: pedidos de Café Ejemplo sin su libro, y uno de Bar Ejemplo que menciona a Café Ejemplo en un texto libre.
+    const viejas: [string, object, string][] = [];
+    const guardar = async (operacion: string, datos: object) => { const clave = randomUUID(); viejas.push([operacion, datos, clave]); return pedir(tx, m, operacion, datos, clave); };
+    const [{ padre }] = await tx<{ padre: string }[]>`select padre_id as padre from public.cuentas where id = ${m.cuenta(VENTAS)}`;
+    const propia = await guardar('crear_cuenta', { cuenta_id: padre, nombre: 'Ventas inventadas' });
+    await guardar('renombrar_cuenta', { cuenta_id: propia.id, nombre: 'Otras ventas inventadas' });
+    const [otorgar, revocar] = [randomUUID(), randomUUID()];
+    const { id } = await permiso(tx, 'otorgar_permiso_agente', otorgar, m.agente, m.libro, 'confirmar_resumen_ventas_fudo');
+    await permiso(tx, 'revocar_permiso_agente', revocar, id);
+    const deBar = [];
+    for (const motivo of [m.libro, `Pasó de "cuenta_id": "${m.cuenta(CAJA)}" a Bar Ejemplo`]) {
+      const pedido = { libro_id: m.libroBar, fecha: HOY, tipo: 'manual', motivo, renglones: [{ cuenta_id: m.cuentaBar(CAJA), debe: '100' }, { cuenta_id: m.cuentaBar(VENTAS), haber: '100' }] };
+      const clave = randomUUID();
+      deBar.push({ pedido, clave, respuesta: await pedir(tx, m, 'registrar_asiento', pedido, clave) });
+    }
+    await reiniciar(tx);
+    const rechazo = (pedido: Promise<unknown>) => pedido.then(() => 'contestó', (error: { code: string }) => error.code);
+    const resultado: Record<string, string> = {};
+    for (const [operacion, datos, clave] of viejas) resultado[operacion] = await rechazo(tx.savepoint((sp) => pedir(sp as Bd, m, operacion, datos, clave)));
+    expect(resultado, 'cuentas').toEqual({ crear_cuenta: '42501', renombrar_cuenta: '42501' });
+    expect(await rechazo(tx.savepoint((sp) => consultar(sp as Bd, m, (t) => t`select public.repeticion_gestion_agente(${revocar}::uuid, 'revocar_permiso_agente', ${JSON.stringify({ permiso_id: id })}::text::jsonb)`))), 'permiso').toBe('42501');
+    for (const { pedido, clave, respuesta } of deBar) expect(await pedir(tx, m, 'registrar_asiento', pedido, clave)).toEqual(respuesta);
+  };
+  for (const [de, a, falla] of [
+    [' union select libro_id from public.cuentas join ids using (id)', '', /cuentas/],
+    ['union select sujeto_id from public.permisos_agente join ids using (id)', '', /permiso/],
+    // Buscando en todo el texto, el motivo de Bar Ejemplo alcanza para negarle su propia respuesta.
+    [`'"(?:[a-z_]+_)?id": "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"'`, "'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'", /insufficient_privilege/],
+  ] as const) await falsoSinProteccion(comprobar, (tx) => cambiar(tx, REPETICION, de, a), falla);
+});
+
+test('la introducción que vuelve a empezar es la de la empresa reiniciada, no la de otra activa (criterio 6, G2)', async () => {
+  const leer = (tx: Bd) => tx`select nombre, finanzas, profesionales, sujeto_id, negocio, introduccion_confirmada_en from public.cuestionarios where usuario_id = ${m.sesion.id}`;
+  const comprobar = async (tx: Bd) => {
+    // Primero la secundaria: la de Café Ejemplo, que sigue activa, no cambia.
+    const antes = await leer(tx);
+    expect(antes).toMatchObject([{ sujeto_id: m.sujeto, negocio: expect.anything() }]);
+    await reiniciar(tx, { sujeto_id: m.bar, nombre: 'Bar Ejemplo' });
+    expect(await leer(tx)).toEqual(antes);
+    await reiniciar(tx);
+    expect(await leer(tx)).toEqual([{ ...antes[0], sujeto_id: null, negocio: null, introduccion_confirmada_en: null }]);
+  };
+  await falsoSinProteccion(comprobar, (tx) => cambiar(tx, COMANDO, 'usuario_id = auth.uid() and sujeto_id is null and introduccion_confirmada_en is not null', 'usuario_id = auth.uid()'), /equal/);
+  // Primero la principal, con Bar Ejemplo activa: se puede volver a hacer la introducción.
+  await falsoSinProteccion(async (tx) => {
+    await reiniciar(tx);
+    const { negocio } = await pedir(tx, m, 'confirmar_introduccion', INTRO) as unknown as { negocio: { sujeto_id: string } };
+    // Y reiniciar la secundaria después no toca la nueva.
+    await reiniciar(tx, { sujeto_id: m.bar, nombre: 'Bar Ejemplo' });
+    expect(await leer(tx)).toMatchObject([{ sujeto_id: negocio.sujeto_id, introduccion_confirmada_en: expect.anything() }]);
+  }, (tx) => cambiar(tx, COMANDO, 'where sujeto_id = v_sujeto or (', 'where false or ('), /introducci/i);
+  // La confirmada que no quedó en ninguna empresa también se libera.
+  await falsoSinProteccion(async (tx) => {
+    await tx`update public.cuestionarios set sujeto_id = null where usuario_id = ${m.sesion.id}`;
+    await reiniciar(tx);
+    expect(await leer(tx)).toMatchObject([{ introduccion_confirmada_en: null }]);
+  }, (tx) => cambiar(tx, COMANDO, 'or (usuario_id = auth.uid() and', 'or (false and'), /match/);
+});
+
+test('las credenciales de una empresa archivada no se canjean ni se gestionan (criterio 5, G1)', async () => {
+  const hash = async (tx: Bd) => (await tx<{ hash: string }[]>`select hash from finperz_privado.credenciales_mcp where id = ${m.credencial}`)[0].hash;
+  const canjear = async (tx: Bd) => (await tx`select * from public.canjear_credencial_mcp(${await hash(tx)})`).length;
+  const motivo = async (tx: Bd) => (await tx`select public.motivo_credencial_mcp(${await hash(tx)}) as motivo`)[0].motivo;
+  const comprobar = async (tx: Bd) => {
+    expect([await canjear(tx), await motivo(tx)]).toEqual([1, 'valida']);
+    const revocar = (sp: Bd) => consultar(sp, m, (t) => t`select public.revocar_credencial_mcp(${randomUUID()}::uuid, ${m.sujeto}::uuid, ${m.credencial}::uuid)`);
+    await reiniciar(tx);
+    expect(await motivo(tx)).toBe('revocada');
+    await expect(tx.savepoint((sp) => revocar(sp as Bd)), 'revocar').rejects.toMatchObject({ code: 'P0002' });
+    // Como si se hubiera creado mientras se archivaba: quedó sin revocar.
+    await tx`update finperz_privado.credenciales_mcp set revocada_en = null where id = ${m.credencial}`;
+    await sinProtecciones(tx, () => tx`update public.agentes set baja_en = null, baja_por = null where id = ${m.agente}`);
+    expect(await canjear(tx), 'canje').toBe(0);
+    expect(await motivo(tx), 'motivo').toBe('revocada');
+  };
+  await falsoSinProteccion(comprobar, (tx) => cambiar(tx, 'public.revocar_credencial_mcp(uuid,uuid,uuid)', ' and public.sujeto_vigente(p_sujeto)', ''), /revocar/);
+  await falsoSinProteccion(comprobar, (tx) => cambiar(tx, 'public.canjear_credencial_mcp(text)', ' and public.sujeto_vigente(c.sujeto_id)', ''), /canje/);
+  await falsoSinProteccion(comprobar, (tx) => cambiar(tx, 'public.motivo_credencial_mcp(text)', ' or not public.sujeto_vigente(c.sujeto_id)', ''), /motivo/);
+});
+
+/** El día de hace n días, en AAAA-MM-DD. */
+const diasAntes = (n: number) => new Date(Date.parse(`${HOY}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+const conBar = (tx: Bd, tipo: string, pesos: number, datos: object = {}, p: Persona = m) => pedir(tx, p, 'registrar_operacion_vinculada', { tipo, negocio_libro_id: m.libroBar,
+  cuenta_negocio_id: m.cuentaBar(CAJA), cuenta_personal_id: m.cuentaPersonal('efectivo_personal'), fecha: HOY, monto_centavos: $(pesos), ...datos });
+const arranque = (tx: Bd, libro: string, fecha: string) => sinProtecciones(tx, () => tx`update public.libros set fecha_arranque = ${fecha} where id = ${libro}`);
+/** Reiniciar Bar Ejemplo deja «Mis finanzas» como si nunca hubiera estado, con cada reversa en la fecha de su asiento. */
+async function sinBar(tx: Bd, revertidos: number) {
+  expect(await reiniciar(tx, { sujeto_id: m.bar, nombre: 'Bar Ejemplo' })).toMatchObject({ asientos_revertidos: revertidos });
+  expect(await tx`select c.nombre, sum(r.debe - r.haber)::int as saldo from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+    where r.asiento_id in (select a.id from public.asientos a where a.libro_id = ${m.personal} and (a.revierte_a is not null or exists (select 1 from public.asientos x where x.revierte_a = a.id)))
+    group by c.id having sum(r.debe - r.haber) <> 0`).toEqual([]);
+  expect(await tx`select 1 from public.cuentas c join public.renglones r on r.cuenta_id = c.id where c.negocio_id = ${m.bar} group by c.id having sum(r.debe - r.haber) <> 0`).toHaveLength(0);
+  expect(await tx`select o.fecha::text as original, r.fecha::text as reversa from public.asientos r join public.asientos o on o.id = r.revierte_a
+    where r.libro_id = ${m.personal} and r.fecha <> o.fecha`, 'fechas').toEqual([]);
+}
+
+test('la reversa lleva la fecha de su asiento aunque sea anterior a hoy (criterio 4, G2)', async () => {
+  await falsoSinProteccion(async (tx) => {
+    for (const libro of [m.libroBar, m.personal]) await arranque(tx, libro, diasAntes(40));
+    await conBar(tx, 'aporte', 700, { fecha: diasAntes(35) });
+    await sinBar(tx, 2);
+    expect(await tx`select 1 from public.asientos where libro_id = ${m.personal} and tipo = 'reversa' and fecha = ${diasAntes(35)}`).toHaveLength(1);
+  }, (tx) => cambiar(tx, COMANDO, 'v_asiento.id, v_asiento.fecha,', 'v_asiento.id, finperz_privado.hoy_en_argentina(),'), /fechas/);
+});
+
+test('da vuelta un retiro como ganancia, préstamos con su devolución y una propuesta confirmada (criterio 4, G2)', async () => {
+  await conPrendido(async (tx) => {
+    await pedir(tx, m, 'registrar_asiento', { libro_id: m.libroBar, fecha: HOY, tipo: 'manual', motivo: 'Venta inventada',
+      renglones: [{ cuenta_id: m.cuentaBar(CAJA), debe: $(5_000) }, { cuenta_id: m.cuentaBar(VENTAS), haber: $(5_000) }] });
+    await conBar(tx, 'retiro', 1_500, { monto_ganancia_centavos: $(1_000), monto_devolucion_centavos: $(500) });
+    await conBar(tx, 'prestamo_a_negocio', 900);
+    await conBar(tx, 'devolucion_prestamo_a_negocio', 400);
+    await conBar(tx, 'prestamo_de_negocio', 600);
+    await conBar(tx, 'devolucion_prestamo_de_negocio', 250);
+    // Una persona con permiso registra otro aporte y el titular lo confirma en «Mis finanzas».
+    await tx`insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos) values (${m.bar}, ${m.ana.sesion.id}, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])`;
+    await conBar(tx, 'aporte', 300, { cuenta_personal_id: undefined }, m.ana);
+    const [{ id }] = await tx<{ id: string }[]>`select id from public.propuestas_personales where libro_id = ${m.personal} and estado = 'pendiente'`;
+    await pedir(tx, m, 'confirmar_propuesta_personal', { libro_id: m.personal, propuesta_id: id, cuenta_personal_id: m.cuentaPersonal('efectivo_personal') });
+    const cafe = (await saldos(tx, m.personal))['Inversión en Café Ejemplo'];
+    expect(await saldos(tx, m.personal)).toMatchObject({ 'Inversión en Bar Ejemplo': 2_800, 'Préstamo a Bar Ejemplo': 500, 'Deuda con Bar Ejemplo': 350 });
+    await sinBar(tx, 7);
+    // Queda solo Café Ejemplo: ni la ganancia retirada ni los préstamos dejan rastro en los saldos.
+    expect(await saldos(tx, m.personal)).toEqual({ 'Inversión en Café Ejemplo': cafe, 'Patrimonio inicial': 100_000, [await efectivo(tx)]: 20_000 });
+    expect(await tx`select estado from public.propuestas_personales where id = ${id}`).toEqual([{ estado: 'confirmada' }]);
+  });
+});
+const efectivo = async (tx: Bd) => (await tx<{ nombre: string }[]>`select nombre from public.cuentas where id = ${m.cuentaPersonal('efectivo_personal')}`)[0].nombre;
+
+test('da vuelta el ajuste de apertura y su corrección (criterio 4, G2)', async () => {
+  const comprobar = async (tx: Bd) => {
+    // Lo de antes de empezar «Mis finanzas» ajusta la apertura; si después se revierte en el negocio, la corrige.
+    await arranque(tx, m.libroBar, diasAntes(40));
+    await conBar(tx, 'aporte', 700, { fecha: diasAntes(35), cuenta_personal_id: undefined });
+    const { asiento_negocio_id } = await conBar(tx, 'aporte', 200, { fecha: diasAntes(34), cuenta_personal_id: undefined });
+    await pedir(tx, m, 'revertir_asiento', { asiento_id: asiento_negocio_id, fecha: HOY, motivo: 'Aporte mal cargado' });
+    expect(await tx`select count(asiento_ajuste_apertura_id)::int as ajustes, count(asiento_correccion_id)::int as correcciones
+      from public.operaciones_vinculadas where negocio_sujeto_id = ${m.bar}`).toEqual([{ ajustes: 2, correcciones: 1 }]);
+    expect((await saldos(tx, m.personal))['Inversión en Bar Ejemplo']).toBe(3_700);
+    await sinBar(tx, 4);
+    expect((await saldos(tx, m.personal))['Patrimonio inicial']).toBe(100_000);
+  };
+  await falsoSinProteccion(comprobar, (tx) => cambiar(tx, PROTEGER, 'if finperz_privado.reinicio_autorizado(new.revierte_a) then return new; end if;', ''), /cuenta vinculada|reversa/);
+});
+
 test('empieza de nuevo con el mismo nombre, vuelve a subir el mismo archivo y no duplica nada (criterios 6 y 7, G4, G6)', async () => {
   await conPrendido(async (tx) => {
     const hacer = (operacion: string, datos: object) => pedir(tx, m, operacion, datos);
@@ -367,6 +539,19 @@ test('el CUIT de la empresa archivada se puede volver a cargar, y el compartido 
     const contribuyentes = () => tx`select distinct s.contribuyente_id from public.sujetos s where s.titular_id = ${m.sesion.id} and s.cuit = '20123456786'`;
     const { id: segundo } = await alta('Segundo Ejemplo');
     expect(await contribuyentes()).toHaveLength(1);
+    // Con una sola empresa archivada el contribuyente no es de nadie, aunque siga sin archivar.
+    const delDueno = async (sp: Bd) => (await sp<{ c: string | null }[]>`select finperz_privado.contribuyente_del_dueno(${m.sesion.id}, '20123456786', 'persona_humana') as c`)[0].c;
+    const soloArchivadas = async (sp: Bd) => {
+      await sp`update public.sujetos set archivado_en = now() where cuit = '20123456786' and titular_id = ${m.sesion.id}`;
+      expect(await delDueno(sp)).toBeNull();
+    };
+    expect(await delDueno(tx)).not.toBeNull();
+    const deshacer = new Error('deshacer');
+    await expect(tx.savepoint(async (sp) => { await soloArchivadas(sp as Bd); throw deshacer; })).rejects.toBe(deshacer);
+    await expect(tx.savepoint(async (sp) => {
+      await cambiar(sp as Bd, 'finperz_privado.contribuyente_del_dueno(uuid,text,text)', ' and s.archivado_en is null', '');
+      await soloArchivadas(sp as Bd);
+    })).rejects.toThrow(/to be null/);
     await reiniciar(tx, { sujeto_id: segundo, nombre: 'Segundo Ejemplo' });
     const condicion = { condicion: 'responsable_inscripto', desde: '2026-02-01' };
     await pedir(tx, m, 'cambiar_condicion_fiscal', { sujeto_id: m.bar, ...condicion });
@@ -399,7 +584,7 @@ test('rechaza entero si hay un mes personal cerrado, una carga a mano o «Mis fi
     await tx`update public.membresias set rol = 'dueño', especialidad = null, permisos = array['ver', 'confirmar_propuestas', 'aprobar_cierre'] where usuario_id = ${m.ana.sesion.id} and sujeto_id = ${m.sujeto}`;
     expect(await previa(tx, m.ana, m.sujeto)).toMatchObject({ puede: false, motivos: [{ codigo: 'mis_finanzas_de_otra_persona' }], mis_finanzas: { asientos_a_revertir: 0, propuestas_a_descartar: 0 } });
     await rechaza(tx, (sp) => reiniciar(sp, {}, m.ana), { code: 'FZ409', message: expect.stringContaining('otra persona') });
-  }, (tx) => cambiar(tx, REVISAR, 'and not public.es_dueno(sujeto_id)', 'and false'), /./);
+  }, (tx) => cambiar(tx, REVISAR, 'and not public.es_dueno(sujeto_id)', 'and false'), /puede: false/);
   // Una cuenta personal desactivada también se avisa antes.
   await conPrendido(async (tx) => {
     await tx`set local session_replication_role = replica`;
@@ -544,6 +729,31 @@ test('con dos conexiones: lo que esperaba no escribe en la empresa archivada y e
     expect(JSON.stringify(await consultarCuestionario(otro.actor))).not.toContain(otro.sujeto);
     expect(JSON.stringify(((await consultarMisFinanzas(otro.actor)) as { cuentas: unknown }).cuentas)).not.toContain('Café Ejemplo');
     await expect(ejecutarComando(otro.actor, 'reiniciar_empresa' as Operacion, randomUUID(), { ...datos, sujeto_id: otro.sujeto })).rejects.toMatchObject({ codigo: 'prohibido' });
+    // Una credencial creada mientras se reinicia queda sin revocar en los dos órdenes, pero no sirve.
+    const crear = async (tx: Bd, sujeto: string) => {
+      const hash = randomUUID().replaceAll('-', '').repeat(2);
+      await comoAprobador(tx, otro, (t) => t`select * from public.crear_credencial_mcp(${randomUUID()}::uuid, ${sujeto}::uuid, 'Asistente simultáneo', 30, ${hash})`);
+      return hash;
+    };
+    const { id: segundo } = await suelto(otro, 'crear_sujeto', { nombre: 'Segundo Ejemplo', tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'D', desde: '2026-01-01' });
+    const hashes: string[] = [];
+    await conPostgres((bd) => bd.begin(async (tx) => {
+      hashes.push(await crear(tx as Bd, otro.bar));
+      await suelto(otro, 'reiniciar_empresa', { ...datos, sujeto_id: otro.bar, nombre: 'Bar Ejemplo' });
+    }));
+    await conPostgres((bd) => bd.begin(async (tx) => {
+      await pedir(tx as Bd, otro, 'reiniciar_empresa', { ...datos, sujeto_id: segundo, nombre: 'Segundo Ejemplo' });
+      hashes.push(await conPostgres((b) => b.begin((t) => crear(t as Bd, segundo))));
+    }));
+    const canjes = async (tx: Bd) => (await tx`select h.hash from unnest(${hashes}::text[]) h(hash), public.canjear_credencial_mcp(h.hash)`).length;
+    await enTransaccionDePrueba(async (tx) => {
+      expect(await tx`select 1 from finperz_privado.credenciales_mcp where hash = any(${hashes}) and revocada_en is null`).toHaveLength(2);
+      expect(await canjes(tx)).toBe(0);
+      expect(await tx`select distinct public.motivo_credencial_mcp(h) as motivo from unnest(${hashes}::text[]) h`).toEqual([{ motivo: 'revocada' }]);
+      await cambiar(tx, 'public.canjear_credencial_mcp(text)', ' and public.sujeto_vigente(c.sujeto_id)', '');
+      expect(await canjes(tx)).toBe(2);
+    });
+
     // Un archivo del motor con dueño nuevo: la introducción vuelve a empezar.
     expect(await suelto(otro, 'confirmar_introduccion', INTRO)).toMatchObject({ negocio: { sujeto_id: expect.any(String) } });
   } finally { await prendido(false); }

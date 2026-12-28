@@ -62,20 +62,22 @@ create trigger periodos_rechazar_archivada before insert or update on public.per
   for each row execute function finperz_privado.rechazar_empresa_archivada();
 
 -- 4. Repetir una clave vieja no devuelve lo guardado de una empresa archivada.
+-- Mira los campos de identificador («id» y los que terminan en «_id»): un motivo o un nombre que mencione uno no cuenta.
 create function finperz_privado.rechazar_repeticion_archivada(p_datos jsonb, p_respuesta jsonb)
 returns void language plpgsql stable set search_path = '' as $$
 begin
   if exists (
     with ids as (select distinct m[1]::uuid as id from regexp_matches(p_datos::text || p_respuesta::text,
-      '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', 'gi') m),
+      '"(?:[a-z_]+_)?id": "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"', 'gi') m),
     libros as (
-      select id from ids union select libro_id from public.asientos join ids using (id)
+      select id from ids union select libro_id from public.asientos join ids using (id) union select libro_id from public.cuentas join ids using (id)
       union select libro_id from public.propuestas join ids using (id) union select libro_id from public.reglas join ids using (id)
       union select libro_id from public.periodos join ids using (id) union select libro_id from public.importaciones join ids using (id)),
     sujetos as (
       select id from ids union select l.sujeto_id from public.libros l join libros using (id)
       union select sujeto_id from public.invitaciones join ids using (id) union select sujeto_id from public.agentes join ids using (id)
-      union select sujeto_id from finperz_privado.credenciales_mcp join ids using (id))
+      union select sujeto_id from finperz_privado.credenciales_mcp join ids using (id)
+      union select sujeto_id from public.permisos_agente join ids using (id))
     select 1 from public.sujetos s join sujetos using (id) where s.archivado_en is not null
   ) then raise insufficient_privilege; end if;
 end;
@@ -173,7 +175,7 @@ begin
       'propuestas_pendientes', (select count(*) from public.propuestas where libro_id = any(l.ids) and estado = 'pendiente' and not descartada),
       'meses_cerrados', (select count(*) from public.periodos where libro_id = any(l.ids) and aprobado_por is not null),
       'otras_personas', (select count(*) from public.membresias where sujeto_id = p_sujeto and usuario_id <> auth.uid()),
-      'invitaciones_pendientes', (select count(*) from public.invitaciones where sujeto_id = p_sujeto and aceptada_por is null),
+      'invitaciones_pendientes', (select count(*) from public.invitaciones where sujeto_id = p_sujeto and aceptada_por is null and revocada_en is null),
       'credenciales', (select count(*) from finperz_privado.credenciales_mcp where sujeto_id = p_sujeto and revocada_en is null))
       from (select array_agg(id) as ids from public.libros where sujeto_id = p_sujeto) l),
     'mis_finanzas', jsonb_build_object('asientos_a_revertir', jsonb_array_length(v_revision->'asientos'),
@@ -248,9 +250,9 @@ begin
   update public.contribuyentes c set archivado_en = now() from public.sujetos s
     where s.id = v_sujeto and c.id = s.contribuyente_id
       and not exists (select 1 from public.sujetos o where o.contribuyente_id = c.id and o.archivado_en is null);
-  -- La introducción vuelve a empezar; las respuestas personales quedan.
+  -- La introducción de esta empresa vuelve a empezar, y también la del dueño que no quedó en ninguna. La de otra empresa activa no se toca.
   update public.cuestionarios set sujeto_id = null, negocio = null, introduccion_confirmada_en = null, actualizado_en = now()
-    where usuario_id = auth.uid() or sujeto_id = v_sujeto;
+    where sujeto_id = v_sujeto or (usuario_id = auth.uid() and sujeto_id is null and introduccion_confirmada_en is not null);
   return v_detalle;
 end;
 $$;
@@ -277,6 +279,13 @@ begin
     ('finperz_privado.inicializar_mis_finanzas(jsonb)', 'and s.tipo = ''persona_humana''', 'and s.tipo = ''persona_humana'' and s.archivado_en is null'),
     ('finperz_privado.exigir_dueno_del_contribuyente(uuid)', 'and not public.es_dueno(s.id)', 'and s.archivado_en is null and not public.es_dueno(s.id)'),
     ('finperz_privado.contribuyente_del_dueno(uuid,text,text)', 'where p_cuit is not null and', 'where p_cuit is not null and c.archivado_en is null and'),
+    ('finperz_privado.contribuyente_del_dueno(uuid,text,text)', 'where s.contribuyente_id = c.id and', 'where s.contribuyente_id = c.id and s.archivado_en is null and'),
+    -- Una credencial creada mientras se archivaba tampoco sirve.
+    ('public.canjear_credencial_mcp(text)', 'where c.hash = p_hash', 'where c.hash = p_hash and public.sujeto_vigente(c.sujeto_id)'),
+    ('public.motivo_credencial_mcp(text)', 'when not finperz_privado.credencial_mcp_sin_revocar(c.revocada_en) then',
+      'when not finperz_privado.credencial_mcp_sin_revocar(c.revocada_en) or not public.sujeto_vigente(c.sujeto_id) then'),
+    ('public.revocar_credencial_mcp(uuid,uuid,uuid)', 'where c.id = p_id and c.sujeto_id = p_sujeto and',
+      'where c.id = p_id and c.sujeto_id = p_sujeto and public.sujeto_vigente(p_sujeto) and'),
     ('finperz_privado.exigir_invitacion_emitida(public.invitaciones)', 'p_invitacion.enviada_en is null then',
       'p_invitacion.enviada_en is null or p_invitacion.revocada_en is not null or not public.sujeto_vigente(p_invitacion.sujeto_id) then'),
     ('finperz_privado.exigir_invitacion_al_registrar()', 'and i.aceptada_por is null', 'and i.aceptada_por is null and i.revocada_en is null'),
