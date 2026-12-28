@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 import { completarIngreso, tokenDePrueba } from './ayudas';
 
-test('Nueva cuenta muestra los 5 tipos de R1, vista previa y crea par MP, cliente y banco', async ({ page }) => {
+test('Nueva cuenta muestra los 6 tipos de R1, vista previa y crea par MP, cliente, proveedor y banco', async ({ page }) => {
   await completarIngreso(page);
   const headers = { Authorization: `Bearer ${await tokenDePrueba(page)}` };
   async function enviar(ruta: string, data: object, estado = 200) {
@@ -33,6 +33,7 @@ test('Nueva cuenta muestra los 5 tipos de R1, vista previa y crea par MP, client
     'Plataforma de delivery',
     'Pasarela de cobro',
     'Cuenta corriente de cliente',
+    'Proveedores',
     'Bancos',
   ]);
 
@@ -60,6 +61,16 @@ test('Nueva cuenta muestra los 5 tipos de R1, vista previa y crea par MP, client
   await expect(page.getByText('Cliente Ejemplo')).toBeVisible();
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
   await expect(page.getByRole('status')).toContainText('Cliente Ejemplo');
+
+  // Al cambiar a Proveedores, la casilla de QR/Point desaparece y crea una cuenta bajo 2.1.01.01.
+  await selectorTipo.selectOption('proveedores');
+  await expect(casillaQr).toHaveCount(0);
+  await page.getByLabel('Nombre').fill('Distribuidora Sur Inventada');
+  await expect(page.getByText('2.1.01.01.050')).toBeVisible();
+  await expect(page.getByText('Distribuidora Sur Inventada')).toBeVisible();
+  await page.getByRole('button', { name: 'Crear cuenta' }).click();
+  await expect(page.getByRole('status')).toContainText('Distribuidora Sur Inventada');
+  await expect(page.getByRole('status')).toContainText('2.1.01.01.050');
 
   // Al cambiar a Bancos, la casilla de QR/Point no aparece y crea una cuenta bajo 1.1.01.03.
   await selectorTipo.selectOption('bancos');

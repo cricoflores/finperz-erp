@@ -66,7 +66,7 @@ async function cambiarFuncion(tx: TransaccionPrueba, firma: string, original: st
   await tx.unsafe(definicion.replace(original, nuevo));
 }
 
-test('R1-A4 / R1-A5 · catálogo tipos_cuenta trae los 11 tipos con módulo y los 5 de R1 activos (incluyendo bancos)', async () => {
+test('R1-A4 / R1-A5 · catálogo tipos_cuenta trae los 11 tipos con módulo y los 6 tipos activos (incluyendo Proveedores y bancos)', async () => {
   const { persona, libro } = await libroNuevo();
   await conPostgres(async (bd) => {
     const todos = await bd<{ codigo: string; modulo: string; ronda: string; activo: boolean; requiere_plazo: boolean; admite_par_cobro: boolean }[]>`
