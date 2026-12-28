@@ -383,6 +383,7 @@ test('criterios 5, 6, 7 y G6: lista con saldo, sentido y desde cuándo; ficha co
   const academia = await alta(libro, 'cliente', 'Academia Ejemplo');
   const credito = await alta(libro, 'cliente', 'Credito Ejemplo');
   const adelantado = await alta(libro, 'cliente', 'Adelantado Ejemplo');
+  const mismoDia = await alta(libro, 'cliente', 'Mismo Dia Ejemplo');
   const tostadero = await alta(libro, 'proveedor', 'Tostadero Ejemplo');
   const favorProv = await alta(libro, 'proveedor', 'Favor Proveedor');
 
@@ -397,18 +398,24 @@ test('criterios 5, 6, 7 y G6: lista con saldo, sentido y desde cuándo; ficha co
   await asiento(libro, '2026-10-05', adelantado.cuenta_id, ventas, '1000000');
   await asiento(libro, '2026-11-02', caja, adelantado.cuenta_id, '1000000');
   await asiento(libro, '2026-11-10', adelantado.cuenta_id, ventas, '500000');
+  await asiento(libro, '2026-11-10', mismoDia.cuenta_id, ventas, '1000000');
+  await asiento(libro, '2026-11-11', caja, mismoDia.cuenta_id, '1500000');
+  await asiento(libro, '2026-11-11', mismoDia.cuenta_id, ventas, '900000');
+  await asiento(libro, '2026-11-12', mismoDia.cuenta_id, ventas, '100000');
   await asiento(libro, '2026-11-08', compras, tostadero.cuenta_id, '15000000');
   await asiento(libro, '2026-11-15', tostadero.cuenta_id, caja, '15000000');
   await asiento(libro, '2026-11-24', compras, tostadero.cuenta_id, '9360000');
   await asiento(libro, '2026-11-10', favorProv.cuenta_id, caja, '500000');
 
   const clientes = await listarTerceros(actor, libro, 'cliente');
-  expect(clientes).toMatchObject({ rol: 'cliente', total_centavos: '10540000', total_a_favor_centavos: '300000' });
+  expect(clientes).toMatchObject({ rol: 'cliente', total_centavos: '11040000', total_a_favor_centavos: '300000' });
+  expect(clientes.personas).toHaveLength(5);
   const porNombre = new Map(clientes.personas.map((p) => [p.nombre, p]));
   expect(porNombre.get('Coworking Ejemplo')).toMatchObject({ saldo_centavos: '10040000', sentido: 'debe', desde: '2026-11-12' });
   expect(porNombre.get('Academia Ejemplo')).toMatchObject({ saldo_centavos: '0', sentido: 'al_dia', desde: null });
   expect(porNombre.get('Credito Ejemplo')).toMatchObject({ saldo_centavos: '-300000', sentido: 'saldo_a_favor', desde: '2026-11-05' });
   expect(porNombre.get('Adelantado Ejemplo')).toMatchObject({ saldo_centavos: '500000', sentido: 'debe', desde: '2026-11-10' });
+  expect(porNombre.get('Mismo Dia Ejemplo')).toMatchObject({ saldo_centavos: '500000', sentido: 'debe', desde: '2026-11-11' });
 
   const proveedores = await listarTerceros(actor, libro, 'proveedor');
   expect(proveedores).toMatchObject({ rol: 'proveedor', total_centavos: '9360000', total_a_favor_centavos: '500000' });
@@ -451,7 +458,7 @@ test('criterios 5, 6, 7 y G6: lista con saldo, sentido y desde cuándo; ficha co
     await comoUsuarioSQL(tx, tercero.id, { actor_tipo: 'persona', canal: 'api' });
     expect(await tx`select id from public.terceros where libro_id = ${libro}`).not.toHaveLength(0);
   });
-  await expect(listarTerceros(actorLector, libro, 'cliente')).resolves.toMatchObject({ total_centavos: '10540000' });
+  await expect(listarTerceros(actorLector, libro, 'cliente')).resolves.toMatchObject({ total_centavos: '11040000' });
 });
 
 test('criterios 8, 9 y G5: desactivar y reactivar juntos con saldo 0 y sin pendientes; historia intacta', async () => {
@@ -556,6 +563,48 @@ test('criterios 8, 9 y G5: desactivar y reactivar juntos con saldo 0 y sin pendi
   }
 });
 
+test('un solo orden de bloqueo: renombrar desde Plan de cuentas junto a desactivar y reactivar no deadlockea', async () => {
+  const { libro } = await crearLibro();
+  const escenario = async (estado: 'activa' | 'inactiva') => {
+    const nombre = `Concurrente ${estado} ${randomUUID().slice(0, 8)}`;
+    const ficha = await alta(libro, 'cliente', nombre);
+    if (estado === 'inactiva') await op(actor, 'desactivar_tercero', { libro_id: libro, tercero_id: ficha.id });
+    const comando = estado === 'activa' ? 'desactivar_tercero' : 'reactivar_tercero';
+    const nuevoNombre = `${nombre} Renombrado`;
+    let avisarPid!: (pid: number) => void;
+    const pidB = new Promise<number>((resolve) => { avisarPid = resolve; });
+    let segunda!: Promise<unknown>;
+    await conPostgres((bd) => bd.begin(async (tx) => {
+      const [{ pid: pidA }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+      await tx`select 1 from public.cuentas where id = ${ficha.cuenta_id} for update`;
+      segunda = conPostgres((otra) => otra.begin(async (txB) => {
+        const [{ pid }] = await txB<{ pid: number }[]>`select pg_backend_pid() as pid`;
+        avisarPid(pid);
+        await comoUsuarioSQL(txB, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+        return txB`select respuesta from public.ejecutar_comando(${randomUUID()}::uuid, ${comando}, ${JSON.stringify({
+          libro_id: libro, tercero_id: ficha.id,
+        })}::text::jsonb)`;
+      }));
+      const pid = await pidB;
+      await expect.poll(async () => (await tx<{ espera: boolean }[]>`
+        select ${pidA} = any(pg_blocking_pids(${pid})) as espera`)[0].espera,
+      { timeout: 8000, message: `${comando} tiene que esperar la cuenta` }).toBe(true);
+      await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
+      const [{ respuesta }] = await tx<{ respuesta: { nombre: string } }[]>`
+        select respuesta from public.ejecutar_comando(${randomUUID()}::uuid, 'renombrar_cuenta', ${
+          JSON.stringify({ cuenta_id: ficha.cuenta_id, nombre: nuevoNombre })
+        }::text::jsonb)`;
+      expect(respuesta.nombre).toBe(nuevoNombre);
+    }));
+    const [fila] = (await segunda) as { respuesta: { activa: boolean } }[];
+    expect(fila.respuesta.activa).toBe(estado === 'inactiva');
+    expect(await consultarTercero(actor, libro, ficha.id))
+      .toMatchObject({ nombre: nuevoNombre, activa: estado === 'inactiva' });
+  };
+  await escenario('activa');
+  await escenario('inactiva');
+}, 30_000);
+
 test('criterio 11: las ventas en cuenta corriente de Fudo siguen encontrando a su cliente', async () => {
   const { libro } = await crearLibro();
   const cliente = await alta(libro, 'cliente', 'Coworking Ejemplo');
@@ -575,29 +624,76 @@ test('criterio 11: las ventas en cuenta corriente de Fudo siguen encontrando a s
   expect(propuestas).toEqual([{ cliente_cuenta_id: cliente.cuenta_id }]);
 });
 
-test('criterio 10: la migración da ficha a las subcuentas de clientes que ya existen sin cambiar asientos ni saldos', async () => {
+test('criterio 10: la migración da ficha a las subcuentas existentes, desambigua nombres y respeta dólares y saldos', async () => {
   const { libro, c } = await crearLibro();
+  const clientesBase = c['1.1.03.01']; const provBase = c['2.1.01.01'];
   const existente = await alta(libro, 'cliente', 'Cliente Existente Inventado');
-  await asiento(libro, '2026-11-05', existente.cuenta_id, c['4.1.01'], '250000');
-  const backfill = /insert into public\.terceros[\s\S]*?;/.exec(migracion)![0];
+  const crearSub = (codigo: string, padre: string, nombre: string, opciones: { activa?: boolean; moneda?: string } = {}) =>
+    conPostgres(async (bd) => {
+      const [fila] = await bd<{ id: string }[]>`
+        insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, activa)
+        select p.libro_id, p.id, ${codigo}, ${nombre}, p.tipo, p.naturaleza, ${opciones.moneda ?? 'ARS'}, ${opciones.activa ?? true}
+        from public.cuentas p where p.id = ${padre} returning id`;
+      return fila.id;
+    });
+  const repetidaInactiva = await crearSub('1.1.03.01.060', clientesBase, 'Repetido Ejemplo', { activa: false });
+  const repetidaActiva1 = await crearSub('1.1.03.01.061', clientesBase, 'Repetido Ejemplo');
+  const repetidaActiva2 = await crearSub('1.1.03.01.062', clientesBase, 'Repetido Ejemplo');
+  const repetidaColision = await crearSub('1.1.03.01.063', clientesBase, 'Repetido Ejemplo · 1.1.03.01.060');
+  const sinTipoCliente = await crearSub('1.1.03.01.064', clientesBase, 'Sin Tipo Cliente');
+  const sinTipoProveedor = await crearSub('2.1.01.01.060', provBase, 'Sin Tipo Proveedor');
+  const enDolares = await crearSub('1.1.03.01.065', clientesBase, 'Cliente Dólares', { moneda: 'USD' });
+  await conPostgres((bd) => bd.begin(async (tx) => {
+    await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
+    await tx`update public.cuentas set tipo_cuenta = 'cc_clientes'
+      where id = any(${[repetidaInactiva, repetidaActiva1, repetidaActiva2, repetidaColision, enDolares]}::uuid[])`;
+    await tx`alter table public.cuentas enable trigger cuentas_base_inmutables`;
+  }));
+  await asiento(libro, '2026-11-05', sinTipoCliente, c['4.1.01'], '250000');
+  await asiento(libro, '2026-11-06', repetidaActiva1, c['4.1.01'], '70000');
+  await asiento(libro, '2026-11-07', existente.cuenta_id, c['4.1.01'], '90000');
+  const backfill = /-- 3\.[\s\S]*?(?=-- 4\.)/.exec(migracion)![0];
   const comprobarBackfill = async (tx: Tx, sql: string) => {
     const antes = await tx`select a.id, a.numero, r.cuenta_id, r.debe, r.haber from public.asientos a join public.renglones r on r.asiento_id = a.id
       where a.libro_id = ${libro} order by a.numero, r.orden`;
-    const saldoAntes = await tx`select coalesce(sum(debe) - sum(haber), 0)::text as s from public.renglones where cuenta_id = ${existente.cuenta_id}`;
+    const saldosAntes = await tx`select r.cuenta_id, (sum(r.debe) - sum(r.haber))::text as s
+      from public.renglones r join public.cuentas c on c.id = r.cuenta_id where c.libro_id = ${libro}
+      group by r.cuenta_id order by r.cuenta_id`;
     await tx`delete from public.terceros`;
     expect(await tx`select 1 from public.terceros where libro_id = ${libro}`).toHaveLength(0);
     await tx.unsafe(sql);
-    expect(await tx`select nombre, rol, cuenta_id, activa from public.terceros where libro_id = ${libro}`)
-      .toEqual([{ nombre: 'Cliente Existente Inventado', rol: 'cliente', cuenta_id: existente.cuenta_id, activa: true }]);
+    expect(await tx`select t.nombre, t.rol, t.cuenta_id, t.activa, c.nombre as cuenta_nombre, c.codigo, c.tipo_cuenta
+      from public.terceros t join public.cuentas c on c.id = t.cuenta_id where t.libro_id = ${libro} order by c.codigo`)
+      .toEqual([
+        { nombre: 'Cliente Existente Inventado', rol: 'cliente', cuenta_id: existente.cuenta_id, activa: true,
+          cuenta_nombre: 'Cliente Existente Inventado', codigo: '1.1.03.01.050', tipo_cuenta: 'cc_clientes' },
+        { nombre: 'Repetido Ejemplo · 1.1.03.01.060 2', rol: 'cliente', cuenta_id: repetidaInactiva, activa: false,
+          cuenta_nombre: 'Repetido Ejemplo · 1.1.03.01.060 2', codigo: '1.1.03.01.060', tipo_cuenta: 'cc_clientes' },
+        { nombre: 'Repetido Ejemplo', rol: 'cliente', cuenta_id: repetidaActiva1, activa: true,
+          cuenta_nombre: 'Repetido Ejemplo', codigo: '1.1.03.01.061', tipo_cuenta: 'cc_clientes' },
+        { nombre: 'Repetido Ejemplo · 1.1.03.01.062', rol: 'cliente', cuenta_id: repetidaActiva2, activa: true,
+          cuenta_nombre: 'Repetido Ejemplo · 1.1.03.01.062', codigo: '1.1.03.01.062', tipo_cuenta: 'cc_clientes' },
+        { nombre: 'Repetido Ejemplo · 1.1.03.01.060', rol: 'cliente', cuenta_id: repetidaColision, activa: true,
+          cuenta_nombre: 'Repetido Ejemplo · 1.1.03.01.060', codigo: '1.1.03.01.063', tipo_cuenta: 'cc_clientes' },
+        { nombre: 'Sin Tipo Cliente', rol: 'cliente', cuenta_id: sinTipoCliente, activa: true,
+          cuenta_nombre: 'Sin Tipo Cliente', codigo: '1.1.03.01.064', tipo_cuenta: 'cc_clientes' },
+        { nombre: 'Sin Tipo Proveedor', rol: 'proveedor', cuenta_id: sinTipoProveedor, activa: true,
+          cuenta_nombre: 'Sin Tipo Proveedor', codigo: '2.1.01.01.060', tipo_cuenta: 'proveedores' },
+      ]);
+    expect(await tx`select 1 from public.terceros where cuenta_id = ${enDolares}`).toHaveLength(0);
+    expect(await tx`select nombre, tipo_cuenta, moneda, activa from public.cuentas where id = ${enDolares}`)
+      .toEqual([{ nombre: 'Cliente Dólares', tipo_cuenta: 'cc_clientes', moneda: 'USD', activa: true }]);
     expect(await tx`select a.id, a.numero, r.cuenta_id, r.debe, r.haber from public.asientos a join public.renglones r on r.asiento_id = a.id
       where a.libro_id = ${libro} order by a.numero, r.orden`).toEqual(antes);
-    expect(await tx`select coalesce(sum(debe) - sum(haber), 0)::text as s from public.renglones where cuenta_id = ${existente.cuenta_id}`).toEqual(saldoAntes);
+    expect(await tx`select r.cuenta_id, (sum(r.debe) - sum(r.haber))::text as s
+      from public.renglones r join public.cuentas c on c.id = r.cuenta_id where c.libro_id = ${libro}
+      group by r.cuenta_id order by r.cuenta_id`).toEqual(saldosAntes);
   };
   await enTransaccionDePrueba((tx) => comprobarBackfill(tx, backfill));
   await enTransaccionDePrueba(async (tx) => {
-    const sinClientes = backfill.replace(
-      "where c.tipo_cuenta in ('cc_clientes', 'proveedores')",
-      "where c.tipo_cuenta in ('proveedores')",
+    const sinClientes = backfill.replaceAll(
+      "c.tipo_cuenta in ('cc_clientes', 'proveedores')",
+      "c.tipo_cuenta in ('proveedores')",
     );
     expect(sinClientes).not.toBe(backfill);
     await expect(comprobarBackfill(tx, sinClientes)).rejects.toMatchObject(enRojo);

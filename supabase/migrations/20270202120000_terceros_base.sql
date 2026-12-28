@@ -26,7 +26,6 @@ create table public.terceros (
   foreign key (libro_id, cuenta_id) references public.cuentas (libro_id, id),
   foreign key (libro_id, cuenta_compra_habitual_id) references public.cuentas (libro_id, id)
 );
-create index terceros_por_libro_rol on public.terceros (libro_id, rol);
 alter table public.terceros enable row level security;
 revoke all on public.terceros from public, anon, authenticated, service_role;
 grant select on public.terceros to authenticated;
@@ -36,12 +35,54 @@ create trigger terceros_inmutables_truncate before truncate on public.terceros
   for each statement execute function finperz_privado.rechazar_vaciado();
 
 -- 3. Las subcuentas de clientes y proveedores que ya existen reciben su ficha, sin tocar asientos ni saldos.
-insert into public.terceros (libro_id, rol, cuenta_id, nombre, activa)
-select c.libro_id, case c.tipo_cuenta when 'cc_clientes' then 'cliente' else 'proveedor' end, c.id, c.nombre, c.activa
-from public.cuentas c
-where c.tipo_cuenta in ('cc_clientes', 'proveedores') and not c.es_base and c.imputable
-order by c.libro_id, c.codigo;
-
+alter table public.cuentas disable trigger cuentas_base_inmutables;
+with recursive arbol as (
+  select c.id, c.rol from public.cuentas c where c.rol in ('cc_clientes', 'proveedores')
+  union all select h.id, a.rol from public.cuentas h join arbol a on h.padre_id = a.id
+)
+update public.cuentas c set tipo_cuenta = case a.rol when 'cc_clientes' then 'cc_clientes' else 'proveedores' end
+from arbol a, public.libros l where a.id = c.id and l.id = c.libro_id and l.plan = 'negocio'
+  and c.tipo_cuenta is null and c.moneda = 'ARS' and not c.es_base and c.imputable;
+alter table public.cuentas enable trigger cuentas_base_inmutables;
+do $backfill$
+declare
+  v_fila record; v_libro uuid; v_rol text; v_usados text[]; v_reservados text[]; v_nom text; v_cand text; v_n int;
+begin
+  for v_fila in
+    select c.id, c.libro_id, c.codigo, c.nombre, c.activa,
+      case c.tipo_cuenta when 'cc_clientes' then 'cliente' else 'proveedor' end as rol
+    from public.cuentas c join public.libros l on l.id = c.libro_id
+    where l.plan = 'negocio' and c.moneda = 'ARS' and not c.es_base and c.imputable
+      and c.tipo_cuenta in ('cc_clientes', 'proveedores')
+    order by c.libro_id, case c.tipo_cuenta when 'cc_clientes' then 'cliente' else 'proveedor' end,
+      lower(btrim(c.nombre)), c.activa desc, c.codigo, c.id
+  loop
+    if v_fila.libro_id is distinct from v_libro or v_fila.rol is distinct from v_rol then
+      v_libro := v_fila.libro_id; v_rol := v_fila.rol; v_usados := '{}';
+      select array_agg(distinct lower(btrim(c.nombre))) into v_reservados from public.cuentas c
+      join public.libros l on l.id = c.libro_id
+      where l.plan = 'negocio' and c.moneda = 'ARS' and not c.es_base and c.imputable
+        and c.libro_id = v_libro and (case c.tipo_cuenta when 'cc_clientes' then 'cliente' else 'proveedor' end) = v_rol
+        and c.tipo_cuenta in ('cc_clientes', 'proveedores');
+    end if;
+    v_nom := btrim(v_fila.nombre);
+    if lower(v_nom) = any(v_usados) then
+      v_n := 1;
+      loop
+        v_cand := left(v_nom, 120 - length(' · ' || v_fila.codigo || case when v_n > 1 then ' ' || v_n else '' end))
+          || ' · ' || v_fila.codigo || case when v_n > 1 then ' ' || v_n else '' end;
+        exit when not (lower(v_cand) = any(v_reservados)) and not (lower(v_cand) = any(v_usados));
+        v_n := v_n + 1;
+      end loop;
+      v_nom := v_cand;
+    end if;
+    v_usados := array_append(v_usados, lower(v_nom));
+    if v_nom is distinct from v_fila.nombre then update public.cuentas set nombre = v_nom where id = v_fila.id; end if;
+    insert into public.terceros (libro_id, rol, cuenta_id, nombre, activa)
+    values (v_fila.libro_id, v_fila.rol, v_fila.id, v_nom, v_fila.activa);
+  end loop;
+end;
+$backfill$;
 -- 4. La ficha y su cuenta no se separan: misma cuenta, mismo nombre y mismo estado.
 create function finperz_privado.verificar_tercero_cuenta() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -95,14 +136,16 @@ begin
   if tg_table_name = 'cuentas' then
     select rol into v_rol from public.terceros where cuenta_id = new.id;
     begin
-      update public.terceros set nombre = new.nombre where cuenta_id = new.id;
+      update public.terceros set nombre = new.nombre
+        where cuenta_id = new.id and nombre is distinct from new.nombre;
     exception when unique_violation then
       raise sqlstate 'FZ409' using constraint = 'terceros_nombre_duplicado',
         message = format('Ya existe un %s con ese nombre en este libro.', v_rol);
     end;
   else
     begin
-      update public.cuentas set nombre = new.nombre where id = new.cuenta_id and libro_id = new.libro_id;
+      update public.cuentas set nombre = new.nombre
+        where id = new.cuenta_id and libro_id = new.libro_id and nombre is distinct from new.nombre;
     exception when unique_violation then
       raise sqlstate 'FZ409' using constraint = 'terceros_nombre_duplicado',
         message = format('Ya existe un %s con ese nombre en este libro.', new.rol);
@@ -112,7 +155,7 @@ begin
 end;
 $$;
 create trigger cuentas_sincronizar_tercero_nombre after update of nombre on public.cuentas for each row
-  when (new.nombre is distinct from old.nombre and new.tipo_cuenta in ('cc_clientes', 'proveedores'))
+  when (new.nombre is distinct from old.nombre and new.tipo_cuenta in ('cc_clientes', 'proveedores') and not new.es_base)
   execute function finperz_privado.sincronizar_nombre_tercero();
 create trigger terceros_sincronizar_cuenta_nombre after update of nombre on public.terceros for each row
   when (new.nombre is distinct from old.nombre) execute function finperz_privado.sincronizar_nombre_tercero();
@@ -229,12 +272,16 @@ declare
   v_libro public.libros := finperz_privado.libro_para_terceros((p_datos->>'libro_id')::uuid);
   v_tercero public.terceros;
   v_cuenta public.cuentas;
+  v_cuenta_id uuid;
   v_saldo numeric;
 begin
+  select cuenta_id into v_cuenta_id from public.terceros
+    where id = (p_datos->>'tercero_id')::uuid and libro_id = v_libro.id;
+  if not found then raise no_data_found; end if;
+  select * into strict v_cuenta from public.cuentas where id = v_cuenta_id for update;
   select * into v_tercero from public.terceros
     where id = (p_datos->>'tercero_id')::uuid and libro_id = v_libro.id for update;
   if not found then raise no_data_found; end if;
-  select * into strict v_cuenta from public.cuentas where id = v_tercero.cuenta_id for update;
   if not v_tercero.activa or not v_cuenta.activa then
     raise sqlstate 'FZ409' using constraint = 'tercero_ya_inactivo', message = 'El cliente o proveedor ya está desactivado.';
   end if;
@@ -249,7 +296,6 @@ begin
       message = format('%s tiene propuestas pendientes en la bandeja. Resolvelas antes de desactivarlo.', v_tercero.nombre);
   end if;
   update public.cuentas set activa = false where id = v_cuenta.id;
-  update public.terceros set activa = false where id = v_tercero.id;
   perform finperz_privado.auditar(v_libro.sujeto_id, 'desactivar_tercero', jsonb_build_object(
     'libro_id', v_libro.id, 'tercero_id', v_tercero.id, 'cuenta_id', v_cuenta.id));
   return jsonb_build_object('id', v_tercero.id, 'cuenta_id', v_cuenta.id, 'nombre', v_tercero.nombre, 'rol', v_tercero.rol, 'activa', false);
@@ -262,16 +308,19 @@ declare
   v_libro public.libros := finperz_privado.libro_para_terceros((p_datos->>'libro_id')::uuid);
   v_tercero public.terceros;
   v_cuenta public.cuentas;
+  v_cuenta_id uuid;
 begin
+  select cuenta_id into v_cuenta_id from public.terceros
+    where id = (p_datos->>'tercero_id')::uuid and libro_id = v_libro.id;
+  if not found then raise no_data_found; end if;
+  select * into strict v_cuenta from public.cuentas where id = v_cuenta_id for update;
   select * into v_tercero from public.terceros
     where id = (p_datos->>'tercero_id')::uuid and libro_id = v_libro.id for update;
   if not found then raise no_data_found; end if;
-  select * into strict v_cuenta from public.cuentas where id = v_tercero.cuenta_id for update;
   if v_tercero.activa or v_cuenta.activa then
     raise sqlstate 'FZ409' using constraint = 'tercero_ya_activo', message = 'El cliente o proveedor ya está activo.';
   end if;
   update public.cuentas set activa = true where id = v_cuenta.id;
-  update public.terceros set activa = true where id = v_tercero.id;
   perform finperz_privado.auditar(v_libro.sujeto_id, 'reactivar_tercero', jsonb_build_object(
     'libro_id', v_libro.id, 'tercero_id', v_tercero.id, 'cuenta_id', v_cuenta.id));
   return jsonb_build_object('id', v_tercero.id, 'cuenta_id', v_cuenta.id, 'nombre', v_tercero.nombre, 'rol', v_tercero.rol, 'activa', true);

@@ -1323,30 +1323,33 @@ export function listarTerceros(usuario: ActorOperacion, libro: string, rol: unkn
   return comoUsuario(usuario, async (tx) => {
     const existe = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!existe) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    const { rows: filas } = await sql<FilaTercero>`${sql.raw(sqlTercero)}
-      where t.libro_id = ${libroId}::uuid and t.rol = ${rolValido} order by lower(t.nombre), t.id`.execute(tx);
-    const { rows: movimientos } = await sql<{ tercero_id: string; fecha: string; delta_centavos: string }>`
-      select t.id::text as tercero_id, a.fecha::text as fecha, (r.debe - r.haber)::text as delta_centavos
-      from public.terceros t
-      join public.renglones r on r.cuenta_id = t.cuenta_id
-      join public.asientos a on a.id = r.asiento_id and a.libro_id = t.libro_id
-      where t.libro_id = ${libroId}::uuid and t.rol = ${rolValido}
-      order by t.id, a.fecha, a.numero, r.orden`.execute(tx);
-    const porTercero = new Map<string, { fecha: string; delta: bigint }[]>();
-    for (const mov of movimientos) {
-      const lista = porTercero.get(mov.tercero_id) ?? [];
-      lista.push({ fecha: mov.fecha, delta: BigInt(mov.delta_centavos) });
-      porTercero.set(mov.tercero_id, lista);
-    }
-    let total = 0n;
-    let totalFavor = 0n;
+    const { rows: filas } = await sql<FilaTercero & { desde: string | null }>`
+      with base as (select t.id, t.libro_id, t.rol, t.nombre, t.nombre_normalizado, t.contacto, t.cuit,
+          t.cuenta_id, c.codigo as cuenta_codigo, t.cuenta_compra_habitual_id, t.activa
+        from public.terceros t join public.cuentas c on c.id = t.cuenta_id
+        where t.libro_id = ${libroId}::uuid and t.rol = ${rolValido}),
+      saldos as (select b.*, coalesce(sc.saldo, 0) as saldo from base b left join (select r.cuenta_id,
+          sum(r.debe - r.haber) as saldo from public.renglones r join base b on b.cuenta_id = r.cuenta_id
+          group by r.cuenta_id) sc on sc.cuenta_id = b.cuenta_id),
+      mov as (select s.id as tercero_id, row_number() over (partition by s.id order by a.fecha, a.numero, r.orden) as fila,
+          a.fecha::text as fecha, sum(r.debe - r.haber) over (partition by s.id order by a.fecha, a.numero, r.orden
+            rows between unbounded preceding and current row) as corrido, s.saldo as saldo_final
+        from saldos s join public.renglones r on r.cuenta_id = s.cuenta_id
+        join public.asientos a on a.id = r.asiento_id and a.libro_id = s.libro_id where s.saldo <> 0),
+      marcado as (select m.*, max(case when m.corrido = 0 or sign(m.corrido) <> sign(m.saldo_final)
+          then m.fila else 0 end) over (partition by m.tercero_id) as ultimo from mov m)
+      select s.id::text as id, s.libro_id::text as libro_id, s.rol, s.nombre, s.contacto, s.cuit,
+        s.cuenta_id::text as cuenta_id, s.cuenta_codigo, s.cuenta_compra_habitual_id::text as cuenta_compra_habitual_id,
+        s.activa, s.saldo::text as saldo_centavos, d.fecha as desde
+      from saldos s left join marcado d on d.tercero_id = s.id and d.fila = d.ultimo + 1 order by s.nombre_normalizado, s.id
+    `.execute(tx);
+    let total = 0n; let totalFavor = 0n;
     const personas = filas.map((fila) => {
-      const saldo = BigInt(fila.saldo_centavos);
-      const sentido = sentidoDeSaldoTercero(fila.rol, saldo);
+      const saldo = BigInt(fila.saldo_centavos); const sentido = sentidoDeSaldoTercero(fila.rol, saldo);
       const abs = saldo < 0n ? -saldo : saldo;
       if (sentido === 'debe' || sentido === 'le_debemos') total += abs;
       if (sentido === 'saldo_a_favor') totalFavor += abs;
-      return { ...fila, sentido, desde: desdeDeSaldoTercero(saldo, porTercero.get(fila.id) ?? []) };
+      return { ...fila, sentido };
     });
     return { libro_id: libroId, rol: rolValido, total_centavos: total.toString(), total_a_favor_centavos: totalFavor.toString(), personas };
   });
